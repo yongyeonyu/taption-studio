@@ -86,7 +86,7 @@ enum HelpContent {
                 "If the panel says Load Video, open a video first. If it says Move the playhead into a gap, move into a silence gap before marking a temporary start boundary.",
                 "Create a placeholder subtitle segment first, then select Voice input pending and tap Voice again to open the live speech-to-text panel for that same segment.",
                 "Use Voice -> Script to switch the special touch area into Script controls: Left, Right, Restart, and Record.",
-                "In Script mode, if no speech update arrives for about two seconds while listening, the app auto-stops and finalizes that segment.",
+                "In Script mode, tap Stop when the line is done, review the transcript, then tap OK to apply that segment.",
                 "Tap Live VAD from the Voice panel to start live microphone capture, speak naturally, then stop to build subtitle rows automatically.",
                 "While Voice Capture is open, tap outside that panel to cancel it and clear the current live session.",
                 "Use subtitle editor speaker chips to cycle Speaker 1, Speaker 2, and Speaker 3.",

@@ -7,7 +7,6 @@ import UniformTypeIdentifiers
 
 @MainActor
 final class ContentViewModel: ObservableObject {
-    private static let voiceScriptNoSpeechAutoStopInterval: TimeInterval = 2.0
     private static let selectedSubtitleLoopRestartEpsilon: TimeInterval = 0.02
 
     private enum SRTSaveAction: String {
@@ -69,6 +68,7 @@ final class ContentViewModel: ObservableObject {
     @Published private(set) var voiceInputSpeechSessionState: VoiceSegmentSpeechInputSessionState?
     @Published private(set) var voiceInputLiveVADSessionState: VoiceInputLiveVADSessionState?
     @Published private(set) var voiceScriptState: VoiceScriptAuthoringState
+    @Published private(set) var subtitleImportRepairPrompt: SubtitleImportRepairPromptState?
 
     private struct TimelineCacheSignature: Equatable {
         let sourceFingerprint: Int
@@ -134,11 +134,11 @@ final class ContentViewModel: ObservableObject {
     private var didStartRemoveAdsTransactionUpdates = false
     private var didForceSRTExportAdGate = false
     private var voiceInputSpeechSessionStartUptime: TimeInterval?
-    private var voiceInputSpeechLastTranscriptUptime: TimeInterval?
-    private var voiceScriptNoSpeechAutoStopTask: Task<Void, Never>?
     private var selectedSubtitleLoopSegmentID: UUID?
     private var selectedSubtitleLoopTimeRange: ClosedRange<TimeInterval>?
     private var timelineCache: TimelineCache?
+    private var dismissedSubtitleImportRepairFingerprint: Int?
+    private var needsPostMetadataImportedSubtitleNormalization = false
 
     init(
         previewMode: Bool = false,
@@ -202,6 +202,7 @@ final class ContentViewModel: ObservableObject {
         self.voiceInputSpeechSessionState = nil
         self.voiceInputLiveVADSessionState = nil
         self.voiceScriptState = VoiceScriptAuthoringState()
+        self.subtitleImportRepairPrompt = nil
         let forcedRecentProjects = Self.forcedRecentProjectsFromEnvironment()
         self.recentProjects = forcedRecentProjects.isEmpty ? resolvedRecentProjectStore.load() : forcedRecentProjects
         self.waveformLoader = waveformLoader
@@ -277,6 +278,23 @@ final class ContentViewModel: ObservableObject {
         return false
     }
 
+    private func prioritizeErrorSegmentsForPanelDisplay(
+        _ segments: [SubtitleSegment],
+        overlappingSubtitleIDs: Set<UUID>
+    ) -> [SubtitleSegment] {
+        segments.sorted { lhs, rhs in
+            let lhsHasError = !lhs.isGap && overlappingSubtitleIDs.contains(lhs.id)
+            let rhsHasError = !rhs.isGap && overlappingSubtitleIDs.contains(rhs.id)
+            if lhsHasError != rhsHasError {
+                return lhsHasError && !rhsHasError
+            }
+            if lhs.index != rhs.index {
+                return lhs.index < rhs.index
+            }
+            return lhs.id.uuidString < rhs.id.uuidString
+        }
+    }
+
     private func displayedSubtitle(for segmentID: UUID) -> SubtitleSegment? {
         let cached = timelineDerivedState()
         guard let index = cached.displayedSubtitleIndexByID[segmentID] else { return nil }
@@ -305,6 +323,14 @@ final class ContentViewModel: ObservableObject {
         subtitles.isEmpty && previewMode ? SubtitleSegment.examples : subtitles
     }
 
+    private var quantizationCorrectionFPS: Double? {
+        // 삭제 금지: imported subtitle quantization correction must wait until a real
+        // timeline fps is known. Falling back to the empty-state 30fps trims tightly
+        // spaced captions too early and visibly cuts imported subtitle boundaries.
+        guard videoState.totalFrames > 0 else { return nil }
+        return videoState.normalizedFPS
+    }
+
     private func timelineDerivedState() -> TimelineCache {
         let sourceSubtitles = timelineSourceSubtitles()
         let normalizedFPS = canvasVideoState.normalizedFPS
@@ -321,10 +347,12 @@ final class ContentViewModel: ObservableObject {
             return cached
         }
 
-        let correctedSubtitles = SubtitleTimelineRows.correctingQuantizationOverlaps(
-            for: sourceSubtitles,
-            fps: normalizedFPS
-        )
+        let correctedSubtitles = quantizationCorrectionFPS.map {
+            SubtitleTimelineRows.correctingQuantizationOverlaps(
+                for: sourceSubtitles,
+                fps: $0
+            )
+        } ?? sourceSubtitles
         var displayedSubtitleIndexByID: [UUID: Int] = [:]
         displayedSubtitleIndexByID.reserveCapacity(correctedSubtitles.count)
         for (index, segment) in correctedSubtitles.enumerated() {
@@ -373,6 +401,13 @@ final class ContentViewModel: ObservableObject {
 
     var editorSubtitles: [SubtitleSegment] {
         return timelineDerivedState().editorSubtitles
+    }
+
+    var editorPanelSubtitles: [SubtitleSegment] {
+        return prioritizeErrorSegmentsForPanelDisplay(
+            timelineDerivedState().editorSubtitles,
+            overlappingSubtitleIDs: overlappingSubtitleIDs
+        )
     }
 
     var timelineSubtitles: [SubtitleSegment] {
@@ -441,6 +476,10 @@ final class ContentViewModel: ObservableObject {
         case .high:
             return .high
         }
+    }
+
+    private var effectiveVoiceInputLocaleIdentifier: String? {
+        editorInterfaceSettings.voiceInputLocaleIdentifier
     }
 
     var openFileTypes: [UTType] {
@@ -672,8 +711,9 @@ final class ContentViewModel: ObservableObject {
         do {
             let result = try AISSProjectEditableTrackLoader.loadEditableFinalTrack(from: url)
             let mapped = result.mappedFields
-            let finalSubtitles = speakerPreviewSegmentsIfNeeded(
-                trimmedSegmentsForAutomationIfNeeded(result.subtitles)
+            let finalSubtitles = normalizedImportedSubtitles(
+                result.subtitles,
+                fps: currentImportedSubtitleNormalizationFPS
             )
 
             if let mediaURL = mapped.mediaAsset?.url,
@@ -685,7 +725,11 @@ final class ContentViewModel: ObservableObject {
 
             replaceSelectedSrtURL(with: result.trackURL)
             subtitles = finalSubtitles
+            dismissedSubtitleImportRepairFingerprint = nil
+            subtitleImportRepairPrompt = nil
+            needsPostMetadataImportedSubtitleNormalization = videoState.totalFrames == 0
             applyFrameQuantizationOverlapCorrectionIfNeeded(context: "project_load")
+            refreshSubtitleImportRepairPromptIfNeeded()
             projectReferenceTracks = result.referenceTracks
             loadedAISSProjectURL = url
             projectEditableFinalTrackURL = result.trackURL
@@ -929,6 +973,27 @@ final class ContentViewModel: ObservableObject {
                 ]
             )
         }
+    }
+
+    func confirmSubtitleImportRepair() {
+        let repaired = repairedImportedSubtitleErrors(
+            in: subtitles,
+            fps: currentImportedSubtitleNormalizationFPS
+        )
+        subtitleImportRepairPrompt = nil
+        dismissedSubtitleImportRepairFingerprint = nil
+        guard repaired != subtitles else { return }
+        subtitles = repaired
+        applyFrameQuantizationOverlapCorrectionIfNeeded(context: "subtitle_import_repair")
+        resetSubtitleEditHistory()
+        resetSubtitleSaveBaseline()
+        statusMessage = AppUIStrings.subtitleImportRepairAppliedMessage
+        refreshSubtitleImportRepairPromptIfNeeded()
+    }
+
+    func cancelSubtitleImportRepairPrompt() {
+        dismissedSubtitleImportRepairFingerprint = Self.timelineSourceFingerprint(for: subtitles)
+        subtitleImportRepairPrompt = nil
     }
 
     func applySpeechAutoCaptionSegments(_ segments: [SubtitleSegment], sourceLabel: String) {
@@ -1275,8 +1340,6 @@ final class ContentViewModel: ObservableObject {
             scriptEditableSegmentIndex(for: preferredID).map { candidates[$0].id }
         } ?? candidates[0].id
         selectedSubtitleID = selectedID
-        cancelVoiceScriptNoSpeechAutoStop()
-        voiceInputSpeechLastTranscriptUptime = nil
         voiceScriptState.isActive = true
         voiceScriptState.selectedSegmentID = selectedID
         voiceScriptState.endRecording()
@@ -1296,11 +1359,9 @@ final class ContentViewModel: ObservableObject {
         if voiceInputSpeechSessionState != nil {
             cancelVoiceInputSpeechSession()
         }
-        cancelVoiceScriptNoSpeechAutoStop()
         voiceScriptState.isActive = false
         voiceScriptState.endRecording()
         voiceInputSpeechSessionStartUptime = nil
-        voiceInputSpeechLastTranscriptUptime = nil
         statusMessage = AppUIStrings.voiceScriptAuthoringStoppedMessage
         logAutomation("voice_script_authoring_stopped", fields: ["status": .string("ok")])
     }
@@ -1394,7 +1455,9 @@ final class ContentViewModel: ObservableObject {
             ]
         )
 
-        voiceInputLiveVADCapturer.start(localeIdentifier: nil) { [weak self] event in
+        voiceInputLiveVADCapturer.start(
+            localeIdentifier: effectiveVoiceInputLocaleIdentifier
+        ) { [weak self] event in
             self?.handleVoiceInputLiveVADEvent(event)
         }
     }
@@ -1442,25 +1505,25 @@ final class ContentViewModel: ObservableObject {
         }
 
         selectedSubtitleID = segment.id
+        // 삭제 금지: speech input belongs to voice-script authoring mode.
+        // Any path that presents a speech session should keep script mode active.
+        voiceScriptState.isActive = true
         voiceScriptState.selectedSegmentID = segment.id
+        voiceScriptState.endRecording()
         voiceInputSpeechSessionState = makeVoiceInputSpeechSessionState(for: segment)
     }
 
     func startVoiceInputSpeechSession() {
         guard var session = voiceInputSpeechSessionState else { return }
-        guard session.phase == .ready || session.phase == .failed else { return }
+        guard session.phase == .ready || session.phase == .failed || session.phase == .review else { return }
 
         session.phase = .requestingPermissions
         session.failure = nil
         session.transcript = ""
         voiceInputSpeechSessionState = session
         voiceInputSpeechSessionStartUptime = ProcessInfo.processInfo.systemUptime
-        voiceInputSpeechLastTranscriptUptime = voiceInputSpeechSessionStartUptime
         if voiceScriptState.isActive {
             voiceScriptState.beginRecording(segmentID: session.segmentID)
-            scheduleVoiceScriptNoSpeechAutoStop(for: session.segmentID)
-        } else {
-            cancelVoiceScriptNoSpeechAutoStop()
         }
         logAutomation(
             "voice_input_transcription_started",
@@ -1472,7 +1535,7 @@ final class ContentViewModel: ObservableObject {
         )
 
         voiceSegmentSpeechTranscriber.start(
-            localeIdentifier: nil,
+            localeIdentifier: effectiveVoiceInputLocaleIdentifier,
             recordingFormat: voiceScriptRecordingFormat,
             recordingQuality: voiceScriptRecordingQuality
         ) { [weak self] event in
@@ -1484,9 +1547,11 @@ final class ContentViewModel: ObservableObject {
         guard var session = voiceInputSpeechSessionState else { return }
         guard session.phase == .listening else { return }
 
-        session.phase = .finalizing
+        let hasTranscript = !session.transcript.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        // 삭제 금지: if the user presses Stop after speech was already recognized,
+        // the session must surface OK immediately instead of getting stuck in finalizing.
+        session.phase = hasTranscript ? .review : .finalizing
         voiceInputSpeechSessionState = session
-        cancelVoiceScriptNoSpeechAutoStop()
         voiceSegmentSpeechTranscriber.stop()
         logAutomation(
             "voice_input_transcription_stopped",
@@ -1501,15 +1566,28 @@ final class ContentViewModel: ObservableObject {
     func cancelVoiceInputSpeechSession() {
         guard let session = voiceInputSpeechSessionState else { return }
         let shouldReportCancellation = session.phase != .ready
-        cancelVoiceScriptNoSpeechAutoStop()
         voiceSegmentSpeechTranscriber.cancel()
         voiceInputSpeechSessionState = nil
         voiceInputSpeechSessionStartUptime = nil
-        voiceInputSpeechLastTranscriptUptime = nil
         voiceScriptState.endRecording()
         if shouldReportCancellation {
             statusMessage = AppUIStrings.voiceInputSpeechCancelledMessage
         }
+    }
+
+    func confirmVoiceInputSpeechSession() {
+        guard let session = voiceInputSpeechSessionState else { return }
+        guard session.phase == .review else { return }
+        let sourceLabel = session.sourceLabel ?? SpeechAutoCaptionSegmentMapper.sourceLabel(
+            for: .sfSpeechRecognizerOnDevice,
+            localeIdentifier: effectiveVoiceInputLocaleIdentifier
+        )
+        applyVoiceInputTranscript(
+            session.transcript,
+            to: session.segmentID,
+            sourceLabel: sourceLabel,
+            segmentIndex: session.segmentIndex
+        )
     }
 
     func addSubtitleRow() {
@@ -3202,6 +3280,9 @@ final class ContentViewModel: ObservableObject {
                 "recording_quality": .string(normalized.recordingQuality.rawValue),
                 "recording_format": .string(normalized.recordingFormat.rawValue),
                 "silence_removal_threshold_sec": .double(normalized.silenceRemovalThreshold),
+                "voice_input_locale_identifier": .string(
+                    normalized.voiceInputLocaleIdentifier ?? AppUIStrings.settingsVoiceInputLanguageAutomaticTitle
+                ),
                 "status": .string("ok")
             ]
         )
@@ -3276,9 +3357,7 @@ final class ContentViewModel: ObservableObject {
         setPlaybackActive(false)
         resetSubtitleEditHistory()
         resetSubtitleSaveBaseline()
-        cancelVoiceScriptNoSpeechAutoStop()
         voiceInputSpeechSessionStartUptime = nil
-        voiceInputSpeechLastTranscriptUptime = nil
         voiceScriptState = VoiceScriptAuthoringState()
         selectedSubtitleLoopSegmentID = nil
         selectedSubtitleLoopTimeRange = nil
@@ -3425,6 +3504,29 @@ final class ContentViewModel: ObservableObject {
         }
 
         selectedSubtitleID = focusedSubtitleID
+    }
+
+    // 삭제 금지: 터치위젯 자막 스크롤에서는 선택 상태만 갱신하고 재생 프레임은 유지해
+    // 플레이해드를 가운데 기준으로 고정한다.
+    func focusTimelineNavigationWithSelectionOnly(atFrame frame: Int) {
+        guard videoState.totalFrames > 0 else { return }
+        let targetFrame = FrameClockSync.clampedFrame(frame, totalFrames: videoState.totalFrames)
+        guard let focusedSubtitleID = SubtitleTimelineNavigationFocus.focusedSubtitleID(
+            in: subtitles,
+            frame: targetFrame,
+            fps: videoState.normalizedFPS
+        ) else {
+            selectedSubtitleID = nil
+            if voiceScriptState.isActive {
+                voiceScriptState.selectedSegmentID = nil
+            }
+            return
+        }
+
+        selectedSubtitleID = focusedSubtitleID
+        if voiceScriptState.isActive {
+            voiceScriptState.selectedSegmentID = focusedSubtitleID
+        }
     }
 
     func scrubTimelineNavigation(toFrame frame: Int, finished: Bool, timelineIsExpanded: Bool = false) {
@@ -3649,13 +3751,22 @@ final class ContentViewModel: ObservableObject {
     }
 
     private func correctedSubtitlesForCurrentFPS() -> [SubtitleSegment] {
-        SubtitleTimelineRows.correctingQuantizationOverlaps(
+        guard let quantizationCorrectionFPS else {
+            return subtitles
+        }
+        return SubtitleTimelineRows.correctingQuantizationOverlaps(
             for: subtitles,
-            fps: canvasVideoState.normalizedFPS
+            fps: quantizationCorrectionFPS
         )
     }
 
     private func applyFrameQuantizationOverlapCorrectionIfNeeded(context: String) {
+        // CORE UX FEATURE: do not trim imported subtitle edges until the real
+        // timeline fps exists. The empty-state fallback fps must never cut
+        // tightly spaced captions during SRT-only loads.
+        // 삭제 금지: this guard prevents 1-2 frame subtitle boundaries from
+        // being shortened before video metadata resolves the actual fps.
+        guard quantizationCorrectionFPS != nil else { return }
         let corrected = correctedSubtitlesForCurrentFPS()
         let correctedCount = zip(subtitles, corrected).filter { $0 != $1 }.count
         guard correctedCount > 0 else { return }
@@ -3668,6 +3779,139 @@ final class ContentViewModel: ObservableObject {
                 "fps": .double(canvasVideoState.normalizedFPS),
                 "status": .string("ok")
             ]
+        )
+    }
+
+    private var currentImportedSubtitleNormalizationFPS: Double {
+        FrameClockSync.normalizeFPS(videoState.totalFrames > 0 ? videoState.normalizedFPS : 30)
+    }
+
+    private func normalizedImportedSubtitles(
+        _ importedSegments: [SubtitleSegment],
+        fps: Double
+    ) -> [SubtitleSegment] {
+        let prepared = speakerPreviewSegmentsIfNeeded(
+            trimmedSegmentsForAutomationIfNeeded(importedSegments)
+        )
+        return absorbingShortImportedSilenceGaps(in: prepared, fps: fps)
+    }
+
+    private func absorbingShortImportedSilenceGaps(
+        in segments: [SubtitleSegment],
+        fps: Double
+    ) -> [SubtitleSegment] {
+        guard segments.count > 1 else { return segments }
+
+        let normalizedFPS = FrameClockSync.normalizeFPS(fps)
+        let sorted = segments
+            .filter { !$0.isGap }
+            .sorted { lhs, rhs in
+                if lhs.start != rhs.start { return lhs.start < rhs.start }
+                if lhs.end != rhs.end { return lhs.end < rhs.end }
+                return lhs.index < rhs.index
+            }
+
+        guard sorted.count > 1 else { return sorted }
+
+        var normalized = sorted
+        var shortGapCount = 0
+
+        for index in 0..<(normalized.count - 1) {
+            let current = normalized[index]
+            let next = normalized[index + 1]
+            let currentEndFrame = FrameClockSync.frame(for: current.end, fps: normalizedFPS, mode: .ceil)
+            let nextStartFrame = FrameClockSync.frame(for: next.start, fps: normalizedFPS, mode: .floor)
+            let gapFrames = nextStartFrame - currentEndFrame
+
+            // 삭제 금지: imported 1/2/3-frame silence gaps are treated as accidental.
+            // On initial load they must collapse into the previous subtitle segment.
+            guard gapFrames > 0, gapFrames <= 3 else { continue }
+
+            shortGapCount += 1
+            normalized[index] = SubtitleSegment(
+                id: current.id,
+                index: current.index,
+                start: current.start,
+                end: next.start,
+                text: current.text,
+                speaker: current.speaker,
+                isGap: current.isGap,
+                source: current.source
+            )
+        }
+
+        if shortGapCount > 0 {
+            logAutomation(
+                "subtitle_import_short_silence_absorbed",
+                fields: [
+                    "gap_count": .int(shortGapCount),
+                    "threshold_frames": .int(3),
+                    "fps": .double(normalizedFPS),
+                    "status": .string("ok")
+                ]
+            )
+        }
+
+        return SubtitleTimelineRows.renumber(normalized)
+    }
+
+    private func repairedImportedSubtitleErrors(
+        in segments: [SubtitleSegment],
+        fps: Double
+    ) -> [SubtitleSegment] {
+        let normalizedFPS = FrameClockSync.normalizeFPS(fps)
+        let minimumDuration = 1.0 / normalizedFPS
+        var repaired = segments
+            .filter { !$0.isGap }
+            .sorted { lhs, rhs in
+                if lhs.start != rhs.start { return lhs.start < rhs.start }
+                if lhs.end != rhs.end { return lhs.end < rhs.end }
+                return lhs.index < rhs.index
+            }
+
+        guard repaired.count > 1 else { return SubtitleTimelineRows.renumber(repaired) }
+
+        for index in 0..<(repaired.count - 1) {
+            let current = repaired[index]
+            let next = repaired[index + 1]
+            guard current.end > next.start else { continue }
+
+            let candidateEnd = next.start
+            let repairedEnd = max(current.start + minimumDuration, candidateEnd)
+            repaired[index] = SubtitleSegment(
+                id: current.id,
+                index: current.index,
+                start: current.start,
+                end: repairedEnd,
+                text: current.text,
+                speaker: current.speaker,
+                isGap: current.isGap,
+                source: current.source
+            )
+        }
+
+        return SubtitleTimelineRows.renumber(repaired)
+    }
+
+    private func refreshSubtitleImportRepairPromptIfNeeded() {
+        let fingerprint = Self.timelineSourceFingerprint(for: subtitles)
+        let overlapCount = SubtitleTimelineRows.overlappingSegmentIDs(
+            for: subtitles,
+            fps: quantizationCorrectionFPS
+        ).count
+
+        guard overlapCount > 0 else {
+            subtitleImportRepairPrompt = nil
+            dismissedSubtitleImportRepairFingerprint = nil
+            return
+        }
+
+        guard dismissedSubtitleImportRepairFingerprint != fingerprint else {
+            return
+        }
+
+        subtitleImportRepairPrompt = SubtitleImportRepairPromptState(
+            overlappingSegmentCount: overlapCount
         )
     }
 
@@ -3684,6 +3928,10 @@ final class ContentViewModel: ObservableObject {
             sourceName: sourceName,
             details: metadata.details
         )
+        if needsPostMetadataImportedSubtitleNormalization {
+            subtitles = absorbingShortImportedSilenceGaps(in: subtitles, fps: fps)
+            needsPostMetadataImportedSubtitleNormalization = false
+        }
         if !waveformCache.isEmpty {
             waveformCache = waveformCache.updatingDescriptor(
                 duration: videoState.duration,
@@ -3692,6 +3940,7 @@ final class ContentViewModel: ObservableObject {
             )
         }
         applyFrameQuantizationOverlapCorrectionIfNeeded(context: "video_metadata")
+        refreshSubtitleImportRepairPromptIfNeeded()
         createPreloadedVoiceInputPlaceholderIfNeeded()
     }
 
@@ -4123,32 +4372,29 @@ final class ContentViewModel: ObservableObject {
             session.sourceLabel = sourceLabel
             session.failure = nil
             voiceInputSpeechSessionState = session
-            voiceInputSpeechLastTranscriptUptime = ProcessInfo.processInfo.systemUptime
-            scheduleVoiceScriptNoSpeechAutoStop(for: session.segmentID)
         case let .transcript(transcript):
             session.transcript = transcript
             session.sourceLabel = session.sourceLabel ?? SpeechAutoCaptionSegmentMapper.sourceLabel(
                 for: .sfSpeechRecognizerOnDevice,
-                localeIdentifier: nil
+                localeIdentifier: effectiveVoiceInputLocaleIdentifier
             )
+            if session.phase == .finalizing,
+               !transcript.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                session.phase = .review
+            }
             voiceInputSpeechSessionState = session
-            voiceInputSpeechLastTranscriptUptime = ProcessInfo.processInfo.systemUptime
-            scheduleVoiceScriptNoSpeechAutoStop(for: session.segmentID)
         case let .finalTranscript(transcript, sourceLabel):
-            cancelVoiceScriptNoSpeechAutoStop()
-            applyVoiceInputTranscript(
-                transcript,
-                to: session.segmentID,
-                sourceLabel: sourceLabel,
-                segmentIndex: session.segmentIndex
-            )
+            session.phase = .review
+            session.transcript = transcript
+            session.sourceLabel = sourceLabel
+            session.failure = nil
+            voiceInputSpeechSessionState = session
+            voiceScriptState.endRecording()
         case let .failed(failure):
             session.phase = .failed
             session.failure = failure
             voiceInputSpeechSessionState = session
             voiceInputSpeechSessionStartUptime = nil
-            voiceInputSpeechLastTranscriptUptime = nil
-            cancelVoiceScriptNoSpeechAutoStop()
             voiceScriptState.endRecording()
             statusMessage = AppUIStrings.voiceInputSpeechFailureMessage(failure)
             logAutomation(
@@ -4162,8 +4408,6 @@ final class ContentViewModel: ObservableObject {
             )
         case .cancelled:
             voiceInputSpeechSessionStartUptime = nil
-            voiceInputSpeechLastTranscriptUptime = nil
-            cancelVoiceScriptNoSpeechAutoStop()
             voiceScriptState.endRecording()
             statusMessage = AppUIStrings.voiceInputSpeechCancelledMessage
             logAutomation(
@@ -4175,56 +4419,6 @@ final class ContentViewModel: ObservableObject {
                 ]
             )
         }
-    }
-
-    private func scheduleVoiceScriptNoSpeechAutoStop(for segmentID: UUID) {
-        guard voiceScriptState.isActive else {
-            cancelVoiceScriptNoSpeechAutoStop()
-            return
-        }
-        guard let session = voiceInputSpeechSessionState,
-              session.segmentID == segmentID,
-              session.phase == .listening else {
-            cancelVoiceScriptNoSpeechAutoStop()
-            return
-        }
-
-        cancelVoiceScriptNoSpeechAutoStop()
-        let threshold = Self.voiceScriptNoSpeechAutoStopInterval
-        voiceScriptNoSpeechAutoStopTask = Task { [weak self] in
-            guard threshold > 0 else { return }
-            try? await Task.sleep(nanoseconds: UInt64(threshold * 1_000_000_000))
-            guard !Task.isCancelled else { return }
-            await MainActor.run {
-                guard let self else { return }
-                guard let activeSession = self.voiceInputSpeechSessionState,
-                      activeSession.segmentID == segmentID,
-                      activeSession.phase == .listening else {
-                    return
-                }
-                let now = ProcessInfo.processInfo.systemUptime
-                let lastUptime = self.voiceInputSpeechLastTranscriptUptime ?? self.voiceInputSpeechSessionStartUptime ?? now
-                guard now - lastUptime >= threshold else {
-                    self.scheduleVoiceScriptNoSpeechAutoStop(for: segmentID)
-                    return
-                }
-
-                self.stopVoiceInputSpeechSession()
-                self.logAutomation(
-                    "voice_script_recording_auto_stopped",
-                    fields: [
-                        "segment_id": .string(segmentID.uuidString),
-                        "threshold_sec": .double(threshold),
-                        "status": .string("ok")
-                    ]
-                )
-            }
-        }
-    }
-
-    private func cancelVoiceScriptNoSpeechAutoStop() {
-        voiceScriptNoSpeechAutoStopTask?.cancel()
-        voiceScriptNoSpeechAutoStopTask = nil
     }
 
     private func applyVoiceInputTranscript(
@@ -4241,7 +4435,6 @@ final class ContentViewModel: ObservableObject {
         guard let index = subtitles.firstIndex(where: { $0.id == segmentID }) else {
             voiceInputSpeechSessionState = nil
             voiceInputSpeechSessionStartUptime = nil
-            voiceInputSpeechLastTranscriptUptime = nil
             voiceScriptState.endRecording()
             statusMessage = AppUIStrings.voiceInputSpeechUnavailableMessage
             logAutomation(
@@ -4258,7 +4451,6 @@ final class ContentViewModel: ObservableObject {
 
         let startedUptime = voiceInputSpeechSessionStartUptime
         voiceInputSpeechSessionStartUptime = nil
-        voiceInputSpeechLastTranscriptUptime = nil
         let minimumDuration = max(0.1, 1.0 / max(canvasVideoState.normalizedFPS, 1))
         let measuredDuration: TimeInterval? = startedUptime.map { start in
             let elapsed = ProcessInfo.processInfo.systemUptime - start
@@ -4268,15 +4460,26 @@ final class ContentViewModel: ObservableObject {
 
         let current = subtitles[index]
         let currentDuration = max(minimumDuration, current.end - current.start)
-        let shouldApplyRippleDuration = measuredDuration.map { $0 > currentDuration + 0.0001 } ?? false
 
         let before = subtitles
+        /*
+         Script-authoring-only timing ripple kept here for later restoration.
+         For direct voice input, do not change subtitle segment timing.
+        let shouldApplyRippleDuration = measuredDuration.map { $0 > currentDuration + 0.0001 } ?? false
+        let updatedTranscriptSegment = SubtitleSegment(
+            id: current.id,
+            index: current.index,
+            start: current.start,
+            end: current.start + (measuredDuration ?? currentDuration),
+            text: normalizedTranscript,
+            speaker: current.speaker,
+            isGap: current.isGap,
+            source: nil
+        )
         if shouldApplyRippleDuration, let measuredDuration {
             let delta = measuredDuration - currentDuration
             var updated = subtitles
-            updated[index] = current
-                .updatingTiming(start: current.start, end: current.start + measuredDuration)
-                .updatingText(normalizedTranscript, source: sourceLabel)
+            updated[index] = updatedTranscriptSegment
             applyRippleShift(
                 toFollowingSegments: &updated,
                 startingAfterIndex: index,
@@ -4284,8 +4487,28 @@ final class ContentViewModel: ObservableObject {
             )
             subtitles = SubtitleTimelineRows.renumber(updated)
         } else {
-            subtitles[index] = current.updatingText(normalizedTranscript, source: sourceLabel)
+            subtitles[index] = SubtitleSegment(
+                id: current.id,
+                index: current.index,
+                start: current.start,
+                end: current.end,
+                text: normalizedTranscript,
+                speaker: current.speaker,
+                isGap: current.isGap,
+                source: nil
+            )
         }
+        */
+        subtitles[index] = SubtitleSegment(
+            id: current.id,
+            index: current.index,
+            start: current.start,
+            end: current.end,
+            text: normalizedTranscript,
+            speaker: current.speaker,
+            isGap: current.isGap,
+            source: nil
+        )
         let recordedDuration = measuredDuration ?? currentDuration
         let temporaryRecordingFileURL = voiceSegmentSpeechTranscriber.consumeLatestRecordingFileURL()
         let recordingArtifact = VoiceScriptRecordingArtifact(
@@ -4314,7 +4537,7 @@ final class ContentViewModel: ObservableObject {
                 "recorded_duration_sec": .double(recordedDuration),
                 "recording_format": .string(editorInterfaceSettings.recordingFormat.rawValue),
                 "has_temp_recording_file": .bool(temporaryRecordingFileURL != nil),
-                "ripple_shift_applied": .bool(shouldApplyRippleDuration),
+                "ripple_shift_applied": .bool(false),
                 "status": .string("ok")
             ]
         )
@@ -4570,10 +4793,15 @@ final class ContentViewModel: ObservableObject {
         _ importedSegments: [SubtitleSegment],
         quantizationContext: String
     ) {
-        subtitles = speakerPreviewSegmentsIfNeeded(
-            trimmedSegmentsForAutomationIfNeeded(importedSegments)
+        subtitles = normalizedImportedSubtitles(
+            importedSegments,
+            fps: currentImportedSubtitleNormalizationFPS
         )
+        dismissedSubtitleImportRepairFingerprint = nil
+        subtitleImportRepairPrompt = nil
+        needsPostMetadataImportedSubtitleNormalization = videoState.totalFrames == 0
         applyFrameQuantizationOverlapCorrectionIfNeeded(context: quantizationContext)
+        refreshSubtitleImportRepairPromptIfNeeded()
         projectReferenceTracks = []
         loadedAISSProjectURL = nil
         projectEditableFinalTrackURL = nil
@@ -4582,10 +4810,8 @@ final class ContentViewModel: ObservableObject {
         selectedSubtitleLoopSegmentID = nil
         selectedSubtitleLoopTimeRange = nil
         isSelectedSubtitleLoopPlaybackActive = false
-        cancelVoiceScriptNoSpeechAutoStop()
         voiceScriptState = VoiceScriptAuthoringState()
         voiceInputSpeechSessionStartUptime = nil
-        voiceInputSpeechLastTranscriptUptime = nil
         resetSubtitleEditHistory()
         resetSubtitleSaveBaseline()
     }

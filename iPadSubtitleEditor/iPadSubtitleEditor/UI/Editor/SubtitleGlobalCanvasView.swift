@@ -5,18 +5,23 @@ struct SubtitleGlobalCanvasView: View {
     let overlappingSubtitleIDs: Set<UUID>
     let videoState: VideoPresentationState
     let totalFrames: Int
+    let navigationFocusFrame: Int?
     let zoomState: TimelineZoomState
     @Binding var viewportState: TimelineViewportState
     let followsPlaybackCentered: Bool
     let onUserNavigationStarted: () -> Void
     let onScrubFrame: (Int, Bool) -> Void
+    @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
 
     var body: some View {
         GeometryReader { proxy in
             let size = CGSize(width: max(1, proxy.size.width), height: max(1, proxy.size.height))
+            let previewFrame = navigationFocusFrame.map {
+                FrameClockSync.clampedFrame($0, totalFrames: max(totalFrames, 1))
+            } ?? videoState.currentFrame
             let snapshot = SubtitleGlobalCanvasSnapshot.make(
                 subtitles: subtitles,
-                currentFrame: videoState.currentFrame,
+                currentFrame: previewFrame,
                 totalFrames: totalFrames,
                 fps: videoState.normalizedFPS,
                 overlappingSubtitleIDs: overlappingSubtitleIDs,
@@ -98,18 +103,26 @@ struct SubtitleGlobalCanvasView: View {
         let silenceRect = CGRect(x: rect.minX, y: laneTop, width: rect.width, height: laneHeight)
         let subtitleRect = CGRect(x: rect.minX, y: laneTop + laneHeight + 1, width: rect.width, height: laneHeight)
 
-        context.fill(Path(rect), with: .color(Color(red: 0.005, green: 0.006, blue: 0.008)))
-        context.fill(Path(CGRect(x: rect.minX, y: rect.minY, width: rect.width, height: markerHeight)), with: .color(Color.white.opacity(0.025)))
-        context.fill(Path(silenceRect), with: .color(Color.purple.opacity(0.13)))
-        context.fill(Path(subtitleRect), with: .color(Color.cyan.opacity(0.08)))
+        let isWhiteMode = editorInterfaceSettings.whiteModeEnabled
+        let canvasBgColor = isWhiteMode ? Color(red: 0.972, green: 0.976, blue: 0.982) : Color(red: 0.005, green: 0.006, blue: 0.008)
+        let markerBgColor = isWhiteMode ? Color.black.opacity(0.03) : Color.white.opacity(0.025)
+        let silenceBgColor = isWhiteMode ? Color.purple.opacity(0.06) : Color.purple.opacity(0.13)
+        let subtitleBgColor = isWhiteMode ? Color.cyan.opacity(0.04) : Color.cyan.opacity(0.08)
+        let strokeColor = isWhiteMode ? Color.black.opacity(0.13) : Color.white.opacity(0.13)
+        let outerStrokeColor = isWhiteMode ? Color.black.opacity(0.18) : Color.white.opacity(0.18)
 
-        drawDivider(y: laneTop - 1, in: rect, context: context)
-        drawDivider(y: subtitleRect.minY - 1, in: rect, context: context)
-        drawSegments(snapshot.silenceSegments, laneRect: silenceRect, fill: Color.purple.opacity(0.36), stroke: Color.purple.opacity(0.62), context: context)
-        drawSegments(snapshot.subtitleSegments, laneRect: subtitleRect, fill: Color.cyan.opacity(0.38), stroke: Color.cyan.opacity(0.76), context: context)
+        context.fill(Path(rect), with: .color(canvasBgColor))
+        context.fill(Path(CGRect(x: rect.minX, y: rect.minY, width: rect.width, height: markerHeight)), with: .color(markerBgColor))
+        context.fill(Path(silenceRect), with: .color(silenceBgColor))
+        context.fill(Path(subtitleRect), with: .color(subtitleBgColor))
+
+        drawDivider(y: laneTop - 1, in: rect, strokeColor: strokeColor, context: context)
+        drawDivider(y: subtitleRect.minY - 1, in: rect, strokeColor: strokeColor, context: context)
+        drawSegments(snapshot.silenceSegments, laneRect: silenceRect, fill: Color.purple.opacity(isWhiteMode ? 0.28 : 0.36), stroke: Color.purple.opacity(isWhiteMode ? 0.52 : 0.62), context: context)
+        drawSegments(snapshot.subtitleSegments, laneRect: subtitleRect, fill: Color.cyan.opacity(isWhiteMode ? 0.30 : 0.38), stroke: Color.cyan.opacity(isWhiteMode ? 0.64 : 0.76), context: context)
         drawViewport(snapshot: snapshot, in: rect, context: context)
         drawPlayhead(snapshot: snapshot, in: rect, context: context)
-        context.stroke(Path(rect), with: .color(Color.white.opacity(0.18)), lineWidth: 1)
+        context.stroke(Path(rect), with: .color(outerStrokeColor), lineWidth: 1)
     }
 
     private func drawSegments(
@@ -166,11 +179,11 @@ struct SubtitleGlobalCanvasView: View {
         context.stroke(path, with: .color(Color.red.opacity(0.86)), lineWidth: 1.4)
     }
 
-    private func drawDivider(y: CGFloat, in rect: CGRect, context: GraphicsContext) {
+    private func drawDivider(y: CGFloat, in rect: CGRect, strokeColor: Color, context: GraphicsContext) {
         var path = Path()
         path.move(to: CGPoint(x: rect.minX, y: y))
         path.addLine(to: CGPoint(x: rect.maxX, y: y))
-        context.stroke(path, with: .color(Color.white.opacity(0.13)), lineWidth: 1)
+        context.stroke(path, with: .color(strokeColor), lineWidth: 1)
     }
 
     private func accessibilityValue(_ snapshot: SubtitleGlobalCanvasSnapshot) -> String {

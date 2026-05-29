@@ -35,6 +35,11 @@ struct SubtitleBoundaryHandleRGB: Equatable, Sendable {
         green: 96.0 / 255.0,
         blue: 1.0
     )
+    static let fluorescentRed = SubtitleBoundaryHandleRGB(
+        red: 1.0,
+        green: 0.07,
+        blue: 0.47
+    )
     static let arrowIdle = SubtitleBoundaryHandleRGB(
         red: 136.0 / 255.0,
         green: 136.0 / 255.0,
@@ -56,16 +61,20 @@ struct SubtitleBoundaryHandleVisualState: Equatable, Sendable {
     static func resolve(
         kind: SubtitleBoundaryHandleKind,
         isSelected: Bool,
-        isMergePreviewActive: Bool = false
+        isMergePreviewActive: Bool = false,
+        isErrorSegment: Bool = false
     ) -> SubtitleBoundaryHandleVisualState {
         let highlighted = isSelected || isMergePreviewActive
         let idleFill: SubtitleBoundaryHandleRGB = kind == .arrow ? .arrowIdle : .diamondIdle
         let selectedFill: SubtitleBoundaryHandleRGB = kind == .arrow ? .fluorescentPurple : .fluorescentGreen
         let mergeFill: SubtitleBoundaryHandleRGB = kind == .arrow ? .fluorescentGreen : .fluorescentGreen
+        let errorFill: SubtitleBoundaryHandleRGB = kind == .arrow ? .fluorescentRed : .fluorescentGreen
         return SubtitleBoundaryHandleVisualState(
-            fill: isSelected
+            fill: isErrorSegment
+                ? errorFill
+                : (isSelected
                 ? selectedFill
-                : (isMergePreviewActive ? mergeFill : idleFill),
+                : (isMergePreviewActive ? mergeFill : idleFill)),
             scale: kind == .diamond && isMergePreviewActive ? 1.36 : 1.0,
             isHighlighted: highlighted,
             accessibilityValue: isMergePreviewActive ? "merge preview" : (highlighted ? "selected" : "normal")

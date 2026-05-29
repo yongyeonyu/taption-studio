@@ -18,6 +18,7 @@ enum VoiceSegmentSpeechInputPhase: String, Equatable, Codable, Sendable {
     case requestingPermissions
     case listening
     case finalizing
+    case review
     case failed
 }
 

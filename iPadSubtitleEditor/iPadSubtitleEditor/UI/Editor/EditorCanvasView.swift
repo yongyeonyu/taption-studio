@@ -5,6 +5,7 @@ import UIKit
 struct EditorCanvasView: View {
     let statusMessage: String
     let editorSubtitles: [SubtitleSegment]
+    let editorPanelSubtitles: [SubtitleSegment]
     let timelineSubtitles: [SubtitleSegment]
     let activeSubtitleID: UUID?
     let selectedSubtitleID: UUID?
@@ -16,6 +17,7 @@ struct EditorCanvasView: View {
     let recentProjects: [RecentProjectEntry]
     let homeBannerAdPresentation: HomeBannerAdPresentation
     let srtExportAdGatePresentation: ExportAdGatePresentation?
+    let subtitleImportRepairPrompt: SubtitleImportRepairPromptState?
     let voiceInputSpeechSessionState: VoiceSegmentSpeechInputSessionState?
     let voiceInputLiveVADSessionState: VoiceInputLiveVADSessionState?
     let voiceScriptState: VoiceScriptAuthoringState
@@ -35,6 +37,7 @@ struct EditorCanvasView: View {
     let onPresentVoiceInputLiveVADSession: () -> Void
     let onStartVoiceInputSpeechSession: () -> Void
     let onStopVoiceInputSpeechSession: () -> Void
+    let onConfirmVoiceInputSpeechSession: () -> Void
     let onCancelVoiceInputSpeechSession: () -> Void
     let onStartVoiceInputLiveVADSession: () -> Void
     let onStopVoiceInputLiveVADSession: () -> Void
@@ -91,11 +94,13 @@ struct EditorCanvasView: View {
     let onPausePlaybackForTimelineInteraction: () -> Void
     let onScrubWaveformToFrame: (Int, Bool, Bool) -> Void
     let onScrubTimelineNavigationToFrame: (Int, Bool, Bool) -> Void
-    let onFocusTimelineNavigationFrame: (Int) -> Void
+    let onFocusTimelineNavigationFrame: (Int, Bool) -> Void
     let onSaveSRT: () -> Void
     let onContinueSRTExportAdGate: () -> Void
     let onContinueSRTSaveAsAdGate: () -> Void
     let onCancelSRTExportAdGate: () -> Void
+    let onConfirmSubtitleImportRepair: () -> Void
+    let onCancelSubtitleImportRepair: () -> Void
     let onApplySubtitleStyle: (SubtitleStyleSettings) -> Void
     let onApplyEditorInterfaceSettings: (EditorInterfaceSettings) -> Void
     let onHelp: () -> Void
@@ -294,6 +299,22 @@ struct EditorCanvasView: View {
         )
     }
 
+    private var isVoiceInputPanelVisible: Bool {
+        voiceInputSpeechSessionState != nil
+    }
+
+    private var directVoiceInputTargetSegmentID: UUID? {
+        if let selectedSubtitleID,
+           timelineSubtitles.contains(where: { $0.id == selectedSubtitleID && !$0.isGap }) {
+            return selectedSubtitleID
+        }
+        if let activeSubtitleID,
+           timelineSubtitles.contains(where: { $0.id == activeSubtitleID && !$0.isGap }) {
+            return activeSubtitleID
+        }
+        return timelineSubtitles.first(where: { !$0.isGap })?.id
+    }
+
     private var currentKeyboardFocusContext: EditorKeyboardFocusContext {
         if forceKeyboardLayout {
             return .timeline
@@ -343,6 +364,17 @@ struct EditorCanvasView: View {
         return nil
     }
 
+    private func subtitleSegmentsWidgetFrame(
+        from specs: [EditorWidgetSpec],
+        topReservedHeight: CGFloat
+    ) -> CGRect? {
+        specs.first { spec in
+            spec.kind == .subtitleSegments
+        }.flatMap { spec in
+            spec.frame.offsetBy(dx: 0, dy: topReservedHeight)
+        }
+    }
+
     var body: some View {
         GeometryReader { proxy in
             let chromeStyle = editorInterfaceSettings.palette
@@ -365,11 +397,10 @@ struct EditorCanvasView: View {
                 topReservedHeight: topReservedHeight,
                 layoutPreference: effectiveEditorLayoutPreference
             )
-                    let subtitleSegmentsSpec = specs.first(where: { $0.kind == .subtitleSegments })
-                    let subtitleSegmentsWidgetFrame = subtitleSegmentsSpec?.frame.offsetBy(
-                        dx: 0,
-                        dy: topReservedHeight
-                    )
+            let subtitleSegmentsWidgetFrame = subtitleSegmentsWidgetFrame(
+                from: specs,
+                topReservedHeight: topReservedHeight
+            )
             let padLandscapeLayout = EditorWidgetLayoutBuilder.padLandscapeLayout(
                 for: proxy.size,
                 topReservedHeight: topReservedHeight,
@@ -478,6 +509,21 @@ struct EditorCanvasView: View {
                             onCancel: onCancelSRTExportAdGate
                         )
                     }
+                    if let repairPrompt = subtitleImportRepairPrompt {
+                        ZStack {
+                            Color.black.opacity(0.58)
+                                .contentShape(Rectangle())
+                                .onTapGesture(perform: onCancelSubtitleImportRepair)
+
+                            SubtitleImportRepairPopupView(
+                                prompt: repairPrompt,
+                                onConfirm: onConfirmSubtitleImportRepair
+                            )
+                            .padding(.horizontal, 16)
+                            .padding(.vertical, 8)
+                        }
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    }
                 }
             .overlay {
                 if pendingSilencePlayheadAddDraft != nil,
@@ -490,6 +536,19 @@ struct EditorCanvasView: View {
                     .onTapGesture(perform: cancelSilencePlayheadAddPopup)
                         .accessibilityHidden(true)
                     }
+                if isVoiceInputPanelVisible,
+                   let subtitleSegmentsWidgetFrame {
+                    Color.black.opacity(0.001)
+                        .contentShape(
+                            EditorCanvasOutsideRectDismissShape(
+                                excludedRect: subtitleSegmentsWidgetFrame
+                            ),
+                            eoFill: true
+                        )
+                        .onTapGesture(perform: cancelVoiceInputPanels)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        .accessibilityHidden(true)
+                    }
                 }
             .overlay(alignment: .topLeading) {
                 if isHomeScreen && !recentProjects.isEmpty {
@@ -500,52 +559,6 @@ struct EditorCanvasView: View {
                     .padding(.top, topReservedHeight + 44)
                     .padding(.leading, 18)
                     .frame(maxWidth: min(390, proxy.size.width * 0.46), alignment: .leading)
-                }
-            }
-            .overlay(alignment: .bottomTrailing) {
-                if voiceInputLiveVADSessionState != nil || voiceInputSpeechSessionState != nil || isVoiceInputPanelPresented || voiceInputBoundaryStartFrame != nil {
-                    ZStack(alignment: .bottomTrailing) {
-                        Color.black.opacity(0.001)
-                            .contentShape(Rectangle())
-                            .onTapGesture(perform: cancelVoiceInputPanels)
-                            .accessibilityHidden(true)
-
-                        if let voiceInputLiveVADSessionState {
-                            VoiceInputLiveVADPanelView(
-                                session: voiceInputLiveVADSessionState,
-                                onStartCapture: onStartVoiceInputLiveVADSession,
-                                onStopCapture: onStopVoiceInputLiveVADSession
-                            )
-                        } else if let voiceInputSpeechSessionState {
-                            VoiceInputSpeechPanelView(
-                                session: voiceInputSpeechSessionState,
-                                onStartListening: onStartVoiceInputSpeechSession,
-                                onStopListening: onStopVoiceInputSpeechSession,
-                                onCancel: cancelVoiceInputPanels
-                            )
-                        } else {
-                            VoiceInputBoundaryPanelView(
-                                draft: voiceInputBoundaryDraft,
-                                menuState: voiceInputMenuState,
-                                onOpenVideo: openVideoFromVoicePanel,
-                                onMarkStart: markVoiceInputBoundaryStart,
-                                onStartLiveVAD: presentVoiceInputLiveVADPanel,
-                                onStartScriptAuthoring: startVoiceScriptAuthoringFromVoicePanel,
-                                onCreateSegment: createTemporaryVoiceInputSegment
-                            )
-                        }
-                    }
-                    .padding(.trailing, 18)
-                    .padding(.bottom, 74)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .accessibilityElement(children: .contain)
-                    .accessibilityIdentifier(
-                        voiceInputLiveVADSessionState != nil
-                            ? "overlay.voice_input_live_vad"
-                            : voiceInputSpeechSessionState != nil
-                            ? "overlay.voice_input_speech"
-                            : "overlay.voice_input_boundary"
-                    )
                 }
             }
             .overlay(alignment: .topLeading) {
@@ -713,7 +726,7 @@ struct EditorCanvasView: View {
         switch kind {
         case .subtitleEditor:
             SubtitleEditorPanelView(
-                subtitles: editorSubtitles,
+                subtitles: editorPanelSubtitles,
                 activeSubtitleID: activeSubtitleID,
                 selectedSubtitleID: selectedSubtitleID,
                 overlappingSubtitleIDs: overlappingSubtitleIDs,
@@ -787,7 +800,10 @@ struct EditorCanvasView: View {
                 onUserNavigationStarted: handleTimelineUserNavigationStarted,
                 onPlayheadScrubActivityChanged: { isPlayheadMovementVisualActive = $0 },
                 onScrubToFrame: { frame, finished in
-                    onScrubWaveformToFrame(frame, finished, !timelineZoomState.isFitToView)
+                    scrubGlobalCanvasTimelineNavigation(
+                        toFrame: frame,
+                        finished: finished
+                    )
                 }
             )
         case .subtitleSegments:
@@ -856,13 +872,30 @@ struct EditorCanvasView: View {
                 onSelectNextVoiceScriptSegment: onSelectNextVoiceScriptSegment,
                 onRestartVoiceScriptRecording: onRestartVoiceScriptRecording,
                 onToggleVoiceScriptRecording: onToggleVoiceScriptRecording,
-                onFocusViewportCenterFrame: onFocusTimelineNavigationFrame,
+                onFocusViewportCenterFrame: scrubTrackpadViewportCenterTimelineNavigation,
                 onTrackpadTouchShouldDismissEditing: endInlineTextEditingForTouchWidgetTouch,
                 onTrackpadDoubleTap: beginTrackpadSubtitleTextEditing,
                 onTrackpadPlayheadScrubToFrame: scrubTrackpadPlayheadTimelineNavigation,
                 onTrackpadPlayheadMovementModeChanged: { isPlayheadMovementVisualActive = $0 },
                 forceTrackpadPlayheadMovementMode: forcePlayheadMovementLock,
-                onUserNavigationStarted: handleTimelineUserNavigationStarted
+                onUserNavigationStarted: handleTimelineUserNavigationStarted,
+                isVoiceInputPanelVisible: isVoiceInputPanelVisible,
+                isVoiceInputBoundaryPanelVisible: isVoiceInputPanelPresented || voiceInputBoundaryStartFrame != nil,
+                voiceInputBoundaryDraft: voiceInputBoundaryDraft,
+                voiceInputMenuState: voiceInputMenuState,
+                voiceInputLiveVADSessionState: voiceInputLiveVADSessionState,
+                voiceInputSpeechSessionState: voiceInputSpeechSessionState,
+                onOpenVideoFromVoicePanel: openVideoFromVoicePanel,
+                onMarkVoiceInputBoundaryStart: markVoiceInputBoundaryStart,
+                onStartVoiceInputLiveVADPanel: presentVoiceInputLiveVADPanel,
+                onStartVoiceInputLiveVADCapture: onStartVoiceInputLiveVADSession,
+                onStopVoiceInputLiveVADCapture: onStopVoiceInputLiveVADSession,
+                onStartVoiceScriptAuthoringFromPanel: startVoiceScriptAuthoringFromVoicePanel,
+                onCreateTemporaryVoiceInputSegment: createTemporaryVoiceInputSegment,
+                onStartVoiceInputSpeechSession: onStartVoiceInputSpeechSession,
+                onStopVoiceInputSpeechSession: onStopVoiceInputSpeechSession,
+                onConfirmVoiceInputSpeechSession: onConfirmVoiceInputSpeechSession,
+                onCancelVoiceInputPanels: cancelVoiceInputPanels
             )
         case .bottomMenu:
             BottomMenuBarView(
@@ -882,10 +915,11 @@ struct EditorCanvasView: View {
                     onOpenVideo()
                 },
                 onVoice: {
-                    if voiceScriptState.isActive {
+                    if voiceScriptState.isActive || voiceInputSpeechSessionState != nil {
+                        cancelVoiceInputPanels()
                         onStopVoiceScriptAuthoring()
                     } else {
-                        requestVoiceInputBoundaryPanel()
+                        beginDirectVoiceInputMode()
                     }
                 },
                 onSettings: {
@@ -897,8 +931,10 @@ struct EditorCanvasView: View {
                     isEditorSettingsPopupPresented = true
                 },
                 isVoiceEnabled: true,
-                isVoiceScriptModeActive: voiceScriptState.isActive,
-                isVoiceScriptRecordingActive: voiceScriptState.recordingSegmentID != nil,
+                isVoiceScriptModeActive: voiceScriptState.isActive || voiceInputSpeechSessionState != nil,
+                isVoiceScriptRecordingActive: voiceInputSpeechSessionState?.phase == .listening
+                    || voiceInputSpeechSessionState?.phase == .requestingPermissions
+                    || voiceInputSpeechSessionState?.phase == .finalizing,
                 isVideoLoaded: isVideoLoaded,
                 isPlaying: isPlaying,
                 onJumpBackward: onJumpBackward,
@@ -1243,6 +1279,16 @@ struct EditorCanvasView: View {
     }
 
     private func requestVoiceInputBoundaryPanel() {
+        if voiceScriptState.isActive || voiceInputSpeechSessionState != nil {
+            // 삭제 금지: bottom voice button acts as a true toggle.
+            // First tap enters voice/script mode, second tap exits that mode.
+            cancelVoiceInputPanels()
+            onStopVoiceScriptAuthoring()
+            return
+        }
+        /*
+         Legacy voice route menu disabled per requested direct-voice-input flow.
+         Keep the previous boundary/placeholder/live-VAD routing here for later revival.
         onStopVoiceScriptAuthoring()
         onPausePlaybackForTimelineInteraction()
         if let selectedVoiceInputPlaceholderID {
@@ -1272,6 +1318,36 @@ struct EditorCanvasView: View {
         } else {
             isVoiceInputPanelPresented.toggle()
         }
+        */
+        beginDirectVoiceInputMode()
+    }
+
+    private func beginDirectVoiceInputMode() {
+        guard let targetSegmentID = directVoiceInputTargetSegmentID else { return }
+        pendingSubtitleSplitDraft = nil
+        pendingSilencePlayheadAddDraft = nil
+        pendingSubtitleMergeProposal = nil
+        pendingSubtitleSelectionAction = nil
+        pendingVideoFrameJumpDraft = nil
+        pendingSubtitleTimeEditDraft = nil
+        isVideoInfoPopupPresented = false
+        isSubtitleStylePopupPresented = false
+        isEditorSettingsPopupPresented = false
+        activeSubtitleSelectionMove = nil
+        voiceInputBoundaryStartFrame = nil
+        isVoiceInputPanelPresented = false
+        isSubtitleEditorTextFocused = false
+        isTimelineSubtitleTextFocused = false
+        editingTimelineSubtitleID = nil
+        editingSubtitleEditorID = nil
+        onCancelVoiceInputLiveVADSession()
+        onCancelVoiceInputSpeechSession()
+        onPausePlaybackForTimelineInteraction()
+        onSelectSubtitle(targetSegmentID)
+        // 삭제 금지: direct voice entry must first activate script authoring mode.
+        // Voice input is a speech-recognition tool inside script mode, not a separate mode.
+        onStartVoiceScriptAuthoring()
+        onPresentVoiceInputSpeechSession(targetSegmentID)
     }
 
     private func openVideoFromVoicePanel() {
@@ -1621,13 +1697,24 @@ struct EditorCanvasView: View {
 
     private func scrubGlobalCanvasTimelineNavigation(toFrame frame: Int, finished: Bool) {
         timelineNavigationFocusFrame = frame
-        timelineSelectionFocusToken = "global-canvas:\(frame):\(finished):\(UUID().uuidString)"
-        onScrubTimelineNavigationToFrame(frame, finished, !timelineZoomState.isFitToView)
+        // CORE UX: global canvas drag and touch-widget drag must stay on the same navigation path.
+        // 삭제 금지 - splitting these back into seek-vs-focus owners makes the two surfaces drift apart.
+        timelineSelectionFocusToken = nil
+        onFocusTimelineNavigationFrame(frame, finished)
     }
 
     private func scrubTrackpadPlayheadTimelineNavigation(toFrame frame: Int, finished: Bool) {
         timelineNavigationFocusFrame = frame
+        // 삭제 금지: 현재 터치 위젯 드래그 시나리오는 이 경로가 정답이다.
+        // 드래그 중에는 플레이헤드가 따라오고, 사용자가 기대하는 현재 iPad UX와 일치한다.
         onScrubTimelineNavigationToFrame(frame, finished, !timelineZoomState.isFitToView)
+    }
+
+    private func scrubTrackpadViewportCenterTimelineNavigation(toFrame frame: Int, finished: Bool) {
+        timelineNavigationFocusFrame = frame
+        // 삭제 금지: viewport-center trackpad focus also stays on the shared
+        // timeline navigation path so touch widget and canvas never diverge.
+        onFocusTimelineNavigationFrame(frame, finished)
     }
 
     private func handleTimelineUserNavigationStarted() {

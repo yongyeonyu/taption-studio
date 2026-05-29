@@ -17,7 +17,7 @@ enum BottomMenuItemPresentation {
     static let normalTextHex = "#F5F7FA"
     static let disabledTextOpacity: CGFloat = 0.30
     static let enabledTextOpacity: CGFloat = 0.96
-    static let loweredTextOffsetY: CGFloat = 5
+    static let loweredTextOffsetY: CGFloat = 2
 
     static func foregroundHex(isEnabled: Bool, isSelected: Bool, isPressed: Bool = false) -> String {
         guard isEnabled else { return normalTextHex }

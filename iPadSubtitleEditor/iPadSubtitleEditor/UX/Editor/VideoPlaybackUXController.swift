@@ -48,6 +48,12 @@ final class VideoPlaybackUXController {
 
     func play() {
         guard let player else { return }
+        // CORE UX FEATURE: voice capture paths switch the shared audio session to
+        // record mode. Playback must always restore a movie-playback session before
+        // asking AVPlayer to resume, or the video player can appear stuck after speech input.
+        // 삭제 금지: this is the recovery path that keeps video playback working after
+        // voice recognition / live VAD sessions finish or fail.
+        activatePlaybackAudioSessionIfNeeded()
         player.play()
         isPlaying = true
     }
@@ -125,5 +131,18 @@ final class VideoPlaybackUXController {
         newPlayer.actionAtItemEnd = .pause
         newPlayer.automaticallyWaitsToMinimizeStalling = true
         return newPlayer
+    }
+
+    private func activatePlaybackAudioSessionIfNeeded() {
+        #if os(iOS)
+        let session = AVAudioSession.sharedInstance()
+        do {
+            try session.setCategory(.playback, mode: .moviePlayback, options: [])
+            try session.setActive(true, options: [])
+        } catch {
+            // Leave playback best-effort. AVPlayer can still succeed on some routes even
+            // if the shared session rejects reconfiguration momentarily.
+        }
+        #endif
     }
 }

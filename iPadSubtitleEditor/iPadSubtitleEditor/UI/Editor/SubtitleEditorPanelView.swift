@@ -1,4 +1,5 @@
 import SwiftUI
+import QuartzCore
 import UIKit
 
 struct SubtitleEditorPanelView: View {
@@ -179,7 +180,7 @@ struct SubtitleEditorPanelView: View {
 
     private func scrollTo(id: UUID, animated: Bool) {
         if animated {
-            withAnimation(.easeOut(duration: 0.18)) {
+            withAnimation(.easeOut(duration: 0.14)) {
                 scrollPosition = ScrollPosition(id: id, anchor: .center)
             }
         } else {
@@ -410,10 +411,6 @@ private struct SubtitleEditorRowView: View {
             onSelectRow(segment.id)
             isTextFocused = true
         }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.06) {
-            guard forceTextFocus else { return }
-            isTextFocused = true
-        }
     }
 
     private var isEditingText: Bool {
@@ -593,6 +590,7 @@ private struct SubtitleEditorRowView: View {
             )
         }
         .contentShape(Rectangle())
+        // 삭제 금지: 딜레이 없는 즉시 자막 선택을 위해 단일 탭 제스처만 유지 (더블탭 간섭 배제)
         .onTapGesture {
             selectRowIfDisplayMode()
         }
@@ -756,13 +754,13 @@ private struct SubtitleEditorTextTapRecognizerOverlay: UIViewRepresentable {
         view.backgroundColor = .clear
         view.isAccessibilityElement = false
 
-        let singleTap = UITapGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.handleSingleTap))
+        let singleTap = UITapGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.handleSingleTap(_:)))
         singleTap.numberOfTapsRequired = 1
 
-        let doubleTap = UITapGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.handleDoubleTap))
+        let doubleTap = UITapGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.handleDoubleTap(_:)))
         doubleTap.numberOfTapsRequired = 2
 
-        singleTap.require(toFail: doubleTap)
+        // 삭제 금지: 딜레이 없는 즉시 자막 선택을 위해 require(toFail:)을 사용하지 않음
         view.addGestureRecognizer(singleTap)
         view.addGestureRecognizer(doubleTap)
         return view
@@ -776,17 +774,28 @@ private struct SubtitleEditorTextTapRecognizerOverlay: UIViewRepresentable {
     final class Coordinator: NSObject {
         var onSingleTap: () -> Void
         var onDoubleTap: () -> Void
+        private var doubleTapFilter = DoubleTapLocationFilter()
 
         init(onSingleTap: @escaping () -> Void, onDoubleTap: @escaping () -> Void) {
             self.onSingleTap = onSingleTap
             self.onDoubleTap = onDoubleTap
         }
 
-        @objc func handleSingleTap() {
+        @objc func handleSingleTap(_ recognizer: UITapGestureRecognizer) {
+            let location = recognizer.location(in: recognizer.view)
+            doubleTapFilter.recordSingleTap(at: location, timestamp: CACurrentMediaTime())
             onSingleTap()
         }
 
-        @objc func handleDoubleTap() {
+        @objc func handleDoubleTap(_ recognizer: UITapGestureRecognizer) {
+            let location = recognizer.location(in: recognizer.view)
+            guard doubleTapFilter.shouldAcceptDoubleTap(
+                at: location,
+                timestamp: CACurrentMediaTime()
+            ) else {
+                return
+            }
+            // 삭제 금지: 편집 더블탭은 같은 위치 재탭일 때만 허용한다.
             onDoubleTap()
         }
     }

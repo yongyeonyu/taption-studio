@@ -685,6 +685,11 @@
 - [x] 프로젝트 백업/복구 최소 정책 작성
   - 이번 배치: 데스크탑의 `프로젝트백업`/`자막백업` 원칙과 `rewrite_stt_reference_tracks=False` 저장 경계를 참고해 모바일 v1 정책을 문서화했다. 모바일은 `.aissproj` JSON과 STT 참조 트랙을 쓰지 않고, direct project save 전 `final.srt`만 `자막백업/final_YYYYMMDD_HHMMSS.srt`로 백업한 뒤 실패 시 복구한다. 백업 실패나 권한 실패는 일반 SRT export로 fallback한다.
 
+- [x] HOTFIX-2026-05-30-01: subtitle import repair prompt, short-gap absorption, editor width expansion, and unified slice-handle follow-up 정리
+  - 현재 이슈: import된 subtitle에 overlap/순서 오류가 남아 있거나, 1~3프레임 무음 gap이 의도치 않게 분리된 채 들어오고, subtitle editor 좌측 폭과 playhead slice handle UX도 대표님 피드백에 맞춰 다듬을 필요가 있었다.
+  - 이번 배치: 시작시간 기준 재정렬 후 다음 subtitle 시작시간에 맞춰 종료시간을 보정하는 `Fix Subtitle Errors` 제안 팝업을 추가했고, import 시 1/2/3프레임 gap은 앞 subtitle segment로 자동 흡수하게 정리했다. subtitle editor는 좌측으로만 `10px` 확장했고 선택/오류 테두리도 같은 폭을 따르게 맞췄다. playhead slice interaction은 분리된 별도 핸들 대신 같은 타원 handle을 아래로 끌 때 원형 handle 상태가 드러나는 구조로 정리했다.
+  - 검증: focused `xcodebuild test` 160 tests in 4 suites 통과 (`ContentViewModelTests`, `SubtitleEditorPanelLayoutMetricsTests`, `BottomMenuPresentationTests`, `AppUIStringsTests`). connected iPad install / launch 재확인 완료.
+
 ## Phase 7: 출력 확장
 - [x] SRT export 안정화 후 MOV subtitle burn-in export 설계
   - 이번 배치: 데스크탑의 `subtitles=` 직접 burn-in 실패와 투명 MOV overlay fallback을 기준으로, 모바일 v1은 FFmpeg/GPL 계열을 배제하고 AVFoundation 우선 설계로 고정했다. `AVAssetExportSession` fast path와 `AVAssetReader` + `AVAssetWriter` max-quality path는 다음 검증 항목에서 실제 가능성을 확인한다.

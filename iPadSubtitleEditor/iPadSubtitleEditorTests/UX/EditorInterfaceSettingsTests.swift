@@ -39,4 +39,20 @@ struct EditorInterfaceSettingsTests {
         #expect(abs(lowered.silenceRemovalThreshold - EditorInterfaceSettings.minimumSilenceRemovalThreshold) < 0.0001)
         #expect(abs(raised.silenceRemovalThreshold - EditorInterfaceSettings.maximumSilenceRemovalThreshold) < 0.0001)
     }
+
+    @Test func voiceInputLocaleIdentifierDefaultsToAutomatic() {
+        let settings = EditorInterfaceSettings()
+
+        #expect(settings.voiceInputLocaleIdentifier == nil)
+    }
+
+    @Test func voiceInputLocaleIdentifierNormalizesWhitespaceToAutomatic() {
+        let trimmed = EditorInterfaceSettings(voiceInputLocaleIdentifier: "en-US")
+        let normalized = EditorInterfaceSettings(voiceInputLocaleIdentifier: "  en-US  ")
+        let cleared = EditorInterfaceSettings(voiceInputLocaleIdentifier: "   ")
+
+        #expect(trimmed.voiceInputLocaleIdentifier == "en-US")
+        #expect(normalized.voiceInputLocaleIdentifier == "en-US")
+        #expect(cleared.voiceInputLocaleIdentifier == nil)
+    }
 }

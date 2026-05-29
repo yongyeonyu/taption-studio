@@ -21,7 +21,8 @@ enum SubtitleEditorTapGesturePolicy {
     ) -> SubtitleEditorTapIntent {
         guard !isGap, !isTextEditing else { return .none }
 
-        if target == .subtitleText && tapCount >= 2 {
+        // 삭제 금지: 더블클릭 시 텍스트 편집 모드로 들어가도록 허용
+        if (target == .subtitleText || target == .rowChrome) && tapCount >= 2 {
             return .beginTextEditing
         }
 

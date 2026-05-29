@@ -486,7 +486,10 @@ enum SubtitleBoundaryAdjustment {
             excluding: current.id
         )
         let originalRanges = ranges
-        let toleranceFrames = 1
+        // CORE UX FEATURE: keep short silence gaps editable like normal attach behavior.
+        // Short gaps can be 1 frame; blocking them here disables snap/stop expectations.
+        // 삭제 금지: short-gap boundary closing is required for stable gap-attaching.
+        let toleranceFrames = 0
 
         switch edge {
         case .start:

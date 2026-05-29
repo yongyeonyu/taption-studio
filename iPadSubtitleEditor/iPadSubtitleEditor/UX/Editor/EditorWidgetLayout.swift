@@ -4,7 +4,11 @@ import Foundation
 enum EditorLayoutSplitHandleMetrics {
     static let thickness: CGFloat = 12
     static let verticalHandleLength: CGFloat = 92
-    static let horizontalHandleLength: CGFloat = 92
+    static let horizontalHandleLength: CGFloat = 92 * 0.7
+}
+
+enum EditorWaveformLayoutMetrics {
+    static let subtitleSegmentsTopSpacing: CGFloat = 8
 }
 
 enum EditorWidgetKind: String, CaseIterable, Identifiable {
@@ -61,7 +65,7 @@ struct EditorPadLandscapeLayout: Equatable {
     }
 
     var segmentsY: CGFloat {
-        topHeight + waveformHeight
+        topHeight + waveformHeight + EditorWaveformLayoutMetrics.subtitleSegmentsTopSpacing
     }
 
     var segmentsHeight: CGFloat {
@@ -82,7 +86,7 @@ struct EditorPadLandscapeLayout: Equatable {
 
     var verticalHandleCenter: CGPoint {
         CGPoint(
-            x: topHorizontalInset + subtitleWidth + splitHandleReservedWidth + (videoWidth / 2),
+            x: topHorizontalInset + subtitleWidth + splitHandleReservedWidth + videoWidth - (EditorLayoutSplitHandleMetrics.horizontalHandleLength / 2),
             y: verticalSplitY
         )
     }
@@ -284,7 +288,7 @@ enum EditorWidgetLayoutBuilder {
         hasTopBanner: Bool,
         layoutPreference: EditorWidgetLayoutPreference?
     ) -> EditorPadLandscapeLayout {
-        let bottomHeight = max(50, size.height * 0.05)
+        let bottomHeight = max(35, size.height * 0.035)
         let waveformHeight = size.height * 0.12
         let topHorizontalInset = hasTopBanner ? min(72, max(36, size.width * 0.04)) : 0
         let topContentWidth = max(1, size.width - topHorizontalInset)
@@ -335,11 +339,12 @@ enum EditorWidgetLayoutBuilder {
     }
 
     private static func phonePortraitSpecs(for size: CGSize) -> [EditorWidgetSpec] {
-        let bottomHeight: CGFloat = 50
+        let bottomHeight: CGFloat = 35
         let videoHeight = max(210, size.height * 0.28)
         let waveformHeight = min(max(96, size.height * 0.12), 120)
         let segmentsHeight = min(max(150, size.height * 0.22), 230)
-        let editorY = videoHeight + waveformHeight + segmentsHeight
+        let segmentsY = videoHeight + waveformHeight + EditorWaveformLayoutMetrics.subtitleSegmentsTopSpacing
+        let editorY = segmentsY + segmentsHeight
         let editorHeight = max(1, size.height - bottomHeight - editorY)
 
         return [
@@ -353,7 +358,7 @@ enum EditorWidgetLayoutBuilder {
             ),
             EditorWidgetSpec(
                 kind: .subtitleSegments,
-                frame: CGRect(x: 0, y: videoHeight + waveformHeight, width: size.width, height: segmentsHeight)
+                frame: CGRect(x: 0, y: segmentsY, width: size.width, height: segmentsHeight)
             ),
             EditorWidgetSpec(
                 kind: .subtitleEditor,
@@ -369,7 +374,8 @@ enum EditorWidgetLayoutBuilder {
     private static func keyboardFocusedSpecs(for size: CGSize) -> [EditorWidgetSpec] {
         let editBarHeight: CGFloat = 54
         let waveformHeight = min(max(102, size.height * 0.16), 136)
-        let segmentsHeight = max(1, size.height - editBarHeight - waveformHeight)
+        let segmentsY = waveformHeight + EditorWaveformLayoutMetrics.subtitleSegmentsTopSpacing
+        let segmentsHeight = max(1, size.height - editBarHeight - segmentsY)
 
         return [
             EditorWidgetSpec(
@@ -378,7 +384,7 @@ enum EditorWidgetLayoutBuilder {
             ),
             EditorWidgetSpec(
                 kind: .subtitleSegments,
-                frame: CGRect(x: 0, y: waveformHeight, width: size.width, height: segmentsHeight)
+                frame: CGRect(x: 0, y: segmentsY, width: size.width, height: segmentsHeight)
             ),
             EditorWidgetSpec(
                 kind: .keyboardEditBar,

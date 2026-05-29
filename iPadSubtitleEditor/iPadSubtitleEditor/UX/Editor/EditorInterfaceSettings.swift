@@ -20,6 +20,7 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
         case recordingQuality
         case recordingFormat
         case silenceRemovalThreshold
+        case voiceInputLocaleIdentifier
     }
 
     static let minimumTextSizeStep = -4
@@ -34,6 +35,7 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
     var recordingQuality: RecordingQuality = .standard
     var recordingFormat: RecordingFormat = .m4a
     var silenceRemovalThreshold: Double = defaultSilenceRemovalThreshold
+    var voiceInputLocaleIdentifier: String?
 
     private init(
         rawInvertsTrackpadDirection: Bool,
@@ -41,7 +43,8 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
         rawTextSizeStep: Int,
         rawRecordingQuality: RecordingQuality,
         rawRecordingFormat: RecordingFormat,
-        rawSilenceRemovalThreshold: Double
+        rawSilenceRemovalThreshold: Double,
+        rawVoiceInputLocaleIdentifier: String?
     ) {
         invertsTrackpadDirection = rawInvertsTrackpadDirection
         whiteModeEnabled = rawWhiteModeEnabled
@@ -49,6 +52,7 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
         recordingQuality = rawRecordingQuality
         recordingFormat = rawRecordingFormat
         silenceRemovalThreshold = rawSilenceRemovalThreshold
+        voiceInputLocaleIdentifier = Self.normalizedVoiceInputLocaleIdentifier(rawVoiceInputLocaleIdentifier)
     }
 
     init(
@@ -57,7 +61,8 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
         textSizeStep: Int = 0,
         recordingQuality: RecordingQuality = .standard,
         recordingFormat: RecordingFormat = .m4a,
-        silenceRemovalThreshold: Double = defaultSilenceRemovalThreshold
+        silenceRemovalThreshold: Double = defaultSilenceRemovalThreshold,
+        voiceInputLocaleIdentifier: String? = nil
     ) {
         self = EditorInterfaceSettings(
             rawInvertsTrackpadDirection: invertsTrackpadDirection,
@@ -65,7 +70,8 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
             rawTextSizeStep: min(max(textSizeStep, Self.minimumTextSizeStep), Self.maximumTextSizeStep),
             rawRecordingQuality: recordingQuality,
             rawRecordingFormat: recordingFormat,
-            rawSilenceRemovalThreshold: Self.clampedSilenceRemovalThreshold(silenceRemovalThreshold)
+            rawSilenceRemovalThreshold: Self.clampedSilenceRemovalThreshold(silenceRemovalThreshold),
+            rawVoiceInputLocaleIdentifier: voiceInputLocaleIdentifier
         )
     }
 
@@ -76,7 +82,8 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
             rawTextSizeStep: min(max(textSizeStep, Self.minimumTextSizeStep), Self.maximumTextSizeStep),
             rawRecordingQuality: recordingQuality,
             rawRecordingFormat: recordingFormat,
-            rawSilenceRemovalThreshold: Self.clampedSilenceRemovalThreshold(silenceRemovalThreshold)
+            rawSilenceRemovalThreshold: Self.clampedSilenceRemovalThreshold(silenceRemovalThreshold),
+            rawVoiceInputLocaleIdentifier: voiceInputLocaleIdentifier
         )
     }
 
@@ -119,6 +126,12 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
         return copy.normalized
     }
 
+    func updatingVoiceInputLocaleIdentifier(_ localeIdentifier: String?) -> EditorInterfaceSettings {
+        var copy = self
+        copy.voiceInputLocaleIdentifier = Self.normalizedVoiceInputLocaleIdentifier(localeIdentifier)
+        return copy.normalized
+    }
+
     func steppingSilenceRemovalThreshold(_ delta: Double) -> EditorInterfaceSettings {
         var copy = self
         copy.silenceRemovalThreshold += delta
@@ -133,6 +146,7 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
         let recordingQuality = try container.decodeIfPresent(RecordingQuality.self, forKey: .recordingQuality) ?? .standard
         let recordingFormat = try container.decodeIfPresent(RecordingFormat.self, forKey: .recordingFormat) ?? .m4a
         let silenceRemovalThreshold = try container.decodeIfPresent(Double.self, forKey: .silenceRemovalThreshold) ?? Self.defaultSilenceRemovalThreshold
+        let voiceInputLocaleIdentifier = try container.decodeIfPresent(String.self, forKey: .voiceInputLocaleIdentifier)
 
         self = EditorInterfaceSettings(
             rawInvertsTrackpadDirection: invertsTrackpadDirection,
@@ -140,7 +154,8 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
             rawTextSizeStep: min(max(textSizeStep, Self.minimumTextSizeStep), Self.maximumTextSizeStep),
             rawRecordingQuality: recordingQuality,
             rawRecordingFormat: recordingFormat,
-            rawSilenceRemovalThreshold: Self.clampedSilenceRemovalThreshold(silenceRemovalThreshold)
+            rawSilenceRemovalThreshold: Self.clampedSilenceRemovalThreshold(silenceRemovalThreshold),
+            rawVoiceInputLocaleIdentifier: voiceInputLocaleIdentifier
         )
     }
 
@@ -153,6 +168,13 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
         try container.encode(normalized.recordingQuality, forKey: .recordingQuality)
         try container.encode(normalized.recordingFormat, forKey: .recordingFormat)
         try container.encode(normalized.silenceRemovalThreshold, forKey: .silenceRemovalThreshold)
+        try container.encodeIfPresent(normalized.voiceInputLocaleIdentifier, forKey: .voiceInputLocaleIdentifier)
+    }
+
+    private static func normalizedVoiceInputLocaleIdentifier(_ localeIdentifier: String?) -> String? {
+        guard let localeIdentifier else { return nil }
+        let trimmed = localeIdentifier.trimmingCharacters(in: .whitespacesAndNewlines)
+        return trimmed.isEmpty ? nil : trimmed
     }
 
     private nonisolated static func clampedSilenceRemovalThreshold(_ value: Double) -> Double {

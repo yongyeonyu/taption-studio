@@ -25,12 +25,19 @@ struct SubtitleTextSliceControlView: View {
         GeometryReader { proxy in
             let width = max(proxy.size.width, 1)
             let height = max(proxy.size.height, 1)
+            let horizontalInset: CGFloat = 12
+            let contentWidth = max(1, width - (horizontalInset * 2))
+            let separatorInset = min(22, max(2, contentWidth / 2))
             let parts = SubtitleTextSlice.parts(in: originalText, at: cursor)
             let ratio = SubtitleTextSlice.separatorRatio(cursor: cursor, textLength: originalText.count)
-            let separatorX = max(22, min(width - 22, width * ratio))
+            let separatorLocalX = max(
+                separatorInset,
+                min(contentWidth - separatorInset, contentWidth * ratio)
+            )
+            let separatorX = horizontalInset + separatorLocalX
 
             ZStack(alignment: .leading) {
-                let halfWidth = max(0, (width - 20) / 2)
+                let halfWidth = max(0, (contentWidth - 20) / 2)
                 HStack(spacing: 0) {
                     sliceText(parts.left, frameAlignment: .trailing, textAlignment: .trailing)
                         .frame(width: halfWidth, alignment: .trailing)
@@ -45,7 +52,8 @@ struct SubtitleTextSliceControlView: View {
                         .clipped()
                         .allowsHitTesting(false)
                 }
-                .padding(.horizontal, 0)
+                .frame(width: contentWidth, height: height, alignment: .leading)
+                .padding(.horizontal, horizontalInset)
 
                 Rectangle()
                     .fill(Color.cyan.opacity(0.88))
@@ -64,14 +72,16 @@ struct SubtitleTextSliceControlView: View {
                     .position(x: separatorX, y: 7)
             }
             .frame(width: width, height: height)
-            .padding(.horizontal, 12)
             .background(Color.white.opacity(0.035))
             .overlay(RoundedRectangle(cornerRadius: 0).stroke(Color.white.opacity(0.16), lineWidth: 1))
             .contentShape(Rectangle())
             .gesture(
                 DragGesture(minimumDistance: 0, coordinateSpace: .local)
                     .onChanged { value in
-                        updateCursor(at: value.location.x, width: width)
+                        updateCursor(
+                            at: value.location.x - horizontalInset,
+                            width: contentWidth
+                        )
                     }
             )
             .accessibilityElement(children: .ignore)
@@ -98,9 +108,10 @@ struct SubtitleTextSliceControlView: View {
     }
 
     private func updateCursor(at locationX: CGFloat, width: CGFloat) {
+        let clampedLocationX = max(0, min(width, locationX))
         let nextCursor = SubtitleTextSlice.cursor(
             in: originalText,
-            locationX: locationX,
+            locationX: clampedLocationX,
             width: width
         )
         if nextCursor != cursor {

@@ -33,6 +33,6 @@ struct BottomMenuPresentationTests {
     }
 
     @Test func bottomMenuTextIsLoweredSlightly() {
-        #expect(BottomMenuItemPresentation.loweredTextOffsetY == 5)
+        #expect(BottomMenuItemPresentation.loweredTextOffsetY == 2)
     }
 }

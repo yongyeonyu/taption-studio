@@ -1,6 +1,7 @@
 import AVFoundation
 import Combine
 import SwiftUI
+import QuartzCore
 import UIKit
 
 struct VideoPlayerPanelView: View {
@@ -349,25 +350,20 @@ struct VideoInfoDetailPopupView: View {
                                 .foregroundStyle(editorInterfaceSettings.palette.secondaryText)
                                 .padding(.bottom, 6)
                             VStack(spacing: 0) {
-                                ForEach(section.rows.indices, id: \.self) { rowIndex in
-                                    let row = section.rows[rowIndex]
+                                ForEach(Array(stride(from: 0, to: section.rows.count, by: 2)), id: \.self) { rowIndex in
                                     HStack(alignment: .top, spacing: 18) {
-                                        Text(row.title)
-                                            .font(.system(size: 12, weight: .semibold))
-                                            .foregroundStyle(editorInterfaceSettings.palette.mutedText)
-                                            .frame(width: 112, alignment: .leading)
-                                        Text(row.value)
-                                            .font(.system(size: 12, weight: .bold, design: valueFontDesign(for: row)))
-                                            .foregroundStyle(editorInterfaceSettings.palette.primaryText.opacity(0.92))
-                                            .lineLimit(allowsWrappedValue(for: row) ? 2 : 1)
-                                            .minimumScaleFactor(0.72)
-                                            .frame(maxWidth: .infinity, alignment: .leading)
-                                            .accessibilityIdentifier("label.video.info.\(row.id)")
+                                        videoInfoCell(section.rows[rowIndex])
+                                        if rowIndex + 1 < section.rows.count {
+                                            videoInfoCell(section.rows[rowIndex + 1])
+                                        } else {
+                                            Spacer(minLength: 0)
+                                                .frame(maxWidth: .infinity)
+                                        }
                                     }
                                     .padding(.vertical, 9)
                                     .overlay(alignment: .bottom) {
                                         Rectangle()
-                                            .fill(editorInterfaceSettings.palette.divider.opacity(rowIndex == section.rows.count - 1 ? 0 : 1))
+                                            .fill(editorInterfaceSettings.palette.divider.opacity(rowIndex + 2 >= section.rows.count ? 0 : 1))
                                             .frame(height: 1)
                                     }
                                 }
@@ -377,7 +373,7 @@ struct VideoInfoDetailPopupView: View {
                 }
             }
             .padding(18)
-            .frame(maxWidth: 430, alignment: .leading)
+            .frame(maxWidth: 620, alignment: .leading)
             .background(editorInterfaceSettings.palette.popupBackground)
             .overlay(RoundedRectangle(cornerRadius: 0).stroke(editorInterfaceSettings.palette.popupBorder.opacity(0.6), lineWidth: 1))
             .shadow(color: editorInterfaceSettings.palette.badgeShadow, radius: 18, x: 0, y: 10)
@@ -387,12 +383,31 @@ struct VideoInfoDetailPopupView: View {
         }
     }
 
+    private func videoInfoCell(_ row: VideoInfoDetailRow) -> some View {
+        VStack(alignment: .leading, spacing: 3) {
+            Text(row.title)
+                .font(.system(size: 11, weight: .semibold))
+                .foregroundStyle(editorInterfaceSettings.palette.mutedText)
+                .lineLimit(1)
+
+            Text(row.value)
+                .font(.system(size: 12, weight: .bold, design: valueFontDesign(for: row)))
+                .foregroundStyle(editorInterfaceSettings.palette.primaryText.opacity(0.92))
+                .lineLimit(allowsWrappedValue(for: row) ? 2 : 1)
+                .minimumScaleFactor(0.72)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .accessibilityIdentifier("label.video.info.\(row.id)")
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
     private func valueFontDesign(for row: VideoInfoDetailRow) -> Font.Design {
         ["file", "camera", "codec", "audio", "audio_format", "hdr"].contains(row.id) ? .default : .monospaced
     }
 
     private func allowsWrappedValue(for row: VideoInfoDetailRow) -> Bool {
-        ["file", "camera", "location", "codec", "audio", "audio_format", "hdr"].contains(row.id)
+        // 삭제 금지: video info values should wrap to two lines at most so the popup stays compact.
+        true
     }
 }
 
@@ -672,7 +687,7 @@ struct WaveformPanelView: View {
     @Binding var viewportState: TimelineViewportState
     let onUserNavigationStarted: () -> Void
     let onPlayheadScrubActivityChanged: (Bool) -> Void
-    let onScrubToFrame: (Int, Bool) -> Void
+    let onScrubToFrame: ((Int, Bool) -> Void)?
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
 
     var body: some View {
@@ -685,20 +700,27 @@ struct WaveformPanelView: View {
                 followsPlaybackCentered: isPlaying,
                 circleY: 58,
                 allowsPan: false,
+                allowsPinch: false,
                 playheadVisualState: playheadVisualState,
                 onUserNavigationStarted: onUserNavigationStarted,
-                onScrubFrame: onScrubToFrame,
                 onPlayheadScrubActivityChanged: onPlayheadScrubActivityChanged
-            ) { layout, _ in
+            ) { layout, size in
+                let rulerHeight = CGFloat(46)
+                let waveformHeight = max(1, size.height - rulerHeight - 1)
                 VStack(alignment: .leading, spacing: 0) {
-                    TimelineRulerView(
-                        videoState: videoState,
-                        totalFrames: max(timelineTotalFrames, 1),
-                        layout: layout
-                    )
-                        .frame(width: layout.viewportWidth)
-                        .frame(height: 46)
-                    DividerLine()
+                    VStack(alignment: .leading, spacing: 0) {
+                        TimelineRulerView(
+                            videoState: videoState,
+                            totalFrames: max(timelineTotalFrames, 1),
+                            layout: layout
+                        )
+                            .frame(width: layout.viewportWidth, height: rulerHeight)
+                        DividerLine()
+                    }
+                    .frame(width: layout.viewportWidth, alignment: .leading)
+                    // 삭제 금지: zoom/pan 중에도 ruler header는 visible viewport에 고정되어야 한다.
+                    // 이 보정을 지우면 확대 시 ruler가 content offset에 밀려 사라져 보인다.
+                    .offset(x: -layout.contentOffsetX)
                     ZStack(alignment: .topLeading) {
                         Rectangle().fill(Color.clear)
                         if cache.isEmpty {
@@ -706,7 +728,7 @@ struct WaveformPanelView: View {
                                 Text(AppUIStrings.loadingWaveformMessage)
                                     .font(.system(size: 16, weight: .medium))
                                     .foregroundStyle(editorInterfaceSettings.palette.faintText)
-                                    .frame(width: layout.viewportWidth, height: 44)
+                                    .frame(width: layout.viewportWidth, height: waveformHeight)
                                     .offset(x: -layout.contentOffsetX)
                             } else if loadState.usesFallbackTimeline {
                                 WaveformFallbackTimelineView(
@@ -714,13 +736,12 @@ struct WaveformPanelView: View {
                                     fps: videoState.fps,
                                     layout: layout
                                 )
-                                    .frame(width: layout.viewportWidth)
-                                    .padding(.vertical, 4)
+                                    .frame(width: layout.viewportWidth, height: waveformHeight)
                             } else {
                                 Text(AppUIStrings.emptyWaveformMessage)
                                     .font(.system(size: 16, weight: .medium))
                                     .foregroundStyle(editorInterfaceSettings.palette.faintText)
-                                    .frame(width: layout.viewportWidth, height: 44)
+                                    .frame(width: layout.viewportWidth, height: waveformHeight)
                                     .offset(x: -layout.contentOffsetX)
                             }
                         } else {
@@ -729,12 +750,32 @@ struct WaveformPanelView: View {
                                 visibleRange: layout.visibleTimeRange(duration: timelineDuration),
                                 waveformDuration: videoState.durationFrameTime
                             )
-                                .frame(width: layout.viewportWidth)
+                                .frame(width: layout.viewportWidth, height: waveformHeight)
                                 .offset(x: -layout.contentOffsetX)
-                                .padding(.vertical, 4)
                         }
                     }
                 }
+                .contentShape(Rectangle())
+                .simultaneousGesture(
+                    SpatialTapGesture()
+                        .onEnded { value in
+                            guard let onScrubToFrame else { return }
+                            // 삭제 금지: ruler and waveform taps must stay on the same
+                            // navigation path as the global canvas so the surfaces never drift apart.
+                            onUserNavigationStarted()
+                            let frame = layout.frame(
+                                atViewportX: value.location.x,
+                                totalFrames: max(timelineTotalFrames, 1)
+                            )
+                            viewportState.centerOnFrame(
+                                frame,
+                                totalFrames: timelineTotalFrames,
+                                viewportWidth: layout.viewportWidth,
+                                contentWidth: layout.contentWidth
+                            )
+                            onScrubToFrame(frame, true)
+                        }
+                )
             }
         }
         .overlay(alignment: .topLeading) {
@@ -743,6 +784,11 @@ struct WaveformPanelView: View {
                 value: "\(cache.descriptor.sourcePeakCount) peaks | \(cache.levels.count) cache levels | waveform \(loadState.accessibilityValue) | \(TimelinePlayerSync.accessibilityValue(for: videoState))",
                 identifier: "panel.timeline"
             )
+        }
+        .overlay(alignment: .bottom) {
+            Rectangle()
+                .fill(editorInterfaceSettings.palette.panelBackground)
+                .frame(height: 1)
         }
     }
 
@@ -816,13 +862,30 @@ struct SubtitleSegmentsPanelView: View {
     let onSelectNextVoiceScriptSegment: () -> Void
     let onRestartVoiceScriptRecording: () -> Void
     let onToggleVoiceScriptRecording: () -> Void
-    let onFocusViewportCenterFrame: (Int) -> Void
+    let onFocusViewportCenterFrame: (Int, Bool) -> Void
     let onTrackpadTouchShouldDismissEditing: () -> Bool
     let onTrackpadDoubleTap: () -> Void
     let onTrackpadPlayheadScrubToFrame: (Int, Bool) -> Void
     let onTrackpadPlayheadMovementModeChanged: (Bool) -> Void
     let forceTrackpadPlayheadMovementMode: Bool
     let onUserNavigationStarted: () -> Void
+    let isVoiceInputPanelVisible: Bool
+    let isVoiceInputBoundaryPanelVisible: Bool
+    let voiceInputBoundaryDraft: VoiceInputBoundaryDraftState
+    let voiceInputMenuState: VoiceInputMenuState
+    let voiceInputLiveVADSessionState: VoiceInputLiveVADSessionState?
+    let voiceInputSpeechSessionState: VoiceSegmentSpeechInputSessionState?
+    let onOpenVideoFromVoicePanel: () -> Void
+    let onMarkVoiceInputBoundaryStart: () -> Void
+    let onStartVoiceInputLiveVADPanel: () -> Void
+    let onStartVoiceInputLiveVADCapture: () -> Void
+    let onStopVoiceInputLiveVADCapture: () -> Void
+    let onStartVoiceScriptAuthoringFromPanel: () -> Void
+    let onCreateTemporaryVoiceInputSegment: () -> Void
+    let onStartVoiceInputSpeechSession: () -> Void
+    let onStopVoiceInputSpeechSession: () -> Void
+    let onConfirmVoiceInputSpeechSession: () -> Void
+    let onCancelVoiceInputPanels: () -> Void
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
 
     var body: some View {
@@ -884,6 +947,7 @@ struct SubtitleSegmentsPanelView: View {
                         overlappingSubtitleIDs: overlappingSubtitleIDs,
                         videoState: videoState,
                         totalFrames: timelineTotalFrames,
+                        navigationFocusFrame: navigationFocusFrame,
                         zoomState: zoomState,
                         viewportState: $viewportState,
                         followsPlaybackCentered: isPlaying,
@@ -898,9 +962,34 @@ struct SubtitleSegmentsPanelView: View {
                             identifier: "panel.global_canvas"
                         )
                     }
-                    touchWidgetArea(trackpadHeight: metrics.trackpadHeight, totalWidth: proxy.size.width)
+                    touchWidgetArea(
+                        trackpadHeight: metrics.trackpadHeight,
+                        totalWidth: proxy.size.width,
+                        isVoiceInputPanelVisible: isVoiceInputPanelVisible,
+                        isVoiceInputBoundaryPanelVisible: isVoiceInputBoundaryPanelVisible,
+                        voiceInputBoundaryDraft: voiceInputBoundaryDraft,
+                        voiceInputMenuState: voiceInputMenuState,
+                        voiceInputLiveVADSessionState: voiceInputLiveVADSessionState,
+                        voiceInputSpeechSessionState: voiceInputSpeechSessionState,
+                        onOpenVideoFromVoicePanel: onOpenVideoFromVoicePanel,
+                        onMarkVoiceInputBoundaryStart: onMarkVoiceInputBoundaryStart,
+                        onStartVoiceInputLiveVADPanel: onStartVoiceInputLiveVADPanel,
+                        onStartVoiceInputLiveVADCapture: onStartVoiceInputLiveVADCapture,
+                        onStopVoiceInputLiveVADCapture: onStopVoiceInputLiveVADCapture,
+                        onStartVoiceScriptAuthoringFromPanel: onStartVoiceScriptAuthoringFromPanel,
+                        onCreateTemporaryVoiceInputSegment: onCreateTemporaryVoiceInputSegment,
+                        onStartVoiceInputSpeechSession: onStartVoiceInputSpeechSession,
+                        onStopVoiceInputSpeechSession: onStopVoiceInputSpeechSession,
+                        onCancelVoiceInputPanels: onCancelVoiceInputPanels
+                    )
                 }
             }
+        }
+        .overlay(alignment: .top) {
+            // 삭제 금지: 자막 세그먼트 바로 위에 보이는 불필요한 상단 실선을 가린다.
+            Rectangle()
+                .fill(editorInterfaceSettings.palette.panelBackground)
+                .frame(height: 1)
         }
         .overlay(alignment: .topLeading) {
             AccessibilitySentinel(
@@ -908,6 +997,13 @@ struct SubtitleSegmentsPanelView: View {
                 value: TimelinePlayerSync.accessibilityValue(for: videoState),
                 identifier: "panel.subtitle_track"
             )
+        }
+        .overlay(alignment: .bottom) {
+            // 삭제 금지: 터치 위젯 상단 형광선과 겹쳐 보이는 회색 이중선 제거.
+            // 자막 세그먼트 패널 하단 테두리는 가리고, 터치 위젯 상단 라인만 남긴다.
+            Rectangle()
+                .fill(editorInterfaceSettings.palette.panelBackground)
+                .frame(height: 1)
         }
     }
 
@@ -920,6 +1016,8 @@ struct SubtitleSegmentsPanelView: View {
             || silencePlayheadAddDraft != nil
             || subtitleMergeProposal != nil
             || subtitleSelectionActionState != nil
+            || isVoiceInputPanelVisible
+            || isVoiceInputBoundaryPanelVisible
     }
 
     private func segmentToolButtons(viewportWidth: CGFloat) -> some View {
@@ -989,63 +1087,139 @@ struct SubtitleSegmentsPanelView: View {
         logTrackpadToolInteraction(tool)
     }
 
-    private func touchWidgetArea(trackpadHeight: CGFloat, totalWidth: CGFloat) -> some View {
+    private func touchWidgetArea(
+        trackpadHeight: CGFloat,
+        totalWidth: CGFloat,
+        isVoiceInputPanelVisible: Bool,
+        isVoiceInputBoundaryPanelVisible: Bool,
+        voiceInputBoundaryDraft: VoiceInputBoundaryDraftState,
+        voiceInputMenuState: VoiceInputMenuState,
+        voiceInputLiveVADSessionState: VoiceInputLiveVADSessionState?,
+        voiceInputSpeechSessionState: VoiceSegmentSpeechInputSessionState?,
+        onOpenVideoFromVoicePanel: @escaping () -> Void,
+        onMarkVoiceInputBoundaryStart: @escaping () -> Void,
+        onStartVoiceInputLiveVADPanel: @escaping () -> Void,
+        onStartVoiceInputLiveVADCapture: @escaping () -> Void,
+        onStopVoiceInputLiveVADCapture: @escaping () -> Void,
+        onStartVoiceScriptAuthoringFromPanel: @escaping () -> Void,
+        onCreateTemporaryVoiceInputSegment: @escaping () -> Void,
+        onStartVoiceInputSpeechSession: @escaping () -> Void,
+        onStopVoiceInputSpeechSession: @escaping () -> Void,
+        onCancelVoiceInputPanels: @escaping () -> Void
+    ) -> some View {
         let layout = TimelineTrackpadSurfaceLayout(
             totalSize: CGSize(width: totalWidth, height: trackpadHeight)
         )
-        let specialMode: TrackpadSpecialTouchMode = voiceScriptState.isActive
-            ? .script(isRecording: voiceScriptState.recordingSegmentID != nil)
+        let isSpecialAreaPopupVisible = voiceScriptState.isActive || voiceInputSpeechSessionState != nil || isVoiceInputPanelVisible
+        let specialAreaRemainsEnabled = !isTouchWidgetPopupPresented || isSpecialAreaPopupVisible
+        let speechPanelWidth = min(
+            max(layout.specialAreaFrame.width, 170),
+            max(120, layout.mainTrackpadSize.width - 10)
+        )
+        let isVoiceScriptStyleMode = voiceScriptState.isActive || voiceInputSpeechSessionState != nil || isVoiceInputPanelVisible
+        let isVoiceSessionRecording = if let voiceInputSpeechSessionState {
+            switch voiceInputSpeechSessionState.phase {
+            case .requestingPermissions, .listening, .finalizing:
+                true
+            case .ready, .review, .failed:
+                false
+            }
+        } else {
+            voiceScriptState.recordingSegmentID != nil
+        }
+        let specialMode: TrackpadSpecialTouchMode = isVoiceScriptStyleMode
+            ? .script(isRecording: isVoiceSessionRecording)
             : .playback
 
         return ZStack(alignment: .topLeading) {
             HStack(spacing: 0) {
-                TimelineTrackpadView(
-                    videoState: videoState,
-                    totalFrames: timelineTotalFrames,
-                    showsBorder: false,
-                    zoomState: $zoomState,
-                    viewportState: $viewportState,
-                    interactionState: touchWidgetPopupInteractionState,
-                    forcePlayheadMovementMode: forceTrackpadPlayheadMovementMode,
-                    onTouchShouldDismissEditing: onTrackpadTouchShouldDismissEditing,
-                    onTrackpadFocusFrameChanged: onFocusViewportCenterFrame,
-                    onTrackpadDoubleTap: onTrackpadDoubleTap,
-                    onPlayheadDragFrame: onTrackpadPlayheadScrubToFrame,
-                    onPlayheadMovementModeChanged: onTrackpadPlayheadMovementModeChanged,
-                    onUserNavigationStarted: onUserNavigationStarted
-                )
+                ZStack(alignment: .topTrailing) {
+                    TimelineTrackpadView(
+                        videoState: videoState,
+                        totalFrames: timelineTotalFrames,
+                        viewportWidthOverride: totalWidth,
+                        showsBorder: false,
+                        zoomState: $zoomState,
+                        viewportState: $viewportState,
+                        interactionState: touchWidgetPopupInteractionState,
+                        forcePlayheadMovementMode: forceTrackpadPlayheadMovementMode,
+                        onTouchShouldDismissEditing: onTrackpadTouchShouldDismissEditing,
+                        onTrackpadFocusFrameChanged: onFocusViewportCenterFrame,
+                        onTrackpadDoubleTap: onTrackpadDoubleTap,
+                        onPlayheadDragFrame: onTrackpadPlayheadScrubToFrame,
+                        onPlayheadMovementModeChanged: onTrackpadPlayheadMovementModeChanged,
+                        onUserNavigationStarted: onUserNavigationStarted
+                    )
+
+                    if let voiceInputSpeechSessionState {
+                        // CORE UX: keep the special touch column visible and move the voice menu
+                        // left into the main touch widget area. 삭제 금지 - voice panel must not
+                        // replace the special button column again.
+                        Color.black.opacity(0.001)
+                            .frame(maxWidth: .infinity, maxHeight: .infinity)
+                            .contentShape(Rectangle())
+                            .onTapGesture(perform: onCancelVoiceInputPanels)
+
+                        VoiceInputSpeechPanelView(
+                            session: voiceInputSpeechSessionState,
+                            onStartListening: onStartVoiceInputSpeechSession,
+                            onStopListening: onStopVoiceInputSpeechSession,
+                            onConfirm: onConfirmVoiceInputSpeechSession,
+                            layoutStyle: .touchWidgetCompact
+                        )
+                        .frame(
+                            width: speechPanelWidth,
+                            height: max(1, trackpadHeight - 2),
+                            alignment: .topLeading
+                        )
+                        .clipped()
+                        .padding(.vertical, 1)
+                        .padding(.trailing, 4)
+                    }
+                }
                 .frame(width: layout.mainTrackpadSize.width, height: trackpadHeight)
 
                 VStack(alignment: .trailing, spacing: TimelineTrackpadSurfaceLayout.controlColumnSpacing) {
-                    segmentToolButtons(viewportWidth: layout.mainTrackpadSize.width)
+                    segmentToolButtons(viewportWidth: totalWidth)
                         .frame(width: layout.zoomToolbarFrame.width, alignment: .trailing)
                         .allowsHitTesting(!isTouchWidgetPopupPresented)
 
-                    TrackpadSpecialTouchAreaView(
-                        isVideoLoaded: isVideoLoaded,
-                        isPlaying: isPlaying,
-                        isSelectedSubtitleLoopPlaybackActive: isSelectedSubtitleLoopPlaybackActive,
-                        mode: specialMode,
-                        isEnabled: !isTouchWidgetPopupPresented,
-                        onTogglePlayback: togglePlaybackFromSpecialArea,
-                        onToggleSelectedSubtitleLoopPlayback: toggleSelectedSubtitleLoopPlaybackFromSpecialArea,
-                        onScriptPrevious: {
-                            onSelectPreviousVoiceScriptSegment()
-                            logTrackpadSpecialAction("script_previous")
-                        },
-                        onScriptNext: {
-                            onSelectNextVoiceScriptSegment()
-                            logTrackpadSpecialAction("script_next")
-                        },
-                        onScriptRestart: {
-                            onRestartVoiceScriptRecording()
-                            logTrackpadSpecialAction("script_restart")
-                        },
-                        onScriptRecordToggle: {
-                            onToggleVoiceScriptRecording()
-                            logTrackpadSpecialAction("script_record_toggle")
-                        }
-                    )
+                    ZStack(alignment: .topLeading) {
+                        TrackpadSpecialTouchAreaView(
+                            isVideoLoaded: isVideoLoaded,
+                            isPlaying: isPlaying,
+                            isSelectedSubtitleLoopPlaybackActive: isSelectedSubtitleLoopPlaybackActive,
+                            mode: specialMode,
+                            isEnabled: specialAreaRemainsEnabled,
+                            onTogglePlayback: togglePlaybackFromSpecialArea,
+                            onToggleSelectedSubtitleLoopPlayback: toggleSelectedSubtitleLoopPlaybackFromSpecialArea,
+                            onScriptPrevious: {
+                                onSelectPreviousVoiceScriptSegment()
+                                logTrackpadSpecialAction("script_previous")
+                            },
+                            onScriptNext: {
+                                onSelectNextVoiceScriptSegment()
+                                logTrackpadSpecialAction("script_next")
+                            },
+                            onScriptRestart: {
+                                onRestartVoiceScriptRecording()
+                                logTrackpadSpecialAction("script_restart")
+                            },
+                            onScriptRecordToggle: {
+                                onToggleVoiceScriptRecording()
+                                logTrackpadSpecialAction("script_record_toggle")
+                            }
+                        )
+                        /*
+                         Legacy voice popup routes disabled for now.
+                         Keep these branches for later restoration, but do not run them.
+                         if let voiceInputLiveVADSessionState {
+                             VoiceInputLiveVADPanelView(...)
+                         } else {
+                             VoiceInputBoundaryPanelView(...)
+                         }
+                         */
+                    }
                     .frame(width: layout.specialAreaFrame.width, height: layout.specialAreaFrame.height)
 
                     Spacer(minLength: 0)
@@ -1267,7 +1441,7 @@ private struct TimelineRulerView: View {
                 return pixels.isEmpty ? [0, width] : pixels
             }()
             ZStack(alignment: .topLeading) {
-                Rectangle().fill(editorInterfaceSettings.palette.panelBackgroundAlt)
+                Rectangle().fill(editorInterfaceSettings.palette.panelBackground)
                 Canvas(rendersAsynchronously: true) { context, size in
                     var frameTickPath = Path()
                     for x in frameTickPixelPositions {
@@ -1276,7 +1450,7 @@ private struct TimelineRulerView: View {
                     }
                     context.stroke(
                         frameTickPath,
-                        with: .color(editorInterfaceSettings.palette.mutedText.opacity(0.58)),
+                        with: .color(editorInterfaceSettings.palette.mutedText.opacity(0.76)),
                         lineWidth: 1
                     )
 
@@ -1287,7 +1461,7 @@ private struct TimelineRulerView: View {
                     }
                     context.stroke(
                         secondTickPath,
-                        with: .color(editorInterfaceSettings.palette.primaryText.opacity(0.72)),
+                        with: .color(editorInterfaceSettings.palette.primaryText.opacity(0.92)),
                         lineWidth: 1
                     )
                 }
@@ -1297,11 +1471,16 @@ private struct TimelineRulerView: View {
                     if resolvedSecondLabels.contains(mark.second) {
                         Text(FrameClockSync.clockText(frame: mark.frame, fps: fps))
                             .font(.system(size: 10, weight: .medium, design: .monospaced))
-                            .foregroundStyle(editorInterfaceSettings.palette.secondaryText)
+                            .foregroundStyle(editorInterfaceSettings.palette.primaryText.opacity(0.94))
                             .fixedSize()
                             .position(x: max(22, min(width - 22, mark.x)), y: 12)
                     }
                 }
+            }
+            .overlay(alignment: .bottom) {
+                Rectangle()
+                    .fill(editorInterfaceSettings.palette.divider.opacity(0.72))
+                    .frame(height: 1)
             }
             .coordinateSpace(name: TimelineBoundaryDragCoordinateSpace.name)
         }
@@ -1564,6 +1743,13 @@ private struct SubtitleFrameTrackView: View {
     @State private var activeSelectionMoveDragKey: String?
     @State private var selectionMoveFrameSmoother = SubtitleDragFrameSmoother.immediateResponse()
     @State private var selectionMoveOriginalSubtitles: [SubtitleSegment]?
+    // CORE UX FEATURE: zoom level must not disable magnetic snap + stop when
+    // body-dragging subtitle segments. Keep this frame-based pause lock alive
+    // for segment move and selection move paths even when boundary arrows hide.
+    // 삭제 금지: zoom-independent magnetic attach behavior depends on this.
+    @State private var segmentMovePauseLock = SubtitleMagneticPauseLock()
+    // 삭제 금지: 긴 터치로 생성되는 이동 제어 상태.
+    // 이 상태는 멀티 선택 이동의 핵심 플로우이므로 유지한다.
     @State private var activeSegmentLongPressSelectionAction: SubtitleSegmentSelectionActionState?
     @State private var activeSegmentDragSelectionAction: SubtitleSegmentSelectionActionState?
     @State private var dragSelectionAnchorSegmentID: UUID?
@@ -1571,10 +1757,14 @@ private struct SubtitleFrameTrackView: View {
     @State private var isDragSelectionActive = false
     @StateObject private var dragPreviewClock = TimelineDragPreviewClock()
     @State private var activeBoundaryDragFrame: Int?
+    // CORE UX FEATURE: keep magnet-stop state for this drag so merge candidates remain
+    // visible and user-confirmable when a subtitle boundary is snapping.
     @State private var boundaryMergePauseSignature: String?
     @State private var boundaryMergePauseFrame: Int?
     @State private var boundaryMergePauseUntil: Date?
-    @State private var boundaryMergePauseConsumedSignatures: Set<String> = []
+    // Keep the pause lock alive while the cursor is hugging the snapped attach point
+    // so the magnetic stop is perceptible and doesn't drop out immediately.
+    // CORE UX: do not remove without explicit product confirmation.
     @State private var cachedSelectionResolutionContext: SubtitleSegmentSelectionActionState.ResolutionContext?
     @State private var cachedSelectionResolutionSignature: TimelineSubtitleSegmentTouchSelectionPolicy.ResolutionInvalidationSignature?
     @State private var cachedSelectionResolutionRefreshToken: TimelineSubtitleSegmentTouchSelectionPolicy.ResolutionRefreshToken?
@@ -1654,7 +1844,12 @@ private struct SubtitleFrameTrackView: View {
             onUserNavigationStarted: onUserNavigationStarted
         ) { layout, size in
             let segmentBlockHeight = EditorTextScaleMetrics.timelineSegmentBlockHeight(for: editorInterfaceSettings)
-            let segmentCenterY = min(max(size.height * 0.34, 56), 86)
+            let segmentCenterY: CGFloat = {
+                let halfHeight = segmentBlockHeight / 2
+                let minimumCenterY = halfHeight + 2
+                let maximumCenterY = max(minimumCenterY, size.height - halfHeight - 1)
+                return min(max(size.height * 0.34, minimumCenterY), maximumCenterY)
+            }()
             let guideHeight = max(1, segmentCenterY - segmentBlockHeight / 2)
             let arrowSize = CGSize(
                 width: BoundaryHandleInteractionTuning.arrowVisibleWidth,
@@ -1873,15 +2068,16 @@ private struct SubtitleFrameTrackView: View {
                 }
                 guard activeSegmentDragSelectionAction?.selectionCount ?? 0 >= 2 else { return }
             }
-            let renderBlockTopY = floor(segmentCenterY - segmentBlockHeight / 2)
-            let visibleRenderBlocks = visibleBlockLayouts.map { blockLayout in
-                SegmentTimelineRenderBlock(
+            let visibleRenderBlocks: [SegmentTimelineRenderBlock] = visibleBlockLayouts.map { blockLayout in
+                let resolvedWidth = max(2, abs(blockLayout.endX - blockLayout.startX))
+                let resolvedX = min(blockLayout.startX, blockLayout.endX)
+                return SegmentTimelineRenderBlock(
                     id: blockLayout.id,
                     segment: blockLayout.block.segment,
                     rect: CGRect(
-                        x: floor(min(blockLayout.startX, blockLayout.endX)),
-                        y: renderBlockTopY,
-                        width: ceil(max(2, abs(blockLayout.endX - blockLayout.startX))),
+                        x: resolvedX,
+                        y: segmentCenterY - segmentBlockHeight / 2,
+                        width: resolvedWidth,
                         height: segmentBlockHeight
                     )
                 )
@@ -1900,6 +2096,20 @@ private struct SubtitleFrameTrackView: View {
                 )
                 .frame(width: layout.viewportWidth, height: size.height)
                 .offset(x: -layout.contentOffsetX)
+                ForEach(visibleRenderBlocks) { renderBlock in
+                    SegmentTimelineChromeOverlayView(
+                        segment: renderBlock.segment,
+                        activeSubtitleID: activeSubtitleID,
+                        selectedSubtitleID: selectedSubtitleID,
+                        editingSubtitleID: editingSubtitleID,
+                        overlappingSubtitleIDs: renderedOverlapSegmentIDs,
+                        boundaryDragAdjustedSegmentIDs: renderedBoundaryDragAdjustedSegmentIDsForDisplay,
+                        longPressSelectedSegmentIDs: renderedLongPressSelectionIDs,
+                        mergePreviewCandidateSegmentIDs: renderedMergePreviewCandidateSegmentIDs
+                    )
+                    .frame(width: renderBlock.rect.width, height: segmentBlockHeight)
+                    .position(x: renderBlock.rect.midX, y: renderBlock.rect.midY)
+                }
                 if let snapFeedbackFrame = renderedSnapFeedbackFrame {
                     SubtitleBoundarySnapFeedbackView(
                         xPosition: layout.xPosition(frame: snapFeedbackFrame, totalFrames: totalFrames),
@@ -1911,7 +2121,10 @@ private struct SubtitleFrameTrackView: View {
                 ForEach(visibleBlockLayouts) { blockLayout in
                     let block = blockLayout.block
                     let isSelectionMoveParticipant = subtitleSelectionMoveState?.selectedSegmentIDs.contains(block.segment.id) == true
-                    SegmentTimelineBlockView(
+                    let isLongPressSelectionMoveParticipant = activeSegmentLongPressSelectionAction?.selectedSegmentIDs.contains(
+                        block.segment.id
+                    ) == true
+                SegmentTimelineBlockView(
                         block: block,
                         isActive: block.segment.id == activeSubtitleID || block.segment.id == selectedSubtitleID,
                         isSelected: block.segment.id == selectedSubtitleID,
@@ -1922,7 +2135,9 @@ private struct SubtitleFrameTrackView: View {
                         isBoundaryDragAdjustedSegment: renderedBoundaryDragAdjustedSegmentIDsForDisplay.contains(block.segment.id),
                         onTouchSelectSegment: onTouchSelectSubtitleSegment,
                         onSelectSegment: { segmentID, preferredFrame in
-                            if subtitleSelectionMoveState?.selectedSegmentIDs.contains(segmentID) != true {
+                            // 삭제 금지: 긴 터치 기반 선택 이동 중에는 선택 상태가 바뀌어도 이동 유지를 위해
+                            // 이동 모드를 임의로 취소하지 않는다.
+                            if isSelectionMoveParticipant != true && isLongPressSelectionMoveParticipant != true {
                                 onCancelSubtitleSelectionMove()
                             }
                             onSelectSubtitleSegment(segmentID, preferredFrame)
@@ -1938,9 +2153,10 @@ private struct SubtitleFrameTrackView: View {
                         totalFrames: totalFrames,
                         drawsCanvasChrome: false,
                         isInteractionLocked: !subtitleTrackInteractionState.allowsSubtitleTrackGestures,
-                        allowsBodyDrag: isSelectionMoveParticipant,
-                        usesLiveMovePreview: isSelectionMoveParticipant,
-                        allowsLongPressMerge: subtitleSelectionMoveState == nil && block.segment.id == selectedSubtitleID,
+                        // CORE UX: long-press move mode keeps subtitle anchored while dragging.
+                        allowsBodyDrag: isSelectionMoveParticipant || isLongPressSelectionMoveParticipant,
+                        usesLiveMovePreview: isSelectionMoveParticipant || isLongPressSelectionMoveParticipant,
+                        allowsLongPressMerge: subtitleSelectionMoveState == nil,
                         onBeginLongPressMerge: {
                             beginSegmentLongPressMerge(segmentID: block.segment.id)
                         },
@@ -1964,7 +2180,10 @@ private struct SubtitleFrameTrackView: View {
                             cancelSegmentLongPressMerge(segmentID: block.segment.id)
                         },
                         onBeginSegmentMove: {
+                            // 삭제 금지: Long-press 멀티선택 이동 경로를 기존처럼 복원한다.
                             if let selection = subtitleSelectionMoveState, isSelectionMoveParticipant {
+                                beginSelectionMove(selection)
+                            } else if let selection = activeSegmentLongPressSelectionAction, isLongPressSelectionMoveParticipant {
                                 beginSelectionMove(selection)
                             } else {
                                 beginSegmentMove(segmentID: block.segment.id)
@@ -1973,6 +2192,18 @@ private struct SubtitleFrameTrackView: View {
                         onUpdateSegmentMove: { targetStartFrame in
                             if let selection = subtitleSelectionMoveState, isSelectionMoveParticipant {
                                 let previewStartFrame = updateSelectionMove(selection, targetStartFrame: targetStartFrame)
+                                revealMovingSegment(
+                                    targetStartFrame: previewStartFrame,
+                                    durationFrames: max(1, selection.endFrame - selection.startFrame),
+                                    totalFrames: totalFrames,
+                                    layout: layout
+                                )
+                                return previewStartFrame
+                            } else if let selection = activeSegmentLongPressSelectionAction, isLongPressSelectionMoveParticipant {
+                                let previewStartFrame = updateSelectionMove(
+                                    selection,
+                                    targetStartFrame: targetStartFrame
+                                )
                                 revealMovingSegment(
                                     targetStartFrame: previewStartFrame,
                                     durationFrames: max(1, selection.endFrame - selection.startFrame),
@@ -1993,6 +2224,8 @@ private struct SubtitleFrameTrackView: View {
                         },
                         onFinishSegmentMove: { targetStartFrame in
                             if let selection = subtitleSelectionMoveState, isSelectionMoveParticipant {
+                                finishSelectionMove(selection, targetStartFrame: targetStartFrame)
+                            } else if let selection = activeSegmentLongPressSelectionAction, isLongPressSelectionMoveParticipant {
                                 finishSelectionMove(selection, targetStartFrame: targetStartFrame)
                             } else {
                                 finishSegmentMove(segmentID: block.segment.id, targetStartFrame: targetStartFrame)
@@ -2028,28 +2261,33 @@ private struct SubtitleFrameTrackView: View {
                                 finishBoundaryDrag(segmentID: block.segment.id, edge: .start, behavior: .pairedBoundary, targetFrame: targetFrame)
                             }
                         )
-                        .position(x: blockLayout.startX, y: BoundaryHandleInteractionTuning.diamondWidgetCenterY)
+                        // 위치 변경 금지: 다이아몬드 아이콘은 자막 세그먼트 위쪽 테두리에 위치해야 함
+                        .position(x: blockLayout.startX, y: segmentCenterY - segmentBlockHeight / 2)
                         .zIndex(26)
                     }
 
                     if showsSegmentBoundaryArrows {
-                        SubtitleBoundaryArrowHandleView(
-                            segmentID: block.segment.id,
-                            edge: .start,
-                            isMergePreviewActive: isMergePreviewActive(segmentID: block.segment.id, edge: .start),
-                            originX: blockLayout.startX,
-                            contentWidth: layout.contentWidth,
-                            totalFrames: totalFrames,
-                            onBeginDrag: {
-                                beginBoundaryDrag(segmentID: block.segment.id, edge: .start, behavior: .singleEdge)
-                            },
-                            onDragChanged: { targetFrame in
-                                updateBoundaryDrag(segmentID: block.segment.id, edge: .start, behavior: .singleEdge, targetFrame: targetFrame)
-                            },
-                            onDragEnded: { targetFrame in
-                                finishBoundaryDrag(segmentID: block.segment.id, edge: .start, behavior: .singleEdge, targetFrame: targetFrame)
-                            }
-                        )
+                    SubtitleBoundaryArrowHandleView(
+                        segmentID: block.segment.id,
+                        edge: .start,
+                        isMergePreviewActive: isMergePreviewActive(segmentID: block.segment.id, edge: .start),
+                        isErrorSegment: baseOverlappingSubtitleIDs.contains(block.segment.id),
+                        originX: blockLayout.startX,
+                        contentWidth: layout.contentWidth,
+                        totalFrames: totalFrames,
+                        onBeginDrag: {
+                            beginBoundaryDrag(segmentID: block.segment.id, edge: .start, behavior: .singleEdge)
+                        },
+                        onSelectSegment: {
+                            onTouchSelectSubtitleSegment(block.segment.id)
+                        },
+                        onDragChanged: { targetFrame in
+                            updateBoundaryDrag(segmentID: block.segment.id, edge: .start, behavior: .singleEdge, targetFrame: targetFrame)
+                        },
+                        onDragEnded: { targetFrame in
+                            finishBoundaryDrag(segmentID: block.segment.id, edge: .start, behavior: .singleEdge, targetFrame: targetFrame)
+                        }
+                    )
                         .position(
                             x: blockLayout.startX + blockLayout.arrowInset + arrowSize.width / 2 - blockLayout.arrowStackShift,
                             y: segmentCenterY - blockLayout.arrowStackOffset
@@ -2077,27 +2315,32 @@ private struct SubtitleFrameTrackView: View {
                                 finishBoundaryDrag(segmentID: block.segment.id, edge: .end, behavior: .pairedBoundary, targetFrame: targetFrame)
                             }
                         )
-                        .position(x: blockLayout.endX, y: BoundaryHandleInteractionTuning.diamondWidgetCenterY)
+                        // 위치 변경 금지: 다이아몬드 아이콘은 자막 세그먼트 위쪽 테두리에 위치해야 함
+                        .position(x: blockLayout.endX, y: segmentCenterY - segmentBlockHeight / 2)
                         .zIndex(26)
                     }
                     if showsSegmentBoundaryArrows {
-                        SubtitleBoundaryArrowHandleView(
-                            segmentID: block.segment.id,
-                            edge: .end,
-                            isMergePreviewActive: isMergePreviewActive(segmentID: block.segment.id, edge: .end),
-                            originX: blockLayout.endX,
-                            contentWidth: layout.contentWidth,
-                            totalFrames: totalFrames,
-                            onBeginDrag: {
-                                beginBoundaryDrag(segmentID: block.segment.id, edge: .end, behavior: .singleEdge)
-                            },
-                            onDragChanged: { targetFrame in
-                                updateBoundaryDrag(segmentID: block.segment.id, edge: .end, behavior: .singleEdge, targetFrame: targetFrame)
-                            },
-                            onDragEnded: { targetFrame in
-                                finishBoundaryDrag(segmentID: block.segment.id, edge: .end, behavior: .singleEdge, targetFrame: targetFrame)
-                            }
-                        )
+                    SubtitleBoundaryArrowHandleView(
+                        segmentID: block.segment.id,
+                        edge: .end,
+                        isMergePreviewActive: isMergePreviewActive(segmentID: block.segment.id, edge: .end),
+                        isErrorSegment: baseOverlappingSubtitleIDs.contains(block.segment.id),
+                        originX: blockLayout.endX,
+                        contentWidth: layout.contentWidth,
+                        totalFrames: totalFrames,
+                        onBeginDrag: {
+                            beginBoundaryDrag(segmentID: block.segment.id, edge: .end, behavior: .singleEdge)
+                        },
+                        onSelectSegment: {
+                            onTouchSelectSubtitleSegment(block.segment.id)
+                        },
+                        onDragChanged: { targetFrame in
+                            updateBoundaryDrag(segmentID: block.segment.id, edge: .end, behavior: .singleEdge, targetFrame: targetFrame)
+                        },
+                        onDragEnded: { targetFrame in
+                            finishBoundaryDrag(segmentID: block.segment.id, edge: .end, behavior: .singleEdge, targetFrame: targetFrame)
+                        }
+                    )
                         .position(
                             x: blockLayout.endX - blockLayout.arrowInset - arrowSize.width / 2 + blockLayout.arrowStackShift,
                             y: segmentCenterY + blockLayout.arrowStackOffset
@@ -2735,7 +2978,6 @@ private struct SubtitleFrameTrackView: View {
         boundaryMergePauseSignature = nil
         boundaryMergePauseFrame = nil
         boundaryMergePauseUntil = nil
-        boundaryMergePauseConsumedSignatures = []
         activeBoundaryDragFrame = boundaryAnchorFrame(segmentID: segmentID, edge: edge)
         boundaryDragFrameSmoother.reset(anchorFrame: boundaryAnchorFrame(segmentID: segmentID, edge: edge))
         boundaryDragOriginalSubtitles = subtitles
@@ -2773,9 +3015,24 @@ private struct SubtitleFrameTrackView: View {
             fps: videoState.normalizedFPS,
             totalFrames: videoState.totalFrames
         )
+        let requestedPauseSignature = boundaryDragPauseSignature(
+            segmentID: segmentID,
+            edge: edge,
+            requestedFrame: smoothedTargetFrame,
+            proposal: requestedProposal,
+            snapFeedback: SubtitleBoundarySnapFeedback.resolve(
+                from: source,
+                segmentID: segmentID,
+                edge: edge,
+                behavior: behavior,
+                requestedFrame: smoothedTargetFrame,
+                fps: videoState.normalizedFPS,
+                totalFrames: videoState.totalFrames
+            )
+        )
         let effectiveTargetFrame = pausedBoundaryDragTargetFrame(
             requestedFrame: smoothedTargetFrame,
-            proposal: requestedProposal
+            pauseSignature: requestedPauseSignature
         )
         activeBoundaryDragFrame = effectiveTargetFrame
         let proposal = SubtitleSegmentMergeProposal.resolveForDrag(
@@ -2846,9 +3103,24 @@ private struct SubtitleFrameTrackView: View {
             fps: videoState.normalizedFPS,
             totalFrames: videoState.totalFrames
         )
+        let requestedPauseSignature = boundaryDragPauseSignature(
+            segmentID: segmentID,
+            edge: edge,
+            requestedFrame: smoothedTargetFrame,
+            proposal: requestedProposal,
+            snapFeedback: SubtitleBoundarySnapFeedback.resolve(
+                from: source,
+                segmentID: segmentID,
+                edge: edge,
+                behavior: behavior,
+                requestedFrame: smoothedTargetFrame,
+                fps: videoState.normalizedFPS,
+                totalFrames: videoState.totalFrames
+            )
+        )
         let effectiveTargetFrame = pausedBoundaryDragTargetFrame(
             requestedFrame: smoothedTargetFrame,
-            proposal: requestedProposal
+            pauseSignature: requestedPauseSignature
         )
         if let proposal = SubtitleSegmentMergeProposal.resolveForDrag(
             from: source,
@@ -2883,7 +3155,6 @@ private struct SubtitleFrameTrackView: View {
             boundaryMergePauseSignature = nil
             boundaryMergePauseFrame = nil
             boundaryMergePauseUntil = nil
-            boundaryMergePauseConsumedSignatures = []
         }
         dragPreviewClock.clearBoundaryFrameRanges()
         dragPreviewClock.endInteraction()
@@ -2894,38 +3165,68 @@ private struct SubtitleFrameTrackView: View {
     // Do not delete without explicit product sign-off.
     private func pausedBoundaryDragTargetFrame(
         requestedFrame: Int,
-        proposal: SubtitleSegmentMergeProposal?
+        pauseSignature: String?
     ) -> Int {
+        // CORE UX FEATURE: when a merge proposal first appears, pause the boundary
+        // on that snapped location once. This keeps the magnet action from
+        // instantly skipping past the attachment boundary.
         let now = Date()
-        if let activeUntil = boundaryMergePauseUntil, now >= activeUntil {
-            boundaryMergePauseUntil = nil
+        guard let signature = pauseSignature else {
             boundaryMergePauseSignature = nil
             boundaryMergePauseFrame = nil
-        }
-
-        let signature = proposal.map(mergePauseSignature(for:))
-        if let activeSignature = boundaryMergePauseSignature,
-           let signature,
-           activeSignature == signature,
-           let activeUntil = boundaryMergePauseUntil,
-           now < activeUntil,
-           let pausedFrame = boundaryMergePauseFrame {
-            return pausedFrame
-        }
-
-        guard let signature,
-              !boundaryMergePauseConsumedSignatures.contains(signature) else {
+            boundaryMergePauseUntil = nil
             return requestedFrame
         }
-        boundaryMergePauseConsumedSignatures.insert(signature)
+
+        guard let pausedFrame = boundaryMergePauseFrame,
+              let pausedUntil = boundaryMergePauseUntil else {
+            boundaryMergePauseSignature = signature
+            boundaryMergePauseFrame = requestedFrame
+            boundaryMergePauseUntil = now.addingTimeInterval(BoundaryHandleInteractionTuning.mergeProposalPauseDuration)
+            return requestedFrame
+        }
+
+        if boundaryMergePauseSignature == signature {
+            let isStillHuggingSnap = abs(requestedFrame - pausedFrame) <= BoundaryHandleInteractionTuning.mergeProposalPauseSnapDistance
+            if now < pausedUntil {
+                boundaryMergePauseUntil = now.addingTimeInterval(BoundaryHandleInteractionTuning.mergeProposalPauseDuration)
+                return pausedFrame
+            }
+
+            if isStillHuggingSnap {
+                boundaryMergePauseUntil = now.addingTimeInterval(BoundaryHandleInteractionTuning.mergeProposalPauseDuration)
+                return pausedFrame
+            }
+        }
+
         boundaryMergePauseSignature = signature
         boundaryMergePauseFrame = requestedFrame
         boundaryMergePauseUntil = now.addingTimeInterval(BoundaryHandleInteractionTuning.mergeProposalPauseDuration)
         return requestedFrame
     }
 
-    private func mergePauseSignature(for proposal: SubtitleSegmentMergeProposal) -> String {
-        "\(proposal.draggedSegmentID.uuidString)|\(proposal.target.rawValue)|\(proposal.coveredSegmentIDs.map(\.uuidString).joined(separator: ","))"
+    private func boundaryDragPauseSignature(
+        segmentID: UUID,
+        edge: SubtitleBoundaryEdge,
+        requestedFrame: Int,
+        proposal: SubtitleSegmentMergeProposal?,
+        snapFeedback: SubtitleBoundarySnapFeedback?
+    ) -> String? {
+        if let proposal {
+            // CORE UX FEATURE: if merge proposal appears, prioritize it for pause/hold.
+            // 삭제 금지: merge-based pause is a core attachment behavior and must remain.
+            return "proposal|\(proposal.draggedSegmentID.uuidString)|\(proposal.target.rawValue)|\(proposal.coveredSegmentIDs.map(\.uuidString).joined(separator: ","))"
+        }
+        guard let snapFeedback,
+              snapFeedback.candidateKind != "timeline",
+              abs(snapFeedback.snapFrame - requestedFrame) <= BoundaryHandleInteractionTuning.mergeProposalPauseSnapDistance,
+              snapFeedback.edge == edge,
+              snapFeedback.segmentID == segmentID else {
+            return nil
+        }
+        // CORE UX FEATURE: preserve stop behavior for short-gap snap attach even without merge.
+        // 삭제 금지: this guarantees magnetic stop for short silence-gap attachment.
+        return "snap|\(segmentID.uuidString)|\(edge.rawValue)|\(snapFeedback.snapFrame)"
     }
 
     private func updateBoundaryMergePreview(_ preview: SubtitleSegmentMergeProposal?) {
@@ -2938,17 +3239,20 @@ private struct SubtitleFrameTrackView: View {
     }
 
     private func beginSegmentLongPressMerge(segmentID: UUID) {
-        guard selectedSubtitleID == segmentID else { return }
+        guard let selectionRange = SubtitleBoundaryAdjustment.frameRanges(from: subtitles, fps: videoState.normalizedFPS)[segmentID] else {
+            return
+        }
         onCancelSubtitleSelectionMove()
         var transaction = Transaction(animation: nil)
         transaction.disablesAnimations = true
         withTransaction(transaction) {
-            activeSegmentLongPressSelectionAction = SubtitleSegmentSelectionActionState.resolve(
-                from: subtitles,
+            activeSegmentLongPressSelectionAction = SubtitleSegmentSelectionActionState(
                 anchorSegmentID: segmentID,
-                translationX: 0,
-                targetFrame: nil,
-                fps: videoState.normalizedFPS
+                selectedSegmentIDs: [segmentID],
+                targetSegmentID: nil,
+                direction: nil,
+                startFrame: selectionRange.startFrame,
+                endFrame: selectionRange.endFrame
             )
         }
         onUserNavigationStarted()
@@ -2961,15 +3265,20 @@ private struct SubtitleFrameTrackView: View {
         targetFrame: Int?,
         resolutionContext: SubtitleSegmentSelectionActionState.ResolutionContext
     ) -> SubtitleSegmentSelectionActionState? {
+        let _ = translationX
         guard activeSegmentLongPressSelectionAction?.anchorSegmentID == segmentID else { return nil }
-        guard let selection = SubtitleSegmentSelectionActionState.resolve(
-            using: resolutionContext,
-            anchorSegmentID: segmentID,
-            translationX: translationX,
-            targetFrame: targetFrame
-        ) else {
+        guard let selectionRange = resolutionContext.frameRanges[segmentID] else {
             return nil
         }
+        let selection = SubtitleSegmentSelectionActionState(
+            anchorSegmentID: segmentID,
+            selectedSegmentIDs: [segmentID],
+            targetSegmentID: nil,
+            direction: nil,
+            startFrame: selectionRange.startFrame,
+            endFrame: selectionRange.endFrame,
+            id: activeSegmentLongPressSelectionAction?.id ?? UUID()
+        )
         updateSegmentLongPressSelectionAction(selection)
         if activeSelectionMoveDragKey == nil {
             beginSelectionMove(selection)
@@ -3060,6 +3369,7 @@ private struct SubtitleFrameTrackView: View {
         segmentMoveFrameSmoother.reset(anchorFrame: segmentStartAnchorFrame(segmentID: segmentID))
         segmentMoveOriginalSubtitles = subtitles
         segmentMovePreviewFrameRanges = SubtitleBoundaryAdjustment.frameRanges(from: subtitles, fps: videoState.normalizedFPS)
+        segmentMovePauseLock.reset()
         dragPreviewClock.beginInteraction()
         onUserNavigationStarted()
         onBeginSubtitleSegmentMove(segmentID)
@@ -3069,13 +3379,40 @@ private struct SubtitleFrameTrackView: View {
     private func updateSegmentMove(segmentID: UUID, targetStartFrame: Int) -> Int {
         let smoothedTargetStartFrame = segmentMoveFrameSmoother.filteredFrame(targetStartFrame)
         let source = segmentMoveOriginalSubtitles ?? subtitles
-        let movedFrameRanges = SubtitleBoundaryAdjustment.movedFrameRanges(
+        let requestedMovedFrameRanges = SubtitleBoundaryAdjustment.movedFrameRanges(
             from: source,
             segmentID: segmentID,
             targetStartFrame: smoothedTargetStartFrame,
             fps: videoState.normalizedFPS,
             totalFrames: videoState.totalFrames
         )
+        let requestedSnapFeedback = SubtitleBoundarySnapFeedback.resolveSegmentMove(
+            from: source,
+            segmentID: segmentID,
+            previewFrameRanges: requestedMovedFrameRanges
+        )
+        let effectiveTargetStartFrame = segmentMovePauseLock.resolvedFrame(
+            requestedFrame: smoothedTargetStartFrame,
+            pauseSignature: segmentMovePauseSignature(
+                segmentID: segmentID,
+                snapFeedback: requestedSnapFeedback
+            ),
+            snappedFrame: requestedMovedFrameRanges[segmentID]?.startFrame,
+            pauseDuration: BoundaryHandleInteractionTuning.mergeProposalPauseDuration,
+            snapDistance: BoundaryHandleInteractionTuning.mergeProposalPauseSnapDistance
+        )
+        let movedFrameRanges: [UUID: SubtitleBoundaryFrameRange]
+        if effectiveTargetStartFrame == smoothedTargetStartFrame {
+            movedFrameRanges = requestedMovedFrameRanges
+        } else {
+            movedFrameRanges = SubtitleBoundaryAdjustment.movedFrameRanges(
+                from: source,
+                segmentID: segmentID,
+                targetStartFrame: effectiveTargetStartFrame,
+                fps: videoState.normalizedFPS,
+                totalFrames: videoState.totalFrames
+            )
+        }
         var previewFrameRanges = movedFrameRanges
         let originalRange = (segmentMovePreviewFrameRanges ?? SubtitleBoundaryAdjustment.frameRanges(from: source, fps: videoState.normalizedFPS))[segmentID]
         if let originalRange {
@@ -3089,15 +3426,38 @@ private struct SubtitleFrameTrackView: View {
             )
         )
         guard previewFrameRanges != segmentMovePreviewFrameRanges else {
-            return movedFrameRanges[segmentID]?.startFrame ?? smoothedTargetStartFrame
+            return movedFrameRanges[segmentID]?.startFrame ?? effectiveTargetStartFrame
         }
         dragPreviewClock.scheduleSegmentMoveFrameRanges(previewFrameRanges)
-        return movedFrameRanges[segmentID]?.startFrame ?? smoothedTargetStartFrame
+        return movedFrameRanges[segmentID]?.startFrame ?? effectiveTargetStartFrame
     }
 
     private func finishSegmentMove(segmentID: UUID, targetStartFrame: Int) {
         let smoothedTargetStartFrame = segmentMoveFrameSmoother.filteredFrame(targetStartFrame)
-        onFinishSubtitleSegmentMove(segmentID, smoothedTargetStartFrame)
+        let source = segmentMoveOriginalSubtitles ?? subtitles
+        let requestedMovedFrameRanges = SubtitleBoundaryAdjustment.movedFrameRanges(
+            from: source,
+            segmentID: segmentID,
+            targetStartFrame: smoothedTargetStartFrame,
+            fps: videoState.normalizedFPS,
+            totalFrames: videoState.totalFrames
+        )
+        let requestedSnapFeedback = SubtitleBoundarySnapFeedback.resolveSegmentMove(
+            from: source,
+            segmentID: segmentID,
+            previewFrameRanges: requestedMovedFrameRanges
+        )
+        let effectiveTargetStartFrame = segmentMovePauseLock.resolvedFrame(
+            requestedFrame: smoothedTargetStartFrame,
+            pauseSignature: segmentMovePauseSignature(
+                segmentID: segmentID,
+                snapFeedback: requestedSnapFeedback
+            ),
+            snappedFrame: requestedMovedFrameRanges[segmentID]?.startFrame,
+            pauseDuration: BoundaryHandleInteractionTuning.mergeProposalPauseDuration,
+            snapDistance: BoundaryHandleInteractionTuning.mergeProposalPauseSnapDistance
+        )
+        onFinishSubtitleSegmentMove(segmentID, effectiveTargetStartFrame)
         var transaction = Transaction(animation: nil)
         transaction.disablesAnimations = true
         withTransaction(transaction) {
@@ -3109,12 +3469,14 @@ private struct SubtitleFrameTrackView: View {
         dragPreviewClock.clearSegmentMoveFrameRanges()
         dragPreviewClock.endInteraction()
         segmentMoveFrameSmoother.reset()
+        segmentMovePauseLock.reset()
     }
 
     private func beginSelectionMove(_ selection: SubtitleSegmentSelectionActionState) {
         activeSelectionMoveDragKey = "\(selection.anchorSegmentID.uuidString)-selection"
         selectionMoveFrameSmoother.reset(anchorFrame: selection.startFrame)
         selectionMoveOriginalSubtitles = subtitles
+        segmentMovePauseLock.reset()
         dragPreviewClock.beginInteraction()
         onUserNavigationStarted()
         onBeginSubtitleSelectionMove(selection)
@@ -3124,13 +3486,41 @@ private struct SubtitleFrameTrackView: View {
     private func updateSelectionMove(_ selection: SubtitleSegmentSelectionActionState, targetStartFrame: Int) -> Int {
         let smoothedTargetStartFrame = selectionMoveFrameSmoother.filteredFrame(targetStartFrame)
         let source = selectionMoveOriginalSubtitles ?? subtitles
-        let movedFrameRanges = SubtitleBoundaryAdjustment.movedSelectionFrameRanges(
+        let requestedMovedFrameRanges = SubtitleBoundaryAdjustment.movedSelectionFrameRanges(
             from: source,
             selection: selection,
             targetStartFrame: smoothedTargetStartFrame,
             fps: videoState.normalizedFPS,
             totalFrames: videoState.totalFrames
         )
+        let requestedMinStartFrame = minimumStartFrame(in: requestedMovedFrameRanges)
+        let requestedSnapFeedback = SubtitleBoundarySnapFeedback.resolveSelectionMove(
+            from: source,
+            selection: selection,
+            previewFrameRanges: requestedMovedFrameRanges
+        )
+        let effectiveTargetStartFrame = segmentMovePauseLock.resolvedFrame(
+            requestedFrame: smoothedTargetStartFrame,
+            pauseSignature: selectionMovePauseSignature(
+                selection: selection,
+                snapFeedback: requestedSnapFeedback
+            ),
+            snappedFrame: requestedMinStartFrame,
+            pauseDuration: BoundaryHandleInteractionTuning.mergeProposalPauseDuration,
+            snapDistance: BoundaryHandleInteractionTuning.mergeProposalPauseSnapDistance
+        )
+        let movedFrameRanges: [UUID: SubtitleBoundaryFrameRange]
+        if effectiveTargetStartFrame == smoothedTargetStartFrame {
+            movedFrameRanges = requestedMovedFrameRanges
+        } else {
+            movedFrameRanges = SubtitleBoundaryAdjustment.movedSelectionFrameRanges(
+                from: source,
+                selection: selection,
+                targetStartFrame: effectiveTargetStartFrame,
+                fps: videoState.normalizedFPS,
+                totalFrames: videoState.totalFrames
+            )
+        }
         applyBoundarySnapFeedback(
             SubtitleBoundarySnapFeedback.resolveSelectionMove(
                 from: source,
@@ -3138,17 +3528,37 @@ private struct SubtitleFrameTrackView: View {
                 previewFrameRanges: movedFrameRanges
             )
         )
-        onUpdateSubtitleSelectionMove(selection, smoothedTargetStartFrame)
-        var minStartFrame = Int.max
-        for range in movedFrameRanges.values {
-            minStartFrame = min(minStartFrame, range.startFrame)
-        }
-        return minStartFrame == Int.max ? smoothedTargetStartFrame : minStartFrame
+        onUpdateSubtitleSelectionMove(selection, effectiveTargetStartFrame)
+        let minStartFrame = minimumStartFrame(in: movedFrameRanges)
+        return minStartFrame ?? effectiveTargetStartFrame
     }
 
     private func finishSelectionMove(_ selection: SubtitleSegmentSelectionActionState, targetStartFrame: Int) {
         let smoothedTargetStartFrame = selectionMoveFrameSmoother.filteredFrame(targetStartFrame)
-        onFinishSubtitleSelectionMove(selection, smoothedTargetStartFrame)
+        let source = selectionMoveOriginalSubtitles ?? subtitles
+        let requestedMovedFrameRanges = SubtitleBoundaryAdjustment.movedSelectionFrameRanges(
+            from: source,
+            selection: selection,
+            targetStartFrame: smoothedTargetStartFrame,
+            fps: videoState.normalizedFPS,
+            totalFrames: videoState.totalFrames
+        )
+        let requestedSnapFeedback = SubtitleBoundarySnapFeedback.resolveSelectionMove(
+            from: source,
+            selection: selection,
+            previewFrameRanges: requestedMovedFrameRanges
+        )
+        let effectiveTargetStartFrame = segmentMovePauseLock.resolvedFrame(
+            requestedFrame: smoothedTargetStartFrame,
+            pauseSignature: selectionMovePauseSignature(
+                selection: selection,
+                snapFeedback: requestedSnapFeedback
+            ),
+            snappedFrame: minimumStartFrame(in: requestedMovedFrameRanges),
+            pauseDuration: BoundaryHandleInteractionTuning.mergeProposalPauseDuration,
+            snapDistance: BoundaryHandleInteractionTuning.mergeProposalPauseSnapDistance
+        )
+        onFinishSubtitleSelectionMove(selection, effectiveTargetStartFrame)
         onCancelSubtitleSelectionMove()
         var transaction = Transaction(animation: nil)
         transaction.disablesAnimations = true
@@ -3159,6 +3569,7 @@ private struct SubtitleFrameTrackView: View {
         }
         dragPreviewClock.endInteraction()
         selectionMoveFrameSmoother.reset()
+        segmentMovePauseLock.reset()
     }
 
     private func configureDragPreviewClock() {
@@ -3218,6 +3629,44 @@ private struct SubtitleFrameTrackView: View {
             return nil
         }
         return FrameClockSync.segmentFrameRange(for: segment, fps: videoState.normalizedFPS).lowerBound
+    }
+
+    private func minimumStartFrame(
+        in ranges: [UUID: SubtitleBoundaryFrameRange]
+    ) -> Int? {
+        let minStartFrame = ranges.values.map(\.startFrame).min()
+        return minStartFrame
+    }
+
+    private func segmentMovePauseSignature(
+        segmentID: UUID,
+        snapFeedback: SubtitleBoundarySnapFeedback?
+    ) -> String? {
+        guard let snapFeedback,
+              snapFeedback.segmentID == segmentID,
+              snapFeedback.candidateKind != "timeline" else {
+            return nil
+        }
+        // CORE UX FEATURE: body-drag subtitle movement must keep the same
+        // magnetic stop semantics as boundary-arrow dragging, even when zoomed
+        // out enough to hide arrow controls.
+        // 삭제 금지: zoom-independent segment attach behavior depends on this.
+        return "segment-move|\(segmentID.uuidString)|\(snapFeedback.edge.rawValue)|\(snapFeedback.snapFrame)"
+    }
+
+    private func selectionMovePauseSignature(
+        selection: SubtitleSegmentSelectionActionState,
+        snapFeedback: SubtitleBoundarySnapFeedback?
+    ) -> String? {
+        guard let snapFeedback,
+              snapFeedback.candidateKind != "timeline" else {
+            return nil
+        }
+        let selectedIDs = selection.selectedSegmentIDs
+            .map(\.uuidString)
+            .sorted()
+            .joined(separator: ",")
+        return "selection-move|\(selection.anchorSegmentID.uuidString)|\(selectedIDs)|\(snapFeedback.edge.rawValue)|\(snapFeedback.snapFrame)"
     }
 
     private func forcedBoundarySnapFeedback(
@@ -3559,37 +4008,112 @@ private struct SubtitleSegmentTrackCanvasLayer: View {
         let path = Path(block.rect)
         let style = visualStyle(for: block.segment)
         context.fill(path, with: .color(style.fill))
-        if style.usesDashedStroke {
-            context.stroke(
-                path,
-                with: .color(style.stroke),
-                style: StrokeStyle(lineWidth: style.lineWidth, dash: [4, 3], dashPhase: 0)
-            )
-        } else {
-            context.stroke(path, with: .color(style.stroke), lineWidth: style.lineWidth)
-        }
     }
 
     private func visualStyle(for segment: SubtitleSegment) -> BlockVisualStyle {
+        let chromeStyle = SegmentTimelineChromeStyleResolver.resolve(
+            segment: segment,
+            activeSubtitleID: activeSubtitleID,
+            selectedSubtitleID: selectedSubtitleID,
+            editingSubtitleID: editingSubtitleID,
+            overlappingSubtitleIDs: overlappingSubtitleIDs,
+            boundaryDragAdjustedSegmentIDs: boundaryDragAdjustedSegmentIDs,
+            longPressSelectedSegmentIDs: longPressSelectedSegmentIDs,
+            mergePreviewCandidateSegmentIDs: mergePreviewCandidateSegmentIDs,
+            palette: editorInterfaceSettings.palette
+        )
+        return BlockVisualStyle(fill: chromeStyle.fill)
+    }
+
+    private struct BlockVisualStyle {
+        let fill: Color
+    }
+}
+
+private struct SegmentTimelineChromeOverlayView: View {
+    let segment: SubtitleSegment
+    let activeSubtitleID: UUID?
+    let selectedSubtitleID: UUID?
+    let editingSubtitleID: UUID?
+    let overlappingSubtitleIDs: Set<UUID>
+    let boundaryDragAdjustedSegmentIDs: Set<UUID>
+    let longPressSelectedSegmentIDs: Set<UUID>
+    let mergePreviewCandidateSegmentIDs: Set<UUID>
+    @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
+
+    var body: some View {
+        let style = SegmentTimelineChromeStyleResolver.resolve(
+            segment: segment,
+            activeSubtitleID: activeSubtitleID,
+            selectedSubtitleID: selectedSubtitleID,
+            editingSubtitleID: editingSubtitleID,
+            overlappingSubtitleIDs: overlappingSubtitleIDs,
+            boundaryDragAdjustedSegmentIDs: boundaryDragAdjustedSegmentIDs,
+            longPressSelectedSegmentIDs: longPressSelectedSegmentIDs,
+            mergePreviewCandidateSegmentIDs: mergePreviewCandidateSegmentIDs,
+            palette: editorInterfaceSettings.palette
+        )
+
+        Group {
+            if style.usesDashedStroke {
+                RoundedRectangle(cornerRadius: 0)
+                    .stroke(
+                        style.stroke,
+                        style: StrokeStyle(lineWidth: style.lineWidth, dash: [4, 3], dashPhase: 0)
+                    )
+            } else {
+                RoundedRectangle(cornerRadius: 0)
+                    .stroke(style.stroke, lineWidth: style.lineWidth)
+            }
+        }
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+}
+
+private struct SegmentTimelineChromeStyle {
+    let fill: Color
+    let stroke: Color
+    let lineWidth: CGFloat
+    let usesDashedStroke: Bool
+}
+
+private enum SegmentTimelineChromeStyleResolver {
+    static func resolve(
+        segment: SubtitleSegment,
+        activeSubtitleID: UUID?,
+        selectedSubtitleID: UUID?,
+        editingSubtitleID: UUID?,
+        overlappingSubtitleIDs: Set<UUID>,
+        boundaryDragAdjustedSegmentIDs: Set<UUID>,
+        longPressSelectedSegmentIDs: Set<UUID>,
+        mergePreviewCandidateSegmentIDs: Set<UUID>,
+        palette: EditorChromePalette
+    ) -> SegmentTimelineChromeStyle {
         let segmentID = segment.id
         let isGap = segment.isGap
         let isOverlap = overlappingSubtitleIDs.contains(segmentID)
         let isBoundaryAdjusted = boundaryDragAdjustedSegmentIDs.contains(segmentID)
         let isLongPressSelected = longPressSelectedSegmentIDs.contains(segmentID)
         let isMergePreview = mergePreviewCandidateSegmentIDs.contains(segmentID)
-        let active = isActive(segment)
+        let active = isActive(
+            segment,
+            activeSubtitleID: activeSubtitleID,
+            selectedSubtitleID: selectedSubtitleID,
+            editingSubtitleID: editingSubtitleID
+        )
         let overlapStrokeOpacity: CGFloat = (segmentID == selectedSubtitleID || isLongPressSelected) ? 1.0 : 0.5
 
         let fill: Color = {
             if isGap {
-                return editorInterfaceSettings.palette.panelBackgroundAlt.opacity(0.56)
+                return palette.panelBackgroundAlt.opacity(0.56)
             }
             if isMergePreview {
                 return Color.playheadAccent(for: .normal).opacity(0.50)
             }
             return active
                 ? Color.cyan.opacity(0.08)
-                : editorInterfaceSettings.palette.inactiveSegmentFill
+                : palette.inactiveSegmentFill
         }()
 
         let stroke: Color = {
@@ -3600,7 +4124,7 @@ private struct SubtitleSegmentTrackCanvasLayer: View {
                 return Color(red: 1.0, green: 0.02, blue: 0.38).opacity(0.95)
             }
             if isGap {
-                return editorInterfaceSettings.palette.gapStroke
+                return palette.gapStroke
             }
             if isLongPressSelected {
                 return Color.playheadAccent(for: .moving).opacity(0.95)
@@ -3610,7 +4134,7 @@ private struct SubtitleSegmentTrackCanvasLayer: View {
             }
             return active
                 ? Color.cyan.opacity(0.95)
-                : editorInterfaceSettings.palette.inactiveSegmentStroke
+                : palette.inactiveSegmentStroke
         }()
 
         let lineWidth: CGFloat = {
@@ -3626,7 +4150,7 @@ private struct SubtitleSegmentTrackCanvasLayer: View {
             return active ? 2 : 1
         }()
 
-        return BlockVisualStyle(
+        return SegmentTimelineChromeStyle(
             fill: fill,
             stroke: stroke,
             lineWidth: lineWidth,
@@ -3634,17 +4158,15 @@ private struct SubtitleSegmentTrackCanvasLayer: View {
         )
     }
 
-    private func isActive(_ segment: SubtitleSegment) -> Bool {
+    private static func isActive(
+        _ segment: SubtitleSegment,
+        activeSubtitleID: UUID?,
+        selectedSubtitleID: UUID?,
+        editingSubtitleID: UUID?
+    ) -> Bool {
         segment.id == activeSubtitleID ||
             segment.id == selectedSubtitleID ||
             segment.id == editingSubtitleID
-    }
-
-    private struct BlockVisualStyle {
-        let fill: Color
-        let stroke: Color
-        let lineWidth: CGFloat
-        let usesDashedStroke: Bool
     }
 }
 
@@ -3696,6 +4218,7 @@ private struct SegmentTimelineBlockView: View {
     @State private var bodyDragMode: SegmentBodyDragMode?
     @State private var lastBodyMoveFrame: Int?
     @State private var bodyDragTouchOffsetX: CGFloat?
+    @State private var longPressTouchOffsetX: CGFloat?
     @State private var bodyMoveVisualOffsetX: CGFloat = 0
     @State private var bodyMoveFrameSmoother = SubtitleDragFrameSmoother.immediateResponse()
     @State private var isTextFocused = false
@@ -3807,19 +4330,21 @@ private struct SegmentTimelineBlockView: View {
                 .accessibilityValue(segmentAccessibilityValue)
                 .accessibilityIdentifier("tile.subtitle_segment.\(segment.index)")
                 .simultaneousGesture(segmentTouchSelectionGesture)
-                .gesture(
-                    SpatialTapGesture(count: 1)
-                        .onEnded { value in
-                            guard !isInteractionLocked, !isTextEditing else { return }
-                            onSelectSegment(segment.id, tapFrame(locationX: value.location.x, width: blockDisplayWidth))
-                        }
-                )
-                .highPriorityGesture(
-                    TapGesture(count: 2).onEnded {
-                        guard !isInteractionLocked, !isTextEditing else { return }
-                        onBeginTextEditing(segment.id)
+                .overlay {
+                    if !isInteractionLocked && !isTextEditing {
+                        TimelineSegmentTapRecognizerOverlay(
+                            onSingleTap: { xLocation in
+                                // 삭제 금지: 더블클릭과 싱글클릭 간섭 방지를 위해 UIKit recognizer 사용
+                                onSelectSegment(segment.id, tapFrame(locationX: xLocation, width: blockDisplayWidth))
+                            },
+                            onDoubleTap: {
+                                // 삭제 금지: 더블클릭으로 텍스트 편집 진입
+                                onBeginTextEditing(segment.id)
+                            }
+                        )
+                        .allowsHitTesting(true)
                     }
-                )
+                }
                 .offset(x: bodyMoveVisualOffsetX)
                 .compositingGroup()
             }
@@ -4047,9 +4572,11 @@ private struct SegmentTimelineBlockView: View {
                 case .first(true):
                     beginLongPressMergeIfNeeded()
                 case .second(true, let dragValue):
-                    beginLongPressMergeIfNeeded()
+                    beginLongPressMergeIfNeeded(
+                        touchLocationX: dragValue?.startLocation.x
+                    )
                     guard let dragValue else { return }
-                    let targetFrame = longPressTargetFrame(for: dragValue)
+                    let targetFrame = longPressTargetStartFrame(for: dragValue)
                     guard shouldDispatchLongPressMergeUpdate(
                         translationX: dragValue.translation.width,
                         targetFrame: targetFrame
@@ -4077,7 +4604,7 @@ private struct SegmentTimelineBlockView: View {
                 switch value {
                 case .second(true, let dragValue):
                     if let dragValue {
-                        onFinishLongPressMerge(dragValue.translation.width, longPressTargetFrame(for: dragValue))
+                        onFinishLongPressMerge(dragValue.translation.width, longPressTargetStartFrame(for: dragValue))
                     } else {
                         onCancelLongPressMerge()
                     }
@@ -4087,9 +4614,12 @@ private struct SegmentTimelineBlockView: View {
             }
     }
 
-    private func beginLongPressMergeIfNeeded() {
+    private func beginLongPressMergeIfNeeded(touchLocationX: CGFloat? = nil) {
         guard !isLongPressMergeActive else { return }
         isLongPressMergeActive = true
+        if let touchLocationX {
+            longPressTouchOffsetX = touchLocationX - contentStartX
+        }
         resetLongPressMergeUpdateTracking()
         onBeginLongPressMerge()
     }
@@ -4105,12 +4635,15 @@ private struct SegmentTimelineBlockView: View {
         onTouchSelectSegment(block.segment.id)
     }
 
-    private func longPressTargetFrame(for value: DragGesture.Value) -> Int? {
-        let safeWidth = max(contentWidth, 1)
-        let contentX = min(max(value.location.x, 0), safeWidth)
-        let ratio = contentX / safeWidth
-        let rawFrame = Int((ratio * CGFloat(max(totalFrames, 1))).rounded(.down))
-        return FrameClockSync.clampedFrame(rawFrame, totalFrames: max(totalFrames, 1))
+    private func longPressTargetStartFrame(for value: DragGesture.Value) -> Int {
+        let touchOffset = longPressTouchOffsetX ?? (value.startLocation.x - contentStartX)
+        return SubtitleSegmentDragPreviewPolicy.targetStartFrame(
+            contentLocationX: value.location.x,
+            touchOffsetX: touchOffset,
+            durationFrames: blockDurationFrames,
+            totalFrames: totalFrames,
+            contentWidth: contentWidth
+        )
     }
 
     private func shouldDispatchLongPressMergeUpdate(
@@ -4132,6 +4665,7 @@ private struct SegmentTimelineBlockView: View {
     private func resetLongPressMergeUpdateTracking() {
         lastLongPressUpdateFrame = nil
         lastLongPressUpdateDirection = nil
+        longPressTouchOffsetX = nil
     }
 
     private func targetStartFrame(for value: DragGesture.Value) -> Int {
@@ -4201,16 +4735,19 @@ private struct PlayheadSliceHandleView: View {
         let handleWidth = CGFloat(PlayheadVisualState.playheadHandleWidth)
         let handleHeight = CGFloat(PlayheadVisualState.subtitleTrackHandleVisibleHeight)
         let touchTargetSize = CGFloat(PlayheadVisualState.subtitleTrackHandleTouchTargetSize)
+        let markerDiameter = CGFloat(PlayheadVisualState.subtitleTrackMarkerDiameter)
         ZStack(alignment: .topLeading) {
             if isDragging {
                 Path { path in
                     path.move(to: CGPoint(x: xPosition, y: restingHandleBottomY))
-                    path.addLine(to: CGPoint(x: xPosition, y: handleBottomY))
+                    path.addLine(to: CGPoint(x: xPosition, y: draggingMarkerTopY))
                 }
                 .stroke(accent.opacity(0.9), style: StrokeStyle(lineWidth: 2, lineCap: .round))
                 .allowsHitTesting(false)
             }
 
+            // 삭제 금지: slice affordance must stay on the same playhead handle path.
+            // Do not bring back a second separated slice handle here.
             RoundedRectangle(
                 cornerRadius: handleWidth / 2,
                 style: .continuous
@@ -4226,6 +4763,19 @@ private struct PlayheadSliceHandleView: View {
                 )
                 .shadow(color: accent.opacity(isDragging ? 0.65 : 0.28), radius: isDragging ? 8 : 3)
                 .position(x: xPosition, y: handleCenterY)
+
+            if isDragging {
+                Circle()
+                    .fill(isCommitAvailable ? accent : accent.opacity(0.48))
+                    .frame(width: markerDiameter, height: markerDiameter)
+                    .overlay(
+                        Circle()
+                            .stroke(Color.white.opacity(0.86), lineWidth: 1)
+                    )
+                    .shadow(color: accent.opacity(0.65), radius: 8, y: 2)
+                    .position(x: xPosition, y: draggingMarkerCenterY)
+                    .allowsHitTesting(false)
+            }
 
             Rectangle()
                 .fill(Color.white.opacity(0.001))
@@ -4267,6 +4817,14 @@ private struct PlayheadSliceHandleView: View {
 
     private var handleBottomY: CGFloat {
         markerY + CGFloat(PlayheadVisualState.subtitleTrackMarkerDiameter / 2)
+    }
+
+    private var draggingMarkerCenterY: CGFloat {
+        markerY
+    }
+
+    private var draggingMarkerTopY: CGFloat {
+        draggingMarkerCenterY - CGFloat(PlayheadVisualState.subtitleTrackMarkerDiameter / 2)
     }
 
     private var isCommitAvailable: Bool {
@@ -4427,10 +4985,12 @@ private struct SubtitleBoundaryArrowHandleView: View {
     let segmentID: UUID
     let edge: SubtitleBoundaryEdge
     let isMergePreviewActive: Bool
+    let isErrorSegment: Bool
     let originX: CGFloat
     let contentWidth: CGFloat
     let totalFrames: Int
     let onBeginDrag: () -> Void
+    let onSelectSegment: () -> Void
     let onDragChanged: (Int) -> Void
     let onDragEnded: (Int) -> Void
     @State private var dragTouchOffsetX: CGFloat?
@@ -4438,6 +4998,7 @@ private struct SubtitleBoundaryArrowHandleView: View {
     @State private var isReleaseGraceActive = false
     @State private var releaseGraceToken = UUID()
     @State private var isHovered = false
+    @State private var didSelectByTouch = false
 
     var body: some View {
         ZStack {
@@ -4462,6 +5023,12 @@ private struct SubtitleBoundaryArrowHandleView: View {
             isHovered = hovering
         }
         .highPriorityGesture(dragGesture)
+        .simultaneousGesture(
+            TapGesture().onEnded {
+                guard !isInteractionActive else { return }
+                onSelectSegment()
+            }
+        )
         .accessibilityLabel(edge == .start ? "Start segment arrow handle" : "End segment arrow handle")
         .accessibilityValue(arrowVisualState.accessibilityValue)
         .accessibilityIdentifier(edge == .start ? "handle.subtitle_arrow.start" : "handle.subtitle_arrow.end")
@@ -4475,7 +5042,8 @@ private struct SubtitleBoundaryArrowHandleView: View {
         SubtitleBoundaryHandleVisualState.resolve(
             kind: .arrow,
             isSelected: isHovered || isTouchActive || isReleaseGraceActive,
-            isMergePreviewActive: isMergePreviewActive
+            isMergePreviewActive: isMergePreviewActive,
+            isErrorSegment: isErrorSegment
         )
     }
 
@@ -4485,6 +5053,10 @@ private struct SubtitleBoundaryArrowHandleView: View {
             coordinateSpace: .named(TimelineBoundaryDragCoordinateSpace.name)
         )
             .onChanged { value in
+                if !didSelectByTouch {
+                    didSelectByTouch = true
+                    onSelectSegment()
+                }
                 if dragTouchOffsetX == nil {
                     dragTouchOffsetX = value.startLocation.x - originX
                     beginTouchFeedback()
@@ -4496,6 +5068,7 @@ private struct SubtitleBoundaryArrowHandleView: View {
                 onDragEnded(targetFrame(locationX: value.location.x))
                 dragTouchOffsetX = nil
                 endTouchFeedbackWithGrace()
+                didSelectByTouch = false
             }
     }
 
@@ -4658,7 +5231,15 @@ private enum BoundaryHandleInteractionTuning {
     static let arrowStackShiftX: CGFloat = 8
     static let dragMinimumDistance: CGFloat = 3
     static let releaseGraceDuration: TimeInterval = 0.18
-    static let mergeProposalPauseDuration: TimeInterval = 0.14
+    // CORE UX FEATURE: non-zero pause for visible magnetic attach behavior.
+    // Must stay > 0 so users can perceive the stop before merge growth.
+    // 삭제 금지: user requested the stop effect at 2x the previous strength.
+    static let mergeProposalPauseDuration: TimeInterval = 0.60
+    // CORE UX FEATURE: 1-2 frame snap gaps must still trigger the magnetic
+    // stop before resize or merge growth begins.
+    // 삭제 금지: short-gap subtitle attachment depends on this staying at least
+    // four frames so dense captions still get the visible stop behavior.
+    static let mergeProposalPauseSnapDistance: Int = 4
 }
 
 private struct DesktopLikeDiamondView: View {
@@ -4760,63 +5341,79 @@ private struct TrackpadSpecialTouchAreaView: View {
         }
     }
 
+    @ViewBuilder
+    private func specialPlaybackCell<Content: View>(
+        @ViewBuilder _ content: () -> Content
+    ) -> some View {
+        content()
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .contentShape(Rectangle())
+    }
+
     private var playbackRows: some View {
         let rowStroke = editorInterfaceSettings.palette.divider.opacity(0.32)
         return VStack(spacing: 0) {
-            Button(action: onTogglePlayback) {
-                Image(systemName: isPlaying ? "pause.fill" : "play.fill")
-                    .font(.system(size: TimelineTrackpadSurfaceLayout.playPauseIconSize, weight: .semibold))
-                    .foregroundStyle(
-                        isVideoLoaded && isEnabled
-                            ? editorInterfaceSettings.palette.primaryText.opacity(0.5)
-                            : editorInterfaceSettings.palette.mutedText.opacity(0.54)
-                    )
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-            }
-            .buttonStyle(.plain)
-            .disabled(!isVideoLoaded || !isEnabled)
-            .accessibilityElement(children: .ignore)
-            .accessibilityAddTraits(.isButton)
-            .accessibilityLabel(AppUIStrings.timelineTrackpadSpecialPlaybackTitle)
-            .accessibilityHint(AppUIStrings.timelineTrackpadSpecialPlaybackHint)
-            .accessibilityValue(isPlaying ? "pause" : "play")
-            .accessibilityIdentifier("button.trackpad.playPause")
-            .overlay(Rectangle().stroke(rowStroke, lineWidth: 0.5))
-
-            Button(action: onToggleSelectedSubtitleLoopPlayback) {
-                Image(systemName: isSelectedSubtitleLoopPlaybackActive ? "repeat.1.circle.fill" : "repeat.1")
-                    .font(.system(size: 12, weight: .semibold))
-                    .foregroundStyle(
-                        isEnabled
-                            ? (isSelectedSubtitleLoopPlaybackActive
-                                ? Color.cyan.opacity(0.96)
-                                : editorInterfaceSettings.palette.primaryText.opacity(0.72))
-                            : editorInterfaceSettings.palette.mutedText.opacity(0.42)
-                    )
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .background(
-                        isSelectedSubtitleLoopPlaybackActive
-                            ? Color.cyan.opacity(0.16)
-                            : Color.clear
-                    )
-            }
-            .buttonStyle(.plain)
-            .disabled(!isVideoLoaded || !isEnabled)
-            .accessibilityElement(children: .ignore)
-            .accessibilityAddTraits(.isButton)
-            .accessibilityLabel(AppUIStrings.timelineTrackpadSpecialRepeatTitle)
-            .accessibilityHint(AppUIStrings.timelineTrackpadSpecialRepeatHint)
-            .accessibilityValue(isSelectedSubtitleLoopPlaybackActive ? "active" : "inactive")
-            .accessibilityIdentifier("button.trackpad.segmentRepeat")
-            .overlay(Rectangle().stroke(rowStroke, lineWidth: 0.5))
-
-            Image(systemName: "mic.fill")
-                .font(.system(size: 12, weight: .semibold))
-                .foregroundStyle(editorInterfaceSettings.palette.mutedText.opacity(0.42))
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            specialPlaybackCell {
+                Button(action: onTogglePlayback) {
+                    Image(systemName: isPlaying ? "pause.fill" : "play.fill")
+                        .font(.system(size: TimelineTrackpadSurfaceLayout.playPauseIconSize, weight: .semibold))
+                        .foregroundStyle(
+                            isVideoLoaded && isEnabled
+                                ? editorInterfaceSettings.palette.primaryText.opacity(0.5)
+                                : editorInterfaceSettings.palette.mutedText.opacity(0.54)
+                        )
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                }
+                .buttonStyle(.plain)
+                .disabled(!isVideoLoaded || !isEnabled)
                 .accessibilityElement(children: .ignore)
-                .accessibilityLabel(AppUIStrings.timelineTrackpadSpecialReservedTitle)
-                .accessibilityIdentifier("button.trackpad.special.reserved")
+                .accessibilityAddTraits(.isButton)
+                .accessibilityLabel(AppUIStrings.timelineTrackpadSpecialPlaybackTitle)
+                .accessibilityHint(AppUIStrings.timelineTrackpadSpecialPlaybackHint)
+                .accessibilityValue(isPlaying ? "pause" : "play")
+                .accessibilityIdentifier("button.trackpad.playPause")
+            }
+            .overlay(Rectangle().stroke(rowStroke, lineWidth: 0.5))
+
+            specialPlaybackCell {
+                Button(action: onToggleSelectedSubtitleLoopPlayback) {
+                    Image(systemName: isSelectedSubtitleLoopPlaybackActive ? "repeat.1.circle.fill" : "repeat.1")
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundStyle(
+                            isEnabled
+                                ? (isSelectedSubtitleLoopPlaybackActive
+                                    ? Color.cyan.opacity(0.96)
+                                    : editorInterfaceSettings.palette.primaryText.opacity(0.72))
+                                : editorInterfaceSettings.palette.mutedText.opacity(0.42)
+                        )
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        .background(
+                            isSelectedSubtitleLoopPlaybackActive
+                                ? Color.cyan.opacity(0.16)
+                                : Color.clear
+                        )
+                }
+                .buttonStyle(.plain)
+                .disabled(!isVideoLoaded || !isEnabled)
+                .accessibilityElement(children: .ignore)
+                .accessibilityAddTraits(.isButton)
+                .accessibilityLabel(AppUIStrings.timelineTrackpadSpecialRepeatTitle)
+                .accessibilityHint(AppUIStrings.timelineTrackpadSpecialRepeatHint)
+                .accessibilityValue(isSelectedSubtitleLoopPlaybackActive ? "active" : "inactive")
+                .accessibilityIdentifier("button.trackpad.segmentRepeat")
+            }
+            .overlay(Rectangle().stroke(rowStroke, lineWidth: 0.5))
+
+            specialPlaybackCell {
+                Image(systemName: "mic.fill")
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(editorInterfaceSettings.palette.mutedText.opacity(0.42))
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel(AppUIStrings.timelineTrackpadSpecialReservedTitle)
+                    .accessibilityIdentifier("button.trackpad.special.reserved")
+            }
+            .overlay(Rectangle().stroke(rowStroke, lineWidth: 0.5))
         }
     }
 
@@ -4830,9 +5427,10 @@ private struct TrackpadSpecialTouchAreaView: View {
                         scriptButton(descriptor: descriptor, enabled: isEnabled)
                     }
                 }
-                .frame(maxHeight: .infinity)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
     private func scriptKeyRows(isRecording: Bool) -> [[TrackpadScriptKeyDescriptor]] {
@@ -4855,12 +5453,21 @@ private struct TrackpadSpecialTouchAreaView: View {
             ],
             [
                 TrackpadScriptKeyDescriptor(
-                    id: "restart",
-                    systemName: "arrow.counterclockwise",
-                    accessibilityID: "button.trackpad.script.restart",
-                    accessibilityLabel: AppUIStrings.timelineTrackpadSpecialScriptRestartTitle,
-                    action: .restart
+                    id: "playback",
+                    systemName: isPlaying ? "pause.fill" : "play.fill",
+                    accessibilityID: "button.trackpad.script.playback",
+                    accessibilityLabel: AppUIStrings.timelineTrackpadSpecialPlaybackTitle,
+                    action: .playback
                 ),
+                TrackpadScriptKeyDescriptor(
+                    id: "repeat",
+                    systemName: isSelectedSubtitleLoopPlaybackActive ? "repeat.1.circle.fill" : "repeat.1",
+                    accessibilityID: "button.trackpad.script.repeat",
+                    accessibilityLabel: AppUIStrings.timelineTrackpadSpecialRepeatTitle,
+                    action: .repeatPlayback
+                )
+            ],
+            [
                 TrackpadScriptKeyDescriptor(
                     id: "record",
                     systemName: isRecording ? "stop.fill" : "mic.fill",
@@ -4869,6 +5476,13 @@ private struct TrackpadSpecialTouchAreaView: View {
                         ? AppUIStrings.timelineTrackpadSpecialScriptStopTitle
                         : AppUIStrings.timelineTrackpadSpecialScriptRecordTitle,
                     action: .recordToggle
+                ),
+                TrackpadScriptKeyDescriptor(
+                    id: "restart",
+                    systemName: "arrow.counterclockwise",
+                    accessibilityID: "button.trackpad.script.restart",
+                    accessibilityLabel: AppUIStrings.timelineTrackpadSpecialScriptRestartTitle,
+                    action: .restart
                 )
             ]
         ]
@@ -4892,6 +5506,7 @@ private struct TrackpadSpecialTouchAreaView: View {
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
         .disabled(!enabled)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(descriptor.accessibilityLabel)
@@ -4905,6 +5520,10 @@ private struct TrackpadSpecialTouchAreaView: View {
             onScriptPrevious()
         case .next:
             onScriptNext()
+        case .playback:
+            onTogglePlayback()
+        case .repeatPlayback:
+            onToggleSelectedSubtitleLoopPlayback()
         case .restart:
             onScriptRestart()
         case .recordToggle:
@@ -4916,6 +5535,8 @@ private struct TrackpadSpecialTouchAreaView: View {
 private enum TrackpadScriptAction: Equatable {
     case previous
     case next
+    case playback
+    case repeatPlayback
     case restart
     case recordToggle
 }
@@ -4934,6 +5555,9 @@ private enum TrackpadSpecialTouchMode: Equatable {
 }
 
 private struct DetailedWaveformView: View {
+    private static let topInset: CGFloat = 0
+    private static let bottomInset: CGFloat = 10
+
     let cache: WaveformLowResolutionCache
     let visibleRange: ClosedRange<TimeInterval>
     let waveformDuration: TimeInterval
@@ -4942,7 +5566,13 @@ private struct DetailedWaveformView: View {
     var body: some View {
         Canvas(rendersAsynchronously: true) { context, size in
             let rect = CGRect(origin: .zero, size: size)
-            drawBaseline(in: rect, context: context)
+            let drawingRect = CGRect(
+                x: rect.minX,
+                y: rect.minY + Self.topInset,
+                width: rect.width,
+                height: max(1, rect.height - Self.topInset - Self.bottomInset)
+            )
+            drawBaseline(in: drawingRect, context: context)
             guard let layout = WaveformVisibleRegionLayout.resolve(
                 visibleRange: visibleRange,
                 waveformDuration: waveformDuration
@@ -4950,10 +5580,10 @@ private struct DetailedWaveformView: View {
                 return
             }
             let waveformRect = CGRect(
-                x: rect.minX + rect.width * layout.leadingFraction,
-                y: rect.minY,
-                width: max(1, rect.width * layout.widthFraction),
-                height: rect.height
+                x: drawingRect.minX + drawingRect.width * layout.leadingFraction,
+                y: drawingRect.minY,
+                width: max(1, drawingRect.width * layout.widthFraction),
+                height: drawingRect.height
             )
             let columns = cache.columns(
                 width: Int(waveformRect.width.rounded(.up)),
@@ -5011,6 +5641,68 @@ private struct DetailedWaveformView: View {
                 color = Color.cyan.opacity(editorInterfaceSettings.whiteModeEnabled ? (0.46 + 0.38 * Double(peak)) : (0.38 + 0.48 * Double(peak)))
             }
             context.fill(Path(columnRect), with: .color(color))
+        }
+    }
+}
+
+// 삭제 금지: 더블클릭과 싱글클릭 간섭 방지를 위해 UIKit recognizer 사용
+private struct TimelineSegmentTapRecognizerOverlay: UIViewRepresentable {
+    var onSingleTap: (CGFloat) -> Void
+    var onDoubleTap: () -> Void
+
+    func makeCoordinator() -> Coordinator {
+        Coordinator(onSingleTap: onSingleTap, onDoubleTap: onDoubleTap)
+    }
+
+    func makeUIView(context: Context) -> UIView {
+        let view = UIView(frame: .zero)
+        view.backgroundColor = .clear
+        view.isAccessibilityElement = false
+
+        let singleTap = UITapGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.handleSingleTap(_:)))
+        singleTap.numberOfTapsRequired = 1
+
+        let doubleTap = UITapGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.handleDoubleTap(_:)))
+        doubleTap.numberOfTapsRequired = 2
+
+        // 삭제 금지: 딜레이 없는 즉시 자막 선택을 위해 require(toFail:)을 사용하지 않음
+        view.addGestureRecognizer(singleTap)
+        view.addGestureRecognizer(doubleTap)
+        return view
+    }
+
+    func updateUIView(_ uiView: UIView, context: Context) {
+        context.coordinator.onSingleTap = onSingleTap
+        context.coordinator.onDoubleTap = onDoubleTap
+    }
+
+    final class Coordinator: NSObject {
+        var onSingleTap: (CGFloat) -> Void
+        var onDoubleTap: () -> Void
+        private var doubleTapFilter = DoubleTapLocationFilter()
+
+        init(onSingleTap: @escaping (CGFloat) -> Void, onDoubleTap: @escaping () -> Void) {
+            self.onSingleTap = onSingleTap
+            self.onDoubleTap = onDoubleTap
+        }
+
+        @objc func handleSingleTap(_ recognizer: UITapGestureRecognizer) {
+            let location = recognizer.location(in: recognizer.view)
+            doubleTapFilter.recordSingleTap(at: location, timestamp: CACurrentMediaTime())
+            onSingleTap(location.x)
+        }
+
+        @objc func handleDoubleTap(_ recognizer: UITapGestureRecognizer) {
+            let location = recognizer.location(in: recognizer.view)
+            guard doubleTapFilter.shouldAcceptDoubleTap(
+                at: location,
+                timestamp: CACurrentMediaTime()
+            ) else {
+                return
+            }
+            // 삭제 금지: 같은 위치를 다시 더블클릭했을 때만 편집모드 진입.
+            // 위치가 크게 달라진 두 번째 탭은 선택 유지로만 처리한다.
+            onDoubleTap()
         }
     }
 }

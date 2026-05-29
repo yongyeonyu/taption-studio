@@ -22,6 +22,7 @@ struct ContentView: View {
             EditorCanvasView(
                 statusMessage: model.statusMessage,
                 editorSubtitles: model.editorSubtitles,
+                editorPanelSubtitles: model.editorPanelSubtitles,
                 timelineSubtitles: model.timelineSubtitles,
                 activeSubtitleID: model.activeSubtitleID,
                 selectedSubtitleID: model.selectedSubtitleID,
@@ -33,6 +34,7 @@ struct ContentView: View {
                 recentProjects: model.recentProjects,
                 homeBannerAdPresentation: model.homeBannerAdPresentation,
                 srtExportAdGatePresentation: model.srtExportAdGatePresentation,
+                subtitleImportRepairPrompt: model.subtitleImportRepairPrompt,
                 voiceInputSpeechSessionState: model.voiceInputSpeechSessionState,
                 voiceInputLiveVADSessionState: model.voiceInputLiveVADSessionState,
                 voiceScriptState: model.voiceScriptState,
@@ -88,6 +90,9 @@ struct ContentView: View {
                 },
                 onStopVoiceInputSpeechSession: {
                     model.stopVoiceInputSpeechSession()
+                },
+                onConfirmVoiceInputSpeechSession: {
+                    model.confirmVoiceInputSpeechSession()
                 },
                 onCancelVoiceInputSpeechSession: {
                     model.cancelVoiceInputSpeechSession()
@@ -210,13 +215,23 @@ struct ContentView: View {
                         timelineIsExpanded: timelineIsExpanded
                     )
                 },
-                onFocusTimelineNavigationFrame: { frame in
-                    model.focusTimelineNavigation(atFrame: frame)
+                onFocusTimelineNavigationFrame: { frame, finished in
+                    model.scrubTimelineNavigation(
+                        toFrame: frame,
+                        finished: finished,
+                        timelineIsExpanded: false
+                    )
                 },
                 onSaveSRT: { model.requestSRTExport() },
                 onContinueSRTExportAdGate: { model.continueSRTExportAfterAdGate() },
                 onContinueSRTSaveAsAdGate: { model.continueSRTSaveAsAfterAdGate() },
                 onCancelSRTExportAdGate: { model.cancelSRTExportAdGate() },
+                onConfirmSubtitleImportRepair: {
+                    model.confirmSubtitleImportRepair()
+                },
+                onCancelSubtitleImportRepair: {
+                    model.cancelSubtitleImportRepairPrompt()
+                },
                 onApplySubtitleStyle: { settings in
                     model.applySubtitleStyleSettings(settings)
                 },

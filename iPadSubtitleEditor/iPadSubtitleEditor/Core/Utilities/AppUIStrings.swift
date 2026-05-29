@@ -30,6 +30,9 @@ enum AppUIStrings {
     static let settingsRecordingQualityDetail = "Choose low, standard, or high quality for script recording."
     static let settingsRecordingFormatTitle = "Recording Format"
     static let settingsRecordingFormatDetail = "Use M4A by default or switch to WAV."
+    static let settingsVoiceInputLanguageTitle = "Voice Input Language"
+    static let settingsVoiceInputLanguageDetail = "Choose a speech recognition language. Empty uses system-default recognition language."
+    static let settingsVoiceInputLanguageAutomaticTitle = "Automatic"
     static let settingsSilenceRemovalThresholdTitle = "Silence Removal"
     static let settingsSilenceRemovalThresholdDetail = "Auto-trim only silence gaps longer than this threshold."
     static let settingsRecordingQualityLowTitle = "Low"
@@ -141,6 +144,9 @@ enum AppUIStrings {
     static let silenceSegmentDeletedMessage = "Silence segment deleted."
     static let silenceSegmentSplitMessage = "Silence segment split."
     static let silenceSegmentAddedMessage = "Silence converted to subtitle."
+    static let subtitleImportRepairTitle = "Fix Subtitle Errors"
+    static let subtitleImportRepairOKTitle = "OK"
+    static let subtitleImportRepairAppliedMessage = "Subtitle errors fixed."
     static let autoCaptionImportFailedMessage = "Auto-caption produced no subtitles."
     static let silencePlayheadAddTitle = "Silence playhead add"
     static let silencePlayheadPreviousTitle = "Use previous silence"
@@ -227,10 +233,11 @@ enum AppUIStrings {
     static let voiceInputLiveVADCancelledMessage = "Voice capture cancelled."
     static let voiceInputLiveVADUnavailableMessage = "Voice capture unavailable."
     static let voiceInputSpeechPanelTitle = "Voice Input"
-    static let voiceInputSpeechReadyDetail = "Start listening, speak for the selected segment, then stop to apply the text."
+    static let voiceInputSpeechReadyDetail = "Start listening, speak for the selected segment, then stop and tap OK to apply the text."
     static let voiceInputSpeechRequestingPermissionsDetail = "Requesting Speech and Microphone permission."
     static let voiceInputSpeechListeningDetail = "Listening for speech in the selected segment."
     static let voiceInputSpeechFinalizingDetail = "Finalizing the spoken text for this segment."
+    static let voiceInputSpeechReviewDetail = "Review the transcript, then tap OK to apply it."
     static let voiceInputSpeechSegmentTitle = "Segment"
     static let voiceInputSpeechDurationTitle = "Duration"
     static let voiceInputSpeechTranscriptTitle = "Transcript"
@@ -238,8 +245,8 @@ enum AppUIStrings {
     static let voiceInputSpeechTranscriptPlaceholder = "Speak after tapping Start Listening."
     static let voiceInputSpeechStartListeningTitle = "Start Listening"
     static let voiceInputSpeechStopTitle = "Stop"
+    static let voiceInputSpeechOKTitle = "OK"
     static let voiceInputSpeechRetryTitle = "Retry"
-    static let voiceInputSpeechCancelTitle = "Cancel"
     static let voiceInputSpeechAppliedMessage = "Voice input applied."
     static let voiceInputSpeechCancelledMessage = "Voice input cancelled."
     static let voiceInputSpeechUnavailableMessage = "Voice input unavailable."
@@ -539,6 +546,9 @@ enum AppUIStrings {
         settingsRecordingQualityDetail,
         settingsRecordingFormatTitle,
         settingsRecordingFormatDetail,
+        settingsVoiceInputLanguageTitle,
+        settingsVoiceInputLanguageDetail,
+        settingsVoiceInputLanguageAutomaticTitle,
         settingsSilenceRemovalThresholdTitle,
         settingsSilenceRemovalThresholdDetail,
         settingsRecordingQualityLowTitle,
@@ -652,6 +662,9 @@ enum AppUIStrings {
         silenceSegmentDeletedMessage,
         silenceSegmentSplitMessage,
         silenceSegmentAddedMessage,
+        subtitleImportRepairTitle,
+        subtitleImportRepairOKTitle,
+        subtitleImportRepairAppliedMessage,
         autoCaptionImportFailedMessage,
         silencePlayheadAddTitle,
         silencePlayheadPreviousTitle,
@@ -742,6 +755,7 @@ enum AppUIStrings {
         voiceInputSpeechRequestingPermissionsDetail,
         voiceInputSpeechListeningDetail,
         voiceInputSpeechFinalizingDetail,
+        voiceInputSpeechReviewDetail,
         voiceInputSpeechSegmentTitle,
         voiceInputSpeechDurationTitle,
         voiceInputSpeechTranscriptTitle,
@@ -749,11 +763,12 @@ enum AppUIStrings {
         voiceInputSpeechTranscriptPlaceholder,
         voiceInputSpeechStartListeningTitle,
         voiceInputSpeechStopTitle,
+        voiceInputSpeechOKTitle,
         voiceInputSpeechRetryTitle,
-        voiceInputSpeechCancelTitle,
         voiceInputSpeechAppliedMessage,
         voiceInputSpeechCancelledMessage,
         voiceInputSpeechUnavailableMessage,
+        subtitleImportRepairDetail(overlapCount: 2),
         voiceScriptAuthoringReadyMessage,
         voiceScriptAuthoringStoppedMessage,
         voiceScriptAuthoringUnavailableMessage,
@@ -878,4 +893,8 @@ enum AppUIStrings {
         helpMenuTitle,
         exitMenuTitle
     ]
+
+    static func subtitleImportRepairDetail(overlapCount: Int) -> String {
+        "\(overlapCount) subtitle timing errors were found while loading. Fix them now?"
+    }
 }

@@ -150,9 +150,10 @@ enum SubtitleBoundarySnapping {
     }
 
     private static func isExcluded(_ candidateFrame: Int, by excludedOriginalFrames: Set<Int>) -> Bool {
+        // CORE UX FEATURE: 1-frame silence gaps must still be valid magnetic snap targets.
+        // 삭제 금지: excluding +/-1 frames suppresses snap + pause on a real one-frame gap.
+        // Only block the exact original frame so short silence attachments still magnet-stop.
         excludedOriginalFrames.contains(candidateFrame)
-            || excludedOriginalFrames.contains(candidateFrame - 1)
-            || excludedOriginalFrames.contains(candidateFrame + 1)
     }
 
     private static func sortedCandidatesIfNeeded(_ candidates: [SubtitleBoundarySnapCandidate]) -> [SubtitleBoundarySnapCandidate] {

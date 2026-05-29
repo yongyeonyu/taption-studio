@@ -91,8 +91,9 @@ struct AppUIStringsTests {
             AppUIStrings.voiceInputSpeechTranscriptPlaceholder,
             AppUIStrings.voiceInputSpeechStartListeningTitle,
             AppUIStrings.voiceInputSpeechStopTitle,
+            AppUIStrings.voiceInputSpeechOKTitle,
             AppUIStrings.voiceInputSpeechRetryTitle,
-            AppUIStrings.voiceInputSpeechCancelTitle,
+            AppUIStrings.voiceInputSpeechReviewDetail,
             AppUIStrings.voiceInputSpeechAppliedMessage,
             AppUIStrings.voiceInputSpeechCancelledMessage,
             AppUIStrings.voiceInputSpeechUnavailableMessage,
@@ -261,7 +262,9 @@ struct AppUIStringsTests {
         #expect(AppUIStrings.voiceInputLiveVADDetectorDefaultLabel == "WebRTC VAD (BSD)")
         #expect(AppUIStrings.voiceInputSpeechStartListeningTitle == "Start Listening")
         #expect(AppUIStrings.voiceInputSpeechStopTitle == "Stop")
+        #expect(AppUIStrings.voiceInputSpeechOKTitle == "OK")
         #expect(AppUIStrings.voiceInputSpeechRetryTitle == "Retry")
+        #expect(AppUIStrings.voiceInputSpeechReviewDetail.contains("tap OK"))
         #expect(AppUIStrings.voiceInputSpeechTranscriptPlaceholder.contains("Speak"))
         #expect(AppUIStrings.voiceInputVADSegmentsUnavailableMessage == "Voice subtitles unavailable.")
         #expect(AppUIStrings.voiceInputVADSegmentsAppliedMessage(2) == "2 voice subtitles added.")

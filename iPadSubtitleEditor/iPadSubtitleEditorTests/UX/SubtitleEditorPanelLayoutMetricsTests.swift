@@ -20,8 +20,7 @@ struct SubtitleEditorPanelLayoutMetricsTests {
     }
 
     @Test func timeTagsReserveSelectionSafeLeadingInset() {
-        #expect(SubtitleEditorPanelLayoutMetrics.rowContentLeadingPadding == 6)
-        #expect(SubtitleEditorPanelLayoutMetrics.rowContentLeadingPadding >= 4)
+        #expect(SubtitleEditorPanelLayoutMetrics.rowContentLeadingPadding == -10)
         #expect(SubtitleEditorPanelLayoutMetrics.rowContentTrailingPadding == 4)
         #expect(
             SubtitleEditorPanelLayoutMetrics.scrollbarClearanceFromRows

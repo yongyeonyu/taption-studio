@@ -10,7 +10,8 @@ enum SubtitleEditorPanelLayoutMetrics {
     static let scrollbarClearanceFromRows: CGFloat = scrollbarHitWidth + scrollbarTrailingInset
     static let scrollbarThumbHex = "#00C8FF"
     static let scrollbarTrackOpacity: CGFloat = 0.96
-    static let rowContentLeadingPadding: CGFloat = 6
+    // User requested 10 px more subtitle-editor width on the left side only.
+    static let rowContentLeadingPadding: CGFloat = -10
     static let rowContentTrailingPadding: CGFloat = 4
     static let timeTagColumnWidth: CGFloat = 76
     static let selectionSafeHorizontalInset: CGFloat = 2

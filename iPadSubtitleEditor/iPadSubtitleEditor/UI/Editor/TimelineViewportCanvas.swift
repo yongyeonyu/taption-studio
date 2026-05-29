@@ -28,7 +28,9 @@ struct TimelineViewportLayout: Equatable, Sendable {
                 contentWidth: contentWidth,
                 contentOffsetX: 0,
                 playheadContentX: playheadContentX,
-                playheadScreenX: max(0, min(resolvedViewportWidth, playheadContentX)),
+                // Playhead must never leave the visible viewport, even if upstream math drifts.
+                // Keep it clamped to [0, viewportWidth] for hard safety.
+                playheadScreenX: min(max(0, playheadContentX), resolvedViewportWidth),
                 isPlayheadVisible: true
             )
         }
@@ -49,6 +51,8 @@ struct TimelineViewportLayout: Equatable, Sendable {
                 keepsPlayheadVisible: true
             )
         }
+        // Keep playhead rendering anchored in the visible viewport.
+        // This prevents accidental escape from the current screen during drag/zoom/pan races.
         let rawPlayheadScreenX = playheadContentX + contentOffsetX
         let playheadScreenX = min(max(0, rawPlayheadScreenX), resolvedViewportWidth)
         return TimelineViewportLayout(
@@ -120,6 +124,7 @@ struct TimelineViewportCanvas<Content: View>: View {
     let selectionFocusToken: String?
     let onUserNavigationStarted: () -> Void
     let onScrubFrame: ((Int, Bool) -> Void)?
+    let onScrubFrameWithLayout: ((TimelineViewportLayout, Int, Bool) -> Void)?
     let onPlayheadScrubActivityChanged: ((Bool) -> Void)?
     let content: (TimelineViewportLayout, CGSize) -> Content
 
@@ -141,6 +146,7 @@ struct TimelineViewportCanvas<Content: View>: View {
         selectionFocusToken: String? = nil,
         onUserNavigationStarted: @escaping () -> Void = {},
         onScrubFrame: ((Int, Bool) -> Void)? = nil,
+        onScrubFrameWithLayout: ((TimelineViewportLayout, Int, Bool) -> Void)? = nil,
         onPlayheadScrubActivityChanged: ((Bool) -> Void)? = nil,
         @ViewBuilder content: @escaping (TimelineViewportLayout, CGSize) -> Content
     ) {
@@ -159,6 +165,7 @@ struct TimelineViewportCanvas<Content: View>: View {
         self.selectionFocusToken = selectionFocusToken
         self.onUserNavigationStarted = onUserNavigationStarted
         self.onScrubFrame = onScrubFrame
+        self.onScrubFrameWithLayout = onScrubFrameWithLayout
         self.onPlayheadScrubActivityChanged = onPlayheadScrubActivityChanged
         self.content = content
     }
@@ -207,6 +214,7 @@ struct TimelineViewportCanvas<Content: View>: View {
                     totalFrames: totalFrames,
                     onUserNavigationStarted: onUserNavigationStarted,
                     onScrubFrame: onScrubFrame,
+                    onScrubFrameWithLayout: onScrubFrameWithLayout,
                     onScrubSelectionChanged: { isPlayheadScrubbing = $0 }
                 )
             )
@@ -277,25 +285,36 @@ private struct TimelineViewportScrubModifier: ViewModifier {
     let totalFrames: Int
     let onUserNavigationStarted: () -> Void
     let onScrubFrame: ((Int, Bool) -> Void)?
+    let onScrubFrameWithLayout: ((TimelineViewportLayout, Int, Bool) -> Void)?
     let onScrubSelectionChanged: (Bool) -> Void
 
     func body(content: Content) -> some View {
-        if let onScrubFrame {
-            content.simultaneousGesture(scrubGesture(onScrubFrame: onScrubFrame))
+        if onScrubFrame != nil || onScrubFrameWithLayout != nil {
+            content.simultaneousGesture(scrubGesture(
+                onScrubFrame: onScrubFrame,
+                onScrubFrameWithLayout: onScrubFrameWithLayout
+            ))
         } else {
             content
         }
     }
 
-    private func scrubGesture(onScrubFrame: @escaping (Int, Bool) -> Void) -> some Gesture {
+    private func scrubGesture(
+        onScrubFrame: ((Int, Bool) -> Void)?,
+        onScrubFrameWithLayout: ((TimelineViewportLayout, Int, Bool) -> Void)?
+    ) -> some Gesture {
         DragGesture(minimumDistance: 0, coordinateSpace: .local)
             .onChanged { value in
                 onScrubSelectionChanged(true)
                 onUserNavigationStarted()
-                onScrubFrame(layout.frame(atViewportX: value.location.x, totalFrames: totalFrames), false)
+                let targetFrame = layout.frame(atViewportX: value.location.x, totalFrames: totalFrames)
+                onScrubFrameWithLayout?(layout, targetFrame, false)
+                onScrubFrame?(targetFrame, false)
             }
             .onEnded { value in
-                onScrubFrame(layout.frame(atViewportX: value.location.x, totalFrames: totalFrames), true)
+                let targetFrame = layout.frame(atViewportX: value.location.x, totalFrames: totalFrames)
+                onScrubFrameWithLayout?(layout, targetFrame, true)
+                onScrubFrame?(targetFrame, true)
                 onScrubSelectionChanged(false)
             }
     }
@@ -310,6 +329,7 @@ private struct TimelineViewportPlayheadView: View {
 
     var body: some View {
         GeometryReader { proxy in
+            let clampedXPosition = min(max(0, xPosition), max(0, proxy.size.width))
             let markerY = max(6, min(proxy.size.height - 6, circleY))
             let resolvedLineHeight = max(1, min(proxy.size.height, lineEndY ?? proxy.size.height))
             let accent = Color.playheadAccent(for: visualState)
@@ -322,7 +342,8 @@ private struct TimelineViewportPlayheadView: View {
                 Rectangle()
                     .fill(accent.opacity(0.72))
                     .frame(width: 1, height: resolvedLineHeight)
-                    .position(x: xPosition, y: resolvedLineHeight / 2)
+                    // Clamp before rendering so the playhead never escapes the active screen bounds.
+                    .position(x: clampedXPosition, y: resolvedLineHeight / 2)
                 if showsMarker {
                     RoundedRectangle(
                         cornerRadius: CGFloat(PlayheadVisualState.playheadHandleWidth / 2),
@@ -338,7 +359,7 @@ private struct TimelineViewportPlayheadView: View {
                             .stroke(Color.white.opacity(0.8), lineWidth: 1)
                         )
                         .shadow(color: accent.opacity(0.22), radius: 2, y: 1)
-                        .position(x: xPosition, y: handleTopY + handleHeight / 2)
+                        .position(x: clampedXPosition, y: handleTopY + handleHeight / 2)
                 }
             }
         }

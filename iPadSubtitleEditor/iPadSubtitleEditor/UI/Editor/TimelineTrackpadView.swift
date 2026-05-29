@@ -24,6 +24,33 @@ enum TimelineTrackpadPanDirection {
         let clampedTouchX = max(0, min(resolvedViewportWidth, touchX))
         return isInverted ? resolvedViewportWidth - clampedTouchX : clampedTouchX
     }
+
+    static func logicalTranslation(
+        forTouchTranslation translationX: CGFloat,
+        touchWidth: CGFloat,
+        viewportWidth: CGFloat
+    ) -> CGFloat {
+        translationX * viewportScale(touchWidth: touchWidth, viewportWidth: viewportWidth)
+    }
+
+    static func viewportX(
+        forTouchX touchX: CGFloat,
+        touchWidth: CGFloat,
+        viewportWidth: CGFloat,
+        isInverted: Bool = false
+    ) -> CGFloat {
+        let scaledTouchX = max(0, min(max(1, touchWidth), touchX))
+            * viewportScale(touchWidth: touchWidth, viewportWidth: viewportWidth)
+        return viewportX(
+            forTouchX: scaledTouchX,
+            viewportWidth: viewportWidth,
+            isInverted: isInverted
+        )
+    }
+
+    private static func viewportScale(touchWidth: CGFloat, viewportWidth: CGFloat) -> CGFloat {
+        max(1, viewportWidth) / max(1, touchWidth)
+    }
 }
 
 struct TimelineTrackpadView: View {
@@ -31,13 +58,14 @@ struct TimelineTrackpadView: View {
 
     let videoState: VideoPresentationState
     let totalFrames: Int
+    let viewportWidthOverride: CGFloat?
     var showsBorder = true
     @Binding var zoomState: TimelineZoomState
     @Binding var viewportState: TimelineViewportState
     let interactionState: TouchWidgetPopupInteractionState
     let forcePlayheadMovementMode: Bool
     let onTouchShouldDismissEditing: () -> Bool
-    let onTrackpadFocusFrameChanged: (Int) -> Void
+    let onTrackpadFocusFrameChanged: (Int, Bool) -> Void
     let onTrackpadDoubleTap: () -> Void
     let onPlayheadDragFrame: (Int, Bool) -> Void
     let onPlayheadMovementModeChanged: (Bool) -> Void
@@ -50,8 +78,10 @@ struct TimelineTrackpadView: View {
 
     var body: some View {
         GeometryReader { proxy in
+            let touchSurfaceWidth = max(1, proxy.size.width)
+            let viewportWidth = max(1, viewportWidthOverride ?? touchSurfaceWidth)
             let layout = TimelineViewportLayout.make(
-                viewportWidth: proxy.size.width,
+                viewportWidth: viewportWidth,
                 currentFrame: videoState.currentFrame,
                 totalFrames: max(totalFrames, 1),
                 zoomState: zoomState,
@@ -74,10 +104,18 @@ struct TimelineTrackpadView: View {
                         beginPan(layout: layout)
                     },
                     onPanChanged: { translationX in
-                        updatePan(translationX: translationX, layout: layout)
+                        updatePan(
+                            translationX: translationX,
+                            touchSurfaceWidth: touchSurfaceWidth,
+                            layout: layout
+                        )
                     },
                     onPanEnded: { translationX in
-                        finishPan(translationX: translationX, layout: layout)
+                        finishPan(
+                            translationX: translationX,
+                            touchSurfaceWidth: touchSurfaceWidth,
+                            layout: layout
+                        )
                     },
                     onDoubleTap: {
                         onTrackpadDoubleTap()
@@ -95,10 +133,18 @@ struct TimelineTrackpadView: View {
                         beginPlayheadDrag()
                     },
                     onPlayheadDragChanged: { location in
-                        updatePlayheadDrag(at: location, layout: layout)
+                        updatePlayheadDrag(
+                            at: location,
+                            touchSurfaceWidth: touchSurfaceWidth,
+                            layout: layout
+                        )
                     },
                     onPlayheadDragEnded: { location in
-                        finishPlayheadDrag(at: location, layout: layout)
+                        finishPlayheadDrag(
+                            at: location,
+                            touchSurfaceWidth: touchSurfaceWidth,
+                            layout: layout
+                        )
                     },
                     onPlayheadMovementModeChanged: { isActive in
                         isPlayheadMovementModeActive = isActive
@@ -164,13 +210,22 @@ struct TimelineTrackpadView: View {
         viewportState.beginPan(resolvedContentOffsetX: resolvedOffset)
     }
 
-    private func updatePan(translationX: CGFloat, layout: TimelineViewportLayout) {
+    private func updatePan(
+        translationX: CGFloat,
+        touchSurfaceWidth: CGFloat,
+        layout: TimelineViewportLayout
+    ) {
         guard !zoomState.isFitToView else {
             viewportState.resetToFit()
             return
         }
-        let resolvedTranslation = TimelineTrackpadPanDirection.viewportTranslation(
+        let logicalTranslation = TimelineTrackpadPanDirection.logicalTranslation(
             forTouchTranslation: translationX,
+            touchWidth: touchSurfaceWidth,
+            viewportWidth: layout.viewportWidth
+        )
+        let resolvedTranslation = TimelineTrackpadPanDirection.viewportTranslation(
+            forTouchTranslation: logicalTranslation,
             isInverted: editorInterfaceSettings.invertsTrackpadDirection
         )
         viewportState.updatePan(
@@ -186,13 +241,22 @@ struct TimelineTrackpadView: View {
         )
     }
 
-    private func finishPan(translationX: CGFloat, layout: TimelineViewportLayout) {
+    private func finishPan(
+        translationX: CGFloat,
+        touchSurfaceWidth: CGFloat,
+        layout: TimelineViewportLayout
+    ) {
         guard !zoomState.isFitToView else {
             viewportState.resetToFit()
             return
         }
-        let resolvedTranslation = TimelineTrackpadPanDirection.viewportTranslation(
+        let logicalTranslation = TimelineTrackpadPanDirection.logicalTranslation(
             forTouchTranslation: translationX,
+            touchWidth: touchSurfaceWidth,
+            viewportWidth: layout.viewportWidth
+        )
+        let resolvedTranslation = TimelineTrackpadPanDirection.viewportTranslation(
+            forTouchTranslation: logicalTranslation,
             isInverted: editorInterfaceSettings.invertsTrackpadDirection
         )
         viewportState.endPan(
@@ -201,8 +265,10 @@ struct TimelineTrackpadView: View {
             contentWidth: layout.contentWidth,
             playheadContentX: layout.playheadContentX
         )
-        notifyTrackpadFocusFrameChanged(
-            panTranslationX: resolvedTranslation,
+        // 삭제 금지: 터치 위젯 드래그를 끊어서 다시 시작할 때는
+        // 직전 제스처의 번역값을 다시 적용하면 안 된다.
+        // 끝난 위치를 새 앵커로 확정하고, 다음 터치는 바로 현재 지점부터 이어져야 한다.
+        notifySettledTrackpadFocusFrameChanged(
             viewportWidth: layout.viewportWidth,
             contentWidth: layout.contentWidth
         )
@@ -232,22 +298,49 @@ struct TimelineTrackpadView: View {
         viewportState.releasePlaybackFollow()
     }
 
-    private func updatePlayheadDrag(at location: CGPoint, layout: TimelineViewportLayout) {
-        scrubPlayhead(at: location, finished: false, layout: layout)
+    private func updatePlayheadDrag(
+        at location: CGPoint,
+        touchSurfaceWidth: CGFloat,
+        layout: TimelineViewportLayout
+    ) {
+        scrubPlayhead(
+            at: location,
+            touchSurfaceWidth: touchSurfaceWidth,
+            finished: false,
+            layout: layout
+        )
     }
 
-    private func finishPlayheadDrag(at location: CGPoint, layout: TimelineViewportLayout) {
-        scrubPlayhead(at: location, finished: true, layout: layout)
+    private func finishPlayheadDrag(
+        at location: CGPoint,
+        touchSurfaceWidth: CGFloat,
+        layout: TimelineViewportLayout
+    ) {
+        scrubPlayhead(
+            at: location,
+            touchSurfaceWidth: touchSurfaceWidth,
+            finished: true,
+            layout: layout
+        )
     }
 
-    private func scrubPlayhead(at location: CGPoint, finished: Bool, layout: TimelineViewportLayout) {
+    private func scrubPlayhead(
+        at location: CGPoint,
+        touchSurfaceWidth: CGFloat,
+        finished: Bool,
+        layout: TimelineViewportLayout
+    ) {
         let resolvedTotalFrames = max(totalFrames, 1)
         let targetX = TimelineTrackpadPanDirection.viewportX(
             forTouchX: location.x,
+            touchWidth: touchSurfaceWidth,
             viewportWidth: layout.viewportWidth,
             isInverted: editorInterfaceSettings.invertsTrackpadDirection
         )
         let targetFrame = layout.frame(atViewportX: targetX, totalFrames: resolvedTotalFrames)
+        // CORE UX FEATURE: when the playhead turns purple, subtitle segments must stay fixed
+        // and only the playhead may move inside the visible viewport. 삭제 금지 - centering the
+        // viewport here makes the whole subtitle track slide during playhead drag.
         onPlayheadDragFrame(targetFrame, finished)
     }
 
@@ -279,7 +372,22 @@ struct TimelineTrackpadView: View {
         )
         guard lastNotifiedFocusFrame != targetFrame else { return }
         lastNotifiedFocusFrame = targetFrame
-        onTrackpadFocusFrameChanged(targetFrame)
+        onTrackpadFocusFrameChanged(targetFrame, false)
+    }
+
+    private func notifySettledTrackpadFocusFrameChanged(
+        viewportWidth: CGFloat,
+        contentWidth: CGFloat
+    ) {
+        let resolvedTotalFrames = max(totalFrames, 1)
+        let targetFrame = viewportState.settledTrackpadFocusFrame(
+            viewportWidth: max(1, viewportWidth),
+            contentWidth: contentWidth,
+            totalFrames: resolvedTotalFrames
+        )
+        guard lastNotifiedFocusFrame != targetFrame else { return }
+        lastNotifiedFocusFrame = targetFrame
+        onTrackpadFocusFrameChanged(targetFrame, true)
     }
 }
 

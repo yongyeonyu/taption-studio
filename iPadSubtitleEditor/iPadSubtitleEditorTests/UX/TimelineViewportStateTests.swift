@@ -102,6 +102,28 @@ struct TimelineViewportStateTests {
         )
     }
 
+    @Test func trackpadPlayheadViewportXScalesToSharedTimelineWidth() {
+        let scaled = TimelineTrackpadPanDirection.viewportX(
+            forTouchX: 436,
+            touchWidth: 872,
+            viewportWidth: 1_016,
+            isInverted: false
+        )
+
+        #expect(abs(scaled - 508) < 0.0001)
+    }
+
+    @Test func trackpadPanTranslationScalesToSharedTimelineWidth() {
+        let translated = TimelineTrackpadPanDirection.logicalTranslation(
+            forTouchTranslation: 100,
+            touchWidth: 872,
+            viewportWidth: 1_016
+        )
+
+        let expected = CGFloat(100) * (CGFloat(1_016) / CGFloat(872))
+        #expect(abs(translated - expected) < 0.0001)
+    }
+
     @Test func trackpadFocusKeepsMovingTowardVisibleLeftEdgeAfterViewportPinsLeft() {
         let focusFrame = TimelineViewportState.trackpadFocusFrame(
             panStartContentOffsetX: 0,
@@ -126,6 +148,51 @@ struct TimelineViewportStateTests {
         )
 
         #expect(focusFrame == 400)
+    }
+
+    @Test func settledTrackpadFocusResetsEndedPanTranslationBeforeNextDrag() {
+        var state = TimelineViewportState(contentOffsetX: -1_500)
+        let viewportWidth: CGFloat = 1_000
+        let contentWidth: CGFloat = 4_000
+        let playheadContentX: CGFloat = 2_000
+        let totalFrames = 400
+        let panTranslationX: CGFloat = 240
+
+        state.beginPan(resolvedContentOffsetX: state.contentOffsetX)
+        state.updatePan(
+            translationX: panTranslationX,
+            viewportWidth: viewportWidth,
+            contentWidth: contentWidth,
+            playheadContentX: playheadContentX
+        )
+        let focusedDuringPan = state.trackpadFocusFrame(
+            panTranslationX: panTranslationX,
+            viewportWidth: viewportWidth,
+            contentWidth: contentWidth,
+            totalFrames: totalFrames
+        )
+
+        state.endPan(
+            translationX: panTranslationX,
+            viewportWidth: viewportWidth,
+            contentWidth: contentWidth,
+            playheadContentX: playheadContentX
+        )
+
+        let settledFocus = state.settledTrackpadFocusFrame(
+            viewportWidth: viewportWidth,
+            contentWidth: contentWidth,
+            totalFrames: totalFrames
+        )
+        let staleFocus = state.trackpadFocusFrame(
+            panTranslationX: panTranslationX,
+            viewportWidth: viewportWidth,
+            contentWidth: contentWidth,
+            totalFrames: totalFrames
+        )
+
+        #expect(settledFocus == focusedDuringPan)
+        #expect(staleFocus < settledFocus)
     }
 
     @Test func centeredPlaybackOffsetTracksCenterWhenPossibleAndClampsAtEdges() {

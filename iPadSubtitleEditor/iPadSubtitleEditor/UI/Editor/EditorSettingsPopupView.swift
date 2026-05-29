@@ -1,5 +1,13 @@
 import Foundation
 import SwiftUI
+#if canImport(Speech)
+import Speech
+#endif
+
+private struct VoiceInputLocaleOption: Identifiable, Hashable {
+    let id: String
+    let label: String
+}
 
 struct EditorSettingsPopupView: View {
     let settings: EditorInterfaceSettings
@@ -38,7 +46,12 @@ struct EditorSettingsPopupView: View {
                 textSizeRow
                 recordingQualityRow
                 recordingFormatRow
-                silenceRemovalRow
+                voiceInputLocaleRow
+                /*
+                 CORE UX HOLD: Silence Removal is intentionally disabled for now.
+                 삭제 금지: keep the full settings row commented so the feature can return intact later.
+                 silenceRemovalRow
+                 */
                 footer
             }
             .padding(horizontalSizeClass == .compact ? 16 : 18)
@@ -249,6 +262,9 @@ struct EditorSettingsPopupView: View {
         .overlay(RoundedRectangle(cornerRadius: 0).stroke(editorInterfaceSettings.palette.border, lineWidth: 1))
     }
 
+    /*
+     CORE UX HOLD: Silence Removal menu is intentionally disabled for now.
+     삭제 금지: keep this full section commented instead of deleting it.
     private var silenceRemovalRow: some View {
         VStack(alignment: .leading, spacing: 9) {
             Text(AppUIStrings.settingsSilenceRemovalThresholdTitle)
@@ -292,8 +308,73 @@ struct EditorSettingsPopupView: View {
         .background(editorInterfaceSettings.palette.panelBackgroundAlt)
         .overlay(RoundedRectangle(cornerRadius: 0).stroke(editorInterfaceSettings.palette.border, lineWidth: 1))
     }
+    */
+
+    private var voiceInputLocaleRow: some View {
+        VStack(alignment: .leading, spacing: 9) {
+            Text(AppUIStrings.settingsVoiceInputLanguageTitle)
+                .font(.system(size: 14, weight: .bold))
+                .foregroundStyle(editorInterfaceSettings.palette.primaryText)
+
+            Text(AppUIStrings.settingsVoiceInputLanguageDetail)
+                .font(.system(size: 12, weight: .medium))
+                .foregroundStyle(editorInterfaceSettings.palette.mutedText)
+                .fixedSize(horizontal: false, vertical: true)
+
+            Picker(
+                AppUIStrings.settingsVoiceInputLanguageTitle,
+                selection: Binding(
+                    get: { settings.voiceInputLocaleIdentifier ?? "" },
+                    set: {
+                        onChange(settings.updatingVoiceInputLocaleIdentifier($0.isEmpty ? nil : $0))
+                    }
+                )
+            ) {
+                ForEach(voiceInputLocaleOptions) { option in
+                    Text(option.label).tag(option.id)
+                }
+            }
+            .pickerStyle(.menu)
+            .accessibilityIdentifier("picker.settings.voice_input_locale")
+        }
+        .padding(12)
+        .background(editorInterfaceSettings.palette.panelBackgroundAlt)
+        .overlay(RoundedRectangle(cornerRadius: 0).stroke(editorInterfaceSettings.palette.border, lineWidth: 1))
+    }
 
     private var silenceRemovalDisplayValue: String {
         String(format: "%.1fs", settings.silenceRemovalThreshold)
+    }
+
+    private var voiceInputLocaleOptions: [VoiceInputLocaleOption] {
+        var options: [VoiceInputLocaleOption] = [
+            VoiceInputLocaleOption(id: "", label: AppUIStrings.settingsVoiceInputLanguageAutomaticTitle)
+        ]
+
+        #if canImport(Speech)
+        let supported = SFSpeechRecognizer.supportedLocales()
+            .sorted {
+                let left = $0.localizedString(forIdentifier: $0.identifier) ?? $0.identifier
+                let right = $1.localizedString(forIdentifier: $1.identifier) ?? $1.identifier
+                return left.localizedCompare(right) == .orderedAscending
+            }
+
+        options += supported.map { locale in
+            VoiceInputLocaleOption(
+                id: locale.identifier,
+                label: locale.localizedString(forIdentifier: locale.identifier) ?? locale.identifier
+            )
+        }
+        #else
+        let locale = Locale.current
+        options.append(
+            VoiceInputLocaleOption(
+                id: locale.identifier,
+                label: locale.localizedString(forIdentifier: locale.identifier) ?? locale.identifier
+            )
+        )
+        #endif
+
+        return options
     }
 }

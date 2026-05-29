@@ -76,4 +76,27 @@ struct VideoPlaybackUXControllerTests {
 
         #expect(controller.isPlaying == false)
     }
+
+    @Test func playRestoresPlaybackAudioSessionAfterVoiceCaptureCategory() throws {
+        #if os(iOS)
+        let controller = VideoPlaybackUXController()
+        let url = URL(fileURLWithPath: "/tmp/missing-fixture.mp4")
+        _ = controller.preparePlayer(
+            for: url,
+            disablePlayer: false,
+            onTimeUpdate: { _, _ in },
+            onPlaybackEnded: {}
+        )
+
+        let session = AVAudioSession.sharedInstance()
+        try session.setCategory(.record, mode: .measurement, options: [.duckOthers])
+        try session.setActive(false, options: .notifyOthersOnDeactivation)
+
+        controller.play()
+
+        #expect(controller.isPlaying == true)
+        #expect(session.category == .playback)
+        #expect(session.mode == .moviePlayback)
+        #endif
+    }
 }

@@ -8,6 +8,8 @@ struct EditorWidgetLayoutTests {
         let specs = EditorWidgetLayoutBuilder.specs(for: size, keyboardFocused: false)
         let subtitleEditorFrame = specs.first(where: { $0.kind == .subtitleEditor })?.frame
         let videoPlayerFrame = specs.first(where: { $0.kind == .videoPlayer })?.frame
+        let waveformFrame = specs.first(where: { $0.kind == .waveform })?.frame
+        let subtitleSegmentsFrame = specs.first(where: { $0.kind == .subtitleSegments })?.frame
 
         #expect(specs.map(\.kind) == [
             .subtitleEditor,
@@ -19,6 +21,7 @@ struct EditorWidgetLayoutTests {
         #expect(subtitleEditorFrame?.width == 636)
         #expect(videoPlayerFrame?.minX == (subtitleEditorFrame?.maxX ?? 0) + EditorLayoutSplitHandleMetrics.thickness)
         #expect(specs.first(where: { $0.kind == .waveform })?.frame.height == 96)
+        #expect((subtitleSegmentsFrame?.minY ?? 0) - (waveformFrame?.maxY ?? 0) == EditorWaveformLayoutMetrics.subtitleSegmentsTopSpacing)
         #expect(specs.first(where: { $0.kind == .bottomMenu })?.frame.maxY == size.height)
     }
 
@@ -41,6 +44,8 @@ struct EditorWidgetLayoutTests {
     @Test func keyboardFocusedLayoutKeepsEditingWidgetsAboveKeyboardBar() {
         let size = CGSize(width: 1200, height: 800)
         let specs = EditorWidgetLayoutBuilder.specs(for: size, keyboardFocused: true)
+        let waveformFrame = specs.first(where: { $0.kind == .waveform })?.frame
+        let subtitleSegmentsFrame = specs.first(where: { $0.kind == .subtitleSegments })?.frame
 
         #expect(EditorWidgetLayoutBuilder.mode(for: size, keyboardFocused: true) == .keyboardFocused)
         #expect(specs.map(\.kind) == [
@@ -50,6 +55,7 @@ struct EditorWidgetLayoutTests {
         ])
         #expect(specs.contains(where: { $0.kind == .bottomMenu }) == false)
         #expect(specs.first(where: { $0.kind == .waveform })?.frame.height == 128)
+        #expect((subtitleSegmentsFrame?.minY ?? 0) - (waveformFrame?.maxY ?? 0) == EditorWaveformLayoutMetrics.subtitleSegmentsTopSpacing)
         #expect(specs.first(where: { $0.kind == .keyboardEditBar })?.frame.maxY == size.height)
     }
 
@@ -149,13 +155,17 @@ struct EditorWidgetLayoutTests {
         #expect(layout.verticalSplitY == 344)
         #expect(layout.horizontalHandleCenter.x == 642)
         #expect(layout.horizontalHandleCenter.y == 172)
-        #expect(layout.verticalHandleCenter.x == 924)
+        #expect(
+            layout.verticalHandleCenter.x
+                == layout.topHorizontalInset + layout.subtitleWidth + layout.splitHandleReservedWidth + layout.videoWidth
+                - (EditorLayoutSplitHandleMetrics.horizontalHandleLength / 2)
+        )
         #expect(layout.verticalHandleCenter.y == 344)
         #expect(layout.horizontalHandleFrame.width == 12)
         #expect(layout.horizontalHandleFrame.height == 92)
         #expect(layout.horizontalHandleFrame.minX == layout.topHorizontalInset + layout.subtitleWidth)
         #expect(layout.horizontalHandleFrame.maxX == layout.topHorizontalInset + layout.subtitleWidth + EditorLayoutSplitHandleMetrics.thickness)
-        #expect(layout.verticalHandleFrame.width == 92)
+        #expect(layout.verticalHandleFrame.width == EditorLayoutSplitHandleMetrics.horizontalHandleLength)
         #expect(layout.verticalHandleFrame.height == 12)
         #expect(layout.preference.subtitleWidthFraction == 0.53)
         #expect(layout.preference.topHeightFraction == 0.43)
@@ -170,7 +180,7 @@ struct EditorWidgetLayoutTests {
         #expect(layout.containsHorizontalHandleInteraction(at: CGPoint(x: layout.horizontalHandleCenter.x + 5, y: layout.horizontalHandleCenter.y + 40)))
         #expect(layout.containsHorizontalHandleInteraction(at: CGPoint(x: layout.horizontalHandleCenter.x + 7, y: layout.horizontalHandleCenter.y)) == false)
         #expect(layout.containsVerticalHandleInteraction(at: layout.verticalHandleCenter))
-        #expect(layout.containsVerticalHandleInteraction(at: CGPoint(x: layout.verticalHandleCenter.x + 40, y: layout.verticalHandleCenter.y + 5)))
+        #expect(layout.containsVerticalHandleInteraction(at: CGPoint(x: layout.verticalHandleCenter.x + 20, y: layout.verticalHandleCenter.y + 5)))
         #expect(layout.containsVerticalHandleInteraction(at: CGPoint(x: layout.verticalHandleCenter.x, y: layout.verticalHandleCenter.y + 7)) == false)
     }
 
@@ -187,10 +197,10 @@ struct EditorWidgetLayoutTests {
         )
 
         #expect(layout.videoWidth == 336)
-        #expect(layout.segmentsHeight == 224)
+        #expect(layout.segmentsHeight == 216)
         #expect(layout.subtitleWidth == 852)
         #expect(layout.topHeight == layout.maxTopHeight)
-        #expect(layout.topHeight == 430)
+        #expect(layout.topHeight == 445)
     }
 
     @Test func padLandscapeHorizontalHandleDragGeneratesClampedPreferenceWithinBounds() throws {
