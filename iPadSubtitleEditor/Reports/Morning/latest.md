@@ -1,9 +1,9 @@
 # 아침 보고서
 
 ## 요약
-- 작업: TestFlight 내부 테스트 업로드 재확인
-- 결과: archive=ok, export=blocked-no-accounts, upload=blocked-missing-ipa
-- 대표님 확인 필요: TestFlight 계정/프로비저닝 준비 필요 (ASC 인증 후 재실행)
+- 작업: TestFlight 및 서명 자산 현황 재확인
+- 결과: archive=ok, export(app-store-connect)=blocked-no-accounts/profile, export(development)=ok
+- 대표님 확인 필요: TestFlight 배포는 App Store Connect 계정/Distribution 인증서/배포 프로파일 필요. 현재 로컬엔 Apple Development 서명만 존재하므로 직접 배포용 개발 IPA는 생성됨.
 
 ## 검증
 - 빌드: ok
@@ -16,4 +16,4 @@
 - 광고/유료 영향: not changed
 
 ## 다음 추천 작업 1개
-- TestFlight 준비: 유료 Apple Developer Program 계정/프로필 재구성 후 upload 테스트
+- TestFlight 준비: 유료 Apple Developer Program 계정/배포 프로파일 재구성 후 App Store Connect 업로드 테스트
