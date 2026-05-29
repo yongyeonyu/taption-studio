@@ -9,6 +9,13 @@
 - 2026-05-27 기준으로 기존 `ACTION_ITEMS.md`의 완료 항목을 이 파일로 이동했다.
 - 이후 완료되는 작업도 같은 방식으로 `ACTION_ITEMS.md`에서 제거한 뒤 여기에 누적한다.
 
+- [x] UX-2026-05-29-01: `v1.1` 대본작성(Voice Script Authoring) 기능 상세 실행 계획 완료
+  - `ContentViewModel.swift`, `EditorCanvasView.swift`, `TimelineTrackpadView.swift`, `TouchWidgetPopupViews.swift`, `Core/Speech/*`, `Core/Subtitles/*`, `Core/Audio/*`, `EditorInterfaceSettings.swift`, `VideoTimelinePanels.swift` 범위 요구사항 통합 반영.
+  - 기준값 확정사항 반영: 빈 줄 스킵 / 텍스트 seed 세그먼트 2초 기본 / 기본 녹음 포맷 `m4a` + `wav` 선택 옵션 / 증가 길이 ripple shift 연속 유지.
+  - 스크립트 녹음 워크플로우(녹음 상태머신, restart/archive, 2초 무음 자동 종료, waveform 유지, 저장 산출물 믹스다운 동기화, merge proposal 동작)와 settings 확장(quality/format/silence-threshold) 완료.
+  - 단위·통합 검증: `VoiceScriptAuthoringStateTests`, `VoiceInputMenuStateTests`, `EditorInterfaceSettingsTests` 통과(합계 18개), `ContentViewModelTests` 통과(129개), `SRTParserTests` 통과(8개).
+  - 문서/Help/메뉴 규칙 및 로그 이벤트 업데이트 반영. `v1.2` 버전 규칙 이동 및 기준 확정 문구 반영.
+
 ## Ad hoc UX hotfixes
 - [x] HOTFIX-2026-05-29-07: large time-tag mode now hides centiseconds and keeps `MM:SS` readability.
   - 현재 이슈: 타임태그 글자 크기가 커지면 `MM:SS.CC`가 과밀해져 가독성이 떨어졌다.
