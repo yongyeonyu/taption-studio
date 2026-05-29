@@ -2082,7 +2082,10 @@ final class ContentViewModel: ObservableObject {
         let before = subtitles
         let primary = ordered.first(where: { $0.id == proposal.keepSegmentID }) ?? ordered[0]
         let secondary = ordered.first(where: { $0.id != primary.id })
-        let mergedText = normalizedMergeText(ordered.map(\.text))
+        let mergedText = normalizedMergeText(ordered.map { $0.text })
+        let removedSegmentIDs = ordered
+            .map { $0.id }
+            .filter { $0 != primary.id }
 
         if !proposal.previewSubtitles.isEmpty,
            let keepIndex = proposal.previewSubtitles.firstIndex(where: { $0.id == proposal.keepSegmentID && !$0.isGap }) {
@@ -2098,6 +2101,10 @@ final class ContentViewModel: ObservableObject {
                 isGap: false,
                 source: keep.source ?? secondary?.source
             )
+            syncVoiceScriptRecordingState(
+                replacing: primary.id,
+                removing: removedSegmentIDs
+            )
             subtitles = SubtitleTimelineRows.renumber(previewRows)
         } else {
             mergeSubtitleSegments(
@@ -2109,6 +2116,9 @@ final class ContentViewModel: ObservableObject {
         }
 
         selectedSubtitleID = proposal.keepSegmentID
+        if voiceScriptState.isActive {
+            voiceScriptState.selectedSegmentID = proposal.keepSegmentID
+        }
         registerSubtitleEdit(before: before)
         statusMessage = AppUIStrings.subtitleSegmentsMergedMessage
         var fields: [String: AutomationLogValue] = [
@@ -2151,6 +2161,7 @@ final class ContentViewModel: ObservableObject {
             .flatMap { proposal in ordered.first(where: { $0.id == proposal.keepSegmentID }) }
             ?? left
         let secondary = ordered.first(where: { $0.id != primary.id }) ?? right
+        let removedSegmentIDs = [left.id, right.id].filter { $0 != primary.id }
         let fps = videoState.normalizedFPS
         let proposedStart = proposal.map { FrameClockSync.time(for: $0.proposedStartFrame, fps: fps) }
         let proposedEnd = proposal.map { FrameClockSync.time(for: $0.proposedEndFrame, fps: fps) }
@@ -2168,10 +2179,17 @@ final class ContentViewModel: ObservableObject {
             source: primary.source ?? secondary.source
         )
 
+        syncVoiceScriptRecordingState(
+            replacing: primary.id,
+            removing: removedSegmentIDs
+        )
         subtitles = subtitles.filter { $0.id != left.id && $0.id != right.id }
         subtitles.append(merged)
         subtitles = SubtitleTimelineRows.renumber(subtitles)
         selectedSubtitleID = merged.id
+        if voiceScriptState.isActive {
+            voiceScriptState.selectedSegmentID = merged.id
+        }
         registerSubtitleEdit(before: before)
         statusMessage = AppUIStrings.subtitleSegmentsMergedMessage
         var fields: [String: AutomationLogValue] = [
@@ -2197,9 +2215,11 @@ final class ContentViewModel: ObservableObject {
     func deleteCoveredSubtitleSegment(_ proposal: SubtitleSegmentMergeProposal) {
         guard proposal.allowsOverwrite else { return }
         let before = subtitles
+        let removedSegmentIDs: [UUID]
         if !proposal.previewSubtitles.isEmpty,
            proposal.previewSubtitles.contains(where: { $0.id == proposal.keepSegmentID && !$0.isGap }) {
             subtitles = SubtitleTimelineRows.renumber(proposal.previewSubtitles)
+            removedSegmentIDs = proposal.coveredSegmentIDs.filter { $0 != proposal.keepSegmentID }
         } else {
             guard let keepIndex = subtitles.firstIndex(where: { $0.id == proposal.keepSegmentID && !$0.isGap }),
                   subtitles.contains(where: { $0.id == proposal.deleteSegmentID && !$0.isGap }) else {
@@ -2221,9 +2241,17 @@ final class ContentViewModel: ObservableObject {
             subtitles = subtitles.filter { $0.id != proposal.deleteSegmentID && $0.id != keep.id }
             subtitles.append(retained)
             subtitles = SubtitleTimelineRows.renumber(subtitles)
+            removedSegmentIDs = [proposal.deleteSegmentID]
         }
 
+        syncVoiceScriptRecordingState(
+            replacing: proposal.keepSegmentID,
+            removing: removedSegmentIDs
+        )
         selectedSubtitleID = proposal.keepSegmentID
+        if voiceScriptState.isActive {
+            voiceScriptState.selectedSegmentID = proposal.keepSegmentID
+        }
         registerSubtitleEdit(before: before)
         statusMessage = AppUIStrings.subtitleSegmentOverwriteAppliedMessage
         logAutomation(
@@ -2252,6 +2280,10 @@ final class ContentViewModel: ObservableObject {
         if let selectedSubtitleID, selectedSubtitleID == targetID {
             self.selectedSubtitleID = nil
         }
+        syncVoiceScriptRecordingState(
+            replacing: nil,
+            removing: [targetID]
+        )
         registerSubtitleEdit(before: before)
         statusMessage = AppUIStrings.subtitleSelectionDeletedMessage
         logAutomation(
@@ -2273,6 +2305,9 @@ final class ContentViewModel: ObservableObject {
         let before = subtitles
         let anchor = ordered.first(where: { $0.id == selection.anchorSegmentID }) ?? ordered[0]
         let fallback = ordered.first(where: { $0.id != anchor.id })
+        let removedSegmentIDs = ordered
+            .map { $0.id }
+            .filter { $0 != anchor.id }
         let fps = videoState.normalizedFPS
         let mergedText = normalizedMergeText(ordered.map(\.text))
         let merged = SubtitleSegment(
@@ -2290,7 +2325,15 @@ final class ContentViewModel: ObservableObject {
         subtitles = subtitles.filter { !selectedIDs.contains($0.id) }
         subtitles.append(merged)
         subtitles = SubtitleTimelineRows.renumber(subtitles)
+
+        syncVoiceScriptRecordingState(
+            replacing: anchor.id,
+            removing: removedSegmentIDs
+        )
         selectedSubtitleID = merged.id
+        if voiceScriptState.isActive {
+            voiceScriptState.selectedSegmentID = merged.id
+        }
         registerSubtitleEdit(before: before)
         statusMessage = AppUIStrings.subtitleSegmentsMergedMessage
         logAutomation(
@@ -2315,6 +2358,9 @@ final class ContentViewModel: ObservableObject {
 
         let before = subtitles
         let fps = videoState.normalizedFPS
+        let removedSegmentIDs = ordered
+            .map { $0.id }
+            .filter { $0 != anchor.id }
         let retained = SubtitleSegment(
             id: anchor.id,
             index: anchor.index,
@@ -2330,7 +2376,15 @@ final class ContentViewModel: ObservableObject {
         subtitles = subtitles.filter { !selectedIDs.contains($0.id) }
         subtitles.append(retained)
         subtitles = SubtitleTimelineRows.renumber(subtitles)
+
+        syncVoiceScriptRecordingState(
+            replacing: anchor.id,
+            removing: removedSegmentIDs
+        )
         selectedSubtitleID = retained.id
+        if voiceScriptState.isActive {
+            voiceScriptState.selectedSegmentID = retained.id
+        }
         registerSubtitleEdit(before: before)
         statusMessage = AppUIStrings.subtitleSegmentOverwriteAppliedMessage
         logAutomation(
@@ -2354,6 +2408,10 @@ final class ContentViewModel: ObservableObject {
         let before = subtitles
         subtitles.removeAll { selectedIDs.contains($0.id) }
         subtitles = SubtitleTimelineRows.renumber(subtitles)
+        syncVoiceScriptRecordingState(
+            replacing: nil,
+            removing: Array(selectedIDs)
+        )
         if let selectedSubtitleID, selectedIDs.contains(selectedSubtitleID) {
             self.selectedSubtitleID = nil
         }
@@ -4477,6 +4535,27 @@ final class ContentViewModel: ObservableObject {
 
     private func orderedRealSubtitleSelection(for selection: SubtitleSegmentSelectionActionState) -> [SubtitleSegment] {
         orderedRealSubtitleSegments(withIDs: selection.selectedSegmentIDs)
+    }
+
+    private func syncVoiceScriptRecordingState(
+        replacing replacementSegmentID: UUID?,
+        removing removedSegmentIDs: [UUID]
+    ) {
+        let uniqueRemovedSegmentIDs = Array(Set(removedSegmentIDs))
+        if let replacementSegmentID {
+            let sourceIDs = uniqueRemovedSegmentIDs.filter { $0 != replacementSegmentID }
+            voiceScriptState.moveAnyRecording(
+                from: sourceIDs,
+                to: replacementSegmentID
+            )
+        }
+
+        voiceScriptState.removeRecordings(for: uniqueRemovedSegmentIDs)
+
+        if let selectedSegmentID = voiceScriptState.selectedSegmentID,
+           uniqueRemovedSegmentIDs.contains(selectedSegmentID) {
+            voiceScriptState.selectedSegmentID = replacementSegmentID
+        }
     }
 
     private func normalizedMergeText(_ texts: [String]) -> String {
