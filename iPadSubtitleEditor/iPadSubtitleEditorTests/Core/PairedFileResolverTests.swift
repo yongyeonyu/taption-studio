@@ -83,6 +83,47 @@ struct PairedFileResolverTests {
         #expect(resolved == [videoURL, srtURL])
     }
 
+    @Test func selectingTextFileAlsoFindsMatchingVideo() throws {
+        let directory = try temporaryDirectory()
+        let textURL = directory.appending(path: "story.txt")
+        let videoURL = directory.appending(path: "story.mp4")
+        FileManager.default.createFile(atPath: textURL.path(), contents: Data())
+        FileManager.default.createFile(atPath: videoURL.path(), contents: Data())
+
+        let resolved = PairedFileResolver.expandedImportURLs(for: [textURL])
+
+        #expect(resolved == [textURL, videoURL])
+    }
+
+    @Test func selectingTextFileFindsUppercaseVideoWhenDirectoryListingIsUnavailable() throws {
+        let directory = try temporaryDirectory()
+        let textURL = directory.appending(path: "scene.txt")
+        let videoURL = directory.appending(path: "scene.MP4")
+        FileManager.default.createFile(atPath: textURL.path(), contents: Data())
+        FileManager.default.createFile(atPath: videoURL.path(), contents: Data())
+
+        let resolved = PairedFileResolver.expandedImportURLs(
+            for: [textURL],
+            fileManager: DirectoryListingBlockedFileManager()
+        )
+
+        #expect(resolved == [textURL, videoURL])
+    }
+
+    @Test func selectingTextFileFindsPreferredVideoExtension() throws {
+        let directory = try temporaryDirectory()
+        let textURL = directory.appending(path: "lecture.txt")
+        let movURL = directory.appending(path: "lecture.mov")
+        let mp4URL = directory.appending(path: "lecture.mp4")
+        FileManager.default.createFile(atPath: textURL.path(), contents: Data())
+        FileManager.default.createFile(atPath: movURL.path(), contents: Data())
+        FileManager.default.createFile(atPath: mp4URL.path(), contents: Data())
+
+        let resolved = PairedFileResolver.expandedImportURLs(for: [textURL])
+
+        #expect(resolved == [textURL, mp4URL])
+    }
+
     @Test func selectingDesktopVideoExtensionAlsoFindsMatchingSRTByTitle() throws {
         let directory = try temporaryDirectory()
         let videoURL = directory.appending(path: "lecture.mkv")

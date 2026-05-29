@@ -63,8 +63,18 @@ enum PairedFileResolver {
         let pathExtension = normalizedExtension(for: url)
         let baseName = normalizedBaseName(for: url)
         guard !baseName.isEmpty else { return nil }
+        let isTextFile = isPlainTextFile(url)
 
         if pathExtension == "srt", let directMedia = firstExistingDirectSibling(
+            for: url,
+            extensions: desktopMediaExtensionPriority,
+            fileManager: fileManager,
+            isSupported: isVideoFile
+        ) {
+            return directMedia
+        }
+
+        if isTextFile, let directMedia = firstExistingDirectSibling(
             for: url,
             extensions: desktopMediaExtensionPriority,
             fileManager: fileManager,
@@ -101,6 +111,10 @@ enum PairedFileResolver {
 
         if isVideoFile(url) {
             return siblings.first(where: isSRTFile)
+        }
+
+        if isTextFile {
+            return siblings.first(where: isVideoFile)
         }
 
         return nil
