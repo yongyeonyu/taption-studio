@@ -1,0 +1,637 @@
+import AVFoundation
+import CoreGraphics
+import CoreMedia
+import CoreVideo
+import Foundation
+
+struct VideoFileExtendedMetadata: Equatable {
+    var container: String?
+    var codec: String?
+    var bitrate: Int?
+    var audioSummary: String?
+    var audioFormat: String?
+    var audioSampleRate: Double?
+    var audioBitDepth: Int?
+    var audioChannels: Int?
+    var audioBitrate: Int?
+    var recordedDate: String?
+    var modifiedDate: String?
+    var createdDate: String?
+    var importedDate: String?
+    var cameraSummary: String?
+    var locationSummary: String?
+    var colorPrimaries: String?
+    var transferFunction: String?
+    var yCbCrMatrix: String?
+    var chromaSubsampling: String?
+    var pixelFormat: String?
+    var hdrSummary: String?
+
+    static let empty = VideoFileExtendedMetadata()
+}
+
+struct VideoFileMetadata: Equatable {
+    let duration: TimeInterval
+    let fps: Double
+    let resolution: CGSize
+    let details: VideoFileExtendedMetadata
+
+    static let empty = VideoFileMetadata(
+        duration: 0,
+        fps: 30,
+        resolution: .zero,
+        details: .empty
+    )
+
+    static func load(from url: URL) async -> VideoFileMetadata {
+        let asset = AVURLAsset(url: url)
+        return await load(from: asset)
+    }
+
+    static func load(from asset: AVAsset) async -> VideoFileMetadata {
+        let sourceURL = (asset as? AVURLAsset)?.url
+        let durationValue = (try? await asset.load(.duration)) ?? .zero
+        let duration = max(durationValue.seconds.isFinite ? durationValue.seconds : 0, 0)
+        let commonMetadata = (try? await asset.load(.commonMetadata)) ?? []
+        let availableMetadataFormats = (try? await asset.load(.availableMetadataFormats)) ?? []
+        let assetMetadata = commonMetadata + availableMetadataFormats.flatMap { asset.metadata(forFormat: $0) }
+        let videoTracks = (try? await asset.loadTracks(withMediaType: .video)) ?? []
+        let audioTracks = (try? await asset.loadTracks(withMediaType: .audio)) ?? []
+        let details = await loadDetails(
+            from: videoTracks.first,
+            audioTracks: audioTracks,
+            sourceURL: sourceURL,
+            assetMetadata: assetMetadata
+        )
+
+        guard let track = videoTracks.first else {
+            return VideoFileMetadata(
+                duration: duration,
+                fps: 30,
+                resolution: .zero,
+                details: details
+            )
+        }
+
+        let naturalSize = (try? await track.load(.naturalSize)) ?? .zero
+        let preferredTransform = (try? await track.load(.preferredTransform)) ?? .identity
+        let nominalFrameRate = (try? await track.load(.nominalFrameRate)) ?? 30
+        let transformedSize = naturalSize.applying(preferredTransform)
+        let width = abs(transformedSize.width)
+        let height = abs(transformedSize.height)
+
+        return VideoFileMetadata(
+            duration: duration,
+            fps: max(Double(nominalFrameRate), 1),
+            resolution: CGSize(width: width, height: height),
+            details: details
+        )
+    }
+
+    private static func loadDetails(
+        from videoTrack: AVAssetTrack?,
+        audioTracks: [AVAssetTrack],
+        sourceURL: URL?,
+        assetMetadata: [AVMetadataItem]
+    ) async -> VideoFileExtendedMetadata {
+        var details = VideoFileExtendedMetadata.empty
+        details.container = containerLabel(for: sourceURL)
+        let audioDetails = await audioTrackDetails(for: audioTracks)
+        details.audioSummary = audioDetails.summary
+        details.audioFormat = audioDetails.format
+        details.audioSampleRate = audioDetails.sampleRate
+        details.audioBitDepth = audioDetails.bitDepth
+        details.audioChannels = audioDetails.channels
+        details.audioBitrate = audioDetails.bitrate
+        details.recordedDate = recordedDateLabel(from: assetMetadata)
+        let fileDates = fileTimestampDetails(for: sourceURL)
+        details.modifiedDate = fileDates.modified
+        details.createdDate = fileDates.created
+        details.importedDate = fileDates.imported
+        details.cameraSummary = cameraSummary(from: assetMetadata)
+        details.locationSummary = locationSummary(from: assetMetadata)
+
+        guard let videoTrack else {
+            return details
+        }
+
+        let estimatedBitRate = (try? await videoTrack.load(.estimatedDataRate)) ?? 0
+        if estimatedBitRate > 0 {
+            details.bitrate = Int(estimatedBitRate.rounded())
+        }
+
+        let formatDescriptions = (try? await videoTrack.load(.formatDescriptions)) ?? []
+        guard let formatDescription = formatDescriptions.first else {
+            return details
+        }
+
+        let extensions = CMFormatDescriptionGetExtensions(formatDescription) as NSDictionary?
+        let formatName = stringValue(forExtensionKey: kCMFormatDescriptionExtension_FormatName, in: extensions)
+        details.codec = codecLabel(
+            codecType: CMFormatDescriptionGetMediaSubType(formatDescription),
+            formatName: formatName
+        )
+        details.colorPrimaries = mappedColorPrimaries(
+            stringValue(forExtensionKey: kCMFormatDescriptionExtension_ColorPrimaries, in: extensions)
+        )
+        details.transferFunction = mappedTransferFunction(
+            stringValue(forExtensionKey: kCMFormatDescriptionExtension_TransferFunction, in: extensions)
+        )
+        details.yCbCrMatrix = mappedYCbCrMatrix(
+            stringValue(forExtensionKey: kCMFormatDescriptionExtension_YCbCrMatrix, in: extensions),
+            fullRange: boolValue(forExtensionKey: kCMFormatDescriptionExtension_FullRangeVideo, in: extensions)
+        )
+        details.chromaSubsampling = mappedChromaSubsampling(
+            stringValue(forExtensionKey: kCVImageBufferChromaSubsamplingKey, in: extensions)
+        )
+        details.pixelFormat = mappedPixelFormat(
+            numberValue(forExtensionKey: kCVPixelBufferPixelFormatTypeKey, in: extensions),
+            fallback: formatName
+        )
+        details.hdrSummary = hdrSummary(
+            transferFunction: details.transferFunction,
+            codec: details.codec,
+            colorPrimaries: details.colorPrimaries
+        )
+        return details
+    }
+
+    private static func containerLabel(for sourceURL: URL?) -> String? {
+        guard let sourceURL else { return nil }
+        let ext = sourceURL.pathExtension.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !ext.isEmpty else { return nil }
+        return ext.uppercased()
+    }
+
+    private static func audioTrackDetails(for tracks: [AVAssetTrack]) async -> AudioTrackDetails {
+        guard let firstTrack = tracks.first else {
+            return AudioTrackDetails(summary: AppUIStrings.videoInfoNoAudioTrackValue)
+        }
+
+        let descriptions = (try? await firstTrack.load(.formatDescriptions)) ?? []
+        let firstDescription = descriptions.first
+        let formatText: String?
+        if let firstDescription {
+            formatText = codecLabel(
+                codecType: CMFormatDescriptionGetMediaSubType(firstDescription),
+                formatName: nil
+            )
+        } else {
+            formatText = nil
+        }
+
+        var channels: Int?
+        var sampleRate: Double?
+        var bitDepth: Int?
+        if let firstDescription,
+           let audioDescription = CMAudioFormatDescriptionGetStreamBasicDescription(firstDescription) {
+            let resolvedChannels = Int(audioDescription.pointee.mChannelsPerFrame)
+            let resolvedSampleRate = audioDescription.pointee.mSampleRate
+            let resolvedBitDepth = Int(audioDescription.pointee.mBitsPerChannel)
+            if resolvedChannels > 0 {
+                channels = resolvedChannels
+            }
+            if resolvedSampleRate > 0 {
+                sampleRate = resolvedSampleRate
+            }
+            if resolvedBitDepth > 0 {
+                bitDepth = resolvedBitDepth
+            }
+        }
+
+        let estimatedAudioBitrate = (try? await firstTrack.load(.estimatedDataRate)) ?? 0
+        let bitrate = estimatedAudioBitrate > 0 ? Int(estimatedAudioBitrate.rounded()) : nil
+
+        var parts = ["\(tracks.count) track\(tracks.count == 1 ? "" : "s")"]
+        if let formatText, !formatText.isEmpty {
+            parts.append(formatText)
+        }
+        if let channels {
+            parts.append("\(channels) ch")
+        }
+        if let sampleRate {
+            parts.append(String(format: "%.1f kHz", sampleRate / 1000))
+        }
+
+        return AudioTrackDetails(
+            summary: parts.joined(separator: " | "),
+            format: formatText,
+            sampleRate: sampleRate,
+            bitDepth: bitDepth,
+            channels: channels,
+            bitrate: bitrate
+        )
+    }
+
+    private static func fileTimestampDetails(for sourceURL: URL?) -> FileTimestampDetails {
+        guard let sourceURL else {
+            return FileTimestampDetails()
+        }
+        guard let resourceValues = try? sourceURL.resourceValues(forKeys: [
+            .creationDateKey,
+            .contentModificationDateKey,
+            .addedToDirectoryDateKey
+        ]) else {
+            return FileTimestampDetails()
+        }
+
+        let created = resourceValues.creationDate.map { metadataDateFormatter.string(from: $0) }
+        let modified = resourceValues.contentModificationDate.map { metadataDateFormatter.string(from: $0) }
+        let imported = (resourceValues.addedToDirectoryDate ?? resourceValues.creationDate).map {
+            metadataDateFormatter.string(from: $0)
+        }
+        return FileTimestampDetails(
+            modified: modified,
+            created: created,
+            imported: imported
+        )
+    }
+
+    private static func recordedDateLabel(from metadataItems: [AVMetadataItem]) -> String? {
+        for item in metadataItems where matchesMetadataTag(item, kind: .creationDate) {
+            if let date = item.dateValue {
+                return metadataDateFormatter.string(from: date)
+            }
+            if let text = metadataTextValue(from: item) {
+                return normalizedMetadataText(text)
+            }
+        }
+        return nil
+    }
+
+    private static func cameraSummary(from metadataItems: [AVMetadataItem]) -> String? {
+        var make: String?
+        var model: String?
+        var software: String?
+        var lens: String?
+
+        for item in metadataItems {
+            if make == nil, matchesMetadataTag(item, kind: .make) {
+                make = metadataTextValue(from: item)
+            }
+            if model == nil, matchesMetadataTag(item, kind: .model) {
+                model = metadataTextValue(from: item)
+            }
+            if software == nil, matchesMetadataTag(item, kind: .software) {
+                software = metadataTextValue(from: item)
+            }
+            if lens == nil, matchesMetadataTag(item, kind: .lensModel) {
+                lens = metadataTextValue(from: item)
+            }
+        }
+
+        let parts = [make, model, lens, software]
+            .compactMap { normalizedMetadataText($0) }
+            .reduce(into: [String]()) { uniqueParts, value in
+                if uniqueParts.contains(value) == false {
+                    uniqueParts.append(value)
+                }
+            }
+        return parts.isEmpty ? nil : parts.joined(separator: " | ")
+    }
+
+    private static func locationSummary(from metadataItems: [AVMetadataItem]) -> String? {
+        for item in metadataItems where matchesMetadataTag(item, kind: .location) {
+            if let text = metadataTextValue(from: item) {
+                return formattedLocationText(text)
+            }
+        }
+        return nil
+    }
+
+    private static func stringValue(forExtensionKey key: CFString, in extensions: NSDictionary?) -> String? {
+        guard let value = extensionValue(for: key, in: extensions) else { return nil }
+        if let string = value as? String {
+            let trimmed = string.trimmingCharacters(in: .whitespacesAndNewlines)
+            return trimmed.isEmpty ? nil : trimmed
+        }
+        if let number = value as? NSNumber {
+            return number.stringValue
+        }
+        return nil
+    }
+
+    private static func numberValue(forExtensionKey key: CFString, in extensions: NSDictionary?) -> NSNumber? {
+        extensionValue(for: key, in: extensions) as? NSNumber
+    }
+
+    private static func boolValue(forExtensionKey key: CFString, in extensions: NSDictionary?) -> Bool? {
+        guard let value = extensionValue(for: key, in: extensions) else { return nil }
+        if let bool = value as? Bool {
+            return bool
+        }
+        if let number = value as? NSNumber {
+            return number.boolValue
+        }
+        return nil
+    }
+
+    private static func extensionValue(for key: CFString, in extensions: NSDictionary?) -> Any? {
+        guard let extensions else { return nil }
+        return extensions[key] ?? extensions[key as String]
+    }
+
+    private static func codecLabel(codecType: FourCharCode, formatName: String?) -> String {
+        let fourCC = fourCharacterCode(codecType)
+        let base: String
+        switch fourCC {
+        case "avc1", "avc3":
+            base = "H.264 / AVC"
+        case "hvc1", "hev1":
+            base = "HEVC / H.265"
+        case "dvh1", "dvhe":
+            base = "Dolby Vision"
+        case "av01":
+            base = "AV1"
+        case "vp09":
+            base = "VP9"
+        case "mp4v":
+            base = "MPEG-4 Visual"
+        case "jpeg":
+            base = "JPEG"
+        case "aac ":
+            base = "AAC"
+        case "ac-3":
+            base = "AC-3"
+        case "ec-3":
+            base = "E-AC-3"
+        case "lpcm":
+            base = "Linear PCM"
+        default:
+            base = formatName?.isEmpty == false ? formatName! : fourCC.uppercased()
+        }
+
+        guard let formatName,
+              !formatName.isEmpty,
+              formatName.caseInsensitiveCompare(base) != .orderedSame else {
+            return base
+        }
+        return "\(base) | \(formatName)"
+    }
+
+    private static func mappedColorPrimaries(_ rawValue: String?) -> String? {
+        guard let rawValue else { return nil }
+        if rawValue == (kCVImageBufferColorPrimaries_ITU_R_709_2 as String) {
+            return "BT.709"
+        }
+        if rawValue == (kCVImageBufferColorPrimaries_ITU_R_2020 as String) {
+            return "BT.2020"
+        }
+        if rawValue == (kCVImageBufferColorPrimaries_P3_D65 as String) {
+            return "P3-D65"
+        }
+        if rawValue == (kCVImageBufferColorPrimaries_DCI_P3 as String) {
+            return "DCI-P3"
+        }
+        if rawValue == (kCVImageBufferColorPrimaries_SMPTE_C as String) {
+            return "SMPTE-C"
+        }
+        return rawValue
+    }
+
+    private static func mappedTransferFunction(_ rawValue: String?) -> String? {
+        guard let rawValue else { return nil }
+        if rawValue == (kCVImageBufferTransferFunction_ITU_R_709_2 as String)
+            || rawValue == (kCVImageBufferTransferFunction_ITU_R_2020 as String) {
+            return "BT.709"
+        }
+        if rawValue == (kCVImageBufferTransferFunction_SMPTE_ST_2084_PQ as String) {
+            return "PQ (ST 2084)"
+        }
+        if rawValue == (kCVImageBufferTransferFunction_ITU_R_2100_HLG as String) {
+            return "HLG"
+        }
+        if rawValue == (kCVImageBufferTransferFunction_sRGB as String) {
+            return "sRGB"
+        }
+        if rawValue == (kCVImageBufferTransferFunction_Linear as String) {
+            return "Linear"
+        }
+        return rawValue
+    }
+
+    private static func mappedYCbCrMatrix(_ rawValue: String?, fullRange: Bool?) -> String? {
+        let base: String?
+        if rawValue == nil {
+            base = nil
+        } else if rawValue == (kCVImageBufferYCbCrMatrix_ITU_R_709_2 as String) {
+            base = "BT.709"
+        } else if rawValue == (kCVImageBufferYCbCrMatrix_ITU_R_601_4 as String) {
+            base = "BT.601"
+        } else if rawValue == (kCVImageBufferYCbCrMatrix_ITU_R_2020 as String) {
+            base = "BT.2020"
+        } else {
+            base = rawValue
+        }
+
+        guard let base else { return nil }
+        guard let fullRange else { return base }
+        return fullRange ? "\(base) | Full range" : "\(base) | Video range"
+    }
+
+    private static func mappedChromaSubsampling(_ rawValue: String?) -> String? {
+        guard let rawValue else { return nil }
+        if rawValue == (kCVImageBufferChromaSubsampling_420 as String) {
+            return "4:2:0"
+        }
+        if rawValue == (kCVImageBufferChromaSubsampling_422 as String) {
+            return "4:2:2"
+        }
+        if rawValue == (kCVImageBufferChromaSubsampling_411 as String) {
+            return "4:1:1"
+        }
+        return rawValue
+    }
+
+    private static func mappedPixelFormat(_ rawValue: NSNumber?, fallback: String?) -> String? {
+        guard let rawValue else { return fallback?.isEmpty == false ? fallback : nil }
+        return fourCharacterCode(rawValue.uint32Value).uppercased()
+    }
+
+    private static func hdrSummary(
+        transferFunction: String?,
+        codec: String?,
+        colorPrimaries: String?
+    ) -> String? {
+        if codec?.localizedCaseInsensitiveContains("Dolby Vision") == true {
+            return "Dolby Vision"
+        }
+        switch transferFunction {
+        case "PQ (ST 2084)":
+            return "HDR10 / PQ"
+        case "HLG":
+            return "HLG"
+        case nil:
+            return nil
+        default:
+            break
+        }
+        if colorPrimaries != nil || transferFunction != nil {
+            return "SDR"
+        }
+        return nil
+    }
+
+    private static func fourCharacterCode(_ code: FourCharCode) -> String {
+        String(bytes: [
+            UInt8((code >> 24) & 0xFF),
+            UInt8((code >> 16) & 0xFF),
+            UInt8((code >> 8) & 0xFF),
+            UInt8(code & 0xFF)
+        ], encoding: .ascii)?
+            .trimmingCharacters(in: .controlCharacters.union(.whitespacesAndNewlines))
+            .lowercased() ?? ""
+    }
+
+    private static func metadataTextValue(from item: AVMetadataItem) -> String? {
+        if let string = item.stringValue {
+            return normalizedMetadataText(string)
+        }
+        if let number = item.numberValue {
+            return number.stringValue
+        }
+        if let date = item.dateValue {
+            return metadataDateFormatter.string(from: date)
+        }
+        if let data = item.dataValue,
+           let decoded = String(data: data, encoding: .utf8) {
+            return normalizedMetadataText(decoded)
+        }
+        if let string = item.value as? String {
+            return normalizedMetadataText(string)
+        }
+        return nil
+    }
+
+    private static func normalizedMetadataText(_ raw: String?) -> String? {
+        guard let raw else { return nil }
+        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        return trimmed.isEmpty ? nil : trimmed
+    }
+
+    private static func formattedLocationText(_ raw: String) -> String {
+        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        let cleaned = trimmed.hasSuffix("/") ? String(trimmed.dropLast()) : trimmed
+        guard cleaned.first == "+" || cleaned.first == "-" else {
+            return trimmed
+        }
+
+        let markers = cleaned.indices.filter { index in
+            index != cleaned.startIndex && (cleaned[index] == "+" || cleaned[index] == "-")
+        }
+        guard markers.count >= 1 else {
+            return trimmed
+        }
+
+        let latitudeEnd = markers[0]
+        let longitudeEnd = markers.count >= 2 ? markers[1] : cleaned.endIndex
+        let latitudeText = String(cleaned[..<latitudeEnd])
+        let longitudeText = String(cleaned[latitudeEnd..<longitudeEnd])
+        let altitudeText = longitudeEnd < cleaned.endIndex ? String(cleaned[longitudeEnd...]) : nil
+
+        guard let latitude = Double(latitudeText),
+              let longitude = Double(longitudeText) else {
+            return trimmed
+        }
+
+        var parts = [String(format: "%.5f, %.5f", latitude, longitude)]
+        if let altitudeText,
+           let altitude = Double(altitudeText) {
+            parts.append(String(format: "%.1fm", altitude))
+        }
+        return parts.joined(separator: " | ")
+    }
+
+    private static func matchesMetadataTag(_ item: AVMetadataItem, kind: MetadataTagKind) -> Bool {
+        let tokens = metadataTagTokens(for: item)
+        switch kind {
+        case .creationDate:
+            return tokens.contains(where: { token in
+                token == "creationdate" || token.contains("creationdate") || token.contains("creation_date")
+            })
+        case .location:
+            return tokens.contains(where: { token in
+                token == "location" || token.contains("location") || token.contains("iso6709")
+            })
+        case .make:
+            return tokens.contains(where: { token in
+                token == "make" || token.hasSuffix(".make") || token.contains("quicktime.make")
+            })
+        case .model:
+            return tokens.contains(where: { token in
+                token == "model" || token.hasSuffix(".model") || token.contains("quicktime.model")
+            })
+        case .software:
+            return tokens.contains(where: { token in
+                token == "software" || token.hasSuffix(".software") || token.contains("quicktime.software")
+            })
+        case .lensModel:
+            return tokens.contains(where: { token in
+                token == "lensmodel" || token.contains("lensmodel") || token.contains("lens.model")
+            })
+        }
+    }
+
+    private static func metadataTagTokens(for item: AVMetadataItem) -> [String] {
+        var tokens: [String] = []
+        if let identifier = item.identifier?.rawValue.lowercased() {
+            tokens.append(identifier)
+        }
+        if let commonKey = item.commonKey?.rawValue.lowercased() {
+            tokens.append(commonKey)
+        }
+        if let key = item.key as? String {
+            tokens.append(key.lowercased())
+        } else if let key = item.key as? NSString {
+            tokens.append(key.lowercased as String)
+        }
+        return tokens
+    }
+
+    private static let metadataDateFormatter: DateFormatter = {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.dateFormat = "yyyy-MM-dd HH:mm:ss Z"
+        return formatter
+    }()
+}
+
+private enum MetadataTagKind {
+    case creationDate
+    case location
+    case make
+    case model
+    case software
+    case lensModel
+}
+
+private struct AudioTrackDetails {
+    var summary: String
+    var format: String?
+    var sampleRate: Double?
+    var bitDepth: Int?
+    var channels: Int?
+    var bitrate: Int?
+
+    init(
+        summary: String,
+        format: String? = nil,
+        sampleRate: Double? = nil,
+        bitDepth: Int? = nil,
+        channels: Int? = nil,
+        bitrate: Int? = nil
+    ) {
+        self.summary = summary
+        self.format = format
+        self.sampleRate = sampleRate
+        self.bitDepth = bitDepth
+        self.channels = channels
+        self.bitrate = bitrate
+    }
+}
+
+private struct FileTimestampDetails {
+    var modified: String?
+    var created: String?
+    var imported: String?
+}

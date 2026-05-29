@@ -1,0 +1,79 @@
+import AVFoundation
+import Foundation
+import Testing
+@testable import iPadSubtitleEditor
+
+struct VideoPlaybackUXControllerTests {
+    @Test func disabledPrepareKeepsPlayerNilForSnapshotAndUITestRuns() {
+        let controller = VideoPlaybackUXController()
+        let url = URL(fileURLWithPath: "/tmp/missing-fixture.mp4")
+
+        let player = controller.preparePlayer(
+            for: url,
+            disablePlayer: true,
+            onTimeUpdate: { _, _ in },
+            onPlaybackEnded: {}
+        )
+
+        #expect(player == nil)
+        #expect(controller.player == nil)
+        #expect(controller.isPlaying == false)
+    }
+
+    @Test func prepareOwnsLightweightPlayerRuntimeState() {
+        let controller = VideoPlaybackUXController()
+        let url = URL(fileURLWithPath: "/tmp/missing-fixture.mp4")
+
+        let player = controller.preparePlayer(
+            for: url,
+            disablePlayer: false,
+            onTimeUpdate: { _, _ in },
+            onPlaybackEnded: {}
+        )
+
+        #expect(player != nil)
+        #expect(controller.player === player)
+        #expect(player?.automaticallyWaitsToMinimizeStalling == true)
+        #expect(player?.currentItem?.preferredForwardBufferDuration == 1.5)
+        #expect(player?.currentItem?.preferredMaximumResolution == VideoPreviewPerformancePolicy.displayOnlyMaximumResolution)
+        #expect(player?.actionAtItemEnd == .pause)
+
+        controller.clear()
+        #expect(controller.player == nil)
+        #expect(controller.isPlaying == false)
+    }
+
+    @Test func prepareCanUsePhotoLibraryAssetWithoutFileURLImportPath() {
+        let controller = VideoPlaybackUXController()
+        let asset = AVURLAsset(url: URL(fileURLWithPath: "/tmp/photo-library-proxy.mov"))
+
+        let player = controller.preparePlayer(
+            for: asset,
+            disablePlayer: false,
+            onTimeUpdate: { _, _ in },
+            onPlaybackEnded: {}
+        )
+
+        #expect(player != nil)
+        #expect(player?.currentItem?.asset === asset)
+        #expect(controller.player === player)
+        #expect(player?.currentItem?.preferredForwardBufferDuration == 1.5)
+        #expect(player?.currentItem?.preferredMaximumResolution == VideoPreviewPerformancePolicy.displayOnlyMaximumResolution)
+    }
+
+    @Test func seekPausesPlaybackAndKeepsFrameControlInUXLayer() {
+        let controller = VideoPlaybackUXController()
+        let url = URL(fileURLWithPath: "/tmp/missing-fixture.mp4")
+        _ = controller.preparePlayer(
+            for: url,
+            disablePlayer: false,
+            onTimeUpdate: { _, _ in },
+            onPlaybackEnded: {}
+        )
+        controller.syncPlaybackActive(true)
+
+        controller.seek(to: CMTime(seconds: 1, preferredTimescale: 600), tolerance: .zero)
+
+        #expect(controller.isPlaying == false)
+    }
+}

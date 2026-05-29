@@ -1,0 +1,150 @@
+import Foundation
+
+enum FrameRoundingMode: Sendable {
+    case floor
+    case nearest
+    case ceil
+}
+
+enum FrameClockSync {
+    static let defaultFPS = 30.0
+
+    static func normalizeFPS(_ value: Double) -> Double {
+        guard value.isFinite, value > 0 else {
+            return defaultFPS
+        }
+        return min(max(value, 1), 240)
+    }
+
+    static func frame(for time: TimeInterval, fps: Double, mode: FrameRoundingMode = .nearest) -> Int {
+        let safeTime = max(0, time.isFinite ? time : 0)
+        let frameValue = safeTime * normalizeFPS(fps)
+        switch mode {
+        case .floor:
+            return max(0, Int((frameValue + 0.000001).rounded(.down)))
+        case .nearest:
+            return max(0, Int((frameValue + 0.5).rounded(.down)))
+        case .ceil:
+            return max(0, Int((frameValue - 0.000001).rounded(.up)))
+        }
+    }
+
+    static func time(for frame: Int, fps: Double) -> TimeInterval {
+        Double(max(frame, 0)) / normalizeFPS(fps)
+    }
+
+    static func frameCount(duration: TimeInterval, fps: Double) -> Int {
+        let safeDuration = max(0, duration.isFinite ? duration : 0)
+        return max(0, Int((safeDuration * normalizeFPS(fps)).rounded()))
+    }
+
+    static func clampedFrame(_ frame: Int, totalFrames: Int) -> Int {
+        guard totalFrames > 0 else {
+            return max(0, frame)
+        }
+        return max(0, min(frame, totalFrames))
+    }
+
+    static func snappedTime(_ time: TimeInterval, fps: Double) -> TimeInterval {
+        self.time(for: frame(for: time, fps: fps), fps: fps)
+    }
+
+    static func segmentFrameRange(for segment: SubtitleSegment, fps: Double) -> ClosedRange<Int> {
+        let startFrame = frame(for: segment.start, fps: fps, mode: .floor)
+        let endFrame = max(startFrame + 1, frame(for: segment.end, fps: fps, mode: .ceil))
+        return startFrame...endFrame
+    }
+
+    static func maxUpperFrame(
+        for subtitles: [SubtitleSegment],
+        fps: Double
+    ) -> Int {
+        var maxUpperFrame = 0
+        for subtitle in subtitles {
+            let segmentRange = segmentFrameRange(for: subtitle, fps: fps)
+            if segmentRange.upperBound > maxUpperFrame {
+                maxUpperFrame = segmentRange.upperBound
+            }
+        }
+        return maxUpperFrame
+    }
+
+    static func activeSegmentID(in subtitles: [SubtitleSegment], currentFrame: Int, fps: Double) -> UUID? {
+        guard !subtitles.isEmpty else {
+            return nil
+        }
+
+        let normalizedFPS = normalizeFPS(fps)
+        let normalizedCurrentFrame = max(0, currentFrame)
+
+        var orderedFrameRanges: [(id: UUID, index: Int, lower: Int, upper: Int)] = []
+        orderedFrameRanges.reserveCapacity(subtitles.count)
+
+        var isLikelySorted = true
+        var previousStart: TimeInterval = -.infinity
+        var previousIndex = Int.min
+
+        for segment in subtitles where !segment.isGap {
+            let range = segmentFrameRange(for: segment, fps: normalizedFPS)
+            orderedFrameRanges.append((id: segment.id, index: segment.index, lower: range.lowerBound, upper: range.upperBound))
+
+            if normalizedCurrentFrame >= range.lowerBound && normalizedCurrentFrame < range.upperBound {
+                return segment.id
+            }
+
+            if isLikelySorted {
+                if segment.start < previousStart || (segment.start == previousStart && segment.index < previousIndex) {
+                    isLikelySorted = false
+                }
+            }
+
+            previousStart = segment.start
+            previousIndex = segment.index
+        }
+
+        guard !orderedFrameRanges.isEmpty else { return nil }
+
+        if isLikelySorted {
+            return nil
+        }
+
+        orderedFrameRanges.sort {
+            if $0.lower == $1.lower {
+                return $0.index < $1.index
+            }
+            return $0.lower < $1.lower
+        }
+
+        var low = 0
+        var high = orderedFrameRanges.count - 1
+        while low <= high {
+            let mid = (low + high) / 2
+            let segmentRange = orderedFrameRanges[mid]
+            if normalizedCurrentFrame < segmentRange.lower {
+                high = mid - 1
+            } else if normalizedCurrentFrame >= segmentRange.upper {
+                low = mid + 1
+            } else {
+                return segmentRange.id
+            }
+        }
+        return nil
+    }
+
+    static func clockText(frame: Int, fps: Double) -> String {
+        time(for: frame, fps: fps).frameClockText
+    }
+}
+
+private extension TimeInterval {
+    var frameClockText: String {
+        let totalSeconds = max(Int(self.rounded(.down)), 0)
+        let hours = totalSeconds / 3600
+        let minutes = (totalSeconds % 3600) / 60
+        let seconds = totalSeconds % 60
+        if hours > 0 {
+            return String(format: "%02d:%02d:%02d", hours, minutes, seconds)
+        }
+        return String(format: "%02d:%02d", minutes, seconds)
+    }
+}

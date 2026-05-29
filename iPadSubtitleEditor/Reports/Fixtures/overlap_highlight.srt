@@ -1,0 +1,11 @@
+1
+00:00:01,000 --> 00:00:10,000
+Long overlapping subtitle
+
+2
+00:00:02,000 --> 00:00:05,000
+Nested overlapping subtitle
+
+3
+00:00:10,000 --> 00:00:12,000
+Clean subtitle

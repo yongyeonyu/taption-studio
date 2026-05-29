@@ -1,0 +1,34 @@
+import Foundation
+
+enum SubtitleEditorTapTarget: Equatable, Sendable {
+    case rowChrome
+    case timeTag
+    case subtitleText
+}
+
+enum SubtitleEditorTapIntent: Equatable, Sendable {
+    case none
+    case select
+    case beginTextEditing
+}
+
+enum SubtitleEditorTapGesturePolicy {
+    static func intent(
+        target: SubtitleEditorTapTarget,
+        tapCount: Int,
+        isGap: Bool,
+        isTextEditing: Bool
+    ) -> SubtitleEditorTapIntent {
+        guard !isGap, !isTextEditing else { return .none }
+
+        if target == .subtitleText && tapCount >= 2 {
+            return .beginTextEditing
+        }
+
+        if tapCount == 1 {
+            return .select
+        }
+
+        return .none
+    }
+}

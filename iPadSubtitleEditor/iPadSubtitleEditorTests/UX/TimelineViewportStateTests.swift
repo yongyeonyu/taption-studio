@@ -1,0 +1,329 @@
+import CoreGraphics
+import Testing
+@testable import iPadSubtitleEditor
+
+struct TimelineViewportStateTests {
+    @Test func contentOffsetClampsToTimelineBoundsWhenVisibilityIsNotRequired() {
+        let offset = TimelineViewportState.resolvedContentOffset(
+            viewportWidth: 1_000,
+            contentWidth: 4_000,
+            requestedContentOffsetX: -5_000,
+            playheadContentX: 2_000,
+            keepsPlayheadVisible: false
+        )
+
+        #expect(offset == -3_000)
+    }
+
+    @Test func contentOffsetKeepsPlayheadVisibleWithoutCenteringIt() {
+        let offset = TimelineViewportState.resolvedContentOffset(
+            viewportWidth: 1_000,
+            contentWidth: 4_000,
+            requestedContentOffsetX: -5_000,
+            playheadContentX: 2_000
+        )
+
+        #expect(offset == -1_964)
+        #expect(CGFloat(2_000) + offset == 36)
+    }
+
+    @Test func panStartsFromReleasedVisualOffset() {
+        var state = TimelineViewportState(contentOffsetX: -3_000)
+        let resolvedOffset = TimelineViewportState.resolvedContentOffset(
+            viewportWidth: 1_000,
+            contentWidth: 4_000,
+            requestedContentOffsetX: state.contentOffsetX,
+            playheadContentX: 1_000,
+            keepsPlayheadVisible: false
+        )
+
+        state.beginPan(resolvedContentOffsetX: resolvedOffset)
+        state.updatePan(
+            translationX: 100,
+            viewportWidth: 1_000,
+            contentWidth: 4_000,
+            playheadContentX: 1_000
+        )
+
+        #expect(state.contentOffsetX == -2_900)
+    }
+
+    @Test func trackpadPanInvertsTouchTranslationForNaturalControl() {
+        var state = TimelineViewportState(contentOffsetX: -1_000)
+        state.beginPan(resolvedContentOffsetX: state.contentOffsetX)
+        state.updatePan(
+            translationX: TimelineTrackpadPanDirection.viewportTranslation(forTouchTranslation: 120),
+            viewportWidth: 1_000,
+            contentWidth: 4_000,
+            playheadContentX: 2_000
+        )
+
+        #expect(TimelineTrackpadPanDirection.viewportTranslation(forTouchTranslation: 120) == -120)
+        #expect(state.contentOffsetX == -1_120)
+    }
+
+    @Test func trackpadPanCanFlipDirectionFromSettings() {
+        #expect(
+            TimelineTrackpadPanDirection.viewportTranslation(
+                forTouchTranslation: 120,
+                isInverted: true
+            ) == 120
+        )
+    }
+
+    @Test func trackpadPlayheadViewportXCanFlipDirectionFromSettings() {
+        #expect(
+            TimelineTrackpadPanDirection.viewportX(
+                forTouchX: 20,
+                viewportWidth: 240,
+                isInverted: true
+            ) == 220
+        )
+        #expect(
+            TimelineTrackpadPanDirection.viewportX(
+                forTouchX: 0,
+                viewportWidth: 240,
+                isInverted: true
+            ) == 240
+        )
+        #expect(
+            TimelineTrackpadPanDirection.viewportX(
+                forTouchX: 240,
+                viewportWidth: 240,
+                isInverted: true
+            ) == 0
+        )
+        #expect(
+            TimelineTrackpadPanDirection.viewportX(
+                forTouchX: 20,
+                viewportWidth: 240,
+                isInverted: false
+            ) == 20
+        )
+    }
+
+    @Test func trackpadFocusKeepsMovingTowardVisibleLeftEdgeAfterViewportPinsLeft() {
+        let focusFrame = TimelineViewportState.trackpadFocusFrame(
+            panStartContentOffsetX: 0,
+            resolvedContentOffsetX: 0,
+            panTranslationX: 700,
+            viewportWidth: 1_000,
+            contentWidth: 4_000,
+            totalFrames: 400
+        )
+
+        #expect(focusFrame == 0)
+    }
+
+    @Test func trackpadFocusKeepsMovingTowardVisibleRightEdgeAfterViewportPinsRight() {
+        let focusFrame = TimelineViewportState.trackpadFocusFrame(
+            panStartContentOffsetX: -3_000,
+            resolvedContentOffsetX: -3_000,
+            panTranslationX: -700,
+            viewportWidth: 1_000,
+            contentWidth: 4_000,
+            totalFrames: 400
+        )
+
+        #expect(focusFrame == 400)
+    }
+
+    @Test func centeredPlaybackOffsetTracksCenterWhenPossibleAndClampsAtEdges() {
+        let centered = TimelineViewportState.centeredPlaybackContentOffset(
+            viewportWidth: 1_000,
+            contentWidth: 4_000,
+            playheadContentX: 2_000
+        )
+        let early = TimelineViewportState.centeredPlaybackContentOffset(
+            viewportWidth: 1_000,
+            contentWidth: 4_000,
+            playheadContentX: 200
+        )
+        let late = TimelineViewportState.centeredPlaybackContentOffset(
+            viewportWidth: 1_000,
+            contentWidth: 4_000,
+            playheadContentX: 3_900
+        )
+
+        #expect(centered == -1_500)
+        #expect(early == 0)
+        #expect(late == -3_000)
+    }
+
+    @Test func selectedSegmentCenterOffsetTracksCenterWhenPossibleAndClampsAtEdges() {
+        let centered = TimelineViewportState.centeredContentOffset(
+            viewportWidth: 1_000,
+            contentWidth: 4_000,
+            contentX: 2_000
+        )
+        let early = TimelineViewportState.centeredContentOffset(
+            viewportWidth: 1_000,
+            contentWidth: 4_000,
+            contentX: 200
+        )
+        let late = TimelineViewportState.centeredContentOffset(
+            viewportWidth: 1_000,
+            contentWidth: 4_000,
+            contentX: 3_900
+        )
+
+        #expect(centered == -1_500)
+        #expect(early == 0)
+        #expect(late == -3_000)
+    }
+
+    @Test func globalCanvasNavigationCanCenterViewportOnDraggedFrame() {
+        var state = TimelineViewportState()
+
+        state.centerOnFrame(
+            2_400,
+            totalFrames: 4_800,
+            viewportWidth: 1_000,
+            contentWidth: 4_000
+        )
+
+        #expect(state.contentOffsetX == -1_500)
+    }
+
+    @Test func zoomAnchorKeepsPlayheadCenteredWhenScalingIn() {
+        var state = TimelineViewportState(contentOffsetX: -100)
+
+        state.centerOnScaledContentX(
+            viewportWidth: 1_000,
+            oldContentWidth: 2_000,
+            newContentWidth: 4_000,
+            contentX: 1_000
+        )
+
+        #expect(state.contentOffsetX == -1_500)
+        #expect(CGFloat(2_000) + state.contentOffsetX == 500)
+    }
+
+    @Test func zoomAnchorKeepsPlayheadScreenPositionWhenScalingIn() {
+        var state = TimelineViewportState(contentOffsetX: -100)
+
+        state.centerOnScaledContentX(
+            viewportWidth: 1_000,
+            oldContentWidth: 2_000,
+            newContentWidth: 4_000,
+            contentX: 1_000,
+            contentScreenX: 900
+        )
+
+        #expect(state.contentOffsetX == -1_100)
+        #expect(CGFloat(4_000) * 0.5 + state.contentOffsetX == 900)
+    }
+
+    @Test func zoomAnchorKeepsPlayheadCenteredWhenScalingOut() {
+        var state = TimelineViewportState(contentOffsetX: -1_500)
+
+        state.centerOnScaledContentX(
+            viewportWidth: 1_000,
+            oldContentWidth: 4_000,
+            newContentWidth: 2_000,
+            contentX: 2_000
+        )
+
+        #expect(state.contentOffsetX == -500)
+        #expect(CGFloat(1_000) + state.contentOffsetX == 500)
+    }
+
+    @Test func zoomAnchorKeepsPlayheadScreenPositionWhenScalingOut() {
+        var state = TimelineViewportState(contentOffsetX: -1_100)
+
+        state.centerOnScaledContentX(
+            viewportWidth: 1_000,
+            oldContentWidth: 4_000,
+            newContentWidth: 2_000,
+            contentX: 2_000,
+            contentScreenX: 900
+        )
+
+        #expect(state.contentOffsetX == -100)
+        #expect(CGFloat(2_000) * 0.5 + state.contentOffsetX == 900)
+    }
+
+    @Test func globalCanvasNavigationResetsViewportWhenTimelineFitsOnScreen() {
+        var state = TimelineViewportState(contentOffsetX: -400)
+
+        state.centerOnFrame(
+            1_000,
+            totalFrames: 4_000,
+            viewportWidth: 1_000,
+            contentWidth: 1_000
+        )
+
+        #expect(state.contentOffsetX == 0)
+    }
+
+    @Test func centeringSelectedContentReleasesPlaybackFollowState() {
+        var state = TimelineViewportState(contentOffsetX: -900)
+        state.followPlayheadNaturally(
+            viewportWidth: 1_000,
+            contentWidth: 4_000,
+            playheadContentX: 1_600
+        )
+        state.centerOnContentX(
+            viewportWidth: 1_000,
+            contentWidth: 4_000,
+            contentX: 2_000
+        )
+
+        #expect(state.contentOffsetX == -1_500)
+
+        state.followPlayheadNaturally(
+            viewportWidth: 1_000,
+            contentWidth: 4_000,
+            playheadContentX: 2_020
+        )
+
+        #expect(state.contentOffsetX == -1_500)
+    }
+
+    @Test func naturalPlaybackKeepsVisibleReleasedPlayheadFromJumpingToCenter() {
+        let offset = TimelineViewportState.naturalPlaybackContentOffset(
+            viewportWidth: 1_000,
+            contentWidth: 4_000,
+            currentContentOffsetX: -900,
+            playheadContentX: 1_600
+        )
+
+        #expect(offset == -900)
+    }
+
+    @Test func naturalPlaybackLocksToCenterAfterPlayheadCrossesCenter() {
+        var state = TimelineViewportState(contentOffsetX: -900)
+        state.followPlayheadNaturally(
+            viewportWidth: 1_000,
+            contentWidth: 4_000,
+            playheadContentX: 1_200
+        )
+        state.followPlayheadNaturally(
+            viewportWidth: 1_000,
+            contentWidth: 4_000,
+            playheadContentX: 1_500
+        )
+        state.followPlayheadNaturally(
+            viewportWidth: 1_000,
+            contentWidth: 4_000,
+            playheadContentX: 1_600
+        )
+
+        #expect(state.contentOffsetX == -1_100)
+        #expect(CGFloat(1_600) + state.contentOffsetX == 500)
+    }
+
+    @Test func naturalPlaybackRecentersImmediatelyWhenReleasedPlayheadStartsOffLeftEdge() {
+        let offset = TimelineViewportState.naturalPlaybackContentOffset(
+            viewportWidth: 1_000,
+            contentWidth: 4_000,
+            currentContentOffsetX: -1_500,
+            playheadContentX: 900,
+            previousPlayheadScreenX: 500,
+            isCenterLocked: false
+        )
+
+        #expect(offset == -400)
+        #expect(CGFloat(900) + offset == 500)
+    }
+}

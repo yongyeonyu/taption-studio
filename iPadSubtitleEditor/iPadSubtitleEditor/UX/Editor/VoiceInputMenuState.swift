@@ -1,0 +1,187 @@
+import Foundation
+
+struct VoiceInputMenuState: Equatable, Sendable {
+    enum RouteAvailability: String, Equatable, Sendable {
+        case ready = "Ready"
+        case next = "Next"
+        case blocked = "Blocked"
+    }
+
+    struct Route: Identifiable, Equatable, Sendable {
+        enum Kind: String, Equatable, Sendable {
+            case voiceInput
+            case script
+            case voiceSegment
+            case liveVAD
+        }
+
+        let kind: Kind
+        let title: String
+        let detail: String
+        let availability: RouteAvailability
+
+        var id: Kind { kind }
+    }
+
+    let isVideoReady: Bool
+    let isPlayheadInGap: Bool
+    let hasSelectedPlaceholder: Bool
+    let hasMarkedStart: Bool
+    let hasCandidateRange: Bool
+    let overlapsExistingSubtitle: Bool
+
+    var helperText: String {
+        if !isVideoReady {
+            return AppUIStrings.voiceMenuLoadVideoDetail
+        }
+        if hasSelectedPlaceholder {
+            return AppUIStrings.voiceMenuSelectedPlaceholderDetail
+        }
+        if overlapsExistingSubtitle {
+            return AppUIStrings.voiceSegmentOverlapDetail
+        }
+        if hasMarkedStart && !hasCandidateRange {
+            return AppUIStrings.voiceSegmentMinimumSpanDetail
+        }
+        if hasMarkedStart {
+            return AppUIStrings.voiceSegmentCreatePlaceholderDetail
+        }
+        if isPlayheadInGap {
+            return AppUIStrings.voiceMenuGapReadyDetail
+        }
+        return AppUIStrings.voiceMenuMovePlayheadIntoGapDetail
+    }
+
+    var shouldShowOpenVideoAction: Bool {
+        !isVideoReady
+    }
+
+    var canMarkStart: Bool {
+        isVideoReady && isPlayheadInGap && !hasMarkedStart
+    }
+
+    var canCreateSegment: Bool {
+        isVideoReady && hasMarkedStart && hasCandidateRange && !overlapsExistingSubtitle
+    }
+
+    var canStartLiveVAD: Bool {
+        isVideoReady
+    }
+
+    var routes: [Route] {
+        [
+            Route(
+                kind: .voiceInput,
+                title: AppUIStrings.voiceInputSpeechPanelTitle,
+                detail: voiceInputRouteDetail,
+                availability: voiceInputRouteAvailability
+            ),
+            Route(
+                kind: .script,
+                title: AppUIStrings.voiceScriptRouteTitle,
+                detail: scriptRouteDetail,
+                availability: scriptRouteAvailability
+            ),
+            Route(
+                kind: .voiceSegment,
+                title: AppUIStrings.voiceSegmentRouteTitle,
+                detail: voiceSegmentRouteDetail,
+                availability: voiceSegmentRouteAvailability
+            ),
+            Route(
+                kind: .liveVAD,
+                title: AppUIStrings.voiceInputLiveVADQuickStartTitle,
+                detail: liveVADRouteDetail,
+                availability: liveVADRouteAvailability
+            )
+        ]
+    }
+
+    var accessibilityValue: String {
+        if !isVideoReady {
+            return "needs_video"
+        }
+        if hasSelectedPlaceholder {
+            return "placeholder_selected"
+        }
+        if canCreateSegment {
+            return "segment_ready"
+        }
+        if hasMarkedStart {
+            return "start_marked"
+        }
+        if isPlayheadInGap {
+            return "gap_ready"
+        }
+        return "move_into_gap"
+    }
+
+    private var voiceInputRouteAvailability: RouteAvailability {
+        if hasSelectedPlaceholder {
+            return .ready
+        }
+        if !isVideoReady {
+            return .blocked
+        }
+        return .next
+    }
+
+    private var voiceInputRouteDetail: String {
+        if hasSelectedPlaceholder {
+            return AppUIStrings.voiceInputRouteSelectedPlaceholderDetail
+        }
+        if !isVideoReady {
+            return AppUIStrings.voiceInputRouteNeedsVideoDetail
+        }
+        return AppUIStrings.voiceInputRouteCreatePlaceholderDetail
+    }
+
+    private var voiceSegmentRouteAvailability: RouteAvailability {
+        if !isVideoReady {
+            return .blocked
+        }
+        if canCreateSegment {
+            return .ready
+        }
+        return .next
+    }
+
+    private var voiceSegmentRouteDetail: String {
+        if !isVideoReady {
+            return AppUIStrings.voiceSegmentRouteNeedsVideoDetail
+        }
+        if overlapsExistingSubtitle {
+            return AppUIStrings.voiceSegmentOverlapDetail
+        }
+        if hasMarkedStart && !hasCandidateRange {
+            return AppUIStrings.voiceSegmentMinimumSpanDetail
+        }
+        if hasMarkedStart {
+            return AppUIStrings.voiceSegmentCreatePlaceholderDetail
+        }
+        if isPlayheadInGap {
+            return AppUIStrings.voiceSegmentReadyDetail
+        }
+        return AppUIStrings.voiceSegmentMoveIntoGapDetail
+    }
+
+    private var scriptRouteAvailability: RouteAvailability {
+        isVideoReady ? .ready : .blocked
+    }
+
+    private var scriptRouteDetail: String {
+        isVideoReady
+            ? AppUIStrings.voiceScriptRouteReadyDetail
+            : AppUIStrings.voiceScriptRouteNeedsVideoDetail
+    }
+
+    private var liveVADRouteAvailability: RouteAvailability {
+        isVideoReady ? .ready : .blocked
+    }
+
+    private var liveVADRouteDetail: String {
+        isVideoReady
+            ? AppUIStrings.voiceInputLiveVADReadyDetail
+            : AppUIStrings.voiceInputLiveVADNeedsVideoDetail
+    }
+}

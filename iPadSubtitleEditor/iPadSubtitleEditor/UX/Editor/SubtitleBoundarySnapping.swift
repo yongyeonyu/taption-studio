@@ -1,0 +1,244 @@
+import Foundation
+
+struct SubtitleBoundarySnapCandidate: Equatable, Sendable {
+    let frame: Int
+    let segmentID: UUID?
+    let kind: String
+}
+
+struct SubtitleBoundarySnapResult: Equatable, Sendable {
+    let requestedFrame: Int
+    let snappedFrame: Int
+    let candidate: SubtitleBoundarySnapCandidate?
+
+    var didSnap: Bool {
+        candidate != nil
+    }
+}
+
+enum SubtitleBoundarySnapping {
+    static func snapFrame(
+        requestedFrame: Int,
+        candidates: [SubtitleBoundarySnapCandidate],
+        fps: Double,
+        minimumFrame: Int,
+        maximumFrame: Int,
+        excludedOriginalFrames: Set<Int> = []
+    ) -> Int {
+        snapResult(
+            requestedFrame: requestedFrame,
+            candidates: candidates,
+            fps: fps,
+            minimumFrame: minimumFrame,
+            maximumFrame: maximumFrame,
+            excludedOriginalFrames: excludedOriginalFrames
+        ).snappedFrame
+    }
+
+    static func snapResult(
+        requestedFrame: Int,
+        candidates: [SubtitleBoundarySnapCandidate],
+        fps: Double,
+        minimumFrame: Int,
+        maximumFrame: Int,
+        excludedOriginalFrames: Set<Int> = []
+    ) -> SubtitleBoundarySnapResult {
+        let normalizedFPS = FrameClockSync.normalizeFPS(fps)
+        let lower = min(minimumFrame, maximumFrame)
+        let upper = max(minimumFrame, maximumFrame)
+        let requested = max(lower, min(upper, requestedFrame))
+        let threshold = snapThresholdFrames(fps: normalizedFPS)
+        let preparedCandidates = sortedCandidatesIfNeeded(candidates)
+        guard !preparedCandidates.isEmpty, threshold > 0 else {
+            return SubtitleBoundarySnapResult(
+                requestedFrame: requested,
+                snappedFrame: requested,
+                candidate: nil
+            )
+        }
+
+        var best: SubtitleBoundarySnapCandidate?
+        var bestDistance = Int.max
+        var bestPriority = Int.min
+
+        let startIndex = firstCandidateIndex(
+            for: preparedCandidates,
+            atOrAfter: requested
+        )
+
+        var left = startIndex - 1
+        while left >= 0 {
+            let candidate = preparedCandidates[left]
+            let candidateFrame = candidate.frame
+            let distance = requested - candidateFrame
+            if distance > threshold {
+                break
+            }
+            if candidateFrame >= lower && candidateFrame <= upper,
+               !isExcluded(candidateFrame, by: excludedOriginalFrames) {
+                let priority = candidatePriority(candidate.kind)
+                if distance < bestDistance || (distance == bestDistance && priority > bestPriority) {
+                    best = candidate
+                    bestDistance = distance
+                    bestPriority = priority
+                }
+            }
+            left -= 1
+        }
+
+        var right = startIndex
+        while right < preparedCandidates.count {
+            let candidate = preparedCandidates[right]
+            let candidateFrame = candidate.frame
+            let distance = candidateFrame - requested
+            if distance > threshold {
+                break
+            }
+            if candidateFrame >= lower && candidateFrame <= upper,
+               !isExcluded(candidateFrame, by: excludedOriginalFrames) {
+                let priority = candidatePriority(candidate.kind)
+                if distance < bestDistance || (distance == bestDistance && priority > bestPriority) {
+                    best = candidate
+                    bestDistance = distance
+                    bestPriority = priority
+                }
+            }
+            right += 1
+        }
+
+        let snappedFrame = best.map { max(lower, min(upper, $0.frame)) } ?? requested
+        return SubtitleBoundarySnapResult(
+            requestedFrame: requested,
+            snappedFrame: snappedFrame,
+            candidate: best
+        )
+    }
+
+    static func candidates(
+        from subtitles: [SubtitleSegment],
+        fps: Double,
+        totalFrames: Int,
+        excluding segmentID: UUID
+    ) -> [SubtitleBoundarySnapCandidate] {
+        let normalizedFPS = FrameClockSync.normalizeFPS(fps)
+        let durationFrame = max(totalFrames, inferredTotalFrames(from: subtitles, fps: normalizedFPS))
+        var candidates: [SubtitleBoundarySnapCandidate] = []
+        candidates.reserveCapacity(max(0, subtitles.count - 1) * 2 + 2)
+        candidates.append(
+            SubtitleBoundarySnapCandidate(frame: 0, segmentID: nil, kind: "timeline"),
+        )
+        candidates.append(
+            SubtitleBoundarySnapCandidate(
+                frame: max(0, durationFrame),
+                segmentID: nil,
+                kind: "timeline"
+            )
+        )
+
+        for segment in subtitles where segment.id != segmentID {
+            let range = FrameClockSync.segmentFrameRange(for: segment, fps: normalizedFPS)
+            let kind = segment.isGap ? "gap" : "subtitle"
+            candidates.append(SubtitleBoundarySnapCandidate(frame: range.lowerBound, segmentID: segment.id, kind: kind))
+            candidates.append(SubtitleBoundarySnapCandidate(frame: range.upperBound, segmentID: segment.id, kind: kind))
+        }
+
+        return deduplicatedCandidates(candidates)
+    }
+
+    private static func snapThresholdFrames(fps: Double) -> Int {
+        max(8, Int((FrameClockSync.normalizeFPS(fps) * 0.14).rounded()))
+    }
+
+    private static func isExcluded(_ candidateFrame: Int, by excludedOriginalFrames: Set<Int>) -> Bool {
+        excludedOriginalFrames.contains(candidateFrame)
+            || excludedOriginalFrames.contains(candidateFrame - 1)
+            || excludedOriginalFrames.contains(candidateFrame + 1)
+    }
+
+    private static func sortedCandidatesIfNeeded(_ candidates: [SubtitleBoundarySnapCandidate]) -> [SubtitleBoundarySnapCandidate] {
+        guard candidates.count > 1 else { return candidates }
+        var isSorted = true
+        var previous = candidates[0].frame
+        for index in 1..<candidates.count {
+            if candidates[index].frame < previous {
+                isSorted = false
+                break
+            }
+            previous = candidates[index].frame
+        }
+        if isSorted {
+            return candidates
+        }
+        return candidates.sorted { lhs, rhs in
+            if lhs.frame == rhs.frame {
+                return candidatePriority(lhs.kind) > candidatePriority(rhs.kind)
+            }
+            return lhs.frame < rhs.frame
+        }
+    }
+
+    private static func firstCandidateIndex(
+        for candidates: [SubtitleBoundarySnapCandidate],
+        atOrAfter requestedFrame: Int
+    ) -> Int {
+        var low = 0
+        var high = candidates.count
+        while low < high {
+            let mid = (low + high) >> 1
+            if candidates[mid].frame < requestedFrame {
+                low = mid + 1
+            } else {
+                high = mid
+            }
+        }
+        return low
+    }
+
+    private static func inferredTotalFrames(from subtitles: [SubtitleSegment], fps: Double) -> Int {
+        var maxFrame = 0
+        for subtitle in subtitles where !subtitle.isGap {
+            let endFrame = FrameClockSync.frame(for: subtitle.end, fps: fps, mode: .ceil)
+            if endFrame > maxFrame {
+                maxFrame = endFrame
+            }
+        }
+        return maxFrame
+    }
+
+    static func deduplicatedCandidates(
+        _ candidates: [SubtitleBoundarySnapCandidate]
+    ) -> [SubtitleBoundarySnapCandidate] {
+        guard !candidates.isEmpty else {
+            return []
+        }
+        guard candidates.count > 1 else {
+            return candidates
+        }
+        let prepared = sortedCandidatesIfNeeded(candidates)
+        var deduplicated: [SubtitleBoundarySnapCandidate] = []
+        deduplicated.reserveCapacity(prepared.count)
+        for candidate in prepared {
+            if let previous = deduplicated.last, previous.frame == candidate.frame {
+                if candidatePriority(candidate.kind) > candidatePriority(previous.kind) {
+                    deduplicated[deduplicated.count - 1] = candidate
+                }
+                continue
+            }
+            deduplicated.append(candidate)
+        }
+        return deduplicated
+    }
+
+    private static func candidatePriority(_ kind: String) -> Int {
+        switch kind {
+        case "subtitle":
+            return 10
+        case "gap":
+            return 8
+        case "timeline":
+            return 5
+        default:
+            return 0
+        }
+    }
+}

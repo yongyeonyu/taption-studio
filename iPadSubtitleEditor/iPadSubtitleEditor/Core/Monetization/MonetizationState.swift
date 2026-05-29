@@ -1,0 +1,227 @@
+import Foundation
+
+enum MonetizationPlan: String, Codable, CaseIterable, Sendable {
+    case free
+    case removeAds = "remove_ads"
+}
+
+enum MonetizationEntitlement: String, Codable, CaseIterable, Sendable {
+    case removeAds = "remove_ads"
+}
+
+enum MonetizationEntitlementStatus: String, Codable, CaseIterable, Sendable {
+    case inactive
+    case pending
+    case active
+    case revoked
+
+    nonisolated var removesAds: Bool {
+        self == .active
+    }
+}
+
+enum MonetizationStateSource: String, Codable, CaseIterable, Sendable {
+    case defaultFree = "default_free"
+    case storeKit = "storekit"
+    case restoredPurchase = "restored_purchase"
+    case testOverride = "test_override"
+}
+
+struct MonetizationState: Equatable, Codable, Sendable {
+    var removeAdsStatus: MonetizationEntitlementStatus
+    var source: MonetizationStateSource
+
+    nonisolated init(
+        removeAdsStatus: MonetizationEntitlementStatus = .inactive,
+        source: MonetizationStateSource = .defaultFree
+    ) {
+        self.removeAdsStatus = removeAdsStatus
+        self.source = source
+    }
+
+    nonisolated static let free = MonetizationState()
+    nonisolated static let removeAdsActive = MonetizationState(
+        removeAdsStatus: .active,
+        source: .storeKit
+    )
+
+    nonisolated var plan: MonetizationPlan {
+        removeAdsStatus.removesAds ? .removeAds : .free
+    }
+
+    nonisolated var purchaseStateForLogging: String {
+        plan.rawValue
+    }
+
+    nonisolated var removesAds: Bool {
+        removeAdsStatus.removesAds
+    }
+
+    nonisolated func updatingRemoveAdsStatus(
+        _ status: MonetizationEntitlementStatus,
+        source newSource: MonetizationStateSource
+    ) -> MonetizationState {
+        MonetizationState(removeAdsStatus: status, source: newSource)
+    }
+}
+
+enum MonetizationAdPlacement: String, Codable, CaseIterable, Sendable {
+    case homeBanner = "home_banner"
+    case helpBanner = "help_banner"
+    case srtExport = "srt_export"
+    case videoExport = "video_export"
+    case subtitleVideoExport = "subtitle_video_export"
+
+    nonisolated var isExportGate: Bool {
+        switch self {
+        case .srtExport, .videoExport, .subtitleVideoExport:
+            return true
+        case .homeBanner, .helpBanner:
+            return false
+        }
+    }
+
+    nonisolated var isPersistentBanner: Bool {
+        switch self {
+        case .homeBanner, .helpBanner:
+            return true
+        case .srtExport, .videoExport, .subtitleVideoExport:
+            return false
+        }
+    }
+}
+
+enum ExportOutputKind: String, Codable, CaseIterable, Sendable {
+    case srtDocument = "srt_document"
+    case video = "video"
+    case subtitleVideo = "subtitle_video"
+
+    nonisolated var adPlacement: MonetizationAdPlacement {
+        switch self {
+        case .srtDocument:
+            return .srtExport
+        case .video:
+            return .videoExport
+        case .subtitleVideo:
+            return .subtitleVideoExport
+        }
+    }
+
+    nonisolated var loggingMode: String {
+        switch self {
+        case .srtDocument:
+            return "srt"
+        case .video:
+            return "video"
+        case .subtitleVideo:
+            return "subtitle_video"
+        }
+    }
+}
+
+enum MonetizationAdFormat: String, Codable, CaseIterable, Sendable {
+    case none
+    case banner
+    case shortInterstitial = "short_interstitial"
+    case rewardedThirtySeconds = "rewarded_30s"
+
+    nonisolated var requiredWatchSeconds: Int? {
+        switch self {
+        case .rewardedThirtySeconds:
+            return 30
+        case .none, .banner, .shortInterstitial:
+            return nil
+        }
+    }
+}
+
+struct MonetizationAdDecision: Equatable, Codable, Sendable {
+    let placement: MonetizationAdPlacement
+    let purchaseState: String
+    let shouldShowAd: Bool
+    let format: MonetizationAdFormat
+    let requiredWatchSeconds: Int?
+    let reason: String
+}
+
+enum PlannedPremiumFeatureTier: String, Codable, CaseIterable, Sendable {
+    case pro
+}
+
+struct SpeechAutoCaptionAccessDecision: Equatable, Codable, Sendable {
+    let purchaseState: String
+    let isAvailableInCurrentBuild: Bool
+    let includedInRemoveAds: Bool
+    let futureTier: PlannedPremiumFeatureTier?
+    let reason: String
+}
+
+enum SpeechAutoCaptionMonetizationPolicy {
+    nonisolated static func decision(for state: MonetizationState) -> SpeechAutoCaptionAccessDecision {
+        SpeechAutoCaptionAccessDecision(
+            purchaseState: state.purchaseStateForLogging,
+            isAvailableInCurrentBuild: false,
+            includedInRemoveAds: false,
+            futureTier: .pro,
+            reason: "future_pro_beta_required"
+        )
+    }
+}
+
+enum ExportMonetizationPolicy {
+    nonisolated static func decision(
+        for output: ExportOutputKind,
+        state: MonetizationState
+    ) -> MonetizationAdDecision {
+        MonetizationPolicy.decision(for: output.adPlacement, state: state)
+    }
+
+    nonisolated static func request(
+        for output: ExportOutputKind,
+        state: MonetizationState
+    ) -> AdMobAdapterRequest {
+        AdMobAdUnitCatalog.request(
+            for: decision(for: output, state: state),
+            context: output.loggingMode
+        )
+    }
+}
+
+enum MonetizationPolicy {
+    nonisolated static func decision(
+        for placement: MonetizationAdPlacement,
+        state: MonetizationState
+    ) -> MonetizationAdDecision {
+        if state.removesAds && !placement.isPersistentBanner {
+            return MonetizationAdDecision(
+                placement: placement,
+                purchaseState: state.purchaseStateForLogging,
+                shouldShowAd: false,
+                format: .none,
+                requiredWatchSeconds: nil,
+                reason: "remove_ads_active"
+            )
+        }
+
+        let format = freePlanFormat(for: placement)
+        return MonetizationAdDecision(
+            placement: placement,
+            purchaseState: state.purchaseStateForLogging,
+            shouldShowAd: format != .none,
+            format: format,
+            requiredWatchSeconds: format.requiredWatchSeconds,
+            reason: state.removesAds ? "persistent_banner" : "free_plan"
+        )
+    }
+
+    nonisolated static func freePlanFormat(for placement: MonetizationAdPlacement) -> MonetizationAdFormat {
+        switch placement {
+        case .homeBanner, .helpBanner:
+            return .banner
+        case .srtExport:
+            return .shortInterstitial
+        case .videoExport, .subtitleVideoExport:
+            return .rewardedThirtySeconds
+        }
+    }
+}

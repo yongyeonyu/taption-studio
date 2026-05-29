@@ -1,7 +1,11 @@
-.gradle
-/local.properties
-/.idea/workspace.xml
-/.idea/libraries
 .DS_Store
-/build
-/captures
+DerivedData/
+Reports/Logs/
+iPadSubtitleEditor/Reports/Logs/
+iPadSubtitleEditor/Reports/Snapshots/
+iPadSubtitleEditor/Reports/Archives/
+.codex_work/
+
+# Xcode user-specific data
+**/xcuserdata/
+**/*.xcuserstate

@@ -1,0 +1,128 @@
+# Handoff
+
+## Purpose
+
+This file defines what a future Codex session should leave behind so the next
+session can restart safely without rediscovering the repo structure.
+
+## Current baseline
+
+- repo root contains a single active app workspace under `iPadSubtitleEditor/`
+- app version baseline is currently documented as `00.00.01`
+- the execution queue lives in `iPadSubtitleEditor/ACTION_ITEMS.md`
+- completed queue history now lives in `iPadSubtitleEditor/complete_action_item.md`
+- the current top unchecked item is now the Phase 10 `Apple Developer Program`
+  activation check
+- generated evidence lives under `iPadSubtitleEditor/Reports/`
+- repo-level AI router docs now live under `docs/`
+- the repo currently has no configured Git remote, so any push step must begin
+  with remote setup or confirmation
+
+## What every meaningful handoff should include
+
+Keep handoffs short, but include all of the following:
+
+1. what changed
+2. which owner files were touched
+3. which validation commands ran
+4. whether snapshots/logs/reports were updated
+5. any blocker or skipped validation
+6. the next recommended action item
+7. whether the worktree already had unrelated dirty files
+
+## Required artifacts by task type
+
+### Docs-only task
+
+- update `docs/HANDOFF.md` if the handoff workflow changed
+- review `git status --short`, `git diff --stat`, `git diff`, `git diff --check`
+- verify the new/updated docs are linked from `docs/README.md`
+- mention any prompt-vs-repo mismatch that affected the documentation
+
+### Product or UX task
+
+- update the relevant product docs in `iPadSubtitleEditor/`
+- update Help/test docs when behavior changed
+- update `iPadSubtitleEditor/Reports/Morning/latest.md`
+- include snapshot evidence if UI changed
+- keep the final report aligned to the top unchecked action item rule
+
+## Preferred handoff locations
+
+Use these existing repo surfaces instead of inventing new ones:
+
+- repo-level workflow: `docs/HANDOFF.md`
+- app-specific short report: `iPadSubtitleEditor/Reports/Morning/latest.md`
+- longer queue/context: `iPadSubtitleEditor/Reports/Morning/new_chat_handoff_2026-05-27.md`
+- validation evidence: `iPadSubtitleEditor/Reports/Logs/` and `iPadSubtitleEditor/Reports/Snapshots/`
+
+## Handoff checklist
+
+Before finishing a meaningful session:
+
+- re-open `iPadSubtitleEditor/ACTION_ITEMS.md` and identify the next unchecked item
+- confirm that any item completed in the current run was removed from `ACTION_ITEMS.md` and archived in `complete_action_item.md`
+- confirm whether you changed docs only, or docs plus product behavior
+- verify that validation was appropriate for the scope
+- call out anything you intentionally did not validate
+- do not hide unrelated dirty files in the worktree; mention them
+
+## Latest repository note
+
+2026-05-28:
+
+- the repo-root AI router still applies: this is an iOS/Swift subtitle editor
+  workspace under `iPadSubtitleEditor/`, not a Python/PyQt desktop repo
+- the current release-prep baseline includes expanded `Video Info`,
+  keyboard-free `Go to Frame`, save-summary plus numbered `Save As`, the Voice
+  placeholder/live speech flow, and the live `WebRTC VAD (BSD)` capture path
+- the latest batch rechecked the top unchecked Phase 10 export blocker from a fresh archive: `ALLOW_PROVISIONING_UPDATES=1 Scripts/archive_testflight.sh` now succeeds for current version `00.00.01`, but `ALLOW_PROVISIONING_UPDATES=1 Scripts/export_testflight_ipa.sh` still fails with `No Accounts` and `No profiles for 'com.soseolgayumossi.iPadSubtitleEditor' were found`
+- a newer ad hoc subtitle-editor hotfix added `Del` to silence helper rows and routed it through a ripple-close delete path that removes the selected silence span and shifts later subtitle timing earlier by the same duration
+- the newest ad hoc merge-policy hotfix keeps blank manual `Add Row` subtitles on the normal drag/resize/merge-growth path, but collapses any merge proposal popup involving them to `Merge` only; overwrite/delete commit paths are intentionally blocked for that specific proposal type
+- the newest subtitle-style hotfix fixes the popup footprint to the largest tab layout and removes the visible `Cancel` button, so dismissal now depends only on tapping outside the popup
+- the newest settings-popup hotfix removes the visible `Done` button and keeps only outside-tap dismiss, because settings changes in that panel already apply live as the controls move
+- the newest save-summary hotfix removes the visible `Cancel` button from `panel.ad.export_gate` and leaves outside-tap dismiss as the only cancel path while keeping `Save` / `Save As` unchanged
+- proof for that save-summary batch is `Reports/Logs/test-save-summary-outside-dismiss-focused.log` plus `Reports/Snapshots/latest_save_summary_outside_dismiss_app.png`; direct simulator UI automation against `panel.ad.export_gate` remained flaky, so `Reports/Logs/ui-test-save-summary-outside-dismiss-exploratory.log` is informational only
+- the newest subtitle-editor icon hotfix removes the legacy `+` button from silence rows and the legacy `x` delete icon from normal subtitle rows, leaving the text-button/popup actions as the surviving edit controls
+- the newest timeline-segment touch hotfix separates touch-only selection from the settled tap playhead-sync path, so touching a subtitle segment now immediately selects it again on real touch input
+- proof for that batch is `Reports/Logs/test-timeline-segment-touch-selection-focused.log`; direct simulator `tile.subtitle_segment.*` UI seams stayed flaky, so the rerun smoke logs are informational only
+- proof for that icon-removal batch is `Reports/Logs/test-subtitle-editor-icon-removal-focused.log` plus `Reports/Snapshots/latest_subtitle_editor_icon_removal_app.png`
+- the newest split-handle relocation hotfix moves the horizontal editor/timeline resize handle from the subtitle-editor bottom center to the video-player bottom center while preserving the same resize ownership
+- proof for that relocation batch is `Reports/Logs/test-editor-layout-handle-relocation-focused.log` plus `Reports/Snapshots/latest_editor_layout_handle_relocation_app.png`
+- the newest top-row spacing hotfix gives the left/right split handle its own dedicated column between the subtitle editor and video player, so the visible order is now editor content, editor scrollbar, gray handle, then video player with no scrollbar/handle overlap
+- proof for that spacing batch is `Reports/Logs/test-editor-layout-scrollbar-handle-separation-focused.log` plus `Reports/Snapshots/latest_editor_layout_scrollbar_handle_separation_app.png`
+- the newest `Go to Frame` hotfix removes the visible `Cancel` button from the frame-jump popup and leaves dimmed-background tap as the only cancel path while still restoring the original preview frame
+- proof for that frame-jump batch is `Reports/Logs/test-go-to-frame-outside-dismiss-focused.log` plus `Reports/Snapshots/latest_go_to_frame_outside_dismiss_app.png`
+- the newest `Video Info` metadata hotfix adds `Recorded`, `Camera`, and `Location` rows by reading creation date and tagged camera/location metadata from `AVAsset`
+- proof for that metadata batch is `Reports/Logs/test-video-info-metadata-tags-focused.log` plus `Reports/Snapshots/latest_video_info_metadata_tags_app.png`
+- focused proof for that silence-row batch is `Reports/Logs/test-silence-row-delete-focused.log`, `Reports/Logs/ui-test-silence-row-delete-smoke.log`, and `Reports/Snapshots/latest_silence_row_delete_app.png`
+- a newer ad hoc UX hotfix widened the subtitle split start area so the full raised rectangular playhead handle, not just the old center hotspot, now owns the downward split gesture
+- focused proof for that handle batch is `Reports/Logs/test-playhead-split-handle-hit-area-focused.log` plus `Reports/Snapshots/latest_playhead_split_handle_hit_area_app.png`; direct simulator UI smoke was left exploratory because `handle.playhead_slice` is not a stable accessibility seam
+- a newer ad hoc UX hotfix now lets the silence-playhead inline arrows dismiss from any tap outside the subtitle-segments timeline panel; `EditorCanvasView` owns the parent-level outside-rect dismiss overlay while `VideoTimelinePanels` keeps the local arrow popup
+- proof for that silence-playhead cancel batch is `Reports/Snapshots/latest_silence_playhead_outside_cancel_app.png` plus `Reports/Logs/snapshot-silence-playhead-outside-cancel.log`; the exploratory XCUITest seam remained unstable, but manual Simulator verification confirmed that a tap in the player area dismisses the arrows
+- a newer ad hoc touch-widget layout hotfix now uses a right control column: the zoom tools sit at the top, and a widened boxed gray special touch area with the centered play/pause shortcut sits directly underneath it
+- proof for that touch-widget layout batch is `Reports/Logs/test-trackpad-special-area-under-zoom-focused.log`, `Reports/Logs/ui-test-trackpad-special-area-under-zoom-smoke.log`, and `Reports/Snapshots/latest_trackpad_special_area_under_zoom_app.png`
+- a newer ad hoc diamond-visibility hotfix now treats silence gap rows as non-attached neighbors, so diamond handles only render on real subtitle-to-subtitle boundaries and stay hidden across separated gap rows
+- proof for that attached-diamond batch is `Reports/Logs/test-diamond-attached-only-gap-focused.log` plus `Reports/Snapshots/latest_diamond_attached_only_gap_hidden_app.png`
+- a newer ad hoc silence-row relabel hotfix shortens the visible gap-row action copy from `Del / Add Row / Add Sub` to `Del / Add / Sub` without changing the underlying delete/split/create wiring
+- proof for that relabel batch is `Reports/Logs/test-silence-row-button-relabel-focused.log`, `Reports/Logs/ui-test-silence-row-button-relabel-smoke.log`, and `Reports/Snapshots/latest_silence_row_button_relabel_app.png`
+- a newer ad hoc keyboard-navigation hotfix keeps the software keyboard alive while the subtitle editor's floating `Up / Down` arrows move between editable rows; transfer completion now waits for the next row `UITextView` to actually begin editing, and transfer-driven `keyboardWillHide` events no longer clear editor state early
+- proof for that keyboard handoff batch is `Reports/Logs/test-keyboard-navigation-row-handoff-focused.log` and `Reports/Logs/ui-test-keyboard-navigation-row-handoff-smoke.log`; this was an interaction-only fix, so no new static snapshot was required
+- a newer ad hoc detached-arrow merge-growth hotfix now pauses once at first magnetic attach so a silence gap can close without trimming the neighbor, then grows into attached resize and finally into a release-only `Merge / Overwrite / Delete` proposal as more fully covered subtitles accumulate
+- proof for that merge-growth batch is `Reports/Logs/test-detached-arrow-merge-growth-focused.log`; direct simulator UI smoke and snapshot proof were intentionally skipped because this drag-preview path still does not expose a stable accessibility seam
+- a newer ad hoc file-open hotfix removed the startup folder chooser again and restored the intended one-step import path: fresh Home launch stays on `Open File`, and selecting one subtitle or video file immediately auto-scans that file's folder for a same-basename companion when iOS grants sibling access
+- proof for that one-file auto-pairing batch is `Reports/Logs/test-open-file-auto-pairing-focused.log` plus `Reports/Logs/ui-test-open-file-auto-pairing-smoke.log`; no new snapshot was required because this batch restores startup/import ownership instead of adding a new static surface
+- a newer ad hoc timeline-duration hotfix now makes the shared global canvas/timeline follow the longer of video duration or subtitle duration; subtitle-over-video tails keep extending the timeline while waveform drawing stops at the real media end, and video-over-subtitle tails synthesize a trailing silence row
+- proof for that timeline-duration batch is `Reports/Logs/test-timeline-length-waveform-tail-focused.log`, `Reports/Logs/ui-test-timeline-length-waveform-tail-smoke.log`, and `Reports/Snapshots/latest_timeline_length_waveform_tail_app.png`
+- a newer ad hoc touch-widget playback hotfix widened the effective play/pause tap target from the centered icon to the entire boxed special touch area under the zoom tools
+- proof for that whole-box playback batch is `Reports/Logs/test-trackpad-special-area-whole-box-focused.log` plus `Reports/Logs/ui-test-trackpad-special-area-whole-box-smoke.log`; the UI smoke taps below the left zoom tool so the proof comes from the blank area of the box rather than the centered icon
+- fresh local evidence in `Reports/Logs/testflight-readiness-2026-05-28.log` shows the refreshed archive metadata and current signing identity, so the next real action is still Apple account/App Store export readiness rather than app-code changes
+- the current top unchecked queue item is now the Phase 10 `Apple Developer Program` activation check
+- the latest broad regression pass reached `436 tests in 68 suites` on the full
+  `iPadSubtitleEditorTests` target, and the focused live-VAD/UI-snapshot
+  evidence remains current under `Reports/Logs/` and `Reports/Snapshots/`
+- a recent Computer Use attach attempt could not grab the Simulator window
+  (`cgWindowNotFound`), so the stable manual proof for the current release
+  state remains XCTest plus forced simulator snapshots
+- the repo still has no configured Git remote, so push remains blocked until a
+  remote destination is added or confirmed

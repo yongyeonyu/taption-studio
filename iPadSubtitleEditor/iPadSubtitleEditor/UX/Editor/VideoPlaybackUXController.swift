@@ -1,0 +1,129 @@
+import AVFoundation
+import Foundation
+
+final class VideoPlaybackUXController {
+    private(set) var player: AVPlayer?
+    private(set) var isPlaying = false
+    private var timeObserverToken: Any?
+    private var playbackEndObserver: NSObjectProtocol?
+
+    func preparePlayer(
+        for url: URL,
+        disablePlayer: Bool,
+        onTimeUpdate: @escaping (TimeInterval, Bool) -> Void,
+        onPlaybackEnded: @escaping () -> Void
+    ) -> AVPlayer? {
+        let asset = AVURLAsset(
+            url: url,
+            options: [AVURLAssetPreferPreciseDurationAndTimingKey: false]
+        )
+        return preparePlayer(
+            for: asset,
+            disablePlayer: disablePlayer,
+            onTimeUpdate: onTimeUpdate,
+            onPlaybackEnded: onPlaybackEnded
+        )
+    }
+
+    func preparePlayer(
+        for asset: AVAsset,
+        disablePlayer: Bool,
+        onTimeUpdate: @escaping (TimeInterval, Bool) -> Void,
+        onPlaybackEnded: @escaping () -> Void
+    ) -> AVPlayer? {
+        clear()
+        guard !disablePlayer else {
+            return nil
+        }
+
+        let newPlayer = Self.makeLightweightPlayer(for: asset)
+        player = newPlayer
+        installObservers(
+            for: newPlayer,
+            onTimeUpdate: onTimeUpdate,
+            onPlaybackEnded: onPlaybackEnded
+        )
+        return newPlayer
+    }
+
+    func play() {
+        guard let player else { return }
+        player.play()
+        isPlaying = true
+    }
+
+    func pause() {
+        player?.pause()
+        isPlaying = false
+    }
+
+    func seek(to time: CMTime, tolerance: CMTime, cancelsPendingSeeks: Bool = true) {
+        if cancelsPendingSeeks {
+            player?.currentItem?.cancelPendingSeeks()
+        }
+        player?.seek(to: time, toleranceBefore: tolerance, toleranceAfter: tolerance)
+        pause()
+    }
+
+    func seekForLoop(to time: CMTime, tolerance: CMTime, cancelsPendingSeeks: Bool = true) {
+        guard let player else { return }
+        if cancelsPendingSeeks {
+            player.currentItem?.cancelPendingSeeks()
+        }
+        player.seek(to: time, toleranceBefore: tolerance, toleranceAfter: tolerance)
+        if isPlaying {
+            player.play()
+        }
+    }
+
+    func syncPlaybackActive(_ playing: Bool) {
+        isPlaying = playing
+    }
+
+    func tearDownObservers() {
+        if let timeObserverToken {
+            player?.removeTimeObserver(timeObserverToken)
+            self.timeObserverToken = nil
+        }
+        if let playbackEndObserver {
+            NotificationCenter.default.removeObserver(playbackEndObserver)
+            self.playbackEndObserver = nil
+        }
+    }
+
+    func clear() {
+        pause()
+        tearDownObservers()
+        player = nil
+        isPlaying = false
+    }
+
+    private func installObservers(
+        for player: AVPlayer,
+        onTimeUpdate: @escaping (TimeInterval, Bool) -> Void,
+        onPlaybackEnded: @escaping () -> Void
+    ) {
+        let interval = PlaybackRefreshClock.observerInterval()
+        timeObserverToken = player.addPeriodicTimeObserver(forInterval: interval, queue: .main) { time in
+            onTimeUpdate(time.seconds, player.timeControlStatus == .playing)
+        }
+
+        playbackEndObserver = NotificationCenter.default.addObserver(
+            forName: .AVPlayerItemDidPlayToEndTime,
+            object: player.currentItem,
+            queue: .main
+        ) { _ in
+            onPlaybackEnded()
+        }
+    }
+
+    private static func makeLightweightPlayer(for asset: AVAsset) -> AVPlayer {
+        let item = AVPlayerItem(asset: asset)
+        item.preferredForwardBufferDuration = 1.5
+        VideoPreviewPerformancePolicy.applyPreviewTuning(to: item)
+        let newPlayer = AVPlayer(playerItem: item)
+        newPlayer.actionAtItemEnd = .pause
+        newPlayer.automaticallyWaitsToMinimizeStalling = true
+        return newPlayer
+    }
+}

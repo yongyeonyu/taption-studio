@@ -1,0 +1,371 @@
+import CoreGraphics
+import Foundation
+
+enum AISSProjectTextTrackRole: String, Equatable, Sendable {
+    case editable
+    case reference
+}
+
+struct AISSProjectResolvedTextTrack: Equatable, Sendable {
+    let key: String
+    let source: String
+    let role: AISSProjectTextTrackRole
+    let path: String
+    let url: URL?
+    let format: String
+    let segmentCount: Int
+    let signature: String
+}
+
+struct AISSProjectMappedClip: Equatable, Sendable {
+    let id: String
+    let order: Int
+    let kind: MediaAssetKind
+    let sourceURL: URL?
+    let displayName: String
+    let timelineStartFrame: Int
+    let timelineEndFrame: Int
+    let timelineStart: TimeInterval
+    let timelineEnd: TimeInterval
+    let sourceFrameCount: Int
+    let sourceDuration: TimeInterval
+    let fps: Double
+    let sourceSize: CGSize?
+}
+
+struct AISSProjectMappedFields: Equatable, Sendable {
+    let sourceURL: URL?
+    let title: String
+    let storageSchema: String
+    let mode: String
+    let primaryFPS: Double
+    let frameDuration: TimeInterval
+    let totalFrames: Int
+    let totalDuration: TimeInterval
+    let mediaAsset: MediaAsset?
+    let clips: [AISSProjectMappedClip]
+    let timelineState: TimelineState
+    let subtitleStorage: String
+    let subtitleSRTPath: String
+    let subtitleSegmentCount: Int
+    let assetBaseURL: URL?
+    let editableFinalTrack: AISSProjectResolvedTextTrack?
+    let referenceTextTracks: [AISSProjectResolvedTextTrack]
+    let editorMediaURLs: [URL]
+    let lastPlayheadFrame: Int
+
+    var subtitleProjectShell: SubtitleProject {
+        SubtitleProject(
+            title: title,
+            mediaAsset: mediaAsset,
+            subtitles: [],
+            timelineState: timelineState
+        )
+    }
+}
+
+extension AISSProjectDocument {
+    func mappedFields() -> AISSProjectMappedFields {
+        AISSProjectFieldMapper.map(self)
+    }
+}
+
+private enum AISSProjectFieldMapper {
+    static func map(_ document: AISSProjectDocument) -> AISSProjectMappedFields {
+        let fps = primaryFPS(in: document)
+        let rawDuration = firstPositive(
+            document.timeline.totalDuration,
+            document.timeline.clips.map(\.timelineEnd).max() ?? 0,
+            document.video.duration
+        )
+        let totalFrames = firstPositiveInt(
+            document.timeline.totalFrames,
+            document.video.totalFrames,
+            document.timeline.clips.map(\.timelineEndFrame).max() ?? 0,
+            frame(for: rawDuration, fps: fps)
+        )
+        let totalDuration = rawDuration > 0 ? rawDuration : time(for: totalFrames, fps: fps)
+        let mappedClips = document.timeline.clips.enumerated().map { offset, clip in
+            mappedClip(clip, orderFallback: offset, document: document, projectFPS: fps)
+        }
+        let primaryMediaURL = resolvedPrimaryMediaURL(for: document)
+        let mediaAsset = mediaAsset(for: document, primaryMediaURL: primaryMediaURL)
+        let playheadFrame = clamped(
+            frame(for: document.editorState.lastPlayhead ?? 0, fps: fps),
+            lower: 0,
+            upper: max(0, totalFrames)
+        )
+
+        return AISSProjectMappedFields(
+            sourceURL: document.sourceURL,
+            title: title(for: document),
+            storageSchema: document.storageSchema,
+            mode: document.mode,
+            primaryFPS: fps,
+            frameDuration: 1 / fps,
+            totalFrames: totalFrames,
+            totalDuration: totalDuration,
+            mediaAsset: mediaAsset,
+            clips: mappedClips,
+            timelineState: TimelineState(
+                playheadTime: time(for: playheadFrame, fps: fps),
+                visibleStartTime: 0,
+                visibleDuration: totalDuration,
+                zoomScale: 1,
+                selectedSegmentIDs: []
+            ),
+            subtitleStorage: subtitleStorage(for: document),
+            subtitleSRTPath: subtitleSRTPath(for: document),
+            subtitleSegmentCount: subtitleSegmentCount(for: document),
+            assetBaseURL: document.assetStorage.flatMap { resolvedURL(for: $0.baseDir, document: document) },
+            editableFinalTrack: editableFinalTrack(for: document),
+            referenceTextTracks: referenceTextTracks(for: document),
+            editorMediaURLs: document.editorState.mediaFiles.compactMap { resolvedURL(for: $0, document: document) },
+            lastPlayheadFrame: playheadFrame
+        )
+    }
+
+    private static func mappedClip(
+        _ clip: AISSProjectClip,
+        orderFallback: Int,
+        document: AISSProjectDocument,
+        projectFPS: Double
+    ) -> AISSProjectMappedClip {
+        let fps = normalizedFPS(clip.fps, fallback: projectFPS)
+        let startFrame = clip.timelineStartFrame >= 0
+            ? clip.timelineStartFrame
+            : frame(for: clip.timelineStart, fps: projectFPS)
+        let derivedEndFrame = frame(for: clip.timelineEnd, fps: projectFPS)
+        let endFrame = clip.timelineEndFrame > startFrame ? clip.timelineEndFrame : max(startFrame, derivedEndFrame)
+        let sourceFrameCount = clip.sourceFrameCount > 0
+            ? clip.sourceFrameCount
+            : max(0, frame(for: clip.sourceDuration, fps: fps))
+        let sourceDuration = clip.sourceDuration > 0
+            ? clip.sourceDuration
+            : time(for: sourceFrameCount, fps: fps)
+        let url = resolvedURL(for: clip.sourcePath, document: document)
+
+        return AISSProjectMappedClip(
+            id: clip.id.isEmpty ? "clip_\(orderFallback + 1)" : clip.id,
+            order: clip.order > 0 ? clip.order : orderFallback,
+            kind: mediaKind(from: clip.type),
+            sourceURL: url,
+            displayName: displayName(for: url, fallbackPath: clip.sourcePath),
+            timelineStartFrame: startFrame,
+            timelineEndFrame: endFrame,
+            timelineStart: time(for: startFrame, fps: projectFPS),
+            timelineEnd: time(for: endFrame, fps: projectFPS),
+            sourceFrameCount: sourceFrameCount,
+            sourceDuration: sourceDuration,
+            fps: fps,
+            sourceSize: sourceSize(width: clip.width, height: clip.height)
+        )
+    }
+
+    private static func editableFinalTrack(for document: AISSProjectDocument) -> AISSProjectResolvedTextTrack? {
+        document.editableFinalTrack.map {
+            resolvedTextTrack(key: $0.key, track: $0, role: .editable, document: document)
+        }
+    }
+
+    private static func referenceTextTracks(for document: AISSProjectDocument) -> [AISSProjectResolvedTextTrack] {
+        let editablePath = document.editableFinalTrack?.path.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        let candidates = Array(document.subtitles.externalTracks) + Array(document.editorState.sttExternalTracks)
+        var seen: Set<String> = []
+        var tracks: [AISSProjectResolvedTextTrack] = []
+
+        for (key, track) in candidates.sorted(by: compareTextTracks) {
+            guard !isEditableFinalTrack(key: key, track: track, editablePath: editablePath) else { continue }
+            let identity = textTrackIdentity(key: key, track: track)
+            guard !seen.contains(identity) else { continue }
+            seen.insert(identity)
+            tracks.append(resolvedTextTrack(key: key, track: track, role: .reference, document: document))
+        }
+        return tracks
+    }
+
+    private static func resolvedTextTrack(
+        key: String,
+        track: AISSProjectTextTrack,
+        role: AISSProjectTextTrackRole,
+        document: AISSProjectDocument
+    ) -> AISSProjectResolvedTextTrack {
+        AISSProjectResolvedTextTrack(
+            key: track.key.isEmpty ? key : track.key,
+            source: track.source.isEmpty ? key : track.source,
+            role: role,
+            path: track.path,
+            url: resolvedURL(for: track.path, document: document),
+            format: track.format.isEmpty ? "srt" : track.format,
+            segmentCount: track.segmentCount,
+            signature: track.signature
+        )
+    }
+
+    private static func mediaAsset(
+        for document: AISSProjectDocument,
+        primaryMediaURL: URL?
+    ) -> MediaAsset? {
+        guard let url = primaryMediaURL else { return nil }
+        return MediaAsset(
+            kind: mediaKind(from: document.video.mediaKind),
+            url: url,
+            displayName: displayName(for: url, fallbackPath: document.video.primaryPath),
+            duration: document.video.duration > 0 ? document.video.duration : nil,
+            sourceSize: sourceSize(width: document.video.width, height: document.video.height)
+        )
+    }
+
+    private static func resolvedPrimaryMediaURL(for document: AISSProjectDocument) -> URL? {
+        if let url = resolvedURL(for: document.video.primaryPath, document: document) {
+            return url
+        }
+        if let firstPath = document.timeline.clips.first?.sourcePath {
+            return resolvedURL(for: firstPath, document: document)
+        }
+        return document.editorState.mediaFiles.compactMap { resolvedURL(for: $0, document: document) }.first
+    }
+
+    private static func resolvedURL(for path: String, document: AISSProjectDocument) -> URL? {
+        document.resolvedURL(for: path.trimmingCharacters(in: .whitespacesAndNewlines))
+    }
+
+    private static func title(for document: AISSProjectDocument) -> String {
+        if !document.projectName.isEmpty {
+            return document.projectName
+        }
+        return document.sourceURL?.deletingPathExtension().lastPathComponent ?? ""
+    }
+
+    private static func subtitleStorage(for document: AISSProjectDocument) -> String {
+        if !document.subtitles.storage.isEmpty {
+            return document.subtitles.storage
+        }
+        return document.editorState.subtitleStorage
+    }
+
+    private static func subtitleSRTPath(for document: AISSProjectDocument) -> String {
+        if !document.subtitles.srtPath.isEmpty {
+            return document.subtitles.srtPath
+        }
+        return document.editorState.subtitleSRTPath
+    }
+
+    private static func subtitleSegmentCount(for document: AISSProjectDocument) -> Int {
+        if document.subtitles.segmentCount > 0 {
+            return document.subtitles.segmentCount
+        }
+        return document.editorState.subtitleSegmentCount
+    }
+
+    private static func primaryFPS(in document: AISSProjectDocument) -> Double {
+        if let clipFPS = document.timeline.clips.map(\.fps).first(where: { $0 > 0 }) {
+            return normalizedFPS(clipFPS)
+        }
+        if document.timeline.primaryFPS > 0 {
+            return normalizedFPS(document.timeline.primaryFPS)
+        }
+        if document.video.primaryFPS > 0 {
+            return normalizedFPS(document.video.primaryFPS)
+        }
+        if let assetFPS = document.assetStorage?.primaryFPS, assetFPS > 0 {
+            return normalizedFPS(assetFPS)
+        }
+        return 30
+    }
+
+    private static func mediaKind(from raw: String) -> MediaAssetKind {
+        switch raw.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() {
+        case "video", "movie":
+            return .video
+        case "audio", "m4a", "wav", "mp3":
+            return .audio
+        case "subtitle", "srt":
+            return .subtitle
+        default:
+            return .unknown
+        }
+    }
+
+    private static func sourceSize(width: Int, height: Int) -> CGSize? {
+        guard width > 0, height > 0 else { return nil }
+        return CGSize(width: width, height: height)
+    }
+
+    private static func displayName(for url: URL?, fallbackPath: String) -> String {
+        if let url, !url.lastPathComponent.isEmpty {
+            return url.lastPathComponent
+        }
+        return URL(fileURLWithPath: fallbackPath).lastPathComponent
+    }
+
+    private static func isEditableFinalTrack(
+        key: String,
+        track: AISSProjectTextTrack,
+        editablePath: String?
+    ) -> Bool {
+        let loweredKey = key.lowercased()
+        let loweredTrackKey = track.key.lowercased()
+        let loweredSource = track.source.lowercased()
+        let loweredPath = track.path.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        return loweredKey == "final"
+            || loweredTrackKey == "final"
+            || loweredSource == "final"
+            || (!loweredPath.isEmpty && loweredPath == editablePath)
+    }
+
+    private nonisolated static func compareTextTracks(
+        _ lhs: (key: String, value: AISSProjectTextTrack),
+        _ rhs: (key: String, value: AISSProjectTextTrack)
+    ) -> Bool {
+        let leftRank = textTrackRank(key: lhs.key, track: lhs.value)
+        let rightRank = textTrackRank(key: rhs.key, track: rhs.value)
+        if leftRank != rightRank {
+            return leftRank < rightRank
+        }
+        return lhs.key.localizedStandardCompare(rhs.key) == .orderedAscending
+    }
+
+    private nonisolated static func textTrackRank(key: String, track: AISSProjectTextTrack) -> Int {
+        let source = (track.source.isEmpty ? key : track.source).uppercased()
+        if source.contains("STT1") { return 10 }
+        if source.contains("STT2") { return 20 }
+        if source.contains("FINAL") { return 0 }
+        return 100
+    }
+
+    private static func textTrackIdentity(key: String, track: AISSProjectTextTrack) -> String {
+        let path = track.path.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        if !path.isEmpty {
+            return "path:\(path)"
+        }
+        let source = track.source.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        return "source:\(source.isEmpty ? key.lowercased() : source)"
+    }
+
+    private static func firstPositive(_ values: TimeInterval...) -> TimeInterval {
+        values.first(where: { $0 > 0 }) ?? 0
+    }
+
+    private static func firstPositiveInt(_ values: Int...) -> Int {
+        values.first(where: { $0 > 0 }) ?? 0
+    }
+
+    private static func frame(for time: TimeInterval, fps: Double) -> Int {
+        guard time.isFinite, time > 0 else { return 0 }
+        return Int((time * normalizedFPS(fps)).rounded())
+    }
+
+    private static func time(for frame: Int, fps: Double) -> TimeInterval {
+        guard frame > 0 else { return 0 }
+        return TimeInterval(frame) / normalizedFPS(fps)
+    }
+
+    private static func normalizedFPS(_ fps: Double, fallback: Double = 30) -> Double {
+        fps > 0 ? fps : max(1, fallback)
+    }
+
+    private static func clamped(_ value: Int, lower: Int, upper: Int) -> Int {
+        min(max(value, lower), upper)
+    }
+}

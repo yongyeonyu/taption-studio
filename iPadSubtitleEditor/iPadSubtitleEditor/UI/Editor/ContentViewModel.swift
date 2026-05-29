@@ -1,0 +1,4583 @@
+import AVFoundation
+import AVKit
+import Combine
+import Foundation
+import SwiftUI
+import UniformTypeIdentifiers
+
+@MainActor
+final class ContentViewModel: ObservableObject {
+    private static let voiceScriptNoSpeechAutoStopInterval: TimeInterval = 2.0
+    private static let selectedSubtitleLoopRestartEpsilon: TimeInterval = 0.02
+
+    private enum SRTSaveAction: String {
+        case save
+        case saveAs
+    }
+
+    let previewMode: Bool
+
+    @Published var player: AVPlayer?
+    @Published var selectedVideoURL: URL?
+    @Published private(set) var selectedPhotoLibraryVideoIdentifier: String?
+    @Published var selectedSrtURL: URL?
+    @Published var subtitles: [SubtitleSegment] {
+        didSet {
+            invalidateSubtitleCaches()
+        }
+    }
+    @Published var isFilePickerPresented = false
+    @Published var statusMessage: String
+    @Published var isPlaying = false
+    @Published private(set) var isSelectedSubtitleLoopPlaybackActive = false
+    @Published var videoState: VideoPresentationState {
+        didSet {
+            let oldSignature = TimelineCacheSignature(
+                sourceFingerprint: 0,
+                fpsMilliframe: Int((FrameClockSync.normalizeFPS(oldValue.normalizedFPS) * 1000).rounded()),
+                totalFrames: oldValue.totalFrames
+            )
+            let newSignature = TimelineCacheSignature(
+                sourceFingerprint: 0,
+                fpsMilliframe: Int((FrameClockSync.normalizeFPS(videoState.normalizedFPS) * 1000).rounded()),
+                totalFrames: videoState.totalFrames
+            )
+            if oldSignature != newSignature {
+                invalidateTimelineCache()
+            }
+        }
+    }
+    @Published var metadataRequestID = UUID()
+    @Published var waveformRequestID = UUID()
+    @Published var waveformPeaks: [Float]
+    @Published var waveformCache: WaveformLowResolutionCache
+    @Published private(set) var waveformLoadState: WaveformLoadState
+    @Published var selectedSubtitleID: UUID?
+    @Published private(set) var unsavedSubtitleChanges: SubtitleUnsavedChangeSet
+    @Published private(set) var canUndoSubtitleEdit = false
+    @Published private(set) var canRedoSubtitleEdit = false
+    @Published var isSRTExportPresented = false
+    @Published private(set) var srtExportFilename: String
+    @Published private(set) var srtExportAdGatePresentation: ExportAdGatePresentation?
+    @Published private(set) var monetizationState: MonetizationState
+    @Published private(set) var subtitleStyleSettings: SubtitleStyleSettings
+    @Published private(set) var editorInterfaceSettings: EditorInterfaceSettings
+    @Published private(set) var projectReferenceTracks: [AISSProjectReferenceTrackSnapshot]
+    @Published private(set) var loadedAISSProjectURL: URL?
+    @Published private(set) var projectEditableFinalTrackURL: URL?
+    @Published private(set) var recentProjects: [RecentProjectEntry]
+    @Published private(set) var voiceInputSpeechSessionState: VoiceSegmentSpeechInputSessionState?
+    @Published private(set) var voiceInputLiveVADSessionState: VoiceInputLiveVADSessionState?
+    @Published private(set) var voiceScriptState: VoiceScriptAuthoringState
+
+    private struct TimelineCacheSignature: Equatable {
+        let sourceFingerprint: Int
+        let fpsMilliframe: Int
+        let totalFrames: Int
+    }
+
+    private struct TimelineCache: Equatable {
+        let signature: TimelineCacheSignature
+        let displayedSubtitles: [SubtitleSegment]
+        let displayedSubtitleIndexByID: [UUID: Int]
+        let timelineTotalFrames: Int
+        let timelineDurationFrameTime: TimeInterval
+        let editorSubtitles: [SubtitleSegment]
+        let timelineSubtitles: [SubtitleSegment]
+        let overlappingSubtitleIDs: Set<UUID>
+    }
+
+    private struct ScriptEditableSegmentsCache: Equatable {
+        let signature: Int
+        let segments: [SubtitleSegment]
+        let indexByID: [UUID: Int]
+    }
+
+    private struct SubtitleIndexByIDCache: Equatable {
+        let signature: Int
+        let indexByID: [UUID: Int]
+    }
+
+    private var subtitleEditHistory = SubtitleEditHistory()
+    private var savedSubtitleBaseline: SubtitleSavedChangeBaseline
+    private var srtExportStatusBeforeRequest: String?
+    private var scriptEditableSegmentsCache: ScriptEditableSegmentsCache?
+    private var subtitleIndexByIDCache: SubtitleIndexByIDCache?
+    private var pendingSRTSaveAction: SRTSaveAction?
+    private var pendingSRTExportAdRequest: AdMobAdapterRequest?
+    private var subtitleBoundaryDragSession: SubtitleBoundaryDragSession?
+    private var subtitleSegmentMoveSession: SubtitleSegmentMoveSession?
+    private var subtitleSelectionMoveSession: SubtitleSelectionMoveSession?
+    private var lastPlaybackActiveSubtitleID: UUID?
+    private let playbackController = VideoPlaybackUXController()
+    private let waveformLoader: @MainActor @Sendable (WaveformAsyncLoadRequest) -> Task<WaveformAsyncLoadResult, Never>
+    private let playbackResourceSampler: @MainActor @Sendable () -> PlaybackResourceSample
+    private let removeAdsEntitlementRestorer: @Sendable () -> Task<RemoveAdsStoreKitResult, Never>
+    private let removeAdsTransactionUpdates: @Sendable () -> AsyncStream<RemoveAdsStoreKitResult>
+    private let adMobAdServing: any AdMobAdServing
+    private let recentProjectStore: RecentProjectStore
+    private let companionFolderAccessStore: CompanionFolderAccessStore
+    private let editorInterfaceSettingsStore: EditorInterfaceSettingsStore
+    private let voiceSegmentSpeechTranscriber: any VoiceSegmentSpeechTranscribing
+    private let voiceInputLiveVADCapturer: any VoiceInputLiveVADCapturing
+    private let automationLogger: @MainActor (String, [String: AutomationLogValue]) -> Void
+    private var waveformLoadTask: Task<WaveformAsyncLoadResult, Never>?
+    private var playbackPerformanceMonitor = PlaybackPerformanceMonitor()
+    private var waveformSeekCoalescer = TimelineScrubSeekCoalescer()
+    private var timelineNavigationSeekCoalescer = TimelineScrubSeekCoalescer()
+    private var photoLibraryVideoLoadRequestID = UUID()
+    private var removeAdsEntitlementRestoreTask: Task<Void, Never>?
+    private var removeAdsTransactionUpdatesTask: Task<Void, Never>?
+    private var activeImportSecurityScopedURLs: [URL] = []
+    private var activeCompanionFolderAccesses: [ResolvedCompanionFolderAccess] = []
+    private var didRequestRemoveAdsEntitlementRestore = false
+    private var didStartRemoveAdsTransactionUpdates = false
+    private var didForceSRTExportAdGate = false
+    private var voiceInputSpeechSessionStartUptime: TimeInterval?
+    private var voiceInputSpeechLastTranscriptUptime: TimeInterval?
+    private var voiceScriptNoSpeechAutoStopTask: Task<Void, Never>?
+    private var selectedSubtitleLoopSegmentID: UUID?
+    private var selectedSubtitleLoopTimeRange: ClosedRange<TimeInterval>?
+    private var timelineCache: TimelineCache?
+
+    init(
+        previewMode: Bool = false,
+        monetizationState: MonetizationState = .free,
+        subtitleStyleSettings: SubtitleStyleSettings = .desktopDefault,
+        editorInterfaceSettings: EditorInterfaceSettings? = nil,
+        waveformLoader: @escaping @MainActor @Sendable (WaveformAsyncLoadRequest) -> Task<WaveformAsyncLoadResult, Never> = WaveformAsyncLoader.load,
+        playbackResourceSampler: @escaping @MainActor @Sendable () -> PlaybackResourceSample = PlaybackResourceSampler.sample,
+        removeAdsEntitlementRestorer: @escaping @Sendable () -> Task<RemoveAdsStoreKitResult, Never> = {
+            Task {
+                await RemoveAdsStoreKitClient().currentEntitlement(restored: true)
+            }
+        },
+        removeAdsTransactionUpdates: @escaping @Sendable () -> AsyncStream<RemoveAdsStoreKitResult> = {
+            RemoveAdsStoreKitClient.transactionUpdateResults()
+        },
+        adMobAdServing: any AdMobAdServing = PlaceholderAdMobAdapter(),
+        recentProjectStore: RecentProjectStore? = nil,
+        companionFolderAccessStore: CompanionFolderAccessStore? = nil,
+        editorInterfaceSettingsStore: EditorInterfaceSettingsStore? = nil,
+        voiceSegmentSpeechTranscriber: (any VoiceSegmentSpeechTranscribing)? = nil,
+        voiceInputLiveVADCapturer: (any VoiceInputLiveVADCapturing)? = nil,
+        automationLogger: @escaping @MainActor (String, [String: AutomationLogValue]) -> Void = { event, fields in
+            AutomationLogger.shared.log(event, fields: fields)
+        }
+    ) {
+        let resolvedRecentProjectStore = recentProjectStore ?? RecentProjectStore()
+        let resolvedCompanionFolderAccessStore = companionFolderAccessStore ?? CompanionFolderAccessStore()
+        let resolvedEditorInterfaceSettingsStore = editorInterfaceSettingsStore ?? EditorInterfaceSettingsStore()
+        self.previewMode = previewMode
+        self.subtitles = previewMode ? SubtitleSegment.examples : []
+        self.unsavedSubtitleChanges = .empty
+        self.savedSubtitleBaseline = SubtitleSavedChangeBaseline(previewMode ? SubtitleSegment.examples : [])
+        self.statusMessage = previewMode ? AppUIStrings.previewStatusMessage : AppUIStrings.defaultStatusMessage
+        self.videoState = previewMode ? .preview : .empty
+        self.waveformPeaks = previewMode ? Self.previewWaveformPeaks : []
+        self.srtExportFilename = SRTExport.defaultFilename(for: nil)
+        self.monetizationState = monetizationState
+        self.subtitleStyleSettings = subtitleStyleSettings.normalized
+        self.editorInterfaceSettings = editorInterfaceSettings
+            ?? Self.initialEditorInterfaceSettings(using: resolvedEditorInterfaceSettingsStore)
+        let initialWaveformCache = previewMode
+            ? WaveformLowResolutionCache.build(
+                peaks: Self.previewWaveformPeaks,
+                duration: VideoPresentationState.preview.duration,
+                fps: VideoPresentationState.preview.fps,
+                sourceID: VideoPresentationState.preview.sourceName
+            )
+            : .empty
+        self.waveformCache = initialWaveformCache
+        self.waveformLoadState = previewMode
+            ? .loaded(
+                requestID: Self.previewWaveformRequestID,
+                peakCount: Self.previewWaveformPeaks.count,
+                cacheLevelCount: initialWaveformCache.levels.count
+            )
+            : .idle
+        self.projectReferenceTracks = []
+        self.loadedAISSProjectURL = nil
+        self.projectEditableFinalTrackURL = nil
+        self.voiceInputSpeechSessionState = nil
+        self.voiceInputLiveVADSessionState = nil
+        self.voiceScriptState = VoiceScriptAuthoringState()
+        let forcedRecentProjects = Self.forcedRecentProjectsFromEnvironment()
+        self.recentProjects = forcedRecentProjects.isEmpty ? resolvedRecentProjectStore.load() : forcedRecentProjects
+        self.waveformLoader = waveformLoader
+        self.playbackResourceSampler = playbackResourceSampler
+        self.removeAdsEntitlementRestorer = removeAdsEntitlementRestorer
+        self.removeAdsTransactionUpdates = removeAdsTransactionUpdates
+        self.adMobAdServing = adMobAdServing
+        self.recentProjectStore = resolvedRecentProjectStore
+        self.companionFolderAccessStore = resolvedCompanionFolderAccessStore
+        self.editorInterfaceSettingsStore = resolvedEditorInterfaceSettingsStore
+        self.voiceSegmentSpeechTranscriber = voiceSegmentSpeechTranscriber ?? VoiceSegmentSpeechTranscriberFactory.makeFromEnvironment()
+        self.voiceInputLiveVADCapturer = voiceInputLiveVADCapturer ?? VoiceInputLiveVADCapturerFactory.makeFromEnvironment()
+        self.automationLogger = automationLogger
+
+        invalidateTimelineCache()
+    }
+
+    private func invalidateTimelineCache() {
+        timelineCache = nil
+    }
+
+    private func invalidateSubtitleCaches() {
+        invalidateTimelineCache()
+        scriptEditableSegmentsCache = nil
+        subtitleIndexByIDCache = nil
+    }
+
+    private static func scriptEditableSegmentsSignature(for subtitles: [SubtitleSegment]) -> Int {
+        let editableSubtitles = subtitles.filter { !$0.isGap }
+        return timelineSourceFingerprint(for: editableSubtitles)
+    }
+
+    private func subtitleIndexByIDCache(for subtitles: [SubtitleSegment]) -> SubtitleIndexByIDCache {
+        let signature = Self.timelineSourceFingerprint(for: subtitles)
+        if let cache = subtitleIndexByIDCache,
+           cache.signature == signature {
+            return cache
+        }
+
+        var indexByID: [UUID: Int] = [:]
+        indexByID.reserveCapacity(subtitles.count)
+        for (index, segment) in subtitles.enumerated() {
+            indexByID[segment.id] = index
+        }
+        let cache = SubtitleIndexByIDCache(signature: signature, indexByID: indexByID)
+        subtitleIndexByIDCache = cache
+        return cache
+    }
+
+    private func subtitleIndex(for segmentID: UUID) -> Int? {
+        return subtitleIndexByIDCache(for: subtitles).indexByID[segmentID]
+    }
+
+    private func subtitle(for segmentID: UUID) -> SubtitleSegment? {
+        guard let index = subtitleIndex(for: segmentID) else { return nil }
+        return subtitles[index]
+    }
+
+    private func editableSubtitle(for segmentID: UUID) -> SubtitleSegment? {
+        guard let segment = subtitle(for: segmentID) else { return nil }
+        return segment.isGap ? nil : segment
+    }
+
+    private func hasEditableSubtitleID(_ segmentID: UUID) -> Bool {
+        guard let segment = subtitle(for: segmentID) else { return false }
+        return !segment.isGap
+    }
+
+    private func hasAnyEditableSegmentID(in segmentIDs: Set<UUID>) -> Bool {
+        for segmentID in segmentIDs where hasEditableSubtitleID(segmentID) {
+            return true
+        }
+        return false
+    }
+
+    private func displayedSubtitle(for segmentID: UUID) -> SubtitleSegment? {
+        let cached = timelineDerivedState()
+        guard let index = cached.displayedSubtitleIndexByID[segmentID] else { return nil }
+        return cached.displayedSubtitles[index]
+    }
+
+    private func scriptEditableSegmentIndex(for segmentID: UUID) -> Int? {
+        _ = scriptEditableSegments
+        return scriptEditableSegmentsCache?.indexByID[segmentID]
+    }
+
+    private static func timelineSourceFingerprint(for subtitles: [SubtitleSegment]) -> Int {
+        var hasher = Hasher()
+        hasher.combine(subtitles.count)
+        for subtitle in subtitles {
+            hasher.combine(subtitle.id)
+            hasher.combine(subtitle.index)
+            hasher.combine(subtitle.start.bitPattern)
+            hasher.combine(subtitle.end.bitPattern)
+            hasher.combine(subtitle.isGap)
+        }
+        return hasher.finalize()
+    }
+
+    private func timelineSourceSubtitles() -> [SubtitleSegment] {
+        subtitles.isEmpty && previewMode ? SubtitleSegment.examples : subtitles
+    }
+
+    private func timelineDerivedState() -> TimelineCache {
+        let sourceSubtitles = timelineSourceSubtitles()
+        let normalizedFPS = canvasVideoState.normalizedFPS
+        let fpsSignature = Int((FrameClockSync.normalizeFPS(normalizedFPS) * 1_000).rounded())
+        let expectedTotalFrames = max(1, canvasVideoState.totalFrames)
+        let signature = TimelineCacheSignature(
+            sourceFingerprint: Self.timelineSourceFingerprint(for: sourceSubtitles),
+            fpsMilliframe: fpsSignature,
+            totalFrames: expectedTotalFrames
+        )
+
+        if let cached = timelineCache,
+           cached.signature == signature {
+            return cached
+        }
+
+        let correctedSubtitles = SubtitleTimelineRows.correctingQuantizationOverlaps(
+            for: sourceSubtitles,
+            fps: normalizedFPS
+        )
+        var displayedSubtitleIndexByID: [UUID: Int] = [:]
+        displayedSubtitleIndexByID.reserveCapacity(correctedSubtitles.count)
+        for (index, segment) in correctedSubtitles.enumerated() {
+            displayedSubtitleIndexByID[segment.id] = index
+        }
+        let timelineTotalFrames = max(expectedTotalFrames, FrameClockSync.maxUpperFrame(for: correctedSubtitles, fps: normalizedFPS))
+        let timelineDurationFrameTime = FrameClockSync.time(for: timelineTotalFrames, fps: normalizedFPS)
+        let rows = SubtitleTimelineRows.rows(
+            for: correctedSubtitles,
+            duration: timelineDurationFrameTime,
+            fps: normalizedFPS,
+            includeLeading: true,
+            includeTrailing: true
+        )
+        let overlappingIDs = SubtitleTimelineRows.overlappingSegmentIDs(
+            for: correctedSubtitles,
+            fps: normalizedFPS
+        )
+
+        let cache = TimelineCache(
+            signature: signature,
+            displayedSubtitles: correctedSubtitles,
+            displayedSubtitleIndexByID: displayedSubtitleIndexByID,
+            timelineTotalFrames: timelineTotalFrames,
+            timelineDurationFrameTime: timelineDurationFrameTime,
+            editorSubtitles: rows,
+            timelineSubtitles: correctedSubtitles.isEmpty ? [] : rows,
+            overlappingSubtitleIDs: overlappingIDs
+        )
+
+        timelineCache = cache
+        return cache
+    }
+
+    var displayedSubtitles: [SubtitleSegment] {
+        return timelineDerivedState().displayedSubtitles
+    }
+
+    var timelineTotalFrames: Int {
+        return timelineDerivedState().timelineTotalFrames
+    }
+
+    var timelineDurationFrameTime: TimeInterval {
+        return timelineDerivedState().timelineDurationFrameTime
+    }
+
+    var editorSubtitles: [SubtitleSegment] {
+        return timelineDerivedState().editorSubtitles
+    }
+
+    var timelineSubtitles: [SubtitleSegment] {
+        return timelineDerivedState().timelineSubtitles
+    }
+
+    var overlappingSubtitleIDs: Set<UUID> {
+        return timelineDerivedState().overlappingSubtitleIDs
+    }
+
+    var canvasVideoState: VideoPresentationState {
+        previewMode && selectedVideoURL == nil && selectedPhotoLibraryVideoIdentifier == nil ? .preview : videoState
+    }
+
+    var isVideoLoaded: Bool {
+        selectedVideoURL != nil || selectedPhotoLibraryVideoIdentifier != nil
+    }
+
+    var isHomeScreen: Bool {
+        !previewMode
+            && selectedVideoURL == nil
+            && selectedPhotoLibraryVideoIdentifier == nil
+            && selectedSrtURL == nil
+            && loadedAISSProjectURL == nil
+            && projectEditableFinalTrackURL == nil
+            && player == nil
+            && subtitles.isEmpty
+            && projectReferenceTracks.isEmpty
+            && waveformPeaks.isEmpty
+            && waveformLoadState == .idle
+            && videoState == .empty
+    }
+
+    var activeSubtitleText: String {
+        PlaybackSubtitleSync.activeSubtitleText(
+            in: displayedSubtitles,
+            activeSubtitleID: activeSubtitleID
+        )
+    }
+
+    var activeSubtitleID: UUID? {
+        PlaybackSubtitleSync.resolvedActiveSubtitleID(
+            in: displayedSubtitles,
+            currentFrame: videoState.currentFrame,
+            fps: videoState.fps,
+            selectedSubtitleID: selectedSubtitleID,
+            isPlaying: isPlaying
+        )
+    }
+
+    private var voiceScriptRecordingFormat: VoiceSegmentSpeechRecordingFormat {
+        switch editorInterfaceSettings.recordingFormat {
+        case .m4a:
+            return .m4a
+        case .wav:
+            return .wav
+        }
+    }
+
+    private var voiceScriptRecordingQuality: VoiceSegmentSpeechRecordingQuality {
+        switch editorInterfaceSettings.recordingQuality {
+        case .low:
+            return .low
+        case .standard:
+            return .standard
+        case .high:
+            return .high
+        }
+    }
+
+    var openFileTypes: [UTType] {
+        var result: [UTType] = [.movie, .plainText]
+        if let srtType = UTType(filenameExtension: "srt") {
+            result.append(srtType)
+        }
+        if let projectType = UTType(filenameExtension: "aissproj") {
+            result.append(projectType)
+        }
+        return Array(Set(result))
+    }
+
+    var srtExportDocument: SRTExportDocument {
+        SRTExportDocument(content: SRTExport.contents(for: correctedSubtitlesForCurrentFPS()))
+    }
+
+    private var activeSRTSaveURL: URL? {
+        projectEditableFinalTrackURL ?? selectedSrtURL
+    }
+
+    private var activeSRTSaveFilename: String {
+        let filename = activeSRTSaveURL?.lastPathComponent.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        return filename.isEmpty ? AppUIStrings.exportAdGateCurrentFileFallback : filename
+    }
+
+    private var voiceScriptSaveBaseName: String {
+        let candidates: [String] = [
+            selectedVideoURL?.deletingPathExtension().lastPathComponent ?? "",
+            selectedSrtURL?.deletingPathExtension().lastPathComponent ?? "",
+            projectEditableFinalTrackURL?.deletingPathExtension().lastPathComponent ?? "",
+            "voice"
+        ]
+        for candidate in candidates {
+            let trimmed = candidate.trimmingCharacters(in: .whitespacesAndNewlines)
+            if !trimmed.isEmpty {
+                return trimmed
+            }
+        }
+        return "voice"
+    }
+
+    var purchaseStateLabel: String {
+        switch monetizationState.plan {
+        case .free:
+            return AppUIStrings.purchaseStateFreeTitle
+        case .removeAds:
+            return AppUIStrings.purchaseStateRemoveAdsTitle
+        }
+    }
+
+    var srtExportAdDecision: MonetizationAdDecision {
+        MonetizationPolicy.decision(for: .srtExport, state: monetizationState)
+    }
+
+    var homeBannerAdPresentation: HomeBannerAdPresentation {
+        HomeBannerAdPresentation.presentation(for: monetizationState)
+    }
+
+    func onAppear() {
+        logAutomation("screen_viewed", fields: ["screen": .string("editor")])
+        reacquireSelectedFileSecurityScopes()
+        reacquireCompanionFolderSecurityScopes()
+        startRemoveAdsTransactionUpdatesIfNeeded()
+        restoreRemoveAdsEntitlementIfNeeded()
+        preloadLocalFixturesIfNeeded()
+        requestForcedSRTExportAdGateIfNeeded()
+    }
+
+    func handleImportResult(_ result: Result<[URL], Error>) {
+        switch result {
+        case .success(let urls):
+            let expandedURLs = PairedFileResolver.expandedImportURLs(
+                for: urls,
+                startsSecurityScopedAccess: true
+            )
+            replaceActiveImportSecurityScopes(with: expandedURLs)
+            persistGrantedCompanionFoldersFromActiveImportScopes()
+            logAutomation(
+                "file_open_completed",
+                fields: [
+                    "selected_count": .int(urls.count),
+                    "resolved_count": .int(expandedURLs.count),
+                    "security_scope_count": .int(activeImportSecurityScopedURLs.count)
+                ]
+            )
+            handleImportedFiles(expandedURLs)
+        case .failure(let error):
+            statusMessage = AppUIStrings.fileOpenFailed(error.localizedDescription)
+            logAutomation(
+                "file_open_failed",
+                fields: [
+                    "status": .string("error"),
+                    "reason": .string(error.localizedDescription)
+                ]
+            )
+        }
+    }
+
+    func handlePhotoLibraryVideoSelection(localIdentifier: String?) async {
+        let requestID = UUID()
+        photoLibraryVideoLoadRequestID = requestID
+        statusMessage = AppUIStrings.photoVideoOpeningMessage
+        logAutomation(
+            "photo_video_open_requested",
+            fields: [
+                "source": .string("photo_library"),
+                "has_identifier": .bool(localIdentifier?.isEmpty == false),
+                "status": .string("requested")
+            ]
+        )
+
+        do {
+            let video = try await PhotoLibraryVideoPlaybackPipeline.load(localIdentifier: localIdentifier)
+            guard photoLibraryVideoLoadRequestID == requestID else { return }
+            loadPhotoLibraryVideo(video)
+        } catch {
+            guard photoLibraryVideoLoadRequestID == requestID else { return }
+            handlePhotoLibraryVideoOpenFailure(error)
+        }
+    }
+
+    func handlePhotoLibraryVideoOpenFailure(_ error: Error) {
+        statusMessage = AppUIStrings.photoVideoOpenFailed(error.localizedDescription)
+        logAutomation(
+            "photo_video_open_failed",
+            fields: [
+                "source": .string("photo_library"),
+                "status": .string("error"),
+                "reason": .string(error.localizedDescription)
+            ]
+        )
+    }
+
+    func handleImportedFiles(_ urls: [URL]) {
+        let projectURLs = urls.filter(PairedFileResolver.isAISSProjectFile)
+        if !projectURLs.isEmpty {
+            projectURLs.forEach { loadAISSProject(from: $0) }
+        }
+
+        let remainingURLs = urls.filter { !PairedFileResolver.isAISSProjectFile($0) }
+        let videos = remainingURLs.filter(PairedFileResolver.isVideoFile)
+        let srts = remainingURLs.filter(PairedFileResolver.isSRTFile)
+        let textDocuments = remainingURLs.filter(PairedFileResolver.isPlainTextFile)
+
+        guard !videos.isEmpty || !srts.isEmpty || !textDocuments.isEmpty else {
+            guard projectURLs.isEmpty else { return }
+            statusMessage = AppUIStrings.unsupportedFilesMessage
+            logAutomation(
+                "file_open_ignored",
+                fields: [
+                    "status": .string("unsupported"),
+                    "selected_count": .int(urls.count)
+                ]
+            )
+            return
+        }
+
+        let videoGroups = Dictionary(grouping: videos, by: baseName)
+        let srtGroups = Dictionary(grouping: srts, by: baseName)
+        let pairedNames = Set(videoGroups.keys).intersection(srtGroups.keys)
+
+        for name in pairedNames.sorted() {
+            if let srt = srtGroups[name]?.last {
+                loadSrt(from: srt)
+            }
+            if let video = videoGroups[name]?.last {
+                loadVideo(from: video)
+            }
+        }
+
+        videos
+            .filter { !pairedNames.contains(baseName(for: $0)) }
+            .forEach { loadVideo(from: $0) }
+        srts
+            .filter { !pairedNames.contains(baseName(for: $0)) }
+            .forEach { loadSrt(from: $0) }
+        textDocuments.forEach { loadTextDocument(from: $0) }
+
+        let pairCount = pairedNames.count
+        if pairCount > 0 {
+            statusMessage = AppUIStrings.pairedFilesMessage(pairCount)
+        } else if !videos.isEmpty && !srts.isEmpty && !textDocuments.isEmpty {
+            statusMessage = AppUIStrings.loadedVideoSrtAndTextMessage(
+                videoCount: videos.count,
+                srtCount: srts.count,
+                textCount: textDocuments.count
+            )
+        } else if !videos.isEmpty && !textDocuments.isEmpty {
+            statusMessage = AppUIStrings.loadedVideoAndTextMessage(
+                videoCount: videos.count,
+                textCount: textDocuments.count
+            )
+        } else if !srts.isEmpty && !textDocuments.isEmpty {
+            statusMessage = AppUIStrings.loadedSrtAndTextMessage(
+                srtCount: srts.count,
+                textCount: textDocuments.count
+            )
+        } else if !videos.isEmpty && !srts.isEmpty {
+            statusMessage = AppUIStrings.loadedVideoAndSrtMessage(videoCount: videos.count, srtCount: srts.count)
+        } else if !videos.isEmpty {
+            statusMessage = AppUIStrings.loadedVideoMessage(videos.count)
+        } else if !textDocuments.isEmpty {
+            statusMessage = AppUIStrings.loadedTextMessage(textDocuments.count)
+        } else {
+            statusMessage = AppUIStrings.loadedSrtMessage(srts.count)
+        }
+
+        logAutomation(
+            "import_batch_loaded",
+            fields: [
+                "video_count": .int(videos.count),
+                "srt_count": .int(srts.count),
+                "text_count": .int(textDocuments.count),
+                "project_count": .int(projectURLs.count),
+                "pair_count": .int(pairCount)
+            ]
+        )
+    }
+
+    func loadAISSProject(from url: URL) {
+        let didAccess = url.startAccessingSecurityScopedResource()
+        defer {
+            if didAccess {
+                url.stopAccessingSecurityScopedResource()
+            }
+        }
+
+        do {
+            let result = try AISSProjectEditableTrackLoader.loadEditableFinalTrack(from: url)
+            let mapped = result.mappedFields
+            let finalSubtitles = speakerPreviewSegmentsIfNeeded(
+                trimmedSegmentsForAutomationIfNeeded(result.subtitles)
+            )
+
+            if let mediaURL = mapped.mediaAsset?.url,
+               FileManager.default.fileExists(atPath: mediaURL.path) {
+                loadVideo(from: mediaURL)
+            } else {
+                applyProjectTimelineMetadata(mapped)
+            }
+
+            replaceSelectedSrtURL(with: result.trackURL)
+            subtitles = finalSubtitles
+            applyFrameQuantizationOverlapCorrectionIfNeeded(context: "project_load")
+            projectReferenceTracks = result.referenceTracks
+            loadedAISSProjectURL = url
+            projectEditableFinalTrackURL = result.trackURL
+            recentProjects = recentProjectStore.recordProject(url: url)
+            selectedSubtitleID = nil
+            lastPlaybackActiveSubtitleID = nil
+            resetSubtitleEditHistory()
+            resetSubtitleSaveBaseline()
+            let displayTitle = mapped.title.isEmpty ? url.deletingPathExtension().lastPathComponent : mapped.title
+            statusMessage = AppUIStrings.projectLoadedMessage(displayTitle, subtitleCount: subtitles.count)
+            logAutomation(
+                "project_loaded",
+                fields: [
+                    "filename": .string(AutomationLogger.pathTail(url)),
+                    "title": .string(mapped.title),
+                    "final_srt": .string(AutomationLogger.pathTail(result.trackURL)),
+                    "segment_count": .int(subtitles.count),
+                    "reference_track_count": .int(mapped.referenceTextTracks.count),
+                    "readable_reference_track_count": .int(result.referenceTracks.filter { $0.isReadable }.count),
+                    "reference_segment_count": .int(result.referenceTracks.reduce(0) { $0 + $1.preservedSegmentCount }),
+                    "total_frames": .int(mapped.totalFrames),
+                    "last_playhead_frame": .int(mapped.lastPlayheadFrame),
+                    "status": .string("ok")
+                ]
+            )
+            logAutomation(
+                "recent_project_recorded",
+                fields: [
+                    "filename": .string(AutomationLogger.pathTail(url)),
+                    "recent_count": .int(recentProjects.count),
+                    "status": .string("ok")
+                ]
+            )
+        } catch {
+            statusMessage = AppUIStrings.projectLoadFailed(error.localizedDescription)
+            logAutomation(
+                "project_load_failed",
+                fields: [
+                    "filename": .string(AutomationLogger.pathTail(url)),
+                    "status": .string("error"),
+                    "reason": .string(error.localizedDescription)
+                ]
+            )
+        }
+    }
+
+    func openRecentProject(_ entry: RecentProjectEntry) {
+        let access = recentProjectStore.resolvedAccess(for: entry)
+        defer {
+            access.stopAccessingIfNeeded()
+        }
+
+        guard FileManager.default.fileExists(atPath: access.url.path) else {
+            recentProjects = recentProjectStore.removeProject(id: entry.id)
+            statusMessage = AppUIStrings.recentProjectUnavailableMessage
+            logAutomation(
+                "recent_project_unavailable",
+                fields: [
+                    "filename": .string(entry.displayName),
+                    "recent_count": .int(recentProjects.count),
+                    "status": .string("missing")
+                ]
+            )
+            return
+        }
+
+        logAutomation(
+            "recent_project_opened",
+            fields: [
+                "filename": .string(entry.displayName),
+                "status": .string("requested")
+            ]
+        )
+        loadAISSProject(from: access.url)
+    }
+
+    func loadVideo(from url: URL) {
+        playbackController.clear()
+        player = nil
+        replaceSelectedVideoURL(with: url)
+        setPlaybackActive(false)
+        videoState = VideoPresentationState.empty
+        videoState.sourceName = url.lastPathComponent
+        let requestID = UUID()
+        metadataRequestID = requestID
+        cancelWaveformLoad(resetState: false)
+        let waveformID = UUID()
+        waveformRequestID = waveformID
+        waveformPeaks = []
+        waveformCache = .empty
+        waveformLoadState = .loading(requestID: waveformID)
+        player = playbackController.preparePlayer(
+            for: url,
+            disablePlayer: ProcessInfo.processInfo.environment["AISS_DISABLE_PLAYER_FOR_UI_TESTS"] == "1",
+            onTimeUpdate: { [weak self] currentTime, playing in
+                Task { @MainActor in
+                    guard let self else { return }
+                    self.syncPlaybackState(currentTime: currentTime)
+                    self.setPlaybackActive(playing)
+                }
+            },
+            onPlaybackEnded: { [weak self] in
+                Task { @MainActor in
+                    guard let self else { return }
+                    self.setPlaybackActive(false)
+                    self.syncPlaybackState(currentTime: self.videoState.duration)
+                }
+            }
+        )
+        statusMessage = AppUIStrings.videoLoadedMessage(url.lastPathComponent)
+        Task {
+            let metadata = await VideoFileMetadata.load(from: url)
+            await MainActor.run {
+                guard metadataRequestID == requestID else { return }
+                applyVideoMetadata(metadata, sourceName: url.lastPathComponent)
+            }
+        }
+        startWaveformLoad(from: url, requestID: waveformID)
+        logAutomation(
+            "video_loaded",
+            fields: [
+                "filename": .string(AutomationLogger.pathTail(url)),
+                "is_player_ready": .bool(player != nil),
+                "status": .string("ok")
+            ]
+        )
+    }
+
+    func loadPhotoLibraryVideo(_ video: PhotoLibraryVideoPlaybackAsset) {
+        playbackController.clear()
+        player = nil
+        replaceSelectedPhotoLibraryVideo(with: video.localIdentifier)
+        setPlaybackActive(false)
+        videoState = VideoPresentationState.empty
+        videoState.sourceName = video.displayName
+        let requestID = UUID()
+        metadataRequestID = requestID
+        cancelWaveformLoad(resetState: false)
+        let waveformID = UUID()
+        waveformRequestID = waveformID
+        waveformPeaks = []
+        waveformCache = .empty
+        waveformLoadState = .loading(requestID: waveformID)
+        player = playbackController.preparePlayer(
+            for: video.asset,
+            disablePlayer: ProcessInfo.processInfo.environment["AISS_DISABLE_PLAYER_FOR_UI_TESTS"] == "1",
+            onTimeUpdate: { [weak self] currentTime, playing in
+                Task { @MainActor in
+                    guard let self else { return }
+                    self.syncPlaybackState(currentTime: currentTime)
+                    self.setPlaybackActive(playing)
+                }
+            },
+            onPlaybackEnded: { [weak self] in
+                Task { @MainActor in
+                    guard let self else { return }
+                    self.setPlaybackActive(false)
+                    self.syncPlaybackState(currentTime: self.videoState.duration)
+                }
+            }
+        )
+        statusMessage = AppUIStrings.photoVideoLoadedMessage(video.displayName)
+        Task {
+            let metadata = await VideoFileMetadata.load(from: video.asset)
+            await MainActor.run {
+                guard metadataRequestID == requestID else { return }
+                applyVideoMetadata(metadata, sourceName: video.displayName)
+            }
+        }
+        startWaveformLoad(from: video.asset, sourceID: video.displayName, requestID: waveformID)
+        logAutomation(
+            "photo_video_loaded",
+            fields: [
+                "filename": .string(video.displayName),
+                "source": .string("photo_library"),
+                "is_player_ready": .bool(player != nil),
+                "status": .string("ok")
+            ]
+        )
+    }
+
+    func loadSrt(from url: URL) {
+        replaceSelectedSrtURL(with: url)
+        do {
+            let content = try String(contentsOf: url, encoding: .utf8)
+            replaceImportedSubtitles(
+                SRTParser.parse(content),
+                quantizationContext: "srt_load"
+            )
+            createPreloadedVoiceInputPlaceholderIfNeeded()
+            statusMessage = AppUIStrings.srtLoadedMessage(url.lastPathComponent, subtitleCount: subtitles.count)
+            logAutomation(
+                "srt_loaded",
+                fields: [
+                    "filename": .string(AutomationLogger.pathTail(url)),
+                    "segment_count": .int(subtitles.count),
+                    "first_start": .double(subtitles.first?.start ?? 0),
+                    "last_end": .double(subtitles.last?.end ?? 0),
+                    "status": .string("ok")
+                ]
+            )
+        } catch {
+            statusMessage = AppUIStrings.srtLoadFailed(error.localizedDescription)
+            logAutomation(
+                "srt_load_failed",
+                fields: [
+                    "filename": .string(AutomationLogger.pathTail(url)),
+                    "status": .string("error"),
+                    "reason": .string(error.localizedDescription)
+                ]
+            )
+        }
+    }
+
+    func loadTextDocument(from url: URL) {
+        clearSelectedSrtURL()
+        do {
+            let content = try textFileContent(from: url)
+            replaceImportedSubtitles(
+                PlainTextSubtitleSeedParser.parse(content),
+                quantizationContext: "text_seed_load"
+            )
+            statusMessage = AppUIStrings.textSeedLoadedMessage(url.lastPathComponent, subtitleCount: subtitles.count)
+            logAutomation(
+                "text_seed_loaded",
+                fields: [
+                    "filename": .string(AutomationLogger.pathTail(url)),
+                    "segment_count": .int(subtitles.count),
+                    "default_duration_sec": .double(PlainTextSubtitleSeedParser.defaultSegmentDuration),
+                    "status": .string("ok")
+                ]
+            )
+        } catch {
+            statusMessage = AppUIStrings.textSeedLoadFailed(error.localizedDescription)
+            logAutomation(
+                "text_seed_load_failed",
+                fields: [
+                    "filename": .string(AutomationLogger.pathTail(url)),
+                    "status": .string("error"),
+                    "reason": .string(error.localizedDescription)
+                ]
+            )
+        }
+    }
+
+    func applySpeechAutoCaptionSegments(_ segments: [SubtitleSegment], sourceLabel: String) {
+        let normalizedSegments = SubtitleTimelineRows.renumber(
+            segments
+                .filter { !$0.isGap }
+                .sorted { lhs, rhs in
+                    if lhs.start != rhs.start { return lhs.start < rhs.start }
+                    if lhs.end != rhs.end { return lhs.end < rhs.end }
+                    return lhs.index < rhs.index
+                }
+                .map { segment in
+                    SubtitleSegment(
+                        id: segment.id,
+                        index: segment.index,
+                        start: max(0, segment.start),
+                        end: max(max(0, segment.start) + 0.1, segment.end),
+                        text: segment.text,
+                        speaker: segment.speaker,
+                        isGap: false,
+                        source: segment.source ?? sourceLabel
+                    )
+                }
+        )
+
+        guard !normalizedSegments.isEmpty else {
+            statusMessage = AppUIStrings.autoCaptionImportFailedMessage
+            logAutomation(
+                "speech_auto_caption_applied",
+                fields: [
+                    "source": .string(sourceLabel),
+                    "segment_count": .int(0),
+                    "status": .string("ignored_empty")
+                ]
+            )
+            return
+        }
+
+        clearSelectedSrtURL()
+        subtitles = speakerPreviewSegmentsIfNeeded(
+            trimmedSegmentsForAutomationIfNeeded(normalizedSegments)
+        )
+        applyFrameQuantizationOverlapCorrectionIfNeeded(context: "speech_auto_caption")
+        projectReferenceTracks = []
+        loadedAISSProjectURL = nil
+        projectEditableFinalTrackURL = nil
+        selectedSubtitleID = nil
+        lastPlaybackActiveSubtitleID = nil
+        resetSubtitleEditHistory()
+        resetSubtitleSaveBaseline()
+        statusMessage = AppUIStrings.autoCaptionImportedMessage(subtitles.count)
+        logAutomation(
+            "speech_auto_caption_applied",
+            fields: [
+                "source": .string(sourceLabel),
+                "segment_count": .int(subtitles.count),
+                "first_start": .double(subtitles.first?.start ?? 0),
+                "last_end": .double(subtitles.last?.end ?? 0),
+                "status": .string("ok")
+            ]
+        )
+    }
+
+    func updateSubtitleText(for segmentID: UUID, to newText: String) {
+        guard let index = subtitleIndex(for: segmentID),
+              let current = subtitle(for: segmentID),
+              !current.isGap else { return }
+        guard current.text != newText else { return }
+
+        let before = subtitles
+        subtitles[index] = current.updatingText(newText)
+        selectedSubtitleID = segmentID
+        registerSubtitleEdit(before: before)
+        statusMessage = AppUIStrings.subtitleTextEditedMessage
+        logAutomation(
+            "subtitle_text_edited",
+            fields: [
+                "segment_id": .string(segmentID.uuidString),
+                "index": .int(current.index),
+                "text_length": .int(newText.count),
+                "status": .string("ok")
+            ]
+        )
+    }
+
+    func updateSubtitleTiming(for segmentID: UUID, startText: String, endText: String) {
+        guard let index = subtitleIndex(for: segmentID),
+              let current = subtitle(for: segmentID),
+              !current.isGap else { return }
+        guard let newStart = SubtitleTimeEditing.parse(startText),
+              let newEnd = SubtitleTimeEditing.parse(endText) else {
+            statusMessage = AppUIStrings.subtitleTimingUpdateFailedMessage
+            logAutomation(
+                "subtitle_timing_update_failed",
+                fields: [
+                    "segment_id": .string(segmentID.uuidString),
+                    "status": .string("invalid_input")
+                ]
+            )
+            return
+        }
+
+        let currentSubtitle = subtitles[index]
+        let updated = currentSubtitle.updatingTiming(start: newStart, end: newEnd)
+        guard updated != currentSubtitle else { return }
+
+        let before = subtitles
+        subtitles[index] = updated
+        selectedSubtitleID = segmentID
+        registerSubtitleEdit(before: before)
+        statusMessage = AppUIStrings.subtitleTimingEditedMessage
+        logAutomation(
+            "subtitle_timing_edited",
+            fields: [
+                "segment_id": .string(segmentID.uuidString),
+                "index": .int(currentSubtitle.index),
+                "start_sec": .double(updated.start),
+                "end_sec": .double(updated.end),
+                "status": .string("ok")
+            ]
+        )
+    }
+
+    @discardableResult
+    func applySubtitleDurationWithRipple(for segmentID: UUID, newDuration: TimeInterval) -> Bool {
+        guard let index = subtitleIndex(for: segmentID),
+              let current = subtitle(for: segmentID),
+              !current.isGap else { return false }
+        let minimumDuration = max(0.1, 1.0 / max(canvasVideoState.normalizedFPS, 1))
+        let resolvedDuration = max(
+            minimumDuration,
+            newDuration.isFinite ? newDuration : minimumDuration
+        )
+        let currentDuration = max(minimumDuration, current.end - current.start)
+        let delta = resolvedDuration - currentDuration
+        guard abs(delta) > 0.0001 else { return false }
+
+        let before = subtitles
+        let updatedCurrent = current.updatingTiming(
+            start: current.start,
+            end: current.start + resolvedDuration
+        )
+        var updated = subtitles
+        updated[index] = updatedCurrent
+
+        applyRippleShift(
+            toFollowingSegments: &updated,
+            startingAfterIndex: index,
+            delta: delta
+        )
+
+        subtitles = SubtitleTimelineRows.renumber(updated)
+        selectedSubtitleID = segmentID
+        registerSubtitleEdit(before: before)
+        statusMessage = AppUIStrings.subtitleTimingEditedMessage
+        logAutomation(
+            "subtitle_duration_ripple_applied",
+            fields: [
+                "segment_id": .string(segmentID.uuidString),
+                "index": .int(current.index),
+                "delta_sec": .double(delta),
+                "new_duration_sec": .double(resolvedDuration),
+                "status": .string("ok")
+            ]
+        )
+        return true
+    }
+
+    func createTemporaryVoiceInputSegment(startFrame: Int, endFrame: Int) -> Bool {
+        let fps = canvasVideoState.normalizedFPS
+        let totalFrames = max(
+            videoState.totalFrames,
+            maxEndFrame(for: displayedSubtitles, fps: fps)
+        )
+        let lowerBound = FrameClockSync.clampedFrame(min(startFrame, endFrame), totalFrames: totalFrames)
+        let upperBound = FrameClockSync.clampedFrame(max(startFrame, endFrame), totalFrames: totalFrames)
+        let minimumFrameSpan = max(1, FrameClockSync.frame(for: 0.1, fps: fps, mode: .ceil))
+
+        guard upperBound - lowerBound >= minimumFrameSpan else {
+            statusMessage = AppUIStrings.voiceSegmentUnavailableMessage
+            logAutomation(
+                "voice_input_segment_creation_failed",
+                fields: [
+                    "start_frame": .int(lowerBound),
+                    "end_frame": .int(upperBound),
+                    "reason": .string("minimum_span"),
+                    "status": .string("invalid_range")
+                ]
+            )
+            return false
+        }
+
+        let proposedStart = FrameClockSync.time(for: lowerBound, fps: fps)
+        let proposedEnd = FrameClockSync.time(for: upperBound, fps: fps)
+        let overlapsExistingSubtitle = subtitles.contains { segment in
+            !segment.isGap && proposedStart < segment.end && proposedEnd > segment.start
+        }
+        guard !overlapsExistingSubtitle else {
+            statusMessage = AppUIStrings.voiceSegmentUnavailableMessage
+            logAutomation(
+                "voice_input_segment_creation_failed",
+                fields: [
+                    "start_frame": .int(lowerBound),
+                    "end_frame": .int(upperBound),
+                    "reason": .string("overlap"),
+                    "status": .string("rejected")
+                ]
+            )
+            return false
+        }
+
+        let before = subtitles
+        let newSegment = SubtitleSegment(
+            index: subtitles.count + 1,
+            start: proposedStart,
+            end: proposedEnd,
+            text: AppUIStrings.voiceInputPendingText,
+            source: VoiceInputPlaceholderPolicy.placeholderSource
+        )
+        subtitles.append(newSegment)
+        subtitles = SubtitleTimelineRows.renumber(subtitles)
+        selectedSubtitleID = newSegment.id
+        registerSubtitleEdit(before: before)
+        statusMessage = AppUIStrings.voiceSegmentCreatedMessage
+        logAutomation(
+            "voice_input_segment_created",
+            fields: [
+                "segment_id": .string(newSegment.id.uuidString),
+                "start_frame": .int(lowerBound),
+                "end_frame": .int(upperBound),
+                "text_length": .int(newSegment.text.count),
+                "status": .string("ok")
+            ]
+        )
+        return true
+    }
+
+    private func maxEndFrame(for subtitles: [SubtitleSegment], fps: Double) -> Int {
+        var maxEnd = 0
+        for subtitle in subtitles {
+            let endFrame = FrameClockSync.frame(for: subtitle.end, fps: fps, mode: .ceil)
+            if endFrame > maxEnd {
+                maxEnd = endFrame
+            }
+        }
+        return maxEnd
+    }
+
+    @discardableResult
+    func applyVoiceInputVADTranscriptions(
+        _ transcriptions: [VoiceInputVADTranscription],
+        fallbackSourceLabel: String? = nil
+    ) -> Int {
+        let mappedSegments = VoiceInputVADSegmentMapper.subtitleSegments(
+            from: transcriptions,
+            fallbackSourceLabel: fallbackSourceLabel
+        )
+        let requestedCount = transcriptions.count
+        let mappedCount = mappedSegments.count
+
+        guard !mappedSegments.isEmpty else {
+            statusMessage = AppUIStrings.voiceInputVADSegmentsUnavailableMessage
+            logAutomation(
+                "voice_input_vad_segments_failed",
+                fields: [
+                    "requested_segment_count": .int(requestedCount),
+                    "mapped_segment_count": .int(mappedCount),
+                    "rejected_overlap_count": .int(0),
+                    "reason": .string("no_final_transcripts"),
+                    "status": .string("empty")
+                ]
+            )
+            return 0
+        }
+
+        let existingSegments = subtitles.filter { !$0.isGap }
+        var acceptedSegments: [SubtitleSegment] = []
+        acceptedSegments.reserveCapacity(mappedSegments.count)
+        var rejectedOverlapCount = 0
+
+        for candidate in mappedSegments {
+            let overlapsExisting = existingSegments.contains { existing in
+                candidate.start < existing.end && candidate.end > existing.start
+            }
+            let overlapsAccepted = acceptedSegments.contains { accepted in
+                candidate.start < accepted.end && candidate.end > accepted.start
+            }
+            if overlapsExisting || overlapsAccepted {
+                rejectedOverlapCount += 1
+                continue
+            }
+            acceptedSegments.append(candidate)
+        }
+
+        guard !acceptedSegments.isEmpty else {
+            statusMessage = AppUIStrings.voiceInputVADSegmentsUnavailableMessage
+            logAutomation(
+                "voice_input_vad_segments_failed",
+                fields: [
+                    "requested_segment_count": .int(requestedCount),
+                    "mapped_segment_count": .int(mappedCount),
+                    "rejected_overlap_count": .int(rejectedOverlapCount),
+                    "reason": .string("overlap"),
+                    "status": .string("rejected")
+                ]
+            )
+            return 0
+        }
+
+        let before = subtitles
+        subtitles = SubtitleTimelineRows.renumber(subtitles + acceptedSegments)
+        selectedSubtitleID = acceptedSegments.last?.id
+        voiceInputSpeechSessionState = nil
+        registerSubtitleEdit(before: before)
+        statusMessage = AppUIStrings.voiceInputVADSegmentsAppliedMessage(acceptedSegments.count)
+
+        var fields: [String: AutomationLogValue] = [
+            "requested_segment_count": .int(requestedCount),
+            "mapped_segment_count": .int(mappedCount),
+            "inserted_segment_count": .int(acceptedSegments.count),
+            "rejected_overlap_count": .int(rejectedOverlapCount),
+            "first_start": .double(acceptedSegments.first?.start ?? 0),
+            "last_end": .double(acceptedSegments.last?.end ?? 0),
+            "status": .string(rejectedOverlapCount > 0 ? "partial" : "ok")
+        ]
+        if let source = acceptedSegments.compactMap(\.source).first {
+            fields["source"] = .string(source)
+        }
+        logAutomation("voice_input_vad_segments_applied", fields: fields)
+        return acceptedSegments.count
+    }
+
+    func startVoiceScriptAuthoring(preferredSegmentID: UUID? = nil) {
+        if voiceInputLiveVADSessionState != nil {
+            cancelVoiceInputLiveVADSession()
+        }
+        let candidates = scriptEditableSegments
+        guard !candidates.isEmpty else {
+            statusMessage = AppUIStrings.voiceScriptAuthoringUnavailableMessage
+            return
+        }
+        let preferred = preferredSegmentID ?? selectedSubtitleID ?? voiceScriptState.selectedSegmentID
+        let selectedID = preferred.flatMap { preferredID in
+            scriptEditableSegmentIndex(for: preferredID).map { candidates[$0].id }
+        } ?? candidates[0].id
+        selectedSubtitleID = selectedID
+        cancelVoiceScriptNoSpeechAutoStop()
+        voiceInputSpeechLastTranscriptUptime = nil
+        voiceScriptState.isActive = true
+        voiceScriptState.selectedSegmentID = selectedID
+        voiceScriptState.endRecording()
+        statusMessage = AppUIStrings.voiceScriptAuthoringReadyMessage
+        logAutomation(
+            "voice_script_authoring_started",
+            fields: [
+                "selected_segment_id": .string(selectedID.uuidString),
+                "segment_count": .int(candidates.count),
+                "status": .string("ok")
+            ]
+        )
+    }
+
+    func stopVoiceScriptAuthoring() {
+        guard voiceScriptState.isActive else { return }
+        if voiceInputSpeechSessionState != nil {
+            cancelVoiceInputSpeechSession()
+        }
+        cancelVoiceScriptNoSpeechAutoStop()
+        voiceScriptState.isActive = false
+        voiceScriptState.endRecording()
+        voiceInputSpeechSessionStartUptime = nil
+        voiceInputSpeechLastTranscriptUptime = nil
+        statusMessage = AppUIStrings.voiceScriptAuthoringStoppedMessage
+        logAutomation("voice_script_authoring_stopped", fields: ["status": .string("ok")])
+    }
+
+    func selectAdjacentVoiceScriptSegment(direction: Int) {
+        let candidates = scriptEditableSegments
+        guard !candidates.isEmpty else { return }
+        let anchorID = voiceScriptState.selectedSegmentID ?? selectedSubtitleID
+        let anchorIndex = anchorID.flatMap { id in
+            scriptEditableSegmentIndex(for: id)
+        } ?? 0
+        let targetIndex = max(0, min(candidates.count - 1, anchorIndex + (direction >= 0 ? 1 : -1)))
+        let targetID = candidates[targetIndex].id
+        selectedSubtitleID = targetID
+        voiceScriptState.selectedSegmentID = targetID
+        logAutomation(
+            "voice_script_authoring_selection_changed",
+            fields: [
+                "direction": .int(direction >= 0 ? 1 : -1),
+                "selected_segment_id": .string(targetID.uuidString),
+                "selected_index": .int(candidates[targetIndex].index),
+                "status": .string("ok")
+            ]
+        )
+    }
+
+    func toggleVoiceScriptRecording() {
+        guard voiceScriptState.isActive else { return }
+        guard let segmentID = voiceScriptState.selectedSegmentID ?? selectedSubtitleID else { return }
+        if let session = voiceInputSpeechSessionState,
+           session.segmentID == segmentID,
+           session.phase == .listening {
+            stopVoiceInputSpeechSession()
+            return
+        }
+        presentVoiceInputSpeechSession(for: segmentID)
+        startVoiceInputSpeechSession()
+    }
+
+    func restartVoiceScriptRecording() {
+        guard voiceScriptState.isActive else { return }
+        guard let segmentID = voiceScriptState.selectedSegmentID ?? selectedSubtitleID else { return }
+        voiceScriptState.archiveAndClearCurrentRecording(for: segmentID)
+        if let session = voiceInputSpeechSessionState,
+           session.segmentID == segmentID {
+            cancelVoiceInputSpeechSession()
+        }
+        presentVoiceInputSpeechSession(for: segmentID)
+        startVoiceInputSpeechSession()
+        logAutomation(
+            "voice_script_authoring_recording_restarted",
+            fields: [
+                "segment_id": .string(segmentID.uuidString),
+                "status": .string("ok")
+            ]
+        )
+    }
+
+    func presentVoiceInputLiveVADSession() {
+        guard isVideoLoaded, videoState.totalFrames > 0 else {
+            voiceInputLiveVADSessionState = nil
+            statusMessage = AppUIStrings.voiceInputLiveVADUnavailableMessage
+            return
+        }
+
+        voiceInputSpeechSessionState = nil
+        voiceInputLiveVADSessionState = VoiceInputLiveVADSessionState(
+            detectorLabel: AppUIStrings.voiceInputLiveVADDetectorDefaultLabel,
+            detectedSegmentCount: 0,
+            durationText: Self.voiceInputLiveVADDurationText(for: 0),
+            phase: .ready,
+            sourceLabel: nil,
+            failure: nil
+        )
+    }
+
+    func startVoiceInputLiveVADSession() {
+        guard var session = voiceInputLiveVADSessionState else { return }
+        guard session.phase == .ready || session.phase == .failed else { return }
+
+        session.phase = .requestingPermissions
+        session.failure = nil
+        session.detectedSegmentCount = 0
+        session.durationText = Self.voiceInputLiveVADDurationText(for: 0)
+        voiceInputLiveVADSessionState = session
+        logAutomation(
+            "voice_input_live_vad_started",
+            fields: [
+                "detector": .string(session.detectorLabel),
+                "status": .string("started")
+            ]
+        )
+
+        voiceInputLiveVADCapturer.start(localeIdentifier: nil) { [weak self] event in
+            self?.handleVoiceInputLiveVADEvent(event)
+        }
+    }
+
+    func stopVoiceInputLiveVADSession() {
+        guard var session = voiceInputLiveVADSessionState else { return }
+        guard session.phase == .listening else { return }
+
+        session.phase = .transcribing
+        voiceInputLiveVADSessionState = session
+        voiceInputLiveVADCapturer.stop()
+        logAutomation(
+            "voice_input_live_vad_stopped",
+            fields: [
+                "detector": .string(session.detectorLabel),
+                "detected_segment_count": .int(session.detectedSegmentCount),
+                "status": .string("stopping")
+            ]
+        )
+    }
+
+    func cancelVoiceInputLiveVADSession() {
+        guard let session = voiceInputLiveVADSessionState else { return }
+        let shouldNotifyCancellation = session.phase != .ready && session.phase != .failed
+        voiceInputLiveVADCapturer.cancel()
+        voiceInputLiveVADSessionState = nil
+        if shouldNotifyCancellation {
+            statusMessage = AppUIStrings.voiceInputLiveVADCancelledMessage
+        }
+    }
+
+    func presentVoiceInputSpeechSession(for segmentID: UUID) {
+        guard let segment = editableSubtitle(for: segmentID) else {
+            voiceInputSpeechSessionState = nil
+            statusMessage = AppUIStrings.voiceInputSpeechUnavailableMessage
+            logAutomation(
+                "voice_input_transcription_failed",
+                fields: [
+                    "segment_id": .string(segmentID.uuidString),
+                    "reason": .string("placeholder_missing"),
+                    "status": .string("rejected")
+                ]
+            )
+            return
+        }
+
+        selectedSubtitleID = segment.id
+        voiceScriptState.selectedSegmentID = segment.id
+        voiceInputSpeechSessionState = makeVoiceInputSpeechSessionState(for: segment)
+    }
+
+    func startVoiceInputSpeechSession() {
+        guard var session = voiceInputSpeechSessionState else { return }
+        guard session.phase == .ready || session.phase == .failed else { return }
+
+        session.phase = .requestingPermissions
+        session.failure = nil
+        session.transcript = ""
+        voiceInputSpeechSessionState = session
+        voiceInputSpeechSessionStartUptime = ProcessInfo.processInfo.systemUptime
+        voiceInputSpeechLastTranscriptUptime = voiceInputSpeechSessionStartUptime
+        if voiceScriptState.isActive {
+            voiceScriptState.beginRecording(segmentID: session.segmentID)
+            scheduleVoiceScriptNoSpeechAutoStop(for: session.segmentID)
+        } else {
+            cancelVoiceScriptNoSpeechAutoStop()
+        }
+        logAutomation(
+            "voice_input_transcription_started",
+            fields: [
+                "segment_id": .string(session.segmentID.uuidString),
+                "index": .int(session.segmentIndex),
+                "status": .string("started")
+            ]
+        )
+
+        voiceSegmentSpeechTranscriber.start(
+            localeIdentifier: nil,
+            recordingFormat: voiceScriptRecordingFormat,
+            recordingQuality: voiceScriptRecordingQuality
+        ) { [weak self] event in
+            self?.handleVoiceInputSpeechEvent(event)
+        }
+    }
+
+    func stopVoiceInputSpeechSession() {
+        guard var session = voiceInputSpeechSessionState else { return }
+        guard session.phase == .listening else { return }
+
+        session.phase = .finalizing
+        voiceInputSpeechSessionState = session
+        cancelVoiceScriptNoSpeechAutoStop()
+        voiceSegmentSpeechTranscriber.stop()
+        logAutomation(
+            "voice_input_transcription_stopped",
+            fields: [
+                "segment_id": .string(session.segmentID.uuidString),
+                "index": .int(session.segmentIndex),
+                "status": .string("stopping")
+            ]
+        )
+    }
+
+    func cancelVoiceInputSpeechSession() {
+        guard let session = voiceInputSpeechSessionState else { return }
+        let shouldReportCancellation = session.phase != .ready
+        cancelVoiceScriptNoSpeechAutoStop()
+        voiceSegmentSpeechTranscriber.cancel()
+        voiceInputSpeechSessionState = nil
+        voiceInputSpeechSessionStartUptime = nil
+        voiceInputSpeechLastTranscriptUptime = nil
+        voiceScriptState.endRecording()
+        if shouldReportCancellation {
+            statusMessage = AppUIStrings.voiceInputSpeechCancelledMessage
+        }
+    }
+
+    func addSubtitleRow() {
+        let before = subtitles
+        let nextIndex = subtitles.count + 1
+        let start = (subtitles.last?.end ?? 0) + (subtitles.isEmpty ? 0 : 0.1)
+        let end = max(start + 1.0, start + 0.1)
+        let newSegment = SubtitleSegment(
+            index: nextIndex,
+            start: start,
+            end: end,
+            text: AppUIStrings.newSubtitleText,
+            source: SubtitleSegment.manualAddRowSource
+        )
+        subtitles.append(newSegment)
+        selectedSubtitleID = newSegment.id
+        registerSubtitleEdit(before: before)
+        statusMessage = AppUIStrings.subtitleRowAddedMessage
+        logAutomation(
+            "subtitle_row_added",
+            fields: [
+                "index": .int(newSegment.index),
+                "start_sec": .double(newSegment.start),
+                "end_sec": .double(newSegment.end),
+                "text_length": .int(newSegment.text.count),
+                "status": .string("ok")
+            ]
+        )
+    }
+
+    func deleteSubtitleRow(for segmentID: UUID) {
+        guard let index = subtitles.firstIndex(where: { $0.id == segmentID }) else { return }
+
+        let before = subtitles
+        let deletedIndex = subtitles[index].index
+        subtitles.remove(at: index)
+        subtitles = subtitles.enumerated().map { offset, segment in
+            SubtitleSegment(
+                id: segment.id,
+                index: offset + 1,
+                start: segment.start,
+                end: segment.end,
+                text: segment.text,
+                speaker: segment.speaker,
+                isGap: segment.isGap,
+                source: segment.source
+            )
+        }
+        if selectedSubtitleID == segmentID {
+            selectedSubtitleID = nil
+        }
+        if voiceScriptState.selectedSegmentID == segmentID {
+            voiceScriptState.selectedSegmentID = nil
+        }
+        voiceScriptState.clearRecording(for: segmentID)
+        registerSubtitleEdit(before: before)
+        statusMessage = AppUIStrings.subtitleRowDeletedMessage
+        logAutomation(
+            "subtitle_row_deleted",
+            fields: [
+                "index": .int(deletedIndex),
+                "remaining_count": .int(subtitles.count),
+                "status": .string("ok")
+            ]
+        )
+    }
+
+    func selectSubtitle(_ segmentID: UUID) {
+        guard hasEditableSubtitleID(segmentID) else { return }
+        selectedSubtitleID = segmentID
+        if voiceScriptState.isActive {
+            voiceScriptState.selectedSegmentID = segmentID
+        }
+        logAutomation(
+            "subtitle_row_selected",
+            fields: [
+                "segment_id": .string(segmentID.uuidString),
+                "status": .string("ok")
+            ]
+        )
+    }
+
+    func selectSubtitleAndSyncPlayback(_ segmentID: UUID, preferredFrame: Int? = nil) {
+        guard let segment = editableSubtitle(for: segmentID) else { return }
+        let fps = videoState.normalizedFPS
+        let segmentRange = FrameClockSync.segmentFrameRange(for: segment, fps: fps)
+        let upperPlayableFrame = max(segmentRange.lowerBound, segmentRange.upperBound - 1)
+        let targetFrame = preferredFrame.map {
+            min(max($0, segmentRange.lowerBound), upperPlayableFrame)
+        } ?? segmentRange.lowerBound
+
+        selectedSubtitleID = segmentID
+        if voiceScriptState.isActive {
+            voiceScriptState.selectedSegmentID = segmentID
+        }
+        seek(toFrame: targetFrame, exact: true, clearsSelection: false)
+        selectedSubtitleID = segmentID
+        if voiceScriptState.isActive {
+            voiceScriptState.selectedSegmentID = segmentID
+        }
+        logAutomation(
+            "subtitle_selection_playhead_synced",
+            fields: [
+                "segment_id": .string(segmentID.uuidString),
+                "index": .int(segment.index),
+                "target_frame": .int(targetFrame),
+                "status": .string("ok")
+            ]
+        )
+    }
+
+    func assignNextSpeaker(to segmentID: UUID) {
+        guard let index = subtitleIndex(for: segmentID),
+              let current = editableSubtitle(for: segmentID) else { return }
+        let nextSpeaker = SpeakerPresentation.nextSpeakerID(after: current.speaker)
+        let updated = current.updatingSpeaker(nextSpeaker)
+        guard updated != current else { return }
+
+        let before = subtitles
+        subtitles[index] = updated
+        selectedSubtitleID = segmentID
+        registerSubtitleEdit(before: before)
+        statusMessage = AppUIStrings.subtitleSpeakerAssignedMessage
+        logAutomation(
+            "subtitle_speaker_assigned",
+            fields: [
+                "segment_id": .string(segmentID.uuidString),
+                "index": .int(current.index),
+                "speaker": .string(nextSpeaker),
+                "status": .string("ok")
+            ]
+        )
+    }
+
+    func splitSilenceSegment(_ silence: SubtitleSegment) {
+        guard silence.isGap else { return }
+        let fps = videoState.normalizedFPS
+        let startFrame = FrameClockSync.frame(for: silence.start, fps: fps, mode: .floor)
+        let endFrame = FrameClockSync.frame(for: silence.end, fps: fps, mode: .ceil)
+        guard endFrame - startFrame >= 2 else { return }
+
+        let splitFrame: Int
+        if videoState.currentFrame > startFrame, videoState.currentFrame < endFrame {
+            splitFrame = videoState.currentFrame
+        } else {
+            splitFrame = startFrame + max(1, (endFrame - startFrame) / 2)
+        }
+
+        let before = subtitles
+        let left = SubtitleTimelineRows.silenceSegment(
+            startFrame: startFrame,
+            endFrame: splitFrame,
+            fps: fps,
+            index: silence.index
+        )
+        let right = SubtitleTimelineRows.silenceSegment(
+            startFrame: splitFrame,
+            endFrame: endFrame,
+            fps: fps,
+            index: silence.index + 1
+        )
+
+        if let existingIndex = subtitles.firstIndex(where: { $0.id == silence.id }) {
+            subtitles.remove(at: existingIndex)
+        }
+        subtitles.append(contentsOf: [left, right])
+        subtitles = SubtitleTimelineRows.renumber(subtitles)
+        registerSubtitleEdit(before: before)
+        statusMessage = AppUIStrings.silenceSegmentSplitMessage
+        logAutomation(
+            "silence_segment_split",
+            fields: [
+                "start_frame": .int(startFrame),
+                "split_frame": .int(splitFrame),
+                "end_frame": .int(endFrame),
+                "status": .string("ok")
+            ]
+        )
+    }
+
+    func deleteSilenceSegment(_ silence: SubtitleSegment) {
+        guard silence.isGap else { return }
+
+        let fps = canvasVideoState.normalizedFPS
+        let startFrame = FrameClockSync.frame(for: silence.start, fps: fps, mode: .floor)
+        let endFrame = max(startFrame + 1, FrameClockSync.frame(for: silence.end, fps: fps, mode: .ceil))
+        let deletedFrameCount = endFrame - startFrame
+        guard deletedFrameCount > 0 else { return }
+
+        let before = subtitles
+        let updated = subtitles.compactMap { segment -> SubtitleSegment? in
+            let segmentStartFrame = FrameClockSync.frame(for: segment.start, fps: fps, mode: .floor)
+            let segmentEndFrame = max(
+                segmentStartFrame + 1,
+                FrameClockSync.frame(for: segment.end, fps: fps, mode: .ceil)
+            )
+
+            if segmentEndFrame <= startFrame {
+                return segment
+            }
+
+            if segmentStartFrame >= endFrame {
+                return segment.updatingTiming(
+                    start: FrameClockSync.time(for: segmentStartFrame - deletedFrameCount, fps: fps),
+                    end: FrameClockSync.time(for: segmentEndFrame - deletedFrameCount, fps: fps)
+                )
+            }
+
+            if segment.isGap {
+                return nil
+            }
+
+            return segment
+        }
+
+        subtitles = SubtitleTimelineRows.renumber(updated)
+        registerSubtitleEdit(before: before)
+        statusMessage = AppUIStrings.silenceSegmentDeletedMessage
+        logAutomation(
+            "silence_segment_deleted",
+            fields: [
+                "start_frame": .int(startFrame),
+                "end_frame": .int(endFrame),
+                "duration_frames": .int(deletedFrameCount),
+                "remaining_count": .int(subtitles.count),
+                "status": .string("ok")
+            ]
+        )
+    }
+
+    func splitSubtitleSegment(
+        segmentID: UUID,
+        splitFrame requestedSplitFrame: Int,
+        leftText rawLeftText: String,
+        rightText rawRightText: String
+    ) {
+        guard let index = subtitles.firstIndex(where: { $0.id == segmentID && !$0.isGap }) else {
+            statusMessage = AppUIStrings.subtitleSplitUnavailableMessage
+            return
+        }
+
+        let fps = canvasVideoState.normalizedFPS
+        let current = subtitles[index]
+        let startFrame = FrameClockSync.frame(for: current.start, fps: fps, mode: .floor)
+        let endFrame = max(startFrame + 1, FrameClockSync.frame(for: current.end, fps: fps, mode: .ceil))
+        let minimumFrames = max(1, FrameClockSync.frame(for: 0.1, fps: fps, mode: .ceil))
+        guard endFrame - startFrame >= minimumFrames * 2 else {
+            statusMessage = AppUIStrings.subtitleSplitUnavailableMessage
+            return
+        }
+
+        let splitFrame = max(startFrame + minimumFrames, min(endFrame - minimumFrames, requestedSplitFrame))
+        let leftText = splitTextWithoutLeadingDash(rawLeftText)
+        var rightText = splitTextWithoutLeadingDash(rawRightText)
+        guard !leftText.isEmpty else {
+            statusMessage = AppUIStrings.subtitleSplitUnavailableMessage
+            return
+        }
+        if rightText.isEmpty {
+            rightText = AppUIStrings.newSubtitleText
+        }
+
+        let before = subtitles
+        let left = SubtitleSegment(
+            id: current.id,
+            index: current.index,
+            start: FrameClockSync.time(for: startFrame, fps: fps),
+            end: FrameClockSync.time(for: splitFrame, fps: fps),
+            text: leftText,
+            speaker: current.speaker,
+            isGap: false,
+            source: current.source
+        )
+        let right = SubtitleSegment(
+            index: current.index + 1,
+            start: FrameClockSync.time(for: splitFrame, fps: fps),
+            end: FrameClockSync.time(for: endFrame, fps: fps),
+            text: rightText,
+            speaker: current.speaker,
+            isGap: false,
+            source: current.source
+        )
+
+        subtitles[index] = left
+        subtitles.insert(right, at: index + 1)
+        subtitles = SubtitleTimelineRows.renumber(subtitles)
+        selectedSubtitleID = right.id
+        registerSubtitleEdit(before: before)
+        statusMessage = AppUIStrings.subtitleSplitMessage
+        logAutomation(
+            "subtitle_segment_split",
+            fields: [
+                "segment_id": .string(segmentID.uuidString),
+                "start_frame": .int(startFrame),
+                "split_frame": .int(splitFrame),
+                "end_frame": .int(endFrame),
+                "left_text_length": .int(leftText.count),
+                "right_text_length": .int(rightText.count),
+                "status": .string("ok")
+            ]
+        )
+    }
+
+    func addSubtitleFromSilenceSegment(_ silence: SubtitleSegment) {
+        guard silence.isGap else { return }
+        let before = subtitles
+        let newSegment = SubtitleSegment(
+            index: silence.index,
+            start: silence.start,
+            end: silence.end,
+            text: AppUIStrings.newSubtitleText
+        )
+
+        if let existingIndex = subtitles.firstIndex(where: { $0.id == silence.id }) {
+            subtitles[existingIndex] = newSegment
+        } else {
+            subtitles.append(newSegment)
+        }
+        subtitles = SubtitleTimelineRows.renumber(subtitles)
+        selectedSubtitleID = newSegment.id
+        registerSubtitleEdit(before: before)
+        statusMessage = AppUIStrings.silenceSegmentAddedMessage
+        logAutomation(
+            "silence_segment_added_as_subtitle",
+            fields: [
+                "start_sec": .double(silence.start),
+                "end_sec": .double(silence.end),
+                "status": .string("ok")
+            ]
+        )
+    }
+
+    func beginSubtitleBoundaryDrag(
+        segmentID: UUID,
+        edge: SubtitleBoundaryEdge,
+        behavior: SubtitleBoundaryDragBehavior = .pairedBoundary
+    ) {
+        subtitleSegmentMoveSession = nil
+        subtitleSelectionMoveSession = nil
+        selectedSubtitleID = segmentID
+        let dragContext = SubtitleBoundaryAdjustment.dragContext(
+            from: subtitles,
+            fps: videoState.normalizedFPS,
+            totalFrames: videoState.totalFrames
+        )
+        subtitleBoundaryDragSession = SubtitleBoundaryDragSession(
+            segmentID: segmentID,
+            edge: edge,
+            behavior: behavior,
+            originalSubtitles: subtitles,
+            dragContext: dragContext
+        )
+        logAutomation(
+            "subtitle_boundary_drag_started",
+            fields: [
+                    "segment_id": .string(segmentID.uuidString),
+                    "edge": .string(edge.rawValue),
+                    "behavior": .string(behavior.rawValue),
+                    "display_fps": .int(PlaybackRefreshClock.supportedDisplayFPS()),
+                    "status": .string("ok")
+                ]
+            )
+    }
+
+    func beginSubtitleSegmentMove(segmentID: UUID) {
+        guard subtitles.contains(where: { $0.id == segmentID && !$0.isGap }) else { return }
+        subtitleBoundaryDragSession = nil
+        subtitleSelectionMoveSession = nil
+        selectedSubtitleID = segmentID
+        let moveContext = SubtitleBoundaryAdjustment.dragContext(
+            from: subtitles,
+            fps: videoState.normalizedFPS,
+            totalFrames: videoState.totalFrames
+        )
+        subtitleSegmentMoveSession = SubtitleSegmentMoveSession(
+            segmentID: segmentID,
+            originalSubtitles: subtitles,
+            moveContext: moveContext
+        )
+        logAutomation(
+            "subtitle_segment_move_started",
+            fields: [
+                "segment_id": .string(segmentID.uuidString),
+                "display_fps": .int(PlaybackRefreshClock.supportedDisplayFPS()),
+                "status": .string("ok")
+            ]
+        )
+    }
+
+    func updateSubtitleSegmentMove(segmentID: UUID, targetStartFrame: Int) {
+        let source = subtitleSegmentMoveSource(segmentID: segmentID)
+        let rows = movedSubtitleRows(
+            from: source,
+            segmentID: segmentID,
+            targetStartFrame: targetStartFrame
+        )
+        guard rows != subtitles else { return }
+        subtitles = rows
+        selectedSubtitleID = segmentID
+    }
+
+    func finishSubtitleSegmentMove(segmentID: UUID, targetStartFrame: Int) {
+        let before = subtitleSegmentMoveSource(segmentID: segmentID)
+        let rows = movedSubtitleRows(
+            from: before,
+            segmentID: segmentID,
+            targetStartFrame: targetStartFrame
+        )
+        subtitleSegmentMoveSession = nil
+        subtitleSelectionMoveSession = nil
+        selectedSubtitleID = segmentID
+        guard rows != before else {
+            subtitles = before
+            return
+        }
+        subtitles = rows
+        registerSubtitleEdit(before: before)
+        statusMessage = AppUIStrings.subtitleSegmentMovedMessage
+        logAutomation(
+            "subtitle_segment_moved",
+            fields: [
+                "segment_id": .string(segmentID.uuidString),
+                "target_start_frame": .int(targetStartFrame),
+                "status": .string("ok")
+            ]
+        )
+    }
+
+    func beginSubtitleSelectionMove(_ selection: SubtitleSegmentSelectionActionState) {
+        let selectedIDs = Set(selection.selectedSegmentIDs)
+        guard !selectedIDs.isEmpty,
+              subtitles.contains(where: { selectedIDs.contains($0.id) && !$0.isGap }) else {
+            return
+        }
+        subtitleBoundaryDragSession = nil
+        subtitleSegmentMoveSession = nil
+        selectedSubtitleID = selection.anchorSegmentID
+        let moveContext = SubtitleBoundaryAdjustment.dragContext(
+            from: subtitles,
+            fps: videoState.normalizedFPS,
+            totalFrames: videoState.totalFrames
+        )
+        subtitleSelectionMoveSession = SubtitleSelectionMoveSession(
+            selection: selection,
+            originalSubtitles: subtitles,
+            moveContext: moveContext
+        )
+        logAutomation(
+            "subtitle_selection_move_started",
+            fields: [
+                "anchor_segment_id": .string(selection.anchorSegmentID.uuidString),
+                "selection_count": .int(selection.selectionCount),
+                "display_fps": .int(PlaybackRefreshClock.supportedDisplayFPS()),
+                "status": .string("ok")
+            ]
+        )
+    }
+
+    func updateSubtitleSelectionMove(_ selection: SubtitleSegmentSelectionActionState, targetStartFrame: Int) {
+        let source = subtitleSelectionMoveSource(selection)
+        let rows = movedSubtitleSelectionRows(
+            from: source,
+            selection: selection,
+            targetStartFrame: targetStartFrame
+        )
+        guard rows != subtitles else { return }
+        subtitles = rows
+        selectedSubtitleID = selection.anchorSegmentID
+    }
+
+    func finishSubtitleSelectionMove(_ selection: SubtitleSegmentSelectionActionState, targetStartFrame: Int) {
+        let before = subtitleSelectionMoveSource(selection)
+        let rows = movedSubtitleSelectionRows(
+            from: before,
+            selection: selection,
+            targetStartFrame: targetStartFrame
+        )
+        subtitleSelectionMoveSession = nil
+        selectedSubtitleID = selection.anchorSegmentID
+        guard rows != before else {
+            subtitles = before
+            return
+        }
+        subtitles = rows
+        registerSubtitleEdit(before: before)
+        statusMessage = AppUIStrings.subtitleSegmentMovedMessage
+        logAutomation(
+            "subtitle_selection_moved",
+            fields: [
+                "anchor_segment_id": .string(selection.anchorSegmentID.uuidString),
+                "selection_count": .int(selection.selectionCount),
+                "target_start_frame": .int(targetStartFrame),
+                "status": .string("ok")
+            ]
+        )
+    }
+
+    func updateSubtitleBoundaryDrag(
+        segmentID: UUID,
+        edge: SubtitleBoundaryEdge,
+        behavior: SubtitleBoundaryDragBehavior = .pairedBoundary,
+        targetFrame: Int
+    ) {
+        let source = subtitleBoundaryDragSource(segmentID: segmentID, edge: edge, behavior: behavior)
+        let rows = adjustedSubtitleRows(
+            from: source,
+            segmentID: segmentID,
+            edge: edge,
+            behavior: behavior,
+            targetFrame: targetFrame
+        )
+        guard rows != subtitles else { return }
+        subtitles = rows
+        selectedSubtitleID = segmentID
+    }
+
+    func finishSubtitleBoundaryDrag(
+        segmentID: UUID,
+        edge: SubtitleBoundaryEdge,
+        behavior: SubtitleBoundaryDragBehavior = .pairedBoundary,
+        targetFrame: Int
+    ) {
+        let before = subtitleBoundaryDragSource(segmentID: segmentID, edge: edge, behavior: behavior)
+        let rows = adjustedSubtitleRows(
+            from: before,
+            segmentID: segmentID,
+            edge: edge,
+            behavior: behavior,
+            targetFrame: targetFrame
+        )
+        subtitleBoundaryDragSession = nil
+        selectedSubtitleID = segmentID
+        guard rows != before else {
+            subtitles = before
+            return
+        }
+        subtitles = rows
+        registerSubtitleEdit(before: before)
+        statusMessage = AppUIStrings.segmentBoundaryAdjustedMessage
+        logAutomation(
+            "subtitle_boundary_adjusted",
+            fields: [
+                "segment_id": .string(segmentID.uuidString),
+                "edge": .string(edge.rawValue),
+                "behavior": .string(behavior.rawValue),
+                "target_frame": .int(targetFrame),
+                "status": .string("ok")
+            ]
+        )
+    }
+
+    func cancelSubtitleBoundaryDrag() {
+        subtitleBoundaryDragSession = nil
+        subtitleSelectionMoveSession = nil
+        logAutomation("subtitle_boundary_drag_cancelled", fields: ["status": .string("ok")])
+    }
+
+    func mergeSubtitleSegments(leftSegmentID: UUID, rightSegmentID: UUID) {
+        mergeSubtitleSegments(
+            leftSegmentID: leftSegmentID,
+            rightSegmentID: rightSegmentID,
+            proposal: nil
+        )
+    }
+
+    func mergeSubtitleSegments(_ proposal: SubtitleSegmentMergeProposal) {
+        let ordered = orderedRealSubtitleSegments(withIDs: proposal.selectedSegmentIDs)
+        guard ordered.count >= 2 else { return }
+
+        let before = subtitles
+        let primary = ordered.first(where: { $0.id == proposal.keepSegmentID }) ?? ordered[0]
+        let secondary = ordered.first(where: { $0.id != primary.id })
+        let mergedText = normalizedMergeText(ordered.map(\.text))
+
+        if !proposal.previewSubtitles.isEmpty,
+           let keepIndex = proposal.previewSubtitles.firstIndex(where: { $0.id == proposal.keepSegmentID && !$0.isGap }) {
+            var previewRows = proposal.previewSubtitles
+            let keep = previewRows[keepIndex]
+            previewRows[keepIndex] = SubtitleSegment(
+                id: keep.id,
+                index: keep.index,
+                start: keep.start,
+                end: keep.end,
+                text: mergedText.isEmpty ? keep.text : mergedText,
+                speaker: keep.speaker ?? secondary?.speaker,
+                isGap: false,
+                source: keep.source ?? secondary?.source
+            )
+            subtitles = SubtitleTimelineRows.renumber(previewRows)
+        } else {
+            mergeSubtitleSegments(
+                leftSegmentID: proposal.mergeSegmentIDs.left,
+                rightSegmentID: proposal.mergeSegmentIDs.right,
+                proposal: proposal
+            )
+            return
+        }
+
+        selectedSubtitleID = proposal.keepSegmentID
+        registerSubtitleEdit(before: before)
+        statusMessage = AppUIStrings.subtitleSegmentsMergedMessage
+        var fields: [String: AutomationLogValue] = [
+            "left_segment_id": .string(proposal.mergeSegmentIDs.left.uuidString),
+            "right_segment_id": .string(proposal.mergeSegmentIDs.right.uuidString),
+            "merged_segment_id": .string(proposal.keepSegmentID.uuidString),
+            "selection_count": .int(proposal.selectionCount),
+            "status": .string("ok")
+        ]
+        fields["target"] = .string(proposal.target.rawValue)
+        fields["dragged_segment_id"] = .string(proposal.draggedSegmentID.uuidString)
+        fields["covered_segment_id"] = .string(proposal.deleteSegmentID.uuidString)
+        fields["covered_segment_count"] = .int(proposal.coveredSegmentIDs.count)
+        fields["proposed_start_frame"] = .int(proposal.proposedStartFrame)
+        fields["proposed_end_frame"] = .int(proposal.proposedEndFrame)
+        fields["presentation"] = .string(proposal.presentation.rawValue)
+        logAutomation(
+            "subtitle_segments_merged",
+            fields: fields
+        )
+    }
+
+    private func mergeSubtitleSegments(
+        leftSegmentID: UUID,
+        rightSegmentID: UUID,
+        proposal: SubtitleSegmentMergeProposal?
+    ) {
+        let ordered = subtitles
+            .filter { !$0.isGap && ($0.id == leftSegmentID || $0.id == rightSegmentID) }
+            .sorted { lhs, rhs in
+                if lhs.start == rhs.start { return lhs.index < rhs.index }
+                return lhs.start < rhs.start
+            }
+        guard ordered.count == 2 else { return }
+
+        let before = subtitles
+        let left = ordered[0]
+        let right = ordered[1]
+        let primary = proposal
+            .flatMap { proposal in ordered.first(where: { $0.id == proposal.keepSegmentID }) }
+            ?? left
+        let secondary = ordered.first(where: { $0.id != primary.id }) ?? right
+        let fps = videoState.normalizedFPS
+        let proposedStart = proposal.map { FrameClockSync.time(for: $0.proposedStartFrame, fps: fps) }
+        let proposedEnd = proposal.map { FrameClockSync.time(for: $0.proposedEndFrame, fps: fps) }
+        let mergedStart = proposedStart ?? min(left.start, right.start)
+        let mergedEnd = proposedEnd ?? max(left.end, right.end)
+        let mergedText = normalizedMergeText([left.text, right.text])
+        let merged = SubtitleSegment(
+            id: primary.id,
+            index: primary.index,
+            start: min(mergedStart, mergedEnd),
+            end: max(mergedStart, mergedEnd),
+            text: mergedText.isEmpty ? primary.text : mergedText,
+            speaker: primary.speaker ?? secondary.speaker,
+            isGap: false,
+            source: primary.source ?? secondary.source
+        )
+
+        subtitles = subtitles.filter { $0.id != left.id && $0.id != right.id }
+        subtitles.append(merged)
+        subtitles = SubtitleTimelineRows.renumber(subtitles)
+        selectedSubtitleID = merged.id
+        registerSubtitleEdit(before: before)
+        statusMessage = AppUIStrings.subtitleSegmentsMergedMessage
+        var fields: [String: AutomationLogValue] = [
+            "left_segment_id": .string(leftSegmentID.uuidString),
+            "right_segment_id": .string(rightSegmentID.uuidString),
+            "merged_segment_id": .string(merged.id.uuidString),
+            "status": .string("ok")
+        ]
+        if let proposal {
+            fields["target"] = .string(proposal.target.rawValue)
+            fields["dragged_segment_id"] = .string(proposal.draggedSegmentID.uuidString)
+            fields["covered_segment_id"] = .string(proposal.deleteSegmentID.uuidString)
+            fields["proposed_start_frame"] = .int(proposal.proposedStartFrame)
+            fields["proposed_end_frame"] = .int(proposal.proposedEndFrame)
+            fields["presentation"] = .string(proposal.presentation.rawValue)
+        }
+        logAutomation(
+            "subtitle_segments_merged",
+            fields: fields
+        )
+    }
+
+    func deleteCoveredSubtitleSegment(_ proposal: SubtitleSegmentMergeProposal) {
+        guard proposal.allowsOverwrite else { return }
+        let before = subtitles
+        if !proposal.previewSubtitles.isEmpty,
+           proposal.previewSubtitles.contains(where: { $0.id == proposal.keepSegmentID && !$0.isGap }) {
+            subtitles = SubtitleTimelineRows.renumber(proposal.previewSubtitles)
+        } else {
+            guard let keepIndex = subtitles.firstIndex(where: { $0.id == proposal.keepSegmentID && !$0.isGap }),
+                  subtitles.contains(where: { $0.id == proposal.deleteSegmentID && !$0.isGap }) else {
+                return
+            }
+
+            let fps = videoState.normalizedFPS
+            let keep = subtitles[keepIndex]
+            let retained = SubtitleSegment(
+                id: keep.id,
+                index: keep.index,
+                start: FrameClockSync.time(for: proposal.proposedStartFrame, fps: fps),
+                end: FrameClockSync.time(for: proposal.proposedEndFrame, fps: fps),
+                text: keep.text,
+                speaker: keep.speaker,
+                isGap: false,
+                source: keep.source
+            )
+            subtitles = subtitles.filter { $0.id != proposal.deleteSegmentID && $0.id != keep.id }
+            subtitles.append(retained)
+            subtitles = SubtitleTimelineRows.renumber(subtitles)
+        }
+
+        selectedSubtitleID = proposal.keepSegmentID
+        registerSubtitleEdit(before: before)
+        statusMessage = AppUIStrings.subtitleSegmentOverwriteAppliedMessage
+        logAutomation(
+            "subtitle_segment_overwrite_applied",
+            fields: [
+                "keep_segment_id": .string(proposal.keepSegmentID.uuidString),
+                "deleted_segment_id": .string(proposal.deleteSegmentID.uuidString),
+                "deleted_segment_count": .int(proposal.coveredSegmentIDs.count),
+                "selection_count": .int(proposal.selectionCount),
+                "target": .string(proposal.target.rawValue),
+                "presentation": .string(proposal.presentation.rawValue),
+                "status": .string("ok")
+            ]
+        )
+    }
+
+    func deleteSubtitleMergeProposal(_ proposal: SubtitleSegmentMergeProposal) {
+        guard proposal.allowsDelete else { return }
+        let targetID = proposal.deleteSegmentID
+        guard targetID != proposal.keepSegmentID else { return }
+        guard subtitles.contains(where: { $0.id == targetID && !$0.isGap }) else { return }
+
+        let before = subtitles
+        subtitles.removeAll { $0.id == targetID }
+        subtitles = SubtitleTimelineRows.renumber(subtitles)
+        if let selectedSubtitleID, selectedSubtitleID == targetID {
+            self.selectedSubtitleID = nil
+        }
+        registerSubtitleEdit(before: before)
+        statusMessage = AppUIStrings.subtitleSelectionDeletedMessage
+        logAutomation(
+            "subtitle_merge_proposal_deleted",
+            fields: [
+                "deleted_segment_id": .string(targetID.uuidString),
+                "selection_count": .int(proposal.selectionCount),
+                "target": .string(proposal.target.rawValue),
+                "presentation": .string(proposal.presentation.rawValue),
+                "status": .string("ok")
+            ]
+        )
+    }
+
+    func mergeSubtitleSelection(_ selection: SubtitleSegmentSelectionActionState) {
+        let ordered = orderedRealSubtitleSelection(for: selection)
+        guard ordered.count >= 2 else { return }
+
+        let before = subtitles
+        let anchor = ordered.first(where: { $0.id == selection.anchorSegmentID }) ?? ordered[0]
+        let fallback = ordered.first(where: { $0.id != anchor.id })
+        let fps = videoState.normalizedFPS
+        let mergedText = normalizedMergeText(ordered.map(\.text))
+        let merged = SubtitleSegment(
+            id: anchor.id,
+            index: anchor.index,
+            start: FrameClockSync.time(for: selection.startFrame, fps: fps),
+            end: FrameClockSync.time(for: selection.endFrame, fps: fps),
+            text: mergedText.isEmpty ? anchor.text : mergedText,
+            speaker: anchor.speaker ?? fallback?.speaker,
+            isGap: false,
+            source: anchor.source ?? fallback?.source
+        )
+
+        let selectedIDs = Set(selection.selectedSegmentIDs)
+        subtitles = subtitles.filter { !selectedIDs.contains($0.id) }
+        subtitles.append(merged)
+        subtitles = SubtitleTimelineRows.renumber(subtitles)
+        selectedSubtitleID = merged.id
+        registerSubtitleEdit(before: before)
+        statusMessage = AppUIStrings.subtitleSegmentsMergedMessage
+        logAutomation(
+            "subtitle_segments_merged",
+            fields: [
+                "merged_segment_id": .string(merged.id.uuidString),
+                "anchor_segment_id": .string(selection.anchorSegmentID.uuidString),
+                "selection_count": .int(selection.selectionCount),
+                "target_segment_id": .string(selection.targetSegmentID?.uuidString ?? ""),
+                "presentation": .string("segmentLongPressSelection"),
+                "status": .string("ok")
+            ]
+        )
+    }
+
+    func overwriteSubtitleSelection(_ selection: SubtitleSegmentSelectionActionState) {
+        let ordered = orderedRealSubtitleSelection(for: selection)
+        guard ordered.count >= 2 else { return }
+        guard let anchor = ordered.first(where: { $0.id == selection.anchorSegmentID }) ?? ordered.first else {
+            return
+        }
+
+        let before = subtitles
+        let fps = videoState.normalizedFPS
+        let retained = SubtitleSegment(
+            id: anchor.id,
+            index: anchor.index,
+            start: FrameClockSync.time(for: selection.startFrame, fps: fps),
+            end: FrameClockSync.time(for: selection.endFrame, fps: fps),
+            text: anchor.text,
+            speaker: anchor.speaker,
+            isGap: false,
+            source: anchor.source
+        )
+
+        let selectedIDs = Set(selection.selectedSegmentIDs)
+        subtitles = subtitles.filter { !selectedIDs.contains($0.id) }
+        subtitles.append(retained)
+        subtitles = SubtitleTimelineRows.renumber(subtitles)
+        selectedSubtitleID = retained.id
+        registerSubtitleEdit(before: before)
+        statusMessage = AppUIStrings.subtitleSegmentOverwriteAppliedMessage
+        logAutomation(
+            "subtitle_segment_overwrite_applied",
+            fields: [
+                "keep_segment_id": .string(selection.anchorSegmentID.uuidString),
+                "deleted_segment_count": .int(max(0, selection.selectionCount - 1)),
+                "selection_count": .int(selection.selectionCount),
+                "presentation": .string("segmentLongPressSelection"),
+                "status": .string("ok")
+            ]
+        )
+    }
+
+    func deleteSubtitleSelection(_ selection: SubtitleSegmentSelectionActionState) {
+        let selectedIDs = Set(selection.selectedSegmentIDs)
+        guard !selectedIDs.isEmpty else { return }
+        let realSelectionCount = subtitles.filter { selectedIDs.contains($0.id) && !$0.isGap }.count
+        guard realSelectionCount > 0 else { return }
+
+        let before = subtitles
+        subtitles.removeAll { selectedIDs.contains($0.id) }
+        subtitles = SubtitleTimelineRows.renumber(subtitles)
+        if let selectedSubtitleID, selectedIDs.contains(selectedSubtitleID) {
+            self.selectedSubtitleID = nil
+        }
+        registerSubtitleEdit(before: before)
+        statusMessage = AppUIStrings.subtitleSelectionDeletedMessage
+        logAutomation(
+            "subtitle_selection_deleted",
+            fields: [
+                "selection_count": .int(realSelectionCount),
+                "status": .string("ok")
+            ]
+        )
+    }
+
+    func adjustSubtitleBoundary(segmentID: UUID, edge: SubtitleBoundaryEdge, targetFrame: Int) {
+        let before = subtitles
+        let rows = adjustedSubtitleRows(from: before, segmentID: segmentID, edge: edge, targetFrame: targetFrame)
+        guard rows != before else { return }
+        subtitles = rows
+        selectedSubtitleID = segmentID
+        registerSubtitleEdit(before: before)
+        statusMessage = AppUIStrings.segmentBoundaryAdjustedMessage
+        logAutomation(
+            "subtitle_boundary_adjusted",
+            fields: [
+                "segment_id": .string(segmentID.uuidString),
+                "edge": .string(edge.rawValue),
+                "target_frame": .int(targetFrame),
+                "status": .string("ok")
+            ]
+        )
+    }
+
+    private func subtitleBoundaryDragSource(segmentID: UUID, edge: SubtitleBoundaryEdge) -> [SubtitleSegment] {
+        subtitleBoundaryDragSource(segmentID: segmentID, edge: edge, behavior: .pairedBoundary)
+    }
+
+    private func subtitleBoundaryDragSource(
+        segmentID: UUID,
+        edge: SubtitleBoundaryEdge,
+        behavior: SubtitleBoundaryDragBehavior
+    ) -> [SubtitleSegment] {
+        if let session = subtitleBoundaryDragSession,
+           session.segmentID == segmentID,
+           session.edge == edge,
+           session.behavior == behavior {
+            return session.originalSubtitles
+        }
+        let source = subtitles
+        let dragContext = SubtitleBoundaryAdjustment.dragContext(
+            from: source,
+            fps: videoState.normalizedFPS,
+            totalFrames: videoState.totalFrames
+        )
+        subtitleBoundaryDragSession = SubtitleBoundaryDragSession(
+            segmentID: segmentID,
+            edge: edge,
+            behavior: behavior,
+            originalSubtitles: source,
+            dragContext: dragContext
+        )
+        return source
+    }
+
+    private func adjustedSubtitleRows(
+        from source: [SubtitleSegment],
+        segmentID: UUID,
+        edge: SubtitleBoundaryEdge,
+        behavior: SubtitleBoundaryDragBehavior = .pairedBoundary,
+        targetFrame: Int
+    ) -> [SubtitleSegment] {
+        SubtitleBoundaryAdjustment.adjustedRows(
+            from: source,
+            segmentID: segmentID,
+            edge: edge,
+            targetFrame: targetFrame,
+            fps: videoState.normalizedFPS,
+            totalFrames: videoState.totalFrames,
+            behavior: behavior,
+            context: subtitleBoundaryDragSession?.dragContext
+        )
+    }
+
+    private func subtitleSegmentMoveSource(segmentID: UUID) -> [SubtitleSegment] {
+        if let session = subtitleSegmentMoveSession,
+           session.segmentID == segmentID {
+            return session.originalSubtitles
+        }
+        let source = subtitles
+        let moveContext = SubtitleBoundaryAdjustment.dragContext(
+            from: source,
+            fps: videoState.normalizedFPS,
+            totalFrames: videoState.totalFrames
+        )
+        subtitleSegmentMoveSession = SubtitleSegmentMoveSession(
+            segmentID: segmentID,
+            originalSubtitles: source,
+            moveContext: moveContext
+        )
+        return source
+    }
+
+    private func subtitleSelectionMoveSource(_ selection: SubtitleSegmentSelectionActionState) -> [SubtitleSegment] {
+        if let session = subtitleSelectionMoveSession,
+           session.selection.selectedSegmentIDs == selection.selectedSegmentIDs,
+           session.selection.anchorSegmentID == selection.anchorSegmentID {
+            return session.originalSubtitles
+        }
+        let source = subtitles
+        let moveContext = SubtitleBoundaryAdjustment.dragContext(
+            from: source,
+            fps: videoState.normalizedFPS,
+            totalFrames: videoState.totalFrames
+        )
+        subtitleSelectionMoveSession = SubtitleSelectionMoveSession(
+            selection: selection,
+            originalSubtitles: source,
+            moveContext: moveContext
+        )
+        return source
+    }
+
+    private func movedSubtitleRows(
+        from source: [SubtitleSegment],
+        segmentID: UUID,
+        targetStartFrame: Int
+    ) -> [SubtitleSegment] {
+        SubtitleBoundaryAdjustment.movedRows(
+            from: source,
+            segmentID: segmentID,
+            targetStartFrame: targetStartFrame,
+            fps: videoState.normalizedFPS,
+            totalFrames: videoState.totalFrames,
+            context: subtitleSegmentMoveSession?.moveContext
+        )
+    }
+
+    private func movedSubtitleSelectionRows(
+        from source: [SubtitleSegment],
+        selection: SubtitleSegmentSelectionActionState,
+        targetStartFrame: Int
+    ) -> [SubtitleSegment] {
+        SubtitleBoundaryAdjustment.movedSelectionRows(
+            from: source,
+            selection: selection,
+            targetStartFrame: targetStartFrame,
+            fps: videoState.normalizedFPS,
+            totalFrames: videoState.totalFrames,
+            context: subtitleSelectionMoveSession?.moveContext
+        )
+    }
+
+    func undoSubtitleEdit() {
+        guard let previousSubtitles = subtitleEditHistory.undo(current: subtitles) else {
+            canUndoSubtitleEdit = false
+            canRedoSubtitleEdit = subtitleEditHistory.canRedo
+            statusMessage = AppUIStrings.subtitleUndoUnavailableMessage
+            logAutomation("subtitle_edit_undo_unavailable", fields: ["status": .string("empty")])
+            return
+        }
+
+        subtitles = previousSubtitles
+        canUndoSubtitleEdit = subtitleEditHistory.canUndo
+        canRedoSubtitleEdit = subtitleEditHistory.canRedo
+        refreshSubtitleUnsavedChanges()
+        statusMessage = AppUIStrings.subtitleUndoAppliedMessage
+        logAutomation(
+            "subtitle_edit_undone",
+            fields: [
+                "segment_count": .int(subtitles.count),
+                "remaining_undo_count": .int(subtitleEditHistory.undoSnapshots.count),
+                "remaining_redo_count": .int(subtitleEditHistory.redoSnapshots.count),
+                "status": .string("ok")
+            ]
+        )
+    }
+
+    func redoSubtitleEdit() {
+        guard let nextSubtitles = subtitleEditHistory.redo(current: subtitles) else {
+            canUndoSubtitleEdit = subtitleEditHistory.canUndo
+            canRedoSubtitleEdit = false
+            statusMessage = AppUIStrings.subtitleRedoUnavailableMessage
+            logAutomation("subtitle_edit_redo_unavailable", fields: ["status": .string("empty")])
+            return
+        }
+
+        subtitles = nextSubtitles
+        canUndoSubtitleEdit = subtitleEditHistory.canUndo
+        canRedoSubtitleEdit = subtitleEditHistory.canRedo
+        refreshSubtitleUnsavedChanges()
+        statusMessage = AppUIStrings.subtitleRedoAppliedMessage
+        logAutomation(
+            "subtitle_edit_redone",
+            fields: [
+                "segment_count": .int(subtitles.count),
+                "remaining_undo_count": .int(subtitleEditHistory.undoSnapshots.count),
+                "remaining_redo_count": .int(subtitleEditHistory.redoSnapshots.count),
+                "status": .string("ok")
+            ]
+        )
+    }
+
+    func requestSRTExport() {
+        let adDecision = srtExportAdDecision
+        let adRequest = AdMobAdUnitCatalog.request(for: adDecision, context: "srt_export")
+        let currentFilename = activeSRTSaveFilename
+        let saveAsFilename = SRTExport.nextSaveAsFilename(for: activeSRTSaveURL)
+        let voiceScriptExportItems = voiceScriptState.recordingExportItems(
+            for: subtitles,
+            baseName: voiceScriptSaveBaseName
+        )
+        srtExportStatusBeforeRequest = statusMessage
+        pendingSRTSaveAction = nil
+        logAutomation(
+            "srt_export_requested",
+            fields: [
+                "subtitle_count": .int(subtitles.count),
+                "ad_placement": .string(adDecision.placement.rawValue),
+                "purchase_state": .string(adDecision.purchaseState),
+                "ad_required": .bool(adDecision.shouldShowAd),
+                "ad_format": .string(adDecision.format.rawValue),
+                "required_watch_seconds": .int(adDecision.requiredWatchSeconds ?? 0),
+                "voice_script_recording_count": .int(voiceScriptExportItems.count),
+                "status": .string("ready")
+            ]
+        )
+        if !voiceScriptExportItems.isEmpty {
+            logAutomation(
+                "voice_script_export_plan_ready",
+                fields: [
+                    "recording_count": .int(voiceScriptExportItems.count),
+                    "base_name": .string(voiceScriptSaveBaseName),
+                    "first_output_filename": .string(voiceScriptExportItems.first?.outputFileName ?? ""),
+                    "last_output_filename": .string(voiceScriptExportItems.last?.outputFileName ?? ""),
+                    "status": .string("ok")
+                ]
+            )
+        }
+
+        pendingSRTExportAdRequest = adRequest
+        srtExportAdGatePresentation = ExportAdGatePresentation.presentation(
+            for: adRequest,
+            changedSubtitleCount: unsavedSubtitleChanges.changedSegmentCount,
+            textChangeCount: unsavedSubtitleChanges.textChangedIDs.count,
+            timingChangeCount: unsavedSubtitleChanges.timingChangedIDs.count,
+            currentFilename: currentFilename,
+            saveAsFilename: saveAsFilename
+        )
+        statusMessage = AppUIStrings.srtExportAdGateReadyMessage
+    }
+
+    func continueSRTExportAfterAdGate() {
+        continueSRTExport(afterChoosing: .save)
+    }
+
+    func continueSRTSaveAsAfterAdGate() {
+        continueSRTExport(afterChoosing: .saveAs)
+    }
+
+    private func continueSRTExport(afterChoosing action: SRTSaveAction) {
+        pendingSRTSaveAction = action
+        guard let adRequest = pendingSRTExportAdRequest else {
+            performConfirmedSRTSave(action)
+            return
+        }
+
+        if adRequest.adUnit?.provider == .placeholder {
+            let result = PlaceholderAdMobAdapter.immediateShowResult(for: adRequest)
+            handleSRTExportAdGateResult(result, request: adRequest)
+            return
+        }
+
+        let adMobAdServing = adMobAdServing
+        Task { [weak self] in
+            let result = await adMobAdServing.showAd(adRequest)
+            self?.handleSRTExportAdGateResult(result, request: adRequest)
+        }
+    }
+
+    func cancelSRTExportAdGate() {
+        pendingSRTSaveAction = nil
+        pendingSRTExportAdRequest = nil
+        srtExportAdGatePresentation = nil
+        if let previousStatus = srtExportStatusBeforeRequest {
+            statusMessage = previousStatus
+        } else {
+            statusMessage = AppUIStrings.srtExportAdGateCancelledMessage
+        }
+        srtExportStatusBeforeRequest = nil
+        logAutomation(
+            "srt_export_ad_gate_cancelled",
+            fields: [
+                "placement": .string(MonetizationAdPlacement.srtExport.rawValue),
+                "status": .string("cancelled")
+            ]
+        )
+    }
+
+    private func handleSRTExportAdGateResult(
+        _ result: AdMobAdapterResult,
+        request: AdMobAdapterRequest
+    ) {
+        logAdAdapterResult(result, request: request)
+        guard result.adAllowedToContinue else {
+            statusMessage = AppUIStrings.srtExportAdGateUnavailableMessage
+            pendingSRTSaveAction = nil
+            pendingSRTExportAdRequest = nil
+            srtExportAdGatePresentation = nil
+            srtExportStatusBeforeRequest = nil
+            return
+        }
+
+        statusMessage = AppUIStrings.srtExportAdGateCompletedMessage
+        pendingSRTExportAdRequest = nil
+        srtExportAdGatePresentation = nil
+        performConfirmedSRTSave(pendingSRTSaveAction ?? .save)
+    }
+
+    private func performConfirmedSRTSave(_ action: SRTSaveAction) {
+        switch action {
+        case .save:
+            if saveLoadedAISSProjectFinalTrackIfNeeded() {
+                return
+            }
+            if saveSelectedSRTIfNeeded() {
+                return
+            }
+            presentSRTExporter(
+                defaultFilename: SRTExport.defaultFilename(for: activeSRTSaveURL),
+                action: action
+            )
+        case .saveAs:
+            presentSRTExporter(
+                defaultFilename: SRTExport.nextSaveAsFilename(for: activeSRTSaveURL),
+                action: action
+            )
+        }
+    }
+
+    private func presentSRTExporter(defaultFilename: String, action: SRTSaveAction) {
+        pendingSRTSaveAction = action
+        srtExportFilename = defaultFilename
+        statusMessage = AppUIStrings.srtExportRequestedMessage
+        isSRTExportPresented = true
+    }
+
+    @discardableResult
+    func saveLoadedAISSProjectFinalTrackIfNeeded() -> Bool {
+        guard loadedAISSProjectURL != nil || projectEditableFinalTrackURL != nil else {
+            return false
+        }
+
+        let trackURL = projectEditableFinalTrackURL ?? selectedSrtURL
+        let didAccess = trackURL?.startAccessingSecurityScopedResource() ?? false
+        defer {
+            if didAccess {
+                trackURL?.stopAccessingSecurityScopedResource()
+            }
+        }
+
+        do {
+            let result = try AISSProjectFinalTrackSaver.saveFinalTrack(
+                subtitles: subtitles,
+                to: trackURL,
+                preserving: projectReferenceTracks
+            )
+            isSRTExportPresented = false
+            srtExportStatusBeforeRequest = nil
+            pendingSRTSaveAction = nil
+            resetSubtitleSaveBaseline()
+            statusMessage = AppUIStrings.projectFinalTrackSavedMessage(result.trackURL.lastPathComponent)
+            let saveAction = SRTSaveAction.save
+            logAutomation(
+                "aiss_project_final_srt_saved",
+                fields: [
+                    "project_filename": .string(loadedAISSProjectURL.map(AutomationLogger.pathTail) ?? ""),
+                    "filename": .string(AutomationLogger.pathTail(result.trackURL)),
+                    "subtitle_count": .int(result.subtitleCount),
+                    "reference_track_count": .int(result.referenceTrackCount),
+                    "save_action": .string(saveAction.rawValue),
+                    "status": .string("ok")
+                ]
+            )
+            exportVoiceScriptRecordingsIfNeeded(
+                afterSavingSRTTo: result.trackURL,
+                saveAction: saveAction,
+                saveMode: "project_final_track"
+            )
+        } catch {
+            isSRTExportPresented = false
+            srtExportStatusBeforeRequest = nil
+            pendingSRTSaveAction = nil
+            statusMessage = AppUIStrings.projectFinalTrackSaveFailed(error.localizedDescription)
+            logAutomation(
+                "aiss_project_final_srt_save_failed",
+                fields: [
+                    "project_filename": .string(loadedAISSProjectURL.map(AutomationLogger.pathTail) ?? ""),
+                    "filename": .string(trackURL.map(AutomationLogger.pathTail) ?? ""),
+                    "subtitle_count": .int(subtitles.count),
+                    "reference_track_count": .int(projectReferenceTracks.count),
+                    "save_action": .string(SRTSaveAction.save.rawValue),
+                    "status": .string("error"),
+                    "reason": .string(error.localizedDescription)
+                ]
+            )
+        }
+        return true
+    }
+
+    @discardableResult
+    private func saveSelectedSRTIfNeeded() -> Bool {
+        guard loadedAISSProjectURL == nil,
+              projectEditableFinalTrackURL == nil,
+              let selectedSrtURL else {
+            return false
+        }
+
+        let didAccess = selectedSrtURL.startAccessingSecurityScopedResource()
+        defer {
+            if didAccess {
+                selectedSrtURL.stopAccessingSecurityScopedResource()
+            }
+        }
+
+        do {
+            try srtExportDocument.content.write(to: selectedSrtURL, atomically: true, encoding: .utf8)
+            isSRTExportPresented = false
+            completeSRTSaveSuccess(to: selectedSrtURL, mode: "direct")
+        } catch {
+            isSRTExportPresented = false
+            completeSRTSaveFailure(error, mode: "direct")
+        }
+        return true
+    }
+
+    private func completeSRTSaveSuccess(to url: URL, mode: String) {
+        let saveAction = pendingSRTSaveAction ?? .save
+        statusMessage = AppUIStrings.srtExportCompletedMessage(url.lastPathComponent)
+        srtExportStatusBeforeRequest = nil
+        pendingSRTSaveAction = nil
+        resetSubtitleSaveBaseline()
+        logAutomation(
+            "srt_export_completed",
+            fields: [
+                "filename": .string(AutomationLogger.pathTail(url)),
+                "subtitle_count": .int(subtitles.count),
+                "save_action": .string(saveAction.rawValue),
+                "save_mode": .string(mode),
+                "status": .string("ok")
+            ]
+        )
+        exportVoiceScriptRecordingsIfNeeded(
+            afterSavingSRTTo: url,
+            saveAction: saveAction,
+            saveMode: mode
+        )
+    }
+
+    private func exportVoiceScriptRecordingsIfNeeded(
+        afterSavingSRTTo srtURL: URL,
+        saveAction: SRTSaveAction,
+        saveMode: String
+    ) {
+        let plannedItems = voiceScriptState.recordingExportItems(
+            for: subtitles,
+            baseName: voiceScriptSaveBaseName
+        )
+        guard !plannedItems.isEmpty else { return }
+
+        let parentDirectoryURL = srtURL.deletingLastPathComponent()
+        let state = voiceScriptState
+        let currentSubtitles = subtitles
+        let baseName = voiceScriptSaveBaseName
+        let recordedPlannedCount = plannedItems.count
+        let saveActionValue = saveAction.rawValue
+        let saveModeValue = saveMode
+        let shouldLog = !previewMode
+        let logger = automationLogger
+
+        Task.detached(priority: .utility) {
+            do {
+                let result = try await state.exportRecordings(
+                    for: currentSubtitles,
+                    baseName: baseName,
+                    to: parentDirectoryURL
+                )
+                await MainActor.run {
+                    if shouldLog {
+                        logger(
+                            "voice_script_recordings_exported",
+                            [
+                                "save_action": .string(saveActionValue),
+                                "save_mode": .string(saveModeValue),
+                                "recording_count": .int(result.files.count),
+                                "skipped_missing_file_count": .int(result.skippedMissingFileCount),
+                                "output_directory": .string(AutomationLogger.pathTail(result.outputDirectoryURL)),
+                                "first_output_filename": .string(result.files.first?.outputURL.lastPathComponent ?? ""),
+                                "last_output_filename": .string(result.files.last?.outputURL.lastPathComponent ?? ""),
+                                "mixdown_output_filename": .string(result.mixdownOutputURL?.lastPathComponent ?? ""),
+                                "mixdown_exported": .bool(result.mixdownOutputURL != nil),
+                                "status": .string("ok")
+                            ]
+                        )
+                    }
+                }
+            } catch VoiceScriptRecordingExportError.noRecordings {
+                await MainActor.run {
+                    if shouldLog {
+                        logger(
+                            "voice_script_recordings_export_skipped",
+                            [
+                                "save_action": .string(saveActionValue),
+                                "save_mode": .string(saveModeValue),
+                                "reason": .string("no_recordings"),
+                                "status": .string("skipped")
+                            ]
+                        )
+                    }
+                }
+            } catch VoiceScriptRecordingExportError.emptyExport {
+                await MainActor.run {
+                    if shouldLog {
+                        logger(
+                            "voice_script_recordings_export_skipped",
+                            [
+                                "save_action": .string(saveActionValue),
+                                "save_mode": .string(saveModeValue),
+                                "planned_count": .int(recordedPlannedCount),
+                                "reason": .string("all_missing_temp_files"),
+                                "status": .string("skipped")
+                            ]
+                        )
+                    }
+                }
+            } catch {
+                await MainActor.run {
+                    if shouldLog {
+                        logger(
+                            "voice_script_recordings_export_failed",
+                            [
+                                "save_action": .string(saveActionValue),
+                                "save_mode": .string(saveModeValue),
+                                "planned_count": .int(recordedPlannedCount),
+                                "reason": .string(error.localizedDescription),
+                                "status": .string("error")
+                            ]
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    private func completeSRTSaveFailure(_ error: Error, mode: String) {
+        let saveAction = pendingSRTSaveAction?.rawValue ?? SRTSaveAction.save.rawValue
+        let nsError = error as NSError
+        if nsError.domain == NSCocoaErrorDomain, nsError.code == CocoaError.userCancelled.rawValue {
+            if let previousStatus = srtExportStatusBeforeRequest {
+                statusMessage = previousStatus
+            }
+            srtExportStatusBeforeRequest = nil
+            pendingSRTSaveAction = nil
+            logAutomation(
+                "srt_export_cancelled",
+                fields: [
+                    "subtitle_count": .int(subtitles.count),
+                    "save_action": .string(saveAction),
+                    "save_mode": .string(mode),
+                    "status": .string("cancelled")
+                ]
+            )
+            return
+        }
+
+        srtExportStatusBeforeRequest = nil
+        pendingSRTSaveAction = nil
+        statusMessage = AppUIStrings.srtExportFailed(error.localizedDescription)
+        logAutomation(
+            "srt_export_failed",
+            fields: [
+                "subtitle_count": .int(subtitles.count),
+                "save_action": .string(saveAction),
+                "save_mode": .string(mode),
+                "status": .string("error"),
+                "reason": .string(error.localizedDescription)
+            ]
+        )
+    }
+
+    private func logAdAdapterResult(_ result: AdMobAdapterResult, request: AdMobAdapterRequest) {
+        logAutomation(
+            "ad_adapter_result",
+            fields: [
+                "provider": .string(result.provider.rawValue),
+                "placement": .string(result.placement.rawValue),
+                "ad_format": .string(result.format.rawValue),
+                "ad_unit_id": .string(result.adUnitID),
+                "status": .string(result.status.rawValue),
+                "required_watch_seconds": .int(result.requiredWatchSeconds ?? 0),
+                "purchase_state": .string(request.purchaseState),
+                "context": .string(request.context)
+            ]
+        )
+    }
+
+    func updateMonetizationState(_ newState: MonetizationState) {
+        guard monetizationState != newState else { return }
+        monetizationState = newState
+        let adDecision = srtExportAdDecision
+        logAutomation(
+            "purchase_state_changed",
+            fields: [
+                "entitlement": .string(MonetizationEntitlement.removeAds.rawValue),
+                "state": .string(newState.removeAdsStatus.rawValue),
+                "source": .string(newState.source.rawValue),
+                "purchase_state": .string(newState.purchaseStateForLogging),
+                "ads_removed": .bool(newState.removesAds),
+                "srt_export_ad_required": .bool(adDecision.shouldShowAd),
+                "srt_export_ad_format": .string(adDecision.format.rawValue),
+                "status": .string("ok")
+            ]
+        )
+    }
+
+    func applyRemoveAdsStoreKitResult(
+        _ result: RemoveAdsStoreKitResult,
+        context: String = "manual",
+        updatesStatusMessage: Bool = true
+    ) {
+        if updatesStatusMessage || shouldShowPassiveRemoveAdsStatus(for: result) {
+            statusMessage = removeAdsStatusMessage(for: result)
+        }
+        if monetizationState != result.monetizationState {
+            updateMonetizationState(result.monetizationState)
+        }
+
+        let adDecision = srtExportAdDecision
+        logAutomation(
+            "remove_ads_storekit_result",
+            fields: [
+                "product_id": .string(result.productID),
+                "status": .string(result.status.rawValue),
+                "context": .string(context),
+                "message": .string(result.message),
+                "entitlement": .string(MonetizationEntitlement.removeAds.rawValue),
+                "entitlement_state": .string(result.monetizationState.removeAdsStatus.rawValue),
+                "source": .string(result.monetizationState.source.rawValue),
+                "purchase_state": .string(result.monetizationState.purchaseStateForLogging),
+                "ads_removed": .bool(result.monetizationState.removesAds),
+                "srt_export_ad_required": .bool(adDecision.shouldShowAd),
+                "srt_export_ad_format": .string(adDecision.format.rawValue)
+            ]
+        )
+    }
+
+    private func startRemoveAdsTransactionUpdatesIfNeeded() {
+        guard !previewMode, !didStartRemoveAdsTransactionUpdates else { return }
+        didStartRemoveAdsTransactionUpdates = true
+        logAutomation(
+            "remove_ads_transaction_updates_started",
+            fields: [
+                "product_id": .string(RemoveAdsStoreKitProduct.productID),
+                "entitlement": .string(MonetizationEntitlement.removeAds.rawValue),
+                "status": .string("listening")
+            ]
+        )
+
+        let updates = removeAdsTransactionUpdates
+        removeAdsTransactionUpdatesTask = Task { [weak self] in
+            for await result in updates() {
+                self?.applyRemoveAdsStoreKitResult(
+                    result,
+                    context: "transaction_update",
+                    updatesStatusMessage: false
+                )
+            }
+        }
+    }
+
+    private func restoreRemoveAdsEntitlementIfNeeded() {
+        guard !previewMode, !didRequestRemoveAdsEntitlementRestore else { return }
+        didRequestRemoveAdsEntitlementRestore = true
+        logAutomation(
+            "remove_ads_entitlement_restore_started",
+            fields: [
+                "product_id": .string(RemoveAdsStoreKitProduct.productID),
+                "entitlement": .string(MonetizationEntitlement.removeAds.rawValue),
+                "context": .string("launch"),
+                "status": .string("started")
+            ]
+        )
+
+        let restoreTask = removeAdsEntitlementRestorer()
+        removeAdsEntitlementRestoreTask = Task { [weak self] in
+            let result = await restoreTask.value
+            self?.applyRemoveAdsStoreKitResult(
+                result,
+                context: "launch",
+                updatesStatusMessage: false
+            )
+        }
+    }
+
+    private func shouldShowPassiveRemoveAdsStatus(for result: RemoveAdsStoreKitResult) -> Bool {
+        switch result.status {
+        case .purchased, .restored, .revoked:
+            return true
+        case .productLoaded, .productUnavailable, .notPurchased, .pending, .userCancelled, .unverified, .failed:
+            return false
+        }
+    }
+
+    private func removeAdsStatusMessage(for result: RemoveAdsStoreKitResult) -> String {
+        switch result.status {
+        case .purchased, .restored:
+            return AppUIStrings.removeAdsPurchaseActiveMessage
+        case .pending:
+            return AppUIStrings.removeAdsPurchasePendingMessage
+        case .userCancelled:
+            return AppUIStrings.removeAdsPurchaseCancelledMessage
+        case .notPurchased:
+            return AppUIStrings.removeAdsPurchaseNotFoundMessage
+        case .revoked:
+            return AppUIStrings.removeAdsPurchaseRevokedMessage
+        case .productLoaded:
+            return AppUIStrings.purchaseStateRemoveAdsTitle
+        case .productUnavailable:
+            return AppUIStrings.removeAdsProductUnavailableMessage
+        case .unverified, .failed:
+            return AppUIStrings.removeAdsPurchaseFailedMessage
+        }
+    }
+
+    func openHelp(topicID: String = "quick-start") {
+        statusMessage = AppUIStrings.helpOpenedMessage
+        logAutomation(
+            "help_opened",
+            fields: [
+                "screen": .string("help"),
+                "topic": .string(topicID),
+                "topic_count": .int(HelpContent.topics.count),
+                "status": .string("ok")
+            ]
+        )
+    }
+
+    func applySubtitleStyleSettings(_ settings: SubtitleStyleSettings) {
+        let normalized = settings.normalized
+        subtitleStyleSettings = normalized
+        statusMessage = AppUIStrings.subtitleStyleAppliedMessage
+        logAutomation(
+            "subtitle_style_updated",
+            fields: [
+                "font_family": .string(normalized.fontFamily),
+                "font_size": .int(normalized.fontSize),
+                "alignment": .string(normalized.alignment.rawValue),
+                "line_spacing": .int(normalized.lineSpacing),
+                "vertical_offset": .int(normalized.verticalOffset),
+                "bold": .bool(normalized.isBold),
+                "text_color": .string(normalized.textColorHex),
+                "border_color": .string(normalized.borderColorHex),
+                "border_width": .int(normalized.borderWidth),
+                "shadow_enabled": .bool(normalized.isShadowEnabled),
+                "background_enabled": .bool(normalized.isBackgroundEnabled),
+                "background_color": .string(normalized.backgroundColorHex),
+                "background_opacity": .int(normalized.backgroundOpacityPercent),
+                "background_radius": .int(normalized.backgroundCornerRadius),
+                "background_margin": .int(normalized.backgroundMargin),
+                "background_width": .int(normalized.backgroundWidth),
+                "status": .string("ok")
+            ]
+        )
+    }
+
+    func applyEditorInterfaceSettings(_ settings: EditorInterfaceSettings) {
+        let normalized = settings.normalized
+        guard editorInterfaceSettings != normalized else { return }
+        editorInterfaceSettings = normalized
+        editorInterfaceSettingsStore.save(normalized)
+        statusMessage = AppUIStrings.settingsAppliedMessage
+        logAutomation(
+            "editor_settings_updated",
+            fields: [
+                "invert_trackpad_direction": .bool(normalized.invertsTrackpadDirection),
+                "white_mode_enabled": .bool(normalized.whiteModeEnabled),
+                "text_size_step": .int(normalized.textSizeStep),
+                "text_scale_factor": .double(Double(normalized.textScaleFactor)),
+                "recording_quality": .string(normalized.recordingQuality.rawValue),
+                "recording_format": .string(normalized.recordingFormat.rawValue),
+                "silence_removal_threshold_sec": .double(normalized.silenceRemovalThreshold),
+                "status": .string("ok")
+            ]
+        )
+    }
+
+    func handleExitRequest() {
+        handleExitRequest(appExitRequester: SystemAppExitRequester())
+    }
+
+    func handleExitRequest(appExitRequester: AppExitRequesting) {
+        if isHomeScreen {
+            logAutomation("home_exit_requested", fields: ["status": .string("requested")])
+            appExitRequester.requestAppExit()
+            return
+        }
+
+        exitEditorSession()
+    }
+
+    private static func initialEditorInterfaceSettings(
+        using store: EditorInterfaceSettingsStore
+    ) -> EditorInterfaceSettings {
+        if let forced = forcedEditorInterfaceSettingsFromEnvironment() {
+            return forced
+        }
+        if ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil {
+            return EditorInterfaceSettings()
+        }
+        return store.load()
+    }
+
+    private static func forcedEditorInterfaceSettingsFromEnvironment() -> EditorInterfaceSettings? {
+        guard let json = ProcessInfo.processInfo.environment["AISS_FORCE_EDITOR_INTERFACE_SETTINGS_JSON"],
+              let data = json.data(using: .utf8),
+              let decoded = try? JSONDecoder().decode(EditorInterfaceSettings.self, from: data) else {
+            return nil
+        }
+        return decoded.normalized
+    }
+
+    func exitEditorSession() {
+        cancelWaveformLoad(resetState: true)
+        playbackController.clear()
+        clearActiveImportSecurityScopes()
+        selectedVideoURL?.stopAccessingSecurityScopedResource()
+        selectedSrtURL?.stopAccessingSecurityScopedResource()
+        selectedVideoURL = nil
+        selectedPhotoLibraryVideoIdentifier = nil
+        selectedSrtURL = nil
+        player = nil
+        subtitles = []
+        projectReferenceTracks = []
+        loadedAISSProjectURL = nil
+        projectEditableFinalTrackURL = nil
+        selectedSubtitleID = nil
+        waveformPeaks = []
+        waveformCache = .empty
+        videoState = .empty
+        lastPlaybackActiveSubtitleID = nil
+        metadataRequestID = UUID()
+        waveformRequestID = UUID()
+        isFilePickerPresented = false
+        isSRTExportPresented = false
+        srtExportFilename = SRTExport.defaultFilename(for: nil)
+        srtExportAdGatePresentation = nil
+        pendingSRTSaveAction = nil
+        pendingSRTExportAdRequest = nil
+        srtExportStatusBeforeRequest = nil
+        subtitleBoundaryDragSession = nil
+        subtitleSegmentMoveSession = nil
+        subtitleSelectionMoveSession = nil
+        setPlaybackActive(false)
+        resetSubtitleEditHistory()
+        resetSubtitleSaveBaseline()
+        cancelVoiceScriptNoSpeechAutoStop()
+        voiceInputSpeechSessionStartUptime = nil
+        voiceInputSpeechLastTranscriptUptime = nil
+        voiceScriptState = VoiceScriptAuthoringState()
+        selectedSubtitleLoopSegmentID = nil
+        selectedSubtitleLoopTimeRange = nil
+        isSelectedSubtitleLoopPlaybackActive = false
+        statusMessage = AppUIStrings.editorExitedMessage
+        logAutomation("editor_session_exited", fields: ["status": .string("ok")])
+    }
+
+    func handleSRTExportCompletion(_ result: Result<URL, Error>) {
+        switch result {
+        case .success(let url):
+            completeSRTSaveSuccess(to: url, mode: "file_exporter")
+        case .failure(let error):
+            completeSRTSaveFailure(error, mode: "file_exporter")
+        }
+    }
+
+    func togglePlayback() {
+        guard player != nil else { return }
+        if isPlaying {
+            playbackController.pause()
+        } else {
+            selectedSubtitleID = nil
+            playbackController.play()
+        }
+        setPlaybackActive(playbackController.isPlaying)
+        logAutomation("video_playback_toggled", fields: ["is_playing": .bool(isPlaying)])
+    }
+
+    func toggleSelectedSubtitleLoopPlayback() {
+        guard player != nil else { return }
+        guard let segment = selectedSubtitleLoopTargetSegment else {
+            statusMessage = AppUIStrings.timelineTrackpadSegmentLoopUnavailableMessage
+            logAutomation(
+                "selected_subtitle_loop_toggled",
+                fields: [
+                    "status": .string("unavailable"),
+                    "reason": .string("no_selected_subtitle")
+                ]
+            )
+            return
+        }
+
+        if isSelectedSubtitleLoopPlaybackActive,
+           selectedSubtitleLoopSegmentID == segment.id {
+            clearSelectedSubtitleLoopPlayback(pausePlayback: true, logReason: "manual_stop")
+            return
+        }
+
+        selectedSubtitleID = segment.id
+        selectedSubtitleLoopSegmentID = segment.id
+        selectedSubtitleLoopTimeRange = segment.start...segment.end
+        isSelectedSubtitleLoopPlaybackActive = true
+        seek(
+            toFrame: FrameClockSync.frame(for: segment.start, fps: videoState.fps),
+            exact: true,
+            clearsSelection: false
+        )
+        playbackController.play()
+        setPlaybackActive(playbackController.isPlaying)
+        statusMessage = AppUIStrings.timelineTrackpadSegmentLoopStartedMessage
+        logAutomation(
+            "selected_subtitle_loop_toggled",
+            fields: [
+                "status": .string("started"),
+                "segment_id": .string(segment.id.uuidString),
+                "index": .int(segment.index),
+                "start_sec": .double(segment.start),
+                "end_sec": .double(segment.end)
+            ]
+        )
+    }
+
+    func pausePlaybackForTimelineInteraction() {
+        guard isPlaying else { return }
+        playbackController.pause()
+        setPlaybackActive(playbackController.isPlaying)
+        logAutomation(
+            "video_playback_paused_for_timeline_interaction",
+            fields: ["display_fps": .int(PlaybackRefreshClock.supportedDisplayFPS())]
+        )
+    }
+
+    func seekZero() {
+        seek(to: 0, exact: true)
+        logAutomation("video_seek_zero", fields: ["target_sec": .double(0)])
+    }
+
+    func scrubWaveform(toFrame frame: Int, finished: Bool, timelineIsExpanded: Bool = false) {
+        guard videoState.totalFrames > 0 else { return }
+        let targetFrame = FrameClockSync.clampedFrame(frame, totalFrames: videoState.totalFrames)
+        guard targetFrame != videoState.currentFrame || finished else { return }
+        selectedSubtitleID = nil
+        previewTimelinePosition(toFrame: targetFrame)
+        let now = ProcessInfo.processInfo.systemUptime
+        let interval = timelineIsExpanded
+            ? TimelineScrubSeekPerformancePolicy.minimumPreviewInterval(
+                videoDuration: videoState.durationFrameTime,
+                isTimelineExpanded: timelineIsExpanded
+            )
+            : 0
+        guard waveformSeekCoalescer.shouldSeek(
+            frame: targetFrame,
+            finished: finished,
+            now: now,
+            minimumPreviewInterval: interval
+        ) else {
+            return
+        }
+        seek(toFrame: targetFrame, exact: finished)
+        if finished {
+            logAutomation(
+                "timeline_waveform_scrubbed",
+                fields: ["target_frame": .int(targetFrame)]
+            )
+        }
+    }
+
+    func focusTimelineNavigation(atFrame frame: Int) {
+        guard videoState.totalFrames > 0 else { return }
+        let targetFrame = FrameClockSync.clampedFrame(frame, totalFrames: videoState.totalFrames)
+        guard let focusedSubtitleID = SubtitleTimelineNavigationFocus.focusedSubtitleID(
+            in: subtitles,
+            frame: targetFrame,
+            fps: videoState.normalizedFPS
+        ) else {
+            selectedSubtitleID = nil
+            return
+        }
+
+        guard let focusedSubtitle = subtitles.first(where: { $0.id == focusedSubtitleID && !$0.isGap }) else {
+            selectedSubtitleID = focusedSubtitleID
+            return
+        }
+
+        let segmentStartFrame = FrameClockSync.segmentFrameRange(
+            for: focusedSubtitle,
+            fps: videoState.normalizedFPS
+        ).lowerBound
+
+        if selectedSubtitleID != focusedSubtitleID || videoState.currentFrame != segmentStartFrame {
+            selectSubtitleAndSyncPlayback(focusedSubtitleID)
+            return
+        }
+
+        selectedSubtitleID = focusedSubtitleID
+    }
+
+    func scrubTimelineNavigation(toFrame frame: Int, finished: Bool, timelineIsExpanded: Bool = false) {
+        guard videoState.totalFrames > 0 else { return }
+        let targetFrame = FrameClockSync.clampedFrame(frame, totalFrames: videoState.totalFrames)
+        syncTimelineNavigationSelection(targetFrame: targetFrame)
+        previewTimelinePosition(toFrame: targetFrame)
+
+        let now = ProcessInfo.processInfo.systemUptime
+        let interval = TimelineScrubSeekPerformancePolicy.minimumPreviewInterval(
+            videoDuration: videoState.durationFrameTime,
+            isTimelineExpanded: timelineIsExpanded
+        )
+        guard timelineNavigationSeekCoalescer.shouldSeek(
+            frame: targetFrame,
+            finished: finished,
+            now: now,
+            minimumPreviewInterval: interval
+        ) else {
+            return
+        }
+
+        seek(toFrame: targetFrame, exact: finished, clearsSelection: false)
+        syncTimelineNavigationSelection(targetFrame: targetFrame)
+        if finished {
+            logAutomation(
+                "timeline_navigation_scrubbed",
+                fields: ["target_frame": .int(targetFrame)]
+            )
+        }
+    }
+
+    func preloadLocalFixturesIfNeeded() {
+        let env = ProcessInfo.processInfo.environment
+        guard env["AISS_PRELOAD_LOCAL_FIXTURE"] == "1" else { return }
+
+        var preloadURLs: [URL] = []
+        if selectedVideoURL == nil, let path = env["AISS_PRELOAD_VIDEO_PATH"], !path.isEmpty {
+            preloadURLs.append(URL(fileURLWithPath: path))
+        }
+        if selectedSrtURL == nil, let path = env["AISS_PRELOAD_SRT_PATH"], !path.isEmpty {
+            preloadURLs.append(URL(fileURLWithPath: path))
+        }
+        guard !preloadURLs.isEmpty else { return }
+
+        let expandedURLs = PairedFileResolver.expandedImportURLs(for: preloadURLs)
+        logAutomation(
+            "fixture_preload_resolved",
+            fields: [
+                "selected_count": .int(preloadURLs.count),
+                "resolved_count": .int(expandedURLs.count)
+            ]
+        )
+        handleImportedFiles(expandedURLs)
+        applyForcedGlobalCanvasOverlapIfNeeded()
+        applyForcedUnsavedChangeMarkersForSnapshotIfNeeded()
+        createPreloadedVoiceInputPlaceholderIfNeeded()
+    }
+
+    private func requestForcedSRTExportAdGateIfNeeded() {
+        guard ProcessInfo.processInfo.environment["AISS_FORCE_SRT_EXPORT_AD_GATE"] == "1",
+              !didForceSRTExportAdGate else {
+            return
+        }
+        didForceSRTExportAdGate = true
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
+            self.requestSRTExport()
+        }
+    }
+
+    func tearDownPlaybackObservers() {
+        playbackController.tearDownObservers()
+        playbackController.syncPlaybackActive(false)
+        setPlaybackActive(false)
+    }
+
+    func stepFrame(_ direction: Int) {
+        seek(toFrame: videoState.currentFrame + direction, exact: true)
+        logAutomation("video_frame_step", fields: ["direction": .int(direction)])
+    }
+
+    func jumpToFrame(_ frame: Int) {
+        let targetFrame = FrameClockSync.clampedFrame(frame, totalFrames: videoState.totalFrames)
+        seek(toFrame: targetFrame, exact: true)
+        statusMessage = AppUIStrings.videoFrameJumpedMessage(targetFrame)
+        logAutomation("video_frame_jump", fields: ["target_frame": .int(targetFrame)])
+    }
+
+    func previewFrameJump(to frame: Int) {
+        guard videoState.totalFrames > 0 else { return }
+        let targetFrame = FrameClockSync.clampedFrame(frame, totalFrames: videoState.totalFrames)
+        guard targetFrame != videoState.currentFrame else { return }
+        seek(toFrame: targetFrame, exact: false, clearsSelection: false)
+        logAutomation("video_frame_jump_previewed", fields: ["target_frame": .int(targetFrame)])
+    }
+
+    func rollbackPreviewedFrameJump(to frame: Int) {
+        guard videoState.totalFrames > 0 else { return }
+        let restoreFrame = FrameClockSync.clampedFrame(frame, totalFrames: videoState.totalFrames)
+        guard restoreFrame != videoState.currentFrame else { return }
+        seek(toFrame: restoreFrame, exact: true, clearsSelection: false)
+        logAutomation("video_frame_jump_cancelled", fields: ["restored_frame": .int(restoreFrame)])
+    }
+
+    func openVideoInfo() {
+        logAutomation(
+            "video_info_opened",
+            fields: [
+                "filename": .string(videoState.sourceName),
+                "duration": .double(videoState.durationFrameTime),
+                "fps": .double(videoState.normalizedFPS),
+                "total_frames": .int(videoState.totalFrames),
+                "resolution": .string(videoState.sourceInfoText),
+                "recorded": .string(videoState.details.recordedDate ?? AppUIStrings.videoInfoUnavailableValue),
+                "created": .string(videoState.details.createdDate ?? AppUIStrings.videoInfoUnavailableValue),
+                "imported": .string(videoState.details.importedDate ?? AppUIStrings.videoInfoUnavailableValue),
+                "modified": .string(videoState.details.modifiedDate ?? AppUIStrings.videoInfoUnavailableValue),
+                "camera": .string(videoState.details.cameraSummary ?? AppUIStrings.videoInfoUnavailableValue),
+                "location": .string(videoState.details.locationSummary ?? AppUIStrings.videoInfoUnavailableValue),
+                "container": .string(videoState.details.container ?? AppUIStrings.videoInfoUnavailableValue),
+                "codec": .string(videoState.details.codec ?? AppUIStrings.videoInfoUnknownValue),
+                "bitrate_bps": .int(videoState.details.bitrate ?? 0),
+                "audio": .string(videoState.details.audioSummary ?? AppUIStrings.videoInfoUnavailableValue),
+                "audio_format": .string(videoState.details.audioFormat ?? AppUIStrings.videoInfoUnavailableValue),
+                "audio_sample_rate_hz": .double(videoState.details.audioSampleRate ?? 0),
+                "audio_bit_depth": .int(videoState.details.audioBitDepth ?? 0),
+                "audio_channels": .int(videoState.details.audioChannels ?? 0),
+                "audio_bitrate_bps": .int(videoState.details.audioBitrate ?? 0),
+                "pixel_format": .string(videoState.details.pixelFormat ?? AppUIStrings.videoInfoUnavailableValue),
+                "chroma": .string(videoState.details.chromaSubsampling ?? AppUIStrings.videoInfoUnavailableValue),
+                "color_primaries": .string(videoState.details.colorPrimaries ?? AppUIStrings.videoInfoUnavailableValue),
+                "transfer": .string(videoState.details.transferFunction ?? AppUIStrings.videoInfoUnavailableValue),
+                "ycbcr_matrix": .string(videoState.details.yCbCrMatrix ?? AppUIStrings.videoInfoUnavailableValue),
+                "hdr": .string(videoState.details.hdrSummary ?? AppUIStrings.videoInfoUnavailableValue),
+                "status": .string("ok")
+            ]
+        )
+    }
+
+    func jumpToPreviousBoundary() {
+        let fps = videoState.normalizedFPS
+        let boundaries = subtitles.map { FrameClockSync.frame(for: $0.start, fps: fps) }.sorted()
+        let frameThreshold = max(videoState.currentFrame - max(1, Int((fps * 0.15).rounded())), 0)
+        let targetFrame = boundaries.last(where: { $0 < frameThreshold }) ?? 0
+        seek(toFrame: targetFrame)
+        logAutomation("video_jump_previous_boundary", fields: ["target_frame": .int(targetFrame)])
+    }
+
+    func jumpToNextBoundary() {
+        let fps = videoState.normalizedFPS
+        let boundaries = subtitles.map { FrameClockSync.frame(for: $0.start, fps: fps) }.sorted()
+        let frameThreshold = videoState.currentFrame + max(1, Int((fps * 0.15).rounded()))
+        let fallback = FrameClockSync.clampedFrame(videoState.currentFrame + Int((fps * 5).rounded()), totalFrames: videoState.totalFrames)
+        let targetFrame = boundaries.first(where: { $0 > frameThreshold }) ?? fallback
+        seek(toFrame: targetFrame)
+        logAutomation("video_jump_next_boundary", fields: ["target_frame": .int(targetFrame)])
+    }
+
+    private func replaceSelectedVideoURL(with url: URL) {
+        selectedVideoURL?.stopAccessingSecurityScopedResource()
+        selectedPhotoLibraryVideoIdentifier = nil
+        _ = url.startAccessingSecurityScopedResource()
+        selectedVideoURL = url
+    }
+
+    private func replaceSelectedPhotoLibraryVideo(with localIdentifier: String) {
+        selectedVideoURL?.stopAccessingSecurityScopedResource()
+        selectedVideoURL = nil
+        selectedPhotoLibraryVideoIdentifier = localIdentifier
+    }
+
+    private func clearSelectedSrtURL() {
+        selectedSrtURL?.stopAccessingSecurityScopedResource()
+        selectedSrtURL = nil
+    }
+
+    private func replaceSelectedSrtURL(with url: URL) {
+        clearSelectedSrtURL()
+        _ = url.startAccessingSecurityScopedResource()
+        selectedSrtURL = url
+    }
+
+    private func replaceActiveImportSecurityScopes(with urls: [URL]) {
+        clearActiveImportSecurityScopes()
+        activeImportSecurityScopedURLs = PairedFileResolver.securityScopeCandidates(for: urls).filter { url in
+            url.startAccessingSecurityScopedResource()
+        }
+    }
+
+    private func clearActiveImportSecurityScopes() {
+        activeImportSecurityScopedURLs.forEach { $0.stopAccessingSecurityScopedResource() }
+        activeImportSecurityScopedURLs = []
+    }
+
+    private func reacquireSelectedFileSecurityScopes() {
+        let selectedURLs = [
+            selectedVideoURL,
+            selectedSrtURL,
+            loadedAISSProjectURL,
+            projectEditableFinalTrackURL
+        ].compactMap { $0 }
+        guard !selectedURLs.isEmpty else { return }
+        replaceActiveImportSecurityScopes(with: selectedURLs)
+    }
+
+    private func persistGrantedCompanionFoldersFromActiveImportScopes() {
+        let directoryURLs = activeImportSecurityScopedURLs.filter(\.hasDirectoryPath)
+        guard !directoryURLs.isEmpty else { return }
+        directoryURLs.forEach { url in
+            _ = companionFolderAccessStore.recordFolder(url: url)
+        }
+    }
+
+    private func reacquireCompanionFolderSecurityScopes() {
+        clearActiveCompanionFolderSecurityScopes()
+        activeCompanionFolderAccesses = companionFolderAccessStore.resolvedAccesses()
+    }
+
+    private func clearActiveCompanionFolderSecurityScopes() {
+        activeCompanionFolderAccesses.forEach { $0.stopAccessingIfNeeded() }
+        activeCompanionFolderAccesses = []
+    }
+
+    private func correctedSubtitlesForCurrentFPS() -> [SubtitleSegment] {
+        SubtitleTimelineRows.correctingQuantizationOverlaps(
+            for: subtitles,
+            fps: canvasVideoState.normalizedFPS
+        )
+    }
+
+    private func applyFrameQuantizationOverlapCorrectionIfNeeded(context: String) {
+        let corrected = correctedSubtitlesForCurrentFPS()
+        let correctedCount = zip(subtitles, corrected).filter { $0 != $1 }.count
+        guard correctedCount > 0 else { return }
+        subtitles = corrected
+        logAutomation(
+            "subtitle_quantization_overlap_corrected",
+            fields: [
+                "context": .string(context),
+                "corrected_count": .int(correctedCount),
+                "fps": .double(canvasVideoState.normalizedFPS),
+                "status": .string("ok")
+            ]
+        )
+    }
+
+    private func applyVideoMetadata(_ metadata: VideoFileMetadata, sourceName: String) {
+        let fps = FrameClockSync.normalizeFPS(metadata.fps)
+        let totalFrames = FrameClockSync.frameCount(duration: metadata.duration, fps: fps)
+        videoState = VideoPresentationState(
+            currentTime: 0,
+            duration: FrameClockSync.time(for: totalFrames, fps: fps),
+            currentFrame: 0,
+            totalFrames: totalFrames,
+            fps: fps,
+            resolution: metadata.resolution,
+            sourceName: sourceName,
+            details: metadata.details
+        )
+        if !waveformCache.isEmpty {
+            waveformCache = waveformCache.updatingDescriptor(
+                duration: videoState.duration,
+                fps: videoState.fps,
+                sourceID: sourceName
+            )
+        }
+        applyFrameQuantizationOverlapCorrectionIfNeeded(context: "video_metadata")
+        createPreloadedVoiceInputPlaceholderIfNeeded()
+    }
+
+    private func applyProjectTimelineMetadata(_ mappedFields: AISSProjectMappedFields) {
+        let fps = FrameClockSync.normalizeFPS(mappedFields.primaryFPS)
+        let totalFrames = max(0, mappedFields.totalFrames)
+        videoState = VideoPresentationState(
+            currentTime: FrameClockSync.time(for: mappedFields.lastPlayheadFrame, fps: fps),
+            duration: mappedFields.totalDuration,
+            currentFrame: mappedFields.lastPlayheadFrame,
+            totalFrames: totalFrames,
+            fps: fps,
+            resolution: mappedFields.mediaAsset?.sourceSize ?? .zero,
+            sourceName: mappedFields.mediaAsset?.displayName ?? mappedFields.title
+        )
+        if !waveformCache.isEmpty {
+            waveformCache = waveformCache.updatingDescriptor(
+                duration: videoState.duration,
+                fps: videoState.fps,
+                sourceID: videoState.sourceName
+            )
+        }
+        createPreloadedVoiceInputPlaceholderIfNeeded()
+    }
+
+    private func startWaveformLoad(from url: URL, requestID: UUID) {
+        let request = WaveformAsyncLoadRequest(
+            requestID: requestID,
+            url: url,
+            sourceID: url.lastPathComponent,
+            durationHint: videoState.duration > 0 ? videoState.duration : nil,
+            fps: videoState.fps
+        )
+        logAutomation(
+            "waveform_load_started",
+            fields: [
+                "filename": .string(AutomationLogger.pathTail(url)),
+                "status": .string("loading"),
+                "async": .bool(true)
+            ]
+        )
+        let task = waveformLoader(request)
+        waveformLoadTask = task
+        Task { [weak self] in
+            let result = await task.value
+            await MainActor.run { [weak self] in
+                self?.applyWaveformLoadResult(result, filename: AutomationLogger.pathTail(url))
+            }
+        }
+    }
+
+    private func startWaveformLoad(from asset: AVAsset, sourceID: String, requestID: UUID) {
+        let request = WaveformAsyncAssetLoadRequest(
+            requestID: requestID,
+            asset: asset,
+            sourceID: sourceID,
+            durationHint: videoState.duration > 0 ? videoState.duration : nil,
+            fps: videoState.fps
+        )
+        logAutomation(
+            "waveform_load_started",
+            fields: [
+                "filename": .string(sourceID),
+                "source": .string("photo_library"),
+                "status": .string("loading"),
+                "async": .bool(true)
+            ]
+        )
+        let task = WaveformAsyncLoader.load(request: request)
+        waveformLoadTask = task
+        Task { [weak self] in
+            let result = await task.value
+            await MainActor.run { [weak self] in
+                self?.applyWaveformLoadResult(result, filename: sourceID)
+            }
+        }
+    }
+
+    private func applyWaveformLoadResult(_ result: WaveformAsyncLoadResult, filename: String) {
+        guard waveformRequestID == result.requestID else {
+            return
+        }
+        waveformLoadTask = nil
+        if result.isCancelled {
+            waveformLoadState = .cancelled(requestID: result.requestID)
+            logAutomation(
+                "waveform_load_cancelled",
+                fields: [
+                    "filename": .string(filename),
+                    "elapsed_ms": .int(result.elapsedMilliseconds),
+                    "status": .string("cancelled")
+                ]
+            )
+            return
+        }
+
+        waveformPeaks = result.waveform.waveform
+        waveformCache = result.cache.updatingDescriptor(
+            duration: videoState.duration > 0 ? videoState.duration : result.cache.descriptor.duration,
+            fps: videoState.fps,
+            sourceID: result.cache.descriptor.sourceID
+        )
+        waveformLoadState = waveformPeaks.isEmpty
+            ? .empty(requestID: result.requestID)
+            : .loaded(
+                requestID: result.requestID,
+                peakCount: waveformPeaks.count,
+                cacheLevelCount: waveformCache.levels.count
+            )
+        logAutomation(
+            "waveform_loaded",
+            fields: [
+                "filename": .string(filename),
+                "peak_count": .int(waveformPeaks.count),
+                "source_peak_count": .int(result.waveform.waveform.count),
+                "cache_level_count": .int(waveformCache.levels.count),
+                "duration": .double(waveformCache.descriptor.duration),
+                "elapsed_ms": .int(result.elapsedMilliseconds),
+                "async": .bool(true),
+                "state": .string(waveformLoadState.accessibilityValue),
+                "status": .string(result.waveform.waveform.isEmpty ? "empty" : "ok")
+            ]
+        )
+        if waveformLoadState.usesFallbackTimeline {
+            logAutomation(
+                "waveform_fallback_enabled",
+                fields: [
+                    "filename": .string(filename),
+                    "duration": .double(waveformCache.descriptor.duration),
+                    "total_frames": .int(videoState.totalFrames),
+                    "fps": .double(videoState.fps),
+                    "status": .string("active")
+                ]
+            )
+        }
+    }
+
+    private func cancelWaveformLoad(resetState: Bool) {
+        waveformLoadTask?.cancel()
+        waveformLoadTask = nil
+        if resetState {
+            waveformLoadState = .idle
+        }
+    }
+
+    private func syncPlaybackState(currentTime: TimeInterval) {
+        if let adjustedLoopTime = applySelectedSubtitleLoopIfNeeded(currentTime: currentTime) {
+            let loopState = TimelinePlayerSync.synchronizedState(
+                from: videoState,
+                currentTime: adjustedLoopTime
+            )
+            let activeSubtitleChanged = syncPlaybackActiveSubtitleIfNeeded(currentFrame: loopState.currentFrame)
+            samplePlaybackPerformanceIfNeeded(for: loopState)
+            guard loopState.currentFrame != videoState.currentFrame
+                || loopState.totalFrames != videoState.totalFrames
+                || loopState.currentTime != videoState.currentTime
+                || activeSubtitleChanged else {
+                return
+            }
+            videoState = loopState
+            return
+        }
+
+        let nextState = TimelinePlayerSync.synchronizedState(
+            from: videoState,
+            currentTime: currentTime
+        )
+        let activeSubtitleChanged = syncPlaybackActiveSubtitleIfNeeded(currentFrame: nextState.currentFrame)
+        samplePlaybackPerformanceIfNeeded(for: nextState)
+        guard nextState.currentFrame != videoState.currentFrame
+            || nextState.totalFrames != videoState.totalFrames
+            || nextState.currentTime != videoState.currentTime
+            || activeSubtitleChanged else {
+            return
+        }
+        videoState = nextState
+    }
+
+    @discardableResult
+    private func syncPlaybackActiveSubtitleIfNeeded(currentFrame: Int) -> Bool {
+        let nextID = PlaybackSubtitleSync.activeSubtitleID(
+            in: displayedSubtitles,
+            currentFrame: currentFrame,
+            fps: videoState.fps
+        )
+        guard nextID != lastPlaybackActiveSubtitleID else {
+            return false
+        }
+        lastPlaybackActiveSubtitleID = nextID
+        var fields: [String: AutomationLogValue] = [
+            "current_frame": .int(currentFrame),
+            "status": .string(nextID == nil ? "none" : "ok")
+        ]
+        if let nextID,
+           let segment = displayedSubtitles.first(where: { $0.id == nextID }) {
+            fields["segment_id"] = .string(nextID.uuidString)
+            fields["index"] = .int(segment.index)
+            fields["start_frame"] = .int(FrameClockSync.frame(for: segment.start, fps: videoState.fps, mode: .floor))
+            fields["end_frame"] = .int(FrameClockSync.frame(for: segment.end, fps: videoState.fps, mode: .ceil))
+        }
+        logAutomation("playback_active_subtitle_synced", fields: fields)
+        return true
+    }
+
+    private func seek(to time: TimeInterval, exact: Bool = false) {
+        let targetFrame = FrameClockSync.frame(for: time, fps: videoState.fps)
+        seek(toFrame: targetFrame, exact: exact)
+    }
+
+    private func seek(toFrame frame: Int, exact: Bool = false, clearsSelection: Bool = true) {
+        if clearsSelection {
+            selectedSubtitleID = nil
+        }
+        let targetState = TimelinePlayerSync.synchronizedState(
+            from: videoState,
+            targetFrame: frame
+        )
+        let targetTime = targetState.currentTime
+        let cmTime = CMTime(seconds: targetTime, preferredTimescale: 600)
+        let tolerance = PlaybackSeekPolicy.tolerance(exact: exact, fps: videoState.fps)
+        playbackController.seek(to: cmTime, tolerance: tolerance, cancelsPendingSeeks: true)
+        setPlaybackActive(playbackController.isPlaying)
+        syncPlaybackState(currentTime: targetTime)
+    }
+
+    private func syncTimelineNavigationSelection(targetFrame: Int) {
+        selectedSubtitleID = SubtitleTimelineNavigationFocus.focusedSubtitleID(
+            in: subtitles,
+            frame: targetFrame,
+            fps: videoState.normalizedFPS
+        )
+    }
+
+    private func previewTimelinePosition(toFrame frame: Int) {
+        let targetState = TimelinePlayerSync.synchronizedState(
+            from: videoState,
+            targetFrame: frame
+        )
+        _ = syncPlaybackActiveSubtitleIfNeeded(currentFrame: targetState.currentFrame)
+        guard targetState != videoState else { return }
+        videoState = targetState
+    }
+
+    private func setPlaybackActive(_ playing: Bool) {
+        playbackController.syncPlaybackActive(playing)
+        guard isPlaying != playing else { return }
+        let now = ProcessInfo.processInfo.systemUptime
+        let context = playbackPerformanceContext(for: videoState)
+        let resource = playbackResourceSampler()
+        let event = playing
+            ? playbackPerformanceMonitor.start(now: now, context: context, resource: resource)
+            : playbackPerformanceMonitor.stop(now: now, context: context, resource: resource)
+        isPlaying = playing
+        logPlaybackPerformanceEvent(event)
+    }
+
+    private var selectedSubtitleLoopTargetSegment: SubtitleSegment? {
+        guard let segmentID = selectedSubtitleID ?? voiceScriptState.selectedSegmentID else {
+            return nil
+        }
+        return displayedSubtitles.first(where: { $0.id == segmentID && !$0.isGap })
+    }
+
+    @discardableResult
+    private func applySelectedSubtitleLoopIfNeeded(currentTime: TimeInterval) -> TimeInterval? {
+        guard isSelectedSubtitleLoopPlaybackActive else { return nil }
+
+        guard let segmentID = selectedSubtitleLoopSegmentID,
+              let loopRange = selectedSubtitleLoopTimeRange,
+              displayedSubtitles.contains(where: { $0.id == segmentID && !$0.isGap }) else {
+            clearSelectedSubtitleLoopPlayback(pausePlayback: false, logReason: "segment_missing")
+            return nil
+        }
+
+        guard isPlaying else { return nil }
+        guard currentTime >= loopRange.upperBound - Self.selectedSubtitleLoopRestartEpsilon else {
+            return nil
+        }
+
+        let loopStart = loopRange.lowerBound
+        let cmTime = CMTime(seconds: loopStart, preferredTimescale: 600)
+        let tolerance = PlaybackSeekPolicy.tolerance(exact: true, fps: videoState.fps)
+        playbackController.seekForLoop(to: cmTime, tolerance: tolerance, cancelsPendingSeeks: true)
+        logAutomation(
+            "selected_subtitle_loop_restarted",
+            fields: [
+                "status": .string("ok"),
+                "segment_id": .string(segmentID.uuidString),
+                "loop_start_sec": .double(loopStart),
+                "loop_end_sec": .double(loopRange.upperBound)
+            ]
+        )
+        return loopStart
+    }
+
+    private func clearSelectedSubtitleLoopPlayback(
+        pausePlayback: Bool,
+        logReason: String?
+    ) {
+        guard isSelectedSubtitleLoopPlaybackActive else { return }
+        selectedSubtitleLoopSegmentID = nil
+        selectedSubtitleLoopTimeRange = nil
+        isSelectedSubtitleLoopPlaybackActive = false
+
+        if pausePlayback {
+            playbackController.pause()
+            setPlaybackActive(playbackController.isPlaying)
+        }
+
+        statusMessage = AppUIStrings.timelineTrackpadSegmentLoopStoppedMessage
+        var fields: [String: AutomationLogValue] = [
+            "status": .string("stopped")
+        ]
+        if let logReason {
+            fields["reason"] = .string(logReason)
+        }
+        logAutomation("selected_subtitle_loop_toggled", fields: fields)
+    }
+
+    private func samplePlaybackPerformanceIfNeeded(for state: VideoPresentationState) {
+        guard isPlaying else { return }
+        let event = playbackPerformanceMonitor.sampleIfNeeded(
+            now: ProcessInfo.processInfo.systemUptime,
+            context: playbackPerformanceContext(for: state),
+            resource: playbackResourceSampler()
+        )
+        logPlaybackPerformanceEvent(event)
+    }
+
+    private func logPlaybackPerformanceEvent(_ event: PlaybackPerformanceEvent?) {
+        guard let event else { return }
+        logAutomation("playback_performance_sample", fields: event.fields)
+    }
+
+    private func playbackPerformanceContext(for state: VideoPresentationState) -> PlaybackPerformanceContext {
+        PlaybackPerformanceContext(
+            currentFrame: state.currentFrame,
+            totalFrames: state.totalFrames,
+            fps: state.normalizedFPS,
+            displayFPS: PlaybackRefreshClock.supportedDisplayFPS()
+        )
+    }
+
+    private func trimmedSegmentsForAutomationIfNeeded(_ segments: [SubtitleSegment]) -> [SubtitleSegment] {
+        guard let rawLimit = ProcessInfo.processInfo.environment["AISS_MAX_PRELOAD_SEGMENTS"],
+              let limit = Int(rawLimit),
+              limit > 0 else {
+            return segments
+        }
+        return Array(segments.prefix(limit))
+    }
+
+    private func speakerPreviewSegmentsIfNeeded(_ segments: [SubtitleSegment]) -> [SubtitleSegment] {
+        guard ProcessInfo.processInfo.environment["AISS_FORCE_SPEAKER_PREVIEW"] == "1",
+              !segments.isEmpty else {
+            return segments
+        }
+        let slots = SpeakerPresentation.slots
+        return segments.enumerated().map { offset, segment in
+            guard !segment.isGap else { return segment }
+            return segment.updatingSpeaker(slots[offset % slots.count].id)
+        }
+    }
+
+    private func handleVoiceInputLiveVADEvent(_ event: VoiceInputLiveVADEvent) {
+        guard var session = voiceInputLiveVADSessionState else { return }
+
+        switch event {
+        case let .listening(detectorLabel, sourceLabel):
+            session.phase = .listening
+            session.detectorLabel = detectorLabel
+            session.sourceLabel = sourceLabel
+            session.failure = nil
+            voiceInputLiveVADSessionState = session
+        case let .progress(detectedSegmentCount, elapsedTime):
+            session.detectedSegmentCount = detectedSegmentCount
+            session.durationText = Self.voiceInputLiveVADDurationText(for: elapsedTime)
+            voiceInputLiveVADSessionState = session
+        case let .completed(transcriptions, detectorLabel, sourceLabel):
+            let insertedCount = applyVoiceInputVADTranscriptions(
+                transcriptions,
+                fallbackSourceLabel: sourceLabel
+            )
+            voiceInputLiveVADSessionState = nil
+            logAutomation(
+                "voice_input_live_vad_applied",
+                fields: [
+                    "detector": .string(detectorLabel),
+                    "source": .string(sourceLabel),
+                    "detected_segment_count": .int(transcriptions.count),
+                    "inserted_segment_count": .int(insertedCount),
+                    "status": .string(insertedCount > 0 ? "ok" : "empty")
+                ]
+            )
+        case let .failed(failure):
+            session.phase = .failed
+            session.failure = failure
+            voiceInputLiveVADSessionState = session
+            statusMessage = AppUIStrings.voiceInputLiveVADFailureMessage(failure)
+            logAutomation(
+                "voice_input_live_vad_failed",
+                fields: [
+                    "detector": .string(session.detectorLabel),
+                    "detected_segment_count": .int(session.detectedSegmentCount),
+                    "reason": .string(failure.automationReason),
+                    "status": .string("error")
+                ]
+            )
+        case .cancelled:
+            voiceInputLiveVADSessionState = nil
+            statusMessage = AppUIStrings.voiceInputLiveVADCancelledMessage
+            logAutomation(
+                "voice_input_live_vad_cancelled",
+                fields: [
+                    "detector": .string(session.detectorLabel),
+                    "detected_segment_count": .int(session.detectedSegmentCount),
+                    "status": .string("cancelled")
+                ]
+            )
+        }
+    }
+
+    private func handleVoiceInputSpeechEvent(_ event: VoiceSegmentSpeechInputEvent) {
+        guard var session = voiceInputSpeechSessionState else { return }
+
+        switch event {
+        case let .listening(sourceLabel):
+            session.phase = .listening
+            session.sourceLabel = sourceLabel
+            session.failure = nil
+            voiceInputSpeechSessionState = session
+            voiceInputSpeechLastTranscriptUptime = ProcessInfo.processInfo.systemUptime
+            scheduleVoiceScriptNoSpeechAutoStop(for: session.segmentID)
+        case let .transcript(transcript):
+            session.transcript = transcript
+            session.sourceLabel = session.sourceLabel ?? SpeechAutoCaptionSegmentMapper.sourceLabel(
+                for: .sfSpeechRecognizerOnDevice,
+                localeIdentifier: nil
+            )
+            voiceInputSpeechSessionState = session
+            voiceInputSpeechLastTranscriptUptime = ProcessInfo.processInfo.systemUptime
+            scheduleVoiceScriptNoSpeechAutoStop(for: session.segmentID)
+        case let .finalTranscript(transcript, sourceLabel):
+            cancelVoiceScriptNoSpeechAutoStop()
+            applyVoiceInputTranscript(
+                transcript,
+                to: session.segmentID,
+                sourceLabel: sourceLabel,
+                segmentIndex: session.segmentIndex
+            )
+        case let .failed(failure):
+            session.phase = .failed
+            session.failure = failure
+            voiceInputSpeechSessionState = session
+            voiceInputSpeechSessionStartUptime = nil
+            voiceInputSpeechLastTranscriptUptime = nil
+            cancelVoiceScriptNoSpeechAutoStop()
+            voiceScriptState.endRecording()
+            statusMessage = AppUIStrings.voiceInputSpeechFailureMessage(failure)
+            logAutomation(
+                "voice_input_transcription_failed",
+                fields: [
+                    "segment_id": .string(session.segmentID.uuidString),
+                    "index": .int(session.segmentIndex),
+                    "reason": .string(failure.automationReason),
+                    "status": .string("error")
+                ]
+            )
+        case .cancelled:
+            voiceInputSpeechSessionStartUptime = nil
+            voiceInputSpeechLastTranscriptUptime = nil
+            cancelVoiceScriptNoSpeechAutoStop()
+            voiceScriptState.endRecording()
+            statusMessage = AppUIStrings.voiceInputSpeechCancelledMessage
+            logAutomation(
+                "voice_input_transcription_cancelled",
+                fields: [
+                    "segment_id": .string(session.segmentID.uuidString),
+                    "index": .int(session.segmentIndex),
+                    "status": .string("cancelled")
+                ]
+            )
+        }
+    }
+
+    private func scheduleVoiceScriptNoSpeechAutoStop(for segmentID: UUID) {
+        guard voiceScriptState.isActive else {
+            cancelVoiceScriptNoSpeechAutoStop()
+            return
+        }
+        guard let session = voiceInputSpeechSessionState,
+              session.segmentID == segmentID,
+              session.phase == .listening else {
+            cancelVoiceScriptNoSpeechAutoStop()
+            return
+        }
+
+        cancelVoiceScriptNoSpeechAutoStop()
+        let threshold = Self.voiceScriptNoSpeechAutoStopInterval
+        voiceScriptNoSpeechAutoStopTask = Task { [weak self] in
+            guard threshold > 0 else { return }
+            try? await Task.sleep(nanoseconds: UInt64(threshold * 1_000_000_000))
+            guard !Task.isCancelled else { return }
+            await MainActor.run {
+                guard let self else { return }
+                guard let activeSession = self.voiceInputSpeechSessionState,
+                      activeSession.segmentID == segmentID,
+                      activeSession.phase == .listening else {
+                    return
+                }
+                let now = ProcessInfo.processInfo.systemUptime
+                let lastUptime = self.voiceInputSpeechLastTranscriptUptime ?? self.voiceInputSpeechSessionStartUptime ?? now
+                guard now - lastUptime >= threshold else {
+                    self.scheduleVoiceScriptNoSpeechAutoStop(for: segmentID)
+                    return
+                }
+
+                self.stopVoiceInputSpeechSession()
+                self.logAutomation(
+                    "voice_script_recording_auto_stopped",
+                    fields: [
+                        "segment_id": .string(segmentID.uuidString),
+                        "threshold_sec": .double(threshold),
+                        "status": .string("ok")
+                    ]
+                )
+            }
+        }
+    }
+
+    private func cancelVoiceScriptNoSpeechAutoStop() {
+        voiceScriptNoSpeechAutoStopTask?.cancel()
+        voiceScriptNoSpeechAutoStopTask = nil
+    }
+
+    private func applyVoiceInputTranscript(
+        _ transcript: String,
+        to segmentID: UUID,
+        sourceLabel: String,
+        segmentIndex: Int
+    ) {
+        let normalizedTranscript = transcript.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !normalizedTranscript.isEmpty else {
+            handleVoiceInputSpeechEvent(.failed(.noSpeechDetected))
+            return
+        }
+        guard let index = subtitles.firstIndex(where: { $0.id == segmentID }) else {
+            voiceInputSpeechSessionState = nil
+            voiceInputSpeechSessionStartUptime = nil
+            voiceInputSpeechLastTranscriptUptime = nil
+            voiceScriptState.endRecording()
+            statusMessage = AppUIStrings.voiceInputSpeechUnavailableMessage
+            logAutomation(
+                "voice_input_transcription_failed",
+                fields: [
+                    "segment_id": .string(segmentID.uuidString),
+                    "index": .int(segmentIndex),
+                    "reason": .string("segment_missing"),
+                    "status": .string("missing")
+                ]
+            )
+            return
+        }
+
+        let startedUptime = voiceInputSpeechSessionStartUptime
+        voiceInputSpeechSessionStartUptime = nil
+        voiceInputSpeechLastTranscriptUptime = nil
+        let minimumDuration = max(0.1, 1.0 / max(canvasVideoState.normalizedFPS, 1))
+        let measuredDuration: TimeInterval? = startedUptime.map { start in
+            let elapsed = ProcessInfo.processInfo.systemUptime - start
+            guard elapsed.isFinite else { return minimumDuration }
+            return max(minimumDuration, elapsed)
+        }
+
+        let current = subtitles[index]
+        let currentDuration = max(minimumDuration, current.end - current.start)
+        let shouldApplyRippleDuration = measuredDuration.map { $0 > currentDuration + 0.0001 } ?? false
+
+        let before = subtitles
+        if shouldApplyRippleDuration, let measuredDuration {
+            let delta = measuredDuration - currentDuration
+            var updated = subtitles
+            updated[index] = current
+                .updatingTiming(start: current.start, end: current.start + measuredDuration)
+                .updatingText(normalizedTranscript, source: sourceLabel)
+            applyRippleShift(
+                toFollowingSegments: &updated,
+                startingAfterIndex: index,
+                delta: delta
+            )
+            subtitles = SubtitleTimelineRows.renumber(updated)
+        } else {
+            subtitles[index] = current.updatingText(normalizedTranscript, source: sourceLabel)
+        }
+        let recordedDuration = measuredDuration ?? currentDuration
+        let temporaryRecordingFileURL = voiceSegmentSpeechTranscriber.consumeLatestRecordingFileURL()
+        let recordingArtifact = VoiceScriptRecordingArtifact(
+            temporaryFileURL: temporaryRecordingFileURL,
+            transcript: normalizedTranscript,
+            recordedDuration: recordedDuration,
+            formatRawValue: editorInterfaceSettings.recordingFormat.rawValue,
+            recordedAt: Date()
+        )
+
+        selectedSubtitleID = segmentID
+        voiceScriptState.markRecordingCompleted(
+            segmentID: segmentID,
+            artifact: recordingArtifact
+        )
+        registerSubtitleEdit(before: before)
+        voiceInputSpeechSessionState = nil
+        statusMessage = AppUIStrings.voiceInputSpeechAppliedMessage
+        logAutomation(
+            "voice_input_transcription_applied",
+            fields: [
+                "segment_id": .string(segmentID.uuidString),
+                "index": .int(segmentIndex),
+                "text_length": .int(normalizedTranscript.count),
+                "source": .string(sourceLabel),
+                "recorded_duration_sec": .double(recordedDuration),
+                "recording_format": .string(editorInterfaceSettings.recordingFormat.rawValue),
+                "has_temp_recording_file": .bool(temporaryRecordingFileURL != nil),
+                "ripple_shift_applied": .bool(shouldApplyRippleDuration),
+                "status": .string("ok")
+            ]
+        )
+    }
+
+    private func applyRippleShift(
+        toFollowingSegments segments: inout [SubtitleSegment],
+        startingAfterIndex anchorIndex: Int,
+        delta: TimeInterval
+    ) {
+        guard abs(delta) > 0.0001 else { return }
+        guard anchorIndex >= 0, anchorIndex < segments.count else { return }
+        guard anchorIndex + 1 < segments.count else { return }
+
+        for offset in (anchorIndex + 1)..<segments.count {
+            let candidate = segments[offset]
+            segments[offset] = candidate.updatingTiming(
+                start: candidate.start + delta,
+                end: candidate.end + delta
+            )
+        }
+    }
+
+    private func makeVoiceInputSpeechSessionState(for segment: SubtitleSegment) -> VoiceSegmentSpeechInputSessionState {
+        let fps = canvasVideoState.normalizedFPS
+        let startFrame = FrameClockSync.frame(for: segment.start, fps: fps, mode: .nearest)
+        let endFrame = FrameClockSync.frame(for: segment.end, fps: fps, mode: .ceil)
+        let startText = VoiceInputBoundaryDraftState.positionText(
+            frame: startFrame,
+            totalFrames: videoState.totalFrames,
+            fps: fps
+        )
+        let endText = VoiceInputBoundaryDraftState.positionText(
+            frame: endFrame,
+            totalFrames: videoState.totalFrames,
+            fps: fps
+        )
+        let durationDraft = VoiceInputBoundaryDraftState(
+            currentFrame: endFrame,
+            totalFrames: videoState.totalFrames,
+            fps: fps,
+            startFrame: startFrame
+        )
+
+        return VoiceSegmentSpeechInputSessionState(
+            segmentID: segment.id,
+            segmentIndex: segment.index,
+            segmentRangeText: "\(startText) -> \(endText)",
+            durationText: durationDraft.durationText,
+            placeholderText: segment.text,
+            transcript: "",
+            phase: .ready,
+            sourceLabel: nil,
+            failure: nil
+        )
+    }
+
+    private var scriptEditableSegments: [SubtitleSegment] {
+        let signature = Self.scriptEditableSegmentsSignature(for: subtitles)
+        if let cache = scriptEditableSegmentsCache,
+           cache.signature == signature {
+            return cache.segments
+        }
+
+        let segments = subtitles
+            .filter { !$0.isGap }
+            .sorted { lhs, rhs in
+                if lhs.start != rhs.start { return lhs.start < rhs.start }
+                if lhs.end != rhs.end { return lhs.end < rhs.end }
+                return lhs.index < rhs.index
+            }
+
+        var indexByID: [UUID: Int] = [:]
+        indexByID.reserveCapacity(segments.count)
+        for (index, segment) in segments.enumerated() {
+            indexByID[segment.id] = index
+        }
+        scriptEditableSegmentsCache = ScriptEditableSegmentsCache(
+            signature: signature,
+            segments: segments,
+            indexByID: indexByID
+        )
+        return segments
+    }
+
+    private static func voiceInputLiveVADDurationText(for elapsedTime: TimeInterval) -> String {
+        let clamped = max(0, elapsedTime.isFinite ? elapsedTime : 0)
+        let roundedSeconds = Int(clamped.rounded(.down))
+        let minutes = roundedSeconds / 60
+        let seconds = roundedSeconds % 60
+        return String(format: "%02d:%02d", minutes, seconds)
+    }
+
+    private func createPreloadedVoiceInputPlaceholderIfNeeded() {
+        let env = ProcessInfo.processInfo.environment
+        guard env["AISS_PRELOAD_VOICE_INPUT_PLACEHOLDER"] == "1",
+              !subtitles.contains(where: { VoiceInputPlaceholderPolicy.isPendingPlaceholder($0) }),
+              isVideoLoaded else {
+            return
+        }
+        let fps = canvasVideoState.normalizedFPS
+        if let gap = editorSubtitles.first(where: { $0.isGap && ($0.end - $0.start) >= 0.1 }) {
+            let startFrame = FrameClockSync.frame(for: gap.start, fps: fps, mode: .nearest)
+            let endFrame = FrameClockSync.frame(for: gap.end, fps: fps, mode: .nearest)
+            _ = createTemporaryVoiceInputSegment(startFrame: startFrame, endFrame: endFrame)
+            return
+        }
+
+        guard let lastSubtitle = subtitles.last(where: { !$0.isGap }),
+              videoState.totalFrames > 0 else {
+            return
+        }
+        let minimumFrameSpan = max(1, FrameClockSync.frame(for: 0.6, fps: fps, mode: .ceil))
+        let startFrame = min(
+            videoState.totalFrames,
+            FrameClockSync.frame(for: lastSubtitle.end, fps: fps, mode: .ceil) + 1
+        )
+        let endFrame = min(videoState.totalFrames, startFrame + minimumFrameSpan)
+        guard endFrame - startFrame >= max(1, FrameClockSync.frame(for: 0.1, fps: fps, mode: .ceil)) else {
+            return
+        }
+        _ = createTemporaryVoiceInputSegment(startFrame: startFrame, endFrame: endFrame)
+    }
+
+    private func registerSubtitleEdit(before: [SubtitleSegment]) {
+        subtitleEditHistory.registerChange(before: before, after: subtitles)
+        canUndoSubtitleEdit = subtitleEditHistory.canUndo
+        canRedoSubtitleEdit = subtitleEditHistory.canRedo
+        refreshSubtitleUnsavedChanges()
+    }
+
+    private func resetSubtitleSaveBaseline() {
+        savedSubtitleBaseline = SubtitleSavedChangeBaseline(subtitles)
+        refreshSubtitleUnsavedChanges()
+    }
+
+    private func refreshSubtitleUnsavedChanges() {
+        unsavedSubtitleChanges = savedSubtitleBaseline.changes(in: subtitles)
+    }
+
+    private func applyForcedUnsavedChangeMarkersForSnapshotIfNeeded() {
+        guard ProcessInfo.processInfo.environment["AISS_FORCE_UNSAVED_CHANGE_MARKERS"] == "1",
+              let firstIndex = subtitles.firstIndex(where: { !$0.isGap }) else {
+            return
+        }
+
+        let before = subtitles
+        let first = subtitles[firstIndex]
+        subtitles[firstIndex] = first.updatingTiming(
+            start: first.start + 0.08,
+            end: first.end + 0.08
+        )
+
+        if let durationIndex = subtitles.indices.first(where: { $0 != firstIndex && !subtitles[$0].isGap }) {
+            let second = subtitles[durationIndex]
+            subtitles[durationIndex] = second.updatingTiming(
+                start: second.start,
+                end: second.end + 0.18
+            )
+
+            if let textIndex = subtitles.indices.first(where: { $0 != firstIndex && $0 != durationIndex && !subtitles[$0].isGap }) {
+                let third = subtitles[textIndex]
+                subtitles[textIndex] = third.updatingText(third.text + " edited")
+            } else {
+                subtitles[durationIndex] = subtitles[durationIndex].updatingText(subtitles[durationIndex].text + " edited")
+            }
+        } else {
+            subtitles[firstIndex] = subtitles[firstIndex].updatingText(subtitles[firstIndex].text + " edited")
+        }
+
+        selectedSubtitleID = subtitles[firstIndex].id
+        registerSubtitleEdit(before: before)
+    }
+
+    private func applyForcedGlobalCanvasOverlapIfNeeded() {
+        guard ProcessInfo.processInfo.environment["AISS_FORCE_GLOBAL_CANVAS_OVERLAP"] == "1" else {
+            return
+        }
+
+        let realIndices = subtitles.indices.filter { !subtitles[$0].isGap }
+        guard realIndices.count >= 2 else { return }
+
+        subtitles[realIndices[0]] = subtitles[realIndices[0]].updatingTiming(start: 23.0, end: 25.0)
+        subtitles[realIndices[1]] = subtitles[realIndices[1]].updatingTiming(start: 23.0, end: 34.0)
+        if realIndices.count >= 3 {
+            subtitles[realIndices[2]] = subtitles[realIndices[2]].updatingTiming(start: 25.0, end: 27.0)
+        }
+        if realIndices.count >= 4 {
+            subtitles[realIndices[3]] = subtitles[realIndices[3]].updatingTiming(start: 27.0, end: 29.0)
+        }
+    }
+
+    private func splitTextWithoutLeadingDash(_ text: String) -> String {
+        let lines = text
+            .replacingOccurrences(of: "\r\n", with: "\n")
+            .replacingOccurrences(of: "\r", with: "\n")
+            .split(separator: "\n", omittingEmptySubsequences: true)
+            .map { line -> String in
+                var value = String(line).trimmingCharacters(in: .whitespacesAndNewlines)
+                if value.hasPrefix("-") {
+                    value = String(value.dropFirst()).trimmingCharacters(in: .whitespacesAndNewlines)
+                }
+                return value
+            }
+            .filter { !$0.isEmpty }
+        return lines.joined(separator: "\n")
+    }
+
+    private func orderedRealSubtitleSegments(withIDs segmentIDs: [UUID]) -> [SubtitleSegment] {
+        let selectedIDs = Set(segmentIDs)
+        return subtitles
+            .filter { selectedIDs.contains($0.id) && !$0.isGap }
+            .sorted { lhs, rhs in
+                if lhs.start == rhs.start { return lhs.index < rhs.index }
+                return lhs.start < rhs.start
+            }
+    }
+
+    private func orderedRealSubtitleSelection(for selection: SubtitleSegmentSelectionActionState) -> [SubtitleSegment] {
+        orderedRealSubtitleSegments(withIDs: selection.selectedSegmentIDs)
+    }
+
+    private func normalizedMergeText(_ texts: [String]) -> String {
+        texts
+            .map { $0.replacingOccurrences(of: "\u{2028}", with: "\n") }
+            .flatMap { $0.split(whereSeparator: { $0.isWhitespace }) }
+            .map(String.init)
+            .joined(separator: " ")
+    }
+
+    private func replaceImportedSubtitles(
+        _ importedSegments: [SubtitleSegment],
+        quantizationContext: String
+    ) {
+        subtitles = speakerPreviewSegmentsIfNeeded(
+            trimmedSegmentsForAutomationIfNeeded(importedSegments)
+        )
+        applyFrameQuantizationOverlapCorrectionIfNeeded(context: quantizationContext)
+        projectReferenceTracks = []
+        loadedAISSProjectURL = nil
+        projectEditableFinalTrackURL = nil
+        selectedSubtitleID = nil
+        lastPlaybackActiveSubtitleID = nil
+        selectedSubtitleLoopSegmentID = nil
+        selectedSubtitleLoopTimeRange = nil
+        isSelectedSubtitleLoopPlaybackActive = false
+        cancelVoiceScriptNoSpeechAutoStop()
+        voiceScriptState = VoiceScriptAuthoringState()
+        voiceInputSpeechSessionStartUptime = nil
+        voiceInputSpeechLastTranscriptUptime = nil
+        resetSubtitleEditHistory()
+        resetSubtitleSaveBaseline()
+    }
+
+    private func textFileContent(from url: URL) throws -> String {
+        var usedEncoding = String.Encoding.utf8
+        if let resolved = try? String(contentsOf: url, usedEncoding: &usedEncoding) {
+            return resolved
+        }
+
+        let fallbacks: [String.Encoding] = [
+            .utf8,
+            .utf16,
+            .utf16LittleEndian,
+            .utf16BigEndian,
+            .unicode,
+            .ascii,
+            .windowsCP1252
+        ]
+        for encoding in fallbacks {
+            if let resolved = try? String(contentsOf: url, encoding: encoding) {
+                return resolved
+            }
+        }
+
+        throw CocoaError(.fileReadUnknownStringEncoding)
+    }
+
+    private func resetSubtitleEditHistory() {
+        subtitleEditHistory.reset()
+        canUndoSubtitleEdit = false
+        canRedoSubtitleEdit = false
+    }
+
+    private func baseName(for url: URL) -> String {
+        url.deletingPathExtension().lastPathComponent
+            .precomposedStringWithCanonicalMapping
+            .lowercased()
+    }
+
+    private func logAutomation(_ event: String, fields: [String: AutomationLogValue] = [:]) {
+        guard !previewMode else { return }
+        automationLogger(event, fields)
+    }
+
+    private static var previewWaveformPeaks: [Float] {
+        WaveformPeaks.normalize([0.18, 0.72, 0.28, 0.58, 0.34, 0.82, 0.25, 0.66, 0.31, 0.92, 0.42])
+    }
+
+    private static func forcedRecentProjectsFromEnvironment() -> [RecentProjectEntry] {
+        let env = ProcessInfo.processInfo.environment
+        guard env["AISS_FORCE_RECENT_PROJECTS"] == "1" else { return [] }
+        let primaryPath = env["AISS_FORCE_RECENT_PROJECT_PATH"] ?? "/Documents/Desktop Sample.aissproj"
+        let secondaryPath = "/Documents/Tutorial Edit.aissproj"
+        return [
+            RecentProjectEntry(
+                id: primaryPath,
+                displayName: URL(fileURLWithPath: primaryPath).deletingPathExtension().lastPathComponent,
+                path: primaryPath,
+                bookmarkData: nil,
+                lastOpenedAt: Date(timeIntervalSince1970: 2)
+            ),
+            RecentProjectEntry(
+                id: secondaryPath,
+                displayName: "Tutorial Edit",
+                path: secondaryPath,
+                bookmarkData: nil,
+                lastOpenedAt: Date(timeIntervalSince1970: 1)
+            )
+        ]
+    }
+
+    private static let previewWaveformRequestID = UUID(uuidString: "00000000-0000-0000-0000-000000000001")!
+}

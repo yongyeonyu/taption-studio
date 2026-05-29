@@ -1,0 +1,65 @@
+import CoreGraphics
+
+struct TimelineTrackpadSurfaceLayout: Equatable {
+    static let specialAreaStrokeOpacity: CGFloat = 0.88
+    static let toolButtonSize: CGFloat = 28
+    static let toolButtonSpacing: CGFloat = 10
+    static let toolButtonCount = 4
+    static let controlColumnTopInset: CGFloat = 5
+    static let controlColumnSpacing: CGFloat = 8
+    static let specialAreaRowCount = 3
+    static let minimumSpecialAreaHeight: CGFloat = 66
+    static let preferredSpecialAreaHeight: CGFloat = 90
+    static let playPauseIconSize: CGFloat = 16
+    static let minimumMainTrackpadWidth: CGFloat = 72
+
+    static var controlColumnWidth: CGFloat {
+        (CGFloat(toolButtonCount) * toolButtonSize)
+            + (CGFloat(max(0, toolButtonCount - 1)) * toolButtonSpacing)
+    }
+
+    let totalSize: CGSize
+    let mainTrackpadFrame: CGRect
+    let mainTrackpadSize: CGSize
+    let controlColumnFrame: CGRect
+    let zoomToolbarFrame: CGRect
+    let specialAreaFrame: CGRect
+    let dividerFrame: CGRect
+
+    init(totalSize: CGSize) {
+        let width = max(1, totalSize.width)
+        let height = max(0, totalSize.height)
+        let controlWidth = min(Self.controlColumnWidth, max(0, width - Self.minimumMainTrackpadWidth))
+        let mainWidth = max(0, width - controlWidth)
+        let toolbarHeight = Self.toolButtonSize
+        let specialAreaY = Self.controlColumnTopInset + toolbarHeight + Self.controlColumnSpacing
+        let maxSpecialAreaHeight = max(0, height - specialAreaY)
+        let specialAreaHeight = min(
+            Self.specialAreaHeight(for: height),
+            maxSpecialAreaHeight
+        )
+
+        self.totalSize = CGSize(width: width, height: height)
+        self.mainTrackpadFrame = CGRect(x: 0, y: 0, width: mainWidth, height: height)
+        self.mainTrackpadSize = CGSize(width: mainWidth, height: height)
+        self.controlColumnFrame = CGRect(x: mainWidth, y: 0, width: controlWidth, height: height)
+        self.zoomToolbarFrame = CGRect(
+            x: mainWidth,
+            y: Self.controlColumnTopInset,
+            width: controlWidth,
+            height: toolbarHeight
+        )
+        self.specialAreaFrame = CGRect(
+            x: mainWidth,
+            y: specialAreaY,
+            width: controlWidth,
+            height: specialAreaHeight
+        )
+        self.dividerFrame = .zero
+    }
+
+    static func specialAreaHeight(for totalHeight: CGFloat) -> CGFloat {
+        let availableHeight = max(0, totalHeight - controlColumnTopInset - toolButtonSize - controlColumnSpacing)
+        return min(preferredSpecialAreaHeight, max(minimumSpecialAreaHeight, availableHeight))
+    }
+}

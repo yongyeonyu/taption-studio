@@ -1,0 +1,444 @@
+import AVFoundation
+import CoreGraphics
+import CoreText
+import CoreVideo
+import Foundation
+
+struct AVAssetWriterSubtitleCue: Equatable, Sendable {
+    var startFrame: Int
+    var endFrame: Int
+    var text: String
+
+    nonisolated init(startFrame: Int, endFrame: Int, text: String) {
+        self.startFrame = max(0, startFrame)
+        self.endFrame = max(self.startFrame, endFrame)
+        self.text = text
+    }
+
+    nonisolated func contains(frame: Int) -> Bool {
+        frame >= startFrame && frame <= endFrame && !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+}
+
+struct AVAssetWriterFeasibilityReport: Equatable, Sendable {
+    var isFeasible: Bool
+    var outputFileType: String
+    var videoTrackCount: Int
+    var audioTrackCount: Int
+    var naturalSize: CGSize
+    var nominalFrameRate: Double
+    var durationSeconds: Double
+    var renderedFrameCount: Int
+    var writtenFrameCount: Int
+    var failureReason: AVAssetWriterFeasibilityFailure?
+}
+
+enum AVAssetWriterFeasibilityFailure: String, Equatable, Sendable {
+    case missingVideoTrack
+    case readerUnavailable
+    case readerOutputUnavailable
+    case readerCannotAddOutput
+    case writerUnavailable
+    case writerCannotAddInput
+    case pixelBufferPoolUnavailable
+    case pixelBufferCreationFailed
+    case readerFailed
+    case writerFailed
+    case noFramesWritten
+    case cancelled
+}
+
+enum AVAssetWriterFeasibility {
+    nonisolated static func exportProof(
+        asset: AVAsset,
+        outputURL: URL,
+        cues: [AVAssetWriterSubtitleCue],
+        outputFileType: AVFileType = .mp4,
+        frameLimit: Int? = nil
+    ) async -> AVAssetWriterFeasibilityReport {
+        exportProofSync(
+            asset: asset,
+            outputURL: outputURL,
+            cues: cues,
+            outputFileType: outputFileType,
+            frameLimit: frameLimit
+        )
+    }
+
+    nonisolated static func renderSubtitleOverlay(
+        into pixelBuffer: CVPixelBuffer,
+        renderSize: CGSize,
+        text: String
+    ) -> Bool {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return false }
+
+        CVPixelBufferLockBaseAddress(pixelBuffer, [])
+        defer {
+            CVPixelBufferUnlockBaseAddress(pixelBuffer, [])
+        }
+
+        guard let baseAddress = CVPixelBufferGetBaseAddress(pixelBuffer) else {
+            return false
+        }
+        let width = CVPixelBufferGetWidth(pixelBuffer)
+        let height = CVPixelBufferGetHeight(pixelBuffer)
+        let bytesPerRow = CVPixelBufferGetBytesPerRow(pixelBuffer)
+        guard width > 0, height > 0 else { return false }
+
+        let colorSpace = CGColorSpaceCreateDeviceRGB()
+        let bitmapInfo = CGBitmapInfo.byteOrder32Little.rawValue
+            | CGImageAlphaInfo.premultipliedFirst.rawValue
+        guard let context = CGContext(
+            data: baseAddress,
+            width: width,
+            height: height,
+            bitsPerComponent: 8,
+            bytesPerRow: bytesPerRow,
+            space: colorSpace,
+            bitmapInfo: bitmapInfo
+        ) else {
+            return false
+        }
+
+        let resolvedWidth = max(renderSize.width, CGFloat(width))
+        let resolvedHeight = max(renderSize.height, CGFloat(height))
+        let fontSize = min(max(resolvedHeight * 0.07, 12), 42)
+        let boxWidth = min(resolvedWidth * 0.78, resolvedWidth - 18)
+        let boxHeight = fontSize * 1.75
+        let box = CGRect(
+            x: (resolvedWidth - boxWidth) / 2,
+            y: max(resolvedHeight * 0.08, 8),
+            width: boxWidth,
+            height: boxHeight
+        )
+
+        context.setFillColor(CGColor(red: 0, green: 0, blue: 0, alpha: 0.78))
+        context.fill(box)
+
+        context.setStrokeColor(CGColor(red: 0.0, green: 0.78, blue: 0.95, alpha: 1))
+        context.setLineWidth(max(2, fontSize * 0.08))
+        context.stroke(box.insetBy(dx: 1, dy: 1))
+
+        let textFont = CTFontCreateWithName("Helvetica-Bold" as CFString, fontSize, nil)
+        let attributes: [NSAttributedString.Key: Any] = [
+            NSAttributedString.Key(kCTFontAttributeName as String): textFont,
+            NSAttributedString.Key(kCTForegroundColorAttributeName as String): CGColor(gray: 1, alpha: 1)
+        ]
+        let attributedText = NSAttributedString(string: trimmed, attributes: attributes)
+        let line = CTLineCreateWithAttributedString(attributedText)
+        let lineWidth = CGFloat(CTLineGetTypographicBounds(line, nil, nil, nil))
+        let textX = box.midX - min(lineWidth, box.width - fontSize) / 2
+        let textY = box.midY - fontSize * 0.32
+        context.textMatrix = .identity
+        context.textPosition = CGPoint(x: max(box.minX + fontSize * 0.35, textX), y: textY)
+        CTLineDraw(line, context)
+        return true
+    }
+
+    private nonisolated static func exportProofSync(
+        asset: AVAsset,
+        outputURL: URL,
+        cues: [AVAssetWriterSubtitleCue],
+        outputFileType: AVFileType,
+        frameLimit: Int?
+    ) -> AVAssetWriterFeasibilityReport {
+        let metadata = metadata(for: asset)
+        guard let videoTrack = asset.tracks(withMediaType: .video).first else {
+            return report(
+                metadata: metadata,
+                outputFileType: outputFileType,
+                renderedFrameCount: 0,
+                writtenFrameCount: 0,
+                failureReason: .missingVideoTrack
+            )
+        }
+
+        guard let reader = try? AVAssetReader(asset: asset) else {
+            return report(metadata: metadata, outputFileType: outputFileType, failureReason: .readerUnavailable)
+        }
+
+        var exceptionMessage: NSString?
+        guard let readerOutput = AISSAssetReaderOutputFactory.trackOutput(
+            for: videoTrack,
+            outputSettings: readerOutputSettings(),
+            exceptionMessage: &exceptionMessage
+        ) else {
+            return report(metadata: metadata, outputFileType: outputFileType, failureReason: .readerOutputUnavailable)
+        }
+        readerOutput.alwaysCopiesSampleData = false
+        guard reader.canAdd(readerOutput) else {
+            return report(metadata: metadata, outputFileType: outputFileType, failureReason: .readerCannotAddOutput)
+        }
+        reader.add(readerOutput)
+
+        try? FileManager.default.createDirectory(
+            at: outputURL.deletingLastPathComponent(),
+            withIntermediateDirectories: true
+        )
+        try? FileManager.default.removeItem(at: outputURL)
+
+        guard let writer = try? AVAssetWriter(outputURL: outputURL, fileType: outputFileType) else {
+            return report(metadata: metadata, outputFileType: outputFileType, failureReason: .writerUnavailable)
+        }
+        let writerInput = AVAssetWriterInput(
+            mediaType: .video,
+            outputSettings: writerOutputSettings(size: metadata.naturalSize, fps: metadata.nominalFrameRate)
+        )
+        writerInput.expectsMediaDataInRealTime = false
+
+        let adaptor = AVAssetWriterInputPixelBufferAdaptor(
+            assetWriterInput: writerInput,
+            sourcePixelBufferAttributes: pixelBufferAttributes(size: metadata.naturalSize)
+        )
+        guard writer.canAdd(writerInput) else {
+            return report(metadata: metadata, outputFileType: outputFileType, failureReason: .writerCannotAddInput)
+        }
+        writer.add(writerInput)
+
+        guard reader.startReading() else {
+            return report(metadata: metadata, outputFileType: outputFileType, failureReason: .readerFailed)
+        }
+        guard writer.startWriting() else {
+            reader.cancelReading()
+            return report(metadata: metadata, outputFileType: outputFileType, failureReason: .writerFailed)
+        }
+        writer.startSession(atSourceTime: .zero)
+
+        guard let pool = adaptor.pixelBufferPool else {
+            reader.cancelReading()
+            writer.cancelWriting()
+            return report(metadata: metadata, outputFileType: outputFileType, failureReason: .pixelBufferPoolUnavailable)
+        }
+
+        let fps = normalizedFPS(metadata.nominalFrameRate)
+        var renderedFrameCount = 0
+        var writtenFrameCount = 0
+        var frameIndex = 0
+        var failureReason: AVAssetWriterFeasibilityFailure?
+
+        while reader.status == .reading {
+            if Task.isCancelled {
+                failureReason = .cancelled
+                break
+            }
+            if let frameLimit, frameIndex >= frameLimit {
+                break
+            }
+            guard writerInput.isReadyForMoreMediaData else {
+                Thread.sleep(forTimeInterval: 0.001)
+                continue
+            }
+            guard let sampleBuffer = readerOutput.copyNextSampleBuffer() else {
+                break
+            }
+            guard let sourcePixelBuffer = CMSampleBufferGetImageBuffer(sampleBuffer),
+                  let destinationPixelBuffer = makePixelBuffer(from: pool) else {
+                failureReason = .pixelBufferCreationFailed
+                break
+            }
+
+            guard copyPixelBuffer(sourcePixelBuffer, to: destinationPixelBuffer) else {
+                failureReason = .pixelBufferCreationFailed
+                break
+            }
+
+            if let cue = activeCue(for: frameIndex, cues: cues),
+               renderSubtitleOverlay(into: destinationPixelBuffer, renderSize: metadata.naturalSize, text: cue.text) {
+                renderedFrameCount += 1
+            }
+
+            let presentationTime = CMTime(value: CMTimeValue(frameIndex), timescale: fps)
+            guard adaptor.append(destinationPixelBuffer, withPresentationTime: presentationTime) else {
+                failureReason = .writerFailed
+                break
+            }
+            writtenFrameCount += 1
+            frameIndex += 1
+        }
+
+        if reader.status == .failed, failureReason == nil {
+            failureReason = .readerFailed
+        }
+
+        writerInput.markAsFinished()
+        if failureReason != nil {
+            reader.cancelReading()
+            writer.cancelWriting()
+            return report(
+                metadata: metadata,
+                outputFileType: outputFileType,
+                renderedFrameCount: renderedFrameCount,
+                writtenFrameCount: writtenFrameCount,
+                failureReason: failureReason
+            )
+        }
+
+        if reader.status == .reading {
+            reader.cancelReading()
+        }
+
+        let semaphore = DispatchSemaphore(value: 0)
+        writer.finishWriting {
+            semaphore.signal()
+        }
+        semaphore.wait()
+
+        if writtenFrameCount == 0 {
+            failureReason = .noFramesWritten
+        } else if writer.status != .completed || !FileManager.default.fileExists(atPath: outputURL.path) {
+            failureReason = .writerFailed
+        }
+
+        return report(
+            metadata: metadata,
+            outputFileType: outputFileType,
+            renderedFrameCount: renderedFrameCount,
+            writtenFrameCount: writtenFrameCount,
+            failureReason: failureReason
+        )
+    }
+
+    private nonisolated static func makePixelBuffer(from pool: CVPixelBufferPool) -> CVPixelBuffer? {
+        var pixelBuffer: CVPixelBuffer?
+        guard CVPixelBufferPoolCreatePixelBuffer(nil, pool, &pixelBuffer) == kCVReturnSuccess else {
+            return nil
+        }
+        return pixelBuffer
+    }
+
+    private nonisolated static func copyPixelBuffer(_ source: CVPixelBuffer, to destination: CVPixelBuffer) -> Bool {
+        CVPixelBufferLockBaseAddress(source, .readOnly)
+        CVPixelBufferLockBaseAddress(destination, [])
+        defer {
+            CVPixelBufferUnlockBaseAddress(destination, [])
+            CVPixelBufferUnlockBaseAddress(source, .readOnly)
+        }
+
+        guard let sourceBase = CVPixelBufferGetBaseAddress(source),
+              let destinationBase = CVPixelBufferGetBaseAddress(destination) else {
+            return false
+        }
+
+        let sourceHeight = CVPixelBufferGetHeight(source)
+        let destinationHeight = CVPixelBufferGetHeight(destination)
+        let rows = min(sourceHeight, destinationHeight)
+        let sourceBytesPerRow = CVPixelBufferGetBytesPerRow(source)
+        let destinationBytesPerRow = CVPixelBufferGetBytesPerRow(destination)
+        let bytesPerRow = min(sourceBytesPerRow, destinationBytesPerRow)
+
+        for row in 0..<rows {
+            memcpy(
+                destinationBase.advanced(by: row * destinationBytesPerRow),
+                sourceBase.advanced(by: row * sourceBytesPerRow),
+                bytesPerRow
+            )
+        }
+        return true
+    }
+
+    private nonisolated static func activeCue(
+        for frameIndex: Int,
+        cues: [AVAssetWriterSubtitleCue]
+    ) -> AVAssetWriterSubtitleCue? {
+        cues.first { $0.contains(frame: frameIndex) }
+    }
+
+    private nonisolated static func readerOutputSettings() -> [String: Any] {
+        [
+            kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA
+        ]
+    }
+
+    private nonisolated static func pixelBufferAttributes(size: CGSize) -> [String: Any] {
+        [
+            kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA,
+            kCVPixelBufferWidthKey as String: Int(max(size.width.rounded(), 1)),
+            kCVPixelBufferHeightKey as String: Int(max(size.height.rounded(), 1)),
+            kCVPixelBufferCGImageCompatibilityKey as String: true,
+            kCVPixelBufferCGBitmapContextCompatibilityKey as String: true
+        ]
+    }
+
+    private nonisolated static func writerOutputSettings(size: CGSize, fps: Double) -> [String: Any] {
+        let width = Int(max(size.width.rounded(), 1))
+        let height = Int(max(size.height.rounded(), 1))
+        let bitrate = max(width * height * Int(normalizedFPS(fps)) * 4, 1_000_000)
+        return [
+            AVVideoCodecKey: AVVideoCodecType.h264,
+            AVVideoWidthKey: width,
+            AVVideoHeightKey: height,
+            AVVideoCompressionPropertiesKey: [
+                AVVideoAverageBitRateKey: bitrate,
+                AVVideoProfileLevelKey: AVVideoProfileLevelH264HighAutoLevel
+            ]
+        ]
+    }
+
+    private nonisolated static func metadata(for asset: AVAsset) -> AVAssetWriterMediaMetadata {
+        let videoTracks = asset.tracks(withMediaType: .video)
+        let audioTracks = asset.tracks(withMediaType: .audio)
+        let videoTrack = videoTracks.first
+        return AVAssetWriterMediaMetadata(
+            videoTrackCount: videoTracks.count,
+            audioTrackCount: audioTracks.count,
+            naturalSize: videoTrack.map(normalizedRenderSize(for:)) ?? .zero,
+            nominalFrameRate: videoTrack.map { Double($0.nominalFrameRate) } ?? 0,
+            durationSeconds: validDuration(asset.duration).seconds
+        )
+    }
+
+    private nonisolated static func normalizedRenderSize(for track: AVAssetTrack) -> CGSize {
+        let transformedSize = track.naturalSize.applying(track.preferredTransform)
+        let width = abs(transformedSize.width.rounded())
+        let height = abs(transformedSize.height.rounded())
+        if width > 0, height > 0 {
+            return CGSize(width: width, height: height)
+        }
+        return CGSize(
+            width: abs(track.naturalSize.width.rounded()),
+            height: abs(track.naturalSize.height.rounded())
+        )
+    }
+
+    private nonisolated static func normalizedFPS(_ fps: Double) -> CMTimeScale {
+        let resolved = fps.isFinite && fps > 0 ? fps : 30
+        return CMTimeScale(max(resolved.rounded(), 1))
+    }
+
+    private nonisolated static func validDuration(_ duration: CMTime) -> CMTime {
+        guard duration.isValid, duration.isNumeric, duration.seconds.isFinite, duration.seconds > 0 else {
+            return CMTime(seconds: 1, preferredTimescale: 600)
+        }
+        return duration
+    }
+
+    private nonisolated static func report(
+        metadata: AVAssetWriterMediaMetadata,
+        outputFileType: AVFileType,
+        renderedFrameCount: Int = 0,
+        writtenFrameCount: Int = 0,
+        failureReason: AVAssetWriterFeasibilityFailure?
+    ) -> AVAssetWriterFeasibilityReport {
+        AVAssetWriterFeasibilityReport(
+            isFeasible: failureReason == nil,
+            outputFileType: outputFileType.rawValue,
+            videoTrackCount: metadata.videoTrackCount,
+            audioTrackCount: metadata.audioTrackCount,
+            naturalSize: metadata.naturalSize,
+            nominalFrameRate: metadata.nominalFrameRate,
+            durationSeconds: metadata.durationSeconds,
+            renderedFrameCount: renderedFrameCount,
+            writtenFrameCount: writtenFrameCount,
+            failureReason: failureReason
+        )
+    }
+}
+
+private struct AVAssetWriterMediaMetadata: Sendable {
+    var videoTrackCount: Int
+    var audioTrackCount: Int
+    var naturalSize: CGSize
+    var nominalFrameRate: Double
+    var durationSeconds: Double
+}

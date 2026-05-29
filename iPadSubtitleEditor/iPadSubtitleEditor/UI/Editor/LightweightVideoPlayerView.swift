@@ -1,0 +1,55 @@
+import AVFoundation
+import SwiftUI
+import UIKit
+
+struct LightweightVideoPlayerView: UIViewRepresentable {
+    let player: AVPlayer
+
+    func makeUIView(context: Context) -> LightweightPlayerLayerView {
+        let view = LightweightPlayerLayerView()
+        view.playerLayer.player = player
+        return view
+    }
+
+    func updateUIView(_ uiView: LightweightPlayerLayerView, context: Context) {
+        if uiView.playerLayer.player !== player {
+            uiView.playerLayer.player = player
+        }
+    }
+
+    static func dismantleUIView(_ uiView: LightweightPlayerLayerView, coordinator: ()) {
+        uiView.playerLayer.player = nil
+    }
+}
+
+final class LightweightPlayerLayerView: UIView {
+    override class var layerClass: AnyClass {
+        AVPlayerLayer.self
+    }
+
+    var playerLayer: AVPlayerLayer {
+        layer as! AVPlayerLayer
+    }
+
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        configure()
+    }
+
+    required init?(coder: NSCoder) {
+        super.init(coder: coder)
+        configure()
+    }
+
+    private func configure() {
+        isOpaque = true
+        backgroundColor = .black
+        contentMode = .scaleAspectFit
+        playerLayer.backgroundColor = UIColor.black.cgColor
+        playerLayer.videoGravity = .resizeAspect
+        playerLayer.needsDisplayOnBoundsChange = false
+        playerLayer.drawsAsynchronously = true
+        playerLayer.minificationFilter = .linear
+        playerLayer.magnificationFilter = .linear
+    }
+}

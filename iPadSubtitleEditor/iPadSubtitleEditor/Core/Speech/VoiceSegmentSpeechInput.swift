@@ -1,0 +1,605 @@
+import AVFoundation
+import Foundation
+#if canImport(Speech)
+import Speech
+#endif
+
+enum VoiceInputPlaceholderPolicy {
+    static let placeholderSource = "voice_input_pending"
+
+    static func isPendingPlaceholder(_ segment: SubtitleSegment) -> Bool {
+        guard !segment.isGap else { return false }
+        return segment.source == placeholderSource || segment.text == AppUIStrings.voiceInputPendingText
+    }
+}
+
+enum VoiceSegmentSpeechInputPhase: String, Equatable, Codable, Sendable {
+    case ready
+    case requestingPermissions
+    case listening
+    case finalizing
+    case failed
+}
+
+enum VoiceSegmentSpeechInputFailure: String, Equatable, Codable, Sendable {
+    case speechPermissionDenied
+    case microphonePermissionDenied
+    case onDeviceRecognitionUnavailable
+    case recognizerUnavailable
+    case notSupportedInSimulator
+    case noSpeechDetected
+    case runtimeError
+
+    var automationReason: String {
+        rawValue
+    }
+}
+
+struct VoiceSegmentSpeechInputSessionState: Equatable, Sendable {
+    let segmentID: UUID
+    let segmentIndex: Int
+    let segmentRangeText: String
+    let durationText: String
+    let placeholderText: String
+    var transcript: String
+    var phase: VoiceSegmentSpeechInputPhase
+    var sourceLabel: String?
+    var failure: VoiceSegmentSpeechInputFailure?
+}
+
+enum VoiceSegmentSpeechInputEvent: Sendable {
+    case listening(sourceLabel: String)
+    case transcript(String)
+    case finalTranscript(String, sourceLabel: String)
+    case failed(VoiceSegmentSpeechInputFailure)
+    case cancelled
+}
+
+enum VoiceSegmentSpeechRecordingFormat: String, Equatable, Sendable {
+    case m4a
+    case wav
+
+    var fileExtension: String {
+        switch self {
+        case .m4a:
+            return "m4a"
+        case .wav:
+            return "wav"
+        }
+    }
+}
+
+enum VoiceSegmentSpeechRecordingQuality: String, Equatable, Sendable {
+    case low
+    case standard
+    case high
+}
+
+@MainActor
+protocol VoiceSegmentSpeechTranscribing: AnyObject {
+    func start(
+        localeIdentifier: String?,
+        recordingFormat: VoiceSegmentSpeechRecordingFormat,
+        recordingQuality: VoiceSegmentSpeechRecordingQuality,
+        eventHandler: @escaping @MainActor (VoiceSegmentSpeechInputEvent) -> Void
+    )
+    func stop()
+    func cancel()
+    func consumeLatestRecordingFileURL() -> URL?
+}
+
+enum VoiceSegmentSpeechTranscriberFactory {
+    @MainActor
+    static func makeFromEnvironment() -> any VoiceSegmentSpeechTranscribing {
+        let env = ProcessInfo.processInfo.environment
+        if let transcript = env["AISS_MOCK_VOICE_INPUT_TRANSCRIPT"] {
+            let localeIdentifier = env["AISS_MOCK_VOICE_INPUT_LOCALE"]
+            let failure = env["AISS_MOCK_VOICE_INPUT_FAILURE"].flatMap(VoiceSegmentSpeechInputFailure.init(rawValue:))
+            return MockVoiceSegmentSpeechTranscriber(
+                transcript: transcript,
+                localeIdentifier: localeIdentifier,
+                failure: failure
+            )
+        }
+        return LiveVoiceSegmentSpeechTranscriber()
+    }
+}
+
+private enum VoiceSegmentSpeechInputSourceLabel {
+    static func label(for backend: AppleSpeechAutoCaptionBackend, localeIdentifier: String?) -> String {
+        SpeechAutoCaptionSegmentMapper.sourceLabel(for: backend, localeIdentifier: localeIdentifier)
+    }
+}
+
+@MainActor
+final class MockVoiceSegmentSpeechTranscriber: VoiceSegmentSpeechTranscribing {
+    private let transcript: String
+    private let localeIdentifier: String?
+    private let failure: VoiceSegmentSpeechInputFailure?
+    private var eventHandler: (@MainActor (VoiceSegmentSpeechInputEvent) -> Void)?
+    private var didStop = false
+    private var activeRecordingFormat: VoiceSegmentSpeechRecordingFormat = .m4a
+    private var latestRecordingFileURL: URL?
+
+    init(
+        transcript: String,
+        localeIdentifier: String? = nil,
+        failure: VoiceSegmentSpeechInputFailure? = nil
+    ) {
+        self.transcript = transcript.trimmingCharacters(in: .whitespacesAndNewlines)
+        self.localeIdentifier = localeIdentifier
+        self.failure = failure
+    }
+
+    func start(
+        localeIdentifier: String?,
+        recordingFormat: VoiceSegmentSpeechRecordingFormat,
+        recordingQuality: VoiceSegmentSpeechRecordingQuality,
+        eventHandler: @escaping @MainActor (VoiceSegmentSpeechInputEvent) -> Void
+    ) {
+        self.eventHandler = eventHandler
+        didStop = false
+        activeRecordingFormat = recordingFormat
+        latestRecordingFileURL = nil
+
+        if let failure {
+            eventHandler(.failed(failure))
+            self.eventHandler = nil
+            return
+        }
+
+        let resolvedLocale = normalizedLocaleIdentifier(localeIdentifier ?? self.localeIdentifier)
+        let sourceLabel = VoiceSegmentSpeechInputSourceLabel.label(
+            for: .sfSpeechRecognizerOnDevice,
+            localeIdentifier: resolvedLocale
+        )
+        eventHandler(.listening(sourceLabel: sourceLabel))
+
+        if !transcript.isEmpty {
+            eventHandler(.transcript(transcript))
+        }
+    }
+
+    func stop() {
+        guard !didStop else { return }
+        didStop = true
+        let transcript = transcript
+        let sourceLabel = VoiceSegmentSpeechInputSourceLabel.label(
+            for: .sfSpeechRecognizerOnDevice,
+            localeIdentifier: normalizedLocaleIdentifier(localeIdentifier)
+        )
+        let eventHandler = self.eventHandler
+        self.eventHandler = nil
+        if transcript.isEmpty {
+            eventHandler?(.failed(.noSpeechDetected))
+        } else {
+            if let fileURL = VoiceScriptTemporaryRecordingStore.makeTemporaryURL(
+                format: activeRecordingFormat
+            ) {
+                try? transcript.data(using: .utf8)?.write(to: fileURL)
+                latestRecordingFileURL = fileURL
+            } else {
+                latestRecordingFileURL = nil
+            }
+            eventHandler?(.finalTranscript(transcript, sourceLabel: sourceLabel))
+        }
+    }
+
+    func cancel() {
+        let eventHandler = self.eventHandler
+        self.eventHandler = nil
+        didStop = false
+        eventHandler?(.cancelled)
+    }
+
+    func consumeLatestRecordingFileURL() -> URL? {
+        defer { latestRecordingFileURL = nil }
+        return latestRecordingFileURL
+    }
+}
+
+@MainActor
+final class LiveVoiceSegmentSpeechTranscriber: NSObject, VoiceSegmentSpeechTranscribing {
+    private var audioEngine: AVAudioEngine?
+    private var audioRecorder: AVAudioRecorder?
+    #if canImport(Speech)
+    private var recognitionRequest: SFSpeechAudioBufferRecognitionRequest?
+    private var recognitionTask: SFSpeechRecognitionTask?
+    #endif
+    private var stopFallbackTask: Task<Void, Never>?
+    private var eventHandler: (@MainActor (VoiceSegmentSpeechInputEvent) -> Void)?
+    private var latestTranscript = ""
+    private var activeSourceLabel = VoiceSegmentSpeechInputSourceLabel.label(
+        for: .sfSpeechRecognizerOnDevice,
+        localeIdentifier: nil
+    )
+    private var isStopping = false
+    private var isCancelled = false
+    private var activeLocaleIdentifier: String?
+    private var activeRecordingFormat: VoiceSegmentSpeechRecordingFormat = .m4a
+    private var activeRecordingQuality: VoiceSegmentSpeechRecordingQuality = .standard
+    private var activeRecordingFileURL: URL?
+    private var latestRecordingFileURL: URL?
+
+    func start(
+        localeIdentifier: String?,
+        recordingFormat: VoiceSegmentSpeechRecordingFormat,
+        recordingQuality: VoiceSegmentSpeechRecordingQuality,
+        eventHandler: @escaping @MainActor (VoiceSegmentSpeechInputEvent) -> Void
+    ) {
+        cancelActiveSession(shouldNotifyCancelled: false)
+        self.eventHandler = eventHandler
+        self.latestTranscript = ""
+        self.isStopping = false
+        self.isCancelled = false
+        self.activeLocaleIdentifier = normalizedLocaleIdentifier(localeIdentifier)
+        self.activeRecordingFormat = recordingFormat
+        self.activeRecordingQuality = recordingQuality
+        self.activeRecordingFileURL = nil
+        self.latestRecordingFileURL = nil
+        self.activeSourceLabel = VoiceSegmentSpeechInputSourceLabel.label(
+            for: .sfSpeechRecognizerOnDevice,
+            localeIdentifier: activeLocaleIdentifier
+        )
+
+        #if targetEnvironment(simulator)
+        finish(with: .failed(.notSupportedInSimulator), notify: true)
+        #else
+        #if canImport(Speech)
+        Task { @MainActor in
+            await startLiveSession()
+        }
+        #else
+        finish(with: .failed(.recognizerUnavailable), notify: true)
+        #endif
+        #endif
+    }
+
+    func stop() {
+        guard eventHandler != nil else { return }
+        isStopping = true
+        audioEngine?.stop()
+        audioEngine?.inputNode.removeTap(onBus: 0)
+        audioRecorder?.stop()
+        #if canImport(Speech)
+        recognitionRequest?.endAudio()
+        #endif
+        scheduleStopFallbackIfNeeded()
+    }
+
+    func cancel() {
+        cancelActiveSession(shouldNotifyCancelled: true)
+    }
+
+    func consumeLatestRecordingFileURL() -> URL? {
+        defer { latestRecordingFileURL = nil }
+        return latestRecordingFileURL
+    }
+
+    #if canImport(Speech)
+    private func startLiveSession() async {
+        guard await speechAuthorizationGranted() else {
+            finish(with: .failed(.speechPermissionDenied), notify: true)
+            return
+        }
+        guard await microphonePermissionGranted() else {
+            finish(with: .failed(.microphonePermissionDenied), notify: true)
+            return
+        }
+
+        let recognizer = resolvedRecognizer(localeIdentifier: activeLocaleIdentifier)
+        guard let recognizer else {
+            finish(with: .failed(.recognizerUnavailable), notify: true)
+            return
+        }
+        guard recognizer.isAvailable else {
+            finish(with: .failed(.recognizerUnavailable), notify: true)
+            return
+        }
+        guard recognizer.supportsOnDeviceRecognition else {
+            finish(with: .failed(.onDeviceRecognitionUnavailable), notify: true)
+            return
+        }
+
+        let audioSession = AVAudioSession.sharedInstance()
+        do {
+            try audioSession.setCategory(.record, mode: .measurement, options: [.duckOthers])
+            try audioSession.setActive(true, options: .notifyOthersOnDeactivation)
+        } catch {
+            finish(with: .failed(.runtimeError), notify: true)
+            return
+        }
+
+        do {
+            try startTemporaryAudioRecording()
+        } catch {
+            finish(with: .failed(.runtimeError), notify: true)
+            return
+        }
+
+        let request = SFSpeechAudioBufferRecognitionRequest()
+        request.shouldReportPartialResults = true
+        request.requiresOnDeviceRecognition = true
+        recognitionRequest = request
+
+        let engine = AVAudioEngine()
+        let inputNode = engine.inputNode
+        let format = inputNode.outputFormat(forBus: 0)
+        inputNode.removeTap(onBus: 0)
+        inputNode.installTap(onBus: 0, bufferSize: 1_024, format: format) { [weak self] buffer, _ in
+            self?.recognitionRequest?.append(buffer)
+        }
+
+        do {
+            recognitionTask = recognizer.recognitionTask(with: request) { [weak self] result, error in
+                guard let self else { return }
+                Task { @MainActor in
+                    self.handleRecognitionCallback(result: result, error: error)
+                }
+            }
+            engine.prepare()
+            try engine.start()
+            audioEngine = engine
+            eventHandler?(.listening(sourceLabel: activeSourceLabel))
+        } catch {
+            inputNode.removeTap(onBus: 0)
+            finish(with: .failed(.runtimeError), notify: true)
+        }
+    }
+
+    private func handleRecognitionCallback(
+        result: SFSpeechRecognitionResult?,
+        error: Error?
+    ) {
+        guard !isCancelled else { return }
+
+        if let result {
+            let normalizedTranscript = normalizedTranscript(result.bestTranscription.formattedString)
+            if !normalizedTranscript.isEmpty, normalizedTranscript != latestTranscript {
+                latestTranscript = normalizedTranscript
+                eventHandler?(.transcript(normalizedTranscript))
+            }
+
+            if result.isFinal {
+                if normalizedTranscript.isEmpty {
+                    finish(with: .failed(.noSpeechDetected), notify: true)
+                } else {
+                    finish(
+                        with: .finalTranscript(normalizedTranscript, sourceLabel: activeSourceLabel),
+                        notify: true
+                    )
+                }
+            }
+            return
+        }
+
+        guard error != nil else { return }
+        if isStopping, !latestTranscript.isEmpty {
+            finish(
+                with: .finalTranscript(latestTranscript, sourceLabel: activeSourceLabel),
+                notify: true
+            )
+            return
+        }
+        finish(with: .failed(latestTranscript.isEmpty ? .noSpeechDetected : .runtimeError), notify: true)
+    }
+
+    private func resolvedRecognizer(localeIdentifier: String?) -> SFSpeechRecognizer? {
+        if let localeIdentifier, let recognizer = SFSpeechRecognizer(locale: Locale(identifier: localeIdentifier)) {
+            return recognizer
+        }
+        return SFSpeechRecognizer()
+    }
+
+    private func speechAuthorizationGranted() async -> Bool {
+        await SpeechPermissionService.requestSpeechRecognitionPermission()
+    }
+    #endif
+
+    private func microphonePermissionGranted() async -> Bool {
+        await SpeechPermissionService.requestMicrophonePermission()
+    }
+
+    private func scheduleStopFallbackIfNeeded() {
+        stopFallbackTask?.cancel()
+        let transcript = latestTranscript
+        let sourceLabel = activeSourceLabel
+        stopFallbackTask = Task { @MainActor [weak self] in
+            try? await Task.sleep(nanoseconds: 900_000_000)
+            guard let self, self.isStopping, !self.isCancelled else { return }
+            if transcript.isEmpty {
+                self.finish(with: .failed(.noSpeechDetected), notify: true)
+            } else {
+                self.finish(with: .finalTranscript(transcript, sourceLabel: sourceLabel), notify: true)
+            }
+        }
+    }
+
+    private func startTemporaryAudioRecording() throws {
+        guard let fileURL = VoiceScriptTemporaryRecordingStore.makeTemporaryURL(
+            format: activeRecordingFormat
+        ) else {
+            throw VoiceScriptTemporaryRecordingError.createFileURLFailed
+        }
+
+        let recorder = try AVAudioRecorder(
+            url: fileURL,
+            settings: VoiceScriptTemporaryRecordingStore.recordingSettings(
+                for: activeRecordingFormat,
+                quality: activeRecordingQuality
+            )
+        )
+        recorder.prepareToRecord()
+        guard recorder.record() else {
+            throw VoiceScriptTemporaryRecordingError.recordStartFailed
+        }
+        audioRecorder = recorder
+        activeRecordingFileURL = fileURL
+    }
+
+    private func cancelActiveSession(shouldNotifyCancelled: Bool) {
+        guard eventHandler != nil || audioEngine != nil else { return }
+        isCancelled = true
+        finish(with: .cancelled, notify: shouldNotifyCancelled)
+    }
+
+    private func finish(with event: VoiceSegmentSpeechInputEvent, notify: Bool) {
+        let shouldKeepRecordingFile: Bool
+        switch event {
+        case .finalTranscript:
+            shouldKeepRecordingFile = true
+        case .listening, .transcript, .failed, .cancelled:
+            shouldKeepRecordingFile = false
+        }
+
+        stopFallbackTask?.cancel()
+        stopFallbackTask = nil
+        audioEngine?.stop()
+        audioEngine?.inputNode.removeTap(onBus: 0)
+        audioEngine = nil
+        audioRecorder?.stop()
+        audioRecorder = nil
+        if shouldKeepRecordingFile,
+           let fileURL = activeRecordingFileURL,
+           VoiceScriptTemporaryRecordingStore.fileHasContent(fileURL) {
+            latestRecordingFileURL = fileURL
+        } else if let fileURL = activeRecordingFileURL {
+            try? FileManager.default.removeItem(at: fileURL)
+            latestRecordingFileURL = nil
+        }
+        activeRecordingFileURL = nil
+        #if canImport(Speech)
+        recognitionRequest?.endAudio()
+        recognitionRequest = nil
+        recognitionTask?.cancel()
+        recognitionTask = nil
+        #endif
+        try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+
+        let handler = eventHandler
+        eventHandler = nil
+        latestTranscript = ""
+        isStopping = false
+        isCancelled = false
+        activeLocaleIdentifier = nil
+
+        if notify {
+            handler?(event)
+        }
+    }
+}
+
+private func normalizedLocaleIdentifier(_ localeIdentifier: String?) -> String? {
+    let trimmed = localeIdentifier?.trimmingCharacters(in: .whitespacesAndNewlines)
+    if let trimmed, !trimmed.isEmpty {
+        return trimmed
+    }
+    let current = Locale.current.identifier.trimmingCharacters(in: .whitespacesAndNewlines)
+    return current.isEmpty ? nil : current
+}
+
+private func normalizedTranscript(_ transcript: String) -> String {
+    transcript
+        .replacingOccurrences(of: "\r\n", with: "\n")
+        .replacingOccurrences(of: "\r", with: "\n")
+        .split(separator: "\n", omittingEmptySubsequences: false)
+        .map { line in
+            line.trimmingCharacters(in: .whitespacesAndNewlines)
+        }
+        .filter { !$0.isEmpty }
+        .joined(separator: "\n")
+}
+
+private enum VoiceScriptTemporaryRecordingStore {
+    static func makeTemporaryURL(format: VoiceSegmentSpeechRecordingFormat) -> URL? {
+        let root = URL(fileURLWithPath: NSTemporaryDirectory(), isDirectory: true)
+            .appendingPathComponent("taption-voice-script", isDirectory: true)
+        do {
+            try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        } catch {
+            return nil
+        }
+        let filename = "segment-\(UUID().uuidString).\(format.fileExtension)"
+        return root.appendingPathComponent(filename)
+    }
+
+    static func recordingSettings(
+        for format: VoiceSegmentSpeechRecordingFormat,
+        quality: VoiceSegmentSpeechRecordingQuality
+    ) -> [String: Any] {
+        switch format {
+        case .m4a:
+            return [
+                AVFormatIDKey: kAudioFormatMPEG4AAC,
+                AVSampleRateKey: sampleRate(for: quality),
+                AVNumberOfChannelsKey: 1,
+                AVEncoderBitRateKey: aacBitRate(for: quality),
+                AVEncoderAudioQualityKey: aacEncoderQuality(for: quality).rawValue
+            ]
+        case .wav:
+            return [
+                AVFormatIDKey: kAudioFormatLinearPCM,
+                AVSampleRateKey: sampleRate(for: quality),
+                AVNumberOfChannelsKey: 1,
+                AVLinearPCMBitDepthKey: linearPCMBitDepth(for: quality),
+                AVLinearPCMIsFloatKey: false,
+                AVLinearPCMIsBigEndianKey: false
+            ]
+        }
+    }
+
+    private static func sampleRate(for quality: VoiceSegmentSpeechRecordingQuality) -> Double {
+        switch quality {
+        case .low:
+            return 22_050
+        case .standard:
+            return 44_100
+        case .high:
+            return 48_000
+        }
+    }
+
+    private static func aacBitRate(for quality: VoiceSegmentSpeechRecordingQuality) -> Int {
+        switch quality {
+        case .low:
+            return 48_000
+        case .standard:
+            return 96_000
+        case .high:
+            return 128_000
+        }
+    }
+
+    private static func aacEncoderQuality(for quality: VoiceSegmentSpeechRecordingQuality) -> AVAudioQuality {
+        switch quality {
+        case .low:
+            return .medium
+        case .standard:
+            return .high
+        case .high:
+            return .max
+        }
+    }
+
+    private static func linearPCMBitDepth(for quality: VoiceSegmentSpeechRecordingQuality) -> Int {
+        switch quality {
+        case .high:
+            return 24
+        case .low, .standard:
+            return 16
+        }
+    }
+
+    static func fileHasContent(_ url: URL) -> Bool {
+        guard let values = try? url.resourceValues(forKeys: [.fileSizeKey]),
+              let fileSize = values.fileSize else {
+            return false
+        }
+        return fileSize > 0
+    }
+}
+
+private enum VoiceScriptTemporaryRecordingError: Error {
+    case createFileURLFailed
+    case recordStartFailed
+}

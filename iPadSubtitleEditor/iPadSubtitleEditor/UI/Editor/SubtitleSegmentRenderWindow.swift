@@ -1,0 +1,126 @@
+import CoreGraphics
+
+struct SubtitleSegmentRenderBounds: Equatable, Sendable {
+    let lowerContentX: CGFloat
+    let upperContentX: CGFloat
+}
+
+enum SubtitleSegmentRenderWindow {
+    static func defaultMargin(forViewportWidth viewportWidth: CGFloat) -> CGFloat {
+        let factor = CGFloat(TimelineRenderPerformanceTuning.subtitleRenderWindowMarginFactor)
+        return max(240, min(720, viewportWidth * factor))
+    }
+
+    static func bounds(
+        for layout: TimelineViewportLayout,
+        margin: CGFloat? = nil
+    ) -> SubtitleSegmentRenderBounds {
+        let resolvedMargin = max(0, margin ?? defaultMargin(forViewportWidth: layout.viewportWidth))
+        let visibleLeft = -layout.contentOffsetX
+        let visibleRight = visibleLeft + layout.viewportWidth
+        return SubtitleSegmentRenderBounds(
+            lowerContentX: max(0, visibleLeft - resolvedMargin),
+            upperContentX: min(layout.contentWidth, visibleRight + resolvedMargin)
+        )
+    }
+
+    static func intersects(
+        startFrame: Int,
+        endFrame: Int,
+        totalFrames: Int,
+        layout: TimelineViewportLayout,
+        margin: CGFloat? = nil
+    ) -> Bool {
+        let visibleRange = frameRange(
+            for: layout,
+            totalFrames: totalFrames,
+            margin: margin
+        )
+        let lower = min(startFrame, endFrame)
+        let upper = max(startFrame, endFrame)
+        return upper >= visibleRange.lowerBound && lower <= visibleRange.upperBound
+    }
+
+    static func frameRange(
+        for layout: TimelineViewportLayout,
+        totalFrames: Int,
+        margin: CGFloat? = nil
+    ) -> ClosedRange<Int> {
+        let resolvedTotalFrames = max(1, totalFrames)
+        guard layout.contentWidth > 0 else {
+            return 0...resolvedTotalFrames
+        }
+        let renderBounds = bounds(for: layout, margin: margin)
+        let lower = Int(
+            floor(CGFloat(resolvedTotalFrames) * renderBounds.lowerContentX / layout.contentWidth)
+        )
+        let upper = Int(
+            ceil(CGFloat(resolvedTotalFrames) * renderBounds.upperContentX / layout.contentWidth)
+        )
+        let clampedLower = FrameClockSync.clampedFrame(lower, totalFrames: resolvedTotalFrames)
+        let clampedUpper = FrameClockSync.clampedFrame(upper, totalFrames: resolvedTotalFrames)
+        return clampedLower...clampedUpper
+    }
+
+    static func visibleBlockIndexRange(
+        count: Int,
+        lowerBoundFrame: Int,
+        upperBoundFrame: Int,
+        startFrameAt: (Int) -> Int,
+        endFrameAt: (Int) -> Int
+    ) -> ClosedRange<Int>? {
+        guard count > 0 else { return nil }
+        let lower = min(lowerBoundFrame, upperBoundFrame)
+        let upper = max(lowerBoundFrame, upperBoundFrame)
+
+        let firstGreaterThanLower = firstStartFrameGreaterThan(
+            count: count,
+            threshold: lower,
+            startFrameAt: startFrameAt
+        )
+        var start = max(0, firstGreaterThanLower - 1)
+
+        // Walk backward only while previous blocks still overlap the lower bound.
+        while start > 0, endFrameAt(start - 1) >= lower {
+            start -= 1
+        }
+
+        // Skip any non-overlapping rows before the visible region.
+        while start < count, endFrameAt(start) < lower {
+            start += 1
+        }
+        guard start < count else { return nil }
+
+        let firstGreaterThanUpper = firstStartFrameGreaterThan(
+            count: count,
+            threshold: upper,
+            startFrameAt: startFrameAt
+        )
+        var end = min(count - 1, firstGreaterThanUpper - 1)
+        guard end >= start else { return nil }
+
+        // Ensure rows whose start is inside the window and are adjacent to the boundary are included.
+        while end + 1 < count, startFrameAt(end + 1) <= upper {
+            end += 1
+        }
+        return start...end
+    }
+
+    private static func firstStartFrameGreaterThan(
+        count: Int,
+        threshold: Int,
+        startFrameAt: (Int) -> Int
+    ) -> Int {
+        var low = 0
+        var high = count
+        while low < high {
+            let mid = (low + high) / 2
+            if startFrameAt(mid) > threshold {
+                high = mid
+            } else {
+                low = mid + 1
+            }
+        }
+        return low
+    }
+}

@@ -1,0 +1,81 @@
+import Foundation
+
+struct VideoFrameJumpDraftState: Equatable {
+    let originalFrame: Int
+    private(set) var frameText: String
+    let totalFrames: Int
+    let fps: Double
+    private(set) var replacesOnNextDigit: Bool
+
+    init(currentFrame: Int, totalFrames: Int, fps: Double) {
+        self.totalFrames = max(0, totalFrames)
+        self.fps = FrameClockSync.normalizeFPS(fps)
+        let clampedFrame = FrameClockSync.clampedFrame(currentFrame, totalFrames: self.totalFrames)
+        self.originalFrame = clampedFrame
+        self.frameText = String(clampedFrame)
+        self.replacesOnNextDigit = true
+    }
+
+    var committedFrame: Int? {
+        guard let rawFrame = Int(frameText) else {
+            return nil
+        }
+        return FrameClockSync.clampedFrame(rawFrame, totalFrames: totalFrames)
+    }
+
+    var displayFrame: Int {
+        committedFrame ?? originalFrame
+    }
+
+    var timeText: String {
+        FrameClockSync.clockText(frame: displayFrame, fps: fps)
+    }
+
+    var frameRangeText: String {
+        "0-\(totalFrames)"
+    }
+
+    var canCommit: Bool {
+        committedFrame != nil
+    }
+
+    var isPrimedForReplacement: Bool {
+        replacesOnNextDigit
+    }
+
+    mutating func updateFrameText(_ text: String) {
+        frameText = text.filter { $0.isNumber }
+        replacesOnNextDigit = false
+    }
+
+    mutating func enterDigit(_ digit: Int) {
+        guard (0...9).contains(digit) else { return }
+        if replacesOnNextDigit || frameText.isEmpty {
+            frameText = String(digit)
+        } else {
+            frameText.append(String(digit))
+        }
+        replacesOnNextDigit = false
+    }
+
+    mutating func clear() {
+        frameText = ""
+        replacesOnNextDigit = false
+    }
+
+    mutating func backspace() {
+        if replacesOnNextDigit {
+            frameText = ""
+            replacesOnNextDigit = false
+            return
+        }
+        guard !frameText.isEmpty else { return }
+        frameText.removeLast()
+    }
+
+    mutating func step(_ delta: Int) {
+        let baseFrame = committedFrame ?? originalFrame
+        frameText = String(FrameClockSync.clampedFrame(baseFrame + delta, totalFrames: totalFrames))
+        replacesOnNextDigit = false
+    }
+}

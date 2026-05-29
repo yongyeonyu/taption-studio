@@ -1,0 +1,110 @@
+import CoreGraphics
+import Foundation
+
+struct TimelineZoomState: Equatable, Sendable {
+    static let fitScale: Double = 1
+    static let maximumScale: Double = 480
+    static let fitPinchThreshold: Double = 0.22
+    static let detailedPinchSensitivity: Double = 0.42
+    static let maximumContentWidth: CGFloat = 960_000
+
+    private(set) var scale: Double
+    private var interactionStartScale: Double
+
+    init(scale: Double = Self.fitScale) {
+        let clampedScale = Self.clampedScale(scale)
+        self.scale = clampedScale
+        self.interactionStartScale = clampedScale
+    }
+
+    var isFitToView: Bool {
+        abs(scale - Self.fitScale) < 0.0001
+    }
+
+    mutating func beginPinch() {
+        interactionStartScale = scale
+    }
+
+    mutating func updatePinch(magnification: CGFloat) {
+        let nextScale = interactionStartScale * max(0.01, Double(magnification))
+        scale = Self.clampedScale(nextScale)
+    }
+
+    mutating func updateDetailedPinch(
+        magnification: CGFloat,
+        sensitivity: Double = Self.detailedPinchSensitivity
+    ) {
+        updatePinch(magnification: Self.detailedPinchMagnification(magnification, sensitivity: sensitivity))
+    }
+
+    mutating func endPinch(magnification: CGFloat, fitThreshold: Double = Self.fitPinchThreshold) {
+        if Double(magnification) <= fitThreshold {
+            fitToView()
+            return
+        }
+        updatePinch(magnification: magnification)
+        interactionStartScale = scale
+    }
+
+    mutating func endDetailedPinch(
+        magnification: CGFloat,
+        fitThreshold: Double = Self.fitPinchThreshold,
+        sensitivity: Double = Self.detailedPinchSensitivity
+    ) {
+        let rawMagnification = Double(magnification)
+        if rawMagnification.isFinite, rawMagnification <= fitThreshold {
+            fitToView()
+            return
+        }
+        updateDetailedPinch(magnification: magnification, sensitivity: sensitivity)
+        interactionStartScale = scale
+    }
+
+    mutating func fitToView() {
+        scale = Self.fitScale
+        interactionStartScale = Self.fitScale
+    }
+
+    mutating func zoomIn(multiplier: Double = 1.5) {
+        let nextScale = scale * max(1.01, multiplier)
+        scale = Self.clampedScale(nextScale)
+        interactionStartScale = scale
+    }
+
+    mutating func zoomOut(divisor: Double = 1.5) {
+        let nextScale = scale / max(1.01, divisor)
+        scale = Self.clampedScale(nextScale)
+        interactionStartScale = scale
+    }
+
+    mutating func setVisibleDuration(seconds visibleSeconds: TimeInterval, totalDuration: TimeInterval) {
+        let safeVisibleSeconds = max(0.001, visibleSeconds.isFinite ? visibleSeconds : 0.001)
+        let safeTotalDuration = max(0, totalDuration.isFinite ? totalDuration : 0)
+        guard safeTotalDuration > safeVisibleSeconds else {
+            fitToView()
+            return
+        }
+        scale = Self.clampedScale(safeTotalDuration / safeVisibleSeconds)
+        interactionStartScale = scale
+    }
+
+    func contentWidth(fitting viewportWidth: CGFloat) -> CGFloat {
+        let baseWidth = max(1, viewportWidth)
+        let scaledWidth = baseWidth * CGFloat(scale)
+        return max(baseWidth, min(Self.maximumContentWidth, scaledWidth))
+    }
+
+    static func clampedScale(_ value: Double) -> Double {
+        min(Self.maximumScale, max(Self.fitScale, value))
+    }
+
+    static func detailedPinchMagnification(
+        _ magnification: CGFloat,
+        sensitivity: Double = Self.detailedPinchSensitivity
+    ) -> CGFloat {
+        let raw = Double(magnification)
+        let safeMagnification = raw.isFinite ? max(0.05, raw) : 1
+        let safeSensitivity = min(1, max(0.05, sensitivity))
+        return CGFloat(pow(safeMagnification, safeSensitivity))
+    }
+}

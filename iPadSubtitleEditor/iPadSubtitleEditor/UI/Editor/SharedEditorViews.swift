@@ -1,0 +1,1322 @@
+import SwiftUI
+
+struct BottomMenuBarView: View {
+    let statusMessage: String
+    let onOpenFiles: () -> Void
+    let onOpenVideo: () -> Void
+    let onVoice: () -> Void
+    let onSettings: () -> Void
+    let isVoiceEnabled: Bool
+    let isVoiceScriptModeActive: Bool
+    let isVoiceScriptRecordingActive: Bool
+    let isVideoLoaded: Bool
+    let isPlaying: Bool
+    let onJumpBackward: () -> Void
+    let onStepBackwardFrame: () -> Void
+    let onTogglePlayback: () -> Void
+    let onStepForwardFrame: () -> Void
+    let onJumpForward: () -> Void
+    let onSaveSRT: () -> Void
+    let onStyle: () -> Void
+    var selectedMenuID: BottomMenuItemID?
+    let onHelp: () -> Void
+    let onExit: () -> Void
+    @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
+    @State private var voiceBlinkActive = false
+    @State private var voiceBlinkTimer: Timer?
+    private let compactTransportButtonSize: CGFloat = 58
+    private let expandedTransportButtonSize: CGFloat = 62
+    private let compactTransportIconSize: CGFloat = 42
+    private let expandedTransportIconSize: CGFloat = 44
+    private let compactMenuButtonHeight: CGFloat = 30
+    private let expandedMenuButtonHeight: CGFloat = 30
+    private let compactMenuFontSize: CGFloat = 15
+    private let expandedMenuFontSize: CGFloat = 15
+    private let compactMenuSpacing: CGFloat = 14
+    private let expandedMenuSpacing: CGFloat = 18
+    private let compactBarVerticalPadding: CGFloat = 2
+    private let expandedBarVerticalPadding: CGFloat = 2
+    private let compactBarBottomPadding: CGFloat = 1
+    private let expandedBarBottomPadding: CGFloat = 1
+    private let compactTransportReserveWidth: CGFloat = 338
+    private let expandedTransportReserveWidth: CGFloat = 362
+    private let compactTransportVerticalLift: CGFloat = 8
+    private let expandedTransportVerticalLift: CGFloat = 12
+
+    var body: some View {
+        GeometryReader { proxy in
+            let compact = proxy.size.width < 520
+            let transportReservedWidth: CGFloat = compact ? compactTransportReserveWidth : expandedTransportReserveWidth
+            let menuSpacing: CGFloat = compact ? compactMenuSpacing : expandedMenuSpacing
+            let transportButtonSize: CGFloat = compact ? compactTransportButtonSize : expandedTransportButtonSize
+            let transportIconSize: CGFloat = compact ? compactTransportIconSize : expandedTransportIconSize
+            let menuButtonHeight: CGFloat = compact ? compactMenuButtonHeight : expandedMenuButtonHeight
+            let menuFontSize: CGFloat = compact ? compactMenuFontSize : expandedMenuFontSize
+            let barVerticalPadding: CGFloat = compact ? compactBarVerticalPadding : expandedBarVerticalPadding
+            let barBottomPadding: CGFloat = compact ? compactBarBottomPadding : expandedBarBottomPadding
+            let safeBottomInset = max(0, proxy.safeAreaInsets.bottom)
+            let transportVerticalLift = (compact ? compactTransportVerticalLift : expandedTransportVerticalLift)
+                + max(0, safeBottomInset - 2)
+            let chromeStyle = editorInterfaceSettings.palette
+            let menuButtonGroupPadding = compact ? CGFloat(8) : CGFloat(14)
+            let leftMenu = HStack(spacing: menuSpacing) {
+                BottomMenuTextButton(
+                    itemID: .openFiles,
+                    title: AppUIStrings.openFilesMenuTitle,
+                    selectedMenuID: selectedMenuID,
+                    accessibilityID: "button.open_file",
+                    compactMenuFontSize: menuFontSize,
+                    minHeight: menuButtonHeight,
+                    action: onOpenFiles
+                )
+                BottomMenuTextButton(
+                    itemID: .openVideo,
+                    title: AppUIStrings.openVideoMenuTitle,
+                    selectedMenuID: selectedMenuID,
+                    accessibilityID: "button.open_video",
+                    compactMenuFontSize: menuFontSize,
+                    minHeight: menuButtonHeight,
+                    action: onOpenVideo
+                )
+                BottomMenuTextButton(
+                    itemID: .save,
+                    title: AppUIStrings.saveMenuTitle,
+                    selectedMenuID: selectedMenuID,
+                    accessibilityID: "button.export_srt",
+                    compactMenuFontSize: menuFontSize,
+                    minHeight: menuButtonHeight,
+                    action: onSaveSRT
+                )
+            }
+            let rightMenu = HStack(spacing: menuSpacing) {
+                BottomMenuTextButton(
+                    itemID: .voice,
+                    title: AppUIStrings.voiceMenuTitle,
+                    isEnabled: isVoiceEnabled,
+                    overrideColor: voiceIndicatorColor,
+                    selectedMenuID: selectedMenuID,
+                    accessibilityID: "button.voice_input",
+                    compactMenuFontSize: menuFontSize,
+                    minHeight: menuButtonHeight,
+                    action: onVoice
+                )
+                BottomMenuTextButton(
+                    itemID: .style,
+                    title: AppUIStrings.styleMenuTitle,
+                    selectedMenuID: selectedMenuID,
+                    accessibilityID: "button.subtitle_style",
+                    compactMenuFontSize: menuFontSize,
+                    minHeight: menuButtonHeight,
+                    action: onStyle
+                )
+                BottomMenuTextButton(
+                    itemID: .settings,
+                    title: AppUIStrings.settingsMenuTitle,
+                    selectedMenuID: selectedMenuID,
+                    accessibilityID: "button.settings",
+                    compactMenuFontSize: menuFontSize,
+                    minHeight: menuButtonHeight,
+                    action: onSettings
+                )
+                BottomMenuTextButton(
+                    itemID: .help,
+                    title: AppUIStrings.helpMenuTitle,
+                    selectedMenuID: selectedMenuID,
+                    accessibilityID: "button.help",
+                    compactMenuFontSize: menuFontSize,
+                    minHeight: menuButtonHeight,
+                    action: onHelp
+                )
+                BottomMenuTextButton(
+                    itemID: .exit,
+                    title: AppUIStrings.exitMenuTitle,
+                    selectedMenuID: selectedMenuID,
+                    accessibilityID: "button.exit",
+                    compactMenuFontSize: menuFontSize,
+                    minHeight: menuButtonHeight,
+                    action: onExit
+                )
+            }
+
+            ZStack {
+                Text(statusMessage)
+                    .font(.system(size: 13, weight: .medium))
+                    .foregroundStyle(chromeStyle.secondaryText)
+                    .lineLimit(1)
+                    .opacity(0)
+                    .accessibilityIdentifier("label.status")
+
+                if compact {
+                    ZStack {
+                        FooterVideoTransportControlsView(
+                            isVideoLoaded: isVideoLoaded,
+                            isPlaying: isPlaying,
+                            compact: true,
+                            size: transportButtonSize,
+                            iconFontSize: transportIconSize,
+                            onJumpBackward: onJumpBackward,
+                            onStepBackwardFrame: onStepBackwardFrame,
+                            onTogglePlayback: onTogglePlayback,
+                            onStepForwardFrame: onStepForwardFrame,
+                            onJumpForward: onJumpForward
+                        )
+                        .frame(width: transportReservedWidth, alignment: .center)
+                        .offset(y: -transportVerticalLift)
+
+                        HStack(spacing: menuSpacing) {
+                            leftMenu
+                            Spacer(minLength: 0)
+                            rightMenu
+                        }
+                        .padding(.horizontal, menuButtonGroupPadding)
+                        .padding(.vertical, 2)
+                    }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
+                } else {
+                    ZStack {
+                        FooterVideoTransportControlsView(
+                            isVideoLoaded: isVideoLoaded,
+                            isPlaying: isPlaying,
+                            compact: false,
+                            size: transportButtonSize,
+                            iconFontSize: transportIconSize,
+                            onJumpBackward: onJumpBackward,
+                            onStepBackwardFrame: onStepBackwardFrame,
+                            onTogglePlayback: onTogglePlayback,
+                            onStepForwardFrame: onStepForwardFrame,
+                            onJumpForward: onJumpForward
+                        )
+                        .frame(width: transportReservedWidth, alignment: .center)
+                        .offset(y: -transportVerticalLift)
+
+                        HStack(spacing: menuSpacing) {
+                            leftMenu
+                            Spacer(minLength: 0)
+                            rightMenu
+                        }
+                        .padding(.horizontal, menuButtonGroupPadding)
+                        .padding(.vertical, 2)
+                        .frame(maxWidth: .infinity, alignment: .bottom)
+                    }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
+                    .padding(.bottom, barBottomPadding)
+                }
+            }
+            .padding(.horizontal, compact ? 14 : 28)
+            .padding(.vertical, barVerticalPadding)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background(chromeStyle.panelBackground)
+        }
+        .onAppear(perform: updateVoiceBlinking)
+        .onChange(of: isVoiceScriptModeActive) { _, _ in
+            updateVoiceBlinking()
+        }
+        .onDisappear {
+            voiceBlinkTimer?.invalidate()
+            voiceBlinkTimer = nil
+            voiceBlinkActive = false
+        }
+    }
+
+    private var voiceIndicatorColor: Color? {
+        guard isVoiceScriptModeActive else { return nil }
+        let base = Color(red: 1.0, green: 0.12, blue: 0.35)
+        if isVoiceScriptRecordingActive {
+            return base
+        }
+        return base.opacity(voiceBlinkActive ? 0.98 : 0.52)
+    }
+
+    private func updateVoiceBlinking() {
+        voiceBlinkTimer?.invalidate()
+        voiceBlinkTimer = nil
+        guard isVoiceScriptModeActive else {
+            voiceBlinkActive = false
+            return
+        }
+        voiceBlinkActive = true
+        voiceBlinkTimer = Timer.scheduledTimer(withTimeInterval: 0.62, repeats: true) { _ in
+            voiceBlinkActive.toggle()
+        }
+    }
+}
+
+private struct FooterVideoTransportControlsView: View {
+    let isVideoLoaded: Bool
+    let isPlaying: Bool
+    var compact = false
+    var size: CGFloat? = nil
+    let iconFontSize: CGFloat
+    let onJumpBackward: () -> Void
+    let onStepBackwardFrame: () -> Void
+    let onTogglePlayback: () -> Void
+    let onStepForwardFrame: () -> Void
+    let onJumpForward: () -> Void
+
+    var body: some View {
+        HStack(spacing: compact ? 5 : 6) {
+            VideoTransportButton(
+                title: "<<",
+                accessibilityID: "button.video.prevCut",
+                isEnabled: isVideoLoaded,
+                compact: compact,
+                size: size ?? (compact ? 30 : 32),
+                iconFontSize: iconFontSize,
+                action: onJumpBackward
+            )
+            VideoTransportButton(
+                title: "<",
+                accessibilityID: "button.video.prevFrame",
+                isEnabled: isVideoLoaded,
+                compact: compact,
+                size: size ?? (compact ? 30 : 32),
+                iconFontSize: iconFontSize,
+                action: onStepBackwardFrame
+            )
+            VideoTransportButton(
+                title: isPlaying ? "||" : "▶",
+                accessibilityID: "button.video.playPause",
+                isEnabled: isVideoLoaded,
+                compact: compact,
+                size: size ?? (compact ? 30 : 32),
+                iconFontSize: iconFontSize,
+                action: onTogglePlayback
+            )
+            VideoTransportButton(
+                title: ">",
+                accessibilityID: "button.video.nextFrame",
+                isEnabled: isVideoLoaded,
+                compact: compact,
+                size: size ?? (compact ? 30 : 32),
+                iconFontSize: iconFontSize,
+                action: onStepForwardFrame
+            )
+            VideoTransportButton(
+                title: ">>",
+                accessibilityID: "button.video.nextCut",
+                isEnabled: isVideoLoaded,
+                compact: compact,
+                size: size ?? (compact ? 30 : 32),
+                iconFontSize: iconFontSize,
+                action: onJumpForward
+            )
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("group.video.transport")
+    }
+}
+
+private struct VideoTransportButton: View {
+    let title: String
+    let accessibilityID: String
+    let isEnabled: Bool
+    let compact: Bool
+    let size: CGFloat
+    let iconFontSize: CGFloat
+    let action: () -> Void
+    @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
+
+    var body: some View {
+        Button(action: action) {
+            Text(title)
+                .font(.system(size: iconFontSize, weight: .bold, design: .monospaced))
+                .foregroundStyle(iconColor)
+                .frame(width: size, height: size)
+                .overlay(
+                    RoundedRectangle(cornerRadius: 0)
+                        .stroke(strokeColor, lineWidth: 1)
+                )
+                .accessibilityIdentifier(accessibilityID)
+        }
+        .buttonStyle(.plain)
+        .disabled(!isEnabled)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(title)
+        .accessibilityIdentifier(accessibilityID)
+    }
+
+    private var iconColor: Color {
+        if editorInterfaceSettings.whiteModeEnabled {
+            return isEnabled
+                ? editorInterfaceSettings.palette.primaryText
+                : editorInterfaceSettings.palette.mutedText.opacity(0.55)
+        }
+        return isEnabled ? Color.white : Color.white.opacity(0.38)
+    }
+
+    private var strokeColor: Color {
+        if editorInterfaceSettings.whiteModeEnabled {
+            return editorInterfaceSettings.palette.border.opacity(isEnabled ? 0.82 : 0.48)
+        }
+        return Color.white.opacity(isEnabled ? 0.16 : 0.08)
+    }
+}
+
+private struct BottomMenuTextButton: View {
+    let itemID: BottomMenuItemID
+    let title: String
+    var isEnabled = true
+    var overrideColor: Color? = nil
+    var selectedMenuID: BottomMenuItemID?
+    let accessibilityID: String
+    var compactMenuFontSize: CGFloat = 16
+    var minHeight: CGFloat = 34
+    let action: () -> Void
+
+    private var isSelected: Bool {
+        isEnabled && selectedMenuID == itemID
+    }
+
+    var body: some View {
+        Button(action: action) {
+            Text(title)
+                .font(.system(size: compactMenuFontSize, weight: .bold))
+                .lineLimit(1)
+                .minimumScaleFactor(0.78)
+                .frame(minWidth: 44, minHeight: minHeight)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(BottomMenuTextButtonStyle(isEnabled: isEnabled, isSelected: isSelected))
+        .environment(\.bottomMenuOverrideColor, overrideColor)
+        .disabled(!isEnabled)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(title)
+        .accessibilityIdentifier(accessibilityID)
+        .accessibilityValue(isSelected ? "selected" : "normal")
+    }
+}
+
+private struct BottomMenuTextButtonStyle: ButtonStyle {
+    let isEnabled: Bool
+    let isSelected: Bool
+    @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
+    @Environment(\.bottomMenuOverrideColor) private var overrideColor
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .foregroundStyle(
+                (overrideColor ?? BottomMenuItemPresentation.foregroundColor(
+                    isEnabled: isEnabled,
+                    isSelected: isSelected,
+                    isPressed: configuration.isPressed,
+                    whiteModeEnabled: editorInterfaceSettings.whiteModeEnabled
+                ))
+                .opacity(BottomMenuItemPresentation.foregroundOpacity(isEnabled: isEnabled))
+            )
+            .offset(y: BottomMenuItemPresentation.loweredTextOffsetY)
+    }
+}
+
+private struct BottomMenuOverrideColorKey: EnvironmentKey {
+    static let defaultValue: Color? = nil
+}
+
+private extension EnvironmentValues {
+    var bottomMenuOverrideColor: Color? {
+        get { self[BottomMenuOverrideColorKey.self] }
+        set { self[BottomMenuOverrideColorKey.self] = newValue }
+    }
+}
+
+struct KeyboardEditBarView: View {
+    var body: some View {
+        HStack(spacing: 10) {
+            Button(action: {}) {
+                Image(systemName: "slider.horizontal.3")
+                    .font(.system(size: 17, weight: .semibold))
+                    .foregroundStyle(Color.white.opacity(0.82))
+                    .frame(width: 38, height: 38)
+                    .background(Color.white.opacity(0.08))
+                    .clipShape(Circle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(AppUIStrings.keyboardEditSettingsTitle)
+            .accessibilityIdentifier("button.keyboard_edit.settings")
+
+            HStack {
+                Text(AppUIStrings.keyboardEditPlaceholder)
+                    .font(.system(size: 15, weight: .medium))
+                    .foregroundStyle(Color.white.opacity(0.44))
+                    .lineLimit(1)
+                Spacer(minLength: 8)
+            }
+            .padding(.horizontal, 12)
+            .frame(height: 40)
+            .background(Color.white.opacity(0.10))
+            .overlay(RoundedRectangle(cornerRadius: 8).stroke(Color.white.opacity(0.12), lineWidth: 1))
+            .accessibilityIdentifier("label.keyboard_edit_prompt")
+
+            Button(action: {}) {
+                Image(systemName: "arrow.up.circle.fill")
+                    .font(.system(size: 26, weight: .semibold))
+                    .foregroundStyle(Color.white.opacity(0.86))
+                    .frame(width: 38, height: 38)
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(AppUIStrings.keyboardEditApplyTitle)
+            .accessibilityIdentifier("button.keyboard_edit.apply")
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 7)
+        .background(Color.black.opacity(0.98))
+        .overlay(alignment: .top) {
+            DividerLine()
+        }
+        .overlay(alignment: .topLeading) {
+            KeyboardAccessibilitySentinel(
+                label: AppUIStrings.keyboardEditBarTitle,
+                identifier: "bar.keyboard_edit"
+            )
+        }
+    }
+}
+
+struct HomeRecentProjectsView: View {
+    let entries: [RecentProjectEntry]
+    let onOpenProject: (RecentProjectEntry) -> Void
+
+    var body: some View {
+        let visibleEntries = Array(entries.prefix(5).enumerated())
+
+        VStack(alignment: .leading, spacing: 8) {
+            Text(AppUIStrings.recentProjectsTitle)
+                .font(.system(size: 13, weight: .bold, design: .monospaced))
+                .foregroundStyle(Color.white.opacity(0.88))
+                .lineLimit(1)
+
+            VStack(spacing: 6) {
+                ForEach(visibleEntries, id: \.element.id) { index, entry in
+                    Button {
+                        onOpenProject(entry)
+                    } label: {
+                        HStack(spacing: 9) {
+                            Image(systemName: "clock.arrow.circlepath")
+                                .font(.system(size: 14, weight: .semibold))
+                                .foregroundStyle(Color.cyan.opacity(0.92))
+                                .frame(width: 20, height: 20)
+
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(entry.displayName)
+                                    .font(.system(size: 12, weight: .semibold))
+                                    .foregroundStyle(Color.white.opacity(0.92))
+                                    .lineLimit(1)
+                                    .truncationMode(.middle)
+
+                                Text(entry.folderDisplayName)
+                                    .font(.system(size: 10, weight: .medium, design: .monospaced))
+                                    .foregroundStyle(Color.white.opacity(0.48))
+                                    .lineLimit(1)
+                                    .truncationMode(.middle)
+                            }
+
+                            Spacer(minLength: 6)
+
+                            Image(systemName: "chevron.right")
+                                .font(.system(size: 11, weight: .bold))
+                                .foregroundStyle(Color.white.opacity(0.42))
+                        }
+                        .padding(.horizontal, 10)
+                        .frame(height: 44)
+                        .background(Color.white.opacity(0.045))
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 6)
+                                .stroke(Color.cyan.opacity(index == 0 ? 0.55 : 0.22), lineWidth: 1)
+                        )
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(AppUIStrings.openRecentProjectAccessibility(entry.displayName))
+                    .accessibilityIdentifier("button.recent_project.\(index)")
+                }
+            }
+        }
+        .padding(12)
+        .background(Color.black.opacity(0.86))
+        .overlay(RoundedRectangle(cornerRadius: 6).stroke(Color.white.opacity(0.16), lineWidth: 1))
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("panel.recent_projects")
+    }
+}
+
+struct HomeBannerAdPlaceholderView: View {
+    let presentation: HomeBannerAdPresentation
+
+    var body: some View {
+        HStack(spacing: 10) {
+            Image(systemName: "rectangle.inset.filled")
+                .font(.system(size: 17, weight: .semibold))
+                .foregroundStyle(Color.cyan.opacity(0.95))
+                .frame(width: 24, height: 24)
+
+            Text(AppUIStrings.homeBannerAdTitle)
+                .font(.system(size: 14, weight: .bold, design: .monospaced))
+                .foregroundStyle(Color.white.opacity(0.92))
+                .lineLimit(1)
+
+            Rectangle()
+                .fill(Color.white.opacity(0.16))
+                .frame(width: 1, height: 24)
+
+            Text(AppUIStrings.homeBannerAdDetail)
+                .font(.system(size: 13, weight: .medium))
+                .foregroundStyle(Color.white.opacity(0.66))
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
+
+            Spacer(minLength: 8)
+
+            Text(AppUIStrings.homeBannerAdUnitTitle)
+                .font(.system(size: 11, weight: .semibold, design: .monospaced))
+                .foregroundStyle(Color.cyan.opacity(0.78))
+                .lineLimit(1)
+
+            Text(presentation.adUnitID)
+                .font(.system(size: 11, weight: .medium, design: .monospaced))
+                .foregroundStyle(Color.white.opacity(0.5))
+                .lineLimit(1)
+                .minimumScaleFactor(0.72)
+        }
+        .padding(.horizontal, 18)
+        .frame(maxWidth: .infinity, minHeight: 52, maxHeight: .infinity)
+        .background(Color(red: 0.025, green: 0.034, blue: 0.038).opacity(0.98))
+        .overlay(RoundedRectangle(cornerRadius: 0).stroke(Color.cyan.opacity(0.64), lineWidth: 1))
+        .shadow(color: Color.black.opacity(0.28), radius: 8, x: 0, y: 3)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(AppUIStrings.homeBannerAdTitle)
+        .accessibilityValue(presentation.accessibilityValue)
+        .accessibilityIdentifier("panel.ad.banner")
+    }
+}
+
+struct ExportAdGatePlaceholderView: View {
+    let presentation: ExportAdGatePresentation
+    let onSave: () -> Void
+    let onSaveAs: () -> Void
+    let onCancel: () -> Void
+
+    var body: some View {
+        ZStack {
+            Color.black.opacity(0.62)
+                .ignoresSafeArea()
+                .onTapGesture(perform: onCancel)
+                .accessibilityHidden(true)
+
+            VStack(alignment: .leading, spacing: 14) {
+                HStack(spacing: 12) {
+                    Image(systemName: "square.and.arrow.down")
+                        .font(.system(size: 23, weight: .semibold))
+                        .foregroundStyle(Color.cyan.opacity(0.95))
+                        .frame(width: 34, height: 34)
+
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(AppUIStrings.exportAdGateTitle)
+                            .font(.system(size: 18, weight: .bold))
+                            .foregroundStyle(Color.white)
+                        Text(AppUIStrings.exportAdGateDetail)
+                            .font(.system(size: 12, weight: .medium))
+                            .foregroundStyle(Color.white.opacity(0.68))
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+
+                    Spacer(minLength: 8)
+                }
+
+                VStack(alignment: .leading, spacing: 8) {
+                    gateInfoRow(
+                        AppUIStrings.exportAdGateChangedSubtitleCountTitle,
+                        value: "\(presentation.changedSubtitleCount)"
+                    )
+                    gateInfoRow(
+                        AppUIStrings.exportAdGateTextChangeCountTitle,
+                        value: "\(presentation.textChangeCount)"
+                    )
+                    gateInfoRow(
+                        AppUIStrings.exportAdGateTimingChangeCountTitle,
+                        value: "\(presentation.timingChangeCount)"
+                    )
+                    gateInfoRow(AppUIStrings.exportAdGateCurrentFileTitle, value: presentation.currentFilename)
+                    gateInfoRow(AppUIStrings.exportAdGateSaveAsFileTitle, value: presentation.saveAsFilename)
+                }
+                .padding(12)
+                .background(Color.white.opacity(0.045))
+                .overlay(Rectangle().stroke(Color.white.opacity(0.12), lineWidth: 1))
+
+                HStack(spacing: 10) {
+                    Spacer(minLength: 0)
+
+                    Button(AppUIStrings.exportAdGateSaveAsTitle, action: onSaveAs)
+                        .buttonStyle(.plain)
+                        .font(.system(size: 15, weight: .bold))
+                        .foregroundStyle(Color.white.opacity(0.9))
+                        .frame(height: 40)
+                        .padding(.horizontal, 20)
+                        .overlay(Rectangle().stroke(Color.cyan.opacity(0.54), lineWidth: 1))
+                        .accessibilityIdentifier("button.ad.export_gate.save_as")
+
+                    Button(AppUIStrings.exportAdGateSaveTitle, action: onSave)
+                        .buttonStyle(.plain)
+                        .font(.system(size: 15, weight: .bold))
+                        .foregroundStyle(Color.black)
+                        .frame(height: 40)
+                        .padding(.horizontal, 24)
+                        .background(Color.cyan.opacity(0.95))
+                        .accessibilityIdentifier("button.ad.export_gate.save")
+                }
+            }
+            .padding(18)
+            .frame(maxWidth: 430)
+            .background(Color(red: 0.035, green: 0.038, blue: 0.042))
+            .overlay(Rectangle().stroke(Color.cyan.opacity(0.74), lineWidth: 1))
+            .shadow(color: Color.black.opacity(0.52), radius: 30, x: 0, y: 18)
+            .padding(.horizontal, 22)
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(AppUIStrings.exportAdGateTitle)
+        .accessibilityValue(presentation.accessibilityValue)
+        .accessibilityIdentifier("panel.ad.export_gate")
+    }
+
+    private func gateInfoRow(_ title: String, value: String) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 12) {
+            Text(title)
+                .font(.system(size: 10, weight: .semibold, design: .monospaced))
+                .foregroundStyle(Color.cyan.opacity(0.78))
+                .frame(width: 104, alignment: .leading)
+
+            Text(value)
+                .font(.system(size: 11, weight: .medium, design: .monospaced))
+                .foregroundStyle(Color.white.opacity(0.72))
+                .lineLimit(1)
+                .minimumScaleFactor(0.68)
+        }
+    }
+}
+
+struct VoiceInputBoundaryPanelView: View {
+    let draft: VoiceInputBoundaryDraftState
+    let menuState: VoiceInputMenuState
+    let onOpenVideo: () -> Void
+    let onMarkStart: () -> Void
+    let onStartLiveVAD: () -> Void
+    let onStartScriptAuthoring: () -> Void
+    let onCreateSegment: () -> Void
+
+    private var helperText: String {
+        menuState.helperText
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(spacing: 10) {
+                Image(systemName: "waveform.badge.mic")
+                    .font(.system(size: 18, weight: .semibold))
+                    .foregroundStyle(Color.cyan.opacity(0.95))
+                    .frame(width: 30, height: 30)
+
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(AppUIStrings.voiceSegmentPanelTitle)
+                        .font(.system(size: 16, weight: .bold))
+                        .foregroundStyle(Color.white)
+                    Text(helperText)
+                        .font(.system(size: 11, weight: .medium))
+                        .foregroundStyle(Color.white.opacity(0.70))
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+
+            VStack(alignment: .leading, spacing: 8) {
+                ForEach(menuState.routes) { route in
+                    voiceRouteRow(route)
+                }
+            }
+            .padding(12)
+            .background(Color.white.opacity(0.045))
+            .overlay(Rectangle().stroke(Color.white.opacity(0.12), lineWidth: 1))
+
+            if menuState.isVideoReady {
+                VStack(alignment: .leading, spacing: 7) {
+                    voiceInfoRow(
+                        title: AppUIStrings.voiceSegmentCurrentTitle,
+                        value: draft.currentPositionText,
+                        identifier: "label.voice_input.current"
+                    )
+                    if let startPositionText = draft.startPositionText {
+                        voiceInfoRow(
+                            title: AppUIStrings.voiceSegmentStartTitle,
+                            value: startPositionText,
+                            identifier: "label.voice_input.start"
+                        )
+                        voiceInfoRow(
+                            title: AppUIStrings.voiceSegmentDurationTitle,
+                            value: draft.durationText,
+                            identifier: "label.voice_input.duration"
+                        )
+                    }
+                }
+                .padding(12)
+                .background(Color.white.opacity(0.045))
+                .overlay(Rectangle().stroke(Color.white.opacity(0.12), lineWidth: 1))
+            }
+
+            HStack(spacing: 10) {
+                if menuState.shouldShowOpenVideoAction {
+                    Button(AppUIStrings.voiceInputOpenVideoTitle, action: onOpenVideo)
+                        .buttonStyle(.plain)
+                        .font(.system(size: 15, weight: .bold))
+                        .foregroundStyle(Color.black)
+                        .frame(height: 40)
+                        .padding(.horizontal, 20)
+                        .background(Color.cyan.opacity(0.95))
+                        .accessibilityIdentifier("button.voice_input.open_video")
+                } else if draft.hasMarkedStart {
+                    HStack(spacing: 10) {
+                        Button(AppUIStrings.voiceSegmentCreateTitle, action: onCreateSegment)
+                            .buttonStyle(.plain)
+                            .font(.system(size: 15, weight: .bold))
+                            .foregroundStyle(Color.black)
+                            .frame(height: 40)
+                            .padding(.horizontal, 20)
+                            .background(Color.cyan.opacity(0.95))
+                            .opacity(menuState.canCreateSegment ? 1 : 0.42)
+                            .disabled(!menuState.canCreateSegment)
+                            .accessibilityIdentifier("button.voice_input.create_segment")
+
+                        scriptAuthoringButton
+                    }
+                } else {
+                    HStack(spacing: 10) {
+                        Button(AppUIStrings.voiceInputLiveVADQuickStartTitle, action: onStartLiveVAD)
+                            .buttonStyle(.plain)
+                            .font(.system(size: 14, weight: .semibold))
+                            .foregroundStyle(Color.white.opacity(0.84))
+                            .frame(height: 38)
+                            .padding(.horizontal, 16)
+                            .overlay(Rectangle().stroke(Color.cyan.opacity(0.32), lineWidth: 1))
+                            .opacity(menuState.canStartLiveVAD ? 1 : 0.42)
+                            .disabled(!menuState.canStartLiveVAD)
+                            .accessibilityIdentifier("button.voice_input.live_vad")
+
+                        Button(AppUIStrings.voiceSegmentMarkStartTitle, action: onMarkStart)
+                            .buttonStyle(.plain)
+                            .font(.system(size: 15, weight: .bold))
+                            .foregroundStyle(Color.black)
+                            .frame(height: 40)
+                            .padding(.horizontal, 20)
+                            .background(Color.cyan.opacity(0.95))
+                            .opacity(menuState.canMarkStart ? 1 : 0.42)
+                            .disabled(!menuState.canMarkStart)
+                            .accessibilityIdentifier("button.voice_input.mark_start")
+
+                        scriptAuthoringButton
+                    }
+                }
+            }
+        }
+        .padding(16)
+        .frame(maxWidth: 368)
+        .background(Color(red: 0.035, green: 0.038, blue: 0.042))
+        .overlay(Rectangle().stroke(Color.cyan.opacity(0.74), lineWidth: 1))
+        .shadow(color: Color.black.opacity(0.52), radius: 24, x: 0, y: 14)
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(AppUIStrings.voiceSegmentPanelTitle)
+        .accessibilityValue(menuState.accessibilityValue)
+        .accessibilityIdentifier("panel.voice_input_boundary")
+    }
+
+    private var scriptAuthoringButton: some View {
+        Button(AppUIStrings.voiceScriptAuthoringTitle, action: onStartScriptAuthoring)
+            .buttonStyle(.plain)
+            .font(.system(size: 14, weight: .semibold))
+            .foregroundStyle(Color.white.opacity(0.9))
+            .frame(height: 38)
+            .padding(.horizontal, 16)
+            .overlay(Rectangle().stroke(Color(red: 1.0, green: 0.2, blue: 0.42).opacity(0.42), lineWidth: 1))
+            .accessibilityIdentifier("button.voice_input.script_authoring")
+    }
+
+    @ViewBuilder
+    private func voiceRouteRow(_ route: VoiceInputMenuState.Route) -> some View {
+        HStack(alignment: .top, spacing: 10) {
+            VStack(alignment: .leading, spacing: 3) {
+                Text(route.title)
+                    .font(.system(size: 12, weight: .bold))
+                    .foregroundStyle(Color.white)
+                Text(route.detail)
+                    .font(.system(size: 11, weight: .medium))
+                    .foregroundStyle(Color.white.opacity(0.70))
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+
+            Spacer(minLength: 12)
+
+            Text(availabilityTitle(route.availability))
+                .font(.system(size: 10, weight: .bold, design: .monospaced))
+                .foregroundStyle(availabilityForeground(route.availability))
+                .padding(.horizontal, 8)
+                .frame(height: 22)
+                .overlay(
+                    Rectangle()
+                        .stroke(availabilityForeground(route.availability).opacity(0.36), lineWidth: 1)
+                )
+        }
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier("row.voice_input.\(route.kind.rawValue)")
+    }
+
+    private func voiceInfoRow(title: String, value: String, identifier: String) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 12) {
+            Text(title)
+                .font(.system(size: 10, weight: .semibold, design: .monospaced))
+                .foregroundStyle(Color.cyan.opacity(0.78))
+                .frame(width: 76, alignment: .leading)
+
+            Text(value)
+                .font(.system(size: 11, weight: .medium, design: .monospaced))
+                .foregroundStyle(Color.white.opacity(0.72))
+                .lineLimit(1)
+                .minimumScaleFactor(0.72)
+        }
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier(identifier)
+    }
+
+    private func availabilityTitle(_ availability: VoiceInputMenuState.RouteAvailability) -> String {
+        switch availability {
+        case .ready:
+            return AppUIStrings.voiceRouteAvailabilityReadyTitle
+        case .next:
+            return AppUIStrings.voiceRouteAvailabilityNextTitle
+        case .blocked:
+            return AppUIStrings.voiceRouteAvailabilityBlockedTitle
+        }
+    }
+
+    private func availabilityForeground(_ availability: VoiceInputMenuState.RouteAvailability) -> Color {
+        switch availability {
+        case .ready:
+            return Color.cyan.opacity(0.92)
+        case .next:
+            return Color.white.opacity(0.78)
+        case .blocked:
+            return Color.white.opacity(0.56)
+        }
+    }
+}
+
+struct VoiceInputLiveVADPanelView: View {
+    let session: VoiceInputLiveVADSessionState
+    let onStartCapture: () -> Void
+    let onStopCapture: () -> Void
+
+    private var helperText: String {
+        if let failure = session.failure {
+            return AppUIStrings.voiceInputLiveVADFailureDetail(failure)
+        }
+
+        switch session.phase {
+        case .ready:
+            return AppUIStrings.voiceInputLiveVADReadyDetail
+        case .requestingPermissions:
+            return AppUIStrings.voiceInputLiveVADRequestingPermissionsDetail
+        case .listening:
+            return AppUIStrings.voiceInputLiveVADListeningDetail
+        case .transcribing:
+            return AppUIStrings.voiceInputLiveVADTranscribingDetail
+        case .failed:
+            return AppUIStrings.voiceInputLiveVADUnavailableMessage
+        }
+    }
+
+    private var primaryButtonTitle: String {
+        switch session.phase {
+        case .ready:
+            return AppUIStrings.voiceInputLiveVADStartTitle
+        case .requestingPermissions:
+            return AppUIStrings.voiceInputLiveVADStartTitle
+        case .listening:
+            return AppUIStrings.voiceInputLiveVADStopTitle
+        case .transcribing:
+            return AppUIStrings.voiceInputLiveVADStopTitle
+        case .failed:
+            return AppUIStrings.voiceInputLiveVADRetryTitle
+        }
+    }
+
+    private var primaryAction: () -> Void {
+        switch session.phase {
+        case .ready, .failed:
+            return onStartCapture
+        case .listening:
+            return onStopCapture
+        case .requestingPermissions, .transcribing:
+            return {}
+        }
+    }
+
+    private var primaryEnabled: Bool {
+        switch session.phase {
+        case .ready, .listening, .failed:
+            return true
+        case .requestingPermissions, .transcribing:
+            return false
+        }
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(spacing: 10) {
+                Image(systemName: "mic.badge.waveform")
+                    .font(.system(size: 18, weight: .semibold))
+                    .foregroundStyle(Color.cyan.opacity(0.95))
+                    .frame(width: 30, height: 30)
+
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(AppUIStrings.voiceInputLiveVADPanelTitle)
+                        .font(.system(size: 16, weight: .bold))
+                        .foregroundStyle(Color.white)
+                    Text(helperText)
+                        .font(.system(size: 11, weight: .medium))
+                        .foregroundStyle(Color.white.opacity(0.70))
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+
+            VStack(alignment: .leading, spacing: 7) {
+                voiceInfoRow(
+                    title: AppUIStrings.voiceInputLiveVADDurationTitle,
+                    value: session.durationText,
+                    identifier: "label.voice_input.live_vad_duration"
+                )
+                voiceInfoRow(
+                    title: AppUIStrings.voiceInputLiveVADDetectedTitle,
+                    value: "\(session.detectedSegmentCount)",
+                    identifier: "label.voice_input.live_vad_segment_count"
+                )
+                voiceInfoRow(
+                    title: AppUIStrings.voiceInputLiveVADDetectorTitle,
+                    value: session.detectorLabel,
+                    identifier: "label.voice_input.live_vad_detector"
+                )
+                if let sourceLabel = session.sourceLabel, !sourceLabel.isEmpty {
+                    voiceInfoRow(
+                        title: AppUIStrings.voiceInputLiveVADSourceTitle,
+                        value: sourceLabel,
+                        identifier: "label.voice_input.live_vad_source"
+                    )
+                }
+            }
+            .padding(12)
+            .background(Color.white.opacity(0.045))
+            .overlay(Rectangle().stroke(Color.white.opacity(0.12), lineWidth: 1))
+
+            HStack(spacing: 10) {
+                Spacer(minLength: 0)
+                Button(primaryButtonTitle, action: primaryAction)
+                    .buttonStyle(.plain)
+                    .font(.system(size: 15, weight: .bold))
+                    .foregroundStyle(Color.black)
+                    .frame(height: 40)
+                    .padding(.horizontal, 20)
+                    .background(Color.cyan.opacity(0.95))
+                    .opacity(primaryEnabled ? 1 : 0.42)
+                    .disabled(!primaryEnabled)
+                    .accessibilityIdentifier(
+                        session.phase == .listening
+                            ? "button.voice_input.stop_live_vad"
+                            : "button.voice_input.start_live_vad"
+                    )
+            }
+        }
+        .padding(16)
+        .frame(maxWidth: 388)
+        .background(Color(red: 0.035, green: 0.038, blue: 0.042))
+        .overlay(Rectangle().stroke(Color.cyan.opacity(0.74), lineWidth: 1))
+        .shadow(color: Color.black.opacity(0.52), radius: 24, x: 0, y: 14)
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(AppUIStrings.voiceInputLiveVADPanelTitle)
+        .accessibilityValue(session.phase.rawValue)
+        .accessibilityIdentifier("panel.voice_input_live_vad")
+    }
+
+    private func voiceInfoRow(title: String, value: String, identifier: String) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 12) {
+            Text(title)
+                .font(.system(size: 10, weight: .semibold, design: .monospaced))
+                .foregroundStyle(Color.cyan.opacity(0.78))
+                .frame(width: 76, alignment: .leading)
+
+            Text(value)
+                .font(.system(size: 11, weight: .medium, design: .monospaced))
+                .foregroundStyle(Color.white.opacity(0.72))
+                .lineLimit(2)
+                .minimumScaleFactor(0.72)
+        }
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier(identifier)
+    }
+}
+
+struct VoiceInputSpeechPanelView: View {
+    let session: VoiceSegmentSpeechInputSessionState
+    let onStartListening: () -> Void
+    let onStopListening: () -> Void
+    let onCancel: () -> Void
+
+    private var helperText: String {
+        if let failure = session.failure {
+            return AppUIStrings.voiceInputSpeechFailureDetail(failure)
+        }
+
+        switch session.phase {
+        case .ready:
+            return AppUIStrings.voiceInputSpeechReadyDetail
+        case .requestingPermissions:
+            return AppUIStrings.voiceInputSpeechRequestingPermissionsDetail
+        case .listening:
+            return AppUIStrings.voiceInputSpeechListeningDetail
+        case .finalizing:
+            return AppUIStrings.voiceInputSpeechFinalizingDetail
+        case .failed:
+            return AppUIStrings.voiceInputSpeechUnavailableMessage
+        }
+    }
+
+    private var transcriptText: String {
+        if !session.transcript.isEmpty {
+            return session.transcript
+        }
+        if session.phase == .failed {
+            return session.placeholderText
+        }
+        return AppUIStrings.voiceInputSpeechTranscriptPlaceholder
+    }
+
+    private var primaryButtonTitle: String {
+        switch session.phase {
+        case .ready:
+            return AppUIStrings.voiceInputSpeechStartListeningTitle
+        case .requestingPermissions:
+            return AppUIStrings.voiceInputSpeechStartListeningTitle
+        case .listening:
+            return AppUIStrings.voiceInputSpeechStopTitle
+        case .finalizing:
+            return AppUIStrings.voiceInputSpeechStopTitle
+        case .failed:
+            return AppUIStrings.voiceInputSpeechRetryTitle
+        }
+    }
+
+    private var primaryAction: () -> Void {
+        switch session.phase {
+        case .ready, .failed:
+            return onStartListening
+        case .listening:
+            return onStopListening
+        case .requestingPermissions, .finalizing:
+            return {}
+        }
+    }
+
+    private var primaryEnabled: Bool {
+        switch session.phase {
+        case .ready, .listening, .failed:
+            return true
+        case .requestingPermissions, .finalizing:
+            return false
+        }
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(spacing: 10) {
+                Image(systemName: "waveform.and.mic")
+                    .font(.system(size: 18, weight: .semibold))
+                    .foregroundStyle(Color.cyan.opacity(0.95))
+                    .frame(width: 30, height: 30)
+
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(AppUIStrings.voiceInputSpeechPanelTitle)
+                        .font(.system(size: 16, weight: .bold))
+                        .foregroundStyle(Color.white)
+                    Text(helperText)
+                        .font(.system(size: 11, weight: .medium))
+                        .foregroundStyle(Color.white.opacity(0.70))
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+
+            VStack(alignment: .leading, spacing: 7) {
+                voiceInfoRow(
+                    title: AppUIStrings.voiceInputSpeechSegmentTitle,
+                    value: session.segmentRangeText,
+                    identifier: "label.voice_input.segment"
+                )
+                voiceInfoRow(
+                    title: AppUIStrings.voiceInputSpeechDurationTitle,
+                    value: session.durationText,
+                    identifier: "label.voice_input.speech_duration"
+                )
+                if let sourceLabel = session.sourceLabel, !sourceLabel.isEmpty {
+                    voiceInfoRow(
+                        title: AppUIStrings.voiceInputSpeechSourceTitle,
+                        value: sourceLabel,
+                        identifier: "label.voice_input.source"
+                    )
+                }
+            }
+            .padding(12)
+            .background(Color.white.opacity(0.045))
+            .overlay(Rectangle().stroke(Color.white.opacity(0.12), lineWidth: 1))
+
+            VStack(alignment: .leading, spacing: 6) {
+                Text(AppUIStrings.voiceInputSpeechTranscriptTitle)
+                    .font(.system(size: 10, weight: .semibold, design: .monospaced))
+                    .foregroundStyle(Color.cyan.opacity(0.78))
+
+                Text(transcriptText)
+                    .font(.system(size: 12, weight: .medium))
+                    .foregroundStyle(Color.white.opacity(session.transcript.isEmpty ? 0.62 : 0.82))
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .frame(minHeight: 58, alignment: .topLeading)
+                    .accessibilityIdentifier("label.voice_input.transcript")
+            }
+            .padding(12)
+            .background(Color.white.opacity(0.045))
+            .overlay(Rectangle().stroke(Color.white.opacity(0.12), lineWidth: 1))
+
+            HStack(spacing: 10) {
+                Button(AppUIStrings.voiceInputSpeechCancelTitle, action: onCancel)
+                    .buttonStyle(.plain)
+                    .font(.system(size: 14, weight: .semibold))
+                    .foregroundStyle(Color.white.opacity(0.82))
+                    .frame(height: 38)
+                    .padding(.horizontal, 18)
+                    .overlay(Rectangle().stroke(Color.white.opacity(0.18), lineWidth: 1))
+                    .accessibilityIdentifier("button.voice_input.cancel_speech")
+
+                Spacer(minLength: 0)
+
+                Button(primaryButtonTitle, action: primaryAction)
+                    .buttonStyle(.plain)
+                    .font(.system(size: 15, weight: .bold))
+                    .foregroundStyle(Color.black)
+                    .frame(height: 40)
+                    .padding(.horizontal, 20)
+                    .background(Color.cyan.opacity(0.95))
+                    .opacity(primaryEnabled ? 1 : 0.42)
+                    .disabled(!primaryEnabled)
+                    .accessibilityIdentifier(
+                        session.phase == .listening ? "button.voice_input.stop_listening" : "button.voice_input.start_listening"
+                    )
+            }
+        }
+        .padding(16)
+        .frame(maxWidth: 388)
+        .background(Color(red: 0.035, green: 0.038, blue: 0.042))
+        .overlay(Rectangle().stroke(Color.cyan.opacity(0.74), lineWidth: 1))
+        .shadow(color: Color.black.opacity(0.52), radius: 24, x: 0, y: 14)
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(AppUIStrings.voiceInputSpeechPanelTitle)
+        .accessibilityValue(session.phase.rawValue)
+        .accessibilityIdentifier("panel.voice_input_speech")
+    }
+
+    private func voiceInfoRow(title: String, value: String, identifier: String) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 12) {
+            Text(title)
+                .font(.system(size: 10, weight: .semibold, design: .monospaced))
+                .foregroundStyle(Color.cyan.opacity(0.78))
+                .frame(width: 76, alignment: .leading)
+
+            Text(value)
+                .font(.system(size: 11, weight: .medium, design: .monospaced))
+                .foregroundStyle(Color.white.opacity(0.72))
+                .lineLimit(2)
+                .minimumScaleFactor(0.72)
+        }
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier(identifier)
+    }
+}
+
+private struct KeyboardAccessibilitySentinel: View {
+    let label: String
+    let identifier: String
+
+    var body: some View {
+        Text(label)
+            .font(.system(size: 1, weight: .regular))
+            .foregroundStyle(Color.white.opacity(0.01))
+            .lineLimit(1)
+            .frame(width: 1, height: 1)
+            .clipped()
+            .accessibilityElement()
+            .accessibilityLabel(label)
+            .accessibilityIdentifier(identifier)
+    }
+}
+
+struct BorderPanel<Content: View>: View {
+    let title: String
+    var showsTitle = true
+    @ViewBuilder var content: Content
+    @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
+
+    var body: some View {
+        let chromeStyle = editorInterfaceSettings.palette
+        VStack(spacing: 0) {
+            if showsTitle {
+                HStack {
+                    Text(title)
+                        .font(.system(size: 15, weight: .semibold))
+                        .foregroundStyle(chromeStyle.primaryText)
+                    Spacer()
+                }
+                .padding(.horizontal, 14)
+                .padding(.vertical, 10)
+                .background(chromeStyle.panelBackground)
+
+                DividerLine()
+            }
+            content
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .background(chromeStyle.panelBackground)
+        }
+        .overlay(Rectangle().stroke(chromeStyle.border, lineWidth: 1))
+    }
+}
+
+struct OutlineButton: View {
+    let title: String
+    var isEnabled = true
+    var isCompact = false
+    var accessibilityID: String = ""
+    let action: () -> Void
+    @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
+
+    var body: some View {
+        let chromeStyle = editorInterfaceSettings.palette
+        Button(action: action) {
+            Text(title)
+                .font(.system(size: isCompact ? 12 : 14, weight: .semibold))
+                .foregroundStyle(isEnabled ? chromeStyle.primaryText : chromeStyle.mutedText)
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
+                .padding(.horizontal, isCompact ? 9 : 14)
+                .padding(.vertical, isCompact ? 8 : 10)
+                .overlay(RoundedRectangle(cornerRadius: 0).stroke(chromeStyle.border.opacity(isEnabled ? 1 : 0.6), lineWidth: 1))
+        }
+        .buttonStyle(.plain)
+        .disabled(!isEnabled)
+        .accessibilityIdentifier(accessibilityID)
+    }
+}
+
+struct DividerLine: View {
+    @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
+
+    var body: some View {
+        Rectangle()
+            .fill(editorInterfaceSettings.palette.divider)
+            .frame(height: 1)
+    }
+}

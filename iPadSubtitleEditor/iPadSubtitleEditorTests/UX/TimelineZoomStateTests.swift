@@ -1,0 +1,129 @@
+import CoreGraphics
+import Testing
+@testable import iPadSubtitleEditor
+
+struct TimelineZoomStateTests {
+    @Test func pinchZoomClampsBetweenFitAndMaximumScale() {
+        var state = TimelineZoomState()
+
+        state.beginPinch()
+        state.updatePinch(magnification: 800)
+        #expect(state.scale == TimelineZoomState.maximumScale)
+
+        state = TimelineZoomState()
+        state.beginPinch()
+        state.updatePinch(magnification: 0.01)
+        #expect(state.scale == TimelineZoomState.fitScale)
+    }
+
+    @Test func maximumZoomAllowsDeepFrameLevelInspection() {
+        let state = TimelineZoomState(scale: 1_000)
+
+        #expect(state.scale == TimelineZoomState.maximumScale)
+        #expect(TimelineZoomState.maximumScale >= 480)
+        #expect(TimelineZoomState.maximumContentWidth >= 960_000)
+    }
+
+    @Test func strongPinchInSnapsBackToFitView() {
+        var state = TimelineZoomState(scale: 8)
+
+        state.beginPinch()
+        state.endPinch(magnification: CGFloat(TimelineZoomState.fitPinchThreshold - 0.01))
+
+        #expect(state.isFitToView)
+        #expect(state.contentWidth(fitting: 320) == 320)
+    }
+
+    @Test func moderatePinchInKeepsZoomedTimeline() {
+        var state = TimelineZoomState(scale: 8)
+
+        state.beginPinch()
+        state.endPinch(magnification: 0.28)
+
+        #expect(!state.isFitToView)
+        #expect(state.scale > TimelineZoomState.fitScale)
+    }
+
+    @Test func fitPinchRequiresDeliberateTwoFingerCloseGesture() {
+        var state = TimelineZoomState(scale: 6)
+
+        state.beginPinch()
+        state.endPinch(magnification: 0.24)
+
+        #expect(!state.isFitToView)
+        #expect(state.scale > TimelineZoomState.fitScale)
+
+        state.beginPinch()
+        state.endPinch(magnification: 0.18)
+
+        #expect(state.isFitToView)
+    }
+
+    @Test func trackpadPinchCanUseLessSensitiveFitThreshold() {
+        var state = TimelineZoomState(scale: 6)
+
+        state.beginPinch()
+        state.endPinch(magnification: 0.18, fitThreshold: 0.12)
+
+        #expect(!state.isFitToView)
+        #expect(state.scale > TimelineZoomState.fitScale)
+    }
+
+    @Test func detailedPinchMagnificationDampensRawFingerDistance() {
+        let zoomIn = Double(TimelineZoomState.detailedPinchMagnification(1.5))
+        let zoomOut = Double(TimelineZoomState.detailedPinchMagnification(0.5))
+
+        #expect(zoomIn > 1)
+        #expect(zoomIn < 1.25)
+        #expect(zoomOut < 1)
+        #expect(zoomOut > 0.70)
+    }
+
+    @Test func detailedPinchUpdatesScaleMoreGraduallyThanRawMagnification() {
+        var state = TimelineZoomState(scale: 4)
+
+        state.beginPinch()
+        state.updateDetailedPinch(magnification: 1.5)
+
+        #expect(state.scale > 4)
+        #expect(state.scale < 5)
+    }
+
+    @Test func detailedPinchUsesRawDistanceForDeliberateFitGesture() {
+        var state = TimelineZoomState(scale: 6)
+
+        state.beginPinch()
+        state.endDetailedPinch(magnification: 0.18, fitThreshold: 0.12)
+        #expect(!state.isFitToView)
+
+        state.beginPinch()
+        state.endDetailedPinch(magnification: 0.10, fitThreshold: 0.12)
+        #expect(state.isFitToView)
+    }
+
+    @Test func contentWidthScalesFromViewportAndCapsForLowEndDevices() {
+        let fit = TimelineZoomState(scale: 1)
+        let zoomed = TimelineZoomState(scale: 4)
+        let capped = TimelineZoomState(scale: TimelineZoomState.maximumScale)
+
+        #expect(fit.contentWidth(fitting: 500) == 500)
+        #expect(zoomed.contentWidth(fitting: 500) == 2_000)
+        #expect(capped.contentWidth(fitting: 10_000) == TimelineZoomState.maximumContentWidth)
+    }
+
+    @Test func segmentToolZoomControlsSetExpectedScales() {
+        var state = TimelineZoomState()
+
+        state.zoomIn()
+        #expect(state.scale == 1.5)
+
+        state.zoomOut()
+        #expect(state.isFitToView)
+
+        state.setVisibleDuration(seconds: 10, totalDuration: 60)
+        #expect(state.scale == 6)
+
+        state.setVisibleDuration(seconds: 10, totalDuration: 8)
+        #expect(state.isFitToView)
+    }
+}

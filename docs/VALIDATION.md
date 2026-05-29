@@ -1,0 +1,177 @@
+# Validation
+
+This repo is a SwiftUI/Xcode iOS app wrapped inside the `iPadSubtitleEditor/`
+subdirectory. The safe validation path is therefore Xcode build/test/snapshot
+work, not Python or PyQt validation.
+
+All commands below are written from the repo root.
+
+## Syntax and compile validation
+
+Use these when Swift or Objective-C source changed:
+
+```bash
+cd iPadSubtitleEditor && Scripts/build_simulator.sh
+```
+
+Safe direct alternative:
+
+```bash
+cd iPadSubtitleEditor && xcodebuild build -project iPadSubtitleEditor.xcodeproj -scheme iPadSubtitleEditor -destination 'platform=iOS Simulator,name=iPad Air 11-inch (M4)'
+```
+
+## Import validation
+
+There is no separate Python import-validation step in this repo. Missing Swift
+imports or target wiring problems are normally caught by the simulator build or
+test commands above.
+
+If the change touched only docs, this step can be skipped.
+
+## Tests
+
+Primary safe test paths:
+
+```bash
+cd iPadSubtitleEditor && xcodebuild test -project iPadSubtitleEditor.xcodeproj -scheme iPadSubtitleEditor -destination 'platform=iOS Simulator,name=iPad Air 11-inch (M4)' -only-testing:iPadSubtitleEditorTests
+```
+
+UI smoke path:
+
+```bash
+cd iPadSubtitleEditor && Scripts/run_ui_tests.sh
+```
+
+Checkpoint path that chains fixtures, version check, unit tests, build, UI
+tests, snapshot, and morning report:
+
+```bash
+cd iPadSubtitleEditor && Scripts/run_progress_checkpoint.sh
+```
+
+Use the smallest proving test when working on a narrow slice. Use the checkpoint
+runner before a broad handoff or release-facing closeout.
+
+## PyQt or offscreen UI validation
+
+Not applicable in the current repo.
+
+No PyQt app entrypoints, Qt build files, or offscreen Qt validation scripts were
+found. If a prompt assumes a Python/PyQt desktop app, re-check the repo before
+running unrelated validation commands.
+
+## Fixture validation
+
+Before file-open, player, pairing, or snapshot work:
+
+```bash
+cd iPadSubtitleEditor && Scripts/check_local_fixtures.sh
+```
+
+Fixture source files are configured through `iPadSubtitleEditor/Config/` and
+reported in `iPadSubtitleEditor/Reports/LocalFixtures/latest.md`.
+
+## Snapshot validation
+
+When UI changed or when a visual proof is required:
+
+```bash
+cd iPadSubtitleEditor && Scripts/capture_simulator_snapshot.sh
+```
+
+Snapshots land under `iPadSubtitleEditor/Reports/Snapshots/`. If a session
+creates one, it should be shown inline in the final report, not only linked.
+
+## Version validation
+
+When release/version files or app metadata changed:
+
+```bash
+cd iPadSubtitleEditor && Scripts/validate_version.sh
+```
+
+This checks `Core/AppVersion.swift` against Xcode `MARKETING_VERSION`.
+
+## Docs validation
+
+For docs-only or mixed code/docs tasks, verify the required router docs exist
+and that the app workspace still points to them:
+
+```bash
+find docs -maxdepth 2 -type f | sort
+rg -n "../docs/|repo root .*docs/|docs/" iPadSubtitleEditor/AGENTS.md iPadSubtitleEditor/ACTION_ITEMS.md
+```
+
+Also inspect the docs directly:
+
+```bash
+sed -n '1,220p' docs/README.md
+sed -n '1,220p' docs/HANDOFF.md
+```
+
+## Git diff review
+
+Always review changes before claiming completion:
+
+```bash
+git status --short
+git diff --stat
+git diff
+```
+
+When the worktree is already dirty, separate your changes mentally and in the
+final report instead of assuming everything in `git status` belongs to the
+current task.
+
+## Whitespace check
+
+Use Git's whitespace check:
+
+```bash
+git diff --check
+```
+
+## Forbidden root-file scan
+
+For docs/infrastructure work, make sure you did not leave stray files at the
+repo root:
+
+```bash
+find . -maxdepth 1 -type f | sort
+git ls-files --others --exclude-standard
+```
+
+Expected root files are minimal. New durable docs should live under `docs/`,
+not as ad hoc root markdown files.
+
+## Handoff check
+
+Before ending a meaningful session, verify:
+
+- `docs/HANDOFF.md` reflects the current handoff workflow and latest baseline
+- `iPadSubtitleEditor/Reports/Morning/latest.md` is updated when the work was
+  more than trivial
+- any behavior change also updated the product docs that own it
+
+Useful inspection commands:
+
+```bash
+sed -n '1,260p' docs/HANDOFF.md
+sed -n '1,220p' iPadSubtitleEditor/Reports/Morning/latest.md
+```
+
+## Minimum validation before claiming completion
+
+For a documentation-only task, the minimum bar is:
+
+- inspect `git status --short`
+- inspect `git diff --stat`
+- inspect `git diff`
+- run `git diff --check`
+- confirm the new docs are present under `docs/`
+- confirm `docs/README.md` links the read order
+- confirm `docs/HANDOFF.md` is updated
+- confirm any existing workflow docs you touched still reference the new router correctly
+
+If source code or scripts changed in addition to docs, add the smallest relevant
+build/test command from the sections above.

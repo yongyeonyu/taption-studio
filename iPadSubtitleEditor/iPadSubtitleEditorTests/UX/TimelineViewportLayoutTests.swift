@@ -1,0 +1,258 @@
+import CoreGraphics
+import Testing
+@testable import iPadSubtitleEditor
+
+struct TimelineViewportLayoutTests {
+    @Test func fitModeKeepsTimelineCoordinatesAlignedToViewport() {
+        let layout = TimelineViewportLayout.make(
+            viewportWidth: 1_000,
+            currentFrame: 300,
+            totalFrames: 1_200,
+            zoomState: TimelineZoomState(scale: 1)
+        )
+
+        #expect(layout.contentWidth == 1_000)
+        #expect(layout.contentOffsetX == 0)
+        #expect(layout.playheadContentX == 250)
+        #expect(layout.playheadScreenX == 250)
+        #expect(layout.isPlayheadVisible)
+    }
+
+    @Test func zoomModeKeepsManualPanInsteadOfPinningPlayheadToCenter() {
+        let layout = TimelineViewportLayout.make(
+            viewportWidth: 1_000,
+            currentFrame: 300,
+            totalFrames: 1_200,
+            zoomState: TimelineZoomState(scale: 4),
+            viewportState: TimelineViewportState(contentOffsetX: -180)
+        )
+
+        #expect(layout.contentWidth == 4_000)
+        #expect(layout.playheadContentX == 1_000)
+        #expect(layout.playheadScreenX == 820)
+        #expect(layout.contentOffsetX == -180)
+        #expect(layout.isPlayheadVisible)
+    }
+
+    @Test func zoomModeLetsManualPanMovePastPlayhead() {
+        let layout = TimelineViewportLayout.make(
+            viewportWidth: 1_000,
+            currentFrame: 300,
+            totalFrames: 1_200,
+            zoomState: TimelineZoomState(scale: 4),
+            viewportState: TimelineViewportState(contentOffsetX: -3_000)
+        )
+
+        #expect(layout.contentWidth == 4_000)
+        #expect(layout.playheadContentX == 1_000)
+        #expect(layout.playheadScreenX == 36.0)
+        #expect(layout.contentOffsetX == -964.0)
+        #expect(layout.isPlayheadVisible)
+    }
+
+    @Test func playbackFollowCentersPlayheadWhenTimelineCanScroll() {
+        let layout = TimelineViewportLayout.make(
+            viewportWidth: 1_000,
+            currentFrame: 600,
+            totalFrames: 1_200,
+            zoomState: TimelineZoomState(scale: 4),
+            viewportState: TimelineViewportState(contentOffsetX: -180),
+            followsPlaybackCentered: true
+        )
+
+        #expect(layout.contentWidth == 4_000)
+        #expect(layout.playheadContentX == 2_000)
+        #expect(layout.contentOffsetX == -1_500)
+        #expect(layout.playheadScreenX == 500)
+        #expect(layout.isPlayheadVisible)
+    }
+
+    @Test func playbackFollowKeepsPlayheadCenteredWhenCenterIsReachable() {
+        let layout = TimelineViewportLayout.make(
+            viewportWidth: 1_000,
+            currentFrame: 480,
+            totalFrames: 1_200,
+            zoomState: TimelineZoomState(scale: 4),
+            viewportState: TimelineViewportState(contentOffsetX: -900),
+            followsPlaybackCentered: true
+        )
+
+        #expect(layout.contentWidth == 4_000)
+        #expect(layout.playheadContentX == 1_600)
+        #expect(layout.contentOffsetX == -1_100)
+        #expect(layout.playheadScreenX == 500)
+        #expect(layout.isPlayheadVisible)
+    }
+
+    @Test func playbackFollowUsesCenterAfterNaturalStateLocks() {
+        var viewportState = TimelineViewportState(contentOffsetX: -900)
+        viewportState.followPlayheadNaturally(
+            viewportWidth: 1_000,
+            contentWidth: 4_000,
+            playheadContentX: 1_200
+        )
+        viewportState.followPlayheadNaturally(
+            viewportWidth: 1_000,
+            contentWidth: 4_000,
+            playheadContentX: 1_500
+        )
+        let layout = TimelineViewportLayout.make(
+            viewportWidth: 1_000,
+            currentFrame: 450,
+            totalFrames: 1_200,
+            zoomState: TimelineZoomState(scale: 4),
+            viewportState: viewportState,
+            followsPlaybackCentered: true
+        )
+
+        #expect(layout.contentWidth == 4_000)
+        #expect(layout.playheadContentX == 1_500)
+        #expect(layout.contentOffsetX == -1_000)
+        #expect(layout.playheadScreenX == 500)
+        #expect(layout.isPlayheadVisible)
+    }
+
+    @Test func playbackFollowKeepsEarlyPlayheadMovingUntilCenterIsReachable() {
+        let layout = TimelineViewportLayout.make(
+            viewportWidth: 1_000,
+            currentFrame: 60,
+            totalFrames: 1_200,
+            zoomState: TimelineZoomState(scale: 4),
+            followsPlaybackCentered: true
+        )
+
+        #expect(layout.contentWidth == 4_000)
+        #expect(layout.playheadContentX == 200)
+        #expect(layout.contentOffsetX == 0)
+        #expect(layout.playheadScreenX == 200)
+        #expect(layout.isPlayheadVisible)
+    }
+
+    @Test func framePositionsUseClampedFrameGridAcrossContentWidth() {
+        let layout = TimelineViewportLayout.make(
+            viewportWidth: 500,
+            currentFrame: 0,
+            totalFrames: 1_000,
+            zoomState: TimelineZoomState(scale: 2)
+        )
+
+        #expect(layout.xPosition(frame: 250, totalFrames: 1_000) == 250)
+        #expect(layout.xPosition(frame: -50, totalFrames: 1_000) == 0)
+        #expect(layout.xPosition(frame: 1_500, totalFrames: 1_000) == 1_000)
+    }
+
+    @Test func viewportScrubXConvertsThroughCurrentTimelineOffset() {
+        let layout = TimelineViewportLayout.make(
+            viewportWidth: 1_000,
+            currentFrame: 250,
+            totalFrames: 1_000,
+            zoomState: TimelineZoomState(scale: 4),
+            viewportState: TimelineViewportState(contentOffsetX: -500)
+        )
+
+        #expect(layout.contentWidth == 4_000)
+        #expect(layout.frame(atViewportX: 500, totalFrames: 1_000) == 250)
+        #expect(layout.frame(atViewportX: -200, totalFrames: 1_000) == 75)
+        #expect(layout.frame(atViewportX: 4_500, totalFrames: 1_000) == 1_000)
+    }
+
+    @Test func viewportFrameTickPositionsKeepFractionalPanAlignment() {
+        let layout = TimelineViewportLayout.make(
+            viewportWidth: 1_000,
+            currentFrame: 250,
+            totalFrames: 1_000,
+            zoomState: TimelineZoomState(scale: 4),
+            viewportState: TimelineViewportState(contentOffsetX: -503.5)
+        )
+
+        #expect(layout.viewportX(frame: 125, totalFrames: 1_000) == -3.5)
+        #expect(layout.viewportX(frame: 375, totalFrames: 1_000) == 996.5)
+    }
+
+    @Test func viewportTickRoundTripsBackToSameFrameEvenWhenPanIsFractional() {
+        let layout = TimelineViewportLayout.make(
+            viewportWidth: 1_000,
+            currentFrame: 250,
+            totalFrames: 1_000,
+            zoomState: TimelineZoomState(scale: 4),
+            viewportState: TimelineViewportState(contentOffsetX: -503.5)
+        )
+
+        let targetX = layout.viewportX(frame: 375, totalFrames: 1_000)
+
+        #expect(layout.frame(atViewportX: targetX, totalFrames: 1_000) == 375)
+    }
+
+    @Test func visibleTimeRangeFollowsViewportOffset() {
+        let layout = TimelineViewportLayout.make(
+            viewportWidth: 1_000,
+            currentFrame: 0,
+            totalFrames: 1_000,
+            zoomState: TimelineZoomState(scale: 4),
+            viewportState: TimelineViewportState(contentOffsetX: -500)
+        )
+
+        let range = layout.visibleTimeRange(duration: 100)
+
+        #expect(range.lowerBound == 0)
+        #expect(range.upperBound == 25.0)
+    }
+
+    @Test func visibleFrameRangeFollowsViewportOffsetForViewportOnlyRendering() {
+        let layout = TimelineViewportLayout.make(
+            viewportWidth: 1_000,
+            currentFrame: 0,
+            totalFrames: 1_000,
+            zoomState: TimelineZoomState(scale: 4),
+            viewportState: TimelineViewportState(contentOffsetX: -500)
+        )
+
+        #expect(layout.visibleFrameRange(totalFrames: 1_000) == 0...250)
+    }
+
+    @Test func viewportRevealsDraggedSegmentNearRightEdge() {
+        var viewportState = TimelineViewportState(contentOffsetX: -500)
+
+        viewportState.revealContentRange(
+            viewportWidth: 1_000,
+            contentWidth: 4_000,
+            startContentX: 1_360,
+            endContentX: 1_560,
+            edgeInset: 120
+        )
+
+        let layout = TimelineViewportLayout.make(
+            viewportWidth: 1_000,
+            currentFrame: 0,
+            totalFrames: 1_000,
+            zoomState: TimelineZoomState(scale: 4),
+            viewportState: viewportState
+        )
+
+        #expect(layout.contentOffsetX == 0)
+        #expect(1_560 + layout.contentOffsetX == 1560)
+    }
+
+    @Test func viewportRevealsDraggedSegmentNearLeftEdge() {
+        var viewportState = TimelineViewportState(contentOffsetX: -500)
+
+        viewportState.revealContentRange(
+            viewportWidth: 1_000,
+            contentWidth: 4_000,
+            startContentX: 420,
+            endContentX: 520,
+            edgeInset: 100
+        )
+
+        let layout = TimelineViewportLayout.make(
+            viewportWidth: 1_000,
+            currentFrame: 0,
+            totalFrames: 1_000,
+            zoomState: TimelineZoomState(scale: 4),
+            viewportState: viewportState
+        )
+
+        #expect(layout.contentOffsetX == 0)
+        #expect(420 + layout.contentOffsetX == 420)
+    }
+}

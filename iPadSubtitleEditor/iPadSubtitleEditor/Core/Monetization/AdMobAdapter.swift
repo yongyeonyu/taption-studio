@@ -1,0 +1,208 @@
+import Foundation
+
+enum AdMobAdapterProvider: String, Codable, CaseIterable, Sendable {
+    case placeholder
+    case admob
+}
+
+enum AdMobAdapterResultStatus: String, Codable, CaseIterable, Sendable {
+    case skipped
+    case ready
+    case completed
+    case unavailable
+    case failed
+}
+
+struct AdMobAdapterAdUnit: Equatable, Codable, Sendable {
+    let placement: MonetizationAdPlacement
+    let format: MonetizationAdFormat
+    let adUnitID: String
+    let provider: AdMobAdapterProvider
+    let isTestUnit: Bool
+}
+
+struct AdMobAdapterRequest: Equatable, Codable, Sendable {
+    let placement: MonetizationAdPlacement
+    let purchaseState: String
+    let format: MonetizationAdFormat
+    let requiredWatchSeconds: Int?
+    let shouldShowAd: Bool
+    let adUnit: AdMobAdapterAdUnit?
+    let context: String
+
+    nonisolated init(
+        decision: MonetizationAdDecision,
+        adUnit: AdMobAdapterAdUnit?,
+        context: String
+    ) {
+        self.placement = decision.placement
+        self.purchaseState = decision.purchaseState
+        self.format = decision.format
+        self.requiredWatchSeconds = decision.requiredWatchSeconds
+        self.shouldShowAd = decision.shouldShowAd
+        self.adUnit = decision.shouldShowAd ? adUnit : nil
+        self.context = context
+    }
+}
+
+struct AdMobAdapterResult: Equatable, Codable, Sendable {
+    let status: AdMobAdapterResultStatus
+    let provider: AdMobAdapterProvider
+    let placement: MonetizationAdPlacement
+    let format: MonetizationAdFormat
+    let adUnitID: String
+    let requiredWatchSeconds: Int?
+    let message: String
+
+    nonisolated var adAllowedToContinue: Bool {
+        switch status {
+        case .skipped, .completed:
+            return true
+        case .ready, .unavailable, .failed:
+            return false
+        }
+    }
+}
+
+struct HomeBannerAdPresentation: Equatable, Sendable {
+    let isVisible: Bool
+    let placement: MonetizationAdPlacement
+    let purchaseState: String
+    let format: MonetizationAdFormat
+    let adUnitID: String
+
+    nonisolated var accessibilityValue: String {
+        if isVisible {
+            return "\(placement.rawValue) | \(format.rawValue) | \(purchaseState) | \(adUnitID)"
+        }
+        return "\(placement.rawValue) | hidden | \(purchaseState)"
+    }
+
+    nonisolated static func presentation(for state: MonetizationState) -> HomeBannerAdPresentation {
+        let decision = MonetizationPolicy.decision(for: .homeBanner, state: state)
+        let request = AdMobAdUnitCatalog.request(for: decision, context: "home")
+        let adUnitID = request.adUnit?.adUnitID ?? ""
+
+        return HomeBannerAdPresentation(
+            isVisible: decision.shouldShowAd && decision.format == .banner && !adUnitID.isEmpty,
+            placement: decision.placement,
+            purchaseState: decision.purchaseState,
+            format: decision.format,
+            adUnitID: adUnitID
+        )
+    }
+}
+
+struct ExportAdGatePresentation: Equatable, Sendable {
+    let placement: MonetizationAdPlacement
+    let purchaseState: String
+    let format: MonetizationAdFormat
+    let requiredWatchSeconds: Int?
+    let adUnitID: String
+    let changedSubtitleCount: Int
+    let textChangeCount: Int
+    let timingChangeCount: Int
+    let currentFilename: String
+    let saveAsFilename: String
+
+    nonisolated var accessibilityValue: String {
+        [
+            placement.rawValue,
+            purchaseState,
+            "changed=\(changedSubtitleCount)",
+            "text=\(textChangeCount)",
+            "timing=\(timingChangeCount)",
+            currentFilename,
+            saveAsFilename
+        ].joined(separator: " | ")
+    }
+
+    nonisolated static func presentation(
+        for request: AdMobAdapterRequest,
+        changedSubtitleCount: Int,
+        textChangeCount: Int,
+        timingChangeCount: Int,
+        currentFilename: String,
+        saveAsFilename: String
+    ) -> ExportAdGatePresentation {
+        return ExportAdGatePresentation(
+            placement: request.placement,
+            purchaseState: request.purchaseState,
+            format: request.format,
+            requiredWatchSeconds: request.requiredWatchSeconds,
+            adUnitID: request.adUnit?.adUnitID ?? "",
+            changedSubtitleCount: changedSubtitleCount,
+            textChangeCount: textChangeCount,
+            timingChangeCount: timingChangeCount,
+            currentFilename: currentFilename,
+            saveAsFilename: saveAsFilename
+        )
+    }
+}
+
+protocol AdMobAdServing: Sendable {
+    nonisolated func prepareAd(_ request: AdMobAdapterRequest) async -> AdMobAdapterResult
+    nonisolated func showAd(_ request: AdMobAdapterRequest) async -> AdMobAdapterResult
+}
+
+enum AdMobAdUnitCatalog {
+    nonisolated static func placeholderUnit(for placement: MonetizationAdPlacement) -> AdMobAdapterAdUnit {
+        let format = MonetizationPolicy.freePlanFormat(for: placement)
+        return AdMobAdapterAdUnit(
+            placement: placement,
+            format: format,
+            adUnitID: "test.\(placement.rawValue).\(format.rawValue)",
+            provider: .placeholder,
+            isTestUnit: true
+        )
+    }
+
+    nonisolated static func request(
+        for decision: MonetizationAdDecision,
+        context: String
+    ) -> AdMobAdapterRequest {
+        AdMobAdapterRequest(
+            decision: decision,
+            adUnit: placeholderUnit(for: decision.placement),
+            context: context
+        )
+    }
+}
+
+struct PlaceholderAdMobAdapter: AdMobAdServing {
+    nonisolated init() {}
+
+    nonisolated static func immediateShowResult(for request: AdMobAdapterRequest) -> AdMobAdapterResult {
+        if !request.shouldShowAd || request.format == .none {
+            return result(for: request, status: .skipped, message: "Remove Ads or policy skipped this ad.")
+        }
+        return result(for: request, status: .completed, message: "Placeholder ad completed.")
+    }
+
+    nonisolated func prepareAd(_ request: AdMobAdapterRequest) async -> AdMobAdapterResult {
+        if !request.shouldShowAd || request.format == .none {
+            return Self.result(for: request, status: .skipped, message: "Remove Ads or policy skipped this ad.")
+        }
+        return Self.result(for: request, status: .ready, message: "Placeholder ad prepared.")
+    }
+
+    nonisolated func showAd(_ request: AdMobAdapterRequest) async -> AdMobAdapterResult {
+        Self.immediateShowResult(for: request)
+    }
+
+    private nonisolated static func result(
+        for request: AdMobAdapterRequest,
+        status: AdMobAdapterResultStatus,
+        message: String
+    ) -> AdMobAdapterResult {
+        AdMobAdapterResult(
+            status: status,
+            provider: request.adUnit?.provider ?? .placeholder,
+            placement: request.placement,
+            format: request.format,
+            adUnitID: request.adUnit?.adUnitID ?? "",
+            requiredWatchSeconds: request.requiredWatchSeconds,
+            message: message
+        )
+    }
+}

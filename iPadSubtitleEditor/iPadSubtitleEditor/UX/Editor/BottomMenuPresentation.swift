@@ -1,0 +1,45 @@
+import CoreGraphics
+import SwiftUI
+
+enum BottomMenuItemID: String, CaseIterable, Equatable {
+    case openFiles
+    case openVideo
+    case voice
+    case style
+    case settings
+    case save
+    case help
+    case exit
+}
+
+enum BottomMenuItemPresentation {
+    static let selectedTextHex = "#FF0AA8"
+    static let normalTextHex = "#F5F7FA"
+    static let disabledTextOpacity: CGFloat = 0.30
+    static let enabledTextOpacity: CGFloat = 0.96
+    static let loweredTextOffsetY: CGFloat = 5
+
+    static func foregroundHex(isEnabled: Bool, isSelected: Bool, isPressed: Bool = false) -> String {
+        guard isEnabled else { return normalTextHex }
+        return (isSelected || isPressed) ? selectedTextHex : normalTextHex
+    }
+
+    static func foregroundOpacity(isEnabled: Bool) -> CGFloat {
+        isEnabled ? enabledTextOpacity : disabledTextOpacity
+    }
+
+    static func foregroundColor(
+        isEnabled: Bool,
+        isSelected: Bool,
+        isPressed: Bool = false,
+        whiteModeEnabled: Bool
+    ) -> Color {
+        if isSelected || isPressed {
+            return SpeakerPalette.color(hex: selectedTextHex)
+        }
+        if whiteModeEnabled {
+            return Color(red: 0.110, green: 0.145, blue: 0.214)
+        }
+        return SpeakerPalette.color(hex: normalTextHex)
+    }
+}

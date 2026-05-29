@@ -1,0 +1,80 @@
+import Foundation
+
+struct WaveformPeakResult: Equatable, Sendable {
+    let waveform: [Float]
+    let duration: TimeInterval
+}
+
+enum WaveformPeaks {
+    static let sampleRate = 2_000
+    static let pointsPerSecond = 360
+    static let maxDisplayPoints = 96_000
+
+    static func downsample(
+        _ samples: [Float],
+        sampleRate: Int = Self.sampleRate,
+        pointsPerSecond: Int = Self.pointsPerSecond,
+        duration: TimeInterval? = nil
+    ) -> WaveformPeakResult {
+        guard samples.count >= 2, sampleRate > 0, pointsPerSecond > 0 else {
+            return WaveformPeakResult(waveform: [], duration: 0)
+        }
+
+        var resolvedDuration = duration ?? 0
+        if resolvedDuration <= 0 {
+            resolvedDuration = Double(samples.count) / Double(sampleRate)
+        }
+
+        let totalPoints = max(1, Int(resolvedDuration * Double(pointsPerSecond)))
+        let chunkSize = max(1, samples.count / totalPoints)
+        let trimmedCount = (samples.count / chunkSize) * chunkSize
+        guard trimmedCount > 0 else {
+            return WaveformPeakResult(waveform: [], duration: 0)
+        }
+
+        var peaks: [Float] = []
+        peaks.reserveCapacity(min(totalPoints, trimmedCount / chunkSize))
+        var cursor = 0
+        while cursor + chunkSize <= trimmedCount, peaks.count < totalPoints {
+            let end = cursor + chunkSize
+            var peak: Float = 0
+            while cursor < end {
+                peak = max(peak, abs(samples[cursor]))
+                cursor += 1
+            }
+            peaks.append(peak)
+        }
+
+        if let maxPeak = peaks.max(), maxPeak > 0.000001 {
+            peaks = peaks.map { $0 / maxPeak }
+        }
+
+        return WaveformPeakResult(waveform: peaks, duration: resolvedDuration)
+    }
+
+    static func normalize(_ peaks: [Float]) -> [Float] {
+        guard let maxPeak = peaks.max(), maxPeak > 0.000001 else {
+            return peaks
+        }
+        return peaks.map { max(0, min(1, $0 / maxPeak)) }
+    }
+
+    static func displayDownsample(_ peaks: [Float], maxPoints: Int = Self.maxDisplayPoints) -> [Float] {
+        guard maxPoints > 0, peaks.count > maxPoints else {
+            return peaks
+        }
+
+        let chunkSize = max(1, Int(ceil(Double(peaks.count) / Double(maxPoints))))
+        var displayPeaks: [Float] = []
+        displayPeaks.reserveCapacity(maxPoints)
+
+        var cursor = 0
+        while cursor < peaks.count {
+            let end = min(cursor + chunkSize, peaks.count)
+            displayPeaks.append(peaks[cursor..<end].max() ?? 0)
+            cursor = end
+        }
+
+        return normalize(displayPeaks)
+    }
+}

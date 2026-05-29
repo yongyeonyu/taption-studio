@@ -1,0 +1,136 @@
+import CoreGraphics
+import Foundation
+
+enum KeyboardNavigationOverlayMode: String, Equatable, Sendable {
+    case subtitleEditor = "subtitle_editor"
+    case timeline = "timeline"
+
+    init?(forcedEnvironmentValue: String?) {
+        guard let forcedEnvironmentValue else { return nil }
+        switch forcedEnvironmentValue.lowercased() {
+        case "subtitle_editor", "subtitleeditor", "editor":
+            self = .subtitleEditor
+        case "timeline", "segment":
+            self = .timeline
+        default:
+            return nil
+        }
+    }
+
+    var supportsVerticalNavigation: Bool {
+        self == .subtitleEditor
+    }
+}
+
+enum KeyboardNavigationOverlayVerticalDirection: Sendable {
+    case up
+    case down
+}
+
+enum KeyboardNavigationOverlayPolicy {
+    static let arrowDiameter: CGFloat = 68
+    static let centerDiameter: CGFloat = 62
+    static let buttonGap: CGFloat = 14
+    static let edgePadding: CGFloat = 18
+    static let topPadding: CGFloat = 18
+    static let bottomPadding: CGFloat = 20
+    static let simulatedKeyboardHeight: CGFloat = 320
+    // Keep the floating handle effectively real-time while still filtering
+    // sub-pixel noise that can trigger unnecessary state churn.
+    static let dragUpdateMinimumDelta: CGFloat = 0.01
+
+    static let overlaySize = CGSize(
+        width: arrowDiameter * 2 + centerDiameter + buttonGap * 2,
+        height: arrowDiameter * 2 + centerDiameter + buttonGap * 2
+    )
+
+    static func resolvedCenter(
+        preferred: CGPoint?,
+        in containerSize: CGSize,
+        keyboardHeight: CGFloat,
+        overlaySize: CGSize = overlaySize
+    ) -> CGPoint {
+        clampedCenter(
+            preferred ?? defaultCenter(in: containerSize, keyboardHeight: keyboardHeight, overlaySize: overlaySize),
+            in: containerSize,
+            keyboardHeight: keyboardHeight,
+            overlaySize: overlaySize
+        )
+    }
+
+    static func defaultCenter(
+        in containerSize: CGSize,
+        keyboardHeight: CGFloat,
+        overlaySize: CGSize = overlaySize
+    ) -> CGPoint {
+        clampedCenter(
+            CGPoint(
+                x: containerSize.width - overlaySize.width / 2 - edgePadding,
+                y: containerSize.height - keyboardHeight - overlaySize.height / 2 - bottomPadding
+            ),
+            in: containerSize,
+            keyboardHeight: keyboardHeight,
+            overlaySize: overlaySize
+        )
+    }
+
+    static func clampedCenter(
+        _ center: CGPoint,
+        in containerSize: CGSize,
+        keyboardHeight: CGFloat,
+        overlaySize: CGSize = overlaySize
+    ) -> CGPoint {
+        let halfWidth = overlaySize.width / 2
+        let halfHeight = overlaySize.height / 2
+        let minX = halfWidth + edgePadding
+        let maxX = max(minX, containerSize.width - halfWidth - edgePadding)
+        let minY = halfHeight + topPadding
+        let maxY = max(minY, containerSize.height - keyboardHeight - halfHeight - bottomPadding)
+        return CGPoint(
+            x: min(max(center.x, minX), maxX),
+            y: min(max(center.y, minY), maxY)
+        )
+    }
+
+    static func nextClampedCenter(
+        origin: CGPoint,
+        translation: CGSize,
+        in containerSize: CGSize,
+        keyboardHeight: CGFloat,
+        overlaySize: CGSize = overlaySize,
+        minimumDelta: CGFloat = dragUpdateMinimumDelta
+    ) -> CGPoint? {
+        let target = clampedCenter(
+            CGPoint(
+                x: origin.x + translation.width,
+                y: origin.y + translation.height
+            ),
+            in: containerSize,
+            keyboardHeight: keyboardHeight,
+            overlaySize: overlaySize
+        )
+        guard abs(target.x - origin.x) >= minimumDelta || abs(target.y - origin.y) >= minimumDelta else {
+            return nil
+        }
+        return target
+    }
+
+    static func adjacentEditableSubtitleID(
+        in subtitles: [SubtitleSegment],
+        currentID: UUID,
+        direction: KeyboardNavigationOverlayVerticalDirection
+    ) -> UUID? {
+        let editableSubtitles = subtitles.filter { !$0.isGap }
+        guard let currentIndex = editableSubtitles.firstIndex(where: { $0.id == currentID }) else {
+            return nil
+        }
+        switch direction {
+        case .up:
+            let targetIndex = editableSubtitles.index(before: currentIndex)
+            return editableSubtitles.indices.contains(targetIndex) ? editableSubtitles[targetIndex].id : nil
+        case .down:
+            let targetIndex = editableSubtitles.index(after: currentIndex)
+            return editableSubtitles.indices.contains(targetIndex) ? editableSubtitles[targetIndex].id : nil
+        }
+    }
+}

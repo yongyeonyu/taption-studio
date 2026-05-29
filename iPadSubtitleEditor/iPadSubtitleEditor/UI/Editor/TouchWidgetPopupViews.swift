@@ -1,0 +1,635 @@
+import SwiftUI
+
+struct TouchWidgetEditPopupLayer: View {
+    let subtitleSplitDraft: SubtitleSplitDraftState?
+    let subtitleMergeProposal: SubtitleSegmentMergeProposal?
+    let subtitleSelectionActionState: SubtitleSegmentSelectionActionState?
+    let onCancelSubtitleSplit: () -> Void
+    let onSubtitleSplitCursorChanged: (Int) -> Void
+    let onConfirmSubtitleSplit: (String, String) -> Void
+    let onCancelSubtitleMergeProposal: () -> Void
+    let onConfirmSubtitleMerge: () -> Void
+    let onConfirmSubtitleOverwrite: () -> Void
+    let onConfirmDeleteSubtitleMergeProposal: () -> Void
+    let onCancelSubtitleSelectionAction: () -> Void
+    let onConfirmSubtitleSelectionMerge: () -> Void
+    let onConfirmSubtitleSelectionOverwrite: () -> Void
+    let onConfirmDeleteSubtitleSelection: () -> Void
+
+    var isPresented: Bool {
+        subtitleSplitDraft != nil || subtitleMergeProposal != nil || subtitleSelectionActionState != nil
+    }
+
+    var body: some View {
+        if let draft = subtitleSplitDraft {
+            TouchWidgetPopupContainer(onCancel: onCancelSubtitleSplit) {
+                SubtitleSplitPopupView(
+                    draft: draft,
+                    onCursorChanged: onSubtitleSplitCursorChanged,
+                    onSplit: onConfirmSubtitleSplit
+                )
+            }
+        } else if let proposal = subtitleMergeProposal {
+            TouchWidgetPopupContainer(onCancel: onCancelSubtitleMergeProposal) {
+                SubtitleMergeProposalPopupView(
+                    proposal: proposal,
+                    onMerge: onConfirmSubtitleMerge,
+                    onOverwrite: onConfirmSubtitleOverwrite,
+                    onDelete: onConfirmDeleteSubtitleMergeProposal
+                )
+            }
+        } else if let selection = subtitleSelectionActionState {
+            TouchWidgetPopupContainer(onCancel: onCancelSubtitleSelectionAction) {
+                SubtitleSelectionActionPopupView(
+                    selection: selection,
+                    onMerge: onConfirmSubtitleSelectionMerge,
+                    onOverwrite: onConfirmSubtitleSelectionOverwrite,
+                    onDelete: onConfirmDeleteSubtitleSelection
+                )
+            }
+        }
+    }
+}
+
+private struct TouchWidgetPopupContainer<Content: View>: View {
+    let onCancel: () -> Void
+    @ViewBuilder let content: () -> Content
+
+    var body: some View {
+        ZStack {
+            Color.black.opacity(0.58)
+                .contentShape(Rectangle())
+                .onTapGesture(perform: onCancel)
+
+            content()
+                .padding(.horizontal, 16)
+                .padding(.vertical, 8)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("panel.touch_widget_popup")
+    }
+}
+
+struct SubtitleSplitPopupView: View {
+    let draft: SubtitleSplitDraftState
+    let onCursorChanged: (Int) -> Void
+    let onSplit: (String, String) -> Void
+
+    @State private var cursor: Int
+
+    init(
+        draft: SubtitleSplitDraftState,
+        onCursorChanged: @escaping (Int) -> Void,
+        onSplit: @escaping (String, String) -> Void
+    ) {
+        self.draft = draft
+        self.onCursorChanged = onCursorChanged
+        self.onSplit = onSplit
+        _cursor = State(initialValue: draft.textCursor)
+    }
+
+    var body: some View {
+        let splitFontSize: CGFloat = 21
+        let splitTracking: CGFloat = 0.8
+        VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                Text(AppUIStrings.splitSubtitleTitle)
+                    .font(.system(size: 22, weight: .bold))
+                    .tracking(0.5)
+                    .foregroundStyle(Color.white)
+                Spacer()
+            }
+
+            SubtitleTextSliceControlView(
+                originalText: draft.originalText,
+                cursor: $cursor,
+                controlHeight: 92,
+                textFontSize: splitFontSize,
+                textTracking: splitTracking
+            )
+                .disabled(draft.originalText.count <= 1)
+
+            HStack {
+                Button("<") {
+                    moveCursor(by: -1)
+                }
+                .buttonStyle(.plain)
+                .font(.system(size: 22, weight: .bold, design: .monospaced))
+                .foregroundStyle(Color.white.opacity(canMoveLeft ? 0.92 : 0.26))
+                .frame(width: 52, height: 38)
+                .overlay(RoundedRectangle(cornerRadius: 0).stroke(Color.white.opacity(0.18), lineWidth: 1))
+                .disabled(!canMoveLeft)
+
+                Button(">") {
+                    moveCursor(by: 1)
+                }
+                .buttonStyle(.plain)
+                .font(.system(size: 22, weight: .bold, design: .monospaced))
+                .foregroundStyle(Color.white.opacity(canMoveRight ? 0.92 : 0.26))
+                .frame(width: 52, height: 38)
+                .overlay(RoundedRectangle(cornerRadius: 0).stroke(Color.white.opacity(0.18), lineWidth: 1))
+                .disabled(!canMoveRight)
+
+                Spacer()
+                Button(AppUIStrings.splitSubtitleConfirmTitle) {
+                    onSplit(currentParts.left, currentParts.right)
+                }
+                .buttonStyle(.plain)
+                .font(.system(size: 20, weight: .bold))
+                .tracking(0.6)
+                .foregroundStyle(Color.black)
+                .padding(.horizontal, 24)
+                .frame(height: 40)
+                .background(Color.cyan.opacity(0.95))
+                .disabled(currentParts.left.isEmpty)
+                .opacity(currentParts.left.isEmpty ? 0.55 : 1)
+            }
+        }
+        .padding(16)
+        .frame(maxWidth: 680)
+        .background(Color(red: 0.035, green: 0.038, blue: 0.042))
+        .overlay(RoundedRectangle(cornerRadius: 0).stroke(Color.cyan.opacity(0.74), lineWidth: 1))
+        .shadow(color: Color.black.opacity(0.5), radius: 18, x: 0, y: 10)
+        .contentShape(Rectangle())
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("popup.subtitle_split")
+        .onChange(of: cursor) { _, _ in
+            onCursorChanged(cursor)
+        }
+    }
+
+    private var currentParts: SubtitleTextSliceParts {
+        SubtitleTextSlice.parts(in: draft.originalText, at: cursor)
+    }
+
+    private var canMoveLeft: Bool {
+        cursor > 1
+    }
+
+    private var canMoveRight: Bool {
+        cursor < max(1, draft.originalText.count - 1)
+    }
+
+    private func moveCursor(by offset: Int) {
+        cursor = SubtitleTextSlice.characterSplitIndex(in: draft.originalText, near: cursor + offset)
+    }
+}
+
+struct SubtitleMergeProposalPopupView: View {
+    let proposal: SubtitleSegmentMergeProposal
+    let onMerge: () -> Void
+    let onOverwrite: () -> Void
+    let onDelete: () -> Void
+
+    var body: some View {
+        proposalMenu
+        .padding(16)
+        .frame(maxWidth: 360)
+        .background(Color(red: 0.035, green: 0.038, blue: 0.042))
+        .overlay(RoundedRectangle(cornerRadius: 0).stroke(borderColor, lineWidth: 1))
+        .shadow(color: Color.black.opacity(0.5), radius: 18, x: 0, y: 10)
+        .contentShape(Rectangle())
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("popup.subtitle_merge")
+    }
+
+    private var borderColor: Color {
+        proposal.presentation == .segmentLongPress
+            ? Color(red: 1.0, green: 0.04, blue: 0.18).opacity(0.9)
+            : Color.cyan.opacity(0.74)
+    }
+
+    private var proposalMenu: some View {
+        let menuState = SubtitleMergeProposalActionMenuState.resolve(from: proposal)
+        return SubtitleActionMenuRow(
+            items: [
+                SubtitleActionMenuItem(
+                    title: AppUIStrings.mergeProposalMergeTitle,
+                    background: Color.cyan.opacity(0.95),
+                    enabled: menuState.mergeEnabled,
+                    accessibilityID: "button.subtitle_merge.merge",
+                    action: onMerge
+                ),
+                SubtitleActionMenuItem(
+                    title: AppUIStrings.segmentSelectionActionOverwriteTitle,
+                    background: Color(red: 1.0, green: 0.9, blue: 0.0).opacity(0.92),
+                    enabled: menuState.overwriteEnabled,
+                    accessibilityID: "button.subtitle_merge.overwrite",
+                    action: onOverwrite
+                ),
+                SubtitleActionMenuItem(
+                    title: AppUIStrings.segmentSelectionActionDeleteTitle,
+                    background: Color(red: 1.0, green: 0.18, blue: 0.34).opacity(0.92),
+                    enabled: menuState.deleteEnabled,
+                    accessibilityID: "button.subtitle_merge.delete",
+                    action: onDelete
+                )
+            ]
+        )
+    }
+}
+
+struct SubtitleMergeProposalActionMenuState: Equatable, Sendable {
+    let mergeEnabled: Bool
+    let overwriteEnabled: Bool
+    let deleteEnabled: Bool
+
+    static func resolve(from proposal: SubtitleSegmentMergeProposal) -> SubtitleMergeProposalActionMenuState {
+        SubtitleMergeProposalActionMenuState(
+            mergeEnabled: true,
+            overwriteEnabled: proposal.allowsOverwrite,
+            deleteEnabled: proposal.allowsDelete
+        )
+    }
+}
+
+struct SubtitleSelectionActionPopupView: View {
+    let selection: SubtitleSegmentSelectionActionState
+    let onMerge: () -> Void
+    let onOverwrite: () -> Void
+    let onDelete: () -> Void
+
+    var body: some View {
+        let menuState = SubtitleSelectionActionMenuState.resolve(from: selection)
+        SubtitleActionMenuRow(
+            items: [
+                SubtitleActionMenuItem(
+                    title: AppUIStrings.segmentSelectionActionMergeTitle,
+                    background: Color.cyan.opacity(0.95),
+                    enabled: menuState.mergeEnabled,
+                    accessibilityID: "button.subtitle_selection_action.merge",
+                    action: onMerge
+                ),
+                SubtitleActionMenuItem(
+                    title: AppUIStrings.segmentSelectionActionOverwriteTitle,
+                    background: Color(red: 1.0, green: 0.9, blue: 0.0).opacity(0.92),
+                    enabled: menuState.overwriteEnabled,
+                    accessibilityID: "button.subtitle_selection_action.overwrite",
+                    action: onOverwrite
+                ),
+                SubtitleActionMenuItem(
+                    title: AppUIStrings.segmentSelectionActionDeleteTitle,
+                    background: Color(red: 1.0, green: 0.24, blue: 0.32).opacity(0.92),
+                    enabled: menuState.deleteEnabled,
+                    accessibilityID: "button.subtitle_selection_action.delete",
+                    action: onDelete
+                )
+            ]
+        )
+        .padding(16)
+        .frame(maxWidth: 360)
+        .background(Color(red: 0.035, green: 0.038, blue: 0.042))
+        .overlay(RoundedRectangle(cornerRadius: 0).stroke(Color(red: 1.0, green: 0.04, blue: 0.18).opacity(0.9), lineWidth: 1))
+        .shadow(color: Color.black.opacity(0.5), radius: 18, x: 0, y: 10)
+        .contentShape(Rectangle())
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("popup.subtitle_selection_actions")
+    }
+}
+
+struct SubtitleSelectionActionMenuState: Equatable, Sendable {
+    let mergeEnabled: Bool
+    let overwriteEnabled: Bool
+    let deleteEnabled: Bool
+
+    static func resolve(from selection: SubtitleSegmentSelectionActionState) -> SubtitleSelectionActionMenuState {
+        SubtitleSelectionActionMenuState(
+            mergeEnabled: selection.allowsMerge,
+            overwriteEnabled: selection.allowsOverwrite,
+            deleteEnabled: !selection.orderedDeleteSegmentIDs.isEmpty
+        )
+    }
+}
+
+private struct SubtitleActionMenuItem {
+    let title: String
+    let background: Color
+    let enabled: Bool
+    let accessibilityID: String
+    let action: () -> Void
+}
+
+private struct SubtitleActionMenuRow: View {
+    let items: [SubtitleActionMenuItem]
+
+    var body: some View {
+        HStack(spacing: 8) {
+            ForEach(Array(items.enumerated()), id: \.offset) { _, item in
+                actionButton(
+                    title: item.title,
+                    background: item.background,
+                    enabled: item.enabled,
+                    accessibilityID: item.accessibilityID,
+                    action: item.action
+                )
+            }
+        }
+    }
+
+    private func actionButton(
+        title: String,
+        background: Color,
+        enabled: Bool,
+        accessibilityID: String,
+        action: @escaping () -> Void
+    ) -> some View {
+        Button(title, action: action)
+            .buttonStyle(.plain)
+            .font(.system(size: 15, weight: .bold))
+            .foregroundStyle(Color.black.opacity(enabled ? 1 : 0.5))
+            .frame(maxWidth: .infinity)
+            .frame(height: 40)
+            .background(background.opacity(enabled ? 1 : 0.48))
+            .opacity(enabled ? 1 : 0.62)
+            .disabled(!enabled)
+            .accessibilityIdentifier(accessibilityID)
+    }
+}
+
+struct SubtitleTimeEditDraftState: Equatable {
+    let segmentID: UUID
+    let segmentIndex: Int?
+    let startTime: TimeInterval
+    let endTime: TimeInterval
+}
+
+struct SubtitleTimeEditPopupView: View {
+    let draft: SubtitleTimeEditDraftState
+    let onApply: (_ startText: String, _ endText: String) -> Void
+
+    @State private var startMinutesText: String
+    @State private var startSecondsText: String
+    @State private var startCentisecondsText: String
+    @State private var endMinutesText: String
+    @State private var endSecondsText: String
+    @State private var endCentisecondsText: String
+
+    init(
+        draft: SubtitleTimeEditDraftState,
+        onApply: @escaping (_ startText: String, _ endText: String) -> Void
+    ) {
+        self.draft = draft
+        self.onApply = onApply
+        let startParts = SubtitleTimeEditing.split(draft.startTime)
+        let endParts = SubtitleTimeEditing.split(draft.endTime)
+        _startMinutesText = State(initialValue: String(startParts.minutes))
+        _startSecondsText = State(initialValue: String(startParts.seconds))
+        _startCentisecondsText = State(initialValue: String(startParts.centiseconds))
+        _endMinutesText = State(initialValue: String(endParts.minutes))
+        _endSecondsText = State(initialValue: String(endParts.seconds))
+        _endCentisecondsText = State(initialValue: String(endParts.centiseconds))
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text(AppUIStrings.subtitleTimeEditTitle)
+                .font(.system(size: 16, weight: .bold))
+                .foregroundStyle(Color.white)
+                .padding(.bottom, 2)
+
+            if let segmentIndex = draft.segmentIndex {
+                Text("Segment #\(segmentIndex)")
+                    .font(.system(size: 12, weight: .medium, design: .monospaced))
+                    .foregroundStyle(Color.white.opacity(0.76))
+            }
+
+            timeEditRow(
+                title: AppUIStrings.subtitleTimeEditStartTitle,
+                minuteText: $startMinutesText,
+                secondText: $startSecondsText,
+                centiText: $startCentisecondsText,
+                onChangeMinute: { delta in
+                    applyStartCentisecondDelta(delta * 6_000)
+                },
+                onChangeSecond: { delta in
+                    applyStartCentisecondDelta(delta * 100)
+                },
+                onChangeCenti: { delta in
+                    applyStartCentisecondDelta(delta)
+                }
+            )
+
+            timeEditRow(
+                title: AppUIStrings.subtitleTimeEditEndTitle,
+                minuteText: $endMinutesText,
+                secondText: $endSecondsText,
+                centiText: $endCentisecondsText,
+                onChangeMinute: { delta in
+                    applyEndCentisecondDelta(delta * 6_000)
+                },
+                onChangeSecond: { delta in
+                    applyEndCentisecondDelta(delta * 100)
+                },
+                onChangeCenti: { delta in
+                    applyEndCentisecondDelta(delta)
+                }
+            )
+
+            HStack(spacing: 10) {
+                Button(AppUIStrings.subtitleTimeEditApplyTitle) {
+                    apply()
+                }
+                .buttonStyle(.plain)
+                .font(.system(size: 14, weight: .bold))
+                .foregroundStyle(Color.black)
+                .frame(maxWidth: .infinity)
+                .frame(height: 36)
+                .background(Color.cyan.opacity(0.96))
+            }
+        }
+        .padding(14)
+        .frame(maxWidth: 420)
+        .background(Color(red: 0.035, green: 0.038, blue: 0.042))
+        .overlay(
+            RoundedRectangle(cornerRadius: 0)
+                .stroke(Color.cyan.opacity(0.72), lineWidth: 1)
+        )
+        .shadow(color: Color.black.opacity(0.5), radius: 16, x: 0, y: 10)
+        .contentShape(Rectangle())
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("popup.subtitle_time_edit")
+    }
+
+    private func timeEditRow(
+        title: String,
+        minuteText: Binding<String>,
+        secondText: Binding<String>,
+        centiText: Binding<String>,
+        onChangeMinute: @escaping (Int) -> Void,
+        onChangeSecond: @escaping (Int) -> Void,
+        onChangeCenti: @escaping (Int) -> Void
+    ) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(title)
+                .font(.system(size: 12, weight: .semibold))
+                .foregroundStyle(Color.white.opacity(0.86))
+
+            HStack(spacing: 8) {
+                timeStepperField(
+                    title: "MM",
+                    valueText: minuteText,
+                    maxDigits: 4,
+                    onIncrease: { onChangeMinute(1) },
+                    onDecrease: { onChangeMinute(-1) }
+                )
+                timeStepperField(
+                    title: "SS",
+                    valueText: secondText,
+                    maxDigits: 2,
+                    onIncrease: { onChangeSecond(1) },
+                    onDecrease: { onChangeSecond(-1) }
+                )
+                timeStepperField(
+                    title: "CC",
+                    valueText: centiText,
+                    maxDigits: 2,
+                    onIncrease: { onChangeCenti(1) },
+                    onDecrease: { onChangeCenti(-1) }
+                )
+            }
+        }
+    }
+
+    private func timeStepperField(
+        title: String,
+        valueText: Binding<String>,
+        maxDigits: Int,
+        onIncrease: @escaping () -> Void,
+        onDecrease: @escaping () -> Void
+    ) -> some View {
+        VStack(spacing: 4) {
+            Button(action: onIncrease) {
+                Image(systemName: "chevron.up")
+                    .font(.system(size: 11, weight: .bold))
+            }
+            .buttonStyle(.plain)
+            .frame(width: 34, height: 24)
+            .foregroundStyle(Color.white)
+            .overlay(Rectangle().stroke(Color.white.opacity(0.24), lineWidth: 1))
+
+            TextField(title, text: valueText)
+                .font(.system(size: 12, weight: .bold, design: .monospaced))
+                .foregroundStyle(Color.cyan.opacity(0.96))
+                .multilineTextAlignment(.center)
+                .keyboardType(.numberPad)
+                .textFieldStyle(.plain)
+                .frame(width: 48, height: 34)
+                .background(Color.white.opacity(0.045))
+                .overlay(Rectangle().stroke(Color.cyan.opacity(0.24), lineWidth: 1))
+                .onChange(of: valueText.wrappedValue) { _, newValue in
+                    valueText.wrappedValue = Self.filterNumericInput(newValue, maxDigits: maxDigits)
+                }
+
+            Button(action: onDecrease) {
+                Image(systemName: "chevron.down")
+                    .font(.system(size: 11, weight: .bold))
+            }
+            .buttonStyle(.plain)
+            .frame(width: 34, height: 24)
+            .foregroundStyle(Color.white)
+            .overlay(Rectangle().stroke(Color.white.opacity(0.24), lineWidth: 1))
+
+            Text(title)
+                .font(.system(size: 10, weight: .semibold, design: .monospaced))
+                .foregroundStyle(Color.white.opacity(0.68))
+                .frame(height: 12)
+        }
+    }
+
+    private func apply() {
+        let startComponents = clampComponents(
+            minutes: Int(startMinutesText) ?? 0,
+            seconds: Int(startSecondsText) ?? 0,
+            centiseconds: Int(startCentisecondsText) ?? 0
+        )
+        var endComponents = clampComponents(
+            minutes: Int(endMinutesText) ?? 0,
+            seconds: Int(endSecondsText) ?? 0,
+            centiseconds: Int(endCentisecondsText) ?? 0
+        )
+
+        let startTime = centiseconds(for: startComponents)
+        var endTime = centiseconds(for: endComponents)
+        if endTime <= startTime {
+            endTime = startTime + 10
+            endComponents = SubtitleTimeEditing.components(
+                minutes: endTime / 6_000,
+                seconds: (endTime % 6_000) / 100,
+                centiseconds: endTime % 100
+            )
+        }
+
+        onApply(
+            SubtitleTimeEditing.displayString(for: SubtitleTimeEditing.time(from: startComponents)),
+            SubtitleTimeEditing.displayString(for: SubtitleTimeEditing.time(from: endComponents))
+        )
+    }
+
+    private func clampComponents(minutes: Int, seconds: Int, centiseconds: Int) -> SubtitleTimeEditing.TimeComponents {
+        SubtitleTimeEditing.components(minutes: minutes, seconds: seconds, centiseconds: centiseconds)
+    }
+
+    private func centiseconds(for components: SubtitleTimeEditing.TimeComponents) -> Int {
+        (components.minutes * 6_000) + (components.seconds * 100) + components.centiseconds
+    }
+
+    private func applyStartCentisecondDelta(_ delta: Int) {
+        let current = currentStartTimeCentiseconds()
+        setStartComponents(from: max(0, current + delta))
+    }
+
+    private func applyEndCentisecondDelta(_ delta: Int) {
+        let current = currentEndTimeCentiseconds()
+        setEndComponents(from: max(0, current + delta))
+    }
+
+    private func currentStartTimeCentiseconds() -> Int {
+        centiseconds(
+            for: clampComponents(
+                minutes: Int(startMinutesText) ?? 0,
+                seconds: Int(startSecondsText) ?? 0,
+                centiseconds: Int(startCentisecondsText) ?? 0
+            )
+        )
+    }
+
+    private func currentEndTimeCentiseconds() -> Int {
+        centiseconds(
+            for: clampComponents(
+                minutes: Int(endMinutesText) ?? 0,
+                seconds: Int(endSecondsText) ?? 0,
+                centiseconds: Int(endCentisecondsText) ?? 0
+            )
+        )
+    }
+
+    private func setStartComponents(from totalCentiseconds: Int) {
+        let normalized = SubtitleTimeEditing.components(
+            minutes: 0,
+            seconds: 0,
+            centiseconds: totalCentiseconds
+        )
+        startMinutesText = String(normalized.minutes)
+        startSecondsText = String(normalized.seconds)
+        startCentisecondsText = String(normalized.centiseconds)
+    }
+
+    private func setEndComponents(from totalCentiseconds: Int) {
+        let normalized = SubtitleTimeEditing.components(
+            minutes: 0,
+            seconds: 0,
+            centiseconds: totalCentiseconds
+        )
+        endMinutesText = String(normalized.minutes)
+        endSecondsText = String(normalized.seconds)
+        endCentisecondsText = String(normalized.centiseconds)
+    }
+
+    private static func filterNumericInput(_ raw: String, maxDigits: Int) -> String {
+        let digits = raw.filter { $0.isNumber }
+        guard !digits.isEmpty else { return "0" }
+        let limited = String(digits.prefix(maxDigits))
+        return limited.isEmpty ? "0" : limited
+    }
+}

@@ -1,0 +1,191 @@
+import SwiftUI
+
+struct SubtitleGlobalCanvasView: View {
+    let subtitles: [SubtitleSegment]
+    let overlappingSubtitleIDs: Set<UUID>
+    let videoState: VideoPresentationState
+    let totalFrames: Int
+    let zoomState: TimelineZoomState
+    @Binding var viewportState: TimelineViewportState
+    let followsPlaybackCentered: Bool
+    let onUserNavigationStarted: () -> Void
+    let onScrubFrame: (Int, Bool) -> Void
+
+    var body: some View {
+        GeometryReader { proxy in
+            let size = CGSize(width: max(1, proxy.size.width), height: max(1, proxy.size.height))
+            let snapshot = SubtitleGlobalCanvasSnapshot.make(
+                subtitles: subtitles,
+                currentFrame: videoState.currentFrame,
+                totalFrames: totalFrames,
+                fps: videoState.normalizedFPS,
+                overlappingSubtitleIDs: overlappingSubtitleIDs,
+                zoomState: zoomState,
+                viewportState: viewportState,
+                viewportWidth: size.width,
+                followsPlaybackCentered: followsPlaybackCentered
+            )
+
+            Canvas(rendersAsynchronously: true) { context, canvasSize in
+                draw(snapshot: snapshot, in: CGRect(origin: .zero, size: canvasSize), context: context)
+            }
+            .contentShape(Rectangle())
+            .gesture(scrubGesture(snapshot: snapshot, width: size.width))
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("Global canvas")
+            .accessibilityValue(accessibilityValue(snapshot))
+            .accessibilityIdentifier("panel.global_canvas")
+            .overlay(alignment: .topLeading) {
+                Text("Global canvas")
+                    .font(.system(size: 1, weight: .regular))
+                    .foregroundStyle(Color.white.opacity(0.01))
+                    .lineLimit(1)
+                    .frame(width: 1, height: 1)
+                    .clipped()
+                    .accessibilityElement()
+                    .accessibilityLabel("Global canvas")
+                    .accessibilityValue(accessibilityValue(snapshot))
+                    .accessibilityIdentifier("panel.global_canvas")
+            }
+        }
+        .frame(minHeight: 28)
+    }
+
+    private func scrubGesture(snapshot: SubtitleGlobalCanvasSnapshot, width: CGFloat) -> some Gesture {
+        DragGesture(minimumDistance: 0, coordinateSpace: .local)
+            .onChanged { value in
+                onUserNavigationStarted()
+                navigate(
+                    toViewportX: value.location.x,
+                    snapshot: snapshot,
+                    width: width,
+                    finished: false
+                )
+            }
+            .onEnded { value in
+                navigate(
+                    toViewportX: value.location.x,
+                    snapshot: snapshot,
+                    width: width,
+                    finished: true
+                )
+            }
+    }
+
+    private func navigate(
+        toViewportX x: CGFloat,
+        snapshot: SubtitleGlobalCanvasSnapshot,
+        width: CGFloat,
+        finished: Bool
+    ) {
+        let targetFrame = snapshot.frame(atViewportX: x, width: width)
+        let contentWidth = zoomState.contentWidth(fitting: width)
+        viewportState.centerOnFrame(
+            targetFrame,
+            totalFrames: snapshot.totalFrames,
+            viewportWidth: width,
+            contentWidth: contentWidth
+        )
+        onScrubFrame(targetFrame, finished)
+    }
+
+    private func draw(snapshot: SubtitleGlobalCanvasSnapshot, in rect: CGRect, context: GraphicsContext) {
+        guard rect.width > 0, rect.height > 0 else { return }
+
+        let markerHeight = max(12, min(18, rect.height * 0.3))
+        let laneTop = rect.minY + markerHeight + 1
+        let laneHeight = max(1, (rect.height - markerHeight - 3) / 2)
+        let silenceRect = CGRect(x: rect.minX, y: laneTop, width: rect.width, height: laneHeight)
+        let subtitleRect = CGRect(x: rect.minX, y: laneTop + laneHeight + 1, width: rect.width, height: laneHeight)
+
+        context.fill(Path(rect), with: .color(Color(red: 0.005, green: 0.006, blue: 0.008)))
+        context.fill(Path(CGRect(x: rect.minX, y: rect.minY, width: rect.width, height: markerHeight)), with: .color(Color.white.opacity(0.025)))
+        context.fill(Path(silenceRect), with: .color(Color.purple.opacity(0.13)))
+        context.fill(Path(subtitleRect), with: .color(Color.cyan.opacity(0.08)))
+
+        drawDivider(y: laneTop - 1, in: rect, context: context)
+        drawDivider(y: subtitleRect.minY - 1, in: rect, context: context)
+        drawSegments(snapshot.silenceSegments, laneRect: silenceRect, fill: Color.purple.opacity(0.36), stroke: Color.purple.opacity(0.62), context: context)
+        drawSegments(snapshot.subtitleSegments, laneRect: subtitleRect, fill: Color.cyan.opacity(0.38), stroke: Color.cyan.opacity(0.76), context: context)
+        drawViewport(snapshot: snapshot, in: rect, context: context)
+        drawPlayhead(snapshot: snapshot, in: rect, context: context)
+        context.stroke(Path(rect), with: .color(Color.white.opacity(0.18)), lineWidth: 1)
+    }
+
+    private func drawSegments(
+        _ segments: [SubtitleGlobalCanvasSegment],
+        laneRect: CGRect,
+        fill: Color,
+        stroke: Color,
+        context: GraphicsContext
+    ) {
+        for segment in segments {
+            let startX = laneRect.minX + laneRect.width * CGFloat(segment.startFraction)
+            let endX = laneRect.minX + laneRect.width * CGFloat(segment.endFraction)
+            let width = max(1, endX - startX)
+            let rect = CGRect(
+                x: startX,
+                y: laneRect.minY + 2,
+                width: min(width, max(1, laneRect.maxX - startX)),
+                height: max(1, laneRect.height - 4)
+            )
+            let resolvedFill = segment.isOverlapping ? overlapFill : fill
+            let resolvedStroke = segment.isOverlapping ? overlapStroke : stroke
+            context.fill(Path(rect), with: .color(resolvedFill))
+            if rect.width > 1 {
+                context.stroke(Path(rect), with: .color(resolvedStroke), lineWidth: segment.isOverlapping ? 1.4 : 1)
+            }
+        }
+    }
+
+    private func drawViewport(
+        snapshot: SubtitleGlobalCanvasSnapshot,
+        in rect: CGRect,
+        context: GraphicsContext
+    ) {
+        let startX = rect.minX + rect.width * CGFloat(snapshot.viewportStartFraction)
+        let endX = rect.minX + rect.width * CGFloat(snapshot.viewportEndFraction)
+        let viewportRect = CGRect(
+            x: startX,
+            y: rect.minY + 2,
+            width: max(2, endX - startX),
+            height: max(1, rect.height - 5)
+        )
+        context.stroke(Path(viewportRect), with: .color(Color.cyan.opacity(0.96)), lineWidth: 2)
+    }
+
+    private func drawPlayhead(
+        snapshot: SubtitleGlobalCanvasSnapshot,
+        in rect: CGRect,
+        context: GraphicsContext
+    ) {
+        let x = rect.minX + rect.width * CGFloat(snapshot.playheadFraction)
+        var path = Path()
+        path.move(to: CGPoint(x: x, y: rect.minY))
+        path.addLine(to: CGPoint(x: x, y: rect.maxY))
+        context.stroke(path, with: .color(Color.red.opacity(0.86)), lineWidth: 1.4)
+    }
+
+    private func drawDivider(y: CGFloat, in rect: CGRect, context: GraphicsContext) {
+        var path = Path()
+        path.move(to: CGPoint(x: rect.minX, y: y))
+        path.addLine(to: CGPoint(x: rect.maxX, y: y))
+        context.stroke(path, with: .color(Color.white.opacity(0.13)), lineWidth: 1)
+    }
+
+    private func accessibilityValue(_ snapshot: SubtitleGlobalCanvasSnapshot) -> String {
+        var value = "frame \(snapshot.playheadFrame) / \(snapshot.totalFrames), viewport \(Int((snapshot.viewportStartFraction * 100).rounded()))-\(Int((snapshot.viewportEndFraction * 100).rounded())) percent"
+        if snapshot.overlapCount > 0 {
+            value += ", overlap \(snapshot.overlapCount)"
+        }
+        return value
+    }
+
+    private var overlapFill: Color {
+        Color(red: 1.0, green: 0.27, blue: 0.23).opacity(0.48)
+    }
+
+    private var overlapStroke: Color {
+        Color(red: 1.0, green: 0.12, blue: 0.08).opacity(0.98)
+    }
+}
