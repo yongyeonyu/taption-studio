@@ -91,10 +91,10 @@
 - `00.05.xx`: `.aissproj` 호환성 강화, 최근 프로젝트, 복구.
 - `00.06.xx`: TestFlight RC, 앱 이름/아이콘/스크린샷/메타데이터.
 - `01.00.00`: App Store v1.0 공개 출시 후보.
-- `01.01.00`: Script authoring mode (text-file-to-subtitle seeds + per-segment voice recording workflow).
-- `01.02.00`: MOV subtitle burn-in export.
-- `01.03.00`: Apple Speech auto-caption beta.
-- `01.04.00`: Voice-to-text subtitle mode with VAD.
+- `01.02.00`: Script authoring mode (text-file-to-subtitle seeds + per-segment voice recording workflow).
+- `01.03.00`: MOV subtitle burn-in export.
+- `01.04.00`: Apple Speech auto-caption beta.
+- `01.05.00`: Voice-to-text subtitle mode with VAD.
 - `02.00.00`: 편집, 자동자막, 데스크탑 연동, 유료 기능이 결합된 본격 판매 버전.
 
 ## 9. 단계별 실행 계획
