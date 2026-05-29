@@ -47,8 +47,8 @@ No provider associated with App Store Connect user
 No profiles for 'com.soseolgayumossi.iPadSubtitleEditor' were found
 ```
 
-현재 rerun logs: `Reports/Logs/testflight-archive-rerun-2026-05-28.log`, `Reports/Logs/testflight-export-rerun.log`, `Reports/Logs/testflight-export-rerun-2026-05-28.log`
-readiness log: `Reports/Logs/testflight-readiness-2026-05-28.log`
+현재 rerun logs: `Reports/Logs/testflight-archive.log`, `Reports/Logs/testflight-export.log`
+  (직전 기록: `Reports/Logs/testflight-archive-rerun-2026-05-28.log`, `Reports/Logs/testflight-export-rerun.log`, `Reports/Logs/testflight-export-rerun-2026-05-28.log`), `Reports/Logs/testflight-readiness-2026-05-28.log`
 
 이 오류는 코드 문제가 아니라 Apple Developer Program, Xcode Accounts sign-in,
 App Store Connect provider, 앱 레코드, 프로비저닝 프로파일 준비 단계다.

@@ -2,8 +2,10 @@
 
 ## 요약
 - 작업: progress checkpoint
-- 결과: version=ok, fixture=ok, test=unit_ok, ui_test=failed, build=ok, snapshot=ok
+- 결과: version=ok, fixture=ok, test=unit_ok, ui_test=failed, build=ok, snapshot=ok, testflight=blocked-no-accounts
 - 대표님 확인 필요: check latest snapshot and next action item
+  - TestFlight 준비 상태: archive는 성공했으나 `No Accounts`/`No profiles`로 export 단계에서 block
+  - 증빙 로그: `Reports/Logs/testflight-archive.log`, `Reports/Logs/testflight-export.log`
 
 ## 검증
 - 빌드: ok
