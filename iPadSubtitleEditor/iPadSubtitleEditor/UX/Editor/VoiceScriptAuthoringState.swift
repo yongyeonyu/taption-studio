@@ -111,6 +111,51 @@ struct VoiceScriptAuthoringState: Equatable, Sendable {
         }
     }
 
+    mutating func moveRecording(from sourceID: UUID, to targetID: UUID) {
+        guard sourceID != targetID else { return }
+
+        if let artifact = recordingArtifactsBySegmentID.removeValue(forKey: sourceID) {
+            if recordingArtifactsBySegmentID[targetID] == nil {
+                recordingArtifactsBySegmentID[targetID] = artifact
+            }
+        }
+
+        if let archived = archivedRecordingArtifactsBySegmentID.removeValue(forKey: sourceID),
+           !archived.isEmpty {
+            archivedRecordingArtifactsBySegmentID[targetID, default: []].append(contentsOf: archived)
+        }
+
+        if recordedSegmentIDs.remove(sourceID) != nil {
+            recordedSegmentIDs.insert(targetID)
+        }
+
+        if selectedSegmentID == sourceID {
+            selectedSegmentID = targetID
+        }
+
+        if recordingSegmentID == sourceID {
+            recordingSegmentID = targetID
+        }
+    }
+
+    mutating func moveAnyRecording(from sourceIDs: [UUID], to targetID: UUID) {
+        for sourceID in sourceIDs where sourceID != targetID {
+            if recordingArtifactsBySegmentID[targetID] != nil {
+                break
+            }
+            moveRecording(from: sourceID, to: targetID)
+            if recordingArtifactsBySegmentID[targetID] != nil {
+                break
+            }
+        }
+    }
+
+    mutating func removeRecordings(for segmentIDs: [UUID]) {
+        for segmentID in segmentIDs {
+            clearRecording(for: segmentID)
+        }
+    }
+
     func recordingExportItems(
         for subtitles: [SubtitleSegment],
         baseName rawBaseName: String
