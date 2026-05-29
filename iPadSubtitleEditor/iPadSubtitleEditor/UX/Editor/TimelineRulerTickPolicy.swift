@@ -399,13 +399,20 @@ private final class TimelineRulerTickCache<K: Hashable> {
         guard overflow > 0 else {
             return
         }
+        for _ in 0..<overflow {
+            var oldestKey: K?
+            var oldestAccess = UInt64.max
 
-        let keysToEvict = entries
-            .sorted { $0.value.lastAccess < $1.value.lastAccess }
-            .prefix(overflow)
-            .map { $0.key }
+            for (key, entry) in entries {
+                if entry.lastAccess < oldestAccess {
+                    oldestAccess = entry.lastAccess
+                    oldestKey = key
+                }
+            }
 
-        for keyToEvict in keysToEvict {
+            guard let keyToEvict = oldestKey else {
+                break
+            }
             entries.removeValue(forKey: keyToEvict)
         }
     }
