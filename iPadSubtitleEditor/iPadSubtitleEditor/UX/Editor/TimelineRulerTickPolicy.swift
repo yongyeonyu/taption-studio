@@ -2,8 +2,8 @@ import CoreGraphics
 import Foundation
 
 enum TimelineRulerTickPolicy {
-    private static let frameTickFramesCache = TimelineRulerTickCache<FrameTickCacheKey>(maxEntries: 48)
-    private static let secondMarksCache = TimelineRulerTickCache<SecondMarkCacheKey>(maxEntries: 48)
+    private static let frameTickFramesCache = TimelineRulerFrameTickCache(maxEntries: 48)
+    private static let secondMarksCache = TimelineRulerSecondMarkCache(maxEntries: 48)
 
     private enum TickSpacingRole {
         case secondMark
@@ -355,17 +355,17 @@ private struct TimelineRulerTickCacheEntry {
     var lastAccess: UInt64
 }
 
-private final class TimelineRulerTickCache<K: Hashable> {
+private final class TimelineRulerFrameTickCache {
     private let maxEntries: Int
     private let lock = NSLock()
-    private var entries: [K: TimelineRulerTickCacheEntry] = [:]
+    private var entries: [FrameTickCacheKey: TimelineRulerTickCacheEntry] = [:]
     private var accessCounter: UInt64 = 0
 
     init(maxEntries: Int) {
         self.maxEntries = max(1, maxEntries)
     }
 
-    func value(forKey key: K) -> [Int]? {
+    func value(forKey key: FrameTickCacheKey) -> [Int]? {
         lock.lock()
         defer { lock.unlock() }
         guard var entry = entries[key] else {
@@ -377,7 +377,7 @@ private final class TimelineRulerTickCache<K: Hashable> {
         return entry.values
     }
 
-    func set(_ value: [Int], forKey key: K) {
+    func set(_ value: [Int], forKey key: FrameTickCacheKey) {
         lock.lock()
         defer { lock.unlock() }
         accessCounter &+= 1
@@ -385,7 +385,7 @@ private final class TimelineRulerTickCache<K: Hashable> {
         trimToLimit()
     }
 
-    private func touch(key: K) {
+    private func touch(_ key: FrameTickCacheKey) {
         accessCounter &+= 1
         guard var entry = entries[key] else {
             return
@@ -400,7 +400,70 @@ private final class TimelineRulerTickCache<K: Hashable> {
             return
         }
         for _ in 0..<overflow {
-            var oldestKey: K?
+            var oldestKey: FrameTickCacheKey?
+            var oldestAccess = UInt64.max
+
+            for (key, entry) in entries {
+                if entry.lastAccess < oldestAccess {
+                    oldestAccess = entry.lastAccess
+                    oldestKey = key
+                }
+            }
+
+            guard let keyToEvict = oldestKey else {
+                break
+            }
+            entries.removeValue(forKey: keyToEvict)
+        }
+    }
+}
+
+private final class TimelineRulerSecondMarkCache {
+    private let maxEntries: Int
+    private let lock = NSLock()
+    private var entries: [SecondMarkCacheKey: TimelineRulerTickCacheEntry] = [:]
+    private var accessCounter: UInt64 = 0
+
+    init(maxEntries: Int) {
+        self.maxEntries = max(1, maxEntries)
+    }
+
+    func value(forKey key: SecondMarkCacheKey) -> [Int]? {
+        lock.lock()
+        defer { lock.unlock() }
+        guard var entry = entries[key] else {
+            return nil
+        }
+        accessCounter &+= 1
+        entry.lastAccess = accessCounter
+        entries[key] = entry
+        return entry.values
+    }
+
+    func set(_ value: [Int], forKey key: SecondMarkCacheKey) {
+        lock.lock()
+        defer { lock.unlock() }
+        accessCounter &+= 1
+        entries[key] = TimelineRulerTickCacheEntry(values: value, lastAccess: accessCounter)
+        trimToLimit()
+    }
+
+    private func touch(_ key: SecondMarkCacheKey) {
+        accessCounter &+= 1
+        guard var entry = entries[key] else {
+            return
+        }
+        entry.lastAccess = accessCounter
+        entries[key] = entry
+    }
+
+    private func trimToLimit() {
+        let overflow = entries.count - maxEntries
+        guard overflow > 0 else {
+            return
+        }
+        for _ in 0..<overflow {
+            var oldestKey: SecondMarkCacheKey?
             var oldestAccess = UInt64.max
 
             for (key, entry) in entries {
