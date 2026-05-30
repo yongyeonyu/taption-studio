@@ -1132,7 +1132,6 @@ struct VoiceInputSpeechPanelView: View {
 
     let session: VoiceSegmentSpeechInputSessionState
     let onStartListening: () -> Void
-    let onStopListening: () -> Void
     let onConfirm: () -> Void
     var layoutStyle: LayoutStyle = .full
 
@@ -1167,58 +1166,12 @@ struct VoiceInputSpeechPanelView: View {
         return AppUIStrings.voiceInputSpeechTranscriptPlaceholder
     }
 
-    private var primaryButtonTitle: String {
-        switch session.phase {
-        case .ready:
-            return AppUIStrings.voiceInputSpeechStartListeningTitle
-        case .requestingPermissions:
-            return AppUIStrings.voiceInputSpeechStartListeningTitle
-        case .listening:
-            return AppUIStrings.voiceInputSpeechStopTitle
-        case .finalizing:
-            return AppUIStrings.voiceInputSpeechStopTitle
-        case .review:
-            return AppUIStrings.voiceInputSpeechOKTitle
-        case .failed:
-            return AppUIStrings.voiceInputSpeechRetryTitle
-        }
-    }
-
-    private var primaryAction: () -> Void {
-        switch session.phase {
-        case .ready, .failed, .review:
-            return onStartListening
-        case .listening:
-            return onStopListening
-        case .requestingPermissions, .finalizing:
-            return {}
-        }
-    }
-
-    private var primaryEnabled: Bool {
-        switch session.phase {
-        case .ready, .listening:
-            return true
-        case .review, .failed:
-            return true
-        case .requestingPermissions, .finalizing:
-            return false
-        }
-    }
-
-    private var primaryAccessibilityIdentifier: String {
-        switch session.phase {
-        case .listening:
-            return "button.voice_input.stop_listening"
-        case .review:
-            return "button.voice_input.confirm_speech"
-        default:
-            return "button.voice_input.start_listening"
-        }
-    }
-
     private var shouldShowRetryAndConfirmButtons: Bool {
-        session.phase == .review || session.phase == .failed
+        session.phase == .review
+    }
+
+    private var shouldShowRetryOnlyButton: Bool {
+        session.phase == .failed
     }
 
     private var confirmEnabled: Bool {
@@ -1322,17 +1275,16 @@ struct VoiceInputSpeechPanelView: View {
                         .opacity(confirmEnabled ? 1 : 0.42)
                         .disabled(!confirmEnabled)
                         .accessibilityIdentifier("button.voice_input.confirm_speech")
-                } else {
-                    Button(primaryButtonTitle, action: primaryAction)
+                } else if shouldShowRetryOnlyButton {
+                    Button(AppUIStrings.voiceInputSpeechRetryTitle, action: onStartListening)
                         .buttonStyle(.plain)
                         .font(.system(size: 15, weight: .bold))
-                        .foregroundStyle(Color.black)
+                        .foregroundStyle(Color.white.opacity(0.94))
                         .frame(height: 40)
-                        .padding(.horizontal, 20)
-                        .background(Color.cyan.opacity(0.95))
-                        .opacity(primaryEnabled ? 1 : 0.42)
-                        .disabled(!primaryEnabled)
-                        .accessibilityIdentifier(primaryAccessibilityIdentifier)
+                        .padding(.horizontal, 18)
+                        .background(Color.white.opacity(0.08))
+                        .overlay(Rectangle().stroke(Color.white.opacity(0.16), lineWidth: 1))
+                        .accessibilityIdentifier("button.voice_input.retry")
                 }
             }
         }
@@ -1417,16 +1369,15 @@ struct VoiceInputSpeechPanelView: View {
                         .disabled(!confirmEnabled)
                         .accessibilityIdentifier("button.voice_input.confirm_speech")
                 }
-            } else {
-                Button(primaryButtonTitle, action: primaryAction)
+            } else if shouldShowRetryOnlyButton {
+                Button(AppUIStrings.voiceInputSpeechRetryTitle, action: onStartListening)
                     .buttonStyle(.plain)
                     .font(.system(size: 12, weight: .bold))
-                    .foregroundStyle(Color.black)
+                    .foregroundStyle(Color.white.opacity(0.94))
                     .frame(maxWidth: .infinity, minHeight: 28)
-                    .background(Color.cyan.opacity(0.95))
-                    .opacity(primaryEnabled ? 1 : 0.42)
-                    .disabled(!primaryEnabled)
-                    .accessibilityIdentifier(primaryAccessibilityIdentifier)
+                    .background(Color.white.opacity(0.08))
+                    .overlay(Rectangle().stroke(Color.white.opacity(0.16), lineWidth: 1))
+                    .accessibilityIdentifier("button.voice_input.retry")
             }
         }
         .padding(.horizontal, 8)

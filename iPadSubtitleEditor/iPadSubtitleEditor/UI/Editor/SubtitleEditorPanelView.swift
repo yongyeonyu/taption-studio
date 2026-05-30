@@ -471,6 +471,7 @@ private struct SubtitleEditorRowView: View {
                         .monospacedDigit()
                         .foregroundStyle(timeTagColor)
                         .frame(width: SubtitleEditorPanelLayoutMetrics.timeTagColumnWidth, alignment: .leading)
+                        .padding(.leading, 2)
 
                     Text(endTimeTagText)
                         .font(.system(size: timeTagFontSize, weight: .semibold, design: .monospaced))
@@ -588,6 +589,7 @@ private struct SubtitleEditorRowView: View {
                     onDeleteRow(segment.id)
                 }
             )
+            .padding(.trailing, 2)
         }
         .contentShape(Rectangle())
         // 삭제 금지: 딜레이 없는 즉시 자막 선택을 위해 단일 탭 제스처만 유지 (더블탭 간섭 배제)
@@ -607,6 +609,7 @@ private struct SubtitleEditorRowView: View {
                     .monospacedDigit()
                     .foregroundStyle(timeTagColor)
                     .frame(width: SubtitleEditorPanelLayoutMetrics.timeTagColumnWidth, alignment: .leading)
+                    .padding(.leading, 2)
             }
             .buttonStyle(.plain)
             .accessibilityLabel(AppUIStrings.selectSubtitleRowTitle)
@@ -646,6 +649,7 @@ private struct SubtitleEditorRowView: View {
                 accessibilityID: "button.silence_segment_delete.\(segment.index)",
                 action: { onDeleteSilenceSegment(segment) }
             )
+            .padding(.trailing, 2)
         }
     }
 

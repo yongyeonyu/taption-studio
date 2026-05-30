@@ -119,10 +119,10 @@ struct ContentView: View {
                     model.selectAdjacentVoiceScriptSegment(direction: 1)
                 },
                 onRestartVoiceScriptRecording: {
-                    model.restartVoiceScriptRecording()
+                    model.restartVoiceScriptRecordingFromSpecialArea()
                 },
                 onToggleVoiceScriptRecording: {
-                    model.toggleVoiceScriptRecording()
+                    model.toggleVoiceScriptRecordingFromSpecialArea()
                 },
                 onBeginSubtitleBoundaryDrag: { segmentID, edge, behavior in
                     model.beginSubtitleBoundaryDrag(segmentID: segmentID, edge: edge, behavior: behavior)

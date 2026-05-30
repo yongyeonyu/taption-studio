@@ -11,6 +11,10 @@ enum EditorWaveformLayoutMetrics {
     static let subtitleSegmentsTopSpacing: CGFloat = 8
 }
 
+enum EditorBottomMenuLayoutMetrics {
+    static let verticalLift: CGFloat = 12
+}
+
 enum EditorWidgetKind: String, CaseIterable, Identifiable {
     case subtitleEditor
     case videoPlayer
@@ -69,7 +73,7 @@ struct EditorPadLandscapeLayout: Equatable {
     }
 
     var segmentsHeight: CGFloat {
-        max(1, canvasSize.height - bottomHeight - segmentsY)
+        max(1, canvasSize.height - bottomHeight - EditorBottomMenuLayoutMetrics.verticalLift - segmentsY)
     }
 
     var horizontalSplitX: CGFloat {
@@ -171,7 +175,12 @@ struct EditorPadLandscapeLayout: Equatable {
             ),
             EditorWidgetSpec(
                 kind: .bottomMenu,
-                frame: CGRect(x: 0, y: canvasSize.height - bottomHeight, width: canvasSize.width, height: bottomHeight)
+                frame: CGRect(
+                    x: 0,
+                    y: canvasSize.height - bottomHeight - EditorBottomMenuLayoutMetrics.verticalLift,
+                    width: canvasSize.width,
+                    height: bottomHeight
+                )
             )
         ]
     }
@@ -290,7 +299,8 @@ enum EditorWidgetLayoutBuilder {
     ) -> EditorPadLandscapeLayout {
         let bottomHeight = max(35, size.height * 0.035)
         let waveformHeight = size.height * 0.12
-        let topHorizontalInset = hasTopBanner ? min(72, max(36, size.width * 0.04)) : 0
+        // Keep the subtitle editor flush with its frame even when the top banner is visible.
+        let topHorizontalInset: CGFloat = 0
         let topContentWidth = max(1, size.width - topHorizontalInset)
         let splitHandleReservedWidth = EditorLayoutSplitHandleMetrics.thickness
         let minimumVideoWidth = min(
@@ -309,7 +319,7 @@ enum EditorWidgetLayoutBuilder {
         let maximumTopHeight = max(1, size.height - bottomHeight - waveformHeight - minimumSegmentsHeight)
         let minimumTopHeight = min(max(220, size.height * 0.30), maximumTopHeight)
         let defaultPreference = EditorWidgetLayoutPreference(
-            subtitleWidthFraction: hasTopBanner ? 0.51 : 0.53,
+            subtitleWidthFraction: hasTopBanner ? 0.55 : 0.56,
             topHeightFraction: 0.43
         )
         let resolvedPreference = layoutPreference ?? defaultPreference
@@ -345,7 +355,7 @@ enum EditorWidgetLayoutBuilder {
         let segmentsHeight = min(max(150, size.height * 0.22), 230)
         let segmentsY = videoHeight + waveformHeight + EditorWaveformLayoutMetrics.subtitleSegmentsTopSpacing
         let editorY = segmentsY + segmentsHeight
-        let editorHeight = max(1, size.height - bottomHeight - editorY)
+        let editorHeight = max(1, size.height - bottomHeight - EditorBottomMenuLayoutMetrics.verticalLift - editorY)
 
         return [
             EditorWidgetSpec(
@@ -366,7 +376,12 @@ enum EditorWidgetLayoutBuilder {
             ),
             EditorWidgetSpec(
                 kind: .bottomMenu,
-                frame: CGRect(x: 0, y: size.height - bottomHeight, width: size.width, height: bottomHeight)
+                frame: CGRect(
+                    x: 0,
+                    y: size.height - bottomHeight - EditorBottomMenuLayoutMetrics.verticalLift,
+                    width: size.width,
+                    height: bottomHeight
+                )
             )
         ]
     }

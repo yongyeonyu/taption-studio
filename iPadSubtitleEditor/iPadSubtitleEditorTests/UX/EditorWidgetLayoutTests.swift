@@ -18,11 +18,14 @@ struct EditorWidgetLayoutTests {
             .subtitleSegments,
             .bottomMenu
         ])
-        #expect(subtitleEditorFrame?.width == 636)
+        #expect(abs((subtitleEditorFrame?.width ?? 0) - 672) < 0.001)
         #expect(videoPlayerFrame?.minX == (subtitleEditorFrame?.maxX ?? 0) + EditorLayoutSplitHandleMetrics.thickness)
         #expect(specs.first(where: { $0.kind == .waveform })?.frame.height == 96)
         #expect((subtitleSegmentsFrame?.minY ?? 0) - (waveformFrame?.maxY ?? 0) == EditorWaveformLayoutMetrics.subtitleSegmentsTopSpacing)
-        #expect(specs.first(where: { $0.kind == .bottomMenu })?.frame.maxY == size.height)
+        #expect(
+            specs.first(where: { $0.kind == .bottomMenu })?.frame.maxY
+                == size.height - EditorBottomMenuLayoutMetrics.verticalLift
+        )
     }
 
     @Test func phonePortraitLayoutStacksSameWidgetsForFutureReassembly() {
@@ -38,7 +41,10 @@ struct EditorWidgetLayoutTests {
             .bottomMenu
         ])
         #expect(specs.allSatisfy { $0.frame.width == size.width })
-        #expect(specs.first(where: { $0.kind == .bottomMenu })?.frame.maxY == size.height)
+        #expect(
+            specs.first(where: { $0.kind == .bottomMenu })?.frame.maxY
+                == size.height - EditorBottomMenuLayoutMetrics.verticalLift
+        )
     }
 
     @Test func keyboardFocusedLayoutKeepsEditingWidgetsAboveKeyboardBar() {
@@ -138,22 +144,25 @@ struct EditorWidgetLayoutTests {
 
         #expect(bannerHeight == 72)
         #expect(available.height == 728)
-        #expect(specs.first(where: { $0.kind == .bottomMenu })?.frame.maxY == available.height)
+        #expect(
+            specs.first(where: { $0.kind == .bottomMenu })?.frame.maxY
+                == available.height - EditorBottomMenuLayoutMetrics.verticalLift
+        )
         #expect(specs.allSatisfy { $0.frame.maxY <= available.height })
-        #expect(subtitleEditorFrame?.minX ?? 0 > 0)
+        #expect(subtitleEditorFrame?.minX ?? 0 == 0)
         #expect(abs((videoPlayerFrame?.maxX ?? 0) - available.width) < 0.001)
-        #expect(subtitleEditorFrame?.width ?? 0 < size.width * 0.53)
+        #expect(subtitleEditorFrame?.width ?? 0 < size.width * 0.56)
         #expect((videoPlayerFrame?.minX ?? 0) >= (subtitleEditorFrame?.maxX ?? 0) + EditorLayoutSplitHandleMetrics.thickness)
-        #expect(videoPlayerFrame?.width ?? 0 > size.width * 0.45)
+        #expect(videoPlayerFrame?.width ?? 0 > size.width * 0.42)
     }
 
     @Test func padLandscapeLayoutExposesSeparateHorizontalAndVerticalSplitHandles() throws {
         let size = CGSize(width: 1200, height: 800)
         let layout = try #require(EditorWidgetLayoutBuilder.padLandscapeLayout(for: size))
 
-        #expect(layout.horizontalSplitX == 642)
+        #expect(abs(layout.horizontalSplitX - 678) < 0.001)
         #expect(layout.verticalSplitY == 344)
-        #expect(layout.horizontalHandleCenter.x == 642)
+        #expect(abs(layout.horizontalHandleCenter.x - 678) < 0.001)
         #expect(layout.horizontalHandleCenter.y == 172)
         #expect(
             layout.verticalHandleCenter.x
@@ -167,7 +176,7 @@ struct EditorWidgetLayoutTests {
         #expect(layout.horizontalHandleFrame.maxX == layout.topHorizontalInset + layout.subtitleWidth + EditorLayoutSplitHandleMetrics.thickness)
         #expect(layout.verticalHandleFrame.width == EditorLayoutSplitHandleMetrics.horizontalHandleLength)
         #expect(layout.verticalHandleFrame.height == 12)
-        #expect(layout.preference.subtitleWidthFraction == 0.53)
+        #expect(layout.preference.subtitleWidthFraction == 0.56)
         #expect(layout.preference.topHeightFraction == 0.43)
     }
 
@@ -197,7 +206,7 @@ struct EditorWidgetLayoutTests {
         )
 
         #expect(layout.videoWidth == 336)
-        #expect(layout.segmentsHeight == 216)
+        #expect(layout.segmentsHeight == 204)
         #expect(layout.subtitleWidth == 852)
         #expect(layout.topHeight == layout.maxTopHeight)
         #expect(layout.topHeight == 445)
@@ -217,7 +226,7 @@ struct EditorWidgetLayoutTests {
         let layout = try #require(EditorWidgetLayoutBuilder.padLandscapeLayout(for: size))
         let preference = layout.preference(forVerticalHandleCenterY: -100)
 
-        #expect(preference.subtitleWidthFraction == 0.53)
+        #expect(preference.subtitleWidthFraction == 0.56)
         #expect(preference.topHeightFraction == 0.3)
     }
 

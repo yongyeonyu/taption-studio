@@ -5,13 +5,18 @@ import Testing
 struct TimelineTrackpadSurfaceLayoutTests {
     @Test func specialAreaSitsUnderZoomToolbarInRightControlColumn() {
         let layout = TimelineTrackpadSurfaceLayout(totalSize: CGSize(width: 360, height: 140))
+        let availableSpecialAreaHeight = 140
+            - TimelineTrackpadSurfaceLayout.controlColumnTopInset
+            - TimelineTrackpadSurfaceLayout.toolButtonSize
+            - TimelineTrackpadSurfaceLayout.controlColumnSpacing
+            - TimelineTrackpadSurfaceLayout.specialAreaBottomInset
 
         #expect(layout.zoomToolbarFrame.width == TimelineTrackpadSurfaceLayout.controlColumnWidth)
         #expect(layout.specialAreaFrame.width == layout.zoomToolbarFrame.width)
         #expect(layout.specialAreaFrame.minY >= layout.zoomToolbarFrame.maxY)
         #expect(layout.mainTrackpadSize.width == 360 - TimelineTrackpadSurfaceLayout.controlColumnWidth)
         #expect(layout.dividerFrame == .zero)
-        #expect(layout.specialAreaFrame.height >= TimelineTrackpadSurfaceLayout.minimumSpecialAreaHeight)
+        #expect(layout.specialAreaFrame.height == availableSpecialAreaHeight)
         #expect(
             layout.specialAreaFrame.height / CGFloat(TimelineTrackpadSurfaceLayout.specialAreaRowCount) >= 20
         )

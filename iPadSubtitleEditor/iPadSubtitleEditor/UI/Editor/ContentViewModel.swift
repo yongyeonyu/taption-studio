@@ -283,6 +283,12 @@ final class ContentViewModel: ObservableObject {
         overlappingSubtitleIDs: Set<UUID>
     ) -> [SubtitleSegment] {
         segments.sorted { lhs, rhs in
+            if lhs.start != rhs.start {
+                return lhs.start < rhs.start
+            }
+            if lhs.end != rhs.end {
+                return lhs.end < rhs.end
+            }
             let lhsHasError = !lhs.isGap && overlappingSubtitleIDs.contains(lhs.id)
             let rhsHasError = !rhs.isGap && overlappingSubtitleIDs.contains(rhs.id)
             if lhsHasError != rhsHasError {
@@ -360,13 +366,20 @@ final class ContentViewModel: ObservableObject {
         }
         let timelineTotalFrames = max(expectedTotalFrames, FrameClockSync.maxUpperFrame(for: correctedSubtitles, fps: normalizedFPS))
         let timelineDurationFrameTime = FrameClockSync.time(for: timelineTotalFrames, fps: normalizedFPS)
-        let rows = SubtitleTimelineRows.rows(
-            for: correctedSubtitles,
-            duration: timelineDurationFrameTime,
-            fps: normalizedFPS,
-            includeLeading: true,
-            includeTrailing: true
-        )
+        let rows: [SubtitleSegment]
+        if correctedSubtitles.isEmpty && canvasVideoState.totalFrames == 0 {
+            // 삭제 금지: the empty editor launch state must stay visually empty.
+            // Do not synthesize a fake 00:00-00:00.xx silence row before any media/subtitle is loaded.
+            rows = []
+        } else {
+            rows = SubtitleTimelineRows.rows(
+                for: correctedSubtitles,
+                duration: timelineDurationFrameTime,
+                fps: normalizedFPS,
+                includeLeading: true,
+                includeTrailing: true
+            )
+        }
         let overlappingIDs = SubtitleTimelineRows.overlappingSegmentIDs(
             for: correctedSubtitles,
             fps: normalizedFPS
@@ -1355,11 +1368,20 @@ final class ContentViewModel: ObservableObject {
     }
 
     func stopVoiceScriptAuthoring() {
-        guard voiceScriptState.isActive else { return }
+        guard voiceScriptState.isActive
+                || voiceInputSpeechSessionState != nil
+                || voiceInputLiveVADSessionState != nil
+                || voiceScriptState.recordingSegmentID != nil else {
+            return
+        }
         if voiceInputSpeechSessionState != nil {
             cancelVoiceInputSpeechSession()
         }
+        if voiceInputLiveVADSessionState != nil {
+            cancelVoiceInputLiveVADSession()
+        }
         voiceScriptState.isActive = false
+        voiceScriptState.selectedSegmentID = nil
         voiceScriptState.endRecording()
         voiceInputSpeechSessionStartUptime = nil
         statusMessage = AppUIStrings.voiceScriptAuthoringStoppedMessage
@@ -1401,6 +1423,13 @@ final class ContentViewModel: ObservableObject {
         startVoiceInputSpeechSession()
     }
 
+    func toggleVoiceScriptRecordingFromSpecialArea() {
+        if !voiceScriptState.isActive {
+            startVoiceScriptAuthoring()
+        }
+        toggleVoiceScriptRecording()
+    }
+
     func restartVoiceScriptRecording() {
         guard voiceScriptState.isActive else { return }
         guard let segmentID = voiceScriptState.selectedSegmentID ?? selectedSubtitleID else { return }
@@ -1418,6 +1447,13 @@ final class ContentViewModel: ObservableObject {
                 "status": .string("ok")
             ]
         )
+    }
+
+    func restartVoiceScriptRecordingFromSpecialArea() {
+        if !voiceScriptState.isActive {
+            startVoiceScriptAuthoring()
+        }
+        restartVoiceScriptRecording()
     }
 
     func presentVoiceInputLiveVADSession() {
@@ -3861,36 +3897,73 @@ final class ContentViewModel: ObservableObject {
     ) -> [SubtitleSegment] {
         let normalizedFPS = FrameClockSync.normalizeFPS(fps)
         let minimumDuration = 1.0 / normalizedFPS
-        var repaired = segments
-            .filter { !$0.isGap }
-            .sorted { lhs, rhs in
+        let sameStartTolerance = minimumDuration * 0.5
+        func sortForRepair(_ items: [SubtitleSegment]) -> [SubtitleSegment] {
+            items.sorted { lhs, rhs in
                 if lhs.start != rhs.start { return lhs.start < rhs.start }
                 if lhs.end != rhs.end { return lhs.end < rhs.end }
-                return lhs.index < rhs.index
+                if lhs.index != rhs.index { return lhs.index < rhs.index }
+                return lhs.id.uuidString < rhs.id.uuidString
             }
+        }
+        var repaired = sortForRepair(segments.filter { !$0.isGap })
 
         guard repaired.count > 1 else { return SubtitleTimelineRows.renumber(repaired) }
 
-        for index in 0..<(repaired.count - 1) {
-            let current = repaired[index]
-            let next = repaired[index + 1]
-            guard current.end > next.start else { continue }
+        var didChange = true
+        var remainingPasses = repaired.count * repaired.count
+        while didChange && remainingPasses > 0 {
+            didChange = false
+            remainingPasses -= 1
+            repaired = sortForRepair(repaired)
 
-            let candidateEnd = next.start
-            let repairedEnd = max(current.start + minimumDuration, candidateEnd)
-            repaired[index] = SubtitleSegment(
-                id: current.id,
-                index: current.index,
-                start: current.start,
-                end: repairedEnd,
-                text: current.text,
-                speaker: current.speaker,
-                isGap: current.isGap,
-                source: current.source
-            )
+            for index in 0..<(repaired.count - 1) {
+                let current = repaired[index]
+                let next = repaired[index + 1]
+                guard current.end > next.start else { continue }
+
+                if abs(current.start - next.start) <= sameStartTolerance {
+                    let shiftedStart = current.end
+                    let shiftedEnd = max(next.end, shiftedStart + minimumDuration)
+                    if shiftedStart != next.start || shiftedEnd != next.end {
+                        repaired[index + 1] = SubtitleSegment(
+                            id: next.id,
+                            index: next.index,
+                            start: shiftedStart,
+                            end: shiftedEnd,
+                            text: next.text,
+                            speaker: next.speaker,
+                            isGap: next.isGap,
+                            source: next.source
+                        )
+                        didChange = true
+                        repaired = sortForRepair(repaired)
+                        break
+                    }
+                    continue
+                }
+
+                let candidateEnd = next.start
+                let repairedEnd = max(current.start + minimumDuration, candidateEnd)
+                if repairedEnd != current.end {
+                    repaired[index] = SubtitleSegment(
+                        id: current.id,
+                        index: current.index,
+                        start: current.start,
+                        end: repairedEnd,
+                        text: current.text,
+                        speaker: current.speaker,
+                        isGap: current.isGap,
+                        source: current.source
+                    )
+                    didChange = true
+                    repaired = sortForRepair(repaired)
+                    break
+                }
+            }
         }
 
-        return SubtitleTimelineRows.renumber(repaired)
+        return SubtitleTimelineRows.renumber(sortForRepair(repaired))
     }
 
     private func refreshSubtitleImportRepairPromptIfNeeded() {

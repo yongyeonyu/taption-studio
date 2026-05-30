@@ -703,6 +703,7 @@ struct WaveformPanelView: View {
                 allowsPinch: false,
                 playheadVisualState: playheadVisualState,
                 onUserNavigationStarted: onUserNavigationStarted,
+                onScrubFrame: onScrubToFrame,
                 onPlayheadScrubActivityChanged: onPlayheadScrubActivityChanged
             ) { layout, size in
                 let rulerHeight = CGFloat(46)
@@ -756,26 +757,6 @@ struct WaveformPanelView: View {
                     }
                 }
                 .contentShape(Rectangle())
-                .simultaneousGesture(
-                    SpatialTapGesture()
-                        .onEnded { value in
-                            guard let onScrubToFrame else { return }
-                            // 삭제 금지: ruler and waveform taps must stay on the same
-                            // navigation path as the global canvas so the surfaces never drift apart.
-                            onUserNavigationStarted()
-                            let frame = layout.frame(
-                                atViewportX: value.location.x,
-                                totalFrames: max(timelineTotalFrames, 1)
-                            )
-                            viewportState.centerOnFrame(
-                                frame,
-                                totalFrames: timelineTotalFrames,
-                                viewportWidth: layout.viewportWidth,
-                                contentWidth: layout.contentWidth
-                            )
-                            onScrubToFrame(frame, true)
-                        }
-                )
             }
         }
         .overlay(alignment: .topLeading) {
@@ -1163,7 +1144,6 @@ struct SubtitleSegmentsPanelView: View {
                         VoiceInputSpeechPanelView(
                             session: voiceInputSpeechSessionState,
                             onStartListening: onStartVoiceInputSpeechSession,
-                            onStopListening: onStopVoiceInputSpeechSession,
                             onConfirm: onConfirmVoiceInputSpeechSession,
                             layoutStyle: .touchWidgetCompact
                         )
@@ -4735,12 +4715,12 @@ private struct PlayheadSliceHandleView: View {
         let handleWidth = CGFloat(PlayheadVisualState.playheadHandleWidth)
         let handleHeight = CGFloat(PlayheadVisualState.subtitleTrackHandleVisibleHeight)
         let touchTargetSize = CGFloat(PlayheadVisualState.subtitleTrackHandleTouchTargetSize)
-        let markerDiameter = CGFloat(PlayheadVisualState.subtitleTrackMarkerDiameter)
+        let knobDiameter = CGFloat(PlayheadVisualState.subtitleTrackMarkerDiameter)
         ZStack(alignment: .topLeading) {
-            if isDragging {
+            if revealsSliceKnob {
                 Path { path in
-                    path.move(to: CGPoint(x: xPosition, y: restingHandleBottomY))
-                    path.addLine(to: CGPoint(x: xPosition, y: draggingMarkerTopY))
+                    path.move(to: CGPoint(x: xPosition, y: currentHandleLineStartY))
+                    path.addLine(to: CGPoint(x: xPosition, y: draggingKnobTopY))
                 }
                 .stroke(accent.opacity(0.9), style: StrokeStyle(lineWidth: 2, lineCap: .round))
                 .allowsHitTesting(false)
@@ -4764,16 +4744,16 @@ private struct PlayheadSliceHandleView: View {
                 .shadow(color: accent.opacity(isDragging ? 0.65 : 0.28), radius: isDragging ? 8 : 3)
                 .position(x: xPosition, y: handleCenterY)
 
-            if isDragging {
+            if revealsSliceKnob {
                 Circle()
                     .fill(isCommitAvailable ? accent : accent.opacity(0.48))
-                    .frame(width: markerDiameter, height: markerDiameter)
+                    .frame(width: knobDiameter, height: knobDiameter)
                     .overlay(
                         Circle()
                             .stroke(Color.white.opacity(0.86), lineWidth: 1)
                     )
                     .shadow(color: accent.opacity(0.65), radius: 8, y: 2)
-                    .position(x: xPosition, y: draggingMarkerCenterY)
+                    .position(x: xPosition, y: draggingKnobCenterY)
                     .allowsHitTesting(false)
             }
 
@@ -4793,38 +4773,28 @@ private struct PlayheadSliceHandleView: View {
         }
     }
 
-    private var markerY: CGFloat {
-        restingY + dragOffsetY
-    }
-
     private var handleCenterY: CGFloat {
-        PlayheadVisualState.subtitleTrackHandleCenterY(
-            restingY: restingY,
-            dragOffsetY: dragOffsetY
-        )
+        PlayheadVisualState.subtitleTrackHandleCenterY(restingY: restingY, dragOffsetY: 0)
     }
 
     private var touchTargetCenterY: CGFloat {
-        PlayheadVisualState.subtitleTrackHandleTouchTargetCenterY(
-            restingY: restingY,
-            dragOffsetY: dragOffsetY
-        )
+        PlayheadVisualState.subtitleTrackHandleTouchTargetCenterY(restingY: restingY, dragOffsetY: 0)
     }
 
-    private var restingHandleBottomY: CGFloat {
-        restingY + CGFloat(PlayheadVisualState.subtitleTrackMarkerDiameter / 2)
+    private var currentHandleLineStartY: CGFloat {
+        handleCenterY + CGFloat(PlayheadVisualState.subtitleTrackHandleVisibleHeight / 2) - 2
     }
 
-    private var handleBottomY: CGFloat {
-        markerY + CGFloat(PlayheadVisualState.subtitleTrackMarkerDiameter / 2)
+    private var draggingKnobCenterY: CGFloat {
+        restingY + dragOffsetY
     }
 
-    private var draggingMarkerCenterY: CGFloat {
-        markerY
+    private var draggingKnobTopY: CGFloat {
+        draggingKnobCenterY - CGFloat(PlayheadVisualState.subtitleTrackMarkerDiameter / 2)
     }
 
-    private var draggingMarkerTopY: CGFloat {
-        draggingMarkerCenterY - CGFloat(PlayheadVisualState.subtitleTrackMarkerDiameter / 2)
+    private var revealsSliceKnob: Bool {
+        isDragging && dragOffsetY >= CGFloat(PlayheadVisualState.subtitleTrackSliceKnobRevealThreshold)
     }
 
     private var isCommitAvailable: Bool {
@@ -4858,7 +4828,7 @@ private struct PlayheadSliceHandleView: View {
                 guard SubtitleSegmentSliceGesture.isCommittedPlayheadSlice(
                         translation: value.translation,
                         startY: restingY,
-                        currentY: markerY,
+                        currentY: draggingKnobCenterY,
                         segmentTopY: segmentTopY
                       ) else {
                     return
@@ -5323,10 +5293,10 @@ private struct TrackpadSpecialTouchAreaView: View {
 
             switch mode {
             case .playback:
-                playbackRows
+                specialGrid(isRecording: false)
 
             case let .script(isRecording):
-                scriptGrid(isRecording: isRecording)
+                specialGrid(isRecording: isRecording)
             }
         }
         .overlay(
@@ -5342,83 +5312,7 @@ private struct TrackpadSpecialTouchAreaView: View {
     }
 
     @ViewBuilder
-    private func specialPlaybackCell<Content: View>(
-        @ViewBuilder _ content: () -> Content
-    ) -> some View {
-        content()
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .contentShape(Rectangle())
-    }
-
-    private var playbackRows: some View {
-        let rowStroke = editorInterfaceSettings.palette.divider.opacity(0.32)
-        return VStack(spacing: 0) {
-            specialPlaybackCell {
-                Button(action: onTogglePlayback) {
-                    Image(systemName: isPlaying ? "pause.fill" : "play.fill")
-                        .font(.system(size: TimelineTrackpadSurfaceLayout.playPauseIconSize, weight: .semibold))
-                        .foregroundStyle(
-                            isVideoLoaded && isEnabled
-                                ? editorInterfaceSettings.palette.primaryText.opacity(0.5)
-                                : editorInterfaceSettings.palette.mutedText.opacity(0.54)
-                        )
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
-                }
-                .buttonStyle(.plain)
-                .disabled(!isVideoLoaded || !isEnabled)
-                .accessibilityElement(children: .ignore)
-                .accessibilityAddTraits(.isButton)
-                .accessibilityLabel(AppUIStrings.timelineTrackpadSpecialPlaybackTitle)
-                .accessibilityHint(AppUIStrings.timelineTrackpadSpecialPlaybackHint)
-                .accessibilityValue(isPlaying ? "pause" : "play")
-                .accessibilityIdentifier("button.trackpad.playPause")
-            }
-            .overlay(Rectangle().stroke(rowStroke, lineWidth: 0.5))
-
-            specialPlaybackCell {
-                Button(action: onToggleSelectedSubtitleLoopPlayback) {
-                    Image(systemName: isSelectedSubtitleLoopPlaybackActive ? "repeat.1.circle.fill" : "repeat.1")
-                        .font(.system(size: 12, weight: .semibold))
-                        .foregroundStyle(
-                            isEnabled
-                                ? (isSelectedSubtitleLoopPlaybackActive
-                                    ? Color.cyan.opacity(0.96)
-                                    : editorInterfaceSettings.palette.primaryText.opacity(0.72))
-                                : editorInterfaceSettings.palette.mutedText.opacity(0.42)
-                        )
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
-                        .background(
-                            isSelectedSubtitleLoopPlaybackActive
-                                ? Color.cyan.opacity(0.16)
-                                : Color.clear
-                        )
-                }
-                .buttonStyle(.plain)
-                .disabled(!isVideoLoaded || !isEnabled)
-                .accessibilityElement(children: .ignore)
-                .accessibilityAddTraits(.isButton)
-                .accessibilityLabel(AppUIStrings.timelineTrackpadSpecialRepeatTitle)
-                .accessibilityHint(AppUIStrings.timelineTrackpadSpecialRepeatHint)
-                .accessibilityValue(isSelectedSubtitleLoopPlaybackActive ? "active" : "inactive")
-                .accessibilityIdentifier("button.trackpad.segmentRepeat")
-            }
-            .overlay(Rectangle().stroke(rowStroke, lineWidth: 0.5))
-
-            specialPlaybackCell {
-                Image(systemName: "mic.fill")
-                    .font(.system(size: 12, weight: .semibold))
-                    .foregroundStyle(editorInterfaceSettings.palette.mutedText.opacity(0.42))
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .accessibilityElement(children: .ignore)
-                    .accessibilityLabel(AppUIStrings.timelineTrackpadSpecialReservedTitle)
-                    .accessibilityIdentifier("button.trackpad.special.reserved")
-            }
-            .overlay(Rectangle().stroke(rowStroke, lineWidth: 0.5))
-        }
-    }
-
-    @ViewBuilder
-    private func scriptGrid(isRecording: Bool) -> some View {
+    private func specialGrid(isRecording: Bool) -> some View {
         let rows = scriptKeyRows(isRecording: isRecording)
         VStack(spacing: 0) {
             ForEach(Array(rows.enumerated()), id: \.offset) { _, row in
@@ -5439,14 +5333,14 @@ private struct TrackpadSpecialTouchAreaView: View {
                 TrackpadScriptKeyDescriptor(
                     id: "previous",
                     systemName: "arrow.left",
-                    accessibilityID: "button.trackpad.script.previous",
+                    accessibilityID: "button.trackpad.special.previous",
                     accessibilityLabel: AppUIStrings.timelineTrackpadSpecialScriptPreviousTitle,
                     action: .previous
                 ),
                 TrackpadScriptKeyDescriptor(
                     id: "next",
                     systemName: "arrow.right",
-                    accessibilityID: "button.trackpad.script.next",
+                    accessibilityID: "button.trackpad.special.next",
                     accessibilityLabel: AppUIStrings.timelineTrackpadSpecialScriptNextTitle,
                     action: .next
                 )
@@ -5455,14 +5349,14 @@ private struct TrackpadSpecialTouchAreaView: View {
                 TrackpadScriptKeyDescriptor(
                     id: "playback",
                     systemName: isPlaying ? "pause.fill" : "play.fill",
-                    accessibilityID: "button.trackpad.script.playback",
+                    accessibilityID: "button.trackpad.special.playback",
                     accessibilityLabel: AppUIStrings.timelineTrackpadSpecialPlaybackTitle,
                     action: .playback
                 ),
                 TrackpadScriptKeyDescriptor(
                     id: "repeat",
                     systemName: isSelectedSubtitleLoopPlaybackActive ? "repeat.1.circle.fill" : "repeat.1",
-                    accessibilityID: "button.trackpad.script.repeat",
+                    accessibilityID: "button.trackpad.special.repeat",
                     accessibilityLabel: AppUIStrings.timelineTrackpadSpecialRepeatTitle,
                     action: .repeatPlayback
                 )
@@ -5471,7 +5365,7 @@ private struct TrackpadSpecialTouchAreaView: View {
                 TrackpadScriptKeyDescriptor(
                     id: "record",
                     systemName: isRecording ? "stop.fill" : "mic.fill",
-                    accessibilityID: "button.trackpad.script.record",
+                    accessibilityID: "button.trackpad.special.record",
                     accessibilityLabel: isRecording
                         ? AppUIStrings.timelineTrackpadSpecialScriptStopTitle
                         : AppUIStrings.timelineTrackpadSpecialScriptRecordTitle,
@@ -5480,7 +5374,7 @@ private struct TrackpadSpecialTouchAreaView: View {
                 TrackpadScriptKeyDescriptor(
                     id: "restart",
                     systemName: "arrow.counterclockwise",
-                    accessibilityID: "button.trackpad.script.restart",
+                    accessibilityID: "button.trackpad.special.restart",
                     accessibilityLabel: AppUIStrings.timelineTrackpadSpecialScriptRestartTitle,
                     action: .restart
                 )

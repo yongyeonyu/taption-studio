@@ -180,6 +180,14 @@ struct ContentViewModelTests {
         #expect(model.waveformCache.descriptor.sourceID == VideoPresentationState.preview.sourceName)
     }
 
+    @Test func emptyLaunchStateDoesNotSynthesizeInitialGapRow() {
+        let model = ContentViewModel(previewMode: false)
+
+        #expect(model.subtitles.isEmpty)
+        #expect(model.videoState.totalFrames == 0)
+        #expect(model.editorSubtitles.isEmpty)
+    }
+
     @Test func defaultModeStartsEmpty() {
         let model = ContentViewModel(previewMode: false)
 
@@ -2230,7 +2238,7 @@ struct ContentViewModelTests {
         #expect(model.overlappingSubtitleIDs == Set([shortError.id, longError.id]))
     }
 
-    @Test func editorPanelSubtitlesShowsErrorSubtitlesFirst() {
+    @Test func editorPanelSubtitlesKeepTemporalOrderEvenWhenRowsHaveErrors() {
         let model = ContentViewModel(previewMode: false)
         let clean = SubtitleSegment(index: 10, start: 12.0, end: 14.0, text: "Clean")
         let errorA = SubtitleSegment(index: 2, start: 1.0, end: 5.0, text: "Error A")
@@ -2242,14 +2250,7 @@ struct ContentViewModelTests {
         #expect(model.overlappingSubtitleIDs == Set([errorA.id, errorB.id]))
 
         let orderedNonGapSubtitles = displayedSubtitles.filter { !$0.isGap }
-        #expect(orderedNonGapSubtitles.map(\.id).prefix(2).contains(errorA.id))
-        #expect(orderedNonGapSubtitles.map(\.id).prefix(2).contains(errorB.id))
-
-        let firstNonErrorIndex = orderedNonGapSubtitles.firstIndex { ![errorA.id, errorB.id].contains($0.id) }
-        let lastErrorIndex = orderedNonGapSubtitles.lastIndex { [errorA.id, errorB.id].contains($0.id) }
-        if let firstNonErrorIndex, let lastErrorIndex {
-            #expect(lastErrorIndex < firstNonErrorIndex)
-        }
+        #expect(orderedNonGapSubtitles.map(\.id) == [errorA.id, errorB.id, nonError.id, clean.id])
     }
 
     @Test func loadingSRTAutomaticallyCorrectsSubFrameQuantizationOverlaps() throws {
@@ -2404,6 +2405,84 @@ struct ContentViewModelTests {
         #expect(model.subtitles[0].end == 1.0)
         #expect(model.overlappingSubtitleIDs.isEmpty)
         #expect(model.statusMessage == AppUIStrings.subtitleImportRepairAppliedMessage)
+    }
+
+    @Test func loadingSRTWithSameStartErrorsBubblesLongSubtitleAfterShorterRows() throws {
+        let model = ContentViewModel(previewMode: false)
+        model.videoState = VideoPresentationState(
+            currentTime: 0,
+            duration: 6,
+            currentFrame: 0,
+            totalFrames: 180,
+            fps: 30,
+            resolution: .zero,
+            sourceName: "fixture.mp4"
+        )
+        let directory = FileManager.default.temporaryDirectory
+            .appending(path: UUID().uuidString, directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let srtURL = directory.appending(path: "same_start_overlap_prompt.srt")
+        try """
+        1
+        00:01:13,110 --> 00:01:13,140
+        Ah
+
+        2
+        00:01:13,110 --> 00:01:15,110
+        Menu
+
+        3
+        00:01:13,140 --> 00:01:13,500
+        Here
+
+        """.write(to: srtURL, atomically: true, encoding: .utf8)
+
+        model.loadSrt(from: srtURL)
+        model.confirmSubtitleImportRepair()
+
+        #expect(model.subtitles.map(\.text) == ["Ah", "Here", "Menu"])
+        #expect(model.subtitles[1].start == model.subtitles[0].end)
+        #expect(model.subtitles[2].start == model.subtitles[1].end)
+        #expect(model.overlappingSubtitleIDs.isEmpty)
+    }
+
+    @Test func loadingSRTWithCoveredSameStartErrorsPlacesLongCarryoverAfterShortRows() throws {
+        let model = ContentViewModel(previewMode: false)
+        model.videoState = VideoPresentationState(
+            currentTime: 0,
+            duration: 90,
+            currentFrame: 0,
+            totalFrames: 2700,
+            fps: 30,
+            resolution: .zero,
+            sourceName: "fixture.mp4"
+        )
+        let directory = FileManager.default.temporaryDirectory
+            .appending(path: UUID().uuidString, directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let srtURL = directory.appending(path: "covered_same_start_overlap_prompt.srt")
+        try """
+        1
+        00:01:13,110 --> 00:01:13,140
+        Ah
+
+        2
+        00:01:13,110 --> 00:01:15,110
+        Menu
+
+        3
+        00:01:13,140 --> 00:01:13,500
+        Here
+
+        """.write(to: srtURL, atomically: true, encoding: .utf8)
+
+        model.loadSrt(from: srtURL)
+        model.confirmSubtitleImportRepair()
+
+        #expect(model.subtitles.map(\.text) == ["Ah", "Here", "Menu"])
+        #expect(model.subtitles[1].start == model.subtitles[0].end)
+        #expect(model.subtitles[2].start == model.subtitles[1].end)
+        #expect(model.overlappingSubtitleIDs.isEmpty)
     }
 
     @Test func autoCaptionSegmentsReplaceFileBackedSubtitleStateButKeepCurrentVideo() throws {
@@ -3061,6 +3140,26 @@ struct ContentViewModelTests {
         #expect(transcriber.startCallCount == 2)
         #expect(model.voiceInputSpeechSessionState?.phase == .requestingPermissions)
         #expect(model.voiceInputSpeechSessionState?.transcript == "")
+    }
+
+    @Test func stopVoiceScriptAuthoringClearsSpeechSessionAndStopsVoiceModeImmediately() {
+        let model = ContentViewModel(previewMode: false)
+        let first = SubtitleSegment(index: 1, start: 0, end: 0.2, text: "One")
+        model.subtitles = [first]
+
+        model.startVoiceScriptAuthoring(preferredSegmentID: first.id)
+        model.presentVoiceInputSpeechSession(for: first.id)
+
+        #expect(model.voiceScriptState.isActive)
+        #expect(model.voiceInputSpeechSessionState != nil)
+
+        model.stopVoiceScriptAuthoring()
+
+        #expect(!model.voiceScriptState.isActive)
+        #expect(model.voiceScriptState.selectedSegmentID == nil)
+        #expect(model.voiceScriptState.recordingSegmentID == nil)
+        #expect(model.voiceInputSpeechSessionState == nil)
+        #expect(model.statusMessage == AppUIStrings.voiceScriptAuthoringStoppedMessage)
     }
 
     @Test func voiceInputVADTranscriptionsAppendGapOnlySubtitleSegmentsAndLog() {

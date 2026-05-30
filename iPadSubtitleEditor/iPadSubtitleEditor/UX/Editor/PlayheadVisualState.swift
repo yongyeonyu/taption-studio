@@ -10,6 +10,7 @@ enum PlayheadVisualState: Sendable {
     static let playheadHandleWidth = subtitleTrackMarkerDiameter * 0.8
     static let subtitleTrackHandleVisibleHeight = subtitleTrackRestingY + subtitleTrackMarkerDiameter / 2
     static let subtitleTrackHandleTouchTargetSize = 44.0
+    static let subtitleTrackSliceKnobRevealThreshold = 6.0
     static let subtitleTrackDiamondCenterY = 25.0
     static let subtitleTrackDiamondSize = 18.0
     static let minimumDiamondClearance = 1.0

@@ -265,7 +265,8 @@ struct AppUIStringsTests {
         #expect(AppUIStrings.voiceInputSpeechOKTitle == "OK")
         #expect(AppUIStrings.voiceInputSpeechRetryTitle == "Retry")
         #expect(AppUIStrings.voiceInputSpeechReviewDetail.contains("tap OK"))
-        #expect(AppUIStrings.voiceInputSpeechTranscriptPlaceholder.contains("Speak"))
+        #expect(AppUIStrings.voiceInputSpeechReadyDetail.contains("special record"))
+        #expect(AppUIStrings.voiceInputSpeechTranscriptPlaceholder.contains("special Record"))
         #expect(AppUIStrings.voiceInputVADSegmentsUnavailableMessage == "Voice subtitles unavailable.")
         #expect(AppUIStrings.voiceInputVADSegmentsAppliedMessage(2) == "2 voice subtitles added.")
     }

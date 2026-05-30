@@ -800,9 +800,10 @@ struct EditorCanvasView: View {
                 onUserNavigationStarted: handleTimelineUserNavigationStarted,
                 onPlayheadScrubActivityChanged: { isPlayheadMovementVisualActive = $0 },
                 onScrubToFrame: { frame, finished in
-                    scrubGlobalCanvasTimelineNavigation(
-                        toFrame: frame,
-                        finished: finished
+                    onScrubWaveformToFrame(
+                        frame,
+                        finished,
+                        !timelineZoomState.isFitToView
                     )
                 }
             )

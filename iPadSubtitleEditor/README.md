@@ -54,8 +54,15 @@ Read these first in a new work session:
 Scripts/check_local_fixtures.sh
 Scripts/run_progress_checkpoint.sh
 Scripts/capture_simulator_snapshot.sh
+Scripts/local_llm_delegate.sh --task summarize-log --prompt "Summarize the failing test log." --file Reports/Logs/unit-tests.log
 xcodebuild test -project iPadSubtitleEditor.xcodeproj -scheme iPadSubtitleEditor -destination 'platform=iOS Simulator,name=iPad Air 11-inch (M4)' -only-testing:iPadSubtitleEditorTests
 ```
+
+Local LLM workflow details live in `Docs/LOCAL_LLM_WORKFLOW.md`. The default
+local model is `deepseek-coder:6.7b`, and the intended pattern is:
+
+- local LLM drafts and summaries
+- Codex final review, edits, tests, and reporting
 
 For connected iPad/iPhone checks:
 

@@ -7,9 +7,8 @@ struct TimelineTrackpadSurfaceLayout: Equatable {
     static let toolButtonCount = 4
     static let controlColumnTopInset: CGFloat = 5
     static let controlColumnSpacing: CGFloat = 8
+    static let specialAreaBottomInset: CGFloat = 2
     static let specialAreaRowCount = 3
-    static let minimumSpecialAreaHeight: CGFloat = 66
-    static let preferredSpecialAreaHeight: CGFloat = 90
     static let playPauseIconSize: CGFloat = 16
     static let minimumMainTrackpadWidth: CGFloat = 72
 
@@ -59,7 +58,8 @@ struct TimelineTrackpadSurfaceLayout: Equatable {
     }
 
     static func specialAreaHeight(for totalHeight: CGFloat) -> CGFloat {
-        let availableHeight = max(0, totalHeight - controlColumnTopInset - toolButtonSize - controlColumnSpacing)
-        return min(preferredSpecialAreaHeight, max(minimumSpecialAreaHeight, availableHeight))
+        // 삭제 금지: the special button area must use the full remaining column height
+        // so the 2x3 grid does not look clipped on iPad.
+        max(0, totalHeight - controlColumnTopInset - toolButtonSize - controlColumnSpacing - specialAreaBottomInset)
     }
 }
