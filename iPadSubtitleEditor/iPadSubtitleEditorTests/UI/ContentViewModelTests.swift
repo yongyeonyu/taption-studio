@@ -371,6 +371,19 @@ struct ContentViewModelTests {
         #expect(model.statusMessage == AppUIStrings.pairedFilesMessage(1))
     }
 
+    @Test func importingPairedVideoAndSrtTogetherLoadsBoth() throws {
+        let model = ContentViewModel(previewMode: false)
+        let fixture = try makePairedFixture(stem: "simultaneous_pair")
+
+        model.handleImportResult(.success([fixture.videoURL, fixture.srtURL]))
+
+        #expect(model.selectedVideoURL?.standardizedFileURL.path == fixture.videoURL.standardizedFileURL.path)
+        #expect(model.selectedSrtURL?.standardizedFileURL.path == fixture.srtURL.standardizedFileURL.path)
+        #expect(model.subtitles.count == 1)
+        #expect(model.subtitles.first?.text == "Hello from SRT")
+        #expect(model.statusMessage == AppUIStrings.pairedFilesMessage(1))
+    }
+
     @Test func importingSingleSRTLoadsSameNamedUppercaseVideoCompanion() throws {
         let model = ContentViewModel(previewMode: false)
         let fixture = try makePairedFixture(stem: "camera_file", videoExtension: "MP4")
@@ -898,6 +911,34 @@ struct ContentViewModelTests {
 
         #expect(model.videoState.currentFrame == 120)
         #expect(model.selectedSubtitleID == second.id)
+    }
+
+    @Test func scrubTimelineNavigationCanSkipSubtitleSelectionAtFileEdges() {
+        let model = ContentViewModel(previewMode: false)
+        let first = SubtitleSegment(index: 1, start: 1, end: 2, text: "First")
+        let second = SubtitleSegment(index: 2, start: 4, end: 5, text: "Second")
+        model.videoState = VideoPresentationState(
+            currentTime: 0,
+            duration: 8,
+            currentFrame: 0,
+            totalFrames: 240,
+            fps: 30,
+            resolution: .zero,
+            sourceName: "sync.mp4"
+        )
+        model.subtitles = [first, second]
+
+        model.scrubTimelineNavigation(toFrame: 0, finished: true, avoidEdgeSubtitleSelection: true)
+        #expect(model.videoState.currentFrame == 0)
+        #expect(model.selectedSubtitleID == nil)
+
+        model.scrubTimelineNavigation(toFrame: 45, finished: true, avoidEdgeSubtitleSelection: true)
+        #expect(model.videoState.currentFrame == 45)
+        #expect(model.selectedSubtitleID == first.id)
+
+        model.scrubTimelineNavigation(toFrame: 239, finished: true, avoidEdgeSubtitleSelection: true)
+        #expect(model.videoState.currentFrame == 239)
+        #expect(model.selectedSubtitleID == nil)
     }
 
     @Test func playbackActiveSubtitleWinsOverSelectedRowWhilePlaying() {
@@ -2292,6 +2333,27 @@ struct ContentViewModelTests {
                 && fields["context"] == .string("srt_load")
                 && fields["corrected_count"] == .int(1)
         })
+    }
+
+    @Test func loadingSRTWithLegacyEncodingStillLoads() throws {
+        let model = ContentViewModel(previewMode: false)
+        let directory = FileManager.default.temporaryDirectory
+            .appending(path: UUID().uuidString, directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let srtURL = directory.appending(path: "legacy.srt")
+        let legacyContent = """
+        1
+        00:00:00,000 --> 00:00:01,000
+        Héllo from legacy encoding
+
+        """
+        let legacyData = try #require(legacyContent.data(using: .windowsCP1252))
+        try legacyData.write(to: srtURL)
+
+        model.loadSrt(from: srtURL)
+
+        #expect(model.subtitles.count == 1)
+        #expect(model.subtitles.first?.text == "Héllo from legacy encoding")
     }
 
     @Test func loadingSRTWithoutVideoDefersQuantizationCorrectionUntilTimelineFPSResolved() throws {

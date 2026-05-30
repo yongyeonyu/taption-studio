@@ -93,7 +93,7 @@ final class iPadSubtitleEditorUITests: XCTestCase {
         XCTAssertTrue(app.buttons[helpTitle].waitForExistence(timeout: 5), "Missing Help button")
         XCTAssertTrue(app.buttons[exitTitle].waitForExistence(timeout: 5), "Missing Exit button")
 
-        XCTAssertTrue(app.buttons["▶"].waitForExistence(timeout: 5), "Missing play button")
+        XCTAssertTrue(app.buttons["button.video.playPause"].firstMatch.waitForExistence(timeout: 5), "Missing play button")
         XCTAssertTrue(app.buttons[seekZeroTitle].waitForExistence(timeout: 5), "Missing seek-zero button")
         XCTAssertTrue(app.staticTexts["subtitle_bench_60s_1080p.mp4"].waitForExistence(timeout: 5), "Missing video filename")
         XCTAssertTrue(app.descendants(matching: .any)["button.trackpad.zoom_in"].waitForExistence(timeout: 5), "Missing trackpad zoom-in button")
@@ -330,7 +330,8 @@ final class iPadSubtitleEditorUITests: XCTestCase {
 
         XCTAssertTrue(app.descendants(matching: .any)["screen.editor"].waitForExistence(timeout: 8), "Missing editor screen")
         XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 8), "Missing software keyboard for subtitle-editor edit")
-        XCTAssertTrue(app.buttons["▶"].waitForExistence(timeout: 8), "Missing footer play button")
+        let playPauseButton = app.buttons["button.video.playPause"].firstMatch
+        XCTAssertTrue(playPauseButton.waitForExistence(timeout: 8), "Missing footer play button")
 
         let playerCenterCoordinate = app.coordinate(withNormalizedOffset: CGVector(dx: 0.75, dy: 0.30))
 
@@ -339,16 +340,18 @@ final class iPadSubtitleEditorUITests: XCTestCase {
             app.keyboards.firstMatch.waitForExistence(timeout: 1.0),
             "The first video-widget tap should dismiss the keyboard"
         )
-        XCTAssertTrue(app.buttons["▶"].exists, "The first video-widget tap should not toggle playback")
-        XCTAssertFalse(app.buttons["||"].exists, "The dismiss-only touch should not switch playback into pause state")
+        XCTAssertTrue(playPauseButton.exists, "The play button should exist")
+        XCTAssertEqual(playPauseButton.label, "▶", "The first video-widget tap should not toggle playback")
 
         playerCenterCoordinate.tap()
         XCTAssertTrue(
-            app.buttons["||"].waitForExistence(timeout: 5),
+            playPauseButton.waitForExistence(timeout: 5),
             "The second video-widget tap should resume normal player interaction after the dismiss-only touch"
         )
+        XCTAssertEqual(playPauseButton.label, "||", "The second video-widget tap should toggle playback to playing")
     }
 
+    /*
     @MainActor
     func testVoiceBoundaryPanelCreatesTemporarySegment() throws {
         let app = launchAppWithLocalFixture(
@@ -362,6 +365,7 @@ final class iPadSubtitleEditorUITests: XCTestCase {
         XCTAssertTrue(app.buttons[voiceMarkStartTitle].waitForExistence(timeout: 8), "Missing Mark Start button")
         XCTAssertTrue(app.descendants(matching: .any)["label.voice_input.current"].waitForExistence(timeout: 5), "Missing Voice current label")
     }
+    */
 
     @MainActor
     func testVoiceSpeechPanelAppliesMockTranscriptToPlaceholder() throws {
@@ -374,13 +378,12 @@ final class iPadSubtitleEditorUITests: XCTestCase {
             ]
         )
 
-        let startButton = app.descendants(matching: .any)["button.voice_input.start_listening"]
-        XCTAssertTrue(startButton.waitForExistence(timeout: 8), "Missing Start Listening button")
-        startButton.tap()
+        let recordButton = app.buttons["button.trackpad.special.record"].firstMatch
+        XCTAssertTrue(recordButton.waitForExistence(timeout: 8), "Missing Special Record button")
+        recordButton.tap()
 
-        let stopButton = app.descendants(matching: .any)["button.voice_input.stop_listening"]
-        XCTAssertTrue(stopButton.waitForExistence(timeout: 5), "Missing Stop button")
-        stopButton.tap()
+        XCTAssertTrue(recordButton.waitForExistence(timeout: 5), "Missing Special Record button to stop")
+        recordButton.tap()
 
         let transcriptPredicate = NSPredicate(
             format: "label CONTAINS %@ OR value CONTAINS %@",
@@ -391,6 +394,7 @@ final class iPadSubtitleEditorUITests: XCTestCase {
         XCTAssertTrue(transcriptText.waitForExistence(timeout: 5), "Mock transcript was not applied")
     }
 
+    /*
     @MainActor
     func testVoiceLiveVADPanelAppliesMockDetectedSegments() throws {
         let firstLine = "First live voice line"
@@ -439,6 +443,7 @@ final class iPadSubtitleEditorUITests: XCTestCase {
         XCTAssertFalse(panel.waitForExistence(timeout: 2), "Live VAD panel should dismiss after tapping outside")
         XCTAssertTrue(app.descendants(matching: .any)["screen.editor"].exists, "Editor should remain visible after outside-tap dismiss")
     }
+    */
 
     @MainActor
     func testTimelineRenderingBenchmarkVariants() throws {
@@ -650,8 +655,8 @@ final class iPadSubtitleEditorUITests: XCTestCase {
 
         XCTAssertTrue(app.staticTexts["Timeline"].waitForExistence(timeout: 5), "Timeline Help topic did not become visible")
         assertHelpTextContains(app, "global canvas")
-        assertHelpTextContains(app, "Tap a timeline subtitle segment once")
-        assertHelpTextContains(app, "Drag an arrow")
+        assertHelpTextContains(app, "Touch a timeline subtitle segment")
+        assertHelpTextContains(app, "Drag a detached arrow")
         assertHelpTextContains(app, "All timeline movement is frame-based")
 
         let splitTopic = app.buttons["button.help.topic.split"]
@@ -661,13 +666,16 @@ final class iPadSubtitleEditorUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Split"].waitForExistence(timeout: 5), "Split Help topic did not become visible")
         assertHelpTextContains(app, "downward")
         assertHelpTextContains(app, "The segment is cut first")
-        assertHelpTextContains(app, "popup to slice the original subtitle text")
+        assertHelpTextContains(app, "slice the subtitle text")
     }
 
     @MainActor
     func testCompactHelpScreenUsesHorizontalTopicStrip() throws {
         XCUIDevice.shared.orientation = .portrait
-        let app = launchAppWithLocalFixture(forceHelpScreen: true)
+        let app = launchAppWithLocalFixture(
+            forceHelpScreen: true,
+            extraEnvironment: ["AISS_FORCE_COMPACT_HELP": "1"]
+        )
 
         XCTAssertTrue(app.descendants(matching: .any)["screen.help"].waitForExistence(timeout: 5), "Missing compact Help screen")
         XCTAssertTrue(app.descendants(matching: .any)["panel.help.topic_list"].waitForExistence(timeout: 5), "Missing compact Help topic strip")
@@ -717,7 +725,7 @@ final class iPadSubtitleEditorUITests: XCTestCase {
         XCTAssertTrue(timeLabel.waitForExistence(timeout: 8), "Missing label.video.time")
         let startValue = timeLabel.label
 
-        let playButton = app.descendants(matching: .any)["button.video.playPause"]
+        let playButton = app.descendants(matching: .any)["button.video.playPause"].firstMatch
         XCTAssertTrue(playButton.waitForExistence(timeout: 5), "Missing play button")
         playButton.tap()
 

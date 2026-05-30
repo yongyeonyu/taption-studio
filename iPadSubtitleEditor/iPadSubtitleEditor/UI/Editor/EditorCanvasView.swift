@@ -93,8 +93,7 @@ struct EditorCanvasView: View {
     let onOpenVideoInfo: () -> Void
     let onPausePlaybackForTimelineInteraction: () -> Void
     let onScrubWaveformToFrame: (Int, Bool, Bool) -> Void
-    let onScrubTimelineNavigationToFrame: (Int, Bool, Bool) -> Void
-    let onFocusTimelineNavigationFrame: (Int, Bool) -> Void
+    let onScrubTimelineNavigationToFrame: (Int, Bool, Bool, Bool) -> Void
     let onSaveSRT: () -> Void
     let onContinueSRTExportAdGate: () -> Void
     let onContinueSRTSaveAsAdGate: () -> Void
@@ -916,7 +915,10 @@ struct EditorCanvasView: View {
                     onOpenVideo()
                 },
                 onVoice: {
-                    if voiceScriptState.isActive || voiceInputSpeechSessionState != nil {
+                    if voiceScriptState.isActive
+                        || voiceInputSpeechSessionState != nil
+                        || voiceInputLiveVADSessionState != nil
+                        || isVoiceInputPanelPresented {
                         cancelVoiceInputPanels()
                         onStopVoiceScriptAuthoring()
                     } else {
@@ -932,7 +934,10 @@ struct EditorCanvasView: View {
                     isEditorSettingsPopupPresented = true
                 },
                 isVoiceEnabled: true,
-                isVoiceScriptModeActive: voiceScriptState.isActive || voiceInputSpeechSessionState != nil,
+                isVoiceScriptModeActive: voiceScriptState.isActive
+                    || voiceInputSpeechSessionState != nil
+                    || voiceInputLiveVADSessionState != nil
+                    || isVoiceInputPanelPresented,
                 isVoiceScriptRecordingActive: voiceInputSpeechSessionState?.phase == .listening
                     || voiceInputSpeechSessionState?.phase == .requestingPermissions
                     || voiceInputSpeechSessionState?.phase == .finalizing,
@@ -1560,7 +1565,12 @@ struct EditorCanvasView: View {
         let range = FrameClockSync.segmentFrameRange(for: silence, fps: fps)
         let playheadFrame = range.lowerBound + max(1, (range.upperBound - range.lowerBound) / 2)
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
-            onScrubTimelineNavigationToFrame(playheadFrame, true, !timelineZoomState.isFitToView)
+        onScrubTimelineNavigationToFrame(
+            playheadFrame,
+            true,
+            !timelineZoomState.isFitToView,
+            false
+        )
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) {
                 requestSilencePlayheadAdd(silence: silence, playheadFrame: playheadFrame)
             }
@@ -1699,23 +1709,39 @@ struct EditorCanvasView: View {
     private func scrubGlobalCanvasTimelineNavigation(toFrame frame: Int, finished: Bool) {
         timelineNavigationFocusFrame = frame
         // CORE UX: global canvas drag and touch-widget drag must stay on the same navigation path.
-        // 삭제 금지 - splitting these back into seek-vs-focus owners makes the two surfaces drift apart.
+        // 삭제 금지 - touching on this surface should also keep playhead and selection synchronized,
+        // with edge behavior matching touch-widget playhead scrubs.
         timelineSelectionFocusToken = nil
-        onFocusTimelineNavigationFrame(frame, finished)
+        onScrubTimelineNavigationToFrame(
+            frame,
+            finished,
+            !timelineZoomState.isFitToView,
+            false
+        )
     }
 
     private func scrubTrackpadPlayheadTimelineNavigation(toFrame frame: Int, finished: Bool) {
         timelineNavigationFocusFrame = frame
         // 삭제 금지: 현재 터치 위젯 드래그 시나리오는 이 경로가 정답이다.
         // 드래그 중에는 플레이헤드가 따라오고, 사용자가 기대하는 현재 iPad UX와 일치한다.
-        onScrubTimelineNavigationToFrame(frame, finished, !timelineZoomState.isFitToView)
+        onScrubTimelineNavigationToFrame(
+            frame,
+            finished,
+            !timelineZoomState.isFitToView,
+            true
+        )
     }
 
     private func scrubTrackpadViewportCenterTimelineNavigation(toFrame frame: Int, finished: Bool) {
         timelineNavigationFocusFrame = frame
         // 삭제 금지: viewport-center trackpad focus also stays on the shared
         // timeline navigation path so touch widget and canvas never diverge.
-        onFocusTimelineNavigationFrame(frame, finished)
+        onScrubTimelineNavigationToFrame(
+            frame,
+            finished,
+            !timelineZoomState.isFitToView,
+            false
+        )
     }
 
     private func handleTimelineUserNavigationStarted() {

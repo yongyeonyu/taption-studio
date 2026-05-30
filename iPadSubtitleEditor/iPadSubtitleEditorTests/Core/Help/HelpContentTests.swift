@@ -71,7 +71,7 @@ struct HelpContentTests {
         #expect(text.contains("live speech-to-text panel"))
         #expect(text.contains("Voice -> Script"))
         #expect(text.contains("Left, Right, Restart, and Record"))
-        #expect(text.contains("about two seconds while listening"))
+        #expect(text.contains("tap Stop when the line is done"))
         #expect(text.contains("start Live VAD capture"))
         #expect(text.contains("next step is always visible"))
         #expect(text.contains("Speech Recognition and Microphone permission only when you start live voice input"))

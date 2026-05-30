@@ -21,7 +21,8 @@ struct HelpScreenView: View {
 
     var body: some View {
         GeometryReader { proxy in
-            let compact = horizontalSizeClass == .compact || proxy.size.width < 680
+            let forceCompact = ProcessInfo.processInfo.environment["AISS_FORCE_COMPACT_HELP"] == "1"
+            let compact = horizontalSizeClass == .compact || proxy.size.width < 680 || forceCompact
 
             VStack(spacing: 0) {
                 HelpHeaderView(versionLabel: versionLabel, onClose: onClose)

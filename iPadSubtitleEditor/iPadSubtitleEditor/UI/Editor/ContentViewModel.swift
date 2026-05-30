@@ -927,7 +927,7 @@ final class ContentViewModel: ObservableObject {
     func loadSrt(from url: URL) {
         replaceSelectedSrtURL(with: url)
         do {
-            let content = try String(contentsOf: url, encoding: .utf8)
+            let content = try textFileContent(from: url)
             replaceImportedSubtitles(
                 SRTParser.parse(content),
                 quantizationContext: "srt_load"
@@ -3565,10 +3565,14 @@ final class ContentViewModel: ObservableObject {
         }
     }
 
-    func scrubTimelineNavigation(toFrame frame: Int, finished: Bool, timelineIsExpanded: Bool = false) {
+    func scrubTimelineNavigation(
+        toFrame frame: Int,
+        finished: Bool,
+        timelineIsExpanded: Bool = false,
+        avoidEdgeSubtitleSelection: Bool = false
+    ) {
         guard videoState.totalFrames > 0 else { return }
         let targetFrame = FrameClockSync.clampedFrame(frame, totalFrames: videoState.totalFrames)
-        syncTimelineNavigationSelection(targetFrame: targetFrame)
         previewTimelinePosition(toFrame: targetFrame)
 
         let now = ProcessInfo.processInfo.systemUptime
@@ -3576,17 +3580,19 @@ final class ContentViewModel: ObservableObject {
             videoDuration: videoState.durationFrameTime,
             isTimelineExpanded: timelineIsExpanded
         )
-        guard timelineNavigationSeekCoalescer.shouldSeek(
+        let shouldSeek = timelineNavigationSeekCoalescer.shouldSeek(
             frame: targetFrame,
             finished: finished,
             now: now,
             minimumPreviewInterval: interval
-        ) else {
-            return
+        )
+        if shouldSeek {
+            seek(toFrame: targetFrame, exact: finished, clearsSelection: false)
         }
-
-        seek(toFrame: targetFrame, exact: finished, clearsSelection: false)
-        syncTimelineNavigationSelection(targetFrame: targetFrame)
+        syncTimelineNavigationSelection(
+            targetFrame: targetFrame,
+            allowEdgeFallback: !avoidEdgeSubtitleSelection
+        )
         if finished {
             logAutomation(
                 "timeline_navigation_scrubbed",
@@ -4239,11 +4245,12 @@ final class ContentViewModel: ObservableObject {
         syncPlaybackState(currentTime: targetTime)
     }
 
-    private func syncTimelineNavigationSelection(targetFrame: Int) {
+    private func syncTimelineNavigationSelection(targetFrame: Int, allowEdgeFallback: Bool = true) {
         selectedSubtitleID = SubtitleTimelineNavigationFocus.focusedSubtitleID(
             in: subtitles,
             frame: targetFrame,
-            fps: videoState.normalizedFPS
+            fps: videoState.normalizedFPS,
+            allowEdgeFallback: allowEdgeFallback
         )
     }
 
@@ -4895,22 +4902,72 @@ final class ContentViewModel: ObservableObject {
             return resolved
         }
 
-        let fallbacks: [String.Encoding] = [
-            .utf8,
+        let rawData = try Data(contentsOf: url)
+
+        let utf16Encodings: [String.Encoding] = [
             .utf16,
             .utf16LittleEndian,
             .utf16BigEndian,
-            .unicode,
+            .unicode
+        ]
+        if isLikelyUTF16TextData(rawData) {
+            for encoding in utf16Encodings {
+                if let resolved = String(data: rawData, encoding: encoding) {
+                    return resolved
+                }
+            }
+        }
+
+        let fallbacks: [String.Encoding] = [
+            .utf8,
             .ascii,
+            .isoLatin1,
             .windowsCP1252
         ]
         for encoding in fallbacks {
-            if let resolved = try? String(contentsOf: url, encoding: encoding) {
+            if let resolved = String(data: rawData, encoding: encoding) {
                 return resolved
             }
         }
 
+        if !isLikelyUTF16TextData(rawData) {
+            for encoding in utf16Encodings {
+                if let resolved = String(data: rawData, encoding: encoding) {
+                    return resolved
+                }
+            }
+        }
+
         throw CocoaError(.fileReadUnknownStringEncoding)
+    }
+
+    private func isLikelyUTF16TextData(_ data: Data) -> Bool {
+        if data.count < 4 {
+            return false
+        }
+
+        let bytes = Array(data)
+        if bytes[0] == 0xFF && bytes[1] == 0xFE {
+            return true
+        }
+        if bytes[0] == 0xFE && bytes[1] == 0xFF {
+            return true
+        }
+
+        let zeroByteCount = bytes.filter { $0 == 0 }.count
+        guard zeroByteCount > bytes.count / 3 else {
+            return false
+        }
+
+        let halfLength = bytes.count / 2
+        let evenZeroCount = stride(from: 0, to: bytes.count, by: 2).filter { bytes[$0] == 0 }.count
+        let oddZeroCount = stride(from: 1, to: bytes.count, by: 2).filter { bytes[$0] == 0 }.count
+        let zeroDominance = max(evenZeroCount, oddZeroCount)
+        if zeroDominance < halfLength / 2 {
+            return false
+        }
+
+        return true
     }
 
     private func resetSubtitleEditHistory() {
