@@ -16,4 +16,3 @@ dependencyResolutionManagement {
 
 rootProject.name = "TaptionAndroid"
 include(":app")
-

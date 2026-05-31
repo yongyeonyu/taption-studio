@@ -16,4 +16,3 @@ data class SubtitleSegment(
     val isBlankSubtitle: Boolean
         get() = !isGap && text.isBlank()
 }
-

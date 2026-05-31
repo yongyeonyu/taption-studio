@@ -115,4 +115,3 @@ object SubtitleImportNormalizer {
         val endFrame: Int,
     )
 }
-

@@ -14,4 +14,3 @@ class FrameClockSyncTest {
         assertEquals(emptySet<java.util.UUID>(), overlaps)
     }
 }
-

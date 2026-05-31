@@ -10,7 +10,7 @@ class SrtParserTest {
             5
             00:00:01,000 --> 00:00:02,000
             Hello   world
-            
+
             9
             00:00:02.000 --> 00:00:03.000
             - A - B
@@ -24,4 +24,3 @@ class SrtParserTest {
         assertEquals("- A\n- B", parsed[1].text)
     }
 }
-

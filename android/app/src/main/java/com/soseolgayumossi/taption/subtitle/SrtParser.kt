@@ -63,4 +63,3 @@ object SrtParser {
         return hours * 3600 + minutes * 60 + seconds + millis / 1000.0
     }
 }
-
