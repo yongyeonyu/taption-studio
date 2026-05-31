@@ -5,8 +5,8 @@
 ## Current Verification Snapshot
 - date: `2026-05-31`
 - branch: `pr-upstream-upgrade`
-- last committed checkpoint: `92ac759`
-- workspace: current UX hotfix batch를 release checkpoint로 정리 중이며 `build/` 산출물은 커밋 제외 대상
+- last release checkpoint: `4e2c9db` `Release v00.00.01 UX hotfix batch`
+- workspace: current UX hotfix batch committed; generated `build/` output remains excluded
 
 ## Focused Proof Already Collected
 - voice retry suppression

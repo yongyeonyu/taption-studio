@@ -26,9 +26,9 @@
 ## 현재 작업 스냅샷
 - 기준 날짜: `2026-05-31`
 - 현재 브랜치: `pr-upstream-upgrade`
-- 마지막 커밋 체크포인트: `92ac759` `Stabilize voice input and timeline edge scrubbing`
-- 현재 워크트리: **dirty**
-- 의미: 최근 UX hotfix 배치가 로컬에 누적돼 있으며 아직 하나의 새 체크포인트 커밋으로 정리되지 않았다.
+- 마지막 기능 체크포인트: `4e2c9db` `Release v00.00.01 UX hotfix batch`
+- 현재 워크트리: release checkpoint commit 완료, untracked `build/` 산출물은 커밋 제외
+- 의미: 최근 UX hotfix 배치는 로컬 체크포인트로 정리됐고 `origin/pr-upstream-upgrade` push 대상이다.
 
 ## 현재 로컬 hotfix 배치
 - 터치위젯 드래그 종료 시 플레이헤드가 튀지 않도록 마지막 drag frame 유지
