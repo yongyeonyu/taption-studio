@@ -14,19 +14,19 @@ struct SubtitleEditorPanelLayoutMetricsTests {
             SubtitleEditorPanelLayoutMetrics.scrollbarHitWidth
                 == 28 + EditorLayoutSplitHandleMetrics.thickness
         )
-        #expect(SubtitleEditorPanelLayoutMetrics.scrollbarHitWidth == 40)
+        #expect(SubtitleEditorPanelLayoutMetrics.scrollbarHitWidth == 30)
         #expect(SubtitleEditorPanelLayoutMetrics.scrollbarMinimumThumbHeight == 24)
         #expect(SubtitleEditorPanelLayoutMetrics.scrollbarThumbHex == "#00C8FF")
     }
 
     @Test func timeTagsReserveSelectionSafeLeadingInset() {
-        #expect(SubtitleEditorPanelLayoutMetrics.rowContentLeadingPadding == 0)
-        #expect(SubtitleEditorPanelLayoutMetrics.rowContentTrailingPadding == 0)
+        #expect(SubtitleEditorPanelLayoutMetrics.rowContentLeadingPadding == 4)
+        #expect(SubtitleEditorPanelLayoutMetrics.rowContentTrailingPadding == 1)
         #expect(
             SubtitleEditorPanelLayoutMetrics.scrollbarClearanceFromRows
-                == SubtitleEditorPanelLayoutMetrics.alwaysVisibleScrollbarWidth + SubtitleEditorPanelLayoutMetrics.scrollbarTrailingInset
+                == SubtitleEditorPanelLayoutMetrics.alwaysVisibleScrollbarWidth + SubtitleEditorPanelLayoutMetrics.scrollbarTrailingInset + 3
         )
-        #expect(SubtitleEditorPanelLayoutMetrics.timeTagColumnWidth == 76)
+        #expect(SubtitleEditorPanelLayoutMetrics.timeTagColumnWidth == 110)
         #expect(SubtitleEditorPanelLayoutMetrics.selectionSafeHorizontalInset == 0)
         #expect(SubtitleEditorPanelLayoutMetrics.selectionSafeVerticalInset == 3)
     }

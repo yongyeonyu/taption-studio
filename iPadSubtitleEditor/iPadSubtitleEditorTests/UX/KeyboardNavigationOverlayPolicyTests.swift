@@ -19,7 +19,7 @@ struct KeyboardNavigationOverlayPolicyTests {
         )
 
         #expect(center.x <= container.width - KeyboardNavigationOverlayPolicy.overlaySize.width / 2 - KeyboardNavigationOverlayPolicy.edgePadding)
-        #expect(center.y <= container.height - 320 - KeyboardNavigationOverlayPolicy.overlaySize.height / 2 - KeyboardNavigationOverlayPolicy.bottomPadding)
+        #expect(center.y <= container.height - KeyboardNavigationOverlayPolicy.overlaySize.height / 2 - KeyboardNavigationOverlayPolicy.bottomPadding)
     }
 
     @Test func adjacentEditableSubtitleSkipsGapRows() {
@@ -68,7 +68,7 @@ struct KeyboardNavigationOverlayPolicyTests {
         #expect(moved != nil)
         if let moved {
             #expect(moved.x <= container.width - KeyboardNavigationOverlayPolicy.overlaySize.width / 2 - KeyboardNavigationOverlayPolicy.edgePadding)
-            #expect(moved.y <= container.height - 300 - KeyboardNavigationOverlayPolicy.overlaySize.height / 2 - KeyboardNavigationOverlayPolicy.bottomPadding)
+            #expect(moved.y <= container.height - KeyboardNavigationOverlayPolicy.overlaySize.height / 2 - KeyboardNavigationOverlayPolicy.bottomPadding)
         }
     }
 

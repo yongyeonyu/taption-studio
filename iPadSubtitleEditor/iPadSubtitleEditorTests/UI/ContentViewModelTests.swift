@@ -371,6 +371,59 @@ struct ContentViewModelTests {
         #expect(model.statusMessage == AppUIStrings.pairedFilesMessage(1))
     }
 
+    @Test func importingSingleVideoWithoutSubtitlePermissionRequestsCompanionFolderAccess() async throws {
+        let model = ContentViewModel(previewMode: false)
+        let fixture = try makePairedFixture(stem: "single_video_permission_prompt")
+        try FileManager.default.setAttributes(
+            [.posixPermissions: NSNumber(value: Int16(0o000))],
+            ofItemAtPath: fixture.srtURL.path
+        )
+        defer {
+            try? FileManager.default.setAttributes(
+                [.posixPermissions: NSNumber(value: Int16(0o644))],
+                ofItemAtPath: fixture.srtURL.path
+            )
+        }
+        #expect((try? Data(contentsOf: fixture.srtURL)) == nil)
+
+        model.handleImportResult(.success([fixture.videoURL]))
+        await waitForViewModelTasks(until: { model.isCompanionFolderPickerPresented })
+
+        #expect(model.selectedVideoURL?.standardizedFileURL.path == fixture.videoURL.standardizedFileURL.path)
+        #expect(model.selectedSrtURL == nil)
+        #expect(model.isCompanionFolderPickerPresented == true)
+        #expect(
+            model.statusMessage ==
+                AppUIStrings.matchingSubtitleFolderAccessMessage(fixture.srtURL.lastPathComponent)
+        )
+    }
+
+    @Test func companionFolderImportCompletesPendingVideoPairLoad() async throws {
+        let model = ContentViewModel(previewMode: false)
+        let fixture = try makePairedFixture(stem: "single_video_folder_retry")
+        try FileManager.default.setAttributes(
+            [.posixPermissions: NSNumber(value: Int16(0o000))],
+            ofItemAtPath: fixture.srtURL.path
+        )
+        #expect((try? Data(contentsOf: fixture.srtURL)) == nil)
+
+        model.handleImportResult(.success([fixture.videoURL]))
+        await waitForViewModelTasks(until: { model.isCompanionFolderPickerPresented })
+        try FileManager.default.setAttributes(
+            [.posixPermissions: NSNumber(value: Int16(0o644))],
+            ofItemAtPath: fixture.srtURL.path
+        )
+
+        model.handleCompanionFolderImportResult(.success([fixture.directory]))
+
+        #expect(model.isCompanionFolderPickerPresented == false)
+        #expect(model.selectedVideoURL?.standardizedFileURL.path == fixture.videoURL.standardizedFileURL.path)
+        #expect(model.selectedSrtURL?.standardizedFileURL.path == fixture.srtURL.standardizedFileURL.path)
+        #expect(model.subtitles.count == 1)
+        #expect(model.subtitles.first?.text == "Hello from SRT")
+        #expect(model.statusMessage == AppUIStrings.pairedFilesMessage(1))
+    }
+
     @Test func importingPairedVideoAndSrtTogetherLoadsBoth() throws {
         let model = ContentViewModel(previewMode: false)
         let fixture = try makePairedFixture(stem: "simultaneous_pair")
@@ -437,6 +490,23 @@ struct ContentViewModelTests {
 
         #expect(model.isHomeScreen == true)
         #expect(store.load().map(\.path) == [folder.standardizedFileURL.path])
+    }
+
+    @Test func importingSelectedFileRecordsParentFolderForCompanionReuse() throws {
+        let suiteName = "ContentViewModelTests.\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suiteName))
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+        let store = CompanionFolderAccessStore(defaults: defaults)
+        let model = ContentViewModel(
+            previewMode: false,
+            removeAdsTransactionUpdates: { AsyncStream { $0.finish() } },
+            companionFolderAccessStore: store
+        )
+        let fixture = try makePairedFixture(stem: "remember_folder")
+
+        model.handleImportResult(.success([fixture.srtURL]))
+
+        #expect(store.load().map(\.path).contains(fixture.directory.standardizedFileURL.path))
     }
 
     @Test func importingAISSProjectLoadsEditableFinalSRTTrack() throws {
@@ -2473,12 +2543,49 @@ struct ContentViewModelTests {
 
         #expect(model.subtitles.count == 2)
         #expect(model.subtitles[0].end == 1.1)
+        #expect(model.subtitles[0].end == model.subtitles[1].start)
+        #expect(model.overlappingSubtitleIDs.isEmpty)
         #expect(model.subtitleImportRepairPrompt == nil)
         #expect(recorder.events.contains { event, fields in
             event == "subtitle_import_short_silence_absorbed"
                 && fields["gap_count"] == .int(1)
                 && fields["threshold_frames"] == .int(3)
         })
+    }
+
+    @Test func loadingSRTWithFrameAlignedOneFrameOverlapKeepsErrorPrompt() throws {
+        let model = ContentViewModel(previewMode: false)
+        model.videoState = VideoPresentationState(
+            currentTime: 0,
+            duration: 4,
+            currentFrame: 0,
+            totalFrames: 120,
+            fps: 30,
+            resolution: .zero,
+            sourceName: "fixture.mp4"
+        )
+        let directory = FileManager.default.temporaryDirectory
+            .appending(path: UUID().uuidString, directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let srtURL = directory.appending(path: "frame_aligned_overlap_prompt.srt")
+        try """
+        1
+        00:00:00,000 --> 00:00:01,040
+        First
+
+        2
+        00:00:01,000 --> 00:00:02,000
+        Second
+
+        """.write(to: srtURL, atomically: true, encoding: .utf8)
+
+        model.loadSrt(from: srtURL)
+
+        #expect(model.subtitles.count == 2)
+        #expect(model.subtitles[0].end == FrameClockSync.time(for: 31, fps: 30))
+        #expect(model.subtitles[1].start == FrameClockSync.time(for: 30, fps: 30))
+        #expect(model.subtitleImportRepairPrompt?.overlappingSegmentCount == 2)
+        #expect(model.overlappingSubtitleIDs == Set([model.subtitles[0].id, model.subtitles[1].id]))
     }
 
     @Test func loadingSRTWithOverlapPresentsRepairPromptAndConfirmAlignsEndToNextStart() throws {
@@ -2692,11 +2799,11 @@ struct ContentViewModelTests {
 
         #expect(model.subtitles.count == 3)
         #expect(model.subtitles[0].start == 0.0)
-        #expect(model.subtitles[0].end == 1.0)
-        #expect(model.subtitles[1].start == 1.0)
-        #expect(model.subtitles[1].end == 2.0)
-        #expect(model.subtitles[2].start == 4.0)
-        #expect(model.subtitles[2].end == 5.0)
+        #expect(model.subtitles[0].end == 2.0)
+        #expect(model.subtitles[1].start == 2.0)
+        #expect(model.subtitles[1].end == 4.0)
+        #expect(model.subtitles[2].start == 6.0)
+        #expect(model.subtitles[2].end == 7.0)
         #expect(model.statusMessage == AppUIStrings.silenceSegmentDeletedMessage)
     }
 
@@ -2713,11 +2820,11 @@ struct ContentViewModelTests {
         model.deleteSilenceSegment(firstGap)
 
         let resultingGaps = model.editorSubtitles.filter(\.isGap)
-        #expect(resultingGaps.count == 1)
-        #expect(resultingGaps[0].start == 1.0)
-        #expect(resultingGaps[0].end == 2.0)
-        #expect(model.subtitles.last?.start == 2.0)
-        #expect(model.subtitles.last?.end == 3.0)
+        #expect(resultingGaps.count == 0)
+        #expect(model.subtitles[0].start == 0.0)
+        #expect(model.subtitles[0].end == 1.5)
+        #expect(model.subtitles[1].start == 1.5)
+        #expect(model.subtitles[1].end == 4.0)
         #expect(model.statusMessage == AppUIStrings.silenceSegmentDeletedMessage)
     }
 
@@ -2911,7 +3018,7 @@ struct ContentViewModelTests {
         #expect(model.voiceScriptState.selectedSegmentID == second.id)
         #expect(model.voiceScriptState.recordedSegmentIDs.contains(first.id))
         #expect(model.voiceInputSpeechSessionState?.segmentID == second.id)
-        #expect(model.voiceInputSpeechSessionState?.phase == .ready)
+        #expect(model.voiceInputSpeechSessionState?.phase == .requestingPermissions)
     }
 
     @Test func voiceScriptNextAppliesLiveTranscriptAndDetachesCurrentRecorder() {
@@ -2936,7 +3043,47 @@ struct ContentViewModelTests {
         #expect(model.voiceScriptState.isActive)
         #expect(model.voiceScriptState.selectedSegmentID == second.id)
         #expect(model.voiceInputSpeechSessionState?.segmentID == second.id)
-        #expect(model.voiceInputSpeechSessionState?.phase == .ready)
+        #expect(model.voiceInputSpeechSessionState?.phase == .requestingPermissions)
+    }
+
+    @Test func voiceScriptNavigationAutomaticallyStartsNewSpeechSession() async throws {
+        let transcriber = VoiceSegmentSpeechTranscriberProbe()
+        let model = ContentViewModel(
+            previewMode: false,
+            voiceSegmentSpeechTranscriber: transcriber
+        )
+        let first = SubtitleSegment(index: 1, start: 0, end: 0.2, text: "One")
+        let second = SubtitleSegment(index: 2, start: 0.2, end: 0.4, text: "Two")
+        model.subtitles = [first, second]
+
+        // 1. Start authoring and transcribe "First speech" on the first segment
+        model.startVoiceScriptAuthoring(preferredSegmentID: first.id)
+        model.toggleVoiceScriptRecording()
+        transcriber.emit(.listening(sourceLabel: "Apple Speech Legacy (ko-KR)"))
+        try await Task.sleep(nanoseconds: 100_000_000)
+        model.stopVoiceInputSpeechSession()
+        transcriber.emit(.finalTranscript("First speech", sourceLabel: "Apple Speech Legacy (ko-KR)"))
+        model.confirmVoiceInputSpeechSession()
+
+        #expect(model.subtitles[0].text == "First speech")
+        #expect(model.subtitles[1].text == "Two")
+
+        // 2. Navigate next (direction: 1) -> second segment should NOT be copy-pasted, but a new speech session should start listening automatically!
+        model.selectAdjacentVoiceScriptSegment(direction: 1)
+        #expect(model.selectedSubtitleID == second.id)
+        #expect(model.subtitles[0].text == "First speech")
+        #expect(model.subtitles[1].text == "Two") // Stays "Two" (no copy-paste!)
+        #expect(model.voiceInputSpeechSessionState?.segmentID == second.id)
+        #expect(model.voiceInputSpeechSessionState?.phase == .requestingPermissions) // Auto started!
+
+        // 3. Emit a new transcript for the second segment and confirm it overwrites it
+        transcriber.emit(.listening(sourceLabel: "Apple Speech Legacy (ko-KR)"))
+        try await Task.sleep(nanoseconds: 100_000_000)
+        model.stopVoiceInputSpeechSession()
+        transcriber.emit(.finalTranscript("Second speech", sourceLabel: "Apple Speech Legacy (ko-KR)"))
+        model.confirmVoiceInputSpeechSession()
+
+        #expect(model.subtitles[1].text == "Second speech") // Overwritten by the new speech!
     }
 
     @Test func voiceScriptRecordingLeavesFollowingSegmentsInPlace() async throws {

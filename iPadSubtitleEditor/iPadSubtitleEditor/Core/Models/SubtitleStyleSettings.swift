@@ -62,7 +62,7 @@ struct SubtitleStyleSettings: Equatable, Sendable {
         fontSize: Int = 42,
         alignment: SubtitleStyleAlignment = .center,
         lineSpacing: Int = 10,
-        verticalOffset: Int = -10,
+        verticalOffset: Int = 0,
         isBold: Bool = true,
         textColorHex: String = "#FFFFFF",
         borderColorHex: String = "#000000",

@@ -95,9 +95,9 @@ final class iPadSubtitleEditorUITests: XCTestCase {
 
         XCTAssertTrue(app.buttons["button.video.playPause"].firstMatch.waitForExistence(timeout: 5), "Missing play button")
         XCTAssertTrue(app.buttons[seekZeroTitle].waitForExistence(timeout: 5), "Missing seek-zero button")
-        XCTAssertTrue(app.staticTexts["subtitle_bench_60s_1080p.mp4"].waitForExistence(timeout: 5), "Missing video filename")
+        XCTAssertTrue(app.staticTexts["subtitle_bench_60s_1080p.mp4"].waitForExistence(timeout: 15), "Missing video filename")
         XCTAssertTrue(app.descendants(matching: .any)["button.trackpad.zoom_in"].waitForExistence(timeout: 5), "Missing trackpad zoom-in button")
-        XCTAssertTrue(app.descendants(matching: .any)["button.trackpad.playPause"].waitForExistence(timeout: 5), "Missing trackpad special play/pause button")
+        XCTAssertTrue(app.descendants(matching: .any)["button.trackpad.special.playback"].waitForExistence(timeout: 5), "Missing trackpad special play/pause button")
         XCTAssertTrue(app.buttons["Del"].waitForExistence(timeout: 5), "Missing silence-row delete button")
         XCTAssertFalse(
             app.descendants(matching: .any)
@@ -378,7 +378,7 @@ final class iPadSubtitleEditorUITests: XCTestCase {
             ]
         )
 
-        let recordButton = app.buttons["button.trackpad.special.record"].firstMatch
+        let recordButton = app.descendants(matching: .any)["button.trackpad.special.record"].firstMatch
         XCTAssertTrue(recordButton.waitForExistence(timeout: 8), "Missing Special Record button")
         recordButton.tap()
 

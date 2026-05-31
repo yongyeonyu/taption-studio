@@ -121,6 +121,11 @@ enum SubtitleTimelineRows {
                 let overlapDuration = previous.end - current.start
                 if overlapDuration > 0,
                    overlapDuration <= oneFrameDuration + 0.000001,
+                   shouldTrimQuantizationBoundaryOverlap(
+                       previousEnd: previous.end,
+                       currentStart: current.start,
+                       fps: normalizedFPS
+                   ),
                    current.start > previous.start {
                     corrected[previousOffset] = previous.replacingFrameQuantizedEnd(current.start)
                 }
@@ -288,6 +293,20 @@ enum SubtitleTimelineRows {
             return Int64(FrameClockSync.frame(for: time, fps: fps, mode: .nearest))
         }
         return Int64((max(0, time) * 1_000_000).rounded())
+    }
+
+    private static func shouldTrimQuantizationBoundaryOverlap(
+        previousEnd: TimeInterval,
+        currentStart: TimeInterval,
+        fps: Double
+    ) -> Bool {
+        !(isFrameAligned(previousEnd, fps: fps) && isFrameAligned(currentStart, fps: fps))
+    }
+
+    private static func isFrameAligned(_ time: TimeInterval, fps: Double) -> Bool {
+        let normalizedFPS = FrameClockSync.normalizeFPS(fps)
+        let frameValue = max(0, time) * normalizedFPS
+        return abs(frameValue - frameValue.rounded()) <= 0.0001
     }
 
     private static func stableSilenceID(startFrame: Int, endFrame: Int) -> UUID {

@@ -13,9 +13,18 @@ final class WaveformPeaksTests: XCTestCase {
 
         let result = WaveformPeaks.downsample(samples)
 
-        XCTAssertEqual(result.waveform.count, 360)
+        XCTAssertEqual(result.waveform.count, 100)
         XCTAssertEqual(result.duration, 1.0, accuracy: 0.001)
         XCTAssertEqual(result.waveform.max() ?? 0, 1.0, accuracy: 0.0001)
+    }
+
+    func testNormalizeMatchesDesktopMaxPeakScalingWithoutPercentileBoost() {
+        let peaks = Array(repeating: Float(0.1), count: 100) + [1.0]
+
+        let normalized = WaveformPeaks.normalize(peaks)
+
+        XCTAssertEqual(normalized.dropLast().max() ?? 0, 0.1, accuracy: 0.0001)
+        XCTAssertEqual(normalized.last ?? 0, 1.0, accuracy: 0.0001)
     }
 
     func testNormalizeKeepsSilentWaveformStable() {

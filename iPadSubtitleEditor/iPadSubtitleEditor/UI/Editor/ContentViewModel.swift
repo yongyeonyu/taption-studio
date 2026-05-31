@@ -14,6 +14,16 @@ final class ContentViewModel: ObservableObject {
         case saveAs
     }
 
+    private enum ImportPickerMode {
+        case files
+        case companionFolder
+    }
+
+    private struct PendingCompanionFolderImport: Equatable {
+        let subtitleURL: URL
+        let bridgeURL: URL
+    }
+
     let previewMode: Bool
 
     @Published var player: AVPlayer?
@@ -25,7 +35,7 @@ final class ContentViewModel: ObservableObject {
             invalidateSubtitleCaches()
         }
     }
-    @Published var isFilePickerPresented = false
+    @Published var isImportPickerPresented = false
     @Published var statusMessage: String
     @Published var isPlaying = false
     @Published private(set) var isSelectedSubtitleLoopPlaybackActive = false
@@ -131,6 +141,10 @@ final class ContentViewModel: ObservableObject {
     private var removeAdsTransactionUpdatesTask: Task<Void, Never>?
     private var activeImportSecurityScopedURLs: [URL] = []
     private var activeCompanionFolderAccesses: [ResolvedCompanionFolderAccess] = []
+    private var importAccessBridgeURLByFileKey: [String: URL] = [:]
+    private var importPickerMode: ImportPickerMode = .files
+    private var pendingCompanionFolderImport: PendingCompanionFolderImport?
+    private var companionFolderPickerRequestID = UUID()
     private var didRequestRemoveAdsEntitlementRestore = false
     private var didStartRemoveAdsTransactionUpdates = false
     private var didForceSRTExportAdGate = false
@@ -553,6 +567,23 @@ final class ContentViewModel: ObservableObject {
         HomeBannerAdPresentation.presentation(for: monetizationState)
     }
 
+    var importPickerAllowedContentTypes: [UTType] {
+        importPickerMode == .companionFolder ? [.folder] : openFileTypes
+    }
+
+    var importPickerAllowsMultipleSelection: Bool {
+        importPickerMode == .files
+    }
+
+    var isCompanionFolderPickerPresented: Bool {
+        isImportPickerPresented && importPickerMode == .companionFolder
+    }
+
+    func presentFilePicker() {
+        importPickerMode = .files
+        isImportPickerPresented = true
+    }
+
     func onAppear() {
         logAutomation("screen_viewed", fields: ["screen": .string("editor")])
         reacquireSelectedFileSecurityScopes()
@@ -563,22 +594,43 @@ final class ContentViewModel: ObservableObject {
         requestForcedSRTExportAdGateIfNeeded()
     }
 
+    func handleImportPickerResult(_ result: Result<[URL], Error>) {
+        let activeMode = importPickerMode
+        isImportPickerPresented = false
+        switch activeMode {
+        case .files:
+            handleImportResult(result)
+        case .companionFolder:
+            handleCompanionFolderImportResult(result)
+        }
+    }
+
     func handleImportResult(_ result: Result<[URL], Error>) {
+        importPickerMode = .files
         switch result {
         case .success(let urls):
+            pendingCompanionFolderImport = nil
+            isImportPickerPresented = false
             replaceActiveImportSecurityScopes(with: urls)
-            let expandedURLs = PairedFileResolver.expandedImportURLs(
+            persistGrantedCompanionFolders(for: urls)
+            reacquireCompanionFolderSecurityScopes()
+            let resolution = PairedFileResolver.expandedImportResolution(
                 for: urls,
                 startsSecurityScopedAccess: false
             )
-            replaceActiveImportSecurityScopes(with: expandedURLs)
-            persistGrantedCompanionFoldersFromActiveImportScopes()
+            importAccessBridgeURLByFileKey = resolution.accessBridgeURLByFileKey
+            let expandedURLs = resolution.urls
+            addActiveImportSecurityScopes(for: expandedURLs)
+            persistGrantedCompanionFolders(for: expandedURLs)
             logAutomation(
                 "file_open_completed",
                 fields: [
                     "selected_count": .int(urls.count),
                     "resolved_count": .int(expandedURLs.count),
-                    "security_scope_count": .int(activeImportSecurityScopedURLs.count)
+                    "security_scope_count": .int(activeImportSecurityScopedURLs.count),
+                    "selected_files": .string(Self.fileListDescription(urls)),
+                    "resolved_files": .string(Self.fileListDescription(expandedURLs)),
+                    "security_scope_files": .string(Self.fileListDescription(activeImportSecurityScopedURLs))
                 ]
             )
             handleImportedFiles(expandedURLs)
@@ -587,6 +639,92 @@ final class ContentViewModel: ObservableObject {
             logAutomation(
                 "file_open_failed",
                 fields: [
+                    "status": .string("error"),
+                    "reason": .string(error.localizedDescription)
+                ]
+            )
+        }
+    }
+
+    func handleCompanionFolderImportResult(_ result: Result<[URL], Error>) {
+        isImportPickerPresented = false
+        guard let pendingImport = pendingCompanionFolderImport else { return }
+
+        switch result {
+        case .success(let urls):
+            guard let folderURL = urls.first else {
+                pendingCompanionFolderImport = nil
+                statusMessage = AppUIStrings.matchingSubtitleFolderAccessCancelledMessage
+                logAutomation(
+                    "companion_folder_access_cancelled",
+                    fields: [
+                        "subtitle_filename": .string(AutomationLogger.pathTail(pendingImport.subtitleURL)),
+                        "status": .string("cancelled")
+                    ]
+                )
+                return
+            }
+
+            addActiveImportSecurityScopes(for: [folderURL])
+            persistGrantedCompanionFolders(for: [folderURL])
+            reacquireCompanionFolderSecurityScopes()
+
+            guard let resolvedSubtitleURL = companionFolderCandidateURL(
+                for: pendingImport.subtitleURL,
+                preferredFolderPath: folderURL.standardizedFileURL.path
+            ) else {
+                pendingCompanionFolderImport = nil
+                statusMessage = AppUIStrings.matchingSubtitleNotFoundInFolderMessage(
+                    pendingImport.subtitleURL.lastPathComponent
+                )
+                logAutomation(
+                    "companion_folder_access_not_found",
+                    fields: [
+                        "subtitle_filename": .string(AutomationLogger.pathTail(pendingImport.subtitleURL)),
+                        "folder_name": .string(AutomationLogger.pathTail(folderURL)),
+                        "status": .string("missing")
+                    ]
+                )
+                return
+            }
+
+            importAccessBridgeURLByFileKey[PairedFileResolver.normalizedFileKey(for: resolvedSubtitleURL)] = pendingImport.bridgeURL
+            pendingCompanionFolderImport = nil
+            logAutomation(
+                "companion_folder_access_granted",
+                fields: [
+                    "subtitle_filename": .string(AutomationLogger.pathTail(resolvedSubtitleURL)),
+                    "bridge_filename": .string(AutomationLogger.pathTail(pendingImport.bridgeURL)),
+                    "folder_name": .string(AutomationLogger.pathTail(folderURL)),
+                    "status": .string("ok")
+                ]
+            )
+            if loadSrt(from: resolvedSubtitleURL, allowCompanionFolderFallback: false),
+               let selectedVideoURL,
+               baseName(for: selectedVideoURL) == baseName(for: resolvedSubtitleURL) {
+                statusMessage = AppUIStrings.pairedFilesMessage(1)
+            }
+        case .failure(let error):
+            pendingCompanionFolderImport = nil
+            let nsError = error as NSError
+            if nsError.domain == NSCocoaErrorDomain,
+               nsError.code == CocoaError.userCancelled.rawValue {
+                statusMessage = AppUIStrings.matchingSubtitleFolderAccessCancelledMessage
+                logAutomation(
+                    "companion_folder_access_cancelled",
+                    fields: [
+                        "subtitle_filename": .string(AutomationLogger.pathTail(pendingImport.subtitleURL)),
+                        "status": .string("cancelled")
+                    ]
+                )
+                return
+            }
+
+            statusMessage = AppUIStrings.matchingSubtitleFolderAccessFailed(error.localizedDescription)
+            logAutomation(
+                "companion_folder_access_failed",
+                fields: [
+                    "subtitle_filename": .string(AutomationLogger.pathTail(pendingImport.subtitleURL)),
                     "status": .string("error"),
                     "reason": .string(error.localizedDescription)
                 ]
@@ -675,7 +813,11 @@ final class ContentViewModel: ObservableObject {
         textDocuments.forEach { loadTextDocument(from: $0) }
 
         let pairCount = pairedNames.count
-        if pairCount > 0 {
+        if let pendingCompanionFolderImport {
+            statusMessage = AppUIStrings.matchingSubtitleFolderAccessMessage(
+                pendingCompanionFolderImport.subtitleURL.lastPathComponent
+            )
+        } else if pairCount > 0 {
             statusMessage = AppUIStrings.pairedFilesMessage(pairCount)
         } else if !videos.isEmpty && !srts.isEmpty && !textDocuments.isEmpty {
             statusMessage = AppUIStrings.loadedVideoSrtAndTextMessage(
@@ -926,10 +1068,11 @@ final class ContentViewModel: ObservableObject {
         )
     }
 
-    func loadSrt(from url: URL) {
-        replaceSelectedSrtURL(with: url)
+    @discardableResult
+    func loadSrt(from url: URL, allowCompanionFolderFallback: Bool = true) -> Bool {
         do {
             let content = try textFileContent(from: url)
+            replaceSelectedSrtURL(with: url)
             replaceImportedSubtitles(
                 SRTParser.parse(content),
                 quantizationContext: "srt_load"
@@ -946,7 +1089,12 @@ final class ContentViewModel: ObservableObject {
                     "status": .string("ok")
                 ]
             )
+            return true
         } catch {
+            if allowCompanionFolderFallback,
+               prepareCompanionFolderFallbackIfNeeded(for: url, error: error) {
+                return false
+            }
             statusMessage = AppUIStrings.srtLoadFailed(error.localizedDescription)
             logAutomation(
                 "srt_load_failed",
@@ -956,6 +1104,7 @@ final class ContentViewModel: ObservableObject {
                     "reason": .string(error.localizedDescription)
                 ]
             )
+            return false
         }
     }
 
@@ -1394,7 +1543,6 @@ final class ContentViewModel: ObservableObject {
         let candidates = scriptEditableSegments
         guard !candidates.isEmpty else { return }
         let activeSpeechSession = voiceInputSpeechSessionState
-        let shouldKeepSpeechInputOpen = activeSpeechSession != nil
         let anchorID = activeSpeechSession?.segmentID ?? voiceScriptState.selectedSegmentID ?? selectedSubtitleID
         let anchorIndex = anchorID.flatMap { id in
             scriptEditableSegmentIndex(for: id)
@@ -1404,9 +1552,18 @@ final class ContentViewModel: ObservableObject {
         commitActiveVoiceInputSpeechSessionForSegmentNavigation()
         selectedSubtitleID = targetID
         voiceScriptState.selectedSegmentID = targetID
-        if shouldKeepSpeechInputOpen {
-            presentVoiceInputSpeechSession(for: targetID)
+
+        presentVoiceInputSpeechSession(for: targetID)
+        if voiceSegmentSpeechTranscriber is LiveVoiceSegmentSpeechTranscriber {
+            Task { @MainActor in
+                try? await Task.sleep(nanoseconds: 150_000_000) // 150ms
+                guard self.voiceScriptState.isActive, self.voiceScriptState.selectedSegmentID == targetID else { return }
+                self.startVoiceInputSpeechSession()
+            }
+        } else {
+            startVoiceInputSpeechSession()
         }
+
         logAutomation(
             "voice_script_authoring_selection_changed",
             fields: [
@@ -1843,33 +2000,55 @@ final class ContentViewModel: ObservableObject {
     func deleteSilenceSegment(_ silence: SubtitleSegment) {
         guard silence.isGap else { return }
 
+        let before = subtitles
+        let realSubtitles = subtitles.filter { !$0.isGap }.sorted(by: { $0.start < $1.start })
+        let preceding = realSubtitles.last(where: { $0.start < silence.start })
+        let succeeding = realSubtitles.first(where: { $0.start > silence.start })
+
         let fps = canvasVideoState.normalizedFPS
         let startFrame = FrameClockSync.frame(for: silence.start, fps: fps, mode: .floor)
         let endFrame = max(startFrame + 1, FrameClockSync.frame(for: silence.end, fps: fps, mode: .ceil))
-        let deletedFrameCount = endFrame - startFrame
-        guard deletedFrameCount > 0 else { return }
+        let durationFrames = endFrame - startFrame
 
-        let before = subtitles
+        let silenceMidFrame = (startFrame + endFrame) / 2
+        let midTime = FrameClockSync.time(for: silenceMidFrame, fps: fps)
+
         let updated = subtitles.compactMap { segment -> SubtitleSegment? in
-            let segmentStartFrame = FrameClockSync.frame(for: segment.start, fps: fps, mode: .floor)
-            let segmentEndFrame = max(
-                segmentStartFrame + 1,
-                FrameClockSync.frame(for: segment.end, fps: fps, mode: .ceil)
-            )
-
-            if segmentEndFrame <= startFrame {
+            if segment.isGap {
+                if let preceding {
+                    if segment.start >= preceding.start {
+                        if let succeeding {
+                            if segment.end <= succeeding.end {
+                                return nil
+                            }
+                        } else {
+                            return nil
+                        }
+                    }
+                } else if let succeeding {
+                    if segment.end <= succeeding.end {
+                        return nil
+                    }
+                } else {
+                    return nil
+                }
                 return segment
             }
 
-            if segmentStartFrame >= endFrame {
-                return segment.updatingTiming(
-                    start: FrameClockSync.time(for: segmentStartFrame - deletedFrameCount, fps: fps),
-                    end: FrameClockSync.time(for: segmentEndFrame - deletedFrameCount, fps: fps)
-                )
+            if let preceding, segment.id == preceding.id {
+                if succeeding != nil {
+                    return segment.updatingTiming(start: segment.start, end: midTime)
+                } else {
+                    return segment.updatingTiming(start: segment.start, end: silence.end)
+                }
             }
 
-            if segment.isGap {
-                return nil
+            if let succeeding, segment.id == succeeding.id {
+                if preceding != nil {
+                    return segment.updatingTiming(start: midTime, end: segment.end)
+                } else {
+                    return segment.updatingTiming(start: silence.start, end: segment.end)
+                }
             }
 
             return segment
@@ -1883,7 +2062,7 @@ final class ContentViewModel: ObservableObject {
             fields: [
                 "start_frame": .int(startFrame),
                 "end_frame": .int(endFrame),
-                "duration_frames": .int(deletedFrameCount),
+                "duration_frames": .int(durationFrames),
                 "remaining_count": .int(subtitles.count),
                 "status": .string("ok")
             ]
@@ -3436,7 +3615,7 @@ final class ContentViewModel: ObservableObject {
         lastPlaybackActiveSubtitleID = nil
         metadataRequestID = UUID()
         waveformRequestID = UUID()
-        isFilePickerPresented = false
+        isImportPickerPresented = false
         isSRTExportPresented = false
         srtExportFilename = SRTExport.defaultFilename(for: nil)
         srtExportAdGatePresentation = nil
@@ -3809,14 +3988,179 @@ final class ContentViewModel: ObservableObject {
 
     private func replaceActiveImportSecurityScopes(with urls: [URL]) {
         clearActiveImportSecurityScopes()
-        activeImportSecurityScopedURLs = PairedFileResolver.securityScopeCandidates(for: urls).filter { url in
-            url.startAccessingSecurityScopedResource()
+        addActiveImportSecurityScopes(for: urls)
+    }
+
+    private func addActiveImportSecurityScopes(for urls: [URL]) {
+        var activeKeys = Set(activeImportSecurityScopedURLs.map(Self.securityScopeKey))
+        for url in PairedFileResolver.securityScopeCandidates(for: urls) {
+            guard activeKeys.insert(Self.securityScopeKey(for: url)).inserted else { continue }
+            guard url.startAccessingSecurityScopedResource() else { continue }
+            activeImportSecurityScopedURLs.append(url)
         }
     }
 
     private func clearActiveImportSecurityScopes() {
         activeImportSecurityScopedURLs.forEach { $0.stopAccessingSecurityScopedResource() }
         activeImportSecurityScopedURLs = []
+    }
+
+    private static func securityScopeKey(for url: URL) -> String {
+        url.standardizedFileURL.path
+            .precomposedStringWithCanonicalMapping
+            .lowercased()
+    }
+
+    private static func securityScopeKey(forPath path: String) -> String {
+        URL(fileURLWithPath: path).standardizedFileURL.path
+            .precomposedStringWithCanonicalMapping
+            .lowercased()
+    }
+
+    private static func fileListDescription(_ urls: [URL]) -> String {
+        urls.map(\.lastPathComponent).joined(separator: ",")
+    }
+
+    private static func directoryURL(from url: URL) -> URL? {
+        let standardizedURL = url.standardizedFileURL
+        if standardizedURL.hasDirectoryPath {
+            return standardizedURL
+        }
+        if (try? standardizedURL.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true {
+            return URL(fileURLWithPath: standardizedURL.path, isDirectory: true).standardizedFileURL
+        }
+        var isDirectory: ObjCBool = false
+        if FileManager.default.fileExists(atPath: standardizedURL.path, isDirectory: &isDirectory),
+           isDirectory.boolValue {
+            return URL(fileURLWithPath: standardizedURL.path, isDirectory: true).standardizedFileURL
+        }
+        return nil
+    }
+
+    private func accessBridgeURL(for url: URL) -> URL? {
+        let fileKey = PairedFileResolver.normalizedFileKey(for: url)
+        if let bridgeURL = importAccessBridgeURLByFileKey[fileKey] {
+            return bridgeURL
+        }
+
+        let fallbackBridgeURL = (activeImportSecurityScopedURLs + [selectedVideoURL, selectedSrtURL].compactMap { $0 })
+            .first { candidateURL in
+                PairedFileResolver.normalizedFileKey(for: candidateURL) != fileKey &&
+                PairedFileResolver.isVideoFile(candidateURL) &&
+                baseName(for: candidateURL) == baseName(for: url)
+            }
+        if let fallbackBridgeURL {
+            importAccessBridgeURLByFileKey[fileKey] = fallbackBridgeURL
+        }
+        return fallbackBridgeURL
+    }
+
+    private func companionFolderCandidateURL(
+        for subtitleURL: URL,
+        preferredFolderPath: String? = nil
+    ) -> URL? {
+        let normalizedPreferredFolderPath = preferredFolderPath.map(Self.securityScopeKey(forPath:))
+        var folderURLs = activeCompanionFolderAccesses.map(\.url) +
+            activeImportSecurityScopedURLs.compactMap(Self.directoryURL(from:))
+        if let normalizedPreferredFolderPath,
+           let preferredIndex = folderURLs.firstIndex(where: {
+               Self.securityScopeKey(for: $0) == normalizedPreferredFolderPath
+           }) {
+            let preferredFolderURL = folderURLs.remove(at: preferredIndex)
+            folderURLs.insert(preferredFolderURL, at: 0)
+        }
+
+        let subtitleFilenameKey = Self.bridgedFilenameKey(for: subtitleURL)
+        var visitedFolderKeys = Set<String>()
+        for folderURL in folderURLs {
+            let folderKey = Self.securityScopeKey(for: folderURL)
+            guard visitedFolderKeys.insert(folderKey).inserted else { continue }
+
+            let directCandidateURL = folderURL.appendingPathComponent(
+                subtitleURL.lastPathComponent,
+                isDirectory: false
+            )
+            if FileManager.default.fileExists(atPath: directCandidateURL.path) {
+                return directCandidateURL
+            }
+
+            let directoryCandidates = (try? FileManager.default.contentsOfDirectory(
+                at: folderURL,
+                includingPropertiesForKeys: nil,
+                options: [.skipsHiddenFiles]
+            )) ?? []
+            if let matchedCandidateURL = directoryCandidates.first(where: {
+                Self.bridgedFilenameKey(for: $0) == subtitleFilenameKey
+            }) {
+                return matchedCandidateURL
+            }
+        }
+
+        return nil
+    }
+
+    private func isPermissionDeniedError(_ error: Error) -> Bool {
+        let nsError = error as NSError
+        if nsError.domain == NSCocoaErrorDomain,
+           nsError.code == CocoaError.fileReadNoPermission.rawValue {
+            return true
+        }
+
+        let normalizedDescription = nsError.localizedDescription
+            .precomposedStringWithCanonicalMapping
+            .lowercased()
+        return normalizedDescription.contains("don't have permission") ||
+            normalizedDescription.contains("do not have permission") ||
+            normalizedDescription.contains("permission")
+    }
+
+    private func prepareCompanionFolderFallbackIfNeeded(for url: URL, error: Error) -> Bool {
+        guard isPermissionDeniedError(error),
+              PairedFileResolver.isSRTFile(url),
+              let bridgeURL = accessBridgeURL(for: url),
+              PairedFileResolver.isVideoFile(bridgeURL) else {
+            return false
+        }
+
+        pendingCompanionFolderImport = PendingCompanionFolderImport(
+            subtitleURL: url,
+            bridgeURL: bridgeURL
+        )
+        presentCompanionFolderPicker()
+        statusMessage = AppUIStrings.matchingSubtitleFolderAccessMessage(url.lastPathComponent)
+        logAutomation(
+            "companion_folder_access_requested",
+            fields: [
+                "subtitle_filename": .string(AutomationLogger.pathTail(url)),
+                "bridge_filename": .string(AutomationLogger.pathTail(bridgeURL)),
+                "status": .string("requested")
+            ]
+        )
+        return true
+    }
+
+    private func presentCompanionFolderPicker() {
+        let requestID = UUID()
+        companionFolderPickerRequestID = requestID
+        importPickerMode = .companionFolder
+        isImportPickerPresented = false
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { [weak self, requestID] in
+            Task { @MainActor in
+                guard let self,
+                      self.companionFolderPickerRequestID == requestID,
+                      self.pendingCompanionFolderImport != nil,
+                      self.importPickerMode == .companionFolder else {
+                    return
+                }
+                self.isImportPickerPresented = true
+                self.logAutomation(
+                    "companion_folder_picker_presented",
+                    fields: [
+                        "status": .string("presented")
+                    ]
+                )
+            }
+        }
     }
 
     private func reacquireSelectedFileSecurityScopes() {
@@ -3830,10 +4174,15 @@ final class ContentViewModel: ObservableObject {
         replaceActiveImportSecurityScopes(with: selectedURLs)
     }
 
-    private func persistGrantedCompanionFoldersFromActiveImportScopes() {
-        let directoryURLs = activeImportSecurityScopedURLs.filter(\.hasDirectoryPath)
+    private func persistGrantedCompanionFolders(for urls: [URL]) {
+        let directoryURLs = (urls + activeImportSecurityScopedURLs)
+            .map { Self.directoryURL(from: $0) ?? $0.deletingLastPathComponent().standardizedFileURL }
         guard !directoryURLs.isEmpty else { return }
+
+        var recordedKeys = Set<String>()
         directoryURLs.forEach { url in
+            let key = Self.securityScopeKey(for: url)
+            guard recordedKeys.insert(key).inserted else { return }
             _ = companionFolderAccessStore.recordFolder(url: url)
         }
     }
@@ -3884,6 +4233,64 @@ final class ContentViewModel: ObservableObject {
         FrameClockSync.normalizeFPS(videoState.totalFrames > 0 ? videoState.normalizedFPS : 30)
     }
 
+    private struct ImportedSubtitleFrameSegment {
+        let segment: SubtitleSegment
+        let startFrame: Int
+        var endFrame: Int
+    }
+
+    private func importedSubtitleFrameSegments(
+        from segments: [SubtitleSegment],
+        fps: Double
+    ) -> [ImportedSubtitleFrameSegment] {
+        let normalizedFPS = FrameClockSync.normalizeFPS(fps)
+        return segments
+            .filter { !$0.isGap }
+            .sorted { lhs, rhs in
+                if lhs.start != rhs.start { return lhs.start < rhs.start }
+                if lhs.end != rhs.end { return lhs.end < rhs.end }
+                return lhs.index < rhs.index
+            }
+            .map { segment in
+                let startFrame = FrameClockSync.frame(for: segment.start, fps: normalizedFPS, mode: .nearest)
+                let endFrame = max(
+                    startFrame + 1,
+                    FrameClockSync.frame(for: segment.end, fps: normalizedFPS, mode: .nearest)
+                )
+                return ImportedSubtitleFrameSegment(
+                    segment: segment,
+                    startFrame: startFrame,
+                    endFrame: endFrame
+                )
+            }
+    }
+
+    private func subtitleSegments(
+        from frameSegments: [ImportedSubtitleFrameSegment],
+        fps: Double
+    ) -> [SubtitleSegment] {
+        let normalizedFPS = FrameClockSync.normalizeFPS(fps)
+        return frameSegments.map { item in
+            SubtitleSegment(
+                id: item.segment.id,
+                index: item.segment.index,
+                start: FrameClockSync.time(for: item.startFrame, fps: normalizedFPS),
+                end: FrameClockSync.time(for: item.endFrame, fps: normalizedFPS),
+                text: item.segment.text,
+                speaker: item.segment.speaker,
+                isGap: item.segment.isGap,
+                source: item.segment.source
+            )
+        }
+    }
+
+    private func quantizeSubtitleSegments(_ segments: [SubtitleSegment], fps: Double) -> [SubtitleSegment] {
+        subtitleSegments(
+            from: importedSubtitleFrameSegments(from: segments, fps: fps),
+            fps: fps
+        )
+    }
+
     private func normalizedImportedSubtitles(
         _ importedSegments: [SubtitleSegment],
         fps: Double
@@ -3891,66 +4298,113 @@ final class ContentViewModel: ObservableObject {
         let prepared = speakerPreviewSegmentsIfNeeded(
             trimmedSegmentsForAutomationIfNeeded(importedSegments)
         )
-        return absorbingShortImportedSilenceGaps(in: prepared, fps: fps)
+        if videoState.totalFrames > 0 {
+            // CORE UX: Run quantization overlap correction on the RAW (unquantized)
+            // segments BEFORE quantizing them, so that sub-frame quantization overlaps
+            // are correctly resolved, while keeping frame-aligned overlaps intact.
+            let correctedRaw = SubtitleTimelineRows.correctingQuantizationOverlaps(
+                for: prepared,
+                fps: fps
+            )
+            return absorbingShortImportedSilenceGaps(in: correctedRaw, fps: fps)
+        } else {
+            return absorbingShortImportedSilenceGaps(in: prepared, fps: fps)
+        }
     }
 
     private func absorbingShortImportedSilenceGaps(
         in segments: [SubtitleSegment],
         fps: Double
     ) -> [SubtitleSegment] {
-        guard segments.count > 1 else { return segments }
+        guard !segments.isEmpty else { return segments }
 
         let normalizedFPS = FrameClockSync.normalizeFPS(fps)
-        let sorted = segments
-            .filter { !$0.isGap }
-            .sorted { lhs, rhs in
-                if lhs.start != rhs.start { return lhs.start < rhs.start }
-                if lhs.end != rhs.end { return lhs.end < rhs.end }
-                return lhs.index < rhs.index
+
+        if videoState.totalFrames == 0 {
+            // Keep raw unquantized times when no video is loaded, avoiding early quantization to 30fps fallback
+            let sorted = segments
+                .filter { !$0.isGap }
+                .sorted { lhs, rhs in
+                    if lhs.start != rhs.start { return lhs.start < rhs.start }
+                    if lhs.end != rhs.end { return lhs.end < rhs.end }
+                    return lhs.index < rhs.index
+                }
+            guard sorted.count > 1 else { return sorted }
+            var normalized = sorted
+            var shortGapCount = 0
+            for index in 0..<(normalized.count - 1) {
+                let current = normalized[index]
+                let next = normalized[index + 1]
+                let currentEndFrame = FrameClockSync.frame(for: current.end, fps: normalizedFPS, mode: .ceil)
+                let nextStartFrame = FrameClockSync.frame(for: next.start, fps: normalizedFPS, mode: .floor)
+                let gapFrames = nextStartFrame - currentEndFrame
+
+                // 삭제 금지: imported 1/2/3-frame silence gaps are treated as accidental.
+                // On initial load they must collapse into the previous subtitle segment.
+                guard gapFrames > 0, gapFrames <= 3 else { continue }
+                shortGapCount += 1
+                normalized[index] = SubtitleSegment(
+                    id: current.id,
+                    index: current.index,
+                    start: current.start,
+                    end: next.start,
+                    text: current.text,
+                    speaker: current.speaker,
+                    isGap: current.isGap,
+                    source: current.source
+                )
+            }
+            if shortGapCount > 0 {
+                logAutomation(
+                    "subtitle_import_short_silence_absorbed",
+                    fields: [
+                        "gap_count": .int(shortGapCount),
+                        "threshold_frames": .int(3),
+                        "fps": .double(normalizedFPS),
+                        "status": .string("ok")
+                    ]
+                )
+            }
+            return SubtitleTimelineRows.renumber(normalized)
+        } else {
+            // Standard frame-aligned quantization and gap absorption when video is loaded
+            var normalized = importedSubtitleFrameSegments(from: segments, fps: normalizedFPS)
+            guard normalized.count > 1 else {
+                return SubtitleTimelineRows.renumber(
+                    subtitleSegments(from: normalized, fps: normalizedFPS)
+                )
             }
 
-        guard sorted.count > 1 else { return sorted }
+            var shortGapCount = 0
 
-        var normalized = sorted
-        var shortGapCount = 0
+            for index in 0..<(normalized.count - 1) {
+                let nextStartFrame = normalized[index + 1].startFrame
+                let gapFrames = nextStartFrame - normalized[index].endFrame
 
-        for index in 0..<(normalized.count - 1) {
-            let current = normalized[index]
-            let next = normalized[index + 1]
-            let currentEndFrame = FrameClockSync.frame(for: current.end, fps: normalizedFPS, mode: .ceil)
-            let nextStartFrame = FrameClockSync.frame(for: next.start, fps: normalizedFPS, mode: .floor)
-            let gapFrames = nextStartFrame - currentEndFrame
+                // 삭제 금지: imported 1/2/3-frame silence gaps are treated as accidental.
+                // On initial load they must collapse into the previous subtitle segment.
+                guard gapFrames > 0, gapFrames <= 3 else { continue }
 
-            // 삭제 금지: imported 1/2/3-frame silence gaps are treated as accidental.
-            // On initial load they must collapse into the previous subtitle segment.
-            guard gapFrames > 0, gapFrames <= 3 else { continue }
+                shortGapCount += 1
+                normalized[index].endFrame = nextStartFrame
+            }
 
-            shortGapCount += 1
-            normalized[index] = SubtitleSegment(
-                id: current.id,
-                index: current.index,
-                start: current.start,
-                end: next.start,
-                text: current.text,
-                speaker: current.speaker,
-                isGap: current.isGap,
-                source: current.source
+            if shortGapCount > 0 {
+                logAutomation(
+                    "subtitle_import_short_silence_absorbed",
+                    fields: [
+                        "gap_count": .int(shortGapCount),
+                        "threshold_frames": .int(3),
+                        "fps": .double(normalizedFPS),
+                        "status": .string("ok")
+                    ]
+                )
+            }
+
+            return SubtitleTimelineRows.renumber(
+                subtitleSegments(from: normalized, fps: normalizedFPS)
             )
         }
-
-        if shortGapCount > 0 {
-            logAutomation(
-                "subtitle_import_short_silence_absorbed",
-                fields: [
-                    "gap_count": .int(shortGapCount),
-                    "threshold_frames": .int(3),
-                    "fps": .double(normalizedFPS),
-                    "status": .string("ok")
-                ]
-            )
-        }
-
-        return SubtitleTimelineRows.renumber(normalized)
     }
 
     private func repairedImportedSubtitleErrors(
@@ -4064,7 +4518,8 @@ final class ContentViewModel: ObservableObject {
             details: metadata.details
         )
         if needsPostMetadataImportedSubtitleNormalization {
-            subtitles = absorbingShortImportedSilenceGaps(in: subtitles, fps: fps)
+            let quantized = quantizeSubtitleSegments(subtitles, fps: fps)
+            subtitles = absorbingShortImportedSilenceGaps(in: quantized, fps: fps)
             needsPostMetadataImportedSubtitleNormalization = false
         }
         if !waveformCache.isEmpty {
@@ -4951,6 +5406,17 @@ final class ContentViewModel: ObservableObject {
         _ importedSegments: [SubtitleSegment],
         quantizationContext: String
     ) {
+        let prepared = speakerPreviewSegmentsIfNeeded(
+            trimmedSegmentsForAutomationIfNeeded(importedSegments)
+        )
+        let correctedRaw = videoState.totalFrames > 0
+            ? SubtitleTimelineRows.correctingQuantizationOverlaps(
+                for: prepared,
+                fps: currentImportedSubtitleNormalizationFPS
+            )
+            : prepared
+        let rawCorrectedCount = zip(prepared, correctedRaw).filter { $0 != $1 }.count
+
         subtitles = normalizedImportedSubtitles(
             importedSegments,
             fps: currentImportedSubtitleNormalizationFPS
@@ -4958,7 +5424,20 @@ final class ContentViewModel: ObservableObject {
         dismissedSubtitleImportRepairFingerprint = nil
         subtitleImportRepairPrompt = nil
         needsPostMetadataImportedSubtitleNormalization = videoState.totalFrames == 0
-        applyFrameQuantizationOverlapCorrectionIfNeeded(context: quantizationContext)
+
+        if rawCorrectedCount > 0 {
+            logAutomation(
+                "subtitle_quantization_overlap_corrected",
+                fields: [
+                    "context": .string(quantizationContext),
+                    "corrected_count": .int(rawCorrectedCount),
+                    "fps": .double(canvasVideoState.normalizedFPS),
+                    "status": .string("ok")
+                ]
+            )
+        } else {
+            applyFrameQuantizationOverlapCorrectionIfNeeded(context: quantizationContext)
+        }
         refreshSubtitleImportRepairPromptIfNeeded()
         projectReferenceTracks = []
         loadedAISSProjectURL = nil
@@ -4980,7 +5459,7 @@ final class ContentViewModel: ObservableObject {
             return resolved
         }
 
-        let rawData = try Data(contentsOf: url)
+        let rawData = try textFileData(from: url)
 
         let utf16Encodings: [String.Encoding] = [
             .utf16,
@@ -5017,6 +5496,223 @@ final class ContentViewModel: ObservableObject {
         }
 
         throw CocoaError(.fileReadUnknownStringEncoding)
+    }
+
+    private func textFileData(from url: URL) throws -> Data {
+        do {
+            return try Data(contentsOf: url)
+        } catch let directReadError {
+            var coordinatedData: Data?
+            var coordinatedReadError: Error?
+            var coordinationError: NSError?
+            NSFileCoordinator(filePresenter: nil).coordinate(
+                readingItemAt: url,
+                options: [],
+                error: &coordinationError
+            ) { coordinatedURL in
+                do {
+                    coordinatedData = try Data(contentsOf: coordinatedURL)
+                } catch {
+                    coordinatedReadError = error
+                }
+            }
+
+            if let coordinatedData {
+                return coordinatedData
+            }
+            var bridgedReadError: Error?
+            do {
+                if let bridgeData = try bridgedTextFileData(from: url) {
+                    logAutomation(
+                        "text_file_read_bridged",
+                        fields: [
+                            "filename": .string(AutomationLogger.pathTail(url)),
+                            "bridge_filename": .string(AutomationLogger.pathTail(accessBridgeURL(for: url) ?? url)),
+                            "status": .string("ok")
+                        ]
+                    )
+                    return bridgeData
+                }
+            } catch {
+                bridgedReadError = error
+            }
+            var companionFolderReadError: Error?
+            do {
+                if let companionFolderData = try companionFolderTextFileData(from: url) {
+                    logAutomation(
+                        "text_file_read_companion_folder",
+                        fields: [
+                            "filename": .string(AutomationLogger.pathTail(url)),
+                            "bridge_filename": .string(AutomationLogger.pathTail(accessBridgeURL(for: url) ?? url)),
+                            "status": .string("ok")
+                        ]
+                    )
+                    return companionFolderData
+                }
+            } catch {
+                companionFolderReadError = error
+            }
+            if accessBridgeURL(for: url) == nil {
+                logAutomation(
+                    "text_file_read_bridge_unavailable",
+                    fields: [
+                        "filename": .string(AutomationLogger.pathTail(url)),
+                        "status": .string("missing")
+                    ]
+                )
+            }
+            if let bridgedReadError {
+                logAutomation(
+                    "text_file_read_bridge_failed",
+                    fields: [
+                        "filename": .string(AutomationLogger.pathTail(url)),
+                        "bridge_filename": .string(AutomationLogger.pathTail(accessBridgeURL(for: url) ?? url)),
+                        "status": .string("error"),
+                        "reason": .string(bridgedReadError.localizedDescription)
+                    ]
+                )
+                throw bridgedReadError
+            }
+            if let companionFolderReadError {
+                logAutomation(
+                    "text_file_read_companion_folder_failed",
+                    fields: [
+                        "filename": .string(AutomationLogger.pathTail(url)),
+                        "status": .string("error"),
+                        "reason": .string(companionFolderReadError.localizedDescription)
+                    ]
+                )
+                throw companionFolderReadError
+            }
+
+            if let coordinatedReadError {
+                throw coordinatedReadError
+            }
+            if let coordinationError {
+                throw coordinationError
+            }
+            throw directReadError
+        }
+    }
+
+    private func bridgedTextFileData(from url: URL) throws -> Data? {
+        guard let bridgeURL = accessBridgeURL(for: url) else {
+            return nil
+        }
+        guard PairedFileResolver.normalizedFileKey(for: bridgeURL) != PairedFileResolver.normalizedFileKey(for: url) else {
+            return nil
+        }
+
+        var bridgedData: Data?
+        var bridgedReadError: Error?
+        var coordinationError: NSError?
+        var resolvedCandidateURL: URL?
+        var resolvedCandidateSource = "fallback_path"
+        var resolvedDirectoryCandidateCount = 0
+        NSFileCoordinator(filePresenter: nil).coordinate(
+            readingItemAt: bridgeURL,
+            options: [],
+            error: &coordinationError
+        ) { coordinatedBridgeURL in
+            let coordinatedParentURL = coordinatedBridgeURL.deletingLastPathComponent()
+            let directoryCandidates = (try? FileManager.default.contentsOfDirectory(
+                at: coordinatedParentURL,
+                includingPropertiesForKeys: nil,
+                options: [.skipsHiddenFiles]
+            )) ?? []
+            resolvedDirectoryCandidateCount = directoryCandidates.count
+            let matchedCandidateURL = directoryCandidates.first(where: {
+                Self.bridgedFilenameKey(for: $0) == Self.bridgedFilenameKey(for: url)
+            })
+            let candidateURL = matchedCandidateURL
+                ?? coordinatedParentURL.appendingPathComponent(url.lastPathComponent, isDirectory: false)
+            resolvedCandidateURL = candidateURL
+            resolvedCandidateSource = matchedCandidateURL == nil ? "fallback_path" : "directory_listing"
+            do {
+                if let coordinatedCandidateData = try coordinatedData(at: candidateURL) {
+                    bridgedData = coordinatedCandidateData
+                } else {
+                    bridgedData = try Data(contentsOf: candidateURL)
+                }
+            } catch {
+                bridgedReadError = error
+            }
+        }
+
+        if let resolvedCandidateURL {
+            logAutomation(
+                "text_file_bridge_candidate_resolved",
+                fields: [
+                    "filename": .string(AutomationLogger.pathTail(url)),
+                    "bridge_filename": .string(AutomationLogger.pathTail(bridgeURL)),
+                    "candidate_filename": .string(AutomationLogger.pathTail(resolvedCandidateURL)),
+                    "candidate_source": .string(resolvedCandidateSource),
+                    "directory_candidate_count": .int(resolvedDirectoryCandidateCount)
+                ]
+            )
+        }
+        if let bridgedData {
+            return bridgedData
+        }
+        if let bridgedReadError {
+            throw bridgedReadError
+        }
+        if let coordinationError {
+            throw coordinationError
+        }
+        return nil
+    }
+
+    private func companionFolderTextFileData(from url: URL) throws -> Data? {
+        let preferredFolderPath = accessBridgeURL(for: url)?
+            .deletingLastPathComponent()
+            .standardizedFileURL
+            .path
+        guard let candidateURL = companionFolderCandidateURL(
+            for: url,
+            preferredFolderPath: preferredFolderPath
+        ) else {
+            return nil
+        }
+
+        if let coordinatedCandidateData = try coordinatedData(at: candidateURL) {
+            return coordinatedCandidateData
+        }
+        return try Data(contentsOf: candidateURL)
+    }
+
+    private func coordinatedData(at url: URL) throws -> Data? {
+        var coordinatedData: Data?
+        var coordinatedReadError: Error?
+        var coordinationError: NSError?
+        NSFileCoordinator(filePresenter: nil).coordinate(
+            readingItemAt: url,
+            options: [],
+            error: &coordinationError
+        ) { coordinatedURL in
+            do {
+                coordinatedData = try Data(contentsOf: coordinatedURL)
+            } catch {
+                coordinatedReadError = error
+            }
+        }
+
+        if let coordinatedData {
+            return coordinatedData
+        }
+        if let coordinatedReadError {
+            throw coordinatedReadError
+        }
+        if let coordinationError {
+            throw coordinationError
+        }
+        return nil
+    }
+
+    private static func bridgedFilenameKey(for url: URL) -> String {
+        (url.lastPathComponent.removingPercentEncoding ?? url.lastPathComponent)
+            .precomposedStringWithCanonicalMapping
+            .lowercased()
     }
 
     private func isLikelyUTF16TextData(_ data: Data) -> Bool {

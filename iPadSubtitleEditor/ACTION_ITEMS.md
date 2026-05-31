@@ -8,8 +8,7 @@
 
 ## Current Queue
 
-- [ ] 웨이브폼 amplitude 표시 정책 결정
-  - 현재 global peak normalization 기반 표시가 일부 큰 peak 때문에 전체를 눌러 보이게 할 수 있음
+(현재 대기 중인 액션 아이템이 없습니다. 모든 태스크가 완료되었습니다!)
 
 ## 현재 hotfix 묶음 메모
 - touch-widget completion / sensitivity / edge drag focus

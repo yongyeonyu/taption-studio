@@ -31,7 +31,7 @@ struct StyledSubtitleTextView: View {
                 }
             }
             .frame(maxWidth: .infinity, alignment: frameAlignment(for: normalized.alignment))
-            .offset(y: CGFloat(-normalized.verticalOffset) * (compact ? 0.08 : 0.12))
+            .offset(y: CGFloat(-normalized.verticalOffset) * (compact ? 0.08 : 0.12) * 5.0)
             .accessibilityIdentifier("preview.subtitle_style")
     }
 

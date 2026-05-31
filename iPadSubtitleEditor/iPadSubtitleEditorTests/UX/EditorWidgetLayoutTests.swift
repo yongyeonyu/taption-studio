@@ -156,41 +156,51 @@ struct EditorWidgetLayoutTests {
         #expect(videoPlayerFrame?.width ?? 0 > size.width * 0.42)
     }
 
-    @Test func padLandscapeLayoutExposesSeparateHorizontalAndVerticalSplitHandles() throws {
+    @Test func padLandscapeLayoutExposesCornerSplitHandle() throws {
         let size = CGSize(width: 1200, height: 800)
         let layout = try #require(EditorWidgetLayoutBuilder.padLandscapeLayout(for: size))
 
-        #expect(abs(layout.horizontalSplitX - 678) < 0.001)
+        #expect(abs(layout.horizontalSplitX - 673) < 0.001)
         #expect(layout.verticalSplitY == 344)
-        #expect(abs(layout.horizontalHandleCenter.x - 678) < 0.001)
-        #expect(layout.horizontalHandleCenter.y == 172)
-        #expect(
-            layout.verticalHandleCenter.x
-                == layout.topHorizontalInset + layout.subtitleWidth + layout.splitHandleReservedWidth + layout.videoWidth
-                - (EditorLayoutSplitHandleMetrics.horizontalHandleLength / 2)
-        )
-        #expect(layout.verticalHandleCenter.y == 344)
-        #expect(layout.horizontalHandleFrame.width == 12)
-        #expect(layout.horizontalHandleFrame.height == 92)
-        #expect(layout.horizontalHandleFrame.minX == layout.topHorizontalInset + layout.subtitleWidth)
-        #expect(layout.horizontalHandleFrame.maxX == layout.topHorizontalInset + layout.subtitleWidth + EditorLayoutSplitHandleMetrics.thickness)
-        #expect(layout.verticalHandleFrame.width == EditorLayoutSplitHandleMetrics.horizontalHandleLength)
-        #expect(layout.verticalHandleFrame.height == 12)
+        #expect(layout.cornerHandleFrame.width == 30)
+        #expect(layout.cornerHandleFrame.height == 30)
+        #expect(layout.cornerHandleFrame.minX == layout.topHorizontalInset + layout.subtitleWidth + layout.splitHandleReservedWidth)
+        #expect(layout.cornerHandleFrame.maxY == layout.topHeight)
         #expect(layout.preference.subtitleWidthFraction == 0.56)
         #expect(layout.preference.topHeightFraction == 0.43)
     }
 
-    @Test func padLandscapeSplitHandleHitRegionsStayLimitedToTheirRectangles() throws {
+    @Test func padLandscapeLayoutHasTopBannerDefaultPreference() throws {
+        let size = CGSize(width: 1200, height: 800)
+        let layoutWithBanner = try #require(EditorWidgetLayoutBuilder.padLandscapeLayout(for: size, topReservedHeight: 72))
+        #expect(layoutWithBanner.preference.subtitleWidthFraction == 0.55)
+        #expect(abs(layoutWithBanner.preference.topHeightFraction - 0.43) < 0.001)
+    }
+
+    @Test func padLandscapeCornerHandleHitRegions() throws {
         let size = CGSize(width: 1200, height: 800)
         let layout = try #require(EditorWidgetLayoutBuilder.padLandscapeLayout(for: size))
 
-        #expect(EditorLayoutSplitHandleMetrics.thickness == 12)
-        #expect(layout.containsHorizontalHandleInteraction(at: layout.horizontalHandleCenter))
-        #expect(layout.containsHorizontalHandleInteraction(at: CGPoint(x: layout.horizontalHandleCenter.x + 5, y: layout.horizontalHandleCenter.y + 40)))
-        #expect(layout.containsHorizontalHandleInteraction(at: CGPoint(x: layout.horizontalHandleCenter.x + 7, y: layout.horizontalHandleCenter.y)) == false)
-        #expect(layout.containsVerticalHandleInteraction(at: layout.verticalHandleCenter))
-        #expect(layout.containsVerticalHandleInteraction(at: CGPoint(x: layout.verticalHandleCenter.x + 20, y: layout.verticalHandleCenter.y + 5)))
-        #expect(layout.containsVerticalHandleInteraction(at: CGPoint(x: layout.verticalHandleCenter.x, y: layout.verticalHandleCenter.y + 7)) == false)
+        #expect(layout.containsCornerHandleInteraction(at: CGPoint(x: layout.cornerHandleFrame.minX + 15, y: layout.cornerHandleFrame.minY + 15)))
+        #expect(layout.containsCornerHandleInteraction(at: CGPoint(x: layout.cornerHandleFrame.minX - 5, y: layout.cornerHandleFrame.minY)) == false)
+    }
+
+    @Test func padLandscapeHorizontalDragGeneratesClampedPreferenceWithinBounds() throws {
+        let size = CGSize(width: 1200, height: 800)
+        let layout = try #require(EditorWidgetLayoutBuilder.padLandscapeLayout(for: size))
+        let preference = layout.preference(forHorizontalHandleCenterX: -100)
+
+        #expect(preference.subtitleWidthFraction == 0.3)
+        #expect(preference.topHeightFraction == 0.43)
+    }
+
+    @Test func padLandscapeVerticalDragGeneratesClampedPreferenceWithinBounds() throws {
+        let size = CGSize(width: 1200, height: 800)
+        let layout = try #require(EditorWidgetLayoutBuilder.padLandscapeLayout(for: size))
+        let preference = layout.preference(forVerticalHandleCenterY: -100)
+
+        #expect(preference.subtitleWidthFraction == 0.56)
+        #expect(preference.topHeightFraction == 0.3)
     }
 
     @Test func padLandscapeLayoutClampsSavedPreferenceToMinimumPanelSizes() throws {
@@ -207,27 +217,9 @@ struct EditorWidgetLayoutTests {
 
         #expect(layout.videoWidth == 336)
         #expect(layout.segmentsHeight == 204)
-        #expect(layout.subtitleWidth == 852)
+        #expect(layout.subtitleWidth == 862)
         #expect(layout.topHeight == layout.maxTopHeight)
         #expect(layout.topHeight == 445)
-    }
-
-    @Test func padLandscapeHorizontalHandleDragGeneratesClampedPreferenceWithinBounds() throws {
-        let size = CGSize(width: 1200, height: 800)
-        let layout = try #require(EditorWidgetLayoutBuilder.padLandscapeLayout(for: size))
-        let preference = layout.preference(forHorizontalHandleCenterX: -100)
-
-        #expect(preference.subtitleWidthFraction == 0.3)
-        #expect(preference.topHeightFraction == 0.43)
-    }
-
-    @Test func padLandscapeVerticalHandleDragGeneratesClampedPreferenceWithinBounds() throws {
-        let size = CGSize(width: 1200, height: 800)
-        let layout = try #require(EditorWidgetLayoutBuilder.padLandscapeLayout(for: size))
-        let preference = layout.preference(forVerticalHandleCenterY: -100)
-
-        #expect(preference.subtitleWidthFraction == 0.56)
-        #expect(preference.topHeightFraction == 0.3)
     }
 
     @Test func largeAdaptiveTopBannerHeightIsCappedForTabletLandscape() {
@@ -255,23 +247,4 @@ struct EditorWidgetLayoutTests {
         #expect(metrics.trackHeight + metrics.globalCanvasHeight + metrics.trackpadHeight == 520)
     }
 
-    @Test func splitHandleVisualPolicyDefaultsToIdleGray() {
-        let state = EditorLayoutSplitHandleVisualPolicy.resolve(isActive: false)
-
-        #expect(state.fillRed == 0.36)
-        #expect(state.fillGreen == 0.38)
-        #expect(state.fillBlue == 0.41)
-        #expect(state.strokeOpacity == 0.22)
-        #expect(state.accessibilityValue == "idle")
-    }
-
-    @Test func splitHandleVisualPolicySwitchesToFluorescentPurpleWhenActive() {
-        let state = EditorLayoutSplitHandleVisualPolicy.resolve(isActive: true)
-
-        #expect(state.fillRed == 196.0 / 255.0)
-        #expect(state.fillGreen == 96.0 / 255.0)
-        #expect(state.fillBlue == 1.0)
-        #expect(state.strokeOpacity == 0.64)
-        #expect(state.accessibilityValue == "active")
-    }
 }

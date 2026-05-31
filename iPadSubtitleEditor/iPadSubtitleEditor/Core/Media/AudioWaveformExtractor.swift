@@ -45,12 +45,11 @@ enum AudioWaveformExtractor {
         }
 
         let points = max(1, Int(duration * Double(WaveformPeaks.pointsPerSecond)))
-        let samplesPerPoint = max(1, WaveformPeaks.sampleRate / WaveformPeaks.pointsPerSecond)
         var peaks = Array(repeating: Float(0), count: points)
         var sampleIndex = 0
 
         while reader.status == .reading, !Task.isCancelled, let sampleBuffer = output.copyNextSampleBuffer() {
-            appendPeaks(from: sampleBuffer, into: &peaks, sampleIndex: &sampleIndex, samplesPerPoint: samplesPerPoint)
+            appendPeaks(from: sampleBuffer, into: &peaks, sampleIndex: &sampleIndex)
         }
         if Task.isCancelled {
             reader.cancelReading()
@@ -76,28 +75,33 @@ enum AudioWaveformExtractor {
     private static func appendPeaks(
         from sampleBuffer: CMSampleBuffer,
         into peaks: inout [Float],
-        sampleIndex: inout Int,
-        samplesPerPoint: Int
+        sampleIndex: inout Int
     ) {
         guard let blockBuffer = CMSampleBufferGetDataBuffer(sampleBuffer) else { return }
-        let byteLength = CMBlockBufferGetDataLength(blockBuffer)
-        guard byteLength >= MemoryLayout<Int16>.size else { return }
+        var length = 0
+        var totalLength = 0
+        var dataPointer: UnsafeMutablePointer<CChar>? = nil
+
+        let status = CMBlockBufferGetDataPointer(
+            blockBuffer,
+            atOffset: 0,
+            lengthAtOffsetOut: &length,
+            totalLengthOut: &totalLength,
+            dataPointerOut: &dataPointer
+        )
+
+        guard status == noErr, let rawPointer = dataPointer, totalLength >= MemoryLayout<Int16>.size else { return }
         let channelCount = max(1, channelCount(for: sampleBuffer))
+        let resolvedSamplesPerPoint = Self.samplesPerPoint(sampleRate: sampleRate(for: sampleBuffer))
 
-        var data = Data(count: byteLength)
-        data.withUnsafeMutableBytes { buffer in
-            guard let baseAddress = buffer.baseAddress else { return }
-            _ = CMBlockBufferCopyDataBytes(blockBuffer, atOffset: 0, dataLength: byteLength, destination: baseAddress)
-        }
-
-        data.withUnsafeBytes { rawBuffer in
-            let samples = rawBuffer.bindMemory(to: Int16.self)
+        rawPointer.withMemoryRebound(to: Int16.self, capacity: totalLength / MemoryLayout<Int16>.size) { samples in
+            let bufferPointer = UnsafeBufferPointer(start: samples, count: totalLength / MemoryLayout<Int16>.size)
             appendLinearPCMSamples(
-                samples,
+                bufferPointer,
                 channelCount: channelCount,
                 into: &peaks,
                 sampleIndex: &sampleIndex,
-                samplesPerPoint: samplesPerPoint
+                samplesPerPoint: resolvedSamplesPerPoint
             )
         }
     }
@@ -113,6 +117,9 @@ enum AudioWaveformExtractor {
         let frameCount = samples.count / resolvedChannelCount
         guard frameCount > 0 else { return }
 
+        var currentPeakIndex = sampleIndex / samplesPerPoint
+        var framesInCurrentPoint = sampleIndex % samplesPerPoint
+
         for frameIndex in 0..<frameCount {
             let baseIndex = frameIndex * resolvedChannelCount
             var peakValue: Float = 0
@@ -123,11 +130,34 @@ enum AudioWaveformExtractor {
                     peakValue = max(peakValue, normalized)
                 }
             }
-            let peakIndex = sampleIndex / samplesPerPoint
-            guard peakIndex < peaks.count else { break }
-            peaks[peakIndex] = max(peaks[peakIndex], peakValue)
+
+            guard currentPeakIndex < peaks.count else { break }
+            peaks[currentPeakIndex] = max(peaks[currentPeakIndex], peakValue)
+
+            framesInCurrentPoint += 1
+            if framesInCurrentPoint >= samplesPerPoint {
+                framesInCurrentPoint = 0
+                currentPeakIndex += 1
+            }
             sampleIndex += 1
         }
+    }
+
+    static func samplesPerPoint(sampleRate: Double) -> Int {
+        let resolvedSampleRate = sampleRate.isFinite && sampleRate > 0
+            ? sampleRate
+            : Double(WaveformPeaks.sampleRate)
+        return max(1, Int((resolvedSampleRate / Double(WaveformPeaks.pointsPerSecond)).rounded()))
+    }
+
+    private static func sampleRate(for sampleBuffer: CMSampleBuffer) -> Double {
+        guard
+            let formatDescription = CMSampleBufferGetFormatDescription(sampleBuffer),
+            let streamDescription = CMAudioFormatDescriptionGetStreamBasicDescription(formatDescription)
+        else {
+            return Double(WaveformPeaks.sampleRate)
+        }
+        return streamDescription.pointee.mSampleRate
     }
 
     private static func channelCount(for sampleBuffer: CMSampleBuffer) -> Int {

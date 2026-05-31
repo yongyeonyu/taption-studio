@@ -3,7 +3,13 @@ import SwiftUI
 import UniformTypeIdentifiers
 
 struct SRTExportDocument: FileDocument {
-    static var readableContentTypes: [UTType] { [.plainText] }
+    static var readableContentTypes: [UTType] {
+        var result: [UTType] = [.plainText]
+        if let srtType = UTType(filenameExtension: "srt") {
+            result.append(srtType)
+        }
+        return result
+    }
 
     let content: String
 

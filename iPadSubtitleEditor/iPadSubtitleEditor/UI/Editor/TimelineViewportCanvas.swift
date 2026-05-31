@@ -203,6 +203,7 @@ struct TimelineViewportCanvas<Content: View>: View {
                         lineEndY: playheadLineEndY,
                         visualState: isPlayheadScrubbing ? .moving : playheadVisualState
                     )
+                    .zIndex(100)
                 }
             }
             .frame(width: proxy.size.width, height: proxy.size.height, alignment: .topLeading)

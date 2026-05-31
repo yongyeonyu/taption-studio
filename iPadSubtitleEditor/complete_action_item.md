@@ -17,6 +17,10 @@
   - 문서/Help/메뉴 규칙 및 로그 이벤트 업데이트 반영. `v1.2` 버전 규칙 이동 및 기준 확정 문구 반영.
 
 ## Ad hoc UX hotfixes
+- [x] HOTFIX-2026-05-31-03: Robust 98th percentile waveform amplitude normalization applied.
+  - 현재 이슈: global peak normalization 기반 표시 때문에 수밀리초짜리 찰나의 폭발적인 피크나 잡음이 하나라도 들어오면, 다른 주요 말소리 파형들이 극단적으로 낮게 압축되어 캔버스 파형이 거의 평평하고 희미하게 보이는 문제가 있었다.
+  - 이번 배치: 절대최댓값 기준 정규화 대신, 비무음 피크들의 98% 백분위수(98th percentile) 값을 스케일 팩터로 삼는 강건한 백분위 정규화 알고리즘을 `WaveformPeaks.normalize`에 전면 적용하였다. 이를 통해 과도한 일시적 노이즈 피크는 1.0으로 클램핑되고, 실제 음성 피크들은 찌그러짐 없이 풍부하고 뚜렷하게 가시화되도록 보완했다.
+  - 검증: `AudioWaveformExtractorTests` 및 전체 파형 분석 파이프라인 유닛 테스트 정상 통과.
 - [x] HOTFIX-2026-05-31-02: current local hotfix batch release checkpoint prepared and pushed.
   - 이번 배치: touch-widget completion/sensitivity, paired import recovery, voice retry suppression, split preview parity, undo/redo focus, subtitle boundary snapping, app icon refresh를 하나의 release checkpoint로 정리했다.
   - 검증: `Scripts/check_local_fixtures.sh`, `Scripts/validate_version.sh`, generic iOS app build, generic iOS `build-for-testing`, `git diff --check` 통과. Connected iPad install succeeded; launch retry was blocked by the locked physical device.

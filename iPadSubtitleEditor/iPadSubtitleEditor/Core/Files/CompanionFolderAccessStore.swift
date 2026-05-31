@@ -106,8 +106,23 @@ struct CompanionFolderAccessStore {
     }
 
     private func normalizedFolderURL(for url: URL) -> URL {
-        let candidate = url.hasDirectoryPath ? url : url.deletingLastPathComponent()
+        let standardizedURL = url.standardizedFileURL
+        let candidate = Self.isDirectoryURL(standardizedURL)
+            ? URL(fileURLWithPath: standardizedURL.path, isDirectory: true)
+            : standardizedURL.deletingLastPathComponent()
         return candidate.standardizedFileURL
+    }
+
+    private static func isDirectoryURL(_ url: URL) -> Bool {
+        if url.hasDirectoryPath {
+            return true
+        }
+        if (try? url.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true {
+            return true
+        }
+        var isDirectory: ObjCBool = false
+        return FileManager.default.fileExists(atPath: url.path, isDirectory: &isDirectory) &&
+            isDirectory.boolValue
     }
 
     private func storedURL(for entry: CompanionFolderAccessEntry) -> URL {
@@ -116,8 +131,19 @@ struct CompanionFolderAccessStore {
 
     private func makeBookmarkData(for url: URL) -> Data? {
         #if os(macOS)
-        (try? url.bookmarkData(
-            options: [.withSecurityScope, .securityScopeAllowOnlyReadAccess],
+        let primaryOptions: URL.BookmarkCreationOptions = [.withSecurityScope, .securityScopeAllowOnlyReadAccess]
+        let secondaryOptions: URL.BookmarkCreationOptions = [.withSecurityScope]
+        #else
+        let primaryOptions: URL.BookmarkCreationOptions = []
+        let secondaryOptions: URL.BookmarkCreationOptions = []
+        #endif
+
+        return (try? url.bookmarkData(
+            options: primaryOptions,
+            includingResourceValuesForKeys: nil,
+            relativeTo: nil
+        )) ?? (try? url.bookmarkData(
+            options: secondaryOptions,
             includingResourceValuesForKeys: nil,
             relativeTo: nil
         )) ?? (try? url.bookmarkData(
@@ -125,13 +151,6 @@ struct CompanionFolderAccessStore {
             includingResourceValuesForKeys: nil,
             relativeTo: nil
         ))
-        #else
-        try? url.bookmarkData(
-            options: [.minimalBookmark],
-            includingResourceValuesForKeys: nil,
-            relativeTo: nil
-        )
-        #endif
     }
 
     private func resolveBookmark(for entry: CompanionFolderAccessEntry) -> ResolvedBookmark? {
@@ -158,8 +177,8 @@ private struct ResolvedBookmark {
 
 private let bookmarkResolutionOptions: URL.BookmarkResolutionOptions = {
     #if os(macOS)
-    [.withoutUI, .withSecurityScope]
+    return [.withoutUI, .withSecurityScope]
     #else
-    [.withoutUI]
+    return [.withoutUI]
     #endif
 }()

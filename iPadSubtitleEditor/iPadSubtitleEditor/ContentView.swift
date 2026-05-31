@@ -189,7 +189,7 @@ struct ContentView: View {
                 isPlaying: model.isPlaying,
                 isSelectedSubtitleLoopPlaybackActive: model.isSelectedSubtitleLoopPlaybackActive,
                 activeSubtitleText: model.activeSubtitleText,
-                onOpenFiles: { model.isFilePickerPresented = true },
+                onOpenFiles: { model.presentFilePicker() },
                 onOpenVideo: { isPhotoVideoPickerPresented = true },
                 onOpenRecentProject: { entry in
                     model.openRecentProject(entry)
@@ -246,16 +246,16 @@ struct ContentView: View {
             .fileExporter(
                 isPresented: $model.isSRTExportPresented,
                 document: model.srtExportDocument,
-                contentType: .plainText,
+                contentType: UTType(filenameExtension: "srt") ?? .plainText,
                 defaultFilename: model.srtExportFilename
             ) { result in
                 model.handleSRTExportCompletion(result)
             }
             .fileImporter(
-                isPresented: model.previewMode ? .constant(false) : $model.isFilePickerPresented,
-                allowedContentTypes: model.openFileTypes,
-                allowsMultipleSelection: true,
-                onCompletion: model.handleImportResult
+                isPresented: model.previewMode ? .constant(false) : $model.isImportPickerPresented,
+                allowedContentTypes: model.importPickerAllowedContentTypes,
+                allowsMultipleSelection: model.importPickerAllowsMultipleSelection,
+                onCompletion: model.handleImportPickerResult
             )
             .photosPicker(
                 isPresented: model.previewMode ? .constant(false) : $isPhotoVideoPickerPresented,

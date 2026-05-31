@@ -4,103 +4,107 @@ struct EditorLayoutSplitHandleLayer: View {
     let layout: EditorPadLandscapeLayout
     let onPreferenceChanged: (EditorWidgetLayoutPreference) -> Void
 
-    @State private var verticalDragOriginY: CGFloat?
-    @State private var isVerticalHandleActive = false
+    @State private var dragStartSubtitleWidth: CGFloat?
+    @State private var dragStartTopHeight: CGFloat?
+    @State private var isDragActive = false
 
     var body: some View {
         ZStack(alignment: .topLeading) {
-            verticalHandleView
+            cornerHandleView
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
     }
 
-    private var verticalHandleView: some View {
-        let visualState = EditorLayoutSplitHandleVisualPolicy.resolve(isActive: isVerticalHandleActive)
-        return RoundedRectangle(cornerRadius: 4)
-            .fill(visualState.fillColor)
-            .frame(
-                width: EditorLayoutSplitHandleMetrics.horizontalHandleLength,
-                height: EditorLayoutSplitHandleMetrics.thickness
-            )
-            .overlay(
-                RoundedRectangle(cornerRadius: 4)
-                    .stroke(visualState.strokeColor, lineWidth: 1)
-            )
-            .shadow(color: Color.black.opacity(0.32), radius: 6, x: 0, y: 2)
-            .contentShape(Rectangle())
+    private var cornerHandleView: some View {
+        let videoPlayerMinX = layout.topHorizontalInset + layout.subtitleWidth + layout.splitHandleReservedWidth
+        let videoPlayerMaxY = layout.topHeight
+
+        return LShapeHandle(isActive: isDragActive)
+            .shadow(color: Color.black.opacity(0.48), radius: 5, x: -1, y: 1)
             .offset(
-                x: layout.verticalHandleFrame.minX,
-                y: layout.verticalHandleFrame.minY
+                x: videoPlayerMinX,
+                y: videoPlayerMaxY - 30
             )
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(AppUIStrings.editorLayoutVerticalResizeHandleTitle)
-            .accessibilityHint(AppUIStrings.editorLayoutVerticalResizeHandleHint)
-            .accessibilityValue(visualState.accessibilityValue)
-            .accessibilityIdentifier("handle.editor_layout.vertical")
-            .gesture(verticalHandleGesture)
+            .accessibilityHint("Drag the bottom-left corner to resize subtitle and video panels simultaneously")
+            .accessibilityIdentifier("handle.editor_layout.corner")
+            .simultaneousGesture(
+                TapGesture(count: 2)
+                    .onEnded {
+                        let defaultPreference = EditorWidgetLayoutPreference(
+                            subtitleWidthFraction: layout.hasTopBanner ? 0.55 : 0.56,
+                            topHeightFraction: 0.43
+                        )
+                        onPreferenceChanged(defaultPreference)
+                    }
+            )
+            .gesture(cornerDragGesture)
     }
 
-    private var verticalHandleGesture: some Gesture {
-        DragGesture(minimumDistance: 0)
+    private var cornerDragGesture: some Gesture {
+        DragGesture(minimumDistance: 3)
             .onChanged { value in
-                if !isVerticalHandleActive {
+                if !isDragActive {
                     var transaction = Transaction(animation: nil)
                     transaction.disablesAnimations = true
                     withTransaction(transaction) {
-                        isVerticalHandleActive = true
+                        isDragActive = true
                     }
                 }
-                if verticalDragOriginY == nil {
-                    verticalDragOriginY = layout.verticalHandleCenter.y
+                if dragStartSubtitleWidth == nil {
+                    dragStartSubtitleWidth = layout.subtitleWidth
                 }
-                let originY = verticalDragOriginY ?? layout.verticalHandleCenter.y
-                let targetY = originY + value.translation.height
-                onPreferenceChanged(layout.preference(forVerticalHandleCenterY: targetY))
+                if dragStartTopHeight == nil {
+                    dragStartTopHeight = layout.topHeight
+                }
+
+                let initialWidth = dragStartSubtitleWidth ?? layout.subtitleWidth
+                let initialHeight = dragStartTopHeight ?? layout.topHeight
+
+                let targetWidth = initialWidth + value.translation.width
+                let targetHeight = initialHeight + value.translation.height
+
+                let clampedWidth = min(max(targetWidth, layout.minSubtitleWidth), layout.maxSubtitleWidth)
+                let clampedHeight = min(max(targetHeight, layout.minTopHeight), layout.maxTopHeight)
+
+                let preference = EditorWidgetLayoutPreference(
+                    subtitleWidthFraction: Double(clampedWidth / max(1, layout.topContentWidth)),
+                    topHeightFraction: Double(clampedHeight / max(1, layout.canvasSize.height))
+                )
+                onPreferenceChanged(preference)
             }
             .onEnded { _ in
                 var transaction = Transaction(animation: nil)
                 transaction.disablesAnimations = true
                 withTransaction(transaction) {
-                    isVerticalHandleActive = false
+                    isDragActive = false
                 }
-                verticalDragOriginY = nil
+                dragStartSubtitleWidth = nil
+                dragStartTopHeight = nil
             }
     }
 }
 
-struct EditorLayoutSplitHandleVisualState: Equatable {
-    let fillRed: Double
-    let fillGreen: Double
-    let fillBlue: Double
-    let strokeOpacity: Double
-    let accessibilityValue: String
+struct LShapeHandle: View {
+    let isActive: Bool
 
-    var fillColor: Color {
-        Color(red: fillRed, green: fillGreen, blue: fillBlue)
-    }
-
-    var strokeColor: Color {
-        Color.white.opacity(strokeOpacity)
-    }
-}
-
-enum EditorLayoutSplitHandleVisualPolicy {
-    static func resolve(isActive: Bool) -> EditorLayoutSplitHandleVisualState {
-        if isActive {
-            return EditorLayoutSplitHandleVisualState(
-                fillRed: 196.0 / 255.0,
-                fillGreen: 96.0 / 255.0,
-                fillBlue: 1.0,
-                strokeOpacity: 0.64,
-                accessibilityValue: "active"
-            )
+    var body: some View {
+        Path { path in
+            // Start at top of the 'ㄴ' (local y=6, x=6)
+            path.move(to: CGPoint(x: 6, y: 6))
+            // Line down to bottom-left corner (local y=24, x=6)
+            path.addLine(to: CGPoint(x: 6, y: 24))
+            // Line right to bottom of the 'ㄴ' (local y=24, x=24)
+            path.addLine(to: CGPoint(x: 24, y: 24))
         }
-        return EditorLayoutSplitHandleVisualState(
-            fillRed: 0.36,
-            fillGreen: 0.38,
-            fillBlue: 0.41,
-            strokeOpacity: 0.22,
-            accessibilityValue: "idle"
+        .stroke(
+            isActive ? Color(red: 0, green: 200/255, blue: 1.0) : Color.white.opacity(0.85),
+            style: StrokeStyle(lineWidth: 4, lineCap: .round, lineJoin: .round)
+        )
+        .frame(width: 30, height: 30)
+        .background(
+            Color.black.opacity(0.01) // Invisible background to ensure a reliable touch target inside the 30x30 frame
         )
     }
 }

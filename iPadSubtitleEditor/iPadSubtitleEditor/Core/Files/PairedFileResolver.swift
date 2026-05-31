@@ -2,6 +2,11 @@ import Foundation
 import UniformTypeIdentifiers
 
 enum PairedFileResolver {
+    struct ExpandedImportResolution {
+        let urls: [URL]
+        let accessBridgeURLByFileKey: [String: URL]
+    }
+
     nonisolated private static let desktopMediaExtensionPriority = [
         "mp4", "mov", "m4v", "avi", "mkv"
     ]
@@ -40,21 +45,43 @@ enum PairedFileResolver {
         fileManager: FileManager = .default,
         startsSecurityScopedAccess: Bool = true
     ) -> [URL] {
+        expandedImportResolution(
+            for: urls,
+            fileManager: fileManager,
+            startsSecurityScopedAccess: startsSecurityScopedAccess
+        ).urls
+    }
+
+    nonisolated static func expandedImportResolution(
+        for urls: [URL],
+        fileManager: FileManager = .default,
+        startsSecurityScopedAccess: Bool = true
+    ) -> ExpandedImportResolution {
         var resolved: [URL] = []
         var seen: Set<String> = []
+        var accessBridgeURLByFileKey: [String: URL] = [:]
 
         for url in urls {
             let accessedURLs = startsSecurityScopedAccess
                 ? startSecurityScopedAccess(for: securityScopeCandidates(for: [url]))
                 : []
-            append(url, to: &resolved, seen: &seen)
+            append(url, bridgeURL: url, to: &resolved, seen: &seen, accessBridgeURLByFileKey: &accessBridgeURLByFileKey)
             if let companion = companionURL(for: url, fileManager: fileManager) {
-                append(companion, to: &resolved, seen: &seen)
+                append(
+                    companion,
+                    bridgeURL: url,
+                    to: &resolved,
+                    seen: &seen,
+                    accessBridgeURLByFileKey: &accessBridgeURLByFileKey
+                )
             }
             stopSecurityScopedAccess(for: accessedURLs)
         }
 
-        return resolved
+        return ExpandedImportResolution(
+            urls: resolved,
+            accessBridgeURLByFileKey: accessBridgeURLByFileKey
+        )
     }
 
     nonisolated static func securityScopeCandidates(for urls: [URL]) -> [URL] {
@@ -73,6 +100,30 @@ enum PairedFileResolver {
         let key = normalizedKey(for: url)
         guard seen.insert(key).inserted else { return }
         resolved.append(url)
+    }
+
+    nonisolated private static func append(
+        _ url: URL,
+        bridgeURL: URL,
+        to resolved: inout [URL],
+        seen: inout Set<String>,
+        accessBridgeURLByFileKey: inout [String: URL]
+    ) {
+        let key = normalizedKey(for: url)
+        let inserted = seen.insert(key).inserted
+        if inserted {
+            resolved.append(url)
+        }
+
+        let existingBridgeURL = accessBridgeURLByFileKey[key]
+        let prefersSelfBridge = normalizedKey(for: url) == normalizedKey(for: bridgeURL)
+        if existingBridgeURL == nil || prefersSelfBridge {
+            accessBridgeURLByFileKey[key] = bridgeURL
+        }
+    }
+
+    nonisolated static func normalizedFileKey(for url: URL) -> String {
+        normalizedKey(for: url)
     }
 
     nonisolated private static func startSecurityScopedAccess(for urls: [URL]) -> [URL] {
@@ -146,6 +197,7 @@ enum PairedFileResolver {
         let parent = url.deletingLastPathComponent()
         let candidates = directoryContents(
             at: parent,
+            accessibleFrom: url,
             fileManager: fileManager
         )
 
@@ -218,7 +270,11 @@ enum PairedFileResolver {
             for candidateExtension in extensionCandidates(for: pathExtension) {
                 let candidate = stem.appendingPathExtension(candidateExtension)
                 guard normalizedKey(for: candidate) != normalizedKey(for: url) else { continue }
-                if let existingCandidate = existingResolvedURL(at: candidate, fileManager: fileManager),
+                if let existingCandidate = existingResolvedURL(
+                    at: candidate,
+                    accessibleFrom: url,
+                    fileManager: fileManager
+                ),
                    isSupported(existingCandidate) {
                     return existingCandidate
                 }
@@ -233,15 +289,18 @@ enum PairedFileResolver {
         fileManager: FileManager,
         isSupported: (URL) -> Bool
     ) -> URL? {
-        let canonicalStem = normalizedCompanionStem(for: url)
-        let baseName = normalizedBaseName(for: url)
+        let canonicalStem = originalCompanionStem(for: url)
+        let normalizedStem = normalizedCompanionStem(for: url)
+        let stems = canonicalStem == normalizedStem ? [canonicalStem] : [canonicalStem, normalizedStem]
+        let baseName = originalBaseName(for: url)
         guard !canonicalStem.isEmpty, canonicalStem != baseName else { return nil }
         return firstExistingSibling(
             in: url.deletingLastPathComponent(),
-            stems: [canonicalStem],
+            stems: stems,
             extensions: extensions,
             fileManager: fileManager,
             isSupported: isSupported,
+            accessibleFrom: url,
             excluding: url
         )
     }
@@ -252,14 +311,19 @@ enum PairedFileResolver {
         fileManager: FileManager,
         isSupported: (URL) -> Bool
     ) -> URL? {
-        let baseName = normalizedBaseName(for: url)
+        let baseName = originalBaseName(for: url)
+        let normalizedBase = normalizedBaseName(for: url)
         guard !baseName.isEmpty else { return nil }
+        let stems = baseName == normalizedBase
+            ? decoratedCompanionStemCandidates(for: baseName)
+            : decoratedCompanionStemCandidates(for: baseName) + decoratedCompanionStemCandidates(for: normalizedBase)
         return firstExistingSibling(
             in: url.deletingLastPathComponent(),
-            stems: decoratedCompanionStemCandidates(for: baseName),
+            stems: stems,
             extensions: extensions,
             fileManager: fileManager,
             isSupported: isSupported,
+            accessibleFrom: url,
             excluding: url
         )
     }
@@ -270,6 +334,7 @@ enum PairedFileResolver {
         extensions: [String],
         fileManager: FileManager,
         isSupported: (URL) -> Bool,
+        accessibleFrom selectedURL: URL,
         excluding excludedURL: URL
     ) -> URL? {
         for stem in stems {
@@ -279,7 +344,11 @@ enum PairedFileResolver {
                         .appendingPathComponent(stem, isDirectory: false)
                         .appendingPathExtension(candidateExtension)
                     guard normalizedKey(for: candidate) != normalizedKey(for: excludedURL) else { continue }
-                    if let existingCandidate = existingResolvedURL(at: candidate, fileManager: fileManager),
+                    if let existingCandidate = existingResolvedURL(
+                        at: candidate,
+                        accessibleFrom: selectedURL,
+                        fileManager: fileManager
+                    ),
                        isSupported(existingCandidate) {
                         return existingCandidate
                     }
@@ -431,6 +500,11 @@ enum PairedFileResolver {
             .lowercased()
     }
 
+    nonisolated private static func originalBaseName(for url: URL) -> String {
+        decodedPathComponent(url.deletingPathExtension().lastPathComponent)
+            .precomposedStringWithCanonicalMapping
+    }
+
     nonisolated private static func normalizedCompanionStem(for url: URL) -> String {
         var stem = normalizedBaseName(for: url)
         var removedDecoratedSuffix = false
@@ -448,6 +522,31 @@ enum PairedFileResolver {
         for pathExtension in embeddedExtensionTokens {
             let suffix = ".\(pathExtension)"
             if stem.hasSuffix(suffix) {
+                stem.removeLast(suffix.count)
+                break
+            }
+        }
+
+        return stem
+    }
+
+    nonisolated private static func originalCompanionStem(for url: URL) -> String {
+        var stem = originalBaseName(for: url)
+        var removedDecoratedSuffix = false
+
+        while let separatorIndex = stem.lastIndex(of: "_") {
+            let suffix = String(stem[stem.index(after: separatorIndex)...]).lowercased()
+            if companionSuffixTokens.contains(suffix) || (removedDecoratedSuffix && suffix.allSatisfy(\.isNumber)) {
+                stem = String(stem[..<separatorIndex])
+                removedDecoratedSuffix = true
+                continue
+            }
+            break
+        }
+
+        for pathExtension in embeddedExtensionTokens {
+            let suffix = ".\(pathExtension)"
+            if stem.lowercased().hasSuffix(suffix) {
                 stem.removeLast(suffix.count)
                 break
             }
@@ -476,6 +575,7 @@ enum PairedFileResolver {
 
     nonisolated private static func directoryContents(
         at url: URL,
+        accessibleFrom selectedURL: URL? = nil,
         fileManager: FileManager
     ) -> [URL] {
         if let contents = try? fileManager.contentsOfDirectory(
@@ -499,12 +599,55 @@ enum PairedFileResolver {
                 options: [.skipsHiddenFiles]
             )) ?? []
         }
+        if !coordinatedContents.isEmpty {
+            return coordinatedContents
+        }
+
+        guard let selectedURL else {
+            return coordinatedContents
+        }
+
+        NSFileCoordinator(filePresenter: nil).coordinate(
+            readingItemAt: selectedURL,
+            options: [],
+            error: &coordinationError
+        ) { coordinatedSelectedURL in
+            let coordinatedParent = coordinatedSelectedURL.deletingLastPathComponent()
+            coordinatedContents = (try? FileManager.default.contentsOfDirectory(
+                at: coordinatedParent,
+                includingPropertiesForKeys: nil,
+                options: [.skipsHiddenFiles]
+            )) ?? (try? fileManager.contentsOfDirectory(
+                at: coordinatedParent,
+                includingPropertiesForKeys: nil,
+                options: [.skipsHiddenFiles]
+            )) ?? []
+        }
         return coordinatedContents
     }
 
-    nonisolated private static func existingResolvedURL(at url: URL, fileManager: FileManager) -> URL? {
-        if fileManager.fileExists(atPath: url.path) {
+    nonisolated private static func existingResolvedURL(
+        at url: URL,
+        accessibleFrom selectedURL: URL? = nil,
+        fileManager: FileManager
+    ) -> URL? {
+        if isReachableFile(at: url, fileManager: fileManager) {
             return url
+        }
+        let path = url.path
+        let decomposed = path.decomposedStringWithCanonicalMapping
+        if decomposed != path {
+            let decomposedURL = URL(fileURLWithPath: decomposed)
+            if isReachableFile(at: decomposedURL, fileManager: fileManager) {
+                return decomposedURL
+            }
+        }
+        let precomposed = path.precomposedStringWithCanonicalMapping
+        if precomposed != path {
+            let precomposedURL = URL(fileURLWithPath: precomposed)
+            if isReachableFile(at: precomposedURL, fileManager: fileManager) {
+                return precomposedURL
+            }
         }
 
         var resolvedURL: URL?
@@ -514,10 +657,69 @@ enum PairedFileResolver {
             options: [],
             error: &coordinationError
         ) { coordinatedURL in
-            if fileManager.fileExists(atPath: coordinatedURL.path) {
+            if isReachableFile(at: coordinatedURL, fileManager: fileManager) {
                 resolvedURL = coordinatedURL
+            } else {
+                let coordPath = coordinatedURL.path
+                let coordDecomposed = coordPath.decomposedStringWithCanonicalMapping
+                if coordDecomposed != coordPath,
+                   let decomposedURL = existingReachableURL(
+                       atPath: coordDecomposed,
+                       fileManager: fileManager
+                   ) {
+                    resolvedURL = decomposedURL
+                } else {
+                    let coordPrecomposed = coordPath.precomposedStringWithCanonicalMapping
+                    if coordPrecomposed != coordPath,
+                       let precomposedURL = existingReachableURL(
+                           atPath: coordPrecomposed,
+                           fileManager: fileManager
+                       ) {
+                        resolvedURL = precomposedURL
+                    }
+                }
+            }
+        }
+        if let resolvedURL {
+            return resolvedURL
+        }
+
+        guard let selectedURL else {
+            return nil
+        }
+
+        NSFileCoordinator(filePresenter: nil).coordinate(
+            readingItemAt: selectedURL,
+            options: [],
+            error: &coordinationError
+        ) { coordinatedSelectedURL in
+            let coordinatedCandidate = coordinatedSelectedURL
+                .deletingLastPathComponent()
+                .appendingPathComponent(url.lastPathComponent, isDirectory: false)
+            if isReachableFile(at: coordinatedCandidate, fileManager: FileManager.default) {
+                resolvedURL = coordinatedCandidate
+            } else if isReachableFile(at: coordinatedCandidate, fileManager: fileManager) {
+                resolvedURL = coordinatedCandidate
             }
         }
         return resolvedURL
+    }
+
+    nonisolated private static func existingReachableURL(
+        atPath path: String,
+        fileManager: FileManager
+    ) -> URL? {
+        let url = URL(fileURLWithPath: path)
+        return isReachableFile(at: url, fileManager: fileManager) ? url : nil
+    }
+
+    nonisolated private static func isReachableFile(at url: URL, fileManager: FileManager) -> Bool {
+        if fileManager.fileExists(atPath: url.path) {
+            return true
+        }
+        if (try? url.checkResourceIsReachable()) == true {
+            return true
+        }
+        return (try? url.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile) == true
     }
 }

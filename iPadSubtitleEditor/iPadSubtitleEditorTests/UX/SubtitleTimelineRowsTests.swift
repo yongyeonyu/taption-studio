@@ -135,6 +135,17 @@ struct SubtitleTimelineRowsTests {
         #expect(overlapping == Set([first.id, second.id]))
     }
 
+    @Test func quantizationOverlapCorrectionKeepsFrameAlignedOneFrameOverlapRed() {
+        let first = SubtitleSegment(index: 1, start: 0.0, end: FrameClockSync.time(for: 31, fps: 30), text: "First")
+        let second = SubtitleSegment(index: 2, start: FrameClockSync.time(for: 30, fps: 30), end: 2.0, text: "Second")
+
+        let corrected = SubtitleTimelineRows.correctingQuantizationOverlaps(for: [first, second], fps: 30)
+        let overlapping = SubtitleTimelineRows.overlappingSegmentIDs(for: corrected, fps: 30)
+
+        #expect(corrected[0] == first)
+        #expect(overlapping == Set([first.id, second.id]))
+    }
+
     @Test func subtitleSplitPreviewCutsSegmentBeforePopupCommit() {
         let segment = SubtitleSegment(index: 1, start: 1.0, end: 3.0, text: "Hello there world")
         let previewRightID = UUID()

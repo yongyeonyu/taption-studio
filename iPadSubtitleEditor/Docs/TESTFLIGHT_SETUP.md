@@ -14,7 +14,7 @@
 ## 현재 앱 설정
 - Bundle ID: `com.soseolgayumossi.iPadSubtitleEditor`
 - Display Name: `Taption`
-- Version: `00.00.01`
+- Version: `00.00.02`
 - Build: `1`
 - Minimum OS: `iOS/iPadOS 18.0`
 - iPad: 가로 고정, full screen 요구

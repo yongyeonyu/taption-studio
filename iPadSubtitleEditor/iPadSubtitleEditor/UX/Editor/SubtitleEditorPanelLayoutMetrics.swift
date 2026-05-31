@@ -7,15 +7,15 @@ enum SubtitleEditorPanelLayoutMetrics {
     static let scrollbarHitWidth: CGFloat = 28 + EditorLayoutSplitHandleMetrics.thickness
     static let scrollbarMinimumThumbHeight: CGFloat = 24
     static let scrollbarTrailingInset: CGFloat = 1
-    // Keep the thumb visible, but do not reserve the full drag hit region inside row content.
-    static let scrollbarClearanceFromRows: CGFloat = alwaysVisibleScrollbarWidth + scrollbarTrailingInset
+    // Keep the thumb visible, and maintain exactly a 3px visual margin between row content and visible scrollbar.
+    static let scrollbarClearanceFromRows: CGFloat = alwaysVisibleScrollbarWidth + scrollbarTrailingInset + 3
     static let scrollbarThumbHex = "#00C8FF"
     static let scrollbarTrackOpacity: CGFloat = 0.96
     // Keep the expanded editor fully visible; do not push the time tags
     // outside the panel's clipping bounds.
-    static let rowContentLeadingPadding: CGFloat = 0
-    static let rowContentTrailingPadding: CGFloat = 0
-    static let timeTagColumnWidth: CGFloat = 76
+    static let rowContentLeadingPadding: CGFloat = 4
+    static let rowContentTrailingPadding: CGFloat = 1
+    static let timeTagColumnWidth: CGFloat = 110
     static let selectionSafeHorizontalInset: CGFloat = 0
     static let selectionSafeVerticalInset: CGFloat = 3
     static let singleLineRowHeight: CGFloat = 32

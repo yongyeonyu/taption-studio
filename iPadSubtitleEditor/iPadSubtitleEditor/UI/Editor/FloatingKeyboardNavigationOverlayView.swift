@@ -12,10 +12,17 @@ struct FloatingKeyboardNavigationOverlayView: View {
     let onMoveRight: () -> Void
 
     @State private var dragOrigin: CGPoint?
+    @State private var localCenter: CGPoint = .zero
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
 
     var body: some View {
         ZStack {
+            // Invisible background to catch drags from empty space
+            Circle()
+                .fill(Color.black.opacity(0.001))
+                .frame(width: overlaySize.width, height: overlaySize.height)
+                .gesture(dragGesture)
+
             button(
                 systemName: "arrow.up",
                 accessibilityIdentifier: "button.keyboard_navigation.up",
@@ -64,44 +71,56 @@ struct FloatingKeyboardNavigationOverlayView: View {
                         .font(.system(size: 22, weight: .medium))
                         .foregroundStyle(centerIconColor)
                 )
-                .gesture(
-                    DragGesture(minimumDistance: 0)
-                        .onChanged { value in
-                            if dragOrigin == nil {
-                                dragOrigin = center
-                            }
-                            guard let dragOrigin else { return }
-                            let target = clampCenter(
-                                CGPoint(
-                                    x: dragOrigin.x + value.translation.width,
-                                    y: dragOrigin.y + value.translation.height
-                                )
-                            )
-                            guard
-                                abs(center.x - target.x) >= KeyboardNavigationOverlayPolicy.dragUpdateMinimumDelta
-                                    || abs(center.y - target.y) >= KeyboardNavigationOverlayPolicy.dragUpdateMinimumDelta
-                            else {
-                                return
-                            }
-                            var transaction = Transaction(animation: nil)
-                            transaction.disablesAnimations = true
-                            withTransaction(transaction) {
-                                center = target
-                            }
-                        }
-                        .onEnded { _ in
-                            dragOrigin = nil
-                        }
-                )
+                .gesture(dragGesture)
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel(AppUIStrings.keyboardNavigationMoveHandleTitle)
                 .accessibilityIdentifier("handle.keyboard_navigation.move")
                 .position(x: overlaySize.width / 2, y: overlaySize.height / 2)
         }
         .frame(width: overlaySize.width, height: overlaySize.height)
+        .position(localCenter)
+        .onAppear {
+            localCenter = center
+        }
+        .onChange(of: center) { _, newValue in
+            if dragOrigin == nil {
+                localCenter = newValue
+            }
+        }
         .accessibilityElement(children: .contain)
         .accessibilityLabel(AppUIStrings.keyboardNavigationPanelTitle)
         .accessibilityIdentifier("panel.keyboard_navigation")
+    }
+
+    private var dragGesture: some Gesture {
+        DragGesture(minimumDistance: 0, coordinateSpace: .global)
+            .onChanged { value in
+                if dragOrigin == nil {
+                    dragOrigin = localCenter
+                }
+                guard let dragOrigin else { return }
+                let target = clampCenter(
+                    CGPoint(
+                        x: dragOrigin.x + value.translation.width,
+                        y: dragOrigin.y + value.translation.height
+                    )
+                )
+                guard
+                    abs(localCenter.x - target.x) >= KeyboardNavigationOverlayPolicy.dragUpdateMinimumDelta
+                        || abs(localCenter.y - target.y) >= KeyboardNavigationOverlayPolicy.dragUpdateMinimumDelta
+                else {
+                    return
+                }
+                var transaction = Transaction(animation: nil)
+                transaction.disablesAnimations = true
+                withTransaction(transaction) {
+                    localCenter = target
+                }
+            }
+            .onEnded { _ in
+                dragOrigin = nil
+                center = localCenter
+            }
     }
 
     private var overlaySize: CGSize {

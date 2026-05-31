@@ -26,9 +26,9 @@
 ## 현재 작업 스냅샷
 - 기준 날짜: `2026-05-31`
 - 현재 브랜치: `pr-upstream-upgrade`
-- 마지막 기능 체크포인트: `4e2c9db` `Release v00.00.01 UX hotfix batch`
-- 현재 워크트리: release checkpoint commit 완료, untracked `build/` 산출물은 커밋 제외
-- 의미: 최근 UX hotfix 배치는 로컬 체크포인트로 정리됐고 `origin/pr-upstream-upgrade` push 대상이다.
+- 마지막 기능 체크포인트: `Release v00.00.02 hotfix batch`
+- 현재 워크트리: v00.00.02 release checkpoint 기준, untracked `build/` 산출물은 커밋 제외
+- 의미: 최근 UX hotfix와 paired-import 권한 복구 배치가 `origin/pr-upstream-upgrade` 기준 릴리즈 체크포인트다.
 
 ## 현재 로컬 hotfix 배치
 - 터치위젯 드래그 종료 시 플레이헤드가 튀지 않도록 마지막 drag frame 유지
@@ -39,6 +39,7 @@
 - 영상/자막 세트 import 복구
   - `PairedFileResolver.swift` 한글 파일명 / percent-encoding / `/var` vs `/private/var` 정규화
   - decorated subtitle companion 탐색 시 `_자막입힘` / `_자막소스` 같은 파생 영상보다 plain canonical MP4를 우선
+  - iOS가 sibling SRT 권한을 막으면 containing folder 권한을 요청해 세트 로드를 완료
 - 음성 인식 성공 후 늦게 도착한 실패 이벤트가 `retry`를 덮지 못하도록 수정
 - 자막 경계 드래그 시 플레이헤드 magnet / stop 후보 추가
 - split subtitle popup 미리보기를 실제 세그먼트 렌더링 경로와 정렬
@@ -83,7 +84,7 @@
   - split preview / boundary snap: `SubtitleTimelineRowsTests` 67 통과
   - undo/redo focus: `ContentViewModelTests` + `SubtitleEditHistoryFocusResolverTests` 150 통과
 - 연결된 iPad install / launch는 `2026-05-31` edge-drag verification 배치까지 다시 확인됨
-- `2026-05-31` touch-widget playhead jump hotfix는 simulator 없이 generic iOS app build, generic iOS test build, local fixture/version checks로 다시 확인했다.
+- `2026-05-31` v00.00.02 release hotfix는 simulator 없이 generic iOS app build, generic iOS test build, version checks로 확인한다.
 - release 직전 연결된 iPad 재설치는 성공했지만, launch 재확인은 기기 잠금 상태 때문에 `RequestDenied / Locked`로 막혔다.
 - 연결된 iPad에서 `TimelineViewportStateTests`만 직접 돌리는 경로는 현재 `com.soseolgayumossi.iPadSubtitleEditorUITests.xctrunner` provisioning 부재 때문에 스킴 단계에서 막힌다.
 - `iPadSubtitleEditorTests` 타깃 단독 build는 현재 기존 `unable to resolve Swift module dependency to a compatible module: 'iPadSubtitleEditor'` 오류로 여전히 막힌다.

@@ -58,4 +58,21 @@ struct CompanionFolderAccessStoreTests {
 
         #expect(resolved.url.standardizedFileURL.path == folder.standardizedFileURL.path)
     }
+
+    @Test func recordFolderKeepsSelectedDirectoryWhenURLLacksDirectoryHint() throws {
+        let suiteName = "CompanionFolderAccessStoreTests.\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suiteName))
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+        let store = CompanionFolderAccessStore(defaults: defaults)
+
+        let root = FileManager.default.temporaryDirectory
+            .appending(path: UUID().uuidString, directoryHint: .isDirectory)
+        let folder = root.appending(path: "SelectedFolder", directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+
+        let folderWithoutDirectoryHint = URL(fileURLWithPath: folder.path, isDirectory: false)
+        let recorded = try #require(store.recordFolder(url: folderWithoutDirectoryHint).first)
+
+        #expect(recorded.path == folder.standardizedFileURL.path)
+    }
 }

@@ -295,9 +295,7 @@ struct EditorChromePalette {
     }
 
     var gapStroke: Color {
-        isWhiteModeEnabled
-            ? Color(red: 0.640, green: 0.674, blue: 0.742)
-            : Color.white.opacity(0.16)
+        Color.black
     }
 
     var inactiveSegmentFill: Color {

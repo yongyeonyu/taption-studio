@@ -85,7 +85,7 @@ enum KeyboardNavigationOverlayPolicy {
         let minX = halfWidth + edgePadding
         let maxX = max(minX, containerSize.width - halfWidth - edgePadding)
         let minY = halfHeight + topPadding
-        let maxY = max(minY, containerSize.height - keyboardHeight - halfHeight - bottomPadding)
+        let maxY = max(minY, containerSize.height - halfHeight - bottomPadding)
         return CGPoint(
             x: min(max(center.x, minX), maxX),
             y: min(max(center.y, minY), maxY)

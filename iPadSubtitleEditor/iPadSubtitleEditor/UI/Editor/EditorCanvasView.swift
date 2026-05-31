@@ -364,15 +364,58 @@ struct EditorCanvasView: View {
         return nil
     }
 
-    private func subtitleSegmentsWidgetFrame(
+    private func widgetFrame(
+        for kind: EditorWidgetKind,
         from specs: [EditorWidgetSpec],
         topReservedHeight: CGFloat
     ) -> CGRect? {
         specs.first { spec in
-            spec.kind == .subtitleSegments
-        }.flatMap { spec in
+            spec.kind == kind
+        }.map { spec in
             spec.frame.offsetBy(dx: 0, dy: topReservedHeight)
         }
+    }
+
+    private func subtitleSegmentsWidgetFrame(
+        from specs: [EditorWidgetSpec],
+        topReservedHeight: CGFloat
+    ) -> CGRect? {
+        widgetFrame(for: .subtitleSegments, from: specs, topReservedHeight: topReservedHeight)
+    }
+
+    private func waveformWidgetFrame(
+        from specs: [EditorWidgetSpec],
+        topReservedHeight: CGFloat
+    ) -> CGRect? {
+        widgetFrame(for: .waveform, from: specs, topReservedHeight: topReservedHeight)
+    }
+
+    private func timelinePlayheadBridge(
+        waveformFrame: CGRect?,
+        subtitleSegmentsFrame: CGRect?
+    ) -> TimelinePlayheadBridge? {
+        guard let waveformFrame,
+              let subtitleSegmentsFrame,
+              videoState.totalFrames > 0 else {
+            return nil
+        }
+        let bridgeTopY = waveformFrame.maxY - 1
+        let bridgeBottomY = subtitleSegmentsFrame.minY + 1
+        guard bridgeBottomY > bridgeTopY else { return nil }
+
+        let viewportLayout = TimelineViewportLayout.make(
+            viewportWidth: max(1, waveformFrame.width),
+            currentFrame: videoState.currentFrame,
+            totalFrames: max(timelineTotalFrames, 1),
+            zoomState: timelineZoomState,
+            viewportState: timelineViewportState,
+            followsPlaybackCentered: isPlaying
+        )
+        return TimelinePlayheadBridge(
+            xPosition: waveformFrame.minX + viewportLayout.playheadScreenX,
+            topY: bridgeTopY,
+            bottomY: bridgeBottomY
+        )
     }
 
     var body: some View {
@@ -401,6 +444,10 @@ struct EditorCanvasView: View {
                 from: specs,
                 topReservedHeight: topReservedHeight
             )
+            let waveformWidgetFrame = waveformWidgetFrame(
+                from: specs,
+                topReservedHeight: topReservedHeight
+            )
             let padLandscapeLayout = EditorWidgetLayoutBuilder.padLandscapeLayout(
                 for: proxy.size,
                 topReservedHeight: topReservedHeight,
@@ -421,13 +468,26 @@ struct EditorCanvasView: View {
                 }
                 .frame(width: layoutSize.width, height: layoutSize.height)
                 .overlay(alignment: .topLeading) {
-                    if let padLandscapeLayout {
-                        EditorLayoutSplitHandleLayer(
-                            layout: padLandscapeLayout,
-                            onPreferenceChanged: { preference in
-                                activeEditorLayoutPreference = preference
-                            }
-                        )
+                    ZStack(alignment: .topLeading) {
+                        if let playheadBridge = timelinePlayheadBridge(
+                            waveformFrame: waveformWidgetFrame,
+                            subtitleSegmentsFrame: subtitleSegmentsWidgetFrame
+                        ) {
+                            TimelinePlayheadBridgeView(
+                                xPosition: playheadBridge.xPosition,
+                                topY: playheadBridge.topY,
+                                bottomY: playheadBridge.bottomY,
+                                visualState: currentPlayheadVisualState
+                            )
+                        }
+                        if let padLandscapeLayout {
+                            EditorLayoutSplitHandleLayer(
+                                layout: padLandscapeLayout,
+                                onPreferenceChanged: { preference in
+                                    activeEditorLayoutPreference = preference
+                                }
+                            )
+                        }
                     }
                 }
             }
@@ -651,6 +711,9 @@ struct EditorCanvasView: View {
             requestForcedVideoFrameJumpPopupIfNeeded()
             requestForcedVideoInfoPopupIfNeeded()
         }
+        .onChange(of: selectedSubtitleID) { _, _ in
+            requestForcedVoiceInputSpeechPanelIfNeeded()
+        }
         .onChange(of: subtitleEditHistoryFocusTarget) { _, newValue in
             applySubtitleEditHistoryFocusTarget(newValue)
         }
@@ -716,7 +779,6 @@ struct EditorCanvasView: View {
                     onMoveLeft: moveKeyboardNavigationLeft,
                     onMoveRight: moveKeyboardNavigationRight
                 )
-                .position(centerBinding.wrappedValue)
             }
         }
     }
@@ -882,7 +944,7 @@ struct EditorCanvasView: View {
                 onSelectNextVoiceScriptSegment: onSelectNextVoiceScriptSegment,
                 onRestartVoiceScriptRecording: onRestartVoiceScriptRecording,
                 onToggleVoiceScriptRecording: onToggleVoiceScriptRecording,
-                onFocusViewportCenterFrame: scrubTrackpadViewportCenterTimelineNavigation,
+                onFocusViewportCenterFrame: scrubGlobalCanvasTimelineNavigation,
                 onTrackpadTouchShouldDismissEditing: endInlineTextEditingForTouchWidgetTouch,
                 onTrackpadDoubleTap: beginTrackpadSubtitleTextEditing,
                 onTrackpadPlayheadScrubToFrame: scrubTrackpadPlayheadTimelineNavigation,
@@ -1389,6 +1451,7 @@ struct EditorCanvasView: View {
         cancelVoiceInputBoundaryPanel()
         onCancelVoiceInputSpeechSession()
         onCancelVoiceInputLiveVADSession()
+        onStopVoiceScriptAuthoring()
     }
 
     private func createTemporaryVoiceInputSegment() {
@@ -1742,18 +1805,6 @@ struct EditorCanvasView: View {
         )
     }
 
-    private func scrubTrackpadViewportCenterTimelineNavigation(toFrame frame: Int, finished: Bool) {
-        timelineNavigationFocusFrame = frame
-        // 삭제 금지: viewport-center trackpad focus also stays on the shared
-        // timeline navigation path so touch widget and canvas never diverge.
-        onScrubTimelineNavigationToFrame(
-            frame,
-            finished,
-            !timelineZoomState.isFitToView,
-            false
-        )
-    }
-
     private func handleTimelineUserNavigationStarted() {
         timelineSelectionFocusToken = nil
         timelineNavigationFocusFrame = nil
@@ -1831,6 +1882,29 @@ struct EditorCanvasView: View {
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) {
             isEditorSettingsPopupPresented = true
         }
+    }
+}
+
+private struct TimelinePlayheadBridge: Equatable {
+    let xPosition: CGFloat
+    let topY: CGFloat
+    let bottomY: CGFloat
+}
+
+private struct TimelinePlayheadBridgeView: View {
+    let xPosition: CGFloat
+    let topY: CGFloat
+    let bottomY: CGFloat
+    let visualState: PlayheadVisualState
+
+    var body: some View {
+        let height = max(1, bottomY - topY)
+        Rectangle()
+            .fill(Color.playheadAccent(for: visualState).opacity(0.72))
+            .frame(width: 1, height: height)
+            .position(x: xPosition, y: topY + height / 2)
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
     }
 }
 

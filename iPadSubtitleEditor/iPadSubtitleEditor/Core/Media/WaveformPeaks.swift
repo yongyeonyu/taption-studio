@@ -7,7 +7,7 @@ struct WaveformPeakResult: Equatable, Sendable {
 
 enum WaveformPeaks {
     static let sampleRate = 2_000
-    static let pointsPerSecond = 360
+    static let pointsPerSecond = 100
     static let maxDisplayPoints = 96_000
 
     static func downsample(

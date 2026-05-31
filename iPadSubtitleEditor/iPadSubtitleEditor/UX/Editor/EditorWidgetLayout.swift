@@ -2,7 +2,7 @@ import CoreGraphics
 import Foundation
 
 enum EditorLayoutSplitHandleMetrics {
-    static let thickness: CGFloat = 12
+    static let thickness: CGFloat = 2
     static let verticalHandleLength: CGFloat = 92
     static let horizontalHandleLength: CGFloat = 92 * 0.7
 }
@@ -84,41 +84,19 @@ struct EditorPadLandscapeLayout: Equatable {
         topHeight
     }
 
-    var horizontalHandleCenter: CGPoint {
-        CGPoint(x: horizontalSplitX, y: topHeight / 2)
-    }
-
-    var verticalHandleCenter: CGPoint {
-        CGPoint(
-            x: topHorizontalInset + subtitleWidth + splitHandleReservedWidth + videoWidth - (EditorLayoutSplitHandleMetrics.horizontalHandleLength / 2),
-            y: verticalSplitY
-        )
-    }
-
-    var horizontalHandleFrame: CGRect {
+    var cornerHandleFrame: CGRect {
+        let videoPlayerMinX = topHorizontalInset + subtitleWidth + splitHandleReservedWidth
+        let videoPlayerMaxY = topHeight
         return CGRect(
-            x: horizontalHandleCenter.x - (EditorLayoutSplitHandleMetrics.thickness / 2),
-            y: horizontalHandleCenter.y - (EditorLayoutSplitHandleMetrics.verticalHandleLength / 2),
-            width: EditorLayoutSplitHandleMetrics.thickness,
-            height: EditorLayoutSplitHandleMetrics.verticalHandleLength
+            x: videoPlayerMinX,
+            y: videoPlayerMaxY - 30,
+            width: 30,
+            height: 30
         )
     }
 
-    var verticalHandleFrame: CGRect {
-        CGRect(
-            x: verticalHandleCenter.x - (EditorLayoutSplitHandleMetrics.horizontalHandleLength / 2),
-            y: verticalHandleCenter.y - (EditorLayoutSplitHandleMetrics.thickness / 2),
-            width: EditorLayoutSplitHandleMetrics.horizontalHandleLength,
-            height: EditorLayoutSplitHandleMetrics.thickness
-        )
-    }
-
-    func containsHorizontalHandleInteraction(at point: CGPoint) -> Bool {
-        horizontalHandleFrame.contains(point)
-    }
-
-    func containsVerticalHandleInteraction(at point: CGPoint) -> Bool {
-        verticalHandleFrame.contains(point)
+    func containsCornerHandleInteraction(at point: CGPoint) -> Bool {
+        cornerHandleFrame.contains(point)
     }
 
     var preference: EditorWidgetLayoutPreference {

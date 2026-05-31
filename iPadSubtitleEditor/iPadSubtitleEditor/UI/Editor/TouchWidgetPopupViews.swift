@@ -390,37 +390,39 @@ struct SubtitleTimeEditPopupView: View {
                     .foregroundStyle(Color.white.opacity(0.76))
             }
 
-            timeEditRow(
-                title: AppUIStrings.subtitleTimeEditStartTitle,
-                minuteText: $startMinutesText,
-                secondText: $startSecondsText,
-                centiText: $startCentisecondsText,
-                onChangeMinute: { delta in
-                    applyStartCentisecondDelta(delta * 6_000)
-                },
-                onChangeSecond: { delta in
-                    applyStartCentisecondDelta(delta * 100)
-                },
-                onChangeCenti: { delta in
-                    applyStartCentisecondDelta(delta)
-                }
-            )
+            HStack(alignment: .top, spacing: 20) {
+                timeEditRow(
+                    title: AppUIStrings.subtitleTimeEditStartTitle,
+                    minuteText: $startMinutesText,
+                    secondText: $startSecondsText,
+                    centiText: $startCentisecondsText,
+                    onChangeMinute: { delta in
+                        applyStartCentisecondDelta(delta * 6_000)
+                    },
+                    onChangeSecond: { delta in
+                        applyStartCentisecondDelta(delta * 100)
+                    },
+                    onChangeCenti: { delta in
+                        applyStartCentisecondDelta(delta)
+                    }
+                )
 
-            timeEditRow(
-                title: AppUIStrings.subtitleTimeEditEndTitle,
-                minuteText: $endMinutesText,
-                secondText: $endSecondsText,
-                centiText: $endCentisecondsText,
-                onChangeMinute: { delta in
-                    applyEndCentisecondDelta(delta * 6_000)
-                },
-                onChangeSecond: { delta in
-                    applyEndCentisecondDelta(delta * 100)
-                },
-                onChangeCenti: { delta in
-                    applyEndCentisecondDelta(delta)
-                }
-            )
+                timeEditRow(
+                    title: AppUIStrings.subtitleTimeEditEndTitle,
+                    minuteText: $endMinutesText,
+                    secondText: $endSecondsText,
+                    centiText: $endCentisecondsText,
+                    onChangeMinute: { delta in
+                        applyEndCentisecondDelta(delta * 6_000)
+                    },
+                    onChangeSecond: { delta in
+                        applyEndCentisecondDelta(delta * 100)
+                    },
+                    onChangeCenti: { delta in
+                        applyEndCentisecondDelta(delta)
+                    }
+                )
+            }
 
             HStack(spacing: 10) {
                 Button(AppUIStrings.subtitleTimeEditApplyTitle) {
@@ -435,7 +437,7 @@ struct SubtitleTimeEditPopupView: View {
             }
         }
         .padding(14)
-        .frame(maxWidth: 420)
+        .frame(maxWidth: 440)
         .background(Color(red: 0.035, green: 0.038, blue: 0.042))
         .overlay(
             RoundedRectangle(cornerRadius: 0)
@@ -495,14 +497,7 @@ struct SubtitleTimeEditPopupView: View {
         onDecrease: @escaping () -> Void
     ) -> some View {
         VStack(spacing: 4) {
-            Button(action: onIncrease) {
-                Image(systemName: "chevron.up")
-                    .font(.system(size: 11, weight: .bold))
-            }
-            .buttonStyle(.plain)
-            .frame(width: 34, height: 24)
-            .foregroundStyle(Color.white)
-            .overlay(Rectangle().stroke(Color.white.opacity(0.24), lineWidth: 1))
+            RepeatingStepperButton(systemName: "chevron.up", action: onIncrease)
 
             TextField(title, text: valueText)
                 .font(.system(size: 12, weight: .bold, design: .monospaced))
@@ -517,14 +512,7 @@ struct SubtitleTimeEditPopupView: View {
                     valueText.wrappedValue = Self.filterNumericInput(newValue, maxDigits: maxDigits)
                 }
 
-            Button(action: onDecrease) {
-                Image(systemName: "chevron.down")
-                    .font(.system(size: 11, weight: .bold))
-            }
-            .buttonStyle(.plain)
-            .frame(width: 34, height: 24)
-            .foregroundStyle(Color.white)
-            .overlay(Rectangle().stroke(Color.white.opacity(0.24), lineWidth: 1))
+            RepeatingStepperButton(systemName: "chevron.down", action: onDecrease)
 
             Text(title)
                 .font(.system(size: 10, weight: .semibold, design: .monospaced))
@@ -627,5 +615,59 @@ struct SubtitleTimeEditPopupView: View {
         guard !digits.isEmpty else { return "0" }
         let limited = String(digits.prefix(maxDigits))
         return limited.isEmpty ? "0" : limited
+    }
+}
+
+private struct RepeatingStepperButton: View {
+    let systemName: String
+    let action: () -> Void
+
+    @State private var timer: Timer?
+    @State private var isPressed = false
+
+    var body: some View {
+        Image(systemName: systemName)
+            .font(.system(size: 11, weight: .bold))
+            .foregroundStyle(Color.white)
+            .frame(width: 34, height: 24)
+            .background(isPressed ? Color.white.opacity(0.18) : Color.clear)
+            .overlay(Rectangle().stroke(Color.white.opacity(0.24), lineWidth: 1))
+            .contentShape(Rectangle())
+            .scaleEffect(isPressed ? 0.95 : 1.0)
+            .animation(.easeOut(duration: 0.1), value: isPressed)
+            .gesture(
+                DragGesture(minimumDistance: 0)
+                    .onChanged { _ in
+                        if !isPressed {
+                            isPressed = true
+                            action() // First tap action
+                            startRepeating()
+                        }
+                    }
+                    .onEnded { _ in
+                        stopRepeating()
+                    }
+            )
+    }
+
+    private func startRepeating() {
+        timer?.invalidate()
+        let newTimer = Timer(timeInterval: 0.08, repeats: true) { _ in
+            action()
+        }
+        self.timer = newTimer
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) {
+            guard isPressed else {
+                newTimer.invalidate()
+                return
+            }
+            RunLoop.main.add(newTimer, forMode: .common)
+        }
+    }
+
+    private func stopRepeating() {
+        isPressed = false
+        timer?.invalidate()
+        timer = nil
     }
 }

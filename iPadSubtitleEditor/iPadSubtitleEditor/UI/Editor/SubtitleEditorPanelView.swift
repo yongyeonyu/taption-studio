@@ -29,7 +29,6 @@ struct SubtitleEditorPanelView: View {
     @State private var scrollViewportHeight: CGFloat = 0
     @State private var scrollPosition = ScrollPosition(idType: UUID.self)
     @State private var scrollDriver = SubtitleEditorScrollDriver()
-    @State private var horizontalResizeOriginCenterX: CGFloat?
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
 
     var body: some View {
@@ -149,10 +148,7 @@ struct SubtitleEditorPanelView: View {
                                             contentOffsetY: scrollOffsetY,
                                             onScrollRequest: { targetOffsetY in
                                                 scrollToContentOffset(targetOffsetY, proxy: proxy)
-                                            },
-                                            onResizeGestureBegan: beginHorizontalResizeFromScrollbar,
-                                            onResizeGestureChanged: updateHorizontalResizeFromScrollbar,
-                                            onResizeGestureEnded: endHorizontalResizeFromScrollbar
+                                            }
                                         )
                                         .frame(
                                             width: SubtitleEditorPanelLayoutMetrics.scrollbarHitWidth,
@@ -237,29 +233,7 @@ struct SubtitleEditorPanelView: View {
         return subtitles.last?.id
     }
 
-    private func beginHorizontalResizeFromScrollbar() {
-        guard let layout = editorLayoutForScrollbarResize else {
-            return
-        }
-        if horizontalResizeOriginCenterX == nil {
-            horizontalResizeOriginCenterX = layout.horizontalHandleCenter.x
-        }
-    }
 
-    private func updateHorizontalResizeFromScrollbar(_ deltaX: CGFloat) {
-        guard let layout = editorLayoutForScrollbarResize else {
-            return
-        }
-        let originCenterX = horizontalResizeOriginCenterX ?? layout.horizontalHandleCenter.x
-        let nextPreference = layout.preference(
-            forHorizontalHandleCenterX: originCenterX + deltaX
-        )
-        onEditorLayoutResizePreferenceChanged(nextPreference)
-    }
-
-    private func endHorizontalResizeFromScrollbar() {
-        horizontalResizeOriginCenterX = nil
-    }
 
 }
 
@@ -340,11 +314,15 @@ private struct SubtitleEditorRowView: View {
                 subtitleRow
             }
         }
-        .padding(.leading, SubtitleEditorPanelLayoutMetrics.rowContentLeadingPadding)
-        .padding(.trailing, SubtitleEditorPanelLayoutMetrics.rowContentTrailingPadding)
         .frame(height: rowHeight)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(rowBackground)
+        .background(
+            rowBackground
+                .contentShape(Rectangle())
+                .onTapGesture {
+                    selectRowIfDisplayMode()
+                }
+        )
         .background {
             if selectionChromeRole == .selected {
                 RoundedRectangle(cornerRadius: 0)
@@ -369,9 +347,8 @@ private struct SubtitleEditorRowView: View {
                     .padding(.vertical, SubtitleEditorPanelLayoutMetrics.selectionSafeVerticalInset)
             }
         }
-        .overlay(alignment: .bottom) {
-            DividerLine()
-        }
+        .padding(.leading, SubtitleEditorPanelLayoutMetrics.rowContentLeadingPadding)
+        .padding(.trailing, SubtitleEditorPanelLayoutMetrics.rowContentTrailingPadding)
         .accessibilityIdentifier("row.subtitle_segment.\(segment.index)")
         .accessibilityValue(
             SubtitleListAutoHighlight.rowAccessibilityValue(
@@ -403,6 +380,11 @@ private struct SubtitleEditorRowView: View {
         .onAppear {
             guard forceTextFocus, !segment.isGap else { return }
             requestTextFocus()
+        }
+        .onChange(of: segment.text) { _, newValue in
+            if draftText != newValue {
+                draftText = newValue
+            }
         }
     }
 
@@ -461,34 +443,36 @@ private struct SubtitleEditorRowView: View {
 
     private var subtitleRow: some View {
         HStack(alignment: .center, spacing: 10) {
-            Button {
-                onSelectRow(segment.id)
-                onRequestTimeTagEdit(segment)
-            } label: {
-                HStack(alignment: .center, spacing: 10) {
-                    Text(startTimeTagText)
-                        .font(.system(size: timeTagFontSize, weight: .semibold, design: .monospaced))
-                        .monospacedDigit()
-                        .foregroundStyle(timeTagColor)
-                        .frame(width: SubtitleEditorPanelLayoutMetrics.timeTagColumnWidth, alignment: .leading)
-                        .padding(.leading, 2)
+            HStack(alignment: .center, spacing: 2.5) {
+                Button {
+                    onSelectRow(segment.id)
+                    onRequestTimeTagEdit(segment)
+                } label: {
+                    HStack(alignment: .center, spacing: 2.5) {
+                        Text(startTimeTagText)
+                            .font(.system(size: timeTagFontSize, weight: .semibold, design: .monospaced))
+                            .monospacedDigit()
+                            .foregroundStyle(timeTagColor)
+                            .frame(width: SubtitleEditorPanelLayoutMetrics.timeTagColumnWidth, alignment: .leading)
+                            .padding(.leading, 2)
 
-                    Text(endTimeTagText)
-                        .font(.system(size: timeTagFontSize, weight: .semibold, design: .monospaced))
-                        .monospacedDigit()
-                        .foregroundStyle(timeTagColor)
-                        .frame(width: SubtitleEditorPanelLayoutMetrics.timeTagColumnWidth, alignment: .leading)
+                        Text(endTimeTagText)
+                            .font(.system(size: timeTagFontSize, weight: .semibold, design: .monospaced))
+                            .monospacedDigit()
+                            .foregroundStyle(timeTagColor)
+                            .frame(width: SubtitleEditorPanelLayoutMetrics.timeTagColumnWidth, alignment: .leading)
                     }
                     .contentShape(Rectangle())
                 }
-            .buttonStyle(.plain)
-            .accessibilityLabel(AppUIStrings.selectSubtitleRowTitle)
-            .accessibilityIdentifier("button.subtitle_segment_select.\(segment.index)")
+                .buttonStyle(.plain)
+                .accessibilityLabel(AppUIStrings.selectSubtitleRowTitle)
+                .accessibilityIdentifier("button.subtitle_segment_select.\(segment.index)")
 
-            Text("•")
-                .font(.system(size: 18, weight: .semibold, design: .monospaced))
-                .foregroundStyle(rowPrimaryColor)
-                .frame(width: 18)
+                Text("•")
+                    .font(.system(size: 18, weight: .semibold, design: .monospaced))
+                    .foregroundStyle(rowPrimaryColor)
+                    .frame(width: 18)
+            }
 
             SpeakerChipView(
                 speaker: segment.speaker,
@@ -565,11 +549,6 @@ private struct SubtitleEditorRowView: View {
                 }
             }
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .onChange(of: segment.text) { _, newValue in
-                    if draftText != newValue {
-                        draftText = newValue
-                    }
-                }
 
             if let detail = segment.detail, !detail.isEmpty {
                 Text(detail)
@@ -583,6 +562,7 @@ private struct SubtitleEditorRowView: View {
 
             OutlineButton(
                 title: AppUIStrings.silenceSegmentDeleteTitle,
+                isEnabled: isSelected,
                 isCompact: true,
                 accessibilityID: "button.subtitle_segment_delete.\(segment.index)",
                 action: {
@@ -591,43 +571,40 @@ private struct SubtitleEditorRowView: View {
             )
             .padding(.trailing, 2)
         }
-        .contentShape(Rectangle())
-        // 삭제 금지: 딜레이 없는 즉시 자막 선택을 위해 단일 탭 제스처만 유지 (더블탭 간섭 배제)
-        .onTapGesture {
-            selectRowIfDisplayMode()
-        }
     }
 
     private var silenceRow: some View {
         HStack(alignment: .center, spacing: 10) {
-            Button {
-                onSelectRow(segment.id)
-                onRequestTimeTagEdit(segment)
-            } label: {
-                Text(startTimeTagText)
-                    .font(.system(size: timeTagFontSize, weight: .semibold, design: .monospaced))
-                    .monospacedDigit()
-                    .foregroundStyle(timeTagColor)
-                    .frame(width: SubtitleEditorPanelLayoutMetrics.timeTagColumnWidth, alignment: .leading)
-                    .padding(.leading, 2)
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel(AppUIStrings.selectSubtitleRowTitle)
-            .accessibilityIdentifier("button.subtitle_gap_start_select.\(segment.index)")
+            HStack(alignment: .center, spacing: 2.5) {
+                Button {
+                    onSelectRow(segment.id)
+                    onRequestTimeTagEdit(segment)
+                } label: {
+                    Text(startTimeTagText)
+                        .font(.system(size: timeTagFontSize, weight: .semibold, design: .monospaced))
+                        .monospacedDigit()
+                        .foregroundStyle(timeTagColor)
+                        .frame(width: SubtitleEditorPanelLayoutMetrics.timeTagColumnWidth, alignment: .leading)
+                        .padding(.leading, 2)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(AppUIStrings.selectSubtitleRowTitle)
+                .accessibilityIdentifier("button.subtitle_gap_start_select.\(segment.index)")
 
-            Button {
-                onSelectRow(segment.id)
-                onRequestTimeTagEdit(segment)
-            } label: {
-                Text(endTimeTagText)
-                    .font(.system(size: timeTagFontSize, weight: .semibold, design: .monospaced))
-                    .monospacedDigit()
-                    .foregroundStyle(timeTagColor)
-                    .frame(width: SubtitleEditorPanelLayoutMetrics.timeTagColumnWidth, alignment: .leading)
+                Button {
+                    onSelectRow(segment.id)
+                    onRequestTimeTagEdit(segment)
+                } label: {
+                    Text(endTimeTagText)
+                        .font(.system(size: timeTagFontSize, weight: .semibold, design: .monospaced))
+                        .monospacedDigit()
+                        .foregroundStyle(timeTagColor)
+                        .frame(width: SubtitleEditorPanelLayoutMetrics.timeTagColumnWidth, alignment: .leading)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(AppUIStrings.selectSubtitleRowTitle)
+                .accessibilityIdentifier("button.subtitle_gap_end_select.\(segment.index)")
             }
-            .buttonStyle(.plain)
-            .accessibilityLabel(AppUIStrings.selectSubtitleRowTitle)
-            .accessibilityIdentifier("button.subtitle_gap_end_select.\(segment.index)")
 
             Spacer(minLength: 8)
 
@@ -645,6 +622,7 @@ private struct SubtitleEditorRowView: View {
             )
             OutlineButton(
                 title: AppUIStrings.silenceSegmentDeleteTitle,
+                isEnabled: true,
                 isCompact: true,
                 accessibilityID: "button.silence_segment_delete.\(segment.index)",
                 action: { onDeleteSilenceSegment(segment) }
@@ -822,16 +800,10 @@ private struct SubtitleEditorScrollbarView: UIViewRepresentable {
     let viewportHeight: CGFloat
     let contentOffsetY: CGFloat
     let onScrollRequest: (CGFloat) -> Void
-    let onResizeGestureBegan: () -> Void
-    let onResizeGestureChanged: (CGFloat) -> Void
-    let onResizeGestureEnded: () -> Void
 
     func makeUIView(context: Context) -> ScrollbarTouchView {
         let view = ScrollbarTouchView()
         view.onScrollRequest = onScrollRequest
-        view.onResizeGestureBegan = onResizeGestureBegan
-        view.onResizeGestureChanged = onResizeGestureChanged
-        view.onResizeGestureEnded = onResizeGestureEnded
         return view
     }
 
@@ -840,9 +812,6 @@ private struct SubtitleEditorScrollbarView: UIViewRepresentable {
         uiView.viewportHeight = viewportHeight
         uiView.contentOffsetY = contentOffsetY
         uiView.onScrollRequest = onScrollRequest
-        uiView.onResizeGestureBegan = onResizeGestureBegan
-        uiView.onResizeGestureChanged = onResizeGestureChanged
-        uiView.onResizeGestureEnded = onResizeGestureEnded
         uiView.updateScrollbarAppearance()
     }
 
@@ -851,17 +820,10 @@ private struct SubtitleEditorScrollbarView: UIViewRepresentable {
         var viewportHeight: CGFloat = 0
         var contentOffsetY: CGFloat = 0
         var onScrollRequest: ((CGFloat) -> Void)?
-        var onResizeGestureBegan: (() -> Void)?
-        var onResizeGestureChanged: ((CGFloat) -> Void)?
-        var onResizeGestureEnded: (() -> Void)?
 
         private let trackView = UIView()
         private let thumbView = UIView()
         private var activeThumbGrabOffsetY: CGFloat?
-        private var dragStartLocation: CGPoint?
-        private var isHorizontalResizeActive = false
-        private let horizontalResizeActivationDistance: CGFloat = 8
-        private let horizontalResizeDominanceRatio: CGFloat = 1.15
 
         override init(frame: CGRect) {
             super.init(frame: frame)
@@ -900,6 +862,11 @@ private struct SubtitleEditorScrollbarView: UIViewRepresentable {
             fatalError("init(coder:) has not been implemented")
         }
 
+        override func point(inside point: CGPoint, with event: UIEvent?) -> Bool {
+            let touchCaptureWidth: CGFloat = 16
+            return point.x >= bounds.width - touchCaptureWidth && point.y >= 0 && point.y <= bounds.height
+        }
+
         override func layoutSubviews() {
             super.layoutSubviews()
             updateScrollbarAppearance()
@@ -914,23 +881,12 @@ private struct SubtitleEditorScrollbarView: UIViewRepresentable {
         }
 
         override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent?) {
-            if isHorizontalResizeActive {
-                onResizeGestureEnded?()
-            } else {
-                handleTouches(touches)
-            }
+            handleTouches(touches)
             activeThumbGrabOffsetY = nil
-            dragStartLocation = nil
-            isHorizontalResizeActive = false
         }
 
         override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent?) {
-            if isHorizontalResizeActive {
-                onResizeGestureEnded?()
-            }
             activeThumbGrabOffsetY = nil
-            dragStartLocation = nil
-            isHorizontalResizeActive = false
         }
 
         override func accessibilityIncrement() {
@@ -979,20 +935,6 @@ private struct SubtitleEditorScrollbarView: UIViewRepresentable {
                 return
             }
             let location = touch.location(in: self)
-            if let startLocation = dragStartLocation {
-                let deltaX = location.x - startLocation.x
-                let deltaY = location.y - startLocation.y
-                if !isHorizontalResizeActive,
-                   abs(deltaX) >= horizontalResizeActivationDistance,
-                   abs(deltaX) > abs(deltaY) * horizontalResizeDominanceRatio {
-                    isHorizontalResizeActive = true
-                    onResizeGestureBegan?()
-                }
-                if isHorizontalResizeActive {
-                    onResizeGestureChanged?(deltaX)
-                    return
-                }
-            }
             let metrics = SubtitleEditorScrollbarMetrics.resolve(
                 contentHeight: contentHeight,
                 viewportHeight: effectiveViewportHeight,
@@ -1013,8 +955,6 @@ private struct SubtitleEditorScrollbarView: UIViewRepresentable {
                 return
             }
             let location = touch.location(in: self)
-            dragStartLocation = location
-            isHorizontalResizeActive = false
             if thumbView.frame.contains(location) {
                 activeThumbGrabOffsetY = location.y - thumbView.frame.minY
             } else {

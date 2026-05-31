@@ -472,6 +472,20 @@ enum AppUIStrings {
         "Loaded \(count) text file\(count == 1 ? "" : "s")."
     }
 
+    static func matchingSubtitleFolderAccessMessage(_ filename: String) -> String {
+        "Select the folder containing \(filename) to finish opening the matching subtitle pair."
+    }
+
+    static let matchingSubtitleFolderAccessCancelledMessage = "Matching subtitle folder selection cancelled."
+
+    static func matchingSubtitleFolderAccessFailed(_ reason: String) -> String {
+        "Matching subtitle folder access failed: \(reason)"
+    }
+
+    static func matchingSubtitleNotFoundInFolderMessage(_ filename: String) -> String {
+        "Matching subtitle not found in the selected folder: \(filename)"
+    }
+
     static func projectLoadedMessage(_ name: String, subtitleCount: Int) -> String {
         "Project loaded: \(name) (\(subtitleCount) subtitles)"
     }

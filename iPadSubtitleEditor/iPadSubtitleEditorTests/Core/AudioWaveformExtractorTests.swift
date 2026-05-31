@@ -13,6 +13,11 @@ final class AudioWaveformExtractorTests: XCTestCase {
         XCTAssertNil(settings[AVNumberOfChannelsKey], "forced mono downmix should not happen inside the fragile reader output init path")
     }
 
+    func testSamplesPerPointUsesDesktopPointsPerSecondAtActualReaderSampleRate() {
+        XCTAssertEqual(AudioWaveformExtractor.samplesPerPoint(sampleRate: 2_000), 20)
+        XCTAssertEqual(AudioWaveformExtractor.samplesPerPoint(sampleRate: 48_000), 480)
+    }
+
     func testAppendLinearPCMSamplesUsesFramePeaksAcrossChannels() {
         var peaks = Array(repeating: Float(0), count: 4)
         var sampleIndex = 0

@@ -5,8 +5,8 @@
 ## Current Verification Snapshot
 - date: `2026-05-31`
 - branch: `pr-upstream-upgrade`
-- last release checkpoint: `4e2c9db` `Release v00.00.01 UX hotfix batch`
-- workspace: current UX hotfix batch committed; generated `build/` output remains excluded
+- release target: `Release v00.00.02 hotfix batch`
+- workspace: current UX hotfix + paired-import permission recovery batch validated for commit/push; generated `build/` output remains excluded
 
 ## Focused Proof Already Collected
 - voice retry suppression
@@ -14,6 +14,7 @@
 - paired video + subtitle import recovery
   - `PairedFileResolverTests` + `ContentViewModelTests` 163 passed
   - `2026-05-31` decorated subtitle companion lookup now prefers the plain canonical MP4 over derived `_자막입힘` / `_자막소스` video variants
+  - `2026-05-31` device logs confirmed iOS granted MP4 scope only; folder-scope fallback now re-presents the picker and reloads the matching SRT after access is granted
 - touch-widget completion / sensitivity / viewport behavior
   - `TimelineTrackpadCompletionPolicyTests` / `TimelineTrackpadGesturePolicyTests` / `TimelineViewportStateTests` 40 passed
   - UI smoke `testTrackpadDragKeepsMovedFrameAfterRelease` 1 passed

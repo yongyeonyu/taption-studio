@@ -9,7 +9,7 @@ struct SubtitleStyleSettingsTests {
         #expect(style.fontSize == 42)
         #expect(style.alignment == .center)
         #expect(style.lineSpacing == 10)
-        #expect(style.verticalOffset == -10)
+        #expect(style.verticalOffset == 0)
         #expect(style.isBold == true)
         #expect(style.textColorHex == "#FFFFFF")
         #expect(style.borderColorHex == "#000000")

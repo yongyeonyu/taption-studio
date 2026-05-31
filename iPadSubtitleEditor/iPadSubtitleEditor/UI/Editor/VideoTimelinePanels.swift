@@ -54,7 +54,7 @@ struct VideoPlayerPanelView: View {
                                 compact: compactOverlay
                             )
                                 .padding(.horizontal, 12)
-                                .padding(.bottom, compact ? 46 : 52)
+                                .padding(.bottom, compact ? 23 : 26)
                         }
                     }
                 }
@@ -873,7 +873,11 @@ struct SubtitleSegmentsPanelView: View {
     var body: some View {
         BorderPanel(title: AppUIStrings.subtitleSegmentsPanelTitle, showsTitle: false) {
             GeometryReader { proxy in
-                let metrics = SubtitleSegmentsPanelLayoutMetrics.resolve(for: proxy.size.height)
+                let segmentBlockHeight = EditorTextScaleMetrics.timelineSegmentBlockHeight(for: editorInterfaceSettings)
+                let metrics = SubtitleSegmentsPanelLayoutMetrics.resolve(
+                    for: proxy.size.height,
+                    trackHeightOverride: segmentBlockHeight + 6
+                )
                 VStack(spacing: 0) {
                     SubtitleFrameTrackView(
                         subtitles: subtitles,
@@ -1298,10 +1302,13 @@ struct SubtitleSegmentsPanelLayoutMetrics: Equatable {
     let globalCanvasHeight: CGFloat
     let trackpadHeight: CGFloat
 
-    static func resolve(for height: CGFloat) -> SubtitleSegmentsPanelLayoutMetrics {
+    static func resolve(
+        for height: CGFloat,
+        trackHeightOverride: CGFloat? = nil
+    ) -> SubtitleSegmentsPanelLayoutMetrics {
         let panelHeight = max(1, height)
         let desiredGlobalHeight = min(44, max(30, panelHeight * 0.10))
-        let trackHeight = min(max(82, panelHeight * 0.25), max(1, panelHeight - desiredGlobalHeight))
+        let trackHeight = trackHeightOverride ?? min(max(82, panelHeight * 0.25), max(1, panelHeight - desiredGlobalHeight))
         let globalCanvasHeight = min(desiredGlobalHeight, max(1, panelHeight - trackHeight))
         let trackpadHeight = max(0, panelHeight - trackHeight - globalCanvasHeight)
 
@@ -1826,12 +1833,7 @@ private struct SubtitleFrameTrackView: View {
             onUserNavigationStarted: onUserNavigationStarted
         ) { layout, size in
             let segmentBlockHeight = EditorTextScaleMetrics.timelineSegmentBlockHeight(for: editorInterfaceSettings)
-            let segmentCenterY: CGFloat = {
-                let halfHeight = segmentBlockHeight / 2
-                let minimumCenterY = halfHeight + 2
-                let maximumCenterY = max(minimumCenterY, size.height - halfHeight - 1)
-                return min(max(size.height * 0.34, minimumCenterY), maximumCenterY)
-            }()
+            let segmentCenterY: CGFloat = size.height / 2
             let guideHeight = max(1, segmentCenterY - segmentBlockHeight / 2)
             let arrowSize = CGSize(
                 width: BoundaryHandleInteractionTuning.arrowVisibleWidth,
@@ -2076,30 +2078,7 @@ private struct SubtitleFrameTrackView: View {
                     longPressSelectedSegmentIDs: renderedLongPressSelectionIDs,
                     mergePreviewCandidateSegmentIDs: renderedMergePreviewCandidateSegmentIDs
                 )
-                .frame(width: layout.viewportWidth, height: size.height)
-                .offset(x: -layout.contentOffsetX)
-                ForEach(visibleRenderBlocks) { renderBlock in
-                    SegmentTimelineChromeOverlayView(
-                        segment: renderBlock.segment,
-                        activeSubtitleID: activeSubtitleID,
-                        selectedSubtitleID: selectedSubtitleID,
-                        editingSubtitleID: editingSubtitleID,
-                        overlappingSubtitleIDs: renderedOverlapSegmentIDs,
-                        boundaryDragAdjustedSegmentIDs: renderedBoundaryDragAdjustedSegmentIDsForDisplay,
-                        longPressSelectedSegmentIDs: renderedLongPressSelectionIDs,
-                        mergePreviewCandidateSegmentIDs: renderedMergePreviewCandidateSegmentIDs
-                    )
-                    .frame(width: renderBlock.rect.width, height: segmentBlockHeight)
-                    .position(x: renderBlock.rect.midX, y: renderBlock.rect.midY)
-                }
-                if let snapFeedbackFrame = renderedSnapFeedbackFrame {
-                    SubtitleBoundarySnapFeedbackView(
-                        xPosition: layout.xPosition(frame: snapFeedbackFrame, totalFrames: totalFrames),
-                        topY: segmentCenterY - segmentBlockHeight / 2,
-                        bottomY: segmentCenterY + segmentBlockHeight / 2
-                    )
-                    .zIndex(14)
-                }
+                .frame(width: layout.contentWidth, height: size.height)
                 ForEach(visibleBlockLayouts) { blockLayout in
                     let block = blockLayout.block
                     let isSelectionMoveParticipant = subtitleSelectionMoveState?.selectedSegmentIDs.contains(block.segment.id) == true
@@ -2219,6 +2198,36 @@ private struct SubtitleFrameTrackView: View {
                     )
                     .frame(width: blockLayout.visualWidth, height: segmentBlockHeight)
                     .position(x: blockLayout.visualX + blockLayout.visualWidth / 2, y: segmentCenterY)
+                }
+                ForEach(visibleBlockLayouts) { blockLayout in
+                    SegmentTimelineChromeOverlayView(
+                        segment: blockLayout.block.segment,
+                        activeSubtitleID: activeSubtitleID,
+                        selectedSubtitleID: selectedSubtitleID,
+                        editingSubtitleID: editingSubtitleID,
+                        overlappingSubtitleIDs: renderedOverlapSegmentIDs,
+                        boundaryDragAdjustedSegmentIDs: renderedBoundaryDragAdjustedSegmentIDsForDisplay,
+                        longPressSelectedSegmentIDs: renderedLongPressSelectionIDs,
+                        mergePreviewCandidateSegmentIDs: renderedMergePreviewCandidateSegmentIDs
+                    )
+                    .frame(
+                        width: blockLayout.block.segment.isGap ? blockLayout.width : blockLayout.visualWidth,
+                        height: segmentBlockHeight
+                    )
+                    .position(
+                        x: blockLayout.block.segment.isGap
+                            ? blockLayout.startX + blockLayout.width / 2
+                            : blockLayout.visualX + blockLayout.visualWidth / 2,
+                        y: segmentCenterY
+                    )
+                }
+                if let snapFeedbackFrame = renderedSnapFeedbackFrame {
+                    SubtitleBoundarySnapFeedbackView(
+                        xPosition: layout.xPosition(frame: snapFeedbackFrame, totalFrames: totalFrames),
+                        topY: segmentCenterY - segmentBlockHeight / 2,
+                        bottomY: segmentCenterY + segmentBlockHeight / 2
+                    )
+                    .zIndex(14)
                 }
                 ForEach(visibleRealBlockLayouts) { blockLayout in
                     let block = blockLayout.block
@@ -2346,7 +2355,7 @@ private struct SubtitleFrameTrackView: View {
                     }
                 )
                 .frame(width: layout.contentWidth, height: size.height)
-                .zIndex(18)
+                .zIndex(40)
                 if let silencePlayheadAddDraft {
                     SilencePlayheadInlineArrowView(
                         draft: silencePlayheadAddDraft,
@@ -4049,13 +4058,13 @@ private struct SegmentTimelineChromeOverlayView: View {
         Group {
             if style.usesDashedStroke {
                 RoundedRectangle(cornerRadius: 0)
-                    .stroke(
+                    .strokeBorder(
                         style.stroke,
                         style: StrokeStyle(lineWidth: style.lineWidth, dash: [4, 3], dashPhase: 0)
                     )
             } else {
                 RoundedRectangle(cornerRadius: 0)
-                    .stroke(style.stroke, lineWidth: style.lineWidth)
+                    .strokeBorder(style.stroke, lineWidth: style.lineWidth)
             }
         }
         .allowsHitTesting(false)
@@ -4378,7 +4387,7 @@ private struct SegmentTimelineBlockView: View {
     private var gapChromeOverlay: some View {
         if drawsCanvasChrome {
             RoundedRectangle(cornerRadius: 0)
-                .stroke(editorInterfaceSettings.palette.gapStroke, lineWidth: 1)
+                .strokeBorder(editorInterfaceSettings.palette.gapStroke, lineWidth: 1)
         }
     }
 
@@ -4404,13 +4413,13 @@ private struct SegmentTimelineBlockView: View {
             }
             if isBoundaryDragAdjustedSegment {
                 RoundedRectangle(cornerRadius: 0)
-                    .stroke(
+                    .strokeBorder(
                         overlayColor,
                         style: StrokeStyle(lineWidth: overlayLineWidth, dash: [4, 3], dashPhase: 0)
                     )
             } else {
                 RoundedRectangle(cornerRadius: 0)
-                    .stroke(overlayColor, lineWidth: overlayLineWidth)
+                    .strokeBorder(overlayColor, lineWidth: overlayLineWidth)
             }
         }
     }
