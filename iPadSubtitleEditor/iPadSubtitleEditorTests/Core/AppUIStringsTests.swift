@@ -143,6 +143,18 @@ struct AppUIStringsTests {
             AppUIStrings.subtitleRowDeletedMessage,
             AppUIStrings.srtExportCompletedMessage("sample.srt"),
             AppUIStrings.srtExportFailed("disk full"),
+            AppUIStrings.subtitleAutosaveRecoveryTitle,
+            AppUIStrings.subtitleAutosaveRecoveryRestoreTitle,
+            AppUIStrings.subtitleAutosaveRecoveryLaterTitle,
+            AppUIStrings.subtitleAutosaveRecoverySourceTitle,
+            AppUIStrings.subtitleAutosaveRecoverySavedTitle,
+            AppUIStrings.subtitleAutosaveRecoverySubtitleCountTitle,
+            AppUIStrings.subtitleAutosaveRecoveryChangedCountTitle,
+            AppUIStrings.subtitleAutosaveRecoveryAppliedMessage,
+            AppUIStrings.subtitleAutosaveRecoveryDetail(
+                sourceDisplayName: "sample.srt",
+                savedAt: "2026-05-31 12:34:56"
+            ),
             AppUIStrings.homeBannerAdTitle,
             AppUIStrings.homeBannerAdDetail,
             AppUIStrings.homeBannerAdUnitTitle,
@@ -220,9 +232,23 @@ struct AppUIStringsTests {
 
     @Test func videoInfoStringsStayEnglishAndActionable() {
         #expect(AppUIStrings.videoInfoTitle == "Video Info")
+        #expect(AppUIStrings.videoInfoFileSizeTitle == "Size")
         #expect(AppUIStrings.videoInfoRecordedTitle == "Recorded")
         #expect(AppUIStrings.videoInfoCameraTitle == "Camera")
         #expect(AppUIStrings.videoInfoLocationTitle == "Location")
+    }
+
+    @Test func autosaveRecoveryStringsStayEnglishAndActionable() {
+        #expect(AppUIStrings.subtitleAutosaveRecoveryTitle == "Restore Autosave Backup")
+        #expect(AppUIStrings.subtitleAutosaveRecoveryRestoreTitle == "Restore")
+        #expect(AppUIStrings.subtitleAutosaveRecoveryLaterTitle == "Later")
+        #expect(AppUIStrings.subtitleAutosaveRecoveryAppliedMessage == "Autosave backup restored. Save to keep it.")
+        #expect(
+            AppUIStrings.subtitleAutosaveRecoveryDetail(
+                sourceDisplayName: "sample.srt",
+                savedAt: "2026-05-31 12:34:56"
+            ).contains("Restore it now?")
+        )
     }
 
     @Test func settingsStringsStayEnglishAndActionable() {
@@ -233,6 +259,9 @@ struct AppUIStringsTests {
         #expect(AppUIStrings.settingsTextSizeTitle == "Text Size")
         #expect(AppUIStrings.settingsRecordingQualityTitle == "Recording Quality")
         #expect(AppUIStrings.settingsRecordingFormatTitle == "Recording Format")
+        #expect(AppUIStrings.settingsDiamondHandlePositionTitle == "Diamond Handle Position")
+        #expect(AppUIStrings.settingsDiamondHandlePositionAboveTitle == "Above")
+        #expect(AppUIStrings.settingsDiamondHandlePositionBelowTitle == "Below")
         #expect(AppUIStrings.settingsSilenceRemovalThresholdTitle == "Silence Removal")
         #expect(AppUIStrings.settingsAppliedMessage == "Settings updated.")
     }

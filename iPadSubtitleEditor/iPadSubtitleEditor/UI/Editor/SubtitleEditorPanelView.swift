@@ -93,10 +93,23 @@ struct SubtitleEditorPanelView: View {
                                         .scrollIndicators(.hidden)
                                         .scrollPosition($scrollPosition)
                                         .background(
-                                            SubtitleEditorScrollViewResolver(scrollDriver: scrollDriver)
+                                            SubtitleEditorScrollViewResolver(
+                                                scrollDriver: scrollDriver,
+                                                onScrollOffsetChanged: { offsetY in
+                                                    let resolvedOffsetY = max(0, offsetY)
+                                                    guard abs(scrollOffsetY - resolvedOffsetY) > 0.5 else {
+                                                        return
+                                                    }
+                                                    scrollOffsetY = resolvedOffsetY
+                                                }
+                                            )
                                         )
                                         .onPreferenceChange(SubtitleEditorScrollOffsetPreferenceKey.self) { value in
-                                            scrollOffsetY = max(0, -value)
+                                            let resolvedOffsetY = max(0, -value)
+                                            guard abs(scrollOffsetY - resolvedOffsetY) > 0.5 else {
+                                                return
+                                            }
+                                            scrollOffsetY = resolvedOffsetY
                                         }
                                         .onAppear {
                                             scrollViewportHeight = geometry.size.height
@@ -967,12 +980,23 @@ private struct SubtitleEditorScrollbarView: UIViewRepresentable {
 
 private final class SubtitleEditorScrollDriver {
     weak var scrollView: UIScrollView?
+    private var contentOffsetObservation: NSKeyValueObservation?
+    private var onScrollOffsetChanged: ((CGFloat) -> Void)?
+
+    deinit {
+        contentOffsetObservation?.invalidate()
+    }
 
     func attach(scrollView: UIScrollView) {
         guard self.scrollView !== scrollView else {
+            notifyCurrentContentOffset()
             return
         }
+        contentOffsetObservation?.invalidate()
         self.scrollView = scrollView
+        contentOffsetObservation = scrollView.observe(\.contentOffset, options: [.initial, .new]) { [weak self] scrollView, _ in
+            self?.notifyScrollOffset(max(0, scrollView.contentOffset.y))
+        }
     }
 
     @discardableResult
@@ -985,13 +1009,38 @@ private final class SubtitleEditorScrollDriver {
         scrollView.setContentOffset(CGPoint(x: 0, y: clampedTargetY), animated: false)
         return true
     }
+
+    func setOnScrollOffsetChanged(_ handler: @escaping (CGFloat) -> Void) {
+        onScrollOffsetChanged = handler
+        notifyCurrentContentOffset()
+    }
+
+    private func notifyCurrentContentOffset() {
+        guard let scrollView else {
+            return
+        }
+        notifyScrollOffset(max(0, scrollView.contentOffset.y))
+    }
+
+    private func notifyScrollOffset(_ offsetY: CGFloat) {
+        let notify: () -> Void = { [weak self] in
+            self?.onScrollOffsetChanged?(offsetY)
+        }
+        if Thread.isMainThread {
+            notify()
+        } else {
+            DispatchQueue.main.async(execute: notify)
+        }
+    }
 }
 
 private struct SubtitleEditorScrollViewResolver: UIViewRepresentable {
     let scrollDriver: SubtitleEditorScrollDriver
+    let onScrollOffsetChanged: (CGFloat) -> Void
 
     func makeUIView(context: Context) -> UIView {
         let view = ResolverView(frame: .zero)
+        scrollDriver.setOnScrollOffsetChanged(onScrollOffsetChanged)
         view.isUserInteractionEnabled = false
         view.onResolveScrollView = { scrollView in
             scrollDriver.attach(scrollView: scrollView)
@@ -1003,6 +1052,7 @@ private struct SubtitleEditorScrollViewResolver: UIViewRepresentable {
         guard let resolverView = uiView as? ResolverView else {
             return
         }
+        scrollDriver.setOnScrollOffsetChanged(onScrollOffsetChanged)
         resolverView.onResolveScrollView = { scrollView in
             scrollDriver.attach(scrollView: scrollView)
         }

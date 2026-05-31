@@ -1,5 +1,16 @@
 import SwiftUI
 
+struct EditorTapDismissOverlay: View {
+    let onDismiss: () -> Void
+
+    var body: some View {
+        Color.black.opacity(0.001)
+            .contentShape(Rectangle())
+            .onTapGesture(perform: onDismiss)
+            .accessibilityHidden(true)
+    }
+}
+
 struct TouchWidgetEditPopupLayer: View {
     let subtitleSplitDraft: SubtitleSplitDraftState?
     let subtitleMergeProposal: SubtitleSegmentMergeProposal?

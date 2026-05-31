@@ -18,6 +18,7 @@ struct EditorCanvasView: View {
     let recentProjects: [RecentProjectEntry]
     let homeBannerAdPresentation: HomeBannerAdPresentation
     let srtExportAdGatePresentation: ExportAdGatePresentation?
+    let subtitleAutosaveRecoveryPrompt: SubtitleAutosaveRecoveryPromptState?
     let subtitleImportRepairPrompt: SubtitleImportRepairPromptState?
     let voiceInputSpeechSessionState: VoiceSegmentSpeechInputSessionState?
     let voiceInputLiveVADSessionState: VoiceInputLiveVADSessionState?
@@ -99,6 +100,8 @@ struct EditorCanvasView: View {
     let onContinueSRTExportAdGate: () -> Void
     let onContinueSRTSaveAsAdGate: () -> Void
     let onCancelSRTExportAdGate: () -> Void
+    let onRestoreSubtitleAutosaveRecovery: () -> Void
+    let onDismissSubtitleAutosaveRecovery: () -> Void
     let onConfirmSubtitleImportRepair: () -> Void
     let onCancelSubtitleImportRepair: () -> Void
     let onApplySubtitleStyle: (SubtitleStyleSettings) -> Void
@@ -344,6 +347,10 @@ struct EditorCanvasView: View {
             && srtExportAdGatePresentation == nil
     }
 
+    private var isPendingSliceDraftInteractionPresented: Bool {
+        pendingSubtitleSplitDraft != nil || pendingSilencePlayheadAddDraft != nil
+    }
+
     private var effectiveEditorLayoutPreference: EditorWidgetLayoutPreference? {
         forcedEditorLayoutPreference ?? activeEditorLayoutPreference
     }
@@ -553,6 +560,22 @@ struct EditorCanvasView: View {
                             onCancel: onCancelSRTExportAdGate
                         )
                     }
+                    if let recoveryPrompt = subtitleAutosaveRecoveryPrompt {
+                        ZStack {
+                            Color.black.opacity(0.58)
+                                .contentShape(Rectangle())
+                                .onTapGesture(perform: onDismissSubtitleAutosaveRecovery)
+
+                            SubtitleAutosaveRecoveryPopupView(
+                                prompt: recoveryPrompt,
+                                onRestore: onRestoreSubtitleAutosaveRecovery,
+                                onLater: onDismissSubtitleAutosaveRecovery
+                            )
+                            .padding(.horizontal, 16)
+                            .padding(.vertical, 8)
+                        }
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    }
                     if let repairPrompt = subtitleImportRepairPrompt {
                         ZStack {
                             Color.black.opacity(0.58)
@@ -705,6 +728,12 @@ struct EditorCanvasView: View {
                     timelineTotalFrames: timelineTotalFrames,
                     timelineSubtitles: timelineSubtitles,
                     currentPlayheadVisualState: currentPlayheadVisualState,
+                    onBeginSliceDrag: {
+                        onPausePlaybackForTimelineInteraction()
+                    },
+                    onSliceDragActivityChanged: { isActive in
+                        isPlayheadMovementVisualActive = isActive
+                    },
                     requestSubtitleSplit: { segmentID, splitFrame in
                         requestSubtitleSplit(segmentID: segmentID, splitFrame: splitFrame)
                     },
@@ -863,6 +892,11 @@ struct EditorCanvasView: View {
                     }
                 }
             )
+            .overlay {
+                if isPendingSliceDraftInteractionPresented {
+                    EditorTapDismissOverlay(onDismiss: cancelPendingSliceDraftInteractions)
+                }
+            }
         case .videoPlayer:
             VideoPlayerPanelView(
                 player: player,
@@ -881,6 +915,11 @@ struct EditorCanvasView: View {
                 onRequestVideoInfo: requestVideoInfo
             )
             .clipped()
+            .overlay {
+                if isPendingSliceDraftInteractionPresented {
+                    EditorTapDismissOverlay(onDismiss: cancelPendingSliceDraftInteractions)
+                }
+            }
         case .waveform:
             WaveformPanelView(
                 cache: waveformCache,
@@ -902,6 +941,11 @@ struct EditorCanvasView: View {
                     )
                 }
             )
+            .overlay {
+                if isPendingSliceDraftInteractionPresented {
+                    EditorTapDismissOverlay(onDismiss: cancelPendingSliceDraftInteractions)
+                }
+            }
         case .subtitleSegments:
             SubtitleSegmentsPanelView(
                 subtitles: timelineSubtitles,
@@ -1081,6 +1125,11 @@ struct EditorCanvasView: View {
 
     private func cancelSubtitleSplitPopup() {
         pendingSubtitleSplitDraft = nil
+    }
+
+    private func cancelPendingSliceDraftInteractions() {
+        pendingSubtitleSplitDraft = nil
+        pendingSilencePlayheadAddDraft = nil
     }
 
     private func requestSubtitleTimeEdit(_ segment: SubtitleSegment) {
@@ -1932,6 +1981,10 @@ private struct TimelinePlayheadBridgeView: View {
     }
 }
 
+private enum TimelineWaveformPlayheadMetrics {
+    static let rulerHeight: CGFloat = 46
+}
+
 private struct PlayheadSliceTarget: Equatable, Sendable {
     let segmentID: UUID
     let splitFrame: Int
@@ -1943,34 +1996,37 @@ private struct PlayheadSilenceTarget: Equatable, Sendable {
 }
 
 private struct PlayheadInteractiveSliceLayout: Equatable, Sendable {
+    let ovalHandleCenterY: CGFloat
+    let ovalHandleTouchHeight: CGFloat
     let segmentTopY: CGFloat
     let segmentCenterY: CGFloat
-    let totalHeight: CGFloat
-    let overlayTopY: CGFloat
 }
 
 private struct PlayheadInteractiveSliceOverlay: View {
     let xPosition: CGFloat
+    let ovalHandleVisualState: PlayheadVisualState
+    let ovalHandleCenterY: CGFloat
+    let ovalHandleTouchHeight: CGFloat
     let segmentTopY: CGFloat
     let segmentCenterY: CGFloat
     let target: PlayheadSliceTarget?
     let silenceTarget: PlayheadSilenceTarget?
+    let onBeginSliceDrag: () -> Void
+    let onSliceDragActivityChanged: (Bool) -> Void
     let onCommitSlice: (PlayheadSliceTarget) -> Void
     let onCommitSilenceAdd: (PlayheadSilenceTarget) -> Void
-    let totalHeight: CGFloat
-    let overlayTopY: CGFloat
 
     @State private var isDragging = false
     @State private var dragStartLocY: CGFloat = 0
     @State private var dragCurrentLocY: CGFloat = 0
 
     var body: some View {
-        let visualState = PlayheadVisualState.resolve(isSelected: isDragging)
-        let accent = Color.playheadAccent(for: visualState)
+        let effectiveVisualState = isDragging ? PlayheadVisualState.moving : ovalHandleVisualState
+        let accent = Color.playheadAccent(for: effectiveVisualState)
         let knobDiameter = CGFloat(PlayheadVisualState.subtitleTrackMarkerDiameter)
 
         ZStack(alignment: .topLeading) {
-            if isDragging {
+            if revealsSliceKnob {
                 Path { path in
                     path.move(to: CGPoint(x: xPosition, y: currentHandleLineStartY))
                     path.addLine(to: CGPoint(x: xPosition, y: draggingKnobTopY))
@@ -1992,9 +2048,12 @@ private struct PlayheadInteractiveSliceOverlay: View {
 
             Rectangle()
                 .fill(Color.white.opacity(0.001))
-                .frame(width: 44, height: totalHeight)
+                .frame(
+                    width: CGFloat(PlayheadVisualState.subtitleTrackHandleTouchTargetSize),
+                    height: ovalHandleTouchHeight
+                )
                 .contentShape(Rectangle())
-                .position(x: xPosition, y: overlayTopY + totalHeight / 2)
+                .position(x: xPosition, y: ovalHandleCenterY)
                 .highPriorityGesture(playheadSliceGesture)
         }
         .transaction { transaction in
@@ -2005,6 +2064,10 @@ private struct PlayheadInteractiveSliceOverlay: View {
 
     private var currentHandleLineStartY: CGFloat {
         dragStartLocY
+    }
+
+    private var ovalHandleTouchTopY: CGFloat {
+        ovalHandleCenterY - ovalHandleTouchHeight / 2
     }
 
     private var draggingKnobCenterY: CGFloat {
@@ -2025,6 +2088,18 @@ private struct PlayheadInteractiveSliceOverlay: View {
         target != nil || silenceTarget != nil
     }
 
+    private var revealsSliceKnob: Bool {
+        guard isDragging,
+              effectiveOvalHandleIsPurple else {
+            return false
+        }
+        return dragCurrentLocY - dragStartLocY >= CGFloat(PlayheadVisualState.subtitleTrackSliceKnobRevealThreshold)
+    }
+
+    private var effectiveOvalHandleIsPurple: Bool {
+        isDragging || ovalHandleVisualState == .moving
+    }
+
     private var playheadSliceGesture: some Gesture {
         DragGesture(minimumDistance: 6, coordinateSpace: .local)
             .onChanged { value in
@@ -2035,15 +2110,19 @@ private struct PlayheadInteractiveSliceOverlay: View {
                 if !isDragging {
                     guard dy > abs(dx) * 1.2 else { return }
                     isDragging = true
-                    dragStartLocY = overlayTopY + value.startLocation.y
+                    dragStartLocY = ovalHandleTouchTopY + value.startLocation.y
+                    onBeginSliceDrag()
+                    onSliceDragActivityChanged(true)
                 }
-                dragCurrentLocY = overlayTopY + value.location.y
+                dragCurrentLocY = ovalHandleTouchTopY + value.location.y
             }
             .onEnded { value in
+                guard isDragging else { return }
                 let finalStartLocY = dragStartLocY
                 let finalCurrentLocY = draggingKnobCenterY
 
                 defer {
+                    onSliceDragActivityChanged(false)
                     withAnimation(.easeOut(duration: 0.12)) {
                         isDragging = false
                         dragStartLocY = 0
@@ -2076,6 +2155,8 @@ private struct TimelinePlayheadOverlayView: View {
     let timelineTotalFrames: Int
     let timelineSubtitles: [SubtitleSegment]
     let currentPlayheadVisualState: PlayheadVisualState
+    let onBeginSliceDrag: () -> Void
+    let onSliceDragActivityChanged: (Bool) -> Void
     let requestSubtitleSplit: (UUID, Int) -> Void
     let requestSilencePlayheadAdd: (SubtitleSegment, Int) -> Void
 
@@ -2106,18 +2187,21 @@ private struct TimelinePlayheadOverlayView: View {
             let layout = interactiveSliceLayout()
             PlayheadInteractiveSliceOverlay(
                 xPosition: playheadBridge.xPosition,
+                ovalHandleVisualState: currentPlayheadVisualState,
+                ovalHandleCenterY: layout.ovalHandleCenterY,
+                ovalHandleTouchHeight: layout.ovalHandleTouchHeight,
                 segmentTopY: layout.segmentTopY,
                 segmentCenterY: layout.segmentCenterY,
                 target: targets.slice,
                 silenceTarget: targets.silence,
+                onBeginSliceDrag: onBeginSliceDrag,
+                onSliceDragActivityChanged: onSliceDragActivityChanged,
                 onCommitSlice: { target in
                     requestSubtitleSplit(target.segmentID, target.splitFrame)
                 },
                 onCommitSilenceAdd: { target in
                     requestSilencePlayheadAdd(target.silenceSegment, target.playheadFrame)
-                },
-                totalHeight: layout.totalHeight,
-                overlayTopY: layout.overlayTopY
+                }
             )
         }
     }
@@ -2131,11 +2215,16 @@ private struct TimelinePlayheadOverlayView: View {
         let segmentCenterOffsetY = trackHeight / 2
         let segmentCenterY = subtitleSegmentsWidgetFrame.minY + segmentCenterOffsetY
         let segmentTopY = subtitleSegmentsWidgetFrame.minY + (segmentCenterOffsetY - segmentBlockHeight / 2)
+        let ovalHandleTopY = waveformWidgetFrame.minY + TimelineWaveformPlayheadMetrics.rulerHeight
+        let ovalHandleHeight = max(
+            CGFloat(PlayheadVisualState.subtitleTrackHandleTouchTargetSize),
+            waveformWidgetFrame.height - TimelineWaveformPlayheadMetrics.rulerHeight
+        )
         return PlayheadInteractiveSliceLayout(
+            ovalHandleCenterY: ovalHandleTopY + ovalHandleHeight / 2,
+            ovalHandleTouchHeight: ovalHandleHeight,
             segmentTopY: segmentTopY,
-            segmentCenterY: segmentCenterY,
-            totalHeight: playheadBridge.bottomY - waveformWidgetFrame.minY + 20,
-            overlayTopY: waveformWidgetFrame.minY - 10
+            segmentCenterY: segmentCenterY
         )
     }
 

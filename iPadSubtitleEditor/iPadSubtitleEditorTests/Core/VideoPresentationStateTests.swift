@@ -13,6 +13,7 @@ struct VideoPresentationStateTests {
             resolution: CGSize(width: 3840, height: 2160),
             sourceName: "TINIPING.mov",
             details: VideoFileExtendedMetadata(
+                fileSizeBytes: 734_003_200,
                 container: "MOV",
                 codec: "HEVC / H.265",
                 bitrate: 24_500_000,
@@ -52,6 +53,7 @@ struct VideoPresentationStateTests {
             resolution: CGSize(width: 3840, height: 2160),
             sourceName: "TINIPING.mov",
             details: VideoFileExtendedMetadata(
+                fileSizeBytes: 734_003_200,
                 container: "MOV",
                 codec: "HEVC / H.265",
                 bitrate: 24_500_000,
@@ -87,6 +89,7 @@ struct VideoPresentationStateTests {
         ])
         #expect(rows.map(\.title) == [
             AppUIStrings.videoInfoFileTitle,
+            AppUIStrings.videoInfoFileSizeTitle,
             AppUIStrings.videoInfoContainerTitle,
             AppUIStrings.videoInfoCreatedTitle,
             AppUIStrings.videoInfoImportedTitle,
@@ -115,6 +118,7 @@ struct VideoPresentationStateTests {
             AppUIStrings.videoInfoAudioBitrateTitle
         ])
         #expect(rows.first(where: { $0.id == "file" })?.value == "TINIPING.mov")
+        #expect(rows.first(where: { $0.id == "file_size" })?.value == "734.00 MB")
         #expect(rows.first(where: { $0.id == "container" })?.value == "MOV")
         #expect(rows.first(where: { $0.id == "created" })?.value == "2026-05-29 00:10:11 +0900")
         #expect(rows.first(where: { $0.id == "imported" })?.value == "2026-05-29 00:12:30 +0900")
@@ -161,6 +165,7 @@ struct VideoPresentationStateTests {
         #expect(state.videoInfoDetailRows.first(where: { $0.id == "recorded" })?.value == AppUIStrings.videoInfoUnavailableValue)
         #expect(state.videoInfoDetailRows.first(where: { $0.id == "camera" })?.value == AppUIStrings.videoInfoUnavailableValue)
         #expect(state.videoInfoDetailRows.first(where: { $0.id == "location" })?.value == AppUIStrings.videoInfoUnavailableValue)
+        #expect(state.videoInfoDetailRows.first(where: { $0.id == "file_size" })?.value == AppUIStrings.videoInfoUnavailableValue)
         #expect(state.videoInfoDetailRows.first(where: { $0.id == "container" })?.value == AppUIStrings.videoInfoUnavailableValue)
         #expect(state.videoInfoDetailRows.first(where: { $0.id == "codec" })?.value == AppUIStrings.videoInfoUnknownValue)
     }

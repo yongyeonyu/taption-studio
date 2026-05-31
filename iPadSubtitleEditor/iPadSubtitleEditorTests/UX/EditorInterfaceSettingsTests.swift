@@ -21,6 +21,7 @@ struct EditorInterfaceSettingsTests {
         #expect(decreased.textSizeStep == -1)
         #expect(base.toggledTrackpadDirection().invertsTrackpadDirection)
         #expect(base.toggledWhiteMode().whiteModeEnabled)
+        #expect(base.updatingDiamondHandlePosition(.below).diamondHandlePosition == .below)
     }
 
     @Test func recordingSettingsDefaultToM4AStandardAndPointTwoSecondSilenceThreshold() {
@@ -29,6 +30,16 @@ struct EditorInterfaceSettingsTests {
         #expect(settings.recordingQuality == .standard)
         #expect(settings.recordingFormat == .m4a)
         #expect(abs(settings.silenceRemovalThreshold - 0.2) < 0.0001)
+    }
+
+    @Test func diamondHandlePositionDefaultsAboveAndPersistsBelow() throws {
+        let settings = EditorInterfaceSettings(diamondHandlePosition: .below)
+        let data = try JSONEncoder().encode(settings)
+        let decoded = try JSONDecoder().decode(EditorInterfaceSettings.self, from: data)
+
+        #expect(EditorInterfaceSettings().diamondHandlePosition == .above)
+        #expect(settings.diamondHandlePosition == .below)
+        #expect(decoded.diamondHandlePosition == .below)
     }
 
     @Test func silenceThresholdSteppingClampsToSafeBounds() {

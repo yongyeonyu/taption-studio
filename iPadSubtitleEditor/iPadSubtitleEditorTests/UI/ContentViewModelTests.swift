@@ -1888,6 +1888,223 @@ struct ContentViewModelTests {
         #expect(saveEvent?.1["save_mode"] == .string("direct"))
     }
 
+    @Test func dirtySubtitleChangesWriteAutosaveBackupAfterDebounce() async throws {
+        let backupDirectory = makeAutosaveDirectory()
+        let model = ContentViewModel(
+            previewMode: false,
+            subtitleAutosaveBackupStore: SubtitleAutosaveBackupStore(baseDirectoryURL: backupDirectory),
+            subtitleAutosaveDebounceInterval: 0
+        )
+        let fixture = try makePairedFixture(stem: "autosave_debounce")
+
+        model.handleImportResult(.success([fixture.srtURL]))
+        let firstID = try #require(model.subtitles.first?.id)
+        model.updateSubtitleText(for: firstID, to: "Autosave debounce text")
+        await waitForViewModelTasks(until: {
+            let files = autosaveFiles(in: backupDirectory)
+            return files.srtURL != nil && files.metadataURL != nil
+        })
+
+        let files = autosaveFiles(in: backupDirectory)
+        let srtURL = try #require(files.srtURL)
+        let metadataURL = try #require(files.metadataURL)
+        let savedContent = try String(contentsOf: srtURL, encoding: .utf8)
+        let metadata = try loadAutosaveMetadata(from: metadataURL)
+
+        #expect(savedContent.contains("Autosave debounce text"))
+        #expect(metadata.trigger == "debounce")
+        #expect(metadata.sourceDisplayName == "autosave_debounce.srt")
+        #expect(metadata.subtitleCount == 1)
+        #expect(metadata.changedSegmentCount == 1)
+    }
+
+    @Test func backgroundFlushWritesAutosaveBackupBeforeDebounce() async throws {
+        let backupDirectory = makeAutosaveDirectory()
+        let model = ContentViewModel(
+            previewMode: false,
+            subtitleAutosaveBackupStore: SubtitleAutosaveBackupStore(baseDirectoryURL: backupDirectory),
+            subtitleAutosaveDebounceInterval: 300
+        )
+        let fixture = try makePairedFixture(stem: "autosave_background")
+
+        model.handleImportResult(.success([fixture.srtURL]))
+        let firstID = try #require(model.subtitles.first?.id)
+        model.updateSubtitleText(for: firstID, to: "Background flush text")
+        model.flushAutosaveBackupIfNeeded()
+        await waitForViewModelTasks(until: {
+            let files = autosaveFiles(in: backupDirectory)
+            return files.srtURL != nil && files.metadataURL != nil
+        })
+
+        let files = autosaveFiles(in: backupDirectory)
+        let srtURL = try #require(files.srtURL)
+        let metadataURL = try #require(files.metadataURL)
+        let savedContent = try String(contentsOf: srtURL, encoding: .utf8)
+        let metadata = try loadAutosaveMetadata(from: metadataURL)
+
+        #expect(savedContent.contains("Background flush text"))
+        #expect(metadata.trigger == "background")
+        #expect(metadata.sourceDisplayName == "autosave_background.srt")
+    }
+
+    @Test func directSaveRemovesAutosaveBackupFiles() async throws {
+        let backupDirectory = makeAutosaveDirectory()
+        let model = ContentViewModel(
+            previewMode: false,
+            subtitleAutosaveBackupStore: SubtitleAutosaveBackupStore(baseDirectoryURL: backupDirectory),
+            subtitleAutosaveDebounceInterval: 0
+        )
+        let fixture = try makePairedFixture(stem: "autosave_cleanup")
+
+        model.handleImportResult(.success([fixture.srtURL]))
+        let firstID = try #require(model.subtitles.first?.id)
+        model.updateSubtitleText(for: firstID, to: "Cleanup after save")
+        await waitForViewModelTasks(until: {
+            let files = autosaveFiles(in: backupDirectory)
+            return files.srtURL != nil && files.metadataURL != nil
+        })
+
+        model.requestSRTExport()
+        model.continueSRTExportAfterAdGate()
+        await waitForViewModelTasks()
+
+        let files = autosaveFiles(in: backupDirectory)
+        #expect(files.srtURL == nil)
+        #expect(files.metadataURL == nil)
+    }
+
+    @Test func loadingReplacementSRTFlushesAutosaveBackupForPreviousSession() async throws {
+        let backupDirectory = makeAutosaveDirectory()
+        let model = ContentViewModel(
+            previewMode: false,
+            subtitleAutosaveBackupStore: SubtitleAutosaveBackupStore(baseDirectoryURL: backupDirectory),
+            subtitleAutosaveDebounceInterval: 300
+        )
+        let originalFixture = try makePairedFixture(stem: "autosave_original")
+        let replacementFixture = try makePairedFixture(stem: "autosave_replacement")
+
+        model.handleImportResult(.success([originalFixture.srtURL]))
+        let firstID = try #require(model.subtitles.first?.id)
+        model.updateSubtitleText(for: firstID, to: "Original session backup text")
+        #expect(model.loadSrt(from: replacementFixture.srtURL))
+        await waitForViewModelTasks(until: {
+            let files = autosaveFiles(in: backupDirectory)
+            return files.srtURL != nil && files.metadataURL != nil
+        })
+
+        let files = autosaveFiles(in: backupDirectory)
+        let srtURL = try #require(files.srtURL)
+        let metadataURL = try #require(files.metadataURL)
+        let savedContent = try String(contentsOf: srtURL, encoding: .utf8)
+        let metadata = try loadAutosaveMetadata(from: metadataURL)
+
+        #expect(savedContent.contains("Original session backup text"))
+        #expect(metadata.trigger == "import_replace")
+        #expect(metadata.sourceDisplayName == "autosave_original.srt")
+        #expect(model.selectedSrtURL?.lastPathComponent == "autosave_replacement.srt")
+    }
+
+    @Test func nextLaunchShowsAutosaveRecoveryPrompt() async throws {
+        let backupDirectory = makeAutosaveDirectory()
+        let store = SubtitleAutosaveBackupStore(baseDirectoryURL: backupDirectory)
+        let firstLaunch = ContentViewModel(
+            previewMode: false,
+            subtitleAutosaveBackupStore: store,
+            subtitleAutosaveDebounceInterval: 0
+        )
+        let fixture = try makePairedFixture(stem: "autosave_recovery_prompt")
+
+        firstLaunch.handleImportResult(.success([fixture.srtURL]))
+        let firstID = try #require(firstLaunch.subtitles.first?.id)
+        firstLaunch.updateSubtitleText(for: firstID, to: "Recovered prompt text")
+        await waitForViewModelTasks(until: {
+            let files = autosaveFiles(in: backupDirectory)
+            return files.srtURL != nil && files.metadataURL != nil
+        })
+
+        let secondLaunch = ContentViewModel(
+            previewMode: false,
+            subtitleAutosaveBackupStore: store,
+            subtitleAutosaveRecoveryEnabled: true
+        )
+        secondLaunch.onAppear()
+
+        let prompt = try #require(secondLaunch.subtitleAutosaveRecoveryPrompt)
+        #expect(prompt.sourceDisplayName == "autosave_recovery_prompt.srt")
+        #expect(prompt.subtitleCount == 1)
+        #expect(prompt.changedSegmentCount == 1)
+    }
+
+    @Test func restoringAutosaveRecoveryLoadsBackupAndKeepsUnsavedState() async throws {
+        let backupDirectory = makeAutosaveDirectory()
+        let store = SubtitleAutosaveBackupStore(baseDirectoryURL: backupDirectory)
+        let firstLaunch = ContentViewModel(
+            previewMode: false,
+            subtitleAutosaveBackupStore: store,
+            subtitleAutosaveDebounceInterval: 0
+        )
+        let fixture = try makePairedFixture(stem: "autosave_recovery_restore")
+
+        firstLaunch.handleImportResult(.success([fixture.srtURL]))
+        let firstID = try #require(firstLaunch.subtitles.first?.id)
+        firstLaunch.updateSubtitleText(for: firstID, to: "Recovered restore text")
+        await waitForViewModelTasks(until: {
+            let files = autosaveFiles(in: backupDirectory)
+            return files.srtURL != nil && files.metadataURL != nil
+        })
+
+        let secondLaunch = ContentViewModel(
+            previewMode: false,
+            subtitleAutosaveBackupStore: store,
+            subtitleAutosaveRecoveryEnabled: true
+        )
+        secondLaunch.onAppear()
+        secondLaunch.restoreSubtitleAutosaveRecovery()
+        await waitForViewModelTasks()
+
+        #expect(secondLaunch.subtitleAutosaveRecoveryPrompt == nil)
+        #expect(secondLaunch.subtitles.first?.text == "Recovered restore text")
+        #expect(secondLaunch.selectedSrtURL?.lastPathComponent == "autosave_recovery_restore.srt")
+        #expect(secondLaunch.unsavedSubtitleChanges.isEmpty == false)
+        #expect(secondLaunch.statusMessage == AppUIStrings.subtitleAutosaveRecoveryAppliedMessage)
+    }
+
+    @Test func savingRestoredAutosaveRecoveryRemovesBackupFiles() async throws {
+        let backupDirectory = makeAutosaveDirectory()
+        let store = SubtitleAutosaveBackupStore(baseDirectoryURL: backupDirectory)
+        let firstLaunch = ContentViewModel(
+            previewMode: false,
+            subtitleAutosaveBackupStore: store,
+            subtitleAutosaveDebounceInterval: 0
+        )
+        let fixture = try makePairedFixture(stem: "autosave_recovery_cleanup")
+
+        firstLaunch.handleImportResult(.success([fixture.srtURL]))
+        let firstID = try #require(firstLaunch.subtitles.first?.id)
+        firstLaunch.updateSubtitleText(for: firstID, to: "Recovered cleanup text")
+        await waitForViewModelTasks(until: {
+            let files = autosaveFiles(in: backupDirectory)
+            return files.srtURL != nil && files.metadataURL != nil
+        })
+
+        let secondLaunch = ContentViewModel(
+            previewMode: false,
+            subtitleAutosaveBackupStore: store,
+            subtitleAutosaveRecoveryEnabled: true
+        )
+        secondLaunch.onAppear()
+        secondLaunch.restoreSubtitleAutosaveRecovery()
+        secondLaunch.requestSRTExport()
+        secondLaunch.continueSRTExportAfterAdGate()
+        await waitForViewModelTasks()
+
+        let saved = try String(contentsOf: fixture.srtURL, encoding: .utf8)
+        let files = autosaveFiles(in: backupDirectory)
+        #expect(saved.contains("Recovered cleanup text"))
+        #expect(files.srtURL == nil)
+        #expect(files.metadataURL == nil)
+    }
+
     @Test func continuingSRTExportDirectSaveAlsoExportsVoiceScriptRecordingsToSiblingFolder() async throws {
         let recorder = AutomationEventRecorder()
         let transcriber = VoiceSegmentSpeechTranscriberProbe()
@@ -4429,6 +4646,28 @@ struct ContentViewModelTests {
         """.write(to: stt2URL, atomically: true, encoding: .utf8)
 
         return (projectURL, finalSRTURL, stt1URL, stt2URL)
+    }
+
+    private func makeAutosaveDirectory() -> URL {
+        FileManager.default.temporaryDirectory
+            .appending(path: UUID().uuidString, directoryHint: .isDirectory)
+    }
+
+    private func autosaveFiles(in directory: URL) -> (srtURL: URL?, metadataURL: URL?) {
+        let urls = (try? FileManager.default.contentsOfDirectory(
+            at: directory,
+            includingPropertiesForKeys: nil
+        )) ?? []
+        let srtURL = urls.first(where: { $0.pathExtension == "srt" })
+        let metadataURL = urls.first(where: { $0.pathExtension == "json" })
+        return (srtURL, metadataURL)
+    }
+
+    private func loadAutosaveMetadata(from url: URL) throws -> SubtitleAutosaveBackupMetadata {
+        let data = try Data(contentsOf: url)
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+        return try decoder.decode(SubtitleAutosaveBackupMetadata.self, from: data)
     }
 }
 

@@ -128,7 +128,7 @@ enum HelpContent {
             ],
             examples: [
                 "When playback reaches a subtitle, the video overlay, subtitle editor row, and segment track selection match.",
-                "Open Video Info to compare file name, recorded date, camera tags, location tags, resolution, FPS, duration, total frames, current frame and time, codec, bit rate, audio, pixel format, chroma, color primaries, transfer, YCbCr, and HDR details.",
+                "Open Video Info to compare file name, file size, recorded date, camera tags, location tags, resolution, FPS, duration, total frames, current frame and time, codec, bit rate, audio, pixel format, chroma, color primaries, transfer, YCbCr, and HDR details.",
                 "If playback feels heavy on an older iPad, playback performance diagnostics are logged for CPU and memory review."
             ],
             notes: [
@@ -290,6 +290,7 @@ enum HelpContent {
                 "The save summary shows Changed subtitles, Text changes, Timing changes, Current file, and Save As file.",
                 "Free users may see a short ad after choosing Save or Save As.",
                 "Internal free builds show a placeholder save ad after the save choice and before the direct save or document sheet continues.",
+                "When subtitle edits stay unsaved, Taption writes a temporary autosave backup SRT about 30 seconds after the last change, again when the app moves to the background, and offers to restore it the next time the app opens.",
                 "Video export and subtitle-plus-video export use a 30-second rewarded ad in the free plan when those outputs are enabled.",
                 "The large adaptive top banner stays visible; Remove Ads skips short save ads and 30-second export ads when the purchase is active, but the save summary still appears.",
                 "Failed or cancelled exports should not advertise a finished output file."

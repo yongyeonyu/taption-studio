@@ -5,6 +5,7 @@ import CoreVideo
 import Foundation
 
 struct VideoFileExtendedMetadata: Equatable {
+    var fileSizeBytes: Int64?
     var container: String?
     var codec: String?
     var bitrate: Int?
@@ -105,6 +106,7 @@ struct VideoFileMetadata: Equatable {
         details.audioBitrate = audioDetails.bitrate
         details.recordedDate = recordedDateLabel(from: assetMetadata)
         let fileDates = fileTimestampDetails(for: sourceURL)
+        details.fileSizeBytes = fileDates.fileSizeBytes
         details.modifiedDate = fileDates.modified
         details.createdDate = fileDates.created
         details.importedDate = fileDates.imported
@@ -230,7 +232,8 @@ struct VideoFileMetadata: Equatable {
         guard let resourceValues = try? sourceURL.resourceValues(forKeys: [
             .creationDateKey,
             .contentModificationDateKey,
-            .addedToDirectoryDateKey
+            .addedToDirectoryDateKey,
+            .fileSizeKey
         ]) else {
             return FileTimestampDetails()
         }
@@ -240,10 +243,12 @@ struct VideoFileMetadata: Equatable {
         let imported = (resourceValues.addedToDirectoryDate ?? resourceValues.creationDate).map {
             metadataDateFormatter.string(from: $0)
         }
+        let fileSizeBytes = resourceValues.fileSize.map(Int64.init)
         return FileTimestampDetails(
             modified: modified,
             created: created,
-            imported: imported
+            imported: imported,
+            fileSizeBytes: fileSizeBytes
         )
     }
 
@@ -634,4 +639,5 @@ private struct FileTimestampDetails {
     var modified: String?
     var created: String?
     var imported: String?
+    var fileSizeBytes: Int64?
 }

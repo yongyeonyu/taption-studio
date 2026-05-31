@@ -1,0 +1,209 @@
+import Foundation
+
+struct SubtitleAutosaveBackupContext: Equatable, Sendable {
+    let displayStem: String
+    let stableID: String
+
+    init(displayStem: String, rawIdentity: String) {
+        self.displayStem = SubtitleAutosaveBackupStore.sanitizedStem(displayStem)
+        self.stableID = SubtitleAutosaveBackupStore.stableIdentifier(for: rawIdentity)
+    }
+
+    init(displayStem: String, stableID: String) {
+        self.displayStem = SubtitleAutosaveBackupStore.sanitizedStem(displayStem)
+        self.stableID = stableID
+    }
+}
+
+struct SubtitleAutosaveBackupMetadata: Codable, Equatable, Sendable {
+    let savedAt: Date
+    let trigger: String
+    let sourceDisplayName: String
+    let subtitleCount: Int
+    let changedSegmentCount: Int
+    let projectPath: String?
+    let subtitlePath: String?
+    let videoPath: String?
+    let photoLibraryVideoIdentifier: String?
+}
+
+struct SubtitleAutosaveBackupFileSet: Equatable, Sendable {
+    let srtURL: URL
+    let metadataURL: URL
+}
+
+struct SubtitleAutosaveBackupSnapshot: Equatable, Sendable {
+    let context: SubtitleAutosaveBackupContext
+    let metadata: SubtitleAutosaveBackupMetadata
+    let srtContent: String
+    let fileSet: SubtitleAutosaveBackupFileSet
+}
+
+struct SubtitleAutosaveBackupStore: Sendable {
+    let baseDirectoryURL: URL
+
+    nonisolated init(baseDirectoryURL: URL? = nil) {
+        self.baseDirectoryURL = baseDirectoryURL ?? Self.defaultBaseDirectoryURL()
+    }
+
+    func fileSet(for context: SubtitleAutosaveBackupContext) -> SubtitleAutosaveBackupFileSet {
+        let prefix = "\(context.displayStem)-\(context.stableID).autosave"
+        return SubtitleAutosaveBackupFileSet(
+            srtURL: baseDirectoryURL.appendingPathComponent("\(prefix).srt"),
+            metadataURL: baseDirectoryURL.appendingPathComponent("\(prefix).json")
+        )
+    }
+
+    func writeBackup(
+        for context: SubtitleAutosaveBackupContext,
+        metadata: SubtitleAutosaveBackupMetadata,
+        srtContent: String
+    ) throws -> SubtitleAutosaveBackupFileSet {
+        let fileManager = FileManager.default
+        let fileSet = fileSet(for: context)
+        try fileManager.createDirectory(at: baseDirectoryURL, withIntermediateDirectories: true)
+        try srtContent.write(to: fileSet.srtURL, atomically: true, encoding: .utf8)
+        let encoder = JSONEncoder()
+        encoder.dateEncodingStrategy = .iso8601
+        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+        let data = try encoder.encode(metadata)
+        try data.write(to: fileSet.metadataURL, options: .atomic)
+        return fileSet
+    }
+
+    @discardableResult
+    func removeBackup(for context: SubtitleAutosaveBackupContext) throws -> Bool {
+        let fileManager = FileManager.default
+        let fileSet = fileSet(for: context)
+        var removed = false
+
+        if fileManager.fileExists(atPath: fileSet.srtURL.path) {
+            try fileManager.removeItem(at: fileSet.srtURL)
+            removed = true
+        }
+        if fileManager.fileExists(atPath: fileSet.metadataURL.path) {
+            try fileManager.removeItem(at: fileSet.metadataURL)
+            removed = true
+        }
+
+        return removed
+    }
+
+    func latestBackup() throws -> SubtitleAutosaveBackupSnapshot? {
+        let fileManager = FileManager.default
+        guard fileManager.fileExists(atPath: baseDirectoryURL.path) else {
+            return nil
+        }
+
+        let directoryURLs = try fileManager.contentsOfDirectory(
+            at: baseDirectoryURL,
+            includingPropertiesForKeys: nil,
+            options: [.skipsHiddenFiles]
+        )
+        let metadataURLs = directoryURLs.filter {
+            $0.pathExtension == "json" && $0.lastPathComponent.hasSuffix(".autosave.json")
+        }
+
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+
+        var latestSnapshot: SubtitleAutosaveBackupSnapshot?
+
+        for metadataURL in metadataURLs {
+            guard let snapshot = try latestSnapshotIfReadable(
+                metadataURL: metadataURL,
+                decoder: decoder
+            ) else {
+                continue
+            }
+            if latestSnapshot == nil || snapshot.metadata.savedAt > latestSnapshot!.metadata.savedAt {
+                latestSnapshot = snapshot
+            }
+        }
+
+        return latestSnapshot
+    }
+
+    nonisolated static func defaultBaseDirectoryURL() -> URL {
+        let fileManager = FileManager.default
+        let baseDirectory = fileManager.urls(for: .cachesDirectory, in: .userDomainMask).first
+            ?? fileManager.temporaryDirectory
+        return baseDirectory.appendingPathComponent("TaptionAutosaveBackups", isDirectory: true)
+    }
+
+    nonisolated static func sanitizedStem(_ raw: String) -> String {
+        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return "subtitle" }
+
+        let scalars = trimmed.unicodeScalars.map { scalar -> Character in
+            let allowed = CharacterSet.alphanumerics.contains(scalar) || scalar == "-" || scalar == "_"
+            return allowed ? Character(String(scalar)) : "-"
+        }
+        let collapsed = String(scalars)
+            .replacingOccurrences(of: "-{2,}", with: "-", options: .regularExpression)
+            .trimmingCharacters(in: CharacterSet(charactersIn: "-_"))
+        return collapsed.isEmpty ? "subtitle" : collapsed
+    }
+
+    nonisolated static func stableIdentifier(for raw: String) -> String {
+        let source = raw.isEmpty ? "untitled" : raw
+        var hash: UInt64 = 1_469_598_103_934_665_603
+        for byte in source.utf8 {
+            hash ^= UInt64(byte)
+            hash &*= 1_099_511_628_211
+        }
+        return String(hash, radix: 16)
+    }
+
+    private func latestSnapshotIfReadable(
+        metadataURL: URL,
+        decoder: JSONDecoder
+    ) throws -> SubtitleAutosaveBackupSnapshot? {
+        guard let context = Self.context(forMetadataURL: metadataURL) else {
+            return nil
+        }
+
+        let autosavePrefix = metadataURL.deletingPathExtension().lastPathComponent
+        let srtURL = baseDirectoryURL.appendingPathComponent("\(autosavePrefix).srt")
+        guard FileManager.default.fileExists(atPath: srtURL.path) else {
+            return nil
+        }
+
+        do {
+            let metadataData = try Data(contentsOf: metadataURL)
+            let metadata = try decoder.decode(SubtitleAutosaveBackupMetadata.self, from: metadataData)
+            let srtContent = try String(contentsOf: srtURL, encoding: .utf8)
+            return SubtitleAutosaveBackupSnapshot(
+                context: context,
+                metadata: metadata,
+                srtContent: srtContent,
+                fileSet: SubtitleAutosaveBackupFileSet(
+                    srtURL: srtURL,
+                    metadataURL: metadataURL
+                )
+            )
+        } catch {
+            return nil
+        }
+    }
+
+    private static func context(forMetadataURL metadataURL: URL) -> SubtitleAutosaveBackupContext? {
+        let autosavePrefix = metadataURL.deletingPathExtension().lastPathComponent
+        guard autosavePrefix.hasSuffix(".autosave") else {
+            return nil
+        }
+
+        let basename = String(autosavePrefix.dropLast(".autosave".count))
+        guard let separatorIndex = basename.lastIndex(of: "-") else {
+            return nil
+        }
+
+        let displayStem = String(basename[..<separatorIndex])
+        let stableID = String(basename[basename.index(after: separatorIndex)...])
+        guard !displayStem.isEmpty, !stableID.isEmpty else {
+            return nil
+        }
+
+        return SubtitleAutosaveBackupContext(displayStem: displayStem, stableID: stableID)
+    }
+}

@@ -9,6 +9,7 @@ struct ContentView: View {
     @State private var didForceHelpPresentation = false
     @State private var isPhotoVideoPickerPresented = false
     @State private var selectedPhotoVideoItem: PhotosPickerItem?
+    @Environment(\.scenePhase) private var scenePhase
 
     init(previewMode: Bool = false) {
         _model = StateObject(wrappedValue: ContentViewModel(previewMode: previewMode))
@@ -36,6 +37,7 @@ struct ContentView: View {
                 recentProjects: model.recentProjects,
                 homeBannerAdPresentation: model.homeBannerAdPresentation,
                 srtExportAdGatePresentation: model.srtExportAdGatePresentation,
+                subtitleAutosaveRecoveryPrompt: model.subtitleAutosaveRecoveryPrompt,
                 subtitleImportRepairPrompt: model.subtitleImportRepairPrompt,
                 voiceInputSpeechSessionState: model.voiceInputSpeechSessionState,
                 voiceInputLiveVADSessionState: model.voiceInputLiveVADSessionState,
@@ -222,6 +224,12 @@ struct ContentView: View {
                 onContinueSRTExportAdGate: { model.continueSRTExportAfterAdGate() },
                 onContinueSRTSaveAsAdGate: { model.continueSRTSaveAsAfterAdGate() },
                 onCancelSRTExportAdGate: { model.cancelSRTExportAdGate() },
+                onRestoreSubtitleAutosaveRecovery: {
+                    model.restoreSubtitleAutosaveRecovery()
+                },
+                onDismissSubtitleAutosaveRecovery: {
+                    model.dismissSubtitleAutosaveRecoveryPrompt()
+                },
                 onConfirmSubtitleImportRepair: {
                     model.confirmSubtitleImportRepair()
                 },
@@ -282,6 +290,10 @@ struct ContentView: View {
             .onAppear {
                 model.onAppear()
                 presentForcedHelpIfNeeded()
+            }
+            .onChange(of: scenePhase) { _, nextPhase in
+                guard nextPhase == .background else { return }
+                model.flushAutosaveBackupIfNeeded()
             }
             .onDisappear {
                 model.tearDownPlaybackObservers()

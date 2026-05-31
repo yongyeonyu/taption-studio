@@ -84,6 +84,11 @@ struct VideoPresentationState: Equatable {
                 value: sourceName.isEmpty ? AppUIStrings.videoInfoUnknownValue : sourceName
             ),
             VideoInfoDetailRow(
+                id: "file_size",
+                title: AppUIStrings.videoInfoFileSizeTitle,
+                value: fileSizeDetailText
+            ),
+            VideoInfoDetailRow(
                 id: "container",
                 title: AppUIStrings.videoInfoContainerTitle,
                 value: details.container ?? AppUIStrings.videoInfoUnavailableValue
@@ -285,6 +290,22 @@ struct VideoPresentationState: Equatable {
             return String(format: "%.0f kbps", Double(bitrate) / 1_000)
         }
         return "\(bitrate) bps"
+    }
+
+    private var fileSizeDetailText: String {
+        guard let fileSizeBytes = details.fileSizeBytes, fileSizeBytes > 0 else {
+            return AppUIStrings.videoInfoUnavailableValue
+        }
+        if fileSizeBytes >= 1_000_000_000 {
+            return String(format: "%.2f GB", Double(fileSizeBytes) / 1_000_000_000)
+        }
+        if fileSizeBytes >= 1_000_000 {
+            return String(format: "%.2f MB", Double(fileSizeBytes) / 1_000_000)
+        }
+        if fileSizeBytes >= 1_000 {
+            return String(format: "%.0f KB", Double(fileSizeBytes) / 1_000)
+        }
+        return "\(fileSizeBytes) bytes"
     }
 
     private var audioSampleRateDetailText: String {

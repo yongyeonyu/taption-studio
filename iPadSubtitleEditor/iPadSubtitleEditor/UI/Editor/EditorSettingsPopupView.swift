@@ -44,6 +44,7 @@ struct EditorSettingsPopupView: View {
                     onChange(settings.toggledWhiteMode())
                 }
                 textSizeRow
+                diamondHandlePositionRow
                 recordingQualityRow
                 recordingFormatRow
                 voiceInputLocaleRow
@@ -225,6 +226,37 @@ struct EditorSettingsPopupView: View {
             }
             .pickerStyle(.segmented)
             .accessibilityIdentifier("picker.settings.recording_quality")
+        }
+        .padding(12)
+        .background(editorInterfaceSettings.palette.panelBackgroundAlt)
+        .overlay(RoundedRectangle(cornerRadius: 0).stroke(editorInterfaceSettings.palette.border, lineWidth: 1))
+    }
+
+    private var diamondHandlePositionRow: some View {
+        VStack(alignment: .leading, spacing: 9) {
+            Text(AppUIStrings.settingsDiamondHandlePositionTitle)
+                .font(.system(size: 14, weight: .bold))
+                .foregroundStyle(editorInterfaceSettings.palette.primaryText)
+
+            Text(AppUIStrings.settingsDiamondHandlePositionDetail)
+                .font(.system(size: 12, weight: .medium))
+                .foregroundStyle(editorInterfaceSettings.palette.mutedText)
+                .fixedSize(horizontal: false, vertical: true)
+
+            Picker(
+                AppUIStrings.settingsDiamondHandlePositionTitle,
+                selection: Binding(
+                    get: { settings.diamondHandlePosition },
+                    set: { onChange(settings.updatingDiamondHandlePosition($0)) }
+                )
+            ) {
+                Text(AppUIStrings.settingsDiamondHandlePositionAboveTitle)
+                    .tag(EditorInterfaceSettings.DiamondHandlePosition.above)
+                Text(AppUIStrings.settingsDiamondHandlePositionBelowTitle)
+                    .tag(EditorInterfaceSettings.DiamondHandlePosition.below)
+            }
+            .pickerStyle(.segmented)
+            .accessibilityIdentifier("picker.settings.diamond_handle_position")
         }
         .padding(12)
         .background(editorInterfaceSettings.palette.panelBackgroundAlt)

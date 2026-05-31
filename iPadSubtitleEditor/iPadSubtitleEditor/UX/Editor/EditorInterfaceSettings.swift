@@ -13,6 +13,11 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
         case wav
     }
 
+    enum DiamondHandlePosition: String, CaseIterable, Codable, Sendable {
+        case above
+        case below
+    }
+
     private enum CodingKeys: String, CodingKey {
         case invertsTrackpadDirection
         case whiteModeEnabled
@@ -21,6 +26,7 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
         case recordingFormat
         case silenceRemovalThreshold
         case voiceInputLocaleIdentifier
+        case diamondHandlePosition
     }
 
     static let minimumTextSizeStep = -4
@@ -36,6 +42,7 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
     var recordingFormat: RecordingFormat = .m4a
     var silenceRemovalThreshold: Double = defaultSilenceRemovalThreshold
     var voiceInputLocaleIdentifier: String?
+    var diamondHandlePosition: DiamondHandlePosition = .above
 
     private init(
         rawInvertsTrackpadDirection: Bool,
@@ -44,7 +51,8 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
         rawRecordingQuality: RecordingQuality,
         rawRecordingFormat: RecordingFormat,
         rawSilenceRemovalThreshold: Double,
-        rawVoiceInputLocaleIdentifier: String?
+        rawVoiceInputLocaleIdentifier: String?,
+        rawDiamondHandlePosition: DiamondHandlePosition
     ) {
         invertsTrackpadDirection = rawInvertsTrackpadDirection
         whiteModeEnabled = rawWhiteModeEnabled
@@ -53,6 +61,7 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
         recordingFormat = rawRecordingFormat
         silenceRemovalThreshold = rawSilenceRemovalThreshold
         voiceInputLocaleIdentifier = Self.normalizedVoiceInputLocaleIdentifier(rawVoiceInputLocaleIdentifier)
+        diamondHandlePosition = rawDiamondHandlePosition
     }
 
     init(
@@ -62,7 +71,8 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
         recordingQuality: RecordingQuality = .standard,
         recordingFormat: RecordingFormat = .m4a,
         silenceRemovalThreshold: Double = defaultSilenceRemovalThreshold,
-        voiceInputLocaleIdentifier: String? = nil
+        voiceInputLocaleIdentifier: String? = nil,
+        diamondHandlePosition: DiamondHandlePosition = .above
     ) {
         self = EditorInterfaceSettings(
             rawInvertsTrackpadDirection: invertsTrackpadDirection,
@@ -71,7 +81,8 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
             rawRecordingQuality: recordingQuality,
             rawRecordingFormat: recordingFormat,
             rawSilenceRemovalThreshold: Self.clampedSilenceRemovalThreshold(silenceRemovalThreshold),
-            rawVoiceInputLocaleIdentifier: voiceInputLocaleIdentifier
+            rawVoiceInputLocaleIdentifier: voiceInputLocaleIdentifier,
+            rawDiamondHandlePosition: diamondHandlePosition
         )
     }
 
@@ -83,7 +94,8 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
             rawRecordingQuality: recordingQuality,
             rawRecordingFormat: recordingFormat,
             rawSilenceRemovalThreshold: Self.clampedSilenceRemovalThreshold(silenceRemovalThreshold),
-            rawVoiceInputLocaleIdentifier: voiceInputLocaleIdentifier
+            rawVoiceInputLocaleIdentifier: voiceInputLocaleIdentifier,
+            rawDiamondHandlePosition: diamondHandlePosition
         )
     }
 
@@ -132,6 +144,12 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
         return copy.normalized
     }
 
+    func updatingDiamondHandlePosition(_ position: DiamondHandlePosition) -> EditorInterfaceSettings {
+        var copy = self
+        copy.diamondHandlePosition = position
+        return copy.normalized
+    }
+
     func steppingSilenceRemovalThreshold(_ delta: Double) -> EditorInterfaceSettings {
         var copy = self
         copy.silenceRemovalThreshold += delta
@@ -147,6 +165,7 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
         let recordingFormat = try container.decodeIfPresent(RecordingFormat.self, forKey: .recordingFormat) ?? .m4a
         let silenceRemovalThreshold = try container.decodeIfPresent(Double.self, forKey: .silenceRemovalThreshold) ?? Self.defaultSilenceRemovalThreshold
         let voiceInputLocaleIdentifier = try container.decodeIfPresent(String.self, forKey: .voiceInputLocaleIdentifier)
+        let diamondHandlePosition = try container.decodeIfPresent(DiamondHandlePosition.self, forKey: .diamondHandlePosition) ?? .above
 
         self = EditorInterfaceSettings(
             rawInvertsTrackpadDirection: invertsTrackpadDirection,
@@ -155,7 +174,8 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
             rawRecordingQuality: recordingQuality,
             rawRecordingFormat: recordingFormat,
             rawSilenceRemovalThreshold: Self.clampedSilenceRemovalThreshold(silenceRemovalThreshold),
-            rawVoiceInputLocaleIdentifier: voiceInputLocaleIdentifier
+            rawVoiceInputLocaleIdentifier: voiceInputLocaleIdentifier,
+            rawDiamondHandlePosition: diamondHandlePosition
         )
     }
 
@@ -169,6 +189,7 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
         try container.encode(normalized.recordingFormat, forKey: .recordingFormat)
         try container.encode(normalized.silenceRemovalThreshold, forKey: .silenceRemovalThreshold)
         try container.encodeIfPresent(normalized.voiceInputLocaleIdentifier, forKey: .voiceInputLocaleIdentifier)
+        try container.encode(normalized.diamondHandlePosition, forKey: .diamondHandlePosition)
     }
 
     private static func normalizedVoiceInputLocaleIdentifier(_ localeIdentifier: String?) -> String? {

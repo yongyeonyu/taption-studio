@@ -927,6 +927,11 @@ struct SubtitleSegmentsPanelView: View {
                         onUserNavigationStarted: onUserNavigationStarted
                     )
                     .frame(height: metrics.trackHeight)
+                    .overlay {
+                        if subtitleSplitDraft != nil {
+                            EditorTapDismissOverlay(onDismiss: onCancelSubtitleSplit)
+                        }
+                    }
 
                     SubtitleGlobalCanvasView(
                         subtitles: subtitles,
@@ -941,6 +946,11 @@ struct SubtitleSegmentsPanelView: View {
                         onScrubFrame: onScrubToFrame
                     )
                     .frame(height: metrics.globalCanvasHeight)
+                    .overlay {
+                        if isSliceDraftPresented {
+                            EditorTapDismissOverlay(onDismiss: cancelPendingSliceDraft)
+                        }
+                    }
                     .overlay(alignment: .topLeading) {
                         AccessibilitySentinel(
                             label: "Global canvas",
@@ -1004,6 +1014,10 @@ struct SubtitleSegmentsPanelView: View {
             || subtitleSelectionActionState != nil
             || isVoiceInputPanelVisible
             || isVoiceInputBoundaryPanelVisible
+    }
+
+    private var isSliceDraftPresented: Bool {
+        subtitleSplitDraft != nil || silencePlayheadAddDraft != nil
     }
 
     private func segmentToolButtons(viewportWidth: CGFloat) -> some View {
@@ -1215,6 +1229,10 @@ struct SubtitleSegmentsPanelView: View {
                 .background(editorInterfaceSettings.palette.touchWidgetBase)
             }
 
+            if silencePlayheadAddDraft != nil {
+                EditorTapDismissOverlay(onDismiss: onCancelSilencePlayheadAdd)
+            }
+
             TouchWidgetEditPopupLayer(
                 subtitleSplitDraft: subtitleSplitDraft,
                 subtitleMergeProposal: subtitleMergeProposal,
@@ -1234,6 +1252,14 @@ struct SubtitleSegmentsPanelView: View {
         }
         .frame(height: trackpadHeight)
         .overlay(Rectangle().stroke(editorInterfaceSettings.palette.touchWidgetBorder, lineWidth: 1))
+    }
+
+    private func cancelPendingSliceDraft() {
+        if silencePlayheadAddDraft != nil {
+            onCancelSilencePlayheadAdd()
+        } else if subtitleSplitDraft != nil {
+            onCancelSubtitleSplit()
+        }
     }
 
     private func alignViewportToPlayhead(
@@ -1834,7 +1860,16 @@ private struct SubtitleFrameTrackView: View {
         ) { layout, size in
             let segmentBlockHeight = EditorTextScaleMetrics.timelineSegmentBlockHeight(for: editorInterfaceSettings)
             let segmentCenterY: CGFloat = size.height / 2
-            let guideHeight = max(1, segmentCenterY - segmentBlockHeight / 2)
+            let segmentTopY = segmentCenterY - segmentBlockHeight / 2
+            let segmentBottomY = segmentCenterY + segmentBlockHeight / 2
+            let placesDiamondsBelow = editorInterfaceSettings.diamondHandlePosition == .below
+            let diamondHandleY = placesDiamondsBelow ? segmentBottomY : segmentTopY
+            let diamondGuideHeight = placesDiamondsBelow
+                ? max(1, size.height - segmentBottomY)
+                : max(1, segmentTopY)
+            let diamondGuideCenterY = placesDiamondsBelow
+                ? segmentBottomY + diamondGuideHeight / 2
+                : diamondGuideHeight / 2
             let arrowSize = CGSize(
                 width: BoundaryHandleInteractionTuning.arrowVisibleWidth,
                 height: BoundaryHandleInteractionTuning.arrowVisibleHeight
@@ -2225,8 +2260,8 @@ private struct SubtitleFrameTrackView: View {
                     let block = blockLayout.block
                     if blockLayout.showsStartDiamond {
                         DiamondGuideLineView()
-                            .frame(height: guideHeight)
-                            .position(x: blockLayout.startX, y: guideHeight / 2)
+                            .frame(height: diamondGuideHeight)
+                            .position(x: blockLayout.startX, y: diamondGuideCenterY)
                         DiamondHandleView(
                             segmentID: block.segment.id,
                             edge: .start,
@@ -2244,8 +2279,7 @@ private struct SubtitleFrameTrackView: View {
                                 finishBoundaryDrag(segmentID: block.segment.id, edge: .start, behavior: .pairedBoundary, targetFrame: targetFrame)
                             }
                         )
-                        // 위치 변경 금지: 다이아몬드 아이콘은 자막 세그먼트 위쪽 테두리에 위치해야 함
-                        .position(x: blockLayout.startX, y: segmentCenterY - segmentBlockHeight / 2)
+                        .position(x: blockLayout.startX, y: diamondHandleY)
                         .zIndex(26)
                     }
 
@@ -2279,8 +2313,8 @@ private struct SubtitleFrameTrackView: View {
                     }
                     if blockLayout.showsEndDiamond {
                         DiamondGuideLineView()
-                            .frame(height: guideHeight)
-                            .position(x: blockLayout.endX, y: guideHeight / 2)
+                            .frame(height: diamondGuideHeight)
+                            .position(x: blockLayout.endX, y: diamondGuideCenterY)
                         DiamondHandleView(
                             segmentID: block.segment.id,
                             edge: .end,
@@ -2298,8 +2332,7 @@ private struct SubtitleFrameTrackView: View {
                                 finishBoundaryDrag(segmentID: block.segment.id, edge: .end, behavior: .pairedBoundary, targetFrame: targetFrame)
                             }
                         )
-                        // 위치 변경 금지: 다이아몬드 아이콘은 자막 세그먼트 위쪽 테두리에 위치해야 함
-                        .position(x: blockLayout.endX, y: segmentCenterY - segmentBlockHeight / 2)
+                        .position(x: blockLayout.endX, y: diamondHandleY)
                         .zIndex(26)
                     }
                     if showsSegmentBoundaryArrows {
@@ -5039,12 +5072,13 @@ private struct SegmentToolButton: View {
     let accessibilityLabel: String
     let action: () -> Void
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
+    private let accentColor = Color(red: 0.0, green: 200.0 / 255.0, blue: 1.0)
 
     var body: some View {
         Button(action: action) {
             Image(systemName: systemName)
                 .font(.system(size: 15, weight: .medium))
-                .foregroundStyle(editorInterfaceSettings.palette.primaryText.opacity(0.78))
+                .foregroundStyle(accentColor.opacity(editorInterfaceSettings.whiteModeEnabled ? 0.88 : 0.96))
                 .frame(width: 28, height: 28)
                 .background(editorInterfaceSettings.palette.subtleControlFill)
                 .overlay(RoundedRectangle(cornerRadius: 0).stroke(editorInterfaceSettings.palette.subtleControlStroke, lineWidth: 1))
@@ -5070,6 +5104,7 @@ private struct TrackpadSpecialTouchAreaView: View {
     let onScriptRestart: () -> Void
     let onScriptRecordToggle: () -> Void
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
+    private let accentColor = Color.playheadAccent(for: .moving)
 
     var body: some View {
         ZStack {
@@ -5178,7 +5213,7 @@ private struct TrackpadSpecialTouchAreaView: View {
                 .font(.system(size: 12, weight: .semibold))
                 .foregroundStyle(
                     enabled
-                        ? editorInterfaceSettings.palette.primaryText.opacity(0.76)
+                        ? accentColor.opacity(editorInterfaceSettings.whiteModeEnabled ? 0.84 : 0.96)
                         : editorInterfaceSettings.palette.mutedText.opacity(0.42)
                 )
                 .frame(maxWidth: .infinity, maxHeight: .infinity)

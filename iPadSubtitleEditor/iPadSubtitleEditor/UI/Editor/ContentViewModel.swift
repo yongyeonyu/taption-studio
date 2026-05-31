@@ -19,6 +19,14 @@ final class ContentViewModel: ObservableObject {
         case companionFolder
     }
 
+    private enum SubtitleAutosaveTrigger: String {
+        case debounce
+        case background
+        case exitSession = "exit_session"
+        case explicitSave = "explicit_save"
+        case importReplace = "import_replace"
+    }
+
     private struct PendingCompanionFolderImport: Equatable {
         let subtitleURL: URL
         let bridgeURL: URL
@@ -80,6 +88,7 @@ final class ContentViewModel: ObservableObject {
     @Published private(set) var voiceInputSpeechSessionState: VoiceSegmentSpeechInputSessionState?
     @Published private(set) var voiceInputLiveVADSessionState: VoiceInputLiveVADSessionState?
     @Published private(set) var voiceScriptState: VoiceScriptAuthoringState
+    @Published private(set) var subtitleAutosaveRecoveryPrompt: SubtitleAutosaveRecoveryPromptState?
     @Published private(set) var subtitleImportRepairPrompt: SubtitleImportRepairPromptState?
 
     private struct TimelineCacheSignature: Equatable {
@@ -130,6 +139,9 @@ final class ContentViewModel: ObservableObject {
     private let recentProjectStore: RecentProjectStore
     private let companionFolderAccessStore: CompanionFolderAccessStore
     private let editorInterfaceSettingsStore: EditorInterfaceSettingsStore
+    private let subtitleAutosaveBackupStore: SubtitleAutosaveBackupStore
+    private let subtitleAutosaveDebounceInterval: TimeInterval
+    private let subtitleAutosaveRecoveryEnabled: Bool
     private let voiceSegmentSpeechTranscriber: any VoiceSegmentSpeechTranscribing
     private let voiceInputLiveVADCapturer: any VoiceInputLiveVADCapturing
     private let automationLogger: @MainActor (String, [String: AutomationLogValue]) -> Void
@@ -155,6 +167,11 @@ final class ContentViewModel: ObservableObject {
     private var timelineCache: TimelineCache?
     private var dismissedSubtitleImportRepairFingerprint: Int?
     private var needsPostMetadataImportedSubtitleNormalization = false
+    private var subtitleAutosaveTask: Task<Void, Never>?
+    private var didCheckSubtitleAutosaveRecovery = false
+    private var pendingSubtitleAutosaveRecoverySnapshot: SubtitleAutosaveBackupSnapshot?
+    private var subtitleAutosaveRecoveryContextOverride: SubtitleAutosaveBackupContext?
+    private var subtitleAutosaveRecoverySourceDisplayNameOverride: String?
 
     init(
         previewMode: Bool = false,
@@ -175,6 +192,9 @@ final class ContentViewModel: ObservableObject {
         recentProjectStore: RecentProjectStore? = nil,
         companionFolderAccessStore: CompanionFolderAccessStore? = nil,
         editorInterfaceSettingsStore: EditorInterfaceSettingsStore? = nil,
+        subtitleAutosaveBackupStore: SubtitleAutosaveBackupStore = SubtitleAutosaveBackupStore(),
+        subtitleAutosaveDebounceInterval: TimeInterval = 30,
+        subtitleAutosaveRecoveryEnabled: Bool? = nil,
         voiceSegmentSpeechTranscriber: (any VoiceSegmentSpeechTranscribing)? = nil,
         voiceInputLiveVADCapturer: (any VoiceInputLiveVADCapturing)? = nil,
         automationLogger: @escaping @MainActor (String, [String: AutomationLogValue]) -> Void = { event, fields in
@@ -218,6 +238,7 @@ final class ContentViewModel: ObservableObject {
         self.voiceInputSpeechSessionState = nil
         self.voiceInputLiveVADSessionState = nil
         self.voiceScriptState = VoiceScriptAuthoringState()
+        self.subtitleAutosaveRecoveryPrompt = nil
         self.subtitleImportRepairPrompt = nil
         let forcedRecentProjects = Self.forcedRecentProjectsFromEnvironment()
         self.recentProjects = forcedRecentProjects.isEmpty ? resolvedRecentProjectStore.load() : forcedRecentProjects
@@ -229,11 +250,19 @@ final class ContentViewModel: ObservableObject {
         self.recentProjectStore = resolvedRecentProjectStore
         self.companionFolderAccessStore = resolvedCompanionFolderAccessStore
         self.editorInterfaceSettingsStore = resolvedEditorInterfaceSettingsStore
+        self.subtitleAutosaveBackupStore = subtitleAutosaveBackupStore
+        self.subtitleAutosaveDebounceInterval = max(0, subtitleAutosaveDebounceInterval)
+        self.subtitleAutosaveRecoveryEnabled = subtitleAutosaveRecoveryEnabled
+            ?? (ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil)
         self.voiceSegmentSpeechTranscriber = voiceSegmentSpeechTranscriber ?? VoiceSegmentSpeechTranscriberFactory.makeFromEnvironment()
         self.voiceInputLiveVADCapturer = voiceInputLiveVADCapturer ?? VoiceInputLiveVADCapturerFactory.makeFromEnvironment()
         self.automationLogger = automationLogger
 
         invalidateTimelineCache()
+    }
+
+    deinit {
+        subtitleAutosaveTask?.cancel()
     }
 
     private func invalidateTimelineCache() {
@@ -555,6 +584,60 @@ final class ContentViewModel: ObservableObject {
         return "voice"
     }
 
+    private var subtitleAutosaveDisplayStem: String {
+        let candidates: [String] = [
+            loadedAISSProjectURL?.deletingPathExtension().lastPathComponent ?? "",
+            projectEditableFinalTrackURL?.deletingPathExtension().lastPathComponent ?? "",
+            selectedSrtURL?.deletingPathExtension().lastPathComponent ?? "",
+            selectedVideoURL?.deletingPathExtension().lastPathComponent ?? "",
+            videoState.sourceName.isEmpty ? "" : URL(fileURLWithPath: videoState.sourceName).deletingPathExtension().lastPathComponent,
+            "untitled"
+        ]
+        for candidate in candidates {
+            let trimmed = candidate.trimmingCharacters(in: .whitespacesAndNewlines)
+            if !trimmed.isEmpty {
+                return trimmed
+            }
+        }
+        return "untitled"
+    }
+
+    private var subtitleAutosaveSourceDisplayName: String {
+        if let override = subtitleAutosaveRecoverySourceDisplayNameOverride {
+            return override
+        }
+        if let projectURL = loadedAISSProjectURL {
+            return projectURL.lastPathComponent
+        }
+        if let srtURL = activeSRTSaveURL {
+            return srtURL.lastPathComponent
+        }
+        if let videoURL = selectedVideoURL {
+            return videoURL.lastPathComponent
+        }
+        if !videoState.sourceName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            return videoState.sourceName
+        }
+        return "Untitled subtitles"
+    }
+
+    private var subtitleAutosaveContext: SubtitleAutosaveBackupContext {
+        if let override = subtitleAutosaveRecoveryContextOverride {
+            return override
+        }
+        let photoLibraryIdentity = selectedPhotoLibraryVideoIdentifier.map { "photo_library:\($0)" }
+        let rawIdentity = loadedAISSProjectURL?.standardizedFileURL.path
+            ?? projectEditableFinalTrackURL?.standardizedFileURL.path
+            ?? selectedSrtURL?.standardizedFileURL.path
+            ?? selectedVideoURL?.standardizedFileURL.path
+            ?? photoLibraryIdentity
+            ?? "untitled"
+        return SubtitleAutosaveBackupContext(
+            displayStem: subtitleAutosaveDisplayStem,
+            rawIdentity: rawIdentity
+        )
+    }
+
     var purchaseStateLabel: String {
         switch monetizationState.plan {
         case .free:
@@ -605,6 +688,188 @@ final class ContentViewModel: ObservableObject {
         restoreRemoveAdsEntitlementIfNeeded()
         preloadLocalFixturesIfNeeded()
         requestForcedSRTExportAdGateIfNeeded()
+        checkSubtitleAutosaveRecoveryIfNeeded()
+    }
+
+    func dismissSubtitleAutosaveRecoveryPrompt() {
+        guard let snapshot = pendingSubtitleAutosaveRecoverySnapshot else {
+            subtitleAutosaveRecoveryPrompt = nil
+            return
+        }
+
+        subtitleAutosaveRecoveryPrompt = nil
+        pendingSubtitleAutosaveRecoverySnapshot = nil
+        logAutomation(
+            "subtitle_autosave_recovery_dismissed",
+            fields: [
+                "source_display_name": .string(snapshot.metadata.sourceDisplayName),
+                "saved_at": .string(Self.autosaveRecoveryTimestamp(snapshot.metadata.savedAt)),
+                "status": .string("deferred")
+            ]
+        )
+    }
+
+    func restoreSubtitleAutosaveRecovery() {
+        guard let snapshot = pendingSubtitleAutosaveRecoverySnapshot else { return }
+
+        subtitleAutosaveRecoveryPrompt = nil
+        pendingSubtitleAutosaveRecoverySnapshot = nil
+
+        let restoredEditableSource = restoreAutosaveLinkedSourceIfPossible(from: snapshot.metadata)
+        let restoredSegments = normalizedImportedSubtitles(
+            SRTParser.parse(snapshot.srtContent),
+            fps: currentImportedSubtitleNormalizationFPS
+        )
+
+        if !restoredEditableSource {
+            savedSubtitleBaseline = SubtitleSavedChangeBaseline([])
+        }
+
+        subtitles = restoredSegments
+        subtitleAutosaveRecoveryContextOverride = snapshot.context
+        subtitleAutosaveRecoverySourceDisplayNameOverride = snapshot.metadata.sourceDisplayName
+        dismissedSubtitleImportRepairFingerprint = nil
+        subtitleImportRepairPrompt = nil
+        needsPostMetadataImportedSubtitleNormalization = videoState.totalFrames == 0
+        applyFrameQuantizationOverlapCorrectionIfNeeded(context: "autosave_recovery")
+        refreshSubtitleImportRepairPromptIfNeeded()
+        selectedSubtitleID = nil
+        lastPlaybackActiveSubtitleID = nil
+        selectedSubtitleLoopSegmentID = nil
+        selectedSubtitleLoopTimeRange = nil
+        isSelectedSubtitleLoopPlaybackActive = false
+        voiceScriptState = VoiceScriptAuthoringState()
+        voiceInputSpeechSessionStartUptime = nil
+        resetSubtitleEditHistory()
+        refreshSubtitleUnsavedChanges()
+        statusMessage = AppUIStrings.subtitleAutosaveRecoveryAppliedMessage
+        logAutomation(
+            "subtitle_autosave_recovery_restored",
+            fields: [
+                "source_display_name": .string(snapshot.metadata.sourceDisplayName),
+                "saved_at": .string(Self.autosaveRecoveryTimestamp(snapshot.metadata.savedAt)),
+                "subtitle_count": .int(snapshot.metadata.subtitleCount),
+                "changed_segment_count": .int(snapshot.metadata.changedSegmentCount),
+                "restored_editable_source": .bool(restoredEditableSource),
+                "restored_video_context": .bool(selectedVideoURL != nil),
+                "status": .string("ok")
+            ]
+        )
+    }
+
+    private func checkSubtitleAutosaveRecoveryIfNeeded() {
+        guard !didCheckSubtitleAutosaveRecovery,
+              subtitleAutosaveRecoveryEnabled,
+              !previewMode else {
+            return
+        }
+        didCheckSubtitleAutosaveRecovery = true
+
+        guard isHomeScreen,
+              subtitles.isEmpty,
+              selectedVideoURL == nil,
+              selectedSrtURL == nil,
+              loadedAISSProjectURL == nil,
+              projectEditableFinalTrackURL == nil else {
+            return
+        }
+
+        do {
+            guard let snapshot = try subtitleAutosaveBackupStore.latestBackup() else {
+                return
+            }
+            pendingSubtitleAutosaveRecoverySnapshot = snapshot
+            subtitleAutosaveRecoveryPrompt = SubtitleAutosaveRecoveryPromptState(
+                sourceDisplayName: snapshot.metadata.sourceDisplayName,
+                savedAtDisplayText: Self.autosaveRecoveryTimestamp(snapshot.metadata.savedAt),
+                subtitleCount: snapshot.metadata.subtitleCount,
+                changedSegmentCount: snapshot.metadata.changedSegmentCount
+            )
+            logAutomation(
+                "subtitle_autosave_recovery_prompted",
+                fields: [
+                    "source_display_name": .string(snapshot.metadata.sourceDisplayName),
+                    "saved_at": .string(Self.autosaveRecoveryTimestamp(snapshot.metadata.savedAt)),
+                    "subtitle_count": .int(snapshot.metadata.subtitleCount),
+                    "changed_segment_count": .int(snapshot.metadata.changedSegmentCount),
+                    "status": .string("ok")
+                ]
+            )
+        } catch {
+            logAutomation(
+                "subtitle_autosave_recovery_lookup_failed",
+                fields: [
+                    "status": .string("error"),
+                    "reason": .string(error.localizedDescription)
+                ]
+            )
+        }
+    }
+
+    private func restoreAutosaveLinkedSourceIfPossible(
+        from metadata: SubtitleAutosaveBackupMetadata
+    ) -> Bool {
+        var restoredEditableSource = false
+
+        if let projectPath = metadata.projectPath {
+            restoredEditableSource = restoreAutosaveProjectIfPossible(projectPath)
+        }
+
+        if !restoredEditableSource,
+           let subtitlePath = metadata.subtitlePath {
+            let subtitleURL = URL(fileURLWithPath: subtitlePath)
+            if FileManager.default.fileExists(atPath: subtitleURL.path) {
+                restoredEditableSource = loadSrt(
+                    from: subtitleURL,
+                    allowCompanionFolderFallback: false
+                )
+            }
+        }
+
+        if selectedVideoURL == nil,
+           let videoPath = metadata.videoPath {
+            let videoURL = URL(fileURLWithPath: videoPath)
+            if FileManager.default.fileExists(atPath: videoURL.path) {
+                loadVideo(from: videoURL)
+            }
+        }
+
+        return restoredEditableSource
+    }
+
+    private func restoreAutosaveProjectIfPossible(_ projectPath: String) -> Bool {
+        let normalizedProjectPath = Self.securityScopeKey(forPath: projectPath)
+
+        if let entry = recentProjects.first(where: {
+            Self.securityScopeKey(forPath: $0.path) == normalizedProjectPath
+        }) {
+            openRecentProject(entry)
+            if Self.securityScopeKey(for: loadedAISSProjectURL ?? URL(fileURLWithPath: "/")) == normalizedProjectPath {
+                return true
+            }
+        }
+
+        let projectURL = URL(fileURLWithPath: projectPath)
+        guard FileManager.default.fileExists(atPath: projectURL.path) else {
+            return false
+        }
+
+        loadAISSProject(from: projectURL)
+        return Self.securityScopeKey(for: loadedAISSProjectURL ?? URL(fileURLWithPath: "/")) == normalizedProjectPath
+    }
+
+    private func clearSubtitleAutosaveRecoveryOverride() {
+        subtitleAutosaveRecoveryContextOverride = nil
+        subtitleAutosaveRecoverySourceDisplayNameOverride = nil
+    }
+
+    private static func autosaveRecoveryTimestamp(_ date: Date) -> String {
+        let formatter = DateFormatter()
+        formatter.calendar = Calendar(identifier: .gregorian)
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.timeZone = TimeZone.current
+        formatter.dateFormat = "yyyy-MM-dd HH:mm:ss"
+        return formatter.string(from: date)
     }
 
     func handleImportPickerResult(_ result: Result<[URL], Error>) {
@@ -882,6 +1147,7 @@ final class ContentViewModel: ObservableObject {
     }
 
     func loadAISSProject(from url: URL) {
+        flushAutosaveBackupIfNeeded(reason: SubtitleAutosaveTrigger.importReplace.rawValue)
         let didAccess = url.startAccessingSecurityScopedResource()
         defer {
             if didAccess {
@@ -914,6 +1180,7 @@ final class ContentViewModel: ObservableObject {
             projectReferenceTracks = result.referenceTracks
             loadedAISSProjectURL = url
             projectEditableFinalTrackURL = result.trackURL
+            clearSubtitleAutosaveRecoveryOverride()
             recentProjects = recentProjectStore.recordProject(url: url)
             selectedSubtitleID = nil
             lastPlaybackActiveSubtitleID = nil
@@ -1094,6 +1361,7 @@ final class ContentViewModel: ObservableObject {
 
     @discardableResult
     func loadSrt(from url: URL, allowCompanionFolderFallback: Bool = true) -> Bool {
+        flushAutosaveBackupIfNeeded(reason: SubtitleAutosaveTrigger.importReplace.rawValue)
         do {
             let content = try textFileContent(from: url)
             replaceSelectedSrtURL(with: url)
@@ -1133,6 +1401,7 @@ final class ContentViewModel: ObservableObject {
     }
 
     func loadTextDocument(from url: URL) {
+        flushAutosaveBackupIfNeeded(reason: SubtitleAutosaveTrigger.importReplace.rawValue)
         clearSelectedSrtURL()
         do {
             let content = try textFileContent(from: url)
@@ -1185,6 +1454,7 @@ final class ContentViewModel: ObservableObject {
     }
 
     func applySpeechAutoCaptionSegments(_ segments: [SubtitleSegment], sourceLabel: String) {
+        flushAutosaveBackupIfNeeded(reason: SubtitleAutosaveTrigger.importReplace.rawValue)
         let normalizedSegments = SubtitleTimelineRows.renumber(
             segments
                 .filter { !$0.isGap }
@@ -3154,6 +3424,8 @@ final class ContentViewModel: ObservableObject {
             isSRTExportPresented = false
             srtExportStatusBeforeRequest = nil
             pendingSRTSaveAction = nil
+            removeAutosaveBackupIfPossible(reason: .explicitSave)
+            clearSubtitleAutosaveRecoveryOverride()
             resetSubtitleSaveBaseline()
             statusMessage = AppUIStrings.projectFinalTrackSavedMessage(result.trackURL.lastPathComponent)
             let saveAction = SRTSaveAction.save
@@ -3225,6 +3497,8 @@ final class ContentViewModel: ObservableObject {
         statusMessage = AppUIStrings.srtExportCompletedMessage(url.lastPathComponent)
         srtExportStatusBeforeRequest = nil
         pendingSRTSaveAction = nil
+        removeAutosaveBackupIfPossible(reason: .explicitSave)
+        clearSubtitleAutosaveRecoveryOverride()
         resetSubtitleSaveBaseline()
         logAutomation(
             "srt_export_completed",
@@ -3574,6 +3848,7 @@ final class ContentViewModel: ObservableObject {
                 "text_scale_factor": .double(Double(normalized.textScaleFactor)),
                 "recording_quality": .string(normalized.recordingQuality.rawValue),
                 "recording_format": .string(normalized.recordingFormat.rawValue),
+                "diamond_handle_position": .string(normalized.diamondHandlePosition.rawValue),
                 "silence_removal_threshold_sec": .double(normalized.silenceRemovalThreshold),
                 "voice_input_locale_identifier": .string(
                     normalized.voiceInputLocaleIdentifier ?? AppUIStrings.settingsVoiceInputLanguageAutomaticTitle
@@ -3595,6 +3870,16 @@ final class ContentViewModel: ObservableObject {
         }
 
         exitEditorSession()
+    }
+
+    func flushAutosaveBackupIfNeeded(reason: String = SubtitleAutosaveTrigger.background.rawValue) {
+        subtitleAutosaveTask?.cancel()
+        subtitleAutosaveTask = nil
+        guard let trigger = SubtitleAutosaveTrigger(rawValue: reason) else {
+            performAutosaveBackup(reason: reason)
+            return
+        }
+        performAutosaveBackup(trigger: trigger)
     }
 
     private static func initialEditorInterfaceSettings(
@@ -3619,6 +3904,8 @@ final class ContentViewModel: ObservableObject {
     }
 
     func exitEditorSession() {
+        flushAutosaveBackupIfNeeded(reason: SubtitleAutosaveTrigger.exitSession.rawValue)
+        clearSubtitleAutosaveRecoveryOverride()
         cancelWaveformLoad(resetState: true)
         playbackController.clear()
         clearActiveImportSecurityScopes()
@@ -3945,6 +4232,7 @@ final class ContentViewModel: ObservableObject {
                 "created": .string(videoState.details.createdDate ?? AppUIStrings.videoInfoUnavailableValue),
                 "imported": .string(videoState.details.importedDate ?? AppUIStrings.videoInfoUnavailableValue),
                 "modified": .string(videoState.details.modifiedDate ?? AppUIStrings.videoInfoUnavailableValue),
+                "file_size_bytes": .int(Int(videoState.details.fileSizeBytes ?? 0)),
                 "camera": .string(videoState.details.cameraSummary ?? AppUIStrings.videoInfoUnavailableValue),
                 "location": .string(videoState.details.locationSummary ?? AppUIStrings.videoInfoUnavailableValue),
                 "container": .string(videoState.details.container ?? AppUIStrings.videoInfoUnavailableValue),
@@ -5333,6 +5621,116 @@ final class ContentViewModel: ObservableObject {
 
     private func refreshSubtitleUnsavedChanges() {
         unsavedSubtitleChanges = savedSubtitleBaseline.changes(in: subtitles)
+        scheduleAutosaveBackupIfNeeded()
+    }
+
+    private func scheduleAutosaveBackupIfNeeded() {
+        subtitleAutosaveTask?.cancel()
+        subtitleAutosaveTask = nil
+
+        guard !previewMode,
+              !unsavedSubtitleChanges.isEmpty else {
+            return
+        }
+
+        let debounceInterval = subtitleAutosaveDebounceInterval
+        subtitleAutosaveTask = Task { [weak self] in
+            guard let self else { return }
+            if debounceInterval > 0 {
+                let nanoseconds = UInt64((debounceInterval * 1_000_000_000).rounded())
+                do {
+                    try await Task.sleep(nanoseconds: nanoseconds)
+                } catch {
+                    return
+                }
+            }
+            guard !Task.isCancelled else { return }
+            self.performAutosaveBackup(trigger: .debounce)
+        }
+    }
+
+    private func performAutosaveBackup(trigger: SubtitleAutosaveTrigger) {
+        performAutosaveBackup(reason: trigger.rawValue)
+    }
+
+    private func performAutosaveBackup(reason: String) {
+        guard !previewMode,
+              !unsavedSubtitleChanges.isEmpty else {
+            return
+        }
+
+        let context = subtitleAutosaveContext
+        let metadata = SubtitleAutosaveBackupMetadata(
+            savedAt: Date(),
+            trigger: reason,
+            sourceDisplayName: subtitleAutosaveSourceDisplayName,
+            subtitleCount: subtitles.filter { !$0.isGap }.count,
+            changedSegmentCount: unsavedSubtitleChanges.changedSegmentCount,
+            projectPath: loadedAISSProjectURL?.standardizedFileURL.path,
+            subtitlePath: activeSRTSaveURL?.standardizedFileURL.path,
+            videoPath: selectedVideoURL?.standardizedFileURL.path,
+            photoLibraryVideoIdentifier: selectedPhotoLibraryVideoIdentifier
+        )
+
+        do {
+            let fileSet = try subtitleAutosaveBackupStore.writeBackup(
+                for: context,
+                metadata: metadata,
+                srtContent: srtExportDocument.content
+            )
+            logAutomation(
+                "subtitle_autosave_backup_saved",
+                fields: [
+                    "reason": .string(reason),
+                    "source_display_name": .string(metadata.sourceDisplayName),
+                    "subtitle_count": .int(metadata.subtitleCount),
+                    "changed_segment_count": .int(metadata.changedSegmentCount),
+                    "backup_filename": .string(fileSet.srtURL.lastPathComponent),
+                    "metadata_filename": .string(fileSet.metadataURL.lastPathComponent),
+                    "status": .string("ok")
+                ]
+            )
+        } catch {
+            logAutomation(
+                "subtitle_autosave_backup_failed",
+                fields: [
+                    "reason": .string(reason),
+                    "source_display_name": .string(metadata.sourceDisplayName),
+                    "subtitle_count": .int(metadata.subtitleCount),
+                    "changed_segment_count": .int(metadata.changedSegmentCount),
+                    "status": .string("error"),
+                    "failure": .string(error.localizedDescription)
+                ]
+            )
+        }
+    }
+
+    private func removeAutosaveBackupIfPossible(reason: SubtitleAutosaveTrigger) {
+        subtitleAutosaveTask?.cancel()
+        subtitleAutosaveTask = nil
+
+        do {
+            let removed = try subtitleAutosaveBackupStore.removeBackup(for: subtitleAutosaveContext)
+            guard removed else { return }
+            logAutomation(
+                "subtitle_autosave_backup_removed",
+                fields: [
+                    "reason": .string(reason.rawValue),
+                    "source_display_name": .string(subtitleAutosaveSourceDisplayName),
+                    "status": .string("ok")
+                ]
+            )
+        } catch {
+            logAutomation(
+                "subtitle_autosave_backup_remove_failed",
+                fields: [
+                    "reason": .string(reason.rawValue),
+                    "source_display_name": .string(subtitleAutosaveSourceDisplayName),
+                    "status": .string("error"),
+                    "failure": .string(error.localizedDescription)
+                ]
+            )
+        }
     }
 
     private func applyForcedUnsavedChangeMarkersForSnapshotIfNeeded() {
@@ -5450,6 +5848,7 @@ final class ContentViewModel: ObservableObject {
         _ importedSegments: [SubtitleSegment],
         quantizationContext: String
     ) {
+        clearSubtitleAutosaveRecoveryOverride()
         let prepared = speakerPreviewSegmentsIfNeeded(
             trimmedSegmentsForAutomationIfNeeded(importedSegments)
         )

@@ -30,6 +30,10 @@ enum AppUIStrings {
     static let settingsRecordingQualityDetail = "Choose low, standard, or high quality for script recording."
     static let settingsRecordingFormatTitle = "Recording Format"
     static let settingsRecordingFormatDetail = "Use M4A by default or switch to WAV."
+    static let settingsDiamondHandlePositionTitle = "Diamond Handle Position"
+    static let settingsDiamondHandlePositionDetail = "Place attached-boundary diamond handles above or below subtitle segments."
+    static let settingsDiamondHandlePositionAboveTitle = "Above"
+    static let settingsDiamondHandlePositionBelowTitle = "Below"
     static let settingsVoiceInputLanguageTitle = "Voice Input Language"
     static let settingsVoiceInputLanguageDetail = "Choose a speech recognition language. Empty uses system-default recognition language."
     static let settingsVoiceInputLanguageAutomaticTitle = "Automatic"
@@ -88,6 +92,7 @@ enum AppUIStrings {
     static let videoInfoVideoSectionTitle = "Video"
     static let videoInfoAudioSectionTitle = "Audio"
     static let videoInfoFileTitle = "File"
+    static let videoInfoFileSizeTitle = "Size"
     static let videoInfoCreatedTitle = "Created"
     static let videoInfoImportedTitle = "Imported"
     static let videoInfoModifiedTitle = "Modified"
@@ -147,6 +152,14 @@ enum AppUIStrings {
     static let subtitleImportRepairTitle = "Fix Subtitle Errors"
     static let subtitleImportRepairOKTitle = "OK"
     static let subtitleImportRepairAppliedMessage = "Subtitle errors fixed."
+    static let subtitleAutosaveRecoveryTitle = "Restore Autosave Backup"
+    static let subtitleAutosaveRecoveryRestoreTitle = "Restore"
+    static let subtitleAutosaveRecoveryLaterTitle = "Later"
+    static let subtitleAutosaveRecoverySourceTitle = "Source"
+    static let subtitleAutosaveRecoverySavedTitle = "Saved"
+    static let subtitleAutosaveRecoverySubtitleCountTitle = "Subtitles"
+    static let subtitleAutosaveRecoveryChangedCountTitle = "Changed"
+    static let subtitleAutosaveRecoveryAppliedMessage = "Autosave backup restored. Save to keep it."
     static let autoCaptionImportFailedMessage = "Auto-caption produced no subtitles."
     static let silencePlayheadAddTitle = "Silence playhead add"
     static let silencePlayheadPreviousTitle = "Use previous silence"
@@ -560,6 +573,10 @@ enum AppUIStrings {
         settingsRecordingQualityDetail,
         settingsRecordingFormatTitle,
         settingsRecordingFormatDetail,
+        settingsDiamondHandlePositionTitle,
+        settingsDiamondHandlePositionDetail,
+        settingsDiamondHandlePositionAboveTitle,
+        settingsDiamondHandlePositionBelowTitle,
         settingsVoiceInputLanguageTitle,
         settingsVoiceInputLanguageDetail,
         settingsVoiceInputLanguageAutomaticTitle,
@@ -626,6 +643,7 @@ enum AppUIStrings {
         videoInfoVideoSectionTitle,
         videoInfoAudioSectionTitle,
         videoInfoFileTitle,
+        videoInfoFileSizeTitle,
         videoInfoCreatedTitle,
         videoInfoImportedTitle,
         videoInfoModifiedTitle,
@@ -679,6 +697,14 @@ enum AppUIStrings {
         subtitleImportRepairTitle,
         subtitleImportRepairOKTitle,
         subtitleImportRepairAppliedMessage,
+        subtitleAutosaveRecoveryTitle,
+        subtitleAutosaveRecoveryRestoreTitle,
+        subtitleAutosaveRecoveryLaterTitle,
+        subtitleAutosaveRecoverySourceTitle,
+        subtitleAutosaveRecoverySavedTitle,
+        subtitleAutosaveRecoverySubtitleCountTitle,
+        subtitleAutosaveRecoveryChangedCountTitle,
+        subtitleAutosaveRecoveryAppliedMessage,
         autoCaptionImportFailedMessage,
         silencePlayheadAddTitle,
         silencePlayheadPreviousTitle,
@@ -783,6 +809,7 @@ enum AppUIStrings {
         voiceInputSpeechCancelledMessage,
         voiceInputSpeechUnavailableMessage,
         subtitleImportRepairDetail(overlapCount: 2),
+        subtitleAutosaveRecoveryDetail(sourceDisplayName: "sample.srt", savedAt: "2026-05-31 12:34:56"),
         voiceScriptAuthoringReadyMessage,
         voiceScriptAuthoringStoppedMessage,
         voiceScriptAuthoringUnavailableMessage,
@@ -910,5 +937,9 @@ enum AppUIStrings {
 
     static func subtitleImportRepairDetail(overlapCount: Int) -> String {
         "\(overlapCount) subtitle timing errors were found while loading. Fix them now?"
+    }
+
+    static func subtitleAutosaveRecoveryDetail(sourceDisplayName: String, savedAt: String) -> String {
+        "Unsaved subtitle backup found for \(sourceDisplayName), saved at \(savedAt). Restore it now?"
     }
 }

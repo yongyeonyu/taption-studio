@@ -215,6 +215,9 @@ struct BottomMenuBarView: View {
         .onChange(of: isVoiceScriptModeActive) { _, _ in
             updateVoiceBlinking()
         }
+        .onChange(of: isVoiceScriptRecordingActive) { _, _ in
+            updateVoiceBlinking()
+        }
         .onDisappear {
             voiceBlinkTimer?.invalidate()
             voiceBlinkTimer = nil
@@ -225,7 +228,7 @@ struct BottomMenuBarView: View {
     private var voiceIndicatorColor: Color? {
         guard isVoiceScriptModeActive else { return nil }
         let base = Color(red: 1.0, green: 0.12, blue: 0.35)
-        if isVoiceScriptRecordingActive {
+        guard isVoiceScriptRecordingActive else {
             return base
         }
         return base.opacity(voiceBlinkActive ? 0.98 : 0.52)
@@ -234,7 +237,7 @@ struct BottomMenuBarView: View {
     private func updateVoiceBlinking() {
         voiceBlinkTimer?.invalidate()
         voiceBlinkTimer = nil
-        guard isVoiceScriptModeActive else {
+        guard isVoiceScriptModeActive, isVoiceScriptRecordingActive else {
             voiceBlinkActive = false
             return
         }
@@ -285,6 +288,8 @@ private struct FooterVideoTransportControlsView: View {
                 symbolName: isPlaying ? "pause.fill" : "play.fill",
                 accessibilityID: "button.video.playPause",
                 isEnabled: isVideoLoaded,
+                accentColor: SpeakerPalette.color(hex: BottomMenuItemPresentation.selectedTextHex),
+                showsAccent: isPlaying,
                 compact: compact,
                 size: size ?? (compact ? 30 : 32),
                 iconFontSize: iconFontSize,
@@ -321,6 +326,8 @@ private struct VideoTransportButton: View {
     let symbolName: String?
     let accessibilityID: String
     let isEnabled: Bool
+    var accentColor: Color? = nil
+    var showsAccent = false
     let compact: Bool
     let size: CGFloat
     let iconFontSize: CGFloat
@@ -354,6 +361,9 @@ private struct VideoTransportButton: View {
     }
 
     private var iconColor: Color {
+        if isEnabled, showsAccent, let accentColor {
+            return accentColor
+        }
         if editorInterfaceSettings.whiteModeEnabled {
             return isEnabled
                 ? editorInterfaceSettings.palette.primaryText
@@ -757,6 +767,106 @@ struct SubtitleImportRepairPopupView: View {
         .accessibilityLabel(AppUIStrings.subtitleImportRepairTitle)
         .accessibilityValue(prompt.accessibilityValue)
         .accessibilityIdentifier("popup.subtitle_import_repair")
+    }
+}
+
+struct SubtitleAutosaveRecoveryPopupView: View {
+    let prompt: SubtitleAutosaveRecoveryPromptState
+    let onRestore: () -> Void
+    let onLater: () -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            HStack(spacing: 12) {
+                Image(systemName: "clock.arrow.trianglehead.counterclockwise.rotate.90")
+                    .font(.system(size: 22, weight: .semibold))
+                    .foregroundStyle(Color.cyan.opacity(0.95))
+                    .frame(width: 32, height: 32)
+
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(AppUIStrings.subtitleAutosaveRecoveryTitle)
+                        .font(.system(size: 18, weight: .bold))
+                        .foregroundStyle(Color.white)
+                    Text(
+                        AppUIStrings.subtitleAutosaveRecoveryDetail(
+                            sourceDisplayName: prompt.sourceDisplayName,
+                            savedAt: prompt.savedAtDisplayText
+                        )
+                    )
+                    .font(.system(size: 12, weight: .medium))
+                    .foregroundStyle(Color.white.opacity(0.68))
+                    .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+
+            VStack(alignment: .leading, spacing: 8) {
+                autosaveInfoRow(
+                    AppUIStrings.subtitleAutosaveRecoverySourceTitle,
+                    value: prompt.sourceDisplayName
+                )
+                autosaveInfoRow(
+                    AppUIStrings.subtitleAutosaveRecoverySavedTitle,
+                    value: prompt.savedAtDisplayText
+                )
+                autosaveInfoRow(
+                    AppUIStrings.subtitleAutosaveRecoverySubtitleCountTitle,
+                    value: "\(prompt.subtitleCount)"
+                )
+                autosaveInfoRow(
+                    AppUIStrings.subtitleAutosaveRecoveryChangedCountTitle,
+                    value: "\(prompt.changedSegmentCount)"
+                )
+            }
+            .padding(12)
+            .background(Color.white.opacity(0.045))
+            .overlay(Rectangle().stroke(Color.white.opacity(0.12), lineWidth: 1))
+
+            HStack(spacing: 10) {
+                Spacer(minLength: 0)
+
+                Button(AppUIStrings.subtitleAutosaveRecoveryLaterTitle, action: onLater)
+                    .buttonStyle(.plain)
+                    .font(.system(size: 15, weight: .bold))
+                    .foregroundStyle(Color.white.opacity(0.88))
+                    .frame(height: 40)
+                    .padding(.horizontal, 20)
+                    .overlay(Rectangle().stroke(Color.white.opacity(0.22), lineWidth: 1))
+                    .accessibilityIdentifier("button.subtitle_autosave_recovery.later")
+
+                Button(AppUIStrings.subtitleAutosaveRecoveryRestoreTitle, action: onRestore)
+                    .buttonStyle(.plain)
+                    .font(.system(size: 15, weight: .bold))
+                    .foregroundStyle(Color.black)
+                    .frame(height: 40)
+                    .padding(.horizontal, 24)
+                    .background(Color.cyan.opacity(0.95))
+                    .accessibilityIdentifier("button.subtitle_autosave_recovery.restore")
+            }
+        }
+        .padding(18)
+        .frame(maxWidth: 430)
+        .background(Color(red: 0.035, green: 0.038, blue: 0.042))
+        .overlay(Rectangle().stroke(Color.cyan.opacity(0.74), lineWidth: 1))
+        .shadow(color: Color.black.opacity(0.52), radius: 30, x: 0, y: 18)
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(AppUIStrings.subtitleAutosaveRecoveryTitle)
+        .accessibilityValue(prompt.accessibilityValue)
+        .accessibilityIdentifier("popup.subtitle_autosave_recovery")
+    }
+
+    private func autosaveInfoRow(_ title: String, value: String) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 12) {
+            Text(title)
+                .font(.system(size: 10, weight: .semibold, design: .monospaced))
+                .foregroundStyle(Color.cyan.opacity(0.78))
+                .frame(width: 74, alignment: .leading)
+
+            Text(value)
+                .font(.system(size: 11, weight: .medium, design: .monospaced))
+                .foregroundStyle(Color.white.opacity(0.72))
+                .lineLimit(1)
+                .minimumScaleFactor(0.72)
+        }
     }
 }
 
