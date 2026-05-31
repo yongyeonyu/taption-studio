@@ -48,6 +48,26 @@ struct TimelineViewportStateTests {
         #expect(state.contentOffsetX == -2_900)
     }
 
+    @Test func panCanRestartFromPlaybackCenteredVisualOffset() {
+        var state = TimelineViewportState(contentOffsetX: 0)
+        let centeredOffset = TimelineViewportState.centeredPlaybackContentOffset(
+            viewportWidth: 1_000,
+            contentWidth: 4_000,
+            playheadContentX: 1_000
+        )
+
+        state.beginPan(resolvedContentOffsetX: centeredOffset)
+        state.updatePan(
+            translationX: 120,
+            viewportWidth: 1_000,
+            contentWidth: 4_000,
+            playheadContentX: 1_000
+        )
+
+        #expect(centeredOffset == -500)
+        #expect(state.contentOffsetX == -380)
+    }
+
     @Test func trackpadPanInvertsTouchTranslationForNaturalControl() {
         var state = TimelineViewportState(contentOffsetX: -1_000)
         state.beginPan(resolvedContentOffsetX: state.contentOffsetX)
@@ -137,6 +157,19 @@ struct TimelineViewportStateTests {
         #expect(focusFrame == 0)
     }
 
+    @Test func trackpadFocusLeavesLeftEdgeAtDragSpeedWithoutExtraRecentering() {
+        let focusFrame = TimelineViewportState.trackpadFocusFrame(
+            panStartContentOffsetX: 0,
+            resolvedContentOffsetX: -250,
+            panTranslationX: -250,
+            viewportWidth: 1_000,
+            contentWidth: 4_000,
+            totalFrames: 400
+        )
+
+        #expect(focusFrame == 25)
+    }
+
     @Test func trackpadFocusKeepsMovingTowardVisibleRightEdgeAfterViewportPinsRight() {
         let focusFrame = TimelineViewportState.trackpadFocusFrame(
             panStartContentOffsetX: -3_000,
@@ -148,6 +181,19 @@ struct TimelineViewportStateTests {
         )
 
         #expect(focusFrame == 400)
+    }
+
+    @Test func trackpadFocusLeavesRightEdgeAtDragSpeedWithoutExtraRecentering() {
+        let focusFrame = TimelineViewportState.trackpadFocusFrame(
+            panStartContentOffsetX: -3_000,
+            resolvedContentOffsetX: -2_750,
+            panTranslationX: 250,
+            viewportWidth: 1_000,
+            contentWidth: 4_000,
+            totalFrames: 400
+        )
+
+        #expect(focusFrame == 375)
     }
 
     @Test func settledTrackpadFocusResetsEndedPanTranslationBeforeNextDrag() {

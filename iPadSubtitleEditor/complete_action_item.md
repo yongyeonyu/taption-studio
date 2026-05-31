@@ -17,6 +17,13 @@
   - 문서/Help/메뉴 규칙 및 로그 이벤트 업데이트 반영. `v1.2` 버전 규칙 이동 및 기준 확정 문구 반영.
 
 ## Ad hoc UX hotfixes
+- [x] HOTFIX-2026-05-31-02: current local hotfix batch release checkpoint prepared and pushed.
+  - 이번 배치: touch-widget completion/sensitivity, paired import recovery, voice retry suppression, split preview parity, undo/redo focus, subtitle boundary snapping, app icon refresh를 하나의 release checkpoint로 정리했다.
+  - 검증: `Scripts/check_local_fixtures.sh`, `Scripts/validate_version.sh`, generic iOS app build, generic iOS `build-for-testing`, `git diff --check` 통과. Connected iPad install succeeded; launch retry was blocked by the locked physical device.
+- [x] HOTFIX-2026-05-31-01: touch-widget edge drag final verification closed with simulator drag smoke plus connected-iPad install.
+  - 현재 이슈: live queue 최상단에서 edge recenter / completion polish가 실제 latest dirty batch 기준으로 다시 한 번 simulator / connected iPad에서 닫혀야 했다.
+  - 이번 배치: `TimelineTrackpadCompletionPolicyTests` / `TimelineTrackpadGesturePolicyTests` / `TimelineViewportStateTests` 40개를 재통과시켰고, `iPadSubtitleEditorUITests.swift`에 `testTrackpadDragKeepsMovedFrameAfterRelease` smoke를 추가해 `trackpad.timeline` drag 뒤 프레임이 release 시점에 다시 튀지 않는지를 simulator에서 고정했다. 이어서 `Scripts/install_connected_device.sh`로 연결된 iPad install / launch까지 재확인했다.
+  - 검증: focused tests 40 통과 (`Reports/Logs/test-trackpad-edge-final-verification.log`), UI smoke 1 통과 (`Reports/Logs/ui-test-trackpad-edge-drag-release.log`), connected iPad install / launch 성공 (`Reports/Logs/device-build.log`, `Reports/Logs/device-install.log`, `Reports/Logs/device-launch.log`).
 - [x] HOTFIX-2026-05-29-07: large time-tag mode now hides centiseconds and keeps `MM:SS` readability.
   - 현재 이슈: 타임태그 글자 크기가 커지면 `MM:SS.CC`가 과밀해져 가독성이 떨어졌다.
   - 이번 배치: `SubtitleTimeEditing.displayString`의 centisecond 옵션과 editor size-step 기준 전환(`+3` 이상 시 `MM:SS`) 경로를 회귀 확인했고, 해당 액션아이템을 완료 큐로 이관했다.

@@ -118,12 +118,13 @@ enum SubtitleBoundarySnapping {
         from subtitles: [SubtitleSegment],
         fps: Double,
         totalFrames: Int,
-        excluding segmentID: UUID
+        excluding segmentID: UUID,
+        playheadFrame: Int? = nil
     ) -> [SubtitleBoundarySnapCandidate] {
         let normalizedFPS = FrameClockSync.normalizeFPS(fps)
         let durationFrame = max(totalFrames, inferredTotalFrames(from: subtitles, fps: normalizedFPS))
         var candidates: [SubtitleBoundarySnapCandidate] = []
-        candidates.reserveCapacity(max(0, subtitles.count - 1) * 2 + 2)
+        candidates.reserveCapacity(max(0, subtitles.count - 1) * 2 + 3)
         candidates.append(
             SubtitleBoundarySnapCandidate(frame: 0, segmentID: nil, kind: "timeline"),
         )
@@ -134,6 +135,15 @@ enum SubtitleBoundarySnapping {
                 kind: "timeline"
             )
         )
+        if let playheadFrame {
+            candidates.append(
+                SubtitleBoundarySnapCandidate(
+                    frame: max(0, min(durationFrame, playheadFrame)),
+                    segmentID: nil,
+                    kind: "playhead"
+                )
+            )
+        }
 
         for segment in subtitles where segment.id != segmentID {
             let range = FrameClockSync.segmentFrameRange(for: segment, fps: normalizedFPS)
@@ -234,6 +244,8 @@ enum SubtitleBoundarySnapping {
         switch kind {
         case "subtitle":
             return 10
+        case "playhead":
+            return 9
         case "gap":
             return 8
         case "timeline":

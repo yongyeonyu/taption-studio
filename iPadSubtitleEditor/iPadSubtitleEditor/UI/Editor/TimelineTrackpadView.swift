@@ -58,6 +58,7 @@ struct TimelineTrackpadView: View {
 
     let videoState: VideoPresentationState
     let totalFrames: Int
+    let followsPlaybackCentered: Bool
     let viewportWidthOverride: CGFloat?
     var showsBorder = true
     @Binding var zoomState: TimelineZoomState
@@ -75,6 +76,7 @@ struct TimelineTrackpadView: View {
     @State private var touchPoints: [TimelineTrackpadTouchPoint] = []
     @State private var isPlayheadMovementModeActive = false
     @State private var lastNotifiedFocusFrame: Int?
+    @State private var focusSettleAnimationToken = UUID()
 
     var body: some View {
         GeometryReader { proxy in
@@ -86,7 +88,7 @@ struct TimelineTrackpadView: View {
                 totalFrames: max(totalFrames, 1),
                 zoomState: zoomState,
                 viewportState: viewportState,
-                followsPlaybackCentered: false
+                followsPlaybackCentered: followsPlaybackCentered
             )
 
             ZStack(alignment: .topLeading) {
@@ -163,6 +165,7 @@ struct TimelineTrackpadView: View {
         }
         .onChange(of: interactionState) { _, nextState in
             if !nextState.allowsTrackpadGestures {
+                cancelFocusSettleAnimation()
                 touchPoints = []
                 isPlayheadMovementModeActive = false
                 lastNotifiedFocusFrame = nil
@@ -193,6 +196,7 @@ struct TimelineTrackpadView: View {
     }
 
     private func beginPan(layout: TimelineViewportLayout) {
+        cancelFocusSettleAnimation()
         onUserNavigationStarted()
         viewportState.releasePlaybackFollow()
         lastNotifiedFocusFrame = nil
@@ -200,14 +204,11 @@ struct TimelineTrackpadView: View {
             viewportState.resetToFit()
             return
         }
-        let resolvedOffset = TimelineViewportState.resolvedContentOffset(
-            viewportWidth: layout.viewportWidth,
-            contentWidth: layout.contentWidth,
-            requestedContentOffsetX: viewportState.contentOffsetX,
-            playheadContentX: layout.playheadContentX,
-            keepsPlayheadVisible: false
-        )
-        viewportState.beginPan(resolvedContentOffsetX: resolvedOffset)
+        // 삭제 금지: the first drag step must continue from the exact timeline
+        // offset the user can already see above the touch widget. Re-deriving this
+        // from stale viewport state breaks playback-centered starts and causes the
+        // playhead to jump on the first move.
+        viewportState.beginPan(resolvedContentOffsetX: layout.contentOffsetX)
     }
 
     private func updatePan(
@@ -259,22 +260,30 @@ struct TimelineTrackpadView: View {
             forTouchTranslation: logicalTranslation,
             isInverted: editorInterfaceSettings.invertsTrackpadDirection
         )
+        let settleStartFrame = lastNotifiedFocusFrame ?? videoState.currentFrame
+        let finalFocusFrame = TimelineTrackpadCompletionPolicy.finalFocusFrame(
+            lastNotifiedFocusFrame: lastNotifiedFocusFrame,
+            viewportState: viewportState,
+            panTranslationX: resolvedTranslation,
+            viewportWidth: layout.viewportWidth,
+            contentWidth: layout.contentWidth,
+            totalFrames: totalFrames
+        )
         viewportState.endPan(
             translationX: resolvedTranslation,
             viewportWidth: layout.viewportWidth,
             contentWidth: layout.contentWidth,
             playheadContentX: layout.playheadContentX
         )
-        // 삭제 금지: 터치 위젯 드래그를 끊어서 다시 시작할 때는
-        // 직전 제스처의 번역값을 다시 적용하면 안 된다.
-        // 끝난 위치를 새 앵커로 확정하고, 다음 터치는 바로 현재 지점부터 이어져야 한다.
-        notifySettledTrackpadFocusFrameChanged(
-            viewportWidth: layout.viewportWidth,
-            contentWidth: layout.contentWidth
-        )
+        // 삭제 금지: 터치 위젯 pan completion must keep the same focus frame that
+        // the user was already seeing during drag, otherwise lifting the finger at
+        // an edge re-snaps the playhead and no longer matches global canvas drag UX.
+        lastNotifiedFocusFrame = finalFocusFrame
+        settleTrackpadFocusFrame(from: settleStartFrame, to: finalFocusFrame)
     }
 
     private func beginPinch() {
+        cancelFocusSettleAnimation()
         onUserNavigationStarted()
         viewportState.releasePlaybackFollow()
         zoomState.beginPinch()
@@ -294,6 +303,7 @@ struct TimelineTrackpadView: View {
     }
 
     private func beginPlayheadDrag() {
+        cancelFocusSettleAnimation()
         onUserNavigationStarted()
         viewportState.releasePlaybackFollow()
     }
@@ -375,20 +385,34 @@ struct TimelineTrackpadView: View {
         onTrackpadFocusFrameChanged(targetFrame, false)
     }
 
-    private func notifySettledTrackpadFocusFrameChanged(
-        viewportWidth: CGFloat,
-        contentWidth: CGFloat
-    ) {
-        let resolvedTotalFrames = max(totalFrames, 1)
-        let targetFrame = viewportState.settledTrackpadFocusFrame(
-            viewportWidth: max(1, viewportWidth),
-            contentWidth: contentWidth,
-            totalFrames: resolvedTotalFrames
+    private func settleTrackpadFocusFrame(from startFrame: Int, to targetFrame: Int) {
+        let frames = TimelineTrackpadCompletionPolicy.focusSettleFrames(
+            from: startFrame,
+            to: targetFrame,
+            totalFrames: totalFrames
         )
-        guard lastNotifiedFocusFrame != targetFrame else { return }
-        lastNotifiedFocusFrame = targetFrame
-        onTrackpadFocusFrameChanged(targetFrame, true)
+        guard frames.count > 1 else {
+            cancelFocusSettleAnimation()
+            onTrackpadFocusFrameChanged(targetFrame, true)
+            return
+        }
+
+        let token = UUID()
+        focusSettleAnimationToken = token
+        let stepDuration = TimelineTrackpadCompletionPolicy.focusSettleDuration / Double(frames.count)
+        for (index, frame) in frames.enumerated() {
+            DispatchQueue.main.asyncAfter(deadline: .now() + stepDuration * Double(index + 1)) {
+                guard focusSettleAnimationToken == token else { return }
+                let isFinalFrame = index == frames.count - 1
+                onTrackpadFocusFrameChanged(frame, isFinalFrame)
+            }
+        }
     }
+
+    private func cancelFocusSettleAnimation() {
+        focusSettleAnimationToken = UUID()
+    }
+
 }
 
 private struct TimelineTrackpadDotPatternView: View {
@@ -504,6 +528,7 @@ private final class TimelineTrackpadUIView: UIView {
     private var startTouchPoints: [UITouch: CGPoint] = [:]
     private var mode: InteractionMode = .none
     private var lastPanTranslationX: CGFloat = 0
+    private var panTranslationCarryoverX: CGFloat = 0
     private var pinchStartDistance: CGFloat = 1
     private var lastPinchMagnification: CGFloat = 1
     private var twoFingerStartCentroid: CGPoint = .zero
@@ -591,9 +616,9 @@ private final class TimelineTrackpadUIView: UIView {
         resetStartPoints()
         singleFingerStartTimestamp = CACurrentMediaTime()
         lastPanTranslationX = 0
+        panTranslationCarryoverX = 0
         lastPlayheadDragLocation = currentSingleTouchPoint() ?? .zero
         didEmitPlayheadDragChange = false
-        scheduleSingleFingerPlayheadHoldLock()
     }
 
     private func ensurePanMode() {
@@ -603,6 +628,7 @@ private final class TimelineTrackpadUIView: UIView {
         mode = .pan
         resetStartPoints()
         lastPanTranslationX = 0
+        panTranslationCarryoverX = 0
         onPanBegan()
     }
 
@@ -650,11 +676,13 @@ private final class TimelineTrackpadUIView: UIView {
         }
         cancelSingleFingerPlayheadHoldLock()
         mode = .pan
-        // Re-anchor pan at promotion time to prevent first-frame reverse jump.
-        resetStartPoints()
-        lastPanTranslationX = TimelineTrackpadGesturePolicy.panTranslationWhenPromotingFromPending(
+        // Keep only the overflow beyond the dead zone so drag starts immediately
+        // without snapping backward on the next move event.
+        panTranslationCarryoverX = TimelineTrackpadGesturePolicy.panTranslationWhenPromotingFromPending(
             pendingTranslationX: currentPanTranslationX()
         )
+        resetStartPoints()
+        lastPanTranslationX = resolvedPanTranslationX()
         onPanBegan()
         onPanChanged(lastPanTranslationX)
     }
@@ -676,7 +704,7 @@ private final class TimelineTrackpadUIView: UIView {
     private func handleSingleFingerMove() {
         switch mode {
         case .pan:
-            let translation = currentPanTranslationX()
+            let translation = resolvedPanTranslationX()
             lastPanTranslationX = translation
             onPanChanged(translation)
         case .singleFingerPlayheadDrag:
@@ -871,6 +899,7 @@ private final class TimelineTrackpadUIView: UIView {
         switch mode {
         case .pan:
             onPanEnded(lastPanTranslationX)
+            panTranslationCarryoverX = 0
         case .singleFingerPlayheadDrag:
             if didEmitPlayheadDragChange {
                 onPlayheadDragEnded(lastPlayheadDragLocation)
@@ -928,6 +957,10 @@ private final class TimelineTrackpadUIView: UIView {
             return 0
         }
         return current.x - start.x
+    }
+
+    private func resolvedPanTranslationX() -> CGFloat {
+        currentPanTranslationX() + panTranslationCarryoverX
     }
 
     private func currentPinchMagnification() -> CGFloat {

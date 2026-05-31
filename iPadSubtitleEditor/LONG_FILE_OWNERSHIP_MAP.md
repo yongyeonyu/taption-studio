@@ -1,80 +1,39 @@
-# Long File Ownership Map
+# LONG_FILE_OWNERSHIP_MAP.md
 
-Generated: 2026-05-25
-
-Purpose: keep large Swift/UI files visible before they become hard to maintain.
-This mirrors the desktop app's ownership map but uses the mobile app's current
-UI / UX / Core split.
-
-## Guardrails
-
-- Keep runtime Swift files below 1500 lines.
-- Split files by ownership before broad feature additions.
-- Do not change UI/UX behavior just to reduce line count.
-- Do not move Core parsing, formatting, or frame math into SwiftUI view files.
-- Any behavior-preserving split must keep build, unit tests, and relevant snapshots passing.
+큰 파일을 새 채팅 초반에 빠르게 경계하기 위한 문서다.
 
 ## Current Long Owners
 
-Measured with Swift, Objective-C, shell scripts, app tests, and UI tests included.
+측정일: `2026-05-31`
 
-| File | Lines | Ownership |
+| File | Lines | Note |
 | --- | ---: | --- |
-| `iPadSubtitleEditor/UI/Editor/VideoTimelinePanels.swift` | 1078 | Video player panel, waveform panel, subtitle segment track, segment tools, diamond/arrow handles. First split candidate. |
-| `iPadSubtitleEditor/UI/Editor/ContentViewModel.swift` | 974 | Editor state, file load, playback, subtitle mutation, undo/redo, export, automation logging. Move pure UX/Core rules out as they grow. |
-| `iPadSubtitleEditorTests/UI/ContentViewModelTests.swift` | 411 | ViewModel behavior tests. Split by feature once test navigation becomes slow. |
-| `iPadSubtitleEditor/UI/Editor/SubtitleEditorPanelView.swift` | 352 | Top subtitle editor list and inline text editing. Keep parser/export logic out. |
-| `iPadSubtitleEditor/UI/Editor/EditorCanvasView.swift` | 269 | Widget layout host and keyboard focus routing. Avoid adding edit rules here. |
-| `iPadSubtitleEditor/UI/Editor/TimelineViewportCanvas.swift` | 242 | Timeline viewport layout, playhead overlay, scrub mapping. |
-| `iPadSubtitleEditor/UX/Editor/TimelineViewportState.swift` | 241 | Manual pan, playback follow, natural center lock, fit behavior. |
-| `iPadSubtitleEditor/UI/Editor/SharedEditorViews.swift` | 221 | Shared buttons, borders, bottom menu, keyboard edit bar. |
-| `iPadSubtitleEditor/Core/Utilities/AppUIStrings.swift` | 186 | English user-visible string registry and string coverage tests. |
-| `iPadSubtitleEditorUITests/iPadSubtitleEditorUITests.swift` | 165 | UI smoke tests and fixture launch helpers. |
+| `iPadSubtitleEditor/UI/Editor/VideoTimelinePanels.swift` | 5603 | 타임라인 / 웨이브폼 / 세그먼트 / 플레이헤드 UI owner. 최우선 분리 후보 |
+| `iPadSubtitleEditor/UI/Editor/ContentViewModel.swift` | 5062 | import / playback / subtitle mutation / undo / voice / export state owner |
+| `iPadSubtitleEditorTests/UI/ContentViewModelTests.swift` | 4216 | 기능별 test file 분리 후보 |
+| `iPadSubtitleEditor/UI/Editor/EditorCanvasView.swift` | 1859 | layout host + focus + routing. edit logic 추가 주의 |
+| `iPadSubtitleEditor/UI/Editor/TimelineTrackpadView.swift` | 981 | touch-widget lifecycle owner |
+| `iPadSubtitleEditorUITests/iPadSubtitleEditorUITests.swift` | 783 | UI smoke 집적도가 높음 |
 
-## Split Candidates
+## Immediate Guardrails
+- 새 기능 추가 전 owner를 먼저 점검한다
+- UI 파일 안으로 pure rule을 더 밀어넣지 않는다
+- 분리할 때 behavior 변경을 같이 하지 않는다
+- 분리 후에는 적어도 focused tests와 snapshot proof를 다시 만든다
 
-### `VideoTimelinePanels.swift`
-
-Potential split:
-
-- `VideoPlayerPanelView.swift`
-- `WaveformPanelView.swift`
-- `SubtitleSegmentsPanelView.swift`
-- `SegmentTimelineBlockView.swift`
-- `TimelineHandleViews.swift`
-- `DetailedWaveformView.swift`
-
-Guard tests:
-
-- `iPadSubtitleEditorTests/UX/TimelineViewportLayoutTests.swift`
-- `iPadSubtitleEditorTests/UX/TimelineZoomStateTests.swift`
-- `iPadSubtitleEditorTests/UI/ContentViewModelTests.swift`
-- Simulator snapshot with loaded SRT/video.
-
-### `ContentViewModel.swift`
-
-Potential split:
-
-- File import / pairing orchestration.
-- Playback commands and time observer ownership.
-- Subtitle edit mutations and undo registration.
-- Export flow.
-- Fixture preload and automation logging helpers.
-
-Guard tests:
-
-- `iPadSubtitleEditorTests/UI/ContentViewModelTests.swift`
-- `iPadSubtitleEditorTests/Core/PairedFileResolverTests.swift`
-- `iPadSubtitleEditorTests/Core/SRTExportTests.swift`
-- Snapshot preload flow.
-
-## Verification Command
-
-```bash
-find iPadSubtitleEditor iPadSubtitleEditorTests iPadSubtitleEditorUITests Scripts -type f \( -name '*.swift' -o -name '*.m' -o -name '*.h' -o -name '*.sh' \) -print0 | xargs -0 wc -l | sort -nr | head -30
-```
-
-## Maintenance Rule
-
-Update this file whenever a file crosses a new ownership threshold, when a large
-file is split, or when a new long-file exception is intentionally accepted.
+## Immediate Split Direction
+- `VideoTimelinePanels.swift`
+  - waveform / ruler
+  - segment track
+  - playhead visuals
+  - popup presentation seams
+- `ContentViewModel.swift`
+  - import
+  - undo/redo focus
+  - voice input state
+  - save/export
+- `ContentViewModelTests.swift`
+  - import
+  - voice
+  - undo/redo
+  - timeline behavior

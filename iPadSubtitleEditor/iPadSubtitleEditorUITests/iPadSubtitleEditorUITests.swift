@@ -749,15 +749,58 @@ final class iPadSubtitleEditorUITests: XCTestCase {
     }
 
     @MainActor
+    func testTrackpadDragKeepsMovedFrameAfterRelease() throws {
+        let app = launchAppWithLocalFixture()
+
+        let showTenSecondsButton = app.descendants(matching: .any)["button.trackpad.show_ten_seconds"]
+        XCTAssertTrue(showTenSecondsButton.waitForExistence(timeout: 5), "Missing trackpad ten-second zoom button")
+        showTenSecondsButton.tap()
+
+        let trackpad = app.descendants(matching: .any)
+            .matching(NSPredicate(format: "identifier == %@ OR label == %@", "trackpad.timeline", "Timeline Trackpad"))
+            .firstMatch
+        XCTAssertTrue(trackpad.waitForExistence(timeout: 5), "Missing trackpad.timeline")
+
+        let timeLabel = app.descendants(matching: .any)["label.video.time"]
+        XCTAssertTrue(timeLabel.waitForExistence(timeout: 5), "Missing label.video.time")
+        let startValue = timeLabel.label
+
+        let dragStart = trackpad.coordinate(withNormalizedOffset: CGVector(dx: 0.15, dy: 0.5))
+        let dragEnd = trackpad.coordinate(withNormalizedOffset: CGVector(dx: 0.92, dy: 0.5))
+        dragStart.press(forDuration: 0.05, thenDragTo: dragEnd)
+
+        let movedPredicate = NSPredicate(format: "label != %@", startValue)
+        expectation(for: movedPredicate, evaluatedWith: timeLabel)
+        waitForExpectations(timeout: 5)
+
+        let settledValue = timeLabel.label
+        RunLoop.current.run(until: Date().addingTimeInterval(0.25))
+        XCTAssertEqual(
+            timeLabel.label,
+            settledValue,
+            "Trackpad release should keep the dragged frame instead of snapping after lift"
+        )
+
+        let screenshot = XCUIScreen.main.screenshot()
+        let attachment = XCTAttachment(screenshot: screenshot)
+        attachment.name = "trackpad-edge-drag-settled-frame"
+        attachment.lifetime = .keepAlways
+        add(attachment)
+    }
+
+    @MainActor
     func testRealVideoWaveformLoads() throws {
         let app = launchAppWithLocalFixture()
 
-        let timeline = app.descendants(matching: .any)["panel.timeline"]
-        XCTAssertTrue(timeline.waitForExistence(timeout: 8), "Missing panel.timeline")
+        let editorScreen = app.otherElements["screen.editor"].firstMatch
+        XCTAssertTrue(editorScreen.waitForExistence(timeout: 8), "Missing screen.editor")
 
-        let loaded = NSPredicate(format: "value != '0'")
-        expectation(for: loaded, evaluatedWith: timeline)
-        waitForExpectations(timeout: 20)
+        let waveformPanel = app.otherElements.matching(NSPredicate(format: "label == %@", "Waveform")).firstMatch
+        XCTAssertTrue(waveformPanel.waitForExistence(timeout: 8), "Missing waveform panel")
+        XCTAssertFalse(
+            app.staticTexts["No waveform loaded."].exists,
+            "Waveform panel should not fall back to the empty state for the local fixture"
+        )
 
         let screenshot = XCUIScreen.main.screenshot()
         let attachment = XCTAttachment(screenshot: screenshot)

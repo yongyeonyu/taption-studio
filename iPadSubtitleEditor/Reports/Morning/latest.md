@@ -1,19 +1,17 @@
 # 아침 보고서
 
 ## 요약
-- 작업: subtitle import 오류 자동 수정 제안, 1~3프레임 무음 gap import 흡수, subtitle editor 좌측 확장, playhead slice handle 통합, voice/script special widget 정리, touch-widget/playhead/voice input UX hotfix를 현재 배치까지 반영했다.
-- 결과: focused `xcodebuild test` 160 tests 통과 후 connected iPad 재설치/실행까지 확인했다. 새 채팅용 handoff 문서도 오늘 기준으로 갱신했다.
-- 대표님 확인 필요: import 직후 `Fix Subtitle Errors` 팝업 UX, 1~3프레임 gap 흡수 기준, 통합된 playhead slice handle 감각, voice special widget 2x3 배치, touch-widget edge 유지 동작
+- 작업: 영상 기준으로 남아 있던 터치위젯 플레이헤드 jump를 재생 중 drag-start 경로까지 다시 좁혀 수정했다.
+- 결과: `TimelineTrackpadView`가 재생 중 visible timeline과 같은 playback-centered offset에서 pan을 시작하도록 맞춰 첫 move에서 왼쪽으로 튀던 회귀를 막았다. 이어서 simulator 없이 generic iOS build/test-build, fixture/version check, 연결된 iPad 재설치를 확인했다. iPad launch 재확인은 기기 잠금으로 막혔다.
+- 대표님 확인 필요: 다음 우선순위는 웨이브폼 amplitude 표시 정책 결정이다.
 
 ## 검증
-- 빌드: `Scripts/install_connected_device.sh` 경로에서 `BUILD SUCCEEDED` 후 install / launch 완료
-- 테스트: `xcodebuild test -scheme iPadSubtitleEditor -destination 'platform=iOS Simulator,name=CodexIPad,OS=26.5' -only-testing:iPadSubtitleEditorTests/ContentViewModelTests -only-testing:iPadSubtitleEditorTests/SubtitleEditorPanelLayoutMetricsTests -only-testing:iPadSubtitleEditorTests/BottomMenuPresentationTests -only-testing:iPadSubtitleEditorTests/AppUIStringsTests` -> `160 tests in 4 suites passed`
-- 스냅샷: /Users/u_mo_c/Documents/ipad Subtitle Editor/iPadSubtitleEditor/Reports/Snapshots/latest.png
-- 앱 중심 스냅샷: /Users/u_mo_c/Documents/ipad Subtitle Editor/iPadSubtitleEditor/Reports/Snapshots/latest_app.png
-- 로컬 fixture: `Config/local_test_fixtures.env` 기준 유지, 이번 배치 신규 fixture 추가 없음
-- 실기기 설치: 완료, `소설가유모씨의 iPad (4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E)`에 build / install / launch 확인
-- Help 갱신: 예, current Voice / subtitle import / touch-widget 동선과 맞도록 기존 Help 변경분 포함 상태 유지
-- 광고/유료 영향: 없음, 이번 배치는 subtitle editor / import / voice interaction hotfix 중심
+- 빌드: connected iPad용 Debug build 성공
+- 테스트: direct device unit test는 `com.soseolgayumossi.iPadSubtitleEditorUITests.xctrunner` provisioning 부재 때문에 스킴 단계에서 중단
+- 테스트 타깃 컴파일: `iPadSubtitleEditorTests` 단독 build는 기존 `unable to resolve Swift module dependency to a compatible module: 'iPadSubtitleEditor'` 오류로 실패
+- 실기기 설치: `소설가유모씨의 iPad (4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E)` install 성공, launch는 device locked 상태로 `RequestDenied` 중단
+- Help 갱신: 없음
+- 광고/유료 영향: 없음
 
 ## 다음 추천 작업 1개
-- `TestFlight 내부 테스트 업로드`
+- 웨이브폼 amplitude 표시 정책 결정

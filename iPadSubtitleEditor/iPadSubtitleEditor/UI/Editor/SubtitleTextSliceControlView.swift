@@ -3,21 +3,15 @@ import SwiftUI
 struct SubtitleTextSliceControlView: View {
     let originalText: String
     let controlHeight: CGFloat
-    let textFontSize: CGFloat
-    let textTracking: CGFloat
     @Binding var cursor: Int
 
     init(
         originalText: String,
         cursor: Binding<Int>,
-        controlHeight: CGFloat = 76,
-        textFontSize: CGFloat = 14,
-        textTracking: CGFloat = 0
+        controlHeight: CGFloat = 76
     ) {
         self.originalText = originalText
         self.controlHeight = controlHeight
-        self.textFontSize = textFontSize
-        self.textTracking = textTracking
         _cursor = cursor
     }
 
@@ -27,7 +21,7 @@ struct SubtitleTextSliceControlView: View {
             let height = max(proxy.size.height, 1)
             let horizontalInset: CGFloat = 12
             let contentWidth = max(1, width - (horizontalInset * 2))
-            let separatorInset = min(22, max(2, contentWidth / 2))
+            let separatorInset = min(44, max(30, contentWidth * 0.18))
             let parts = SubtitleTextSlice.parts(in: originalText, at: cursor)
             let ratio = SubtitleTextSlice.separatorRatio(cursor: cursor, textLength: originalText.count)
             let separatorLocalX = max(
@@ -35,25 +29,35 @@ struct SubtitleTextSliceControlView: View {
                 min(contentWidth - separatorInset, contentWidth * ratio)
             )
             let separatorX = horizontalInset + separatorLocalX
+            let tileGap: CGFloat = 8
+            let tileHeight = max(52, height - 12)
+            let leftTileWidth = max(64, separatorLocalX - tileGap / 2)
+            let rightTileWidth = max(64, contentWidth - separatorLocalX - tileGap / 2)
 
             ZStack(alignment: .leading) {
-                let halfWidth = max(0, (contentWidth - 20) / 2)
                 HStack(spacing: 0) {
-                    sliceText(parts.left, frameAlignment: .trailing, textAlignment: .trailing)
-                        .frame(width: halfWidth, alignment: .trailing)
-                        .clipped()
-                        .allowsHitTesting(false)
+                    TimelineSubtitleSegmentStaticTileView(
+                        text: parts.left,
+                        isActive: true,
+                        hasUnsavedTextChange: false,
+                        edgeInset: segmentEdgeInset(for: leftTileWidth)
+                    )
+                    .frame(width: leftTileWidth, height: tileHeight, alignment: .leading)
 
                     Color.clear
-                        .frame(width: 20)
+                        .frame(width: tileGap)
 
-                    sliceText(parts.right, frameAlignment: .leading, textAlignment: .leading)
-                        .frame(width: halfWidth, alignment: .leading)
-                        .clipped()
-                        .allowsHitTesting(false)
+                    TimelineSubtitleSegmentStaticTileView(
+                        text: parts.right,
+                        isActive: false,
+                        hasUnsavedTextChange: false,
+                        edgeInset: segmentEdgeInset(for: rightTileWidth)
+                    )
+                    .frame(width: rightTileWidth, height: tileHeight, alignment: .leading)
                 }
-                .frame(width: contentWidth, height: height, alignment: .leading)
+                .frame(width: contentWidth, height: tileHeight, alignment: .leading)
                 .padding(.horizontal, horizontalInset)
+                .position(x: width / 2, y: height / 2)
 
                 Rectangle()
                     .fill(Color.cyan.opacity(0.88))
@@ -92,21 +96,6 @@ struct SubtitleTextSliceControlView: View {
         .frame(height: controlHeight)
     }
 
-    private func sliceText(
-        _ text: String,
-        frameAlignment: Alignment,
-        textAlignment: TextAlignment
-    ) -> some View {
-        Text(text.isEmpty ? " " : text)
-            .font(.system(size: textFontSize, weight: .medium))
-            .tracking(textTracking)
-            .foregroundStyle(Color.white.opacity(0.9))
-            .lineLimit(2)
-            .multilineTextAlignment(textAlignment)
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: frameAlignment)
-            .padding(.vertical, 10)
-    }
-
     private func updateCursor(at locationX: CGFloat, width: CGFloat) {
         let clampedLocationX = max(0, min(width, locationX))
         let nextCursor = SubtitleTextSlice.cursor(
@@ -117,5 +106,9 @@ struct SubtitleTextSliceControlView: View {
         if nextCursor != cursor {
             cursor = nextCursor
         }
+    }
+
+    private func segmentEdgeInset(for tileWidth: CGFloat) -> CGFloat {
+        min(32, max(14, tileWidth * 0.18))
     }
 }

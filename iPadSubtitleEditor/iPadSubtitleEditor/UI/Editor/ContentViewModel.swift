@@ -55,6 +55,7 @@ final class ContentViewModel: ObservableObject {
     @Published private(set) var unsavedSubtitleChanges: SubtitleUnsavedChangeSet
     @Published private(set) var canUndoSubtitleEdit = false
     @Published private(set) var canRedoSubtitleEdit = false
+    @Published private(set) var subtitleEditHistoryFocusTarget: SubtitleEditHistoryFocusTarget?
     @Published var isSRTExportPresented = false
     @Published private(set) var srtExportFilename: String
     @Published private(set) var srtExportAdGatePresentation: ExportAdGatePresentation?
@@ -565,9 +566,10 @@ final class ContentViewModel: ObservableObject {
     func handleImportResult(_ result: Result<[URL], Error>) {
         switch result {
         case .success(let urls):
+            replaceActiveImportSecurityScopes(with: urls)
             let expandedURLs = PairedFileResolver.expandedImportURLs(
                 for: urls,
-                startsSecurityScopedAccess: true
+                startsSecurityScopedAccess: false
             )
             replaceActiveImportSecurityScopes(with: expandedURLs)
             persistGrantedCompanionFoldersFromActiveImportScopes()
@@ -1391,14 +1393,20 @@ final class ContentViewModel: ObservableObject {
     func selectAdjacentVoiceScriptSegment(direction: Int) {
         let candidates = scriptEditableSegments
         guard !candidates.isEmpty else { return }
-        let anchorID = voiceScriptState.selectedSegmentID ?? selectedSubtitleID
+        let activeSpeechSession = voiceInputSpeechSessionState
+        let shouldKeepSpeechInputOpen = activeSpeechSession != nil
+        let anchorID = activeSpeechSession?.segmentID ?? voiceScriptState.selectedSegmentID ?? selectedSubtitleID
         let anchorIndex = anchorID.flatMap { id in
             scriptEditableSegmentIndex(for: id)
         } ?? 0
         let targetIndex = max(0, min(candidates.count - 1, anchorIndex + (direction >= 0 ? 1 : -1)))
         let targetID = candidates[targetIndex].id
+        commitActiveVoiceInputSpeechSessionForSegmentNavigation()
         selectedSubtitleID = targetID
         voiceScriptState.selectedSegmentID = targetID
+        if shouldKeepSpeechInputOpen {
+            presentVoiceInputSpeechSession(for: targetID)
+        }
         logAutomation(
             "voice_script_authoring_selection_changed",
             fields: [
@@ -1407,6 +1415,34 @@ final class ContentViewModel: ObservableObject {
                 "selected_index": .int(candidates[targetIndex].index),
                 "status": .string("ok")
             ]
+        )
+    }
+
+    private func commitActiveVoiceInputSpeechSessionForSegmentNavigation() {
+        guard let session = voiceInputSpeechSessionState else { return }
+
+        let transcript = session.transcript.trimmingCharacters(in: .whitespacesAndNewlines)
+        let startedUptime = voiceInputSpeechSessionStartUptime
+        let sourceLabel = session.sourceLabel ?? SpeechAutoCaptionSegmentMapper.sourceLabel(
+            for: .sfSpeechRecognizerOnDevice,
+            localeIdentifier: effectiveVoiceInputLocaleIdentifier
+        )
+
+        voiceInputSpeechSessionState = nil
+        voiceSegmentSpeechTranscriber.cancel()
+
+        guard !transcript.isEmpty else {
+            voiceInputSpeechSessionStartUptime = nil
+            voiceScriptState.endRecording()
+            return
+        }
+
+        voiceInputSpeechSessionStartUptime = startedUptime
+        applyVoiceInputTranscript(
+            transcript,
+            to: session.segmentID,
+            sourceLabel: sourceLabel,
+            segmentIndex: session.segmentIndex
         )
     }
 
@@ -2682,14 +2718,24 @@ final class ContentViewModel: ObservableObject {
         guard let previousSubtitles = subtitleEditHistory.undo(current: subtitles) else {
             canUndoSubtitleEdit = false
             canRedoSubtitleEdit = subtitleEditHistory.canRedo
+            subtitleEditHistoryFocusTarget = nil
             statusMessage = AppUIStrings.subtitleUndoUnavailableMessage
             logAutomation("subtitle_edit_undo_unavailable", fields: ["status": .string("empty")])
             return
         }
 
+        let focusTarget = SubtitleEditHistoryFocusResolver.resolve(
+            before: subtitles,
+            after: previousSubtitles,
+            fps: videoState.normalizedFPS,
+            totalFrames: videoState.totalFrames,
+            preferredSelectedSubtitleID: selectedSubtitleID
+        )
         subtitles = previousSubtitles
+        selectedSubtitleID = focusTarget?.selectedSubtitleID
         canUndoSubtitleEdit = subtitleEditHistory.canUndo
         canRedoSubtitleEdit = subtitleEditHistory.canRedo
+        subtitleEditHistoryFocusTarget = focusTarget
         refreshSubtitleUnsavedChanges()
         statusMessage = AppUIStrings.subtitleUndoAppliedMessage
         logAutomation(
@@ -2707,14 +2753,24 @@ final class ContentViewModel: ObservableObject {
         guard let nextSubtitles = subtitleEditHistory.redo(current: subtitles) else {
             canUndoSubtitleEdit = subtitleEditHistory.canUndo
             canRedoSubtitleEdit = false
+            subtitleEditHistoryFocusTarget = nil
             statusMessage = AppUIStrings.subtitleRedoUnavailableMessage
             logAutomation("subtitle_edit_redo_unavailable", fields: ["status": .string("empty")])
             return
         }
 
+        let focusTarget = SubtitleEditHistoryFocusResolver.resolve(
+            before: subtitles,
+            after: nextSubtitles,
+            fps: videoState.normalizedFPS,
+            totalFrames: videoState.totalFrames,
+            preferredSelectedSubtitleID: selectedSubtitleID
+        )
         subtitles = nextSubtitles
+        selectedSubtitleID = focusTarget?.selectedSubtitleID
         canUndoSubtitleEdit = subtitleEditHistory.canUndo
         canRedoSubtitleEdit = subtitleEditHistory.canRedo
+        subtitleEditHistoryFocusTarget = focusTarget
         refreshSubtitleUnsavedChanges()
         statusMessage = AppUIStrings.subtitleRedoAppliedMessage
         logAutomation(
@@ -4471,6 +4527,27 @@ final class ContentViewModel: ObservableObject {
             voiceInputSpeechSessionState = session
             voiceScriptState.endRecording()
         case let .failed(failure):
+            let normalizedTranscript = session.transcript.trimmingCharacters(in: .whitespacesAndNewlines)
+            if !normalizedTranscript.isEmpty,
+               session.phase != .ready,
+               session.phase != .requestingPermissions {
+                session.phase = .review
+                session.failure = nil
+                voiceInputSpeechSessionState = session
+                voiceInputSpeechSessionStartUptime = nil
+                voiceScriptState.endRecording()
+                logAutomation(
+                    "voice_input_transcription_failure_ignored_after_transcript",
+                    fields: [
+                        "segment_id": .string(session.segmentID.uuidString),
+                        "index": .int(session.segmentIndex),
+                        "reason": .string(failure.automationReason),
+                        "transcript_length": .int(normalizedTranscript.count),
+                        "status": .string("ignored")
+                    ]
+                )
+                return
+            }
             session.phase = .failed
             session.failure = failure
             voiceInputSpeechSessionState = session
@@ -4746,6 +4823,7 @@ final class ContentViewModel: ObservableObject {
         subtitleEditHistory.registerChange(before: before, after: subtitles)
         canUndoSubtitleEdit = subtitleEditHistory.canUndo
         canRedoSubtitleEdit = subtitleEditHistory.canRedo
+        subtitleEditHistoryFocusTarget = nil
         refreshSubtitleUnsavedChanges()
     }
 
@@ -4974,12 +5052,11 @@ final class ContentViewModel: ObservableObject {
         subtitleEditHistory.reset()
         canUndoSubtitleEdit = false
         canRedoSubtitleEdit = false
+        subtitleEditHistoryFocusTarget = nil
     }
 
     private func baseName(for url: URL) -> String {
-        url.deletingPathExtension().lastPathComponent
-            .precomposedStringWithCanonicalMapping
-            .lowercased()
+        PairedFileResolver.companionGroupKey(for: url)
     }
 
     private func logAutomation(_ event: String, fields: [String: AutomationLogValue] = [:]) {

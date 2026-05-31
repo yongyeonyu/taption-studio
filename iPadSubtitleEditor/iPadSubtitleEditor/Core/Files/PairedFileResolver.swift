@@ -7,6 +7,33 @@ enum PairedFileResolver {
     ]
     nonisolated private static let subtitleExtensionPriority = ["srt"]
     nonisolated private static let supportedVideoExtensions = Set(desktopMediaExtensionPriority)
+    nonisolated private static let companionSuffixPriority = [
+        "caption",
+        "captions",
+        "subtitle",
+        "subtitles",
+        "english",
+        "speaker",
+        "final",
+        "merged",
+        "burned",
+        "script",
+        "dialogue",
+        "dialog",
+        "scripted",
+        "자막",
+        "자막소스",
+        "자막입힘",
+        "영어",
+        "영문",
+        "화자",
+        "완성",
+        "통합"
+    ]
+    nonisolated private static let companionSuffixTokens = Set(companionSuffixPriority)
+    nonisolated private static let embeddedExtensionTokens = Set(
+        desktopMediaExtensionPriority + subtitleExtensionPriority + ["txt", "text"]
+    )
 
     nonisolated static func expandedImportURLs(
         for urls: [URL],
@@ -73,6 +100,14 @@ enum PairedFileResolver {
         ) {
             return directMedia
         }
+        if pathExtension == "srt", let canonicalMedia = firstExistingCanonicalSibling(
+            for: url,
+            extensions: desktopMediaExtensionPriority,
+            fileManager: fileManager,
+            isSupported: isVideoFile
+        ) {
+            return canonicalMedia
+        }
 
         if isTextFile, let directMedia = firstExistingDirectSibling(
             for: url,
@@ -81,6 +116,14 @@ enum PairedFileResolver {
             isSupported: isVideoFile
         ) {
             return directMedia
+        }
+        if isTextFile, let canonicalMedia = firstExistingCanonicalSibling(
+            for: url,
+            extensions: desktopMediaExtensionPriority,
+            fileManager: fileManager,
+            isSupported: isVideoFile
+        ) {
+            return canonicalMedia
         }
 
         if isVideoFile(url), let directSubtitle = firstExistingDirectSibling(
@@ -91,6 +134,14 @@ enum PairedFileResolver {
         ) {
             return directSubtitle
         }
+        if isVideoFile(url), let decoratedSubtitle = firstExistingDecoratedSibling(
+            for: url,
+            extensions: subtitleExtensionPriority,
+            fileManager: fileManager,
+            isSupported: isSRTFile
+        ) {
+            return decoratedSubtitle
+        }
 
         let parent = url.deletingLastPathComponent()
         let candidates = directoryContents(
@@ -99,22 +150,58 @@ enum PairedFileResolver {
         )
 
         let siblings = candidates
-            .filter {
-                normalizedBaseName(for: $0) == baseName &&
-                normalizedKey(for: $0) != normalizedKey(for: url)
-            }
+            .filter { normalizedKey(for: $0) != normalizedKey(for: url) }
             .sorted { $0.lastPathComponent.localizedCaseInsensitiveCompare($1.lastPathComponent) == .orderedAscending }
+        let exactBaseSiblings = siblings.filter {
+            normalizedBaseName(for: $0) == baseName
+        }
 
         if pathExtension == "srt" {
-            return siblings.first(where: isVideoFile)
+            if let exactVideo = preferredSupportedSibling(
+                in: exactBaseSiblings,
+                extensions: desktopMediaExtensionPriority,
+                isSupported: isVideoFile
+            ) {
+                return exactVideo
+            }
+            return preferredCanonicalSibling(
+                for: url,
+                in: siblings,
+                extensions: desktopMediaExtensionPriority,
+                isSupported: isVideoFile
+            )
         }
 
         if isVideoFile(url) {
-            return siblings.first(where: isSRTFile)
+            if let exactSubtitle = preferredSupportedSibling(
+                in: exactBaseSiblings,
+                extensions: subtitleExtensionPriority,
+                isSupported: isSRTFile
+            ) {
+                return exactSubtitle
+            }
+            return preferredCanonicalSibling(
+                for: url,
+                in: siblings,
+                extensions: subtitleExtensionPriority,
+                isSupported: isSRTFile
+            )
         }
 
         if isTextFile {
-            return siblings.first(where: isVideoFile)
+            if let exactVideo = preferredSupportedSibling(
+                in: exactBaseSiblings,
+                extensions: desktopMediaExtensionPriority,
+                isSupported: isVideoFile
+            ) {
+                return exactVideo
+            }
+            return preferredCanonicalSibling(
+                for: url,
+                in: siblings,
+                extensions: desktopMediaExtensionPriority,
+                isSupported: isVideoFile
+            )
         }
 
         return nil
@@ -131,8 +218,71 @@ enum PairedFileResolver {
             for candidateExtension in extensionCandidates(for: pathExtension) {
                 let candidate = stem.appendingPathExtension(candidateExtension)
                 guard normalizedKey(for: candidate) != normalizedKey(for: url) else { continue }
-                if fileExists(at: candidate, fileManager: fileManager), isSupported(candidate) {
-                    return candidate
+                if let existingCandidate = existingResolvedURL(at: candidate, fileManager: fileManager),
+                   isSupported(existingCandidate) {
+                    return existingCandidate
+                }
+            }
+        }
+        return nil
+    }
+
+    nonisolated private static func firstExistingCanonicalSibling(
+        for url: URL,
+        extensions: [String],
+        fileManager: FileManager,
+        isSupported: (URL) -> Bool
+    ) -> URL? {
+        let canonicalStem = normalizedCompanionStem(for: url)
+        let baseName = normalizedBaseName(for: url)
+        guard !canonicalStem.isEmpty, canonicalStem != baseName else { return nil }
+        return firstExistingSibling(
+            in: url.deletingLastPathComponent(),
+            stems: [canonicalStem],
+            extensions: extensions,
+            fileManager: fileManager,
+            isSupported: isSupported,
+            excluding: url
+        )
+    }
+
+    nonisolated private static func firstExistingDecoratedSibling(
+        for url: URL,
+        extensions: [String],
+        fileManager: FileManager,
+        isSupported: (URL) -> Bool
+    ) -> URL? {
+        let baseName = normalizedBaseName(for: url)
+        guard !baseName.isEmpty else { return nil }
+        return firstExistingSibling(
+            in: url.deletingLastPathComponent(),
+            stems: decoratedCompanionStemCandidates(for: baseName),
+            extensions: extensions,
+            fileManager: fileManager,
+            isSupported: isSupported,
+            excluding: url
+        )
+    }
+
+    nonisolated private static func firstExistingSibling(
+        in parent: URL,
+        stems: [String],
+        extensions: [String],
+        fileManager: FileManager,
+        isSupported: (URL) -> Bool,
+        excluding excludedURL: URL
+    ) -> URL? {
+        for stem in stems {
+            for pathExtension in extensions {
+                for candidateExtension in extensionCandidates(for: pathExtension) {
+                    let candidate = parent
+                        .appendingPathComponent(stem, isDirectory: false)
+                        .appendingPathExtension(candidateExtension)
+                    guard normalizedKey(for: candidate) != normalizedKey(for: excludedURL) else { continue }
+                    if let existingCandidate = existingResolvedURL(at: candidate, fileManager: fileManager),
+                       isSupported(existingCandidate) {
+                        return existingCandidate
+                    }
                 }
             }
         }
@@ -151,6 +301,88 @@ enum PairedFileResolver {
             guard !result.contains(candidate) else { return }
             result.append(candidate)
         }
+    }
+
+    nonisolated private static func decoratedCompanionStemCandidates(for baseName: String) -> [String] {
+        var candidates: [String] = []
+        var seen: Set<String> = []
+
+        func append(_ candidate: String) {
+            guard !candidate.isEmpty else { return }
+            guard seen.insert(candidate).inserted else { return }
+            candidates.append(candidate)
+        }
+
+        for suffix in companionSuffixPriority {
+            append("\(baseName)_\(suffix)")
+        }
+
+        for firstSuffix in companionSuffixPriority {
+            for secondSuffix in companionSuffixPriority where secondSuffix != firstSuffix {
+                append("\(baseName)_\(firstSuffix)_\(secondSuffix)")
+            }
+        }
+
+        for number in 2...4 {
+            for suffix in companionSuffixPriority {
+                append("\(baseName)_\(number)_\(suffix)")
+            }
+        }
+
+        return candidates
+    }
+
+    nonisolated private static func preferredCanonicalSibling(
+        for url: URL,
+        in siblings: [URL],
+        extensions: [String],
+        isSupported: (URL) -> Bool
+    ) -> URL? {
+        let canonicalStem = normalizedCompanionStem(for: url)
+        guard !canonicalStem.isEmpty else { return nil }
+        let canonicalMatches = siblings.filter {
+            normalizedCompanionStem(for: $0) == canonicalStem
+        }
+        return preferredSupportedSibling(
+            in: canonicalMatches,
+            extensions: extensions,
+            isSupported: isSupported
+        )
+    }
+
+    nonisolated private static func preferredSupportedSibling(
+        in urls: [URL],
+        extensions: [String],
+        isSupported: (URL) -> Bool
+    ) -> URL? {
+        urls
+            .filter(isSupported)
+            .sorted { lhs, rhs in
+                let lhsDecorationPenalty = companionDecorationPenalty(for: lhs)
+                let rhsDecorationPenalty = companionDecorationPenalty(for: rhs)
+                if lhsDecorationPenalty != rhsDecorationPenalty {
+                    return lhsDecorationPenalty < rhsDecorationPenalty
+                }
+                let lhsRank = extensionPriorityRank(for: lhs, extensions: extensions)
+                let rhsRank = extensionPriorityRank(for: rhs, extensions: extensions)
+                if lhsRank != rhsRank {
+                    return lhsRank < rhsRank
+                }
+                return lhs.lastPathComponent.localizedCaseInsensitiveCompare(rhs.lastPathComponent) == .orderedAscending
+            }
+            .first
+    }
+
+    nonisolated private static func companionDecorationPenalty(for url: URL) -> Int {
+        normalizedBaseName(for: url) == normalizedCompanionStem(for: url) ? 0 : 1
+    }
+
+    nonisolated private static func extensionPriorityRank(
+        for url: URL,
+        extensions: [String]
+    ) -> Int {
+        let pathExtension = normalizedExtension(for: url)
+        return extensions.firstIndex(of: pathExtension) ?? Int.max
     }
 
     nonisolated static func isSRTFile(_ url: URL) -> Bool {
@@ -185,20 +417,61 @@ enum PairedFileResolver {
         return type.conforms(to: .plainText)
     }
 
+    nonisolated static func companionGroupKey(for url: URL) -> String {
+        normalizedCompanionStem(for: url)
+    }
+
     nonisolated private static func normalizedExtension(for url: URL) -> String {
         url.pathExtension.precomposedStringWithCanonicalMapping.lowercased()
     }
 
     nonisolated private static func normalizedBaseName(for url: URL) -> String {
-        url.deletingPathExtension().lastPathComponent
+        decodedPathComponent(url.deletingPathExtension().lastPathComponent)
             .precomposedStringWithCanonicalMapping
             .lowercased()
     }
 
+    nonisolated private static func normalizedCompanionStem(for url: URL) -> String {
+        var stem = normalizedBaseName(for: url)
+        var removedDecoratedSuffix = false
+
+        while let separatorIndex = stem.lastIndex(of: "_") {
+            let suffix = String(stem[stem.index(after: separatorIndex)...])
+            if companionSuffixTokens.contains(suffix) || (removedDecoratedSuffix && suffix.allSatisfy(\.isNumber)) {
+                stem = String(stem[..<separatorIndex])
+                removedDecoratedSuffix = true
+                continue
+            }
+            break
+        }
+
+        for pathExtension in embeddedExtensionTokens {
+            let suffix = ".\(pathExtension)"
+            if stem.hasSuffix(suffix) {
+                stem.removeLast(suffix.count)
+                break
+            }
+        }
+
+        return stem
+    }
+
     nonisolated private static func normalizedKey(for url: URL) -> String {
-        url.standardizedFileURL.path
+        canonicalPathString(for: url)
             .precomposedStringWithCanonicalMapping
             .lowercased()
+    }
+
+    nonisolated private static func decodedPathComponent(_ value: String) -> String {
+        value.removingPercentEncoding ?? value
+    }
+
+    nonisolated private static func canonicalPathString(for url: URL) -> String {
+        var path = decodedPathComponent(url.standardizedFileURL.path)
+        if path.hasPrefix("/private/var/") {
+            path.removeFirst("/private".count)
+        }
+        return path
     }
 
     nonisolated private static func directoryContents(
@@ -229,20 +502,22 @@ enum PairedFileResolver {
         return coordinatedContents
     }
 
-    nonisolated private static func fileExists(at url: URL, fileManager: FileManager) -> Bool {
+    nonisolated private static func existingResolvedURL(at url: URL, fileManager: FileManager) -> URL? {
         if fileManager.fileExists(atPath: url.path) {
-            return true
+            return url
         }
 
-        var coordinatedExists = false
+        var resolvedURL: URL?
         var coordinationError: NSError?
         NSFileCoordinator(filePresenter: nil).coordinate(
             readingItemAt: url,
             options: [],
             error: &coordinationError
         ) { coordinatedURL in
-            coordinatedExists = fileManager.fileExists(atPath: coordinatedURL.path)
+            if fileManager.fileExists(atPath: coordinatedURL.path) {
+                resolvedURL = coordinatedURL
+            }
         }
-        return coordinatedExists
+        return resolvedURL
     }
 }

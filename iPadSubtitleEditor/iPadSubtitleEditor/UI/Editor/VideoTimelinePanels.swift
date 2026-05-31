@@ -702,6 +702,7 @@ struct WaveformPanelView: View {
                 allowsPan: false,
                 allowsPinch: false,
                 playheadVisualState: playheadVisualState,
+                scrubGesturePriority: .highPriority,
                 onUserNavigationStarted: onUserNavigationStarted,
                 onScrubFrame: onScrubToFrame,
                 onPlayheadScrubActivityChanged: onPlayheadScrubActivityChanged
@@ -1118,6 +1119,7 @@ struct SubtitleSegmentsPanelView: View {
                     TimelineTrackpadView(
                         videoState: videoState,
                         totalFrames: timelineTotalFrames,
+                        followsPlaybackCentered: isPlaying,
                         viewportWidthOverride: totalWidth,
                         showsBorder: false,
                         zoomState: $zoomState,
@@ -2974,6 +2976,7 @@ private struct SubtitleFrameTrackView: View {
         targetFrame: Int
     ) {
         let smoothedTargetFrame = boundaryDragFrameSmoother.filteredFrame(targetFrame)
+        let playheadFrame = FrameClockSync.clampedFrame(videoState.currentFrame, totalFrames: videoState.totalFrames)
         let source = boundaryDragOriginalSubtitles ?? subtitles
         if behavior == .pairedBoundary,
            !SubtitleBoundaryAdjustment.isAttachedBoundary(
@@ -3007,7 +3010,8 @@ private struct SubtitleFrameTrackView: View {
                 behavior: behavior,
                 requestedFrame: smoothedTargetFrame,
                 fps: videoState.normalizedFPS,
-                totalFrames: videoState.totalFrames
+                totalFrames: videoState.totalFrames,
+                playheadFrame: playheadFrame
             )
         )
         let effectiveTargetFrame = pausedBoundaryDragTargetFrame(
@@ -3033,6 +3037,7 @@ private struct SubtitleFrameTrackView: View {
                 targetFrame: effectiveTargetFrame,
                 fps: videoState.normalizedFPS,
                 totalFrames: videoState.totalFrames,
+                playheadFrame: playheadFrame,
                 behavior: behavior
             ),
             from: source,
@@ -3048,7 +3053,8 @@ private struct SubtitleFrameTrackView: View {
                 requestedFrame: effectiveTargetFrame,
                 previewFrameRanges: previewFrameRanges,
                 fps: videoState.normalizedFPS,
-                totalFrames: videoState.totalFrames
+                totalFrames: videoState.totalFrames,
+                playheadFrame: playheadFrame
             )
         )
         guard previewFrameRanges != boundaryDragPreviewFrameRanges else { return }
@@ -3062,6 +3068,7 @@ private struct SubtitleFrameTrackView: View {
         targetFrame: Int
     ) {
         let smoothedTargetFrame = boundaryDragFrameSmoother.filteredFrame(targetFrame)
+        let playheadFrame = FrameClockSync.clampedFrame(videoState.currentFrame, totalFrames: videoState.totalFrames)
         let source = boundaryDragOriginalSubtitles ?? subtitles
         if behavior == .pairedBoundary,
            !SubtitleBoundaryAdjustment.isAttachedBoundary(
@@ -3095,7 +3102,8 @@ private struct SubtitleFrameTrackView: View {
                 behavior: behavior,
                 requestedFrame: smoothedTargetFrame,
                 fps: videoState.normalizedFPS,
-                totalFrames: videoState.totalFrames
+                totalFrames: videoState.totalFrames,
+                playheadFrame: playheadFrame
             )
         )
         let effectiveTargetFrame = pausedBoundaryDragTargetFrame(
@@ -3708,7 +3716,8 @@ private struct SubtitleBoundarySnapFeedback: Equatable, Sendable {
         requestedFrame: Int,
         previewFrameRanges: [UUID: SubtitleBoundaryFrameRange]? = nil,
         fps: Double,
-        totalFrames: Int
+        totalFrames: Int,
+        playheadFrame: Int? = nil
     ) -> SubtitleBoundarySnapFeedback? {
         let normalizedFPS = FrameClockSync.normalizeFPS(fps)
         guard let segment = subtitles.first(where: { $0.id == segmentID }) else {
@@ -3722,7 +3731,8 @@ private struct SubtitleBoundarySnapFeedback: Equatable, Sendable {
             from: subtitles,
             fps: normalizedFPS,
             totalFrames: resolvedTotalFrames,
-            excluding: segmentID
+            excluding: segmentID,
+            playheadFrame: playheadFrame
         )
         let result = SubtitleBoundarySnapping.snapResult(
             requestedFrame: requestedFrame,
@@ -3907,6 +3917,8 @@ private struct SubtitleBoundarySnapFeedback: Equatable, Sendable {
         switch kind {
         case "subtitle":
             return 10
+        case "playhead":
+            return 9
         case "gap":
             return 8
         case "timeline":
@@ -4051,14 +4063,14 @@ private struct SegmentTimelineChromeOverlayView: View {
     }
 }
 
-private struct SegmentTimelineChromeStyle {
+struct SegmentTimelineChromeStyle {
     let fill: Color
     let stroke: Color
     let lineWidth: CGFloat
     let usesDashedStroke: Bool
 }
 
-private enum SegmentTimelineChromeStyleResolver {
+enum SegmentTimelineChromeStyleResolver {
     static func resolve(
         segment: SubtitleSegment,
         activeSubtitleID: UUID?,
@@ -4454,23 +4466,13 @@ private struct SegmentTimelineBlockView: View {
                     .accessibilityLabel("Subtitle segment text")
                     .accessibilityIdentifier("field.subtitle_timeline_text.\(segment.index)")
             } else {
-                let displayLines = SubtitleMultilineTextPolicy.displayLines(for: segment.text)
-                VStack(alignment: .leading, spacing: 1) {
-                    ForEach(Array(displayLines.enumerated()), id: \.offset) { _, line in
-                        Text(line.isEmpty ? " " : line)
-                            .lineLimit(1)
-                            .truncationMode(.tail)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                    }
-                }
-                .font(.system(size: EditorTextScaleMetrics.timelineFontSize(for: editorInterfaceSettings), weight: .medium))
-                .foregroundStyle(timelineTextColor)
-                .multilineTextAlignment(.leading)
+                TimelineSubtitleSegmentTextContentView(
+                    text: segment.text,
+                    hasUnsavedTextChange: hasUnsavedTextChange,
+                    edgeInset: edgeInset
+                )
             }
         }
-        .padding(.leading, edgeInset)
-        .padding(.trailing, edgeInset)
-        .padding(.vertical, 6)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
     }
 

@@ -395,6 +395,28 @@ struct ContentViewModelTests {
         #expect(model.statusMessage == AppUIStrings.pairedFilesMessage(1))
     }
 
+    @Test func importingDecoratedSRTLoadsCanonicalVideoCompanion() throws {
+        let model = ContentViewModel(previewMode: false)
+        let directory = FileManager.default.temporaryDirectory
+            .appending(path: UUID().uuidString, directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let videoURL = directory.appending(path: "DJI_20260217224203_0075_D.MP4")
+        let srtURL = directory.appending(path: "DJI_20260217224203_0075_D_영어_화자.srt")
+        FileManager.default.createFile(atPath: videoURL.path(), contents: Data())
+        try """
+        1
+        00:00:00,000 --> 00:00:01,000
+        Decorated subtitle
+        """.write(to: srtURL, atomically: true, encoding: .utf8)
+
+        model.handleImportResult(.success([srtURL]))
+
+        #expect(model.selectedSrtURL?.standardizedFileURL.path == srtURL.standardizedFileURL.path)
+        #expect(model.selectedVideoURL?.standardizedFileURL.path == videoURL.standardizedFileURL.path)
+        #expect(model.subtitles.first?.text == "Decorated subtitle")
+        #expect(model.statusMessage == AppUIStrings.pairedFilesMessage(1))
+    }
+
     @Test func launchReacquiresStoredCompanionFolderAccessSilently() async throws {
         let suiteName = "ContentViewModelTests.\(UUID().uuidString)"
         let defaults = try #require(UserDefaults(suiteName: suiteName))
@@ -1601,6 +1623,20 @@ struct ContentViewModelTests {
         #expect(model.unsavedSubtitleChanges.isEmpty)
     }
 
+    @Test func undoSubtitleEditPublishesFocusTargetForChangedSegment() {
+        let model = ContentViewModel(previewMode: true)
+        let changedSegment = model.subtitles[0]
+        model.selectedSubtitleID = model.subtitles.last?.id
+
+        model.updateSubtitleText(for: changedSegment.id, to: "Undo target")
+        model.undoSubtitleEdit()
+
+        let expectedRange = FrameClockSync.segmentFrameRange(for: changedSegment, fps: model.videoState.normalizedFPS)
+        #expect(model.selectedSubtitleID == changedSegment.id)
+        #expect(model.subtitleEditHistoryFocusTarget?.selectedSubtitleID == changedSegment.id)
+        #expect(model.subtitleEditHistoryFocusTarget.map { expectedRange.contains($0.frame) } == true)
+    }
+
     @Test func redoSubtitleEditRestoresUndoneSubtitleState() {
         let model = ContentViewModel(previewMode: true)
         let segmentID = model.subtitles[0].id
@@ -1614,6 +1650,21 @@ struct ContentViewModelTests {
         #expect(model.canRedoSubtitleEdit == false)
         #expect(model.statusMessage == AppUIStrings.subtitleRedoAppliedMessage)
         #expect(model.unsavedSubtitleChanges.hasTextChange(for: segmentID))
+    }
+
+    @Test func redoSubtitleEditPublishesFocusTargetForChangedSegment() {
+        let model = ContentViewModel(previewMode: true)
+        let changedSegment = model.subtitles[0]
+        model.selectedSubtitleID = model.subtitles.last?.id
+
+        model.updateSubtitleText(for: changedSegment.id, to: "Redo target")
+        model.undoSubtitleEdit()
+        model.redoSubtitleEdit()
+
+        let expectedRange = FrameClockSync.segmentFrameRange(for: model.subtitles[0], fps: model.videoState.normalizedFPS)
+        #expect(model.selectedSubtitleID == changedSegment.id)
+        #expect(model.subtitleEditHistoryFocusTarget?.selectedSubtitleID == changedSegment.id)
+        #expect(model.subtitleEditHistoryFocusTarget.map { expectedRange.contains($0.frame) } == true)
     }
 
     @Test func undoSubtitleEditRestoresAddedAndDeletedRowsInOrder() {
@@ -2838,6 +2889,56 @@ struct ContentViewModelTests {
         #expect(model.statusMessage == AppUIStrings.voiceInputSpeechAppliedMessage)
     }
 
+    @Test func voiceScriptNextAppliesReviewTranscriptAndKeepsSpeechInputOpen() {
+        let transcriber = VoiceSegmentSpeechTranscriberProbe()
+        let model = ContentViewModel(
+            previewMode: false,
+            voiceSegmentSpeechTranscriber: transcriber
+        )
+        let first = SubtitleSegment(index: 1, start: 0, end: 0.2, text: "One")
+        let second = SubtitleSegment(index: 2, start: 0.2, end: 0.4, text: "Two")
+        model.subtitles = [first, second]
+        model.startVoiceScriptAuthoring(preferredSegmentID: first.id)
+        model.toggleVoiceScriptRecording()
+        transcriber.emit(.listening(sourceLabel: "Apple Speech Legacy (ko-KR)"))
+        transcriber.emit(.finalTranscript("First take", sourceLabel: "Apple Speech Legacy (ko-KR)"))
+
+        model.selectAdjacentVoiceScriptSegment(direction: 1)
+
+        #expect(model.subtitles.first(where: { $0.id == first.id })?.text == "First take")
+        #expect(model.selectedSubtitleID == second.id)
+        #expect(model.voiceScriptState.isActive)
+        #expect(model.voiceScriptState.selectedSegmentID == second.id)
+        #expect(model.voiceScriptState.recordedSegmentIDs.contains(first.id))
+        #expect(model.voiceInputSpeechSessionState?.segmentID == second.id)
+        #expect(model.voiceInputSpeechSessionState?.phase == .ready)
+    }
+
+    @Test func voiceScriptNextAppliesLiveTranscriptAndDetachesCurrentRecorder() {
+        let transcriber = VoiceSegmentSpeechTranscriberProbe()
+        let model = ContentViewModel(
+            previewMode: false,
+            voiceSegmentSpeechTranscriber: transcriber
+        )
+        let first = SubtitleSegment(index: 1, start: 0, end: 0.2, text: "One")
+        let second = SubtitleSegment(index: 2, start: 0.2, end: 0.4, text: "Two")
+        model.subtitles = [first, second]
+        model.startVoiceScriptAuthoring(preferredSegmentID: first.id)
+        model.toggleVoiceScriptRecording()
+        transcriber.emit(.listening(sourceLabel: "Apple Speech Legacy (ko-KR)"))
+        transcriber.emit(.transcript("Partial take"))
+
+        model.selectAdjacentVoiceScriptSegment(direction: 1)
+
+        #expect(model.subtitles.first(where: { $0.id == first.id })?.text == "Partial take")
+        #expect(transcriber.cancelCallCount == 1)
+        #expect(model.selectedSubtitleID == second.id)
+        #expect(model.voiceScriptState.isActive)
+        #expect(model.voiceScriptState.selectedSegmentID == second.id)
+        #expect(model.voiceInputSpeechSessionState?.segmentID == second.id)
+        #expect(model.voiceInputSpeechSessionState?.phase == .ready)
+    }
+
     @Test func voiceScriptRecordingLeavesFollowingSegmentsInPlace() async throws {
         let transcriber = VoiceSegmentSpeechTranscriberProbe()
         let model = ContentViewModel(
@@ -3202,6 +3303,47 @@ struct ContentViewModelTests {
         #expect(transcriber.startCallCount == 2)
         #expect(model.voiceInputSpeechSessionState?.phase == .requestingPermissions)
         #expect(model.voiceInputSpeechSessionState?.transcript == "")
+    }
+
+    @Test func voiceInputSpeechLateFailureDoesNotOverrideRecognizedTranscript() {
+        let transcriber = VoiceSegmentSpeechTranscriberProbe()
+        let model = ContentViewModel(
+            previewMode: false,
+            voiceSegmentSpeechTranscriber: transcriber
+        )
+        model.videoState = VideoPresentationState(
+            currentTime: 0,
+            duration: 10,
+            currentFrame: 0,
+            totalFrames: 300,
+            fps: 30,
+            resolution: .zero,
+            sourceName: "sample.mp4"
+        )
+        let placeholder = SubtitleSegment(
+            index: 1,
+            start: 1.0,
+            end: 2.0,
+            text: AppUIStrings.voiceInputPendingText,
+            source: VoiceInputPlaceholderPolicy.placeholderSource
+        )
+        model.subtitles = [placeholder]
+        model.selectedSubtitleID = placeholder.id
+
+        model.presentVoiceInputSpeechSession(for: placeholder.id)
+        model.startVoiceInputSpeechSession()
+        transcriber.emit(.listening(sourceLabel: "Apple Speech Legacy (ko-KR)"))
+        transcriber.emit(.transcript("Recognized line"))
+
+        model.stopVoiceInputSpeechSession()
+        #expect(model.voiceInputSpeechSessionState?.phase == .review)
+        #expect(model.voiceInputSpeechSessionState?.transcript == "Recognized line")
+
+        transcriber.emit(.failed(.noSpeechDetected))
+
+        #expect(model.voiceInputSpeechSessionState?.phase == .review)
+        #expect(model.voiceInputSpeechSessionState?.transcript == "Recognized line")
+        #expect(model.voiceInputSpeechSessionState?.failure == nil)
     }
 
     @Test func stopVoiceScriptAuthoringClearsSpeechSessionAndStopsVoiceModeImmediately() {

@@ -110,6 +110,7 @@ enum SubtitleBoundaryAdjustment {
         targetFrame: Int,
         fps: Double,
         totalFrames: Int,
+        playheadFrame: Int? = nil,
         behavior: SubtitleBoundaryDragBehavior = .pairedBoundary,
         context: SubtitleBoundaryDragContext? = nil
     ) -> [UUID: SubtitleBoundaryFrameRange] {
@@ -120,6 +121,7 @@ enum SubtitleBoundaryAdjustment {
             targetFrame: targetFrame,
             fps: fps,
             totalFrames: totalFrames,
+            playheadFrame: playheadFrame,
             behavior: behavior,
             context: context
         ).ranges
@@ -132,6 +134,7 @@ enum SubtitleBoundaryAdjustment {
         targetFrame: Int,
         fps: Double,
         totalFrames: Int,
+        playheadFrame: Int? = nil,
         behavior: SubtitleBoundaryDragBehavior = .pairedBoundary,
         context: SubtitleBoundaryDragContext? = nil
     ) -> [SubtitleSegment] {
@@ -142,6 +145,7 @@ enum SubtitleBoundaryAdjustment {
             targetFrame: targetFrame,
             fps: fps,
             totalFrames: totalFrames,
+            playheadFrame: playheadFrame,
             behavior: behavior,
             context: context
         )
@@ -274,6 +278,7 @@ enum SubtitleBoundaryAdjustment {
         targetFrame: Int,
         fps: Double,
         totalFrames: Int,
+        playheadFrame: Int? = nil,
         behavior: SubtitleBoundaryDragBehavior,
         context: SubtitleBoundaryDragContext? = nil
     ) -> ResolvedFrameAdjustment {
@@ -309,7 +314,8 @@ enum SubtitleBoundaryAdjustment {
                     edge: edge,
                     targetFrame: targetFrame,
                     normalizedFPS: normalizedFPS,
-                    totalFrames: totalFrames
+                    totalFrames: totalFrames,
+                    playheadFrame: playheadFrame
                ) {
                 return gapClosingShift
             }
@@ -320,7 +326,8 @@ enum SubtitleBoundaryAdjustment {
                 edge: edge,
                 targetFrame: targetFrame,
                 normalizedFPS: normalizedFPS,
-                totalFrames: totalFrames
+                totalFrames: totalFrames,
+                playheadFrame: playheadFrame
             )
         }
         let currentStartFrame = currentRange.startFrame
@@ -331,7 +338,8 @@ enum SubtitleBoundaryAdjustment {
             from: rows,
             ranges: ranges,
             totalFrames: resolvedTotalFrames,
-            excluding: segmentID
+            excluding: segmentID,
+            playheadFrame: playheadFrame
         )
         let originalRanges = ranges
         let neighborMinimumFrames = minimumFrames
@@ -469,7 +477,8 @@ enum SubtitleBoundaryAdjustment {
         edge: SubtitleBoundaryEdge,
         targetFrame: Int,
         normalizedFPS: Double,
-        totalFrames: Int
+        totalFrames: Int,
+        playheadFrame: Int? = nil
     ) -> ResolvedFrameAdjustment? {
         var ranges = sourceRanges
         guard rows.indices.contains(index) else { return nil }
@@ -483,7 +492,8 @@ enum SubtitleBoundaryAdjustment {
             from: rows,
             ranges: ranges,
             totalFrames: resolvedTotalFrames,
-            excluding: current.id
+            excluding: current.id,
+            playheadFrame: playheadFrame
         )
         let originalRanges = ranges
         // CORE UX FEATURE: keep short silence gaps editable like normal attach behavior.
@@ -550,7 +560,8 @@ enum SubtitleBoundaryAdjustment {
         edge: SubtitleBoundaryEdge,
         targetFrame: Int,
         normalizedFPS: Double,
-        totalFrames: Int
+        totalFrames: Int,
+        playheadFrame: Int? = nil
     ) -> ResolvedFrameAdjustment {
         var ranges = sourceRanges
         guard rows.indices.contains(index) else {
@@ -570,7 +581,8 @@ enum SubtitleBoundaryAdjustment {
             from: rows,
             ranges: ranges,
             totalFrames: resolvedTotalFrames,
-            excluding: current.id
+            excluding: current.id,
+            playheadFrame: playheadFrame
         )
         let originalRanges = ranges
         var deletedIDs = Set<UUID>()
@@ -946,11 +958,12 @@ enum SubtitleBoundaryAdjustment {
         from rows: [SubtitleSegment],
         ranges: [UUID: SubtitleBoundaryFrameRange],
         totalFrames: Int,
-        excluding segmentID: UUID
+        excluding segmentID: UUID,
+        playheadFrame: Int? = nil
     ) -> [SubtitleBoundarySnapCandidate] {
         let durationFrame = max(0, totalFrames)
         var candidates: [SubtitleBoundarySnapCandidate] = []
-        candidates.reserveCapacity((rows.count * 2) + 2)
+        candidates.reserveCapacity((rows.count * 2) + 3)
         candidates.append(
             SubtitleBoundarySnapCandidate(frame: 0, segmentID: nil, kind: "timeline")
         )
@@ -961,6 +974,15 @@ enum SubtitleBoundaryAdjustment {
                 kind: "timeline"
             )
         )
+        if let playheadFrame {
+            candidates.append(
+                SubtitleBoundarySnapCandidate(
+                    frame: max(0, min(durationFrame, playheadFrame)),
+                    segmentID: nil,
+                    kind: "playhead"
+                )
+            )
+        }
         for segment in rows where segment.id != segmentID {
             guard let range = ranges[segment.id] else { continue }
             let kind = segment.isGap ? "gap" : "subtitle"

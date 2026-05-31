@@ -715,6 +715,30 @@ struct SubtitleTimelineRowsTests {
         #expect(result.candidate?.segmentID == previous.id)
     }
 
+    @Test func boundarySnapResultUsesPlayheadCandidateWhenItIsNearest() {
+        let previous = SubtitleSegment(index: 1, start: 0.0, end: 1.0, text: "Previous")
+        let current = SubtitleSegment(index: 2, start: 2.0, end: 3.0, text: "Current")
+        let candidates = SubtitleBoundarySnapping.candidates(
+            from: [previous, current],
+            fps: 30,
+            totalFrames: 180,
+            excluding: current.id,
+            playheadFrame: 36
+        )
+
+        let result = SubtitleBoundarySnapping.snapResult(
+            requestedFrame: 35,
+            candidates: candidates,
+            fps: 30,
+            minimumFrame: 0,
+            maximumFrame: 87
+        )
+
+        #expect(result.didSnap)
+        #expect(result.snappedFrame == 36)
+        #expect(result.candidate?.kind == "playhead")
+    }
+
     @Test func boundarySnappingSkipsCurrentBoundaryAndNeighbors() {
         let previous = SubtitleSegment(index: 1, start: 0.0, end: 1.0, text: "Previous")
         let current = SubtitleSegment(index: 2, start: 2.0, end: 3.0, text: "Current")
@@ -864,6 +888,25 @@ struct SubtitleTimelineRowsTests {
         #expect(previewRanges[current.id]?.endFrame == 75)
         #expect(FrameClockSync.segmentFrameRange(for: adjustedCurrent!, fps: 30).lowerBound == 45)
         #expect(FrameClockSync.segmentFrameRange(for: adjustedCurrent!, fps: 30).upperBound == 75)
+    }
+
+    @Test func boundaryDragPreviewSnapsToPlayheadFrame() {
+        let previous = SubtitleSegment(index: 1, start: 0.0, end: 1.0, text: "Previous")
+        let current = SubtitleSegment(index: 2, start: 2.0, end: 3.0, text: "Current")
+
+        let previewRanges = SubtitleBoundaryAdjustment.adjustedFrameRanges(
+            from: [previous, current],
+            segmentID: current.id,
+            edge: .start,
+            targetFrame: 46,
+            fps: 30,
+            totalFrames: 180,
+            playheadFrame: 48,
+            behavior: .singleEdge
+        )
+
+        #expect(previewRanges[current.id]?.startFrame == 48)
+        #expect(previewRanges[current.id]?.endFrame == 78)
     }
 
     @Test func segmentMovePreviewKeepsMovementAsIntegerFrameRanges() {

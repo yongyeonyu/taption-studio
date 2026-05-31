@@ -9,6 +9,7 @@ struct EditorCanvasView: View {
     let timelineSubtitles: [SubtitleSegment]
     let activeSubtitleID: UUID?
     let selectedSubtitleID: UUID?
+    let subtitleEditHistoryFocusTarget: SubtitleEditHistoryFocusTarget?
     let overlappingSubtitleIDs: Set<UUID>
     let unsavedSubtitleChanges: SubtitleUnsavedChangeSet
     let timelineTotalFrames: Int
@@ -650,6 +651,9 @@ struct EditorCanvasView: View {
             requestForcedVideoFrameJumpPopupIfNeeded()
             requestForcedVideoInfoPopupIfNeeded()
         }
+        .onChange(of: subtitleEditHistoryFocusTarget) { _, newValue in
+            applySubtitleEditHistoryFocusTarget(newValue)
+        }
         .onChange(of: currentKeyboardFocusContext) { _, newValue in
             if newValue == .none {
                 floatingKeyboardNavigationCenter = nil
@@ -715,6 +719,12 @@ struct EditorCanvasView: View {
                 .position(centerBinding.wrappedValue)
             }
         }
+    }
+
+    private func applySubtitleEditHistoryFocusTarget(_ target: SubtitleEditHistoryFocusTarget?) {
+        guard let target else { return }
+        timelineNavigationFocusFrame = target.frame
+        timelineSelectionFocusToken = "history-edit:\(target.token.uuidString)"
     }
 
     @ViewBuilder

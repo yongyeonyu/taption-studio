@@ -397,45 +397,27 @@ struct TimelineViewportState: Equatable, Sendable {
     ) -> Int {
         let resolvedViewportWidth = max(1, viewportWidth)
         let resolvedContentWidth = max(resolvedViewportWidth, contentWidth)
-        let clampedOffset = clampedContentOffset(
-            viewportWidth: resolvedViewportWidth,
-            contentWidth: resolvedContentWidth,
-            requestedContentOffsetX: resolvedContentOffsetX
-        )
         let clampedPanStartOffset = clampedContentOffset(
             viewportWidth: resolvedViewportWidth,
             contentWidth: resolvedContentWidth,
             requestedContentOffsetX: panStartContentOffsetX
         )
-        let requestedOffset = clampedFinite(panStartContentOffsetX + panTranslationX)
-        let overflow = requestedOffset - clampedOffset
         let lowerBound = min(0, resolvedViewportWidth - resolvedContentWidth)
-        let startedAtLeftEdge = abs(clampedPanStartOffset) <= 0.5
-        let startedAtRightEdge = abs(clampedPanStartOffset - lowerBound) <= 0.5
-        let centerX = resolvedViewportWidth / 2
-        var focusViewportX = centerX
+        let startFocusViewportX: CGFloat
 
-        if resolvedContentWidth > resolvedViewportWidth {
-            // 삭제 금지: if a new touch-widget drag begins at the true start/end edge,
-            // the first movement must continue from that visible edge instead of jumping
-            // back to a centered playhead position.
-            if startedAtLeftEdge {
-                focusViewportX = 0
-            } else if startedAtRightEdge {
-                focusViewportX = resolvedViewportWidth
-            } else {
-                let edgeTravel = max(1, centerX)
-                if overflow > 0.5 {
-                    let progress = min(1, overflow / edgeTravel)
-                    focusViewportX = centerX * (1 - progress)
-                } else if overflow < -0.5 {
-                    let progress = min(1, abs(overflow) / edgeTravel)
-                    focusViewportX = centerX + (resolvedViewportWidth - centerX) * progress
-                }
-            }
+        // 삭제 금지: if a new touch-widget drag begins at the true start/end edge,
+        // the first movement must continue from that visible edge instead of jumping
+        // back to a centered playhead position.
+        if abs(clampedPanStartOffset) <= 0.5 {
+            startFocusViewportX = 0
+        } else if abs(clampedPanStartOffset - lowerBound) <= 0.5 {
+            startFocusViewportX = resolvedViewportWidth
+        } else {
+            startFocusViewportX = resolvedViewportWidth / 2
         }
 
-        let contentX = max(0, min(resolvedContentWidth, focusViewportX - clampedOffset))
+        let startContentX = startFocusViewportX - clampedPanStartOffset
+        let contentX = max(0, min(resolvedContentWidth, startContentX - panTranslationX))
         let resolvedTotalFrames = max(1, totalFrames)
         let frame = Int((contentX / max(resolvedContentWidth, 1) * CGFloat(resolvedTotalFrames)).rounded())
         return FrameClockSync.clampedFrame(frame, totalFrames: resolvedTotalFrames)

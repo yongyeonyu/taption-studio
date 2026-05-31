@@ -14,7 +14,7 @@ enum TimelineTrackpadTwoFingerGestureDecision: Equatable {
 
 enum TimelineTrackpadGesturePolicy {
     static let singleFingerPlayheadHoldDelay: TimeInterval = 0.20
-    static let singleFingerPanTranslationThreshold: CGFloat = 10
+    static let singleFingerPanTranslationThreshold: CGFloat = 6
     static let twoFingerPinchScaleThreshold: CGFloat = 0.035
     static let twoFingerPinchDominanceRatio: CGFloat = 0.60
     static let postMultiTouchDoubleTapSuppressionWindow: TimeInterval = 0.32
@@ -51,10 +51,6 @@ enum TimelineTrackpadGesturePolicy {
             return .pan
         }
 
-        if elapsedTime >= playheadHoldDelay {
-            return .playheadDrag
-        }
-
         return .pending
     }
 
@@ -82,10 +78,12 @@ enum TimelineTrackpadGesturePolicy {
 
     static func panTranslationWhenPromotingFromPending(
         pendingTranslationX: CGFloat,
-        preservePendingTravel: Bool = false
+        panTranslationThreshold: CGFloat = Self.singleFingerPanTranslationThreshold
     ) -> CGFloat {
-        guard preservePendingTravel else { return 0 }
-        return pendingTranslationX
+        let magnitude = abs(pendingTranslationX)
+        guard magnitude > panTranslationThreshold else { return 0 }
+        let overflow = magnitude - panTranslationThreshold
+        return pendingTranslationX.sign == .minus ? -overflow : overflow
     }
 
     static func allowsDoubleTap(

@@ -83,6 +83,111 @@ struct PairedFileResolverTests {
         #expect(resolved == [videoURL, srtURL])
     }
 
+    @Test func selectingDecoratedSRTAlsoFindsCanonicalVideo() throws {
+        let directory = try temporaryDirectory()
+        let videoURL = directory.appending(path: "DJI_20260217224203_0075_D.MP4")
+        let srtURL = directory.appending(path: "DJI_20260217224203_0075_D_영어_화자.srt")
+        FileManager.default.createFile(atPath: videoURL.path(), contents: Data())
+        FileManager.default.createFile(atPath: srtURL.path(), contents: Data())
+
+        let resolved = PairedFileResolver.expandedImportURLs(for: [srtURL])
+
+        #expect(resolved == [srtURL, videoURL])
+    }
+
+    @Test func selectingDecoratedSRTFindsCanonicalVideoWhenDirectoryListingIsUnavailable() throws {
+        let directory = try temporaryDirectory()
+        let videoURL = directory.appending(path: "DJI_20260217224203_0075_D.MP4")
+        let srtURL = directory.appending(path: "DJI_20260217224203_0075_D_영어_화자.srt")
+        FileManager.default.createFile(atPath: videoURL.path(), contents: Data())
+        FileManager.default.createFile(atPath: srtURL.path(), contents: Data())
+
+        let resolved = PairedFileResolver.expandedImportURLs(
+            for: [srtURL],
+            fileManager: DirectoryListingBlockedFileManager()
+        )
+
+        #expect(resolved == [srtURL, videoURL])
+    }
+
+    @Test func selectingDecoratedSRTPrefersPlainCanonicalVideoOverDecoratedDerivedVideos() throws {
+        let directory = try temporaryDirectory()
+        let rawVideoURL = directory.appending(path: "DJI_20260217224203_0075_D.MP4")
+        let burnedVideoURL = directory.appending(path: "DJI_20260217224203_0075_D_자막입힘.mp4")
+        let sourceVideoURL = directory.appending(path: "DJI_20260217224203_0075_D.srt_자막소스.mov")
+        let srtURL = directory.appending(path: "DJI_20260217224203_0075_D_영어_화자.srt")
+        FileManager.default.createFile(atPath: rawVideoURL.path(), contents: Data())
+        FileManager.default.createFile(atPath: burnedVideoURL.path(), contents: Data())
+        FileManager.default.createFile(atPath: sourceVideoURL.path(), contents: Data())
+        FileManager.default.createFile(atPath: srtURL.path(), contents: Data())
+
+        let resolved = PairedFileResolver.expandedImportURLs(for: [srtURL])
+
+        #expect(resolved == [srtURL, rawVideoURL])
+    }
+
+    @Test func selectingDecoratedSRTPreservesListedCompanionURLForSecurityScopedAccess() {
+        let selectedSRTURL = URL(string: "file:///var/mobile/Containers/Shared/AppGroup/DJI_20260217224203_0075_D_%EC%98%81%EC%96%B4_%ED%99%94%EC%9E%90.srt")!
+        let listedVideoURL = URL(string: "file:///private/var/mobile/Containers/Shared/AppGroup/DJI_20260217224203_0075_D.MP4")!
+
+        let resolved = PairedFileResolver.expandedImportURLs(
+            for: [selectedSRTURL],
+            fileManager: FixedDirectoryContentsFileManager(contents: [listedVideoURL])
+        )
+
+        #expect(resolved == [selectedSRTURL, listedVideoURL])
+    }
+
+    @Test func decoratedSRTAndCanonicalVideoShareCompanionGroupKey() {
+        let srtURL = URL(fileURLWithPath: "/tmp/DJI_20260217224203_0075_D_영어_화자.srt")
+        let videoURL = URL(fileURLWithPath: "/tmp/DJI_20260217224203_0075_D.MP4")
+
+        #expect(PairedFileResolver.companionGroupKey(for: srtURL) == "dji_20260217224203_0075_d")
+        #expect(PairedFileResolver.companionGroupKey(for: videoURL) == "dji_20260217224203_0075_d")
+    }
+
+    @Test func selectingVideoAlsoFindsDecoratedFinalSRTWhenExactSubtitleIsMissing() throws {
+        let directory = try temporaryDirectory()
+        let videoURL = directory.appending(path: "X5_시승기_전반.MP4")
+        let srtURL = directory.appending(path: "X5_시승기_전반_완성.srt")
+        FileManager.default.createFile(atPath: videoURL.path(), contents: Data())
+        FileManager.default.createFile(atPath: srtURL.path(), contents: Data())
+
+        let resolved = PairedFileResolver.expandedImportURLs(for: [videoURL])
+
+        #expect(resolved == [videoURL, srtURL])
+    }
+
+    @Test func selectingVideoFindsDecoratedSRTWhenDirectoryListingIsUnavailable() throws {
+        let directory = try temporaryDirectory()
+        let videoURL = directory.appending(path: "X5_시승기_전반.MP4")
+        let srtURL = directory.appending(path: "X5_시승기_전반_완성.srt")
+        FileManager.default.createFile(atPath: videoURL.path(), contents: Data())
+        FileManager.default.createFile(atPath: srtURL.path(), contents: Data())
+
+        let resolved = PairedFileResolver.expandedImportURLs(
+            for: [videoURL],
+            fileManager: DirectoryListingBlockedFileManager()
+        )
+
+        #expect(resolved == [videoURL, srtURL])
+    }
+
+    @Test func selectingVideoFindsTwoTokenDecoratedSRTWhenDirectoryListingIsUnavailable() throws {
+        let directory = try temporaryDirectory()
+        let videoURL = directory.appending(path: "DJI_20260217224203_0075_D.MP4")
+        let srtURL = directory.appending(path: "DJI_20260217224203_0075_D_영어_화자.srt")
+        FileManager.default.createFile(atPath: videoURL.path(), contents: Data())
+        FileManager.default.createFile(atPath: srtURL.path(), contents: Data())
+
+        let resolved = PairedFileResolver.expandedImportURLs(
+            for: [videoURL],
+            fileManager: DirectoryListingBlockedFileManager()
+        )
+
+        #expect(resolved == [videoURL, srtURL])
+    }
+
     @Test func selectingTextFileAlsoFindsMatchingVideo() throws {
         let directory = try temporaryDirectory()
         let textURL = directory.appending(path: "story.txt")
@@ -211,5 +316,22 @@ private final class DirectoryListingBlockedFileManager: FileManager {
         options mask: FileManager.DirectoryEnumerationOptions = []
     ) throws -> [URL] {
         throw CocoaError(.fileReadNoPermission)
+    }
+}
+
+private final class FixedDirectoryContentsFileManager: FileManager {
+    private let contents: [URL]
+
+    init(contents: [URL]) {
+        self.contents = contents
+        super.init()
+    }
+
+    override func contentsOfDirectory(
+        at url: URL,
+        includingPropertiesForKeys keys: [URLResourceKey]?,
+        options mask: FileManager.DirectoryEnumerationOptions = []
+    ) throws -> [URL] {
+        contents
     }
 }

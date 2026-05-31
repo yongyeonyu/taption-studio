@@ -115,11 +115,23 @@ struct CompanionFolderAccessStore {
     }
 
     private func makeBookmarkData(for url: URL) -> Data? {
+        #if os(macOS)
+        (try? url.bookmarkData(
+            options: [.withSecurityScope, .securityScopeAllowOnlyReadAccess],
+            includingResourceValuesForKeys: nil,
+            relativeTo: nil
+        )) ?? (try? url.bookmarkData(
+            options: [.minimalBookmark],
+            includingResourceValuesForKeys: nil,
+            relativeTo: nil
+        ))
+        #else
         try? url.bookmarkData(
             options: [.minimalBookmark],
             includingResourceValuesForKeys: nil,
             relativeTo: nil
         )
+        #endif
     }
 
     private func resolveBookmark(for entry: CompanionFolderAccessEntry) -> ResolvedBookmark? {
@@ -128,7 +140,7 @@ struct CompanionFolderAccessStore {
         var isStale = false
         guard let resolved = try? URL(
             resolvingBookmarkData: bookmarkData,
-            options: [.withoutUI],
+            options: bookmarkResolutionOptions,
             relativeTo: nil,
             bookmarkDataIsStale: &isStale
         ) else {
@@ -143,3 +155,11 @@ private struct ResolvedBookmark {
     let url: URL
     let isStale: Bool
 }
+
+private let bookmarkResolutionOptions: URL.BookmarkResolutionOptions = {
+    #if os(macOS)
+    [.withoutUI, .withSecurityScope]
+    #else
+    [.withoutUI]
+    #endif
+}()

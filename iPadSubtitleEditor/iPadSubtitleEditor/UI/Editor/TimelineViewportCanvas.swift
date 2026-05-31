@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 struct TimelineViewportLayout: Equatable, Sendable {
     let viewportWidth: CGFloat
@@ -108,6 +109,11 @@ struct TimelineViewportLayout: Equatable, Sendable {
     }
 }
 
+enum TimelineViewportScrubPriority {
+    case simultaneous
+    case highPriority
+}
+
 struct TimelineViewportCanvas<Content: View>: View {
     let videoState: VideoPresentationState
     let totalFrames: Int
@@ -120,6 +126,7 @@ struct TimelineViewportCanvas<Content: View>: View {
     let showsPlayheadMarker: Bool
     let playheadLineEndY: CGFloat?
     let playheadVisualState: PlayheadVisualState
+    let scrubGesturePriority: TimelineViewportScrubPriority
     let selectionFocusFrame: Int?
     let selectionFocusToken: String?
     let onUserNavigationStarted: () -> Void
@@ -142,6 +149,7 @@ struct TimelineViewportCanvas<Content: View>: View {
         showsPlayheadMarker: Bool = true,
         playheadLineEndY: CGFloat? = nil,
         playheadVisualState: PlayheadVisualState = .normal,
+        scrubGesturePriority: TimelineViewportScrubPriority = .simultaneous,
         selectionFocusFrame: Int? = nil,
         selectionFocusToken: String? = nil,
         onUserNavigationStarted: @escaping () -> Void = {},
@@ -161,6 +169,7 @@ struct TimelineViewportCanvas<Content: View>: View {
         self.showsPlayheadMarker = showsPlayheadMarker
         self.playheadLineEndY = playheadLineEndY
         self.playheadVisualState = playheadVisualState
+        self.scrubGesturePriority = scrubGesturePriority
         self.selectionFocusFrame = selectionFocusFrame
         self.selectionFocusToken = selectionFocusToken
         self.onUserNavigationStarted = onUserNavigationStarted
@@ -212,6 +221,7 @@ struct TimelineViewportCanvas<Content: View>: View {
                 TimelineViewportScrubModifier(
                     layout: layout,
                     totalFrames: totalFrames,
+                    priority: scrubGesturePriority,
                     onUserNavigationStarted: onUserNavigationStarted,
                     onScrubFrame: onScrubFrame,
                     onScrubFrameWithLayout: onScrubFrameWithLayout,
@@ -283,6 +293,7 @@ struct TimelineViewportCanvas<Content: View>: View {
 private struct TimelineViewportScrubModifier: ViewModifier {
     let layout: TimelineViewportLayout
     let totalFrames: Int
+    let priority: TimelineViewportScrubPriority
     let onUserNavigationStarted: () -> Void
     let onScrubFrame: ((Int, Bool) -> Void)?
     let onScrubFrameWithLayout: ((TimelineViewportLayout, Int, Bool) -> Void)?
@@ -290,10 +301,26 @@ private struct TimelineViewportScrubModifier: ViewModifier {
 
     func body(content: Content) -> some View {
         if onScrubFrame != nil || onScrubFrameWithLayout != nil {
-            content.simultaneousGesture(scrubGesture(
-                onScrubFrame: onScrubFrame,
-                onScrubFrameWithLayout: onScrubFrameWithLayout
-            ))
+            switch priority {
+            case .simultaneous:
+                content.simultaneousGesture(scrubGesture(
+                    onScrubFrame: onScrubFrame,
+                    onScrubFrameWithLayout: onScrubFrameWithLayout
+                ))
+            case .highPriority:
+                // Keep waveform/ruler scrubbing owned by the visible viewport surface
+                // even when decorative subviews or UIKit-backed layers are present.
+                content.overlay {
+                    TimelineViewportScrubTouchOverlay(
+                        layout: layout,
+                        totalFrames: totalFrames,
+                        onUserNavigationStarted: onUserNavigationStarted,
+                        onScrubFrame: onScrubFrame,
+                        onScrubFrameWithLayout: onScrubFrameWithLayout,
+                        onScrubSelectionChanged: onScrubSelectionChanged
+                    )
+                }
+            }
         } else {
             content
         }
@@ -317,6 +344,130 @@ private struct TimelineViewportScrubModifier: ViewModifier {
                 onScrubFrame?(targetFrame, true)
                 onScrubSelectionChanged(false)
             }
+    }
+}
+
+private struct TimelineViewportScrubTouchOverlay: UIViewRepresentable {
+    let layout: TimelineViewportLayout
+    let totalFrames: Int
+    let onUserNavigationStarted: () -> Void
+    let onScrubFrame: ((Int, Bool) -> Void)?
+    let onScrubFrameWithLayout: ((TimelineViewportLayout, Int, Bool) -> Void)?
+    let onScrubSelectionChanged: (Bool) -> Void
+
+    func makeCoordinator() -> Coordinator {
+        Coordinator()
+    }
+
+    func makeUIView(context: Context) -> TouchView {
+        let view = TouchView()
+        view.onTouchPhaseChanged = { phase, location in
+            context.coordinator.handleTouch(
+                phase: phase,
+                location: location
+            )
+        }
+        return view
+    }
+
+    func updateUIView(_ uiView: TouchView, context: Context) {
+        context.coordinator.layout = layout
+        context.coordinator.totalFrames = totalFrames
+        context.coordinator.onUserNavigationStarted = onUserNavigationStarted
+        context.coordinator.onScrubFrame = onScrubFrame
+        context.coordinator.onScrubFrameWithLayout = onScrubFrameWithLayout
+        context.coordinator.onScrubSelectionChanged = onScrubSelectionChanged
+        let isEnabled = onScrubFrame != nil || onScrubFrameWithLayout != nil
+        uiView.isUserInteractionEnabled = isEnabled
+        uiView.backgroundColor = .clear
+    }
+
+    final class Coordinator {
+        var layout = TimelineViewportLayout(
+            viewportWidth: 1,
+            contentWidth: 1,
+            contentOffsetX: 0,
+            playheadContentX: 0,
+            playheadScreenX: 0,
+            isPlayheadVisible: true
+        )
+        var totalFrames = 1
+        var onUserNavigationStarted: () -> Void = {}
+        var onScrubFrame: ((Int, Bool) -> Void)?
+        var onScrubFrameWithLayout: ((TimelineViewportLayout, Int, Bool) -> Void)?
+        var onScrubSelectionChanged: (Bool) -> Void = { _ in }
+        private var hasActiveTouch = false
+
+        func handleTouch(phase: TouchView.TouchPhase, location: CGPoint) {
+            guard onScrubFrame != nil || onScrubFrameWithLayout != nil else {
+                return
+            }
+            let targetFrame = layout.frame(atViewportX: location.x, totalFrames: totalFrames)
+            switch phase {
+            case .began:
+                hasActiveTouch = true
+                onScrubSelectionChanged(true)
+                onUserNavigationStarted()
+                onScrubFrameWithLayout?(layout, targetFrame, false)
+                onScrubFrame?(targetFrame, false)
+            case .moved:
+                guard hasActiveTouch else { return }
+                onScrubFrameWithLayout?(layout, targetFrame, false)
+                onScrubFrame?(targetFrame, false)
+            case .ended:
+                guard hasActiveTouch else { return }
+                onScrubFrameWithLayout?(layout, targetFrame, true)
+                onScrubFrame?(targetFrame, true)
+                onScrubSelectionChanged(false)
+                hasActiveTouch = false
+            case .cancelled:
+                guard hasActiveTouch else { return }
+                onScrubSelectionChanged(false)
+                hasActiveTouch = false
+            }
+        }
+    }
+
+    final class TouchView: UIView {
+        enum TouchPhase {
+            case began
+            case moved
+            case ended
+            case cancelled
+        }
+
+        var onTouchPhaseChanged: ((TouchPhase, CGPoint) -> Void)?
+
+        override init(frame: CGRect) {
+            super.init(frame: frame)
+            isOpaque = false
+            backgroundColor = .clear
+        }
+
+        @available(*, unavailable)
+        required init?(coder: NSCoder) {
+            fatalError("init(coder:) has not been implemented")
+        }
+
+        override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {
+            guard let point = touches.first?.location(in: self) else { return }
+            onTouchPhaseChanged?(.began, point)
+        }
+
+        override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent?) {
+            guard let point = touches.first?.location(in: self) else { return }
+            onTouchPhaseChanged?(.moved, point)
+        }
+
+        override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent?) {
+            guard let point = touches.first?.location(in: self) else { return }
+            onTouchPhaseChanged?(.ended, point)
+        }
+
+        override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent?) {
+            let point = touches.first?.location(in: self) ?? .zero
+            onTouchPhaseChanged?(.cancelled, point)
+        }
     }
 }
 

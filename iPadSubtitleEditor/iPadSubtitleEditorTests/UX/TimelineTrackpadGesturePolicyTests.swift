@@ -3,14 +3,14 @@ import Testing
 @testable import iPadSubtitleEditor
 
 struct TimelineTrackpadGesturePolicyTests {
-    @Test func singleFingerHoldDelayArmsPlayheadMovement() {
+    @Test func singleFingerHoldStaysPendingUntilPanThreshold() {
         let decision = TimelineTrackpadGesturePolicy.singleFingerDecision(
             startPoint: CGPoint(x: 120, y: 40),
             currentPoint: CGPoint(x: 123, y: 42),
             elapsedTime: 0.20
         )
 
-        #expect(decision == .playheadDrag)
+        #expect(decision == .pending)
     }
 
     @Test func singleFingerLargeTranslationStartsPanInsteadOfArmingPlayhead() {
@@ -18,6 +18,16 @@ struct TimelineTrackpadGesturePolicyTests {
             startPoint: CGPoint(x: 120, y: 40),
             currentPoint: CGPoint(x: 137, y: 44),
             elapsedTime: 0.08
+        )
+
+        #expect(decision == .pan)
+    }
+
+    @Test func singleFingerLargeTranslationAfterHoldStillStartsPan() {
+        let decision = TimelineTrackpadGesturePolicy.singleFingerDecision(
+            startPoint: CGPoint(x: 120, y: 40),
+            currentPoint: CGPoint(x: 137, y: 44),
+            elapsedTime: 0.45
         )
 
         #expect(decision == .pan)
@@ -66,12 +76,30 @@ struct TimelineTrackpadGesturePolicyTests {
         #expect(decision == .pinch)
     }
 
-    @Test func pendingToPanPromotionResetsInitialTranslationByDefault() {
+    @Test func singleFingerSmallMotionStillWaitsBelowTheNewPanThreshold() {
+        let decision = TimelineTrackpadGesturePolicy.singleFingerDecision(
+            startPoint: CGPoint(x: 120, y: 40),
+            currentPoint: CGPoint(x: 125.5, y: 42),
+            elapsedTime: 0.08
+        )
+
+        #expect(decision == .pending)
+    }
+
+    @Test func pendingToPanPromotionKeepsOverflowBeyondDeadZone() {
         let translation = TimelineTrackpadGesturePolicy.panTranslationWhenPromotingFromPending(
             pendingTranslationX: 18
         )
 
-        #expect(translation == 0)
+        #expect(translation == 12)
+    }
+
+    @Test func pendingToPanPromotionPreservesDirectionForReverseDrags() {
+        let translation = TimelineTrackpadGesturePolicy.panTranslationWhenPromotingFromPending(
+            pendingTranslationX: -14
+        )
+
+        #expect(translation == -8)
     }
 
     @Test func editingDismissConsumesTrackpadTouchWhenEitherEditorIsFocused() {

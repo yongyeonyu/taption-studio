@@ -90,8 +90,6 @@ struct SubtitleSplitPopupView: View {
     }
 
     var body: some View {
-        let splitFontSize: CGFloat = 21
-        let splitTracking: CGFloat = 0.8
         VStack(alignment: .leading, spacing: 8) {
             HStack {
                 Text(AppUIStrings.splitSubtitleTitle)
@@ -104,9 +102,7 @@ struct SubtitleSplitPopupView: View {
             SubtitleTextSliceControlView(
                 originalText: draft.originalText,
                 cursor: $cursor,
-                controlHeight: 92,
-                textFontSize: splitFontSize,
-                textTracking: splitTracking
+                controlHeight: 104
             )
                 .disabled(draft.originalText.count <= 1)
 

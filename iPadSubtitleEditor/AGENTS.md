@@ -1,199 +1,187 @@
 # AGENTS.md
 
 ## 목적
-- 이 프로젝트는 대표님이 회사의 iPhone/iPad에서 Codex에 작업을 맡기고, 집의 MacBook Air를 원격 개발 머신처럼 활용하는 것을 전제로 운영한다.
-- 따라서 코드는 단순히 돌아가는 것보다, **원격 확인 가능성**, **자동 테스트 가능성**, **작업 인수인계 용이성**까지 포함해 설계한다.
-- 대표님은 제품 기획, 방향 결정, 실기기 테스트 피드백에 집중하고, Codex는 모바일 앱 개발, 검증, 문서화, 출시 준비를 처음부터 끝까지 주도한다.
-- 앱은 글로벌 시장 판매를 목표로 하며, 앱 안의 메뉴, 버튼, 도움말, 사용자에게 보이는 문구는 기본적으로 영어를 사용한다.
-- 이 앱을 만드는 핵심 목적은 광고와 유료 전환으로 수익을 만들고, 그 수익으로 지속적인 개발을 이어가는 것이다.
+- 이 문서는 새 채팅에서 **이 파일 하나만 업로드해도 바로 작업을 이어갈 수 있게 하는 단일 부트스트랩 문서**다.
+- 다른 Markdown 문서는 로컬 reference다. 새 채팅에서 다시 업로드를 요구하지 말고, 필요하면 Codex가 로컬에서 직접 읽는다.
+
+## 새 채팅 시작 규칙
+- 먼저 이 파일 기준으로 현재 상태를 복구한다.
+- 바로 `git status --short`로 워크트리와 미커밋 변경을 확인한다.
+- 사용자가 별도 범위를 주지 않았다면, 현재 활성 hotfix 배치와 가장 가까운 owner 파일부터 읽고 좁게 수정한다.
+- 관련 없는 dirty worktree는 절대 되돌리지 않는다.
+- 구현 후에는 가장 작은 proving test부터 돌리고, 필요 시 시뮬레이터 또는 연결된 iPad까지 이어서 검증한다.
+
+## 프로젝트 요약
+- 제품명: `Taption`
+- 성격: iPad/iPhone용 터치 기반 자막 편집기
+- 기준 레포: 데스크탑 AI Subtitle Studio
+  - `/Users/u_mo_c/Downloads/ai_subtitle_studio`
+- 현재 레포:
+  - `/Users/u_mo_c/Documents/ipad Subtitle Editor/iPadSubtitleEditor`
+- 기본 원칙:
+  - 앱에 보이는 문구는 영어
+  - 데스크탑과 같은 기능은 먼저 데스크탑 동작을 확인
+  - 모바일 이유로 다르게 구현하면 이유를 문서에 남김
+
+## 현재 작업 스냅샷
+- 기준 날짜: `2026-05-31`
+- 현재 브랜치: `pr-upstream-upgrade`
+- 마지막 커밋 체크포인트: `92ac759` `Stabilize voice input and timeline edge scrubbing`
+- 현재 워크트리: **dirty**
+- 의미: 최근 UX hotfix 배치가 로컬에 누적돼 있으며 아직 하나의 새 체크포인트 커밋으로 정리되지 않았다.
+
+## 현재 로컬 hotfix 배치
+- 터치위젯 드래그 종료 시 플레이헤드가 튀지 않도록 마지막 drag frame 유지
+- 터치위젯 감도 개선
+  - one-finger pan dead zone 축소
+  - dead zone을 넘긴 첫 이동량 carryover 반영
+- 웨이브폼 / 룰러 직접 드래그 스크럽 경로 복구
+- 영상/자막 세트 import 복구
+  - `PairedFileResolver.swift` 한글 파일명 / percent-encoding / `/var` vs `/private/var` 정규화
+  - decorated subtitle companion 탐색 시 `_자막입힘` / `_자막소스` 같은 파생 영상보다 plain canonical MP4를 우선
+- 음성 인식 성공 후 늦게 도착한 실패 이벤트가 `retry`를 덮지 못하도록 수정
+- 자막 경계 드래그 시 플레이헤드 magnet / stop 후보 추가
+- split subtitle popup 미리보기를 실제 세그먼트 렌더링 경로와 정렬
+- undo / redo 후 변경된 자막 구간으로 포커싱
+- 터치위젯 가장자리 드래그가
+  - 처음/끝에 잠깐 자연스럽게 붙고
+  - 드래그 시작 프레임 + drag delta만으로 단순하게 이어지도록 정리
+- 재생 중 터치위젯 드래그 시작이 playback-centered visual offset을 그대로 이어받도록 정렬
+  - 첫 move에서 플레이헤드가 왼쪽으로 튀던 회귀 수정
+
+## 현재 워크트리에서 특히 건드리지 말아야 할 영역
+- 타임라인 / 터치위젯
+  - `iPadSubtitleEditor/UI/Editor/TimelineTrackpadView.swift`
+  - `iPadSubtitleEditor/UI/Editor/TimelineViewportCanvas.swift`
+  - `iPadSubtitleEditor/UX/Editor/TimelineViewportState.swift`
+  - `iPadSubtitleEditor/UX/Editor/TimelineTrackpadGesturePolicy.swift`
+  - `iPadSubtitleEditor/UX/Editor/TimelineTrackpadCompletionPolicy.swift`
+- 자막 경계 / 스냅
+  - `iPadSubtitleEditor/UX/Editor/SubtitleBoundaryDragging.swift`
+  - `iPadSubtitleEditor/UX/Editor/SubtitleBoundarySnapping.swift`
+- import / pairing
+  - `iPadSubtitleEditor/Core/Files/PairedFileResolver.swift`
+- split preview / popup / 공용 세그먼트 렌더링
+  - `iPadSubtitleEditor/UI/Editor/SubtitleTextSliceControlView.swift`
+  - `iPadSubtitleEditor/UI/Editor/TouchWidgetPopupViews.swift`
+  - `iPadSubtitleEditor/UI/Editor/TimelineSubtitleSegmentVisuals.swift`
+- undo/redo focus
+  - `iPadSubtitleEditor/UX/Editor/SubtitleEditHistoryFocusResolver.swift`
+  - `iPadSubtitleEditor/UI/Editor/ContentViewModel.swift`
+
+## 현재 우선순위
+- `ACTION_ITEMS.md`는 아래 기준으로 맞춰 두었다.
+1. 웨이브폼 amplitude 표시 정책을 결정
+   - 현재는 global peak normalization 기반이라 일부 큰 peak가 있으면 전체가 눌려 보일 수 있음
+2. 최신 hotfix release checkpoint push 후 웨이브폼 amplitude 표시 정책을 결정
+
+## 검증 상태 요약
+- focused proof는 충분히 쌓여 있다.
+  - voice retry suppression: `ContentViewModelTests` 145 통과
+  - paired import recovery: `PairedFileResolverTests` + `ContentViewModelTests` 163 통과
+  - trackpad completion / sensitivity / viewport behavior: `TimelineTrackpadCompletionPolicyTests` / `TimelineTrackpadGesturePolicyTests` / `TimelineViewportStateTests` 40 통과 + UI smoke `testTrackpadDragKeepsMovedFrameAfterRelease` 1 통과
+  - split preview / boundary snap: `SubtitleTimelineRowsTests` 67 통과
+  - undo/redo focus: `ContentViewModelTests` + `SubtitleEditHistoryFocusResolverTests` 150 통과
+- 연결된 iPad install / launch는 `2026-05-31` edge-drag verification 배치까지 다시 확인됨
+- `2026-05-31` touch-widget playhead jump hotfix는 simulator 없이 generic iOS app build, generic iOS test build, local fixture/version checks로 다시 확인했다.
+- release 직전 연결된 iPad 재설치는 성공했지만, launch 재확인은 기기 잠금 상태 때문에 `RequestDenied / Locked`로 막혔다.
+- 연결된 iPad에서 `TimelineViewportStateTests`만 직접 돌리는 경로는 현재 `com.soseolgayumossi.iPadSubtitleEditorUITests.xctrunner` provisioning 부재 때문에 스킴 단계에서 막힌다.
+- `iPadSubtitleEditorTests` 타깃 단독 build는 현재 기존 `unable to resolve Swift module dependency to a compatible module: 'iPadSubtitleEditor'` 오류로 여전히 막힌다.
+- 남은 큰 제품 결정은 웨이브폼 amplitude 표시 정책이다.
 
 ## 기본 작업 원칙
-- 작업은 `계획 확인 -> 구현 -> 자동 테스트 -> 스냅샷/실행 결과 보고` 순서로 진행한다.
-- 대표님이 회사에서 바로 판단할 수 있도록, 결과 보고는 짧고 명확하게 남긴다.
-- 스냅샷을 생성한 경우에는 파일 경로만 남기지 않고, 이 채팅창에 이미지를 바로 표시해 대표님이 즉시 확인할 수 있게 보고한다.
-- 실기기 설치 테스트가 가능하면 가장 우선하고, 불가능하면 Preview/시뮬레이터 스냅샷으로 대체한다.
-- 원격 반복 작업은 가능한 한 스크립트나 테스트 타깃으로 자동화한다.
-- 운영 리듬은 `저녁 계획 논의`, `낮/새벽 구현 자동 실행`, `아침 결과 대기`를 기본으로 한다.
-- 자동 실행 배치는 한 번에 하나의 작은 작업만 처리하고, 다음 큰 작업으로 자동 확장하지 않는다.
-- 기능 추가나 삭제가 있으면 코드, 테스트, 도움말, 액션 아이템을 같은 배치 안에서 함께 갱신한다.
-- 좋은 기능, 좋은 오픈소스, 좋은 알고리즘은 Codex가 스스로 적용하되, 라이선스, 비용, 개인정보, App Store 심사 리스크가 있는 경우에는 문서에 근거와 대안을 남긴다.
-- 작업 중간중간 화면 변화가 있으면 스냅샷을 찍고, Core/UX 변경이 있으면 자체 테스트 결과를 함께 남긴다.
-- SRT/영상 검증은 맥북에 있는 실제 파일을 기본으로 사용하며, 로컬 fixture 기준은 `Docs/LOCAL_TEST_FIXTURES.md`와 `Config/local_test_fixtures.env`를 따른다.
+- 사용자가 명시적으로 다른 지시를 하지 않는 한 한 번에 한 작업만 처리한다.
+- 문서 요청이 아니면 설명보다 구현과 검증을 우선한다.
+- 사용자에게 보이는 앱 문구는 영어로 유지한다.
+- 기능 변화가 있으면 Help, 테스트, 필요한 경우 보고 문서도 같은 배치에서 갱신한다.
+- 검색은 `rg`, 편집은 `apply_patch`를 기본으로 한다.
+- 추측보다 증거를 우선한다.
+  - gesture / timeline / touch 문제는 스냅샷만으로 끝내지 않는다.
+  - 가능한 한 unit/UI test, simulator, connected iPad 순으로 증거를 쌓는다.
 
-## 운영 문서 부트스트랩 순서
-- 새 채팅 또는 자동 실행 시작 시 아래 문서를 우선 확인한다.
-1. `AGENTS.md`
-2. `ACTION_ITEMS.md`
-3. `complete_action_item.md` (완료 이력 참고가 필요할 때만)
-4. `../docs/README.md`
-5. `../docs/PROJECT_STATE.md`
-6. `../docs/FEATURE_REGISTRY.md`
-7. `../docs/ARCHITECTURE.md`
-8. `../docs/VALIDATION.md`
-9. `../docs/HANDOFF.md`
-10. `README.md`
-11. `CODEMAP.md`
-12. `test_case.md`
-13. `test_result.md`
-14. `waste_action_item.md`
-15. `lesson_n_learned.md`
-16. `FILE_STRUCTURE.md`
-17. `Docs/MOBILE_RELEASE_ROADMAP.md`
-18. `Docs/AUTOMATION_LOGGING.md`
-19. `Reports/Morning/latest.md`
-20. `Reports/LocalFixtures/latest.md`
-21. `Reports/Morning/new_chat_handoff_2026-05-27.md`
+## 빠른 owner 지도
+- 앱 진입
+  - `iPadSubtitleEditor/iPadSubtitleEditorApp.swift`
+  - `iPadSubtitleEditor/ContentView.swift`
+- 상태 / 편집 로직 중심
+  - `iPadSubtitleEditor/UI/Editor/ContentViewModel.swift`
+- 에디터 레이아웃 / 포커스
+  - `iPadSubtitleEditor/UI/Editor/EditorCanvasView.swift`
+- 타임라인 / 플레이헤드 / 웨이브폼 / 세그먼트
+  - `iPadSubtitleEditor/UI/Editor/VideoTimelinePanels.swift`
+  - `iPadSubtitleEditor/UI/Editor/TimelineViewportCanvas.swift`
+  - `iPadSubtitleEditor/UX/Editor/TimelineViewportState.swift`
+- 터치위젯
+  - `iPadSubtitleEditor/UI/Editor/TimelineTrackpadView.swift`
+  - `iPadSubtitleEditor/UX/Editor/TimelineTrackpadGesturePolicy.swift`
+  - `iPadSubtitleEditor/UX/Editor/TimelineTrackpadCompletionPolicy.swift`
+- import
+  - `iPadSubtitleEditor/Core/Files/PairedFileResolver.swift`
+- 음성 입력
+  - `iPadSubtitleEditor/Core/Speech/*`
+  - `iPadSubtitleEditor/UI/Editor/ContentViewModel.swift`
 
-## 운영 문서 역할
-- `AGENTS.md`: 에이전트 운영 규칙, 협업 방식, 새 채팅 시작 기준.
-- `ACTION_ITEMS.md`: 현재 실행 큐의 단일 source of truth. 완료된 항목은 남기지 않고, 가장 위 미완료 작업 1개만 처리한다.
-- `complete_action_item.md`: 완료된 액션 아이템 아카이브. 실행 큐가 아니라 과거 구현/검증 참고용이다.
-- `../docs/`: repo root AI router/handoff hub. 루트에서 세션이 시작됐을 때 실제 앱 폴더, 현재 제품 상태, feature ownership, validation, handoff 규칙을 먼저 복구하는 용도다.
-- `README.md`: 제품 목표, 현재 상태, 주요 명령, 문서 지도.
-- `CODEMAP.md`: 빠른 코드 탐색용 책임 지도. 구현 전 어느 파일을 먼저 볼지 결정할 때 사용한다.
-- `test_case.md`: Quick/Major/Full 검증 규칙, fixture, 스냅샷 기준.
-- `test_result.md`: 최신 검증 결과와 artifact 경로.
-- `waste_action_item.md`: 폐기된 실험, 반복하면 안 되는 검증 방식.
-- `lesson_n_learned.md`: 반복 실수 방지 lesson.
-- `LONG_FILE_OWNERSHIP_MAP.md`: 큰 파일 owner와 분리 후보.
-- `FILE_STRUCTURE.md`: 목표 폴더 구조와 분리 기준.
-- `Docs/`: 정책, 로드맵, fixture, 자동화, TestFlight/App Store 준비 문서.
-- `Reports/`: 최신 실행 결과, 로그, 스냅샷.
-- `Reports/Morning/new_chat_handoff_YYYY-MM-DD.md`: 새 채팅 시작용 최신 인계 요약.
+## 검증 기본 명령
+- 로컬 fixture 확인
+```bash
+Scripts/check_local_fixtures.sh
+```
+- focused unit test
+```bash
+xcodebuild test -project iPadSubtitleEditor.xcodeproj -scheme iPadSubtitleEditor -destination 'platform=iOS Simulator,name=iPad Air 11-inch (M4)'
+```
+- 스냅샷
+```bash
+Scripts/capture_simulator_snapshot.sh
+```
+- 연결된 iPad 설치
+```bash
+Scripts/list_test_devices.sh
+Scripts/install_connected_device.sh
+```
+- morning report 갱신
+```bash
+Scripts/write_morning_report.sh
+```
 
-## 데스크탑 AI Subtitle Studio 재사용 원칙
-- 모바일 앱의 기능, UX, 데이터 규칙은 `/Users/u_mo_c/Downloads/ai_subtitle_studio` 데스크탑 AI Subtitle Studio를 우선 source of truth로 둔다.
-- 새 기능 구현 전에는 데스크탑 앱의 동일 기능 코드, 동작, 테스트, 실제 저장 결과를 먼저 확인한다.
-- Python 코드를 iOS 앱에 그대로 붙이지 않고 Swift/iOS 구조에 맞게 포팅하되, SRT 파싱, 타임코드, 세그먼트, 프로젝트 호환 규칙은 데스크탑 결과와 최대한 일치시킨다.
-- 데스크탑 전용 사이드바, 큐, 서버 상태, macOS 전용 조작은 제외하고, 대표님이 지정한 빨간 박스 내부의 자막 리스트, 플레이어, 플레이어 메뉴, 웨이브폼, 타임라인, 하단 메뉴를 우선 이식한다.
-- 데스크탑과 다른 UX나 알고리즘을 선택하는 경우에는 모바일 터치/Pencil 환경, 성능, App Store 정책 중 어떤 이유인지 계획과 액션 아이템에 남긴다.
+## 산출물 경로
+- 로그: `Reports/Logs/`
+- 스냅샷: `Reports/Snapshots/`
+- 최신 보고: `Reports/Morning/latest.md`
+- 로컬 fixture 보고: `Reports/LocalFixtures/latest.md`
 
-## 아키텍처 원칙
-- 코드는 `UI / UX / Core` 3단계로 분리한다.
-- `UI`: SwiftUI 화면 조립, 레이아웃, 화면 상태 표시
-- `UX`: 편집 상호작용 규칙, 선택/분할/병합/하이라이트/재생 동기화 흐름
-- `Core`: SRT 파싱, 타임코드 계산, 데이터 모델, 파일 입출력, 편집 알고리즘
-- UI에서 Core 세부 구현을 직접 다루지 않고, 가능한 한 UX 또는 ViewModel 성격의 계층을 통해 연결한다.
+## 문서 역할
+- `AGENTS.md`
+  - 새 채팅 단독 부트스트랩, 현재 상태, 운영 규칙
+- `ACTION_ITEMS.md`
+  - 현재 queue만 유지하는 live TODO
+- `README.md`
+  - 제품/리포 개요
+- `CODEMAP.md`
+  - 빠른 파일 탐색 지도
+- `test_case.md`
+  - Quick / Major / Full 검증 규칙
+- `test_result.md`
+  - 최신 useful verification snapshot만 유지
+- `FILE_STRUCTURE.md`
+  - 목표 구조와 split 기준
+- `LONG_FILE_OWNERSHIP_MAP.md`
+  - 긴 파일 감시용 reference
+- `lesson_n_learned.md`
+  - 반복 실수 방지
+- `waste_action_item.md`
+  - 폐기한 아이디어 / 잘못된 검증법
+- `complete_action_item.md`
+  - 완료 이력 archive
+- `개발계획.md`
+  - 장기 방향만 남긴 축약 문서
 
-## 파일 분리 원칙
-- 파일은 커지기 전에 먼저 나눈다.
-- **한 파일이 1500줄을 넘기지 않도록 유지**한다.
-- 하나의 파일에 화면 조립, 세부 셀 뷰, 모델, 유틸리티, 파일 입출력을 모두 섞지 않는다.
-- View는 상위 화면, 하위 패널, 재사용 컴포넌트로 분리한다.
-- 테스트 가능한 로직은 View 밖으로 꺼내어 단위 테스트가 가능하게 만든다.
+## 새 채팅에서 이렇게 행동하면 된다
+- 이 파일만 보고 현재 브랜치와 dirty worktree를 확인한다.
+- 사용자의 최신 요청과 가장 가까운 owner 파일만 좁게 읽는다.
+- 관련 없는 과거 handoff 문서를 먼저 훑느라 시간을 쓰지 않는다.
+- 구현 후 가장 작은 증거를 만들고, 필요한 경우에만 범위를 넓힌다.
 
-## 원격 운영 원칙
-- MacBook Air는 장시간 켜진 개발 머신 역할을 한다.
-- 대표님은 회사 iPad/iPhone에서 Codex에게 작업 지시와 확인을 진행한다.
-- Codex는 Xcode, VS Code, 스크립트, 시뮬레이터, 자동화 로그, 테스트 러너를 개발에 유리한 형태로 정리할 수 있다.
-- Codex는 가능하면 다음 중 하나 이상을 항상 제공한다.
-  - 빌드 성공 여부
-  - 자동 테스트 결과
-  - Preview/시뮬레이터 스냅샷
-  - 실기기 설치 가능 상태 보고
-- 대표님이 별도 지시를 하지 않는 유휴시간대에는, Codex가 `ACTION_ITEMS.md` 기준의 **승인 불필요한 작은 작업 1개만** 자율 수행할 수 있도록 운영한다.
-- 자율 수행 시에는 위험한 변경, 배포, 서명, 대규모 리팩터링, UX 방향 변경은 자동으로 진행하지 않고 대기한다.
-
-## 자동화 우선 원칙
-- 앱 실행, 테스트, 스냅샷 수집, 기본 검증은 초반부터 자동화 전제로 설계한다.
-- 기능을 붙일 때마다 "이 기능은 나중에 자동 검증이 가능한가"를 함께 본다.
-- 수동 확인이 필요한 화면도 최소한 Preview 또는 UI 테스트 진입점은 남긴다.
-- 자동 실행 시에는 토큰 낭비를 줄이기 위해 먼저 문서를 읽고, 맨 위 작업 1개만 선택하고, 결과 보고도 핵심 위주로 압축한다.
-- 유휴시간 자율 모드에서는 `한 번에 한 작업`, `짧은 보고`, `자동 테스트`, `스냅샷 첨부 가능 시 첨부`를 기본 규칙으로 한다.
-- 중간 체크포인트가 필요하면 `Scripts/run_progress_checkpoint.sh`를 실행해 fixture 확인, unit test, simulator build, snapshot, morning report를 한 번에 갱신한다.
-
-## 모델/지능/토큰 운영 원칙
-- 대표님의 목표는 최적의 효율과 최소 토큰 소비다.
-- Codex는 작업 성격에 따라 모델 지능과 추론 강도를 스스로 선택한다.
-- 기본값은 낮은 비용/낮은 추론으로 시작하고, 충분한 근거가 있을 때만 더 높은 지능으로 올린다.
-- 단순 문서 수정, 작은 UI 조정, 빌드/테스트 실행, 로그 정리는 저비용/낮은 추론으로 처리한다.
-- 구조 설계, 복잡한 버그, 반복 실패, App Store/TestFlight/서명 문제, 데이터 손상 위험, 대규모 리팩터링은 고지능/높은 추론으로 올린다.
-- 한 번에 해결할 가치가 낮은 탐색은 하지 않고, `ACTION_ITEMS.md`의 가장 위 작은 작업 1개에 집중한다.
-- 긴 파일 전체 읽기보다 `rg`, 좁은 `sed`, 구조화 로그, 테스트 결과를 우선 사용한다.
-- 대표님께는 세부 추론이나 장황한 로그를 보내지 않고, 결정/결과/다음 작업만 짧게 보고한다.
-- 모델을 올렸다면 그 이유는 결과 보고에 한 줄로만 남긴다.
-
-## 로컬 LLM 위임 원칙
-- 이 리포의 기본 로컬 코딩 모델은 `deepseek-coder:6.7b`이며, 호출 스크립트는 `Scripts/local_llm_delegate.sh`를 사용한다.
-- 로컬 LLM은 `로그 요약`, `diff 요약`, `단일 파일 패치 초안`, `테스트 실패 분류`, `작은 TODO 정리` 같은 저비용 보조 작업만 맡는다.
-- 로컬 LLM 출력은 초안일 뿐이며, **최종 판단, 실제 파일 수정, 테스트 전략 결정, 회귀 위험 판단은 반드시 Codex가 맡는다.**
-- 로컬 LLM에게는 여러 파일을 한 번에 바꾸는 구조 변경, 삭제/마이그레이션, 배포/서명, 데이터 손상 가능 작업을 맡기지 않는다.
-- 로컬 LLM을 호출할 때는 필요한 파일 일부만 좁게 넘기고, 큰 파일 전체나 리포 전체를 무작정 넣지 않는다.
-- 로컬 LLM 결과물은 `Reports/LocalLLM/`에 남겨 다음 세션에서도 초안/근거를 빠르게 재사용한다.
-- Codex는 로컬 LLM 출력을 그대로 사용자 결론으로 전달하지 않고, 코드와 테스트 기준으로 재검토한 뒤 필요한 부분만 채택한다.
-- 반복 잔업은 먼저 로컬 LLM으로 초안을 만든 뒤 Codex가 `apply_patch`, 테스트, 보고를 담당하는 2단 구조를 기본값으로 삼는다.
-
-## 릴리즈 체크포인트와 새 채팅 전환 원칙
-- 토큰 절약을 위해 적당한 안정 지점마다 릴리즈 체크포인트를 만든다.
-- 체크포인트 기준은 `작은 기능 1개 완료`, `자동 테스트 통과`, `스냅샷/로그 생성`, `ACTION_ITEMS.md 갱신`이 모두 끝난 상태다.
-- 체크포인트 시에는 관련 문서와 버전 상태를 정리하고, 필요하면 릴리즈 노트를 갱신한다.
-- 커밋/푸시는 대표님이 명시적으로 허용했거나, 사전에 합의된 자동 운영 범위 안에서만 수행한다.
-- 커밋 메시지는 데스크탑 앱처럼 기능 단위로 짧고 추적 가능하게 작성한다.
-- 푸시 후에는 다음 큰 작업을 같은 대화에서 길게 이어가지 않고, 새 창/새 채팅에서 시작하는 것을 기본으로 추천한다.
-- 새 채팅으로 넘어갈 때는 `현재 버전`, `최근 커밋`, `검증 결과`, `다음 ACTION_ITEMS 상단 1개`, `스냅샷/로그 경로`만 짧게 전달하고 `Reports/Morning/new_chat_handoff_YYYY-MM-DD.md`로 남긴다.
-- 새 채팅 전환은 토큰 절약 목적이며, 맥락 손실을 막기 위해 `AGENTS.md`, `ACTION_ITEMS.md`, `README.md`, `CODEMAP.md`, `test_case.md`, `test_result.md`, `waste_action_item.md`, `lesson_n_learned.md`, `FILE_STRUCTURE.md`, `Docs/AUTOMATION_LOGGING.md`, `Docs/VERSIONING.md`를 먼저 읽는 것을 다음 채팅의 시작 규칙으로 한다.
-
-## UI/UX 자동 검증 원칙
-- 대표님이 직접 누르지 않아도 Codex가 대신 검증할 수 있게 모든 주요 UI/UX는 자동화 가능한 구조로 만든다.
-- 모든 주요 버튼, 패널, 리스트, 상태 라벨에는 안정적인 `accessibilityIdentifier`를 붙인다.
-- Core/UX 로직은 UI 없이도 단위 테스트가 가능하게 분리한다.
-- 실제 화면 흐름은 UI 테스트로 검증하고, 결과는 스냅샷과 구조화 로그로 남긴다.
-- 로그는 대표님께 길게 보여주기보다 Codex가 가장 잘 이해할 수 있는 JSON Lines 형태를 기본으로 한다.
-- 구조화 로그와 식별자 규칙은 `Docs/AUTOMATION_LOGGING.md`를 따른다.
-
-## UI 성능 원칙
-- 3D 렌더링은 사용하지 않는다.
-- 2D 기반, 저비용 레이아웃, 저비용 드로잉을 우선한다.
-- 불필요한 애니메이션과 과한 효과를 넣지 않는다.
-- 타임라인, 웨이브폼, 자막 트랙은 가능한 한 단순하고 예측 가능한 그리기 경로를 사용한다.
-
-## 제품/수익화 원칙
-- 무료 버전도 반드시 광고 수익을 낼 수 있는 구조로 설계한다.
-- 유료 버전의 첫 목표는 광고 제거이며, 이후 고급 출력, 스타일, 배치 처리, 자동자막 기능을 유료 가치로 확장한다.
-- 앱 내 디지털 기능 해제는 StoreKit 기반 In-App Purchase를 기본으로 한다.
-- 광고 SDK는 우선 Google AdMob을 검토하고, 실제 광고 단위는 출시 전까지 테스트 광고 ID로만 운용한다.
-- 무료 사용자의 편집 흐름을 망치지 않도록, 광고는 홈/도움말/내보내기 완료 지점 중심으로 배치한다.
-- SRT 내보내기 시 무료 버전은 1회 전면 광고 또는 보상형 광고를 노출할 수 있게 설계하되, 편집 중 재생/제스처 흐름에는 끼워 넣지 않는다.
-- 광고 제거 구매자는 모든 배너/전면/보상형 광고가 제거되어야 하며, 이 동작은 자동 테스트 대상이다.
-- 개인정보 라벨, 광고 추적, ATT, SKAdNetwork, App Privacy 문서는 광고 SDK가 붙는 즉시 업데이트한다.
-- 어린이 대상 앱으로 포지셔닝하지 않는다. 광고 네트워크와 개인정보 요건이 더 복잡해지기 때문이다.
-
-## 도움말/문서화 원칙
-- 앱에는 `Help` 메뉴 또는 Help 화면이 반드시 존재해야 한다.
-- Help 화면은 영어로 작성하되, 대표님이 이해할 수 있도록 개발 문서에는 한국어 설명을 함께 유지할 수 있다.
-- 새 기능이 추가되거나 기존 기능이 삭제되면 Help 내용도 같은 작업 배치에서 업데이트한다.
-- Help에는 현재 가능한 기능, 무료/유료 차이, 광고 표시 시점, 파일 불러오기/저장 방식, 알려진 제한사항을 포함한다.
-- Help 내용은 코드 안에 흩뿌리지 않고 별도 모델이나 문서 원천으로 관리해 테스트 가능하게 만든다.
-- App Store 심사 노트와 스크린샷 설명은 Help와 같은 기능 정의를 기준으로 작성한다.
-
-## 보고 우선순위
-- 1순위: 대표님 기기에서 설치/테스트 가능한가
-- 2순위: 자동 테스트가 통과하는가
-- 3순위: Preview/시뮬레이터 스냅샷으로 의도한 UI가 보이는가
-- 4순위: 다음 구현 단계가 무엇인가
-- 대표님께는 핵심 결론만 짧게 보고하고, 세부 로그는 `Reports/Automation/`에 남긴다.
-- 스냅샷은 기본적으로 `Reports/Snapshots/latest.png`를 갱신하고, 테스트 결과는 `Reports/Logs/`와 `Reports/Morning/latest.md`에 요약한다.
-- 스냅샷 보고 시에는 `Reports/Snapshots/...` 경로를 함께 남기되, 같은 응답 안에 이미지를 바로 첨부하는 것을 기본 규칙으로 한다.
-
-## 테스트 배포 경로
-- 현재 대표님은 유료 Apple Developer Program 계정이 아니다.
-- 유료 개발자 계정 전까지 TestFlight/App Store Connect 업로드는 실행 경로가 아니라 준비/미래 경로로만 유지한다.
-- 대표님은 회사에서 셀룰러 iPad로 확인하므로, 당장 기본 확인 경로는 `자동 스냅샷/짧은 실행 영상/아침 보고서`다.
-- 회사 iPad 직접 설치는 iPad가 집 MacBook Air에 물리적으로 연결되어 있거나, 유료 개발자 계정으로 TestFlight가 가능해진 뒤에만 기본 경로로 올린다.
-- 집 MacBook Air에 iPad가 연결되어 있을 때의 직접 설치는 `Scripts/install_connected_device.sh`를 기준으로 한다.
-- 직접 설치 전 기기 확인은 `Scripts/list_test_devices.sh`로 한다.
-- 직접 설치가 막히거나 회사 셀룰러 iPad만 있는 상황이면 `Scripts/capture_simulator_snapshot.sh`로 스냅샷을 생성해 보고한다.
-- 결과 보고는 `Docs/MORNING_REPORT_TEMPLATE.md` 형식을 따르고, 자동 생성은 `Scripts/write_morning_report.sh`를 사용한다.
-
-## 버전 관리 원칙
-- 버전은 데스크탑 AI Subtitle Studio처럼 `XX.XX.XX` 형식을 사용한다.
-- iPad/iPhone 앱의 시작 버전은 `00.00.00`이다.
-- 앱 내부 기준은 `iPadSubtitleEditor/Core/AppVersion.swift`, Xcode 표시 버전은 `MARKETING_VERSION`이다.
-- TestFlight/App Store 재업로드용 빌드 번호는 `CURRENT_PROJECT_VERSION`을 별도로 1씩 증가시킨다.
-- 버전 변경 후에는 `Scripts/validate_version.sh`를 실행한다.
-
-## 대표님 협업 모델
-- 대표님: 저녁에 상세 계획, 범위, 우선순위를 정한다.
-- Codex: 낮 또는 새벽 자동 실행 시간에 정해진 한 작업을 구현하고 검증한다.
-- 다음 날 아침: 대표님이 결과를 보고 승인, 수정 방향, 다음 작업을 결정한다.
-- 추가로 대표님이 바쁜 낮 시간에는, Codex가 유휴시간 자율 모드로 안전한 작업만 선별 수행하고 결과를 남긴다.
+## 유지 규칙
+- 현재 브랜치, 최근 체크포인트, live queue, 검증 상태가 바뀌면 이 파일을 같은 배치에서 갱신한다.
+- 새 채팅이 `AGENTS.md` 하나만으로도 시작 가능해야 한다.
