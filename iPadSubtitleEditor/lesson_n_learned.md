@@ -12,6 +12,10 @@
 ## Lessons
 
 ### 2026-05-31
+- iPadOS에서 영상 선택 후 같은 폴더의 sibling SRT를 자동 로드하려면, 앱 내부 권한 안내 alert를 끼우지 말고 folder document picker를 바로 띄운다.
+  - 이유: 파일 하나를 선택해도 같은 폴더의 다른 파일 read 권한은 보장되지 않는다. 사용자에게 한 번 더 설명 alert를 띄우면 UX가 꼬이고, 실제 해결은 폴더 security-scoped access다.
+  - 원칙: matching SRT를 찾았지만 read가 막히면 기존 file picker를 닫고, `UIDocumentPickerViewController(forOpeningContentTypes: [.folder], asCopy: false)`를 `directoryURL = selectedVideo.deletingLastPathComponent()`로 열어 현재 폴더에서 바로 선택하게 한다.
+
 - 새 채팅 부트스트랩은 `AGENTS.md` 하나로 끝나야 한다.
   - 이유: 루트 MD가 너무 많아지면 다음 대화가 문서 복구에 시간을 쓴다.
   - 원칙: 현재 상태, 브랜치, hotfix 배치, live queue, 기본 검증법은 `AGENTS.md`에 직접 쓴다.

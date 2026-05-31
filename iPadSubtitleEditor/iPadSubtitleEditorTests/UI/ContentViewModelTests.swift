@@ -371,7 +371,7 @@ struct ContentViewModelTests {
         #expect(model.statusMessage == AppUIStrings.pairedFilesMessage(1))
     }
 
-    @Test func importingSingleVideoWithoutSubtitlePermissionRequestsCompanionFolderAccess() async throws {
+    @Test func importingSingleVideoWithoutSubtitlePermissionOpensCompanionFolderAccess() async throws {
         let model = ContentViewModel(previewMode: false)
         let fixture = try makePairedFixture(stem: "single_video_permission_prompt")
         try FileManager.default.setAttributes(
@@ -392,6 +392,7 @@ struct ContentViewModelTests {
         #expect(model.selectedVideoURL?.standardizedFileURL.path == fixture.videoURL.standardizedFileURL.path)
         #expect(model.selectedSrtURL == nil)
         #expect(model.isCompanionFolderPickerPresented == true)
+        #expect(model.companionAccessInitialDirectoryURL?.standardizedFileURL.path == fixture.directory.standardizedFileURL.path)
         #expect(
             model.statusMessage ==
                 AppUIStrings.matchingSubtitleFolderAccessMessage(fixture.srtURL.lastPathComponent)
@@ -409,12 +410,40 @@ struct ContentViewModelTests {
 
         model.handleImportResult(.success([fixture.videoURL]))
         await waitForViewModelTasks(until: { model.isCompanionFolderPickerPresented })
+        #expect(model.isCompanionFolderPickerPresented == true)
         try FileManager.default.setAttributes(
             [.posixPermissions: NSNumber(value: Int16(0o644))],
             ofItemAtPath: fixture.srtURL.path
         )
 
         model.handleCompanionFolderImportResult(.success([fixture.directory]))
+
+        #expect(model.isCompanionFolderPickerPresented == false)
+        #expect(model.selectedVideoURL?.standardizedFileURL.path == fixture.videoURL.standardizedFileURL.path)
+        #expect(model.selectedSrtURL?.standardizedFileURL.path == fixture.srtURL.standardizedFileURL.path)
+        #expect(model.subtitles.count == 1)
+        #expect(model.subtitles.first?.text == "Hello from SRT")
+        #expect(model.statusMessage == AppUIStrings.pairedFilesMessage(1))
+    }
+
+    @Test func companionSubtitleImportCompletesPendingVideoPairLoad() async throws {
+        let model = ContentViewModel(previewMode: false)
+        let fixture = try makePairedFixture(stem: "single_video_srt_retry")
+        try FileManager.default.setAttributes(
+            [.posixPermissions: NSNumber(value: Int16(0o000))],
+            ofItemAtPath: fixture.srtURL.path
+        )
+        #expect((try? Data(contentsOf: fixture.srtURL)) == nil)
+
+        model.handleImportResult(.success([fixture.videoURL]))
+        await waitForViewModelTasks(until: { model.isCompanionFolderPickerPresented })
+        #expect(model.isCompanionFolderPickerPresented == true)
+        try FileManager.default.setAttributes(
+            [.posixPermissions: NSNumber(value: Int16(0o644))],
+            ofItemAtPath: fixture.srtURL.path
+        )
+
+        model.handleCompanionFolderImportResult(.success([fixture.srtURL]))
 
         #expect(model.isCompanionFolderPickerPresented == false)
         #expect(model.selectedVideoURL?.standardizedFileURL.path == fixture.videoURL.standardizedFileURL.path)

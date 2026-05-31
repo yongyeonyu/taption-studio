@@ -121,7 +121,6 @@ struct SubtitleGlobalCanvasView: View {
         drawSegments(snapshot.silenceSegments, laneRect: silenceRect, fill: Color.purple.opacity(isWhiteMode ? 0.28 : 0.36), stroke: Color.purple.opacity(isWhiteMode ? 0.52 : 0.62), context: context)
         drawSegments(snapshot.subtitleSegments, laneRect: subtitleRect, fill: Color.cyan.opacity(isWhiteMode ? 0.30 : 0.38), stroke: Color.cyan.opacity(isWhiteMode ? 0.64 : 0.76), context: context)
         drawViewport(snapshot: snapshot, in: rect, context: context)
-        drawPlayhead(snapshot: snapshot, in: rect, context: context)
         context.stroke(Path(rect), with: .color(outerStrokeColor), lineWidth: 1)
     }
 
@@ -165,18 +164,6 @@ struct SubtitleGlobalCanvasView: View {
             height: max(1, rect.height - 5)
         )
         context.stroke(Path(viewportRect), with: .color(Color.cyan.opacity(0.96)), lineWidth: 2)
-    }
-
-    private func drawPlayhead(
-        snapshot: SubtitleGlobalCanvasSnapshot,
-        in rect: CGRect,
-        context: GraphicsContext
-    ) {
-        let x = rect.minX + rect.width * CGFloat(snapshot.playheadFraction)
-        var path = Path()
-        path.move(to: CGPoint(x: x, y: rect.minY))
-        path.addLine(to: CGPoint(x: x, y: rect.maxY))
-        context.stroke(path, with: .color(Color.red.opacity(0.86)), lineWidth: 1.4)
     }
 
     private func drawDivider(y: CGFloat, in rect: CGRect, strokeColor: Color, context: GraphicsContext) {

@@ -2,7 +2,7 @@ import SwiftUI
 
 struct EditorLayoutSplitHandleLayer: View {
     let layout: EditorPadLandscapeLayout
-    let onPreferenceChanged: (EditorWidgetLayoutPreference) -> Void
+    let onPreferenceChanged: (EditorWidgetLayoutPreference?) -> Void
 
     @State private var dragStartSubtitleWidth: CGFloat?
     @State private var dragStartTopHeight: CGFloat?
@@ -29,21 +29,19 @@ struct EditorLayoutSplitHandleLayer: View {
             .accessibilityLabel(AppUIStrings.editorLayoutVerticalResizeHandleTitle)
             .accessibilityHint("Drag the bottom-left corner to resize subtitle and video panels simultaneously")
             .accessibilityIdentifier("handle.editor_layout.corner")
-            .simultaneousGesture(
+            .highPriorityGesture(
                 TapGesture(count: 2)
                     .onEnded {
-                        let defaultPreference = EditorWidgetLayoutPreference(
-                            subtitleWidthFraction: layout.hasTopBanner ? 0.55 : 0.56,
-                            topHeightFraction: 0.43
-                        )
-                        onPreferenceChanged(defaultPreference)
+                        withAnimation(.spring(response: 0.38, dampingFraction: 0.82)) {
+                            onPreferenceChanged(nil)
+                        }
                     }
             )
             .gesture(cornerDragGesture)
     }
 
     private var cornerDragGesture: some Gesture {
-        DragGesture(minimumDistance: 3)
+        DragGesture(minimumDistance: 8)
             .onChanged { value in
                 if !isDragActive {
                     var transaction = Transaction(animation: nil)

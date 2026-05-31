@@ -683,6 +683,13 @@ enum PairedFileResolver {
         if let resolvedURL {
             return resolvedURL
         }
+        if let error = coordinationError {
+            let isPermissionDenied = (error.domain == NSCocoaErrorDomain && error.code == CocoaError.Code.fileReadNoPermission.rawValue) ||
+                error.localizedDescription.localizedCaseInsensitiveContains("permission")
+            if isPermissionDenied {
+                return url
+            }
+        }
 
         guard let selectedURL else {
             return nil

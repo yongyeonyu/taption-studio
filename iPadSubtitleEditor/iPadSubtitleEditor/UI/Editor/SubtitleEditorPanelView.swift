@@ -562,7 +562,7 @@ private struct SubtitleEditorRowView: View {
 
             OutlineButton(
                 title: AppUIStrings.silenceSegmentDeleteTitle,
-                isEnabled: isSelected,
+                isEnabled: selectionChromeRole == .selected || selectionChromeRole == .overlapSelected,
                 isCompact: true,
                 accessibilityID: "button.subtitle_segment_delete.\(segment.index)",
                 action: {

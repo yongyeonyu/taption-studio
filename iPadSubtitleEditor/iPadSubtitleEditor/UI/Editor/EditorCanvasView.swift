@@ -468,27 +468,11 @@ struct EditorCanvasView: View {
                 }
                 .frame(width: layoutSize.width, height: layoutSize.height)
                 .overlay(alignment: .topLeading) {
-                    ZStack(alignment: .topLeading) {
-                        if let playheadBridge = timelinePlayheadBridge(
-                            waveformFrame: waveformWidgetFrame,
-                            subtitleSegmentsFrame: subtitleSegmentsWidgetFrame
-                        ) {
-                            TimelinePlayheadBridgeView(
-                                xPosition: playheadBridge.xPosition,
-                                topY: playheadBridge.topY,
-                                bottomY: playheadBridge.bottomY,
-                                visualState: currentPlayheadVisualState
-                            )
-                        }
-                        if let padLandscapeLayout {
-                            EditorLayoutSplitHandleLayer(
-                                layout: padLandscapeLayout,
-                                onPreferenceChanged: { preference in
-                                    activeEditorLayoutPreference = preference
-                                }
-                            )
-                        }
-                    }
+                    editorWidgetOverlay(
+                        waveformWidgetFrame: waveformWidgetFrame,
+                        subtitleSegmentsWidgetFrame: subtitleSegmentsWidgetFrame,
+                        padLandscapeLayout: padLandscapeLayout
+                    )
                 }
             }
             .frame(width: proxy.size.width, height: proxy.size.height, alignment: .top)
@@ -586,30 +570,8 @@ struct EditorCanvasView: View {
                     }
                 }
             .overlay {
-                if pendingSilencePlayheadAddDraft != nil,
-                   let subtitleSegmentsWidgetFrame {
-                    Color.black.opacity(0.001)
-                        .contentShape(
-                            EditorCanvasOutsideRectDismissShape(excludedRect: subtitleSegmentsWidgetFrame),
-                            eoFill: true
-                        )
-                    .onTapGesture(perform: cancelSilencePlayheadAddPopup)
-                        .accessibilityHidden(true)
-                    }
-                if isVoiceInputPanelVisible,
-                   let subtitleSegmentsWidgetFrame {
-                    Color.black.opacity(0.001)
-                        .contentShape(
-                            EditorCanvasOutsideRectDismissShape(
-                                excludedRect: subtitleSegmentsWidgetFrame
-                            ),
-                            eoFill: true
-                        )
-                        .onTapGesture(perform: cancelVoiceInputPanels)
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
-                        .accessibilityHidden(true)
-                    }
-                }
+                outsideEditorPanelDismissOverlay(subtitleSegmentsWidgetFrame: subtitleSegmentsWidgetFrame)
+            }
             .overlay(alignment: .topLeading) {
                 if isHomeScreen && !recentProjects.isEmpty {
                     HomeRecentProjectsView(
@@ -663,53 +625,15 @@ struct EditorCanvasView: View {
             floatingKeyboardNavigationCenter = nil
             textInputNavigationController.clear()
         }
-        .onAppear {
-            requestForcedTimelineInlineEditIfNeeded()
-            requestForcedSubtitleEditorInlineEditIfNeeded()
-            requestForcedSubtitleSplitPopupIfNeeded()
-            requestForcedSilencePlayheadAddPopupIfNeeded()
-            requestForcedSubtitleMergePopupIfNeeded()
-            requestForcedSegmentLongPressMergePopupIfNeeded()
-            requestForcedSegmentSelectionPopupIfNeeded()
-            requestForcedSubtitleStylePopupIfNeeded()
-            requestForcedEditorSettingsPopupIfNeeded()
-            requestForcedVoiceInputPanelIfNeeded()
-            requestForcedVoiceInputSpeechPanelIfNeeded()
-            requestForcedVoiceInputLiveVADPanelIfNeeded()
-            requestForcedVideoFrameJumpPopupIfNeeded()
-            requestForcedVideoInfoPopupIfNeeded()
-        }
+        .onAppear(perform: requestForcedPopupFixturesIfNeeded)
         .onChange(of: timelineSubtitles.count) { _, _ in
-            requestForcedTimelineInlineEditIfNeeded()
-            requestForcedSubtitleEditorInlineEditIfNeeded()
-            requestForcedSubtitleSplitPopupIfNeeded()
-            requestForcedSilencePlayheadAddPopupIfNeeded()
-            requestForcedSubtitleMergePopupIfNeeded()
-            requestForcedSegmentLongPressMergePopupIfNeeded()
-            requestForcedSegmentSelectionPopupIfNeeded()
-            requestForcedSubtitleStylePopupIfNeeded()
-            requestForcedEditorSettingsPopupIfNeeded()
-            requestForcedVoiceInputPanelIfNeeded()
-            requestForcedVoiceInputSpeechPanelIfNeeded()
-            requestForcedVoiceInputLiveVADPanelIfNeeded()
-            requestForcedVideoFrameJumpPopupIfNeeded()
-            requestForcedVideoInfoPopupIfNeeded()
+            requestForcedPopupFixturesIfNeeded()
         }
         .onChange(of: videoState.totalFrames) { _, _ in
-            requestForcedSilencePlayheadAddPopupIfNeeded()
-            requestForcedVoiceInputPanelIfNeeded()
-            requestForcedVoiceInputSpeechPanelIfNeeded()
-            requestForcedVoiceInputLiveVADPanelIfNeeded()
-            requestForcedVideoFrameJumpPopupIfNeeded()
-            requestForcedVideoInfoPopupIfNeeded()
+            requestForcedVideoDependentPopupsIfNeeded()
         }
         .onChange(of: isVideoLoaded) { _, _ in
-            requestForcedSilencePlayheadAddPopupIfNeeded()
-            requestForcedVoiceInputPanelIfNeeded()
-            requestForcedVoiceInputSpeechPanelIfNeeded()
-            requestForcedVoiceInputLiveVADPanelIfNeeded()
-            requestForcedVideoFrameJumpPopupIfNeeded()
-            requestForcedVideoInfoPopupIfNeeded()
+            requestForcedVideoDependentPopupsIfNeeded()
         }
         .onChange(of: selectedSubtitleID) { _, _ in
             requestForcedVoiceInputSpeechPanelIfNeeded()
@@ -732,6 +656,106 @@ struct EditorCanvasView: View {
             return "overlap 0"
         }
         return "overlap \(overlappingSubtitleIDs.count)"
+    }
+
+    private func requestForcedPopupFixturesIfNeeded() {
+        requestForcedTimelineInlineEditIfNeeded()
+        requestForcedSubtitleEditorInlineEditIfNeeded()
+        requestForcedSubtitleSplitPopupIfNeeded()
+        requestForcedSilencePlayheadAddPopupIfNeeded()
+        requestForcedSubtitleMergePopupIfNeeded()
+        requestForcedSegmentLongPressMergePopupIfNeeded()
+        requestForcedSegmentSelectionPopupIfNeeded()
+        requestForcedSubtitleStylePopupIfNeeded()
+        requestForcedEditorSettingsPopupIfNeeded()
+        requestForcedVoiceInputPanelIfNeeded()
+        requestForcedVoiceInputSpeechPanelIfNeeded()
+        requestForcedVoiceInputLiveVADPanelIfNeeded()
+        requestForcedVideoFrameJumpPopupIfNeeded()
+        requestForcedVideoInfoPopupIfNeeded()
+    }
+
+    private func requestForcedVideoDependentPopupsIfNeeded() {
+        requestForcedSilencePlayheadAddPopupIfNeeded()
+        requestForcedVoiceInputPanelIfNeeded()
+        requestForcedVoiceInputSpeechPanelIfNeeded()
+        requestForcedVoiceInputLiveVADPanelIfNeeded()
+        requestForcedVideoFrameJumpPopupIfNeeded()
+        requestForcedVideoInfoPopupIfNeeded()
+    }
+
+    @ViewBuilder
+    private func editorWidgetOverlay(
+        waveformWidgetFrame: CGRect?,
+        subtitleSegmentsWidgetFrame: CGRect?,
+        padLandscapeLayout: EditorPadLandscapeLayout?
+    ) -> some View {
+        ZStack(alignment: .topLeading) {
+            if let waveformWidgetFrame,
+               let subtitleSegmentsWidgetFrame,
+               let playheadBridge = timelinePlayheadBridge(
+                waveformFrame: waveformWidgetFrame,
+                subtitleSegmentsFrame: subtitleSegmentsWidgetFrame
+            ) {
+                TimelinePlayheadOverlayView(
+                    playheadBridge: playheadBridge,
+                    waveformWidgetFrame: waveformWidgetFrame,
+                    subtitleSegmentsWidgetFrame: subtitleSegmentsWidgetFrame,
+                    videoState: videoState,
+                    timelineTotalFrames: timelineTotalFrames,
+                    timelineSubtitles: timelineSubtitles,
+                    currentPlayheadVisualState: currentPlayheadVisualState,
+                    requestSubtitleSplit: { segmentID, splitFrame in
+                        requestSubtitleSplit(segmentID: segmentID, splitFrame: splitFrame)
+                    },
+                    requestSilencePlayheadAdd: { silence, playheadFrame in
+                        requestSilencePlayheadAdd(silence: silence, playheadFrame: playheadFrame)
+                    }
+                )
+            }
+            if let padLandscapeLayout {
+                EditorLayoutSplitHandleLayer(
+                    layout: padLandscapeLayout,
+                    onPreferenceChanged: { preference in
+                        activeEditorLayoutPreference = preference
+                    }
+                )
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func outsideEditorPanelDismissOverlay(subtitleSegmentsWidgetFrame: CGRect?) -> some View {
+        if let subtitleSegmentsWidgetFrame {
+            ZStack {
+                if pendingSilencePlayheadAddDraft != nil {
+                    outsideRectDismissOverlay(
+                        excludedRect: subtitleSegmentsWidgetFrame,
+                        action: cancelSilencePlayheadAddPopup
+                    )
+                }
+                if isVoiceInputPanelVisible {
+                    outsideRectDismissOverlay(
+                        excludedRect: subtitleSegmentsWidgetFrame,
+                        action: cancelVoiceInputPanels
+                    )
+                }
+            }
+        }
+    }
+
+    private func outsideRectDismissOverlay(
+        excludedRect: CGRect,
+        action: @escaping () -> Void
+    ) -> some View {
+        Color.black.opacity(0.001)
+            .contentShape(
+                EditorCanvasOutsideRectDismissShape(excludedRect: excludedRect),
+                eoFill: true
+            )
+            .onTapGesture(perform: action)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .accessibilityHidden(true)
     }
 
     private func updateKeyboardHeight(from notification: Notification) {
@@ -1905,6 +1929,255 @@ private struct TimelinePlayheadBridgeView: View {
             .position(x: xPosition, y: topY + height / 2)
             .allowsHitTesting(false)
             .accessibilityHidden(true)
+    }
+}
+
+private struct PlayheadSliceTarget: Equatable, Sendable {
+    let segmentID: UUID
+    let splitFrame: Int
+}
+
+private struct PlayheadSilenceTarget: Equatable, Sendable {
+    let silenceSegment: SubtitleSegment
+    let playheadFrame: Int
+}
+
+private struct PlayheadInteractiveSliceLayout: Equatable, Sendable {
+    let segmentTopY: CGFloat
+    let segmentCenterY: CGFloat
+    let totalHeight: CGFloat
+    let overlayTopY: CGFloat
+}
+
+private struct PlayheadInteractiveSliceOverlay: View {
+    let xPosition: CGFloat
+    let segmentTopY: CGFloat
+    let segmentCenterY: CGFloat
+    let target: PlayheadSliceTarget?
+    let silenceTarget: PlayheadSilenceTarget?
+    let onCommitSlice: (PlayheadSliceTarget) -> Void
+    let onCommitSilenceAdd: (PlayheadSilenceTarget) -> Void
+    let totalHeight: CGFloat
+    let overlayTopY: CGFloat
+
+    @State private var isDragging = false
+    @State private var dragStartLocY: CGFloat = 0
+    @State private var dragCurrentLocY: CGFloat = 0
+
+    var body: some View {
+        let visualState = PlayheadVisualState.resolve(isSelected: isDragging)
+        let accent = Color.playheadAccent(for: visualState)
+        let knobDiameter = CGFloat(PlayheadVisualState.subtitleTrackMarkerDiameter)
+
+        ZStack(alignment: .topLeading) {
+            if isDragging {
+                Path { path in
+                    path.move(to: CGPoint(x: xPosition, y: currentHandleLineStartY))
+                    path.addLine(to: CGPoint(x: xPosition, y: draggingKnobTopY))
+                }
+                .stroke(accent.opacity(0.9), style: StrokeStyle(lineWidth: 2, lineCap: .round))
+                .allowsHitTesting(false)
+
+                Circle()
+                    .fill(isCommitAvailable ? accent : accent.opacity(0.48))
+                    .frame(width: knobDiameter, height: knobDiameter)
+                    .overlay(
+                        Circle()
+                            .stroke(Color.white.opacity(0.86), lineWidth: 1)
+                    )
+                    .shadow(color: accent.opacity(0.65), radius: 8, y: 2)
+                    .position(x: xPosition, y: draggingKnobCenterY)
+                    .allowsHitTesting(false)
+            }
+
+            Rectangle()
+                .fill(Color.white.opacity(0.001))
+                .frame(width: 44, height: totalHeight)
+                .contentShape(Rectangle())
+                .position(x: xPosition, y: overlayTopY + totalHeight / 2)
+                .highPriorityGesture(playheadSliceGesture)
+        }
+        .transaction { transaction in
+            transaction.disablesAnimations = true
+            transaction.animation = nil
+        }
+    }
+
+    private var currentHandleLineStartY: CGFloat {
+        dragStartLocY
+    }
+
+    private var draggingKnobCenterY: CGFloat {
+        let maxOffsetY = max(0, segmentCenterY - dragStartLocY)
+        let translationY = dragCurrentLocY - dragStartLocY
+        let clampedOffset = SubtitleSegmentSliceGesture.playheadSliceOffsetY(
+            translationY: translationY,
+            maxOffsetY: maxOffsetY
+        )
+        return dragStartLocY + clampedOffset
+    }
+
+    private var draggingKnobTopY: CGFloat {
+        draggingKnobCenterY - CGFloat(PlayheadVisualState.subtitleTrackMarkerDiameter / 2)
+    }
+
+    private var isCommitAvailable: Bool {
+        target != nil || silenceTarget != nil
+    }
+
+    private var playheadSliceGesture: some Gesture {
+        DragGesture(minimumDistance: 6, coordinateSpace: .local)
+            .onChanged { value in
+                let dx = value.translation.width
+                let dy = value.translation.height
+                guard dy >= 0 else { return }
+
+                if !isDragging {
+                    guard dy > abs(dx) * 1.2 else { return }
+                    isDragging = true
+                    dragStartLocY = overlayTopY + value.startLocation.y
+                }
+                dragCurrentLocY = overlayTopY + value.location.y
+            }
+            .onEnded { value in
+                let finalStartLocY = dragStartLocY
+                let finalCurrentLocY = draggingKnobCenterY
+
+                defer {
+                    withAnimation(.easeOut(duration: 0.12)) {
+                        isDragging = false
+                        dragStartLocY = 0
+                        dragCurrentLocY = 0
+                    }
+                }
+
+                guard SubtitleSegmentSliceGesture.isCommittedPlayheadSlice(
+                        translation: value.translation,
+                        startY: finalStartLocY,
+                        currentY: finalCurrentLocY,
+                        segmentTopY: segmentTopY
+                      ) else {
+                    return
+                }
+                if let target {
+                    onCommitSlice(target)
+                } else if let silenceTarget {
+                    onCommitSilenceAdd(silenceTarget)
+                }
+            }
+    }
+}
+
+private struct TimelinePlayheadOverlayView: View {
+    let playheadBridge: TimelinePlayheadBridge
+    let waveformWidgetFrame: CGRect
+    let subtitleSegmentsWidgetFrame: CGRect
+    let videoState: VideoPresentationState
+    let timelineTotalFrames: Int
+    let timelineSubtitles: [SubtitleSegment]
+    let currentPlayheadVisualState: PlayheadVisualState
+    let requestSubtitleSplit: (UUID, Int) -> Void
+    let requestSilencePlayheadAdd: (SubtitleSegment, Int) -> Void
+
+    @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
+
+    var body: some View {
+        ZStack(alignment: .topLeading) {
+            bridgeView
+            interactiveSliceOverlay
+        }
+    }
+
+    private var bridgeView: some View {
+        TimelinePlayheadBridgeView(
+            xPosition: playheadBridge.xPosition,
+            topY: playheadBridge.topY,
+            bottomY: playheadBridge.bottomY,
+            visualState: currentPlayheadVisualState
+        )
+    }
+
+    @ViewBuilder
+    private var interactiveSliceOverlay: some View {
+        if let targets = playheadSliceTargets(
+            playheadFrame: FrameClockSync.clampedFrame(videoState.currentFrame, totalFrames: timelineTotalFrames),
+            fps: videoState.normalizedFPS
+        ) {
+            let layout = interactiveSliceLayout()
+            PlayheadInteractiveSliceOverlay(
+                xPosition: playheadBridge.xPosition,
+                segmentTopY: layout.segmentTopY,
+                segmentCenterY: layout.segmentCenterY,
+                target: targets.slice,
+                silenceTarget: targets.silence,
+                onCommitSlice: { target in
+                    requestSubtitleSplit(target.segmentID, target.splitFrame)
+                },
+                onCommitSilenceAdd: { target in
+                    requestSilencePlayheadAdd(target.silenceSegment, target.playheadFrame)
+                },
+                totalHeight: layout.totalHeight,
+                overlayTopY: layout.overlayTopY
+            )
+        }
+    }
+
+    private func interactiveSliceLayout() -> PlayheadInteractiveSliceLayout {
+        let segmentBlockHeight = EditorTextScaleMetrics.timelineSegmentBlockHeight(for: editorInterfaceSettings)
+        let trackHeight = SubtitleSegmentsPanelLayoutMetrics.resolve(
+            for: subtitleSegmentsWidgetFrame.height,
+            trackHeightOverride: segmentBlockHeight + 6
+        ).trackHeight
+        let segmentCenterOffsetY = trackHeight / 2
+        let segmentCenterY = subtitleSegmentsWidgetFrame.minY + segmentCenterOffsetY
+        let segmentTopY = subtitleSegmentsWidgetFrame.minY + (segmentCenterOffsetY - segmentBlockHeight / 2)
+        return PlayheadInteractiveSliceLayout(
+            segmentTopY: segmentTopY,
+            segmentCenterY: segmentCenterY,
+            totalHeight: playheadBridge.bottomY - waveformWidgetFrame.minY + 20,
+            overlayTopY: waveformWidgetFrame.minY - 10
+        )
+    }
+
+    private func playheadSliceTargets(
+        playheadFrame: Int,
+        fps: Double
+    ) -> (slice: PlayheadSliceTarget?, silence: PlayheadSilenceTarget?)? {
+        let minimumSideFrames = max(1, FrameClockSync.frame(for: 0.1, fps: fps, mode: .ceil))
+        var sliceTarget: PlayheadSliceTarget?
+        var silenceTarget: PlayheadSilenceTarget?
+
+        for segment in timelineSubtitles {
+            let startFrame = FrameClockSync.frame(for: segment.start, fps: fps)
+            let endFrame = FrameClockSync.frame(for: segment.end, fps: fps)
+
+            if segment.isGap {
+                if silenceTarget == nil,
+                   playheadFrame > startFrame,
+                   playheadFrame < endFrame {
+                    silenceTarget = PlayheadSilenceTarget(
+                        silenceSegment: segment,
+                        playheadFrame: playheadFrame
+                    )
+                }
+                continue
+            }
+
+            guard sliceTarget == nil else { continue }
+            guard playheadFrame >= startFrame,
+                  playheadFrame <= endFrame else {
+                continue
+            }
+            if let splitFrame = SubtitleSegmentSliceGesture.playheadSplitFrame(
+                currentFrame: playheadFrame,
+                segmentStartFrame: startFrame,
+                segmentEndFrame: endFrame,
+                minimumSideFrames: minimumSideFrames
+            ) {
+                sliceTarget = PlayheadSliceTarget(segmentID: segment.id, splitFrame: splitFrame)
+            }
+        }
+        return (sliceTarget, silenceTarget)
     }
 }
 

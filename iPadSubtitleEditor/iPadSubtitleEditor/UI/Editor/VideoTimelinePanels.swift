@@ -1881,14 +1881,6 @@ private struct SubtitleFrameTrackView: View {
             }
             let visibleRealBlockLayouts = visibleBlockLayouts.filter { !$0.block.segment.isGap }
             let visibleRealBlocks = visibleRealBlockLayouts.map(\.block)
-            let playheadFrame = FrameClockSync.clampedFrame(videoState.currentFrame, totalFrames: totalFrames)
-            let playheadTargets = playheadTargets(
-                in: blocks,
-                playheadFrame: playheadFrame,
-                fps: fps
-            )
-            let playheadSliceTarget = playheadTargets.slice
-            let playheadSilenceTarget = playheadTargets.silence
             let visibleTimeRange = layout.visibleTimeRange(duration: videoState.durationFrameTime)
             let visibleDurationSeconds = max(0, visibleTimeRange.upperBound - visibleTimeRange.lowerBound)
             let showsSegmentBoundaryArrows = visibleDurationSeconds <= BoundaryHandleInteractionTuning.maxVisibleDurationForArrows
@@ -2339,23 +2331,6 @@ private struct SubtitleFrameTrackView: View {
                         .zIndex(24)
                     }
                 }
-                PlayheadSliceHandleView(
-                    xPosition: layout.playheadContentX,
-                    restingY: CGFloat(PlayheadVisualState.subtitleTrackRestingY),
-                    segmentTopY: segmentCenterY - segmentBlockHeight / 2,
-                    segmentCenterY: segmentCenterY,
-                    target: playheadSliceTarget,
-                    silenceTarget: playheadSilenceTarget,
-                    onBeginSlice: onUserNavigationStarted,
-                    onCommitSlice: { target in
-                        onRequestSubtitleSplit(target.segmentID, target.splitFrame)
-                    },
-                    onCommitSilenceAdd: { target in
-                        onRequestSilencePlayheadAdd(target.silenceSegment, target.playheadFrame)
-                    }
-                )
-                .frame(width: layout.contentWidth, height: size.height)
-                .zIndex(40)
                 if let silencePlayheadAddDraft {
                     SilencePlayheadInlineArrowView(
                         draft: silencePlayheadAddDraft,
@@ -2695,50 +2670,6 @@ private struct SubtitleFrameTrackView: View {
         }
 
         return frameSpan(of: ranges)
-    }
-
-    private func playheadTargets(
-        in blocks: [SegmentTimelineBlock],
-        playheadFrame: Int,
-        fps: Double
-    ) -> (slice: PlayheadSliceTarget?, silence: PlayheadSilenceTarget?) {
-        let minimumSideFrames = max(1, FrameClockSync.frame(for: 0.1, fps: fps, mode: .ceil))
-
-        var sliceTarget: PlayheadSliceTarget?
-        var silenceTarget: PlayheadSilenceTarget?
-
-        for block in blocks {
-            if block.segment.isGap {
-                if silenceTarget == nil,
-                   playheadFrame > block.startFrame,
-                   playheadFrame < block.endFrame {
-                    silenceTarget = PlayheadSilenceTarget(
-                        silenceSegment: block.segment,
-                        playheadFrame: playheadFrame
-                    )
-                }
-                continue
-            }
-
-            guard sliceTarget == nil else { continue }
-            guard playheadFrame >= block.startFrame,
-                  playheadFrame <= block.endFrame else {
-                continue
-            }
-            if let splitFrame = SubtitleSegmentSliceGesture.playheadSplitFrame(
-                currentFrame: playheadFrame,
-                segmentStartFrame: block.startFrame,
-                segmentEndFrame: block.endFrame,
-                minimumSideFrames: minimumSideFrames
-            ) {
-                sliceTarget = PlayheadSliceTarget(segmentID: block.segment.id, splitFrame: splitFrame)
-            }
-        }
-
-        if sliceTarget != nil, silenceTarget != nil {
-            return (sliceTarget, silenceTarget)
-        }
-        return (sliceTarget, silenceTarget)
     }
 
     private func forcedSelectionMoveState(
@@ -4694,163 +4625,6 @@ private struct SegmentTimelineBlockView: View {
 
 private enum SegmentBodyDragMode {
     case move
-}
-
-private struct PlayheadSliceTarget: Equatable, Sendable {
-    let segmentID: UUID
-    let splitFrame: Int
-}
-
-private struct PlayheadSilenceTarget: Equatable, Sendable {
-    let silenceSegment: SubtitleSegment
-    let playheadFrame: Int
-}
-
-private struct PlayheadSliceHandleView: View {
-    let xPosition: CGFloat
-    let restingY: CGFloat
-    let segmentTopY: CGFloat
-    let segmentCenterY: CGFloat
-    let target: PlayheadSliceTarget?
-    let silenceTarget: PlayheadSilenceTarget?
-    let onBeginSlice: () -> Void
-    let onCommitSlice: (PlayheadSliceTarget) -> Void
-    let onCommitSilenceAdd: (PlayheadSilenceTarget) -> Void
-
-    @State private var isDragging = false
-    @State private var dragOffsetY: CGFloat = 0
-
-    var body: some View {
-        let visualState = PlayheadVisualState.resolve(isSelected: isDragging)
-        let accent = Color.playheadAccent(for: visualState)
-        let handleWidth = CGFloat(PlayheadVisualState.playheadHandleWidth)
-        let handleHeight = CGFloat(PlayheadVisualState.subtitleTrackHandleVisibleHeight)
-        let touchTargetSize = CGFloat(PlayheadVisualState.subtitleTrackHandleTouchTargetSize)
-        let knobDiameter = CGFloat(PlayheadVisualState.subtitleTrackMarkerDiameter)
-        ZStack(alignment: .topLeading) {
-            if revealsSliceKnob {
-                Path { path in
-                    path.move(to: CGPoint(x: xPosition, y: currentHandleLineStartY))
-                    path.addLine(to: CGPoint(x: xPosition, y: draggingKnobTopY))
-                }
-                .stroke(accent.opacity(0.9), style: StrokeStyle(lineWidth: 2, lineCap: .round))
-                .allowsHitTesting(false)
-            }
-
-            // 삭제 금지: slice affordance must stay on the same playhead handle path.
-            // Do not bring back a second separated slice handle here.
-            RoundedRectangle(
-                cornerRadius: handleWidth / 2,
-                style: .continuous
-            )
-                .fill(isCommitAvailable ? accent : accent.opacity(0.48))
-                .frame(width: handleWidth, height: handleHeight)
-                .overlay(
-                    RoundedRectangle(
-                        cornerRadius: handleWidth / 2,
-                        style: .continuous
-                    )
-                    .stroke(Color.white.opacity(0.82), lineWidth: 1)
-                )
-                .shadow(color: accent.opacity(isDragging ? 0.65 : 0.28), radius: isDragging ? 8 : 3)
-                .position(x: xPosition, y: handleCenterY)
-
-            if revealsSliceKnob {
-                Circle()
-                    .fill(isCommitAvailable ? accent : accent.opacity(0.48))
-                    .frame(width: knobDiameter, height: knobDiameter)
-                    .overlay(
-                        Circle()
-                            .stroke(Color.white.opacity(0.86), lineWidth: 1)
-                    )
-                    .shadow(color: accent.opacity(0.65), radius: 8, y: 2)
-                    .position(x: xPosition, y: draggingKnobCenterY)
-                    .allowsHitTesting(false)
-            }
-
-            Rectangle()
-                .fill(Color.white.opacity(0.001))
-                .frame(width: max(touchTargetSize, handleWidth), height: max(touchTargetSize, handleHeight))
-                .contentShape(Rectangle())
-                .position(x: xPosition, y: touchTargetCenterY)
-                .highPriorityGesture(playheadSliceGesture)
-                .accessibilityLabel("Playhead split handle")
-                .accessibilityValue(isCommitAvailable ? "Ready" : "No subtitle or silence split at playhead")
-                .accessibilityIdentifier("handle.playhead_slice")
-        }
-        .transaction { transaction in
-            transaction.disablesAnimations = true
-            transaction.animation = nil
-        }
-    }
-
-    private var handleCenterY: CGFloat {
-        PlayheadVisualState.subtitleTrackHandleCenterY(restingY: restingY, dragOffsetY: 0)
-    }
-
-    private var touchTargetCenterY: CGFloat {
-        PlayheadVisualState.subtitleTrackHandleTouchTargetCenterY(restingY: restingY, dragOffsetY: 0)
-    }
-
-    private var currentHandleLineStartY: CGFloat {
-        handleCenterY + CGFloat(PlayheadVisualState.subtitleTrackHandleVisibleHeight / 2) - 2
-    }
-
-    private var draggingKnobCenterY: CGFloat {
-        restingY + dragOffsetY
-    }
-
-    private var draggingKnobTopY: CGFloat {
-        draggingKnobCenterY - CGFloat(PlayheadVisualState.subtitleTrackMarkerDiameter / 2)
-    }
-
-    private var revealsSliceKnob: Bool {
-        isDragging && dragOffsetY >= CGFloat(PlayheadVisualState.subtitleTrackSliceKnobRevealThreshold)
-    }
-
-    private var isCommitAvailable: Bool {
-        target != nil || silenceTarget != nil
-    }
-
-    private var maxOffsetY: CGFloat {
-        max(0, segmentCenterY - restingY)
-    }
-
-    private var playheadSliceGesture: some Gesture {
-        DragGesture(minimumDistance: 6, coordinateSpace: .local)
-            .onChanged { value in
-                guard value.translation.height >= 0 else { return }
-                if !isDragging {
-                    isDragging = true
-                    onBeginSlice()
-                }
-                dragOffsetY = SubtitleSegmentSliceGesture.playheadSliceOffsetY(
-                    translationY: value.translation.height,
-                    maxOffsetY: maxOffsetY
-                )
-            }
-            .onEnded { value in
-                defer {
-                    withAnimation(.easeOut(duration: 0.12)) {
-                        isDragging = false
-                        dragOffsetY = 0
-                    }
-                }
-                guard SubtitleSegmentSliceGesture.isCommittedPlayheadSlice(
-                        translation: value.translation,
-                        startY: restingY,
-                        currentY: draggingKnobCenterY,
-                        segmentTopY: segmentTopY
-                      ) else {
-                    return
-                }
-                if let target {
-                    onCommitSlice(target)
-                } else if let silenceTarget {
-                    onCommitSilenceAdd(silenceTarget)
-                }
-            }
-    }
 }
 
 private struct SilencePlayheadInlineArrowView: View {

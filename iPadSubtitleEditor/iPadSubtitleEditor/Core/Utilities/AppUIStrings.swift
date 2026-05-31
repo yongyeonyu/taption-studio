@@ -473,10 +473,10 @@ enum AppUIStrings {
     }
 
     static func matchingSubtitleFolderAccessMessage(_ filename: String) -> String {
-        "Select the folder containing \(filename) to finish opening the matching subtitle pair."
+        "Matching subtitle found: \(filename). Allow folder access to load it."
     }
 
-    static let matchingSubtitleFolderAccessCancelledMessage = "Matching subtitle folder selection cancelled."
+    static let matchingSubtitleFolderAccessCancelledMessage = "Matching subtitle folder access cancelled."
 
     static func matchingSubtitleFolderAccessFailed(_ reason: String) -> String {
         "Matching subtitle folder access failed: \(reason)"

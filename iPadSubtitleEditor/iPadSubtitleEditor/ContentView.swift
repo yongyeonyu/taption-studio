@@ -1,5 +1,6 @@
 import PhotosUI
 import SwiftUI
+import UIKit
 import UniformTypeIdentifiers
 
 struct ContentView: View {
@@ -257,6 +258,14 @@ struct ContentView: View {
                 allowsMultipleSelection: model.importPickerAllowsMultipleSelection,
                 onCompletion: model.handleImportPickerResult
             )
+            .sheet(
+                isPresented: model.previewMode ? .constant(false) : $model.isCompanionAccessPickerPresented
+            ) {
+                CompanionFolderAccessPickerView(
+                    initialDirectoryURL: model.companionAccessInitialDirectoryURL,
+                    onCompletion: model.handleCompanionFolderImportResult
+                )
+            }
             .photosPicker(
                 isPresented: model.previewMode ? .constant(false) : $isPhotoVideoPickerPresented,
                 selection: $selectedPhotoVideoItem,
@@ -293,6 +302,46 @@ struct ContentView: View {
         }
     }
 
+}
+
+private struct CompanionFolderAccessPickerView: UIViewControllerRepresentable {
+    let initialDirectoryURL: URL?
+    let onCompletion: (Result<[URL], Error>) -> Void
+
+    func makeUIViewController(context: Context) -> UIDocumentPickerViewController {
+        let picker = UIDocumentPickerViewController(
+            forOpeningContentTypes: [.folder],
+            asCopy: false
+        )
+        picker.allowsMultipleSelection = false
+        picker.directoryURL = initialDirectoryURL
+        picker.delegate = context.coordinator
+        return picker
+    }
+
+    func updateUIViewController(_ uiViewController: UIDocumentPickerViewController, context: Context) {
+        uiViewController.directoryURL = initialDirectoryURL
+    }
+
+    func makeCoordinator() -> Coordinator {
+        Coordinator(onCompletion: onCompletion)
+    }
+
+    final class Coordinator: NSObject, UIDocumentPickerDelegate {
+        private let onCompletion: (Result<[URL], Error>) -> Void
+
+        init(onCompletion: @escaping (Result<[URL], Error>) -> Void) {
+            self.onCompletion = onCompletion
+        }
+
+        func documentPicker(_ controller: UIDocumentPickerViewController, didPickDocumentsAt urls: [URL]) {
+            onCompletion(.success(urls))
+        }
+
+        func documentPickerWasCancelled(_ controller: UIDocumentPickerViewController) {
+            onCompletion(.failure(CocoaError(.userCancelled)))
+        }
+    }
 }
 
 #Preview {

@@ -36,6 +36,7 @@ final class ContentViewModel: ObservableObject {
         }
     }
     @Published var isImportPickerPresented = false
+    @Published var isCompanionAccessPickerPresented = false
     @Published var statusMessage: String
     @Published var isPlaying = false
     @Published private(set) var isSelectedSubtitleLoopPlaybackActive = false
@@ -144,7 +145,7 @@ final class ContentViewModel: ObservableObject {
     private var importAccessBridgeURLByFileKey: [String: URL] = [:]
     private var importPickerMode: ImportPickerMode = .files
     private var pendingCompanionFolderImport: PendingCompanionFolderImport?
-    private var companionFolderPickerRequestID = UUID()
+    private var companionAccessPickerRequestID = UUID()
     private var didRequestRemoveAdsEntitlementRestore = false
     private var didStartRemoveAdsTransactionUpdates = false
     private var didForceSRTExportAdGate = false
@@ -521,6 +522,10 @@ final class ContentViewModel: ObservableObject {
         return Array(Set(result))
     }
 
+    private var companionAccessFileTypes: [UTType] {
+        [.folder]
+    }
+
     var srtExportDocument: SRTExportDocument {
         SRTExportDocument(content: SRTExport.contents(for: correctedSubtitlesForCurrentFPS()))
     }
@@ -568,7 +573,7 @@ final class ContentViewModel: ObservableObject {
     }
 
     var importPickerAllowedContentTypes: [UTType] {
-        importPickerMode == .companionFolder ? [.folder] : openFileTypes
+        importPickerMode == .companionFolder ? companionAccessFileTypes : openFileTypes
     }
 
     var importPickerAllowsMultipleSelection: Bool {
@@ -576,10 +581,18 @@ final class ContentViewModel: ObservableObject {
     }
 
     var isCompanionFolderPickerPresented: Bool {
-        isImportPickerPresented && importPickerMode == .companionFolder
+        isCompanionAccessPickerPresented
+    }
+
+    var companionAccessInitialDirectoryURL: URL? {
+        pendingCompanionFolderImport?.bridgeURL.deletingLastPathComponent().standardizedFileURL
     }
 
     func presentFilePicker() {
+        if pendingCompanionFolderImport != nil {
+            presentCompanionAccessPicker()
+            return
+        }
         importPickerMode = .files
         isImportPickerPresented = true
     }
@@ -607,6 +620,7 @@ final class ContentViewModel: ObservableObject {
 
     func handleImportResult(_ result: Result<[URL], Error>) {
         importPickerMode = .files
+        isCompanionAccessPickerPresented = false
         switch result {
         case .success(let urls):
             pendingCompanionFolderImport = nil
@@ -616,7 +630,7 @@ final class ContentViewModel: ObservableObject {
             reacquireCompanionFolderSecurityScopes()
             let resolution = PairedFileResolver.expandedImportResolution(
                 for: urls,
-                startsSecurityScopedAccess: false
+                startsSecurityScopedAccess: true
             )
             importAccessBridgeURLByFileKey = resolution.accessBridgeURLByFileKey
             let expandedURLs = resolution.urls
@@ -648,11 +662,12 @@ final class ContentViewModel: ObservableObject {
 
     func handleCompanionFolderImportResult(_ result: Result<[URL], Error>) {
         isImportPickerPresented = false
+        isCompanionAccessPickerPresented = false
         guard let pendingImport = pendingCompanionFolderImport else { return }
 
         switch result {
         case .success(let urls):
-            guard let folderURL = urls.first else {
+            guard let accessURL = urls.first else {
                 pendingCompanionFolderImport = nil
                 statusMessage = AppUIStrings.matchingSubtitleFolderAccessCancelledMessage
                 logAutomation(
@@ -665,14 +680,22 @@ final class ContentViewModel: ObservableObject {
                 return
             }
 
-            addActiveImportSecurityScopes(for: [folderURL])
-            persistGrantedCompanionFolders(for: [folderURL])
+            addActiveImportSecurityScopes(for: [accessURL])
+            persistGrantedCompanionFolders(for: [accessURL])
             reacquireCompanionFolderSecurityScopes()
 
-            guard let resolvedSubtitleURL = companionFolderCandidateURL(
+            let preferredFolderPath = Self.directoryURL(from: accessURL)?.standardizedFileURL.path ??
+                accessURL.deletingLastPathComponent().standardizedFileURL.path
+            let directSubtitleURL = matchingPendingSubtitleAccessURL(
+                accessURL,
+                pendingImport: pendingImport
+            )
+            let resolvedSubtitleURL = directSubtitleURL ?? companionFolderCandidateURL(
                 for: pendingImport.subtitleURL,
-                preferredFolderPath: folderURL.standardizedFileURL.path
-            ) else {
+                preferredFolderPath: preferredFolderPath
+            )
+
+            guard let resolvedSubtitleURL else {
                 pendingCompanionFolderImport = nil
                 statusMessage = AppUIStrings.matchingSubtitleNotFoundInFolderMessage(
                     pendingImport.subtitleURL.lastPathComponent
@@ -681,7 +704,7 @@ final class ContentViewModel: ObservableObject {
                     "companion_folder_access_not_found",
                     fields: [
                         "subtitle_filename": .string(AutomationLogger.pathTail(pendingImport.subtitleURL)),
-                        "folder_name": .string(AutomationLogger.pathTail(folderURL)),
+                        "folder_name": .string(AutomationLogger.pathTail(accessURL)),
                         "status": .string("missing")
                     ]
                 )
@@ -695,7 +718,8 @@ final class ContentViewModel: ObservableObject {
                 fields: [
                     "subtitle_filename": .string(AutomationLogger.pathTail(resolvedSubtitleURL)),
                     "bridge_filename": .string(AutomationLogger.pathTail(pendingImport.bridgeURL)),
-                    "folder_name": .string(AutomationLogger.pathTail(folderURL)),
+                    "folder_name": .string(AutomationLogger.pathTail(accessURL)),
+                    "access_kind": .string(directSubtitleURL == nil ? "folder" : "subtitle"),
                     "status": .string("ok")
                 ]
             )
@@ -4126,41 +4150,61 @@ final class ContentViewModel: ObservableObject {
             subtitleURL: url,
             bridgeURL: bridgeURL
         )
-        presentCompanionFolderPicker()
         statusMessage = AppUIStrings.matchingSubtitleFolderAccessMessage(url.lastPathComponent)
         logAutomation(
             "companion_folder_access_requested",
             fields: [
                 "subtitle_filename": .string(AutomationLogger.pathTail(url)),
                 "bridge_filename": .string(AutomationLogger.pathTail(bridgeURL)),
+                "reason": .string("permission_denied"),
                 "status": .string("requested")
             ]
         )
+        presentCompanionAccessPicker()
         return true
     }
 
-    private func presentCompanionFolderPicker() {
+    func presentCompanionAccessPicker() {
         let requestID = UUID()
-        companionFolderPickerRequestID = requestID
+        companionAccessPickerRequestID = requestID
         importPickerMode = .companionFolder
         isImportPickerPresented = false
+        isCompanionAccessPickerPresented = false
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { [weak self, requestID] in
             Task { @MainActor in
                 guard let self,
-                      self.companionFolderPickerRequestID == requestID,
+                      self.companionAccessPickerRequestID == requestID,
                       self.pendingCompanionFolderImport != nil,
                       self.importPickerMode == .companionFolder else {
                     return
                 }
-                self.isImportPickerPresented = true
+                self.isCompanionAccessPickerPresented = true
                 self.logAutomation(
-                    "companion_folder_picker_presented",
+                    "companion_access_picker_presented",
                     fields: [
+                        "initial_directory": .string(
+                            self.companionAccessInitialDirectoryURL.map(AutomationLogger.pathTail) ?? ""
+                        ),
                         "status": .string("presented")
                     ]
                 )
             }
         }
+    }
+
+    private func matchingPendingSubtitleAccessURL(
+        _ accessURL: URL,
+        pendingImport: PendingCompanionFolderImport
+    ) -> URL? {
+        guard PairedFileResolver.isSRTFile(accessURL) else { return nil }
+        let selectedSubtitleKey = Self.bridgedFilenameKey(for: accessURL)
+        let pendingSubtitleKey = Self.bridgedFilenameKey(for: pendingImport.subtitleURL)
+        guard selectedSubtitleKey == pendingSubtitleKey ||
+              baseName(for: accessURL) == baseName(for: pendingImport.subtitleURL) ||
+              baseName(for: accessURL) == baseName(for: pendingImport.bridgeURL) else {
+            return nil
+        }
+        return accessURL
     }
 
     private func reacquireSelectedFileSecurityScopes() {

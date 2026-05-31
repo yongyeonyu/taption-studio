@@ -485,8 +485,10 @@ private struct TimelineViewportPlayheadView: View {
             let markerY = max(6, min(proxy.size.height - 6, circleY))
             let resolvedLineHeight = max(1, min(proxy.size.height, lineEndY ?? proxy.size.height))
             let accent = Color.playheadAccent(for: visualState)
-            let handleTopY = max(0, markerY - CGFloat(PlayheadVisualState.subtitleTrackMarkerDiameter / 2))
-            let handleHeight = max(
+            let isWaveformPlayhead = showsMarker && lineEndY == nil
+            let rulerHeight = CGFloat(46)
+            let handleTopY = isWaveformPlayhead ? rulerHeight : max(0, markerY - CGFloat(PlayheadVisualState.subtitleTrackMarkerDiameter / 2))
+            let handleHeight = isWaveformPlayhead ? max(0, resolvedLineHeight - rulerHeight) : max(
                 CGFloat(PlayheadVisualState.playheadHandleWidth),
                 resolvedLineHeight - handleTopY
             )
