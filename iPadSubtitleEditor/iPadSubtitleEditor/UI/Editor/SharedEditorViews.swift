@@ -18,10 +18,12 @@ struct BottomMenuBarView: View {
     let onJumpForward: () -> Void
     let onSaveSRT: () -> Void
     let onStyle: () -> Void
+    let isPremiumActive: Bool
     var selectedMenuID: BottomMenuItemID?
     let onHelp: () -> Void
     let onExit: () -> Void
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
+    @Environment(\.appUILocalization) private var appUILocalization
     @State private var voiceBlinkActive = false
     @State private var voiceBlinkTimer: Timer?
     private let compactTransportButtonSize: CGFloat = 58 * 0.7
@@ -64,7 +66,7 @@ struct BottomMenuBarView: View {
             let leftMenu = HStack(spacing: menuSpacing) {
                 BottomMenuTextButton(
                     itemID: .openFiles,
-                    title: AppUIStrings.openFilesMenuTitle,
+                    title: uiText(AppUIStrings.openFilesMenuTitle),
                     selectedMenuID: selectedMenuID,
                     accessibilityID: "button.open_file",
                     compactMenuFontSize: menuFontSize,
@@ -73,7 +75,7 @@ struct BottomMenuBarView: View {
                 )
                 BottomMenuTextButton(
                     itemID: .openVideo,
-                    title: AppUIStrings.openVideoMenuTitle,
+                    title: uiText(AppUIStrings.openVideoMenuTitle),
                     selectedMenuID: selectedMenuID,
                     accessibilityID: "button.open_video",
                     compactMenuFontSize: menuFontSize,
@@ -82,7 +84,7 @@ struct BottomMenuBarView: View {
                 )
                 BottomMenuTextButton(
                     itemID: .save,
-                    title: AppUIStrings.saveMenuTitle,
+                    title: uiText(AppUIStrings.saveMenuTitle),
                     selectedMenuID: selectedMenuID,
                     accessibilityID: "button.export_srt",
                     compactMenuFontSize: menuFontSize,
@@ -93,9 +95,10 @@ struct BottomMenuBarView: View {
             let rightMenu = HStack(spacing: menuSpacing) {
                 BottomMenuTextButton(
                     itemID: .voice,
-                    title: AppUIStrings.voiceMenuTitle,
+                    title: uiText(AppUIStrings.voiceMenuTitle),
                     isEnabled: isVoiceEnabled,
                     overrideColor: voiceIndicatorColor,
+                    showsPremiumBadge: !isPremiumActive,
                     selectedMenuID: selectedMenuID,
                     accessibilityID: "button.voice_input",
                     compactMenuFontSize: menuFontSize,
@@ -104,7 +107,7 @@ struct BottomMenuBarView: View {
                 )
                 BottomMenuTextButton(
                     itemID: .style,
-                    title: AppUIStrings.styleMenuTitle,
+                    title: uiText(AppUIStrings.styleMenuTitle),
                     selectedMenuID: selectedMenuID,
                     accessibilityID: "button.subtitle_style",
                     compactMenuFontSize: menuFontSize,
@@ -113,7 +116,7 @@ struct BottomMenuBarView: View {
                 )
                 BottomMenuTextButton(
                     itemID: .settings,
-                    title: AppUIStrings.settingsMenuTitle,
+                    title: uiText(AppUIStrings.settingsMenuTitle),
                     selectedMenuID: selectedMenuID,
                     accessibilityID: "button.settings",
                     compactMenuFontSize: menuFontSize,
@@ -122,7 +125,7 @@ struct BottomMenuBarView: View {
                 )
                 BottomMenuTextButton(
                     itemID: .help,
-                    title: AppUIStrings.helpMenuTitle,
+                    title: uiText(AppUIStrings.helpMenuTitle),
                     selectedMenuID: selectedMenuID,
                     accessibilityID: "button.help",
                     compactMenuFontSize: menuFontSize,
@@ -131,7 +134,7 @@ struct BottomMenuBarView: View {
                 )
                 BottomMenuTextButton(
                     itemID: .exit,
-                    title: AppUIStrings.exitMenuTitle,
+                    title: uiText(AppUIStrings.exitMenuTitle),
                     selectedMenuID: selectedMenuID,
                     accessibilityID: "button.exit",
                     compactMenuFontSize: menuFontSize,
@@ -223,6 +226,10 @@ struct BottomMenuBarView: View {
             voiceBlinkTimer = nil
             voiceBlinkActive = false
         }
+    }
+
+    private func uiText(_ source: String) -> String {
+        appUILocalization.text(source)
     }
 
     private var voiceIndicatorColor: Color? {
@@ -385,6 +392,7 @@ private struct BottomMenuTextButton: View {
     let title: String
     var isEnabled = true
     var overrideColor: Color? = nil
+    var showsPremiumBadge = false
     var selectedMenuID: BottomMenuItemID?
     let accessibilityID: String
     var compactMenuFontSize: CGFloat = 16
@@ -403,6 +411,12 @@ private struct BottomMenuTextButton: View {
                 .minimumScaleFactor(0.78)
                 .frame(minWidth: 44, minHeight: minHeight)
                 .contentShape(Rectangle())
+                .overlay(alignment: .topLeading) {
+                    if showsPremiumBadge {
+                        PremiumCrownBadgeView(compact: true)
+                            .offset(x: -3, y: -2)
+                    }
+                }
         }
         .buttonStyle(BottomMenuTextButtonStyle(isEnabled: isEnabled, isSelected: isSelected))
         .environment(\.bottomMenuOverrideColor, overrideColor)
@@ -411,6 +425,45 @@ private struct BottomMenuTextButton: View {
         .accessibilityLabel(title)
         .accessibilityIdentifier(accessibilityID)
         .accessibilityValue(isSelected ? "selected" : "normal")
+    }
+}
+
+struct PremiumCrownBadgeView: View {
+    var compact = false
+
+    private var size: CGFloat {
+        compact ? 14 : 17
+    }
+
+    private var iconSize: CGFloat {
+        compact ? 7 : 9
+    }
+
+    var body: some View {
+        ZStack {
+            Circle()
+                .fill(
+                    LinearGradient(
+                        colors: [
+                            Color(red: 1.0, green: 0.93, blue: 0.46),
+                            Color(red: 0.96, green: 0.74, blue: 0.14)
+                        ],
+                        startPoint: .topLeading,
+                        endPoint: .bottomTrailing
+                    )
+                )
+            Image(systemName: "crown.fill")
+                .font(.system(size: iconSize, weight: .bold))
+                .foregroundStyle(Color(red: 0.42, green: 0.24, blue: 0.02))
+                .offset(y: compact ? 0.2 : 0.4)
+        }
+        .frame(width: size, height: size)
+        .overlay(
+            Circle()
+                .stroke(Color.white.opacity(0.5), lineWidth: 0.7)
+        )
+        .shadow(color: Color.black.opacity(0.28), radius: 2, y: 1)
+        .accessibilityHidden(true)
     }
 }
 
@@ -620,6 +673,7 @@ struct ExportAdGatePlaceholderView: View {
     let onSave: () -> Void
     let onSaveAs: () -> Void
     let onCancel: () -> Void
+    @Environment(\.appUILocalization) private var appUILocalization
 
     var body: some View {
         ZStack {
@@ -636,10 +690,10 @@ struct ExportAdGatePlaceholderView: View {
                         .frame(width: 34, height: 34)
 
                     VStack(alignment: .leading, spacing: 3) {
-                        Text(AppUIStrings.exportAdGateTitle)
+                        Text(uiText(AppUIStrings.exportAdGateTitle))
                             .font(.system(size: 18, weight: .bold))
                             .foregroundStyle(Color.white)
-                        Text(AppUIStrings.exportAdGateDetail)
+                        Text(uiText(AppUIStrings.exportAdGateDetail))
                             .font(.system(size: 12, weight: .medium))
                             .foregroundStyle(Color.white.opacity(0.68))
                             .fixedSize(horizontal: false, vertical: true)
@@ -650,19 +704,19 @@ struct ExportAdGatePlaceholderView: View {
 
                 VStack(alignment: .leading, spacing: 8) {
                     gateInfoRow(
-                        AppUIStrings.exportAdGateChangedSubtitleCountTitle,
+                        uiText(AppUIStrings.exportAdGateChangedSubtitleCountTitle),
                         value: "\(presentation.changedSubtitleCount)"
                     )
                     gateInfoRow(
-                        AppUIStrings.exportAdGateTextChangeCountTitle,
+                        uiText(AppUIStrings.exportAdGateTextChangeCountTitle),
                         value: "\(presentation.textChangeCount)"
                     )
                     gateInfoRow(
-                        AppUIStrings.exportAdGateTimingChangeCountTitle,
+                        uiText(AppUIStrings.exportAdGateTimingChangeCountTitle),
                         value: "\(presentation.timingChangeCount)"
                     )
-                    gateInfoRow(AppUIStrings.exportAdGateCurrentFileTitle, value: presentation.currentFilename)
-                    gateInfoRow(AppUIStrings.exportAdGateSaveAsFileTitle, value: presentation.saveAsFilename)
+                    gateInfoRow(uiText(AppUIStrings.exportAdGateCurrentFileTitle), value: presentation.currentFilename)
+                    gateInfoRow(uiText(AppUIStrings.exportAdGateSaveAsFileTitle), value: presentation.saveAsFilename)
                 }
                 .padding(12)
                 .background(Color.white.opacity(0.045))
@@ -671,7 +725,7 @@ struct ExportAdGatePlaceholderView: View {
                 HStack(spacing: 10) {
                     Spacer(minLength: 0)
 
-                    Button(AppUIStrings.exportAdGateSaveAsTitle, action: onSaveAs)
+                    Button(uiText(AppUIStrings.exportAdGateSaveAsTitle), action: onSaveAs)
                         .buttonStyle(.plain)
                         .font(.system(size: 15, weight: .bold))
                         .foregroundStyle(Color.white.opacity(0.9))
@@ -680,7 +734,7 @@ struct ExportAdGatePlaceholderView: View {
                         .overlay(Rectangle().stroke(Color.cyan.opacity(0.54), lineWidth: 1))
                         .accessibilityIdentifier("button.ad.export_gate.save_as")
 
-                    Button(AppUIStrings.exportAdGateSaveTitle, action: onSave)
+                    Button(uiText(AppUIStrings.exportAdGateSaveTitle), action: onSave)
                         .buttonStyle(.plain)
                         .font(.system(size: 15, weight: .bold))
                         .foregroundStyle(Color.black)
@@ -698,7 +752,7 @@ struct ExportAdGatePlaceholderView: View {
             .padding(.horizontal, 22)
         }
         .accessibilityElement(children: .contain)
-        .accessibilityLabel(AppUIStrings.exportAdGateTitle)
+        .accessibilityLabel(uiText(AppUIStrings.exportAdGateTitle))
         .accessibilityValue(presentation.accessibilityValue)
         .accessibilityIdentifier("panel.ad.export_gate")
     }
@@ -717,11 +771,16 @@ struct ExportAdGatePlaceholderView: View {
                 .minimumScaleFactor(0.68)
         }
     }
+
+    private func uiText(_ source: String) -> String {
+        appUILocalization.text(source)
+    }
 }
 
 struct SubtitleImportRepairPopupView: View {
     let prompt: SubtitleImportRepairPromptState
     let onConfirm: () -> Void
+    @Environment(\.appUILocalization) private var appUILocalization
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
@@ -732,14 +791,10 @@ struct SubtitleImportRepairPopupView: View {
                     .frame(width: 32, height: 32)
 
                 VStack(alignment: .leading, spacing: 4) {
-                    Text(AppUIStrings.subtitleImportRepairTitle)
+                    Text(uiText(AppUIStrings.subtitleImportRepairTitle))
                         .font(.system(size: 18, weight: .bold))
                         .foregroundStyle(Color.white)
-                    Text(
-                        AppUIStrings.subtitleImportRepairDetail(
-                            overlapCount: prompt.overlappingSegmentCount
-                        )
-                    )
+                    Text(importRepairDetailText)
                     .font(.system(size: 12, weight: .medium))
                     .foregroundStyle(Color.white.opacity(0.68))
                     .fixedSize(horizontal: false, vertical: true)
@@ -748,7 +803,7 @@ struct SubtitleImportRepairPopupView: View {
 
             HStack {
                 Spacer(minLength: 0)
-                Button(AppUIStrings.subtitleImportRepairOKTitle, action: onConfirm)
+                Button(uiText(AppUIStrings.subtitleImportRepairOKTitle), action: onConfirm)
                     .buttonStyle(.plain)
                     .font(.system(size: 15, weight: .bold))
                     .foregroundStyle(Color.black)
@@ -764,9 +819,20 @@ struct SubtitleImportRepairPopupView: View {
         .overlay(Rectangle().stroke(Color.cyan.opacity(0.74), lineWidth: 1))
         .shadow(color: Color.black.opacity(0.52), radius: 30, x: 0, y: 18)
         .accessibilityElement(children: .contain)
-        .accessibilityLabel(AppUIStrings.subtitleImportRepairTitle)
+        .accessibilityLabel(uiText(AppUIStrings.subtitleImportRepairTitle))
         .accessibilityValue(prompt.accessibilityValue)
         .accessibilityIdentifier("popup.subtitle_import_repair")
+    }
+
+    private var importRepairDetailText: String {
+        appUILocalization.text(
+            AppUIStrings.subtitleImportRepairDetailTemplate,
+            replacements: ["{count}": "\(prompt.overlappingSegmentCount)"]
+        )
+    }
+
+    private func uiText(_ source: String) -> String {
+        appUILocalization.text(source)
     }
 }
 
@@ -774,6 +840,7 @@ struct SubtitleAutosaveRecoveryPopupView: View {
     let prompt: SubtitleAutosaveRecoveryPromptState
     let onRestore: () -> Void
     let onLater: () -> Void
+    @Environment(\.appUILocalization) private var appUILocalization
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
@@ -784,15 +851,10 @@ struct SubtitleAutosaveRecoveryPopupView: View {
                     .frame(width: 32, height: 32)
 
                 VStack(alignment: .leading, spacing: 4) {
-                    Text(AppUIStrings.subtitleAutosaveRecoveryTitle)
+                    Text(uiText(AppUIStrings.subtitleAutosaveRecoveryTitle))
                         .font(.system(size: 18, weight: .bold))
                         .foregroundStyle(Color.white)
-                    Text(
-                        AppUIStrings.subtitleAutosaveRecoveryDetail(
-                            sourceDisplayName: prompt.sourceDisplayName,
-                            savedAt: prompt.savedAtDisplayText
-                        )
-                    )
+                    Text(autosaveDetailText)
                     .font(.system(size: 12, weight: .medium))
                     .foregroundStyle(Color.white.opacity(0.68))
                     .fixedSize(horizontal: false, vertical: true)
@@ -801,19 +863,19 @@ struct SubtitleAutosaveRecoveryPopupView: View {
 
             VStack(alignment: .leading, spacing: 8) {
                 autosaveInfoRow(
-                    AppUIStrings.subtitleAutosaveRecoverySourceTitle,
+                    uiText(AppUIStrings.subtitleAutosaveRecoverySourceTitle),
                     value: prompt.sourceDisplayName
                 )
                 autosaveInfoRow(
-                    AppUIStrings.subtitleAutosaveRecoverySavedTitle,
+                    uiText(AppUIStrings.subtitleAutosaveRecoverySavedTitle),
                     value: prompt.savedAtDisplayText
                 )
                 autosaveInfoRow(
-                    AppUIStrings.subtitleAutosaveRecoverySubtitleCountTitle,
+                    uiText(AppUIStrings.subtitleAutosaveRecoverySubtitleCountTitle),
                     value: "\(prompt.subtitleCount)"
                 )
                 autosaveInfoRow(
-                    AppUIStrings.subtitleAutosaveRecoveryChangedCountTitle,
+                    uiText(AppUIStrings.subtitleAutosaveRecoveryChangedCountTitle),
                     value: "\(prompt.changedSegmentCount)"
                 )
             }
@@ -824,7 +886,7 @@ struct SubtitleAutosaveRecoveryPopupView: View {
             HStack(spacing: 10) {
                 Spacer(minLength: 0)
 
-                Button(AppUIStrings.subtitleAutosaveRecoveryLaterTitle, action: onLater)
+                Button(uiText(AppUIStrings.subtitleAutosaveRecoveryLaterTitle), action: onLater)
                     .buttonStyle(.plain)
                     .font(.system(size: 15, weight: .bold))
                     .foregroundStyle(Color.white.opacity(0.88))
@@ -833,7 +895,7 @@ struct SubtitleAutosaveRecoveryPopupView: View {
                     .overlay(Rectangle().stroke(Color.white.opacity(0.22), lineWidth: 1))
                     .accessibilityIdentifier("button.subtitle_autosave_recovery.later")
 
-                Button(AppUIStrings.subtitleAutosaveRecoveryRestoreTitle, action: onRestore)
+                Button(uiText(AppUIStrings.subtitleAutosaveRecoveryRestoreTitle), action: onRestore)
                     .buttonStyle(.plain)
                     .font(.system(size: 15, weight: .bold))
                     .foregroundStyle(Color.black)
@@ -849,9 +911,19 @@ struct SubtitleAutosaveRecoveryPopupView: View {
         .overlay(Rectangle().stroke(Color.cyan.opacity(0.74), lineWidth: 1))
         .shadow(color: Color.black.opacity(0.52), radius: 30, x: 0, y: 18)
         .accessibilityElement(children: .contain)
-        .accessibilityLabel(AppUIStrings.subtitleAutosaveRecoveryTitle)
+        .accessibilityLabel(uiText(AppUIStrings.subtitleAutosaveRecoveryTitle))
         .accessibilityValue(prompt.accessibilityValue)
         .accessibilityIdentifier("popup.subtitle_autosave_recovery")
+    }
+
+    private var autosaveDetailText: String {
+        appUILocalization.text(
+            AppUIStrings.subtitleAutosaveRecoveryDetailTemplate,
+            replacements: [
+                "{sourceDisplayName}": prompt.sourceDisplayName,
+                "{savedAt}": prompt.savedAtDisplayText
+            ]
+        )
     }
 
     private func autosaveInfoRow(_ title: String, value: String) -> some View {
@@ -868,6 +940,10 @@ struct SubtitleAutosaveRecoveryPopupView: View {
                 .minimumScaleFactor(0.72)
         }
     }
+
+    private func uiText(_ source: String) -> String {
+        appUILocalization.text(source)
+    }
 }
 
 struct VoiceInputBoundaryPanelView: View {
@@ -878,6 +954,7 @@ struct VoiceInputBoundaryPanelView: View {
     let onStartLiveVAD: () -> Void
     let onStartScriptAuthoring: () -> Void
     let onCreateSegment: () -> Void
+    @Environment(\.appUILocalization) private var appUILocalization
 
     private var helperText: String {
         menuState.helperText
@@ -892,10 +969,10 @@ struct VoiceInputBoundaryPanelView: View {
                     .frame(width: 30, height: 30)
 
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(AppUIStrings.voiceSegmentPanelTitle)
+                    Text(uiText(AppUIStrings.voiceSegmentPanelTitle))
                         .font(.system(size: 16, weight: .bold))
                         .foregroundStyle(Color.white)
-                    Text(helperText)
+                    Text(uiText(helperText))
                         .font(.system(size: 11, weight: .medium))
                         .foregroundStyle(Color.white.opacity(0.70))
                         .fixedSize(horizontal: false, vertical: true)
@@ -914,18 +991,18 @@ struct VoiceInputBoundaryPanelView: View {
             if menuState.isVideoReady {
                 VStack(alignment: .leading, spacing: 7) {
                     voiceInfoRow(
-                        title: AppUIStrings.voiceSegmentCurrentTitle,
+                        title: uiText(AppUIStrings.voiceSegmentCurrentTitle),
                         value: draft.currentPositionText,
                         identifier: "label.voice_input.current"
                     )
                     if let startPositionText = draft.startPositionText {
                         voiceInfoRow(
-                            title: AppUIStrings.voiceSegmentStartTitle,
+                            title: uiText(AppUIStrings.voiceSegmentStartTitle),
                             value: startPositionText,
                             identifier: "label.voice_input.start"
                         )
                         voiceInfoRow(
-                            title: AppUIStrings.voiceSegmentDurationTitle,
+                            title: uiText(AppUIStrings.voiceSegmentDurationTitle),
                             value: draft.durationText,
                             identifier: "label.voice_input.duration"
                         )
@@ -938,7 +1015,7 @@ struct VoiceInputBoundaryPanelView: View {
 
             HStack(spacing: 10) {
                 if menuState.shouldShowOpenVideoAction {
-                    Button(AppUIStrings.voiceInputOpenVideoTitle, action: onOpenVideo)
+                    Button(uiText(AppUIStrings.voiceInputOpenVideoTitle), action: onOpenVideo)
                         .buttonStyle(.plain)
                         .font(.system(size: 15, weight: .bold))
                         .foregroundStyle(Color.black)
@@ -948,7 +1025,7 @@ struct VoiceInputBoundaryPanelView: View {
                         .accessibilityIdentifier("button.voice_input.open_video")
                 } else if draft.hasMarkedStart {
                     HStack(spacing: 10) {
-                        Button(AppUIStrings.voiceSegmentCreateTitle, action: onCreateSegment)
+                        Button(uiText(AppUIStrings.voiceSegmentCreateTitle), action: onCreateSegment)
                             .buttonStyle(.plain)
                             .font(.system(size: 15, weight: .bold))
                             .foregroundStyle(Color.black)
@@ -963,7 +1040,7 @@ struct VoiceInputBoundaryPanelView: View {
                     }
                 } else {
                     HStack(spacing: 10) {
-                        Button(AppUIStrings.voiceInputLiveVADQuickStartTitle, action: onStartLiveVAD)
+                        Button(uiText(AppUIStrings.voiceInputLiveVADQuickStartTitle), action: onStartLiveVAD)
                             .buttonStyle(.plain)
                             .font(.system(size: 14, weight: .semibold))
                             .foregroundStyle(Color.white.opacity(0.84))
@@ -974,7 +1051,7 @@ struct VoiceInputBoundaryPanelView: View {
                             .disabled(!menuState.canStartLiveVAD)
                             .accessibilityIdentifier("button.voice_input.live_vad")
 
-                        Button(AppUIStrings.voiceSegmentMarkStartTitle, action: onMarkStart)
+                        Button(uiText(AppUIStrings.voiceSegmentMarkStartTitle), action: onMarkStart)
                             .buttonStyle(.plain)
                             .font(.system(size: 15, weight: .bold))
                             .foregroundStyle(Color.black)
@@ -996,13 +1073,13 @@ struct VoiceInputBoundaryPanelView: View {
         .overlay(Rectangle().stroke(Color.cyan.opacity(0.74), lineWidth: 1))
         .shadow(color: Color.black.opacity(0.52), radius: 24, x: 0, y: 14)
         .accessibilityElement(children: .contain)
-        .accessibilityLabel(AppUIStrings.voiceSegmentPanelTitle)
+        .accessibilityLabel(uiText(AppUIStrings.voiceSegmentPanelTitle))
         .accessibilityValue(menuState.accessibilityValue)
         .accessibilityIdentifier("panel.voice_input_boundary")
     }
 
     private var scriptAuthoringButton: some View {
-        Button(AppUIStrings.voiceScriptAuthoringTitle, action: onStartScriptAuthoring)
+        Button(uiText(AppUIStrings.voiceScriptAuthoringTitle), action: onStartScriptAuthoring)
             .buttonStyle(.plain)
             .font(.system(size: 14, weight: .semibold))
             .foregroundStyle(Color.white.opacity(0.9))
@@ -1016,10 +1093,10 @@ struct VoiceInputBoundaryPanelView: View {
     private func voiceRouteRow(_ route: VoiceInputMenuState.Route) -> some View {
         HStack(alignment: .top, spacing: 10) {
             VStack(alignment: .leading, spacing: 3) {
-                Text(route.title)
+                Text(uiText(route.title))
                     .font(.system(size: 12, weight: .bold))
                     .foregroundStyle(Color.white)
-                Text(route.detail)
+                Text(uiText(route.detail))
                     .font(.system(size: 11, weight: .medium))
                     .foregroundStyle(Color.white.opacity(0.70))
                     .fixedSize(horizontal: false, vertical: true)
@@ -1061,11 +1138,11 @@ struct VoiceInputBoundaryPanelView: View {
     private func availabilityTitle(_ availability: VoiceInputMenuState.RouteAvailability) -> String {
         switch availability {
         case .ready:
-            return AppUIStrings.voiceRouteAvailabilityReadyTitle
+            return uiText(AppUIStrings.voiceRouteAvailabilityReadyTitle)
         case .next:
-            return AppUIStrings.voiceRouteAvailabilityNextTitle
+            return uiText(AppUIStrings.voiceRouteAvailabilityNextTitle)
         case .blocked:
-            return AppUIStrings.voiceRouteAvailabilityBlockedTitle
+            return uiText(AppUIStrings.voiceRouteAvailabilityBlockedTitle)
         }
     }
 
@@ -1079,12 +1156,17 @@ struct VoiceInputBoundaryPanelView: View {
             return Color.white.opacity(0.56)
         }
     }
+
+    private func uiText(_ source: String) -> String {
+        appUILocalization.text(source)
+    }
 }
 
 struct VoiceInputLiveVADPanelView: View {
     let session: VoiceInputLiveVADSessionState
     let onStartCapture: () -> Void
     let onStopCapture: () -> Void
+    @Environment(\.appUILocalization) private var appUILocalization
 
     private var helperText: String {
         if let failure = session.failure {
@@ -1108,15 +1190,15 @@ struct VoiceInputLiveVADPanelView: View {
     private var primaryButtonTitle: String {
         switch session.phase {
         case .ready:
-            return AppUIStrings.voiceInputLiveVADStartTitle
+            return uiText(AppUIStrings.voiceInputLiveVADStartTitle)
         case .requestingPermissions:
-            return AppUIStrings.voiceInputLiveVADStartTitle
+            return uiText(AppUIStrings.voiceInputLiveVADStartTitle)
         case .listening:
-            return AppUIStrings.voiceInputLiveVADStopTitle
+            return uiText(AppUIStrings.voiceInputLiveVADStopTitle)
         case .transcribing:
-            return AppUIStrings.voiceInputLiveVADStopTitle
+            return uiText(AppUIStrings.voiceInputLiveVADStopTitle)
         case .failed:
-            return AppUIStrings.voiceInputLiveVADRetryTitle
+            return uiText(AppUIStrings.voiceInputLiveVADStartTitle)
         }
     }
 
@@ -1149,10 +1231,10 @@ struct VoiceInputLiveVADPanelView: View {
                     .frame(width: 30, height: 30)
 
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(AppUIStrings.voiceInputLiveVADPanelTitle)
+                    Text(uiText(AppUIStrings.voiceInputLiveVADPanelTitle))
                         .font(.system(size: 16, weight: .bold))
                         .foregroundStyle(Color.white)
-                    Text(helperText)
+                    Text(uiText(helperText))
                         .font(.system(size: 11, weight: .medium))
                         .foregroundStyle(Color.white.opacity(0.70))
                         .fixedSize(horizontal: false, vertical: true)
@@ -1161,23 +1243,23 @@ struct VoiceInputLiveVADPanelView: View {
 
             VStack(alignment: .leading, spacing: 7) {
                 voiceInfoRow(
-                    title: AppUIStrings.voiceInputLiveVADDurationTitle,
+                    title: uiText(AppUIStrings.voiceInputLiveVADDurationTitle),
                     value: session.durationText,
                     identifier: "label.voice_input.live_vad_duration"
                 )
                 voiceInfoRow(
-                    title: AppUIStrings.voiceInputLiveVADDetectedTitle,
+                    title: uiText(AppUIStrings.voiceInputLiveVADDetectedTitle),
                     value: "\(session.detectedSegmentCount)",
                     identifier: "label.voice_input.live_vad_segment_count"
                 )
                 voiceInfoRow(
-                    title: AppUIStrings.voiceInputLiveVADDetectorTitle,
-                    value: session.detectorLabel,
+                    title: uiText(AppUIStrings.voiceInputLiveVADDetectorTitle),
+                    value: uiText(session.detectorLabel),
                     identifier: "label.voice_input.live_vad_detector"
                 )
                 if let sourceLabel = session.sourceLabel, !sourceLabel.isEmpty {
                     voiceInfoRow(
-                        title: AppUIStrings.voiceInputLiveVADSourceTitle,
+                        title: uiText(AppUIStrings.voiceInputLiveVADSourceTitle),
                         value: sourceLabel,
                         identifier: "label.voice_input.live_vad_source"
                     )
@@ -1211,7 +1293,7 @@ struct VoiceInputLiveVADPanelView: View {
         .overlay(Rectangle().stroke(Color.cyan.opacity(0.74), lineWidth: 1))
         .shadow(color: Color.black.opacity(0.52), radius: 24, x: 0, y: 14)
         .accessibilityElement(children: .contain)
-        .accessibilityLabel(AppUIStrings.voiceInputLiveVADPanelTitle)
+        .accessibilityLabel(uiText(AppUIStrings.voiceInputLiveVADPanelTitle))
         .accessibilityValue(session.phase.rawValue)
         .accessibilityIdentifier("panel.voice_input_live_vad")
     }
@@ -1232,6 +1314,10 @@ struct VoiceInputLiveVADPanelView: View {
         .accessibilityElement(children: .combine)
         .accessibilityIdentifier(identifier)
     }
+
+    private func uiText(_ source: String) -> String {
+        appUILocalization.text(source)
+    }
 }
 
 struct VoiceInputSpeechPanelView: View {
@@ -1244,6 +1330,7 @@ struct VoiceInputSpeechPanelView: View {
     let onStartListening: () -> Void
     let onConfirm: () -> Void
     var layoutStyle: LayoutStyle = .full
+    @Environment(\.appUILocalization) private var appUILocalization
 
     private var helperText: String {
         if let failure = session.failure {
@@ -1271,17 +1358,13 @@ struct VoiceInputSpeechPanelView: View {
             return session.transcript
         }
         if session.phase == .failed {
-            return session.placeholderText
+            return uiText(session.placeholderText)
         }
-        return AppUIStrings.voiceInputSpeechTranscriptPlaceholder
+        return uiText(AppUIStrings.voiceInputSpeechTranscriptPlaceholder)
     }
 
-    private var shouldShowRetryAndConfirmButtons: Bool {
+    private var shouldShowConfirmButton: Bool {
         session.phase == .review
-    }
-
-    private var shouldShowRetryOnlyButton: Bool {
-        session.phase == .failed
     }
 
     private var confirmEnabled: Bool {
@@ -1309,10 +1392,10 @@ struct VoiceInputSpeechPanelView: View {
                     .frame(width: 30, height: 30)
 
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(AppUIStrings.voiceInputSpeechPanelTitle)
+                    Text(uiText(AppUIStrings.voiceInputSpeechPanelTitle))
                         .font(.system(size: 16, weight: .bold))
                         .foregroundStyle(Color.white)
-                    Text(helperText)
+                    Text(uiText(helperText))
                         .font(.system(size: 11, weight: .medium))
                         .foregroundStyle(Color.white.opacity(0.70))
                         .fixedSize(horizontal: false, vertical: true)
@@ -1321,12 +1404,12 @@ struct VoiceInputSpeechPanelView: View {
 
             VStack(alignment: .leading, spacing: 7) {
                 voiceInfoRow(
-                    title: AppUIStrings.voiceInputSpeechSegmentTitle,
+                    title: uiText(AppUIStrings.voiceInputSpeechSegmentTitle),
                     value: session.segmentRangeText,
                     identifier: "label.voice_input.segment"
                 )
                 voiceInfoRow(
-                    title: AppUIStrings.voiceInputSpeechDurationTitle,
+                    title: uiText(AppUIStrings.voiceInputSpeechDurationTitle),
                     value: session.durationText,
                     identifier: "label.voice_input.speech_duration"
                 )
@@ -1347,7 +1430,7 @@ struct VoiceInputSpeechPanelView: View {
             .overlay(Rectangle().stroke(Color.white.opacity(0.12), lineWidth: 1))
 
             VStack(alignment: .leading, spacing: 6) {
-                Text(AppUIStrings.voiceInputSpeechTranscriptTitle)
+                Text(uiText(AppUIStrings.voiceInputSpeechTranscriptTitle))
                     .font(.system(size: 10, weight: .semibold, design: .monospaced))
                     .foregroundStyle(Color.cyan.opacity(0.78))
 
@@ -1364,18 +1447,8 @@ struct VoiceInputSpeechPanelView: View {
 
             HStack(spacing: 10) {
                 Spacer(minLength: 0)
-                if shouldShowRetryAndConfirmButtons {
-                    Button(AppUIStrings.voiceInputSpeechRetryTitle, action: onStartListening)
-                        .buttonStyle(.plain)
-                        .font(.system(size: 15, weight: .bold))
-                        .foregroundStyle(Color.white.opacity(0.94))
-                        .frame(height: 40)
-                        .padding(.horizontal, 18)
-                        .background(Color.white.opacity(0.08))
-                        .overlay(Rectangle().stroke(Color.white.opacity(0.16), lineWidth: 1))
-                        .accessibilityIdentifier("button.voice_input.retry")
-
-                    Button(AppUIStrings.voiceInputSpeechOKTitle, action: onConfirm)
+                if shouldShowConfirmButton {
+                    Button(uiText(AppUIStrings.voiceInputSpeechOKTitle), action: onConfirm)
                         .buttonStyle(.plain)
                         .font(.system(size: 15, weight: .bold))
                         .foregroundStyle(Color.black)
@@ -1385,16 +1458,6 @@ struct VoiceInputSpeechPanelView: View {
                         .opacity(confirmEnabled ? 1 : 0.42)
                         .disabled(!confirmEnabled)
                         .accessibilityIdentifier("button.voice_input.confirm_speech")
-                } else if shouldShowRetryOnlyButton {
-                    Button(AppUIStrings.voiceInputSpeechRetryTitle, action: onStartListening)
-                        .buttonStyle(.plain)
-                        .font(.system(size: 15, weight: .bold))
-                        .foregroundStyle(Color.white.opacity(0.94))
-                        .frame(height: 40)
-                        .padding(.horizontal, 18)
-                        .background(Color.white.opacity(0.08))
-                        .overlay(Rectangle().stroke(Color.white.opacity(0.16), lineWidth: 1))
-                        .accessibilityIdentifier("button.voice_input.retry")
                 }
             }
         }
@@ -1404,7 +1467,7 @@ struct VoiceInputSpeechPanelView: View {
         .overlay(Rectangle().stroke(Color.cyan.opacity(0.74), lineWidth: 1))
         .shadow(color: Color.black.opacity(0.52), radius: 24, x: 0, y: 14)
         .accessibilityElement(children: .contain)
-        .accessibilityLabel(AppUIStrings.voiceInputSpeechPanelTitle)
+        .accessibilityLabel(uiText(AppUIStrings.voiceInputSpeechPanelTitle))
         .accessibilityValue(session.phase.rawValue)
         .accessibilityIdentifier("panel.voice_input_speech")
     }
@@ -1418,12 +1481,12 @@ struct VoiceInputSpeechPanelView: View {
                     .frame(width: 18, height: 18)
 
                 VStack(alignment: .leading, spacing: 1) {
-                    Text(AppUIStrings.voiceInputSpeechPanelTitle)
+                    Text(uiText(AppUIStrings.voiceInputSpeechPanelTitle))
                         .font(.system(size: 12, weight: .bold))
                         .foregroundStyle(Color.white)
                         .lineLimit(1)
 
-                    Text(helperText)
+                    Text(uiText(helperText))
                         .font(.system(size: 9, weight: .medium))
                         .foregroundStyle(Color.white.opacity(0.72))
                         .lineLimit(2)
@@ -1433,17 +1496,17 @@ struct VoiceInputSpeechPanelView: View {
 
             HStack(spacing: 4) {
                 compactVoiceInfoPill(
-                    title: AppUIStrings.voiceInputSpeechSegmentTitle,
+                    title: uiText(AppUIStrings.voiceInputSpeechSegmentTitle),
                     value: session.segmentRangeText
                 )
                 compactVoiceInfoPill(
-                    title: AppUIStrings.voiceInputSpeechDurationTitle,
+                    title: uiText(AppUIStrings.voiceInputSpeechDurationTitle),
                     value: session.durationText
                 )
             }
 
             VStack(alignment: .leading, spacing: 3) {
-                Text(AppUIStrings.voiceInputSpeechTranscriptTitle)
+                Text(uiText(AppUIStrings.voiceInputSpeechTranscriptTitle))
                     .font(.system(size: 8, weight: .semibold, design: .monospaced))
                     .foregroundStyle(Color.cyan.opacity(0.78))
                 Text(transcriptText)
@@ -1458,18 +1521,9 @@ struct VoiceInputSpeechPanelView: View {
 
             Spacer(minLength: 0)
 
-            if shouldShowRetryAndConfirmButtons {
+            if shouldShowConfirmButton {
                 HStack(spacing: 6) {
-                    Button(AppUIStrings.voiceInputSpeechRetryTitle, action: onStartListening)
-                        .buttonStyle(.plain)
-                        .font(.system(size: 12, weight: .bold))
-                        .foregroundStyle(Color.white.opacity(0.94))
-                        .frame(maxWidth: .infinity, minHeight: 28)
-                        .background(Color.white.opacity(0.08))
-                        .overlay(Rectangle().stroke(Color.white.opacity(0.16), lineWidth: 1))
-                        .accessibilityIdentifier("button.voice_input.retry")
-
-                    Button(AppUIStrings.voiceInputSpeechOKTitle, action: onConfirm)
+                    Button(uiText(AppUIStrings.voiceInputSpeechOKTitle), action: onConfirm)
                         .buttonStyle(.plain)
                         .font(.system(size: 12, weight: .bold))
                         .foregroundStyle(Color.black)
@@ -1479,15 +1533,6 @@ struct VoiceInputSpeechPanelView: View {
                         .disabled(!confirmEnabled)
                         .accessibilityIdentifier("button.voice_input.confirm_speech")
                 }
-            } else if shouldShowRetryOnlyButton {
-                Button(AppUIStrings.voiceInputSpeechRetryTitle, action: onStartListening)
-                    .buttonStyle(.plain)
-                    .font(.system(size: 12, weight: .bold))
-                    .foregroundStyle(Color.white.opacity(0.94))
-                    .frame(maxWidth: .infinity, minHeight: 28)
-                    .background(Color.white.opacity(0.08))
-                    .overlay(Rectangle().stroke(Color.white.opacity(0.16), lineWidth: 1))
-                    .accessibilityIdentifier("button.voice_input.retry")
             }
         }
         .padding(.horizontal, 8)
@@ -1498,7 +1543,7 @@ struct VoiceInputSpeechPanelView: View {
         .overlay(Rectangle().stroke(Color.cyan.opacity(0.74), lineWidth: 1))
         .clipped()
         .accessibilityElement(children: .contain)
-        .accessibilityLabel(AppUIStrings.voiceInputSpeechPanelTitle)
+        .accessibilityLabel(uiText(AppUIStrings.voiceInputSpeechPanelTitle))
         .accessibilityValue(session.phase.rawValue)
         .accessibilityIdentifier("panel.voice_input_speech")
     }
@@ -1537,6 +1582,10 @@ struct VoiceInputSpeechPanelView: View {
         .padding(.vertical, 5)
         .background(Color.white.opacity(0.045))
         .overlay(Rectangle().stroke(Color.white.opacity(0.12), lineWidth: 1))
+    }
+
+    private func uiText(_ source: String) -> String {
+        appUILocalization.text(source)
     }
 }
 

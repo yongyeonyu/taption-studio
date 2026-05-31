@@ -95,7 +95,7 @@ struct SubtitleSegmentSelectionActionState: Identifiable, Equatable, Sendable {
     }
 
     var orderedDeleteSegmentIDs: [UUID] {
-        selectedSegmentIDs.filter { $0 != anchorSegmentID }
+        selectedSegmentIDs
     }
 
     static func resolve(

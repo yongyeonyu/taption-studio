@@ -3,9 +3,9 @@ import Testing
 
 struct SpeakerPresentationTests {
     @Test func defaultSpeakerSlotsMatchDesktopPalette() {
-        #expect(SpeakerPresentation.slots.map(\.id) == ["00", "01", "02"])
-        #expect(SpeakerPresentation.slots.map(\.name) == ["Speaker 1", "Speaker 2", "Speaker 3"])
-        #expect(SpeakerPresentation.slots.map(\.colorHex) == ["#579DFF", "#75C76B", "#FF9F2F"])
+        #expect(SpeakerPresentation.slots.map(\.id) == ["00", "01", "02", "03"])
+        #expect(SpeakerPresentation.slots.map(\.name) == ["Speaker 1", "Speaker 2", "Speaker 3", "Speaker 4"])
+        #expect(SpeakerPresentation.slots.map(\.colorHex) == ["#579DFF", "#75C76B", "#FF9F2F", "#D682FF"])
     }
 
     @Test func normalizesDesktopSpeakerLabels() {

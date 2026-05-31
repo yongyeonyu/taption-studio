@@ -1,6 +1,7 @@
 import Testing
 @testable import iPadSubtitleEditor
 
+@MainActor
 struct SubtitleStyleSettingsTests {
     @Test func defaultMatchesOwnerStyleBaseline() {
         let style = SubtitleStyleSettings.desktopDefault
@@ -30,6 +31,9 @@ struct SubtitleStyleSettingsTests {
         #expect(style.speakerS1Image == "")
         #expect(style.speakerS2Image == "")
         #expect(style.speakerS3Image == "")
+        #expect(style.speakerS1AvatarCropMode == .circle)
+        #expect(style.speakerS2AvatarCropMode == .circle)
+        #expect(style.speakerS3AvatarCropMode == .circle)
     }
 
     @Test func normalizedClampsTouchPanelValuesAndColors() {
@@ -58,7 +62,10 @@ struct SubtitleStyleSettingsTests {
             speakerS3Prefix: "  [S3]  ",
             speakerS1Image: "  person.fill  ",
             speakerS2Image: "  mic.fill  ",
-            speakerS3Image: "  star.fill  "
+            speakerS3Image: "  star.fill  ",
+            speakerS1AvatarCropMode: .original,
+            speakerS2AvatarCropMode: .circle,
+            speakerS3AvatarCropMode: .original
         ).normalized
 
         #expect(style.fontFamily == "Apple SD Gothic Neo")
@@ -83,6 +90,9 @@ struct SubtitleStyleSettingsTests {
         #expect(style.speakerS1Image == "person.fill")
         #expect(style.speakerS2Image == "mic.fill")
         #expect(style.speakerS3Image == "star.fill")
+        #expect(style.speakerS1AvatarCropMode == .original)
+        #expect(style.speakerS2AvatarCropMode == .circle)
+        #expect(style.speakerS3AvatarCropMode == .original)
     }
 
     @Test func fontCatalogKeepsDesktopDefaultAndFallsBackForUnknownFonts() {
@@ -90,5 +100,43 @@ struct SubtitleStyleSettingsTests {
         #expect(SubtitleStyleFontCatalog.normalizedFamily("System") == "System")
         #expect(SubtitleStyleFontCatalog.normalizedFamily(" Missing Font ") == "Apple SD Gothic Neo")
         #expect(SubtitleStyleSettings(fontFamily: "Avenir Next").normalized.fontFamily == "Avenir Next")
+    }
+
+    @Test func codableRoundTripPreservesSpeakerAvatarFields() throws {
+        let original = SubtitleStyleSettings(
+            fontFamily: "Avenir Next",
+            fontSize: 44,
+            alignment: .left,
+            lineSpacing: 12,
+            verticalOffset: -8,
+            isBold: false,
+            textColorHex: "#00B7FF",
+            borderColorHex: "#222222",
+            borderWidth: 2,
+            isShadowEnabled: true,
+            shadowColorHex: "#123456",
+            shadowOffsetX: 4,
+            shadowOffsetY: 5,
+            isBackgroundEnabled: true,
+            backgroundColorHex: "#101010",
+            backgroundOpacityPercent: 66,
+            backgroundCornerRadius: 14,
+            backgroundMargin: 11,
+            backgroundWidth: 120,
+            speakerS1Prefix: "[A]",
+            speakerS2Prefix: "[B]",
+            speakerS3Prefix: "[C]",
+            speakerS1Image: SpeakerAvatarCatalog.assetToken(for: "speaker-a"),
+            speakerS2Image: "mic.fill",
+            speakerS3Image: "person.fill",
+            speakerS1AvatarCropMode: .original,
+            speakerS2AvatarCropMode: .circle,
+            speakerS3AvatarCropMode: .original
+        )
+
+        let data = try JSONEncoder().encode(original)
+        let restored = try JSONDecoder().decode(SubtitleStyleSettings.self, from: data)
+
+        #expect(restored == original)
     }
 }

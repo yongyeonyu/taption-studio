@@ -75,7 +75,6 @@ struct AppUIStringsTests {
             AppUIStrings.voiceInputLiveVADSourceTitle,
             AppUIStrings.voiceInputLiveVADStartTitle,
             AppUIStrings.voiceInputLiveVADStopTitle,
-            AppUIStrings.voiceInputLiveVADRetryTitle,
             AppUIStrings.voiceInputLiveVADDetectorDefaultLabel,
             AppUIStrings.voiceInputLiveVADCancelledMessage,
             AppUIStrings.voiceInputLiveVADUnavailableMessage,
@@ -95,7 +94,6 @@ struct AppUIStringsTests {
             AppUIStrings.voiceInputSpeechStartListeningTitle,
             AppUIStrings.voiceInputSpeechStopTitle,
             AppUIStrings.voiceInputSpeechOKTitle,
-            AppUIStrings.voiceInputSpeechRetryTitle,
             AppUIStrings.voiceInputSpeechReviewDetail,
             AppUIStrings.voiceInputSpeechAppliedMessage,
             AppUIStrings.voiceInputSpeechCancelledMessage,
@@ -170,7 +168,9 @@ struct AppUIStringsTests {
             AppUIStrings.exportAdGateTimingChangeCountTitle,
             AppUIStrings.exportAdGateCurrentFileTitle,
             AppUIStrings.exportAdGateSaveAsFileTitle,
-            AppUIStrings.exportAdGateCurrentFileFallback
+            AppUIStrings.exportAdGateCurrentFileFallback,
+            AppUIStrings.subtitleStyleSpeakerAvatarImportFailed("permission denied"),
+            AppUIStrings.subtitleStyleSpeakerAvatarSaveFailed("disk full")
         ]
 
         for value in formattedSamples {
@@ -183,8 +183,8 @@ struct AppUIStringsTests {
             "Open File",
             "Open Video",
             "Open Project",
-            "Help",
-            "Exit"
+            "Help Guide",
+            "Close Editor"
         ])
 
         for value in AppUIStrings.homeMenuTitles {
@@ -234,11 +234,13 @@ struct AppUIStringsTests {
     }
 
     @Test func videoInfoStringsStayEnglishAndActionable() {
-        #expect(AppUIStrings.videoInfoTitle == "Video Info")
-        #expect(AppUIStrings.videoInfoFileSizeTitle == "Size")
-        #expect(AppUIStrings.videoInfoRecordedTitle == "Recorded")
-        #expect(AppUIStrings.videoInfoCameraTitle == "Camera")
-        #expect(AppUIStrings.videoInfoLocationTitle == "Location")
+        #expect(AppUIStrings.videoInfoTitle == "Video Information")
+        #expect(AppUIStrings.videoInfoFileSizeTitle == "File Size")
+        #expect(AppUIStrings.videoInfoRecordedTitle == "Recording Date")
+        #expect(AppUIStrings.videoInfoCameraTitle == "Camera Model")
+        #expect(AppUIStrings.videoInfoLocationTitle == "GPS Location")
+        #expect(AppUIStrings.videoInfoFPSTitle.contains("Frame Rate"))
+        #expect(AppUIStrings.videoInfoUnavailableValue == "Information not available")
     }
 
     @Test func autosaveRecoveryStringsStayEnglishAndActionable() {
@@ -259,14 +261,29 @@ struct AppUIStringsTests {
         #expect(AppUIStrings.settingsPanelTitle == "Settings")
         #expect(AppUIStrings.settingsInvertTrackpadDirectionTitle == "Invert Trackpad Direction")
         #expect(AppUIStrings.settingsWhiteModeTitle == "White Mode")
-        #expect(AppUIStrings.settingsTextSizeTitle == "Text Size")
-        #expect(AppUIStrings.settingsRecordingQualityTitle == "Recording Quality")
-        #expect(AppUIStrings.settingsRecordingFormatTitle == "Recording Format")
-        #expect(AppUIStrings.settingsDiamondHandlePositionTitle == "Diamond Handle Position")
+        #expect(AppUIStrings.settingsTextSizeTitle == "Editing Screen Text Size")
+        #expect(AppUIStrings.settingsRecordingQualityTitle == "Voice Recording Quality")
+        #expect(AppUIStrings.settingsRecordingFormatTitle == "Voice Recording Format")
+        #expect(AppUIStrings.settingsWaveformFloorTitle == "Waveform Floor")
+        #expect(AppUIStrings.settingsWaveformHeightTitle == "Waveform Height")
+        #expect(AppUIStrings.settingsWaveformResolutionTitle == "Waveform Resolution")
+        #expect(AppUIStrings.settingsDiamondHandlePositionTitle == "Timeline Diamond Handle Position")
         #expect(AppUIStrings.settingsDiamondHandlePositionAboveTitle == "Above")
         #expect(AppUIStrings.settingsDiamondHandlePositionBelowTitle == "Below")
+        #expect(AppUIStrings.settingsDiamondHandlePositionBothTitle == "Both")
+        #expect(AppUIStrings.settingsVoiceInputLanguageTitle == "Speech Recognition Language")
+        #expect(AppUIStrings.settingsVoiceInputLanguageDevicePrefix == "Device Language")
         #expect(AppUIStrings.settingsSilenceRemovalThresholdTitle == "Silence Removal")
         #expect(AppUIStrings.settingsAppliedMessage == "Settings updated.")
+    }
+
+    @Test func captionExportPresetStringsStayEnglishAndActionable() {
+        #expect(AppUIStrings.subtitleVideoExportPresetHDTitle == "[HD] 1280")
+        #expect(AppUIStrings.subtitleVideoExportPresetFHDTitle == "[FHD] 1920")
+        #expect(AppUIStrings.subtitleVideoExportPresetUHDTitle == "[UHD] 3840")
+        #expect(AppUIStrings.subtitleVideoExportAutoWidthDetail.contains("FHD require Premium"))
+        #expect(AppUIStrings.videoWithSubtitlesExportButtonTitle == "Export Video with Subtitles")
+        #expect(AppUIStrings.videoWithSubtitlesExportCompletedMessage("clip.mp4").contains("clip.mp4"))
     }
 
     @Test func voiceBoundaryStringsStayEnglishAndActionable() {
@@ -290,17 +307,28 @@ struct AppUIStringsTests {
         #expect(AppUIStrings.voiceInputLiveVADPanelTitle == "Voice Capture")
         #expect(AppUIStrings.voiceInputLiveVADStartTitle == "Start")
         #expect(AppUIStrings.voiceInputLiveVADStopTitle == "Stop")
-        #expect(AppUIStrings.voiceInputLiveVADRetryTitle == "Retry")
         #expect(AppUIStrings.voiceInputLiveVADDetectorDefaultLabel == "WebRTC VAD (BSD)")
         #expect(AppUIStrings.voiceInputSpeechStartListeningTitle == "Start Listening")
         #expect(AppUIStrings.voiceInputSpeechStopTitle == "Stop")
         #expect(AppUIStrings.voiceInputSpeechOKTitle == "OK")
-        #expect(AppUIStrings.voiceInputSpeechRetryTitle == "Retry")
         #expect(AppUIStrings.voiceInputSpeechReviewDetail.contains("tap OK"))
         #expect(AppUIStrings.voiceInputSpeechReadyDetail.contains("special record"))
         #expect(AppUIStrings.voiceInputSpeechTranscriptPlaceholder.contains("special Record"))
+        #expect(!AppUIStrings.voiceInputSpeechReviewDetail.localizedCaseInsensitiveContains("retry"))
+        #expect(!AppUIStrings.voiceInputSpeechUnavailableMessage.localizedCaseInsensitiveContains("retry"))
         #expect(AppUIStrings.voiceInputVADSegmentsUnavailableMessage == "Voice subtitles unavailable.")
         #expect(AppUIStrings.voiceInputVADSegmentsAppliedMessage(2) == "2 voice subtitles added.")
+    }
+
+    @Test func translationSourceSetsCoverPopupAndWaveformSurface() {
+        #expect(AppUIStrings.menuAndSettingsTranslationSourceStrings.contains(AppUIStrings.settingsWaveformFloorTitle))
+        #expect(AppUIStrings.menuAndSettingsTranslationSourceStrings.contains(AppUIStrings.settingsWaveformResolutionTitle))
+        #expect(AppUIStrings.savePopupTranslationSourceStrings.contains(AppUIStrings.exportAdGateSaveAsTitle))
+        #expect(AppUIStrings.voicePopupTranslationSourceStrings.contains(AppUIStrings.voiceInputSpeechPanelTitle))
+        #expect(AppUIStrings.captionTranslationSourceStrings.contains(AppUIStrings.subtitleVideoExportPresetUHDTitle))
+        #expect(AppUIStrings.captionTranslationSourceStrings.contains(AppUIStrings.premiumFeatureSubtitleVideoExportTitle))
+        #expect(AppUIStrings.captionTranslationSourceStrings.contains(AppUIStrings.videoWithSubtitlesExportButtonTitle))
+        #expect(AppUIStrings.captionTranslationSourceStrings.contains(AppUIStrings.premiumFeatureVideoWithSubtitlesExportTitle))
     }
 
     private func isAscii(_ value: String) -> Bool {

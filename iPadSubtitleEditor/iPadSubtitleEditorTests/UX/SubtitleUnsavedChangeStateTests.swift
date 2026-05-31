@@ -86,7 +86,11 @@ struct SubtitleUnsavedChangeStateTests {
 
         let changed = baseline.changes(in: [first.updatingSpeaker("01")])
 
-        #expect(changed.isEmpty)
+        #expect(!changed.hasTimingChange(for: first.id))
+        #expect(!changed.hasTimingHighlight(for: first.id))
+        #expect(!changed.hasTextChange(for: first.id))
+        #expect(changed.hasMetadataChange(for: first.id))
+        #expect(!changed.isEmpty)
     }
 
     @Test func tinyTimingNoiseInsideToleranceDoesNotCreateMarker() {

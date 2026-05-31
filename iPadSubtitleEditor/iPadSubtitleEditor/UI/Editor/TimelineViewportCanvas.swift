@@ -124,6 +124,7 @@ struct TimelineViewportCanvas<Content: View>: View {
     let allowsPan: Bool
     let allowsPinch: Bool
     let showsPlayheadMarker: Bool
+    let showsPlayheadLine: Bool
     let playheadLineEndY: CGFloat?
     let playheadVisualState: PlayheadVisualState
     let scrubGesturePriority: TimelineViewportScrubPriority
@@ -147,6 +148,7 @@ struct TimelineViewportCanvas<Content: View>: View {
         allowsPan: Bool = true,
         allowsPinch: Bool = true,
         showsPlayheadMarker: Bool = true,
+        showsPlayheadLine: Bool = true,
         playheadLineEndY: CGFloat? = nil,
         playheadVisualState: PlayheadVisualState = .normal,
         scrubGesturePriority: TimelineViewportScrubPriority = .simultaneous,
@@ -167,6 +169,7 @@ struct TimelineViewportCanvas<Content: View>: View {
         self.allowsPan = allowsPan
         self.allowsPinch = allowsPinch
         self.showsPlayheadMarker = showsPlayheadMarker
+        self.showsPlayheadLine = showsPlayheadLine
         self.playheadLineEndY = playheadLineEndY
         self.playheadVisualState = playheadVisualState
         self.scrubGesturePriority = scrubGesturePriority
@@ -200,6 +203,7 @@ struct TimelineViewportCanvas<Content: View>: View {
                         xPosition: layout.playheadScreenX,
                         circleY: circleY,
                         showsMarker: showsPlayheadMarker,
+                        showsLine: showsPlayheadLine,
                         lineEndY: playheadLineEndY,
                         visualState: isPlayheadScrubbing ? .moving : playheadVisualState
                     )
@@ -476,6 +480,7 @@ private struct TimelineViewportPlayheadView: View {
     let xPosition: CGFloat
     let circleY: CGFloat
     let showsMarker: Bool
+    let showsLine: Bool
     let lineEndY: CGFloat?
     let visualState: PlayheadVisualState
 
@@ -492,17 +497,23 @@ private struct TimelineViewportPlayheadView: View {
                 CGFloat(PlayheadVisualState.playheadHandleWidth),
                 resolvedLineHeight - handleTopY
             )
-            let handleWidth = CGFloat(PlayheadVisualState.playheadHandleWidth) * 0.95
+            let handleWidth = CGFloat(PlayheadVisualState.playheadHandleWidth * PlayheadVisualState.waveformHandleVisibleWidthScale)
             let handleCornerRadius = handleWidth / 2
-            let resolvedHandleHeight = isWaveformPlayhead ? handleHeight * 0.90 : handleHeight
-            let resolvedHandleTopY = isWaveformPlayhead ? handleTopY + handleHeight * 0.05 : handleTopY
+            let resolvedHandleHeight = isWaveformPlayhead
+                ? handleHeight * CGFloat(PlayheadVisualState.waveformHandleVisibleHeightScale)
+                : handleHeight
+            let resolvedHandleTopY = isWaveformPlayhead
+                ? handleTopY + (handleHeight - resolvedHandleHeight) / 2
+                : handleTopY
 
             ZStack(alignment: .topLeading) {
-                Rectangle()
-                    .fill(accent.opacity(0.72))
-                    .frame(width: 1, height: resolvedLineHeight)
-                    // Clamp before rendering so the playhead never escapes the active screen bounds.
-                    .position(x: clampedXPosition, y: resolvedLineHeight / 2)
+                if showsLine {
+                    Rectangle()
+                        .fill(accent.opacity(0.72))
+                        .frame(width: 1, height: resolvedLineHeight)
+                        // Clamp before rendering so the playhead never escapes the active screen bounds.
+                        .position(x: clampedXPosition, y: resolvedLineHeight / 2)
+                }
                 if showsMarker {
                     RoundedRectangle(
                         cornerRadius: handleCornerRadius,

@@ -25,7 +25,7 @@ struct EditorCanvasView: View {
     let voiceScriptState: VoiceScriptAuthoringState
     let onSelectSubtitle: (UUID) -> Void
     let onSelectSubtitleWithPlayhead: (UUID, Int?) -> Void
-    let onAssignNextSpeaker: (UUID) -> Void
+    let onAssignNextSpeaker: (UUID, Int?, Int?) -> Void
     let onEditSubtitleText: (UUID, String) -> Void
     let onEditSubtitleTiming: (UUID, String, String) -> Void
     let onAddSubtitleRow: () -> Void
@@ -75,11 +75,16 @@ struct EditorCanvasView: View {
     let waveformLoadState: WaveformLoadState
     let subtitleStyleSettings: SubtitleStyleSettings
     let isPremiumActive: Bool
+    let premiumProductPresentation: RemoveAdsProductPresentation
+    let isPremiumPurchaseInProgress: Bool
+    let isPremiumRestoreInProgress: Bool
     let onPurchasePremium: () -> Void
     let onRestorePremium: () -> Void
     let editorInterfaceSettings: EditorInterfaceSettings
     let isAdPrivacyOptionsRequired: Bool
     let isVideoLoaded: Bool
+    let isSubtitleVideoExportInProgress: Bool
+    let subtitleVideoExportOperation: SubtitleVideoExportProgressOperation?
     let isPlaying: Bool
     let isSelectedSubtitleLoopPlaybackActive: Bool
     let activeSubtitleText: String
@@ -109,6 +114,8 @@ struct EditorCanvasView: View {
     let onConfirmSubtitleImportRepair: () -> Void
     let onCancelSubtitleImportRepair: () -> Void
     let onApplySubtitleStyle: (SubtitleStyleSettings) -> Void
+    let onExportSubtitleVideo: (SubtitleStyleSettings, SubtitleVideoExportWidthMode, Int?) -> Void
+    let onExportVideoWithSubtitles: (SubtitleStyleSettings) -> Void
     let onApplyEditorInterfaceSettings: (EditorInterfaceSettings) -> Void
     let onOpenAdPrivacyOptions: () -> Void
     let onHelp: () -> Void
@@ -120,6 +127,7 @@ struct EditorCanvasView: View {
     @State private var editingSubtitleEditorID: UUID?
     @State private var timelineSelectionFocusToken: String?
     @State private var timelineNavigationFocusFrame: Int?
+    @State private var subtitleEditorScrollFollowSource: SubtitleEditorScrollFollowSource = .none
     @State private var timelineZoomState = TimelineZoomState()
     @State private var timelineViewportState = TimelineViewportState()
     @State private var pendingSubtitleSplitDraft: SubtitleSplitDraftState?
@@ -131,10 +139,12 @@ struct EditorCanvasView: View {
     @State private var pendingSubtitleTimeEditDraft: SubtitleTimeEditDraftState?
     @State private var isSubtitleStylePopupPresented = false
     @State private var isEditorSettingsPopupPresented = false
+    @State private var premiumFeaturePrompt: PremiumFeature?
     @State private var isVoiceInputPanelPresented = false
     @State private var voiceInputBoundaryStartFrame: Int?
     @State private var isVideoInfoPopupPresented = false
     @State private var isPlayheadMovementVisualActive = false
+    @State private var isPlayheadSliceDragActive = false
     @State private var activeEditorLayoutPreference: EditorWidgetLayoutPreference?
     @State private var didRequestForcedSubtitleSplitPopup = false
     @State private var didRequestForcedSilencePlayheadAddPopup = false
@@ -411,9 +421,17 @@ struct EditorCanvasView: View {
               videoState.totalFrames > 0 else {
             return nil
         }
-        let bridgeTopY = waveformFrame.maxY - 1
-        let bridgeBottomY = subtitleSegmentsFrame.minY + 1
-        guard bridgeBottomY > bridgeTopY else { return nil }
+        let segmentBlockHeight = EditorTextScaleMetrics.timelineSegmentBlockHeight(for: editorInterfaceSettings)
+        let trackHeight = SubtitleSegmentsPanelLayoutMetrics.resolve(
+            for: subtitleSegmentsFrame.height,
+            trackHeightOverride: segmentBlockHeight + 6
+        ).trackHeight
+        guard let bridgeLayout = TimelinePlayheadBridgeLayout.resolve(
+            waveformFrame: waveformFrame,
+            subtitleSegmentsFrame: subtitleSegmentsFrame,
+            trackHeight: trackHeight,
+            segmentBlockHeight: segmentBlockHeight
+        ) else { return nil }
 
         let viewportLayout = TimelineViewportLayout.make(
             viewportWidth: max(1, waveformFrame.width),
@@ -425,8 +443,8 @@ struct EditorCanvasView: View {
         )
         return TimelinePlayheadBridge(
             xPosition: waveformFrame.minX + viewportLayout.playheadScreenX,
-            topY: bridgeTopY,
-            bottomY: bridgeBottomY
+            topY: bridgeLayout.topY,
+            bottomY: bridgeLayout.bottomY
         )
     }
 
@@ -490,8 +508,8 @@ struct EditorCanvasView: View {
             .frame(width: proxy.size.width, height: proxy.size.height, alignment: .top)
             .background(chromeStyle.appBackground)
             .animation(.easeOut(duration: 0.18), value: specs)
-                .overlay {
-                    if isEditorSettingsPopupPresented {
+            .overlay {
+                if isEditorSettingsPopupPresented {
                     EditorSettingsPopupView(
                         settings: editorInterfaceSettings,
                         showsAdPrivacyOptions: isAdPrivacyOptionsRequired,
@@ -509,10 +527,25 @@ struct EditorCanvasView: View {
                     SubtitleStylePopupView(
                         settings: subtitleStyleSettings,
                         isPremiumActive: isPremiumActive,
+                        currentVideoName: videoState.sourceName,
+                        currentVideoResolution: videoState.resolution,
+                        isSubtitleVideoExportInProgress: isSubtitleVideoExportInProgress,
+                        subtitleVideoExportOperation: subtitleVideoExportOperation,
                         onPurchase: onPurchasePremium,
                         onRestore: onRestorePremium,
                         onCancel: {
                             isSubtitleStylePopupPresented = false
+                        },
+                        onRequestPremiumFeature: { feature in
+                            presentPremiumFeaturePrompt(feature)
+                        },
+                        onExportSubtitleVideo: { settings, widthMode, customWidth in
+                            isSubtitleStylePopupPresented = false
+                            onExportSubtitleVideo(settings, widthMode, customWidth)
+                        },
+                        onExportVideoWithSubtitles: { settings in
+                            isSubtitleStylePopupPresented = false
+                            onExportVideoWithSubtitles(settings)
                         },
                         onApply: { settings in
                             onApplySubtitleStyle(settings)
@@ -520,63 +553,86 @@ struct EditorCanvasView: View {
                         }
                     )
                 }
-                    if let draft = pendingVideoFrameJumpDraft {
-                        VideoFrameJumpPopupView(
-                            draft: draft,
-                            onPreview: { frame in
-                                onPreviewFrameJump(frame)
-                            },
-                            onCancel: { originalFrame in
-                                onCancelPreviewedFrameJump(originalFrame)
-                                pendingVideoFrameJumpDraft = nil
-                            },
-                            onCommit: { frame in
-                                onSeekToFrame(frame)
-                                pendingVideoFrameJumpDraft = nil
-                            }
-                        )
-                    }
-                    if isVideoInfoPopupPresented {
-                        VideoInfoDetailPopupView(
-                            videoState: videoState,
-                            onDismiss: {
-                                isVideoInfoPopupPresented = false
-                            }
-                        )
-                    }
-                    if let draft = pendingSubtitleTimeEditDraft {
-                        ZStack {
-                            Color.black.opacity(0.58)
-                                .contentShape(Rectangle())
-                                .onTapGesture(perform: cancelSubtitleTimeEditPopup)
-
-                            SubtitleTimeEditPopupView(
-                                draft: draft,
-                                onApply: { startText, endText in
-                                    commitSubtitleTimeEdit(
-                                        segmentID: draft.segmentID,
-                                        startText: startText,
-                                        endText: endText
-                                    )
-                                }
-                            )
-                            .padding(.horizontal, 16)
-                            .padding(.vertical, 8)
+                if isSubtitleVideoExportInProgress {
+                    SubtitleVideoExportProgressPopupView(
+                        operation: subtitleVideoExportOperation ?? .subtitleOnly,
+                        outputFormat: editorInterfaceSettings.videoExportFormat
+                    )
+                }
+                if let draft = pendingVideoFrameJumpDraft {
+                    VideoFrameJumpPopupView(
+                        draft: draft,
+                        onPreview: { frame in
+                            onPreviewFrameJump(frame)
+                        },
+                        onCancel: { originalFrame in
+                            onCancelPreviewedFrameJump(originalFrame)
+                            pendingVideoFrameJumpDraft = nil
+                        },
+                        onCommit: { frame in
+                            onSeekToFrame(frame)
+                            pendingVideoFrameJumpDraft = nil
                         }
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    }
-                    if let exportGate = srtExportAdGatePresentation {
-                        ExportAdGatePlaceholderView(
-                            presentation: exportGate,
-                            onSave: onContinueSRTExportAdGate,
-                            onSaveAs: onContinueSRTSaveAsAdGate,
-                            onCancel: onCancelSRTExportAdGate
+                    )
+                }
+                if isVideoInfoPopupPresented {
+                    VideoInfoDetailPopupView(
+                        videoState: videoState,
+                        onDismiss: {
+                            isVideoInfoPopupPresented = false
+                        }
+                    )
+                }
+                if let premiumFeaturePrompt {
+                    PremiumFeaturePopupView(
+                        feature: premiumFeaturePrompt,
+                        product: premiumProductPresentation,
+                        isPurchasing: isPremiumPurchaseInProgress,
+                        isRestoring: isPremiumRestoreInProgress,
+                        onPurchase: {
+                            onPurchasePremium()
+                        },
+                        onRestore: {
+                            onRestorePremium()
+                        },
+                        onDismiss: {
+                            self.premiumFeaturePrompt = nil
+                        }
+                    )
+                }
+                if let draft = pendingSubtitleTimeEditDraft {
+                    ZStack {
+                        Color.black.opacity(0.58)
+                            .contentShape(Rectangle())
+                            .onTapGesture(perform: cancelSubtitleTimeEditPopup)
+
+                        SubtitleTimeEditPopupView(
+                            draft: draft,
+                            onApply: { startText, endText in
+                                commitSubtitleTimeEdit(
+                                    segmentID: draft.segmentID,
+                                    startText: startText,
+                                    endText: endText
+                                )
+                            }
                         )
+                        .padding(.horizontal, 16)
+                        .padding(.vertical, 8)
                     }
-                    if let recoveryPrompt = subtitleAutosaveRecoveryPrompt {
-                        ZStack {
-                            Color.black.opacity(0.58)
-                                .contentShape(Rectangle())
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                }
+                if let exportGate = srtExportAdGatePresentation {
+                    ExportAdGatePlaceholderView(
+                        presentation: exportGate,
+                        onSave: onContinueSRTExportAdGate,
+                        onSaveAs: onContinueSRTSaveAsAdGate,
+                        onCancel: onCancelSRTExportAdGate
+                    )
+                }
+                if let recoveryPrompt = subtitleAutosaveRecoveryPrompt {
+                    ZStack {
+                        Color.black.opacity(0.58)
+                            .contentShape(Rectangle())
                                 .onTapGesture(perform: onDismissSubtitleAutosaveRecovery)
 
                             SubtitleAutosaveRecoveryPopupView(
@@ -671,6 +727,11 @@ struct EditorCanvasView: View {
         .onChange(of: isVideoLoaded) { _, _ in
             requestForcedVideoDependentPopupsIfNeeded()
         }
+        .onChange(of: isPremiumActive) { _, newValue in
+            if newValue {
+                premiumFeaturePrompt = nil
+            }
+        }
         .onChange(of: selectedSubtitleID) { _, _ in
             requestForcedVoiceInputSpeechPanelIfNeeded()
         }
@@ -741,11 +802,13 @@ struct EditorCanvasView: View {
                     timelineTotalFrames: timelineTotalFrames,
                     timelineSubtitles: timelineSubtitles,
                     currentPlayheadVisualState: currentPlayheadVisualState,
+                    showsBridgeLine: !isPlayheadSliceDragActive,
                     onBeginSliceDrag: {
                         onPausePlaybackForTimelineInteraction()
                     },
                     onSliceDragActivityChanged: { isActive in
                         isPlayheadMovementVisualActive = isActive
+                        isPlayheadSliceDragActive = isActive
                     },
                     requestSubtitleSplit: { segmentID, splitFrame in
                         requestSubtitleSplit(segmentID: segmentID, splitFrame: splitFrame)
@@ -754,6 +817,8 @@ struct EditorCanvasView: View {
                         requestSilencePlayheadAdd(silence: silence, playheadFrame: playheadFrame)
                     }
                 )
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                .zIndex(80)
             }
             if let padLandscapeLayout {
                 EditorLayoutSplitHandleLayer(
@@ -852,6 +917,7 @@ struct EditorCanvasView: View {
     private func applySubtitleEditHistoryFocusTarget(_ target: SubtitleEditHistoryFocusTarget?) {
         guard let target else { return }
         timelineNavigationFocusFrame = target.frame
+        subtitleEditorScrollFollowSource = .historyEdit
         timelineSelectionFocusToken = "history-edit:\(target.token.uuidString)"
     }
 
@@ -866,8 +932,11 @@ struct EditorCanvasView: View {
                 subtitles: editorPanelSubtitles,
                 activeSubtitleID: activeSubtitleID,
                 selectedSubtitleID: selectedSubtitleID,
+                navigationFocusFrame: timelineNavigationFocusFrame,
                 overlappingSubtitleIDs: overlappingSubtitleIDs,
                 unsavedSubtitleChanges: unsavedSubtitleChanges,
+                subtitleStyleSettings: subtitleStyleSettings,
+                isPremiumActive: isPremiumActive,
                 onSelectSubtitle: { segmentID in
                     selectSubtitleFromEditor(segmentID)
                 },
@@ -882,6 +951,7 @@ struct EditorCanvasView: View {
                 onAddSubtitleFromSilenceSegment: onAddSubtitleFromSilenceSegment,
                 focusedSubtitleEditorID: editingSubtitleEditorID,
                 allowsActiveAutoScroll: subtitleListAllowsActiveAutoScroll,
+                scrollFollowSource: subtitleEditorScrollFollowSource,
                 keyboardNavigationController: textInputNavigationController,
                 editorLayoutForScrollbarResize: padLandscapeLayout,
                 onEditorLayoutResizePreferenceChanged: { preference in
@@ -918,7 +988,9 @@ struct EditorCanvasView: View {
                 isPlaying: isPlaying,
                 activeSubtitleText: activeSubtitleText,
                 subtitleStyleSettings: subtitleStyleSettings,
-                activeSpeaker: activeSubtitleID.flatMap { id in editorSubtitles.first(where: { $0.id == id })?.speaker },
+                activeSubtitleSegment: activeSubtitleID.flatMap { id in
+                    editorSubtitles.first(where: { $0.id == id })
+                },
                 isPremiumActive: isPremiumActive,
                 shouldInterceptEditingDismiss: shouldCaptureVideoWidgetTouchForEditingDismiss,
                 onDismissEditingTouch: {
@@ -983,6 +1055,7 @@ struct EditorCanvasView: View {
                 subtitleSelectionActionState: pendingSubtitleSelectionAction,
                 subtitleSelectionMoveState: activeSubtitleSelectionMove,
                 playheadVisualState: currentPlayheadVisualState,
+                showsPlayheadLine: !isPlayheadSliceDragActive,
                 voiceScriptState: voiceScriptState,
                 zoomState: $timelineZoomState,
                 viewportState: $timelineViewportState,
@@ -1019,7 +1092,9 @@ struct EditorCanvasView: View {
                 onFinishSubtitleSelectionMove: onFinishSubtitleSelectionMove,
                 onBeginSubtitleSegmentMove: onBeginSubtitleSegmentMove,
                 onFinishSubtitleSegmentMove: onFinishSubtitleSegmentMove,
-                onAssignNextSpeaker: onAssignNextSpeaker,
+                onAssignNextSpeaker: { segmentID in
+                    onAssignNextSpeaker(segmentID, nil, nil)
+                },
                 onScrubToFrame: scrubGlobalCanvasTimelineNavigation,
                 onTogglePlayback: onTogglePlayback,
                 onToggleSelectedSubtitleLoopPlayback: onToggleSelectedSubtitleLoopPlayback,
@@ -1070,6 +1145,10 @@ struct EditorCanvasView: View {
                     onOpenVideo()
                 },
                 onVoice: {
+                    guard isPremiumActive else {
+                        presentPremiumFeaturePrompt(.speechRecognition)
+                        return
+                    }
                     if voiceScriptState.isActive
                         || voiceInputSpeechSessionState != nil
                         || voiceInputLiveVADSessionState != nil
@@ -1117,6 +1196,7 @@ struct EditorCanvasView: View {
                     isEditorSettingsPopupPresented = false
                     isSubtitleStylePopupPresented = true
                 },
+                isPremiumActive: isPremiumActive,
                 selectedMenuID: bottomMenuSelectionID,
                 onHelp: {
                     cancelVoiceInputPanels()
@@ -1489,6 +1569,10 @@ struct EditorCanvasView: View {
     }
 
     private func beginDirectVoiceInputMode() {
+        guard isPremiumActive else {
+            presentPremiumFeaturePrompt(.speechRecognition)
+            return
+        }
         guard let targetSegmentID = directVoiceInputTargetSegmentID else { return }
         pendingSubtitleSplitDraft = nil
         pendingSilencePlayheadAddDraft = nil
@@ -1553,6 +1637,10 @@ struct EditorCanvasView: View {
     }
 
     private func startVoiceScriptAuthoringFromVoicePanel() {
+        guard isPremiumActive else {
+            presentPremiumFeaturePrompt(.speechRecognition)
+            return
+        }
         guard timelineSubtitles.contains(where: { !$0.isGap }) else { return }
         cancelVoiceInputPanels()
         pendingSubtitleSplitDraft = nil
@@ -1568,10 +1656,18 @@ struct EditorCanvasView: View {
     }
 
     private func presentVoiceInputLiveVADPanel() {
+        guard isPremiumActive else {
+            presentPremiumFeaturePrompt(.speechRecognition)
+            return
+        }
         guard isVideoLoaded, videoState.totalFrames > 0 else { return }
         cancelVoiceInputBoundaryPanel()
         onCancelVoiceInputSpeechSession()
         onPresentVoiceInputLiveVADSession()
+    }
+
+    private func presentPremiumFeaturePrompt(_ feature: PremiumFeature) {
+        premiumFeaturePrompt = feature
     }
 
     private func requestSubtitleMergeProposal(_ proposal: SubtitleSegmentMergeProposal) {
@@ -1863,12 +1959,14 @@ struct EditorCanvasView: View {
     private func selectSubtitleFromEditor(_ segmentID: UUID) {
         cancelVoiceInputPanels()
         timelineNavigationFocusFrame = nil
+        subtitleEditorScrollFollowSource = .editorSelection
         timelineSelectionFocusToken = "editor-select:\(segmentID.uuidString):\(UUID().uuidString)"
         onSelectSubtitleWithPlayhead(segmentID, nil)
     }
 
     private func scrubGlobalCanvasTimelineNavigation(toFrame frame: Int, finished: Bool) {
         timelineNavigationFocusFrame = frame
+        subtitleEditorScrollFollowSource = .globalCanvas
         // CORE UX: global canvas drag and touch-widget drag must stay on the same navigation path.
         // 삭제 금지 - touching on this surface should also keep playhead and selection synchronized,
         // with edge behavior matching touch-widget playhead scrubs.
@@ -1883,6 +1981,7 @@ struct EditorCanvasView: View {
 
     private func scrubTrackpadPlayheadTimelineNavigation(toFrame frame: Int, finished: Bool) {
         timelineNavigationFocusFrame = frame
+        subtitleEditorScrollFollowSource = .timelineTrackpad
         // 삭제 금지: 현재 터치 위젯 드래그 시나리오는 이 경로가 정답이다.
         // 드래그 중에는 플레이헤드가 따라오고, 사용자가 기대하는 현재 iPad UX와 일치한다.
         onScrubTimelineNavigationToFrame(
@@ -1896,6 +1995,7 @@ struct EditorCanvasView: View {
     private func handleTimelineUserNavigationStarted() {
         timelineSelectionFocusToken = nil
         timelineNavigationFocusFrame = nil
+        subtitleEditorScrollFollowSource = .none
         onPausePlaybackForTimelineInteraction()
     }
 
@@ -2014,7 +2114,7 @@ private struct PlayheadInteractiveSliceLayout: Equatable, Sendable {
     let ovalHandleCenterY: CGFloat
     let ovalHandleTouchHeight: CGFloat
     let segmentTopY: CGFloat
-    let segmentCenterY: CGFloat
+    let segmentKnobCenterY: CGFloat
 }
 
 private struct PlayheadInteractiveSliceOverlay: View {
@@ -2023,7 +2123,7 @@ private struct PlayheadInteractiveSliceOverlay: View {
     let ovalHandleCenterY: CGFloat
     let ovalHandleTouchHeight: CGFloat
     let segmentTopY: CGFloat
-    let segmentCenterY: CGFloat
+    let segmentKnobCenterY: CGFloat
     let target: PlayheadSliceTarget?
     let silenceTarget: PlayheadSilenceTarget?
     let onBeginSliceDrag: () -> Void
@@ -2048,6 +2148,7 @@ private struct PlayheadInteractiveSliceOverlay: View {
             .stroke(accent.opacity(0.9), style: StrokeStyle(lineWidth: 2, lineCap: .round))
             .allowsHitTesting(false)
             .opacity(revealsSliceKnob ? 1.0 : 0.0)
+            .zIndex(1)
 
             Circle()
                 .fill(isCommitAvailable ? accent : accent.opacity(0.48))
@@ -2060,6 +2161,7 @@ private struct PlayheadInteractiveSliceOverlay: View {
                 .position(x: xPosition, y: draggingKnobCenterY)
                 .allowsHitTesting(false)
                 .opacity(revealsSliceKnob ? 1.0 : 0.0)
+                .zIndex(2)
 
             Rectangle()
                 .fill(Color.white.opacity(0.001))
@@ -2070,7 +2172,9 @@ private struct PlayheadInteractiveSliceOverlay: View {
                 .contentShape(Rectangle())
                 .position(x: xPosition, y: ovalHandleCenterY)
                 .highPriorityGesture(playheadSliceGesture)
+                .zIndex(3)
         }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .transaction { transaction in
             transaction.disablesAnimations = true
             transaction.animation = nil
@@ -2078,15 +2182,11 @@ private struct PlayheadInteractiveSliceOverlay: View {
     }
 
     private var currentHandleLineStartY: CGFloat {
-        dragStartLocY
-    }
-
-    private var ovalHandleTouchTopY: CGFloat {
-        ovalHandleCenterY - ovalHandleTouchHeight / 2
+        ovalHandleCenterY
     }
 
     private var draggingKnobCenterY: CGFloat {
-        let maxOffsetY = max(0, segmentCenterY - dragStartLocY)
+        let maxOffsetY = max(0, segmentKnobCenterY - dragStartLocY)
         let translationY = dragCurrentLocY - dragStartLocY
         let clampedOffset = SubtitleSegmentSliceGesture.playheadSliceOffsetY(
             translationY: translationY,
@@ -2121,11 +2221,11 @@ private struct PlayheadInteractiveSliceOverlay: View {
                     guard dy > 0 else { return }
                     guard dy > abs(dx) * 1.1 else { return }
                     isDragging = true
-                    dragStartLocY = ovalHandleTouchTopY + value.startLocation.y
+                    dragStartLocY = ovalHandleCenterY
                     onBeginSliceDrag()
                     onSliceDragActivityChanged(true)
                 }
-                dragCurrentLocY = ovalHandleTouchTopY + value.location.y
+                dragCurrentLocY = ovalHandleCenterY + dy
             }
             .onEnded { value in
                 guard isDragging else { return }
@@ -2166,6 +2266,7 @@ private struct TimelinePlayheadOverlayView: View {
     let timelineTotalFrames: Int
     let timelineSubtitles: [SubtitleSegment]
     let currentPlayheadVisualState: PlayheadVisualState
+    let showsBridgeLine: Bool
     let onBeginSliceDrag: () -> Void
     let onSliceDragActivityChanged: (Bool) -> Void
     let requestSubtitleSplit: (UUID, Int) -> Void
@@ -2175,9 +2276,14 @@ private struct TimelinePlayheadOverlayView: View {
 
     var body: some View {
         ZStack(alignment: .topLeading) {
-            bridgeView
+            if showsBridgeLine {
+                bridgeView
+                    .zIndex(1)
+            }
             interactiveSliceOverlay
+                .zIndex(2)
         }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
     }
 
     private var bridgeView: some View {
@@ -2202,7 +2308,7 @@ private struct TimelinePlayheadOverlayView: View {
                 ovalHandleCenterY: layout.ovalHandleCenterY,
                 ovalHandleTouchHeight: layout.ovalHandleTouchHeight,
                 segmentTopY: layout.segmentTopY,
-                segmentCenterY: layout.segmentCenterY,
+                segmentKnobCenterY: layout.segmentKnobCenterY,
                 target: targets.slice,
                 silenceTarget: targets.silence,
                 onBeginSliceDrag: onBeginSliceDrag,
@@ -2224,7 +2330,6 @@ private struct TimelinePlayheadOverlayView: View {
             trackHeightOverride: segmentBlockHeight + 6
         ).trackHeight
         let segmentCenterOffsetY = trackHeight / 2
-        let segmentCenterY = subtitleSegmentsWidgetFrame.minY + segmentCenterOffsetY
         let segmentTopY = subtitleSegmentsWidgetFrame.minY + (segmentCenterOffsetY - segmentBlockHeight / 2)
         let ovalHandleTopY = waveformWidgetFrame.minY + TimelineWaveformPlayheadMetrics.rulerHeight
         let ovalHandleHeight = max(
@@ -2235,7 +2340,7 @@ private struct TimelinePlayheadOverlayView: View {
             ovalHandleCenterY: ovalHandleTopY + ovalHandleHeight / 2,
             ovalHandleTouchHeight: ovalHandleHeight,
             segmentTopY: segmentTopY,
-            segmentCenterY: segmentCenterY
+            segmentKnobCenterY: PlayheadVisualState.subtitleTrackSliceKnobCenterY(segmentTopY: segmentTopY)
         )
     }
 

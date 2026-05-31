@@ -25,6 +25,7 @@ struct SubtitleAutosaveBackupMetadata: Codable, Equatable, Sendable {
     let subtitlePath: String?
     let videoPath: String?
     let photoLibraryVideoIdentifier: String?
+    let subtitleMetadata: SubtitleMetadataSidecar?
 }
 
 struct SubtitleAutosaveBackupFileSet: Equatable, Sendable {

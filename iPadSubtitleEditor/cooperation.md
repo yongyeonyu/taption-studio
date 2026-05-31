@@ -13,6 +13,9 @@ Taption without making the owner micromanage every split.
   Dex accepts, revises, or defers before anything becomes final.
 - The owner should not need to explicitly split every non-trivial task. Dex may
   delegate a safe, reviewable support slice when it helps move faster.
+- Default mode is delegate-first. For almost every non-trivial owner request,
+  Dex should first send Jammini a narrow, reviewable slice, then personally take
+  only the parts Dex judges must stay with Codex.
 
 ## Taption-Specific Rules
 
@@ -34,7 +37,11 @@ Taption without making the owner micromanage every split.
 
 - Reads `AGENTS.md`, `ACTION_ITEMS.md`, and relevant owner files first.
 - Chooses the narrowest implementation path.
-- Decides what is safe to delegate.
+- Decides what is safe to delegate, with delegation as the default for
+  non-trivial work.
+- Keeps direct ownership of final patch application, final validation,
+  owner-facing reporting, release/commit/push, account/payment/legal/ad-console
+  decisions, sensitive inputs, and risky changes needing immediate judgment.
 - Applies final patches.
 - Runs validation.
 - Reports concise Korean status to the owner.
@@ -59,7 +66,8 @@ Taption without making the owner micromanage every split.
 
 ## When Dex Should Delegate
 
-Delegate when one or more are true:
+Delegate by default for almost every non-trivial owner request. Especially
+delegate when one or more are true:
 
 - the owner asks for a non-trivial feature or regression fix
 - file-scoped code review can happen before or after a patch
@@ -70,17 +78,19 @@ Delegate when one or more are true:
 
 Do not delegate without explicit approval:
 
+- final patch application or final validation
+- owner-facing final reports
+- release, commit, push, TestFlight, or App Store decisions
+- account, payment, tax, API key, ad-account, or legal/compliance submissions
 - broad feature implementation
 - save/load format changes
 - subtitle timing semantics changes
-- release, commit, push, TestFlight, or App Store decisions
-- account, payment, tax, API key, ad-account, or legal/compliance submissions
 - speculative rewrites, migration plans, or wide folder moves
 
 ## Default Loop
 
 1. Owner gives the task to Dex.
-2. Dex identifies primary owner files and a safe support slice.
+2. Dex identifies primary owner files and a safe support slice by default.
 3. Dex sends a narrow packet to Jammini.
 4. Jammini returns `DEX_REVIEW_READY`.
 5. Dex classifies the result as `accept`, `accept with edits`, `defer`, or
@@ -198,6 +208,9 @@ and pass its id with `--conversation-id`.
 - 덱스는 최종 구현, 검증, owner 보고를 담당합니다.
 - 잼민이는 bounded support, draft review, UI/workflow review, QA skepticism,
   handoff prep를 담당합니다.
+- 기본은 delegate-first입니다. 사용자가 지시하는 거의 모든 비자명 작업은
+  잼민이에게 좁은 slice로 먼저 위임하고, 덱스가 직접 해야 한다고 판단한
+  부분만 덱스가 직접 처리합니다.
 - 한결/서린/유진 역할이 필요하면 각각 architecture / QA / workflow 관점으로
   답하세요.
 

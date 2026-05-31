@@ -1,0 +1,127 @@
+import Foundation
+
+struct SpeakerDecoratedTextLine: Equatable, Sendable {
+    let index: Int
+    let text: String
+    let speakerID: String?
+    let speakerSlot: SpeakerSlot?
+    let prefixText: String?
+    let avatarToken: String?
+    let avatarCropMode: SpeakerAvatarCropMode?
+}
+
+enum SpeakerDecoratedTextLayout {
+    static func lines(
+        for segment: SubtitleSegment,
+        settings: SubtitleStyleSettings,
+        isPremiumActive: Bool,
+        maxLines: Int = SubtitleMultilineTextPolicy.maxExplicitLineCount
+    ) -> [SpeakerDecoratedTextLine] {
+        lines(
+            text: segment.text,
+            speakerLineAssignments: segment.speakerLineAssignments,
+            fallbackSpeaker: segment.speaker,
+            settings: settings,
+            isPremiumActive: isPremiumActive,
+            maxLines: maxLines
+        )
+    }
+
+    static func lines(
+        text: String,
+        speakerLineAssignments: [String?]?,
+        fallbackSpeaker: String?,
+        settings: SubtitleStyleSettings,
+        isPremiumActive: Bool,
+        maxLines: Int = SubtitleMultilineTextPolicy.maxExplicitLineCount
+    ) -> [SpeakerDecoratedTextLine] {
+        let displayLines = SubtitleMultilineTextPolicy.displayLines(for: text, maxLines: maxLines)
+        let assignments = SpeakerPresentation.lineAssignments(
+            storedAssignments: speakerLineAssignments,
+            fallbackSpeaker: fallbackSpeaker,
+            lineCount: displayLines.count
+        )
+
+        var previousSpeakerID: String?
+        return displayLines.enumerated().map { index, line in
+            let speakerID = assignments[safe: index] ?? nil
+            let slot = SpeakerPresentation.slotIfKnown(for: speakerID)
+            let shouldShowDecoration = speakerID != nil && speakerID != previousSpeakerID
+            previousSpeakerID = speakerID
+            return SpeakerDecoratedTextLine(
+                index: index,
+                text: line,
+                speakerID: speakerID,
+                speakerSlot: slot,
+                prefixText: shouldShowDecoration ? prefix(for: speakerID, settings: settings, isPremiumActive: isPremiumActive) : nil,
+                avatarToken: shouldShowDecoration ? avatar(for: speakerID, settings: settings, isPremiumActive: isPremiumActive) : nil,
+                avatarCropMode: shouldShowDecoration ? avatarCropMode(for: speakerID, settings: settings, isPremiumActive: isPremiumActive) : nil
+            )
+        }
+    }
+
+    private static func prefix(
+        for speakerID: String?,
+        settings: SubtitleStyleSettings,
+        isPremiumActive: Bool
+    ) -> String? {
+        guard isPremiumActive else { return nil }
+        let prefix: String
+        switch SpeakerPresentation.normalizedID(speakerID) {
+        case "00":
+            prefix = settings.normalized.speakerPrefix(for: 0)
+        case "01":
+            prefix = settings.normalized.speakerPrefix(for: 1)
+        case "02":
+            prefix = settings.normalized.speakerPrefix(for: 2)
+        default:
+            prefix = ""
+        }
+        return prefix.isEmpty ? nil : prefix
+    }
+
+    private static func avatar(
+        for speakerID: String?,
+        settings: SubtitleStyleSettings,
+        isPremiumActive: Bool
+    ) -> String? {
+        guard isPremiumActive else { return nil }
+        let avatar: String
+        switch SpeakerPresentation.normalizedID(speakerID) {
+        case "00":
+            avatar = settings.normalized.speakerImage(for: 0)
+        case "01":
+            avatar = settings.normalized.speakerImage(for: 1)
+        case "02":
+            avatar = settings.normalized.speakerImage(for: 2)
+        default:
+            avatar = ""
+        }
+        return avatar.isEmpty ? nil : avatar
+    }
+
+    private static func avatarCropMode(
+        for speakerID: String?,
+        settings: SubtitleStyleSettings,
+        isPremiumActive: Bool
+    ) -> SpeakerAvatarCropMode? {
+        guard isPremiumActive else { return nil }
+        switch SpeakerPresentation.normalizedID(speakerID) {
+        case "00":
+            return settings.normalized.speakerAvatarCropMode(for: 0)
+        case "01":
+            return settings.normalized.speakerAvatarCropMode(for: 1)
+        case "02":
+            return settings.normalized.speakerAvatarCropMode(for: 2)
+        default:
+            return nil
+        }
+    }
+}
+
+private extension Array {
+    subscript(safe index: Int) -> Element? {
+        guard indices.contains(index) else { return nil }
+        return self[index]
+    }
+}

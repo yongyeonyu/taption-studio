@@ -34,6 +34,53 @@ struct SpeakerChipView: View {
     }
 }
 
+struct SpeakerLineAssignmentChipView: View {
+    let lineIndex: Int
+    let speaker: String?
+    var compact = false
+    var isActive = false
+    let action: () -> Void
+
+    var body: some View {
+        let slot = SpeakerPresentation.slotIfKnown(for: speaker)
+        let accentColor = slot.map { SpeakerPalette.color(hex: $0.colorHex) } ?? Color.white.opacity(0.42)
+        let label = slot?.shortLabel ?? SpeakerPresentation.noneLabel
+
+        Button(action: action) {
+            HStack(spacing: compact ? 3 : 5) {
+                Text("\(lineIndex + 1)")
+                    .font(.system(size: compact ? 8 : 10, weight: .black, design: .monospaced))
+                    .foregroundStyle(Color.white.opacity(0.54))
+
+                Circle()
+                    .fill(slot == nil ? Color.clear : accentColor)
+                    .frame(width: compact ? 6 : 7, height: compact ? 6 : 7)
+                    .overlay(
+                        Circle()
+                            .stroke(accentColor.opacity(slot == nil ? 0.84 : 0.92), style: StrokeStyle(lineWidth: 1, dash: slot == nil ? [2, 1] : []))
+                    )
+
+                Text(label)
+                    .font(.system(size: compact ? 8 : 10, weight: .bold, design: .monospaced))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.7)
+            }
+            .foregroundStyle(slot == nil ? Color.white.opacity(0.72) : accentColor)
+            .padding(.horizontal, compact ? 5 : 7)
+            .frame(height: compact ? 20 : 22)
+            .background((slot == nil ? Color.white : accentColor).opacity(isActive ? 0.16 : 0.08))
+            .overlay(
+                RoundedRectangle(cornerRadius: 0)
+                    .stroke((slot == nil ? Color.white : accentColor).opacity(isActive ? 0.9 : 0.48), lineWidth: 1)
+            )
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Assign line \(lineIndex + 1) \(slot?.name ?? SpeakerPresentation.noneLabel)")
+        .accessibilityIdentifier("button.speaker_assign.line.\(lineIndex).\(slot?.id ?? "none")")
+    }
+}
+
 struct SpeakerColorLaneView: View {
     let speaker: String?
     var isActive = false

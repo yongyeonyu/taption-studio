@@ -14,9 +14,10 @@ struct AdMobAdapterTests {
         #expect(homeRequest.adUnit?.provider == .admob)
         #expect(homeRequest.adUnit?.isTestUnit == configuration.usesSampleHomeBannerAdUnitID)
         #expect(homeRequest.adUnit?.adUnitID == configuration.homeBannerAdUnitID)
-        #expect(exportRequest.format == .rewardedThirtySeconds)
-        #expect(exportRequest.requiredWatchSeconds == 30)
-        #expect(exportRequest.adUnit?.adUnitID == "test.subtitle_video_export.rewarded_30s")
+        #expect(exportRequest.shouldShowAd == false)
+        #expect(exportRequest.format == .none)
+        #expect(exportRequest.requiredWatchSeconds == nil)
+        #expect(exportRequest.adUnit == nil)
     }
 
     @Test func removeAdsDecisionBuildsSkippedRequestWithoutAdUnit() {

@@ -4,7 +4,7 @@ import StoreKit
 enum RemoveAdsStoreKitProduct {
     nonisolated static let productID = "com.soseolgayumossi.easycaption.removeads"
     nonisolated static let referenceName = "remove_ads"
-    nonisolated static let displayName = "Remove Ads"
+    nonisolated static let displayName = "Premium"
     nonisolated static let storeKitConfigurationPath = "iPadSubtitleEditor/Resources/StoreKit/RemoveAds.storekit"
 }
 
@@ -17,7 +17,7 @@ struct RemoveAdsProductPresentation: Equatable, Codable, Sendable {
     nonisolated static let unavailable = RemoveAdsProductPresentation(
         productID: RemoveAdsStoreKitProduct.productID,
         displayName: RemoveAdsStoreKitProduct.displayName,
-        description: "Skip save and export ads.",
+        description: "Unlock Premium tools and skip save and export ads.",
         displayPrice: ""
     )
 }

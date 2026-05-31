@@ -157,13 +157,19 @@ struct SubtitleGlobalCanvasView: View {
     ) {
         let startX = rect.minX + rect.width * CGFloat(snapshot.viewportStartFraction)
         let endX = rect.minX + rect.width * CGFloat(snapshot.viewportEndFraction)
-        let viewportRect = CGRect(
+        let rawViewportRect = CGRect(
             x: startX,
             y: rect.minY + 2,
             width: max(2, endX - startX),
             height: max(1, rect.height - 5)
         )
+        let viewportRect = insetViewportRect(rawViewportRect, in: rect)
         context.stroke(Path(viewportRect), with: .color(Color.cyan.opacity(0.96)), lineWidth: 2)
+        drawPlayheadIndicator(
+            snapshot: snapshot,
+            viewportRect: viewportRect,
+            context: context
+        )
     }
 
     private func drawDivider(y: CGFloat, in rect: CGRect, strokeColor: Color, context: GraphicsContext) {
@@ -187,5 +193,39 @@ struct SubtitleGlobalCanvasView: View {
 
     private var overlapStroke: Color {
         Color(red: 1.0, green: 0.12, blue: 0.08).opacity(0.98)
+    }
+
+    private func insetViewportRect(_ rect: CGRect, in bounds: CGRect) -> CGRect {
+        guard rect.width > 4 else {
+            return rect
+        }
+        let insetRect = rect.insetBy(dx: 1, dy: 0)
+        return insetRect.intersection(bounds)
+    }
+
+    private func drawPlayheadIndicator(
+        snapshot: SubtitleGlobalCanvasSnapshot,
+        viewportRect: CGRect,
+        context: GraphicsContext
+    ) {
+        guard viewportRect.width > 0, viewportRect.height > 0 else { return }
+        let playheadX = viewportRect.minX + viewportRect.width * playheadRelativeFraction(in: snapshot)
+        var path = Path()
+        path.move(to: CGPoint(x: playheadX, y: viewportRect.minY))
+        path.addLine(to: CGPoint(x: playheadX, y: viewportRect.maxY))
+        context.stroke(
+            path,
+            with: .color(Color(red: 1.0, green: 0.22, blue: 0.18).opacity(0.96)),
+            lineWidth: 1.5
+        )
+    }
+
+    private func playheadRelativeFraction(in snapshot: SubtitleGlobalCanvasSnapshot) -> CGFloat {
+        let viewportSpan = max(
+            0.000_1,
+            snapshot.viewportEndFraction - snapshot.viewportStartFraction
+        )
+        let relative = (snapshot.playheadFraction - snapshot.viewportStartFraction) / viewportSpan
+        return max(0, min(1, CGFloat(relative)))
     }
 }

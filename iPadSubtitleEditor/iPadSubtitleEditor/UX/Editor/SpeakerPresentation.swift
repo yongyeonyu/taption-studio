@@ -14,18 +14,27 @@ struct SpeakerSlot: Equatable, Identifiable, Sendable {
 }
 
 enum SpeakerPresentation {
-    static let slots: [SpeakerSlot] = [
+    nonisolated static let slots: [SpeakerSlot] = [
         SpeakerSlot(id: "00", name: "Speaker 1", colorHex: "#579DFF"),
         SpeakerSlot(id: "01", name: "Speaker 2", colorHex: "#75C76B"),
-        SpeakerSlot(id: "02", name: "Speaker 3", colorHex: "#FF9F2F")
+        SpeakerSlot(id: "02", name: "Speaker 3", colorHex: "#FF9F2F"),
+        SpeakerSlot(id: "03", name: "Speaker 4", colorHex: "#D682FF")
     ]
 
-    static func slot(for rawSpeaker: String?) -> SpeakerSlot {
+    nonisolated static let directAssignmentSlots: [SpeakerSlot] = Array(slots.prefix(3))
+    nonisolated static let noneLabel = "None"
+
+    nonisolated static func slot(for rawSpeaker: String?) -> SpeakerSlot {
         let speakerID = normalizedID(rawSpeaker) ?? slots[0].id
         return slots.first(where: { $0.id == speakerID }) ?? slots[0]
     }
 
-    static func normalizedID(_ rawSpeaker: String?) -> String? {
+    nonisolated static func slotIfKnown(for rawSpeaker: String?) -> SpeakerSlot? {
+        guard let speakerID = normalizedID(rawSpeaker) else { return nil }
+        return slots.first(where: { $0.id == speakerID })
+    }
+
+    nonisolated static func normalizedID(_ rawSpeaker: String?) -> String? {
         guard let rawSpeaker else { return nil }
         let trimmed = rawSpeaker.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return nil }
@@ -45,9 +54,51 @@ enum SpeakerPresentation {
         return nil
     }
 
-    static func nextSpeakerID(after rawSpeaker: String?) -> String {
-        let currentID = normalizedID(rawSpeaker) ?? slots[0].id
-        let currentIndex = slots.firstIndex(where: { $0.id == currentID }) ?? 0
-        return slots[(currentIndex + 1) % slots.count].id
+    nonisolated static func nextSpeakerID(after rawSpeaker: String?) -> String {
+        let currentID = normalizedID(rawSpeaker) ?? directAssignmentSlots[0].id
+        let currentIndex = directAssignmentSlots.firstIndex(where: { $0.id == currentID }) ?? 0
+        return directAssignmentSlots[(currentIndex + 1) % directAssignmentSlots.count].id
+    }
+
+    nonisolated static func nextLineSpeakerID(after rawSpeaker: String?) -> String? {
+        let ordered = [nil] + directAssignmentSlots.map(\.id)
+        let currentID = normalizedStoredSpeaker(rawSpeaker).flatMap(normalizedID)
+        let currentIndex = ordered.firstIndex(where: { $0 == currentID }) ?? 0
+        return ordered[(currentIndex + 1) % ordered.count]
+    }
+
+    nonisolated static func normalizedStoredSpeaker(_ rawSpeaker: String?) -> String? {
+        guard let rawSpeaker else { return nil }
+        let trimmed = rawSpeaker.trimmingCharacters(in: .whitespacesAndNewlines)
+        return trimmed.isEmpty ? nil : trimmed
+    }
+
+    nonisolated static func normalizedLineAssignments(_ assignments: [String?]) -> [String?] {
+        let normalized = assignments.map { normalizedStoredSpeaker($0) }
+        guard let lastSpeakerIndex = normalized.lastIndex(where: { $0 != nil }) else {
+            return []
+        }
+        return Array(normalized.prefix(through: lastSpeakerIndex))
+    }
+
+    nonisolated static func lineAssignments(
+        storedAssignments: [String?]?,
+        fallbackSpeaker: String?,
+        lineCount: Int
+    ) -> [String?] {
+        let resolvedLineCount = max(1, lineCount)
+        if let storedAssignments {
+            let normalized = normalizedLineAssignments(storedAssignments)
+            if !normalized.isEmpty {
+                var resolved = Array(normalized.prefix(resolvedLineCount))
+                if resolved.count < resolvedLineCount {
+                    resolved.append(contentsOf: repeatElement(nil, count: resolvedLineCount - resolved.count))
+                }
+                return resolved
+            }
+        }
+
+        let fallbackSpeaker = normalizedStoredSpeaker(fallbackSpeaker)
+        return Array(repeating: fallbackSpeaker, count: resolvedLineCount)
     }
 }

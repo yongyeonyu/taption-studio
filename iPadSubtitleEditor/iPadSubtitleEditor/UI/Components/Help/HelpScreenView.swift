@@ -1,9 +1,28 @@
 import SwiftUI
 import Translation
 
+enum HelpTranslationProofState: String, Equatable {
+    case englishSource
+    case inMemoryCache
+    case persistedCache
+    case immediateLocalizedPreview
+    case translatedTaskResult
+}
+
+struct HelpTranslationDisplayPlan: Equatable {
+    let displayedTopics: [HelpTopic]
+    let proofState: HelpTranslationProofState
+    let pendingTranslationLanguage: HelpLanguage?
+
+    var needsTranslationTask: Bool {
+        pendingTranslationLanguage != nil
+    }
+}
+
 struct HelpScreenView: View {
     let topics: [HelpTopic]
     let versionLabel: String
+    let language: HelpLanguage
     let onClose: () -> Void
 
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
@@ -13,19 +32,20 @@ struct HelpScreenView: View {
     @State private var translatedTopicCache: [HelpLanguage: [HelpTopic]]
     @State private var pendingTranslationLanguage: HelpLanguage?
     @State private var translationConfiguration: TranslationSession.Configuration?
-    @State private var isTranslatingHelp = false
-    @State private var didTranslationFallback = false
 
     init(
         topics: [HelpTopic] = HelpContent.topics,
         versionLabel: String = HelpContent.versionLabel,
+        language: HelpLanguage = .resolved(forVoiceInputLocaleIdentifier: nil),
         onClose: @escaping () -> Void
     ) {
         self.topics = topics
         self.versionLabel = versionLabel
+        self.language = language
         self.onClose = onClose
         _selectedTopicID = State(initialValue: topics.first?.id ?? "")
-        _displayedTopics = State(initialValue: topics)
+        _selectedLanguage = State(initialValue: language)
+        _displayedTopics = State(initialValue: language.immediateLocalizedTopics(from: topics))
         _translatedTopicCache = State(initialValue: [.english: topics])
     }
 
@@ -38,9 +58,6 @@ struct HelpScreenView: View {
                 HelpHeaderView(
                     language: selectedLanguage,
                     versionLabel: versionLabel,
-                    isTranslatingHelp: isTranslatingHelp,
-                    didTranslationFallback: didTranslationFallback,
-                    onSelectLanguage: selectLanguage(_:),
                     onClose: onClose
                 )
 
@@ -57,6 +74,12 @@ struct HelpScreenView: View {
         .accessibilityIdentifier("screen.help")
         .translationTask(translationConfiguration) { session in
             await translateHelpTopics(with: session)
+        }
+        .onAppear {
+            applyLanguage(language)
+        }
+        .onChange(of: language) { _, nextLanguage in
+            applyLanguage(nextLanguage)
         }
     }
 
@@ -101,34 +124,29 @@ struct HelpScreenView: View {
         }
     }
 
-    private func selectLanguage(_ language: HelpLanguage) {
+    private func applyLanguage(_ language: HelpLanguage) {
         selectedLanguage = language
-        didTranslationFallback = false
-
-        guard language.needsTranslation else {
-            pendingTranslationLanguage = nil
-            translationConfiguration = nil
-            isTranslatingHelp = false
-            displayedTopics = topics
-            translatedTopicCache[.english] = topics
-            return
-        }
-
-        if let cachedTopics = translatedTopicCache[language] {
-            pendingTranslationLanguage = nil
-            translationConfiguration = nil
-            displayedTopics = cachedTopics
-            isTranslatingHelp = false
-            return
-        }
-
-        isTranslatingHelp = true
-        pendingTranslationLanguage = language
-        displayedTopics = topics
-        translationConfiguration = TranslationSession.Configuration(
-            source: HelpLanguage.english.localeLanguage,
-            target: language.localeLanguage
+        let plan = Self.translationDisplayPlan(
+            for: language,
+            topics: topics,
+            translatedTopicCache: translatedTopicCache
         )
+
+        displayedTopics = plan.displayedTopics
+        pendingTranslationLanguage = plan.pendingTranslationLanguage
+
+        if plan.proofState == .persistedCache {
+            translatedTopicCache[language] = plan.displayedTopics
+        } else if plan.proofState == .englishSource {
+            translatedTopicCache[.english] = topics
+        }
+
+        translationConfiguration = plan.needsTranslationTask
+            ? TranslationSession.Configuration(
+                source: HelpLanguage.english.localeLanguage,
+                target: language.localeLanguage
+            )
+            : nil
     }
 
     private func translateHelpTopics(with session: TranslationSession) async {
@@ -149,37 +167,105 @@ struct HelpScreenView: View {
                 translatedValues[identifier] = response.targetText
             }
 
-            let translatedTopics = HelpTranslationEntry.translatedTopics(
-                from: topics,
-                values: translatedValues
+            let plan = Self.translationTaskCompletionPlan(
+                for: language,
+                topics: topics,
+                translatedValues: translatedValues
             )
-            translatedTopicCache[language] = translatedTopics
+            translatedTopicCache[language] = plan.displayedTopics
+            HelpTranslationCache.store(
+                plan.displayedTopics,
+                for: language,
+                sourceTopics: topics
+            )
             if selectedLanguage == language {
-                displayedTopics = translatedTopics
+                displayedTopics = plan.displayedTopics
             }
-            didTranslationFallback = false
         } catch {
-            didTranslationFallback = true
+            let plan = Self.translationFailurePlan(for: language, topics: topics)
             if selectedLanguage == language {
-                displayedTopics = topics
+                displayedTopics = plan.displayedTopics
             }
         }
 
-        if selectedLanguage == language {
-            isTranslatingHelp = false
-        }
         if pendingTranslationLanguage == language {
             pendingTranslationLanguage = nil
         }
+    }
+
+    static func translationDisplayPlan(
+        for language: HelpLanguage,
+        topics: [HelpTopic],
+        translatedTopicCache: [HelpLanguage: [HelpTopic]],
+        fileManager: FileManager = .default,
+        cacheRootDirectory: URL? = nil
+    ) -> HelpTranslationDisplayPlan {
+        guard language.needsTranslation else {
+            return HelpTranslationDisplayPlan(
+                displayedTopics: topics,
+                proofState: .englishSource,
+                pendingTranslationLanguage: nil
+            )
+        }
+
+        if let cachedTopics = translatedTopicCache[language] {
+            return HelpTranslationDisplayPlan(
+                displayedTopics: cachedTopics,
+                proofState: .inMemoryCache,
+                pendingTranslationLanguage: nil
+            )
+        }
+
+        if let persistedTopics = HelpTranslationCache.cachedTopics(
+            for: language,
+            sourceTopics: topics,
+            fileManager: fileManager,
+            rootDirectory: cacheRootDirectory
+        ) {
+            return HelpTranslationDisplayPlan(
+                displayedTopics: persistedTopics,
+                proofState: .persistedCache,
+                pendingTranslationLanguage: nil
+            )
+        }
+
+        return HelpTranslationDisplayPlan(
+            displayedTopics: language.immediateLocalizedTopics(from: topics),
+            proofState: .immediateLocalizedPreview,
+            pendingTranslationLanguage: language
+        )
+    }
+
+    static func translationTaskCompletionPlan(
+        for language: HelpLanguage,
+        topics: [HelpTopic],
+        translatedValues: [String: String]
+    ) -> HelpTranslationDisplayPlan {
+        HelpTranslationDisplayPlan(
+            displayedTopics: HelpTranslationEntry.translatedTopics(
+                from: topics,
+                values: translatedValues
+            ),
+            proofState: .translatedTaskResult,
+            pendingTranslationLanguage: nil
+        )
+    }
+
+    static func translationFailurePlan(
+        for language: HelpLanguage,
+        topics: [HelpTopic]
+    ) -> HelpTranslationDisplayPlan {
+        HelpTranslationDisplayPlan(
+            displayedTopics: language.immediateLocalizedTopics(from: topics),
+            proofState: .immediateLocalizedPreview,
+            pendingTranslationLanguage: nil
+        )
     }
 }
 
 private struct HelpHeaderView: View {
     let language: HelpLanguage
     let versionLabel: String
-    let isTranslatingHelp: Bool
-    let didTranslationFallback: Bool
-    let onSelectLanguage: (HelpLanguage) -> Void
     let onClose: () -> Void
 
     var body: some View {
@@ -197,13 +283,6 @@ private struct HelpHeaderView: View {
             }
 
             Spacer(minLength: 12)
-
-            HelpLanguageMenuView(
-                selectedLanguage: language,
-                isTranslatingHelp: isTranslatingHelp,
-                didTranslationFallback: didTranslationFallback,
-                onSelectLanguage: onSelectLanguage
-            )
 
             Text("\(language.versionTitle) \(versionLabel)")
                 .font(.system(size: 12, weight: .semibold, design: .monospaced))
@@ -230,62 +309,6 @@ private struct HelpHeaderView: View {
         .overlay(alignment: .bottom) {
             DividerLine()
         }
-    }
-}
-
-private struct HelpLanguageMenuView: View {
-    let selectedLanguage: HelpLanguage
-    let isTranslatingHelp: Bool
-    let didTranslationFallback: Bool
-    let onSelectLanguage: (HelpLanguage) -> Void
-
-    var body: some View {
-        Menu {
-            ForEach(HelpLanguage.allCases) { language in
-                Button {
-                    onSelectLanguage(language)
-                } label: {
-                    if language == selectedLanguage {
-                        Label(language.menuTitle, systemImage: "checkmark")
-                    } else {
-                        Text(language.menuTitle)
-                    }
-                }
-                .accessibilityIdentifier("button.help.language.\(language.id)")
-            }
-        } label: {
-            HStack(spacing: 7) {
-                Image(systemName: "globe")
-                    .font(.system(size: 16, weight: .bold))
-
-                Text(selectedLanguage.shortLabel)
-                    .font(.system(size: 12, weight: .bold, design: .monospaced))
-                    .lineLimit(1)
-
-                if isTranslatingHelp {
-                    ProgressView()
-                        .progressViewStyle(.circular)
-                        .controlSize(.mini)
-                        .tint(Color.cyan)
-                } else if didTranslationFallback {
-                    Image(systemName: "exclamationmark.triangle")
-                        .font(.system(size: 11, weight: .bold))
-                }
-            }
-            .foregroundStyle(Color.white)
-            .padding(.horizontal, 10)
-            .frame(height: 34)
-            .background(Color.white.opacity(0.05))
-            .overlay(Rectangle().stroke(Color.white.opacity(0.22), lineWidth: 1))
-        }
-        .menuStyle(.button)
-        .accessibilityLabel("Help language")
-        .accessibilityValue(
-            didTranslationFallback
-                ? selectedLanguage.translationFallbackTitle
-                : selectedLanguage.menuTitle
-        )
-        .accessibilityIdentifier("button.help.language.globe")
     }
 }
 

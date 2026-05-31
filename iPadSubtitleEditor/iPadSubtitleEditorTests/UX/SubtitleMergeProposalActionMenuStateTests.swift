@@ -44,7 +44,7 @@ struct SubtitleMergeProposalActionMenuStateTests {
         #expect(state.deleteEnabled)
     }
 
-    @Test func selectionMenuDisablesMergeAndOverwriteForAnchorOnlySelection() {
+    @Test func selectionMenuKeepsDeleteEnabledForAnchorOnlySelection() {
         let anchorID = UUID()
         let selection = SubtitleSegmentSelectionActionState(
             anchorSegmentID: anchorID,
@@ -59,7 +59,7 @@ struct SubtitleMergeProposalActionMenuStateTests {
 
         #expect(!state.mergeEnabled)
         #expect(!state.overwriteEnabled)
-        #expect(!state.deleteEnabled)
+        #expect(state.deleteEnabled)
     }
 
     @Test func selectionMenuEnablesAllActionsForMultiSelection() {

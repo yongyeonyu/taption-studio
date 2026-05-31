@@ -1,6 +1,6 @@
 import Foundation
 
-enum SubtitleStyleAlignment: String, CaseIterable, Equatable, Sendable {
+enum SubtitleStyleAlignment: String, CaseIterable, Equatable, Codable, Sendable {
     case center
     case left
     case right
@@ -27,7 +27,7 @@ enum SubtitleStyleFontCatalog: Sendable {
         "Courier New"
     ]
 
-    static func normalizedFamily(_ value: String) -> String {
+    nonisolated static func normalizedFamily(_ value: String) -> String {
         let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else {
             return defaultFontFamily
@@ -36,7 +36,7 @@ enum SubtitleStyleFontCatalog: Sendable {
     }
 }
 
-struct SubtitleStyleSettings: Equatable, Sendable {
+struct SubtitleStyleSettings: Equatable, Codable, Sendable {
     var fontFamily: String
     var fontSize: Int
     var alignment: SubtitleStyleAlignment
@@ -62,6 +62,9 @@ struct SubtitleStyleSettings: Equatable, Sendable {
     var speakerS1Image: String
     var speakerS2Image: String
     var speakerS3Image: String
+    var speakerS1AvatarCropMode: SpeakerAvatarCropMode
+    var speakerS2AvatarCropMode: SpeakerAvatarCropMode
+    var speakerS3AvatarCropMode: SpeakerAvatarCropMode
 
     init(
         fontFamily: String = SubtitleStyleFontCatalog.defaultFontFamily,
@@ -88,7 +91,10 @@ struct SubtitleStyleSettings: Equatable, Sendable {
         speakerS3Prefix: String = "",
         speakerS1Image: String = "",
         speakerS2Image: String = "",
-        speakerS3Image: String = ""
+        speakerS3Image: String = "",
+        speakerS1AvatarCropMode: SpeakerAvatarCropMode = .circle,
+        speakerS2AvatarCropMode: SpeakerAvatarCropMode = .circle,
+        speakerS3AvatarCropMode: SpeakerAvatarCropMode = .circle
     ) {
         self.fontFamily = fontFamily
         self.fontSize = fontSize
@@ -115,11 +121,14 @@ struct SubtitleStyleSettings: Equatable, Sendable {
         self.speakerS1Image = speakerS1Image
         self.speakerS2Image = speakerS2Image
         self.speakerS3Image = speakerS3Image
+        self.speakerS1AvatarCropMode = speakerS1AvatarCropMode
+        self.speakerS2AvatarCropMode = speakerS2AvatarCropMode
+        self.speakerS3AvatarCropMode = speakerS3AvatarCropMode
     }
 
     nonisolated static let desktopDefault = SubtitleStyleSettings()
 
-    var normalized: SubtitleStyleSettings {
+    nonisolated var normalized: SubtitleStyleSettings {
         var copy = self
         copy.fontSize = min(100, max(10, fontSize))
         copy.lineSpacing = min(50, max(0, lineSpacing))
@@ -145,7 +154,7 @@ struct SubtitleStyleSettings: Equatable, Sendable {
         return copy
     }
 
-    static func normalizedHex(_ value: String, fallback: String) -> String {
+    nonisolated static func normalizedHex(_ value: String, fallback: String) -> String {
         var raw = value.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
         if raw.hasPrefix("#") {
             raw.removeFirst()
@@ -154,5 +163,71 @@ struct SubtitleStyleSettings: Equatable, Sendable {
             return fallback
         }
         return "#\(raw)"
+    }
+
+    func speakerPrefix(for index: Int) -> String {
+        switch index {
+        case 0:
+            return speakerS1Prefix
+        case 1:
+            return speakerS2Prefix
+        default:
+            return speakerS3Prefix
+        }
+    }
+
+    func speakerImage(for index: Int) -> String {
+        switch index {
+        case 0:
+            return speakerS1Image
+        case 1:
+            return speakerS2Image
+        default:
+            return speakerS3Image
+        }
+    }
+
+    func speakerAvatarCropMode(for index: Int) -> SpeakerAvatarCropMode {
+        switch index {
+        case 0:
+            return speakerS1AvatarCropMode
+        case 1:
+            return speakerS2AvatarCropMode
+        default:
+            return speakerS3AvatarCropMode
+        }
+    }
+
+    mutating func setSpeakerPrefix(_ value: String, for index: Int) {
+        switch index {
+        case 0:
+            speakerS1Prefix = value
+        case 1:
+            speakerS2Prefix = value
+        default:
+            speakerS3Prefix = value
+        }
+    }
+
+    mutating func setSpeakerImage(_ value: String, for index: Int) {
+        switch index {
+        case 0:
+            speakerS1Image = value
+        case 1:
+            speakerS2Image = value
+        default:
+            speakerS3Image = value
+        }
+    }
+
+    mutating func setSpeakerAvatarCropMode(_ value: SpeakerAvatarCropMode, for index: Int) {
+        switch index {
+        case 0:
+            speakerS1AvatarCropMode = value
+        case 1:
+            speakerS2AvatarCropMode = value
+        default:
+            speakerS3AvatarCropMode = value
+        }
     }
 }

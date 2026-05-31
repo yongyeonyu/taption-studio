@@ -17,6 +17,7 @@ struct EditorSettingsPopupView: View {
     let onDismiss: () -> Void
 
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
+    @Environment(\.appUILocalization) private var appUILocalization
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
 
     var body: some View {
@@ -36,8 +37,12 @@ struct EditorSettingsPopupView: View {
                         whiteModeToggle
                         textSizeRow
                         diamondHandlePositionRow
+                        waveformFloorRow
+                        waveformHeightRow
+                        waveformResolutionRow
                         recordingQualityRow
                         recordingFormatRow
+                        videoExportFormatRow
                         voiceInputLocaleRow
                         if showsAdPrivacyOptions {
                             adPrivacyOptionsRow
@@ -50,12 +55,16 @@ struct EditorSettingsPopupView: View {
                             whiteModeToggle
                             textSizeRow
                             diamondHandlePositionRow
+                            waveformFloorRow
+                            waveformHeightRow
                         }
                         .frame(maxWidth: .infinity, alignment: .topLeading)
 
                         VStack(alignment: .leading, spacing: 12) {
+                            waveformResolutionRow
                             recordingQualityRow
                             recordingFormatRow
+                            videoExportFormatRow
                             voiceInputLocaleRow
                             if showsAdPrivacyOptions {
                                 adPrivacyOptionsRow
@@ -85,8 +94,8 @@ struct EditorSettingsPopupView: View {
 
     private var trackpadDirectionToggle: some View {
         settingToggleRow(
-            title: AppUIStrings.settingsInvertTrackpadDirectionTitle,
-            detail: AppUIStrings.settingsInvertTrackpadDirectionDetail,
+            title: uiText(AppUIStrings.settingsInvertTrackpadDirectionTitle),
+            detail: uiText(AppUIStrings.settingsInvertTrackpadDirectionDetail),
             isOn: settings.invertsTrackpadDirection,
             accessibilityID: "toggle.settings.invert_trackpad_direction"
         ) {
@@ -96,8 +105,8 @@ struct EditorSettingsPopupView: View {
 
     private var whiteModeToggle: some View {
         settingToggleRow(
-            title: AppUIStrings.settingsWhiteModeTitle,
-            detail: AppUIStrings.settingsWhiteModeDetail,
+            title: uiText(AppUIStrings.settingsWhiteModeTitle),
+            detail: uiText(AppUIStrings.settingsWhiteModeDetail),
             isOn: settings.whiteModeEnabled,
             accessibilityID: "toggle.settings.white_mode"
         ) {
@@ -107,7 +116,7 @@ struct EditorSettingsPopupView: View {
 
     private var header: some View {
         HStack {
-            Text(AppUIStrings.settingsPanelTitle)
+            Text(uiText(AppUIStrings.settingsPanelTitle))
                 .font(.system(size: 18, weight: .bold))
                 .foregroundStyle(editorInterfaceSettings.palette.primaryText)
             Spacer()
@@ -116,11 +125,11 @@ struct EditorSettingsPopupView: View {
 
     private var textSizeRow: some View {
         VStack(alignment: .leading, spacing: 9) {
-            Text(AppUIStrings.settingsTextSizeTitle)
+            Text(uiText(AppUIStrings.settingsTextSizeTitle))
                 .font(.system(size: 14, weight: .bold))
                 .foregroundStyle(editorInterfaceSettings.palette.primaryText)
 
-            Text(AppUIStrings.settingsTextSizeDetail)
+            Text(uiText(AppUIStrings.settingsTextSizeDetail))
                 .font(.system(size: 12, weight: .medium))
                 .foregroundStyle(editorInterfaceSettings.palette.mutedText)
                 .fixedSize(horizontal: false, vertical: true)
@@ -152,6 +161,11 @@ struct EditorSettingsPopupView: View {
 
                 Spacer(minLength: 6)
             }
+
+            Text(uiText(AppUIStrings.settingsFooterNote))
+                .font(.system(size: 11, weight: .medium))
+                .foregroundStyle(editorInterfaceSettings.palette.faintText)
+                .fixedSize(horizontal: false, vertical: true)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(12)
@@ -226,20 +240,67 @@ struct EditorSettingsPopupView: View {
         .accessibilityIdentifier(accessibilityID)
     }
 
-    private var footer: some View {
-        Text(AppUIStrings.settingsFooterNote)
-            .font(.system(size: 11, weight: .medium))
-            .foregroundStyle(editorInterfaceSettings.palette.faintText)
-            .fixedSize(horizontal: false, vertical: true)
-    }
-
-    private var adPrivacyOptionsRow: some View {
+    private func steppedValueRow(
+        title: String,
+        detail: String,
+        valueText: String,
+        decreaseAccessibilityID: String,
+        increaseAccessibilityID: String,
+        isDecreaseEnabled: Bool,
+        isIncreaseEnabled: Bool,
+        onDecrease: @escaping () -> Void,
+        onIncrease: @escaping () -> Void
+    ) -> some View {
         VStack(alignment: .leading, spacing: 9) {
-            Text(AppUIStrings.settingsAdPrivacyOptionsTitle)
+            Text(title)
                 .font(.system(size: 14, weight: .bold))
                 .foregroundStyle(editorInterfaceSettings.palette.primaryText)
 
-            Text(AppUIStrings.settingsAdPrivacyOptionsDetail)
+            Text(detail)
+                .font(.system(size: 12, weight: .medium))
+                .foregroundStyle(editorInterfaceSettings.palette.mutedText)
+                .fixedSize(horizontal: false, vertical: true)
+
+            HStack(spacing: 10) {
+                sizeStepButton(
+                    title: "-",
+                    accessibilityID: decreaseAccessibilityID,
+                    isEnabled: isDecreaseEnabled,
+                    action: onDecrease
+                )
+
+                Text(valueText)
+                    .font(.system(size: 14, weight: .bold, design: .monospaced))
+                    .foregroundStyle(editorInterfaceSettings.palette.primaryText)
+                    .frame(minWidth: 70, minHeight: 34)
+                    .background(editorInterfaceSettings.palette.badgeBackground)
+                    .overlay(RoundedRectangle(cornerRadius: 0).stroke(editorInterfaceSettings.palette.border, lineWidth: 1))
+
+                sizeStepButton(
+                    title: "+",
+                    accessibilityID: increaseAccessibilityID,
+                    isEnabled: isIncreaseEnabled,
+                    action: onIncrease
+                )
+
+                Spacer(minLength: 6)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(12)
+        .background(editorInterfaceSettings.palette.panelBackgroundAlt)
+        .overlay(RoundedRectangle(cornerRadius: 0).stroke(editorInterfaceSettings.palette.border, lineWidth: 1))
+    }
+
+    private var footer: some View { EmptyView() }
+
+    private var adPrivacyOptionsRow: some View {
+        VStack(alignment: .leading, spacing: 9) {
+            Text(uiText(AppUIStrings.settingsAdPrivacyOptionsTitle))
+                .font(.system(size: 14, weight: .bold))
+                .foregroundStyle(editorInterfaceSettings.palette.primaryText)
+
+            Text(uiText(AppUIStrings.settingsAdPrivacyOptionsDetail))
                 .font(.system(size: 12, weight: .medium))
                 .foregroundStyle(editorInterfaceSettings.palette.mutedText)
                 .fixedSize(horizontal: false, vertical: true)
@@ -250,7 +311,7 @@ struct EditorSettingsPopupView: View {
                         .font(.system(size: 16, weight: .semibold))
                         .foregroundStyle(Color.cyan.opacity(0.9))
 
-                    Text(AppUIStrings.settingsAdPrivacyOptionsActionTitle)
+                    Text(uiText(AppUIStrings.settingsAdPrivacyOptionsActionTitle))
                         .font(.system(size: 14, weight: .bold))
                         .foregroundStyle(editorInterfaceSettings.palette.primaryText)
 
@@ -278,29 +339,61 @@ struct EditorSettingsPopupView: View {
         return settings.textSizeStep > 0 ? "+\(settings.textSizeStep)" : "\(settings.textSizeStep)"
     }
 
+    private var waveformFloorRow: some View {
+        steppedValueRow(
+            title: uiText(AppUIStrings.settingsWaveformFloorTitle),
+            detail: uiText(AppUIStrings.settingsWaveformFloorDetail),
+            valueText: "\(settings.waveformFloorPercent)%",
+            decreaseAccessibilityID: "button.settings.waveform_floor.decrease",
+            increaseAccessibilityID: "button.settings.waveform_floor.increase",
+            isDecreaseEnabled: settings.waveformFloor > EditorInterfaceSettings.minimumWaveformFloor,
+            isIncreaseEnabled: settings.waveformFloor < EditorInterfaceSettings.maximumWaveformFloor
+        ) {
+            onChange(settings.steppingWaveformFloor(-0.05))
+        } onIncrease: {
+            onChange(settings.steppingWaveformFloor(0.05))
+        }
+    }
+
+    private var waveformHeightRow: some View {
+        steppedValueRow(
+            title: uiText(AppUIStrings.settingsWaveformHeightTitle),
+            detail: uiText(AppUIStrings.settingsWaveformHeightDetail),
+            valueText: "\(settings.waveformHeightPercent)%",
+            decreaseAccessibilityID: "button.settings.waveform_height.decrease",
+            increaseAccessibilityID: "button.settings.waveform_height.increase",
+            isDecreaseEnabled: settings.waveformHeightScale > EditorInterfaceSettings.minimumWaveformHeightScale,
+            isIncreaseEnabled: settings.waveformHeightScale < EditorInterfaceSettings.maximumWaveformHeightScale
+        ) {
+            onChange(settings.steppingWaveformHeightScale(-0.1))
+        } onIncrease: {
+            onChange(settings.steppingWaveformHeightScale(0.1))
+        }
+    }
+
     private var recordingQualityRow: some View {
         VStack(alignment: .leading, spacing: 9) {
-            Text(AppUIStrings.settingsRecordingQualityTitle)
+            Text(uiText(AppUIStrings.settingsRecordingQualityTitle))
                 .font(.system(size: 14, weight: .bold))
                 .foregroundStyle(editorInterfaceSettings.palette.primaryText)
 
-            Text(AppUIStrings.settingsRecordingQualityDetail)
+            Text(uiText(AppUIStrings.settingsRecordingQualityDetail))
                 .font(.system(size: 12, weight: .medium))
                 .foregroundStyle(editorInterfaceSettings.palette.mutedText)
                 .fixedSize(horizontal: false, vertical: true)
 
             Picker(
-                AppUIStrings.settingsRecordingQualityTitle,
+                uiText(AppUIStrings.settingsRecordingQualityTitle),
                 selection: Binding(
                     get: { settings.recordingQuality },
                     set: { onChange(settings.updatingRecordingQuality($0)) }
                 )
             ) {
-                Text(AppUIStrings.settingsRecordingQualityLowTitle)
+                Text(uiText(AppUIStrings.settingsRecordingQualityLowTitle))
                     .tag(EditorInterfaceSettings.RecordingQuality.low)
-                Text(AppUIStrings.settingsRecordingQualityStandardTitle)
+                Text(uiText(AppUIStrings.settingsRecordingQualityStandardTitle))
                     .tag(EditorInterfaceSettings.RecordingQuality.standard)
-                Text(AppUIStrings.settingsRecordingQualityHighTitle)
+                Text(uiText(AppUIStrings.settingsRecordingQualityHighTitle))
                     .tag(EditorInterfaceSettings.RecordingQuality.high)
             }
             .pickerStyle(.segmented)
@@ -314,26 +407,28 @@ struct EditorSettingsPopupView: View {
 
     private var diamondHandlePositionRow: some View {
         VStack(alignment: .leading, spacing: 9) {
-            Text(AppUIStrings.settingsDiamondHandlePositionTitle)
+            Text(uiText(AppUIStrings.settingsDiamondHandlePositionTitle))
                 .font(.system(size: 14, weight: .bold))
                 .foregroundStyle(editorInterfaceSettings.palette.primaryText)
 
-            Text(AppUIStrings.settingsDiamondHandlePositionDetail)
+            Text(uiText(AppUIStrings.settingsDiamondHandlePositionDetail))
                 .font(.system(size: 12, weight: .medium))
                 .foregroundStyle(editorInterfaceSettings.palette.mutedText)
                 .fixedSize(horizontal: false, vertical: true)
 
             Picker(
-                AppUIStrings.settingsDiamondHandlePositionTitle,
+                uiText(AppUIStrings.settingsDiamondHandlePositionTitle),
                 selection: Binding(
                     get: { settings.diamondHandlePosition },
                     set: { onChange(settings.updatingDiamondHandlePosition($0)) }
                 )
             ) {
-                Text(AppUIStrings.settingsDiamondHandlePositionAboveTitle)
+                Text(uiText(AppUIStrings.settingsDiamondHandlePositionAboveTitle))
                     .tag(EditorInterfaceSettings.DiamondHandlePosition.above)
-                Text(AppUIStrings.settingsDiamondHandlePositionBelowTitle)
+                Text(uiText(AppUIStrings.settingsDiamondHandlePositionBelowTitle))
                     .tag(EditorInterfaceSettings.DiamondHandlePosition.below)
+                Text(uiText(AppUIStrings.settingsDiamondHandlePositionBothTitle))
+                    .tag(EditorInterfaceSettings.DiamondHandlePosition.both)
             }
             .pickerStyle(.segmented)
             .accessibilityIdentifier("picker.settings.diamond_handle_position")
@@ -344,31 +439,97 @@ struct EditorSettingsPopupView: View {
         .overlay(RoundedRectangle(cornerRadius: 0).stroke(editorInterfaceSettings.palette.border, lineWidth: 1))
     }
 
-    private var recordingFormatRow: some View {
+    private var waveformResolutionRow: some View {
         VStack(alignment: .leading, spacing: 9) {
-            Text(AppUIStrings.settingsRecordingFormatTitle)
+            Text(uiText(AppUIStrings.settingsWaveformResolutionTitle))
                 .font(.system(size: 14, weight: .bold))
                 .foregroundStyle(editorInterfaceSettings.palette.primaryText)
 
-            Text(AppUIStrings.settingsRecordingFormatDetail)
+            Text(uiText(AppUIStrings.settingsWaveformResolutionDetail))
                 .font(.system(size: 12, weight: .medium))
                 .foregroundStyle(editorInterfaceSettings.palette.mutedText)
                 .fixedSize(horizontal: false, vertical: true)
 
             Picker(
-                AppUIStrings.settingsRecordingFormatTitle,
+                uiText(AppUIStrings.settingsWaveformResolutionTitle),
+                selection: Binding(
+                    get: { settings.waveformResolution },
+                    set: { onChange(settings.updatingWaveformResolution($0)) }
+                )
+            ) {
+                Text(uiText(AppUIStrings.settingsWaveformResolutionLowTitle))
+                    .tag(EditorInterfaceSettings.WaveformResolution.low)
+                Text(uiText(AppUIStrings.settingsWaveformResolutionStandardTitle))
+                    .tag(EditorInterfaceSettings.WaveformResolution.standard)
+                Text(uiText(AppUIStrings.settingsWaveformResolutionHighTitle))
+                    .tag(EditorInterfaceSettings.WaveformResolution.high)
+            }
+            .pickerStyle(.segmented)
+            .accessibilityIdentifier("picker.settings.waveform_resolution")
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(12)
+        .background(editorInterfaceSettings.palette.panelBackgroundAlt)
+        .overlay(RoundedRectangle(cornerRadius: 0).stroke(editorInterfaceSettings.palette.border, lineWidth: 1))
+    }
+
+    private var recordingFormatRow: some View {
+        VStack(alignment: .leading, spacing: 9) {
+            Text(uiText(AppUIStrings.settingsRecordingFormatTitle))
+                .font(.system(size: 14, weight: .bold))
+                .foregroundStyle(editorInterfaceSettings.palette.primaryText)
+
+            Text(uiText(AppUIStrings.settingsRecordingFormatDetail))
+                .font(.system(size: 12, weight: .medium))
+                .foregroundStyle(editorInterfaceSettings.palette.mutedText)
+                .fixedSize(horizontal: false, vertical: true)
+
+            Picker(
+                uiText(AppUIStrings.settingsRecordingFormatTitle),
                 selection: Binding(
                     get: { settings.recordingFormat },
                     set: { onChange(settings.updatingRecordingFormat($0)) }
                 )
             ) {
-                Text(AppUIStrings.settingsRecordingFormatM4ATitle)
+                Text(uiText(AppUIStrings.settingsRecordingFormatM4ATitle))
                     .tag(EditorInterfaceSettings.RecordingFormat.m4a)
-                Text(AppUIStrings.settingsRecordingFormatWAVTitle)
+                Text(uiText(AppUIStrings.settingsRecordingFormatWAVTitle))
                     .tag(EditorInterfaceSettings.RecordingFormat.wav)
             }
             .pickerStyle(.segmented)
             .accessibilityIdentifier("picker.settings.recording_format")
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(12)
+        .background(editorInterfaceSettings.palette.panelBackgroundAlt)
+        .overlay(RoundedRectangle(cornerRadius: 0).stroke(editorInterfaceSettings.palette.border, lineWidth: 1))
+    }
+
+    private var videoExportFormatRow: some View {
+        VStack(alignment: .leading, spacing: 9) {
+            Text(uiText(AppUIStrings.settingsVideoExportFormatTitle))
+                .font(.system(size: 14, weight: .bold))
+                .foregroundStyle(editorInterfaceSettings.palette.primaryText)
+
+            Text(uiText(AppUIStrings.settingsVideoExportFormatDetail))
+                .font(.system(size: 12, weight: .medium))
+                .foregroundStyle(editorInterfaceSettings.palette.mutedText)
+                .fixedSize(horizontal: false, vertical: true)
+
+            Picker(
+                uiText(AppUIStrings.settingsVideoExportFormatTitle),
+                selection: Binding(
+                    get: { settings.videoExportFormat },
+                    set: { onChange(settings.updatingVideoExportFormat($0)) }
+                )
+            ) {
+                Text(uiText(AppUIStrings.settingsVideoExportFormatMP4Title))
+                    .tag(EditorInterfaceSettings.VideoExportFormat.mp4)
+                Text(uiText(AppUIStrings.settingsVideoExportFormatMOVTitle))
+                    .tag(EditorInterfaceSettings.VideoExportFormat.mov)
+            }
+            .pickerStyle(.segmented)
+            .accessibilityIdentifier("picker.settings.video_export_format")
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(12)
@@ -427,17 +588,17 @@ struct EditorSettingsPopupView: View {
 
     private var voiceInputLocaleRow: some View {
         VStack(alignment: .leading, spacing: 9) {
-            Text(AppUIStrings.settingsVoiceInputLanguageTitle)
+            Text(uiText(AppUIStrings.settingsVoiceInputLanguageTitle))
                 .font(.system(size: 14, weight: .bold))
                 .foregroundStyle(editorInterfaceSettings.palette.primaryText)
 
-            Text(AppUIStrings.settingsVoiceInputLanguageDetail)
+            Text(uiText(AppUIStrings.settingsVoiceInputLanguageDetail))
                 .font(.system(size: 12, weight: .medium))
                 .foregroundStyle(editorInterfaceSettings.palette.mutedText)
                 .fixedSize(horizontal: false, vertical: true)
 
             Picker(
-                AppUIStrings.settingsVoiceInputLanguageTitle,
+                uiText(AppUIStrings.settingsVoiceInputLanguageTitle),
                 selection: Binding(
                     get: { settings.voiceInputLocaleIdentifier ?? "" },
                     set: {
@@ -463,34 +624,82 @@ struct EditorSettingsPopupView: View {
     }
 
     private var voiceInputLocaleOptions: [VoiceInputLocaleOption] {
-        var options: [VoiceInputLocaleOption] = [
-            VoiceInputLocaleOption(id: "", label: AppUIStrings.settingsVoiceInputLanguageAutomaticTitle)
-        ]
-
         #if canImport(Speech)
-        let supported = SFSpeechRecognizer.supportedLocales()
+        let supportedLocales = SFSpeechRecognizer.supportedLocales()
             .sorted {
                 let left = $0.localizedString(forIdentifier: $0.identifier) ?? $0.identifier
                 let right = $1.localizedString(forIdentifier: $1.identifier) ?? $1.identifier
                 return left.localizedCompare(right) == .orderedAscending
             }
-
-        options += supported.map { locale in
-            VoiceInputLocaleOption(
-                id: locale.identifier,
-                label: locale.localizedString(forIdentifier: locale.identifier) ?? locale.identifier
-            )
-        }
         #else
-        let locale = Locale.current
-        options.append(
-            VoiceInputLocaleOption(
-                id: locale.identifier,
-                label: locale.localizedString(forIdentifier: locale.identifier) ?? locale.identifier
-            )
-        )
+        let supportedLocales = [Self.preferredDeviceLocale]
         #endif
 
+        let deviceLocale = Self.bestDeviceLocale(
+            from: supportedLocales,
+            preferredLocale: Self.preferredDeviceLocale
+        )
+        var seenLocaleIDs = Set<String>()
+        var options = [voiceInputLocaleOption(for: deviceLocale, isDeviceLanguage: true)]
+        seenLocaleIDs.insert(deviceLocale.identifier)
+
+        options.append(
+            VoiceInputLocaleOption(id: "", label: uiText(AppUIStrings.settingsVoiceInputLanguageAutomaticTitle))
+        )
+
+        options += supportedLocales.compactMap { locale in
+            guard !seenLocaleIDs.contains(locale.identifier) else { return nil }
+            seenLocaleIDs.insert(locale.identifier)
+            return voiceInputLocaleOption(for: locale, isDeviceLanguage: false)
+        }
         return options
+    }
+
+    private static var preferredDeviceLocale: Locale {
+        Locale(identifier: Locale.preferredLanguages.first ?? Locale.current.identifier)
+    }
+
+    private static func bestDeviceLocale(
+        from supportedLocales: [Locale],
+        preferredLocale: Locale
+    ) -> Locale {
+        if let exactMatch = supportedLocales.first(where: { $0.identifier == preferredLocale.identifier }) {
+            return exactMatch
+        }
+
+        let preferredLanguageCode = languageCode(for: preferredLocale)
+        if let languageMatch = supportedLocales.first(where: { languageCode(for: $0) == preferredLanguageCode }) {
+            return languageMatch
+        }
+
+        return preferredLocale
+    }
+
+    private func voiceInputLocaleOption(
+        for locale: Locale,
+        isDeviceLanguage: Bool
+    ) -> VoiceInputLocaleOption {
+        let label = locale.localizedString(forIdentifier: locale.identifier) ?? locale.identifier
+        if isDeviceLanguage {
+            return VoiceInputLocaleOption(
+                id: locale.identifier,
+                label: "\(uiText(AppUIStrings.settingsVoiceInputLanguageDevicePrefix)): \(label)"
+            )
+        }
+        return VoiceInputLocaleOption(id: locale.identifier, label: label)
+    }
+
+    private func uiText(_ source: String) -> String {
+        appUILocalization.text(source)
+    }
+
+    private static func languageCode(for locale: Locale) -> String {
+        locale.language.languageCode?.identifier.lowercased()
+            ?? locale.identifier
+                .replacingOccurrences(of: "_", with: "-")
+                .split(separator: "-")
+                .first
+                .map { String($0).lowercased() }
+            ?? locale.identifier.lowercased()
     }
 }

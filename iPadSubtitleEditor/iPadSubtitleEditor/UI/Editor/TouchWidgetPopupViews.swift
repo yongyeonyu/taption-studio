@@ -87,6 +87,7 @@ struct SubtitleSplitPopupView: View {
     let onCursorChanged: (Int) -> Void
     let onSplit: (String, String) -> Void
 
+    @Environment(\.appUILocalization) private var appUILocalization
     @State private var cursor: Int
 
     init(
@@ -103,7 +104,7 @@ struct SubtitleSplitPopupView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack {
-                Text(AppUIStrings.splitSubtitleTitle)
+                Text(appUILocalization.text(AppUIStrings.splitSubtitleTitle))
                     .font(.system(size: 22, weight: .bold))
                     .tracking(0.5)
                     .foregroundStyle(Color.white)
@@ -139,7 +140,7 @@ struct SubtitleSplitPopupView: View {
                 .disabled(!canMoveRight)
 
                 Spacer()
-                Button(AppUIStrings.splitSubtitleConfirmTitle) {
+                Button(appUILocalization.text(AppUIStrings.splitSubtitleConfirmTitle)) {
                     onSplit(currentParts.left, currentParts.right)
                 }
                 .buttonStyle(.plain)
@@ -189,6 +190,8 @@ struct SubtitleMergeProposalPopupView: View {
     let onOverwrite: () -> Void
     let onDelete: () -> Void
 
+    @Environment(\.appUILocalization) private var appUILocalization
+
     var body: some View {
         proposalMenu
         .padding(16)
@@ -212,21 +215,21 @@ struct SubtitleMergeProposalPopupView: View {
         return SubtitleActionMenuRow(
             items: [
                 SubtitleActionMenuItem(
-                    title: AppUIStrings.mergeProposalMergeTitle,
+                    title: appUILocalization.text(AppUIStrings.mergeProposalMergeTitle),
                     background: Color.cyan.opacity(0.95),
                     enabled: menuState.mergeEnabled,
                     accessibilityID: "button.subtitle_merge.merge",
                     action: onMerge
                 ),
                 SubtitleActionMenuItem(
-                    title: AppUIStrings.segmentSelectionActionOverwriteTitle,
+                    title: appUILocalization.text(AppUIStrings.segmentSelectionActionOverwriteTitle),
                     background: Color(red: 1.0, green: 0.9, blue: 0.0).opacity(0.92),
                     enabled: menuState.overwriteEnabled,
                     accessibilityID: "button.subtitle_merge.overwrite",
                     action: onOverwrite
                 ),
                 SubtitleActionMenuItem(
-                    title: AppUIStrings.segmentSelectionActionDeleteTitle,
+                    title: appUILocalization.text(AppUIStrings.segmentSelectionActionDeleteTitle),
                     background: Color(red: 1.0, green: 0.18, blue: 0.34).opacity(0.92),
                     enabled: menuState.deleteEnabled,
                     accessibilityID: "button.subtitle_merge.delete",
@@ -257,26 +260,28 @@ struct SubtitleSelectionActionPopupView: View {
     let onOverwrite: () -> Void
     let onDelete: () -> Void
 
+    @Environment(\.appUILocalization) private var appUILocalization
+
     var body: some View {
         let menuState = SubtitleSelectionActionMenuState.resolve(from: selection)
         SubtitleActionMenuRow(
             items: [
                 SubtitleActionMenuItem(
-                    title: AppUIStrings.segmentSelectionActionMergeTitle,
+                    title: appUILocalization.text(AppUIStrings.segmentSelectionActionMergeTitle),
                     background: Color.cyan.opacity(0.95),
                     enabled: menuState.mergeEnabled,
                     accessibilityID: "button.subtitle_selection_action.merge",
                     action: onMerge
                 ),
                 SubtitleActionMenuItem(
-                    title: AppUIStrings.segmentSelectionActionOverwriteTitle,
+                    title: appUILocalization.text(AppUIStrings.segmentSelectionActionOverwriteTitle),
                     background: Color(red: 1.0, green: 0.9, blue: 0.0).opacity(0.92),
                     enabled: menuState.overwriteEnabled,
                     accessibilityID: "button.subtitle_selection_action.overwrite",
                     action: onOverwrite
                 ),
                 SubtitleActionMenuItem(
-                    title: AppUIStrings.segmentSelectionActionDeleteTitle,
+                    title: appUILocalization.text(AppUIStrings.segmentSelectionActionDeleteTitle),
                     background: Color(red: 1.0, green: 0.24, blue: 0.32).opacity(0.92),
                     enabled: menuState.deleteEnabled,
                     accessibilityID: "button.subtitle_selection_action.delete",

@@ -219,8 +219,8 @@ final class iPadSubtitleEditorUITests: XCTestCase {
     func testSubtitleStylePopupKeepsStableFrameAcrossTabsAndDismissesOutsideTap() throws {
         let app = launchAppWithLocalFixture()
 
-        let styleButton = app.buttons["Style"]
-        XCTAssertTrue(styleButton.waitForExistence(timeout: 8), "Missing Style button")
+        let styleButton = app.buttons["caption"]
+        XCTAssertTrue(styleButton.waitForExistence(timeout: 8), "Missing caption button")
         styleButton.tap()
 
         let applyButton = app.buttons["button.subtitle_style.apply"]

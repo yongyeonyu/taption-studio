@@ -7,16 +7,16 @@ enum FrameRoundingMode: Sendable {
 }
 
 enum FrameClockSync {
-    static let defaultFPS = 30.0
+    nonisolated static let defaultFPS = 30.0
 
-    static func normalizeFPS(_ value: Double) -> Double {
+    nonisolated static func normalizeFPS(_ value: Double) -> Double {
         guard value.isFinite, value > 0 else {
             return defaultFPS
         }
         return min(max(value, 1), 240)
     }
 
-    static func frame(for time: TimeInterval, fps: Double, mode: FrameRoundingMode = .nearest) -> Int {
+    nonisolated static func frame(for time: TimeInterval, fps: Double, mode: FrameRoundingMode = .nearest) -> Int {
         let safeTime = max(0, time.isFinite ? time : 0)
         let frameValue = safeTime * normalizeFPS(fps)
         switch mode {
@@ -29,33 +29,33 @@ enum FrameClockSync {
         }
     }
 
-    static func time(for frame: Int, fps: Double) -> TimeInterval {
+    nonisolated static func time(for frame: Int, fps: Double) -> TimeInterval {
         Double(max(frame, 0)) / normalizeFPS(fps)
     }
 
-    static func frameCount(duration: TimeInterval, fps: Double) -> Int {
+    nonisolated static func frameCount(duration: TimeInterval, fps: Double) -> Int {
         let safeDuration = max(0, duration.isFinite ? duration : 0)
         return max(0, Int((safeDuration * normalizeFPS(fps)).rounded()))
     }
 
-    static func clampedFrame(_ frame: Int, totalFrames: Int) -> Int {
+    nonisolated static func clampedFrame(_ frame: Int, totalFrames: Int) -> Int {
         guard totalFrames > 0 else {
             return max(0, frame)
         }
         return max(0, min(frame, totalFrames))
     }
 
-    static func snappedTime(_ time: TimeInterval, fps: Double) -> TimeInterval {
+    nonisolated static func snappedTime(_ time: TimeInterval, fps: Double) -> TimeInterval {
         self.time(for: frame(for: time, fps: fps), fps: fps)
     }
 
-    static func segmentFrameRange(for segment: SubtitleSegment, fps: Double) -> ClosedRange<Int> {
+    nonisolated static func segmentFrameRange(for segment: SubtitleSegment, fps: Double) -> ClosedRange<Int> {
         let startFrame = frame(for: segment.start, fps: fps, mode: .floor)
         let endFrame = max(startFrame + 1, frame(for: segment.end, fps: fps, mode: .ceil))
         return startFrame...endFrame
     }
 
-    static func maxUpperFrame(
+    nonisolated static func maxUpperFrame(
         for subtitles: [SubtitleSegment],
         fps: Double
     ) -> Int {
@@ -69,7 +69,7 @@ enum FrameClockSync {
         return maxUpperFrame
     }
 
-    static func activeSegmentID(in subtitles: [SubtitleSegment], currentFrame: Int, fps: Double) -> UUID? {
+    nonisolated static func activeSegmentID(in subtitles: [SubtitleSegment], currentFrame: Int, fps: Double) -> UUID? {
         guard !subtitles.isEmpty else {
             return nil
         }

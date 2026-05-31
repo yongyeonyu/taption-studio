@@ -94,6 +94,7 @@ enum VoiceInputVADSegmentMapper {
                 end: row.end,
                 text: row.text,
                 speaker: row.speaker,
+                speakerLineAssignments: nil,
                 isGap: false,
                 source: row.source
             )

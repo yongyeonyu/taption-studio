@@ -475,7 +475,10 @@ enum PairedFileResolver {
     }
 
     nonisolated static func isPlainTextFile(_ url: URL) -> Bool {
-        guard !isSRTFile(url), !isAISSProjectFile(url), !isVideoFile(url) else {
+        guard !isSRTFile(url),
+              !isAISSProjectFile(url),
+              !isVideoFile(url),
+              !SubtitleMetadataSidecar.isSidecarFile(url) else {
             return false
         }
         let pathExtension = normalizedExtension(for: url)

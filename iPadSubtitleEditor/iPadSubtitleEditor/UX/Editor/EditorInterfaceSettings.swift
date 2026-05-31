@@ -13,9 +13,21 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
         case wav
     }
 
+    enum VideoExportFormat: String, CaseIterable, Codable, Sendable {
+        case mp4
+        case mov
+    }
+
+    enum WaveformResolution: String, CaseIterable, Codable, Sendable {
+        case low
+        case standard
+        case high
+    }
+
     enum DiamondHandlePosition: String, CaseIterable, Codable, Sendable {
         case above
         case below
+        case both
     }
 
     private enum CodingKeys: String, CodingKey {
@@ -24,6 +36,10 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
         case textSizeStep
         case recordingQuality
         case recordingFormat
+        case videoExportFormat
+        case waveformFloor
+        case waveformHeightScale
+        case waveformResolution
         case silenceRemovalThreshold
         case voiceInputLocaleIdentifier
         case diamondHandlePosition
@@ -34,12 +50,22 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
     static let minimumSilenceRemovalThreshold: Double = 0.1
     static let maximumSilenceRemovalThreshold: Double = 2.0
     static let defaultSilenceRemovalThreshold: Double = 0.2
+    static let minimumWaveformFloor: Double = 0
+    static let maximumWaveformFloor: Double = 0.9
+    static let defaultWaveformFloor: Double = 0
+    static let minimumWaveformHeightScale: Double = 0.5
+    static let maximumWaveformHeightScale: Double = 2.0
+    static let defaultWaveformHeightScale: Double = 1.0
 
     var invertsTrackpadDirection = false
     var whiteModeEnabled = false
     var textSizeStep = 0
     var recordingQuality: RecordingQuality = .standard
     var recordingFormat: RecordingFormat = .m4a
+    var videoExportFormat: VideoExportFormat = .mov
+    var waveformFloor: Double = defaultWaveformFloor
+    var waveformHeightScale: Double = defaultWaveformHeightScale
+    var waveformResolution: WaveformResolution = .standard
     var silenceRemovalThreshold: Double = defaultSilenceRemovalThreshold
     var voiceInputLocaleIdentifier: String?
     var diamondHandlePosition: DiamondHandlePosition = .above
@@ -50,6 +76,10 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
         rawTextSizeStep: Int,
         rawRecordingQuality: RecordingQuality,
         rawRecordingFormat: RecordingFormat,
+        rawVideoExportFormat: VideoExportFormat,
+        rawWaveformFloor: Double,
+        rawWaveformHeightScale: Double,
+        rawWaveformResolution: WaveformResolution,
         rawSilenceRemovalThreshold: Double,
         rawVoiceInputLocaleIdentifier: String?,
         rawDiamondHandlePosition: DiamondHandlePosition
@@ -59,6 +89,10 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
         textSizeStep = rawTextSizeStep
         recordingQuality = rawRecordingQuality
         recordingFormat = rawRecordingFormat
+        videoExportFormat = rawVideoExportFormat
+        waveformFloor = Self.clampedWaveformFloor(rawWaveformFloor)
+        waveformHeightScale = Self.clampedWaveformHeightScale(rawWaveformHeightScale)
+        waveformResolution = rawWaveformResolution
         silenceRemovalThreshold = rawSilenceRemovalThreshold
         voiceInputLocaleIdentifier = Self.normalizedVoiceInputLocaleIdentifier(rawVoiceInputLocaleIdentifier)
         diamondHandlePosition = rawDiamondHandlePosition
@@ -70,6 +104,10 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
         textSizeStep: Int = 0,
         recordingQuality: RecordingQuality = .standard,
         recordingFormat: RecordingFormat = .m4a,
+        videoExportFormat: VideoExportFormat = .mov,
+        waveformFloor: Double = defaultWaveformFloor,
+        waveformHeightScale: Double = defaultWaveformHeightScale,
+        waveformResolution: WaveformResolution = .standard,
         silenceRemovalThreshold: Double = defaultSilenceRemovalThreshold,
         voiceInputLocaleIdentifier: String? = nil,
         diamondHandlePosition: DiamondHandlePosition = .above
@@ -80,6 +118,10 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
             rawTextSizeStep: min(max(textSizeStep, Self.minimumTextSizeStep), Self.maximumTextSizeStep),
             rawRecordingQuality: recordingQuality,
             rawRecordingFormat: recordingFormat,
+            rawVideoExportFormat: videoExportFormat,
+            rawWaveformFloor: Self.clampedWaveformFloor(waveformFloor),
+            rawWaveformHeightScale: Self.clampedWaveformHeightScale(waveformHeightScale),
+            rawWaveformResolution: waveformResolution,
             rawSilenceRemovalThreshold: Self.clampedSilenceRemovalThreshold(silenceRemovalThreshold),
             rawVoiceInputLocaleIdentifier: voiceInputLocaleIdentifier,
             rawDiamondHandlePosition: diamondHandlePosition
@@ -93,6 +135,10 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
             rawTextSizeStep: min(max(textSizeStep, Self.minimumTextSizeStep), Self.maximumTextSizeStep),
             rawRecordingQuality: recordingQuality,
             rawRecordingFormat: recordingFormat,
+            rawVideoExportFormat: videoExportFormat,
+            rawWaveformFloor: Self.clampedWaveformFloor(waveformFloor),
+            rawWaveformHeightScale: Self.clampedWaveformHeightScale(waveformHeightScale),
+            rawWaveformResolution: waveformResolution,
             rawSilenceRemovalThreshold: Self.clampedSilenceRemovalThreshold(silenceRemovalThreshold),
             rawVoiceInputLocaleIdentifier: voiceInputLocaleIdentifier,
             rawDiamondHandlePosition: diamondHandlePosition
@@ -106,6 +152,25 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
 
     var palette: EditorChromePalette {
         EditorChromePalette(isWhiteModeEnabled: whiteModeEnabled)
+    }
+
+    var waveformFloorPercent: Int {
+        Int((waveformFloor * 100).rounded())
+    }
+
+    var waveformHeightPercent: Int {
+        Int((waveformHeightScale * 100).rounded())
+    }
+
+    var waveformColumnWidthMultiplier: Double {
+        switch waveformResolution {
+        case .low:
+            return 0.7
+        case .standard:
+            return 1
+        case .high:
+            return 1.45
+        }
     }
 
     func toggledTrackpadDirection() -> EditorInterfaceSettings {
@@ -138,6 +203,30 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
         return copy.normalized
     }
 
+    func updatingVideoExportFormat(_ format: VideoExportFormat) -> EditorInterfaceSettings {
+        var copy = self
+        copy.videoExportFormat = format
+        return copy.normalized
+    }
+
+    func steppingWaveformFloor(_ delta: Double) -> EditorInterfaceSettings {
+        var copy = self
+        copy.waveformFloor += delta
+        return copy.normalized
+    }
+
+    func steppingWaveformHeightScale(_ delta: Double) -> EditorInterfaceSettings {
+        var copy = self
+        copy.waveformHeightScale += delta
+        return copy.normalized
+    }
+
+    func updatingWaveformResolution(_ resolution: WaveformResolution) -> EditorInterfaceSettings {
+        var copy = self
+        copy.waveformResolution = resolution
+        return copy.normalized
+    }
+
     func updatingVoiceInputLocaleIdentifier(_ localeIdentifier: String?) -> EditorInterfaceSettings {
         var copy = self
         copy.voiceInputLocaleIdentifier = Self.normalizedVoiceInputLocaleIdentifier(localeIdentifier)
@@ -150,10 +239,37 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
         return copy.normalized
     }
 
+    static func deviceLanguageDefault(
+        deviceLocaleIdentifier: String = Locale.preferredLanguages.first ?? Locale.current.identifier
+    ) -> EditorInterfaceSettings {
+        EditorInterfaceSettings(voiceInputLocaleIdentifier: deviceLocaleIdentifier)
+    }
+
     func steppingSilenceRemovalThreshold(_ delta: Double) -> EditorInterfaceSettings {
         var copy = self
         copy.silenceRemovalThreshold += delta
         return copy.normalized
+    }
+
+    func adjustedWaveformPeak(_ rawPeak: Double) -> Double {
+        let peak = min(max(rawPeak, 0), 1)
+        guard waveformFloor > 0 else { return peak }
+        guard peak > waveformFloor else { return 0 }
+        let denominator = max(0.0001, 1 - waveformFloor)
+        return min(1, max(0, (peak - waveformFloor) / denominator))
+    }
+
+    func waveformAmplitude(forPeak rawPeak: Double, availableHeight: CGFloat) -> CGFloat {
+        let peak = adjustedWaveformPeak(rawPeak)
+        guard peak > 0, availableHeight > 0 else {
+            return 0
+        }
+
+        let response = CGFloat(pow(peak, 0.72))
+        let baseAmplitude = availableHeight * 0.44
+        let scale = CGFloat(waveformHeightScale)
+        let scaledMaxAmplitude = max(1, baseAmplitude * scale)
+        return min(scaledMaxAmplitude, max(1, response * baseAmplitude * scale))
     }
 
     init(from decoder: Decoder) throws {
@@ -163,6 +279,10 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
         let textSizeStep = try container.decodeIfPresent(Int.self, forKey: .textSizeStep) ?? 0
         let recordingQuality = try container.decodeIfPresent(RecordingQuality.self, forKey: .recordingQuality) ?? .standard
         let recordingFormat = try container.decodeIfPresent(RecordingFormat.self, forKey: .recordingFormat) ?? .m4a
+        let videoExportFormat = try container.decodeIfPresent(VideoExportFormat.self, forKey: .videoExportFormat) ?? .mov
+        let waveformFloor = try container.decodeIfPresent(Double.self, forKey: .waveformFloor) ?? Self.defaultWaveformFloor
+        let waveformHeightScale = try container.decodeIfPresent(Double.self, forKey: .waveformHeightScale) ?? Self.defaultWaveformHeightScale
+        let waveformResolution = try container.decodeIfPresent(WaveformResolution.self, forKey: .waveformResolution) ?? .standard
         let silenceRemovalThreshold = try container.decodeIfPresent(Double.self, forKey: .silenceRemovalThreshold) ?? Self.defaultSilenceRemovalThreshold
         let voiceInputLocaleIdentifier = try container.decodeIfPresent(String.self, forKey: .voiceInputLocaleIdentifier)
         let diamondHandlePosition = try container.decodeIfPresent(DiamondHandlePosition.self, forKey: .diamondHandlePosition) ?? .above
@@ -173,6 +293,10 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
             rawTextSizeStep: min(max(textSizeStep, Self.minimumTextSizeStep), Self.maximumTextSizeStep),
             rawRecordingQuality: recordingQuality,
             rawRecordingFormat: recordingFormat,
+            rawVideoExportFormat: videoExportFormat,
+            rawWaveformFloor: waveformFloor,
+            rawWaveformHeightScale: waveformHeightScale,
+            rawWaveformResolution: waveformResolution,
             rawSilenceRemovalThreshold: Self.clampedSilenceRemovalThreshold(silenceRemovalThreshold),
             rawVoiceInputLocaleIdentifier: voiceInputLocaleIdentifier,
             rawDiamondHandlePosition: diamondHandlePosition
@@ -187,6 +311,10 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
         try container.encode(normalized.textSizeStep, forKey: .textSizeStep)
         try container.encode(normalized.recordingQuality, forKey: .recordingQuality)
         try container.encode(normalized.recordingFormat, forKey: .recordingFormat)
+        try container.encode(normalized.videoExportFormat, forKey: .videoExportFormat)
+        try container.encode(normalized.waveformFloor, forKey: .waveformFloor)
+        try container.encode(normalized.waveformHeightScale, forKey: .waveformHeightScale)
+        try container.encode(normalized.waveformResolution, forKey: .waveformResolution)
         try container.encode(normalized.silenceRemovalThreshold, forKey: .silenceRemovalThreshold)
         try container.encodeIfPresent(normalized.voiceInputLocaleIdentifier, forKey: .voiceInputLocaleIdentifier)
         try container.encode(normalized.diamondHandlePosition, forKey: .diamondHandlePosition)
@@ -198,7 +326,17 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
         return trimmed.isEmpty ? nil : trimmed
     }
 
-    private nonisolated static func clampedSilenceRemovalThreshold(_ value: Double) -> Double {
+    private static func clampedWaveformFloor(_ value: Double) -> Double {
+        let resolved = value.isFinite ? value : defaultWaveformFloor
+        return min(max(resolved, minimumWaveformFloor), maximumWaveformFloor)
+    }
+
+    private static func clampedWaveformHeightScale(_ value: Double) -> Double {
+        let resolved = value.isFinite ? value : defaultWaveformHeightScale
+        return min(max(resolved, minimumWaveformHeightScale), maximumWaveformHeightScale)
+    }
+
+    private static func clampedSilenceRemovalThreshold(_ value: Double) -> Double {
         let resolved = value.isFinite ? value : defaultSilenceRemovalThreshold
         return min(max(resolved, minimumSilenceRemovalThreshold), maximumSilenceRemovalThreshold)
     }

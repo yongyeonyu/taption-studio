@@ -4,19 +4,24 @@ struct SubtitleUnsavedChangeSet: Equatable, Sendable {
     let timingChangedIDs: Set<UUID>
     let timingHighlightedIDs: Set<UUID>
     let textChangedIDs: Set<UUID>
+    let metadataChangedIDs: Set<UUID>
 
     static let empty = SubtitleUnsavedChangeSet(
         timingChangedIDs: [],
         timingHighlightedIDs: [],
-        textChangedIDs: []
+        textChangedIDs: [],
+        metadataChangedIDs: []
     )
 
     var isEmpty: Bool {
-        timingChangedIDs.isEmpty && textChangedIDs.isEmpty
+        timingChangedIDs.isEmpty && textChangedIDs.isEmpty && metadataChangedIDs.isEmpty
     }
 
     var changedSegmentCount: Int {
-        timingChangedIDs.union(textChangedIDs).count
+        timingChangedIDs
+            .union(textChangedIDs)
+            .union(metadataChangedIDs)
+            .count
     }
 
     func hasTimingChange(for segmentID: UUID) -> Bool {
@@ -29,6 +34,10 @@ struct SubtitleUnsavedChangeSet: Equatable, Sendable {
 
     func hasTextChange(for segmentID: UUID) -> Bool {
         textChangedIDs.contains(segmentID)
+    }
+
+    func hasMetadataChange(for segmentID: UUID) -> Bool {
+        metadataChangedIDs.contains(segmentID)
     }
 }
 
@@ -45,7 +54,9 @@ struct SubtitleSavedChangeBaseline: Equatable, Sendable {
                         SubtitleSavedChangeSnapshot(
                             start: segment.start,
                             end: segment.end,
-                            text: segment.text
+                            text: segment.text,
+                            speaker: segment.speaker,
+                            speakerLineAssignments: segment.speakerLineAssignments
                         )
                     )
                 }
@@ -59,6 +70,7 @@ struct SubtitleSavedChangeBaseline: Equatable, Sendable {
         var timingChangedIDs = Set<UUID>()
         var timingHighlightedIDs = Set<UUID>()
         var textChangedIDs = Set<UUID>()
+        var metadataChangedIDs = Set<UUID>()
         let tolerance = max(0, timingTolerance)
 
         for segment in subtitles where !segment.isGap {
@@ -83,12 +95,18 @@ struct SubtitleSavedChangeBaseline: Equatable, Sendable {
             if segment.text != baseline.text {
                 textChangedIDs.insert(segment.id)
             }
+
+            if segment.speaker != baseline.speaker ||
+                segment.speakerLineAssignments != baseline.speakerLineAssignments {
+                metadataChangedIDs.insert(segment.id)
+            }
         }
 
         return SubtitleUnsavedChangeSet(
             timingChangedIDs: timingChangedIDs,
             timingHighlightedIDs: timingHighlightedIDs,
-            textChangedIDs: textChangedIDs
+            textChangedIDs: textChangedIDs,
+            metadataChangedIDs: metadataChangedIDs
         )
     }
 }
@@ -97,4 +115,6 @@ private struct SubtitleSavedChangeSnapshot: Equatable, Sendable {
     let start: TimeInterval
     let end: TimeInterval
     let text: String
+    let speaker: String?
+    let speakerLineAssignments: [String?]?
 }

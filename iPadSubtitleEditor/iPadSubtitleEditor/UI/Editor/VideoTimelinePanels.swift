@@ -11,7 +11,7 @@ struct VideoPlayerPanelView: View {
     let isPlaying: Bool
     let activeSubtitleText: String
     let subtitleStyleSettings: SubtitleStyleSettings
-    var activeSpeaker: String? = nil
+    var activeSubtitleSegment: SubtitleSegment? = nil
     var isPremiumActive: Bool = false
     let shouldInterceptEditingDismiss: Bool
     let onDismissEditingTouch: () -> Void
@@ -54,7 +54,8 @@ struct VideoPlayerPanelView: View {
                                 text: activeSubtitleText,
                                 settings: subtitleStyleSettings,
                                 compact: compactOverlay,
-                                speaker: activeSpeaker,
+                                speaker: activeSubtitleSegment?.speaker,
+                                speakerLineAssignments: activeSubtitleSegment?.speakerLineAssignments,
                                 isPremiumActive: isPremiumActive
                             )
                                 .padding(.horizontal, 12)
@@ -282,6 +283,7 @@ private struct VideoSourceStatusView: View {
     var compact = false
     let onRequestVideoInfo: () -> Void
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
+    @Environment(\.appUILocalization) private var appUILocalization
 
     var body: some View {
         Button(action: onRequestVideoInfo) {
@@ -294,7 +296,7 @@ private struct VideoSourceStatusView: View {
 
                 VStack(alignment: .trailing, spacing: displayContent.infoText == nil ? 0 : 2) {
                     if let infoText = displayContent.infoText {
-                        Text(infoText)
+                        Text(uiText(infoText))
                             .font(.system(size: 9, weight: .medium, design: .monospaced))
                             .foregroundStyle(editorInterfaceSettings.palette.mutedText)
                             .lineLimit(1)
@@ -324,8 +326,12 @@ private struct VideoSourceStatusView: View {
         .frame(maxWidth: .infinity, minHeight: compact ? 30 : 36, alignment: .trailing)
         .contentShape(Rectangle())
         .accessibilityElement(children: .contain)
-        .accessibilityLabel(AppUIStrings.videoInfoTitle)
+        .accessibilityLabel(uiText(AppUIStrings.videoInfoTitle))
         .accessibilityIdentifier("button.video.info")
+    }
+
+    private func uiText(_ source: String) -> String {
+        appUILocalization.text(source)
     }
 }
 
@@ -333,6 +339,7 @@ struct VideoInfoDetailPopupView: View {
     let videoState: VideoPresentationState
     let onDismiss: () -> Void
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
+    @Environment(\.appUILocalization) private var appUILocalization
 
     var body: some View {
         ZStack {
@@ -341,14 +348,14 @@ struct VideoInfoDetailPopupView: View {
                 .onTapGesture(perform: onDismiss)
 
             VStack(alignment: .leading, spacing: 16) {
-                Text(AppUIStrings.videoInfoTitle)
+                Text(uiText(AppUIStrings.videoInfoTitle))
                     .font(.system(size: 18, weight: .bold))
                     .foregroundStyle(editorInterfaceSettings.palette.primaryText)
 
                 VStack(alignment: .leading, spacing: 10) {
                     ForEach(videoState.videoInfoDetailSections) { section in
                         VStack(alignment: .leading, spacing: 0) {
-                            Text(section.title)
+                            Text(uiText(section.title))
                                 .font(.system(size: 11, weight: .semibold))
                                 .foregroundStyle(editorInterfaceSettings.palette.secondaryText)
                                 .padding(.bottom, 6)
@@ -388,12 +395,12 @@ struct VideoInfoDetailPopupView: View {
 
     private func videoInfoCell(_ row: VideoInfoDetailRow) -> some View {
         VStack(alignment: .leading, spacing: 3) {
-            Text(row.title)
+            Text(uiText(row.title))
                 .font(.system(size: 11, weight: .semibold))
                 .foregroundStyle(editorInterfaceSettings.palette.mutedText)
                 .lineLimit(1)
 
-            Text(row.value)
+            Text(uiText(row.value))
                 .font(.system(size: 12, weight: .bold, design: valueFontDesign(for: row)))
                 .foregroundStyle(editorInterfaceSettings.palette.primaryText.opacity(0.92))
                 .lineLimit(allowsWrappedValue(for: row) ? 2 : 1)
@@ -411,6 +418,10 @@ struct VideoInfoDetailPopupView: View {
     private func allowsWrappedValue(for row: VideoInfoDetailRow) -> Bool {
         // 삭제 금지: video info values should wrap to two lines at most so the popup stays compact.
         true
+    }
+
+    private func uiText(_ source: String) -> String {
+        appUILocalization.text(source)
     }
 }
 
@@ -803,6 +814,7 @@ struct SubtitleSegmentsPanelView: View {
     let subtitleSelectionActionState: SubtitleSegmentSelectionActionState?
     let subtitleSelectionMoveState: SubtitleSegmentSelectionActionState?
     let playheadVisualState: PlayheadVisualState
+    let showsPlayheadLine: Bool
     let voiceScriptState: VoiceScriptAuthoringState
     @Binding var zoomState: TimelineZoomState
     @Binding var viewportState: TimelineViewportState
@@ -900,6 +912,7 @@ struct SubtitleSegmentsPanelView: View {
                         subtitleSelectionActionState: subtitleSelectionActionState,
                         subtitleSelectionMoveState: subtitleSelectionMoveState,
                         playheadVisualState: playheadVisualState,
+                        showsPlayheadLine: showsPlayheadLine,
                         interactionState: touchWidgetPopupInteractionState,
                         trackHeight: metrics.trackHeight,
                         zoomState: $zoomState,
@@ -1720,6 +1733,7 @@ private struct SubtitleFrameTrackView: View {
     let subtitleSelectionActionState: SubtitleSegmentSelectionActionState?
     let subtitleSelectionMoveState: SubtitleSegmentSelectionActionState?
     let playheadVisualState: PlayheadVisualState
+    let showsPlayheadLine: Bool
     let interactionState: TouchWidgetPopupInteractionState
     let trackHeight: CGFloat
     @Binding var zoomState: TimelineZoomState
@@ -1860,6 +1874,7 @@ private struct SubtitleFrameTrackView: View {
             allowsPan: false,
             allowsPinch: false,
             showsPlayheadMarker: false,
+            showsPlayheadLine: showsPlayheadLine,
             playheadLineEndY: segmentBottomY,
             playheadVisualState: playheadVisualState,
             selectionFocusFrame: isPlaying ? nil : focusedCenterFrame,
@@ -1870,14 +1885,15 @@ private struct SubtitleFrameTrackView: View {
             let segmentCenterY: CGFloat = size.height / 2
             let segmentTopY = segmentCenterY - segmentBlockHeight / 2
             let segmentBottomY = segmentCenterY + segmentBlockHeight / 2
-            let placesDiamondsBelow = editorInterfaceSettings.diamondHandlePosition == .below
-            let diamondHandleY = placesDiamondsBelow ? segmentBottomY : segmentTopY
-            let diamondGuideHeight = placesDiamondsBelow
-                ? max(1, size.height - segmentBottomY)
-                : max(1, segmentTopY)
-            let diamondGuideCenterY = placesDiamondsBelow
-                ? segmentBottomY + diamondGuideHeight / 2
-                : diamondGuideHeight / 2
+            let diamondHandlePresentation = DiamondHandlePresentationPolicy.resolve(
+                position: editorInterfaceSettings.diamondHandlePosition
+            )
+            let showsDiamondHandlesAbove = diamondHandlePresentation.showsAbove
+            let showsDiamondHandlesBelow = diamondHandlePresentation.showsBelow
+            let topDiamondGuideHeight = max(1, segmentTopY)
+            let topDiamondGuideCenterY = topDiamondGuideHeight / 2
+            let bottomDiamondGuideHeight = max(1, size.height - segmentBottomY)
+            let bottomDiamondGuideCenterY = segmentBottomY + bottomDiamondGuideHeight / 2
             let arrowSize = CGSize(
                 width: BoundaryHandleInteractionTuning.arrowVisibleWidth,
                 height: BoundaryHandleInteractionTuning.arrowVisibleHeight
@@ -2267,31 +2283,60 @@ private struct SubtitleFrameTrackView: View {
                 ForEach(visibleRealBlockLayouts) { blockLayout in
                     let block = blockLayout.block
                     if blockLayout.showsStartDiamond {
-                        DiamondGuideLineView()
-                            .frame(height: diamondGuideHeight)
-                            .position(x: blockLayout.startX, y: diamondGuideCenterY)
-                        DiamondHandleView(
-                            segmentID: block.segment.id,
-                            edge: .start,
-                            isMergePreviewActive: isMergePreviewActive(segmentID: block.segment.id, edge: .start),
-                            originX: blockLayout.startX,
-                            contentWidth: layout.contentWidth,
-                            totalFrames: totalFrames,
-                            onBeginDrag: {
-                                beginBoundaryDrag(segmentID: block.segment.id, edge: .start, behavior: .pairedBoundary)
-                            },
-                            onDragChanged: { targetFrame in
-                                updateBoundaryDrag(segmentID: block.segment.id, edge: .start, behavior: .pairedBoundary, targetFrame: targetFrame)
-                            },
-                            onDragEnded: { targetFrame in
-                                finishBoundaryDrag(segmentID: block.segment.id, edge: .start, behavior: .pairedBoundary, targetFrame: targetFrame)
-                            }
-                        )
-                        .position(x: blockLayout.startX, y: diamondHandleY)
-                        .zIndex(26)
+                        if showsDiamondHandlesAbove {
+                            DiamondGuideLineView()
+                                .frame(height: topDiamondGuideHeight)
+                                .position(x: blockLayout.startX, y: topDiamondGuideCenterY)
+                            DiamondHandleView(
+                                segmentID: block.segment.id,
+                                edge: .start,
+                                isMergePreviewActive: isMergePreviewActive(segmentID: block.segment.id, edge: .start),
+                                originX: blockLayout.startX,
+                                contentWidth: layout.contentWidth,
+                                totalFrames: totalFrames,
+                                onBeginDrag: {
+                                    beginBoundaryDrag(segmentID: block.segment.id, edge: .start, behavior: .pairedBoundary)
+                                },
+                                onDragChanged: { targetFrame in
+                                    updateBoundaryDrag(segmentID: block.segment.id, edge: .start, behavior: .pairedBoundary, targetFrame: targetFrame)
+                                },
+                                onDragEnded: { targetFrame in
+                                    finishBoundaryDrag(segmentID: block.segment.id, edge: .start, behavior: .pairedBoundary, targetFrame: targetFrame)
+                                }
+                            )
+                            .position(x: blockLayout.startX, y: segmentTopY)
+                            .zIndex(26)
+                        }
+                        if showsDiamondHandlesBelow {
+                            DiamondGuideLineView()
+                                .frame(height: bottomDiamondGuideHeight)
+                                .position(x: blockLayout.startX, y: bottomDiamondGuideCenterY)
+                            DiamondHandleView(
+                                segmentID: block.segment.id,
+                                edge: .start,
+                                isMergePreviewActive: isMergePreviewActive(segmentID: block.segment.id, edge: .start),
+                                originX: blockLayout.startX,
+                                contentWidth: layout.contentWidth,
+                                totalFrames: totalFrames,
+                                onBeginDrag: {
+                                    beginBoundaryDrag(segmentID: block.segment.id, edge: .start, behavior: .pairedBoundary)
+                                },
+                                onDragChanged: { targetFrame in
+                                    updateBoundaryDrag(segmentID: block.segment.id, edge: .start, behavior: .pairedBoundary, targetFrame: targetFrame)
+                                },
+                                onDragEnded: { targetFrame in
+                                    finishBoundaryDrag(segmentID: block.segment.id, edge: .start, behavior: .pairedBoundary, targetFrame: targetFrame)
+                                }
+                            )
+                            .position(x: blockLayout.startX, y: segmentBottomY)
+                            .zIndex(26)
+                        }
                     }
 
-                    if showsSegmentBoundaryArrows {
+                    if SubtitleSegmentEditingPresentationPolicy.showsBoundaryArrows(
+                        arrowsVisible: showsSegmentBoundaryArrows,
+                        isEditing: block.segment.id == editingSubtitleID
+                    ) {
                     SubtitleBoundaryArrowHandleView(
                         segmentID: block.segment.id,
                         edge: .start,
@@ -2320,30 +2365,59 @@ private struct SubtitleFrameTrackView: View {
                         .zIndex(24)
                     }
                     if blockLayout.showsEndDiamond {
-                        DiamondGuideLineView()
-                            .frame(height: diamondGuideHeight)
-                            .position(x: blockLayout.endX, y: diamondGuideCenterY)
-                        DiamondHandleView(
-                            segmentID: block.segment.id,
-                            edge: .end,
-                            isMergePreviewActive: isMergePreviewActive(segmentID: block.segment.id, edge: .end),
-                            originX: blockLayout.endX,
-                            contentWidth: layout.contentWidth,
-                            totalFrames: totalFrames,
-                            onBeginDrag: {
-                                beginBoundaryDrag(segmentID: block.segment.id, edge: .end, behavior: .pairedBoundary)
-                            },
-                            onDragChanged: { targetFrame in
-                                updateBoundaryDrag(segmentID: block.segment.id, edge: .end, behavior: .pairedBoundary, targetFrame: targetFrame)
-                            },
-                            onDragEnded: { targetFrame in
-                                finishBoundaryDrag(segmentID: block.segment.id, edge: .end, behavior: .pairedBoundary, targetFrame: targetFrame)
-                            }
-                        )
-                        .position(x: blockLayout.endX, y: diamondHandleY)
-                        .zIndex(26)
+                        if showsDiamondHandlesAbove {
+                            DiamondGuideLineView()
+                                .frame(height: topDiamondGuideHeight)
+                                .position(x: blockLayout.endX, y: topDiamondGuideCenterY)
+                            DiamondHandleView(
+                                segmentID: block.segment.id,
+                                edge: .end,
+                                isMergePreviewActive: isMergePreviewActive(segmentID: block.segment.id, edge: .end),
+                                originX: blockLayout.endX,
+                                contentWidth: layout.contentWidth,
+                                totalFrames: totalFrames,
+                                onBeginDrag: {
+                                    beginBoundaryDrag(segmentID: block.segment.id, edge: .end, behavior: .pairedBoundary)
+                                },
+                                onDragChanged: { targetFrame in
+                                    updateBoundaryDrag(segmentID: block.segment.id, edge: .end, behavior: .pairedBoundary, targetFrame: targetFrame)
+                                },
+                                onDragEnded: { targetFrame in
+                                    finishBoundaryDrag(segmentID: block.segment.id, edge: .end, behavior: .pairedBoundary, targetFrame: targetFrame)
+                                }
+                            )
+                            .position(x: blockLayout.endX, y: segmentTopY)
+                            .zIndex(26)
+                        }
+                        if showsDiamondHandlesBelow {
+                            DiamondGuideLineView()
+                                .frame(height: bottomDiamondGuideHeight)
+                                .position(x: blockLayout.endX, y: bottomDiamondGuideCenterY)
+                            DiamondHandleView(
+                                segmentID: block.segment.id,
+                                edge: .end,
+                                isMergePreviewActive: isMergePreviewActive(segmentID: block.segment.id, edge: .end),
+                                originX: blockLayout.endX,
+                                contentWidth: layout.contentWidth,
+                                totalFrames: totalFrames,
+                                onBeginDrag: {
+                                    beginBoundaryDrag(segmentID: block.segment.id, edge: .end, behavior: .pairedBoundary)
+                                },
+                                onDragChanged: { targetFrame in
+                                    updateBoundaryDrag(segmentID: block.segment.id, edge: .end, behavior: .pairedBoundary, targetFrame: targetFrame)
+                                },
+                                onDragEnded: { targetFrame in
+                                    finishBoundaryDrag(segmentID: block.segment.id, edge: .end, behavior: .pairedBoundary, targetFrame: targetFrame)
+                                }
+                            )
+                            .position(x: blockLayout.endX, y: segmentBottomY)
+                            .zIndex(26)
+                        }
                     }
-                    if showsSegmentBoundaryArrows {
+                    if SubtitleSegmentEditingPresentationPolicy.showsBoundaryArrows(
+                        arrowsVisible: showsSegmentBoundaryArrows,
+                        isEditing: block.segment.id == editingSubtitleID
+                    ) {
                     SubtitleBoundaryArrowHandleView(
                         segmentID: block.segment.id,
                         edge: .end,
@@ -4084,6 +4158,9 @@ enum SegmentTimelineChromeStyleResolver {
             if isMergePreview {
                 return Color.playheadAccent(for: .normal).opacity(0.50)
             }
+            if isLongPressSelected {
+                return Color.playheadAccent(for: .moving).opacity(0.50)
+            }
             return active
                 ? Color.cyan.opacity(0.08)
                 : palette.inactiveSegmentFill
@@ -4429,6 +4506,7 @@ private struct SegmentTimelineBlockView: View {
                         weight: .medium
                     ),
                     textColor: timelineTextColor,
+                    textAlignment: .center,
                     accessibilityIdentifier: "field.subtitle_timeline_text.\(segment.index)",
                     keyboardNavigationController: keyboardNavigationController,
                     keyboardNavigationMode: .timeline,
@@ -4454,7 +4532,11 @@ private struct SegmentTimelineBlockView: View {
                 )
             }
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+        .frame(
+            maxWidth: .infinity,
+            maxHeight: .infinity,
+            alignment: isTextEditing ? .center : .leading
+        )
     }
 
     private var timelineTextColor: Color {
@@ -5362,7 +5444,7 @@ private struct DetailedWaveformView: View {
                 height: drawingRect.height
             )
             let columns = cache.columns(
-                width: Int(waveformRect.width.rounded(.up)),
+                width: max(1, Int((waveformRect.width * CGFloat(editorInterfaceSettings.waveformColumnWidthMultiplier)).rounded(.up))),
                 visibleStart: layout.sampleStart,
                 visibleEnd: layout.sampleEnd,
                 maxHeight: 14
@@ -5392,13 +5474,12 @@ private struct DetailedWaveformView: View {
         }
 
         let midY = rect.midY
-        let maxAmplitude = rect.height * 0.62
         let columnWidth = max(1, rect.width / CGFloat(max(1, columns.count)))
 
         for (index, column) in columns.enumerated() {
-            let peak = CGFloat(max(0, min(1, column.peak)))
-            let response = CGFloat(pow(Double(peak), 0.72))
-            let amplitude = min(maxAmplitude, max(1, response * maxAmplitude * 1.18))
+            let peak = CGFloat(editorInterfaceSettings.adjustedWaveformPeak(Double(column.peak)))
+            let amplitude = editorInterfaceSettings.waveformAmplitude(forPeak: Double(column.peak), availableHeight: rect.height)
+            guard amplitude > 0 else { continue }
             let x = CGFloat(index) * columnWidth
             let columnRect = CGRect(
                 x: floor(x),

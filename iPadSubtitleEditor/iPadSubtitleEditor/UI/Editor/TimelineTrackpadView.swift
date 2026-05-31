@@ -589,6 +589,7 @@ private final class TimelineTrackpadUIView: UIView {
         panTranslationCarryoverX = 0
         lastPlayheadDragLocation = currentSingleTouchPoint() ?? .zero
         didEmitPlayheadDragChange = false
+        scheduleSingleFingerPlayheadHoldLock()
     }
 
     private func ensurePanMode() {

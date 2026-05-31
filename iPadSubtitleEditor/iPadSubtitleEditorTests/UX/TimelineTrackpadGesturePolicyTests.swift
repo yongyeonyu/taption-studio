@@ -3,14 +3,14 @@ import Testing
 @testable import iPadSubtitleEditor
 
 struct TimelineTrackpadGesturePolicyTests {
-    @Test func singleFingerHoldStaysPendingUntilPanThreshold() {
+    @Test func singleFingerHoldArmsPlayheadDragAfterDelay() {
         let decision = TimelineTrackpadGesturePolicy.singleFingerDecision(
             startPoint: CGPoint(x: 120, y: 40),
             currentPoint: CGPoint(x: 123, y: 42),
             elapsedTime: 0.20
         )
 
-        #expect(decision == .pending)
+        #expect(decision == .playheadDrag)
     }
 
     @Test func singleFingerLargeTranslationStartsPanInsteadOfArmingPlayhead() {
@@ -23,11 +23,21 @@ struct TimelineTrackpadGesturePolicyTests {
         #expect(decision == .pan)
     }
 
-    @Test func singleFingerLargeTranslationAfterHoldStillStartsPan() {
+    @Test func singleFingerLargeTranslationAfterHoldRecognizedAsPan() {
         let decision = TimelineTrackpadGesturePolicy.singleFingerDecision(
             startPoint: CGPoint(x: 120, y: 40),
             currentPoint: CGPoint(x: 137, y: 44),
             elapsedTime: 0.45
+        )
+
+        #expect(decision == .pan)
+    }
+
+    @Test func singleFingerHighVelocityImmediatelyPromotesToPan() {
+        let decision = TimelineTrackpadGesturePolicy.singleFingerDecision(
+            startPoint: CGPoint(x: 120, y: 40),
+            currentPoint: CGPoint(x: 150, y: 40), // distance = 30 >= 24
+            elapsedTime: 0.50
         )
 
         #expect(decision == .pan)

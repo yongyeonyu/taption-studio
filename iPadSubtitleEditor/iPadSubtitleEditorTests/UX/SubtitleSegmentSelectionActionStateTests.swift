@@ -35,6 +35,7 @@ struct SubtitleSegmentSelectionActionStateTests {
         #expect(selection?.targetSegmentID == nil)
         #expect(selection?.direction == nil)
         #expect(selection?.allowsMerge == false)
+        #expect(selection?.orderedDeleteSegmentIDs == [first.id])
     }
 
     @Test func resolveSelectsDraggedRangeTowardNextSubtitles() {

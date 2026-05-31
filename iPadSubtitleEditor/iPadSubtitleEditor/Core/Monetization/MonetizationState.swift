@@ -63,6 +63,36 @@ struct MonetizationState: Equatable, Codable, Sendable {
     ) -> MonetizationState {
         MonetizationState(removeAdsStatus: status, source: newSource)
     }
+
+    nonisolated static func debugPremiumOverride(
+        from environment: [String: String]
+    ) -> MonetizationState? {
+#if DEBUG
+        guard let rawValue = environment["AISS_DEBUG_PREMIUM_OVERRIDE"]?
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+            .lowercased(),
+              !rawValue.isEmpty else {
+            return nil
+        }
+
+        switch rawValue {
+        case "premium", "paid", "pro", "on", "1", "true":
+            return MonetizationState(
+                removeAdsStatus: .active,
+                source: .testOverride
+            )
+        case "free", "off", "0", "false":
+            return MonetizationState(
+                removeAdsStatus: .inactive,
+                source: .testOverride
+            )
+        default:
+            return nil
+        }
+#else
+        return nil
+#endif
+    }
 }
 
 enum MonetizationAdPlacement: String, Codable, CaseIterable, Sendable {
@@ -160,10 +190,12 @@ enum SpeechAutoCaptionMonetizationPolicy {
     nonisolated static func decision(for state: MonetizationState) -> SpeechAutoCaptionAccessDecision {
         SpeechAutoCaptionAccessDecision(
             purchaseState: state.purchaseStateForLogging,
-            isAvailableInCurrentBuild: false,
-            includedInRemoveAds: false,
-            futureTier: .pro,
-            reason: "future_pro_beta_required"
+            isAvailableInCurrentBuild: PremiumFeatureAccessPolicy.isUnlocked(.speechRecognition, state: state),
+            includedInRemoveAds: true,
+            futureTier: nil,
+            reason: PremiumFeatureAccessPolicy.isUnlocked(.speechRecognition, state: state)
+                ? "premium_active"
+                : "premium_required"
         )
     }
 }
@@ -220,8 +252,10 @@ enum MonetizationPolicy {
             return .banner
         case .srtExport:
             return .shortInterstitial
-        case .videoExport, .subtitleVideoExport:
+        case .videoExport:
             return .rewardedThirtySeconds
+        case .subtitleVideoExport:
+            return .none
         }
     }
 }

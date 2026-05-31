@@ -21,6 +21,7 @@ struct SubtitleSegmentTests {
         #expect(segment.end == 15.25)
         #expect(segment.text == "Sample subtitle")
         #expect(segment.speaker == "Narrator")
+        #expect(segment.speakerLineAssignments == nil)
         #expect(segment.isGap)
         #expect(segment.source == "Imported from roughcut")
         #expect(segment.detail == "Imported from roughcut")
@@ -39,5 +40,36 @@ struct SubtitleSegmentTests {
 
         #expect(segment.source == "Legacy source")
         #expect(segment.detail == "Legacy source")
+    }
+
+    @Test func legacySpeakerResolvesAcrossVisibleLines() {
+        let segment = SubtitleSegment(
+            index: 3,
+            start: 1.0,
+            end: 2.0,
+            text: "First\nSecond",
+            speaker: "00"
+        )
+
+        #expect(segment.resolvedSpeakerLineAssignments(lineCount: 2) == ["00", "00"])
+    }
+
+    @Test func lineSpeakerAssignmentsTrimTrailingNoneAndKeepPrimarySpeaker() {
+        let segment = SubtitleSegment(
+            index: 4,
+            start: 1.0,
+            end: 2.0,
+            text: "First\nSecond",
+            speaker: "00",
+            speakerLineAssignments: ["00", nil]
+        )
+
+        #expect(segment.speaker == "00")
+        #expect(segment.speakerLineAssignments == ["00"])
+        #expect(segment.resolvedSpeakerLineAssignments(lineCount: 2) == ["00", nil])
+
+        let updated = segment.updatingSpeakerLineAssignment("01", at: 1, visibleLineCount: 2)
+        #expect(updated.speaker == "00")
+        #expect(updated.speakerLineAssignments == ["00", "01"])
     }
 }

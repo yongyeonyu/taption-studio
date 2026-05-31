@@ -23,6 +23,7 @@ ag_send_last="/opt/homebrew/bin/ag-send-last"
 ag_send="/opt/homebrew/bin/ag-send"
 ag_new="/opt/homebrew/bin/antigravity-send.sh"
 ag_stop="/opt/homebrew/bin/ag-stop"
+conversation_dir="$HOME/.gemini/antigravity/conversations"
 
 mode=""
 role="잼민이"
@@ -32,6 +33,37 @@ conversation_id=""
 dry_run=0
 new_conversation=0
 files=()
+
+project_uri_candidates() {
+  local git_root
+  git_root="$(git -C "$repo_root" rev-parse --show-toplevel 2>/dev/null || printf '%s' "$repo_root")"
+
+  printf 'file://%s\n' "${git_root// /%20}"
+  printf 'file://%s\n' "${repo_root// /%20}"
+}
+
+recent_conversation_ids() {
+  find "$conversation_dir" -maxdepth 1 -name '*.pb' -print0 2>/dev/null \
+    | xargs -0 stat -f '%m %N' 2>/dev/null \
+    | sort -rn \
+    | sed -E 's#^[0-9]+ .*/([0-9a-fA-F-]{36})\.pb$#\1#'
+}
+
+project_conversation_id() {
+  local id metadata uri
+  while IFS= read -r id; do
+    [[ -n "$id" ]] || continue
+    metadata="$("$ag_new" meta "$id" 2>/dev/null || true)"
+    [[ "$metadata" == *'"subagentSpec": null'* ]] || continue
+    while IFS= read -r uri; do
+      if grep -Fq "$uri" <<<"$metadata"; then
+        printf '%s\n' "$id"
+        return 0
+      fi
+    done < <(project_uri_candidates)
+  done < <(recent_conversation_ids)
+  return 1
+}
 
 while (( $# > 0 )); do
   case "$1" in
@@ -190,7 +222,13 @@ send_prompt() {
     exec "$ag_send" "$conversation_id" "$prompt"
   fi
 
-  exec "$ag_send_last" "$prompt"
+  local project_conversation
+  if project_conversation="$(project_conversation_id)"; then
+    exec "$ag_send" "$project_conversation" "$prompt"
+  fi
+
+  printf '%s\n' "jammini_delegate: could not find an Antigravity conversation for $repo_root. Open the Taption project in Antigravity first or pass --conversation-id." >&2
+  return 1
 }
 
 case "$mode" in

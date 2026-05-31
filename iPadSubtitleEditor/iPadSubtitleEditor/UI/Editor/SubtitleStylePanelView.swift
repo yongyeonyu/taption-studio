@@ -1,10 +1,12 @@
 import SwiftUI
+import UniformTypeIdentifiers
 
 struct StyledSubtitleTextView: View {
     let text: String
     let settings: SubtitleStyleSettings
     var compact = false
     var speaker: String? = nil
+    var speakerLineAssignments: [String?]? = nil
     var isPremiumActive: Bool = false
 
     private func speakerColor(for speakerID: String?) -> Color {
@@ -12,62 +14,49 @@ struct StyledSubtitleTextView: View {
         return SpeakerPalette.color(hex: slot.colorHex)
     }
 
-    private func isEmoji(_ string: String) -> Bool {
-        guard let firstScalar = string.unicodeScalars.first else { return false }
-        return firstScalar.properties.isEmoji && (firstScalar.value > 0x238C || string.count > 1)
-    }
-
     var body: some View {
         let normalized = settings.normalized
-        let (speakerPrefix, speakerImage): (String, String) = {
-            if isPremiumActive, let speaker {
-                let normalizedSpeaker = SpeakerPresentation.normalizedID(speaker) ?? speaker
-                if normalizedSpeaker == "00" {
-                    return (normalized.speakerS1Prefix, normalized.speakerS1Image)
-                } else if normalizedSpeaker == "01" {
-                    return (normalized.speakerS2Prefix, normalized.speakerS2Image)
-                } else if normalizedSpeaker == "02" {
-                    return (normalized.speakerS3Prefix, normalized.speakerS3Image)
-                } else {
-                    return ("", "")
-                }
-            } else {
-                return ("", "")
-            }
-        }()
+        let resolvedText = text.isEmpty ? "Subtitle preview" : text
+        let decoratedLines = SpeakerDecoratedTextLayout.lines(
+            text: resolvedText,
+            speakerLineAssignments: speakerLineAssignments,
+            fallbackSpeaker: speaker,
+            settings: normalized,
+            isPremiumActive: isPremiumActive
+        )
 
-        let displayedText = (speakerPrefix.isEmpty ? "" : speakerPrefix + " ") + (text.isEmpty ? "Subtitle preview" : text)
-
-        HStack(spacing: compact ? 6 : 8) {
-            if !speakerImage.isEmpty {
-                ZStack {
-                    Circle()
-                        .fill(speakerColor(for: speaker).opacity(0.18))
-                        .frame(width: compact ? 16 : 22, height: compact ? 16 : 22)
-                        .overlay(Circle().stroke(speakerColor(for: speaker).opacity(0.8), lineWidth: 1))
-
-                    if isEmoji(speakerImage) {
-                        Text(speakerImage)
-                            .font(.system(size: compact ? 10 : 13))
-                    } else {
-                        Image(systemName: speakerImage)
-                            .font(.system(size: compact ? 8 : 11, weight: .bold))
-                            .foregroundStyle(speakerColor(for: speaker))
+        VStack(alignment: frameHorizontalAlignment(for: normalized.alignment), spacing: CGFloat(normalized.lineSpacing) * (compact ? 0.08 : 0.14)) {
+            ForEach(decoratedLines, id: \.index) { line in
+                HStack(spacing: compact ? 6 : 8) {
+                    if let avatarToken = line.avatarToken {
+                        SpeakerAvatarBadgeView(
+                            token: avatarToken,
+                            accentColor: speakerColor(for: line.speakerID),
+                            size: compact ? 16 : 22,
+                            cropMode: line.avatarCropMode ?? .circle
+                        )
                     }
-                }
-            }
 
-            Text(displayedText)
-                .font(subtitleFont(for: normalized))
-                .foregroundStyle(SpeakerPalette.color(hex: normalized.textColorHex))
-                .multilineTextAlignment(textAlignment(for: normalized.alignment))
-                .lineSpacing(CGFloat(normalized.lineSpacing) * (compact ? 0.08 : 0.14))
-                .fixedSize(horizontal: false, vertical: true)
-                .subtitleTextOutline(
-                    color: SpeakerPalette.color(hex: normalized.borderColorHex),
-                    width: normalized.borderWidth
-                )
-                .subtitleTextShadow(settings: normalized)
+                    if let prefixText = line.prefixText, !prefixText.isEmpty {
+                        Text(prefixText + " ")
+                            .font(subtitleFont(for: normalized))
+                            .foregroundStyle(speakerColor(for: line.speakerID))
+                            .fixedSize(horizontal: true, vertical: false)
+                    }
+
+                    Text(line.text.isEmpty ? " " : line.text)
+                        .font(subtitleFont(for: normalized))
+                        .foregroundStyle(SpeakerPalette.color(hex: normalized.textColorHex))
+                        .fixedSize(horizontal: false, vertical: true)
+                        .subtitleTextOutline(
+                            color: SpeakerPalette.color(hex: normalized.borderColorHex),
+                            width: normalized.borderWidth
+                        )
+                        .subtitleTextShadow(settings: normalized)
+                        .frame(maxWidth: .infinity, alignment: frameAlignment(for: normalized.alignment))
+                }
+                .frame(maxWidth: .infinity, alignment: frameAlignment(for: normalized.alignment))
+            }
         }
         .frame(minWidth: backgroundMinimumWidth(for: normalized), alignment: frameAlignment(for: normalized.alignment))
         .padding(.horizontal, normalized.isBackgroundEnabled ? backgroundHorizontalPadding(for: normalized) : 0)
@@ -141,6 +130,17 @@ struct StyledSubtitleTextView: View {
             return .trailing
         }
     }
+
+    private func frameHorizontalAlignment(for alignment: SubtitleStyleAlignment) -> HorizontalAlignment {
+        switch alignment {
+        case .center:
+            return .center
+        case .left:
+            return .leading
+        case .right:
+            return .trailing
+        }
+    }
 }
 
 private extension View {
@@ -183,30 +183,69 @@ private struct SubtitleTextShadowModifier: ViewModifier {
 struct SubtitleStylePopupView: View {
     let settings: SubtitleStyleSettings
     let isPremiumActive: Bool
+    let currentVideoName: String
+    let currentVideoResolution: CGSize
+    let isSubtitleVideoExportInProgress: Bool
+    let subtitleVideoExportOperation: SubtitleVideoExportProgressOperation?
     let onPurchase: () -> Void
     let onRestore: () -> Void
     let onCancel: () -> Void
+    let onRequestPremiumFeature: (PremiumFeature) -> Void
+    let onExportSubtitleVideo: (SubtitleStyleSettings, SubtitleVideoExportWidthMode, Int?) -> Void
+    let onExportVideoWithSubtitles: (SubtitleStyleSettings) -> Void
     let onApply: (SubtitleStyleSettings) -> Void
 
     @State private var draft: SubtitleStyleSettings
     @State private var selectedTab: StyleTab = .text
+    @State private var subtitleVideoExportWidthSelection: SubtitleVideoExportWidthSelection
+    @State private var avatarLibrarySnapshot = SpeakerAvatarLibrarySnapshot()
+    @State private var activeAvatarLibrarySpeakerIndex: Int?
+    @State private var pendingAvatarImportSpeakerIndex: Int?
+    @State private var isAvatarImporterPresented = false
+    @State private var avatarImportMessage: String?
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+    @Environment(\.appUILocalization) private var appUILocalization
 
     init(
         settings: SubtitleStyleSettings,
         isPremiumActive: Bool = false,
+        currentVideoName: String = "",
+        currentVideoResolution: CGSize = .zero,
+        isSubtitleVideoExportInProgress: Bool = false,
+        subtitleVideoExportOperation: SubtitleVideoExportProgressOperation? = nil,
         onPurchase: @escaping () -> Void = {},
         onRestore: @escaping () -> Void = {},
         onCancel: @escaping () -> Void,
+        onRequestPremiumFeature: @escaping (PremiumFeature) -> Void = { _ in },
+        onExportSubtitleVideo: @escaping (SubtitleStyleSettings, SubtitleVideoExportWidthMode, Int?) -> Void = { _, _, _ in },
+        onExportVideoWithSubtitles: @escaping (SubtitleStyleSettings) -> Void = { _ in },
         onApply: @escaping (SubtitleStyleSettings) -> Void
     ) {
         self.settings = settings
         self.isPremiumActive = isPremiumActive
+        self.currentVideoName = currentVideoName
+        self.currentVideoResolution = currentVideoResolution
+        self.isSubtitleVideoExportInProgress = isSubtitleVideoExportInProgress
+        self.subtitleVideoExportOperation = subtitleVideoExportOperation
         self.onPurchase = onPurchase
         self.onRestore = onRestore
         self.onCancel = onCancel
+        self.onRequestPremiumFeature = onRequestPremiumFeature
+        self.onExportSubtitleVideo = onExportSubtitleVideo
+        self.onExportVideoWithSubtitles = onExportVideoWithSubtitles
         self.onApply = onApply
         _draft = State(initialValue: settings.normalized)
+        let initialVideoWidth = max(Int(currentVideoResolution.width.rounded()), 0)
+        let initialWidthSelection: SubtitleVideoExportWidthSelection
+        if initialVideoWidth > 0,
+           (isPremiumActive || initialVideoWidth <= SubtitleVideoExportRenderer.freeRenderWidthLimit) {
+            initialWidthSelection = .matchLoadedVideo
+        } else {
+            initialWidthSelection = .fhd
+        }
+        _subtitleVideoExportWidthSelection = State(
+            initialValue: initialWidthSelection
+        )
     }
 
     var body: some View {
@@ -228,14 +267,27 @@ struct SubtitleStylePopupView: View {
             .overlay(RoundedRectangle(cornerRadius: 0).stroke(Color.cyan.opacity(0.74), lineWidth: 1))
             .shadow(color: Color.black.opacity(0.55), radius: 28, x: 0, y: 18)
             .padding(.horizontal, 18)
+
+            if let activeAvatarLibrarySpeakerIndex {
+                speakerAvatarLibraryOverlay(for: activeAvatarLibrarySpeakerIndex)
+            }
         }
+        .task {
+            reloadAvatarLibrarySnapshot()
+        }
+        .fileImporter(
+            isPresented: $isAvatarImporterPresented,
+            allowedContentTypes: [.image],
+            allowsMultipleSelection: false,
+            onCompletion: handleAvatarImportResult
+        )
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("popup.subtitle_style")
     }
 
     private var header: some View {
         HStack {
-            Text(AppUIStrings.subtitleStyleTitle)
+            Text(uiText(AppUIStrings.subtitleStyleTitle))
                 .font(.system(size: 18, weight: .bold))
                 .foregroundStyle(Color.white)
             Spacer()
@@ -245,7 +297,12 @@ struct SubtitleStylePopupView: View {
     private var styleTabs: some View {
         HStack(spacing: 0) {
             ForEach(StyleTab.allCases, id: \.self) { tab in
-                Button(tab.title) {
+                let gatedFeature = premiumFeature(for: tab)
+                Button(uiText(tab.title)) {
+                    if let gatedFeature, !isPremiumActive {
+                        onRequestPremiumFeature(gatedFeature)
+                        return
+                    }
                     selectedTab = tab
                 }
                 .buttonStyle(.plain)
@@ -255,6 +312,12 @@ struct SubtitleStylePopupView: View {
                 .frame(height: 34)
                 .background(selectedTab == tab ? Color.cyan.opacity(0.92) : Color.white.opacity(0.035))
                 .overlay(Rectangle().stroke(Color.white.opacity(0.14), lineWidth: 1))
+                .overlay(alignment: .topLeading) {
+                    if gatedFeature != nil && !isPremiumActive {
+                        PremiumCrownBadgeView(compact: true)
+                            .offset(x: 4, y: 4)
+                    }
+                }
                 .accessibilityIdentifier("button.subtitle_style.tab.\(tab.rawValue)")
             }
         }
@@ -266,12 +329,11 @@ struct SubtitleStylePopupView: View {
             VStack {
                 Spacer()
                 StyledSubtitleTextView(
-                    text: horizontalSizeClass == .compact
-                        ? "Subtitle preview"
-                        : "Subtitle preview ABC 123\nSecond line preview",
+                    text: "Speaker 1 preview\nSpeaker 2 preview",
                     settings: draft,
                     compact: horizontalSizeClass == .compact,
                     speaker: "00",
+                    speakerLineAssignments: ["00", "01"],
                     isPremiumActive: isPremiumActive
                 )
                 .padding(.horizontal, 22)
@@ -291,6 +353,8 @@ struct SubtitleStylePopupView: View {
             effectControls
         case .background:
             backgroundControls
+        case .export:
+            exportControls
         case .speaker:
             speakerControls
         }
@@ -308,51 +372,171 @@ struct SubtitleStylePopupView: View {
     private var textControls: some View {
         VStack(alignment: .leading, spacing: 10) {
             fontRow
-            stepperRow(AppUIStrings.subtitleStyleFontSizeTitle, value: $draft.fontSize, range: 10...100, step: 1)
+            stepperRow(uiText(AppUIStrings.subtitleStyleFontSizeTitle), value: $draft.fontSize, range: 10...100, step: 1)
             alignmentRow
-            stepperRow(AppUIStrings.subtitleStyleLineSpacingTitle, value: $draft.lineSpacing, range: 0...50, step: 1)
-            stepperRow(AppUIStrings.subtitleStyleVerticalPositionTitle, value: $draft.verticalOffset, range: -80...80, step: 5)
-            Toggle(AppUIStrings.subtitleStyleBoldTitle, isOn: $draft.isBold)
+            stepperRow(uiText(AppUIStrings.subtitleStyleLineSpacingTitle), value: $draft.lineSpacing, range: 0...50, step: 1)
+            stepperRow(uiText(AppUIStrings.subtitleStyleVerticalPositionTitle), value: $draft.verticalOffset, range: -80...80, step: 5)
+            Toggle(uiText(AppUIStrings.subtitleStyleBoldTitle), isOn: $draft.isBold)
                 .toggleStyle(.switch)
                 .foregroundStyle(Color.white.opacity(0.86))
-            colorSwatches(title: AppUIStrings.subtitleStyleTextColorTitle, selection: $draft.textColorHex)
+            colorSwatches(title: uiText(AppUIStrings.subtitleStyleTextColorTitle), selection: $draft.textColorHex)
         }
     }
 
     private var effectControls: some View {
         VStack(alignment: .leading, spacing: 10) {
-            stepperRow(AppUIStrings.subtitleStyleBorderWidthTitle, value: $draft.borderWidth, range: 0...20, step: 1)
-            colorSwatches(title: AppUIStrings.subtitleStyleBorderColorTitle, selection: $draft.borderColorHex)
-            Toggle(AppUIStrings.subtitleStyleShadowTitle, isOn: $draft.isShadowEnabled)
+            stepperRow(uiText(AppUIStrings.subtitleStyleBorderWidthTitle), value: $draft.borderWidth, range: 0...20, step: 1)
+            colorSwatches(title: uiText(AppUIStrings.subtitleStyleBorderColorTitle), selection: $draft.borderColorHex)
+            Toggle(uiText(AppUIStrings.subtitleStyleShadowTitle), isOn: $draft.isShadowEnabled)
                 .toggleStyle(.switch)
                 .foregroundStyle(Color.white.opacity(0.86))
-            stepperRow(AppUIStrings.subtitleStyleShadowXTitle, value: $draft.shadowOffsetX, range: -20...20, step: 1)
-            stepperRow(AppUIStrings.subtitleStyleShadowYTitle, value: $draft.shadowOffsetY, range: -20...20, step: 1)
-            colorSwatches(title: AppUIStrings.subtitleStyleShadowColorTitle, selection: $draft.shadowColorHex)
+            stepperRow(uiText(AppUIStrings.subtitleStyleShadowXTitle), value: $draft.shadowOffsetX, range: -20...20, step: 1)
+            stepperRow(uiText(AppUIStrings.subtitleStyleShadowYTitle), value: $draft.shadowOffsetY, range: -20...20, step: 1)
+            colorSwatches(title: uiText(AppUIStrings.subtitleStyleShadowColorTitle), selection: $draft.shadowColorHex)
         }
     }
 
     private var backgroundControls: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Toggle(AppUIStrings.subtitleStyleBackgroundTitle, isOn: $draft.isBackgroundEnabled)
+            Toggle(uiText(AppUIStrings.subtitleStyleBackgroundTitle), isOn: $draft.isBackgroundEnabled)
                 .toggleStyle(.switch)
                 .foregroundStyle(Color.white.opacity(0.86))
-            colorSwatches(title: AppUIStrings.subtitleStyleBackgroundColorTitle, selection: $draft.backgroundColorHex)
-            stepperRow(AppUIStrings.subtitleStyleBackgroundOpacityTitle, value: $draft.backgroundOpacityPercent, range: 0...100, step: 5)
-            stepperRow(AppUIStrings.subtitleStyleBackgroundRadiusTitle, value: $draft.backgroundCornerRadius, range: 0...80, step: 1)
-            stepperRow(AppUIStrings.subtitleStyleBackgroundMarginTitle, value: $draft.backgroundMargin, range: 0...100, step: 2)
+            colorSwatches(title: uiText(AppUIStrings.subtitleStyleBackgroundColorTitle), selection: $draft.backgroundColorHex)
+            stepperRow(uiText(AppUIStrings.subtitleStyleBackgroundOpacityTitle), value: $draft.backgroundOpacityPercent, range: 0...100, step: 5)
+            stepperRow(uiText(AppUIStrings.subtitleStyleBackgroundRadiusTitle), value: $draft.backgroundCornerRadius, range: 0...80, step: 1)
+            stepperRow(uiText(AppUIStrings.subtitleStyleBackgroundMarginTitle), value: $draft.backgroundMargin, range: 0...100, step: 2)
             stepperRow(
-                AppUIStrings.subtitleStyleBackgroundWidthTitle,
+                uiText(AppUIStrings.subtitleStyleBackgroundWidthTitle),
                 value: $draft.backgroundWidth,
                 range: 0...320,
                 step: 10,
-                valueLabel: { $0 == 0 ? AppUIStrings.subtitleStyleBackgroundWidthAutoTitle : "\($0)" }
+                valueLabel: { $0 == 0 ? uiText(AppUIStrings.subtitleStyleBackgroundWidthAutoTitle) : "\($0)" }
             )
         }
     }
 
+    private var exportControls: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text(uiText(AppUIStrings.subtitleVideoExportTitle))
+                .font(.system(size: 14, weight: .bold))
+                .foregroundStyle(Color.white)
+
+            controlRow(title: uiText(AppUIStrings.subtitleVideoExportCurrentVideoTitle)) {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(uiText(currentVideoDisplayName))
+                        .font(.system(size: 12, weight: .bold))
+                        .foregroundStyle(currentVideoWidth > 0 ? Color.white.opacity(0.88) : Color.white.opacity(0.56))
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.72)
+                    Text(currentVideoDetailText)
+                        .font(.system(size: 11, weight: .medium, design: .monospaced))
+                        .foregroundStyle(Color.cyan.opacity(0.84))
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+
+            controlRow(title: uiText(AppUIStrings.subtitleVideoExportRenderWidthTitle)) {
+                VStack(alignment: .leading, spacing: 8) {
+                    exportWidthSelectionButton(
+                        title: uiText(AppUIStrings.subtitleVideoExportMatchLoadedVideoTitle),
+                        selection: .matchLoadedVideo,
+                        requiresPremium: matchLoadedVideoRequiresPremium,
+                        width: horizontalSizeClass == .compact ? 160 : 182
+                    )
+
+                    HStack(spacing: 6) {
+                        exportWidthSelectionButton(
+                            title: uiText(AppUIStrings.subtitleVideoExportPresetHDTitle),
+                            selection: .hd,
+                            width: 74
+                        )
+                        exportWidthSelectionButton(
+                            title: uiText(AppUIStrings.subtitleVideoExportPresetFHDTitle),
+                            selection: .fhd,
+                            width: 74
+                        )
+                        exportWidthSelectionButton(
+                            title: uiText(AppUIStrings.subtitleVideoExportPresetUHDTitle),
+                            selection: .uhd,
+                            requiresPremium: true,
+                            width: 74
+                        )
+                    }
+                }
+            }
+
+            Text(uiText(AppUIStrings.subtitleVideoExportAutoWidthDetail))
+                .font(.system(size: 11, weight: .medium))
+                .foregroundStyle(Color.white.opacity(0.56))
+                .fixedSize(horizontal: false, vertical: true)
+
+            Button {
+                if selectedSubtitleVideoExportRequiresPremium && !isPremiumActive {
+                    onRequestPremiumFeature(.subtitleVideoExport)
+                    return
+                }
+                let exportRequest = selectedSubtitleVideoExportRequest
+                onExportSubtitleVideo(
+                    draft.normalized,
+                    exportRequest.widthMode,
+                    exportRequest.customWidth
+                )
+            } label: {
+                HStack {
+                    Spacer()
+                    if isSubtitleVideoExportInProgress && subtitleVideoExportOperation == .subtitleOnly {
+                        ProgressView()
+                            .controlSize(.small)
+                            .tint(Color.black)
+                    }
+                    Text(uiText(AppUIStrings.subtitleVideoExportButtonTitle))
+                        .font(.system(size: 14, weight: .bold))
+                        .foregroundStyle(Color.black)
+                    Spacer()
+                }
+                .frame(height: 38)
+                .background(Color.cyan.opacity(0.95))
+                .overlay(Rectangle().stroke(Color.white.opacity(0.14), lineWidth: 1))
+            }
+            .buttonStyle(.plain)
+            .accessibilityIdentifier("button.subtitle_style.export_subtitle_video")
+
+            Button {
+                if !isPremiumActive {
+                    onRequestPremiumFeature(.videoWithSubtitlesExport)
+                    return
+                }
+                onExportVideoWithSubtitles(draft.normalized)
+            } label: {
+                HStack {
+                    Spacer()
+                    if isSubtitleVideoExportInProgress && subtitleVideoExportOperation == .videoWithSubtitles {
+                        ProgressView()
+                            .controlSize(.small)
+                            .tint(Color.black)
+                    }
+                    Text(uiText(AppUIStrings.videoWithSubtitlesExportButtonTitle))
+                        .font(.system(size: 14, weight: .bold))
+                        .foregroundStyle(Color.black)
+                    Spacer()
+                }
+                .frame(height: 38)
+                .background(Color.cyan.opacity(0.95))
+                .overlay(Rectangle().stroke(Color.white.opacity(0.14), lineWidth: 1))
+                .overlay(alignment: .topLeading) {
+                    if !isPremiumActive {
+                        PremiumCrownBadgeView(compact: true)
+                            .offset(x: 5, y: 5)
+                    }
+                }
+            }
+            .buttonStyle(.plain)
+            .accessibilityIdentifier("button.subtitle_style.export_video_with_subtitles")
+        }
+    }
+
     private var fontRow: some View {
-        controlRow(title: AppUIStrings.subtitleStyleFontTitle) {
+        controlRow(title: uiText(AppUIStrings.subtitleStyleFontTitle)) {
             Menu {
                 ForEach(SubtitleStyleFontCatalog.families, id: \.self) { family in
                     Button(family) {
@@ -379,7 +563,7 @@ struct SubtitleStylePopupView: View {
     }
 
     private var alignmentRow: some View {
-        controlRow(title: AppUIStrings.subtitleStyleAlignmentTitle) {
+        controlRow(title: uiText(AppUIStrings.subtitleStyleAlignmentTitle)) {
             HStack(spacing: 6) {
                 ForEach(SubtitleStyleAlignment.allCases, id: \.self) { alignment in
                     Button(alignment.displayName) {
@@ -434,6 +618,91 @@ struct SubtitleStylePopupView: View {
         }
     }
 
+    private func exportWidthSelectionButton(
+        title: String,
+        selection: SubtitleVideoExportWidthSelection,
+        requiresPremium: Bool = false,
+        width: CGFloat
+    ) -> some View {
+        Button(title) {
+            if requiresPremium && !isPremiumActive {
+                onRequestPremiumFeature(.subtitleVideoExport)
+                return
+            }
+            subtitleVideoExportWidthSelection = selection
+        }
+        .buttonStyle(.plain)
+        .font(.system(size: 11, weight: .bold))
+        .foregroundStyle(
+            subtitleVideoExportWidthSelection == selection
+                ? Color.black
+                : Color.white.opacity(0.78)
+        )
+        .frame(width: width, height: 30)
+        .background(
+            subtitleVideoExportWidthSelection == selection
+                ? Color.cyan.opacity(0.92)
+                : Color.white.opacity(0.045)
+        )
+        .overlay(Rectangle().stroke(Color.white.opacity(0.14), lineWidth: 1))
+        .overlay(alignment: .topLeading) {
+            if requiresPremium && !isPremiumActive {
+                PremiumCrownBadgeView(compact: true)
+                    .offset(x: 3, y: 3)
+            }
+        }
+    }
+
+    private var currentVideoWidth: Int {
+        max(Int(currentVideoResolution.width.rounded()), 0)
+    }
+
+    private var currentVideoHeight: Int {
+        max(Int(currentVideoResolution.height.rounded()), 0)
+    }
+
+    private var currentVideoDisplayName: String {
+        let trimmed = currentVideoName.trimmingCharacters(in: .whitespacesAndNewlines)
+        return trimmed.isEmpty ? AppUIStrings.subtitleVideoExportCurrentVideoUnavailable : trimmed
+    }
+
+    private var currentVideoDetailText: String {
+        guard currentVideoWidth > 0, currentVideoHeight > 0 else {
+            return AppUIStrings.subtitleVideoExportCurrentVideoUnavailable
+        }
+        return "\(currentVideoWidth)x\(currentVideoHeight)"
+    }
+
+    private var matchLoadedVideoRequiresPremium: Bool {
+        SubtitleVideoExportRenderer.requiresPremium(
+            widthMode: .matchLoadedVideo,
+            customWidth: nil,
+            loadedVideoWidth: currentVideoWidth > 0 ? currentVideoWidth : nil
+        )
+    }
+
+    private var selectedSubtitleVideoExportRequest: (widthMode: SubtitleVideoExportWidthMode, customWidth: Int?) {
+        switch subtitleVideoExportWidthSelection {
+        case .matchLoadedVideo:
+            return (.matchLoadedVideo, nil)
+        case .hd:
+            return (.custom, 1280)
+        case .fhd:
+            return (.custom, 1920)
+        case .uhd:
+            return (.custom, 3840)
+        }
+    }
+
+    private var selectedSubtitleVideoExportRequiresPremium: Bool {
+        let exportRequest = selectedSubtitleVideoExportRequest
+        return SubtitleVideoExportRenderer.requiresPremium(
+            widthMode: exportRequest.widthMode,
+            customWidth: exportRequest.customWidth,
+            loadedVideoWidth: currentVideoWidth > 0 ? currentVideoWidth : nil
+        )
+    }
+
     private func fontIdentifier(for family: String) -> String {
         family
             .lowercased()
@@ -475,7 +744,7 @@ struct SubtitleStylePopupView: View {
 
     private var footer: some View {
         HStack(spacing: 10) {
-            Button(AppUIStrings.subtitleStyleResetTitle) {
+            Button(uiText(AppUIStrings.subtitleStyleResetTitle)) {
                 draft = .desktopDefault
             }
             .buttonStyle(.plain)
@@ -488,7 +757,7 @@ struct SubtitleStylePopupView: View {
 
             Spacer()
 
-            Button(AppUIStrings.subtitleStyleApplyTitle) {
+            Button(uiText(AppUIStrings.subtitleStyleApplyTitle)) {
                 onApply(draft.normalized)
             }
             .buttonStyle(.plain)
@@ -530,39 +799,30 @@ struct SubtitleStylePopupView: View {
                         Image(systemName: "sparkles")
                             .font(.system(size: 20, weight: .bold))
                             .foregroundStyle(Color.cyan)
-                        Text("Premium Speaker Customization")
+                        Text(uiText(AppUIStrings.subtitleStyleSpeakerCustomizationTitle))
                             .font(.system(size: 15, weight: .bold))
                             .foregroundStyle(Color.white)
                     }
 
-                    Text("Attach custom prefixes (e.g. '[John]:') or beautiful avatar icons to S1, S2, and S3 speakers to make your subtitles pop!")
+                    Text(uiText(AppUIStrings.subtitleStyleSpeakerCustomizationDetail))
                         .font(.system(size: 12, weight: .medium))
                         .foregroundStyle(Color.white.opacity(0.7))
                         .multilineTextAlignment(.center)
                         .padding(.horizontal, 10)
                         .fixedSize(horizontal: false, vertical: true)
 
-                    VStack(spacing: 8) {
-                        Button(action: onPurchase) {
-                            Text("Unlock Premium & Remove Ads")
-                                .font(.system(size: 14, weight: .bold))
-                                .foregroundStyle(Color.black)
-                                .frame(maxWidth: .infinity)
-                                .frame(height: 38)
-                                .background(Color.cyan.opacity(0.95))
-                                .accessibilityIdentifier("button.speaker_custom.purchase")
-                        }
-                        .buttonStyle(.plain)
-
-                        Button(action: onRestore) {
-                            Text("Restore Purchase")
-                                .font(.system(size: 12, weight: .semibold))
-                                .foregroundStyle(Color.white.opacity(0.72))
-                                .padding(.vertical, 4)
-                                .accessibilityIdentifier("button.speaker_custom.restore")
-                        }
-                        .buttonStyle(.plain)
+                    Button(action: {
+                        onRequestPremiumFeature(.speakerSettings)
+                    }) {
+                        Text(uiText(AppUIStrings.premiumFeatureUnlockTitle))
+                            .font(.system(size: 14, weight: .bold))
+                            .foregroundStyle(Color.black)
+                            .frame(maxWidth: .infinity)
+                            .frame(height: 38)
+                            .background(Color.cyan.opacity(0.95))
+                            .accessibilityIdentifier("button.speaker_custom.purchase")
                     }
+                    .buttonStyle(.plain)
                     .padding(.top, 6)
                 }
                 .padding(14)
@@ -586,22 +846,14 @@ struct SubtitleStylePopupView: View {
                             }
 
                             HStack(spacing: 12) {
-                                Text("Prefix")
+                                Text(uiText(AppUIStrings.subtitleStyleSpeakerPrefixTitle))
                                     .font(.system(size: 11, weight: .semibold, design: .monospaced))
                                     .foregroundStyle(Color.white.opacity(0.62))
                                     .frame(width: 50, alignment: .leading)
 
-                                TextField("e.g. [S\(index + 1)] or Name: ", text: Binding(
-                                    get: {
-                                        if index == 0 { return draft.speakerS1Prefix }
-                                        else if index == 1 { return draft.speakerS2Prefix }
-                                        else { return draft.speakerS3Prefix }
-                                    },
-                                    set: { val in
-                                        if index == 0 { draft.speakerS1Prefix = val }
-                                        else if index == 1 { draft.speakerS2Prefix = val }
-                                        else { draft.speakerS3Prefix = val }
-                                    }
+                                TextField(uiText(AppUIStrings.subtitleStyleSpeakerPrefixPlaceholder(index + 1)), text: Binding(
+                                    get: { draft.speakerPrefix(for: index) },
+                                    set: { draft.setSpeakerPrefix($0, for: index) }
                                 ))
                                 .textFieldStyle(.plain)
                                 .font(.system(size: 12))
@@ -613,52 +865,86 @@ struct SubtitleStylePopupView: View {
                             }
 
                             HStack(spacing: 12) {
-                                Text("Avatar")
+                                Text(uiText(AppUIStrings.subtitleStyleSpeakerAvatarTitle))
                                     .font(.system(size: 11, weight: .semibold, design: .monospaced))
                                     .foregroundStyle(Color.white.opacity(0.62))
                                     .frame(width: 50, alignment: .leading)
 
                                 ScrollView(.horizontal, showsIndicators: false) {
                                     HStack(spacing: 6) {
-                                        Button {
-                                            setSpeakerImage(for: index, to: "")
-                                        } label: {
-                                            Text("None")
-                                                .font(.system(size: 9, weight: .bold))
-                                                .foregroundStyle(speakerImage(for: index).isEmpty ? Color.black : Color.white.opacity(0.7))
-                                                .frame(width: 26, height: 26)
-                                                .background(speakerImage(for: index).isEmpty ? Color.cyan.opacity(0.92) : Color.white.opacity(0.045))
-                                                .clipShape(Circle())
-                                                .overlay(Circle().stroke(Color.white.opacity(speakerImage(for: index).isEmpty ? 0.9 : 0.2), lineWidth: 1))
-                                        }
-                                        .buttonStyle(.plain)
-
-                                        ForEach(Self.avatarPresets, id: \.self) { preset in
-                                            Button {
-                                                setSpeakerImage(for: index, to: preset)
-                                            } label: {
-                                                ZStack {
-                                                    Circle()
-                                                        .fill(speakerImage(for: index) == preset ? Color.cyan.opacity(0.92) : Color.white.opacity(0.045))
-                                                        .frame(width: 26, height: 26)
-                                                        .overlay(Circle().stroke(Color.white.opacity(speakerImage(for: index) == preset ? 0.9 : 0.2), lineWidth: 1))
-
-                                                    if isEmoji(preset) {
-                                                        Text(preset)
-                                                            .font(.system(size: 13))
-                                                    } else {
-                                                        Image(systemName: preset)
-                                                            .font(.system(size: 10, weight: .bold))
-                                                            .foregroundStyle(speakerImage(for: index) == preset ? Color.black : Color.white)
-                                                    }
-                                                }
-                                            }
-                                            .buttonStyle(.plain)
+                                        speakerAvatarMainPickerButton(
+                                            token: nil,
+                                            speakerIndex: index
+                                        )
+                                        ForEach(avatarLibrarySnapshot.favoriteTokensForPicker(including: speakerImage(for: index)), id: \.self) { token in
+                                            speakerAvatarMainPickerButton(
+                                                token: token,
+                                                speakerIndex: index
+                                            )
                                         }
                                     }
                                     .padding(.vertical, 2)
                                     .padding(.horizontal, 2)
                                 }
+                            }
+
+                            HStack(spacing: 8) {
+                                Text(uiText(AppUIStrings.subtitleStyleSpeakerAvatarFavoritesTitle))
+                                    .font(.system(size: 11, weight: .semibold, design: .monospaced))
+                                    .foregroundStyle(Color.white.opacity(0.62))
+                                    .frame(width: 50, alignment: .leading)
+
+                                HStack(spacing: 8) {
+                                    Button(uiText(AppUIStrings.subtitleStyleSpeakerAvatarMoreTitle)) {
+                                        activeAvatarLibrarySpeakerIndex = index
+                                    }
+                                    .buttonStyle(.plain)
+                                    .font(.system(size: 11, weight: .bold))
+                                    .foregroundStyle(Color.white)
+                                    .frame(height: 28)
+                                    .padding(.horizontal, 10)
+                                    .background(Color.white.opacity(0.045))
+                                    .overlay(Rectangle().stroke(Color.white.opacity(0.14), lineWidth: 1))
+
+                                    Button(uiText(AppUIStrings.subtitleStyleSpeakerAvatarImportTitle)) {
+                                        pendingAvatarImportSpeakerIndex = index
+                                        isAvatarImporterPresented = true
+                                    }
+                                    .buttonStyle(.plain)
+                                    .font(.system(size: 11, weight: .bold))
+                                    .foregroundStyle(Color.black)
+                                    .frame(height: 28)
+                                    .padding(.horizontal, 10)
+                                    .background(Color.cyan.opacity(0.92))
+                                }
+                            }
+
+                            HStack(spacing: 12) {
+                                Text(uiText(AppUIStrings.subtitleStyleSpeakerAvatarCropTitle))
+                                    .font(.system(size: 11, weight: .semibold, design: .monospaced))
+                                    .foregroundStyle(Color.white.opacity(0.62))
+                                    .frame(width: 50, alignment: .leading)
+
+                                HStack(spacing: 6) {
+                                    speakerAvatarCropModeButton(
+                                        title: uiText(AppUIStrings.subtitleStyleSpeakerAvatarCircleTitle),
+                                        mode: .circle,
+                                        speakerIndex: index
+                                    )
+                                    speakerAvatarCropModeButton(
+                                        title: uiText(AppUIStrings.subtitleStyleSpeakerAvatarOriginalTitle),
+                                        mode: .original,
+                                        speakerIndex: index
+                                    )
+                                }
+                            }
+
+                            if let avatarImportMessage, !avatarImportMessage.isEmpty {
+                                Text(avatarImportMessage)
+                                    .font(.system(size: 11, weight: .medium))
+                                    .foregroundStyle(Color.white.opacity(0.66))
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                                    .padding(.top, 2)
                             }
                         }
                         .padding(10)
@@ -671,25 +957,336 @@ struct SubtitleStylePopupView: View {
     }
 
     private func speakerImage(for index: Int) -> String {
-        if index == 0 { return draft.speakerS1Image }
-        else if index == 1 { return draft.speakerS2Image }
-        else { return draft.speakerS3Image }
+        draft.speakerImage(for: index)
     }
 
     private func setSpeakerImage(for index: Int, to preset: String) {
-        if index == 0 { draft.speakerS1Image = preset }
-        else if index == 1 { draft.speakerS2Image = preset }
-        else { draft.speakerS3Image = preset }
+        draft.setSpeakerImage(preset, for: index)
     }
 
-    private static let avatarPresets = [
-        "👤", "🎙️", "🦊", "🦁", "🤖", "🌟",
-        "person.fill", "mic.fill", "star.fill", "waveform"
-    ]
+    private func speakerAvatarCropMode(for index: Int) -> SpeakerAvatarCropMode {
+        draft.speakerAvatarCropMode(for: index)
+    }
 
-    private func isEmoji(_ string: String) -> Bool {
-        guard let firstScalar = string.unicodeScalars.first else { return false }
-        return firstScalar.properties.isEmoji && (firstScalar.value > 0x238C || string.count > 1)
+    private func setSpeakerAvatarCropMode(_ mode: SpeakerAvatarCropMode, for index: Int) {
+        draft.setSpeakerAvatarCropMode(mode, for: index)
+    }
+
+    private func speakerAvatarMainPickerButton(
+        token: String?,
+        speakerIndex: Int
+    ) -> some View {
+        let selectedToken = speakerImage(for: speakerIndex)
+        let accentColor = SpeakerPalette.color(hex: SpeakerPresentation.slots[speakerIndex].colorHex)
+        let isSelected = (token ?? "") == selectedToken
+        return Button {
+            setSpeakerImage(for: speakerIndex, to: token ?? "")
+        } label: {
+            Group {
+                if let token, !token.isEmpty {
+                    SpeakerAvatarBadgeView(
+                        token: token,
+                        accentColor: isSelected ? Color.black : accentColor,
+                        size: 26,
+                        cropMode: speakerAvatarCropMode(for: speakerIndex)
+                    )
+                } else {
+                    Text(uiText(AppUIStrings.subtitleStyleSpeakerAvatarNoneTitle))
+                        .font(.system(size: 9, weight: .bold))
+                        .foregroundStyle(isSelected ? Color.black : Color.white.opacity(0.74))
+                        .frame(width: 26, height: 26)
+                        .background(isSelected ? Color.cyan.opacity(0.92) : Color.white.opacity(0.045))
+                        .clipShape(Circle())
+                        .overlay(
+                            Circle()
+                                .stroke(Color.white.opacity(isSelected ? 0.92 : 0.2), lineWidth: 1)
+                        )
+                }
+            }
+            .padding(2)
+            .frame(minWidth: 30, minHeight: 30)
+            .background(isSelected && token != nil ? Color.cyan.opacity(0.92) : Color.clear)
+            .clipShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: 7, style: .continuous)
+                    .stroke(Color.white.opacity(isSelected && token != nil ? 0.92 : 0.14), lineWidth: token == nil ? 0 : 1)
+            )
+        }
+        .buttonStyle(.plain)
+    }
+
+    private func speakerAvatarCropModeButton(
+        title: String,
+        mode: SpeakerAvatarCropMode,
+        speakerIndex: Int
+    ) -> some View {
+        let isSelected = speakerAvatarCropMode(for: speakerIndex) == mode
+        return Button(title) {
+            setSpeakerAvatarCropMode(mode, for: speakerIndex)
+        }
+        .buttonStyle(.plain)
+        .font(.system(size: 11, weight: .bold))
+        .foregroundStyle(isSelected ? Color.black : Color.white.opacity(0.78))
+        .frame(width: 86, height: 28)
+        .background(isSelected ? Color.cyan.opacity(0.92) : Color.white.opacity(0.045))
+        .overlay(Rectangle().stroke(Color.white.opacity(0.14), lineWidth: 1))
+    }
+
+    @ViewBuilder
+    private func speakerAvatarLibraryOverlay(for speakerIndex: Int) -> some View {
+        let slot = SpeakerPresentation.slots[speakerIndex]
+        let accentColor = SpeakerPalette.color(hex: slot.colorHex)
+        let selectedToken = speakerImage(for: speakerIndex)
+        let importedAssets = avatarLibrarySnapshot.normalized.importedAssets
+
+        Color.black.opacity(0.52)
+            .ignoresSafeArea()
+            .onTapGesture {
+                activeAvatarLibrarySpeakerIndex = nil
+            }
+
+        VStack(alignment: .leading, spacing: 12) {
+            HStack {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(uiText(AppUIStrings.subtitleStyleSpeakerAvatarLibraryTitle))
+                        .font(.system(size: 16, weight: .bold))
+                        .foregroundStyle(Color.white)
+                    Text(slot.name)
+                        .font(.system(size: 12, weight: .bold))
+                        .foregroundStyle(accentColor)
+                }
+                Spacer()
+                Button(uiText(AppUIStrings.subtitleStyleSpeakerAvatarDoneTitle)) {
+                    activeAvatarLibrarySpeakerIndex = nil
+                }
+                .buttonStyle(.plain)
+                .font(.system(size: 12, weight: .bold))
+                .foregroundStyle(Color.black)
+                .frame(height: 30)
+                .padding(.horizontal, 12)
+                .background(Color.cyan.opacity(0.92))
+            }
+
+            Text(uiText(AppUIStrings.subtitleStyleSpeakerAvatarLibraryDetail))
+                .font(.system(size: 11, weight: .medium))
+                .foregroundStyle(Color.white.opacity(0.64))
+
+            ScrollView(.vertical, showsIndicators: false) {
+                VStack(alignment: .leading, spacing: 14) {
+                    avatarLibrarySection(
+                        title: uiText(AppUIStrings.subtitleStyleSpeakerAvatarFavoritesTitle),
+                        tokens: avatarLibrarySnapshot.favoriteTokensForPicker(including: selectedToken),
+                        speakerIndex: speakerIndex
+                    )
+
+                    avatarLibrarySection(
+                        title: uiText(AppUIStrings.subtitleStyleSpeakerAvatarBuiltInTitle),
+                        tokens: SpeakerAvatarCatalog.builtInTokens,
+                        speakerIndex: speakerIndex
+                    )
+
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text(uiText(AppUIStrings.subtitleStyleSpeakerAvatarImportedTitle))
+                            .font(.system(size: 12, weight: .bold))
+                            .foregroundStyle(Color.white.opacity(0.86))
+
+                        if importedAssets.isEmpty {
+                            Text(uiText(AppUIStrings.subtitleStyleSpeakerAvatarImportedEmptyDetail))
+                                .font(.system(size: 11, weight: .medium))
+                                .foregroundStyle(Color.white.opacity(0.52))
+                        } else {
+                            LazyVGrid(columns: avatarLibraryColumns, alignment: .leading, spacing: 10) {
+                                ForEach(importedAssets) { asset in
+                                    avatarLibraryTile(
+                                        token: asset.token,
+                                        label: asset.displayName,
+                                        speakerIndex: speakerIndex
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            HStack(spacing: 10) {
+                Button(uiText(AppUIStrings.subtitleStyleSpeakerAvatarNoneTitle)) {
+                    setSpeakerImage(for: speakerIndex, to: "")
+                    activeAvatarLibrarySpeakerIndex = nil
+                }
+                .buttonStyle(.plain)
+                .font(.system(size: 11, weight: .bold))
+                .foregroundStyle(Color.white.opacity(0.82))
+                .frame(height: 30)
+                .padding(.horizontal, 12)
+                .background(Color.white.opacity(0.045))
+                .overlay(Rectangle().stroke(Color.white.opacity(0.14), lineWidth: 1))
+
+                Button(uiText(AppUIStrings.subtitleStyleSpeakerAvatarImportTitle)) {
+                    pendingAvatarImportSpeakerIndex = speakerIndex
+                    isAvatarImporterPresented = true
+                }
+                .buttonStyle(.plain)
+                .font(.system(size: 12, weight: .bold))
+                .foregroundStyle(Color.black)
+                .frame(height: 30)
+                .padding(.horizontal, 12)
+                .background(Color.cyan.opacity(0.92))
+            }
+        }
+        .padding(16)
+        .frame(width: horizontalSizeClass == .compact ? 360 : 520, height: horizontalSizeClass == .compact ? 430 : 470, alignment: .topLeading)
+        .background(Color(red: 0.05, green: 0.053, blue: 0.058))
+        .overlay(Rectangle().stroke(Color.cyan.opacity(0.6), lineWidth: 1))
+        .shadow(color: Color.black.opacity(0.48), radius: 24, x: 0, y: 16)
+        .padding(.horizontal, 18)
+    }
+
+    private func avatarLibrarySection(
+        title: String,
+        tokens: [String],
+        speakerIndex: Int
+    ) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(title)
+                .font(.system(size: 12, weight: .bold))
+                .foregroundStyle(Color.white.opacity(0.86))
+
+            LazyVGrid(columns: avatarLibraryColumns, alignment: .leading, spacing: 10) {
+                ForEach(tokens, id: \.self) { token in
+                    avatarLibraryTile(
+                        token: token,
+                        label: avatarLabel(for: token),
+                        speakerIndex: speakerIndex
+                    )
+                }
+            }
+        }
+    }
+
+    private func avatarLibraryTile(
+        token: String,
+        label: String,
+        speakerIndex: Int
+    ) -> some View {
+        let slot = SpeakerPresentation.slots[speakerIndex]
+        let accentColor = SpeakerPalette.color(hex: slot.colorHex)
+        let isSelected = speakerImage(for: speakerIndex) == token
+        let isFavorite = avatarLibrarySnapshot.favoriteTokens.contains(token)
+        return VStack(spacing: 6) {
+            Button {
+                setSpeakerImage(for: speakerIndex, to: token)
+                activeAvatarLibrarySpeakerIndex = nil
+            } label: {
+                VStack(spacing: 6) {
+                    SpeakerAvatarBadgeView(
+                        token: token,
+                        accentColor: isSelected ? Color.black : accentColor,
+                        size: 34,
+                        cropMode: speakerAvatarCropMode(for: speakerIndex)
+                    )
+                    Text(label)
+                        .font(.system(size: 9, weight: .bold))
+                        .foregroundStyle(isSelected ? Color.black : Color.white.opacity(0.78))
+                        .lineLimit(2)
+                        .multilineTextAlignment(.center)
+                        .frame(maxWidth: .infinity)
+                }
+                .padding(.horizontal, 6)
+                .padding(.vertical, 8)
+                .frame(maxWidth: .infinity, minHeight: 86)
+                .background(isSelected ? Color.cyan.opacity(0.92) : Color.white.opacity(0.04))
+                .overlay(Rectangle().stroke(Color.white.opacity(isSelected ? 0.88 : 0.14), lineWidth: 1))
+            }
+            .buttonStyle(.plain)
+
+            Button(isFavorite ? uiText(AppUIStrings.subtitleStyleSpeakerAvatarUnfavoriteTitle) : uiText(AppUIStrings.subtitleStyleSpeakerAvatarFavoriteTitle)) {
+                avatarLibrarySnapshot.toggleFavorite(token: token)
+                persistAvatarLibrarySnapshot()
+            }
+            .buttonStyle(.plain)
+            .font(.system(size: 9, weight: .bold))
+            .foregroundStyle(isFavorite ? Color.yellow.opacity(0.96) : Color.white.opacity(0.58))
+        }
+    }
+
+    private var avatarLibraryColumns: [GridItem] {
+        Array(repeating: GridItem(.flexible(minimum: 0, maximum: .infinity), spacing: 10), count: horizontalSizeClass == .compact ? 4 : 5)
+    }
+
+    private func avatarLabel(for token: String) -> String {
+        if let assetID = SpeakerAvatarCatalog.assetID(for: token),
+           let asset = avatarLibrarySnapshot.importedAssets.first(where: { $0.id == assetID }) {
+            return asset.displayName
+        }
+        return token
+    }
+
+    private func reloadAvatarLibrarySnapshot() {
+        do {
+            avatarLibrarySnapshot = try SpeakerAvatarCatalog.sharedStore.loadSnapshot()
+            avatarImportMessage = nil
+        } catch {
+            avatarLibrarySnapshot = SpeakerAvatarLibrarySnapshot()
+            avatarImportMessage = localizedAvatarSaveFailedMessage(error.localizedDescription)
+        }
+    }
+
+    private func persistAvatarLibrarySnapshot() {
+        do {
+            try SpeakerAvatarCatalog.sharedStore.saveSnapshot(avatarLibrarySnapshot)
+        } catch {
+            avatarImportMessage = localizedAvatarSaveFailedMessage(error.localizedDescription)
+        }
+    }
+
+    private func handleAvatarImportResult(_ result: Result<[URL], Error>) {
+        guard let speakerIndex = pendingAvatarImportSpeakerIndex else { return }
+        defer { pendingAvatarImportSpeakerIndex = nil }
+
+        switch result {
+        case .success(let urls):
+            guard let url = urls.first else { return }
+            do {
+                let asset = try SpeakerAvatarCatalog.sharedStore.importImage(from: url)
+                avatarLibrarySnapshot.upsertImportedAsset(asset)
+                avatarLibrarySnapshot.toggleFavorite(token: asset.token)
+                try SpeakerAvatarCatalog.sharedStore.saveSnapshot(avatarLibrarySnapshot)
+                setSpeakerImage(for: speakerIndex, to: asset.token)
+                avatarImportMessage = nil
+            } catch {
+                avatarImportMessage = localizedAvatarImportFailedMessage(error.localizedDescription)
+            }
+        case .failure(let error):
+            avatarImportMessage = localizedAvatarImportFailedMessage(error.localizedDescription)
+        }
+    }
+
+    private func localizedAvatarImportFailedMessage(_ reason: String) -> String {
+        appUILocalization.text(
+            AppUIStrings.subtitleStyleSpeakerAvatarImportFailedTemplate,
+            replacements: ["{reason}": reason]
+        )
+    }
+
+    private func localizedAvatarSaveFailedMessage(_ reason: String) -> String {
+        appUILocalization.text(
+            AppUIStrings.subtitleStyleSpeakerAvatarSaveFailedTemplate,
+            replacements: ["{reason}": reason]
+        )
+    }
+
+    private func premiumFeature(for tab: StyleTab) -> PremiumFeature? {
+        switch tab {
+        case .speaker:
+            return .speakerSettings
+        case .text, .effect, .background, .export:
+            return nil
+        }
+    }
+
+    private func uiText(_ source: String) -> String {
+        appUILocalization.text(source)
     }
 }
 
@@ -697,6 +1294,7 @@ private enum StyleTab: String, CaseIterable {
     case text
     case effect
     case background
+    case export
     case speaker
 
     var title: String {
@@ -707,10 +1305,19 @@ private enum StyleTab: String, CaseIterable {
             return AppUIStrings.subtitleStyleEffectTabTitle
         case .background:
             return AppUIStrings.subtitleStyleBackgroundTabTitle
+        case .export:
+            return AppUIStrings.subtitleStyleExportTabTitle
         case .speaker:
-            return "Speaker"
+            return AppUIStrings.subtitleStyleSpeakerTabTitle
         }
     }
+}
+
+private enum SubtitleVideoExportWidthSelection: String, CaseIterable {
+    case matchLoadedVideo = "match_loaded_video"
+    case hd
+    case fhd
+    case uhd
 }
 
 private struct TransparentCheckerboardView: View {

@@ -77,6 +77,7 @@ struct SubtitleMultilineTextInputView: UIViewRepresentable {
 
     let font: UIFont
     let textColor: Color
+    var textAlignment: NSTextAlignment = .left
     let accessibilityIdentifier: String
     var keyboardNavigationController: EditorTextInputNavigationController?
     var keyboardNavigationMode: KeyboardNavigationOverlayMode?
@@ -116,6 +117,7 @@ struct SubtitleMultilineTextInputView: UIViewRepresentable {
         context.coordinator.parent = self
         uiView.font = font
         uiView.textColor = UIColor(textColor)
+        uiView.textAlignment = textAlignment
         uiView.accessibilityIdentifier = accessibilityIdentifier
         uiView.onReturnWithoutShift = {
             context.coordinator.parent.onReturnWithoutShift()

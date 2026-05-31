@@ -11,9 +11,9 @@ struct HelpContentTests {
             "Timeline",
             "Split",
             "Merge",
-            "Style",
+            "Caption",
             "Export",
-            "Free and Pro",
+            "Free and Premium",
             "Privacy",
             "Known Limits"
         ]
@@ -271,7 +271,7 @@ struct HelpContentTests {
         #expect(text.contains("Merge only"))
     }
 
-    @Test func exportHelpMentionsSRTSaveAdsAndFutureVideoOutput() async throws {
+    @Test func exportHelpMentionsSRTSaveAndSubtitleVideoOutput() async throws {
         let text = topicText("export")
 
         #expect(text.contains("save summary"))
@@ -281,13 +281,20 @@ struct HelpContentTests {
         #expect(text.contains("Save As"))
         #expect(text.contains("interview_00.srt"))
         #expect(text.contains("Tap outside the save summary"))
-        #expect(text.contains("Use Style before export"))
+        #expect(text.contains("switch to Export"))
         #expect(text.contains("red overlap rows"))
         #expect(text.contains("short ad after choosing Save or Save As"))
-        #expect(text.contains("30-second rewarded ad"))
+        #expect(text.contains("subtitle-only MP4 or MOV"))
         #expect(text.contains("short save ads"))
-        #expect(text.contains("renders by frame"))
-        #expect(text.contains("cancel or retry"))
+        #expect(text.contains("Match Loaded Video"))
+        #expect(text.contains("HD 1280"))
+        #expect(text.contains("FHD 1920"))
+        #expect(text.contains("Premium UHD 3840"))
+        #expect(text.contains("Video Export Format"))
+        #expect(text.contains("interview_자막.mov"))
+        #expect(text.contains("interview_자막.mp4"))
+        #expect(text.contains("Export Video with Subtitles"))
+        #expect(text.contains("interview_자막입힘.mp4"))
         #expect(text.contains("should not advertise a finished output file"))
     }
 
@@ -300,7 +307,7 @@ struct HelpContentTests {
         #expect(text.contains("Background for subtitle box color"))
         #expect(text.contains("live rounded corners"))
         #expect(text.contains("fixed size across Text, Effect, and Background"))
-        #expect(text.contains("Tap outside the style popup"))
+        #expect(text.contains("Tap outside the caption popup"))
         #expect(text.contains("Background Width on Auto"))
         #expect(text.contains("Apple SD Gothic Neo, 42px"))
         #expect(text.contains("touch-friendly buttons and swatches"))
@@ -314,20 +321,23 @@ struct HelpContentTests {
         #expect(text.contains("core SRT editing"))
         #expect(text.contains("large adaptive top banner"))
         #expect(text.contains("ads should not interrupt playback"))
-        #expect(text.contains("30-second rewarded ad"))
-        #expect(text.contains("Remove Ads"))
+        #expect(text.contains("Premium"))
         #expect(text.contains("short SRT save ads"))
         #expect(text.contains("save summary"))
         #expect(text.contains("after the user chooses Save or Save As"))
         #expect(text.contains("top banner remains visible"))
-        #expect(text.contains("checks the Remove Ads entitlement at launch"))
-        #expect(text.contains("StoreKit transaction updates"))
+        #expect(text.contains("subtitle video widths above FHD"))
+        #expect(text.contains("Video with Subtitles export"))
+        #expect(text.contains("restores any saved Premium unlock state at launch"))
         #expect(text.contains("Restore Purchases"))
-        #expect(text.contains("Local StoreKit Testing"))
+        #expect(text.contains("unlocks locally on this device"))
+        #expect(text.contains("App Store or StoreKit billing can replace the local unlock later"))
         #expect(text.contains("Home Top Banner ad unit"))
-        #expect(text.contains("Apple Speech auto-caption beta"))
-        #expect(text.contains("separate Pro feature"))
-        #expect(text.contains("not included in Remove Ads"))
+        #expect(text.contains("unlock popup"))
+        #expect(text.contains("restored Premium purchase"))
+        #expect(text.contains("HD or FHD"))
+        #expect(text.contains("UHD-width subtitle video export"))
+        #expect(text.contains("Video with Subtitles export"))
     }
 
     @Test func privacyHelpMentionsLiveSpeechPermissionBoundary() async throws {
@@ -350,7 +360,7 @@ struct HelpContentTests {
         #expect(text.contains("load and save the editable final.srt track"))
         #expect(text.contains("preserving STT1/STT2 reference tracks"))
         #expect(text.contains("full project JSON save compatibility"))
-        #expect(text.contains("separate Pro feature"))
+        #expect(text.contains("Video with Subtitles export now exists"))
         #expect(text.contains("temporary placeholder segment first"))
         #expect(text.contains("fills that selected segment with live speech-to-text"))
         #expect(text.contains("Live VAD capture"))

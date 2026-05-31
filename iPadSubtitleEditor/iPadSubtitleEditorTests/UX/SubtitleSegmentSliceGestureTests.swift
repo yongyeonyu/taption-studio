@@ -95,4 +95,15 @@ struct SubtitleSegmentSliceGestureTests {
         #expect(SubtitleSegmentSliceGesture.playheadSliceOffsetY(translationY: 24, maxOffsetY: 40) == 24)
         #expect(SubtitleSegmentSliceGesture.playheadSliceOffsetY(translationY: 80, maxOffsetY: 40) == 40)
     }
+
+    @Test func playheadSliceCommitCanStartFromOvalHandleCenter() {
+        #expect(
+            SubtitleSegmentSliceGesture.isCommittedPlayheadSlice(
+                translation: CGSize(width: 0, height: 42),
+                startY: 52,
+                currentY: 94,
+                segmentTopY: 86
+            )
+        )
+    }
 }

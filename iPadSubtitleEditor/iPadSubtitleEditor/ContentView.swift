@@ -1,5 +1,6 @@
 import PhotosUI
 import SwiftUI
+import Translation
 import UIKit
 import UniformTypeIdentifiers
 
@@ -8,6 +9,9 @@ struct ContentView: View {
     @StateObject private var adConsentManager = AdMobConsentManager.shared
     @State private var isHelpPresented = false
     @State private var didForceHelpPresentation = false
+    @State private var appUILocalization = AppUILocalization.english
+    @State private var pendingAppUITranslationLanguage: HelpLanguage?
+    @State private var appUITranslationConfiguration: TranslationSession.Configuration?
     @State private var isPhotoVideoPickerPresented = false
     @State private var selectedPhotoVideoItem: PhotosPickerItem?
     @Environment(\.scenePhase) private var scenePhase
@@ -18,6 +22,12 @@ struct ContentView: View {
 
     private var forceHelpScreen: Bool {
         ProcessInfo.processInfo.environment["AISS_FORCE_HELP_SCREEN"] == "1"
+    }
+
+    private var currentAppLanguage: HelpLanguage {
+        HelpLanguage.resolved(
+            forVoiceInputLocaleIdentifier: model.editorInterfaceSettings.voiceInputLocaleIdentifier
+        )
     }
 
     var body: some View {
@@ -49,8 +59,8 @@ struct ContentView: View {
                 onSelectSubtitleWithPlayhead: { segmentID, preferredFrame in
                     model.selectSubtitleAndSyncPlayback(segmentID, preferredFrame: preferredFrame)
                 },
-                onAssignNextSpeaker: { segmentID in
-                    model.assignNextSpeaker(to: segmentID)
+                onAssignNextSpeaker: { segmentID, lineIndex, lineCount in
+                    model.assignNextSpeaker(to: segmentID, lineIndex: lineIndex, lineCount: lineCount)
                 },
                 onEditSubtitleText: { segmentID, newText in
                     model.updateSubtitleText(for: segmentID, to: newText)
@@ -189,6 +199,9 @@ struct ContentView: View {
                 waveformLoadState: model.waveformLoadState,
                 subtitleStyleSettings: model.subtitleStyleSettings,
                 isPremiumActive: model.monetizationState.removesAds,
+                premiumProductPresentation: model.premiumProductPresentation,
+                isPremiumPurchaseInProgress: model.isPremiumPurchaseInProgress,
+                isPremiumRestoreInProgress: model.isPremiumRestoreInProgress,
                 onPurchasePremium: {
                     model.purchaseRemoveAdsEntitlement()
                 },
@@ -198,6 +211,8 @@ struct ContentView: View {
                 editorInterfaceSettings: model.editorInterfaceSettings,
                 isAdPrivacyOptionsRequired: adConsentManager.isPrivacyOptionsRequired,
                 isVideoLoaded: model.isVideoLoaded,
+                isSubtitleVideoExportInProgress: model.isSubtitleVideoExportInProgress,
+                subtitleVideoExportOperation: model.subtitleVideoExportOperation,
                 isPlaying: model.isPlaying,
                 isSelectedSubtitleLoopPlaybackActive: model.isSelectedSubtitleLoopPlaybackActive,
                 activeSubtitleText: model.activeSubtitleText,
@@ -248,6 +263,16 @@ struct ContentView: View {
                 onApplySubtitleStyle: { settings in
                     model.applySubtitleStyleSettings(settings)
                 },
+                onExportSubtitleVideo: { settings, widthMode, customWidth in
+                    model.requestSubtitleVideoExport(
+                        styleSettings: settings,
+                        widthMode: widthMode,
+                        customWidth: customWidth
+                    )
+                },
+                onExportVideoWithSubtitles: { settings in
+                    model.requestVideoWithSubtitlesExport(styleSettings: settings)
+                },
                 onApplyEditorInterfaceSettings: { settings in
                     model.applyEditorInterfaceSettings(settings)
                 },
@@ -257,10 +282,16 @@ struct ContentView: View {
                 onHelp: { presentHelp() },
                 onExit: { model.handleExitRequest() }
             )
+            .environment(\.appUILocalization, appUILocalization)
             .toolbar(.hidden, for: .navigationBar)
             .background(Color.black)
+            .translationTask(appUITranslationConfiguration) { session in
+                await translateAppUI(with: session)
+            }
             .fullScreenCover(isPresented: $isHelpPresented) {
-                HelpScreenView {
+                HelpScreenView(
+                    language: currentAppLanguage
+                ) {
                     isHelpPresented = false
                 }
             }
@@ -286,6 +317,16 @@ struct ContentView: View {
                     onCompletion: model.handleCompanionFolderImportResult
                 )
             }
+            .sheet(
+                isPresented: model.previewMode ? .constant(false) : $model.isSubtitleVideoExportPickerPresented
+            ) {
+                if let exportURL = model.subtitleVideoExportPreparedURL {
+                    SubtitleVideoExportPickerView(
+                        exportURL: exportURL,
+                        onCompletion: model.handleSubtitleVideoExportPickerCompletion
+                    )
+                }
+            }
             .photosPicker(
                 isPresented: model.previewMode ? .constant(false) : $isPhotoVideoPickerPresented,
                 selection: $selectedPhotoVideoItem,
@@ -301,8 +342,12 @@ struct ContentView: View {
             }
             .onAppear {
                 model.onAppear()
+                applyAppUILanguage(currentAppLanguage)
                 adConsentManager.refreshConsentStatusIfNeeded()
                 presentForcedHelpIfNeeded()
+            }
+            .onChange(of: model.editorInterfaceSettings.voiceInputLocaleIdentifier) { _, _ in
+                applyAppUILanguage(currentAppLanguage)
             }
             .onChange(of: scenePhase) { _, nextPhase in
                 guard nextPhase == .background else { return }
@@ -311,6 +356,66 @@ struct ContentView: View {
             .onDisappear {
                 model.tearDownPlaybackObservers()
             }
+        }
+    }
+
+    private func applyAppUILanguage(_ language: HelpLanguage) {
+        guard language.needsTranslation else {
+            pendingAppUITranslationLanguage = nil
+            appUITranslationConfiguration = nil
+            appUILocalization = .english
+            return
+        }
+
+        if let cached = AppUITranslationCache.cachedLocalization(for: language) {
+            pendingAppUITranslationLanguage = nil
+            appUITranslationConfiguration = nil
+            appUILocalization = cached
+            return
+        }
+
+        pendingAppUITranslationLanguage = language
+        appUILocalization = AppUILocalization(language: language, valuesBySource: [:])
+        appUITranslationConfiguration = TranslationSession.Configuration(
+            source: HelpLanguage.english.localeLanguage,
+            target: language.localeLanguage
+        )
+    }
+
+    private func translateAppUI(with session: TranslationSession) async {
+        guard let language = pendingAppUITranslationLanguage else { return }
+        let entries = AppUITranslationCatalog.entries
+        var translatedValues: [String: String] = [:]
+
+        do {
+            let requests = entries.map {
+                TranslationSession.Request(
+                    sourceText: $0.source,
+                    clientIdentifier: $0.id
+                )
+            }
+            let responses = try await session.translations(from: requests)
+            let entriesByID = Dictionary(uniqueKeysWithValues: entries.map { ($0.id, $0) })
+            for response in responses {
+                guard let identifier = response.clientIdentifier,
+                      let entry = entriesByID[identifier] else {
+                    continue
+                }
+                translatedValues[entry.source] = response.targetText
+            }
+
+            AppUITranslationCache.store(valuesBySource: translatedValues, for: language)
+            if currentAppLanguage == language {
+                appUILocalization = AppUILocalization(language: language, valuesBySource: translatedValues)
+            }
+        } catch {
+            if currentAppLanguage == language {
+                appUILocalization = AppUILocalization(language: language, valuesBySource: [:])
+            }
+        }
+
+        if pendingAppUITranslationLanguage == language {
+            pendingAppUITranslationLanguage = nil
         }
     }
 
@@ -361,6 +466,44 @@ private struct CompanionFolderAccessPickerView: UIViewControllerRepresentable {
 
         func documentPicker(_ controller: UIDocumentPickerViewController, didPickDocumentsAt urls: [URL]) {
             onCompletion(.success(urls))
+        }
+
+        func documentPickerWasCancelled(_ controller: UIDocumentPickerViewController) {
+            onCompletion(.failure(CocoaError(.userCancelled)))
+        }
+    }
+}
+
+private struct SubtitleVideoExportPickerView: UIViewControllerRepresentable {
+    let exportURL: URL
+    let onCompletion: (Result<URL, Error>) -> Void
+
+    func makeUIViewController(context: Context) -> UIDocumentPickerViewController {
+        let picker = UIDocumentPickerViewController(
+            forExporting: [exportURL],
+            asCopy: true
+        )
+        picker.delegate = context.coordinator
+        return picker
+    }
+
+    func updateUIViewController(_ uiViewController: UIDocumentPickerViewController, context: Context) {}
+
+    func makeCoordinator() -> Coordinator {
+        Coordinator(exportURL: exportURL, onCompletion: onCompletion)
+    }
+
+    final class Coordinator: NSObject, UIDocumentPickerDelegate {
+        private let exportURL: URL
+        private let onCompletion: (Result<URL, Error>) -> Void
+
+        init(exportURL: URL, onCompletion: @escaping (Result<URL, Error>) -> Void) {
+            self.exportURL = exportURL
+            self.onCompletion = onCompletion
+        }
+
+        func documentPicker(_ controller: UIDocumentPickerViewController, didPickDocumentsAt urls: [URL]) {
+            onCompletion(.success(urls.first ?? exportURL))
         }
 
         func documentPickerWasCancelled(_ controller: UIDocumentPickerViewController) {

@@ -179,6 +179,7 @@ enum SubtitleEditHistoryFocusResolver {
         lhs.end != rhs.end ||
         lhs.text != rhs.text ||
         lhs.speaker != rhs.speaker ||
+        lhs.speakerLineAssignments != rhs.speakerLineAssignments ||
         lhs.isGap != rhs.isGap ||
         lhs.source != rhs.source
     }

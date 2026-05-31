@@ -16,22 +16,25 @@ struct MonetizationStateTests {
         #expect(decision.placement.isExportGate == true)
     }
 
-    @Test func freeVideoExportsUseThirtySecondRewardedAds() {
-        for placement in [MonetizationAdPlacement.videoExport, .subtitleVideoExport] {
-            let decision = MonetizationPolicy.decision(for: placement, state: .free)
+    @Test func freeExportPoliciesDifferentiateVideoAdGateFromPremiumLockedSubtitleVideo() {
+        let videoDecision = MonetizationPolicy.decision(for: .videoExport, state: .free)
+        #expect(videoDecision.shouldShowAd == true)
+        #expect(videoDecision.format == .rewardedThirtySeconds)
+        #expect(videoDecision.requiredWatchSeconds == 30)
+        #expect(videoDecision.placement.isExportGate == true)
 
-            #expect(decision.shouldShowAd == true)
-            #expect(decision.format == .rewardedThirtySeconds)
-            #expect(decision.requiredWatchSeconds == 30)
-            #expect(decision.placement.isExportGate == true)
-        }
+        let subtitleVideoDecision = MonetizationPolicy.decision(for: .subtitleVideoExport, state: .free)
+        #expect(subtitleVideoDecision.shouldShowAd == false)
+        #expect(subtitleVideoDecision.format == .none)
+        #expect(subtitleVideoDecision.requiredWatchSeconds == nil)
+        #expect(subtitleVideoDecision.placement.isExportGate == true)
     }
 
     @Test func exportOutputPolicyMatchesFreeAndRemoveAdsProductRules() {
         let freeExpectations: [(ExportOutputKind, MonetizationAdPlacement, MonetizationAdFormat, Int?)] = [
             (.srtDocument, .srtExport, .shortInterstitial, nil),
             (.video, .videoExport, .rewardedThirtySeconds, 30),
-            (.subtitleVideo, .subtitleVideoExport, .rewardedThirtySeconds, 30)
+            (.subtitleVideo, .subtitleVideoExport, .none, nil)
         ]
 
         for (output, placement, format, requiredWatchSeconds) in freeExpectations {
@@ -41,7 +44,7 @@ struct MonetizationStateTests {
             #expect(output.adPlacement == placement)
             #expect(freeDecision.placement == placement)
             #expect(freeDecision.purchaseState == "free")
-            #expect(freeDecision.shouldShowAd == true)
+            #expect(freeDecision.shouldShowAd == (format != .none))
             #expect(freeDecision.format == format)
             #expect(freeDecision.requiredWatchSeconds == requiredWatchSeconds)
             #expect(freeDecision.reason == "free_plan")
@@ -69,8 +72,9 @@ struct MonetizationStateTests {
         #expect(videoRequest.requiredWatchSeconds == 30)
 
         #expect(subtitleVideoRequest.context == "subtitle_video")
-        #expect(subtitleVideoRequest.adUnit?.adUnitID == "test.subtitle_video_export.rewarded_30s")
-        #expect(subtitleVideoRequest.requiredWatchSeconds == 30)
+        #expect(subtitleVideoRequest.adUnit == nil)
+        #expect(subtitleVideoRequest.requiredWatchSeconds == nil)
+        #expect(subtitleVideoRequest.format == .none)
 
         #expect(removeAdsRequest.context == "subtitle_video")
         #expect(removeAdsRequest.shouldShowAd == false)
@@ -78,21 +82,42 @@ struct MonetizationStateTests {
         #expect(removeAdsRequest.format == .none)
     }
 
-    @Test func speechAutoCaptionPolicyStaysHiddenForFreeAndRemoveAdsInCurrentBuild() {
+    @Test func speechAutoCaptionPolicyRequiresPremiumAndUnlocksWithPaidState() {
         let freeDecision = SpeechAutoCaptionMonetizationPolicy.decision(for: .free)
         let removeAdsDecision = SpeechAutoCaptionMonetizationPolicy.decision(for: .removeAdsActive)
 
         #expect(freeDecision.purchaseState == "free")
         #expect(freeDecision.isAvailableInCurrentBuild == false)
-        #expect(freeDecision.includedInRemoveAds == false)
-        #expect(freeDecision.futureTier == .pro)
-        #expect(freeDecision.reason == "future_pro_beta_required")
+        #expect(freeDecision.includedInRemoveAds == true)
+        #expect(freeDecision.futureTier == nil)
+        #expect(freeDecision.reason == "premium_required")
 
         #expect(removeAdsDecision.purchaseState == "remove_ads")
-        #expect(removeAdsDecision.isAvailableInCurrentBuild == false)
-        #expect(removeAdsDecision.includedInRemoveAds == false)
-        #expect(removeAdsDecision.futureTier == .pro)
-        #expect(removeAdsDecision.reason == "future_pro_beta_required")
+        #expect(removeAdsDecision.isAvailableInCurrentBuild == true)
+        #expect(removeAdsDecision.includedInRemoveAds == true)
+        #expect(removeAdsDecision.futureTier == nil)
+        #expect(removeAdsDecision.reason == "premium_active")
+    }
+
+    @Test func debugPremiumOverrideParsesKnownValues() {
+        #expect(
+            MonetizationState.debugPremiumOverride(from: ["AISS_DEBUG_PREMIUM_OVERRIDE": "premium"])
+                == MonetizationState(
+                    removeAdsStatus: .active,
+                    source: .testOverride
+                )
+        )
+        #expect(
+            MonetizationState.debugPremiumOverride(from: ["AISS_DEBUG_PREMIUM_OVERRIDE": "free"])
+                == MonetizationState(
+                    removeAdsStatus: .inactive,
+                    source: .testOverride
+                )
+        )
+        #expect(
+            MonetizationState.debugPremiumOverride(from: ["AISS_DEBUG_PREMIUM_OVERRIDE": "unknown"])
+                == nil
+        )
     }
 
     @Test func removeAdsActiveKeepsPersistentBannersAndSuppressesExportGates() {
@@ -222,7 +247,7 @@ struct MonetizationStateTests {
         #expect(product.localizations.contains { localization in
             localization.locale == "en_US"
                 && localization.displayName == RemoveAdsStoreKitProduct.displayName
-                && localization.description.contains("export ads")
+                && localization.description.contains("Premium")
         })
     }
 

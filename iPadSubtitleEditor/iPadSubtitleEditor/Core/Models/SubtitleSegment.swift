@@ -9,6 +9,7 @@ struct SubtitleSegment: Identifiable, Equatable, Codable, Sendable {
     let end: TimeInterval
     let text: String
     let speaker: String?
+    let speakerLineAssignments: [String?]?
     let isGap: Bool
     let source: String?
 
@@ -31,15 +32,22 @@ struct SubtitleSegment: Identifiable, Equatable, Codable, Sendable {
         end: TimeInterval,
         text: String,
         speaker: String? = nil,
+        speakerLineAssignments: [String?]? = nil,
         isGap: Bool = false,
         source: String? = nil
     ) {
+        let normalizedSpeaker = SpeakerPresentation.normalizedStoredSpeaker(speaker)
+        let normalizedLineAssignments = SpeakerPresentation.normalizedLineAssignments(
+            speakerLineAssignments ?? []
+        )
+        let resolvedSpeaker = normalizedLineAssignments.first(where: { $0 != nil }) ?? normalizedSpeaker
         self.id = id
         self.index = index
         self.start = start
         self.end = end
         self.text = text
-        self.speaker = speaker
+        self.speaker = resolvedSpeaker
+        self.speakerLineAssignments = normalizedLineAssignments.isEmpty ? nil : normalizedLineAssignments
         self.isGap = isGap
         self.source = source
     }
@@ -52,6 +60,7 @@ struct SubtitleSegment: Identifiable, Equatable, Codable, Sendable {
         text: String,
         detail: String?,
         speaker: String? = nil,
+        speakerLineAssignments: [String?]? = nil,
         isGap: Bool = false
     ) {
         self.init(
@@ -61,6 +70,7 @@ struct SubtitleSegment: Identifiable, Equatable, Codable, Sendable {
             end: end,
             text: text,
             speaker: speaker,
+            speakerLineAssignments: speakerLineAssignments,
             isGap: isGap,
             source: detail
         )
@@ -74,23 +84,63 @@ struct SubtitleSegment: Identifiable, Equatable, Codable, Sendable {
             end: end,
             text: newText,
             speaker: speaker,
+            speakerLineAssignments: speakerLineAssignments,
             isGap: isGap,
             source: newSource ?? source
         )
     }
 
     func updatingSpeaker(_ newSpeaker: String?) -> SubtitleSegment {
-        let normalizedSpeaker = newSpeaker?.trimmingCharacters(in: .whitespacesAndNewlines)
+        let normalizedSpeaker = SpeakerPresentation.normalizedStoredSpeaker(newSpeaker)
+        let resolvedAssignments: [String?]?
+        if let speakerLineAssignments, !speakerLineAssignments.isEmpty {
+            resolvedAssignments = speakerLineAssignments.map { _ in normalizedSpeaker }
+        } else {
+            resolvedAssignments = nil
+        }
         return SubtitleSegment(
             id: id,
             index: index,
             start: start,
             end: end,
             text: text,
-            speaker: normalizedSpeaker?.isEmpty == true ? nil : normalizedSpeaker,
+            speaker: normalizedSpeaker,
+            speakerLineAssignments: resolvedAssignments,
             isGap: isGap,
             source: source
         )
+    }
+
+    func resolvedSpeakerLineAssignments(lineCount: Int) -> [String?] {
+        SpeakerPresentation.lineAssignments(
+            storedAssignments: speakerLineAssignments,
+            fallbackSpeaker: speaker,
+            lineCount: lineCount
+        )
+    }
+
+    func updatingSpeakerLineAssignments(_ assignments: [String?]) -> SubtitleSegment {
+        SubtitleSegment(
+            id: id,
+            index: index,
+            start: start,
+            end: end,
+            text: text,
+            speaker: assignments.first(where: { SpeakerPresentation.normalizedStoredSpeaker($0) != nil }) ?? nil,
+            speakerLineAssignments: assignments,
+            isGap: isGap,
+            source: source
+        )
+    }
+
+    func updatingSpeakerLineAssignment(_ newSpeaker: String?, at lineIndex: Int, visibleLineCount: Int) -> SubtitleSegment {
+        guard lineIndex >= 0 else { return self }
+        var assignments = resolvedSpeakerLineAssignments(lineCount: max(lineIndex + 1, visibleLineCount))
+        if lineIndex >= assignments.count {
+            assignments.append(contentsOf: repeatElement(nil, count: lineIndex - assignments.count + 1))
+        }
+        assignments[lineIndex] = SpeakerPresentation.normalizedStoredSpeaker(newSpeaker)
+        return updatingSpeakerLineAssignments(assignments)
     }
 
     func updatingIndex(_ newIndex: Int) -> SubtitleSegment {
@@ -101,6 +151,7 @@ struct SubtitleSegment: Identifiable, Equatable, Codable, Sendable {
             end: end,
             text: text,
             speaker: speaker,
+            speakerLineAssignments: speakerLineAssignments,
             isGap: isGap,
             source: source
         )
@@ -116,6 +167,7 @@ struct SubtitleSegment: Identifiable, Equatable, Codable, Sendable {
             end: normalizedEnd,
             text: text,
             speaker: speaker,
+            speakerLineAssignments: speakerLineAssignments,
             isGap: isGap,
             source: source
         )

@@ -6,10 +6,13 @@ struct SubtitleEditorPanelView: View {
     let subtitles: [SubtitleSegment]
     let activeSubtitleID: UUID?
     let selectedSubtitleID: UUID?
+    let navigationFocusFrame: Int?
     let overlappingSubtitleIDs: Set<UUID>
     let unsavedSubtitleChanges: SubtitleUnsavedChangeSet
+    let subtitleStyleSettings: SubtitleStyleSettings
+    let isPremiumActive: Bool
     let onSelectSubtitle: (UUID) -> Void
-    let onAssignNextSpeaker: (UUID) -> Void
+    let onAssignNextSpeaker: (UUID, Int?, Int?) -> Void
     let onEditText: (UUID, String) -> Void
     let onEditTiming: (UUID, String, String) -> Void
     let onRequestTimeTagEdit: (SubtitleSegment) -> Void
@@ -20,6 +23,7 @@ struct SubtitleEditorPanelView: View {
     let onAddSubtitleFromSilenceSegment: (SubtitleSegment) -> Void
     let focusedSubtitleEditorID: UUID?
     let allowsActiveAutoScroll: Bool
+    let scrollFollowSource: SubtitleEditorScrollFollowSource
     let keyboardNavigationController: EditorTextInputNavigationController
     let editorLayoutForScrollbarResize: EditorPadLandscapeLayout?
     let onEditorLayoutResizePreferenceChanged: (EditorWidgetLayoutPreference) -> Void
@@ -68,6 +72,8 @@ struct SubtitleEditorPanelView: View {
                                                         isTimingOverlapping: isOverlapping,
                                                         hasUnsavedTimingChange: unsavedSubtitleChanges.hasTimingHighlight(for: segment.id),
                                                         hasUnsavedTextChange: unsavedSubtitleChanges.hasTextChange(for: segment.id),
+                                                        subtitleStyleSettings: subtitleStyleSettings,
+                                                        isPremiumActive: isPremiumActive,
                                                         onSelectRow: onSelectSubtitle,
                                                         onAssignNextSpeaker: onAssignNextSpeaker,
                                                         onEditText: onEditText,
@@ -120,10 +126,29 @@ struct SubtitleEditorPanelView: View {
                                         }
                                         .onChange(of: selectedSubtitleID) { _, newValue in
                                             guard let newValue else { return }
-                                            scrollTo(id: newValue, animated: true)
+                                            scrollTo(
+                                                id: newValue,
+                                                animated: SubtitleEditorScrollFollowPolicy.shouldAnimateSelectionFollow(
+                                                    source: scrollFollowSource
+                                                )
+                                            )
+                                        }
+                                        .onChange(of: navigationFocusFrame) { _, _ in
+                                            guard SubtitleEditorScrollFollowPolicy.shouldFollowNavigationFrame(
+                                                selectedSubtitleID: selectedSubtitleID,
+                                                activeSubtitleID: activeSubtitleID,
+                                                isManualScrollActive: scrollDriver.isManualScrollActive,
+                                                source: scrollFollowSource
+                                            ) else {
+                                                return
+                                            }
+                                            scrollToSelectionOrActive(animated: false)
                                         }
                                         .onChange(of: activeSubtitleID) { previousValue, newValue in
                                             guard selectedSubtitleID == nil else {
+                                                return
+                                            }
+                                            guard !scrollDriver.isManualScrollActive else {
                                                 return
                                             }
                                             guard SubtitleListAutoHighlight.shouldAutoScroll(
@@ -139,6 +164,9 @@ struct SubtitleEditorPanelView: View {
                                             guard selectedSubtitleID == nil else {
                                                 return
                                             }
+                                            guard !scrollDriver.isManualScrollActive else {
+                                                return
+                                            }
                                             guard SubtitleListAutoHighlight.shouldAutoScroll(
                                                 previousActiveID: nil,
                                                 nextActiveID: activeSubtitleID,
@@ -149,6 +177,9 @@ struct SubtitleEditorPanelView: View {
                                             scrollTo(id: activeSubtitleID, animated: true)
                                         }
                                         .onChange(of: subtitles.map(\.id)) { _, _ in
+                                            guard !scrollDriver.isManualScrollActive else {
+                                                return
+                                            }
                                             scrollToSelectionOrActive(animated: false)
                                         }
 
@@ -258,8 +289,10 @@ private struct SubtitleEditorRowView: View {
     let isTimingOverlapping: Bool
     let hasUnsavedTimingChange: Bool
     let hasUnsavedTextChange: Bool
+    let subtitleStyleSettings: SubtitleStyleSettings
+    let isPremiumActive: Bool
     let onSelectRow: (UUID) -> Void
-    let onAssignNextSpeaker: (UUID) -> Void
+    let onAssignNextSpeaker: (UUID, Int?, Int?) -> Void
     let onEditText: (UUID, String) -> Void
     let onEditTiming: (UUID, String, String) -> Void
     let onRequestTimeTagEdit: (SubtitleSegment) -> Void
@@ -284,8 +317,10 @@ private struct SubtitleEditorRowView: View {
         isTimingOverlapping: Bool,
         hasUnsavedTimingChange: Bool,
         hasUnsavedTextChange: Bool,
+        subtitleStyleSettings: SubtitleStyleSettings,
+        isPremiumActive: Bool,
         onSelectRow: @escaping (UUID) -> Void,
-        onAssignNextSpeaker: @escaping (UUID) -> Void,
+        onAssignNextSpeaker: @escaping (UUID, Int?, Int?) -> Void,
         onEditText: @escaping (UUID, String) -> Void,
         onEditTiming: @escaping (UUID, String, String) -> Void,
         onRequestTimeTagEdit: @escaping (SubtitleSegment) -> Void,
@@ -304,6 +339,8 @@ private struct SubtitleEditorRowView: View {
         self.isTimingOverlapping = isTimingOverlapping
         self.hasUnsavedTimingChange = hasUnsavedTimingChange
         self.hasUnsavedTextChange = hasUnsavedTextChange
+        self.subtitleStyleSettings = subtitleStyleSettings
+        self.isPremiumActive = isPremiumActive
         self.onSelectRow = onSelectRow
         self.onAssignNextSpeaker = onAssignNextSpeaker
         self.onEditText = onEditText
@@ -468,6 +505,8 @@ private struct SubtitleEditorRowView: View {
                         .foregroundStyle(timeTagColor)
                         .padding(.leading, 2)
 
+                    timeTagDivider
+
                     Text(endTimeTagText)
                         .font(.system(size: timeTagFontSize, weight: .semibold, design: .monospaced))
                         .monospacedDigit()
@@ -483,15 +522,21 @@ private struct SubtitleEditorRowView: View {
                 .font(.system(size: 18, weight: .semibold, design: .monospaced))
                 .foregroundStyle(rowPrimaryColor)
 
-            SpeakerChipView(
-                speaker: segment.speaker,
-                compact: true,
-                isActive: isActive,
-                action: {
-                    onSelectRow(segment.id)
-                    onAssignNextSpeaker(segment.id)
+            HStack(spacing: 4) {
+                ForEach(Array(currentSpeakerAssignments.enumerated()), id: \.offset) { index, speakerID in
+                    SpeakerLineAssignmentChipView(
+                        lineIndex: index,
+                        speaker: speakerID,
+                        compact: true,
+                        isActive: isActive,
+                        action: {
+                            onSelectRow(segment.id)
+                            onAssignNextSpeaker(segment.id, index, currentSpeakerAssignments.count)
+                        }
+                    )
                 }
-            )
+            }
+            .frame(width: currentSpeakerAssignments.count > 1 ? 90 : 56, alignment: .leading)
 
             Group {
                 if forceTextFocus || isTextFocused {
@@ -503,6 +548,9 @@ private struct SubtitleEditorRowView: View {
                             weight: .regular
                         ),
                         textColor: subtitleTextColor,
+                        textAlignment: SubtitleSegmentEditingPresentationPolicy.editorTextAlignment(
+                            isEditing: isEditingText
+                        ),
                         accessibilityIdentifier: "field.subtitle_segment_text.\(segment.index)",
                         keyboardNavigationController: keyboardNavigationController,
                         keyboardNavigationMode: .subtitleEditor,
@@ -512,10 +560,14 @@ private struct SubtitleEditorRowView: View {
                         }
                     )
                         .frame(
+                            maxWidth: .infinity,
                             minHeight: 20,
                             maxHeight: EditorTextScaleMetrics.editorTextInputMaxHeight(
                                 for: editorInterfaceSettings,
                                 multiline: SubtitleMultilineTextPolicy.explicitLineCount(for: draftText) > 1
+                            ),
+                            alignment: SubtitleSegmentEditingPresentationPolicy.editorFrameAlignment(
+                                isEditing: isEditingText
                             )
                         )
                         .accessibilityIdentifier("field.subtitle_segment_text.\(segment.index)")
@@ -523,23 +575,7 @@ private struct SubtitleEditorRowView: View {
                             onEditText(segment.id, newValue)
                         }
                 } else {
-                    let displayLines = SubtitleMultilineTextPolicy.displayLines(for: draftText)
-                    VStack(alignment: .leading, spacing: 1) {
-                        ForEach(Array(displayLines.enumerated()), id: \.offset) { _, line in
-                            Text(line.isEmpty ? " " : line)
-                                .lineLimit(1)
-                                .truncationMode(.tail)
-                                .frame(maxWidth: .infinity, alignment: .leading)
-                        }
-                    }
-                    .font(
-                        .system(
-                            size: EditorTextScaleMetrics.editorFontSize(for: editorInterfaceSettings),
-                            weight: .regular,
-                            design: .default
-                        )
-                    )
-                    .foregroundStyle(subtitleTextColor)
+                    subtitleSpeakerDecoratedText
                     .accessibilityIdentifier("label.subtitle_segment_text.\(segment.index)")
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .contentShape(Rectangle())
@@ -557,7 +593,12 @@ private struct SubtitleEditorRowView: View {
                     }
                 }
             }
-                .frame(maxWidth: .infinity, alignment: .leading)
+                .frame(
+                    maxWidth: .infinity,
+                    alignment: SubtitleSegmentEditingPresentationPolicy.editorFrameAlignment(
+                        isEditing: isEditingText
+                    )
+                )
 
             if let detail = segment.detail, !detail.isEmpty {
                 Text(detail)
@@ -582,6 +623,59 @@ private struct SubtitleEditorRowView: View {
         }
     }
 
+    private var currentSpeakerAssignments: [String?] {
+        segment.resolvedSpeakerLineAssignments(lineCount: displayedLineCount)
+    }
+
+    private var displayedLineCount: Int {
+        SubtitleMultilineTextPolicy.displayLines(for: draftText).count
+    }
+
+    private var subtitleSpeakerDecoratedText: some View {
+        let decoratedLines = SpeakerDecoratedTextLayout.lines(
+            text: draftText,
+            speakerLineAssignments: segment.speakerLineAssignments,
+            fallbackSpeaker: segment.speaker,
+            settings: subtitleStyleSettings,
+            isPremiumActive: isPremiumActive
+        )
+        return VStack(alignment: .leading, spacing: 1) {
+            ForEach(decoratedLines, id: \.index) { line in
+                HStack(spacing: 5) {
+                    if let avatarToken = line.avatarToken {
+                        SpeakerAvatarBadgeView(
+                            token: avatarToken,
+                            accentColor: speakerColor(for: line.speakerID),
+                            size: 16,
+                            cropMode: line.avatarCropMode ?? .circle
+                        )
+                    }
+                    if let prefixText = line.prefixText, !prefixText.isEmpty {
+                        Text(prefixText + " ")
+                            .foregroundStyle(line.speakerSlot.map { SpeakerPalette.color(hex: $0.colorHex) } ?? subtitleTextColor)
+                    }
+                    Text(line.text.isEmpty ? " " : line.text)
+                        .foregroundStyle(subtitleTextColor)
+                        .lineLimit(1)
+                        .truncationMode(.tail)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+        }
+        .font(
+            .system(
+                size: EditorTextScaleMetrics.editorFontSize(for: editorInterfaceSettings),
+                weight: .regular,
+                design: .default
+            )
+        )
+    }
+
+    private func speakerColor(for speakerID: String?) -> Color {
+        let slot = SpeakerPresentation.slot(for: speakerID)
+        return SpeakerPalette.color(hex: slot.colorHex)
+    }
+
     private var silenceRow: some View {
         HStack(alignment: .center, spacing: 8) {
             HStack(alignment: .center, spacing: 8) {
@@ -603,10 +697,14 @@ private struct SubtitleEditorRowView: View {
                     onSelectRow(segment.id)
                     onRequestTimeTagEdit(segment)
                 } label: {
-                    Text(endTimeTagText)
-                        .font(.system(size: timeTagFontSize, weight: .semibold, design: .monospaced))
-                        .monospacedDigit()
-                        .foregroundStyle(timeTagColor)
+                    HStack(alignment: .center, spacing: 8) {
+                        timeTagDivider
+
+                        Text(endTimeTagText)
+                            .font(.system(size: timeTagFontSize, weight: .semibold, design: .monospaced))
+                            .monospacedDigit()
+                            .foregroundStyle(timeTagColor)
+                    }
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel(AppUIStrings.selectSubtitleRowTitle)
@@ -727,6 +825,13 @@ private struct SubtitleEditorRowView: View {
             for: segment.end,
             includesCentiseconds: !shouldHideTimeTagCentiseconds
         )
+    }
+
+    private var timeTagDivider: some View {
+        Rectangle()
+            .fill(editorInterfaceSettings.palette.mutedText.opacity(0.42))
+            .frame(width: 1, height: max(14, timeTagFontSize * 1.25))
+            .accessibilityHidden(true)
     }
 }
 
@@ -892,6 +997,7 @@ private struct SubtitleEditorScrollbarView: UIViewRepresentable {
         }
 
         override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {
+            scrollDriver?.isScrollbarDragging = true
             beginTrackingTouches(touches)
         }
 
@@ -902,10 +1008,12 @@ private struct SubtitleEditorScrollbarView: UIViewRepresentable {
         override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent?) {
             handleTouches(touches)
             activeThumbGrabOffsetY = nil
+            scrollDriver?.isScrollbarDragging = false
         }
 
         override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent?) {
             activeThumbGrabOffsetY = nil
+            scrollDriver?.isScrollbarDragging = false
         }
 
         override func accessibilityIncrement() {
@@ -989,6 +1097,13 @@ private final class SubtitleEditorScrollDriver {
     private var contentOffsetObservation: NSKeyValueObservation?
     private var onScrollOffsetChanged: ((CGFloat) -> Void)?
     var onScrollOffsetChangedForScrollbar: ((CGFloat) -> Void)?
+    var isScrollbarDragging: Bool = false
+
+    var isManualScrollActive: Bool {
+        if isScrollbarDragging { return true }
+        guard let scrollView else { return false }
+        return scrollView.isDragging || scrollView.isTracking || scrollView.isDecelerating
+    }
 
     deinit {
         contentOffsetObservation?.invalidate()
@@ -1088,12 +1203,43 @@ private struct SubtitleEditorScrollViewResolver: UIViewRepresentable {
         func resolveIfNeeded() {
             var currentView: UIView? = self
             while let candidate = currentView {
-                if let scrollView = candidate as? UIScrollView {
+                if let scrollView = candidate as? UIScrollView,
+                   isUsableSubtitleListScrollView(scrollView) {
+                    onResolveScrollView?(scrollView)
+                    return
+                }
+                if let scrollView = nearestUsableScrollView(in: candidate) {
                     onResolveScrollView?(scrollView)
                     return
                 }
                 currentView = candidate.superview
             }
+        }
+
+        private func nearestUsableScrollView(in root: UIView) -> UIScrollView? {
+            var best: (scrollView: UIScrollView, score: CGFloat)?
+
+            func visit(_ view: UIView, depth: Int) {
+                if let scrollView = view as? UIScrollView,
+                   isUsableSubtitleListScrollView(scrollView) {
+                    let area = max(0, scrollView.bounds.width) * max(0, scrollView.bounds.height)
+                    let score = area - CGFloat(depth) * 1_000
+                    if best == nil || score > best!.score {
+                        best = (scrollView, score)
+                    }
+                }
+                for subview in view.subviews {
+                    visit(subview, depth: depth + 1)
+                }
+            }
+
+            visit(root, depth: 0)
+            return best?.scrollView
+        }
+
+        private func isUsableSubtitleListScrollView(_ scrollView: UIScrollView) -> Bool {
+            guard !(scrollView is UITextView) else { return false }
+            return scrollView.bounds.height >= 20
         }
     }
 }

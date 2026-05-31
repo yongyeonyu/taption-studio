@@ -14,12 +14,25 @@ struct EditorInterfaceSettingsStore {
         self.storageKey = storageKey
     }
 
-    func load() -> EditorInterfaceSettings {
+    var hasSavedSettings: Bool {
+        defaults.data(forKey: storageKey) != nil
+    }
+
+    func load(defaultSettings: EditorInterfaceSettings = EditorInterfaceSettings()) -> EditorInterfaceSettings {
         guard let data = defaults.data(forKey: storageKey),
               let decoded = try? decoder.decode(EditorInterfaceSettings.self, from: data) else {
-            return EditorInterfaceSettings()
+            return defaultSettings.normalized
         }
         return decoded.normalized
+    }
+
+    func loadOrCreate(defaultSettings: EditorInterfaceSettings) -> EditorInterfaceSettings {
+        guard hasSavedSettings else {
+            let normalized = defaultSettings.normalized
+            save(normalized)
+            return normalized
+        }
+        return load(defaultSettings: defaultSettings)
     }
 
     func save(_ settings: EditorInterfaceSettings) {

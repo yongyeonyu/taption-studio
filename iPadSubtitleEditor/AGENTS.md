@@ -26,11 +26,11 @@
   - 모바일 이유로 다르게 구현하면 이유를 문서에 남김
 
 ## 현재 작업 스냅샷
-- 기준 날짜: `2026-05-31`
+- 기준 날짜: `2026-06-01`
 - 현재 브랜치: `pr-upstream-upgrade`
-- 마지막 기능 체크포인트: `Release v00.00.02 hotfix batch`
-- 현재 워크트리: v00.00.02 이후 AdMob / Help language / 문서 queue 변경이 누적된 dirty 상태, untracked `build/` 산출물은 커밋 제외
-- 의미: 최근 UX hotfix와 paired-import 권한 복구 배치 위에 monetization/help/cooperation 작업이 이어지고 있다.
+- 마지막 기능 체크포인트: `Android starter premium/export batch + current iPad monetization/help/avatar queue`
+- 현재 워크트리: iPad app 쪽 monetization/help/speaker/export 대형 변경과 repo-root `android/` starter가 함께 있는 dirty 상태다. `android/.gradle/`, `android/local.properties`, `build/` 산출물은 커밋 제외다.
+- 의미: iPad 쪽 free/premium, help localization, speaker/avatar, export, editor UX 변경 위에 Android starter의 burned-in export와 Google Play Billing shell이 합쳐져 있다.
 
 ## Codex x Antigravity 협업 체계
 - 상세 계약은 `cooperation.md`를 기준으로 한다.
@@ -47,6 +47,8 @@
   - `서린`: QA / false confidence / fixture truth
   - `유진`: editor workflow / interaction clarity
 - non-trivial 작업에서는 덱스가 안전한 support slice를 찾아 잼민이에게 위임할 수 있다.
+- 기본 운영은 `delegate-first`다. 사용자가 지시하는 거의 모든 비자명 작업은 먼저 잼민이에게 좁고 검토 가능한 slice로 맡기고, 덱스는 직접 해야 한다고 판단한 부분만 직접 수행한다.
+- 덱스가 직접 해야 하는 기본 영역은 최종 patch 적용, 최종 검증, 사용자 보고, release/commit/push, 계정/결제/법무/광고 콘솔 결정, 보안상 민감한 입력, 그리고 즉시 판단이 필요한 위험 변경이다.
 - 잼민이 산출물은 참고 자료이며, 덱스가 반드시 검토한 뒤 채택 / 수정 채택 / 보류 / 폐기한다.
 - release, commit, push, TestFlight, App Store, AdMob 계정, 결제/세금/법무성 작업은 사용자 또는 덱스의 명시 승인 없이 잼민이에게 맡기지 않는다.
 - 사용자가 `잼민이 멈춰`라고 하면 현재 Antigravity 작업을 즉시 중지한다.
@@ -100,10 +102,10 @@ Scripts/jammini_delegate.sh --stop
   - `iPadSubtitleEditor/UI/Editor/ContentViewModel.swift`
 
 ## 현재 우선순위
-- `ACTION_ITEMS.md`는 아래 기준으로 맞춰 두었다.
-1. 웨이브폼 amplitude 표시 정책을 결정
-   - 현재는 global peak normalization 기반이라 일부 큰 peak가 있으면 전체가 눌려 보일 수 있음
-2. 최신 hotfix release checkpoint push 후 웨이브폼 amplitude 표시 정책을 결정
+- `ACTION_ITEMS.md`의 live queue는 비어 있다.
+1. 현재 dirty worktree를 review / refactor / release candidate로 정리한다.
+2. iPad generic build와 Android `testDebugUnitTest + assembleDebug + connectedDebugAndroidTest + lintDebug`를 release gate로 유지한다.
+3. 사용자가 요청하면 연결된 iPad 재설치/실행으로 실기기 proof를 추가한다.
 
 ## 검증 상태 요약
 - focused proof는 충분히 쌓여 있다.
@@ -125,7 +127,7 @@ Scripts/jammini_delegate.sh --stop
 - 사용자에게 보이는 앱 문구는 영어로 유지한다.
 - 기능 변화가 있으면 Help, 테스트, 필요한 경우 보고 문서도 같은 배치에서 갱신한다.
 - 검색은 `rg`, 편집은 `apply_patch`를 기본으로 한다.
-- non-trivial 작업은 잼민이에게 안전한 support slice를 위임할 수 있는지 먼저 본다.
+- non-trivial 작업은 기본적으로 잼민이에게 안전한 support slice를 먼저 위임한다. 덱스는 직접 해야 할 이유가 명확한 부분만 직접 맡는다.
 - 추측보다 증거를 우선한다.
   - gesture / timeline / touch 문제는 스냅샷만으로 끝내지 않는다.
   - 가능한 한 unit/build/log/local fixture 증거를 먼저 쌓고, simulator는 사용자 요청이 있을 때만 쓴다.

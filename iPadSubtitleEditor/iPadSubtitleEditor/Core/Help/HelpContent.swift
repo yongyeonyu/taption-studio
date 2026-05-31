@@ -1,12 +1,12 @@
 import Foundation
 
-struct HelpSection: Identifiable, Equatable {
+struct HelpSection: Identifiable, Codable, Equatable {
     let id: String
     let title: String
     let items: [String]
 }
 
-struct HelpTopic: Identifiable, Equatable {
+struct HelpTopic: Identifiable, Codable, Equatable {
     let id: String
     let title: String
     let summary: String
@@ -243,15 +243,15 @@ enum HelpContent {
         ),
         topic(
             id: "style",
-            title: "Style",
+            title: "Caption",
             summary: "Adjust subtitle overlay style from the bottom bar using the desktop export dialog's text, effect, and background groups.",
             howTo: [
-                "Tap Style in the editor bottom bar.",
+                "Tap Caption in the editor bottom bar.",
                 "Use Text for font family, one-step size, alignment, line spacing, vertical position, bold, and text color.",
                 "Use Effect for border width, border color, shadow, shadow offset, and shadow color.",
                 "Use Background for subtitle box color, opacity, live rounded corners, margin, and background width.",
-                "The style popup keeps one fixed size across Text, Effect, and Background so the panel does not jump while you switch tabs.",
-                "Tap outside the style popup when you want to dismiss it without applying changes.",
+                "The caption popup keeps one fixed size across Text, Effect, and Background so the panel does not jump while you switch tabs.",
+                "Tap outside the caption popup when you want to dismiss it without applying changes.",
                 "Tap Apply to update the video subtitle preview immediately."
             ],
             examples: [
@@ -263,66 +263,69 @@ enum HelpContent {
                 "The mobile style panel keeps the desktop setting groups but uses touch-friendly buttons and swatches.",
                 "Settings changes trackpad direction, app chrome readability, and editor text scale only; it does not change subtitle export style values.",
                 "Default background is black at 50% opacity with 10px rounded corners and 10px margin.",
-                "Future video export will reuse these style settings for subtitle-only and subtitle-plus-video output."
+                "Caption Export can render a subtitle-only MP4 or MOV with the current draft style by using Match Loaded Video or the HD, FHD, and Premium UHD width presets, and it can also render a Premium video-with-subtitles export at the loaded video resolution."
             ]
         ),
         topic(
             id: "export",
             title: "Export",
-            summary: "Save or share edited subtitles, with future video export options planned as paid or ad-supported output flows.",
+            summary: "Save edited subtitles as SRT, render a subtitle-only MP4 or MOV, or export the loaded video with burned-in subtitles from Caption.",
             howTo: [
                 "Tap Save to open a save summary with changed subtitle counts before the file write begins.",
                 "Choose Save to update the current linked SRT file or editable project final.srt when one is already open.",
                 "Choose Save As to open the iOS document sheet with an auto-numbered copy name such as interview_00.srt.",
                 "Tap outside the save summary when you want to cancel it without starting Save or Save As.",
-                "Use Style before export when you want the video overlay preview to match the planned subtitle look.",
+                "Open Caption and switch to Export when you want to render a subtitle-only MP4 or MOV with the current draft subtitle look.",
+                "Use Export Video with Subtitles when you want the currently loaded video encoded again with the edited subtitles burned into the picture.",
                 "Review red overlap rows before saving so exported subtitle timing stays valid.",
                 "When no current subtitle file is linked, Save falls back to the iOS document sheet just like Save As.",
-                "When video or subtitle-plus-video output is enabled, the app prepares the export, runs the ad gate when required, renders by frame, and keeps cancel or retry separate from completed output."
+                "Subtitle-only video export can use Match Loaded Video, HD 1280, FHD 1920, or Premium UHD 3840 from Caption.",
+                "Open Settings and choose Video Export Format when you want Subtitle Video export and Video with Subtitles export to save as MP4 or MOV."
             ],
             examples: [
                 "Open a video and matching SRT, adjust timing, then choose Save to write the corrected subtitles back into the current file.",
                 "Choose Save As to create interview_00.srt, then use Save again to keep updating the original linked subtitle file.",
-                "A cancelled export can return to retry without showing a broken file as complete.",
-                "Future video output and subtitle-burned video output will use the same edited subtitle timeline."
+                "Open Caption, choose Match Loaded Video or FHD 1920, then export a subtitle-only video named like interview_자막.mov or interview_자막.mp4.",
+                "Open Caption and use Export Video with Subtitles to create interview_자막입힘.mp4 or interview_자막입힘.mov at the loaded video resolution.",
+                "Subtitle-only video export and Video with Subtitles export use the same edited subtitle timeline and the same Video Export Format setting."
             ],
             notes: [
                 "The save summary shows Changed subtitles, Text changes, Timing changes, Current file, and Save As file.",
                 "Free users may see a short ad after choosing Save or Save As.",
                 "Internal free builds show a placeholder save ad after the save choice and before the direct save or document sheet continues.",
                 "When subtitle edits stay unsaved, Taption writes a temporary autosave backup SRT about 30 seconds after the last change, again when the app moves to the background, and offers to restore it the next time the app opens.",
-                "Video export and subtitle-plus-video export use a 30-second rewarded ad in the free plan when those outputs are enabled.",
-                "The large adaptive top banner stays visible; Remove Ads skips short save ads and 30-second export ads when the purchase is active, but the save summary still appears.",
+                "Subtitle-only MP4 or MOV export is available from Caption, and Video with Subtitles export is a Premium action that uses the loaded video resolution.",
+                "The large adaptive top banner stays visible; Premium skips short save ads and export-gate ads when the purchase is active, but the save summary still appears.",
                 "Failed or cancelled exports should not advertise a finished output file."
             ]
         ),
         topic(
             id: "free-and-pro",
-            title: "Free and Pro",
-            summary: "Understand which editing features are free, where ads may appear, and what Remove Ads changes.",
+            title: "Free and Premium",
+            summary: "Understand which editing features are free, which tools are Premium, and where ads may appear.",
             howTo: [
                 "Use core SRT editing, video preview, frame timeline editing, split, merge, speaker assignment, and SRT save in the free plan.",
                 "A large adaptive top banner stays visible across Home and editor screens in the free plan.",
                 "Save always opens the subtitle save summary first, and free SRT save can run a short ad only after the user chooses Save or Save As.",
                 "Expect only the persistent top banner during editing; export gate ads should not interrupt playback, dragging, Pencil split, or text editing.",
-                "Buy Remove Ads to skip short SRT save ads, interstitial, rewarded, and export-gate ads while the top banner remains visible.",
-                "Apple Speech auto-caption beta is planned as a separate Pro feature and is not included in Remove Ads.",
-                "The app checks the Remove Ads entitlement at launch and listens for StoreKit transaction updates.",
-                "Use Restore Purchases to manually refresh the StoreKit entitlement on a new device or after reinstalling.",
+                "Speaker Settings, Speech Recognition, subtitle video widths above FHD, and Video with Subtitles export open a Premium unlock popup in the free plan.",
+                "Buy Premium to unlock those tools and skip short SRT save ads plus export-gate ads while the top banner remains visible.",
+                "The app starts in the free plan on first install, then restores any saved Premium unlock state at launch.",
+                "Use Restore Purchases to re-read the current Premium unlock state on this device.",
                 "If the Google consent flow requires it, open Settings and use Ad Privacy to review the privacy options form."
             ],
             examples: [
                 "A free user can edit subtitles normally, review the save summary, then may see a short ad before the save finishes.",
-                "A free user may watch a 30-second rewarded ad for future video export, while a Remove Ads user skips it.",
-                "A restored Remove Ads purchase keeps the save summary but suppresses the short save ad without changing subtitle content.",
-                "A future Pro user may receive Apple Speech auto-caption beta access, while Free and Remove Ads users still do not see that beta by default."
+                "A free user can export subtitle-only video at HD or FHD, while Voice, Speaker Settings, UHD-width subtitle video export, and Video with Subtitles export show the Premium unlock popup.",
+                "A restored Premium purchase keeps the save summary but suppresses the short save ad without changing subtitle content.",
+                "A Premium user can open Speaker Settings, run Speech Recognition, export subtitle-only MP4 or MOV at Match Loaded Video, HD, FHD, or UHD, and export Video with Subtitles without the unlock popup."
             ],
             notes: [
-                "Remove Ads is planned as a non-consumable StoreKit purchase.",
-                "Local StoreKit Testing is used before App Store Connect products are finalized.",
+                "Premium currently unlocks locally on this device after purchase confirmation in the Premium popup.",
+                "The entitlement backend is intentionally separated so App Store or StoreKit billing can replace the local unlock later.",
                 "The top banner now uses the real Google Mobile Ads SDK with Taption's Home Top Banner ad unit.",
-                "Apple Speech auto-caption beta is planned as the first separate Pro feature rather than part of Remove Ads.",
-                "Advanced future features may become separate Pro features only after the editor workflow is stable."
+                "Video with Subtitles export uses the same Video Export Format setting as subtitle-only export but always renders at the loaded video resolution.",
+                "Advanced future features may still split into separate tiers only after the editor workflow is stable."
             ]
         ),
         topic(
@@ -332,12 +335,12 @@ enum HelpContent {
             howTo: [
                 "Opened files are read from the location the user chooses in iOS Files.",
                 "Automation logs record small state values such as event names, frame numbers, counts, and short filenames for QA.",
-                "Ad and purchase data follow the active App Privacy disclosure for the current Google Mobile Ads and StoreKit setup.",
+                "Ad and purchase data follow the active App Privacy disclosure for the current Google Mobile Ads and Premium unlock setup.",
                 "Apple Speech asks for Speech Recognition only when the user starts auto-caption, speech-to-text, live voice input, or Live VAD capture."
             ],
             examples: [
                 "The app logs that a video loaded, but should not copy a full private file path into automation logs.",
-                "A purchase restore checks StoreKit entitlement state instead of changing subtitle content.",
+                "A purchase restore re-checks the saved Premium unlock state instead of changing subtitle content.",
                 "Opening an existing video file should not ask for Microphone permission unless the user records new live audio."
             ],
             notes: [
@@ -357,10 +360,10 @@ enum HelpContent {
                 "Use the desktop app as the reference when a mobile editing behavior is unclear."
             ],
             examples: [
-                "MOV subtitle burn-in export is planned after SRT export is stable.",
+                "Video with Subtitles export now exists, but it still needs more real-device runtime proof across more codecs and orientations.",
                 "Voice now creates a temporary placeholder segment first, then fills that selected segment with live speech-to-text in a later step.",
                 "Voice can also run Live VAD capture to detect spoken ranges automatically and insert subtitle rows after the recording stops.",
-                "When Apple Speech auto-caption beta arrives, it is planned as a separate Pro feature instead of part of Remove Ads."
+                "Subtitle-only export and Video with Subtitles export share the same style timeline and file-format setting, but they use different render pipelines."
             ],
             notes: [
                 "The mobile app intentionally changes some desktop mouse behaviors for touch, Apple Pencil, keyboard, and small-screen ergonomics.",

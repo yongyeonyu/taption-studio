@@ -1,0 +1,38 @@
+import SwiftUI
+import Testing
+import UIKit
+
+@testable import iPadSubtitleEditor
+
+struct SegmentTimelineChromeStyleResolverTests {
+    @Test func longPressSelectionUsesMovingAccentFillAndStroke() {
+        let segment = SubtitleSegment(index: 1, start: 0, end: 1, text: "Hello")
+        let palette = EditorInterfaceSettings().palette
+        let style = SegmentTimelineChromeStyleResolver.resolve(
+            segment: segment,
+            activeSubtitleID: nil,
+            selectedSubtitleID: nil,
+            editingSubtitleID: nil,
+            overlappingSubtitleIDs: [],
+            boundaryDragAdjustedSegmentIDs: [],
+            longPressSelectedSegmentIDs: [segment.id],
+            mergePreviewCandidateSegmentIDs: [],
+            palette: palette
+        )
+
+        #expect(style.lineWidth == 3)
+        #expect(style.usesDashedStroke == false)
+        #expect(rgba(style.fill) == rgba(Color.playheadAccent(for: .moving).opacity(0.50)))
+        #expect(rgba(style.stroke) == rgba(Color.playheadAccent(for: .moving).opacity(0.95)))
+    }
+
+    private func rgba(_ color: Color) -> (CGFloat, CGFloat, CGFloat, CGFloat) {
+        let uiColor = UIColor(color)
+        var red: CGFloat = 0
+        var green: CGFloat = 0
+        var blue: CGFloat = 0
+        var alpha: CGFloat = 0
+        uiColor.getRed(&red, green: &green, blue: &blue, alpha: &alpha)
+        return (red, green, blue, alpha)
+    }
+}

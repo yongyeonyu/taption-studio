@@ -46,6 +46,54 @@ private final class RemoveAdsEntitlementRestoreProbe: @unchecked Sendable {
     }
 }
 
+private final class RemoveAdsProductLoadProbe: @unchecked Sendable {
+    private let lock = NSLock()
+    private let result: RemoveAdsStoreKitProductLoadResult
+    private var count = 0
+
+    init(result: RemoveAdsStoreKitProductLoadResult) {
+        self.result = result
+    }
+
+    func loadTask() -> Task<RemoveAdsStoreKitProductLoadResult, Never> {
+        lock.lock()
+        count += 1
+        let loadResult = result
+        lock.unlock()
+        return Task { loadResult }
+    }
+
+    var callCount: Int {
+        lock.lock()
+        defer { lock.unlock() }
+        return count
+    }
+}
+
+private final class RemoveAdsPurchaseProbe: @unchecked Sendable {
+    private let lock = NSLock()
+    private let result: RemoveAdsStoreKitResult
+    private var count = 0
+
+    init(result: RemoveAdsStoreKitResult) {
+        self.result = result
+    }
+
+    func purchaseTask() -> Task<RemoveAdsStoreKitResult, Never> {
+        lock.lock()
+        count += 1
+        let purchaseResult = result
+        lock.unlock()
+        return Task { purchaseResult }
+    }
+
+    var callCount: Int {
+        lock.lock()
+        defer { lock.unlock() }
+        return count
+    }
+}
+
 private final class RemoveAdsTransactionUpdateProbe: @unchecked Sendable {
     private let lock = NSLock()
     private var continuation: AsyncStream<RemoveAdsStoreKitResult>.Continuation?
@@ -558,6 +606,34 @@ struct ContentViewModelTests {
         #expect(model.statusMessage == AppUIStrings.projectLoadedMessage("Project Fixture", subtitleCount: 2))
     }
 
+    @Test func importingAISSProjectAppliesFinalTrackSpeakerMetadataSidecar() throws {
+        let model = ContentViewModel(previewMode: false)
+        let fixture = try makeAISSProjectFixture()
+        let finalContent = try String(contentsOf: fixture.finalSRTURL, encoding: .utf8)
+        var segments = SRTParser.parse(finalContent)
+        segments[0] = segments[0].updatingSpeaker("01")
+        let style = SubtitleStyleSettings(
+            speakerS2Prefix: "[Lead]",
+            speakerS2Image: "mic.fill"
+        )
+        let snapshot = try #require(
+            SubtitleMetadataSidecar.snapshot(
+                for: segments,
+                styleSettings: style
+            )
+        )
+        try SubtitleMetadataSidecar.sync(
+            snapshot: snapshot,
+            alongside: fixture.finalSRTURL
+        )
+
+        model.handleImportResult(.success([fixture.projectURL]))
+
+        #expect(model.subtitleStyleSettings.speakerS2Prefix == "[Lead]")
+        #expect(model.subtitleStyleSettings.speakerS2Image == "mic.fill")
+        #expect(model.subtitles.first?.speaker == "01")
+    }
+
     @Test func importingAISSProjectRecordsRecentProjectAndReopensFromHome() throws {
         let suiteName = "ContentViewModelTests.\(UUID().uuidString)"
         let defaults = try #require(UserDefaults(suiteName: suiteName))
@@ -795,6 +871,27 @@ struct ContentViewModelTests {
 
         model.undoSubtitleEdit()
         #expect(model.subtitles[0].speaker == "00")
+    }
+
+    @Test func assignNextSpeakerCyclesSpecificLineAndAllowsNone() {
+        let model = ContentViewModel(previewMode: false)
+        let segment = SubtitleSegment(
+            index: 1,
+            start: 0,
+            end: 1,
+            text: "First line\nSecond line",
+            speaker: "00",
+            speakerLineAssignments: ["00", "02"]
+        )
+        model.subtitles = [segment]
+
+        model.assignNextSpeaker(to: segment.id, lineIndex: 1, lineCount: 2)
+
+        #expect(model.subtitles[0].speaker == "00")
+        #expect(model.subtitles[0].speakerLineAssignments == ["00"])
+        #expect(model.subtitles[0].resolvedSpeakerLineAssignments(lineCount: 2) == ["00", nil])
+        #expect(model.selectedSubtitleID == segment.id)
+        #expect(model.statusMessage == AppUIStrings.subtitleSpeakerAssignedMessage)
     }
 
     @Test func seekingClearsManualSubtitleSelection() {
@@ -1707,6 +1804,28 @@ struct ContentViewModelTests {
         #expect(recorder.events.last?.1["selection_count"] == .int(2))
     }
 
+    @Test func deleteSubtitleSelectionAlsoRemovesAnchorOnlySelectionWithoutException() {
+        let model = ContentViewModel(previewMode: false)
+        let first = SubtitleSegment(index: 1, start: 0.0, end: 1.0, text: "First")
+        let second = SubtitleSegment(index: 2, start: 1.0, end: 2.0, text: "Second")
+        model.subtitles = [first, second]
+        model.selectedSubtitleID = first.id
+        let selection = SubtitleSegmentSelectionActionState(
+            anchorSegmentID: first.id,
+            selectedSegmentIDs: [first.id],
+            targetSegmentID: nil,
+            direction: nil,
+            startFrame: 0,
+            endFrame: 30
+        )
+
+        model.deleteSubtitleSelection(selection)
+
+        #expect(model.subtitles.map(\.id) == [second.id])
+        #expect(model.selectedSubtitleID == nil)
+        #expect(model.statusMessage == AppUIStrings.subtitleSelectionDeletedMessage)
+    }
+
     @Test func undoSubtitleEditRestoresPreviousSubtitleState() {
         let model = ContentViewModel(previewMode: true)
         let originalSubtitles = model.subtitles
@@ -1888,6 +2007,45 @@ struct ContentViewModelTests {
         #expect(saveEvent?.1["save_mode"] == .string("direct"))
     }
 
+    @Test func directSaveWritesSubtitleMetadataSidecarAndReloadRestoresSpeakerAvatarState() async throws {
+        let model = ContentViewModel(previewMode: false)
+        let fixture = try makePairedFixture(stem: "direct_save_metadata")
+        let avatarToken = SpeakerAvatarCatalog.assetToken(for: "imported-demo")
+
+        model.handleImportResult(.success([fixture.srtURL]))
+        let firstID = try #require(model.subtitles.first?.id)
+        model.updateSubtitleText(for: firstID, to: "Line 1\nLine 2")
+        model.assignNextSpeaker(to: firstID, lineIndex: 0, lineCount: 2)
+        model.assignNextSpeaker(to: firstID, lineIndex: 1, lineCount: 2)
+        model.assignNextSpeaker(to: firstID, lineIndex: 1, lineCount: 2)
+
+        var style = model.subtitleStyleSettings
+        style.speakerS1Prefix = "[A]"
+        style.speakerS2Prefix = "[B]"
+        style.speakerS1Image = avatarToken
+        style.speakerS2Image = "mic.fill"
+        style.speakerS1AvatarCropMode = .original
+        model.applySubtitleStyleSettings(style)
+
+        model.requestSRTExport()
+        model.continueSRTExportAfterAdGate()
+        await waitForViewModelTasks()
+
+        let sidecarURL = SubtitleMetadataSidecar.sidecarURL(forSRTURL: fixture.srtURL)
+        let sidecar = try #require(try SubtitleMetadataSidecar.loadIfPresent(alongside: fixture.srtURL))
+        #expect(FileManager.default.fileExists(atPath: sidecarURL.path))
+        #expect(sidecar.styleSettings.speakerS1Prefix == "[A]")
+        #expect(sidecar.styleSettings.speakerS1Image == avatarToken)
+
+        let reopened = ContentViewModel(previewMode: false)
+        reopened.handleImportResult(.success([fixture.srtURL]))
+
+        #expect(reopened.subtitleStyleSettings.speakerS1Prefix == "[A]")
+        #expect(reopened.subtitleStyleSettings.speakerS2Prefix == "[B]")
+        #expect(reopened.subtitleStyleSettings.speakerS1Image == avatarToken)
+        #expect(reopened.subtitles.first?.resolvedSpeakerLineAssignments(lineCount: 2) == ["00", "01"])
+    }
+
     @Test func dirtySubtitleChangesWriteAutosaveBackupAfterDebounce() async throws {
         let backupDirectory = makeAutosaveDirectory()
         let model = ContentViewModel(
@@ -1916,6 +2074,34 @@ struct ContentViewModelTests {
         #expect(metadata.sourceDisplayName == "autosave_debounce.srt")
         #expect(metadata.subtitleCount == 1)
         #expect(metadata.changedSegmentCount == 1)
+    }
+
+    @Test func styleOnlyChangesWriteAutosaveBackupWithSubtitleMetadataSnapshot() async throws {
+        let backupDirectory = makeAutosaveDirectory()
+        let model = ContentViewModel(
+            previewMode: false,
+            subtitleAutosaveBackupStore: SubtitleAutosaveBackupStore(baseDirectoryURL: backupDirectory),
+            subtitleAutosaveDebounceInterval: 0
+        )
+        let fixture = try makePairedFixture(stem: "autosave_style_only")
+        let avatarToken = SpeakerAvatarCatalog.assetToken(for: "autosave-avatar")
+
+        model.handleImportResult(.success([fixture.srtURL]))
+        var style = model.subtitleStyleSettings
+        style.speakerS1Prefix = "[Voice]"
+        style.speakerS1Image = avatarToken
+        model.applySubtitleStyleSettings(style)
+        await waitForViewModelTasks(until: {
+            let files = autosaveFiles(in: backupDirectory)
+            return files.srtURL != nil && files.metadataURL != nil
+        })
+
+        let metadataURL = try #require(autosaveFiles(in: backupDirectory).metadataURL)
+        let metadata = try loadAutosaveMetadata(from: metadataURL)
+
+        #expect(metadata.trigger == "debounce")
+        #expect(metadata.subtitleMetadata?.styleSettings.speakerS1Prefix == "[Voice]")
+        #expect(metadata.subtitleMetadata?.styleSettings.speakerS1Image == avatarToken)
     }
 
     @Test func backgroundFlushWritesAutosaveBackupBeforeDebounce() async throws {
@@ -2067,6 +2253,48 @@ struct ContentViewModelTests {
         #expect(secondLaunch.selectedSrtURL?.lastPathComponent == "autosave_recovery_restore.srt")
         #expect(secondLaunch.unsavedSubtitleChanges.isEmpty == false)
         #expect(secondLaunch.statusMessage == AppUIStrings.subtitleAutosaveRecoveryAppliedMessage)
+    }
+
+    @Test func restoringAutosaveRecoveryAlsoRestoresSpeakerAvatarMetadata() async throws {
+        let backupDirectory = makeAutosaveDirectory()
+        let store = SubtitleAutosaveBackupStore(baseDirectoryURL: backupDirectory)
+        let firstLaunch = ContentViewModel(
+            previewMode: false,
+            subtitleAutosaveBackupStore: store,
+            subtitleAutosaveDebounceInterval: 0
+        )
+        let fixture = try makePairedFixture(stem: "autosave_recovery_metadata")
+        let avatarToken = SpeakerAvatarCatalog.assetToken(for: "restore-avatar")
+
+        firstLaunch.handleImportResult(.success([fixture.srtURL]))
+        let firstID = try #require(firstLaunch.subtitles.first?.id)
+        firstLaunch.updateSubtitleText(for: firstID, to: "Speaker one\nSpeaker two")
+        firstLaunch.assignNextSpeaker(to: firstID, lineIndex: 0, lineCount: 2)
+        firstLaunch.assignNextSpeaker(to: firstID, lineIndex: 1, lineCount: 2)
+        firstLaunch.assignNextSpeaker(to: firstID, lineIndex: 1, lineCount: 2)
+        var style = firstLaunch.subtitleStyleSettings
+        style.speakerS1Prefix = "[S1]"
+        style.speakerS2Prefix = "[S2]"
+        style.speakerS1Image = avatarToken
+        firstLaunch.applySubtitleStyleSettings(style)
+        await waitForViewModelTasks(until: {
+            let files = autosaveFiles(in: backupDirectory)
+            return files.srtURL != nil && files.metadataURL != nil
+        })
+
+        let secondLaunch = ContentViewModel(
+            previewMode: false,
+            subtitleAutosaveBackupStore: store,
+            subtitleAutosaveRecoveryEnabled: true
+        )
+        secondLaunch.onAppear()
+        secondLaunch.restoreSubtitleAutosaveRecovery()
+        await waitForViewModelTasks()
+
+        #expect(secondLaunch.subtitleStyleSettings.speakerS1Prefix == "[S1]")
+        #expect(secondLaunch.subtitleStyleSettings.speakerS2Prefix == "[S2]")
+        #expect(secondLaunch.subtitleStyleSettings.speakerS1Image == avatarToken)
+        #expect(secondLaunch.subtitles.first?.resolvedSpeakerLineAssignments(lineCount: 2) == ["00", "01"])
     }
 
     @Test func savingRestoredAutosaveRecoveryRemovesBackupFiles() async throws {
@@ -2246,7 +2474,7 @@ struct ContentViewModelTests {
         #expect(model.homeBannerAdPresentation.purchaseState == "remove_ads")
         #expect(model.homeBannerAdPresentation.format == .banner)
         #expect(model.homeBannerAdPresentation.provider == .admob)
-        #expect(model.homeBannerAdPresentation.adUnitID == AdMobRuntimeConfiguration.sampleAdaptiveBannerAdUnitID)
+        #expect(model.homeBannerAdPresentation.adUnitID == AdMobRuntimeConfiguration.current().homeBannerAdUnitID)
 
         model.requestSRTExport()
 
@@ -2276,6 +2504,56 @@ struct ContentViewModelTests {
         #expect(cancelledModel.monetizationState == .free)
         #expect(cancelledModel.statusMessage == AppUIStrings.removeAdsPurchaseCancelledMessage)
         #expect(cancelledModel.srtExportAdDecision.shouldShowAd == true)
+    }
+
+    @Test func onAppearLoadsPremiumProductPresentationOnce() async {
+        let productProbe = RemoveAdsProductLoadProbe(
+            result: RemoveAdsStoreKitProductLoadResult(
+                status: .productLoaded,
+                product: RemoveAdsProductPresentation(
+                    productID: RemoveAdsStoreKitProduct.productID,
+                    displayName: "Premium",
+                    description: "Unlock everything in this build.",
+                    displayPrice: "9.99"
+                )
+            )
+        )
+        let restoreProbe = RemoveAdsEntitlementRestoreProbe(result: .init(status: .notPurchased))
+        let model = ContentViewModel(
+            previewMode: false,
+            removeAdsProductLoader: { productProbe.loadTask() },
+            removeAdsEntitlementRestorer: { restoreProbe.restoreTask() },
+            removeAdsTransactionUpdates: { AsyncStream { $0.finish() } }
+        )
+
+        model.onAppear()
+        await waitForViewModelTasks()
+        model.onAppear()
+        await waitForViewModelTasks()
+
+        #expect(productProbe.callCount == 1)
+        #expect(model.premiumProductPresentation.displayName == "Premium")
+        #expect(model.premiumProductPresentation.description == "Unlock everything in this build.")
+        #expect(model.premiumProductPresentation.displayPrice == "9.99")
+    }
+
+    @Test func manualPremiumPurchaseUnlocksImmediatelyFromPopupPath() async {
+        let purchaseProbe = RemoveAdsPurchaseProbe(result: .init(status: .purchased))
+        let model = ContentViewModel(
+            previewMode: false,
+            removeAdsEntitlementPurchaser: { purchaseProbe.purchaseTask() },
+            removeAdsTransactionUpdates: { AsyncStream { $0.finish() } }
+        )
+
+        model.purchaseRemoveAdsEntitlement()
+
+        #expect(model.isPremiumPurchaseInProgress == true)
+        await waitForViewModelTasks()
+
+        #expect(purchaseProbe.callCount == 1)
+        #expect(model.isPremiumPurchaseInProgress == false)
+        #expect(model.monetizationState == .removeAdsActive)
+        #expect(model.statusMessage == AppUIStrings.removeAdsPurchaseActiveMessage)
     }
 
     @Test func onAppearRestoresRemoveAdsEntitlementOnceAndSuppressesAds() async {
@@ -3458,6 +3736,46 @@ struct ContentViewModelTests {
         #expect(capturer.requestedLocaleIdentifiers.last == "ko-KR")
     }
 
+    @Test func applyingWaveformInterfaceSettingsPersistsThemAndLogsTheDisplayContract() throws {
+        let suiteName = "ContentViewModelTests.waveformSettings.\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suiteName))
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+
+        let recorder = AutomationEventRecorder()
+        let store = EditorInterfaceSettingsStore(defaults: defaults)
+        let model = ContentViewModel(
+            previewMode: false,
+            editorInterfaceSettingsStore: store,
+            automationLogger: { event, fields in
+                recorder.append(event, fields: fields)
+            }
+        )
+        let updated = model.editorInterfaceSettings
+            .steppingWaveformFloor(0.3)
+            .steppingWaveformHeightScale(0.4)
+            .updatingWaveformResolution(.high)
+
+        model.applyEditorInterfaceSettings(updated)
+
+        let reloaded = ContentViewModel(
+            previewMode: false,
+            editorInterfaceSettings: store.load(),
+            editorInterfaceSettingsStore: store
+        )
+        let event = try #require(recorder.events.last(where: { $0.0 == "editor_settings_updated" }))
+
+        #expect(abs(model.editorInterfaceSettings.waveformFloor - 0.3) < 0.0001)
+        #expect(abs(model.editorInterfaceSettings.waveformHeightScale - 1.4) < 0.0001)
+        #expect(model.editorInterfaceSettings.waveformResolution == .high)
+        #expect(abs(reloaded.editorInterfaceSettings.waveformFloor - 0.3) < 0.0001)
+        #expect(abs(reloaded.editorInterfaceSettings.waveformHeightScale - 1.4) < 0.0001)
+        #expect(reloaded.editorInterfaceSettings.waveformResolution == .high)
+        #expect(event.1["waveform_floor_percent"] == .int(30))
+        #expect(event.1["waveform_height_percent"] == .int(140))
+        #expect(event.1["waveform_resolution"] == .string("high"))
+        #expect(model.statusMessage == AppUIStrings.settingsAppliedMessage)
+    }
+
     @Test func voiceScriptRestartArchivesPreviousRecordingArtifact() async throws {
         let transcriber = VoiceSegmentSpeechTranscriberProbe()
         let model = ContentViewModel(
@@ -3659,7 +3977,7 @@ struct ContentViewModelTests {
         })
     }
 
-    @Test func voiceInputSpeechReviewRetryRestartsListening() {
+    @Test func voiceInputSpeechReviewRestartUsesTheSameStartActionWithoutSeparateRetryCTA() {
         let transcriber = VoiceSegmentSpeechTranscriberProbe()
         let model = ContentViewModel(
             previewMode: false,

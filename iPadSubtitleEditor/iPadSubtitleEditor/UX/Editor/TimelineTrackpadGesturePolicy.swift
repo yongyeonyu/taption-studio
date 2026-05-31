@@ -18,6 +18,8 @@ enum TimelineTrackpadGesturePolicy {
     static let twoFingerPinchScaleThreshold: CGFloat = 0.035
     static let twoFingerPinchDominanceRatio: CGFloat = 0.60
     static let postMultiTouchDoubleTapSuppressionWindow: TimeInterval = 0.32
+    static let singleFingerPanHighVelocityThreshold: CGFloat = 24
+    static let singleFingerPlayheadHoldDeadZone: CGFloat = 12
 
     static func shouldConsumeTouchForEditingDismiss(
         isSubtitleEditorTextFocused: Bool,
@@ -43,9 +45,23 @@ enum TimelineTrackpadGesturePolicy {
         currentPoint: CGPoint,
         elapsedTime: TimeInterval,
         playheadHoldDelay: TimeInterval = Self.singleFingerPlayheadHoldDelay,
-        panTranslationThreshold: CGFloat = Self.singleFingerPanTranslationThreshold
+        panTranslationThreshold: CGFloat = Self.singleFingerPanTranslationThreshold,
+        highVelocityThreshold: CGFloat = Self.singleFingerPanHighVelocityThreshold,
+        holdDeadZone: CGFloat = Self.singleFingerPlayheadHoldDeadZone
     ) -> TimelineTrackpadSingleFingerGestureDecision {
         let translationDistance = startPoint.distance(to: currentPoint)
+
+        // High-velocity pan escape clause: if the physical gesture start has a large
+        // translation distance, immediately promote to pan regardless of elapsed time.
+        if translationDistance >= highVelocityThreshold {
+            return .pan
+        }
+
+        // Once the hold delay has elapsed, the interaction stays on the playhead-move path
+        // only if the cumulative displacement during the hold period remains inside the quiet dead-zone.
+        if elapsedTime >= playheadHoldDelay {
+            return translationDistance < holdDeadZone ? .playheadDrag : .pan
+        }
 
         if translationDistance >= panTranslationThreshold {
             return .pan
