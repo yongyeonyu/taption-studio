@@ -5,6 +5,7 @@
 ## Start Here
 - 새 채팅에서는 `AGENTS.md` 하나만 업로드하면 된다.
 - 다른 문서는 Codex가 로컬에서 필요할 때 참조하면 된다.
+- `잼민이` / Antigravity 협업이 필요한 작업은 `cooperation.md`와 `Scripts/jammini_delegate.sh`를 사용한다.
 
 ## Current Status
 - branch: `pr-upstream-upgrade`
@@ -24,24 +25,40 @@
 ## Frequent Commands
 ```bash
 Scripts/check_local_fixtures.sh
-Scripts/capture_simulator_snapshot.sh
 Scripts/list_test_devices.sh
 Scripts/install_connected_device.sh
 Scripts/write_morning_report.sh
 ```
 
 ```bash
+xcodebuild -project iPadSubtitleEditor.xcodeproj -scheme iPadSubtitleEditor -destination 'generic/platform=iOS' build
+```
+
+Simulator commands are opt-in only, not default verification:
+
+```bash
 xcodebuild test -project iPadSubtitleEditor.xcodeproj -scheme iPadSubtitleEditor -destination 'platform=iOS Simulator,name=iPad Air 11-inch (M4)'
+Scripts/capture_simulator_snapshot.sh
 ```
 
 ## Document Map
 - `AGENTS.md`: 단일 부트스트랩
 - `ACTION_ITEMS.md`: 현재 queue
+- `cooperation.md`: Codex x Antigravity 협업 계약
 - `CODEMAP.md`: 파일 owner 지도
 - `test_case.md`: QA 규칙
 - `test_result.md`: 최신 useful verification
 - `FILE_STRUCTURE.md`: 구조 기준
 - `complete_action_item.md`: 완료 이력 archive
+- `Scripts/jammini_delegate.sh`: 잼민이 bootstrap/delegation/stop helper
+
+## Jammini Delegation
+```bash
+Scripts/jammini_delegate.sh --bootstrap --dry-run
+Scripts/jammini_delegate.sh --bootstrap --conversation-id <id>
+Scripts/jammini_delegate.sh --role 서린 --scope "changed files" --request "false confidence risk만 검토"
+Scripts/jammini_delegate.sh --stop
+```
 
 ## Artifacts
 - logs: `Reports/Logs/`

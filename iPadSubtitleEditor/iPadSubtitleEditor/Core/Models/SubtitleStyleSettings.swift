@@ -56,6 +56,12 @@ struct SubtitleStyleSettings: Equatable, Sendable {
     var backgroundCornerRadius: Int
     var backgroundMargin: Int
     var backgroundWidth: Int
+    var speakerS1Prefix: String
+    var speakerS2Prefix: String
+    var speakerS3Prefix: String
+    var speakerS1Image: String
+    var speakerS2Image: String
+    var speakerS3Image: String
 
     init(
         fontFamily: String = SubtitleStyleFontCatalog.defaultFontFamily,
@@ -76,7 +82,13 @@ struct SubtitleStyleSettings: Equatable, Sendable {
         backgroundOpacityPercent: Int = 50,
         backgroundCornerRadius: Int = 10,
         backgroundMargin: Int = 10,
-        backgroundWidth: Int = 0
+        backgroundWidth: Int = 0,
+        speakerS1Prefix: String = "",
+        speakerS2Prefix: String = "",
+        speakerS3Prefix: String = "",
+        speakerS1Image: String = "",
+        speakerS2Image: String = "",
+        speakerS3Image: String = ""
     ) {
         self.fontFamily = fontFamily
         self.fontSize = fontSize
@@ -97,6 +109,12 @@ struct SubtitleStyleSettings: Equatable, Sendable {
         self.backgroundCornerRadius = backgroundCornerRadius
         self.backgroundMargin = backgroundMargin
         self.backgroundWidth = backgroundWidth
+        self.speakerS1Prefix = speakerS1Prefix
+        self.speakerS2Prefix = speakerS2Prefix
+        self.speakerS3Prefix = speakerS3Prefix
+        self.speakerS1Image = speakerS1Image
+        self.speakerS2Image = speakerS2Image
+        self.speakerS3Image = speakerS3Image
     }
 
     nonisolated static let desktopDefault = SubtitleStyleSettings()
@@ -118,6 +136,12 @@ struct SubtitleStyleSettings: Equatable, Sendable {
         copy.shadowColorHex = Self.normalizedHex(shadowColorHex, fallback: "#000000")
         copy.backgroundColorHex = Self.normalizedHex(backgroundColorHex, fallback: "#000000")
         copy.fontFamily = SubtitleStyleFontCatalog.normalizedFamily(fontFamily)
+        copy.speakerS1Prefix = speakerS1Prefix.trimmingCharacters(in: .whitespacesAndNewlines)
+        copy.speakerS2Prefix = speakerS2Prefix.trimmingCharacters(in: .whitespacesAndNewlines)
+        copy.speakerS3Prefix = speakerS3Prefix.trimmingCharacters(in: .whitespacesAndNewlines)
+        copy.speakerS1Image = speakerS1Image.trimmingCharacters(in: .whitespacesAndNewlines)
+        copy.speakerS2Image = speakerS2Image.trimmingCharacters(in: .whitespacesAndNewlines)
+        copy.speakerS3Image = speakerS3Image.trimmingCharacters(in: .whitespacesAndNewlines)
         return copy
     }
 

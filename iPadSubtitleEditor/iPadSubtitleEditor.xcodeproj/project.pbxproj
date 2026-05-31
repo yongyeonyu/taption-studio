@@ -6,6 +6,11 @@
 	objectVersion = 77;
 	objects = {
 
+/* Begin PBXBuildFile section */
+		C98CD83764001934E8D4F6CA /* GoogleUserMessagingPlatform in Frameworks */ = {isa = PBXBuildFile; productRef = 28F83EB6ACB5000111B4D2A8 /* GoogleUserMessagingPlatform */; };
+		FC75C505E7980AA10FD28034 /* GoogleMobileAds in Frameworks */ = {isa = PBXBuildFile; productRef = 2B07D81F4987117C0242D60A /* GoogleMobileAds */; };
+/* End PBXBuildFile section */
+
 /* Begin PBXContainerItemProxy section */
 		354C38842FB99B0E0027A7DE /* PBXContainerItemProxy */ = {
 			isa = PBXContainerItemProxy;
@@ -29,19 +34,36 @@
 		354C388D2FB99B0E0027A7DE /* iPadSubtitleEditorUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = iPadSubtitleEditorUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
+/* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
+		EB1A9261F272285BDA6AFD60 /* Exceptions for "iPadSubtitleEditor" folder in "iPadSubtitleEditor" target */ = {
+			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
+			membershipExceptions = (
+				Info.plist,
+			);
+			target = 354C38752FB99B0D0027A7DE /* iPadSubtitleEditor */;
+		};
+/* End PBXFileSystemSynchronizedBuildFileExceptionSet section */
+
 /* Begin PBXFileSystemSynchronizedRootGroup section */
 		354C38782FB99B0D0027A7DE /* iPadSubtitleEditor */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
+			exceptions = (
+				EB1A9261F272285BDA6AFD60 /* Exceptions for "iPadSubtitleEditor" folder in "iPadSubtitleEditor" target */,
+			);
 			path = iPadSubtitleEditor;
 			sourceTree = "<group>";
 		};
 		354C38862FB99B0E0027A7DE /* iPadSubtitleEditorTests */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
+			exceptions = (
+			);
 			path = iPadSubtitleEditorTests;
 			sourceTree = "<group>";
 		};
 		354C38902FB99B0E0027A7DE /* iPadSubtitleEditorUITests */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
+			exceptions = (
+			);
 			path = iPadSubtitleEditorUITests;
 			sourceTree = "<group>";
 		};
@@ -52,6 +74,8 @@
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				FC75C505E7980AA10FD28034 /* GoogleMobileAds in Frameworks */,
+				C98CD83764001934E8D4F6CA /* GoogleUserMessagingPlatform in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -112,6 +136,8 @@
 			);
 			name = iPadSubtitleEditor;
 			packageProductDependencies = (
+				2B07D81F4987117C0242D60A /* GoogleMobileAds */,
+				28F83EB6ACB5000111B4D2A8 /* GoogleUserMessagingPlatform */,
 			);
 			productName = iPadSubtitleEditor;
 			productReference = 354C38762FB99B0D0027A7DE /* iPadSubtitleEditor.app */;
@@ -134,8 +160,6 @@
 				354C38862FB99B0E0027A7DE /* iPadSubtitleEditorTests */,
 			);
 			name = iPadSubtitleEditorTests;
-			packageProductDependencies = (
-			);
 			productName = iPadSubtitleEditorTests;
 			productReference = 354C38832FB99B0E0027A7DE /* iPadSubtitleEditorTests.xctest */;
 			productType = "com.apple.product-type.bundle.unit-test";
@@ -157,8 +181,6 @@
 				354C38902FB99B0E0027A7DE /* iPadSubtitleEditorUITests */,
 			);
 			name = iPadSubtitleEditorUITests;
-			packageProductDependencies = (
-			);
 			productName = iPadSubtitleEditorUITests;
 			productReference = 354C388D2FB99B0E0027A7DE /* iPadSubtitleEditorUITests.xctest */;
 			productType = "com.apple.product-type.bundle.ui-testing";
@@ -195,6 +217,10 @@
 			);
 			mainGroup = 354C386D2FB99B0D0027A7DE;
 			minimizedProjectReferenceProxies = 1;
+			packageReferences = (
+				223D97F52FC2503B9AF05BBC /* XCRemoteSwiftPackageReference "swift-package-manager-google-mobile-ads" */,
+				FA54E927ED6F13BBFE4FCE39 /* XCRemoteSwiftPackageReference "swift-package-manager-google-user-messaging-platform" */,
+			);
 			preferredProjectObjectVersion = 77;
 			productRefGroup = 354C38772FB99B0D0027A7DE /* Products */;
 			projectDirPath = "";
@@ -399,17 +425,8 @@
 				CURRENT_PROJECT_VERSION = 1;
 				DEVELOPMENT_TEAM = 4FWG8XXYM7;
 				ENABLE_PREVIEWS = YES;
-				GENERATE_INFOPLIST_FILE = YES;
-				INFOPLIST_KEY_CFBundleDisplayName = Taption;
-				INFOPLIST_KEY_NSMicrophoneUsageDescription = "Taption uses the microphone only when you choose voice input or live dictation for a subtitle segment.";
-				INFOPLIST_KEY_NSPhotoLibraryUsageDescription = "Select and play videos from your photo library for subtitle editing.";
-				INFOPLIST_KEY_NSSpeechRecognitionUsageDescription = "Taption uses Apple Speech to turn selected audio into editable subtitle text.";
-				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
-				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
-				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
-				INFOPLIST_KEY_UIRequiresFullScreen = YES;
-				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad = "UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
-				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone = UIInterfaceOrientationPortrait;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = iPadSubtitleEditor/Info.plist;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/Frameworks",
@@ -437,17 +454,8 @@
 				CURRENT_PROJECT_VERSION = 1;
 				DEVELOPMENT_TEAM = 4FWG8XXYM7;
 				ENABLE_PREVIEWS = YES;
-				GENERATE_INFOPLIST_FILE = YES;
-				INFOPLIST_KEY_CFBundleDisplayName = Taption;
-				INFOPLIST_KEY_NSMicrophoneUsageDescription = "Taption uses the microphone only when you choose voice input or live dictation for a subtitle segment.";
-				INFOPLIST_KEY_NSPhotoLibraryUsageDescription = "Select and play videos from your photo library for subtitle editing.";
-				INFOPLIST_KEY_NSSpeechRecognitionUsageDescription = "Taption uses Apple Speech to turn selected audio into editable subtitle text.";
-				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
-				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
-				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
-				INFOPLIST_KEY_UIRequiresFullScreen = YES;
-				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad = "UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
-				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone = UIInterfaceOrientationPortrait;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = iPadSubtitleEditor/Info.plist;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/Frameworks",
@@ -590,6 +598,38 @@
 			defaultConfigurationName = Release;
 		};
 /* End XCConfigurationList section */
+
+/* Begin XCRemoteSwiftPackageReference section */
+		223D97F52FC2503B9AF05BBC /* XCRemoteSwiftPackageReference "swift-package-manager-google-mobile-ads" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/googleads/swift-package-manager-google-mobile-ads.git";
+			requirement = {
+				kind = upToNextMajorVersion;
+				minimumVersion = 13.4.0;
+			};
+		};
+		FA54E927ED6F13BBFE4FCE39 /* XCRemoteSwiftPackageReference "swift-package-manager-google-user-messaging-platform" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/googleads/swift-package-manager-google-user-messaging-platform.git";
+			requirement = {
+				kind = upToNextMajorVersion;
+				minimumVersion = 3.1.0;
+			};
+		};
+/* End XCRemoteSwiftPackageReference section */
+
+/* Begin XCSwiftPackageProductDependency section */
+		28F83EB6ACB5000111B4D2A8 /* GoogleUserMessagingPlatform */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = FA54E927ED6F13BBFE4FCE39 /* XCRemoteSwiftPackageReference "swift-package-manager-google-user-messaging-platform" */;
+			productName = GoogleUserMessagingPlatform;
+		};
+		2B07D81F4987117C0242D60A /* GoogleMobileAds */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = 223D97F52FC2503B9AF05BBC /* XCRemoteSwiftPackageReference "swift-package-manager-google-mobile-ads" */;
+			productName = GoogleMobileAds;
+		};
+/* End XCSwiftPackageProductDependency section */
 	};
 	rootObject = 354C386E2FB99B0D0027A7DE /* Project object */;
 }

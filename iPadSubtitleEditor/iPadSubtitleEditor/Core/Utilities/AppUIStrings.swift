@@ -44,6 +44,9 @@ enum AppUIStrings {
     static let settingsRecordingQualityHighTitle = "High"
     static let settingsRecordingFormatM4ATitle = "M4A"
     static let settingsRecordingFormatWAVTitle = "WAV"
+    static let settingsAdPrivacyOptionsTitle = "Ad Privacy"
+    static let settingsAdPrivacyOptionsDetail = "Open the Google ad privacy options form when the consent flow requires it."
+    static let settingsAdPrivacyOptionsActionTitle = "Open Privacy Options"
     static let settingsFooterNote = "Text Size starts at 0 and stays within plus or minus 20 percent."
     static let clearCacheMenuTitle = "Clear Cache"
     static let autoMenuTitle = "Auto"
@@ -309,8 +312,8 @@ enum AppUIStrings {
     static let purchaseStateFreeTitle = "Free"
     static let purchaseStateRemoveAdsTitle = "Remove Ads"
     static let homeBannerAdTitle = "Ad"
-    static let homeBannerAdDetail = "Large adaptive top banner test unit"
-    static let homeBannerAdUnitTitle = "Test unit"
+    static let homeBannerAdDetail = "Large adaptive top banner ad unit"
+    static let homeBannerAdUnitTitle = "Home Top Banner"
     static let exportAdGateTitle = "Save subtitles"
     static let exportAdGateDetail = "Review the changed subtitle count, then choose Save or Save As."
     static let exportAdGateSaveTitle = "Save"
@@ -587,6 +590,9 @@ enum AppUIStrings {
         settingsRecordingQualityHighTitle,
         settingsRecordingFormatM4ATitle,
         settingsRecordingFormatWAVTitle,
+        settingsAdPrivacyOptionsTitle,
+        settingsAdPrivacyOptionsDetail,
+        settingsAdPrivacyOptionsActionTitle,
         settingsFooterNote,
         personalizationMenuTitle,
         speakerMenuTitle,

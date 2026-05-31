@@ -302,13 +302,14 @@ enum HelpContent {
             summary: "Understand which editing features are free, where ads may appear, and what Remove Ads changes.",
             howTo: [
                 "Use core SRT editing, video preview, frame timeline editing, split, merge, speaker assignment, and SRT save in the free plan.",
-                "A large adaptive top banner stays visible across Home and editor screens before the real AdMob SDK is enabled.",
+                "A large adaptive top banner stays visible across Home and editor screens in the free plan.",
                 "Save always opens the subtitle save summary first, and free SRT save can run a short ad only after the user chooses Save or Save As.",
                 "Expect only the persistent top banner during editing; export gate ads should not interrupt playback, dragging, Pencil split, or text editing.",
                 "Buy Remove Ads to skip short SRT save ads, interstitial, rewarded, and export-gate ads while the top banner remains visible.",
                 "Apple Speech auto-caption beta is planned as a separate Pro feature and is not included in Remove Ads.",
                 "The app checks the Remove Ads entitlement at launch and listens for StoreKit transaction updates.",
-                "Use Restore Purchases to manually refresh the StoreKit entitlement on a new device or after reinstalling."
+                "Use Restore Purchases to manually refresh the StoreKit entitlement on a new device or after reinstalling.",
+                "If the Google consent flow requires it, open Settings and use Ad Privacy to review the privacy options form."
             ],
             examples: [
                 "A free user can edit subtitles normally, review the save summary, then may see a short ad before the save finishes.",
@@ -319,7 +320,7 @@ enum HelpContent {
             notes: [
                 "Remove Ads is planned as a non-consumable StoreKit purchase.",
                 "Local StoreKit Testing is used before App Store Connect products are finalized.",
-                "Internal builds use a placeholder ad adapter before the real ad SDK is enabled.",
+                "The top banner now uses the real Google Mobile Ads SDK with Taption's Home Top Banner ad unit.",
                 "Apple Speech auto-caption beta is planned as the first separate Pro feature rather than part of Remove Ads.",
                 "Advanced future features may become separate Pro features only after the editor workflow is stable."
             ]
@@ -331,7 +332,7 @@ enum HelpContent {
             howTo: [
                 "Opened files are read from the location the user chooses in iOS Files.",
                 "Automation logs record small state values such as event names, frame numbers, counts, and short filenames for QA.",
-                "Ad and purchase data will follow the active App Privacy disclosure when the store build enables those SDKs.",
+                "Ad and purchase data follow the active App Privacy disclosure for the current Google Mobile Ads and StoreKit setup.",
                 "Apple Speech asks for Speech Recognition only when the user starts auto-caption, speech-to-text, live voice input, or Live VAD capture."
             ],
             examples: [
@@ -340,7 +341,7 @@ enum HelpContent {
                 "Opening an existing video file should not ask for Microphone permission unless the user records new live audio."
             ],
             notes: [
-                "Current internal builds may use placeholders before real ad SDK integration.",
+                "Current internal builds use Taption's AdMob app ID and Home Top Banner ad unit; account approval and app review may still limit live ad serving.",
                 "Voice placeholder creation does not request Speech Recognition or Microphone permission.",
                 "The app requests Speech Recognition and Microphone permission only after you choose live voice input for a selected placeholder segment or start Live VAD capture.",
                 "Do not use this app as a backup system; keep original SRT and video files."

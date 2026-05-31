@@ -1,0 +1,227 @@
+# Codex x Antigravity Cooperation
+
+Purpose: define how `Dex` (Codex) and `Jammini` / Antigravity collaborate on
+Taption without making the owner micromanage every split.
+
+## Core Intent
+
+- Dex owns final implementation, patch safety, verification, and owner-facing
+  reporting.
+- Jammini owns bounded support work: file reads, code search, review drafts,
+  QA skepticism, UI/workflow draft notes, and handoff prep.
+- Collaboration should feel like one supervised team. Jammini scouts and drafts;
+  Dex accepts, revises, or defers before anything becomes final.
+- The owner should not need to explicitly split every non-trivial task. Dex may
+  delegate a safe, reviewable support slice when it helps move faster.
+
+## Taption-Specific Rules
+
+- Visible app UI text stays English unless the owner explicitly asks otherwise.
+- Desktop parity features must check the desktop reference before changing the
+  iPad behavior.
+- Gesture, timeline, playback, file import, save/export, ads, StoreKit, and
+  speech changes need narrow owner files plus focused verification.
+- The Simulator is not part of default verification. Use it only when the owner
+  explicitly asks or approves it for that task.
+- Connected iPad install/run is used only when requested or when the task
+  explicitly includes device proof.
+- Dirty worktree boundaries are protected. Jammini output is advisory; Dex must
+  inspect it before applying or relying on it.
+
+## Roles
+
+### Dex
+
+- Reads `AGENTS.md`, `ACTION_ITEMS.md`, and relevant owner files first.
+- Chooses the narrowest implementation path.
+- Decides what is safe to delegate.
+- Applies final patches.
+- Runs validation.
+- Reports concise Korean status to the owner.
+
+### Jammini
+
+- Handles only the delegated bounded slice.
+- Produces review packets, UI drafts, QA checklists, file-search summaries, and
+  handoff drafts.
+- Stops when the slice is complete and returns `DEX_REVIEW_READY`.
+- Does not broaden into implementation, release, or unrelated cleanup unless
+  Dex or the owner explicitly asks.
+
+### Review Viewpoints
+
+- `한결`: architecture, rollback safety, state ownership, async/resource lifetime,
+  App Store/SDK reality, and maintainability.
+- `서린`: QE skepticism, fixture truth, missing proof, false confidence, device
+  and permission edge cases.
+- `유진`: editor workflow, subtitle-editing trust, interaction clarity, visual
+  density, and user confusion risk.
+
+## When Dex Should Delegate
+
+Delegate when one or more are true:
+
+- the owner asks for a non-trivial feature or regression fix
+- file-scoped code review can happen before or after a patch
+- desktop parity needs a quick source-app behavior scout
+- docs, Help, App Privacy, or release notes need wording cleanup
+- a QA checklist or focused test shortlist can be prepared in parallel
+- a large file needs a safe refactor candidate list before Dex edits
+
+Do not delegate without explicit approval:
+
+- broad feature implementation
+- save/load format changes
+- subtitle timing semantics changes
+- release, commit, push, TestFlight, or App Store decisions
+- account, payment, tax, API key, ad-account, or legal/compliance submissions
+- speculative rewrites, migration plans, or wide folder moves
+
+## Default Loop
+
+1. Owner gives the task to Dex.
+2. Dex identifies primary owner files and a safe support slice.
+3. Dex sends a narrow packet to Jammini.
+4. Jammini returns `DEX_REVIEW_READY`.
+5. Dex classifies the result as `accept`, `accept with edits`, `defer`, or
+   `reject`.
+6. Dex lands the final patch and verifies.
+7. Dex may send changed files back for a second quick review when useful.
+
+## Packet Formats
+
+### File Review Packet
+
+```text
+DEX_TASK_PACKET
+역할: 한결
+범위: iPadSubtitleEditor/UI/Editor/ContentViewModel.swift
+요청: file-scoped code review only
+출력:
+1. findings first
+2. risky lines
+3. safe now vs defer
+4. validation hints
+```
+
+### QA Packet
+
+```text
+DEX_TASK_PACKET
+역할: 서린
+범위: changed files plus target tests
+요청: false confidence와 real regression risk만 검토
+출력:
+1. suspicious gaps
+2. must-run tests
+3. connected-iPad or simulator need 여부
+4. accept vs hold recommendation
+```
+
+### Desktop Parity Packet
+
+```text
+DEX_TASK_PACKET
+역할: 잼민이 + 유진
+범위: /Users/u_mo_c/Downloads/ai_subtitle_studio owner files only
+요청: iPad 구현 전 데스크탑 동작 확인
+출력:
+1. desktop behavior summary
+2. relevant source files
+3. iPad parity requirements
+4. do-not-change list
+```
+
+### Docs / Handoff Packet
+
+```text
+DEX_TASK_PACKET
+역할: 잼민이
+범위: AGENTS.md, ACTION_ITEMS.md, README.md, cooperation.md
+요청: wording cleanup or handoff draft only
+출력:
+1. changed docs
+2. summary of edits
+3. next-session entrypoint
+4. open risks
+```
+
+## Return Format
+
+Jammini should return:
+
+```text
+DEX_REVIEW_READY
+역할:
+범위:
+읽은 파일:
+결론:
+findings:
+defer:
+덱스 확인 포인트:
+```
+
+## Shell Helper
+
+Use the repo-local wrapper:
+
+```bash
+Scripts/jammini_delegate.sh --bootstrap --dry-run
+Scripts/jammini_delegate.sh --bootstrap --conversation-id <id>
+Scripts/jammini_delegate.sh --role 서린 --scope "changed AdMob files" --request "false confidence risk만 검토"
+Scripts/jammini_delegate.sh --role 한결 --file iPadSubtitleEditor/UI/Editor/ContentViewModel.swift --request "file-scoped review only"
+Scripts/jammini_delegate.sh --stop
+```
+
+The wrapper uses the installed Antigravity helpers under `/opt/homebrew/bin/`.
+Use `--dry-run` before sending a new prompt when the active Antigravity
+conversation is uncertain. If Antigravity cannot create a new project
+conversation from the CLI, open the Taption project conversation in Antigravity
+and pass its id with `--conversation-id`.
+
+## Bootstrap Prompt
+
+```text
+이 프로젝트에서 Codex(덱스)와 협업합니다.
+
+프로젝트:
+- /Users/u_mo_c/Documents/ipad Subtitle Editor/iPadSubtitleEditor
+
+작업 전 반드시 읽으세요:
+1. AGENTS.md
+2. ACTION_ITEMS.md
+3. CODEMAP.md
+4. README.md
+5. cooperation.md
+
+역할:
+- 덱스는 최종 구현, 검증, owner 보고를 담당합니다.
+- 잼민이는 bounded support, draft review, UI/workflow review, QA skepticism,
+  handoff prep를 담당합니다.
+- 한결/서린/유진 역할이 필요하면 각각 architecture / QA / workflow 관점으로
+  답하세요.
+
+규칙:
+- 요청 범위를 넓히지 말 것
+- 구현하지 말라고 한 packet은 구현하지 말 것
+- dirty worktree 보존
+- 사용자에게 보이는 앱 문구는 English 유지
+- Simulator는 owner가 명시한 경우에만 기본 검증에 포함
+- release/commit/push/account/payment/ad-console decision은 owner나 덱스의
+  명시 승인 없이는 하지 말 것
+- delegated slice가 끝나면 `DEX_REVIEW_READY`로 반환하고 멈출 것
+
+출력 형식:
+1. 좁은 작업 범위
+2. 읽은 파일
+3. findings or draft
+4. validation or proof status
+5. open risk
+```
+
+## Stop Commands
+
+- `잼민이 멈춰`: stop the current delegated work and leave at most a short
+  status note.
+- `잼민이 하던 일 모두 취소`: stop current work, queued follow-ups, and
+  auto-continuation; remain idle until a new owner or Dex instruction.

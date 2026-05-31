@@ -70,10 +70,12 @@ struct HomeBannerAdPresentation: Equatable, Sendable {
     let purchaseState: String
     let format: MonetizationAdFormat
     let adUnitID: String
+    let provider: AdMobAdapterProvider
+    let isTestUnit: Bool
 
     nonisolated var accessibilityValue: String {
         if isVisible {
-            return "\(placement.rawValue) | \(format.rawValue) | \(purchaseState) | \(adUnitID)"
+            return "\(placement.rawValue) | \(format.rawValue) | \(purchaseState) | \(provider.rawValue) | \(adUnitID)"
         }
         return "\(placement.rawValue) | hidden | \(purchaseState)"
     }
@@ -88,7 +90,9 @@ struct HomeBannerAdPresentation: Equatable, Sendable {
             placement: decision.placement,
             purchaseState: decision.purchaseState,
             format: decision.format,
-            adUnitID: adUnitID
+            adUnitID: adUnitID,
+            provider: request.adUnit?.provider ?? .placeholder,
+            isTestUnit: request.adUnit?.isTestUnit ?? false
         )
     }
 }
@@ -146,6 +150,17 @@ protocol AdMobAdServing: Sendable {
 }
 
 enum AdMobAdUnitCatalog {
+    nonisolated static func homeBannerUnit() -> AdMobAdapterAdUnit {
+        let configuration = AdMobRuntimeConfiguration.current()
+        return AdMobAdapterAdUnit(
+            placement: .homeBanner,
+            format: .banner,
+            adUnitID: configuration.homeBannerAdUnitID,
+            provider: .admob,
+            isTestUnit: configuration.usesSampleHomeBannerAdUnitID
+        )
+    }
+
     nonisolated static func placeholderUnit(for placement: MonetizationAdPlacement) -> AdMobAdapterAdUnit {
         let format = MonetizationPolicy.freePlanFormat(for: placement)
         return AdMobAdapterAdUnit(
@@ -161,9 +176,17 @@ enum AdMobAdUnitCatalog {
         for decision: MonetizationAdDecision,
         context: String
     ) -> AdMobAdapterRequest {
-        AdMobAdapterRequest(
+        let adUnit: AdMobAdapterAdUnit?
+        switch decision.placement {
+        case .homeBanner:
+            adUnit = homeBannerUnit()
+        case .helpBanner, .srtExport, .videoExport, .subtitleVideoExport:
+            adUnit = placeholderUnit(for: decision.placement)
+        }
+
+        return AdMobAdapterRequest(
             decision: decision,
-            adUnit: placeholderUnit(for: decision.placement),
+            adUnit: adUnit,
             context: context
         )
     }

@@ -492,6 +492,11 @@ private struct TimelineViewportPlayheadView: View {
                 CGFloat(PlayheadVisualState.playheadHandleWidth),
                 resolvedLineHeight - handleTopY
             )
+            let handleWidth = CGFloat(PlayheadVisualState.playheadHandleWidth) * 0.95
+            let handleCornerRadius = handleWidth / 2
+            let resolvedHandleHeight = isWaveformPlayhead ? handleHeight * 0.90 : handleHeight
+            let resolvedHandleTopY = isWaveformPlayhead ? handleTopY + handleHeight * 0.05 : handleTopY
+
             ZStack(alignment: .topLeading) {
                 Rectangle()
                     .fill(accent.opacity(0.72))
@@ -500,20 +505,20 @@ private struct TimelineViewportPlayheadView: View {
                     .position(x: clampedXPosition, y: resolvedLineHeight / 2)
                 if showsMarker {
                     RoundedRectangle(
-                        cornerRadius: CGFloat(PlayheadVisualState.playheadHandleWidth / 2),
+                        cornerRadius: handleCornerRadius,
                         style: .continuous
                     )
                         .fill(accent)
-                        .frame(width: CGFloat(PlayheadVisualState.playheadHandleWidth), height: handleHeight)
+                        .frame(width: handleWidth, height: resolvedHandleHeight)
                         .overlay(
                             RoundedRectangle(
-                                cornerRadius: CGFloat(PlayheadVisualState.playheadHandleWidth / 2),
+                                cornerRadius: handleCornerRadius,
                                 style: .continuous
                             )
                             .stroke(Color.white.opacity(0.8), lineWidth: 1)
                         )
                         .shadow(color: accent.opacity(0.22), radius: 2, y: 1)
-                        .position(x: clampedXPosition, y: handleTopY + handleHeight / 2)
+                        .position(x: clampedXPosition, y: resolvedHandleTopY + resolvedHandleHeight / 2)
                 }
             }
         }

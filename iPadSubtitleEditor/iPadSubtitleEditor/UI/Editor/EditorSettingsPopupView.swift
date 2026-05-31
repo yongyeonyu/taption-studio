@@ -11,7 +11,9 @@ private struct VoiceInputLocaleOption: Identifiable, Hashable {
 
 struct EditorSettingsPopupView: View {
     let settings: EditorInterfaceSettings
+    let showsAdPrivacyOptions: Bool
     let onChange: (EditorInterfaceSettings) -> Void
+    let onOpenAdPrivacyOptions: () -> Void
     let onDismiss: () -> Void
 
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
@@ -27,27 +29,42 @@ struct EditorSettingsPopupView: View {
 
             VStack(alignment: .leading, spacing: 16) {
                 header
-                settingToggleRow(
-                    title: AppUIStrings.settingsInvertTrackpadDirectionTitle,
-                    detail: AppUIStrings.settingsInvertTrackpadDirectionDetail,
-                    isOn: settings.invertsTrackpadDirection,
-                    accessibilityID: "toggle.settings.invert_trackpad_direction"
-                ) {
-                    onChange(settings.toggledTrackpadDirection())
+
+                if horizontalSizeClass == .compact {
+                    VStack(alignment: .leading, spacing: 12) {
+                        trackpadDirectionToggle
+                        whiteModeToggle
+                        textSizeRow
+                        diamondHandlePositionRow
+                        recordingQualityRow
+                        recordingFormatRow
+                        voiceInputLocaleRow
+                        if showsAdPrivacyOptions {
+                            adPrivacyOptionsRow
+                        }
+                    }
+                } else {
+                    HStack(alignment: .top, spacing: 20) {
+                        VStack(alignment: .leading, spacing: 12) {
+                            trackpadDirectionToggle
+                            whiteModeToggle
+                            textSizeRow
+                            diamondHandlePositionRow
+                        }
+                        .frame(maxWidth: .infinity, alignment: .topLeading)
+
+                        VStack(alignment: .leading, spacing: 12) {
+                            recordingQualityRow
+                            recordingFormatRow
+                            voiceInputLocaleRow
+                            if showsAdPrivacyOptions {
+                                adPrivacyOptionsRow
+                            }
+                        }
+                        .frame(maxWidth: .infinity, alignment: .topLeading)
+                    }
                 }
-                settingToggleRow(
-                    title: AppUIStrings.settingsWhiteModeTitle,
-                    detail: AppUIStrings.settingsWhiteModeDetail,
-                    isOn: settings.whiteModeEnabled,
-                    accessibilityID: "toggle.settings.white_mode"
-                ) {
-                    onChange(settings.toggledWhiteMode())
-                }
-                textSizeRow
-                diamondHandlePositionRow
-                recordingQualityRow
-                recordingFormatRow
-                voiceInputLocaleRow
+
                 /*
                  CORE UX HOLD: Silence Removal is intentionally disabled for now.
                  삭제 금지: keep the full settings row commented so the feature can return intact later.
@@ -56,7 +73,7 @@ struct EditorSettingsPopupView: View {
                 footer
             }
             .padding(horizontalSizeClass == .compact ? 16 : 18)
-            .frame(maxWidth: horizontalSizeClass == .compact ? 390 : 440)
+            .frame(maxWidth: horizontalSizeClass == .compact ? 390 : 720)
             .background(chromeStyle.popupBackground)
             .overlay(RoundedRectangle(cornerRadius: 0).stroke(chromeStyle.popupBorder, lineWidth: 1))
             .shadow(color: chromeStyle.badgeShadow, radius: 22, x: 0, y: 12)
@@ -64,6 +81,28 @@ struct EditorSettingsPopupView: View {
         }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("popup.settings")
+    }
+
+    private var trackpadDirectionToggle: some View {
+        settingToggleRow(
+            title: AppUIStrings.settingsInvertTrackpadDirectionTitle,
+            detail: AppUIStrings.settingsInvertTrackpadDirectionDetail,
+            isOn: settings.invertsTrackpadDirection,
+            accessibilityID: "toggle.settings.invert_trackpad_direction"
+        ) {
+            onChange(settings.toggledTrackpadDirection())
+        }
+    }
+
+    private var whiteModeToggle: some View {
+        settingToggleRow(
+            title: AppUIStrings.settingsWhiteModeTitle,
+            detail: AppUIStrings.settingsWhiteModeDetail,
+            isOn: settings.whiteModeEnabled,
+            accessibilityID: "toggle.settings.white_mode"
+        ) {
+            onChange(settings.toggledWhiteMode())
+        }
     }
 
     private var header: some View {
@@ -114,6 +153,7 @@ struct EditorSettingsPopupView: View {
                 Spacer(minLength: 6)
             }
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
         .padding(12)
         .background(editorInterfaceSettings.palette.panelBackgroundAlt)
         .overlay(RoundedRectangle(cornerRadius: 0).stroke(editorInterfaceSettings.palette.border, lineWidth: 1))
@@ -150,6 +190,7 @@ struct EditorSettingsPopupView: View {
                         .offset(x: isOn ? 10 : -10)
                 }
             }
+            .frame(maxWidth: .infinity, alignment: .leading)
             .padding(12)
             .background(editorInterfaceSettings.palette.panelBackgroundAlt)
             .overlay(RoundedRectangle(cornerRadius: 0).stroke(editorInterfaceSettings.palette.border, lineWidth: 1))
@@ -192,6 +233,44 @@ struct EditorSettingsPopupView: View {
             .fixedSize(horizontal: false, vertical: true)
     }
 
+    private var adPrivacyOptionsRow: some View {
+        VStack(alignment: .leading, spacing: 9) {
+            Text(AppUIStrings.settingsAdPrivacyOptionsTitle)
+                .font(.system(size: 14, weight: .bold))
+                .foregroundStyle(editorInterfaceSettings.palette.primaryText)
+
+            Text(AppUIStrings.settingsAdPrivacyOptionsDetail)
+                .font(.system(size: 12, weight: .medium))
+                .foregroundStyle(editorInterfaceSettings.palette.mutedText)
+                .fixedSize(horizontal: false, vertical: true)
+
+            Button(action: onOpenAdPrivacyOptions) {
+                HStack(spacing: 10) {
+                    Image(systemName: "hand.raised.square")
+                        .font(.system(size: 16, weight: .semibold))
+                        .foregroundStyle(Color.cyan.opacity(0.9))
+
+                    Text(AppUIStrings.settingsAdPrivacyOptionsActionTitle)
+                        .font(.system(size: 14, weight: .bold))
+                        .foregroundStyle(editorInterfaceSettings.palette.primaryText)
+
+                    Spacer(minLength: 8)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, 12)
+                .frame(height: 40)
+                .background(editorInterfaceSettings.palette.subtleControlFill)
+                .overlay(RoundedRectangle(cornerRadius: 0).stroke(editorInterfaceSettings.palette.border, lineWidth: 1))
+            }
+            .buttonStyle(.plain)
+            .accessibilityIdentifier("button.settings.ad_privacy_options")
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(12)
+        .background(editorInterfaceSettings.palette.panelBackgroundAlt)
+        .overlay(RoundedRectangle(cornerRadius: 0).stroke(editorInterfaceSettings.palette.border, lineWidth: 1))
+    }
+
     private var textSizeDisplayValue: String {
         if settings.textSizeStep == 0 {
             return "0"
@@ -227,6 +306,7 @@ struct EditorSettingsPopupView: View {
             .pickerStyle(.segmented)
             .accessibilityIdentifier("picker.settings.recording_quality")
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
         .padding(12)
         .background(editorInterfaceSettings.palette.panelBackgroundAlt)
         .overlay(RoundedRectangle(cornerRadius: 0).stroke(editorInterfaceSettings.palette.border, lineWidth: 1))
@@ -258,6 +338,7 @@ struct EditorSettingsPopupView: View {
             .pickerStyle(.segmented)
             .accessibilityIdentifier("picker.settings.diamond_handle_position")
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
         .padding(12)
         .background(editorInterfaceSettings.palette.panelBackgroundAlt)
         .overlay(RoundedRectangle(cornerRadius: 0).stroke(editorInterfaceSettings.palette.border, lineWidth: 1))
@@ -289,6 +370,7 @@ struct EditorSettingsPopupView: View {
             .pickerStyle(.segmented)
             .accessibilityIdentifier("picker.settings.recording_format")
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
         .padding(12)
         .background(editorInterfaceSettings.palette.panelBackgroundAlt)
         .overlay(RoundedRectangle(cornerRadius: 0).stroke(editorInterfaceSettings.palette.border, lineWidth: 1))
@@ -336,6 +418,7 @@ struct EditorSettingsPopupView: View {
                 Spacer(minLength: 6)
             }
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
         .padding(12)
         .background(editorInterfaceSettings.palette.panelBackgroundAlt)
         .overlay(RoundedRectangle(cornerRadius: 0).stroke(editorInterfaceSettings.palette.border, lineWidth: 1))
@@ -369,6 +452,7 @@ struct EditorSettingsPopupView: View {
             .pickerStyle(.menu)
             .accessibilityIdentifier("picker.settings.voice_input_locale")
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
         .padding(12)
         .background(editorInterfaceSettings.palette.panelBackgroundAlt)
         .overlay(RoundedRectangle(cornerRadius: 0).stroke(editorInterfaceSettings.palette.border, lineWidth: 1))

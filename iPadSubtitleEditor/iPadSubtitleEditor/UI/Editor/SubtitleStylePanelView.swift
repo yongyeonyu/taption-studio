@@ -4,35 +4,86 @@ struct StyledSubtitleTextView: View {
     let text: String
     let settings: SubtitleStyleSettings
     var compact = false
+    var speaker: String? = nil
+    var isPremiumActive: Bool = false
+
+    private func speakerColor(for speakerID: String?) -> Color {
+        let slot = SpeakerPresentation.slot(for: speakerID)
+        return SpeakerPalette.color(hex: slot.colorHex)
+    }
+
+    private func isEmoji(_ string: String) -> Bool {
+        guard let firstScalar = string.unicodeScalars.first else { return false }
+        return firstScalar.properties.isEmoji && (firstScalar.value > 0x238C || string.count > 1)
+    }
 
     var body: some View {
         let normalized = settings.normalized
-        Text(text.isEmpty ? "Subtitle preview" : text)
-            .font(subtitleFont(for: normalized))
-            .foregroundStyle(SpeakerPalette.color(hex: normalized.textColorHex))
-            .multilineTextAlignment(textAlignment(for: normalized.alignment))
-            .lineSpacing(CGFloat(normalized.lineSpacing) * (compact ? 0.08 : 0.14))
-            .fixedSize(horizontal: false, vertical: true)
-            .subtitleTextOutline(
-                color: SpeakerPalette.color(hex: normalized.borderColorHex),
-                width: normalized.borderWidth
-            )
-            .subtitleTextShadow(settings: normalized)
-            .frame(minWidth: backgroundMinimumWidth(for: normalized), alignment: frameAlignment(for: normalized.alignment))
-            .padding(.horizontal, normalized.isBackgroundEnabled ? backgroundHorizontalPadding(for: normalized) : 0)
-            .padding(.vertical, normalized.isBackgroundEnabled ? backgroundVerticalPadding(for: normalized) : 0)
-            .background {
-                if normalized.isBackgroundEnabled {
-                    RoundedRectangle(cornerRadius: backgroundCornerRadius(for: normalized), style: .continuous)
-                        .fill(
-                            SpeakerPalette.color(hex: normalized.backgroundColorHex)
-                                .opacity(Double(normalized.backgroundOpacityPercent) / 100.0)
-                        )
+        let (speakerPrefix, speakerImage): (String, String) = {
+            if isPremiumActive, let speaker {
+                let normalizedSpeaker = SpeakerPresentation.normalizedID(speaker) ?? speaker
+                if normalizedSpeaker == "00" {
+                    return (normalized.speakerS1Prefix, normalized.speakerS1Image)
+                } else if normalizedSpeaker == "01" {
+                    return (normalized.speakerS2Prefix, normalized.speakerS2Image)
+                } else if normalizedSpeaker == "02" {
+                    return (normalized.speakerS3Prefix, normalized.speakerS3Image)
+                } else {
+                    return ("", "")
+                }
+            } else {
+                return ("", "")
+            }
+        }()
+
+        let displayedText = (speakerPrefix.isEmpty ? "" : speakerPrefix + " ") + (text.isEmpty ? "Subtitle preview" : text)
+
+        HStack(spacing: compact ? 6 : 8) {
+            if !speakerImage.isEmpty {
+                ZStack {
+                    Circle()
+                        .fill(speakerColor(for: speaker).opacity(0.18))
+                        .frame(width: compact ? 16 : 22, height: compact ? 16 : 22)
+                        .overlay(Circle().stroke(speakerColor(for: speaker).opacity(0.8), lineWidth: 1))
+
+                    if isEmoji(speakerImage) {
+                        Text(speakerImage)
+                            .font(.system(size: compact ? 10 : 13))
+                    } else {
+                        Image(systemName: speakerImage)
+                            .font(.system(size: compact ? 8 : 11, weight: .bold))
+                            .foregroundStyle(speakerColor(for: speaker))
+                    }
                 }
             }
-            .frame(maxWidth: .infinity, alignment: frameAlignment(for: normalized.alignment))
-            .offset(y: CGFloat(-normalized.verticalOffset) * (compact ? 0.08 : 0.12) * 5.0)
-            .accessibilityIdentifier("preview.subtitle_style")
+
+            Text(displayedText)
+                .font(subtitleFont(for: normalized))
+                .foregroundStyle(SpeakerPalette.color(hex: normalized.textColorHex))
+                .multilineTextAlignment(textAlignment(for: normalized.alignment))
+                .lineSpacing(CGFloat(normalized.lineSpacing) * (compact ? 0.08 : 0.14))
+                .fixedSize(horizontal: false, vertical: true)
+                .subtitleTextOutline(
+                    color: SpeakerPalette.color(hex: normalized.borderColorHex),
+                    width: normalized.borderWidth
+                )
+                .subtitleTextShadow(settings: normalized)
+        }
+        .frame(minWidth: backgroundMinimumWidth(for: normalized), alignment: frameAlignment(for: normalized.alignment))
+        .padding(.horizontal, normalized.isBackgroundEnabled ? backgroundHorizontalPadding(for: normalized) : 0)
+        .padding(.vertical, normalized.isBackgroundEnabled ? backgroundVerticalPadding(for: normalized) : 0)
+        .background {
+            if normalized.isBackgroundEnabled {
+                RoundedRectangle(cornerRadius: backgroundCornerRadius(for: normalized), style: .continuous)
+                    .fill(
+                        SpeakerPalette.color(hex: normalized.backgroundColorHex)
+                            .opacity(Double(normalized.backgroundOpacityPercent) / 100.0)
+                    )
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: frameAlignment(for: normalized.alignment))
+        .offset(y: CGFloat(-normalized.verticalOffset) * (compact ? 0.08 : 0.12) * 5.0)
+        .accessibilityIdentifier("preview.subtitle_style")
     }
 
     private func subtitleFont(for settings: SubtitleStyleSettings) -> Font {
@@ -131,6 +182,9 @@ private struct SubtitleTextShadowModifier: ViewModifier {
 
 struct SubtitleStylePopupView: View {
     let settings: SubtitleStyleSettings
+    let isPremiumActive: Bool
+    let onPurchase: () -> Void
+    let onRestore: () -> Void
     let onCancel: () -> Void
     let onApply: (SubtitleStyleSettings) -> Void
 
@@ -140,10 +194,16 @@ struct SubtitleStylePopupView: View {
 
     init(
         settings: SubtitleStyleSettings,
+        isPremiumActive: Bool = false,
+        onPurchase: @escaping () -> Void = {},
+        onRestore: @escaping () -> Void = {},
         onCancel: @escaping () -> Void,
         onApply: @escaping (SubtitleStyleSettings) -> Void
     ) {
         self.settings = settings
+        self.isPremiumActive = isPremiumActive
+        self.onPurchase = onPurchase
+        self.onRestore = onRestore
         self.onCancel = onCancel
         self.onApply = onApply
         _draft = State(initialValue: settings.normalized)
@@ -210,7 +270,9 @@ struct SubtitleStylePopupView: View {
                         ? "Subtitle preview"
                         : "Subtitle preview ABC 123\nSecond line preview",
                     settings: draft,
-                    compact: horizontalSizeClass == .compact
+                    compact: horizontalSizeClass == .compact,
+                    speaker: "00",
+                    isPremiumActive: isPremiumActive
                 )
                 .padding(.horizontal, 22)
                 .padding(.bottom, 12)
@@ -229,6 +291,8 @@ struct SubtitleStylePopupView: View {
             effectControls
         case .background:
             backgroundControls
+        case .speaker:
+            speakerControls
         }
     }
 
@@ -457,12 +521,183 @@ struct SubtitleStylePopupView: View {
     private var tabContentHeight: CGFloat {
         horizontalSizeClass == .compact ? 236 : 264
     }
+
+    private var speakerControls: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            if !isPremiumActive {
+                VStack(spacing: 12) {
+                    HStack(spacing: 8) {
+                        Image(systemName: "sparkles")
+                            .font(.system(size: 20, weight: .bold))
+                            .foregroundStyle(Color.cyan)
+                        Text("Premium Speaker Customization")
+                            .font(.system(size: 15, weight: .bold))
+                            .foregroundStyle(Color.white)
+                    }
+
+                    Text("Attach custom prefixes (e.g. '[John]:') or beautiful avatar icons to S1, S2, and S3 speakers to make your subtitles pop!")
+                        .font(.system(size: 12, weight: .medium))
+                        .foregroundStyle(Color.white.opacity(0.7))
+                        .multilineTextAlignment(.center)
+                        .padding(.horizontal, 10)
+                        .fixedSize(horizontal: false, vertical: true)
+
+                    VStack(spacing: 8) {
+                        Button(action: onPurchase) {
+                            Text("Unlock Premium & Remove Ads")
+                                .font(.system(size: 14, weight: .bold))
+                                .foregroundStyle(Color.black)
+                                .frame(maxWidth: .infinity)
+                                .frame(height: 38)
+                                .background(Color.cyan.opacity(0.95))
+                                .accessibilityIdentifier("button.speaker_custom.purchase")
+                        }
+                        .buttonStyle(.plain)
+
+                        Button(action: onRestore) {
+                            Text("Restore Purchase")
+                                .font(.system(size: 12, weight: .semibold))
+                                .foregroundStyle(Color.white.opacity(0.72))
+                                .padding(.vertical, 4)
+                                .accessibilityIdentifier("button.speaker_custom.restore")
+                        }
+                        .buttonStyle(.plain)
+                    }
+                    .padding(.top, 6)
+                }
+                .padding(14)
+                .background(Color.white.opacity(0.03))
+                .overlay(RoundedRectangle(cornerRadius: 0).stroke(Color.white.opacity(0.12), lineWidth: 1))
+                .padding(.top, 4)
+            } else {
+                VStack(alignment: .leading, spacing: 16) {
+                    ForEach(0..<3, id: \.self) { index in
+                        let slot = SpeakerPresentation.slots[index]
+                        let slotName = "S\(index + 1) (\(slot.name))"
+
+                        VStack(alignment: .leading, spacing: 8) {
+                            HStack(spacing: 8) {
+                                Circle()
+                                    .fill(SpeakerPalette.color(hex: slot.colorHex))
+                                    .frame(width: 8, height: 8)
+                                Text(slotName)
+                                    .font(.system(size: 13, weight: .bold))
+                                    .foregroundStyle(SpeakerPalette.color(hex: slot.colorHex))
+                            }
+
+                            HStack(spacing: 12) {
+                                Text("Prefix")
+                                    .font(.system(size: 11, weight: .semibold, design: .monospaced))
+                                    .foregroundStyle(Color.white.opacity(0.62))
+                                    .frame(width: 50, alignment: .leading)
+
+                                TextField("e.g. [S\(index + 1)] or Name: ", text: Binding(
+                                    get: {
+                                        if index == 0 { return draft.speakerS1Prefix }
+                                        else if index == 1 { return draft.speakerS2Prefix }
+                                        else { return draft.speakerS3Prefix }
+                                    },
+                                    set: { val in
+                                        if index == 0 { draft.speakerS1Prefix = val }
+                                        else if index == 1 { draft.speakerS2Prefix = val }
+                                        else { draft.speakerS3Prefix = val }
+                                    }
+                                ))
+                                .textFieldStyle(.plain)
+                                .font(.system(size: 12))
+                                .foregroundStyle(Color.white)
+                                .padding(.horizontal, 10)
+                                .frame(height: 30)
+                                .background(Color.white.opacity(0.045))
+                                .overlay(Rectangle().stroke(Color.white.opacity(0.14), lineWidth: 1))
+                            }
+
+                            HStack(spacing: 12) {
+                                Text("Avatar")
+                                    .font(.system(size: 11, weight: .semibold, design: .monospaced))
+                                    .foregroundStyle(Color.white.opacity(0.62))
+                                    .frame(width: 50, alignment: .leading)
+
+                                ScrollView(.horizontal, showsIndicators: false) {
+                                    HStack(spacing: 6) {
+                                        Button {
+                                            setSpeakerImage(for: index, to: "")
+                                        } label: {
+                                            Text("None")
+                                                .font(.system(size: 9, weight: .bold))
+                                                .foregroundStyle(speakerImage(for: index).isEmpty ? Color.black : Color.white.opacity(0.7))
+                                                .frame(width: 26, height: 26)
+                                                .background(speakerImage(for: index).isEmpty ? Color.cyan.opacity(0.92) : Color.white.opacity(0.045))
+                                                .clipShape(Circle())
+                                                .overlay(Circle().stroke(Color.white.opacity(speakerImage(for: index).isEmpty ? 0.9 : 0.2), lineWidth: 1))
+                                        }
+                                        .buttonStyle(.plain)
+
+                                        ForEach(Self.avatarPresets, id: \.self) { preset in
+                                            Button {
+                                                setSpeakerImage(for: index, to: preset)
+                                            } label: {
+                                                ZStack {
+                                                    Circle()
+                                                        .fill(speakerImage(for: index) == preset ? Color.cyan.opacity(0.92) : Color.white.opacity(0.045))
+                                                        .frame(width: 26, height: 26)
+                                                        .overlay(Circle().stroke(Color.white.opacity(speakerImage(for: index) == preset ? 0.9 : 0.2), lineWidth: 1))
+
+                                                    if isEmoji(preset) {
+                                                        Text(preset)
+                                                            .font(.system(size: 13))
+                                                    } else {
+                                                        Image(systemName: preset)
+                                                            .font(.system(size: 10, weight: .bold))
+                                                            .foregroundStyle(speakerImage(for: index) == preset ? Color.black : Color.white)
+                                                    }
+                                                }
+                                            }
+                                            .buttonStyle(.plain)
+                                        }
+                                    }
+                                    .padding(.vertical, 2)
+                                    .padding(.horizontal, 2)
+                                }
+                            }
+                        }
+                        .padding(10)
+                        .background(Color.white.opacity(0.015))
+                        .overlay(Rectangle().stroke(Color.white.opacity(0.06), lineWidth: 1))
+                    }
+                }
+            }
+        }
+    }
+
+    private func speakerImage(for index: Int) -> String {
+        if index == 0 { return draft.speakerS1Image }
+        else if index == 1 { return draft.speakerS2Image }
+        else { return draft.speakerS3Image }
+    }
+
+    private func setSpeakerImage(for index: Int, to preset: String) {
+        if index == 0 { draft.speakerS1Image = preset }
+        else if index == 1 { draft.speakerS2Image = preset }
+        else { draft.speakerS3Image = preset }
+    }
+
+    private static let avatarPresets = [
+        "👤", "🎙️", "🦊", "🦁", "🤖", "🌟",
+        "person.fill", "mic.fill", "star.fill", "waveform"
+    ]
+
+    private func isEmoji(_ string: String) -> Bool {
+        guard let firstScalar = string.unicodeScalars.first else { return false }
+        return firstScalar.properties.isEmoji && (firstScalar.value > 0x238C || string.count > 1)
+    }
 }
 
 private enum StyleTab: String, CaseIterable {
     case text
     case effect
     case background
+    case speaker
 
     var title: String {
         switch self {
@@ -472,6 +707,8 @@ private enum StyleTab: String, CaseIterable {
             return AppUIStrings.subtitleStyleEffectTabTitle
         case .background:
             return AppUIStrings.subtitleStyleBackgroundTabTitle
+        case .speaker:
+            return "Speaker"
         }
     }
 }

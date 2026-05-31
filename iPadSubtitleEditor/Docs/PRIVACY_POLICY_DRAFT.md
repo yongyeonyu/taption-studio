@@ -47,10 +47,10 @@ server or upload purchase records in the current version.
 
 ### 5. Advertising
 
-The free version may show ad-related UI surfaces. The current build uses
-placeholder ad flows and does not integrate the real Google Mobile Ads SDK yet.
-If a future version adds real ad SDKs, this policy must be updated before that
-version is released.
+The free version may show ad-related UI surfaces. The current build uses the
+real Google Mobile Ads SDK and Google UMP SDK for the persistent top banner.
+Export-gate ad flows remain placeholders. Before release, this policy must be
+checked against the exact SDK privacy disclosures and selected AdMob settings.
 
 ### 6. Permissions
 

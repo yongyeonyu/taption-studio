@@ -74,7 +74,11 @@ struct EditorCanvasView: View {
     let waveformCache: WaveformLowResolutionCache
     let waveformLoadState: WaveformLoadState
     let subtitleStyleSettings: SubtitleStyleSettings
+    let isPremiumActive: Bool
+    let onPurchasePremium: () -> Void
+    let onRestorePremium: () -> Void
     let editorInterfaceSettings: EditorInterfaceSettings
+    let isAdPrivacyOptionsRequired: Bool
     let isVideoLoaded: Bool
     let isPlaying: Bool
     let isSelectedSubtitleLoopPlaybackActive: Bool
@@ -106,6 +110,7 @@ struct EditorCanvasView: View {
     let onCancelSubtitleImportRepair: () -> Void
     let onApplySubtitleStyle: (SubtitleStyleSettings) -> Void
     let onApplyEditorInterfaceSettings: (EditorInterfaceSettings) -> Void
+    let onOpenAdPrivacyOptions: () -> Void
     let onHelp: () -> Void
     let onExit: () -> Void
     @State private var keyboardHeight: CGFloat = 0
@@ -463,7 +468,7 @@ struct EditorCanvasView: View {
 
             VStack(spacing: 0) {
                 if homeBannerAdPresentation.isVisible {
-                    HomeBannerAdPlaceholderView(presentation: homeBannerAdPresentation)
+                    HomeBannerAdSurfaceView(presentation: homeBannerAdPresentation)
                         .padding(.horizontal, 0)
                         .padding(.vertical, 6)
                         .frame(height: topReservedHeight)
@@ -471,7 +476,7 @@ struct EditorCanvasView: View {
                 }
 
                 EditorWidgetHostView(specs: specs) { spec in
-                    widgetView(for: spec.kind, padLandscapeLayout: padLandscapeLayout)
+                    AnyView(widgetView(for: spec.kind, padLandscapeLayout: padLandscapeLayout))
                 }
                 .frame(width: layoutSize.width, height: layoutSize.height)
                 .overlay(alignment: .topLeading) {
@@ -489,7 +494,12 @@ struct EditorCanvasView: View {
                     if isEditorSettingsPopupPresented {
                     EditorSettingsPopupView(
                         settings: editorInterfaceSettings,
+                        showsAdPrivacyOptions: isAdPrivacyOptionsRequired,
                         onChange: onApplyEditorInterfaceSettings,
+                        onOpenAdPrivacyOptions: {
+                            isEditorSettingsPopupPresented = false
+                            onOpenAdPrivacyOptions()
+                        },
                         onDismiss: {
                             isEditorSettingsPopupPresented = false
                         }
@@ -498,6 +508,9 @@ struct EditorCanvasView: View {
                 if isSubtitleStylePopupPresented {
                     SubtitleStylePopupView(
                         settings: subtitleStyleSettings,
+                        isPremiumActive: isPremiumActive,
+                        onPurchase: onPurchasePremium,
+                        onRestore: onRestorePremium,
                         onCancel: {
                             isSubtitleStylePopupPresented = false
                         },
@@ -905,6 +918,8 @@ struct EditorCanvasView: View {
                 isPlaying: isPlaying,
                 activeSubtitleText: activeSubtitleText,
                 subtitleStyleSettings: subtitleStyleSettings,
+                activeSpeaker: activeSubtitleID.flatMap { id in editorSubtitles.first(where: { $0.id == id })?.speaker },
+                isPremiumActive: isPremiumActive,
                 shouldInterceptEditingDismiss: shouldCaptureVideoWidgetTouchForEditingDismiss,
                 onDismissEditingTouch: {
                     _ = endSubtitleEditorTextEditingForVideoWidgetTouch()
@@ -2026,25 +2041,25 @@ private struct PlayheadInteractiveSliceOverlay: View {
         let knobDiameter = CGFloat(PlayheadVisualState.subtitleTrackMarkerDiameter)
 
         ZStack(alignment: .topLeading) {
-            if revealsSliceKnob {
-                Path { path in
-                    path.move(to: CGPoint(x: xPosition, y: currentHandleLineStartY))
-                    path.addLine(to: CGPoint(x: xPosition, y: draggingKnobTopY))
-                }
-                .stroke(accent.opacity(0.9), style: StrokeStyle(lineWidth: 2, lineCap: .round))
-                .allowsHitTesting(false)
-
-                Circle()
-                    .fill(isCommitAvailable ? accent : accent.opacity(0.48))
-                    .frame(width: knobDiameter, height: knobDiameter)
-                    .overlay(
-                        Circle()
-                            .stroke(Color.white.opacity(0.86), lineWidth: 1)
-                    )
-                    .shadow(color: accent.opacity(0.65), radius: 8, y: 2)
-                    .position(x: xPosition, y: draggingKnobCenterY)
-                    .allowsHitTesting(false)
+            Path { path in
+                path.move(to: CGPoint(x: xPosition, y: currentHandleLineStartY))
+                path.addLine(to: CGPoint(x: xPosition, y: draggingKnobTopY))
             }
+            .stroke(accent.opacity(0.9), style: StrokeStyle(lineWidth: 2, lineCap: .round))
+            .allowsHitTesting(false)
+            .opacity(revealsSliceKnob ? 1.0 : 0.0)
+
+            Circle()
+                .fill(isCommitAvailable ? accent : accent.opacity(0.48))
+                .frame(width: knobDiameter, height: knobDiameter)
+                .overlay(
+                    Circle()
+                        .stroke(Color.white.opacity(0.86), lineWidth: 1)
+                )
+                .shadow(color: accent.opacity(0.65), radius: 8, y: 2)
+                .position(x: xPosition, y: draggingKnobCenterY)
+                .allowsHitTesting(false)
+                .opacity(revealsSliceKnob ? 1.0 : 0.0)
 
             Rectangle()
                 .fill(Color.white.opacity(0.001))
@@ -2089,11 +2104,7 @@ private struct PlayheadInteractiveSliceOverlay: View {
     }
 
     private var revealsSliceKnob: Bool {
-        guard isDragging,
-              effectiveOvalHandleIsPurple else {
-            return false
-        }
-        return dragCurrentLocY - dragStartLocY >= CGFloat(PlayheadVisualState.subtitleTrackSliceKnobRevealThreshold)
+        isDragging && effectiveOvalHandleIsPurple
     }
 
     private var effectiveOvalHandleIsPurple: Bool {
@@ -2101,14 +2112,14 @@ private struct PlayheadInteractiveSliceOverlay: View {
     }
 
     private var playheadSliceGesture: some Gesture {
-        DragGesture(minimumDistance: 6, coordinateSpace: .local)
+        DragGesture(minimumDistance: 1, coordinateSpace: .local)
             .onChanged { value in
                 let dx = value.translation.width
                 let dy = value.translation.height
-                guard dy >= 0 else { return }
 
                 if !isDragging {
-                    guard dy > abs(dx) * 1.2 else { return }
+                    guard dy > 0 else { return }
+                    guard dy > abs(dx) * 1.1 else { return }
                     isDragging = true
                     dragStartLocY = ovalHandleTouchTopY + value.startLocation.y
                     onBeginSliceDrag()

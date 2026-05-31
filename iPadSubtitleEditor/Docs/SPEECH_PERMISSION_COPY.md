@@ -63,9 +63,10 @@ input implementation.
 
 ## App Privacy Draft Delta
 
-The current placeholder-ad editor build can still use `Data Not Collected` only
-while the app does not upload subtitle content, microphone audio, or speech
-diagnostics to developer or third-party services.
+The current editor build includes the real top-banner ad SDK, so do not reuse
+the placeholder-ad `Data Not Collected` answer for release. Subtitle content,
+microphone audio, and speech diagnostics still should not be uploaded to
+developer or third-party services by the speech flow.
 
 With the current live voice-input path, recheck App Store Connect App Privacy
 answers for:

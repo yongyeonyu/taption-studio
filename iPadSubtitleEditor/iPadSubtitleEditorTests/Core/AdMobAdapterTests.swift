@@ -2,7 +2,8 @@ import Testing
 @testable import iPadSubtitleEditor
 
 struct AdMobAdapterTests {
-    @Test func placeholderCatalogCreatesTestUnitsForFreePlacements() {
+    @Test func placeholderCatalogCreatesConfiguredHomeBannerForFreePlacements() {
+        let configuration = AdMobRuntimeConfiguration.current()
         let homeDecision = MonetizationPolicy.decision(for: .homeBanner, state: .free)
         let exportDecision = MonetizationPolicy.decision(for: .subtitleVideoExport, state: .free)
 
@@ -10,9 +11,9 @@ struct AdMobAdapterTests {
         let exportRequest = AdMobAdUnitCatalog.request(for: exportDecision, context: "export")
 
         #expect(homeRequest.shouldShowAd == true)
-        #expect(homeRequest.adUnit?.provider == .placeholder)
-        #expect(homeRequest.adUnit?.isTestUnit == true)
-        #expect(homeRequest.adUnit?.adUnitID == "test.home_banner.banner")
+        #expect(homeRequest.adUnit?.provider == .admob)
+        #expect(homeRequest.adUnit?.isTestUnit == configuration.usesSampleHomeBannerAdUnitID)
+        #expect(homeRequest.adUnit?.adUnitID == configuration.homeBannerAdUnitID)
         #expect(exportRequest.format == .rewardedThirtySeconds)
         #expect(exportRequest.requiredWatchSeconds == 30)
         #expect(exportRequest.adUnit?.adUnitID == "test.subtitle_video_export.rewarded_30s")

@@ -3762,6 +3762,26 @@ final class ContentViewModel: ObservableObject {
         }
     }
 
+    func purchaseRemoveAdsEntitlement() {
+        statusMessage = "Starting purchase..."
+        Task {
+            let result = await RemoveAdsStoreKitClient().purchaseRemoveAds()
+            await MainActor.run {
+                self.applyRemoveAdsStoreKitResult(result, context: "manual_purchase")
+            }
+        }
+    }
+
+    func restoreRemoveAdsEntitlement() {
+        statusMessage = "Restoring purchase..."
+        Task {
+            let result = await RemoveAdsStoreKitClient().restoreRemoveAds()
+            await MainActor.run {
+                self.applyRemoveAdsStoreKitResult(result, context: "manual_restore")
+            }
+        }
+    }
+
     private func shouldShowPassiveRemoveAdsStatus(for result: RemoveAdsStoreKitResult) -> Bool {
         switch result.status {
         case .purchased, .restored, .revoked:

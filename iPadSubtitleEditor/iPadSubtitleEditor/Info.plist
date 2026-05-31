@@ -1,0 +1,61 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+	<dict>
+		<key>CFBundleExecutable</key>
+		<string>$(EXECUTABLE_NAME)</string>
+		<key>CFBundleIdentifier</key>
+		<string>$(PRODUCT_BUNDLE_IDENTIFIER)</string>
+		<key>CFBundleInfoDictionaryVersion</key>
+		<string>6.0</string>
+		<key>CFBundleName</key>
+		<string>$(PRODUCT_NAME)</string>
+		<key>CFBundlePackageType</key>
+		<string>APPL</string>
+		<key>CFBundleShortVersionString</key>
+		<string>$(MARKETING_VERSION)</string>
+		<key>CFBundleVersion</key>
+		<string>$(CURRENT_PROJECT_VERSION)</string>
+		<key>CFBundleDisplayName</key>
+		<string>Taption</string>
+		<key>GADApplicationIdentifier</key>
+		<string>ca-app-pub-9754025737691277~3682622535</string>
+		<key>NSMicrophoneUsageDescription</key>
+		<string>Taption uses the microphone only when you choose voice input or live dictation for a subtitle segment.</string>
+		<key>NSPhotoLibraryUsageDescription</key>
+		<string>Select and play videos from your photo library for subtitle editing.</string>
+		<key>NSSpeechRecognitionUsageDescription</key>
+		<string>Taption uses Apple Speech to turn selected audio into editable subtitle text.</string>
+		<key>SKAdNetworkItems</key>
+		<array>
+			<dict>
+				<key>SKAdNetworkIdentifier</key>
+				<string>cstr6suwn9.skadnetwork</string>
+			</dict>
+		</array>
+		<key>TaptionHomeBannerAdUnitID</key>
+		<string>ca-app-pub-9754025737691277/7833620535</string>
+		<key>UIApplicationSceneManifest</key>
+		<dict>
+			<key>UIApplicationSupportsMultipleScenes</key>
+			<true/>
+			<key>UISceneConfigurations</key>
+			<dict/>
+		</dict>
+		<key>UIApplicationSupportsIndirectInputEvents</key>
+		<true/>
+		<key>UILaunchScreen</key>
+		<dict/>
+		<key>UIRequiresFullScreen</key>
+		<true/>
+		<key>UISupportedInterfaceOrientations~ipad</key>
+		<array>
+			<string>UIInterfaceOrientationLandscapeLeft</string>
+			<string>UIInterfaceOrientationLandscapeRight</string>
+		</array>
+		<key>UISupportedInterfaceOrientations~iphone</key>
+		<array>
+			<string>UIInterfaceOrientationPortrait</string>
+		</array>
+</dict>
+</plist>

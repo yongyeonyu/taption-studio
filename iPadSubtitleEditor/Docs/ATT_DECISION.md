@@ -40,21 +40,21 @@ must reopen this decision before implementation.
 
 ## Current Build
 
-- No real Google Mobile Ads SDK is integrated.
-- No UMP SDK is integrated.
-- No AdMob application ID is present.
-- No SKAdNetwork IDs are present.
+- Real Google Mobile Ads SDK is integrated for the persistent top banner.
+- Real Google UMP SDK is integrated for consent refresh and privacy options.
+- `GADApplicationIdentifier` is present and currently uses Taption's AdMob app ID in development builds.
+- `SKAdNetworkItems` is present with Google's identifier in the current development plist.
 - No `NSUserTrackingUsageDescription` is present.
 - No ATT prompt is presented.
 - No IDFA access is implemented.
-- Placeholder ads do not perform network requests.
+- The top banner may perform Taption AdMob banner requests. Export-gate ads still use placeholder flows.
 
 Current App Store Connect privacy draft remains:
 
 - Tracking: `No`
 - ATT prompt required: `No`
-- Product page label: `Data Not Collected`, as long as no remote SDK, analytics,
-  crash reporting, support upload, AI upload, or cloud sync is added.
+- Product page label: do not keep `Data Not Collected` once the real ad SDK
+  build is the shipping candidate; use the AdMob-enabled privacy draft instead.
 
 ## First Real AdMob Integration Policy
 
@@ -118,5 +118,5 @@ Before any release candidate:
 test -f Docs/ATT_DECISION.md
 rg -q "Taption v1 should not request App Tracking Transparency permission" Docs/ATT_DECISION.md
 rg -q "non-personalized/contextual ads first" Docs/ATT_DECISION.md
-! rg -q "NSUserTrackingUsageDescription|ATTrackingManager|ASIdentifierManager|GADApplicationIdentifier|SKAdNetworkItems" iPadSubtitleEditor iPadSubtitleEditor.xcodeproj -g "*.swift" -g "*.plist" -g "*.pbxproj"
+! rg -q "NSUserTrackingUsageDescription|ATTrackingManager|ASIdentifierManager" iPadSubtitleEditor iPadSubtitleEditor.xcodeproj -g "*.swift" -g "*.plist" -g "*.pbxproj"
 ```

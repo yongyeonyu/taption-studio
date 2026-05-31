@@ -28,9 +28,10 @@ collection before the real advertising SDK is integrated.
 - StoreKit: `Remove Ads` purchase/restore/current entitlement is checked through
   StoreKit 2. The app does not run a developer server, account system, receipt
   upload, or third-party purchase analytics in the current build.
-- Ads: current persistent top banner and SRT export gate are placeholders only. No Google
-  Mobile Ads SDK, AdMob application ID, SKAdNetwork IDs, UMP SDK, IDFA access,
-  or external ad request is present in the current build.
+- Ads: the current persistent top banner uses the real Google Mobile Ads SDK and
+  Google UMP SDK with Taption's AdMob app ID and Home Top Banner ad unit during
+  development. Export-gate flows remain placeholders. No ATT prompt,
+  IDFA access, or AppTrackingTransparency usage is present.
 - Analytics/crash reporting: no Firebase, Crashlytics, third-party analytics,
   or remote telemetry SDK is present.
 - Permissions: no camera, location, or contacts permission is used in the
@@ -50,19 +51,18 @@ above.
 
 Status for the current repo build:
 
-- ready to enter once App Store Connect is available
-- current expected product-page label: `Data Not Collected`
-- recheck only if real AdMob, server-backed speech, cloud sync, analytics,
-  crash upload, or support-log upload is added before submission
+- do not reuse the placeholder-only answers once the banner SDK is present in
+  the candidate binary
+- use the AdMob-enabled draft delta below before any release candidate
+- still recheck if server-backed speech, cloud sync, analytics, crash upload,
+  or support-log upload is added before submission
 
 ### Data Collection
 
-- Collects data: `No`
-- Product page label: `Data Not Collected`
-- Rationale: user media, subtitles, waveform data, and automation logs remain on
-  device and are not transmitted off device for developer or third-party access.
-  The current live voice-input path is on-device only and does not upload
-  speech audio, subtitle text, or diagnostics to the developer.
+- Do not use this placeholder-only section for the current repo build once the
+  real banner SDK is included in the candidate binary.
+- Use the AdMob-enabled draft delta below, then confirm the exact SDK privacy
+  report and selected ad settings before App Store submission.
 
 ### Tracking
 

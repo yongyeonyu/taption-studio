@@ -11,6 +11,8 @@ struct VideoPlayerPanelView: View {
     let isPlaying: Bool
     let activeSubtitleText: String
     let subtitleStyleSettings: SubtitleStyleSettings
+    var activeSpeaker: String? = nil
+    var isPremiumActive: Bool = false
     let shouldInterceptEditingDismiss: Bool
     let onDismissEditingTouch: () -> Void
     let onTogglePlayback: () -> Void
@@ -24,7 +26,7 @@ struct VideoPlayerPanelView: View {
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
 
     var body: some View {
-        BorderPanel(title: AppUIStrings.videoPanelTitle, showsTitle: false) {
+        BorderPanel(title: AppUIStrings.videoPanelTitle, showsTitle: false, drawsBorder: false) {
             GeometryReader { proxy in
                 let compact = proxy.size.width < 520
                 let chromeStyle = editorInterfaceSettings.palette
@@ -51,14 +53,15 @@ struct VideoPlayerPanelView: View {
                             StyledSubtitleTextView(
                                 text: activeSubtitleText,
                                 settings: subtitleStyleSettings,
-                                compact: compactOverlay
+                                compact: compactOverlay,
+                                speaker: activeSpeaker,
+                                isPremiumActive: isPremiumActive
                             )
                                 .padding(.horizontal, 12)
                                 .padding(.bottom, compact ? 23 : 26)
                         }
                     }
                 }
-                .overlay(Rectangle().stroke(chromeStyle.border, lineWidth: 1))
                 .overlay {
                     ZStack {
                         Button(action: handleCenterPlaybackToggle) {
@@ -898,6 +901,7 @@ struct SubtitleSegmentsPanelView: View {
                         subtitleSelectionMoveState: subtitleSelectionMoveState,
                         playheadVisualState: playheadVisualState,
                         interactionState: touchWidgetPopupInteractionState,
+                        trackHeight: metrics.trackHeight,
                         zoomState: $zoomState,
                         viewportState: $viewportState,
                         onTouchSelectSubtitleSegment: onTouchSelectSubtitleSegment,
@@ -1717,6 +1721,7 @@ private struct SubtitleFrameTrackView: View {
     let subtitleSelectionMoveState: SubtitleSegmentSelectionActionState?
     let playheadVisualState: PlayheadVisualState
     let interactionState: TouchWidgetPopupInteractionState
+    let trackHeight: CGFloat
     @Binding var zoomState: TimelineZoomState
     @Binding var viewportState: TimelineViewportState
     let onTouchSelectSubtitleSegment: (UUID) -> Void
@@ -1842,6 +1847,9 @@ private struct SubtitleFrameTrackView: View {
             totalFrames: totalFrames
         )
 
+        let segmentBlockHeight = EditorTextScaleMetrics.timelineSegmentBlockHeight(for: editorInterfaceSettings)
+        let segmentBottomY = (trackHeight / 2) + (segmentBlockHeight / 2)
+
         TimelineViewportCanvas(
             videoState: videoState,
             totalFrames: totalFrames,
@@ -1852,7 +1860,7 @@ private struct SubtitleFrameTrackView: View {
             allowsPan: false,
             allowsPinch: false,
             showsPlayheadMarker: false,
-            playheadLineEndY: SubtitleSegmentsPanelView.subtitlePlayheadLineEndY,
+            playheadLineEndY: segmentBottomY,
             playheadVisualState: playheadVisualState,
             selectionFocusFrame: isPlaying ? nil : focusedCenterFrame,
             selectionFocusToken: isPlaying ? nil : selectionFocusToken,
@@ -5066,6 +5074,30 @@ private struct DiamondShape: Shape {
     }
 }
 
+struct SegmentToolButtonStyle: ButtonStyle {
+    let editorInterfaceSettings: EditorInterfaceSettings
+    let accentColor: Color
+
+    func makeBody(configuration: Configuration) -> some View {
+        let isPressed = configuration.isPressed
+        configuration.label
+            .foregroundStyle(accentColor.opacity(editorInterfaceSettings.whiteModeEnabled ? 0.88 : 0.96))
+            .frame(width: 28, height: 28)
+            .background(editorInterfaceSettings.palette.subtleControlFill)
+            .overlay(
+                RoundedRectangle(cornerRadius: 0)
+                    .stroke(
+                        isPressed
+                            ? Color.white
+                            : editorInterfaceSettings.palette.subtleControlStroke,
+                        lineWidth: isPressed ? 1.5 : 1
+                    )
+            )
+            .shadow(color: isPressed ? Color.white.opacity(0.8) : Color.clear, radius: isPressed ? 3 : 0)
+            .contentShape(Rectangle())
+    }
+}
+
 private struct SegmentToolButton: View {
     let systemName: String
     let accessibilityID: String
@@ -5078,13 +5110,11 @@ private struct SegmentToolButton: View {
         Button(action: action) {
             Image(systemName: systemName)
                 .font(.system(size: 15, weight: .medium))
-                .foregroundStyle(accentColor.opacity(editorInterfaceSettings.whiteModeEnabled ? 0.88 : 0.96))
-                .frame(width: 28, height: 28)
-                .background(editorInterfaceSettings.palette.subtleControlFill)
-                .overlay(RoundedRectangle(cornerRadius: 0).stroke(editorInterfaceSettings.palette.subtleControlStroke, lineWidth: 1))
         }
-        .buttonStyle(.plain)
-        .contentShape(Rectangle())
+        .buttonStyle(SegmentToolButtonStyle(
+            editorInterfaceSettings: editorInterfaceSettings,
+            accentColor: accentColor
+        ))
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(accessibilityLabel)
         .accessibilityIdentifier(accessibilityID)
@@ -5202,6 +5232,42 @@ private struct TrackpadSpecialTouchAreaView: View {
         ]
     }
 
+struct SpecialTouchAreaButtonStyle: ButtonStyle {
+    let enabled: Bool
+    let editorInterfaceSettings: EditorInterfaceSettings
+    let accentColor: Color
+
+    func makeBody(configuration: Configuration) -> some View {
+        let isPressed = configuration.isPressed
+        let iconColor: Color = {
+            if !enabled {
+                return editorInterfaceSettings.palette.mutedText.opacity(0.42)
+            }
+            if isPressed {
+                return accentColor
+            } else {
+                return Color.white
+            }
+        }()
+
+        configuration.label
+            .foregroundStyle(iconColor)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background(editorInterfaceSettings.palette.touchWidgetBase)
+            .overlay(
+                Rectangle()
+                    .stroke(
+                        isPressed
+                            ? accentColor
+                            : editorInterfaceSettings.palette.divider.opacity(0.32),
+                        lineWidth: isPressed ? 1.5 : 0.5
+                    )
+            )
+            .shadow(color: isPressed ? accentColor.opacity(0.6) : Color.clear, radius: isPressed ? 3 : 0)
+            .contentShape(Rectangle())
+    }
+}
+
     private func scriptButton(
         descriptor: TrackpadScriptKeyDescriptor,
         enabled: Bool
@@ -5211,21 +5277,17 @@ private struct TrackpadSpecialTouchAreaView: View {
         } label: {
             Image(systemName: descriptor.systemName)
                 .font(.system(size: 12, weight: .semibold))
-                .foregroundStyle(
-                    enabled
-                        ? accentColor.opacity(editorInterfaceSettings.whiteModeEnabled ? 0.84 : 0.96)
-                        : editorInterfaceSettings.palette.mutedText.opacity(0.42)
-                )
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(SpecialTouchAreaButtonStyle(
+            enabled: enabled,
+            editorInterfaceSettings: editorInterfaceSettings,
+            accentColor: accentColor
+        ))
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .disabled(!enabled)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(descriptor.accessibilityLabel)
         .accessibilityIdentifier(descriptor.accessibilityID)
-        .overlay(Rectangle().stroke(editorInterfaceSettings.palette.divider.opacity(0.32), lineWidth: 0.5))
     }
 
     private func handleScriptAction(_ action: TrackpadScriptAction) {

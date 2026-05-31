@@ -2245,7 +2245,8 @@ struct ContentViewModelTests {
         #expect(model.homeBannerAdPresentation.isVisible == true)
         #expect(model.homeBannerAdPresentation.purchaseState == "remove_ads")
         #expect(model.homeBannerAdPresentation.format == .banner)
-        #expect(model.homeBannerAdPresentation.adUnitID == "test.home_banner.banner")
+        #expect(model.homeBannerAdPresentation.provider == .admob)
+        #expect(model.homeBannerAdPresentation.adUnitID == AdMobRuntimeConfiguration.sampleAdaptiveBannerAdUnitID)
 
         model.requestSRTExport()
 

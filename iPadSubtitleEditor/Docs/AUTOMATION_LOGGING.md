@@ -100,14 +100,14 @@
 - 구매 상태 값은 `free` 또는 `remove_ads`이며, 광고 제거 entitlement는 `remove_ads`로 기록한다.
 - StoreKit Testing 결과 상태 값은 `product_loaded`, `product_unavailable`, `purchased`, `restored`, `not_purchased`, `pending`, `user_cancelled`, `revoked`, `unverified`, `failed` 중 하나를 쓴다.
 - StoreKit result `context` 값은 `manual`, `launch`, `transaction_update` 중 하나를 쓴다.
-- 광고 adapter provider 값은 `placeholder` 또는 `admob`이며, SDK 도입 전에는 placeholder provider만 사용한다.
+- 광고 adapter provider 값은 `placeholder` 또는 `admob`이다. 현재 top banner는 `admob`, export gate는 `placeholder` provider를 사용한다.
 - 광고 adapter result 상태 값은 `skipped`, `ready`, `completed`, `unavailable`, `failed` 중 하나를 쓴다.
 
 ## 첫 기능 자동 검증 범위
 - 앱 시작 시 `app_launched` 이벤트가 남는다.
 - 에디터 화면 진입 시 `screen_viewed` 이벤트가 남는다.
 - 홈 화면에서 `Open File` 버튼이 존재한다.
-- 상단 1줄 `panel.ad.banner` placeholder는 Home/Editor 전역에서 항상 표시되고, `Remove Ads` active 상태에서도 유지된다.
+- 상단 1줄 `panel.ad.banner`는 Home/Editor 전역에서 항상 표시되고, `Remove Ads` active 상태에서도 유지된다.
 - `Save`를 누르면 Free/Remove Ads 모두에서 `panel.ad.export_gate` save summary가 먼저 표시되고, changed subtitle counts와 current/save-as filenames가 노출된다.
 - save summary에는 visible `Cancel` 버튼이 없고, 바깥 tap이 dismiss/cancel 역할을 맡는다.
 - Free 상태에서만 사용자가 `Save` 또는 `Save As`를 고른 뒤 `ad_adapter_result`가 `completed`로 기록되고 direct save 또는 iOS document exporter가 이어진다.
@@ -153,7 +153,7 @@
 - Help content covers Quick Start, Open Files, Edit Subtitles, Video Player, Timeline, Export, Free and Pro, current limits, and ad boundaries.
 - Subtitle style updates use the bottom Style button, desktop text/effect/background groups, touch-friendly font menu and swatches, text-size one-step controls, text-width background by default, optional manual `background_width`, live rounded background preview, video overlay preview, and `subtitle_style_updated` logs.
 - 무료 상태에서는 SRT export에 `short_interstitial`, video/subtitle-video export에 `rewarded_30s` 광고 결정이 나오고, 광고 제거 상태에서는 모든 placement가 `none`으로 억제된다.
-- 실제 AdMob SDK 도입 전에는 `AdMobAdServing` protocol과 placeholder adapter가 placement별 test ad unit request/result를 만든다. 이 경계는 광고 SDK를 붙여도 편집 UI와 광고 정책을 흔들지 않기 위한 것이다.
+- top banner는 real AdMob SDK 경로를 사용하고, export gate는 `AdMobAdServing` protocol과 placeholder adapter가 placement별 test ad unit request/result를 만든다. 이 경계는 광고 SDK를 붙여도 편집 UI와 광고 정책을 흔들지 않기 위한 것이다.
 - 앱 시작 시 Remove Ads current entitlement를 한 번 확인하고, 실행 중 StoreKit transaction update listener가 구매/취소/환불성 변경을 `MonetizationState`에 반영한다.
 - `RemoveAds.storekit` local product, StoreKit purchase/restore/current-entitlement result mapping, transaction update mapping, and `remove_ads_storekit_result` logs are covered before real App Store Connect products are attached.
 - `ExportStateModel` defines payloads for future video/subtitle-video export logging: `video_export_requested`, `subtitle_video_export_requested`, `export_state_changed`, `export_progress_updated`, `export_completed`, `export_failed`, and `export_cancelled`, with filename tails only and no full user file paths.

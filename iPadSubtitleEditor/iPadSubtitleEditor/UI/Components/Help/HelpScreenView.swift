@@ -1,4 +1,5 @@
 import SwiftUI
+import Translation
 
 struct HelpScreenView: View {
     let topics: [HelpTopic]
@@ -7,6 +8,13 @@ struct HelpScreenView: View {
 
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @State private var selectedTopicID: String
+    @State private var selectedLanguage: HelpLanguage = .english
+    @State private var displayedTopics: [HelpTopic]
+    @State private var translatedTopicCache: [HelpLanguage: [HelpTopic]]
+    @State private var pendingTranslationLanguage: HelpLanguage?
+    @State private var translationConfiguration: TranslationSession.Configuration?
+    @State private var isTranslatingHelp = false
+    @State private var didTranslationFallback = false
 
     init(
         topics: [HelpTopic] = HelpContent.topics,
@@ -17,6 +25,8 @@ struct HelpScreenView: View {
         self.versionLabel = versionLabel
         self.onClose = onClose
         _selectedTopicID = State(initialValue: topics.first?.id ?? "")
+        _displayedTopics = State(initialValue: topics)
+        _translatedTopicCache = State(initialValue: [.english: topics])
     }
 
     var body: some View {
@@ -25,7 +35,14 @@ struct HelpScreenView: View {
             let compact = horizontalSizeClass == .compact || proxy.size.width < 680 || forceCompact
 
             VStack(spacing: 0) {
-                HelpHeaderView(versionLabel: versionLabel, onClose: onClose)
+                HelpHeaderView(
+                    language: selectedLanguage,
+                    versionLabel: versionLabel,
+                    isTranslatingHelp: isTranslatingHelp,
+                    didTranslationFallback: didTranslationFallback,
+                    onSelectLanguage: selectLanguage(_:),
+                    onClose: onClose
+                )
 
                 if compact {
                     compactBody
@@ -38,16 +55,20 @@ struct HelpScreenView: View {
         }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("screen.help")
+        .translationTask(translationConfiguration) { session in
+            await translateHelpTopics(with: session)
+        }
     }
 
     private var selectedTopic: HelpTopic? {
-        topics.first(where: { $0.id == selectedTopicID }) ?? topics.first
+        displayedTopics.first(where: { $0.id == selectedTopicID }) ?? displayedTopics.first
     }
 
     private var regularBody: some View {
         HStack(spacing: 0) {
             HelpTopicListView(
-                topics: topics,
+                topics: displayedTopics,
+                language: selectedLanguage,
                 selectedTopicID: $selectedTopicID,
                 isCompact: false
             )
@@ -65,7 +86,8 @@ struct HelpScreenView: View {
     private var compactBody: some View {
         VStack(spacing: 0) {
             HelpTopicListView(
-                topics: topics,
+                topics: displayedTopics,
+                language: selectedLanguage,
                 selectedTopicID: $selectedTopicID,
                 isCompact: true
             )
@@ -78,21 +100,97 @@ struct HelpScreenView: View {
             }
         }
     }
+
+    private func selectLanguage(_ language: HelpLanguage) {
+        selectedLanguage = language
+        didTranslationFallback = false
+
+        guard language.needsTranslation else {
+            pendingTranslationLanguage = nil
+            translationConfiguration = nil
+            isTranslatingHelp = false
+            displayedTopics = topics
+            translatedTopicCache[.english] = topics
+            return
+        }
+
+        if let cachedTopics = translatedTopicCache[language] {
+            pendingTranslationLanguage = nil
+            translationConfiguration = nil
+            displayedTopics = cachedTopics
+            isTranslatingHelp = false
+            return
+        }
+
+        isTranslatingHelp = true
+        pendingTranslationLanguage = language
+        displayedTopics = topics
+        translationConfiguration = TranslationSession.Configuration(
+            source: HelpLanguage.english.localeLanguage,
+            target: language.localeLanguage
+        )
+    }
+
+    private func translateHelpTopics(with session: TranslationSession) async {
+        guard let language = pendingTranslationLanguage else { return }
+        let entries = HelpTranslationEntry.entries(from: topics)
+        var translatedValues: [String: String] = [:]
+
+        do {
+            let requests = entries.map {
+                TranslationSession.Request(
+                    sourceText: $0.text,
+                    clientIdentifier: $0.id
+                )
+            }
+            let responses = try await session.translations(from: requests)
+            for response in responses {
+                guard let identifier = response.clientIdentifier else { continue }
+                translatedValues[identifier] = response.targetText
+            }
+
+            let translatedTopics = HelpTranslationEntry.translatedTopics(
+                from: topics,
+                values: translatedValues
+            )
+            translatedTopicCache[language] = translatedTopics
+            if selectedLanguage == language {
+                displayedTopics = translatedTopics
+            }
+            didTranslationFallback = false
+        } catch {
+            didTranslationFallback = true
+            if selectedLanguage == language {
+                displayedTopics = topics
+            }
+        }
+
+        if selectedLanguage == language {
+            isTranslatingHelp = false
+        }
+        if pendingTranslationLanguage == language {
+            pendingTranslationLanguage = nil
+        }
+    }
 }
 
 private struct HelpHeaderView: View {
+    let language: HelpLanguage
     let versionLabel: String
+    let isTranslatingHelp: Bool
+    let didTranslationFallback: Bool
+    let onSelectLanguage: (HelpLanguage) -> Void
     let onClose: () -> Void
 
     var body: some View {
         HStack(alignment: .center, spacing: 14) {
             VStack(alignment: .leading, spacing: 4) {
-                Text(AppUIStrings.helpScreenTitle)
+                Text(language.helpScreenTitle)
                     .font(.system(size: 22, weight: .bold))
                     .foregroundStyle(Color.white)
                     .lineLimit(1)
 
-                Text(AppUIStrings.helpScreenSubtitle)
+                Text(language.helpScreenSubtitle)
                     .font(.system(size: 12, weight: .medium))
                     .foregroundStyle(Color.white.opacity(0.62))
                     .lineLimit(2)
@@ -100,7 +198,14 @@ private struct HelpHeaderView: View {
 
             Spacer(minLength: 12)
 
-            Text("\(AppUIStrings.helpVersionTitle) \(versionLabel)")
+            HelpLanguageMenuView(
+                selectedLanguage: language,
+                isTranslatingHelp: isTranslatingHelp,
+                didTranslationFallback: didTranslationFallback,
+                onSelectLanguage: onSelectLanguage
+            )
+
+            Text("\(language.versionTitle) \(versionLabel)")
                 .font(.system(size: 12, weight: .semibold, design: .monospaced))
                 .foregroundStyle(Color.cyan.opacity(0.82))
                 .padding(.horizontal, 10)
@@ -109,7 +214,7 @@ private struct HelpHeaderView: View {
                 .overlay(Rectangle().stroke(Color.cyan.opacity(0.35), lineWidth: 1))
                 .accessibilityIdentifier("label.help.version")
 
-            Button(AppUIStrings.helpCloseTitle, action: onClose)
+            Button(language.closeTitle, action: onClose)
                 .buttonStyle(.plain)
                 .font(.system(size: 13, weight: .bold))
                 .foregroundStyle(Color.white)
@@ -128,8 +233,65 @@ private struct HelpHeaderView: View {
     }
 }
 
+private struct HelpLanguageMenuView: View {
+    let selectedLanguage: HelpLanguage
+    let isTranslatingHelp: Bool
+    let didTranslationFallback: Bool
+    let onSelectLanguage: (HelpLanguage) -> Void
+
+    var body: some View {
+        Menu {
+            ForEach(HelpLanguage.allCases) { language in
+                Button {
+                    onSelectLanguage(language)
+                } label: {
+                    if language == selectedLanguage {
+                        Label(language.menuTitle, systemImage: "checkmark")
+                    } else {
+                        Text(language.menuTitle)
+                    }
+                }
+                .accessibilityIdentifier("button.help.language.\(language.id)")
+            }
+        } label: {
+            HStack(spacing: 7) {
+                Image(systemName: "globe")
+                    .font(.system(size: 16, weight: .bold))
+
+                Text(selectedLanguage.shortLabel)
+                    .font(.system(size: 12, weight: .bold, design: .monospaced))
+                    .lineLimit(1)
+
+                if isTranslatingHelp {
+                    ProgressView()
+                        .progressViewStyle(.circular)
+                        .controlSize(.mini)
+                        .tint(Color.cyan)
+                } else if didTranslationFallback {
+                    Image(systemName: "exclamationmark.triangle")
+                        .font(.system(size: 11, weight: .bold))
+                }
+            }
+            .foregroundStyle(Color.white)
+            .padding(.horizontal, 10)
+            .frame(height: 34)
+            .background(Color.white.opacity(0.05))
+            .overlay(Rectangle().stroke(Color.white.opacity(0.22), lineWidth: 1))
+        }
+        .menuStyle(.button)
+        .accessibilityLabel("Help language")
+        .accessibilityValue(
+            didTranslationFallback
+                ? selectedLanguage.translationFallbackTitle
+                : selectedLanguage.menuTitle
+        )
+        .accessibilityIdentifier("button.help.language.globe")
+    }
+}
+
 private struct HelpTopicListView: View {
     let topics: [HelpTopic]
+    let language: HelpLanguage
     @Binding var selectedTopicID: String
     let isCompact: Bool
 
@@ -148,7 +310,7 @@ private struct HelpTopicListView: View {
             } else {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 7) {
-                        Text(AppUIStrings.helpTopicsTitle)
+                        Text(language.topicsTitle)
                             .font(.system(size: 11, weight: .bold, design: .monospaced))
                             .foregroundStyle(Color.white.opacity(0.48))
                             .padding(.horizontal, 12)
@@ -214,6 +376,67 @@ private struct HelpTopicListView: View {
     private func topicBorder(selected: Bool) -> some View {
         Rectangle()
             .stroke(selected ? Color.cyan.opacity(0.78) : Color.white.opacity(0.10), lineWidth: 1)
+    }
+}
+
+private struct HelpTranslationEntry {
+    let id: String
+    let text: String
+
+    static func entries(from topics: [HelpTopic]) -> [HelpTranslationEntry] {
+        topics.flatMap { topic in
+            [
+                HelpTranslationEntry(id: topicTitleID(topic), text: topic.title),
+                HelpTranslationEntry(id: topicSummaryID(topic), text: topic.summary)
+            ] + topic.sections.flatMap { section in
+                [
+                    HelpTranslationEntry(id: sectionTitleID(section), text: section.title)
+                ] + section.items.enumerated().map { index, item in
+                    HelpTranslationEntry(
+                        id: sectionItemID(section, index: index),
+                        text: item
+                    )
+                }
+            }
+        }
+    }
+
+    static func translatedTopics(
+        from topics: [HelpTopic],
+        values: [String: String]
+    ) -> [HelpTopic] {
+        topics.map { topic in
+            HelpTopic(
+                id: topic.id,
+                title: values[topicTitleID(topic)] ?? topic.title,
+                summary: values[topicSummaryID(topic)] ?? topic.summary,
+                sections: topic.sections.map { section in
+                    HelpSection(
+                        id: section.id,
+                        title: values[sectionTitleID(section)] ?? section.title,
+                        items: section.items.enumerated().map { index, item in
+                            values[sectionItemID(section, index: index)] ?? item
+                        }
+                    )
+                }
+            )
+        }
+    }
+
+    private static func topicTitleID(_ topic: HelpTopic) -> String {
+        "topic.\(topic.id).title"
+    }
+
+    private static func topicSummaryID(_ topic: HelpTopic) -> String {
+        "topic.\(topic.id).summary"
+    }
+
+    private static func sectionTitleID(_ section: HelpSection) -> String {
+        "section.\(section.id).title"
+    }
+
+    private static func sectionItemID(_ section: HelpSection, index: Int) -> String {
+        "section.\(section.id).item.\(index)"
     }
 }
 

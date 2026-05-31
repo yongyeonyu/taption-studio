@@ -13,12 +13,12 @@
 - `Remove Ads` active 상태는 SRT/video/subtitle-video export gate를 `none`으로 억제하지만, Home/Help banner는 persistent top banner로 유지한다.
 - Local StoreKit Testing 상품은 `iPadSubtitleEditor/Resources/StoreKit/RemoveAds.storekit`에 둔다.
 - 실제 App Store Connect 상품 ID가 확정되기 전까지 `com.soseolgayumossi.easycaption.removeads`를 테스트 상품 ID로 사용한다.
-- 현재 배치는 StoreKit 2 client 경계, local `.storekit` 상품, 구매/복원/current entitlement 결과 mapping, 앱 시작 entitlement 복원, transaction update listener, AdMob 도입 전 adapter/protocol 경계, Home banner placeholder, SRT export ad gate placeholder, 로그/테스트 경계를 추가한다. 실제 App Store Connect 상품과 AdMob SDK 연결은 이후 작업에서 다룬다.
+- 현재 배치는 StoreKit 2 client 경계, local `.storekit` 상품, 구매/복원/current entitlement 결과 mapping, 앱 시작 entitlement 복원, transaction update listener, Taption AdMob app ID + Home Top Banner ad unit 기반 real Google Mobile Ads + UMP Home banner, SRT export ad gate placeholder, 로그/테스트 경계를 유지한다. 실제 App Store Connect 상품 연결은 이후 작업에서 다룬다.
 
 ## 무료 버전
 - 기본 SRT 편집, 영상 열기, 기본 SRT 저장/공유를 제공한다.
 - Home과 Help에는 상단 1줄 persistent banner 광고를 둔다.
-- 실제 AdMob SDK 도입 전 전역 상단 banner는 `panel.ad.banner` placeholder를 사용한다. Free와 `Remove Ads` active 상태 모두 test banner unit을 보여준다.
+- 전역 상단 banner는 `panel.ad.banner` 실제 Google Mobile Ads anchored adaptive banner를 사용한다. 현재는 Taption AdMob app ID와 `Home Top Banner` ad unit으로 개발 중이며, Free와 `Remove Ads` active 상태 모두 같은 top banner를 유지한다.
 - SRT 저장/공유 전에는 changed subtitle count를 보여주는 save summary를 먼저 띄우고, Free 상태에서만 사용자의 Save/Save As 선택 뒤 짧은 interstitial 또는 rewarded ad gate를 둘 수 있다.
 - 실제 AdMob SDK 도입 전 SRT 저장은 `panel.ad.export_gate` save summary를 먼저 보여주고, 사용자가 `Save` 또는 `Save As`를 고른 뒤 direct save 또는 iOS 문서 저장 시트로 진행한다.
 - 일반 영상 출력과 자막+영상 출력은 무료 상태에서 30초 rewarded ad gate를 사용한다.
@@ -36,15 +36,15 @@
 
 ## 광고 SDK 정책
 - 우선 후보는 Google AdMob iOS SDK다.
-- 실제 SDK 도입 전까지는 `AdMobAdServing` adapter/protocol 경계와 placeholder UI만 만든다.
-- SDK 미연결 상태의 placeholder adapter는 placement, ad format, required watch seconds, test unit id, result status만 반환하고 외부 네트워크나 광고 SDK를 호출하지 않는다.
+- export gate용 `AdMobAdServing` adapter/protocol 경계는 그대로 유지하고, 현재 real SDK 연결은 Home top banner와 consent flow에만 먼저 적용한다.
+- export gate placeholder adapter는 placement, ad format, required watch seconds, test unit id, result status만 반환하고 외부 광고 SDK를 호출하지 않는다. top banner만 실제 SDK 요청을 보낸다.
 - 실제 AdMob SDK를 붙일 때는 placeholder adapter를 SDK adapter로 교체하되, `MonetizationPolicy`와 편집 UI는 같은 request/result 모델을 유지한다.
-- 출시 전까지 실제 광고 ID 대신 test ad unit만 사용한다.
+- Taption AdMob 계정의 live ad unit을 사용하되, 계정 승인 / 앱 검토 완료 전까지 실제 광고 게재가 제한될 수 있음을 전제로 검증한다.
 - SDK 도입 시 `Info.plist`, SKAdNetwork, App Privacy, ATT 여부를 같은 배치에서 업데이트한다.
 - 기본 방향은 non-personalized/contextual 광고 우선이다.
 - ATT 결정은 `Docs/ATT_DECISION.md`를 따른다. v1은 ATT를 요청하지 않고,
   IDFA 접근과 `NSUserTrackingUsageDescription` 추가를 금지한다.
-- App Privacy 초안은 `Docs/APP_PRIVACY_DRAFT.md`를 기준으로 관리한다. 현재 placeholder-ad 빌드는 외부 광고 SDK가 없으므로 현재 답변과 AdMob 도입 후 답변을 분리한다.
+- App Privacy 초안은 `Docs/APP_PRIVACY_DRAFT.md`를 기준으로 관리한다. 현재 repo build는 real AdMob/UMP batch로 넘어왔으므로 placeholder-only 답변을 그대로 사용하면 안 된다.
 
 ## StoreKit 정책
 - 앱 안 기능 해제와 광고 제거는 StoreKit 기반 In-App Purchase로 구현한다.

@@ -1,0 +1,221 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+usage() {
+  cat <<'EOF'
+Usage:
+  Scripts/jammini_delegate.sh --bootstrap [--new] [--conversation-id <id>] [--dry-run]
+  Scripts/jammini_delegate.sh --role <role> --request <text> [--scope <text>] [--file <path> ...] [--conversation-id <id>] [--dry-run]
+  Scripts/jammini_delegate.sh --stop [--conversation-id <id>] [--dry-run]
+
+Examples:
+  Scripts/jammini_delegate.sh --bootstrap --dry-run
+  Scripts/jammini_delegate.sh --bootstrap --conversation-id <id>
+  Scripts/jammini_delegate.sh --bootstrap --new
+  Scripts/jammini_delegate.sh --role 서린 --scope "AdMob top banner" --request "false confidence와 release risk만 검토"
+  Scripts/jammini_delegate.sh --role 한결 --file iPadSubtitleEditor/UI/Editor/ContentViewModel.swift --request "file-scoped review only"
+  Scripts/jammini_delegate.sh --stop
+EOF
+}
+
+repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+ag_send_last="/opt/homebrew/bin/ag-send-last"
+ag_send="/opt/homebrew/bin/ag-send"
+ag_new="/opt/homebrew/bin/antigravity-send.sh"
+ag_stop="/opt/homebrew/bin/ag-stop"
+
+mode=""
+role="잼민이"
+request=""
+scope=""
+conversation_id=""
+dry_run=0
+new_conversation=0
+files=()
+
+while (( $# > 0 )); do
+  case "$1" in
+    -h|--help)
+      usage
+      exit 0
+      ;;
+    --bootstrap)
+      mode="bootstrap"
+      shift
+      ;;
+    --stop)
+      mode="stop"
+      shift
+      ;;
+    --new)
+      new_conversation=1
+      shift
+      ;;
+    --dry-run)
+      dry_run=1
+      shift
+      ;;
+    --role)
+      (( $# >= 2 )) || { echo "--role requires a value" >&2; exit 1; }
+      role="$2"
+      shift 2
+      ;;
+    --request)
+      (( $# >= 2 )) || { echo "--request requires a value" >&2; exit 1; }
+      request="$2"
+      shift 2
+      ;;
+    --scope)
+      (( $# >= 2 )) || { echo "--scope requires a value" >&2; exit 1; }
+      scope="$2"
+      shift 2
+      ;;
+    --file)
+      (( $# >= 2 )) || { echo "--file requires a value" >&2; exit 1; }
+      files+=("$2")
+      shift 2
+      ;;
+    --conversation-id)
+      (( $# >= 2 )) || { echo "--conversation-id requires a value" >&2; exit 1; }
+      conversation_id="$2"
+      shift 2
+      ;;
+    *)
+      echo "unknown argument: $1" >&2
+      usage >&2
+      exit 1
+      ;;
+  esac
+done
+
+bootstrap_prompt() {
+  cat <<EOF
+이 프로젝트에서 Codex(덱스)와 협업합니다.
+
+프로젝트:
+- ${repo_root}
+
+작업 전 반드시 읽으세요:
+1. AGENTS.md
+2. ACTION_ITEMS.md
+3. CODEMAP.md
+4. README.md
+5. cooperation.md
+
+역할:
+- 덱스는 최종 구현, 검증, owner 보고를 담당합니다.
+- 잼민이는 bounded support, draft review, UI/workflow review, QA skepticism, handoff prep를 담당합니다.
+- 한결/서린/유진 역할이 필요하면 각각 architecture / QA / workflow 관점으로 답하세요.
+
+규칙:
+- 요청 범위를 넓히지 말 것
+- 구현하지 말라고 한 packet은 구현하지 말 것
+- dirty worktree 보존
+- 사용자에게 보이는 앱 문구는 English 유지
+- Simulator는 owner가 명시한 경우에만 기본 검증에 포함
+- release/commit/push/account/payment/ad-console decision은 owner나 덱스의 명시 승인 없이는 하지 말 것
+- delegated slice가 끝나면 DEX_REVIEW_READY로 반환하고 멈출 것
+
+출력 형식:
+1. 좁은 작업 범위
+2. 읽은 파일
+3. findings or draft
+4. validation or proof status
+5. open risk
+EOF
+}
+
+delegate_prompt() {
+  local file_list="(none)"
+  if (( ${#files[@]} > 0 )); then
+    file_list=""
+    local file
+    for file in "${files[@]}"; do
+      file_list+="- \`${file}\`"$'\n'
+    done
+  fi
+
+  cat <<EOF
+DEX_TASK_PACKET
+프로젝트: ${repo_root}
+역할: ${role}
+범위: ${scope:-bounded support slice}
+요청: ${request}
+
+대상 파일:
+${file_list}
+규칙:
+- 구현하지 말고 요청된 support/review/draft만 수행
+- 요청 범위를 넓히지 말 것
+- dirty worktree 보존
+- 사용자에게 보이는 앱 문구는 English 유지
+- Simulator는 owner가 명시한 경우에만 기본 검증에 포함
+- release/commit/push/account/payment/ad-console decision은 하지 말 것
+
+반환 형식:
+DEX_REVIEW_READY
+역할:
+범위:
+읽은 파일:
+결론:
+findings:
+defer:
+덱스 확인 포인트:
+EOF
+}
+
+send_prompt() {
+  local prompt="$1"
+  if (( dry_run )); then
+    printf '%s\n' "$prompt"
+    return
+  fi
+
+  if (( new_conversation )); then
+    local output
+    if ! output="$("$ag_new" new "$prompt" 2>&1)"; then
+      printf '%s\n' "$output" >&2
+      printf '%s\n' "jammini_delegate: failed to create a new Antigravity conversation. Open the project in Antigravity first or pass --conversation-id." >&2
+      return 1
+    fi
+    printf '%s\n' "$output"
+    if ! grep -Eq '[0-9a-fA-F-]{36}' <<<"$output"; then
+      printf '%s\n' "jammini_delegate: Antigravity did not return a conversation id. Use an existing project conversation with --conversation-id." >&2
+      return 1
+    fi
+    return 0
+  fi
+
+  if [[ -n "$conversation_id" ]]; then
+    exec "$ag_send" "$conversation_id" "$prompt"
+  fi
+
+  exec "$ag_send_last" "$prompt"
+}
+
+case "$mode" in
+  bootstrap)
+    send_prompt "$(bootstrap_prompt)"
+    ;;
+  stop)
+    if (( dry_run )); then
+      if [[ -n "$conversation_id" ]]; then
+        "$ag_stop" --dry-run --conversation-id "$conversation_id"
+      else
+        "$ag_stop" --dry-run
+      fi
+    elif [[ -n "$conversation_id" ]]; then
+      "$ag_stop" --conversation-id "$conversation_id"
+    else
+      "$ag_stop"
+    fi
+    ;;
+  "")
+    [[ -n "$request" ]] || { usage >&2; exit 1; }
+    send_prompt "$(delegate_prompt)"
+    ;;
+  *)
+    echo "unknown mode: $mode" >&2
+    exit 1
+    ;;
+esac

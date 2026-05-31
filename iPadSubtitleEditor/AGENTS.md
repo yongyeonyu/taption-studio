@@ -9,7 +9,9 @@
 - 바로 `git status --short`로 워크트리와 미커밋 변경을 확인한다.
 - 사용자가 별도 범위를 주지 않았다면, 현재 활성 hotfix 배치와 가장 가까운 owner 파일부터 읽고 좁게 수정한다.
 - 관련 없는 dirty worktree는 절대 되돌리지 않는다.
-- 구현 후에는 가장 작은 proving test부터 돌리고, 필요 시 시뮬레이터 또는 연결된 iPad까지 이어서 검증한다.
+- 구현 후에는 가장 작은 proving test부터 돌린다.
+- 시뮬레이터 실행은 사용자가 원할 때만 한다. 기본 검증에는 포함하지 않는다.
+- 연결된 iPad 설치/실행은 사용자가 요청했거나 작업 범위가 기기 검증까지 포함할 때만 진행한다.
 
 ## 프로젝트 요약
 - 제품명: `Taption`
@@ -27,8 +29,35 @@
 - 기준 날짜: `2026-05-31`
 - 현재 브랜치: `pr-upstream-upgrade`
 - 마지막 기능 체크포인트: `Release v00.00.02 hotfix batch`
-- 현재 워크트리: v00.00.02 release checkpoint 기준, untracked `build/` 산출물은 커밋 제외
-- 의미: 최근 UX hotfix와 paired-import 권한 복구 배치가 `origin/pr-upstream-upgrade` 기준 릴리즈 체크포인트다.
+- 현재 워크트리: v00.00.02 이후 AdMob / Help language / 문서 queue 변경이 누적된 dirty 상태, untracked `build/` 산출물은 커밋 제외
+- 의미: 최근 UX hotfix와 paired-import 권한 복구 배치 위에 monetization/help/cooperation 작업이 이어지고 있다.
+
+## Codex x Antigravity 협업 체계
+- 상세 계약은 `cooperation.md`를 기준으로 한다.
+- `덱스`는 Codex 쪽 최종 구현 / 검증 / 사용자 보고 owner다.
+- `잼민이`는 Antigravity 쪽 bounded support delegate다.
+  - 좁은 파일 읽기
+  - code search
+  - file-scoped review
+  - QA 체크리스트
+  - UI/workflow draft
+  - 문서 / handoff 초안
+- `한결`, `서린`, `유진` 관점은 필요할 때 잼민이에게 role로 붙인다.
+  - `한결`: architecture / rollback / state ownership
+  - `서린`: QA / false confidence / fixture truth
+  - `유진`: editor workflow / interaction clarity
+- non-trivial 작업에서는 덱스가 안전한 support slice를 찾아 잼민이에게 위임할 수 있다.
+- 잼민이 산출물은 참고 자료이며, 덱스가 반드시 검토한 뒤 채택 / 수정 채택 / 보류 / 폐기한다.
+- release, commit, push, TestFlight, App Store, AdMob 계정, 결제/세금/법무성 작업은 사용자 또는 덱스의 명시 승인 없이 잼민이에게 맡기지 않는다.
+- 사용자가 `잼민이 멈춰`라고 하면 현재 Antigravity 작업을 즉시 중지한다.
+- 사용자가 `잼민이 하던 일 모두 취소`라고 하면 관련 queued follow-up까지 중단한다.
+- repo-local helper:
+```bash
+Scripts/jammini_delegate.sh --bootstrap --dry-run
+Scripts/jammini_delegate.sh --bootstrap --conversation-id <id>
+Scripts/jammini_delegate.sh --role 서린 --scope "changed files" --request "false confidence risk만 검토"
+Scripts/jammini_delegate.sh --stop
+```
 
 ## 현재 로컬 hotfix 배치
 - 터치위젯 드래그 종료 시 플레이헤드가 튀지 않도록 마지막 drag frame 유지
@@ -96,9 +125,11 @@
 - 사용자에게 보이는 앱 문구는 영어로 유지한다.
 - 기능 변화가 있으면 Help, 테스트, 필요한 경우 보고 문서도 같은 배치에서 갱신한다.
 - 검색은 `rg`, 편집은 `apply_patch`를 기본으로 한다.
+- non-trivial 작업은 잼민이에게 안전한 support slice를 위임할 수 있는지 먼저 본다.
 - 추측보다 증거를 우선한다.
   - gesture / timeline / touch 문제는 스냅샷만으로 끝내지 않는다.
-  - 가능한 한 unit/UI test, simulator, connected iPad 순으로 증거를 쌓는다.
+  - 가능한 한 unit/build/log/local fixture 증거를 먼저 쌓고, simulator는 사용자 요청이 있을 때만 쓴다.
+  - 연결된 iPad 증거는 사용자가 요청했거나 실제 기기 검증이 작업 범위일 때만 쓴다.
 
 ## 빠른 owner 지도
 - 앱 진입
@@ -127,12 +158,13 @@
 ```bash
 Scripts/check_local_fixtures.sh
 ```
-- focused unit test
+- generic iOS build
+```bash
+xcodebuild -project iPadSubtitleEditor.xcodeproj -scheme iPadSubtitleEditor -destination 'generic/platform=iOS' build
+```
+- 시뮬레이터 검증은 사용자가 명시 요청한 경우에만 실행
 ```bash
 xcodebuild test -project iPadSubtitleEditor.xcodeproj -scheme iPadSubtitleEditor -destination 'platform=iOS Simulator,name=iPad Air 11-inch (M4)'
-```
-- 스냅샷
-```bash
 Scripts/capture_simulator_snapshot.sh
 ```
 - 연결된 iPad 설치
@@ -156,6 +188,8 @@ Scripts/write_morning_report.sh
   - 새 채팅 단독 부트스트랩, 현재 상태, 운영 규칙
 - `ACTION_ITEMS.md`
   - 현재 queue만 유지하는 live TODO
+- `cooperation.md`
+  - Codex x Antigravity / 잼민이 협업 계약과 packet 형식
 - `README.md`
   - 제품/리포 개요
 - `CODEMAP.md`
@@ -176,9 +210,12 @@ Scripts/write_morning_report.sh
   - 완료 이력 archive
 - `개발계획.md`
   - 장기 방향만 남긴 축약 문서
+- `Scripts/jammini_delegate.sh`
+  - Antigravity / 잼민이 bootstrap, bounded delegation, stop wrapper
 
 ## 새 채팅에서 이렇게 행동하면 된다
 - 이 파일만 보고 현재 브랜치와 dirty worktree를 확인한다.
+- 협업이 필요한 비자명 작업이면 `cooperation.md`를 읽고 잼민이 support slice를 정한다.
 - 사용자의 최신 요청과 가장 가까운 owner 파일만 좁게 읽는다.
 - 관련 없는 과거 handoff 문서를 먼저 훑느라 시간을 쓰지 않는다.
 - 구현 후 가장 작은 증거를 만들고, 필요한 경우에만 범위를 넓힌다.

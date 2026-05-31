@@ -52,7 +52,7 @@ future export capabilities.
    - inspect detailed `Video Info` metadata
    - use temporary Voice placeholder, live speech fill, and current live voice capture workflow
 4. Monetization summary:
-   - free app with placeholder ad surfaces in the current build
+   - free app with a real AdMob top banner and placeholder export-gate ad surfaces in the current build
    - `Remove Ads` is the first non-consumable purchase
    - future Apple Speech auto-caption beta is planned as a separate `Pro` feature
 5. Privacy summary:

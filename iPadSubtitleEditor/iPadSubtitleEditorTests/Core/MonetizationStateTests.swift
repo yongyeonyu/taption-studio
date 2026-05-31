@@ -131,6 +131,7 @@ struct MonetizationStateTests {
     }
 
     @Test func homeBannerPresentationShowsPersistentTopBannerForFreeAndRemoveAds() {
+        let configuration = AdMobRuntimeConfiguration.current()
         let freePresentation = HomeBannerAdPresentation.presentation(for: .free)
         let removeAdsPresentation = HomeBannerAdPresentation.presentation(for: .removeAdsActive)
 
@@ -138,15 +139,19 @@ struct MonetizationStateTests {
         #expect(freePresentation.placement == .homeBanner)
         #expect(freePresentation.purchaseState == "free")
         #expect(freePresentation.format == .banner)
-        #expect(freePresentation.adUnitID == "test.home_banner.banner")
-        #expect(freePresentation.accessibilityValue.contains("test.home_banner.banner"))
+        #expect(freePresentation.provider == .admob)
+        #expect(freePresentation.isTestUnit == configuration.usesSampleHomeBannerAdUnitID)
+        #expect(freePresentation.adUnitID == configuration.homeBannerAdUnitID)
+        #expect(freePresentation.accessibilityValue.contains(configuration.homeBannerAdUnitID))
 
         #expect(removeAdsPresentation.isVisible == true)
         #expect(removeAdsPresentation.placement == .homeBanner)
         #expect(removeAdsPresentation.purchaseState == "remove_ads")
         #expect(removeAdsPresentation.format == .banner)
-        #expect(removeAdsPresentation.adUnitID == "test.home_banner.banner")
-        #expect(removeAdsPresentation.accessibilityValue.contains("test.home_banner.banner"))
+        #expect(removeAdsPresentation.provider == .admob)
+        #expect(removeAdsPresentation.isTestUnit == configuration.usesSampleHomeBannerAdUnitID)
+        #expect(removeAdsPresentation.adUnitID == configuration.homeBannerAdUnitID)
+        #expect(removeAdsPresentation.accessibilityValue.contains(configuration.homeBannerAdUnitID))
     }
 
     @Test func exportAdGatePresentationShowsSaveSummaryForFreeAndRemoveAds() throws {

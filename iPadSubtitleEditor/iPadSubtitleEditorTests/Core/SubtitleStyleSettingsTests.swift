@@ -24,6 +24,12 @@ struct SubtitleStyleSettingsTests {
         #expect(style.backgroundCornerRadius == 10)
         #expect(style.backgroundMargin == 10)
         #expect(style.backgroundWidth == 0)
+        #expect(style.speakerS1Prefix == "")
+        #expect(style.speakerS2Prefix == "")
+        #expect(style.speakerS3Prefix == "")
+        #expect(style.speakerS1Image == "")
+        #expect(style.speakerS2Image == "")
+        #expect(style.speakerS3Image == "")
     }
 
     @Test func normalizedClampsTouchPanelValuesAndColors() {
@@ -46,7 +52,13 @@ struct SubtitleStyleSettingsTests {
             backgroundOpacityPercent: 200,
             backgroundCornerRadius: 200,
             backgroundMargin: -2,
-            backgroundWidth: 999
+            backgroundWidth: 999,
+            speakerS1Prefix: "  [S1]  ",
+            speakerS2Prefix: "  [S2]  ",
+            speakerS3Prefix: "  [S3]  ",
+            speakerS1Image: "  person.fill  ",
+            speakerS2Image: "  mic.fill  ",
+            speakerS3Image: "  star.fill  "
         ).normalized
 
         #expect(style.fontFamily == "Apple SD Gothic Neo")
@@ -65,6 +77,12 @@ struct SubtitleStyleSettingsTests {
         #expect(style.backgroundCornerRadius == 80)
         #expect(style.backgroundMargin == 0)
         #expect(style.backgroundWidth == 320)
+        #expect(style.speakerS1Prefix == "[S1]")
+        #expect(style.speakerS2Prefix == "[S2]")
+        #expect(style.speakerS3Prefix == "[S3]")
+        #expect(style.speakerS1Image == "person.fill")
+        #expect(style.speakerS2Image == "mic.fill")
+        #expect(style.speakerS3Image == "star.fill")
     }
 
     @Test func fontCatalogKeepsDesktopDefaultAndFallsBackForUnknownFonts() {

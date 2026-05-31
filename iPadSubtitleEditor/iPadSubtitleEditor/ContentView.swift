@@ -5,6 +5,7 @@ import UniformTypeIdentifiers
 
 struct ContentView: View {
     @StateObject private var model: ContentViewModel
+    @StateObject private var adConsentManager = AdMobConsentManager.shared
     @State private var isHelpPresented = false
     @State private var didForceHelpPresentation = false
     @State private var isPhotoVideoPickerPresented = false
@@ -187,7 +188,15 @@ struct ContentView: View {
                 waveformCache: model.waveformCache,
                 waveformLoadState: model.waveformLoadState,
                 subtitleStyleSettings: model.subtitleStyleSettings,
+                isPremiumActive: model.monetizationState.removesAds,
+                onPurchasePremium: {
+                    model.purchaseRemoveAdsEntitlement()
+                },
+                onRestorePremium: {
+                    model.restoreRemoveAdsEntitlement()
+                },
                 editorInterfaceSettings: model.editorInterfaceSettings,
+                isAdPrivacyOptionsRequired: adConsentManager.isPrivacyOptionsRequired,
                 isVideoLoaded: model.isVideoLoaded,
                 isPlaying: model.isPlaying,
                 isSelectedSubtitleLoopPlaybackActive: model.isSelectedSubtitleLoopPlaybackActive,
@@ -242,6 +251,9 @@ struct ContentView: View {
                 onApplyEditorInterfaceSettings: { settings in
                     model.applyEditorInterfaceSettings(settings)
                 },
+                onOpenAdPrivacyOptions: {
+                    adConsentManager.presentPrivacyOptionsForm()
+                },
                 onHelp: { presentHelp() },
                 onExit: { model.handleExitRequest() }
             )
@@ -289,6 +301,7 @@ struct ContentView: View {
             }
             .onAppear {
                 model.onAppear()
+                adConsentManager.refreshConsentStatusIfNeeded()
                 presentForcedHelpIfNeeded()
             }
             .onChange(of: scenePhase) { _, nextPhase in

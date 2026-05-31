@@ -1560,6 +1560,7 @@ private struct KeyboardAccessibilitySentinel: View {
 struct BorderPanel<Content: View>: View {
     let title: String
     var showsTitle = true
+    var drawsBorder = true
     @ViewBuilder var content: Content
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
 
@@ -1583,7 +1584,13 @@ struct BorderPanel<Content: View>: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .background(chromeStyle.panelBackground)
         }
-        .overlay(Rectangle().stroke(chromeStyle.border, lineWidth: 1))
+        .overlay(
+            Group {
+                if drawsBorder {
+                    Rectangle().stroke(chromeStyle.border, lineWidth: 1)
+                }
+            }
+        )
     }
 }
 

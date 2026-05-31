@@ -324,7 +324,7 @@ struct HelpContentTests {
         #expect(text.contains("StoreKit transaction updates"))
         #expect(text.contains("Restore Purchases"))
         #expect(text.contains("Local StoreKit Testing"))
-        #expect(text.contains("placeholder ad adapter"))
+        #expect(text.contains("Home Top Banner ad unit"))
         #expect(text.contains("Apple Speech auto-caption beta"))
         #expect(text.contains("separate Pro feature"))
         #expect(text.contains("not included in Remove Ads"))

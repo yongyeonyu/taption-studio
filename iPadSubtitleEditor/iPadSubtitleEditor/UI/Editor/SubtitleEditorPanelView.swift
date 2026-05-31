@@ -32,7 +32,7 @@ struct SubtitleEditorPanelView: View {
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
 
     var body: some View {
-        BorderPanel(title: AppUIStrings.subtitleEditorPanelTitle, showsTitle: false) {
+        BorderPanel(title: AppUIStrings.subtitleEditorPanelTitle, showsTitle: false, drawsBorder: false) {
             VStack(spacing: 0) {
                 Group {
                     if subtitles.isEmpty {
@@ -159,6 +159,7 @@ struct SubtitleEditorPanelView: View {
                                             ),
                                             viewportHeight: geometry.size.height,
                                             contentOffsetY: scrollOffsetY,
+                                            scrollDriver: scrollDriver,
                                             onScrollRequest: { targetOffsetY in
                                                 scrollToContentOffset(targetOffsetY, proxy: proxy)
                                             }
@@ -455,37 +456,32 @@ private struct SubtitleEditorRowView: View {
     }
 
     private var subtitleRow: some View {
-        HStack(alignment: .center, spacing: 10) {
-            HStack(alignment: .center, spacing: 2.5) {
-                Button {
-                    onSelectRow(segment.id)
-                    onRequestTimeTagEdit(segment)
-                } label: {
-                    HStack(alignment: .center, spacing: 2.5) {
-                        Text(startTimeTagText)
-                            .font(.system(size: timeTagFontSize, weight: .semibold, design: .monospaced))
-                            .monospacedDigit()
-                            .foregroundStyle(timeTagColor)
-                            .frame(width: SubtitleEditorPanelLayoutMetrics.timeTagColumnWidth, alignment: .leading)
-                            .padding(.leading, 2)
+        HStack(alignment: .center, spacing: 8) {
+            Button {
+                onSelectRow(segment.id)
+                onRequestTimeTagEdit(segment)
+            } label: {
+                HStack(alignment: .center, spacing: 8) {
+                    Text(startTimeTagText)
+                        .font(.system(size: timeTagFontSize, weight: .semibold, design: .monospaced))
+                        .monospacedDigit()
+                        .foregroundStyle(timeTagColor)
+                        .padding(.leading, 2)
 
-                        Text(endTimeTagText)
-                            .font(.system(size: timeTagFontSize, weight: .semibold, design: .monospaced))
-                            .monospacedDigit()
-                            .foregroundStyle(timeTagColor)
-                            .frame(width: SubtitleEditorPanelLayoutMetrics.timeTagColumnWidth, alignment: .leading)
-                    }
-                    .contentShape(Rectangle())
+                    Text(endTimeTagText)
+                        .font(.system(size: timeTagFontSize, weight: .semibold, design: .monospaced))
+                        .monospacedDigit()
+                        .foregroundStyle(timeTagColor)
                 }
-                .buttonStyle(.plain)
-                .accessibilityLabel(AppUIStrings.selectSubtitleRowTitle)
-                .accessibilityIdentifier("button.subtitle_segment_select.\(segment.index)")
-
-                Text("•")
-                    .font(.system(size: 18, weight: .semibold, design: .monospaced))
-                    .foregroundStyle(rowPrimaryColor)
-                    .frame(width: 18)
+                .contentShape(Rectangle())
             }
+            .buttonStyle(.plain)
+            .accessibilityLabel(AppUIStrings.selectSubtitleRowTitle)
+            .accessibilityIdentifier("button.subtitle_segment_select.\(segment.index)")
+
+            Text("•")
+                .font(.system(size: 18, weight: .semibold, design: .monospaced))
+                .foregroundStyle(rowPrimaryColor)
 
             SpeakerChipView(
                 speaker: segment.speaker,
@@ -587,8 +583,8 @@ private struct SubtitleEditorRowView: View {
     }
 
     private var silenceRow: some View {
-        HStack(alignment: .center, spacing: 10) {
-            HStack(alignment: .center, spacing: 2.5) {
+        HStack(alignment: .center, spacing: 8) {
+            HStack(alignment: .center, spacing: 8) {
                 Button {
                     onSelectRow(segment.id)
                     onRequestTimeTagEdit(segment)
@@ -597,7 +593,6 @@ private struct SubtitleEditorRowView: View {
                         .font(.system(size: timeTagFontSize, weight: .semibold, design: .monospaced))
                         .monospacedDigit()
                         .foregroundStyle(timeTagColor)
-                        .frame(width: SubtitleEditorPanelLayoutMetrics.timeTagColumnWidth, alignment: .leading)
                         .padding(.leading, 2)
                 }
                 .buttonStyle(.plain)
@@ -612,7 +607,6 @@ private struct SubtitleEditorRowView: View {
                         .font(.system(size: timeTagFontSize, weight: .semibold, design: .monospaced))
                         .monospacedDigit()
                         .foregroundStyle(timeTagColor)
-                        .frame(width: SubtitleEditorPanelLayoutMetrics.timeTagColumnWidth, alignment: .leading)
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel(AppUIStrings.selectSubtitleRowTitle)
@@ -812,11 +806,13 @@ private struct SubtitleEditorScrollbarView: UIViewRepresentable {
     let contentHeight: CGFloat
     let viewportHeight: CGFloat
     let contentOffsetY: CGFloat
+    let scrollDriver: SubtitleEditorScrollDriver
     let onScrollRequest: (CGFloat) -> Void
 
     func makeUIView(context: Context) -> ScrollbarTouchView {
         let view = ScrollbarTouchView()
         view.onScrollRequest = onScrollRequest
+        view.scrollDriver = scrollDriver
         return view
     }
 
@@ -825,6 +821,7 @@ private struct SubtitleEditorScrollbarView: UIViewRepresentable {
         uiView.viewportHeight = viewportHeight
         uiView.contentOffsetY = contentOffsetY
         uiView.onScrollRequest = onScrollRequest
+        uiView.scrollDriver = scrollDriver
         uiView.updateScrollbarAppearance()
     }
 
@@ -833,6 +830,15 @@ private struct SubtitleEditorScrollbarView: UIViewRepresentable {
         var viewportHeight: CGFloat = 0
         var contentOffsetY: CGFloat = 0
         var onScrollRequest: ((CGFloat) -> Void)?
+        var scrollDriver: SubtitleEditorScrollDriver? {
+            didSet {
+                scrollDriver?.onScrollOffsetChangedForScrollbar = { [weak self] offsetY in
+                    guard let self else { return }
+                    self.contentOffsetY = offsetY
+                    self.updateScrollbarAppearance()
+                }
+            }
+        }
 
         private let trackView = UIView()
         private let thumbView = UIView()
@@ -982,6 +988,7 @@ private final class SubtitleEditorScrollDriver {
     weak var scrollView: UIScrollView?
     private var contentOffsetObservation: NSKeyValueObservation?
     private var onScrollOffsetChanged: ((CGFloat) -> Void)?
+    var onScrollOffsetChangedForScrollbar: ((CGFloat) -> Void)?
 
     deinit {
         contentOffsetObservation?.invalidate()
@@ -1025,6 +1032,7 @@ private final class SubtitleEditorScrollDriver {
     private func notifyScrollOffset(_ offsetY: CGFloat) {
         let notify: () -> Void = { [weak self] in
             self?.onScrollOffsetChanged?(offsetY)
+            self?.onScrollOffsetChangedForScrollbar?(offsetY)
         }
         if Thread.isMainThread {
             notify()
