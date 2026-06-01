@@ -25,12 +25,17 @@ struct SubtitleStyleSettingsTests {
         #expect(style.backgroundCornerRadius == 10)
         #expect(style.backgroundMargin == 10)
         #expect(style.backgroundWidth == 0)
+        #expect(style.backgroundWidthMode == .manual)
+        #expect(style.backgroundFitPreset == .fit50)
         #expect(style.speakerS1Prefix == "")
         #expect(style.speakerS2Prefix == "")
         #expect(style.speakerS3Prefix == "")
         #expect(style.speakerS1Image == "")
         #expect(style.speakerS2Image == "")
         #expect(style.speakerS3Image == "")
+        #expect(style.speakerS1AvatarShowsBorder == true)
+        #expect(style.speakerS2AvatarShowsBorder == true)
+        #expect(style.speakerS3AvatarShowsBorder == true)
         #expect(style.speakerS1AvatarCropMode == .circle)
         #expect(style.speakerS2AvatarCropMode == .circle)
         #expect(style.speakerS3AvatarCropMode == .circle)
@@ -57,12 +62,17 @@ struct SubtitleStyleSettingsTests {
             backgroundCornerRadius: 200,
             backgroundMargin: -2,
             backgroundWidth: 999,
+            backgroundWidthMode: .fit,
+            backgroundFitPreset: .fit60,
             speakerS1Prefix: "  [S1]  ",
             speakerS2Prefix: "  [S2]  ",
             speakerS3Prefix: "  [S3]  ",
             speakerS1Image: "  person.fill  ",
             speakerS2Image: "  mic.fill  ",
             speakerS3Image: "  star.fill  ",
+            speakerS1AvatarShowsBorder: false,
+            speakerS2AvatarShowsBorder: true,
+            speakerS3AvatarShowsBorder: false,
             speakerS1AvatarCropMode: .original,
             speakerS2AvatarCropMode: .circle,
             speakerS3AvatarCropMode: .original
@@ -84,12 +94,17 @@ struct SubtitleStyleSettingsTests {
         #expect(style.backgroundCornerRadius == 80)
         #expect(style.backgroundMargin == 0)
         #expect(style.backgroundWidth == 320)
+        #expect(style.backgroundWidthMode == .fit)
+        #expect(style.backgroundFitPreset == .fit60)
         #expect(style.speakerS1Prefix == "[S1]")
         #expect(style.speakerS2Prefix == "[S2]")
         #expect(style.speakerS3Prefix == "[S3]")
         #expect(style.speakerS1Image == "person.fill")
         #expect(style.speakerS2Image == "mic.fill")
         #expect(style.speakerS3Image == "star.fill")
+        #expect(style.speakerS1AvatarShowsBorder == false)
+        #expect(style.speakerS2AvatarShowsBorder == true)
+        #expect(style.speakerS3AvatarShowsBorder == false)
         #expect(style.speakerS1AvatarCropMode == .original)
         #expect(style.speakerS2AvatarCropMode == .circle)
         #expect(style.speakerS3AvatarCropMode == .original)
@@ -123,12 +138,17 @@ struct SubtitleStyleSettingsTests {
             backgroundCornerRadius: 14,
             backgroundMargin: 11,
             backgroundWidth: 120,
+            backgroundWidthMode: .fit,
+            backgroundFitPreset: .fit60,
             speakerS1Prefix: "[A]",
             speakerS2Prefix: "[B]",
             speakerS3Prefix: "[C]",
             speakerS1Image: SpeakerAvatarCatalog.assetToken(for: "speaker-a"),
             speakerS2Image: "mic.fill",
             speakerS3Image: "person.fill",
+            speakerS1AvatarShowsBorder: false,
+            speakerS2AvatarShowsBorder: true,
+            speakerS3AvatarShowsBorder: false,
             speakerS1AvatarCropMode: .original,
             speakerS2AvatarCropMode: .circle,
             speakerS3AvatarCropMode: .original

@@ -647,7 +647,8 @@ private struct SubtitleEditorRowView: View {
                             token: avatarToken,
                             accentColor: speakerColor(for: line.speakerID),
                             size: 16,
-                            cropMode: line.avatarCropMode ?? .circle
+                            cropMode: line.avatarCropMode ?? .circle,
+                            showsBorder: line.avatarShowsBorder ?? true
                         )
                     }
                     if let prefixText = line.prefixText, !prefixText.isEmpty {
@@ -769,15 +770,21 @@ private struct SubtitleEditorRowView: View {
     }
 
     private var overlapAccent: Color {
-        Color(red: 1.0, green: 0.27, blue: 0.23)
+        editorInterfaceSettings.whiteModeEnabled
+            ? editorInterfaceSettings.palette.accentAlert
+            : Color(red: 1.0, green: 0.27, blue: 0.23)
     }
 
     private var unsavedTimingAccent: Color {
-        Color(red: 1.0, green: 0.10, blue: 0.78)
+        editorInterfaceSettings.whiteModeEnabled
+            ? editorInterfaceSettings.palette.accentSecondary
+            : Color(red: 1.0, green: 0.10, blue: 0.78)
     }
 
     private var unsavedTextAccent: Color {
-        Color(red: 1.0, green: 0.93, blue: 0.0)
+        editorInterfaceSettings.whiteModeEnabled
+            ? editorInterfaceSettings.palette.accentWarning
+            : Color(red: 1.0, green: 0.93, blue: 0.0)
     }
 
     private var selectionChromeRole: SubtitleEditorRowSelectionChromeRole {

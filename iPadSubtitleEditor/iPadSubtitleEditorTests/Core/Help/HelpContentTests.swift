@@ -158,6 +158,16 @@ struct HelpContentTests {
         #expect(text.contains("AVPlayerLayer"))
     }
 
+    @Test func exportHelpMentionsHardwareEncodingAndNonLosslessBurnedRender() async throws {
+        let text = topicText("export")
+
+        #expect(text.contains("AVFoundation and VideoToolbox"))
+        #expect(text.contains("resolution, frame rate, and orientation"))
+        #expect(text.contains("codec family"))
+        #expect(text.contains("bitrate and color metadata"))
+        #expect(text.contains("mathematically lossless"))
+    }
+
     @Test func timelineHelpMentionsDesktopEditingToolsAndFrameRules() async throws {
         let text = topicText("timeline")
 
@@ -308,7 +318,8 @@ struct HelpContentTests {
         #expect(text.contains("live rounded corners"))
         #expect(text.contains("fixed size across Text, Effect, and Background"))
         #expect(text.contains("Tap outside the caption popup"))
-        #expect(text.contains("Background Width on Auto"))
+        #expect(text.contains("Background Width on Manual 0"))
+        #expect(text.contains("Fit 50 or Fit 60"))
         #expect(text.contains("Apple SD Gothic Neo, 42px"))
         #expect(text.contains("touch-friendly buttons and swatches"))
         #expect(text.contains("Settings changes trackpad direction"))

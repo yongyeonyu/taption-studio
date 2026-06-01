@@ -23,6 +23,11 @@ enum SpeakerPresentation {
 
     nonisolated static let directAssignmentSlots: [SpeakerSlot] = Array(slots.prefix(3))
     nonisolated static let noneLabel = "None"
+    nonisolated static let srtColorMapByHex: [String: String] = Dictionary(
+        uniqueKeysWithValues: slots.map { slot in
+            (SRTSpeakerColorCodec.normalizedColorHex(slot.colorHex), slot.id)
+        }
+    )
 
     nonisolated static func slot(for rawSpeaker: String?) -> SpeakerSlot {
         let speakerID = normalizedID(rawSpeaker) ?? slots[0].id
@@ -71,6 +76,16 @@ enum SpeakerPresentation {
         guard let rawSpeaker else { return nil }
         let trimmed = rawSpeaker.trimmingCharacters(in: .whitespacesAndNewlines)
         return trimmed.isEmpty ? nil : trimmed
+    }
+
+    nonisolated static func speakerID(forColorHex rawValue: String?) -> String? {
+        let normalized = SRTSpeakerColorCodec.normalizedColorHex(rawValue)
+        guard !normalized.isEmpty else { return nil }
+        return srtColorMapByHex[normalized]
+    }
+
+    nonisolated static func colorHex(for rawSpeaker: String?) -> String? {
+        slotIfKnown(for: rawSpeaker)?.colorHex
     }
 
     nonisolated static func normalizedLineAssignments(_ assignments: [String?]) -> [String?] {

@@ -7,9 +7,24 @@ import UIKit
 struct SpeakerAvatarLibraryStoreTests {
     @Test func snapshotDefaultsSeedFavoriteBuiltIns() {
         let snapshot = SpeakerAvatarLibrarySnapshot()
+        let avatarsByCategory = Dictionary(grouping: SpeakerAvatarCatalog.builtInAvatars, by: \.category)
 
         #expect(snapshot.normalized.favoriteTokens.count >= 4)
         #expect(snapshot.normalized.favoriteTokens.allSatisfy { SpeakerAvatarCatalog.isBuiltInToken($0) })
+        #expect(SpeakerAvatarCatalog.builtInAvatars.count == 40)
+        #expect(SpeakerAvatarCatalog.builtInAvatars(in: .male).count == 10)
+        #expect(SpeakerAvatarCatalog.builtInAvatars(in: .female).count == 10)
+        #expect(SpeakerAvatarCatalog.builtInAvatars(in: .character).count == 10)
+        #expect(SpeakerAvatarCatalog.builtInAvatars(in: .animal).count == 10)
+        #expect(avatarsByCategory.values.allSatisfy { avatars in
+            avatars.filter { $0.renderStyle == .pixel }.count == 2
+        })
+        #expect(avatarsByCategory.values.allSatisfy { avatars in
+            avatars.filter { $0.aspectRatio == 1.0 }.count == 5
+        })
+        #expect(avatarsByCategory.values.allSatisfy { avatars in
+            avatars.filter { $0.aspectRatio == 2.0 }.count == 5
+        })
     }
 
     @Test func importAndPersistSnapshotRoundTripsImportedAsset() throws {

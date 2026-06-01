@@ -50,6 +50,7 @@ struct ContentView: View {
                 srtExportAdGatePresentation: model.srtExportAdGatePresentation,
                 subtitleAutosaveRecoveryPrompt: model.subtitleAutosaveRecoveryPrompt,
                 subtitleImportRepairPrompt: model.subtitleImportRepairPrompt,
+                subtitleSpeakerSavePrompt: model.subtitleSpeakerSavePrompt,
                 voiceInputSpeechSessionState: model.voiceInputSpeechSessionState,
                 voiceInputLiveVADSessionState: model.voiceInputLiveVADSessionState,
                 voiceScriptState: model.voiceScriptState,
@@ -218,7 +219,12 @@ struct ContentView: View {
                 isSelectedSubtitleLoopPlaybackActive: model.isSelectedSubtitleLoopPlaybackActive,
                 activeSubtitleText: model.activeSubtitleText,
                 onOpenFiles: { model.presentFilePicker() },
-                onOpenVideo: { isPhotoVideoPickerPresented = true },
+                onOpenVideo: {
+                    Task { @MainActor in
+                        guard await model.preparePhotoLibraryVideoImport() else { return }
+                        isPhotoVideoPickerPresented = true
+                    }
+                },
                 onOpenRecentProject: { entry in
                     model.openRecentProject(entry)
                 },
@@ -249,6 +255,12 @@ struct ContentView: View {
                 onContinueSRTExportAdGate: { model.continueSRTExportAfterAdGate() },
                 onContinueSRTSaveAsAdGate: { model.continueSRTSaveAsAfterAdGate() },
                 onCancelSRTExportAdGate: { model.cancelSRTExportAdGate() },
+                onConfirmSpeakerTaggedSRTSave: { useSpeakerColors in
+                    model.confirmSpeakerTaggedSRTSave(useSpeakerColors: useSpeakerColors)
+                },
+                onCancelSpeakerTaggedSRTSave: {
+                    model.cancelSpeakerTaggedSRTSavePrompt()
+                },
                 onRestoreSubtitleAutosaveRecovery: {
                     model.restoreSubtitleAutosaveRecovery()
                 },
@@ -276,6 +288,13 @@ struct ContentView: View {
                 },
                 onApplyEditorInterfaceSettings: { settings in
                     model.applyEditorInterfaceSettings(settings)
+                },
+                temporaryWorkspaceUsage: model.temporaryWorkspaceUsage,
+                onRefreshTemporaryWorkspaceUsage: {
+                    model.refreshTemporaryWorkspaceUsage()
+                },
+                onClearTemporaryWorkspace: {
+                    model.clearTemporaryWorkspace()
                 },
                 onOpenAdPrivacyOptions: {
                     adConsentManager.presentPrivacyOptionsForm()

@@ -107,7 +107,7 @@ struct SubtitleGlobalCanvasView: View {
         let isWhiteMode = editorInterfaceSettings.whiteModeEnabled
         let canvasBgColor = isWhiteMode ? Color(red: 0.972, green: 0.976, blue: 0.982) : Color(red: 0.005, green: 0.006, blue: 0.008)
         let markerBgColor = isWhiteMode ? Color.black.opacity(0.03) : Color.white.opacity(0.025)
-        let silenceBgColor = isWhiteMode ? Color.purple.opacity(0.06) : Color.purple.opacity(0.13)
+        let silenceBgColor = isWhiteMode ? palette.accentSecondary.opacity(0.08) : Color.purple.opacity(0.13)
         let subtitleBgColor = palette.accentPrimarySoftFill
         let strokeColor = isWhiteMode ? Color.black.opacity(0.13) : Color.white.opacity(0.13)
         let outerStrokeColor = isWhiteMode ? Color.black.opacity(0.18) : Color.white.opacity(0.18)
@@ -119,7 +119,13 @@ struct SubtitleGlobalCanvasView: View {
 
         drawDivider(y: laneTop - 1, in: rect, strokeColor: strokeColor, context: context)
         drawDivider(y: subtitleRect.minY - 1, in: rect, strokeColor: strokeColor, context: context)
-        drawSegments(snapshot.silenceSegments, laneRect: silenceRect, fill: Color.purple.opacity(isWhiteMode ? 0.28 : 0.36), stroke: Color.purple.opacity(isWhiteMode ? 0.52 : 0.62), context: context)
+        drawSegments(
+            snapshot.silenceSegments,
+            laneRect: silenceRect,
+            fill: isWhiteMode ? palette.accentSecondary.opacity(0.28) : Color.purple.opacity(0.36),
+            stroke: isWhiteMode ? palette.accentSecondary.opacity(0.52) : Color.purple.opacity(0.62),
+            context: context
+        )
         drawSegments(
             snapshot.subtitleSegments,
             laneRect: subtitleRect,
@@ -199,11 +205,17 @@ struct SubtitleGlobalCanvasView: View {
     }
 
     private var overlapFill: Color {
-        Color(red: 1.0, green: 0.27, blue: 0.23).opacity(0.48)
+        (editorInterfaceSettings.whiteModeEnabled
+            ? editorInterfaceSettings.palette.accentAlert
+            : Color(red: 1.0, green: 0.27, blue: 0.23))
+        .opacity(0.48)
     }
 
     private var overlapStroke: Color {
-        Color(red: 1.0, green: 0.12, blue: 0.08).opacity(0.98)
+        (editorInterfaceSettings.whiteModeEnabled
+            ? editorInterfaceSettings.palette.accentAlert
+            : Color(red: 1.0, green: 0.12, blue: 0.08))
+        .opacity(0.98)
     }
 
     private func insetViewportRect(_ rect: CGRect, in bounds: CGRect) -> CGRect {
@@ -226,7 +238,12 @@ struct SubtitleGlobalCanvasView: View {
         path.addLine(to: CGPoint(x: playheadX, y: viewportRect.maxY))
         context.stroke(
             path,
-            with: .color(Color(red: 1.0, green: 0.22, blue: 0.18).opacity(0.96)),
+            with: .color(
+                (editorInterfaceSettings.whiteModeEnabled
+                    ? editorInterfaceSettings.palette.accentAlert
+                    : Color(red: 1.0, green: 0.22, blue: 0.18))
+                .opacity(0.96)
+            ),
             lineWidth: 1.5
         )
     }

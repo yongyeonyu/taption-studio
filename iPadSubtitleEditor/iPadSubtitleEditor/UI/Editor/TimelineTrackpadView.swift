@@ -69,6 +69,7 @@ struct TimelineTrackpadView: View {
     let onTouchShouldDismissEditing: () -> Bool
     let onTrackpadFocusFrameChanged: (Int, Bool) -> Void
     let onTrackpadDoubleTap: () -> Void
+    let onTwoFingerSliceTriggered: () -> Void
     let onPlayheadDragFrame: (Int, Bool) -> Void
     let onPlayheadMovementModeChanged: (Bool) -> Void
     let onUserNavigationStarted: () -> Void
@@ -126,6 +127,10 @@ struct TimelineTrackpadView: View {
                     },
                     onDoubleTap: {
                         onTrackpadDoubleTap()
+                    },
+                    onTwoFingerSliceTriggered: {
+                        onUserNavigationStarted()
+                        onTwoFingerSliceTriggered()
                     },
                     onPinchBegan: {
                         beginPinch()
@@ -415,6 +420,7 @@ private struct TimelineTrackpadTouchSurface: UIViewRepresentable {
     let onPanChanged: (CGFloat, CGPoint) -> Void
     let onPanEnded: (CGFloat, CGPoint) -> Void
     let onDoubleTap: () -> Void
+    let onTwoFingerSliceTriggered: () -> Void
     let onPinchBegan: () -> Void
     let onPinchChanged: (CGFloat) -> Void
     let onPinchEnded: (CGFloat) -> Void
@@ -445,6 +451,7 @@ private struct TimelineTrackpadTouchSurface: UIViewRepresentable {
         view.onPanChanged = onPanChanged
         view.onPanEnded = onPanEnded
         view.onDoubleTap = onDoubleTap
+        view.onTwoFingerSliceTriggered = onTwoFingerSliceTriggered
         view.onPinchBegan = onPinchBegan
         view.onPinchChanged = onPinchChanged
         view.onPinchEnded = onPinchEnded
@@ -477,6 +484,7 @@ private final class TimelineTrackpadUIView: UIView {
         case singleFingerPending
         case pan
         case twoFingerPending
+        case twoFingerSlice
         case singleFingerPlayheadDrag
         case pinch
     }
@@ -487,6 +495,7 @@ private final class TimelineTrackpadUIView: UIView {
     var onPanChanged: (CGFloat, CGPoint) -> Void = { _, _ in }
     var onPanEnded: (CGFloat, CGPoint) -> Void = { _, _ in }
     var onDoubleTap: () -> Void = {}
+    var onTwoFingerSliceTriggered: () -> Void = {}
     var onPinchBegan: () -> Void = {}
     var onPinchChanged: (CGFloat) -> Void = { _ in }
     var onPinchEnded: (CGFloat) -> Void = { _ in }
@@ -504,6 +513,7 @@ private final class TimelineTrackpadUIView: UIView {
     private var pinchStartDistance: CGFloat = 1
     private var lastPinchMagnification: CGFloat = 1
     private var twoFingerStartCentroid: CGPoint = .zero
+    private var twoFingerLatestCentroid: CGPoint = .zero
     private var singleFingerStartTimestamp: CFTimeInterval = 0
     private var singleFingerPlayheadHoldWorkItem: DispatchWorkItem?
     private var lastPlayheadDragLocation: CGPoint = .zero
@@ -628,8 +638,16 @@ private final class TimelineTrackpadUIView: UIView {
         resetStartPoints()
         pinchStartDistance = max(1, currentTouchDistance())
         twoFingerStartCentroid = currentTouchCentroid()
+        twoFingerLatestCentroid = twoFingerStartCentroid
         lastPinchMagnification = 1
         didEmitPlayheadDragChange = false
+    }
+
+    private func beginTwoFingerSliceFromPending() {
+        guard mode == .twoFingerPending else { return }
+        finishCurrentMode()
+        mode = .twoFingerSlice
+        setPlayheadMovementModeActive(false)
     }
 
     private func beginPinchFromPending() {
@@ -707,7 +725,7 @@ private final class TimelineTrackpadUIView: UIView {
             case .playheadDrag:
                 beginPlayheadDragFromSingleFingerPending(at: point, emitCurrentLocation: false)
             }
-        case .twoFingerPending, .pinch, .none:
+        case .twoFingerPending, .twoFingerSlice, .pinch, .none:
             ensureSingleFingerPendingMode()
             handleSingleFingerMove()
         }
@@ -719,16 +737,21 @@ private final class TimelineTrackpadUIView: UIView {
             let magnification = currentPinchMagnification()
             lastPinchMagnification = magnification
             onPinchChanged(magnification)
+        case .twoFingerSlice:
+            twoFingerLatestCentroid = currentTouchCentroid()
         case .twoFingerPending:
+            twoFingerLatestCentroid = currentTouchCentroid()
             let decision = TimelineTrackpadGesturePolicy.twoFingerDecision(
                 startCentroid: twoFingerStartCentroid,
-                currentCentroid: currentTouchCentroid(),
+                currentCentroid: twoFingerLatestCentroid,
                 startDistance: pinchStartDistance,
                 currentDistance: currentTouchDistance()
             )
             switch decision {
             case .pending:
                 break
+            case .slice:
+                beginTwoFingerSliceFromPending()
             case .pinch:
                 beginPinchFromPending()
             }
@@ -884,6 +907,20 @@ private final class TimelineTrackpadUIView: UIView {
             setPlayheadMovementModeActive(false)
         case .pinch:
             onPinchEnded(lastPinchMagnification)
+            setPlayheadMovementModeActive(false)
+        case .twoFingerSlice:
+            let translation = CGSize(
+                width: twoFingerLatestCentroid.x - twoFingerStartCentroid.x,
+                height: twoFingerLatestCentroid.y - twoFingerStartCentroid.y
+            )
+            if SubtitleSegmentSliceGesture.isCommittedPlayheadSlice(
+                translation: translation,
+                startY: twoFingerStartCentroid.y,
+                currentY: twoFingerLatestCentroid.y,
+                segmentTopY: twoFingerStartCentroid.y
+            ) {
+                onTwoFingerSliceTriggered()
+            }
             setPlayheadMovementModeActive(false)
         case .singleFingerPending:
             cancelSingleFingerPlayheadHoldLock()

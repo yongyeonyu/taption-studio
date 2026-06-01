@@ -9,16 +9,28 @@ private struct VoiceInputLocaleOption: Identifiable, Hashable {
     let label: String
 }
 
+private struct SettingsInfoPopupContent: Identifiable, Equatable {
+    let id: String
+    let title: String
+    let detail: String
+}
+
 struct EditorSettingsPopupView: View {
     let settings: EditorInterfaceSettings
+    let isPremiumActive: Bool
     let showsAdPrivacyOptions: Bool
+    let temporaryWorkspaceUsage: TaptionTemporaryWorkspaceUsage
     let onChange: (EditorInterfaceSettings) -> Void
+    let onRequestPremiumFeature: (PremiumFeature) -> Void
+    let onRefreshTemporaryWorkspaceUsage: () -> Void
+    let onClearTemporaryWorkspace: () -> Void
     let onOpenAdPrivacyOptions: () -> Void
     let onDismiss: () -> Void
 
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
     @Environment(\.appUILocalization) private var appUILocalization
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+    @State private var activeInfoPopup: SettingsInfoPopupContent?
 
     var body: some View {
         let chromeStyle = editorInterfaceSettings.palette
@@ -34,6 +46,7 @@ struct EditorSettingsPopupView: View {
                 if horizontalSizeClass == .compact {
                     VStack(alignment: .leading, spacing: 12) {
                         trackpadDirectionToggle
+                        trackpadToolColumnSideRow
                         whiteModeToggle
                         textSizeRow
                         diamondHandlePositionRow
@@ -43,6 +56,8 @@ struct EditorSettingsPopupView: View {
                         recordingQualityRow
                         recordingFormatRow
                         videoExportFormatRow
+                        subtitleSaveFormatRow
+                        temporaryStorageRow
                         voiceInputLocaleRow
                         if showsAdPrivacyOptions {
                             adPrivacyOptionsRow
@@ -52,6 +67,7 @@ struct EditorSettingsPopupView: View {
                     HStack(alignment: .top, spacing: 20) {
                         VStack(alignment: .leading, spacing: 12) {
                             trackpadDirectionToggle
+                            trackpadToolColumnSideRow
                             whiteModeToggle
                             textSizeRow
                             diamondHandlePositionRow
@@ -65,6 +81,8 @@ struct EditorSettingsPopupView: View {
                             recordingQualityRow
                             recordingFormatRow
                             videoExportFormatRow
+                            subtitleSaveFormatRow
+                            temporaryStorageRow
                             voiceInputLocaleRow
                             if showsAdPrivacyOptions {
                                 adPrivacyOptionsRow
@@ -87,9 +105,14 @@ struct EditorSettingsPopupView: View {
             .overlay(RoundedRectangle(cornerRadius: 0).stroke(chromeStyle.popupBorder, lineWidth: 1))
             .shadow(color: chromeStyle.badgeShadow, radius: 22, x: 0, y: 12)
             .padding(.horizontal, 16)
+
+            if let activeInfoPopup {
+                infoPopupOverlay(activeInfoPopup)
+            }
         }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("popup.settings")
+        .onAppear(perform: onRefreshTemporaryWorkspaceUsage)
     }
 
     private var trackpadDirectionToggle: some View {
@@ -114,6 +137,34 @@ struct EditorSettingsPopupView: View {
         }
     }
 
+    private var trackpadToolColumnSideRow: some View {
+        VStack(alignment: .leading, spacing: 9) {
+            settingHeader(
+                title: uiText(AppUIStrings.settingsTrackpadToolColumnSideTitle),
+                detail: uiText(AppUIStrings.settingsTrackpadToolColumnSideDetail)
+            )
+
+            Picker(
+                uiText(AppUIStrings.settingsTrackpadToolColumnSideTitle),
+                selection: Binding(
+                    get: { settings.trackpadToolColumnSide },
+                    set: { onChange(settings.updatingTrackpadToolColumnSide($0)) }
+                )
+            ) {
+                Text(uiText(AppUIStrings.settingsTrackpadToolColumnSideLeftTitle))
+                    .tag(EditorInterfaceSettings.TrackpadToolColumnSide.left)
+                Text(uiText(AppUIStrings.settingsTrackpadToolColumnSideRightTitle))
+                    .tag(EditorInterfaceSettings.TrackpadToolColumnSide.right)
+            }
+            .pickerStyle(.segmented)
+            .accessibilityIdentifier("picker.settings.trackpad_tool_column_side")
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(12)
+        .background(editorInterfaceSettings.palette.panelBackgroundAlt)
+        .overlay(RoundedRectangle(cornerRadius: 0).stroke(editorInterfaceSettings.palette.border, lineWidth: 1))
+    }
+
     private var header: some View {
         HStack {
             Text(uiText(AppUIStrings.settingsPanelTitle))
@@ -125,14 +176,13 @@ struct EditorSettingsPopupView: View {
 
     private var textSizeRow: some View {
         VStack(alignment: .leading, spacing: 9) {
-            Text(uiText(AppUIStrings.settingsTextSizeTitle))
-                .font(.system(size: 14, weight: .bold))
-                .foregroundStyle(editorInterfaceSettings.palette.primaryText)
-
-            Text(uiText(AppUIStrings.settingsTextSizeDetail))
-                .font(.system(size: 12, weight: .medium))
-                .foregroundStyle(editorInterfaceSettings.palette.mutedText)
-                .fixedSize(horizontal: false, vertical: true)
+            settingHeader(
+                title: uiText(AppUIStrings.settingsTextSizeTitle),
+                detail: combinedInfoDetail(
+                    uiText(AppUIStrings.settingsTextSizeDetail),
+                    extraDetail: uiText(AppUIStrings.settingsFooterNote)
+                )
+            )
 
             HStack(spacing: 10) {
                 sizeStepButton(
@@ -161,11 +211,6 @@ struct EditorSettingsPopupView: View {
 
                 Spacer(minLength: 6)
             }
-
-            Text(uiText(AppUIStrings.settingsFooterNote))
-                .font(.system(size: 11, weight: .medium))
-                .foregroundStyle(editorInterfaceSettings.palette.faintText)
-                .fixedSize(horizontal: false, vertical: true)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(12)
@@ -180,20 +225,12 @@ struct EditorSettingsPopupView: View {
         accessibilityID: String,
         action: @escaping () -> Void
     ) -> some View {
-        Button(action: action) {
-            HStack(alignment: .top, spacing: 14) {
-                VStack(alignment: .leading, spacing: 6) {
-                    Text(title)
-                        .font(.system(size: 14, weight: .bold))
-                        .foregroundStyle(editorInterfaceSettings.palette.primaryText)
-                    Text(detail)
-                        .font(.system(size: 12, weight: .medium))
-                        .foregroundStyle(editorInterfaceSettings.palette.mutedText)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
+        HStack(alignment: .center, spacing: 12) {
+            settingHeader(title: title, detail: detail)
 
-                Spacer(minLength: 10)
+            Spacer(minLength: 10)
 
+            Button(action: action) {
                 ZStack {
                     Capsule()
                         .fill(
@@ -212,17 +249,17 @@ struct EditorSettingsPopupView: View {
                         .offset(x: isOn ? 10 : -10)
                 }
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(12)
-            .background(editorInterfaceSettings.palette.panelBackgroundAlt)
-            .overlay(RoundedRectangle(cornerRadius: 0).stroke(editorInterfaceSettings.palette.border, lineWidth: 1))
+            .buttonStyle(.plain)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(title)
+            .accessibilityHint(detail)
+            .accessibilityValue(isOn ? "on" : "off")
+            .accessibilityIdentifier(accessibilityID)
         }
-        .buttonStyle(.plain)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(title)
-        .accessibilityHint(detail)
-        .accessibilityValue(isOn ? "on" : "off")
-        .accessibilityIdentifier(accessibilityID)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(12)
+        .background(editorInterfaceSettings.palette.panelBackgroundAlt)
+        .overlay(RoundedRectangle(cornerRadius: 0).stroke(editorInterfaceSettings.palette.border, lineWidth: 1))
     }
 
     private func sizeStepButton(
@@ -260,14 +297,7 @@ struct EditorSettingsPopupView: View {
         onIncrease: @escaping () -> Void
     ) -> some View {
         VStack(alignment: .leading, spacing: 9) {
-            Text(title)
-                .font(.system(size: 14, weight: .bold))
-                .foregroundStyle(editorInterfaceSettings.palette.primaryText)
-
-            Text(detail)
-                .font(.system(size: 12, weight: .medium))
-                .foregroundStyle(editorInterfaceSettings.palette.mutedText)
-                .fixedSize(horizontal: false, vertical: true)
+            settingHeader(title: title, detail: detail)
 
             HStack(spacing: 10) {
                 sizeStepButton(
@@ -304,14 +334,10 @@ struct EditorSettingsPopupView: View {
 
     private var adPrivacyOptionsRow: some View {
         VStack(alignment: .leading, spacing: 9) {
-            Text(uiText(AppUIStrings.settingsAdPrivacyOptionsTitle))
-                .font(.system(size: 14, weight: .bold))
-                .foregroundStyle(editorInterfaceSettings.palette.primaryText)
-
-            Text(uiText(AppUIStrings.settingsAdPrivacyOptionsDetail))
-                .font(.system(size: 12, weight: .medium))
-                .foregroundStyle(editorInterfaceSettings.palette.mutedText)
-                .fixedSize(horizontal: false, vertical: true)
+            settingHeader(
+                title: uiText(AppUIStrings.settingsAdPrivacyOptionsTitle),
+                detail: uiText(AppUIStrings.settingsAdPrivacyOptionsDetail)
+            )
 
             Button(action: onOpenAdPrivacyOptions) {
                 HStack(spacing: 10) {
@@ -381,14 +407,10 @@ struct EditorSettingsPopupView: View {
 
     private var recordingQualityRow: some View {
         VStack(alignment: .leading, spacing: 9) {
-            Text(uiText(AppUIStrings.settingsRecordingQualityTitle))
-                .font(.system(size: 14, weight: .bold))
-                .foregroundStyle(editorInterfaceSettings.palette.primaryText)
-
-            Text(uiText(AppUIStrings.settingsRecordingQualityDetail))
-                .font(.system(size: 12, weight: .medium))
-                .foregroundStyle(editorInterfaceSettings.palette.mutedText)
-                .fixedSize(horizontal: false, vertical: true)
+            settingHeader(
+                title: uiText(AppUIStrings.settingsRecordingQualityTitle),
+                detail: uiText(AppUIStrings.settingsRecordingQualityDetail)
+            )
 
             Picker(
                 uiText(AppUIStrings.settingsRecordingQualityTitle),
@@ -415,14 +437,10 @@ struct EditorSettingsPopupView: View {
 
     private var diamondHandlePositionRow: some View {
         VStack(alignment: .leading, spacing: 9) {
-            Text(uiText(AppUIStrings.settingsDiamondHandlePositionTitle))
-                .font(.system(size: 14, weight: .bold))
-                .foregroundStyle(editorInterfaceSettings.palette.primaryText)
-
-            Text(uiText(AppUIStrings.settingsDiamondHandlePositionDetail))
-                .font(.system(size: 12, weight: .medium))
-                .foregroundStyle(editorInterfaceSettings.palette.mutedText)
-                .fixedSize(horizontal: false, vertical: true)
+            settingHeader(
+                title: uiText(AppUIStrings.settingsDiamondHandlePositionTitle),
+                detail: uiText(AppUIStrings.settingsDiamondHandlePositionDetail)
+            )
 
             Picker(
                 uiText(AppUIStrings.settingsDiamondHandlePositionTitle),
@@ -449,14 +467,10 @@ struct EditorSettingsPopupView: View {
 
     private var waveformResolutionRow: some View {
         VStack(alignment: .leading, spacing: 9) {
-            Text(uiText(AppUIStrings.settingsWaveformResolutionTitle))
-                .font(.system(size: 14, weight: .bold))
-                .foregroundStyle(editorInterfaceSettings.palette.primaryText)
-
-            Text(uiText(AppUIStrings.settingsWaveformResolutionDetail))
-                .font(.system(size: 12, weight: .medium))
-                .foregroundStyle(editorInterfaceSettings.palette.mutedText)
-                .fixedSize(horizontal: false, vertical: true)
+            settingHeader(
+                title: uiText(AppUIStrings.settingsWaveformResolutionTitle),
+                detail: uiText(AppUIStrings.settingsWaveformResolutionDetail)
+            )
 
             Picker(
                 uiText(AppUIStrings.settingsWaveformResolutionTitle),
@@ -483,14 +497,10 @@ struct EditorSettingsPopupView: View {
 
     private var recordingFormatRow: some View {
         VStack(alignment: .leading, spacing: 9) {
-            Text(uiText(AppUIStrings.settingsRecordingFormatTitle))
-                .font(.system(size: 14, weight: .bold))
-                .foregroundStyle(editorInterfaceSettings.palette.primaryText)
-
-            Text(uiText(AppUIStrings.settingsRecordingFormatDetail))
-                .font(.system(size: 12, weight: .medium))
-                .foregroundStyle(editorInterfaceSettings.palette.mutedText)
-                .fixedSize(horizontal: false, vertical: true)
+            settingHeader(
+                title: uiText(AppUIStrings.settingsRecordingFormatTitle),
+                detail: uiText(AppUIStrings.settingsRecordingFormatDetail)
+            )
 
             Picker(
                 uiText(AppUIStrings.settingsRecordingFormatTitle),
@@ -515,14 +525,10 @@ struct EditorSettingsPopupView: View {
 
     private var videoExportFormatRow: some View {
         VStack(alignment: .leading, spacing: 9) {
-            Text(uiText(AppUIStrings.settingsVideoExportFormatTitle))
-                .font(.system(size: 14, weight: .bold))
-                .foregroundStyle(editorInterfaceSettings.palette.primaryText)
-
-            Text(uiText(AppUIStrings.settingsVideoExportFormatDetail))
-                .font(.system(size: 12, weight: .medium))
-                .foregroundStyle(editorInterfaceSettings.palette.mutedText)
-                .fixedSize(horizontal: false, vertical: true)
+            settingHeader(
+                title: uiText(AppUIStrings.settingsVideoExportFormatTitle),
+                detail: uiText(AppUIStrings.settingsVideoExportFormatDetail)
+            )
 
             Picker(
                 uiText(AppUIStrings.settingsVideoExportFormatTitle),
@@ -538,6 +544,117 @@ struct EditorSettingsPopupView: View {
             }
             .pickerStyle(.segmented)
             .accessibilityIdentifier("picker.settings.video_export_format")
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(12)
+        .background(editorInterfaceSettings.palette.panelBackgroundAlt)
+        .overlay(RoundedRectangle(cornerRadius: 0).stroke(editorInterfaceSettings.palette.border, lineWidth: 1))
+    }
+
+    private var subtitleSaveFormatRow: some View {
+        VStack(alignment: .leading, spacing: 9) {
+            settingHeader(
+                title: uiText(AppUIStrings.settingsSubtitleSaveFormatTitle),
+                detail: uiText(AppUIStrings.settingsSubtitleSaveFormatDetail)
+            )
+
+            if isPremiumActive {
+                Picker(
+                    uiText(AppUIStrings.settingsSubtitleSaveFormatTitle),
+                    selection: Binding(
+                        get: { settings.subtitleSaveFormat },
+                        set: { onChange(settings.updatingSubtitleSaveFormat($0)) }
+                    )
+                ) {
+                    Text(uiText(AppUIStrings.settingsSubtitleSaveFormatPlainTitle))
+                        .tag(EditorInterfaceSettings.SubtitleSaveFormat.plain)
+                    Text(uiText(AppUIStrings.settingsSubtitleSaveFormatSpeakerColorsTitle))
+                        .tag(EditorInterfaceSettings.SubtitleSaveFormat.speakerColorTags)
+                }
+                .pickerStyle(.segmented)
+                .accessibilityIdentifier("picker.settings.subtitle_save_format")
+            } else {
+                Button {
+                    onRequestPremiumFeature(.speakerSettings)
+                } label: {
+                    HStack(spacing: 10) {
+                        Text(uiText(AppUIStrings.settingsSubtitleSaveFormatPremiumLockedTitle))
+                            .font(.system(size: 13, weight: .bold))
+                            .foregroundStyle(editorInterfaceSettings.palette.accentPrimaryStroke)
+
+                        Spacer(minLength: 6)
+
+                        Image(systemName: "crown.fill")
+                            .font(.system(size: 12, weight: .bold))
+                            .foregroundStyle(Color(red: 0.88, green: 0.72, blue: 0.18))
+
+                        Text(
+                            settings.subtitleSaveFormat == .speakerColorTags
+                                ? uiText(AppUIStrings.settingsSubtitleSaveFormatSpeakerColorsTitle)
+                                : uiText(AppUIStrings.settingsSubtitleSaveFormatPlainTitle)
+                        )
+                        .font(.system(size: 12, weight: .bold))
+                        .foregroundStyle(editorInterfaceSettings.palette.mutedText)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, 12)
+                    .frame(height: 40)
+                    .background(editorInterfaceSettings.palette.subtleControlFill)
+                    .overlay(RoundedRectangle(cornerRadius: 0).stroke(editorInterfaceSettings.palette.border, lineWidth: 1))
+                }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("button.settings.subtitle_save_format.locked")
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(12)
+        .background(editorInterfaceSettings.palette.panelBackgroundAlt)
+        .overlay(RoundedRectangle(cornerRadius: 0).stroke(editorInterfaceSettings.palette.border, lineWidth: 1))
+    }
+
+    private var temporaryStorageRow: some View {
+        VStack(alignment: .leading, spacing: 9) {
+            settingHeader(
+                title: uiText(AppUIStrings.settingsTemporaryStorageTitle),
+                detail: uiText(AppUIStrings.settingsTemporaryStorageDetail)
+            )
+
+            HStack(spacing: 10) {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(temporaryStorageUsageDisplayText)
+                        .font(.system(size: 14, weight: .bold, design: .monospaced))
+                        .foregroundStyle(editorInterfaceSettings.palette.primaryText)
+                    Text(temporaryStorageFileCountText)
+                        .font(.system(size: 11, weight: .medium))
+                        .foregroundStyle(editorInterfaceSettings.palette.mutedText)
+                }
+
+                Spacer(minLength: 8)
+
+                Button(action: onRefreshTemporaryWorkspaceUsage) {
+                    Text(uiText(AppUIStrings.settingsTemporaryStorageRefreshTitle))
+                        .font(.system(size: 13, weight: .bold))
+                        .foregroundStyle(editorInterfaceSettings.palette.primaryText)
+                        .padding(.horizontal, 12)
+                        .frame(height: 34)
+                        .background(editorInterfaceSettings.palette.subtleControlFill)
+                        .overlay(RoundedRectangle(cornerRadius: 0).stroke(editorInterfaceSettings.palette.border, lineWidth: 1))
+                }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("button.settings.temporary_storage.refresh")
+
+                Button(action: onClearTemporaryWorkspace) {
+                    Text(uiText(AppUIStrings.clearCacheMenuTitle))
+                        .font(.system(size: 13, weight: .bold))
+                        .foregroundStyle(editorInterfaceSettings.palette.primaryText)
+                        .padding(.horizontal, 12)
+                        .frame(height: 34)
+                        .background(editorInterfaceSettings.palette.subtleControlFill)
+                        .overlay(RoundedRectangle(cornerRadius: 0).stroke(editorInterfaceSettings.palette.border, lineWidth: 1))
+                }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("button.settings.temporary_storage.clear")
+            }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(12)
@@ -596,14 +713,10 @@ struct EditorSettingsPopupView: View {
 
     private var voiceInputLocaleRow: some View {
         VStack(alignment: .leading, spacing: 9) {
-            Text(uiText(AppUIStrings.settingsVoiceInputLanguageTitle))
-                .font(.system(size: 14, weight: .bold))
-                .foregroundStyle(editorInterfaceSettings.palette.primaryText)
-
-            Text(uiText(AppUIStrings.settingsVoiceInputLanguageDetail))
-                .font(.system(size: 12, weight: .medium))
-                .foregroundStyle(editorInterfaceSettings.palette.mutedText)
-                .fixedSize(horizontal: false, vertical: true)
+            settingHeader(
+                title: uiText(AppUIStrings.settingsVoiceInputLanguageTitle),
+                detail: uiText(AppUIStrings.settingsVoiceInputLanguageDetail)
+            )
 
             Picker(
                 uiText(AppUIStrings.settingsVoiceInputLanguageTitle),
@@ -699,6 +812,111 @@ struct EditorSettingsPopupView: View {
 
     private func uiText(_ source: String) -> String {
         appUILocalization.text(source)
+    }
+
+    private var temporaryStorageUsageDisplayText: String {
+        ByteCountFormatter.string(
+            fromByteCount: temporaryWorkspaceUsage.byteCount,
+            countStyle: .file
+        )
+    }
+
+    private var temporaryStorageFileCountText: String {
+        appUILocalization.text(
+            AppUIStrings.settingsTemporaryStorageFilesTemplate,
+            replacements: ["{count}": "\(temporaryWorkspaceUsage.fileCount)"]
+        )
+    }
+
+    private func combinedInfoDetail(_ detail: String, extraDetail: String? = nil) -> String {
+        guard let extraDetail, !extraDetail.isEmpty else { return detail }
+        return "\(detail)\n\n\(extraDetail)"
+    }
+
+    private func settingHeader(title: String, detail: String) -> some View {
+        HStack(alignment: .center, spacing: 8) {
+            Text(title)
+                .font(.system(size: 14, weight: .bold))
+                .foregroundStyle(editorInterfaceSettings.palette.primaryText)
+
+            Button {
+                activeInfoPopup = SettingsInfoPopupContent(
+                    id: title,
+                    title: title,
+                    detail: detail
+                )
+            } label: {
+                Image(systemName: "questionmark.circle")
+                    .font(.system(size: 14, weight: .semibold))
+                    .foregroundStyle(editorInterfaceSettings.palette.mutedText)
+                    .frame(width: 24, height: 24)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("\(title) info")
+            .accessibilityHint(detail)
+            .accessibilityIdentifier("button.settings.info.\(sanitizedAccessibilityID(from: title))")
+
+            Spacer(minLength: 6)
+        }
+    }
+
+    @ViewBuilder
+    private func infoPopupOverlay(_ info: SettingsInfoPopupContent) -> some View {
+        ZStack {
+            editorInterfaceSettings.palette.overlayScrim.opacity(0.75)
+                .ignoresSafeArea()
+                .onTapGesture { activeInfoPopup = nil }
+
+            VStack(alignment: .leading, spacing: 14) {
+                HStack(alignment: .center, spacing: 10) {
+                    Text(info.title)
+                        .font(.system(size: 16, weight: .bold))
+                        .foregroundStyle(editorInterfaceSettings.palette.primaryText)
+                    Spacer()
+                    Button {
+                        activeInfoPopup = nil
+                    } label: {
+                        Text(uiText(AppUIStrings.helpCloseTitle))
+                            .font(.system(size: 13, weight: .bold))
+                            .foregroundStyle(editorInterfaceSettings.palette.primaryText)
+                            .padding(.horizontal, 12)
+                            .frame(height: 32)
+                            .background(editorInterfaceSettings.palette.subtleControlFill)
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 0)
+                                    .stroke(editorInterfaceSettings.palette.border, lineWidth: 1)
+                            )
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityIdentifier("button.settings.info.close")
+                }
+
+                Text(info.detail)
+                    .font(.system(size: 13, weight: .medium))
+                    .foregroundStyle(editorInterfaceSettings.palette.mutedText)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .padding(16)
+            .frame(maxWidth: min(horizontalSizeClass == .compact ? 320 : 420, 420), alignment: .leading)
+            .background(editorInterfaceSettings.palette.popupBackground)
+            .overlay(
+                RoundedRectangle(cornerRadius: 0)
+                    .stroke(editorInterfaceSettings.palette.popupBorder, lineWidth: 1)
+            )
+            .shadow(color: editorInterfaceSettings.palette.badgeShadow, radius: 18, x: 0, y: 8)
+            .padding(.horizontal, 28)
+        }
+        .zIndex(10)
+        .accessibilityIdentifier("popup.settings.info")
+    }
+
+    private func sanitizedAccessibilityID(from title: String) -> String {
+        title
+            .lowercased()
+            .replacingOccurrences(of: " ", with: "_")
+            .replacingOccurrences(of: "/", with: "_")
+            .replacingOccurrences(of: "-", with: "_")
     }
 
     private static func languageCode(for locale: Locale) -> String {

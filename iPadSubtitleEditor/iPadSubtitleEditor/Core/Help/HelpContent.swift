@@ -256,7 +256,7 @@ enum HelpContent {
             ],
             examples: [
                 "Use a cyan text color with a black background when the video is bright.",
-                "Keep Background Width on Auto to wrap only the subtitle text, or raise it to set a wider manual box.",
+                "Keep Background Width on Manual 0 to wrap only the subtitle text, or switch to Fit 50 or Fit 60 for a centered box that follows the video width.",
                 "Reset to Default to return to the Apple SD Gothic Neo, 42px, center-aligned, white-bold subtitle style."
             ],
             notes: [
@@ -295,6 +295,8 @@ enum HelpContent {
                 "Internal free builds show a placeholder save ad after the save choice and before the direct save or document sheet continues.",
                 "When subtitle edits stay unsaved, Taption writes a temporary autosave backup SRT about 30 seconds after the last change, again when the app moves to the background, and offers to restore it the next time the app opens.",
                 "Subtitle-only MP4 or MOV export is available from Caption, and Video with Subtitles export is a Premium action that uses the loaded video resolution.",
+                "Video with Subtitles export uses Apple's AVFoundation and VideoToolbox system encoder path, keeps the loaded video resolution, frame rate, and orientation, and follows the source codec family plus bitrate and color metadata as closely as the selected hardware export preset allows.",
+                "Because subtitles and avatars are burned into the picture, lossy sources still need a new encode pass, so this path aims to stay visually source-faithful instead of being mathematically lossless.",
                 "The large adaptive top banner stays visible; Premium skips short save ads and export-gate ads when the purchase is active, but the save summary still appears.",
                 "Failed or cancelled exports should not advertise a finished output file."
             ]
@@ -369,7 +371,8 @@ enum HelpContent {
                 "The mobile app intentionally changes some desktop mouse behaviors for touch, Apple Pencil, keyboard, and small-screen ergonomics.",
                 "Desktop .aissproj support is staged: the app can load and save the editable final.srt track while preserving STT1/STT2 reference tracks, but full project JSON save compatibility is still a later phase.",
                 "Some App Store monetization features are documented before real store products are connected.",
-                "Current Live VAD capture uses the built-in WebRTC VAD (BSD) detector path and sends the recorded audio to on-device Apple Speech only after you stop the session."
+                "Current Live VAD capture uses the built-in WebRTC VAD (BSD) detector path and sends the recorded audio to on-device Apple Speech only after you stop the session.",
+                "No extra open-source notice is needed for the video player or burned subtitle export path because both use Apple system frameworks; the current third-party notice remains the BSD libfvad/WebRTC VAD detector path."
             ]
         )
     ]

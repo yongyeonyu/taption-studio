@@ -30,8 +30,14 @@ enum SRTExport {
         return numberedFilename(stem: baseStem, index: index, pathExtension: extensionName)
     }
 
-    nonisolated static func contents(for segments: [SubtitleSegment]) -> String {
-        SRTFormatter.format(segments)
+    nonisolated static func contents(
+        for segments: [SubtitleSegment],
+        speakerColorMode: SRTSpeakerColorMode = .plain
+    ) -> String {
+        SRTFormatter.format(
+            segments,
+            speakerColorMode: speakerColorMode
+        )
     }
 
     private nonisolated static func normalizedExtension(for sourceURL: URL?) -> String {

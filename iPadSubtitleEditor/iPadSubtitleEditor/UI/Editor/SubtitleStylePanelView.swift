@@ -8,6 +8,8 @@ struct StyledSubtitleTextView: View {
     var speaker: String? = nil
     var speakerLineAssignments: [String?]? = nil
     var isPremiumActive: Bool = false
+    var backgroundFitReferenceWidth: CGFloat? = nil
+    var presentationContainerWidth: CGFloat? = nil
 
     private func speakerColor(for speakerID: String?) -> Color {
         let slot = SpeakerPresentation.slot(for: speakerID)
@@ -24,16 +26,28 @@ struct StyledSubtitleTextView: View {
             settings: normalized,
             isPremiumActive: isPremiumActive
         )
-        VStack(alignment: frameHorizontalAlignment(for: normalized.alignment), spacing: CGFloat(normalized.lineSpacing) * (compact ? 0.08 : 0.14)) {
-            ForEach(decoratedLines, id: \.index) { line in
-                subtitleLine(
-                    line,
-                    settings: normalized
+        let horizontalPadding = normalized.isBackgroundEnabled ? backgroundHorizontalPadding(for: normalized) : 0
+        let verticalPadding = normalized.isBackgroundEnabled ? backgroundVerticalPadding(for: normalized) : 0
+        let fitBackgroundWidth = fitBackgroundWidth(for: normalized)
+        let fitContentWidth = fitBackgroundWidth.map { max(24, $0 - (horizontalPadding * 2)) }
+
+        Group {
+            if let fitContentWidth {
+                subtitleContent(
+                    settings: normalized,
+                    decoratedLines: decoratedLines
+                )
+                .frame(width: fitContentWidth, alignment: frameAlignment(for: normalized.alignment))
+            } else {
+                subtitleContent(
+                    settings: normalized,
+                    decoratedLines: decoratedLines
                 )
             }
         }
-        .padding(.horizontal, normalized.isBackgroundEnabled ? backgroundHorizontalPadding(for: normalized) : 0)
-        .padding(.vertical, normalized.isBackgroundEnabled ? backgroundVerticalPadding(for: normalized) : 0)
+        .multilineTextAlignment(textAlignment(for: normalized.alignment))
+        .padding(.horizontal, horizontalPadding)
+        .padding(.vertical, verticalPadding)
         .background {
             if normalized.isBackgroundEnabled {
                 RoundedRectangle(cornerRadius: backgroundCornerRadius(for: normalized), style: .continuous)
@@ -43,9 +57,30 @@ struct StyledSubtitleTextView: View {
                     )
             }
         }
-        .frame(maxWidth: .infinity, alignment: frameAlignment(for: normalized.alignment))
-        .offset(y: CGFloat(-normalized.verticalOffset) * (compact ? 0.08 : 0.12) * 5.0)
+        .frame(
+            maxWidth: .infinity,
+            alignment: fitBackgroundWidth == nil ? frameAlignment(for: normalized.alignment) : .center
+        )
+        .offset(y: -resolvedVerticalOffset(for: normalized))
         .accessibilityIdentifier("preview.subtitle_style")
+    }
+
+    @ViewBuilder
+    private func subtitleContent(
+        settings: SubtitleStyleSettings,
+        decoratedLines: [SpeakerDecoratedTextLine]
+    ) -> some View {
+        VStack(
+            alignment: frameHorizontalAlignment(for: settings.alignment),
+            spacing: resolvedLineSpacing(for: settings)
+        ) {
+            ForEach(decoratedLines, id: \.index) { line in
+                subtitleLine(
+                    line,
+                    settings: settings
+                )
+            }
+        }
     }
 
     private func subtitleFont(for settings: SubtitleStyleSettings) -> Font {
@@ -58,26 +93,74 @@ struct StyledSubtitleTextView: View {
     }
 
     private func overlayFontSize(for settings: SubtitleStyleSettings) -> CGFloat {
+        if let presentationContainerWidth, presentationContainerWidth > 0 {
+            return SubtitleOverlayPresentationMetrics.fontSize(
+                baseFontSize: settings.fontSize,
+                containerWidth: presentationContainerWidth
+            )
+        }
         let scale = compact ? 0.28 : 0.34
         return max(compact ? 12 : 14, min(compact ? 26 : 34, CGFloat(settings.fontSize) * scale))
     }
 
+    private func avatarSize(for settings: SubtitleStyleSettings) -> CGFloat {
+        max(compact ? 14 : 18, overlayFontSize(for: settings) * (compact ? 0.92 : 1.04))
+    }
+
     private func backgroundHorizontalPadding(for settings: SubtitleStyleSettings) -> CGFloat {
-        max(8, min(28, CGFloat(settings.backgroundMargin) * 0.7))
-            + additionalBackgroundHorizontalInset(for: settings)
+        if let presentationContainerWidth, presentationContainerWidth > 0 {
+            return max(
+                8,
+                SubtitleOverlayPresentationMetrics.backgroundMargin(
+                    baseMargin: settings.backgroundMargin,
+                    containerWidth: presentationContainerWidth
+                ) * 0.7
+            ) + manualBackgroundAdditionalInset(for: settings)
+        }
+        return max(8, min(28, CGFloat(settings.backgroundMargin) * 0.7))
+            + manualBackgroundAdditionalInset(for: settings)
     }
 
     private func backgroundVerticalPadding(for settings: SubtitleStyleSettings) -> CGFloat {
-        max(5, min(18, CGFloat(settings.backgroundMargin) * 0.36))
+        if let presentationContainerWidth, presentationContainerWidth > 0 {
+            return max(
+                5,
+                SubtitleOverlayPresentationMetrics.backgroundMargin(
+                    baseMargin: settings.backgroundMargin,
+                    containerWidth: presentationContainerWidth
+                ) * 0.5
+            )
+        }
+        return max(5, min(18, CGFloat(settings.backgroundMargin) * 0.36))
     }
 
     private func backgroundCornerRadius(for settings: SubtitleStyleSettings) -> CGFloat {
-        max(0, min(compact ? 20 : 30, CGFloat(settings.backgroundCornerRadius) * (compact ? 0.22 : 0.32)))
+        if let presentationContainerWidth, presentationContainerWidth > 0 {
+            return max(
+                0,
+                SubtitleOverlayPresentationMetrics.backgroundCornerRadius(
+                    baseCornerRadius: settings.backgroundCornerRadius,
+                    containerWidth: presentationContainerWidth
+                )
+            )
+        }
+        return max(0, min(compact ? 20 : 30, CGFloat(settings.backgroundCornerRadius) * (compact ? 0.22 : 0.32)))
     }
 
-    private func additionalBackgroundHorizontalInset(for settings: SubtitleStyleSettings) -> CGFloat {
-        guard settings.isBackgroundEnabled, settings.backgroundWidth > 0 else {
+    private func manualBackgroundAdditionalInset(for settings: SubtitleStyleSettings) -> CGFloat {
+        guard
+            settings.isBackgroundEnabled,
+            settings.backgroundWidthMode == .manual,
+            settings.backgroundWidth > 0
+        else {
             return 0
+        }
+        if let presentationContainerWidth, presentationContainerWidth > 0 {
+            let totalAdditionalWidth = SubtitleOverlayPresentationMetrics.manualBackgroundExtraWidth(
+                baseWidth: settings.backgroundWidth,
+                containerWidth: presentationContainerWidth
+            )
+            return max(0, totalAdditionalWidth / 2)
         }
         let totalAdditionalWidthScale: CGFloat = compact ? 0.62 : 0.78
         let totalAdditionalWidth = min(
@@ -85,6 +168,39 @@ struct StyledSubtitleTextView: View {
             CGFloat(settings.backgroundWidth) * totalAdditionalWidthScale
         )
         return max(0, totalAdditionalWidth / 2)
+    }
+
+    private func resolvedLineSpacing(for settings: SubtitleStyleSettings) -> CGFloat {
+        if let presentationContainerWidth, presentationContainerWidth > 0 {
+            return SubtitleOverlayPresentationMetrics.lineSpacing(
+                baseLineSpacing: settings.lineSpacing,
+                containerWidth: presentationContainerWidth
+            )
+        }
+        return CGFloat(settings.lineSpacing) * (compact ? 0.08 : 0.14)
+    }
+
+    private func resolvedVerticalOffset(for settings: SubtitleStyleSettings) -> CGFloat {
+        if let presentationContainerWidth, presentationContainerWidth > 0 {
+            return SubtitleOverlayPresentationMetrics.verticalOffset(
+                baseOffset: settings.verticalOffset,
+                containerWidth: presentationContainerWidth
+            )
+        }
+        return CGFloat(settings.verticalOffset) * (compact ? 0.08 : 0.12) * 5.0
+    }
+
+    private func fitBackgroundWidth(for settings: SubtitleStyleSettings) -> CGFloat? {
+        guard
+            settings.isBackgroundEnabled,
+            settings.backgroundWidthMode == .fit,
+            let backgroundFitReferenceWidth,
+            backgroundFitReferenceWidth > 0,
+            let fitFraction = settings.backgroundFitFraction
+        else {
+            return nil
+        }
+        return max(24, backgroundFitReferenceWidth * fitFraction)
     }
 
     @ViewBuilder
@@ -97,8 +213,9 @@ struct StyledSubtitleTextView: View {
                 SpeakerAvatarBadgeView(
                     token: avatarToken,
                     accentColor: speakerColor(for: line.speakerID),
-                    size: compact ? 16 : 22,
-                    cropMode: line.avatarCropMode ?? .circle
+                    size: avatarSize(for: settings),
+                    cropMode: line.avatarCropMode ?? .circle,
+                    showsBorder: line.avatarShowsBorder ?? true
                 )
             }
 
@@ -359,17 +476,21 @@ struct SubtitleStylePopupView: View {
     private var preview: some View {
         ZStack {
             TransparentCheckerboardView(squareSize: horizontalSizeClass == .compact ? 9 : 12)
-            StyledSubtitleTextView(
-                text: "Speaker 1 preview\nSpeaker 2 preview",
-                settings: draft,
-                compact: horizontalSizeClass == .compact,
-                speaker: "00",
-                speakerLineAssignments: ["00", "01"],
-                isPremiumActive: isPremiumActive
-            )
-            .padding(.horizontal, 22)
-            .padding(.bottom, 12)
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
+            GeometryReader { proxy in
+                StyledSubtitleTextView(
+                    text: "Speaker 1 preview\nSpeaker 2 preview",
+                    settings: draft,
+                    compact: horizontalSizeClass == .compact,
+                    speaker: "00",
+                    speakerLineAssignments: ["00", "01"],
+                    isPremiumActive: isPremiumActive,
+                    backgroundFitReferenceWidth: max(0, proxy.size.width - 44),
+                    presentationContainerWidth: max(0, proxy.size.width - 44)
+                )
+                .padding(.horizontal, 22)
+                .padding(.bottom, 12)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
+            }
         }
         .frame(height: horizontalSizeClass == .compact ? 92 : 126)
         .clipped()
@@ -437,13 +558,51 @@ struct SubtitleStylePopupView: View {
             stepperRow(uiText(AppUIStrings.subtitleStyleBackgroundOpacityTitle), value: $draft.backgroundOpacityPercent, range: 0...100, step: 5)
             stepperRow(uiText(AppUIStrings.subtitleStyleBackgroundRadiusTitle), value: $draft.backgroundCornerRadius, range: 0...80, step: 1)
             stepperRow(uiText(AppUIStrings.subtitleStyleBackgroundMarginTitle), value: $draft.backgroundMargin, range: 0...100, step: 2)
-            stepperRow(
-                uiText(AppUIStrings.subtitleStyleBackgroundWidthTitle),
-                value: $draft.backgroundWidth,
-                range: 0...320,
-                step: 10,
-                valueLabel: { $0 == 0 ? uiText(AppUIStrings.subtitleStyleBackgroundWidthAutoTitle) : "\($0)" }
-            )
+            backgroundWidthModeRow
+            if draft.backgroundWidthMode == .manual {
+                stepperRow(
+                    uiText(AppUIStrings.subtitleStyleBackgroundWidthTitle),
+                    value: $draft.backgroundWidth,
+                    range: 0...320,
+                    step: 10
+                )
+            } else {
+                backgroundFitRow
+            }
+        }
+    }
+
+    private var backgroundWidthModeRow: some View {
+        controlRow(title: uiText(AppUIStrings.subtitleStyleBackgroundWidthModeTitle)) {
+            HStack(spacing: 6) {
+                backgroundModeButton(
+                    title: uiText(AppUIStrings.subtitleStyleBackgroundWidthModeManualTitle),
+                    mode: .manual,
+                    width: 82
+                )
+                backgroundModeButton(
+                    title: uiText(AppUIStrings.subtitleStyleBackgroundWidthModeFitTitle),
+                    mode: .fit,
+                    width: 82
+                )
+            }
+        }
+    }
+
+    private var backgroundFitRow: some View {
+        controlRow(title: uiText(AppUIStrings.subtitleStyleBackgroundFitTitle)) {
+            HStack(spacing: 6) {
+                backgroundFitPresetButton(
+                    title: uiText(AppUIStrings.subtitleStyleBackgroundFit50Title),
+                    preset: .fit50,
+                    width: 82
+                )
+                backgroundFitPresetButton(
+                    title: uiText(AppUIStrings.subtitleStyleBackgroundFit60Title),
+                    preset: .fit60,
+                    width: 82
+                )
+            }
         }
     }
 
@@ -648,6 +807,56 @@ struct SubtitleStylePopupView: View {
                 .overlay(Rectangle().stroke(Color.white.opacity(0.16), lineWidth: 1))
             }
         }
+    }
+
+    private func backgroundModeButton(
+        title: String,
+        mode: SubtitleBackgroundWidthMode,
+        width: CGFloat
+    ) -> some View {
+        Button(title) {
+            draft.backgroundWidthMode = mode
+        }
+        .buttonStyle(.plain)
+        .font(.system(size: 12, weight: .bold))
+        .foregroundStyle(
+            draft.backgroundWidthMode == mode
+                ? Color.black
+                : Color.white.opacity(0.78)
+        )
+        .frame(width: width, height: 30)
+        .background(
+            draft.backgroundWidthMode == mode
+                ? Color.cyan.opacity(0.92)
+                : Color.white.opacity(0.045)
+        )
+        .overlay(Rectangle().stroke(Color.white.opacity(0.14), lineWidth: 1))
+        .accessibilityIdentifier("button.subtitle_style.background_width_mode.\(mode.rawValue)")
+    }
+
+    private func backgroundFitPresetButton(
+        title: String,
+        preset: SubtitleBackgroundFitPreset,
+        width: CGFloat
+    ) -> some View {
+        Button(title) {
+            draft.backgroundFitPreset = preset
+        }
+        .buttonStyle(.plain)
+        .font(.system(size: 12, weight: .bold))
+        .foregroundStyle(
+            draft.backgroundFitPreset == preset
+                ? Color.black
+                : Color.white.opacity(0.78)
+        )
+        .frame(width: width, height: 30)
+        .background(
+            draft.backgroundFitPreset == preset
+                ? Color.cyan.opacity(0.92)
+                : Color.white.opacity(0.045)
+        )
+        .overlay(Rectangle().stroke(Color.white.opacity(0.14), lineWidth: 1))
+        .accessibilityIdentifier("button.subtitle_style.background_fit.\(preset.rawValue)")
     }
 
     private func exportWidthSelectionButton(
@@ -971,6 +1180,26 @@ struct SubtitleStylePopupView: View {
                                 }
                             }
 
+                            HStack(spacing: 12) {
+                                Text(uiText(AppUIStrings.subtitleStyleSpeakerAvatarBorderTitle))
+                                    .font(.system(size: 11, weight: .semibold, design: .monospaced))
+                                    .foregroundStyle(Color.white.opacity(0.62))
+                                    .frame(width: 50, alignment: .leading)
+
+                                HStack(spacing: 6) {
+                                    speakerAvatarBorderButton(
+                                        title: uiText(AppUIStrings.subtitleStyleSpeakerAvatarBorderOnTitle),
+                                        showsBorder: true,
+                                        speakerIndex: index
+                                    )
+                                    speakerAvatarBorderButton(
+                                        title: uiText(AppUIStrings.subtitleStyleSpeakerAvatarBorderOffTitle),
+                                        showsBorder: false,
+                                        speakerIndex: index
+                                    )
+                                }
+                            }
+
                             if let avatarImportMessage, !avatarImportMessage.isEmpty {
                                 Text(avatarImportMessage)
                                     .font(.system(size: 11, weight: .medium))
@@ -982,6 +1211,45 @@ struct SubtitleStylePopupView: View {
                         .padding(10)
                         .background(Color.white.opacity(0.015))
                         .overlay(Rectangle().stroke(Color.white.opacity(0.06), lineWidth: 1))
+                    }
+
+                    VStack(alignment: .leading, spacing: 10) {
+                        Text(uiText(AppUIStrings.subtitleStyleSpeakerColorMappingTitle))
+                            .font(.system(size: 13, weight: .bold))
+                            .foregroundStyle(Color.white)
+
+                        Text(uiText(AppUIStrings.subtitleStyleSpeakerColorMappingDetail))
+                            .font(.system(size: 11, weight: .medium))
+                            .foregroundStyle(Color.white.opacity(0.62))
+                            .fixedSize(horizontal: false, vertical: true)
+
+                        VStack(alignment: .leading, spacing: 8) {
+                            ForEach(Array(SpeakerPresentation.directAssignmentSlots.enumerated()), id: \.offset) { offset, slot in
+                                HStack(spacing: 10) {
+                                    Circle()
+                                        .fill(SpeakerPalette.color(hex: slot.colorHex))
+                                        .frame(width: 9, height: 9)
+
+                                    Text("S\(offset + 1)")
+                                        .font(.system(size: 11, weight: .bold, design: .monospaced))
+                                        .foregroundStyle(Color.white.opacity(0.82))
+                                        .frame(width: 22, alignment: .leading)
+
+                                    Text(slot.colorHex.uppercased())
+                                        .font(.system(size: 11, weight: .medium, design: .monospaced))
+                                        .foregroundStyle(SpeakerPalette.color(hex: slot.colorHex))
+
+                                    Spacer(minLength: 6)
+
+                                    Text(uiText(AppUIStrings.subtitleStyleSpeakerColorMappingImportTitle))
+                                        .font(.system(size: 10, weight: .semibold))
+                                        .foregroundStyle(Color.white.opacity(0.42))
+                                }
+                            }
+                        }
+                        .padding(10)
+                        .background(Color.white.opacity(0.02))
+                        .overlay(Rectangle().stroke(Color.white.opacity(0.08), lineWidth: 1))
                     }
                 }
             }
@@ -1004,6 +1272,14 @@ struct SubtitleStylePopupView: View {
         draft.setSpeakerAvatarCropMode(mode, for: index)
     }
 
+    private func speakerAvatarShowsBorder(for index: Int) -> Bool {
+        draft.speakerAvatarShowsBorder(for: index)
+    }
+
+    private func setSpeakerAvatarShowsBorder(_ showsBorder: Bool, for index: Int) {
+        draft.setSpeakerAvatarShowsBorder(showsBorder, for: index)
+    }
+
     private func speakerAvatarMainPickerButton(
         token: String?,
         speakerIndex: Int
@@ -1020,7 +1296,8 @@ struct SubtitleStylePopupView: View {
                         token: token,
                         accentColor: isSelected ? Color.black : accentColor,
                         size: 26,
-                        cropMode: speakerAvatarCropMode(for: speakerIndex)
+                        cropMode: speakerAvatarCropMode(for: speakerIndex),
+                        showsBorder: speakerAvatarShowsBorder(for: speakerIndex)
                     )
                 } else {
                     Text(uiText(AppUIStrings.subtitleStyleSpeakerAvatarNoneTitle))
@@ -1055,6 +1332,23 @@ struct SubtitleStylePopupView: View {
         let isSelected = speakerAvatarCropMode(for: speakerIndex) == mode
         return Button(title) {
             setSpeakerAvatarCropMode(mode, for: speakerIndex)
+        }
+        .buttonStyle(.plain)
+        .font(.system(size: 11, weight: .bold))
+        .foregroundStyle(isSelected ? Color.black : Color.white.opacity(0.78))
+        .frame(width: 86, height: 28)
+        .background(isSelected ? Color.cyan.opacity(0.92) : Color.white.opacity(0.045))
+        .overlay(Rectangle().stroke(Color.white.opacity(0.14), lineWidth: 1))
+    }
+
+    private func speakerAvatarBorderButton(
+        title: String,
+        showsBorder: Bool,
+        speakerIndex: Int
+    ) -> some View {
+        let isSelected = speakerAvatarShowsBorder(for: speakerIndex) == showsBorder
+        return Button(title) {
+            setSpeakerAvatarShowsBorder(showsBorder, for: speakerIndex)
         }
         .buttonStyle(.plain)
         .font(.system(size: 11, weight: .bold))
@@ -1112,8 +1406,26 @@ struct SubtitleStylePopupView: View {
                     )
 
                     avatarLibrarySection(
-                        title: uiText(AppUIStrings.subtitleStyleSpeakerAvatarBuiltInTitle),
-                        tokens: SpeakerAvatarCatalog.builtInTokens,
+                        title: uiText(AppUIStrings.subtitleStyleSpeakerAvatarMenTitle),
+                        tokens: SpeakerAvatarCatalog.builtInAvatars(in: .male).map(\.token),
+                        speakerIndex: speakerIndex
+                    )
+
+                    avatarLibrarySection(
+                        title: uiText(AppUIStrings.subtitleStyleSpeakerAvatarWomenTitle),
+                        tokens: SpeakerAvatarCatalog.builtInAvatars(in: .female).map(\.token),
+                        speakerIndex: speakerIndex
+                    )
+
+                    avatarLibrarySection(
+                        title: uiText(AppUIStrings.subtitleStyleSpeakerAvatarCharactersTitle),
+                        tokens: SpeakerAvatarCatalog.builtInAvatars(in: .character).map(\.token),
+                        speakerIndex: speakerIndex
+                    )
+
+                    avatarLibrarySection(
+                        title: uiText(AppUIStrings.subtitleStyleSpeakerAvatarAnimalsTitle),
+                        tokens: SpeakerAvatarCatalog.builtInAvatars(in: .animal).map(\.token),
                         speakerIndex: speakerIndex
                     )
 
@@ -1215,7 +1527,8 @@ struct SubtitleStylePopupView: View {
                         token: token,
                         accentColor: isSelected ? Color.black : accentColor,
                         size: 34,
-                        cropMode: speakerAvatarCropMode(for: speakerIndex)
+                        cropMode: speakerAvatarCropMode(for: speakerIndex),
+                        showsBorder: speakerAvatarShowsBorder(for: speakerIndex)
                     )
                     Text(label)
                         .font(.system(size: 9, weight: .bold))
@@ -1251,7 +1564,7 @@ struct SubtitleStylePopupView: View {
            let asset = avatarLibrarySnapshot.importedAssets.first(where: { $0.id == assetID }) {
             return asset.displayName
         }
-        return token
+        return SpeakerAvatarCatalog.displayName(for: token) ?? token
     }
 
     private func reloadAvatarLibrarySnapshot() {

@@ -28,7 +28,9 @@ struct TimelineSubtitleSegmentTextContentView: View {
 
     private var timelineTextColor: Color {
         hasUnsavedTextChange
-            ? Color(red: 1.0, green: 0.93, blue: 0.0)
+            ? (editorInterfaceSettings.whiteModeEnabled
+                ? editorInterfaceSettings.palette.accentWarning
+                : Color(red: 1.0, green: 0.93, blue: 0.0))
             : editorInterfaceSettings.palette.primaryText
     }
 }

@@ -79,11 +79,8 @@ final class AutomationLogger: @unchecked Sendable {
             return URL(fileURLWithPath: override)
         }
 
-        let root = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first
-            ?? FileManager.default.temporaryDirectory
-        return root
-            .appendingPathComponent("Reports", isDirectory: true)
-            .appendingPathComponent("Automation", isDirectory: true)
+        return TaptionTemporaryWorkspace
+            .automationLogDirectory()
             .appendingPathComponent("latest.jsonl", isDirectory: false)
     }
 

@@ -25,6 +25,7 @@ enum AISSProjectFinalTrackSaver {
     static func saveFinalTrack(
         subtitles: [SubtitleSegment],
         to trackURL: URL?,
+        speakerColorMode: SRTSpeakerColorMode = .plain,
         preserving referenceTracks: [AISSProjectReferenceTrackSnapshot],
         writeText: (String, URL) throws -> Void = { content, url in
             try content.write(to: url, atomically: true, encoding: .utf8)
@@ -34,7 +35,10 @@ enum AISSProjectFinalTrackSaver {
             throw AISSProjectFinalTrackSaveError.missingEditableFinalTrack
         }
 
-        let content = SRTExport.contents(for: subtitles)
+        let content = SRTExport.contents(
+            for: subtitles,
+            speakerColorMode: speakerColorMode
+        )
         do {
             try writeText(content, trackURL)
         } catch {

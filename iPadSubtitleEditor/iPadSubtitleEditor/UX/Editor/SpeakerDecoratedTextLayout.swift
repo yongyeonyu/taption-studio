@@ -8,6 +8,7 @@ struct SpeakerDecoratedTextLine: Equatable, Sendable {
     let prefixText: String?
     let avatarToken: String?
     let avatarCropMode: SpeakerAvatarCropMode?
+    let avatarShowsBorder: Bool?
 }
 
 enum SpeakerDecoratedTextLayout {
@@ -55,7 +56,8 @@ enum SpeakerDecoratedTextLayout {
                 speakerSlot: slot,
                 prefixText: shouldShowDecoration ? prefix(for: speakerID, settings: settings, isPremiumActive: isPremiumActive) : nil,
                 avatarToken: shouldShowDecoration ? avatar(for: speakerID, settings: settings, isPremiumActive: isPremiumActive) : nil,
-                avatarCropMode: shouldShowDecoration ? avatarCropMode(for: speakerID, settings: settings, isPremiumActive: isPremiumActive) : nil
+                avatarCropMode: shouldShowDecoration ? avatarCropMode(for: speakerID, settings: settings, isPremiumActive: isPremiumActive) : nil,
+                avatarShowsBorder: shouldShowDecoration ? avatarShowsBorder(for: speakerID, settings: settings, isPremiumActive: isPremiumActive) : nil
             )
         }
     }
@@ -113,6 +115,24 @@ enum SpeakerDecoratedTextLayout {
             return settings.normalized.speakerAvatarCropMode(for: 1)
         case "02":
             return settings.normalized.speakerAvatarCropMode(for: 2)
+        default:
+            return nil
+        }
+    }
+
+    private static func avatarShowsBorder(
+        for speakerID: String?,
+        settings: SubtitleStyleSettings,
+        isPremiumActive: Bool
+    ) -> Bool? {
+        guard isPremiumActive else { return nil }
+        switch SpeakerPresentation.normalizedID(speakerID) {
+        case "00":
+            return settings.normalized.speakerAvatarShowsBorder(for: 0)
+        case "01":
+            return settings.normalized.speakerAvatarShowsBorder(for: 1)
+        case "02":
+            return settings.normalized.speakerAvatarShowsBorder(for: 2)
         default:
             return nil
         }

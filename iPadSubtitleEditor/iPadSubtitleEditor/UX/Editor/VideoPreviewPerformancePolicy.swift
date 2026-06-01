@@ -2,10 +2,28 @@ import AVFoundation
 import CoreGraphics
 
 enum VideoPreviewPerformancePolicy {
-    static let displayOnlyMaximumResolution = CGSize(width: 1280, height: 720)
+    static var displayOnlyMaximumResolution: CGSize {
+        DeviceResourceManager.currentProfile().preferredPreviewMaximumResolution
+    }
+
+    static var preferredForwardBufferDuration: TimeInterval {
+        DeviceResourceManager.currentProfile().preferredForwardBufferDuration
+    }
+
+    static var deferredMetadataLoadDelayNanoseconds: UInt64 {
+        DeviceResourceManager.currentProfile().deferredMetadataLoadDelayNanoseconds
+    }
+
+    static var deferredWaveformLoadDelayNanoseconds: UInt64 {
+        DeviceResourceManager.currentProfile().deferredWaveformLoadDelayNanoseconds
+    }
 
     static var usesDisplayOnly720pHint: Bool {
         boolValue(name: "AISS_VIDEO_PREVIEW_720P_HINT", defaultValue: true)
+    }
+
+    static var minimizesStartupLatency: Bool {
+        boolValue(name: "AISS_VIDEO_PREVIEW_FAST_STARTUP", defaultValue: true)
     }
 
     static func applyPreviewTuning(to item: AVPlayerItem) {

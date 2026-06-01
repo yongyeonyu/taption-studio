@@ -6,7 +6,7 @@ enum TimelineRenderPerformanceTuning {
         case optimized
     }
 
-    static let defaultUsesSubtitleSegmentDrawingGroup = true
+    static let defaultUsesSubtitleSegmentDrawingGroup = false
 
     static var usesSubtitleSegmentDrawingGroup: Bool {
         boolValue(
@@ -18,7 +18,7 @@ enum TimelineRenderPerformanceTuning {
     static var subtitleRenderWindowMarginFactor: Double {
         doubleValue(
             name: "AISS_SUBTITLE_RENDER_MARGIN_FACTOR",
-            defaultValue: 0.35,
+            defaultValue: 0.28,
             range: 0.2...0.8
         )
     }

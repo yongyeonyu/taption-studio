@@ -54,7 +54,11 @@ final class VideoPlaybackUXController {
         // 삭제 금지: this is the recovery path that keeps video playback working after
         // voice recognition / live VAD sessions finish or fail.
         activatePlaybackAudioSessionIfNeeded()
-        player.play()
+        if VideoPreviewPerformancePolicy.minimizesStartupLatency {
+            player.playImmediately(atRate: 1)
+        } else {
+            player.play()
+        }
         isPlaying = true
     }
 
@@ -125,11 +129,11 @@ final class VideoPlaybackUXController {
 
     private static func makeLightweightPlayer(for asset: AVAsset) -> AVPlayer {
         let item = AVPlayerItem(asset: asset)
-        item.preferredForwardBufferDuration = 1.5
+        item.preferredForwardBufferDuration = VideoPreviewPerformancePolicy.preferredForwardBufferDuration
         VideoPreviewPerformancePolicy.applyPreviewTuning(to: item)
         let newPlayer = AVPlayer(playerItem: item)
         newPlayer.actionAtItemEnd = .pause
-        newPlayer.automaticallyWaitsToMinimizeStalling = true
+        newPlayer.automaticallyWaitsToMinimizeStalling = !VideoPreviewPerformancePolicy.minimizesStartupLatency
         return newPlayer
     }
 

@@ -26,9 +26,11 @@ struct SpeakerDecoratedTextLayoutTests {
         #expect(lines[0].prefixText == "Alice:")
         #expect(lines[0].avatarToken == "person.fill")
         #expect(lines[0].avatarCropMode == .original)
+        #expect(lines[0].avatarShowsBorder == true)
         #expect(lines[1].prefixText == nil)
         #expect(lines[1].avatarToken == nil)
         #expect(lines[1].avatarCropMode == nil)
+        #expect(lines[1].avatarShowsBorder == nil)
     }
 
     @Test func distinctLineSpeakersDecorateEachAssignedLine() {
@@ -58,8 +60,10 @@ struct SpeakerDecoratedTextLayoutTests {
         #expect(lines[0].prefixText == "Alice:")
         #expect(lines[0].avatarToken == "person.fill")
         #expect(lines[0].avatarCropMode == .circle)
+        #expect(lines[0].avatarShowsBorder == true)
         #expect(lines[1].prefixText == "Bob:")
         #expect(lines[1].avatarToken == "mic.fill")
         #expect(lines[1].avatarCropMode == .original)
+        #expect(lines[1].avatarShowsBorder == true)
     }
 }

@@ -1,3 +1,4 @@
+import CoreGraphics
 import Foundation
 
 enum SubtitleStyleAlignment: String, CaseIterable, Equatable, Codable, Sendable {
@@ -36,7 +37,57 @@ enum SubtitleStyleFontCatalog: Sendable {
     }
 }
 
+enum SubtitleBackgroundWidthMode: String, CaseIterable, Equatable, Codable, Sendable {
+    case manual
+    case fit
+}
+
+enum SubtitleBackgroundFitPreset: Int, CaseIterable, Equatable, Codable, Sendable {
+    case fit50 = 50
+    case fit60 = 60
+
+    nonisolated var fraction: CGFloat {
+        CGFloat(rawValue) / 100.0
+    }
+}
+
 struct SubtitleStyleSettings: Equatable, Codable, Sendable {
+    private enum CodingKeys: String, CodingKey {
+        case fontFamily
+        case fontSize
+        case alignment
+        case lineSpacing
+        case verticalOffset
+        case isBold
+        case textColorHex
+        case borderColorHex
+        case borderWidth
+        case isShadowEnabled
+        case shadowColorHex
+        case shadowOffsetX
+        case shadowOffsetY
+        case isBackgroundEnabled
+        case backgroundColorHex
+        case backgroundOpacityPercent
+        case backgroundCornerRadius
+        case backgroundMargin
+        case backgroundWidth
+        case backgroundWidthMode
+        case backgroundFitPreset
+        case speakerS1Prefix
+        case speakerS2Prefix
+        case speakerS3Prefix
+        case speakerS1Image
+        case speakerS2Image
+        case speakerS3Image
+        case speakerS1AvatarShowsBorder
+        case speakerS2AvatarShowsBorder
+        case speakerS3AvatarShowsBorder
+        case speakerS1AvatarCropMode
+        case speakerS2AvatarCropMode
+        case speakerS3AvatarCropMode
+    }
+
     var fontFamily: String
     var fontSize: Int
     var alignment: SubtitleStyleAlignment
@@ -56,12 +107,17 @@ struct SubtitleStyleSettings: Equatable, Codable, Sendable {
     var backgroundCornerRadius: Int
     var backgroundMargin: Int
     var backgroundWidth: Int
+    var backgroundWidthMode: SubtitleBackgroundWidthMode
+    var backgroundFitPreset: SubtitleBackgroundFitPreset
     var speakerS1Prefix: String
     var speakerS2Prefix: String
     var speakerS3Prefix: String
     var speakerS1Image: String
     var speakerS2Image: String
     var speakerS3Image: String
+    var speakerS1AvatarShowsBorder: Bool
+    var speakerS2AvatarShowsBorder: Bool
+    var speakerS3AvatarShowsBorder: Bool
     var speakerS1AvatarCropMode: SpeakerAvatarCropMode
     var speakerS2AvatarCropMode: SpeakerAvatarCropMode
     var speakerS3AvatarCropMode: SpeakerAvatarCropMode
@@ -86,12 +142,17 @@ struct SubtitleStyleSettings: Equatable, Codable, Sendable {
         backgroundCornerRadius: Int = 10,
         backgroundMargin: Int = 10,
         backgroundWidth: Int = 0,
+        backgroundWidthMode: SubtitleBackgroundWidthMode = .manual,
+        backgroundFitPreset: SubtitleBackgroundFitPreset = .fit50,
         speakerS1Prefix: String = "",
         speakerS2Prefix: String = "",
         speakerS3Prefix: String = "",
         speakerS1Image: String = "",
         speakerS2Image: String = "",
         speakerS3Image: String = "",
+        speakerS1AvatarShowsBorder: Bool = true,
+        speakerS2AvatarShowsBorder: Bool = true,
+        speakerS3AvatarShowsBorder: Bool = true,
         speakerS1AvatarCropMode: SpeakerAvatarCropMode = .circle,
         speakerS2AvatarCropMode: SpeakerAvatarCropMode = .circle,
         speakerS3AvatarCropMode: SpeakerAvatarCropMode = .circle
@@ -115,12 +176,17 @@ struct SubtitleStyleSettings: Equatable, Codable, Sendable {
         self.backgroundCornerRadius = backgroundCornerRadius
         self.backgroundMargin = backgroundMargin
         self.backgroundWidth = backgroundWidth
+        self.backgroundWidthMode = backgroundWidthMode
+        self.backgroundFitPreset = backgroundFitPreset
         self.speakerS1Prefix = speakerS1Prefix
         self.speakerS2Prefix = speakerS2Prefix
         self.speakerS3Prefix = speakerS3Prefix
         self.speakerS1Image = speakerS1Image
         self.speakerS2Image = speakerS2Image
         self.speakerS3Image = speakerS3Image
+        self.speakerS1AvatarShowsBorder = speakerS1AvatarShowsBorder
+        self.speakerS2AvatarShowsBorder = speakerS2AvatarShowsBorder
+        self.speakerS3AvatarShowsBorder = speakerS3AvatarShowsBorder
         self.speakerS1AvatarCropMode = speakerS1AvatarCropMode
         self.speakerS2AvatarCropMode = speakerS2AvatarCropMode
         self.speakerS3AvatarCropMode = speakerS3AvatarCropMode
@@ -140,6 +206,9 @@ struct SubtitleStyleSettings: Equatable, Codable, Sendable {
         copy.backgroundCornerRadius = min(80, max(0, backgroundCornerRadius))
         copy.backgroundMargin = min(100, max(0, backgroundMargin))
         copy.backgroundWidth = min(320, max(0, backgroundWidth))
+        if SubtitleBackgroundFitPreset(rawValue: backgroundFitPreset.rawValue) == nil {
+            copy.backgroundFitPreset = .fit50
+        }
         copy.textColorHex = Self.normalizedHex(textColorHex, fallback: "#FFFFFF")
         copy.borderColorHex = Self.normalizedHex(borderColorHex, fallback: "#000000")
         copy.shadowColorHex = Self.normalizedHex(shadowColorHex, fallback: "#000000")
@@ -152,6 +221,11 @@ struct SubtitleStyleSettings: Equatable, Codable, Sendable {
         copy.speakerS2Image = speakerS2Image.trimmingCharacters(in: .whitespacesAndNewlines)
         copy.speakerS3Image = speakerS3Image.trimmingCharacters(in: .whitespacesAndNewlines)
         return copy
+    }
+
+    nonisolated var backgroundFitFraction: CGFloat? {
+        guard backgroundWidthMode == .fit else { return nil }
+        return backgroundFitPreset.fraction
     }
 
     nonisolated static func normalizedHex(_ value: String, fallback: String) -> String {
@@ -229,5 +303,103 @@ struct SubtitleStyleSettings: Equatable, Codable, Sendable {
         default:
             speakerS3AvatarCropMode = value
         }
+    }
+
+    func speakerAvatarShowsBorder(for index: Int) -> Bool {
+        switch index {
+        case 0:
+            return speakerS1AvatarShowsBorder
+        case 1:
+            return speakerS2AvatarShowsBorder
+        default:
+            return speakerS3AvatarShowsBorder
+        }
+    }
+
+    mutating func setSpeakerAvatarShowsBorder(_ value: Bool, for index: Int) {
+        switch index {
+        case 0:
+            speakerS1AvatarShowsBorder = value
+        case 1:
+            speakerS2AvatarShowsBorder = value
+        default:
+            speakerS3AvatarShowsBorder = value
+        }
+    }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        self.init(
+            fontFamily: try container.decodeIfPresent(String.self, forKey: .fontFamily) ?? SubtitleStyleFontCatalog.defaultFontFamily,
+            fontSize: try container.decodeIfPresent(Int.self, forKey: .fontSize) ?? 42,
+            alignment: try container.decodeIfPresent(SubtitleStyleAlignment.self, forKey: .alignment) ?? .center,
+            lineSpacing: try container.decodeIfPresent(Int.self, forKey: .lineSpacing) ?? 10,
+            verticalOffset: try container.decodeIfPresent(Int.self, forKey: .verticalOffset) ?? 0,
+            isBold: try container.decodeIfPresent(Bool.self, forKey: .isBold) ?? true,
+            textColorHex: try container.decodeIfPresent(String.self, forKey: .textColorHex) ?? "#FFFFFF",
+            borderColorHex: try container.decodeIfPresent(String.self, forKey: .borderColorHex) ?? "#000000",
+            borderWidth: try container.decodeIfPresent(Int.self, forKey: .borderWidth) ?? 1,
+            isShadowEnabled: try container.decodeIfPresent(Bool.self, forKey: .isShadowEnabled) ?? false,
+            shadowColorHex: try container.decodeIfPresent(String.self, forKey: .shadowColorHex) ?? "#000000",
+            shadowOffsetX: try container.decodeIfPresent(Int.self, forKey: .shadowOffsetX) ?? 3,
+            shadowOffsetY: try container.decodeIfPresent(Int.self, forKey: .shadowOffsetY) ?? 3,
+            isBackgroundEnabled: try container.decodeIfPresent(Bool.self, forKey: .isBackgroundEnabled) ?? true,
+            backgroundColorHex: try container.decodeIfPresent(String.self, forKey: .backgroundColorHex) ?? "#000000",
+            backgroundOpacityPercent: try container.decodeIfPresent(Int.self, forKey: .backgroundOpacityPercent) ?? 50,
+            backgroundCornerRadius: try container.decodeIfPresent(Int.self, forKey: .backgroundCornerRadius) ?? 10,
+            backgroundMargin: try container.decodeIfPresent(Int.self, forKey: .backgroundMargin) ?? 10,
+            backgroundWidth: try container.decodeIfPresent(Int.self, forKey: .backgroundWidth) ?? 0,
+            backgroundWidthMode: try container.decodeIfPresent(SubtitleBackgroundWidthMode.self, forKey: .backgroundWidthMode) ?? .manual,
+            backgroundFitPreset: try container.decodeIfPresent(SubtitleBackgroundFitPreset.self, forKey: .backgroundFitPreset) ?? .fit50,
+            speakerS1Prefix: try container.decodeIfPresent(String.self, forKey: .speakerS1Prefix) ?? "",
+            speakerS2Prefix: try container.decodeIfPresent(String.self, forKey: .speakerS2Prefix) ?? "",
+            speakerS3Prefix: try container.decodeIfPresent(String.self, forKey: .speakerS3Prefix) ?? "",
+            speakerS1Image: try container.decodeIfPresent(String.self, forKey: .speakerS1Image) ?? "",
+            speakerS2Image: try container.decodeIfPresent(String.self, forKey: .speakerS2Image) ?? "",
+            speakerS3Image: try container.decodeIfPresent(String.self, forKey: .speakerS3Image) ?? "",
+            speakerS1AvatarShowsBorder: try container.decodeIfPresent(Bool.self, forKey: .speakerS1AvatarShowsBorder) ?? true,
+            speakerS2AvatarShowsBorder: try container.decodeIfPresent(Bool.self, forKey: .speakerS2AvatarShowsBorder) ?? true,
+            speakerS3AvatarShowsBorder: try container.decodeIfPresent(Bool.self, forKey: .speakerS3AvatarShowsBorder) ?? true,
+            speakerS1AvatarCropMode: try container.decodeIfPresent(SpeakerAvatarCropMode.self, forKey: .speakerS1AvatarCropMode) ?? .circle,
+            speakerS2AvatarCropMode: try container.decodeIfPresent(SpeakerAvatarCropMode.self, forKey: .speakerS2AvatarCropMode) ?? .circle,
+            speakerS3AvatarCropMode: try container.decodeIfPresent(SpeakerAvatarCropMode.self, forKey: .speakerS3AvatarCropMode) ?? .circle
+        )
+    }
+
+    func encode(to encoder: Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(fontFamily, forKey: .fontFamily)
+        try container.encode(fontSize, forKey: .fontSize)
+        try container.encode(alignment, forKey: .alignment)
+        try container.encode(lineSpacing, forKey: .lineSpacing)
+        try container.encode(verticalOffset, forKey: .verticalOffset)
+        try container.encode(isBold, forKey: .isBold)
+        try container.encode(textColorHex, forKey: .textColorHex)
+        try container.encode(borderColorHex, forKey: .borderColorHex)
+        try container.encode(borderWidth, forKey: .borderWidth)
+        try container.encode(isShadowEnabled, forKey: .isShadowEnabled)
+        try container.encode(shadowColorHex, forKey: .shadowColorHex)
+        try container.encode(shadowOffsetX, forKey: .shadowOffsetX)
+        try container.encode(shadowOffsetY, forKey: .shadowOffsetY)
+        try container.encode(isBackgroundEnabled, forKey: .isBackgroundEnabled)
+        try container.encode(backgroundColorHex, forKey: .backgroundColorHex)
+        try container.encode(backgroundOpacityPercent, forKey: .backgroundOpacityPercent)
+        try container.encode(backgroundCornerRadius, forKey: .backgroundCornerRadius)
+        try container.encode(backgroundMargin, forKey: .backgroundMargin)
+        try container.encode(backgroundWidth, forKey: .backgroundWidth)
+        try container.encode(backgroundWidthMode, forKey: .backgroundWidthMode)
+        try container.encode(backgroundFitPreset, forKey: .backgroundFitPreset)
+        try container.encode(speakerS1Prefix, forKey: .speakerS1Prefix)
+        try container.encode(speakerS2Prefix, forKey: .speakerS2Prefix)
+        try container.encode(speakerS3Prefix, forKey: .speakerS3Prefix)
+        try container.encode(speakerS1Image, forKey: .speakerS1Image)
+        try container.encode(speakerS2Image, forKey: .speakerS2Image)
+        try container.encode(speakerS3Image, forKey: .speakerS3Image)
+        try container.encode(speakerS1AvatarShowsBorder, forKey: .speakerS1AvatarShowsBorder)
+        try container.encode(speakerS2AvatarShowsBorder, forKey: .speakerS2AvatarShowsBorder)
+        try container.encode(speakerS3AvatarShowsBorder, forKey: .speakerS3AvatarShowsBorder)
+        try container.encode(speakerS1AvatarCropMode, forKey: .speakerS1AvatarCropMode)
+        try container.encode(speakerS2AvatarCropMode, forKey: .speakerS2AvatarCropMode)
+        try container.encode(speakerS3AvatarCropMode, forKey: .speakerS3AvatarCropMode)
     }
 }

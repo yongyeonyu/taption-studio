@@ -59,13 +59,14 @@ struct MonetizationStateTests {
     }
 
     @Test func exportOutputPolicyBuildsStableAdRequestsForFutureExportStateModel() {
+        let configuration = AdMobRuntimeConfiguration.current()
         let srtRequest = ExportMonetizationPolicy.request(for: .srtDocument, state: .free)
         let videoRequest = ExportMonetizationPolicy.request(for: .video, state: .free)
         let subtitleVideoRequest = ExportMonetizationPolicy.request(for: .subtitleVideo, state: .free)
         let removeAdsRequest = ExportMonetizationPolicy.request(for: .subtitleVideo, state: .removeAdsActive)
 
         #expect(srtRequest.context == "srt")
-        #expect(srtRequest.adUnit?.adUnitID == "test.srt_export.short_interstitial")
+        #expect(srtRequest.adUnit?.adUnitID == configuration.saveInterstitialAdUnitID)
         #expect(srtRequest.requiredWatchSeconds == nil)
 
         #expect(videoRequest.context == "video")
@@ -174,6 +175,7 @@ struct MonetizationStateTests {
     }
 
     @Test func exportAdGatePresentationShowsSaveSummaryForFreeAndRemoveAds() throws {
+        let configuration = AdMobRuntimeConfiguration.current()
         let freeDecision = MonetizationPolicy.decision(for: .srtExport, state: .free)
         let freeRequest = AdMobAdUnitCatalog.request(for: freeDecision, context: "srt_export")
         let freePresentation = ExportAdGatePresentation.presentation(
@@ -189,7 +191,7 @@ struct MonetizationStateTests {
         #expect(freePresentation.purchaseState == "free")
         #expect(freePresentation.format == .shortInterstitial)
         #expect(freePresentation.requiredWatchSeconds == nil)
-        #expect(freePresentation.adUnitID == "test.srt_export.short_interstitial")
+        #expect(freePresentation.adUnitID == configuration.saveInterstitialAdUnitID)
         #expect(freePresentation.accessibilityValue.contains("srt_export"))
         #expect(freePresentation.changedSubtitleCount == 3)
         #expect(freePresentation.currentFilename == "current.srt")

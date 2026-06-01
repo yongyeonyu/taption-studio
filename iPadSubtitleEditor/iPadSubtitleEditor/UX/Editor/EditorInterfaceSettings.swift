@@ -30,6 +30,16 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
         case both
     }
 
+    enum TrackpadToolColumnSide: String, CaseIterable, Codable, Sendable {
+        case left
+        case right
+    }
+
+    enum SubtitleSaveFormat: String, CaseIterable, Codable, Sendable {
+        case plain
+        case speakerColorTags
+    }
+
     private enum CodingKeys: String, CodingKey {
         case invertsTrackpadDirection
         case whiteModeEnabled
@@ -43,6 +53,8 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
         case silenceRemovalThreshold
         case voiceInputLocaleIdentifier
         case diamondHandlePosition
+        case trackpadToolColumnSide
+        case subtitleSaveFormat
     }
 
     static let minimumTextSizeStep = -4
@@ -69,6 +81,8 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
     var silenceRemovalThreshold: Double = defaultSilenceRemovalThreshold
     var voiceInputLocaleIdentifier: String?
     var diamondHandlePosition: DiamondHandlePosition = .above
+    var trackpadToolColumnSide: TrackpadToolColumnSide = .right
+    var subtitleSaveFormat: SubtitleSaveFormat = .plain
 
     private init(
         rawInvertsTrackpadDirection: Bool,
@@ -82,7 +96,9 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
         rawWaveformResolution: WaveformResolution,
         rawSilenceRemovalThreshold: Double,
         rawVoiceInputLocaleIdentifier: String?,
-        rawDiamondHandlePosition: DiamondHandlePosition
+        rawDiamondHandlePosition: DiamondHandlePosition,
+        rawTrackpadToolColumnSide: TrackpadToolColumnSide,
+        rawSubtitleSaveFormat: SubtitleSaveFormat
     ) {
         invertsTrackpadDirection = rawInvertsTrackpadDirection
         whiteModeEnabled = rawWhiteModeEnabled
@@ -96,6 +112,8 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
         silenceRemovalThreshold = rawSilenceRemovalThreshold
         voiceInputLocaleIdentifier = Self.normalizedVoiceInputLocaleIdentifier(rawVoiceInputLocaleIdentifier)
         diamondHandlePosition = rawDiamondHandlePosition
+        trackpadToolColumnSide = rawTrackpadToolColumnSide
+        subtitleSaveFormat = rawSubtitleSaveFormat
     }
 
     init(
@@ -110,7 +128,9 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
         waveformResolution: WaveformResolution = .standard,
         silenceRemovalThreshold: Double = defaultSilenceRemovalThreshold,
         voiceInputLocaleIdentifier: String? = nil,
-        diamondHandlePosition: DiamondHandlePosition = .above
+        diamondHandlePosition: DiamondHandlePosition = .above,
+        trackpadToolColumnSide: TrackpadToolColumnSide = .right,
+        subtitleSaveFormat: SubtitleSaveFormat = .plain
     ) {
         self = EditorInterfaceSettings(
             rawInvertsTrackpadDirection: invertsTrackpadDirection,
@@ -124,7 +144,9 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
             rawWaveformResolution: waveformResolution,
             rawSilenceRemovalThreshold: Self.clampedSilenceRemovalThreshold(silenceRemovalThreshold),
             rawVoiceInputLocaleIdentifier: voiceInputLocaleIdentifier,
-            rawDiamondHandlePosition: diamondHandlePosition
+            rawDiamondHandlePosition: diamondHandlePosition,
+            rawTrackpadToolColumnSide: trackpadToolColumnSide,
+            rawSubtitleSaveFormat: subtitleSaveFormat
         )
     }
 
@@ -141,7 +163,9 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
             rawWaveformResolution: waveformResolution,
             rawSilenceRemovalThreshold: Self.clampedSilenceRemovalThreshold(silenceRemovalThreshold),
             rawVoiceInputLocaleIdentifier: voiceInputLocaleIdentifier,
-            rawDiamondHandlePosition: diamondHandlePosition
+            rawDiamondHandlePosition: diamondHandlePosition,
+            rawTrackpadToolColumnSide: trackpadToolColumnSide,
+            rawSubtitleSaveFormat: subtitleSaveFormat
         )
     }
 
@@ -163,7 +187,7 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
     }
 
     var waveformColumnWidthMultiplier: Double {
-        switch waveformResolution {
+        switch effectiveWaveformResolution {
         case .low:
             return 0.7
         case .standard:
@@ -171,6 +195,11 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
         case .high:
             return 1.45
         }
+    }
+
+    var effectiveWaveformResolution: WaveformResolution {
+        let supportedMaximum = DeviceResourceManager.currentProfile().preferredWaveformResolution
+        return Self.minimumWaveformResolution(waveformResolution, supportedMaximum)
     }
 
     func toggledTrackpadDirection() -> EditorInterfaceSettings {
@@ -239,6 +268,18 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
         return copy.normalized
     }
 
+    func updatingTrackpadToolColumnSide(_ side: TrackpadToolColumnSide) -> EditorInterfaceSettings {
+        var copy = self
+        copy.trackpadToolColumnSide = side
+        return copy.normalized
+    }
+
+    func updatingSubtitleSaveFormat(_ format: SubtitleSaveFormat) -> EditorInterfaceSettings {
+        var copy = self
+        copy.subtitleSaveFormat = format
+        return copy.normalized
+    }
+
     static func deviceLanguageDefault(
         deviceLocaleIdentifier: String = Locale.preferredLanguages.first ?? Locale.current.identifier
     ) -> EditorInterfaceSettings {
@@ -286,6 +327,8 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
         let silenceRemovalThreshold = try container.decodeIfPresent(Double.self, forKey: .silenceRemovalThreshold) ?? Self.defaultSilenceRemovalThreshold
         let voiceInputLocaleIdentifier = try container.decodeIfPresent(String.self, forKey: .voiceInputLocaleIdentifier)
         let diamondHandlePosition = try container.decodeIfPresent(DiamondHandlePosition.self, forKey: .diamondHandlePosition) ?? .above
+        let trackpadToolColumnSide = try container.decodeIfPresent(TrackpadToolColumnSide.self, forKey: .trackpadToolColumnSide) ?? .right
+        let subtitleSaveFormat = try container.decodeIfPresent(SubtitleSaveFormat.self, forKey: .subtitleSaveFormat) ?? .plain
 
         self = EditorInterfaceSettings(
             rawInvertsTrackpadDirection: invertsTrackpadDirection,
@@ -299,7 +342,9 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
             rawWaveformResolution: waveformResolution,
             rawSilenceRemovalThreshold: Self.clampedSilenceRemovalThreshold(silenceRemovalThreshold),
             rawVoiceInputLocaleIdentifier: voiceInputLocaleIdentifier,
-            rawDiamondHandlePosition: diamondHandlePosition
+            rawDiamondHandlePosition: diamondHandlePosition,
+            rawTrackpadToolColumnSide: trackpadToolColumnSide,
+            rawSubtitleSaveFormat: subtitleSaveFormat
         )
     }
 
@@ -318,6 +363,8 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
         try container.encode(normalized.silenceRemovalThreshold, forKey: .silenceRemovalThreshold)
         try container.encodeIfPresent(normalized.voiceInputLocaleIdentifier, forKey: .voiceInputLocaleIdentifier)
         try container.encode(normalized.diamondHandlePosition, forKey: .diamondHandlePosition)
+        try container.encode(normalized.trackpadToolColumnSide, forKey: .trackpadToolColumnSide)
+        try container.encode(normalized.subtitleSaveFormat, forKey: .subtitleSaveFormat)
     }
 
     private static func normalizedVoiceInputLocaleIdentifier(_ localeIdentifier: String?) -> String? {
@@ -340,17 +387,46 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
         let resolved = value.isFinite ? value : defaultSilenceRemovalThreshold
         return min(max(resolved, minimumSilenceRemovalThreshold), maximumSilenceRemovalThreshold)
     }
+
+    private static func minimumWaveformResolution(
+        _ left: WaveformResolution,
+        _ right: WaveformResolution
+    ) -> WaveformResolution {
+        if waveformResolutionRank(left) <= waveformResolutionRank(right) {
+            return left
+        }
+        return right
+    }
+
+    private static func waveformResolutionRank(_ resolution: WaveformResolution) -> Int {
+        switch resolution {
+        case .low:
+            return 0
+        case .standard:
+            return 1
+        case .high:
+            return 2
+        }
+    }
 }
 
 struct EditorChromePalette {
     let isWhiteModeEnabled: Bool
 
-    private var appleBlue: Color {
-        Color(red: 0.000, green: 0.478, blue: 1.000)
+    private var whiteModeTeal: Color {
+        Color(red: 0.098, green: 0.616, blue: 0.420)
     }
 
-    private var appleIndigo: Color {
-        Color(red: 0.345, green: 0.337, blue: 0.839)
+    private var whiteModeNavy: Color {
+        Color(red: 0.153, green: 0.247, blue: 0.529)
+    }
+
+    private var whiteModeOrange: Color {
+        Color(red: 0.918, green: 0.439, blue: 0.152)
+    }
+
+    private var whiteModeAmber: Color {
+        Color(red: 0.812, green: 0.644, blue: 0.126)
     }
 
     var appBackground: Color {
@@ -424,13 +500,25 @@ struct EditorChromePalette {
     }
 
     var accentPrimary: Color {
-        isWhiteModeEnabled ? appleBlue : Color.cyan
+        isWhiteModeEnabled ? whiteModeTeal : Color.cyan
     }
 
     var accentSecondary: Color {
         isWhiteModeEnabled
-            ? appleIndigo
+            ? whiteModeNavy
             : Color(red: 191.0 / 255.0, green: 90.0 / 255.0, blue: 242.0 / 255.0)
+    }
+
+    var accentWarning: Color {
+        isWhiteModeEnabled
+            ? whiteModeAmber
+            : Color(red: 1.0, green: 0.93, blue: 0.0)
+    }
+
+    var accentAlert: Color {
+        isWhiteModeEnabled
+            ? whiteModeOrange
+            : Color(red: 1.0, green: 0.12, blue: 0.35)
     }
 
     var accentOnPrimary: Color {
@@ -614,9 +702,7 @@ struct EditorChromePalette {
     }
 
     var badgeShadow: Color {
-        isWhiteModeEnabled
-            ? Color.black.opacity(0.06)
-            : Color.black.opacity(0.28)
+        .clear
     }
 }
 

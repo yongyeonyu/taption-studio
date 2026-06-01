@@ -23,10 +23,12 @@ struct EditorInterfaceSettingsTests {
         #expect(increased.textSizeStep == 1)
         #expect(decreased.textSizeStep == -1)
         #expect(base.toggledTrackpadDirection().invertsTrackpadDirection)
+        #expect(base.updatingTrackpadToolColumnSide(.left).trackpadToolColumnSide == .left)
         #expect(base.toggledWhiteMode().whiteModeEnabled)
         #expect(base.updatingDiamondHandlePosition(.below).diamondHandlePosition == .below)
         #expect(base.updatingDiamondHandlePosition(.both).diamondHandlePosition == .both)
         #expect(base.updatingVideoExportFormat(.mp4).videoExportFormat == .mp4)
+        #expect(base.updatingSubtitleSaveFormat(.speakerColorTags).subtitleSaveFormat == .speakerColorTags)
         #expect(abs(liftedFloor.waveformFloor - EditorInterfaceSettings.maximumWaveformFloor) < 0.0001)
         #expect(abs(reducedHeight.waveformHeightScale - EditorInterfaceSettings.minimumWaveformHeightScale) < 0.0001)
         #expect(base.updatingWaveformResolution(.high).waveformResolution == .high)
@@ -59,6 +61,16 @@ struct EditorInterfaceSettingsTests {
         #expect(bothDecoded.diamondHandlePosition == .both)
     }
 
+    @Test func trackpadToolColumnSideDefaultsRightAndPersistsLeft() throws {
+        let left = EditorInterfaceSettings(trackpadToolColumnSide: .left)
+        let leftData = try JSONEncoder().encode(left)
+        let leftDecoded = try JSONDecoder().decode(EditorInterfaceSettings.self, from: leftData)
+
+        #expect(EditorInterfaceSettings().trackpadToolColumnSide == .right)
+        #expect(left.trackpadToolColumnSide == .left)
+        #expect(leftDecoded.trackpadToolColumnSide == .left)
+    }
+
     @Test func silenceThresholdSteppingClampsToSafeBounds() {
         let settings = EditorInterfaceSettings(silenceRemovalThreshold: 0.2)
         let lowered = settings.steppingSilenceRemovalThreshold(-99)
@@ -88,10 +100,19 @@ struct EditorInterfaceSettingsTests {
             waveformHeightScale: 1.4,
             waveformResolution: .high
         )
+        let expectedMultiplier: Double
+        switch settings.effectiveWaveformResolution {
+        case .low:
+            expectedMultiplier = 0.7
+        case .standard:
+            expectedMultiplier = 1
+        case .high:
+            expectedMultiplier = 1.45
+        }
 
         #expect(settings.waveformFloorPercent == 25)
         #expect(settings.waveformHeightPercent == 140)
-        #expect(abs(settings.waveformColumnWidthMultiplier - 1.45) < 0.0001)
+        #expect(abs(settings.waveformColumnWidthMultiplier - expectedMultiplier) < 0.0001)
         #expect(abs(settings.adjustedWaveformPeak(0.2) - 0) < 0.0001)
         #expect(settings.adjustedWaveformPeak(0.8) > 0.7)
         #expect(settings.waveformAmplitude(forPeak: 0.1, availableHeight: 80) == 0)
@@ -121,10 +142,14 @@ struct EditorInterfaceSettingsTests {
     }
 
     @Test func videoExportFormatPersistsThroughCodableRoundTrip() throws {
-        let settings = EditorInterfaceSettings(videoExportFormat: .mp4)
+        let settings = EditorInterfaceSettings(
+            videoExportFormat: .mp4,
+            subtitleSaveFormat: .speakerColorTags
+        )
         let data = try JSONEncoder().encode(settings)
         let decoded = try JSONDecoder().decode(EditorInterfaceSettings.self, from: data)
 
         #expect(decoded.videoExportFormat == .mp4)
+        #expect(decoded.subtitleSaveFormat == .speakerColorTags)
     }
 }

@@ -39,7 +39,11 @@ struct WaveformFallbackTimelineView: View {
         baseline.addLine(to: CGPoint(x: rect.maxX, y: midY))
         context.stroke(
             baseline,
-            with: .color(editorInterfaceSettings.palette.accentPrimary.opacity(0.28)),
+            with: .color(
+                editorInterfaceSettings.whiteModeEnabled
+                    ? editorInterfaceSettings.palette.accentWarning.opacity(0.30)
+                    : editorInterfaceSettings.palette.accentPrimary.opacity(0.28)
+            ),
             lineWidth: 1
         )
 
@@ -69,7 +73,11 @@ struct WaveformFallbackTimelineView: View {
         }
         context.stroke(
             path,
-            with: .color(editorInterfaceSettings.palette.accentPrimary.opacity(0.18)),
+            with: .color(
+                editorInterfaceSettings.whiteModeEnabled
+                    ? editorInterfaceSettings.palette.accentPrimary.opacity(0.20)
+                    : editorInterfaceSettings.palette.accentPrimary.opacity(0.18)
+            ),
             lineWidth: 1
         )
     }

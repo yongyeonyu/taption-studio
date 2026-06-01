@@ -6,21 +6,23 @@ struct SpeakerAvatarBadgeView: View {
     let accentColor: Color
     let size: CGFloat
     let cropMode: SpeakerAvatarCropMode
+    var showsBorder: Bool = true
 
     var body: some View {
-        if let importedImage = SpeakerAvatarCatalog.resolvedImportedImage(for: token) {
-            importedAvatarView(importedImage)
+        if let resolvedImage = SpeakerAvatarCatalog.resolvedImage(for: token) {
+            imageAvatarView(resolvedImage)
         } else {
-            builtInAvatarView
+            legacyBuiltInAvatarView
         }
     }
 
     @ViewBuilder
-    private func importedAvatarView(_ image: UIImage) -> some View {
+    private func imageAvatarView(_ image: UIImage) -> some View {
+        let interpolation: Image.Interpolation = SpeakerAvatarCatalog.renderStyle(for: token) == .pixel ? .none : .high
         let imageView = Image(uiImage: image)
             .resizable()
-            .interpolation(.high)
-            .antialiased(true)
+            .interpolation(interpolation)
+            .antialiased(interpolation != .none)
 
         switch cropMode {
         case .circle:
@@ -28,29 +30,41 @@ struct SpeakerAvatarBadgeView: View {
                 .scaledToFill()
                 .frame(width: size, height: size)
                 .clipShape(Circle())
-                .overlay(Circle().stroke(accentColor.opacity(0.82), lineWidth: 1))
-                .background(
-                    Circle()
-                        .fill(accentColor.opacity(0.12))
-                )
+                .overlay {
+                    if showsBorder {
+                        Circle().stroke(accentColor.opacity(0.82), lineWidth: 1)
+                    }
+                }
+                .background {
+                    if showsBorder {
+                        Circle()
+                            .fill(accentColor.opacity(0.12))
+                    }
+                }
         case .original:
             imageView
                 .scaledToFit()
                 .frame(height: size)
                 .clipShape(RoundedRectangle(cornerRadius: 4, style: .continuous))
-                .overlay(
-                    RoundedRectangle(cornerRadius: 4, style: .continuous)
-                        .stroke(accentColor.opacity(0.58), lineWidth: 1)
-                )
+                .overlay {
+                    if showsBorder {
+                        RoundedRectangle(cornerRadius: 4, style: .continuous)
+                            .stroke(accentColor.opacity(0.58), lineWidth: 1)
+                    }
+                }
         }
     }
 
-    private var builtInAvatarView: some View {
+    private var legacyBuiltInAvatarView: some View {
         ZStack {
             Circle()
                 .fill(accentColor.opacity(0.18))
                 .frame(width: size, height: size)
-                .overlay(Circle().stroke(accentColor.opacity(0.82), lineWidth: 1))
+                .overlay {
+                    if showsBorder {
+                        Circle().stroke(accentColor.opacity(0.82), lineWidth: 1)
+                    }
+                }
 
             if isEmoji(token) {
                 Text(token)

@@ -48,6 +48,12 @@ struct VideoPlayerPanelView: View {
                     }
 
                     if !activeSubtitleText.isEmpty {
+                        let subtitleHorizontalInset = SubtitleOverlayPresentationMetrics.outerHorizontalInset(
+                            containerWidth: proxy.size.width
+                        )
+                        let subtitleBottomInset = SubtitleOverlayPresentationMetrics.bottomInset(
+                            containerWidth: proxy.size.width
+                        )
                         VStack {
                             Spacer()
                             StyledSubtitleTextView(
@@ -56,10 +62,12 @@ struct VideoPlayerPanelView: View {
                                 compact: compactOverlay,
                                 speaker: activeSubtitleSegment?.speaker,
                                 speakerLineAssignments: activeSubtitleSegment?.speakerLineAssignments,
-                                isPremiumActive: isPremiumActive
+                                isPremiumActive: isPremiumActive,
+                                backgroundFitReferenceWidth: max(0, proxy.size.width - (subtitleHorizontalInset * 2)),
+                                presentationContainerWidth: proxy.size.width
                             )
-                                .padding(.horizontal, 12)
-                                .padding(.bottom, compact ? 23 : 26)
+                                .padding(.horizontal, subtitleHorizontalInset)
+                                .padding(.bottom, subtitleBottomInset)
                         }
                     }
                 }
@@ -865,6 +873,7 @@ struct SubtitleSegmentsPanelView: View {
     let onFocusViewportCenterFrame: (Int, Bool) -> Void
     let onTrackpadTouchShouldDismissEditing: () -> Bool
     let onTrackpadDoubleTap: () -> Void
+    let onTrackpadTwoFingerSliceTriggered: () -> Void
     let onTrackpadPlayheadScrubToFrame: (Int, Bool) -> Void
     let onTrackpadPlayheadMovementModeChanged: (Bool) -> Void
     let forceTrackpadPlayheadMovementMode: Bool
@@ -1150,103 +1159,113 @@ struct SubtitleSegmentsPanelView: View {
         let specialMode: TrackpadSpecialTouchMode = isVoiceScriptStyleMode
             ? .script(isRecording: isVoiceSessionRecording)
             : .playback
+        let showsControlColumnOnLeft = editorInterfaceSettings.trackpadToolColumnSide == .left
+
+        let trackpadMainArea = ZStack(alignment: .topTrailing) {
+            TimelineTrackpadView(
+                videoState: videoState,
+                totalFrames: timelineTotalFrames,
+                followsPlaybackCentered: isPlaying,
+                viewportWidthOverride: totalWidth,
+                showsBorder: false,
+                zoomState: $zoomState,
+                viewportState: $viewportState,
+                interactionState: touchWidgetPopupInteractionState,
+                forcePlayheadMovementMode: forceTrackpadPlayheadMovementMode,
+                onTouchShouldDismissEditing: onTrackpadTouchShouldDismissEditing,
+                onTrackpadFocusFrameChanged: onFocusViewportCenterFrame,
+                onTrackpadDoubleTap: onTrackpadDoubleTap,
+                onTwoFingerSliceTriggered: onTrackpadTwoFingerSliceTriggered,
+                onPlayheadDragFrame: onTrackpadPlayheadScrubToFrame,
+                onPlayheadMovementModeChanged: onTrackpadPlayheadMovementModeChanged,
+                onUserNavigationStarted: onUserNavigationStarted
+            )
+
+            if let voiceInputSpeechSessionState {
+                // CORE UX: keep the special touch column visible and move the voice menu
+                // left into the main touch widget area. 삭제 금지 - voice panel must not
+                // replace the special button column again.
+                Color.black.opacity(0.001)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .contentShape(Rectangle())
+                    .onTapGesture(perform: onCancelVoiceInputPanels)
+
+                VoiceInputSpeechPanelView(
+                    session: voiceInputSpeechSessionState,
+                    onStartListening: onStartVoiceInputSpeechSession,
+                    onConfirm: onConfirmVoiceInputSpeechSession,
+                    layoutStyle: .touchWidgetCompact
+                )
+                .frame(
+                    width: speechPanelWidth,
+                    height: max(1, trackpadHeight - 2),
+                    alignment: .topLeading
+                )
+                .clipped()
+                .padding(.vertical, 1)
+                .padding(.trailing, 4)
+            }
+        }
+        .frame(width: layout.mainTrackpadSize.width, height: trackpadHeight)
+
+        let trackpadControlColumn = VStack(alignment: .trailing, spacing: TimelineTrackpadSurfaceLayout.controlColumnSpacing) {
+            segmentToolButtons(viewportWidth: totalWidth)
+                .frame(width: layout.zoomToolbarFrame.width, alignment: .trailing)
+                .allowsHitTesting(!isTouchWidgetPopupPresented)
+
+            ZStack(alignment: .topLeading) {
+                TrackpadSpecialTouchAreaView(
+                    isVideoLoaded: isVideoLoaded,
+                    isPlaying: isPlaying,
+                    isSelectedSubtitleLoopPlaybackActive: isSelectedSubtitleLoopPlaybackActive,
+                    mode: specialMode,
+                    isEnabled: specialAreaRemainsEnabled,
+                    onTogglePlayback: togglePlaybackFromSpecialArea,
+                    onToggleSelectedSubtitleLoopPlayback: toggleSelectedSubtitleLoopPlaybackFromSpecialArea,
+                    onScriptPrevious: {
+                        onSelectPreviousVoiceScriptSegment()
+                        logTrackpadSpecialAction("script_previous")
+                    },
+                    onScriptNext: {
+                        onSelectNextVoiceScriptSegment()
+                        logTrackpadSpecialAction("script_next")
+                    },
+                    onScriptRestart: {
+                        onRestartVoiceScriptRecording()
+                        logTrackpadSpecialAction("script_restart")
+                    },
+                    onScriptRecordToggle: {
+                        onToggleVoiceScriptRecording()
+                        logTrackpadSpecialAction("script_record_toggle")
+                    }
+                )
+                /*
+                 Legacy voice popup routes disabled for now.
+                 Keep these branches for later restoration, but do not run them.
+                 if let voiceInputLiveVADSessionState {
+                     VoiceInputLiveVADPanelView(...)
+                 } else {
+                     VoiceInputBoundaryPanelView(...)
+                 }
+                 */
+            }
+            .frame(width: layout.specialAreaFrame.width, height: layout.specialAreaFrame.height)
+
+            Spacer(minLength: 0)
+        }
+        .padding(.top, TimelineTrackpadSurfaceLayout.controlColumnTopInset)
+        .frame(width: layout.controlColumnFrame.width, height: trackpadHeight, alignment: .top)
+        .background(editorInterfaceSettings.palette.touchWidgetBase)
 
         return ZStack(alignment: .topLeading) {
             HStack(spacing: 0) {
-                ZStack(alignment: .topTrailing) {
-                    TimelineTrackpadView(
-                        videoState: videoState,
-                        totalFrames: timelineTotalFrames,
-                        followsPlaybackCentered: isPlaying,
-                        viewportWidthOverride: totalWidth,
-                        showsBorder: false,
-                        zoomState: $zoomState,
-                        viewportState: $viewportState,
-                        interactionState: touchWidgetPopupInteractionState,
-                        forcePlayheadMovementMode: forceTrackpadPlayheadMovementMode,
-                        onTouchShouldDismissEditing: onTrackpadTouchShouldDismissEditing,
-                        onTrackpadFocusFrameChanged: onFocusViewportCenterFrame,
-                        onTrackpadDoubleTap: onTrackpadDoubleTap,
-                        onPlayheadDragFrame: onTrackpadPlayheadScrubToFrame,
-                        onPlayheadMovementModeChanged: onTrackpadPlayheadMovementModeChanged,
-                        onUserNavigationStarted: onUserNavigationStarted
-                    )
-
-                    if let voiceInputSpeechSessionState {
-                        // CORE UX: keep the special touch column visible and move the voice menu
-                        // left into the main touch widget area. 삭제 금지 - voice panel must not
-                        // replace the special button column again.
-                        Color.black.opacity(0.001)
-                            .frame(maxWidth: .infinity, maxHeight: .infinity)
-                            .contentShape(Rectangle())
-                            .onTapGesture(perform: onCancelVoiceInputPanels)
-
-                        VoiceInputSpeechPanelView(
-                            session: voiceInputSpeechSessionState,
-                            onStartListening: onStartVoiceInputSpeechSession,
-                            onConfirm: onConfirmVoiceInputSpeechSession,
-                            layoutStyle: .touchWidgetCompact
-                        )
-                        .frame(
-                            width: speechPanelWidth,
-                            height: max(1, trackpadHeight - 2),
-                            alignment: .topLeading
-                        )
-                        .clipped()
-                        .padding(.vertical, 1)
-                        .padding(.trailing, 4)
-                    }
+                if showsControlColumnOnLeft {
+                    trackpadControlColumn
+                    trackpadMainArea
+                } else {
+                    trackpadMainArea
+                    trackpadControlColumn
                 }
-                .frame(width: layout.mainTrackpadSize.width, height: trackpadHeight)
-
-                VStack(alignment: .trailing, spacing: TimelineTrackpadSurfaceLayout.controlColumnSpacing) {
-                    segmentToolButtons(viewportWidth: totalWidth)
-                        .frame(width: layout.zoomToolbarFrame.width, alignment: .trailing)
-                        .allowsHitTesting(!isTouchWidgetPopupPresented)
-
-                    ZStack(alignment: .topLeading) {
-                        TrackpadSpecialTouchAreaView(
-                            isVideoLoaded: isVideoLoaded,
-                            isPlaying: isPlaying,
-                            isSelectedSubtitleLoopPlaybackActive: isSelectedSubtitleLoopPlaybackActive,
-                            mode: specialMode,
-                            isEnabled: specialAreaRemainsEnabled,
-                            onTogglePlayback: togglePlaybackFromSpecialArea,
-                            onToggleSelectedSubtitleLoopPlayback: toggleSelectedSubtitleLoopPlaybackFromSpecialArea,
-                            onScriptPrevious: {
-                                onSelectPreviousVoiceScriptSegment()
-                                logTrackpadSpecialAction("script_previous")
-                            },
-                            onScriptNext: {
-                                onSelectNextVoiceScriptSegment()
-                                logTrackpadSpecialAction("script_next")
-                            },
-                            onScriptRestart: {
-                                onRestartVoiceScriptRecording()
-                                logTrackpadSpecialAction("script_restart")
-                            },
-                            onScriptRecordToggle: {
-                                onToggleVoiceScriptRecording()
-                                logTrackpadSpecialAction("script_record_toggle")
-                            }
-                        )
-                        /*
-                         Legacy voice popup routes disabled for now.
-                         Keep these branches for later restoration, but do not run them.
-                         if let voiceInputLiveVADSessionState {
-                             VoiceInputLiveVADPanelView(...)
-                         } else {
-                             VoiceInputBoundaryPanelView(...)
-                         }
-                         */
-                    }
-                    .frame(width: layout.specialAreaFrame.width, height: layout.specialAreaFrame.height)
-
-                    Spacer(minLength: 0)
-                }
-                .padding(.top, TimelineTrackpadSurfaceLayout.controlColumnTopInset)
-                .frame(width: layout.controlColumnFrame.width, height: trackpadHeight, alignment: .top)
-                .background(editorInterfaceSettings.palette.touchWidgetBase)
             }
 
             if silencePlayheadAddDraft != nil {
@@ -4174,7 +4193,12 @@ enum SegmentTimelineChromeStyleResolver {
                 return Color.red.opacity(overlapStrokeOpacity)
             }
             if isBoundaryAdjusted {
-                return Color(red: 1.0, green: 0.02, blue: 0.38).opacity(0.95)
+                return (
+                    palette.isWhiteModeEnabled
+                        ? palette.accentAlert
+                        : Color(red: 1.0, green: 0.02, blue: 0.38)
+                )
+                .opacity(0.95)
             }
             if isGap {
                 return palette.gapStroke
@@ -4450,7 +4474,12 @@ private struct SegmentTimelineBlockView: View {
             let overlayColor: Color = if isOverlappingSegment {
                 Color.red.opacity(overlapBorderOpacity)
             } else if isBoundaryDragAdjustedSegment {
-                Color(red: 1.0, green: 0.02, blue: 0.38).opacity(0.95)
+                (
+                    editorInterfaceSettings.whiteModeEnabled
+                        ? editorInterfaceSettings.palette.accentAlert
+                        : Color(red: 1.0, green: 0.02, blue: 0.38)
+                )
+                .opacity(0.95)
             } else if isLongPressSelected {
                 editorInterfaceSettings.palette.accentSecondary.opacity(0.95)
             } else {
@@ -4544,7 +4573,9 @@ private struct SegmentTimelineBlockView: View {
 
     private var timelineTextColor: Color {
         hasUnsavedTextChange
-            ? Color(red: 1.0, green: 0.93, blue: 0.0)
+            ? (editorInterfaceSettings.whiteModeEnabled
+                ? editorInterfaceSettings.palette.accentWarning
+                : Color(red: 1.0, green: 0.93, blue: 0.0))
             : editorInterfaceSettings.palette.primaryText
     }
 
@@ -5189,7 +5220,12 @@ private struct SegmentToolButton: View {
     let accessibilityLabel: String
     let action: () -> Void
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
-    private let accentColor = Color(red: 0.0, green: 200.0 / 255.0, blue: 1.0)
+
+    private var accentColor: Color {
+        editorInterfaceSettings.whiteModeEnabled
+            ? editorInterfaceSettings.palette.accentPrimary
+            : Color(red: 0.0, green: 200.0 / 255.0, blue: 1.0)
+    }
 
     var body: some View {
         Button(action: action) {
@@ -5499,7 +5535,7 @@ private struct DetailedWaveformView: View {
             let color: Color
             if peak >= 0.82 {
                 color = editorInterfaceSettings.whiteModeEnabled
-                    ? editorInterfaceSettings.palette.primaryText.opacity(0.88)
+                    ? editorInterfaceSettings.palette.accentWarning.opacity(0.86)
                     : Color.white.opacity(0.88)
             } else if column.isSpeech {
                 color = editorInterfaceSettings.palette.accentPrimaryStroke

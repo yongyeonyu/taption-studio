@@ -513,10 +513,10 @@ private func normalizedTranscript(_ transcript: String) -> String {
 
 private enum VoiceScriptTemporaryRecordingStore {
     static func makeTemporaryURL(format: VoiceSegmentSpeechRecordingFormat) -> URL? {
-        let root = URL(fileURLWithPath: NSTemporaryDirectory(), isDirectory: true)
-            .appendingPathComponent("taption-voice-script", isDirectory: true)
+        let root = TaptionTemporaryWorkspace.voiceDirectory()
+            .appendingPathComponent("Script", isDirectory: true)
         do {
-            try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+            try TaptionTemporaryWorkspace.ensureDirectory(root)
         } catch {
             return nil
         }

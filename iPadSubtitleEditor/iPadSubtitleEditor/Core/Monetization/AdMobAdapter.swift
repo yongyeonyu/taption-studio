@@ -161,6 +161,17 @@ enum AdMobAdUnitCatalog {
         )
     }
 
+    nonisolated static func saveInterstitialUnit() -> AdMobAdapterAdUnit {
+        let configuration = AdMobRuntimeConfiguration.current()
+        return AdMobAdapterAdUnit(
+            placement: .srtExport,
+            format: .shortInterstitial,
+            adUnitID: configuration.saveInterstitialAdUnitID,
+            provider: .admob,
+            isTestUnit: configuration.usesSampleSaveInterstitialAdUnitID
+        )
+    }
+
     nonisolated static func placeholderUnit(for placement: MonetizationAdPlacement) -> AdMobAdapterAdUnit {
         let format = MonetizationPolicy.freePlanFormat(for: placement)
         return AdMobAdapterAdUnit(
@@ -180,7 +191,9 @@ enum AdMobAdUnitCatalog {
         switch decision.placement {
         case .homeBanner:
             adUnit = homeBannerUnit()
-        case .helpBanner, .srtExport, .videoExport, .subtitleVideoExport:
+        case .srtExport:
+            adUnit = saveInterstitialUnit()
+        case .helpBanner, .videoExport, .subtitleVideoExport:
             adUnit = placeholderUnit(for: decision.placement)
         }
 
@@ -189,6 +202,30 @@ enum AdMobAdUnitCatalog {
             adUnit: adUnit,
             context: context
         )
+    }
+}
+
+struct DefaultAdMobAdapter: AdMobAdServing {
+    private let placeholder = PlaceholderAdMobAdapter()
+
+    nonisolated init() {}
+
+    nonisolated func prepareAd(_ request: AdMobAdapterRequest) async -> AdMobAdapterResult {
+        #if canImport(GoogleMobileAds)
+        if request.adUnit?.provider == .admob, request.format == .shortInterstitial {
+            return await LiveInterstitialAdCoordinator.shared.prepare(request)
+        }
+        #endif
+        return await placeholder.prepareAd(request)
+    }
+
+    nonisolated func showAd(_ request: AdMobAdapterRequest) async -> AdMobAdapterResult {
+        #if canImport(GoogleMobileAds)
+        if request.adUnit?.provider == .admob, request.format == .shortInterstitial {
+            return await LiveInterstitialAdCoordinator.shared.show(request)
+        }
+        #endif
+        return await placeholder.showAd(request)
     }
 }
 

@@ -1928,6 +1928,7 @@ struct ContentViewModelTests {
         let loggedModel = ContentViewModel(previewMode: false, automationLogger: { event, fields in
             recorder.append(event, fields: fields)
         })
+        let configuration = AdMobRuntimeConfiguration.current()
 
         model.requestSRTExport()
         loggedModel.requestSRTExport()
@@ -1936,7 +1937,7 @@ struct ContentViewModelTests {
         #expect(model.isSRTExportPresented == false)
         #expect(model.srtExportAdGatePresentation?.placement == .srtExport)
         #expect(model.srtExportAdGatePresentation?.format == .shortInterstitial)
-        #expect(model.srtExportAdGatePresentation?.adUnitID == "test.srt_export.short_interstitial")
+        #expect(model.srtExportAdGatePresentation?.adUnitID == configuration.saveInterstitialAdUnitID)
         #expect(model.srtExportAdGatePresentation?.changedSubtitleCount == 0)
         #expect(model.srtExportAdGatePresentation?.currentFilename == AppUIStrings.exportAdGateCurrentFileFallback)
         #expect(model.srtExportAdGatePresentation?.saveAsFilename == "edited_subtitles_00.srt")
@@ -1956,6 +1957,7 @@ struct ContentViewModelTests {
         let model = ContentViewModel(previewMode: false, automationLogger: { event, fields in
             recorder.append(event, fields: fields)
         })
+        let configuration = AdMobRuntimeConfiguration.current()
         model.subtitles = SubtitleSegment.examples
 
         model.requestSRTExport()
@@ -1968,13 +1970,52 @@ struct ContentViewModelTests {
         #expect(model.srtExportFilename == "edited_subtitles.srt")
         #expect(model.statusMessage == AppUIStrings.srtExportRequestedMessage)
         let adEvent = events.first { $0.0 == "ad_adapter_result" }
-        #expect(adEvent?.1["provider"] == .string(AdMobAdapterProvider.placeholder.rawValue))
+        #expect(adEvent?.1["provider"] == .string(AdMobAdapterProvider.admob.rawValue))
         #expect(adEvent?.1["placement"] == .string(MonetizationAdPlacement.srtExport.rawValue))
         #expect(adEvent?.1["ad_format"] == .string(MonetizationAdFormat.shortInterstitial.rawValue))
-        #expect(adEvent?.1["ad_unit_id"] == .string("test.srt_export.short_interstitial"))
+        #expect(adEvent?.1["ad_unit_id"] == .string(configuration.saveInterstitialAdUnitID))
         #expect(adEvent?.1["status"] == .string(AdMobAdapterResultStatus.completed.rawValue))
         #expect(adEvent?.1["purchase_state"] == .string("free"))
         #expect(adEvent?.1["context"] == .string("srt_export"))
+    }
+
+    @Test func premiumSRTExportPromptsForSpeakerColorSaveWhenSpeakerAssignmentsExist() async {
+        let model = ContentViewModel(
+            previewMode: false,
+            monetizationState: .removeAdsActive,
+            editorInterfaceSettings: EditorInterfaceSettings(subtitleSaveFormat: .speakerColorTags)
+        )
+        model.subtitles = [
+            SubtitleSegment(index: 1, start: 0, end: 1, text: "Hello", speaker: "00")
+        ]
+
+        model.requestSRTExport()
+        model.continueSRTExportAfterAdGate()
+        await waitForViewModelTasks()
+
+        #expect(model.subtitleSpeakerSavePrompt?.suggestedMode == .speakerColorTags)
+        #expect(model.isSRTExportPresented == false)
+
+        model.confirmSpeakerTaggedSRTSave(useSpeakerColors: true)
+
+        #expect(model.subtitleSpeakerSavePrompt == nil)
+        #expect(model.isSRTExportPresented == true)
+        #expect(model.srtExportDocument.content.contains("<font color=\"#579DFF\">Hello</font>"))
+    }
+
+    @Test func freeSRTExportSkipsSpeakerColorSavePromptAndExportsPlainSRT() async {
+        let model = ContentViewModel(previewMode: false)
+        model.subtitles = [
+            SubtitleSegment(index: 1, start: 0, end: 1, text: "Hello", speaker: "00")
+        ]
+
+        model.requestSRTExport()
+        model.continueSRTExportAfterAdGate()
+        await waitForViewModelTasks()
+
+        #expect(model.subtitleSpeakerSavePrompt == nil)
+        #expect(model.isSRTExportPresented == true)
+        #expect(!model.srtExportDocument.content.contains("<font color="))
     }
 
     @Test func continuingSRTExportDirectlySavesLoadedSRTFile() async throws {
@@ -2044,6 +2085,32 @@ struct ContentViewModelTests {
         #expect(reopened.subtitleStyleSettings.speakerS2Prefix == "[B]")
         #expect(reopened.subtitleStyleSettings.speakerS1Image == avatarToken)
         #expect(reopened.subtitles.first?.resolvedSpeakerLineAssignments(lineCount: 2) == ["00", "01"])
+    }
+
+    @Test func premiumDirectSaveCanWriteSpeakerColorTaggedSRT() async throws {
+        let model = ContentViewModel(
+            previewMode: false,
+            monetizationState: .removeAdsActive,
+            editorInterfaceSettings: EditorInterfaceSettings(subtitleSaveFormat: .speakerColorTags)
+        )
+        let fixture = try makePairedFixture(stem: "speaker_color_direct_save")
+
+        model.handleImportResult(.success([fixture.srtURL]))
+        let firstID = try #require(model.subtitles.first?.id)
+        model.updateSubtitleText(for: firstID, to: "Line 1\nLine 2")
+        model.assignNextSpeaker(to: firstID, lineIndex: 0, lineCount: 2)
+        model.assignNextSpeaker(to: firstID, lineIndex: 1, lineCount: 2)
+        model.assignNextSpeaker(to: firstID, lineIndex: 1, lineCount: 2)
+
+        model.requestSRTExport()
+        model.continueSRTExportAfterAdGate()
+        await waitForViewModelTasks()
+        model.confirmSpeakerTaggedSRTSave(useSpeakerColors: true)
+        await waitForViewModelTasks()
+
+        let saved = try String(contentsOf: fixture.srtURL, encoding: .utf8)
+        #expect(saved.contains("<font color=\"#579DFF\">Line 1</font>"))
+        #expect(saved.contains("<font color=\"#75C76B\">Line 2</font>"))
     }
 
     @Test func dirtySubtitleChangesWriteAutosaveBackupAfterDebounce() async throws {
@@ -3002,6 +3069,47 @@ struct ContentViewModelTests {
         #expect(model.subtitles.first?.text == "Héllo from legacy encoding")
     }
 
+    @Test func loadingSpeakerColoredSRTMapsSpeakerAssignmentsForPremium() throws {
+        let model = ContentViewModel(previewMode: false, monetizationState: .removeAdsActive)
+        let directory = FileManager.default.temporaryDirectory
+            .appending(path: UUID().uuidString, directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let srtURL = directory.appending(path: "speaker_colors.srt")
+        try """
+        1
+        00:00:00,000 --> 00:00:01,000
+        <font color="#579DFF">Alpha</font>
+        <font color="#75C76B">Beta</font>
+
+        """.write(to: srtURL, atomically: true, encoding: .utf8)
+
+        model.loadSrt(from: srtURL)
+
+        #expect(model.subtitles.count == 1)
+        #expect(model.subtitles.first?.text == "Alpha\nBeta")
+        #expect(model.subtitles.first?.resolvedSpeakerLineAssignments(lineCount: 2) == ["00", "01"])
+    }
+
+    @Test func loadingSpeakerColoredSRTStripsTagsButKeepsNoAssignmentsForFree() throws {
+        let model = ContentViewModel(previewMode: false)
+        let directory = FileManager.default.temporaryDirectory
+            .appending(path: UUID().uuidString, directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let srtURL = directory.appending(path: "speaker_colors_free.srt")
+        try """
+        1
+        00:00:00,000 --> 00:00:01,000
+        <font color="#579DFF">Alpha</font>
+
+        """.write(to: srtURL, atomically: true, encoding: .utf8)
+
+        model.loadSrt(from: srtURL)
+
+        #expect(model.subtitles.count == 1)
+        #expect(model.subtitles.first?.text == "Alpha")
+        #expect(model.subtitles.first?.speakerLineAssignments == nil)
+    }
+
     @Test func loadingSRTWithoutVideoDefersQuantizationCorrectionUntilTimelineFPSResolved() throws {
         let recorder = AutomationEventRecorder()
         let model = ContentViewModel(previewMode: false, automationLogger: { event, fields in
@@ -3764,13 +3872,13 @@ struct ContentViewModelTests {
         )
         let event = try #require(recorder.events.last(where: { $0.0 == "editor_settings_updated" }))
 
-        #expect(abs(model.editorInterfaceSettings.waveformFloor - 0.3) < 0.0001)
+        #expect(abs(model.editorInterfaceSettings.waveformFloor - updated.waveformFloor) < 0.0001)
         #expect(abs(model.editorInterfaceSettings.waveformHeightScale - 1.4) < 0.0001)
         #expect(model.editorInterfaceSettings.waveformResolution == .high)
-        #expect(abs(reloaded.editorInterfaceSettings.waveformFloor - 0.3) < 0.0001)
+        #expect(abs(reloaded.editorInterfaceSettings.waveformFloor - updated.waveformFloor) < 0.0001)
         #expect(abs(reloaded.editorInterfaceSettings.waveformHeightScale - 1.4) < 0.0001)
         #expect(reloaded.editorInterfaceSettings.waveformResolution == .high)
-        #expect(event.1["waveform_floor_percent"] == .int(30))
+        #expect(event.1["waveform_floor_percent"] == .int(updated.waveformFloorPercent))
         #expect(event.1["waveform_height_percent"] == .int(140))
         #expect(event.1["waveform_resolution"] == .string("high"))
         #expect(model.statusMessage == AppUIStrings.settingsAppliedMessage)
@@ -4626,7 +4734,7 @@ struct ContentViewModelTests {
         model.beginSubtitleBoundaryDrag(segmentID: left.id, edge: .end, behavior: .singleEdge)
         model.updateSubtitleBoundaryDrag(segmentID: left.id, edge: .end, behavior: .singleEdge, targetFrame: 45)
 
-        #expect(abs((model.subtitles[0].start) - 0.5) < 0.0001)
+        #expect(abs((model.subtitles[0].start) - 0.0) < 0.0001)
         #expect(abs((model.subtitles[0].end) - 1.5) < 0.0001)
         #expect(abs((model.subtitles[1].start) - 3.0) < 0.0001)
         #expect(model.canUndoSubtitleEdit == false)

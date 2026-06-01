@@ -20,6 +20,7 @@ struct EditorCanvasView: View {
     let srtExportAdGatePresentation: ExportAdGatePresentation?
     let subtitleAutosaveRecoveryPrompt: SubtitleAutosaveRecoveryPromptState?
     let subtitleImportRepairPrompt: SubtitleImportRepairPromptState?
+    let subtitleSpeakerSavePrompt: SubtitleSpeakerSavePromptState?
     let voiceInputSpeechSessionState: VoiceSegmentSpeechInputSessionState?
     let voiceInputLiveVADSessionState: VoiceInputLiveVADSessionState?
     let voiceScriptState: VoiceScriptAuthoringState
@@ -110,6 +111,8 @@ struct EditorCanvasView: View {
     let onContinueSRTExportAdGate: () -> Void
     let onContinueSRTSaveAsAdGate: () -> Void
     let onCancelSRTExportAdGate: () -> Void
+    let onConfirmSpeakerTaggedSRTSave: (Bool) -> Void
+    let onCancelSpeakerTaggedSRTSave: () -> Void
     let onRestoreSubtitleAutosaveRecovery: () -> Void
     let onDismissSubtitleAutosaveRecovery: () -> Void
     let onConfirmSubtitleImportRepair: () -> Void
@@ -118,6 +121,9 @@ struct EditorCanvasView: View {
     let onExportSubtitleVideo: (SubtitleStyleSettings, SubtitleVideoExportWidthMode, Int?) -> Void
     let onExportVideoWithSubtitles: (SubtitleStyleSettings) -> Void
     let onApplyEditorInterfaceSettings: (EditorInterfaceSettings) -> Void
+    let temporaryWorkspaceUsage: TaptionTemporaryWorkspaceUsage
+    let onRefreshTemporaryWorkspaceUsage: () -> Void
+    let onClearTemporaryWorkspace: () -> Void
     let onOpenAdPrivacyOptions: () -> Void
     let onHelp: () -> Void
     let onExit: () -> Void
@@ -513,8 +519,15 @@ struct EditorCanvasView: View {
                 if isEditorSettingsPopupPresented {
                     EditorSettingsPopupView(
                         settings: editorInterfaceSettings,
+                        isPremiumActive: isPremiumActive,
                         showsAdPrivacyOptions: isAdPrivacyOptionsRequired,
+                        temporaryWorkspaceUsage: temporaryWorkspaceUsage,
                         onChange: onApplyEditorInterfaceSettings,
+                        onRequestPremiumFeature: { feature in
+                            presentPremiumFeaturePrompt(feature)
+                        },
+                        onRefreshTemporaryWorkspaceUsage: onRefreshTemporaryWorkspaceUsage,
+                        onClearTemporaryWorkspace: onClearTemporaryWorkspace,
                         onOpenAdPrivacyOptions: {
                             isEditorSettingsPopupPresented = false
                             onOpenAdPrivacyOptions()
@@ -630,6 +643,27 @@ struct EditorCanvasView: View {
                         onSaveAs: onContinueSRTSaveAsAdGate,
                         onCancel: onCancelSRTExportAdGate
                     )
+                }
+                if let speakerSavePrompt = subtitleSpeakerSavePrompt {
+                    ZStack {
+                        Color.black.opacity(0.58)
+                            .contentShape(Rectangle())
+                            .onTapGesture(perform: onCancelSpeakerTaggedSRTSave)
+
+                        SubtitleSpeakerSavePopupView(
+                            prompt: speakerSavePrompt,
+                            onSavePlain: {
+                                onConfirmSpeakerTaggedSRTSave(false)
+                            },
+                            onSaveSpeakerColors: {
+                                onConfirmSpeakerTaggedSRTSave(true)
+                            },
+                            onCancel: onCancelSpeakerTaggedSRTSave
+                        )
+                        .padding(.horizontal, 16)
+                        .padding(.vertical, 8)
+                    }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
                 if let recoveryPrompt = subtitleAutosaveRecoveryPrompt {
                     ZStack {
@@ -1119,6 +1153,7 @@ struct EditorCanvasView: View {
                 onFocusViewportCenterFrame: scrubGlobalCanvasTimelineNavigation,
                 onTrackpadTouchShouldDismissEditing: endInlineTextEditingForTouchWidgetTouch,
                 onTrackpadDoubleTap: beginTrackpadSubtitleTextEditing,
+                onTrackpadTwoFingerSliceTriggered: requestTrackpadTwoFingerSlice,
                 onTrackpadPlayheadScrubToFrame: scrubTrackpadPlayheadTimelineNavigation,
                 onTrackpadPlayheadMovementModeChanged: { isPlayheadMovementVisualActive = $0 },
                 forceTrackpadPlayheadMovementMode: forcePlayheadMovementLock,
@@ -1527,6 +1562,27 @@ struct EditorCanvasView: View {
             splitFrame: splitFrame,
             fps: videoState.normalizedFPS
         )
+    }
+
+    private func requestTrackpadTwoFingerSlice() {
+        guard isVideoLoaded, timelineTotalFrames > 0 else { return }
+        let playheadFrame = FrameClockSync.clampedFrame(videoState.currentFrame, totalFrames: timelineTotalFrames)
+        guard let targets = resolvePlayheadSliceTargets(
+            timelineSubtitles: timelineSubtitles,
+            playheadFrame: playheadFrame,
+            fps: videoState.normalizedFPS
+        ) else {
+            return
+        }
+        onPausePlaybackForTimelineInteraction()
+        if let slice = targets.slice {
+            requestSubtitleSplit(segmentID: slice.segmentID, splitFrame: slice.splitFrame)
+        } else if let silence = targets.silence {
+            requestSilencePlayheadAdd(
+                silence: silence.silenceSegment,
+                playheadFrame: silence.playheadFrame
+            )
+        }
     }
 
     private func requestForcedSubtitleStylePopupIfNeeded() {
@@ -2138,6 +2194,49 @@ private struct PlayheadInteractiveSliceLayout: Equatable, Sendable {
     let segmentKnobCenterY: CGFloat
 }
 
+private func resolvePlayheadSliceTargets(
+    timelineSubtitles: [SubtitleSegment],
+    playheadFrame: Int,
+    fps: Double
+) -> (slice: PlayheadSliceTarget?, silence: PlayheadSilenceTarget?)? {
+    let minimumSideFrames = max(1, FrameClockSync.frame(for: 0.1, fps: fps, mode: .ceil))
+    var sliceTarget: PlayheadSliceTarget?
+    var silenceTarget: PlayheadSilenceTarget?
+
+    for segment in timelineSubtitles {
+        let startFrame = FrameClockSync.frame(for: segment.start, fps: fps)
+        let endFrame = FrameClockSync.frame(for: segment.end, fps: fps)
+
+        if segment.isGap {
+            if silenceTarget == nil,
+               playheadFrame > startFrame,
+               playheadFrame < endFrame {
+                silenceTarget = PlayheadSilenceTarget(
+                    silenceSegment: segment,
+                    playheadFrame: playheadFrame
+                )
+            }
+            continue
+        }
+
+        guard sliceTarget == nil else { continue }
+        guard playheadFrame >= startFrame,
+              playheadFrame <= endFrame else {
+            continue
+        }
+        if let splitFrame = SubtitleSegmentSliceGesture.playheadSplitFrame(
+            currentFrame: playheadFrame,
+            segmentStartFrame: startFrame,
+            segmentEndFrame: endFrame,
+            minimumSideFrames: minimumSideFrames
+        ) {
+            sliceTarget = PlayheadSliceTarget(segmentID: segment.id, splitFrame: splitFrame)
+        }
+    }
+
+    return (sliceTarget, silenceTarget)
+}
+
 private struct PlayheadInteractiveSliceOverlay: View {
     let xPosition: CGFloat
     let ovalHandleVisualState: PlayheadVisualState
@@ -2373,41 +2472,11 @@ private struct TimelinePlayheadOverlayView: View {
         playheadFrame: Int,
         fps: Double
     ) -> (slice: PlayheadSliceTarget?, silence: PlayheadSilenceTarget?)? {
-        let minimumSideFrames = max(1, FrameClockSync.frame(for: 0.1, fps: fps, mode: .ceil))
-        var sliceTarget: PlayheadSliceTarget?
-        var silenceTarget: PlayheadSilenceTarget?
-
-        for segment in timelineSubtitles {
-            let startFrame = FrameClockSync.frame(for: segment.start, fps: fps)
-            let endFrame = FrameClockSync.frame(for: segment.end, fps: fps)
-
-            if segment.isGap {
-                if silenceTarget == nil,
-                   playheadFrame > startFrame,
-                   playheadFrame < endFrame {
-                    silenceTarget = PlayheadSilenceTarget(
-                        silenceSegment: segment,
-                        playheadFrame: playheadFrame
-                    )
-                }
-                continue
-            }
-
-            guard sliceTarget == nil else { continue }
-            guard playheadFrame >= startFrame,
-                  playheadFrame <= endFrame else {
-                continue
-            }
-            if let splitFrame = SubtitleSegmentSliceGesture.playheadSplitFrame(
-                currentFrame: playheadFrame,
-                segmentStartFrame: startFrame,
-                segmentEndFrame: endFrame,
-                minimumSideFrames: minimumSideFrames
-            ) {
-                sliceTarget = PlayheadSliceTarget(segmentID: segment.id, splitFrame: splitFrame)
-            }
-        }
-        return (sliceTarget, silenceTarget)
+        resolvePlayheadSliceTargets(
+            timelineSubtitles: timelineSubtitles,
+            playheadFrame: playheadFrame,
+            fps: fps
+        )
     }
 }
 

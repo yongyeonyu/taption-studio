@@ -76,10 +76,10 @@ enum SubtitleVideoExportRenderer {
         settings: SubtitleStyleSettings,
         width: Int
     ) -> Int {
-        let normalized = settings.normalized
-        let renderScale = max(1.0, CGFloat(width) / 960.0)
-        let scaledFontSize = max(12, Int((CGFloat(normalized.fontSize) * renderScale).rounded()))
-        return even(max(64, Int((CGFloat(scaledFontSize) * 3.5).rounded())))
+        SubtitleOverlayPresentationMetrics.overlayRenderHeight(
+            settings: settings,
+            containerWidth: CGFloat(width)
+        )
     }
 
     nonisolated static func requiresPremium(
@@ -150,12 +150,9 @@ enum SubtitleVideoExportRenderer {
         settings: SubtitleStyleSettings,
         reportProgress: @escaping @Sendable (Double) async -> Void = { _ in }
     ) async throws -> URL {
-        let tempDirectoryURL = URL(fileURLWithPath: NSTemporaryDirectory(), isDirectory: true)
-            .appendingPathComponent("subtitle-video-export-\(UUID().uuidString)", isDirectory: true)
-        try? FileManager.default.createDirectory(
-            at: tempDirectoryURL,
-            withIntermediateDirectories: true,
-            attributes: nil
+        let tempDirectoryURL = try TaptionTemporaryWorkspace.makeScopedDirectory(
+            in: TaptionTemporaryWorkspace.exportDirectory(),
+            prefix: "subtitle-video-export"
         )
         let outputURL = tempDirectoryURL.appendingPathComponent(plan.outputFilename)
         try? FileManager.default.removeItem(at: outputURL)
@@ -220,6 +217,7 @@ enum SubtitleVideoExportRenderer {
         let backgroundCornerRadius: CGFloat
         let backgroundMargin: CGFloat
         let backgroundExtraWidth: CGFloat
+        let backgroundFitFraction: CGFloat?
         let renderWidth: CGFloat
         let renderHeight: CGFloat
     }
@@ -449,34 +447,66 @@ enum SubtitleVideoExportRenderer {
         height: Int
     ) -> RenderStyle {
         let normalized = settings.normalized
-        let renderScale = max(1.0, CGFloat(width) / 960.0)
-        let fontSize = max(12, CGFloat(normalized.fontSize) * renderScale)
+        let containerWidth = CGFloat(width)
+        let fontSize = SubtitleOverlayPresentationMetrics.fontSize(
+            baseFontSize: normalized.fontSize,
+            containerWidth: containerWidth
+        )
         let font = makeFont(family: normalized.fontFamily, size: fontSize, isBold: normalized.isBold)
         return RenderStyle(
             font: font,
             alignment: textAlignment(for: normalized.alignment),
-            lineSpacing: CGFloat(normalized.lineSpacing) * renderScale,
+            lineSpacing: SubtitleOverlayPresentationMetrics.lineSpacing(
+                baseLineSpacing: normalized.lineSpacing,
+                containerWidth: containerWidth
+            ),
             maxTextWidth: CGFloat(width) * 0.92,
             textColor: color(from: normalized.textColorHex, alpha: 1),
             borderColor: color(from: normalized.borderColorHex, alpha: 1),
-            borderWidth: CGFloat(normalized.borderWidth) * renderScale,
+            borderWidth: SubtitleOverlayPresentationMetrics.borderWidth(
+                baseBorderWidth: normalized.borderWidth,
+                containerWidth: containerWidth
+            ),
             shadowColor: normalized.isShadowEnabled
                 ? color(from: normalized.shadowColorHex, alpha: 0.78)
                 : nil,
             shadowOffset: CGSize(
-                width: CGFloat(normalized.shadowOffsetX) * renderScale,
-                height: CGFloat(normalized.shadowOffsetY) * renderScale
+                width: SubtitleOverlayPresentationMetrics.shadowOffset(
+                    baseOffset: normalized.shadowOffsetX,
+                    containerWidth: containerWidth
+                ),
+                height: SubtitleOverlayPresentationMetrics.shadowOffset(
+                    baseOffset: normalized.shadowOffsetY,
+                    containerWidth: containerWidth
+                )
             ),
-            verticalOffset: CGFloat(normalized.verticalOffset) * renderScale,
+            verticalOffset: SubtitleOverlayPresentationMetrics.verticalOffset(
+                baseOffset: normalized.verticalOffset,
+                containerWidth: containerWidth
+            ),
             backgroundColor: normalized.isBackgroundEnabled
                 ? color(
                     from: normalized.backgroundColorHex,
                     alpha: CGFloat(normalized.backgroundOpacityPercent) / 100.0
                 )
                 : nil,
-            backgroundCornerRadius: CGFloat(normalized.backgroundCornerRadius) * renderScale,
-            backgroundMargin: CGFloat(normalized.backgroundMargin) * renderScale,
-            backgroundExtraWidth: CGFloat(normalized.backgroundWidth) * renderScale,
+            backgroundCornerRadius: SubtitleOverlayPresentationMetrics.backgroundCornerRadius(
+                baseCornerRadius: normalized.backgroundCornerRadius,
+                containerWidth: containerWidth
+            ),
+            backgroundMargin: SubtitleOverlayPresentationMetrics.backgroundMargin(
+                baseMargin: normalized.backgroundMargin,
+                containerWidth: containerWidth
+            ),
+            backgroundExtraWidth: normalized.backgroundWidthMode == .manual
+                ? SubtitleOverlayPresentationMetrics.manualBackgroundExtraWidth(
+                    baseWidth: normalized.backgroundWidth,
+                    containerWidth: containerWidth
+                )
+                : 0,
+            backgroundFitFraction: normalized.backgroundWidthMode == .fit
+                ? normalized.backgroundFitFraction
+                : nil,
             renderWidth: CGFloat(width),
             renderHeight: CGFloat(height)
         )
@@ -524,16 +554,37 @@ enum SubtitleVideoExportRenderer {
         }
 
         let fillString = NSAttributedString(string: text, attributes: fillAttributes)
-        let textSize = attributedSize(fillString, maxWidth: style.maxTextWidth)
-        let textWidth = min(style.maxTextWidth, textSize.width)
+        let fitBackgroundWidth = resolvedFitBackgroundWidth(for: style)
+        let marginX = style.backgroundMargin
+        let textMeasurementWidth: CGFloat
+        if let fitBackgroundWidth {
+            textMeasurementWidth = max(
+                24,
+                min(style.maxTextWidth, fitBackgroundWidth - (marginX * 2))
+            )
+        } else {
+            textMeasurementWidth = style.maxTextWidth
+        }
+        let textSize = attributedSize(fillString, maxWidth: textMeasurementWidth)
+        let textWidth = fitBackgroundWidth == nil
+            ? min(style.maxTextWidth, textSize.width)
+            : textMeasurementWidth
         let x: CGFloat
-        switch style.alignment {
-        case .left:
-            x = style.renderWidth * 0.04
-        case .right:
-            x = style.renderWidth - textWidth - (style.renderWidth * 0.04)
-        default:
-            x = (style.renderWidth - textWidth) / 2
+        if let fitBackgroundWidth {
+            x = ((style.renderWidth - fitBackgroundWidth) / 2) + marginX
+        } else {
+            switch style.alignment {
+            case .left:
+                x = SubtitleOverlayPresentationMetrics.textHorizontalMargin(
+                    containerWidth: style.renderWidth
+                )
+            case .right:
+                x = style.renderWidth - textWidth - SubtitleOverlayPresentationMetrics.textHorizontalMargin(
+                    containerWidth: style.renderWidth
+                )
+            default:
+                x = (style.renderWidth - textWidth) / 2
+            }
         }
         var y = (style.renderHeight - textSize.height) / 2 - style.verticalOffset
         y = max(0, min(y, max(0, style.renderHeight - textSize.height)))
@@ -548,17 +599,26 @@ enum SubtitleVideoExportRenderer {
         if let backgroundColor = style.backgroundColor {
             context.saveGState()
             context.setFillColor(backgroundColor)
-            let marginX = style.backgroundMargin
             let marginY = max(4, style.backgroundMargin / 2)
-            let extraInsetX = style.backgroundExtraWidth / 2
-            let backgroundMinX = max(0, textRect.minX - marginX - extraInsetX)
-            let backgroundMaxX = min(style.renderWidth, textRect.maxX + marginX + extraInsetX)
-            let backgroundRect = CGRect(
-                x: backgroundMinX,
-                y: max(0, y - marginY),
-                width: max(0, backgroundMaxX - backgroundMinX),
-                height: min(style.renderHeight - max(0, y - marginY), textRect.height + marginY * 2)
-            ).integral
+            let backgroundRect: CGRect
+            if let fitBackgroundWidth {
+                backgroundRect = CGRect(
+                    x: max(0, (style.renderWidth - fitBackgroundWidth) / 2),
+                    y: max(0, y - marginY),
+                    width: min(style.renderWidth, fitBackgroundWidth),
+                    height: min(style.renderHeight - max(0, y - marginY), textRect.height + marginY * 2)
+                ).integral
+            } else {
+                let extraInsetX = style.backgroundExtraWidth / 2
+                let backgroundMinX = max(0, textRect.minX - marginX - extraInsetX)
+                let backgroundMaxX = min(style.renderWidth, textRect.maxX + marginX + extraInsetX)
+                backgroundRect = CGRect(
+                    x: backgroundMinX,
+                    y: max(0, y - marginY),
+                    width: max(0, backgroundMaxX - backgroundMinX),
+                    height: min(style.renderHeight - max(0, y - marginY), textRect.height + marginY * 2)
+                ).integral
+            }
             let path = CGPath(
                 roundedRect: backgroundRect,
                 cornerWidth: style.backgroundCornerRadius,
@@ -591,6 +651,16 @@ enum SubtitleVideoExportRenderer {
             throw SubtitleVideoExportRenderError.pixelBufferCreationFailed
         }
         return image
+    }
+
+    private nonisolated static func resolvedFitBackgroundWidth(for style: RenderStyle) -> CGFloat? {
+        guard
+            style.backgroundColor != nil,
+            let fitFraction = style.backgroundFitFraction
+        else {
+            return nil
+        }
+        return max(24, min(style.renderWidth, style.renderWidth * fitFraction))
     }
 
     private nonisolated static func drawAttributedString(

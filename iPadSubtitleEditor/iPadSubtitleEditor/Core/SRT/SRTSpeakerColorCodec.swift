@@ -1,0 +1,127 @@
+import Foundation
+
+enum SRTSpeakerColorMode: String, CaseIterable, Codable, Sendable {
+    case plain
+    case speakerColorTags
+}
+
+enum SRTSpeakerColorCodec {
+    nonisolated private static let fontTagPattern = #"</?font\b[^>]*>"#
+    nonisolated private static let fontWrapperPattern = #"(?is)^\s*<font\b([^>]*)>(.*)</font>\s*$"#
+    nonisolated private static let fontColorPattern = #"(?i)\bcolor\s*=\s*['"]?\s*([^'"\s>]+)\s*['"]?"#
+
+    struct DecodedLine: Equatable, Sendable {
+        let text: String
+        let speakerID: String?
+    }
+
+    nonisolated static func decodeLines(
+        _ rawLines: [String],
+        speakerColorMap: [String: String],
+        allowsSpeakerColorMapping: Bool
+    ) -> [DecodedLine] {
+        rawLines.flatMap { rawLine in
+            let extractedColor = extractedColorHex(from: rawLine)
+            let strippedLine = strippedFontTags(from: rawLine)
+            let normalizedText = SubtitleTextPolicy.normalizeImportedText(strippedLine)
+            let speakerID = allowsSpeakerColorMapping
+                ? speakerColorMap[normalizedColorHex(extractedColor)]
+                : nil
+            let splitLines = normalizedText
+                .components(separatedBy: "\n")
+                .filter { !$0.isEmpty }
+            return splitLines.map { line in
+                DecodedLine(
+                    text: line,
+                    speakerID: speakerID
+                )
+            }
+        }
+    }
+
+    nonisolated static func formattedLines(
+        for segment: SubtitleSegment,
+        mode: SRTSpeakerColorMode
+    ) -> [String] {
+        let normalizedText = normalizedExportText(segment.text)
+        guard !normalizedText.isEmpty else { return [] }
+
+        let lines = normalizedText.components(separatedBy: "\n")
+        guard mode == .speakerColorTags else {
+            return lines
+        }
+
+        let speakerAssignments = SpeakerPresentation.lineAssignments(
+            storedAssignments: segment.speakerLineAssignments,
+            fallbackSpeaker: segment.speaker,
+            lineCount: lines.count
+        )
+        return lines.enumerated().map { offset, line in
+            let speakerID = speakerAssignments.indices.contains(offset)
+                ? speakerAssignments[offset]
+                : segment.speaker
+            guard let colorHex = SpeakerPresentation.colorHex(for: speakerID) else {
+                return line
+            }
+            return #"<font color="\#(colorHex)">\#(line)</font>"#
+        }
+    }
+
+    nonisolated static func normalizedColorHex(_ rawValue: String?) -> String {
+        guard let rawValue else { return "" }
+        let trimmed = rawValue.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return "" }
+
+        let prefixed = trimmed.hasPrefix("#") ? trimmed : "#\(trimmed)"
+        let hex = prefixed.uppercased()
+        if hex.count == 4 {
+            let values = Array(hex.dropFirst())
+            return "#\(values[0])\(values[0])\(values[1])\(values[1])\(values[2])\(values[2])"
+        }
+        return hex
+    }
+
+    private nonisolated static func extractedColorHex(from rawLine: String) -> String? {
+        guard let wrapperRange = rawLine.range(
+            of: fontWrapperPattern,
+            options: [.regularExpression, .caseInsensitive]
+        ) else {
+            return nil
+        }
+
+        let wrapped = String(rawLine[wrapperRange])
+        guard let colorRange = wrapped.range(
+            of: fontColorPattern,
+            options: [.regularExpression, .caseInsensitive]
+        ) else {
+            return nil
+        }
+
+        let colorToken = wrapped[colorRange]
+        let components = colorToken.split(separator: "=")
+        guard let candidate = components.last else { return nil }
+        return candidate
+            .replacingOccurrences(of: "\"", with: "")
+            .replacingOccurrences(of: "'", with: "")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    private nonisolated static func strippedFontTags(from rawLine: String) -> String {
+        rawLine.replacingOccurrences(
+            of: fontTagPattern,
+            with: "",
+            options: [.regularExpression, .caseInsensitive]
+        )
+    }
+
+    private nonisolated static func normalizedExportText(_ value: String) -> String {
+        value
+            .replacingOccurrences(of: "\r\n", with: "\n")
+            .replacingOccurrences(of: "\r", with: "\n")
+            .replacingOccurrences(of: "\u{2028}", with: "\n")
+            .components(separatedBy: "\n")
+            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .filter { !$0.isEmpty }
+            .joined(separator: "\n")
+    }
+}

@@ -2,12 +2,29 @@ import Foundation
 
 enum SRTParser {
     nonisolated static func parse(_ text: String) -> [SubtitleSegment] {
+        parse(
+            text,
+            speakerColorMap: [:],
+            allowsSpeakerColorMapping: false
+        )
+    }
+
+    nonisolated static func parse(
+        _ text: String,
+        speakerColorMap: [String: String],
+        allowsSpeakerColorMapping: Bool
+    ) -> [SubtitleSegment] {
         let normalized = text
             .replacingOccurrences(of: "\r\n", with: "\n")
             .replacingOccurrences(of: "\r", with: "\n")
 
         return blocks(in: normalized).enumerated().compactMap { offset, block in
-            parseBlock(block, fallbackIndex: offset + 1)
+            parseBlock(
+                block,
+                fallbackIndex: offset + 1,
+                speakerColorMap: speakerColorMap,
+                allowsSpeakerColorMapping: allowsSpeakerColorMapping
+            )
         }
     }
 
@@ -57,7 +74,12 @@ enum SRTParser {
         return result
     }
 
-    private nonisolated static func parseBlock(_ block: String, fallbackIndex: Int) -> SubtitleSegment? {
+    private nonisolated static func parseBlock(
+        _ block: String,
+        fallbackIndex: Int,
+        speakerColorMap: [String: String],
+        allowsSpeakerColorMapping: Bool
+    ) -> SubtitleSegment? {
         let lines = block
             .split(separator: "\n")
             .map { String($0).trimmingCharacters(in: .whitespacesAndNewlines) }
@@ -75,15 +97,28 @@ enum SRTParser {
         }
 
         let textLines = lines.dropFirst(timeLineIndex + 1)
-        let text = SubtitleTextPolicy.normalizeImportedText(textLines.joined(separator: "\n"))
+        let decodedLines = SRTSpeakerColorCodec.decodeLines(
+            Array(textLines),
+            speakerColorMap: speakerColorMap,
+            allowsSpeakerColorMapping: allowsSpeakerColorMapping
+        )
+        let text = decodedLines
+            .map(\.text)
+            .filter { !$0.isEmpty }
+            .joined(separator: "\n")
         guard !text.isEmpty else { return nil }
+
+        let speakerLineAssignments = decodedLines
+            .map(\.speakerID)
+            .prefix(text.components(separatedBy: "\n").count)
 
         return SubtitleSegment(
             index: Int(lines.first ?? "") ?? fallbackIndex,
             start: start,
             end: end,
             text: text,
-            detail: nil
+            detail: nil,
+            speakerLineAssignments: Array(speakerLineAssignments)
         )
     }
 }

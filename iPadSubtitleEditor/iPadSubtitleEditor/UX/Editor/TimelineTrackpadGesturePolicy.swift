@@ -9,6 +9,7 @@ enum TimelineTrackpadSingleFingerGestureDecision: Equatable {
 
 enum TimelineTrackpadTwoFingerGestureDecision: Equatable {
     case pending
+    case slice
     case pinch
 }
 
@@ -17,6 +18,9 @@ enum TimelineTrackpadGesturePolicy {
     static let singleFingerPanTranslationThreshold: CGFloat = 6
     static let twoFingerPinchScaleThreshold: CGFloat = 0.035
     static let twoFingerPinchDominanceRatio: CGFloat = 0.60
+    static let twoFingerSliceTranslationThreshold: CGFloat = 14
+    static let twoFingerSliceVerticalDominanceRatio: CGFloat = 1.1
+    static let twoFingerSliceMaximumScaleDelta: CGFloat = 0.12
     static let postMultiTouchDoubleTapSuppressionWindow: TimeInterval = 0.32
     static let singleFingerPanHighVelocityThreshold: CGFloat = 24
     static let singleFingerPlayheadHoldDeadZone: CGFloat = 12
@@ -76,13 +80,24 @@ enum TimelineTrackpadGesturePolicy {
         startDistance: CGFloat,
         currentDistance: CGFloat,
         pinchScaleThreshold: CGFloat = Self.twoFingerPinchScaleThreshold,
-        pinchDominanceRatio: CGFloat = Self.twoFingerPinchDominanceRatio
+        pinchDominanceRatio: CGFloat = Self.twoFingerPinchDominanceRatio,
+        sliceTranslationThreshold: CGFloat = Self.twoFingerSliceTranslationThreshold,
+        sliceVerticalDominanceRatio: CGFloat = Self.twoFingerSliceVerticalDominanceRatio,
+        sliceMaximumScaleDelta: CGFloat = Self.twoFingerSliceMaximumScaleDelta
     ) -> TimelineTrackpadTwoFingerGestureDecision {
         let safeStartDistance = max(1, startDistance)
         let safeCurrentDistance = max(1, currentDistance)
-        let centroidDelta = hypot(currentCentroid.x - startCentroid.x, currentCentroid.y - startCentroid.y)
+        let translationX = currentCentroid.x - startCentroid.x
+        let translationY = currentCentroid.y - startCentroid.y
+        let centroidDelta = hypot(translationX, translationY)
         let distanceDelta = abs(safeCurrentDistance - safeStartDistance)
         let scaleDelta = abs(safeCurrentDistance / safeStartDistance - 1)
+
+        if translationY >= sliceTranslationThreshold,
+           translationY > abs(translationX) * sliceVerticalDominanceRatio,
+           scaleDelta <= sliceMaximumScaleDelta {
+            return .slice
+        }
 
         if scaleDelta >= pinchScaleThreshold,
            distanceDelta >= max(3, centroidDelta * pinchDominanceRatio) {

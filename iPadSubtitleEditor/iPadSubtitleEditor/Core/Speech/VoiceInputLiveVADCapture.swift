@@ -533,7 +533,10 @@ final class LiveVoiceInputLiveVADCapturer: NSObject, VoiceInputLiveVADCapturing 
     }
 
     private static func makeRecordingURL() -> URL {
-        FileManager.default.temporaryDirectory
+        let root = TaptionTemporaryWorkspace.voiceDirectory()
+            .appendingPathComponent("LiveVAD", isDirectory: true)
+        try? TaptionTemporaryWorkspace.ensureDirectory(root)
+        return root
             .appendingPathComponent("voice-live-vad-\(UUID().uuidString)")
             .appendingPathExtension("caf")
     }

@@ -1,7 +1,10 @@
 import Foundation
 
 enum SRTFormatter {
-    nonisolated static func format(_ segments: [SubtitleSegment]) -> String {
+    nonisolated static func format(
+        _ segments: [SubtitleSegment],
+        speakerColorMode: SRTSpeakerColorMode = .plain
+    ) -> String {
         guard !segments.isEmpty else { return "" }
 
         var blocks: [String] = []
@@ -10,25 +13,38 @@ enum SRTFormatter {
 
         for segment in segments {
             guard shouldFormat(segment) else { continue }
-            blocks.append(formatCue(index: cueIndex, segment: segment))
+            blocks.append(
+                formatCue(
+                    index: cueIndex,
+                    segment: segment,
+                    speakerColorMode: speakerColorMode
+                )
+            )
             cueIndex += 1
         }
 
         return blocks.joined(separator: "\n\n")
     }
 
-    nonisolated static func formatCue(index: Int, segment: SubtitleSegment) -> String {
+    nonisolated static func formatCue(
+        index: Int,
+        segment: SubtitleSegment,
+        speakerColorMode: SRTSpeakerColorMode = .plain
+    ) -> String {
         let start = timestampString(for: segment.start)
         let end = timestampString(for: normalizedEndTime(segment.end, start: segment.start))
-        let text = normalizedText(segment.text)
 
         var lines: [String] = [
             String(index),
             "\(start) --> \(end)"
         ]
 
-        if !text.isEmpty {
-            lines.append(contentsOf: text.components(separatedBy: "\n"))
+        let textLines = SRTSpeakerColorCodec.formattedLines(
+            for: segment,
+            mode: speakerColorMode
+        )
+        if !textLines.isEmpty {
+            lines.append(contentsOf: textLines)
         }
 
         return lines.joined(separator: "\n")
@@ -61,18 +77,10 @@ enum SRTFormatter {
 
     private nonisolated static func shouldFormat(_ segment: SubtitleSegment) -> Bool {
         guard !segment.isGap else { return false }
-        let text = normalizedText(segment.text)
+        let text = SRTSpeakerColorCodec.formattedLines(
+            for: segment,
+            mode: .plain
+        ).joined(separator: "\n")
         return !text.isEmpty && text != "\u{200B}"
-    }
-
-    private nonisolated static func normalizedText(_ value: String) -> String {
-        value
-            .replacingOccurrences(of: "\r\n", with: "\n")
-            .replacingOccurrences(of: "\r", with: "\n")
-            .replacingOccurrences(of: "\u{2028}", with: "\n")
-            .components(separatedBy: "\n")
-            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
-            .filter { !$0.isEmpty }
-            .joined(separator: "\n")
     }
 }

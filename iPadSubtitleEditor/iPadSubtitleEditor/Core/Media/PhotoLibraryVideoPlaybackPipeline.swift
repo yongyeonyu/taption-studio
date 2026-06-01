@@ -40,7 +40,7 @@ enum PhotoLibraryVideoPlaybackPipeline {
             throw PhotoLibraryVideoPlaybackPipelineError.missingIdentifier
         }
 
-        try await ensurePhotoLibraryAccess()
+        try await ensureReadAccess()
         let fetchResult = PHAsset.fetchAssets(withLocalIdentifiers: [localIdentifier], options: nil)
         guard let asset = fetchResult.firstObject else {
             throw PhotoLibraryVideoPlaybackPipelineError.assetNotFound
@@ -55,7 +55,7 @@ enum PhotoLibraryVideoPlaybackPipeline {
         )
     }
 
-    private static func ensurePhotoLibraryAccess() async throws {
+    static func ensureReadAccess() async throws {
         let status = PHPhotoLibrary.authorizationStatus(for: .readWrite)
         switch status {
         case .authorized, .limited:

@@ -12,6 +12,7 @@
 - 구현 후에는 가장 작은 proving test부터 돌린다.
 - 시뮬레이터 실행은 사용자가 원할 때만 한다. 기본 검증에는 포함하지 않는다.
 - 연결된 iPad 설치/실행은 사용자가 요청했거나 작업 범위가 기기 검증까지 포함할 때만 진행한다.
+- 새 기능이나 SDK 변경이 들어가면 `COMPATIBLE_DEVICES.md`와 `DeviceResourceManager` 기준으로 iPhone/iPad 지원 범위를 다시 확인하고, 기존 지원 기기 탈락이 생기면 사용자에게 먼저 알린다.
 
 ## 프로젝트 요약
 - 제품명: `Taption`
@@ -24,13 +25,14 @@
   - 앱에 보이는 문구는 영어
   - 데스크탑과 같은 기능은 먼저 데스크탑 동작을 확인
   - 모바일 이유로 다르게 구현하면 이유를 문서에 남김
+  - iPhone과 iPad 동시 출시 기준으로 본다. 성능/해상도/메모리 정책은 `DeviceResourceManager`에 먼저 반영하고, 지원 기기 문서는 `COMPATIBLE_DEVICES.md`를 source of truth로 유지한다.
 
 ## 현재 작업 스냅샷
 - 기준 날짜: `2026-06-01`
 - 현재 브랜치: `pr-upstream-upgrade`
-- 마지막 기능 체크포인트: `Android starter premium/export batch + current iPad monetization/help/avatar queue`
-- 현재 워크트리: iPad app 쪽 monetization/help/speaker/export 대형 변경과 repo-root `android/` starter가 함께 있는 dirty 상태다. `android/.gradle/`, `android/local.properties`, `build/` 산출물은 커밋 제외다.
-- 의미: iPad 쪽 free/premium, help localization, speaker/avatar, export, editor UX 변경 위에 Android starter의 burned-in export와 Google Play Billing shell이 합쳐져 있다.
+- 마지막 기능 체크포인트: `save interstitial before SRT save + temp workspace logging + speaker-color SRT save/import + iPhone/iPad resource manager`
+- 현재 워크트리 기준: release 직전에는 iPad app 쪽 monetization/help/speaker/export/temp-diagnostics/resource-manager 변경이 한 배치로 묶여 있었다. repo-root `android/` starter 산출물은 계속 커밋 제외다.
+- 의미: iPad/iPhone 공용 앱 기준으로 free/premium, help localization, speaker/avatar, SRT color save/import, export, temp diagnostics, device compatibility/resource allocation, save interstitial이 한 release batch에 합쳐졌다.
 
 ## Codex x Antigravity 협업 체계
 - 상세 계약은 `cooperation.md`를 기준으로 한다.
@@ -106,6 +108,7 @@ Scripts/jammini_delegate.sh --stop
 1. 현재 dirty worktree를 review / refactor / release candidate로 정리한다.
 2. iPad generic build와 Android `testDebugUnitTest + assembleDebug + connectedDebugAndroidTest + lintDebug`를 release gate로 유지한다.
 3. 사용자가 요청하면 연결된 iPad 재설치/실행으로 실기기 proof를 추가한다.
+4. 저장 직전 full-screen interstitial proof는 sample AdMob unit + simulator automation log로 먼저 확인하고, 실제 AdMob fill 최종 proof는 연결된 실기기에서 다시 확인한다.
 
 ## 검증 상태 요약
 - focused proof는 충분히 쌓여 있다.
@@ -115,7 +118,7 @@ Scripts/jammini_delegate.sh --stop
   - split preview / boundary snap: `SubtitleTimelineRowsTests` 67 통과
   - undo/redo focus: `ContentViewModelTests` + `SubtitleEditHistoryFocusResolverTests` 150 통과
 - 연결된 iPad install / launch는 `2026-05-31` edge-drag verification 배치까지 다시 확인됨
-- `2026-05-31` v00.00.02 release hotfix는 simulator 없이 generic iOS app build, generic iOS test build, version checks로 확인한다.
+- `2026-06-01` v00.00.03 release batch는 simulator build, focused simulator tests, save interstitial simulator proof, generic iOS build로 확인한다.
 - release 직전 연결된 iPad 재설치는 성공했지만, launch 재확인은 기기 잠금 상태 때문에 `RequestDenied / Locked`로 막혔다.
 - 연결된 iPad에서 `TimelineViewportStateTests`만 직접 돌리는 경로는 현재 `com.soseolgayumossi.iPadSubtitleEditorUITests.xctrunner` provisioning 부재 때문에 스킴 단계에서 막힌다.
 - `iPadSubtitleEditorTests` 타깃 단독 build는 현재 기존 `unable to resolve Swift module dependency to a compatible module: 'iPadSubtitleEditor'` 오류로 여전히 막힌다.
@@ -184,6 +187,8 @@ Scripts/write_morning_report.sh
 - 스냅샷: `Reports/Snapshots/`
 - 최신 보고: `Reports/Morning/latest.md`
 - 로컬 fixture 보고: `Reports/LocalFixtures/latest.md`
+- 앱 내부 temp 디버그 로그 / export 임시파일 / voice 임시파일: system temp 아래 `TaptionTemporaryWorkspace/`
+- 저장 광고 simulator proof 로그 기본 경로: `/tmp/taption-save-ad-check.jsonl`
 
 ## 문서 역할
 - `AGENTS.md`
@@ -192,6 +197,8 @@ Scripts/write_morning_report.sh
   - 현재 queue만 유지하는 live TODO
 - `cooperation.md`
   - Codex x Antigravity / 잼민이 협업 계약과 packet 형식
+- `COMPATIBLE_DEVICES.md`
+  - 현재 iPhone/iPad 지원 기기 목록과 future feature support drop 관리 문서
 - `README.md`
   - 제품/리포 개요
 - `CODEMAP.md`

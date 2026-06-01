@@ -6,6 +6,34 @@ enum SpeakerAvatarCropMode: String, CaseIterable, Codable, Sendable {
     case original
 }
 
+enum SpeakerAvatarCategory: String, CaseIterable, Codable, Sendable {
+    case male
+    case female
+    case character
+    case animal
+}
+
+enum SpeakerAvatarRenderStyle: String, CaseIterable, Codable, Sendable {
+    case flat
+    case pixel
+}
+
+struct SpeakerBuiltInAvatar: Identifiable, Equatable, Sendable {
+    let id: String
+    let displayName: String
+    let category: SpeakerAvatarCategory
+    let aspectRatio: CGFloat
+    let renderStyle: SpeakerAvatarRenderStyle
+
+    var token: String {
+        SpeakerAvatarCatalog.builtInToken(for: id)
+    }
+
+    var resourceName: String {
+        "speaker_avatar_\(id)"
+    }
+}
+
 struct SpeakerAvatarAsset: Identifiable, Codable, Equatable, Sendable {
     let id: String
     let filename: String
@@ -201,23 +229,80 @@ enum SpeakerAvatarLibraryStoreError: LocalizedError {
 }
 
 enum SpeakerAvatarCatalog {
-    static let builtInTokens: [String] = [
+    private static let legacyBuiltInTokens: [String] = [
         "👤", "🎙️", "🎧", "🧑", "👩", "👨", "🦊", "🦁", "🐼", "🐱", "🤖", "🌟",
         "person.fill", "person.circle.fill", "person.2.fill", "person.crop.square.fill",
         "mic.fill", "music.mic", "waveform", "star.fill", "sparkles", "megaphone.fill",
         "theatermasks.fill", "moon.stars.fill", "camera.macro"
     ]
 
-    static let defaultFavoriteTokens: [String] = Array(builtInTokens.prefix(8))
+    static let builtInAvatars: [SpeakerBuiltInAvatar] = [
+        SpeakerBuiltInAvatar(id: "male_01_square", displayName: "Male 01", category: .male, aspectRatio: 1.0, renderStyle: .flat),
+        SpeakerBuiltInAvatar(id: "male_02_square", displayName: "Male 02", category: .male, aspectRatio: 1.0, renderStyle: .flat),
+        SpeakerBuiltInAvatar(id: "male_03_square", displayName: "Male 03", category: .male, aspectRatio: 1.0, renderStyle: .flat),
+        SpeakerBuiltInAvatar(id: "male_04_square", displayName: "Male 04", category: .male, aspectRatio: 1.0, renderStyle: .flat),
+        SpeakerBuiltInAvatar(id: "male_05_square", displayName: "Male 05", category: .male, aspectRatio: 1.0, renderStyle: .pixel),
+        SpeakerBuiltInAvatar(id: "male_06_wide", displayName: "Male 06", category: .male, aspectRatio: 2.0, renderStyle: .flat),
+        SpeakerBuiltInAvatar(id: "male_07_wide", displayName: "Male 07", category: .male, aspectRatio: 2.0, renderStyle: .flat),
+        SpeakerBuiltInAvatar(id: "male_08_wide", displayName: "Male 08", category: .male, aspectRatio: 2.0, renderStyle: .flat),
+        SpeakerBuiltInAvatar(id: "male_09_wide", displayName: "Male 09", category: .male, aspectRatio: 2.0, renderStyle: .flat),
+        SpeakerBuiltInAvatar(id: "male_10_wide", displayName: "Male 10", category: .male, aspectRatio: 2.0, renderStyle: .pixel),
+        SpeakerBuiltInAvatar(id: "female_01_square", displayName: "Female 01", category: .female, aspectRatio: 1.0, renderStyle: .flat),
+        SpeakerBuiltInAvatar(id: "female_02_square", displayName: "Female 02", category: .female, aspectRatio: 1.0, renderStyle: .flat),
+        SpeakerBuiltInAvatar(id: "female_03_square", displayName: "Female 03", category: .female, aspectRatio: 1.0, renderStyle: .flat),
+        SpeakerBuiltInAvatar(id: "female_04_square", displayName: "Female 04", category: .female, aspectRatio: 1.0, renderStyle: .flat),
+        SpeakerBuiltInAvatar(id: "female_05_square", displayName: "Female 05", category: .female, aspectRatio: 1.0, renderStyle: .pixel),
+        SpeakerBuiltInAvatar(id: "female_06_wide", displayName: "Female 06", category: .female, aspectRatio: 2.0, renderStyle: .flat),
+        SpeakerBuiltInAvatar(id: "female_07_wide", displayName: "Female 07", category: .female, aspectRatio: 2.0, renderStyle: .flat),
+        SpeakerBuiltInAvatar(id: "female_08_wide", displayName: "Female 08", category: .female, aspectRatio: 2.0, renderStyle: .flat),
+        SpeakerBuiltInAvatar(id: "female_09_wide", displayName: "Female 09", category: .female, aspectRatio: 2.0, renderStyle: .flat),
+        SpeakerBuiltInAvatar(id: "female_10_wide", displayName: "Female 10", category: .female, aspectRatio: 2.0, renderStyle: .pixel),
+        SpeakerBuiltInAvatar(id: "character_01_square", displayName: "Character 01", category: .character, aspectRatio: 1.0, renderStyle: .flat),
+        SpeakerBuiltInAvatar(id: "character_02_square", displayName: "Character 02", category: .character, aspectRatio: 1.0, renderStyle: .flat),
+        SpeakerBuiltInAvatar(id: "character_03_square", displayName: "Character 03", category: .character, aspectRatio: 1.0, renderStyle: .flat),
+        SpeakerBuiltInAvatar(id: "character_04_square", displayName: "Character 04", category: .character, aspectRatio: 1.0, renderStyle: .flat),
+        SpeakerBuiltInAvatar(id: "character_05_square", displayName: "Character 05", category: .character, aspectRatio: 1.0, renderStyle: .pixel),
+        SpeakerBuiltInAvatar(id: "character_06_wide", displayName: "Character 06", category: .character, aspectRatio: 2.0, renderStyle: .flat),
+        SpeakerBuiltInAvatar(id: "character_07_wide", displayName: "Character 07", category: .character, aspectRatio: 2.0, renderStyle: .flat),
+        SpeakerBuiltInAvatar(id: "character_08_wide", displayName: "Character 08", category: .character, aspectRatio: 2.0, renderStyle: .flat),
+        SpeakerBuiltInAvatar(id: "character_09_wide", displayName: "Character 09", category: .character, aspectRatio: 2.0, renderStyle: .flat),
+        SpeakerBuiltInAvatar(id: "character_10_wide", displayName: "Character 10", category: .character, aspectRatio: 2.0, renderStyle: .pixel),
+        SpeakerBuiltInAvatar(id: "animal_01_square", displayName: "Animal 01", category: .animal, aspectRatio: 1.0, renderStyle: .flat),
+        SpeakerBuiltInAvatar(id: "animal_02_square", displayName: "Animal 02", category: .animal, aspectRatio: 1.0, renderStyle: .flat),
+        SpeakerBuiltInAvatar(id: "animal_03_square", displayName: "Animal 03", category: .animal, aspectRatio: 1.0, renderStyle: .flat),
+        SpeakerBuiltInAvatar(id: "animal_04_square", displayName: "Animal 04", category: .animal, aspectRatio: 1.0, renderStyle: .flat),
+        SpeakerBuiltInAvatar(id: "animal_05_square", displayName: "Animal 05", category: .animal, aspectRatio: 1.0, renderStyle: .pixel),
+        SpeakerBuiltInAvatar(id: "animal_06_wide", displayName: "Animal 06", category: .animal, aspectRatio: 2.0, renderStyle: .flat),
+        SpeakerBuiltInAvatar(id: "animal_07_wide", displayName: "Animal 07", category: .animal, aspectRatio: 2.0, renderStyle: .flat),
+        SpeakerBuiltInAvatar(id: "animal_08_wide", displayName: "Animal 08", category: .animal, aspectRatio: 2.0, renderStyle: .flat),
+        SpeakerBuiltInAvatar(id: "animal_09_wide", displayName: "Animal 09", category: .animal, aspectRatio: 2.0, renderStyle: .flat),
+        SpeakerBuiltInAvatar(id: "animal_10_wide", displayName: "Animal 10", category: .animal, aspectRatio: 2.0, renderStyle: .pixel)
+    ]
+
+    static let defaultFavoriteTokens: [String] = [
+        builtInToken(for: "male_01_square"),
+        builtInToken(for: "male_06_wide"),
+        builtInToken(for: "female_01_square"),
+        builtInToken(for: "female_06_wide"),
+        builtInToken(for: "character_01_square"),
+        builtInToken(for: "character_06_wide"),
+        builtInToken(for: "animal_01_square"),
+        builtInToken(for: "animal_06_wide")
+    ]
+
     static let sharedStore = SpeakerAvatarLibraryStore()
     @MainActor private static let imageCache = NSCache<NSString, UIImage>()
 
-    static func isBuiltInToken(_ token: String) -> Bool {
-        builtInTokens.contains(token)
+    static func builtInToken(for id: String) -> String {
+        "builtin:\(id)"
     }
 
     static func assetToken(for assetID: String) -> String {
         "asset:\(assetID)"
+    }
+
+    static func isBuiltInToken(_ token: String) -> Bool {
+        builtInAvatar(for: token) != nil || legacyBuiltInTokens.contains(token)
     }
 
     static func assetID(for token: String) -> String? {
@@ -226,7 +311,41 @@ enum SpeakerAvatarCatalog {
         return assetID.isEmpty ? nil : assetID
     }
 
-    @MainActor static func resolvedImportedImage(for token: String) -> UIImage? {
+    static func builtInAvatar(for token: String) -> SpeakerBuiltInAvatar? {
+        builtInAvatars.first(where: { $0.token == token })
+    }
+
+    static func builtInAvatars(in category: SpeakerAvatarCategory) -> [SpeakerBuiltInAvatar] {
+        builtInAvatars.filter { $0.category == category }
+    }
+
+    static func renderStyle(for token: String) -> SpeakerAvatarRenderStyle? {
+        builtInAvatar(for: token)?.renderStyle
+    }
+
+    static func displayName(for token: String) -> String? {
+        builtInAvatar(for: token)?.displayName
+    }
+
+    @MainActor static func resolvedImage(for token: String) -> UIImage? {
+        if let builtInAvatar = builtInAvatar(for: token) {
+            let cacheKey = NSString(string: token)
+            if let cachedImage = imageCache.object(forKey: cacheKey) {
+                return cachedImage
+            }
+            let imagePath = Bundle.main.path(forResource: builtInAvatar.resourceName, ofType: "png")
+                ?? Bundle.main.path(
+                    forResource: builtInAvatar.resourceName,
+                    ofType: "png",
+                    inDirectory: "Resources/BuiltInAvatars/png"
+                )
+            guard let imagePath,
+                  let image = UIImage(contentsOfFile: imagePath) else {
+                return nil
+            }
+            imageCache.setObject(image, forKey: cacheKey)
+            return image
+        }
         guard let assetID = assetID(for: token) else {
             return nil
         }

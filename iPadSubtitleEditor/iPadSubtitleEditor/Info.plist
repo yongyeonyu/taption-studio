@@ -35,6 +35,8 @@
 		</array>
 		<key>TaptionHomeBannerAdUnitID</key>
 		<string>ca-app-pub-9754025737691277/7833620535</string>
+		<key>TaptionSaveInterstitialAdUnitID</key>
+		<string>ca-app-pub-3940256099942544/4411468910</string>
 		<key>UIApplicationSceneManifest</key>
 		<dict>
 			<key>UIApplicationSupportsMultipleScenes</key>

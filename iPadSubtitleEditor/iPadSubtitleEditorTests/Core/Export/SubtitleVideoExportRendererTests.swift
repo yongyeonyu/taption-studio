@@ -124,6 +124,9 @@ struct SubtitleVideoExportRendererTests {
             renderHeight: 1080,
             settings: settings
         )
+        let expectedInset = SubtitleOverlayPresentationMetrics.bottomInset(
+            containerWidth: 1920
+        )
 
         #expect(frame.width == 1920)
         #expect(
@@ -133,7 +136,7 @@ struct SubtitleVideoExportRendererTests {
                     width: 1920
                 )
         )
-        #expect(Int(frame.minY.rounded()) == 1080 - Int(frame.height.rounded()) - 52)
+        #expect(Int(frame.minY.rounded()) == 1080 - Int(frame.height.rounded()) - Int(expectedInset.rounded()))
         #expect(frame.maxY < 1080)
     }
 }

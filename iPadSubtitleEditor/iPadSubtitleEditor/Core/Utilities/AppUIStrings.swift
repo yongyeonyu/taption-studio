@@ -22,6 +22,10 @@ enum AppUIStrings {
     static let settingsPanelTitle = "Settings"
     static let settingsInvertTrackpadDirectionTitle = "Invert Trackpad Direction"
     static let settingsInvertTrackpadDirectionDetail = "Invert one-finger trackpad direction for subtitle scrolling."
+    static let settingsTrackpadToolColumnSideTitle = "Trackpad Widget Side"
+    static let settingsTrackpadToolColumnSideDetail = "Place the zoom widget and special button column on the left or right side of the touch widget."
+    static let settingsTrackpadToolColumnSideLeftTitle = "Left"
+    static let settingsTrackpadToolColumnSideRightTitle = "Right"
     static let settingsWhiteModeTitle = "White Mode"
     static let settingsWhiteModeDetail = "Switch the app chrome to a lighter reading palette while keeping subtitle style settings."
     static let settingsTextSizeTitle = "Editing Screen Text Size"
@@ -52,6 +56,15 @@ enum AppUIStrings {
     static let settingsVoiceInputLanguageDetail = "Choose the language used by speech recognition for Voice Input, Script, and Live VAD. Automatic uses the system default."
     static let settingsVoiceInputLanguageDevicePrefix = "Device Language"
     static let settingsVoiceInputLanguageAutomaticTitle = "Automatic"
+    static let settingsSubtitleSaveFormatTitle = "Subtitle Save Format"
+    static let settingsSubtitleSaveFormatDetail = "Choose whether SRT save keeps plain subtitle text or writes speaker color tags for speaker-separated subtitles."
+    static let settingsSubtitleSaveFormatPlainTitle = "Plain"
+    static let settingsSubtitleSaveFormatSpeakerColorsTitle = "Speaker Colors"
+    static let settingsSubtitleSaveFormatPremiumLockedTitle = "Premium"
+    static let settingsTemporaryStorageTitle = "Temporary Files"
+    static let settingsTemporaryStorageDetail = "Show the app-owned temporary logs, export files, and voice capture files stored in the system temporary folder. Clear removes them all."
+    static let settingsTemporaryStorageRefreshTitle = "Refresh"
+    static let settingsTemporaryStorageFilesTemplate = "{count} files"
     static let settingsSilenceRemovalThresholdTitle = "Silence Removal"
     static let settingsSilenceRemovalThresholdDetail = "Auto-trim only silence gaps longer than this threshold."
     static let settingsRecordingQualityLowTitle = "Low"
@@ -298,16 +311,26 @@ enum AppUIStrings {
     static let subtitleStyleSpeakerAvatarMoreTitle = "More Avatars"
     static let subtitleStyleSpeakerAvatarImportTitle = "Import Image"
     static let subtitleStyleSpeakerAvatarCropTitle = "Shape"
+    static let subtitleStyleSpeakerAvatarBorderTitle = "Border"
+    static let subtitleStyleSpeakerAvatarBorderOnTitle = "On"
+    static let subtitleStyleSpeakerAvatarBorderOffTitle = "Off"
     static let subtitleStyleSpeakerAvatarCircleTitle = "Circle"
     static let subtitleStyleSpeakerAvatarOriginalTitle = "Original"
     static let subtitleStyleSpeakerAvatarLibraryTitle = "More Avatars"
     static let subtitleStyleSpeakerAvatarLibraryDetail = "Pick built-in favorites or imported images for this speaker."
     static let subtitleStyleSpeakerAvatarBuiltInTitle = "Built-in"
+    static let subtitleStyleSpeakerAvatarMenTitle = "Men"
+    static let subtitleStyleSpeakerAvatarWomenTitle = "Women"
+    static let subtitleStyleSpeakerAvatarCharactersTitle = "Characters"
+    static let subtitleStyleSpeakerAvatarAnimalsTitle = "Animals"
     static let subtitleStyleSpeakerAvatarImportedTitle = "Imported"
     static let subtitleStyleSpeakerAvatarImportedEmptyDetail = "No imported images yet."
     static let subtitleStyleSpeakerAvatarDoneTitle = "Done"
     static let subtitleStyleSpeakerAvatarFavoriteTitle = "Favorite"
     static let subtitleStyleSpeakerAvatarUnfavoriteTitle = "Unfavorite"
+    static let subtitleStyleSpeakerColorMappingTitle = "SRT Color Mapping"
+    static let subtitleStyleSpeakerColorMappingDetail = "Import and save speaker-tagged SRT by matching these speaker colors."
+    static let subtitleStyleSpeakerColorMappingImportTitle = "Import / Save"
     static let subtitleStyleFontTitle = "Font"
     static let subtitleStyleFontSizeTitle = "Text Size"
     static let subtitleStyleAlignmentTitle = "Alignment"
@@ -326,8 +349,14 @@ enum AppUIStrings {
     static let subtitleStyleBackgroundOpacityTitle = "Background Opacity"
     static let subtitleStyleBackgroundRadiusTitle = "Background Radius"
     static let subtitleStyleBackgroundMarginTitle = "Background Margin"
+    static let subtitleStyleBackgroundWidthModeTitle = "Width Mode"
+    static let subtitleStyleBackgroundWidthModeManualTitle = "Manual"
+    static let subtitleStyleBackgroundWidthModeFitTitle = "Fit"
     static let subtitleStyleBackgroundWidthTitle = "Background Width"
-    static let subtitleStyleBackgroundWidthAutoTitle = "Auto"
+    static let subtitleStyleBackgroundWidthAutoTitle = "0"
+    static let subtitleStyleBackgroundFitTitle = "Fit Width"
+    static let subtitleStyleBackgroundFit50Title = "Fit 50"
+    static let subtitleStyleBackgroundFit60Title = "Fit 60"
     static let subtitleStyleResetTitle = "Default"
     static let subtitleStyleApplyTitle = "Apply"
     static let subtitleStyleCancelTitle = "Cancel"
@@ -367,6 +396,9 @@ enum AppUIStrings {
     static func videoWithSubtitlesExportCompletedMessage(_ filename: String) -> String {
         "Video with subtitles saved: \(filename)"
     }
+    static func videoWithSubtitlesExportSavedToPhotosMessage(_ filename: String) -> String {
+        "Video with subtitles saved to Photos: \(filename)"
+    }
     static func videoWithSubtitlesExportFailed(_ reason: String) -> String {
         "Video with subtitles export failed: \(reason)"
     }
@@ -381,6 +413,7 @@ enum AppUIStrings {
     static let srtExportAdGateCompletedMessage = "Save ad completed."
     static let srtExportAdGateCancelledMessage = "Subtitle save cancelled."
     static let srtExportAdGateUnavailableMessage = "Subtitle save ad unavailable."
+    static let temporaryStorageClearedTemplate = "Temporary files cleared: {bytes} across {count} files."
     static let purchaseStateFreeTitle = "Free"
     static let purchaseStateRemoveAdsTitle = "Premium"
     static let premiumFeatureBadgeTitle = "Premium Feature"
@@ -411,6 +444,12 @@ enum AppUIStrings {
     static let exportAdGateCurrentFileTitle = "Current file"
     static let exportAdGateSaveAsFileTitle = "Save As file"
     static let exportAdGateCurrentFileFallback = "New file"
+    static let subtitleSpeakerSavePromptTitle = "Save Speaker Colors?"
+    static let subtitleSpeakerSavePromptDetail = "This subtitle set includes speaker assignments. Save speaker color tags into the SRT or keep a plain SRT?"
+    static let subtitleSpeakerSavePromptRecommendedTitle = "Recommended"
+    static let subtitleSpeakerSavePromptPlainTitle = "Save Plain SRT"
+    static let subtitleSpeakerSavePromptSpeakerColorsTitle = "Save Speaker Colors"
+    static let subtitleSpeakerSavePromptCancelTitle = "Cancel"
     static let removeAdsProductUnavailableMessage = "Premium product unavailable."
     static let removeAdsPurchaseActiveMessage = "Premium active."
     static let removeAdsPurchasePendingMessage = "Premium purchase pending."
@@ -431,6 +470,9 @@ enum AppUIStrings {
 
     static func subtitleVideoExportCompletedMessage(_ filename: String) -> String {
         "Subtitle video exported: \(filename)"
+    }
+    static func subtitleVideoExportSavedToPhotosMessage(_ filename: String) -> String {
+        "Subtitle video saved to Photos: \(filename)"
     }
 
     static func subtitleVideoExportFailed(_ reason: String) -> String {
@@ -670,6 +712,10 @@ enum AppUIStrings {
         settingsPanelTitle,
         settingsInvertTrackpadDirectionTitle,
         settingsInvertTrackpadDirectionDetail,
+        settingsTrackpadToolColumnSideTitle,
+        settingsTrackpadToolColumnSideDetail,
+        settingsTrackpadToolColumnSideLeftTitle,
+        settingsTrackpadToolColumnSideRightTitle,
         settingsWhiteModeTitle,
         settingsWhiteModeDetail,
         settingsTextSizeTitle,
@@ -700,6 +746,15 @@ enum AppUIStrings {
         settingsVoiceInputLanguageDetail,
         settingsVoiceInputLanguageDevicePrefix,
         settingsVoiceInputLanguageAutomaticTitle,
+        settingsSubtitleSaveFormatTitle,
+        settingsSubtitleSaveFormatDetail,
+        settingsSubtitleSaveFormatPlainTitle,
+        settingsSubtitleSaveFormatSpeakerColorsTitle,
+        settingsSubtitleSaveFormatPremiumLockedTitle,
+        settingsTemporaryStorageTitle,
+        settingsTemporaryStorageDetail,
+        settingsTemporaryStorageRefreshTitle,
+        settingsTemporaryStorageFilesTemplate,
         settingsSilenceRemovalThresholdTitle,
         settingsSilenceRemovalThresholdDetail,
         settingsRecordingQualityLowTitle,
@@ -723,7 +778,13 @@ enum AppUIStrings {
         exportAdGateTimingChangeCountTitle,
         exportAdGateCurrentFileTitle,
         exportAdGateSaveAsFileTitle,
-        exportAdGateCurrentFileFallback
+        exportAdGateCurrentFileFallback,
+        subtitleSpeakerSavePromptTitle,
+        subtitleSpeakerSavePromptDetail,
+        subtitleSpeakerSavePromptRecommendedTitle,
+        subtitleSpeakerSavePromptPlainTitle,
+        subtitleSpeakerSavePromptSpeakerColorsTitle,
+        subtitleSpeakerSavePromptCancelTitle
     ]
 
     static let voicePopupTranslationSourceStrings: [String] = [
@@ -867,16 +928,26 @@ enum AppUIStrings {
         subtitleStyleSpeakerAvatarMoreTitle,
         subtitleStyleSpeakerAvatarImportTitle,
         subtitleStyleSpeakerAvatarCropTitle,
+        subtitleStyleSpeakerAvatarBorderTitle,
+        subtitleStyleSpeakerAvatarBorderOnTitle,
+        subtitleStyleSpeakerAvatarBorderOffTitle,
         subtitleStyleSpeakerAvatarCircleTitle,
         subtitleStyleSpeakerAvatarOriginalTitle,
         subtitleStyleSpeakerAvatarLibraryTitle,
         subtitleStyleSpeakerAvatarLibraryDetail,
         subtitleStyleSpeakerAvatarBuiltInTitle,
+        subtitleStyleSpeakerAvatarMenTitle,
+        subtitleStyleSpeakerAvatarWomenTitle,
+        subtitleStyleSpeakerAvatarCharactersTitle,
+        subtitleStyleSpeakerAvatarAnimalsTitle,
         subtitleStyleSpeakerAvatarImportedTitle,
         subtitleStyleSpeakerAvatarImportedEmptyDetail,
         subtitleStyleSpeakerAvatarDoneTitle,
         subtitleStyleSpeakerAvatarFavoriteTitle,
         subtitleStyleSpeakerAvatarUnfavoriteTitle,
+        subtitleStyleSpeakerColorMappingTitle,
+        subtitleStyleSpeakerColorMappingDetail,
+        subtitleStyleSpeakerColorMappingImportTitle,
         subtitleStyleSpeakerPrefixPlaceholder(1),
         subtitleStyleSpeakerPrefixPlaceholder(2),
         subtitleStyleSpeakerPrefixPlaceholder(3),
@@ -898,8 +969,14 @@ enum AppUIStrings {
         subtitleStyleBackgroundOpacityTitle,
         subtitleStyleBackgroundRadiusTitle,
         subtitleStyleBackgroundMarginTitle,
+        subtitleStyleBackgroundWidthModeTitle,
+        subtitleStyleBackgroundWidthModeManualTitle,
+        subtitleStyleBackgroundWidthModeFitTitle,
         subtitleStyleBackgroundWidthTitle,
         subtitleStyleBackgroundWidthAutoTitle,
+        subtitleStyleBackgroundFitTitle,
+        subtitleStyleBackgroundFit50Title,
+        subtitleStyleBackgroundFit60Title,
         subtitleStyleResetTitle,
         subtitleStyleApplyTitle,
         subtitleStyleCancelTitle,
@@ -980,6 +1057,10 @@ enum AppUIStrings {
         settingsPanelTitle,
         settingsInvertTrackpadDirectionTitle,
         settingsInvertTrackpadDirectionDetail,
+        settingsTrackpadToolColumnSideTitle,
+        settingsTrackpadToolColumnSideDetail,
+        settingsTrackpadToolColumnSideLeftTitle,
+        settingsTrackpadToolColumnSideRightTitle,
         settingsWhiteModeTitle,
         settingsWhiteModeDetail,
         settingsTextSizeTitle,
@@ -1010,6 +1091,15 @@ enum AppUIStrings {
         settingsVoiceInputLanguageDetail,
         settingsVoiceInputLanguageDevicePrefix,
         settingsVoiceInputLanguageAutomaticTitle,
+        settingsSubtitleSaveFormatTitle,
+        settingsSubtitleSaveFormatDetail,
+        settingsSubtitleSaveFormatPlainTitle,
+        settingsSubtitleSaveFormatSpeakerColorsTitle,
+        settingsSubtitleSaveFormatPremiumLockedTitle,
+        settingsTemporaryStorageTitle,
+        settingsTemporaryStorageDetail,
+        settingsTemporaryStorageRefreshTitle,
+        settingsTemporaryStorageFilesTemplate,
         settingsSilenceRemovalThresholdTitle,
         settingsSilenceRemovalThresholdDetail,
         settingsRecordingQualityLowTitle,
@@ -1290,11 +1380,18 @@ enum AppUIStrings {
         subtitleStyleSpeakerAvatarMoreTitle,
         subtitleStyleSpeakerAvatarImportTitle,
         subtitleStyleSpeakerAvatarCropTitle,
+        subtitleStyleSpeakerAvatarBorderTitle,
+        subtitleStyleSpeakerAvatarBorderOnTitle,
+        subtitleStyleSpeakerAvatarBorderOffTitle,
         subtitleStyleSpeakerAvatarCircleTitle,
         subtitleStyleSpeakerAvatarOriginalTitle,
         subtitleStyleSpeakerAvatarLibraryTitle,
         subtitleStyleSpeakerAvatarLibraryDetail,
         subtitleStyleSpeakerAvatarBuiltInTitle,
+        subtitleStyleSpeakerAvatarMenTitle,
+        subtitleStyleSpeakerAvatarWomenTitle,
+        subtitleStyleSpeakerAvatarCharactersTitle,
+        subtitleStyleSpeakerAvatarAnimalsTitle,
         subtitleStyleSpeakerAvatarImportedTitle,
         subtitleStyleSpeakerAvatarImportedEmptyDetail,
         subtitleStyleSpeakerAvatarDoneTitle,
@@ -1318,8 +1415,14 @@ enum AppUIStrings {
         subtitleStyleBackgroundOpacityTitle,
         subtitleStyleBackgroundRadiusTitle,
         subtitleStyleBackgroundMarginTitle,
+        subtitleStyleBackgroundWidthModeTitle,
+        subtitleStyleBackgroundWidthModeManualTitle,
+        subtitleStyleBackgroundWidthModeFitTitle,
         subtitleStyleBackgroundWidthTitle,
         subtitleStyleBackgroundWidthAutoTitle,
+        subtitleStyleBackgroundFitTitle,
+        subtitleStyleBackgroundFit50Title,
+        subtitleStyleBackgroundFit60Title,
         subtitleStyleResetTitle,
         subtitleStyleApplyTitle,
         subtitleStyleCancelTitle,
@@ -1360,6 +1463,7 @@ enum AppUIStrings {
         srtExportAdGateCompletedMessage,
         srtExportAdGateCancelledMessage,
         srtExportAdGateUnavailableMessage,
+        temporaryStorageClearedMessage(bytes: "128 MB", fileCount: 12),
         purchaseStateFreeTitle,
         purchaseStateRemoveAdsTitle,
         premiumFeatureBadgeTitle,
@@ -1455,6 +1559,16 @@ enum AppUIStrings {
         applyingReplacements(
             ["{reason}": reason],
             to: subtitleStyleSpeakerAvatarSaveFailedTemplate
+        )
+    }
+
+    static func temporaryStorageClearedMessage(bytes: String, fileCount: Int) -> String {
+        applyingReplacements(
+            [
+                "{bytes}": bytes,
+                "{count}": "\(fileCount)"
+            ],
+            to: temporaryStorageClearedTemplate
         )
     }
 

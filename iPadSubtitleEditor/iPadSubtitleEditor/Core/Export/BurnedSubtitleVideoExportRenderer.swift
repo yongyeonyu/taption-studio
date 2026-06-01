@@ -34,6 +34,14 @@ struct BurnedSubtitleVideoExportPlan: Equatable, Sendable {
     let fps: Double
     let duration: TimeInterval
     let outputFilename: String
+    let sourceCodec: String?
+    let sourceBitrate: Int?
+    let sourceColorPrimaries: String?
+    let sourceTransferFunction: String?
+    let deviceTier: String
+    let presetCandidates: [String]
+    let allowsMultiPass: Bool
+    let progressPollNanoseconds: UInt64
 }
 
 enum BurnedSubtitleVideoExportValidationError: LocalizedError, Equatable, Sendable {
@@ -95,12 +103,17 @@ enum BurnedSubtitleVideoExportRenderer {
         }
 
         let asset = try await source.loadAsset()
+        let metadata = await VideoFileMetadata.load(from: asset)
+        let sourceProfile = BurnedSubtitleVideoEncodingPolicy.sourceProfile(from: metadata)
+        let deviceProfile = BurnedSubtitleVideoEncodingPolicy.currentDeviceProfile()
         let plan = try makePlan(
             asset: asset,
             sourceDisplayName: source.displayName,
             fallbackBaseName: fallbackBaseName,
             outputFormat: outputFormat,
-            fps: fps
+            fps: fps,
+            sourceProfile: sourceProfile,
+            deviceProfile: deviceProfile
         )
         let outputURL = try await render(
             asset: asset,
@@ -123,7 +136,9 @@ enum BurnedSubtitleVideoExportRenderer {
         sourceDisplayName: String,
         fallbackBaseName: String,
         outputFormat: EditorInterfaceSettings.VideoExportFormat,
-        fps: Double
+        fps: Double,
+        sourceProfile: BurnedSubtitleVideoSourceProfile,
+        deviceProfile: BurnedSubtitleVideoDeviceProfile
     ) throws -> BurnedSubtitleVideoExportPlan {
         guard let videoTrack = asset.tracks(withMediaType: .video).first else {
             throw BurnedSubtitleVideoExportValidationError.missingVideoTrack
@@ -143,6 +158,13 @@ enum BurnedSubtitleVideoExportRenderer {
                 ? fallbackBaseName
                 : URL(fileURLWithPath: sourceDisplayName).deletingPathExtension().lastPathComponent
         )
+        let sessionPolicy = BurnedSubtitleVideoEncodingPolicy.sessionPolicy(
+            sourceProfile: sourceProfile,
+            deviceProfile: deviceProfile,
+            outputFormat: outputFormat,
+            renderWidth: even(Int(renderSize.width.rounded())),
+            renderHeight: even(Int(renderSize.height.rounded()))
+        )
 
         return BurnedSubtitleVideoExportPlan(
             outputFormat: outputFormat,
@@ -150,7 +172,15 @@ enum BurnedSubtitleVideoExportRenderer {
             renderHeight: even(Int(renderSize.height.rounded())),
             fps: normalizedFPS,
             duration: duration,
-            outputFilename: "\(baseName)_자막입힘.\(outputFormat.rawValue)"
+            outputFilename: "\(baseName)_자막입힘.\(outputFormat.rawValue)",
+            sourceCodec: sourceProfile.codec,
+            sourceBitrate: sourceProfile.bitrate,
+            sourceColorPrimaries: sourceProfile.colorPrimaries,
+            sourceTransferFunction: sourceProfile.transferFunction,
+            deviceTier: deviceProfile.tierLabel,
+            presetCandidates: sessionPolicy.presetCandidates,
+            allowsMultiPass: sessionPolicy.allowsMultiPass,
+            progressPollNanoseconds: sessionPolicy.progressPollNanoseconds
         )
     }
 
@@ -175,35 +205,28 @@ enum BurnedSubtitleVideoExportRenderer {
             throw BurnedSubtitleVideoExportRenderError.videoCompositionUnavailable
         }
 
-        let presetCandidates = [
-            AVAssetExportPresetHighestQuality,
-            AVAssetExportPreset1920x1080,
-            AVAssetExportPreset1280x720,
-            AVAssetExportPresetMediumQuality
-        ]
         let outputFileType = fileType(for: plan.outputFormat)
         guard let session = exportSession(
             asset: exportAsset,
-            presetCandidates: presetCandidates,
+            presetCandidates: plan.presetCandidates,
             outputFileType: outputFileType
         ) else {
             throw BurnedSubtitleVideoExportRenderError.exportSessionUnavailable
         }
 
-        let tempDirectoryURL = URL(fileURLWithPath: NSTemporaryDirectory(), isDirectory: true)
-            .appendingPathComponent("burned-subtitle-video-export-\(UUID().uuidString)", isDirectory: true)
-        try? FileManager.default.createDirectory(
-            at: tempDirectoryURL,
-            withIntermediateDirectories: true,
-            attributes: nil
+        let tempDirectoryURL = try TaptionTemporaryWorkspace.makeScopedDirectory(
+            in: TaptionTemporaryWorkspace.exportDirectory(),
+            prefix: "burned-subtitle-video-export"
         )
         let outputURL = tempDirectoryURL.appendingPathComponent(plan.outputFilename)
         try? FileManager.default.removeItem(at: outputURL)
 
         session.outputURL = outputURL
         session.outputFileType = outputFileType
-        session.shouldOptimizeForNetworkUse = outputFileType == .mp4
+        session.shouldOptimizeForNetworkUse = false
+        session.canPerformMultiplePassesOverSourceMediaData = plan.allowsMultiPass
         session.videoComposition = videoComposition
+        session.metadata = copiedMetadata(from: asset)
 
         await reportProgress(0)
         let progressTask = Task {
@@ -219,7 +242,7 @@ enum BurnedSubtitleVideoExportRenderer {
                 if status != .waiting && status != .exporting {
                     break
                 }
-                try? await Task.sleep(nanoseconds: 100_000_000)
+                try? await Task.sleep(nanoseconds: plan.progressPollNanoseconds)
             }
         }
 
@@ -364,8 +387,9 @@ enum BurnedSubtitleVideoExportRenderer {
                 width: renderWidth
             )
         )
-        let renderScale = max(1.0, CGFloat(renderWidth) / 960.0)
-        let bottomInset = max(12, CGFloat(26) * renderScale)
+        let bottomInset = SubtitleOverlayPresentationMetrics.bottomInset(
+            containerWidth: CGFloat(renderWidth)
+        )
         let y = max(0, CGFloat(renderHeight) - CGFloat(overlayHeight) - bottomInset)
         return CGRect(
             x: 0,
@@ -451,6 +475,10 @@ enum BurnedSubtitleVideoExportRenderer {
         case .mov:
             return .mov
         }
+    }
+
+    private nonisolated static func copiedMetadata(from asset: AVAsset) -> [AVMetadataItem] {
+        asset.commonMetadata
     }
 
     private nonisolated static func even(_ value: Int) -> Int {

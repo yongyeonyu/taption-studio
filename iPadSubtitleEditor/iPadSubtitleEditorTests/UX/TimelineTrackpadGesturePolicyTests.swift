@@ -86,6 +86,28 @@ struct TimelineTrackpadGesturePolicyTests {
         #expect(decision == .pinch)
     }
 
+    @Test func twoFingerDownwardDragStartsSliceInsteadOfPinch() {
+        let decision = TimelineTrackpadGesturePolicy.twoFingerDecision(
+            startCentroid: CGPoint(x: 120, y: 40),
+            currentCentroid: CGPoint(x: 123, y: 58),
+            startDistance: 96,
+            currentDistance: 101
+        )
+
+        #expect(decision == .slice)
+    }
+
+    @Test func strongScaleChangeStillKeepsPinchIntent() {
+        let decision = TimelineTrackpadGesturePolicy.twoFingerDecision(
+            startCentroid: CGPoint(x: 120, y: 40),
+            currentCentroid: CGPoint(x: 123, y: 58),
+            startDistance: 96,
+            currentDistance: 126
+        )
+
+        #expect(decision == .pinch)
+    }
+
     @Test func singleFingerSmallMotionStillWaitsBelowTheNewPanThreshold() {
         let decision = TimelineTrackpadGesturePolicy.singleFingerDecision(
             startPoint: CGPoint(x: 120, y: 40),
