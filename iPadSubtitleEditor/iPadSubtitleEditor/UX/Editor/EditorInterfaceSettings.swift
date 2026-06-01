@@ -52,7 +52,7 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
     static let defaultSilenceRemovalThreshold: Double = 0.2
     static let minimumWaveformFloor: Double = 0
     static let maximumWaveformFloor: Double = 0.9
-    static let defaultWaveformFloor: Double = 0
+    static let defaultWaveformFloor: Double = 0.15
     static let minimumWaveformHeightScale: Double = 0.5
     static let maximumWaveformHeightScale: Double = 2.0
     static let defaultWaveformHeightScale: Double = 1.0
@@ -345,6 +345,14 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
 struct EditorChromePalette {
     let isWhiteModeEnabled: Bool
 
+    private var appleBlue: Color {
+        Color(red: 0.000, green: 0.478, blue: 1.000)
+    }
+
+    private var appleIndigo: Color {
+        Color(red: 0.345, green: 0.337, blue: 0.839)
+    }
+
     var appBackground: Color {
         isWhiteModeEnabled
             ? Color(red: 0.947, green: 0.952, blue: 0.960)
@@ -412,9 +420,123 @@ struct EditorChromePalette {
     }
 
     var popupBorder: Color {
+        accentPrimaryBorder
+    }
+
+    var accentPrimary: Color {
+        isWhiteModeEnabled ? appleBlue : Color.cyan
+    }
+
+    var accentSecondary: Color {
         isWhiteModeEnabled
-            ? Color.cyan.opacity(0.34)
+            ? appleIndigo
+            : Color(red: 191.0 / 255.0, green: 90.0 / 255.0, blue: 242.0 / 255.0)
+    }
+
+    var accentOnPrimary: Color {
+        isWhiteModeEnabled ? Color.white : Color.black
+    }
+
+    var accentPrimaryFill: Color {
+        isWhiteModeEnabled
+            ? accentPrimary.opacity(0.15)
+            : Color.cyan.opacity(0.10)
+    }
+
+    var accentPrimarySoftFill: Color {
+        isWhiteModeEnabled
+            ? accentPrimary.opacity(0.08)
+            : Color.cyan.opacity(0.08)
+    }
+
+    var accentPrimaryStrongFill: Color {
+        isWhiteModeEnabled
+            ? accentPrimary.opacity(0.90)
+            : Color.cyan.opacity(0.95)
+    }
+
+    var accentPrimaryBorder: Color {
+        isWhiteModeEnabled
+            ? accentPrimary.opacity(0.46)
             : Color.cyan.opacity(0.74)
+    }
+
+    var accentPrimaryStroke: Color {
+        isWhiteModeEnabled
+            ? accentPrimary.opacity(0.86)
+            : Color.cyan.opacity(0.95)
+    }
+
+    var accentPrimaryOutline: Color {
+        isWhiteModeEnabled
+            ? accentPrimary.opacity(0.26)
+            : Color.cyan.opacity(0.18)
+    }
+
+    var accentTrackpadTouchFill: Color {
+        isWhiteModeEnabled
+            ? accentPrimary.opacity(0.16)
+            : Color.cyan.opacity(0.22)
+    }
+
+    var accentTrackpadTouchStroke: Color {
+        isWhiteModeEnabled
+            ? accentPrimary.opacity(0.82)
+            : Color.cyan.opacity(0.90)
+    }
+
+    var keyboardOverlayEnabledFill: Color {
+        isWhiteModeEnabled
+            ? Color(red: 0.900, green: 0.936, blue: 0.985)
+            : Color.white.opacity(0.50)
+    }
+
+    var keyboardOverlayEnabledStroke: Color {
+        isWhiteModeEnabled
+            ? accentPrimary.opacity(0.62)
+            : Color.white.opacity(0.66)
+    }
+
+    var keyboardOverlayEnabledIcon: Color {
+        isWhiteModeEnabled
+            ? accentPrimary.opacity(0.96)
+            : Color.white.opacity(0.92)
+    }
+
+    var keyboardOverlayDisabledFill: Color {
+        isWhiteModeEnabled
+            ? Color(red: 0.884, green: 0.900, blue: 0.930)
+            : Color.gray.opacity(0.34)
+    }
+
+    var keyboardOverlayDisabledStroke: Color {
+        isWhiteModeEnabled
+            ? Color(red: 0.630, green: 0.670, blue: 0.748)
+            : Color.gray.opacity(0.62)
+    }
+
+    var keyboardOverlayDisabledIcon: Color {
+        isWhiteModeEnabled
+            ? Color(red: 0.420, green: 0.465, blue: 0.560)
+            : Color.gray.opacity(0.70)
+    }
+
+    var keyboardOverlayCenterFill: Color {
+        isWhiteModeEnabled
+            ? Color(red: 0.886, green: 0.925, blue: 0.986)
+            : Color.white.opacity(0.40)
+    }
+
+    var keyboardOverlayCenterStroke: Color {
+        isWhiteModeEnabled
+            ? accentPrimary.opacity(0.58)
+            : Color.white.opacity(0.68)
+    }
+
+    var keyboardOverlayCenterIcon: Color {
+        isWhiteModeEnabled
+            ? accentPrimary.opacity(0.94)
+            : Color.white.opacity(0.88)
     }
 
     var touchWidgetBase: Color {
@@ -442,9 +564,7 @@ struct EditorChromePalette {
     }
 
     var rowSelectionFill: Color {
-        isWhiteModeEnabled
-            ? Color.cyan.opacity(0.12)
-            : Color.cyan.opacity(0.10)
+        accentPrimaryFill
     }
 
     var rowBaseText: Color {

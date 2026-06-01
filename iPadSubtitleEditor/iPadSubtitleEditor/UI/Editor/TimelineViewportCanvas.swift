@@ -137,6 +137,7 @@ struct TimelineViewportCanvas<Content: View>: View {
     let content: (TimelineViewportLayout, CGSize) -> Content
 
     @State private var isPlayheadScrubbing = false
+    @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
 
     init(
         videoState: VideoPresentationState,
@@ -205,7 +206,8 @@ struct TimelineViewportCanvas<Content: View>: View {
                         showsMarker: showsPlayheadMarker,
                         showsLine: showsPlayheadLine,
                         lineEndY: playheadLineEndY,
-                        visualState: isPlayheadScrubbing ? .moving : playheadVisualState
+                        visualState: isPlayheadScrubbing ? .moving : playheadVisualState,
+                        whiteModeEnabled: editorInterfaceSettings.whiteModeEnabled
                     )
                     .zIndex(100)
                 }
@@ -483,13 +485,17 @@ private struct TimelineViewportPlayheadView: View {
     let showsLine: Bool
     let lineEndY: CGFloat?
     let visualState: PlayheadVisualState
+    let whiteModeEnabled: Bool
 
     var body: some View {
         GeometryReader { proxy in
             let clampedXPosition = min(max(0, xPosition), max(0, proxy.size.width))
             let markerY = max(6, min(proxy.size.height - 6, circleY))
             let resolvedLineHeight = max(1, min(proxy.size.height, lineEndY ?? proxy.size.height))
-            let accent = Color.playheadAccent(for: visualState)
+            let accent = Color.playheadAccent(
+                for: visualState,
+                whiteModeEnabled: whiteModeEnabled
+            )
             let isWaveformPlayhead = showsMarker && lineEndY == nil
             let rulerHeight = CGFloat(46)
             let handleTopY = isWaveformPlayhead ? rulerHeight : max(0, markerY - CGFloat(PlayheadVisualState.subtitleTrackMarkerDiameter / 2))

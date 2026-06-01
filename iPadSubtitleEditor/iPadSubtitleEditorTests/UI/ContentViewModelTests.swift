@@ -2460,7 +2460,7 @@ struct ContentViewModelTests {
         #expect(resultEvent?.1["srt_export_ad_required"] == .bool(false))
     }
 
-    @Test func removeAdsStateKeepsTopBannerAndShowsSaveSummary() {
+    @Test func removeAdsStateHidesTopBannerAndShowsSaveSummary() {
         let recorder = AutomationEventRecorder()
         let model = ContentViewModel(previewMode: false, automationLogger: { event, fields in
             recorder.append(event, fields: fields)
@@ -2470,11 +2470,11 @@ struct ContentViewModelTests {
 
         model.updateMonetizationState(.removeAdsActive)
 
-        #expect(model.homeBannerAdPresentation.isVisible == true)
+        #expect(model.homeBannerAdPresentation.isVisible == false)
         #expect(model.homeBannerAdPresentation.purchaseState == "remove_ads")
-        #expect(model.homeBannerAdPresentation.format == .banner)
-        #expect(model.homeBannerAdPresentation.provider == .admob)
-        #expect(model.homeBannerAdPresentation.adUnitID == AdMobRuntimeConfiguration.current().homeBannerAdUnitID)
+        #expect(model.homeBannerAdPresentation.format == .none)
+        #expect(model.homeBannerAdPresentation.provider == .placeholder)
+        #expect(model.homeBannerAdPresentation.adUnitID == "")
 
         model.requestSRTExport()
 
@@ -2681,7 +2681,7 @@ struct ContentViewModelTests {
         let model = ContentViewModel(previewMode: false, waveformLoader: { request in
             Task.detached(priority: .utility) {
                 try? await Task.sleep(nanoseconds: 10_000_000)
-                return WaveformAsyncLoader.makeResult(
+                return await WaveformAsyncLoader.makeResult(
                     for: request,
                     waveform: WaveformPeakResult(waveform: [0, 1, 0.5], duration: 3),
                     elapsedMilliseconds: 10
@@ -2711,7 +2711,7 @@ struct ContentViewModelTests {
     @Test func emptyWaveformResultEnablesFallbackTimelineAndKeepsScrubAvailable() async {
         let model = ContentViewModel(previewMode: false, waveformLoader: { request in
             Task.detached(priority: .utility) {
-                WaveformAsyncLoader.makeResult(
+                await WaveformAsyncLoader.makeResult(
                     for: request,
                     waveform: WaveformPeakResult(waveform: [], duration: 12),
                     elapsedMilliseconds: 2
@@ -4658,7 +4658,7 @@ struct ContentViewModelTests {
         #expect(model.canUndoSubtitleEdit == true)
     }
 
-    @Test func segmentArrowDragMovesCurrentSegmentOnlyWhenClosingGapToPrevious() {
+    @Test func segmentArrowDragClosesGapToPreviousByStretchingCurrentSegment() {
         let model = ContentViewModel(previewMode: false)
         let previous = SubtitleSegment(index: 1, start: 0.0, end: 1.0, text: "Previous")
         let current = SubtitleSegment(index: 2, start: 2.0, end: 3.0, text: "Current")
@@ -4670,14 +4670,14 @@ struct ContentViewModelTests {
         #expect(abs(model.subtitles[0].start - 0.0) < 0.0001)
         #expect(abs(model.subtitles[0].end - 1.0) < 0.0001)
         #expect(abs(model.subtitles[1].start - 1.0) < 0.0001)
-        #expect(abs(model.subtitles[1].end - 2.0) < 0.0001)
+        #expect(abs(model.subtitles[1].end - 3.0) < 0.0001)
 
         model.finishSubtitleBoundaryDrag(segmentID: current.id, edge: .start, behavior: .singleEdge, targetFrame: 31)
 
         #expect(model.canUndoSubtitleEdit == true)
     }
 
-    @Test func segmentArrowDragMovesCurrentSegmentOnlyWhenClosingGapToNext() {
+    @Test func segmentArrowDragClosesGapToNextByStretchingCurrentSegment() {
         let model = ContentViewModel(previewMode: false)
         let current = SubtitleSegment(index: 1, start: 0.0, end: 1.0, text: "Current")
         let next = SubtitleSegment(index: 2, start: 2.0, end: 3.0, text: "Next")
@@ -4686,7 +4686,7 @@ struct ContentViewModelTests {
         model.beginSubtitleBoundaryDrag(segmentID: current.id, edge: .end, behavior: .singleEdge)
         model.updateSubtitleBoundaryDrag(segmentID: current.id, edge: .end, behavior: .singleEdge, targetFrame: 59)
 
-        #expect(abs(model.subtitles[0].start - 1.0) < 0.0001)
+        #expect(abs(model.subtitles[0].start - 0.0) < 0.0001)
         #expect(abs(model.subtitles[0].end - 2.0) < 0.0001)
         #expect(abs(model.subtitles[1].start - 2.0) < 0.0001)
         #expect(abs(model.subtitles[1].end - 3.0) < 0.0001)

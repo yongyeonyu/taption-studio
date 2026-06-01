@@ -1,6 +1,7 @@
 import Testing
 @testable import iPadSubtitleEditor
 
+@MainActor
 struct AdMobAdapterTests {
     @Test func placeholderCatalogCreatesConfiguredHomeBannerForFreePlacements() {
         let configuration = AdMobRuntimeConfiguration.current()
@@ -47,7 +48,7 @@ struct AdMobAdapterTests {
         #expect(show.adAllowedToContinue == true)
     }
 
-    @Test func placeholderAdapterKeepsPersistentRemoveAdsBanners() async {
+    @Test func placeholderAdapterSkipsRemoveAdsBanners() async {
         let adapter = PlaceholderAdMobAdapter()
         let decision = MonetizationPolicy.decision(for: .helpBanner, state: .removeAdsActive)
         let request = AdMobAdUnitCatalog.request(for: decision, context: "help")
@@ -55,13 +56,13 @@ struct AdMobAdapterTests {
         let prepare = await adapter.prepareAd(request)
         let show = await adapter.showAd(request)
 
-        #expect(request.shouldShowAd == true)
-        #expect(request.adUnit?.adUnitID == "test.help_banner.banner")
-        #expect(prepare.status == .ready)
-        #expect(prepare.format == .banner)
-        #expect(prepare.adUnitID == "test.help_banner.banner")
-        #expect(prepare.adAllowedToContinue == false)
-        #expect(show.status == .completed)
+        #expect(request.shouldShowAd == false)
+        #expect(request.adUnit?.adUnitID == nil)
+        #expect(prepare.status == .skipped)
+        #expect(prepare.format == .none)
+        #expect(prepare.adUnitID == "")
+        #expect(prepare.adAllowedToContinue == true)
+        #expect(show.status == .skipped)
         #expect(show.adAllowedToContinue == true)
     }
 }

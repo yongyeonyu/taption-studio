@@ -93,4 +93,47 @@ struct SubtitleVideoExportRendererTests {
             )
         )
     }
+
+    @Test func overlayRenderHeightMatchesSubtitlePlanHeight() throws {
+        let settings = SubtitleStyleSettings.desktopDefault
+        let plan = try SubtitleVideoExportRenderer.makePlan(
+            subtitles: sampleSubtitles,
+            settings: settings,
+            outputFormat: .mp4,
+            widthMode: .matchLoadedVideo,
+            customWidth: nil,
+            loadedVideoWidth: 1920,
+            sourceDisplayName: "Interview.MP4",
+            fallbackBaseName: "fallback",
+            fps: 30
+        )
+
+        #expect(
+            plan.renderHeight
+                == SubtitleVideoExportRenderer.overlayRenderHeight(
+                    settings: settings,
+                    width: plan.renderWidth
+                )
+        )
+    }
+
+    @Test func burnedOverlayFrameUsesSubtitleStripHeightNearBottom() {
+        let settings = SubtitleStyleSettings.desktopDefault
+        let frame = BurnedSubtitleVideoExportRenderer.subtitleOverlayFrame(
+            renderWidth: 1920,
+            renderHeight: 1080,
+            settings: settings
+        )
+
+        #expect(frame.width == 1920)
+        #expect(
+            Int(frame.height.rounded())
+                == SubtitleVideoExportRenderer.overlayRenderHeight(
+                    settings: settings,
+                    width: 1920
+                )
+        )
+        #expect(Int(frame.minY.rounded()) == 1080 - Int(frame.height.rounded()) - 52)
+        #expect(frame.maxY < 1080)
+    }
 }

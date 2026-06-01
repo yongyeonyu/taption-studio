@@ -4,6 +4,7 @@ struct WaveformFallbackTimelineView: View {
     let totalFrames: Int
     let fps: Double
     let layout: TimelineViewportLayout?
+    @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
 
     init(totalFrames: Int, fps: Double, layout: TimelineViewportLayout? = nil) {
         self.totalFrames = totalFrames
@@ -20,7 +21,7 @@ struct WaveformFallbackTimelineView: View {
 
             Text(AppUIStrings.waveformFallbackMessage)
                 .font(.system(size: 13, weight: .medium))
-                .foregroundStyle(Color.white.opacity(0.58))
+                .foregroundStyle(editorInterfaceSettings.palette.faintText)
                 .lineLimit(2)
                 .multilineTextAlignment(.center)
                 .padding(.horizontal, 16)
@@ -36,7 +37,11 @@ struct WaveformFallbackTimelineView: View {
         var baseline = Path()
         baseline.move(to: CGPoint(x: rect.minX, y: midY))
         baseline.addLine(to: CGPoint(x: rect.maxX, y: midY))
-        context.stroke(baseline, with: .color(Color.cyan.opacity(0.22)), lineWidth: 1)
+        context.stroke(
+            baseline,
+            with: .color(editorInterfaceSettings.palette.accentPrimary.opacity(0.28)),
+            lineWidth: 1
+        )
 
         drawFrameTicks(in: rect, context: context)
         drawSecondTicks(in: rect, context: context)
@@ -62,7 +67,11 @@ struct WaveformFallbackTimelineView: View {
             path.move(to: CGPoint(x: x, y: rect.maxY - 14))
             path.addLine(to: CGPoint(x: x, y: rect.maxY - 4))
         }
-        context.stroke(path, with: .color(Color.cyan.opacity(0.13)), lineWidth: 1)
+        context.stroke(
+            path,
+            with: .color(editorInterfaceSettings.palette.accentPrimary.opacity(0.18)),
+            lineWidth: 1
+        )
     }
 
     private func drawSecondTicks(in rect: CGRect, context: GraphicsContext) {
@@ -89,7 +98,7 @@ struct WaveformFallbackTimelineView: View {
             path.move(to: CGPoint(x: x, y: rect.minY + 6))
             path.addLine(to: CGPoint(x: x, y: rect.maxY - 6))
         }
-        context.stroke(path, with: .color(Color.white.opacity(0.18)), lineWidth: 1)
+        context.stroke(path, with: .color(editorInterfaceSettings.palette.border.opacity(0.72)), lineWidth: 1)
     }
 
     private func normalizedVisibleFrameRange(totalFrames: Int) -> ClosedRange<Int> {

@@ -196,10 +196,18 @@ struct EditorSettingsPopupView: View {
 
                 ZStack {
                     Capsule()
-                        .fill(isOn ? Color.cyan.opacity(0.92) : editorInterfaceSettings.palette.subtleControlFill)
+                        .fill(
+                            isOn
+                                ? editorInterfaceSettings.palette.accentPrimaryStrongFill
+                                : editorInterfaceSettings.palette.subtleControlFill
+                        )
                         .frame(width: 48, height: 28)
                     Circle()
-                        .fill(isOn ? Color.black.opacity(0.86) : editorInterfaceSettings.palette.primaryText)
+                        .fill(
+                            isOn
+                                ? editorInterfaceSettings.palette.accentOnPrimary.opacity(0.94)
+                                : editorInterfaceSettings.palette.primaryText
+                        )
                         .frame(width: 20, height: 20)
                         .offset(x: isOn ? 10 : -10)
                 }
@@ -309,7 +317,7 @@ struct EditorSettingsPopupView: View {
                 HStack(spacing: 10) {
                     Image(systemName: "hand.raised.square")
                         .font(.system(size: 16, weight: .semibold))
-                        .foregroundStyle(Color.cyan.opacity(0.9))
+                        .foregroundStyle(editorInterfaceSettings.palette.accentPrimaryStroke)
 
                     Text(uiText(AppUIStrings.settingsAdPrivacyOptionsActionTitle))
                         .font(.system(size: 14, weight: .bold))

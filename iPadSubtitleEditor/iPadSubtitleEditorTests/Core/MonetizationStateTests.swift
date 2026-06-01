@@ -2,6 +2,7 @@ import Testing
 import Foundation
 @testable import iPadSubtitleEditor
 
+@MainActor
 struct MonetizationStateTests {
     @Test func defaultStateIsFreeAndSRTSaveUsesShortAd() {
         let state = MonetizationState.free
@@ -120,22 +121,15 @@ struct MonetizationStateTests {
         )
     }
 
-    @Test func removeAdsActiveKeepsPersistentBannersAndSuppressesExportGates() {
+    @Test func removeAdsActiveSuppressesBannersAndExportGates() {
         for placement in MonetizationAdPlacement.allCases {
             let decision = MonetizationPolicy.decision(for: placement, state: .removeAdsActive)
 
             #expect(decision.purchaseState == "remove_ads")
-            if placement.isPersistentBanner {
-                #expect(decision.shouldShowAd == true)
-                #expect(decision.format == .banner)
-                #expect(decision.requiredWatchSeconds == nil)
-                #expect(decision.reason == "persistent_banner")
-            } else {
-                #expect(decision.shouldShowAd == false)
-                #expect(decision.format == .none)
-                #expect(decision.requiredWatchSeconds == nil)
-                #expect(decision.reason == "remove_ads_active")
-            }
+            #expect(decision.shouldShowAd == false)
+            #expect(decision.format == .none)
+            #expect(decision.requiredWatchSeconds == nil)
+            #expect(decision.reason == "remove_ads_active")
         }
     }
 
@@ -155,7 +149,7 @@ struct MonetizationStateTests {
         }
     }
 
-    @Test func homeBannerPresentationShowsPersistentTopBannerForFreeAndRemoveAds() {
+    @Test func homeBannerPresentationShowsTopBannerForFreeAndHidesItForRemoveAds() {
         let configuration = AdMobRuntimeConfiguration.current()
         let freePresentation = HomeBannerAdPresentation.presentation(for: .free)
         let removeAdsPresentation = HomeBannerAdPresentation.presentation(for: .removeAdsActive)
@@ -169,14 +163,14 @@ struct MonetizationStateTests {
         #expect(freePresentation.adUnitID == configuration.homeBannerAdUnitID)
         #expect(freePresentation.accessibilityValue.contains(configuration.homeBannerAdUnitID))
 
-        #expect(removeAdsPresentation.isVisible == true)
+        #expect(removeAdsPresentation.isVisible == false)
         #expect(removeAdsPresentation.placement == .homeBanner)
         #expect(removeAdsPresentation.purchaseState == "remove_ads")
-        #expect(removeAdsPresentation.format == .banner)
-        #expect(removeAdsPresentation.provider == .admob)
-        #expect(removeAdsPresentation.isTestUnit == configuration.usesSampleHomeBannerAdUnitID)
-        #expect(removeAdsPresentation.adUnitID == configuration.homeBannerAdUnitID)
-        #expect(removeAdsPresentation.accessibilityValue.contains(configuration.homeBannerAdUnitID))
+        #expect(removeAdsPresentation.format == .none)
+        #expect(removeAdsPresentation.provider == .placeholder)
+        #expect(removeAdsPresentation.isTestUnit == false)
+        #expect(removeAdsPresentation.adUnitID == "")
+        #expect(removeAdsPresentation.accessibilityValue == "home_banner | hidden | remove_ads")
     }
 
     @Test func exportAdGatePresentationShowsSaveSummaryForFreeAndRemoveAds() throws {

@@ -7,6 +7,18 @@ import UniformTypeIdentifiers
 
 @MainActor
 final class ContentViewModel: ObservableObject {
+    private actor SubtitleVideoExportProgressRelay {
+        private let update: @MainActor @Sendable (Double) -> Void
+
+        init(update: @escaping @MainActor @Sendable (Double) -> Void) {
+            self.update = update
+        }
+
+        func report(_ value: Double) async {
+            await update(max(0, min(value, 1)))
+        }
+    }
+
     private static let selectedSubtitleLoopRestartEpsilon: TimeInterval = 0.02
 
     private enum SRTSaveAction: String {
@@ -81,6 +93,7 @@ final class ContentViewModel: ObservableObject {
     @Published private(set) var subtitleVideoExportPreparedURL: URL?
     @Published private(set) var isSubtitleVideoExportInProgress = false
     @Published private(set) var subtitleVideoExportOperation: SubtitleVideoExportProgressOperation?
+    @Published private(set) var subtitleVideoExportProgress = 0.0
     @Published private(set) var srtExportAdGatePresentation: ExportAdGatePresentation?
     @Published private(set) var monetizationState: MonetizationState
     @Published private(set) var premiumProductPresentation: RemoveAdsProductPresentation
@@ -2981,11 +2994,13 @@ final class ContentViewModel: ObservableObject {
            let keepIndex = proposal.previewSubtitles.firstIndex(where: { $0.id == proposal.keepSegmentID && !$0.isGap }) {
             var previewRows = proposal.previewSubtitles
             let keep = previewRows[keepIndex]
+            let originalStart = ordered.map(\.start).min() ?? keep.start
+            let originalEnd = ordered.map(\.end).max() ?? keep.end
             previewRows[keepIndex] = SubtitleSegment(
                 id: keep.id,
                 index: keep.index,
-                start: keep.start,
-                end: keep.end,
+                start: originalStart,
+                end: originalEnd,
                 text: mergedText.isEmpty ? keep.text : mergedText,
                 speaker: keep.speaker ?? secondary?.speaker,
                 speakerLineAssignments: keep.speakerLineAssignments ?? secondary?.speakerLineAssignments,
@@ -3053,11 +3068,8 @@ final class ContentViewModel: ObservableObject {
             ?? left
         let secondary = ordered.first(where: { $0.id != primary.id }) ?? right
         let removedSegmentIDs = [left.id, right.id].filter { $0 != primary.id }
-        let fps = videoState.normalizedFPS
-        let proposedStart = proposal.map { FrameClockSync.time(for: $0.proposedStartFrame, fps: fps) }
-        let proposedEnd = proposal.map { FrameClockSync.time(for: $0.proposedEndFrame, fps: fps) }
-        let mergedStart = proposedStart ?? min(left.start, right.start)
-        let mergedEnd = proposedEnd ?? max(left.end, right.end)
+        let mergedStart = min(left.start, right.start)
+        let mergedEnd = max(left.end, right.end)
         let mergedText = normalizedMergeText([left.text, right.text])
         let merged = SubtitleSegment(
             id: primary.id,
@@ -4368,6 +4380,7 @@ final class ContentViewModel: ObservableObject {
         isSubtitleVideoExportPickerPresented = false
         isSubtitleVideoExportInProgress = true
         subtitleVideoExportOperation = .subtitleOnly
+        subtitleVideoExportProgress = 0
         statusMessage = AppUIStrings.subtitleVideoExportPreparingMessage
         logAutomation(
             "subtitle_video_export_requested",
@@ -4385,17 +4398,24 @@ final class ContentViewModel: ObservableObject {
 
         subtitleVideoExportTask = Task { [weak self] in
             do {
+                let progressRelay = SubtitleVideoExportProgressRelay { [weak self] progress in
+                    self?.subtitleVideoExportProgress = progress
+                }
                 let outputURL = try await Task.detached(priority: .userInitiated) {
                     try await SubtitleVideoExportRenderer.renderSync(
                         plan: plan,
                         subtitles: exportSubtitles,
-                        settings: normalizedSettings
+                        settings: normalizedSettings,
+                        reportProgress: { progress in
+                            await progressRelay.report(progress)
+                        }
                     )
                 }.value
 
                 await MainActor.run {
                     guard let self else { return }
                     self.subtitleVideoExportTask = nil
+                    self.subtitleVideoExportProgress = 1
                     self.isSubtitleVideoExportInProgress = false
                     self.subtitleVideoExportPreparedURL = outputURL
                     self.isSubtitleVideoExportPickerPresented = true
@@ -4417,6 +4437,7 @@ final class ContentViewModel: ObservableObject {
                     guard let self else { return }
                     self.subtitleVideoExportTask = nil
                     self.isSubtitleVideoExportInProgress = false
+                    self.subtitleVideoExportProgress = 0
                     self.clearPreparedSubtitleVideoExport(removeFile: true)
                     switch error {
                     case .cancelled:
@@ -4441,6 +4462,7 @@ final class ContentViewModel: ObservableObject {
                     guard let self else { return }
                     self.subtitleVideoExportTask = nil
                     self.isSubtitleVideoExportInProgress = false
+                    self.subtitleVideoExportProgress = 0
                     self.clearPreparedSubtitleVideoExport(removeFile: true)
                     self.statusMessage = AppUIStrings.subtitleVideoExportFailed(error.localizedDescription)
                     self.logAutomation(
@@ -4506,6 +4528,7 @@ final class ContentViewModel: ObservableObject {
         isSubtitleVideoExportPickerPresented = false
         isSubtitleVideoExportInProgress = true
         subtitleVideoExportOperation = .videoWithSubtitles
+        subtitleVideoExportProgress = 0
         statusMessage = AppUIStrings.videoWithSubtitlesExportPreparingMessage
         logAutomation(
             "video_with_subtitles_export_requested",
@@ -4518,6 +4541,9 @@ final class ContentViewModel: ObservableObject {
 
         subtitleVideoExportTask = Task { [weak self] in
             do {
+                let progressRelay = SubtitleVideoExportProgressRelay { [weak self] progress in
+                    self?.subtitleVideoExportProgress = progress
+                }
                 let exportResult = try await Task.detached(priority: .userInitiated) {
                     try await BurnedSubtitleVideoExportRenderer.prepareAndRender(
                         source: exportSource,
@@ -4525,13 +4551,17 @@ final class ContentViewModel: ObservableObject {
                         settings: normalizedSettings,
                         outputFormat: outputFormat,
                         fallbackBaseName: fallbackBaseName,
-                        fps: normalizedFPS
+                        fps: normalizedFPS,
+                        reportProgress: { progress in
+                            await progressRelay.report(progress)
+                        }
                     )
                 }.value
 
                 await MainActor.run {
                     guard let self else { return }
                     self.subtitleVideoExportTask = nil
+                    self.subtitleVideoExportProgress = 1
                     self.isSubtitleVideoExportInProgress = false
                     self.subtitleVideoExportPreparedURL = exportResult.0
                     self.isSubtitleVideoExportPickerPresented = true
@@ -4552,6 +4582,7 @@ final class ContentViewModel: ObservableObject {
                     guard let self else { return }
                     self.subtitleVideoExportTask = nil
                     self.isSubtitleVideoExportInProgress = false
+                    self.subtitleVideoExportProgress = 0
                     self.clearPreparedSubtitleVideoExport(removeFile: true)
                     self.statusMessage = error.localizedDescription
                     self.logAutomation(
@@ -4567,6 +4598,7 @@ final class ContentViewModel: ObservableObject {
                     guard let self else { return }
                     self.subtitleVideoExportTask = nil
                     self.isSubtitleVideoExportInProgress = false
+                    self.subtitleVideoExportProgress = 0
                     self.clearPreparedSubtitleVideoExport(removeFile: true)
                     switch error {
                     case .cancelled:
@@ -4589,6 +4621,7 @@ final class ContentViewModel: ObservableObject {
                     guard let self else { return }
                     self.subtitleVideoExportTask = nil
                     self.isSubtitleVideoExportInProgress = false
+                    self.subtitleVideoExportProgress = 0
                     self.clearPreparedSubtitleVideoExport(removeFile: true)
                     self.statusMessage = AppUIStrings.videoWithSubtitlesExportFailed(error.localizedDescription)
                     self.logAutomation(
@@ -4609,6 +4642,7 @@ final class ContentViewModel: ObservableObject {
         subtitleVideoExportTask = nil
         isSubtitleVideoExportInProgress = false
         isSubtitleVideoExportPickerPresented = false
+        subtitleVideoExportProgress = 0
 
         switch result {
         case .success(let url):
@@ -4665,6 +4699,7 @@ final class ContentViewModel: ObservableObject {
         }
         subtitleVideoExportPreparedURL = nil
         subtitleVideoExportOperation = nil
+        subtitleVideoExportProgress = 0
     }
 
     func togglePlayback() {

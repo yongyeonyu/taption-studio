@@ -213,6 +213,7 @@ struct ContentView: View {
                 isVideoLoaded: model.isVideoLoaded,
                 isSubtitleVideoExportInProgress: model.isSubtitleVideoExportInProgress,
                 subtitleVideoExportOperation: model.subtitleVideoExportOperation,
+                subtitleVideoExportProgress: model.subtitleVideoExportProgress,
                 isPlaying: model.isPlaying,
                 isSelectedSubtitleLoopPlaybackActive: model.isSelectedSubtitleLoopPlaybackActive,
                 activeSubtitleText: model.activeSubtitleText,

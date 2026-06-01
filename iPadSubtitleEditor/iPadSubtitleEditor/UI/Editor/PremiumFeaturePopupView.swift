@@ -8,9 +8,12 @@ struct PremiumFeaturePopupView: View {
     let onPurchase: () -> Void
     let onRestore: () -> Void
     let onDismiss: () -> Void
+    @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
     @Environment(\.appUILocalization) private var appUILocalization
 
     var body: some View {
+        let chromeStyle = editorInterfaceSettings.palette
+
         ZStack {
             Color.black.opacity(0.58)
                 .ignoresSafeArea()
@@ -23,12 +26,12 @@ struct PremiumFeaturePopupView: View {
                 HStack(spacing: 10) {
                     Image(systemName: feature.symbolName)
                         .font(.system(size: 22, weight: .bold))
-                        .foregroundStyle(Color.cyan.opacity(0.94))
+                        .foregroundStyle(chromeStyle.accentPrimaryStroke)
                         .frame(width: 28, height: 28)
 
                     Text(uiText(AppUIStrings.premiumFeatureBadgeTitle))
                         .font(.system(size: 13, weight: .black, design: .monospaced))
-                        .foregroundStyle(Color.cyan.opacity(0.92))
+                        .foregroundStyle(chromeStyle.accentPrimaryStroke)
 
                     Spacer()
                 }
@@ -45,7 +48,7 @@ struct PremiumFeaturePopupView: View {
                 if !product.description.isEmpty {
                     Text(product.description)
                         .font(.system(size: 12, weight: .medium))
-                        .foregroundStyle(Color.cyan.opacity(0.86))
+                        .foregroundStyle(chromeStyle.accentPrimary.opacity(0.86))
                         .fixedSize(horizontal: false, vertical: true)
                 }
 
@@ -65,7 +68,7 @@ struct PremiumFeaturePopupView: View {
                     HStack(spacing: 8) {
                         ProgressView()
                             .progressViewStyle(.circular)
-                            .tint(Color.cyan.opacity(0.92))
+                            .tint(chromeStyle.accentPrimaryStroke)
 
                         Text(
                             uiText(
@@ -103,17 +106,17 @@ struct PremiumFeaturePopupView: View {
                     Button(unlockButtonTitle, action: onPurchase)
                         .buttonStyle(.plain)
                         .font(.system(size: 14, weight: .bold))
-                        .foregroundStyle(Color.black)
+                        .foregroundStyle(chromeStyle.accentOnPrimary)
                         .frame(height: 38)
                         .padding(.horizontal, 18)
-                        .background(Color.cyan.opacity(0.95))
+                        .background(chromeStyle.accentPrimaryStrongFill)
                         .disabled(isBusy)
                 }
             }
             .padding(18)
             .frame(maxWidth: 420, alignment: .leading)
             .background(Color(red: 0.035, green: 0.038, blue: 0.042))
-            .overlay(RoundedRectangle(cornerRadius: 0).stroke(Color.cyan.opacity(0.74), lineWidth: 1))
+            .overlay(RoundedRectangle(cornerRadius: 0).stroke(chromeStyle.popupBorder, lineWidth: 1))
             .shadow(color: Color.black.opacity(0.55), radius: 28, x: 0, y: 18)
             .padding(.horizontal, 18)
         }

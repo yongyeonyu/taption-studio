@@ -6,7 +6,7 @@ enum PremiumEntitlementBackendMode: String, Sendable {
 }
 
 enum PremiumEntitlementBackend {
-    private static let localPremiumUnlockKey = "premium.local_unlock_active"
+    nonisolated static let localPremiumUnlockKey = "premium.local_unlock_active"
 
     nonisolated static var currentMode: PremiumEntitlementBackendMode {
 #if DEBUG
@@ -40,7 +40,7 @@ enum PremiumEntitlementBackend {
     nonisolated static func purchase() async -> RemoveAdsStoreKitResult {
         switch currentMode {
         case .localUnlock:
-            UserDefaults.standard.set(true, forKey: localPremiumUnlockKey)
+            activateLocalUnlock()
             return RemoveAdsStoreKitResult(
                 status: .purchased,
                 productID: RemoveAdsStoreKitProduct.productID
@@ -62,16 +62,7 @@ enum PremiumEntitlementBackend {
     nonisolated static func currentEntitlement(restored: Bool = false) async -> RemoveAdsStoreKitResult {
         switch currentMode {
         case .localUnlock:
-            if UserDefaults.standard.bool(forKey: localPremiumUnlockKey) {
-                return RemoveAdsStoreKitResult(
-                    status: restored ? .restored : .purchased,
-                    productID: RemoveAdsStoreKitProduct.productID
-                )
-            }
-            return RemoveAdsStoreKitResult(
-                status: .notPurchased,
-                productID: RemoveAdsStoreKitProduct.productID
-            )
+            return localUnlockEntitlement(restored: restored)
         case .storeKit:
             return await RemoveAdsStoreKitClient().currentEntitlement(restored: restored)
         }
@@ -86,5 +77,51 @@ enum PremiumEntitlementBackend {
         case .storeKit:
             return RemoveAdsStoreKitClient.transactionUpdateResults()
         }
+    }
+
+    nonisolated static func currentInstallFingerprint(
+        bundle: Bundle = .main,
+        fileManager: FileManager = .default
+    ) -> String {
+        let bundleIdentifier = bundle.bundleIdentifier ?? "unknown.bundle"
+        let shortVersion = bundle.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0"
+        let buildVersion = bundle.object(forInfoDictionaryKey: kCFBundleVersionKey as String) as? String ?? "0"
+        return [
+            bundleIdentifier,
+            shortVersion,
+            buildVersion
+        ].joined(separator: "|")
+    }
+
+    nonisolated static func activateLocalUnlock(
+        defaults: UserDefaults = .standard,
+        installFingerprint: String = currentInstallFingerprint()
+    ) {
+        defaults.set(installFingerprint, forKey: localPremiumUnlockKey)
+    }
+
+    nonisolated static func localUnlockEntitlement(
+        restored: Bool = false,
+        defaults: UserDefaults = .standard,
+        installFingerprint: String = currentInstallFingerprint()
+    ) -> RemoveAdsStoreKitResult {
+        if let storedFingerprint = defaults.string(forKey: localPremiumUnlockKey),
+           !storedFingerprint.isEmpty {
+            if storedFingerprint == installFingerprint {
+                return RemoveAdsStoreKitResult(
+                    status: restored ? .restored : .purchased,
+                    productID: RemoveAdsStoreKitProduct.productID
+                )
+            }
+            defaults.removeObject(forKey: localPremiumUnlockKey)
+        } else if defaults.object(forKey: localPremiumUnlockKey) != nil {
+            // Clear the older bool-based local unlock so newly downloaded builds start free.
+            defaults.removeObject(forKey: localPremiumUnlockKey)
+        }
+
+        return RemoveAdsStoreKitResult(
+            status: .notPurchased,
+            productID: RemoveAdsStoreKitProduct.productID
+        )
     }
 }

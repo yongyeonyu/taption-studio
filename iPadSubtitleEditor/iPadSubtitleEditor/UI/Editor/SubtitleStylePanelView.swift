@@ -24,41 +24,14 @@ struct StyledSubtitleTextView: View {
             settings: normalized,
             isPremiumActive: isPremiumActive
         )
-
         VStack(alignment: frameHorizontalAlignment(for: normalized.alignment), spacing: CGFloat(normalized.lineSpacing) * (compact ? 0.08 : 0.14)) {
             ForEach(decoratedLines, id: \.index) { line in
-                HStack(spacing: compact ? 6 : 8) {
-                    if let avatarToken = line.avatarToken {
-                        SpeakerAvatarBadgeView(
-                            token: avatarToken,
-                            accentColor: speakerColor(for: line.speakerID),
-                            size: compact ? 16 : 22,
-                            cropMode: line.avatarCropMode ?? .circle
-                        )
-                    }
-
-                    if let prefixText = line.prefixText, !prefixText.isEmpty {
-                        Text(prefixText + " ")
-                            .font(subtitleFont(for: normalized))
-                            .foregroundStyle(speakerColor(for: line.speakerID))
-                            .fixedSize(horizontal: true, vertical: false)
-                    }
-
-                    Text(line.text.isEmpty ? " " : line.text)
-                        .font(subtitleFont(for: normalized))
-                        .foregroundStyle(SpeakerPalette.color(hex: normalized.textColorHex))
-                        .fixedSize(horizontal: false, vertical: true)
-                        .subtitleTextOutline(
-                            color: SpeakerPalette.color(hex: normalized.borderColorHex),
-                            width: normalized.borderWidth
-                        )
-                        .subtitleTextShadow(settings: normalized)
-                        .frame(maxWidth: .infinity, alignment: frameAlignment(for: normalized.alignment))
-                }
-                .frame(maxWidth: .infinity, alignment: frameAlignment(for: normalized.alignment))
+                subtitleLine(
+                    line,
+                    settings: normalized
+                )
             }
         }
-        .frame(minWidth: backgroundMinimumWidth(for: normalized), alignment: frameAlignment(for: normalized.alignment))
         .padding(.horizontal, normalized.isBackgroundEnabled ? backgroundHorizontalPadding(for: normalized) : 0)
         .padding(.vertical, normalized.isBackgroundEnabled ? backgroundVerticalPadding(for: normalized) : 0)
         .background {
@@ -91,6 +64,7 @@ struct StyledSubtitleTextView: View {
 
     private func backgroundHorizontalPadding(for settings: SubtitleStyleSettings) -> CGFloat {
         max(8, min(28, CGFloat(settings.backgroundMargin) * 0.7))
+            + additionalBackgroundHorizontalInset(for: settings)
     }
 
     private func backgroundVerticalPadding(for settings: SubtitleStyleSettings) -> CGFloat {
@@ -101,12 +75,50 @@ struct StyledSubtitleTextView: View {
         max(0, min(compact ? 20 : 30, CGFloat(settings.backgroundCornerRadius) * (compact ? 0.22 : 0.32)))
     }
 
-    private func backgroundMinimumWidth(for settings: SubtitleStyleSettings) -> CGFloat? {
+    private func additionalBackgroundHorizontalInset(for settings: SubtitleStyleSettings) -> CGFloat {
         guard settings.isBackgroundEnabled, settings.backgroundWidth > 0 else {
-            return nil
+            return 0
         }
-        let scale: CGFloat = compact ? 0.62 : 0.78
-        return max(0, min(compact ? 220 : 360, CGFloat(settings.backgroundWidth) * scale))
+        let totalAdditionalWidthScale: CGFloat = compact ? 0.62 : 0.78
+        let totalAdditionalWidth = min(
+            compact ? 220 : 360,
+            CGFloat(settings.backgroundWidth) * totalAdditionalWidthScale
+        )
+        return max(0, totalAdditionalWidth / 2)
+    }
+
+    @ViewBuilder
+    private func subtitleLine(
+        _ line: SpeakerDecoratedTextLine,
+        settings: SubtitleStyleSettings
+    ) -> some View {
+        HStack(spacing: compact ? 6 : 8) {
+            if let avatarToken = line.avatarToken {
+                SpeakerAvatarBadgeView(
+                    token: avatarToken,
+                    accentColor: speakerColor(for: line.speakerID),
+                    size: compact ? 16 : 22,
+                    cropMode: line.avatarCropMode ?? .circle
+                )
+            }
+
+            if let prefixText = line.prefixText, !prefixText.isEmpty {
+                Text(prefixText + " ")
+                    .font(subtitleFont(for: settings))
+                    .foregroundStyle(speakerColor(for: line.speakerID))
+                    .fixedSize(horizontal: true, vertical: false)
+            }
+
+            Text(line.text.isEmpty ? " " : line.text)
+                .font(subtitleFont(for: settings))
+                .foregroundStyle(SpeakerPalette.color(hex: settings.textColorHex))
+                .fixedSize(horizontal: false, vertical: true)
+                .subtitleTextOutline(
+                    color: SpeakerPalette.color(hex: settings.borderColorHex),
+                    width: settings.borderWidth
+                )
+                .subtitleTextShadow(settings: settings)
+        }
     }
 
     private func textAlignment(for alignment: SubtitleStyleAlignment) -> TextAlignment {
@@ -203,6 +215,7 @@ struct SubtitleStylePopupView: View {
     @State private var pendingAvatarImportSpeakerIndex: Int?
     @State private var isAvatarImporterPresented = false
     @State private var avatarImportMessage: String?
+    @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @Environment(\.appUILocalization) private var appUILocalization
 
@@ -264,7 +277,10 @@ struct SubtitleStylePopupView: View {
             .padding(horizontalSizeClass == .compact ? 14 : 18)
             .frame(width: popupWidth, height: popupHeight, alignment: .topLeading)
             .background(Color(red: 0.035, green: 0.038, blue: 0.042))
-            .overlay(RoundedRectangle(cornerRadius: 0).stroke(Color.cyan.opacity(0.74), lineWidth: 1))
+            .overlay(
+                RoundedRectangle(cornerRadius: 0)
+                    .stroke(editorInterfaceSettings.palette.popupBorder, lineWidth: 1)
+            )
             .shadow(color: Color.black.opacity(0.55), radius: 28, x: 0, y: 18)
             .padding(.horizontal, 18)
 
@@ -307,11 +323,27 @@ struct SubtitleStylePopupView: View {
                 }
                 .buttonStyle(.plain)
                 .font(.system(size: 12, weight: .bold, design: .monospaced))
-                .foregroundStyle(selectedTab == tab ? Color.black : Color.white.opacity(0.78))
+                .foregroundStyle(
+                    selectedTab == tab
+                        ? editorInterfaceSettings.palette.accentOnPrimary
+                        : Color.white.opacity(0.78)
+                )
                 .frame(maxWidth: .infinity)
                 .frame(height: 34)
-                .background(selectedTab == tab ? Color.cyan.opacity(0.92) : Color.white.opacity(0.035))
-                .overlay(Rectangle().stroke(Color.white.opacity(0.14), lineWidth: 1))
+                .background(
+                    selectedTab == tab
+                        ? editorInterfaceSettings.palette.accentPrimaryStrongFill
+                        : Color.white.opacity(0.035)
+                )
+                .overlay(
+                    Rectangle()
+                        .stroke(
+                            selectedTab == tab
+                                ? editorInterfaceSettings.palette.accentPrimaryBorder
+                                : Color.white.opacity(0.14),
+                            lineWidth: 1
+                        )
+                )
                 .overlay(alignment: .topLeading) {
                     if gatedFeature != nil && !isPremiumActive {
                         PremiumCrownBadgeView(compact: true)
@@ -321,27 +353,27 @@ struct SubtitleStylePopupView: View {
                 .accessibilityIdentifier("button.subtitle_style.tab.\(tab.rawValue)")
             }
         }
+        .zIndex(1)
     }
 
     private var preview: some View {
         ZStack {
             TransparentCheckerboardView(squareSize: horizontalSizeClass == .compact ? 9 : 12)
-            VStack {
-                Spacer()
-                StyledSubtitleTextView(
-                    text: "Speaker 1 preview\nSpeaker 2 preview",
-                    settings: draft,
-                    compact: horizontalSizeClass == .compact,
-                    speaker: "00",
-                    speakerLineAssignments: ["00", "01"],
-                    isPremiumActive: isPremiumActive
-                )
-                .padding(.horizontal, 22)
-                .padding(.bottom, 12)
-            }
+            StyledSubtitleTextView(
+                text: "Speaker 1 preview\nSpeaker 2 preview",
+                settings: draft,
+                compact: horizontalSizeClass == .compact,
+                speaker: "00",
+                speakerLineAssignments: ["00", "01"],
+                isPremiumActive: isPremiumActive
+            )
+            .padding(.horizontal, 22)
+            .padding(.bottom, 12)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
         }
         .frame(height: horizontalSizeClass == .compact ? 92 : 126)
-        .overlay(Rectangle().stroke(Color.white.opacity(0.14), lineWidth: 1))
+        .clipped()
+        .overlay(Rectangle().stroke(editorInterfaceSettings.palette.border, lineWidth: 1))
     }
 
     @ViewBuilder

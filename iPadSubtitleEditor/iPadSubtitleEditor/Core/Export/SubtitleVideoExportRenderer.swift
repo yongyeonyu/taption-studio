@@ -72,6 +72,16 @@ enum SubtitleVideoExportRenderError: LocalizedError, Equatable, Sendable {
 enum SubtitleVideoExportRenderer {
     nonisolated static let freeRenderWidthLimit = 1920
 
+    nonisolated static func overlayRenderHeight(
+        settings: SubtitleStyleSettings,
+        width: Int
+    ) -> Int {
+        let normalized = settings.normalized
+        let renderScale = max(1.0, CGFloat(width) / 960.0)
+        let scaledFontSize = max(12, Int((CGFloat(normalized.fontSize) * renderScale).rounded()))
+        return even(max(64, Int((CGFloat(scaledFontSize) * 3.5).rounded())))
+    }
+
     nonisolated static func requiresPremium(
         widthMode: SubtitleVideoExportWidthMode,
         customWidth: Int?,
@@ -110,9 +120,10 @@ enum SubtitleVideoExportRenderer {
         )
 
         let normalizedFPS = FrameClockSync.normalizeFPS(fps)
-        let renderScale = max(1.0, CGFloat(resolvedWidth) / 960.0)
-        let scaledFontSize = max(12, Int((CGFloat(settings.normalized.fontSize) * renderScale).rounded()))
-        let renderHeight = even(max(64, Int((CGFloat(scaledFontSize) * 3.5).rounded())))
+        let renderHeight = overlayRenderHeight(
+            settings: settings.normalized,
+            width: resolvedWidth
+        )
         let duration = max((normalizedSubtitles.map(\.end).max() ?? 0) + 0.5, 0.5)
         let totalFrames = max(1, FrameClockSync.frame(for: duration, fps: normalizedFPS, mode: .ceil))
         let baseName = sanitizedStem(
@@ -136,7 +147,8 @@ enum SubtitleVideoExportRenderer {
     nonisolated static func renderSync(
         plan: SubtitleVideoExportPlan,
         subtitles: [SubtitleSegment],
-        settings: SubtitleStyleSettings
+        settings: SubtitleStyleSettings,
+        reportProgress: @escaping @Sendable (Double) async -> Void = { _ in }
     ) async throws -> URL {
         let tempDirectoryURL = URL(fileURLWithPath: NSTemporaryDirectory(), isDirectory: true)
             .appendingPathComponent("subtitle-video-export-\(UUID().uuidString)", isDirectory: true)
@@ -159,7 +171,8 @@ enum SubtitleVideoExportRenderer {
                 outputSettings: preferredWriterOutputSettings(
                     format: plan.outputFormat,
                     size: CGSize(width: plan.renderWidth, height: plan.renderHeight)
-                )
+                ),
+                reportProgress: reportProgress
             )
             return outputURL
         } catch let error as SubtitleVideoExportRenderError {
@@ -175,7 +188,8 @@ enum SubtitleVideoExportRenderer {
                 outputSettings: fallbackWriterOutputSettings(
                     format: plan.outputFormat,
                     size: CGSize(width: plan.renderWidth, height: plan.renderHeight)
-                )
+                ),
+                reportProgress: reportProgress
             )
             return outputURL
         }
@@ -205,7 +219,7 @@ enum SubtitleVideoExportRenderer {
         let backgroundColor: CGColor?
         let backgroundCornerRadius: CGFloat
         let backgroundMargin: CGFloat
-        let backgroundMinimumWidth: CGFloat
+        let backgroundExtraWidth: CGFloat
         let renderWidth: CGFloat
         let renderHeight: CGFloat
     }
@@ -235,7 +249,8 @@ enum SubtitleVideoExportRenderer {
         settings: SubtitleStyleSettings,
         outputURL: URL,
         fileType: AVFileType,
-        outputSettings: [String: Any]
+        outputSettings: [String: Any],
+        reportProgress: @escaping @Sendable (Double) async -> Void
     ) async throws {
         try? FileManager.default.removeItem(at: outputURL)
         guard let writer = try? AVAssetWriter(outputURL: outputURL, fileType: fileType) else {
@@ -279,6 +294,9 @@ enum SubtitleVideoExportRenderer {
         var activeCueIndex = 0
         var activeCueSignature = ""
         var activeCueImage: CGImage?
+        var lastReportedPercent = -1
+
+        await reportProgress(0)
 
         for frame in 0..<plan.totalFrames {
             if Task.isCancelled {
@@ -309,14 +327,7 @@ enum SubtitleVideoExportRenderer {
                 activeCueImage = nil
             }
 
-            while !writerInput.isReadyForMoreMediaData {
-                if Task.isCancelled {
-                    writerInput.markAsFinished()
-                    writer.cancelWriting()
-                    throw SubtitleVideoExportRenderError.cancelled
-                }
-                Thread.sleep(forTimeInterval: 0.001)
-            }
+            try await waitUntilReadyForMoreMediaData(writerInput)
 
             guard let pixelBuffer = makePixelBuffer(from: pool) else {
                 writerInput.markAsFinished()
@@ -338,6 +349,13 @@ enum SubtitleVideoExportRenderer {
                 writer.cancelWriting()
                 throw SubtitleVideoExportRenderError.appendFailed
             }
+
+            let progress = Double(frame + 1) / Double(max(plan.totalFrames, 1))
+            let percent = Int((progress * 100).rounded(.down))
+            if percent != lastReportedPercent {
+                lastReportedPercent = percent
+                await reportProgress(progress)
+            }
         }
 
         writerInput.markAsFinished()
@@ -345,6 +363,18 @@ enum SubtitleVideoExportRenderer {
         guard writer.status == .completed else {
             let reason = writer.error?.localizedDescription ?? "Subtitle video finalize failed."
             throw SubtitleVideoExportRenderError.finalizeFailed(reason)
+        }
+        await reportProgress(1)
+    }
+
+    private nonisolated static func waitUntilReadyForMoreMediaData(
+        _ writerInput: AVAssetWriterInput
+    ) async throws {
+        while !writerInput.isReadyForMoreMediaData {
+            if Task.isCancelled {
+                throw SubtitleVideoExportRenderError.cancelled
+            }
+            try await Task.sleep(nanoseconds: 1_000_000)
         }
     }
 
@@ -446,7 +476,7 @@ enum SubtitleVideoExportRenderer {
                 : nil,
             backgroundCornerRadius: CGFloat(normalized.backgroundCornerRadius) * renderScale,
             backgroundMargin: CGFloat(normalized.backgroundMargin) * renderScale,
-            backgroundMinimumWidth: CGFloat(normalized.backgroundWidth) * renderScale,
+            backgroundExtraWidth: CGFloat(normalized.backgroundWidth) * renderScale,
             renderWidth: CGFloat(width),
             renderHeight: CGFloat(height)
         )
@@ -495,15 +525,15 @@ enum SubtitleVideoExportRenderer {
 
         let fillString = NSAttributedString(string: text, attributes: fillAttributes)
         let textSize = attributedSize(fillString, maxWidth: style.maxTextWidth)
-        let boxWidth = max(textSize.width, style.backgroundMinimumWidth)
+        let textWidth = min(style.maxTextWidth, textSize.width)
         let x: CGFloat
         switch style.alignment {
         case .left:
             x = style.renderWidth * 0.04
         case .right:
-            x = style.renderWidth - boxWidth - (style.renderWidth * 0.04)
+            x = style.renderWidth - textWidth - (style.renderWidth * 0.04)
         default:
-            x = (style.renderWidth - boxWidth) / 2
+            x = (style.renderWidth - textWidth) / 2
         }
         var y = (style.renderHeight - textSize.height) / 2 - style.verticalOffset
         y = max(0, min(y, max(0, style.renderHeight - textSize.height)))
@@ -511,7 +541,7 @@ enum SubtitleVideoExportRenderer {
         let textRect = CGRect(
             x: max(0, x),
             y: y,
-            width: min(style.maxTextWidth, boxWidth),
+            width: textWidth,
             height: textSize.height
         ).integral
 
@@ -520,11 +550,13 @@ enum SubtitleVideoExportRenderer {
             context.setFillColor(backgroundColor)
             let marginX = style.backgroundMargin
             let marginY = max(4, style.backgroundMargin / 2)
-            let rectWidth = max(textRect.width, boxWidth)
+            let extraInsetX = style.backgroundExtraWidth / 2
+            let backgroundMinX = max(0, textRect.minX - marginX - extraInsetX)
+            let backgroundMaxX = min(style.renderWidth, textRect.maxX + marginX + extraInsetX)
             let backgroundRect = CGRect(
-                x: max(0, x - marginX),
+                x: backgroundMinX,
                 y: max(0, y - marginY),
-                width: min(style.renderWidth - max(0, x - marginX), rectWidth + marginX * 2),
+                width: max(0, backgroundMaxX - backgroundMinX),
                 height: min(style.renderHeight - max(0, y - marginY), textRect.height + marginY * 2)
             ).integral
             let path = CGPath(

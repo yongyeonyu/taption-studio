@@ -85,6 +85,7 @@ struct EditorCanvasView: View {
     let isVideoLoaded: Bool
     let isSubtitleVideoExportInProgress: Bool
     let subtitleVideoExportOperation: SubtitleVideoExportProgressOperation?
+    let subtitleVideoExportProgress: Double
     let isPlaying: Bool
     let isSelectedSubtitleLoopPlaybackActive: Bool
     let activeSubtitleText: String
@@ -556,7 +557,8 @@ struct EditorCanvasView: View {
                 if isSubtitleVideoExportInProgress {
                     SubtitleVideoExportProgressPopupView(
                         operation: subtitleVideoExportOperation ?? .subtitleOnly,
-                        outputFormat: editorInterfaceSettings.videoExportFormat
+                        outputFormat: editorInterfaceSettings.videoExportFormat,
+                        progress: subtitleVideoExportProgress
                     )
                 }
                 if let draft = pendingVideoFrameJumpDraft {
@@ -1100,8 +1102,20 @@ struct EditorCanvasView: View {
                 onToggleSelectedSubtitleLoopPlayback: onToggleSelectedSubtitleLoopPlayback,
                 onSelectPreviousVoiceScriptSegment: onSelectPreviousVoiceScriptSegment,
                 onSelectNextVoiceScriptSegment: onSelectNextVoiceScriptSegment,
-                onRestartVoiceScriptRecording: onRestartVoiceScriptRecording,
-                onToggleVoiceScriptRecording: onToggleVoiceScriptRecording,
+                onRestartVoiceScriptRecording: {
+                    guard isPremiumActive else {
+                        presentPremiumFeaturePrompt(.speechRecognition)
+                        return
+                    }
+                    onRestartVoiceScriptRecording()
+                },
+                onToggleVoiceScriptRecording: {
+                    guard isPremiumActive else {
+                        presentPremiumFeaturePrompt(.speechRecognition)
+                        return
+                    }
+                    onToggleVoiceScriptRecording()
+                },
                 onFocusViewportCenterFrame: scrubGlobalCanvasTimelineNavigation,
                 onTrackpadTouchShouldDismissEditing: endInlineTextEditingForTouchWidgetTouch,
                 onTrackpadDoubleTap: beginTrackpadSubtitleTextEditing,
@@ -2084,11 +2098,18 @@ private struct TimelinePlayheadBridgeView: View {
     let topY: CGFloat
     let bottomY: CGFloat
     let visualState: PlayheadVisualState
+    @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
 
     var body: some View {
         let height = max(1, bottomY - topY)
         Rectangle()
-            .fill(Color.playheadAccent(for: visualState).opacity(0.72))
+            .fill(
+                Color.playheadAccent(
+                    for: visualState,
+                    whiteModeEnabled: editorInterfaceSettings.whiteModeEnabled
+                )
+                .opacity(0.72)
+            )
             .frame(width: 1, height: height)
             .position(x: xPosition, y: topY + height / 2)
             .allowsHitTesting(false)
@@ -2134,10 +2155,14 @@ private struct PlayheadInteractiveSliceOverlay: View {
     @State private var isDragging = false
     @State private var dragStartLocY: CGFloat = 0
     @State private var dragCurrentLocY: CGFloat = 0
+    @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
 
     var body: some View {
         let effectiveVisualState = isDragging ? PlayheadVisualState.moving : ovalHandleVisualState
-        let accent = Color.playheadAccent(for: effectiveVisualState)
+        let accent = Color.playheadAccent(
+            for: effectiveVisualState,
+            whiteModeEnabled: editorInterfaceSettings.whiteModeEnabled
+        )
         let knobDiameter = CGFloat(PlayheadVisualState.subtitleTrackMarkerDiameter)
 
         ZStack(alignment: .topLeading) {
@@ -2182,7 +2207,7 @@ private struct PlayheadInteractiveSliceOverlay: View {
     }
 
     private var currentHandleLineStartY: CGFloat {
-        ovalHandleCenterY
+        ovalHandleCenterY + CGFloat(PlayheadVisualState.subtitleTrackMarkerDiameter / 2)
     }
 
     private var draggingKnobCenterY: CGFloat {

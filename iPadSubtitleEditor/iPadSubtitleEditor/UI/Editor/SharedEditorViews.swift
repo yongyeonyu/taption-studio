@@ -267,6 +267,7 @@ private struct FooterVideoTransportControlsView: View {
     let onTogglePlayback: () -> Void
     let onStepForwardFrame: () -> Void
     let onJumpForward: () -> Void
+    @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
 
     var body: some View {
         HStack(spacing: buttonSpacing) {
@@ -295,7 +296,9 @@ private struct FooterVideoTransportControlsView: View {
                 symbolName: isPlaying ? "pause.fill" : "play.fill",
                 accessibilityID: "button.video.playPause",
                 isEnabled: isVideoLoaded,
-                accentColor: SpeakerPalette.color(hex: BottomMenuItemPresentation.selectedTextHex),
+                accentColor: BottomMenuItemPresentation.selectedColor(
+                    whiteModeEnabled: editorInterfaceSettings.whiteModeEnabled
+                ),
                 showsAccent: isPlaying,
                 compact: compact,
                 size: size ?? (compact ? 30 : 32),

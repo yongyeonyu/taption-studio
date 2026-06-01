@@ -82,7 +82,8 @@ enum BurnedSubtitleVideoExportRenderer {
         settings: SubtitleStyleSettings,
         outputFormat: EditorInterfaceSettings.VideoExportFormat,
         fallbackBaseName: String,
-        fps: Double
+        fps: Double,
+        reportProgress: @escaping @Sendable (Double) async -> Void = { _ in }
     ) async throws -> (URL, BurnedSubtitleVideoExportPlan) {
         guard let source else {
             throw BurnedSubtitleVideoExportValidationError.missingVideoSource
@@ -105,7 +106,8 @@ enum BurnedSubtitleVideoExportRenderer {
             asset: asset,
             plan: plan,
             cues: cues,
-            settings: settings.normalized
+            settings: settings.normalized,
+            reportProgress: reportProgress
         )
         return (outputURL, plan)
     }
@@ -156,7 +158,8 @@ enum BurnedSubtitleVideoExportRenderer {
         asset: AVAsset,
         plan: BurnedSubtitleVideoExportPlan,
         cues: [Cue],
-        settings: SubtitleStyleSettings
+        settings: SubtitleStyleSettings,
+        reportProgress: @escaping @Sendable (Double) async -> Void
     ) async throws -> URL {
         let exportAsset = AVAssetExportSessionFeasibility.makeExportComposition(from: asset) ?? asset
         guard let videoTrack = exportAsset.tracks(withMediaType: .video).first else {
@@ -202,11 +205,31 @@ enum BurnedSubtitleVideoExportRenderer {
         session.shouldOptimizeForNetworkUse = outputFileType == .mp4
         session.videoComposition = videoComposition
 
+        await reportProgress(0)
+        let progressTask = Task {
+            var lastReportedPercent = -1
+            while !Task.isCancelled {
+                let status = session.status
+                let progress = max(0, min(1, Double(session.progress)))
+                let percent = Int((progress * 100).rounded(.down))
+                if percent != lastReportedPercent {
+                    lastReportedPercent = percent
+                    await reportProgress(progress)
+                }
+                if status != .waiting && status != .exporting {
+                    break
+                }
+                try? await Task.sleep(nanoseconds: 100_000_000)
+            }
+        }
+
         await withCheckedContinuation { continuation in
             session.exportAsynchronously {
                 continuation.resume()
             }
         }
+        progressTask.cancel()
+        _ = await progressTask.result
 
         if session.status == .cancelled {
             throw BurnedSubtitleVideoExportRenderError.cancelled
@@ -223,6 +246,7 @@ enum BurnedSubtitleVideoExportRenderer {
             throw BurnedSubtitleVideoExportRenderError.exportFailed(reason)
         }
 
+        await reportProgress(1)
         return outputURL
     }
 
@@ -280,6 +304,12 @@ enum BurnedSubtitleVideoExportRenderer {
         videoLayer.frame = parentLayer.frame
         parentLayer.addSublayer(videoLayer)
 
+        let overlayFrame = subtitleOverlayFrame(
+            renderWidth: plan.renderWidth,
+            renderHeight: plan.renderHeight,
+            settings: settings
+        )
+
         var imageCache: [String: CGImage] = [:]
         for cue in cues {
             let image: CGImage
@@ -289,7 +319,7 @@ enum BurnedSubtitleVideoExportRenderer {
                 guard let rendered = try? SubtitleVideoExportRenderer.makeOverlayImage(
                     text: cue.text,
                     width: plan.renderWidth,
-                    height: plan.renderHeight,
+                    height: Int(overlayFrame.height.rounded()),
                     settings: settings
                 ) else {
                     continue
@@ -299,9 +329,10 @@ enum BurnedSubtitleVideoExportRenderer {
             }
 
             let subtitleLayer = CALayer()
-            subtitleLayer.frame = parentLayer.frame
+            subtitleLayer.frame = overlayFrame
             subtitleLayer.contents = image
             subtitleLayer.contentsGravity = .resize
+            subtitleLayer.transform = CATransform3DMakeScale(1, -1, 1)
             subtitleLayer.opacity = 0
             subtitleLayer.add(
                 opacityAnimation(
@@ -319,6 +350,29 @@ enum BurnedSubtitleVideoExportRenderer {
             in: parentLayer
         )
         return composition
+    }
+
+    nonisolated static func subtitleOverlayFrame(
+        renderWidth: Int,
+        renderHeight: Int,
+        settings: SubtitleStyleSettings
+    ) -> CGRect {
+        let overlayHeight = min(
+            renderHeight,
+            SubtitleVideoExportRenderer.overlayRenderHeight(
+                settings: settings,
+                width: renderWidth
+            )
+        )
+        let renderScale = max(1.0, CGFloat(renderWidth) / 960.0)
+        let bottomInset = max(12, CGFloat(26) * renderScale)
+        let y = max(0, CGFloat(renderHeight) - CGFloat(overlayHeight) - bottomInset)
+        return CGRect(
+            x: 0,
+            y: y.rounded(.down),
+            width: CGFloat(renderWidth),
+            height: CGFloat(overlayHeight)
+        )
     }
 
     private nonisolated static func opacityAnimation(

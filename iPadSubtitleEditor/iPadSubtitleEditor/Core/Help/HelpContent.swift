@@ -310,8 +310,8 @@ enum HelpContent {
                 "Expect only the persistent top banner during editing; export gate ads should not interrupt playback, dragging, Pencil split, or text editing.",
                 "Speaker Settings, Speech Recognition, subtitle video widths above FHD, and Video with Subtitles export open a Premium unlock popup in the free plan.",
                 "Buy Premium to unlock those tools and skip short SRT save ads plus export-gate ads while the top banner remains visible.",
-                "The app starts in the free plan on first install, then restores any saved Premium unlock state at launch.",
-                "Use Restore Purchases to re-read the current Premium unlock state on this device.",
+                "Each new download starts in the free plan, and the local Premium unlock only stays active for the currently installed build.",
+                "Use Restore Purchases to re-check the current installed build's Premium unlock state on this device.",
                 "If the Google consent flow requires it, open Settings and use Ad Privacy to review the privacy options form."
             ],
             examples: [
@@ -321,7 +321,7 @@ enum HelpContent {
                 "A Premium user can open Speaker Settings, run Speech Recognition, export subtitle-only MP4 or MOV at Match Loaded Video, HD, FHD, or UHD, and export Video with Subtitles without the unlock popup."
             ],
             notes: [
-                "Premium currently unlocks locally on this device after purchase confirmation in the Premium popup.",
+                "Premium currently unlocks locally on this device after purchase confirmation in the Premium popup, but only for the currently installed build.",
                 "The entitlement backend is intentionally separated so App Store or StoreKit billing can replace the local unlock later.",
                 "The top banner now uses the real Google Mobile Ads SDK with Taption's Home Top Banner ad unit.",
                 "Video with Subtitles export uses the same Video Export Format setting as subtitle-only export but always renders at the loaded video resolution.",
@@ -340,7 +340,7 @@ enum HelpContent {
             ],
             examples: [
                 "The app logs that a video loaded, but should not copy a full private file path into automation logs.",
-                "A purchase restore re-checks the saved Premium unlock state instead of changing subtitle content.",
+                "A purchase restore re-checks the current installed build's Premium unlock state instead of changing subtitle content.",
                 "Opening an existing video file should not ask for Microphone permission unless the user records new live audio."
             ],
             notes: [

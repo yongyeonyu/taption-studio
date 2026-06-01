@@ -103,11 +103,12 @@ struct SubtitleGlobalCanvasView: View {
         let silenceRect = CGRect(x: rect.minX, y: laneTop, width: rect.width, height: laneHeight)
         let subtitleRect = CGRect(x: rect.minX, y: laneTop + laneHeight + 1, width: rect.width, height: laneHeight)
 
+        let palette = editorInterfaceSettings.palette
         let isWhiteMode = editorInterfaceSettings.whiteModeEnabled
         let canvasBgColor = isWhiteMode ? Color(red: 0.972, green: 0.976, blue: 0.982) : Color(red: 0.005, green: 0.006, blue: 0.008)
         let markerBgColor = isWhiteMode ? Color.black.opacity(0.03) : Color.white.opacity(0.025)
         let silenceBgColor = isWhiteMode ? Color.purple.opacity(0.06) : Color.purple.opacity(0.13)
-        let subtitleBgColor = isWhiteMode ? Color.cyan.opacity(0.04) : Color.cyan.opacity(0.08)
+        let subtitleBgColor = palette.accentPrimarySoftFill
         let strokeColor = isWhiteMode ? Color.black.opacity(0.13) : Color.white.opacity(0.13)
         let outerStrokeColor = isWhiteMode ? Color.black.opacity(0.18) : Color.white.opacity(0.18)
 
@@ -119,7 +120,13 @@ struct SubtitleGlobalCanvasView: View {
         drawDivider(y: laneTop - 1, in: rect, strokeColor: strokeColor, context: context)
         drawDivider(y: subtitleRect.minY - 1, in: rect, strokeColor: strokeColor, context: context)
         drawSegments(snapshot.silenceSegments, laneRect: silenceRect, fill: Color.purple.opacity(isWhiteMode ? 0.28 : 0.36), stroke: Color.purple.opacity(isWhiteMode ? 0.52 : 0.62), context: context)
-        drawSegments(snapshot.subtitleSegments, laneRect: subtitleRect, fill: Color.cyan.opacity(isWhiteMode ? 0.30 : 0.38), stroke: Color.cyan.opacity(isWhiteMode ? 0.64 : 0.76), context: context)
+        drawSegments(
+            snapshot.subtitleSegments,
+            laneRect: subtitleRect,
+            fill: isWhiteMode ? palette.accentPrimary.opacity(0.26) : Color.cyan.opacity(0.38),
+            stroke: isWhiteMode ? palette.accentPrimary.opacity(0.72) : Color.cyan.opacity(0.76),
+            context: context
+        )
         drawViewport(snapshot: snapshot, in: rect, context: context)
         context.stroke(Path(rect), with: .color(outerStrokeColor), lineWidth: 1)
     }
@@ -164,7 +171,11 @@ struct SubtitleGlobalCanvasView: View {
             height: max(1, rect.height - 5)
         )
         let viewportRect = insetViewportRect(rawViewportRect, in: rect)
-        context.stroke(Path(viewportRect), with: .color(Color.cyan.opacity(0.96)), lineWidth: 2)
+        context.stroke(
+            Path(viewportRect),
+            with: .color(editorInterfaceSettings.palette.accentPrimaryStroke),
+            lineWidth: 2
+        )
         drawPlayheadIndicator(
             snapshot: snapshot,
             viewportRect: viewportRect,

@@ -8,6 +8,7 @@ enum SubtitleVideoExportProgressOperation: Equatable, Sendable {
 struct SubtitleVideoExportProgressPopupView: View {
     let operation: SubtitleVideoExportProgressOperation
     let outputFormat: EditorInterfaceSettings.VideoExportFormat
+    let progress: Double
 
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
     @Environment(\.appUILocalization) private var appUILocalization
@@ -23,7 +24,7 @@ struct SubtitleVideoExportProgressPopupView: View {
                 HStack(spacing: 12) {
                     ProgressView()
                         .controlSize(.regular)
-                        .tint(Color.cyan.opacity(0.92))
+                        .tint(chromeStyle.accentPrimaryStroke)
 
                     Text(progressTitle)
                         .font(.system(size: 18, weight: .bold))
@@ -35,6 +36,18 @@ struct SubtitleVideoExportProgressPopupView: View {
                     .foregroundStyle(chromeStyle.mutedText)
                     .fixedSize(horizontal: false, vertical: true)
 
+                VStack(alignment: .leading, spacing: 6) {
+                    ProgressView(value: clampedProgress, total: 1)
+                        .tint(chromeStyle.accentPrimaryStroke)
+
+                    HStack {
+                        Spacer()
+                        Text(progressPercentLabel)
+                            .font(.system(size: 11, weight: .bold, design: .monospaced))
+                            .foregroundStyle(chromeStyle.accentPrimaryStroke)
+                    }
+                }
+
                 HStack(spacing: 8) {
                     Text(uiText(AppUIStrings.subtitleVideoExportProgressFormatTitle))
                         .font(.system(size: 12, weight: .bold))
@@ -42,7 +55,7 @@ struct SubtitleVideoExportProgressPopupView: View {
 
                     Text(formatTitle)
                         .font(.system(size: 12, weight: .bold, design: .monospaced))
-                        .foregroundStyle(Color.cyan.opacity(0.9))
+                        .foregroundStyle(chromeStyle.accentPrimaryStroke)
                 }
             }
             .padding(18)
@@ -80,6 +93,14 @@ struct SubtitleVideoExportProgressPopupView: View {
         case .videoWithSubtitles:
             return uiText(AppUIStrings.videoWithSubtitlesExportProgressDetail)
         }
+    }
+
+    private var clampedProgress: Double {
+        max(0, min(progress, 1))
+    }
+
+    private var progressPercentLabel: String {
+        "\(Int((clampedProgress * 100).rounded()))%"
     }
 
     private func uiText(_ source: String) -> String {

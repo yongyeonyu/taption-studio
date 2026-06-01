@@ -38,7 +38,7 @@ struct EditorInterfaceSettingsTests {
         #expect(settings.recordingQuality == .standard)
         #expect(settings.recordingFormat == .m4a)
         #expect(settings.videoExportFormat == .mov)
-        #expect(settings.waveformFloor == 0)
+        #expect(abs(settings.waveformFloor - 0.15) < 0.0001)
         #expect(settings.waveformHeightScale == 1)
         #expect(settings.waveformResolution == .standard)
         #expect(abs(settings.silenceRemovalThreshold - 0.2) < 0.0001)

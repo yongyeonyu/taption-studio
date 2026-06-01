@@ -132,57 +132,39 @@ struct FloatingKeyboardNavigationOverlayView: View {
     }
 
     private var enabledArrowFillColor: Color {
-        editorInterfaceSettings.whiteModeEnabled
-            ? Color.white.opacity(0.58)
-            : Color.white.opacity(0.50)
+        editorInterfaceSettings.palette.keyboardOverlayEnabledFill
     }
 
     private var enabledArrowStrokeColor: Color {
-        editorInterfaceSettings.whiteModeEnabled
-            ? Color.white.opacity(0.80)
-            : Color.white.opacity(0.66)
+        editorInterfaceSettings.palette.keyboardOverlayEnabledStroke
     }
 
     private var enabledArrowIconColor: Color {
-        editorInterfaceSettings.whiteModeEnabled
-            ? Color.white.opacity(0.96)
-            : Color.white.opacity(0.92)
+        editorInterfaceSettings.palette.keyboardOverlayEnabledIcon
     }
 
     private var disabledArrowFillColor: Color {
-        editorInterfaceSettings.whiteModeEnabled
-            ? Color.gray.opacity(0.28)
-            : Color.gray.opacity(0.34)
+        editorInterfaceSettings.palette.keyboardOverlayDisabledFill
     }
 
     private var disabledArrowStrokeColor: Color {
-        editorInterfaceSettings.whiteModeEnabled
-            ? Color.gray.opacity(0.52)
-            : Color.gray.opacity(0.62)
+        editorInterfaceSettings.palette.keyboardOverlayDisabledStroke
     }
 
     private var disabledArrowIconColor: Color {
-        editorInterfaceSettings.whiteModeEnabled
-            ? Color.gray.opacity(0.78)
-            : Color.gray.opacity(0.70)
+        editorInterfaceSettings.palette.keyboardOverlayDisabledIcon
     }
 
     private var centerFillColor: Color {
-        editorInterfaceSettings.whiteModeEnabled
-            ? Color.white.opacity(0.46)
-            : Color.white.opacity(0.40)
+        editorInterfaceSettings.palette.keyboardOverlayCenterFill
     }
 
     private var centerStrokeColor: Color {
-        editorInterfaceSettings.whiteModeEnabled
-            ? Color.white.opacity(0.78)
-            : Color.white.opacity(0.68)
+        editorInterfaceSettings.palette.keyboardOverlayCenterStroke
     }
 
     private var centerIconColor: Color {
-        editorInterfaceSettings.whiteModeEnabled
-            ? Color.white.opacity(0.96)
-            : Color.white.opacity(0.88)
+        editorInterfaceSettings.palette.keyboardOverlayCenterIcon
     }
 
     @ViewBuilder

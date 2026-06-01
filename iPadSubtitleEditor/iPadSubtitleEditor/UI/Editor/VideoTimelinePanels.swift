@@ -89,7 +89,7 @@ struct VideoPlayerPanelView: View {
                         }
                     }
                 }
-                .overlay(alignment: .bottomLeading) {
+                .overlay(alignment: .topLeading) {
                     Button(action: onRequestFrameJump) {
                         PlaybackPositionBadgeView(
                             timeText: videoState.timeText,
@@ -100,7 +100,7 @@ struct VideoPlayerPanelView: View {
                     .buttonStyle(.plain)
                     .disabled(!isVideoLoaded)
                     .padding(.leading, compact ? 8 : 10)
-                    .padding(.bottom, compact ? 8 : 10)
+                    .padding(.top, compact ? 8 : 10)
                     .accessibilityIdentifier("button.video.frame_jump")
                 }
                 .overlay(alignment: .bottomTrailing) {
@@ -258,7 +258,7 @@ private struct PlaybackPositionBadgeView: View {
 
             Text(frameText)
                 .font(.system(size: fontSize, weight: .heavy, design: .monospaced))
-                .foregroundStyle(Color.cyan.opacity(0.95))
+                .foregroundStyle(editorInterfaceSettings.palette.accentPrimaryStroke)
                 .lineLimit(1)
                 .minimumScaleFactor(0.72)
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -267,7 +267,10 @@ private struct PlaybackPositionBadgeView: View {
         .padding(.horizontal, compact ? 6 : 8)
         .frame(width: compact ? 88 : 112, height: 34, alignment: .leading)
         .background(editorInterfaceSettings.palette.badgeBackground)
-        .overlay(RoundedRectangle(cornerRadius: 0).stroke(Color.cyan.opacity(editorInterfaceSettings.whiteModeEnabled ? 0.28 : 0.18), lineWidth: 1))
+        .overlay(
+            RoundedRectangle(cornerRadius: 0)
+                .stroke(editorInterfaceSettings.palette.accentPrimaryOutline, lineWidth: 1)
+        )
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("label.video.position")
     }
@@ -4156,13 +4159,13 @@ enum SegmentTimelineChromeStyleResolver {
                 return palette.panelBackgroundAlt.opacity(0.56)
             }
             if isMergePreview {
-                return Color.playheadAccent(for: .normal).opacity(0.50)
+                return palette.accentPrimary.opacity(0.50)
             }
             if isLongPressSelected {
-                return Color.playheadAccent(for: .moving).opacity(0.50)
+                return palette.accentSecondary.opacity(0.50)
             }
             return active
-                ? Color.cyan.opacity(0.08)
+                ? palette.accentPrimarySoftFill
                 : palette.inactiveSegmentFill
         }()
 
@@ -4177,13 +4180,13 @@ enum SegmentTimelineChromeStyleResolver {
                 return palette.gapStroke
             }
             if isLongPressSelected {
-                return Color.playheadAccent(for: .moving).opacity(0.95)
+                return palette.accentSecondary.opacity(0.95)
             }
             if isMergePreview {
-                return Color.playheadAccent(for: .normal).opacity(0.86)
+                return palette.accentPrimary.opacity(0.86)
             }
             return active
-                ? Color.cyan.opacity(0.95)
+                ? palette.accentPrimaryStroke
                 : palette.inactiveSegmentStroke
         }()
 
@@ -4370,7 +4373,7 @@ private struct SegmentTimelineBlockView: View {
                     .simultaneousGesture(segmentLongPressMergeGesture)
                 .background(
                     drawsCanvasChrome
-                        ? (isActive ? Color.cyan.opacity(0.08) : editorInterfaceSettings.palette.inactiveSegmentFill)
+                        ? (isActive ? editorInterfaceSettings.palette.accentPrimarySoftFill : editorInterfaceSettings.palette.inactiveSegmentFill)
                         : Color.clear
                 )
                 .overlay(segmentChromeOverlay)
@@ -4449,9 +4452,9 @@ private struct SegmentTimelineBlockView: View {
             } else if isBoundaryDragAdjustedSegment {
                 Color(red: 1.0, green: 0.02, blue: 0.38).opacity(0.95)
             } else if isLongPressSelected {
-                Color.playheadAccent(for: .moving).opacity(0.95)
+                editorInterfaceSettings.palette.accentSecondary.opacity(0.95)
             } else {
-                isActive ? Color.cyan.opacity(0.95) : editorInterfaceSettings.palette.inactiveSegmentStroke
+                isActive ? editorInterfaceSettings.palette.accentPrimaryStroke : editorInterfaceSettings.palette.inactiveSegmentStroke
             }
             let overlayLineWidth: CGFloat = if isOverlappingSegment || isBoundaryDragAdjustedSegment {
                 2
@@ -5216,7 +5219,13 @@ private struct TrackpadSpecialTouchAreaView: View {
     let onScriptRestart: () -> Void
     let onScriptRecordToggle: () -> Void
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
-    private let accentColor = Color.playheadAccent(for: .moving)
+
+    private var accentColor: Color {
+        Color.playheadAccent(
+            for: .moving,
+            whiteModeEnabled: editorInterfaceSettings.whiteModeEnabled
+        )
+    }
 
     var body: some View {
         ZStack {
@@ -5493,9 +5502,13 @@ private struct DetailedWaveformView: View {
                     ? editorInterfaceSettings.palette.primaryText.opacity(0.88)
                     : Color.white.opacity(0.88)
             } else if column.isSpeech {
-                color = Color.cyan.opacity(0.96)
+                color = editorInterfaceSettings.palette.accentPrimaryStroke
             } else {
-                color = Color.cyan.opacity(editorInterfaceSettings.whiteModeEnabled ? (0.46 + 0.38 * Double(peak)) : (0.38 + 0.48 * Double(peak)))
+                color = editorInterfaceSettings.palette.accentPrimary.opacity(
+                    editorInterfaceSettings.whiteModeEnabled
+                        ? (0.42 + 0.26 * Double(peak))
+                        : (0.38 + 0.48 * Double(peak))
+                )
             }
             context.fill(Path(columnRect), with: .color(color))
         }

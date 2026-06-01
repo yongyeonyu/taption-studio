@@ -224,7 +224,7 @@ enum MonetizationPolicy {
         for placement: MonetizationAdPlacement,
         state: MonetizationState
     ) -> MonetizationAdDecision {
-        if state.removesAds && !placement.isPersistentBanner {
+        if state.removesAds {
             return MonetizationAdDecision(
                 placement: placement,
                 purchaseState: state.purchaseStateForLogging,
@@ -242,7 +242,7 @@ enum MonetizationPolicy {
             shouldShowAd: format != .none,
             format: format,
             requiredWatchSeconds: format.requiredWatchSeconds,
-            reason: state.removesAds ? "persistent_banner" : "free_plan"
+            reason: "free_plan"
         )
     }
 

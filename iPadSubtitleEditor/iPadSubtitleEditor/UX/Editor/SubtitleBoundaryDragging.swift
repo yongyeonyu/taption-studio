@@ -485,7 +485,6 @@ enum SubtitleBoundaryAdjustment {
         let current = rows[index]
         guard let currentRange = ranges[current.id] else { return nil }
 
-        let durationFrames = max(1, currentRange.endFrame - currentRange.startFrame)
         let inferredTotalFrames = maxEndFrame(ranges)
         let resolvedTotalFrames = max(totalFrames, targetFrame, inferredTotalFrames)
         let snapCandidates = snapCandidates(
@@ -496,9 +495,8 @@ enum SubtitleBoundaryAdjustment {
             playheadFrame: playheadFrame
         )
         let originalRanges = ranges
-        // CORE UX FEATURE: keep short silence gaps editable like normal attach behavior.
-        // Short gaps can be 1 frame; blocking them here disables snap/stop expectations.
-        // 삭제 금지: short-gap boundary closing is required for stable gap-attaching.
+        // Keep detached short-gap editing active, but grow the dragged edge while
+        // the opposite edge stays anchored so gap-closing does not turn into a slide.
         let toleranceFrames = 0
 
         switch edge {
@@ -520,7 +518,7 @@ enum SubtitleBoundaryAdjustment {
             )
             ranges[current.id] = SubtitleBoundaryFrameRange(
                 startFrame: adjustedStart,
-                endFrame: adjustedStart + durationFrames
+                endFrame: currentRange.endFrame
             )
 
         case .end:
@@ -540,7 +538,7 @@ enum SubtitleBoundaryAdjustment {
                 excludedOriginalFrames: Set([currentRange.endFrame])
             )
             ranges[current.id] = SubtitleBoundaryFrameRange(
-                startFrame: adjustedEnd - durationFrames,
+                startFrame: currentRange.startFrame,
                 endFrame: adjustedEnd
             )
         }

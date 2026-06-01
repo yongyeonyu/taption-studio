@@ -192,8 +192,11 @@ struct TimelineTrackpadView: View {
     private var touchPointLayer: some View {
         ForEach(touchPoints) { point in
             Circle()
-                .fill(Color.cyan.opacity(0.22))
-                .overlay(Circle().stroke(Color.cyan.opacity(0.9), lineWidth: 1))
+                .fill(editorInterfaceSettings.palette.accentTrackpadTouchFill)
+                .overlay(
+                    Circle()
+                        .stroke(editorInterfaceSettings.palette.accentTrackpadTouchStroke, lineWidth: 1)
+                )
                 .frame(width: 30, height: 30)
                 .position(point.position)
                 .allowsHitTesting(false)

@@ -19,6 +19,13 @@ enum BottomMenuItemPresentation {
     static let enabledTextOpacity: CGFloat = 0.96
     static let loweredTextOffsetY: CGFloat = 2
 
+    static func selectedColor(whiteModeEnabled: Bool) -> Color {
+        if whiteModeEnabled {
+            return EditorChromePalette(isWhiteModeEnabled: true).accentPrimary
+        }
+        return SpeakerPalette.color(hex: selectedTextHex)
+    }
+
     static func foregroundHex(isEnabled: Bool, isSelected: Bool, isPressed: Bool = false) -> String {
         guard isEnabled else { return normalTextHex }
         return (isSelected || isPressed) ? selectedTextHex : normalTextHex
@@ -35,7 +42,7 @@ enum BottomMenuItemPresentation {
         whiteModeEnabled: Bool
     ) -> Color {
         if isSelected || isPressed {
-            return SpeakerPalette.color(hex: selectedTextHex)
+            return selectedColor(whiteModeEnabled: whiteModeEnabled)
         }
         if whiteModeEnabled {
             return Color(red: 0.110, green: 0.145, blue: 0.214)
