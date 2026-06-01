@@ -491,26 +491,40 @@ private struct TimelineViewportPlayheadView: View {
         GeometryReader { proxy in
             let clampedXPosition = min(max(0, xPosition), max(0, proxy.size.width))
             let markerY = max(6, min(proxy.size.height - 6, circleY))
-            let resolvedLineHeight = max(1, min(proxy.size.height, lineEndY ?? proxy.size.height))
+            let resolvedLineEndY = max(
+                1,
+                min(proxy.size.height, lineEndY ?? max(1, proxy.size.height))
+            )
             let accent = Color.playheadAccent(
                 for: visualState,
                 whiteModeEnabled: whiteModeEnabled
             )
             let isWaveformPlayhead = showsMarker && lineEndY == nil
-            let rulerHeight = CGFloat(46)
-            let handleTopY = isWaveformPlayhead ? rulerHeight : max(0, markerY - CGFloat(PlayheadVisualState.subtitleTrackMarkerDiameter / 2))
-            let handleHeight = isWaveformPlayhead ? max(0, resolvedLineHeight - rulerHeight) : max(
-                CGFloat(PlayheadVisualState.playheadHandleWidth),
-                resolvedLineHeight - handleTopY
-            )
+            let markerRadius = CGFloat(PlayheadVisualState.subtitleTrackMarkerDiameter / 2)
+            let resolvedHandleHeight = isWaveformPlayhead
+                ? TimelineWaveformPlayheadMetrics.waveformHandleHeight(
+                    canvasHeight: proxy.size.height,
+                    lineEndY: lineEndY
+                )
+                : CGFloat(PlayheadVisualState.subtitleTrackHandleVisibleHeight)
+            let markerTopY = max(0, markerY - markerRadius)
+            let resolvedLineTopY = isWaveformPlayhead
+                ? TimelineWaveformPlayheadMetrics.waveformLineTopY(
+                    canvasHeight: proxy.size.height,
+                    lineEndY: lineEndY
+                )
+                : min(
+                    resolvedLineEndY,
+                    markerTopY + CGFloat(PlayheadVisualState.subtitleTrackHandleVisibleHeight)
+                )
+            let resolvedLineHeight = isWaveformPlayhead
+                ? resolvedHandleHeight
+                : max(0, resolvedLineEndY - resolvedLineTopY)
             let handleWidth = CGFloat(PlayheadVisualState.playheadHandleWidth * PlayheadVisualState.waveformHandleVisibleWidthScale)
             let handleCornerRadius = handleWidth / 2
-            let resolvedHandleHeight = isWaveformPlayhead
-                ? handleHeight * CGFloat(PlayheadVisualState.waveformHandleVisibleHeightScale)
-                : handleHeight
             let resolvedHandleTopY = isWaveformPlayhead
-                ? handleTopY + (handleHeight - resolvedHandleHeight) / 2
-                : handleTopY
+                ? resolvedLineTopY
+                : markerTopY
 
             ZStack(alignment: .topLeading) {
                 if showsLine {
@@ -518,7 +532,7 @@ private struct TimelineViewportPlayheadView: View {
                         .fill(accent.opacity(0.72))
                         .frame(width: 1, height: resolvedLineHeight)
                         // Clamp before rendering so the playhead never escapes the active screen bounds.
-                        .position(x: clampedXPosition, y: resolvedLineHeight / 2)
+                        .position(x: clampedXPosition, y: resolvedLineTopY + resolvedLineHeight / 2)
                 }
                 if showsMarker {
                     RoundedRectangle(

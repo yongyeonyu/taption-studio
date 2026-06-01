@@ -10,6 +10,15 @@ struct StyledSubtitleTextView: View {
     var isPremiumActive: Bool = false
     var backgroundFitReferenceWidth: CGFloat? = nil
     var presentationContainerWidth: CGFloat? = nil
+    var presentationContainerHeight: CGFloat? = nil
+
+    private var usesFitBackgroundWidth: Bool {
+        settings.normalized.isBackgroundEnabled && settings.normalized.backgroundWidthMode == .fit
+    }
+
+    private var effectiveAlignment: SubtitleStyleAlignment {
+        usesFitBackgroundWidth ? .center : settings.normalized.alignment
+    }
 
     private func speakerColor(for speakerID: String?) -> Color {
         let slot = SpeakerPresentation.slot(for: speakerID)
@@ -29,24 +38,12 @@ struct StyledSubtitleTextView: View {
         let horizontalPadding = normalized.isBackgroundEnabled ? backgroundHorizontalPadding(for: normalized) : 0
         let verticalPadding = normalized.isBackgroundEnabled ? backgroundVerticalPadding(for: normalized) : 0
         let fitBackgroundWidth = fitBackgroundWidth(for: normalized)
-        let fitContentWidth = fitBackgroundWidth.map { max(24, $0 - (horizontalPadding * 2)) }
-
-        Group {
-            if let fitContentWidth {
-                subtitleContent(
-                    settings: normalized,
-                    decoratedLines: decoratedLines
-                )
-                .frame(width: fitContentWidth, alignment: frameAlignment(for: normalized.alignment))
-            } else {
-                subtitleContent(
-                    settings: normalized,
-                    decoratedLines: decoratedLines
-                )
-            }
-        }
-        .multilineTextAlignment(textAlignment(for: normalized.alignment))
-        .padding(.horizontal, horizontalPadding)
+        subtitleContent(
+            settings: normalized,
+            decoratedLines: decoratedLines
+        )
+        .multilineTextAlignment(textAlignment(for: effectiveAlignment))
+        .padding(.horizontal, fitBackgroundWidth == nil ? horizontalPadding : 0)
         .padding(.vertical, verticalPadding)
         .background {
             if normalized.isBackgroundEnabled {
@@ -55,11 +52,12 @@ struct StyledSubtitleTextView: View {
                         SpeakerPalette.color(hex: normalized.backgroundColorHex)
                             .opacity(Double(normalized.backgroundOpacityPercent) / 100.0)
                     )
+                    .frame(width: fitBackgroundWidth)
             }
         }
         .frame(
             maxWidth: .infinity,
-            alignment: fitBackgroundWidth == nil ? frameAlignment(for: normalized.alignment) : .center
+            alignment: fitBackgroundWidth == nil ? frameAlignment(for: effectiveAlignment) : .center
         )
         .offset(y: -resolvedVerticalOffset(for: normalized))
         .accessibilityIdentifier("preview.subtitle_style")
@@ -71,7 +69,7 @@ struct StyledSubtitleTextView: View {
         decoratedLines: [SpeakerDecoratedTextLine]
     ) -> some View {
         VStack(
-            alignment: frameHorizontalAlignment(for: settings.alignment),
+            alignment: frameHorizontalAlignment(for: effectiveAlignment),
             spacing: resolvedLineSpacing(for: settings)
         ) {
             ForEach(decoratedLines, id: \.index) { line in
@@ -184,7 +182,8 @@ struct StyledSubtitleTextView: View {
         if let presentationContainerWidth, presentationContainerWidth > 0 {
             return SubtitleOverlayPresentationMetrics.verticalOffset(
                 baseOffset: settings.verticalOffset,
-                containerWidth: presentationContainerWidth
+                containerWidth: presentationContainerWidth,
+                containerHeight: presentationContainerHeight ?? presentationContainerWidth
             )
         }
         return CGFloat(settings.verticalOffset) * (compact ? 0.08 : 0.12) * 5.0
@@ -322,6 +321,7 @@ struct SubtitleStylePopupView: View {
     let onRequestPremiumFeature: (PremiumFeature) -> Void
     let onExportSubtitleVideo: (SubtitleStyleSettings, SubtitleVideoExportWidthMode, Int?) -> Void
     let onExportVideoWithSubtitles: (SubtitleStyleSettings) -> Void
+    let onChange: (SubtitleStyleSettings) -> Void
     let onApply: (SubtitleStyleSettings) -> Void
 
     @State private var draft: SubtitleStyleSettings
@@ -349,6 +349,7 @@ struct SubtitleStylePopupView: View {
         onRequestPremiumFeature: @escaping (PremiumFeature) -> Void = { _ in },
         onExportSubtitleVideo: @escaping (SubtitleStyleSettings, SubtitleVideoExportWidthMode, Int?) -> Void = { _, _, _ in },
         onExportVideoWithSubtitles: @escaping (SubtitleStyleSettings) -> Void = { _ in },
+        onChange: @escaping (SubtitleStyleSettings) -> Void = { _ in },
         onApply: @escaping (SubtitleStyleSettings) -> Void
     ) {
         self.settings = settings
@@ -363,6 +364,7 @@ struct SubtitleStylePopupView: View {
         self.onRequestPremiumFeature = onRequestPremiumFeature
         self.onExportSubtitleVideo = onExportSubtitleVideo
         self.onExportVideoWithSubtitles = onExportVideoWithSubtitles
+        self.onChange = onChange
         self.onApply = onApply
         _draft = State(initialValue: settings.normalized)
         let initialVideoWidth = max(Int(currentVideoResolution.width.rounded()), 0)
@@ -407,6 +409,10 @@ struct SubtitleStylePopupView: View {
         }
         .task {
             reloadAvatarLibrarySnapshot()
+            onChange(draft.normalized)
+        }
+        .onChange(of: draft) { _, newValue in
+            onChange(newValue.normalized)
         }
         .fileImporter(
             isPresented: $isAvatarImporterPresented,
@@ -485,7 +491,8 @@ struct SubtitleStylePopupView: View {
                     speakerLineAssignments: ["00", "01"],
                     isPremiumActive: isPremiumActive,
                     backgroundFitReferenceWidth: max(0, proxy.size.width - 44),
-                    presentationContainerWidth: max(0, proxy.size.width - 44)
+                    presentationContainerWidth: max(0, proxy.size.width - 44),
+                    presentationContainerHeight: max(0, proxy.size.height - 12)
                 )
                 .padding(.horizontal, 22)
                 .padding(.bottom, 12)
@@ -590,20 +597,22 @@ struct SubtitleStylePopupView: View {
     }
 
     private var backgroundFitRow: some View {
-        controlRow(title: uiText(AppUIStrings.subtitleStyleBackgroundFitTitle)) {
-            HStack(spacing: 6) {
-                backgroundFitPresetButton(
-                    title: uiText(AppUIStrings.subtitleStyleBackgroundFit50Title),
-                    preset: .fit50,
-                    width: 82
-                )
-                backgroundFitPresetButton(
-                    title: uiText(AppUIStrings.subtitleStyleBackgroundFit60Title),
-                    preset: .fit60,
-                    width: 82
-                )
+        let presetBinding = Binding<Int>(
+            get: { draft.backgroundFitPreset.rawValue },
+            set: { nextValue in
+                if let preset = SubtitleBackgroundFitPreset(rawValue: nextValue) {
+                    draft.backgroundFitPreset = preset
+                }
             }
-        }
+        )
+
+        return stepperRow(
+            uiText(AppUIStrings.subtitleStyleBackgroundFitTitle),
+            value: presetBinding,
+            range: 50...100,
+            step: 10,
+            valueLabel: { "\($0)%" }
+        )
     }
 
     private var exportControls: some View {
@@ -832,31 +841,6 @@ struct SubtitleStylePopupView: View {
         )
         .overlay(Rectangle().stroke(Color.white.opacity(0.14), lineWidth: 1))
         .accessibilityIdentifier("button.subtitle_style.background_width_mode.\(mode.rawValue)")
-    }
-
-    private func backgroundFitPresetButton(
-        title: String,
-        preset: SubtitleBackgroundFitPreset,
-        width: CGFloat
-    ) -> some View {
-        Button(title) {
-            draft.backgroundFitPreset = preset
-        }
-        .buttonStyle(.plain)
-        .font(.system(size: 12, weight: .bold))
-        .foregroundStyle(
-            draft.backgroundFitPreset == preset
-                ? Color.black
-                : Color.white.opacity(0.78)
-        )
-        .frame(width: width, height: 30)
-        .background(
-            draft.backgroundFitPreset == preset
-                ? Color.cyan.opacity(0.92)
-                : Color.white.opacity(0.045)
-        )
-        .overlay(Rectangle().stroke(Color.white.opacity(0.14), lineWidth: 1))
-        .accessibilityIdentifier("button.subtitle_style.background_fit.\(preset.rawValue)")
     }
 
     private func exportWidthSelectionButton(

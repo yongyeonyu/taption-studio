@@ -256,7 +256,7 @@ enum HelpContent {
             ],
             examples: [
                 "Use a cyan text color with a black background when the video is bright.",
-                "Keep Background Width on Manual 0 to wrap only the subtitle text, or switch to Fit 50 or Fit 60 for a centered box that follows the video width.",
+                "Keep Background Width on Manual 0 to wrap only the subtitle text, or switch to Fit Width 50% through 100% for a centered box with a fixed video-relative width.",
                 "Reset to Default to return to the Apple SD Gothic Neo, 42px, center-aligned, white-bold subtitle style."
             ],
             notes: [

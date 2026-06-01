@@ -144,6 +144,32 @@ struct TimelineViewportStateTests {
         #expect(abs(translated - expected) < 0.0001)
     }
 
+    @Test func trackpadNavigationFractionDeltaUsesQuarterWidthSensitivity() {
+        let delta = TimelineTrackpadPanDirection.navigationFractionDelta(
+            forTouchTranslation: 100,
+            touchWidth: 400,
+            sensitivity: 0.25
+        )
+
+        #expect(abs(delta - 0.0625) < 0.0001)
+    }
+
+    @Test func trackpadNavigationFractionDeltaScalesLinearlyWithTouchWidth() {
+        let narrow = TimelineTrackpadPanDirection.navigationFractionDelta(
+            forTouchTranslation: 100,
+            touchWidth: 400,
+            sensitivity: 0.25
+        )
+        let wide = TimelineTrackpadPanDirection.navigationFractionDelta(
+            forTouchTranslation: 100,
+            touchWidth: 800,
+            sensitivity: 0.25
+        )
+
+        #expect(wide < narrow)
+        #expect(abs(wide - 0.03125) < 0.0001)
+    }
+
     @Test func trackpadFocusKeepsMovingTowardVisibleLeftEdgeAfterViewportPinsLeft() {
         let focusFrame = TimelineViewportState.trackpadFocusFrame(
             panStartContentOffsetX: 0,

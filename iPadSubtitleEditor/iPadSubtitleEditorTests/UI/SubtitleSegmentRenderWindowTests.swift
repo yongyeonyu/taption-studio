@@ -1,7 +1,22 @@
 import Testing
 @testable import iPadSubtitleEditor
+import UIKit
 
 struct SubtitleSegmentRenderWindowTests {
+    @Test func phoneDefaultMarginIsMoreAggressiveThanPadWindow() {
+        let phoneMargin = SubtitleSegmentRenderWindow.defaultMargin(
+            forViewportWidth: 390,
+            idiom: .phone
+        )
+        let padMargin = SubtitleSegmentRenderWindow.defaultMargin(
+            forViewportWidth: 1024,
+            idiom: .pad
+        )
+
+        #expect(phoneMargin == 96)
+        #expect(padMargin > phoneMargin)
+    }
+
     @Test func visibleWindowUsesViewportOffsetWithMargin() {
         let layout = TimelineViewportLayout.make(
             viewportWidth: 1_000,

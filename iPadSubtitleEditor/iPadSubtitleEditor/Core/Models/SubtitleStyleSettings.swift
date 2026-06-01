@@ -45,6 +45,10 @@ enum SubtitleBackgroundWidthMode: String, CaseIterable, Equatable, Codable, Send
 enum SubtitleBackgroundFitPreset: Int, CaseIterable, Equatable, Codable, Sendable {
     case fit50 = 50
     case fit60 = 60
+    case fit70 = 70
+    case fit80 = 80
+    case fit90 = 90
+    case fit100 = 100
 
     nonisolated var fraction: CGFloat {
         CGFloat(rawValue) / 100.0

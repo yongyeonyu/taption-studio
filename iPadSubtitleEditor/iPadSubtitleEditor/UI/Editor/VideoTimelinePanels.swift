@@ -64,7 +64,8 @@ struct VideoPlayerPanelView: View {
                                 speakerLineAssignments: activeSubtitleSegment?.speakerLineAssignments,
                                 isPremiumActive: isPremiumActive,
                                 backgroundFitReferenceWidth: max(0, proxy.size.width - (subtitleHorizontalInset * 2)),
-                                presentationContainerWidth: proxy.size.width
+                                presentationContainerWidth: proxy.size.width,
+                                presentationContainerHeight: proxy.size.height
                             )
                                 .padding(.horizontal, subtitleHorizontalInset)
                                 .padding(.bottom, subtitleBottomInset)
@@ -96,20 +97,6 @@ struct VideoPlayerPanelView: View {
                                 .accessibilityIdentifier("overlay.video.center_playback")
                         }
                     }
-                }
-                .overlay(alignment: .topLeading) {
-                    Button(action: onRequestFrameJump) {
-                        PlaybackPositionBadgeView(
-                            timeText: videoState.timeText,
-                            frameText: videoState.frameText,
-                            compact: compact
-                        )
-                    }
-                    .buttonStyle(.plain)
-                    .disabled(!isVideoLoaded)
-                    .padding(.leading, compact ? 8 : 10)
-                    .padding(.top, compact ? 8 : 10)
-                    .accessibilityIdentifier("button.video.frame_jump")
                 }
                 .overlay(alignment: .bottomTrailing) {
                     VideoSourceStatusView(
@@ -273,7 +260,7 @@ private struct PlaybackPositionBadgeView: View {
                 .accessibilityIdentifier("label.video.frame")
         }
         .padding(.horizontal, compact ? 6 : 8)
-        .frame(width: compact ? 88 : 112, height: 34, alignment: .leading)
+        .frame(width: compact ? 88 : 112, height: 34, alignment: .topLeading)
         .background(editorInterfaceSettings.palette.badgeBackground)
         .overlay(
             RoundedRectangle(cornerRadius: 0)
@@ -708,6 +695,7 @@ struct WaveformPanelView: View {
     let timelineDuration: TimeInterval
     let isPlaying: Bool
     let playheadVisualState: PlayheadVisualState
+    let onRequestFrameJump: () -> Void
     @Binding var zoomState: TimelineZoomState
     @Binding var viewportState: TimelineViewportState
     let onUserNavigationStarted: () -> Void
@@ -717,72 +705,104 @@ struct WaveformPanelView: View {
 
     var body: some View {
         BorderPanel(title: AppUIStrings.timelinePanelTitle, showsTitle: false) {
-            TimelineViewportCanvas(
-                videoState: videoState,
-                totalFrames: max(timelineTotalFrames, 1),
-                zoomState: $zoomState,
-                viewportState: $viewportState,
-                followsPlaybackCentered: isPlaying,
-                circleY: 58,
-                allowsPan: false,
-                allowsPinch: false,
-                playheadVisualState: playheadVisualState,
-                scrubGesturePriority: .highPriority,
-                onUserNavigationStarted: onUserNavigationStarted,
-                onScrubFrame: onScrubToFrame,
-                onPlayheadScrubActivityChanged: onPlayheadScrubActivityChanged
-            ) { layout, size in
-                let rulerHeight = CGFloat(46)
-                let waveformHeight = max(1, size.height - rulerHeight - 1)
-                VStack(alignment: .leading, spacing: 0) {
+            GeometryReader { proxy in
+                let waveformPlayheadCenterY = TimelineWaveformPlayheadMetrics.waveformHandleCenterY(
+                    canvasHeight: max(1, proxy.size.height),
+                    lineEndY: nil
+                )
+
+                TimelineViewportCanvas(
+                    videoState: videoState,
+                    totalFrames: max(timelineTotalFrames, 1),
+                    zoomState: $zoomState,
+                    viewportState: $viewportState,
+                    followsPlaybackCentered: isPlaying,
+                    circleY: waveformPlayheadCenterY,
+                    allowsPan: false,
+                    allowsPinch: false,
+                    playheadVisualState: playheadVisualState,
+                    scrubGesturePriority: .highPriority,
+                    onUserNavigationStarted: onUserNavigationStarted,
+                    onScrubFrame: onScrubToFrame,
+                    onPlayheadScrubActivityChanged: onPlayheadScrubActivityChanged
+                ) { layout, size in
+                    let rulerHeight = TimelineWaveformPlayheadMetrics.rulerHeight
+                    let rulerDividerHeight = TimelineWaveformPlayheadMetrics.rulerDividerHeight
+                    let waveformHeight = max(1, size.height - rulerHeight - rulerDividerHeight)
                     VStack(alignment: .leading, spacing: 0) {
-                        TimelineRulerView(
-                            videoState: videoState,
-                            totalFrames: max(timelineTotalFrames, 1),
-                            layout: layout
-                        )
-                            .frame(width: layout.viewportWidth, height: rulerHeight)
-                        DividerLine()
-                    }
-                    .frame(width: layout.viewportWidth, alignment: .leading)
-                    // 삭제 금지: zoom/pan 중에도 ruler header는 visible viewport에 고정되어야 한다.
-                    // 이 보정을 지우면 확대 시 ruler가 content offset에 밀려 사라져 보인다.
-                    .offset(x: -layout.contentOffsetX)
-                    ZStack(alignment: .topLeading) {
-                        Rectangle().fill(Color.clear)
-                        if cache.isEmpty {
-                            if loadState.isLoading {
-                                Text(AppUIStrings.loadingWaveformMessage)
-                                    .font(.system(size: 16, weight: .medium))
-                                    .foregroundStyle(editorInterfaceSettings.palette.faintText)
-                                    .frame(width: layout.viewportWidth, height: waveformHeight)
-                                    .offset(x: -layout.contentOffsetX)
-                            } else if loadState.usesFallbackTimeline {
-                                WaveformFallbackTimelineView(
-                                    totalFrames: max(timelineTotalFrames, 1),
-                                    fps: videoState.fps,
-                                    layout: layout
-                                )
-                                    .frame(width: layout.viewportWidth, height: waveformHeight)
+                        VStack(alignment: .leading, spacing: 0) {
+                            TimelineRulerView(
+                                videoState: videoState,
+                                totalFrames: max(timelineTotalFrames, 1),
+                                layout: layout
+                            )
+                                .frame(width: layout.viewportWidth, height: rulerHeight)
+                                .overlay(alignment: .topLeading) {
+                                    let rulerBadgePlacement = TimelinePlayheadBadgePlacement.resolve(
+                                        playheadX: layout.playheadScreenX,
+                                        badgeWidth: 112,
+                                        viewportWidth: layout.viewportWidth
+                                    )
+                                    let badgeHeight = CGFloat(34)
+                                    let badgeYOffset = CGFloat(0)
+                                    Button(action: onRequestFrameJump) {
+                                        PlaybackPositionBadgeView(
+                                            timeText: videoState.timeText,
+                                            frameText: videoState.frameText,
+                                            compact: false
+                                        )
+                                    }
+                                    .buttonStyle(.plain)
+                                    .disabled(videoState.totalFrames <= 0)
+                                    .frame(width: rulerBadgePlacement.badgeWidth, height: badgeHeight)
+                                    .offset(
+                                        x: rulerBadgePlacement.centerX - rulerBadgePlacement.badgeWidth / 2,
+                                        y: badgeYOffset
+                                    )
+                                    .zIndex(20)
+                                }
+                            DividerLine()
+                        }
+                        .frame(width: layout.viewportWidth, alignment: .leading)
+                        // 삭제 금지: zoom/pan 중에도 ruler header는 visible viewport에 고정되어야 한다.
+                        // 이 보정을 지우면 확대 시 ruler가 content offset에 밀려 사라져 보인다.
+                        .offset(x: -layout.contentOffsetX)
+                        ZStack(alignment: .topLeading) {
+                            Rectangle().fill(Color.clear)
+                            if cache.isEmpty {
+                                if loadState.isLoading {
+                                    Text(AppUIStrings.loadingWaveformMessage)
+                                        .font(.system(size: 16, weight: .medium))
+                                        .foregroundStyle(editorInterfaceSettings.palette.faintText)
+                                        .frame(width: layout.viewportWidth, height: waveformHeight)
+                                        .offset(x: -layout.contentOffsetX)
+                                } else if loadState.usesFallbackTimeline {
+                                    WaveformFallbackTimelineView(
+                                        totalFrames: max(timelineTotalFrames, 1),
+                                        fps: videoState.fps,
+                                        layout: layout
+                                    )
+                                        .frame(width: layout.viewportWidth, height: waveformHeight)
+                                } else {
+                                    Text(AppUIStrings.emptyWaveformMessage)
+                                        .font(.system(size: 16, weight: .medium))
+                                        .foregroundStyle(editorInterfaceSettings.palette.faintText)
+                                        .frame(width: layout.viewportWidth, height: waveformHeight)
+                                        .offset(x: -layout.contentOffsetX)
+                                }
                             } else {
-                                Text(AppUIStrings.emptyWaveformMessage)
-                                    .font(.system(size: 16, weight: .medium))
-                                    .foregroundStyle(editorInterfaceSettings.palette.faintText)
+                                DetailedWaveformView(
+                                    cache: cache,
+                                    visibleRange: layout.visibleTimeRange(duration: timelineDuration),
+                                    waveformDuration: videoState.durationFrameTime
+                                )
                                     .frame(width: layout.viewportWidth, height: waveformHeight)
                                     .offset(x: -layout.contentOffsetX)
                             }
-                        } else {
-                            DetailedWaveformView(
-                                cache: cache,
-                                visibleRange: layout.visibleTimeRange(duration: timelineDuration),
-                                waveformDuration: videoState.durationFrameTime
-                            )
-                                .frame(width: layout.viewportWidth, height: waveformHeight)
-                                .offset(x: -layout.contentOffsetX)
                         }
                     }
+                    .contentShape(Rectangle())
                 }
-                .contentShape(Rectangle())
             }
         }
         .overlay(alignment: .topLeading) {
@@ -809,6 +829,7 @@ struct SubtitleSegmentsPanelView: View {
     let videoState: VideoPresentationState
     let timelineTotalFrames: Int
     let isVideoLoaded: Bool
+    let isPremiumActive: Bool
     let activeSubtitleID: UUID?
     let selectedSubtitleID: UUID?
     let overlappingSubtitleIDs: Set<UUID>
@@ -1219,6 +1240,7 @@ struct SubtitleSegmentsPanelView: View {
                     isPlaying: isPlaying,
                     isSelectedSubtitleLoopPlaybackActive: isSelectedSubtitleLoopPlaybackActive,
                     mode: specialMode,
+                    showsRecordPremiumBadge: !isPremiumActive,
                     isEnabled: specialAreaRemainsEnabled,
                     onTogglePlayback: togglePlaybackFromSpecialArea,
                     onToggleSelectedSubtitleLoopPlayback: toggleSelectedSubtitleLoopPlaybackFromSpecialArea,
@@ -4299,11 +4321,13 @@ private struct SegmentTimelineBlockView: View {
     @State private var bodyMoveVisualOffsetX: CGFloat = 0
     @State private var bodyMoveFrameSmoother = SubtitleDragFrameSmoother.immediateResponse()
     @State private var isTextFocused = false
+    @State private var pendingTextCommitTask: Task<Void, Never>?
     @State private var isLongPressMergeActive = false
     @State private var lastLongPressUpdateFrame: Int?
     @State private var lastLongPressUpdateDirection: SubtitleSegmentSelectionActionState.Direction?
     @State private var didPrimeTouchSelection = false
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
+    private let textCommitDebounceNanoseconds: UInt64 = 180_000_000
 
     init(
         block: SegmentTimelineBlock,
@@ -4438,6 +4462,7 @@ private struct SegmentTimelineBlockView: View {
                     isTextFocused = true
                 }
             } else {
+                flushPendingTextCommit()
                 isTextFocused = false
             }
         }
@@ -4448,6 +4473,9 @@ private struct SegmentTimelineBlockView: View {
         }
         .onChange(of: isTextFocused) { _, focused in
             guard !block.segment.isGap else { return }
+            if !focused {
+                flushPendingTextCommit()
+            }
             onTextFocusChanged(block.segment.id, focused)
         }
         .onAppear {
@@ -4456,6 +4484,9 @@ private struct SegmentTimelineBlockView: View {
             DispatchQueue.main.async {
                 isTextFocused = true
             }
+        }
+        .onDisappear {
+            flushPendingTextCommit()
         }
     }
 
@@ -4517,6 +4548,10 @@ private struct SegmentTimelineBlockView: View {
         min(58, max(46, blockDisplayWidth * 0.2))
     }
 
+    private var usesAggressivePhoneSegmentSimplification: Bool {
+        UIDevice.current.userInterfaceIdiom == .phone && blockDisplayWidth < 88
+    }
+
     private func tapFrame(locationX: CGFloat, width: CGFloat) -> Int {
         let boundedX = min(max(locationX, 0), max(width, 1))
         let frameSpan = max(1, block.endFrame - block.startFrame)
@@ -4528,47 +4563,53 @@ private struct SegmentTimelineBlockView: View {
 
     @ViewBuilder
     private func timelineTextBody(segment: SubtitleSegment, edgeInset: CGFloat) -> some View {
-        VStack(alignment: .leading, spacing: 4) {
-            if isTextEditing {
-                SubtitleMultilineTextInputView(
-                    text: $draftText,
-                    isFocused: $isTextFocused,
-                    font: .systemFont(
-                        ofSize: EditorTextScaleMetrics.timelineFontSize(for: editorInterfaceSettings),
-                        weight: .medium
-                    ),
-                    textColor: timelineTextColor,
-                    textAlignment: .center,
-                    accessibilityIdentifier: "field.subtitle_timeline_text.\(segment.index)",
-                    keyboardNavigationController: keyboardNavigationController,
-                    keyboardNavigationMode: .timeline,
-                    keyboardNavigationSegmentID: segment.id,
-                    onReturnWithoutShift: {
-                        isTextFocused = false
-                    }
-                )
-                    .frame(
-                        minHeight: 22,
-                        maxHeight: EditorTextScaleMetrics.timelineTextInputMaxHeight(for: editorInterfaceSettings)
+        if !isTextEditing && usesAggressivePhoneSegmentSimplification {
+            Color.clear
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .accessibilityHidden(true)
+        } else {
+            VStack(alignment: .leading, spacing: 4) {
+                if isTextEditing {
+                    SubtitleMultilineTextInputView(
+                        text: $draftText,
+                        isFocused: $isTextFocused,
+                        font: .systemFont(
+                            ofSize: EditorTextScaleMetrics.timelineFontSize(for: editorInterfaceSettings),
+                            weight: .medium
+                        ),
+                        textColor: timelineTextColor,
+                        textAlignment: .center,
+                        accessibilityIdentifier: "field.subtitle_timeline_text.\(segment.index)",
+                        keyboardNavigationController: keyboardNavigationController,
+                        keyboardNavigationMode: .timeline,
+                        keyboardNavigationSegmentID: segment.id,
+                        onReturnWithoutShift: {
+                            isTextFocused = false
+                        }
                     )
-                    .onChange(of: draftText) { _, newValue in
-                        onEditText(segment.id, newValue)
-                    }
-                    .accessibilityLabel("Subtitle segment text")
-                    .accessibilityIdentifier("field.subtitle_timeline_text.\(segment.index)")
-            } else {
-                TimelineSubtitleSegmentTextContentView(
-                    text: segment.text,
-                    hasUnsavedTextChange: hasUnsavedTextChange,
-                    edgeInset: edgeInset
-                )
+                        .frame(
+                            minHeight: 22,
+                            maxHeight: EditorTextScaleMetrics.timelineTextInputMaxHeight(for: editorInterfaceSettings)
+                        )
+                        .onChange(of: draftText) { _, newValue in
+                            scheduleTextCommit(for: newValue)
+                        }
+                        .accessibilityLabel("Subtitle segment text")
+                        .accessibilityIdentifier("field.subtitle_timeline_text.\(segment.index)")
+                } else {
+                    TimelineSubtitleSegmentTextContentView(
+                        text: segment.text,
+                        hasUnsavedTextChange: hasUnsavedTextChange,
+                        edgeInset: edgeInset
+                    )
+                }
             }
+            .frame(
+                maxWidth: .infinity,
+                maxHeight: .infinity,
+                alignment: isTextEditing ? .center : .leading
+            )
         }
-        .frame(
-            maxWidth: .infinity,
-            maxHeight: .infinity,
-            alignment: isTextEditing ? .center : .leading
-        )
     }
 
     private var timelineTextColor: Color {
@@ -4577,6 +4618,22 @@ private struct SegmentTimelineBlockView: View {
                 ? editorInterfaceSettings.palette.accentWarning
                 : Color(red: 1.0, green: 0.93, blue: 0.0))
             : editorInterfaceSettings.palette.primaryText
+    }
+
+    private func scheduleTextCommit(for newValue: String) {
+        pendingTextCommitTask?.cancel()
+        pendingTextCommitTask = Task { @MainActor in
+            try? await Task.sleep(nanoseconds: textCommitDebounceNanoseconds)
+            guard !Task.isCancelled, draftText == newValue else { return }
+            pendingTextCommitTask = nil
+            onEditText(block.segment.id, newValue)
+        }
+    }
+
+    private func flushPendingTextCommit() {
+        pendingTextCommitTask?.cancel()
+        pendingTextCommitTask = nil
+        onEditText(block.segment.id, draftText)
     }
 
     private var segmentAccessibilityValue: String {
@@ -5247,6 +5304,7 @@ private struct TrackpadSpecialTouchAreaView: View {
     let isPlaying: Bool
     let isSelectedSubtitleLoopPlaybackActive: Bool
     let mode: TrackpadSpecialTouchMode
+    let showsRecordPremiumBadge: Bool
     let isEnabled: Bool
     let onTogglePlayback: () -> Void
     let onToggleSelectedSubtitleLoopPlayback: () -> Void
@@ -5404,6 +5462,12 @@ struct SpecialTouchAreaButtonStyle: ButtonStyle {
         } label: {
             Image(systemName: descriptor.systemName)
                 .font(.system(size: 12, weight: .semibold))
+                .overlay(alignment: .topLeading) {
+                    if descriptor.id == "record", showsRecordPremiumBadge {
+                        PremiumCrownBadgeView(compact: true)
+                            .offset(x: -6, y: -6)
+                    }
+                }
         }
         .buttonStyle(SpecialTouchAreaButtonStyle(
             enabled: enabled,
@@ -5432,6 +5496,31 @@ struct SpecialTouchAreaButtonStyle: ButtonStyle {
         case .recordToggle:
             onScriptRecordToggle()
         }
+    }
+}
+
+private struct TimelinePlayheadBadgePlacement {
+    let centerX: CGFloat
+    let badgeWidth: CGFloat
+
+    static func resolve(
+        playheadX: CGFloat,
+        badgeWidth: CGFloat,
+        viewportWidth: CGFloat
+    ) -> TimelinePlayheadBadgePlacement {
+        let safeViewportWidth = max(1, viewportWidth)
+        let safeBadgeWidth = min(badgeWidth, safeViewportWidth - 8)
+        let gap: CGFloat = 10
+        let rightCenterX = playheadX + gap + safeBadgeWidth / 2
+        let leftCenterX = playheadX - gap - safeBadgeWidth / 2
+        let prefersRight = rightCenterX + safeBadgeWidth / 2 <= safeViewportWidth - 4
+        let resolvedCenterX = prefersRight
+            ? rightCenterX
+            : max(4 + safeBadgeWidth / 2, leftCenterX)
+        return TimelinePlayheadBadgePlacement(
+            centerX: min(safeViewportWidth - 4 - safeBadgeWidth / 2, resolvedCenterX),
+            badgeWidth: safeBadgeWidth
+        )
     }
 }
 

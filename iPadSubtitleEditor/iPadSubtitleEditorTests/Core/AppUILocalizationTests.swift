@@ -64,6 +64,23 @@ struct AppUILocalizationTests {
         )
     }
 
+    @Test func appUILocalizationFormatsTemplateReplacementsWhenPlaceholderCaseDrifts() {
+        let localization = AppUILocalization(
+            language: .korean,
+            valuesBySource: [
+                AppUIStrings.subtitleImportRepairDetailTemplate:
+                    "{Count}개의 자막 시간 오류를 찾았습니다. 지금 수정할까요?"
+            ]
+        )
+
+        #expect(
+            localization.text(
+                AppUIStrings.subtitleImportRepairDetailTemplate,
+                replacements: ["{count}": "3"]
+            ) == "3개의 자막 시간 오류를 찾았습니다. 지금 수정할까요?"
+        )
+    }
+
     @Test func appUITranslationCachePersistsByLanguageAndSourceSignature() throws {
         let rootDirectory = FileManager.default.temporaryDirectory
             .appendingPathComponent(UUID().uuidString, isDirectory: true)

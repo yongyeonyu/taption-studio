@@ -1,4 +1,5 @@
 import CoreGraphics
+import UIKit
 
 struct SubtitleSegmentRenderBounds: Equatable, Sendable {
     let lowerContentX: CGFloat
@@ -6,8 +7,14 @@ struct SubtitleSegmentRenderBounds: Equatable, Sendable {
 }
 
 enum SubtitleSegmentRenderWindow {
-    static func defaultMargin(forViewportWidth viewportWidth: CGFloat) -> CGFloat {
+    static func defaultMargin(
+        forViewportWidth viewportWidth: CGFloat,
+        idiom: UIUserInterfaceIdiom = UIDevice.current.userInterfaceIdiom
+    ) -> CGFloat {
         let factor = CGFloat(TimelineRenderPerformanceTuning.subtitleRenderWindowMarginFactor)
+        if idiom == .phone {
+            return max(96, min(220, viewportWidth * min(0.18, factor)))
+        }
         return max(240, min(720, viewportWidth * factor))
     }
 

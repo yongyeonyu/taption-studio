@@ -45,7 +45,7 @@ struct PlayheadVisualStateTests {
             )
         )
 
-        #expect(layout.topY == 209)
+        #expect(layout.topY == 233)
         #expect(layout.bottomY == 303)
         #expect(layout.bottomY < 306)
     }

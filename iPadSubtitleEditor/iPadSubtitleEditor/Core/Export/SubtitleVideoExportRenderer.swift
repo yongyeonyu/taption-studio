@@ -482,7 +482,8 @@ enum SubtitleVideoExportRenderer {
             ),
             verticalOffset: SubtitleOverlayPresentationMetrics.verticalOffset(
                 baseOffset: normalized.verticalOffset,
-                containerWidth: containerWidth
+                containerWidth: containerWidth,
+                containerHeight: CGFloat(height)
             ),
             backgroundColor: normalized.isBackgroundEnabled
                 ? color(
@@ -556,22 +557,14 @@ enum SubtitleVideoExportRenderer {
         let fillString = NSAttributedString(string: text, attributes: fillAttributes)
         let fitBackgroundWidth = resolvedFitBackgroundWidth(for: style)
         let marginX = style.backgroundMargin
-        let textMeasurementWidth: CGFloat
-        if let fitBackgroundWidth {
-            textMeasurementWidth = max(
-                24,
-                min(style.maxTextWidth, fitBackgroundWidth - (marginX * 2))
-            )
-        } else {
-            textMeasurementWidth = style.maxTextWidth
-        }
+        let textMeasurementWidth = style.maxTextWidth
         let textSize = attributedSize(fillString, maxWidth: textMeasurementWidth)
         let textWidth = fitBackgroundWidth == nil
             ? min(style.maxTextWidth, textSize.width)
-            : textMeasurementWidth
+            : min(style.maxTextWidth, textSize.width)
         let x: CGFloat
-        if let fitBackgroundWidth {
-            x = ((style.renderWidth - fitBackgroundWidth) / 2) + marginX
+        if fitBackgroundWidth != nil {
+            x = (style.renderWidth - textWidth) / 2
         } else {
             switch style.alignment {
             case .left:
@@ -586,8 +579,13 @@ enum SubtitleVideoExportRenderer {
                 x = (style.renderWidth - textWidth) / 2
             }
         }
-        var y = (style.renderHeight - textSize.height) / 2 - style.verticalOffset
-        y = max(0, min(y, max(0, style.renderHeight - textSize.height)))
+        let resolvedBackgroundMargin = style.backgroundColor == nil ? 0 : style.backgroundMargin
+        let y = SubtitleOverlayPresentationMetrics.bottomAlignedTextOriginY(
+            renderHeight: style.renderHeight,
+            textHeight: textSize.height,
+            backgroundMargin: resolvedBackgroundMargin,
+            verticalOffset: style.verticalOffset
+        )
 
         let textRect = CGRect(
             x: max(0, x),

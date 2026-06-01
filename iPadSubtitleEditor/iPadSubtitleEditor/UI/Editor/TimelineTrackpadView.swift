@@ -33,6 +33,14 @@ enum TimelineTrackpadPanDirection {
         translationX * viewportScale(touchWidth: touchWidth, viewportWidth: viewportWidth)
     }
 
+    static func navigationFractionDelta(
+        forTouchTranslation translationX: CGFloat,
+        touchWidth: CGFloat,
+        sensitivity: CGFloat
+    ) -> CGFloat {
+        (translationX / max(1, touchWidth)) * sensitivity
+    }
+
     static func viewportX(
         forTouchX touchX: CGFloat,
         touchWidth: CGFloat,
@@ -55,7 +63,9 @@ enum TimelineTrackpadPanDirection {
 
 struct TimelineTrackpadView: View {
     private static let trackpadFitPinchThreshold = 0.12
-    private static let globalCanvasPanSensitivity: CGFloat = 0.5
+    // The touch widget should feel about 2x less sensitive than the current
+    // visible subtitle movement, especially on iPad.
+    private static let globalCanvasPanSensitivity: CGFloat = 0.25
 
     let videoState: VideoPresentationState
     let totalFrames: Int
@@ -353,8 +363,11 @@ struct TimelineTrackpadView: View {
             x: targetX
         )
         let frameDelta = CGFloat(resolvedTotalFrames)
-            * ((targetX - anchor.x) / max(1, layout.viewportWidth))
-            * Self.globalCanvasPanSensitivity
+            * TimelineTrackpadPanDirection.navigationFractionDelta(
+                forTouchTranslation: targetX - anchor.x,
+                touchWidth: layout.viewportWidth,
+                sensitivity: Self.globalCanvasPanSensitivity
+            )
         let targetFrame = FrameClockSync.clampedFrame(
             anchor.frame + Int(frameDelta.rounded()),
             totalFrames: resolvedTotalFrames

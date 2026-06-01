@@ -86,6 +86,22 @@ struct PairedFileResolverTests {
         #expect(resolved == [srtURL, videoURL])
     }
 
+    @Test func selectingSRTFindsDirectSiblingWithoutFileCoordination() throws {
+        let directory = try temporaryDirectory()
+        let videoURL = directory.appending(path: "camera_clip.mp4")
+        let srtURL = directory.appending(path: "camera_clip.srt")
+        FileManager.default.createFile(atPath: videoURL.path, contents: Data())
+        FileManager.default.createFile(atPath: srtURL.path, contents: Data())
+
+        let resolved = PairedFileResolver.expandedImportURLs(
+            for: [srtURL],
+            fileManager: DirectoryListingBlockedFileManager(),
+            allowsFileCoordination: false
+        )
+
+        #expect(resolved == [srtURL, videoURL])
+    }
+
     @Test func selectingSRTFindsVideoWhenPathExistenceAndDirectoryListingAreUnavailable() throws {
         let directory = try temporaryDirectory()
         let videoURL = directory.appending(path: "ipad_pair.mp4")

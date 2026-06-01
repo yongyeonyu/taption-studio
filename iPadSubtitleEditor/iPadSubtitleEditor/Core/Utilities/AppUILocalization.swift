@@ -15,8 +15,29 @@ struct AppUILocalization: Equatable, Sendable {
     func text(_ source: String, replacements: [String: String]) -> String {
         let resolved = text(source)
         return replacements.reduce(resolved) { partial, entry in
-            partial.replacingOccurrences(of: entry.key, with: entry.value)
+            placeholderVariants(for: entry.key).reduce(partial) { variantResolved, variant in
+                variantResolved.replacingOccurrences(of: variant, with: entry.value)
+            }
         }
+    }
+
+    private func placeholderVariants(for placeholder: String) -> [String] {
+        guard placeholder.first == "{",
+              placeholder.last == "}",
+              placeholder.count > 2 else {
+            return [placeholder]
+        }
+
+        let token = String(placeholder.dropFirst().dropLast())
+        let variants = [
+            placeholder,
+            "{\(token.lowercased())}",
+            "{\(token.uppercased())}",
+            "{\(token.prefix(1).uppercased())\(token.dropFirst())}"
+        ]
+
+        var seen = Set<String>()
+        return variants.filter { seen.insert($0).inserted }
     }
 }
 

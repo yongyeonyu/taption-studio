@@ -30,12 +30,6 @@ struct BottomMenuBarView: View {
     private let expandedTransportButtonSize: CGFloat = 62 * 0.7
     private let compactTransportIconSize: CGFloat = 42 * 0.7
     private let expandedTransportIconSize: CGFloat = 44 * 0.7
-    private let compactMenuButtonHeight: CGFloat = 30
-    private let expandedMenuButtonHeight: CGFloat = 30
-    private let compactMenuFontSize: CGFloat = 15
-    private let expandedMenuFontSize: CGFloat = 15
-    private let compactMenuSpacing: CGFloat = 14
-    private let expandedMenuSpacing: CGFloat = 18
     private let compactBarVerticalPadding: CGFloat = 2
     private let expandedBarVerticalPadding: CGFloat = 2
     private let compactBarBottomPadding: CGFloat = 1
@@ -46,218 +40,101 @@ struct BottomMenuBarView: View {
     private let expandedTransportVerticalLift: CGFloat = 12 * 0.7
     private let compactTransportHorizontalSpacing: CGFloat = 5 * 0.7
     private let expandedTransportHorizontalSpacing: CGFloat = 6 * 0.7
+    private let footerSideButtonSize: CGFloat = 30
 
     var body: some View {
-        GeometryReader { proxy in
-            let compact = proxy.size.width < 520
-            let transportReservedWidth: CGFloat = compact ? compactTransportReserveWidth : expandedTransportReserveWidth
-            let menuSpacing: CGFloat = compact ? compactMenuSpacing : expandedMenuSpacing
-            let transportButtonSize: CGFloat = compact ? compactTransportButtonSize : expandedTransportButtonSize
-            let transportIconSize: CGFloat = compact ? compactTransportIconSize : expandedTransportIconSize
-            let menuButtonHeight: CGFloat = compact ? compactMenuButtonHeight : expandedMenuButtonHeight
-            let menuFontSize: CGFloat = compact ? compactMenuFontSize : expandedMenuFontSize
-            let barVerticalPadding: CGFloat = compact ? compactBarVerticalPadding : expandedBarVerticalPadding
-            let barBottomPadding: CGFloat = compact ? compactBarBottomPadding : expandedBarBottomPadding
-            let safeBottomInset = max(0, proxy.safeAreaInsets.bottom)
-            let transportVerticalLift = (compact ? compactTransportVerticalLift : expandedTransportVerticalLift)
-                + max(0, safeBottomInset - 2)
-            let chromeStyle = editorInterfaceSettings.palette
-            let menuButtonGroupPadding = compact ? CGFloat(8) : CGFloat(14)
-            let leftMenu = HStack(spacing: menuSpacing) {
-                BottomMenuTextButton(
-                    itemID: .openFiles,
-                    title: uiText(AppUIStrings.openFilesMenuTitle),
+        Group {
+            if UIDevice.current.userInterfaceIdiom == .pad {
+                PadBottomMenuBarView(
+                    statusMessage: statusMessage,
+                    onOpenFiles: onOpenFiles,
+                    onOpenVideo: onOpenVideo,
+                    onVoice: onVoice,
+                    onSettings: onSettings,
+                    isVoiceEnabled: isVoiceEnabled,
+                    isVoiceScriptModeActive: isVoiceScriptModeActive,
+                    isVoiceScriptRecordingActive: isVoiceScriptRecordingActive,
+                    isVideoLoaded: isVideoLoaded,
+                    isPlaying: isPlaying,
+                    onJumpBackward: onJumpBackward,
+                    onStepBackwardFrame: onStepBackwardFrame,
+                    onTogglePlayback: onTogglePlayback,
+                    onStepForwardFrame: onStepForwardFrame,
+                    onJumpForward: onJumpForward,
+                    onSaveSRT: onSaveSRT,
+                    onStyle: onStyle,
+                    isPremiumActive: isPremiumActive,
                     selectedMenuID: selectedMenuID,
-                    accessibilityID: "button.open_file",
-                    compactMenuFontSize: menuFontSize,
-                    minHeight: menuButtonHeight,
-                    action: onOpenFiles
+                    onHelp: onHelp,
+                    onExit: onExit
                 )
-                BottomMenuTextButton(
-                    itemID: .openVideo,
-                    title: uiText(AppUIStrings.openVideoMenuTitle),
+            } else {
+                PhoneBottomMenuBarView(
+                    statusMessage: statusMessage,
+                    onOpenFiles: onOpenFiles,
+                    onOpenVideo: onOpenVideo,
+                    onVoice: onVoice,
+                    onSettings: onSettings,
+                    isVoiceEnabled: isVoiceEnabled,
+                    isVoiceScriptModeActive: isVoiceScriptModeActive,
+                    isVoiceScriptRecordingActive: isVoiceScriptRecordingActive,
+                    isVideoLoaded: isVideoLoaded,
+                    isPlaying: isPlaying,
+                    onJumpBackward: onJumpBackward,
+                    onStepBackwardFrame: onStepBackwardFrame,
+                    onTogglePlayback: onTogglePlayback,
+                    onStepForwardFrame: onStepForwardFrame,
+                    onJumpForward: onJumpForward,
+                    onSaveSRT: onSaveSRT,
+                    onStyle: onStyle,
+                    isPremiumActive: isPremiumActive,
                     selectedMenuID: selectedMenuID,
-                    accessibilityID: "button.open_video",
-                    compactMenuFontSize: menuFontSize,
-                    minHeight: menuButtonHeight,
-                    action: onOpenVideo
-                )
-                BottomMenuTextButton(
-                    itemID: .save,
-                    title: uiText(AppUIStrings.saveMenuTitle),
-                    selectedMenuID: selectedMenuID,
-                    accessibilityID: "button.export_srt",
-                    compactMenuFontSize: menuFontSize,
-                    minHeight: menuButtonHeight,
-                    action: onSaveSRT
-                )
-            }
-            let rightMenu = HStack(spacing: menuSpacing) {
-                BottomMenuTextButton(
-                    itemID: .voice,
-                    title: uiText(AppUIStrings.voiceMenuTitle),
-                    isEnabled: isVoiceEnabled,
-                    overrideColor: voiceIndicatorColor,
-                    showsPremiumBadge: !isPremiumActive,
-                    selectedMenuID: selectedMenuID,
-                    accessibilityID: "button.voice_input",
-                    compactMenuFontSize: menuFontSize,
-                    minHeight: menuButtonHeight,
-                    action: onVoice
-                )
-                BottomMenuTextButton(
-                    itemID: .style,
-                    title: uiText(AppUIStrings.styleMenuTitle),
-                    selectedMenuID: selectedMenuID,
-                    accessibilityID: "button.subtitle_style",
-                    compactMenuFontSize: menuFontSize,
-                    minHeight: menuButtonHeight,
-                    action: onStyle
-                )
-                BottomMenuTextButton(
-                    itemID: .settings,
-                    title: uiText(AppUIStrings.settingsMenuTitle),
-                    selectedMenuID: selectedMenuID,
-                    accessibilityID: "button.settings",
-                    compactMenuFontSize: menuFontSize,
-                    minHeight: menuButtonHeight,
-                    action: onSettings
-                )
-                BottomMenuTextButton(
-                    itemID: .help,
-                    title: uiText(AppUIStrings.helpMenuTitle),
-                    selectedMenuID: selectedMenuID,
-                    accessibilityID: "button.help",
-                    compactMenuFontSize: menuFontSize,
-                    minHeight: menuButtonHeight,
-                    action: onHelp
-                )
-                BottomMenuTextButton(
-                    itemID: .exit,
-                    title: uiText(AppUIStrings.exitMenuTitle),
-                    selectedMenuID: selectedMenuID,
-                    accessibilityID: "button.exit",
-                    compactMenuFontSize: menuFontSize,
-                    minHeight: menuButtonHeight,
-                    action: onExit
+                    onHelp: onHelp,
+                    onExit: onExit
                 )
             }
-
-            ZStack {
-                Text(statusMessage)
-                    .font(.system(size: 13, weight: .medium))
-                    .foregroundStyle(chromeStyle.secondaryText)
-                    .lineLimit(1)
-                    .opacity(0)
-                    .accessibilityIdentifier("label.status")
-
-                if compact {
-                    ZStack {
-                        FooterVideoTransportControlsView(
-                            isVideoLoaded: isVideoLoaded,
-                            isPlaying: isPlaying,
-                            compact: true,
-                            size: transportButtonSize,
-                            iconFontSize: transportIconSize,
-                            buttonSpacing: compact ? compactTransportHorizontalSpacing : expandedTransportHorizontalSpacing,
-                            onJumpBackward: onJumpBackward,
-                            onStepBackwardFrame: onStepBackwardFrame,
-                            onTogglePlayback: onTogglePlayback,
-                            onStepForwardFrame: onStepForwardFrame,
-                            onJumpForward: onJumpForward
-                        )
-                        .frame(width: transportReservedWidth, alignment: .center)
-                        .offset(y: -transportVerticalLift)
-
-                        HStack(spacing: menuSpacing) {
-                            leftMenu
-                            Spacer(minLength: 0)
-                            rightMenu
-                        }
-                        .padding(.horizontal, menuButtonGroupPadding)
-                        .padding(.vertical, 2)
-                    }
-                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
-                } else {
-                    ZStack {
-                        FooterVideoTransportControlsView(
-                            isVideoLoaded: isVideoLoaded,
-                            isPlaying: isPlaying,
-                            compact: false,
-                            size: transportButtonSize,
-                            iconFontSize: transportIconSize,
-                            buttonSpacing: compact ? compactTransportHorizontalSpacing : expandedTransportHorizontalSpacing,
-                            onJumpBackward: onJumpBackward,
-                            onStepBackwardFrame: onStepBackwardFrame,
-                            onTogglePlayback: onTogglePlayback,
-                            onStepForwardFrame: onStepForwardFrame,
-                            onJumpForward: onJumpForward
-                        )
-                        .frame(width: transportReservedWidth, alignment: .center)
-                        .offset(y: -transportVerticalLift)
-
-                        HStack(spacing: menuSpacing) {
-                            leftMenu
-                            Spacer(minLength: 0)
-                            rightMenu
-                        }
-                        .padding(.horizontal, menuButtonGroupPadding)
-                        .padding(.vertical, 2)
-                        .frame(maxWidth: .infinity, alignment: .bottom)
-                    }
-                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
-                    .padding(.bottom, barBottomPadding)
-                }
-            }
-            .padding(.horizontal, compact ? 14 : 28)
-            .padding(.vertical, barVerticalPadding)
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .background(chromeStyle.panelBackground)
-        }
-        .onAppear(perform: updateVoiceBlinking)
-        .onChange(of: isVoiceScriptModeActive) { _, _ in
-            updateVoiceBlinking()
-        }
-        .onChange(of: isVoiceScriptRecordingActive) { _, _ in
-            updateVoiceBlinking()
-        }
-        .onDisappear {
-            voiceBlinkTimer?.invalidate()
-            voiceBlinkTimer = nil
-            voiceBlinkActive = false
-        }
-    }
-
-    private func uiText(_ source: String) -> String {
-        appUILocalization.text(source)
-    }
-
-    private var voiceIndicatorColor: Color? {
-        guard isVoiceScriptModeActive else { return nil }
-        let base = editorInterfaceSettings.whiteModeEnabled
-            ? editorInterfaceSettings.palette.accentAlert
-            : Color(red: 1.0, green: 0.12, blue: 0.35)
-        guard isVoiceScriptRecordingActive else {
-            return base
-        }
-        return base.opacity(voiceBlinkActive ? 0.98 : 0.52)
-    }
-
-    private func updateVoiceBlinking() {
-        voiceBlinkTimer?.invalidate()
-        voiceBlinkTimer = nil
-        guard isVoiceScriptModeActive, isVoiceScriptRecordingActive else {
-            voiceBlinkActive = false
-            return
-        }
-        voiceBlinkActive = true
-        voiceBlinkTimer = Timer.scheduledTimer(withTimeInterval: 0.62, repeats: true) { _ in
-            voiceBlinkActive.toggle()
         }
     }
 }
 
-private struct FooterVideoTransportControlsView: View {
+struct FooterMenuIconLabel: View {
+    let symbolName: String
+    let isSelected: Bool
+    let accentColor: Color?
+    let size: CGFloat
+    @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
+
+    var body: some View {
+        Image(systemName: symbolName)
+            .font(.system(size: 17, weight: .bold))
+            .foregroundStyle(iconColor)
+            .frame(width: size, height: size)
+            .overlay(
+                RoundedRectangle(cornerRadius: min(12, size * 0.28), style: .continuous)
+                    .stroke(strokeColor, lineWidth: 1)
+            )
+    }
+
+    private var iconColor: Color {
+        if let accentColor {
+            return accentColor
+        }
+        return BottomMenuItemPresentation.foregroundColor(
+            isEnabled: true,
+            isSelected: isSelected,
+            whiteModeEnabled: editorInterfaceSettings.whiteModeEnabled
+        )
+    }
+
+    private var strokeColor: Color {
+        if editorInterfaceSettings.whiteModeEnabled {
+            return editorInterfaceSettings.palette.border.opacity(0.82)
+        }
+        return Color.white.opacity(0.16)
+    }
+}
+
+struct FooterVideoTransportControlsView: View {
     let isVideoLoaded: Bool
     let isPlaying: Bool
     var compact = false
@@ -333,7 +210,7 @@ private struct FooterVideoTransportControlsView: View {
     }
 }
 
-private struct VideoTransportButton: View {
+struct VideoTransportButton: View {
     let title: String
     let symbolName: String?
     let accessibilityID: String
@@ -360,7 +237,7 @@ private struct VideoTransportButton: View {
             .foregroundStyle(iconColor)
             .frame(width: size, height: size)
             .overlay(
-                RoundedRectangle(cornerRadius: 0)
+                RoundedRectangle(cornerRadius: min(12, size * 0.28), style: .continuous)
                     .stroke(strokeColor, lineWidth: 1)
             )
             .accessibilityIdentifier(accessibilityID)
@@ -392,7 +269,7 @@ private struct VideoTransportButton: View {
     }
 }
 
-private struct BottomMenuTextButton: View {
+struct BottomMenuTextButton: View {
     let itemID: BottomMenuItemID
     let title: String
     var isEnabled = true
@@ -620,6 +497,116 @@ struct HomeRecentProjectsView: View {
         .overlay(RoundedRectangle(cornerRadius: 6).stroke(Color.white.opacity(0.16), lineWidth: 1))
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("panel.recent_projects")
+    }
+}
+
+struct CompactPhoneHomeView: View {
+    let recentProjects: [RecentProjectEntry]
+    let onOpenFiles: () -> Void
+    let onOpenVideo: () -> Void
+    let onHelp: () -> Void
+    let onOpenProject: (RecentProjectEntry) -> Void
+
+    @Environment(\.appUILocalization) private var appUILocalization
+
+    var body: some View {
+        ZStack {
+            LinearGradient(
+                colors: [
+                    Color(red: 0.04, green: 0.05, blue: 0.07),
+                    Color(red: 0.02, green: 0.02, blue: 0.03)
+                ],
+                startPoint: .top,
+                endPoint: .bottom
+            )
+            .ignoresSafeArea()
+
+            ScrollView(showsIndicators: false) {
+                VStack(alignment: .leading, spacing: 18) {
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text(AppUIStrings.editorTitle)
+                            .font(.system(size: 34, weight: .bold, design: .rounded))
+                            .foregroundStyle(Color.white.opacity(0.96))
+
+                        Text(uiText(AppUIStrings.helpScreenSubtitle))
+                            .font(.system(size: 14, weight: .medium))
+                            .foregroundStyle(Color.white.opacity(0.64))
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+
+                    VStack(spacing: 12) {
+                        compactHomeActionButton(
+                            title: uiText(AppUIStrings.openFilesMenuTitle),
+                            systemImage: "folder.fill",
+                            accent: Color(red: 0.06, green: 0.62, blue: 0.95),
+                            action: onOpenFiles
+                        )
+
+                        compactHomeActionButton(
+                            title: uiText(AppUIStrings.openVideoMenuTitle),
+                            systemImage: "photo.on.rectangle.angled",
+                            accent: Color(red: 0.08, green: 0.76, blue: 0.47),
+                            action: onOpenVideo
+                        )
+
+                        compactHomeActionButton(
+                            title: uiText(AppUIStrings.helpMenuTitle),
+                            systemImage: "questionmark.circle.fill",
+                            accent: Color(red: 0.95, green: 0.58, blue: 0.18),
+                            action: onHelp
+                        )
+                    }
+
+                    if !recentProjects.isEmpty {
+                        HomeRecentProjectsView(
+                            entries: recentProjects,
+                            onOpenProject: onOpenProject
+                        )
+                    }
+                }
+                .padding(.horizontal, 18)
+                .padding(.vertical, 24)
+            }
+        }
+        .accessibilityIdentifier("view.compact_phone_home")
+    }
+
+    private func compactHomeActionButton(
+        title: String,
+        systemImage: String,
+        accent: Color,
+        action: @escaping () -> Void
+    ) -> some View {
+        Button(action: action) {
+            HStack(spacing: 14) {
+                Image(systemName: systemImage)
+                    .font(.system(size: 18, weight: .semibold))
+                    .foregroundStyle(accent)
+                    .frame(width: 30, height: 30)
+
+                Text(title)
+                    .font(.system(size: 16, weight: .semibold))
+                    .foregroundStyle(Color.white.opacity(0.92))
+
+                Spacer(minLength: 10)
+
+                Image(systemName: "chevron.right")
+                    .font(.system(size: 13, weight: .bold))
+                    .foregroundStyle(Color.white.opacity(0.36))
+            }
+            .padding(.horizontal, 16)
+            .frame(height: 60)
+            .background(Color.white.opacity(0.05))
+            .overlay(
+                RoundedRectangle(cornerRadius: 10)
+                    .stroke(accent.opacity(0.5), lineWidth: 1)
+            )
+        }
+        .buttonStyle(.plain)
+    }
+
+    private func uiText(_ source: String) -> String {
+        appUILocalization.text(source)
     }
 }
 

@@ -85,7 +85,7 @@ enum AppUIStrings {
     static let helpVersionTitle = "Version"
     static let helpCloseTitle = "Done"
     static let helpOpenedMessage = "Help opened."
-    static let exitMenuTitle = "Close Editor"
+    static let exitMenuTitle = "Exit"
     static let recentProjectsTitle = "Recent Projects"
     static let recentProjectUnavailableMessage = "Recent project unavailable. Use Open File."
     static let subtitleEditorPanelTitle = "Subtitle Editor"

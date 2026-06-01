@@ -30,9 +30,30 @@ struct ContentView: View {
         )
     }
 
+    private var usesCompactPhoneHome: Bool {
+        model.isHomeScreen && UIDevice.current.userInterfaceIdiom == .phone
+    }
+
     var body: some View {
         NavigationStack {
-            EditorCanvasView(
+            Group {
+                if usesCompactPhoneHome {
+                    CompactPhoneHomeView(
+                        recentProjects: model.recentProjects,
+                        onOpenFiles: { model.presentFilePicker() },
+                        onOpenVideo: {
+                            Task { @MainActor in
+                                guard await model.preparePhotoLibraryVideoImport() else { return }
+                                isPhotoVideoPickerPresented = true
+                            }
+                        },
+                        onHelp: { presentHelp() },
+                        onOpenProject: { entry in
+                            model.openRecentProject(entry)
+                        }
+                    )
+                } else {
+                    EditorCanvasView(
                 statusMessage: model.statusMessage,
                 editorSubtitles: model.editorSubtitles,
                 editorPanelSubtitles: model.editorPanelSubtitles,
@@ -302,6 +323,8 @@ struct ContentView: View {
                 onHelp: { presentHelp() },
                 onExit: { model.handleExitRequest() }
             )
+                }
+            }
             .environment(\.appUILocalization, appUILocalization)
             .toolbar(.hidden, for: .navigationBar)
             .background(Color.black)

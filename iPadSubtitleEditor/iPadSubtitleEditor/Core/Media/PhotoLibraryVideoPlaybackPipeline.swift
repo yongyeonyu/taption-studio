@@ -1,6 +1,7 @@
 import AVFoundation
 import Foundation
 import Photos
+import UIKit
 
 struct PhotoLibraryVideoPlaybackAsset: @unchecked Sendable {
     let localIdentifier: String
@@ -74,7 +75,7 @@ enum PhotoLibraryVideoPlaybackPipeline {
 
     private static func requestAVAsset(for asset: PHAsset) async throws -> AVAsset {
         let options = PHVideoRequestOptions()
-        options.deliveryMode = .automatic
+        options.deliveryMode = preferredDeliveryMode()
         options.version = .current
         options.isNetworkAccessAllowed = true
 
@@ -102,6 +103,15 @@ enum PhotoLibraryVideoPlaybackPipeline {
                 continuation.resume(returning: avAsset)
             }
         }
+    }
+
+    static func preferredDeliveryMode(
+        profile: DeviceResourceProfile = DeviceResourceManager.currentProfile()
+    ) -> PHVideoRequestOptionsDeliveryMode {
+        if profile.idiom == .phone || profile.performanceTier != .high {
+            return .fastFormat
+        }
+        return .automatic
     }
 
     private static func displayName(for asset: PHAsset) -> String {

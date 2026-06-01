@@ -17,7 +17,7 @@ struct RemoveAdsProductPresentation: Equatable, Codable, Sendable {
     nonisolated static let unavailable = RemoveAdsProductPresentation(
         productID: RemoveAdsStoreKitProduct.productID,
         displayName: RemoveAdsStoreKitProduct.displayName,
-        description: "Unlock Premium tools and skip save and export ads.",
+        description: "Unlock Premium tools and share the same purchase across your iPhone and iPad with the same Apple account.",
         displayPrice: ""
     )
 }

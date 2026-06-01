@@ -1,0 +1,324 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+usage() {
+  cat <<'EOF'
+Usage:
+  Scripts/jammini_watchdog.sh --status [--conversation-id <id>]
+  Scripts/jammini_watchdog.sh --once [--conversation-id <id>] [--idle-minutes <n>] [--cooldown-minutes <n>] [--dry-run]
+  Scripts/jammini_watchdog.sh --watch [--conversation-id <id>] [--idle-minutes <n>] [--cooldown-minutes <n>] [--interval-seconds <n>] [--dry-run]
+
+Examples:
+  Scripts/jammini_watchdog.sh --status
+  Scripts/jammini_watchdog.sh --once --dry-run
+  Scripts/jammini_watchdog.sh --watch --interval-seconds 900
+EOF
+}
+
+repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+conversation_dir="$HOME/.gemini/antigravity/conversations"
+state_dir="$repo_root/Reports/Logs/jammini_watchdog"
+state_file="$state_dir/state.env"
+log_file="$state_dir/watchdog.log"
+delegate_script="$repo_root/Scripts/jammini_delegate.sh"
+action_items_file="$repo_root/ACTION_ITEMS.md"
+ag_new="/opt/homebrew/bin/antigravity-send.sh"
+
+mode=""
+conversation_id=""
+idle_minutes=20
+cooldown_minutes=30
+interval_seconds=900
+dry_run=0
+
+mkdir -p "$state_dir"
+
+project_uri_candidates() {
+  local git_root
+  git_root="$(git -C "$repo_root" rev-parse --show-toplevel 2>/dev/null || printf '%s' "$repo_root")"
+  printf 'file://%s\n' "${git_root// /%20}"
+  printf 'file://%s\n' "${repo_root// /%20}"
+}
+
+recent_conversation_ids() {
+  find "$conversation_dir" -maxdepth 1 -name '*.pb' -print0 2>/dev/null \
+    | xargs -0 stat -f '%m %N' 2>/dev/null \
+    | sort -rn \
+    | sed -E 's#^[0-9]+ .*/([0-9a-fA-F-]{36})\.pb$#\1#'
+}
+
+project_conversation_id() {
+  local id metadata uri
+  while IFS= read -r id; do
+    [[ -n "$id" ]] || continue
+    metadata="$("$ag_new" meta "$id" 2>/dev/null || true)"
+    [[ "$metadata" == *'"subagentSpec": null'* ]] || continue
+    while IFS= read -r uri; do
+      if grep -Fq "$uri" <<<"$metadata"; then
+        printf '%s\n' "$id"
+        return 0
+      fi
+    done < <(project_uri_candidates)
+  done < <(recent_conversation_ids)
+  return 1
+}
+
+conversation_pb_path() {
+  local id="$1"
+  printf '%s/%s.pb\n' "$conversation_dir" "$id"
+}
+
+conversation_last_epoch() {
+  local id="$1"
+  local pb_path
+  pb_path="$(conversation_pb_path "$id")"
+  if [[ -f "$pb_path" ]]; then
+    stat -f '%m' "$pb_path"
+    return 0
+  fi
+  return 1
+}
+
+load_state() {
+  last_dispatch_epoch=0
+  task_index=0
+  last_role=""
+  last_assignment=""
+  last_conversation_id=""
+  if [[ -f "$state_file" ]]; then
+    # shellcheck disable=SC1090
+    source "$state_file"
+  fi
+}
+
+save_state() {
+  local quoted_role quoted_assignment quoted_conversation
+  printf -v quoted_role '%q' "$last_role"
+  printf -v quoted_assignment '%q' "$last_assignment"
+  printf -v quoted_conversation '%q' "$last_conversation_id"
+  cat >"$state_file" <<EOF
+last_dispatch_epoch=${last_dispatch_epoch}
+task_index=${task_index}
+last_role=${quoted_role}
+last_assignment=${quoted_assignment}
+last_conversation_id=${quoted_conversation}
+EOF
+}
+
+log_line() {
+  local level="$1"
+  shift
+  printf '%s [%s] %s\n' "$(date '+%Y-%m-%d %H:%M:%S')" "$level" "$*" | tee -a "$log_file" >/dev/null
+}
+
+current_queue_item() {
+  awk '
+    /^## Current Queue/ { in_queue = 1; next }
+    in_queue && /^## / { exit }
+    in_queue && /^- / {
+      line = substr($0, 3)
+      if (line ~ /^No open action items\./) {
+        exit
+      }
+      print line
+      exit
+    }
+  ' "$action_items_file"
+}
+
+quality_scope_for_index() {
+  local index="$1"
+  case $(( index % 6 )) in
+    0) printf '%s\n' "quality audit / long-file refactor candidates" ;;
+    1) printf '%s\n' "iPhone compatibility / compact UI regression audit" ;;
+    2) printf '%s\n' "import and playback performance risk audit" ;;
+    3) printf '%s\n' "export / diagnostics / temp workspace regression audit" ;;
+    4) printf '%s\n' "localization / help / settings wording QA" ;;
+    5) printf '%s\n' "test gap / warning cleanup candidate review" ;;
+  esac
+}
+
+quality_request_for_index() {
+  local index="$1"
+  case $(( index % 6 )) in
+    0) printf '%s\n' "현재 dirty worktree와 owner 파일 기준으로 긴 파일 분리 후보, state ownership risk, rollback risk만 좁게 정리해줘. 코드 수정안은 draft 수준까지만." ;;
+    1) printf '%s\n' "iPhone/iPad 공용 앱 기준으로 compact UI, memory, interaction 회귀 위험만 찾아줘. false confidence 없이 QA skeptical하게." ;;
+    2) printf '%s\n' "파일 열기, 앨범 열기, 비디오 재생 시작 경로에서 느려질 수 있는 원인과 빠른 점검 포인트만 정리해줘. 구현은 하지 말고 proof plan만." ;;
+    3) printf '%s\n' "subtitle export, burned video export, temp workspace, debug log 저장 경로에서 regression risk와 cleanup 누락만 좁게 점검해줘." ;;
+    4) printf '%s\n' "Settings / Help / popup 문구에서 번역 품질과 immediate language apply 관점의 QA checklist를 만들어줘." ;;
+    5) printf '%s\n' "현재 테스트/빌드 warning 기준으로 release quality를 올릴 수 있는 작은 follow-up 숙제 3개만 우선순위 순서로 추천해줘." ;;
+  esac
+}
+
+role_for_index() {
+  local index="$1"
+  case $(( index % 3 )) in
+    0) printf '%s\n' "한결" ;;
+    1) printf '%s\n' "서린" ;;
+    2) printf '%s\n' "유진" ;;
+  esac
+}
+
+assign_task_once() {
+  local resolved_conversation_id="$1"
+  local now_epoch="$2"
+  local queue_item role scope request assignment_summary
+
+  queue_item="$(current_queue_item || true)"
+  role="$(role_for_index "$task_index")"
+
+  if [[ -n "$queue_item" ]]; then
+    scope="top live queue item"
+    request="현재 ACTION_ITEMS.md 최상단 live queue 1개만 support slice로 분석해줘: ${queue_item}. owner files, regression risk, proof plan만 정리하고 DEX_REVIEW_READY로 멈춰."
+    assignment_summary="queue:${queue_item}"
+  else
+    scope="$(quality_scope_for_index "$task_index")"
+    request="$(quality_request_for_index "$task_index")"
+    assignment_summary="quality:${scope}"
+  fi
+
+  local cmd=(
+    "$delegate_script"
+    --conversation-id "$resolved_conversation_id"
+    --role "$role"
+    --scope "$scope"
+    --request "$request"
+  )
+
+  if (( dry_run )); then
+    cmd+=(--dry-run)
+  fi
+
+  if (( dry_run )); then
+    log_line "DRYRUN" "dispatching role=${role} conversation=${resolved_conversation_id} assignment=${assignment_summary}"
+  else
+    log_line "INFO" "dispatching role=${role} conversation=${resolved_conversation_id} assignment=${assignment_summary}"
+  fi
+  "${cmd[@]}"
+
+  if (( dry_run )); then
+    return 0
+  fi
+
+  last_dispatch_epoch="$now_epoch"
+  last_role="$role"
+  last_assignment="$assignment_summary"
+  last_conversation_id="$resolved_conversation_id"
+  task_index=$((task_index + 1))
+  save_state
+}
+
+watchdog_cycle() {
+  load_state
+
+  local resolved_conversation_id
+  if [[ -n "$conversation_id" ]]; then
+    resolved_conversation_id="$conversation_id"
+  elif resolved_conversation_id="$(project_conversation_id)"; then
+    :
+  else
+    log_line "WARN" "no Antigravity project conversation found for $repo_root"
+    printf 'status=no-conversation\n'
+    return 0
+  fi
+
+  local now_epoch last_activity_epoch idle_for cooldown_for
+  now_epoch="$(date +%s)"
+  last_activity_epoch="$(conversation_last_epoch "$resolved_conversation_id" || printf '0')"
+  idle_for=$(( now_epoch - last_activity_epoch ))
+  cooldown_for=$(( now_epoch - last_dispatch_epoch ))
+
+  if [[ "$mode" == "status" ]]; then
+    printf 'conversation_id=%s\n' "$resolved_conversation_id"
+    printf 'last_activity_epoch=%s\n' "$last_activity_epoch"
+    printf 'idle_seconds=%s\n' "$idle_for"
+    printf 'last_dispatch_epoch=%s\n' "$last_dispatch_epoch"
+    printf 'cooldown_seconds=%s\n' "$cooldown_for"
+    printf 'last_role=%s\n' "$last_role"
+    printf 'last_assignment=%s\n' "$last_assignment"
+    return 0
+  fi
+
+  if (( last_activity_epoch == 0 )); then
+    log_line "WARN" "conversation exists but last activity timestamp is unavailable; dispatching guarded packet"
+  elif (( idle_for < idle_minutes * 60 )); then
+    log_line "INFO" "jammini still active idle_seconds=${idle_for}; no new assignment"
+    return 0
+  fi
+
+  if (( cooldown_for < cooldown_minutes * 60 )); then
+    log_line "INFO" "cooldown active cooldown_seconds=${cooldown_for}; no new assignment"
+    return 0
+  fi
+
+  assign_task_once "$resolved_conversation_id" "$now_epoch"
+}
+
+while (( $# > 0 )); do
+  case "$1" in
+    -h|--help)
+      usage
+      exit 0
+      ;;
+    --status)
+      mode="status"
+      shift
+      ;;
+    --once)
+      mode="once"
+      shift
+      ;;
+    --watch)
+      mode="watch"
+      shift
+      ;;
+    --conversation-id)
+      (( $# >= 2 )) || { echo "--conversation-id requires a value" >&2; exit 1; }
+      conversation_id="$2"
+      shift 2
+      ;;
+    --idle-minutes)
+      (( $# >= 2 )) || { echo "--idle-minutes requires a value" >&2; exit 1; }
+      idle_minutes="$2"
+      shift 2
+      ;;
+    --cooldown-minutes)
+      (( $# >= 2 )) || { echo "--cooldown-minutes requires a value" >&2; exit 1; }
+      cooldown_minutes="$2"
+      shift 2
+      ;;
+    --interval-seconds)
+      (( $# >= 2 )) || { echo "--interval-seconds requires a value" >&2; exit 1; }
+      interval_seconds="$2"
+      shift 2
+      ;;
+    --dry-run)
+      dry_run=1
+      shift
+      ;;
+    *)
+      echo "unknown argument: $1" >&2
+      usage >&2
+      exit 1
+      ;;
+  esac
+done
+
+case "$mode" in
+  status)
+    watchdog_cycle
+    ;;
+  once)
+    watchdog_cycle
+    ;;
+  watch)
+    while true; do
+      watchdog_cycle
+      sleep "$interval_seconds"
+    done
+    ;;
+  *)
+    usage >&2
+    exit 1
+    ;;
+esac

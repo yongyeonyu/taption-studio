@@ -5,14 +5,20 @@ import Testing
 struct AdMobAdapterTests {
     @Test func placeholderCatalogCreatesConfiguredHomeBannerForFreePlacements() {
         let configuration = AdMobRuntimeConfiguration.current()
+        let launchDecision = MonetizationPolicy.decision(for: .appLaunchInterstitial, state: .free)
         let homeDecision = MonetizationPolicy.decision(for: .homeBanner, state: .free)
         let srtDecision = MonetizationPolicy.decision(for: .srtExport, state: .free)
         let exportDecision = MonetizationPolicy.decision(for: .subtitleVideoExport, state: .free)
 
+        let launchRequest = AdMobAdUnitCatalog.request(for: launchDecision, context: "launch")
         let homeRequest = AdMobAdUnitCatalog.request(for: homeDecision, context: "home")
         let srtRequest = AdMobAdUnitCatalog.request(for: srtDecision, context: "srt_export")
         let exportRequest = AdMobAdUnitCatalog.request(for: exportDecision, context: "export")
 
+        #expect(launchRequest.shouldShowAd == true)
+        #expect(launchRequest.placement == .appLaunchInterstitial)
+        #expect(launchRequest.adUnit?.provider == .admob)
+        #expect(launchRequest.adUnit?.adUnitID == configuration.saveInterstitialAdUnitID)
         #expect(homeRequest.shouldShowAd == true)
         #expect(homeRequest.adUnit?.provider == .admob)
         #expect(homeRequest.adUnit?.isTestUnit == configuration.usesSampleHomeBannerAdUnitID)

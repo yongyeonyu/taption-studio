@@ -161,10 +161,12 @@ enum AdMobAdUnitCatalog {
         )
     }
 
-    nonisolated static func saveInterstitialUnit() -> AdMobAdapterAdUnit {
+    nonisolated static func interstitialUnit(
+        for placement: MonetizationAdPlacement
+    ) -> AdMobAdapterAdUnit {
         let configuration = AdMobRuntimeConfiguration.current()
         return AdMobAdapterAdUnit(
-            placement: .srtExport,
+            placement: placement,
             format: .shortInterstitial,
             adUnitID: configuration.saveInterstitialAdUnitID,
             provider: .admob,
@@ -191,8 +193,8 @@ enum AdMobAdUnitCatalog {
         switch decision.placement {
         case .homeBanner:
             adUnit = homeBannerUnit()
-        case .srtExport:
-            adUnit = saveInterstitialUnit()
+        case .appLaunchInterstitial, .srtExport:
+            adUnit = interstitialUnit(for: decision.placement)
         case .helpBanner, .videoExport, .subtitleVideoExport:
             adUnit = placeholderUnit(for: decision.placement)
         }

@@ -153,6 +153,7 @@ struct EditorCanvasView: View {
     @State private var isPlayheadMovementVisualActive = false
     @State private var isPlayheadSliceDragActive = false
     @State private var activeEditorLayoutPreference: EditorWidgetLayoutPreference?
+    @State private var liveSubtitleStyleSettings: SubtitleStyleSettings?
     @State private var didRequestForcedSubtitleSplitPopup = false
     @State private var didRequestForcedSilencePlayheadAddPopup = false
     @State private var didRequestForcedSubtitleMergePopup = false
@@ -170,6 +171,10 @@ struct EditorCanvasView: View {
 
     private var forceKeyboardLayout: Bool {
         ProcessInfo.processInfo.environment["AISS_FORCE_KEYBOARD_LAYOUT"] == "1"
+    }
+
+    private var effectiveSubtitleStyleSettings: SubtitleStyleSettings {
+        (liveSubtitleStyleSettings ?? subtitleStyleSettings).normalized
     }
 
     private var forceTimelineInlineEdit: Bool {
@@ -548,20 +553,27 @@ struct EditorCanvasView: View {
                         onPurchase: onPurchasePremium,
                         onRestore: onRestorePremium,
                         onCancel: {
+                            liveSubtitleStyleSettings = nil
                             isSubtitleStylePopupPresented = false
                         },
                         onRequestPremiumFeature: { feature in
                             presentPremiumFeaturePrompt(feature)
                         },
                         onExportSubtitleVideo: { settings, widthMode, customWidth in
+                            liveSubtitleStyleSettings = nil
                             isSubtitleStylePopupPresented = false
                             onExportSubtitleVideo(settings, widthMode, customWidth)
                         },
                         onExportVideoWithSubtitles: { settings in
                             isSubtitleStylePopupPresented = false
+                            liveSubtitleStyleSettings = nil
                             onExportVideoWithSubtitles(settings)
                         },
+                        onChange: { settings in
+                            liveSubtitleStyleSettings = settings
+                        },
                         onApply: { settings in
+                            liveSubtitleStyleSettings = nil
                             onApplySubtitleStyle(settings)
                             isSubtitleStylePopupPresented = false
                         }
@@ -971,7 +983,7 @@ struct EditorCanvasView: View {
                 navigationFocusFrame: timelineNavigationFocusFrame,
                 overlappingSubtitleIDs: overlappingSubtitleIDs,
                 unsavedSubtitleChanges: unsavedSubtitleChanges,
-                subtitleStyleSettings: subtitleStyleSettings,
+                subtitleStyleSettings: effectiveSubtitleStyleSettings,
                 isPremiumActive: isPremiumActive,
                 onSelectSubtitle: { segmentID in
                     selectSubtitleFromEditor(segmentID)
@@ -1023,7 +1035,7 @@ struct EditorCanvasView: View {
                 isVideoLoaded: isVideoLoaded,
                 isPlaying: isPlaying,
                 activeSubtitleText: activeSubtitleText,
-                subtitleStyleSettings: subtitleStyleSettings,
+                subtitleStyleSettings: effectiveSubtitleStyleSettings,
                 activeSubtitleSegment: activeSubtitleID.flatMap { id in
                     editorSubtitles.first(where: { $0.id == id })
                 },
@@ -1052,6 +1064,7 @@ struct EditorCanvasView: View {
                 timelineDuration: timelineDuration,
                 isPlaying: isPlaying,
                 playheadVisualState: currentPlayheadVisualState,
+                onRequestFrameJump: requestVideoFrameJump,
                 zoomState: $timelineZoomState,
                 viewportState: $timelineViewportState,
                 onUserNavigationStarted: handleTimelineUserNavigationStarted,
@@ -1075,6 +1088,7 @@ struct EditorCanvasView: View {
                 videoState: videoState,
                 timelineTotalFrames: timelineTotalFrames,
                 isVideoLoaded: isVideoLoaded,
+                isPremiumActive: isPremiumActive,
                 activeSubtitleID: activeSubtitleID,
                 selectedSubtitleID: selectedSubtitleID,
                 overlappingSubtitleIDs: overlappingSubtitleIDs,
@@ -2173,10 +2187,6 @@ private struct TimelinePlayheadBridgeView: View {
     }
 }
 
-private enum TimelineWaveformPlayheadMetrics {
-    static let rulerHeight: CGFloat = 46
-}
-
 private struct PlayheadSliceTarget: Equatable, Sendable {
     let segmentID: UUID
     let splitFrame: Int
@@ -2190,6 +2200,7 @@ private struct PlayheadSilenceTarget: Equatable, Sendable {
 private struct PlayheadInteractiveSliceLayout: Equatable, Sendable {
     let ovalHandleCenterY: CGFloat
     let ovalHandleTouchHeight: CGFloat
+    let gripRestingCenterY: CGFloat
     let segmentTopY: CGFloat
     let segmentKnobCenterY: CGFloat
 }
@@ -2242,6 +2253,7 @@ private struct PlayheadInteractiveSliceOverlay: View {
     let ovalHandleVisualState: PlayheadVisualState
     let ovalHandleCenterY: CGFloat
     let ovalHandleTouchHeight: CGFloat
+    let gripRestingCenterY: CGFloat
     let segmentTopY: CGFloat
     let segmentKnobCenterY: CGFloat
     let target: PlayheadSliceTarget?
@@ -2263,6 +2275,7 @@ private struct PlayheadInteractiveSliceOverlay: View {
             whiteModeEnabled: editorInterfaceSettings.whiteModeEnabled
         )
         let knobDiameter = CGFloat(PlayheadVisualState.subtitleTrackMarkerDiameter)
+        let gripDiameter: CGFloat = 8
 
         ZStack(alignment: .topLeading) {
             Path { path in
@@ -2287,6 +2300,17 @@ private struct PlayheadInteractiveSliceOverlay: View {
                 .opacity(revealsSliceKnob ? 1.0 : 0.0)
                 .zIndex(2)
 
+            Circle()
+                .fill(Color(red: 1.0, green: 0.24, blue: 0.16))
+                .frame(width: gripDiameter, height: gripDiameter)
+                .overlay(
+                    Circle()
+                        .stroke(Color.white.opacity(0.88), lineWidth: 0.8)
+                )
+                .position(x: xPosition, y: gripRestingCenterY)
+                .allowsHitTesting(false)
+                .zIndex(2)
+
             Rectangle()
                 .fill(Color.white.opacity(0.001))
                 .frame(
@@ -2306,7 +2330,7 @@ private struct PlayheadInteractiveSliceOverlay: View {
     }
 
     private var currentHandleLineStartY: CGFloat {
-        ovalHandleCenterY + CGFloat(PlayheadVisualState.subtitleTrackMarkerDiameter / 2)
+        gripRestingCenterY + CGFloat(PlayheadVisualState.subtitleTrackMarkerDiameter / 2)
     }
 
     private var draggingKnobCenterY: CGFloat {
@@ -2345,11 +2369,11 @@ private struct PlayheadInteractiveSliceOverlay: View {
                     guard dy > 0 else { return }
                     guard dy > abs(dx) * 1.1 else { return }
                     isDragging = true
-                    dragStartLocY = ovalHandleCenterY
+                    dragStartLocY = gripRestingCenterY
                     onBeginSliceDrag()
                     onSliceDragActivityChanged(true)
                 }
-                dragCurrentLocY = ovalHandleCenterY + dy
+                dragCurrentLocY = gripRestingCenterY + dy
             }
             .onEnded { value in
                 guard isDragging else { return }
@@ -2431,6 +2455,7 @@ private struct TimelinePlayheadOverlayView: View {
                 ovalHandleVisualState: currentPlayheadVisualState,
                 ovalHandleCenterY: layout.ovalHandleCenterY,
                 ovalHandleTouchHeight: layout.ovalHandleTouchHeight,
+                gripRestingCenterY: layout.gripRestingCenterY,
                 segmentTopY: layout.segmentTopY,
                 segmentKnobCenterY: layout.segmentKnobCenterY,
                 target: targets.slice,
@@ -2455,16 +2480,25 @@ private struct TimelinePlayheadOverlayView: View {
         ).trackHeight
         let segmentCenterOffsetY = trackHeight / 2
         let segmentTopY = subtitleSegmentsWidgetFrame.minY + (segmentCenterOffsetY - segmentBlockHeight / 2)
-        let ovalHandleTopY = waveformWidgetFrame.minY + TimelineWaveformPlayheadMetrics.rulerHeight
+        let segmentKnobCenterY = PlayheadVisualState.subtitleTrackSliceKnobCenterY(segmentTopY: segmentTopY)
+        let ovalHandleCenterY = waveformWidgetFrame.minY + TimelineWaveformPlayheadMetrics.waveformHandleCenterY(
+            canvasHeight: waveformWidgetFrame.height,
+            lineEndY: nil
+        )
         let ovalHandleHeight = max(
             CGFloat(PlayheadVisualState.subtitleTrackHandleTouchTargetSize),
-            waveformWidgetFrame.height - TimelineWaveformPlayheadMetrics.rulerHeight
+            TimelineWaveformPlayheadMetrics.waveformAreaHeight(
+                canvasHeight: waveformWidgetFrame.height,
+                lineEndY: nil
+            )
         )
+        let gripRestingCenterY = ovalHandleCenterY
         return PlayheadInteractiveSliceLayout(
-            ovalHandleCenterY: ovalHandleTopY + ovalHandleHeight / 2,
+            ovalHandleCenterY: ovalHandleCenterY,
             ovalHandleTouchHeight: ovalHandleHeight,
+            gripRestingCenterY: gripRestingCenterY,
             segmentTopY: segmentTopY,
-            segmentKnobCenterY: PlayheadVisualState.subtitleTrackSliceKnobCenterY(segmentTopY: segmentTopY)
+            segmentKnobCenterY: segmentKnobCenterY
         )
     }
 

@@ -297,7 +297,7 @@ enum EditorWidgetLayoutBuilder {
         let maximumTopHeight = max(1, size.height - bottomHeight - waveformHeight - minimumSegmentsHeight)
         let minimumTopHeight = min(max(220, size.height * 0.30), maximumTopHeight)
         let defaultPreference = EditorWidgetLayoutPreference(
-            subtitleWidthFraction: hasTopBanner ? 0.55 : 0.56,
+            subtitleWidthFraction: 0.60,
             topHeightFraction: 0.43
         )
         let resolvedPreference = layoutPreference ?? defaultPreference

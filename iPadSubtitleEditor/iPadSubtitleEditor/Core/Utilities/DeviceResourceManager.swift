@@ -61,6 +61,8 @@ struct DeviceResourceProfile: Equatable, Sendable {
     let preferredForwardBufferDuration: TimeInterval
     let deferredMetadataLoadDelayNanoseconds: UInt64
     let deferredWaveformLoadDelayNanoseconds: UInt64
+    let waveformExtractionPointsPerSecond: Int
+    let waveformExtractionFrameStride: Int
 }
 
 enum DeviceResourceManager {
@@ -93,7 +95,9 @@ enum DeviceResourceManager {
             preferredWaveformResolution: waveformResolution(for: performanceTier),
             preferredForwardBufferDuration: preferredForwardBufferDuration(for: performanceTier),
             deferredMetadataLoadDelayNanoseconds: deferredMetadataDelay(for: performanceTier),
-            deferredWaveformLoadDelayNanoseconds: deferredWaveformDelay(for: performanceTier)
+            deferredWaveformLoadDelayNanoseconds: deferredWaveformDelay(for: performanceTier),
+            waveformExtractionPointsPerSecond: waveformExtractionPointsPerSecond(for: performanceTier),
+            waveformExtractionFrameStride: waveformExtractionFrameStride(for: performanceTier)
         )
     }
 
@@ -202,11 +206,33 @@ enum DeviceResourceManager {
     private static func deferredWaveformDelay(for tier: DevicePerformanceTier) -> UInt64 {
         switch tier {
         case .high:
-            return 180_000_000
+            return 260_000_000
         case .medium:
-            return 320_000_000
+            return 420_000_000
         case .low:
-            return 480_000_000
+            return 650_000_000
+        }
+    }
+
+    private static func waveformExtractionPointsPerSecond(for tier: DevicePerformanceTier) -> Int {
+        switch tier {
+        case .high:
+            return 96
+        case .medium:
+            return 72
+        case .low:
+            return 48
+        }
+    }
+
+    private static func waveformExtractionFrameStride(for tier: DevicePerformanceTier) -> Int {
+        switch tier {
+        case .high:
+            return 1
+        case .medium:
+            return 2
+        case .low:
+            return 4
         }
     }
 }

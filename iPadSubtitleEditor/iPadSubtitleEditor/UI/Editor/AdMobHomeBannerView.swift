@@ -65,9 +65,10 @@ private struct LiveAdaptiveBannerContainerView: UIViewRepresentable {
         banner.adSize = adSize
         banner.adUnitID = adUnitID
         banner.accessibilityValue = accessibilityValue
-        banner.rootViewController = banner.nearestViewController
+        banner.rootViewController = banner.nearestViewController ?? UIApplication.adPresentationRootViewController
 
         guard canRequestAds else { return }
+        guard banner.rootViewController != nil else { return }
 
         let roundedWidth = Int(adSize.size.width.rounded())
         let roundedHeight = Int(adSize.size.height.rounded())
@@ -95,6 +96,31 @@ private extension UIView {
         sequence(first: next, next: { $0?.next }).first { responder in
             responder is UIViewController
         } as? UIViewController
+    }
+}
+
+private extension UIApplication {
+    static var adPresentationRootViewController: UIViewController? {
+        let rootController = shared
+            .connectedScenes
+            .compactMap { $0 as? UIWindowScene }
+            .flatMap(\.windows)
+            .first { $0.isKeyWindow }?
+            .rootViewController
+        return topViewController(from: rootController)
+    }
+
+    private static func topViewController(from controller: UIViewController?) -> UIViewController? {
+        if let navigationController = controller as? UINavigationController {
+            return topViewController(from: navigationController.visibleViewController)
+        }
+        if let tabController = controller as? UITabBarController {
+            return topViewController(from: tabController.selectedViewController)
+        }
+        if let presentedController = controller?.presentedViewController {
+            return topViewController(from: presentedController)
+        }
+        return controller
     }
 }
 #endif

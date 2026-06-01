@@ -117,6 +117,13 @@ struct SubtitleStyleSettingsTests {
         #expect(SubtitleStyleSettings(fontFamily: "Avenir Next").normalized.fontFamily == "Avenir Next")
     }
 
+    @Test func backgroundFitPresetsCover50Through100InTenPointSteps() {
+        #expect(
+            SubtitleBackgroundFitPreset.allCases.map(\.rawValue) == [50, 60, 70, 80, 90, 100]
+        )
+        #expect(SubtitleBackgroundFitPreset.fit100.fraction == 1.0)
+    }
+
     @Test func codableRoundTripPreservesSpeakerAvatarFields() throws {
         let original = SubtitleStyleSettings(
             fontFamily: "Avenir Next",

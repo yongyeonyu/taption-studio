@@ -43,19 +43,22 @@ enum PairedFileResolver {
     nonisolated static func expandedImportURLs(
         for urls: [URL],
         fileManager: FileManager = .default,
-        startsSecurityScopedAccess: Bool = true
+        startsSecurityScopedAccess: Bool = true,
+        allowsFileCoordination: Bool = true
     ) -> [URL] {
         expandedImportResolution(
             for: urls,
             fileManager: fileManager,
-            startsSecurityScopedAccess: startsSecurityScopedAccess
+            startsSecurityScopedAccess: startsSecurityScopedAccess,
+            allowsFileCoordination: allowsFileCoordination
         ).urls
     }
 
     nonisolated static func expandedImportResolution(
         for urls: [URL],
         fileManager: FileManager = .default,
-        startsSecurityScopedAccess: Bool = true
+        startsSecurityScopedAccess: Bool = true,
+        allowsFileCoordination: Bool = true
     ) -> ExpandedImportResolution {
         var resolved: [URL] = []
         var seen: Set<String> = []
@@ -66,7 +69,11 @@ enum PairedFileResolver {
                 ? startSecurityScopedAccess(for: securityScopeCandidates(for: [url]))
                 : []
             append(url, bridgeURL: url, to: &resolved, seen: &seen, accessBridgeURLByFileKey: &accessBridgeURLByFileKey)
-            if let companion = companionURL(for: url, fileManager: fileManager) {
+            if let companion = companionURL(
+                for: url,
+                fileManager: fileManager,
+                allowsFileCoordination: allowsFileCoordination
+            ) {
                 append(
                     companion,
                     bridgeURL: url,
@@ -136,7 +143,8 @@ enum PairedFileResolver {
 
     nonisolated private static func companionURL(
         for url: URL,
-        fileManager: FileManager
+        fileManager: FileManager,
+        allowsFileCoordination: Bool
     ) -> URL? {
         let pathExtension = normalizedExtension(for: url)
         let baseName = normalizedBaseName(for: url)
@@ -147,7 +155,8 @@ enum PairedFileResolver {
             for: url,
             extensions: desktopMediaExtensionPriority,
             fileManager: fileManager,
-            isSupported: isVideoFile
+            isSupported: isVideoFile,
+            allowsFileCoordination: allowsFileCoordination
         ) {
             return directMedia
         }
@@ -155,7 +164,8 @@ enum PairedFileResolver {
             for: url,
             extensions: desktopMediaExtensionPriority,
             fileManager: fileManager,
-            isSupported: isVideoFile
+            isSupported: isVideoFile,
+            allowsFileCoordination: allowsFileCoordination
         ) {
             return canonicalMedia
         }
@@ -164,7 +174,8 @@ enum PairedFileResolver {
             for: url,
             extensions: desktopMediaExtensionPriority,
             fileManager: fileManager,
-            isSupported: isVideoFile
+            isSupported: isVideoFile,
+            allowsFileCoordination: allowsFileCoordination
         ) {
             return directMedia
         }
@@ -172,7 +183,8 @@ enum PairedFileResolver {
             for: url,
             extensions: desktopMediaExtensionPriority,
             fileManager: fileManager,
-            isSupported: isVideoFile
+            isSupported: isVideoFile,
+            allowsFileCoordination: allowsFileCoordination
         ) {
             return canonicalMedia
         }
@@ -181,7 +193,8 @@ enum PairedFileResolver {
             for: url,
             extensions: subtitleExtensionPriority,
             fileManager: fileManager,
-            isSupported: isSRTFile
+            isSupported: isSRTFile,
+            allowsFileCoordination: allowsFileCoordination
         ) {
             return directSubtitle
         }
@@ -189,7 +202,8 @@ enum PairedFileResolver {
             for: url,
             extensions: subtitleExtensionPriority,
             fileManager: fileManager,
-            isSupported: isSRTFile
+            isSupported: isSRTFile,
+            allowsFileCoordination: allowsFileCoordination
         ) {
             return decoratedSubtitle
         }
@@ -198,7 +212,8 @@ enum PairedFileResolver {
         let candidates = directoryContents(
             at: parent,
             accessibleFrom: url,
-            fileManager: fileManager
+            fileManager: fileManager,
+            allowsFileCoordination: allowsFileCoordination
         )
 
         let siblings = candidates
@@ -263,7 +278,8 @@ enum PairedFileResolver {
         for url: URL,
         extensions: [String],
         fileManager: FileManager,
-        isSupported: (URL) -> Bool
+        isSupported: (URL) -> Bool,
+        allowsFileCoordination: Bool
     ) -> URL? {
         let stem = url.deletingPathExtension()
         for pathExtension in extensions {
@@ -273,7 +289,8 @@ enum PairedFileResolver {
                 if let existingCandidate = existingResolvedURL(
                     at: candidate,
                     accessibleFrom: url,
-                    fileManager: fileManager
+                    fileManager: fileManager,
+                    allowsFileCoordination: allowsFileCoordination
                 ),
                    isSupported(existingCandidate) {
                     return existingCandidate
@@ -287,7 +304,8 @@ enum PairedFileResolver {
         for url: URL,
         extensions: [String],
         fileManager: FileManager,
-        isSupported: (URL) -> Bool
+        isSupported: (URL) -> Bool,
+        allowsFileCoordination: Bool
     ) -> URL? {
         let canonicalStem = originalCompanionStem(for: url)
         let normalizedStem = normalizedCompanionStem(for: url)
@@ -301,7 +319,8 @@ enum PairedFileResolver {
             fileManager: fileManager,
             isSupported: isSupported,
             accessibleFrom: url,
-            excluding: url
+            excluding: url,
+            allowsFileCoordination: allowsFileCoordination
         )
     }
 
@@ -309,7 +328,8 @@ enum PairedFileResolver {
         for url: URL,
         extensions: [String],
         fileManager: FileManager,
-        isSupported: (URL) -> Bool
+        isSupported: (URL) -> Bool,
+        allowsFileCoordination: Bool
     ) -> URL? {
         let baseName = originalBaseName(for: url)
         let normalizedBase = normalizedBaseName(for: url)
@@ -324,7 +344,8 @@ enum PairedFileResolver {
             fileManager: fileManager,
             isSupported: isSupported,
             accessibleFrom: url,
-            excluding: url
+            excluding: url,
+            allowsFileCoordination: allowsFileCoordination
         )
     }
 
@@ -335,7 +356,8 @@ enum PairedFileResolver {
         fileManager: FileManager,
         isSupported: (URL) -> Bool,
         accessibleFrom selectedURL: URL,
-        excluding excludedURL: URL
+        excluding excludedURL: URL,
+        allowsFileCoordination: Bool
     ) -> URL? {
         for stem in stems {
             for pathExtension in extensions {
@@ -347,7 +369,8 @@ enum PairedFileResolver {
                     if let existingCandidate = existingResolvedURL(
                         at: candidate,
                         accessibleFrom: selectedURL,
-                        fileManager: fileManager
+                        fileManager: fileManager,
+                        allowsFileCoordination: allowsFileCoordination
                     ),
                        isSupported(existingCandidate) {
                         return existingCandidate
@@ -579,7 +602,8 @@ enum PairedFileResolver {
     nonisolated private static func directoryContents(
         at url: URL,
         accessibleFrom selectedURL: URL? = nil,
-        fileManager: FileManager
+        fileManager: FileManager,
+        allowsFileCoordination: Bool
     ) -> [URL] {
         if let contents = try? fileManager.contentsOfDirectory(
             at: url,
@@ -587,6 +611,10 @@ enum PairedFileResolver {
             options: [.skipsHiddenFiles]
         ) {
             return contents
+        }
+
+        guard allowsFileCoordination else {
+            return []
         }
 
         var coordinatedContents: [URL] = []
@@ -632,7 +660,8 @@ enum PairedFileResolver {
     nonisolated private static func existingResolvedURL(
         at url: URL,
         accessibleFrom selectedURL: URL? = nil,
-        fileManager: FileManager
+        fileManager: FileManager,
+        allowsFileCoordination: Bool
     ) -> URL? {
         if isReachableFile(at: url, fileManager: fileManager) {
             return url
@@ -651,6 +680,10 @@ enum PairedFileResolver {
             if isReachableFile(at: precomposedURL, fileManager: fileManager) {
                 return precomposedURL
             }
+        }
+
+        guard allowsFileCoordination else {
+            return nil
         }
 
         var resolvedURL: URL?

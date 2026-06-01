@@ -3,6 +3,18 @@ import Testing
 @testable import iPadSubtitleEditor
 
 struct PremiumEntitlementBackendTests {
+    @Test func defaultBackendModeIsStoreKitForSharedReleasePurchases() {
+        let resolved = PremiumEntitlementBackend.resolveMode(environment: [:])
+        #expect(resolved == .storeKit)
+    }
+
+    @Test func debugEnvironmentCanStillForceLocalUnlockMode() {
+        let resolved = PremiumEntitlementBackend.resolveMode(
+            environment: ["AISS_PREMIUM_BACKEND": PremiumEntitlementBackendMode.localUnlock.rawValue]
+        )
+        #expect(resolved == .localUnlock)
+    }
+
     @Test func localUnlockStaysActiveOnlyForMatchingInstalledBuild() {
         let isolated = isolatedDefaults()
         let defaults = isolated.defaults
@@ -57,6 +69,50 @@ struct PremiumEntitlementBackendTests {
         
         let parts = fingerprint1.split(separator: "|")
         #expect(parts.count == 3)
+    }
+
+    @Test func debugFallbackPurchaseUnlocksImmediatelyWhenStoreKitDoesNotComplete() {
+        let isolated = isolatedDefaults()
+        let defaults = isolated.defaults
+        defer { clear(isolated) }
+
+        let fallback = PremiumEntitlementBackend.debugFallbackPurchaseResultIfNeeded(
+            RemoveAdsStoreKitResult(
+                status: .failed,
+                productID: RemoveAdsStoreKitProduct.productID,
+                message: "Simulated StoreKit failure"
+            ),
+            defaults: defaults,
+            installFingerprint: "debug-build"
+        )
+
+        #expect(fallback.status == .purchased)
+        #expect(fallback.message.contains("Debug local unlock activated"))
+        let stored = PremiumEntitlementBackend.localUnlockEntitlement(
+            defaults: defaults,
+            installFingerprint: "debug-build"
+        )
+        #expect(stored.status == .purchased)
+    }
+
+    @Test func debugFallbackEntitlementUsesStoredLocalUnlockWhenStoreKitSaysNotPurchased() {
+        let isolated = isolatedDefaults()
+        let defaults = isolated.defaults
+        defer { clear(isolated) }
+
+        PremiumEntitlementBackend.activateLocalUnlock(
+            defaults: defaults,
+            installFingerprint: "debug-build"
+        )
+
+        let restored = PremiumEntitlementBackend.debugFallbackEntitlementResultIfNeeded(
+            RemoveAdsStoreKitResult(status: .notPurchased, productID: RemoveAdsStoreKitProduct.productID),
+            restored: true,
+            defaults: defaults,
+            installFingerprint: "debug-build"
+        )
+
+        #expect(restored.status == .restored)
     }
 
     private func isolatedDefaults() -> (suiteName: String, defaults: UserDefaults) {

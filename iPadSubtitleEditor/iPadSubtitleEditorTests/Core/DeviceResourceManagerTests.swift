@@ -19,6 +19,8 @@ struct DeviceResourceManagerTests {
         #expect(profile.preferredPreviewMaximumResolution == CGSize(width: 960, height: 540))
         #expect(profile.preferredWaveformResolution == .low)
         #expect(profile.preferredForwardBufferDuration == 0.45)
+        #expect(profile.waveformExtractionPointsPerSecond == 48)
+        #expect(profile.waveformExtractionFrameStride == 4)
     }
 
     @Test func highTierPadProfilePrefersLargerPreviewAndHighWaveformSettings() {
@@ -36,7 +38,9 @@ struct DeviceResourceManagerTests {
         #expect(profile.performanceTier == .high)
         #expect(profile.preferredPreviewMaximumResolution == CGSize(width: 1920, height: 1080))
         #expect(profile.preferredWaveformResolution == .high)
-        #expect(profile.deferredWaveformLoadDelayNanoseconds == 180_000_000)
+        #expect(profile.deferredWaveformLoadDelayNanoseconds == 260_000_000)
+        #expect(profile.waveformExtractionPointsPerSecond == 96)
+        #expect(profile.waveformExtractionFrameStride == 1)
     }
 
     @Test func allCurrentFeatureFlagsStaySupportedOnCurrentDeploymentTarget() {

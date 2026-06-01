@@ -23,8 +23,14 @@ enum SubtitleOverlayPresentationMetrics {
         CGFloat(baseOffset) * widthScale(for: containerWidth)
     }
 
-    nonisolated static func verticalOffset(baseOffset: Int, containerWidth: CGFloat) -> CGFloat {
-        CGFloat(baseOffset) * widthScale(for: containerWidth)
+    nonisolated static func verticalOffset(
+        baseOffset: Int,
+        containerWidth: CGFloat,
+        containerHeight: CGFloat
+    ) -> CGFloat {
+        let heightBaseline: CGFloat = 720
+        let heightScale = max(0.24, containerHeight / heightBaseline)
+        return CGFloat(baseOffset) * heightScale
     }
 
     nonisolated static func backgroundMargin(baseMargin: Int, containerWidth: CGFloat) -> CGFloat {
@@ -57,6 +63,18 @@ enum SubtitleOverlayPresentationMetrics {
 
     nonisolated static func textHorizontalMargin(containerWidth: CGFloat) -> CGFloat {
         containerWidth * 0.04
+    }
+
+    nonisolated static func bottomAlignedTextOriginY(
+        renderHeight: CGFloat,
+        textHeight: CGFloat,
+        backgroundMargin: CGFloat,
+        verticalOffset: CGFloat
+    ) -> CGFloat {
+        let marginY = max(4, backgroundMargin / 2)
+        let restingY = renderHeight - textHeight - marginY
+        let shiftedY = restingY - verticalOffset
+        return max(0, min(shiftedY, max(0, renderHeight - textHeight)))
     }
 
     nonisolated private static func even(_ value: Int) -> Int {

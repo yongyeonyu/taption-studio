@@ -96,6 +96,7 @@ struct MonetizationState: Equatable, Codable, Sendable {
 }
 
 enum MonetizationAdPlacement: String, Codable, CaseIterable, Sendable {
+    case appLaunchInterstitial = "app_launch_interstitial"
     case homeBanner = "home_banner"
     case helpBanner = "help_banner"
     case srtExport = "srt_export"
@@ -106,7 +107,7 @@ enum MonetizationAdPlacement: String, Codable, CaseIterable, Sendable {
         switch self {
         case .srtExport, .videoExport, .subtitleVideoExport:
             return true
-        case .homeBanner, .helpBanner:
+        case .appLaunchInterstitial, .homeBanner, .helpBanner:
             return false
         }
     }
@@ -115,7 +116,7 @@ enum MonetizationAdPlacement: String, Codable, CaseIterable, Sendable {
         switch self {
         case .homeBanner, .helpBanner:
             return true
-        case .srtExport, .videoExport, .subtitleVideoExport:
+        case .appLaunchInterstitial, .srtExport, .videoExport, .subtitleVideoExport:
             return false
         }
     }
@@ -248,10 +249,10 @@ enum MonetizationPolicy {
 
     nonisolated static func freePlanFormat(for placement: MonetizationAdPlacement) -> MonetizationAdFormat {
         switch placement {
+        case .appLaunchInterstitial, .srtExport:
+            return .shortInterstitial
         case .homeBanner, .helpBanner:
             return .banner
-        case .srtExport:
-            return .shortInterstitial
         case .videoExport:
             return .rewardedThirtySeconds
         case .subtitleVideoExport:

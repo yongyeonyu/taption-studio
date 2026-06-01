@@ -319,7 +319,7 @@ struct HelpContentTests {
         #expect(text.contains("fixed size across Text, Effect, and Background"))
         #expect(text.contains("Tap outside the caption popup"))
         #expect(text.contains("Background Width on Manual 0"))
-        #expect(text.contains("Fit 50 or Fit 60"))
+        #expect(text.contains("50% through 100%"))
         #expect(text.contains("Apple SD Gothic Neo, 42px"))
         #expect(text.contains("touch-friendly buttons and swatches"))
         #expect(text.contains("Settings changes trackpad direction"))

@@ -176,6 +176,7 @@ final class ContentViewModel: ObservableObject {
     private var waveformLoadTask: Task<WaveformAsyncLoadResult, Never>?
     private var deferredWaveformStartTask: Task<Void, Never>?
     private var metadataLoadTask: Task<Void, Never>?
+    private var launchInterstitialTask: Task<Void, Never>?
     private var playbackPerformanceMonitor = PlaybackPerformanceMonitor()
     private var waveformSeekCoalescer = TimelineScrubSeekCoalescer()
     private var timelineNavigationSeekCoalescer = TimelineScrubSeekCoalescer()
@@ -191,6 +192,7 @@ final class ContentViewModel: ObservableObject {
     private var companionAccessPickerRequestID = UUID()
     private var didRequestRemoveAdsEntitlementRestore = false
     private var didStartRemoveAdsTransactionUpdates = false
+    private var didRequestLaunchInterstitial = false
     private var didLoadPremiumProduct = false
     private var didForceSRTExportAdGate = false
     private var didForceSRTExportAdAction = false
@@ -842,13 +844,17 @@ final class ContentViewModel: ObservableObject {
         reacquireSelectedFileSecurityScopes()
         reacquireCompanionFolderSecurityScopes()
         loadPremiumProductIfNeeded()
+        let environment = ProcessInfo.processInfo.environment
         if let debugOverride = MonetizationState.debugPremiumOverride(
-            from: ProcessInfo.processInfo.environment
+            from: environment
         ) {
             updateMonetizationState(debugOverride)
-        } else {
+            scheduleLaunchInterstitialIfNeeded(environment: environment, context: "launch")
+        } else if Self.shouldAutoRestoreRemoveAdsEntitlementOnLaunch(environment: environment) {
             startRemoveAdsTransactionUpdatesIfNeeded()
             restoreRemoveAdsEntitlementIfNeeded()
+        } else {
+            scheduleLaunchInterstitialIfNeeded(environment: environment, context: "launch")
         }
         preloadLocalFixturesIfNeeded()
         requestForcedSRTExportAdGateIfNeeded()
@@ -1067,7 +1073,8 @@ final class ContentViewModel: ObservableObject {
             reacquireCompanionFolderSecurityScopes()
             let resolution = PairedFileResolver.expandedImportResolution(
                 for: urls,
-                startsSecurityScopedAccess: true
+                startsSecurityScopedAccess: true,
+                allowsFileCoordination: false
             )
             importAccessBridgeURLByFileKey = resolution.accessBridgeURLByFileKey
             let expandedURLs = resolution.urls
@@ -1267,11 +1274,9 @@ final class ContentViewModel: ObservableObject {
         let pairedNames = Set(videoGroups.keys).intersection(srtGroups.keys)
 
         for name in pairedNames.sorted() {
-            if let srt = srtGroups[name]?.last {
-                loadSrt(from: srt)
-            }
-            if let video = videoGroups[name]?.last {
-                loadVideo(from: video)
+            if let video = videoGroups[name]?.last,
+               let srt = srtGroups[name]?.last {
+                loadPairedVideoAndSubtitle(videoURL: video, subtitleURL: srt)
             }
         }
 
@@ -1326,6 +1331,23 @@ final class ContentViewModel: ObservableObject {
                 "pair_count": .int(pairCount)
             ]
         )
+    }
+
+    private func loadPairedVideoAndSubtitle(videoURL: URL, subtitleURL: URL) {
+        loadVideo(from: videoURL)
+        Task { @MainActor [weak self] in
+            await Task.yield()
+            guard let self else { return }
+            _ = self.loadSrt(from: subtitleURL)
+            self.logAutomation(
+                "paired_video_subtitle_loaded",
+                fields: [
+                    "video": .string(AutomationLogger.pathTail(videoURL)),
+                    "subtitle": .string(AutomationLogger.pathTail(subtitleURL)),
+                    "status": .string("video_first")
+                ]
+            )
+        }
     }
 
     func loadAISSProject(from url: URL) {
@@ -4127,6 +4149,13 @@ final class ContentViewModel: ObservableObject {
                 "srt_export_ad_format": .string(adDecision.format.rawValue)
             ]
         )
+
+        if context == "launch" {
+            scheduleLaunchInterstitialIfNeeded(
+                environment: ProcessInfo.processInfo.environment,
+                context: context
+            )
+        }
     }
 
     private func loadPremiumProductIfNeeded() {
@@ -4204,6 +4233,77 @@ final class ContentViewModel: ObservableObject {
                 updatesStatusMessage: false
             )
         }
+    }
+
+    private func scheduleLaunchInterstitialIfNeeded(
+        environment: [String: String],
+        context: String
+    ) {
+        guard !previewMode,
+              !didRequestLaunchInterstitial,
+              Self.shouldAutomaticallyPresentLaunchInterstitial(environment: environment) else {
+            return
+        }
+
+        let adDecision = MonetizationPolicy.decision(for: .appLaunchInterstitial, state: monetizationState)
+        let adRequest = AdMobAdUnitCatalog.request(for: adDecision, context: context)
+        guard adRequest.shouldShowAd else { return }
+
+        didRequestLaunchInterstitial = true
+        logAutomation(
+            "launch_interstitial_requested",
+            fields: [
+                "placement": .string(adDecision.placement.rawValue),
+                "purchase_state": .string(adDecision.purchaseState),
+                "ad_format": .string(adDecision.format.rawValue),
+                "ad_required": .bool(adDecision.shouldShowAd),
+                "status": .string("scheduled")
+            ]
+        )
+
+        let adMobAdServing = adMobAdServing
+        launchInterstitialTask?.cancel()
+        launchInterstitialTask = Task { [weak self] in
+            try? await Task.sleep(for: .milliseconds(800))
+            let result = await adMobAdServing.showAd(adRequest)
+            await MainActor.run {
+                guard let self else { return }
+                self.logAdAdapterResult(result, request: adRequest)
+            }
+        }
+    }
+
+    private nonisolated static func shouldAutoRestoreRemoveAdsEntitlementOnLaunch(
+        environment: [String: String]
+    ) -> Bool {
+#if DEBUG
+        if let rawValue = environment["AISS_DEBUG_AUTO_RESTORE_PREMIUM_ON_LAUNCH"]?
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+            .lowercased() {
+            switch rawValue {
+            case "1", "true", "yes", "on":
+                return true
+            case "0", "false", "no", "off":
+                return false
+            default:
+                break
+            }
+        }
+
+        return environment["XCTestConfigurationFilePath"] != nil
+#else
+        return true
+#endif
+    }
+
+    private nonisolated static func shouldAutomaticallyPresentLaunchInterstitial(
+        environment: [String: String]
+    ) -> Bool {
+#if DEBUG
+        return environment["XCTestConfigurationFilePath"] == nil
+#else
+        return true
+#endif
     }
 
     func purchaseRemoveAdsEntitlement() {

@@ -9,6 +9,8 @@ import SwiftUI
 
 @main
 struct iPadSubtitleEditorApp: App {
+    @UIApplicationDelegateAdaptor(TaptionAppDelegate.self) private var appDelegate
+
     init() {
         let resourceProfile = DeviceResourceManager.currentProfile()
         AutomationLogger.shared.log(
@@ -16,12 +18,16 @@ struct iPadSubtitleEditorApp: App {
             fields: [
                 "version": .string(AppVersion.current),
                 "build": .string(AppVersion.bundleBuildNumber),
+                "premium_backend_mode": .string(PremiumEntitlementBackend.currentMode.rawValue),
                 "performance_tier": .string(resourceProfile.performanceTier.rawValue),
                 "preview_max_resolution": .string(
                     "\(Int(resourceProfile.preferredPreviewMaximumResolution.width))x\(Int(resourceProfile.preferredPreviewMaximumResolution.height))"
                 ),
                 "preferred_waveform_resolution": .string(resourceProfile.preferredWaveformResolution.rawValue),
-                "low_power_mode": .bool(resourceProfile.lowPowerModeEnabled)
+                "low_power_mode": .bool(resourceProfile.lowPowerModeEnabled),
+                "orientation_policy": .string(
+                    UIDevice.current.userInterfaceIdiom == .pad ? "landscape_only" : "portrait_only"
+                )
             ]
         )
     }

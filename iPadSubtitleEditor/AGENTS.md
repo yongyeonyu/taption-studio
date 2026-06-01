@@ -28,11 +28,11 @@
   - iPhone과 iPad 동시 출시 기준으로 본다. 성능/해상도/메모리 정책은 `DeviceResourceManager`에 먼저 반영하고, 지원 기기 문서는 `COMPATIBLE_DEVICES.md`를 source of truth로 유지한다.
 
 ## 현재 작업 스냅샷
-- 기준 날짜: `2026-06-01`
+- 기준 날짜: `2026-06-02`
 - 현재 브랜치: `pr-upstream-upgrade`
-- 마지막 기능 체크포인트: `save interstitial before SRT save + temp workspace logging + speaker-color SRT save/import + iPhone/iPad resource manager`
-- 현재 워크트리 기준: release 직전에는 iPad app 쪽 monetization/help/speaker/export/temp-diagnostics/resource-manager 변경이 한 배치로 묶여 있었다. repo-root `android/` starter 산출물은 계속 커밋 제외다.
-- 의미: iPad/iPhone 공용 앱 기준으로 free/premium, help localization, speaker/avatar, SRT color save/import, export, temp diagnostics, device compatibility/resource allocation, save interstitial이 한 release batch에 합쳐졌다.
+- 마지막 기능 체크포인트: `Pad/Phone UI split + orientation policy + premium/ad flow + export/render parity worktree + 2026-06-02 queue sync`
+- 현재 워크트리 기준: 큰 dirty batch가 계속 열려 있다. 중심 축은 `Pad/` / `Phone/` UI 분리, orientation policy, monetization/ad flow, localization seed, avatar/speaker, export/render, playhead/timeline follow-up이다. repo-root `android/` starter 산출물은 계속 커밋 제외다.
+- 의미: 현재 세션은 새 기능 한두 개보다, 이미 열린 대형 worktree를 실제 기기 설치 가능한 상태로 유지하면서 live queue를 문서화하고 다음 배치를 정확히 이어가는 단계다.
 
 ## Codex x Antigravity 협업 체계
 - 상세 계약은 `cooperation.md`를 기준으로 한다.
@@ -50,6 +50,9 @@
   - `유진`: editor workflow / interaction clarity
 - non-trivial 작업에서는 덱스가 안전한 support slice를 찾아 잼민이에게 위임할 수 있다.
 - 기본 운영은 `delegate-first`다. 사용자가 지시하는 거의 모든 비자명 작업은 먼저 잼민이에게 좁고 검토 가능한 slice로 맡기고, 덱스는 직접 해야 한다고 판단한 부분만 직접 수행한다.
+- 잼민이는 놀리면 안 된다. 잼민이 대화가 idle 상태로 보이거나 현재 owner task가 비어 있으면, 덱스는 `Scripts/jammini_watchdog.sh`로 상태를 확인하고 품질 개선 숙제를 계속 발급한다.
+- 잼민이 watchdog이 발급한 숙제는 구현 지시가 아니라 support/review/draft packet이어야 한다. 덱스는 결과를 반드시 검사하고 `채택 / 수정 채택 / 보류 / 폐기`로 판정한다.
+- live queue가 비어 있어도 잼민이에게는 호환성, 성능, warning audit, test gap, localization QA, import/export regression audit 같은 품질 개선 숙제를 계속 준다.
 - 덱스가 직접 해야 하는 기본 영역은 최종 patch 적용, 최종 검증, 사용자 보고, release/commit/push, 계정/결제/법무/광고 콘솔 결정, 보안상 민감한 입력, 그리고 즉시 판단이 필요한 위험 변경이다.
 - 잼민이 산출물은 참고 자료이며, 덱스가 반드시 검토한 뒤 채택 / 수정 채택 / 보류 / 폐기한다.
 - release, commit, push, TestFlight, App Store, AdMob 계정, 결제/세금/법무성 작업은 사용자 또는 덱스의 명시 승인 없이 잼민이에게 맡기지 않는다.
@@ -61,27 +64,29 @@ Scripts/jammini_delegate.sh --bootstrap --dry-run
 Scripts/jammini_delegate.sh --bootstrap --conversation-id <id>
 Scripts/jammini_delegate.sh --role 서린 --scope "changed files" --request "false confidence risk만 검토"
 Scripts/jammini_delegate.sh --stop
+Scripts/jammini_watchdog.sh --status
+Scripts/jammini_watchdog.sh --once
+Scripts/jammini_watchdog.sh --watch --interval-seconds 900
 ```
 
 ## 현재 로컬 hotfix 배치
-- 터치위젯 드래그 종료 시 플레이헤드가 튀지 않도록 마지막 drag frame 유지
-- 터치위젯 감도 개선
-  - one-finger pan dead zone 축소
-  - dead zone을 넘긴 첫 이동량 carryover 반영
-- 웨이브폼 / 룰러 직접 드래그 스크럽 경로 복구
-- 영상/자막 세트 import 복구
-  - `PairedFileResolver.swift` 한글 파일명 / percent-encoding / `/var` vs `/private/var` 정규화
-  - decorated subtitle companion 탐색 시 `_자막입힘` / `_자막소스` 같은 파생 영상보다 plain canonical MP4를 우선
-  - iOS가 sibling SRT 권한을 막으면 containing folder 권한을 요청해 세트 로드를 완료
-- 음성 인식 성공 후 늦게 도착한 실패 이벤트가 `retry`를 덮지 못하도록 수정
-- 자막 경계 드래그 시 플레이헤드 magnet / stop 후보 추가
-- split subtitle popup 미리보기를 실제 세그먼트 렌더링 경로와 정렬
-- undo / redo 후 변경된 자막 구간으로 포커싱
-- 터치위젯 가장자리 드래그가
-  - 처음/끝에 잠깐 자연스럽게 붙고
-  - 드래그 시작 프레임 + drag delta만으로 단순하게 이어지도록 정리
-- 재생 중 터치위젯 드래그 시작이 playback-centered visual offset을 그대로 이어받도록 정렬
-  - 첫 move에서 플레이헤드가 왼쪽으로 튀던 회귀 수정
+- queue-first 상태다. 구현보다 먼저 `ACTION_ITEMS.md`를 본다.
+- 현재 live queue 핵심 묶음:
+  - avatar preset pack reflection recovery
+  - rendered subtitle bottom anchoring + progress lifecycle
+  - player preview vs final render parity for both width and height changes
+  - premium mode subtitle-editor height overflow
+  - purple detail-drag sensitivity 3x reduction
+  - playhead time/frame widget follow under zoom/aspect changes
+  - white mode removal
+  - waveform floor + height same-row settings layout
+  - two-finger slice and red slice-handle sync
+  - launch ad ordering + missing banner recovery
+  - touch-widget horizontal sensitivity expansion
+  - `language/kor` seed file bootstrap
+  - voice panel copy cleanup
+  - playhead drag vs downward slice axis arbitration
+- 실구현 전에 각 항목의 `Dex owner / Dex 확인 / Jammini owner / Jammini 승인 필요 / 병렬 목표`를 그대로 따라간다.
 
 ## 현재 워크트리에서 특히 건드리지 말아야 할 영역
 - 타임라인 / 터치위젯
@@ -102,13 +107,27 @@ Scripts/jammini_delegate.sh --stop
 - undo/redo focus
   - `iPadSubtitleEditor/UX/Editor/SubtitleEditHistoryFocusResolver.swift`
   - `iPadSubtitleEditor/UI/Editor/ContentViewModel.swift`
+- Pad / Phone 분리 UI
+  - `iPadSubtitleEditor/UI/Editor/Pad/*`
+  - `iPadSubtitleEditor/UI/Editor/Phone/*`
+  - `iPadSubtitleEditor/Core/Utilities/TaptionOrientationPolicy.swift`
+- monetization / ad / premium gating
+  - `iPadSubtitleEditor/Core/Monetization/*`
+  - `iPadSubtitleEditor/UI/Editor/AdMobHomeBannerView.swift`
+- export / subtitle overlay geometry
+  - `iPadSubtitleEditor/Core/Export/SubtitleVideoExportRenderer.swift`
+  - `iPadSubtitleEditor/UX/Editor/SubtitleOverlayPresentationMetrics.swift`
+  - `iPadSubtitleEditor/UI/Editor/SubtitleSegmentRenderWindow.swift`
+- localization / help seed
+  - `iPadSubtitleEditor/Core/Utilities/AppUILocalization.swift`
+  - `iPadSubtitleEditor/Core/Utilities/AppUIStrings.swift`
+  - `iPadSubtitleEditor/Core/Help/HelpContent.swift`
 
 ## 현재 우선순위
-- `ACTION_ITEMS.md`의 live queue는 비어 있다.
-1. 현재 dirty worktree를 review / refactor / release candidate로 정리한다.
-2. iPad generic build와 Android `testDebugUnitTest + assembleDebug + connectedDebugAndroidTest + lintDebug`를 release gate로 유지한다.
-3. 사용자가 요청하면 연결된 iPad 재설치/실행으로 실기기 proof를 추가한다.
-4. 저장 직전 full-screen interstitial proof는 sample AdMob unit + simulator automation log로 먼저 확인하고, 실제 AdMob fill 최종 proof는 연결된 실기기에서 다시 확인한다.
+1. `ACTION_ITEMS.md` 최상단 live queue부터 한 항목씩 처리한다.
+2. queue-only 요청이면 코드 구현으로 넘어가지 말고 문서만 갱신한다.
+3. 사용자가 요청한 경우 연결된 iPad 재설치/실행으로 현재 dirty worktree를 바로 실기기 proof 한다.
+4. release/commit/push 직전에는 최소한 build/install 성공 여부와 dirty 범위를 다시 확인한다.
 
 ## 검증 상태 요약
 - focused proof는 충분히 쌓여 있다.
@@ -117,12 +136,15 @@ Scripts/jammini_delegate.sh --stop
   - trackpad completion / sensitivity / viewport behavior: `TimelineTrackpadCompletionPolicyTests` / `TimelineTrackpadGesturePolicyTests` / `TimelineViewportStateTests` 40 통과 + UI smoke `testTrackpadDragKeepsMovedFrameAfterRelease` 1 통과
   - split preview / boundary snap: `SubtitleTimelineRowsTests` 67 통과
   - undo/redo focus: `ContentViewModelTests` + `SubtitleEditHistoryFocusResolverTests` 150 통과
-- 연결된 iPad install / launch는 `2026-05-31` edge-drag verification 배치까지 다시 확인됨
+- 연결된 iPad install / launch는 `2026-06-02` 현재 dirty worktree 기준으로 다시 성공했다.
+  - device: `소설가유모씨의 iPad`
+  - id: `4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E`
+  - path: `Scripts/install_connected_device.sh`
 - `2026-06-01` v00.00.03 release batch는 simulator build, focused simulator tests, save interstitial simulator proof, generic iOS build로 확인한다.
 - release 직전 연결된 iPad 재설치는 성공했지만, launch 재확인은 기기 잠금 상태 때문에 `RequestDenied / Locked`로 막혔다.
 - 연결된 iPad에서 `TimelineViewportStateTests`만 직접 돌리는 경로는 현재 `com.soseolgayumossi.iPadSubtitleEditorUITests.xctrunner` provisioning 부재 때문에 스킴 단계에서 막힌다.
 - `iPadSubtitleEditorTests` 타깃 단독 build는 현재 기존 `unable to resolve Swift module dependency to a compatible module: 'iPadSubtitleEditor'` 오류로 여전히 막힌다.
-- 남은 큰 제품 결정은 웨이브폼 amplitude 표시 정책이다.
+- 남은 큰 제품 결정은 웨이브폼 amplitude 표시 정책, preview/render parity contract, ad ordering, premium gating UX다.
 
 ## 기본 작업 원칙
 - 사용자가 명시적으로 다른 지시를 하지 않는 한 한 번에 한 작업만 처리한다.
@@ -144,19 +166,31 @@ Scripts/jammini_delegate.sh --stop
   - `iPadSubtitleEditor/UI/Editor/ContentViewModel.swift`
 - 에디터 레이아웃 / 포커스
   - `iPadSubtitleEditor/UI/Editor/EditorCanvasView.swift`
+  - `iPadSubtitleEditor/UX/Editor/EditorWidgetLayout.swift`
 - 타임라인 / 플레이헤드 / 웨이브폼 / 세그먼트
   - `iPadSubtitleEditor/UI/Editor/VideoTimelinePanels.swift`
   - `iPadSubtitleEditor/UI/Editor/TimelineViewportCanvas.swift`
   - `iPadSubtitleEditor/UX/Editor/TimelineViewportState.swift`
+  - `iPadSubtitleEditor/UX/Editor/PlayheadVisualState.swift`
 - 터치위젯
   - `iPadSubtitleEditor/UI/Editor/TimelineTrackpadView.swift`
   - `iPadSubtitleEditor/UX/Editor/TimelineTrackpadGesturePolicy.swift`
   - `iPadSubtitleEditor/UX/Editor/TimelineTrackpadCompletionPolicy.swift`
+- Pad / Phone UI split
+  - `iPadSubtitleEditor/UI/Editor/Pad/*`
+  - `iPadSubtitleEditor/UI/Editor/Phone/*`
+- orientation
+  - `iPadSubtitleEditor/Core/Utilities/TaptionOrientationPolicy.swift`
 - import
   - `iPadSubtitleEditor/Core/Files/PairedFileResolver.swift`
 - 음성 입력
   - `iPadSubtitleEditor/Core/Speech/*`
   - `iPadSubtitleEditor/UI/Editor/ContentViewModel.swift`
+- export / monetization / localization
+  - `iPadSubtitleEditor/Core/Export/SubtitleVideoExportRenderer.swift`
+  - `iPadSubtitleEditor/Core/Monetization/*`
+  - `iPadSubtitleEditor/Core/Utilities/AppUILocalization.swift`
+  - `iPadSubtitleEditor/Core/Utilities/AppUIStrings.swift`
 
 ## 검증 기본 명령
 - 로컬 fixture 확인
@@ -221,10 +255,13 @@ Scripts/write_morning_report.sh
   - 장기 방향만 남긴 축약 문서
 - `Scripts/jammini_delegate.sh`
   - Antigravity / 잼민이 bootstrap, bounded delegation, stop wrapper
+- `Scripts/jammini_watchdog.sh`
+  - 잼민이 idle 상태 감시, queue or quality 숙제 자동 발급, watchdog 로그 기록
 
 ## 새 채팅에서 이렇게 행동하면 된다
 - 이 파일만 보고 현재 브랜치와 dirty worktree를 확인한다.
 - 협업이 필요한 비자명 작업이면 `cooperation.md`를 읽고 잼민이 support slice를 정한다.
+- 그다음 `ACTION_ITEMS.md` 최상단 item의 `Dex 확인`과 `Jammini 승인 필요`를 먼저 읽고 실행 범위를 고정한다.
 - 사용자의 최신 요청과 가장 가까운 owner 파일만 좁게 읽는다.
 - 관련 없는 과거 handoff 문서를 먼저 훑느라 시간을 쓰지 않는다.
 - 구현 후 가장 작은 증거를 만들고, 필요한 경우에만 범위를 넓힌다.

@@ -8,7 +8,239 @@
 
 ## Current Queue
 
-- No open action items. Current queue is drained; continue with review, refactor, and release prep outside this file until a new owner task is added.
+2026-06-02 note: the additions below are queue-only documentation updates for this turn.
+
+- `QUEUE-2026-06-02-01` Avatar preset pack reflection recovery
+  - Dex owner:
+    - Jammini draft를 검토해 avatar preset bundle 등록, picker 연결, preview/editor/player/export 반영 경계를 최종 확정한다.
+  - Dex 확인:
+    - preset avatar가 실제 선택 UI, subtitle editor, video overlay, export path에 모두 연결되는지
+    - bundled asset와 custom avatar persistence가 서로 충돌하지 않는지
+  - Jammini owner:
+    - 유진: 현재 avatar preset이 왜 UI에 반영되지 않는지 repro flow와 owner files 요약
+    - 한결: asset bundle lookup, cache invalidation, persistence seam risk 정리
+    - 서린: preview/editor/player/export parity proof checklist 작성
+  - Jammini 승인 필요:
+    - asset 구조 이동, persistent storage path 변경, export renderer owner file touch 전 Dex 승인
+  - 병렬 목표:
+    - Jammini는 root-cause packet + owner file map 반환, Dex는 acceptance seam과 fix order 확정
+
+- `QUEUE-2026-06-02-02` Video render subtitle bottom anchoring and progress lifecycle
+  - Dex owner:
+    - render pipeline acceptance 기준을 잡고, subtitle bottom anchor / progress reporting / premature close failure를 같은 flow로 검토한다.
+  - Dex 확인:
+    - rendered subtitle가 하단 anchor 기준으로 나오는지
+    - progress가 `0% -> close`로 끝나는 false-success 상태가 아닌지
+  - Jammini owner:
+    - 한결: render state machine과 progress dismissal ownership 요약
+    - 서린: false success / partial failure / no-output risk checklist 작성
+    - 유진: user-facing progress wording과 cancel/close confusion point 정리
+  - Jammini 승인 필요:
+    - export pipeline 상태 전이 수정, renderer output geometry contract 수정 전 Dex 승인
+  - 병렬 목표:
+    - Jammini는 render failure pattern과 suspicious owner files를 먼저 좁히고, Dex는 final fix acceptance 기준을 잠근다
+
+- `QUEUE-2026-06-02-03` Video player subtitle preview must match final render on both width and height changes
+  - Dex owner:
+    - preview vs final render parity 기준을 정하고, aspect-ratio 기반 subtitle scale/position contract를 최종 ownership으로 묶는다.
+  - Dex 확인:
+    - 좌우, 위아래 모두에서 subtitle 위치/크기/anchor가 실제 출력 영상과 동일한지
+    - preview 전용 보정이 export 결과와 어긋나지 않는지
+  - Jammini owner:
+    - 유진: preview mismatch repro matrix 작성
+    - 한결: player overlay scale math와 renderer scale math owner path 비교
+    - 서린: device orientation / fit / zoom 조합별 parity proof shortlist 작성
+  - Jammini 승인 필요:
+    - preview-render shared geometry contract 변경 전 Dex 승인
+  - 병렬 목표:
+    - Jammini는 parity diff packet을 만들고, Dex는 shared source-of-truth seam을 선택한다
+
+- `QUEUE-2026-06-02-04` Premium screen subtitle editor height overflow in paid mode
+  - Dex owner:
+    - premium UI에서 subtitle editor가 상단 상태 라인을 침범하지 않도록 frame ownership을 최종 정리한다.
+  - Dex 확인:
+    - paid mode에서 subtitle editor 높이가 video player frame 높이 기준과 맞는지
+    - free/premium layout divergence가 더 생기지 않는지
+  - Jammini owner:
+    - 유진: premium mode overflow repro와 expected layout note 작성
+    - 한결: premium banner/state bar/layout inset ownership 조사
+    - 서린: free vs premium regression checklist 작성
+  - Jammini 승인 필요:
+    - premium-specific layout branching 추가 전 Dex 승인
+  - 병렬 목표:
+    - Jammini는 overflow owner seam을 좁히고, Dex는 free/premium 공용 frame rule을 결정한다
+
+- `QUEUE-2026-06-02-05` Trackpad long-press purple detail-drag sensitivity should be 3x less sensitive
+  - Dex owner:
+    - purple armed detail-drag path의 final motion rule과 default constant를 최종 승인한다.
+  - Dex 확인:
+    - 현재 설정 대비 실제 playhead 이동량이 3배 둔감해졌는지
+    - 일반 pan / pinch / slice 제스처와 충돌하지 않는지
+  - Jammini owner:
+    - 한결: current sensitivity constants와 mapping path 추출
+    - 서린: gesture feel regression checklist 작성
+    - 유진: editor trust 관점에서 너무 둔감/너무 민감 경계 제안
+  - Jammini 승인 필요:
+    - gesture default constant나 stored preference semantics 변경 전 Dex 승인
+  - 병렬 목표:
+    - Jammini는 constant map + risk packet을 만들고, Dex는 최종 기본값을 선택한다
+
+- `QUEUE-2026-06-02-06` Playhead time/frame widget must follow the playhead line under zoom and all aspect ratios
+  - Dex owner:
+    - 이 항목은 Dex 직접 owner다. playhead line을 single source-of-truth로 삼아 badge placement를 다시 묶는다.
+  - Dex 확인:
+    - zoom in/out, fit, aspect ratio 변경과 무관하게 시간/프레임 위젯이 playhead 선을 기준으로 따라오는지
+    - ruler/frame overlay 좌우 flip만 바뀌고 Y anchor는 흔들리지 않는지
+  - Jammini owner:
+    - 서린: zoom/aspect repro matrix와 suspicious seams만 정리
+    - 한결: badge placement와 playhead geometry source 분리 여부 audit
+  - Jammini 승인 필요:
+    - 없음. support packet까지만 수행
+  - 병렬 목표:
+    - Jammini는 repro packet으로 false confidence를 줄이고, Dex가 geometry owner를 직접 수정한다
+
+- `QUEUE-2026-06-02-07` Remove white mode from iPhone + iPad and remove it from menus
+  - Dex owner:
+    - white mode 제거가 settings persistence와 theme fallback을 깨지 않는지 최종 확인한다.
+  - Dex 확인:
+    - 설정 메뉴, 저장된 preference, runtime theme branch에서 white mode가 완전히 제거되는지
+    - 기존 users의 persisted white mode value가 남아도 안전하게 fallback 되는지
+  - Jammini owner:
+    - 한결: theme enum / persistence / migration 영향 정리
+    - 유진: menu wording cleanup scope 정리
+    - 서린: orphan branch / stale setting / visual regression 체크리스트 작성
+  - Jammini 승인 필요:
+    - persisted setting migration 또는 enum removal 전 Dex 승인
+  - 병렬 목표:
+    - Jammini는 removal impact packet을 만들고, Dex는 migration 여부를 판정한다
+
+- `QUEUE-2026-06-02-08` iPad landscape settings row should combine waveform floor and waveform height
+  - Dex owner:
+    - settings density를 유지하면서 same-row layout이 overflow 없이 동작하는지 최종 확인한다.
+  - Dex 확인:
+    - iPad landscape에서 waveform floor / waveform height가 같은 줄에 안정적으로 들어가는지
+    - localization 길이 차이에도 row가 깨지지 않는지
+  - Jammini owner:
+    - 유진: expected row density와 label clarity 제안
+    - 한결: settings row layout owner files 조사
+    - 서린: iPad width breakpoints regression checklist 작성
+  - Jammini 승인 필요:
+    - settings row structure 변경 전 Dex 승인
+  - 병렬 목표:
+    - Jammini는 layout scout packet을 만들고, Dex는 final row contract를 정한다
+
+- `QUEUE-2026-06-02-09` Two-finger downward slice on touch widget must pull the red slice handle down in sync
+  - Dex owner:
+    - 이 항목은 Dex 직접 owner다. touch-widget slice gesture state와 playhead slice-handle visual state를 같은 timeline source로 묶는다.
+  - Dex 확인:
+    - 두 손가락 downward slice 중 빨간 slice handle이 같은 거리/타이밍으로 내려오는지
+    - playhead position 자체는 흔들리지 않고 slice visual만 sync 되는지
+  - Jammini owner:
+    - 서린: sync mismatch repro steps와 observed timing gap 정리
+    - 한결: slice gesture state -> visual state data flow audit
+  - Jammini 승인 필요:
+    - 없음. support packet까지만 수행
+  - 병렬 목표:
+    - Jammini는 timing mismatch를 계측해주고, Dex는 shared state source로 정리한다
+
+- `QUEUE-2026-06-02-10` Settings crown icon styling must match the rest of the premium crowns
+  - Dex owner:
+    - premium crown visual language가 settings에서만 따로 놀지 않는지 최종 확인한다.
+  - Dex 확인:
+    - crown size, placement, stroke/fill color가 다른 premium markers와 통일되는지
+  - Jammini owner:
+    - 유진: crown style discrepancy와 preferred reference spot 정리
+    - 서린: settings-only visual regression checklist 작성
+  - Jammini 승인 필요:
+    - premium marker style token 변경 전 Dex 승인
+  - 병렬 목표:
+    - Jammini는 style diff packet을 만들고, Dex는 canonical crown reference를 지정한다
+
+- `QUEUE-2026-06-02-11` Launch ad order and missing banner ad recovery
+  - Dex owner:
+    - ad ordering과 recovery prompt ordering이 섞이지 않도록 최종 acceptance 기준을 세운다.
+  - Dex 확인:
+    - launch 시 광고가 subtitle recovery보다 먼저 뜨는지
+    - 상단 banner ad가 iPad landscape에서 실제로 보이는지
+  - Jammini owner:
+    - 한결: ad init / recovery prompt ordering owner files 조사
+    - 서린: ad-not-showing / ordering false confidence checklist 작성
+    - 유진: intrusive ordering UX risk 정리
+  - Jammini 승인 필요:
+    - ad SDK init order, launch gating, recovery prompt precedence 변경 전 Dex 승인
+  - 병렬 목표:
+    - Jammini는 ordering graph와 suspicious load seams를 정리하고, Dex는 shipping order rule을 확정한다
+
+- `QUEUE-2026-06-02-12` iPad landscape touch-widget horizontal sensitivity control expansion
+  - Dex owner:
+    - sensitivity UI/semantics가 실제 motion math와 맞는지 최종 확인한다.
+  - Dex 확인:
+    - `0`이 `1:1` 기준인지
+    - `-10 ... 10` / `0.5` step이 실제로 느리기/빠르기 배수로 일관되게 적용되는지
+  - Jammini owner:
+    - 한결: current touch-widget motion math와 settings persistence seam 추출
+    - 유진: user-facing label/value wording 초안 작성
+    - 서린: boundary values `-10`, `0`, `10` regression checklist 작성
+  - Jammini 승인 필요:
+    - stored setting meaning 변경, UI range 확장, existing migration 처리 전 Dex 승인
+  - 병렬 목표:
+    - Jammini는 value semantics packet을 만들고, Dex는 math contract와 default를 고정한다
+
+- `QUEUE-2026-06-02-13` Language folder and `kor` source file bootstrap for menu text
+  - Dex owner:
+    - language file loading 구조가 이후 menu/settings/help 확장에도 버틸지 최종 확인한다.
+  - Dex 확인:
+    - `language/kor` 계열 source가 menu string loader의 첫 seed로 안전하게 들어가는지
+    - 이후 menu별 확장 시 key scheme을 갈아엎지 않아도 되는지
+  - Jammini owner:
+    - 유진: provided Korean wording을 menu key/value draft로 정리
+    - 한결: folder structure / loader contract / fallback strategy 조사
+    - 서린: missing key / fallback English / stale cache checklist 작성
+  - Jammini 승인 필요:
+    - localization loader contract, file naming rule, fallback behavior 변경 전 Dex 승인
+  - 병렬 목표:
+    - Jammini는 seed file 구조안을 만들고, Dex는 long-term key contract를 선택한다
+
+- `QUEUE-2026-06-02-14` Remove the `Use the special ...` guidance text from the Voice panel
+  - Dex owner:
+    - voice panel copy 삭제가 다른 guidance path를 비우지 않는지 최종 확인한다.
+  - Dex 확인:
+    - 해당 문구만 제거되고 voice panel의 핵심 next-action 안내는 유지되는지
+  - Jammini owner:
+    - 유진: copy removal 범위와 주변 문구 영향 정리
+    - 서린: orphan spacing / empty state regression checklist 작성
+  - Jammini 승인 필요:
+    - voice panel guidance contract를 넓게 바꾸기 전 Dex 승인
+  - 병렬 목표:
+    - Jammini는 copy-only scope를 고정하고, Dex는 minimal removal acceptance를 본다
+
+- `QUEUE-2026-06-02-15` Playhead direct drag must arbitrate horizontal drag vs downward slice after axis intent becomes clear
+  - Dex owner:
+    - direct playhead drag와 slice reveal이 같은 initial touch를 공유하되, axis 판정 이후 ownership이 갈리도록 최종 gesture rule을 정한다.
+  - Dex 확인:
+    - playhead를 바로 좌우로 끌 수 있는지
+    - 아래로 내리는 의도가 확실할 때만 red slice handle reveal path가 takeover 하는지
+  - Jammini owner:
+    - 한결: current gesture recognizer ownership / axis lock path 조사
+    - 서린: accidental slice vs accidental drag failure modes 정리
+    - 유진: editor trust 관점 expected gesture wording 정리
+  - Jammini 승인 필요:
+    - gesture arbitration contract 또는 axis threshold semantics 변경 전 Dex 승인
+  - 병렬 목표:
+    - Jammini는 recognizer conflict packet을 만들고, Dex는 final arbitration rule을 확정한다
+
+- Same Apple account iPhone + iPad premium purchase/restore 실기기 proof를 future release gate로 추가
+  - Dex owner:
+    - StoreKit backend가 기본 모드인 현재 빌드 기준으로, 연결된 iPhone + iPad에서 같은 Apple 계정 purchase/restore entitlement 공유가 실제로 동작하는지 실기기 증거를 남긴다.
+    - proof 범위는 `fresh free install -> purchase on one device -> premium unlock on the other device -> restore after reinstall` 4단계다.
+    - 실기기 proof 전에는 구현/설정 변경을 하지 말고 현재 shipping path 그대로 검증한다.
+  - Jammini owner:
+    - 서린: false confidence 없는 device proof checklist와 failure modes를 먼저 정리
+    - 한결: entitlement/state ownership risk와 rollback point 정리
+    - 유진: 사용자 관점 purchase/restore UX 확인 포인트 정리
+  - 상태:
+    - queue only
+    - do not execute in this turn
 
 ## 현재 hotfix 묶음 메모
 - touch-widget completion / sensitivity / edge drag focus

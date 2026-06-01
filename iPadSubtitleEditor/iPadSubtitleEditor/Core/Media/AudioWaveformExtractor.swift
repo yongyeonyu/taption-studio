@@ -2,6 +2,11 @@ import AVFoundation
 import Foundation
 
 enum AudioWaveformExtractor {
+    struct ExtractionPolicy: Equatable, Sendable {
+        let pointsPerSecond: Int
+        let frameStride: Int
+    }
+
     static func load(from url: URL) async -> WaveformPeakResult {
         let asset = AVURLAsset(url: url)
         return await load(from: asset)
@@ -9,12 +14,18 @@ enum AudioWaveformExtractor {
 
     static func load(from asset: AVAsset) async -> WaveformPeakResult {
         do {
+            let extractionPolicy = currentExtractionPolicy()
             let duration = max(try await asset.load(.duration).seconds, 0)
             let audioTracks = try await asset.loadTracks(withMediaType: .audio)
             guard let track = audioTracks.first, duration > 0 else {
                 return WaveformPeakResult(waveform: [], duration: duration)
             }
-            return try readPeaks(from: asset, track: track, duration: duration)
+            return try readPeaks(
+                from: asset,
+                track: track,
+                duration: duration,
+                extractionPolicy: extractionPolicy
+            )
         } catch {
             return WaveformPeakResult(waveform: [], duration: 0)
         }
@@ -23,7 +34,8 @@ enum AudioWaveformExtractor {
     private static func readPeaks(
         from asset: AVAsset,
         track: AVAssetTrack,
-        duration: TimeInterval
+        duration: TimeInterval,
+        extractionPolicy: ExtractionPolicy
     ) throws -> WaveformPeakResult {
         let reader = try AVAssetReader(asset: asset)
         var exceptionMessage: NSString?
@@ -44,12 +56,17 @@ enum AudioWaveformExtractor {
             return WaveformPeakResult(waveform: [], duration: duration)
         }
 
-        let points = max(1, Int(duration * Double(WaveformPeaks.pointsPerSecond)))
+        let points = max(1, Int(duration * Double(extractionPolicy.pointsPerSecond)))
         var peaks = Array(repeating: Float(0), count: points)
         var sampleIndex = 0
 
         while reader.status == .reading, !Task.isCancelled, let sampleBuffer = output.copyNextSampleBuffer() {
-            appendPeaks(from: sampleBuffer, into: &peaks, sampleIndex: &sampleIndex)
+            appendPeaks(
+                from: sampleBuffer,
+                into: &peaks,
+                sampleIndex: &sampleIndex,
+                extractionPolicy: extractionPolicy
+            )
         }
         if Task.isCancelled {
             reader.cancelReading()
@@ -75,7 +92,8 @@ enum AudioWaveformExtractor {
     private static func appendPeaks(
         from sampleBuffer: CMSampleBuffer,
         into peaks: inout [Float],
-        sampleIndex: inout Int
+        sampleIndex: inout Int,
+        extractionPolicy: ExtractionPolicy
     ) {
         guard let blockBuffer = CMSampleBufferGetDataBuffer(sampleBuffer) else { return }
         var length = 0
@@ -92,7 +110,10 @@ enum AudioWaveformExtractor {
 
         guard status == noErr, let rawPointer = dataPointer, totalLength >= MemoryLayout<Int16>.size else { return }
         let channelCount = max(1, channelCount(for: sampleBuffer))
-        let resolvedSamplesPerPoint = Self.samplesPerPoint(sampleRate: sampleRate(for: sampleBuffer))
+        let resolvedSamplesPerPoint = Self.samplesPerPoint(
+            sampleRate: sampleRate(for: sampleBuffer),
+            pointsPerSecond: extractionPolicy.pointsPerSecond
+        )
 
         rawPointer.withMemoryRebound(to: Int16.self, capacity: totalLength / MemoryLayout<Int16>.size) { samples in
             let bufferPointer = UnsafeBufferPointer(start: samples, count: totalLength / MemoryLayout<Int16>.size)
@@ -101,7 +122,8 @@ enum AudioWaveformExtractor {
                 channelCount: channelCount,
                 into: &peaks,
                 sampleIndex: &sampleIndex,
-                samplesPerPoint: resolvedSamplesPerPoint
+                samplesPerPoint: resolvedSamplesPerPoint,
+                frameStride: extractionPolicy.frameStride
             )
         }
     }
@@ -111,16 +133,19 @@ enum AudioWaveformExtractor {
         channelCount: Int,
         into peaks: inout [Float],
         sampleIndex: inout Int,
-        samplesPerPoint: Int
+        samplesPerPoint: Int,
+        frameStride: Int = 1
     ) {
         let resolvedChannelCount = max(1, channelCount)
         let frameCount = samples.count / resolvedChannelCount
         guard frameCount > 0 else { return }
+        let resolvedFrameStride = max(1, frameStride)
 
         var currentPeakIndex = sampleIndex / samplesPerPoint
         var framesInCurrentPoint = sampleIndex % samplesPerPoint
 
-        for frameIndex in 0..<frameCount {
+        var frameIndex = 0
+        while frameIndex < frameCount {
             let baseIndex = frameIndex * resolvedChannelCount
             var peakValue: Float = 0
             for channelOffset in 0..<resolvedChannelCount {
@@ -134,20 +159,34 @@ enum AudioWaveformExtractor {
             guard currentPeakIndex < peaks.count else { break }
             peaks[currentPeakIndex] = max(peaks[currentPeakIndex], peakValue)
 
-            framesInCurrentPoint += 1
+            framesInCurrentPoint += resolvedFrameStride
             if framesInCurrentPoint >= samplesPerPoint {
-                framesInCurrentPoint = 0
+                framesInCurrentPoint %= samplesPerPoint
                 currentPeakIndex += 1
             }
-            sampleIndex += 1
+            sampleIndex += resolvedFrameStride
+            frameIndex += resolvedFrameStride
         }
     }
 
-    static func samplesPerPoint(sampleRate: Double) -> Int {
+    static func samplesPerPoint(
+        sampleRate: Double,
+        pointsPerSecond: Int = WaveformPeaks.pointsPerSecond
+    ) -> Int {
         let resolvedSampleRate = sampleRate.isFinite && sampleRate > 0
             ? sampleRate
             : Double(WaveformPeaks.sampleRate)
-        return max(1, Int((resolvedSampleRate / Double(WaveformPeaks.pointsPerSecond)).rounded()))
+        let resolvedPointsPerSecond = max(1, pointsPerSecond)
+        return max(1, Int((resolvedSampleRate / Double(resolvedPointsPerSecond)).rounded()))
+    }
+
+    static func currentExtractionPolicy(
+        profile: DeviceResourceProfile = DeviceResourceManager.currentProfile()
+    ) -> ExtractionPolicy {
+        ExtractionPolicy(
+            pointsPerSecond: max(24, profile.waveformExtractionPointsPerSecond),
+            frameStride: max(1, profile.waveformExtractionFrameStride)
+        )
     }
 
     private static func sampleRate(for sampleBuffer: CMSampleBuffer) -> Double {

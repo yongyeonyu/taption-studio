@@ -307,8 +307,10 @@ private struct SubtitleEditorRowView: View {
 
     @State private var draftText: String
     @State private var isTextFocused = false
+    @State private var pendingTextCommitTask: Task<Void, Never>?
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
+    private let textCommitDebounceNanoseconds: UInt64 = 180_000_000
 
     init(
         segment: SubtitleSegment,
@@ -408,12 +410,16 @@ private struct SubtitleEditorRowView: View {
             )
         )
         .onDisappear {
+            flushPendingTextCommit()
             if isTextFocused {
                 onTextFocusChanged(segment.id, false)
             }
         }
         .onChange(of: isTextFocused) { _, focused in
             guard !segment.isGap else { return }
+            if !focused {
+                flushPendingTextCommit()
+            }
             if focused {
                 onSelectRow(segment.id)
             }
@@ -444,6 +450,22 @@ private struct SubtitleEditorRowView: View {
             onSelectRow(segment.id)
             isTextFocused = true
         }
+    }
+
+    private func scheduleTextCommit(for newValue: String) {
+        pendingTextCommitTask?.cancel()
+        pendingTextCommitTask = Task { @MainActor in
+            try? await Task.sleep(nanoseconds: textCommitDebounceNanoseconds)
+            guard !Task.isCancelled, draftText == newValue else { return }
+            pendingTextCommitTask = nil
+            onEditText(segment.id, newValue)
+        }
+    }
+
+    private func flushPendingTextCommit() {
+        pendingTextCommitTask?.cancel()
+        pendingTextCommitTask = nil
+        onEditText(segment.id, draftText)
     }
 
     private var isEditingText: Bool {
@@ -572,7 +594,7 @@ private struct SubtitleEditorRowView: View {
                         )
                         .accessibilityIdentifier("field.subtitle_segment_text.\(segment.index)")
                         .onChange(of: draftText) { _, newValue in
-                            onEditText(segment.id, newValue)
+                            scheduleTextCommit(for: newValue)
                         }
                 } else {
                     subtitleSpeakerDecoratedText
@@ -835,9 +857,9 @@ private struct SubtitleEditorRowView: View {
     }
 
     private var timeTagDivider: some View {
-        Rectangle()
-            .fill(editorInterfaceSettings.palette.mutedText.opacity(0.42))
-            .frame(width: 1, height: max(14, timeTagFontSize * 1.25))
+        Capsule(style: .continuous)
+            .fill(editorInterfaceSettings.palette.mutedText.opacity(0.58))
+            .frame(width: 1, height: max(20, timeTagFontSize * 1.72))
             .accessibilityHidden(true)
     }
 }

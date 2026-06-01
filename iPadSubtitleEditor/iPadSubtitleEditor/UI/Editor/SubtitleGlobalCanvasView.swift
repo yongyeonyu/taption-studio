@@ -182,11 +182,13 @@ struct SubtitleGlobalCanvasView: View {
             with: .color(editorInterfaceSettings.palette.accentPrimaryStroke),
             lineWidth: 2
         )
-        drawPlayheadIndicator(
-            snapshot: snapshot,
-            viewportRect: viewportRect,
-            context: context
-        )
+        if UIDevice.current.userInterfaceIdiom != .pad {
+            drawPlayheadIndicator(
+                snapshot: snapshot,
+                viewportRect: viewportRect,
+                context: context
+            )
+        }
     }
 
     private func drawDivider(y: CGFloat, in rect: CGRect, strokeColor: Color, context: GraphicsContext) {

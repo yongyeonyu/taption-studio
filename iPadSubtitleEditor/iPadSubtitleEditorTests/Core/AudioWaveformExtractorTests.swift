@@ -16,6 +16,7 @@ final class AudioWaveformExtractorTests: XCTestCase {
     func testSamplesPerPointUsesDesktopPointsPerSecondAtActualReaderSampleRate() {
         XCTAssertEqual(AudioWaveformExtractor.samplesPerPoint(sampleRate: 2_000), 20)
         XCTAssertEqual(AudioWaveformExtractor.samplesPerPoint(sampleRate: 48_000), 480)
+        XCTAssertEqual(AudioWaveformExtractor.samplesPerPoint(sampleRate: 48_000, pointsPerSecond: 48), 1_000)
     }
 
     func testAppendLinearPCMSamplesUsesFramePeaksAcrossChannels() {
@@ -44,5 +45,56 @@ final class AudioWaveformExtractorTests: XCTestCase {
         XCTAssertEqual(peaks[1], abs(Float(8_000) / Float(Int16.max)), accuracy: 0.0001)
         XCTAssertEqual(peaks[2], abs(Float(500) / Float(Int16.max)), accuracy: 0.0001)
         XCTAssertEqual(peaks[3], abs(Float(16_000) / Float(Int16.max)), accuracy: 0.0001)
+    }
+
+    func testAppendLinearPCMSamplesSkipsFramesWhenStrideIsRaised() {
+        var peaks = Array(repeating: Float(0), count: 2)
+        var sampleIndex = 0
+        let monoFrames: [Int16] = [
+            2_000,
+            12_000,
+            4_000,
+            16_000
+        ]
+
+        monoFrames.withUnsafeBufferPointer { samples in
+            AudioWaveformExtractor.appendLinearPCMSamples(
+                samples,
+                channelCount: 1,
+                into: &peaks,
+                sampleIndex: &sampleIndex,
+                samplesPerPoint: 2,
+                frameStride: 2
+            )
+        }
+
+        XCTAssertEqual(sampleIndex, 4)
+        XCTAssertEqual(peaks[0], abs(Float(2_000) / Float(Int16.max)), accuracy: 0.0001)
+        XCTAssertEqual(peaks[1], abs(Float(4_000) / Float(Int16.max)), accuracy: 0.0001)
+    }
+
+    func testCurrentExtractionPolicyUsesDeviceProfileTuning() {
+        let profile = DeviceResourceProfile(
+            idiom: .phone,
+            systemVersion: "18.0",
+            physicalMemoryBytes: 3_000_000_000,
+            processorCount: 6,
+            activeProcessorCount: 3,
+            lowPowerModeEnabled: false,
+            thermalState: .nominal,
+            performanceTier: .low,
+            preferredPreviewMaximumResolution: .zero,
+            preferredWaveformResolution: .low,
+            preferredForwardBufferDuration: 0.45,
+            deferredMetadataLoadDelayNanoseconds: 180_000_000,
+            deferredWaveformLoadDelayNanoseconds: 650_000_000,
+            waveformExtractionPointsPerSecond: 48,
+            waveformExtractionFrameStride: 4
+        )
+
+        let policy = AudioWaveformExtractor.currentExtractionPolicy(profile: profile)
+
+        XCTAssertEqual(policy.pointsPerSecond, 48)
+        XCTAssertEqual(policy.frameStride, 4)
     }
 }
