@@ -3268,7 +3268,7 @@ private struct SubtitleFrameTrackView: View {
         targetFrame: Int
     ) {
         let smoothedTargetFrame = boundaryDragFrameSmoother.filteredFrame(targetFrame)
-        let playheadFrame = FrameClockSync.clampedFrame(videoState.currentFrame, totalFrames: videoState.totalFrames)
+        let playheadFrame = FrameClockSync.clampedFrame(videoState.currentFrame, totalFrames: totalFrames)
         let source = boundaryDragOriginalSubtitles ?? subtitles
         if behavior == .pairedBoundary,
            !SubtitleBoundaryAdjustment.isAttachedBoundary(
@@ -3288,7 +3288,7 @@ private struct SubtitleFrameTrackView: View {
             behavior: behavior,
             targetFrame: smoothedTargetFrame,
             fps: videoState.normalizedFPS,
-            totalFrames: videoState.totalFrames
+            totalFrames: totalFrames
         )
         let requestedPauseSignature = boundaryDragPauseSignature(
             segmentID: segmentID,
@@ -3302,7 +3302,7 @@ private struct SubtitleFrameTrackView: View {
                 behavior: behavior,
                 requestedFrame: smoothedTargetFrame,
                 fps: videoState.normalizedFPS,
-                totalFrames: videoState.totalFrames,
+                totalFrames: totalFrames,
                 playheadFrame: playheadFrame
             )
         )
@@ -3318,7 +3318,7 @@ private struct SubtitleFrameTrackView: View {
             behavior: behavior,
             targetFrame: effectiveTargetFrame,
             fps: videoState.normalizedFPS,
-            totalFrames: videoState.totalFrames
+            totalFrames: totalFrames
         )
         let previewFrameRanges = SubtitleSegmentMergeProposal.previewFrameRangesRestoringCoveredSegment(
             proposal: proposal,
@@ -3328,7 +3328,7 @@ private struct SubtitleFrameTrackView: View {
                 edge: edge,
                 targetFrame: effectiveTargetFrame,
                 fps: videoState.normalizedFPS,
-                totalFrames: videoState.totalFrames,
+                totalFrames: totalFrames,
                 playheadFrame: playheadFrame,
                 behavior: behavior
             ),
@@ -3345,7 +3345,7 @@ private struct SubtitleFrameTrackView: View {
                 requestedFrame: effectiveTargetFrame,
                 previewFrameRanges: previewFrameRanges,
                 fps: videoState.normalizedFPS,
-                totalFrames: videoState.totalFrames,
+                totalFrames: totalFrames,
                 playheadFrame: playheadFrame
             )
         )
@@ -3360,7 +3360,7 @@ private struct SubtitleFrameTrackView: View {
         targetFrame: Int
     ) {
         let smoothedTargetFrame = boundaryDragFrameSmoother.filteredFrame(targetFrame)
-        let playheadFrame = FrameClockSync.clampedFrame(videoState.currentFrame, totalFrames: videoState.totalFrames)
+        let playheadFrame = FrameClockSync.clampedFrame(videoState.currentFrame, totalFrames: totalFrames)
         let source = boundaryDragOriginalSubtitles ?? subtitles
         if behavior == .pairedBoundary,
            !SubtitleBoundaryAdjustment.isAttachedBoundary(
@@ -3380,7 +3380,7 @@ private struct SubtitleFrameTrackView: View {
             behavior: behavior,
             targetFrame: smoothedTargetFrame,
             fps: videoState.normalizedFPS,
-            totalFrames: videoState.totalFrames
+            totalFrames: totalFrames
         )
         let requestedPauseSignature = boundaryDragPauseSignature(
             segmentID: segmentID,
@@ -3394,7 +3394,7 @@ private struct SubtitleFrameTrackView: View {
                 behavior: behavior,
                 requestedFrame: smoothedTargetFrame,
                 fps: videoState.normalizedFPS,
-                totalFrames: videoState.totalFrames,
+                totalFrames: totalFrames,
                 playheadFrame: playheadFrame
             )
         )
@@ -3409,7 +3409,7 @@ private struct SubtitleFrameTrackView: View {
             behavior: behavior,
             targetFrame: effectiveTargetFrame,
             fps: videoState.normalizedFPS,
-            totalFrames: videoState.totalFrames
+            totalFrames: totalFrames
         ) {
             onCancelSubtitleBoundaryDrag()
             activeBoundaryDragFrame = nil
@@ -3664,7 +3664,7 @@ private struct SubtitleFrameTrackView: View {
             segmentID: segmentID,
             targetStartFrame: smoothedTargetStartFrame,
             fps: videoState.normalizedFPS,
-            totalFrames: videoState.totalFrames
+            totalFrames: totalFrames
         )
         let requestedSnapFeedback = SubtitleBoundarySnapFeedback.resolveSegmentMove(
             from: source,
@@ -3690,7 +3690,7 @@ private struct SubtitleFrameTrackView: View {
                 segmentID: segmentID,
                 targetStartFrame: effectiveTargetStartFrame,
                 fps: videoState.normalizedFPS,
-                totalFrames: videoState.totalFrames
+                totalFrames: totalFrames
             )
         }
         var previewFrameRanges = movedFrameRanges
@@ -3720,7 +3720,7 @@ private struct SubtitleFrameTrackView: View {
             segmentID: segmentID,
             targetStartFrame: smoothedTargetStartFrame,
             fps: videoState.normalizedFPS,
-            totalFrames: videoState.totalFrames
+            totalFrames: totalFrames
         )
         let requestedSnapFeedback = SubtitleBoundarySnapFeedback.resolveSegmentMove(
             from: source,
@@ -3771,7 +3771,7 @@ private struct SubtitleFrameTrackView: View {
             selection: selection,
             targetStartFrame: smoothedTargetStartFrame,
             fps: videoState.normalizedFPS,
-            totalFrames: videoState.totalFrames
+            totalFrames: totalFrames
         )
         let requestedMinStartFrame = minimumStartFrame(in: requestedMovedFrameRanges)
         let requestedSnapFeedback = SubtitleBoundarySnapFeedback.resolveSelectionMove(
@@ -3798,7 +3798,7 @@ private struct SubtitleFrameTrackView: View {
                 selection: selection,
                 targetStartFrame: effectiveTargetStartFrame,
                 fps: videoState.normalizedFPS,
-                totalFrames: videoState.totalFrames
+                totalFrames: totalFrames
             )
         }
         applyBoundarySnapFeedback(
@@ -3821,7 +3821,7 @@ private struct SubtitleFrameTrackView: View {
             selection: selection,
             targetStartFrame: smoothedTargetStartFrame,
             fps: videoState.normalizedFPS,
-            totalFrames: videoState.totalFrames
+            totalFrames: totalFrames
         )
         let requestedSnapFeedback = SubtitleBoundarySnapFeedback.resolveSelectionMove(
             from: source,

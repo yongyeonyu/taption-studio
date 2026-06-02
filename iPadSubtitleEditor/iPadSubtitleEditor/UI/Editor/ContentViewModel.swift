@@ -222,6 +222,7 @@ final class ContentViewModel: ObservableObject {
     private var didForceSRTExportAdGate = false
     private var didForceSRTExportAdAction = false
     private var didForceVideoWithSubtitlesExport = false
+    private var didForceFCPXMLExport = false
     private var didForceSeekToFirstSubtitle = false
     private var voiceInputSpeechSessionStartUptime: TimeInterval?
     private var voiceInputSpeechLastMeterUpdateUptime: TimeInterval?
@@ -589,6 +590,10 @@ final class ContentViewModel: ObservableObject {
         return timelineDerivedState().overlappingSubtitleIDs
     }
 
+    private var editableTimelineTotalFrames: Int {
+        max(timelineTotalFrames, videoState.totalFrames)
+    }
+
     var canvasVideoState: VideoPresentationState {
         previewMode && selectedVideoURL == nil && selectedPhotoLibraryVideoIdentifier == nil ? .preview : videoState
     }
@@ -719,7 +724,7 @@ final class ContentViewModel: ObservableObject {
         return nil
     }
 
-    private var finalCutProjectExportVideo: FinalCutProjectExportVideo? {
+    private var fallbackFinalCutProjectExportVideo: FinalCutProjectExportVideo? {
         guard isVideoLoaded else {
             return nil
         }
@@ -749,6 +754,25 @@ final class ContentViewModel: ObservableObject {
             width: resolvedWidth,
             height: resolvedHeight,
             sourceTimecode: videoState.sourceTimecode
+        )
+    }
+
+    private func resolveFinalCutProjectExportVideo() async -> FinalCutProjectExportVideo? {
+        guard let fallbackVideo = fallbackFinalCutProjectExportVideo else {
+            return nil
+        }
+        guard let selectedVideoURL = fallbackVideo.fileURL else {
+            return fallbackVideo
+        }
+
+        return await FinalCutProjectExport.resolvedVideo(
+            fileURL: selectedVideoURL,
+            displayName: subtitleVideoExportSourceDisplayName,
+            fallbackDuration: fallbackVideo.duration,
+            fallbackFPS: fallbackVideo.fps,
+            fallbackWidth: fallbackVideo.width,
+            fallbackHeight: fallbackVideo.height,
+            fallbackSourceTimecode: fallbackVideo.sourceTimecode
         )
     }
 
@@ -2924,7 +2948,7 @@ final class ContentViewModel: ObservableObject {
         let dragContext = SubtitleBoundaryAdjustment.dragContext(
             from: subtitles,
             fps: videoState.normalizedFPS,
-            totalFrames: videoState.totalFrames
+            totalFrames: editableTimelineTotalFrames
         )
         subtitleBoundaryDragSession = SubtitleBoundaryDragSession(
             segmentID: segmentID,
@@ -2953,7 +2977,7 @@ final class ContentViewModel: ObservableObject {
         let moveContext = SubtitleBoundaryAdjustment.dragContext(
             from: subtitles,
             fps: videoState.normalizedFPS,
-            totalFrames: videoState.totalFrames
+            totalFrames: editableTimelineTotalFrames
         )
         subtitleSegmentMoveSession = SubtitleSegmentMoveSession(
             segmentID: segmentID,
@@ -3021,7 +3045,7 @@ final class ContentViewModel: ObservableObject {
         let moveContext = SubtitleBoundaryAdjustment.dragContext(
             from: subtitles,
             fps: videoState.normalizedFPS,
-            totalFrames: videoState.totalFrames
+            totalFrames: editableTimelineTotalFrames
         )
         subtitleSelectionMoveSession = SubtitleSelectionMoveSession(
             selection: selection,
@@ -3539,7 +3563,7 @@ final class ContentViewModel: ObservableObject {
         let dragContext = SubtitleBoundaryAdjustment.dragContext(
             from: source,
             fps: videoState.normalizedFPS,
-            totalFrames: videoState.totalFrames
+            totalFrames: editableTimelineTotalFrames
         )
         subtitleBoundaryDragSession = SubtitleBoundaryDragSession(
             segmentID: segmentID,
@@ -3564,7 +3588,7 @@ final class ContentViewModel: ObservableObject {
             edge: edge,
             targetFrame: targetFrame,
             fps: videoState.normalizedFPS,
-            totalFrames: videoState.totalFrames,
+            totalFrames: editableTimelineTotalFrames,
             behavior: behavior,
             context: subtitleBoundaryDragSession?.dragContext
         )
@@ -3579,7 +3603,7 @@ final class ContentViewModel: ObservableObject {
         let moveContext = SubtitleBoundaryAdjustment.dragContext(
             from: source,
             fps: videoState.normalizedFPS,
-            totalFrames: videoState.totalFrames
+            totalFrames: editableTimelineTotalFrames
         )
         subtitleSegmentMoveSession = SubtitleSegmentMoveSession(
             segmentID: segmentID,
@@ -3599,7 +3623,7 @@ final class ContentViewModel: ObservableObject {
         let moveContext = SubtitleBoundaryAdjustment.dragContext(
             from: source,
             fps: videoState.normalizedFPS,
-            totalFrames: videoState.totalFrames
+            totalFrames: editableTimelineTotalFrames
         )
         subtitleSelectionMoveSession = SubtitleSelectionMoveSession(
             selection: selection,
@@ -3619,7 +3643,7 @@ final class ContentViewModel: ObservableObject {
             segmentID: segmentID,
             targetStartFrame: targetStartFrame,
             fps: videoState.normalizedFPS,
-            totalFrames: videoState.totalFrames,
+            totalFrames: editableTimelineTotalFrames,
             context: subtitleSegmentMoveSession?.moveContext
         )
     }
@@ -3634,7 +3658,7 @@ final class ContentViewModel: ObservableObject {
             selection: selection,
             targetStartFrame: targetStartFrame,
             fps: videoState.normalizedFPS,
-            totalFrames: videoState.totalFrames,
+            totalFrames: editableTimelineTotalFrames,
             context: subtitleSelectionMoveSession?.moveContext
         )
     }
@@ -3653,7 +3677,7 @@ final class ContentViewModel: ObservableObject {
             before: subtitles,
             after: previousSubtitles,
             fps: videoState.normalizedFPS,
-            totalFrames: videoState.totalFrames,
+            totalFrames: editableTimelineTotalFrames,
             preferredSelectedSubtitleID: selectedSubtitleID
         )
         subtitles = previousSubtitles
@@ -3688,7 +3712,7 @@ final class ContentViewModel: ObservableObject {
             before: subtitles,
             after: nextSubtitles,
             fps: videoState.normalizedFPS,
-            totalFrames: videoState.totalFrames,
+            totalFrames: editableTimelineTotalFrames,
             preferredSelectedSubtitleID: selectedSubtitleID
         )
         subtitles = nextSubtitles
@@ -3786,6 +3810,20 @@ final class ContentViewModel: ObservableObject {
             return
         }
 
+        if isSubtitleVideoExportInProgress {
+            statusMessage = inProgressStatusMessage(for: subtitleVideoExportOperation)
+            logAutomation(
+                "fcpxml_export_requested",
+                fields: [
+                    "status": .string("ignored"),
+                    "video_mode": .string(videoMode.rawValue),
+                    "reason": .string("already_running"),
+                    "active_operation": .string(exportProgressOperationName(subtitleVideoExportOperation))
+                ]
+            )
+            return
+        }
+
         if videoMode.includesVideoReference, selectedVideoURL == nil, selectedPhotoLibraryVideoIdentifier != nil {
             statusMessage = AppUIStrings.fcpxmlExportPhotosUnsupportedMessage
             logAutomation(
@@ -3799,7 +3837,7 @@ final class ContentViewModel: ObservableObject {
             return
         }
 
-        guard let video = finalCutProjectExportVideo else {
+        guard let video = fallbackFinalCutProjectExportVideo else {
             statusMessage = AppUIStrings.fcpxmlExportNoVideoMessage
             logAutomation(
                 "fcpxml_export_requested",
@@ -5085,139 +5123,185 @@ final class ContentViewModel: ObservableObject {
         }
     }
 
+    private func resolvedFCPXMLExportSubtitles(
+        _ sourceSubtitles: [SubtitleSegment]? = nil,
+        fps: Double
+    ) -> [SubtitleSegment] {
+        let baseSubtitles = sourceSubtitles ?? subtitles
+        let corrected = SubtitleTimelineRows.correctingQuantizationOverlaps(
+            for: baseSubtitles,
+            fps: fps
+        )
+        return absorbingShortImportedSilenceGaps(in: corrected, fps: fps)
+    }
+
     private func prepareFCPXMLExport(
         afterSavingSRTTo srtURL: URL,
         videoMode: FinalCutProjectExportVideoMode,
         exportDirectoryURL: URL? = nil,
         subtitles: [SubtitleSegment]? = nil
     ) {
-        guard let video = finalCutProjectExportVideo else {
-            statusMessage = AppUIStrings.fcpxmlExportNoVideoMessage
-            clearPreparedFCPXMLExport(removeFile: true)
-            logAutomation(
-                "fcpxml_export_failed",
-                fields: [
-                    "status": .string("validation_failed"),
-                    "video_mode": .string(videoMode.rawValue),
-                    "reason": .string("missing_files_video")
-                ]
-            )
-            return
-        }
-
-        var didAccess = false
-        if videoMode.includesVideoReference {
-            guard let videoFileURL = video.fileURL else {
-                statusMessage = AppUIStrings.fcpxmlExportNoVideoMessage
-                clearPreparedFCPXMLExport(removeFile: true)
-                logAutomation(
-                    "fcpxml_export_failed",
-                    fields: [
-                        "status": .string("validation_failed"),
-                        "video_mode": .string(videoMode.rawValue),
-                        "reason": .string("missing_files_video_reference")
-                    ]
-                )
-                return
-            }
-
-            didAccess = videoFileURL.startAccessingSecurityScopedResource()
-            guard FileManager.default.fileExists(atPath: videoFileURL.path) else {
-                statusMessage = AppUIStrings.fcpxmlExportNoVideoMessage
-                clearPreparedFCPXMLExport(removeFile: true)
-                logAutomation(
-                    "fcpxml_export_failed",
-                    fields: [
-                        "status": .string("validation_failed"),
-                        "video_mode": .string(videoMode.rawValue),
-                        "reason": .string("missing_video_file"),
-                        "video_filename": .string(AutomationLogger.pathTail(videoFileURL))
-                    ]
-                )
-                if didAccess {
-                    videoFileURL.stopAccessingSecurityScopedResource()
-                }
-                return
-            }
-        }
-        defer {
-            if didAccess, let videoFileURL = video.fileURL {
-                videoFileURL.stopAccessingSecurityScopedResource()
-            }
-        }
-
         statusMessage = AppUIStrings.fcpxmlExportPreparingMessage
-        do {
-            let directoryURL: URL
-            if let exportDirectoryURL {
-                directoryURL = exportDirectoryURL
-            } else {
-                directoryURL = try FinalCutProjectExport.makeTemporaryExportDirectory()
-                fcpxmlExportPreparedDirectoryURL = directoryURL
-            }
+        Task { [weak self] in
+            guard let self else { return }
+            let resolvedVideo = await self.resolveFinalCutProjectExportVideo()
+            await MainActor.run {
+                guard let resolvedVideo else {
+                    self.statusMessage = AppUIStrings.fcpxmlExportNoVideoMessage
+                    self.clearPreparedFCPXMLExport(removeFile: true)
+                    self.logAutomation(
+                        "fcpxml_export_failed",
+                        fields: [
+                            "status": .string("validation_failed"),
+                            "video_mode": .string(videoMode.rawValue),
+                            "reason": .string("missing_files_video")
+                        ]
+                    )
+                    return
+                }
 
-            var exportVideo = video
-            var packagedVideoURL: URL?
-            if videoMode.includesVideoReference, let sourceVideoURL = video.fileURL {
-                let copiedVideoURL = try FinalCutProjectExport.copyVideoForRelativeExport(
-                    from: sourceVideoURL,
-                    to: directoryURL
-                )
-                packagedVideoURL = copiedVideoURL
-                exportVideo = FinalCutProjectExportVideo(
-                    fileURL: copiedVideoURL,
-                    displayName: video.displayName,
-                    duration: video.duration,
-                    fps: video.fps,
-                    width: video.width,
-                    height: video.height,
-                    sourceTimecode: video.sourceTimecode
-                )
-            }
+                do {
+                    let resolvedExportSubtitles = self.resolvedFCPXMLExportSubtitles(
+                        subtitles,
+                        fps: resolvedVideo.fps
+                    )
+                    let content = SRTExport.contents(
+                        for: resolvedExportSubtitles,
+                        speakerColorMode: .plain,
+                        styleSettings: self.subtitleStyleSettings.normalized
+                    )
+                    try content.write(to: srtURL, atomically: true, encoding: .utf8)
 
-            let outputURL = try FinalCutProjectExport.writeTemporaryXML(
-                video: exportVideo,
-                subtitles: subtitles ?? correctedSubtitlesForCurrentFPS(),
-                srtSidecarURL: srtURL,
-                outputDirectoryURL: directoryURL,
-                videoMode: videoMode,
-                mediaReferenceMode: videoMode.includesVideoReference ? .relativeToFCPXML : .absolute
-            )
-            fcpxmlExportPreparedURL = outputURL
-            fcpxmlExportPreparedExportURLs = [
-                outputURL,
-                srtURL,
-                packagedVideoURL
-            ].compactMap { $0 }
-            isFCPXMLExportPickerPresented = true
-            statusMessage = AppUIStrings.fcpxmlExportReadyMessage(outputURL.lastPathComponent)
-            logAutomation(
-                "fcpxml_export_prepared",
-                fields: [
-                    "status": .string("ok"),
-                    "video_mode": .string(videoMode.rawValue),
-                    "includes_video_reference": .bool(videoMode.includesVideoReference),
-                    "export_file_count": .int(fcpxmlExportPreparedExportURLs.count),
-                    "media_reference_mode": .string(videoMode.includesVideoReference ? "relative_to_fcpxml" : "none"),
-                    "output_filename": .string(outputURL.lastPathComponent),
-                    "video_filename": .string(packagedVideoURL.map(AutomationLogger.pathTail) ?? video.fileURL.map(AutomationLogger.pathTail) ?? video.displayName),
-                    "srt_filename": .string(AutomationLogger.pathTail(srtURL)),
-                    "fps": .double(video.fps)
-                ]
-            )
-        } catch {
-            clearPreparedFCPXMLExport(removeFile: true)
-            statusMessage = error.localizedDescription.isEmpty
-                ? AppUIStrings.fcpxmlExportFailed("Unknown error")
-                : error.localizedDescription
-            logAutomation(
-                "fcpxml_export_failed",
-                fields: [
-                    "status": .string("error"),
-                    "video_mode": .string(videoMode.rawValue),
-                    "reason": .string(error.localizedDescription)
-                ]
-            )
+                    let directoryURL: URL
+                    if let exportDirectoryURL {
+                        directoryURL = exportDirectoryURL
+                    } else {
+                        directoryURL = try FinalCutProjectExport.makeTemporaryExportDirectory()
+                        self.fcpxmlExportPreparedDirectoryURL = directoryURL
+                    }
+
+                    guard videoMode.includesVideoReference else {
+                        let outputURL = try FinalCutProjectExport.writeTemporaryXML(
+                            video: resolvedVideo,
+                            subtitles: resolvedExportSubtitles,
+                            srtSidecarURL: srtURL,
+                            outputDirectoryURL: directoryURL,
+                            videoMode: videoMode,
+                            mediaReferenceMode: .absolute
+                        )
+                        self.completePreparedFCPXMLExport(
+                            outputURL: outputURL,
+                            srtURL: srtURL,
+                            packagedVideoURL: nil,
+                            videoMode: videoMode,
+                            video: resolvedVideo
+                        )
+                        return
+                    }
+
+                    guard let sourceVideoURL = resolvedVideo.fileURL else {
+                        self.statusMessage = AppUIStrings.fcpxmlExportNoVideoMessage
+                        self.clearPreparedFCPXMLExport(removeFile: true)
+                        self.logAutomation(
+                            "fcpxml_export_failed",
+                            fields: [
+                                "status": .string("validation_failed"),
+                                "video_mode": .string(videoMode.rawValue),
+                                "reason": .string("missing_files_video_reference")
+                            ]
+                        )
+                        return
+                    }
+
+                    let didAccess = sourceVideoURL.startAccessingSecurityScopedResource()
+                    guard FileManager.default.fileExists(atPath: sourceVideoURL.path) else {
+                        self.statusMessage = AppUIStrings.fcpxmlExportNoVideoMessage
+                        self.clearPreparedFCPXMLExport(removeFile: true)
+                        self.logAutomation(
+                            "fcpxml_export_failed",
+                            fields: [
+                                "status": .string("validation_failed"),
+                                "video_mode": .string(videoMode.rawValue),
+                                "reason": .string("missing_video_file"),
+                                "video_filename": .string(AutomationLogger.pathTail(sourceVideoURL))
+                            ]
+                        )
+                        if didAccess {
+                            sourceVideoURL.stopAccessingSecurityScopedResource()
+                        }
+                        return
+                    }
+
+                    self.isSubtitleVideoExportInProgress = true
+                    self.subtitleVideoExportOperation = .fcpxmlIncludeVideo
+                    self.subtitleVideoExportProgress = 0
+
+                    self.subtitleVideoExportTask = Task { [weak self] in
+                        defer {
+                            if didAccess {
+                                sourceVideoURL.stopAccessingSecurityScopedResource()
+                            }
+                        }
+
+                        do {
+                            let progressRelay = SubtitleVideoExportProgressRelay { [weak self] progress in
+                                self?.subtitleVideoExportProgress = progress
+                            }
+                            let packagedExport = try await Task.detached(priority: .userInitiated) {
+                                let packagedVideoURL = try await FinalCutProjectExport.copyVideoForRelativeExport(
+                                    from: sourceVideoURL,
+                                    to: directoryURL,
+                                    reportProgress: { progress in
+                                        await progressRelay.report(progress * 0.94)
+                                    }
+                                )
+                                await progressRelay.report(0.97)
+                                let exportVideo = FinalCutProjectExportVideo(
+                                    fileURL: packagedVideoURL,
+                                    displayName: resolvedVideo.displayName,
+                                    duration: resolvedVideo.duration,
+                                    fps: resolvedVideo.fps,
+                                    width: resolvedVideo.width,
+                                    height: resolvedVideo.height,
+                                    sourceTimecode: resolvedVideo.sourceTimecode
+                                )
+                                let outputURL = try FinalCutProjectExport.writeTemporaryXML(
+                                    video: exportVideo,
+                                    subtitles: resolvedExportSubtitles,
+                                    srtSidecarURL: srtURL,
+                                    outputDirectoryURL: directoryURL,
+                                    videoMode: videoMode,
+                                    mediaReferenceMode: .relativeToFCPXML
+                                )
+                                await progressRelay.report(1)
+                                return (outputURL, packagedVideoURL)
+                            }.value
+
+                            await MainActor.run {
+                                guard let self else { return }
+                                self.subtitleVideoExportTask = nil
+                                self.isSubtitleVideoExportInProgress = false
+                                self.subtitleVideoExportOperation = nil
+                                self.subtitleVideoExportProgress = 0
+                                self.completePreparedFCPXMLExport(
+                                    outputURL: packagedExport.0,
+                                    srtURL: srtURL,
+                                    packagedVideoURL: packagedExport.1,
+                                    videoMode: videoMode,
+                                    video: resolvedVideo
+                                )
+                            }
+                        } catch {
+                            await MainActor.run {
+                                guard let self else { return }
+                                self.failPreparedFCPXMLExport(videoMode: videoMode, error: error)
+                            }
+                        }
+                    }
+                } catch {
+                    self.failPreparedFCPXMLExport(videoMode: videoMode, error: error)
+                }
+            }
         }
     }
 
@@ -5273,9 +5357,7 @@ final class ContentViewModel: ObservableObject {
         bypassesAdGate: Bool = false
     ) {
         if isSubtitleVideoExportInProgress {
-            statusMessage = subtitleVideoExportOperation == .videoWithSubtitles
-                ? AppUIStrings.videoWithSubtitlesExportInProgressMessage
-                : AppUIStrings.subtitleVideoExportInProgressMessage
+            statusMessage = inProgressStatusMessage(for: subtitleVideoExportOperation)
             logAutomation(
                 "subtitle_video_export_requested",
                 fields: [
@@ -5478,9 +5560,7 @@ final class ContentViewModel: ObservableObject {
 
     func requestVideoWithSubtitlesExport(styleSettings: SubtitleStyleSettings) {
         if isSubtitleVideoExportInProgress {
-            statusMessage = subtitleVideoExportOperation == .videoWithSubtitles
-                ? AppUIStrings.videoWithSubtitlesExportInProgressMessage
-                : AppUIStrings.subtitleVideoExportInProgressMessage
+            statusMessage = inProgressStatusMessage(for: subtitleVideoExportOperation)
             logAutomation(
                 "video_with_subtitles_export_requested",
                 fields: [
@@ -5734,6 +5814,82 @@ final class ContentViewModel: ObservableObject {
         fcpxmlExportPreparedExportURLs = []
     }
 
+    private func completePreparedFCPXMLExport(
+        outputURL: URL,
+        srtURL: URL,
+        packagedVideoURL: URL?,
+        videoMode: FinalCutProjectExportVideoMode,
+        video: FinalCutProjectExportVideo
+    ) {
+        fcpxmlExportPreparedURL = outputURL
+        fcpxmlExportPreparedExportURLs = [
+            outputURL,
+            srtURL,
+            packagedVideoURL
+        ].compactMap { $0 }
+        isFCPXMLExportPickerPresented = true
+        statusMessage = AppUIStrings.fcpxmlExportReadyMessage(outputURL.lastPathComponent)
+        logAutomation(
+            "fcpxml_export_prepared",
+            fields: [
+                "status": .string("ok"),
+                "video_mode": .string(videoMode.rawValue),
+                "includes_video_reference": .bool(videoMode.includesVideoReference),
+                "export_file_count": .int(fcpxmlExportPreparedExportURLs.count),
+                "media_reference_mode": .string(videoMode.includesVideoReference ? "relative_to_fcpxml" : "none"),
+                "output_filename": .string(outputURL.lastPathComponent),
+                "video_filename": .string(packagedVideoURL.map(AutomationLogger.pathTail) ?? video.fileURL.map(AutomationLogger.pathTail) ?? video.displayName),
+                "srt_filename": .string(AutomationLogger.pathTail(srtURL)),
+                "fps": .double(video.fps)
+            ]
+        )
+    }
+
+    private func failPreparedFCPXMLExport(
+        videoMode: FinalCutProjectExportVideoMode,
+        error: Error
+    ) {
+        subtitleVideoExportTask = nil
+        isSubtitleVideoExportInProgress = false
+        subtitleVideoExportOperation = nil
+        subtitleVideoExportProgress = 0
+        clearPreparedFCPXMLExport(removeFile: true)
+        if error is CancellationError {
+            statusMessage = AppUIStrings.fcpxmlExportCancelledMessage
+            logAutomation(
+                "fcpxml_export_failed",
+                fields: [
+                    "status": .string("cancelled"),
+                    "video_mode": .string(videoMode.rawValue)
+                ]
+            )
+            return
+        }
+
+        statusMessage = error.localizedDescription.isEmpty
+            ? AppUIStrings.fcpxmlExportFailed("Unknown error")
+            : AppUIStrings.fcpxmlExportFailed(error.localizedDescription)
+        logAutomation(
+            "fcpxml_export_failed",
+            fields: [
+                "status": .string("error"),
+                "video_mode": .string(videoMode.rawValue),
+                "reason": .string(error.localizedDescription)
+            ]
+        )
+    }
+
+    private func inProgressStatusMessage(for operation: SubtitleVideoExportProgressOperation?) -> String {
+        switch operation {
+        case .videoWithSubtitles:
+            return AppUIStrings.videoWithSubtitlesExportInProgressMessage
+        case .fcpxmlIncludeVideo:
+            return AppUIStrings.fcpxmlExportInProgressMessage
+        case .subtitleOnly, .none:
+            return AppUIStrings.subtitleVideoExportInProgressMessage
+        }
+    }
+
     private func finalizeRenderedVideoExport(
         outputURL: URL,
         operation: SubtitleVideoExportProgressOperation,
@@ -5861,8 +6017,8 @@ final class ContentViewModel: ObservableObject {
     }
 
     func scrubWaveform(toFrame frame: Int, finished: Bool, timelineIsExpanded: Bool = false) {
-        guard videoState.totalFrames > 0 else { return }
-        let targetFrame = FrameClockSync.clampedFrame(frame, totalFrames: videoState.totalFrames)
+        guard editableTimelineTotalFrames > 0 else { return }
+        let targetFrame = FrameClockSync.clampedFrame(frame, totalFrames: editableTimelineTotalFrames)
         guard targetFrame != videoState.currentFrame || finished else { return }
         selectedSubtitleID = nil
         previewTimelinePosition(toFrame: targetFrame)
@@ -5891,8 +6047,8 @@ final class ContentViewModel: ObservableObject {
     }
 
     func focusTimelineNavigation(atFrame frame: Int) {
-        guard videoState.totalFrames > 0 else { return }
-        let targetFrame = FrameClockSync.clampedFrame(frame, totalFrames: videoState.totalFrames)
+        guard editableTimelineTotalFrames > 0 else { return }
+        let targetFrame = FrameClockSync.clampedFrame(frame, totalFrames: editableTimelineTotalFrames)
         guard let focusedSubtitleID = SubtitleTimelineNavigationFocus.focusedSubtitleID(
             in: subtitles,
             frame: targetFrame,
@@ -5923,8 +6079,8 @@ final class ContentViewModel: ObservableObject {
     // 삭제 금지: 터치위젯 자막 스크롤에서는 선택 상태만 갱신하고 재생 프레임은 유지해
     // 플레이해드를 가운데 기준으로 고정한다.
     func focusTimelineNavigationWithSelectionOnly(atFrame frame: Int) {
-        guard videoState.totalFrames > 0 else { return }
-        let targetFrame = FrameClockSync.clampedFrame(frame, totalFrames: videoState.totalFrames)
+        guard editableTimelineTotalFrames > 0 else { return }
+        let targetFrame = FrameClockSync.clampedFrame(frame, totalFrames: editableTimelineTotalFrames)
         guard let focusedSubtitleID = SubtitleTimelineNavigationFocus.focusedSubtitleID(
             in: subtitles,
             frame: targetFrame,
@@ -5949,8 +6105,8 @@ final class ContentViewModel: ObservableObject {
         timelineIsExpanded: Bool = false,
         avoidEdgeSubtitleSelection: Bool = false
     ) {
-        guard videoState.totalFrames > 0 else { return }
-        let targetFrame = FrameClockSync.clampedFrame(frame, totalFrames: videoState.totalFrames)
+        guard editableTimelineTotalFrames > 0 else { return }
+        let targetFrame = FrameClockSync.clampedFrame(frame, totalFrames: editableTimelineTotalFrames)
         previewTimelinePosition(toFrame: targetFrame)
 
         let now = ProcessInfo.processInfo.systemUptime
@@ -6006,6 +6162,7 @@ final class ContentViewModel: ObservableObject {
         createPreloadedVoiceInputPlaceholderIfNeeded()
         requestForcedSeekToFirstSubtitleIfNeeded()
         requestForcedVideoWithSubtitlesExportIfNeeded()
+        requestForcedFCPXMLExportIfNeeded()
     }
 
     private func requestForcedSeekToFirstSubtitleIfNeeded(attempt: Int = 0) {
@@ -6140,6 +6297,67 @@ final class ContentViewModel: ObservableObject {
         }
     }
 
+    private func requestForcedFCPXMLExportIfNeeded(attempt: Int = 0) {
+        let env = ProcessInfo.processInfo.environment
+        guard let rawMode = env["AISS_FORCE_FCPXML_EXPORT"]?.lowercased(),
+              !rawMode.isEmpty,
+              !didForceFCPXMLExport else {
+            return
+        }
+
+        let videoMode: FinalCutProjectExportVideoMode
+        switch rawMode {
+        case "1", "include_video", "includevideo", "video":
+            videoMode = .includeVideo
+        case "exclude_video", "excludevideo", "subtitle_only", "subtitles_only":
+            videoMode = .excludeVideo
+        default:
+            logAutomation(
+                "fcpxml_export_forced",
+                fields: [
+                    "status": .string("unsupported"),
+                    "mode": .string(rawMode)
+                ]
+            )
+            return
+        }
+
+        let hasExportableVideo = selectedVideoURL != nil || selectedPhotoLibraryVideoIdentifier != nil
+        let hasExportableSubtitle = correctedSubtitlesForCurrentFPS().contains {
+            !$0.isGap && !$0.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        }
+        guard hasExportableVideo, hasExportableSubtitle else {
+            guard attempt < 20 else {
+                logAutomation(
+                    "fcpxml_export_forced",
+                    fields: [
+                        "status": .string("timeout"),
+                        "attempt": .int(attempt),
+                        "mode": .string(rawMode)
+                    ]
+                )
+                return
+            }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self] in
+                self?.requestForcedFCPXMLExportIfNeeded(attempt: attempt + 1)
+            }
+            return
+        }
+
+        didForceFCPXMLExport = true
+        logAutomation(
+            "fcpxml_export_forced",
+            fields: [
+                "status": .string("triggered"),
+                "attempt": .int(attempt),
+                "mode": .string(videoMode.rawValue)
+            ]
+        )
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { [weak self] in
+            self?.requestFCPXMLExport(videoMode: videoMode)
+        }
+    }
+
     private func copyForcedPreparedExportIfNeeded(sourceURL: URL, operation: SubtitleVideoExportProgressOperation) {
         guard let rawPath = ProcessInfo.processInfo.environment["AISS_FORCE_EXPORT_COPY_PATH"],
               !rawPath.isEmpty else {
@@ -6158,7 +6376,7 @@ final class ContentViewModel: ObservableObject {
                 "forced_export_copied",
                 fields: [
                     "status": .string("ok"),
-                    "operation": .string(forcedExportOperationName(operation)),
+                    "operation": .string(exportProgressOperationName(operation)),
                     "filename": .string(destinationURL.lastPathComponent)
                 ]
             )
@@ -6167,7 +6385,7 @@ final class ContentViewModel: ObservableObject {
                 "forced_export_copied",
                 fields: [
                     "status": .string("error"),
-                    "operation": .string(forcedExportOperationName(operation)),
+                    "operation": .string(exportProgressOperationName(operation)),
                     "filename": .string(destinationURL.lastPathComponent),
                     "reason": .string(error.localizedDescription)
                 ]
@@ -6175,12 +6393,16 @@ final class ContentViewModel: ObservableObject {
         }
     }
 
-    private func forcedExportOperationName(_ operation: SubtitleVideoExportProgressOperation) -> String {
+    private func exportProgressOperationName(_ operation: SubtitleVideoExportProgressOperation?) -> String {
         switch operation {
         case .subtitleOnly:
             return "subtitle_only"
         case .videoWithSubtitles:
             return "video_with_subtitles"
+        case .fcpxmlIncludeVideo:
+            return "fcpxml_include_video"
+        case .none:
+            return "unknown"
         }
     }
 
@@ -6196,23 +6418,23 @@ final class ContentViewModel: ObservableObject {
     }
 
     func jumpToFrame(_ frame: Int) {
-        let targetFrame = FrameClockSync.clampedFrame(frame, totalFrames: videoState.totalFrames)
+        let targetFrame = FrameClockSync.clampedFrame(frame, totalFrames: editableTimelineTotalFrames)
         seek(toFrame: targetFrame, exact: true)
         statusMessage = AppUIStrings.videoFrameJumpedMessage(targetFrame)
         logAutomation("video_frame_jump", fields: ["target_frame": .int(targetFrame)])
     }
 
     func previewFrameJump(to frame: Int) {
-        guard videoState.totalFrames > 0 else { return }
-        let targetFrame = FrameClockSync.clampedFrame(frame, totalFrames: videoState.totalFrames)
+        guard editableTimelineTotalFrames > 0 else { return }
+        let targetFrame = FrameClockSync.clampedFrame(frame, totalFrames: editableTimelineTotalFrames)
         guard targetFrame != videoState.currentFrame else { return }
         seek(toFrame: targetFrame, exact: false, clearsSelection: false)
         logAutomation("video_frame_jump_previewed", fields: ["target_frame": .int(targetFrame)])
     }
 
     func rollbackPreviewedFrameJump(to frame: Int) {
-        guard videoState.totalFrames > 0 else { return }
-        let restoreFrame = FrameClockSync.clampedFrame(frame, totalFrames: videoState.totalFrames)
+        guard editableTimelineTotalFrames > 0 else { return }
+        let restoreFrame = FrameClockSync.clampedFrame(frame, totalFrames: editableTimelineTotalFrames)
         guard restoreFrame != videoState.currentFrame else { return }
         seek(toFrame: restoreFrame, exact: true, clearsSelection: false)
         logAutomation("video_frame_jump_cancelled", fields: ["restored_frame": .int(restoreFrame)])
@@ -6267,7 +6489,10 @@ final class ContentViewModel: ObservableObject {
         let fps = videoState.normalizedFPS
         let boundaries = subtitles.map { FrameClockSync.frame(for: $0.start, fps: fps) }.sorted()
         let frameThreshold = videoState.currentFrame + max(1, Int((fps * 0.15).rounded()))
-        let fallback = FrameClockSync.clampedFrame(videoState.currentFrame + Int((fps * 5).rounded()), totalFrames: videoState.totalFrames)
+        let fallback = FrameClockSync.clampedFrame(
+            videoState.currentFrame + Int((fps * 5).rounded()),
+            totalFrames: editableTimelineTotalFrames
+        )
         let targetFrame = boundaries.first(where: { $0 > frameThreshold }) ?? fallback
         seek(toFrame: targetFrame)
         logAutomation("video_jump_next_boundary", fields: ["target_frame": .int(targetFrame)])
@@ -7208,7 +7433,7 @@ final class ContentViewModel: ObservableObject {
         if clearsSelection {
             selectedSubtitleID = nil
         }
-        let targetState = TimelinePlayerSync.synchronizedState(
+        let targetState = TimelinePlayerSync.synchronizedTimelineState(
             from: videoState,
             targetFrame: frame
         )
@@ -7217,7 +7442,8 @@ final class ContentViewModel: ObservableObject {
         let tolerance = PlaybackSeekPolicy.tolerance(exact: exact, fps: videoState.fps)
         playbackController.seek(to: cmTime, tolerance: tolerance, cancelsPendingSeeks: true)
         setPlaybackActive(playbackController.isPlaying)
-        syncPlaybackState(currentTime: targetTime)
+        _ = syncPlaybackActiveSubtitleIfNeeded(currentFrame: targetState.currentFrame)
+        videoState = targetState
     }
 
     private func syncTimelineNavigationSelection(targetFrame: Int, allowEdgeFallback: Bool = true) {
@@ -7230,7 +7456,7 @@ final class ContentViewModel: ObservableObject {
     }
 
     private func previewTimelinePosition(toFrame frame: Int) {
-        let targetState = TimelinePlayerSync.synchronizedState(
+        let targetState = TimelinePlayerSync.synchronizedTimelineState(
             from: videoState,
             targetFrame: frame
         )
@@ -7669,17 +7895,17 @@ final class ContentViewModel: ObservableObject {
         let endFrame = FrameClockSync.frame(for: segment.end, fps: fps, mode: .ceil)
         let startText = VoiceInputBoundaryDraftState.positionText(
             frame: startFrame,
-            totalFrames: videoState.totalFrames,
+            totalFrames: editableTimelineTotalFrames,
             fps: fps
         )
         let endText = VoiceInputBoundaryDraftState.positionText(
             frame: endFrame,
-            totalFrames: videoState.totalFrames,
+            totalFrames: editableTimelineTotalFrames,
             fps: fps
         )
         let durationDraft = VoiceInputBoundaryDraftState(
             currentFrame: endFrame,
-            totalFrames: videoState.totalFrames,
+            totalFrames: editableTimelineTotalFrames,
             fps: fps,
             startFrame: startFrame
         )

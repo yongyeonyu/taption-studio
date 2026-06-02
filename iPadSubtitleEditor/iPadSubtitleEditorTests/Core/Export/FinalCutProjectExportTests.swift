@@ -2,6 +2,18 @@ import Foundation
 import Testing
 @testable import iPadSubtitleEditor
 
+private actor ProgressRecorder {
+    private var values: [Double] = []
+
+    func append(_ value: Double) {
+        values.append(value)
+    }
+
+    func snapshot() -> [Double] {
+        values
+    }
+}
+
 struct FinalCutProjectExportTests {
     @Test func defaultFilenameUsesVideoStemAndFCPXMLExtension() {
         let filename = FinalCutProjectExport.defaultFilename(
@@ -43,6 +55,7 @@ struct FinalCutProjectExportTests {
         )
 
         #expect(xml.contains(#"<fcpxml version="1.10">"#))
+        #expect(xml.contains(#"<format id="r1" name="FFVideoFormat1080p2997" frameDuration="1001/30000s" width="1920" height="1080"/>"#))
         #expect(xml.contains(#"<media-rep kind="original-media" src="file:///Users/example/Movie%20&amp;%20Trailer.mov"/>"#))
         #expect(xml.contains(#"SRT sidecar: file:///Users/example/Movie%20&amp;%20Trailer.srt"#))
         #expect(xml.contains(#"frameDuration="1001/30000s""#))
@@ -93,10 +106,73 @@ struct FinalCutProjectExportTests {
         )
 
         #expect(sourceTimecode.startFrame == 2_448_522)
+        #expect(xml.contains(#"<format id="r1" name="FFVideoFormat720p2997" frameDuration="1001/30000s" width="720" height="720"/>"#))
         #expect(xml.contains(#"<asset id="r2" name="DJI_20260217224203_0075_D.MP4" uid="DJI_20260217224203_0075_D.MP4" start="408495087/5000s""#))
         #expect(xml.contains(#"<asset-clip ref="r2" name="DJI_20260217224203_0075_D.MP4" offset="0s" start="408495087/5000s" duration=""#))
         #expect(xml.contains(#" tcFormat="DF">"#))
         #expect(xml.contains(#"<caption lane="1" offset="211211/15000s""#))
+    }
+
+    @Test func uhdVideoUsesExplicit3840x2160FormatNameForFinalCutImport() throws {
+        let video = FinalCutProjectExportVideo(
+            fileURL: URL(fileURLWithPath: "/tmp/taycan.mp4"),
+            duration: 5,
+            fps: 59.94,
+            width: 3840,
+            height: 2160
+        )
+
+        let xml = try FinalCutProjectExport.makeXML(
+            video: video,
+            subtitles: [SubtitleSegment(index: 1, start: 0, end: 1, text: "Caption")],
+            srtSidecarURL: URL(fileURLWithPath: "/tmp/taycan.srt")
+        )
+
+        #expect(xml.contains(#"<format id="r1" name="FFVideoFormat3840x2160p5994" frameDuration="1001/60000s" width="3840" height="2160"/>"#))
+    }
+
+    @Test func overlappingCaptionsAreDistributedAcrossMultipleLanes() throws {
+        let video = FinalCutProjectExportVideo(
+            fileURL: URL(fileURLWithPath: "/tmp/movie.mov"),
+            duration: 8,
+            fps: 30,
+            width: 1920,
+            height: 1080
+        )
+
+        let xml = try FinalCutProjectExport.makeXML(
+            video: video,
+            subtitles: [
+                SubtitleSegment(index: 1, start: 1, end: 3, text: "First"),
+                SubtitleSegment(index: 2, start: 2, end: 4, text: "Second"),
+                SubtitleSegment(index: 3, start: 4, end: 5, text: "Third")
+            ],
+            srtSidecarURL: URL(fileURLWithPath: "/tmp/movie.srt")
+        )
+
+        #expect(xml.contains(#"<caption lane="1" offset="1s" duration="2s" role="Taption Subtitles?captionFormat=ITT.en">"#))
+        #expect(xml.contains(#"<caption lane="2" offset="2s" duration="2s" role="Taption Subtitles?captionFormat=ITT.en">"#))
+        #expect(xml.contains(#"<caption lane="1" offset="4s" duration="1s" role="Taption Subtitles?captionFormat=ITT.en">"#))
+    }
+
+    @Test func includeVideoXMLUsesActualAssetDurationWhenCaptionsRunLongerThanVideo() throws {
+        let video = FinalCutProjectExportVideo(
+            fileURL: URL(fileURLWithPath: "/tmp/movie.mov"),
+            duration: 2,
+            fps: 30,
+            width: 1920,
+            height: 1080
+        )
+
+        let xml = try FinalCutProjectExport.makeXML(
+            video: video,
+            subtitles: [SubtitleSegment(index: 1, start: 0, end: 3.5, text: "Long tail")],
+            srtSidecarURL: URL(fileURLWithPath: "/tmp/movie.srt")
+        )
+
+        #expect(xml.contains(#"<asset id="r2" name="movie.mov" uid="file:///tmp/movie.mov" start="0s" duration="2s" hasVideo="1" hasAudio="1" format="r1">"#))
+        #expect(xml.contains(#"<sequence duration="7/2s" format="r1""#))
+        #expect(xml.contains(#"<asset-clip ref="r2" name="movie.mov" offset="0s" start="0s" duration="2s">"#))
     }
 
     @Test func excludeVideoXMLOmitsMediaReferenceAndPlacesCaptionsInGap() throws {
@@ -188,5 +264,70 @@ struct FinalCutProjectExportTests {
                 srtSidecarURL: URL(fileURLWithPath: "/tmp/movie.srt")
             )
         }
+    }
+
+    @Test func copyVideoForRelativeExportReportsProgressAndPreservesBytes() async throws {
+        let fileManager = FileManager.default
+        let sourceDirectoryURL = fileManager.temporaryDirectory
+            .appendingPathComponent("FinalCutProjectExportTests-\(UUID().uuidString)", isDirectory: true)
+        let outputDirectoryURL = fileManager.temporaryDirectory
+            .appendingPathComponent("FinalCutProjectExportCopy-\(UUID().uuidString)", isDirectory: true)
+        try fileManager.createDirectory(at: sourceDirectoryURL, withIntermediateDirectories: true)
+        try fileManager.createDirectory(at: outputDirectoryURL, withIntermediateDirectories: true)
+        defer {
+            try? fileManager.removeItem(at: sourceDirectoryURL)
+            try? fileManager.removeItem(at: outputDirectoryURL)
+        }
+
+        let sourceURL = sourceDirectoryURL.appendingPathComponent("clip.mp4")
+        let sourceData = Data((0..<(1_600_000)).map { UInt8($0 % 251) })
+        try sourceData.write(to: sourceURL)
+
+        let recorder = ProgressRecorder()
+        let copiedURL = try await FinalCutProjectExport.copyVideoForRelativeExport(
+            from: sourceURL,
+            to: outputDirectoryURL,
+            reportProgress: { progress in
+                await recorder.append(progress)
+            }
+        )
+
+        let recordedProgress = await recorder.snapshot()
+        #expect(copiedURL == outputDirectoryURL.appendingPathComponent("clip.mp4"))
+        #expect(try Data(contentsOf: copiedURL) == sourceData)
+        #expect(recordedProgress.first == 0)
+        #expect(recordedProgress.last == 1)
+        #expect(recordedProgress.contains(where: { $0 > 0 && $0 < 1 }))
+    }
+
+    @Test func resolvedVideoPrefersLoadedSourceMetadataOverFallbackValues() async throws {
+        let url = URL(fileURLWithPath: "/tmp/source.mov")
+        let sourceTimecode = try #require(VideoSourceTimecode.parse("01:00:00;00", fps: 59.94))
+
+        let resolved = await FinalCutProjectExport.resolvedVideo(
+            fileURL: url,
+            displayName: "Source.mov",
+            fallbackDuration: 10,
+            fallbackFPS: 30,
+            fallbackWidth: 1920,
+            fallbackHeight: 1080,
+            metadataLoader: { _ in
+                VideoFileMetadata(
+                    duration: 465.848717,
+                    fps: 59.94,
+                    resolution: CGSize(width: 3840, height: 2160),
+                    details: .empty,
+                    sourceTimecode: sourceTimecode
+                )
+            }
+        )
+
+        #expect(resolved.fileURL == url)
+        #expect(resolved.displayName == "Source.mov")
+        #expect(resolved.duration == 465.848717)
+        #expect(resolved.fps == FrameClockSync.normalizeFPS(59.94))
+        #expect(resolved.width == 3840)
+        #expect(resolved.height == 2160)
+        #expect(resolved.sourceTimecode == sourceTimecode)
     }
 }

@@ -3,6 +3,7 @@ import SwiftUI
 enum SubtitleVideoExportProgressOperation: Equatable, Sendable {
     case subtitleOnly
     case videoWithSubtitles
+    case fcpxmlIncludeVideo
 }
 
 struct SubtitleVideoExportProgressPopupView: View {
@@ -48,14 +49,16 @@ struct SubtitleVideoExportProgressPopupView: View {
                     }
                 }
 
-                HStack(spacing: 8) {
-                    Text(uiText(AppUIStrings.subtitleVideoExportProgressFormatTitle))
-                        .font(.system(size: 12, weight: .bold))
-                        .foregroundStyle(chromeStyle.primaryText)
+                if showsFormatRow {
+                    HStack(spacing: 8) {
+                        Text(uiText(AppUIStrings.subtitleVideoExportProgressFormatTitle))
+                            .font(.system(size: 12, weight: .bold))
+                            .foregroundStyle(chromeStyle.primaryText)
 
-                    Text(formatTitle)
-                        .font(.system(size: 12, weight: .bold, design: .monospaced))
-                        .foregroundStyle(chromeStyle.accentPrimaryStroke)
+                        Text(formatTitle)
+                            .font(.system(size: 12, weight: .bold, design: .monospaced))
+                            .foregroundStyle(chromeStyle.accentPrimaryStroke)
+                    }
                 }
             }
             .padding(18)
@@ -83,6 +86,8 @@ struct SubtitleVideoExportProgressPopupView: View {
             return uiText(AppUIStrings.subtitleVideoExportProgressTitle)
         case .videoWithSubtitles:
             return uiText(AppUIStrings.videoWithSubtitlesExportProgressTitle)
+        case .fcpxmlIncludeVideo:
+            return uiText(AppUIStrings.fcpxmlExportProgressTitle)
         }
     }
 
@@ -92,7 +97,13 @@ struct SubtitleVideoExportProgressPopupView: View {
             return uiText(AppUIStrings.subtitleVideoExportProgressDetail)
         case .videoWithSubtitles:
             return uiText(AppUIStrings.videoWithSubtitlesExportProgressDetail)
+        case .fcpxmlIncludeVideo:
+            return uiText(AppUIStrings.fcpxmlExportProgressDetail)
         }
+    }
+
+    private var showsFormatRow: Bool {
+        operation != .fcpxmlIncludeVideo
     }
 
     private var clampedProgress: Double {

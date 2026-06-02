@@ -2168,6 +2168,49 @@ struct ContentViewModelTests {
         #expect(FileManager.default.fileExists(atPath: videoURL.path) == true)
     }
 
+    @Test func premiumFCPXMLIncludeVideoReportsInProgressStateBeforePickerPresentation() async throws {
+        let directory = FileManager.default.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString, isDirectory: true)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+
+        let videoURL = directory.appendingPathComponent("Clip Large.mov")
+        try Data(repeating: 0x5A, count: 96_000_000).write(to: videoURL)
+
+        let model = ContentViewModel(previewMode: true, monetizationState: .removeAdsActive)
+        model.selectedVideoURL = videoURL
+        model.subtitles = [SubtitleSegment(index: 1, start: 0, end: 1, text: "Hello")]
+
+        model.requestFCPXMLExport()
+
+        var observedInProgressState = false
+        for _ in 0..<120 {
+            if model.isSubtitleVideoExportInProgress,
+               model.subtitleVideoExportOperation == .fcpxmlIncludeVideo,
+               model.subtitleVideoExportProgress > 0,
+               model.isFCPXMLExportPickerPresented == false {
+                observedInProgressState = true
+                break
+            }
+            try? await Task.sleep(nanoseconds: 10_000_000)
+        }
+
+        #expect(observedInProgressState)
+
+        for _ in 0..<240 where model.isFCPXMLExportPickerPresented == false {
+            try? await Task.sleep(nanoseconds: 10_000_000)
+        }
+
+        let preparedURL = try #require(model.fcpxmlExportPreparedURL)
+        let exportURLs = model.fcpxmlExportPreparedExportURLs
+        #expect(model.isSubtitleVideoExportInProgress == false)
+        #expect(model.subtitleVideoExportOperation == nil)
+        #expect(model.subtitleVideoExportProgress == 0)
+        #expect(model.isFCPXMLExportPickerPresented == true)
+        #expect(preparedURL.pathExtension == "fcpxml")
+        #expect(exportURLs.count == 3)
+    }
+
     @Test func premiumFCPXMLExportExcludeVideoPreparesSubtitleOnlyProjectAutomatically() throws {
         let directory = FileManager.default.temporaryDirectory
             .appendingPathComponent(UUID().uuidString, isDirectory: true)
@@ -3227,6 +3270,57 @@ struct ContentViewModelTests {
         #expect(model.timelineDurationFrameTime == 6.0)
         #expect(model.timelineSubtitles == [longSubtitle])
         #expect(model.editorSubtitles == [longSubtitle])
+    }
+
+    @Test func subtitleBoundaryDragCanExtendPastVideoEndWhenSubtitleTailIsLonger() {
+        let model = ContentViewModel(previewMode: false)
+        let longSubtitle = SubtitleSegment(index: 1, start: 0.0, end: 6.0, text: "Long tail")
+        model.videoState = VideoPresentationState(
+            currentTime: 0,
+            duration: 4,
+            currentFrame: 0,
+            totalFrames: 120,
+            fps: 30,
+            resolution: .zero,
+            sourceName: "sample.mp4"
+        )
+        model.subtitles = [longSubtitle]
+
+        model.beginSubtitleBoundaryDrag(
+            segmentID: longSubtitle.id,
+            edge: .end,
+            behavior: .singleEdge
+        )
+        model.updateSubtitleBoundaryDrag(
+            segmentID: longSubtitle.id,
+            edge: .end,
+            behavior: .singleEdge,
+            targetFrame: 170
+        )
+
+        let adjusted = try! #require(model.subtitles.first)
+        #expect(FrameClockSync.segmentFrameRange(for: adjusted, fps: 30).upperBound == 170)
+    }
+
+    @Test func previewFrameJumpPastVideoEndKeepsLastVideoFrameWhilePlayheadContinues() {
+        let model = ContentViewModel(previewMode: false)
+        model.videoState = VideoPresentationState(
+            currentTime: 0,
+            duration: 4,
+            currentFrame: 0,
+            totalFrames: 120,
+            fps: 30,
+            resolution: .zero,
+            sourceName: "sample.mp4"
+        )
+        model.subtitles = [
+            SubtitleSegment(index: 1, start: 0.0, end: 6.0, text: "Long tail")
+        ]
+
+        model.previewFrameJump(to: 150)
+
+        #expect(model.videoState.currentFrame == 150)
+        #expect(model.videoState.currentTime == 4)
     }
 
     @Test func overlappingSubtitleIDsExposeInvalidTimingRowsForEditorHighlight() {

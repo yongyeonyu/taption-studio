@@ -9,7 +9,7 @@ struct FinalCutProjectExportVideo: Equatable, Sendable {
     let height: Int
     let sourceTimecode: VideoSourceTimecode?
 
-    init(
+    nonisolated init(
         fileURL: URL,
         displayName: String? = nil,
         duration: TimeInterval,
@@ -28,7 +28,7 @@ struct FinalCutProjectExportVideo: Equatable, Sendable {
         self.sourceTimecode = sourceTimecode
     }
 
-    init(
+    nonisolated init(
         displayName: String,
         duration: TimeInterval,
         fps: Double,
@@ -81,6 +81,37 @@ enum FinalCutProjectExportError: LocalizedError, Equatable {
 enum FinalCutProjectExport {
     nonisolated static let fileExtension = "fcpxml"
 
+    nonisolated static func resolvedVideo(
+        fileURL: URL,
+        displayName: String? = nil,
+        fallbackDuration: TimeInterval,
+        fallbackFPS: Double,
+        fallbackWidth: Int,
+        fallbackHeight: Int,
+        fallbackSourceTimecode: VideoSourceTimecode? = nil,
+        metadataLoader: @escaping @Sendable (URL) async -> VideoFileMetadata = { url in
+            await VideoFileMetadata.load(from: url)
+        }
+    ) async -> FinalCutProjectExportVideo {
+        let metadata = await metadataLoader(fileURL)
+        let fallbackResolution = CGSize(width: fallbackWidth, height: fallbackHeight)
+        let resolvedDuration = metadata.duration > 0 ? metadata.duration : fallbackDuration
+        let resolvedFPS = metadata.fps > 0 ? metadata.fps : fallbackFPS
+        let resolvedResolution = metadata.resolution == .zero ? fallbackResolution : metadata.resolution
+        let resolvedWidth = max(Int(resolvedResolution.width.rounded()), 2)
+        let resolvedHeight = max(Int(resolvedResolution.height.rounded()), 2)
+
+        return FinalCutProjectExportVideo(
+            fileURL: fileURL,
+            displayName: displayName,
+            duration: resolvedDuration,
+            fps: resolvedFPS,
+            width: resolvedWidth,
+            height: resolvedHeight,
+            sourceTimecode: metadata.sourceTimecode ?? fallbackSourceTimecode
+        )
+    }
+
     nonisolated static func defaultFilename(videoURL: URL?, srtURL: URL?) -> String {
         let candidates = [
             videoURL?.deletingPathExtension().lastPathComponent,
@@ -130,11 +161,15 @@ enum FinalCutProjectExport {
         }
 
         let timebase = FinalCutProjectTimebase(fps: video.fps)
-        let maxSubtitleFrame = renderableSubtitles
-            .map { FrameClockSync.frame(for: $0.end, fps: video.fps, mode: .ceil) }
-            .max() ?? 0
+        let captionPlacements = captionPlacements(
+            for: renderableSubtitles,
+            fps: video.fps
+        )
+        let maxSubtitleFrame = captionPlacements.map(\.endFrame).max() ?? 0
         let videoDurationFrames = FrameClockSync.frame(for: video.duration, fps: video.fps, mode: .ceil)
-        let sequenceDurationFrames = max(1, videoDurationFrames, maxSubtitleFrame)
+        let assetDurationFrames = max(1, videoDurationFrames)
+        let sequenceDurationFrames = max(assetDurationFrames, maxSubtitleFrame)
+        let assetDuration = timebase.timeString(frame: assetDurationFrames)
         let sequenceDuration = timebase.timeString(frame: sequenceDurationFrames)
         let frameDuration = timebase.frameDurationString
         let sourceStart = video.sourceTimecode.map { timebase.timeString(frame: $0.startFrame) } ?? "0s"
@@ -151,7 +186,7 @@ enum FinalCutProjectExport {
             #"<!DOCTYPE fcpxml>"#,
             #"<fcpxml version="1.10">"#,
             #"  <resources>"#,
-            #"    <format id="r1" name="FFVideoFormat\(video.height)p\(Int(video.fps.rounded()))" frameDuration="\#(frameDuration)" width="\#(video.width)" height="\#(video.height)"/>"#
+            #"    <format id="r1" name="\#(fcpxmlFormatName(for: video))" frameDuration="\#(frameDuration)" width="\#(video.width)" height="\#(video.height)"/>"#
         ]
 
         if let fileURL = video.fileURL, videoMode.includesVideoReference {
@@ -160,7 +195,7 @@ enum FinalCutProjectExport {
                 mode: mediaReferenceMode
             )
             lines.append(contentsOf: [
-                #"    <asset id="r2" name="\#(xmlAttribute(video.displayName))" uid="\#(xmlAttribute(mediaReference))" start="\#(sourceStart)" duration="\#(sequenceDuration)" hasVideo="1" hasAudio="1" format="r1">"#,
+                #"    <asset id="r2" name="\#(xmlAttribute(video.displayName))" uid="\#(xmlAttribute(mediaReference))" start="\#(sourceStart)" duration="\#(assetDuration)" hasVideo="1" hasAudio="1" format="r1">"#,
                 #"      <media-rep kind="original-media" src="\#(xmlAttribute(mediaReference))"/>"#,
                 #"    </asset>"#
             ])
@@ -178,7 +213,7 @@ enum FinalCutProjectExport {
 
         if videoMode.includesVideoReference {
             lines.append(
-                #"            <asset-clip ref="r2" name="\#(xmlAttribute(video.displayName))" offset="0s" start="\#(sourceStart)" duration="\#(sequenceDuration)"\#(sourceTimecodeAttribute)>"#
+                #"            <asset-clip ref="r2" name="\#(xmlAttribute(video.displayName))" offset="0s" start="\#(sourceStart)" duration="\#(assetDuration)"\#(sourceTimecodeAttribute)>"#
             )
         } else {
             lines.append(
@@ -186,17 +221,12 @@ enum FinalCutProjectExport {
             )
         }
 
-        for subtitle in renderableSubtitles {
-            let startFrame = FrameClockSync.frame(for: subtitle.start, fps: video.fps, mode: .floor)
-            let endFrame = max(
-                startFrame + 1,
-                FrameClockSync.frame(for: subtitle.end, fps: video.fps, mode: .ceil)
+        for placement in captionPlacements {
+            lines.append(
+                #"            <caption lane="\#(placement.lane)" offset="\#(timebase.timeString(frame: placement.startFrame))" duration="\#(timebase.timeString(frame: placement.endFrame - placement.startFrame))" role="Taption Subtitles?captionFormat=ITT.en">"#
             )
             lines.append(
-                #"            <caption lane="1" offset="\#(timebase.timeString(frame: startFrame))" duration="\#(timebase.timeString(frame: endFrame - startFrame))" role="Taption Subtitles?captionFormat=ITT.en">"#
-            )
-            lines.append(
-                #"              <text placement="bottom">\#(xmlText(subtitle.text))</text>"#
+                #"              <text placement="bottom">\#(xmlText(placement.subtitle.text))</text>"#
             )
             lines.append(#"            </caption>"#)
         }
@@ -262,16 +292,49 @@ enum FinalCutProjectExport {
     nonisolated static func copyVideoForRelativeExport(
         from sourceURL: URL,
         to directoryURL: URL,
-        fileManager: FileManager = .default
-    ) throws -> URL {
+        fileManager: FileManager = .default,
+        reportProgress: @escaping @Sendable (Double) async -> Void = { _ in }
+    ) async throws -> URL {
         let outputURL = directoryURL.appendingPathComponent(sourceURL.lastPathComponent)
         do {
             if fileManager.fileExists(atPath: outputURL.path) {
                 try fileManager.removeItem(at: outputURL)
             }
-            try fileManager.copyItem(at: sourceURL, to: outputURL)
+
+            let totalBytes = (try fileManager.attributesOfItem(atPath: sourceURL.path)[.size] as? NSNumber)?.int64Value ?? 0
+            fileManager.createFile(atPath: outputURL.path, contents: nil)
+
+            let readHandle = try FileHandle(forReadingFrom: sourceURL)
+            let writeHandle = try FileHandle(forWritingTo: outputURL)
+            defer {
+                try? readHandle.close()
+                try? writeHandle.close()
+            }
+
+            let chunkSize = 1_048_576
+            var copiedBytes: Int64 = 0
+            await reportProgress(0)
+
+            while true {
+                try Task.checkCancellation()
+                guard let chunk = try readHandle.read(upToCount: chunkSize), !chunk.isEmpty else {
+                    break
+                }
+                try writeHandle.write(contentsOf: chunk)
+                copiedBytes += Int64(chunk.count)
+                if totalBytes > 0 {
+                    await reportProgress(min(max(Double(copiedBytes) / Double(totalBytes), 0), 1))
+                }
+                await Task.yield()
+            }
+
+            await reportProgress(1)
             return outputURL
+        } catch is CancellationError {
+            try? fileManager.removeItem(at: outputURL)
+            throw CancellationError()
         } catch {
+            try? fileManager.removeItem(at: outputURL)
             throw FinalCutProjectExportError.writeFailed(error.localizedDescription)
         }
     }
@@ -343,6 +406,69 @@ enum FinalCutProjectExport {
         return filename.addingPercentEncoding(withAllowedCharacters: allowed) ?? filename
     }
 
+    private nonisolated static func fcpxmlFormatName(for video: FinalCutProjectExportVideo) -> String {
+        let rateToken = fcpxmlFrameRateToken(video.fps)
+        switch (video.width, video.height) {
+        case (3840, 2160):
+            return "FFVideoFormat3840x2160p\(rateToken)"
+        default:
+            return "FFVideoFormat\(video.height)p\(rateToken)"
+        }
+    }
+
+    private nonisolated static func fcpxmlFrameRateToken(_ fps: Double) -> String {
+        let normalizedFPS = FrameClockSync.normalizeFPS(fps)
+        switch normalizedFPS {
+        case ..<24:
+            return "2398"
+        case 24..<(24.5):
+            return "24"
+        case 24.5..<27:
+            return "25"
+        case 27..<(30):
+            return "2997"
+        case 30..<(40):
+            return "30"
+        case 40..<(55):
+            return "50"
+        case 55..<(60):
+            return "5994"
+        default:
+            return "60"
+        }
+    }
+
+    private nonisolated static func captionPlacements(
+        for subtitles: [SubtitleSegment],
+        fps: Double
+    ) -> [CaptionPlacement] {
+        let normalizedFPS = FrameClockSync.normalizeFPS(fps)
+        var activeLaneEndFrames: [Int] = []
+
+        return subtitles.map { subtitle in
+            let startFrame = FrameClockSync.frame(for: subtitle.start, fps: normalizedFPS, mode: .floor)
+            let endFrame = max(
+                startFrame + 1,
+                FrameClockSync.frame(for: subtitle.end, fps: normalizedFPS, mode: .ceil)
+            )
+            var laneIndex = 0
+            while laneIndex < activeLaneEndFrames.count, startFrame < activeLaneEndFrames[laneIndex] {
+                laneIndex += 1
+            }
+            if laneIndex == activeLaneEndFrames.count {
+                activeLaneEndFrames.append(endFrame)
+            } else {
+                activeLaneEndFrames[laneIndex] = endFrame
+            }
+            return CaptionPlacement(
+                subtitle: subtitle,
+                lane: laneIndex + 1,
+                startFrame: startFrame,
+                endFrame: endFrame
+            )
+        }
+    }
+
     private nonisolated static func scalarSafeForXML(_ character: Character) -> Bool {
         character.unicodeScalars.allSatisfy { scalar in
             scalar.value == 0x09
@@ -351,6 +477,13 @@ enum FinalCutProjectExport {
                 || scalar.value >= 0x20
         }
     }
+}
+
+private struct CaptionPlacement {
+    let subtitle: SubtitleSegment
+    let lane: Int
+    let startFrame: Int
+    let endFrame: Int
 }
 
 private struct FinalCutProjectTimebase {

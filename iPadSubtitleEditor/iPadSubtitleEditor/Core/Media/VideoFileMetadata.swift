@@ -79,6 +79,61 @@ struct VideoSourceTimecode: Equatable, Sendable {
             format: format
         )
     }
+
+    static func fromTimecodeTrackFrameNumber(
+        _ rawStartFrame: Int32,
+        timecodeNominalFPS: Int,
+        videoFPS: Double,
+        isDropFrame: Bool
+    ) -> VideoSourceTimecode? {
+        guard timecodeNominalFPS > 0 else { return nil }
+        guard let timecodeString = timecodeString(
+            fromRawStartFrame: rawStartFrame,
+            nominalFPS: timecodeNominalFPS,
+            isDropFrame: isDropFrame
+        ) else {
+            return nil
+        }
+        return parse(timecodeString, fps: videoFPS)
+    }
+
+    private static func timecodeString(
+        fromRawStartFrame rawStartFrame: Int32,
+        nominalFPS: Int,
+        isDropFrame: Bool
+    ) -> String? {
+        let clampedFrame = max(Int(rawStartFrame), 0)
+        let frameCount: Int
+        if isDropFrame {
+            let dropFrames = max(1, Int((Double(nominalFPS) * 0.0666666667).rounded()))
+            let framesPerHour = nominalFPS * 60 * 60
+            let framesPer24Hours = framesPerHour * 24
+            let framesPer10Minutes = (nominalFPS * 60 * 10) - (dropFrames * 9)
+            let framesPerMinute = (nominalFPS * 60) - dropFrames
+
+            guard framesPer10Minutes > 0, framesPerMinute > 0, framesPer24Hours > 0 else {
+                return nil
+            }
+
+            let rawFrameNumber = clampedFrame % framesPer24Hours
+            let tenMinuteChunks = rawFrameNumber / framesPer10Minutes
+            let framesIntoChunk = rawFrameNumber % framesPer10Minutes
+            var frameNumber = rawFrameNumber + (dropFrames * 9 * tenMinuteChunks)
+            if framesIntoChunk > dropFrames {
+                frameNumber += dropFrames * ((framesIntoChunk - dropFrames) / framesPerMinute)
+            }
+            frameCount = frameNumber
+        } else {
+            frameCount = clampedFrame
+        }
+
+        let hours = frameCount / (nominalFPS * 3600)
+        let minutes = (frameCount / (nominalFPS * 60)) % 60
+        let seconds = (frameCount / nominalFPS) % 60
+        let frames = frameCount % nominalFPS
+        let separator = isDropFrame ? ";" : ":"
+        return String(format: "%02d:%02d:%02d%@%02d", hours, minutes, seconds, separator, frames)
+    }
 }
 
 struct VideoFileMetadata: Equatable {
@@ -108,6 +163,7 @@ struct VideoFileMetadata: Equatable {
         let commonMetadata = (try? await asset.load(.commonMetadata)) ?? []
         let availableMetadataFormats = (try? await asset.load(.availableMetadataFormats)) ?? []
         let assetMetadata = commonMetadata + availableMetadataFormats.flatMap { asset.metadata(forFormat: $0) }
+        let assetTracks = (try? await asset.load(.tracks)) ?? []
         let videoTracks = (try? await asset.loadTracks(withMediaType: .video)) ?? []
         let audioTracks = (try? await asset.loadTracks(withMediaType: .audio)) ?? []
         let details = await loadDetails(
@@ -134,13 +190,24 @@ struct VideoFileMetadata: Equatable {
         let transformedSize = naturalSize.applying(preferredTransform)
         let width = abs(transformedSize.width)
         let height = abs(transformedSize.height)
+        let metadataSourceTimecode = sourceTimecode(from: assetMetadata, fps: fps)
+        let trackSourceTimecode: VideoSourceTimecode?
+        if metadataSourceTimecode == nil {
+            trackSourceTimecode = await sourceTimecode(
+                fromTimecodeTracks: assetTracks,
+                in: asset,
+                videoFPS: fps
+            )
+        } else {
+            trackSourceTimecode = nil
+        }
 
         return VideoFileMetadata(
             duration: duration,
             fps: fps,
             resolution: CGSize(width: width, height: height),
             details: details,
-            sourceTimecode: sourceTimecode(from: assetMetadata, fps: fps)
+            sourceTimecode: metadataSourceTimecode ?? trackSourceTimecode
         )
     }
 
@@ -379,6 +446,90 @@ struct VideoFileMetadata: Equatable {
             return parsed
         }
         return nil
+    }
+
+    private static func sourceTimecode(
+        fromTimecodeTracks assetTracks: [AVAssetTrack],
+        in asset: AVAsset,
+        videoFPS: Double
+    ) async -> VideoSourceTimecode? {
+        guard let timecodeTrack = assetTracks.first(where: { $0.mediaType.rawValue == "tmcd" }) else {
+            return nil
+        }
+        let descriptions = (try? await timecodeTrack.load(.formatDescriptions)) ?? []
+        guard let description = descriptions.first else {
+            return nil
+        }
+
+        let timecodeNominalFPS = Int(CMTimeCodeFormatDescriptionGetFrameQuanta(description))
+        guard timecodeNominalFPS > 0,
+              let rawStartFrame = readTimecodeTrackStartFrame(in: asset, track: timecodeTrack) else {
+            return nil
+        }
+
+        let timecodeFlags = CMTimeCodeFormatDescriptionGetTimeCodeFlags(description)
+        let isDropFrame = (timecodeFlags & UInt32(kCMTimeCodeFlag_DropFrame)) != 0
+        return VideoSourceTimecode.fromTimecodeTrackFrameNumber(
+            rawStartFrame,
+            timecodeNominalFPS: timecodeNominalFPS,
+            videoFPS: videoFPS,
+            isDropFrame: isDropFrame
+        )
+    }
+
+    private static func readTimecodeTrackStartFrame(
+        in asset: AVAsset,
+        track: AVAssetTrack
+    ) -> Int32? {
+        guard let reader = try? AVAssetReader(asset: asset) else {
+            return nil
+        }
+
+        let output = AVAssetReaderTrackOutput(track: track, outputSettings: nil)
+        guard reader.canAdd(output) else {
+            return nil
+        }
+        reader.add(output)
+
+        guard reader.startReading() else {
+            return nil
+        }
+
+        while let sampleBuffer = output.copyNextSampleBuffer() {
+            guard let blockBuffer = CMSampleBufferGetDataBuffer(sampleBuffer),
+                  let startFrame = timecodeFrameNumber(from: blockBuffer) else {
+                continue
+            }
+            reader.cancelReading()
+            return startFrame
+        }
+
+        return nil
+    }
+
+    private static func timecodeFrameNumber(from blockBuffer: CMBlockBuffer) -> Int32? {
+        var totalLength = 0
+        var dataPointer: UnsafeMutablePointer<Int8>?
+        let status = CMBlockBufferGetDataPointer(
+            blockBuffer,
+            atOffset: 0,
+            lengthAtOffsetOut: nil,
+            totalLengthOut: &totalLength,
+            dataPointerOut: &dataPointer
+        )
+        guard status == kCMBlockBufferNoErr,
+              totalLength >= 4,
+              let dataPointer else {
+            return nil
+        }
+
+        let bytes = dataPointer.withMemoryRebound(to: UInt8.self, capacity: 4) { pointer in
+            [pointer[0], pointer[1], pointer[2], pointer[3]]
+        }
+        let rawValue = bytes.reduce(UInt32(0)) { partialResult, byte in
+            (partialResult << 8) | UInt32(byte)
+        }
+        return Int32(bitPattern: rawValue)
     }
 
     private static func stringValue(forExtensionKey key: CFString, in extensions: NSDictionary?) -> String? {

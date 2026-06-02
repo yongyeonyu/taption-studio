@@ -128,6 +128,43 @@ final class WaveformLowResolutionCacheTests: XCTestCase {
         XCTAssertEqual(optimized, baseline)
     }
 
+    func testOptimizedColumnsMatchLegacyOptimizedColumnsWithSpeechRanges() {
+        let peaks = (0..<24_000).map { index in
+            Float((sin(Double(index) / 8.0) + 1.0) * 0.5)
+        }
+        let cache = WaveformLowResolutionCache.build(
+            peaks: peaks,
+            duration: 120,
+            fps: 29.97,
+            sourceID: "speech-benchmark.mov",
+            maxLevels: 8
+        )
+        let speechRanges = stride(from: 0.0, to: 120.0, by: 1.35).map { start in
+            WaveformSpeechRange(start: start, end: min(120, start + 0.62))
+        }
+
+        let legacyOptimized = withWaveformColumnMode("optimized_legacy") {
+            cache.columns(
+                width: 1_366,
+                visibleStart: 17.8,
+                visibleEnd: 41.3,
+                maxHeight: 14,
+                speechRanges: speechRanges
+            )
+        }
+        let optimized = withWaveformColumnMode("optimized") {
+            cache.columns(
+                width: 1_366,
+                visibleStart: 17.8,
+                visibleEnd: 41.3,
+                maxHeight: 14,
+                speechRanges: speechRanges
+            )
+        }
+
+        XCTAssertEqual(optimized, legacyOptimized)
+    }
+
     func testWaveformColumnBenchmarkReportsBaselineAndOptimizedTiming() {
         var peaks: [Float] = []
         peaks.reserveCapacity(180_000)
@@ -172,6 +209,58 @@ final class WaveformLowResolutionCacheTests: XCTestCase {
 
         print("BENCHMARK waveform_columns baseline_ms=\(formatted(baselineMS)) optimized_ms=\(formatted(optimizedMS)) iterations=\(iterations) width=\(width)")
         XCTAssertGreaterThan(baselineMS, 0)
+        XCTAssertGreaterThan(optimizedMS, 0)
+    }
+
+    func testWaveformColumnBenchmarkReportsLegacyAndOptimizedTiming() {
+        var peaks: [Float] = []
+        peaks.reserveCapacity(180_000)
+        for index in 0..<180_000 {
+            let sine = sin(Double(index) / 6.0)
+            let cosine = cos(Double(index) / 17.0)
+            peaks.append(Float((sine + cosine + 2.0) * 0.25))
+        }
+        let cache = WaveformLowResolutionCache.build(
+            peaks: peaks,
+            duration: 1_800,
+            fps: 29.97,
+            sourceID: "long-optimized-benchmark.mov",
+            maxLevels: 8
+        )
+        let speechRanges = stride(from: 0.0, to: 1_800.0, by: 1.2).map { start in
+            WaveformSpeechRange(start: start, end: min(1_800, start + 0.48))
+        }
+        let width = 2_048
+        let iterations = 120
+        let legacyMS = benchmarkMilliseconds {
+            _ = withWaveformColumnMode("optimized_legacy") {
+                for offset in 0..<iterations {
+                    _ = cache.columns(
+                        width: width,
+                        visibleStart: Double(offset) * 0.25,
+                        visibleEnd: Double(offset) * 0.25 + 10,
+                        maxHeight: 14,
+                        speechRanges: speechRanges
+                    )
+                }
+            }
+        }
+        let optimizedMS = benchmarkMilliseconds {
+            _ = withWaveformColumnMode("optimized") {
+                for offset in 0..<iterations {
+                    _ = cache.columns(
+                        width: width,
+                        visibleStart: Double(offset) * 0.25,
+                        visibleEnd: Double(offset) * 0.25 + 10,
+                        maxHeight: 14,
+                        speechRanges: speechRanges
+                    )
+                }
+            }
+        }
+
+        print("BENCHMARK waveform_columns_optimized legacy_ms=\(formatted(legacyMS)) optimized_ms=\(formatted(optimizedMS)) iterations=\(iterations) width=\(width) speech_ranges=\(speechRanges.count)")
+        XCTAssertGreaterThan(legacyMS, 0)
         XCTAssertGreaterThan(optimizedMS, 0)
     }
 

@@ -3,6 +3,7 @@ import Foundation
 enum TimelineRenderPerformanceTuning {
     enum WaveformColumnMode: String {
         case baseline
+        case optimizedLegacy = "optimized_legacy"
         case optimized
     }
 

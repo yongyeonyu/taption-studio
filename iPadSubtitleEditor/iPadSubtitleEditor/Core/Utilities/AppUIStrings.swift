@@ -411,6 +411,9 @@ enum AppUIStrings {
     static let fcpxmlExportExcludeVideoMenuTitle = "Exclude Video"
     static let fcpxmlExportSRTSaveMessage = "Saving Final Cut Pro SRT sidecar automatically."
     static let fcpxmlExportPreparingMessage = "Preparing Final Cut Pro project."
+    static let fcpxmlExportProgressTitle = "Packaging Final Cut Pro Export"
+    static let fcpxmlExportProgressDetail = "Please wait. The save sheet opens automatically when the export package is ready."
+    static let fcpxmlExportInProgressMessage = "Final Cut Pro export already in progress."
     static let fcpxmlExportPremiumRequiredMessage = "Premium is required for FCPXML export."
     static let fcpxmlExportNoVideoMessage = "Open a Files video before exporting FCPXML."
     static let fcpxmlExportPhotosUnsupportedMessage = "FCPXML export needs a Files video so Final Cut Pro can access the media path."
@@ -1095,6 +1098,9 @@ enum AppUIStrings {
         fcpxmlExportExcludeVideoMenuTitle,
         fcpxmlExportSRTSaveMessage,
         fcpxmlExportPreparingMessage,
+        fcpxmlExportProgressTitle,
+        fcpxmlExportProgressDetail,
+        fcpxmlExportInProgressMessage,
         fcpxmlExportPremiumRequiredMessage,
         fcpxmlExportNoVideoMessage,
         fcpxmlExportPhotosUnsupportedMessage,
@@ -1568,6 +1574,9 @@ enum AppUIStrings {
         fcpxmlExportExcludeVideoMenuTitle,
         fcpxmlExportSRTSaveMessage,
         fcpxmlExportPreparingMessage,
+        fcpxmlExportProgressTitle,
+        fcpxmlExportProgressDetail,
+        fcpxmlExportInProgressMessage,
         fcpxmlExportPremiumRequiredMessage,
         fcpxmlExportNoVideoMessage,
         fcpxmlExportPhotosUnsupportedMessage,

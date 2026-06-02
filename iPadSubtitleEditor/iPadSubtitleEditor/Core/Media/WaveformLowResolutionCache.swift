@@ -148,6 +148,15 @@ struct WaveformLowResolutionCache: Equatable, Sendable {
                 speechRanges: speechRanges
             )
         }
+        if TimelineRenderPerformanceTuning.waveformColumnMode == .optimizedLegacy {
+            return optimizedLegacyColumns(
+                width: width,
+                visibleStart: visibleStart,
+                visibleEnd: visibleEnd,
+                maxHeight: maxHeight,
+                speechRanges: speechRanges
+            )
+        }
         return optimizedColumns(
             width: width,
             visibleStart: visibleStart,
@@ -195,7 +204,7 @@ struct WaveformLowResolutionCache: Equatable, Sendable {
         return columns
     }
 
-    private func optimizedColumns(
+    private func optimizedLegacyColumns(
         width: Int,
         visibleStart: TimeInterval,
         visibleEnd: TimeInterval?,
@@ -243,6 +252,83 @@ struct WaveformLowResolutionCache: Equatable, Sendable {
             )
         }
         return columns
+    }
+
+    private func optimizedColumns(
+        width: Int,
+        visibleStart: TimeInterval,
+        visibleEnd: TimeInterval?,
+        maxHeight: Int,
+        speechRanges: [WaveformSpeechRange]
+    ) -> [WaveformCacheColumn] {
+        let safeWidth = max(0, width)
+        let duration = descriptor.duration
+        guard safeWidth > 0, duration > 0 else {
+            return []
+        }
+        let start = max(0, min(duration, visibleStart))
+        let end = max(start, min(duration, visibleEnd ?? duration))
+        let visibleDuration = max(0.001, end - start)
+        guard let level = level(forVisibleDuration: visibleDuration, pixelWidth: safeWidth),
+              !level.peaks.isEmpty else {
+            return []
+        }
+
+        let peaks = level.peaks
+        let peakCount = peaks.count
+        let safeMaxHeight = Float(max(1, maxHeight))
+        let peakBase = Double(peakCount) * start / duration
+        let peakStep = Double(peakCount) * visibleDuration / duration / Double(max(1, safeWidth))
+
+        if speechRanges.isEmpty {
+            return Array(unsafeUninitializedCapacity: safeWidth) { buffer, initializedCount in
+                var peakPosition = peakBase
+                for columnIndex in 0..<safeWidth {
+                    let peakIndex = min(peakCount - 1, max(0, Int(peakPosition)))
+                    let peak = peaks[peakIndex]
+                    buffer[columnIndex] = WaveformCacheColumn(
+                        peak: peak,
+                        height: max(1, Int(peak * safeMaxHeight)),
+                        isSpeech: false
+                    )
+                    peakPosition += peakStep
+                }
+                initializedCount = safeWidth
+            }
+        }
+
+        let ranges = speechRanges.sorted { lhs, rhs in
+            if lhs.start == rhs.start {
+                return lhs.end < rhs.end
+            }
+            return lhs.start < rhs.start
+        }
+        let timeStep = visibleDuration / Double(max(1, safeWidth))
+
+        return Array(unsafeUninitializedCapacity: safeWidth) { buffer, initializedCount in
+            var peakPosition = peakBase
+            var time = start
+            var speechIndex = 0
+
+            for columnIndex in 0..<safeWidth {
+                while speechIndex < ranges.count, time >= ranges[speechIndex].end {
+                    speechIndex += 1
+                }
+
+                let peakIndex = min(peakCount - 1, max(0, Int(peakPosition)))
+                let peak = peaks[peakIndex]
+                let isSpeech = speechIndex < ranges.count && ranges[speechIndex].contains(time)
+                buffer[columnIndex] = WaveformCacheColumn(
+                    peak: peak,
+                    height: max(1, Int(peak * safeMaxHeight)),
+                    isSpeech: isSpeech
+                )
+
+                peakPosition += peakStep
+                time += timeStep
+            }
+            initializedCount = safeWidth
+        }
     }
 
     private func clampedPeakIndex(time: TimeInterval, levelPeakCount: Int) -> Int {

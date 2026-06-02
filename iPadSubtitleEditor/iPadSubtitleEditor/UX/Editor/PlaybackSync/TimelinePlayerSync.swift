@@ -68,7 +68,13 @@ enum TimelinePlayerSync {
         )
         var nextState = state
         nextState.currentTime = position.currentTime
-        nextState.currentFrame = position.currentFrame
+        nextState.currentFrame = preservedExtendedFrameIfNeeded(
+            currentFrame: state.currentFrame,
+            mediaFrame: position.currentFrame,
+            currentTime: currentTime,
+            duration: position.duration,
+            fps: position.fps
+        )
         nextState.totalFrames = position.totalFrames
         nextState.fps = position.fps
         return nextState
@@ -92,6 +98,25 @@ enum TimelinePlayerSync {
         return nextState
     }
 
+    static func synchronizedTimelineState(
+        from state: VideoPresentationState,
+        targetFrame: Int
+    ) -> VideoPresentationState {
+        let normalizedFPS = FrameClockSync.normalizeFPS(state.fps)
+        let resolvedTotalFrames = resolvedTotalFrames(
+            duration: state.duration,
+            totalFrames: state.totalFrames,
+            fps: normalizedFPS
+        )
+        let clampedMediaFrame = FrameClockSync.clampedFrame(targetFrame, totalFrames: resolvedTotalFrames)
+        var nextState = state
+        nextState.currentTime = FrameClockSync.time(for: clampedMediaFrame, fps: normalizedFPS)
+        nextState.currentFrame = max(0, targetFrame)
+        nextState.totalFrames = resolvedTotalFrames
+        nextState.fps = normalizedFPS
+        return nextState
+    }
+
     static func accessibilityValue(for state: VideoPresentationState) -> String {
         let position = position(
             currentFrame: state.currentFrame,
@@ -107,5 +132,22 @@ enum TimelinePlayerSync {
             return totalFrames
         }
         return FrameClockSync.frameCount(duration: duration, fps: fps)
+    }
+
+    private static func preservedExtendedFrameIfNeeded(
+        currentFrame: Int,
+        mediaFrame: Int,
+        currentTime: TimeInterval,
+        duration: TimeInterval,
+        fps: Double
+    ) -> Int {
+        let normalizedCurrentFrame = max(0, currentFrame)
+        let normalizedMediaFrame = max(0, mediaFrame)
+        let endTolerance = max(0.000001, 1.0 / max(fps, 1))
+        let isAtMediaEnd = currentTime >= max(0, duration - endTolerance)
+        guard normalizedCurrentFrame > normalizedMediaFrame, isAtMediaEnd else {
+            return normalizedMediaFrame
+        }
+        return normalizedCurrentFrame
     }
 }
