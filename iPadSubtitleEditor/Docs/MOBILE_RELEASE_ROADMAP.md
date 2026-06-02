@@ -17,6 +17,44 @@
 - STT/자동자막: v1 편집기 안정화 후 Apple Speech 기반으로 별도 단계에서 붙인다.
 - 글로벌 수익화: 무료 버전은 광고 수익, 유료 버전은 광고 제거와 고급 기능으로 수익화한다.
 
+### 1.1 First Release Cutline
+
+- 첫 릴리즈 기본 방침은 `compile은 유지하되 release surface에서는 숨긴다`이다.
+- 즉, 아직 완성도/정책/검증이 덜 된 기능은 코드 삭제보다 `ProductManager gating`으로 노출만 막는다.
+- 결정 근거 회의록:
+  - `Reports/Planning/2026-06-03-roadmap-meeting.md`의 `Addendum B. First Release Cutline And Gating Architecture`
+- 첫 릴리즈 포함 기본안:
+  - 기본 자막 편집
+  - split / merge / timing edit
+  - 기본 speaker assignment
+  - plain SRT save/export
+  - `1080p subtitle-only video export`
+- 첫 릴리즈 제외 기본안:
+  - `Luma Tools`
+  - speaker sticker / preset customization
+  - custom font import
+- 첫 릴리즈 보류 기능:
+  - `Speech Recognition`
+  - `Voice Input`
+  - `Live VAD`
+  - `Script mode`
+  - `FCPXML Export`
+  - `video + subtitles export`
+- 보류 기능은 베타/내부 검증용으로는 유지할 수 있지만, release build에서 visible/enabled 상태는 `ProductManager`가 결정한다.
+- `internal build`는 관리자용 테스트 하네스 빌드로 취급한다.
+  - 대표님이 `내부 빌드 해줘`라고 요청하면 `release surface`가 아니라 `admin/test harness surface`가 포함된 빌드를 의미한다.
+  - 이 surface는 `release build`에는 포함하지 않는다.
+  - 진입점은 `internal build`에서만 보이는 `Settings > Internal` 추가 메뉴를 기본안으로 둔다.
+  - 1차 `Settings > Internal` 항목 기본안:
+    - `Product Surface`
+      - `Release Mode`
+      - `Beta Mode`
+    - `Access Mode`
+      - `Free`
+      - `Paid`
+    - `Reset`
+      - `Reset to Channel Defaults`
+
 ## 2. 핵심 사용자 흐름
 1. Home에서 `Open File`을 누른다.
 2. 파일 탐색기는 `.srt`와 영상 파일만 보여준다.
@@ -49,6 +87,85 @@
 - `Monetization`: 광고 노출 상태, 광고 제거 권한, StoreKit, AdMob 어댑터.
 - iPhone 재배치 기준: subtitle editor, video player, waveform, subtitle segment track, bottom menu, keyboard edit bar를 독립 widget spec으로 계산하고, 각 spec의 frame만 바꿔 화면별 위치와 크기를 재조립한다.
 
+### 4.1 Release Gating Layers
+
+- `ProductManager`
+  - 역할: 기능이 현재 빌드/채널에서 `출시 가능한지`를 판단한다.
+  - 관리 대상:
+    - `release1`, `release2`, `beta_internal`, `prototype` 같은 릴리즈 단계
+    - first-release cutline에서 숨겨야 하는 기능
+    - Help/App Store copy에 노출 가능한 기능 목록
+  - 예:
+    - `Luma Tools`는 compile 상태로 유지하되 `release1`에서는 hidden
+    - custom font import는 내부 테스트 가능하지만 `release1`에서는 hidden
+
+- `MonetizationManager`
+  - 역할: 무료 / add-on / 광고 제거 / 구매 복원 / entitlement를 관리한다.
+  - 관리 대상:
+    - `hasAnyPaidEntitlement`
+    - add-on별 unlock 상태
+    - ads off 정책
+  - 비목표:
+    - 아직 릴리즈하면 안 되는 기능의 beta gating은 담당하지 않는다.
+
+- `FeatureAccessResolver`
+  - 역할: 최종적으로 특정 기능이 지금 `visible`, `enabled`, `upsell 대상`인지 결정한다.
+  - 입력:
+    - `ProductManager`
+    - `MonetizationManager`
+    - `DeviceResourceManager`
+    - 필요 시 permission / loaded-media prerequisites
+  - 출력 예:
+    - `hidden`: release cutline에서 숨김
+    - `disabled`: 보이지만 현재 device/resource/path에서 사용 불가
+    - `upsell`: 보이지만 add-on 구매 필요
+    - `enabled`: 지금 사용 가능
+
+- 기본 판단 원칙:
+  - `ProductManager`가 먼저 컷라인을 결정한다.
+  - 그 다음 `MonetizationManager`가 무료/유료를 결정한다.
+  - 마지막으로 `FeatureAccessResolver`가 기기/파일/권한 조건을 합쳐 UI 동작을 결정한다.
+
+- 기본 식:
+  - `isFeatureVisible = ProductManager.isReleased(feature, channel)`
+  - `isFeatureEnabled = ProductManager.isReleased(feature, channel) && DeviceSupportManager.supports(feature) && prerequisitesSatisfied`
+  - `isFeatureUnlocked = MonetizationManager.isUnlocked(feature)`
+  - `finalAccess = FeatureAccessResolver.resolve(feature)`
+
+### 4.2 Boundary Rules For Long-Term Maintenance
+
+- 결정 근거 회의록:
+  - `Reports/Planning/2026-06-03-roadmap-meeting.md`의 `16. Product / Payment / Monetization / Feature Access architecture`
+
+- `ProductManager`는 release phase와 visible surface만 안다.
+  - 결제 상품 id, StoreKit transaction, 광고 SDK 세부 구현을 직접 알면 안 된다.
+- `MonetizationManager`는 purchase/restore/entitlement만 안다.
+  - 어떤 기능이 이번 릴리즈에서 숨겨져야 하는지 직접 결정하면 안 된다.
+- `PaymentManager`는 billing transport만 안다.
+  - 상품 조회, 구매, 복원, transaction listening까지만 담당하고 UI gating 결정을 가지면 안 된다.
+- `FeatureAccessResolver`만 최종 access state를 조합한다.
+  - UI 레이어가 `ProductManager`와 `MonetizationManager`를 각각 직접 조합하는 패턴을 퍼뜨리지 않는다.
+- internal testing surface:
+  - 별도 helper app보다 `same app + internal-only admin/debug surface`를 우선한다.
+  - 이 surface는 `release build`에서는 컴파일 제외 또는 진입점 제거 상태여야 한다.
+  - 진입점 형태는 `Settings` 내부의 `Internal` 추가 메뉴를 기본값으로 하고, hidden diagnostics entry는 예비 fallback으로만 둔다.
+  - 1차 테스트 조합:
+    - `Release + Free`
+    - `Release + Paid`
+    - `Beta + Free`
+    - `Beta + Paid`
+- dependency direction은 한 방향으로 유지한다.
+  - `PaymentManager -> MonetizationManager -> FeatureAccessResolver <- ProductManager`
+  - UI는 가능하면 `FeatureAccessResolver`만 읽고, 세부 manager에 직접 의존하지 않는다.
+- forbidden coupling:
+  - premium popup이 release-hidden 기능을 직접 해제하려고 하면 안 된다.
+  - Help/App Store copy가 개별 feature flag를 임의로 복제하면 안 된다.
+  - device support fallback이 monetization이나 phase 정책을 덮어쓰면 안 된다.
+- migration 원칙:
+  - 새 기능이 들어오면 먼저 `phase`, `entitlement`, `device/prerequisite`를 각각 등록한다.
+  - 그 다음 `FeatureAccessResolver`에만 조합 규칙을 추가한다.
+  - phase가 올라가도 기존 manager의 책임은 늘리지 않는다.
+
 ## 5. 기술 선택
 - UI: SwiftUI를 기본으로 하되, 고성능 2D 타임라인이 필요하면 Canvas 또는 가벼운 UIKit 브리지를 제한적으로 사용한다.
 - Subtitle segment track: 긴 파일에서는 화면 주변 visible window만 hit/edit 뷰로 유지하고, segment chrome은 Canvas 2D 레이어로 그려 데스크탑의 단일 2D timeline owner 원칙에 맞춘다.
@@ -62,15 +179,232 @@
 - VAD: `Docs/VAD_LICENSE_REVIEW.md` 기준으로 BSD 계열 standalone WebRTC-family VAD를 우선 후보로 둔다. full WebRTC stack 대신 최소 C subset vendoring과 `LICENSE`/`PATENTS` notice 보존을 기본 전제로 한다.
 
 ## 6. 수익화 전략
-- Free: SRT 편집, 영상 열기, 기본 저장/공유를 제공하고 광고를 노출한다.
-- Paid: `Remove Ads`를 첫 유료 상품으로 둔다.
-- Paid 확장: MOV export, subtitle style presets, batch export, advanced waveform tools, Apple Speech auto-caption beta를 단계적으로 유료 가치로 검토한다. Apple Speech auto-caption beta는 `Remove Ads`와 분리된 separate Pro feature로 취급한다.
+- 기본 방향: `Remove Ads = 모든 유료 기능 해금` 구조를 버리고, `기능별 add-on` 중심으로 전환한다.
+- Free: 기본 자막 편집, plain SRT 저장, `1080p subtitle video export`, 기본 speaker assignment를 제공한다.
+- Add-on: 기능 unlock은 기능별 add-on으로 분리한다. 초기 후보는 `FCPXML Export`, `Luma Tools`, `VLLO Tools`, `STT Pack`, `Export Pack`이다.
+- 광고 정책: 어떤 add-on이든 하나라도 active entitlement가 있으면 광고를 제거한다. 즉 `hasAnyPaidEntitlement => ads off`를 기본 원칙으로 둔다.
+- `Remove Ads` 상품: 새 구조에서는 핵심 상품으로 밀지 않는다. 유지 시에도 legacy/low-price ad-removal 상품으로만 취급하고, 기능 unlock source of truth로 쓰지 않는다.
+- `custom font import`는 `Export Pack` 또는 동급의 paid add-on에 포함하는 것을 기본안으로 둔다.
 - v1 광고 위치: Home/Editor 전역 상단 1줄 persistent banner, Help/Export 완료 화면 banner, SRT export 전 1회 interstitial 또는 rewarded ad.
 - Editor 광고 원칙: 편집 중 영상 재생, 세그먼트 드래그, Pencil 제스처에는 광고를 끼워 넣지 않는다.
 - 개인정보 원칙: 출시 전까지 테스트 광고 ID만 사용하고, 실제 광고 SDK 도입 시 App Privacy, ATT, SKAdNetwork를 함께 갱신한다.
 - ATT 원칙: v1은 `Docs/ATT_DECISION.md` 기준으로 ATT를 요청하지 않고 non-personalized/contextual 광고를 우선한다. IDFA 또는 Apple-defined tracking이 필요해지는 경우에만 별도 승인 배치로 재검토한다.
-- 구매 원칙: 앱 안 기능 해제는 StoreKit In-App Purchase를 사용한다.
-- 가격 원칙: 첫 출시 전 경쟁 앱 가격을 조사하고, `Remove Ads`는 낮은 진입 가격, 고급 기능은 별도 Pro로 분리한다.
+- 구매 원칙: 앱 안 기능 해제는 StoreKit In-App Purchase를 사용한다. 내부 구현은 `product -> entitlement -> feature` 3단 매핑을 기본으로 둔다.
+- 가격 원칙: 첫 출시 전 경쟁 앱 가격을 조사하고, add-on은 기능 가치 기준으로 나누며, 사용자가 add-on 하나를 사면 광고를 더 보지 않게 한다.
+
+### 6.1 무료 / Add-on 기능표
+
+| 구분 | 기능 | 정책 | 메모 |
+| --- | --- | --- | --- |
+| Free | 기본 자막 편집, split/merge, 수동 timing edit, 기본 preview | Free | 핵심 제품 가치 |
+| Free | plain SRT save/export | Free | 기본 산출물 |
+| Free | `1080p subtitle video export` | Free | `1920`까지 free 유지 |
+| Free | 기본 speaker assignment | Free | 화자 배정 자체는 무료 |
+| Add-on | `FCPXML Export` | Paid | Final Cut Pro workflow |
+| Add-on | `Luma Tools` | Paid | subtitle inject, project export/inject |
+| Add-on | `VLLO Tools` | Paid | subtitle inject, project export/inject |
+| Add-on | `STT Pack` | Paid | Apple STT, legacy fallback, VAD, speech filtering, script mode |
+| Add-on | `Export Pack` | Paid | 4K subtitle video, video plus subtitles, custom font import |
+| Add-on | speaker customization | Paid | prefix, avatar, speaker-color-tag save |
+| Global policy | ads | Off when any add-on is active | `hasAnyPaidEntitlement => ads off` |
+
+### 6.1.1 First Release Default Gating
+
+- 결정 근거 회의록:
+  - `Reports/Planning/2026-06-03-roadmap-meeting.md`의 `15. First release cutline`
+
+- 아래 기능은 코드/실험/내부 proof가 있더라도 첫 릴리즈 기본안에서는 `ProductManager hidden`으로 시작한다.
+  - `Luma Tools`
+  - speaker sticker / preset customization
+  - custom font import
+- 아래 기능은 첫 릴리즈 포함 여부를 검증 뒤에 다시 판단하되, 기본값은 `disabled or hidden until approved`로 둔다.
+  - `FCPXML Export`
+  - `Speech Recognition`
+  - `Voice Input`
+  - `Live VAD`
+  - `Script mode`
+  - `video + subtitles export`
+- 원칙:
+  - monetization은 `팔 것인지`를 결정한다.
+  - product gating은 `이번 릴리즈에 보여줄지`를 결정한다.
+  - 두 판단을 섞지 않는다.
+
+### 6.2 Add-on 출시 순서
+
+1. `FCPXML Export`
+2. `Luma Tools`
+3. `VLLO Tools`
+4. `STT Pack`
+5. `Export Pack`
+
+### 6.3 커스텀 폰트 정책
+
+- 사용자는 `.ttf` / `.otf` 파일을 import할 수 있게 한다.
+- import된 폰트는 앱 sandbox 내부 storage에 저장하고, 앱 런타임에서만 등록해 사용한다.
+- system-wide font install이나 다른 앱과의 font 공유를 제품 목표로 두지 않는다.
+- 기술 방향은 `CTFontManagerRegisterFontsForURL(..., .process, ...)` 같은 process-scope registration을 기본으로 둔다.
+- 각 폰트의 사용 가능 여부는 기술 문제가 아니라 라이선스도 함께 검토해야 한다.
+
+### 6.4 출력 과금 정책
+
+- `subtitle-only video export`:
+  - Free: `FHD 1080p`까지 허용한다.
+  - Free: 기존 rewarded export gate는 유지할 수 있지만, watermark를 기본 정책으로 강제하지 않는다.
+  - Paid `Export Pack`: `UHD 4K`와 광고 제거를 제공한다.
+- `video + subtitles export`:
+  - Free: `FHD 1080p`까지만 허용한다.
+  - Free: 기본 출력에는 `Taption` watermark를 포함한다.
+  - Free: 사용자는 `30-second rewarded ad`를 보고 `이번 1회 출력만 watermark 제거`를 사용할 수 있다.
+  - Reward cooldown: watermark-free reward export는 `1 hour cooldown`을 기본 정책으로 둔다.
+  - Paid `Export Pack`: watermark 없음, 광고 없음, UHD 포함.
+- Rewarded ad policy:
+  - rewarded ad는 `output upgrade`에만 제한적으로 사용한다.
+  - ad failure/no-fill/offline 상황에서는 export 전체를 막지 않는다.
+  - fail-safe 기본안은 `광고 보상 실패 시 watermark 있는 무료 출력으로 폴백`이다.
+
+### 6.5 시간제 광고 체험 정책
+
+- `전 기능 add-on을 1시간에 광고 1번으로 체험`하는 모델은 기본 정책으로 채택하지 않는다.
+- 이유:
+  - FCPXML / Luma / VLLO / STT / script mode 같은 생산성 add-on은 export 1회 보상보다 상태/권한/학습 비용이 커서 광고 체험 모델과 잘 맞지 않는다.
+  - 기능 전체를 시간제로 열면 구매 경계가 흐려지고, abuse 및 UX confusion이 커진다.
+  - restore / entitlement / help / paywall 설명이 복잡해진다.
+- Dex 권장안:
+  - rewarded ad는 `output-only upgrade`에 한정한다.
+  - FCPXML / Luma / VLLO / STT / script mode는 명시적 add-on purchase로만 연다.
+
+### 6.6 향후 유료 기능 로드맵
+
+- 원칙:
+  - 무료는 `직접 편집해서 결과물을 만드는 최소 완결 루프`를 책임진다.
+  - 유료는 `시간 절약`, `프로 워크플로우`, `고급 산출물`, `반복 작업 절약`, `외부 앱 연동`에 집중한다.
+  - 기본 편집 usability 자체를 과금으로 해치지 않는다.
+
+#### 즉시 판매 가치가 높은 축
+
+1. `Integrations Pack`
+   - 구성:
+     - `FCPXML Export`
+     - `Luma Tools`
+     - `VLLO Tools`
+     - 이후 추가 가능한 외부 편집기/프로젝트 포맷 연동
+   - 가치:
+     - 편집이 끝난 프로젝트에 자막을 밀어 넣는 즉시 생산성
+     - 일반 사용자가 아니라 실제 creator/editor workflow에 직접 연결
+   - why paid:
+     - 파일 포맷 reverse-engineering, 유지보수, 앱 간 호환성은 비용이 큰 전문 기능이다.
+
+2. `Export Pack`
+   - 구성:
+     - `video + subtitles export` clean output
+     - `UHD 4K subtitle video export`
+     - `custom font import`
+     - 향후 custom watermark / logo watermark / brand-safe export
+   - 가치:
+     - 최종 산출물 품질과 브랜드 표현을 높여 준다.
+   - why paid:
+     - 결과물 품질과 배포용 출력은 creator가 직접 돈을 내기 가장 자연스러운 축이다.
+
+3. `STT Pack`
+   - 구성:
+     - Apple STT
+     - legacy fallback STT
+     - VAD assisted segmentation
+     - speech filtering / denoise / preprocessing
+     - script mode / voice-driven drafting
+   - 가치:
+     - 직접 타이핑 시간을 줄이고 초안 생성 속도를 크게 높인다.
+   - why paid:
+     - 사용자의 시간을 직접 절약하는 자동화 기능은 과금 명분이 강하다.
+
+#### 중기 확장 후보
+
+4. `Workflow Pack`
+   - 구성:
+     - batch export
+     - subtitle style preset save/load
+     - project backup / version history
+     - advanced timing tools
+     - batch retime / silence cleanup helpers
+   - 가치:
+     - 반복 작업을 줄이고 팀 작업/검수 속도를 높인다.
+   - why paid:
+     - heavy users와 pro users가 시간을 줄이기 위해 돈을 내는 전형적인 영역이다.
+
+5. `Advanced Speaker Pack`
+   - 구성:
+     - custom speaker prefixes
+     - custom avatar/icon styling
+     - speaker color-tag save/export
+     - future speaker template packs
+   - 가치:
+     - 대화형 콘텐츠, 인터뷰, 토크쇼 자막에서 시각 품질과 구분성을 높인다.
+   - why paid:
+     - 기본 speaker assignment는 무료로 남기되, 꾸미기/브랜딩/출력 쪽을 유료로 두는 것이 균형이 좋다.
+
+#### 장기 확장 후보
+
+6. `Branding Pack`
+   - 구성:
+     - custom watermark/logo
+     - reusable branded subtitle themes
+     - brand color preset bundles
+   - 가치:
+     - 회사/채널/개인 브랜드 운영자가 결과물을 통일감 있게 낼 수 있다.
+
+7. `Review Pack`
+   - 구성:
+     - comment markers
+     - revision checklist
+     - review-only overlays / approval helpers
+   - 가치:
+     - 혼자 쓰는 앱에서 팀 편집 workflow로 확장할 때 의미가 생긴다.
+
+8. `Sync / Cloud Pack`
+   - 구성:
+     - iPhone/iPad project sync
+     - cloud backup / handoff
+     - multi-device restore convenience
+   - 가치:
+     - 여러 기기에서 이어서 작업하는 creator에게 직접적인 편의를 준다.
+   - 주의:
+     - 이 축은 비용과 privacy scope가 커서 충분한 제품 성숙 후에만 고려한다.
+
+### 6.7 Pack별 상세 묶음 원칙
+
+- `Integrations Pack`
+  - 외부 편집기/프로젝트 포맷 연동만 담는다.
+  - FCPXML, Luma, VLLO처럼 “다른 앱으로 넘기는 가치”를 한 카테고리로 묶는다.
+- `Export Pack`
+  - 최종 파일 품질, 해상도, 폰트, 브랜딩처럼 “출력물 품질”만 담는다.
+- `STT Pack`
+  - 음성 입력, 자동 자막, 대본 초안, VAD처럼 “입력/초안 자동화”만 담는다.
+- `Workflow Pack`
+  - 대량 작업과 반복 작업 절약 기능을 담는다.
+
+### 6.8 유료로 넣지 말아야 할 기능 경계
+
+- 아래 기능은 기본적으로 무료에 남긴다.
+  - 기본 자막 편집
+  - split / merge
+  - 기본 preview
+  - plain SRT save/export
+  - 기본 speaker assignment
+  - 기본 timeline 이동과 최소 사용성 옵션
+- 이유:
+  - 기본 편집기가 답답하면 유료 전환 전에 이탈한다.
+  - 사용성 개선 자체를 과금하면 제품 신뢰가 떨어진다.
+
+### 6.9 Pack 출시 우선순위
+
+1. `Integrations Pack`
+2. `Export Pack`
+3. `STT Pack`
+4. `Workflow Pack`
+5. `Advanced Speaker Pack`
+6. `Branding Pack`
+7. `Review Pack`
+8. `Sync / Cloud Pack`
 
 ## 7. Help 메뉴 정책
 - Home 오른쪽 하단에 `Help` 진입점을 둔다.

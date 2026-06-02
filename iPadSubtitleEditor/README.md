@@ -6,6 +6,7 @@
 - 새 채팅에서는 `AGENTS.md` 하나만 업로드하면 된다.
 - 다른 문서는 Codex가 로컬에서 필요할 때 참조하면 된다.
 - `잼민이` / Antigravity 협업이 필요한 작업은 `cooperation.md`와 `Scripts/jammini_delegate.sh`를 사용한다.
+- 잼민이는 active task 중에는 30초 timer ping을 만들지 않고 `ACK / WORKING / DONE / BLOCKED`만 남긴다.
 
 ## Current Status
 - branch: `pr-upstream-upgrade`
@@ -58,6 +59,7 @@ Scripts/jammini_delegate.sh --bootstrap --dry-run
 Scripts/jammini_delegate.sh --bootstrap --conversation-id <id>
 Scripts/jammini_delegate.sh --role 서린 --scope "changed files" --request "false confidence risk만 검토"
 Scripts/jammini_delegate.sh --stop
+Scripts/jammini_watchdog.sh --watch --interval-seconds 30
 ```
 
 ## Artifacts

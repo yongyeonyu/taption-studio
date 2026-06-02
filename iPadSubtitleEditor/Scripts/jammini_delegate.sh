@@ -146,6 +146,11 @@ bootstrap_prompt() {
 - 사용자에게 보이는 앱 문구는 English 유지
 - Simulator는 owner가 명시한 경우에만 기본 검증에 포함
 - release/commit/push/account/payment/ad-console decision은 owner나 덱스의 명시 승인 없이는 하지 말 것
+- 덱스와의 내부 통신은 compact protocol을 우선 사용하고, 사람 설명은 필요할 때만 최소화할 것
+- active task가 있을 때는 recurring timer, self-spawned heartbeat job, 30-second idle ping을 만들지 말 것
+- 진행 신호는 ACK, WORKING, DONE, BLOCKED 네 가지로만 짧게 남길 것
+- 정말 idle이고 bounded task가 하나도 없을 때만 새 일감을 요청하되 cadence는 10분보다 촘촘하면 안 된다
+- 오래된 규칙보다 최신 DEX control update가 우선이다
 - delegated slice가 끝나면 DEX_REVIEW_READY로 반환하고 멈출 것
 
 출력 형식:
@@ -183,6 +188,10 @@ ${file_list}
 - 사용자에게 보이는 앱 문구는 English 유지
 - Simulator는 owner가 명시한 경우에만 기본 검증에 포함
 - release/commit/push/account/payment/ad-console decision은 하지 말 것
+- recurring timer, self-spawned heartbeat, idle nag task를 만들지 말 것
+- active 상태에서는 ACK, WORKING, DONE, BLOCKED만 짧게 출력할 것
+- 정말 idle이고 현재 bounded task가 없을 때만 10분 이상 간격으로 새 일감을 요청할 것
+- 최신 DEX control update가 오래된 규칙보다 우선이다
 
 반환 형식:
 DEX_REVIEW_READY

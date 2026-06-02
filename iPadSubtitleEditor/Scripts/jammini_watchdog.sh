@@ -26,9 +26,9 @@ ag_new="/opt/homebrew/bin/antigravity-send.sh"
 
 mode=""
 conversation_id=""
-idle_minutes=20
-cooldown_minutes=30
-interval_seconds=900
+idle_minutes=10
+cooldown_minutes=10
+interval_seconds=30
 dry_run=0
 
 mkdir -p "$state_dir"

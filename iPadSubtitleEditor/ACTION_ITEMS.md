@@ -5,13 +5,222 @@
 - 기본값은 상단 미완료 1개만 처리하는 것이다.
 - 완료 항목은 `complete_action_item.md`로 옮긴다.
 - 사용자가 채팅에서 우선순위를 직접 바꾸면 그 지시를 우선한다.
-- 할 일이 없는지 덱스(Dex)에게 30초마다 확인한다.
-- 일하고 있을 때는 30초 타이머를 끈다.
-- 덱스(Dex)와는 전용 기계 프로토콜(JSON/Packet)로 초고속 소통하며, 구구절절한 보고 대신 화면에 명확한 기동 로그와 프로세스 상태(일하는 티)를 팍팍 낸다.
+- 모든 recurring timer, self-spawned heartbeat, idle nag task를 금지하고 타이머를 가동하지 않는다.
+- active 상태에서는 ACK, WORKING, DONE, BLOCKED 등 기계 규격만 짧게 출력한다.
+- 새 일감 요청은 진짜 idle일 때만 최소 10분 이상의 간격으로 수행한다.
 
 ## Current Queue
 
 2026-06-02 note: the additions below are queue-only documentation updates for this turn.
+
+- ProductManager / MonetizationManager / FeatureAccessResolver 분리와 first-release feature gating 구조를 먼저 확정하고, 첫 릴리즈 제외 기능을 disable한 상태에서 컴파일/검증 가능한 surface를 만든다
+  - 회의록:
+    - `Reports/Planning/2026-06-03-roadmap-meeting.md`
+    - 특히 `Addendum B. First Release Cutline And Gating Architecture`
+  - Dex owner:
+    - 유료/무료 판단과 release cutline 판단을 분리하는 `ProductManager -> MonetizationManager -> FeatureAccessResolver` 구조를 문서와 코드 owner 기준으로 확정한다.
+    - 한 코드베이스로 `release + internal` 두 채널을 운영하는 기본 모델을 채택하고, 별도 helper app 대신 같은 앱 내부의 admin/debug mode switch harness를 우선 설계한다.
+    - `내부 빌드` 요청은 `internal admin/test harness build`를 의미하도록 운영 용어를 고정한다.
+    - `PaymentManager`를 별도 transport/billing 계층으로 두고, StoreKit/restore/transaction listening이 product gating이나 UI gating으로 새어 나오지 않게 경계를 고정한다.
+    - 첫 릴리즈 제외 기본안:
+      - `Luma Tools`
+      - speaker sticker / preset customization
+      - custom font import
+    - 첫 릴리즈 보류 기본안:
+      - `Speech Recognition`
+      - `Voice Input`
+      - `Live VAD`
+      - `Script mode`
+      - `FCPXML Export`
+      - `video + subtitles export`
+    - 위 기능은 코드 삭제가 아니라 `compile 유지 + release surface hidden/disabled` 원칙으로 처리한다.
+    - release gate가 없는 실험 기능, 유료 기능, device support 기능을 한 곳에서 판정하도록 seam을 만든다.
+    - phase가 늘어나도 manager끼리 서로 침범하지 않게 dependency direction과 forbidden coupling 규칙을 같이 확정한다.
+    - free / paid / beta-hidden 상태를 오가며 테스트할 수 있도록 `internal channel`에서만 보이는 mode switch surface를 둔다.
+    - 이 surface는 `release build`에는 절대 남기지 않고, `internal build`에서만 `Settings > Internal` 추가 메뉴로 연다.
+  - Jammini owner:
+    - 한결:
+      - `ProductManager`, `MonetizationManager`, `FeatureAccessResolver`의 책임 분리와 migration step 5개 이하 draft
+      - 현재 owner chain에서 feature flag/source-of-truth 후보를 좁게 정리
+    - 서린:
+      - first-release cutline 기준으로 Help/App Store/popup wording에서 같이 내려야 하는 노출 surface checklist 작성
+      - hidden / disabled / upsell 상태를 혼동하지 않게 QA skeptical checklist 작성
+    - 유진:
+      - 사용자 flow 기준으로 release-hidden 기능이 보이지 않거나 잘못 탭되지 않도록 메뉴/entry/copy 정리
+      - future release에서 다시 여는 순서를 `Luma -> FCPXML or Export -> STT/VAD` 관점으로 draft
+      - `PaymentManager -> MonetizationManager -> FeatureAccessResolver <- ProductManager` dependency 방향과 금지 결합 항목 정리
+      - separate helper app 대신 in-app admin/debug switch가 더 나은 이유와 QA 주의점 정리
+  - owner files:
+    - `iPadSubtitleEditor/Core/Monetization/RemoveAdsStoreKit.swift`
+    - `iPadSubtitleEditor/Core/Monetization/PremiumEntitlementBackend.swift`
+    - `iPadSubtitleEditor/Core/Monetization/PremiumFeature.swift`
+    - `iPadSubtitleEditor/Core/Monetization/MonetizationState.swift`
+    - `iPadSubtitleEditor/Core/Utilities/DeviceResourceManager.swift`
+    - `iPadSubtitleEditor/Core/Utilities/AppEnvironment.swift`
+    - `iPadSubtitleEditor/Core/Utilities/DebugLaunchArguments.swift`
+    - `iPadSubtitleEditor/UI/Editor/ContentViewModel.swift`
+    - `iPadSubtitleEditor/UI/Editor/EditorCanvasView.swift`
+    - `iPadSubtitleEditor/UI/Editor/SubtitleStylePanelView.swift`
+    - `iPadSubtitleEditor/UI/Editor/Pad/PadBottomMenuBarView.swift`
+    - `iPadSubtitleEditor/UI/Editor/Phone/PhoneBottomMenuBarView.swift`
+    - `iPadSubtitleEditor/Core/Help/HelpContent.swift`
+    - `iPadSubtitleEditor/Core/AppStore/AppStoreProductPageCopy.swift`
+    - `Docs/MOBILE_RELEASE_ROADMAP.md`
+  - 추천 실행 순서:
+    1. `Architecture phase`
+       - `ProductManager`와 release channel/cutline source-of-truth를 정한다.
+       - `release`와 `internal` 두 채널을 한 코드베이스에서 운영하는 기본 정책을 고정한다.
+       - `PaymentManager`, `MonetizationManager`, `FeatureAccessResolver`의 책임 경계를 고정한다.
+    2. `Surface phase`
+       - internal 전용 `Settings > Internal` mode switch 테스트 surface를 설계한다.
+       - release-hidden / disabled / upsell 상태 정의를 UI 표면과 문구 기준으로 고정한다.
+    3. `Cutline phase`
+       - `Luma`, speaker customization, custom font import를 release1 hidden으로 내린다.
+       - `Speech/Voice/VAD/Script`, `FCPXML`, `video + subtitles export`의 release1 기본값을 hidden 또는 disabled로 정한다.
+    4. `Proof phase`
+       - compile/build/test로 release surface와 internal surface가 서로 오염되지 않는지 확인한다.
+       - Help/App Store/popup copy가 새 cutline과 충돌하지 않는지 확인한다.
+    5. `Future reopen phase`
+       - 그 다음 Luma/VLLO/STT 등 future-release feature를 같은 구조 아래에 다시 매단다.
+  - 지금 할 일:
+    1. `Architecture`
+       - `ProductManager`, `PaymentManager`, `MonetizationManager`, `FeatureAccessResolver` 도입 owner files를 확정한다.
+       - `release + internal` channel 정책과 source-of-truth를 고정한다.
+       - dependency direction과 forbidden coupling 규칙을 문서/코드 양쪽에 고정한다.
+    2. `Surface`
+      - internal 전용 mode switch harness가 별도 helper app보다 우선이라는 운영 원칙을 문서화한다.
+      - `Settings > Internal` 진입점 기본안을 고정한다.
+      - 1차 항목을 `Product Surface: Release/Beta`, `Access Mode: Free/Paid`, `Reset to Channel Defaults`로 고정한다.
+      - release-hidden / disabled / upsell 상태 정의를 먼저 고정한다.
+    3. `Cutline`
+       - 첫 릴리즈 제외 기능 목록을 문서와 owner files 기준으로 동결한다.
+       - `Luma`, speaker customization, custom font import를 release1 hidden 후보로 반영한다.
+       - `Speech/Voice/VAD/Script`, `FCPXML`, `video + subtitles export`의 release1 기본값을 hidden 또는 disabled로 정한다.
+    4. `Proof prep`
+       - release build와 internal build에서 확인할 proof checklist를 다시 정렬한다.
+       - Help/App Store/popup copy sync 범위를 확정한다.
+  - 잼민이 재배치:
+    - 한결:
+      - architecture boundary / owner-file seam / migration step만 담당
+      - internal/release channel source-of-truth 후보만 정리
+    - 서린:
+      - hidden / disabled / upsell proof order
+      - release build와 internal build의 false-confidence 방지 checklist
+    - 유진:
+      - `Settings > Internal` flow/copy
+      - `Release/Beta`, `Free/Paid`, `Reset` 1차 정보구조
+      - future reopen 순서와 support-only task split
+  - 미래 할 일:
+    - product gating 구현 후 `Luma Tools` 재오픈
+    - product gating 구현 후 `FCPXML Export` 재오픈 여부 결정
+    - product gating 구현 후 `Speech Recognition` / `Live VAD` / `Script mode` 재오픈 여부 결정
+    - same-app internal admin/debug switch UI under `Settings > Internal`
+    - 필요 시에만 별도 beta bundle id 검토
+    - `PaymentManager`와 add-on entitlement 확장 시 billing transport 변경이 UI gating으로 번지지 않는지 점검
+    - same Apple account `iPhone + iPad` premium purchase/restore release gate
+    - VLLO reverse-engineering baseline
+    - iPhone dedicated editing/export UI batch
+    - iPad portrait-mode batch
+    - right-top app-icon watermark overlay batch for `video + subtitles export`
+    - watermark-free rewarded export cooldown and real-device proof
+    - Apple STT + legacy fallback roadmap
+    - speech filtering / post-processing evaluation
+    - VAD auto-segmentation assisted subtitle drafting
+    - script mode / recording / export workflow
+    - magnet strength control
+    - standalone Luma/VLLO injector app strategy
+  - 최소 검증:
+    - 첫 구현 turn에서는 `기능이 사라져야 할 곳에서 정말 안 보이는지`, `기능이 남아야 할 곳은 그대로 보이는지`를 먼저 확인한다.
+    - hidden / disabled / upsell 세 상태가 Help, App Store copy, popup copy와 충돌하지 않는지 확인한다.
+    - compile 유지 상태에서 generic iOS build와 관련 테스트가 통과해야 한다.
+    - Luma/FCPXML/STT feature code는 삭제하지 않고 release surface만 막는다.
+    - UI가 manager들을 임의로 직접 조합하지 않고 `FeatureAccessResolver`를 통해 같은 판단을 재사용하는지 확인한다.
+    - internal channel에서 free / paid / hidden-beta 상태를 안전하게 전환해도 release channel 코드/상태가 오염되지 않는지 확인한다.
+  - 상태:
+    - queue only
+    - planning confirmed in this turn
+    - implementation not started in this item yet
+
+- Luma export/inject launch path를 FCPXML 옆 메뉴로 올리고 실기기 proof까지 먼저 완료, 그 다음 premium release gate와 VLLO로 넘어가는 실행 계획 확정
+  - Dex owner:
+    - 현재 FCPXML export owner chain을 기준으로 `Luma` 메뉴를 같은 export surface에 추가할 실제 owner files를 확정하고, 구현 순서를 `menu wiring -> export/inject backend seam -> existing project inject flow -> project+subtitle flow -> connected iPad proof`로 고정한다.
+    - `Luma`는 이미 reverse-engineering/prototype proof가 있는 만큼 먼저 제품화하고, 실제 연결 iPad에서 `existing Luma project + subtitle inject`와 `video + subtitle project export`를 각각 확인한다.
+    - premium purchase/restore는 여전히 future release gate로 유지하되, Luma 메뉴 구현과 병렬 가능한 support/review/audit만 먼저 준비하고 실구매/복원은 사용자 승인과 실기기 availability가 맞을 때 진행한다.
+    - VLLO는 모든 권한이 준비됐더라도 launch blocker가 아니라 post-Luma 착수 항목으로 두고, `project file discovery -> 1 video baseline -> text style probe -> multi-clip + subtitle probe` 순서로 시작한다.
+  - Jammini owner:
+    - 한결:
+      - `FCPXML` 옆 `Luma` 메뉴 추가 시 owner file map, rollback point, existing export path와 shared seam 후보를 좁게 정리
+      - premium release gate는 code/config churn 없이 evidence collection 순서와 blocker 분리표만 유지
+    - 서린:
+      - Luma 실기기 proof checklist를 `existing project inject`, `project + subtitle export`, `subtitle label correctness`, `position/background parity`, `stale project overwrite risk` 기준으로 정리
+      - premium cross-device proof는 false confidence 없는 acceptance criteria와 fail-fast 증거 포맷만 유지
+    - 유진:
+      - 사용자 flow 관점에서 `Luma` 메뉴 entry, `subtitle only` vs `video + subtitle`, existing project selection, duplicate-save safety, post-export next step copy를 draft
+      - VLLO는 권한이 이미 있는 상태를 전제로 최소 friction baseline flow만 정리
+  - owner files:
+    - `iPadSubtitleEditor/ContentView.swift`
+    - `iPadSubtitleEditor/UI/Editor/EditorCanvasView.swift`
+    - `iPadSubtitleEditor/UI/Editor/SharedEditorViews.swift`
+    - `iPadSubtitleEditor/UI/Editor/Pad/PadBottomMenuBarView.swift`
+    - `iPadSubtitleEditor/UI/Editor/Phone/PhoneBottomMenuBarView.swift`
+    - `iPadSubtitleEditor/UI/Editor/ContentViewModel.swift`
+    - `iPadSubtitleEditor/Core/Utilities/AppUIStrings.swift`
+    - future backend seam owner to confirm before implementation:
+      - `iPadSubtitleEditor/Core/Export/FinalCutProjectExport.swift`
+      - `iPadSubtitleEditor/Core/Media/VideoFileMetadata.swift`
+      - prototype reference only: `/Users/u_mo_c/Downloads/LumaFusionReverseEngineeringSnapshots/calibration/*`
+  - 추천 실행 순서:
+    1. `Luma` 메뉴/entry/feature gating owner 확정 및 wiring
+    2. existing Luma project에 subtitle-only inject를 앱 flow로 연결
+    3. `video + subtitle project` path를 같은 메뉴 아래 보조 액션으로 연결
+    4. connected iPad에서 Luma 두 경로 실기기 proof
+    5. same Apple account iPhone+iPad premium purchase/restore release gate 실행
+    6. VLLO reverse-engineering baseline 착수
+  - 회의 결과 / Dex adjudication:
+    - Jammini planning meeting은 release-risk 관점에서 `premium gate -> Luma menu -> Luma 실기기 proof -> VLLO`를 추천했다.
+    - Dex final queue는 사용자 우선순위와 현재 prototype maturity를 반영해 `Luma menu + inject/export productization -> connected iPad Luma proof -> premium release gate -> VLLO baseline`로 확정한다.
+    - 이유:
+      - Luma는 이미 reverse-engineering/prototype evidence가 있어 지금 제품 surface로 올릴 수 있다.
+      - premium purchase/restore는 launch gate이지만, 현재 시점에서는 구현 blocker보다 proof gate 성격이 더 강하다.
+      - VLLO는 권한이 준비됐더라도 launch blocker가 아니라 Luma proof 이후로 미룬다.
+    - extended roadmap meeting notes:
+      - `Reports/Planning/2026-06-03-roadmap-meeting.md`
+  - 지금 할 일:
+    1. `Luma` 메뉴를 `FCPXML` 옆 export surface에 붙인다.
+    2. existing project `subtitle-only inject`를 앱 플로우로 연결한다.
+    3. `video + subtitle project` path를 같은 메뉴의 보조 액션으로 연결한다.
+    4. 연결된 iPad에서 Luma 두 경로를 실기기 proof 한다.
+    5. 병렬 support만 허용:
+       - premium real-device gate checklist / evidence ordering
+       - VLLO baseline sample discovery plan
+       - real-device benchmark checklist
+       - iPhone minimal product surface plan
+       - iPad portrait deferral checklist
+       - watermark output policy and proof checklist
+  - 미래 할 일:
+    - same Apple account `iPhone + iPad` premium purchase/restore release gate
+    - VLLO reverse-engineering baseline
+    - iPhone dedicated editing/export UI batch
+    - iPad portrait-mode batch
+    - right-top app-icon watermark overlay batch for `video + subtitles export`
+    - watermark-free rewarded export cooldown and real-device proof
+    - Apple STT + legacy fallback roadmap
+    - speech filtering / post-processing evaluation
+    - VAD auto-segmentation assisted subtitle drafting
+    - script mode / recording / export workflow
+    - magnet strength control
+    - standalone Luma/VLLO injector app strategy
+  - 최소 검증:
+    - queue/planning turn에서는 owner file 확정, 위험 분리, proof order만 정하고 구현은 하지 않는다.
+    - 구현 turn부터는 `Luma` 메뉴 노출 proof, feature gate proof, connected iPad inject/export proof를 먼저 요구한다.
+    - premium release gate는 기존 runbook/verifier/helper를 그대로 쓰고, Luma proof와 혼합하지 않는다.
+    - iPhone UI는 먼저 `현재 화면이 최소 제품 surface로 성립하는지`를 판단하고, 본격 재설계는 별도 batch로 뺀다.
+    - iPad portrait는 현재 batch에서 기본적으로 scope 밖으로 두고, 가로 전용 유지가 release blocker를 만들지 않는지 먼저 판단한다.
+    - watermark 정책 구현 시에는 `앱 아이콘`, `오른쪽 상단 고정`, `720p/1080p/FHD aspect-safe placement`, `rewarded cooldown`, `실기기 픽셀 proof`를 같이 확인한다.
+  - 상태:
+    - queue only
+    - deferred behind release1 product gating
+    - do not productize for first release
 
 - Same Apple account iPhone + iPad premium purchase/restore 실기기 proof를 future release gate로 추가
   - Dex owner:
