@@ -1,7 +1,29 @@
+import CoreGraphics
 import Testing
 @testable import iPadSubtitleEditor
 
 struct SpeakerDecoratedTextLayoutTests {
+    @Test func longestLineFramePolicyAppliesToMultilineOrIconAlignmentMode() {
+        #expect(
+            SubtitleLongestLineAlignmentPolicy.usesLongestLineFrame(
+                lineCount: 1,
+                iconAlignmentMode: .off
+            ) == false
+        )
+        #expect(
+            SubtitleLongestLineAlignmentPolicy.usesLongestLineFrame(
+                lineCount: 2,
+                iconAlignmentMode: .off
+            )
+        )
+        #expect(
+            SubtitleLongestLineAlignmentPolicy.usesLongestLineFrame(
+                lineCount: 1,
+                iconAlignmentMode: .longestLine
+            )
+        )
+    }
+
     @Test func repeatedSpeakerAcrossTwoLinesDecoratesOnlyFirstLine() {
         let segment = SubtitleSegment(
             index: 1,
@@ -65,5 +87,27 @@ struct SpeakerDecoratedTextLayoutTests {
         #expect(lines[1].avatarToken == "mic.fill")
         #expect(lines[1].avatarCropMode == .original)
         #expect(lines[1].avatarShowsBorder == true)
+    }
+
+    @Test func subtitleEditorSpeakerLaneKeepsTextStartStableForSpeakerCounts() {
+        let fontSize: CGFloat = 16
+        let laneWidth = SubtitleEditorSpeakerLaneLayout.speakerIconLaneWidth(fontSize: fontSize)
+        let singleLineTextStart = SubtitleEditorSpeakerLaneLayout.timeTagColumnWidth(
+            fontSize: fontSize,
+            hidesCentiseconds: false
+        ) + laneWidth
+        let twoLineTextStart = SubtitleEditorSpeakerLaneLayout.timeTagColumnWidth(
+            fontSize: fontSize,
+            hidesCentiseconds: false
+        ) + laneWidth
+        let threeLineTextStart = SubtitleEditorSpeakerLaneLayout.timeTagColumnWidth(
+            fontSize: fontSize,
+            hidesCentiseconds: false
+        ) + laneWidth
+
+        #expect(singleLineTextStart == twoLineTextStart)
+        #expect(twoLineTextStart == threeLineTextStart)
+        #expect(laneWidth == SubtitleEditorSpeakerLaneLayout.speakerIconWidth(fontSize: fontSize))
+        #expect(SubtitleEditorSpeakerLaneLayout.subtitleLineHeight(fontSize: fontSize) >= fontSize)
     }
 }

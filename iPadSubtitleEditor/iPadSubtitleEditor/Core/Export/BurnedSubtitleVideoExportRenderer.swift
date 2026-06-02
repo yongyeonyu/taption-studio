@@ -44,6 +44,17 @@ struct BurnedSubtitleVideoExportPlan: Equatable, Sendable {
     let progressPollNanoseconds: UInt64
 }
 
+struct BurnedSubtitleVideoCueTiming: Equatable, Sendable {
+    let startFrame: Int
+    let endFrameExclusive: Int
+    let startTime: TimeInterval
+    let endTime: TimeInterval
+
+    func contains(frame: Int) -> Bool {
+        frame >= startFrame && frame < endFrameExclusive
+    }
+}
+
 enum BurnedSubtitleVideoExportValidationError: LocalizedError, Equatable, Sendable {
     case noSubtitles
     case missingVideoSource
@@ -97,8 +108,7 @@ enum BurnedSubtitleVideoExportRenderer {
             throw BurnedSubtitleVideoExportValidationError.missingVideoSource
         }
 
-        let cues = makeCues(from: subtitles, settings: settings)
-        guard !cues.isEmpty else {
+        guard containsRenderableSubtitle(in: subtitles) else {
             throw BurnedSubtitleVideoExportValidationError.noSubtitles
         }
 
@@ -115,6 +125,10 @@ enum BurnedSubtitleVideoExportRenderer {
             sourceProfile: sourceProfile,
             deviceProfile: deviceProfile
         )
+        let cues = makeCues(from: subtitles, settings: settings, fps: plan.fps, duration: plan.duration)
+        guard !cues.isEmpty else {
+            throw BurnedSubtitleVideoExportValidationError.noSubtitles
+        }
         let outputURL = try await render(
             asset: asset,
             plan: plan,
@@ -126,9 +140,20 @@ enum BurnedSubtitleVideoExportRenderer {
     }
 
     private struct Cue: Sendable {
+        let timing: BurnedSubtitleVideoCueTiming
+        let renderedCue: SubtitleVideoExportRenderedCue
+    }
+
+    private struct CueTimingSource: Equatable, Sendable {
+        let ordinal: Int
         let startTime: TimeInterval
         let endTime: TimeInterval
-        let text: String
+    }
+
+    private nonisolated static func containsRenderableSubtitle(in subtitles: [SubtitleSegment]) -> Bool {
+        subtitles.contains { segment in
+            !segment.isGap && !segment.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        }
     }
 
     private nonisolated static func makePlan(
@@ -230,16 +255,24 @@ enum BurnedSubtitleVideoExportRenderer {
 
         await reportProgress(0)
         let progressTask = Task {
-            var lastReportedPercent = -1
+            var lastReportedProgress = 0.0
+            var lastReportedPercent = 0
             while !Task.isCancelled {
                 let status = session.status
-                let progress = max(0, min(1, Double(session.progress)))
+                let progress = max(
+                    lastReportedProgress,
+                    polledProgressValue(
+                        rawProgress: Double(session.progress),
+                        status: status
+                    )
+                )
                 let percent = Int((progress * 100).rounded(.down))
                 if percent != lastReportedPercent {
                     lastReportedPercent = percent
+                    lastReportedProgress = progress
                     await reportProgress(progress)
                 }
-                if status != .waiting && status != .exporting {
+                if !shouldContinuePolling(status: status) {
                     break
                 }
                 try? await Task.sleep(nanoseconds: plan.progressPollNanoseconds)
@@ -259,7 +292,7 @@ enum BurnedSubtitleVideoExportRenderer {
         }
 
         guard session.status == .completed,
-              FileManager.default.fileExists(atPath: outputURL.path) else {
+              outputFileIsUsable(outputURL) else {
             let reason: String
             if let exportError = session.error?.localizedDescription, !exportError.isEmpty {
                 reason = exportError
@@ -275,25 +308,132 @@ enum BurnedSubtitleVideoExportRenderer {
 
     private nonisolated static func makeCues(
         from subtitles: [SubtitleSegment],
-        settings: SubtitleStyleSettings
+        settings: SubtitleStyleSettings,
+        fps: Double,
+        duration: TimeInterval
     ) -> [Cue] {
-        subtitles
-            .filter { !$0.isGap }
-            .compactMap { segment -> Cue? in
-                let text = SubtitleVideoExportRenderer.renderedText(for: segment, settings: settings)
-                guard !text.isEmpty else { return nil }
+        let rawCues = subtitles
+            .enumerated()
+            .filter { !$0.element.isGap }
+            .compactMap { ordinal, segment -> (ordinal: Int, renderedCue: SubtitleVideoExportRenderedCue)? in
+                let renderedCue = SubtitleVideoExportRenderer.renderedCue(for: segment, settings: settings)
+                guard !renderedCue.text.isEmpty else { return nil }
+                return (ordinal, renderedCue)
+            }
+        let timingsByOrdinal = Dictionary(
+            uniqueKeysWithValues: quantizedCueTimingsByOrdinal(
+                for: rawCues.map { rawCue in
+                    let segment = subtitles[rawCue.ordinal]
+                    return CueTimingSource(
+                        ordinal: rawCue.ordinal,
+                        startTime: segment.start,
+                        endTime: segment.end
+                    )
+                },
+                fps: fps,
+                duration: duration
+            )
+            .map { ($0.ordinal, $0.timing) }
+        )
+
+        return rawCues
+            .compactMap { rawCue -> Cue? in
+                guard let timing = timingsByOrdinal[rawCue.ordinal] else { return nil }
                 return Cue(
-                    startTime: max(segment.start, 0),
-                    endTime: max(segment.end, segment.start + 0.01),
-                    text: text
+                    timing: timing,
+                    renderedCue: rawCue.renderedCue
                 )
             }
             .sorted {
-                if $0.startTime == $1.startTime {
-                    return $0.endTime < $1.endTime
+                if $0.timing.startFrame == $1.timing.startFrame {
+                    return $0.timing.endFrameExclusive < $1.timing.endFrameExclusive
                 }
-                return $0.startTime < $1.startTime
+                return $0.timing.startFrame < $1.timing.startFrame
             }
+    }
+
+    nonisolated static func quantizedCueTimings(
+        for subtitles: [SubtitleSegment],
+        fps: Double,
+        duration: TimeInterval
+    ) -> [BurnedSubtitleVideoCueTiming] {
+        let sources = subtitles
+            .enumerated()
+            .compactMap { ordinal, segment -> CueTimingSource? in
+                guard !segment.isGap,
+                      !segment.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+                    return nil
+                }
+                return CueTimingSource(ordinal: ordinal, startTime: segment.start, endTime: segment.end)
+            }
+        return quantizedCueTimingsByOrdinal(for: sources, fps: fps, duration: duration)
+            .map(\.timing)
+    }
+
+    private nonisolated static func quantizedCueTimingsByOrdinal(
+        for sources: [CueTimingSource],
+        fps: Double,
+        duration: TimeInterval
+    ) -> [(ordinal: Int, timing: BurnedSubtitleVideoCueTiming)] {
+        let normalizedFPS = FrameClockSync.normalizeFPS(fps)
+        let durationFrame = max(1, FrameClockSync.frame(for: duration, fps: normalizedFPS, mode: .ceil))
+        var rawIntervals = sources.compactMap { source -> (ordinal: Int, startFrame: Int, endFrameExclusive: Int)? in
+            let startFrame = min(
+                durationFrame,
+                FrameClockSync.frame(for: source.startTime, fps: normalizedFPS, mode: .floor)
+            )
+            guard startFrame < durationFrame else { return nil }
+            let safeEndTime = max(source.endTime, source.startTime + 1 / normalizedFPS)
+            let endFrameExclusive = min(
+                durationFrame,
+                max(startFrame + 1, FrameClockSync.frame(for: safeEndTime, fps: normalizedFPS, mode: .ceil))
+            )
+            guard startFrame < endFrameExclusive else { return nil }
+            return (source.ordinal, startFrame, endFrameExclusive)
+        }
+        rawIntervals.sort {
+            if $0.startFrame == $1.startFrame {
+                if $0.endFrameExclusive == $1.endFrameExclusive {
+                    return $0.ordinal < $1.ordinal
+                }
+                return $0.endFrameExclusive < $1.endFrameExclusive
+            }
+            return $0.startFrame < $1.startFrame
+        }
+
+        var resolved: [(ordinal: Int, startFrame: Int, endFrameExclusive: Int)] = []
+        resolved.reserveCapacity(rawIntervals.count)
+        for interval in rawIntervals {
+            var startFrame = interval.startFrame
+            var endFrameExclusive = interval.endFrameExclusive
+            if var previous = resolved.popLast() {
+                if previous.endFrameExclusive > startFrame {
+                    if previous.startFrame < startFrame {
+                        previous.endFrameExclusive = max(previous.startFrame + 1, startFrame)
+                    }
+                    if previous.endFrameExclusive > startFrame {
+                        startFrame = previous.endFrameExclusive
+                    }
+                }
+                resolved.append(previous)
+            }
+            guard startFrame < durationFrame else { continue }
+            endFrameExclusive = min(durationFrame, max(startFrame + 1, endFrameExclusive))
+            guard startFrame < endFrameExclusive else { continue }
+            resolved.append((interval.ordinal, startFrame, endFrameExclusive))
+        }
+
+        return resolved.map { interval in
+            (
+                interval.ordinal,
+                BurnedSubtitleVideoCueTiming(
+                    startFrame: interval.startFrame,
+                    endFrameExclusive: interval.endFrameExclusive,
+                    startTime: FrameClockSync.time(for: interval.startFrame, fps: normalizedFPS),
+                    endTime: FrameClockSync.time(for: interval.endFrameExclusive, fps: normalizedFPS)
+                )
+            )
+        }
     }
 
     private nonisolated static func makeVideoComposition(
@@ -316,7 +456,13 @@ enum BurnedSubtitleVideoExportRenderer {
         instruction.timeRange = CMTimeRange(start: .zero, duration: duration)
 
         let layerInstruction = AVMutableVideoCompositionLayerInstruction(assetTrack: videoTrack)
-        layerInstruction.setTransform(videoTrack.preferredTransform, at: .zero)
+        layerInstruction.setTransform(
+            normalizedVideoTransform(
+                naturalSize: videoTrack.naturalSize,
+                preferredTransform: videoTrack.preferredTransform
+            ),
+            at: .zero
+        )
         instruction.layerInstructions = [layerInstruction]
         composition.instructions = [instruction]
 
@@ -336,18 +482,19 @@ enum BurnedSubtitleVideoExportRenderer {
         var imageCache: [String: CGImage] = [:]
         for cue in cues {
             let image: CGImage
-            if let cached = imageCache[cue.text] {
+            if let cached = imageCache[cue.renderedCue.renderSignature] {
                 image = cached
             } else {
                 guard let rendered = try? SubtitleVideoExportRenderer.makeOverlayImage(
-                    text: cue.text,
+                    cue: cue.renderedCue,
                     width: plan.renderWidth,
                     height: Int(overlayFrame.height.rounded()),
-                    settings: settings
+                    settings: settings,
+                    referenceHeight: CGFloat(plan.renderHeight)
                 ) else {
                     continue
                 }
-                imageCache[cue.text] = rendered
+                imageCache[cue.renderedCue.renderSignature] = rendered
                 image = rendered
             }
 
@@ -355,12 +502,11 @@ enum BurnedSubtitleVideoExportRenderer {
             subtitleLayer.frame = overlayFrame
             subtitleLayer.contents = image
             subtitleLayer.contentsGravity = .resize
-            subtitleLayer.transform = CATransform3DMakeScale(1, -1, 1)
             subtitleLayer.opacity = 0
             subtitleLayer.add(
                 opacityAnimation(
-                    startTime: cue.startTime,
-                    endTime: cue.endTime,
+                    startTime: cue.timing.startTime,
+                    endTime: cue.timing.endTime,
                     totalDuration: plan.duration
                 ),
                 forKey: "opacity"
@@ -380,23 +526,69 @@ enum BurnedSubtitleVideoExportRenderer {
         renderHeight: Int,
         settings: SubtitleStyleSettings
     ) -> CGRect {
-        let overlayHeight = min(
-            renderHeight,
+        let safeRenderHeight = max(1, CGFloat(renderHeight))
+        let desiredOverlayHeight = CGFloat(
             SubtitleVideoExportRenderer.overlayRenderHeight(
                 settings: settings,
-                width: renderWidth
+                width: renderWidth,
+                height: renderHeight
             )
         )
         let bottomInset = SubtitleOverlayPresentationMetrics.bottomInset(
-            containerWidth: CGFloat(renderWidth)
+            containerWidth: CGFloat(renderWidth),
+            containerHeight: CGFloat(renderHeight)
         )
-        let y = max(0, CGFloat(renderHeight) - CGFloat(overlayHeight) - bottomInset)
+        let effectiveBottomInset = min(
+            bottomInset,
+            max(0, safeRenderHeight - 1)
+        )
+        let availableOverlayHeight = max(1, safeRenderHeight - effectiveBottomInset)
+        let overlayHeight = min(desiredOverlayHeight, availableOverlayHeight)
+        let y = max(0, safeRenderHeight - overlayHeight - effectiveBottomInset)
         return CGRect(
             x: 0,
             y: y.rounded(.down),
             width: CGFloat(renderWidth),
-            height: CGFloat(overlayHeight)
+            height: overlayHeight
         )
+    }
+
+    nonisolated static func polledProgressValue(
+        rawProgress: Double,
+        status: AVAssetExportSession.Status
+    ) -> Double {
+        let clampedProgress = max(0, min(1, rawProgress.isFinite ? rawProgress : 0))
+        switch status {
+        case .exporting:
+            return min(0.98, max(0.01, clampedProgress))
+        case .waiting:
+            return min(0.98, clampedProgress)
+        case .unknown:
+            return 0
+        case .completed, .failed, .cancelled:
+            return min(0.98, clampedProgress)
+        @unknown default:
+            return min(0.98, clampedProgress)
+        }
+    }
+
+    nonisolated static func shouldContinuePolling(status: AVAssetExportSession.Status) -> Bool {
+        switch status {
+        case .unknown, .waiting, .exporting:
+            return true
+        case .completed, .failed, .cancelled:
+            return false
+        @unknown default:
+            return false
+        }
+    }
+
+    nonisolated static func outputFileIsUsable(_ url: URL) -> Bool {
+        guard let attributes = try? FileManager.default.attributesOfItem(atPath: url.path),
+              let fileSize = attributes[.size] as? NSNumber else {
+            return false
+        }
+        return fileSize.int64Value > 0
     }
 
     private nonisolated static func opacityAnimation(
@@ -404,21 +596,36 @@ enum BurnedSubtitleVideoExportRenderer {
         endTime: TimeInterval,
         totalDuration: TimeInterval
     ) -> CAKeyframeAnimation {
+        let keyTimes = opacityAnimationKeyTimes(
+            startTime: startTime,
+            endTime: endTime,
+            totalDuration: totalDuration
+        )
+        let total = max(totalDuration, 0.001)
+
+        let animation = CAKeyframeAnimation(keyPath: "opacity")
+        animation.beginTime = AVCoreAnimationBeginTimeAtZero
+        animation.duration = total
+        animation.keyTimes = keyTimes.map(NSNumber.init(value:))
+        animation.values = [0, 0, 1, 1, 0, 0]
+        animation.fillMode = .forwards
+        animation.isRemovedOnCompletion = false
+        return animation
+    }
+
+    nonisolated static func opacityAnimationKeyTimes(
+        startTime: TimeInterval,
+        endTime: TimeInterval,
+        totalDuration: TimeInterval
+    ) -> [Double] {
         let total = max(totalDuration, 0.001)
         let start = max(0, min(startTime / total, 1))
         let end = max(start, min(endTime / total, 1))
         let epsilon = min(0.0015, max(0.0001, 1 / max(total * 240, 1)))
         let before = max(0, start - epsilon)
-        let after = min(1, end + epsilon)
+        let visibleEnd = max(start, end - epsilon)
 
-        let animation = CAKeyframeAnimation(keyPath: "opacity")
-        animation.beginTime = AVCoreAnimationBeginTimeAtZero
-        animation.duration = total
-        animation.keyTimes = [0, before, start, end, after, 1].map(NSNumber.init(value:))
-        animation.values = [0, 0, 1, 1, 0, 0]
-        animation.fillMode = .forwards
-        animation.isRemovedOnCompletion = false
-        return animation
+        return [0, before, start, visibleEnd, end, 1]
     }
 
     private nonisolated static func exportSession(
@@ -437,16 +644,46 @@ enum BurnedSubtitleVideoExportRenderer {
         return nil
     }
 
-    private nonisolated static func normalizedRenderSize(for track: AVAssetTrack) -> CGSize {
-        let transformedSize = track.naturalSize.applying(track.preferredTransform)
-        let width = abs(transformedSize.width.rounded())
-        let height = abs(transformedSize.height.rounded())
+    nonisolated static func normalizedRenderSize(
+        naturalSize: CGSize,
+        preferredTransform: CGAffineTransform
+    ) -> CGSize {
+        let transformedRect = CGRect(origin: .zero, size: naturalSize)
+            .applying(preferredTransform)
+            .standardized
+        let width = abs(transformedRect.width.rounded())
+        let height = abs(transformedRect.height.rounded())
         if width > 0, height > 0 {
             return CGSize(width: width, height: height)
         }
         return CGSize(
-            width: abs(track.naturalSize.width.rounded()),
-            height: abs(track.naturalSize.height.rounded())
+            width: abs(naturalSize.width.rounded()),
+            height: abs(naturalSize.height.rounded())
+        )
+    }
+
+    nonisolated static func normalizedVideoTransform(
+        naturalSize: CGSize,
+        preferredTransform: CGAffineTransform
+    ) -> CGAffineTransform {
+        let transformedRect = CGRect(origin: .zero, size: naturalSize)
+            .applying(preferredTransform)
+            .standardized
+        guard transformedRect.width > 0, transformedRect.height > 0 else {
+            return preferredTransform
+        }
+        return preferredTransform.concatenating(
+            CGAffineTransform(
+                translationX: -transformedRect.minX,
+                y: -transformedRect.minY
+            )
+        )
+    }
+
+    private nonisolated static func normalizedRenderSize(for track: AVAssetTrack) -> CGSize {
+        normalizedRenderSize(
+            naturalSize: track.naturalSize,
+            preferredTransform: track.preferredTransform
         )
     }
 

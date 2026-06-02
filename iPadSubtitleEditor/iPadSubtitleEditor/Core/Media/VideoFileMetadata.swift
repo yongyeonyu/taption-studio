@@ -31,17 +31,69 @@ struct VideoFileExtendedMetadata: Equatable {
     static let empty = VideoFileExtendedMetadata()
 }
 
+enum VideoSourceTimecodeFormat: String, Equatable, Sendable {
+    case nonDropFrame = "NDF"
+    case dropFrame = "DF"
+}
+
+struct VideoSourceTimecode: Equatable, Sendable {
+    let startFrame: Int
+    let format: VideoSourceTimecodeFormat
+
+    static func parse(_ rawValue: String, fps: Double) -> VideoSourceTimecode? {
+        let trimmed = rawValue.trimmingCharacters(in: .whitespacesAndNewlines)
+        let format: VideoSourceTimecodeFormat
+        let normalized: String
+        if trimmed.contains(";") {
+            format = .dropFrame
+            normalized = trimmed.replacingOccurrences(of: ";", with: ":")
+        } else {
+            format = .nonDropFrame
+            normalized = trimmed
+        }
+
+        let parts = normalized.split(separator: ":", omittingEmptySubsequences: false)
+        guard parts.count == 4,
+              let hours = Int(parts[0]),
+              let minutes = Int(parts[1]),
+              let seconds = Int(parts[2]),
+              let frames = Int(parts[3]),
+              minutes >= 0, minutes < 60,
+              seconds >= 0, seconds < 60,
+              frames >= 0 else {
+            return nil
+        }
+
+        let nominalFPS = max(1, Int(FrameClockSync.normalizeFPS(fps).rounded()))
+        guard frames < nominalFPS else { return nil }
+
+        let totalMinutes = hours * 60 + minutes
+        var startFrame = ((hours * 3600) + (minutes * 60) + seconds) * nominalFPS + frames
+        if format == .dropFrame {
+            let dropFrames = max(1, Int((Double(nominalFPS) * 0.0666666667).rounded()))
+            startFrame -= dropFrames * (totalMinutes - totalMinutes / 10)
+        }
+
+        return VideoSourceTimecode(
+            startFrame: max(0, startFrame),
+            format: format
+        )
+    }
+}
+
 struct VideoFileMetadata: Equatable {
     let duration: TimeInterval
     let fps: Double
     let resolution: CGSize
     let details: VideoFileExtendedMetadata
+    let sourceTimecode: VideoSourceTimecode?
 
     static let empty = VideoFileMetadata(
         duration: 0,
         fps: 30,
         resolution: .zero,
-        details: .empty
+        details: .empty,
+        sourceTimecode: nil
     )
 
     static func load(from url: URL) async -> VideoFileMetadata {
@@ -70,22 +122,25 @@ struct VideoFileMetadata: Equatable {
                 duration: duration,
                 fps: 30,
                 resolution: .zero,
-                details: details
+                details: details,
+                sourceTimecode: nil
             )
         }
 
         let naturalSize = (try? await track.load(.naturalSize)) ?? .zero
         let preferredTransform = (try? await track.load(.preferredTransform)) ?? .identity
         let nominalFrameRate = (try? await track.load(.nominalFrameRate)) ?? 30
+        let fps = max(Double(nominalFrameRate), 1)
         let transformedSize = naturalSize.applying(preferredTransform)
         let width = abs(transformedSize.width)
         let height = abs(transformedSize.height)
 
         return VideoFileMetadata(
             duration: duration,
-            fps: max(Double(nominalFrameRate), 1),
+            fps: fps,
             resolution: CGSize(width: width, height: height),
-            details: details
+            details: details,
+            sourceTimecode: sourceTimecode(from: assetMetadata, fps: fps)
         )
     }
 
@@ -300,6 +355,28 @@ struct VideoFileMetadata: Equatable {
             if let text = metadataTextValue(from: item) {
                 return formattedLocationText(text)
             }
+        }
+        return nil
+    }
+
+    private static func sourceTimecode(
+        from metadataItems: [AVMetadataItem],
+        fps: Double
+    ) -> VideoSourceTimecode? {
+        for item in metadataItems {
+            guard let text = metadataTextValue(from: item) else { continue }
+            if matchesMetadataTag(item, kind: .timecode),
+               let parsed = VideoSourceTimecode.parse(text, fps: fps) {
+                return parsed
+            }
+        }
+
+        for item in metadataItems {
+            guard let text = metadataTextValue(from: item),
+                  let parsed = VideoSourceTimecode.parse(text, fps: fps) else {
+                continue
+            }
+            return parsed
         }
         return nil
     }
@@ -574,6 +651,10 @@ struct VideoFileMetadata: Equatable {
             return tokens.contains(where: { token in
                 token == "lensmodel" || token.contains("lensmodel") || token.contains("lens.model")
             })
+        case .timecode:
+            return tokens.contains(where: { token in
+                token == "timecode" || token.contains("timecode") || token.contains("quicktime.tmcd")
+            })
         }
     }
 
@@ -608,6 +689,7 @@ private enum MetadataTagKind {
     case model
     case software
     case lensModel
+    case timecode
 }
 
 private struct AudioTrackDetails {

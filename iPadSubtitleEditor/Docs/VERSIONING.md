@@ -7,8 +7,8 @@
 - 문서 버전은 `00.00.00-ios` 형식을 따른다.
 
 ## 단일 기준
-- 앱 내부 기준 버전: `iPadSubtitleEditor/Core/AppVersion.swift`
-- Xcode 표시 버전: `MARKETING_VERSION`
+- release checkpoint 기준 버전: `iPadSubtitleEditor/Core/AppVersion.swift`
+- 앱 내부 표시 버전: `CFBundleShortVersionString` (`MARKETING_VERSION`)
 - TestFlight/App Store 빌드 번호: `CURRENT_PROJECT_VERSION`
 
 ## 증가 규칙
@@ -19,7 +19,7 @@
 
 ## 운영 규칙
 - 버전 변경 시 `AppVersion.current`, `MARKETING_VERSION`, 관련 릴리즈 문서를 함께 맞춘다.
-- 자동 검증은 `Scripts/validate_version.sh`를 사용한다.
+- 자동 검증은 `Scripts/validate_version.sh`를 사용한다. 이 스크립트는 버전 값뿐 아니라 해당 버전의 릴리즈 문서 존재와 build 표기도 함께 확인한다.
 - Apple 업로드 과정에서 `00.00.00` 표기가 거부되면, 내부 앱 버전은 유지하고 App Store Connect 제출용 표시 버전만 Apple 요구 형식으로 별도 매핑한다.
 
 ## 릴리즈 체크포인트

@@ -1,6 +1,53 @@
 import Foundation
 import SwiftUI
 
+struct VoiceInputLocaleOption: Identifiable, Hashable, Sendable {
+    let id: String
+    let label: String
+}
+
+enum VoiceInputLocaleCatalog {
+    static let majorOptions: [VoiceInputLocaleOption] = [
+        VoiceInputLocaleOption(id: "ko-KR", label: "Korean"),
+        VoiceInputLocaleOption(id: "en-US", label: "English"),
+        VoiceInputLocaleOption(id: "ja-JP", label: "Japanese"),
+        VoiceInputLocaleOption(id: "es-ES", label: "Spanish"),
+        VoiceInputLocaleOption(id: "fr-FR", label: "French"),
+        VoiceInputLocaleOption(id: "de-DE", label: "German"),
+        VoiceInputLocaleOption(id: "pt-BR", label: "Portuguese"),
+        VoiceInputLocaleOption(id: "hi-IN", label: "Hindi"),
+        VoiceInputLocaleOption(id: "zh-CN", label: "Chinese")
+    ]
+
+    private static let canonicalIdentifierByPrimaryLanguage = [
+        "en": "en-US",
+        "ko": "ko-KR",
+        "ja": "ja-JP",
+        "zh": "zh-CN",
+        "cmn": "zh-CN",
+        "es": "es-ES",
+        "fr": "fr-FR",
+        "de": "de-DE",
+        "pt": "pt-BR",
+        "hi": "hi-IN"
+    ]
+
+    static func canonicalIdentifier(for localeIdentifier: String?) -> String? {
+        guard let localeIdentifier else { return nil }
+        let trimmed = localeIdentifier.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return nil }
+
+        let normalized = trimmed
+            .replacingOccurrences(of: "_", with: "-")
+            .lowercased()
+        let primaryLanguage = normalized
+            .split(separator: "-")
+            .first
+            .map(String.init) ?? normalized
+        return canonicalIdentifierByPrimaryLanguage[primaryLanguage]
+    }
+}
+
 struct EditorInterfaceSettings: Equatable, Codable, Sendable {
     enum RecordingQuality: String, CaseIterable, Codable, Sendable {
         case low
@@ -35,6 +82,11 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
         case right
     }
 
+    enum PlaybackWidgetPosition: String, CaseIterable, Codable, Sendable {
+        case bottomOfTouchpad
+        case topOfTouchpad
+    }
+
     enum SubtitleSaveFormat: String, CaseIterable, Codable, Sendable {
         case plain
         case speakerColorTags
@@ -43,9 +95,11 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
     private enum CodingKeys: String, CodingKey {
         case invertsTrackpadDirection
         case whiteModeEnabled
+        case trackpadHorizontalSensitivityStep
         case textSizeStep
         case recordingQuality
         case recordingFormat
+        case voiceInputMicrophoneGainDecibels
         case videoExportFormat
         case waveformFloor
         case waveformHeightScale
@@ -54,11 +108,18 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
         case voiceInputLocaleIdentifier
         case diamondHandlePosition
         case trackpadToolColumnSide
+        case playbackWidgetPosition
         case subtitleSaveFormat
     }
 
-    static let minimumTextSizeStep = -4
+    static let displayedTextSizeBaselineOffset = 2
+    static let minimumDisplayedTextSizeStep = -5
+    static let maximumDisplayedTextSizeStep = 5
+    static let defaultTextSizeStep = -2
+    static let minimumTextSizeStep = minimumDisplayedTextSizeStep - displayedTextSizeBaselineOffset
+    // Keep the previous +4 stored value readable so existing users do not lose their actual text size.
     static let maximumTextSizeStep = 4
+    static let maximumAdjustableTextSizeStep = maximumDisplayedTextSizeStep - displayedTextSizeBaselineOffset
     static let minimumSilenceRemovalThreshold: Double = 0.1
     static let maximumSilenceRemovalThreshold: Double = 2.0
     static let defaultSilenceRemovalThreshold: Double = 0.2
@@ -68,12 +129,22 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
     static let minimumWaveformHeightScale: Double = 0.5
     static let maximumWaveformHeightScale: Double = 2.0
     static let defaultWaveformHeightScale: Double = 1.0
+    static let minimumTrackpadHorizontalSensitivityStep: Double = -16
+    static let maximumTrackpadHorizontalSensitivityStep: Double = 16
+    static let trackpadHorizontalSensitivityStepInterval: Double = 0.5
+    static let defaultTrackpadHorizontalSensitivityStep: Double = 0
+    static let minimumVoiceInputMicrophoneGainDecibels: Double = -12
+    static let maximumVoiceInputMicrophoneGainDecibels: Double = 12
+    static let voiceInputMicrophoneGainStepDecibels: Double = 1
+    static let defaultVoiceInputMicrophoneGainDecibels: Double = 0
 
     var invertsTrackpadDirection = false
-    var whiteModeEnabled = false
-    var textSizeStep = 0
+    var whiteModeEnabled: Bool { false }
+    var trackpadHorizontalSensitivityStep = defaultTrackpadHorizontalSensitivityStep
+    var textSizeStep = defaultTextSizeStep
     var recordingQuality: RecordingQuality = .standard
     var recordingFormat: RecordingFormat = .m4a
+    var voiceInputMicrophoneGainDecibels = defaultVoiceInputMicrophoneGainDecibels
     var videoExportFormat: VideoExportFormat = .mov
     var waveformFloor: Double = defaultWaveformFloor
     var waveformHeightScale: Double = defaultWaveformHeightScale
@@ -82,14 +153,16 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
     var voiceInputLocaleIdentifier: String?
     var diamondHandlePosition: DiamondHandlePosition = .above
     var trackpadToolColumnSide: TrackpadToolColumnSide = .right
+    var playbackWidgetPosition: PlaybackWidgetPosition = .bottomOfTouchpad
     var subtitleSaveFormat: SubtitleSaveFormat = .plain
 
     private init(
         rawInvertsTrackpadDirection: Bool,
-        rawWhiteModeEnabled: Bool,
+        rawTrackpadHorizontalSensitivityStep: Double,
         rawTextSizeStep: Int,
         rawRecordingQuality: RecordingQuality,
         rawRecordingFormat: RecordingFormat,
+        rawVoiceInputMicrophoneGainDecibels: Double,
         rawVideoExportFormat: VideoExportFormat,
         rawWaveformFloor: Double,
         rawWaveformHeightScale: Double,
@@ -98,13 +171,15 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
         rawVoiceInputLocaleIdentifier: String?,
         rawDiamondHandlePosition: DiamondHandlePosition,
         rawTrackpadToolColumnSide: TrackpadToolColumnSide,
+        rawPlaybackWidgetPosition: PlaybackWidgetPosition,
         rawSubtitleSaveFormat: SubtitleSaveFormat
     ) {
         invertsTrackpadDirection = rawInvertsTrackpadDirection
-        whiteModeEnabled = rawWhiteModeEnabled
+        trackpadHorizontalSensitivityStep = Self.clampedTrackpadHorizontalSensitivityStep(rawTrackpadHorizontalSensitivityStep)
         textSizeStep = rawTextSizeStep
         recordingQuality = rawRecordingQuality
         recordingFormat = rawRecordingFormat
+        voiceInputMicrophoneGainDecibels = Self.clampedVoiceInputMicrophoneGainDecibels(rawVoiceInputMicrophoneGainDecibels)
         videoExportFormat = rawVideoExportFormat
         waveformFloor = Self.clampedWaveformFloor(rawWaveformFloor)
         waveformHeightScale = Self.clampedWaveformHeightScale(rawWaveformHeightScale)
@@ -113,15 +188,17 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
         voiceInputLocaleIdentifier = Self.normalizedVoiceInputLocaleIdentifier(rawVoiceInputLocaleIdentifier)
         diamondHandlePosition = rawDiamondHandlePosition
         trackpadToolColumnSide = rawTrackpadToolColumnSide
+        playbackWidgetPosition = rawPlaybackWidgetPosition
         subtitleSaveFormat = rawSubtitleSaveFormat
     }
 
     init(
         invertsTrackpadDirection: Bool = false,
-        whiteModeEnabled: Bool = false,
-        textSizeStep: Int = 0,
+        trackpadHorizontalSensitivityStep: Double = defaultTrackpadHorizontalSensitivityStep,
+        textSizeStep: Int = defaultTextSizeStep,
         recordingQuality: RecordingQuality = .standard,
         recordingFormat: RecordingFormat = .m4a,
+        voiceInputMicrophoneGainDecibels: Double = defaultVoiceInputMicrophoneGainDecibels,
         videoExportFormat: VideoExportFormat = .mov,
         waveformFloor: Double = defaultWaveformFloor,
         waveformHeightScale: Double = defaultWaveformHeightScale,
@@ -130,14 +207,16 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
         voiceInputLocaleIdentifier: String? = nil,
         diamondHandlePosition: DiamondHandlePosition = .above,
         trackpadToolColumnSide: TrackpadToolColumnSide = .right,
+        playbackWidgetPosition: PlaybackWidgetPosition = .bottomOfTouchpad,
         subtitleSaveFormat: SubtitleSaveFormat = .plain
     ) {
         self = EditorInterfaceSettings(
             rawInvertsTrackpadDirection: invertsTrackpadDirection,
-            rawWhiteModeEnabled: whiteModeEnabled,
+            rawTrackpadHorizontalSensitivityStep: trackpadHorizontalSensitivityStep,
             rawTextSizeStep: min(max(textSizeStep, Self.minimumTextSizeStep), Self.maximumTextSizeStep),
             rawRecordingQuality: recordingQuality,
             rawRecordingFormat: recordingFormat,
+            rawVoiceInputMicrophoneGainDecibels: voiceInputMicrophoneGainDecibels,
             rawVideoExportFormat: videoExportFormat,
             rawWaveformFloor: Self.clampedWaveformFloor(waveformFloor),
             rawWaveformHeightScale: Self.clampedWaveformHeightScale(waveformHeightScale),
@@ -146,6 +225,7 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
             rawVoiceInputLocaleIdentifier: voiceInputLocaleIdentifier,
             rawDiamondHandlePosition: diamondHandlePosition,
             rawTrackpadToolColumnSide: trackpadToolColumnSide,
+            rawPlaybackWidgetPosition: playbackWidgetPosition,
             rawSubtitleSaveFormat: subtitleSaveFormat
         )
     }
@@ -153,10 +233,11 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
     var normalized: EditorInterfaceSettings {
         EditorInterfaceSettings(
             rawInvertsTrackpadDirection: invertsTrackpadDirection,
-            rawWhiteModeEnabled: whiteModeEnabled,
+            rawTrackpadHorizontalSensitivityStep: Self.clampedTrackpadHorizontalSensitivityStep(trackpadHorizontalSensitivityStep),
             rawTextSizeStep: min(max(textSizeStep, Self.minimumTextSizeStep), Self.maximumTextSizeStep),
             rawRecordingQuality: recordingQuality,
             rawRecordingFormat: recordingFormat,
+            rawVoiceInputMicrophoneGainDecibels: voiceInputMicrophoneGainDecibels,
             rawVideoExportFormat: videoExportFormat,
             rawWaveformFloor: Self.clampedWaveformFloor(waveformFloor),
             rawWaveformHeightScale: Self.clampedWaveformHeightScale(waveformHeightScale),
@@ -165,17 +246,22 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
             rawVoiceInputLocaleIdentifier: voiceInputLocaleIdentifier,
             rawDiamondHandlePosition: diamondHandlePosition,
             rawTrackpadToolColumnSide: trackpadToolColumnSide,
+            rawPlaybackWidgetPosition: playbackWidgetPosition,
             rawSubtitleSaveFormat: subtitleSaveFormat
         )
     }
 
     var textScaleFactor: CGFloat {
         let scale = 1 + CGFloat(textSizeStep) * 0.05
-        return min(1.2, max(0.8, scale))
+        return min(1.2, max(0.65, scale))
+    }
+
+    var displayedTextSizeStep: Int {
+        Self.displayedTextSizeStep(forStoredStep: textSizeStep)
     }
 
     var palette: EditorChromePalette {
-        EditorChromePalette(isWhiteModeEnabled: whiteModeEnabled)
+        EditorChromePalette(isWhiteModeEnabled: false)
     }
 
     var waveformFloorPercent: Int {
@@ -197,6 +283,18 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
         }
     }
 
+    var trackpadHorizontalSensitivityMultiplier: CGFloat {
+        CGFloat(Self.trackpadHorizontalSensitivityMultiplier(for: trackpadHorizontalSensitivityStep))
+    }
+
+    static func trackpadHorizontalSensitivityMultiplier(for step: Double) -> Double {
+        let clampedStep = clampedTrackpadHorizontalSensitivityStep(step)
+        if clampedStep <= 0 {
+            return pow(16, clampedStep / abs(minimumTrackpadHorizontalSensitivityStep))
+        }
+        return pow(4, clampedStep / maximumTrackpadHorizontalSensitivityStep)
+    }
+
     var effectiveWaveformResolution: WaveformResolution {
         let supportedMaximum = DeviceResourceManager.currentProfile().preferredWaveformResolution
         return Self.minimumWaveformResolution(waveformResolution, supportedMaximum)
@@ -208,15 +306,25 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
         return copy.normalized
     }
 
-    func toggledWhiteMode() -> EditorInterfaceSettings {
+    func steppingTrackpadHorizontalSensitivity(_ delta: Double) -> EditorInterfaceSettings {
         var copy = self
-        copy.whiteModeEnabled.toggle()
+        copy.trackpadHorizontalSensitivityStep += delta
         return copy.normalized
     }
 
     func steppingTextSize(_ delta: Int) -> EditorInterfaceSettings {
         var copy = self
         copy.textSizeStep += delta
+        return copy.normalized
+    }
+
+    func steppingDisplayedTextSize(_ delta: Int) -> EditorInterfaceSettings {
+        updatingDisplayedTextSizeStep(displayedTextSizeStep + delta)
+    }
+
+    func updatingDisplayedTextSizeStep(_ displayedStep: Int) -> EditorInterfaceSettings {
+        var copy = self
+        copy.textSizeStep = Self.storedTextSizeStep(forDisplayedStep: displayedStep)
         return copy.normalized
     }
 
@@ -229,6 +337,12 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
     func updatingRecordingFormat(_ format: RecordingFormat) -> EditorInterfaceSettings {
         var copy = self
         copy.recordingFormat = format
+        return copy.normalized
+    }
+
+    func steppingVoiceInputMicrophoneGain(_ deltaDecibels: Double) -> EditorInterfaceSettings {
+        var copy = self
+        copy.voiceInputMicrophoneGainDecibels += deltaDecibels
         return copy.normalized
     }
 
@@ -274,6 +388,12 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
         return copy.normalized
     }
 
+    func updatingPlaybackWidgetPosition(_ position: PlaybackWidgetPosition) -> EditorInterfaceSettings {
+        var copy = self
+        copy.playbackWidgetPosition = position
+        return copy.normalized
+    }
+
     func updatingSubtitleSaveFormat(_ format: SubtitleSaveFormat) -> EditorInterfaceSettings {
         var copy = self
         copy.subtitleSaveFormat = format
@@ -316,10 +436,12 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
     init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         let invertsTrackpadDirection = try container.decodeIfPresent(Bool.self, forKey: .invertsTrackpadDirection) ?? false
-        let whiteModeEnabled = try container.decodeIfPresent(Bool.self, forKey: .whiteModeEnabled) ?? false
-        let textSizeStep = try container.decodeIfPresent(Int.self, forKey: .textSizeStep) ?? 0
+        _ = try container.decodeIfPresent(Bool.self, forKey: .whiteModeEnabled)
+        let trackpadHorizontalSensitivityStep = try container.decodeIfPresent(Double.self, forKey: .trackpadHorizontalSensitivityStep) ?? Self.defaultTrackpadHorizontalSensitivityStep
+        let textSizeStep = try container.decodeIfPresent(Int.self, forKey: .textSizeStep) ?? Self.defaultTextSizeStep
         let recordingQuality = try container.decodeIfPresent(RecordingQuality.self, forKey: .recordingQuality) ?? .standard
         let recordingFormat = try container.decodeIfPresent(RecordingFormat.self, forKey: .recordingFormat) ?? .m4a
+        let voiceInputMicrophoneGainDecibels = try container.decodeIfPresent(Double.self, forKey: .voiceInputMicrophoneGainDecibels) ?? Self.defaultVoiceInputMicrophoneGainDecibels
         let videoExportFormat = try container.decodeIfPresent(VideoExportFormat.self, forKey: .videoExportFormat) ?? .mov
         let waveformFloor = try container.decodeIfPresent(Double.self, forKey: .waveformFloor) ?? Self.defaultWaveformFloor
         let waveformHeightScale = try container.decodeIfPresent(Double.self, forKey: .waveformHeightScale) ?? Self.defaultWaveformHeightScale
@@ -328,14 +450,16 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
         let voiceInputLocaleIdentifier = try container.decodeIfPresent(String.self, forKey: .voiceInputLocaleIdentifier)
         let diamondHandlePosition = try container.decodeIfPresent(DiamondHandlePosition.self, forKey: .diamondHandlePosition) ?? .above
         let trackpadToolColumnSide = try container.decodeIfPresent(TrackpadToolColumnSide.self, forKey: .trackpadToolColumnSide) ?? .right
+        let playbackWidgetPosition = try container.decodeIfPresent(PlaybackWidgetPosition.self, forKey: .playbackWidgetPosition) ?? .bottomOfTouchpad
         let subtitleSaveFormat = try container.decodeIfPresent(SubtitleSaveFormat.self, forKey: .subtitleSaveFormat) ?? .plain
 
         self = EditorInterfaceSettings(
             rawInvertsTrackpadDirection: invertsTrackpadDirection,
-            rawWhiteModeEnabled: whiteModeEnabled,
+            rawTrackpadHorizontalSensitivityStep: trackpadHorizontalSensitivityStep,
             rawTextSizeStep: min(max(textSizeStep, Self.minimumTextSizeStep), Self.maximumTextSizeStep),
             rawRecordingQuality: recordingQuality,
             rawRecordingFormat: recordingFormat,
+            rawVoiceInputMicrophoneGainDecibels: voiceInputMicrophoneGainDecibels,
             rawVideoExportFormat: videoExportFormat,
             rawWaveformFloor: waveformFloor,
             rawWaveformHeightScale: waveformHeightScale,
@@ -344,6 +468,7 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
             rawVoiceInputLocaleIdentifier: voiceInputLocaleIdentifier,
             rawDiamondHandlePosition: diamondHandlePosition,
             rawTrackpadToolColumnSide: trackpadToolColumnSide,
+            rawPlaybackWidgetPosition: playbackWidgetPosition,
             rawSubtitleSaveFormat: subtitleSaveFormat
         )
     }
@@ -352,10 +477,11 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
         var container = encoder.container(keyedBy: CodingKeys.self)
         let normalized = normalized
         try container.encode(normalized.invertsTrackpadDirection, forKey: .invertsTrackpadDirection)
-        try container.encode(normalized.whiteModeEnabled, forKey: .whiteModeEnabled)
+        try container.encode(normalized.trackpadHorizontalSensitivityStep, forKey: .trackpadHorizontalSensitivityStep)
         try container.encode(normalized.textSizeStep, forKey: .textSizeStep)
         try container.encode(normalized.recordingQuality, forKey: .recordingQuality)
         try container.encode(normalized.recordingFormat, forKey: .recordingFormat)
+        try container.encode(normalized.voiceInputMicrophoneGainDecibels, forKey: .voiceInputMicrophoneGainDecibels)
         try container.encode(normalized.videoExportFormat, forKey: .videoExportFormat)
         try container.encode(normalized.waveformFloor, forKey: .waveformFloor)
         try container.encode(normalized.waveformHeightScale, forKey: .waveformHeightScale)
@@ -364,13 +490,30 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
         try container.encodeIfPresent(normalized.voiceInputLocaleIdentifier, forKey: .voiceInputLocaleIdentifier)
         try container.encode(normalized.diamondHandlePosition, forKey: .diamondHandlePosition)
         try container.encode(normalized.trackpadToolColumnSide, forKey: .trackpadToolColumnSide)
+        try container.encode(normalized.playbackWidgetPosition, forKey: .playbackWidgetPosition)
         try container.encode(normalized.subtitleSaveFormat, forKey: .subtitleSaveFormat)
     }
 
     private static func normalizedVoiceInputLocaleIdentifier(_ localeIdentifier: String?) -> String? {
-        guard let localeIdentifier else { return nil }
-        let trimmed = localeIdentifier.trimmingCharacters(in: .whitespacesAndNewlines)
-        return trimmed.isEmpty ? nil : trimmed
+        VoiceInputLocaleCatalog.canonicalIdentifier(for: localeIdentifier)
+    }
+
+    static func displayedTextSizeStep(forStoredStep storedStep: Int) -> Int {
+        min(
+            max(storedStep + displayedTextSizeBaselineOffset, minimumDisplayedTextSizeStep),
+            maximumDisplayedTextSizeStep
+        )
+    }
+
+    static func storedTextSizeStep(forDisplayedStep displayedStep: Int) -> Int {
+        let clampedDisplay = min(
+            max(displayedStep, minimumDisplayedTextSizeStep),
+            maximumDisplayedTextSizeStep
+        )
+        return min(
+            max(clampedDisplay - displayedTextSizeBaselineOffset, minimumTextSizeStep),
+            maximumAdjustableTextSizeStep
+        )
     }
 
     private static func clampedWaveformFloor(_ value: Double) -> Double {
@@ -378,9 +521,29 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
         return min(max(resolved, minimumWaveformFloor), maximumWaveformFloor)
     }
 
+    private static func clampedTrackpadHorizontalSensitivityStep(_ value: Double) -> Double {
+        let resolved = value.isFinite ? value : defaultTrackpadHorizontalSensitivityStep
+        let clamped = min(
+            max(resolved, minimumTrackpadHorizontalSensitivityStep),
+            maximumTrackpadHorizontalSensitivityStep
+        )
+        return (clamped / trackpadHorizontalSensitivityStepInterval).rounded()
+            * trackpadHorizontalSensitivityStepInterval
+    }
+
     private static func clampedWaveformHeightScale(_ value: Double) -> Double {
         let resolved = value.isFinite ? value : defaultWaveformHeightScale
         return min(max(resolved, minimumWaveformHeightScale), maximumWaveformHeightScale)
+    }
+
+    private static func clampedVoiceInputMicrophoneGainDecibels(_ value: Double) -> Double {
+        let resolved = value.isFinite ? value : defaultVoiceInputMicrophoneGainDecibels
+        let clamped = min(
+            max(resolved, minimumVoiceInputMicrophoneGainDecibels),
+            maximumVoiceInputMicrophoneGainDecibels
+        )
+        return (clamped / voiceInputMicrophoneGainStepDecibels).rounded()
+            * voiceInputMicrophoneGainStepDecibels
     }
 
     private static func clampedSilenceRemovalThreshold(_ value: Double) -> Double {
@@ -515,6 +678,12 @@ struct EditorChromePalette {
             : Color(red: 1.0, green: 0.93, blue: 0.0)
     }
 
+    var recognizedVoiceInputTextAccent: Color {
+        isWhiteModeEnabled
+            ? Color(red: 0.055, green: 0.580, blue: 0.315)
+            : Color(red: 0.230, green: 1.0, blue: 0.120)
+    }
+
     var accentAlert: Color {
         isWhiteModeEnabled
             ? whiteModeOrange
@@ -535,6 +704,12 @@ struct EditorChromePalette {
         isWhiteModeEnabled
             ? accentPrimary.opacity(0.08)
             : Color.cyan.opacity(0.08)
+    }
+
+    var selectedSubtitleSegmentFill: Color {
+        isWhiteModeEnabled
+            ? accentPrimary.opacity(0.24)
+            : Color.cyan.opacity(0.22)
     }
 
     var accentPrimaryStrongFill: Color {
@@ -627,6 +802,12 @@ struct EditorChromePalette {
             : Color.white.opacity(0.88)
     }
 
+    var keyboardOverlayMoveArmedCenterIcon: Color {
+        isWhiteModeEnabled
+            ? Color(red: 0.000, green: 0.420, blue: 1.000)
+            : Color(red: 0.000, green: 200.0 / 255.0, blue: 1.000)
+    }
+
     var touchWidgetBase: Color {
         isWhiteModeEnabled
             ? Color(red: 0.920, green: 0.934, blue: 0.956)
@@ -652,7 +833,7 @@ struct EditorChromePalette {
     }
 
     var rowSelectionFill: Color {
-        accentPrimaryFill
+        selectedSubtitleSegmentFill
     }
 
     var rowBaseText: Color {
@@ -709,6 +890,8 @@ struct EditorChromePalette {
 enum EditorTextScaleMetrics {
     static let editorBaseFontSize: CGFloat = 16
     static let timelineBaseFontSize: CGFloat = 15
+    static let voiceInputTranscriptBaseFontSize: CGFloat = 14
+    static let voiceInputCompactTranscriptBaseFontSize: CGFloat = 12
 
     static func editorFontSize(for settings: EditorInterfaceSettings) -> CGFloat {
         editorBaseFontSize * settings.textScaleFactor
@@ -716,6 +899,14 @@ enum EditorTextScaleMetrics {
 
     static func timelineFontSize(for settings: EditorInterfaceSettings) -> CGFloat {
         timelineBaseFontSize * settings.textScaleFactor
+    }
+
+    static func voiceInputTranscriptFontSize(for settings: EditorInterfaceSettings) -> CGFloat {
+        voiceInputTranscriptBaseFontSize * settings.textScaleFactor
+    }
+
+    static func voiceInputCompactTranscriptFontSize(for settings: EditorInterfaceSettings) -> CGFloat {
+        voiceInputCompactTranscriptBaseFontSize * settings.textScaleFactor
     }
 
     static func editorSingleLineRowHeight(for settings: EditorInterfaceSettings) -> CGFloat {

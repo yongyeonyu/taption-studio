@@ -114,6 +114,45 @@ private final class RemoveAdsTransactionUpdateProbe: @unchecked Sendable {
     }
 }
 
+private final class SuspendedAdMobAdServingProbe: AdMobAdServing, @unchecked Sendable {
+    private let lock = NSLock()
+    private var continuation: CheckedContinuation<AdMobAdapterResult, Never>?
+    private var pendingRequest: AdMobAdapterRequest?
+    private var showCount = 0
+
+    nonisolated func prepareAd(_ request: AdMobAdapterRequest) async -> AdMobAdapterResult {
+        PlaceholderAdMobAdapter.immediateShowResult(for: request)
+    }
+
+    nonisolated func showAd(_ request: AdMobAdapterRequest) async -> AdMobAdapterResult {
+        await withCheckedContinuation { continuation in
+            lock.lock()
+            showCount += 1
+            pendingRequest = request
+            self.continuation = continuation
+            lock.unlock()
+        }
+    }
+
+    nonisolated func completeShow() {
+        lock.lock()
+        let continuation = continuation
+        let request = pendingRequest
+        self.continuation = nil
+        pendingRequest = nil
+        lock.unlock()
+
+        guard let continuation, let request else { return }
+        continuation.resume(returning: PlaceholderAdMobAdapter.immediateShowResult(for: request))
+    }
+
+    nonisolated var showCallCount: Int {
+        lock.lock()
+        defer { lock.unlock() }
+        return showCount
+    }
+}
+
 @MainActor
 private final class VoiceSegmentSpeechTranscriberProbe: VoiceSegmentSpeechTranscribing {
     private(set) var startCallCount = 0
@@ -121,6 +160,7 @@ private final class VoiceSegmentSpeechTranscriberProbe: VoiceSegmentSpeechTransc
     private(set) var cancelCallCount = 0
     private(set) var requestedRecordingFormats: [VoiceSegmentSpeechRecordingFormat] = []
     private(set) var requestedRecordingQualities: [VoiceSegmentSpeechRecordingQuality] = []
+    private(set) var requestedMicrophoneGainDecibels: [Double] = []
     private(set) var requestedLocaleIdentifiers: [String?] = []
     private var eventHandler: (@MainActor (VoiceSegmentSpeechInputEvent) -> Void)?
     private var latestRecordingFileURL: URL?
@@ -129,12 +169,14 @@ private final class VoiceSegmentSpeechTranscriberProbe: VoiceSegmentSpeechTransc
         localeIdentifier: String?,
         recordingFormat: VoiceSegmentSpeechRecordingFormat,
         recordingQuality: VoiceSegmentSpeechRecordingQuality,
+        microphoneGainDecibels: Double,
         eventHandler: @escaping @MainActor (VoiceSegmentSpeechInputEvent) -> Void
     ) {
         startCallCount += 1
         requestedLocaleIdentifiers.append(localeIdentifier)
         requestedRecordingFormats.append(recordingFormat)
         requestedRecordingQualities.append(recordingQuality)
+        requestedMicrophoneGainDecibels.append(microphoneGainDecibels)
         let tempURL = URL(fileURLWithPath: NSTemporaryDirectory(), isDirectory: true)
             .appendingPathComponent("voice-segment-probe-\(UUID().uuidString).\(recordingFormat.fileExtension)")
         try? Data("probe".utf8).write(to: tempURL)
@@ -169,14 +211,17 @@ private final class VoiceInputLiveVADCapturerProbe: VoiceInputLiveVADCapturing {
     private(set) var stopCallCount = 0
     private(set) var cancelCallCount = 0
     private(set) var requestedLocaleIdentifiers: [String?] = []
+    private(set) var requestedMicrophoneGainDecibels: [Double] = []
     private var eventHandler: (@MainActor (VoiceInputLiveVADEvent) -> Void)?
 
     func start(
         localeIdentifier: String?,
+        microphoneGainDecibels: Double,
         eventHandler: @escaping @MainActor (VoiceInputLiveVADEvent) -> Void
     ) {
         startCallCount += 1
         requestedLocaleIdentifiers.append(localeIdentifier)
+        requestedMicrophoneGainDecibels.append(microphoneGainDecibels)
         self.eventHandler = eventHandler
     }
 
@@ -360,6 +405,78 @@ struct ContentViewModelTests {
         #expect(events.first?.1["background_radius"] == .int(12))
         #expect(events.first?.1["background_width"] == .int(180))
         #expect(events.first?.1["status"] == .string("ok"))
+    }
+
+    @Test func subtitleStyleUserSettingsStoreLoadsBeforeInitialStyleStateAndCanSaveCurrentDraft() throws {
+        let directoryURL = FileManager.default.temporaryDirectory
+            .appendingPathComponent("ContentViewModelTests.subtitle-style.\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: directoryURL) }
+        let store = SubtitleStyleUserSettingsStore(baseDirectoryURL: directoryURL)
+        let saved = SubtitleStyleSettings(
+            textColorHex: "#39FF14",
+            speakerS1ColorHex: "#ABCDEF"
+        )
+        try store.save(saved)
+
+        let model = ContentViewModel(
+            previewMode: false,
+            subtitleStyleSettings: SubtitleStyleSettings(textColorHex: "#FFFFFF"),
+            subtitleStyleUserSettingsStore: store
+        )
+        #expect(model.subtitleStyleSettings.textColorHex == "#39FF14")
+        #expect(model.subtitleStyleSettings.speakerS1ColorHex == "#ABCDEF")
+        var updated = model.subtitleStyleSettings
+        updated.textColorHex = "#00B7FF"
+        updated.speakerS1ColorHex = "#123456"
+        model.saveSubtitleStyleUserSettings(updated)
+        let reloaded = store.load()
+
+        #expect(model.subtitleStyleSettings.textColorHex == "#00B7FF")
+        #expect(model.subtitleStyleSettings.speakerS1ColorHex == "#123456")
+        #expect(model.statusMessage == AppUIStrings.subtitleStyleSavedMessage)
+        #expect(reloaded.textColorHex == "#00B7FF")
+        #expect(reloaded.speakerS1ColorHex == "#123456")
+    }
+
+    @Test func editorInterfaceUserSettingsStoreLoadsBeforeInitialSettingsAndCanSaveCurrentDraft() throws {
+        let suiteName = "ContentViewModelTests.editor-interface-user-settings.\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suiteName))
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+        let directoryURL = FileManager.default.temporaryDirectory
+            .appendingPathComponent("ContentViewModelTests.editor-interface.\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: directoryURL) }
+        let currentStore = EditorInterfaceSettingsStore(defaults: defaults)
+        currentStore.save(EditorInterfaceSettings(waveformResolution: .low, voiceInputLocaleIdentifier: "ja-JP"))
+        let userStore = EditorInterfaceUserSettingsStore(baseDirectoryURL: directoryURL)
+        try userStore.save(
+            EditorInterfaceSettings(
+                trackpadHorizontalSensitivityStep: -2,
+                waveformResolution: .high,
+                voiceInputLocaleIdentifier: "ko-KR"
+            )
+        )
+
+        let model = ContentViewModel(
+            previewMode: false,
+            editorInterfaceSettingsStore: currentStore,
+            editorInterfaceUserSettingsStore: userStore
+        )
+
+        #expect(model.editorInterfaceSettings.trackpadHorizontalSensitivityStep == -2)
+        #expect(model.editorInterfaceSettings.waveformResolution == .high)
+        #expect(model.editorInterfaceSettings.voiceInputLocaleIdentifier == "ko-KR")
+        #expect(currentStore.load().voiceInputLocaleIdentifier == "ko-KR")
+
+        let updated = model.editorInterfaceSettings
+            .updatingWaveformResolution(.standard)
+            .updatingVoiceInputLocaleIdentifier("en-US")
+        model.saveEditorInterfaceUserSettings(updated)
+        let reloaded = userStore.load()
+
+        #expect(model.statusMessage == AppUIStrings.settingsSavedMessage)
+        #expect(model.editorInterfaceSettings.waveformResolution == .standard)
+        #expect(reloaded.waveformResolution == .standard)
+        #expect(reloaded.voiceInputLocaleIdentifier == "en-US")
     }
 
     @Test func openFileTypesIncludeMovieSrtTextAndAISSProject() {
@@ -2003,6 +2120,82 @@ struct ContentViewModelTests {
         #expect(model.srtExportDocument.content.contains("<font color=\"#579DFF\">Hello</font>"))
     }
 
+    @Test func freeFCPXMLExportStopsAtPremiumRequirement() {
+        let model = ContentViewModel(previewMode: true)
+
+        model.requestFCPXMLExport()
+
+        #expect(model.isSRTExportPresented == false)
+        #expect(model.isFCPXMLExportPickerPresented == false)
+        #expect(model.statusMessage == AppUIStrings.fcpxmlExportPremiumRequiredMessage)
+    }
+
+    @Test func premiumFCPXMLExportAutoSavesSRTSidecarBeforeProjectExport() throws {
+        let directory = FileManager.default.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString, isDirectory: true)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let videoURL = directory.appendingPathComponent("Clip One.mov")
+        try Data([0x00, 0x01]).write(to: videoURL)
+        let model = ContentViewModel(previewMode: true, monetizationState: .removeAdsActive)
+        model.selectedVideoURL = videoURL
+        model.subtitles = [SubtitleSegment(index: 1, start: 0, end: 1, text: "Hello")]
+
+        model.requestFCPXMLExport()
+
+        let preparedURL = try #require(model.fcpxmlExportPreparedURL)
+        let exportURLs = model.fcpxmlExportPreparedExportURLs
+        let sidecarURL = try #require(exportURLs.first { $0.pathExtension.lowercased() == "srt" })
+        let copiedVideoURL = try #require(exportURLs.first { $0.pathExtension.lowercased() == "mov" })
+        let sidecar = try String(contentsOf: sidecarURL, encoding: .utf8)
+        let xml = try String(contentsOf: preparedURL, encoding: .utf8)
+
+        #expect(model.isSRTExportPresented == false)
+        #expect(model.isFCPXMLExportPickerPresented == true)
+        #expect(preparedURL.pathExtension == "fcpxml")
+        #expect(exportURLs == [preparedURL, sidecarURL, copiedVideoURL])
+        #expect(preparedURL.deletingLastPathComponent() == sidecarURL.deletingLastPathComponent())
+        #expect(preparedURL.deletingLastPathComponent() == copiedVideoURL.deletingLastPathComponent())
+        #expect(copiedVideoURL != videoURL)
+        #expect(try Data(contentsOf: copiedVideoURL) == Data([0x00, 0x01]))
+        #expect(sidecar.contains("Hello"))
+        #expect(xml.contains(sidecarURL.absoluteString.replacingOccurrences(of: "&", with: "&amp;")))
+        #expect(xml.contains(#"<media-rep kind="original-media" src="Clip%20One.mov"/>"#))
+        #expect(!xml.contains(videoURL.absoluteString.replacingOccurrences(of: "&", with: "&amp;")))
+
+        model.handleFCPXMLExportPickerCompletion(.success(exportURLs))
+        #expect(FileManager.default.fileExists(atPath: sidecarURL.path) == false)
+        #expect(FileManager.default.fileExists(atPath: copiedVideoURL.path) == false)
+        #expect(FileManager.default.fileExists(atPath: videoURL.path) == true)
+    }
+
+    @Test func premiumFCPXMLExportExcludeVideoPreparesSubtitleOnlyProjectAutomatically() throws {
+        let directory = FileManager.default.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString, isDirectory: true)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let videoURL = directory.appendingPathComponent("clip.mov")
+        try Data([0x00, 0x01]).write(to: videoURL)
+        let model = ContentViewModel(previewMode: true, monetizationState: .removeAdsActive)
+        model.selectedVideoURL = videoURL
+        model.subtitles = [SubtitleSegment(index: 1, start: 0, end: 1, text: "Caption")]
+
+        model.requestFCPXMLExport(videoMode: .excludeVideo)
+
+        let preparedURL = try #require(model.fcpxmlExportPreparedURL)
+        let exportURLs = model.fcpxmlExportPreparedExportURLs
+        let sidecarURL = try #require(exportURLs.first { $0.pathExtension.lowercased() == "srt" })
+        let xml = try String(contentsOf: preparedURL, encoding: .utf8)
+        #expect(model.isFCPXMLExportPickerPresented == true)
+        #expect(preparedURL.pathExtension == "fcpxml")
+        #expect(exportURLs == [preparedURL, sidecarURL])
+        #expect(xml.contains(#"<fcpxml version="1.10">"#))
+        #expect(!xml.contains(videoURL.absoluteString.replacingOccurrences(of: "&", with: "&amp;")))
+        #expect(!xml.contains("<media-rep "))
+        #expect(xml.contains("<gap "))
+        #expect(xml.contains("<caption lane=\"1\""))
+
+        model.handleFCPXMLExportPickerCompletion(.success(exportURLs))
+    }
+
     @Test func freeSRTExportSkipsSpeakerColorSavePromptAndExportsPlainSRT() async {
         let model = ContentViewModel(previewMode: false)
         model.subtitles = [
@@ -2277,15 +2470,67 @@ struct ContentViewModelTests {
 
         let secondLaunch = ContentViewModel(
             previewMode: false,
+            removeAdsEntitlementRestorer: { Task { RemoveAdsStoreKitResult(status: .notPurchased) } },
+            removeAdsTransactionUpdates: { AsyncStream { $0.finish() } },
             subtitleAutosaveBackupStore: store,
             subtitleAutosaveRecoveryEnabled: true
         )
         secondLaunch.onAppear()
+        await waitForViewModelTasks(until: {
+            secondLaunch.subtitleAutosaveRecoveryPrompt != nil
+        })
 
         let prompt = try #require(secondLaunch.subtitleAutosaveRecoveryPrompt)
         #expect(prompt.sourceDisplayName == "autosave_recovery_prompt.srt")
         #expect(prompt.subtitleCount == 1)
         #expect(prompt.changedSegmentCount == 1)
+    }
+
+    @Test func launchInterstitialFinishesBeforeAutosaveRecoveryPromptAppears() async throws {
+        let backupDirectory = makeAutosaveDirectory()
+        let store = SubtitleAutosaveBackupStore(baseDirectoryURL: backupDirectory)
+        let firstLaunch = ContentViewModel(
+            previewMode: false,
+            subtitleAutosaveBackupStore: store,
+            subtitleAutosaveDebounceInterval: 0
+        )
+        let fixture = try makePairedFixture(stem: "autosave_after_launch_ad")
+
+        firstLaunch.handleImportResult(.success([fixture.srtURL]))
+        let firstID = try #require(firstLaunch.subtitles.first?.id)
+        firstLaunch.updateSubtitleText(for: firstID, to: "Recovered after launch ad")
+        await waitForViewModelTasks(until: {
+            let files = autosaveFiles(in: backupDirectory)
+            return files.srtURL != nil && files.metadataURL != nil
+        })
+
+        let adProbe = SuspendedAdMobAdServingProbe()
+        let secondLaunch = ContentViewModel(
+            previewMode: false,
+            removeAdsEntitlementRestorer: { Task { RemoveAdsStoreKitResult(status: .notPurchased) } },
+            removeAdsTransactionUpdates: { AsyncStream { $0.finish() } },
+            adMobAdServing: adProbe,
+            launchInterstitialPresentationOverride: true,
+            subtitleAutosaveBackupStore: store,
+            subtitleAutosaveRecoveryEnabled: true
+        )
+
+        secondLaunch.onAppear()
+        await waitForViewModelTasks(until: {
+            secondLaunch.isLaunchInterstitialBlocking && adProbe.showCallCount == 1
+        })
+
+        #expect(secondLaunch.isLaunchInterstitialBlocking)
+        #expect(secondLaunch.subtitleAutosaveRecoveryPrompt == nil)
+
+        adProbe.completeShow()
+        await waitForViewModelTasks(until: {
+            secondLaunch.subtitleAutosaveRecoveryPrompt != nil
+        })
+
+        let prompt = try #require(secondLaunch.subtitleAutosaveRecoveryPrompt)
+        #expect(secondLaunch.isLaunchInterstitialBlocking == false)
+        #expect(prompt.sourceDisplayName == "autosave_after_launch_ad.srt")
     }
 
     @Test func restoringAutosaveRecoveryLoadsBackupAndKeepsUnsavedState() async throws {
@@ -2527,7 +2772,7 @@ struct ContentViewModelTests {
         #expect(resultEvent?.1["srt_export_ad_required"] == .bool(false))
     }
 
-    @Test func removeAdsStateHidesTopBannerAndShowsSaveSummary() {
+    @Test func removeAdsStateHidesTopBannerAndSkipsTopBannerAds() {
         let recorder = AutomationEventRecorder()
         let model = ContentViewModel(previewMode: false, automationLogger: { event, fields in
             recorder.append(event, fields: fields)
@@ -2541,7 +2786,7 @@ struct ContentViewModelTests {
         #expect(model.homeBannerAdPresentation.purchaseState == "remove_ads")
         #expect(model.homeBannerAdPresentation.format == .none)
         #expect(model.homeBannerAdPresentation.provider == .placeholder)
-        #expect(model.homeBannerAdPresentation.adUnitID == "")
+        #expect(model.homeBannerAdPresentation.adUnitID.isEmpty)
 
         model.requestSRTExport()
 
@@ -2841,6 +3086,19 @@ struct ContentViewModelTests {
         model.pausePlaybackForTimelineInteraction()
 
         #expect(model.isPlaying == false)
+    }
+
+    @Test func backgroundEnergySavingPausesPlaybackState() {
+        var events: [String] = []
+        let model = ContentViewModel(previewMode: true, automationLogger: { event, _ in
+            events.append(event)
+        })
+        model.isPlaying = true
+
+        model.prepareForBackgroundEnergySaving()
+
+        #expect(model.isPlaying == false)
+        #expect(events.contains("video_playback_paused_for_energy_saving"))
     }
 
     @Test func selectedSubtitleLoopPlaybackTogglesFromTrackpadSpecialButton() {
@@ -3186,7 +3444,7 @@ struct ContentViewModelTests {
         })
     }
 
-    @Test func loadingSRTWithFrameAlignedOneFrameOverlapKeepsErrorPrompt() throws {
+    @Test func loadingSRTWithFrameAlignedOneFrameOverlapAutoFixesAndShowsInfoPrompt() throws {
         let model = ContentViewModel(previewMode: false)
         model.videoState = VideoPresentationState(
             currentTime: 0,
@@ -3215,14 +3473,17 @@ struct ContentViewModelTests {
         model.loadSrt(from: srtURL)
 
         #expect(model.subtitles.count == 2)
-        #expect(model.subtitles[0].end == FrameClockSync.time(for: 31, fps: 30))
+        #expect(model.subtitles[0].end == FrameClockSync.time(for: 30, fps: 30))
         #expect(model.subtitles[1].start == FrameClockSync.time(for: 30, fps: 30))
         #expect(model.subtitleImportRepairPrompt?.overlappingSegmentCount == 2)
-        #expect(model.overlappingSubtitleIDs == Set([model.subtitles[0].id, model.subtitles[1].id]))
+        #expect(model.overlappingSubtitleIDs.isEmpty)
     }
 
-    @Test func loadingSRTWithOverlapPresentsRepairPromptAndConfirmAlignsEndToNextStart() throws {
-        let model = ContentViewModel(previewMode: false)
+    @Test func loadingSRTWithOverlapAutoFixesAndInfoPromptDismissesWithoutMutatingAgain() throws {
+        let recorder = AutomationEventRecorder()
+        let model = ContentViewModel(previewMode: false, automationLogger: { event, fields in
+            recorder.append(event, fields: fields)
+        })
         model.videoState = VideoPresentationState(
             currentTime: 0,
             duration: 4,
@@ -3251,13 +3512,20 @@ struct ContentViewModelTests {
 
         #expect(model.subtitles.map(\.text) == ["First", "Second"])
         #expect(model.subtitleImportRepairPrompt?.overlappingSegmentCount == 2)
-
-        model.confirmSubtitleImportRepair()
-
-        #expect(model.subtitleImportRepairPrompt == nil)
         #expect(model.subtitles[0].end == 1.0)
         #expect(model.overlappingSubtitleIDs.isEmpty)
-        #expect(model.statusMessage == AppUIStrings.subtitleImportRepairAppliedMessage)
+        #expect(recorder.events.contains { event, fields in
+            event == "subtitle_import_errors_auto_fixed"
+                && fields["context"] == .string("srt_load")
+                && fields["overlap_count_before"] == .int(2)
+                && fields["overlap_count_after"] == .int(0)
+        })
+
+        let repairedSubtitles = model.subtitles
+        model.dismissSubtitleImportRepairInfo()
+
+        #expect(model.subtitleImportRepairPrompt == nil)
+        #expect(model.subtitles == repairedSubtitles)
     }
 
     @Test func loadingSRTWithSameStartErrorsBubblesLongSubtitleAfterShorterRows() throws {
@@ -3291,7 +3559,6 @@ struct ContentViewModelTests {
         """.write(to: srtURL, atomically: true, encoding: .utf8)
 
         model.loadSrt(from: srtURL)
-        model.confirmSubtitleImportRepair()
 
         #expect(model.subtitles.map(\.text) == ["Ah", "Here", "Menu"])
         #expect(model.subtitles[1].start == model.subtitles[0].end)
@@ -3330,7 +3597,6 @@ struct ContentViewModelTests {
         """.write(to: srtURL, atomically: true, encoding: .utf8)
 
         model.loadSrt(from: srtURL)
-        model.confirmSubtitleImportRepair()
 
         #expect(model.subtitles.map(\.text) == ["Ah", "Here", "Menu"])
         #expect(model.subtitles[1].start == model.subtitles[0].end)
@@ -3651,6 +3917,7 @@ struct ContentViewModelTests {
         #expect(model.voiceScriptState.selectedSegmentID == second.id)
         #expect(model.voiceScriptState.recordedSegmentIDs.contains(first.id))
         #expect(model.voiceInputSpeechSessionState?.segmentID == second.id)
+        #expect(model.voiceInputSpeechSessionState?.currentSubtitleText == "Two")
         #expect(model.voiceInputSpeechSessionState?.phase == .requestingPermissions)
     }
 
@@ -3676,6 +3943,7 @@ struct ContentViewModelTests {
         #expect(model.voiceScriptState.isActive)
         #expect(model.voiceScriptState.selectedSegmentID == second.id)
         #expect(model.voiceInputSpeechSessionState?.segmentID == second.id)
+        #expect(model.voiceInputSpeechSessionState?.currentSubtitleText == "Two")
         #expect(model.voiceInputSpeechSessionState?.phase == .requestingPermissions)
     }
 
@@ -3707,6 +3975,7 @@ struct ContentViewModelTests {
         #expect(model.subtitles[0].text == "First speech")
         #expect(model.subtitles[1].text == "Two") // Stays "Two" (no copy-paste!)
         #expect(model.voiceInputSpeechSessionState?.segmentID == second.id)
+        #expect(model.voiceInputSpeechSessionState?.currentSubtitleText == "Two")
         #expect(model.voiceInputSpeechSessionState?.phase == .requestingPermissions) // Auto started!
 
         // 3. Emit a new transcript for the second segment and confirm it overwrites it
@@ -3810,13 +4079,17 @@ struct ContentViewModelTests {
         let first = SubtitleSegment(index: 1, start: 0, end: 0.2, text: "One")
         model.subtitles = [first]
         model.applyEditorInterfaceSettings(
-            model.editorInterfaceSettings.updatingVoiceInputLocaleIdentifier("en-US")
+            EditorInterfaceSettings(
+                voiceInputMicrophoneGainDecibels: 5,
+                voiceInputLocaleIdentifier: "en-US"
+            )
         )
         model.startVoiceScriptAuthoring(preferredSegmentID: first.id)
         model.presentVoiceInputSpeechSession(for: first.id)
         model.startVoiceInputSpeechSession()
 
         #expect(transcriber.requestedLocaleIdentifiers.last == "en-US")
+        #expect(transcriber.requestedMicrophoneGainDecibels.last == 5)
     }
 
     @Test func liveVoiceVADSessionStartsWithConfiguredLocale() {
@@ -3826,7 +4099,10 @@ struct ContentViewModelTests {
             voiceInputLiveVADCapturer: capturer
         )
         model.applyEditorInterfaceSettings(
-            model.editorInterfaceSettings.updatingVoiceInputLocaleIdentifier("ko-KR")
+            EditorInterfaceSettings(
+                voiceInputMicrophoneGainDecibels: -3,
+                voiceInputLocaleIdentifier: "ko-KR"
+            )
         )
         model.videoState = VideoPresentationState(
             currentTime: 0,
@@ -3842,6 +4118,7 @@ struct ContentViewModelTests {
         model.startVoiceInputLiveVADSession()
 
         #expect(capturer.requestedLocaleIdentifiers.last == "ko-KR")
+        #expect(capturer.requestedMicrophoneGainDecibels.last == -3)
     }
 
     @Test func applyingWaveformInterfaceSettingsPersistsThemAndLogsTheDisplayContract() throws {
@@ -3994,16 +4271,25 @@ struct ContentViewModelTests {
 
         #expect(model.voiceInputSpeechSessionState?.phase == .ready)
         #expect(model.voiceInputSpeechSessionState?.segmentID == placeholder.id)
+        #expect(model.voiceInputSpeechSessionState?.currentSubtitleText == AppUIStrings.voiceInputPendingText)
 
         model.startVoiceInputSpeechSession()
 
         #expect(transcriber.startCallCount == 1)
         #expect(model.voiceInputSpeechSessionState?.phase == .requestingPermissions)
+        #expect(model.voiceInputSpeechSessionState?.recordingStartedUptime != nil)
+        #expect(model.voiceInputSpeechSessionState?.microphoneWaveformLevels.isEmpty == true)
         transcriber.emit(.listening(sourceLabel: "Apple Speech Legacy (ko-KR)"))
+        transcriber.emit(.microphoneLevel(0.42))
         transcriber.emit(.transcript("Mock voice line"))
 
         #expect(model.voiceInputSpeechSessionState?.phase == .listening)
         #expect(model.voiceInputSpeechSessionState?.transcript == "Mock voice line")
+        #expect(model.voiceInputSpeechSessionState?.microphoneWaveformLevels.count == 1)
+        #expect(abs(Double((model.voiceInputSpeechSessionState?.microphoneWaveformLevels.first ?? 0) - 0.42)) < 0.0001)
+        #expect(
+            VoiceInputMicrophoneWaveformPolicy.elapsedText(startedUptime: 10, currentUptime: 75) == "01:05"
+        )
 
         model.stopVoiceInputSpeechSession()
 
@@ -4013,12 +4299,13 @@ struct ContentViewModelTests {
 
         #expect(model.voiceInputSpeechSessionState?.phase == .review)
         #expect(model.voiceInputSpeechSessionState?.transcript == "Mock voice line")
+        #expect(model.voiceInputSpeechSessionState?.recordingStartedUptime == nil)
 
         model.confirmVoiceInputSpeechSession()
 
         #expect(model.voiceInputSpeechSessionState == nil)
         #expect(model.subtitles[0].text == "Mock voice line")
-        #expect(model.subtitles[0].source == nil)
+        #expect(model.subtitles[0].source == VoiceInputPlaceholderPolicy.recognizedTranscriptSource)
         #expect(model.statusMessage == AppUIStrings.voiceInputSpeechAppliedMessage)
         #expect(model.canUndoSubtitleEdit == true)
         #expect(recorder.events.contains { event, fields in

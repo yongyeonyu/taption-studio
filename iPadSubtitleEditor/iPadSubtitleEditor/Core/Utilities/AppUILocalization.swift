@@ -55,6 +55,82 @@ enum AppUITranslationCatalog {
         }
 }
 
+enum AppUIBundledTranslationSource {
+    private static let schemaVersion = 1
+
+    static func values(
+        for language: HelpLanguage,
+        sourceStrings: [String] = AppUIStrings.appUITranslationSourceStrings,
+        bundle: Bundle = .main
+    ) -> [String: String] {
+        guard let seedURL = seedURL(for: language, bundle: bundle),
+              let data = try? Data(contentsOf: seedURL) else {
+            return [:]
+        }
+        return values(from: data, for: language, sourceStrings: sourceStrings)
+    }
+
+    static func values(
+        from data: Data,
+        for language: HelpLanguage,
+        sourceStrings: [String]
+    ) -> [String: String] {
+        guard language.needsTranslation,
+              let payload = try? JSONDecoder().decode(Payload.self, from: data),
+              payload.schemaVersion == schemaVersion,
+              payload.languageID == language.id else {
+            return [:]
+        }
+
+        let allowedSources = Set(sourceStrings)
+        var valuesBySource: [String: String] = [:]
+        for entry in payload.entries {
+            let source = entry.source.trimmingCharacters(in: .whitespacesAndNewlines)
+            let target = entry.target.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard allowedSources.contains(source), !target.isEmpty else {
+                continue
+            }
+            valuesBySource[source] = target
+        }
+        return valuesBySource
+    }
+
+    private static func seedURL(for language: HelpLanguage, bundle: Bundle) -> URL? {
+        guard let folderName = seedFolderName(for: language) else { return nil }
+        let resourceName = "\(folderName)_menu_settings"
+        if let nestedURL = bundle.url(
+            forResource: resourceName,
+            withExtension: "json",
+            subdirectory: "language/\(folderName)"
+        ) {
+            return nestedURL
+        }
+        return bundle.url(forResource: resourceName, withExtension: "json")
+    }
+
+    private static func seedFolderName(for language: HelpLanguage) -> String? {
+        switch language {
+        case .korean:
+            return "kor"
+        case .english, .japanese, .spanish, .french, .german, .portuguese, .hindi, .chineseSimplified:
+            return nil
+        }
+    }
+
+    private struct Payload: Codable {
+        let schemaVersion: Int
+        let languageID: String
+        let namespace: String
+        let entries: [Entry]
+    }
+
+    private struct Entry: Codable {
+        let key: String
+        let source: String
+        let target: String
+    }
+}
+
 enum AppUITranslationCache {
     private static let schemaVersion = 1
     private static let folderName = "TaptionAppUITranslationCache"

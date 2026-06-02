@@ -29,4 +29,14 @@ struct TimelineTrackpadSurfaceLayoutTests {
         #expect(layout.specialAreaFrame.width == layout.controlColumnFrame.width)
         #expect(layout.mainTrackpadSize.width >= TimelineTrackpadSurfaceLayout.minimumMainTrackpadWidth)
     }
+
+    @Test func onlyOneFrameScaleTriangleUsesFluorescentRedGlyph() {
+        #expect(
+            TrackpadZoomToolGlyphColorPolicy.glyphRGB(for: .oneFrameScale)
+                == TrackpadZoomToolGlyphColorPolicy.fluorescentRed
+        )
+        #expect(TrackpadZoomToolGlyphColorPolicy.glyphRGB(for: .zoomIn) == nil)
+        #expect(TrackpadZoomToolGlyphColorPolicy.glyphRGB(for: .zoomOut) == nil)
+        #expect(TrackpadZoomToolGlyphColorPolicy.glyphRGB(for: .fitTimeline) == nil)
+    }
 }

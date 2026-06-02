@@ -8,6 +8,7 @@ enum BottomMenuItemID: String, CaseIterable, Equatable {
     case style
     case settings
     case save
+    case fcpxml
     case help
     case exit
 }

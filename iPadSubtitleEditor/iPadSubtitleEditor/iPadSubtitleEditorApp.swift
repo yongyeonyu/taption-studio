@@ -16,7 +16,7 @@ struct iPadSubtitleEditorApp: App {
         AutomationLogger.shared.log(
             "app_launched",
             fields: [
-                "version": .string(AppVersion.current),
+                "version": .string(AppVersion.bundleShortVersion),
                 "build": .string(AppVersion.bundleBuildNumber),
                 "premium_backend_mode": .string(PremiumEntitlementBackend.currentMode.rawValue),
                 "performance_tier": .string(resourceProfile.performanceTier.rawValue),

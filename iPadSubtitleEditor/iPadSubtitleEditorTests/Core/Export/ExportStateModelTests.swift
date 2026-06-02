@@ -3,7 +3,7 @@ import Testing
 @testable import iPadSubtitleEditor
 
 struct ExportStateModelTests {
-    @Test func freeSubtitleVideoExportSkipsAdsAndContinuesRenderingOnceRequested() {
+    @Test func freeSubtitleVideoExportUsesThirtySecondAdGateBeforeRendering() {
         var model = ExportStateModel()
         let request = ExportSessionRequest(
             id: UUID(uuidString: "11111111-1111-1111-1111-111111111111")!,
@@ -17,14 +17,19 @@ struct ExportStateModelTests {
         #expect(model.snapshot.state == .preparing)
         #expect(model.snapshot.progress.totalFrames == 300)
         #expect(model.snapshot.adRequest?.placement == .subtitleVideoExport)
-        #expect(model.snapshot.adRequest?.format == MonetizationAdFormat.none)
-        #expect(model.snapshot.adRequest?.requiredWatchSeconds == nil)
+        #expect(model.snapshot.adRequest?.format == MonetizationAdFormat.rewardedThirtySeconds)
+        #expect(model.snapshot.adRequest?.requiredWatchSeconds == 30)
         #expect(prepareEvent.fields["mode"] == .string("subtitle_video"))
-        #expect(prepareEvent.fields["ad_required"] == .bool(false))
+        #expect(prepareEvent.fields["ad_required"] == .bool(true))
 
-        let exportingEvent = model.finishPreparation()
-        #expect(model.snapshot.state == .exporting)
+        let adGateEvent = model.finishPreparation()
+        #expect(model.snapshot.state == .adGate)
         #expect(model.snapshot.canCancel == true)
+        #expect(adGateEvent.fields["state"] == .string(ExportRunState.adGate.rawValue))
+
+        let adRequest = model.snapshot.adRequest!
+        let exportingEvent = model.completeAdGate(PlaceholderAdMobAdapter.immediateShowResult(for: adRequest))
+        #expect(model.snapshot.state == .exporting)
         #expect(exportingEvent.fields["state"] == .string(ExportRunState.exporting.rawValue))
 
         let progressEvent = model.updateProgress(currentFrame: 180)

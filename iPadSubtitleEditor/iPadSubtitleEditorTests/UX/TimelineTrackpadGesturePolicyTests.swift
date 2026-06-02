@@ -134,6 +134,86 @@ struct TimelineTrackpadGesturePolicyTests {
         #expect(translation == -8)
     }
 
+    @Test func twoFingerSliceVisualOffsetFollowsOnlyDownwardCentroidMotion() {
+        #expect(
+            TimelineTrackpadGesturePolicy.twoFingerSliceVisualOffsetY(
+                startCentroid: CGPoint(x: 120, y: 40),
+                currentCentroid: CGPoint(x: 90, y: 64)
+            ) == 24
+        )
+        #expect(
+            TimelineTrackpadGesturePolicy.twoFingerSliceVisualOffsetY(
+                startCentroid: CGPoint(x: 120, y: 40),
+                currentCentroid: CGPoint(x: 140, y: 32)
+            ) == 0
+        )
+    }
+
+    @Test func playheadHandleDragWaitsUntilAxisIntentIsClear() {
+        #expect(
+            TimelineTrackpadGesturePolicy.playheadHandleDragIntent(
+                translation: CGSize(width: 4, height: 5)
+            ) == .pending
+        )
+        #expect(
+            TimelineTrackpadGesturePolicy.playheadHandleDragIntent(
+                translation: CGSize(width: 10, height: 9)
+            ) == .pending
+        )
+    }
+
+    @Test func playheadHandleHorizontalIntentOwnsDirectPlayheadDrag() {
+        let decision = TimelineTrackpadGesturePolicy.playheadHandleDragIntent(
+            translation: CGSize(width: 18, height: 4)
+        )
+
+        #expect(decision == .playheadDrag)
+    }
+
+    @Test func playheadHandleDownwardIntentOwnsSliceReveal() {
+        let decision = TimelineTrackpadGesturePolicy.playheadHandleDragIntent(
+            translation: CGSize(width: 4, height: 18)
+        )
+
+        #expect(decision == .slice)
+    }
+
+    @Test func playheadHandleUpwardVerticalMotionDoesNotStartSliceReveal() {
+        let decision = TimelineTrackpadGesturePolicy.playheadHandleDragIntent(
+            translation: CGSize(width: 4, height: -18)
+        )
+
+        #expect(decision == .pending)
+    }
+
+    @Test func playheadDragFrameFilterSuppressesSingleFrameReverseJitter() {
+        var filter = PlayheadDragFrameJitterFilter()
+        filter.reset(anchorFrame: 100)
+
+        #expect(filter.filteredFrame(101, finished: false) == 101)
+        #expect(filter.filteredFrame(100, finished: false) == 101)
+    }
+
+    @Test func playheadDragFrameFilterAcceptsConfirmedReverseScrub() {
+        var filter = PlayheadDragFrameJitterFilter()
+        filter.reset(anchorFrame: 100)
+
+        _ = filter.filteredFrame(101, finished: false)
+
+        #expect(filter.filteredFrame(100, finished: false) == 101)
+        #expect(filter.filteredFrame(100, finished: false) == 100)
+    }
+
+    @Test func playheadDragFrameFilterDoesNotDelayReleaseFrame() {
+        var filter = PlayheadDragFrameJitterFilter()
+        filter.reset(anchorFrame: 100)
+
+        _ = filter.filteredFrame(101, finished: false)
+
+        #expect(filter.filteredFrame(100, finished: true) == 100)
+        #expect(filter.filteredFrame(80, finished: false) == 80)
+    }
+
     @Test func editingDismissConsumesTrackpadTouchWhenEitherEditorIsFocused() {
         #expect(
             TimelineTrackpadGesturePolicy.shouldConsumeTouchForEditingDismiss(

@@ -1,0 +1,7 @@
+09:20:21  Acquired tunnel connection to device.
+09:20:21  Enabling developer disk image services.
+09:20:21  Acquired usage assertion.
+Apps installed:
+Name      Bundle Identifier                        Version    Bundle Version
+-------   --------------------------------------   --------   --------------
+Taption   com.soseolgayumossi.iPadSubtitleEditor   00.00.03   2             

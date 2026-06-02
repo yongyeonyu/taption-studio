@@ -13,6 +13,12 @@ enum TimelineTrackpadTwoFingerGestureDecision: Equatable {
     case pinch
 }
 
+enum PlayheadHandleDragIntentDecision: Equatable {
+    case pending
+    case playheadDrag
+    case slice
+}
+
 enum TimelineTrackpadGesturePolicy {
     static let singleFingerPlayheadHoldDelay: TimeInterval = 0.20
     static let singleFingerPanTranslationThreshold: CGFloat = 6
@@ -24,6 +30,10 @@ enum TimelineTrackpadGesturePolicy {
     static let postMultiTouchDoubleTapSuppressionWindow: TimeInterval = 0.32
     static let singleFingerPanHighVelocityThreshold: CGFloat = 24
     static let singleFingerPlayheadHoldDeadZone: CGFloat = 12
+    static let playheadHandleAxisTranslationThreshold: CGFloat = 8
+    static let playheadHandleAxisDominanceRatio: CGFloat = 1.2
+    static let playheadAxisArbitrationThreshold = playheadHandleAxisTranslationThreshold
+    static let playheadAxisDominanceRatio = playheadHandleAxisDominanceRatio
 
     static func shouldConsumeTouchForEditingDismiss(
         isSubtitleEditorTextFocused: Bool,
@@ -117,6 +127,41 @@ enum TimelineTrackpadGesturePolicy {
         return pendingTranslationX.sign == .minus ? -overflow : overflow
     }
 
+    static func twoFingerSliceVisualOffsetY(
+        startCentroid: CGPoint,
+        currentCentroid: CGPoint
+    ) -> CGFloat {
+        max(0, currentCentroid.y - startCentroid.y)
+    }
+
+    static func playheadHandleDragIntent(
+        translation: CGSize,
+        axisTranslationThreshold: CGFloat = Self.playheadHandleAxisTranslationThreshold,
+        axisDominanceRatio: CGFloat = Self.playheadHandleAxisDominanceRatio
+    ) -> PlayheadHandleDragIntentDecision {
+        let dx = translation.width
+        let dy = translation.height
+        let absoluteX = abs(dx)
+        let absoluteY = abs(dy)
+
+        guard max(absoluteX, absoluteY) >= axisTranslationThreshold else {
+            return .pending
+        }
+
+        if dy > 0,
+           absoluteY >= axisTranslationThreshold,
+           absoluteY > absoluteX * axisDominanceRatio {
+            return .slice
+        }
+
+        if absoluteX >= axisTranslationThreshold,
+           absoluteX > absoluteY * axisDominanceRatio {
+            return .playheadDrag
+        }
+
+        return .pending
+    }
+
     static func allowsDoubleTap(
         currentTime: CFTimeInterval,
         lastMultiTouchInteractionTime: CFTimeInterval?,
@@ -126,6 +171,22 @@ enum TimelineTrackpadGesturePolicy {
             return true
         }
         return (currentTime - lastMultiTouchInteractionTime) > suppressionWindow
+    }
+}
+
+struct PlayheadDragFrameJitterFilter: Equatable, Sendable {
+    private var smoother = SubtitleDragFrameSmoother(jitterFrames: 1, reverseConfirmations: 2)
+
+    mutating func reset(anchorFrame: Int? = nil) {
+        smoother.reset(anchorFrame: anchorFrame)
+    }
+
+    mutating func filteredFrame(_ requestedFrame: Int, finished: Bool) -> Int {
+        guard !finished else {
+            reset()
+            return requestedFrame
+        }
+        return smoother.filteredFrame(requestedFrame)
     }
 }
 

@@ -17,8 +17,34 @@ struct SubtitleEditorRowColorPolicyTests {
         #expect(
             SubtitleEditorRowColorPolicy.timeTagRole(
                 isTimingOverlapping: false,
-                hasUnsavedTimingChange: false
+                hasUnsavedTimingChange: false,
+                isGap: false
             ) == .base
+        )
+    }
+
+    @Test
+    func silenceRowTimeTagsUseDarkerSilenceRoleOnlyInNormalState() {
+        #expect(
+            SubtitleEditorRowColorPolicy.timeTagRole(
+                isTimingOverlapping: false,
+                hasUnsavedTimingChange: false,
+                isGap: true
+            ) == .silenceTimeTag
+        )
+        #expect(
+            SubtitleEditorRowColorPolicy.timeTagRole(
+                isTimingOverlapping: false,
+                hasUnsavedTimingChange: true,
+                isGap: true
+            ) == .unsavedTiming
+        )
+        #expect(
+            SubtitleEditorRowColorPolicy.timeTagRole(
+                isTimingOverlapping: true,
+                hasUnsavedTimingChange: false,
+                isGap: true
+            ) == .overlap
         )
     }
 
@@ -29,6 +55,24 @@ struct SubtitleEditorRowColorPolicyTests {
                 isTimingOverlapping: false,
                 hasUnsavedTextChange: false
             ) == .base
+        )
+    }
+
+    @Test
+    func recognizedVoiceInputTextUsesRecognizedRoleInsteadOfUnsavedYellow() {
+        #expect(
+            SubtitleEditorRowColorPolicy.subtitleTextRole(
+                isTimingOverlapping: false,
+                hasUnsavedTextChange: true,
+                hasRecognizedVoiceInputText: true
+            ) == .recognizedVoiceInputText
+        )
+        #expect(
+            SubtitleEditorRowColorPolicy.subtitleTextRole(
+                isTimingOverlapping: false,
+                hasUnsavedTextChange: true,
+                hasRecognizedVoiceInputText: false
+            ) == .unsavedText
         )
     }
 
@@ -48,7 +92,8 @@ struct SubtitleEditorRowColorPolicyTests {
         #expect(
             SubtitleEditorRowColorPolicy.timeTagRole(
                 isTimingOverlapping: true,
-                hasUnsavedTimingChange: true
+                hasUnsavedTimingChange: true,
+                isGap: false
             ) == .overlap
         )
         #expect(

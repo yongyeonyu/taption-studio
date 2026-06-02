@@ -69,6 +69,7 @@ struct ContentView: View {
                 recentProjects: model.recentProjects,
                 homeBannerAdPresentation: model.homeBannerAdPresentation,
                 srtExportAdGatePresentation: model.srtExportAdGatePresentation,
+                subtitleVideoExportAdGatePresentation: model.subtitleVideoExportAdGatePresentation,
                 subtitleAutosaveRecoveryPrompt: model.subtitleAutosaveRecoveryPrompt,
                 subtitleImportRepairPrompt: model.subtitleImportRepairPrompt,
                 subtitleSpeakerSavePrompt: model.subtitleSpeakerSavePrompt,
@@ -273,9 +274,12 @@ struct ContentView: View {
                     )
                 },
                 onSaveSRT: { model.requestSRTExport() },
+                onExportFCPXML: { mode in model.requestFCPXMLExport(videoMode: mode) },
                 onContinueSRTExportAdGate: { model.continueSRTExportAfterAdGate() },
                 onContinueSRTSaveAsAdGate: { model.continueSRTSaveAsAfterAdGate() },
                 onCancelSRTExportAdGate: { model.cancelSRTExportAdGate() },
+                onContinueSubtitleVideoExportAdGate: { model.continueSubtitleVideoExportAfterAdGate() },
+                onCancelSubtitleVideoExportAdGate: { model.cancelSubtitleVideoExportAdGate() },
                 onConfirmSpeakerTaggedSRTSave: { useSpeakerColors in
                     model.confirmSpeakerTaggedSRTSave(useSpeakerColors: useSpeakerColors)
                 },
@@ -289,13 +293,19 @@ struct ContentView: View {
                     model.dismissSubtitleAutosaveRecoveryPrompt()
                 },
                 onConfirmSubtitleImportRepair: {
-                    model.confirmSubtitleImportRepair()
+                    model.dismissSubtitleImportRepairInfo()
                 },
                 onCancelSubtitleImportRepair: {
-                    model.cancelSubtitleImportRepairPrompt()
+                    model.dismissSubtitleImportRepairInfo()
                 },
                 onApplySubtitleStyle: { settings in
                     model.applySubtitleStyleSettings(settings)
+                },
+                onLoadSubtitleStyleUserSettings: {
+                    model.savedSubtitleStyleUserSettings()
+                },
+                onSaveSubtitleStyleUserSettings: { settings in
+                    model.saveSubtitleStyleUserSettings(settings)
                 },
                 onExportSubtitleVideo: { settings, widthMode, customWidth in
                     model.requestSubtitleVideoExport(
@@ -309,6 +319,15 @@ struct ContentView: View {
                 },
                 onApplyEditorInterfaceSettings: { settings in
                     model.applyEditorInterfaceSettings(settings)
+                },
+                onRefreshEditorInterfaceUserSettings: {
+                    model.refreshEditorInterfaceUserSettingsForSettingsEntry()
+                },
+                onLoadEditorInterfaceUserSettings: {
+                    model.loadEditorInterfaceUserSettingsFromSavedDefault()
+                },
+                onSaveEditorInterfaceUserSettings: { settings in
+                    model.saveEditorInterfaceUserSettings(settings)
                 },
                 temporaryWorkspaceUsage: model.temporaryWorkspaceUsage,
                 onRefreshTemporaryWorkspaceUsage: {
@@ -328,6 +347,17 @@ struct ContentView: View {
             .environment(\.appUILocalization, appUILocalization)
             .toolbar(.hidden, for: .navigationBar)
             .background(Color.black)
+            .overlay {
+                if model.isLaunchInterstitialBlocking {
+                    Color.black
+                        .ignoresSafeArea()
+                        .overlay(
+                            ProgressView()
+                                .tint(.white)
+                                .progressViewStyle(.circular)
+                        )
+                }
+            }
             .translationTask(appUITranslationConfiguration) { session in
                 await translateAppUI(with: session)
             }
@@ -370,6 +400,18 @@ struct ContentView: View {
                     )
                 }
             }
+            .sheet(
+                isPresented: model.previewMode ? .constant(false) : $model.isFCPXMLExportPickerPresented
+            ) {
+                if let exportURL = model.fcpxmlExportPreparedURL {
+                    FCPXMLExportPickerView(
+                        exportURLs: model.fcpxmlExportPreparedExportURLs.isEmpty
+                            ? [exportURL]
+                            : model.fcpxmlExportPreparedExportURLs,
+                        onCompletion: model.handleFCPXMLExportPickerCompletion
+                    )
+                }
+            }
             .photosPicker(
                 isPresented: model.previewMode ? .constant(false) : $isPhotoVideoPickerPresented,
                 selection: $selectedPhotoVideoItem,
@@ -394,7 +436,7 @@ struct ContentView: View {
             }
             .onChange(of: scenePhase) { _, nextPhase in
                 guard nextPhase == .background else { return }
-                model.flushAutosaveBackupIfNeeded()
+                model.prepareForBackgroundEnergySaving()
             }
             .onDisappear {
                 model.tearDownPlaybackObservers()
@@ -410,15 +452,18 @@ struct ContentView: View {
             return
         }
 
+        let seedValues = AppUIBundledTranslationSource.values(for: language)
+
         if let cached = AppUITranslationCache.cachedLocalization(for: language) {
             pendingAppUITranslationLanguage = nil
             appUITranslationConfiguration = nil
-            appUILocalization = cached
+            let valuesBySource = cached.valuesBySource.merging(seedValues) { _, seed in seed }
+            appUILocalization = AppUILocalization(language: language, valuesBySource: valuesBySource)
             return
         }
 
         pendingAppUITranslationLanguage = language
-        appUILocalization = AppUILocalization(language: language, valuesBySource: [:])
+        appUILocalization = AppUILocalization(language: language, valuesBySource: seedValues)
         appUITranslationConfiguration = TranslationSession.Configuration(
             source: HelpLanguage.english.localeLanguage,
             target: language.localeLanguage
@@ -427,10 +472,22 @@ struct ContentView: View {
 
     private func translateAppUI(with session: TranslationSession) async {
         guard let language = pendingAppUITranslationLanguage else { return }
-        let entries = AppUITranslationCatalog.entries
-        var translatedValues: [String: String] = [:]
+        let seedValues = AppUIBundledTranslationSource.values(for: language)
+        let entries = AppUITranslationCatalog.entries.filter { seedValues[$0.source] == nil }
+        var translatedValues = seedValues
 
         do {
+            guard !entries.isEmpty else {
+                AppUITranslationCache.store(valuesBySource: translatedValues, for: language)
+                if currentAppLanguage == language {
+                    appUILocalization = AppUILocalization(language: language, valuesBySource: translatedValues)
+                }
+                if pendingAppUITranslationLanguage == language {
+                    pendingAppUITranslationLanguage = nil
+                }
+                return
+            }
+
             let requests = entries.map {
                 TranslationSession.Request(
                     sourceText: $0.source,
@@ -547,6 +604,44 @@ private struct SubtitleVideoExportPickerView: UIViewControllerRepresentable {
 
         func documentPicker(_ controller: UIDocumentPickerViewController, didPickDocumentsAt urls: [URL]) {
             onCompletion(.success(urls.first ?? exportURL))
+        }
+
+        func documentPickerWasCancelled(_ controller: UIDocumentPickerViewController) {
+            onCompletion(.failure(CocoaError(.userCancelled)))
+        }
+    }
+}
+
+private struct FCPXMLExportPickerView: UIViewControllerRepresentable {
+    let exportURLs: [URL]
+    let onCompletion: (Result<[URL], Error>) -> Void
+
+    func makeUIViewController(context: Context) -> UIDocumentPickerViewController {
+        let picker = UIDocumentPickerViewController(
+            forExporting: exportURLs,
+            asCopy: true
+        )
+        picker.delegate = context.coordinator
+        return picker
+    }
+
+    func updateUIViewController(_ uiViewController: UIDocumentPickerViewController, context: Context) {}
+
+    func makeCoordinator() -> Coordinator {
+        Coordinator(exportURLs: exportURLs, onCompletion: onCompletion)
+    }
+
+    final class Coordinator: NSObject, UIDocumentPickerDelegate {
+        private let exportURLs: [URL]
+        private let onCompletion: (Result<[URL], Error>) -> Void
+
+        init(exportURLs: [URL], onCompletion: @escaping (Result<[URL], Error>) -> Void) {
+            self.exportURLs = exportURLs
+            self.onCompletion = onCompletion
+        }
+
+        func documentPicker(_ controller: UIDocumentPickerViewController, didPickDocumentsAt urls: [URL]) {
+            onCompletion(.success(urls.isEmpty ? exportURLs : urls))
         }
 
         func documentPickerWasCancelled(_ controller: UIDocumentPickerViewController) {

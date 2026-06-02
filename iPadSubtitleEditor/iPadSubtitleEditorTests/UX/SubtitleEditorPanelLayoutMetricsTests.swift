@@ -38,10 +38,10 @@ struct SubtitleEditorPanelLayoutMetricsTests {
             SubtitleSegment(index: 3, start: 3, end: 5, text: "", isGap: true)
         ]
 
-        #expect(SubtitleEditorPanelLayoutMetrics.rowHeight(for: rows[0]) == 32)
-        #expect(SubtitleEditorPanelLayoutMetrics.rowHeight(for: rows[1]) == 54)
-        #expect(SubtitleEditorPanelLayoutMetrics.rowHeight(for: rows[2]) == 32)
-        #expect(SubtitleEditorPanelLayoutMetrics.contentHeight(for: rows) == 118)
+        #expect(SubtitleEditorPanelLayoutMetrics.rowHeight(for: rows[0]) == 31)
+        #expect(SubtitleEditorPanelLayoutMetrics.rowHeight(for: rows[1]) == 51)
+        #expect(SubtitleEditorPanelLayoutMetrics.rowHeight(for: rows[2]) == 31)
+        #expect(SubtitleEditorPanelLayoutMetrics.contentHeight(for: rows) == 113)
     }
 
     @Test func rowHeightsFollowSharedTextScaleSettings() {

@@ -63,3 +63,28 @@ struct TimelineTrackpadSurfaceLayout: Equatable {
         max(0, totalHeight - controlColumnTopInset - toolButtonSize - controlColumnSpacing - specialAreaBottomInset)
     }
 }
+
+struct TrackpadZoomToolGlyphRGB: Equatable, Sendable {
+    let red: Double
+    let green: Double
+    let blue: Double
+}
+
+enum TrackpadZoomToolGlyphColorPolicy {
+    enum Tool: Equatable, Sendable {
+        case zoomIn
+        case zoomOut
+        case oneFrameScale
+        case fitTimeline
+    }
+
+    static let fluorescentRed = TrackpadZoomToolGlyphRGB(
+        red: 1.0,
+        green: 0.04,
+        blue: 0.18
+    )
+
+    static func glyphRGB(for tool: Tool) -> TrackpadZoomToolGlyphRGB? {
+        tool == .oneFrameScale ? fluorescentRed : nil
+    }
+}

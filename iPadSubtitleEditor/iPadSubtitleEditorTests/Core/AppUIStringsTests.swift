@@ -2,6 +2,14 @@ import Testing
 @testable import iPadSubtitleEditor
 
 struct AppUIStringsTests {
+    @Test func backgroundWidthModeLabelsSwapWithoutChangingStoredModes() {
+        #expect(AppUIStrings.subtitleStyleBackgroundWidthModeManualTitle == "Fit")
+        #expect(AppUIStrings.subtitleStyleBackgroundWidthModeFitTitle == "Manual")
+        #expect(AppUIStrings.subtitleStyleBackgroundFitTitle == "Manual Width")
+        #expect(SubtitleBackgroundWidthMode.manual.rawValue == "manual")
+        #expect(SubtitleBackgroundWidthMode.fit.rawValue == "fit")
+    }
+
     @Test func userFacingStringsRemainAscii() {
         for value in AppUIStrings.userFacingStrings {
             #expect(isAscii(value))
@@ -174,7 +182,9 @@ struct AppUIStringsTests {
             AppUIStrings.exportAdGateSaveAsFileTitle,
             AppUIStrings.exportAdGateCurrentFileFallback,
             AppUIStrings.subtitleStyleSpeakerAvatarImportFailed("permission denied"),
-            AppUIStrings.subtitleStyleSpeakerAvatarSaveFailed("disk full")
+            AppUIStrings.subtitleStyleSpeakerAvatarSaveFailed("disk full"),
+            AppUIStrings.subtitleStyleFontImportSuccess("Demo Regular"),
+            AppUIStrings.subtitleStyleFontImportFailed("invalid font")
         ]
 
         for value in formattedSamples {
@@ -188,7 +198,7 @@ struct AppUIStringsTests {
             "Open Video",
             "Open Project",
             "Help Guide",
-            "Close Editor"
+            "Exit"
         ])
 
         for value in AppUIStrings.homeMenuTitles {
@@ -264,13 +274,20 @@ struct AppUIStringsTests {
         #expect(AppUIStrings.settingsMenuTitle == "Settings")
         #expect(AppUIStrings.settingsPanelTitle == "Settings")
         #expect(AppUIStrings.settingsInvertTrackpadDirectionTitle == "Invert Trackpad Direction")
+        #expect(AppUIStrings.settingsTrackpadHorizontalSensitivityTitle == "Trackpad Horizontal Sensitivity")
+        #expect(AppUIStrings.settingsTrackpadHorizontalSensitivityDetail.contains("0 is 1.00x"))
         #expect(AppUIStrings.settingsTrackpadToolColumnSideTitle == "Trackpad Widget Side")
         #expect(AppUIStrings.settingsTrackpadToolColumnSideLeftTitle == "Left")
         #expect(AppUIStrings.settingsTrackpadToolColumnSideRightTitle == "Right")
-        #expect(AppUIStrings.settingsWhiteModeTitle == "White Mode")
+        #expect(AppUIStrings.settingsPlaybackWidgetPositionTitle == "Playback Widget Position")
+        #expect(AppUIStrings.settingsPlaybackWidgetPositionBottomTitle == "Bottom of Touchpad")
+        #expect(AppUIStrings.settingsPlaybackWidgetPositionTopTitle == "Top of Touchpad")
         #expect(AppUIStrings.settingsTextSizeTitle == "Editing Screen Text Size")
+        #expect(AppUIStrings.settingsFooterNote.contains("-5 to +5"))
         #expect(AppUIStrings.settingsRecordingQualityTitle == "Voice Recording Quality")
         #expect(AppUIStrings.settingsRecordingFormatTitle == "Voice Recording Format")
+        #expect(AppUIStrings.settingsVoiceInputMicrophoneGainTitle == "Microphone Gain")
+        #expect(AppUIStrings.settingsVoiceInputMicrophoneGainDetail.contains("0 dB"))
         #expect(AppUIStrings.settingsWaveformFloorTitle == "Waveform Floor")
         #expect(AppUIStrings.settingsWaveformHeightTitle == "Waveform Height")
         #expect(AppUIStrings.settingsWaveformResolutionTitle == "Waveform Resolution")
@@ -285,6 +302,11 @@ struct AppUIStringsTests {
         #expect(AppUIStrings.settingsSubtitleSaveFormatSpeakerColorsTitle == "Speaker Colors")
         #expect(AppUIStrings.settingsSilenceRemovalThresholdTitle == "Silence Removal")
         #expect(AppUIStrings.settingsAppliedMessage == "Settings updated.")
+        #expect(AppUIStrings.settingsDefaultTitle == "Default")
+        #expect(AppUIStrings.settingsSaveTitle == "Save")
+        #expect(AppUIStrings.settingsDefaultLoadedMessage == "Settings default loaded.")
+        #expect(AppUIStrings.settingsSavedMessage == "Settings saved.")
+        #expect(AppUIStrings.settingsSaveFailed("disk full").contains("disk full"))
     }
 
     @Test func captionExportPresetStringsStayEnglishAndActionable() {
@@ -296,6 +318,12 @@ struct AppUIStringsTests {
         #expect(AppUIStrings.videoWithSubtitlesExportCompletedMessage("clip.mp4").contains("clip.mp4"))
         #expect(AppUIStrings.videoWithSubtitlesExportSavedToPhotosMessage("clip.mp4").contains("Photos"))
         #expect(AppUIStrings.subtitleVideoExportSavedToPhotosMessage("clip.mov").contains("Photos"))
+        #expect(AppUIStrings.fcpxmlExportMenuTitle == "FCPXML")
+        #expect(AppUIStrings.fcpxmlExportIncludeVideoMenuTitle == "Include Video")
+        #expect(AppUIStrings.fcpxmlExportExcludeVideoMenuTitle == "Exclude Video")
+        #expect(AppUIStrings.fcpxmlExportSRTSaveMessage.contains("automatically"))
+        #expect(AppUIStrings.fcpxmlExportReadyMessage("clip.fcpxml").contains("clip.fcpxml"))
+        #expect(AppUIStrings.fcpxmlExportPhotosUnsupportedMessage.contains("Files video"))
     }
 
     @Test func voiceBoundaryStringsStayEnglishAndActionable() {
@@ -323,29 +351,63 @@ struct AppUIStringsTests {
         #expect(AppUIStrings.voiceInputSpeechStartListeningTitle == "Start Listening")
         #expect(AppUIStrings.voiceInputSpeechStopTitle == "Stop")
         #expect(AppUIStrings.voiceInputSpeechOKTitle == "OK")
+        #expect(AppUIStrings.voiceInputSpeechCurrentSubtitleTitle == "Current Subtitle")
         #expect(AppUIStrings.voiceInputSpeechReviewDetail.contains("tap OK"))
-        #expect(AppUIStrings.voiceInputSpeechReadyDetail.contains("special record"))
-        #expect(AppUIStrings.voiceInputSpeechTranscriptPlaceholder.contains("special Record"))
+        #expect(AppUIStrings.voiceInputSpeechReadyDetail.contains("Start Listening"))
+        #expect(AppUIStrings.voiceInputSpeechTranscriptPlaceholder.contains("Start Listening"))
+        #expect(!AppUIStrings.voiceInputSpeechReadyDetail.localizedCaseInsensitiveContains("special"))
+        #expect(!AppUIStrings.voiceInputSpeechTranscriptPlaceholder.localizedCaseInsensitiveContains("special"))
         #expect(!AppUIStrings.voiceInputSpeechReviewDetail.localizedCaseInsensitiveContains("retry"))
         #expect(!AppUIStrings.voiceInputSpeechUnavailableMessage.localizedCaseInsensitiveContains("retry"))
         #expect(AppUIStrings.voiceInputVADSegmentsUnavailableMessage == "Voice subtitles unavailable.")
         #expect(AppUIStrings.voiceInputVADSegmentsAppliedMessage(2) == "2 voice subtitles added.")
     }
 
+    @Test func speakerAvatarBackgroundStringsExposeNoBackgroundOption() {
+        #expect(AppUIStrings.subtitleStyleSpeakerAvatarBorderTitle == "Background")
+        #expect(AppUIStrings.subtitleStyleSpeakerAvatarBorderOnTitle == "On")
+        #expect(AppUIStrings.subtitleStyleSpeakerAvatarBorderOffTitle == "No Background")
+    }
+
+    @Test func subtitleStyleIconAlignmentStringsStayEnglish() {
+        #expect(AppUIStrings.subtitleStyleIconAlignmentTitle == "Icon Alignment")
+        #expect(AppUIStrings.subtitleStyleIconAlignmentOffTitle == "Off")
+        #expect(AppUIStrings.subtitleStyleIconAlignmentLongestLineTitle == "Longest Line")
+        #expect(AppUIStrings.subtitleStyleSaveTitle == "Save")
+        #expect(AppUIStrings.subtitleStyleFontAddTitle == "Add")
+        #expect(AppUIStrings.subtitleStyleSavedMessage == "Subtitle style saved.")
+        #expect(AppUIStrings.subtitleStyleSaveFailed("disk full").contains("disk full"))
+        #expect(AppUIStrings.subtitleStyleFontImportFailed("invalid").contains("invalid"))
+        #expect(!AppUIStrings.captionTranslationSourceStrings.contains("Import / Save"))
+    }
+
     @Test func translationSourceSetsCoverPopupAndWaveformSurface() {
         #expect(AppUIStrings.menuAndSettingsTranslationSourceStrings.contains(AppUIStrings.settingsWaveformFloorTitle))
         #expect(AppUIStrings.menuAndSettingsTranslationSourceStrings.contains(AppUIStrings.settingsWaveformResolutionTitle))
         #expect(AppUIStrings.menuAndSettingsTranslationSourceStrings.contains(AppUIStrings.settingsTrackpadToolColumnSideTitle))
+        #expect(AppUIStrings.menuAndSettingsTranslationSourceStrings.contains(AppUIStrings.settingsTrackpadHorizontalSensitivityTitle))
+        #expect(AppUIStrings.menuAndSettingsTranslationSourceStrings.contains(AppUIStrings.settingsPlaybackWidgetPositionTitle))
+        #expect(AppUIStrings.menuAndSettingsTranslationSourceStrings.contains(AppUIStrings.settingsDefaultTitle))
+        #expect(AppUIStrings.menuAndSettingsTranslationSourceStrings.contains(AppUIStrings.settingsSaveTitle))
+        #expect(AppUIStrings.menuAndSettingsTranslationSourceStrings.contains(AppUIStrings.fcpxmlExportMenuTitle))
+        #expect(AppUIStrings.appUITranslationSourceStrings.contains(AppUIStrings.fcpxmlExportIncludeVideoMenuTitle))
+        #expect(AppUIStrings.appUITranslationSourceStrings.contains(AppUIStrings.fcpxmlExportExcludeVideoMenuTitle))
+        #expect(AppUIStrings.appUITranslationSourceStrings.contains(AppUIStrings.premiumFeatureFCPXMLExportTitle))
+        #expect(AppUIStrings.appUITranslationSourceStrings.contains(AppUIStrings.premiumFeatureCustomFontImportTitle))
         #expect(AppUIStrings.savePopupTranslationSourceStrings.contains(AppUIStrings.exportAdGateSaveAsTitle))
         #expect(AppUIStrings.savePopupTranslationSourceStrings.contains(AppUIStrings.subtitleSpeakerSavePromptTitle))
         #expect(AppUIStrings.voicePopupTranslationSourceStrings.contains(AppUIStrings.voiceInputSpeechPanelTitle))
         #expect(AppUIStrings.captionTranslationSourceStrings.contains(AppUIStrings.subtitleVideoExportPresetUHDTitle))
+        #expect(AppUIStrings.captionTranslationSourceStrings.contains(AppUIStrings.subtitleStyleFontAddTitle))
+        #expect(AppUIStrings.captionTranslationSourceStrings.contains(AppUIStrings.subtitleStyleFontImportFailedTemplate))
         #expect(AppUIStrings.captionTranslationSourceStrings.contains(AppUIStrings.premiumFeatureSubtitleVideoExportTitle))
         #expect(AppUIStrings.captionTranslationSourceStrings.contains(AppUIStrings.videoWithSubtitlesExportButtonTitle))
         #expect(AppUIStrings.captionTranslationSourceStrings.contains(AppUIStrings.premiumFeatureVideoWithSubtitlesExportTitle))
         #expect(AppUIStrings.captionTranslationSourceStrings.contains(AppUIStrings.subtitleStyleSpeakerAvatarBorderTitle))
         #expect(AppUIStrings.captionTranslationSourceStrings.contains(AppUIStrings.subtitleStyleSpeakerAvatarAnimalsTitle))
+        #expect(AppUIStrings.captionTranslationSourceStrings.contains(AppUIStrings.subtitleStyleIconAlignmentTitle))
         #expect(AppUIStrings.captionTranslationSourceStrings.contains(AppUIStrings.subtitleStyleSpeakerColorMappingTitle))
+        #expect(AppUIStrings.captionTranslationSourceStrings.contains(AppUIStrings.subtitleStyleSaveTitle))
     }
 
     private func isAscii(_ value: String) -> Bool {

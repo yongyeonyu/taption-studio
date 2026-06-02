@@ -134,6 +134,7 @@ struct TimelineViewportCanvas<Content: View>: View {
     let onScrubFrame: ((Int, Bool) -> Void)?
     let onScrubFrameWithLayout: ((TimelineViewportLayout, Int, Bool) -> Void)?
     let onPlayheadScrubActivityChanged: ((Bool) -> Void)?
+    let onPlayheadLongPress: (() -> Void)?
     let content: (TimelineViewportLayout, CGSize) -> Content
 
     @State private var isPlayheadScrubbing = false
@@ -159,6 +160,7 @@ struct TimelineViewportCanvas<Content: View>: View {
         onScrubFrame: ((Int, Bool) -> Void)? = nil,
         onScrubFrameWithLayout: ((TimelineViewportLayout, Int, Bool) -> Void)? = nil,
         onPlayheadScrubActivityChanged: ((Bool) -> Void)? = nil,
+        onPlayheadLongPress: (() -> Void)? = nil,
         @ViewBuilder content: @escaping (TimelineViewportLayout, CGSize) -> Content
     ) {
         self.videoState = videoState
@@ -180,6 +182,7 @@ struct TimelineViewportCanvas<Content: View>: View {
         self.onScrubFrame = onScrubFrame
         self.onScrubFrameWithLayout = onScrubFrameWithLayout
         self.onPlayheadScrubActivityChanged = onPlayheadScrubActivityChanged
+        self.onPlayheadLongPress = onPlayheadLongPress
         self.content = content
     }
 
@@ -232,7 +235,9 @@ struct TimelineViewportCanvas<Content: View>: View {
                     onUserNavigationStarted: onUserNavigationStarted,
                     onScrubFrame: onScrubFrame,
                     onScrubFrameWithLayout: onScrubFrameWithLayout,
-                    onScrubSelectionChanged: { isPlayheadScrubbing = $0 }
+                    onScrubSelectionChanged: { isPlayheadScrubbing = $0 },
+                    onPlayheadLongPress: onPlayheadLongPress,
+                    playheadScreenX: layout.playheadScreenX
                 )
             )
             .onChange(of: isPlayheadScrubbing) { _, isActive in
@@ -305,6 +310,8 @@ private struct TimelineViewportScrubModifier: ViewModifier {
     let onScrubFrame: ((Int, Bool) -> Void)?
     let onScrubFrameWithLayout: ((TimelineViewportLayout, Int, Bool) -> Void)?
     let onScrubSelectionChanged: (Bool) -> Void
+    let onPlayheadLongPress: (() -> Void)?
+    let playheadScreenX: CGFloat
 
     func body(content: Content) -> some View {
         if onScrubFrame != nil || onScrubFrameWithLayout != nil {
@@ -321,10 +328,12 @@ private struct TimelineViewportScrubModifier: ViewModifier {
                     TimelineViewportScrubTouchOverlay(
                         layout: layout,
                         totalFrames: totalFrames,
+                        playheadScreenX: playheadScreenX,
                         onUserNavigationStarted: onUserNavigationStarted,
                         onScrubFrame: onScrubFrame,
                         onScrubFrameWithLayout: onScrubFrameWithLayout,
-                        onScrubSelectionChanged: onScrubSelectionChanged
+                        onScrubSelectionChanged: onScrubSelectionChanged,
+                        onPlayheadLongPress: onPlayheadLongPress
                     )
                 }
             }
@@ -357,10 +366,12 @@ private struct TimelineViewportScrubModifier: ViewModifier {
 private struct TimelineViewportScrubTouchOverlay: UIViewRepresentable {
     let layout: TimelineViewportLayout
     let totalFrames: Int
+    let playheadScreenX: CGFloat
     let onUserNavigationStarted: () -> Void
     let onScrubFrame: ((Int, Bool) -> Void)?
     let onScrubFrameWithLayout: ((TimelineViewportLayout, Int, Bool) -> Void)?
     let onScrubSelectionChanged: (Bool) -> Void
+    let onPlayheadLongPress: (() -> Void)?
 
     func makeCoordinator() -> Coordinator {
         Coordinator()
@@ -380,16 +391,22 @@ private struct TimelineViewportScrubTouchOverlay: UIViewRepresentable {
     func updateUIView(_ uiView: TouchView, context: Context) {
         context.coordinator.layout = layout
         context.coordinator.totalFrames = totalFrames
+        context.coordinator.playheadScreenX = playheadScreenX
         context.coordinator.onUserNavigationStarted = onUserNavigationStarted
         context.coordinator.onScrubFrame = onScrubFrame
         context.coordinator.onScrubFrameWithLayout = onScrubFrameWithLayout
         context.coordinator.onScrubSelectionChanged = onScrubSelectionChanged
+        context.coordinator.onPlayheadLongPress = onPlayheadLongPress
         let isEnabled = onScrubFrame != nil || onScrubFrameWithLayout != nil
         uiView.isUserInteractionEnabled = isEnabled
         uiView.backgroundColor = .clear
     }
 
     final class Coordinator {
+        private static let playheadLongPressDuration: TimeInterval = 0.5
+        private static let playheadLongPressXTolerance: CGFloat = 26
+        private static let playheadLongPressCancelDistance: CGFloat = 8
+
         var layout = TimelineViewportLayout(
             viewportWidth: 1,
             contentWidth: 1,
@@ -399,11 +416,20 @@ private struct TimelineViewportScrubTouchOverlay: UIViewRepresentable {
             isPlayheadVisible: true
         )
         var totalFrames = 1
+        var playheadScreenX: CGFloat = 0
         var onUserNavigationStarted: () -> Void = {}
         var onScrubFrame: ((Int, Bool) -> Void)?
         var onScrubFrameWithLayout: ((TimelineViewportLayout, Int, Bool) -> Void)?
         var onScrubSelectionChanged: (Bool) -> Void = { _ in }
+        var onPlayheadLongPress: (() -> Void)?
         private var hasActiveTouch = false
+        private var isScrubbing = false
+        private var awaitingPlayheadLongPress = false
+        private var didTriggerPlayheadLongPress = false
+        private var longPressOrigin: CGPoint?
+        private var longPressWorkItem: DispatchWorkItem?
+        private var isAwaitingAxisArbitration = false
+        private var arbitrationStartPoint: CGPoint?
 
         func handleTouch(phase: TouchView.TouchPhase, location: CGPoint) {
             guard onScrubFrame != nil || onScrubFrameWithLayout != nil else {
@@ -413,25 +439,147 @@ private struct TimelineViewportScrubTouchOverlay: UIViewRepresentable {
             switch phase {
             case .began:
                 hasActiveTouch = true
+                isScrubbing = false
+                didTriggerPlayheadLongPress = false
+                awaitingPlayheadLongPress = shouldStartPlayheadLongPress(at: location)
+                longPressOrigin = location
+
+                let touchOnPlayhead = abs(location.x - playheadScreenX) <= Self.playheadLongPressXTolerance
+                if touchOnPlayhead {
+                    isAwaitingAxisArbitration = true
+                    arbitrationStartPoint = location
+                } else {
+                    isAwaitingAxisArbitration = false
+                    arbitrationStartPoint = nil
+                }
+
                 onScrubSelectionChanged(true)
-                onUserNavigationStarted()
-                onScrubFrameWithLayout?(layout, targetFrame, false)
-                onScrubFrame?(targetFrame, false)
+                if awaitingPlayheadLongPress && onPlayheadLongPress != nil {
+                    schedulePlayheadLongPress()
+                } else if !isAwaitingAxisArbitration {
+                    beginScrub(targetFrame)
+                }
             case .moved:
                 guard hasActiveTouch else { return }
-                onScrubFrameWithLayout?(layout, targetFrame, false)
-                onScrubFrame?(targetFrame, false)
+
+                if isAwaitingAxisArbitration, let startPoint = arbitrationStartPoint {
+                    let dx = location.x - startPoint.x
+                    let dy = location.y - startPoint.y
+                    let distance = hypot(dx, dy)
+                    if distance >= TimelineTrackpadGesturePolicy.playheadAxisArbitrationThreshold {
+                        if abs(dx) > abs(dy) * TimelineTrackpadGesturePolicy.playheadAxisDominanceRatio {
+                            isAwaitingAxisArbitration = false
+                            arbitrationStartPoint = nil
+                            if awaitingPlayheadLongPress {
+                                cancelPendingPlayheadLongPress()
+                            }
+                            beginScrub(targetFrame)
+                        } else if dy > abs(dx) * TimelineTrackpadGesturePolicy.playheadAxisDominanceRatio {
+                            isAwaitingAxisArbitration = false
+                            arbitrationStartPoint = nil
+                            cancelPendingPlayheadLongPress()
+                        } else {
+                            if abs(dx) > abs(dy) {
+                                isAwaitingAxisArbitration = false
+                                arbitrationStartPoint = nil
+                                beginScrub(targetFrame)
+                            } else {
+                                isAwaitingAxisArbitration = false
+                                arbitrationStartPoint = nil
+                                cancelPendingPlayheadLongPress()
+                            }
+                        }
+                    } else {
+                        return
+                    }
+                }
+
+                if awaitingPlayheadLongPress {
+                    guard let origin = longPressOrigin else {
+                        cancelPendingPlayheadLongPress()
+                        beginScrub(targetFrame)
+                        return
+                    }
+                    if abs(location.x - origin.x) <= Self.playheadLongPressCancelDistance {
+                        return
+                    }
+                    cancelPendingPlayheadLongPress()
+                    beginScrub(targetFrame)
+                }
+                if isScrubbing {
+                    onScrubFrameWithLayout?(layout, targetFrame, false)
+                    onScrubFrame?(targetFrame, false)
+                }
             case .ended:
                 guard hasActiveTouch else { return }
-                onScrubFrameWithLayout?(layout, targetFrame, true)
-                onScrubFrame?(targetFrame, true)
+                let wasTapped = isAwaitingAxisArbitration
+                isAwaitingAxisArbitration = false
+                arbitrationStartPoint = nil
+                if awaitingPlayheadLongPress {
+                    cancelPendingPlayheadLongPress()
+                    if !didTriggerPlayheadLongPress {
+                        onScrubFrameWithLayout?(layout, targetFrame, true)
+                        onScrubFrame?(targetFrame, true)
+                    }
+                } else if isScrubbing {
+                    onScrubFrameWithLayout?(layout, targetFrame, true)
+                    onScrubFrame?(targetFrame, true)
+                } else if wasTapped {
+                    onScrubFrameWithLayout?(layout, targetFrame, true)
+                    onScrubFrame?(targetFrame, true)
+                }
                 onScrubSelectionChanged(false)
+                isScrubbing = false
                 hasActiveTouch = false
+                didTriggerPlayheadLongPress = false
+                awaitingPlayheadLongPress = false
+                longPressOrigin = nil
             case .cancelled:
                 guard hasActiveTouch else { return }
+                isAwaitingAxisArbitration = false
+                arbitrationStartPoint = nil
                 onScrubSelectionChanged(false)
                 hasActiveTouch = false
+                cancelPendingPlayheadLongPress()
+                isScrubbing = false
+                didTriggerPlayheadLongPress = false
+                awaitingPlayheadLongPress = false
+                longPressOrigin = nil
             }
+        }
+
+        private func schedulePlayheadLongPress() {
+            let workItem = DispatchWorkItem { [weak self] in
+                guard let self, let onPlayheadLongPress = self.onPlayheadLongPress else { return }
+                guard self.awaitingPlayheadLongPress,
+                      self.hasActiveTouch,
+                      !self.didTriggerPlayheadLongPress else {
+                    return
+                }
+                self.didTriggerPlayheadLongPress = true
+                self.onScrubSelectionChanged(false)
+                onPlayheadLongPress()
+            }
+            longPressWorkItem = workItem
+            DispatchQueue.main.asyncAfter(deadline: .now() + Self.playheadLongPressDuration, execute: workItem)
+        }
+
+        private func cancelPendingPlayheadLongPress() {
+            longPressWorkItem?.cancel()
+            longPressWorkItem = nil
+        }
+
+        private func beginScrub(_ targetFrame: Int) {
+            awaitingPlayheadLongPress = false
+            isScrubbing = true
+            onUserNavigationStarted()
+            onScrubFrameWithLayout?(layout, targetFrame, false)
+            onScrubFrame?(targetFrame, false)
+        }
+
+        private func shouldStartPlayheadLongPress(at location: CGPoint) -> Bool {
+            guard onPlayheadLongPress != nil else { return false }
+            return abs(location.x - playheadScreenX) <= Self.playheadLongPressXTolerance
         }
     }
 
@@ -491,40 +639,30 @@ private struct TimelineViewportPlayheadView: View {
         GeometryReader { proxy in
             let clampedXPosition = min(max(0, xPosition), max(0, proxy.size.width))
             let markerY = max(6, min(proxy.size.height - 6, circleY))
-            let resolvedLineEndY = max(
-                1,
-                min(proxy.size.height, lineEndY ?? max(1, proxy.size.height))
-            )
+            let resolvedLineHeight = max(1, min(proxy.size.height, lineEndY ?? proxy.size.height))
             let accent = Color.playheadAccent(
                 for: visualState,
                 whiteModeEnabled: whiteModeEnabled
             )
             let isWaveformPlayhead = showsMarker && lineEndY == nil
-            let markerRadius = CGFloat(PlayheadVisualState.subtitleTrackMarkerDiameter / 2)
-            let resolvedHandleHeight = isWaveformPlayhead
-                ? TimelineWaveformPlayheadMetrics.waveformHandleHeight(
-                    canvasHeight: proxy.size.height,
-                    lineEndY: lineEndY
+            let rulerHeight = CGFloat(46)
+            let handleTopY = isWaveformPlayhead
+                ? rulerHeight
+                : max(0, markerY - CGFloat(PlayheadVisualState.subtitleTrackMarkerDiameter / 2))
+            let handleHeight = isWaveformPlayhead
+                ? max(0, resolvedLineHeight - rulerHeight)
+                : max(
+                    CGFloat(PlayheadVisualState.playheadHandleWidth),
+                    resolvedLineHeight - handleTopY
                 )
-                : CGFloat(PlayheadVisualState.subtitleTrackHandleVisibleHeight)
-            let markerTopY = max(0, markerY - markerRadius)
-            let resolvedLineTopY = isWaveformPlayhead
-                ? TimelineWaveformPlayheadMetrics.waveformLineTopY(
-                    canvasHeight: proxy.size.height,
-                    lineEndY: lineEndY
-                )
-                : min(
-                    resolvedLineEndY,
-                    markerTopY + CGFloat(PlayheadVisualState.subtitleTrackHandleVisibleHeight)
-                )
-            let resolvedLineHeight = isWaveformPlayhead
-                ? resolvedHandleHeight
-                : max(0, resolvedLineEndY - resolvedLineTopY)
             let handleWidth = CGFloat(PlayheadVisualState.playheadHandleWidth * PlayheadVisualState.waveformHandleVisibleWidthScale)
             let handleCornerRadius = handleWidth / 2
+            let resolvedHandleHeight = isWaveformPlayhead
+                ? handleHeight * CGFloat(PlayheadVisualState.waveformHandleVisibleHeightScale)
+                : handleHeight
             let resolvedHandleTopY = isWaveformPlayhead
-                ? resolvedLineTopY
-                : markerTopY
+                ? handleTopY + (handleHeight - resolvedHandleHeight) / 2
+                : handleTopY
 
             ZStack(alignment: .topLeading) {
                 if showsLine {
@@ -532,7 +670,7 @@ private struct TimelineViewportPlayheadView: View {
                         .fill(accent.opacity(0.72))
                         .frame(width: 1, height: resolvedLineHeight)
                         // Clamp before rendering so the playhead never escapes the active screen bounds.
-                        .position(x: clampedXPosition, y: resolvedLineTopY + resolvedLineHeight / 2)
+                        .position(x: clampedXPosition, y: resolvedLineHeight / 2)
                 }
                 if showsMarker {
                     RoundedRectangle(

@@ -1,0 +1,46 @@
+{
+  "info" : {
+    "arguments" : [
+      "devicectl",
+      "device",
+      "info",
+      "apps",
+      "--device",
+      "4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E",
+      "--bundle-id",
+      "com.soseolgayumossi.iPadSubtitleEditor",
+      "--json-output",
+      "/Users/u_mo_c/Documents/ipad Subtitle Editor/iPadSubtitleEditor/Reports/Automation/20260602-090217-4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E-app.json"
+    ],
+    "commandType" : "devicectl.device.info.apps",
+    "environment" : {
+      "TERM" : "dumb"
+    },
+    "jsonVersion" : 3,
+    "outcome" : "success",
+    "version" : "518.31"
+  },
+  "result" : {
+    "apps" : [
+      {
+        "appClip" : false,
+        "builtByDeveloper" : true,
+        "bundleIdentifier" : "com.soseolgayumossi.iPadSubtitleEditor",
+        "bundleVersion" : "2",
+        "defaultApp" : false,
+        "hidden" : false,
+        "internalApp" : false,
+        "name" : "Taption",
+        "removable" : true,
+        "url" : "file:///private/var/containers/Bundle/Application/AACBA25F-ED60-4165-B6E8-243C1D925765/iPadSubtitleEditor.app/",
+        "version" : "00.00.03"
+      }
+    ],
+    "defaultAppsIncluded" : false,
+    "deviceIdentifier" : "4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E",
+    "hiddenAppsIncluded" : false,
+    "internalAppsIncluded" : false,
+    "matchingBundleIdentifier" : "com.soseolgayumossi.iPadSubtitleEditor",
+    "removableAppsIncluded" : true
+  }
+}

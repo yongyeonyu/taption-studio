@@ -1,0 +1,7 @@
+09:20:21  Acquired tunnel connection to device.
+09:20:21  Enabling developer disk image services.
+09:20:21  Acquired usage assertion.
+1 file:
+Name           URL Resources        Size     Modification date
+------------   ------------------   ------   -----------------
+latest.jsonl   Writable, Readable   1.4 MB   6/2/26, 9:20 AM  

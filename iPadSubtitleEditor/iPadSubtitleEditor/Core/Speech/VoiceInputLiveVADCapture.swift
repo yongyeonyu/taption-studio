@@ -48,6 +48,7 @@ enum VoiceInputLiveVADEvent: Sendable {
 protocol VoiceInputLiveVADCapturing: AnyObject {
     func start(
         localeIdentifier: String?,
+        microphoneGainDecibels: Double,
         eventHandler: @escaping @MainActor (VoiceInputLiveVADEvent) -> Void
     )
     func stop()
@@ -101,8 +102,10 @@ final class MockVoiceInputLiveVADCapturer: VoiceInputLiveVADCapturing {
 
     func start(
         localeIdentifier: String?,
+        microphoneGainDecibels: Double,
         eventHandler: @escaping @MainActor (VoiceInputLiveVADEvent) -> Void
     ) {
+        let _ = microphoneGainDecibels
         self.eventHandler = eventHandler
         didStop = false
         eventHandler(.listening(detectorLabel: detectorLabel, sourceLabel: sourceLabel))
@@ -210,14 +213,17 @@ final class LiveVoiceInputLiveVADCapturer: NSObject, VoiceInputLiveVADCapturing 
     private var detectedSegments: [VoiceInputVADSegment] = []
     private var vadDetector: VoiceInputWebRTCVADStream?
     private var vadConverter: VoiceInputPCMInt16MonoConverter?
+    private var activeMicrophoneGainDecibels = EditorInterfaceSettings.defaultVoiceInputMicrophoneGainDecibels
 
     func start(
         localeIdentifier: String?,
+        microphoneGainDecibels: Double,
         eventHandler: @escaping @MainActor (VoiceInputLiveVADEvent) -> Void
     ) {
         cancelActiveSession(shouldNotifyCancelled: false)
         self.eventHandler = eventHandler
         self.activeLocaleIdentifier = normalizedLocaleIdentifier(localeIdentifier)
+        self.activeMicrophoneGainDecibels = microphoneGainDecibels
         self.isStopping = false
         self.isCancelled = false
         self.recordedDuration = 0
@@ -343,6 +349,7 @@ final class LiveVoiceInputLiveVADCapturer: NSObject, VoiceInputLiveVADCapturing 
 
     private func capture(buffer: AVAudioPCMBuffer, format: AVAudioFormat) {
         guard !isCancelled else { return }
+        VoiceInputMicrophoneWaveformPolicy.applyGain(to: buffer, decibels: activeMicrophoneGainDecibels)
         do {
             try recordingFile?.write(from: buffer)
         } catch {

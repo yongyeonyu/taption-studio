@@ -26,6 +26,11 @@ final class ContentViewModel: ObservableObject {
         case saveAs
     }
 
+    private enum SRTSavePurpose {
+        case regular
+        case finalCutProjectSidecar
+    }
+
     private enum ImportPickerMode {
         case files
         case companionFolder
@@ -42,6 +47,13 @@ final class ContentViewModel: ObservableObject {
     private struct PendingCompanionFolderImport: Equatable {
         let subtitleURL: URL
         let bridgeURL: URL
+    }
+
+    private struct PendingSubtitleVideoExportAdGate {
+        let request: AdMobAdapterRequest
+        let styleSettings: SubtitleStyleSettings
+        let widthMode: SubtitleVideoExportWidthMode
+        let customWidth: Int?
     }
 
     let previewMode: Bool
@@ -89,14 +101,19 @@ final class ContentViewModel: ObservableObject {
     @Published private(set) var subtitleEditHistoryFocusTarget: SubtitleEditHistoryFocusTarget?
     @Published var isSRTExportPresented = false
     @Published var isSubtitleVideoExportPickerPresented = false
+    @Published var isFCPXMLExportPickerPresented = false
     @Published private(set) var srtExportFilename: String
     @Published private(set) var subtitleVideoExportPreparedURL: URL?
+    @Published private(set) var fcpxmlExportPreparedURL: URL?
+    @Published private(set) var fcpxmlExportPreparedExportURLs: [URL] = []
     @Published private(set) var isSubtitleVideoExportInProgress = false
     @Published private(set) var subtitleVideoExportOperation: SubtitleVideoExportProgressOperation?
     @Published private(set) var subtitleVideoExportProgress = 0.0
     @Published private(set) var srtExportAdGatePresentation: ExportAdGatePresentation?
+    @Published private(set) var subtitleVideoExportAdGatePresentation: ExportAdGatePresentation?
     @Published private(set) var monetizationState: MonetizationState
     @Published private(set) var premiumProductPresentation: RemoveAdsProductPresentation
+    @Published private(set) var isLaunchInterstitialBlocking = false
     @Published private(set) var isPremiumPurchaseInProgress = false
     @Published private(set) var isPremiumRestoreInProgress = false
     @Published private(set) var subtitleStyleSettings: SubtitleStyleSettings
@@ -149,8 +166,12 @@ final class ContentViewModel: ObservableObject {
     private var scriptEditableSegmentsCache: ScriptEditableSegmentsCache?
     private var subtitleIndexByIDCache: SubtitleIndexByIDCache?
     private var pendingSRTSaveAction: SRTSaveAction?
+    private var pendingSRTSavePurpose: SRTSavePurpose = .regular
     private var pendingSRTSaveFormat: SRTSpeakerColorMode?
     private var pendingSRTExportAdRequest: AdMobAdapterRequest?
+    private var pendingSubtitleVideoExportAdGate: PendingSubtitleVideoExportAdGate?
+    private var fcpxmlExportPreparedSidecarURL: URL?
+    private var fcpxmlExportPreparedDirectoryURL: URL?
     private var subtitleBoundaryDragSession: SubtitleBoundaryDragSession?
     private var subtitleSegmentMoveSession: SubtitleSegmentMoveSession?
     private var subtitleSelectionMoveSession: SubtitleSelectionMoveSession?
@@ -164,9 +185,12 @@ final class ContentViewModel: ObservableObject {
     private let removeAdsPurchaseRestorer: @Sendable () -> Task<RemoveAdsStoreKitResult, Never>
     private let removeAdsTransactionUpdates: @Sendable () -> AsyncStream<RemoveAdsStoreKitResult>
     private let adMobAdServing: any AdMobAdServing
+    private let launchInterstitialPresentationOverride: Bool?
     private let recentProjectStore: RecentProjectStore
     private let companionFolderAccessStore: CompanionFolderAccessStore
     private let editorInterfaceSettingsStore: EditorInterfaceSettingsStore
+    private let editorInterfaceUserSettingsStore: EditorInterfaceUserSettingsStore
+    private let subtitleStyleUserSettingsStore: SubtitleStyleUserSettingsStore
     private let subtitleAutosaveBackupStore: SubtitleAutosaveBackupStore
     private let subtitleAutosaveDebounceInterval: TimeInterval
     private let subtitleAutosaveRecoveryEnabled: Bool
@@ -193,12 +217,14 @@ final class ContentViewModel: ObservableObject {
     private var didRequestRemoveAdsEntitlementRestore = false
     private var didStartRemoveAdsTransactionUpdates = false
     private var didRequestLaunchInterstitial = false
+    private var didResolveLaunchInterstitialOrdering = false
     private var didLoadPremiumProduct = false
     private var didForceSRTExportAdGate = false
     private var didForceSRTExportAdAction = false
     private var didForceVideoWithSubtitlesExport = false
     private var didForceSeekToFirstSubtitle = false
     private var voiceInputSpeechSessionStartUptime: TimeInterval?
+    private var voiceInputSpeechLastMeterUpdateUptime: TimeInterval?
     private var selectedSubtitleLoopSegmentID: UUID?
     private var selectedSubtitleLoopTimeRange: ClosedRange<TimeInterval>?
     private var timelineCache: TimelineCache?
@@ -242,9 +268,12 @@ final class ContentViewModel: ObservableObject {
             PremiumEntitlementBackend.transactionUpdates()
         },
         adMobAdServing: any AdMobAdServing = ContentViewModel.defaultAdMobAdServing(),
+        launchInterstitialPresentationOverride: Bool? = nil,
         recentProjectStore: RecentProjectStore? = nil,
         companionFolderAccessStore: CompanionFolderAccessStore? = nil,
         editorInterfaceSettingsStore: EditorInterfaceSettingsStore? = nil,
+        editorInterfaceUserSettingsStore: EditorInterfaceUserSettingsStore? = nil,
+        subtitleStyleUserSettingsStore: SubtitleStyleUserSettingsStore? = nil,
         subtitleAutosaveBackupStore: SubtitleAutosaveBackupStore = SubtitleAutosaveBackupStore(),
         subtitleAutosaveDebounceInterval: TimeInterval = 30,
         subtitleAutosaveRecoveryEnabled: Bool? = nil,
@@ -257,6 +286,15 @@ final class ContentViewModel: ObservableObject {
         let resolvedRecentProjectStore = recentProjectStore ?? RecentProjectStore()
         let resolvedCompanionFolderAccessStore = companionFolderAccessStore ?? CompanionFolderAccessStore()
         let resolvedEditorInterfaceSettingsStore = editorInterfaceSettingsStore ?? EditorInterfaceSettingsStore()
+        let resolvedEditorInterfaceUserSettingsStore = editorInterfaceUserSettingsStore ?? EditorInterfaceUserSettingsStore()
+        let resolvedSubtitleStyleUserSettingsStore = subtitleStyleUserSettingsStore ?? SubtitleStyleUserSettingsStore()
+        _ = CustomFontLibraryCatalog.registeredSnapshot(forceReload: true)
+        let initialSubtitleStyleSettings = Self.initialSubtitleStyleSettings(
+            defaultSettings: subtitleStyleSettings,
+            using: resolvedSubtitleStyleUserSettingsStore,
+            shouldLoadFromStore: subtitleStyleUserSettingsStore != nil
+                || ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil
+        )
         self.previewMode = previewMode
         self.subtitles = previewMode ? SubtitleSegment.examples : []
         self.unsavedSubtitleChanges = .empty
@@ -267,10 +305,21 @@ final class ContentViewModel: ObservableObject {
         self.srtExportFilename = SRTExport.defaultFilename(for: nil)
         self.monetizationState = monetizationState
         self.premiumProductPresentation = .unavailable
-        self.subtitleStyleSettings = subtitleStyleSettings.normalized
-        self.savedSubtitleStyleBaseline = subtitleStyleSettings.normalized
-        self.editorInterfaceSettings = editorInterfaceSettings
+        self.subtitleStyleSettings = initialSubtitleStyleSettings
+        self.savedSubtitleStyleBaseline = initialSubtitleStyleSettings
+        let storedEditorInterfaceSettings = editorInterfaceSettings
             ?? Self.initialEditorInterfaceSettings(using: resolvedEditorInterfaceSettingsStore)
+        let shouldLoadEditorInterfaceUserSettings = editorInterfaceUserSettingsStore != nil
+            || ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil
+        let initialEditorInterfaceSettings = Self.initialEditorInterfaceUserSettings(
+            defaultSettings: storedEditorInterfaceSettings,
+            using: resolvedEditorInterfaceUserSettingsStore,
+            shouldLoadFromStore: shouldLoadEditorInterfaceUserSettings
+        )
+        self.editorInterfaceSettings = initialEditorInterfaceSettings
+        if initialEditorInterfaceSettings != storedEditorInterfaceSettings {
+            resolvedEditorInterfaceSettingsStore.save(initialEditorInterfaceSettings)
+        }
         let initialWaveformCache = previewMode
             ? WaveformLowResolutionCache.build(
                 peaks: Self.previewWaveformPeaks,
@@ -307,9 +356,12 @@ final class ContentViewModel: ObservableObject {
         self.removeAdsPurchaseRestorer = removeAdsPurchaseRestorer
         self.removeAdsTransactionUpdates = removeAdsTransactionUpdates
         self.adMobAdServing = adMobAdServing
+        self.launchInterstitialPresentationOverride = launchInterstitialPresentationOverride
         self.recentProjectStore = resolvedRecentProjectStore
         self.companionFolderAccessStore = resolvedCompanionFolderAccessStore
         self.editorInterfaceSettingsStore = resolvedEditorInterfaceSettingsStore
+        self.editorInterfaceUserSettingsStore = resolvedEditorInterfaceUserSettingsStore
+        self.subtitleStyleUserSettingsStore = resolvedSubtitleStyleUserSettingsStore
         self.subtitleAutosaveBackupStore = subtitleAutosaveBackupStore
         self.subtitleAutosaveDebounceInterval = max(0, subtitleAutosaveDebounceInterval)
         self.subtitleAutosaveRecoveryEnabled = subtitleAutosaveRecoveryEnabled
@@ -667,6 +719,39 @@ final class ContentViewModel: ObservableObject {
         return nil
     }
 
+    private var finalCutProjectExportVideo: FinalCutProjectExportVideo? {
+        guard isVideoLoaded else {
+            return nil
+        }
+        let width = Int(videoState.resolution.width.rounded())
+        let height = Int(videoState.resolution.height.rounded())
+        let duration = videoState.durationFrameTime
+        let fps = videoState.totalFrames > 0 ? videoState.normalizedFPS : 30
+        let resolvedWidth = width > 0 ? width : 1920
+        let resolvedHeight = height > 0 ? height : 1080
+
+        if let selectedVideoURL {
+            return FinalCutProjectExportVideo(
+                fileURL: selectedVideoURL,
+                displayName: subtitleVideoExportSourceDisplayName,
+                duration: duration,
+                fps: fps,
+                width: resolvedWidth,
+                height: resolvedHeight,
+                sourceTimecode: videoState.sourceTimecode
+            )
+        }
+
+        return FinalCutProjectExportVideo(
+            displayName: subtitleVideoExportSourceDisplayName ?? "Taption Video",
+            duration: duration,
+            fps: fps,
+            width: resolvedWidth,
+            height: resolvedHeight,
+            sourceTimecode: videoState.sourceTimecode
+        )
+    }
+
     private var subtitleVideoExportBaseName: String {
         let candidates: [String] = [
             selectedVideoURL?.deletingPathExtension().lastPathComponent ?? "",
@@ -723,7 +808,8 @@ final class ContentViewModel: ObservableObject {
     private func srtExportContent(for saveFormat: SRTSpeakerColorMode) -> String {
         SRTExport.contents(
             for: correctedSubtitlesForCurrentFPS(),
-            speakerColorMode: saveFormat
+            speakerColorMode: saveFormat,
+            styleSettings: subtitleStyleSettings.normalized
         )
     }
 
@@ -858,7 +944,7 @@ final class ContentViewModel: ObservableObject {
         }
         preloadLocalFixturesIfNeeded()
         requestForcedSRTExportAdGateIfNeeded()
-        checkSubtitleAutosaveRecoveryIfNeeded()
+        checkSubtitleAutosaveRecoveryAfterLaunchInterstitialIfReady()
     }
 
     func dismissSubtitleAutosaveRecoveryPrompt() {
@@ -910,7 +996,7 @@ final class ContentViewModel: ObservableObject {
         subtitleImportRepairPrompt = nil
         needsPostMetadataImportedSubtitleNormalization = videoState.totalFrames == 0
         applyFrameQuantizationOverlapCorrectionIfNeeded(context: "autosave_recovery")
-        refreshSubtitleImportRepairPromptIfNeeded()
+        autoRepairImportedSubtitleErrorsIfNeeded(context: "autosave_recovery")
         selectedSubtitleID = nil
         lastPlaybackActiveSubtitleID = nil
         selectedSubtitleLoopSegmentID = nil
@@ -918,6 +1004,7 @@ final class ContentViewModel: ObservableObject {
         isSelectedSubtitleLoopPlaybackActive = false
         voiceScriptState = VoiceScriptAuthoringState()
         voiceInputSpeechSessionStartUptime = nil
+        voiceInputSpeechLastMeterUpdateUptime = nil
         resetSubtitleEditHistory()
         refreshSubtitleUnsavedChanges()
         statusMessage = AppUIStrings.subtitleAutosaveRecoveryAppliedMessage
@@ -1335,19 +1422,15 @@ final class ContentViewModel: ObservableObject {
 
     private func loadPairedVideoAndSubtitle(videoURL: URL, subtitleURL: URL) {
         loadVideo(from: videoURL)
-        Task { @MainActor [weak self] in
-            await Task.yield()
-            guard let self else { return }
-            _ = self.loadSrt(from: subtitleURL)
-            self.logAutomation(
-                "paired_video_subtitle_loaded",
-                fields: [
-                    "video": .string(AutomationLogger.pathTail(videoURL)),
-                    "subtitle": .string(AutomationLogger.pathTail(subtitleURL)),
-                    "status": .string("video_first")
-                ]
-            )
-        }
+        _ = loadSrt(from: subtitleURL)
+        logAutomation(
+            "paired_video_subtitle_loaded",
+            fields: [
+                "video": .string(AutomationLogger.pathTail(videoURL)),
+                "subtitle": .string(AutomationLogger.pathTail(subtitleURL)),
+                "status": .string("video_first")
+            ]
+        )
     }
 
     func loadAISSProject(from url: URL) {
@@ -1391,7 +1474,7 @@ final class ContentViewModel: ObservableObject {
             subtitleImportRepairPrompt = nil
             needsPostMetadataImportedSubtitleNormalization = videoState.totalFrames == 0
             applyFrameQuantizationOverlapCorrectionIfNeeded(context: "project_load")
-            refreshSubtitleImportRepairPromptIfNeeded()
+            autoRepairImportedSubtitleErrorsIfNeeded(context: "project_load")
             projectReferenceTracks = result.referenceTracks
             loadedAISSProjectURL = url
             projectEditableFinalTrackURL = result.trackURL
@@ -1575,7 +1658,7 @@ final class ContentViewModel: ObservableObject {
             replaceSelectedSrtURL(with: url)
             let parsedSubtitles = SRTParser.parse(
                 content,
-                speakerColorMap: SpeakerPresentation.srtColorMapByHex,
+                speakerColorMap: subtitleStyleSettings.normalized.srtColorMapByHex,
                 allowsSpeakerColorMapping: canUseSpeakerColorTaggedSRT
             )
             let loadedSidecar = loadSubtitleMetadataSidecarIfPresent(
@@ -1777,6 +1860,11 @@ final class ContentViewModel: ObservableObject {
     }
 
     func cancelSubtitleImportRepairPrompt() {
+        dismissedSubtitleImportRepairFingerprint = Self.timelineSourceFingerprint(for: subtitles)
+        subtitleImportRepairPrompt = nil
+    }
+
+    func dismissSubtitleImportRepairInfo() {
         dismissedSubtitleImportRepairFingerprint = Self.timelineSourceFingerprint(for: subtitles)
         subtitleImportRepairPrompt = nil
     }
@@ -2158,6 +2246,7 @@ final class ContentViewModel: ObservableObject {
         voiceScriptState.selectedSegmentID = nil
         voiceScriptState.endRecording()
         voiceInputSpeechSessionStartUptime = nil
+        voiceInputSpeechLastMeterUpdateUptime = nil
         statusMessage = AppUIStrings.voiceScriptAuthoringStoppedMessage
         logAutomation("voice_script_authoring_stopped", fields: ["status": .string("ok")])
     }
@@ -2213,6 +2302,7 @@ final class ContentViewModel: ObservableObject {
 
         guard !transcript.isEmpty else {
             voiceInputSpeechSessionStartUptime = nil
+            voiceInputSpeechLastMeterUpdateUptime = nil
             voiceScriptState.endRecording()
             return
         }
@@ -2308,7 +2398,8 @@ final class ContentViewModel: ObservableObject {
         )
 
         voiceInputLiveVADCapturer.start(
-            localeIdentifier: effectiveVoiceInputLocaleIdentifier
+            localeIdentifier: effectiveVoiceInputLocaleIdentifier,
+            microphoneGainDecibels: editorInterfaceSettings.voiceInputMicrophoneGainDecibels
         ) { [weak self] event in
             self?.handleVoiceInputLiveVADEvent(event)
         }
@@ -2372,8 +2463,12 @@ final class ContentViewModel: ObservableObject {
         session.phase = .requestingPermissions
         session.failure = nil
         session.transcript = ""
+        let startedUptime = ProcessInfo.processInfo.systemUptime
+        session.recordingStartedUptime = startedUptime
+        session.microphoneWaveformLevels = []
         voiceInputSpeechSessionState = session
-        voiceInputSpeechSessionStartUptime = ProcessInfo.processInfo.systemUptime
+        voiceInputSpeechSessionStartUptime = startedUptime
+        voiceInputSpeechLastMeterUpdateUptime = nil
         if voiceScriptState.isActive {
             voiceScriptState.beginRecording(segmentID: session.segmentID)
         }
@@ -2389,7 +2484,8 @@ final class ContentViewModel: ObservableObject {
         voiceSegmentSpeechTranscriber.start(
             localeIdentifier: effectiveVoiceInputLocaleIdentifier,
             recordingFormat: voiceScriptRecordingFormat,
-            recordingQuality: voiceScriptRecordingQuality
+            recordingQuality: voiceScriptRecordingQuality,
+            microphoneGainDecibels: editorInterfaceSettings.voiceInputMicrophoneGainDecibels
         ) { [weak self] event in
             self?.handleVoiceInputSpeechEvent(event)
         }
@@ -2421,6 +2517,7 @@ final class ContentViewModel: ObservableObject {
         voiceSegmentSpeechTranscriber.cancel()
         voiceInputSpeechSessionState = nil
         voiceInputSpeechSessionStartUptime = nil
+        voiceInputSpeechLastMeterUpdateUptime = nil
         voiceScriptState.endRecording()
         if shouldReportCancellation {
             statusMessage = AppUIStrings.voiceInputSpeechCancelledMessage
@@ -3613,6 +3710,7 @@ final class ContentViewModel: ObservableObject {
     }
 
     func requestSRTExport() {
+        pendingSRTSavePurpose = .regular
         let adDecision = srtExportAdDecision
         let adRequest = AdMobAdUnitCatalog.request(for: adDecision, context: "srt_export")
         let currentFilename = activeSRTSaveFilename
@@ -3674,6 +3772,122 @@ final class ContentViewModel: ObservableObject {
         }
     }
 
+    func requestFCPXMLExport(videoMode: FinalCutProjectExportVideoMode = .includeVideo) {
+        guard PremiumFeatureAccessPolicy.isUnlocked(.finalCutProjectExport, state: monetizationState) else {
+            statusMessage = AppUIStrings.fcpxmlExportPremiumRequiredMessage
+            logAutomation(
+                "fcpxml_export_requested",
+                fields: [
+                    "status": .string("premium_required"),
+                    "video_mode": .string(videoMode.rawValue),
+                    "purchase_state": .string(monetizationState.purchaseStateForLogging)
+                ]
+            )
+            return
+        }
+
+        if videoMode.includesVideoReference, selectedVideoURL == nil, selectedPhotoLibraryVideoIdentifier != nil {
+            statusMessage = AppUIStrings.fcpxmlExportPhotosUnsupportedMessage
+            logAutomation(
+                "fcpxml_export_requested",
+                fields: [
+                    "status": .string("validation_failed"),
+                    "video_mode": .string(videoMode.rawValue),
+                    "reason": .string("photos_media_reference")
+                ]
+            )
+            return
+        }
+
+        guard let video = finalCutProjectExportVideo else {
+            statusMessage = AppUIStrings.fcpxmlExportNoVideoMessage
+            logAutomation(
+                "fcpxml_export_requested",
+                fields: [
+                    "status": .string("validation_failed"),
+                    "video_mode": .string(videoMode.rawValue),
+                    "reason": .string("missing_files_video")
+                ]
+            )
+            return
+        }
+
+        if videoMode.includesVideoReference, video.fileURL == nil {
+            statusMessage = AppUIStrings.fcpxmlExportNoVideoMessage
+            logAutomation(
+                "fcpxml_export_requested",
+                fields: [
+                    "status": .string("validation_failed"),
+                    "video_mode": .string(videoMode.rawValue),
+                    "reason": .string("missing_files_video_reference")
+                ]
+            )
+            return
+        }
+
+        let exportSubtitles = correctedSubtitlesForCurrentFPS()
+        guard exportSubtitles.contains(where: { !$0.isGap && !$0.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }) else {
+            statusMessage = AppUIStrings.fcpxmlExportNoSubtitleMessage
+            logAutomation(
+                "fcpxml_export_requested",
+                fields: [
+                    "status": .string("validation_failed"),
+                    "video_mode": .string(videoMode.rawValue),
+                    "reason": .string("no_subtitles")
+                ]
+            )
+            return
+        }
+
+        clearPreparedFCPXMLExport(removeFile: true)
+        pendingSRTSavePurpose = .regular
+        pendingSRTSaveAction = nil
+        pendingSRTSaveFormat = .plain
+        pendingSRTExportAdRequest = nil
+        srtExportAdGatePresentation = nil
+        subtitleSpeakerSavePrompt = nil
+        isSRTExportPresented = false
+        statusMessage = AppUIStrings.fcpxmlExportPreparingMessage
+
+        do {
+            let exportDirectoryURL = try FinalCutProjectExport.makeTemporaryExportDirectory()
+            fcpxmlExportPreparedDirectoryURL = exportDirectoryURL
+            let srtURL = try writeTemporaryFCPXMLSidecar(
+                subtitles: exportSubtitles,
+                video: video,
+                directoryURL: exportDirectoryURL
+            )
+            fcpxmlExportPreparedSidecarURL = srtURL
+            logAutomation(
+                "fcpxml_sidecar_auto_saved",
+                fields: [
+                    "status": .string("ok"),
+                    "video_mode": .string(videoMode.rawValue),
+                    "subtitle_count": .int(exportSubtitles.filter { !$0.isGap }.count),
+                    "srt_filename": .string(AutomationLogger.pathTail(srtURL))
+                ]
+            )
+            prepareFCPXMLExport(
+                afterSavingSRTTo: srtURL,
+                videoMode: videoMode,
+                exportDirectoryURL: exportDirectoryURL,
+                subtitles: exportSubtitles
+            )
+        } catch {
+            pendingSRTSaveFormat = nil
+            clearPreparedFCPXMLExport(removeFile: true)
+            statusMessage = AppUIStrings.fcpxmlExportFailed(error.localizedDescription)
+            logAutomation(
+                "fcpxml_export_failed",
+                fields: [
+                    "status": .string("error"),
+                    "video_mode": .string(videoMode.rawValue),
+                    "reason": .string(error.localizedDescription)
+                ]
+            )
+        }
+    }
+
     func continueSRTExportAfterAdGate() {
         continueSRTExport(afterChoosing: .save)
     }
@@ -3720,6 +3934,66 @@ final class ContentViewModel: ObservableObject {
                 "placement": .string(MonetizationAdPlacement.srtExport.rawValue),
                 "status": .string("cancelled")
             ]
+        )
+    }
+
+    func continueSubtitleVideoExportAfterAdGate() {
+        guard let pending = pendingSubtitleVideoExportAdGate else {
+            subtitleVideoExportAdGatePresentation = nil
+            return
+        }
+
+        let adRequest = pending.request
+        if adRequest.adUnit?.provider == .placeholder {
+            let result = PlaceholderAdMobAdapter.immediateShowResult(for: adRequest)
+            handleSubtitleVideoExportAdGateResult(result, request: adRequest)
+            return
+        }
+
+        let adMobAdServing = adMobAdServing
+        Task { [weak self] in
+            let result = await adMobAdServing.showAd(adRequest)
+            self?.handleSubtitleVideoExportAdGateResult(result, request: adRequest)
+        }
+    }
+
+    func cancelSubtitleVideoExportAdGate() {
+        pendingSubtitleVideoExportAdGate = nil
+        subtitleVideoExportAdGatePresentation = nil
+        statusMessage = AppUIStrings.subtitleVideoExportCancelledMessage
+        logAutomation(
+            "subtitle_video_export_ad_gate_cancelled",
+            fields: [
+                "placement": .string(MonetizationAdPlacement.subtitleVideoExport.rawValue),
+                "status": .string("cancelled")
+            ]
+        )
+    }
+
+    private func handleSubtitleVideoExportAdGateResult(
+        _ result: AdMobAdapterResult,
+        request: AdMobAdapterRequest
+    ) {
+        logAdAdapterResult(result, request: request)
+        guard let pending = pendingSubtitleVideoExportAdGate else {
+            subtitleVideoExportAdGatePresentation = nil
+            return
+        }
+        guard result.adAllowedToContinue else {
+            statusMessage = AppUIStrings.subtitleVideoExportAdGateUnavailableMessage
+            pendingSubtitleVideoExportAdGate = nil
+            subtitleVideoExportAdGatePresentation = nil
+            return
+        }
+
+        pendingSubtitleVideoExportAdGate = nil
+        subtitleVideoExportAdGatePresentation = nil
+        statusMessage = AppUIStrings.subtitleVideoExportAdGateCompletedMessage
+        requestSubtitleVideoExport(
+            styleSettings: pending.styleSettings,
+            widthMode: pending.widthMode,
+            customWidth: pending.customWidth,
+            bypassesAdGate: true
         )
     }
 
@@ -3836,6 +4110,7 @@ final class ContentViewModel: ObservableObject {
                 subtitles: subtitles,
                 to: trackURL,
                 speakerColorMode: effectiveSRTSaveFormat,
+                styleSettings: subtitleStyleSettings.normalized,
                 preserving: projectReferenceTracks
             )
             syncSubtitleMetadataSidecarIfPossible(
@@ -4155,6 +4430,7 @@ final class ContentViewModel: ObservableObject {
                 environment: ProcessInfo.processInfo.environment,
                 context: context
             )
+            checkSubtitleAutosaveRecoveryAfterLaunchInterstitialIfReady()
         }
     }
 
@@ -4239,38 +4515,29 @@ final class ContentViewModel: ObservableObject {
         environment: [String: String],
         context: String
     ) {
-        guard !previewMode,
-              !didRequestLaunchInterstitial,
-              Self.shouldAutomaticallyPresentLaunchInterstitial(environment: environment) else {
-            return
-        }
-
-        let adDecision = MonetizationPolicy.decision(for: .appLaunchInterstitial, state: monetizationState)
-        let adRequest = AdMobAdUnitCatalog.request(for: adDecision, context: context)
-        guard adRequest.shouldShowAd else { return }
-
-        didRequestLaunchInterstitial = true
+        _ = environment
+        resolveLaunchInterstitialOrdering()
         logAutomation(
-            "launch_interstitial_requested",
+            "launch_interstitial_skipped",
             fields: [
-                "placement": .string(adDecision.placement.rawValue),
-                "purchase_state": .string(adDecision.purchaseState),
-                "ad_format": .string(adDecision.format.rawValue),
-                "ad_required": .bool(adDecision.shouldShowAd),
-                "status": .string("scheduled")
+                "placement": .string(MonetizationAdPlacement.appLaunchInterstitial.rawValue),
+                "context": .string(context),
+                "status": .string("disabled")
             ]
         )
+    }
 
-        let adMobAdServing = adMobAdServing
-        launchInterstitialTask?.cancel()
-        launchInterstitialTask = Task { [weak self] in
-            try? await Task.sleep(for: .milliseconds(800))
-            let result = await adMobAdServing.showAd(adRequest)
-            await MainActor.run {
-                guard let self else { return }
-                self.logAdAdapterResult(result, request: adRequest)
-            }
+    private func resolveLaunchInterstitialOrdering() {
+        isLaunchInterstitialBlocking = false
+        didResolveLaunchInterstitialOrdering = true
+    }
+
+    private func checkSubtitleAutosaveRecoveryAfterLaunchInterstitialIfReady() {
+        guard didResolveLaunchInterstitialOrdering,
+              !isLaunchInterstitialBlocking else {
+            return
         }
+        checkSubtitleAutosaveRecoveryIfNeeded()
     }
 
     private nonisolated static func shouldAutoRestoreRemoveAdsEntitlementOnLaunch(
@@ -4297,8 +4564,12 @@ final class ContentViewModel: ObservableObject {
     }
 
     private nonisolated static func shouldAutomaticallyPresentLaunchInterstitial(
-        environment: [String: String]
+        environment: [String: String],
+        override: Bool? = nil
     ) -> Bool {
+        if let override {
+            return override
+        }
 #if DEBUG
         return environment["XCTestConfigurationFilePath"] == nil
 #else
@@ -4410,6 +4681,42 @@ final class ContentViewModel: ObservableObject {
         )
     }
 
+    func savedSubtitleStyleUserSettings() -> SubtitleStyleSettings {
+        subtitleStyleUserSettingsStore.load(defaultSettings: .desktopDefault)
+    }
+
+    func saveSubtitleStyleUserSettings(_ settings: SubtitleStyleSettings) {
+        let normalized = settings.normalized
+        do {
+            try subtitleStyleUserSettingsStore.save(normalized)
+            subtitleStyleSettings = normalized
+            refreshSubtitleUnsavedChanges()
+            statusMessage = AppUIStrings.subtitleStyleSavedMessage
+            logAutomation(
+                "subtitle_style_user_settings_saved",
+                fields: [
+                    "text_color": .string(normalized.textColorHex),
+                    "border_color": .string(normalized.borderColorHex),
+                    "shadow_color": .string(normalized.shadowColorHex),
+                    "background_color": .string(normalized.backgroundColorHex),
+                    "speaker_s1_color": .string(normalized.speakerS1ColorHex),
+                    "speaker_s2_color": .string(normalized.speakerS2ColorHex),
+                    "speaker_s3_color": .string(normalized.speakerS3ColorHex),
+                    "status": .string("ok")
+                ]
+            )
+        } catch {
+            statusMessage = AppUIStrings.subtitleStyleSaveFailed(error.localizedDescription)
+            logAutomation(
+                "subtitle_style_user_settings_save_failed",
+                fields: [
+                    "reason": .string(error.localizedDescription),
+                    "status": .string("error")
+                ]
+            )
+        }
+    }
+
     func applyEditorInterfaceSettings(_ settings: EditorInterfaceSettings) {
         let normalized = settings.normalized
         guard editorInterfaceSettings != normalized else { return }
@@ -4420,12 +4727,17 @@ final class ContentViewModel: ObservableObject {
             "editor_settings_updated",
             fields: [
                 "invert_trackpad_direction": .bool(normalized.invertsTrackpadDirection),
+                "trackpad_horizontal_sensitivity_step": .double(normalized.trackpadHorizontalSensitivityStep),
+                "trackpad_horizontal_sensitivity_multiplier": .double(
+                    Double(normalized.trackpadHorizontalSensitivityMultiplier)
+                ),
                 "trackpad_tool_column_side": .string(normalized.trackpadToolColumnSide.rawValue),
-                "white_mode_enabled": .bool(normalized.whiteModeEnabled),
+                "playback_widget_position": .string(normalized.playbackWidgetPosition.rawValue),
                 "text_size_step": .int(normalized.textSizeStep),
                 "text_scale_factor": .double(Double(normalized.textScaleFactor)),
                 "recording_quality": .string(normalized.recordingQuality.rawValue),
                 "recording_format": .string(normalized.recordingFormat.rawValue),
+                "voice_input_microphone_gain_db": .double(normalized.voiceInputMicrophoneGainDecibels),
                 "video_export_format": .string(normalized.videoExportFormat.rawValue),
                 "subtitle_save_format": .string(normalized.subtitleSaveFormat.rawValue),
                 "waveform_floor_percent": .int(normalized.waveformFloorPercent),
@@ -4439,6 +4751,88 @@ final class ContentViewModel: ObservableObject {
                 "status": .string("ok")
             ]
         )
+    }
+
+    func loadEditorInterfaceUserSettingsFromSavedDefault() {
+        let normalized = editorInterfaceUserSettingsStore
+            .load(defaultSettings: editorInterfaceSettings)
+            .normalized
+        editorInterfaceSettings = normalized
+        editorInterfaceSettingsStore.save(normalized)
+        statusMessage = AppUIStrings.settingsDefaultLoadedMessage
+        logAutomation(
+            "editor_settings_user_default_loaded",
+            fields: editorInterfaceSettingsAutomationFields(for: normalized, status: "ok")
+        )
+    }
+
+    func refreshEditorInterfaceUserSettingsForSettingsEntry() {
+        guard let saved = editorInterfaceUserSettingsStore.loadSavedSettings(),
+              saved != editorInterfaceSettings else {
+            return
+        }
+        let normalized = saved.normalized
+        editorInterfaceSettings = normalized
+        editorInterfaceSettingsStore.save(normalized)
+        logAutomation(
+            "editor_settings_user_default_applied_on_entry",
+            fields: editorInterfaceSettingsAutomationFields(for: normalized, status: "ok")
+        )
+    }
+
+    func saveEditorInterfaceUserSettings(_ settings: EditorInterfaceSettings) {
+        let normalized = settings.normalized
+        do {
+            try editorInterfaceUserSettingsStore.save(normalized)
+            editorInterfaceSettings = normalized
+            editorInterfaceSettingsStore.save(normalized)
+            statusMessage = AppUIStrings.settingsSavedMessage
+            logAutomation(
+                "editor_settings_user_default_saved",
+                fields: editorInterfaceSettingsAutomationFields(for: normalized, status: "ok")
+            )
+        } catch {
+            statusMessage = AppUIStrings.settingsSaveFailed(error.localizedDescription)
+            logAutomation(
+                "editor_settings_user_default_save_failed",
+                fields: [
+                    "reason": .string(error.localizedDescription),
+                    "status": .string("error")
+                ]
+            )
+        }
+    }
+
+    private func editorInterfaceSettingsAutomationFields(
+        for settings: EditorInterfaceSettings,
+        status: String
+    ) -> [String: AutomationLogValue] {
+        let normalized = settings.normalized
+        return [
+            "invert_trackpad_direction": .bool(normalized.invertsTrackpadDirection),
+            "trackpad_horizontal_sensitivity_step": .double(normalized.trackpadHorizontalSensitivityStep),
+            "trackpad_horizontal_sensitivity_multiplier": .double(
+                Double(normalized.trackpadHorizontalSensitivityMultiplier)
+            ),
+            "trackpad_tool_column_side": .string(normalized.trackpadToolColumnSide.rawValue),
+            "playback_widget_position": .string(normalized.playbackWidgetPosition.rawValue),
+            "text_size_step": .int(normalized.textSizeStep),
+            "text_scale_factor": .double(Double(normalized.textScaleFactor)),
+            "recording_quality": .string(normalized.recordingQuality.rawValue),
+            "recording_format": .string(normalized.recordingFormat.rawValue),
+            "voice_input_microphone_gain_db": .double(normalized.voiceInputMicrophoneGainDecibels),
+            "video_export_format": .string(normalized.videoExportFormat.rawValue),
+            "subtitle_save_format": .string(normalized.subtitleSaveFormat.rawValue),
+            "waveform_floor_percent": .int(normalized.waveformFloorPercent),
+            "waveform_height_percent": .int(normalized.waveformHeightPercent),
+            "waveform_resolution": .string(normalized.waveformResolution.rawValue),
+            "diamond_handle_position": .string(normalized.diamondHandlePosition.rawValue),
+            "silence_removal_threshold_sec": .double(normalized.silenceRemovalThreshold),
+            "voice_input_locale_identifier": .string(
+                normalized.voiceInputLocaleIdentifier ?? AppUIStrings.settingsVoiceInputLanguageAutomaticTitle
+            ),
+            "status": .string(status)
+        ]
     }
 
     func refreshTemporaryWorkspaceUsage() {
@@ -4497,6 +4891,24 @@ final class ContentViewModel: ObservableObject {
         performAutosaveBackup(trigger: trigger)
     }
 
+    func prepareForBackgroundEnergySaving() {
+        flushAutosaveBackupIfNeeded()
+        pausePlaybackForEnergySavingIfNeeded(reason: "background")
+    }
+
+    private func pausePlaybackForEnergySavingIfNeeded(reason: String) {
+        guard isPlaying else { return }
+        playbackController.pause()
+        setPlaybackActive(playbackController.isPlaying)
+        logAutomation(
+            "video_playback_paused_for_energy_saving",
+            fields: [
+                "reason": .string(reason),
+                "display_fps": .int(PlaybackRefreshClock.supportedDisplayFPS())
+            ]
+        )
+    }
+
     private static func initialEditorInterfaceSettings(
         using store: EditorInterfaceSettingsStore
     ) -> EditorInterfaceSettings {
@@ -4507,6 +4919,28 @@ final class ContentViewModel: ObservableObject {
             return EditorInterfaceSettings()
         }
         return store.loadOrCreate(defaultSettings: .deviceLanguageDefault())
+    }
+
+    private static func initialEditorInterfaceUserSettings(
+        defaultSettings: EditorInterfaceSettings,
+        using store: EditorInterfaceUserSettingsStore,
+        shouldLoadFromStore: Bool
+    ) -> EditorInterfaceSettings {
+        guard shouldLoadFromStore else {
+            return defaultSettings.normalized
+        }
+        return store.load(defaultSettings: defaultSettings)
+    }
+
+    private static func initialSubtitleStyleSettings(
+        defaultSettings: SubtitleStyleSettings,
+        using store: SubtitleStyleUserSettingsStore,
+        shouldLoadFromStore: Bool
+    ) -> SubtitleStyleSettings {
+        guard shouldLoadFromStore else {
+            return defaultSettings.normalized
+        }
+        return store.load(defaultSettings: defaultSettings)
     }
 
     private nonisolated static func defaultAdMobAdServing() -> any AdMobAdServing {
@@ -4570,6 +5004,7 @@ final class ContentViewModel: ObservableObject {
         resetSubtitleEditHistory()
         resetSubtitleSaveBaseline()
         voiceInputSpeechSessionStartUptime = nil
+        voiceInputSpeechLastMeterUpdateUptime = nil
         voiceScriptState = VoiceScriptAuthoringState()
         selectedSubtitleLoopSegmentID = nil
         selectedSubtitleLoopTimeRange = nil
@@ -4579,6 +5014,11 @@ final class ContentViewModel: ObservableObject {
     }
 
     func handleSRTExportCompletion(_ result: Result<URL, Error>) {
+        if pendingSRTSavePurpose == .finalCutProjectSidecar {
+            handleFCPXMLSidecarSRTCompletion(result)
+            return
+        }
+
         switch result {
         case .success(let url):
             syncSubtitleMetadataSidecarIfPossible(
@@ -4591,10 +5031,246 @@ final class ContentViewModel: ObservableObject {
         }
     }
 
+    private func handleFCPXMLSidecarSRTCompletion(_ result: Result<URL, Error>) {
+        pendingSRTSavePurpose = .regular
+        switch result {
+        case .success(let url):
+            syncSubtitleMetadataSidecarIfPossible(
+                to: url,
+                mode: "fcpxml_sidecar"
+            )
+            completeSRTSaveSuccess(to: url, mode: "fcpxml_sidecar")
+            prepareFCPXMLExport(
+                afterSavingSRTTo: url,
+                videoMode: .includeVideo,
+                exportDirectoryURL: fcpxmlExportPreparedDirectoryURL
+            )
+        case .failure(let error):
+            pendingSRTSaveAction = nil
+            pendingSRTSaveFormat = nil
+            subtitleSpeakerSavePrompt = nil
+            completeSRTSaveFailure(error, mode: "fcpxml_sidecar")
+        }
+    }
+
+    private func writeTemporaryFCPXMLSidecar(
+        subtitles: [SubtitleSegment],
+        video: FinalCutProjectExportVideo,
+        directoryURL: URL? = nil,
+        fileManager: FileManager = .default
+    ) throws -> URL {
+        let filename = FinalCutProjectExport.defaultSidecarFilename(
+            videoURL: video.fileURL,
+            srtURL: activeSRTSaveURL
+        )
+        let outputDirectoryURL = directoryURL ?? fileManager.temporaryDirectory
+        let outputURL = outputDirectoryURL.appendingPathComponent(filename)
+        do {
+            try fileManager.createDirectory(
+                at: outputDirectoryURL,
+                withIntermediateDirectories: true
+            )
+            if fileManager.fileExists(atPath: outputURL.path) {
+                try fileManager.removeItem(at: outputURL)
+            }
+            let content = SRTExport.contents(
+                for: subtitles,
+                speakerColorMode: .plain,
+                styleSettings: subtitleStyleSettings.normalized
+            )
+            try content.write(to: outputURL, atomically: true, encoding: .utf8)
+            return outputURL
+        } catch {
+            throw FinalCutProjectExportError.writeFailed(error.localizedDescription)
+        }
+    }
+
+    private func prepareFCPXMLExport(
+        afterSavingSRTTo srtURL: URL,
+        videoMode: FinalCutProjectExportVideoMode,
+        exportDirectoryURL: URL? = nil,
+        subtitles: [SubtitleSegment]? = nil
+    ) {
+        guard let video = finalCutProjectExportVideo else {
+            statusMessage = AppUIStrings.fcpxmlExportNoVideoMessage
+            clearPreparedFCPXMLExport(removeFile: true)
+            logAutomation(
+                "fcpxml_export_failed",
+                fields: [
+                    "status": .string("validation_failed"),
+                    "video_mode": .string(videoMode.rawValue),
+                    "reason": .string("missing_files_video")
+                ]
+            )
+            return
+        }
+
+        var didAccess = false
+        if videoMode.includesVideoReference {
+            guard let videoFileURL = video.fileURL else {
+                statusMessage = AppUIStrings.fcpxmlExportNoVideoMessage
+                clearPreparedFCPXMLExport(removeFile: true)
+                logAutomation(
+                    "fcpxml_export_failed",
+                    fields: [
+                        "status": .string("validation_failed"),
+                        "video_mode": .string(videoMode.rawValue),
+                        "reason": .string("missing_files_video_reference")
+                    ]
+                )
+                return
+            }
+
+            didAccess = videoFileURL.startAccessingSecurityScopedResource()
+            guard FileManager.default.fileExists(atPath: videoFileURL.path) else {
+                statusMessage = AppUIStrings.fcpxmlExportNoVideoMessage
+                clearPreparedFCPXMLExport(removeFile: true)
+                logAutomation(
+                    "fcpxml_export_failed",
+                    fields: [
+                        "status": .string("validation_failed"),
+                        "video_mode": .string(videoMode.rawValue),
+                        "reason": .string("missing_video_file"),
+                        "video_filename": .string(AutomationLogger.pathTail(videoFileURL))
+                    ]
+                )
+                if didAccess {
+                    videoFileURL.stopAccessingSecurityScopedResource()
+                }
+                return
+            }
+        }
+        defer {
+            if didAccess, let videoFileURL = video.fileURL {
+                videoFileURL.stopAccessingSecurityScopedResource()
+            }
+        }
+
+        statusMessage = AppUIStrings.fcpxmlExportPreparingMessage
+        do {
+            let directoryURL: URL
+            if let exportDirectoryURL {
+                directoryURL = exportDirectoryURL
+            } else {
+                directoryURL = try FinalCutProjectExport.makeTemporaryExportDirectory()
+                fcpxmlExportPreparedDirectoryURL = directoryURL
+            }
+
+            var exportVideo = video
+            var packagedVideoURL: URL?
+            if videoMode.includesVideoReference, let sourceVideoURL = video.fileURL {
+                let copiedVideoURL = try FinalCutProjectExport.copyVideoForRelativeExport(
+                    from: sourceVideoURL,
+                    to: directoryURL
+                )
+                packagedVideoURL = copiedVideoURL
+                exportVideo = FinalCutProjectExportVideo(
+                    fileURL: copiedVideoURL,
+                    displayName: video.displayName,
+                    duration: video.duration,
+                    fps: video.fps,
+                    width: video.width,
+                    height: video.height,
+                    sourceTimecode: video.sourceTimecode
+                )
+            }
+
+            let outputURL = try FinalCutProjectExport.writeTemporaryXML(
+                video: exportVideo,
+                subtitles: subtitles ?? correctedSubtitlesForCurrentFPS(),
+                srtSidecarURL: srtURL,
+                outputDirectoryURL: directoryURL,
+                videoMode: videoMode,
+                mediaReferenceMode: videoMode.includesVideoReference ? .relativeToFCPXML : .absolute
+            )
+            fcpxmlExportPreparedURL = outputURL
+            fcpxmlExportPreparedExportURLs = [
+                outputURL,
+                srtURL,
+                packagedVideoURL
+            ].compactMap { $0 }
+            isFCPXMLExportPickerPresented = true
+            statusMessage = AppUIStrings.fcpxmlExportReadyMessage(outputURL.lastPathComponent)
+            logAutomation(
+                "fcpxml_export_prepared",
+                fields: [
+                    "status": .string("ok"),
+                    "video_mode": .string(videoMode.rawValue),
+                    "includes_video_reference": .bool(videoMode.includesVideoReference),
+                    "export_file_count": .int(fcpxmlExportPreparedExportURLs.count),
+                    "media_reference_mode": .string(videoMode.includesVideoReference ? "relative_to_fcpxml" : "none"),
+                    "output_filename": .string(outputURL.lastPathComponent),
+                    "video_filename": .string(packagedVideoURL.map(AutomationLogger.pathTail) ?? video.fileURL.map(AutomationLogger.pathTail) ?? video.displayName),
+                    "srt_filename": .string(AutomationLogger.pathTail(srtURL)),
+                    "fps": .double(video.fps)
+                ]
+            )
+        } catch {
+            clearPreparedFCPXMLExport(removeFile: true)
+            statusMessage = error.localizedDescription.isEmpty
+                ? AppUIStrings.fcpxmlExportFailed("Unknown error")
+                : error.localizedDescription
+            logAutomation(
+                "fcpxml_export_failed",
+                fields: [
+                    "status": .string("error"),
+                    "video_mode": .string(videoMode.rawValue),
+                    "reason": .string(error.localizedDescription)
+                ]
+            )
+        }
+    }
+
+    func handleFCPXMLExportPickerCompletion(_ result: Result<[URL], Error>) {
+        let preparedURL = fcpxmlExportPreparedURL
+        isFCPXMLExportPickerPresented = false
+
+        switch result {
+        case .success(let urls):
+            let primaryURL = urls.first { $0.pathExtension.lowercased() == FinalCutProjectExport.fileExtension }
+                ?? urls.first
+                ?? preparedURL
+            statusMessage = AppUIStrings.fcpxmlExportCompletedMessage(primaryURL?.lastPathComponent ?? "FCPXML")
+            logAutomation(
+                "fcpxml_export_completed",
+                fields: [
+                    "status": .string("ok"),
+                    "output_filename": .string(primaryURL.map(AutomationLogger.pathTail) ?? "unknown"),
+                    "output_filenames": .string(urls.map { AutomationLogger.pathTail($0) }.joined(separator: ","))
+                ]
+            )
+        case .failure(let error):
+            let nsError = error as NSError
+            if nsError.domain == NSCocoaErrorDomain, nsError.code == CocoaError.userCancelled.rawValue {
+                statusMessage = AppUIStrings.fcpxmlExportCancelledMessage
+                logAutomation(
+                    "fcpxml_export_completed",
+                    fields: [
+                        "status": .string("cancelled")
+                    ]
+                )
+            } else {
+                statusMessage = AppUIStrings.fcpxmlExportFailed(error.localizedDescription)
+                logAutomation(
+                    "fcpxml_export_completed",
+                    fields: [
+                        "status": .string("error"),
+                        "reason": .string(error.localizedDescription)
+                    ]
+                )
+            }
+        }
+
+        if let preparedURL, preparedURL == fcpxmlExportPreparedURL {
+            clearPreparedFCPXMLExport(removeFile: true)
+        }
+    }
+
     func requestSubtitleVideoExport(
         styleSettings: SubtitleStyleSettings,
         widthMode: SubtitleVideoExportWidthMode,
-        customWidth: Int?
+        customWidth: Int?,
+        bypassesAdGate: Bool = false
     ) {
         if isSubtitleVideoExportInProgress {
             statusMessage = subtitleVideoExportOperation == .videoWithSubtitles
@@ -4605,6 +5281,17 @@ final class ContentViewModel: ObservableObject {
                 fields: [
                     "status": .string("ignored"),
                     "reason": .string("already_running")
+                ]
+            )
+            return
+        }
+        if subtitleVideoExportAdGatePresentation != nil, !bypassesAdGate {
+            statusMessage = AppUIStrings.subtitleVideoExportAdGateReadyMessage
+            logAutomation(
+                "subtitle_video_export_requested",
+                fields: [
+                    "status": .string("ignored"),
+                    "reason": .string("ad_gate_already_ready")
                 ]
             )
             return
@@ -4642,6 +5329,46 @@ final class ContentViewModel: ObservableObject {
                 ]
             )
             return
+        }
+
+        if !bypassesAdGate {
+            let adRequest = ExportMonetizationPolicy.request(for: .subtitleVideo, state: monetizationState)
+            logAutomation(
+                "subtitle_video_export_requested",
+                fields: [
+                    "status": .string(adRequest.shouldShowAd ? "ad_gate_ready" : "started"),
+                    "output_format": .string(plan.outputFormat.rawValue),
+                    "width_mode": .string(widthMode.rawValue),
+                    "custom_width": .int(customWidth ?? 0),
+                    "render_width": .int(plan.renderWidth),
+                    "render_height": .int(plan.renderHeight),
+                    "total_frames": .int(plan.totalFrames),
+                    "output_filename": .string(plan.outputFilename),
+                    "ad_placement": .string(adRequest.placement.rawValue),
+                    "purchase_state": .string(adRequest.purchaseState),
+                    "ad_required": .bool(adRequest.shouldShowAd),
+                    "ad_format": .string(adRequest.format.rawValue),
+                    "required_watch_seconds": .int(adRequest.requiredWatchSeconds ?? 0)
+                ]
+            )
+            if adRequest.shouldShowAd {
+                pendingSubtitleVideoExportAdGate = PendingSubtitleVideoExportAdGate(
+                    request: adRequest,
+                    styleSettings: normalizedSettings,
+                    widthMode: widthMode,
+                    customWidth: customWidth
+                )
+                subtitleVideoExportAdGatePresentation = ExportAdGatePresentation.presentation(
+                    for: adRequest,
+                    changedSubtitleCount: unsavedSubtitleChanges.changedSegmentCount,
+                    textChangeCount: unsavedSubtitleChanges.textChangedIDs.count,
+                    timingChangeCount: unsavedSubtitleChanges.timingChangedIDs.count,
+                    currentFilename: AppUIStrings.subtitleVideoExportTitle,
+                    saveAsFilename: plan.outputFilename
+                )
+                statusMessage = AppUIStrings.subtitleVideoExportAdGateReadyMessage
+                return
+            }
         }
 
         clearPreparedSubtitleVideoExport(removeFile: true)
@@ -4976,9 +5703,35 @@ final class ContentViewModel: ObservableObject {
         if removeFile, let subtitleVideoExportPreparedURL {
             try? FileManager.default.removeItem(at: subtitleVideoExportPreparedURL)
         }
+        pendingSubtitleVideoExportAdGate = nil
+        subtitleVideoExportAdGatePresentation = nil
         subtitleVideoExportPreparedURL = nil
         subtitleVideoExportOperation = nil
         subtitleVideoExportProgress = 0
+    }
+
+    private func clearPreparedFCPXMLExport(removeFile: Bool) {
+        if removeFile {
+            if let fcpxmlExportPreparedDirectoryURL {
+                try? FileManager.default.removeItem(at: fcpxmlExportPreparedDirectoryURL)
+            }
+            if let fcpxmlExportPreparedURL {
+                if fcpxmlExportPreparedDirectoryURL == nil
+                    || !fcpxmlExportPreparedURL.path.hasPrefix(fcpxmlExportPreparedDirectoryURL!.path) {
+                    try? FileManager.default.removeItem(at: fcpxmlExportPreparedURL)
+                }
+            }
+            if let fcpxmlExportPreparedSidecarURL {
+                if fcpxmlExportPreparedDirectoryURL == nil
+                    || !fcpxmlExportPreparedSidecarURL.path.hasPrefix(fcpxmlExportPreparedDirectoryURL!.path) {
+                    try? FileManager.default.removeItem(at: fcpxmlExportPreparedSidecarURL)
+                }
+            }
+        }
+        fcpxmlExportPreparedURL = nil
+        fcpxmlExportPreparedSidecarURL = nil
+        fcpxmlExportPreparedDirectoryURL = nil
+        fcpxmlExportPreparedExportURLs = []
     }
 
     private func finalizeRenderedVideoExport(
@@ -6064,6 +6817,88 @@ final class ContentViewModel: ObservableObject {
         return SubtitleTimelineRows.renumber(sortForRepair(repaired))
     }
 
+    @discardableResult
+    private func autoRepairImportedSubtitleErrorsIfNeeded(context: String) -> Bool {
+        let fingerprint = Self.timelineSourceFingerprint(for: subtitles)
+        let overlapCount = SubtitleTimelineRows.overlappingSegmentIDs(
+            for: subtitles,
+            fps: quantizationCorrectionFPS
+        ).count
+
+        guard overlapCount > 0 else {
+            subtitleImportRepairPrompt = nil
+            dismissedSubtitleImportRepairFingerprint = nil
+            return false
+        }
+
+        guard dismissedSubtitleImportRepairFingerprint != fingerprint else {
+            return false
+        }
+
+        let repaired = repairedImportedSubtitleErrors(
+            in: subtitles,
+            fps: currentImportedSubtitleNormalizationFPS
+        )
+        guard repaired != subtitles else {
+            refreshSubtitleImportRepairPromptIfNeeded()
+            return false
+        }
+
+        let overlapCountAfterRepair = SubtitleTimelineRows.overlappingSegmentIDs(
+            for: repaired,
+            fps: quantizationCorrectionFPS
+        ).count
+        let originalByID = Dictionary(uniqueKeysWithValues: subtitles.filter { !$0.isGap }.map { ($0.id, $0) })
+        let preservesEditableMetadata = repaired.allSatisfy { segment in
+            guard let original = originalByID[segment.id] else { return false }
+            return segment.text == original.text
+                && segment.speaker == original.speaker
+                && segment.speakerLineAssignments == original.speakerLineAssignments
+                && segment.source == original.source
+        }
+        let hasValidTiming = repaired.allSatisfy {
+            $0.start.isFinite && $0.end.isFinite && $0.end > $0.start
+        }
+        guard overlapCountAfterRepair == 0,
+              repaired.count == originalByID.count,
+              preservesEditableMetadata,
+              hasValidTiming else {
+            subtitleImportRepairPrompt = nil
+            logAutomation(
+                "subtitle_import_errors_auto_fix_skipped",
+                fields: [
+                    "context": .string(context),
+                    "overlap_count_before": .int(overlapCount),
+                    "overlap_count_after": .int(overlapCountAfterRepair),
+                    "segment_count": .int(subtitles.filter { !$0.isGap }.count),
+                    "repaired_segment_count": .int(repaired.count),
+                    "fps": .double(currentImportedSubtitleNormalizationFPS),
+                    "status": .string("unsafe")
+                ]
+            )
+            return false
+        }
+        subtitles = repaired
+        timelineCache = nil
+        statusMessage = AppUIStrings.subtitleImportRepairAppliedMessage
+        subtitleImportRepairPrompt = SubtitleImportRepairPromptState(
+            overlappingSegmentCount: overlapCount
+        )
+        dismissedSubtitleImportRepairFingerprint = nil
+        logAutomation(
+            "subtitle_import_errors_auto_fixed",
+            fields: [
+                "context": .string(context),
+                "overlap_count_before": .int(overlapCount),
+                "overlap_count_after": .int(overlapCountAfterRepair),
+                "segment_count": .int(repaired.count),
+                "fps": .double(currentImportedSubtitleNormalizationFPS),
+                "status": .string("ok")
+            ]
+        )
+        return true
+    }
+
     private func refreshSubtitleImportRepairPromptIfNeeded() {
         let fingerprint = Self.timelineSourceFingerprint(for: subtitles)
         let overlapCount = SubtitleTimelineRows.overlappingSegmentIDs(
@@ -6097,7 +6932,8 @@ final class ContentViewModel: ObservableObject {
             fps: fps,
             resolution: metadata.resolution,
             sourceName: sourceName,
-            details: metadata.details
+            details: metadata.details,
+            sourceTimecode: metadata.sourceTimecode
         )
         if needsPostMetadataImportedSubtitleNormalization {
             let quantized = quantizeSubtitleSegments(subtitles, fps: fps)
@@ -6112,7 +6948,7 @@ final class ContentViewModel: ObservableObject {
             )
         }
         applyFrameQuantizationOverlapCorrectionIfNeeded(context: "video_metadata")
-        refreshSubtitleImportRepairPromptIfNeeded()
+        autoRepairImportedSubtitleErrorsIfNeeded(context: "video_metadata")
         createPreloadedVoiceInputPlaceholderIfNeeded()
     }
 
@@ -6602,12 +7438,29 @@ final class ContentViewModel: ObservableObject {
                 session.phase = .review
             }
             voiceInputSpeechSessionState = session
+        case let .microphoneLevel(level):
+            let now = ProcessInfo.processInfo.systemUptime
+            if let lastUpdate = voiceInputSpeechLastMeterUpdateUptime,
+               now - lastUpdate < VoiceInputMicrophoneWaveformPolicy.minimumUIUpdateInterval {
+                return
+            }
+            voiceInputSpeechLastMeterUpdateUptime = now
+            session.microphoneWaveformLevels = VoiceInputMicrophoneWaveformPolicy.appending(
+                level: level,
+                to: session.microphoneWaveformLevels
+            )
+            if session.recordingStartedUptime == nil {
+                session.recordingStartedUptime = voiceInputSpeechSessionStartUptime ?? now
+            }
+            voiceInputSpeechSessionState = session
         case let .finalTranscript(transcript, sourceLabel):
             session.phase = .review
             session.transcript = transcript
             session.sourceLabel = sourceLabel
             session.failure = nil
+            session.recordingStartedUptime = nil
             voiceInputSpeechSessionState = session
+            voiceInputSpeechLastMeterUpdateUptime = nil
             voiceScriptState.endRecording()
         case let .failed(failure):
             let normalizedTranscript = session.transcript.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -6616,8 +7469,10 @@ final class ContentViewModel: ObservableObject {
                session.phase != .requestingPermissions {
                 session.phase = .review
                 session.failure = nil
+                session.recordingStartedUptime = nil
                 voiceInputSpeechSessionState = session
                 voiceInputSpeechSessionStartUptime = nil
+                voiceInputSpeechLastMeterUpdateUptime = nil
                 voiceScriptState.endRecording()
                 logAutomation(
                     "voice_input_transcription_failure_ignored_after_transcript",
@@ -6633,8 +7488,11 @@ final class ContentViewModel: ObservableObject {
             }
             session.phase = .failed
             session.failure = failure
+            session.recordingStartedUptime = nil
+            session.microphoneWaveformLevels = []
             voiceInputSpeechSessionState = session
             voiceInputSpeechSessionStartUptime = nil
+            voiceInputSpeechLastMeterUpdateUptime = nil
             voiceScriptState.endRecording()
             statusMessage = AppUIStrings.voiceInputSpeechFailureMessage(failure)
             logAutomation(
@@ -6648,6 +7506,7 @@ final class ContentViewModel: ObservableObject {
             )
         case .cancelled:
             voiceInputSpeechSessionStartUptime = nil
+            voiceInputSpeechLastMeterUpdateUptime = nil
             voiceScriptState.endRecording()
             statusMessage = AppUIStrings.voiceInputSpeechCancelledMessage
             logAutomation(
@@ -6675,6 +7534,7 @@ final class ContentViewModel: ObservableObject {
         guard let index = subtitles.firstIndex(where: { $0.id == segmentID }) else {
             voiceInputSpeechSessionState = nil
             voiceInputSpeechSessionStartUptime = nil
+            voiceInputSpeechLastMeterUpdateUptime = nil
             voiceScriptState.endRecording()
             statusMessage = AppUIStrings.voiceInputSpeechUnavailableMessage
             logAutomation(
@@ -6691,6 +7551,7 @@ final class ContentViewModel: ObservableObject {
 
         let startedUptime = voiceInputSpeechSessionStartUptime
         voiceInputSpeechSessionStartUptime = nil
+        voiceInputSpeechLastMeterUpdateUptime = nil
         let minimumDuration = max(0.1, 1.0 / max(canvasVideoState.normalizedFPS, 1))
         let measuredDuration: TimeInterval? = startedUptime.map { start in
             let elapsed = ProcessInfo.processInfo.systemUptime - start
@@ -6748,7 +7609,7 @@ final class ContentViewModel: ObservableObject {
             speaker: current.speaker,
             speakerLineAssignments: current.speakerLineAssignments,
             isGap: current.isGap,
-            source: nil
+            source: VoiceInputPlaceholderPolicy.recognizedTranscriptSource
         )
         let recordedDuration = measuredDuration ?? currentDuration
         let temporaryRecordingFileURL = voiceSegmentSpeechTranscriber.consumeLatestRecordingFileURL()
@@ -6829,10 +7690,13 @@ final class ContentViewModel: ObservableObject {
             segmentRangeText: "\(startText) -> \(endText)",
             durationText: durationDraft.durationText,
             placeholderText: segment.text,
+            currentSubtitleText: segment.text,
             transcript: "",
             phase: .ready,
             sourceLabel: nil,
-            failure: nil
+            failure: nil,
+            recordingStartedUptime: nil,
+            microphoneWaveformLevels: []
         )
     }
 
@@ -7191,7 +8055,7 @@ final class ContentViewModel: ObservableObject {
         } else {
             applyFrameQuantizationOverlapCorrectionIfNeeded(context: quantizationContext)
         }
-        refreshSubtitleImportRepairPromptIfNeeded()
+        autoRepairImportedSubtitleErrorsIfNeeded(context: quantizationContext)
         projectReferenceTracks = []
         loadedAISSProjectURL = nil
         projectEditableFinalTrackURL = nil
@@ -7202,6 +8066,7 @@ final class ContentViewModel: ObservableObject {
         isSelectedSubtitleLoopPlaybackActive = false
         voiceScriptState = VoiceScriptAuthoringState()
         voiceInputSpeechSessionStartUptime = nil
+        voiceInputSpeechLastMeterUpdateUptime = nil
         resetSubtitleEditHistory()
         resetSubtitleSaveBaseline()
     }

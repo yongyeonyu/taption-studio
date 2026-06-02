@@ -17,6 +17,7 @@ struct PhoneBottomMenuBarView: View {
     let onStepForwardFrame: () -> Void
     let onJumpForward: () -> Void
     let onSaveSRT: () -> Void
+    let onExportFCPXML: (FinalCutProjectExportVideoMode) -> Void
     let onStyle: () -> Void
     let isPremiumActive: Bool
     var selectedMenuID: BottomMenuItemID?
@@ -151,6 +152,14 @@ struct PhoneBottomMenuBarView: View {
             Button(uiText(AppUIStrings.openFilesMenuTitle), action: onOpenFiles)
             Button(uiText(AppUIStrings.openVideoMenuTitle), action: onOpenVideo)
             Button(uiText(AppUIStrings.saveMenuTitle), action: onSaveSRT)
+            Menu(uiText(AppUIStrings.fcpxmlExportMenuTitle)) {
+                Button(uiText(AppUIStrings.fcpxmlExportIncludeVideoMenuTitle)) {
+                    onExportFCPXML(.includeVideo)
+                }
+                Button(uiText(AppUIStrings.fcpxmlExportExcludeVideoMenuTitle)) {
+                    onExportFCPXML(.excludeVideo)
+                }
+            }
             Divider()
             Button(uiText(AppUIStrings.voiceMenuTitle), action: onVoice)
                 .disabled(!isVoiceEnabled)

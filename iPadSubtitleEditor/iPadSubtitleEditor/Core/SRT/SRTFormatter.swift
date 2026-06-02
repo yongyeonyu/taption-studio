@@ -3,7 +3,8 @@ import Foundation
 enum SRTFormatter {
     nonisolated static func format(
         _ segments: [SubtitleSegment],
-        speakerColorMode: SRTSpeakerColorMode = .plain
+        speakerColorMode: SRTSpeakerColorMode = .plain,
+        styleSettings: SubtitleStyleSettings? = nil
     ) -> String {
         guard !segments.isEmpty else { return "" }
 
@@ -17,7 +18,8 @@ enum SRTFormatter {
                 formatCue(
                     index: cueIndex,
                     segment: segment,
-                    speakerColorMode: speakerColorMode
+                    speakerColorMode: speakerColorMode,
+                    styleSettings: styleSettings
                 )
             )
             cueIndex += 1
@@ -29,7 +31,8 @@ enum SRTFormatter {
     nonisolated static func formatCue(
         index: Int,
         segment: SubtitleSegment,
-        speakerColorMode: SRTSpeakerColorMode = .plain
+        speakerColorMode: SRTSpeakerColorMode = .plain,
+        styleSettings: SubtitleStyleSettings? = nil
     ) -> String {
         let start = timestampString(for: segment.start)
         let end = timestampString(for: normalizedEndTime(segment.end, start: segment.start))
@@ -41,7 +44,8 @@ enum SRTFormatter {
 
         let textLines = SRTSpeakerColorCodec.formattedLines(
             for: segment,
-            mode: speakerColorMode
+            mode: speakerColorMode,
+            styleSettings: styleSettings
         )
         if !textLines.isEmpty {
             lines.append(contentsOf: textLines)

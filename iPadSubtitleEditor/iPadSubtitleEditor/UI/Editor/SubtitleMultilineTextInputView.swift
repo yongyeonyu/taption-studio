@@ -15,33 +15,31 @@ enum SubtitleMultilineTextPolicy {
         max(1, normalizedLineBreaks(text).components(separatedBy: "\n").count)
     }
 
-    static func clampedToTwoLines(_ text: String) -> String {
+    static func clamped(_ text: String, maxLines: Int = maxExplicitLineCount) -> String {
+        let resolvedMaxLines = max(1, maxLines)
         let normalized = normalizedLineBreaks(text)
         let parts = normalized.components(separatedBy: "\n")
-        guard parts.count > maxExplicitLineCount else {
+        guard parts.count > resolvedMaxLines else {
             return normalized
         }
-        let first = parts[0]
-        let second = parts.dropFirst().joined(separator: " ")
-        return [first, second].joined(separator: "\n")
+        guard resolvedMaxLines > 1 else {
+            return parts.joined(separator: " ")
+        }
+        var resolved = Array(parts.prefix(resolvedMaxLines - 1))
+        resolved.append(parts.dropFirst(resolvedMaxLines - 1).joined(separator: " "))
+        return resolved.joined(separator: "\n")
+    }
+
+    static func clampedToTwoLines(_ text: String) -> String {
+        clamped(text, maxLines: maxExplicitLineCount)
     }
 
     static func displayLines(for text: String, maxLines: Int = maxExplicitLineCount) -> [String] {
         let resolvedMaxLines = max(1, maxLines)
-        let normalized = clampedToTwoLines(text)
+        let normalized = clamped(text, maxLines: resolvedMaxLines)
         let parts = normalized.components(separatedBy: "\n")
         guard !parts.isEmpty else { return [""] }
-        if parts.count <= resolvedMaxLines {
-            return Array(parts.prefix(resolvedMaxLines))
-        }
-        let first = parts[0]
-        let remaining = parts.dropFirst().joined(separator: " ")
-        if resolvedMaxLines == 1 {
-            return [parts.joined(separator: " ")]
-        }
-        var lines = [first]
-        lines.append(remaining)
-        return Array(lines.prefix(resolvedMaxLines))
+        return Array(parts.prefix(resolvedMaxLines))
     }
 
     static func candidateText(

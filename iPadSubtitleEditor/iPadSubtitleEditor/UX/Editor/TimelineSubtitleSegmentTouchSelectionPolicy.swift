@@ -277,3 +277,65 @@ enum TimelineSubtitleSegmentTouchSelectionPolicy {
         }
     }
 }
+
+enum TimelineSubtitleSegmentContentVisibilityPolicy {
+    static let collapsedBlockMaximumWidth: Double = 132
+
+    static func shouldRenderText(
+        blockDisplayWidth: Double,
+        isTextEditing: Bool,
+        usesAggressivePhoneSegmentSimplification: Bool
+    ) -> Bool {
+        guard !isTextEditing else { return true }
+        guard blockDisplayWidth >= collapsedBlockMaximumWidth else { return false }
+        return !usesAggressivePhoneSegmentSimplification
+    }
+
+    static func shouldShowCurrentSubtitlePopup(
+        text: String,
+        blockDisplayWidth: Double,
+        textEdgeInset: Double,
+        timelineFontSize: Double,
+        isTextEditing: Bool,
+        usesAggressivePhoneSegmentSimplification: Bool
+    ) -> Bool {
+        guard !isTextEditing else { return false }
+        guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return false }
+        guard shouldRenderText(
+            blockDisplayWidth: blockDisplayWidth,
+            isTextEditing: false,
+            usesAggressivePhoneSegmentSimplification: usesAggressivePhoneSegmentSimplification
+        ) else {
+            return true
+        }
+        let visibleTextWidth = max(1, blockDisplayWidth - max(0, textEdgeInset) * 2)
+        return estimatedLongestLineWidth(text: text, timelineFontSize: timelineFontSize) > visibleTextWidth
+    }
+
+    private static func estimatedLongestLineWidth(
+        text: String,
+        timelineFontSize: Double
+    ) -> Double {
+        text
+            .components(separatedBy: .newlines)
+            .map { estimatedLineWidth($0, timelineFontSize: timelineFontSize) }
+            .max() ?? 0
+    }
+
+    private static func estimatedLineWidth(
+        _ line: String,
+        timelineFontSize: Double
+    ) -> Double {
+        let units = line.reduce(0.0) { partial, character in
+            let scalar = character.unicodeScalars.first?.value ?? 0
+            if character.isWhitespace {
+                return partial + 0.34
+            }
+            if scalar >= 0x1100 {
+                return partial + 0.96
+            }
+            return partial + 0.56
+        }
+        return units * max(1, timelineFontSize)
+    }
+}

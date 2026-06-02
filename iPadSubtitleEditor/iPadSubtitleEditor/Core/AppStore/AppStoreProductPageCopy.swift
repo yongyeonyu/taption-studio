@@ -45,7 +45,7 @@ Built for touch and Apple Pencil:
 
 The black neon interface is designed for long editing sessions, fast scanning, and precise frame-based corrections. Style controls let you preview subtitle text, border, shadow, and background settings before export.
 
-Taption keeps a persistent large adaptive top banner visible. The free version may also show ads around Help and export gates. Remove Ads is planned as a one-time purchase that skips short save, interstitial, rewarded, and export-gate ads while the top banner remains visible.
+Taption uses a persistent large adaptive top banner in the free version. The free version may also show ads around Help and export gates. Remove Ads is planned as a one-time purchase that hides banner ads and skips short save, interstitial, rewarded, and export-gate ads.
 
 Taption keeps user-selected subtitle and video files on device unless the user shares or saves output through iOS.
 """

@@ -41,6 +41,23 @@ enum TimelineTrackpadPanDirection {
         (translationX / max(1, touchWidth)) * sensitivity
     }
 
+    static func detailPlayheadFrame(
+        anchorFrame: Int,
+        viewportTranslationX: CGFloat,
+        contentWidth: CGFloat,
+        totalFrames: Int,
+        sensitivity: CGFloat
+    ) -> Int {
+        let resolvedTotalFrames = max(totalFrames, 1)
+        let frameDelta = CGFloat(resolvedTotalFrames)
+            * (viewportTranslationX / max(1, contentWidth))
+            * sensitivity
+        return FrameClockSync.clampedFrame(
+            anchorFrame + Int(frameDelta.rounded()),
+            totalFrames: resolvedTotalFrames
+        )
+    }
+
     static func viewportX(
         forTouchX touchX: CGFloat,
         touchWidth: CGFloat,
@@ -66,6 +83,7 @@ struct TimelineTrackpadView: View {
     // The touch widget should feel about 2x less sensitive than the current
     // visible subtitle movement, especially on iPad.
     private static let globalCanvasPanSensitivity: CGFloat = 0.25
+    private static let playheadDetailDragSensitivity: CGFloat = 1.0 / 3.0
 
     let videoState: VideoPresentationState
     let totalFrames: Int
@@ -80,6 +98,7 @@ struct TimelineTrackpadView: View {
     let onTrackpadFocusFrameChanged: (Int, Bool) -> Void
     let onTrackpadDoubleTap: () -> Void
     let onTwoFingerSliceTriggered: () -> Void
+    let onTwoFingerSliceVisualOffsetChanged: (CGFloat) -> Void
     let onPlayheadDragFrame: (Int, Bool) -> Void
     let onPlayheadMovementModeChanged: (Bool) -> Void
     let onUserNavigationStarted: () -> Void
@@ -89,6 +108,8 @@ struct TimelineTrackpadView: View {
     @State private var isPlayheadMovementModeActive = false
     @State private var lastNotifiedFocusFrame: Int?
     @State private var panGlobalCanvasAnchor: (frame: Int, x: CGFloat)?
+    @State private var playheadDetailDragAnchor: (frame: Int, x: CGFloat)?
+    @State private var playheadDragFrameJitterFilter = PlayheadDragFrameJitterFilter()
 
     var body: some View {
         GeometryReader { proxy in
@@ -142,6 +163,7 @@ struct TimelineTrackpadView: View {
                         onUserNavigationStarted()
                         onTwoFingerSliceTriggered()
                     },
+                    onTwoFingerSliceVisualOffsetChanged: onTwoFingerSliceVisualOffsetChanged,
                     onPinchBegan: {
                         beginPinch()
                     },
@@ -151,8 +173,12 @@ struct TimelineTrackpadView: View {
                     onPinchEnded: { magnification in
                         finishPinch(magnification, layout: layout)
                     },
-                    onPlayheadDragBegan: {
-                        beginPlayheadDrag()
+                    onPlayheadDragBegan: { location in
+                        beginPlayheadDrag(
+                            at: location,
+                            touchSurfaceWidth: touchSurfaceWidth,
+                            layout: layout
+                        )
                     },
                     onPlayheadDragChanged: { location in
                         updatePlayheadDrag(
@@ -189,6 +215,9 @@ struct TimelineTrackpadView: View {
                 isPlayheadMovementModeActive = false
                 lastNotifiedFocusFrame = nil
                 panGlobalCanvasAnchor = nil
+                playheadDetailDragAnchor = nil
+                playheadDragFrameJitterFilter.reset()
+                onTwoFingerSliceVisualOffsetChanged(0)
                 onPlayheadMovementModeChanged(false)
             }
         }
@@ -281,9 +310,23 @@ struct TimelineTrackpadView: View {
         alignViewportToPlayhead(layout: layout)
     }
 
-    private func beginPlayheadDrag() {
+    private func beginPlayheadDrag(
+        at location: CGPoint,
+        touchSurfaceWidth: CGFloat,
+        layout: TimelineViewportLayout
+    ) {
         onUserNavigationStarted()
         viewportState.releasePlaybackFollow()
+        let anchorFrame = FrameClockSync.clampedFrame(videoState.currentFrame, totalFrames: max(totalFrames, 1))
+        playheadDetailDragAnchor = (
+            frame: anchorFrame,
+            x: trackpadGlobalCanvasX(
+                for: location,
+                touchSurfaceWidth: touchSurfaceWidth,
+                layout: layout
+            )
+        )
+        playheadDragFrameJitterFilter.reset(anchorFrame: anchorFrame)
     }
 
     private func updatePlayheadDrag(
@@ -325,11 +368,28 @@ struct TimelineTrackpadView: View {
             viewportWidth: layout.viewportWidth,
             isInverted: editorInterfaceSettings.invertsTrackpadDirection
         )
-        let targetFrame = layout.frame(atViewportX: targetX, totalFrames: resolvedTotalFrames)
+        let anchor = playheadDetailDragAnchor ?? (
+            frame: FrameClockSync.clampedFrame(videoState.currentFrame, totalFrames: resolvedTotalFrames),
+            x: targetX
+        )
+        if playheadDetailDragAnchor == nil {
+            playheadDetailDragAnchor = anchor
+        }
+        let targetFrame = TimelineTrackpadPanDirection.detailPlayheadFrame(
+            anchorFrame: anchor.frame,
+            viewportTranslationX: targetX - anchor.x,
+            contentWidth: layout.contentWidth,
+            totalFrames: resolvedTotalFrames,
+            sensitivity: Self.playheadDetailDragSensitivity
+        )
         // CORE UX FEATURE: when the playhead turns purple, subtitle segments must stay fixed
         // and only the playhead may move inside the visible viewport. 삭제 금지 - centering the
         // viewport here makes the whole subtitle track slide during playhead drag.
-        onPlayheadDragFrame(targetFrame, finished)
+        let filteredFrame = playheadDragFrameJitterFilter.filteredFrame(targetFrame, finished: finished)
+        onPlayheadDragFrame(filteredFrame, finished)
+        if finished {
+            playheadDetailDragAnchor = nil
+        }
     }
 
     private func alignViewportToPlayhead(layout: TimelineViewportLayout) {
@@ -367,6 +427,7 @@ struct TimelineTrackpadView: View {
                 forTouchTranslation: targetX - anchor.x,
                 touchWidth: layout.viewportWidth,
                 sensitivity: Self.globalCanvasPanSensitivity
+                    * editorInterfaceSettings.trackpadHorizontalSensitivityMultiplier
             )
         let targetFrame = FrameClockSync.clampedFrame(
             anchor.frame + Int(frameDelta.rounded()),
@@ -434,10 +495,11 @@ private struct TimelineTrackpadTouchSurface: UIViewRepresentable {
     let onPanEnded: (CGFloat, CGPoint) -> Void
     let onDoubleTap: () -> Void
     let onTwoFingerSliceTriggered: () -> Void
+    let onTwoFingerSliceVisualOffsetChanged: (CGFloat) -> Void
     let onPinchBegan: () -> Void
     let onPinchChanged: (CGFloat) -> Void
     let onPinchEnded: (CGFloat) -> Void
-    let onPlayheadDragBegan: () -> Void
+    let onPlayheadDragBegan: (CGPoint) -> Void
     let onPlayheadDragChanged: (CGPoint) -> Void
     let onPlayheadDragEnded: (CGPoint) -> Void
     let onPlayheadMovementModeChanged: (Bool) -> Void
@@ -465,6 +527,7 @@ private struct TimelineTrackpadTouchSurface: UIViewRepresentable {
         view.onPanEnded = onPanEnded
         view.onDoubleTap = onDoubleTap
         view.onTwoFingerSliceTriggered = onTwoFingerSliceTriggered
+        view.onTwoFingerSliceVisualOffsetChanged = onTwoFingerSliceVisualOffsetChanged
         view.onPinchBegan = onPinchBegan
         view.onPinchChanged = onPinchChanged
         view.onPinchEnded = onPinchEnded
@@ -509,10 +572,11 @@ private final class TimelineTrackpadUIView: UIView {
     var onPanEnded: (CGFloat, CGPoint) -> Void = { _, _ in }
     var onDoubleTap: () -> Void = {}
     var onTwoFingerSliceTriggered: () -> Void = {}
+    var onTwoFingerSliceVisualOffsetChanged: (CGFloat) -> Void = { _ in }
     var onPinchBegan: () -> Void = {}
     var onPinchChanged: (CGFloat) -> Void = { _ in }
     var onPinchEnded: (CGFloat) -> Void = { _ in }
-    var onPlayheadDragBegan: () -> Void = {}
+    var onPlayheadDragBegan: (CGPoint) -> Void = { _ in }
     var onPlayheadDragChanged: (CGPoint) -> Void = { _ in }
     var onPlayheadDragEnded: (CGPoint) -> Void = { _ in }
     var onPlayheadMovementModeChanged: (Bool) -> Void = { _ in }
@@ -652,6 +716,7 @@ private final class TimelineTrackpadUIView: UIView {
         pinchStartDistance = max(1, currentTouchDistance())
         twoFingerStartCentroid = currentTouchCentroid()
         twoFingerLatestCentroid = twoFingerStartCentroid
+        resetTwoFingerSliceVisualOffset()
         lastPinchMagnification = 1
         didEmitPlayheadDragChange = false
     }
@@ -661,6 +726,7 @@ private final class TimelineTrackpadUIView: UIView {
         finishCurrentMode()
         mode = .twoFingerSlice
         setPlayheadMovementModeActive(false)
+        emitTwoFingerSliceVisualOffset()
     }
 
     private func beginPinchFromPending() {
@@ -701,7 +767,7 @@ private final class TimelineTrackpadUIView: UIView {
         lastPlayheadDragLocation = point
         didEmitPlayheadDragChange = false
         setPlayheadMovementModeActive(true)
-        onPlayheadDragBegan()
+        onPlayheadDragBegan(point)
         if emitCurrentLocation {
             didEmitPlayheadDragChange = true
             onPlayheadDragChanged(point)
@@ -752,6 +818,7 @@ private final class TimelineTrackpadUIView: UIView {
             onPinchChanged(magnification)
         case .twoFingerSlice:
             twoFingerLatestCentroid = currentTouchCentroid()
+            emitTwoFingerSliceVisualOffset()
         case .twoFingerPending:
             twoFingerLatestCentroid = currentTouchCentroid()
             let decision = TimelineTrackpadGesturePolicy.twoFingerDecision(
@@ -766,6 +833,7 @@ private final class TimelineTrackpadUIView: UIView {
             case .slice:
                 beginTwoFingerSliceFromPending()
             case .pinch:
+                resetTwoFingerSliceVisualOffset()
                 beginPinchFromPending()
             }
         case .singleFingerPending, .singleFingerPlayheadDrag, .pan, .none:
@@ -934,14 +1002,29 @@ private final class TimelineTrackpadUIView: UIView {
             ) {
                 onTwoFingerSliceTriggered()
             }
+            resetTwoFingerSliceVisualOffset()
             setPlayheadMovementModeActive(false)
         case .singleFingerPending:
             cancelSingleFingerPlayheadHoldLock()
             setPlayheadMovementModeActive(false)
         case .twoFingerPending, .none:
+            resetTwoFingerSliceVisualOffset()
             setPlayheadMovementModeActive(false)
             break
         }
+    }
+
+    private func emitTwoFingerSliceVisualOffset() {
+        onTwoFingerSliceVisualOffsetChanged(
+            TimelineTrackpadGesturePolicy.twoFingerSliceVisualOffsetY(
+                startCentroid: twoFingerStartCentroid,
+                currentCentroid: twoFingerLatestCentroid
+            )
+        )
+    }
+
+    private func resetTwoFingerSliceVisualOffset() {
+        onTwoFingerSliceVisualOffsetChanged(0)
     }
 
     private func scheduleSingleFingerPlayheadHoldLock() {

@@ -17,6 +17,7 @@ struct PadBottomMenuBarView: View {
     let onStepForwardFrame: () -> Void
     let onJumpForward: () -> Void
     let onSaveSRT: () -> Void
+    let onExportFCPXML: (FinalCutProjectExportVideoMode) -> Void
     let onStyle: () -> Void
     let isPremiumActive: Bool
     var selectedMenuID: BottomMenuItemID?
@@ -97,7 +98,43 @@ struct PadBottomMenuBarView: View {
             footerButton(.openFiles, AppUIStrings.openFilesMenuTitle, action: onOpenFiles)
             footerButton(.openVideo, AppUIStrings.openVideoMenuTitle, action: onOpenVideo)
             footerButton(.save, AppUIStrings.saveMenuTitle, action: onSaveSRT)
+            fcpxmlMenu
         }
+    }
+
+    private var fcpxmlMenu: some View {
+        Menu {
+            Button(uiText(AppUIStrings.fcpxmlExportIncludeVideoMenuTitle)) {
+                onExportFCPXML(.includeVideo)
+            }
+            Button(uiText(AppUIStrings.fcpxmlExportExcludeVideoMenuTitle)) {
+                onExportFCPXML(.excludeVideo)
+            }
+        } label: {
+            Text(uiText(AppUIStrings.fcpxmlExportMenuTitle))
+                .font(.system(size: 16, weight: .bold))
+                .lineLimit(1)
+                .minimumScaleFactor(0.78)
+                .frame(minWidth: 44, minHeight: 34)
+                .contentShape(Rectangle())
+                .overlay(alignment: .topLeading) {
+                    if !isPremiumActive {
+                        PremiumCrownBadgeView(compact: true)
+                            .offset(x: -3, y: -2)
+                    }
+                }
+                .foregroundStyle(
+                    BottomMenuItemPresentation.foregroundColor(
+                        isEnabled: true,
+                        isSelected: selectedMenuID == .fcpxml,
+                        whiteModeEnabled: editorInterfaceSettings.whiteModeEnabled
+                    )
+                    .opacity(BottomMenuItemPresentation.enabledTextOpacity)
+                )
+                .offset(y: BottomMenuItemPresentation.loweredTextOffsetY)
+        }
+        .accessibilityLabel(uiText(AppUIStrings.fcpxmlExportMenuTitle))
+        .accessibilityIdentifier("button.fcpxml")
     }
 
     private var rightMenuGroup: some View {

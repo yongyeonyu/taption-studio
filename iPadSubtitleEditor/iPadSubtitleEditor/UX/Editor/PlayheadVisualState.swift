@@ -11,6 +11,7 @@ enum PlayheadVisualState: Sendable {
     static let playheadHandleWidth = subtitleTrackMarkerDiameter * 0.8
     static let waveformHandleVisibleWidthScale = 0.90
     static let waveformHandleVisibleHeightScale = 0.81
+    static let waveformSliceGripCenterYOffset = -4.0
     static let subtitleTrackHandleVisibleHeight = subtitleTrackRestingY + subtitleTrackMarkerDiameter / 2
     static let subtitleTrackHandleTouchTargetSize = 44.0
     static let subtitleTrackSliceKnobRevealThreshold = 6.0
@@ -45,6 +46,18 @@ enum PlayheadVisualState: Sendable {
 
     static func subtitleTrackSliceKnobCenterY(segmentTopY: CGFloat) -> CGFloat {
         segmentTopY + CGFloat(subtitleTrackMarkerDiameter / 2)
+    }
+
+    static func subtitleTrackSliceKnobCenterY(
+        gripRestingCenterY: CGFloat,
+        segmentKnobCenterY: CGFloat,
+        dragOffsetY: CGFloat
+    ) -> CGFloat {
+        let maxOffsetY = max(0, segmentKnobCenterY - gripRestingCenterY)
+        return gripRestingCenterY + SubtitleSegmentSliceGesture.playheadSliceOffsetY(
+            translationY: dragOffsetY,
+            maxOffsetY: maxOffsetY
+        )
     }
 
     var accentName: String {
@@ -125,6 +138,110 @@ enum TimelineWaveformPlayheadMetrics {
         let safeHeight = max(1, waveformWidgetHeight)
         return waveformHandleHeight(canvasHeight: safeHeight, lineEndY: lineEndY)
     }
+
+    static func resolvedSliceGripCenterY(
+        waveformWidgetHeight: CGFloat,
+        lineEndY: CGFloat? = nil
+    ) -> CGFloat {
+        resolvedWaveformHandleCenterY(waveformWidgetHeight: waveformWidgetHeight, lineEndY: lineEndY)
+            + CGFloat(PlayheadVisualState.waveformSliceGripCenterYOffset)
+    }
+}
+
+struct TimelinePlayheadBadgePlacement: Equatable, Sendable {
+    enum Side: Equatable, Sendable {
+        case right
+        case left
+    }
+
+    let originX: CGFloat
+    let badgeWidth: CGFloat
+    let side: Side
+
+    static let sideInset: CGFloat = 4
+    static let horizontalGap: CGFloat = 0
+
+    func contentOriginX(contentOffsetX: CGFloat) -> CGFloat {
+        originX - contentOffsetX
+    }
+
+    static func resolve(
+        playheadScreenX: CGFloat,
+        badgeWidth: CGFloat,
+        viewportWidth: CGFloat
+    ) -> TimelinePlayheadBadgePlacement {
+        let safeViewportWidth = max(1, viewportWidth)
+        let safeSideInset = min(sideInset, max(0, (safeViewportWidth - 1) / 2))
+        let maxBadgeWidth = max(1, safeViewportWidth - safeSideInset * 2)
+        let safeBadgeWidth = min(max(1, badgeWidth), maxBadgeWidth)
+        let safePlayheadX = min(max(0, playheadScreenX), safeViewportWidth)
+        let minOriginX = safeSideInset
+        let maxOriginX = max(minOriginX, safeViewportWidth - safeSideInset - safeBadgeWidth)
+        let rightOriginX = safePlayheadX + horizontalGap
+
+        if rightOriginX + safeBadgeWidth <= safeViewportWidth - safeSideInset {
+            return TimelinePlayheadBadgePlacement(
+                originX: min(max(minOriginX, rightOriginX), maxOriginX),
+                badgeWidth: safeBadgeWidth,
+                side: .right
+            )
+        }
+
+        let leftOriginX = safePlayheadX - horizontalGap - safeBadgeWidth
+        return TimelinePlayheadBadgePlacement(
+            originX: min(max(minOriginX, leftOriginX), maxOriginX),
+            badgeWidth: safeBadgeWidth,
+            side: .left
+        )
+    }
+}
+
+struct TimelineCollapsedSubtitlePopupPlacement: Equatable, Sendable {
+    enum Side: Equatable, Sendable {
+        case right
+        case left
+    }
+
+    let originX: CGFloat
+    let popupWidth: CGFloat
+    let side: Side
+
+    static let sideInset: CGFloat = 6
+    static let preferredWidth: CGFloat = 280
+    static let popupHeight: CGFloat = 64
+    static let verticalGap: CGFloat = 4
+
+    static func resolve(
+        playheadScreenX: CGFloat,
+        popupWidth: CGFloat = preferredWidth,
+        viewportWidth: CGFloat,
+        playheadHandleMargin: CGFloat = CGFloat(PlayheadVisualState.subtitleTrackHandleTouchTargetSize)
+    ) -> TimelineCollapsedSubtitlePopupPlacement {
+        let safeViewportWidth = max(1, viewportWidth)
+        let safeSideInset = min(sideInset, max(0, (safeViewportWidth - 1) / 2))
+        let maxPopupWidth = max(1, safeViewportWidth - safeSideInset * 2)
+        let safePopupWidth = min(max(1, popupWidth), maxPopupWidth)
+        let safePlayheadX = min(max(0, playheadScreenX), safeViewportWidth)
+        let margin = max(0, playheadHandleMargin)
+        let minOriginX = safeSideInset
+        let maxOriginX = max(minOriginX, safeViewportWidth - safeSideInset - safePopupWidth)
+        let rightOriginX = safePlayheadX + margin
+
+        if rightOriginX + safePopupWidth <= safeViewportWidth - safeSideInset {
+            return TimelineCollapsedSubtitlePopupPlacement(
+                originX: min(max(minOriginX, rightOriginX), maxOriginX),
+                popupWidth: safePopupWidth,
+                side: .right
+            )
+        }
+
+        let leftOriginX = safePlayheadX - margin - safePopupWidth
+        return TimelineCollapsedSubtitlePopupPlacement(
+            originX: min(max(minOriginX, leftOriginX), maxOriginX),
+            popupWidth: safePopupWidth,
+            side: .left
+        )
+    }
 }
 
 struct TimelinePlayheadBridgeLayout: Equatable, Sendable {
@@ -139,15 +256,10 @@ struct TimelinePlayheadBridgeLayout: Equatable, Sendable {
     ) -> TimelinePlayheadBridgeLayout? {
         let safeTrackHeight = max(0, trackHeight)
         let safeSegmentBlockHeight = max(0, segmentBlockHeight)
-        let segmentTopY = subtitleSegmentsFrame.minY + max(0, safeTrackHeight / 2 - safeSegmentBlockHeight / 2)
-        let segmentBottomY = segmentTopY + safeSegmentBlockHeight
-        let trackBottomY = subtitleSegmentsFrame.minY + safeTrackHeight
-        // Keep the bridge inside the subtitle segment track and avoid any protrusion
-        // past that upper edge while still touching the waveform boundary.
-        let topY = max(waveformFrame.maxY, segmentTopY)
-        // Keep the global bridge strictly inside the subtitle segment track.
-        // It must never continue through the global canvas or into the trackpad.
-        let bottomY = min(trackBottomY, segmentBottomY)
+        let segmentTopY = subtitleSegmentsFrame.minY + safeTrackHeight / 2 - safeSegmentBlockHeight / 2
+        let topY = waveformFrame.maxY - 1
+        // Stop before the subtitle body so the global playhead has no visible tail.
+        let bottomY = max(subtitleSegmentsFrame.minY, segmentTopY)
         guard bottomY > topY else { return nil }
         return TimelinePlayheadBridgeLayout(topY: topY, bottomY: bottomY)
     }

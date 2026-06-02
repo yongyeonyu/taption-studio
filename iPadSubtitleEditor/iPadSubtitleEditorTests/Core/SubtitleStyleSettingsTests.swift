@@ -9,6 +9,7 @@ struct SubtitleStyleSettingsTests {
         #expect(style.fontFamily == "Apple SD Gothic Neo")
         #expect(style.fontSize == 42)
         #expect(style.alignment == .center)
+        #expect(style.iconAlignmentMode == .off)
         #expect(style.lineSpacing == 10)
         #expect(style.verticalOffset == 0)
         #expect(style.isBold == true)
@@ -30,6 +31,9 @@ struct SubtitleStyleSettingsTests {
         #expect(style.speakerS1Prefix == "")
         #expect(style.speakerS2Prefix == "")
         #expect(style.speakerS3Prefix == "")
+        #expect(style.speakerS1ColorHex == "#579DFF")
+        #expect(style.speakerS2ColorHex == "#75C76B")
+        #expect(style.speakerS3ColorHex == "#FF9F2F")
         #expect(style.speakerS1Image == "")
         #expect(style.speakerS2Image == "")
         #expect(style.speakerS3Image == "")
@@ -46,6 +50,7 @@ struct SubtitleStyleSettingsTests {
             fontFamily: " ",
             fontSize: 500,
             alignment: .right,
+            iconAlignmentMode: .longestLine,
             lineSpacing: -4,
             verticalOffset: 500,
             isBold: false,
@@ -67,6 +72,9 @@ struct SubtitleStyleSettingsTests {
             speakerS1Prefix: "  [S1]  ",
             speakerS2Prefix: "  [S2]  ",
             speakerS3Prefix: "  [S3]  ",
+            speakerS1ColorHex: "579dff",
+            speakerS2ColorHex: "#bad",
+            speakerS3ColorHex: "not-a-color",
             speakerS1Image: "  person.fill  ",
             speakerS2Image: "  mic.fill  ",
             speakerS3Image: "  star.fill  ",
@@ -81,6 +89,7 @@ struct SubtitleStyleSettingsTests {
         #expect(style.fontFamily == "Apple SD Gothic Neo")
         #expect(style.fontSize == 100)
         #expect(style.alignment == .right)
+        #expect(style.iconAlignmentMode == .longestLine)
         #expect(style.lineSpacing == 0)
         #expect(style.verticalOffset == 80)
         #expect(style.textColorHex == "#00B7FF")
@@ -99,6 +108,9 @@ struct SubtitleStyleSettingsTests {
         #expect(style.speakerS1Prefix == "[S1]")
         #expect(style.speakerS2Prefix == "[S2]")
         #expect(style.speakerS3Prefix == "[S3]")
+        #expect(style.speakerS1ColorHex == "#579DFF")
+        #expect(style.speakerS2ColorHex == "#BBAADD")
+        #expect(style.speakerS3ColorHex == "#FF9F2F")
         #expect(style.speakerS1Image == "person.fill")
         #expect(style.speakerS2Image == "mic.fill")
         #expect(style.speakerS3Image == "star.fill")
@@ -124,11 +136,30 @@ struct SubtitleStyleSettingsTests {
         #expect(SubtitleBackgroundFitPreset.fit100.fraction == 1.0)
     }
 
+    @Test func subtitleStyleColorRecommendationsMatchPickerContracts() {
+        #expect(SubtitleStylePopupView.textColorRecommendations.count == 10)
+        #expect(SubtitleStylePopupView.effectColorRecommendations.count == 10)
+        #expect(SubtitleStylePopupView.backgroundColorRecommendations.count == 10)
+        #expect(SubtitleStylePopupView.backgroundColorRecommendations == [
+            "#FFF3B0",
+            "#FFD6A5",
+            "#FFCAD4",
+            "#F4C2C2",
+            "#F6D6AD",
+            "#F7C6C7",
+            "#CDE7BE",
+            "#BFE3EC",
+            "#D8C4F2",
+            "#C9D6FF"
+        ])
+    }
+
     @Test func codableRoundTripPreservesSpeakerAvatarFields() throws {
         let original = SubtitleStyleSettings(
             fontFamily: "Avenir Next",
             fontSize: 44,
             alignment: .left,
+            iconAlignmentMode: .longestLine,
             lineSpacing: 12,
             verticalOffset: -8,
             isBold: false,
@@ -150,6 +181,9 @@ struct SubtitleStyleSettingsTests {
             speakerS1Prefix: "[A]",
             speakerS2Prefix: "[B]",
             speakerS3Prefix: "[C]",
+            speakerS1ColorHex: "#111111",
+            speakerS2ColorHex: "#222222",
+            speakerS3ColorHex: "#333333",
             speakerS1Image: SpeakerAvatarCatalog.assetToken(for: "speaker-a"),
             speakerS2Image: "mic.fill",
             speakerS3Image: "person.fill",
@@ -165,5 +199,20 @@ struct SubtitleStyleSettingsTests {
         let restored = try JSONDecoder().decode(SubtitleStyleSettings.self, from: data)
 
         #expect(restored == original)
+    }
+
+    @Test func speakerColorMapUsesStyleColorsForDirectAssignmentSlots() {
+        let style = SubtitleStyleSettings(
+            speakerS1ColorHex: "#ABCDEF",
+            speakerS2ColorHex: "#123456",
+            speakerS3ColorHex: "#654321"
+        ).normalized
+
+        #expect(style.speakerColorHex(forSpeakerID: "00") == "#ABCDEF")
+        #expect(style.speakerColorHex(forSpeakerID: "01") == "#123456")
+        #expect(style.speakerColorHex(forSpeakerID: "02") == "#654321")
+        #expect(style.srtColorMapByHex["#ABCDEF"] == "00")
+        #expect(style.srtColorMapByHex["#123456"] == "01")
+        #expect(style.srtColorMapByHex["#654321"] == "02")
     }
 }

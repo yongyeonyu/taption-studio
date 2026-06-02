@@ -3,17 +3,52 @@ import SwiftUI
 import GoogleMobileAds
 #endif
 
+enum HomeBannerAdStandardSize: Equatable, Sendable {
+    case leaderboard
+    case fullBanner
+    case banner
+
+    var cgSize: CGSize {
+        switch self {
+        case .leaderboard:
+            return CGSize(width: 728, height: 90)
+        case .fullBanner:
+            return CGSize(width: 468, height: 60)
+        case .banner:
+            return CGSize(width: 320, height: 50)
+        }
+    }
+}
+
+enum HomeBannerAdSizing {
+    static func standardSize(for availableSize: CGSize) -> HomeBannerAdStandardSize {
+        let availableWidth = availableSize.width.rounded(.down)
+        let availableHeight = availableSize.height.rounded(.down)
+        if availableWidth >= 1456, availableHeight >= 180 {
+            return .leaderboard
+        }
+        if availableWidth >= 468, availableHeight >= 60 {
+            return .fullBanner
+        }
+        return .banner
+    }
+}
+
 struct HomeBannerAdSurfaceView: View {
     let presentation: HomeBannerAdPresentation
+    @ObservedObject private var consentManager = AdMobConsentManager.shared
 
     var body: some View {
-        if presentation.provider == .admob {
-            LiveHomeBannerAdView(
-                adUnitID: presentation.adUnitID,
-                accessibilityValue: presentation.accessibilityValue
-            )
-        } else {
+        ZStack {
             HomeBannerAdPlaceholderView(presentation: presentation)
+                .accessibilityHidden(true)
+
+            if presentation.provider == .admob && consentManager.canRequestAds {
+                LiveHomeBannerAdView(
+                    adUnitID: presentation.adUnitID,
+                    accessibilityValue: presentation.accessibilityValue
+                )
+            }
         }
     }
 }
@@ -27,15 +62,17 @@ private struct LiveHomeBannerAdView: View {
 
     var body: some View {
         GeometryReader { proxy in
-            let width = max(proxy.size.width, 320)
+            let standardSize = HomeBannerAdSizing.standardSize(for: proxy.size)
+            let cgSize = standardSize.cgSize
 
             LiveAdaptiveBannerContainerView(
                 adUnitID: adUnitID,
-                width: width,
+                standardSize: standardSize,
                 canRequestAds: consentManager.canRequestAds,
                 accessibilityValue: accessibilityValue
             )
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .frame(width: cgSize.width, height: cgSize.height)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
         }
     }
 }
@@ -44,7 +81,7 @@ private struct LiveAdaptiveBannerContainerView: UIViewRepresentable {
     typealias UIViewType = BannerView
 
     let adUnitID: String
-    let width: CGFloat
+    let standardSize: HomeBannerAdStandardSize
     let canRequestAds: Bool
     let accessibilityValue: String
 
@@ -53,25 +90,40 @@ private struct LiveAdaptiveBannerContainerView: UIViewRepresentable {
     }
 
     func makeUIView(context: Context) -> BannerView {
-        let banner = BannerView(adSize: largeAnchoredAdaptiveBanner(width: width))
+        let banner = BannerView(adSize: adSize)
         banner.adUnitID = adUnitID
+        banner.delegate = context.coordinator
         banner.accessibilityIdentifier = "panel.ad.banner"
         banner.accessibilityValue = accessibilityValue
         return banner
     }
 
     func updateUIView(_ banner: BannerView, context: Context) {
-        let adSize = largeAnchoredAdaptiveBanner(width: width)
-        banner.adSize = adSize
+        let requestedAdSize = adSize
+        banner.adSize = requestedAdSize
         banner.adUnitID = adUnitID
+        banner.delegate = context.coordinator
         banner.accessibilityValue = accessibilityValue
         banner.rootViewController = banner.nearestViewController ?? UIApplication.adPresentationRootViewController
 
-        guard canRequestAds else { return }
-        guard banner.rootViewController != nil else { return }
+        let roundedWidth = Int(requestedAdSize.size.width.rounded())
+        let roundedHeight = Int(requestedAdSize.size.height.rounded())
+        context.coordinator.updateContext(
+            adUnitID: adUnitID,
+            width: roundedWidth,
+            height: roundedHeight,
+            slotWidth: Int(standardSize.cgSize.width.rounded()),
+            slotHeight: Int(standardSize.cgSize.height.rounded())
+        )
 
-        let roundedWidth = Int(adSize.size.width.rounded())
-        let roundedHeight = Int(adSize.size.height.rounded())
+        guard canRequestAds else {
+            context.coordinator.logBlocked(reason: "consent_not_ready")
+            return
+        }
+        guard banner.rootViewController != nil else {
+            context.coordinator.logBlocked(reason: "root_view_controller_missing")
+            return
+        }
         guard context.coordinator.loadedAdUnitID != adUnitID
             || context.coordinator.loadedWidth != roundedWidth
             || context.coordinator.loadedHeight != roundedHeight else {
@@ -81,13 +133,114 @@ private struct LiveAdaptiveBannerContainerView: UIViewRepresentable {
         context.coordinator.loadedAdUnitID = adUnitID
         context.coordinator.loadedWidth = roundedWidth
         context.coordinator.loadedHeight = roundedHeight
+        context.coordinator.logRequest()
         banner.load(Request())
     }
 
-    final class Coordinator {
+    private var adSize: AdSize {
+        switch standardSize {
+        case .leaderboard:
+            return AdSizeLeaderboard
+        case .fullBanner:
+            return AdSizeFullBanner
+        case .banner:
+            return AdSizeBanner
+        }
+    }
+
+    final class Coordinator: NSObject, BannerViewDelegate {
         var loadedAdUnitID = ""
         var loadedWidth = 0
         var loadedHeight = 0
+
+        private var currentAdUnitID = ""
+        private var currentWidth = 0
+        private var currentHeight = 0
+        private var currentSlotWidth = 0
+        private var currentSlotHeight = 0
+        private var lastBlockedSignature = ""
+
+        func updateContext(adUnitID: String, width: Int, height: Int, slotWidth: Int, slotHeight: Int) {
+            currentAdUnitID = adUnitID
+            currentWidth = width
+            currentHeight = height
+            currentSlotWidth = slotWidth
+            currentSlotHeight = slotHeight
+        }
+
+        func logBlocked(reason: String) {
+            let signature = "\(reason)|\(currentAdUnitID)|\(currentWidth)x\(currentHeight)"
+            guard signature != lastBlockedSignature else { return }
+            lastBlockedSignature = signature
+            AutomationLogger.shared.log(
+                "admob_home_banner_blocked",
+                fields: baseFields(status: "blocked").merging(
+                    ["reason": .string(reason)],
+                    uniquingKeysWith: { _, new in new }
+                )
+            )
+        }
+
+        func logRequest() {
+            lastBlockedSignature = ""
+            AutomationLogger.shared.log(
+                "admob_home_banner_request",
+                fields: baseFields(status: "requested")
+            )
+        }
+
+        func bannerViewDidReceiveAd(_ bannerView: BannerView) {
+            updateContextFromBannerIfNeeded(bannerView)
+            AutomationLogger.shared.log(
+                "admob_home_banner_loaded",
+                fields: baseFields(status: "loaded")
+            )
+        }
+
+        func bannerView(_ bannerView: BannerView, didFailToReceiveAdWithError error: Error) {
+            updateContextFromBannerIfNeeded(bannerView)
+            let nsError = error as NSError
+            AutomationLogger.shared.log(
+                "admob_home_banner_failed",
+                fields: baseFields(status: "failed").merging(
+                    [
+                        "error_domain": .string(nsError.domain),
+                        "error_code": .int(nsError.code),
+                        "message": .string(nsError.localizedDescription)
+                    ],
+                    uniquingKeysWith: { _, new in new }
+                )
+            )
+        }
+
+        func bannerViewDidRecordImpression(_ bannerView: BannerView) {
+            updateContextFromBannerIfNeeded(bannerView)
+            AutomationLogger.shared.log(
+                "admob_home_banner_impression",
+                fields: baseFields(status: "impression")
+            )
+        }
+
+        private func updateContextFromBannerIfNeeded(_ bannerView: BannerView) {
+            currentAdUnitID = bannerView.adUnitID ?? currentAdUnitID
+            let size = bannerView.adSize.size
+            currentWidth = Int(size.width.rounded())
+            currentHeight = Int(size.height.rounded())
+        }
+
+        private func baseFields(status: String) -> [String: AutomationLogValue] {
+            [
+                "placement": .string(MonetizationAdPlacement.homeBanner.rawValue),
+                "provider": .string(AdMobAdapterProvider.admob.rawValue),
+                "format": .string(MonetizationAdFormat.banner.rawValue),
+                "status": .string(status),
+                "ad_unit_id": .string(currentAdUnitID),
+                "ad_width": .int(currentWidth),
+                "ad_height": .int(currentHeight),
+                "ad_slot_width": .int(currentSlotWidth),
+                "ad_slot_height": .int(currentSlotHeight)
+            ]
+        }
     }
 }
 

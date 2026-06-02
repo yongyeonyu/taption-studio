@@ -1,4 +1,5 @@
 import CoreMedia
+import Foundation
 
 #if canImport(UIKit)
 import UIKit
@@ -8,10 +9,18 @@ enum PlaybackRefreshClock {
     static let fallbackDisplayFPS = 60
     static let minimumDisplayFPS = 30
     static let maximumDisplayFPS = 240
+    static let energySavingDisplayFPS = 30
 
-    static func supportedDisplayFPS() -> Int {
+    static func supportedDisplayFPS(
+        profile: DeviceResourceProfile = DeviceResourceManager.currentProfile()
+    ) -> Int {
         #if canImport(UIKit)
-        return normalizedDisplayFPS(UIScreen.main.maximumFramesPerSecond)
+        return energyAwareDisplayFPS(
+            UIScreen.main.maximumFramesPerSecond,
+            lowPowerModeEnabled: profile.lowPowerModeEnabled,
+            thermalState: profile.thermalState,
+            performanceTier: profile.performanceTier
+        )
         #else
         return fallbackDisplayFPS
         #endif
@@ -22,6 +31,22 @@ enum PlaybackRefreshClock {
             return fallbackDisplayFPS
         }
         return min(maximumDisplayFPS, max(minimumDisplayFPS, fps))
+    }
+
+    static func energyAwareDisplayFPS(
+        _ fps: Int,
+        lowPowerModeEnabled: Bool,
+        thermalState: ProcessInfo.ThermalState,
+        performanceTier: DevicePerformanceTier
+    ) -> Int {
+        let normalized = normalizedDisplayFPS(fps)
+        guard lowPowerModeEnabled
+                || thermalState == .serious
+                || thermalState == .critical
+                || performanceTier == .low else {
+            return normalized
+        }
+        return min(normalized, energySavingDisplayFPS)
     }
 
     static func observerInterval(forDisplayFPS displayFPS: Int = supportedDisplayFPS()) -> CMTime {

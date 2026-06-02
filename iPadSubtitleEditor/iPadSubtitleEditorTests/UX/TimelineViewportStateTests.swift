@@ -144,6 +144,26 @@ struct TimelineViewportStateTests {
         #expect(abs(translated - expected) < 0.0001)
     }
 
+    @Test func trackpadPlayheadDetailDragUsesOneThirdSensitivity() {
+        let fullSensitivityFrame = TimelineTrackpadPanDirection.detailPlayheadFrame(
+            anchorFrame: 600,
+            viewportTranslationX: 90,
+            contentWidth: 1_200,
+            totalFrames: 1_200,
+            sensitivity: 1
+        )
+        let detailFrame = TimelineTrackpadPanDirection.detailPlayheadFrame(
+            anchorFrame: 600,
+            viewportTranslationX: 90,
+            contentWidth: 1_200,
+            totalFrames: 1_200,
+            sensitivity: 1.0 / 3.0
+        )
+
+        #expect(fullSensitivityFrame == 690)
+        #expect(detailFrame == 630)
+    }
+
     @Test func trackpadNavigationFractionDeltaUsesQuarterWidthSensitivity() {
         let delta = TimelineTrackpadPanDirection.navigationFractionDelta(
             forTouchTranslation: 100,
@@ -168,6 +188,44 @@ struct TimelineViewportStateTests {
 
         #expect(wide < narrow)
         #expect(abs(wide - 0.03125) < 0.0001)
+    }
+
+    @Test func trackpadNavigationSensitivitySettingScalesOnlyHorizontalPanMultiplier() {
+        let base = TimelineTrackpadPanDirection.navigationFractionDelta(
+            forTouchTranslation: 100,
+            touchWidth: 400,
+            sensitivity: 0.25 * EditorInterfaceSettings().trackpadHorizontalSensitivityMultiplier
+        )
+        let slow = TimelineTrackpadPanDirection.navigationFractionDelta(
+            forTouchTranslation: 100,
+            touchWidth: 400,
+            sensitivity: 0.25
+                * EditorInterfaceSettings(trackpadHorizontalSensitivityStep: -16).trackpadHorizontalSensitivityMultiplier
+        )
+        let fast = TimelineTrackpadPanDirection.navigationFractionDelta(
+            forTouchTranslation: 100,
+            touchWidth: 400,
+            sensitivity: 0.25
+                * EditorInterfaceSettings(trackpadHorizontalSensitivityStep: 16).trackpadHorizontalSensitivityMultiplier
+        )
+        let halfSpeed = TimelineTrackpadPanDirection.navigationFractionDelta(
+            forTouchTranslation: 100,
+            touchWidth: 400,
+            sensitivity: 0.25
+                * EditorInterfaceSettings(trackpadHorizontalSensitivityStep: -4).trackpadHorizontalSensitivityMultiplier
+        )
+        let doubleSpeed = TimelineTrackpadPanDirection.navigationFractionDelta(
+            forTouchTranslation: 100,
+            touchWidth: 400,
+            sensitivity: 0.25
+                * EditorInterfaceSettings(trackpadHorizontalSensitivityStep: 8).trackpadHorizontalSensitivityMultiplier
+        )
+
+        #expect(abs(base - 0.0625) < 0.0001)
+        #expect(abs(slow - base / 16) < 0.0001)
+        #expect(abs(halfSpeed - base * 0.5) < 0.0001)
+        #expect(abs(doubleSpeed - base * 2) < 0.0001)
+        #expect(abs(fast - base * 4) < 0.0001)
     }
 
     @Test func trackpadFocusKeepsMovingTowardVisibleLeftEdgeAfterViewportPinsLeft() {

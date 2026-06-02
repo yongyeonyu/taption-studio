@@ -1,13 +1,5 @@
 import Foundation
 import SwiftUI
-#if canImport(Speech)
-import Speech
-#endif
-
-private struct VoiceInputLocaleOption: Identifiable, Hashable {
-    let id: String
-    let label: String
-}
 
 private struct SettingsInfoPopupContent: Identifiable, Equatable {
     let id: String
@@ -21,6 +13,9 @@ struct EditorSettingsPopupView: View {
     let showsAdPrivacyOptions: Bool
     let temporaryWorkspaceUsage: TaptionTemporaryWorkspaceUsage
     let onChange: (EditorInterfaceSettings) -> Void
+    let onRefreshUserDefault: () -> Void
+    let onLoadUserDefault: () -> Void
+    let onSaveUserDefault: (EditorInterfaceSettings) -> Void
     let onRequestPremiumFeature: (PremiumFeature) -> Void
     let onRefreshTemporaryWorkspaceUsage: () -> Void
     let onClearTemporaryWorkspace: () -> Void
@@ -46,8 +41,9 @@ struct EditorSettingsPopupView: View {
                 if horizontalSizeClass == .compact {
                     VStack(alignment: .leading, spacing: 12) {
                         trackpadDirectionToggle
+                        trackpadHorizontalSensitivityRow
                         trackpadToolColumnSideRow
-                        whiteModeToggle
+                        playbackWidgetPositionRow
                         textSizeRow
                         diamondHandlePositionRow
                         waveformFloorRow
@@ -55,6 +51,7 @@ struct EditorSettingsPopupView: View {
                         waveformResolutionRow
                         recordingQualityRow
                         recordingFormatRow
+                        voiceInputMicrophoneGainRow
                         videoExportFormatRow
                         subtitleSaveFormatRow
                         temporaryStorageRow
@@ -67,12 +64,12 @@ struct EditorSettingsPopupView: View {
                     HStack(alignment: .top, spacing: 20) {
                         VStack(alignment: .leading, spacing: 12) {
                             trackpadDirectionToggle
+                            trackpadHorizontalSensitivityRow
                             trackpadToolColumnSideRow
-                            whiteModeToggle
+                            playbackWidgetPositionRow
                             textSizeRow
                             diamondHandlePositionRow
-                            waveformFloorRow
-                            waveformHeightRow
+                            waveformControlsRow
                         }
                         .frame(maxWidth: .infinity, alignment: .topLeading)
 
@@ -80,6 +77,7 @@ struct EditorSettingsPopupView: View {
                             waveformResolutionRow
                             recordingQualityRow
                             recordingFormatRow
+                            voiceInputMicrophoneGainRow
                             videoExportFormatRow
                             subtitleSaveFormatRow
                             temporaryStorageRow
@@ -112,7 +110,10 @@ struct EditorSettingsPopupView: View {
         }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("popup.settings")
-        .onAppear(perform: onRefreshTemporaryWorkspaceUsage)
+        .onAppear {
+            onRefreshTemporaryWorkspaceUsage()
+            onRefreshUserDefault()
+        }
     }
 
     private var trackpadDirectionToggle: some View {
@@ -126,14 +127,28 @@ struct EditorSettingsPopupView: View {
         }
     }
 
-    private var whiteModeToggle: some View {
-        settingToggleRow(
-            title: uiText(AppUIStrings.settingsWhiteModeTitle),
-            detail: uiText(AppUIStrings.settingsWhiteModeDetail),
-            isOn: settings.whiteModeEnabled,
-            accessibilityID: "toggle.settings.white_mode"
+    private var trackpadHorizontalSensitivityRow: some View {
+        steppedValueRow(
+            title: uiText(AppUIStrings.settingsTrackpadHorizontalSensitivityTitle),
+            detail: uiText(AppUIStrings.settingsTrackpadHorizontalSensitivityDetail),
+            valueText: trackpadHorizontalSensitivityDisplayValue,
+            valueMinWidth: 120,
+            decreaseAccessibilityID: "button.settings.trackpad_horizontal_sensitivity.decrease",
+            increaseAccessibilityID: "button.settings.trackpad_horizontal_sensitivity.increase",
+            isDecreaseEnabled: settings.trackpadHorizontalSensitivityStep > EditorInterfaceSettings.minimumTrackpadHorizontalSensitivityStep,
+            isIncreaseEnabled: settings.trackpadHorizontalSensitivityStep < EditorInterfaceSettings.maximumTrackpadHorizontalSensitivityStep
         ) {
-            onChange(settings.toggledWhiteMode())
+            onChange(
+                settings.steppingTrackpadHorizontalSensitivity(
+                    -EditorInterfaceSettings.trackpadHorizontalSensitivityStepInterval
+                )
+            )
+        } onIncrease: {
+            onChange(
+                settings.steppingTrackpadHorizontalSensitivity(
+                    EditorInterfaceSettings.trackpadHorizontalSensitivityStepInterval
+                )
+            )
         }
     }
 
@@ -165,6 +180,34 @@ struct EditorSettingsPopupView: View {
         .overlay(RoundedRectangle(cornerRadius: 0).stroke(editorInterfaceSettings.palette.border, lineWidth: 1))
     }
 
+    private var playbackWidgetPositionRow: some View {
+        VStack(alignment: .leading, spacing: 9) {
+            settingHeader(
+                title: uiText(AppUIStrings.settingsPlaybackWidgetPositionTitle),
+                detail: uiText(AppUIStrings.settingsPlaybackWidgetPositionDetail)
+            )
+
+            Picker(
+                uiText(AppUIStrings.settingsPlaybackWidgetPositionTitle),
+                selection: Binding(
+                    get: { settings.playbackWidgetPosition },
+                    set: { onChange(settings.updatingPlaybackWidgetPosition($0)) }
+                )
+            ) {
+                Text(uiText(AppUIStrings.settingsPlaybackWidgetPositionBottomTitle))
+                    .tag(EditorInterfaceSettings.PlaybackWidgetPosition.bottomOfTouchpad)
+                Text(uiText(AppUIStrings.settingsPlaybackWidgetPositionTopTitle))
+                    .tag(EditorInterfaceSettings.PlaybackWidgetPosition.topOfTouchpad)
+            }
+            .pickerStyle(.segmented)
+            .accessibilityIdentifier("picker.settings.playback_widget_position")
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(12)
+        .background(editorInterfaceSettings.palette.panelBackgroundAlt)
+        .overlay(RoundedRectangle(cornerRadius: 0).stroke(editorInterfaceSettings.palette.border, lineWidth: 1))
+    }
+
     private var header: some View {
         HStack {
             Text(uiText(AppUIStrings.settingsPanelTitle))
@@ -188,9 +231,9 @@ struct EditorSettingsPopupView: View {
                 sizeStepButton(
                     title: "-",
                     accessibilityID: "button.settings.text_size.decrease",
-                    isEnabled: settings.textSizeStep > EditorInterfaceSettings.minimumTextSizeStep
+                    isEnabled: settings.displayedTextSizeStep > EditorInterfaceSettings.minimumDisplayedTextSizeStep
                 ) {
-                    onChange(settings.steppingTextSize(-1))
+                    onChange(settings.steppingDisplayedTextSize(-1))
                 }
 
                 Text(textSizeDisplayValue)
@@ -204,9 +247,9 @@ struct EditorSettingsPopupView: View {
                 sizeStepButton(
                     title: "+",
                     accessibilityID: "button.settings.text_size.increase",
-                    isEnabled: settings.textSizeStep < EditorInterfaceSettings.maximumTextSizeStep
+                    isEnabled: settings.displayedTextSizeStep < EditorInterfaceSettings.maximumDisplayedTextSizeStep
                 ) {
-                    onChange(settings.steppingTextSize(1))
+                    onChange(settings.steppingDisplayedTextSize(1))
                 }
 
                 Spacer(minLength: 6)
@@ -289,6 +332,7 @@ struct EditorSettingsPopupView: View {
         title: String,
         detail: String,
         valueText: String,
+        valueMinWidth: CGFloat = 70,
         decreaseAccessibilityID: String,
         increaseAccessibilityID: String,
         isDecreaseEnabled: Bool,
@@ -310,7 +354,7 @@ struct EditorSettingsPopupView: View {
                 Text(valueText)
                     .font(.system(size: 14, weight: .bold, design: .monospaced))
                     .foregroundStyle(editorInterfaceSettings.palette.primaryText)
-                    .frame(minWidth: 70, minHeight: 34)
+                    .frame(minWidth: valueMinWidth, minHeight: 34)
                     .background(editorInterfaceSettings.palette.badgeBackground)
                     .overlay(RoundedRectangle(cornerRadius: 0).stroke(editorInterfaceSettings.palette.border, lineWidth: 1))
 
@@ -330,7 +374,93 @@ struct EditorSettingsPopupView: View {
         .overlay(RoundedRectangle(cornerRadius: 0).stroke(editorInterfaceSettings.palette.border, lineWidth: 1))
     }
 
-    private var footer: some View { EmptyView() }
+    private func waveformCompactStepper(
+        title: String,
+        detail: String,
+        valueText: String,
+        decreaseAccessibilityID: String,
+        increaseAccessibilityID: String,
+        isDecreaseEnabled: Bool,
+        isIncreaseEnabled: Bool,
+        onDecrease: @escaping () -> Void,
+        onIncrease: @escaping () -> Void
+    ) -> some View {
+        VStack(alignment: .leading, spacing: 9) {
+            settingHeader(title: title, detail: detail)
+
+            HStack(spacing: 8) {
+                sizeStepButton(
+                    title: "-",
+                    accessibilityID: decreaseAccessibilityID,
+                    isEnabled: isDecreaseEnabled,
+                    action: onDecrease
+                )
+
+                Text(valueText)
+                    .font(.system(size: 13, weight: .bold, design: .monospaced))
+                    .foregroundStyle(editorInterfaceSettings.palette.primaryText)
+                    .frame(minWidth: 58, minHeight: 34)
+                    .background(editorInterfaceSettings.palette.badgeBackground)
+                    .overlay(RoundedRectangle(cornerRadius: 0).stroke(editorInterfaceSettings.palette.border, lineWidth: 1))
+
+                sizeStepButton(
+                    title: "+",
+                    accessibilityID: increaseAccessibilityID,
+                    isEnabled: isIncreaseEnabled,
+                    action: onIncrease
+                )
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private var footer: some View {
+        HStack(spacing: 10) {
+            settingsFooterButton(
+                title: uiText(AppUIStrings.settingsDefaultTitle),
+                accessibilityID: "button.settings.default",
+                isProminent: false,
+                action: onLoadUserDefault
+            )
+
+            settingsFooterButton(
+                title: uiText(AppUIStrings.settingsSaveTitle),
+                accessibilityID: "button.settings.save_user_default",
+                isProminent: true
+            ) {
+                onSaveUserDefault(settings.normalized)
+            }
+
+            Spacer(minLength: 0)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private func settingsFooterButton(
+        title: String,
+        accessibilityID: String,
+        isProminent: Bool,
+        action: @escaping () -> Void
+    ) -> some View {
+        Button(action: action) {
+            Text(title)
+                .font(.system(size: 13, weight: .bold))
+                .foregroundStyle(editorInterfaceSettings.palette.primaryText)
+                .frame(height: 34)
+                .padding(.horizontal, 14)
+                .background(
+                    isProminent
+                        ? editorInterfaceSettings.palette.badgeBackground
+                        : editorInterfaceSettings.palette.subtleControlFill
+                )
+                .overlay(
+                    RoundedRectangle(cornerRadius: 0)
+                        .stroke(editorInterfaceSettings.palette.border, lineWidth: 1)
+                )
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier(accessibilityID)
+    }
 
     private var adPrivacyOptionsRow: some View {
         VStack(alignment: .leading, spacing: 9) {
@@ -367,10 +497,25 @@ struct EditorSettingsPopupView: View {
     }
 
     private var textSizeDisplayValue: String {
-        if settings.textSizeStep == 0 {
+        let displayStep = settings.displayedTextSizeStep
+        if displayStep == 0 {
             return "0"
         }
-        return settings.textSizeStep > 0 ? "+\(settings.textSizeStep)" : "\(settings.textSizeStep)"
+        return displayStep > 0 ? "+\(displayStep)" : "\(displayStep)"
+    }
+
+    private var trackpadHorizontalSensitivityDisplayValue: String {
+        let step = settings.trackpadHorizontalSensitivityStep
+        let stepText = abs(step) < 0.0001
+            ? "0.0"
+            : String(format: "%+.1f", step)
+        return "\(stepText) / \(String(format: "%.2fx", Double(settings.trackpadHorizontalSensitivityMultiplier)))"
+    }
+
+    private var microphoneGainDisplayValue: String {
+        let gain = settings.voiceInputMicrophoneGainDecibels
+        guard abs(gain) >= 0.0001 else { return "0 dB" }
+        return "\(String(format: "%+.0f", gain)) dB"
     }
 
     private var waveformFloorRow: some View {
@@ -403,6 +548,43 @@ struct EditorSettingsPopupView: View {
         } onIncrease: {
             onChange(settings.steppingWaveformHeightScale(0.1))
         }
+    }
+
+    private var waveformControlsRow: some View {
+        HStack(alignment: .top, spacing: 14) {
+            waveformCompactStepper(
+                title: uiText(AppUIStrings.settingsWaveformFloorTitle),
+                detail: uiText(AppUIStrings.settingsWaveformFloorDetail),
+                valueText: "\(settings.waveformFloorPercent)%",
+                decreaseAccessibilityID: "button.settings.waveform_floor.decrease",
+                increaseAccessibilityID: "button.settings.waveform_floor.increase",
+                isDecreaseEnabled: settings.waveformFloor > EditorInterfaceSettings.minimumWaveformFloor,
+                isIncreaseEnabled: settings.waveformFloor < EditorInterfaceSettings.maximumWaveformFloor
+            ) {
+                onChange(settings.steppingWaveformFloor(-0.05))
+            } onIncrease: {
+                onChange(settings.steppingWaveformFloor(0.05))
+            }
+
+            waveformCompactStepper(
+                title: uiText(AppUIStrings.settingsWaveformHeightTitle),
+                detail: uiText(AppUIStrings.settingsWaveformHeightDetail),
+                valueText: "\(settings.waveformHeightPercent)%",
+                decreaseAccessibilityID: "button.settings.waveform_height.decrease",
+                increaseAccessibilityID: "button.settings.waveform_height.increase",
+                isDecreaseEnabled: settings.waveformHeightScale > EditorInterfaceSettings.minimumWaveformHeightScale,
+                isIncreaseEnabled: settings.waveformHeightScale < EditorInterfaceSettings.maximumWaveformHeightScale
+            ) {
+                onChange(settings.steppingWaveformHeightScale(-0.1))
+            } onIncrease: {
+                onChange(settings.steppingWaveformHeightScale(0.1))
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(12)
+        .background(editorInterfaceSettings.palette.panelBackgroundAlt)
+        .overlay(RoundedRectangle(cornerRadius: 0).stroke(editorInterfaceSettings.palette.border, lineWidth: 1))
+        .accessibilityIdentifier("row.settings.waveform_floor_height")
     }
 
     private var recordingQualityRow: some View {
@@ -523,6 +705,30 @@ struct EditorSettingsPopupView: View {
         .overlay(RoundedRectangle(cornerRadius: 0).stroke(editorInterfaceSettings.palette.border, lineWidth: 1))
     }
 
+    private var voiceInputMicrophoneGainRow: some View {
+        steppedValueRow(
+            title: uiText(AppUIStrings.settingsVoiceInputMicrophoneGainTitle),
+            detail: uiText(AppUIStrings.settingsVoiceInputMicrophoneGainDetail),
+            valueText: microphoneGainDisplayValue,
+            decreaseAccessibilityID: "button.settings.voice_input_microphone_gain.decrease",
+            increaseAccessibilityID: "button.settings.voice_input_microphone_gain.increase",
+            isDecreaseEnabled: settings.voiceInputMicrophoneGainDecibels > EditorInterfaceSettings.minimumVoiceInputMicrophoneGainDecibels,
+            isIncreaseEnabled: settings.voiceInputMicrophoneGainDecibels < EditorInterfaceSettings.maximumVoiceInputMicrophoneGainDecibels
+        ) {
+            onChange(
+                settings.steppingVoiceInputMicrophoneGain(
+                    -EditorInterfaceSettings.voiceInputMicrophoneGainStepDecibels
+                )
+            )
+        } onIncrease: {
+            onChange(
+                settings.steppingVoiceInputMicrophoneGain(
+                    EditorInterfaceSettings.voiceInputMicrophoneGainStepDecibels
+                )
+            )
+        }
+    }
+
     private var videoExportFormatRow: some View {
         VStack(alignment: .leading, spacing: 9) {
             settingHeader(
@@ -584,9 +790,7 @@ struct EditorSettingsPopupView: View {
 
                         Spacer(minLength: 6)
 
-                        Image(systemName: "crown.fill")
-                            .font(.system(size: 12, weight: .bold))
-                            .foregroundStyle(Color(red: 0.88, green: 0.72, blue: 0.18))
+                        PremiumCrownBadgeView(compact: true)
 
                         Text(
                             settings.subtitleSaveFormat == .speakerColorTags
@@ -745,69 +949,12 @@ struct EditorSettingsPopupView: View {
     }
 
     private var voiceInputLocaleOptions: [VoiceInputLocaleOption] {
-        #if canImport(Speech)
-        let supportedLocales = SFSpeechRecognizer.supportedLocales()
-            .sorted {
-                let left = $0.localizedString(forIdentifier: $0.identifier) ?? $0.identifier
-                let right = $1.localizedString(forIdentifier: $1.identifier) ?? $1.identifier
-                return left.localizedCompare(right) == .orderedAscending
-            }
-        #else
-        let supportedLocales = [Self.preferredDeviceLocale]
-        #endif
-
-        let deviceLocale = Self.bestDeviceLocale(
-            from: supportedLocales,
-            preferredLocale: Self.preferredDeviceLocale
-        )
-        var seenLocaleIDs = Set<String>()
-        var options = [voiceInputLocaleOption(for: deviceLocale, isDeviceLanguage: true)]
-        seenLocaleIDs.insert(deviceLocale.identifier)
-
-        options.append(
-            VoiceInputLocaleOption(id: "", label: uiText(AppUIStrings.settingsVoiceInputLanguageAutomaticTitle))
-        )
-
-        options += supportedLocales.compactMap { locale in
-            guard !seenLocaleIDs.contains(locale.identifier) else { return nil }
-            seenLocaleIDs.insert(locale.identifier)
-            return voiceInputLocaleOption(for: locale, isDeviceLanguage: false)
-        }
-        return options
-    }
-
-    private static var preferredDeviceLocale: Locale {
-        Locale(identifier: Locale.preferredLanguages.first ?? Locale.current.identifier)
-    }
-
-    private static func bestDeviceLocale(
-        from supportedLocales: [Locale],
-        preferredLocale: Locale
-    ) -> Locale {
-        if let exactMatch = supportedLocales.first(where: { $0.identifier == preferredLocale.identifier }) {
-            return exactMatch
-        }
-
-        let preferredLanguageCode = languageCode(for: preferredLocale)
-        if let languageMatch = supportedLocales.first(where: { languageCode(for: $0) == preferredLanguageCode }) {
-            return languageMatch
-        }
-
-        return preferredLocale
-    }
-
-    private func voiceInputLocaleOption(
-        for locale: Locale,
-        isDeviceLanguage: Bool
-    ) -> VoiceInputLocaleOption {
-        let label = locale.localizedString(forIdentifier: locale.identifier) ?? locale.identifier
-        if isDeviceLanguage {
-            return VoiceInputLocaleOption(
-                id: locale.identifier,
-                label: "\(uiText(AppUIStrings.settingsVoiceInputLanguageDevicePrefix)): \(label)"
+        [
+            VoiceInputLocaleOption(
+                id: "",
+                label: uiText(AppUIStrings.settingsVoiceInputLanguageAutomaticTitle)
             )
-        }
-        return VoiceInputLocaleOption(id: locale.identifier, label: label)
+        ] + VoiceInputLocaleCatalog.majorOptions
     }
 
     private func uiText(_ source: String) -> String {
@@ -919,13 +1066,4 @@ struct EditorSettingsPopupView: View {
             .replacingOccurrences(of: "-", with: "_")
     }
 
-    private static func languageCode(for locale: Locale) -> String {
-        locale.language.languageCode?.identifier.lowercased()
-            ?? locale.identifier
-                .replacingOccurrences(of: "_", with: "-")
-                .split(separator: "-")
-                .first
-                .map { String($0).lowercased() }
-            ?? locale.identifier.lowercased()
-    }
 }

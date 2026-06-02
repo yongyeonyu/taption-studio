@@ -3,6 +3,7 @@ import SwiftUI
 struct TimelineSubtitleSegmentTextContentView: View {
     let text: String
     let hasUnsavedTextChange: Bool
+    let hasRecognizedVoiceInputText: Bool
     let edgeInset: CGFloat
 
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
@@ -28,9 +29,9 @@ struct TimelineSubtitleSegmentTextContentView: View {
 
     private var timelineTextColor: Color {
         hasUnsavedTextChange
-            ? (editorInterfaceSettings.whiteModeEnabled
-                ? editorInterfaceSettings.palette.accentWarning
-                : Color(red: 1.0, green: 0.93, blue: 0.0))
+            ? (hasRecognizedVoiceInputText
+                ? editorInterfaceSettings.palette.recognizedVoiceInputTextAccent
+                : editorInterfaceSettings.palette.accentWarning)
             : editorInterfaceSettings.palette.primaryText
     }
 }
@@ -60,6 +61,7 @@ struct TimelineSubtitleSegmentStaticTileView: View {
         TimelineSubtitleSegmentTextContentView(
             text: text,
             hasUnsavedTextChange: hasUnsavedTextChange,
+            hasRecognizedVoiceInputText: false,
             edgeInset: edgeInset
         )
         .background(style.fill)

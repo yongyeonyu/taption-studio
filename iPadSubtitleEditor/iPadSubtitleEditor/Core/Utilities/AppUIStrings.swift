@@ -18,22 +18,29 @@ enum AppUIStrings {
     static let voiceMenuTitle = "Voice"
     static let restartMenuTitle = "Restart"
     static let saveMenuTitle = "Save"
+    static let fcpxmlExportMenuTitle = "FCPXML"
     static let styleMenuTitle = "caption"
     static let settingsPanelTitle = "Settings"
     static let settingsInvertTrackpadDirectionTitle = "Invert Trackpad Direction"
     static let settingsInvertTrackpadDirectionDetail = "Invert one-finger trackpad direction for subtitle scrolling."
+    static let settingsTrackpadHorizontalSensitivityTitle = "Trackpad Horizontal Sensitivity"
+    static let settingsTrackpadHorizontalSensitivityDetail = "Adjust one-finger horizontal timeline movement. 0 is 1.00x; negative values are slower and positive values are faster."
     static let settingsTrackpadToolColumnSideTitle = "Trackpad Widget Side"
     static let settingsTrackpadToolColumnSideDetail = "Place the zoom widget and special button column on the left or right side of the touch widget."
     static let settingsTrackpadToolColumnSideLeftTitle = "Left"
     static let settingsTrackpadToolColumnSideRightTitle = "Right"
-    static let settingsWhiteModeTitle = "White Mode"
-    static let settingsWhiteModeDetail = "Switch the app chrome to a lighter reading palette while keeping subtitle style settings."
+    static let settingsPlaybackWidgetPositionTitle = "Playback Widget Position"
+    static let settingsPlaybackWidgetPositionDetail = "Place the playback controls at the top or bottom of the touch widget."
+    static let settingsPlaybackWidgetPositionBottomTitle = "Bottom of Touchpad"
+    static let settingsPlaybackWidgetPositionTopTitle = "Top of Touchpad"
     static let settingsTextSizeTitle = "Editing Screen Text Size"
     static let settingsTextSizeDetail = "Change subtitle editor row text and timeline subtitle segment text together in one-step increments."
     static let settingsRecordingQualityTitle = "Voice Recording Quality"
     static let settingsRecordingQualityDetail = "Choose microphone audio quality for Script, Voice Input, and Live VAD recordings. This does not change video quality."
     static let settingsRecordingFormatTitle = "Voice Recording Format"
     static let settingsRecordingFormatDetail = "Choose the microphone audio file format: M4A by default, or WAV for uncompressed audio."
+    static let settingsVoiceInputMicrophoneGainTitle = "Microphone Gain"
+    static let settingsVoiceInputMicrophoneGainDetail = "Adjust Voice Input microphone level before speech recognition. Keep it near 0 dB unless speech is too quiet or clipping."
     static let settingsVideoExportFormatTitle = "Video Export Format"
     static let settingsVideoExportFormatDetail = "Choose the saved video file format for Subtitle Video export and Video with Subtitles export."
     static let settingsVideoExportFormatMP4Title = "MP4"
@@ -53,7 +60,7 @@ enum AppUIStrings {
     static let settingsDiamondHandlePositionBelowTitle = "Below"
     static let settingsDiamondHandlePositionBothTitle = "Both"
     static let settingsVoiceInputLanguageTitle = "Speech Recognition Language"
-    static let settingsVoiceInputLanguageDetail = "Choose the language used by speech recognition for Voice Input, Script, and Live VAD. Automatic uses the system default."
+    static let settingsVoiceInputLanguageDetail = "Choose a major language for speech recognition in Voice Input, Script, and Live VAD. Automatic uses the system default."
     static let settingsVoiceInputLanguageDevicePrefix = "Device Language"
     static let settingsVoiceInputLanguageAutomaticTitle = "Automatic"
     static let settingsSubtitleSaveFormatTitle = "Subtitle Save Format"
@@ -75,7 +82,9 @@ enum AppUIStrings {
     static let settingsAdPrivacyOptionsTitle = "Ad Privacy"
     static let settingsAdPrivacyOptionsDetail = "Open the Google ad privacy options form when the consent flow requires it."
     static let settingsAdPrivacyOptionsActionTitle = "Open Privacy Options"
-    static let settingsFooterNote = "Text Size starts at 0 and stays within plus or minus 20 percent."
+    static let settingsFooterNote = "Text Size starts at 0 and can be adjusted from -5 to +5."
+    static let settingsDefaultTitle = "Default"
+    static let settingsSaveTitle = "Save"
     static let clearCacheMenuTitle = "Clear Cache"
     static let autoMenuTitle = "Auto"
     static let helpMenuTitle = "Help Guide"
@@ -180,7 +189,7 @@ enum AppUIStrings {
     static let silenceSegmentDeletedMessage = "Silence segment deleted."
     static let silenceSegmentSplitMessage = "Silence segment split."
     static let silenceSegmentAddedMessage = "Silence converted to subtitle."
-    static let subtitleImportRepairTitle = "Fix Subtitle Errors"
+    static let subtitleImportRepairTitle = "Subtitle Errors Fixed"
     static let subtitleImportRepairOKTitle = "OK"
     static let subtitleImportRepairAppliedMessage = "Subtitle errors fixed."
     static let subtitleAutosaveRecoveryTitle = "Restore Autosave Backup"
@@ -276,7 +285,7 @@ enum AppUIStrings {
     static let voiceInputLiveVADCancelledMessage = "Voice capture cancelled."
     static let voiceInputLiveVADUnavailableMessage = "Voice capture unavailable."
     static let voiceInputSpeechPanelTitle = "Voice Input"
-    static let voiceInputSpeechReadyDetail = "Use the special record button, speak for the selected segment, then stop and tap OK to apply the text."
+    static let voiceInputSpeechReadyDetail = "Tap Start Listening, speak for the selected segment, then stop and tap OK to apply the text."
     static let voiceInputSpeechRequestingPermissionsDetail = "Requesting Speech and Microphone permission."
     static let voiceInputSpeechListeningDetail = "Recording speech for the selected segment."
     static let voiceInputSpeechFinalizingDetail = "Finalizing the spoken text for this segment."
@@ -284,8 +293,9 @@ enum AppUIStrings {
     static let voiceInputSpeechSegmentTitle = "Segment"
     static let voiceInputSpeechDurationTitle = "Duration"
     static let voiceInputSpeechTranscriptTitle = "Transcript"
+    static let voiceInputSpeechCurrentSubtitleTitle = "Current Subtitle"
     static let voiceInputSpeechSourceTitle = "Source"
-    static let voiceInputSpeechTranscriptPlaceholder = "Speak after tapping the special Record button."
+    static let voiceInputSpeechTranscriptPlaceholder = "Speak after tapping Start Listening."
     static let voiceInputSpeechStartListeningTitle = "Start Listening"
     static let voiceInputSpeechStopTitle = "Stop"
     static let voiceInputSpeechOKTitle = "OK"
@@ -311,9 +321,9 @@ enum AppUIStrings {
     static let subtitleStyleSpeakerAvatarMoreTitle = "More Avatars"
     static let subtitleStyleSpeakerAvatarImportTitle = "Import Image"
     static let subtitleStyleSpeakerAvatarCropTitle = "Shape"
-    static let subtitleStyleSpeakerAvatarBorderTitle = "Border"
+    static let subtitleStyleSpeakerAvatarBorderTitle = "Background"
     static let subtitleStyleSpeakerAvatarBorderOnTitle = "On"
-    static let subtitleStyleSpeakerAvatarBorderOffTitle = "Off"
+    static let subtitleStyleSpeakerAvatarBorderOffTitle = "No Background"
     static let subtitleStyleSpeakerAvatarCircleTitle = "Circle"
     static let subtitleStyleSpeakerAvatarOriginalTitle = "Original"
     static let subtitleStyleSpeakerAvatarLibraryTitle = "More Avatars"
@@ -330,10 +340,13 @@ enum AppUIStrings {
     static let subtitleStyleSpeakerAvatarUnfavoriteTitle = "Unfavorite"
     static let subtitleStyleSpeakerColorMappingTitle = "SRT Color Mapping"
     static let subtitleStyleSpeakerColorMappingDetail = "Import and save speaker-tagged SRT by matching these speaker colors."
-    static let subtitleStyleSpeakerColorMappingImportTitle = "Import / Save"
     static let subtitleStyleFontTitle = "Font"
+    static let subtitleStyleFontAddTitle = "Add"
     static let subtitleStyleFontSizeTitle = "Text Size"
     static let subtitleStyleAlignmentTitle = "Alignment"
+    static let subtitleStyleIconAlignmentTitle = "Icon Alignment"
+    static let subtitleStyleIconAlignmentOffTitle = "Off"
+    static let subtitleStyleIconAlignmentLongestLineTitle = "Longest Line"
     static let subtitleStyleLineSpacingTitle = "Line Spacing"
     static let subtitleStyleVerticalPositionTitle = "Text Height"
     static let subtitleStyleBoldTitle = "Bold"
@@ -350,17 +363,21 @@ enum AppUIStrings {
     static let subtitleStyleBackgroundRadiusTitle = "Background Radius"
     static let subtitleStyleBackgroundMarginTitle = "Background Margin"
     static let subtitleStyleBackgroundWidthModeTitle = "Width Mode"
-    static let subtitleStyleBackgroundWidthModeManualTitle = "Manual"
-    static let subtitleStyleBackgroundWidthModeFitTitle = "Fit"
+    static let subtitleStyleBackgroundWidthModeManualTitle = "Fit"
+    static let subtitleStyleBackgroundWidthModeFitTitle = "Manual"
     static let subtitleStyleBackgroundWidthTitle = "Background Width"
     static let subtitleStyleBackgroundWidthAutoTitle = "0"
-    static let subtitleStyleBackgroundFitTitle = "Fit Width"
+    static let subtitleStyleBackgroundFitTitle = "Manual Width"
     static let subtitleStyleBackgroundFit50Title = "Fit 50"
     static let subtitleStyleBackgroundFit60Title = "Fit 60"
     static let subtitleStyleResetTitle = "Default"
+    static let subtitleStyleSaveTitle = "Save"
     static let subtitleStyleApplyTitle = "Apply"
     static let subtitleStyleCancelTitle = "Cancel"
     static let subtitleStyleAppliedMessage = "Subtitle style applied."
+    static let subtitleStyleSavedMessage = "Subtitle style saved."
+    static let subtitleStyleFontImportSuccessTemplate = "Font added: {font}"
+    static let subtitleStyleFontImportFailedTemplate = "Font import failed: {reason}"
     static let subtitleVideoExportTitle = "Subtitle Video"
     static let subtitleVideoExportModeTitle = "Width Mode"
     static let subtitleVideoExportMatchLoadedVideoTitle = "Match Loaded Video"
@@ -390,6 +407,15 @@ enum AppUIStrings {
     static let subtitleVideoExportNoSubtitleMessage = "Add at least one subtitle before exporting subtitle video."
     static let videoWithSubtitlesExportUnavailableMessage = "Video with subtitles export unavailable."
     static let videoWithSubtitlesExportNoVideoMessage = "Load a video before exporting video with subtitles."
+    static let fcpxmlExportIncludeVideoMenuTitle = "Include Video"
+    static let fcpxmlExportExcludeVideoMenuTitle = "Exclude Video"
+    static let fcpxmlExportSRTSaveMessage = "Saving Final Cut Pro SRT sidecar automatically."
+    static let fcpxmlExportPreparingMessage = "Preparing Final Cut Pro project."
+    static let fcpxmlExportPremiumRequiredMessage = "Premium is required for FCPXML export."
+    static let fcpxmlExportNoVideoMessage = "Open a Files video before exporting FCPXML."
+    static let fcpxmlExportPhotosUnsupportedMessage = "FCPXML export needs a Files video so Final Cut Pro can access the media path."
+    static let fcpxmlExportNoSubtitleMessage = "Add at least one subtitle before exporting FCPXML."
+    static let fcpxmlExportCancelledMessage = "FCPXML export cancelled."
     static func videoWithSubtitlesExportReadyMessage(_ filename: String) -> String {
         "Video with subtitles ready: \(filename)"
     }
@@ -402,7 +428,22 @@ enum AppUIStrings {
     static func videoWithSubtitlesExportFailed(_ reason: String) -> String {
         "Video with subtitles export failed: \(reason)"
     }
+    static func fcpxmlExportReadyMessage(_ filename: String) -> String {
+        "Final Cut Pro files ready: \(filename). Keep exported files together."
+    }
+    static func fcpxmlExportCompletedMessage(_ filename: String) -> String {
+        "Final Cut Pro files exported: \(filename)"
+    }
+    static func fcpxmlExportFailed(_ reason: String) -> String {
+        "FCPXML export failed: \(reason)"
+    }
     static let settingsAppliedMessage = "Settings updated."
+    static let settingsDefaultLoadedMessage = "Settings default loaded."
+    static let settingsSavedMessage = "Settings saved."
+    static let settingsSaveFailedTemplate = "Settings save failed: {reason}"
+    static func settingsSaveFailed(_ reason: String) -> String {
+        settingsSaveFailedTemplate.replacingOccurrences(of: "{reason}", with: reason)
+    }
     static let subtitleUndoUnavailableMessage = "No subtitle edit to undo."
     static let subtitleUndoAppliedMessage = "Subtitle edit undone."
     static let subtitleRedoUnavailableMessage = "No subtitle edit to redo."
@@ -429,6 +470,10 @@ enum AppUIStrings {
     static let premiumFeatureSubtitleVideoExportDetail = "UHD subtitle video export is available in Premium."
     static let premiumFeatureVideoWithSubtitlesExportTitle = "Video with Subtitles Export"
     static let premiumFeatureVideoWithSubtitlesExportDetail = "Exporting the loaded video with burned-in subtitles is available in Premium."
+    static let premiumFeatureFCPXMLExportTitle = "Final Cut Pro Project Export"
+    static let premiumFeatureFCPXMLExportDetail = "Exporting an FCPXML project with the loaded video and subtitle captions is available in Premium."
+    static let premiumFeatureCustomFontImportTitle = "Custom Font Import"
+    static let premiumFeatureCustomFontImportDetail = "Importing custom .ttf and .otf subtitle fonts is available in Premium."
     static let premiumFeatureProcessingPurchaseTitle = "Processing purchase..."
     static let premiumFeatureRestoringTitle = "Restoring Premium..."
     static let homeBannerAdTitle = "Ad"
@@ -444,6 +489,16 @@ enum AppUIStrings {
     static let exportAdGateCurrentFileTitle = "Current file"
     static let exportAdGateSaveAsFileTitle = "Save As file"
     static let exportAdGateCurrentFileFallback = "New file"
+    static let subtitleVideoExportAdGateTitle = "Export ad"
+    static let subtitleVideoExportAdGateDetail = "Watch a 30-second ad before exporting the subtitle video."
+    static let subtitleVideoExportAdGateContinueTitle = "Continue Export"
+    static let subtitleVideoExportAdGateCancelTitle = "Cancel"
+    static let subtitleVideoExportAdGateFormatTitle = "Ad format"
+    static let subtitleVideoExportAdGateDurationTitle = "Required watch"
+    static let subtitleVideoExportAdGateOutputTitle = "Output"
+    static let subtitleVideoExportAdGateReadyMessage = "Export ad ready."
+    static let subtitleVideoExportAdGateCompletedMessage = "Export ad completed."
+    static let subtitleVideoExportAdGateUnavailableMessage = "Export ad unavailable."
     static let subtitleSpeakerSavePromptTitle = "Save Speaker Colors?"
     static let subtitleSpeakerSavePromptDetail = "This subtitle set includes speaker assignments. Save speaker color tags into the SRT or keep a plain SRT?"
     static let subtitleSpeakerSavePromptRecommendedTitle = "Recommended"
@@ -659,10 +714,11 @@ enum AppUIStrings {
         "Project final.srt save failed: \(reason)"
     }
 
-    static let subtitleImportRepairDetailTemplate = "{count} subtitle timing errors were found while loading. Fix them now?"
+    static let subtitleImportRepairDetailTemplate = "{count} subtitle timing errors were found and fixed automatically."
     static let subtitleAutosaveRecoveryDetailTemplate = "Unsaved subtitle backup found for {sourceDisplayName}, saved at {savedAt}. Restore it now?"
     static let subtitleStyleSpeakerAvatarImportFailedTemplate = "Avatar import failed: {reason}"
     static let subtitleStyleSpeakerAvatarSaveFailedTemplate = "Avatar library save failed: {reason}"
+    static let subtitleStyleSaveFailedTemplate = "Subtitle style save failed: {reason}"
 
     static func openRecentProjectAccessibility(_ name: String) -> String {
         "Open recent project: \(name)"
@@ -704,6 +760,7 @@ enum AppUIStrings {
         openFilesMenuTitle,
         openVideoMenuTitle,
         saveMenuTitle,
+        fcpxmlExportMenuTitle,
         voiceMenuTitle,
         styleMenuTitle,
         settingsMenuTitle,
@@ -712,18 +769,24 @@ enum AppUIStrings {
         settingsPanelTitle,
         settingsInvertTrackpadDirectionTitle,
         settingsInvertTrackpadDirectionDetail,
+        settingsTrackpadHorizontalSensitivityTitle,
+        settingsTrackpadHorizontalSensitivityDetail,
         settingsTrackpadToolColumnSideTitle,
         settingsTrackpadToolColumnSideDetail,
         settingsTrackpadToolColumnSideLeftTitle,
         settingsTrackpadToolColumnSideRightTitle,
-        settingsWhiteModeTitle,
-        settingsWhiteModeDetail,
+        settingsPlaybackWidgetPositionTitle,
+        settingsPlaybackWidgetPositionDetail,
+        settingsPlaybackWidgetPositionBottomTitle,
+        settingsPlaybackWidgetPositionTopTitle,
         settingsTextSizeTitle,
         settingsTextSizeDetail,
         settingsRecordingQualityTitle,
         settingsRecordingQualityDetail,
         settingsRecordingFormatTitle,
         settingsRecordingFormatDetail,
+        settingsVoiceInputMicrophoneGainTitle,
+        settingsVoiceInputMicrophoneGainDetail,
         settingsVideoExportFormatTitle,
         settingsVideoExportFormatDetail,
         settingsVideoExportFormatMP4Title,
@@ -765,7 +828,9 @@ enum AppUIStrings {
         settingsAdPrivacyOptionsTitle,
         settingsAdPrivacyOptionsDetail,
         settingsAdPrivacyOptionsActionTitle,
-        settingsFooterNote
+        settingsFooterNote,
+        settingsDefaultTitle,
+        settingsSaveTitle
     ]
 
     static let savePopupTranslationSourceStrings: [String] = [
@@ -779,6 +844,16 @@ enum AppUIStrings {
         exportAdGateCurrentFileTitle,
         exportAdGateSaveAsFileTitle,
         exportAdGateCurrentFileFallback,
+        subtitleVideoExportAdGateTitle,
+        subtitleVideoExportAdGateDetail,
+        subtitleVideoExportAdGateContinueTitle,
+        subtitleVideoExportAdGateCancelTitle,
+        subtitleVideoExportAdGateFormatTitle,
+        subtitleVideoExportAdGateDurationTitle,
+        subtitleVideoExportAdGateOutputTitle,
+        subtitleVideoExportAdGateReadyMessage,
+        subtitleVideoExportAdGateCompletedMessage,
+        subtitleVideoExportAdGateUnavailableMessage,
         subtitleSpeakerSavePromptTitle,
         subtitleSpeakerSavePromptDetail,
         subtitleSpeakerSavePromptRecommendedTitle,
@@ -843,6 +918,7 @@ enum AppUIStrings {
         voiceInputSpeechSegmentTitle,
         voiceInputSpeechDurationTitle,
         voiceInputSpeechTranscriptTitle,
+        voiceInputSpeechCurrentSubtitleTitle,
         voiceInputSpeechTranscriptPlaceholder,
         voiceInputSpeechStopTitle,
         voiceInputSpeechOKTitle,
@@ -947,13 +1023,16 @@ enum AppUIStrings {
         subtitleStyleSpeakerAvatarUnfavoriteTitle,
         subtitleStyleSpeakerColorMappingTitle,
         subtitleStyleSpeakerColorMappingDetail,
-        subtitleStyleSpeakerColorMappingImportTitle,
         subtitleStyleSpeakerPrefixPlaceholder(1),
         subtitleStyleSpeakerPrefixPlaceholder(2),
         subtitleStyleSpeakerPrefixPlaceholder(3),
         subtitleStyleFontTitle,
+        subtitleStyleFontAddTitle,
         subtitleStyleFontSizeTitle,
         subtitleStyleAlignmentTitle,
+        subtitleStyleIconAlignmentTitle,
+        subtitleStyleIconAlignmentOffTitle,
+        subtitleStyleIconAlignmentLongestLineTitle,
         subtitleStyleLineSpacingTitle,
         subtitleStyleVerticalPositionTitle,
         subtitleStyleBoldTitle,
@@ -978,9 +1057,11 @@ enum AppUIStrings {
         subtitleStyleBackgroundFit50Title,
         subtitleStyleBackgroundFit60Title,
         subtitleStyleResetTitle,
+        subtitleStyleSaveTitle,
         subtitleStyleApplyTitle,
         subtitleStyleCancelTitle,
         subtitleStyleAppliedMessage,
+        subtitleStyleSavedMessage,
         subtitleVideoExportTitle,
         subtitleVideoExportModeTitle,
         subtitleVideoExportMatchLoadedVideoTitle,
@@ -1010,14 +1091,29 @@ enum AppUIStrings {
         subtitleVideoExportNoSubtitleMessage,
         videoWithSubtitlesExportUnavailableMessage,
         videoWithSubtitlesExportNoVideoMessage,
+        fcpxmlExportIncludeVideoMenuTitle,
+        fcpxmlExportExcludeVideoMenuTitle,
+        fcpxmlExportSRTSaveMessage,
+        fcpxmlExportPreparingMessage,
+        fcpxmlExportPremiumRequiredMessage,
+        fcpxmlExportNoVideoMessage,
+        fcpxmlExportPhotosUnsupportedMessage,
+        fcpxmlExportNoSubtitleMessage,
+        fcpxmlExportCancelledMessage,
         subtitleVideoExportReadyMessage("sample_subtitle.mov"),
         subtitleVideoExportCompletedMessage("sample_subtitle.mov"),
         subtitleVideoExportFailed("disk full"),
         videoWithSubtitlesExportReadyMessage("sample_video.mov"),
         videoWithSubtitlesExportCompletedMessage("sample_video.mov"),
         videoWithSubtitlesExportFailed("disk full"),
+        fcpxmlExportReadyMessage("sample_final_cut.fcpxml"),
+        fcpxmlExportCompletedMessage("sample_final_cut.fcpxml"),
+        fcpxmlExportFailed("disk full"),
+        subtitleStyleFontImportSuccessTemplate,
+        subtitleStyleFontImportFailedTemplate,
         subtitleStyleSpeakerAvatarImportFailedTemplate,
         subtitleStyleSpeakerAvatarSaveFailedTemplate,
+        subtitleStyleSaveFailedTemplate,
         premiumFeatureBadgeTitle,
         premiumFeatureUnlockTitle,
         premiumFeatureRestoreTitle,
@@ -1031,6 +1127,10 @@ enum AppUIStrings {
         premiumFeatureSubtitleVideoExportDetail,
         premiumFeatureVideoWithSubtitlesExportTitle,
         premiumFeatureVideoWithSubtitlesExportDetail,
+        premiumFeatureFCPXMLExportTitle,
+        premiumFeatureFCPXMLExportDetail,
+        premiumFeatureCustomFontImportTitle,
+        premiumFeatureCustomFontImportDetail,
         premiumFeatureProcessingPurchaseTitle,
         premiumFeatureRestoringTitle
     ]
@@ -1057,18 +1157,24 @@ enum AppUIStrings {
         settingsPanelTitle,
         settingsInvertTrackpadDirectionTitle,
         settingsInvertTrackpadDirectionDetail,
+        settingsTrackpadHorizontalSensitivityTitle,
+        settingsTrackpadHorizontalSensitivityDetail,
         settingsTrackpadToolColumnSideTitle,
         settingsTrackpadToolColumnSideDetail,
         settingsTrackpadToolColumnSideLeftTitle,
         settingsTrackpadToolColumnSideRightTitle,
-        settingsWhiteModeTitle,
-        settingsWhiteModeDetail,
+        settingsPlaybackWidgetPositionTitle,
+        settingsPlaybackWidgetPositionDetail,
+        settingsPlaybackWidgetPositionBottomTitle,
+        settingsPlaybackWidgetPositionTopTitle,
         settingsTextSizeTitle,
         settingsTextSizeDetail,
         settingsRecordingQualityTitle,
         settingsRecordingQualityDetail,
         settingsRecordingFormatTitle,
         settingsRecordingFormatDetail,
+        settingsVoiceInputMicrophoneGainTitle,
+        settingsVoiceInputMicrophoneGainDetail,
         settingsVideoExportFormatTitle,
         settingsVideoExportFormatDetail,
         settingsVideoExportFormatMP4Title,
@@ -1111,6 +1217,8 @@ enum AppUIStrings {
         settingsAdPrivacyOptionsDetail,
         settingsAdPrivacyOptionsActionTitle,
         settingsFooterNote,
+        settingsDefaultTitle,
+        settingsSaveTitle,
         personalizationMenuTitle,
         speakerMenuTitle,
         videoMenuTitle,
@@ -1321,6 +1429,7 @@ enum AppUIStrings {
         voiceInputSpeechSegmentTitle,
         voiceInputSpeechDurationTitle,
         voiceInputSpeechTranscriptTitle,
+        voiceInputSpeechCurrentSubtitleTitle,
         voiceInputSpeechSourceTitle,
         voiceInputSpeechTranscriptPlaceholder,
         voiceInputSpeechStartListeningTitle,
@@ -1398,8 +1507,12 @@ enum AppUIStrings {
         subtitleStyleSpeakerAvatarFavoriteTitle,
         subtitleStyleSpeakerAvatarUnfavoriteTitle,
         subtitleStyleFontTitle,
+        subtitleStyleFontAddTitle,
         subtitleStyleFontSizeTitle,
         subtitleStyleAlignmentTitle,
+        subtitleStyleIconAlignmentTitle,
+        subtitleStyleIconAlignmentOffTitle,
+        subtitleStyleIconAlignmentLongestLineTitle,
         subtitleStyleLineSpacingTitle,
         subtitleStyleVerticalPositionTitle,
         subtitleStyleBoldTitle,
@@ -1424,9 +1537,11 @@ enum AppUIStrings {
         subtitleStyleBackgroundFit50Title,
         subtitleStyleBackgroundFit60Title,
         subtitleStyleResetTitle,
+        subtitleStyleSaveTitle,
         subtitleStyleApplyTitle,
         subtitleStyleCancelTitle,
         subtitleStyleAppliedMessage,
+        subtitleStyleSavedMessage,
         subtitleVideoExportTitle,
         subtitleVideoExportModeTitle,
         subtitleVideoExportMatchLoadedVideoTitle,
@@ -1449,10 +1564,25 @@ enum AppUIStrings {
         subtitleVideoExportCancelledMessage,
         subtitleVideoExportUnavailableMessage,
         subtitleVideoExportNoSubtitleMessage,
+        fcpxmlExportIncludeVideoMenuTitle,
+        fcpxmlExportExcludeVideoMenuTitle,
+        fcpxmlExportSRTSaveMessage,
+        fcpxmlExportPreparingMessage,
+        fcpxmlExportPremiumRequiredMessage,
+        fcpxmlExportNoVideoMessage,
+        fcpxmlExportPhotosUnsupportedMessage,
+        fcpxmlExportNoSubtitleMessage,
+        fcpxmlExportCancelledMessage,
         subtitleVideoExportReadyMessage("sample_subtitle.mov"),
         subtitleVideoExportCompletedMessage("sample_subtitle.mov"),
         subtitleVideoExportFailed("disk full"),
+        fcpxmlExportReadyMessage("sample_final_cut.fcpxml"),
+        fcpxmlExportCompletedMessage("sample_final_cut.fcpxml"),
+        fcpxmlExportFailed("disk full"),
         settingsAppliedMessage,
+        settingsDefaultLoadedMessage,
+        settingsSavedMessage,
+        settingsSaveFailed("disk full"),
         subtitleUndoUnavailableMessage,
         subtitleUndoAppliedMessage,
         subtitleRedoUnavailableMessage,
@@ -1477,6 +1607,10 @@ enum AppUIStrings {
         premiumFeatureSpeechDetail,
         premiumFeatureSubtitleVideoExportTitle,
         premiumFeatureSubtitleVideoExportDetail,
+        premiumFeatureFCPXMLExportTitle,
+        premiumFeatureFCPXMLExportDetail,
+        premiumFeatureCustomFontImportTitle,
+        premiumFeatureCustomFontImportDetail,
         homeBannerAdTitle,
         homeBannerAdDetail,
         homeBannerAdUnitTitle,
@@ -1490,6 +1624,16 @@ enum AppUIStrings {
         exportAdGateCurrentFileTitle,
         exportAdGateSaveAsFileTitle,
         exportAdGateCurrentFileFallback,
+        subtitleVideoExportAdGateTitle,
+        subtitleVideoExportAdGateDetail,
+        subtitleVideoExportAdGateContinueTitle,
+        subtitleVideoExportAdGateCancelTitle,
+        subtitleVideoExportAdGateFormatTitle,
+        subtitleVideoExportAdGateDurationTitle,
+        subtitleVideoExportAdGateOutputTitle,
+        subtitleVideoExportAdGateReadyMessage,
+        subtitleVideoExportAdGateCompletedMessage,
+        subtitleVideoExportAdGateUnavailableMessage,
         openRecentProjectAccessibility("sample.aissproj"),
         removeAdsProductUnavailableMessage,
         removeAdsPurchaseActiveMessage,
@@ -1559,6 +1703,27 @@ enum AppUIStrings {
         applyingReplacements(
             ["{reason}": reason],
             to: subtitleStyleSpeakerAvatarSaveFailedTemplate
+        )
+    }
+
+    static func subtitleStyleFontImportSuccess(_ font: String) -> String {
+        applyingReplacements(
+            ["{font}": font],
+            to: subtitleStyleFontImportSuccessTemplate
+        )
+    }
+
+    static func subtitleStyleFontImportFailed(_ reason: String) -> String {
+        applyingReplacements(
+            ["{reason}": reason],
+            to: subtitleStyleFontImportFailedTemplate
+        )
+    }
+
+    static func subtitleStyleSaveFailed(_ reason: String) -> String {
+        applyingReplacements(
+            ["{reason}": reason],
+            to: subtitleStyleSaveFailedTemplate
         )
     }
 

@@ -68,6 +68,92 @@ struct TimelineSubtitleSegmentTouchSelectionPolicyTests {
         )
     }
 
+    @Test func collapsedBlockVisibilityHidesTextBelowReadableWidth() {
+        #expect(
+            !TimelineSubtitleSegmentContentVisibilityPolicy.shouldRenderText(
+                blockDisplayWidth: TimelineSubtitleSegmentContentVisibilityPolicy.collapsedBlockMaximumWidth - 0.1,
+                isTextEditing: false,
+                usesAggressivePhoneSegmentSimplification: false
+            )
+        )
+        #expect(
+            TimelineSubtitleSegmentContentVisibilityPolicy.shouldRenderText(
+                blockDisplayWidth: TimelineSubtitleSegmentContentVisibilityPolicy.collapsedBlockMaximumWidth,
+                isTextEditing: false,
+                usesAggressivePhoneSegmentSimplification: false
+            )
+        )
+    }
+
+    @Test func collapsedBlockVisibilityKeepsTextVisibleWhileEditing() {
+        #expect(
+            TimelineSubtitleSegmentContentVisibilityPolicy.shouldRenderText(
+                blockDisplayWidth: 1,
+                isTextEditing: true,
+                usesAggressivePhoneSegmentSimplification: true
+            )
+        )
+    }
+
+    @Test func collapsedBlockVisibilityPreservesPhoneSimplification() {
+        #expect(
+            !TimelineSubtitleSegmentContentVisibilityPolicy.shouldRenderText(
+                blockDisplayWidth: TimelineSubtitleSegmentContentVisibilityPolicy.collapsedBlockMaximumWidth + 12,
+                isTextEditing: false,
+                usesAggressivePhoneSegmentSimplification: true
+            )
+        )
+    }
+
+    @Test func collapsedSubtitlePopupAppearsWhenTextIsHidden() {
+        #expect(
+            TimelineSubtitleSegmentContentVisibilityPolicy.shouldShowCurrentSubtitlePopup(
+                text: "Hidden line",
+                blockDisplayWidth: TimelineSubtitleSegmentContentVisibilityPolicy.collapsedBlockMaximumWidth - 1,
+                textEdgeInset: 46,
+                timelineFontSize: 15,
+                isTextEditing: false,
+                usesAggressivePhoneSegmentSimplification: false
+            )
+        )
+    }
+
+    @Test func collapsedSubtitlePopupAppearsWhenRenderedTextWouldTruncate() {
+        #expect(
+            TimelineSubtitleSegmentContentVisibilityPolicy.shouldShowCurrentSubtitlePopup(
+                text: "This subtitle is much longer than the visible segment lane",
+                blockDisplayWidth: 180,
+                textEdgeInset: 46,
+                timelineFontSize: 15,
+                isTextEditing: false,
+                usesAggressivePhoneSegmentSimplification: false
+            )
+        )
+    }
+
+    @Test func collapsedSubtitlePopupStaysHiddenForReadableOrEditingText() {
+        #expect(
+            !TimelineSubtitleSegmentContentVisibilityPolicy.shouldShowCurrentSubtitlePopup(
+                text: "Short",
+                blockDisplayWidth: 220,
+                textEdgeInset: 46,
+                timelineFontSize: 15,
+                isTextEditing: false,
+                usesAggressivePhoneSegmentSimplification: false
+            )
+        )
+        #expect(
+            !TimelineSubtitleSegmentContentVisibilityPolicy.shouldShowCurrentSubtitlePopup(
+                text: "Editing text should stay in the field",
+                blockDisplayWidth: 80,
+                textEdgeInset: 46,
+                timelineFontSize: 15,
+                isTextEditing: true,
+                usesAggressivePhoneSegmentSimplification: false
+            )
+        )
+    }
+
     @Test func segmentIDForFrameReturnsContainingSegmentWhenInsideRange() {
         let blocks: [TimelineSubtitleSegmentTouchSelectionPolicy.FrameBlock] = [
             .init(id: firstID, startFrame: 0, endFrame: 60),

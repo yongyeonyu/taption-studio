@@ -3,6 +3,59 @@ import CoreGraphics
 import CoreText
 import CoreVideo
 import Foundation
+import ImageIO
+
+struct SubtitleVideoExportRenderedLine: Equatable, Sendable {
+    let text: String
+    let avatarToken: String?
+    let avatarCropMode: SpeakerAvatarCropMode?
+    let avatarShowsBorder: Bool
+    let speakerColorHex: String?
+}
+
+struct SubtitleVideoExportRenderedCue: Equatable, Sendable {
+    let text: String
+    let avatarToken: String?
+    let avatarCropMode: SpeakerAvatarCropMode?
+    let avatarShowsBorder: Bool
+    let speakerColorHex: String?
+    let lines: [SubtitleVideoExportRenderedLine]
+
+    init(
+        text: String,
+        avatarToken: String?,
+        avatarCropMode: SpeakerAvatarCropMode?,
+        avatarShowsBorder: Bool,
+        speakerColorHex: String?,
+        lines: [SubtitleVideoExportRenderedLine] = []
+    ) {
+        self.text = text
+        self.avatarToken = avatarToken
+        self.avatarCropMode = avatarCropMode
+        self.avatarShowsBorder = avatarShowsBorder
+        self.speakerColorHex = speakerColorHex
+        self.lines = lines
+    }
+
+    nonisolated var renderSignature: String {
+        [
+            text,
+            avatarToken ?? "",
+            avatarCropMode?.rawValue ?? "",
+            avatarShowsBorder ? "border" : "no-border",
+            speakerColorHex ?? "",
+            lines.map {
+                [
+                    $0.text,
+                    $0.avatarToken ?? "",
+                    $0.avatarCropMode?.rawValue ?? "",
+                    $0.avatarShowsBorder ? "border" : "no-border",
+                    $0.speakerColorHex ?? ""
+                ].joined(separator: "~")
+            }.joined(separator: "^")
+        ].joined(separator: "|")
+    }
+}
 
 enum SubtitleVideoExportWidthMode: String, CaseIterable, Sendable {
     case matchLoadedVideo = "match_loaded_video"
@@ -74,11 +127,13 @@ enum SubtitleVideoExportRenderer {
 
     nonisolated static func overlayRenderHeight(
         settings: SubtitleStyleSettings,
-        width: Int
+        width: Int,
+        height: Int? = nil
     ) -> Int {
         SubtitleOverlayPresentationMetrics.overlayRenderHeight(
             settings: settings,
-            containerWidth: CGFloat(width)
+            containerWidth: CGFloat(width),
+            containerHeight: height.map(CGFloat.init)
         )
     }
 
@@ -195,7 +250,7 @@ enum SubtitleVideoExportRenderer {
     private struct Cue {
         let startFrame: Int
         let endFrameExclusive: Int
-        let text: String
+        let renderedCue: SubtitleVideoExportRenderedCue
 
         nonisolated func contains(_ frame: Int) -> Bool {
             frame >= startFrame && frame < endFrameExclusive
@@ -218,8 +273,31 @@ enum SubtitleVideoExportRenderer {
         let backgroundMargin: CGFloat
         let backgroundExtraWidth: CGFloat
         let backgroundFitFraction: CGFloat?
+        let iconAlignmentMode: SubtitleIconAlignmentMode
         let renderWidth: CGFloat
         let renderHeight: CGFloat
+    }
+
+    private struct RenderedLineLayout {
+        let line: SubtitleVideoExportRenderedLine
+        let strokeString: NSAttributedString
+        let shadowString: NSAttributedString?
+        let textSize: CGSize
+        let avatarImage: CGImage?
+        let avatarSize: CGFloat
+        let avatarGap: CGFloat
+
+        var avatarBlockWidth: CGFloat {
+            avatarImage == nil ? 0 : avatarSize + avatarGap
+        }
+
+        var rowWidth: CGFloat {
+            avatarBlockWidth + textSize.width
+        }
+
+        var rowHeight: CGFloat {
+            max(textSize.height, avatarSize)
+        }
     }
 
     private nonisolated static func resolveRenderWidth(
@@ -310,15 +388,15 @@ enum SubtitleVideoExportRenderer {
             }
 
             if activeCueIndex < cues.count, cues[activeCueIndex].contains(frame) {
-                let cueText = cues[activeCueIndex].text
-                if cueText != activeCueSignature {
+                let renderedCue = cues[activeCueIndex].renderedCue
+                if renderedCue.renderSignature != activeCueSignature {
                     activeCueImage = try makeFrameImage(
-                        text: cueText,
+                        cue: renderedCue,
                         width: plan.renderWidth,
                         height: plan.renderHeight,
                         style: renderStyle
                     )
-                    activeCueSignature = cueText
+                    activeCueSignature = renderedCue.renderSignature
                 }
             } else {
                 activeCueSignature = ""
@@ -384,14 +462,14 @@ enum SubtitleVideoExportRenderer {
         subtitles
             .filter { !$0.isGap }
             .compactMap { segment -> Cue? in
-                let text = renderedText(for: segment, settings: settings)
-                guard !text.isEmpty else { return nil }
+                let renderedCue = renderedCue(for: segment, settings: settings)
+                guard !renderedCue.text.isEmpty else { return nil }
                 let startFrame = FrameClockSync.frame(for: segment.start, fps: fps, mode: .floor)
                 let endFrameExclusive = max(startFrame + 1, FrameClockSync.frame(for: segment.end, fps: fps, mode: .ceil))
                 return Cue(
                     startFrame: startFrame,
                     endFrameExclusive: endFrameExclusive,
-                    text: text
+                    renderedCue: renderedCue
                 )
             }
             .sorted {
@@ -403,38 +481,98 @@ enum SubtitleVideoExportRenderer {
     }
 
     nonisolated static func renderedText(for segment: SubtitleSegment, settings: SubtitleStyleSettings) -> String {
+        renderedCue(for: segment, settings: settings).text
+    }
+
+    nonisolated static func renderedCue(
+        for segment: SubtitleSegment,
+        settings: SubtitleStyleSettings
+    ) -> SubtitleVideoExportRenderedCue {
         let normalized = settings.normalized
-        let prefix: String
-        switch SpeakerPresentation.normalizedID(segment.speaker) {
-        case "00":
-            prefix = normalized.speakerS1Prefix
-        case "01":
-            prefix = normalized.speakerS2Prefix
-        case "02":
-            prefix = normalized.speakerS3Prefix
-        default:
-            prefix = ""
-        }
         let baseText = segment.text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !baseText.isEmpty else { return "" }
-        let trimmedPrefix = prefix.trimmingCharacters(in: .whitespacesAndNewlines)
-        return trimmedPrefix.isEmpty ? baseText : "\(trimmedPrefix) \(baseText)"
+        guard !baseText.isEmpty else {
+            return SubtitleVideoExportRenderedCue(
+                text: "",
+                avatarToken: nil,
+                avatarCropMode: nil,
+                avatarShowsBorder: false,
+                speakerColorHex: nil
+            )
+        }
+        let renderedLines = SpeakerDecoratedTextLayout.lines(
+            for: segment,
+            settings: normalized,
+            isPremiumActive: true
+        ).map { line -> SubtitleVideoExportRenderedLine in
+            let trimmedPrefix = line.prefixText?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            let trimmedText = line.text.trimmingCharacters(in: .whitespacesAndNewlines)
+            let text = trimmedPrefix.isEmpty ? trimmedText : "\(trimmedPrefix) \(trimmedText)"
+            let trimmedAvatarToken = line.avatarToken?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            return SubtitleVideoExportRenderedLine(
+                text: text,
+                avatarToken: trimmedAvatarToken.isEmpty ? nil : trimmedAvatarToken,
+                avatarCropMode: trimmedAvatarToken.isEmpty ? nil : line.avatarCropMode,
+                avatarShowsBorder: line.avatarShowsBorder ?? false,
+                speakerColorHex: line.speakerID.flatMap { normalized.speakerColorHex(forSpeakerID: $0) }
+            )
+        }
+        let text = renderedLines.map(\.text).joined(separator: "\n")
+        let firstDecoratedLine = renderedLines.first { $0.avatarToken != nil }
+        return SubtitleVideoExportRenderedCue(
+            text: text,
+            avatarToken: firstDecoratedLine?.avatarToken,
+            avatarCropMode: firstDecoratedLine?.avatarCropMode,
+            avatarShowsBorder: firstDecoratedLine?.avatarShowsBorder ?? false,
+            speakerColorHex: firstDecoratedLine?.speakerColorHex,
+            lines: renderedLines
+        )
     }
 
     nonisolated static func makeOverlayImage(
         text: String,
         width: Int,
         height: Int,
-        settings: SubtitleStyleSettings
+        settings: SubtitleStyleSettings,
+        referenceHeight: CGFloat? = nil
     ) throws -> CGImage {
         let normalized = settings.normalized
         let renderStyle = makeRenderStyle(
             settings: normalized,
             width: width,
-            height: height
+            height: height,
+            referenceHeight: referenceHeight
+        )
+        let cue = SubtitleVideoExportRenderedCue(
+            text: text,
+            avatarToken: nil,
+            avatarCropMode: nil,
+            avatarShowsBorder: false,
+            speakerColorHex: nil
         )
         return try makeFrameImage(
-            text: text,
+            cue: cue,
+            width: width,
+            height: height,
+            style: renderStyle
+        )
+    }
+
+    nonisolated static func makeOverlayImage(
+        cue: SubtitleVideoExportRenderedCue,
+        width: Int,
+        height: Int,
+        settings: SubtitleStyleSettings,
+        referenceHeight: CGFloat? = nil
+    ) throws -> CGImage {
+        let normalized = settings.normalized
+        let renderStyle = makeRenderStyle(
+            settings: normalized,
+            width: width,
+            height: height,
+            referenceHeight: referenceHeight
+        )
+        return try makeFrameImage(
+            cue: cue,
             width: width,
             height: height,
             style: renderStyle
@@ -444,13 +582,16 @@ enum SubtitleVideoExportRenderer {
     private nonisolated static func makeRenderStyle(
         settings: SubtitleStyleSettings,
         width: Int,
-        height: Int
+        height: Int,
+        referenceHeight: CGFloat? = nil
     ) -> RenderStyle {
         let normalized = settings.normalized
         let containerWidth = CGFloat(width)
+        let containerHeight = referenceHeight.flatMap { $0.isFinite && $0 > 0 ? $0 : nil }
         let fontSize = SubtitleOverlayPresentationMetrics.fontSize(
             baseFontSize: normalized.fontSize,
-            containerWidth: containerWidth
+            containerWidth: containerWidth,
+            containerHeight: containerHeight
         )
         let font = makeFont(family: normalized.fontFamily, size: fontSize, isBold: normalized.isBold)
         return RenderStyle(
@@ -458,14 +599,16 @@ enum SubtitleVideoExportRenderer {
             alignment: textAlignment(for: normalized.alignment),
             lineSpacing: SubtitleOverlayPresentationMetrics.lineSpacing(
                 baseLineSpacing: normalized.lineSpacing,
-                containerWidth: containerWidth
+                containerWidth: containerWidth,
+                containerHeight: containerHeight
             ),
             maxTextWidth: CGFloat(width) * 0.92,
             textColor: color(from: normalized.textColorHex, alpha: 1),
             borderColor: color(from: normalized.borderColorHex, alpha: 1),
             borderWidth: SubtitleOverlayPresentationMetrics.borderWidth(
                 baseBorderWidth: normalized.borderWidth,
-                containerWidth: containerWidth
+                containerWidth: containerWidth,
+                containerHeight: containerHeight
             ),
             shadowColor: normalized.isShadowEnabled
                 ? color(from: normalized.shadowColorHex, alpha: 0.78)
@@ -473,11 +616,13 @@ enum SubtitleVideoExportRenderer {
             shadowOffset: CGSize(
                 width: SubtitleOverlayPresentationMetrics.shadowOffset(
                     baseOffset: normalized.shadowOffsetX,
-                    containerWidth: containerWidth
+                    containerWidth: containerWidth,
+                    containerHeight: containerHeight
                 ),
                 height: SubtitleOverlayPresentationMetrics.shadowOffset(
                     baseOffset: normalized.shadowOffsetY,
-                    containerWidth: containerWidth
+                    containerWidth: containerWidth,
+                    containerHeight: containerHeight
                 )
             ),
             verticalOffset: SubtitleOverlayPresentationMetrics.verticalOffset(
@@ -493,28 +638,32 @@ enum SubtitleVideoExportRenderer {
                 : nil,
             backgroundCornerRadius: SubtitleOverlayPresentationMetrics.backgroundCornerRadius(
                 baseCornerRadius: normalized.backgroundCornerRadius,
-                containerWidth: containerWidth
+                containerWidth: containerWidth,
+                containerHeight: containerHeight
             ),
             backgroundMargin: SubtitleOverlayPresentationMetrics.backgroundMargin(
                 baseMargin: normalized.backgroundMargin,
-                containerWidth: containerWidth
+                containerWidth: containerWidth,
+                containerHeight: containerHeight
             ),
             backgroundExtraWidth: normalized.backgroundWidthMode == .manual
                 ? SubtitleOverlayPresentationMetrics.manualBackgroundExtraWidth(
                     baseWidth: normalized.backgroundWidth,
-                    containerWidth: containerWidth
+                    containerWidth: containerWidth,
+                    containerHeight: containerHeight
                 )
                 : 0,
             backgroundFitFraction: normalized.backgroundWidthMode == .fit
                 ? normalized.backgroundFitFraction
                 : nil,
+            iconAlignmentMode: normalized.iconAlignmentMode,
             renderWidth: CGFloat(width),
             renderHeight: CGFloat(height)
         )
     }
 
     private nonisolated static func makeFrameImage(
-        text: String,
+        cue: SubtitleVideoExportRenderedCue,
         width: Int,
         height: Int,
         style: RenderStyle
@@ -554,44 +703,78 @@ enum SubtitleVideoExportRenderer {
             )
         }
 
-        let fillString = NSAttributedString(string: text, attributes: fillAttributes)
+        if !cue.lines.isEmpty {
+            return try makeFrameImage(
+                lines: cue.lines,
+                context: context,
+                style: style,
+                fillAttributes: fillAttributes,
+                strokeAttributes: strokeAttributes,
+                shadowAttributes: shadowAttributes
+            )
+        }
+
+        let fillString = NSAttributedString(string: cue.text, attributes: fillAttributes)
         let fitBackgroundWidth = resolvedFitBackgroundWidth(for: style)
         let marginX = style.backgroundMargin
-        let textMeasurementWidth = style.maxTextWidth
+        let avatarImage = exportAvatarImage(for: cue.avatarToken)
+        let avatarSize = avatarImage == nil
+            ? 0
+            : max(18, min(CTFontGetSize(style.font) * 1.12, style.renderHeight * 0.42))
+        let avatarGap = avatarImage == nil ? 0 : max(6, avatarSize * 0.22)
+        let avatarBlockWidth = avatarImage == nil ? 0 : avatarSize + avatarGap
+        let textMeasurementWidth = max(24, style.maxTextWidth - avatarBlockWidth)
         let textSize = attributedSize(fillString, maxWidth: textMeasurementWidth)
         let textWidth = fitBackgroundWidth == nil
-            ? min(style.maxTextWidth, textSize.width)
-            : min(style.maxTextWidth, textSize.width)
+            ? min(textMeasurementWidth, textSize.width)
+            : min(textMeasurementWidth, textSize.width)
+        let contentWidth = min(style.maxTextWidth, avatarBlockWidth + textWidth)
+        let contentHeight = max(textSize.height, avatarSize)
         let x: CGFloat
         if fitBackgroundWidth != nil {
-            x = (style.renderWidth - textWidth) / 2
+            x = (style.renderWidth - contentWidth) / 2
         } else {
             switch style.alignment {
             case .left:
                 x = SubtitleOverlayPresentationMetrics.textHorizontalMargin(
-                    containerWidth: style.renderWidth
+                    containerWidth: style.renderWidth,
+                    containerHeight: style.renderHeight
                 )
             case .right:
-                x = style.renderWidth - textWidth - SubtitleOverlayPresentationMetrics.textHorizontalMargin(
-                    containerWidth: style.renderWidth
+                x = style.renderWidth - contentWidth - SubtitleOverlayPresentationMetrics.textHorizontalMargin(
+                    containerWidth: style.renderWidth,
+                    containerHeight: style.renderHeight
                 )
             default:
-                x = (style.renderWidth - textWidth) / 2
+                x = (style.renderWidth - contentWidth) / 2
             }
         }
         let resolvedBackgroundMargin = style.backgroundColor == nil ? 0 : style.backgroundMargin
         let y = SubtitleOverlayPresentationMetrics.bottomAlignedTextOriginY(
             renderHeight: style.renderHeight,
-            textHeight: textSize.height,
+            textHeight: contentHeight,
             backgroundMargin: resolvedBackgroundMargin,
             verticalOffset: style.verticalOffset
         )
+        let contentX = max(0, x)
 
         let textRect = CGRect(
-            x: max(0, x),
-            y: y,
+            x: contentX + avatarBlockWidth,
+            y: y + max(0, (contentHeight - textSize.height) / 2),
             width: textWidth,
             height: textSize.height
+        ).integral
+        let avatarRect = CGRect(
+            x: contentX,
+            y: y + max(0, (contentHeight - avatarSize) / 2),
+            width: avatarSize,
+            height: avatarSize
+        ).integral
+        let contentRect = CGRect(
+            x: contentX,
+            y: y,
+            width: contentWidth,
+            height: contentHeight
         ).integral
 
         if let backgroundColor = style.backgroundColor {
@@ -608,13 +791,13 @@ enum SubtitleVideoExportRenderer {
                 ).integral
             } else {
                 let extraInsetX = style.backgroundExtraWidth / 2
-                let backgroundMinX = max(0, textRect.minX - marginX - extraInsetX)
-                let backgroundMaxX = min(style.renderWidth, textRect.maxX + marginX + extraInsetX)
+                let backgroundMinX = max(0, contentRect.minX - marginX - extraInsetX)
+                let backgroundMaxX = min(style.renderWidth, contentRect.maxX + marginX + extraInsetX)
                 backgroundRect = CGRect(
                     x: backgroundMinX,
                     y: max(0, y - marginY),
                     width: max(0, backgroundMaxX - backgroundMinX),
-                    height: min(style.renderHeight - max(0, y - marginY), textRect.height + marginY * 2)
+                    height: min(style.renderHeight - max(0, y - marginY), contentRect.height + marginY * 2)
                 ).integral
             }
             let path = CGPath(
@@ -628,11 +811,22 @@ enum SubtitleVideoExportRenderer {
             context.restoreGState()
         }
 
+        if let avatarImage {
+            drawAvatarImage(
+                avatarImage,
+                in: avatarRect,
+                cropMode: cue.avatarCropMode ?? .circle,
+                showsBorder: cue.avatarShowsBorder,
+                borderColor: color(from: cue.speakerColorHex ?? "#FFFFFF", alpha: 0.82),
+                context: context
+            )
+        }
+
         if let shadowAttributes {
             context.saveGState()
             context.translateBy(x: style.shadowOffset.width, y: style.shadowOffset.height)
             drawAttributedString(
-                NSAttributedString(string: text, attributes: shadowAttributes),
+                NSAttributedString(string: cue.text, attributes: shadowAttributes),
                 in: textRect,
                 context: context
             )
@@ -640,7 +834,7 @@ enum SubtitleVideoExportRenderer {
         }
 
         drawAttributedString(
-            NSAttributedString(string: text, attributes: strokeAttributes),
+            NSAttributedString(string: cue.text, attributes: strokeAttributes),
             in: textRect,
             context: context
         )
@@ -651,6 +845,234 @@ enum SubtitleVideoExportRenderer {
         return image
     }
 
+    private nonisolated static func makeFrameImage(
+        lines: [SubtitleVideoExportRenderedLine],
+        context: CGContext,
+        style: RenderStyle,
+        fillAttributes: [NSAttributedString.Key: Any],
+        strokeAttributes: [NSAttributedString.Key: Any],
+        shadowAttributes: [NSAttributedString.Key: Any]?
+    ) throws -> CGImage {
+        let layouts = lines
+            .filter { !$0.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+            .map { line -> RenderedLineLayout in
+                let avatarImage = exportAvatarImage(for: line.avatarToken)
+                let avatarSize = avatarImage == nil
+                    ? 0
+                    : max(18, min(CTFontGetSize(style.font) * 1.12, style.renderHeight * 0.42))
+                let avatarGap = avatarImage == nil ? 0 : max(6, avatarSize * 0.22)
+                let textMeasurementWidth = max(24, style.maxTextWidth - (avatarSize + avatarGap))
+                let fillString = NSAttributedString(string: line.text, attributes: fillAttributes)
+                let textSize = attributedSize(fillString, maxWidth: textMeasurementWidth)
+                return RenderedLineLayout(
+                    line: line,
+                    strokeString: NSAttributedString(string: line.text, attributes: strokeAttributes),
+                    shadowString: shadowAttributes.map {
+                        NSAttributedString(string: line.text, attributes: $0)
+                    },
+                    textSize: textSize,
+                    avatarImage: avatarImage,
+                    avatarSize: avatarSize,
+                    avatarGap: avatarGap
+                )
+            }
+        guard !layouts.isEmpty else {
+            guard let image = context.makeImage() else {
+                throw SubtitleVideoExportRenderError.pixelBufferCreationFailed
+            }
+            return image
+        }
+
+        let fitBackgroundWidth = resolvedFitBackgroundWidth(for: style)
+        let contentWidth = min(style.maxTextWidth, layouts.map(\.rowWidth).max() ?? 24)
+        let lineSpacing = max(0, style.lineSpacing)
+        let contentHeight = layouts.reduce(CGFloat(0)) { partial, layout in
+            partial + layout.rowHeight
+        } + lineSpacing * CGFloat(max(0, layouts.count - 1))
+        let x = resolvedContentX(contentWidth: contentWidth, fitBackgroundWidth: fitBackgroundWidth, style: style)
+        let resolvedBackgroundMargin = style.backgroundColor == nil ? 0 : style.backgroundMargin
+        let y = SubtitleOverlayPresentationMetrics.bottomAlignedTextOriginY(
+            renderHeight: style.renderHeight,
+            textHeight: contentHeight,
+            backgroundMargin: resolvedBackgroundMargin,
+            verticalOffset: style.verticalOffset
+        )
+        let contentX = max(0, x)
+
+        if let backgroundColor = style.backgroundColor {
+            context.saveGState()
+            context.setFillColor(backgroundColor)
+            let marginY = max(4, style.backgroundMargin / 2)
+            let backgroundRect: CGRect
+            if let fitBackgroundWidth {
+                backgroundRect = CGRect(
+                    x: max(0, (style.renderWidth - fitBackgroundWidth) / 2),
+                    y: max(0, y - marginY),
+                    width: min(style.renderWidth, fitBackgroundWidth),
+                    height: min(style.renderHeight - max(0, y - marginY), contentHeight + marginY * 2)
+                ).integral
+            } else {
+                let extraInsetX = style.backgroundExtraWidth / 2
+                let backgroundMinX = max(0, contentX - style.backgroundMargin - extraInsetX)
+                let backgroundMaxX = min(style.renderWidth, contentX + contentWidth + style.backgroundMargin + extraInsetX)
+                backgroundRect = CGRect(
+                    x: backgroundMinX,
+                    y: max(0, y - marginY),
+                    width: max(0, backgroundMaxX - backgroundMinX),
+                    height: min(style.renderHeight - max(0, y - marginY), contentHeight + marginY * 2)
+                ).integral
+            }
+            let path = CGPath(
+                roundedRect: backgroundRect,
+                cornerWidth: style.backgroundCornerRadius,
+                cornerHeight: style.backgroundCornerRadius,
+                transform: nil
+            )
+            context.addPath(path)
+            context.fillPath()
+            context.restoreGState()
+        }
+
+        var currentY = y
+        for layout in layouts {
+            let rowX: CGFloat
+            if style.iconAlignmentMode == .longestLine, layout.avatarImage != nil {
+                rowX = contentX
+            } else {
+                rowX = contentX + alignedOffset(
+                    containerWidth: contentWidth,
+                    contentWidth: layout.rowWidth,
+                    alignment: style.alignment
+                )
+            }
+            let rowY = currentY
+            let avatarRect = CGRect(
+                x: rowX,
+                y: rowY + max(0, (layout.rowHeight - layout.avatarSize) / 2),
+                width: layout.avatarSize,
+                height: layout.avatarSize
+            ).integral
+            let textRect = CGRect(
+                x: rowX + layout.avatarBlockWidth,
+                y: rowY + max(0, (layout.rowHeight - layout.textSize.height) / 2),
+                width: layout.textSize.width,
+                height: layout.textSize.height
+            ).integral
+
+            if let avatarImage = layout.avatarImage {
+                drawAvatarImage(
+                    avatarImage,
+                    in: avatarRect,
+                    cropMode: layout.line.avatarCropMode ?? .circle,
+                    showsBorder: layout.line.avatarShowsBorder,
+                    borderColor: color(from: layout.line.speakerColorHex ?? "#FFFFFF", alpha: 0.82),
+                    context: context
+                )
+            }
+
+            if let shadowString = layout.shadowString {
+                context.saveGState()
+                context.translateBy(x: style.shadowOffset.width, y: style.shadowOffset.height)
+                drawAttributedString(shadowString, in: textRect, context: context)
+                context.restoreGState()
+            }
+
+            drawAttributedString(layout.strokeString, in: textRect, context: context)
+            currentY += layout.rowHeight + lineSpacing
+        }
+
+        guard let image = context.makeImage() else {
+            throw SubtitleVideoExportRenderError.pixelBufferCreationFailed
+        }
+        return image
+    }
+
+    private nonisolated static func exportAvatarImage(for token: String?) -> CGImage? {
+        guard
+            let token,
+            let imageURL = SpeakerAvatarCatalog.imageURL(for: token),
+            let source = CGImageSourceCreateWithURL(imageURL as CFURL, nil)
+        else {
+            return nil
+        }
+        return CGImageSourceCreateImageAtIndex(source, 0, nil)
+    }
+
+    private nonisolated static func drawAvatarImage(
+        _ image: CGImage,
+        in rect: CGRect,
+        cropMode: SpeakerAvatarCropMode,
+        showsBorder: Bool,
+        borderColor: CGColor,
+        context: CGContext
+    ) {
+        guard rect.width > 0, rect.height > 0 else { return }
+
+        context.saveGState()
+        switch cropMode {
+        case .circle:
+            context.addEllipse(in: rect)
+            context.clip()
+            context.draw(image, in: aspectFillRect(for: image, in: rect))
+        case .original:
+            let path = CGPath(
+                roundedRect: rect,
+                cornerWidth: max(2, rect.height * 0.14),
+                cornerHeight: max(2, rect.height * 0.14),
+                transform: nil
+            )
+            context.addPath(path)
+            context.clip()
+            context.draw(image, in: aspectFitRect(for: image, in: rect))
+        }
+        context.restoreGState()
+
+        guard showsBorder else { return }
+        context.saveGState()
+        context.setStrokeColor(borderColor)
+        context.setLineWidth(max(1, rect.width * 0.045))
+        switch cropMode {
+        case .circle:
+            context.strokeEllipse(in: rect.insetBy(dx: 0.5, dy: 0.5))
+        case .original:
+            let borderPath = CGPath(
+                roundedRect: rect.insetBy(dx: 0.5, dy: 0.5),
+                cornerWidth: max(2, rect.height * 0.14),
+                cornerHeight: max(2, rect.height * 0.14),
+                transform: nil
+            )
+            context.addPath(borderPath)
+            context.strokePath()
+        }
+        context.restoreGState()
+    }
+
+    private nonisolated static func aspectFillRect(for image: CGImage, in bounds: CGRect) -> CGRect {
+        let imageSize = CGSize(width: image.width, height: image.height)
+        guard imageSize.width > 0, imageSize.height > 0 else { return bounds }
+        let scale = max(bounds.width / imageSize.width, bounds.height / imageSize.height)
+        let drawSize = CGSize(width: imageSize.width * scale, height: imageSize.height * scale)
+        return CGRect(
+            x: bounds.midX - drawSize.width / 2,
+            y: bounds.midY - drawSize.height / 2,
+            width: drawSize.width,
+            height: drawSize.height
+        )
+    }
+
+    private nonisolated static func aspectFitRect(for image: CGImage, in bounds: CGRect) -> CGRect {
+        let imageSize = CGSize(width: image.width, height: image.height)
+        guard imageSize.width > 0, imageSize.height > 0 else { return bounds }
+        let scale = min(bounds.width / imageSize.width, bounds.height / imageSize.height)
+        let drawSize = CGSize(width: imageSize.width * scale, height: imageSize.height * scale)
+        return CGRect(
+            x: bounds.midX - drawSize.width / 2,
+            y: bounds.midY - drawSize.height / 2,
+            width: drawSize.width,
+            height: drawSize.height
+        )
+    }
+
     private nonisolated static func resolvedFitBackgroundWidth(for style: RenderStyle) -> CGFloat? {
         guard
             style.backgroundColor != nil,
@@ -659,6 +1081,46 @@ enum SubtitleVideoExportRenderer {
             return nil
         }
         return max(24, min(style.renderWidth, style.renderWidth * fitFraction))
+    }
+
+    private nonisolated static func resolvedContentX(
+        contentWidth: CGFloat,
+        fitBackgroundWidth: CGFloat?,
+        style: RenderStyle
+    ) -> CGFloat {
+        if fitBackgroundWidth != nil {
+            return (style.renderWidth - contentWidth) / 2
+        }
+        switch style.alignment {
+        case .left:
+            return SubtitleOverlayPresentationMetrics.textHorizontalMargin(
+                containerWidth: style.renderWidth,
+                containerHeight: style.renderHeight
+            )
+        case .right:
+            return style.renderWidth - contentWidth - SubtitleOverlayPresentationMetrics.textHorizontalMargin(
+                containerWidth: style.renderWidth,
+                containerHeight: style.renderHeight
+            )
+        default:
+            return (style.renderWidth - contentWidth) / 2
+        }
+    }
+
+    private nonisolated static func alignedOffset(
+        containerWidth: CGFloat,
+        contentWidth: CGFloat,
+        alignment: CTTextAlignment
+    ) -> CGFloat {
+        let available = max(0, containerWidth - contentWidth)
+        switch alignment {
+        case .right:
+            return available
+        case .center:
+            return available / 2
+        default:
+            return 0
+        }
     }
 
     private nonisolated static func drawAttributedString(

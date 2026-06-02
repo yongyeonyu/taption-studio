@@ -134,6 +134,10 @@ struct PremiumFeaturePopupView: View {
             return uiText(AppUIStrings.premiumFeatureSubtitleVideoExportTitle)
         case .videoWithSubtitlesExport:
             return uiText(AppUIStrings.premiumFeatureVideoWithSubtitlesExportTitle)
+        case .finalCutProjectExport:
+            return uiText(AppUIStrings.premiumFeatureFCPXMLExportTitle)
+        case .customFontImport:
+            return uiText(AppUIStrings.premiumFeatureCustomFontImportTitle)
         }
     }
 
@@ -147,6 +151,10 @@ struct PremiumFeaturePopupView: View {
             return uiText(AppUIStrings.premiumFeatureSubtitleVideoExportDetail)
         case .videoWithSubtitlesExport:
             return uiText(AppUIStrings.premiumFeatureVideoWithSubtitlesExportDetail)
+        case .finalCutProjectExport:
+            return uiText(AppUIStrings.premiumFeatureFCPXMLExportDetail)
+        case .customFontImport:
+            return uiText(AppUIStrings.premiumFeatureCustomFontImportDetail)
         }
     }
 

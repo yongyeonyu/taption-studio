@@ -8,16 +8,18 @@ enum SubtitleBoundaryHandleKind: Sendable {
 
 enum SubtitleBoundaryArrowMetrics {
     static let legacyVisibleSize: CGFloat = 24
-    static let visibleWidth: CGFloat = 17
-    static let visibleHeight: CGFloat = 29
+    static let visibleSize: CGFloat = 28
+    static let visibleWidth: CGFloat = visibleSize
+    static let visibleHeight: CGFloat = visibleSize
     static let legacyRectangularBodyWidthRatio: CGFloat = 0.64
-    static let rectangularBodyWidthScale: CGFloat = 1.10
-    static let shaftHalfHeightRatio: CGFloat = 0.17
+    static let rectangularBodyWidthScale: CGFloat = 0.78125
+    static let shaftHalfHeightRatio: CGFloat = 0.25
 
     static let rectangularBodyWidthRatio: CGFloat =
         legacyRectangularBodyWidthRatio * rectangularBodyWidthScale
 
     static let headToNeckWidthRatio: CGFloat = 1 - rectangularBodyWidthRatio
+    static let bodyHeightRatio: CGFloat = shaftHalfHeightRatio * 2
 }
 
 struct SubtitleBoundaryHandleRGB: Equatable, Sendable {
@@ -45,10 +47,15 @@ struct SubtitleBoundaryHandleRGB: Equatable, Sendable {
         green: 136.0 / 255.0,
         blue: 136.0 / 255.0
     )
+    static let diamondSelected = SubtitleBoundaryHandleRGB(
+        red: 1.0,
+        green: 1.0,
+        blue: 1.0
+    )
     static let diamondIdle = SubtitleBoundaryHandleRGB(
-        red: 221.0 / 255.0,
-        green: 231.0 / 255.0,
-        blue: 240.0 / 255.0
+        red: 158.0 / 255.0,
+        green: 166.0 / 255.0,
+        blue: 174.0 / 255.0
     )
 }
 
@@ -66,7 +73,7 @@ struct SubtitleBoundaryHandleVisualState: Equatable, Sendable {
     ) -> SubtitleBoundaryHandleVisualState {
         let highlighted = isSelected || isMergePreviewActive
         let idleFill: SubtitleBoundaryHandleRGB = kind == .arrow ? .arrowIdle : .diamondIdle
-        let selectedFill: SubtitleBoundaryHandleRGB = kind == .arrow ? .fluorescentPurple : .fluorescentGreen
+        let selectedFill: SubtitleBoundaryHandleRGB = kind == .arrow ? .fluorescentPurple : .diamondSelected
         let mergeFill: SubtitleBoundaryHandleRGB = kind == .arrow ? .fluorescentGreen : .fluorescentGreen
         let errorFill: SubtitleBoundaryHandleRGB = kind == .arrow ? .fluorescentRed : .fluorescentGreen
         return SubtitleBoundaryHandleVisualState(

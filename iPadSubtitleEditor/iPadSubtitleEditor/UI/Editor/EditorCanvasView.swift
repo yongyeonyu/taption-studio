@@ -18,6 +18,7 @@ struct EditorCanvasView: View {
     let recentProjects: [RecentProjectEntry]
     let homeBannerAdPresentation: HomeBannerAdPresentation
     let srtExportAdGatePresentation: ExportAdGatePresentation?
+    let subtitleVideoExportAdGatePresentation: ExportAdGatePresentation?
     let subtitleAutosaveRecoveryPrompt: SubtitleAutosaveRecoveryPromptState?
     let subtitleImportRepairPrompt: SubtitleImportRepairPromptState?
     let subtitleSpeakerSavePrompt: SubtitleSpeakerSavePromptState?
@@ -108,9 +109,12 @@ struct EditorCanvasView: View {
     let onScrubWaveformToFrame: (Int, Bool, Bool) -> Void
     let onScrubTimelineNavigationToFrame: (Int, Bool, Bool, Bool) -> Void
     let onSaveSRT: () -> Void
+    let onExportFCPXML: (FinalCutProjectExportVideoMode) -> Void
     let onContinueSRTExportAdGate: () -> Void
     let onContinueSRTSaveAsAdGate: () -> Void
     let onCancelSRTExportAdGate: () -> Void
+    let onContinueSubtitleVideoExportAdGate: () -> Void
+    let onCancelSubtitleVideoExportAdGate: () -> Void
     let onConfirmSpeakerTaggedSRTSave: (Bool) -> Void
     let onCancelSpeakerTaggedSRTSave: () -> Void
     let onRestoreSubtitleAutosaveRecovery: () -> Void
@@ -118,9 +122,14 @@ struct EditorCanvasView: View {
     let onConfirmSubtitleImportRepair: () -> Void
     let onCancelSubtitleImportRepair: () -> Void
     let onApplySubtitleStyle: (SubtitleStyleSettings) -> Void
+    let onLoadSubtitleStyleUserSettings: () -> SubtitleStyleSettings
+    let onSaveSubtitleStyleUserSettings: (SubtitleStyleSettings) -> Void
     let onExportSubtitleVideo: (SubtitleStyleSettings, SubtitleVideoExportWidthMode, Int?) -> Void
     let onExportVideoWithSubtitles: (SubtitleStyleSettings) -> Void
     let onApplyEditorInterfaceSettings: (EditorInterfaceSettings) -> Void
+    let onRefreshEditorInterfaceUserSettings: () -> Void
+    let onLoadEditorInterfaceUserSettings: () -> Void
+    let onSaveEditorInterfaceUserSettings: (EditorInterfaceSettings) -> Void
     let temporaryWorkspaceUsage: TaptionTemporaryWorkspaceUsage
     let onRefreshTemporaryWorkspaceUsage: () -> Void
     let onClearTemporaryWorkspace: () -> Void
@@ -152,6 +161,7 @@ struct EditorCanvasView: View {
     @State private var isVideoInfoPopupPresented = false
     @State private var isPlayheadMovementVisualActive = false
     @State private var isPlayheadSliceDragActive = false
+    @State private var trackpadSliceVisualOffsetY: CGFloat = 0
     @State private var activeEditorLayoutPreference: EditorWidgetLayoutPreference?
     @State private var liveSubtitleStyleSettings: SubtitleStyleSettings?
     @State private var didRequestForcedSubtitleSplitPopup = false
@@ -528,6 +538,9 @@ struct EditorCanvasView: View {
                         showsAdPrivacyOptions: isAdPrivacyOptionsRequired,
                         temporaryWorkspaceUsage: temporaryWorkspaceUsage,
                         onChange: onApplyEditorInterfaceSettings,
+                        onRefreshUserDefault: onRefreshEditorInterfaceUserSettings,
+                        onLoadUserDefault: onLoadEditorInterfaceUserSettings,
+                        onSaveUserDefault: onSaveEditorInterfaceUserSettings,
                         onRequestPremiumFeature: { feature in
                             presentPremiumFeaturePrompt(feature)
                         },
@@ -576,6 +589,12 @@ struct EditorCanvasView: View {
                             liveSubtitleStyleSettings = nil
                             onApplySubtitleStyle(settings)
                             isSubtitleStylePopupPresented = false
+                        },
+                        onLoadUserDefault: {
+                            onLoadSubtitleStyleUserSettings()
+                        },
+                        onSaveUserDefault: { settings in
+                            onSaveSubtitleStyleUserSettings(settings)
                         }
                     )
                 }
@@ -654,6 +673,13 @@ struct EditorCanvasView: View {
                         onSave: onContinueSRTExportAdGate,
                         onSaveAs: onContinueSRTSaveAsAdGate,
                         onCancel: onCancelSRTExportAdGate
+                    )
+                }
+                if let exportGate = subtitleVideoExportAdGatePresentation {
+                    TimedExportAdGateView(
+                        presentation: exportGate,
+                        onContinue: onContinueSubtitleVideoExportAdGate,
+                        onCancel: onCancelSubtitleVideoExportAdGate
                     )
                 }
                 if let speakerSavePrompt = subtitleSpeakerSavePrompt {
@@ -842,6 +868,14 @@ struct EditorCanvasView: View {
                 waveformFrame: waveformWidgetFrame,
                 subtitleSegmentsFrame: subtitleSegmentsWidgetFrame
             ) {
+                let playheadScrubLayout = TimelineViewportLayout.make(
+                    viewportWidth: waveformWidgetFrame.width,
+                    currentFrame: videoState.currentFrame,
+                    totalFrames: timelineTotalFrames,
+                    zoomState: timelineZoomState,
+                    viewportState: timelineViewportState,
+                    followsPlaybackCentered: isPlaying
+                )
                 TimelinePlayheadOverlayView(
                     playheadBridge: playheadBridge,
                     waveformWidgetFrame: waveformWidgetFrame,
@@ -851,12 +885,25 @@ struct EditorCanvasView: View {
                     timelineSubtitles: timelineSubtitles,
                     currentPlayheadVisualState: currentPlayheadVisualState,
                     showsBridgeLine: !isPlayheadSliceDragActive,
+                    trackpadSliceVisualOffsetY: trackpadSliceVisualOffsetY,
+                    playheadScrubLayout: playheadScrubLayout,
                     onBeginSliceDrag: {
                         onPausePlaybackForTimelineInteraction()
                     },
                     onSliceDragActivityChanged: { isActive in
                         isPlayheadMovementVisualActive = isActive
                         isPlayheadSliceDragActive = isActive
+                    },
+                    onBeginPlayheadScrub: handleTimelineUserNavigationStarted,
+                    onPlayheadScrubActivityChanged: { isActive in
+                        isPlayheadMovementVisualActive = isActive
+                    },
+                    onScrubPlayheadFrame: { frame, finished in
+                        onScrubWaveformToFrame(
+                            frame,
+                            finished,
+                            !timelineZoomState.isFitToView
+                        )
                     },
                     requestSubtitleSplit: { segmentID, splitFrame in
                         requestSubtitleSplit(segmentID: segmentID, splitFrame: splitFrame)
@@ -1168,6 +1215,7 @@ struct EditorCanvasView: View {
                 onTrackpadTouchShouldDismissEditing: endInlineTextEditingForTouchWidgetTouch,
                 onTrackpadDoubleTap: beginTrackpadSubtitleTextEditing,
                 onTrackpadTwoFingerSliceTriggered: requestTrackpadTwoFingerSlice,
+                onTrackpadTwoFingerSliceVisualOffsetChanged: updateTrackpadSliceVisualOffset,
                 onTrackpadPlayheadScrubToFrame: scrubTrackpadPlayheadTimelineNavigation,
                 onTrackpadPlayheadMovementModeChanged: { isPlayheadMovementVisualActive = $0 },
                 forceTrackpadPlayheadMovementMode: forcePlayheadMovementLock,
@@ -1252,6 +1300,17 @@ struct EditorCanvasView: View {
                     activeSubtitleSelectionMove = nil
                     onSaveSRT()
                 },
+                onExportFCPXML: { mode in
+                    cancelVoiceInputPanels()
+                    onStopVoiceScriptAuthoring()
+                    pendingSubtitleSelectionAction = nil
+                    activeSubtitleSelectionMove = nil
+                    guard isPremiumActive else {
+                        presentPremiumFeaturePrompt(.finalCutProjectExport)
+                        return
+                    }
+                    onExportFCPXML(mode)
+                },
                 onStyle: {
                     cancelVoiceInputPanels()
                     onStopVoiceScriptAuthoring()
@@ -1288,6 +1347,16 @@ struct EditorCanvasView: View {
     private func cancelPendingSliceDraftInteractions() {
         pendingSubtitleSplitDraft = nil
         pendingSilencePlayheadAddDraft = nil
+        trackpadSliceVisualOffsetY = 0
+    }
+
+    private func updateTrackpadSliceVisualOffset(_ offsetY: CGFloat) {
+        let nextOffsetY = max(0, offsetY)
+        if nextOffsetY > 0, trackpadSliceVisualOffsetY <= 0 {
+            handleTimelineUserNavigationStarted()
+            onPausePlaybackForTimelineInteraction()
+        }
+        trackpadSliceVisualOffsetY = nextOffsetY
     }
 
     private func requestSubtitleTimeEdit(_ segment: SubtitleSegment) {
@@ -2256,20 +2325,32 @@ private struct PlayheadInteractiveSliceOverlay: View {
     let gripRestingCenterY: CGFloat
     let segmentTopY: CGFloat
     let segmentKnobCenterY: CGFloat
+    let externalSliceDragOffsetY: CGFloat
+    let playheadScrubLayout: TimelineViewportLayout
+    let timelineTotalFrames: Int
     let target: PlayheadSliceTarget?
     let silenceTarget: PlayheadSilenceTarget?
     let onBeginSliceDrag: () -> Void
     let onSliceDragActivityChanged: (Bool) -> Void
+    let onBeginPlayheadScrub: () -> Void
+    let onPlayheadScrubActivityChanged: (Bool) -> Void
+    let onScrubPlayheadFrame: (Int, Bool) -> Void
     let onCommitSlice: (PlayheadSliceTarget) -> Void
     let onCommitSilenceAdd: (PlayheadSilenceTarget) -> Void
 
     @State private var isDragging = false
+    @State private var dragIntent: PlayheadHandleDragIntentDecision = .pending
     @State private var dragStartLocY: CGFloat = 0
     @State private var dragCurrentLocY: CGFloat = 0
+    @State private var playheadDragStartLayout: TimelineViewportLayout?
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
 
+    private var isScrubbingActive: Bool {
+        ovalHandleVisualState == .moving && dragIntent == .pending && !isDragging
+    }
+
     var body: some View {
-        let effectiveVisualState = isDragging ? PlayheadVisualState.moving : ovalHandleVisualState
+        let effectiveVisualState = isSliceVisualActive ? PlayheadVisualState.moving : ovalHandleVisualState
         let accent = Color.playheadAccent(
             for: effectiveVisualState,
             whiteModeEnabled: editorInterfaceSettings.whiteModeEnabled
@@ -2319,6 +2400,7 @@ private struct PlayheadInteractiveSliceOverlay: View {
                 )
                 .contentShape(Rectangle())
                 .position(x: xPosition, y: ovalHandleCenterY)
+                .allowsHitTesting(!isScrubbingActive)
                 .highPriorityGesture(playheadSliceGesture)
                 .zIndex(3)
         }
@@ -2334,13 +2416,13 @@ private struct PlayheadInteractiveSliceOverlay: View {
     }
 
     private var draggingKnobCenterY: CGFloat {
-        let maxOffsetY = max(0, segmentKnobCenterY - dragStartLocY)
-        let translationY = dragCurrentLocY - dragStartLocY
-        let clampedOffset = SubtitleSegmentSliceGesture.playheadSliceOffsetY(
-            translationY: translationY,
-            maxOffsetY: maxOffsetY
+        let anchorY = isDragging ? dragStartLocY : gripRestingCenterY
+        let offsetY = isDragging ? dragCurrentLocY - dragStartLocY : externalSliceDragOffsetY
+        return PlayheadVisualState.subtitleTrackSliceKnobCenterY(
+            gripRestingCenterY: anchorY,
+            segmentKnobCenterY: segmentKnobCenterY,
+            dragOffsetY: offsetY
         )
-        return dragStartLocY + clampedOffset
     }
 
     private var draggingKnobTopY: CGFloat {
@@ -2352,57 +2434,105 @@ private struct PlayheadInteractiveSliceOverlay: View {
     }
 
     private var revealsSliceKnob: Bool {
-        isDragging && effectiveOvalHandleIsPurple
+        isSliceVisualActive && effectiveOvalHandleIsPurple
+    }
+
+    private var isSliceVisualActive: Bool {
+        isDragging || externalSliceDragOffsetY >= CGFloat(PlayheadVisualState.subtitleTrackSliceKnobRevealThreshold)
     }
 
     private var effectiveOvalHandleIsPurple: Bool {
-        isDragging || ovalHandleVisualState == .moving
+        isSliceVisualActive || ovalHandleVisualState == .moving
     }
 
     private var playheadSliceGesture: some Gesture {
-        DragGesture(minimumDistance: 1, coordinateSpace: .local)
+        DragGesture(minimumDistance: TimelineTrackpadGesturePolicy.playheadHandleAxisTranslationThreshold, coordinateSpace: .local)
             .onChanged { value in
-                let dx = value.translation.width
-                let dy = value.translation.height
-
-                if !isDragging {
-                    guard dy > 0 else { return }
-                    guard dy > abs(dx) * 1.1 else { return }
-                    isDragging = true
-                    dragStartLocY = gripRestingCenterY
-                    onBeginSliceDrag()
-                    onSliceDragActivityChanged(true)
-                }
-                dragCurrentLocY = gripRestingCenterY + dy
-            }
-            .onEnded { value in
-                guard isDragging else { return }
-                let finalStartLocY = dragStartLocY
-                let finalCurrentLocY = draggingKnobCenterY
-
-                defer {
-                    onSliceDragActivityChanged(false)
-                    withAnimation(.easeOut(duration: 0.12)) {
-                        isDragging = false
-                        dragStartLocY = 0
-                        dragCurrentLocY = 0
+                if dragIntent == .pending {
+                    switch TimelineTrackpadGesturePolicy.playheadHandleDragIntent(translation: value.translation) {
+                    case .pending:
+                        return
+                    case .slice:
+                        dragIntent = .slice
+                        isDragging = true
+                        dragStartLocY = gripRestingCenterY
+                        onBeginSliceDrag()
+                        onSliceDragActivityChanged(true)
+                    case .playheadDrag:
+                        dragIntent = .playheadDrag
+                        playheadDragStartLayout = playheadScrubLayout
+                        onBeginPlayheadScrub()
+                        onPlayheadScrubActivityChanged(true)
                     }
                 }
 
-                guard SubtitleSegmentSliceGesture.isCommittedPlayheadSlice(
-                        translation: value.translation,
-                        startY: finalStartLocY,
-                        currentY: finalCurrentLocY,
-                        segmentTopY: segmentTopY
-                      ) else {
-                    return
-                }
-                if let target {
-                    onCommitSlice(target)
-                } else if let silenceTarget {
-                    onCommitSilenceAdd(silenceTarget)
+                switch dragIntent {
+                case .slice:
+                    dragCurrentLocY = gripRestingCenterY + value.translation.height
+                case .playheadDrag:
+                    onScrubPlayheadFrame(
+                        playheadFrame(forHorizontalTranslation: value.translation.width),
+                        false
+                    )
+                case .pending:
+                    break
                 }
             }
+            .onEnded { value in
+                switch dragIntent {
+                case .slice:
+                    guard isDragging else {
+                        resetDragState()
+                        return
+                    }
+                    let finalStartLocY = dragStartLocY
+                    let finalCurrentLocY = draggingKnobCenterY
+
+                    defer {
+                        onSliceDragActivityChanged(false)
+                        withAnimation(.easeOut(duration: 0.12)) {
+                            resetDragState()
+                        }
+                    }
+
+                    guard SubtitleSegmentSliceGesture.isCommittedPlayheadSlice(
+                            translation: value.translation,
+                            startY: finalStartLocY,
+                            currentY: finalCurrentLocY,
+                            segmentTopY: segmentTopY
+                          ) else {
+                        return
+                    }
+                    if let target {
+                        onCommitSlice(target)
+                    } else if let silenceTarget {
+                        onCommitSilenceAdd(silenceTarget)
+                    }
+                case .playheadDrag:
+                    onScrubPlayheadFrame(
+                        playheadFrame(forHorizontalTranslation: value.translation.width),
+                        true
+                    )
+                    onPlayheadScrubActivityChanged(false)
+                    resetDragState()
+                case .pending:
+                    resetDragState()
+                }
+            }
+    }
+
+    private func playheadFrame(forHorizontalTranslation translationX: CGFloat) -> Int {
+        let layout = playheadDragStartLayout ?? playheadScrubLayout
+        let viewportX = layout.playheadScreenX + translationX
+        return layout.frame(atViewportX: viewportX, totalFrames: timelineTotalFrames)
+    }
+
+    private func resetDragState() {
+        isDragging = false
+        dragIntent = .pending
+        dragStartLocY = 0
+        dragCurrentLocY = 0
+        playheadDragStartLayout = nil
     }
 }
 
@@ -2415,8 +2545,13 @@ private struct TimelinePlayheadOverlayView: View {
     let timelineSubtitles: [SubtitleSegment]
     let currentPlayheadVisualState: PlayheadVisualState
     let showsBridgeLine: Bool
+    let trackpadSliceVisualOffsetY: CGFloat
+    let playheadScrubLayout: TimelineViewportLayout
     let onBeginSliceDrag: () -> Void
     let onSliceDragActivityChanged: (Bool) -> Void
+    let onBeginPlayheadScrub: () -> Void
+    let onPlayheadScrubActivityChanged: (Bool) -> Void
+    let onScrubPlayheadFrame: (Int, Bool) -> Void
     let requestSubtitleSplit: (UUID, Int) -> Void
     let requestSilencePlayheadAdd: (SubtitleSegment, Int) -> Void
 
@@ -2458,10 +2593,16 @@ private struct TimelinePlayheadOverlayView: View {
                 gripRestingCenterY: layout.gripRestingCenterY,
                 segmentTopY: layout.segmentTopY,
                 segmentKnobCenterY: layout.segmentKnobCenterY,
+                externalSliceDragOffsetY: trackpadSliceVisualOffsetY,
+                playheadScrubLayout: playheadScrubLayout,
+                timelineTotalFrames: timelineTotalFrames,
                 target: targets.slice,
                 silenceTarget: targets.silence,
                 onBeginSliceDrag: onBeginSliceDrag,
                 onSliceDragActivityChanged: onSliceDragActivityChanged,
+                onBeginPlayheadScrub: onBeginPlayheadScrub,
+                onPlayheadScrubActivityChanged: onPlayheadScrubActivityChanged,
+                onScrubPlayheadFrame: onScrubPlayheadFrame,
                 onCommitSlice: { target in
                     requestSubtitleSplit(target.segmentID, target.splitFrame)
                 },
@@ -2492,7 +2633,10 @@ private struct TimelinePlayheadOverlayView: View {
                 lineEndY: nil
             )
         )
-        let gripRestingCenterY = ovalHandleCenterY
+        let gripRestingCenterY = waveformWidgetFrame.minY + TimelineWaveformPlayheadMetrics.resolvedSliceGripCenterY(
+            waveformWidgetHeight: waveformWidgetFrame.height,
+            lineEndY: nil
+        )
         return PlayheadInteractiveSliceLayout(
             ovalHandleCenterY: ovalHandleCenterY,
             ovalHandleTouchHeight: ovalHandleHeight,

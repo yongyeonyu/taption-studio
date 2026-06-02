@@ -15,10 +15,9 @@ struct AdMobAdapterTests {
         let srtRequest = AdMobAdUnitCatalog.request(for: srtDecision, context: "srt_export")
         let exportRequest = AdMobAdUnitCatalog.request(for: exportDecision, context: "export")
 
-        #expect(launchRequest.shouldShowAd == true)
+        #expect(launchRequest.shouldShowAd == false)
         #expect(launchRequest.placement == .appLaunchInterstitial)
-        #expect(launchRequest.adUnit?.provider == .admob)
-        #expect(launchRequest.adUnit?.adUnitID == configuration.saveInterstitialAdUnitID)
+        #expect(launchRequest.adUnit == nil)
         #expect(homeRequest.shouldShowAd == true)
         #expect(homeRequest.adUnit?.provider == .admob)
         #expect(homeRequest.adUnit?.isTestUnit == configuration.usesSampleHomeBannerAdUnitID)
@@ -27,10 +26,11 @@ struct AdMobAdapterTests {
         #expect(srtRequest.adUnit?.provider == .admob)
         #expect(srtRequest.adUnit?.isTestUnit == configuration.usesSampleSaveInterstitialAdUnitID)
         #expect(srtRequest.adUnit?.adUnitID == configuration.saveInterstitialAdUnitID)
-        #expect(exportRequest.shouldShowAd == false)
-        #expect(exportRequest.format == .none)
-        #expect(exportRequest.requiredWatchSeconds == nil)
-        #expect(exportRequest.adUnit == nil)
+        #expect(exportRequest.shouldShowAd == true)
+        #expect(exportRequest.format == .rewardedThirtySeconds)
+        #expect(exportRequest.requiredWatchSeconds == 30)
+        #expect(exportRequest.adUnit?.provider == .placeholder)
+        #expect(exportRequest.adUnit?.adUnitID == "test.subtitle_video_export.rewarded_30s")
     }
 
     @Test func removeAdsDecisionBuildsSkippedRequestWithoutAdUnit() {

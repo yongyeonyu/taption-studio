@@ -55,4 +55,34 @@ struct SRTSpeakerColorCodecTests {
         #expect(formatted.contains("<font color=\"#579DFF\">Hello</font>"))
         #expect(formatted.contains("<font color=\"#75C76B\">World</font>"))
     }
+
+    @Test func formatterAndParserUseSubtitleStyleSpeakerColors() {
+        let style = SubtitleStyleSettings(
+            speakerS1ColorHex: "#ABCDEF",
+            speakerS2ColorHex: "#123456",
+            speakerS3ColorHex: "#654321"
+        )
+        let segment = SubtitleSegment(
+            index: 1,
+            start: 0,
+            end: 1,
+            text: "Hello\nWorld",
+            speakerLineAssignments: ["00", "02"]
+        )
+
+        let formatted = SRTExport.contents(
+            for: [segment],
+            speakerColorMode: .speakerColorTags,
+            styleSettings: style
+        )
+        let parsed = SRTParser.parse(
+            formatted,
+            speakerColorMap: style.normalized.srtColorMapByHex,
+            allowsSpeakerColorMapping: true
+        )
+
+        #expect(formatted.contains("<font color=\"#ABCDEF\">Hello</font>"))
+        #expect(formatted.contains("<font color=\"#654321\">World</font>"))
+        #expect(parsed.first?.resolvedSpeakerLineAssignments(lineCount: 2) == ["00", "02"])
+    }
 }

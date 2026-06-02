@@ -15,6 +15,12 @@ enum EditorBottomMenuLayoutMetrics {
     static let verticalLift: CGFloat = 12
 }
 
+enum EditorWidgetLayoutFrameMapper {
+    static func canvasFrame(fromHostFrame frame: CGRect, topReservedHeight: CGFloat) -> CGRect {
+        frame.offsetBy(dx: 0, dy: max(0, topReservedHeight))
+    }
+}
+
 enum EditorWidgetKind: String, CaseIterable, Identifiable {
     case subtitleEditor
     case videoPlayer
@@ -180,12 +186,17 @@ enum EditorTopBannerLayout {
     static let minimumLargeAdaptiveHeight: CGFloat = 64
     static let maximumLargeAdaptiveHeight: CGFloat = 90
     static let preferredHeightRatio: CGFloat = 0.09
+    static let verticalPadding: CGFloat = 6
 
-    static func reservedHeight(for size: CGSize) -> CGFloat {
+    static func contentHeight(for size: CGSize) -> CGFloat {
         min(
             maximumLargeAdaptiveHeight,
             max(minimumLargeAdaptiveHeight, size.height * preferredHeightRatio)
         )
+    }
+
+    static func reservedHeight(for size: CGSize) -> CGFloat {
+        contentHeight(for: size) + verticalPadding * 2
     }
 }
 

@@ -10,225 +10,6 @@
 
 2026-06-02 note: the additions below are queue-only documentation updates for this turn.
 
-- `QUEUE-2026-06-02-01` Avatar preset pack reflection recovery
-  - Dex owner:
-    - Jammini draft를 검토해 avatar preset bundle 등록, picker 연결, preview/editor/player/export 반영 경계를 최종 확정한다.
-  - Dex 확인:
-    - preset avatar가 실제 선택 UI, subtitle editor, video overlay, export path에 모두 연결되는지
-    - bundled asset와 custom avatar persistence가 서로 충돌하지 않는지
-  - Jammini owner:
-    - 유진: 현재 avatar preset이 왜 UI에 반영되지 않는지 repro flow와 owner files 요약
-    - 한결: asset bundle lookup, cache invalidation, persistence seam risk 정리
-    - 서린: preview/editor/player/export parity proof checklist 작성
-  - Jammini 승인 필요:
-    - asset 구조 이동, persistent storage path 변경, export renderer owner file touch 전 Dex 승인
-  - 병렬 목표:
-    - Jammini는 root-cause packet + owner file map 반환, Dex는 acceptance seam과 fix order 확정
-
-- `QUEUE-2026-06-02-02` Video render subtitle bottom anchoring and progress lifecycle
-  - Dex owner:
-    - render pipeline acceptance 기준을 잡고, subtitle bottom anchor / progress reporting / premature close failure를 같은 flow로 검토한다.
-  - Dex 확인:
-    - rendered subtitle가 하단 anchor 기준으로 나오는지
-    - progress가 `0% -> close`로 끝나는 false-success 상태가 아닌지
-  - Jammini owner:
-    - 한결: render state machine과 progress dismissal ownership 요약
-    - 서린: false success / partial failure / no-output risk checklist 작성
-    - 유진: user-facing progress wording과 cancel/close confusion point 정리
-  - Jammini 승인 필요:
-    - export pipeline 상태 전이 수정, renderer output geometry contract 수정 전 Dex 승인
-  - 병렬 목표:
-    - Jammini는 render failure pattern과 suspicious owner files를 먼저 좁히고, Dex는 final fix acceptance 기준을 잠근다
-
-- `QUEUE-2026-06-02-03` Video player subtitle preview must match final render on both width and height changes
-  - Dex owner:
-    - preview vs final render parity 기준을 정하고, aspect-ratio 기반 subtitle scale/position contract를 최종 ownership으로 묶는다.
-  - Dex 확인:
-    - 좌우, 위아래 모두에서 subtitle 위치/크기/anchor가 실제 출력 영상과 동일한지
-    - preview 전용 보정이 export 결과와 어긋나지 않는지
-  - Jammini owner:
-    - 유진: preview mismatch repro matrix 작성
-    - 한결: player overlay scale math와 renderer scale math owner path 비교
-    - 서린: device orientation / fit / zoom 조합별 parity proof shortlist 작성
-  - Jammini 승인 필요:
-    - preview-render shared geometry contract 변경 전 Dex 승인
-  - 병렬 목표:
-    - Jammini는 parity diff packet을 만들고, Dex는 shared source-of-truth seam을 선택한다
-
-- `QUEUE-2026-06-02-04` Premium screen subtitle editor height overflow in paid mode
-  - Dex owner:
-    - premium UI에서 subtitle editor가 상단 상태 라인을 침범하지 않도록 frame ownership을 최종 정리한다.
-  - Dex 확인:
-    - paid mode에서 subtitle editor 높이가 video player frame 높이 기준과 맞는지
-    - free/premium layout divergence가 더 생기지 않는지
-  - Jammini owner:
-    - 유진: premium mode overflow repro와 expected layout note 작성
-    - 한결: premium banner/state bar/layout inset ownership 조사
-    - 서린: free vs premium regression checklist 작성
-  - Jammini 승인 필요:
-    - premium-specific layout branching 추가 전 Dex 승인
-  - 병렬 목표:
-    - Jammini는 overflow owner seam을 좁히고, Dex는 free/premium 공용 frame rule을 결정한다
-
-- `QUEUE-2026-06-02-05` Trackpad long-press purple detail-drag sensitivity should be 3x less sensitive
-  - Dex owner:
-    - purple armed detail-drag path의 final motion rule과 default constant를 최종 승인한다.
-  - Dex 확인:
-    - 현재 설정 대비 실제 playhead 이동량이 3배 둔감해졌는지
-    - 일반 pan / pinch / slice 제스처와 충돌하지 않는지
-  - Jammini owner:
-    - 한결: current sensitivity constants와 mapping path 추출
-    - 서린: gesture feel regression checklist 작성
-    - 유진: editor trust 관점에서 너무 둔감/너무 민감 경계 제안
-  - Jammini 승인 필요:
-    - gesture default constant나 stored preference semantics 변경 전 Dex 승인
-  - 병렬 목표:
-    - Jammini는 constant map + risk packet을 만들고, Dex는 최종 기본값을 선택한다
-
-- `QUEUE-2026-06-02-06` Playhead time/frame widget must follow the playhead line under zoom and all aspect ratios
-  - Dex owner:
-    - 이 항목은 Dex 직접 owner다. playhead line을 single source-of-truth로 삼아 badge placement를 다시 묶는다.
-  - Dex 확인:
-    - zoom in/out, fit, aspect ratio 변경과 무관하게 시간/프레임 위젯이 playhead 선을 기준으로 따라오는지
-    - ruler/frame overlay 좌우 flip만 바뀌고 Y anchor는 흔들리지 않는지
-  - Jammini owner:
-    - 서린: zoom/aspect repro matrix와 suspicious seams만 정리
-    - 한결: badge placement와 playhead geometry source 분리 여부 audit
-  - Jammini 승인 필요:
-    - 없음. support packet까지만 수행
-  - 병렬 목표:
-    - Jammini는 repro packet으로 false confidence를 줄이고, Dex가 geometry owner를 직접 수정한다
-
-- `QUEUE-2026-06-02-07` Remove white mode from iPhone + iPad and remove it from menus
-  - Dex owner:
-    - white mode 제거가 settings persistence와 theme fallback을 깨지 않는지 최종 확인한다.
-  - Dex 확인:
-    - 설정 메뉴, 저장된 preference, runtime theme branch에서 white mode가 완전히 제거되는지
-    - 기존 users의 persisted white mode value가 남아도 안전하게 fallback 되는지
-  - Jammini owner:
-    - 한결: theme enum / persistence / migration 영향 정리
-    - 유진: menu wording cleanup scope 정리
-    - 서린: orphan branch / stale setting / visual regression 체크리스트 작성
-  - Jammini 승인 필요:
-    - persisted setting migration 또는 enum removal 전 Dex 승인
-  - 병렬 목표:
-    - Jammini는 removal impact packet을 만들고, Dex는 migration 여부를 판정한다
-
-- `QUEUE-2026-06-02-08` iPad landscape settings row should combine waveform floor and waveform height
-  - Dex owner:
-    - settings density를 유지하면서 same-row layout이 overflow 없이 동작하는지 최종 확인한다.
-  - Dex 확인:
-    - iPad landscape에서 waveform floor / waveform height가 같은 줄에 안정적으로 들어가는지
-    - localization 길이 차이에도 row가 깨지지 않는지
-  - Jammini owner:
-    - 유진: expected row density와 label clarity 제안
-    - 한결: settings row layout owner files 조사
-    - 서린: iPad width breakpoints regression checklist 작성
-  - Jammini 승인 필요:
-    - settings row structure 변경 전 Dex 승인
-  - 병렬 목표:
-    - Jammini는 layout scout packet을 만들고, Dex는 final row contract를 정한다
-
-- `QUEUE-2026-06-02-09` Two-finger downward slice on touch widget must pull the red slice handle down in sync
-  - Dex owner:
-    - 이 항목은 Dex 직접 owner다. touch-widget slice gesture state와 playhead slice-handle visual state를 같은 timeline source로 묶는다.
-  - Dex 확인:
-    - 두 손가락 downward slice 중 빨간 slice handle이 같은 거리/타이밍으로 내려오는지
-    - playhead position 자체는 흔들리지 않고 slice visual만 sync 되는지
-  - Jammini owner:
-    - 서린: sync mismatch repro steps와 observed timing gap 정리
-    - 한결: slice gesture state -> visual state data flow audit
-  - Jammini 승인 필요:
-    - 없음. support packet까지만 수행
-  - 병렬 목표:
-    - Jammini는 timing mismatch를 계측해주고, Dex는 shared state source로 정리한다
-
-- `QUEUE-2026-06-02-10` Settings crown icon styling must match the rest of the premium crowns
-  - Dex owner:
-    - premium crown visual language가 settings에서만 따로 놀지 않는지 최종 확인한다.
-  - Dex 확인:
-    - crown size, placement, stroke/fill color가 다른 premium markers와 통일되는지
-  - Jammini owner:
-    - 유진: crown style discrepancy와 preferred reference spot 정리
-    - 서린: settings-only visual regression checklist 작성
-  - Jammini 승인 필요:
-    - premium marker style token 변경 전 Dex 승인
-  - 병렬 목표:
-    - Jammini는 style diff packet을 만들고, Dex는 canonical crown reference를 지정한다
-
-- `QUEUE-2026-06-02-11` Launch ad order and missing banner ad recovery
-  - Dex owner:
-    - ad ordering과 recovery prompt ordering이 섞이지 않도록 최종 acceptance 기준을 세운다.
-  - Dex 확인:
-    - launch 시 광고가 subtitle recovery보다 먼저 뜨는지
-    - 상단 banner ad가 iPad landscape에서 실제로 보이는지
-  - Jammini owner:
-    - 한결: ad init / recovery prompt ordering owner files 조사
-    - 서린: ad-not-showing / ordering false confidence checklist 작성
-    - 유진: intrusive ordering UX risk 정리
-  - Jammini 승인 필요:
-    - ad SDK init order, launch gating, recovery prompt precedence 변경 전 Dex 승인
-  - 병렬 목표:
-    - Jammini는 ordering graph와 suspicious load seams를 정리하고, Dex는 shipping order rule을 확정한다
-
-- `QUEUE-2026-06-02-12` iPad landscape touch-widget horizontal sensitivity control expansion
-  - Dex owner:
-    - sensitivity UI/semantics가 실제 motion math와 맞는지 최종 확인한다.
-  - Dex 확인:
-    - `0`이 `1:1` 기준인지
-    - `-10 ... 10` / `0.5` step이 실제로 느리기/빠르기 배수로 일관되게 적용되는지
-  - Jammini owner:
-    - 한결: current touch-widget motion math와 settings persistence seam 추출
-    - 유진: user-facing label/value wording 초안 작성
-    - 서린: boundary values `-10`, `0`, `10` regression checklist 작성
-  - Jammini 승인 필요:
-    - stored setting meaning 변경, UI range 확장, existing migration 처리 전 Dex 승인
-  - 병렬 목표:
-    - Jammini는 value semantics packet을 만들고, Dex는 math contract와 default를 고정한다
-
-- `QUEUE-2026-06-02-13` Language folder and `kor` source file bootstrap for menu text
-  - Dex owner:
-    - language file loading 구조가 이후 menu/settings/help 확장에도 버틸지 최종 확인한다.
-  - Dex 확인:
-    - `language/kor` 계열 source가 menu string loader의 첫 seed로 안전하게 들어가는지
-    - 이후 menu별 확장 시 key scheme을 갈아엎지 않아도 되는지
-  - Jammini owner:
-    - 유진: provided Korean wording을 menu key/value draft로 정리
-    - 한결: folder structure / loader contract / fallback strategy 조사
-    - 서린: missing key / fallback English / stale cache checklist 작성
-  - Jammini 승인 필요:
-    - localization loader contract, file naming rule, fallback behavior 변경 전 Dex 승인
-  - 병렬 목표:
-    - Jammini는 seed file 구조안을 만들고, Dex는 long-term key contract를 선택한다
-
-- `QUEUE-2026-06-02-14` Remove the `Use the special ...` guidance text from the Voice panel
-  - Dex owner:
-    - voice panel copy 삭제가 다른 guidance path를 비우지 않는지 최종 확인한다.
-  - Dex 확인:
-    - 해당 문구만 제거되고 voice panel의 핵심 next-action 안내는 유지되는지
-  - Jammini owner:
-    - 유진: copy removal 범위와 주변 문구 영향 정리
-    - 서린: orphan spacing / empty state regression checklist 작성
-  - Jammini 승인 필요:
-    - voice panel guidance contract를 넓게 바꾸기 전 Dex 승인
-  - 병렬 목표:
-    - Jammini는 copy-only scope를 고정하고, Dex는 minimal removal acceptance를 본다
-
-- `QUEUE-2026-06-02-15` Playhead direct drag must arbitrate horizontal drag vs downward slice after axis intent becomes clear
-  - Dex owner:
-    - direct playhead drag와 slice reveal이 같은 initial touch를 공유하되, axis 판정 이후 ownership이 갈리도록 최종 gesture rule을 정한다.
-  - Dex 확인:
-    - playhead를 바로 좌우로 끌 수 있는지
-    - 아래로 내리는 의도가 확실할 때만 red slice handle reveal path가 takeover 하는지
-  - Jammini owner:
-    - 한결: current gesture recognizer ownership / axis lock path 조사
-    - 서린: accidental slice vs accidental drag failure modes 정리
-    - 유진: editor trust 관점 expected gesture wording 정리
-  - Jammini 승인 필요:
-    - gesture arbitration contract 또는 axis threshold semantics 변경 전 Dex 승인
-  - 병렬 목표:
-    - Jammini는 recognizer conflict packet을 만들고, Dex는 final arbitration rule을 확정한다
-
 - Same Apple account iPhone + iPad premium purchase/restore 실기기 proof를 future release gate로 추가
   - Dex owner:
     - StoreKit backend가 기본 모드인 현재 빌드 기준으로, 연결된 iPhone + iPad에서 같은 Apple 계정 purchase/restore entitlement 공유가 실제로 동작하는지 실기기 증거를 남긴다.
@@ -241,6 +22,78 @@
   - 상태:
     - queue only
     - do not execute in this turn
+    - Dex preflight 2026-06-02:
+      - 연결된 iPad `4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E`와 iPhone `C44AF739-127D-572D-AD83-417C7E879045`가 모두 `available (paired)` 상태임을 확인했다.
+      - release gate runbook: `Reports/ReleaseGates/premium_cross_device_purchase_restore_2026-06-02.md`
+      - 실제 purchase/restore proof는 앱 삭제/재설치, Apple 계정 또는 sandbox tester 확인, 구매/복원 prompt 조작이 필요하므로 사용자 승인 전에는 실행하지 않는다.
+      - DEBUG local unlock fallback은 false-positive가 될 수 있어 cross-device proof로 인정하지 않는다.
+    - Dex prep 2026-06-02:
+      - runbook 기준을 `app_launched`의 `premium_backend_mode=storekit`, 실제 `remove_ads_storekit_result` context, device별 automation log bundle, screenshot/recording evidence로 보강했다.
+      - 현재 연결된 iPad debug install은 build/install/launch proof로만 인정하고, cross-device StoreKit entitlement sharing proof로 인정하지 않는다.
+      - `Docs/AUTOMATION_LOGGING.md`의 StoreKit context 값도 실제 코드의 `manual_purchase` / `manual_restore` / `launch` / `transaction_update` 기준으로 맞췄다.
+    - Dex evidence-helper prep 2026-06-02:
+      - `Scripts/collect_device_automation_log.sh`를 추가해 connected device app metadata, automation file listing, current temp-path `latest.jsonl`을 `Reports/Automation/<timestamp>-<device-label>-*`로 수집할 수 있게 했다.
+      - `Scripts/preflight_premium_cross_device_gate.sh`를 추가해 사용자 승인 전에도 runbook/helper/verifier/test 실행권한, verifier regression, connected device visibility, 승인 체크리스트를 비파괴로 확인할 수 있게 했다. 이 preflight는 앱 설치/삭제/구매/복원을 하지 않으며 StoreKit cross-device proof로 인정하지 않는다.
+      - `Scripts/preflight_premium_cross_device_gate.sh` 실행 결과 local gate tooling PASS, verifier regression 7개 PASS, iPad/iPhone `available (paired)` visibility 확인. 이 결과는 approval-ready 상태만 의미하며 purchase/restore/cross-device entitlement proof는 여전히 미실행이다.
+      - iPad read-only smoke는 legacy `Documents/Reports/Automation` path의 오래된 log를 복사했으므로 cross-device proof나 current path proof로 인정하지 않는다.
+      - 실제 proof 시에는 updated helper default path `tmp/TaptionTemporaryWorkspace/Diagnostics/Automation`를 사용하고, 각 단계 직후 fresh timestamp와 current `app_launched` / StoreKit event를 다시 확인해야 한다.
+      - iPhone read-only smoke로 Taption `00.00.03` build `2` 설치는 확인했지만, legacy `Documents/Reports/Automation` 기준 log copy는 실패했다. 실제 proof 시에는 iPhone에서 현재 앱을 먼저 launch해 fresh temp-path log를 만든 뒤 helper를 다시 실행해야 한다.
+      - helper 실패 메시지를 보강해 automation log directory가 없거나 unreadable하면 앱 launch 후 재수집하라는 안내를 내도록 했다.
+      - `Scripts/verify_premium_cross_device_evidence.py`를 추가해 승인 후 수집한 5개 JSONL/app-metadata evidence가 stale log, missing `premium_backend_mode=storekit`, DEBUG fallback, single-file reuse, same-device purchase/cross-device reuse, wrong app metadata, wrong context/source/product, missing transaction listener, missing fresh-free state를 포함하면 release gate evidence로 거부하도록 했다.
+      - `Scripts/test_verify_premium_cross_device_evidence.py`를 추가해 실제 purchase/restore 실행 없이 verifier가 valid fixture는 통과시키고 same-file reuse, same-device cross-device proof, stale role event, app metadata version mismatch, DEBUG fallback, second-device fresh-free 누락을 거부하는지 반복 검증할 수 있게 했다.
+    - Dex preflight refresh 2026-06-02:
+      - `Scripts/preflight_premium_cross_device_gate.sh` PASS: required files executable, verifier regression 7개 PASS, and local release-gate tooling ready.
+      - Latest `devicectl` visibility now shows both iPad `4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E` and iPhone `C44AF739-127D-572D-AD83-417C7E879045` as `unavailable`, so no install/delete/purchase/restore proof was attempted.
+      - This refresh supersedes earlier availability observations for current execution, but still does not change the queue-only/user-approval requirement.
+
+- Top banner가 계속 안 나오는 문제를 Google AdMob 콘솔까지 포함해 확인
+  - Dex owner:
+    - 앱 내부 `HomeBannerAdSurfaceView` / `AdMobRuntimeConfiguration` / `HomeBannerAdPresentation` 경로와 Google AdMob 콘솔 설정을 같은 표로 대조한다.
+    - AdMob 콘솔에서 Taption iOS app, app ID, `Home Top Banner` ad unit ID, ad unit format/banner type, ad unit status, app approval/review status, account policy warning, serving limit, payment/account hold 여부를 확인한다.
+    - 코드 쪽에서는 `GADApplicationIdentifier`, `TaptionHomeBannerAdUnitID`, bundle id `com.soseolgayumossi.iPadSubtitleEditor`, Google Mobile Ads SDK 초기화, UMP consent readiness, `BannerView.load(Request())` 호출 여부, `adViewDidReceiveAd`/failure callback logging gap을 확인한다.
+    - 실기기에서 Free/Premium 상태 모두 top banner가 reserved area만 있고 실제 광고 view가 비어 있는지, 아니면 request 자체가 실패하는지 automation log와 Xcode console log로 분리한다.
+    - AdMob 콘솔 화면/로그에는 계정 이메일, 지급/세금/민감 정책 세부정보가 보일 수 있으므로 사용자 승인 전에는 콘솔 조작/스크린샷 수집을 하지 않는다.
+  - Jammini owner:
+    - 서린: AdMob live ad false confidence checklist 작성. Test ad unit, sample ad, no-fill, account review pending, policy hold, consent block, rootViewController nil을 서로 다른 failure mode로 분리
+    - 한결: AdMob config ownership 점검. Info.plist/build setting/runtime configuration이 AdMob 콘솔 app/ad unit과 불일치할 rollback point 정리
+    - 유진: 사용자 관점 banner failure 상태 UX 확인. reserved blank area, placeholder, loading/no-fill 상태를 혼동하지 않게 로그/diagnostic copy 제안
+  - owner files:
+    - `iPadSubtitleEditor/UI/Editor/AdMobHomeBannerView.swift`
+    - `iPadSubtitleEditor/Core/Monetization/AdMobRuntimeConfiguration.swift`
+    - `iPadSubtitleEditor/Core/Monetization/AdMobAdapter.swift`
+    - `iPadSubtitleEditor/Core/Monetization/AdMobConsentManager.swift`
+    - `iPadSubtitleEditor/UI/Editor/ContentViewModel.swift`
+    - `iPadSubtitleEditor/Info.plist`
+    - `Docs/MONETIZATION_AND_HELP_POLICY.md`
+    - `Docs/AUTOMATION_LOGGING.md`
+  - 최소 검증:
+    - AdMob 콘솔 app/ad unit 상태를 확인한 뒤, 같은 app ID/ad unit ID가 build artifact/Info.plist/runtime log에 찍히는지 확인한다.
+    - 실기기에서 `panel.ad.banner`가 visible 상태인지, banner request가 실행됐는지, 실패 시 error code/domain/message가 log에 남는지 확인한다.
+    - AdMob 계정/정책/no-fill 문제와 앱 코드 rootViewController/layout/consent 문제를 분리해 report한다.
+  - 상태:
+    - Google AdMob console verification approved by user and read-only checked with Computer Use on 2026-06-02.
+    - Dex console check 2026-06-02:
+      - AdMob Home shows account approved and `requests=120`, `impressions=0`, `match rate=0.00%`.
+      - Taption iOS app exists with app ID `ca-app-pub-9754025737691277~3682622535`, matching `GADApplicationIdentifier`.
+      - App status is `검토 필요`; App Store details are empty and the home checklist still asks to connect the app store before app approval/review.
+      - `Home Top Banner` ad unit exists, format is banner, and ad unit ID `ca-app-pub-9754025737691277/7833620535` matches `TaptionHomeBannerAdUnitID`.
+      - Policy Center shows no current policy violation and no disapproved app.
+      - Console evidence points away from app/ad-unit ID mismatch and toward app review/App Store connection or live no-fill as the likely live-ad blocker.
+    - Dex diagnostic prep 2026-06-02:
+      - Added top banner SDK automation events for blocked/request/loaded/failed/impression so physical-device proof can separate consent/rootViewController/request failure/no-fill from reserved blank layout.
+      - Actual App Store connection, app verification, and review submission are account-state changes and were not clicked.
+      - Still needs physical-device Free/Premium evidence after building/installing the diagnostic patch.
+    - Dex implementation/proof 2026-06-02:
+      - `HomeBannerAdSizing` now falls back to standard banner sizing after physical-device logs showed larger adaptive/leaderboard requests being rejected as `Ad size will not fit on screen`.
+      - Latest validated request path logs `admob_home_banner_request/failed` with `ad_slot_width` / `ad_slot_height` so SDK request size and reserved layout size can be compared.
+      - `git diff --check` and generic iOS `build-for-testing CODE_SIGNING_ALLOWED=NO` passed after the sizing change.
+      - Connected iPad install succeeded once, but the post-sizing reinstall could not be launched because the iPad was locked, then both iPad and iPhone became `unavailable`; Free/Premium physical banner evidence remains open.
+    - Dex premium-banner policy proof 2026-06-02:
+      - Fixed the Remove Ads policy path so active Premium suppresses Home/Help banners and all export gates instead of keeping the top banner presentation visible.
+      - Updated Help, App Store copy, privacy/ATT/automation/export docs, and related tests so `Remove Ads` consistently means banner ads are hidden.
+      - Verified stale text search for old `top banner remains/stays visible` wording; the only remaining top-banner visibility wording is scoped to the free plan.
+      - Simulator was used only because iPad/iPhone were `unavailable`; `MonetizationStateTests` passed 12 tests, the focused ContentViewModel + AdMobAdapter + HelpContent + AppStoreProductPageCopy bundle passed 26 tests, and generic iOS `build-for-testing CODE_SIGNING_ALLOWED=NO` passed.
+      - This proves the Premium hidden-banner policy locally, but does not prove live Free banner serving or real-device Premium/Free banner behavior; those still require available physical devices and fresh automation/Xcode logs.
 
 ## 현재 hotfix 묶음 메모
 - touch-widget completion / sensitivity / edge drag focus

@@ -14,7 +14,7 @@ struct HelpTopic: Identifiable, Codable, Equatable {
 }
 
 enum HelpContent {
-    static let versionLabel = AppVersion.releaseTag
+    static var versionLabel: String { AppVersion.bundleReleaseTag }
 
     static let topics: [HelpTopic] = [
         topic(
@@ -74,7 +74,7 @@ enum HelpContent {
                 "Double-tap a timeline subtitle segment to enter timeline text edit mode.",
                 "If text editing is open, tap the trackpad area once to end that edit and dismiss the keyboard before the next trackpad gesture begins.",
                 "If subtitle editor text editing is open, tap the video player once to end that edit and dismiss the keyboard before the next player action begins.",
-                "While the keyboard is visible, a floating white cross navigation overlay appears outside the keyboard. Drag its center circle to move it anywhere outside the keyboard area.",
+                "While the keyboard is visible, a floating white cross navigation overlay appears outside the keyboard. Long-press its center circle for 0.5 seconds until the center icon turns fluorescent blue, then drag it anywhere outside the keyboard area.",
                 "In subtitle editor text editing, Up and Down move to the previous or next editable subtitle row without closing the keyboard. Left and Right move the text cursor one character at a time.",
                 "In timeline subtitle text editing, Left and Right move the text cursor and Up or Down stay visible but disabled in gray.",
                 "Use Shift+Enter while editing subtitle text to keep one subtitle on two visible lines.",
@@ -256,7 +256,7 @@ enum HelpContent {
             ],
             examples: [
                 "Use a cyan text color with a black background when the video is bright.",
-                "Keep Background Width on Manual 0 to wrap only the subtitle text, or switch to Fit Width 50% through 100% for a centered box with a fixed video-relative width.",
+                "Keep Background Width on Fit 0 to wrap only the subtitle text, or switch to Manual Width 50% through 100% for a centered box with a fixed video-relative width.",
                 "Reset to Default to return to the Apple SD Gothic Neo, 42px, center-aligned, white-bold subtitle style."
             ],
             notes: [
@@ -297,7 +297,7 @@ enum HelpContent {
                 "Subtitle-only MP4 or MOV export is available from Caption, and Video with Subtitles export is a Premium action that uses the loaded video resolution.",
                 "Video with Subtitles export uses Apple's AVFoundation and VideoToolbox system encoder path, keeps the loaded video resolution, frame rate, and orientation, and follows the source codec family plus bitrate and color metadata as closely as the selected hardware export preset allows.",
                 "Because subtitles and avatars are burned into the picture, lossy sources still need a new encode pass, so this path aims to stay visually source-faithful instead of being mathematically lossless.",
-                "The large adaptive top banner stays visible; Premium skips short save ads and export-gate ads when the purchase is active, but the save summary still appears.",
+                "The large adaptive top banner is for the free plan; Premium hides banner ads and skips short save ads plus export-gate ads when the purchase is active, but the save summary still appears.",
                 "Failed or cancelled exports should not advertise a finished output file."
             ]
         ),
@@ -311,7 +311,7 @@ enum HelpContent {
                 "Save always opens the subtitle save summary first, and free SRT save can run a short ad only after the user chooses Save or Save As.",
                 "Expect only the persistent top banner during editing; export gate ads should not interrupt playback, dragging, Pencil split, or text editing.",
                 "Speaker Settings, Speech Recognition, subtitle video widths above FHD, and Video with Subtitles export open a Premium unlock popup in the free plan.",
-                "Buy Premium to unlock those tools and skip short SRT save ads plus export-gate ads while the top banner remains visible.",
+                "Buy Premium to unlock those tools, hide banner ads, and skip short SRT save ads plus export-gate ads.",
                 "Each new download starts in the free plan, and the local Premium unlock only stays active for the currently installed build.",
                 "Use Restore Purchases to re-check the current installed build's Premium unlock state on this device.",
                 "If the Google consent flow requires it, open Settings and use Ad Privacy to review the privacy options form."

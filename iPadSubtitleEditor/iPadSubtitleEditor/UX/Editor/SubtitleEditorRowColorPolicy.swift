@@ -1,8 +1,10 @@
 enum SubtitleEditorRowTextRole: String, Equatable, Sendable {
     case base
+    case silenceTimeTag
     case overlap
     case unsavedTiming
     case unsavedText
+    case recognizedVoiceInputText
 }
 
 enum SubtitleEditorRowSelectionChromeRole: String, Equatable, Sendable {
@@ -21,7 +23,8 @@ enum SubtitleEditorRowColorPolicy {
 
     static func timeTagRole(
         isTimingOverlapping: Bool,
-        hasUnsavedTimingChange: Bool
+        hasUnsavedTimingChange: Bool,
+        isGap: Bool = false
     ) -> SubtitleEditorRowTextRole {
         if isTimingOverlapping {
             return .overlap
@@ -29,15 +32,22 @@ enum SubtitleEditorRowColorPolicy {
         if hasUnsavedTimingChange {
             return .unsavedTiming
         }
+        if isGap {
+            return .silenceTimeTag
+        }
         return .base
     }
 
     static func subtitleTextRole(
         isTimingOverlapping: Bool,
-        hasUnsavedTextChange: Bool
+        hasUnsavedTextChange: Bool,
+        hasRecognizedVoiceInputText: Bool = false
     ) -> SubtitleEditorRowTextRole {
         if isTimingOverlapping {
             return .overlap
+        }
+        if hasUnsavedTextChange, hasRecognizedVoiceInputText {
+            return .recognizedVoiceInputText
         }
         if hasUnsavedTextChange {
             return .unsavedText

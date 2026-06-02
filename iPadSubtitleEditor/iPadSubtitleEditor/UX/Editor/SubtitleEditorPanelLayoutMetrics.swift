@@ -28,9 +28,29 @@ enum SubtitleEditorPanelLayoutMetrics {
         guard !segment.isGap else {
             return EditorTextScaleMetrics.editorSingleLineRowHeight(for: settings)
         }
-        return SubtitleMultilineTextPolicy.explicitLineCount(for: segment.text) > 1
-            ? EditorTextScaleMetrics.editorMultiLineRowHeight(for: settings)
-            : EditorTextScaleMetrics.editorSingleLineRowHeight(for: settings)
+        let displayLineCount = SubtitleMultilineTextPolicy.displayLines(
+            for: segment.text,
+            maxLines: SubtitleEditorSpeakerLaneLayout.subtitleEditorDisplayMaxLineCount
+        ).count
+        return rowHeight(forDisplayedLineCount: displayLineCount, settings: settings)
+    }
+
+    static func rowHeight(
+        forDisplayedLineCount lineCount: Int,
+        settings: EditorInterfaceSettings = EditorInterfaceSettings()
+    ) -> CGFloat {
+        let resolvedLineCount = max(1, min(lineCount, SubtitleEditorSpeakerLaneLayout.subtitleEditorDisplayMaxLineCount))
+        guard resolvedLineCount > 1 else {
+            return EditorTextScaleMetrics.editorSingleLineRowHeight(for: settings)
+        }
+        let fontSize = EditorTextScaleMetrics.editorFontSize(for: settings)
+        let stackedLineHeight = SubtitleEditorSpeakerLaneLayout.subtitleLineHeight(fontSize: fontSize)
+            * CGFloat(resolvedLineCount)
+            + 10
+        return max(
+            EditorTextScaleMetrics.editorMultiLineRowHeight(for: settings),
+            ceil(stackedLineHeight)
+        )
     }
 
     static func contentHeight(

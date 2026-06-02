@@ -17,7 +17,7 @@ struct MonetizationStateTests {
         #expect(decision.placement.isExportGate == true)
     }
 
-    @Test func freeExportPoliciesDifferentiateVideoAdGateFromPremiumLockedSubtitleVideo() {
+    @Test func freeExportPoliciesUseThirtySecondGateForVideoOutputs() {
         let videoDecision = MonetizationPolicy.decision(for: .videoExport, state: .free)
         #expect(videoDecision.shouldShowAd == true)
         #expect(videoDecision.format == .rewardedThirtySeconds)
@@ -25,17 +25,22 @@ struct MonetizationStateTests {
         #expect(videoDecision.placement.isExportGate == true)
 
         let subtitleVideoDecision = MonetizationPolicy.decision(for: .subtitleVideoExport, state: .free)
-        #expect(subtitleVideoDecision.shouldShowAd == false)
-        #expect(subtitleVideoDecision.format == .none)
-        #expect(subtitleVideoDecision.requiredWatchSeconds == nil)
+        #expect(subtitleVideoDecision.shouldShowAd == true)
+        #expect(subtitleVideoDecision.format == .rewardedThirtySeconds)
+        #expect(subtitleVideoDecision.requiredWatchSeconds == 30)
         #expect(subtitleVideoDecision.placement.isExportGate == true)
+
+        let launchDecision = MonetizationPolicy.decision(for: .appLaunchInterstitial, state: .free)
+        #expect(launchDecision.shouldShowAd == false)
+        #expect(launchDecision.format == .none)
+        #expect(launchDecision.requiredWatchSeconds == nil)
     }
 
     @Test func exportOutputPolicyMatchesFreeAndRemoveAdsProductRules() {
         let freeExpectations: [(ExportOutputKind, MonetizationAdPlacement, MonetizationAdFormat, Int?)] = [
             (.srtDocument, .srtExport, .shortInterstitial, nil),
             (.video, .videoExport, .rewardedThirtySeconds, 30),
-            (.subtitleVideo, .subtitleVideoExport, .none, nil)
+            (.subtitleVideo, .subtitleVideoExport, .rewardedThirtySeconds, 30)
         ]
 
         for (output, placement, format, requiredWatchSeconds) in freeExpectations {
@@ -74,9 +79,9 @@ struct MonetizationStateTests {
         #expect(videoRequest.requiredWatchSeconds == 30)
 
         #expect(subtitleVideoRequest.context == "subtitle_video")
-        #expect(subtitleVideoRequest.adUnit == nil)
-        #expect(subtitleVideoRequest.requiredWatchSeconds == nil)
-        #expect(subtitleVideoRequest.format == .none)
+        #expect(subtitleVideoRequest.adUnit?.adUnitID == "test.subtitle_video_export.rewarded_30s")
+        #expect(subtitleVideoRequest.requiredWatchSeconds == 30)
+        #expect(subtitleVideoRequest.format == .rewardedThirtySeconds)
 
         #expect(removeAdsRequest.context == "subtitle_video")
         #expect(removeAdsRequest.shouldShowAd == false)

@@ -3,6 +3,21 @@ import Testing
 @testable import iPadSubtitleEditor
 
 struct EditorWidgetLayoutTests {
+    @Test func topBannerAdSizingFitsReservedContentSlot() {
+        let tabletReservedHeight = EditorTopBannerLayout.reservedHeight(for: CGSize(width: 1366, height: 1024))
+        let compactReservedHeight = EditorTopBannerLayout.reservedHeight(for: CGSize(width: 1200, height: 800))
+
+        #expect(tabletReservedHeight == 102)
+        #expect(compactReservedHeight == 84)
+        #expect(HomeBannerAdSizing.standardSize(for: CGSize(width: 1456, height: 180)) == .leaderboard)
+        #expect(HomeBannerAdSizing.standardSize(for: CGSize(width: 1366, height: tabletReservedHeight - 12)) == .fullBanner)
+        #expect(HomeBannerAdSizing.standardSize(for: CGSize(width: 700, height: compactReservedHeight - 12)) == .fullBanner)
+        #expect(HomeBannerAdSizing.standardSize(for: CGSize(width: 280, height: 40)) == .banner)
+        #expect(HomeBannerAdStandardSize.leaderboard.cgSize == CGSize(width: 728, height: 90))
+        #expect(HomeBannerAdStandardSize.fullBanner.cgSize == CGSize(width: 468, height: 60))
+        #expect(HomeBannerAdStandardSize.banner.cgSize == CGSize(width: 320, height: 50))
+    }
+
     @Test func padLandscapeLayoutUsesSeparateMovableWidgetSpecs() {
         let size = CGSize(width: 1200, height: 800)
         let specs = EditorWidgetLayoutBuilder.specs(for: size, keyboardFocused: false)
@@ -142,8 +157,9 @@ struct EditorWidgetLayoutTests {
         let subtitleEditorFrame = specs.first(where: { $0.kind == .subtitleEditor })?.frame
         let videoPlayerFrame = specs.first(where: { $0.kind == .videoPlayer })?.frame
 
-        #expect(bannerHeight == 72)
-        #expect(available.height == 728)
+        #expect(EditorTopBannerLayout.contentHeight(for: size) == 72)
+        #expect(bannerHeight == 84)
+        #expect(available.height == 716)
         #expect(
             specs.first(where: { $0.kind == .bottomMenu })?.frame.maxY
                 == available.height - EditorBottomMenuLayoutMetrics.verticalLift
@@ -154,6 +170,51 @@ struct EditorWidgetLayoutTests {
         #expect(subtitleEditorFrame?.width ?? 0 < size.width * 0.56)
         #expect((videoPlayerFrame?.minX ?? 0) >= (subtitleEditorFrame?.maxX ?? 0) + EditorLayoutSplitHandleMetrics.thickness)
         #expect(videoPlayerFrame?.width ?? 0 > size.width * 0.42)
+    }
+
+    @Test func topPanelsUseSharedHostFrameRuleWithAndWithoutTopBanner() throws {
+        let size = CGSize(width: 1200, height: 800)
+        let bannerHeight = EditorTopBannerLayout.reservedHeight(for: size)
+        let freeSpecs = EditorWidgetLayoutBuilder.specs(
+            for: size,
+            keyboardFocus: .none,
+            topReservedHeight: bannerHeight
+        )
+        let paidSpecs = EditorWidgetLayoutBuilder.specs(
+            for: size,
+            keyboardFocus: .none,
+            topReservedHeight: 0
+        )
+
+        let freeSubtitleFrame = try #require(freeSpecs.first(where: { $0.kind == .subtitleEditor })?.frame)
+        let freeVideoFrame = try #require(freeSpecs.first(where: { $0.kind == .videoPlayer })?.frame)
+        let paidSubtitleFrame = try #require(paidSpecs.first(where: { $0.kind == .subtitleEditor })?.frame)
+        let paidVideoFrame = try #require(paidSpecs.first(where: { $0.kind == .videoPlayer })?.frame)
+
+        #expect(freeSubtitleFrame.minY == 0)
+        #expect(freeVideoFrame.minY == freeSubtitleFrame.minY)
+        #expect(freeVideoFrame.height == freeSubtitleFrame.height)
+        #expect(paidSubtitleFrame.minY == 0)
+        #expect(paidVideoFrame.minY == paidSubtitleFrame.minY)
+        #expect(paidVideoFrame.height == paidSubtitleFrame.height)
+
+        let freeSubtitleCanvasFrame = EditorWidgetLayoutFrameMapper.canvasFrame(
+            fromHostFrame: freeSubtitleFrame,
+            topReservedHeight: bannerHeight
+        )
+        let freeVideoCanvasFrame = EditorWidgetLayoutFrameMapper.canvasFrame(
+            fromHostFrame: freeVideoFrame,
+            topReservedHeight: bannerHeight
+        )
+
+        #expect(freeSubtitleCanvasFrame.minY == bannerHeight)
+        #expect(freeVideoCanvasFrame.minY == freeSubtitleCanvasFrame.minY)
+        #expect(freeSubtitleCanvasFrame.height == freeSubtitleFrame.height)
+        #expect(freeVideoCanvasFrame.height == freeVideoFrame.height)
+        #expect(freeSubtitleCanvasFrame.maxY <= size.height)
+        #expect(freeVideoCanvasFrame.maxY <= size.height)
+        #expect(paidSubtitleFrame.maxY <= size.height)
+        #expect(paidVideoFrame.maxY <= size.height)
     }
 
     @Test func padLandscapeLayoutExposesCornerSplitHandle() throws {
@@ -172,7 +233,12 @@ struct EditorWidgetLayoutTests {
 
     @Test func padLandscapeLayoutHasTopBannerDefaultPreference() throws {
         let size = CGSize(width: 1200, height: 800)
-        let layoutWithBanner = try #require(EditorWidgetLayoutBuilder.padLandscapeLayout(for: size, topReservedHeight: 72))
+        let layoutWithBanner = try #require(
+            EditorWidgetLayoutBuilder.padLandscapeLayout(
+                for: size,
+                topReservedHeight: EditorTopBannerLayout.reservedHeight(for: size)
+            )
+        )
         #expect(layoutWithBanner.preference.subtitleWidthFraction == 0.55)
         #expect(abs(layoutWithBanner.preference.topHeightFraction - 0.43) < 0.001)
     }
@@ -225,7 +291,8 @@ struct EditorWidgetLayoutTests {
     @Test func largeAdaptiveTopBannerHeightIsCappedForTabletLandscape() {
         let size = CGSize(width: 1366, height: 1024)
 
-        #expect(EditorTopBannerLayout.reservedHeight(for: size) == 90)
+        #expect(EditorTopBannerLayout.contentHeight(for: size) == 90)
+        #expect(EditorTopBannerLayout.reservedHeight(for: size) == 102)
     }
 
     @Test func subtitleSegmentPanelMetricsKeepGlobalCanvasAttachedAndReserveTrackpad() {

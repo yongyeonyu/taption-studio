@@ -171,8 +171,8 @@ SDK declarations and selected AdMob features.
 
 - When AdMob is integrated, add the required ad network identifiers and
   attribution configuration in the same batch.
-- Keep `Remove Ads` active users free of interstitial, rewarded, and export-gate
-  ad requests. The persistent top banner remains visible by product policy.
+- Keep `Remove Ads` active users free of banner, interstitial, rewarded, and
+  export-gate ad requests.
 
 ## Privacy Policy Draft Notes
 

@@ -34,6 +34,7 @@ struct AppStoreProductPageCopyTests {
         #expect(description.contains("frame"))
         #expect(description.contains("Split a subtitle from the playhead"))
         #expect(description.contains("Remove Ads"))
+        #expect(description.contains("hides banner ads"))
         #expect(description.contains("on device"))
     }
 

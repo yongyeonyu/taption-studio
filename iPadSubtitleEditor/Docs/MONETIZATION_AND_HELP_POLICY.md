@@ -7,10 +7,10 @@
 
 ## 현재 상태 모델
 - `MonetizationState`는 기본값을 `Free`로 둔다.
-- 첫 유료 entitlement는 `Remove Ads`이며, active 상태에서는 저장/출력 광고 gate가 제거된다. 상단 1줄 persistent banner와 저장 summary panel은 항상 유지한다.
+- 첫 유료 entitlement는 `Remove Ads`이며, active 상태에서는 상단 banner와 저장/출력 광고 gate가 제거된다. 저장 summary panel은 항상 유지한다.
 - 무료 상태 광고 결정은 Home/Help banner, SRT 저장 short interstitial, video export 30초 rewarded ad, subtitle+video export 30초 rewarded ad로 나눈다.
 - 출력 광고 정책은 `ExportOutputKind`와 `ExportMonetizationPolicy`를 기준으로 확정한다. 실제 export 상태 모델은 SRT, video, subtitle+video 모드별로 이 정책 request를 먼저 만든 뒤 광고 gate 또는 render 단계로 진입한다.
-- `Remove Ads` active 상태는 SRT/video/subtitle-video export gate를 `none`으로 억제하지만, Home/Help banner는 persistent top banner로 유지한다.
+- `Remove Ads` active 상태는 Home/Help banner와 SRT/video/subtitle-video export gate를 모두 `none`으로 억제한다.
 - Local StoreKit Testing 상품은 `iPadSubtitleEditor/Resources/StoreKit/RemoveAds.storekit`에 둔다.
 - 실제 App Store Connect 상품 ID가 확정되기 전까지 `com.soseolgayumossi.easycaption.removeads`를 테스트 상품 ID로 사용한다.
 - 현재 배치는 StoreKit 2 client 경계, local `.storekit` 상품, 구매/복원/current entitlement 결과 mapping, 앱 시작 entitlement 복원, transaction update listener, Taption AdMob app ID + Home Top Banner ad unit 기반 real Google Mobile Ads + UMP Home banner, SRT export ad gate placeholder, 로그/테스트 경계를 유지한다. 실제 App Store Connect 상품 연결은 이후 작업에서 다룬다.
@@ -18,7 +18,7 @@
 ## 무료 버전
 - 기본 SRT 편집, 영상 열기, 기본 SRT 저장/공유를 제공한다.
 - Home과 Help에는 상단 1줄 persistent banner 광고를 둔다.
-- 전역 상단 banner는 `panel.ad.banner` 실제 Google Mobile Ads anchored adaptive banner를 사용한다. 현재는 Taption AdMob app ID와 `Home Top Banner` ad unit으로 개발 중이며, Free와 `Remove Ads` active 상태 모두 같은 top banner를 유지한다.
+- 전역 상단 banner는 Free 상태에서만 `panel.ad.banner` 실제 Google Mobile Ads anchored adaptive banner를 사용한다. 현재는 Taption AdMob app ID와 `Home Top Banner` ad unit으로 개발 중이며, `Remove Ads` active 상태에서는 hidden presentation으로 전환한다.
 - SRT 저장/공유 전에는 changed subtitle count를 보여주는 save summary를 먼저 띄우고, Free 상태에서만 사용자의 Save/Save As 선택 뒤 짧은 interstitial 또는 rewarded ad gate를 둘 수 있다.
 - 실제 AdMob SDK 도입 전 SRT 저장은 `panel.ad.export_gate` save summary를 먼저 보여주고, 사용자가 `Save` 또는 `Save As`를 고른 뒤 direct save 또는 iOS 문서 저장 시트로 진행한다.
 - 일반 영상 출력과 자막+영상 출력은 무료 상태에서 30초 rewarded ad gate를 사용한다.
@@ -28,7 +28,7 @@
 
 ## 유료 버전
 - 첫 유료 상품은 `Remove Ads` non-consumable IAP로 둔다.
-- 구매자는 short save, interstitial, rewarded export ad gate를 건너뛴다. 상단 1줄 persistent banner는 유지된다.
+- 구매자는 상단 banner, short save, interstitial, rewarded export ad gate를 건너뛴다.
 - 구매 복원은 앱 안에서 항상 가능해야 한다.
 - Apple Speech auto-caption beta는 `Remove Ads`에 포함하지 않고, 추후 separate `Pro` feature로 분리한다.
 - 향후 Pro 기능 후보는 MOV export, style presets, batch export, Apple Speech auto-caption, advanced waveform tools다.

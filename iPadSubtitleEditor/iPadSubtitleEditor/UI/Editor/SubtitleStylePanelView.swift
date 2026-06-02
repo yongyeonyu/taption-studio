@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 import UniformTypeIdentifiers
 
 struct StyledSubtitleTextView: View {
@@ -12,6 +13,8 @@ struct StyledSubtitleTextView: View {
     var presentationContainerWidth: CGFloat? = nil
     var presentationContainerHeight: CGFloat? = nil
 
+    @State private var measuredLineWidths: [Int: CGFloat] = [:]
+
     private var usesFitBackgroundWidth: Bool {
         settings.normalized.isBackgroundEnabled && settings.normalized.backgroundWidthMode == .fit
     }
@@ -21,8 +24,9 @@ struct StyledSubtitleTextView: View {
     }
 
     private func speakerColor(for speakerID: String?) -> Color {
-        let slot = SpeakerPresentation.slot(for: speakerID)
-        return SpeakerPalette.color(hex: slot.colorHex)
+        let hex = settings.normalized.speakerColorHex(forSpeakerID: speakerID)
+            ?? SpeakerPresentation.slot(for: speakerID).colorHex
+        return SpeakerPalette.color(hex: hex)
     }
 
     var body: some View {
@@ -38,9 +42,11 @@ struct StyledSubtitleTextView: View {
         let horizontalPadding = normalized.isBackgroundEnabled ? backgroundHorizontalPadding(for: normalized) : 0
         let verticalPadding = normalized.isBackgroundEnabled ? backgroundVerticalPadding(for: normalized) : 0
         let fitBackgroundWidth = fitBackgroundWidth(for: normalized)
+        let lineFrameWidth = longestLineFrameWidth(for: decoratedLines, settings: normalized)
         subtitleContent(
             settings: normalized,
-            decoratedLines: decoratedLines
+            decoratedLines: decoratedLines,
+            lineFrameWidth: lineFrameWidth
         )
         .multilineTextAlignment(textAlignment(for: effectiveAlignment))
         .padding(.horizontal, fitBackgroundWidth == nil ? horizontalPadding : 0)
@@ -66,7 +72,8 @@ struct StyledSubtitleTextView: View {
     @ViewBuilder
     private func subtitleContent(
         settings: SubtitleStyleSettings,
-        decoratedLines: [SpeakerDecoratedTextLine]
+        decoratedLines: [SpeakerDecoratedTextLine],
+        lineFrameWidth: CGFloat?
     ) -> some View {
         VStack(
             alignment: frameHorizontalAlignment(for: effectiveAlignment),
@@ -77,7 +84,19 @@ struct StyledSubtitleTextView: View {
                     line,
                     settings: settings
                 )
+                .background(
+                    GeometryReader { proxy in
+                        Color.clear.preference(
+                            key: SubtitleLineWidthPreferenceKey.self,
+                            value: [line.index: proxy.size.width]
+                        )
+                    }
+                )
+                .frame(width: lineFrameWidth, alignment: frameAlignment(for: effectiveAlignment))
             }
+        }
+        .onPreferenceChange(SubtitleLineWidthPreferenceKey.self) { nextWidths in
+            measuredLineWidths = nextWidths
         }
     }
 
@@ -94,7 +113,8 @@ struct StyledSubtitleTextView: View {
         if let presentationContainerWidth, presentationContainerWidth > 0 {
             return SubtitleOverlayPresentationMetrics.fontSize(
                 baseFontSize: settings.fontSize,
-                containerWidth: presentationContainerWidth
+                containerWidth: presentationContainerWidth,
+                containerHeight: presentationContainerHeight
             )
         }
         let scale = compact ? 0.28 : 0.34
@@ -111,7 +131,8 @@ struct StyledSubtitleTextView: View {
                 8,
                 SubtitleOverlayPresentationMetrics.backgroundMargin(
                     baseMargin: settings.backgroundMargin,
-                    containerWidth: presentationContainerWidth
+                    containerWidth: presentationContainerWidth,
+                    containerHeight: presentationContainerHeight
                 ) * 0.7
             ) + manualBackgroundAdditionalInset(for: settings)
         }
@@ -125,7 +146,8 @@ struct StyledSubtitleTextView: View {
                 5,
                 SubtitleOverlayPresentationMetrics.backgroundMargin(
                     baseMargin: settings.backgroundMargin,
-                    containerWidth: presentationContainerWidth
+                    containerWidth: presentationContainerWidth,
+                    containerHeight: presentationContainerHeight
                 ) * 0.5
             )
         }
@@ -138,7 +160,8 @@ struct StyledSubtitleTextView: View {
                 0,
                 SubtitleOverlayPresentationMetrics.backgroundCornerRadius(
                     baseCornerRadius: settings.backgroundCornerRadius,
-                    containerWidth: presentationContainerWidth
+                    containerWidth: presentationContainerWidth,
+                    containerHeight: presentationContainerHeight
                 )
             )
         }
@@ -156,7 +179,8 @@ struct StyledSubtitleTextView: View {
         if let presentationContainerWidth, presentationContainerWidth > 0 {
             let totalAdditionalWidth = SubtitleOverlayPresentationMetrics.manualBackgroundExtraWidth(
                 baseWidth: settings.backgroundWidth,
-                containerWidth: presentationContainerWidth
+                containerWidth: presentationContainerWidth,
+                containerHeight: presentationContainerHeight
             )
             return max(0, totalAdditionalWidth / 2)
         }
@@ -172,7 +196,8 @@ struct StyledSubtitleTextView: View {
         if let presentationContainerWidth, presentationContainerWidth > 0 {
             return SubtitleOverlayPresentationMetrics.lineSpacing(
                 baseLineSpacing: settings.lineSpacing,
-                containerWidth: presentationContainerWidth
+                containerWidth: presentationContainerWidth,
+                containerHeight: presentationContainerHeight
             )
         }
         return CGFloat(settings.lineSpacing) * (compact ? 0.08 : 0.14)
@@ -200,6 +225,45 @@ struct StyledSubtitleTextView: View {
             return nil
         }
         return max(24, backgroundFitReferenceWidth * fitFraction)
+    }
+
+    private func longestLineFrameWidth(
+        for lines: [SpeakerDecoratedTextLine],
+        settings: SubtitleStyleSettings
+    ) -> CGFloat? {
+        guard SubtitleLongestLineAlignmentPolicy.usesLongestLineFrame(
+            lineCount: lines.count,
+            iconAlignmentMode: settings.iconAlignmentMode
+        ) else {
+            return nil
+        }
+
+        let measuredWidth = lines.compactMap { measuredLineWidths[$0.index] }.max() ?? 0
+        let estimatedWidth = lines
+            .map { estimatedLineWidth(for: $0, settings: settings) }
+            .max() ?? 0
+        let contentWidth = max(24, measuredWidth, estimatedWidth)
+        let maximumWidth = maxLineFrameWidth()
+        return min(maximumWidth, contentWidth)
+    }
+
+    private func estimatedLineWidth(
+        for line: SpeakerDecoratedTextLine,
+        settings: SubtitleStyleSettings
+    ) -> CGFloat {
+        let fontSize = overlayFontSize(for: settings)
+        let textCharacterCount = max(1, line.text.count + (line.prefixText?.count ?? 0))
+        let textWidth = CGFloat(textCharacterCount) * fontSize * 0.56
+        let avatarWidth = line.avatarToken == nil ? 0 : avatarSize(for: settings) + (compact ? 6 : 8)
+        let prefixGap = line.prefixText == nil ? 0 : fontSize * 0.34
+        return ceil(textWidth + avatarWidth + prefixGap)
+    }
+
+    private func maxLineFrameWidth() -> CGFloat {
+        if let presentationContainerWidth, presentationContainerWidth > 0 {
+            return max(24, presentationContainerWidth)
+        }
+        return compact ? 320 : 520
     }
 
     @ViewBuilder
@@ -271,6 +335,14 @@ struct StyledSubtitleTextView: View {
     }
 }
 
+private struct SubtitleLineWidthPreferenceKey: PreferenceKey {
+    static let defaultValue: [Int: CGFloat] = [:]
+
+    static func reduce(value: inout [Int: CGFloat], nextValue: () -> [Int: CGFloat]) {
+        value.merge(nextValue(), uniquingKeysWith: { _, next in next })
+    }
+}
+
 private extension View {
     func subtitleTextOutline(color: Color, width: Int) -> some View {
         modifier(SubtitleTextOutlineModifier(color: color, width: width))
@@ -323,6 +395,8 @@ struct SubtitleStylePopupView: View {
     let onExportVideoWithSubtitles: (SubtitleStyleSettings) -> Void
     let onChange: (SubtitleStyleSettings) -> Void
     let onApply: (SubtitleStyleSettings) -> Void
+    let onLoadUserDefault: () -> SubtitleStyleSettings
+    let onSaveUserDefault: (SubtitleStyleSettings) -> Void
 
     @State private var draft: SubtitleStyleSettings
     @State private var selectedTab: StyleTab = .text
@@ -332,6 +406,9 @@ struct SubtitleStylePopupView: View {
     @State private var pendingAvatarImportSpeakerIndex: Int?
     @State private var isAvatarImporterPresented = false
     @State private var avatarImportMessage: String?
+    @State private var customFontLibrarySnapshot = CustomFontLibrarySnapshot()
+    @State private var isCustomFontImporterPresented = false
+    @State private var customFontImportMessage: String?
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @Environment(\.appUILocalization) private var appUILocalization
@@ -350,7 +427,9 @@ struct SubtitleStylePopupView: View {
         onExportSubtitleVideo: @escaping (SubtitleStyleSettings, SubtitleVideoExportWidthMode, Int?) -> Void = { _, _, _ in },
         onExportVideoWithSubtitles: @escaping (SubtitleStyleSettings) -> Void = { _ in },
         onChange: @escaping (SubtitleStyleSettings) -> Void = { _ in },
-        onApply: @escaping (SubtitleStyleSettings) -> Void
+        onApply: @escaping (SubtitleStyleSettings) -> Void,
+        onLoadUserDefault: @escaping () -> SubtitleStyleSettings = { .desktopDefault },
+        onSaveUserDefault: @escaping (SubtitleStyleSettings) -> Void = { _ in }
     ) {
         self.settings = settings
         self.isPremiumActive = isPremiumActive
@@ -366,6 +445,8 @@ struct SubtitleStylePopupView: View {
         self.onExportVideoWithSubtitles = onExportVideoWithSubtitles
         self.onChange = onChange
         self.onApply = onApply
+        self.onLoadUserDefault = onLoadUserDefault
+        self.onSaveUserDefault = onSaveUserDefault
         _draft = State(initialValue: settings.normalized)
         let initialVideoWidth = max(Int(currentVideoResolution.width.rounded()), 0)
         let initialWidthSelection: SubtitleVideoExportWidthSelection
@@ -390,6 +471,7 @@ struct SubtitleStylePopupView: View {
                 header
                 styleTabs
                 preview
+                iconAlignmentMenu
                 tabContentContainer
                 footer
             }
@@ -409,6 +491,7 @@ struct SubtitleStylePopupView: View {
         }
         .task {
             reloadAvatarLibrarySnapshot()
+            reloadCustomFontLibrarySnapshot()
             onChange(draft.normalized)
         }
         .onChange(of: draft) { _, newValue in
@@ -419,6 +502,12 @@ struct SubtitleStylePopupView: View {
             allowedContentTypes: [.image],
             allowsMultipleSelection: false,
             onCompletion: handleAvatarImportResult
+        )
+        .fileImporter(
+            isPresented: $isCustomFontImporterPresented,
+            allowedContentTypes: customFontImportContentTypes,
+            allowsMultipleSelection: false,
+            onCompletion: handleCustomFontImportResult
         )
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("popup.subtitle_style")
@@ -539,20 +628,32 @@ struct SubtitleStylePopupView: View {
             Toggle(uiText(AppUIStrings.subtitleStyleBoldTitle), isOn: $draft.isBold)
                 .toggleStyle(.switch)
                 .foregroundStyle(Color.white.opacity(0.86))
-            colorSwatches(title: uiText(AppUIStrings.subtitleStyleTextColorTitle), selection: $draft.textColorHex)
+            colorSelector(
+                title: uiText(AppUIStrings.subtitleStyleTextColorTitle),
+                selection: $draft.textColorHex,
+                recommendations: Self.textColorRecommendations
+            )
         }
     }
 
     private var effectControls: some View {
         VStack(alignment: .leading, spacing: 10) {
             stepperRow(uiText(AppUIStrings.subtitleStyleBorderWidthTitle), value: $draft.borderWidth, range: 0...20, step: 1)
-            colorSwatches(title: uiText(AppUIStrings.subtitleStyleBorderColorTitle), selection: $draft.borderColorHex)
+            colorSelector(
+                title: uiText(AppUIStrings.subtitleStyleBorderColorTitle),
+                selection: $draft.borderColorHex,
+                recommendations: Self.effectColorRecommendations
+            )
             Toggle(uiText(AppUIStrings.subtitleStyleShadowTitle), isOn: $draft.isShadowEnabled)
                 .toggleStyle(.switch)
                 .foregroundStyle(Color.white.opacity(0.86))
             stepperRow(uiText(AppUIStrings.subtitleStyleShadowXTitle), value: $draft.shadowOffsetX, range: -20...20, step: 1)
             stepperRow(uiText(AppUIStrings.subtitleStyleShadowYTitle), value: $draft.shadowOffsetY, range: -20...20, step: 1)
-            colorSwatches(title: uiText(AppUIStrings.subtitleStyleShadowColorTitle), selection: $draft.shadowColorHex)
+            colorSelector(
+                title: uiText(AppUIStrings.subtitleStyleShadowColorTitle),
+                selection: $draft.shadowColorHex,
+                recommendations: Self.effectColorRecommendations
+            )
         }
     }
 
@@ -561,7 +662,11 @@ struct SubtitleStylePopupView: View {
             Toggle(uiText(AppUIStrings.subtitleStyleBackgroundTitle), isOn: $draft.isBackgroundEnabled)
                 .toggleStyle(.switch)
                 .foregroundStyle(Color.white.opacity(0.86))
-            colorSwatches(title: uiText(AppUIStrings.subtitleStyleBackgroundColorTitle), selection: $draft.backgroundColorHex)
+            colorSelector(
+                title: uiText(AppUIStrings.subtitleStyleBackgroundColorTitle),
+                selection: $draft.backgroundColorHex,
+                recommendations: Self.backgroundColorRecommendations
+            )
             stepperRow(uiText(AppUIStrings.subtitleStyleBackgroundOpacityTitle), value: $draft.backgroundOpacityPercent, range: 0...100, step: 5)
             stepperRow(uiText(AppUIStrings.subtitleStyleBackgroundRadiusTitle), value: $draft.backgroundCornerRadius, range: 0...80, step: 1)
             stepperRow(uiText(AppUIStrings.subtitleStyleBackgroundMarginTitle), value: $draft.backgroundMargin, range: 0...100, step: 2)
@@ -736,29 +841,65 @@ struct SubtitleStylePopupView: View {
     }
 
     private var fontRow: some View {
-        controlRow(title: uiText(AppUIStrings.subtitleStyleFontTitle)) {
-            Menu {
-                ForEach(SubtitleStyleFontCatalog.families, id: \.self) { family in
-                    Button(family) {
-                        draft.fontFamily = family
+        VStack(alignment: .leading, spacing: 6) {
+            controlRow(title: uiText(AppUIStrings.subtitleStyleFontTitle)) {
+                HStack(spacing: 8) {
+                    Menu {
+                        ForEach(SubtitleStyleFontCatalog.families(in: customFontLibrarySnapshot), id: \.self) { family in
+                            Button(fontDisplayTitle(for: family)) {
+                                draft.fontFamily = family
+                            }
+                            .accessibilityIdentifier("button.subtitle_style.font.\(fontIdentifier(for: family))")
+                        }
+                    } label: {
+                        HStack(spacing: 6) {
+                            Text(fontDisplayTitle(for: draft.fontFamily))
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.72)
+                            Text("v")
+                                .font(.system(size: 10, weight: .black, design: .monospaced))
+                        }
+                        .font(.system(size: 12, weight: .bold))
+                        .foregroundStyle(Color.white.opacity(0.86))
+                        .frame(width: horizontalSizeClass == .compact ? 112 : 168, height: 30)
+                        .background(Color.white.opacity(0.045))
+                        .overlay(Rectangle().stroke(Color.white.opacity(0.14), lineWidth: 1))
                     }
-                    .accessibilityIdentifier("button.subtitle_style.font.\(fontIdentifier(for: family))")
+                    .accessibilityIdentifier("button.subtitle_style.font_menu")
+
+                    Button {
+                        guard isPremiumActive else {
+                            onRequestPremiumFeature(.customFontImport)
+                            return
+                        }
+                        customFontImportMessage = nil
+                        isCustomFontImporterPresented = true
+                    } label: {
+                        Text(uiText(AppUIStrings.subtitleStyleFontAddTitle))
+                            .font(.system(size: 12, weight: .bold))
+                            .foregroundStyle(isPremiumActive ? Color.black : Color.white.opacity(0.86))
+                            .frame(width: 54, height: 30)
+                            .background(isPremiumActive ? Color.cyan.opacity(0.92) : Color.white.opacity(0.045))
+                            .overlay(Rectangle().stroke(Color.white.opacity(0.14), lineWidth: 1))
+                            .overlay(alignment: .topTrailing) {
+                                if !isPremiumActive {
+                                    PremiumCrownBadgeView(compact: true)
+                                        .offset(x: 4, y: -6)
+                                }
+                            }
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityIdentifier("button.subtitle_style.font_add")
                 }
-            } label: {
-                HStack(spacing: 6) {
-                    Text(draft.fontFamily)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.72)
-                    Text("v")
-                        .font(.system(size: 10, weight: .black, design: .monospaced))
-                }
-                .font(.system(size: 12, weight: .bold))
-                .foregroundStyle(Color.white.opacity(0.86))
-                .frame(width: horizontalSizeClass == .compact ? 150 : 190, height: 30)
-                .background(Color.white.opacity(0.045))
-                .overlay(Rectangle().stroke(Color.white.opacity(0.14), lineWidth: 1))
             }
-            .accessibilityIdentifier("button.subtitle_style.font_menu")
+
+            if let customFontImportMessage, !customFontImportMessage.isEmpty {
+                Text(customFontImportMessage)
+                    .font(.system(size: 11, weight: .medium))
+                    .foregroundStyle(Color.white.opacity(0.66))
+                    .padding(.leading, horizontalSizeClass == .compact ? 124 : 182)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
         }
     }
 
@@ -779,6 +920,40 @@ struct SubtitleStylePopupView: View {
                 }
             }
         }
+    }
+
+    private var iconAlignmentMenu: some View {
+        controlRow(title: uiText(AppUIStrings.subtitleStyleIconAlignmentTitle)) {
+            HStack(spacing: 6) {
+                iconAlignmentButton(
+                    title: uiText(AppUIStrings.subtitleStyleIconAlignmentOffTitle),
+                    mode: .off,
+                    width: 70
+                )
+                iconAlignmentButton(
+                    title: uiText(AppUIStrings.subtitleStyleIconAlignmentLongestLineTitle),
+                    mode: .longestLine,
+                    width: horizontalSizeClass == .compact ? 116 : 132
+                )
+            }
+        }
+    }
+
+    private func iconAlignmentButton(
+        title: String,
+        mode: SubtitleIconAlignmentMode,
+        width: CGFloat
+    ) -> some View {
+        Button(title) {
+            draft.iconAlignmentMode = mode
+        }
+        .buttonStyle(.plain)
+        .font(.system(size: 12, weight: .bold))
+        .foregroundStyle(draft.iconAlignmentMode == mode ? Color.black : Color.white.opacity(0.78))
+        .frame(width: width, height: 30)
+        .background(draft.iconAlignmentMode == mode ? Color.cyan.opacity(0.92) : Color.white.opacity(0.045))
+        .overlay(Rectangle().stroke(Color.white.opacity(0.14), lineWidth: 1))
+        .accessibilityIdentifier("button.subtitle_style.icon_alignment.\(mode.rawValue)")
     }
 
     private func stepperRow(
@@ -935,22 +1110,74 @@ struct SubtitleStylePopupView: View {
             .replacingOccurrences(of: "-", with: "_")
     }
 
-    private func colorSwatches(title: String, selection: Binding<String>) -> some View {
+    private var customFontImportContentTypes: [UTType] {
+        let fontTypes = [
+            UTType(filenameExtension: "ttf"),
+            UTType(filenameExtension: "otf")
+        ].compactMap { $0 }
+        return fontTypes.isEmpty ? [.data] : fontTypes
+    }
+
+    private func fontDisplayTitle(for family: String) -> String {
+        if let asset = customFontLibrarySnapshot.normalized.importedFonts.first(where: { font in
+            font.postScriptName == family || font.familyName == family
+        }) {
+            return asset.displayName
+        }
+        return family
+    }
+
+    private func colorSelector(
+        title: String,
+        selection: Binding<String>,
+        recommendations: [String]
+    ) -> some View {
         controlRow(title: title) {
             HStack(spacing: 7) {
-                ForEach(Self.swatches, id: \.self) { hex in
-                    Button {
-                        selection.wrappedValue = hex
-                    } label: {
-                        SpeakerPalette.color(hex: hex)
-                            .frame(width: 28, height: 28)
-                            .overlay(Rectangle().stroke(Color.white.opacity(selection.wrappedValue == hex ? 0.92 : 0.22), lineWidth: selection.wrappedValue == hex ? 2 : 1))
+                ColorPicker(
+                    "",
+                    selection: colorPickerBinding(selection),
+                    supportsOpacity: false
+                )
+                .labelsHidden()
+                .frame(width: 30, height: 30)
+                .accessibilityIdentifier("picker.subtitle_style.color.palette")
+
+                Text(selection.wrappedValue.uppercased())
+                    .font(.system(size: 10, weight: .bold, design: .monospaced))
+                    .foregroundStyle(SpeakerPalette.color(hex: selection.wrappedValue))
+                    .frame(width: 70, alignment: .leading)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.7)
+
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 7) {
+                        ForEach(recommendations, id: \.self) { hex in
+                            Button {
+                                selection.wrappedValue = hex
+                            } label: {
+                                SpeakerPalette.color(hex: hex)
+                                    .frame(width: 28, height: 28)
+                                    .overlay(Rectangle().stroke(Color.white.opacity(selection.wrappedValue.uppercased() == hex.uppercased() ? 0.92 : 0.22), lineWidth: selection.wrappedValue.uppercased() == hex.uppercased() ? 2 : 1))
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityIdentifier("button.subtitle_style.color.\(hex.replacingOccurrences(of: "#", with: ""))")
+                        }
                     }
-                    .buttonStyle(.plain)
-                    .accessibilityIdentifier("button.subtitle_style.color.\(hex.replacingOccurrences(of: "#", with: ""))")
                 }
             }
         }
+    }
+
+    private func colorPickerBinding(_ selection: Binding<String>) -> Binding<Color> {
+        Binding<Color>(
+            get: {
+                SpeakerPalette.color(hex: selection.wrappedValue)
+            },
+            set: { color in
+                selection.wrappedValue = Self.hexString(from: color)
+            }
+        )
     }
 
     private func controlRow<Content: View>(
@@ -970,7 +1197,7 @@ struct SubtitleStylePopupView: View {
     private var footer: some View {
         HStack(spacing: 10) {
             Button(uiText(AppUIStrings.subtitleStyleResetTitle)) {
-                draft = .desktopDefault
+                draft = onLoadUserDefault().normalized
             }
             .buttonStyle(.plain)
             .font(.system(size: 13, weight: .bold))
@@ -979,6 +1206,18 @@ struct SubtitleStylePopupView: View {
             .padding(.horizontal, 14)
             .overlay(Rectangle().stroke(Color.white.opacity(0.14), lineWidth: 1))
             .accessibilityIdentifier("button.subtitle_style.reset")
+
+            Button(uiText(AppUIStrings.subtitleStyleSaveTitle)) {
+                onSaveUserDefault(draft.normalized)
+            }
+            .buttonStyle(.plain)
+            .font(.system(size: 13, weight: .bold))
+            .foregroundStyle(Color.white.opacity(0.86))
+            .frame(height: 34)
+            .padding(.horizontal, 14)
+            .background(Color.white.opacity(0.045))
+            .overlay(Rectangle().stroke(Color.white.opacity(0.16), lineWidth: 1))
+            .accessibilityIdentifier("button.subtitle_style.save_user_default")
 
             Spacer()
 
@@ -995,21 +1234,87 @@ struct SubtitleStylePopupView: View {
         }
     }
 
-    private static let swatches = [
+    nonisolated static let textColorRecommendations = [
+        "#FFFFFF",
+        "#00B7FF",
+        "#39FF14",
+        "#FFCC00",
+        "#FF5C8A",
+        "#FF3B30",
+        "#B8E986",
+        "#FFD6A5",
+        "#CDB4DB",
+        "#000000"
+    ]
+
+    nonisolated static let effectColorRecommendations = [
+        "#000000",
+        "#1F2937",
         "#FFFFFF",
         "#00B7FF",
         "#39FF14",
         "#FFCC00",
         "#FF3B30",
+        "#8E44AD",
+        "#2ECC71",
+        "#F39C12"
+    ]
+
+    nonisolated static let backgroundColorRecommendations = [
+        "#FFF3B0",
+        "#FFD6A5",
+        "#FFCAD4",
+        "#F4C2C2",
+        "#F6D6AD",
+        "#F7C6C7",
+        "#CDE7BE",
+        "#BFE3EC",
+        "#D8C4F2",
+        "#C9D6FF"
+    ]
+
+    private static let srtColorRecommendations = [
+        "#579DFF",
+        "#75C76B",
+        "#FF9F2F",
+        "#D682FF",
+        "#FFFFFF",
+        "#00B7FF",
+        "#39FF14",
+        "#FFCC00",
+        "#FF3B30",
+        "#FF5C8A",
+        "#B8E986",
+        "#FFD6A5",
+        "#CDB4DB",
+        "#2EC4B6",
+        "#F72585",
         "#000000"
     ]
+
+    private static func hexString(from color: Color) -> String {
+        let uiColor = UIColor(color)
+        var red: CGFloat = 0
+        var green: CGFloat = 0
+        var blue: CGFloat = 0
+        var alpha: CGFloat = 0
+        guard uiColor.getRed(&red, green: &green, blue: &blue, alpha: &alpha) else {
+            return "#FFFFFF"
+        }
+        return String(
+            format: "#%02X%02X%02X",
+            Int(round(red * 255)),
+            Int(round(green * 255)),
+            Int(round(blue * 255))
+        )
+    }
 
     private var popupWidth: CGFloat {
         horizontalSizeClass == .compact ? 390 : 620
     }
 
     private var popupHeight: CGFloat {
-        horizontalSizeClass == .compact ? 510 : 586
+        horizontalSizeClass == .compact ? 548 : 624
     }
 
     private var tabContentHeight: CGFloat {
@@ -1063,11 +1368,11 @@ struct SubtitleStylePopupView: View {
                         VStack(alignment: .leading, spacing: 8) {
                             HStack(spacing: 8) {
                                 Circle()
-                                    .fill(SpeakerPalette.color(hex: slot.colorHex))
+                                    .fill(SpeakerPalette.color(hex: draft.speakerColorHex(for: index)))
                                     .frame(width: 8, height: 8)
                                 Text(slotName)
                                     .font(.system(size: 13, weight: .bold))
-                                    .foregroundStyle(SpeakerPalette.color(hex: slot.colorHex))
+                                    .foregroundStyle(SpeakerPalette.color(hex: draft.speakerColorHex(for: index)))
                             }
 
                             HStack(spacing: 12) {
@@ -1209,26 +1514,12 @@ struct SubtitleStylePopupView: View {
 
                         VStack(alignment: .leading, spacing: 8) {
                             ForEach(Array(SpeakerPresentation.directAssignmentSlots.enumerated()), id: \.offset) { offset, slot in
-                                HStack(spacing: 10) {
-                                    Circle()
-                                        .fill(SpeakerPalette.color(hex: slot.colorHex))
-                                        .frame(width: 9, height: 9)
-
-                                    Text("S\(offset + 1)")
-                                        .font(.system(size: 11, weight: .bold, design: .monospaced))
-                                        .foregroundStyle(Color.white.opacity(0.82))
-                                        .frame(width: 22, alignment: .leading)
-
-                                    Text(slot.colorHex.uppercased())
-                                        .font(.system(size: 11, weight: .medium, design: .monospaced))
-                                        .foregroundStyle(SpeakerPalette.color(hex: slot.colorHex))
-
-                                    Spacer(minLength: 6)
-
-                                    Text(uiText(AppUIStrings.subtitleStyleSpeakerColorMappingImportTitle))
-                                        .font(.system(size: 10, weight: .semibold))
-                                        .foregroundStyle(Color.white.opacity(0.42))
-                                }
+                                colorSelector(
+                                    title: "S\(offset + 1)",
+                                    selection: speakerColorBinding(for: offset),
+                                    recommendations: Self.srtColorRecommendations
+                                )
+                                .accessibilityIdentifier("row.subtitle_style.speaker_color.\(slot.id)")
                             }
                         }
                         .padding(10)
@@ -1246,6 +1537,13 @@ struct SubtitleStylePopupView: View {
 
     private func setSpeakerImage(for index: Int, to preset: String) {
         draft.setSpeakerImage(preset, for: index)
+    }
+
+    private func speakerColorBinding(for index: Int) -> Binding<String> {
+        Binding<String>(
+            get: { draft.speakerColorHex(for: index) },
+            set: { draft.setSpeakerColorHex($0, for: index) }
+        )
     }
 
     private func speakerAvatarCropMode(for index: Int) -> SpeakerAvatarCropMode {
@@ -1269,7 +1567,7 @@ struct SubtitleStylePopupView: View {
         speakerIndex: Int
     ) -> some View {
         let selectedToken = speakerImage(for: speakerIndex)
-        let accentColor = SpeakerPalette.color(hex: SpeakerPresentation.slots[speakerIndex].colorHex)
+        let accentColor = SpeakerPalette.color(hex: draft.speakerColorHex(for: speakerIndex))
         let isSelected = (token ?? "") == selectedToken
         return Button {
             setSpeakerImage(for: speakerIndex, to: token ?? "")
@@ -1345,7 +1643,7 @@ struct SubtitleStylePopupView: View {
     @ViewBuilder
     private func speakerAvatarLibraryOverlay(for speakerIndex: Int) -> some View {
         let slot = SpeakerPresentation.slots[speakerIndex]
-        let accentColor = SpeakerPalette.color(hex: slot.colorHex)
+        let accentColor = SpeakerPalette.color(hex: draft.speakerColorHex(for: speakerIndex))
         let selectedToken = speakerImage(for: speakerIndex)
         let importedAssets = avatarLibrarySnapshot.normalized.importedAssets
 
@@ -1497,11 +1795,10 @@ struct SubtitleStylePopupView: View {
         label: String,
         speakerIndex: Int
     ) -> some View {
-        let slot = SpeakerPresentation.slots[speakerIndex]
-        let accentColor = SpeakerPalette.color(hex: slot.colorHex)
+        let accentColor = SpeakerPalette.color(hex: draft.speakerColorHex(for: speakerIndex))
         let isSelected = speakerImage(for: speakerIndex) == token
-        let isFavorite = avatarLibrarySnapshot.favoriteTokens.contains(token)
-        return VStack(spacing: 6) {
+        let isFavorite = avatarLibrarySnapshot.normalized.favoriteTokens.contains(token)
+        return ZStack(alignment: .topLeading) {
             Button {
                 setSpeakerImage(for: speakerIndex, to: token)
                 activeAvatarLibrarySpeakerIndex = nil
@@ -1529,13 +1826,24 @@ struct SubtitleStylePopupView: View {
             }
             .buttonStyle(.plain)
 
-            Button(isFavorite ? uiText(AppUIStrings.subtitleStyleSpeakerAvatarUnfavoriteTitle) : uiText(AppUIStrings.subtitleStyleSpeakerAvatarFavoriteTitle)) {
+            Button {
                 avatarLibrarySnapshot.toggleFavorite(token: token)
                 persistAvatarLibrarySnapshot()
+            } label: {
+                Image(systemName: isFavorite ? "checkmark.square.fill" : "square")
+                    .font(.system(size: 15, weight: .bold))
+                    .foregroundStyle(isFavorite ? Color.yellow.opacity(0.96) : Color.white.opacity(0.72))
+                    .frame(width: 22, height: 22)
+                    .background(Color.black.opacity(0.58))
+                    .clipShape(RoundedRectangle(cornerRadius: 4, style: .continuous))
             }
             .buttonStyle(.plain)
-            .font(.system(size: 9, weight: .bold))
-            .foregroundStyle(isFavorite ? Color.yellow.opacity(0.96) : Color.white.opacity(0.58))
+            .accessibilityLabel(
+                isFavorite
+                    ? uiText(AppUIStrings.subtitleStyleSpeakerAvatarUnfavoriteTitle)
+                    : uiText(AppUIStrings.subtitleStyleSpeakerAvatarFavoriteTitle)
+            )
+            .padding(5)
         }
     }
 
@@ -1558,6 +1866,14 @@ struct SubtitleStylePopupView: View {
         } catch {
             avatarLibrarySnapshot = SpeakerAvatarLibrarySnapshot()
             avatarImportMessage = localizedAvatarSaveFailedMessage(error.localizedDescription)
+        }
+    }
+
+    private func reloadCustomFontLibrarySnapshot() {
+        customFontLibrarySnapshot = CustomFontLibraryCatalog.registeredSnapshot(forceReload: true)
+        if !customFontLibrarySnapshot.containsFontName(draft.fontFamily),
+           !SubtitleStyleFontCatalog.families.contains(draft.fontFamily) {
+            draft.fontFamily = SubtitleStyleFontCatalog.defaultFontFamily
         }
     }
 
@@ -1591,6 +1907,27 @@ struct SubtitleStylePopupView: View {
         }
     }
 
+    private func handleCustomFontImportResult(_ result: Result<[URL], Error>) {
+        switch result {
+        case .success(let urls):
+            guard let url = urls.first else { return }
+            do {
+                var snapshot = CustomFontLibraryCatalog.registeredSnapshot()
+                let font = try CustomFontLibraryCatalog.sharedStore.importFont(from: url)
+                snapshot.upsertImportedFont(font)
+                try CustomFontLibraryCatalog.sharedStore.saveSnapshot(snapshot)
+                customFontLibrarySnapshot = snapshot.normalized
+                CustomFontLibraryCatalog.updateCachedSnapshot(customFontLibrarySnapshot)
+                draft.fontFamily = font.fontName
+                customFontImportMessage = localizedFontImportSuccessMessage(font.displayName)
+            } catch {
+                customFontImportMessage = localizedFontImportFailedMessage(error.localizedDescription)
+            }
+        case .failure(let error):
+            customFontImportMessage = localizedFontImportFailedMessage(error.localizedDescription)
+        }
+    }
+
     private func localizedAvatarImportFailedMessage(_ reason: String) -> String {
         appUILocalization.text(
             AppUIStrings.subtitleStyleSpeakerAvatarImportFailedTemplate,
@@ -1601,6 +1938,20 @@ struct SubtitleStylePopupView: View {
     private func localizedAvatarSaveFailedMessage(_ reason: String) -> String {
         appUILocalization.text(
             AppUIStrings.subtitleStyleSpeakerAvatarSaveFailedTemplate,
+            replacements: ["{reason}": reason]
+        )
+    }
+
+    private func localizedFontImportSuccessMessage(_ font: String) -> String {
+        appUILocalization.text(
+            AppUIStrings.subtitleStyleFontImportSuccessTemplate,
+            replacements: ["{font}": font]
+        )
+    }
+
+    private func localizedFontImportFailedMessage(_ reason: String) -> String {
+        appUILocalization.text(
+            AppUIStrings.subtitleStyleFontImportFailedTemplate,
             replacements: ["{reason}": reason]
         )
     }

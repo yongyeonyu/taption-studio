@@ -1,26 +1,105 @@
 import CoreGraphics
 
 enum SubtitleOverlayPresentationMetrics {
+    private nonisolated static let baselineWidth: CGFloat = 1280
+    private nonisolated static let baselineHeight: CGFloat = 720
+
     nonisolated static func widthScale(for containerWidth: CGFloat) -> CGFloat {
-        let baselineWidth: CGFloat = 1280
         guard containerWidth.isFinite, containerWidth > 0 else { return 1 }
         return max(0.24, containerWidth / baselineWidth)
     }
 
-    nonisolated static func fontSize(baseFontSize: Int, containerWidth: CGFloat) -> CGFloat {
-        max(12, CGFloat(baseFontSize) * widthScale(for: containerWidth))
+    nonisolated static func heightScale(for containerHeight: CGFloat) -> CGFloat {
+        guard containerHeight.isFinite, containerHeight > 0 else { return 1 }
+        return max(0.24, containerHeight / baselineHeight)
     }
 
-    nonisolated static func lineSpacing(baseLineSpacing: Int, containerWidth: CGFloat) -> CGFloat {
-        CGFloat(baseLineSpacing) * widthScale(for: containerWidth)
+    nonisolated static func presentationScale(
+        containerWidth: CGFloat,
+        containerHeight: CGFloat? = nil
+    ) -> CGFloat {
+        guard let containerHeight else {
+            return widthScale(for: containerWidth)
+        }
+        let widthScale = widthScale(for: containerWidth)
+        let heightScale = heightScale(for: containerHeight)
+        return max(0.24, sqrt(widthScale * heightScale))
     }
 
-    nonisolated static func borderWidth(baseBorderWidth: Int, containerWidth: CGFloat) -> CGFloat {
-        CGFloat(baseBorderWidth) * widthScale(for: containerWidth)
+    nonisolated static func aspectFitRect(
+        contentSize: CGSize,
+        in bounds: CGRect
+    ) -> CGRect {
+        guard bounds.width.isFinite,
+              bounds.height.isFinite,
+              bounds.width > 0,
+              bounds.height > 0 else {
+            return .zero
+        }
+        guard contentSize.width.isFinite,
+              contentSize.height.isFinite,
+              contentSize.width > 0,
+              contentSize.height > 0 else {
+            return bounds
+        }
+        let scale = min(bounds.width / contentSize.width, bounds.height / contentSize.height)
+        let fittedSize = CGSize(
+            width: contentSize.width * scale,
+            height: contentSize.height * scale
+        )
+        return CGRect(
+            x: bounds.midX - fittedSize.width / 2,
+            y: bounds.midY - fittedSize.height / 2,
+            width: fittedSize.width,
+            height: fittedSize.height
+        )
     }
 
-    nonisolated static func shadowOffset(baseOffset: Int, containerWidth: CGFloat) -> CGFloat {
-        CGFloat(baseOffset) * widthScale(for: containerWidth)
+    nonisolated static func fontSize(
+        baseFontSize: Int,
+        containerWidth: CGFloat,
+        containerHeight: CGFloat? = nil
+    ) -> CGFloat {
+        max(
+            12,
+            CGFloat(baseFontSize) * presentationScale(
+                containerWidth: containerWidth,
+                containerHeight: containerHeight
+            )
+        )
+    }
+
+    nonisolated static func lineSpacing(
+        baseLineSpacing: Int,
+        containerWidth: CGFloat,
+        containerHeight: CGFloat? = nil
+    ) -> CGFloat {
+        CGFloat(baseLineSpacing) * presentationScale(
+            containerWidth: containerWidth,
+            containerHeight: containerHeight
+        )
+    }
+
+    nonisolated static func borderWidth(
+        baseBorderWidth: Int,
+        containerWidth: CGFloat,
+        containerHeight: CGFloat? = nil
+    ) -> CGFloat {
+        CGFloat(baseBorderWidth) * presentationScale(
+            containerWidth: containerWidth,
+            containerHeight: containerHeight
+        )
+    }
+
+    nonisolated static func shadowOffset(
+        baseOffset: Int,
+        containerWidth: CGFloat,
+        containerHeight: CGFloat? = nil
+    ) -> CGFloat {
+        CGFloat(baseOffset) * presentationScale(
+            containerWidth: containerWidth,
+            containerHeight: containerHeight
+        )
     }
 
     nonisolated static func verticalOffset(
@@ -28,41 +107,101 @@ enum SubtitleOverlayPresentationMetrics {
         containerWidth: CGFloat,
         containerHeight: CGFloat
     ) -> CGFloat {
-        let heightBaseline: CGFloat = 720
-        let heightScale = max(0.24, containerHeight / heightBaseline)
-        return CGFloat(baseOffset) * heightScale
+        CGFloat(baseOffset) * heightScale(for: containerHeight)
     }
 
-    nonisolated static func backgroundMargin(baseMargin: Int, containerWidth: CGFloat) -> CGFloat {
-        CGFloat(baseMargin) * widthScale(for: containerWidth)
+    nonisolated static func backgroundMargin(
+        baseMargin: Int,
+        containerWidth: CGFloat,
+        containerHeight: CGFloat? = nil
+    ) -> CGFloat {
+        CGFloat(baseMargin) * presentationScale(
+            containerWidth: containerWidth,
+            containerHeight: containerHeight
+        )
     }
 
-    nonisolated static func backgroundCornerRadius(baseCornerRadius: Int, containerWidth: CGFloat) -> CGFloat {
-        CGFloat(baseCornerRadius) * widthScale(for: containerWidth)
+    nonisolated static func backgroundCornerRadius(
+        baseCornerRadius: Int,
+        containerWidth: CGFloat,
+        containerHeight: CGFloat? = nil
+    ) -> CGFloat {
+        CGFloat(baseCornerRadius) * presentationScale(
+            containerWidth: containerWidth,
+            containerHeight: containerHeight
+        )
     }
 
-    nonisolated static func manualBackgroundExtraWidth(baseWidth: Int, containerWidth: CGFloat) -> CGFloat {
-        CGFloat(baseWidth) * widthScale(for: containerWidth)
+    nonisolated static func manualBackgroundExtraWidth(
+        baseWidth: Int,
+        containerWidth: CGFloat,
+        containerHeight: CGFloat? = nil
+    ) -> CGFloat {
+        CGFloat(baseWidth) * presentationScale(
+            containerWidth: containerWidth,
+            containerHeight: containerHeight
+        )
     }
 
-    nonisolated static func overlayRenderHeight(settings: SubtitleStyleSettings, containerWidth: CGFloat) -> Int {
+    nonisolated static func overlayRenderHeight(
+        settings: SubtitleStyleSettings,
+        containerWidth: CGFloat,
+        containerHeight: CGFloat? = nil
+    ) -> Int {
         let scaledFontSize = fontSize(
             baseFontSize: settings.normalized.fontSize,
-            containerWidth: containerWidth
+            containerWidth: containerWidth,
+            containerHeight: containerHeight
         )
-        return even(max(64, Int((scaledFontSize * 3.5).rounded())))
+        let baseHeight = scaledFontSize * 3.5
+        let offsetValue = verticalOffset(
+            baseOffset: max(0, settings.normalized.verticalOffset),
+            containerWidth: containerWidth,
+            containerHeight: containerHeight ?? baseHeight
+        )
+        return even(max(64, Int((baseHeight + offsetValue).rounded())))
     }
 
-    nonisolated static func bottomInset(containerWidth: CGFloat) -> CGFloat {
-        max(12, 26 * widthScale(for: containerWidth))
+    nonisolated static func bottomInset(
+        containerWidth: CGFloat,
+        containerHeight: CGFloat? = nil
+    ) -> CGFloat {
+        max(
+            12,
+            26 * presentationScale(
+                containerWidth: containerWidth,
+                containerHeight: containerHeight
+            )
+        )
     }
 
-    nonisolated static func outerHorizontalInset(containerWidth: CGFloat) -> CGFloat {
-        max(12, containerWidth * 0.04)
+    nonisolated static func outerHorizontalInset(
+        containerWidth: CGFloat,
+        containerHeight: CGFloat? = nil
+    ) -> CGFloat {
+        max(
+            12,
+            26 * presentationScale(
+                containerWidth: containerWidth,
+                containerHeight: containerHeight
+            )
+        )
     }
 
-    nonisolated static func textHorizontalMargin(containerWidth: CGFloat) -> CGFloat {
-        containerWidth * 0.04
+    nonisolated static func textHorizontalMargin(
+        containerWidth: CGFloat,
+        containerHeight: CGFloat? = nil
+    ) -> CGFloat {
+        max(
+            0,
+            0.04 * containerWidth * min(
+                1.0,
+                presentationScale(
+                    containerWidth: containerWidth,
+                    containerHeight: containerHeight
+                ) / max(widthScale(for: containerWidth), 0.001)
+            )
+        )
     }
 
     nonisolated static func bottomAlignedTextOriginY(

@@ -17,4 +17,39 @@ struct PlaybackRefreshClockTests {
 
         #expect(abs(interval.seconds - (1.0 / 120.0)) < 0.000001)
     }
+
+    @Test func energyAwareDisplayFPSKeepsFullRefreshOnlyWhenResourcesAreHealthy() {
+        #expect(
+            PlaybackRefreshClock.energyAwareDisplayFPS(
+                120,
+                lowPowerModeEnabled: false,
+                thermalState: .nominal,
+                performanceTier: .high
+            ) == 120
+        )
+        #expect(
+            PlaybackRefreshClock.energyAwareDisplayFPS(
+                120,
+                lowPowerModeEnabled: true,
+                thermalState: .nominal,
+                performanceTier: .high
+            ) == PlaybackRefreshClock.energySavingDisplayFPS
+        )
+        #expect(
+            PlaybackRefreshClock.energyAwareDisplayFPS(
+                120,
+                lowPowerModeEnabled: false,
+                thermalState: .serious,
+                performanceTier: .high
+            ) == PlaybackRefreshClock.energySavingDisplayFPS
+        )
+        #expect(
+            PlaybackRefreshClock.energyAwareDisplayFPS(
+                120,
+                lowPowerModeEnabled: false,
+                thermalState: .nominal,
+                performanceTier: .low
+            ) == PlaybackRefreshClock.energySavingDisplayFPS
+        )
+    }
 }

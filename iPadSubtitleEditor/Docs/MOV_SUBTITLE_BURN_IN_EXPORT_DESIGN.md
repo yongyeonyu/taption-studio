@@ -92,7 +92,7 @@
 - Free SRT save: `short_interstitial`.
 - Free video export: `rewarded_30s`.
 - Free subtitle+video export: `rewarded_30s`.
-- `Remove Ads`: no interstitial, rewarded, or export gate; the persistent top banner remains visible.
+- `Remove Ads`: no banner, interstitial, rewarded, or export gate.
 - Ads must not interrupt editing, playback, timeline dragging, Pencil split, text editing, or export rendering once rendering has started.
 
 ## Export State Model Sketch

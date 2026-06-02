@@ -13,15 +13,16 @@ struct FloatingKeyboardNavigationOverlayView: View {
 
     @State private var dragOrigin: CGPoint?
     @State private var localCenter: CGPoint = .zero
+    @State private var isMoveArmed = false
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
 
     var body: some View {
         ZStack {
-            // Invisible background to catch drags from empty space
+            // Invisible background to catch intentional long-press moves from empty space.
             Circle()
                 .fill(Color.black.opacity(0.001))
                 .frame(width: overlaySize.width, height: overlaySize.height)
-                .gesture(dragGesture)
+                .gesture(moveGesture)
 
             button(
                 systemName: "arrow.up",
@@ -71,7 +72,7 @@ struct FloatingKeyboardNavigationOverlayView: View {
                         .font(.system(size: 22, weight: .medium))
                         .foregroundStyle(centerIconColor)
                 )
-                .gesture(dragGesture)
+                .gesture(moveGesture)
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel(AppUIStrings.keyboardNavigationMoveHandleTitle)
                 .accessibilityIdentifier("handle.keyboard_navigation.move")
@@ -92,35 +93,63 @@ struct FloatingKeyboardNavigationOverlayView: View {
         .accessibilityIdentifier("panel.keyboard_navigation")
     }
 
-    private var dragGesture: some Gesture {
-        DragGesture(minimumDistance: 0, coordinateSpace: .global)
+    private var moveGesture: some Gesture {
+        LongPressGesture(minimumDuration: KeyboardNavigationOverlayPolicy.moveArmLongPressDuration)
+            .sequenced(before: DragGesture(minimumDistance: 0, coordinateSpace: .global))
             .onChanged { value in
-                if dragOrigin == nil {
-                    dragOrigin = localCenter
-                }
-                guard let dragOrigin else { return }
-                let target = clampCenter(
-                    CGPoint(
-                        x: dragOrigin.x + value.translation.width,
-                        y: dragOrigin.y + value.translation.height
-                    )
-                )
-                guard
-                    abs(localCenter.x - target.x) >= KeyboardNavigationOverlayPolicy.dragUpdateMinimumDelta
-                        || abs(localCenter.y - target.y) >= KeyboardNavigationOverlayPolicy.dragUpdateMinimumDelta
-                else {
-                    return
-                }
-                var transaction = Transaction(animation: nil)
-                transaction.disablesAnimations = true
-                withTransaction(transaction) {
-                    localCenter = target
+                switch value {
+                case .first(true):
+                    armMoveIfNeeded()
+                case .second(true, let dragValue):
+                    armMoveIfNeeded()
+                    if let dragValue {
+                        updateMove(translation: dragValue.translation)
+                    }
+                default:
+                    break
                 }
             }
-            .onEnded { _ in
-                dragOrigin = nil
-                center = localCenter
+            .onEnded { value in
+                if case .second(true, let dragValue) = value, let dragValue {
+                    updateMove(translation: dragValue.translation)
+                    center = localCenter
+                }
+                resetMoveState()
             }
+    }
+
+    private func armMoveIfNeeded() {
+        if dragOrigin == nil {
+            dragOrigin = localCenter
+        }
+        guard !isMoveArmed else { return }
+        isMoveArmed = true
+    }
+
+    private func updateMove(translation: CGSize) {
+        guard let dragOrigin else { return }
+        let target = clampCenter(
+            CGPoint(
+                x: dragOrigin.x + translation.width,
+                y: dragOrigin.y + translation.height
+            )
+        )
+        guard
+            abs(localCenter.x - target.x) >= KeyboardNavigationOverlayPolicy.dragUpdateMinimumDelta
+                || abs(localCenter.y - target.y) >= KeyboardNavigationOverlayPolicy.dragUpdateMinimumDelta
+        else {
+            return
+        }
+        var transaction = Transaction(animation: nil)
+        transaction.disablesAnimations = true
+        withTransaction(transaction) {
+            localCenter = target
+        }
+    }
+
+    private func resetMoveState() {
+        dragOrigin = nil
+        isMoveArmed = false
     }
 
     private var overlaySize: CGSize {
@@ -164,7 +193,9 @@ struct FloatingKeyboardNavigationOverlayView: View {
     }
 
     private var centerIconColor: Color {
-        editorInterfaceSettings.palette.keyboardOverlayCenterIcon
+        isMoveArmed
+            ? editorInterfaceSettings.palette.keyboardOverlayMoveArmedCenterIcon
+            : editorInterfaceSettings.palette.keyboardOverlayCenterIcon
     }
 
     @ViewBuilder

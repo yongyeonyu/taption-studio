@@ -17,6 +17,7 @@ struct BottomMenuBarView: View {
     let onStepForwardFrame: () -> Void
     let onJumpForward: () -> Void
     let onSaveSRT: () -> Void
+    let onExportFCPXML: (FinalCutProjectExportVideoMode) -> Void
     let onStyle: () -> Void
     let isPremiumActive: Bool
     var selectedMenuID: BottomMenuItemID?
@@ -62,6 +63,7 @@ struct BottomMenuBarView: View {
                     onStepForwardFrame: onStepForwardFrame,
                     onJumpForward: onJumpForward,
                     onSaveSRT: onSaveSRT,
+                    onExportFCPXML: onExportFCPXML,
                     onStyle: onStyle,
                     isPremiumActive: isPremiumActive,
                     selectedMenuID: selectedMenuID,
@@ -86,6 +88,7 @@ struct BottomMenuBarView: View {
                     onStepForwardFrame: onStepForwardFrame,
                     onJumpForward: onJumpForward,
                     onSaveSRT: onSaveSRT,
+                    onExportFCPXML: onExportFCPXML,
                     onStyle: onStyle,
                     isPremiumActive: isPremiumActive,
                     selectedMenuID: selectedMenuID,
@@ -152,22 +155,24 @@ struct FooterVideoTransportControlsView: View {
         HStack(spacing: buttonSpacing) {
             VideoTransportButton(
                 title: "<<",
-                symbolName: nil,
+                symbolName: "backward.fill",
                 accessibilityID: "button.video.prevCut",
                 isEnabled: isVideoLoaded,
                 compact: compact,
                 size: size ?? (compact ? 30 : 32),
                 iconFontSize: iconFontSize,
+                iconScale: 0.62,
                 action: onJumpBackward
             )
             VideoTransportButton(
                 title: "<",
-                symbolName: nil,
+                symbolName: "chevron.left",
                 accessibilityID: "button.video.prevFrame",
                 isEnabled: isVideoLoaded,
                 compact: compact,
                 size: size ?? (compact ? 30 : 32),
                 iconFontSize: iconFontSize,
+                iconScale: 0.66,
                 action: onStepBackwardFrame
             )
             VideoTransportButton(
@@ -182,26 +187,29 @@ struct FooterVideoTransportControlsView: View {
                 compact: compact,
                 size: size ?? (compact ? 30 : 32),
                 iconFontSize: iconFontSize,
+                iconScale: 0.70,
                 action: onTogglePlayback
             )
             VideoTransportButton(
                 title: ">",
-                symbolName: nil,
+                symbolName: "chevron.right",
                 accessibilityID: "button.video.nextFrame",
                 isEnabled: isVideoLoaded,
                 compact: compact,
                 size: size ?? (compact ? 30 : 32),
                 iconFontSize: iconFontSize,
+                iconScale: 0.66,
                 action: onStepForwardFrame
             )
             VideoTransportButton(
                 title: ">>",
-                symbolName: nil,
+                symbolName: "forward.fill",
                 accessibilityID: "button.video.nextCut",
                 isEnabled: isVideoLoaded,
                 compact: compact,
                 size: size ?? (compact ? 30 : 32),
                 iconFontSize: iconFontSize,
+                iconScale: 0.62,
                 action: onJumpForward
             )
         }
@@ -220,6 +228,7 @@ struct VideoTransportButton: View {
     let compact: Bool
     let size: CGFloat
     let iconFontSize: CGFloat
+    var iconScale: CGFloat = 1
     let action: () -> Void
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
 
@@ -228,10 +237,10 @@ struct VideoTransportButton: View {
             Group {
                 if let symbolName {
                     Image(systemName: symbolName)
-                        .font(.system(size: iconFontSize, weight: .semibold))
+                        .font(.system(size: iconFontSize * iconScale, weight: .semibold))
                 } else {
                     Text(title)
-                        .font(.system(size: iconFontSize, weight: .bold, design: .monospaced))
+                        .font(.system(size: iconFontSize * iconScale, weight: .bold, design: .monospaced))
                 }
             }
             .foregroundStyle(iconColor)
@@ -761,6 +770,106 @@ struct ExportAdGatePlaceholderView: View {
                 .foregroundStyle(Color.white.opacity(0.72))
                 .lineLimit(1)
                 .minimumScaleFactor(0.68)
+        }
+    }
+
+    private func uiText(_ source: String) -> String {
+        appUILocalization.text(source)
+    }
+}
+
+struct TimedExportAdGateView: View {
+    let presentation: ExportAdGatePresentation
+    let onContinue: () -> Void
+    let onCancel: () -> Void
+    @Environment(\.appUILocalization) private var appUILocalization
+
+    var body: some View {
+        ZStack {
+            Color.black.opacity(0.62)
+                .ignoresSafeArea()
+                .onTapGesture(perform: onCancel)
+                .accessibilityHidden(true)
+
+            VStack(alignment: .leading, spacing: 14) {
+                HStack(spacing: 12) {
+                    Image(systemName: "play.rectangle.fill")
+                        .font(.system(size: 23, weight: .semibold))
+                        .foregroundStyle(Color.cyan.opacity(0.95))
+                        .frame(width: 34, height: 34)
+
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(uiText(AppUIStrings.subtitleVideoExportAdGateTitle))
+                            .font(.system(size: 18, weight: .bold))
+                            .foregroundStyle(Color.white)
+                        Text(uiText(AppUIStrings.subtitleVideoExportAdGateDetail))
+                            .font(.system(size: 12, weight: .medium))
+                            .foregroundStyle(Color.white.opacity(0.68))
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+
+                    Spacer(minLength: 8)
+                }
+
+                VStack(alignment: .leading, spacing: 8) {
+                    gateInfoRow(uiText(AppUIStrings.subtitleVideoExportAdGateFormatTitle), value: presentation.format.rawValue)
+                    gateInfoRow(
+                        uiText(AppUIStrings.subtitleVideoExportAdGateDurationTitle),
+                        value: "\(presentation.requiredWatchSeconds ?? 0)s"
+                    )
+                    gateInfoRow(uiText(AppUIStrings.subtitleVideoExportAdGateOutputTitle), value: presentation.saveAsFilename)
+                }
+                .padding(12)
+                .background(Color.white.opacity(0.045))
+                .overlay(Rectangle().stroke(Color.white.opacity(0.12), lineWidth: 1))
+
+                HStack(spacing: 10) {
+                    Spacer(minLength: 0)
+
+                    Button(uiText(AppUIStrings.subtitleVideoExportAdGateCancelTitle), action: onCancel)
+                        .buttonStyle(.plain)
+                        .font(.system(size: 15, weight: .bold))
+                        .foregroundStyle(Color.white.opacity(0.9))
+                        .frame(height: 40)
+                        .padding(.horizontal, 20)
+                        .overlay(Rectangle().stroke(Color.cyan.opacity(0.54), lineWidth: 1))
+                        .accessibilityIdentifier("button.ad.subtitle_video.cancel")
+
+                    Button(uiText(AppUIStrings.subtitleVideoExportAdGateContinueTitle), action: onContinue)
+                        .buttonStyle(.plain)
+                        .font(.system(size: 15, weight: .bold))
+                        .foregroundStyle(Color.black)
+                        .frame(height: 40)
+                        .padding(.horizontal, 24)
+                        .background(Color.cyan.opacity(0.95))
+                        .accessibilityIdentifier("button.ad.subtitle_video.continue")
+                }
+            }
+            .padding(18)
+            .frame(maxWidth: 430)
+            .background(Color(red: 0.035, green: 0.038, blue: 0.042))
+            .overlay(Rectangle().stroke(Color.cyan.opacity(0.74), lineWidth: 1))
+            .shadow(color: Color.black.opacity(0.52), radius: 30, x: 0, y: 18)
+            .padding(.horizontal, 22)
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(uiText(AppUIStrings.subtitleVideoExportAdGateTitle))
+        .accessibilityValue(presentation.accessibilityValue)
+        .accessibilityIdentifier("panel.ad.subtitle_video_export_gate")
+    }
+
+    private func gateInfoRow(_ title: String, value: String) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 12) {
+            Text(title)
+                .font(.system(size: 10, weight: .semibold, design: .monospaced))
+                .foregroundStyle(Color.cyan.opacity(0.78))
+                .frame(width: 104, alignment: .leading)
+
+            Text(value)
+                .font(.system(size: 11, weight: .medium, design: .monospaced))
+                .foregroundStyle(Color.white.opacity(0.72))
+                .lineLimit(2)
+                .minimumScaleFactor(0.78)
         }
     }
 
@@ -1442,6 +1551,7 @@ struct VoiceInputSpeechPanelView: View {
     let onConfirm: () -> Void
     var layoutStyle: LayoutStyle = .full
     @Environment(\.appUILocalization) private var appUILocalization
+    @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
 
     private var helperText: String {
         if let failure = session.failure {
@@ -1474,6 +1584,17 @@ struct VoiceInputSpeechPanelView: View {
         return uiText(AppUIStrings.voiceInputSpeechTranscriptPlaceholder)
     }
 
+    private var currentSubtitleText: String {
+        let trimmed = session.currentSubtitleText.trimmingCharacters(in: .whitespacesAndNewlines)
+        return trimmed.isEmpty ? " " : session.currentSubtitleText
+    }
+
+    private var transcriptForegroundColor: Color {
+        session.transcript.isEmpty
+            ? Color.white.opacity(0.62)
+            : editorInterfaceSettings.palette.recognizedVoiceInputTextAccent
+    }
+
     private var shouldShowConfirmButton: Bool {
         session.phase == .review
     }
@@ -1481,6 +1602,15 @@ struct VoiceInputSpeechPanelView: View {
     private var confirmEnabled: Bool {
         session.phase == .review
             && !session.transcript.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+
+    private var showsRecordingWaveform: Bool {
+        switch session.phase {
+        case .requestingPermissions, .listening, .finalizing:
+            return true
+        case .ready, .review, .failed:
+            return false
+        }
     }
 
     var body: some View {
@@ -1546,15 +1676,46 @@ struct VoiceInputSpeechPanelView: View {
                     .foregroundStyle(Color.cyan.opacity(0.78))
 
                 Text(transcriptText)
-                    .font(.system(size: 12, weight: .medium))
-                    .foregroundStyle(Color.white.opacity(session.transcript.isEmpty ? 0.62 : 0.82))
+                    .font(.system(
+                        size: EditorTextScaleMetrics.voiceInputTranscriptFontSize(for: editorInterfaceSettings),
+                        weight: .medium
+                    ))
+                    .foregroundStyle(transcriptForegroundColor)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .frame(minHeight: 58, alignment: .topLeading)
                     .accessibilityIdentifier("label.voice_input.transcript")
+
+                Rectangle()
+                    .fill(Color.white.opacity(0.10))
+                    .frame(height: 1)
+                    .padding(.vertical, 2)
+
+                Text(uiText(AppUIStrings.voiceInputSpeechCurrentSubtitleTitle))
+                    .font(.system(size: 9, weight: .semibold, design: .monospaced))
+                    .foregroundStyle(Color.white.opacity(0.56))
+
+                Text(currentSubtitleText)
+                    .font(.system(
+                        size: max(11, EditorTextScaleMetrics.voiceInputTranscriptFontSize(for: editorInterfaceSettings) - 1),
+                        weight: .medium
+                    ))
+                    .foregroundStyle(editorInterfaceSettings.palette.primaryText.opacity(0.86))
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .lineLimit(3)
+                    .accessibilityIdentifier("label.voice_input.current_subtitle")
             }
             .padding(12)
             .background(Color.white.opacity(0.045))
             .overlay(Rectangle().stroke(Color.white.opacity(0.12), lineWidth: 1))
+
+            if showsRecordingWaveform {
+                VoiceInputRecordingWaveformView(
+                    levels: session.microphoneWaveformLevels,
+                    recordingStartedUptime: session.recordingStartedUptime,
+                    compact: false
+                )
+                .frame(height: 48)
+            }
 
             HStack(spacing: 10) {
                 Spacer(minLength: 0)
@@ -1621,16 +1782,43 @@ struct VoiceInputSpeechPanelView: View {
                     .font(.system(size: 8, weight: .semibold, design: .monospaced))
                     .foregroundStyle(Color.cyan.opacity(0.78))
                 Text(transcriptText)
-                    .font(.system(size: 10, weight: .medium))
-                    .foregroundStyle(Color.white.opacity(session.transcript.isEmpty ? 0.62 : 0.82))
+                    .font(.system(
+                        size: EditorTextScaleMetrics.voiceInputCompactTranscriptFontSize(for: editorInterfaceSettings),
+                        weight: .medium
+                    ))
+                    .foregroundStyle(transcriptForegroundColor)
                     .lineLimit(3)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .frame(maxHeight: .infinity, alignment: .topLeading)
                     .accessibilityIdentifier("label.voice_input.transcript")
+
+                Text(uiText(AppUIStrings.voiceInputSpeechCurrentSubtitleTitle))
+                    .font(.system(size: 7, weight: .semibold, design: .monospaced))
+                    .foregroundStyle(Color.white.opacity(0.54))
+                    .lineLimit(1)
+
+                Text(currentSubtitleText)
+                    .font(.system(
+                        size: max(9, EditorTextScaleMetrics.voiceInputCompactTranscriptFontSize(for: editorInterfaceSettings) - 1),
+                        weight: .medium
+                    ))
+                    .foregroundStyle(editorInterfaceSettings.palette.primaryText.opacity(0.82))
+                    .lineLimit(2)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .accessibilityIdentifier("label.voice_input.current_subtitle")
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
 
             Spacer(minLength: 0)
+
+            if showsRecordingWaveform {
+                VoiceInputRecordingWaveformView(
+                    levels: session.microphoneWaveformLevels,
+                    recordingStartedUptime: session.recordingStartedUptime,
+                    compact: true
+                )
+                .frame(height: 32)
+            }
 
             if shouldShowConfirmButton {
                 HStack(spacing: 6) {
@@ -1697,6 +1885,62 @@ struct VoiceInputSpeechPanelView: View {
 
     private func uiText(_ source: String) -> String {
         appUILocalization.text(source)
+    }
+}
+
+private struct VoiceInputRecordingWaveformView: View {
+    let levels: [Float]
+    let recordingStartedUptime: TimeInterval?
+    let compact: Bool
+
+    private var displayedLevels: [Float] {
+        let source = levels.isEmpty ? VoiceInputMicrophoneWaveformPolicy.placeholderLevels : levels
+        return Array(source.suffix(compact ? 24 : VoiceInputMicrophoneWaveformPolicy.sampleLimit))
+    }
+
+    var body: some View {
+        TimelineView(.periodic(from: .now, by: 1)) { _ in
+            GeometryReader { proxy in
+                let levels = displayedLevels
+                let barCount = max(1, levels.count)
+                let spacing: CGFloat = compact ? 2 : 3
+                let topInset: CGFloat = compact ? 12 : 16
+                let availableHeight = max(1, proxy.size.height - topInset - 4)
+                let barWidth = max(
+                    compact ? 2 : 3,
+                    (proxy.size.width - CGFloat(max(0, barCount - 1)) * spacing) / CGFloat(barCount)
+                )
+
+                ZStack(alignment: .topLeading) {
+                    Color.white.opacity(0.045)
+
+                    HStack(alignment: .center, spacing: spacing) {
+                        ForEach(Array(levels.enumerated()), id: \.offset) { _, level in
+                            let amplitude = max(0.05, CGFloat(VoiceInputMicrophoneWaveformPolicy.clampedLevel(level)))
+                            Rectangle()
+                                .fill(Color.cyan.opacity(0.84))
+                                .frame(width: barWidth, height: max(2, availableHeight * amplitude))
+                        }
+                    }
+                    .frame(maxWidth: .infinity, maxHeight: availableHeight, alignment: .center)
+                    .padding(.top, topInset)
+
+                    Text(VoiceInputMicrophoneWaveformPolicy.elapsedText(
+                        startedUptime: recordingStartedUptime,
+                        currentUptime: ProcessInfo.processInfo.systemUptime
+                    ))
+                    .font(.system(size: compact ? 9 : 11, weight: .bold, design: .monospaced))
+                    .foregroundStyle(Color(red: 1.0, green: 0.04, blue: 0.18))
+                    .padding(.leading, compact ? 4 : 6)
+                    .padding(.top, compact ? 2 : 4)
+                    .accessibilityIdentifier("label.voice_input.recording_timer")
+                }
+            }
+        }
+        .overlay(Rectangle().stroke(Color.cyan.opacity(0.24), lineWidth: 1))
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("Microphone waveform")
+        .accessibilityIdentifier("view.voice_input.microphone_waveform")
     }
 }
 

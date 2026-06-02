@@ -11,9 +11,9 @@ import Testing
 struct iPadSubtitleEditorTests {
 
     @Test func versionMatchesCurrentReleaseCheckpoint() async throws {
-        #expect(AppVersion.current == "00.00.02")
-        #expect(AppVersion.releaseTag == "v00.00.02")
-        #expect(AppVersion.documentVersion == "00.00.02-ios")
+        #expect(AppVersion.current == "00.00.03")
+        #expect(AppVersion.releaseTag == "v00.00.03")
+        #expect(AppVersion.documentVersion == "00.00.03-ios")
         #expect(AppVersion.initialBuildNumber == "1")
     }
 

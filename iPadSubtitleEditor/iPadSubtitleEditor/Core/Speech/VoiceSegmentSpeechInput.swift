@@ -6,10 +6,16 @@ import Speech
 
 enum VoiceInputPlaceholderPolicy {
     static let placeholderSource = "voice_input_pending"
+    static let recognizedTranscriptSource = "voice_input_recognized"
 
     static func isPendingPlaceholder(_ segment: SubtitleSegment) -> Bool {
         guard !segment.isGap else { return false }
         return segment.source == placeholderSource || segment.text == AppUIStrings.voiceInputPendingText
+    }
+
+    static func isRecognizedTranscript(_ segment: SubtitleSegment) -> Bool {
+        guard !segment.isGap else { return false }
+        return segment.source == recognizedTranscriptSource
     }
 }
 
@@ -42,18 +48,94 @@ struct VoiceSegmentSpeechInputSessionState: Equatable, Sendable {
     let segmentRangeText: String
     let durationText: String
     let placeholderText: String
+    let currentSubtitleText: String
     var transcript: String
     var phase: VoiceSegmentSpeechInputPhase
     var sourceLabel: String?
     var failure: VoiceSegmentSpeechInputFailure?
+    var recordingStartedUptime: TimeInterval?
+    var microphoneWaveformLevels: [Float]
 }
 
 enum VoiceSegmentSpeechInputEvent: Sendable {
     case listening(sourceLabel: String)
     case transcript(String)
+    case microphoneLevel(Float)
     case finalTranscript(String, sourceLabel: String)
     case failed(VoiceSegmentSpeechInputFailure)
     case cancelled
+}
+
+enum VoiceInputMicrophoneWaveformPolicy {
+    static let sampleLimit = 36
+    static let minimumUIUpdateInterval: TimeInterval = 0.08
+    static let placeholderLevels: [Float] = Array(repeating: 0.08, count: 24)
+
+    static func appending(level: Float, to levels: [Float]) -> [Float] {
+        var updated = levels
+        updated.append(clampedLevel(level))
+        if updated.count > sampleLimit {
+            updated.removeFirst(updated.count - sampleLimit)
+        }
+        return updated
+    }
+
+    static func clampedLevel(_ level: Float) -> Float {
+        guard level.isFinite else { return 0 }
+        return min(1, max(0, level))
+    }
+
+    static func gainMultiplier(for decibels: Double) -> Float {
+        let resolved = decibels.isFinite ? decibels : EditorInterfaceSettings.defaultVoiceInputMicrophoneGainDecibels
+        let clamped = min(
+            max(resolved, EditorInterfaceSettings.minimumVoiceInputMicrophoneGainDecibels),
+            EditorInterfaceSettings.maximumVoiceInputMicrophoneGainDecibels
+        )
+        return Float(pow(10, clamped / 20))
+    }
+
+    static func elapsedText(startedUptime: TimeInterval?, currentUptime: TimeInterval) -> String {
+        guard let startedUptime, startedUptime.isFinite, currentUptime.isFinite else {
+            return "00:00"
+        }
+        let elapsed = max(0, Int((currentUptime - startedUptime).rounded(.down)))
+        return String(format: "%02d:%02d", elapsed / 60, elapsed % 60)
+    }
+
+    static func normalizedLevel(from buffer: AVAudioPCMBuffer) -> Float {
+        let frameLength = Int(buffer.frameLength)
+        guard frameLength > 0, let channelData = buffer.floatChannelData else { return 0 }
+
+        let channelCount = max(1, Int(buffer.format.channelCount))
+        var sum: Float = 0
+        var count = 0
+        for channel in 0..<channelCount {
+            let samples = channelData[channel]
+            for index in 0..<frameLength {
+                let sample = samples[index]
+                sum += sample * sample
+                count += 1
+            }
+        }
+        guard count > 0 else { return 0 }
+        let rms = sqrt(sum / Float(count))
+        return clampedLevel(pow(min(1, rms * 8), 0.65))
+    }
+
+    static func applyGain(to buffer: AVAudioPCMBuffer, decibels: Double) {
+        let multiplier = gainMultiplier(for: decibels)
+        guard abs(multiplier - 1) > 0.0001 else { return }
+        let frameLength = Int(buffer.frameLength)
+        guard frameLength > 0, let channelData = buffer.floatChannelData else { return }
+
+        let channelCount = max(1, Int(buffer.format.channelCount))
+        for channel in 0..<channelCount {
+            let samples = channelData[channel]
+            for index in 0..<frameLength {
+                samples[index] = min(1, max(-1, samples[index] * multiplier))
+            }
+        }
+    }
 }
 
 enum VoiceSegmentSpeechRecordingFormat: String, Equatable, Sendable {
@@ -82,6 +164,7 @@ protocol VoiceSegmentSpeechTranscribing: AnyObject {
         localeIdentifier: String?,
         recordingFormat: VoiceSegmentSpeechRecordingFormat,
         recordingQuality: VoiceSegmentSpeechRecordingQuality,
+        microphoneGainDecibels: Double,
         eventHandler: @escaping @MainActor (VoiceSegmentSpeechInputEvent) -> Void
     )
     func stop()
@@ -136,6 +219,7 @@ final class MockVoiceSegmentSpeechTranscriber: VoiceSegmentSpeechTranscribing {
         localeIdentifier: String?,
         recordingFormat: VoiceSegmentSpeechRecordingFormat,
         recordingQuality: VoiceSegmentSpeechRecordingQuality,
+        microphoneGainDecibels: Double,
         eventHandler: @escaping @MainActor (VoiceSegmentSpeechInputEvent) -> Void
     ) {
         self.eventHandler = eventHandler
@@ -219,6 +303,7 @@ final class LiveVoiceSegmentSpeechTranscriber: NSObject, VoiceSegmentSpeechTrans
     private var activeLocaleIdentifier: String?
     private var activeRecordingFormat: VoiceSegmentSpeechRecordingFormat = .m4a
     private var activeRecordingQuality: VoiceSegmentSpeechRecordingQuality = .standard
+    private var activeMicrophoneGainDecibels = EditorInterfaceSettings.defaultVoiceInputMicrophoneGainDecibels
     private var activeRecordingFileURL: URL?
     private var latestRecordingFileURL: URL?
 
@@ -226,6 +311,7 @@ final class LiveVoiceSegmentSpeechTranscriber: NSObject, VoiceSegmentSpeechTrans
         localeIdentifier: String?,
         recordingFormat: VoiceSegmentSpeechRecordingFormat,
         recordingQuality: VoiceSegmentSpeechRecordingQuality,
+        microphoneGainDecibels: Double,
         eventHandler: @escaping @MainActor (VoiceSegmentSpeechInputEvent) -> Void
     ) {
         cancelActiveSession(shouldNotifyCancelled: false)
@@ -236,6 +322,7 @@ final class LiveVoiceSegmentSpeechTranscriber: NSObject, VoiceSegmentSpeechTrans
         self.activeLocaleIdentifier = normalizedLocaleIdentifier(localeIdentifier)
         self.activeRecordingFormat = recordingFormat
         self.activeRecordingQuality = recordingQuality
+        self.activeMicrophoneGainDecibels = microphoneGainDecibels
         self.activeRecordingFileURL = nil
         self.latestRecordingFileURL = nil
         self.activeSourceLabel = VoiceSegmentSpeechInputSourceLabel.label(
@@ -328,6 +415,13 @@ final class LiveVoiceSegmentSpeechTranscriber: NSObject, VoiceSegmentSpeechTrans
         let format = inputNode.outputFormat(forBus: 0)
         inputNode.removeTap(onBus: 0)
         inputNode.installTap(onBus: 0, bufferSize: 1_024, format: format) { [weak self] buffer, _ in
+            let gain = self?.activeMicrophoneGainDecibels ?? EditorInterfaceSettings.defaultVoiceInputMicrophoneGainDecibels
+            VoiceInputMicrophoneWaveformPolicy.applyGain(to: buffer, decibels: gain)
+            let microphoneLevel = VoiceInputMicrophoneWaveformPolicy.normalizedLevel(from: buffer)
+            Task { @MainActor [weak self] in
+                guard let self, !self.isCancelled, self.eventHandler != nil else { return }
+                self.eventHandler?(.microphoneLevel(microphoneLevel))
+            }
             self?.recognitionRequest?.append(buffer)
         }
 
@@ -449,7 +543,7 @@ final class LiveVoiceSegmentSpeechTranscriber: NSObject, VoiceSegmentSpeechTrans
         switch event {
         case .finalTranscript:
             shouldKeepRecordingFile = true
-        case .listening, .transcript, .failed, .cancelled:
+        case .listening, .transcript, .microphoneLevel, .failed, .cancelled:
             shouldKeepRecordingFile = false
         }
 

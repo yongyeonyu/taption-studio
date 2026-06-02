@@ -11,6 +11,15 @@ struct SpeakerDecoratedTextLine: Equatable, Sendable {
     let avatarShowsBorder: Bool?
 }
 
+enum SubtitleLongestLineAlignmentPolicy {
+    nonisolated static func usesLongestLineFrame(
+        lineCount: Int,
+        iconAlignmentMode: SubtitleIconAlignmentMode
+    ) -> Bool {
+        lineCount > 1 || iconAlignmentMode == .longestLine
+    }
+}
+
 enum SpeakerDecoratedTextLayout {
     static func lines(
         for segment: SubtitleSegment,

@@ -249,14 +249,14 @@ enum MonetizationPolicy {
 
     nonisolated static func freePlanFormat(for placement: MonetizationAdPlacement) -> MonetizationAdFormat {
         switch placement {
-        case .appLaunchInterstitial, .srtExport:
+        case .appLaunchInterstitial:
+            return .none
+        case .srtExport:
             return .shortInterstitial
         case .homeBanner, .helpBanner:
             return .banner
-        case .videoExport:
+        case .videoExport, .subtitleVideoExport:
             return .rewardedThirtySeconds
-        case .subtitleVideoExport:
-            return .none
         }
     }
 }

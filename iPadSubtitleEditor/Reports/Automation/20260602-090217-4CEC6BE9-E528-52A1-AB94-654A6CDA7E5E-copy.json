@@ -1,0 +1,38 @@
+{
+  "info" : {
+    "arguments" : [
+      "devicectl",
+      "device",
+      "copy",
+      "from",
+      "--device",
+      "4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E",
+      "--domain-type",
+      "appDataContainer",
+      "--domain-identifier",
+      "com.soseolgayumossi.iPadSubtitleEditor",
+      "--source",
+      "tmp/TaptionTemporaryWorkspace/Diagnostics/Automation/latest.jsonl",
+      "--destination",
+      "/Users/u_mo_c/Documents/ipad Subtitle Editor/iPadSubtitleEditor/Reports/Automation/20260602-090217-4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E-latest.jsonl",
+      "--json-output",
+      "/Users/u_mo_c/Documents/ipad Subtitle Editor/iPadSubtitleEditor/Reports/Automation/20260602-090217-4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E-copy.json",
+      "--log-output",
+      "/Users/u_mo_c/Documents/ipad Subtitle Editor/iPadSubtitleEditor/Reports/Automation/20260602-090217-4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E-copy.log"
+    ],
+    "commandType" : "devicectl.device.copy.from",
+    "environment" : {
+      "TERM" : "dumb"
+    },
+    "jsonVersion" : 3,
+    "outcome" : "success",
+    "version" : "518.31"
+  },
+  "result" : {
+    "destination" : "file:///Users/u_mo_c/Documents/ipad%20Subtitle%20Editor/iPadSubtitleEditor/Reports/Automation/20260602-090217-4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E-latest.jsonl",
+    "deviceIdentifier" : "4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E",
+    "domain" : "appDataContainer",
+    "domainIdentifier" : "com.soseolgayumossi.iPadSubtitleEditor",
+    "source" : "tmp/TaptionTemporaryWorkspace/Diagnostics/Automation/latest.jsonl"
+  }
+}

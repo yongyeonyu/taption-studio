@@ -476,9 +476,10 @@ private struct SubtitleEditorRowView: View {
         if segment.isGap {
             return EditorTextScaleMetrics.editorSingleLineRowHeight(for: editorInterfaceSettings)
         }
-        return SubtitleMultilineTextPolicy.explicitLineCount(for: draftText) > 1
-            ? EditorTextScaleMetrics.editorMultiLineRowHeight(for: editorInterfaceSettings)
-            : EditorTextScaleMetrics.editorSingleLineRowHeight(for: editorInterfaceSettings)
+        return SubtitleEditorPanelLayoutMetrics.rowHeight(
+            forDisplayedLineCount: displayedLineCount,
+            settings: editorInterfaceSettings
+        )
     }
 
     private func selectRowIfDisplayMode() {
@@ -511,116 +512,82 @@ private struct SubtitleEditorRowView: View {
             onSelectRow(segment.id)
         case .beginTextEditing:
             onBeginTextEditing(segment.id)
+            requestTextFocus()
         }
     }
 
     private var subtitleRow: some View {
         HStack(alignment: .center, spacing: 8) {
-            Button {
-                onSelectRow(segment.id)
-                onRequestTimeTagEdit(segment)
-            } label: {
-                HStack(alignment: .center, spacing: 8) {
-                    Text(startTimeTagText)
-                        .font(.system(size: timeTagFontSize, weight: .semibold, design: .monospaced))
-                        .monospacedDigit()
-                        .foregroundStyle(timeTagColor)
-                        .padding(.leading, 2)
+            subtitleTimeTagButton
+                .frame(width: timeTagColumnWidth, alignment: .leading)
 
-                    timeTagDivider
+            HStack(alignment: .center, spacing: 6) {
+                speakerIconLane
+                    .frame(width: speakerIconLaneWidth, alignment: .center)
 
-                    Text(endTimeTagText)
-                        .font(.system(size: timeTagFontSize, weight: .semibold, design: .monospaced))
-                        .monospacedDigit()
-                        .foregroundStyle(timeTagColor)
-                }
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel(AppUIStrings.selectSubtitleRowTitle)
-            .accessibilityIdentifier("button.subtitle_segment_select.\(segment.index)")
-
-            Text("•")
-                .font(.system(size: 18, weight: .semibold, design: .monospaced))
-                .foregroundStyle(rowPrimaryColor)
-
-            HStack(spacing: 4) {
-                ForEach(Array(currentSpeakerAssignments.enumerated()), id: \.offset) { index, speakerID in
-                    SpeakerLineAssignmentChipView(
-                        lineIndex: index,
-                        speaker: speakerID,
-                        compact: true,
-                        isActive: isActive,
-                        action: {
-                            onSelectRow(segment.id)
-                            onAssignNextSpeaker(segment.id, index, currentSpeakerAssignments.count)
-                        }
-                    )
-                }
-            }
-            .frame(width: currentSpeakerAssignments.count > 1 ? 90 : 56, alignment: .leading)
-
-            Group {
-                if forceTextFocus || isTextFocused {
-                    SubtitleMultilineTextInputView(
-                        text: $draftText,
-                        isFocused: $isTextFocused,
-                        font: .systemFont(
-                            ofSize: EditorTextScaleMetrics.editorFontSize(for: editorInterfaceSettings),
-                            weight: .regular
-                        ),
-                        textColor: subtitleTextColor,
-                        textAlignment: SubtitleSegmentEditingPresentationPolicy.editorTextAlignment(
-                            isEditing: isEditingText
-                        ),
-                        accessibilityIdentifier: "field.subtitle_segment_text.\(segment.index)",
-                        keyboardNavigationController: keyboardNavigationController,
-                        keyboardNavigationMode: .subtitleEditor,
-                        keyboardNavigationSegmentID: segment.id,
-                        onReturnWithoutShift: {
-                            isTextFocused = false
-                        }
-                    )
-                        .frame(
-                            maxWidth: .infinity,
-                            minHeight: 20,
-                            maxHeight: EditorTextScaleMetrics.editorTextInputMaxHeight(
-                                for: editorInterfaceSettings,
-                                multiline: SubtitleMultilineTextPolicy.explicitLineCount(for: draftText) > 1
+                Group {
+                    if forceTextFocus || isTextFocused {
+                        SubtitleMultilineTextInputView(
+                            text: $draftText,
+                            isFocused: $isTextFocused,
+                            font: .systemFont(
+                                ofSize: EditorTextScaleMetrics.editorFontSize(for: editorInterfaceSettings),
+                                weight: .regular
                             ),
-                            alignment: SubtitleSegmentEditingPresentationPolicy.editorFrameAlignment(
+                            textColor: subtitleTextColor,
+                            textAlignment: SubtitleSegmentEditingPresentationPolicy.editorTextAlignment(
                                 isEditing: isEditingText
-                            )
-                        )
-                        .accessibilityIdentifier("field.subtitle_segment_text.\(segment.index)")
-                        .onChange(of: draftText) { _, newValue in
-                            scheduleTextCommit(for: newValue)
-                        }
-                } else {
-                    subtitleSpeakerDecoratedText
-                    .accessibilityIdentifier("label.subtitle_segment_text.\(segment.index)")
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .contentShape(Rectangle())
-                    .overlay {
-                        SubtitleEditorTextTapRecognizerOverlay(
-                            onSingleTap: {
-                                handleSubtitleTextTap(count: 1)
-                            },
-                            onDoubleTap: {
-                                handleSubtitleTextTap(count: 2)
+                            ),
+                            accessibilityIdentifier: "field.subtitle_segment_text.\(segment.index)",
+                            keyboardNavigationController: keyboardNavigationController,
+                            keyboardNavigationMode: .subtitleEditor,
+                            keyboardNavigationSegmentID: segment.id,
+                            onReturnWithoutShift: {
+                                isTextFocused = false
                             }
                         )
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
-                        .allowsHitTesting(true)
+                            .frame(
+                                maxWidth: .infinity,
+                                minHeight: 20,
+                                maxHeight: EditorTextScaleMetrics.editorTextInputMaxHeight(
+                                    for: editorInterfaceSettings,
+                                    multiline: displayedLineCount > 1
+                                ),
+                                alignment: SubtitleSegmentEditingPresentationPolicy.editorFrameAlignment(
+                                    isEditing: isEditingText
+                                )
+                            )
+                            .accessibilityIdentifier("field.subtitle_segment_text.\(segment.index)")
+                            .onChange(of: draftText) { _, newValue in
+                                scheduleTextCommit(for: newValue)
+                            }
+                    } else {
+                        subtitleEditorDisplayText
+                        .accessibilityIdentifier("label.subtitle_segment_text.\(segment.index)")
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .contentShape(Rectangle())
+                        .overlay {
+                            SubtitleEditorTextTapRecognizerOverlay(
+                                onSingleTap: {
+                                    handleSubtitleTextTap(count: 1)
+                                },
+                                onDoubleTap: {
+                                    handleSubtitleTextTap(count: 2)
+                                }
+                            )
+                            .frame(maxWidth: .infinity, maxHeight: .infinity)
+                            .allowsHitTesting(true)
+                        }
                     }
                 }
-            }
-                .frame(
-                    maxWidth: .infinity,
-                    alignment: SubtitleSegmentEditingPresentationPolicy.editorFrameAlignment(
-                        isEditing: isEditingText
+                    .frame(
+                        maxWidth: .infinity,
+                        alignment: SubtitleSegmentEditingPresentationPolicy.editorFrameAlignment(
+                            isEditing: isEditingText
+                        )
                     )
-                )
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
 
             if let detail = segment.detail, !detail.isEmpty {
                 Text(detail)
@@ -645,44 +612,75 @@ private struct SubtitleEditorRowView: View {
         }
     }
 
+    private var subtitleTimeTagButton: some View {
+        Button {
+            onSelectRow(segment.id)
+            onRequestTimeTagEdit(segment)
+        } label: {
+            HStack(alignment: .center, spacing: 8) {
+                Text(startTimeTagText)
+                    .font(.system(size: timeTagFontSize, weight: .semibold, design: .monospaced))
+                    .monospacedDigit()
+                    .foregroundStyle(timeTagColor)
+                    .padding(.leading, 2)
+
+                timeTagDivider
+
+                Text(endTimeTagText)
+                    .font(.system(size: timeTagFontSize, weight: .semibold, design: .monospaced))
+                    .monospacedDigit()
+                    .foregroundStyle(timeTagColor)
+            }
+            .frame(width: timeTagColumnWidth, alignment: .leading)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(AppUIStrings.selectSubtitleRowTitle)
+        .accessibilityIdentifier("button.subtitle_segment_select.\(segment.index)")
+    }
+
+    private var speakerIconLane: some View {
+        VStack(alignment: .center, spacing: 1) {
+            ForEach(Array(currentSpeakerAssignments.enumerated()), id: \.offset) { index, speakerID in
+                SpeakerLineAssignmentIconView(
+                    lineIndex: index,
+                    speaker: speakerID,
+                    isActive: isActive,
+                    iconWidth: speakerIconWidth,
+                    lineHeight: subtitleDisplayLineHeight,
+                    action: {
+                        onSelectRow(segment.id)
+                        onAssignNextSpeaker(segment.id, index, currentSpeakerAssignments.count)
+                    }
+                )
+            }
+        }
+        .frame(width: speakerIconLaneWidth, alignment: .center)
+    }
+
     private var currentSpeakerAssignments: [String?] {
         segment.resolvedSpeakerLineAssignments(lineCount: displayedLineCount)
     }
 
     private var displayedLineCount: Int {
-        SubtitleMultilineTextPolicy.displayLines(for: draftText).count
+        SubtitleMultilineTextPolicy.displayLines(
+            for: draftText,
+            maxLines: SubtitleEditorSpeakerLaneLayout.subtitleEditorDisplayMaxLineCount
+        ).count
     }
 
-    private var subtitleSpeakerDecoratedText: some View {
-        let decoratedLines = SpeakerDecoratedTextLayout.lines(
-            text: draftText,
-            speakerLineAssignments: segment.speakerLineAssignments,
-            fallbackSpeaker: segment.speaker,
-            settings: subtitleStyleSettings,
-            isPremiumActive: isPremiumActive
+    private var subtitleEditorDisplayText: some View {
+        let displayLines = SubtitleMultilineTextPolicy.displayLines(
+            for: draftText,
+            maxLines: SubtitleEditorSpeakerLaneLayout.subtitleEditorDisplayMaxLineCount
         )
         return VStack(alignment: .leading, spacing: 1) {
-            ForEach(decoratedLines, id: \.index) { line in
-                HStack(spacing: 5) {
-                    if let avatarToken = line.avatarToken {
-                        SpeakerAvatarBadgeView(
-                            token: avatarToken,
-                            accentColor: speakerColor(for: line.speakerID),
-                            size: 16,
-                            cropMode: line.avatarCropMode ?? .circle,
-                            showsBorder: line.avatarShowsBorder ?? true
-                        )
-                    }
-                    if let prefixText = line.prefixText, !prefixText.isEmpty {
-                        Text(prefixText + " ")
-                            .foregroundStyle(line.speakerSlot.map { SpeakerPalette.color(hex: $0.colorHex) } ?? subtitleTextColor)
-                    }
-                    Text(line.text.isEmpty ? " " : line.text)
-                        .foregroundStyle(subtitleTextColor)
-                        .lineLimit(1)
-                        .truncationMode(.tail)
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
+            ForEach(Array(displayLines.enumerated()), id: \.offset) { _, line in
+                Text(line.isEmpty ? " " : line)
+                    .foregroundStyle(subtitleTextColor)
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+                    .frame(maxWidth: .infinity, minHeight: subtitleDisplayLineHeight, alignment: .leading)
             }
         }
         .font(
@@ -692,11 +690,6 @@ private struct SubtitleEditorRowView: View {
                 design: .default
             )
         )
-    }
-
-    private func speakerColor(for speakerID: String?) -> Color {
-        let slot = SpeakerPresentation.slot(for: speakerID)
-        return SpeakerPalette.color(hex: slot.colorHex)
     }
 
     private var silenceRow: some View {
@@ -777,7 +770,8 @@ private struct SubtitleEditorRowView: View {
         color(
             for: SubtitleEditorRowColorPolicy.timeTagRole(
                 isTimingOverlapping: isTimingOverlapping,
-                hasUnsavedTimingChange: hasUnsavedTimingChange
+                hasUnsavedTimingChange: hasUnsavedTimingChange,
+                isGap: segment.isGap
             )
         )
     }
@@ -786,7 +780,8 @@ private struct SubtitleEditorRowView: View {
         color(
             for: SubtitleEditorRowColorPolicy.subtitleTextRole(
                 isTimingOverlapping: isTimingOverlapping,
-                hasUnsavedTextChange: hasUnsavedTextChange
+                hasUnsavedTextChange: hasUnsavedTextChange,
+                hasRecognizedVoiceInputText: VoiceInputPlaceholderPolicy.isRecognizedTranscript(segment)
             )
         )
     }
@@ -821,12 +816,18 @@ private struct SubtitleEditorRowView: View {
         switch role {
         case .base:
             return segment.isGap ? editorInterfaceSettings.palette.mutedText : editorInterfaceSettings.palette.rowBaseText
+        case .silenceTimeTag:
+            return editorInterfaceSettings.whiteModeEnabled
+                ? Color(red: 0.300, green: 0.330, blue: 0.390)
+                : Color.white.opacity(0.42)
         case .overlap:
             return overlapAccent.opacity(0.96)
         case .unsavedTiming:
             return unsavedTimingAccent
         case .unsavedText:
             return unsavedTextAccent
+        case .recognizedVoiceInputText:
+            return editorInterfaceSettings.palette.recognizedVoiceInputTextAccent
         }
     }
 
@@ -836,6 +837,25 @@ private struct SubtitleEditorRowView: View {
 
     private var timeTagFontSize: CGFloat {
         EditorTextScaleMetrics.editorFontSize(for: editorInterfaceSettings)
+    }
+
+    private var timeTagColumnWidth: CGFloat {
+        SubtitleEditorSpeakerLaneLayout.timeTagColumnWidth(
+            fontSize: timeTagFontSize,
+            hidesCentiseconds: shouldHideTimeTagCentiseconds
+        )
+    }
+
+    private var speakerIconLaneWidth: CGFloat {
+        SubtitleEditorSpeakerLaneLayout.speakerIconLaneWidth(fontSize: timeTagFontSize)
+    }
+
+    private var speakerIconWidth: CGFloat {
+        SubtitleEditorSpeakerLaneLayout.speakerIconWidth(fontSize: timeTagFontSize)
+    }
+
+    private var subtitleDisplayLineHeight: CGFloat {
+        SubtitleEditorSpeakerLaneLayout.subtitleLineHeight(fontSize: timeTagFontSize)
     }
 
     private var shouldHideTimeTagCentiseconds: Bool {
@@ -857,9 +877,9 @@ private struct SubtitleEditorRowView: View {
     }
 
     private var timeTagDivider: some View {
-        Capsule(style: .continuous)
-            .fill(editorInterfaceSettings.palette.mutedText.opacity(0.58))
-            .frame(width: 1, height: max(20, timeTagFontSize * 1.72))
+        Rectangle()
+            .fill(editorInterfaceSettings.palette.mutedText.opacity(0.86))
+            .frame(width: 2, height: max(22, timeTagFontSize * 1.82))
             .accessibilityHidden(true)
     }
 }

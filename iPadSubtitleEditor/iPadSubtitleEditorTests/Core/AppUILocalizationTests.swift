@@ -18,6 +18,7 @@ struct AppUILocalizationTests {
         #expect(sources.contains(AppUIStrings.settingsDiamondHandlePositionBothTitle))
         #expect(sources.contains(AppUIStrings.settingsWaveformFloorTitle))
         #expect(sources.contains(AppUIStrings.settingsWaveformResolutionTitle))
+        #expect(sources.contains(AppUIStrings.settingsTrackpadHorizontalSensitivityTitle))
         #expect(sources.contains(AppUIStrings.subtitleVideoExportPresetUHDTitle))
         #expect(sources.contains(AppUIStrings.subtitleImportRepairTitle))
         #expect(sources.contains(AppUIStrings.subtitleImportRepairDetailTemplate))
@@ -28,12 +29,65 @@ struct AppUILocalizationTests {
         #expect(sources.contains(AppUIStrings.subtitleStyleSpeakerAvatarSaveFailedTemplate))
     }
 
+    @Test func bundledKoreanMenuSeedFiltersToKnownNonEmptySourceStrings() throws {
+        let data = try #require(
+            """
+            {
+              "schemaVersion": 1,
+              "languageID": "ko",
+              "namespace": "menu.settings",
+              "entries": [
+                { "key": "menu.settings", "source": "Settings", "target": "설정" },
+                { "key": "menu.unknown", "source": "Unknown Source", "target": "미사용" },
+                { "key": "menu.empty", "source": "Help Guide", "target": "   " }
+              ]
+            }
+            """.data(using: .utf8)
+        )
+
+        let values = AppUIBundledTranslationSource.values(
+            from: data,
+            for: .korean,
+            sourceStrings: [
+                AppUIStrings.settingsMenuTitle,
+                AppUIStrings.helpMenuTitle
+            ]
+        )
+
+        #expect(values[AppUIStrings.settingsMenuTitle] == "설정")
+        #expect(values[AppUIStrings.helpMenuTitle] == nil)
+        #expect(values["Unknown Source"] == nil)
+    }
+
+    @Test func bundledKoreanMenuSeedIsIgnoredForEnglish() throws {
+        let data = try #require(
+            """
+            {
+              "schemaVersion": 1,
+              "languageID": "ko",
+              "namespace": "menu.settings",
+              "entries": [
+                { "key": "menu.settings", "source": "Settings", "target": "설정" }
+              ]
+            }
+            """.data(using: .utf8)
+        )
+
+        let values = AppUIBundledTranslationSource.values(
+            from: data,
+            for: .english,
+            sourceStrings: [AppUIStrings.settingsMenuTitle]
+        )
+
+        #expect(values.isEmpty)
+    }
+
     @Test func appUILocalizationFormatsTemplateReplacements() {
         let localization = AppUILocalization(
             language: .korean,
             valuesBySource: [
                 AppUIStrings.subtitleImportRepairDetailTemplate:
-                    "{count}개의 자막 시간 오류를 찾았습니다. 지금 수정할까요?",
+                    "{count}개의 자막 시간 오류를 찾아 자동으로 수정했습니다.",
                 AppUIStrings.subtitleAutosaveRecoveryDetailTemplate:
                     "{sourceDisplayName}의 미저장 자막 백업({savedAt})을 찾았습니다. 지금 복구할까요?",
                 AppUIStrings.subtitleStyleSpeakerAvatarImportFailedTemplate:
@@ -45,7 +99,7 @@ struct AppUILocalizationTests {
             localization.text(
                 AppUIStrings.subtitleImportRepairDetailTemplate,
                 replacements: ["{count}": "3"]
-            ) == "3개의 자막 시간 오류를 찾았습니다. 지금 수정할까요?"
+            ) == "3개의 자막 시간 오류를 찾아 자동으로 수정했습니다."
         )
         #expect(
             localization.text(
@@ -69,7 +123,7 @@ struct AppUILocalizationTests {
             language: .korean,
             valuesBySource: [
                 AppUIStrings.subtitleImportRepairDetailTemplate:
-                    "{Count}개의 자막 시간 오류를 찾았습니다. 지금 수정할까요?"
+                    "{Count}개의 자막 시간 오류를 찾아 자동으로 수정했습니다."
             ]
         )
 
@@ -77,7 +131,7 @@ struct AppUILocalizationTests {
             localization.text(
                 AppUIStrings.subtitleImportRepairDetailTemplate,
                 replacements: ["{count}": "3"]
-            ) == "3개의 자막 시간 오류를 찾았습니다. 지금 수정할까요?"
+            ) == "3개의 자막 시간 오류를 찾아 자동으로 수정했습니다."
         )
     }
 

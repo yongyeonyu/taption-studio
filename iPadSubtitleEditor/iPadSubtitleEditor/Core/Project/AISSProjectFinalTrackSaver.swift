@@ -26,6 +26,7 @@ enum AISSProjectFinalTrackSaver {
         subtitles: [SubtitleSegment],
         to trackURL: URL?,
         speakerColorMode: SRTSpeakerColorMode = .plain,
+        styleSettings: SubtitleStyleSettings? = nil,
         preserving referenceTracks: [AISSProjectReferenceTrackSnapshot],
         writeText: (String, URL) throws -> Void = { content, url in
             try content.write(to: url, atomically: true, encoding: .utf8)
@@ -37,7 +38,8 @@ enum AISSProjectFinalTrackSaver {
 
         let content = SRTExport.contents(
             for: subtitles,
-            speakerColorMode: speakerColorMode
+            speakerColorMode: speakerColorMode,
+            styleSettings: styleSettings
         )
         do {
             try writeText(content, trackURL)

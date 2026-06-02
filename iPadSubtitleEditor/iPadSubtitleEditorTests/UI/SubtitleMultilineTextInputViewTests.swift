@@ -13,6 +13,18 @@ struct SubtitleMultilineTextInputViewTests {
         #expect(lines[1] == "second third fourth")
     }
 
+    @Test func displayLinesCanResolveThreeRowsForSubtitleEditorDisplay() {
+        let lines = SubtitleMultilineTextPolicy.displayLines(
+            for: "first\nsecond\nthird\nfourth",
+            maxLines: 3
+        )
+
+        #expect(lines.count == 3)
+        #expect(lines[0] == "first")
+        #expect(lines[1] == "second")
+        #expect(lines[2] == "third fourth")
+    }
+
     @Test func displayLinesKeepSingleLineUnchanged() {
         let lines = SubtitleMultilineTextPolicy.displayLines(for: "single line")
 

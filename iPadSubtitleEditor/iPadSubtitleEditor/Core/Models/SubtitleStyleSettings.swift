@@ -18,6 +18,20 @@ enum SubtitleStyleAlignment: String, CaseIterable, Equatable, Codable, Sendable 
     }
 }
 
+enum SubtitleIconAlignmentMode: String, CaseIterable, Equatable, Codable, Sendable {
+    case off
+    case longestLine = "longest_line"
+
+    var displayName: String {
+        switch self {
+        case .off:
+            return "Off"
+        case .longestLine:
+            return "Longest Line"
+        }
+    }
+}
+
 enum SubtitleStyleFontCatalog: Sendable {
     nonisolated static let defaultFontFamily = "Apple SD Gothic Neo"
     nonisolated static let families = [
@@ -28,12 +42,33 @@ enum SubtitleStyleFontCatalog: Sendable {
         "Courier New"
     ]
 
+    nonisolated static func families(in customSnapshot: CustomFontLibrarySnapshot) -> [String] {
+        var seen = Set(families)
+        var result = families
+        for font in customSnapshot.normalized.importedFonts {
+            let name = font.fontName.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !name.isEmpty, seen.insert(name).inserted else { continue }
+            result.append(name)
+        }
+        return result
+    }
+
     nonisolated static func normalizedFamily(_ value: String) -> String {
+        normalizedFamily(value, customSnapshot: CustomFontLibraryCatalog.registeredSnapshot())
+    }
+
+    nonisolated static func normalizedFamily(
+        _ value: String,
+        customSnapshot: CustomFontLibrarySnapshot
+    ) -> String {
         let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else {
             return defaultFontFamily
         }
-        return families.contains(trimmed) ? trimmed : defaultFontFamily
+        if families.contains(trimmed) || customSnapshot.containsFontName(trimmed) {
+            return trimmed
+        }
+        return defaultFontFamily
     }
 }
 
@@ -60,6 +95,7 @@ struct SubtitleStyleSettings: Equatable, Codable, Sendable {
         case fontFamily
         case fontSize
         case alignment
+        case iconAlignmentMode
         case lineSpacing
         case verticalOffset
         case isBold
@@ -81,6 +117,9 @@ struct SubtitleStyleSettings: Equatable, Codable, Sendable {
         case speakerS1Prefix
         case speakerS2Prefix
         case speakerS3Prefix
+        case speakerS1ColorHex
+        case speakerS2ColorHex
+        case speakerS3ColorHex
         case speakerS1Image
         case speakerS2Image
         case speakerS3Image
@@ -95,6 +134,7 @@ struct SubtitleStyleSettings: Equatable, Codable, Sendable {
     var fontFamily: String
     var fontSize: Int
     var alignment: SubtitleStyleAlignment
+    var iconAlignmentMode: SubtitleIconAlignmentMode
     var lineSpacing: Int
     var verticalOffset: Int
     var isBold: Bool
@@ -116,6 +156,9 @@ struct SubtitleStyleSettings: Equatable, Codable, Sendable {
     var speakerS1Prefix: String
     var speakerS2Prefix: String
     var speakerS3Prefix: String
+    var speakerS1ColorHex: String
+    var speakerS2ColorHex: String
+    var speakerS3ColorHex: String
     var speakerS1Image: String
     var speakerS2Image: String
     var speakerS3Image: String
@@ -130,6 +173,7 @@ struct SubtitleStyleSettings: Equatable, Codable, Sendable {
         fontFamily: String = SubtitleStyleFontCatalog.defaultFontFamily,
         fontSize: Int = 42,
         alignment: SubtitleStyleAlignment = .center,
+        iconAlignmentMode: SubtitleIconAlignmentMode = .off,
         lineSpacing: Int = 10,
         verticalOffset: Int = 0,
         isBold: Bool = true,
@@ -151,6 +195,9 @@ struct SubtitleStyleSettings: Equatable, Codable, Sendable {
         speakerS1Prefix: String = "",
         speakerS2Prefix: String = "",
         speakerS3Prefix: String = "",
+        speakerS1ColorHex: String = "#579DFF",
+        speakerS2ColorHex: String = "#75C76B",
+        speakerS3ColorHex: String = "#FF9F2F",
         speakerS1Image: String = "",
         speakerS2Image: String = "",
         speakerS3Image: String = "",
@@ -164,6 +211,7 @@ struct SubtitleStyleSettings: Equatable, Codable, Sendable {
         self.fontFamily = fontFamily
         self.fontSize = fontSize
         self.alignment = alignment
+        self.iconAlignmentMode = iconAlignmentMode
         self.lineSpacing = lineSpacing
         self.verticalOffset = verticalOffset
         self.isBold = isBold
@@ -185,6 +233,9 @@ struct SubtitleStyleSettings: Equatable, Codable, Sendable {
         self.speakerS1Prefix = speakerS1Prefix
         self.speakerS2Prefix = speakerS2Prefix
         self.speakerS3Prefix = speakerS3Prefix
+        self.speakerS1ColorHex = speakerS1ColorHex
+        self.speakerS2ColorHex = speakerS2ColorHex
+        self.speakerS3ColorHex = speakerS3ColorHex
         self.speakerS1Image = speakerS1Image
         self.speakerS2Image = speakerS2Image
         self.speakerS3Image = speakerS3Image
@@ -217,6 +268,9 @@ struct SubtitleStyleSettings: Equatable, Codable, Sendable {
         copy.borderColorHex = Self.normalizedHex(borderColorHex, fallback: "#000000")
         copy.shadowColorHex = Self.normalizedHex(shadowColorHex, fallback: "#000000")
         copy.backgroundColorHex = Self.normalizedHex(backgroundColorHex, fallback: "#000000")
+        copy.speakerS1ColorHex = Self.normalizedHex(speakerS1ColorHex, fallback: "#579DFF")
+        copy.speakerS2ColorHex = Self.normalizedHex(speakerS2ColorHex, fallback: "#75C76B")
+        copy.speakerS3ColorHex = Self.normalizedHex(speakerS3ColorHex, fallback: "#FF9F2F")
         copy.fontFamily = SubtitleStyleFontCatalog.normalizedFamily(fontFamily)
         copy.speakerS1Prefix = speakerS1Prefix.trimmingCharacters(in: .whitespacesAndNewlines)
         copy.speakerS2Prefix = speakerS2Prefix.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -265,6 +319,38 @@ struct SubtitleStyleSettings: Equatable, Codable, Sendable {
         }
     }
 
+    nonisolated func speakerColorHex(for index: Int) -> String {
+        switch index {
+        case 0:
+            return speakerS1ColorHex
+        case 1:
+            return speakerS2ColorHex
+        default:
+            return speakerS3ColorHex
+        }
+    }
+
+    nonisolated func speakerColorHex(forSpeakerID rawSpeaker: String?) -> String? {
+        switch SpeakerPresentation.normalizedID(rawSpeaker) {
+        case "00":
+            return speakerS1ColorHex
+        case "01":
+            return speakerS2ColorHex
+        case "02":
+            return speakerS3ColorHex
+        default:
+            return SpeakerPresentation.colorHex(for: rawSpeaker)
+        }
+    }
+
+    nonisolated var srtColorMapByHex: [String: String] {
+        var values = SpeakerPresentation.srtColorMapByHex
+        for (index, slot) in SpeakerPresentation.directAssignmentSlots.enumerated() {
+            values[SRTSpeakerColorCodec.normalizedColorHex(speakerColorHex(for: index))] = slot.id
+        }
+        return values
+    }
+
     func speakerAvatarCropMode(for index: Int) -> SpeakerAvatarCropMode {
         switch index {
         case 0:
@@ -295,6 +381,17 @@ struct SubtitleStyleSettings: Equatable, Codable, Sendable {
             speakerS2Image = value
         default:
             speakerS3Image = value
+        }
+    }
+
+    mutating func setSpeakerColorHex(_ value: String, for index: Int) {
+        switch index {
+        case 0:
+            speakerS1ColorHex = value
+        case 1:
+            speakerS2ColorHex = value
+        default:
+            speakerS3ColorHex = value
         }
     }
 
@@ -337,6 +434,7 @@ struct SubtitleStyleSettings: Equatable, Codable, Sendable {
             fontFamily: try container.decodeIfPresent(String.self, forKey: .fontFamily) ?? SubtitleStyleFontCatalog.defaultFontFamily,
             fontSize: try container.decodeIfPresent(Int.self, forKey: .fontSize) ?? 42,
             alignment: try container.decodeIfPresent(SubtitleStyleAlignment.self, forKey: .alignment) ?? .center,
+            iconAlignmentMode: try container.decodeIfPresent(SubtitleIconAlignmentMode.self, forKey: .iconAlignmentMode) ?? .off,
             lineSpacing: try container.decodeIfPresent(Int.self, forKey: .lineSpacing) ?? 10,
             verticalOffset: try container.decodeIfPresent(Int.self, forKey: .verticalOffset) ?? 0,
             isBold: try container.decodeIfPresent(Bool.self, forKey: .isBold) ?? true,
@@ -358,6 +456,9 @@ struct SubtitleStyleSettings: Equatable, Codable, Sendable {
             speakerS1Prefix: try container.decodeIfPresent(String.self, forKey: .speakerS1Prefix) ?? "",
             speakerS2Prefix: try container.decodeIfPresent(String.self, forKey: .speakerS2Prefix) ?? "",
             speakerS3Prefix: try container.decodeIfPresent(String.self, forKey: .speakerS3Prefix) ?? "",
+            speakerS1ColorHex: try container.decodeIfPresent(String.self, forKey: .speakerS1ColorHex) ?? "#579DFF",
+            speakerS2ColorHex: try container.decodeIfPresent(String.self, forKey: .speakerS2ColorHex) ?? "#75C76B",
+            speakerS3ColorHex: try container.decodeIfPresent(String.self, forKey: .speakerS3ColorHex) ?? "#FF9F2F",
             speakerS1Image: try container.decodeIfPresent(String.self, forKey: .speakerS1Image) ?? "",
             speakerS2Image: try container.decodeIfPresent(String.self, forKey: .speakerS2Image) ?? "",
             speakerS3Image: try container.decodeIfPresent(String.self, forKey: .speakerS3Image) ?? "",
@@ -375,6 +476,7 @@ struct SubtitleStyleSettings: Equatable, Codable, Sendable {
         try container.encode(fontFamily, forKey: .fontFamily)
         try container.encode(fontSize, forKey: .fontSize)
         try container.encode(alignment, forKey: .alignment)
+        try container.encode(iconAlignmentMode, forKey: .iconAlignmentMode)
         try container.encode(lineSpacing, forKey: .lineSpacing)
         try container.encode(verticalOffset, forKey: .verticalOffset)
         try container.encode(isBold, forKey: .isBold)
@@ -396,6 +498,9 @@ struct SubtitleStyleSettings: Equatable, Codable, Sendable {
         try container.encode(speakerS1Prefix, forKey: .speakerS1Prefix)
         try container.encode(speakerS2Prefix, forKey: .speakerS2Prefix)
         try container.encode(speakerS3Prefix, forKey: .speakerS3Prefix)
+        try container.encode(speakerS1ColorHex, forKey: .speakerS1ColorHex)
+        try container.encode(speakerS2ColorHex, forKey: .speakerS2ColorHex)
+        try container.encode(speakerS3ColorHex, forKey: .speakerS3ColorHex)
         try container.encode(speakerS1Image, forKey: .speakerS1Image)
         try container.encode(speakerS2Image, forKey: .speakerS2Image)
         try container.encode(speakerS3Image, forKey: .speakerS3Image)

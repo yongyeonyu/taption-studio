@@ -13,9 +13,9 @@
 
 ## 로그 형식
 - 기본 포맷은 JSON Lines다.
-- 앱 실행 중 기본 저장 위치는 앱 Documents 컨테이너의 `Reports/Automation/latest.jsonl`이다.
+- 앱 실행 중 기본 저장 위치는 앱 sandbox temp의 `tmp/TaptionTemporaryWorkspace/Diagnostics/Automation/latest.jsonl`이다.
 - 테스트와 자동화 실행에서는 `AISS_AUTOMATION_LOG_PATH` 환경 변수로 저장 위치를 지정할 수 있다.
-- 프로젝트 루트에서 수집한 자동화 로그는 `Reports/Automation/latest.jsonl`에 보관한다.
+- 프로젝트 루트에서 수집한 자동화 로그는 `Reports/Automation/<timestamp>-<device-label>-latest.jsonl`에 보관한다.
 - 이벤트는 한 줄에 하나만 쓴다.
 
 예시:
@@ -99,19 +99,20 @@
 - 광고 placement 값은 `home_banner`, `help_banner`, `srt_export`, `video_export`, `subtitle_video_export` 중 하나를 쓴다.
 - 구매 상태 값은 `free` 또는 `remove_ads`이며, 광고 제거 entitlement는 `remove_ads`로 기록한다.
 - StoreKit Testing 결과 상태 값은 `product_loaded`, `product_unavailable`, `purchased`, `restored`, `not_purchased`, `pending`, `user_cancelled`, `revoked`, `unverified`, `failed` 중 하나를 쓴다.
-- StoreKit result `context` 값은 `manual`, `launch`, `transaction_update` 중 하나를 쓴다.
+- StoreKit result `context` 값은 `manual_purchase`, `manual_restore`, `launch`, `transaction_update` 중 하나를 쓴다.
 - 광고 adapter provider 값은 `placeholder` 또는 `admob`이다. 현재 top banner는 `admob`, export gate는 `placeholder` provider를 사용한다.
 - 광고 adapter result 상태 값은 `skipped`, `ready`, `completed`, `unavailable`, `failed` 중 하나를 쓴다.
+- Free 상태의 top banner live SDK path는 `admob_home_banner_blocked`, `admob_home_banner_request`, `admob_home_banner_loaded`, `admob_home_banner_failed`, `admob_home_banner_impression` 이벤트를 남긴다. 공통 필드는 `placement`, `provider`, `format`, `status`, `ad_unit_id`, `ad_width`, `ad_height`이고, blocked는 `reason=consent_not_ready|root_view_controller_missing`, failed는 `error_domain`, `error_code`, `message`를 함께 기록한다.
 
 ## 첫 기능 자동 검증 범위
 - 앱 시작 시 `app_launched` 이벤트가 남는다.
 - 에디터 화면 진입 시 `screen_viewed` 이벤트가 남는다.
 - 홈 화면에서 `Open File` 버튼이 존재한다.
-- 상단 1줄 `panel.ad.banner`는 Home/Editor 전역에서 항상 표시되고, `Remove Ads` active 상태에서도 유지된다.
+- 상단 1줄 `panel.ad.banner`는 Free 상태의 Home/Editor 전역에서 표시되고, `Remove Ads` active 상태에서는 hidden presentation으로 전환되어 SDK banner request를 보내지 않는다.
 - `Save`를 누르면 Free/Remove Ads 모두에서 `panel.ad.export_gate` save summary가 먼저 표시되고, changed subtitle counts와 current/save-as filenames가 노출된다.
 - save summary에는 visible `Cancel` 버튼이 없고, 바깥 tap이 dismiss/cancel 역할을 맡는다.
 - Free 상태에서만 사용자가 `Save` 또는 `Save As`를 고른 뒤 `ad_adapter_result`가 `completed`로 기록되고 direct save 또는 iOS document exporter가 이어진다.
-- `Remove Ads` active 상태에서도 같은 save summary가 보이지만 short save ad decision은 `none`/skipped로 유지된다.
+- `Remove Ads` active 상태에서도 같은 save summary가 보이지만 banner/short save/export ad decision은 `none`/skipped로 유지된다.
 - 샘플 SRT를 로드하면 자막 에디터 패널에 타임코드와 텍스트가 표시된다.
 - 자막 에디터에서 순번/시간 태그 탭과 자막 텍스트 single tap은 선택과 playhead 동기화만 수행하고, 자막 텍스트 double tap만 `field.subtitle_segment_text.<index>` 편집 상태로 전환해 키보드를 표시한다. 자막 텍스트 편집 중 `Shift+Enter` 또는 소프트 키보드 줄바꿈은 한 자막 안에서 최대 2줄까지만 허용하고, 자막 에디터 row는 명시적 2줄 텍스트에 맞춰 높이를 늘린다.
 - 비디오가 로드된 상태에서는 하단 `button.voice_input`이 보이고, 탭하면 `panel.voice_input_boundary`가 열린다. 이 패널은 현재 frame과 임시 start boundary를 표시하고, 사용자가 gap 안에서 `Mark Start`와 `Create Segment`를 사용해 placeholder `Voice input pending` subtitle을 만든다. 첫 pass에서는 Speech Recognition이나 Microphone permission을 요청하지 않는다.

@@ -1,0 +1,55 @@
+{
+  "info" : {
+    "arguments" : [
+      "devicectl",
+      "device",
+      "info",
+      "files",
+      "--device",
+      "4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E",
+      "--domain-type",
+      "appDataContainer",
+      "--domain-identifier",
+      "com.soseolgayumossi.iPadSubtitleEditor",
+      "--subdirectory",
+      "tmp/TaptionTemporaryWorkspace/Diagnostics/Automation",
+      "--json-output",
+      "/Users/u_mo_c/Documents/ipad Subtitle Editor/iPadSubtitleEditor/Reports/Automation/20260602-092021-4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E-files.json"
+    ],
+    "commandType" : "devicectl.device.info.files",
+    "environment" : {
+      "TERM" : "dumb"
+    },
+    "jsonVersion" : 3,
+    "outcome" : "success",
+    "version" : "518.31"
+  },
+  "result" : {
+    "deviceIdentifier" : "4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E",
+    "domain" : "appDataContainer",
+    "domainIdentifier" : "com.soseolgayumossi.iPadSubtitleEditor",
+    "files" : [
+      {
+        "metadata" : {
+          "extendedAttributes" : {
+            "com.apple.dataprotection.policy.exception-applied-by" : "com.apple.containermanagerd"
+          },
+          "lastModDate" : "2026-06-02T00:20:21.000Z",
+          "ownerGid" : 501,
+          "ownerUid" : 501,
+          "permissions" : 420,
+          "size" : 1500565
+        },
+        "name" : "latest.jsonl",
+        "relativePath" : "latest.jsonl",
+        "resources" : {
+          "isDirectory" : false,
+          "isHidden" : false,
+          "isReadable" : true,
+          "isSymbolicLink" : false,
+          "isWritable" : true
+        }
+      }
+    ]
+  }
+}

@@ -92,7 +92,7 @@ a support request.
 
 1. Product name and version line:
    - `Taption`
-   - `Current release baseline: 00.00.02`
+   - `Current release baseline: 00.00.03`
 2. Short support summary:
    - `Help for opening files, editing subtitles, saving SRT output, voice input, and purchase restore.`
 3. Contact section:

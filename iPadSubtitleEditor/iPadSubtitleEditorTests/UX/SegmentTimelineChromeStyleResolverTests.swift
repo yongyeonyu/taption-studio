@@ -5,6 +5,25 @@ import UIKit
 @testable import iPadSubtitleEditor
 
 struct SegmentTimelineChromeStyleResolverTests {
+    @Test func selectedSegmentUsesHighContrastSelectedFill() {
+        let segment = SubtitleSegment(index: 1, start: 0, end: 1, text: "Hello")
+        let palette = EditorInterfaceSettings().palette
+        let style = SegmentTimelineChromeStyleResolver.resolve(
+            segment: segment,
+            activeSubtitleID: nil,
+            selectedSubtitleID: segment.id,
+            editingSubtitleID: nil,
+            overlappingSubtitleIDs: [],
+            boundaryDragAdjustedSegmentIDs: [],
+            longPressSelectedSegmentIDs: [],
+            mergePreviewCandidateSegmentIDs: [],
+            palette: palette
+        )
+
+        #expect(rgba(style.fill) == rgba(palette.selectedSubtitleSegmentFill))
+        #expect(rgba(style.fill) != rgba(palette.accentPrimarySoftFill))
+    }
+
     @Test func longPressSelectionUsesMovingAccentFillAndStroke() {
         let segment = SubtitleSegment(index: 1, start: 0, end: 1, text: "Hello")
         let palette = EditorInterfaceSettings().palette

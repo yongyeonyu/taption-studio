@@ -81,6 +81,43 @@ struct SpeakerLineAssignmentChipView: View {
     }
 }
 
+struct SpeakerLineAssignmentIconView: View {
+    let lineIndex: Int
+    let speaker: String?
+    var isActive = false
+    var iconWidth: CGFloat
+    var lineHeight: CGFloat
+    let action: () -> Void
+
+    var body: some View {
+        let slot = SpeakerPresentation.slotIfKnown(for: speaker)
+        let accentColor = slot.map { SpeakerPalette.color(hex: $0.colorHex) } ?? Color.white.opacity(0.46)
+        let iconLabel = slot?.shortLabel ?? "--"
+
+        Button(action: action) {
+            Text(iconLabel)
+                .font(.system(size: max(8, min(11, iconWidth * 0.36)), weight: .black, design: .monospaced))
+                .lineLimit(1)
+                .minimumScaleFactor(0.72)
+                .foregroundStyle(slot == nil ? Color.white.opacity(0.58) : accentColor)
+                .frame(width: iconWidth, height: max(16, lineHeight - 3), alignment: .center)
+                .background((slot == nil ? Color.white : accentColor).opacity(isActive ? 0.18 : 0.10))
+                .overlay {
+                    RoundedRectangle(cornerRadius: 3, style: .continuous)
+                        .stroke(
+                            accentColor.opacity(isActive ? 0.92 : 0.54),
+                            style: StrokeStyle(lineWidth: isActive ? 1.25 : 1, dash: slot == nil ? [3, 2] : [])
+                        )
+                }
+                .frame(width: iconWidth, height: lineHeight, alignment: .center)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Assign line \(lineIndex + 1) \(slot?.name ?? SpeakerPresentation.noneLabel)")
+        .accessibilityIdentifier("button.speaker_assign.icon.\(lineIndex).\(slot?.id ?? "none")")
+    }
+}
+
 struct SpeakerColorLaneView: View {
     let speaker: String?
     var isActive = false

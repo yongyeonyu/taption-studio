@@ -389,15 +389,9 @@ enum AVAssetWriterFeasibility {
     }
 
     private nonisolated static func normalizedRenderSize(for track: AVAssetTrack) -> CGSize {
-        let transformedSize = track.naturalSize.applying(track.preferredTransform)
-        let width = abs(transformedSize.width.rounded())
-        let height = abs(transformedSize.height.rounded())
-        if width > 0, height > 0 {
-            return CGSize(width: width, height: height)
-        }
-        return CGSize(
-            width: abs(track.naturalSize.width.rounded()),
-            height: abs(track.naturalSize.height.rounded())
+        BurnedSubtitleVideoExportRenderer.normalizedRenderSize(
+            naturalSize: track.naturalSize,
+            preferredTransform: track.preferredTransform
         )
     }
 

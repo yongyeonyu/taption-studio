@@ -22,6 +22,7 @@ struct VideoPresentationState: Equatable {
     var resolution: CGSize
     var sourceName: String
     var details: VideoFileExtendedMetadata = .empty
+    var sourceTimecode: VideoSourceTimecode? = nil
 
     var normalizedFPS: Double {
         FrameClockSync.normalizeFPS(fps)

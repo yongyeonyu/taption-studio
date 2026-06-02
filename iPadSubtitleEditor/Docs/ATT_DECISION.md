@@ -68,8 +68,8 @@ When the real AdMob SDK is introduced:
 - Do not add `NSUserTrackingUsageDescription` unless the app will present ATT.
 - Do not gate editing, export, or Remove Ads purchase/restore on tracking
   consent.
-- Keep `Remove Ads` active users free of interstitial, rewarded, and export-gate
-  SDK ad requests. The persistent top banner remains visible by product policy.
+- Keep `Remove Ads` active users free of banner, interstitial, rewarded, and
+  export-gate SDK ad requests.
 - Update App Privacy labels from the exact SDK version, privacy manifest, and
   Xcode privacy report before release.
 

@@ -3,7 +3,7 @@ import Foundation
 
 struct TimelineZoomState: Equatable, Sendable {
     static let fitScale: Double = 1
-    static let maximumScale: Double = 480
+    static let maximumScale: Double = 4_800
     static let fitPinchThreshold: Double = 0.22
     static let detailedPinchSensitivity: Double = 0.42
     static let maximumContentWidth: CGFloat = 960_000
@@ -88,6 +88,19 @@ struct TimelineZoomState: Equatable, Sendable {
         interactionStartScale = scale
     }
 
+    mutating func zoomToOneFrameRulerScale(
+        totalFrames: Int,
+        viewportWidth: CGFloat,
+        minimumFrameSpacing: CGFloat = TimelineRulerTickPolicy.minimumFrameTickPixelSpacing
+    ) {
+        scale = Self.oneFrameRulerScale(
+            totalFrames: totalFrames,
+            viewportWidth: viewportWidth,
+            minimumFrameSpacing: minimumFrameSpacing
+        )
+        interactionStartScale = scale
+    }
+
     func contentWidth(fitting viewportWidth: CGFloat) -> CGFloat {
         let baseWidth = max(1, viewportWidth)
         let scaledWidth = baseWidth * CGFloat(scale)
@@ -96,6 +109,24 @@ struct TimelineZoomState: Equatable, Sendable {
 
     static func clampedScale(_ value: Double) -> Double {
         min(Self.maximumScale, max(Self.fitScale, value))
+    }
+
+    static func oneFrameRulerScale(
+        totalFrames: Int,
+        viewportWidth: CGFloat,
+        minimumFrameSpacing: CGFloat = TimelineRulerTickPolicy.minimumFrameTickPixelSpacing
+    ) -> Double {
+        let safeTotalFrames = max(1, totalFrames)
+        let safeViewportWidth = max(1, viewportWidth.isFinite ? viewportWidth : 1)
+        let safeFrameSpacing = max(1, minimumFrameSpacing.isFinite ? minimumFrameSpacing : 1)
+        let visibleFrameCapacity = max(1, Int(floor(safeViewportWidth / safeFrameSpacing)))
+        let rawScale = Double(safeTotalFrames) / Double(visibleFrameCapacity)
+        return min(clampedScale(rawScale), maximumEffectiveScale(fitting: safeViewportWidth))
+    }
+
+    static func maximumEffectiveScale(fitting viewportWidth: CGFloat) -> Double {
+        let safeViewportWidth = max(1, viewportWidth.isFinite ? viewportWidth : 1)
+        return max(fitScale, min(maximumScale, Double(maximumContentWidth / safeViewportWidth)))
     }
 
     static func detailedPinchMagnification(

@@ -41,7 +41,8 @@ enum SRTSpeakerColorCodec {
 
     nonisolated static func formattedLines(
         for segment: SubtitleSegment,
-        mode: SRTSpeakerColorMode
+        mode: SRTSpeakerColorMode,
+        styleSettings: SubtitleStyleSettings? = nil
     ) -> [String] {
         let normalizedText = normalizedExportText(segment.text)
         guard !normalizedText.isEmpty else { return [] }
@@ -60,7 +61,9 @@ enum SRTSpeakerColorCodec {
             let speakerID = speakerAssignments.indices.contains(offset)
                 ? speakerAssignments[offset]
                 : segment.speaker
-            guard let colorHex = SpeakerPresentation.colorHex(for: speakerID) else {
+            let colorHex = styleSettings?.normalized.speakerColorHex(forSpeakerID: speakerID)
+                ?? SpeakerPresentation.colorHex(for: speakerID)
+            guard let colorHex else {
                 return line
             }
             return #"<font color="\#(colorHex)">\#(line)</font>"#

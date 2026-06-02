@@ -19,8 +19,8 @@ struct TimelineZoomStateTests {
     @Test func maximumZoomAllowsDeepFrameLevelInspection() {
         let state = TimelineZoomState(scale: 1_000)
 
-        #expect(state.scale == TimelineZoomState.maximumScale)
-        #expect(TimelineZoomState.maximumScale >= 480)
+        #expect(state.scale == 1_000)
+        #expect(TimelineZoomState.maximumScale >= 4_800)
         #expect(TimelineZoomState.maximumContentWidth >= 960_000)
     }
 
@@ -125,5 +125,39 @@ struct TimelineZoomStateTests {
 
         state.setVisibleDuration(seconds: 10, totalDuration: 8)
         #expect(state.isFitToView)
+    }
+
+    @Test func oneFrameRulerScaleFitsEveryFrameTickIntoViewportSpacing() {
+        var state = TimelineZoomState()
+
+        state.zoomToOneFrameRulerScale(totalFrames: 1_800, viewportWidth: 600)
+
+        #expect(state.scale == 24)
+        #expect(state.contentWidth(fitting: 600) == 14_400)
+        let visibleRange = TimelineViewportLayout.make(
+            viewportWidth: 600,
+            currentFrame: 0,
+            totalFrames: 1_800,
+            zoomState: state
+        )
+            .visibleFrameRange(totalFrames: 1_800)
+        let frameTicks = TimelineRulerTickPolicy.frameTickFrames(
+            visibleFrameRange: visibleRange,
+            totalFrames: 1_800,
+            fps: 30,
+            width: 600
+        )
+
+        #expect(visibleRange.upperBound - visibleRange.lowerBound <= 75)
+        #expect(frameTicks.count == visibleRange.upperBound - visibleRange.lowerBound)
+    }
+
+    @Test func oneFrameRulerScaleClampsToEffectiveContentWidthCap() {
+        var state = TimelineZoomState()
+
+        state.zoomToOneFrameRulerScale(totalFrames: 500_000, viewportWidth: 600)
+
+        #expect(state.scale == 1_600)
+        #expect(state.contentWidth(fitting: 600) == TimelineZoomState.maximumContentWidth)
     }
 }

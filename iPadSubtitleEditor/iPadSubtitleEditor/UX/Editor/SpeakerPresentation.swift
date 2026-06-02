@@ -1,3 +1,4 @@
+import CoreGraphics
 import Foundation
 
 struct SpeakerSlot: Equatable, Identifiable, Sendable {
@@ -115,5 +116,29 @@ enum SpeakerPresentation {
 
         let fallbackSpeaker = normalizedStoredSpeaker(fallbackSpeaker)
         return Array(repeating: fallbackSpeaker, count: resolvedLineCount)
+    }
+}
+
+enum SubtitleEditorSpeakerLaneLayout {
+    nonisolated static let subtitleEditorDisplayMaxLineCount = 3
+
+    nonisolated static func timeTagColumnWidth(
+        fontSize: CGFloat,
+        hidesCentiseconds: Bool
+    ) -> CGFloat {
+        let textUnits: CGFloat = hidesCentiseconds ? 6.0 : 9.4
+        return max(112, ceil(fontSize * textUnits + 28))
+    }
+
+    nonisolated static func speakerIconWidth(fontSize: CGFloat) -> CGFloat {
+        max(30, ceil(fontSize * 1.95))
+    }
+
+    nonisolated static func speakerIconLaneWidth(fontSize: CGFloat) -> CGFloat {
+        speakerIconWidth(fontSize: fontSize)
+    }
+
+    nonisolated static func subtitleLineHeight(fontSize: CGFloat) -> CGFloat {
+        max(18, ceil(fontSize * 1.22))
     }
 }

@@ -25,11 +25,11 @@ struct SpeakerBuiltInAvatar: Identifiable, Equatable, Sendable {
     let aspectRatio: CGFloat
     let renderStyle: SpeakerAvatarRenderStyle
 
-    var token: String {
+    nonisolated var token: String {
         SpeakerAvatarCatalog.builtInToken(for: id)
     }
 
-    var resourceName: String {
+    nonisolated var resourceName: String {
         "speaker_avatar_\(id)"
     }
 }
@@ -42,12 +42,14 @@ struct SpeakerAvatarAsset: Identifiable, Codable, Equatable, Sendable {
     let pixelHeight: Int
     let createdAt: Date
 
-    var token: String {
+    nonisolated var token: String {
         SpeakerAvatarCatalog.assetToken(for: id)
     }
 }
 
 struct SpeakerAvatarLibrarySnapshot: Codable, Equatable, Sendable {
+    nonisolated static let maximumFavoriteCount = 5
+
     var importedAssets: [SpeakerAvatarAsset]
     var favoriteTokens: [String]
 
@@ -77,9 +79,10 @@ struct SpeakerAvatarLibrarySnapshot: Codable, Equatable, Sendable {
             }
             return importedIDs.contains(assetID)
         }
+        let normalizedFavorites = SpeakerAvatarLibrarySnapshot.uniqueStableTokens(filteredFavorites)
         return SpeakerAvatarLibrarySnapshot(
             importedAssets: validImportedAssets,
-            favoriteTokens: SpeakerAvatarLibrarySnapshot.uniqueStableTokens(filteredFavorites)
+            favoriteTokens: Array(normalizedFavorites.prefix(Self.maximumFavoriteCount))
         )
     }
 
@@ -101,17 +104,21 @@ struct SpeakerAvatarLibrarySnapshot: Codable, Equatable, Sendable {
            !tokens.contains(selectedToken) {
             tokens.insert(selectedToken, at: 0)
         }
-        return SpeakerAvatarLibrarySnapshot.uniqueStableTokens(tokens)
+        return Array(SpeakerAvatarLibrarySnapshot.uniqueStableTokens(tokens).prefix(Self.maximumFavoriteCount))
     }
 
     mutating func toggleFavorite(token: String) {
         guard containsToken(token) else { return }
-        if let index = favoriteTokens.firstIndex(of: token) {
-            favoriteTokens.remove(at: index)
+        var normalizedFavorites = normalized.favoriteTokens
+        if let index = normalizedFavorites.firstIndex(of: token) {
+            normalizedFavorites.remove(at: index)
+            favoriteTokens = normalizedFavorites
+        } else if normalizedFavorites.count < Self.maximumFavoriteCount {
+            normalizedFavorites.insert(token, at: 0)
+            favoriteTokens = normalizedFavorites
         } else {
-            favoriteTokens.insert(token, at: 0)
+            favoriteTokens = normalizedFavorites
         }
-        favoriteTokens = normalized.favoriteTokens
     }
 
     mutating func upsertImportedAsset(_ asset: SpeakerAvatarAsset) {
@@ -199,7 +206,7 @@ struct SpeakerAvatarLibraryStore: Sendable {
         )
     }
 
-    func fileURL(forAssetID assetID: String) -> URL {
+    nonisolated func fileURL(forAssetID assetID: String) -> URL {
         baseDirectoryURL.appendingPathComponent("avatar-\(assetID).png")
     }
 
@@ -229,14 +236,14 @@ enum SpeakerAvatarLibraryStoreError: LocalizedError {
 }
 
 enum SpeakerAvatarCatalog {
-    private static let legacyBuiltInTokens: [String] = [
+    nonisolated private static let legacyBuiltInTokens: [String] = [
         "👤", "🎙️", "🎧", "🧑", "👩", "👨", "🦊", "🦁", "🐼", "🐱", "🤖", "🌟",
         "person.fill", "person.circle.fill", "person.2.fill", "person.crop.square.fill",
         "mic.fill", "music.mic", "waveform", "star.fill", "sparkles", "megaphone.fill",
         "theatermasks.fill", "moon.stars.fill", "camera.macro"
     ]
 
-    static let builtInAvatars: [SpeakerBuiltInAvatar] = [
+    nonisolated static let builtInAvatars: [SpeakerBuiltInAvatar] = [
         SpeakerBuiltInAvatar(id: "male_01_square", displayName: "Male 01", category: .male, aspectRatio: 1.0, renderStyle: .flat),
         SpeakerBuiltInAvatar(id: "male_02_square", displayName: "Male 02", category: .male, aspectRatio: 1.0, renderStyle: .flat),
         SpeakerBuiltInAvatar(id: "male_03_square", displayName: "Male 03", category: .male, aspectRatio: 1.0, renderStyle: .flat),
@@ -279,68 +286,79 @@ enum SpeakerAvatarCatalog {
         SpeakerBuiltInAvatar(id: "animal_10_wide", displayName: "Animal 10", category: .animal, aspectRatio: 2.0, renderStyle: .pixel)
     ]
 
-    static let defaultFavoriteTokens: [String] = [
+    nonisolated static let defaultFavoriteTokens: [String] = [
         builtInToken(for: "male_01_square"),
-        builtInToken(for: "male_06_wide"),
         builtInToken(for: "female_01_square"),
-        builtInToken(for: "female_06_wide"),
         builtInToken(for: "character_01_square"),
-        builtInToken(for: "character_06_wide"),
         builtInToken(for: "animal_01_square"),
-        builtInToken(for: "animal_06_wide")
+        builtInToken(for: "male_06_wide")
     ]
 
-    static let sharedStore = SpeakerAvatarLibraryStore()
+    nonisolated static let sharedStore = SpeakerAvatarLibraryStore()
     @MainActor private static let imageCache = NSCache<NSString, UIImage>()
 
-    static func builtInToken(for id: String) -> String {
+    nonisolated static func builtInToken(for id: String) -> String {
         "builtin:\(id)"
     }
 
-    static func assetToken(for assetID: String) -> String {
+    nonisolated static func assetToken(for assetID: String) -> String {
         "asset:\(assetID)"
     }
 
-    static func isBuiltInToken(_ token: String) -> Bool {
+    nonisolated static func isBuiltInToken(_ token: String) -> Bool {
         builtInAvatar(for: token) != nil || legacyBuiltInTokens.contains(token)
     }
 
-    static func assetID(for token: String) -> String? {
+    nonisolated static func assetID(for token: String) -> String? {
         guard token.hasPrefix("asset:") else { return nil }
         let assetID = String(token.dropFirst("asset:".count))
         return assetID.isEmpty ? nil : assetID
     }
 
-    static func builtInAvatar(for token: String) -> SpeakerBuiltInAvatar? {
+    nonisolated static func builtInAvatar(for token: String) -> SpeakerBuiltInAvatar? {
         builtInAvatars.first(where: { $0.token == token })
     }
 
-    static func builtInAvatars(in category: SpeakerAvatarCategory) -> [SpeakerBuiltInAvatar] {
+    nonisolated static func builtInAvatars(in category: SpeakerAvatarCategory) -> [SpeakerBuiltInAvatar] {
         builtInAvatars.filter { $0.category == category }
     }
 
-    static func renderStyle(for token: String) -> SpeakerAvatarRenderStyle? {
+    nonisolated static func renderStyle(for token: String) -> SpeakerAvatarRenderStyle? {
         builtInAvatar(for: token)?.renderStyle
     }
 
-    static func displayName(for token: String) -> String? {
+    nonisolated static func displayName(for token: String) -> String? {
         builtInAvatar(for: token)?.displayName
     }
 
-    @MainActor static func resolvedImage(for token: String) -> UIImage? {
+    nonisolated static func imageURL(for token: String) -> URL? {
         if let builtInAvatar = builtInAvatar(for: token) {
+            if let rootPath = Bundle.main.path(forResource: builtInAvatar.resourceName, ofType: "png") {
+                return URL(fileURLWithPath: rootPath)
+            }
+            if let nestedPath = Bundle.main.path(
+                forResource: builtInAvatar.resourceName,
+                ofType: "png",
+                inDirectory: "Resources/BuiltInAvatars/png"
+            ) {
+                return URL(fileURLWithPath: nestedPath)
+            }
+            return nil
+        }
+        guard let assetID = assetID(for: token) else {
+            return nil
+        }
+        return sharedStore.fileURL(forAssetID: assetID)
+    }
+
+    @MainActor static func resolvedImage(for token: String) -> UIImage? {
+        if builtInAvatar(for: token) != nil {
             let cacheKey = NSString(string: token)
             if let cachedImage = imageCache.object(forKey: cacheKey) {
                 return cachedImage
             }
-            let imagePath = Bundle.main.path(forResource: builtInAvatar.resourceName, ofType: "png")
-                ?? Bundle.main.path(
-                    forResource: builtInAvatar.resourceName,
-                    ofType: "png",
-                    inDirectory: "Resources/BuiltInAvatars/png"
-                )
-            guard let imagePath,
-                  let image = UIImage(contentsOfFile: imagePath) else {
+            guard let imageURL = imageURL(for: token),
+                  let image = UIImage(contentsOfFile: imageURL.path) else {
                 return nil
             }
             imageCache.setObject(image, forKey: cacheKey)
