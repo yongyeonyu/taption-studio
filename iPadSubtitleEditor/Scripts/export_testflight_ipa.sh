@@ -2,7 +2,7 @@
 set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-ARCHIVE_PATH="${ARCHIVE_PATH:-$ROOT_DIR/Reports/Archives/iPadSubtitleEditor.xcarchive}"
+ARCHIVE_PATH="${ARCHIVE_PATH:-$ROOT_DIR/Reports/Archives/Taption.xcarchive}"
 EXPORT_PATH="${EXPORT_PATH:-$ROOT_DIR/Reports/TestFlightExport}"
 OPTIONS_PATH="${OPTIONS_PATH:-$ROOT_DIR/Config/ExportOptions.AppStoreConnect.plist}"
 LOG_DIR="$ROOT_DIR/Reports/Logs"

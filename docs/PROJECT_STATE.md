@@ -134,7 +134,7 @@ High-signal areas to protect in future work:
 
 Top visible open items in `iPadSubtitleEditor/ACTION_ITEMS.md`:
 
-- `Apple Developer Program 유료 계정 활성화 확인`
+- (Apple Developer Program activation is complete. Next is App Store Connect app creation and TestFlight setup.)
 
 ## Unverified assumptions
 

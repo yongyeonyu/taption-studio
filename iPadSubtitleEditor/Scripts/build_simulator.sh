@@ -2,8 +2,8 @@
 set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-PROJECT_PATH="$ROOT_DIR/iPadSubtitleEditor.xcodeproj"
-SCHEME="iPadSubtitleEditor"
+PROJECT_PATH="$ROOT_DIR/Taption.xcodeproj"
+SCHEME="Taption"
 DESTINATION="${DESTINATION:-generic/platform=iOS Simulator}"
 CONFIGURATION="${CONFIGURATION:-Debug}"
 

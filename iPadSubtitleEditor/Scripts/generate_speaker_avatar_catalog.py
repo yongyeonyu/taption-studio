@@ -11,9 +11,9 @@ from pathlib import Path
 
 
 ROOT = Path(__file__).resolve().parents[1]
-SVG_DIR = ROOT / "iPadSubtitleEditor" / "Resources" / "BuiltInAvatars" / "svg"
-PNG_DIR = ROOT / "iPadSubtitleEditor" / "Resources" / "BuiltInAvatars" / "png"
-SHEET_DIR = ROOT / "iPadSubtitleEditor" / "Resources" / "BuiltInAvatars"
+SVG_DIR = ROOT / "Taption" / "Resources" / "BuiltInAvatars" / "svg"
+PNG_DIR = ROOT / "Taption" / "Resources" / "BuiltInAvatars" / "png"
+SHEET_DIR = ROOT / "Taption" / "Resources" / "BuiltInAvatars"
 PREVIEW_DIR = SHEET_DIR / "preview"
 
 LINE_COLOR = "#0C1220"

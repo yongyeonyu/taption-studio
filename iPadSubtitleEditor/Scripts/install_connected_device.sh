@@ -2,8 +2,8 @@
 set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-PROJECT_PATH="$ROOT_DIR/iPadSubtitleEditor.xcodeproj"
-SCHEME="iPadSubtitleEditor"
+PROJECT_PATH="$ROOT_DIR/Taption.xcodeproj"
+SCHEME="Taption"
 CONFIGURATION="${CONFIGURATION:-Debug}"
 BUNDLE_ID="${BUNDLE_ID:-com.soseolgayumossi.iPadSubtitleEditor}"
 LOG_DIR="$ROOT_DIR/Reports/Logs"
@@ -22,6 +22,7 @@ xcodebuild \
   -scheme "$SCHEME" \
   -configuration "$CONFIGURATION" \
   -destination "platform=iOS,id=$DEVICE_ID" \
+  -derivedDataPath "$ROOT_DIR/build/DerivedData" \
   build | tee "$LOG_DIR/device-build.log"
 
 BUILT_PRODUCTS_DIR="$(xcodebuild \
@@ -29,12 +30,14 @@ BUILT_PRODUCTS_DIR="$(xcodebuild \
   -scheme "$SCHEME" \
   -configuration "$CONFIGURATION" \
   -destination "platform=iOS,id=$DEVICE_ID" \
+  -derivedDataPath "$ROOT_DIR/build/DerivedData" \
   -showBuildSettings | awk -F'= ' '/BUILT_PRODUCTS_DIR =/ { print $2; exit }')"
 FULL_PRODUCT_NAME="$(xcodebuild \
   -project "$PROJECT_PATH" \
   -scheme "$SCHEME" \
   -configuration "$CONFIGURATION" \
   -destination "platform=iOS,id=$DEVICE_ID" \
+  -derivedDataPath "$ROOT_DIR/build/DerivedData" \
   -showBuildSettings | awk -F'= ' '/FULL_PRODUCT_NAME =/ { print $2; exit }')"
 APP_PATH="$BUILT_PRODUCTS_DIR/$FULL_PRODUCT_NAME"
 

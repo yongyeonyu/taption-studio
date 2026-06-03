@@ -1,0 +1,390 @@
+import CoreGraphics
+import Foundation
+import Testing
+@testable import Taption
+
+struct AISSProjectReaderTests {
+    @Test func readsDesktopExternalStorageProjectManifest() throws {
+        let document = try AISSProjectReader.read(data: Data(externalProjectJSON.utf8))
+
+        #expect(document.app == "AI Subtitle Studio")
+        #expect(document.version == "04.00.15")
+        #expect(document.projectName == "Desktop Sample")
+        #expect(document.storageSchema == "ai_subtitle_studio.project.v5")
+        #expect(document.video.primaryPath == "/Users/example/Movies/Desktop Sample.mp4")
+        #expect(document.video.primaryFPS == 29.97)
+        #expect(document.video.totalFrames == 1798)
+        #expect(document.timeline.primaryFPS == 29.97)
+        #expect(document.timeline.clips.count == 1)
+        #expect(document.timeline.clips[0].sourcePath == "/Users/example/Movies/Desktop Sample.mp4")
+        #expect(document.usesExternalSubtitleStorage)
+        #expect(document.subtitles.srtPath == "Desktop Sample.assets/subtitles/final.srt")
+        #expect(document.subtitles.segmentCount == 3)
+        #expect(document.editableFinalTrack?.path == "Desktop Sample.assets/subtitles/final.srt")
+        #expect(document.assetStorage?.tracks["stt_stt1"]?.path == "Desktop Sample.assets/subtitles/stt1.srt")
+        #expect(document.assetStorage?.tracks["stt_stt2"]?.path == "Desktop Sample.assets/subtitles/stt2.srt")
+        #expect(document.editorState.mediaFiles == ["/Users/example/Movies/Desktop Sample.mp4"])
+        #expect(document.editorState.sttExternalTracks["STT1"]?.path == "Desktop Sample.assets/subtitles/stt1.srt")
+        #expect(document.editorState.sttExternalTracks["STT2"]?.path == "Desktop Sample.assets/subtitles/stt2.srt")
+        #expect(document.editorState.lastPlayhead == 12.5)
+    }
+
+    @Test func resolvesRelativeProjectAssetPathsBesideProjectFile() throws {
+        let temporaryDirectory = FileManager.default.temporaryDirectory
+            .appendingPathComponent("aiss-reader-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: temporaryDirectory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: temporaryDirectory) }
+
+        let projectURL = temporaryDirectory.appendingPathComponent("Desktop Sample.aissproj")
+        try Data(externalProjectJSON.utf8).write(to: projectURL)
+
+        let document = try AISSProjectReader.load(from: projectURL)
+        let finalURL = try #require(document.editableFinalTrack.flatMap { document.resolvedURL(for: $0.path) })
+
+        #expect(finalURL.path.hasSuffix("Desktop Sample.assets/subtitles/final.srt"))
+        #expect(finalURL.deletingLastPathComponent().lastPathComponent == "subtitles")
+    }
+
+    @Test func mapsDesktopProjectFieldsIntoMobileLoadPlan() throws {
+        let temporaryDirectory = FileManager.default.temporaryDirectory
+            .appendingPathComponent("aiss-map-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: temporaryDirectory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: temporaryDirectory) }
+
+        let projectURL = temporaryDirectory.appendingPathComponent("Desktop Sample.aissproj")
+        try Data(externalProjectJSON.utf8).write(to: projectURL)
+
+        let document = try AISSProjectReader.load(from: projectURL)
+        let mapped = document.mappedFields()
+
+        #expect(mapped.title == "Desktop Sample")
+        #expect(mapped.primaryFPS == 29.97)
+        #expect(mapped.frameDuration == 1 / 29.97)
+        #expect(mapped.totalFrames == 1798)
+        #expect(mapped.totalDuration == 60)
+        #expect(mapped.mediaAsset?.kind == .video)
+        #expect(mapped.mediaAsset?.displayName == "Desktop Sample.mp4")
+        #expect(mapped.mediaAsset?.sourceSize == CGSize(width: 1920, height: 1080))
+        #expect(mapped.timelineState.playheadTime == 12.512512512512513)
+        #expect(mapped.timelineState.visibleDuration == 60)
+        #expect(mapped.lastPlayheadFrame == 375)
+        #expect(mapped.clips.first?.timelineStartFrame == 0)
+        #expect(mapped.clips.first?.timelineEndFrame == 1798)
+        #expect(mapped.clips.first?.sourceFrameCount == 1798)
+        #expect(mapped.assetBaseURL?.path.hasSuffix("Desktop Sample.assets") == true)
+        #expect(mapped.editableFinalTrack?.role == .editable)
+        #expect(mapped.editableFinalTrack?.url?.path.hasSuffix("Desktop Sample.assets/subtitles/final.srt") == true)
+        #expect(mapped.referenceTextTracks.map(\.source) == ["STT1", "STT2"])
+        #expect(mapped.referenceTextTracks.map(\.role) == [.reference, .reference])
+        #expect(mapped.editorMediaURLs.map(\.lastPathComponent) == ["Desktop Sample.mp4"])
+        #expect(mapped.subtitleProjectShell.title == "Desktop Sample")
+        #expect(mapped.subtitleProjectShell.mediaAsset?.displayName == "Desktop Sample.mp4")
+        #expect(mapped.subtitleProjectShell.subtitles.isEmpty)
+    }
+
+    @Test func loadsEditableFinalSRTTrackFromDesktopProjectAssets() throws {
+        let temporaryDirectory = FileManager.default.temporaryDirectory
+            .appendingPathComponent("aiss-final-\(UUID().uuidString)", isDirectory: true)
+        let subtitlesDirectory = temporaryDirectory
+            .appendingPathComponent("Desktop Sample.assets", isDirectory: true)
+            .appendingPathComponent("subtitles", isDirectory: true)
+        try FileManager.default.createDirectory(at: subtitlesDirectory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: temporaryDirectory) }
+
+        let projectURL = temporaryDirectory.appendingPathComponent("Desktop Sample.aissproj")
+        let finalURL = subtitlesDirectory.appendingPathComponent("final.srt")
+        let stt1URL = subtitlesDirectory.appendingPathComponent("stt1.srt")
+        let stt2URL = subtitlesDirectory.appendingPathComponent("stt2.srt")
+        try Data(externalProjectJSON.utf8).write(to: projectURL)
+        try """
+        1
+        00:00:01,000 --> 00:00:02,000
+        First editable line
+
+        2
+        00:00:02,500 --> 00:00:04,000
+        Second editable line
+
+        """.write(to: finalURL, atomically: true, encoding: .utf8)
+        try """
+        1
+        00:00:00,900 --> 00:00:02,100
+        STT1 candidate
+
+        """.write(to: stt1URL, atomically: true, encoding: .utf8)
+        try """
+        1
+        00:00:01,100 --> 00:00:02,200
+        STT2 candidate
+
+        2
+        00:00:02,600 --> 00:00:04,100
+        STT2 second candidate
+
+        """.write(to: stt2URL, atomically: true, encoding: .utf8)
+
+        let result = try AISSProjectEditableTrackLoader.loadEditableFinalTrack(from: projectURL)
+
+        #expect(result.track.role == .editable)
+        #expect(result.trackURL.standardizedFileURL.path == finalURL.standardizedFileURL.path)
+        #expect(result.subtitles.map(\.text) == ["First editable line", "Second editable line"])
+        #expect(result.subtitles.map(\.index) == [1, 2])
+        #expect(result.mappedFields.referenceTextTracks.map(\.source) == ["STT1", "STT2"])
+        #expect(result.referenceTracks.map(\.source) == ["STT1", "STT2"])
+        #expect(result.referenceTracks.map(\.isReadable) == [true, true])
+        #expect(result.referenceTracks.map(\.trackURL?.lastPathComponent) == ["stt1.srt", "stt2.srt"])
+        #expect(result.referenceTracks.map { $0.subtitles.map(\.text) } == [["STT1 candidate"], ["STT2 candidate", "STT2 second candidate"]])
+        #expect(result.referenceTracks[0].rawContent?.contains("STT1 candidate") == true)
+        #expect(result.referenceTracks[1].track.role == .reference)
+    }
+
+    @Test func savingEditableFinalTrackRewritesOnlyFinalSRTAndPreservesReferenceTracks() throws {
+        let temporaryDirectory = FileManager.default.temporaryDirectory
+            .appendingPathComponent("aiss-final-save-\(UUID().uuidString)", isDirectory: true)
+        let subtitlesDirectory = temporaryDirectory
+            .appendingPathComponent("Desktop Sample.assets", isDirectory: true)
+            .appendingPathComponent("subtitles", isDirectory: true)
+        try FileManager.default.createDirectory(at: subtitlesDirectory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: temporaryDirectory) }
+
+        let projectURL = temporaryDirectory.appendingPathComponent("Desktop Sample.aissproj")
+        let finalURL = subtitlesDirectory.appendingPathComponent("final.srt")
+        let stt1URL = subtitlesDirectory.appendingPathComponent("stt1.srt")
+        let stt2URL = subtitlesDirectory.appendingPathComponent("stt2.srt")
+        try Data(externalProjectJSON.utf8).write(to: projectURL)
+        try """
+        1
+        00:00:00,000 --> 00:00:01,000
+        Original final
+
+        """.write(to: finalURL, atomically: true, encoding: .utf8)
+        try """
+        1
+        00:00:00,000 --> 00:00:01,000
+        Preserved STT1
+
+        """.write(to: stt1URL, atomically: true, encoding: .utf8)
+        try """
+        1
+        00:00:00,000 --> 00:00:01,000
+        Preserved STT2
+
+        """.write(to: stt2URL, atomically: true, encoding: .utf8)
+
+        let loaded = try AISSProjectEditableTrackLoader.loadEditableFinalTrack(from: projectURL)
+        let beforeSTT1 = try String(contentsOf: stt1URL, encoding: .utf8)
+        let beforeSTT2 = try String(contentsOf: stt2URL, encoding: .utf8)
+        let result = try AISSProjectFinalTrackSaver.saveFinalTrack(
+            subtitles: [
+                SubtitleSegment(index: 1, start: 0, end: 1.2, text: "Updated mobile final")
+            ],
+            to: loaded.trackURL,
+            preserving: loaded.referenceTracks
+        )
+
+        #expect(result.trackURL.standardizedFileURL.path == finalURL.standardizedFileURL.path)
+        #expect(result.subtitleCount == 1)
+        #expect(result.referenceTrackCount == 2)
+        let savedFinal = try String(contentsOf: finalURL, encoding: .utf8)
+        let afterSTT1 = try String(contentsOf: stt1URL, encoding: .utf8)
+        let afterSTT2 = try String(contentsOf: stt2URL, encoding: .utf8)
+        #expect(savedFinal.contains("Updated mobile final"))
+        #expect(afterSTT1 == beforeSTT1)
+        #expect(afterSTT2 == beforeSTT2)
+    }
+
+    @Test func readsInlineVectorCanvasProjectWithoutAssetStorage() throws {
+        let document = try AISSProjectReader.read(data: Data(inlineProjectJSON.utf8))
+
+        #expect(document.projectName == "Inline Canvas")
+        #expect(!document.usesExternalSubtitleStorage)
+        #expect(document.assetStorage == nil)
+        #expect(document.subtitles.segmentCount == 2)
+        #expect(document.editableFinalTrack?.path == "Inline Canvas.srt")
+        #expect(document.editorState.subtitleStorage == "vector_canvas")
+        #expect(document.editorState.subtitleSegmentCount == 2)
+        #expect(document.timeline.totalFrames == 900)
+    }
+
+    @Test func rejectsInvalidProjectJSON() {
+        #expect(throws: AISSProjectReaderError.invalidJSON) {
+            _ = try AISSProjectReader.read(data: Data("{".utf8))
+        }
+        #expect(throws: AISSProjectReaderError.rootIsNotObject) {
+            _ = try AISSProjectReader.read(data: Data("[]".utf8))
+        }
+    }
+}
+
+private let externalProjectJSON = """
+{
+  "app": "AI Subtitle Studio",
+  "version": "04.00.15",
+  "phase": "PHASE2",
+  "project_name": "Desktop Sample",
+  "storage_schema": "ai_subtitle_studio.project.v5",
+  "mode": "single",
+  "video": {
+    "schema": "ai_subtitle_studio.project.video_header.v1",
+    "primary_path": "/Users/example/Movies/Desktop Sample.mp4",
+    "media_kind": "video",
+    "duration_sec": 60.0,
+    "primary_fps": 29.97,
+    "frame_duration": 0.0333667,
+    "total_frames": 1798,
+    "width": 1920,
+    "height": 1080,
+    "resolution": "1920x1080",
+    "clip_count": 1
+  },
+  "timeline": {
+    "total_duration": 60.0,
+    "timebase": {
+      "unit": "frame",
+      "primary_fps": 29.97,
+      "total_frames": 1798
+    },
+    "tracks": [
+      {
+        "id": "video_track_0",
+        "type": "video",
+        "clips": [
+          {
+            "id": "clip_0001",
+            "type": "video",
+            "source_path": "/Users/example/Movies/Desktop Sample.mp4",
+            "timeline_start": 0,
+            "timeline_end": 60,
+            "timeline_start_frame": 0,
+            "timeline_end_frame": 1798,
+            "source_duration": 60,
+            "fps": 29.97,
+            "width": 1920,
+            "height": 1080,
+            "source_frame_count": 1798
+          }
+        ]
+      }
+    ]
+  },
+  "subtitles": {
+    "srt_path": "Desktop Sample.assets/subtitles/final.srt",
+    "storage": "external_srt",
+    "segment_count": 3,
+    "segment_signature": "final-signature",
+    "external_tracks": {
+      "final": {
+        "key": "final",
+        "path": "Desktop Sample.assets/subtitles/final.srt",
+        "format": "srt",
+        "source": "FINAL",
+        "segment_count": 3,
+        "signature": "final-signature"
+      }
+    }
+  },
+  "asset_storage": {
+    "schema": "ai_subtitle_studio.project.text_assets.v1",
+    "mode": "external_srt",
+    "base_dir": "Desktop Sample.assets",
+    "timebase": {
+      "unit": "frame",
+      "primary_fps": 29.97
+    },
+    "tracks": {
+      "final": {
+        "key": "final",
+        "path": "Desktop Sample.assets/subtitles/final.srt",
+        "format": "srt",
+        "source": "FINAL",
+        "segment_count": 3,
+        "signature": "final-signature"
+      },
+      "stt_stt1": {
+        "key": "stt_stt1",
+        "path": "Desktop Sample.assets/subtitles/stt1.srt",
+        "format": "srt",
+        "source": "STT1",
+        "segment_count": 4,
+        "signature": "stt1-signature"
+      },
+      "stt_stt2": {
+        "key": "stt_stt2",
+        "path": "Desktop Sample.assets/subtitles/stt2.srt",
+        "format": "srt",
+        "source": "STT2",
+        "segment_count": 5,
+        "signature": "stt2-signature"
+      }
+    }
+  },
+  "editor_state": {
+    "schema": "ai_subtitle_studio.editor_state.v2",
+    "mode": "single",
+    "media_files": ["/Users/example/Movies/Desktop Sample.mp4"],
+    "subtitles": {
+      "storage": "external_srt",
+      "srt_path": "Desktop Sample.assets/subtitles/final.srt",
+      "segment_count": 3
+    },
+    "stt": {
+      "external_tracks": {
+        "STT1": {
+          "key": "stt_stt1",
+          "path": "Desktop Sample.assets/subtitles/stt1.srt",
+          "format": "srt",
+          "source": "STT1",
+          "segment_count": 4,
+          "signature": "stt1-signature"
+        },
+        "STT2": {
+          "key": "stt_stt2",
+          "path": "Desktop Sample.assets/subtitles/stt2.srt",
+          "format": "srt",
+          "source": "STT2",
+          "segment_count": 5,
+          "signature": "stt2-signature"
+        }
+      }
+    },
+    "workspace": {
+      "last_playhead": 12.5
+    }
+  }
+}
+"""
+
+private let inlineProjectJSON = """
+{
+  "app": "AI Subtitle Studio",
+  "version": "04.00.14",
+  "phase": "PHASE2",
+  "project_name": "Inline Canvas",
+  "mode": "single",
+  "video": {
+    "duration_sec": 30,
+    "primary_fps": 30,
+    "total_frames": 900
+  },
+  "timeline": {
+    "total_duration": 30,
+    "timebase": {
+      "primary_fps": 30,
+      "total_frames": 900
+    },
+    "tracks": []
+  },
+  "subtitles": {
+    "srt_path": "Inline Canvas.srt",
+    "storage": "editor_state.rendering.subtitle_canvas",
+    "segment_count": 2
+  },
+  "editor_state": {
+    "subtitles": {
+      "storage": "vector_canvas",
+      "srt_path": "Inline Canvas.srt",
+      "segment_count": 2
+    }
+  }
+}
+"""

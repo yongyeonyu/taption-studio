@@ -2,7 +2,7 @@
 set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-IPA_PATH="${IPA_PATH:-$ROOT_DIR/Reports/TestFlightExport/iPadSubtitleEditor.ipa}"
+IPA_PATH="${IPA_PATH:-$ROOT_DIR/Reports/TestFlightExport/Taption.ipa}"
 
 if [[ ! -f "$IPA_PATH" ]]; then
   echo "IPA not found: $IPA_PATH" >&2

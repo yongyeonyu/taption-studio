@@ -25,12 +25,11 @@ final paths already aligned to the target host.
 
 Use these path shapes once the owner chooses the public host:
 
-- Marketing URL: `https://www.taption.app/easy-caption`
-- Support URL: `https://www.taption.app/easy-caption/support`
-- Privacy Policy URL: `https://www.taption.app/easy-caption/privacy`
+- Marketing URL: `https://www.taption.app`
+- Support URL: `https://www.taption.app/support`
+- Privacy Policy URL: `https://www.taption.app/privacy`
 
-Keep the product slug aligned as `easy-caption` unless the owner explicitly
-rebrands before submission.
+Keep the product slug aligned to the root domain or taption subpath.
 
 ## Marketing URL Page Draft
 

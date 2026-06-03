@@ -16,10 +16,10 @@ required_terms=(
   "ui/editor/video_player_widget.py"
   "ui/timeline/timeline_widget.py"
   "core/project/project_format.py"
-  "iPadSubtitleEditor/Core/SRT/SRTParser.swift"
-  "iPadSubtitleEditor/Core/Models/SubtitleSegment.swift"
-  "iPadSubtitleEditor/UI/Editor/SubtitleEditorPanelView.swift"
-  "iPadSubtitleEditor/UI/Editor/VideoTimelinePanels.swift"
+  "Taption/Core/SRT/SRTParser.swift"
+  "Taption/Core/Models/SubtitleSegment.swift"
+  "Taption/UI/Editor/SubtitleEditorPanelView.swift"
+  "Taption/UI/Editor/VideoTimelinePanels.swift"
   "Config/local_test_fixtures.env"
 )
 

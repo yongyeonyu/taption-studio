@@ -27,10 +27,10 @@ else
 fi
 
 if xcodebuild test \
-  -project iPadSubtitleEditor.xcodeproj \
-  -scheme iPadSubtitleEditor \
+  -project Taption.xcodeproj \
+  -scheme Taption \
   -destination 'platform=iOS Simulator,name=iPad Air 11-inch (M4)' \
-  -only-testing:iPadSubtitleEditorTests > "$LOG_DIR/unit-tests.log" 2>&1; then
+  -only-testing:TaptionTests > "$LOG_DIR/unit-tests.log" 2>&1; then
   TEST_STATUS="unit_ok"
 else
   TEST_STATUS="unit_failed"

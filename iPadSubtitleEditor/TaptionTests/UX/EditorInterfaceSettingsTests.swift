@@ -1,0 +1,337 @@
+import Testing
+@testable import Taption
+
+@MainActor
+struct EditorInterfaceSettingsTests {
+    @Test func textSizeStepUsesNewDisplayedBaselineWhilePreservingStoredScale() {
+        let defaultSettings = EditorInterfaceSettings()
+        let currentMinusTwo = EditorInterfaceSettings(textSizeStep: -2)
+        let large = EditorInterfaceSettings(textSizeStep: 99)
+        let small = EditorInterfaceSettings(textSizeStep: -99)
+
+        #expect(defaultSettings.textSizeStep == -2)
+        #expect(defaultSettings.displayedTextSizeStep == 0)
+        #expect(defaultSettings.textScaleFactor == 0.9)
+        #expect(currentMinusTwo.displayedTextSizeStep == 0)
+        #expect(large.textSizeStep == 4)
+        #expect(small.textSizeStep == -7)
+        #expect(large.displayedTextSizeStep == 5)
+        #expect(small.displayedTextSizeStep == -5)
+        #expect(large.textScaleFactor == 1.2)
+        #expect(small.textScaleFactor == 0.65)
+    }
+
+    @Test func displayedTextSizeSteppingUsesMinusFiveThroughFiveRange() {
+        let base = EditorInterfaceSettings()
+        let minimum = base.updatingDisplayedTextSizeStep(-99)
+        let maximum = base.updatingDisplayedTextSizeStep(99)
+        let increased = base.steppingDisplayedTextSize(1)
+        let decreased = base.steppingDisplayedTextSize(-1)
+
+        #expect(minimum.displayedTextSizeStep == -5)
+        #expect(minimum.textSizeStep == -7)
+        #expect(maximum.displayedTextSizeStep == 5)
+        #expect(maximum.textSizeStep == 3)
+        #expect(increased.displayedTextSizeStep == 1)
+        #expect(increased.textSizeStep == -1)
+        #expect(decreased.displayedTextSizeStep == -1)
+        #expect(decreased.textSizeStep == -3)
+    }
+
+    @Test func voiceInputTranscriptFontSizeFollowsEditorTextScale() {
+        let base = EditorInterfaceSettings()
+        let large = EditorInterfaceSettings(textSizeStep: 4)
+        let small = EditorInterfaceSettings(textSizeStep: -4)
+
+        #expect(abs(EditorTextScaleMetrics.voiceInputTranscriptFontSize(for: base) - 12.6) < 0.0001)
+        #expect(abs(EditorTextScaleMetrics.voiceInputCompactTranscriptFontSize(for: base) - 10.8) < 0.0001)
+        #expect(abs(EditorTextScaleMetrics.voiceInputTranscriptFontSize(for: large) - 16.8) < 0.0001)
+        #expect(abs(EditorTextScaleMetrics.voiceInputCompactTranscriptFontSize(for: small) - 9.6) < 0.0001)
+    }
+
+    @Test func steppingHelpersPreserveNormalization() {
+        let base = EditorInterfaceSettings()
+        let increased = base.steppingDisplayedTextSize(1)
+        let decreased = base.steppingDisplayedTextSize(-1)
+        let liftedFloor = base.steppingWaveformFloor(9)
+        let reducedHeight = base.steppingWaveformHeightScale(-9)
+        let fasterTrackpad = base.steppingTrackpadHorizontalSensitivity(0.5)
+
+        #expect(increased.displayedTextSizeStep == 1)
+        #expect(decreased.displayedTextSizeStep == -1)
+        #expect(base.toggledTrackpadDirection().invertsTrackpadDirection)
+        #expect(fasterTrackpad.trackpadHorizontalSensitivityStep == 0.5)
+        #expect(base.updatingTrackpadToolColumnSide(.left).trackpadToolColumnSide == .left)
+        #expect(base.updatingPlaybackWidgetPosition(.topOfTouchpad).playbackWidgetPosition == .topOfTouchpad)
+        #expect(!base.whiteModeEnabled)
+        #expect(base.updatingDiamondHandlePosition(.below).diamondHandlePosition == .below)
+        #expect(base.updatingDiamondHandlePosition(.both).diamondHandlePosition == .both)
+        #expect(base.updatingVideoExportFormat(.mp4).videoExportFormat == .mp4)
+        #expect(base.updatingSubtitleSaveFormat(.speakerColorTags).subtitleSaveFormat == .speakerColorTags)
+        #expect(abs(liftedFloor.waveformFloor - EditorInterfaceSettings.maximumWaveformFloor) < 0.0001)
+        #expect(abs(reducedHeight.waveformHeightScale - EditorInterfaceSettings.minimumWaveformHeightScale) < 0.0001)
+        #expect(base.updatingWaveformResolution(.high).waveformResolution == .high)
+    }
+
+    @Test func legacyWhiteModeValuesDecodeToDisabledAndDoNotReencode() throws {
+        let legacyData = try #require(
+            #"{"whiteModeEnabled":true,"textSizeStep":2}"#.data(using: .utf8)
+        )
+
+        let decoded = try JSONDecoder().decode(EditorInterfaceSettings.self, from: legacyData)
+        let encoded = try JSONEncoder().encode(decoded)
+        let jsonObject = try #require(
+            JSONSerialization.jsonObject(with: encoded) as? [String: Any]
+        )
+
+        #expect(!decoded.whiteModeEnabled)
+        #expect(decoded.textSizeStep == 2)
+        #expect(decoded.displayedTextSizeStep == 4)
+        #expect(jsonObject["whiteModeEnabled"] == nil)
+    }
+
+    @Test func recordingSettingsDefaultToM4AStandardMovAndPointTwoSecondSilenceThreshold() {
+        let settings = EditorInterfaceSettings()
+
+        #expect(settings.recordingQuality == .standard)
+        #expect(settings.recordingFormat == .m4a)
+        #expect(settings.voiceInputMicrophoneGainDecibels == 0)
+        #expect(settings.videoExportFormat == .mov)
+        #expect(abs(settings.waveformFloor - 0.15) < 0.0001)
+        #expect(settings.waveformHeightScale == 1)
+        #expect(settings.waveformResolution == .standard)
+        #expect(abs(settings.silenceRemovalThreshold - 0.2) < 0.0001)
+    }
+
+    @Test func voiceInputMicrophoneGainClampsRoundsAndPersists() throws {
+        let quietBoost = EditorInterfaceSettings(voiceInputMicrophoneGainDecibels: 5.6)
+        let tooQuiet = EditorInterfaceSettings(voiceInputMicrophoneGainDecibels: -99)
+        let tooLoud = EditorInterfaceSettings(voiceInputMicrophoneGainDecibels: 99)
+        let invalid = EditorInterfaceSettings(voiceInputMicrophoneGainDecibels: .nan)
+        let stepped = EditorInterfaceSettings(voiceInputMicrophoneGainDecibels: 11)
+            .steppingVoiceInputMicrophoneGain(3)
+        let data = try JSONEncoder().encode(quietBoost)
+        let decoded = try JSONDecoder().decode(EditorInterfaceSettings.self, from: data)
+
+        #expect(quietBoost.voiceInputMicrophoneGainDecibels == 6)
+        #expect(tooQuiet.voiceInputMicrophoneGainDecibels == -12)
+        #expect(tooLoud.voiceInputMicrophoneGainDecibels == 12)
+        #expect(invalid.voiceInputMicrophoneGainDecibels == 0)
+        #expect(stepped.voiceInputMicrophoneGainDecibels == 12)
+        #expect(decoded.voiceInputMicrophoneGainDecibels == 6)
+    }
+
+    @Test func diamondHandlePositionDefaultsAboveAndPersistsBelowOrBoth() throws {
+        let below = EditorInterfaceSettings(diamondHandlePosition: .below)
+        let both = EditorInterfaceSettings(diamondHandlePosition: .both)
+        let belowData = try JSONEncoder().encode(below)
+        let bothData = try JSONEncoder().encode(both)
+        let belowDecoded = try JSONDecoder().decode(EditorInterfaceSettings.self, from: belowData)
+        let bothDecoded = try JSONDecoder().decode(EditorInterfaceSettings.self, from: bothData)
+
+        #expect(EditorInterfaceSettings().diamondHandlePosition == .above)
+        #expect(below.diamondHandlePosition == .below)
+        #expect(both.diamondHandlePosition == .both)
+        #expect(belowDecoded.diamondHandlePosition == .below)
+        #expect(bothDecoded.diamondHandlePosition == .both)
+    }
+
+    @Test func trackpadToolColumnSideDefaultsRightAndPersistsLeft() throws {
+        let left = EditorInterfaceSettings(trackpadToolColumnSide: .left)
+        let leftData = try JSONEncoder().encode(left)
+        let leftDecoded = try JSONDecoder().decode(EditorInterfaceSettings.self, from: leftData)
+
+        #expect(EditorInterfaceSettings().trackpadToolColumnSide == .right)
+        #expect(left.trackpadToolColumnSide == .left)
+        #expect(leftDecoded.trackpadToolColumnSide == .left)
+    }
+
+    @Test func playbackWidgetPositionDefaultsBottomAndPersistsTop() throws {
+        let top = EditorInterfaceSettings(playbackWidgetPosition: .topOfTouchpad)
+        let topData = try JSONEncoder().encode(top)
+        let topDecoded = try JSONDecoder().decode(EditorInterfaceSettings.self, from: topData)
+        let legacyDecoded = try JSONDecoder().decode(
+            EditorInterfaceSettings.self,
+            from: try #require(#"{"textSizeStep":-2}"#.data(using: .utf8))
+        )
+
+        #expect(EditorInterfaceSettings().playbackWidgetPosition == .bottomOfTouchpad)
+        #expect(top.playbackWidgetPosition == .topOfTouchpad)
+        #expect(topDecoded.playbackWidgetPosition == .topOfTouchpad)
+        #expect(legacyDecoded.playbackWidgetPosition == .bottomOfTouchpad)
+    }
+
+    @Test func trackpadHorizontalSensitivityClampsPersistsAndKeepsZeroOneToOne() throws {
+        let defaultSettings = EditorInterfaceSettings()
+        let slow = EditorInterfaceSettings(trackpadHorizontalSensitivityStep: -99)
+        let fast = EditorInterfaceSettings(trackpadHorizontalSensitivityStep: 99)
+        let rounded = EditorInterfaceSettings(trackpadHorizontalSensitivityStep: 0.26)
+        let data = try JSONEncoder().encode(
+            EditorInterfaceSettings(trackpadHorizontalSensitivityStep: 7.5)
+        )
+        let decoded = try JSONDecoder().decode(EditorInterfaceSettings.self, from: data)
+
+        #expect(defaultSettings.trackpadHorizontalSensitivityStep == 0)
+        #expect(defaultSettings.trackpadHorizontalSensitivityMultiplier == 1)
+        #expect(slow.trackpadHorizontalSensitivityStep == -16)
+        #expect(abs(slow.trackpadHorizontalSensitivityMultiplier - 0.0625) < 0.0001)
+        #expect(fast.trackpadHorizontalSensitivityStep == 16)
+        #expect(abs(fast.trackpadHorizontalSensitivityMultiplier - 4) < 0.0001)
+        #expect(rounded.trackpadHorizontalSensitivityStep == 0.5)
+        #expect(decoded.trackpadHorizontalSensitivityStep == 7.5)
+    }
+
+    @Test func trackpadHorizontalSensitivityUsesRequestedPiecewiseExponentialCheckpoints() {
+        let checkpoints: [(Double, Double)] = [
+            (-16, 0.0625),
+            (-12, 0.125),
+            (-8, 0.25),
+            (-4, 0.5),
+            (0, 1),
+            (8, 2),
+            (16, 4)
+        ]
+
+        for (step, multiplier) in checkpoints {
+            #expect(
+                abs(
+                    EditorInterfaceSettings.trackpadHorizontalSensitivityMultiplier(for: step)
+                        - multiplier
+                ) < 0.0001
+            )
+        }
+    }
+
+    @Test func silenceThresholdSteppingClampsToSafeBounds() {
+        let settings = EditorInterfaceSettings(silenceRemovalThreshold: 0.2)
+        let lowered = settings.steppingSilenceRemovalThreshold(-99)
+        let raised = settings.steppingSilenceRemovalThreshold(99)
+
+        #expect(abs(lowered.silenceRemovalThreshold - EditorInterfaceSettings.minimumSilenceRemovalThreshold) < 0.0001)
+        #expect(abs(raised.silenceRemovalThreshold - EditorInterfaceSettings.maximumSilenceRemovalThreshold) < 0.0001)
+    }
+
+    @Test func waveformSettingsClampAndPersistThroughCodableRoundTrip() throws {
+        let settings = EditorInterfaceSettings(
+            waveformFloor: 1.7,
+            waveformHeightScale: -2,
+            waveformResolution: .high
+        )
+        let data = try JSONEncoder().encode(settings)
+        let decoded = try JSONDecoder().decode(EditorInterfaceSettings.self, from: data)
+
+        #expect(abs(settings.waveformFloor - EditorInterfaceSettings.maximumWaveformFloor) < 0.0001)
+        #expect(abs(settings.waveformHeightScale - EditorInterfaceSettings.minimumWaveformHeightScale) < 0.0001)
+        #expect(decoded.waveformResolution == .high)
+    }
+
+    @Test func waveformDisplayHelpersApplyFloorHeightAndResolutionWithoutReloadState() {
+        let settings = EditorInterfaceSettings(
+            waveformFloor: 0.25,
+            waveformHeightScale: 1.4,
+            waveformResolution: .high
+        )
+        let expectedMultiplier: Double
+        switch settings.effectiveWaveformResolution {
+        case .low:
+            expectedMultiplier = 0.7
+        case .standard:
+            expectedMultiplier = 1
+        case .high:
+            expectedMultiplier = 1.45
+        }
+
+        #expect(settings.waveformFloorPercent == 25)
+        #expect(settings.waveformHeightPercent == 140)
+        #expect(abs(settings.waveformColumnWidthMultiplier - expectedMultiplier) < 0.0001)
+        #expect(abs(settings.adjustedWaveformPeak(0.2) - 0) < 0.0001)
+        #expect(settings.adjustedWaveformPeak(0.8) > 0.7)
+        #expect(settings.waveformAmplitude(forPeak: 0.1, availableHeight: 80) == 0)
+        #expect(settings.waveformAmplitude(forPeak: 0.8, availableHeight: 80) > 20)
+    }
+
+    @Test func voiceInputLocaleIdentifierDefaultsToAutomatic() {
+        let settings = EditorInterfaceSettings()
+
+        #expect(settings.voiceInputLocaleIdentifier == nil)
+    }
+
+    @Test func voiceInputLocaleCatalogUsesRequestedMajorLanguageOrder() {
+        #expect(
+            VoiceInputLocaleCatalog.majorOptions.map(\.label) == [
+                "Korean",
+                "English",
+                "Japanese",
+                "Spanish",
+                "French",
+                "German",
+                "Portuguese",
+                "Hindi",
+                "Chinese"
+            ]
+        )
+        #expect(
+            VoiceInputLocaleCatalog.majorOptions.map(\.id) == [
+                "ko-KR",
+                "en-US",
+                "ja-JP",
+                "es-ES",
+                "fr-FR",
+                "de-DE",
+                "pt-BR",
+                "hi-IN",
+                "zh-CN"
+            ]
+        )
+    }
+
+    @Test func deviceLanguageDefaultUsesPreferredLocaleAsInitialLanguageSetting() {
+        let settings = EditorInterfaceSettings.deviceLanguageDefault(deviceLocaleIdentifier: "ko-KR")
+
+        #expect(settings.voiceInputLocaleIdentifier == "ko-KR")
+    }
+
+    @Test func deviceLanguageDefaultCollapsesRegionalSpeechLocalesToMajorLanguage() {
+        let english = EditorInterfaceSettings.deviceLanguageDefault(deviceLocaleIdentifier: "en-GB")
+        let chinese = EditorInterfaceSettings.deviceLanguageDefault(deviceLocaleIdentifier: "zh-Hant-TW")
+        let unsupported = EditorInterfaceSettings.deviceLanguageDefault(deviceLocaleIdentifier: "it-IT")
+
+        #expect(english.voiceInputLocaleIdentifier == "en-US")
+        #expect(chinese.voiceInputLocaleIdentifier == "zh-CN")
+        #expect(unsupported.voiceInputLocaleIdentifier == nil)
+    }
+
+    @Test func voiceInputLocaleIdentifierNormalizesWhitespaceToAutomatic() {
+        let trimmed = EditorInterfaceSettings(voiceInputLocaleIdentifier: "en-US")
+        let normalized = EditorInterfaceSettings(voiceInputLocaleIdentifier: "  en-US  ")
+        let cleared = EditorInterfaceSettings(voiceInputLocaleIdentifier: "   ")
+
+        #expect(trimmed.voiceInputLocaleIdentifier == "en-US")
+        #expect(normalized.voiceInputLocaleIdentifier == "en-US")
+        #expect(cleared.voiceInputLocaleIdentifier == nil)
+    }
+
+    @Test func voiceInputLocaleIdentifierUsesMajorLanguageRepresentatives() {
+        let britishEnglish = EditorInterfaceSettings(voiceInputLocaleIdentifier: "en-GB")
+        let australianEnglish = EditorInterfaceSettings(voiceInputLocaleIdentifier: "en-AU")
+        let mandarin = EditorInterfaceSettings(voiceInputLocaleIdentifier: "cmn-Hans-CN")
+        let unsupported = EditorInterfaceSettings(voiceInputLocaleIdentifier: "ru-RU")
+
+        #expect(britishEnglish.voiceInputLocaleIdentifier == "en-US")
+        #expect(australianEnglish.voiceInputLocaleIdentifier == "en-US")
+        #expect(mandarin.voiceInputLocaleIdentifier == "zh-CN")
+        #expect(unsupported.voiceInputLocaleIdentifier == nil)
+    }
+
+    @Test func videoExportFormatPersistsThroughCodableRoundTrip() throws {
+        let settings = EditorInterfaceSettings(
+            videoExportFormat: .mp4,
+            subtitleSaveFormat: .speakerColorTags
+        )
+        let data = try JSONEncoder().encode(settings)
+        let decoded = try JSONDecoder().decode(EditorInterfaceSettings.self, from: data)
+
+        #expect(decoded.videoExportFormat == .mp4)
+        #expect(decoded.subtitleSaveFormat == .speakerColorTags)
+    }
+}

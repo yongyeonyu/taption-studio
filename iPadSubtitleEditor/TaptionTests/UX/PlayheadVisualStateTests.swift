@@ -1,0 +1,216 @@
+import CoreGraphics
+import Testing
+@testable import Taption
+
+struct PlayheadVisualStateTests {
+    @Test func normalPlayheadUsesFluorescentGreenAccent() {
+        #expect(PlayheadVisualState.resolve(isSelected: false).accentName == "fluorescent_green")
+    }
+
+    @Test func selectedPlayheadKeepsFluorescentGreenAccent() {
+        #expect(PlayheadVisualState.resolve(isSelected: true).accentName == "fluorescent_green")
+    }
+
+    @Test func movingPlayheadUsesFluorescentPurpleAccent() {
+        #expect(PlayheadVisualState.moving.accentName == "fluorescent_purple")
+    }
+
+    @Test func subtitleTrackPlayheadRestsAboveDiamondVisual() {
+        #expect(PlayheadVisualState.subtitleTrackRestingY == 8.0)
+        #expect(abs(PlayheadVisualState.playheadHandleWidth - 11.2) < 0.0001)
+        #expect(PlayheadVisualState.waveformHandleVisibleWidthScale == 0.90)
+        #expect(PlayheadVisualState.waveformHandleVisibleHeightScale == 0.81)
+        #expect(PlayheadVisualState.waveformSliceGripCenterYOffset == 0.0)
+        #expect(PlayheadVisualState.subtitleTrackHandleVisibleHeight == 15.0)
+        #expect(PlayheadVisualState.clearsSubtitleDiamondVisual)
+    }
+
+    @Test func subtitleTrackSplitHandleTouchTargetCoversWholeRectHandle() {
+        #expect(PlayheadVisualState.subtitleTrackHandleTopY(restingY: 8, dragOffsetY: 0) == 0)
+        #expect(PlayheadVisualState.subtitleTrackHandleCenterY(restingY: 8, dragOffsetY: 0) == 7.5)
+        #expect(PlayheadVisualState.subtitleTrackHandleTouchTargetCenterY(restingY: 8, dragOffsetY: 0) == 22)
+        #expect(PlayheadVisualState.subtitleTrackHandleTouchTargetCenterY(restingY: 8, dragOffsetY: 24) == 46)
+    }
+
+    @Test func subtitleTrackSliceKnobSettlesAtSegmentEntry() {
+        #expect(PlayheadVisualState.subtitleTrackSliceKnobCenterY(segmentTopY: 86) == 93)
+    }
+
+    @Test func subtitleTrackSliceKnobTracksExternalDragOffsetWithoutMovingPlayheadX() {
+        #expect(
+            PlayheadVisualState.subtitleTrackSliceKnobCenterY(
+                gripRestingCenterY: 52,
+                segmentKnobCenterY: 93,
+                dragOffsetY: -8
+            ) == 52
+        )
+        #expect(
+            PlayheadVisualState.subtitleTrackSliceKnobCenterY(
+                gripRestingCenterY: 52,
+                segmentKnobCenterY: 93,
+                dragOffsetY: 24
+            ) == 76
+        )
+        #expect(
+            PlayheadVisualState.subtitleTrackSliceKnobCenterY(
+                gripRestingCenterY: 52,
+                segmentKnobCenterY: 93,
+                dragOffsetY: 80
+            ) == 93
+        )
+    }
+
+    @Test func playheadBridgeStopsInsideSubtitleTrackBeforeGlobalCanvasAndTrackpad() throws {
+        let layout = try #require(
+            TimelinePlayheadBridgeLayout.resolve(
+                waveformFrame: CGRect(x: 0, y: 100, width: 800, height: 110),
+                subtitleSegmentsFrame: CGRect(x: 0, y: 230, width: 800, height: 300),
+                trackHeight: 76,
+                segmentBlockHeight: 70
+            )
+        )
+
+        #expect(layout.topY == 209)
+        #expect(layout.bottomY == 233)
+        #expect(layout.bottomY < 303)
+    }
+
+    @Test func waveformSliceGripRestsInsideOvalHandle() {
+        let centerY = TimelineWaveformPlayheadMetrics.resolvedWaveformHandleCenterY(
+            waveformWidgetHeight: 110,
+            lineEndY: nil
+        )
+        let gripY = TimelineWaveformPlayheadMetrics.resolvedSliceGripCenterY(
+            waveformWidgetHeight: 110,
+            lineEndY: nil
+        )
+
+        #expect(gripY == centerY)
+    }
+
+    @Test func badgePlacementSticksToRightSideOfPlayheadWhenItFits() {
+        let placement = TimelinePlayheadBadgePlacement.resolve(
+            playheadScreenX: 120,
+            badgeWidth: 112,
+            viewportWidth: 600
+        )
+
+        #expect(placement.side == .right)
+        #expect(placement.originX == 120)
+        #expect(placement.badgeWidth == 112)
+    }
+
+    @Test func badgePlacementFlipsLeftBeforeEscapingViewport() {
+        let placement = TimelinePlayheadBadgePlacement.resolve(
+            playheadScreenX: 560,
+            badgeWidth: 112,
+            viewportWidth: 600
+        )
+
+        #expect(placement.side == .left)
+        #expect(placement.originX == 448)
+    }
+
+    @Test func badgePlacementCompensatesForContentOffsetWhenRenderedInsideTimelineContent() {
+        let placement = TimelinePlayheadBadgePlacement.resolve(
+            playheadScreenX: 220,
+            badgeWidth: 112,
+            viewportWidth: 600
+        )
+        let contentOffsetX = CGFloat(-240)
+
+        #expect(placement.contentOriginX(contentOffsetX: contentOffsetX) == 460)
+        #expect(placement.contentOriginX(contentOffsetX: contentOffsetX) + contentOffsetX == 220)
+    }
+
+    @Test func badgePlacementUsesViewportPlayheadXWhenZoomed() {
+        let layout = TimelineViewportLayout.make(
+            viewportWidth: 1_000,
+            currentFrame: 250,
+            totalFrames: 1_000,
+            zoomState: TimelineZoomState(scale: 4),
+            viewportState: TimelineViewportState(contentOffsetX: -503.5)
+        )
+        let placement = TimelinePlayheadBadgePlacement.resolve(
+            playheadScreenX: layout.playheadScreenX,
+            badgeWidth: 112,
+            viewportWidth: layout.viewportWidth
+        )
+
+        #expect(layout.playheadScreenX == 496.5)
+        #expect(placement.side == .right)
+        #expect(placement.originX == layout.playheadScreenX)
+        #expect(placement.originX + placement.badgeWidth <= layout.viewportWidth - TimelinePlayheadBadgePlacement.sideInset)
+    }
+
+    @Test func badgePlacementFlipsInViewportCoordinatesWhenZoomedNearRightEdge() {
+        let layout = TimelineViewportLayout.make(
+            viewportWidth: 1_000,
+            currentFrame: 375,
+            totalFrames: 1_000,
+            zoomState: TimelineZoomState(scale: 4),
+            viewportState: TimelineViewportState(contentOffsetX: -503.5)
+        )
+        let placement = TimelinePlayheadBadgePlacement.resolve(
+            playheadScreenX: layout.playheadScreenX,
+            badgeWidth: 112,
+            viewportWidth: layout.viewportWidth
+        )
+
+        #expect(layout.playheadScreenX == 964.0)
+        #expect(placement.side == .left)
+        #expect(placement.originX == 852.0)
+        #expect(placement.originX >= TimelinePlayheadBadgePlacement.sideInset)
+        #expect(placement.originX + placement.badgeWidth <= layout.viewportWidth - TimelinePlayheadBadgePlacement.sideInset)
+    }
+
+    @Test func badgePlacementShrinksToStayInsideNarrowViewport() {
+        let placement = TimelinePlayheadBadgePlacement.resolve(
+            playheadScreenX: 40,
+            badgeWidth: 112,
+            viewportWidth: 80
+        )
+
+        #expect(placement.badgeWidth == 72)
+        #expect(placement.originX == 4)
+    }
+
+    @Test func collapsedSubtitlePopupSticksRightOfPlayheadWithHandleMargin() {
+        let placement = TimelineCollapsedSubtitlePopupPlacement.resolve(
+            playheadScreenX: 120,
+            popupWidth: 220,
+            viewportWidth: 600,
+            playheadHandleMargin: 44
+        )
+
+        #expect(placement.side == .right)
+        #expect(placement.originX == 164)
+        #expect(placement.popupWidth == 220)
+    }
+
+    @Test func collapsedSubtitlePopupFlipsLeftBeforeEscapingViewport() {
+        let placement = TimelineCollapsedSubtitlePopupPlacement.resolve(
+            playheadScreenX: 560,
+            popupWidth: 220,
+            viewportWidth: 600,
+            playheadHandleMargin: 44
+        )
+
+        #expect(placement.side == .left)
+        #expect(placement.originX == 296)
+        #expect(placement.originX >= TimelineCollapsedSubtitlePopupPlacement.sideInset)
+        #expect(placement.originX + placement.popupWidth <= 600 - TimelineCollapsedSubtitlePopupPlacement.sideInset)
+    }
+
+    @Test func collapsedSubtitlePopupShrinksToStayInsideNarrowViewport() {
+        let placement = TimelineCollapsedSubtitlePopupPlacement.resolve(
+            playheadScreenX: 42,
+            popupWidth: 220,
+            viewportWidth: 96,
+            playheadHandleMargin: 44
+        )
+
+        #expect(placement.popupWidth == 84)
+        #expect(placement.originX == 6)
+    }
+}

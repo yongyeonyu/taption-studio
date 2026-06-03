@@ -3,7 +3,7 @@
 ## Purpose
 - Use this map before porting desktop subtitle-editor behavior into the iPad app.
 - Desktop source of truth: `/Users/u_mo_c/Downloads/ai_subtitle_studio`
-- Mobile target repo: `/Users/u_mo_c/Documents/ipad Subtitle Editor/iPadSubtitleEditor`
+- Mobile target repo: `/Users/u_mo_c/Documents/ipad Subtitle Editor/Taption`
 - Scope: SRT parser, subtitle list, player controls, timeline, and project model.
 
 ## Porting Rules
@@ -16,13 +16,13 @@
 ## Current Mobile Owners
 | Area | Mobile owner | Notes |
 | --- | --- | --- |
-| SRT parsing | `iPadSubtitleEditor/Core/SRT/SRTParser.swift` | Core-only parser and text normalization. |
-| Segment model | `iPadSubtitleEditor/Core/Models/SubtitleSegment.swift` | Keep timing/text fields stable before editor mutations. |
-| File pairing | `iPadSubtitleEditor/Core/Files/PairedFileResolver.swift` | Basename match for SRT + video. |
-| Editor state | `iPadSubtitleEditor/UI/Editor/ContentViewModel.swift` | View model bridge for loaded files and display state. |
-| Subtitle list UI | `iPadSubtitleEditor/UI/Editor/SubtitleEditorPanelView.swift` | SwiftUI panel; keep Core parsing outside this view. |
-| Player/timeline UI | `iPadSubtitleEditor/UI/Editor/VideoTimelinePanels.swift` | Lightweight 2D display and minimum player controls. |
-| Help content | `iPadSubtitleEditor/Core/Help/HelpContent.swift` | Structured topic/section source of truth, modeled after desktop Help tabs. |
+| SRT parsing | `Taption/Core/SRT/SRTParser.swift` | Core-only parser and text normalization. |
+| Segment model | `Taption/Core/Models/SubtitleSegment.swift` | Keep timing/text fields stable before editor mutations. |
+| File pairing | `Taption/Core/Files/PairedFileResolver.swift` | Basename match for SRT + video. |
+| Editor state | `Taption/UI/Editor/ContentViewModel.swift` | View model bridge for loaded files and display state. |
+| Subtitle list UI | `Taption/UI/Editor/SubtitleEditorPanelView.swift` | SwiftUI panel; keep Core parsing outside this view. |
+| Player/timeline UI | `Taption/UI/Editor/VideoTimelinePanels.swift` | Lightweight 2D display and minimum player controls. |
+| Help content | `Taption/Core/Help/HelpContent.swift` | Structured topic/section source of truth, modeled after desktop Help tabs. |
 | Monetization policy | `Docs/MONETIZATION_AND_HELP_POLICY.md` | No runtime ads/purchases in this codemap slice. |
 
 ## SRT Parser
@@ -113,10 +113,10 @@ Desktop references:
 - `projects/*.assets/subtitles/final.srt`, `stt1.srt`, `stt2.srt`: actual desktop output layout examples.
 
 Mobile mapping:
-- Start minimal `.aissproj` support in `Core/Project/`; `iPadSubtitleEditor/Core/Project/AISSProjectReader.swift` reads desktop project JSON metadata and resolves project-relative text asset paths.
-- `iPadSubtitleEditor/Core/Project/AISSProjectFieldMapping.swift` maps the reader output into mobile load-plan values while preserving desktop's clip-first FPS/timebase behavior.
-- `iPadSubtitleEditor/Core/Project/AISSProjectEditableTrackLoader.swift` opens the mapped editable `final.srt`, parses it into the mobile editor track, and stores STT1/STT2 reference track snapshots separately from editable subtitles.
-- `iPadSubtitleEditor/Core/Project/AISSProjectFinalTrackSaver.swift` writes only the editable `final.srt` file from mobile edits, matching desktop's `rewrite_stt_reference_tracks=False` preservation rule.
+- Start minimal `.aissproj` support in `Core/Project/`; `Taption/Core/Project/AISSProjectReader.swift` reads desktop project JSON metadata and resolves project-relative text asset paths.
+- `Taption/Core/Project/AISSProjectFieldMapping.swift` maps the reader output into mobile load-plan values while preserving desktop's clip-first FPS/timebase behavior.
+- `Taption/Core/Project/AISSProjectEditableTrackLoader.swift` opens the mapped editable `final.srt`, parses it into the mobile editor track, and stores STT1/STT2 reference track snapshots separately from editable subtitles.
+- `Taption/Core/Project/AISSProjectFinalTrackSaver.swift` writes only the editable `final.srt` file from mobile edits, matching desktop's `rewrite_stt_reference_tracks=False` preservation rule.
 - Read `video`, `timeline`, `subtitles`, `asset_storage`, and `editor_state` first.
 - Treat `final.srt` as the editable subtitle track.
 - Preserve `stt1.srt` and `stt2.srt` as reference tracks in v1 mobile save; they are imported as read-only reference snapshots and must not be rewritten by a final-only save.

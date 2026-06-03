@@ -1,0 +1,42 @@
+//
+//  TaptionApp.swift
+//  Taption
+//
+//  Created by 소설가유모씨 on 5/17/26.
+//
+
+import SwiftUI
+
+@main
+struct TaptionApp: App {
+    @UIApplicationDelegateAdaptor(TaptionAppDelegate.self) private var appDelegate
+
+    init() {
+        let resourceProfile = DeviceResourceManager.currentProfile()
+        let appEnvironment = AppEnvironment.current
+        AutomationLogger.shared.log(
+            "app_launched",
+            fields: [
+                "version": .string(AppVersion.bundleShortVersion),
+                "build": .string(AppVersion.bundleBuildNumber),
+                "premium_backend_mode": .string(PaymentManager.currentMode.rawValue),
+                "app_channel": .string(appEnvironment.channel.rawValue),
+                "performance_tier": .string(resourceProfile.performanceTier.rawValue),
+                "preview_max_resolution": .string(
+                    "\(Int(resourceProfile.preferredPreviewMaximumResolution.width))x\(Int(resourceProfile.preferredPreviewMaximumResolution.height))"
+                ),
+                "preferred_waveform_resolution": .string(resourceProfile.preferredWaveformResolution.rawValue),
+                "low_power_mode": .bool(resourceProfile.lowPowerModeEnabled),
+                "orientation_policy": .string(
+                    UIDevice.current.userInterfaceIdiom == .pad ? "landscape_only" : "portrait_only"
+                )
+            ]
+        )
+    }
+
+    var body: some Scene {
+        WindowGroup {
+            ContentView()
+        }
+    }
+}

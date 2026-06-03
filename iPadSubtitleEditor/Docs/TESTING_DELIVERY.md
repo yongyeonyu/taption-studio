@@ -49,7 +49,7 @@ DEVICE_ID="<device-id>" Scripts/install_connected_device.sh
 - UI/UX 자동화 식별자와 로그 정책은 `Docs/AUTOMATION_LOGGING.md`를 기준으로 한다.
 
 ## TestFlight 준비 체크리스트
-- [ ] Apple Developer Program 유료 계정 활성화 및 App Store Connect provider 확인
+- [x] Apple Developer Program 유료 계정 활성화 및 App Store Connect provider 확인
 - [ ] App Store Connect 앱 생성
 - [ ] 내부 테스터 계정 정리
 - [ ] IPA export 테스트: provider/profile 준비 후 재시도
