@@ -189,25 +189,33 @@ struct ContentView: View {
                     allowsMultipleSelection: model.importPickerAllowsMultipleSelection,
                     onCompletion: model.handleImportPickerResult
                 )
-                .sheet(
-                    isPresented: model.previewMode ? .constant(false) : $model.isCompanionAccessPickerPresented
-                ) {
-                    companionAccessSheet
+                .background {
+                    Color.clear.sheet(
+                        isPresented: model.previewMode ? .constant(false) : $model.isCompanionAccessPickerPresented
+                    ) {
+                        companionAccessSheet
+                    }
                 }
-                .sheet(
-                    isPresented: model.previewMode ? .constant(false) : $model.isSubtitleVideoExportPickerPresented
-                ) {
-                    subtitleVideoExportPickerSheet
+                .background {
+                    Color.clear.sheet(
+                        isPresented: model.previewMode ? .constant(false) : $model.isSubtitleVideoExportPickerPresented
+                    ) {
+                        subtitleVideoExportPickerSheet
+                    }
                 }
-                .sheet(
-                    isPresented: model.previewMode ? .constant(false) : $model.isFCPXMLExportPickerPresented
-                ) {
-                    fcpxmlExportPickerSheet
+                .background {
+                    Color.clear.sheet(
+                        isPresented: model.previewMode ? .constant(false) : $model.isFCPXMLExportPickerPresented
+                    ) {
+                        fcpxmlExportPickerSheet
+                    }
                 }
-                .sheet(
-                    isPresented: model.previewMode ? .constant(false) : $model.isLumaExportPickerPresented
-                ) {
-                    lumaExportPickerSheet
+                .background {
+                    Color.clear.sheet(
+                        isPresented: model.previewMode ? .constant(false) : $model.isLumaExportPickerPresented
+                    ) {
+                        lumaExportPickerSheet
+                    }
                 }
                 .confirmationDialog(
                     lumaPromptTitle,

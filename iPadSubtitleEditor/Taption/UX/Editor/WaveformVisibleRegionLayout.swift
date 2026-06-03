@@ -10,14 +10,14 @@ struct WaveformVisibleRegionLayout: Equatable, Sendable {
         visibleRange: ClosedRange<TimeInterval>,
         waveformDuration: TimeInterval
     ) -> WaveformVisibleRegionLayout? {
-        let visibleStart = max(0, visibleRange.lowerBound)
-        let visibleEnd = max(visibleStart, visibleRange.upperBound)
+        let visibleStart = visibleRange.lowerBound
+        let visibleEnd = visibleRange.upperBound
         let visibleDuration = visibleEnd - visibleStart
         guard visibleDuration > 0 else { return nil }
 
         let safeWaveformDuration = max(0, waveformDuration)
-        let sampleStart = min(safeWaveformDuration, visibleStart)
-        let sampleEnd = min(safeWaveformDuration, visibleEnd)
+        let sampleStart = max(0, min(safeWaveformDuration, visibleStart))
+        let sampleEnd = max(0, min(safeWaveformDuration, visibleEnd))
         let overlapDuration = sampleEnd - sampleStart
         guard overlapDuration > 0 else { return nil }
 

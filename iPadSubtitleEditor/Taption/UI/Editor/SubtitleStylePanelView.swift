@@ -383,6 +383,7 @@ private struct SubtitleTextShadowModifier: ViewModifier {
 struct SubtitleStylePopupView: View {
     let settings: SubtitleStyleSettings
     let isPremiumActive: Bool
+    let showsUHD: Bool
     let showsVideoWithSubtitlesExport: Bool
     let showsCustomFontImport: Bool
     let showsIconAlignment: Bool
@@ -427,6 +428,7 @@ struct SubtitleStylePopupView: View {
         currentVideoResolution: CGSize = .zero,
         isSubtitleVideoExportInProgress: Bool = false,
         subtitleVideoExportOperation: SubtitleVideoExportProgressOperation? = nil,
+        showsUHD: Bool? = nil,
         onPurchase: @escaping () -> Void = {},
         onRestore: @escaping () -> Void = {},
         onCancel: @escaping () -> Void,
@@ -440,6 +442,7 @@ struct SubtitleStylePopupView: View {
     ) {
         self.settings = settings
         self.isPremiumActive = isPremiumActive
+        self.showsUHD = showsUHD ?? (AppEnvironment.current.isInternalBuild || isPremiumActive)
         self.showsVideoWithSubtitlesExport = showsVideoWithSubtitlesExport
         self.showsCustomFontImport = showsCustomFontImport
         self.showsIconAlignment = showsIconAlignment
@@ -1186,10 +1189,6 @@ struct SubtitleStylePopupView: View {
 
     private var matchLoadedVideoRequiresPremium: Bool {
         false
-    }
-
-    private var showsUHD: Bool {
-        AppEnvironment.current.isInternalBuild || isPremiumActive
     }
 
     private var selectedSubtitleVideoExportRequest: (widthMode: SubtitleVideoExportWidthMode, customWidth: Int?) {

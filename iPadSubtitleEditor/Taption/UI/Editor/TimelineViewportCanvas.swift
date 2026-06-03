@@ -87,8 +87,8 @@ struct TimelineViewportLayout: Equatable, Sendable {
         guard safeDuration > 0, contentWidth > 0 else {
             return 0...0
         }
-        let visibleLeft = max(0, min(contentWidth, -contentOffsetX))
-        let visibleRight = max(visibleLeft, min(contentWidth, visibleLeft + viewportWidth))
+        let visibleLeft = -contentOffsetX
+        let visibleRight = visibleLeft + viewportWidth
         let start = safeDuration * Double(visibleLeft / contentWidth)
         let end = safeDuration * Double(visibleRight / contentWidth)
         return start...end
@@ -99,8 +99,8 @@ struct TimelineViewportLayout: Equatable, Sendable {
         guard contentWidth > 0 else {
             return 0...resolvedTotalFrames
         }
-        let visibleLeft = max(0, min(contentWidth, -contentOffsetX))
-        let visibleRight = max(visibleLeft, min(contentWidth, visibleLeft + viewportWidth))
+        let visibleLeft = -contentOffsetX
+        let visibleRight = visibleLeft + viewportWidth
         let lowerFrame = Int(floor(CGFloat(resolvedTotalFrames) * visibleLeft / contentWidth))
         let upperFrame = Int(ceil(CGFloat(resolvedTotalFrames) * visibleRight / contentWidth))
         let lower = FrameClockSync.clampedFrame(lowerFrame, totalFrames: resolvedTotalFrames)

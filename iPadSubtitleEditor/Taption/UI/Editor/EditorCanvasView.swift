@@ -623,6 +623,10 @@ struct EditorCanvasView: View {
                         currentVideoResolution: videoState.resolution,
                         isSubtitleVideoExportInProgress: isSubtitleVideoExportInProgress,
                         subtitleVideoExportOperation: subtitleVideoExportOperation,
+                        showsUHD: {
+                            let surfaceMode = internalBuildConfiguration?.productSurfaceMode ?? .release
+                            return surfaceMode == .beta || isPremiumActive
+                        }(),
                         onPurchase: onPurchasePremium,
                         onRestore: onRestorePremium,
                         onCancel: {

@@ -34,4 +34,28 @@ struct WaveformVisibleRegionLayoutTests {
 
         #expect(layout == nil)
     }
+
+    @Test func resolvesUnclampedOverscrollLeftCorrectly() {
+        let layout = WaveformVisibleRegionLayout.resolve(
+            visibleRange: -10.0...40.0,
+            waveformDuration: 60.0
+        )
+
+        #expect(layout?.sampleStart == 0.0)
+        #expect(layout?.sampleEnd == 40.0)
+        #expect(layout?.leadingFraction == 0.2)
+        #expect(layout?.widthFraction == 0.8)
+    }
+
+    @Test func resolvesUnclampedOverscrollRightCorrectly() {
+        let layout = WaveformVisibleRegionLayout.resolve(
+            visibleRange: 50.0...90.0,
+            waveformDuration: 60.0
+        )
+
+        #expect(layout?.sampleStart == 50.0)
+        #expect(layout?.sampleEnd == 60.0)
+        #expect(layout?.leadingFraction == 0.0)
+        #expect(layout?.widthFraction == 0.25)
+    }
 }

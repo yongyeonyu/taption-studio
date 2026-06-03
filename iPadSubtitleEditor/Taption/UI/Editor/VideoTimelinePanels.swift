@@ -5438,13 +5438,6 @@ private struct TrackpadSpecialTouchAreaView: View {
                         action: .previous
                     ),
                     TrackpadScriptKeyDescriptor(
-                        id: "playback",
-                        systemName: isPlaying ? "pause.fill" : "play.fill",
-                        accessibilityID: "button.trackpad.special.playback",
-                        accessibilityLabel: AppUIStrings.timelineTrackpadSpecialPlaybackTitle,
-                        action: .playback
-                    ),
-                    TrackpadScriptKeyDescriptor(
                         id: "next",
                         systemName: "arrow.right",
                         accessibilityID: "button.trackpad.special.next",
@@ -5454,12 +5447,21 @@ private struct TrackpadSpecialTouchAreaView: View {
                 ],
                 [
                     TrackpadScriptKeyDescriptor(
+                        id: "playback",
+                        systemName: isPlaying ? "pause.fill" : "play.fill",
+                        accessibilityID: "button.trackpad.special.playback",
+                        accessibilityLabel: AppUIStrings.timelineTrackpadSpecialPlaybackTitle,
+                        action: .playback
+                    ),
+                    TrackpadScriptKeyDescriptor(
                         id: "repeat",
                         systemName: isSelectedSubtitleLoopPlaybackActive ? "repeat.circle.fill" : "repeat",
                         accessibilityID: "button.trackpad.special.repeat",
                         accessibilityLabel: AppUIStrings.timelineTrackpadSpecialRepeatTitle,
                         action: .repeatPlayback
-                    ),
+                    )
+                ],
+                [
                     TrackpadScriptKeyDescriptor(
                         id: "restart",
                         systemName: "arrow.counterclockwise",

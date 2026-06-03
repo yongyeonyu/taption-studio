@@ -175,6 +175,7 @@ final class ContentViewModel: ObservableObject {
     private var subtitleIndexByIDCache: SubtitleIndexByIDCache?
     private var pendingSRTSaveAction: SRTSaveAction?
     private var pendingSRTSavePurpose: SRTSavePurpose = .regular
+    private var pendingFCPXMLVideoMode: FinalCutProjectExportVideoMode?
     private var pendingSRTSaveFormat: SRTSpeakerColorMode?
     private var pendingSRTExportAdRequest: AdMobAdapterRequest?
     private var pendingSubtitleVideoExportAdGate: PendingSubtitleVideoExportAdGate?
@@ -3857,6 +3858,7 @@ final class ContentViewModel: ObservableObject {
     }
 
     func requestFCPXMLExport(videoMode: FinalCutProjectExportVideoMode = .ipad) {
+        pendingFCPXMLVideoMode = videoMode
         guard featureAccessSnapshot.finalCutProjectExport.isVisible else {
             statusMessage = AppUIStrings.fcpxmlExportUnavailableMessage
             logAutomation(
@@ -5434,7 +5436,7 @@ final class ContentViewModel: ObservableObject {
             completeSRTSaveSuccess(to: url, mode: "fcpxml_sidecar")
             prepareFCPXMLExport(
                 afterSavingSRTTo: url,
-                videoMode: .ipad,
+                videoMode: pendingFCPXMLVideoMode ?? .ipad,
                 exportDirectoryURL: fcpxmlExportPreparedDirectoryURL
             )
         case .failure(let error):
