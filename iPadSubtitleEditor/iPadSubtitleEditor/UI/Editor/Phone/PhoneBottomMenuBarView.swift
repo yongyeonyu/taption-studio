@@ -7,6 +7,9 @@ struct PhoneBottomMenuBarView: View {
     let onVoice: () -> Void
     let onSettings: () -> Void
     let isVoiceEnabled: Bool
+    let showsVoiceMenu: Bool
+    let showsFCPXMLMenu: Bool
+    let showsLumaMenu: Bool
     let isVoiceScriptModeActive: Bool
     let isVoiceScriptRecordingActive: Bool
     let isVideoLoaded: Bool
@@ -18,8 +21,10 @@ struct PhoneBottomMenuBarView: View {
     let onJumpForward: () -> Void
     let onSaveSRT: () -> Void
     let onExportFCPXML: (FinalCutProjectExportVideoMode) -> Void
+    let onExportLuma: (LumaProjectAction) -> Void
     let onStyle: () -> Void
     let isPremiumActive: Bool
+    let transportLiftAdjustment: CGFloat
     var selectedMenuID: BottomMenuItemID?
     let onHelp: () -> Void
     let onExit: () -> Void
@@ -55,6 +60,7 @@ struct PhoneBottomMenuBarView: View {
             let barBottomPadding: CGFloat = compact ? compactBarBottomPadding : expandedBarBottomPadding
             let safeBottomInset = max(0, proxy.safeAreaInsets.bottom)
             let transportVerticalLift = (compact ? compactTransportVerticalLift : expandedTransportVerticalLift)
+                + transportLiftAdjustment
                 + max(0, safeBottomInset - 2)
             let chromeStyle = editorInterfaceSettings.palette
 
@@ -152,17 +158,31 @@ struct PhoneBottomMenuBarView: View {
             Button(uiText(AppUIStrings.openFilesMenuTitle), action: onOpenFiles)
             Button(uiText(AppUIStrings.openVideoMenuTitle), action: onOpenVideo)
             Button(uiText(AppUIStrings.saveMenuTitle), action: onSaveSRT)
-            Menu(uiText(AppUIStrings.fcpxmlExportMenuTitle)) {
-                Button(uiText(AppUIStrings.fcpxmlExportIncludeVideoMenuTitle)) {
-                    onExportFCPXML(.includeVideo)
+            if showsFCPXMLMenu {
+                Menu(uiText(AppUIStrings.fcpxmlExportMenuTitle)) {
+                    Button(uiText(AppUIStrings.fcpxmlExportIncludeVideoMenuTitle)) {
+                        onExportFCPXML(.includeVideo)
+                    }
+                    Button(uiText(AppUIStrings.fcpxmlExportExcludeVideoMenuTitle)) {
+                        onExportFCPXML(.excludeVideo)
+                    }
                 }
-                Button(uiText(AppUIStrings.fcpxmlExportExcludeVideoMenuTitle)) {
-                    onExportFCPXML(.excludeVideo)
+            }
+            if showsLumaMenu {
+                Menu(uiText(AppUIStrings.lumaMenuTitle)) {
+                    Button(uiText(AppUIStrings.lumaAddToProjectMenuTitle)) {
+                        onExportLuma(.addToProject)
+                    }
+                    Button(uiText(AppUIStrings.lumaNewProjectMenuTitle)) {
+                        onExportLuma(.newProject)
+                    }
                 }
             }
             Divider()
-            Button(uiText(AppUIStrings.voiceMenuTitle), action: onVoice)
-                .disabled(!isVoiceEnabled)
+            if showsVoiceMenu {
+                Button(uiText(AppUIStrings.voiceMenuTitle), action: onVoice)
+                    .disabled(!isVoiceEnabled)
+            }
             Button(uiText(AppUIStrings.styleMenuTitle), action: onStyle)
             Button(uiText(AppUIStrings.settingsMenuTitle), action: onSettings)
             Button(uiText(AppUIStrings.helpMenuTitle), action: onHelp)

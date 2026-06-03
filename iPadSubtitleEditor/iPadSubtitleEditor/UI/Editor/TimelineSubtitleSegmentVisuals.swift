@@ -9,7 +9,7 @@ struct TimelineSubtitleSegmentTextContentView: View {
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
 
     var body: some View {
-        let displayLines = SubtitleMultilineTextPolicy.displayLines(for: text)
+        let displayLines = SubtitleLineDisplayPolicy.displayLines(for: text)
         VStack(alignment: .leading, spacing: 1) {
             ForEach(Array(displayLines.enumerated()), id: \.offset) { _, line in
                 Text(line.isEmpty ? " " : line)

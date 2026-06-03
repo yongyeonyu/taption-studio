@@ -38,11 +38,11 @@ struct PlaybackSubtitleSyncTests {
         )
     }
 
-    @Test func activeSubtitleTextIncludesDetailOnlyForRealSubtitle() {
+    @Test func activeSubtitleTextMatchesEditorDisplayText() {
         let subtitle = SubtitleSegment(index: 1, start: 0, end: 1, text: "Line", source: "detail")
         let gap = SubtitleSegment(index: 0, start: 1, end: 2, text: "", isGap: true)
 
-        #expect(PlaybackSubtitleSync.activeSubtitleText(in: [subtitle, gap], activeSubtitleID: subtitle.id) == "Line\ndetail")
+        #expect(PlaybackSubtitleSync.activeSubtitleText(in: [subtitle, gap], activeSubtitleID: subtitle.id) == "Line")
         #expect(PlaybackSubtitleSync.activeSubtitleText(in: [subtitle, gap], activeSubtitleID: gap.id) == "")
     }
 }

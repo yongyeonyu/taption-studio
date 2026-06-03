@@ -19,8 +19,23 @@ enum AppUIStrings {
     static let restartMenuTitle = "Restart"
     static let saveMenuTitle = "Save"
     static let fcpxmlExportMenuTitle = "FCPXML"
+    static let lumaMenuTitle = "Luma"
+    static let lumaAddToProjectMenuTitle = "Add to Project"
+    static let lumaNewProjectMenuTitle = "New Project"
     static let styleMenuTitle = "caption"
     static let settingsPanelTitle = "Settings"
+    static let internalSettingsMenuTitle = "Admin Mode"
+    static let internalSettingsPanelTitle = "Admin Mode"
+    static let internalSettingsProductSurfaceTitle = "Product Surface"
+    static let internalSettingsProductSurfaceDetail = "Choose whether this internal build behaves like the release cutline or the wider beta surface."
+    static let internalSettingsReleaseModeTitle = "Release Mode"
+    static let internalSettingsBetaModeTitle = "Beta Mode"
+    static let internalSettingsAccessModeTitle = "Access Mode"
+    static let internalSettingsAccessModeDetail = "Force the current internal build to behave like the free plan or the paid plan."
+    static let internalSettingsFreeModeTitle = "Free"
+    static let internalSettingsPaidModeTitle = "Paid"
+    static let internalSettingsResetTitle = "Reset to Defaults"
+    static let internalSettingsAppliedMessage = "Internal build settings updated."
     static let settingsInvertTrackpadDirectionTitle = "Invert Trackpad Direction"
     static let settingsInvertTrackpadDirectionDetail = "Invert one-finger trackpad direction for subtitle scrolling."
     static let settingsTrackpadHorizontalSensitivityTitle = "Trackpad Horizontal Sensitivity"
@@ -29,9 +44,9 @@ enum AppUIStrings {
     static let settingsTrackpadToolColumnSideDetail = "Place the zoom widget and special button column on the left or right side of the touch widget."
     static let settingsTrackpadToolColumnSideLeftTitle = "Left"
     static let settingsTrackpadToolColumnSideRightTitle = "Right"
-    static let settingsPlaybackWidgetPositionTitle = "Playback Widget Position"
-    static let settingsPlaybackWidgetPositionDetail = "Place the playback controls at the top or bottom of the touch widget."
-    static let settingsPlaybackWidgetPositionBottomTitle = "Bottom of Touchpad"
+    static let settingsPlaybackWidgetPositionTitle = "Main Playback Widget Position"
+    static let settingsPlaybackWidgetPositionDetail = "Move the main playback widget in the touchpad control strip to the top or bottom position."
+    static let settingsPlaybackWidgetPositionBottomTitle = "Bottom (Current)"
     static let settingsPlaybackWidgetPositionTopTitle = "Top of Touchpad"
     static let settingsTextSizeTitle = "Editing Screen Text Size"
     static let settingsTextSizeDetail = "Change subtitle editor row text and timeline subtitle segment text together in one-step increments."
@@ -201,6 +216,40 @@ enum AppUIStrings {
     static let subtitleAutosaveRecoveryChangedCountTitle = "Changed"
     static let subtitleAutosaveRecoveryAppliedMessage = "Autosave backup restored. Save to keep it."
     static let autoCaptionImportFailedMessage = "Auto-caption produced no subtitles."
+    static let lumaProjectPreparingMessage = "Preparing Luma project."
+    static let lumaProjectReadyMessage = "Luma project ready."
+    static let lumaProjectInjectedMessage = "Luma subtitles injected."
+    static let lumaProjectUnavailableMessage = "Luma is hidden in the current product surface."
+    static let lumaProjectPremiumRequiredMessage = "Luma is available in the paid beta surface."
+    static let lumaProjectUnsupportedMessage = "Choose a LumaFusion backup file."
+    static let lumaProjectInvalidMessage = "That LumaFusion project could not be read."
+    static let lumaProjectNoSubtitleMessage = "Add subtitles before sending to Luma."
+    static let lumaProjectNoVideoMessage = "Load a video before creating a Luma project."
+    static let lumaProjectPhotosUnsupportedMessage = "Luma project export needs a Files video, not a Photos-only video."
+    static let lumaProjectNoOverlayTrackMessage = "No usable Luma overlay row was found."
+    static let lumaProjectChooseOverlayPromptTitle = "Choose Luma Overlay Row"
+    static let lumaProjectChooseOverlayPromptMessage = "Pick the overlay row for subtitle injection. Taption will save a copy and keep the original untouched."
+    static let lumaProjectCreateRowPromptTitle = "Create Luma Overlay Row"
+    static let lumaProjectCreateRowPromptMessage = "No empty overlay row was found. Create a new overlay row in the duplicated project?"
+    static let lumaProjectConfirmRowPromptTitle = "Confirm Luma Overlay Row"
+    static let lumaProjectConfirmRowPromptMessage = "Taption found one empty overlay row. Confirm the duplicated project should use it for subtitle injection."
+    static let lumaProjectExportCompletedMessage = "Luma export completed."
+    static let lumaProjectExportCancelledMessage = "Luma export cancelled."
+
+    static func lumaProjectFailed(_ reason: String) -> String {
+        "Luma project failed: \(reason)"
+    }
+
+    static func lumaProjectRowOptionTitle(_ offset: Int) -> String {
+        "Overlay Row \(offset)"
+    }
+
+    static func lumaProjectRowOptionDetail(_ count: Int) -> String {
+        "\(count) subtitle cues will be added on one row."
+    }
+
+    static let lumaProjectCreateRowOptionTitle = "Create New Overlay Row"
+    static let lumaProjectCreateRowOptionDetail = "Create a fresh overlay row and place every subtitle on that row."
     static let silencePlayheadAddTitle = "Silence playhead add"
     static let silencePlayheadPreviousTitle = "Use previous silence"
     static let silencePlayheadNextTitle = "Use next silence"
@@ -415,6 +464,7 @@ enum AppUIStrings {
     static let fcpxmlExportProgressDetail = "Please wait. The save sheet opens automatically when the export package is ready."
     static let fcpxmlExportInProgressMessage = "Final Cut Pro export already in progress."
     static let fcpxmlExportPremiumRequiredMessage = "Premium is required for FCPXML export."
+    static let fcpxmlExportUnavailableMessage = "Final Cut Pro export is unavailable in the current product surface."
     static let fcpxmlExportNoVideoMessage = "Open a Files video before exporting FCPXML."
     static let fcpxmlExportPhotosUnsupportedMessage = "FCPXML export needs a Files video so Final Cut Pro can access the media path."
     static let fcpxmlExportNoSubtitleMessage = "Add at least one subtitle before exporting FCPXML."
@@ -475,6 +525,8 @@ enum AppUIStrings {
     static let premiumFeatureVideoWithSubtitlesExportDetail = "Exporting the loaded video with burned-in subtitles is available in Premium."
     static let premiumFeatureFCPXMLExportTitle = "Final Cut Pro Project Export"
     static let premiumFeatureFCPXMLExportDetail = "Exporting an FCPXML project with the loaded video and subtitle captions is available in Premium."
+    static let premiumFeatureLumaToolsTitle = "LumaFusion Tools"
+    static let premiumFeatureLumaToolsDetail = "Adding subtitles to an existing LumaFusion project or creating a new LumaFusion project is available in Beta Premium."
     static let premiumFeatureCustomFontImportTitle = "Custom Font Import"
     static let premiumFeatureCustomFontImportDetail = "Importing custom .ttf and .otf subtitle fonts is available in Premium."
     static let premiumFeatureProcessingPurchaseTitle = "Processing purchase..."
@@ -764,6 +816,9 @@ enum AppUIStrings {
         openVideoMenuTitle,
         saveMenuTitle,
         fcpxmlExportMenuTitle,
+        lumaMenuTitle,
+        lumaAddToProjectMenuTitle,
+        lumaNewProjectMenuTitle,
         voiceMenuTitle,
         styleMenuTitle,
         settingsMenuTitle,
@@ -862,7 +917,15 @@ enum AppUIStrings {
         subtitleSpeakerSavePromptRecommendedTitle,
         subtitleSpeakerSavePromptPlainTitle,
         subtitleSpeakerSavePromptSpeakerColorsTitle,
-        subtitleSpeakerSavePromptCancelTitle
+        subtitleSpeakerSavePromptCancelTitle,
+        lumaProjectChooseOverlayPromptTitle,
+        lumaProjectChooseOverlayPromptMessage,
+        lumaProjectCreateRowPromptTitle,
+        lumaProjectCreateRowPromptMessage,
+        lumaProjectConfirmRowPromptTitle,
+        lumaProjectConfirmRowPromptMessage,
+        lumaProjectCreateRowOptionTitle,
+        lumaProjectCreateRowOptionDetail
     ]
 
     static let voicePopupTranslationSourceStrings: [String] = [
@@ -1102,6 +1165,7 @@ enum AppUIStrings {
         fcpxmlExportProgressDetail,
         fcpxmlExportInProgressMessage,
         fcpxmlExportPremiumRequiredMessage,
+        fcpxmlExportUnavailableMessage,
         fcpxmlExportNoVideoMessage,
         fcpxmlExportPhotosUnsupportedMessage,
         fcpxmlExportNoSubtitleMessage,
@@ -1135,6 +1199,8 @@ enum AppUIStrings {
         premiumFeatureVideoWithSubtitlesExportDetail,
         premiumFeatureFCPXMLExportTitle,
         premiumFeatureFCPXMLExportDetail,
+        premiumFeatureLumaToolsTitle,
+        premiumFeatureLumaToolsDetail,
         premiumFeatureCustomFontImportTitle,
         premiumFeatureCustomFontImportDetail,
         premiumFeatureProcessingPurchaseTitle,
@@ -1578,6 +1644,7 @@ enum AppUIStrings {
         fcpxmlExportProgressDetail,
         fcpxmlExportInProgressMessage,
         fcpxmlExportPremiumRequiredMessage,
+        fcpxmlExportUnavailableMessage,
         fcpxmlExportNoVideoMessage,
         fcpxmlExportPhotosUnsupportedMessage,
         fcpxmlExportNoSubtitleMessage,
@@ -1616,8 +1683,12 @@ enum AppUIStrings {
         premiumFeatureSpeechDetail,
         premiumFeatureSubtitleVideoExportTitle,
         premiumFeatureSubtitleVideoExportDetail,
+        premiumFeatureVideoWithSubtitlesExportTitle,
+        premiumFeatureVideoWithSubtitlesExportDetail,
         premiumFeatureFCPXMLExportTitle,
         premiumFeatureFCPXMLExportDetail,
+        premiumFeatureLumaToolsTitle,
+        premiumFeatureLumaToolsDetail,
         premiumFeatureCustomFontImportTitle,
         premiumFeatureCustomFontImportDetail,
         homeBannerAdTitle,

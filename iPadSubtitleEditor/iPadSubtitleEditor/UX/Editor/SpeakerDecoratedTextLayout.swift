@@ -45,7 +45,7 @@ enum SpeakerDecoratedTextLayout {
         isPremiumActive: Bool,
         maxLines: Int = SubtitleMultilineTextPolicy.maxExplicitLineCount
     ) -> [SpeakerDecoratedTextLine] {
-        let displayLines = SubtitleMultilineTextPolicy.displayLines(for: text, maxLines: maxLines)
+        let displayLines = SubtitleLineDisplayPolicy.displayLines(for: text, maxLines: maxLines)
         let assignments = SpeakerPresentation.lineAssignments(
             storedAssignments: speakerLineAssignments,
             fallbackSpeaker: fallbackSpeaker,

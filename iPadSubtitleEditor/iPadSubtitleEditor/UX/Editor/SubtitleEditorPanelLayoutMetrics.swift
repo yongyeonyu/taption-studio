@@ -28,7 +28,7 @@ enum SubtitleEditorPanelLayoutMetrics {
         guard !segment.isGap else {
             return EditorTextScaleMetrics.editorSingleLineRowHeight(for: settings)
         }
-        let displayLineCount = SubtitleMultilineTextPolicy.displayLines(
+        let displayLineCount = SubtitleLineDisplayPolicy.displayLines(
             for: segment.text,
             maxLines: SubtitleEditorSpeakerLaneLayout.subtitleEditorDisplayMaxLineCount
         ).count

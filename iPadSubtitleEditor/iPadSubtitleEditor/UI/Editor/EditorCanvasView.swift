@@ -77,11 +77,15 @@ struct EditorCanvasView: View {
     let waveformLoadState: WaveformLoadState
     let subtitleStyleSettings: SubtitleStyleSettings
     let isPremiumActive: Bool
+    let featureAccessSnapshot: FeatureAccessSnapshot
+    let internalBuildConfiguration: InternalBuildConfiguration?
+    let externalPremiumFeaturePrompt: PremiumFeature?
     let premiumProductPresentation: RemoveAdsProductPresentation
     let isPremiumPurchaseInProgress: Bool
     let isPremiumRestoreInProgress: Bool
     let onPurchasePremium: () -> Void
     let onRestorePremium: () -> Void
+    let onDismissExternalPremiumFeaturePrompt: () -> Void
     let editorInterfaceSettings: EditorInterfaceSettings
     let isAdPrivacyOptionsRequired: Bool
     let isVideoLoaded: Bool
@@ -110,6 +114,7 @@ struct EditorCanvasView: View {
     let onScrubTimelineNavigationToFrame: (Int, Bool, Bool, Bool) -> Void
     let onSaveSRT: () -> Void
     let onExportFCPXML: (FinalCutProjectExportVideoMode) -> Void
+    let onExportLuma: (LumaProjectAction) -> Void
     let onContinueSRTExportAdGate: () -> Void
     let onContinueSRTSaveAsAdGate: () -> Void
     let onCancelSRTExportAdGate: () -> Void
@@ -130,6 +135,9 @@ struct EditorCanvasView: View {
     let onRefreshEditorInterfaceUserSettings: () -> Void
     let onLoadEditorInterfaceUserSettings: () -> Void
     let onSaveEditorInterfaceUserSettings: (EditorInterfaceSettings) -> Void
+    let onUpdateInternalProductSurfaceMode: (ProductSurfaceMode) -> Void
+    let onUpdateInternalAccessMode: (InternalAccessMode) -> Void
+    let onResetInternalBuildConfiguration: () -> Void
     let temporaryWorkspaceUsage: TaptionTemporaryWorkspaceUsage
     let onRefreshTemporaryWorkspaceUsage: () -> Void
     let onClearTemporaryWorkspace: () -> Void
@@ -185,6 +193,10 @@ struct EditorCanvasView: View {
 
     private var effectiveSubtitleStyleSettings: SubtitleStyleSettings {
         (liveSubtitleStyleSettings ?? subtitleStyleSettings).normalized
+    }
+
+    private var displayedPremiumFeaturePrompt: PremiumFeature? {
+        premiumFeaturePrompt ?? externalPremiumFeaturePrompt
     }
 
     private var forceTimelineInlineEdit: Bool {
@@ -434,6 +446,32 @@ struct EditorCanvasView: View {
         widgetFrame(for: .waveform, from: specs, topReservedHeight: topReservedHeight)
     }
 
+    private func bottomMenuWidgetFrame(
+        from specs: [EditorWidgetSpec],
+        topReservedHeight: CGFloat
+    ) -> CGRect? {
+        widgetFrame(for: .bottomMenu, from: specs, topReservedHeight: topReservedHeight)
+    }
+
+    private func transportLiftAdjustment(
+        subtitleSegmentsFrame: CGRect?,
+        bottomMenuFrame: CGRect?
+    ) -> CGFloat {
+        guard editorInterfaceSettings.playbackWidgetPosition == .topOfTouchpad,
+              let subtitleSegmentsFrame,
+              let bottomMenuFrame else {
+            return 0
+        }
+
+        let segmentBlockHeight = EditorTextScaleMetrics.timelineSegmentBlockHeight(for: editorInterfaceSettings)
+        let metrics = SubtitleSegmentsPanelLayoutMetrics.resolve(
+            for: subtitleSegmentsFrame.height,
+            trackHeightOverride: segmentBlockHeight + 6
+        )
+        let availableLift = subtitleSegmentsFrame.maxY - bottomMenuFrame.minY
+        return max(0, min(metrics.trackpadHeight, availableLift))
+    }
+
     private func timelinePlayheadBridge(
         waveformFrame: CGRect?,
         subtitleSegmentsFrame: CGRect?
@@ -516,7 +554,14 @@ struct EditorCanvasView: View {
                 }
 
                 EditorWidgetHostView(specs: specs) { spec in
-                    AnyView(widgetView(for: spec.kind, padLandscapeLayout: padLandscapeLayout))
+                    AnyView(
+                        widgetView(
+                            for: spec.kind,
+                            padLandscapeLayout: padLandscapeLayout,
+                            specs: specs,
+                            topReservedHeight: topReservedHeight
+                        )
+                    )
                 }
                 .frame(width: layoutSize.width, height: layoutSize.height)
                 .overlay(alignment: .topLeading) {
@@ -535,12 +580,18 @@ struct EditorCanvasView: View {
                     EditorSettingsPopupView(
                         settings: editorInterfaceSettings,
                         isPremiumActive: isPremiumActive,
+                        showsVoiceSettings: featureAccessSnapshot.voiceTools.isVisible,
+                        showsSpeakerSettings: featureAccessSnapshot.speakerSettings.isVisible,
+                        internalBuildConfiguration: internalBuildConfiguration,
                         showsAdPrivacyOptions: isAdPrivacyOptionsRequired,
                         temporaryWorkspaceUsage: temporaryWorkspaceUsage,
                         onChange: onApplyEditorInterfaceSettings,
                         onRefreshUserDefault: onRefreshEditorInterfaceUserSettings,
                         onLoadUserDefault: onLoadEditorInterfaceUserSettings,
                         onSaveUserDefault: onSaveEditorInterfaceUserSettings,
+                        onUpdateInternalProductSurfaceMode: onUpdateInternalProductSurfaceMode,
+                        onUpdateInternalAccessMode: onUpdateInternalAccessMode,
+                        onResetInternalBuildConfiguration: onResetInternalBuildConfiguration,
                         onRequestPremiumFeature: { feature in
                             presentPremiumFeaturePrompt(feature)
                         },
@@ -559,6 +610,8 @@ struct EditorCanvasView: View {
                     SubtitleStylePopupView(
                         settings: subtitleStyleSettings,
                         isPremiumActive: isPremiumActive,
+                        showsVideoWithSubtitlesExport: featureAccessSnapshot.videoWithSubtitlesExport.isVisible,
+                        showsCustomFontImport: featureAccessSnapshot.customFontImport.isVisible,
                         currentVideoName: videoState.sourceName,
                         currentVideoResolution: videoState.resolution,
                         isSubtitleVideoExportInProgress: isSubtitleVideoExportInProgress,
@@ -629,9 +682,9 @@ struct EditorCanvasView: View {
                         }
                     )
                 }
-                if let premiumFeaturePrompt {
+                if let displayedPremiumFeaturePrompt {
                     PremiumFeaturePopupView(
-                        feature: premiumFeaturePrompt,
+                        feature: displayedPremiumFeaturePrompt,
                         product: premiumProductPresentation,
                         isPurchasing: isPremiumPurchaseInProgress,
                         isRestoring: isPremiumRestoreInProgress,
@@ -642,7 +695,7 @@ struct EditorCanvasView: View {
                             onRestorePremium()
                         },
                         onDismiss: {
-                            self.premiumFeaturePrompt = nil
+                            dismissPremiumFeaturePrompt()
                         }
                     )
                 }
@@ -1019,7 +1072,9 @@ struct EditorCanvasView: View {
     @ViewBuilder
     private func widgetView(
         for kind: EditorWidgetKind,
-        padLandscapeLayout: EditorPadLandscapeLayout?
+        padLandscapeLayout: EditorPadLandscapeLayout?,
+        specs: [EditorWidgetSpec],
+        topReservedHeight: CGFloat
     ) -> some View {
         switch kind {
         case .subtitleEditor:
@@ -1239,6 +1294,16 @@ struct EditorCanvasView: View {
                 onCancelVoiceInputPanels: cancelVoiceInputPanels
             )
         case .bottomMenu:
+            let playbackTransportLiftAdjustment = transportLiftAdjustment(
+                subtitleSegmentsFrame: subtitleSegmentsWidgetFrame(
+                    from: specs,
+                    topReservedHeight: topReservedHeight
+                ),
+                bottomMenuFrame: bottomMenuWidgetFrame(
+                    from: specs,
+                    topReservedHeight: topReservedHeight
+                )
+            )
             BottomMenuBarView(
                 statusMessage: statusMessage,
                 onOpenFiles: {
@@ -1278,7 +1343,10 @@ struct EditorCanvasView: View {
                     isSubtitleStylePopupPresented = false
                     isEditorSettingsPopupPresented = true
                 },
-                isVoiceEnabled: true,
+                isVoiceEnabled: featureAccessSnapshot.voiceTools.isEnabled,
+                showsVoiceMenu: featureAccessSnapshot.voiceTools.isVisible,
+                showsFCPXMLMenu: featureAccessSnapshot.finalCutProjectExport.isVisible,
+                showsLumaMenu: featureAccessSnapshot.lumaTools.isVisible,
                 isVoiceScriptModeActive: voiceScriptState.isActive
                     || voiceInputSpeechSessionState != nil
                     || voiceInputLiveVADSessionState != nil
@@ -1311,6 +1379,17 @@ struct EditorCanvasView: View {
                     }
                     onExportFCPXML(mode)
                 },
+                onExportLuma: { action in
+                    cancelVoiceInputPanels()
+                    onStopVoiceScriptAuthoring()
+                    pendingSubtitleSelectionAction = nil
+                    activeSubtitleSelectionMove = nil
+                    guard isPremiumActive else {
+                        presentPremiumFeaturePrompt(.lumaTools)
+                        return
+                    }
+                    onExportLuma(action)
+                },
                 onStyle: {
                     cancelVoiceInputPanels()
                     onStopVoiceScriptAuthoring()
@@ -1319,6 +1398,7 @@ struct EditorCanvasView: View {
                     isSubtitleStylePopupPresented = true
                 },
                 isPremiumActive: isPremiumActive,
+                transportLiftAdjustment: playbackTransportLiftAdjustment,
                 selectedMenuID: bottomMenuSelectionID,
                 onHelp: {
                     cancelVoiceInputPanels()
@@ -1821,6 +1901,14 @@ struct EditorCanvasView: View {
 
     private func presentPremiumFeaturePrompt(_ feature: PremiumFeature) {
         premiumFeaturePrompt = feature
+    }
+
+    private func dismissPremiumFeaturePrompt() {
+        if premiumFeaturePrompt != nil {
+            premiumFeaturePrompt = nil
+        } else {
+            onDismissExternalPremiumFeaturePrompt()
+        }
     }
 
     private func requestSubtitleMergeProposal(_ proposal: SubtitleSegmentMergeProposal) {

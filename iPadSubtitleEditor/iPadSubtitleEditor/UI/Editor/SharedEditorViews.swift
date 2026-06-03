@@ -7,6 +7,9 @@ struct BottomMenuBarView: View {
     let onVoice: () -> Void
     let onSettings: () -> Void
     let isVoiceEnabled: Bool
+    let showsVoiceMenu: Bool
+    let showsFCPXMLMenu: Bool
+    let showsLumaMenu: Bool
     let isVoiceScriptModeActive: Bool
     let isVoiceScriptRecordingActive: Bool
     let isVideoLoaded: Bool
@@ -18,8 +21,10 @@ struct BottomMenuBarView: View {
     let onJumpForward: () -> Void
     let onSaveSRT: () -> Void
     let onExportFCPXML: (FinalCutProjectExportVideoMode) -> Void
+    let onExportLuma: (LumaProjectAction) -> Void
     let onStyle: () -> Void
     let isPremiumActive: Bool
+    let transportLiftAdjustment: CGFloat
     var selectedMenuID: BottomMenuItemID?
     let onHelp: () -> Void
     let onExit: () -> Void
@@ -53,6 +58,9 @@ struct BottomMenuBarView: View {
                     onVoice: onVoice,
                     onSettings: onSettings,
                     isVoiceEnabled: isVoiceEnabled,
+                    showsVoiceMenu: showsVoiceMenu,
+                    showsFCPXMLMenu: showsFCPXMLMenu,
+                    showsLumaMenu: showsLumaMenu,
                     isVoiceScriptModeActive: isVoiceScriptModeActive,
                     isVoiceScriptRecordingActive: isVoiceScriptRecordingActive,
                     isVideoLoaded: isVideoLoaded,
@@ -64,8 +72,10 @@ struct BottomMenuBarView: View {
                     onJumpForward: onJumpForward,
                     onSaveSRT: onSaveSRT,
                     onExportFCPXML: onExportFCPXML,
+                    onExportLuma: onExportLuma,
                     onStyle: onStyle,
                     isPremiumActive: isPremiumActive,
+                    transportLiftAdjustment: transportLiftAdjustment,
                     selectedMenuID: selectedMenuID,
                     onHelp: onHelp,
                     onExit: onExit
@@ -78,6 +88,9 @@ struct BottomMenuBarView: View {
                     onVoice: onVoice,
                     onSettings: onSettings,
                     isVoiceEnabled: isVoiceEnabled,
+                    showsVoiceMenu: showsVoiceMenu,
+                    showsFCPXMLMenu: showsFCPXMLMenu,
+                    showsLumaMenu: showsLumaMenu,
                     isVoiceScriptModeActive: isVoiceScriptModeActive,
                     isVoiceScriptRecordingActive: isVoiceScriptRecordingActive,
                     isVideoLoaded: isVideoLoaded,
@@ -89,8 +102,10 @@ struct BottomMenuBarView: View {
                     onJumpForward: onJumpForward,
                     onSaveSRT: onSaveSRT,
                     onExportFCPXML: onExportFCPXML,
+                    onExportLuma: onExportLuma,
                     onStyle: onStyle,
                     isPremiumActive: isPremiumActive,
+                    transportLiftAdjustment: transportLiftAdjustment,
                     selectedMenuID: selectedMenuID,
                     onHelp: onHelp,
                     onExit: onExit

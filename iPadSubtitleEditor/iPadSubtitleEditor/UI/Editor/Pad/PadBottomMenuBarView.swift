@@ -7,6 +7,9 @@ struct PadBottomMenuBarView: View {
     let onVoice: () -> Void
     let onSettings: () -> Void
     let isVoiceEnabled: Bool
+    let showsVoiceMenu: Bool
+    let showsFCPXMLMenu: Bool
+    let showsLumaMenu: Bool
     let isVoiceScriptModeActive: Bool
     let isVoiceScriptRecordingActive: Bool
     let isVideoLoaded: Bool
@@ -18,8 +21,10 @@ struct PadBottomMenuBarView: View {
     let onJumpForward: () -> Void
     let onSaveSRT: () -> Void
     let onExportFCPXML: (FinalCutProjectExportVideoMode) -> Void
+    let onExportLuma: (LumaProjectAction) -> Void
     let onStyle: () -> Void
     let isPremiumActive: Bool
+    let transportLiftAdjustment: CGFloat
     var selectedMenuID: BottomMenuItemID?
     let onHelp: () -> Void
     let onExit: () -> Void
@@ -38,7 +43,7 @@ struct PadBottomMenuBarView: View {
     var body: some View {
         GeometryReader { proxy in
             let safeBottomInset = max(0, proxy.safeAreaInsets.bottom)
-            let transportLift = transportVerticalLift + max(0, safeBottomInset - 2)
+            let transportLift = transportVerticalLift + transportLiftAdjustment + max(0, safeBottomInset - 2)
             let chromeStyle = editorInterfaceSettings.palette
 
             ZStack {
@@ -98,7 +103,12 @@ struct PadBottomMenuBarView: View {
             footerButton(.openFiles, AppUIStrings.openFilesMenuTitle, action: onOpenFiles)
             footerButton(.openVideo, AppUIStrings.openVideoMenuTitle, action: onOpenVideo)
             footerButton(.save, AppUIStrings.saveMenuTitle, action: onSaveSRT)
-            fcpxmlMenu
+            if showsFCPXMLMenu {
+                fcpxmlMenu
+            }
+            if showsLumaMenu {
+                lumaMenu
+            }
         }
     }
 
@@ -137,16 +147,53 @@ struct PadBottomMenuBarView: View {
         .accessibilityIdentifier("button.fcpxml")
     }
 
+    private var lumaMenu: some View {
+        Menu {
+            Button(uiText(AppUIStrings.lumaAddToProjectMenuTitle)) {
+                onExportLuma(.addToProject)
+            }
+            Button(uiText(AppUIStrings.lumaNewProjectMenuTitle)) {
+                onExportLuma(.newProject)
+            }
+        } label: {
+            Text(uiText(AppUIStrings.lumaMenuTitle))
+                .font(.system(size: 16, weight: .bold))
+                .lineLimit(1)
+                .minimumScaleFactor(0.78)
+                .frame(minWidth: 44, minHeight: 34)
+                .contentShape(Rectangle())
+                .overlay(alignment: .topLeading) {
+                    if !isPremiumActive {
+                        PremiumCrownBadgeView(compact: true)
+                            .offset(x: -3, y: -2)
+                    }
+                }
+                .foregroundStyle(
+                    BottomMenuItemPresentation.foregroundColor(
+                        isEnabled: true,
+                        isSelected: selectedMenuID == .luma,
+                        whiteModeEnabled: editorInterfaceSettings.whiteModeEnabled
+                    )
+                    .opacity(BottomMenuItemPresentation.enabledTextOpacity)
+                )
+                .offset(y: BottomMenuItemPresentation.loweredTextOffsetY)
+        }
+        .accessibilityLabel(uiText(AppUIStrings.lumaMenuTitle))
+        .accessibilityIdentifier("button.luma")
+    }
+
     private var rightMenuGroup: some View {
         HStack(spacing: 14) {
-            footerButton(
-                .voice,
-                AppUIStrings.voiceMenuTitle,
-                isEnabled: isVoiceEnabled,
-                overrideColor: voiceIndicatorColor,
-                showsPremiumBadge: !isPremiumActive,
-                action: onVoice
-            )
+            if showsVoiceMenu {
+                footerButton(
+                    .voice,
+                    AppUIStrings.voiceMenuTitle,
+                    isEnabled: isVoiceEnabled,
+                    overrideColor: voiceIndicatorColor,
+                    showsPremiumBadge: !isPremiumActive,
+                    action: onVoice
+                )
+            }
             footerButton(
                 .style,
                 AppUIStrings.styleMenuTitle,

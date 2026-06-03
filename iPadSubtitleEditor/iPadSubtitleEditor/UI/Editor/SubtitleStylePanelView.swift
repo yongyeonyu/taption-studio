@@ -383,6 +383,8 @@ private struct SubtitleTextShadowModifier: ViewModifier {
 struct SubtitleStylePopupView: View {
     let settings: SubtitleStyleSettings
     let isPremiumActive: Bool
+    let showsVideoWithSubtitlesExport: Bool
+    let showsCustomFontImport: Bool
     let currentVideoName: String
     let currentVideoResolution: CGSize
     let isSubtitleVideoExportInProgress: Bool
@@ -416,6 +418,8 @@ struct SubtitleStylePopupView: View {
     init(
         settings: SubtitleStyleSettings,
         isPremiumActive: Bool = false,
+        showsVideoWithSubtitlesExport: Bool = true,
+        showsCustomFontImport: Bool = true,
         currentVideoName: String = "",
         currentVideoResolution: CGSize = .zero,
         isSubtitleVideoExportInProgress: Bool = false,
@@ -433,6 +437,8 @@ struct SubtitleStylePopupView: View {
     ) {
         self.settings = settings
         self.isPremiumActive = isPremiumActive
+        self.showsVideoWithSubtitlesExport = showsVideoWithSubtitlesExport
+        self.showsCustomFontImport = showsCustomFontImport
         self.currentVideoName = currentVideoName
         self.currentVideoResolution = currentVideoResolution
         self.isSubtitleVideoExportInProgress = isSubtitleVideoExportInProgress
@@ -806,37 +812,39 @@ struct SubtitleStylePopupView: View {
             .buttonStyle(.plain)
             .accessibilityIdentifier("button.subtitle_style.export_subtitle_video")
 
-            Button {
-                if !isPremiumActive {
-                    onRequestPremiumFeature(.videoWithSubtitlesExport)
-                    return
-                }
-                onExportVideoWithSubtitles(draft.normalized)
-            } label: {
-                HStack {
-                    Spacer()
-                    if isSubtitleVideoExportInProgress && subtitleVideoExportOperation == .videoWithSubtitles {
-                        ProgressView()
-                            .controlSize(.small)
-                            .tint(Color.black)
-                    }
-                    Text(uiText(AppUIStrings.videoWithSubtitlesExportButtonTitle))
-                        .font(.system(size: 14, weight: .bold))
-                        .foregroundStyle(Color.black)
-                    Spacer()
-                }
-                .frame(height: 38)
-                .background(Color.cyan.opacity(0.95))
-                .overlay(Rectangle().stroke(Color.white.opacity(0.14), lineWidth: 1))
-                .overlay(alignment: .topLeading) {
+            if showsVideoWithSubtitlesExport {
+                Button {
                     if !isPremiumActive {
-                        PremiumCrownBadgeView(compact: true)
-                            .offset(x: 5, y: 5)
+                        onRequestPremiumFeature(.videoWithSubtitlesExport)
+                        return
+                    }
+                    onExportVideoWithSubtitles(draft.normalized)
+                } label: {
+                    HStack {
+                        Spacer()
+                        if isSubtitleVideoExportInProgress && subtitleVideoExportOperation == .videoWithSubtitles {
+                            ProgressView()
+                                .controlSize(.small)
+                                .tint(Color.black)
+                        }
+                        Text(uiText(AppUIStrings.videoWithSubtitlesExportButtonTitle))
+                            .font(.system(size: 14, weight: .bold))
+                            .foregroundStyle(Color.black)
+                        Spacer()
+                    }
+                    .frame(height: 38)
+                    .background(Color.cyan.opacity(0.95))
+                    .overlay(Rectangle().stroke(Color.white.opacity(0.14), lineWidth: 1))
+                    .overlay(alignment: .topLeading) {
+                        if !isPremiumActive {
+                            PremiumCrownBadgeView(compact: true)
+                                .offset(x: 5, y: 5)
+                        }
                     }
                 }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("button.subtitle_style.export_video_with_subtitles")
             }
-            .buttonStyle(.plain)
-            .accessibilityIdentifier("button.subtitle_style.export_video_with_subtitles")
         }
     }
 
@@ -867,33 +875,37 @@ struct SubtitleStylePopupView: View {
                     }
                     .accessibilityIdentifier("button.subtitle_style.font_menu")
 
-                    Button {
-                        guard isPremiumActive else {
-                            onRequestPremiumFeature(.customFontImport)
-                            return
-                        }
-                        customFontImportMessage = nil
-                        isCustomFontImporterPresented = true
-                    } label: {
-                        Text(uiText(AppUIStrings.subtitleStyleFontAddTitle))
-                            .font(.system(size: 12, weight: .bold))
-                            .foregroundStyle(isPremiumActive ? Color.black : Color.white.opacity(0.86))
-                            .frame(width: 54, height: 30)
-                            .background(isPremiumActive ? Color.cyan.opacity(0.92) : Color.white.opacity(0.045))
-                            .overlay(Rectangle().stroke(Color.white.opacity(0.14), lineWidth: 1))
-                            .overlay(alignment: .topTrailing) {
-                                if !isPremiumActive {
-                                    PremiumCrownBadgeView(compact: true)
-                                        .offset(x: 4, y: -6)
-                                }
+                    if showsCustomFontImport {
+                        Button {
+                            guard isPremiumActive else {
+                                onRequestPremiumFeature(.customFontImport)
+                                return
                             }
+                            customFontImportMessage = nil
+                            isCustomFontImporterPresented = true
+                        } label: {
+                            Text(uiText(AppUIStrings.subtitleStyleFontAddTitle))
+                                .font(.system(size: 12, weight: .bold))
+                                .foregroundStyle(isPremiumActive ? Color.black : Color.white.opacity(0.86))
+                                .frame(width: 54, height: 30)
+                                .background(isPremiumActive ? Color.cyan.opacity(0.92) : Color.white.opacity(0.045))
+                                .overlay(Rectangle().stroke(Color.white.opacity(0.14), lineWidth: 1))
+                                .overlay(alignment: .topTrailing) {
+                                    if !isPremiumActive {
+                                        PremiumCrownBadgeView(compact: true)
+                                            .offset(x: 4, y: -6)
+                                    }
+                                }
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityIdentifier("button.subtitle_style.font_add")
                     }
-                    .buttonStyle(.plain)
-                    .accessibilityIdentifier("button.subtitle_style.font_add")
                 }
             }
 
-            if let customFontImportMessage, !customFontImportMessage.isEmpty {
+            if showsCustomFontImport,
+               let customFontImportMessage,
+               !customFontImportMessage.isEmpty {
                 Text(customFontImportMessage)
                     .font(.system(size: 11, weight: .medium))
                     .foregroundStyle(Color.white.opacity(0.66))

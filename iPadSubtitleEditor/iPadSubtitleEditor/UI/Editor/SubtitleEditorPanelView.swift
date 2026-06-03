@@ -617,22 +617,9 @@ private struct SubtitleEditorRowView: View {
             onSelectRow(segment.id)
             onRequestTimeTagEdit(segment)
         } label: {
-            HStack(alignment: .center, spacing: 8) {
-                Text(startTimeTagText)
-                    .font(.system(size: timeTagFontSize, weight: .semibold, design: .monospaced))
-                    .monospacedDigit()
-                    .foregroundStyle(timeTagColor)
-                    .padding(.leading, 2)
-
-                timeTagDivider
-
-                Text(endTimeTagText)
-                    .font(.system(size: timeTagFontSize, weight: .semibold, design: .monospaced))
-                    .monospacedDigit()
-                    .foregroundStyle(timeTagColor)
-            }
-            .frame(width: timeTagColumnWidth, alignment: .leading)
-            .contentShape(Rectangle())
+            timeTagPairView(startText: startTimeTagText, endText: endTimeTagText)
+                .frame(width: timeTagColumnWidth, alignment: .leading)
+                .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .accessibilityLabel(AppUIStrings.selectSubtitleRowTitle)
@@ -663,14 +650,14 @@ private struct SubtitleEditorRowView: View {
     }
 
     private var displayedLineCount: Int {
-        SubtitleMultilineTextPolicy.displayLines(
+        SubtitleLineDisplayPolicy.displayLines(
             for: draftText,
             maxLines: SubtitleEditorSpeakerLaneLayout.subtitleEditorDisplayMaxLineCount
         ).count
     }
 
     private var subtitleEditorDisplayText: some View {
-        let displayLines = SubtitleMultilineTextPolicy.displayLines(
+        let displayLines = SubtitleLineDisplayPolicy.displayLines(
             for: draftText,
             maxLines: SubtitleEditorSpeakerLaneLayout.subtitleEditorDisplayMaxLineCount
         )
@@ -694,16 +681,12 @@ private struct SubtitleEditorRowView: View {
 
     private var silenceRow: some View {
         HStack(alignment: .center, spacing: 8) {
-            HStack(alignment: .center, spacing: 8) {
+            HStack(alignment: .center, spacing: timeTagCellSpacing) {
                 Button {
                     onSelectRow(segment.id)
                     onRequestTimeTagEdit(segment)
                 } label: {
-                    Text(startTimeTagText)
-                        .font(.system(size: timeTagFontSize, weight: .semibold, design: .monospaced))
-                        .monospacedDigit()
-                        .foregroundStyle(timeTagColor)
-                        .padding(.leading, 2)
+                    timeTagTextCell(startTimeTagText)
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel(AppUIStrings.selectSubtitleRowTitle)
@@ -713,19 +696,18 @@ private struct SubtitleEditorRowView: View {
                     onSelectRow(segment.id)
                     onRequestTimeTagEdit(segment)
                 } label: {
-                    HStack(alignment: .center, spacing: 8) {
+                    HStack(alignment: .center, spacing: timeTagCellSpacing) {
                         timeTagDivider
 
-                        Text(endTimeTagText)
-                            .font(.system(size: timeTagFontSize, weight: .semibold, design: .monospaced))
-                            .monospacedDigit()
-                            .foregroundStyle(timeTagColor)
+                        timeTagTextCell(endTimeTagText)
                     }
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel(AppUIStrings.selectSubtitleRowTitle)
                 .accessibilityIdentifier("button.subtitle_gap_end_select.\(segment.index)")
             }
+            .overlay(timeTagPairFrameBorder)
+            .frame(width: timeTagColumnWidth, alignment: .leading)
 
             Spacer(minLength: 8)
 
@@ -835,6 +817,41 @@ private struct SubtitleEditorRowView: View {
         horizontalSizeClass == .compact ? AppUIStrings.addSilenceSubtitleTitle : AppUIStrings.addRowMenuTitle
     }
 
+    private var timeTagPairFrameBorder: some View {
+        RoundedRectangle(cornerRadius: 6, style: .continuous)
+            .stroke(editorInterfaceSettings.palette.border.opacity(0.5), lineWidth: 0.8)
+    }
+
+    private var timeTagCellSpacing: CGFloat {
+        8
+    }
+
+    private var timeTagDividerWidth: CGFloat {
+        2
+    }
+
+    private var timeTagCellWidth: CGFloat {
+        max(46, (timeTagColumnWidth - timeTagCellSpacing - timeTagDividerWidth) / 2)
+    }
+
+    private func timeTagTextCell(_ text: String) -> some View {
+        Text(text)
+            .font(.system(size: timeTagFontSize, weight: .semibold, design: .monospaced))
+            .monospacedDigit()
+            .foregroundStyle(timeTagColor)
+            .frame(width: timeTagCellWidth, alignment: .leading)
+            .lineLimit(1)
+    }
+
+    private func timeTagPairView(startText: String, endText: String) -> some View {
+        HStack(alignment: .center, spacing: timeTagCellSpacing) {
+            timeTagTextCell(startText)
+            timeTagDivider
+            timeTagTextCell(endText)
+        }
+        .overlay(timeTagPairFrameBorder)
+    }
+
     private var timeTagFontSize: CGFloat {
         EditorTextScaleMetrics.editorFontSize(for: editorInterfaceSettings)
     }
@@ -879,7 +896,7 @@ private struct SubtitleEditorRowView: View {
     private var timeTagDivider: some View {
         Rectangle()
             .fill(editorInterfaceSettings.palette.mutedText.opacity(0.86))
-            .frame(width: 2, height: max(22, timeTagFontSize * 1.82))
+            .frame(width: timeTagDividerWidth, height: max(22, timeTagFontSize * 1.82))
             .accessibilityHidden(true)
     }
 }

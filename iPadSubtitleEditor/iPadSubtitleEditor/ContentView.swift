@@ -222,6 +222,9 @@ struct ContentView: View {
                 waveformLoadState: model.waveformLoadState,
                 subtitleStyleSettings: model.subtitleStyleSettings,
                 isPremiumActive: model.monetizationState.removesAds,
+                featureAccessSnapshot: model.featureAccessSnapshot,
+                internalBuildConfiguration: model.internalBuildConfiguration,
+                externalPremiumFeaturePrompt: model.requestedPremiumFeaturePrompt,
                 premiumProductPresentation: model.premiumProductPresentation,
                 isPremiumPurchaseInProgress: model.isPremiumPurchaseInProgress,
                 isPremiumRestoreInProgress: model.isPremiumRestoreInProgress,
@@ -230,6 +233,9 @@ struct ContentView: View {
                 },
                 onRestorePremium: {
                     model.restoreRemoveAdsEntitlement()
+                },
+                onDismissExternalPremiumFeaturePrompt: {
+                    model.dismissRequestedPremiumFeaturePrompt()
                 },
                 editorInterfaceSettings: model.editorInterfaceSettings,
                 isAdPrivacyOptionsRequired: adConsentManager.isPrivacyOptionsRequired,
@@ -275,6 +281,7 @@ struct ContentView: View {
                 },
                 onSaveSRT: { model.requestSRTExport() },
                 onExportFCPXML: { mode in model.requestFCPXMLExport(videoMode: mode) },
+                onExportLuma: { action in model.requestLumaExport(action: action) },
                 onContinueSRTExportAdGate: { model.continueSRTExportAfterAdGate() },
                 onContinueSRTSaveAsAdGate: { model.continueSRTSaveAsAfterAdGate() },
                 onCancelSRTExportAdGate: { model.cancelSRTExportAdGate() },
@@ -328,6 +335,15 @@ struct ContentView: View {
                 },
                 onSaveEditorInterfaceUserSettings: { settings in
                     model.saveEditorInterfaceUserSettings(settings)
+                },
+                onUpdateInternalProductSurfaceMode: { mode in
+                    model.updateInternalProductSurfaceMode(mode)
+                },
+                onUpdateInternalAccessMode: { mode in
+                    model.updateInternalAccessMode(mode)
+                },
+                onResetInternalBuildConfiguration: {
+                    model.resetInternalBuildConfiguration()
                 },
                 temporaryWorkspaceUsage: model.temporaryWorkspaceUsage,
                 onRefreshTemporaryWorkspaceUsage: {
@@ -411,6 +427,42 @@ struct ContentView: View {
                         onCompletion: model.handleFCPXMLExportPickerCompletion
                     )
                 }
+            }
+            .sheet(
+                isPresented: model.previewMode ? .constant(false) : $model.isLumaExportPickerPresented
+            ) {
+                if let exportURL = model.lumaPreparedPrimaryURL {
+                    LumaProjectExportPickerView(
+                        exportURLs: model.lumaPreparedExportURLs.isEmpty
+                            ? [exportURL]
+                            : model.lumaPreparedExportURLs,
+                        onCompletion: model.handleLumaExportPickerCompletion
+                    )
+                }
+            }
+            .confirmationDialog(
+                lumaPromptTitle,
+                isPresented: Binding(
+                    get: { model.lumaTrackPrompt != nil },
+                    set: { isPresented in
+                        if !isPresented {
+                            model.cancelLumaTrackPrompt()
+                        }
+                    }
+                ),
+                titleVisibility: .visible,
+                presenting: model.lumaTrackPrompt
+            ) { prompt in
+                ForEach(prompt.options) { option in
+                    Button(option.title) {
+                        model.confirmLumaTrackPrompt(optionID: option.id)
+                    }
+                }
+                Button("Cancel", role: .cancel) {
+                    model.cancelLumaTrackPrompt()
+                }
+            } message: { prompt in
+                Text(lumaPromptMessage(for: prompt))
             }
             .photosPicker(
                 isPresented: model.previewMode ? .constant(false) : $isPhotoVideoPickerPresented,
@@ -532,6 +584,30 @@ struct ContentView: View {
         }
     }
 
+    private var lumaPromptTitle: String {
+        guard let prompt = model.lumaTrackPrompt else {
+            return AppUIStrings.lumaProjectChooseOverlayPromptTitle
+        }
+        if prompt.options.count == 1 {
+            return prompt.options[0].createsNewTrack
+                ? AppUIStrings.lumaProjectCreateRowPromptTitle
+                : AppUIStrings.lumaProjectConfirmRowPromptTitle
+        }
+        return AppUIStrings.lumaProjectChooseOverlayPromptTitle
+    }
+
+    private func lumaPromptMessage(for prompt: LumaProjectTrackPromptState) -> String {
+        let lead: String
+        if prompt.options.count == 1 {
+            lead = prompt.options[0].createsNewTrack
+                ? AppUIStrings.lumaProjectCreateRowPromptMessage
+                : AppUIStrings.lumaProjectConfirmRowPromptMessage
+        } else {
+            lead = AppUIStrings.lumaProjectChooseOverlayPromptMessage
+        }
+        return "\(prompt.projectTitle)\n\n\(lead)"
+    }
+
 }
 
 private struct CompanionFolderAccessPickerView: UIViewControllerRepresentable {
@@ -613,6 +689,44 @@ private struct SubtitleVideoExportPickerView: UIViewControllerRepresentable {
 }
 
 private struct FCPXMLExportPickerView: UIViewControllerRepresentable {
+    let exportURLs: [URL]
+    let onCompletion: (Result<[URL], Error>) -> Void
+
+    func makeUIViewController(context: Context) -> UIDocumentPickerViewController {
+        let picker = UIDocumentPickerViewController(
+            forExporting: exportURLs,
+            asCopy: true
+        )
+        picker.delegate = context.coordinator
+        return picker
+    }
+
+    func updateUIViewController(_ uiViewController: UIDocumentPickerViewController, context: Context) {}
+
+    func makeCoordinator() -> Coordinator {
+        Coordinator(exportURLs: exportURLs, onCompletion: onCompletion)
+    }
+
+    final class Coordinator: NSObject, UIDocumentPickerDelegate {
+        private let exportURLs: [URL]
+        private let onCompletion: (Result<[URL], Error>) -> Void
+
+        init(exportURLs: [URL], onCompletion: @escaping (Result<[URL], Error>) -> Void) {
+            self.exportURLs = exportURLs
+            self.onCompletion = onCompletion
+        }
+
+        func documentPicker(_ controller: UIDocumentPickerViewController, didPickDocumentsAt urls: [URL]) {
+            onCompletion(.success(urls.isEmpty ? exportURLs : urls))
+        }
+
+        func documentPickerWasCancelled(_ controller: UIDocumentPickerViewController) {
+            onCompletion(.failure(CocoaError(.userCancelled)))
+        }
+    }
+}
+
+private struct LumaProjectExportPickerView: UIViewControllerRepresentable {
     let exportURLs: [URL]
     let onCompletion: (Result<[URL], Error>) -> Void
 

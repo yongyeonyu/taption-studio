@@ -174,6 +174,19 @@ enum AdMobAdUnitCatalog {
         )
     }
 
+    nonisolated static func rewardedUnit(
+        for placement: MonetizationAdPlacement
+    ) -> AdMobAdapterAdUnit {
+        let configuration = AdMobRuntimeConfiguration.current()
+        return AdMobAdapterAdUnit(
+            placement: placement,
+            format: .rewardedThirtySeconds,
+            adUnitID: configuration.rewardedExportAdUnitID,
+            provider: .admob,
+            isTestUnit: configuration.usesSampleRewardedExportAdUnitID
+        )
+    }
+
     nonisolated static func placeholderUnit(for placement: MonetizationAdPlacement) -> AdMobAdapterAdUnit {
         let format = MonetizationPolicy.freePlanFormat(for: placement)
         return AdMobAdapterAdUnit(
@@ -195,8 +208,10 @@ enum AdMobAdUnitCatalog {
             adUnit = homeBannerUnit()
         case .appLaunchInterstitial, .srtExport:
             adUnit = interstitialUnit(for: decision.placement)
-        case .helpBanner, .videoExport, .subtitleVideoExport:
+        case .helpBanner:
             adUnit = placeholderUnit(for: decision.placement)
+        case .videoExport, .subtitleVideoExport:
+            adUnit = rewardedUnit(for: decision.placement)
         }
 
         return AdMobAdapterRequest(
@@ -209,11 +224,17 @@ enum AdMobAdUnitCatalog {
 
 struct DefaultAdMobAdapter: AdMobAdServing {
     private let placeholder = PlaceholderAdMobAdapter()
+    private let rewarded = LiveRewardedAdCoordinator.shared
 
     nonisolated init() {}
 
     nonisolated func prepareAd(_ request: AdMobAdapterRequest) async -> AdMobAdapterResult {
         #if canImport(GoogleMobileAds)
+        if request.adUnit?.provider == .admob,
+           request.format == .rewardedThirtySeconds {
+            return await rewarded.prepare(request)
+        }
+
         if request.adUnit?.provider == .admob, request.format == .shortInterstitial {
             return await LiveInterstitialAdCoordinator.shared.prepare(request)
         }
@@ -223,6 +244,11 @@ struct DefaultAdMobAdapter: AdMobAdServing {
 
     nonisolated func showAd(_ request: AdMobAdapterRequest) async -> AdMobAdapterResult {
         #if canImport(GoogleMobileAds)
+        if request.adUnit?.provider == .admob,
+           request.format == .rewardedThirtySeconds {
+            return await rewarded.show(request)
+        }
+
         if request.adUnit?.provider == .admob, request.format == .shortInterstitial {
             return await LiveInterstitialAdCoordinator.shared.show(request)
         }

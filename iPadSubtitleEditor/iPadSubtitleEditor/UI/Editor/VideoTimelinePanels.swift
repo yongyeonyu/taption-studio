@@ -1413,14 +1413,8 @@ struct SubtitleSegmentsPanelView: View {
             .frame(width: layout.specialAreaFrame.width, height: layout.specialAreaFrame.height)
 
         let trackpadControlColumn = VStack(alignment: .trailing, spacing: TimelineTrackpadSurfaceLayout.controlColumnSpacing) {
-            if editorInterfaceSettings.playbackWidgetPosition == .topOfTouchpad {
-                trackpadSpecialArea
-                trackpadZoomToolbar
-            } else {
-                trackpadZoomToolbar
-                trackpadSpecialArea
-            }
-
+            trackpadZoomToolbar
+            trackpadSpecialArea
             Spacer(minLength: 0)
         }
         .padding(.top, TimelineTrackpadSurfaceLayout.controlColumnTopInset)

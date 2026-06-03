@@ -37,9 +37,7 @@ enum PlaybackSubtitleSync {
               let active = subtitles.first(where: { $0.id == activeSubtitleID && !$0.isGap }) else {
             return ""
         }
-        if let detail = active.detail, !detail.isEmpty {
-            return "\(active.text)\n\(detail)"
-        }
-        return active.text
+
+        return SubtitleLineDisplayPolicy.activeSubtitleText(for: active)
     }
 }

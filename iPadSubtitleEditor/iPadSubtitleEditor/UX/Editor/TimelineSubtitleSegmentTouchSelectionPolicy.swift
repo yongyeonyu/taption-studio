@@ -300,7 +300,8 @@ enum TimelineSubtitleSegmentContentVisibilityPolicy {
         usesAggressivePhoneSegmentSimplification: Bool
     ) -> Bool {
         guard !isTextEditing else { return false }
-        guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return false }
+        let normalizedText = SubtitleLineDisplayPolicy.normalizedText(for: text)
+        guard !normalizedText.isEmpty else { return false }
         guard shouldRenderText(
             blockDisplayWidth: blockDisplayWidth,
             isTextEditing: false,
@@ -309,15 +310,18 @@ enum TimelineSubtitleSegmentContentVisibilityPolicy {
             return true
         }
         let visibleTextWidth = max(1, blockDisplayWidth - max(0, textEdgeInset) * 2)
-        return estimatedLongestLineWidth(text: text, timelineFontSize: timelineFontSize) > visibleTextWidth
+        return estimatedLongestLineWidth(
+            text: normalizedText,
+            timelineFontSize: timelineFontSize
+        ) > visibleTextWidth
     }
 
     private static func estimatedLongestLineWidth(
         text: String,
         timelineFontSize: Double
     ) -> Double {
-        text
-            .components(separatedBy: .newlines)
+        return text
+            .components(separatedBy: "\n")
             .map { estimatedLineWidth($0, timelineFontSize: timelineFontSize) }
             .max() ?? 0
     }

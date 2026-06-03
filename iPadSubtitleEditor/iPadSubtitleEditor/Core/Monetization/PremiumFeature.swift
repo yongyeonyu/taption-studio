@@ -6,6 +6,7 @@ enum PremiumFeature: String, CaseIterable, Sendable {
     case subtitleVideoExport = "subtitle_video_export"
     case videoWithSubtitlesExport = "video_with_subtitles_export"
     case finalCutProjectExport = "final_cut_project_export"
+    case lumaTools = "luma_tools"
     case customFontImport = "custom_font_import"
 
     var symbolName: String {
@@ -20,6 +21,8 @@ enum PremiumFeature: String, CaseIterable, Sendable {
             return "film"
         case .finalCutProjectExport:
             return "square.and.arrow.up.on.square"
+        case .lumaTools:
+            return "square.stack.3d.up"
         case .customFontImport:
             return "textformat"
         }
@@ -36,7 +39,7 @@ enum PremiumFeatureAccessPolicy {
         state: MonetizationState
     ) -> Bool {
         switch feature {
-        case .speakerSettings, .speechRecognition, .subtitleVideoExport, .videoWithSubtitlesExport, .finalCutProjectExport, .customFontImport:
+        case .speakerSettings, .speechRecognition, .subtitleVideoExport, .videoWithSubtitlesExport, .finalCutProjectExport, .lumaTools, .customFontImport:
             return state.removesAds
         }
     }

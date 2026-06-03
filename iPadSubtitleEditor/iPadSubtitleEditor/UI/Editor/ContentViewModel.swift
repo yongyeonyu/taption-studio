@@ -34,6 +34,7 @@ final class ContentViewModel: ObservableObject {
     private enum ImportPickerMode {
         case files
         case companionFolder
+        case lumaProject
     }
 
     private enum SubtitleAutosaveTrigger: String {
@@ -102,16 +103,23 @@ final class ContentViewModel: ObservableObject {
     @Published var isSRTExportPresented = false
     @Published var isSubtitleVideoExportPickerPresented = false
     @Published var isFCPXMLExportPickerPresented = false
+    @Published var isLumaExportPickerPresented = false
     @Published private(set) var srtExportFilename: String
     @Published private(set) var subtitleVideoExportPreparedURL: URL?
     @Published private(set) var fcpxmlExportPreparedURL: URL?
     @Published private(set) var fcpxmlExportPreparedExportURLs: [URL] = []
+    @Published private(set) var lumaPreparedPrimaryURL: URL?
+    @Published private(set) var lumaPreparedExportURLs: [URL] = []
+    @Published private(set) var lumaTrackPrompt: LumaProjectTrackPromptState?
     @Published private(set) var isSubtitleVideoExportInProgress = false
     @Published private(set) var subtitleVideoExportOperation: SubtitleVideoExportProgressOperation?
     @Published private(set) var subtitleVideoExportProgress = 0.0
     @Published private(set) var srtExportAdGatePresentation: ExportAdGatePresentation?
     @Published private(set) var subtitleVideoExportAdGatePresentation: ExportAdGatePresentation?
     @Published private(set) var monetizationState: MonetizationState
+    @Published private(set) var featureAccessSnapshot: FeatureAccessSnapshot
+    @Published private(set) var internalBuildConfiguration: InternalBuildConfiguration?
+    @Published private(set) var requestedPremiumFeaturePrompt: PremiumFeature?
     @Published private(set) var premiumProductPresentation: RemoveAdsProductPresentation
     @Published private(set) var isLaunchInterstitialBlocking = false
     @Published private(set) var isPremiumPurchaseInProgress = false
@@ -172,6 +180,7 @@ final class ContentViewModel: ObservableObject {
     private var pendingSubtitleVideoExportAdGate: PendingSubtitleVideoExportAdGate?
     private var fcpxmlExportPreparedSidecarURL: URL?
     private var fcpxmlExportPreparedDirectoryURL: URL?
+    private var lumaPreparedDirectoryURL: URL?
     private var subtitleBoundaryDragSession: SubtitleBoundaryDragSession?
     private var subtitleSegmentMoveSession: SubtitleSegmentMoveSession?
     private var subtitleSelectionMoveSession: SubtitleSelectionMoveSession?
@@ -197,6 +206,10 @@ final class ContentViewModel: ObservableObject {
     private let voiceSegmentSpeechTranscriber: any VoiceSegmentSpeechTranscribing
     private let voiceInputLiveVADCapturer: any VoiceInputLiveVADCapturing
     private let automationLogger: @MainActor (String, [String: AutomationLogValue]) -> Void
+    private let appEnvironment: AppEnvironment
+    private let productManager: ProductManager
+    private let monetizationManager: MonetizationManager
+    private var baseMonetizationState: MonetizationState
     private var waveformLoadTask: Task<WaveformAsyncLoadResult, Never>?
     private var deferredWaveformStartTask: Task<Void, Never>?
     private var metadataLoadTask: Task<Void, Never>?
@@ -245,28 +258,31 @@ final class ContentViewModel: ObservableObject {
         editorInterfaceSettings: EditorInterfaceSettings? = nil,
         waveformLoader: @escaping @MainActor @Sendable (WaveformAsyncLoadRequest) -> Task<WaveformAsyncLoadResult, Never> = WaveformAsyncLoader.load,
         playbackResourceSampler: @escaping @MainActor @Sendable () -> PlaybackResourceSample = PlaybackResourceSampler.sample,
+        appEnvironment: AppEnvironment = .current,
+        productManager: ProductManager? = nil,
+        monetizationManager: MonetizationManager? = nil,
         removeAdsProductLoader: @escaping @Sendable () -> Task<RemoveAdsStoreKitProductLoadResult, Never> = {
             Task {
-                await PremiumEntitlementBackend.loadProduct()
+                await PaymentManager.loadProduct()
             }
         },
         removeAdsEntitlementPurchaser: @escaping @Sendable () -> Task<RemoveAdsStoreKitResult, Never> = {
             Task {
-                await PremiumEntitlementBackend.purchase()
+                await PaymentManager.purchase()
             }
         },
         removeAdsEntitlementRestorer: @escaping @Sendable () -> Task<RemoveAdsStoreKitResult, Never> = {
             Task {
-                await PremiumEntitlementBackend.currentEntitlement(restored: true)
+                await PaymentManager.restoreCurrentEntitlement()
             }
         },
         removeAdsPurchaseRestorer: @escaping @Sendable () -> Task<RemoveAdsStoreKitResult, Never> = {
             Task {
-                await PremiumEntitlementBackend.restore()
+                await PaymentManager.restorePurchase()
             }
         },
         removeAdsTransactionUpdates: @escaping @Sendable () -> AsyncStream<RemoveAdsStoreKitResult> = {
-            PremiumEntitlementBackend.transactionUpdates()
+            PaymentManager.transactionUpdates()
         },
         adMobAdServing: any AdMobAdServing = ContentViewModel.defaultAdMobAdServing(),
         launchInterstitialPresentationOverride: Bool? = nil,
@@ -296,6 +312,9 @@ final class ContentViewModel: ObservableObject {
             shouldLoadFromStore: subtitleStyleUserSettingsStore != nil
                 || ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil
         )
+        let resolvedProductManager = productManager ?? ProductManager(appEnvironment: appEnvironment)
+        let resolvedMonetizationManager = monetizationManager ?? MonetizationManager(appEnvironment: appEnvironment)
+        let resolvedMonetizationState = resolvedMonetizationManager.resolvedState(from: monetizationState)
         self.previewMode = previewMode
         self.subtitles = previewMode ? SubtitleSegment.examples : []
         self.unsavedSubtitleChanges = .empty
@@ -304,7 +323,18 @@ final class ContentViewModel: ObservableObject {
         self.videoState = previewMode ? .preview : .empty
         self.waveformPeaks = previewMode ? Self.previewWaveformPeaks : []
         self.srtExportFilename = SRTExport.defaultFilename(for: nil)
-        self.monetizationState = monetizationState
+        self.baseMonetizationState = monetizationState
+        self.monetizationState = resolvedMonetizationState
+        self.featureAccessSnapshot = FeatureAccessResolver.snapshot(
+            productManager: resolvedProductManager,
+            monetizationState: resolvedMonetizationState
+        )
+        self.internalBuildConfiguration = appEnvironment.isInternalBuild
+            ? InternalBuildConfiguration(
+                productSurfaceMode: resolvedProductManager.surfaceMode,
+                accessMode: resolvedMonetizationManager.accessMode
+            )
+            : nil
         self.premiumProductPresentation = .unavailable
         self.subtitleStyleSettings = initialSubtitleStyleSettings
         self.savedSubtitleStyleBaseline = initialSubtitleStyleSettings
@@ -370,6 +400,9 @@ final class ContentViewModel: ObservableObject {
         self.voiceSegmentSpeechTranscriber = voiceSegmentSpeechTranscriber ?? VoiceSegmentSpeechTranscriberFactory.makeFromEnvironment()
         self.voiceInputLiveVADCapturer = voiceInputLiveVADCapturer ?? VoiceInputLiveVADCapturerFactory.makeFromEnvironment()
         self.automationLogger = automationLogger
+        self.appEnvironment = appEnvironment
+        self.productManager = resolvedProductManager
+        self.monetizationManager = resolvedMonetizationManager
 
         invalidateTimelineCache()
     }
@@ -925,7 +958,14 @@ final class ContentViewModel: ObservableObject {
     }
 
     var importPickerAllowedContentTypes: [UTType] {
-        importPickerMode == .companionFolder ? companionAccessFileTypes : openFileTypes
+        switch importPickerMode {
+        case .files:
+            return openFileTypes
+        case .companionFolder:
+            return companionAccessFileTypes
+        case .lumaProject:
+            return LumaProjectExport.supportedImportTypes
+        }
     }
 
     var importPickerAllowsMultipleSelection: Bool {
@@ -954,6 +994,7 @@ final class ContentViewModel: ObservableObject {
         reacquireSelectedFileSecurityScopes()
         reacquireCompanionFolderSecurityScopes()
         loadPremiumProductIfNeeded()
+        refreshFeatureAccessSnapshot()
         let environment = ProcessInfo.processInfo.environment
         if let debugOverride = MonetizationState.debugPremiumOverride(
             from: environment
@@ -1169,6 +1210,8 @@ final class ContentViewModel: ObservableObject {
             handleImportResult(result)
         case .companionFolder:
             handleCompanionFolderImportResult(result)
+        case .lumaProject:
+            handleLumaProjectPickerResult(result)
         }
     }
 
@@ -3797,8 +3840,22 @@ final class ContentViewModel: ObservableObject {
     }
 
     func requestFCPXMLExport(videoMode: FinalCutProjectExportVideoMode = .includeVideo) {
+        guard featureAccessSnapshot.finalCutProjectExport.isVisible else {
+            statusMessage = AppUIStrings.fcpxmlExportUnavailableMessage
+            logAutomation(
+                "fcpxml_export_requested",
+                fields: [
+                    "status": .string("blocked"),
+                    "video_mode": .string(videoMode.rawValue),
+                    "reason": .string("hidden_in_current_surface")
+                ]
+            )
+            return
+        }
+
         guard PremiumFeatureAccessPolicy.isUnlocked(.finalCutProjectExport, state: monetizationState) else {
             statusMessage = AppUIStrings.fcpxmlExportPremiumRequiredMessage
+            requestPremiumFeaturePrompt(.finalCutProjectExport)
             logAutomation(
                 "fcpxml_export_requested",
                 fields: [
@@ -3923,6 +3980,213 @@ final class ContentViewModel: ObservableObject {
                     "reason": .string(error.localizedDescription)
                 ]
             )
+        }
+    }
+
+    func requestLumaExport(action: LumaProjectAction) {
+        guard featureAccessSnapshot.lumaTools.isVisible else {
+            statusMessage = AppUIStrings.lumaProjectUnavailableMessage
+            logAutomation(
+                "luma_export_requested",
+                fields: [
+                    "status": .string("blocked"),
+                    "action": .string(action.rawValue),
+                    "reason": .string("hidden_in_current_surface")
+                ]
+            )
+            return
+        }
+
+        guard PremiumFeatureAccessPolicy.isUnlocked(.lumaTools, state: monetizationState) else {
+            statusMessage = AppUIStrings.lumaProjectPremiumRequiredMessage
+            requestPremiumFeaturePrompt(.lumaTools)
+            logAutomation(
+                "luma_export_requested",
+                fields: [
+                    "status": .string("premium_required"),
+                    "action": .string(action.rawValue),
+                    "purchase_state": .string(monetizationState.purchaseStateForLogging)
+                ]
+            )
+            return
+        }
+
+        guard !isSubtitleVideoExportInProgress else {
+            statusMessage = inProgressStatusMessage(for: subtitleVideoExportOperation)
+            return
+        }
+
+        let exportSubtitles = correctedSubtitlesForCurrentFPS()
+        guard exportSubtitles.contains(where: { !$0.isGap && !$0.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }) else {
+            statusMessage = AppUIStrings.lumaProjectNoSubtitleMessage
+            logAutomation(
+                "luma_export_requested",
+                fields: [
+                    "status": .string("validation_failed"),
+                    "action": .string(action.rawValue),
+                    "reason": .string("no_subtitles")
+                ]
+            )
+            return
+        }
+
+        clearPreparedLumaExport(removeFiles: true)
+        switch action {
+        case .addToProject:
+            importPickerMode = .lumaProject
+            isImportPickerPresented = true
+            statusMessage = AppUIStrings.lumaProjectPreparingMessage
+        case .newProject:
+            prepareLumaNewProjectExport(subtitles: exportSubtitles)
+        }
+    }
+
+    func handleLumaProjectPickerResult(_ result: Result<[URL], Error>) {
+        importPickerMode = .files
+        switch result {
+        case .success(let urls):
+            guard let selectedURL = urls.first else {
+                statusMessage = AppUIStrings.lumaProjectUnsupportedMessage
+                return
+            }
+            do {
+                let workingDirectoryURL = try LumaProjectExport.makeTemporaryExportDirectory()
+                let workingProjectURL = try LumaProjectExport.duplicateSelectedProject(
+                    from: selectedURL,
+                    into: workingDirectoryURL
+                )
+                let summary = try LumaProjectExport.inspectProject(at: workingProjectURL)
+                lumaPreparedDirectoryURL = workingDirectoryURL
+                let prompt = makeLumaTrackPrompt(
+                    summary: summary,
+                    workingProjectURL: workingProjectURL,
+                    workingDirectoryURL: workingDirectoryURL
+                )
+                if prompt.options.count == 1, let onlyOption = prompt.options.first, !onlyOption.createsNewTrack {
+                    try applyLumaTrackPrompt(prompt, option: onlyOption)
+                } else {
+                    lumaTrackPrompt = prompt
+                    statusMessage = AppUIStrings.lumaProjectPreparingMessage
+                }
+                logAutomation(
+                    "luma_project_inspected",
+                    fields: [
+                        "status": .string("ok"),
+                        "project_title": .string(summary.projectTitle),
+                        "empty_overlay_count": .int(summary.emptyOverlayTrackOffsets.count),
+                        "occupied_overlay_count": .int(summary.occupiedOverlayTrackOffsets.count)
+                    ]
+                )
+            } catch {
+                clearPreparedLumaExport(removeFiles: true)
+                statusMessage = (error as? LocalizedError)?.errorDescription ?? AppUIStrings.lumaProjectFailed(error.localizedDescription)
+                logAutomation(
+                    "luma_project_inspected",
+                    fields: [
+                        "status": .string("error"),
+                        "reason": .string(error.localizedDescription)
+                    ]
+                )
+            }
+        case .failure(let error):
+            clearPreparedLumaExport(removeFiles: true)
+            let nsError = error as NSError
+            if nsError.domain == NSCocoaErrorDomain, nsError.code == CocoaError.userCancelled.rawValue {
+                statusMessage = AppUIStrings.lumaProjectExportCancelledMessage
+            } else {
+                statusMessage = AppUIStrings.lumaProjectFailed(error.localizedDescription)
+            }
+        }
+    }
+
+    func cancelLumaTrackPrompt() {
+        lumaTrackPrompt = nil
+        clearPreparedLumaExport(removeFiles: true)
+        statusMessage = AppUIStrings.lumaProjectExportCancelledMessage
+    }
+
+    func confirmLumaTrackPrompt(optionID: String) {
+        guard let prompt = lumaTrackPrompt,
+              let option = prompt.options.first(where: { $0.id == optionID }) else {
+            return
+        }
+        lumaTrackPrompt = nil
+        do {
+            try applyLumaTrackPrompt(prompt, option: option)
+        } catch {
+            clearPreparedLumaExport(removeFiles: true)
+            statusMessage = (error as? LocalizedError)?.errorDescription ?? AppUIStrings.lumaProjectFailed(error.localizedDescription)
+            logAutomation(
+                "luma_project_injected",
+                fields: [
+                    "status": .string("error"),
+                    "reason": .string(error.localizedDescription)
+                ]
+            )
+        }
+    }
+
+    private func applyLumaTrackPrompt(
+        _ prompt: LumaProjectTrackPromptState,
+        option: LumaProjectTrackOption
+    ) throws {
+        let exportSubtitles = correctedSubtitlesForCurrentFPS()
+        try LumaProjectExport.injectSubtitles(
+            into: prompt.workingProjectURL,
+            targetTrackOffset: option.targetTrackOffset,
+            createNewTrackIfNeeded: option.createsNewTrack,
+            subtitles: exportSubtitles,
+            styleSettings: subtitleStyleSettings
+        )
+        completePreparedLumaExport(
+            primaryURL: prompt.workingProjectURL,
+            exportURLs: [prompt.workingProjectURL]
+        )
+        statusMessage = AppUIStrings.lumaProjectInjectedMessage
+        logAutomation(
+            "luma_project_injected",
+            fields: [
+                "status": .string("ok"),
+                "project_title": .string(prompt.projectTitle),
+                "target_track_offset": .int(option.targetTrackOffset ?? -1),
+                "created_track": .bool(option.createsNewTrack),
+                "cue_count": .int(prompt.cueCount)
+            ]
+        )
+    }
+
+    func handleLumaExportPickerCompletion(_ result: Result<[URL], Error>) {
+        let preparedURL = lumaPreparedPrimaryURL
+        isLumaExportPickerPresented = false
+        switch result {
+        case .success(let urls):
+            statusMessage = AppUIStrings.lumaProjectExportCompletedMessage
+            logAutomation(
+                "luma_export_completed",
+                fields: [
+                    "status": .string("ok"),
+                    "output_filenames": .string(urls.map { AutomationLogger.pathTail($0) }.joined(separator: ","))
+                ]
+            )
+        case .failure(let error):
+            let nsError = error as NSError
+            if nsError.domain == NSCocoaErrorDomain, nsError.code == CocoaError.userCancelled.rawValue {
+                statusMessage = AppUIStrings.lumaProjectExportCancelledMessage
+                logAutomation("luma_export_completed", fields: ["status": .string("cancelled")])
+            } else {
+                statusMessage = AppUIStrings.lumaProjectFailed(error.localizedDescription)
+                logAutomation(
+                    "luma_export_completed",
+                    fields: [
+                        "status": .string("error"),
+                        "reason": .string(error.localizedDescription)
+                    ]
+                )
+            }
+        }
+
+        if preparedURL == lumaPreparedPrimaryURL {
+            clearPreparedLumaExport(removeFiles: true)
         }
     }
 
@@ -4413,22 +4677,45 @@ final class ContentViewModel: ObservableObject {
     }
 
     func updateMonetizationState(_ newState: MonetizationState) {
-        guard monetizationState != newState else { return }
-        monetizationState = newState
+        baseMonetizationState = newState
+        let resolvedState = monetizationManager.resolvedState(from: newState)
+        refreshFeatureAccessSnapshot()
+        guard monetizationState != resolvedState else { return }
+        monetizationState = resolvedState
+        refreshFeatureAccessSnapshot()
         let adDecision = srtExportAdDecision
         logAutomation(
             "purchase_state_changed",
             fields: [
                 "entitlement": .string(MonetizationEntitlement.removeAds.rawValue),
-                "state": .string(newState.removeAdsStatus.rawValue),
-                "source": .string(newState.source.rawValue),
-                "purchase_state": .string(newState.purchaseStateForLogging),
-                "ads_removed": .bool(newState.removesAds),
+                "state": .string(resolvedState.removeAdsStatus.rawValue),
+                "source": .string(resolvedState.source.rawValue),
+                "purchase_state": .string(resolvedState.purchaseStateForLogging),
+                "ads_removed": .bool(resolvedState.removesAds),
                 "srt_export_ad_required": .bool(adDecision.shouldShowAd),
                 "srt_export_ad_format": .string(adDecision.format.rawValue),
                 "status": .string("ok")
             ]
         )
+    }
+
+    func updateInternalProductSurfaceMode(_ mode: ProductSurfaceMode) {
+        guard appEnvironment.isInternalBuild else { return }
+        productManager.updateSurfaceMode(mode)
+        applyInternalBuildConfigurationChange(status: "product_surface_updated")
+    }
+
+    func updateInternalAccessMode(_ mode: InternalAccessMode) {
+        guard appEnvironment.isInternalBuild else { return }
+        monetizationManager.updateAccessMode(mode)
+        applyInternalBuildConfigurationChange(status: "access_mode_updated")
+    }
+
+    func resetInternalBuildConfiguration() {
+        guard appEnvironment.isInternalBuild else { return }
+        productManager.resetToChannelDefaults()
+        monetizationManager.resetToChannelDefaults()
+        applyInternalBuildConfigurationChange(status: "reset")
     }
 
     func applyRemoveAdsStoreKitResult(
@@ -4443,6 +4730,9 @@ final class ContentViewModel: ObservableObject {
         }
         if monetizationState != result.monetizationState {
             updateMonetizationState(result.monetizationState)
+        }
+        if result.monetizationState.removesAds {
+            requestedPremiumFeaturePrompt = nil
         }
 
         let adDecision = srtExportAdDecision
@@ -4642,6 +4932,15 @@ final class ContentViewModel: ObservableObject {
         }
     }
 
+    func dismissRequestedPremiumFeaturePrompt() {
+        requestedPremiumFeaturePrompt = nil
+    }
+
+    private func requestPremiumFeaturePrompt(_ feature: PremiumFeature) {
+        requestedPremiumFeaturePrompt = feature
+        loadPremiumProductIfNeeded()
+    }
+
     private func shouldShowPassiveRemoveAdsStatus(for result: RemoveAdsStoreKitResult) -> Bool {
         switch result.status {
         case .purchased, .restored, .revoked:
@@ -4670,6 +4969,44 @@ final class ContentViewModel: ObservableObject {
         case .unverified, .failed:
             return AppUIStrings.removeAdsPurchaseFailedMessage
         }
+    }
+
+    private func refreshFeatureAccessSnapshot() {
+        let resolvedState = monetizationManager.resolvedState(from: baseMonetizationState)
+        featureAccessSnapshot = FeatureAccessResolver.snapshot(
+            productManager: productManager,
+            monetizationState: resolvedState
+        )
+        internalBuildConfiguration = appEnvironment.isInternalBuild
+            ? InternalBuildConfiguration(
+                productSurfaceMode: productManager.surfaceMode,
+                accessMode: monetizationManager.accessMode
+            )
+            : nil
+    }
+
+    private func applyInternalBuildConfigurationChange(status: String) {
+        let resolvedState = monetizationManager.resolvedState(from: baseMonetizationState)
+        let effectiveStateChanged = monetizationState != resolvedState
+        monetizationState = resolvedState
+        refreshFeatureAccessSnapshot()
+        if !featureAccessSnapshot.voiceTools.isVisible {
+            voiceInputSpeechSessionState = nil
+            voiceInputLiveVADSessionState = nil
+            voiceScriptState = VoiceScriptAuthoringState()
+        }
+        statusMessage = AppUIStrings.internalSettingsAppliedMessage
+        logAutomation(
+            "internal_build_configuration_updated",
+            fields: [
+                "app_channel": .string(appEnvironment.channel.rawValue),
+                "product_surface": .string(productManager.surfaceMode.rawValue),
+                "access_mode": .string(monetizationManager.accessMode.rawValue),
+                "purchase_state": .string(monetizationState.purchaseStateForLogging),
+                "effective_state_changed": .bool(effectiveStateChanged),
+                "status": .string(status)
+            ]
+        )
     }
 
     func openHelp(topicID: String = "quick-start") {
@@ -5350,6 +5687,141 @@ final class ContentViewModel: ObservableObject {
         }
     }
 
+    private func prepareLumaNewProjectExport(subtitles: [SubtitleSegment]) {
+        guard let video = fallbackFinalCutProjectExportVideo else {
+            statusMessage = AppUIStrings.lumaProjectNoVideoMessage
+            return
+        }
+        guard let sourceVideoURL = video.fileURL else {
+            statusMessage = selectedPhotoLibraryVideoIdentifier == nil
+                ? AppUIStrings.lumaProjectNoVideoMessage
+                : AppUIStrings.lumaProjectPhotosUnsupportedMessage
+            return
+        }
+
+        let didAccess = sourceVideoURL.startAccessingSecurityScopedResource()
+        statusMessage = AppUIStrings.lumaProjectPreparingMessage
+        Task { [weak self] in
+            defer {
+                if didAccess {
+                    sourceVideoURL.stopAccessingSecurityScopedResource()
+                }
+            }
+            guard let self else { return }
+            do {
+                let directoryURL = try LumaProjectExport.makeTemporaryExportDirectory()
+                let exportURLs = try LumaProjectExport.createNewProjectPackage(
+                    video: video,
+                    subtitles: subtitles,
+                    styleSettings: self.subtitleStyleSettings,
+                    outputDirectoryURL: directoryURL
+                )
+                await MainActor.run {
+                    self.lumaPreparedDirectoryURL = directoryURL
+                    self.completePreparedLumaExport(
+                        primaryURL: exportURLs.first,
+                        exportURLs: exportURLs
+                    )
+                    self.statusMessage = AppUIStrings.lumaProjectReadyMessage
+                    self.logAutomation(
+                        "luma_project_prepared",
+                        fields: [
+                            "status": .string("ok"),
+                            "action": .string(LumaProjectAction.newProject.rawValue),
+                            "export_file_count": .int(exportURLs.count),
+                            "output_filenames": .string(exportURLs.map { AutomationLogger.pathTail($0) }.joined(separator: ","))
+                        ]
+                    )
+                }
+            } catch {
+                await MainActor.run {
+                    self.clearPreparedLumaExport(removeFiles: true)
+                    self.statusMessage = (error as? LocalizedError)?.errorDescription ?? AppUIStrings.lumaProjectFailed(error.localizedDescription)
+                    self.logAutomation(
+                        "luma_project_prepared",
+                        fields: [
+                            "status": .string("error"),
+                            "action": .string(LumaProjectAction.newProject.rawValue),
+                            "reason": .string(error.localizedDescription)
+                        ]
+                    )
+                }
+            }
+        }
+    }
+
+    private func makeLumaTrackPrompt(
+        summary: LumaProjectInspectionSummary,
+        workingProjectURL: URL,
+        workingDirectoryURL: URL
+    ) -> LumaProjectTrackPromptState {
+        let cueCount = correctedSubtitlesForCurrentFPS().filter { !$0.isGap && !$0.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }.count
+        if summary.emptyOverlayTrackOffsets.isEmpty {
+            return LumaProjectTrackPromptState(
+                projectTitle: summary.projectTitle,
+                workingProjectURL: workingProjectURL,
+                workingDirectoryURL: workingDirectoryURL,
+                fileKind: summary.fileKind,
+                cueCount: cueCount,
+                options: [
+                    LumaProjectTrackOption(
+                        id: "create_track",
+                        title: AppUIStrings.lumaProjectCreateRowOptionTitle,
+                        detail: AppUIStrings.lumaProjectCreateRowOptionDetail,
+                        targetTrackOffset: nil,
+                        createsNewTrack: true
+                    )
+                ],
+                suggestedOptionID: "create_track"
+            )
+        }
+
+        let options = summary.emptyOverlayTrackOffsets.map { offset in
+            LumaProjectTrackOption(
+                id: "track_\(offset)",
+                title: AppUIStrings.lumaProjectRowOptionTitle(offset),
+                detail: AppUIStrings.lumaProjectRowOptionDetail(cueCount),
+                targetTrackOffset: offset,
+                createsNewTrack: false
+            )
+        }
+        return LumaProjectTrackPromptState(
+            projectTitle: summary.projectTitle,
+            workingProjectURL: workingProjectURL,
+            workingDirectoryURL: workingDirectoryURL,
+            fileKind: summary.fileKind,
+            cueCount: cueCount,
+            options: options,
+            suggestedOptionID: options.count == 1 ? options[0].id : nil
+        )
+    }
+
+    private func completePreparedLumaExport(
+        primaryURL: URL?,
+        exportURLs: [URL]
+    ) {
+        lumaPreparedPrimaryURL = primaryURL
+        lumaPreparedExportURLs = exportURLs
+        isLumaExportPickerPresented = true
+    }
+
+    private func clearPreparedLumaExport(removeFiles: Bool) {
+        lumaTrackPrompt = nil
+        if removeFiles {
+            if let lumaPreparedDirectoryURL {
+                try? FileManager.default.removeItem(at: lumaPreparedDirectoryURL)
+            }
+            if let lumaPreparedPrimaryURL,
+               lumaPreparedDirectoryURL == nil || !lumaPreparedPrimaryURL.path.hasPrefix(lumaPreparedDirectoryURL!.path) {
+                try? FileManager.default.removeItem(at: lumaPreparedPrimaryURL)
+            }
+        }
+        lumaPreparedPrimaryURL = nil
+        lumaPreparedExportURLs = []
+        lumaPreparedDirectoryURL = nil
+        isLumaExportPickerPresented = false
+    }
+
     func requestSubtitleVideoExport(
         styleSettings: SubtitleStyleSettings,
         widthMode: SubtitleVideoExportWidthMode,
@@ -5559,6 +6031,18 @@ final class ContentViewModel: ObservableObject {
     }
 
     func requestVideoWithSubtitlesExport(styleSettings: SubtitleStyleSettings) {
+        guard featureAccessSnapshot.videoWithSubtitlesExport.isVisible else {
+            statusMessage = AppUIStrings.videoWithSubtitlesExportUnavailableMessage
+            logAutomation(
+                "video_with_subtitles_export_requested",
+                fields: [
+                    "status": .string("blocked"),
+                    "reason": .string("hidden_in_current_surface")
+                ]
+            )
+            return
+        }
+
         if isSubtitleVideoExportInProgress {
             statusMessage = inProgressStatusMessage(for: subtitleVideoExportOperation)
             logAutomation(

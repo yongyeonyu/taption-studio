@@ -10,12 +10,18 @@ private struct SettingsInfoPopupContent: Identifiable, Equatable {
 struct EditorSettingsPopupView: View {
     let settings: EditorInterfaceSettings
     let isPremiumActive: Bool
+    let showsVoiceSettings: Bool
+    let showsSpeakerSettings: Bool
+    let internalBuildConfiguration: InternalBuildConfiguration?
     let showsAdPrivacyOptions: Bool
     let temporaryWorkspaceUsage: TaptionTemporaryWorkspaceUsage
     let onChange: (EditorInterfaceSettings) -> Void
     let onRefreshUserDefault: () -> Void
     let onLoadUserDefault: () -> Void
     let onSaveUserDefault: (EditorInterfaceSettings) -> Void
+    let onUpdateInternalProductSurfaceMode: (ProductSurfaceMode) -> Void
+    let onUpdateInternalAccessMode: (InternalAccessMode) -> Void
+    let onResetInternalBuildConfiguration: () -> Void
     let onRequestPremiumFeature: (PremiumFeature) -> Void
     let onRefreshTemporaryWorkspaceUsage: () -> Void
     let onClearTemporaryWorkspace: () -> Void
@@ -26,20 +32,21 @@ struct EditorSettingsPopupView: View {
     @Environment(\.appUILocalization) private var appUILocalization
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @State private var activeInfoPopup: SettingsInfoPopupContent?
+    @State private var isInternalSettingsPresented = false
 
     var body: some View {
         let chromeStyle = editorInterfaceSettings.palette
+        let compactGridColumns = Array(repeating: GridItem(.flexible(minimum: 190), spacing: 6), count: 3)
 
         ZStack {
             chromeStyle.overlayScrim
                 .ignoresSafeArea()
                 .onTapGesture(perform: onDismiss)
 
-            VStack(alignment: .leading, spacing: 16) {
+            VStack(alignment: .leading, spacing: 10) {
                 header
-
                 if horizontalSizeClass == .compact {
-                    VStack(alignment: .leading, spacing: 12) {
+                    VStack(alignment: .leading, spacing: 10) {
                         trackpadDirectionToggle
                         trackpadHorizontalSensitivityRow
                         trackpadToolColumnSideRow
@@ -49,44 +56,49 @@ struct EditorSettingsPopupView: View {
                         waveformFloorRow
                         waveformHeightRow
                         waveformResolutionRow
-                        recordingQualityRow
-                        recordingFormatRow
-                        voiceInputMicrophoneGainRow
+                        if showsVoiceSettings {
+                            recordingQualityRow
+                            recordingFormatRow
+                            voiceInputMicrophoneGainRow
+                        }
                         videoExportFormatRow
-                        subtitleSaveFormatRow
+                        if showsSpeakerSettings {
+                            subtitleSaveFormatRow
+                        }
                         temporaryStorageRow
-                        voiceInputLocaleRow
+                        if showsVoiceSettings {
+                            voiceInputLocaleRow
+                        }
                         if showsAdPrivacyOptions {
                             adPrivacyOptionsRow
                         }
                     }
                 } else {
-                    HStack(alignment: .top, spacing: 20) {
-                        VStack(alignment: .leading, spacing: 12) {
-                            trackpadDirectionToggle
-                            trackpadHorizontalSensitivityRow
-                            trackpadToolColumnSideRow
-                            playbackWidgetPositionRow
-                            textSizeRow
-                            diamondHandlePositionRow
-                            waveformControlsRow
-                        }
-                        .frame(maxWidth: .infinity, alignment: .topLeading)
-
-                        VStack(alignment: .leading, spacing: 12) {
-                            waveformResolutionRow
+                    LazyVGrid(columns: compactGridColumns, alignment: .leading, spacing: 6) {
+                        trackpadDirectionToggle
+                        trackpadHorizontalSensitivityRow
+                        trackpadToolColumnSideRow
+                        playbackWidgetPositionRow
+                        textSizeRow
+                        diamondHandlePositionRow
+                        waveformControlsRow
+                        waveformResolutionRow
+                        videoExportFormatRow
+                        if showsVoiceSettings {
                             recordingQualityRow
                             recordingFormatRow
                             voiceInputMicrophoneGainRow
-                            videoExportFormatRow
-                            subtitleSaveFormatRow
-                            temporaryStorageRow
-                            voiceInputLocaleRow
-                            if showsAdPrivacyOptions {
-                                adPrivacyOptionsRow
-                            }
                         }
-                        .frame(maxWidth: .infinity, alignment: .topLeading)
+                        if showsSpeakerSettings {
+                            subtitleSaveFormatRow
+                        }
+                        temporaryStorageRow
+                        if showsVoiceSettings {
+                            voiceInputLocaleRow
+                        }
+                        if showsAdPrivacyOptions {
+                            adPrivacyOptionsRow
+                        }
                     }
                 }
 
@@ -97,15 +109,17 @@ struct EditorSettingsPopupView: View {
                  */
                 footer
             }
-            .padding(horizontalSizeClass == .compact ? 16 : 18)
-            .frame(maxWidth: horizontalSizeClass == .compact ? 390 : 720)
+            .padding(horizontalSizeClass == .compact ? 6 : 6)
+            .frame(maxWidth: horizontalSizeClass == .compact ? 390 : 780)
             .background(chromeStyle.popupBackground)
             .overlay(RoundedRectangle(cornerRadius: 0).stroke(chromeStyle.popupBorder, lineWidth: 1))
             .shadow(color: chromeStyle.badgeShadow, radius: 22, x: 0, y: 12)
-            .padding(.horizontal, 16)
 
             if let activeInfoPopup {
                 infoPopupOverlay(activeInfoPopup)
+            }
+            if isInternalSettingsPresented, let internalBuildConfiguration {
+                internalSettingsOverlay(internalBuildConfiguration)
             }
         }
         .accessibilityElement(children: .contain)
@@ -175,7 +189,7 @@ struct EditorSettingsPopupView: View {
             .accessibilityIdentifier("picker.settings.trackpad_tool_column_side")
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(12)
+        .padding(10)
         .background(editorInterfaceSettings.palette.panelBackgroundAlt)
         .overlay(RoundedRectangle(cornerRadius: 0).stroke(editorInterfaceSettings.palette.border, lineWidth: 1))
     }
@@ -203,7 +217,7 @@ struct EditorSettingsPopupView: View {
             .accessibilityIdentifier("picker.settings.playback_widget_position")
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(12)
+        .padding(10)
         .background(editorInterfaceSettings.palette.panelBackgroundAlt)
         .overlay(RoundedRectangle(cornerRadius: 0).stroke(editorInterfaceSettings.palette.border, lineWidth: 1))
     }
@@ -256,7 +270,7 @@ struct EditorSettingsPopupView: View {
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(12)
+        .padding(10)
         .background(editorInterfaceSettings.palette.panelBackgroundAlt)
         .overlay(RoundedRectangle(cornerRadius: 0).stroke(editorInterfaceSettings.palette.border, lineWidth: 1))
     }
@@ -300,7 +314,7 @@ struct EditorSettingsPopupView: View {
             .accessibilityIdentifier(accessibilityID)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(12)
+        .padding(10)
         .background(editorInterfaceSettings.palette.panelBackgroundAlt)
         .overlay(RoundedRectangle(cornerRadius: 0).stroke(editorInterfaceSettings.palette.border, lineWidth: 1))
     }
@@ -369,7 +383,7 @@ struct EditorSettingsPopupView: View {
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(12)
+        .padding(10)
         .background(editorInterfaceSettings.palette.panelBackgroundAlt)
         .overlay(RoundedRectangle(cornerRadius: 0).stroke(editorInterfaceSettings.palette.border, lineWidth: 1))
     }
@@ -415,7 +429,7 @@ struct EditorSettingsPopupView: View {
     }
 
     private var footer: some View {
-        HStack(spacing: 10) {
+        HStack(spacing: 8) {
             settingsFooterButton(
                 title: uiText(AppUIStrings.settingsDefaultTitle),
                 accessibilityID: "button.settings.default",
@@ -429,6 +443,16 @@ struct EditorSettingsPopupView: View {
                 isProminent: true
             ) {
                 onSaveUserDefault(settings.normalized)
+            }
+
+            if internalBuildConfiguration != nil {
+                settingsFooterButton(
+                    title: uiText(AppUIStrings.internalSettingsMenuTitle),
+                    accessibilityID: "button.settings.internal",
+                    isProminent: false
+                ) {
+                    isInternalSettingsPresented = true
+                }
             }
 
             Spacer(minLength: 0)
@@ -447,7 +471,7 @@ struct EditorSettingsPopupView: View {
                 .font(.system(size: 13, weight: .bold))
                 .foregroundStyle(editorInterfaceSettings.palette.primaryText)
                 .frame(height: 34)
-                .padding(.horizontal, 14)
+                .padding(.horizontal, 10)
                 .background(
                     isProminent
                         ? editorInterfaceSettings.palette.badgeBackground
@@ -482,7 +506,7 @@ struct EditorSettingsPopupView: View {
                     Spacer(minLength: 8)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.horizontal, 12)
+                .padding(.horizontal, 10)
                 .frame(height: 40)
                 .background(editorInterfaceSettings.palette.subtleControlFill)
                 .overlay(RoundedRectangle(cornerRadius: 0).stroke(editorInterfaceSettings.palette.border, lineWidth: 1))
@@ -491,7 +515,7 @@ struct EditorSettingsPopupView: View {
             .accessibilityIdentifier("button.settings.ad_privacy_options")
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(12)
+        .padding(10)
         .background(editorInterfaceSettings.palette.panelBackgroundAlt)
         .overlay(RoundedRectangle(cornerRadius: 0).stroke(editorInterfaceSettings.palette.border, lineWidth: 1))
     }
@@ -581,7 +605,7 @@ struct EditorSettingsPopupView: View {
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(12)
+        .padding(10)
         .background(editorInterfaceSettings.palette.panelBackgroundAlt)
         .overlay(RoundedRectangle(cornerRadius: 0).stroke(editorInterfaceSettings.palette.border, lineWidth: 1))
         .accessibilityIdentifier("row.settings.waveform_floor_height")
@@ -612,7 +636,7 @@ struct EditorSettingsPopupView: View {
             .accessibilityIdentifier("picker.settings.recording_quality")
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(12)
+        .padding(10)
         .background(editorInterfaceSettings.palette.panelBackgroundAlt)
         .overlay(RoundedRectangle(cornerRadius: 0).stroke(editorInterfaceSettings.palette.border, lineWidth: 1))
     }
@@ -642,7 +666,7 @@ struct EditorSettingsPopupView: View {
             .accessibilityIdentifier("picker.settings.diamond_handle_position")
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(12)
+        .padding(10)
         .background(editorInterfaceSettings.palette.panelBackgroundAlt)
         .overlay(RoundedRectangle(cornerRadius: 0).stroke(editorInterfaceSettings.palette.border, lineWidth: 1))
     }
@@ -672,7 +696,7 @@ struct EditorSettingsPopupView: View {
             .accessibilityIdentifier("picker.settings.waveform_resolution")
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(12)
+        .padding(10)
         .background(editorInterfaceSettings.palette.panelBackgroundAlt)
         .overlay(RoundedRectangle(cornerRadius: 0).stroke(editorInterfaceSettings.palette.border, lineWidth: 1))
     }
@@ -700,7 +724,7 @@ struct EditorSettingsPopupView: View {
             .accessibilityIdentifier("picker.settings.recording_format")
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(12)
+        .padding(10)
         .background(editorInterfaceSettings.palette.panelBackgroundAlt)
         .overlay(RoundedRectangle(cornerRadius: 0).stroke(editorInterfaceSettings.palette.border, lineWidth: 1))
     }
@@ -752,7 +776,7 @@ struct EditorSettingsPopupView: View {
             .accessibilityIdentifier("picker.settings.video_export_format")
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(12)
+        .padding(10)
         .background(editorInterfaceSettings.palette.panelBackgroundAlt)
         .overlay(RoundedRectangle(cornerRadius: 0).stroke(editorInterfaceSettings.palette.border, lineWidth: 1))
     }
@@ -801,7 +825,7 @@ struct EditorSettingsPopupView: View {
                         .foregroundStyle(editorInterfaceSettings.palette.mutedText)
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.horizontal, 12)
+                    .padding(.horizontal, 10)
                     .frame(height: 40)
                     .background(editorInterfaceSettings.palette.subtleControlFill)
                     .overlay(RoundedRectangle(cornerRadius: 0).stroke(editorInterfaceSettings.palette.border, lineWidth: 1))
@@ -811,7 +835,7 @@ struct EditorSettingsPopupView: View {
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(12)
+        .padding(10)
         .background(editorInterfaceSettings.palette.panelBackgroundAlt)
         .overlay(RoundedRectangle(cornerRadius: 0).stroke(editorInterfaceSettings.palette.border, lineWidth: 1))
     }
@@ -839,7 +863,7 @@ struct EditorSettingsPopupView: View {
                     Text(uiText(AppUIStrings.settingsTemporaryStorageRefreshTitle))
                         .font(.system(size: 13, weight: .bold))
                         .foregroundStyle(editorInterfaceSettings.palette.primaryText)
-                        .padding(.horizontal, 12)
+                        .padding(.horizontal, 10)
                         .frame(height: 34)
                         .background(editorInterfaceSettings.palette.subtleControlFill)
                         .overlay(RoundedRectangle(cornerRadius: 0).stroke(editorInterfaceSettings.palette.border, lineWidth: 1))
@@ -851,7 +875,7 @@ struct EditorSettingsPopupView: View {
                     Text(uiText(AppUIStrings.clearCacheMenuTitle))
                         .font(.system(size: 13, weight: .bold))
                         .foregroundStyle(editorInterfaceSettings.palette.primaryText)
-                        .padding(.horizontal, 12)
+                        .padding(.horizontal, 10)
                         .frame(height: 34)
                         .background(editorInterfaceSettings.palette.subtleControlFill)
                         .overlay(RoundedRectangle(cornerRadius: 0).stroke(editorInterfaceSettings.palette.border, lineWidth: 1))
@@ -861,7 +885,7 @@ struct EditorSettingsPopupView: View {
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(12)
+        .padding(10)
         .background(editorInterfaceSettings.palette.panelBackgroundAlt)
         .overlay(RoundedRectangle(cornerRadius: 0).stroke(editorInterfaceSettings.palette.border, lineWidth: 1))
     }
@@ -909,7 +933,7 @@ struct EditorSettingsPopupView: View {
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(12)
+        .padding(10)
         .background(editorInterfaceSettings.palette.panelBackgroundAlt)
         .overlay(RoundedRectangle(cornerRadius: 0).stroke(editorInterfaceSettings.palette.border, lineWidth: 1))
     }
@@ -939,7 +963,7 @@ struct EditorSettingsPopupView: View {
             .accessibilityIdentifier("picker.settings.voice_input_locale")
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(12)
+        .padding(10)
         .background(editorInterfaceSettings.palette.panelBackgroundAlt)
         .overlay(RoundedRectangle(cornerRadius: 0).stroke(editorInterfaceSettings.palette.border, lineWidth: 1))
     }
@@ -1027,7 +1051,7 @@ struct EditorSettingsPopupView: View {
                         Text(uiText(AppUIStrings.helpCloseTitle))
                             .font(.system(size: 13, weight: .bold))
                             .foregroundStyle(editorInterfaceSettings.palette.primaryText)
-                            .padding(.horizontal, 12)
+                            .padding(.horizontal, 10)
                             .frame(height: 32)
                             .background(editorInterfaceSettings.palette.subtleControlFill)
                             .overlay(
@@ -1044,7 +1068,7 @@ struct EditorSettingsPopupView: View {
                     .foregroundStyle(editorInterfaceSettings.palette.mutedText)
                     .fixedSize(horizontal: false, vertical: true)
             }
-            .padding(16)
+            .padding(10)
             .frame(maxWidth: min(horizontalSizeClass == .compact ? 320 : 420, 420), alignment: .leading)
             .background(editorInterfaceSettings.palette.popupBackground)
             .overlay(
@@ -1056,6 +1080,107 @@ struct EditorSettingsPopupView: View {
         }
         .zIndex(10)
         .accessibilityIdentifier("popup.settings.info")
+    }
+
+    @ViewBuilder
+    private func internalSettingsOverlay(_ configuration: InternalBuildConfiguration) -> some View {
+        ZStack {
+            editorInterfaceSettings.palette.overlayScrim.opacity(0.75)
+                .ignoresSafeArea()
+                .onTapGesture { isInternalSettingsPresented = false }
+
+            VStack(alignment: .leading, spacing: 14) {
+                HStack(alignment: .center, spacing: 10) {
+                    Text(uiText(AppUIStrings.internalSettingsPanelTitle))
+                        .font(.system(size: 16, weight: .bold))
+                        .foregroundStyle(editorInterfaceSettings.palette.primaryText)
+                    Spacer()
+                    Button {
+                        isInternalSettingsPresented = false
+                    } label: {
+                        Text(uiText(AppUIStrings.helpCloseTitle))
+                            .font(.system(size: 13, weight: .bold))
+                            .foregroundStyle(editorInterfaceSettings.palette.primaryText)
+                            .padding(.horizontal, 10)
+                            .frame(height: 32)
+                            .background(editorInterfaceSettings.palette.subtleControlFill)
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 0)
+                                    .stroke(editorInterfaceSettings.palette.border, lineWidth: 1)
+                            )
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityIdentifier("button.settings.internal.close")
+                }
+
+                VStack(alignment: .leading, spacing: 9) {
+                    settingHeader(
+                        title: uiText(AppUIStrings.internalSettingsProductSurfaceTitle),
+                        detail: uiText(AppUIStrings.internalSettingsProductSurfaceDetail)
+                    )
+
+                    Picker(
+                        uiText(AppUIStrings.internalSettingsProductSurfaceTitle),
+                        selection: Binding(
+                            get: { configuration.productSurfaceMode },
+                            set: { onUpdateInternalProductSurfaceMode($0) }
+                        )
+                    ) {
+                        Text(uiText(AppUIStrings.internalSettingsReleaseModeTitle))
+                            .tag(ProductSurfaceMode.release)
+                        Text(uiText(AppUIStrings.internalSettingsBetaModeTitle))
+                            .tag(ProductSurfaceMode.beta)
+                    }
+                    .pickerStyle(.segmented)
+                    .accessibilityIdentifier("picker.settings.internal.product_surface")
+                }
+
+                VStack(alignment: .leading, spacing: 9) {
+                    settingHeader(
+                        title: uiText(AppUIStrings.internalSettingsAccessModeTitle),
+                        detail: uiText(AppUIStrings.internalSettingsAccessModeDetail)
+                    )
+
+                    Picker(
+                        uiText(AppUIStrings.internalSettingsAccessModeTitle),
+                        selection: Binding(
+                            get: { configuration.accessMode },
+                            set: { onUpdateInternalAccessMode($0) }
+                        )
+                    ) {
+                        Text(uiText(AppUIStrings.internalSettingsFreeModeTitle))
+                            .tag(InternalAccessMode.free)
+                        Text(uiText(AppUIStrings.internalSettingsPaidModeTitle))
+                            .tag(InternalAccessMode.paid)
+                    }
+                    .pickerStyle(.segmented)
+                    .accessibilityIdentifier("picker.settings.internal.access_mode")
+                }
+
+                HStack {
+                    settingsFooterButton(
+                        title: uiText(AppUIStrings.internalSettingsResetTitle),
+                        accessibilityID: "button.settings.internal.reset",
+                        isProminent: false
+                    ) {
+                        onResetInternalBuildConfiguration()
+                    }
+
+                    Spacer()
+                }
+            }
+            .padding(10)
+            .frame(maxWidth: min(horizontalSizeClass == .compact ? 320 : 420, 420), alignment: .leading)
+            .background(editorInterfaceSettings.palette.popupBackground)
+            .overlay(
+                RoundedRectangle(cornerRadius: 0)
+                    .stroke(editorInterfaceSettings.palette.popupBorder, lineWidth: 1)
+            )
+            .shadow(color: editorInterfaceSettings.palette.badgeShadow, radius: 18, x: 0, y: 8)
+            .padding(.horizontal, 28)
+        }
+        .zIndex(10)
+        .accessibilityIdentifier("popup.settings.internal")
     }
 
     private func sanitizedAccessibilityID(from title: String) -> String {
