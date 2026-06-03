@@ -7702,7 +7702,7 @@ final class ContentViewModel: ObservableObject {
         }
         if !waveformCache.isEmpty {
             waveformCache = waveformCache.updatingDescriptor(
-                duration: videoState.duration,
+                duration: videoState.durationFrameTime,
                 fps: videoState.fps,
                 sourceID: sourceName
             )
@@ -7726,7 +7726,7 @@ final class ContentViewModel: ObservableObject {
         )
         if !waveformCache.isEmpty {
             waveformCache = waveformCache.updatingDescriptor(
-                duration: videoState.duration,
+                duration: videoState.durationFrameTime,
                 fps: videoState.fps,
                 sourceID: videoState.sourceName
             )
@@ -7809,7 +7809,7 @@ final class ContentViewModel: ObservableObject {
 
         waveformPeaks = result.waveform.waveform
         waveformCache = result.cache.updatingDescriptor(
-            duration: videoState.duration > 0 ? videoState.duration : result.cache.descriptor.duration,
+            duration: videoState.durationFrameTime > 0 ? videoState.durationFrameTime : result.cache.descriptor.duration,
             fps: videoState.fps,
             sourceID: result.cache.descriptor.sourceID
         )
