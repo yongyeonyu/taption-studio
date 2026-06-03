@@ -781,63 +781,43 @@ struct EditorChromePalette {
     }
 
     var keyboardOverlayEnabledFill: Color {
-        isWhiteModeEnabled
-            ? Color(red: 0.900, green: 0.936, blue: 0.985)
-            : Color.white.opacity(0.50)
+        Color.black
     }
 
     var keyboardOverlayEnabledStroke: Color {
-        isWhiteModeEnabled
-            ? accentPrimary.opacity(0.62)
-            : Color.white.opacity(0.66)
+        Color.white.opacity(0.28)
     }
 
     var keyboardOverlayEnabledIcon: Color {
-        isWhiteModeEnabled
-            ? accentPrimary.opacity(0.96)
-            : Color.white.opacity(0.92)
+        Color.white
     }
 
     var keyboardOverlayDisabledFill: Color {
-        isWhiteModeEnabled
-            ? Color(red: 0.884, green: 0.900, blue: 0.930)
-            : Color.gray.opacity(0.34)
+        Color.black.opacity(0.50)
     }
 
     var keyboardOverlayDisabledStroke: Color {
-        isWhiteModeEnabled
-            ? Color(red: 0.630, green: 0.670, blue: 0.748)
-            : Color.gray.opacity(0.62)
+        Color.white.opacity(0.14)
     }
 
     var keyboardOverlayDisabledIcon: Color {
-        isWhiteModeEnabled
-            ? Color(red: 0.420, green: 0.465, blue: 0.560)
-            : Color.gray.opacity(0.70)
+        Color.white.opacity(0.40)
     }
 
     var keyboardOverlayCenterFill: Color {
-        isWhiteModeEnabled
-            ? Color(red: 0.886, green: 0.925, blue: 0.986)
-            : Color.white.opacity(0.40)
+        Color.black
     }
 
     var keyboardOverlayCenterStroke: Color {
-        isWhiteModeEnabled
-            ? accentPrimary.opacity(0.58)
-            : Color.white.opacity(0.68)
+        Color.white.opacity(0.28)
     }
 
     var keyboardOverlayCenterIcon: Color {
-        isWhiteModeEnabled
-            ? accentPrimary.opacity(0.94)
-            : Color.white.opacity(0.88)
+        Color.white
     }
 
     var keyboardOverlayMoveArmedCenterIcon: Color {
-        isWhiteModeEnabled
-            ? Color(red: 0.000, green: 0.420, blue: 1.000)
-            : Color(red: 0.000, green: 200.0 / 255.0, blue: 1.000)
+        Color(red: 0.12, green: 0.53, blue: 1.0)
     }
 
     var touchWidgetBase: Color {

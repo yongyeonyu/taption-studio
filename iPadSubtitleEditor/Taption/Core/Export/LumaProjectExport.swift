@@ -3,6 +3,7 @@ import CoreText
 import Foundation
 import UniformTypeIdentifiers
 import UIKit
+import zlib
 
 enum LumaProjectAction: String, CaseIterable, Equatable, Sendable {
     case addToProject = "add_to_project"
@@ -222,25 +223,45 @@ enum LumaProjectExport {
             throw LumaProjectExportError.noSubtitles
         }
 
-        let copiedVideoURL = outputDirectoryURL.appendingPathComponent(sourceVideoURL.lastPathComponent)
-        if FileManager.default.fileExists(atPath: copiedVideoURL.path) {
-            try FileManager.default.removeItem(at: copiedVideoURL)
-        }
-        try FileManager.default.copyItem(at: sourceVideoURL, to: copiedVideoURL)
+        let projectTitle = video.displayName.deletingPathExtensionIfNeeded
+        let videoFilename = sourceVideoURL.lastPathComponent
 
         let namespace = UUID().uuidString.uppercased()
-        let projectTitle = video.displayName.deletingPathExtensionIfNeeded
         let payload = makeFreshProjectArchive(
             namespace: namespace,
             projectTitle: projectTitle,
-            packagedVideoFilename: copiedVideoURL.lastPathComponent,
+            packagedVideoFilename: videoFilename,
             video: video,
             cues: cues,
             styleSettings: styleSettings.normalized
         )
-        let archiveURL = outputDirectoryURL.appendingPathComponent("\(projectTitle)_taption_luma.\(fileExtension)")
-        try saveArchive(payload, to: archiveURL)
-        return [archiveURL, copiedVideoURL]
+
+        let archiveData: Data
+        do {
+            archiveData = try JSONSerialization.data(withJSONObject: payload, options: [.prettyPrinted, .sortedKeys])
+        } catch {
+            throw LumaProjectExportError.writeFailed(error.localizedDescription)
+        }
+
+        let videoData = try Data(contentsOf: sourceVideoURL, options: .mappedIfSafe)
+
+        let archiveEntry = ZipEntry(name: "\(projectTitle).lfarchive", data: archiveData)
+        let videoEntry = ZipEntry(name: videoFilename, data: videoData)
+
+        let packageData = StoreZipCreator.createZip(entries: [archiveEntry, videoEntry])
+
+        let packageURL = outputDirectoryURL.appendingPathComponent("\(projectTitle).lfpackage")
+        if FileManager.default.fileExists(atPath: packageURL.path) {
+            try FileManager.default.removeItem(at: packageURL)
+        }
+
+        do {
+            try packageData.write(to: packageURL, options: .atomic)
+        } catch {
+            throw LumaProjectExportError.writeFailed(error.localizedDescription)
+        }
+
+        return [packageURL]
     }
 
     private nonisolated static func fileKind(for url: URL) -> LumaProjectFileKind? {
@@ -751,8 +772,13 @@ enum LumaProjectExport {
         renderHeight: CGFloat
     ) -> JSONObject {
         let normalized = settings.normalized
+        let baseFontSize: Int = Int((Double(normalized.fontSize) * 1.3333333).rounded())
+        let baseVerticalOffset: Int = normalized.verticalOffset + 44
+        let baseBackgroundMargin: Int = Int((Double(normalized.backgroundMargin) * 4.6).rounded())
+        let baseBackgroundCornerRadius: Int = Int((Double(normalized.backgroundCornerRadius) * 1.8).rounded())
+
         let fontSize = SubtitleOverlayPresentationMetrics.fontSize(
-            baseFontSize: normalized.fontSize,
+            baseFontSize: baseFontSize,
             containerWidth: renderWidth,
             containerHeight: renderHeight
         )
@@ -768,13 +794,13 @@ enum LumaProjectExport {
         )
         let backgroundMargin = normalized.isBackgroundEnabled
             ? SubtitleOverlayPresentationMetrics.backgroundMargin(
-                baseMargin: normalized.backgroundMargin,
+                baseMargin: baseBackgroundMargin,
                 containerWidth: renderWidth,
                 containerHeight: renderHeight
             )
-            : 0
+            : CGFloat(0)
         let backgroundCornerRadius = SubtitleOverlayPresentationMetrics.backgroundCornerRadius(
-            baseCornerRadius: normalized.backgroundCornerRadius,
+            baseCornerRadius: baseBackgroundCornerRadius,
             containerWidth: renderWidth,
             containerHeight: renderHeight
         )
@@ -822,35 +848,32 @@ enum LumaProjectExport {
             textHeight: contentHeight,
             backgroundMargin: backgroundMargin,
             verticalOffset: SubtitleOverlayPresentationMetrics.verticalOffset(
-                baseOffset: normalized.verticalOffset,
+                baseOffset: baseVerticalOffset,
                 containerWidth: renderWidth,
                 containerHeight: renderHeight
             )
-        )
+        ) as CGFloat
         let marginY = max(4, backgroundMargin / 2)
         let backgroundRect: CGRect
         if let fitBackgroundWidth {
-            backgroundRect = CGRect(
-                x: max(0, (renderWidth - fitBackgroundWidth) / 2),
-                y: max(0, contentY - marginY),
-                width: min(renderWidth, fitBackgroundWidth),
-                height: min(renderHeight, contentHeight + marginY * 2)
-            ).integral
+            let bgX: CGFloat = max(0, (renderWidth - fitBackgroundWidth) / 2)
+            let bgY: CGFloat = max(0, contentY - marginY)
+            let bgW: CGFloat = min(renderWidth, fitBackgroundWidth)
+            let bgH: CGFloat = min(renderHeight, contentHeight + marginY * 2)
+            backgroundRect = CGRect(x: bgX, y: bgY, width: bgW, height: bgH).integral
         } else {
-            let backgroundMinX = max(0, contentX - backgroundMargin - backgroundExtraWidth / 2)
-            let backgroundMaxX = min(renderWidth, contentX + contentWidth + backgroundMargin + backgroundExtraWidth / 2)
-            backgroundRect = CGRect(
-                x: backgroundMinX,
-                y: max(0, contentY - marginY),
-                width: max(0, backgroundMaxX - backgroundMinX),
-                height: min(renderHeight, contentHeight + marginY * 2)
-            ).integral
+            let backgroundMinX: CGFloat = max(0, contentX - backgroundMargin - backgroundExtraWidth / 2)
+            let backgroundMaxX: CGFloat = min(renderWidth, contentX + contentWidth + backgroundMargin + backgroundExtraWidth / 2)
+            let bgY: CGFloat = max(0, contentY - marginY)
+            let bgW: CGFloat = max(0, backgroundMaxX - backgroundMinX)
+            let bgH: CGFloat = min(renderHeight, contentHeight + marginY * 2)
+            backgroundRect = CGRect(x: backgroundMinX, y: bgY, width: bgW, height: bgH).integral
         }
         let contentRect = CGRect(
-            x: contentX.rounded(.down),
-            y: contentY.rounded(.down),
-            width: contentWidth.rounded(.up),
-            height: contentHeight.rounded(.up)
+            x: contentX.rounded(FloatingPointRoundingRule.down),
+            y: contentY.rounded(FloatingPointRoundingRule.down),
+            width: contentWidth.rounded(FloatingPointRoundingRule.up),
+            height: contentHeight.rounded(FloatingPointRoundingRule.up)
         )
 
         let backgroundLayer: JSONObject = [
@@ -1233,5 +1256,115 @@ private extension String {
 
     nonisolated var deletingPathExtensionIfNeeded: String {
         (self as NSString).deletingPathExtension
+    }
+}
+
+private struct ZipEntry: Sendable {
+    let name: String
+    let data: Data
+    let time: UInt16
+    let date: UInt16
+    let crc: UInt32
+    
+    nonisolated init(name: String, data: Data) {
+        self.name = name
+        self.data = data
+        
+        let now = Date()
+        let calendar = Calendar.current
+        let year = calendar.component(.year, from: now)
+        let month = calendar.component(.month, from: now)
+        let day = calendar.component(.day, from: now)
+        let hour = calendar.component(.hour, from: now)
+        let minute = calendar.component(.minute, from: now)
+        let second = calendar.component(.second, from: now)
+        
+        let zipYear = max(0, year - 1980) & 0x7F
+        self.date = UInt16((zipYear << 9) | (month << 5) | day)
+        self.time = UInt16((hour << 11) | (minute << 5) | (second / 2))
+        
+        let crcVal = data.withUnsafeBytes { (ptr: UnsafeRawBufferPointer) -> UInt32 in
+            if let baseAddress = ptr.baseAddress {
+                return UInt32(zlib.crc32(0, baseAddress.assumingMemoryBound(to: UInt8.self), uInt(data.count)))
+            }
+            return 0
+        }
+        self.crc = crcVal
+    }
+}
+
+private struct StoreZipCreator {
+    nonisolated static func createZip(entries: [ZipEntry]) -> Data {
+        var zipData = Data()
+        var localOffsets: [Int] = []
+        
+        // 1. Write Local File Headers and Data
+        for entry in entries {
+            localOffsets.append(zipData.count)
+            
+            let nameData = entry.name.data(using: .utf8) ?? Data()
+            
+            zipData.append(Data([0x50, 0x4B, 0x03, 0x04]))
+            zipData.append(Data([10, 0]))
+            zipData.append(Data([0, 0]))
+            zipData.append(Data([0, 0]))
+            zipData.append(withUnsafeBytes(of: entry.time.littleEndian) { Data($0) })
+            zipData.append(withUnsafeBytes(of: entry.date.littleEndian) { Data($0) })
+            zipData.append(withUnsafeBytes(of: entry.crc.littleEndian) { Data($0) })
+            let size = UInt32(entry.data.count)
+            zipData.append(withUnsafeBytes(of: size.littleEndian) { Data($0) })
+            zipData.append(withUnsafeBytes(of: size.littleEndian) { Data($0) })
+            let nameLen = UInt16(nameData.count)
+            zipData.append(withUnsafeBytes(of: nameLen.littleEndian) { Data($0) })
+            zipData.append(Data([0, 0]))
+            zipData.append(nameData)
+            zipData.append(entry.data)
+        }
+        
+        let centralDirectoryOffset = zipData.count
+        
+        // 2. Write Central Directory Headers
+        for (index, entry) in entries.enumerated() {
+            let nameData = entry.name.data(using: .utf8) ?? Data()
+            
+            zipData.append(Data([0x50, 0x4B, 0x01, 0x02]))
+            zipData.append(Data([20, 0]))
+            zipData.append(Data([10, 0]))
+            zipData.append(Data([0, 0]))
+            zipData.append(Data([0, 0]))
+            zipData.append(withUnsafeBytes(of: entry.time.littleEndian) { Data($0) })
+            zipData.append(withUnsafeBytes(of: entry.date.littleEndian) { Data($0) })
+            zipData.append(withUnsafeBytes(of: entry.crc.littleEndian) { Data($0) })
+            let size = UInt32(entry.data.count)
+            zipData.append(withUnsafeBytes(of: size.littleEndian) { Data($0) })
+            zipData.append(withUnsafeBytes(of: size.littleEndian) { Data($0) })
+            let nameLen = UInt16(nameData.count)
+            zipData.append(withUnsafeBytes(of: nameLen.littleEndian) { Data($0) })
+            zipData.append(Data([0, 0]))
+            zipData.append(Data([0, 0]))
+            zipData.append(Data([0, 0]))
+            zipData.append(Data([0, 0]))
+            zipData.append(Data([0, 0, 0, 0]))
+            let offset = UInt32(localOffsets[index])
+            zipData.append(withUnsafeBytes(of: offset.littleEndian) { Data($0) })
+            zipData.append(nameData)
+        }
+        
+        let centralDirectorySize = zipData.count - centralDirectoryOffset
+        
+        // 3. Write End of Central Directory Record
+        zipData.append(Data([0x50, 0x4B, 0x05, 0x06]))
+        zipData.append(Data([0, 0]))
+        zipData.append(Data([0, 0]))
+        let numRecords = UInt16(entries.count)
+        zipData.append(withUnsafeBytes(of: numRecords.littleEndian) { Data($0) })
+        zipData.append(withUnsafeBytes(of: numRecords.littleEndian) { Data($0) })
+        let cdSize = UInt32(centralDirectorySize)
+        zipData.append(withUnsafeBytes(of: cdSize.littleEndian) { Data($0) })
+        let cdOffset = UInt32(centralDirectoryOffset)
+        zipData.append(withUnsafeBytes(of: cdOffset.littleEndian) { Data($0) })
+        zipData.append(Data([0, 0]))
+        
+        return zipData
     }
 }

@@ -48,11 +48,12 @@ struct FinalCutProjectExportVideo: Equatable, Sendable {
 }
 
 enum FinalCutProjectExportVideoMode: String, CaseIterable, Equatable, Sendable {
-    case includeVideo
+    case ipad
+    case macbook
     case excludeVideo
 
     nonisolated var includesVideoReference: Bool {
-        self == .includeVideo
+        self == .ipad || self == .macbook
     }
 }
 
@@ -140,7 +141,7 @@ enum FinalCutProjectExport {
         video: FinalCutProjectExportVideo,
         subtitles: [SubtitleSegment],
         srtSidecarURL: URL,
-        videoMode: FinalCutProjectExportVideoMode = .includeVideo,
+        videoMode: FinalCutProjectExportVideoMode = .ipad,
         mediaReferenceMode: FinalCutProjectExportMediaReferenceMode = .absolute,
         projectName: String? = nil,
         styleSettings: SubtitleStyleSettings = .desktopDefault
@@ -270,7 +271,7 @@ enum FinalCutProjectExport {
         video: FinalCutProjectExportVideo,
         subtitles: [SubtitleSegment],
         srtSidecarURL: URL,
-        videoMode: FinalCutProjectExportVideoMode = .includeVideo,
+        videoMode: FinalCutProjectExportVideoMode = .ipad,
         mediaReferenceMode: FinalCutProjectExportMediaReferenceMode = .absolute,
         styleSettings: SubtitleStyleSettings = .desktopDefault,
         fileManager: FileManager = .default
@@ -369,7 +370,7 @@ enum FinalCutProjectExport {
         subtitles: [SubtitleSegment],
         srtSidecarURL: URL,
         outputDirectoryURL: URL,
-        videoMode: FinalCutProjectExportVideoMode = .includeVideo,
+        videoMode: FinalCutProjectExportVideoMode = .ipad,
         mediaReferenceMode: FinalCutProjectExportMediaReferenceMode = .absolute,
         styleSettings: SubtitleStyleSettings = .desktopDefault,
         fileManager: FileManager = .default

@@ -53,9 +53,10 @@ enum FeatureAccessResolver {
              .finalCutProjectExport,
              .lumaTools,
              .videoWithSubtitlesExport,
-             .customFontImport,
-             .speakerSettings:
+             .customFontImport:
             return monetizationState.removesAds ? .enabled : .upsell
+        case .speakerSettings:
+            return productManager.surfaceMode == .beta ? .enabled : (monetizationState.removesAds ? .enabled : .upsell)
         case .iconAlignment:
             return .enabled
         }

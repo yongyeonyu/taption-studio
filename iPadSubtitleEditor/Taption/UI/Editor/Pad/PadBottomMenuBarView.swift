@@ -117,8 +117,11 @@ struct PadBottomMenuBarView: View {
 
     private var fcpxmlMenu: some View {
         Menu {
-            Button(uiText(AppUIStrings.fcpxmlExportIncludeVideoMenuTitle)) {
-                onExportFCPXML(.includeVideo)
+            Button(uiText(AppUIStrings.fcpxmlExportIPadMenuTitle)) {
+                onExportFCPXML(.ipad)
+            }
+            Button(uiText(AppUIStrings.fcpxmlExportMacBookMenuTitle)) {
+                onExportFCPXML(.macbook)
             }
             Button(uiText(AppUIStrings.fcpxmlExportExcludeVideoMenuTitle)) {
                 onExportFCPXML(.excludeVideo)

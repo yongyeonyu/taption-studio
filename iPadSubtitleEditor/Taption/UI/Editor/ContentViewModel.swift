@@ -3856,7 +3856,7 @@ final class ContentViewModel: ObservableObject {
         }
     }
 
-    func requestFCPXMLExport(videoMode: FinalCutProjectExportVideoMode = .includeVideo) {
+    func requestFCPXMLExport(videoMode: FinalCutProjectExportVideoMode = .ipad) {
         guard featureAccessSnapshot.finalCutProjectExport.isVisible else {
             statusMessage = AppUIStrings.fcpxmlExportUnavailableMessage
             logAutomation(
@@ -5434,7 +5434,7 @@ final class ContentViewModel: ObservableObject {
             completeSRTSaveSuccess(to: url, mode: "fcpxml_sidecar")
             prepareFCPXMLExport(
                 afterSavingSRTTo: url,
-                videoMode: .includeVideo,
+                videoMode: .ipad,
                 exportDirectoryURL: fcpxmlExportPreparedDirectoryURL
             )
         case .failure(let error):
@@ -5534,6 +5534,26 @@ final class ContentViewModel: ObservableObject {
                         self.fcpxmlExportPreparedDirectoryURL = directoryURL
                     }
 
+                    if videoMode == .macbook {
+                        let outputURL = try FinalCutProjectExport.writeTemporaryXML(
+                            video: resolvedVideo,
+                            subtitles: resolvedExportSubtitles,
+                            srtSidecarURL: srtURL,
+                            outputDirectoryURL: directoryURL,
+                            videoMode: videoMode,
+                            mediaReferenceMode: .absolute,
+                            styleSettings: self.subtitleStyleSettings
+                        )
+                        self.completePreparedFCPXMLExport(
+                            outputURL: outputURL,
+                            srtURL: srtURL,
+                            packagedVideoURL: nil,
+                            videoMode: videoMode,
+                            video: resolvedVideo
+                        )
+                        return
+                    }
+
                     guard videoMode.includesVideoReference else {
                         let outputURL = try FinalCutProjectExport.writeTemporaryXML(
                             video: resolvedVideo,
@@ -5541,7 +5561,8 @@ final class ContentViewModel: ObservableObject {
                             srtSidecarURL: srtURL,
                             outputDirectoryURL: directoryURL,
                             videoMode: videoMode,
-                            mediaReferenceMode: .absolute
+                            mediaReferenceMode: .absolute,
+                            styleSettings: self.subtitleStyleSettings
                         )
                         self.completePreparedFCPXMLExport(
                             outputURL: outputURL,
@@ -5590,6 +5611,7 @@ final class ContentViewModel: ObservableObject {
                     self.subtitleVideoExportOperation = .fcpxmlIncludeVideo
                     self.subtitleVideoExportProgress = 0
 
+                    let capturedStyleSettings = self.subtitleStyleSettings
                     self.subtitleVideoExportTask = Task { [weak self] in
                         defer {
                             if didAccess {
@@ -5625,7 +5647,8 @@ final class ContentViewModel: ObservableObject {
                                     srtSidecarURL: srtURL,
                                     outputDirectoryURL: directoryURL,
                                     videoMode: videoMode,
-                                    mediaReferenceMode: .relativeToFCPXML
+                                    mediaReferenceMode: .relativeToFCPXML,
+                                    styleSettings: capturedStyleSettings
                                 )
                                 await progressRelay.report(1)
                                 return (outputURL, packagedVideoURL)
@@ -6818,7 +6841,7 @@ final class ContentViewModel: ObservableObject {
         let videoMode: FinalCutProjectExportVideoMode
         switch rawMode {
         case "1", "include_video", "includevideo", "video":
-            videoMode = .includeVideo
+            videoMode = .ipad
         case "exclude_video", "excludevideo", "subtitle_only", "subtitles_only":
             videoMode = .excludeVideo
         default:

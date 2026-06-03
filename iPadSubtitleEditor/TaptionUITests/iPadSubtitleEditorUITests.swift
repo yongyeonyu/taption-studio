@@ -219,7 +219,7 @@ final class iPadSubtitleEditorUITests: XCTestCase {
     func testSubtitleStylePopupKeepsStableFrameAcrossTabsAndDismissesOutsideTap() throws {
         let app = launchAppWithLocalFixture()
 
-        let styleButton = app.buttons["caption"]
+        let styleButton = app.buttons["Caption"]
         XCTAssertTrue(styleButton.waitForExistence(timeout: 8), "Missing caption button")
         styleButton.tap()
 
@@ -374,7 +374,8 @@ final class iPadSubtitleEditorUITests: XCTestCase {
             extraEnvironment: [
                 "AISS_PRELOAD_VOICE_INPUT_PLACEHOLDER": "1",
                 "AISS_FORCE_VOICE_SPEECH_PANEL": "1",
-                "AISS_MOCK_VOICE_INPUT_TRANSCRIPT": transcript
+                "AISS_MOCK_VOICE_INPUT_TRANSCRIPT": transcript,
+                "AISS_PRODUCT_SURFACE": "beta"
             ]
         )
 

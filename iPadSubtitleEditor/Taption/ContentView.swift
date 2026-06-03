@@ -121,16 +121,7 @@ struct ContentView: View {
         }
     }
 
-    @ViewBuilder
-    private var lumaMenuButtons: some View {
-        Button(appUILocalization.text(AppUIStrings.lumaNewProjectMenuTitle)) {
-            model.requestLumaExport(action: .newProject)
-        }
-        Button(appUILocalization.text(AppUIStrings.lumaAddToProjectMenuTitle)) {
-            model.requestLumaExport(action: .addToProject)
-        }
-        Button(appUILocalization.text(AppUIStrings.subtitleStyleCancelTitle), role: .cancel) {}
-    }
+
 
     private var lumaPromptTitle: String {
         guard let prompt = model.lumaTrackPrompt else {
@@ -242,12 +233,16 @@ struct ContentView: View {
                 } message: { prompt in
                     Text(lumaPromptMessage(for: prompt))
                 }
-                .confirmationDialog(
-                    appUILocalization.text(AppUIStrings.lumaMenuTitle),
-                    isPresented: $isLumaExportActionSheetPresented,
-                    titleVisibility: .visible
+                .alert(
+                    appUILocalization.text(AppUIStrings.lumaExportConfirmTitle),
+                    isPresented: $isLumaExportActionSheetPresented
                 ) {
-                    lumaMenuButtons
+                    Button(appUILocalization.text(AppUIStrings.lumaExportConfirmButton)) {
+                        model.requestLumaExport(action: .newProject)
+                    }
+                    Button(appUILocalization.text(AppUIStrings.subtitleStyleCancelTitle), role: .cancel) {}
+                } message: {
+                    Text(appUILocalization.text(AppUIStrings.lumaExportConfirmMessage))
                 }
                 .photosPicker(
                     isPresented: model.previewMode ? .constant(false) : $isPhotoVideoPickerPresented,

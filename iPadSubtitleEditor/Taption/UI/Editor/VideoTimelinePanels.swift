@@ -823,6 +823,7 @@ struct SubtitleSegmentsPanelView: View {
     let timelineTotalFrames: Int
     let isVideoLoaded: Bool
     let isPremiumActive: Bool
+    let isBetaMode: Bool
     let activeSubtitleID: UUID?
     let selectedSubtitleID: UUID?
     let overlappingSubtitleIDs: Set<UUID>
@@ -1244,6 +1245,7 @@ struct SubtitleSegmentsPanelView: View {
                     isVideoLoaded: isVideoLoaded,
                     isPlaying: isPlaying,
                     isSelectedSubtitleLoopPlaybackActive: isSelectedSubtitleLoopPlaybackActive,
+                    isBetaMode: isBetaMode,
                     mode: specialMode,
                     showsRecordPremiumBadge: !isPremiumActive,
                     isEnabled: specialAreaRemainsEnabled,
@@ -5364,6 +5366,7 @@ private struct TrackpadSpecialTouchAreaView: View {
     let isVideoLoaded: Bool
     let isPlaying: Bool
     let isSelectedSubtitleLoopPlaybackActive: Bool
+    let isBetaMode: Bool
     let mode: TrackpadSpecialTouchMode
     let showsRecordPremiumBadge: Bool
     let isEnabled: Bool
@@ -5424,7 +5427,60 @@ private struct TrackpadSpecialTouchAreaView: View {
     }
 
     private func scriptKeyRows(isRecording: Bool) -> [[TrackpadScriptKeyDescriptor]] {
-        [
+        if isBetaMode {
+            return [
+                [
+                    TrackpadScriptKeyDescriptor(
+                        id: "previous",
+                        systemName: "arrow.left",
+                        accessibilityID: "button.trackpad.special.previous",
+                        accessibilityLabel: AppUIStrings.timelineTrackpadSpecialScriptPreviousTitle,
+                        action: .previous
+                    ),
+                    TrackpadScriptKeyDescriptor(
+                        id: "playback",
+                        systemName: isPlaying ? "pause.fill" : "play.fill",
+                        accessibilityID: "button.trackpad.special.playback",
+                        accessibilityLabel: AppUIStrings.timelineTrackpadSpecialPlaybackTitle,
+                        action: .playback
+                    ),
+                    TrackpadScriptKeyDescriptor(
+                        id: "next",
+                        systemName: "arrow.right",
+                        accessibilityID: "button.trackpad.special.next",
+                        accessibilityLabel: AppUIStrings.timelineTrackpadSpecialScriptNextTitle,
+                        action: .next
+                    )
+                ],
+                [
+                    TrackpadScriptKeyDescriptor(
+                        id: "repeat",
+                        systemName: isSelectedSubtitleLoopPlaybackActive ? "repeat.circle.fill" : "repeat",
+                        accessibilityID: "button.trackpad.special.repeat",
+                        accessibilityLabel: AppUIStrings.timelineTrackpadSpecialRepeatTitle,
+                        action: .repeatPlayback
+                    ),
+                    TrackpadScriptKeyDescriptor(
+                        id: "restart",
+                        systemName: "arrow.counterclockwise",
+                        accessibilityID: "button.trackpad.special.restart",
+                        accessibilityLabel: AppUIStrings.timelineTrackpadSpecialScriptRestartTitle,
+                        action: .restart
+                    ),
+                    TrackpadScriptKeyDescriptor(
+                        id: "record",
+                        systemName: isRecording ? "stop.circle.fill" : "record.circle",
+                        accessibilityID: "button.trackpad.special.record",
+                        accessibilityLabel: isRecording
+                            ? AppUIStrings.timelineTrackpadSpecialScriptStopTitle
+                            : AppUIStrings.timelineTrackpadSpecialScriptRecordTitle,
+                        action: .recordToggle
+                    )
+                ]
+            ]
+        }
+
+        return [
             [
                 TrackpadScriptKeyDescriptor(
                     id: "previous",
@@ -5632,7 +5688,7 @@ private struct DetailedWaveformView: View {
             let peak = CGFloat(editorInterfaceSettings.adjustedWaveformPeak(Double(column.peak)))
             let amplitude = editorInterfaceSettings.waveformAmplitude(forPeak: Double(column.peak), availableHeight: rect.height)
             guard amplitude > 0 else { continue }
-            let x = CGFloat(index) * columnWidth
+            let x = rect.minX + CGFloat(index) * columnWidth
             let columnRect = CGRect(
                 x: floor(x),
                 y: midY - amplitude,

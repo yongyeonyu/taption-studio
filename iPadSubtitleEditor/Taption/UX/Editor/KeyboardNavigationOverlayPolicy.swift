@@ -35,7 +35,7 @@ enum KeyboardNavigationOverlayPolicy {
     static let topPadding: CGFloat = 18
     static let bottomPadding: CGFloat = 20
     static let simulatedKeyboardHeight: CGFloat = 320
-    static let moveArmLongPressDuration: TimeInterval = 0.5
+    static let moveArmLongPressDuration: TimeInterval = 0.3
     // Keep the floating handle effectively real-time while still filtering
     // sub-pixel noise that can trigger unnecessary state churn.
     static let dragUpdateMinimumDelta: CGFloat = 0.01

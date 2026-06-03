@@ -615,7 +615,7 @@ struct EditorCanvasView: View {
                 if isSubtitleStylePopupPresented {
                     SubtitleStylePopupView(
                         settings: subtitleStyleSettings,
-                        isPremiumActive: isPremiumActive,
+                        isPremiumActive: isPremiumActive || featureAccessSnapshot.speakerSettings.isUnlocked,
                         showsVideoWithSubtitlesExport: featureAccessSnapshot.videoWithSubtitlesExport.isVisible,
                         showsCustomFontImport: featureAccessSnapshot.customFontImport.isVisible,
                         showsIconAlignment: featureAccessSnapshot.iconAlignment.isVisible,
@@ -1053,7 +1053,7 @@ struct EditorCanvasView: View {
                     }
                 )
 
-                FloatingKeyboardNavigationOverlayView(
+                KeyboardNavigationWindowBridge(
                     center: centerBinding,
                     mode: activeKeyboardNavigationMode,
                     clampCenter: { candidate in
@@ -1204,6 +1204,7 @@ struct EditorCanvasView: View {
                 timelineTotalFrames: timelineTotalFrames,
                 isVideoLoaded: isVideoLoaded,
                 isPremiumActive: isPremiumActive,
+                isBetaMode: featureAccessSnapshot.speakerSettings.isVisible,
                 activeSubtitleID: activeSubtitleID,
                 selectedSubtitleID: selectedSubtitleID,
                 overlappingSubtitleIDs: overlappingSubtitleIDs,

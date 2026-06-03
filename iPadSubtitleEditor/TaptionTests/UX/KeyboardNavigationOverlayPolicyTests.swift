@@ -85,9 +85,9 @@ struct KeyboardNavigationOverlayPolicyTests {
     }
 
     @Test func moveDragArmsOnlyAfterHalfSecondLongPress() {
-        #expect(KeyboardNavigationOverlayPolicy.moveArmLongPressDuration == 0.5)
-        #expect(!KeyboardNavigationOverlayPolicy.isMoveDragArmed(pressDuration: 0.49))
-        #expect(KeyboardNavigationOverlayPolicy.isMoveDragArmed(pressDuration: 0.5))
+        #expect(KeyboardNavigationOverlayPolicy.moveArmLongPressDuration == 0.3)
+        #expect(!KeyboardNavigationOverlayPolicy.isMoveDragArmed(pressDuration: 0.29))
+        #expect(KeyboardNavigationOverlayPolicy.isMoveDragArmed(pressDuration: 0.3))
         #expect(KeyboardNavigationOverlayPolicy.isMoveDragArmed(pressDuration: 0.75))
     }
 }

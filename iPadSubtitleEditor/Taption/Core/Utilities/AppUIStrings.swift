@@ -22,7 +22,7 @@ enum AppUIStrings {
     static let lumaMenuTitle = "Luma"
     static let lumaAddToProjectMenuTitle = "Add to Project"
     static let lumaNewProjectMenuTitle = "New Project"
-    static let styleMenuTitle = "caption"
+    static let styleMenuTitle = "Caption"
     static let settingsPanelTitle = "Settings"
     static let internalSettingsMenuTitle = "Admin Mode"
     static let internalSettingsPanelTitle = "Admin Mode"
@@ -106,7 +106,7 @@ enum AppUIStrings {
     static let settingsSaveTitle = "Save"
     static let clearCacheMenuTitle = "Clear Cache"
     static let autoMenuTitle = "Auto"
-    static let helpMenuTitle = "Help Guide"
+    static let helpMenuTitle = "Help"
     static let helpScreenTitle = "Help Guide"
     static let helpScreenSubtitle = "Feature guide for the mobile subtitle editor."
     static let helpTopicsTitle = "Topics"
@@ -239,6 +239,9 @@ enum AppUIStrings {
     static let lumaProjectConfirmRowPromptMessage = "Taption found one empty overlay row. Confirm the duplicated project should use it for subtitle injection."
     static let lumaProjectExportCompletedMessage = "Luma export completed."
     static let lumaProjectExportCancelledMessage = "Luma export cancelled."
+    static let lumaExportConfirmTitle = "LumaFusion Export"
+    static let lumaExportConfirmMessage = "Would you like to export this project as a LumaFusion package (.lfpackage)?"
+    static let lumaExportConfirmButton = "Export"
 
     static func lumaProjectFailed(_ reason: String) -> String {
         "Luma project failed: \(reason)"
@@ -463,6 +466,8 @@ enum AppUIStrings {
     static let videoWithSubtitlesExportNoVideoMessage = "Load a video before exporting video with subtitles."
     static let fcpxmlExportIncludeVideoMenuTitle = "Include Video"
     static let fcpxmlExportExcludeVideoMenuTitle = "Exclude Video"
+    static let fcpxmlExportIPadMenuTitle = "For iPad"
+    static let fcpxmlExportMacBookMenuTitle = "For Mac"
     static let fcpxmlExportSRTSaveMessage = "Saving Final Cut Pro SRT sidecar automatically."
     static let fcpxmlExportPreparingMessage = "Preparing Final Cut Pro project."
     static let fcpxmlExportProgressTitle = "Packaging Final Cut Pro Export"
@@ -829,6 +834,11 @@ enum AppUIStrings {
         settingsMenuTitle,
         helpMenuTitle,
         exitMenuTitle,
+        fcpxmlExportIPadMenuTitle,
+        fcpxmlExportMacBookMenuTitle,
+        lumaExportConfirmTitle,
+        lumaExportConfirmMessage,
+        lumaExportConfirmButton,
         settingsPanelTitle,
         settingsInvertTrackpadDirectionTitle,
         settingsInvertTrackpadDirectionDetail,

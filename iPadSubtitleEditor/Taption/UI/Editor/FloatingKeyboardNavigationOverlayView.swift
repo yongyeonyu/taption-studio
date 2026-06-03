@@ -261,3 +261,174 @@ private struct DirectionalKeyboardNavigationButton: View {
             )
     }
 }
+
+class PassThroughWindow: UIWindow {
+    var controlCenter: CGPoint = .zero
+    
+    override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
+        let size = KeyboardNavigationOverlayPolicy.overlaySize
+        let rect = CGRect(
+            x: controlCenter.x - size.width / 2,
+            y: controlCenter.y - size.height / 2,
+            width: size.width,
+            height: size.height
+        )
+        if rect.contains(point) {
+            return super.hitTest(point, with: event)
+        }
+        return nil
+    }
+}
+
+struct KeyboardNavigationWindowBridge: View {
+    @Binding var center: CGPoint
+    let mode: KeyboardNavigationOverlayMode
+    let clampCenter: (CGPoint) -> CGPoint
+    let onDirectionalControlTouchBegan: () -> Void
+    let onMoveUp: () -> Void
+    let onMoveDown: () -> Void
+    let onMoveLeft: () -> Void
+    let onMoveRight: () -> Void
+
+    var body: some View {
+        WindowBridgeView(
+            center: $center,
+            mode: mode,
+            clampCenter: clampCenter,
+            onDirectionalControlTouchBegan: onDirectionalControlTouchBegan,
+            onMoveUp: onMoveUp,
+            onMoveDown: onMoveDown,
+            onMoveLeft: onMoveLeft,
+            onMoveRight: onMoveRight
+        )
+    }
+}
+
+private struct WindowBridgeView: UIViewRepresentable {
+    @Binding var center: CGPoint
+    let mode: KeyboardNavigationOverlayMode
+    let clampCenter: (CGPoint) -> CGPoint
+    let onDirectionalControlTouchBegan: () -> Void
+    let onMoveUp: () -> Void
+    let onMoveDown: () -> Void
+    let onMoveLeft: () -> Void
+    let onMoveRight: () -> Void
+
+    func makeUIView(context: Context) -> UIView {
+        let view = UIView()
+        view.backgroundColor = .clear
+        context.coordinator.setupWindow(uiView: view)
+        return view
+    }
+
+    func updateUIView(_ uiView: UIView, context: Context) {
+        context.coordinator.update(
+            center: center,
+            mode: mode,
+            clampCenter: clampCenter,
+            onDirectionalControlTouchBegan: onDirectionalControlTouchBegan,
+            onMoveUp: onMoveUp,
+            onMoveDown: onMoveDown,
+            onMoveLeft: onMoveLeft,
+            onMoveRight: onMoveRight
+        )
+    }
+
+    func makeCoordinator() -> Coordinator {
+        Coordinator(self)
+    }
+
+    static func dismantleUIView(_ uiView: UIView, coordinator: Coordinator) {
+        coordinator.destroyWindow()
+    }
+
+    class Coordinator: NSObject {
+        var parent: WindowBridgeView
+        var window: PassThroughWindow?
+        var hostingController: UIHostingController<AnyView>?
+
+        init(_ parent: WindowBridgeView) {
+            self.parent = parent
+        }
+
+        func setupWindow(uiView: UIView) {
+            guard let windowScene = uiView.window?.windowScene ?? UIApplication.shared.connectedScenes.first(where: { $0.activationState == .foregroundActive }) as? UIWindowScene else {
+                DispatchQueue.main.async { [weak self] in
+                    self?.setupWindow(uiView: uiView)
+                }
+                return
+            }
+
+            let passThroughWindow = PassThroughWindow(windowScene: windowScene)
+            passThroughWindow.frame = windowScene.coordinateSpace.bounds
+            passThroughWindow.windowLevel = UIWindow.Level.statusBar + 100
+            passThroughWindow.backgroundColor = .clear
+            
+            let binding = Binding<CGPoint>(
+                get: { [weak self] in self?.parent.center ?? .zero },
+                set: { [weak self] newValue in self?.parent.center = newValue }
+            )
+
+            let contentView = FloatingKeyboardNavigationOverlayView(
+                center: binding,
+                mode: parent.mode,
+                clampCenter: parent.clampCenter,
+                onDirectionalControlTouchBegan: parent.onDirectionalControlTouchBegan,
+                onMoveUp: parent.onMoveUp,
+                onMoveDown: parent.onMoveDown,
+                onMoveLeft: parent.onMoveLeft,
+                onMoveRight: parent.onMoveRight
+            )
+
+            let hostingController = UIHostingController(rootView: AnyView(contentView))
+            hostingController.view.backgroundColor = .clear
+            
+            passThroughWindow.rootViewController = hostingController
+            passThroughWindow.controlCenter = parent.center
+            passThroughWindow.isHidden = false
+            
+            self.window = passThroughWindow
+            self.hostingController = hostingController
+        }
+
+        func update(
+            center: CGPoint,
+            mode: KeyboardNavigationOverlayMode,
+            clampCenter: @escaping (CGPoint) -> CGPoint,
+            onDirectionalControlTouchBegan: @escaping () -> Void,
+            onMoveUp: @escaping () -> Void,
+            onMoveDown: @escaping () -> Void,
+            onMoveLeft: @escaping () -> Void,
+            onMoveRight: @escaping () -> Void
+        ) {
+            if let windowScene = window?.windowScene {
+                window?.frame = windowScene.coordinateSpace.bounds
+            }
+            self.window?.controlCenter = center
+            
+            let binding = Binding<CGPoint>(
+                get: { center },
+                set: { [weak self] newValue in self?.parent.center = newValue }
+            )
+
+            let contentView = FloatingKeyboardNavigationOverlayView(
+                center: binding,
+                mode: mode,
+                clampCenter: clampCenter,
+                onDirectionalControlTouchBegan: onDirectionalControlTouchBegan,
+                onMoveUp: onMoveUp,
+                onMoveDown: onMoveDown,
+                onMoveLeft: onMoveLeft,
+                onMoveRight: onMoveRight
+            )
+            
+            hostingController?.rootView = AnyView(contentView)
+        }
+
+        func destroyWindow() {
+            window?.isHidden = true
+            window = nil
+            hostingController = nil
+        }
+    }
+}

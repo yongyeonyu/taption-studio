@@ -160,8 +160,11 @@ struct PhoneBottomMenuBarView: View {
             Button(uiText(AppUIStrings.saveMenuTitle), action: onSaveSRT)
             if showsFCPXMLMenu {
                 Menu(uiText(AppUIStrings.fcpxmlExportMenuTitle)) {
-                    Button(uiText(AppUIStrings.fcpxmlExportIncludeVideoMenuTitle)) {
-                        onExportFCPXML(.includeVideo)
+                    Button(uiText(AppUIStrings.fcpxmlExportIPadMenuTitle)) {
+                        onExportFCPXML(.ipad)
+                    }
+                    Button(uiText(AppUIStrings.fcpxmlExportMacBookMenuTitle)) {
+                        onExportFCPXML(.macbook)
                     }
                     Button(uiText(AppUIStrings.fcpxmlExportExcludeVideoMenuTitle)) {
                         onExportFCPXML(.excludeVideo)

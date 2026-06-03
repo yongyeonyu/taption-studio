@@ -220,7 +220,7 @@ struct FinalCutProjectExportTests {
                 video: video,
                 subtitles: [SubtitleSegment(index: 1, start: 0, end: 1, text: "Caption")],
                 srtSidecarURL: URL(fileURLWithPath: "/tmp/photos.srt"),
-                videoMode: .includeVideo
+                videoMode: .ipad
             )
         }
     }

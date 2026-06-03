@@ -52,6 +52,11 @@
     { "key": "settings.temporary_files.title", "source": "Temporary Files", "target": "임시 파일" },
     { "key": "settings.temporary_files.refresh", "source": "Refresh", "target": "새로 고침" },
     { "key": "settings.ad_privacy.title", "source": "Ad Privacy", "target": "광고 개인정보" },
-    { "key": "settings.ad_privacy.open", "source": "Open Privacy Options", "target": "개인정보 옵션 열기" }
+    { "key": "settings.ad_privacy.open", "source": "Open Privacy Options", "target": "개인정보 옵션 열기" },
+    { "key": "fcpxml.export.ipad", "source": "For iPad", "target": "iPad용" },
+    { "key": "fcpxml.export.macbook", "source": "For Mac", "target": "MacBook용" },
+    { "key": "luma.export.confirm.title", "source": "LumaFusion Export", "target": "LumaFusion 프로젝트 출력" },
+    { "key": "luma.export.confirm.message", "source": "Would you like to export this project as a LumaFusion package (.lfpackage)?", "target": "이 프로젝트를 LumaFusion 패키지(.lfpackage) 파일로 출력하시겠습니까?" },
+    { "key": "luma.export.confirm.button", "source": "Export", "target": "출력" }
   ]
 }

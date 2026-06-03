@@ -321,6 +321,8 @@ struct AppUIStringsTests {
         #expect(AppUIStrings.fcpxmlExportMenuTitle == "FCPXML")
         #expect(AppUIStrings.fcpxmlExportIncludeVideoMenuTitle == "Include Video")
         #expect(AppUIStrings.fcpxmlExportExcludeVideoMenuTitle == "Exclude Video")
+        #expect(AppUIStrings.fcpxmlExportIPadMenuTitle == "For iPad")
+        #expect(AppUIStrings.fcpxmlExportMacBookMenuTitle == "For Mac")
         #expect(AppUIStrings.fcpxmlExportSRTSaveMessage.contains("automatically"))
         #expect(AppUIStrings.fcpxmlExportReadyMessage("clip.fcpxml").contains("clip.fcpxml"))
         #expect(AppUIStrings.fcpxmlExportPhotosUnsupportedMessage.contains("Files video"))
