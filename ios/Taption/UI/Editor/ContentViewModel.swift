@@ -1502,18 +1502,7 @@ final class ContentViewModel: ObservableObject {
             importBatch,
             pendingCompanionSubtitleFilename: companionImportSession.pendingImport?.subtitleURL.lastPathComponent
         )
-        statusMessage = batchSummary.statusMessage
-
-        logAutomation(
-            "import_batch_loaded",
-            fields: [
-                "video_count": .int(batchSummary.videoCount),
-                "srt_count": .int(batchSummary.srtCount),
-                "text_count": .int(batchSummary.textCount),
-                "project_count": .int(batchSummary.projectCount),
-                "pair_count": .int(batchSummary.pairCount)
-            ]
-        )
+        reportImportedFileBatchResult(batchSummary)
     }
 
     private func applyImportedProjects(_ projectURLs: [URL]) {
@@ -1683,6 +1672,21 @@ final class ContentViewModel: ObservableObject {
             projectCount: projectCount,
             pairCount: pairCount,
             statusMessage: statusMessage
+        )
+    }
+
+    private func reportImportedFileBatchResult(_ batchSummary: ImportedFileBatchSummary) {
+        statusMessage = batchSummary.statusMessage
+
+        logAutomation(
+            "import_batch_loaded",
+            fields: [
+                "video_count": .int(batchSummary.videoCount),
+                "srt_count": .int(batchSummary.srtCount),
+                "text_count": .int(batchSummary.textCount),
+                "project_count": .int(batchSummary.projectCount),
+                "pair_count": .int(batchSummary.pairCount)
+            ]
         )
     }
 

@@ -189,6 +189,10 @@
         - `handleImportedFiles(_:)`의 status message / count summary 조합을 `ImportedFileBatchSummary`와 `importedFileBatchSummary(...)` helper로 분리했다.
         - 목적은 import batch의 `file classification and loading`과 `status/count reporting` 경계를 나눠, 다음 import/open cleanup에서 paired-file resolution과 reporting logic을 더 좁게 다룰 수 있게 만드는 것이다.
         - focused proof는 simulator `build-for-testing`과 generic iOS build까지로 제한한다.
+      - 2026-06-05 import batch reporting slice completed:
+        - `handleImportedFiles(_:)`의 final status message 적용과 `import_batch_loaded` automation logging을 `reportImportedFileBatchResult(...)` helper로 분리했다.
+        - 목적은 import batch의 `classification / guard / execution / reporting` 경계를 실제 코드와 문서 truth 모두에서 일치시키고, 이후 import session cleanup에서 reporting choreography를 독립 seam으로 다룰 수 있게 만드는 것이다.
+        - focused proof는 simulator `build-for-testing`과 generic iOS build까지로 제한한다.
     - `VideoTimelinePanels.swift`
       - 이유: playhead, boundary, trackpad, chrome policy가 같은 file에 겹쳐 release-risk bug의 재현 범위가 넓다.
       - 범위: playhead/boundary/trackpad tuning owner 경계 문서화와 split candidate 기록부터 시작
