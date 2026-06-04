@@ -1,0 +1,300 @@
+import AVFoundation
+import Foundation
+
+private actor WaveformAsyncSpeechRegionMemoizer {
+    static let shared = WaveformAsyncSpeechRegionMemoizer()
+    private static let maxEntries = 8
+
+    private var storage: [String: AudioSpeechRegionExtractionResult] = [:]
+    private var insertionOrder: [String] = []
+
+    func result(for key: String) -> AudioSpeechRegionExtractionResult? {
+        storage[key]
+    }
+
+    func store(_ result: AudioSpeechRegionExtractionResult, for key: String) {
+        if storage.index(forKey: key) == nil {
+            insertionOrder.append(key)
+        }
+        storage[key] = result
+        while insertionOrder.count > Self.maxEntries {
+            let removedKey = insertionOrder.removeFirst()
+            storage.removeValue(forKey: removedKey)
+        }
+    }
+}
+
+enum WaveformSpeechRegionLoadState: Equatable, Sendable {
+    case idle
+    case loading(requestID: UUID)
+    case loaded(requestID: UUID, rangeCount: Int, detectorLabel: String)
+    case empty(requestID: UUID, detectorLabel: String)
+    case cancelled(requestID: UUID)
+
+    var accessibilityValue: String {
+        switch self {
+        case .idle:
+            return "idle"
+        case .loading:
+            return "loading"
+        case .loaded(_, let rangeCount, let detectorLabel):
+            return "loaded \(rangeCount) ranges \(detectorLabel)"
+        case .empty(_, let detectorLabel):
+            return "empty \(detectorLabel)"
+        case .cancelled:
+            return "cancelled"
+        }
+    }
+}
+
+struct WaveformSpeechRegionLoadRequest: Equatable, Sendable {
+    let requestID: UUID
+    let url: URL
+    let sourceID: String
+    let durationHint: TimeInterval?
+
+    init(
+        requestID: UUID,
+        url: URL,
+        sourceID: String,
+        durationHint: TimeInterval? = nil
+    ) {
+        self.requestID = requestID
+        self.url = url
+        self.sourceID = sourceID
+        self.durationHint = durationHint
+    }
+}
+
+struct WaveformSpeechRegionAssetLoadRequest: @unchecked Sendable {
+    let requestID: UUID
+    let asset: AVAsset
+    let sourceID: String
+    let cacheKey: String?
+    let durationHint: TimeInterval?
+
+    init(
+        requestID: UUID,
+        asset: AVAsset,
+        sourceID: String,
+        cacheKey: String? = nil,
+        durationHint: TimeInterval? = nil
+    ) {
+        self.requestID = requestID
+        self.asset = asset
+        self.sourceID = sourceID
+        self.cacheKey = cacheKey
+        self.durationHint = durationHint
+    }
+}
+
+struct WaveformSpeechRegionLoadResult: Equatable, Sendable {
+    let requestID: UUID
+    let extraction: AudioSpeechRegionExtractionResult
+    let elapsedMilliseconds: Int
+    let isCancelled: Bool
+}
+
+enum WaveformSpeechRegionAsyncLoader {
+    nonisolated private static let cacheSchema = "taption.waveform.speech_region_cache.v1"
+    nonisolated private static let detectorLabel = "WebRTC VAD (BSD)"
+    nonisolated private static let detectorSource = "webrtc_vad_bsd"
+    nonisolated private static let detectorMode = 2
+    nonisolated private static let detectorFrameDurationMilliseconds = 20
+
+    nonisolated static func load(
+        request: WaveformSpeechRegionLoadRequest
+    ) -> Task<WaveformSpeechRegionLoadResult, Never> {
+        load(request: request, extractor: { url in
+            await AudioSpeechRegionExtractor.load(from: url)
+        })
+    }
+
+    nonisolated static func load(
+        request: WaveformSpeechRegionAssetLoadRequest
+    ) -> Task<WaveformSpeechRegionLoadResult, Never> {
+        Task.detached(priority: .utility) {
+            let start = Date()
+            if Task.isCancelled {
+                return cancelledResult(
+                    requestID: request.requestID,
+                    durationHint: request.durationHint,
+                    startedAt: start
+                )
+            }
+
+            if let cached = await cachedSpeechRegions(for: request) {
+                return WaveformSpeechRegionLoadResult(
+                    requestID: request.requestID,
+                    extraction: cached,
+                    elapsedMilliseconds: elapsedMilliseconds(since: start),
+                    isCancelled: false
+                )
+            }
+
+            let extraction = await AudioSpeechRegionExtractor.load(from: request.asset)
+            if Task.isCancelled {
+                return cancelledResult(
+                    requestID: request.requestID,
+                    durationHint: request.durationHint,
+                    startedAt: start
+                )
+            }
+
+            await storeCachedSpeechRegions(extraction, for: request)
+            return WaveformSpeechRegionLoadResult(
+                requestID: request.requestID,
+                extraction: extraction,
+                elapsedMilliseconds: elapsedMilliseconds(since: start),
+                isCancelled: false
+            )
+        }
+    }
+
+    nonisolated static func load(
+        request: WaveformSpeechRegionLoadRequest,
+        extractor: @escaping @Sendable (URL) async -> AudioSpeechRegionExtractionResult
+    ) -> Task<WaveformSpeechRegionLoadResult, Never> {
+        Task.detached(priority: .utility) {
+            let start = Date()
+            if Task.isCancelled {
+                return cancelledResult(
+                    requestID: request.requestID,
+                    durationHint: request.durationHint,
+                    startedAt: start
+                )
+            }
+
+            if let cached = await cachedSpeechRegions(for: request) {
+                return WaveformSpeechRegionLoadResult(
+                    requestID: request.requestID,
+                    extraction: cached,
+                    elapsedMilliseconds: elapsedMilliseconds(since: start),
+                    isCancelled: false
+                )
+            }
+
+            let extraction = await extractor(request.url)
+            if Task.isCancelled {
+                return cancelledResult(
+                    requestID: request.requestID,
+                    durationHint: request.durationHint,
+                    startedAt: start
+                )
+            }
+
+            await storeCachedSpeechRegions(extraction, for: request)
+            return WaveformSpeechRegionLoadResult(
+                requestID: request.requestID,
+                extraction: extraction,
+                elapsedMilliseconds: elapsedMilliseconds(since: start),
+                isCancelled: false
+            )
+        }
+    }
+
+    private nonisolated static func cancelledResult(
+        requestID: UUID,
+        durationHint: TimeInterval?,
+        startedAt: Date
+    ) -> WaveformSpeechRegionLoadResult {
+        WaveformSpeechRegionLoadResult(
+            requestID: requestID,
+            extraction: AudioSpeechRegionExtractionResult(
+                speechRanges: [],
+                duration: durationHint ?? 0,
+                detectorLabel: detectorLabel,
+                detectorSource: detectorSource
+            ),
+            elapsedMilliseconds: elapsedMilliseconds(since: startedAt),
+            isCancelled: true
+        )
+    }
+
+    private nonisolated static func cachedSpeechRegions(
+        for request: WaveformSpeechRegionLoadRequest
+    ) async -> AudioSpeechRegionExtractionResult? {
+        guard let cacheKey = cacheKey(for: request.url, durationHint: request.durationHint) else {
+            return nil
+        }
+        return await WaveformAsyncSpeechRegionMemoizer.shared.result(for: cacheKey)
+    }
+
+    private nonisolated static func cachedSpeechRegions(
+        for request: WaveformSpeechRegionAssetLoadRequest
+    ) async -> AudioSpeechRegionExtractionResult? {
+        guard let cacheKey = resolvedCacheKey(for: request) else {
+            return nil
+        }
+        return await WaveformAsyncSpeechRegionMemoizer.shared.result(for: cacheKey)
+    }
+
+    private nonisolated static func storeCachedSpeechRegions(
+        _ extraction: AudioSpeechRegionExtractionResult,
+        for request: WaveformSpeechRegionLoadRequest
+    ) async {
+        guard let cacheKey = cacheKey(for: request.url, durationHint: request.durationHint) else {
+            return
+        }
+        await WaveformAsyncSpeechRegionMemoizer.shared.store(extraction, for: cacheKey)
+    }
+
+    private nonisolated static func storeCachedSpeechRegions(
+        _ extraction: AudioSpeechRegionExtractionResult,
+        for request: WaveformSpeechRegionAssetLoadRequest
+    ) async {
+        guard let cacheKey = resolvedCacheKey(for: request) else {
+            return
+        }
+        await WaveformAsyncSpeechRegionMemoizer.shared.store(extraction, for: cacheKey)
+    }
+
+    private nonisolated static func resolvedCacheKey(
+        for request: WaveformSpeechRegionAssetLoadRequest
+    ) -> String? {
+        guard let base = request.cacheKey, !base.isEmpty else {
+            return nil
+        }
+        return memoizedCacheKey(base: base, durationHint: request.durationHint)
+    }
+
+    private nonisolated static func cacheKey(
+        for url: URL,
+        durationHint: TimeInterval?
+    ) -> String? {
+        let fileURL = url.standardizedFileURL
+        guard fileURL.isFileURL else {
+            return nil
+        }
+        let resourceValues = try? fileURL.resourceValues(forKeys: [.fileSizeKey, .contentModificationDateKey])
+        let fileSize = resourceValues?.fileSize ?? 0
+        let modifiedAt = Int((resourceValues?.contentModificationDate?.timeIntervalSince1970 ?? 0).rounded())
+        let base = [
+            "file",
+            fileURL.path,
+            String(fileSize),
+            String(modifiedAt)
+        ].joined(separator: "|")
+        return memoizedCacheKey(base: base, durationHint: durationHint)
+    }
+
+    private nonisolated static func memoizedCacheKey(
+        base: String,
+        durationHint: TimeInterval?
+    ) -> String {
+        let duration = Int(((durationHint ?? 0) * 1000).rounded())
+        return [
+            cacheSchema,
+            base,
+            detectorSource,
+            detectorLabel,
+            String(detectorMode),
+            String(detectorFrameDurationMilliseconds),
+            String(duration)
+        ].joined(separator: "|")
+    }
+
+    private nonisolated static func elapsedMilliseconds(since start: Date) -> Int {
+        max(0, Int(Date().timeIntervalSince(start) * 1000))
+    }
+}

@@ -75,6 +75,7 @@ struct EditorCanvasView: View {
     let videoState: VideoPresentationState
     let waveformCache: WaveformLowResolutionCache
     let waveformLoadState: WaveformLoadState
+    let waveformSpeechRanges: [WaveformSpeechRange]
     let subtitleStyleSettings: SubtitleStyleSettings
     let isPremiumActive: Bool
     let featureAccessSnapshot: FeatureAccessSnapshot
@@ -1178,6 +1179,7 @@ struct EditorCanvasView: View {
             WaveformPanelView(
                 cache: waveformCache,
                 loadState: waveformLoadState,
+                speechRanges: waveformSpeechRanges,
                 videoState: videoState,
                 timelineTotalFrames: timelineTotalFrames,
                 timelineDuration: timelineDuration,

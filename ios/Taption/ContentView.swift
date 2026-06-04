@@ -565,6 +565,7 @@ struct ContentView: View {
             videoState: model.canvasVideoState,
             waveformCache: model.waveformCache,
             waveformLoadState: model.waveformLoadState,
+            waveformSpeechRanges: model.waveformSpeechRanges,
             subtitleStyleSettings: model.subtitleStyleSettings,
             isPremiumActive: model.monetizationState.removesAds,
             featureAccessSnapshot: model.featureAccessSnapshot,

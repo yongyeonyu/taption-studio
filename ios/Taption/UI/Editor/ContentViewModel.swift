@@ -121,6 +121,8 @@ final class ContentViewModel: ObservableObject {
     @Published var waveformPeaks: [Float]
     @Published var waveformCache: WaveformLowResolutionCache
     @Published private(set) var waveformLoadState: WaveformLoadState
+    @Published private(set) var waveformSpeechRanges: [WaveformSpeechRange]
+    @Published private(set) var waveformSpeechRegionLoadState: WaveformSpeechRegionLoadState
     @Published var selectedSubtitleID: UUID?
     @Published private(set) var unsavedSubtitleChanges: SubtitleUnsavedChangeSet
     @Published private(set) var canUndoSubtitleEdit = false
@@ -214,6 +216,8 @@ final class ContentViewModel: ObservableObject {
     private var lastPlaybackActiveSubtitleID: UUID?
     private let playbackController = VideoPlaybackUXController()
     private let waveformLoader: @MainActor @Sendable (WaveformAsyncLoadRequest) -> Task<WaveformAsyncLoadResult, Never>
+    private let speechRegionLoader: @MainActor @Sendable (WaveformSpeechRegionLoadRequest) -> Task<WaveformSpeechRegionLoadResult, Never>
+    private let speechRegionAssetLoader: @MainActor @Sendable (WaveformSpeechRegionAssetLoadRequest) -> Task<WaveformSpeechRegionLoadResult, Never>
     private let playbackResourceSampler: @MainActor @Sendable () -> PlaybackResourceSample
     private let removeAdsProductLoader: @Sendable () -> Task<RemoveAdsStoreKitProductLoadResult, Never>
     private let removeAdsEntitlementPurchaser: @Sendable () -> Task<RemoveAdsStoreKitResult, Never>
@@ -239,6 +243,9 @@ final class ContentViewModel: ObservableObject {
     private var baseMonetizationState: MonetizationState
     private var waveformLoadTask: Task<WaveformAsyncLoadResult, Never>?
     private var deferredWaveformStartTask: Task<Void, Never>?
+    private var waveformSpeechRegionRequestID = UUID()
+    private var waveformSpeechRegionLoadTask: Task<WaveformSpeechRegionLoadResult, Never>?
+    private var deferredWaveformSpeechRegionStartTask: Task<Void, Never>?
     private var metadataLoadTask: Task<Void, Never>?
     private var launchInterstitialTask: Task<Void, Never>?
     private var playbackPerformanceMonitor = PlaybackPerformanceMonitor()
@@ -284,6 +291,8 @@ final class ContentViewModel: ObservableObject {
         subtitleStyleSettings: SubtitleStyleSettings = .desktopDefault,
         editorInterfaceSettings: EditorInterfaceSettings? = nil,
         waveformLoader: @escaping @MainActor @Sendable (WaveformAsyncLoadRequest) -> Task<WaveformAsyncLoadResult, Never> = WaveformAsyncLoader.load,
+        speechRegionLoader: @escaping @MainActor @Sendable (WaveformSpeechRegionLoadRequest) -> Task<WaveformSpeechRegionLoadResult, Never> = WaveformSpeechRegionAsyncLoader.load,
+        speechRegionAssetLoader: @escaping @MainActor @Sendable (WaveformSpeechRegionAssetLoadRequest) -> Task<WaveformSpeechRegionLoadResult, Never> = WaveformSpeechRegionAsyncLoader.load,
         playbackResourceSampler: @escaping @MainActor @Sendable () -> PlaybackResourceSample = PlaybackResourceSampler.sample,
         appEnvironment: AppEnvironment = .current,
         productManager: ProductManager? = nil,
@@ -394,6 +403,8 @@ final class ContentViewModel: ObservableObject {
                 cacheLevelCount: initialWaveformCache.levels.count
             )
             : .idle
+        self.waveformSpeechRanges = []
+        self.waveformSpeechRegionLoadState = .idle
         self.projectReferenceTracks = []
         self.loadedAISSProjectURL = nil
         self.projectEditableFinalTrackURL = nil
@@ -407,6 +418,8 @@ final class ContentViewModel: ObservableObject {
         let forcedRecentProjects = Self.forcedRecentProjectsFromEnvironment()
         self.recentProjects = forcedRecentProjects.isEmpty ? resolvedRecentProjectStore.load() : forcedRecentProjects
         self.waveformLoader = waveformLoader
+        self.speechRegionLoader = speechRegionLoader
+        self.speechRegionAssetLoader = speechRegionAssetLoader
         self.playbackResourceSampler = playbackResourceSampler
         self.removeAdsProductLoader = removeAdsProductLoader
         self.removeAdsEntitlementPurchaser = removeAdsEntitlementPurchaser
@@ -437,6 +450,8 @@ final class ContentViewModel: ObservableObject {
     deinit {
         subtitleAutosaveTask?.cancel()
         premiumProductLoadTask?.cancel()
+        waveformSpeechRegionLoadTask?.cancel()
+        deferredWaveformSpeechRegionStartTask?.cancel()
     }
 
     private func invalidateTimelineCache() {
@@ -1658,9 +1673,13 @@ final class ContentViewModel: ObservableObject {
         cancelWaveformLoad(resetState: false)
         let waveformID = UUID()
         waveformRequestID = waveformID
+        let speechRegionID = UUID()
+        waveformSpeechRegionRequestID = speechRegionID
         waveformPeaks = []
         waveformCache = .empty
         waveformLoadState = .loading(requestID: waveformID)
+        waveformSpeechRanges = []
+        waveformSpeechRegionLoadState = .loading(requestID: speechRegionID)
         let asset = Self.previewAsset(for: url)
         
         let isTesting = ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil
@@ -1735,6 +1754,7 @@ final class ContentViewModel: ObservableObject {
         statusMessage = AppUIStrings.videoLoadedMessage(url.lastPathComponent)
         startMetadataLoad(from: asset, requestID: requestID, sourceName: url.lastPathComponent)
         scheduleWaveformLoad(from: url, requestID: waveformID)
+        scheduleWaveformSpeechRegionLoad(from: url, requestID: speechRegionID)
     }
 
     func loadPhotoLibraryVideo(_ video: PhotoLibraryVideoPlaybackAsset) {
@@ -1750,9 +1770,13 @@ final class ContentViewModel: ObservableObject {
         cancelWaveformLoad(resetState: false)
         let waveformID = UUID()
         waveformRequestID = waveformID
+        let speechRegionID = UUID()
+        waveformSpeechRegionRequestID = speechRegionID
         waveformPeaks = []
         waveformCache = .empty
         waveformLoadState = .loading(requestID: waveformID)
+        waveformSpeechRanges = []
+        waveformSpeechRegionLoadState = .loading(requestID: speechRegionID)
         
         let isTesting = ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil
         if isTesting {
@@ -1832,6 +1856,12 @@ final class ContentViewModel: ObservableObject {
             sourceID: video.displayName,
             cacheKey: "photo-library:\(video.localIdentifier)",
             requestID: waveformID
+        )
+        scheduleWaveformSpeechRegionLoad(
+            from: video.asset,
+            sourceID: video.displayName,
+            cacheKey: "photo-library:\(video.localIdentifier)",
+            requestID: speechRegionID
         )
     }
 
@@ -5536,11 +5566,13 @@ final class ContentViewModel: ObservableObject {
         projectEditableFinalTrackURL = nil
         selectedSubtitleID = nil
         waveformPeaks = []
+        waveformSpeechRanges = []
         waveformCache = .empty
         videoState = .empty
         lastPlaybackActiveSubtitleID = nil
         metadataRequestID = UUID()
         waveformRequestID = UUID()
+        waveformSpeechRegionRequestID = UUID()
         isImportPickerPresented = false
         clearCompanionFolderImportState(resetImportPickerMode: true)
         isSRTExportPresented = false
@@ -8026,13 +8058,118 @@ final class ContentViewModel: ObservableObject {
         }
     }
 
+    private func startWaveformSpeechRegionLoad(from url: URL, requestID: UUID) {
+        deferredWaveformSpeechRegionStartTask?.cancel()
+        let request = WaveformSpeechRegionLoadRequest(
+            requestID: requestID,
+            url: url,
+            sourceID: url.lastPathComponent,
+            durationHint: videoState.duration > 0 ? videoState.duration : nil
+        )
+        logAutomation(
+            "waveform_speech_region_load_started",
+            fields: [
+                "filename": .string(AutomationLogger.pathTail(url)),
+                "status": .string("loading"),
+                "async": .bool(true)
+            ]
+        )
+        let task = speechRegionLoader(request)
+        waveformSpeechRegionLoadTask = task
+        Task { [weak self] in
+            let result = await task.value
+            await MainActor.run { [weak self] in
+                self?.applyWaveformSpeechRegionLoadResult(result, filename: AutomationLogger.pathTail(url))
+            }
+        }
+    }
+
+    private func startWaveformSpeechRegionLoad(
+        from asset: AVAsset,
+        sourceID: String,
+        cacheKey: String? = nil,
+        requestID: UUID
+    ) {
+        deferredWaveformSpeechRegionStartTask?.cancel()
+        let request = WaveformSpeechRegionAssetLoadRequest(
+            requestID: requestID,
+            asset: asset,
+            sourceID: sourceID,
+            cacheKey: cacheKey,
+            durationHint: videoState.duration > 0 ? videoState.duration : nil
+        )
+        logAutomation(
+            "waveform_speech_region_load_started",
+            fields: [
+                "filename": .string(sourceID),
+                "source": .string("photo_library"),
+                "status": .string("loading"),
+                "async": .bool(true)
+            ]
+        )
+        let task = speechRegionAssetLoader(request)
+        waveformSpeechRegionLoadTask = task
+        Task { [weak self] in
+            let result = await task.value
+            await MainActor.run { [weak self] in
+                self?.applyWaveformSpeechRegionLoadResult(result, filename: sourceID)
+            }
+        }
+    }
+
+    private func applyWaveformSpeechRegionLoadResult(_ result: WaveformSpeechRegionLoadResult, filename: String) {
+        guard waveformSpeechRegionRequestID == result.requestID else {
+            return
+        }
+        waveformSpeechRegionLoadTask = nil
+        if result.isCancelled {
+            waveformSpeechRegionLoadState = .cancelled(requestID: result.requestID)
+            logAutomation(
+                "waveform_speech_region_load_cancelled",
+                fields: [
+                    "filename": .string(filename),
+                    "elapsed_ms": .int(result.elapsedMilliseconds),
+                    "status": .string("cancelled")
+                ]
+            )
+            return
+        }
+
+        waveformSpeechRanges = result.extraction.speechRanges
+        waveformSpeechRegionLoadState = waveformSpeechRanges.isEmpty
+            ? .empty(requestID: result.requestID, detectorLabel: result.extraction.detectorLabel)
+            : .loaded(
+                requestID: result.requestID,
+                rangeCount: waveformSpeechRanges.count,
+                detectorLabel: result.extraction.detectorLabel
+            )
+        logAutomation(
+            "waveform_speech_region_loaded",
+            fields: [
+                "filename": .string(filename),
+                "range_count": .int(waveformSpeechRanges.count),
+                "duration": .double(result.extraction.duration),
+                "elapsed_ms": .int(result.elapsedMilliseconds),
+                "detector_label": .string(result.extraction.detectorLabel),
+                "detector_source": .string(result.extraction.detectorSource),
+                "state": .string(waveformSpeechRegionLoadState.accessibilityValue),
+                "status": .string(waveformSpeechRanges.isEmpty ? "empty" : "ok")
+            ]
+        )
+    }
+
     private func cancelWaveformLoad(resetState: Bool) {
         deferredWaveformStartTask?.cancel()
         deferredWaveformStartTask = nil
         waveformLoadTask?.cancel()
         waveformLoadTask = nil
+        deferredWaveformSpeechRegionStartTask?.cancel()
+        deferredWaveformSpeechRegionStartTask = nil
+        waveformSpeechRegionLoadTask?.cancel()
+        waveformSpeechRegionLoadTask = nil
         if resetState {
             waveformLoadState = .idle
+            waveformSpeechRegionLoadState = .idle
         }
     }
 
@@ -8070,6 +8207,27 @@ final class ContentViewModel: ObservableObject {
         }
     }
 
+    private func scheduleWaveformSpeechRegionLoad(
+        from asset: AVAsset,
+        sourceID: String,
+        cacheKey: String? = nil,
+        requestID: UUID
+    ) {
+        deferredWaveformSpeechRegionStartTask?.cancel()
+        let delay = VideoPreviewPerformancePolicy.deferredWaveformLoadDelayNanoseconds
+        if delay == 0 {
+            startWaveformSpeechRegionLoad(from: asset, sourceID: sourceID, cacheKey: cacheKey, requestID: requestID)
+            return
+        }
+        deferredWaveformSpeechRegionStartTask = Task { [weak self] in
+            try? await Task.sleep(nanoseconds: delay)
+            await MainActor.run {
+                guard let self, self.waveformSpeechRegionRequestID == requestID else { return }
+                self.startWaveformSpeechRegionLoad(from: asset, sourceID: sourceID, cacheKey: cacheKey, requestID: requestID)
+            }
+        }
+    }
+
     private func scheduleWaveformLoad(from url: URL, requestID: UUID) {
         deferredWaveformStartTask?.cancel()
         let delay = VideoPreviewPerformancePolicy.deferredWaveformLoadDelayNanoseconds
@@ -8082,6 +8240,22 @@ final class ContentViewModel: ObservableObject {
             await MainActor.run {
                 guard let self, self.waveformRequestID == requestID else { return }
                 self.startWaveformLoad(from: url, requestID: requestID)
+            }
+        }
+    }
+
+    private func scheduleWaveformSpeechRegionLoad(from url: URL, requestID: UUID) {
+        deferredWaveformSpeechRegionStartTask?.cancel()
+        let delay = VideoPreviewPerformancePolicy.deferredWaveformLoadDelayNanoseconds
+        if delay == 0 {
+            startWaveformSpeechRegionLoad(from: url, requestID: requestID)
+            return
+        }
+        deferredWaveformSpeechRegionStartTask = Task { [weak self] in
+            try? await Task.sleep(nanoseconds: delay)
+            await MainActor.run {
+                guard let self, self.waveformSpeechRegionRequestID == requestID else { return }
+                self.startWaveformSpeechRegionLoad(from: url, requestID: requestID)
             }
         }
     }

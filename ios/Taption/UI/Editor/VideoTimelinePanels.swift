@@ -702,6 +702,7 @@ private struct FrameJumpActionButtonStyle: ButtonStyle {
 struct WaveformPanelView: View {
     let cache: WaveformLowResolutionCache
     let loadState: WaveformLoadState
+    let speechRanges: [WaveformSpeechRange]
     let videoState: VideoPresentationState
     let timelineTotalFrames: Int
     let timelineDuration: TimeInterval
@@ -786,6 +787,7 @@ struct WaveformPanelView: View {
                                 } else {
                                     DetailedWaveformView(
                                         cache: cache,
+                                        speechRanges: speechRanges,
                                         visibleRange: layout.visibleTimeRange(duration: timelineDuration),
                                         waveformDuration: timelineDuration
                                     )
@@ -5693,6 +5695,7 @@ private struct DetailedWaveformView: View {
     private static let bottomInset: CGFloat = 10
 
     let cache: WaveformLowResolutionCache
+    let speechRanges: [WaveformSpeechRange]
     let visibleRange: ClosedRange<TimeInterval>
     let waveformDuration: TimeInterval
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
@@ -5723,7 +5726,8 @@ private struct DetailedWaveformView: View {
                 width: max(1, Int((waveformRect.width * CGFloat(editorInterfaceSettings.waveformColumnWidthMultiplier)).rounded(.up))),
                 visibleStart: layout.sampleStart,
                 visibleEnd: layout.sampleEnd,
-                maxHeight: 14
+                maxHeight: 14,
+                speechRanges: speechRanges
             )
             drawWaveformColumns(columns, in: waveformRect, context: context)
         }

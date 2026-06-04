@@ -225,6 +225,37 @@
       - `AudioSpeechRegionExtractorTests`
       - `AudioWaveformExtractorTests`
       - generic iOS build
+  - 2026-06-05 second code slice completed:
+    - new owner:
+      - `Taption/Core/Media/WaveformSpeechRegionAsyncLoader.swift`
+    - lifecycle owner updates:
+      - `Taption/UI/Editor/ContentViewModel.swift`
+    - scope:
+      - speech-region async memoization cache separated from waveform peak cache
+      - file / photo-library media speech-region request, cancellation, stale-request guard, and reset lifecycle
+      - no UI/UX redesign yet
+    - focused proof target:
+      - `WaveformSpeechRegionAsyncLoaderTests`
+      - `WaveformAsyncLoaderTests`
+      - `AudioSpeechRegionExtractorTests`
+      - generic iOS build
+  - 2026-06-05 third code slice completed:
+    - owner updates:
+      - `Taption/UI/Editor/VideoTimelinePanels.swift`
+      - `Taption/UI/Editor/EditorCanvasView.swift`
+      - `Taption/ContentView.swift`
+    - scope:
+      - waveform lane consumes `waveformSpeechRanges`
+      - existing desktop-style speech-region highlight path is now active for loaded media
+      - no new toggle surface and no visual-language redesign
+    - focused proof target:
+      - `WaveformLowResolutionCacheTests`
+      - `WaveformSpeechRegionAsyncLoaderTests`
+      - `WaveformAsyncLoaderTests`
+      - `AudioSpeechRegionExtractorTests`
+      - generic iOS build
+    - next code slice:
+      - optional editor toggle / rollout guard only if release review says the default-on overlay needs a user-facing switch
   - 미래 할 일:
     - editor toggle for speech overlay visibility
     - VAD-assisted silence/speech boundary draft tools

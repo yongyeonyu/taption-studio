@@ -164,6 +164,22 @@
   4. wire `ContentViewModel` lifecycle without changing visible UI yet
   5. only after cache/lifecycle proof, let waveform rendering consume the ranges
 
+## Current Progress
+- completed:
+  - `AudioSpeechRegionExtractor`
+  - `WaveformSpeechRegionAsyncLoader`
+  - `ContentViewModel` request / cancel / stale-request guard / reset lifecycle for media-file speech ranges
+  - waveform-lane rendering consumption through `VideoTimelinePanels` and `EditorCanvasView`
+- validated with:
+  - `AudioSpeechRegionExtractorTests`
+  - `WaveformAsyncLoaderTests`
+  - `WaveformSpeechRegionAsyncLoaderTests`
+  - `WaveformLowResolutionCacheTests`
+  - generic iOS build
+- still intentionally deferred:
+  - editor toggle surface
+  - any visual-language change beyond the already agreed desktop-style overlay direction
+
 ## Jammini Queue
 - send as one batched support list:
   - 한결:
