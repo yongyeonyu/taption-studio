@@ -205,6 +205,10 @@
         - `ImportedFileBatch`가 `isProjectOnlyImport`와 `isUnsupportedImport`를 직접 제공하도록 해서, project-only/unsupported 판정 truth도 guard helper 바깥 batch owner에서 재사용 가능하게 정리했다.
         - 목적은 import batch 상태 판단을 더 batch-centric하게 모으고, 이후 import/session cleanup에서 selection-state branch를 같은 owner 위에서 이어서 다룰 수 있게 만드는 것이다.
         - focused proof는 simulator `build-for-testing`과 generic iOS build까지로 제한한다.
+      - 2026-06-05 import batch summary-owner slice completed:
+        - `applyImportedFileBatch(...)`가 summary helper 함수를 따로 거치지 않고, `ImportedFileBatchSummary(importBatch:pendingCompanionSubtitleFilename:)`가 직접 status/count summary 조합을 맡도록 정리했다.
+        - 목적은 import batch의 `execution -> summary assembly -> reporting` 경계에서 summary 생성 책임을 summary owner 쪽으로 올려, 이후 import/session cleanup에서 batch result owner를 더 자연스럽게 재사용할 수 있게 만드는 것이다.
+        - focused proof는 simulator `build-for-testing`과 generic iOS build까지로 제한한다.
     - `VideoTimelinePanels.swift`
       - 이유: playhead, boundary, trackpad, chrome policy가 같은 file에 겹쳐 release-risk bug의 재현 범위가 넓다.
       - 범위: playhead/boundary/trackpad tuning owner 경계 문서화와 split candidate 기록부터 시작

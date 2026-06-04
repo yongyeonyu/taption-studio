@@ -108,6 +108,7 @@ Before finishing a meaningful session:
   - `applyImportedFileBatch(...)`의 summary/status 조합은 now `importedFileBatchSummary(for:pendingCompanionSubtitleFilename:)`가 `ImportedFileBatch` 자체를 받아 수행하므로, execution 이후 count plumbing이 줄고 batch context owner가 더 자연스럽게 이어진다
   - `ImportedFileBatch` now also owns `videoCount / srtCount / textCount / projectCount / pairCount / hasMediaOrTextImports`, so guard and summary helpers no longer re-derive the same array count/emptiness truth outside the batch owner
   - `ImportedFileBatch` now also owns `isProjectOnlyImport` and `isUnsupportedImport`, so selection-state branch truth for project-only and unsupported imports no longer lives only inside the guard helper
+  - `ImportedFileBatchSummary` now assembles its own `statusMessage` and count summary from `ImportedFileBatch`, so execution -> summary assembly no longer depends on a separate summary helper function outside the summary owner
   - `TimelineTrackpadControlColumnPolicy` in `ios/Taption/UI/Editor/VideoTimelinePanels.swift`
   - `TimelineTrackpadVoiceSurfacePolicy` in `ios/Taption/UI/Editor/VideoTimelinePanels.swift`
   - `TimelineTrackpadVoiceSurfaceState.resolve(...)` in `ios/Taption/UI/Editor/VideoTimelinePanels.swift`
