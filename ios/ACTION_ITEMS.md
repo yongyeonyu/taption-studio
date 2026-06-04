@@ -90,6 +90,10 @@
         - second refactor slice는 `pendingCompanionFolderImport + companionAccessPickerRequestID`를 `CompanionImportSession` helper state로 올려 import/session 경계를 읽기 쉽게 만드는 방향으로 시작한다.
         - published surface는 유지하고, session helper는 `pending import`, `request id`, `initial directory`만 담당하게 제한한다.
         - 검증 기준은 companion prompt reset / exit reset / folder retry 관련 `ContentViewModelTests` owner 범위와 generic build다.
+      - 2026-06-05 follow-up slice completed:
+        - `waveformSpeechRegionRequestID + waveformSpeechRegionLoadTask + deferredWaveformSpeechRegionStartTask`를 `WaveformSpeechRegionLoadSession` helper state로 묶었다.
+        - 목적은 VAD speech-region request / cancellation / deferred-start ownership을 한 곳에 모아 stale-state와 reset 경계를 더 읽기 쉽게 만드는 것이다.
+        - focused proof는 `ContentViewModelTests`의 async waveform/speech-region state 경로, generic iOS build, simulator `build-for-testing`까지로 제한한다.
     - `VideoTimelinePanels.swift`
       - 이유: playhead, boundary, trackpad, chrome policy가 같은 file에 겹쳐 release-risk bug의 재현 범위가 넓다.
       - 범위: playhead/boundary/trackpad tuning owner 경계 문서화와 split candidate 기록부터 시작
@@ -97,6 +101,10 @@
         - `수정 채택`
         - third refactor slice는 boundary arrow inset / stacking 계산을 `SubtitleBoundaryArrowLayoutPolicy`로 분리해 layout tuning을 pure policy로 고정하는 방향으로 시작한다.
         - 목적은 boundary handle rendering 동작을 바꾸지 않고, width 기반 layout 결정을 테스트 가능한 owner로 모으는 것이다.
+      - 2026-06-05 follow-up slice completed:
+        - visible block chrome 계산을 `SegmentTimelineBlockChromeLayoutPolicy`로 모아 `width / visual frame / arrow layout` 결정을 pure policy로 분리했다.
+        - 목적은 `VideoTimelinePanels` 본문에서 inline geometry 조합을 줄이고, 다음 boundary/trackpad split에서 block chrome owner를 더 명확히 하는 것이다.
+        - focused proof는 `SubtitleBoundaryArrowLayoutPolicyTests`와 simulator `build-for-testing`까지로 제한한다.
   - release-safe later:
     - `SubtitleStylePanelView.swift`
       - style panel sections와 beta-only speaker/avatar surface 분리 후보 기록

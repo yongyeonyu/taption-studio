@@ -3216,7 +3216,7 @@ struct ContentViewModelTests {
         let model = ContentViewModel(previewMode: false, waveformLoader: { request in
             Task.detached(priority: .utility) {
                 try? await Task.sleep(nanoseconds: 10_000_000)
-                return await WaveformAsyncLoader.makeResult(
+                return WaveformAsyncLoader.makeResult(
                     for: request,
                     waveform: WaveformPeakResult(waveform: [0, 1, 0.5], duration: 3),
                     elapsedMilliseconds: 10
@@ -3303,7 +3303,7 @@ struct ContentViewModelTests {
     @Test func emptyWaveformResultEnablesFallbackTimelineAndKeepsScrubAvailable() async {
         let model = ContentViewModel(previewMode: false, waveformLoader: { request in
             Task.detached(priority: .utility) {
-                await WaveformAsyncLoader.makeResult(
+                WaveformAsyncLoader.makeResult(
                     for: request,
                     waveform: WaveformPeakResult(waveform: [], duration: 12),
                     elapsedMilliseconds: 2

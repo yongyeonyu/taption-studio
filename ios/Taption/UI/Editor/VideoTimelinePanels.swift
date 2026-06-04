@@ -1968,31 +1968,29 @@ private struct SubtitleFrameTrackView: View {
             let visibleBlockLayouts = visibleBlocks.map { block in
                 let startX = layout.xPosition(frame: block.startFrame, totalFrames: totalFrames)
                 let endX = layout.xPosition(frame: block.endFrame, totalFrames: totalFrames)
-                let width = max(2, endX - startX)
-                let horizontalInset = segmentVisualInset(width: width, diamondSize: diamondSize)
-                let visualX = startX + horizontalInset
-                let visualWidth = max(2, width - horizontalInset * 2)
                 let showsStartDiamond = attachedDiamondHandleKeys.contains(
                     SubtitleBoundaryHandleKey(segmentID: block.segment.id, edge: .start)
                 )
                 let showsEndDiamond = attachedDiamondHandleKeys.contains(
                     SubtitleBoundaryHandleKey(segmentID: block.segment.id, edge: .end)
                 )
-                let arrowLayout = SubtitleBoundaryArrowLayoutPolicy.resolve(
-                    width: width,
-                    arrowWidth: arrowSize.width
+                let chromeLayout = SegmentTimelineBlockChromeLayoutPolicy.resolve(
+                    startX: startX,
+                    endX: endX,
+                    arrowWidth: arrowSize.width,
+                    diamondSize: diamondSize
                 )
                 return VisibleBlockLayout(
                     id: block.id,
                     block: block,
                     startX: startX,
                     endX: endX,
-                    width: width,
-                    visualX: visualX,
-                    visualWidth: visualWidth,
-                    arrowInset: arrowLayout.inset,
-                    arrowStackOffset: arrowLayout.stackOffset,
-                    arrowStackShift: arrowLayout.stackShift,
+                    width: chromeLayout.width,
+                    visualX: chromeLayout.visualX,
+                    visualWidth: chromeLayout.visualWidth,
+                    arrowInset: chromeLayout.arrowInset,
+                    arrowStackOffset: chromeLayout.arrowStackOffset,
+                    arrowStackShift: chromeLayout.arrowStackShift,
                     showsStartDiamond: showsStartDiamond,
                     showsEndDiamond: showsEndDiamond
                 )
@@ -2566,10 +2564,6 @@ private struct SubtitleFrameTrackView: View {
             guard let block = blockByID[focusID], !block.segment.isGap else { return nil }
             return block.centerFrame
         }
-    }
-
-    private func segmentVisualInset(width: CGFloat, diamondSize: CGFloat) -> CGFloat {
-        0
     }
 
     private func overlappingIDsForBlocks(
@@ -5306,6 +5300,43 @@ struct SubtitleBoundaryArrowLayout: Equatable, Sendable {
     let inset: CGFloat
     let stackOffset: CGFloat
     let stackShift: CGFloat
+}
+
+struct SegmentTimelineBlockChromeLayout: Equatable {
+    let width: CGFloat
+    let visualX: CGFloat
+    let visualWidth: CGFloat
+    let arrowInset: CGFloat
+    let arrowStackOffset: CGFloat
+    let arrowStackShift: CGFloat
+}
+
+enum SegmentTimelineBlockChromeLayoutPolicy {
+    static func resolve(
+        startX: CGFloat,
+        endX: CGFloat,
+        arrowWidth: CGFloat,
+        diamondSize: CGFloat
+    ) -> SegmentTimelineBlockChromeLayout {
+        let width = max(2, endX - startX)
+        let horizontalInset = segmentVisualInset(width: width, diamondSize: diamondSize)
+        let arrowLayout = SubtitleBoundaryArrowLayoutPolicy.resolve(
+            width: width,
+            arrowWidth: arrowWidth
+        )
+        return SegmentTimelineBlockChromeLayout(
+            width: width,
+            visualX: startX + horizontalInset,
+            visualWidth: max(2, width - horizontalInset * 2),
+            arrowInset: arrowLayout.inset,
+            arrowStackOffset: arrowLayout.stackOffset,
+            arrowStackShift: arrowLayout.stackShift
+        )
+    }
+
+    private static func segmentVisualInset(width: CGFloat, diamondSize: CGFloat) -> CGFloat {
+        0
+    }
 }
 
 enum SubtitleBoundaryArrowLayoutPolicy {
