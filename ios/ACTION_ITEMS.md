@@ -122,7 +122,10 @@
         - `VoiceInputMenuContextResolver.resolveContext(...)`가 별도 조합하던 menu/presentation truth를 기존 `resolveState(...)`와 `resolvePresentationState(...)` 재사용으로 정리하고, overlap truth도 `menuState`에서 직접 읽게 맞췄다.
         - 목적은 같은 owner 안에서 중복 subtitle scan과 assembled-state construction 경로를 더 줄여 다음 voice-input cleanup이 `entry / reset / session routing`에만 집중되게 만드는 것이다.
         - focused proof는 `VoiceInputMenuStateTests` 15개와 simulator `build-for-testing`까지로 제한한다.
-        - focused proof는 기존 `VoiceInputMenuStateTests` 15개와 simulator `build-for-testing`까지로 제한한다.
+      - 2026-06-05 voice-input entry action slice completed:
+        - boundary button과 primary toolbar voice button의 `exit / premium prompt / direct start / no-target` 결정을 `VoiceInputEntryAction`과 `VoiceInputMenuContextResolver` helper로 옮겼다.
+        - 목적은 `EditorCanvasView` 본문에서 voice-entry branching을 더 줄이고, direct voice entry 규칙을 reset/session cleanup과 분리된 pure owner로 고정하는 것이다.
+        - focused proof는 `VoiceInputMenuStateTests` 17개와 simulator `build-for-testing`까지로 제한한다.
     - `ContentViewModel.swift`
       - 이유: import / save-export / waveform / ad gate / session state가 한 파일에 과도하게 응집되어 false-confidence regression 위험이 크다.
       - 범위: 바로 대규모 분해는 하지 않고 `import session`, `export/ad gate`, `waveform/VAD lifecycle`의 논리 경계를 문서와 helper type 수준으로 먼저 분리

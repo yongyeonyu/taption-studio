@@ -194,6 +194,88 @@ struct VoiceInputMenuStateTests {
         #expect(fallbackTarget == fallbackID)
     }
 
+    @Test func contextResolverBoundaryButtonActionExitsBeforePremiumThenStartsDirectInput() {
+        let targetID = UUID()
+
+        #expect(
+            VoiceInputMenuContextResolver.boundaryButtonAction(
+                isVoiceScriptModeActive: true,
+                hasActiveSpeechSession: false,
+                isPremiumActive: false,
+                directTargetSegmentID: nil
+            ) == .exitCurrentMode
+        )
+        #expect(
+            VoiceInputMenuContextResolver.boundaryButtonAction(
+                isVoiceScriptModeActive: false,
+                hasActiveSpeechSession: false,
+                isPremiumActive: false,
+                directTargetSegmentID: targetID
+            ) == .presentPremiumPrompt
+        )
+        #expect(
+            VoiceInputMenuContextResolver.boundaryButtonAction(
+                isVoiceScriptModeActive: false,
+                hasActiveSpeechSession: false,
+                isPremiumActive: true,
+                directTargetSegmentID: targetID
+            ) == .startDirectInput(targetSegmentID: targetID)
+        )
+        #expect(
+            VoiceInputMenuContextResolver.boundaryButtonAction(
+                isVoiceScriptModeActive: false,
+                hasActiveSpeechSession: false,
+                isPremiumActive: true,
+                directTargetSegmentID: nil
+            ) == .noTarget
+        )
+    }
+
+    @Test func contextResolverPrimaryToolbarButtonActionMatchesCurrentExitAndEntryRules() {
+        let targetID = UUID()
+
+        #expect(
+            VoiceInputMenuContextResolver.primaryToolbarButtonAction(
+                isPremiumActive: false,
+                isVoiceScriptModeActive: true,
+                hasActiveSpeechSession: true,
+                hasActiveLiveVADSession: true,
+                isVoiceInputPanelPresented: true,
+                directTargetSegmentID: targetID
+            ) == .presentPremiumPrompt
+        )
+        #expect(
+            VoiceInputMenuContextResolver.primaryToolbarButtonAction(
+                isPremiumActive: true,
+                isVoiceScriptModeActive: false,
+                hasActiveSpeechSession: false,
+                hasActiveLiveVADSession: true,
+                isVoiceInputPanelPresented: false,
+                directTargetSegmentID: targetID
+            ) == .exitCurrentMode
+        )
+        #expect(
+            VoiceInputMenuContextResolver.primaryToolbarButtonAction(
+                isPremiumActive: true,
+                isVoiceScriptModeActive: false,
+                hasActiveSpeechSession: false,
+                hasActiveLiveVADSession: false,
+                isVoiceInputPanelPresented: false,
+                directTargetSegmentID: targetID
+            ) == .startDirectInput(targetSegmentID: targetID)
+        )
+        #expect(
+            VoiceInputMenuContextResolver.primaryToolbarButtonAction(
+                isPremiumActive: true,
+                isVoiceScriptModeActive: false,
+                hasActiveSpeechSession: false,
+                hasActiveLiveVADSession: false,
+                isVoiceInputPanelPresented: false,
+                directTargetSegmentID: nil
+            ) == .noTarget
+        )
+    }
+
     @Test func contextResolverBoundaryPanelVisibilityTracksEitherPanelOrMarkedStart() {
         #expect(!VoiceInputMenuContextResolver.isBoundaryPanelVisible(
             isVoiceInputPanelPresented: false,

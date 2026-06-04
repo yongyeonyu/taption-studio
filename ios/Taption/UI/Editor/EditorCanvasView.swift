@@ -1330,18 +1330,23 @@ struct EditorCanvasView: View {
                     onOpenVideo()
                 },
                 onVoice: {
-                    guard isPremiumActive else {
+                    switch VoiceInputMenuContextResolver.primaryToolbarButtonAction(
+                        isPremiumActive: isPremiumActive,
+                        isVoiceScriptModeActive: voiceScriptState.isActive,
+                        hasActiveSpeechSession: voiceInputSpeechSessionState != nil,
+                        hasActiveLiveVADSession: voiceInputLiveVADSessionState != nil,
+                        isVoiceInputPanelPresented: isVoiceInputPanelPresented,
+                        directTargetSegmentID: directVoiceInputTargetSegmentID
+                    ) {
+                    case .presentPremiumPrompt:
                         presentPremiumFeaturePrompt(.speechRecognition)
-                        return
-                    }
-                    if voiceScriptState.isActive
-                        || voiceInputSpeechSessionState != nil
-                        || voiceInputLiveVADSessionState != nil
-                        || isVoiceInputPanelPresented {
+                    case .exitCurrentMode:
                         cancelVoiceInputPanels()
                         onStopVoiceScriptAuthoring()
-                    } else {
-                        beginDirectVoiceInputMode()
+                    case .startDirectInput(let targetSegmentID):
+                        beginDirectVoiceInputMode(targetSegmentID: targetSegmentID)
+                    case .noTarget:
+                        break
                     }
                 },
                 onSettings: {
@@ -1767,11 +1772,25 @@ struct EditorCanvasView: View {
     }
 
     private func requestVoiceInputBoundaryPanel() {
-        if voiceScriptState.isActive || voiceInputSpeechSessionState != nil {
+        switch VoiceInputMenuContextResolver.boundaryButtonAction(
+            isVoiceScriptModeActive: voiceScriptState.isActive,
+            hasActiveSpeechSession: voiceInputSpeechSessionState != nil,
+            isPremiumActive: isPremiumActive,
+            directTargetSegmentID: directVoiceInputTargetSegmentID
+        ) {
+        case .exitCurrentMode:
             // 삭제 금지: bottom voice button acts as a true toggle.
             // First tap enters voice/script mode, second tap exits that mode.
             cancelVoiceInputPanels()
             onStopVoiceScriptAuthoring()
+            return
+        case .presentPremiumPrompt:
+            presentPremiumFeaturePrompt(.speechRecognition)
+            return
+        case .startDirectInput(let targetSegmentID):
+            beginDirectVoiceInputMode(targetSegmentID: targetSegmentID)
+            return
+        case .noTarget:
             return
         }
         /*
@@ -1807,15 +1826,14 @@ struct EditorCanvasView: View {
             isVoiceInputPanelPresented.toggle()
         }
         */
-        beginDirectVoiceInputMode()
     }
 
     private func beginDirectVoiceInputMode() {
-        guard isPremiumActive else {
-            presentPremiumFeaturePrompt(.speechRecognition)
-            return
-        }
         guard let targetSegmentID = directVoiceInputTargetSegmentID else { return }
+        beginDirectVoiceInputMode(targetSegmentID: targetSegmentID)
+    }
+
+    private func beginDirectVoiceInputMode(targetSegmentID: UUID) {
         prepareDirectVoiceInputEntry()
         onSelectSubtitle(targetSegmentID)
         // 삭제 금지: direct voice entry must first activate script authoring mode.

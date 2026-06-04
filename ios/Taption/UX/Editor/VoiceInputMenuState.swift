@@ -201,6 +201,13 @@ struct VoiceInputMenuContext: Equatable, Sendable {
     let overlapsExistingSubtitle: Bool
 }
 
+enum VoiceInputEntryAction: Equatable, Sendable {
+    case exitCurrentMode
+    case presentPremiumPrompt
+    case startDirectInput(targetSegmentID: UUID)
+    case noTarget
+}
+
 struct VoiceInputMenuContextResolver {
     static func isVideoReady(
         isVideoLoaded: Bool,
@@ -292,6 +299,47 @@ struct VoiceInputMenuContextResolver {
             return activeSubtitleID
         }
         return subtitles.first(where: { !$0.isGap })?.id
+    }
+
+    static func boundaryButtonAction(
+        isVoiceScriptModeActive: Bool,
+        hasActiveSpeechSession: Bool,
+        isPremiumActive: Bool,
+        directTargetSegmentID: UUID?
+    ) -> VoiceInputEntryAction {
+        if isVoiceScriptModeActive || hasActiveSpeechSession {
+            return .exitCurrentMode
+        }
+        guard isPremiumActive else {
+            return .presentPremiumPrompt
+        }
+        guard let directTargetSegmentID else {
+            return .noTarget
+        }
+        return .startDirectInput(targetSegmentID: directTargetSegmentID)
+    }
+
+    static func primaryToolbarButtonAction(
+        isPremiumActive: Bool,
+        isVoiceScriptModeActive: Bool,
+        hasActiveSpeechSession: Bool,
+        hasActiveLiveVADSession: Bool,
+        isVoiceInputPanelPresented: Bool,
+        directTargetSegmentID: UUID?
+    ) -> VoiceInputEntryAction {
+        guard isPremiumActive else {
+            return .presentPremiumPrompt
+        }
+        if isVoiceScriptModeActive
+            || hasActiveSpeechSession
+            || hasActiveLiveVADSession
+            || isVoiceInputPanelPresented {
+            return .exitCurrentMode
+        }
+        guard let directTargetSegmentID else {
+            return .noTarget
+        }
+        return .startDirectInput(targetSegmentID: directTargetSegmentID)
     }
 
     static func isBoundaryPanelVisible(
