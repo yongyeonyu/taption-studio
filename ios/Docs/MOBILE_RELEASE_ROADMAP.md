@@ -91,6 +91,26 @@
   2. assemble iPad portrait as the first consuming surface
   3. reuse the same widget spec for iPhone portrait with tighter safe-area and keyboard rules
   4. prove focused regressions on import, playback, timeline drag, subtitle edit, bottom-menu reachability, and keyboard flow
+- provisional implementation split:
+  1. widget/frame contract draft
+     - owners: `EditorWidgetLayout`, `EditorCanvasView`
+     - purpose: lock editor/player/waveform/subtitle-track/bottom-menu minimum frame contracts before any portrait-specific assembly
+  2. surface assembly draft
+     - owners: `ContentView`, `SharedEditorViews`
+     - purpose: keep iPad portrait as first consuming surface while preserving iPhone portrait reuse path
+  3. bottom-menu safe-area split
+     - owners: `PadBottomMenuBarView`, `PhoneBottomMenuBarView`
+     - purpose: isolate portrait bottom-safe-area and keyboard overlap rules from current landscape layout
+  4. device/orientation gate draft
+     - owners: `TaptionOrientationPolicy`, `DeviceResourceManager`
+     - purpose: preserve release `iPad landscape only` while making post-release portrait routing explicit
+  5. gesture/regression proof map
+     - owners: `TimelineViewportCanvas`, `VideoTimelinePanels`
+     - purpose: identify portrait-specific hit-area and reachability risks before any implementation batch
+- decision gate before implementation:
+  - wait for Jammini seam/risk/IA review before any portrait code edit
+  - keep current default as `same core, different frame assembly`
+  - do not widen regression scope beyond import, playback, timeline drag, subtitle edit, bottom-menu reachability, and keyboard flow until the review comes back
 
 ## 2. 핵심 사용자 흐름
 1. Home에서 `Open File`을 누른다.

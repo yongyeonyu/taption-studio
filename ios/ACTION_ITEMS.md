@@ -589,6 +589,44 @@
       - 한결: shared portrait architecture seam
       - 서린: portrait regression risk / test focus
       - 유진: portrait IA / flow 차이와 공용화 가능한 entry 구조
+  - 2026-06-05 provisional implementation split:
+    1. `shared portrait widget spec draft`
+       - Dex owner:
+         - `Taption/UX/Editor/EditorWidgetLayout.swift`
+         - `Taption/UI/Editor/EditorCanvasView.swift`
+       - output:
+         - portrait-only 새 화면을 만들지 않고 `editor/player/waveform/subtitle-track/bottom-menu`의 minimum frame contract를 같은 owner에 기록
+    2. `surface assembly draft`
+       - Dex owner:
+         - `Taption/ContentView.swift`
+         - `Taption/UI/Editor/SharedEditorViews.swift`
+       - output:
+         - iPad portrait first assembly와 iPhone portrait reuse가 같은 widget contract를 소비하도록 surface wiring 차이만 정리
+    3. `bottom-menu and safe-area split`
+       - Dex owner:
+         - `Taption/UI/Editor/Pad/PadBottomMenuBarView.swift`
+         - `Taption/UI/Editor/Phone/PhoneBottomMenuBarView.swift`
+       - output:
+         - portrait에서 bottom-safe-area / keyboard overlap rule을 재정의하되 landscape 전용 branch는 늘리지 않음
+    4. `device/orientation gate draft`
+       - Dex owner:
+         - `Taption/Core/Utilities/TaptionOrientationPolicy.swift`
+         - `Taption/Core/Utilities/DeviceResourceManager.swift`
+       - output:
+         - release는 계속 `iPad landscape only`, post-release batch부터만 portrait route를 열 수 있는 gate split 유지
+    5. `gesture and regression proof map`
+       - Dex owner:
+         - `Taption/UI/Editor/TimelineViewportCanvas.swift`
+         - `Taption/UI/Editor/VideoTimelinePanels.swift`
+       - output:
+         - portrait height에서 drag/hit-area/trackpad reachability가 깨질 수 있는 owner seam과 focused regression proof를 먼저 적어 둠
+  - 2026-06-05 portrait decision gate before implementation:
+    - Jammini `한결` 회신 전까지는 `owner seam / split proposal / risk map`까지만 확정하고 실제 portrait code edit은 시작하지 않는다.
+    - Jammini `서린` 회신 전까지는 regression proof 범위를 `import / playback / timeline drag / subtitle edit / bottom menu reachability / keyboard flow`보다 넓히지 않는다.
+    - Jammini `유진` 회신 전까지는 IA merge를 확정하지 않고, `same core, different frame assembly` 원칙만 유지한다.
+  - 2026-06-05 current follow-up packet status:
+    - canonical conversation `f3ca16c8-34fc-4cc0-8715-d99b9e7a4f29`에 compact queue refresh를 발급한 상태다.
+    - 이번 turn 기준 새 `DEX_REVIEW_READY` 본문은 아직 없으므로, 현재 split은 Dex provisional truth다.
   - 상태:
     - queue only
     - post-release next-device planning item

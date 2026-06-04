@@ -116,6 +116,11 @@ Before finishing a meaningful session:
 - latest Jammini batched queue rule remains:
   - send one compact queue packet at a time covering `release-critical refactor split`, `VAD cache/cancellation seam`, `shared portrait strategy`, and `md sync audit`
   - canonical project conversation is still `f3ca16c8-34fc-4cc0-8715-d99b9e7a4f29`
+  - latest compact queue refresh asked for:
+    - next `ContentViewModel` media-open helper candidates
+    - `iPad portrait / iPhone portrait` shared owner seams
+    - md sync misses against current repo truth
+  - this turn still has no new readable `DEX_REVIEW_READY` body, so portrait split remains Dex provisional truth only
 - the speech-region memoizer now keeps recently reused entries hot instead of using pure FIFO eviction, so repeated reopen flows are less likely to throw away the active media's VAD cache first
 - the speech-region async loader now also deduplicates same-cache-key in-flight extraction, so concurrent requests for the same media reuse one shared extraction task before memoized reuse takes over
 - older notes below this date should be treated as historical context, not current release truth
