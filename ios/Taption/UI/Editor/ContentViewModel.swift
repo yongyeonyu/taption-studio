@@ -1509,19 +1509,8 @@ final class ContentViewModel: ObservableObject {
             return
         }
 
-        importBatch.pairedVideoSubtitles.forEach {
-            loadPairedVideoAndSubtitle(videoURL: $0.videoURL, subtitleURL: $0.subtitleURL)
-        }
-        importBatch.standaloneVideos.forEach { loadVideo(from: $0) }
-        importBatch.standaloneSubtitles.forEach { loadSrt(from: $0) }
-        importBatch.textDocuments.forEach { loadTextDocument(from: $0) }
-
-        let batchSummary = importedFileBatchSummary(
-            videoCount: importBatch.videos.count,
-            srtCount: importBatch.srts.count,
-            textCount: importBatch.textDocuments.count,
-            projectCount: importBatch.projectURLs.count,
-            pairCount: importBatch.pairedVideoSubtitles.count,
+        let batchSummary = applyImportedFileBatch(
+            importBatch,
             pendingCompanionSubtitleFilename: companionImportSession.pendingImport?.subtitleURL.lastPathComponent
         )
         statusMessage = batchSummary.statusMessage
@@ -1579,6 +1568,27 @@ final class ContentViewModel: ObservableObject {
             pairedVideoSubtitles: pairedVideoSubtitles,
             standaloneVideos: videos.filter { !pairedNames.contains(baseName(for: $0)) },
             standaloneSubtitles: srts.filter { !pairedNames.contains(baseName(for: $0)) }
+        )
+    }
+
+    private func applyImportedFileBatch(
+        _ importBatch: ImportedFileBatch,
+        pendingCompanionSubtitleFilename: String?
+    ) -> ImportedFileBatchSummary {
+        importBatch.pairedVideoSubtitles.forEach {
+            loadPairedVideoAndSubtitle(videoURL: $0.videoURL, subtitleURL: $0.subtitleURL)
+        }
+        importBatch.standaloneVideos.forEach { loadVideo(from: $0) }
+        importBatch.standaloneSubtitles.forEach { loadSrt(from: $0) }
+        importBatch.textDocuments.forEach { loadTextDocument(from: $0) }
+
+        return importedFileBatchSummary(
+            videoCount: importBatch.videos.count,
+            srtCount: importBatch.srts.count,
+            textCount: importBatch.textDocuments.count,
+            projectCount: importBatch.projectURLs.count,
+            pairCount: importBatch.pairedVideoSubtitles.count,
+            pendingCompanionSubtitleFilename: pendingCompanionSubtitleFilename
         )
     }
 

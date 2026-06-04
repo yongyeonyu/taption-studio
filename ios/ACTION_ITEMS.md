@@ -177,6 +177,10 @@
         - `handleImportedFiles(_:)` 안의 project/video/srt/text 분류와 paired/standalone split을 `ImportedFileBatch` / `ImportedVideoSubtitlePair` helper로 분리했다.
         - 목적은 import/open boundary에서 `file classification + pairing`과 `loading/reporting` choreography를 나눠, 다음 단계에서 import session과 companion fallback cleanup을 더 좁게 다룰 수 있게 만드는 것이다.
         - focused proof는 simulator `build-for-testing`과 generic iOS build까지로 제한한다.
+      - 2026-06-05 import batch apply slice completed:
+        - 분류된 `ImportedFileBatch`의 paired/standalone load 실행과 summary 조합을 `applyImportedFileBatch(...)` helper로 묶었다.
+        - 목적은 `handleImportedFiles(_:)`에서 `batch classification`, `batch execution`, `status/log reporting` 경계를 더 분리해 import/open cleanup의 다음 단계를 더 좁게 만들기 위한 것이다.
+        - focused proof는 simulator `build-for-testing`과 generic iOS build까지로 제한한다.
       - 2026-06-05 import batch summary slice completed:
         - `handleImportedFiles(_:)`의 status message / count summary 조합을 `ImportedFileBatchSummary`와 `importedFileBatchSummary(...)` helper로 분리했다.
         - 목적은 import batch의 `file classification and loading`과 `status/count reporting` 경계를 나눠, 다음 import/open cleanup에서 paired-file resolution과 reporting logic을 더 좁게 다룰 수 있게 만드는 것이다.
