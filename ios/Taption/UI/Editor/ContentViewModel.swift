@@ -1722,33 +1722,11 @@ final class ContentViewModel: ObservableObject {
         
         let isTesting = ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil
         if isTesting {
-            self.player = self.playbackController.preparePlayer(
-                for: asset,
-                disablePlayer: ProcessInfo.processInfo.environment["AISS_DISABLE_PLAYER_FOR_UI_TESTS"] == "1",
-                onTimeUpdate: { [weak self] currentTime, playing in
-                    Task { @MainActor in
-                        guard let self else { return }
-                        self.syncPlaybackState(currentTime: currentTime)
-                        self.setPlaybackActive(playing)
-                    }
-                },
-                onPlaybackEnded: { [weak self] in
-                    Task { @MainActor in
-                        guard let self else { return }
-                        self.setPlaybackActive(false)
-                        self.syncPlaybackState(currentTime: self.videoState.duration)
-                    }
-                }
-            )
-            
-            self.logAutomation(
-                "video_loaded",
-                fields: [
-                    "filename": .string(AutomationLogger.pathTail(url)),
-                    "is_player_ready": .bool(self.player != nil),
-                    "playback_source": .string("file_direct"),
-                    "status": .string("ok")
-                ]
+            prepareLoadedMediaPlayer(for: asset)
+            logLoadedMedia(
+                event: "video_loaded",
+                filename: AutomationLogger.pathTail(url),
+                playbackSource: "file_direct"
             )
         } else {
             Task { [weak self] in
@@ -1757,33 +1735,11 @@ final class ContentViewModel: ObservableObject {
                 await MainActor.run { [weak self] in
                     guard let self, self.metadataRequestID == loadSession.metadataRequestID else { return }
                     
-                    self.player = self.playbackController.preparePlayer(
-                        for: asset,
-                        disablePlayer: ProcessInfo.processInfo.environment["AISS_DISABLE_PLAYER_FOR_UI_TESTS"] == "1",
-                        onTimeUpdate: { [weak self] currentTime, playing in
-                            Task { @MainActor in
-                                guard let self else { return }
-                                self.syncPlaybackState(currentTime: currentTime)
-                                self.setPlaybackActive(playing)
-                            }
-                        },
-                        onPlaybackEnded: { [weak self] in
-                            Task { @MainActor in
-                                guard let self else { return }
-                                self.setPlaybackActive(false)
-                                self.syncPlaybackState(currentTime: self.videoState.duration)
-                            }
-                        }
-                    )
-                    
-                    self.logAutomation(
-                        "video_loaded",
-                        fields: [
-                            "filename": .string(AutomationLogger.pathTail(url)),
-                            "is_player_ready": .bool(self.player != nil),
-                            "playback_source": .string("file_direct"),
-                            "status": .string("ok")
-                        ]
+                    self.prepareLoadedMediaPlayer(for: asset)
+                    self.logLoadedMedia(
+                        event: "video_loaded",
+                        filename: AutomationLogger.pathTail(url),
+                        playbackSource: "file_direct"
                     )
                 }
             }
@@ -1810,34 +1766,12 @@ final class ContentViewModel: ObservableObject {
         
         let isTesting = ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil
         if isTesting {
-            self.player = self.playbackController.preparePlayer(
-                for: video.asset,
-                disablePlayer: ProcessInfo.processInfo.environment["AISS_DISABLE_PLAYER_FOR_UI_TESTS"] == "1",
-                onTimeUpdate: { [weak self] currentTime, playing in
-                    Task { @MainActor in
-                        guard let self else { return }
-                        self.syncPlaybackState(currentTime: currentTime)
-                        self.setPlaybackActive(playing)
-                    }
-                },
-                onPlaybackEnded: { [weak self] in
-                    Task { @MainActor in
-                        guard let self else { return }
-                        self.setPlaybackActive(false)
-                        self.syncPlaybackState(currentTime: self.videoState.duration)
-                    }
-                }
-            )
-            
-            self.logAutomation(
-                "photo_video_loaded",
-                fields: [
-                    "filename": .string(video.displayName),
-                    "source": .string("photo_library"),
-                    "is_player_ready": .bool(self.player != nil),
-                    "playback_source": .string("photos_direct"),
-                    "status": .string("ok")
-                ]
+            prepareLoadedMediaPlayer(for: video.asset)
+            logLoadedMedia(
+                event: "photo_video_loaded",
+                filename: video.displayName,
+                playbackSource: "photos_direct",
+                source: "photo_library"
             )
         } else {
             Task { [weak self] in
@@ -1846,34 +1780,12 @@ final class ContentViewModel: ObservableObject {
                 await MainActor.run { [weak self] in
                     guard let self, self.metadataRequestID == loadSession.metadataRequestID else { return }
                     
-                    self.player = self.playbackController.preparePlayer(
-                        for: video.asset,
-                        disablePlayer: ProcessInfo.processInfo.environment["AISS_DISABLE_PLAYER_FOR_UI_TESTS"] == "1",
-                        onTimeUpdate: { [weak self] currentTime, playing in
-                            Task { @MainActor in
-                                guard let self else { return }
-                                self.syncPlaybackState(currentTime: currentTime)
-                                self.setPlaybackActive(playing)
-                            }
-                        },
-                        onPlaybackEnded: { [weak self] in
-                            Task { @MainActor in
-                                guard let self else { return }
-                                self.setPlaybackActive(false)
-                                self.syncPlaybackState(currentTime: self.videoState.duration)
-                            }
-                        }
-                    )
-                    
-                    self.logAutomation(
-                        "photo_video_loaded",
-                        fields: [
-                            "filename": .string(video.displayName),
-                            "source": .string("photo_library"),
-                            "is_player_ready": .bool(self.player != nil),
-                            "playback_source": .string("photos_direct"),
-                            "status": .string("ok")
-                        ]
+                    self.prepareLoadedMediaPlayer(for: video.asset)
+                    self.logLoadedMedia(
+                        event: "photo_video_loaded",
+                        filename: video.displayName,
+                        playbackSource: "photos_direct",
+                        source: "photo_library"
                     )
                 }
             }
@@ -8228,6 +8140,45 @@ final class ContentViewModel: ObservableObject {
             waveformRequestID: waveformRequestID,
             speechRegionRequestID: speechRegionRequestID
         )
+    }
+
+    private func prepareLoadedMediaPlayer(for asset: AVAsset) {
+        player = playbackController.preparePlayer(
+            for: asset,
+            disablePlayer: ProcessInfo.processInfo.environment["AISS_DISABLE_PLAYER_FOR_UI_TESTS"] == "1",
+            onTimeUpdate: { [weak self] currentTime, playing in
+                Task { @MainActor in
+                    guard let self else { return }
+                    self.syncPlaybackState(currentTime: currentTime)
+                    self.setPlaybackActive(playing)
+                }
+            },
+            onPlaybackEnded: { [weak self] in
+                Task { @MainActor in
+                    guard let self else { return }
+                    self.setPlaybackActive(false)
+                    self.syncPlaybackState(currentTime: self.videoState.duration)
+                }
+            }
+        )
+    }
+
+    private func logLoadedMedia(
+        event: String,
+        filename: String,
+        playbackSource: String,
+        source: String? = nil
+    ) {
+        var fields: [String: AutomationLogValue] = [
+            "filename": .string(filename),
+            "is_player_ready": .bool(player != nil),
+            "playback_source": .string(playbackSource),
+            "status": .string("ok")
+        ]
+        if let source {
+            fields["source"] = .string(source)
+        }
+        logAutomation(event, fields: fields)
     }
 
     private func startMetadataLoad(from asset: AVAsset, requestID: UUID, sourceName: String) {

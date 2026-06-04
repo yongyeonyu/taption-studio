@@ -94,6 +94,7 @@ Before finishing a meaningful session:
   - `ContentViewModel` speech-region asset/url loaders now share the same task-handling and deferred-start helper path instead of duplicating `replace task -> await -> apply` wiring
   - `ContentViewModel` waveform asset/url loaders now also share `scheduleDeferredWaveformStart(...)`, so waveform and speech-region deferred-start scheduling follow the same request-guard pattern
   - `ContentViewModel` file/photo-library media-open paths now also share `beginMediaLoadSession()`, so metadata request, waveform reset, and speech-region loading-state setup start from the same owner
+  - `ContentViewModel` file/photo-library media-open paths now also share `prepareLoadedMediaPlayer(...)` and `logLoadedMedia(...)`, so player wiring and load-complete logging are no longer duplicated across the two entry paths
   - `TimelineTrackpadControlColumnPolicy` in `ios/Taption/UI/Editor/VideoTimelinePanels.swift`
   - `TimelineTrackpadVoiceSurfacePolicy` in `ios/Taption/UI/Editor/VideoTimelinePanels.swift`
   - `TimelineTrackpadVoiceSurfaceState.resolve(...)` in `ios/Taption/UI/Editor/VideoTimelinePanels.swift`
