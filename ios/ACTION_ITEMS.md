@@ -254,6 +254,19 @@
       - `WaveformAsyncLoaderTests`
       - `AudioSpeechRegionExtractorTests`
       - generic iOS build
+  - 2026-06-05 fourth code slice completed:
+    - owner updates:
+      - `Taption/Core/Media/WaveformSpeechRegionAsyncLoader.swift`
+      - `TaptionTests/Core/WaveformSpeechRegionAsyncLoaderTests.swift`
+    - scope:
+      - speech-region memoizer eviction changed from insertion-order FIFO to hot-entry-preserving LRU-style access order
+      - same file reopened after other media loads keeps the recently reused speech-region cache entry alive longer
+      - no detector change and no UI/UX change
+    - focused proof target:
+      - `WaveformSpeechRegionAsyncLoaderTests`
+      - `WaveformAsyncLoaderTests`
+      - `AudioSpeechRegionExtractorTests`
+      - generic iOS build
     - next code slice:
       - optional editor toggle / rollout guard only if release review says the default-on overlay needs a user-facing switch
   - 미래 할 일:

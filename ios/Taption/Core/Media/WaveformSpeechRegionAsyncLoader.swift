@@ -6,21 +6,28 @@ private actor WaveformAsyncSpeechRegionMemoizer {
     private static let maxEntries = 8
 
     private var storage: [String: AudioSpeechRegionExtractionResult] = [:]
-    private var insertionOrder: [String] = []
+    private var accessOrder: [String] = []
 
     func result(for key: String) -> AudioSpeechRegionExtractionResult? {
-        storage[key]
+        guard let result = storage[key] else {
+            return nil
+        }
+        touch(key)
+        return result
     }
 
     func store(_ result: AudioSpeechRegionExtractionResult, for key: String) {
-        if storage.index(forKey: key) == nil {
-            insertionOrder.append(key)
-        }
         storage[key] = result
-        while insertionOrder.count > Self.maxEntries {
-            let removedKey = insertionOrder.removeFirst()
+        touch(key)
+        while accessOrder.count > Self.maxEntries {
+            let removedKey = accessOrder.removeFirst()
             storage.removeValue(forKey: removedKey)
         }
+    }
+
+    private func touch(_ key: String) {
+        accessOrder.removeAll { $0 == key }
+        accessOrder.append(key)
     }
 }
 

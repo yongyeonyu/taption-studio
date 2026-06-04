@@ -107,6 +107,116 @@ final class WaveformSpeechRegionAsyncLoaderTests: XCTestCase {
         XCTAssertEqual(second.extraction.speechRanges, [expectedRange])
         XCTAssertEqual(second.extraction.detectorSource, "libfvad")
     }
+
+    func testMemoizerKeepsRecentlyReusedEntryHotAcrossEviction() async throws {
+        let tempDirectory = FileManager.default.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString, isDirectory: true)
+        try FileManager.default.createDirectory(at: tempDirectory, withIntermediateDirectories: true)
+        defer {
+            try? FileManager.default.removeItem(at: tempDirectory)
+        }
+
+        let counter = SpeechRegionInvocationCounter()
+        var urls: [URL] = []
+        for index in 0..<9 {
+            let url = tempDirectory.appendingPathComponent("speech-\(index)").appendingPathExtension("mp4")
+            try Data("speech-\(index)".utf8).write(to: url)
+            urls.append(url)
+        }
+
+        for index in 0..<8 {
+            let seededRange = WaveformSpeechRange(start: Double(index), end: Double(index) + 0.5)
+            let request = WaveformSpeechRegionLoadRequest(
+                requestID: UUID(),
+                url: urls[index],
+                sourceID: urls[index].lastPathComponent,
+                durationHint: 12
+            )
+            _ = await WaveformSpeechRegionAsyncLoader.load(request: request) { _ in
+                await counter.increment()
+                return AudioSpeechRegionExtractionResult(
+                    speechRanges: [seededRange],
+                    duration: 12,
+                    detectorLabel: "WebRTC VAD",
+                    detectorSource: "libfvad"
+                )
+            }.value
+        }
+
+        let hotMissRange = WaveformSpeechRange(start: 99, end: 100)
+        let hotExpectedRange = WaveformSpeechRange(start: 0, end: 0.5)
+        let firstHotRequest = WaveformSpeechRegionLoadRequest(
+            requestID: UUID(),
+            url: urls[0],
+            sourceID: urls[0].lastPathComponent,
+            durationHint: 12
+        )
+        let hotReload = await WaveformSpeechRegionAsyncLoader.load(request: firstHotRequest) { _ in
+            await counter.increment()
+            return AudioSpeechRegionExtractionResult(
+                speechRanges: [hotMissRange],
+                duration: 12,
+                detectorLabel: "WebRTC VAD",
+                detectorSource: "libfvad"
+            )
+        }.value
+
+        let initialInvocationCount = await counter.currentValue()
+        XCTAssertEqual(initialInvocationCount, 8)
+        XCTAssertEqual(hotReload.extraction.speechRanges, [hotExpectedRange])
+
+        let ninthRange = WaveformSpeechRange(start: 8, end: 8.5)
+        let ninthRequest = WaveformSpeechRegionLoadRequest(
+            requestID: UUID(),
+            url: urls[8],
+            sourceID: urls[8].lastPathComponent,
+            durationHint: 12
+        )
+        _ = await WaveformSpeechRegionAsyncLoader.load(request: ninthRequest) { _ in
+            await counter.increment()
+            return AudioSpeechRegionExtractionResult(
+                speechRanges: [ninthRange],
+                duration: 12,
+                detectorLabel: "WebRTC VAD",
+                detectorSource: "libfvad"
+            )
+        }.value
+
+        let firstAfterEvictionMissRange = WaveformSpeechRange(start: 100, end: 101)
+        let firstAfterEviction = await WaveformSpeechRegionAsyncLoader.load(request: firstHotRequest) { _ in
+            await counter.increment()
+            return AudioSpeechRegionExtractionResult(
+                speechRanges: [firstAfterEvictionMissRange],
+                duration: 12,
+                detectorLabel: "WebRTC VAD",
+                detectorSource: "libfvad"
+            )
+        }.value
+        let postHotEvictionInvocationCount = await counter.currentValue()
+        XCTAssertEqual(postHotEvictionInvocationCount, 9)
+        XCTAssertEqual(firstAfterEviction.extraction.speechRanges, [hotExpectedRange])
+
+        let secondReloadRange = WaveformSpeechRange(start: 200, end: 201)
+        let secondRequest = WaveformSpeechRegionLoadRequest(
+            requestID: UUID(),
+            url: urls[1],
+            sourceID: urls[1].lastPathComponent,
+            durationHint: 12
+        )
+        let secondAfterEviction = await WaveformSpeechRegionAsyncLoader.load(request: secondRequest) { _ in
+            await counter.increment()
+            return AudioSpeechRegionExtractionResult(
+                speechRanges: [secondReloadRange],
+                duration: 12,
+                detectorLabel: "WebRTC VAD",
+                detectorSource: "libfvad"
+            )
+        }.value
+
+        let finalInvocationCount = await counter.currentValue()
+        XCTAssertEqual(finalInvocationCount, 10)
+        XCTAssertEqual(secondAfterEviction.extraction.speechRanges, [secondReloadRange])
+    }
 }
 
 private actor SpeechRegionInvocationCounter {

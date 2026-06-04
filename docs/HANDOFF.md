@@ -71,6 +71,26 @@ Before finishing a meaningful session:
 
 ## Latest repository note
 
+2026-06-05:
+
+- current live truth remains:
+  - branch: `main`
+  - project: `ios/taption.xcodeproj`
+  - scheme: `Taption`
+  - bundle id: `com.taption.app`
+  - first public release scope: `iPad landscape only`
+- first-release waveform speech-region path is now live through:
+  - `ios/Taption/Core/Media/AudioSpeechRegionExtractor.swift`
+  - `ios/Taption/Core/Media/WaveformSpeechRegionAsyncLoader.swift`
+  - `ios/Taption/UI/Editor/ContentViewModel.swift`
+  - `ios/Taption/UI/Editor/EditorCanvasView.swift`
+  - `ios/Taption/UI/Editor/VideoTimelinePanels.swift`
+- focused proof for the current VAD batch is:
+  - `xcodebuild test -project ios/taption.xcodeproj -scheme Taption -destination 'platform=iOS Simulator,name=iPad Air 11-inch (M4)' -only-testing:TaptionTests/WaveformSpeechRegionAsyncLoaderTests -only-testing:TaptionTests/WaveformAsyncLoaderTests -only-testing:TaptionTests/AudioSpeechRegionExtractorTests`
+  - `xcodebuild -project ios/taption.xcodeproj -scheme Taption -destination 'generic/platform=iOS' build`
+- the speech-region memoizer now keeps recently reused entries hot instead of using pure FIFO eviction, so repeated reopen flows are less likely to throw away the active media's VAD cache first
+- older notes below this date should be treated as historical context, not current release truth
+
 2026-06-04:
 
 - the Taption rename follow-through now includes the repo-local Jammini helpers:
