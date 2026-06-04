@@ -1168,26 +1168,17 @@ struct SubtitleSegmentsPanelView: View {
         let layout = TimelineTrackpadSurfaceLayout(
             totalSize: CGSize(width: totalWidth, height: trackpadHeight)
         )
-        let isSpecialAreaPopupVisible = voiceScriptState.isActive || voiceInputSpeechSessionState != nil || isVoiceInputPanelVisible
-        let specialAreaRemainsEnabled = !isTouchWidgetPopupPresented || isSpecialAreaPopupVisible
+        let voiceSurfaceState = TimelineTrackpadVoiceSurfaceState.resolve(
+            voiceScriptIsActive: voiceScriptState.isActive,
+            hasVoiceScriptRecordingSegment: voiceScriptState.recordingSegmentID != nil,
+            speechSessionPhase: voiceInputSpeechSessionState?.phase,
+            hasVoiceSpeechSession: voiceInputSpeechSessionState != nil,
+            isVoiceInputPanelVisible: isVoiceInputPanelVisible,
+            isTouchWidgetPopupPresented: isTouchWidgetPopupPresented,
+        )
         let speechPanelWidth = TimelineTrackpadControlColumnPolicy.speechPanelWidth(
             specialAreaWidth: layout.specialAreaFrame.width,
             mainTrackpadWidth: layout.mainTrackpadSize.width
-        )
-        let isVoiceScriptStyleMode = voiceScriptState.isActive || voiceInputSpeechSessionState != nil || isVoiceInputPanelVisible
-        let isVoiceSessionRecording = if let voiceInputSpeechSessionState {
-            switch voiceInputSpeechSessionState.phase {
-            case .requestingPermissions, .listening, .finalizing:
-                true
-            case .ready, .review, .failed:
-                false
-            }
-        } else {
-            voiceScriptState.recordingSegmentID != nil
-        }
-        let specialMode = TimelineTrackpadControlColumnPolicy.specialMode(
-            isVoiceScriptStyleMode: isVoiceScriptStyleMode,
-            isVoiceSessionRecording: isVoiceSessionRecording
         )
         let showsControlColumnOnLeft = TimelineTrackpadControlColumnPolicy.showsControlColumnOnLeft(
             toolColumnSide: editorInterfaceSettings.trackpadToolColumnSide
@@ -1214,7 +1205,7 @@ struct SubtitleSegmentsPanelView: View {
                 onUserNavigationStarted: onUserNavigationStarted
             )
 
-            if let voiceInputSpeechSessionState {
+            if voiceSurfaceState.showsSpeechPanel, let voiceInputSpeechSessionState {
                 // CORE UX: keep the special touch column visible and move the voice menu
                 // left into the main touch widget area. 삭제 금지 - voice panel must not
                 // replace the special button column again.
@@ -1251,9 +1242,9 @@ struct SubtitleSegmentsPanelView: View {
                     isPlaying: isPlaying,
                     isSelectedSubtitleLoopPlaybackActive: isSelectedSubtitleLoopPlaybackActive,
                     isBetaMode: isBetaMode,
-                    mode: specialMode,
+                    mode: voiceSurfaceState.specialMode,
                     showsRecordPremiumBadge: !isPremiumActive,
-                    isEnabled: specialAreaRemainsEnabled,
+                    isEnabled: voiceSurfaceState.specialAreaRemainsEnabled,
                     onTogglePlayback: togglePlaybackFromSpecialArea,
                     onToggleSelectedSubtitleLoopPlayback: toggleSelectedSubtitleLoopPlaybackFromSpecialArea,
                     onScriptPrevious: {
@@ -1305,7 +1296,9 @@ struct SubtitleSegmentsPanelView: View {
                 }
             }
 
-            if silencePlayheadAddDraft != nil {
+            if TouchWidgetDraftDismissPolicy.showsSilenceDraftDismissOverlay(
+                hasSilencePlayheadAddDraft: silencePlayheadAddDraft != nil
+            ) {
                 EditorTapDismissOverlay(onDismiss: onCancelSilencePlayheadAdd)
             }
 
@@ -1331,10 +1324,16 @@ struct SubtitleSegmentsPanelView: View {
     }
 
     private func cancelPendingSliceDraft() {
-        if silencePlayheadAddDraft != nil {
+        switch TouchWidgetDraftDismissPolicy.dismissTarget(
+            hasSilencePlayheadAddDraft: silencePlayheadAddDraft != nil,
+            hasSubtitleSplitDraft: subtitleSplitDraft != nil
+        ) {
+        case .silenceDraft:
             onCancelSilencePlayheadAdd()
-        } else if subtitleSplitDraft != nil {
+        case .subtitleSplitDraft:
             onCancelSubtitleSplit()
+        case .none:
+            break
         }
     }
 
@@ -5722,6 +5721,112 @@ private struct TrackpadScriptKeyDescriptor: Identifiable, Equatable {
 enum TrackpadSpecialTouchMode: Equatable {
     case playback
     case script(isRecording: Bool)
+}
+
+struct TimelineTrackpadVoiceSurfacePolicy {
+    static func isSpecialAreaPopupVisible(
+        voiceScriptIsActive: Bool,
+        hasVoiceSpeechSession: Bool,
+        isVoiceInputPanelVisible: Bool
+    ) -> Bool {
+        voiceScriptIsActive || hasVoiceSpeechSession || isVoiceInputPanelVisible
+    }
+
+    static func specialAreaRemainsEnabled(
+        isTouchWidgetPopupPresented: Bool,
+        isSpecialAreaPopupVisible: Bool
+    ) -> Bool {
+        !isTouchWidgetPopupPresented || isSpecialAreaPopupVisible
+    }
+
+    static func isVoiceSessionRecording(
+        speechSessionPhase: VoiceSegmentSpeechInputPhase?,
+        hasVoiceScriptRecordingSegment: Bool
+    ) -> Bool {
+        if let speechSessionPhase {
+            switch speechSessionPhase {
+            case .requestingPermissions, .listening, .finalizing:
+                return true
+            case .ready, .review, .failed:
+                return false
+            }
+        }
+        return hasVoiceScriptRecordingSegment
+    }
+
+    static func showsSpeechPanel(hasVoiceSpeechSession: Bool) -> Bool {
+        hasVoiceSpeechSession
+    }
+}
+
+struct TimelineTrackpadVoiceSurfaceState: Equatable {
+    let isSpecialAreaPopupVisible: Bool
+    let specialAreaRemainsEnabled: Bool
+    let isVoiceSessionRecording: Bool
+    let showsSpeechPanel: Bool
+    let specialMode: TrackpadSpecialTouchMode
+
+    static func resolve(
+        voiceScriptIsActive: Bool,
+        hasVoiceScriptRecordingSegment: Bool,
+        speechSessionPhase: VoiceSegmentSpeechInputPhase?,
+        hasVoiceSpeechSession: Bool,
+        isVoiceInputPanelVisible: Bool,
+        isTouchWidgetPopupPresented: Bool
+    ) -> Self {
+        let isSpecialAreaPopupVisible = TimelineTrackpadVoiceSurfacePolicy.isSpecialAreaPopupVisible(
+            voiceScriptIsActive: voiceScriptIsActive,
+            hasVoiceSpeechSession: hasVoiceSpeechSession,
+            isVoiceInputPanelVisible: isVoiceInputPanelVisible
+        )
+        let specialAreaRemainsEnabled = TimelineTrackpadVoiceSurfacePolicy.specialAreaRemainsEnabled(
+            isTouchWidgetPopupPresented: isTouchWidgetPopupPresented,
+            isSpecialAreaPopupVisible: isSpecialAreaPopupVisible
+        )
+        let isVoiceSessionRecording = TimelineTrackpadVoiceSurfacePolicy.isVoiceSessionRecording(
+            speechSessionPhase: speechSessionPhase,
+            hasVoiceScriptRecordingSegment: hasVoiceScriptRecordingSegment
+        )
+        let showsSpeechPanel = TimelineTrackpadVoiceSurfacePolicy.showsSpeechPanel(
+            hasVoiceSpeechSession: hasVoiceSpeechSession
+        )
+        let specialMode = TimelineTrackpadControlColumnPolicy.specialMode(
+            isVoiceScriptStyleMode: isSpecialAreaPopupVisible,
+            isVoiceSessionRecording: isVoiceSessionRecording
+        )
+        return Self(
+            isSpecialAreaPopupVisible: isSpecialAreaPopupVisible,
+            specialAreaRemainsEnabled: specialAreaRemainsEnabled,
+            isVoiceSessionRecording: isVoiceSessionRecording,
+            showsSpeechPanel: showsSpeechPanel,
+            specialMode: specialMode
+        )
+    }
+}
+
+enum TouchWidgetDraftDismissTarget: Equatable {
+    case silenceDraft
+    case subtitleSplitDraft
+    case none
+}
+
+struct TouchWidgetDraftDismissPolicy {
+    static func showsSilenceDraftDismissOverlay(hasSilencePlayheadAddDraft: Bool) -> Bool {
+        hasSilencePlayheadAddDraft
+    }
+
+    static func dismissTarget(
+        hasSilencePlayheadAddDraft: Bool,
+        hasSubtitleSplitDraft: Bool
+    ) -> TouchWidgetDraftDismissTarget {
+        if hasSilencePlayheadAddDraft {
+            return .silenceDraft
+        }
+        if hasSubtitleSplitDraft {
+            return .subtitleSplitDraft
+        }
+        return .none
+    }
 }
 
 struct TimelineTrackpadControlColumnPolicy {

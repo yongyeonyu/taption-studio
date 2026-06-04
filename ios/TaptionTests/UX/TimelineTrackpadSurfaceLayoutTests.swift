@@ -82,4 +82,176 @@ struct TimelineTrackpadSurfaceLayoutTests {
             )
         )
     }
+
+    @Test func voiceSurfacePopupVisibilityMatchesVoiceAndPanelPresence() {
+        #expect(
+            TimelineTrackpadVoiceSurfacePolicy.isSpecialAreaPopupVisible(
+                voiceScriptIsActive: false,
+                hasVoiceSpeechSession: false,
+                isVoiceInputPanelVisible: false
+            ) == false
+        )
+        #expect(
+            TimelineTrackpadVoiceSurfacePolicy.isSpecialAreaPopupVisible(
+                voiceScriptIsActive: true,
+                hasVoiceSpeechSession: false,
+                isVoiceInputPanelVisible: false
+            )
+        )
+        #expect(
+            TimelineTrackpadVoiceSurfacePolicy.isSpecialAreaPopupVisible(
+                voiceScriptIsActive: false,
+                hasVoiceSpeechSession: true,
+                isVoiceInputPanelVisible: false
+            )
+        )
+        #expect(
+            TimelineTrackpadVoiceSurfacePolicy.isSpecialAreaPopupVisible(
+                voiceScriptIsActive: false,
+                hasVoiceSpeechSession: false,
+                isVoiceInputPanelVisible: true
+            )
+        )
+    }
+
+    @Test func voiceSurfaceKeepsSpecialAreaEnabledOnlyWhenNeeded() {
+        #expect(
+            TimelineTrackpadVoiceSurfacePolicy.specialAreaRemainsEnabled(
+                isTouchWidgetPopupPresented: false,
+                isSpecialAreaPopupVisible: false
+            )
+        )
+        #expect(
+            TimelineTrackpadVoiceSurfacePolicy.specialAreaRemainsEnabled(
+                isTouchWidgetPopupPresented: true,
+                isSpecialAreaPopupVisible: true
+            )
+        )
+        #expect(
+            !TimelineTrackpadVoiceSurfacePolicy.specialAreaRemainsEnabled(
+                isTouchWidgetPopupPresented: true,
+                isSpecialAreaPopupVisible: false
+            )
+        )
+    }
+
+    @Test func voiceSurfaceRecordingStateTracksSpeechSessionPhaseAndScriptFallback() {
+        #expect(
+            TimelineTrackpadVoiceSurfacePolicy.isVoiceSessionRecording(
+                speechSessionPhase: .requestingPermissions,
+                hasVoiceScriptRecordingSegment: false
+            )
+        )
+        #expect(
+            TimelineTrackpadVoiceSurfacePolicy.isVoiceSessionRecording(
+                speechSessionPhase: .listening,
+                hasVoiceScriptRecordingSegment: false
+            )
+        )
+        #expect(
+            TimelineTrackpadVoiceSurfacePolicy.isVoiceSessionRecording(
+                speechSessionPhase: .finalizing,
+                hasVoiceScriptRecordingSegment: false
+            )
+        )
+        #expect(
+            !TimelineTrackpadVoiceSurfacePolicy.isVoiceSessionRecording(
+                speechSessionPhase: .review,
+                hasVoiceScriptRecordingSegment: true
+            )
+        )
+        #expect(
+            TimelineTrackpadVoiceSurfacePolicy.isVoiceSessionRecording(
+                speechSessionPhase: nil,
+                hasVoiceScriptRecordingSegment: true
+            )
+        )
+        #expect(
+            !TimelineTrackpadVoiceSurfacePolicy.isVoiceSessionRecording(
+                speechSessionPhase: nil,
+                hasVoiceScriptRecordingSegment: false
+            )
+        )
+    }
+
+    @Test func voiceSurfaceShowsSpeechPanelOnlyForSpeechSessions() {
+        #expect(
+            TimelineTrackpadVoiceSurfacePolicy.showsSpeechPanel(
+                hasVoiceSpeechSession: true
+            )
+        )
+        #expect(
+            !TimelineTrackpadVoiceSurfacePolicy.showsSpeechPanel(
+                hasVoiceSpeechSession: false
+            )
+        )
+    }
+
+    @Test func voiceSurfaceStateResolveCombinesPopupRecordingAndModeTruth() {
+        let state = TimelineTrackpadVoiceSurfaceState.resolve(
+            voiceScriptIsActive: false,
+            hasVoiceScriptRecordingSegment: false,
+            speechSessionPhase: .listening,
+            hasVoiceSpeechSession: true,
+            isVoiceInputPanelVisible: false,
+            isTouchWidgetPopupPresented: true
+        )
+
+        #expect(state.isSpecialAreaPopupVisible)
+        #expect(state.specialAreaRemainsEnabled)
+        #expect(state.isVoiceSessionRecording)
+        #expect(state.showsSpeechPanel)
+        #expect(state.specialMode == .script(isRecording: true))
+    }
+
+    @Test func voiceSurfaceStateResolveFallsBackToPlaybackWhenVoiceSurfaceIsClosed() {
+        let state = TimelineTrackpadVoiceSurfaceState.resolve(
+            voiceScriptIsActive: false,
+            hasVoiceScriptRecordingSegment: false,
+            speechSessionPhase: nil,
+            hasVoiceSpeechSession: false,
+            isVoiceInputPanelVisible: false,
+            isTouchWidgetPopupPresented: true
+        )
+
+        #expect(!state.isSpecialAreaPopupVisible)
+        #expect(!state.specialAreaRemainsEnabled)
+        #expect(!state.isVoiceSessionRecording)
+        #expect(!state.showsSpeechPanel)
+        #expect(state.specialMode == .playback)
+    }
+
+    @Test func touchWidgetDraftDismissOverlayShowsOnlyForSilenceDraft() {
+        #expect(
+            TouchWidgetDraftDismissPolicy.showsSilenceDraftDismissOverlay(
+                hasSilencePlayheadAddDraft: true
+            )
+        )
+        #expect(
+            !TouchWidgetDraftDismissPolicy.showsSilenceDraftDismissOverlay(
+                hasSilencePlayheadAddDraft: false
+            )
+        )
+    }
+
+    @Test func touchWidgetDraftDismissTargetPrefersSilenceDraftThenSplitDraft() {
+        #expect(
+            TouchWidgetDraftDismissPolicy.dismissTarget(
+                hasSilencePlayheadAddDraft: true,
+                hasSubtitleSplitDraft: true
+            ) == .silenceDraft
+        )
+        #expect(
+            TouchWidgetDraftDismissPolicy.dismissTarget(
+                hasSilencePlayheadAddDraft: false,
+                hasSubtitleSplitDraft: true
+            ) == .subtitleSplitDraft
+        )
+        #expect(
+            TouchWidgetDraftDismissPolicy.dismissTarget(
+                hasSilencePlayheadAddDraft: false,
+                hasSubtitleSplitDraft: false
+            ) == .none
+        )
+    }
 }

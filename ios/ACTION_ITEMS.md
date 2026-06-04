@@ -113,6 +113,18 @@
         - touch widget control column의 `speech panel width`, `special touch mode`, `left/right placement` 결정을 `TimelineTrackpadControlColumnPolicy`로 분리했다.
         - 목적은 voice/script panel 상태 분기와 trackpad control column 배치를 `touchWidgetArea` 본문 밖의 pure policy로 모아 다음 trackpad cleanup에서 owner 경계를 선명하게 하는 것이다.
         - focused proof는 `TimelineTrackpadSurfaceLayoutTests`와 simulator `build-for-testing`까지로 제한한다.
+      - 2026-06-05 voice surface follow-up slice completed:
+        - touch widget의 `special area popup visibility`, `special area enabled`, `speech panel visibility`, `recording-phase truth`를 `TimelineTrackpadVoiceSurfacePolicy`로 분리했다.
+        - 목적은 `touchWidgetArea` 안의 voice/script session branching을 pure policy로 모아 trackpad와 voice surface owner 경계를 더 읽기 쉽게 만드는 것이다.
+        - focused proof는 `TimelineTrackpadSurfaceLayoutTests`와 simulator `build-for-testing`까지로 제한한다.
+      - 2026-06-05 voice surface state slice completed:
+        - 위 개별 voice-surface 판정을 `TimelineTrackpadVoiceSurfaceState.resolve(...)`로 묶어 `touchWidgetArea`가 여러 bool을 직접 조합하지 않게 정리했다.
+        - 목적은 voice/script/session state의 assembled truth를 single owner로 모아 다음 trackpad cleanup에서 wiring과 state derivation 경계를 더 명확히 하는 것이다.
+        - focused proof는 `TimelineTrackpadSurfaceLayoutTests`와 simulator `build-for-testing`까지로 제한한다.
+      - 2026-06-05 draft dismiss policy slice completed:
+        - `silencePlayheadAddDraft` / `subtitleSplitDraft` 기반 dismiss 분기를 `TouchWidgetDraftDismissPolicy`로 분리했다.
+        - 목적은 touch widget draft cancel 우선순위를 pure policy로 고정해 `touchWidgetArea` 본문에서 draft-state branching을 더 줄이는 것이다.
+        - focused proof는 `TimelineTrackpadSurfaceLayoutTests`와 simulator `build-for-testing`까지로 제한한다.
   - release-safe later:
     - `SubtitleStylePanelView.swift`
       - style panel sections와 beta-only speaker/avatar surface 분리 후보 기록
