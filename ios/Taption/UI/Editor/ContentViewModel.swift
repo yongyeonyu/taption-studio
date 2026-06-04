@@ -3932,16 +3932,7 @@ final class ContentViewModel: ObservableObject {
         )
         statusMessage = AppUIStrings.srtExportAdGateReadyMessage
 
-        if adRequest.shouldShowAd,
-           adRequest.adUnit?.provider == .admob,
-           ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil {
-            let adMobAdServing = adMobAdServing
-            Task { [weak self] in
-                let result = await adMobAdServing.prepareAd(adRequest)
-                guard let self else { return }
-                self.logAdAdapterResult(result, request: adRequest)
-            }
-        }
+        preloadAdIfNeeded(adRequest)
     }
 
     func requestFCPXMLExport(videoMode: FinalCutProjectExportVideoMode = .ipad) {
@@ -4780,6 +4771,21 @@ final class ContentViewModel: ObservableObject {
                 "context": .string(request.context)
             ]
         )
+    }
+
+    private func preloadAdIfNeeded(_ request: AdMobAdapterRequest) {
+        guard request.shouldShowAd,
+              request.adUnit?.provider == .admob,
+              ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil else {
+            return
+        }
+
+        let adMobAdServing = adMobAdServing
+        Task { [weak self] in
+            let result = await adMobAdServing.prepareAd(request)
+            guard let self else { return }
+            self.logAdAdapterResult(result, request: request)
+        }
     }
 
     func updateMonetizationState(_ newState: MonetizationState) {
@@ -6063,6 +6069,7 @@ final class ContentViewModel: ObservableObject {
                     saveAsFilename: plan.outputFilename
                 )
                 statusMessage = AppUIStrings.subtitleVideoExportAdGateReadyMessage
+                preloadAdIfNeeded(adRequest)
                 return
             }
         }

@@ -3,8 +3,8 @@
 ## Purpose
 
 This document is the English App Store product-page draft for taption. It
-keeps public copy aligned with the current iPad/iPhone editor while separating
-review notes from user-facing metadata.
+keeps public copy aligned with the current iPad landscape editor while
+separating review notes from user-facing metadata.
 
 ## Sources Checked
 
@@ -48,7 +48,7 @@ Frame-Based Subtitle Editor
 ### Promotional Text
 
 Edit SRT subtitles with a touch-first frame timeline, video preview, waveform,
-split, merge, snap, and style controls built for iPad and iPhone.
+split, merge, snap, and style controls built for iPad landscape.
 
 ### Keywords
 
@@ -57,7 +57,11 @@ subtitles,srt,caption,video editor,subtitle editor,timeline,waveform,iPad,video 
 ### Description
 
 taption is a touch-first subtitle editor for creators who need to repair
-SRT timing quickly on iPad and iPhone.
+SRT timing quickly on iPad.
+
+The first public release is optimized for iPad landscape so the editor,
+player, waveform, ruler, playhead, and segment timeline stay visible together
+during timing work.
 
 Open a subtitle file, a video file, or a matching SRT and video pair. taption
 keeps the subtitle editor, video preview, waveform, ruler, playhead, and
@@ -87,7 +91,8 @@ user shares or saves output through iOS.
 
 ## Review Notes Draft
 
-- The current build is an on-device SRT subtitle editor for iPad and iPhone.
+- The current build is an on-device SRT subtitle editor for iPad.
+- Public release scope is `iPad only` and `landscape only`.
 - Open File accepts SRT, supported video files, matching same-basename SRT/video
   pairs, and staged desktop `.aissproj` editable `final.srt` tracks.
 - Current user-visible export saves edited SRT through the iOS document exporter.
@@ -131,7 +136,7 @@ pass so the screenshots match the shipping UI exactly.
 
 - Do not mention enabled video burn-in export on the public product page until a
   user-visible AVFoundation export engine is connected and manually verified on
-  iPad and iPhone.
+  iPad.
 - Keep public copy in English for the global App Store target.
 - Recheck metadata limits in App Store Connect before the final upload.
 - Keep the bundle display name, App Store app name, and `AppUIStrings.editorTitle`

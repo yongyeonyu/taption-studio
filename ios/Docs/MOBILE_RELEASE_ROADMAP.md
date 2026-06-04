@@ -1,8 +1,8 @@
 # Mobile Release Roadmap
 
 ## 0. 제품 정의
-- 제품 목표: 데스크탑 `AI Subtitle Studio`의 핵심 자막 편집 경험을 iPad/iPhone에 맞게 재설계해 글로벌 시장에 판매한다.
-- 대표님 역할: 제품 방향, 우선순위, 실제 iPad/iPhone 테스트 피드백, 앱 이름과 가격 최종 결정.
+- 제품 목표: 데스크탑 `AI Subtitle Studio`의 핵심 자막 편집 경험을 먼저 iPad에 맞게 재설계해 출시하고, 이후 iPhone까지 확장해 글로벌 시장에 판매한다.
+- 대표님 역할: 제품 방향, 우선순위, 실제 iPad 테스트 피드백, 앱 이름과 가격 최종 결정.
 - Codex 역할: 설계, 구현, 테스트, 자동화, 문서, TestFlight/App Store 출시 준비를 주도한다.
 - 초기 시장 포지션: "SRT/video subtitle editor optimized for touch and Apple Pencil."
 - 핵심 차별점: 키보드보다 손가락/Apple Pencil로 빠르게 자막 세그먼트를 만들고, 자르고, 합치고, 타이밍을 조절한다. Playhead는 waveform lane과 subtitle split owner 모두 fluorescent-green rectangular handle language를 쓰고, 무음 구간 slice 선택은 플레이헤드 양옆 inline fluorescent-pink arrows로 처리한다. Arrow와 diamond는 선택 시 형광 초록 피드백을 주되, diamond는 붙어 있는 경계에서만 보이는 joint move용으로만 남기고 merge/overwrite proposal은 arrow에서만 연다. 선택된 segment long-press는 fluorescent-red range selection과 `Merge` / `Overwrite` / `Move` / `Delete` popup으로 확장하고, arrow covered-target preview는 계속 50% fluorescent green dimming과 `over write` / `merger` touch-widget 메뉴를 유지한다. Trackpad one-finger pan은 global canvas viewport가 파일 끝에 먼저 닿아도 남은 drag를 edge-pinned subtitle focus로 바꿔 first/last subtitle까지 계속 이동시킨다. touch widget은 dotted main trackpad surface와 plain right special touch area로 나뉘며, right special area는 dimmed play/pause shortcut을 제공하되 main gesture ownership과 분리된다. footer `Settings`는 persisted trackpad direction inversion, White Mode chrome palette, shared editor/timeline text scaling을 제공한다. Undo/Redo는 footer button 대신 two-finger / three-finger gesture로 처리하고, current edit session history는 첫 loaded state까지 유지한다. 비디오 플레이어 time/frame badge는 keyboard 없이 custom numeric pad popup으로 live frame preview를 수행하고, filename/info 영역은 `Video Info` 상세창에서 codec/bitrate/color/HDR까지 desktop-like metadata를 확인한다.
@@ -11,8 +11,10 @@
 
 ## 1. 제품 범위
 - Public v1.0 목표: SRT 자막 파일을 영상과 함께 열고, 타임코드/텍스트/세그먼트를 편집하고, 최종 SRT를 저장/공유한다.
+- Public v1 device scope: 첫 공개 릴리즈는 `iPad landscape only`로 출시한다.
 - iPad 우선: iPad는 가로 모드 고정으로 데스크탑 빨간 박스 내부 UI를 이식한다.
-- iPhone 후순위: iPhone은 세로 모드 전용으로 같은 Core/UX를 재배치한다.
+- Next device roadmap: 첫 릴리즈 다음은 `iPad portrait`, 그다음은 `iPhone support` 순서로 진행한다.
+- iPhone 후순위: iPhone은 iPad portrait가 닫힌 뒤 세로 모드 전용으로 같은 Core/UX를 재배치한다.
 - Desktop 연동: `.aissproj`와 `final.srt` 호환성을 단계적으로 강화한다.
 - STT/자동자막: v1 편집기 안정화 후 Apple Speech 기반으로 별도 단계에서 붙인다.
 - 글로벌 수익화: 무료 버전은 광고 수익, 유료 버전은 광고 제거와 고급 기능으로 수익화한다.
@@ -54,6 +56,14 @@
       - `Paid`
     - `Reset`
       - `Reset to Channel Defaults`
+
+### 1.2 First Release Device Scope
+
+- 첫 공개 릴리즈는 `iPad only`다.
+- 첫 공개 릴리즈 orientation 정책은 `landscape only`다.
+- TestFlight/App Store screenshot, review note, support copy, marketing copy는 모두 iPad landscape-only 범위를 기준으로 맞춘다.
+- iPad portrait는 첫 공개 릴리즈 직후 다음 device-surface batch다.
+- iPhone support는 iPad portrait가 닫힌 뒤 다음 단계다.
 
 ## 2. 핵심 사용자 흐름
 1. Home에서 `Open File`을 누른다.
@@ -424,11 +434,13 @@
 - `00.04.xx`: 광고/유료 제거/Help/App Privacy 준비.
 - `00.05.xx`: `.aissproj` 호환성 강화, 최근 프로젝트, 복구.
 - `00.06.xx`: TestFlight RC, 앱 이름/아이콘/스크린샷/메타데이터.
-- `01.00.00`: App Store v1.0 공개 출시 후보.
-- `01.02.00`: Script authoring mode (text-file-to-subtitle seeds + per-segment voice recording workflow).
-- `01.03.00`: MOV subtitle burn-in export.
-- `01.04.00`: Apple Speech auto-caption beta.
-- `01.05.00`: Voice-to-text subtitle mode with VAD.
+- `01.00.00`: App Store v1.0 공개 출시 후보 (`iPad landscape only`).
+- `01.01.xx`: iPad portrait support follow-up.
+- `01.02.xx`: iPhone support baseline.
+- `01.03.00`: Script authoring mode (text-file-to-subtitle seeds + per-segment voice recording workflow).
+- `01.04.00`: MOV subtitle burn-in export.
+- `01.05.00`: Apple Speech auto-caption beta.
+- `01.06.00`: Voice-to-text subtitle mode with VAD.
 - `02.00.00`: 편집, 자동자막, 데스크탑 연동, 유료 기능이 결합된 본격 판매 버전.
 
 ## 9. 단계별 실행 계획
@@ -566,6 +578,8 @@
 - current repo decision set은 `Taption`, bundle ID `com.taption.app`, SKU `taption-ios-001`, `Photo & Video`, `4+`, `Free`를 기준으로 유지한다. App Privacy label draft는 아직 `Data Not Collected` 메모를 들고 있지만, real AdMob/UMP shipping candidate 전에는 반드시 다시 검토해야 한다. `Docs/SUPPORT_MARKETING_URL_DRAFT.md`와 `Docs/PRIVACY_POLICY_DRAFT.md`가 page copy를 준비하고 있으며, 남은 owner work는 public host/domain, support contact, Apple account/provider 연결이다.
 - TestFlight 내부 테스트를 먼저 돌린다.
 - 대표님 iPad에서 실제 import/edit/export를 검증한다.
+- 첫 공개 릴리즈는 `iPad landscape only`로 제출한다.
+- 제출 직후 다음 device roadmap은 `iPad portrait -> iPhone support` 순서로 이어간다.
 - 스크린샷과 앱 설명은 영어로 작성한다.
 - 심사 노트에는 파일 기반 편집 앱이라는 점, 광고/유료 제거, 권한 사용 이유를 명확히 적는다.
 

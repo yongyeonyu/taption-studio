@@ -4,6 +4,8 @@ enum AppStoreSubmissionMetadata {
     static let displayName = "taption"
     static let bundleIdentifier = "com.taption.app"
     static let sku = "taption-ios-001"
+    static let publicReleaseDeviceFamily = "iPad"
+    static let publicReleaseOrientation = "Landscape only"
     static let primaryCategory = "Photo & Video"
     static let ageRating = "4+"
     static let priceTier = "Free"
@@ -26,11 +28,13 @@ enum AppStoreMetadataLimits {
 enum AppStoreProductPageCopy {
     static let appName = AppStoreSubmissionMetadata.displayName
     static let subtitle = "Frame-Based Subtitle Editor"
-    static let promotionalText = "Edit SRT subtitles with a touch-first frame timeline, video preview, waveform, split, merge, snap, and style controls built for iPad and iPhone."
+    static let promotionalText = "Edit SRT subtitles with a touch-first frame timeline, video preview, waveform, split, merge, snap, and style controls built for iPad landscape."
     static let keywords = "subtitles,srt,caption,video editor,subtitle editor,timeline,waveform,iPad,video captions"
 
     static let description = """
-taption is a touch-first subtitle editor for creators who need to repair SRT timing quickly on iPad and iPhone.
+taption is a touch-first subtitle editor for creators who need to repair SRT timing quickly on iPad.
+
+The first public release is optimized for iPad landscape so the editor, player, waveform, ruler, playhead, and segment timeline stay visible together during timing work.
 
 Open a subtitle file, a video file, or a matching SRT and video pair. taption keeps the subtitle editor, video preview, waveform, ruler, playhead, and segment timeline synced by frame so timing edits feel like a lightweight video editing tool.
 
@@ -51,7 +55,7 @@ taption keeps user-selected subtitle and video files on device unless the user s
 """
 
     static let reviewNotes = [
-        "The current build is an on-device SRT subtitle editor for iPad and iPhone.",
+        "The current build is an on-device SRT subtitle editor for iPad. Public release scope is iPad only, landscape only.",
         "Open File accepts SRT, supported video files, matching same-basename SRT/video pairs, and staged desktop .aissproj editable final.srt tracks.",
         "Current user-visible export saves edited SRT through the iOS document exporter.",
         "Free SRT save uses a short export ad gate placeholder before the document exporter. Remove Ads skips the gate.",

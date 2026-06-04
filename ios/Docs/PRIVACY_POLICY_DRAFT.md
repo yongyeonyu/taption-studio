@@ -19,7 +19,8 @@ This draft must stay aligned with:
 
 Effective date: `2026-05-27`
 
-Taption is a subtitle editor for iPad and iPhone. This policy explains how
+Taption is a subtitle editor for iPad. The first public release is optimized
+for landscape. This policy explains how
 the current app handles files, purchases, permissions, and app data.
 
 ### 1. What the app does

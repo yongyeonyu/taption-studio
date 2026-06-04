@@ -12,11 +12,11 @@
 - 구현 후에는 가장 작은 proving test부터 돌린다.
 - 시뮬레이터 실행은 실기기 미연결 시에만 기본적으로 사용한다. 실기기가 연결된 상태에서는 실기기 검증이 우선이며, 사용자 요청이 있을 경우에만 보조로 사용한다.
 - 연결된 iPad 설치/실행은 사용자가 요청했거나 작업 범위가 기기 검증까지 포함할 때만 진행한다.
-- 새 기능이나 SDK 변경이 들어가면 `COMPATIBLE_DEVICES.md`와 `DeviceResourceManager` 기준으로 iPhone/iPad 지원 범위를 다시 확인하고, 기존 지원 기기 탈락이 생기면 사용자에게 먼저 알린다.
+- 새 기능이나 SDK 변경이 들어가면 `COMPATIBLE_DEVICES.md`와 `DeviceResourceManager` 기준으로 current public-release 지원 범위와 future iPad/iPhone 계획을 다시 확인하고, 기존 지원 기기 탈락이 생기면 사용자에게 먼저 알린다.
 
 ## 프로젝트 요약
 - 제품명: `Taption`
-- 성격: iPad/iPhone용 터치 기반 자막 편집기
+- 성격: 터치 기반 자막 편집기. 첫 공개 릴리즈는 `iPad landscape only`다.
 - 기준 레포: 데스크탑 AI Subtitle Studio
   - `/Users/u_mo_c/Downloads/ai_subtitle_studio`
 - 현재 레포:
@@ -25,7 +25,7 @@
   - 앱에 보이는 문구는 영어
   - 데스크탑과 같은 기능은 먼저 데스크탑 동작을 확인
   - 모바일 이유로 다르게 구현하면 이유를 문서에 남김
-  - iPhone과 iPad 동시 출시 기준으로 본다. 성능/해상도/메모리 정책은 `DeviceResourceManager`에 먼저 반영하고, 지원 기기 문서는 `COMPATIBLE_DEVICES.md`를 source of truth로 유지한다.
+  - 첫 공개 릴리즈는 `iPad landscape only`로 본다. 다음 device roadmap은 `iPad portrait -> iPhone support`다. 성능/해상도/메모리 정책은 `DeviceResourceManager`에 먼저 반영하고, 지원 기기 문서는 `COMPATIBLE_DEVICES.md`를 source of truth로 유지한다.
 
 ## 현재 작업 스냅샷
 - 기준 날짜: `2026-06-04`

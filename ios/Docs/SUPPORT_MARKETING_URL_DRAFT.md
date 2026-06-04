@@ -42,7 +42,7 @@ future export capabilities.
 
 1. Product name: `taption`
 2. One-sentence summary:
-   `A touch-first frame-based subtitle editor for SRT and video timing repair on iPad and iPhone.`
+   `A touch-first frame-based subtitle editor for SRT and video timing repair on iPad landscape.`
 3. Current features:
    - open subtitle files, video files, or matching same-basename pairs
    - edit subtitle timing and text on a frame-synced timeline
@@ -69,7 +69,7 @@ future export capabilities.
 
 #### Supporting copy
 
-`taption is a touch-first subtitle editor for creators who need fast SRT timing repair on iPad and iPhone.`
+`taption is a touch-first subtitle editor for creators who need fast SRT timing repair on iPad.`
 
 #### Body
 
@@ -93,7 +93,7 @@ a support request.
    - `taption`
    - `Current release baseline: 00.00.04`
 2. Short support summary:
-   - `Help for opening files, editing subtitles, saving SRT output, voice input, and purchase restore.`
+   - `Help for opening files, editing subtitles, saving SRT output, voice input, and purchase restore on iPad.`
 3. Contact section:
    - owner support email or support form URL is still required
 4. Self-service topics:
@@ -123,7 +123,7 @@ a support request.
 
 #### Troubleshooting prompt
 
-`When you contact support, include the app version, device model, iOS version, and the step where the issue happened. For example: opening files, editing timing, saving SRT, or using voice input.`
+`When you contact support, include the app version, iPad model, iPadOS version, and the step where the issue happened. For example: opening files, editing timing, saving SRT, or using voice input.`
 
 #### Purchase help
 
@@ -138,6 +138,6 @@ a support request.
 - choose a public host or domain
 - replace `support@taption.app` with owner-specific mailbox if needed
 - publish Marketing, Support, and Privacy pages on the chosen host
-- verify the live pages open on iPhone and iPad
+- verify the live pages open on iPad and desktop/mobile browsers
 - copy the final public URLs into App Store Connect
 - update this document and `ACTION_ITEMS.md` if the final host path changes

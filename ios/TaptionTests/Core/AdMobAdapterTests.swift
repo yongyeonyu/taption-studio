@@ -3,7 +3,7 @@ import Testing
 
 @MainActor
 struct AdMobAdapterTests {
-    @Test func placeholderCatalogCreatesConfiguredHomeBannerForFreePlacements() {
+    @Test func adUnitCatalogCreatesConfiguredLiveUnitsForFreePlacements() {
         let configuration = AdMobRuntimeConfiguration.current()
         let launchDecision = MonetizationPolicy.decision(for: .appLaunchInterstitial, state: .free)
         let homeDecision = MonetizationPolicy.decision(for: .homeBanner, state: .free)
@@ -29,8 +29,9 @@ struct AdMobAdapterTests {
         #expect(exportRequest.shouldShowAd == true)
         #expect(exportRequest.format == .rewardedThirtySeconds)
         #expect(exportRequest.requiredWatchSeconds == 30)
-        #expect(exportRequest.adUnit?.provider == .placeholder)
-        #expect(exportRequest.adUnit?.adUnitID == "test.subtitle_video_export.rewarded_30s")
+        #expect(exportRequest.adUnit?.provider == .admob)
+        #expect(exportRequest.adUnit?.isTestUnit == configuration.usesSampleRewardedExportAdUnitID)
+        #expect(exportRequest.adUnit?.adUnitID == configuration.rewardedExportAdUnitID)
     }
 
     @Test func removeAdsDecisionBuildsSkippedRequestWithoutAdUnit() {
@@ -45,6 +46,7 @@ struct AdMobAdapterTests {
 
     @Test func placeholderAdapterPreparesAndCompletesFreeAds() async {
         let adapter = PlaceholderAdMobAdapter()
+        let configuration = AdMobRuntimeConfiguration.current()
         let decision = MonetizationPolicy.decision(for: .videoExport, state: .free)
         let request = AdMobAdUnitCatalog.request(for: decision, context: "video_export")
 
@@ -52,11 +54,14 @@ struct AdMobAdapterTests {
         let show = await adapter.showAd(request)
 
         #expect(prepare.status == .ready)
-        #expect(prepare.provider == .placeholder)
+        #expect(prepare.provider == .admob)
         #expect(prepare.placement == .videoExport)
+        #expect(prepare.adUnitID == configuration.rewardedExportAdUnitID)
         #expect(prepare.requiredWatchSeconds == 30)
         #expect(prepare.adAllowedToContinue == false)
         #expect(show.status == .completed)
+        #expect(show.provider == .admob)
+        #expect(show.adUnitID == configuration.rewardedExportAdUnitID)
         #expect(show.adAllowedToContinue == true)
     }
 

@@ -1,6 +1,6 @@
-# Taption iPad/iPhone Editor
+# Taption iPad Editor
 
-터치 기반 iPad/iPhone 자막 편집기이며, 데스크탑 AI Subtitle Studio의 편집 흐름을 모바일에 맞게 포팅하는 프로젝트다.
+첫 공개 릴리즈를 `iPad landscape only`로 준비 중인 터치 기반 자막 편집기이며, 데스크탑 AI Subtitle Studio의 편집 흐름을 모바일에 맞게 포팅하는 프로젝트다.
 
 ## Start Here
 - 새 채팅에서는 `AGENTS.md` 하나만 업로드하면 된다.
@@ -22,6 +22,8 @@
   - Luma/VLLO follow-up planning
   - monetization / AdMob / TestFlight readiness proof
   - Taption identity and release-surface consistency
+  - public release scope: `iPad landscape only`
+  - next device roadmap: `iPad portrait -> iPhone support`
 
 ## Product Rules
 - 사용자에게 보이는 앱 문구는 영어

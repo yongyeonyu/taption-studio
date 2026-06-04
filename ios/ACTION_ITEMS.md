@@ -12,6 +12,7 @@
 ## Current Queue
 
 2026-06-04 note: the planning items below remain live queue carry-overs. Taption rename/identity cleanup is handled in the current git history and should not be treated as an open future queue item.
+2026-06-04 release-scope note: the first public release is now fixed to `iPad landscape only`. The next device roadmap after release is `iPad portrait` first, then `iPhone support`.
 
 - ProductManager / MonetizationManager / FeatureAccessResolver 분리와 first-release feature gating 구조를 먼저 확정하고, 첫 릴리즈 제외 기능을 disable한 상태에서 컴파일/검증 가능한 surface를 만든다
   - 회의록:
@@ -35,6 +36,7 @@
       - `video + subtitles export`
     - 위 기능은 코드 삭제가 아니라 `compile 유지 + release surface hidden/disabled` 원칙으로 처리한다.
     - release gate가 없는 실험 기능, 유료 기능, device support 기능을 한 곳에서 판정하도록 seam을 만든다.
+    - 첫 공개 릴리즈 device scope는 `iPad landscape only`로 고정하고, iPhone support는 release surface에서 제외한 뒤 future roadmap으로 넘긴다.
     - phase가 늘어나도 manager끼리 서로 침범하지 않게 dependency direction과 forbidden coupling 규칙을 같이 확정한다.
     - free / paid / beta-hidden 상태를 오가며 테스트할 수 있도록 `internal channel`에서만 보이는 mode switch surface를 둔다.
     - 이 surface는 `release build`에는 절대 남기지 않고, `internal build`에서만 `Settings > Internal` 추가 메뉴로 연다.
@@ -111,16 +113,16 @@
       - `Release/Beta`, `Free/Paid`, `Reset` 1차 정보구조
       - future reopen 순서와 support-only task split
   - 미래 할 일:
+    - first public release 직후 `iPad portrait-mode batch`
+    - 그 다음 `iPhone dedicated editing/export UI batch`
     - product gating 구현 후 `Luma Tools` 재오픈
     - product gating 구현 후 `FCPXML Export` 재오픈 여부 결정
     - product gating 구현 후 `Speech Recognition` / `Live VAD` / `Script mode` 재오픈 여부 결정
     - same-app internal admin/debug switch UI under `Settings > Internal`
     - 필요 시에만 별도 beta bundle id 검토
     - `PaymentManager`와 add-on entitlement 확장 시 billing transport 변경이 UI gating으로 번지지 않는지 점검
-    - same Apple account `iPhone + iPad` premium purchase/restore release gate
+    - `iPhone support` 이후 same Apple account `iPhone + iPad` premium purchase/restore release gate
     - VLLO reverse-engineering baseline
-    - iPhone dedicated editing/export UI batch
-    - iPad portrait-mode batch
     - right-top app-icon watermark overlay batch for `video + subtitles export`
     - watermark-free rewarded export cooldown and real-device proof
     - Apple STT + legacy fallback roadmap
@@ -174,7 +176,7 @@
     2. existing Luma project에 subtitle-only inject를 앱 flow로 연결
     3. `video + subtitle project` path를 같은 메뉴 아래 보조 액션으로 연결
     4. connected iPad에서 Luma 두 경로 실기기 proof
-    5. same Apple account iPhone+iPad premium purchase/restore release gate 실행
+    5. same Apple account iPad purchase/restore release gate 실행
     6. VLLO reverse-engineering baseline 착수
   - 회의 결과 / Dex adjudication:
     - Jammini planning meeting은 release-risk 관점에서 `premium gate -> Luma menu -> Luma 실기기 proof -> VLLO`를 추천했다.
@@ -194,14 +196,14 @@
        - premium real-device gate checklist / evidence ordering
        - VLLO baseline sample discovery plan
        - real-device benchmark checklist
+       - iPad portrait follow-up checklist
        - iPhone minimal product surface plan
-       - iPad portrait deferral checklist
        - watermark output policy and proof checklist
   - 미래 할 일:
-    - same Apple account `iPhone + iPad` premium purchase/restore release gate
-    - VLLO reverse-engineering baseline
-    - iPhone dedicated editing/export UI batch
     - iPad portrait-mode batch
+    - iPhone dedicated editing/export UI batch
+    - `iPhone support` 이후 same Apple account `iPhone + iPad` premium purchase/restore release gate
+    - VLLO reverse-engineering baseline
     - right-top app-icon watermark overlay batch for `video + subtitles export`
     - watermark-free rewarded export cooldown and real-device proof
     - Apple STT + legacy fallback roadmap
@@ -214,18 +216,19 @@
     - queue/planning turn에서는 owner file 확정, 위험 분리, proof order만 정하고 구현은 하지 않는다.
     - 구현 turn부터는 `Luma` 메뉴 노출 proof, feature gate proof, connected iPad inject/export proof를 먼저 요구한다.
     - premium release gate는 기존 runbook/verifier/helper를 그대로 쓰고, Luma proof와 혼합하지 않는다.
-    - iPhone UI는 먼저 `현재 화면이 최소 제품 surface로 성립하는지`를 판단하고, 본격 재설계는 별도 batch로 뺀다.
-    - iPad portrait는 현재 batch에서 기본적으로 scope 밖으로 두고, 가로 전용 유지가 release blocker를 만들지 않는지 먼저 판단한다.
+    - iPad portrait는 첫 공개 릴리즈 직후 다음 device-surface batch로 고정한다.
+    - iPhone UI는 iPad portrait 다음 단계에서 `현재 화면이 최소 제품 surface로 성립하는지`를 판단하고, 본격 재설계는 별도 batch로 뺀다.
     - watermark 정책 구현 시에는 `앱 아이콘`, `오른쪽 상단 고정`, `720p/1080p/FHD aspect-safe placement`, `rewarded cooldown`, `실기기 픽셀 proof`를 같이 확인한다.
   - 상태:
     - queue only
     - deferred behind release1 product gating
     - do not productize for first release
 
-- Same Apple account iPhone + iPad premium purchase/restore 실기기 proof를 future release gate로 추가
+- Same Apple account iPad purchase/restore 실기기 proof를 current release gate로 유지하고, iPhone+iPad cross-device proof는 iPhone support 이후로 미룬다
   - Dex owner:
-    - StoreKit backend가 기본 모드인 현재 빌드 기준으로, 연결된 iPhone + iPad에서 같은 Apple 계정 purchase/restore entitlement 공유가 실제로 동작하는지 실기기 증거를 남긴다.
-    - proof 범위는 `fresh free install -> purchase on one device -> premium unlock on the other device -> restore after reinstall` 4단계다.
+    - StoreKit backend가 기본 모드인 현재 빌드 기준으로, 연결된 iPad에서 같은 Apple 계정 purchase/restore entitlement가 실제로 동작하는지 실기기 증거를 남긴다.
+    - current release proof 범위는 `fresh free install -> purchase -> restore after reinstall` 3단계다.
+    - older iPhone+iPad cross-device notes are kept only as post-iPhone-support prep history.
     - 실기기 proof 전에는 구현/설정 변경을 하지 말고 현재 shipping path 그대로 검증한다.
   - Jammini owner:
     - 서린: false confidence 없는 device proof checklist와 failure modes를 먼저 정리

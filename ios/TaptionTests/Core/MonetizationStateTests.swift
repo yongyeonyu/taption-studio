@@ -75,11 +75,13 @@ struct MonetizationStateTests {
         #expect(srtRequest.requiredWatchSeconds == nil)
 
         #expect(videoRequest.context == "video")
-        #expect(videoRequest.adUnit?.adUnitID == "test.video_export.rewarded_30s")
+        #expect(videoRequest.adUnit?.adUnitID == configuration.rewardedExportAdUnitID)
+        #expect(videoRequest.adUnit?.provider == .admob)
         #expect(videoRequest.requiredWatchSeconds == 30)
 
         #expect(subtitleVideoRequest.context == "subtitle_video")
-        #expect(subtitleVideoRequest.adUnit?.adUnitID == "test.subtitle_video_export.rewarded_30s")
+        #expect(subtitleVideoRequest.adUnit?.adUnitID == configuration.rewardedExportAdUnitID)
+        #expect(subtitleVideoRequest.adUnit?.provider == .admob)
         #expect(subtitleVideoRequest.requiredWatchSeconds == 30)
         #expect(subtitleVideoRequest.format == .rewardedThirtySeconds)
 
