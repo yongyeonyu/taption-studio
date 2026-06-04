@@ -345,15 +345,11 @@ struct EditorCanvasView: View {
     }
 
     private var directVoiceInputTargetSegmentID: UUID? {
-        if let selectedSubtitleID,
-           timelineSubtitles.contains(where: { $0.id == selectedSubtitleID && !$0.isGap }) {
-            return selectedSubtitleID
-        }
-        if let activeSubtitleID,
-           timelineSubtitles.contains(where: { $0.id == activeSubtitleID && !$0.isGap }) {
-            return activeSubtitleID
-        }
-        return timelineSubtitles.first(where: { !$0.isGap })?.id
+        VoiceInputMenuContextResolver.directTargetSegmentID(
+            selectedSubtitleID: selectedSubtitleID,
+            activeSubtitleID: activeSubtitleID,
+            subtitles: timelineSubtitles
+        )
     }
 
     private var currentKeyboardFocusContext: EditorKeyboardFocusContext {

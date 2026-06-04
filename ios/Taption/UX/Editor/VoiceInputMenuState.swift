@@ -252,4 +252,20 @@ struct VoiceInputMenuContextResolver {
             overlapsExistingSubtitle: overlapsExistingSubtitle
         )
     }
+
+    static func directTargetSegmentID(
+        selectedSubtitleID: UUID?,
+        activeSubtitleID: UUID?,
+        subtitles: [SubtitleSegment]
+    ) -> UUID? {
+        if let selectedSubtitleID,
+           subtitles.contains(where: { $0.id == selectedSubtitleID && !$0.isGap }) {
+            return selectedSubtitleID
+        }
+        if let activeSubtitleID,
+           subtitles.contains(where: { $0.id == activeSubtitleID && !$0.isGap }) {
+            return activeSubtitleID
+        }
+        return subtitles.first(where: { !$0.isGap })?.id
+    }
 }

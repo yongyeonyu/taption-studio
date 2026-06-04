@@ -161,4 +161,36 @@ struct VoiceInputMenuStateTests {
         #expect(state.overlapsExistingSubtitle)
         #expect(state.routes.first(where: { $0.kind == .voiceSegment })?.detail == AppUIStrings.voiceSegmentOverlapDetail)
     }
+
+    @Test func contextResolverPrefersSelectedThenActiveThenFirstNonGapForDirectTarget() {
+        let selectedID = UUID()
+        let activeID = UUID()
+        let fallbackID = UUID()
+        let subtitles = [
+            SubtitleSegment(id: UUID(), index: 1, start: 0, end: 1, text: "", isGap: true),
+            SubtitleSegment(id: fallbackID, index: 2, start: 1, end: 2, text: "Fallback"),
+            SubtitleSegment(id: activeID, index: 3, start: 2, end: 3, text: "Active"),
+            SubtitleSegment(id: selectedID, index: 4, start: 3, end: 4, text: "Selected")
+        ]
+
+        let selectedTarget = VoiceInputMenuContextResolver.directTargetSegmentID(
+            selectedSubtitleID: selectedID,
+            activeSubtitleID: activeID,
+            subtitles: subtitles
+        )
+        let activeTarget = VoiceInputMenuContextResolver.directTargetSegmentID(
+            selectedSubtitleID: UUID(),
+            activeSubtitleID: activeID,
+            subtitles: subtitles
+        )
+        let fallbackTarget = VoiceInputMenuContextResolver.directTargetSegmentID(
+            selectedSubtitleID: nil,
+            activeSubtitleID: nil,
+            subtitles: subtitles
+        )
+
+        #expect(selectedTarget == selectedID)
+        #expect(activeTarget == activeID)
+        #expect(fallbackTarget == fallbackID)
+    }
 }
