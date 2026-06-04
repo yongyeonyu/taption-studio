@@ -1711,74 +1711,56 @@ final class ContentViewModel: ObservableObject {
     }
 
     func loadVideo(from url: URL) {
-        playbackController.clear()
-        player = nil
-        replaceSelectedVideoURL(with: url)
-        setPlaybackActive(false)
-        videoState = VideoPresentationState.empty
-        videoState.sourceName = url.lastPathComponent
-        let loadSession = beginMediaLoadSession()
         let asset = Self.previewAsset(for: url)
-
-        prepareLoadedMediaPlayerIfNeeded(
-            for: asset,
-            requestID: loadSession.metadataRequestID,
-            event: "video_loaded",
-            filename: AutomationLogger.pathTail(url),
-            playbackSource: "file_direct"
-        )
-
-        finalizeLoadedMediaOpen(
-            statusMessage: AppUIStrings.videoLoadedMessage(url.lastPathComponent),
-            asset: asset,
-            metadataRequestID: loadSession.metadataRequestID,
+        openLoadedMedia(
             sourceName: url.lastPathComponent,
-            startWaveform: { [weak self] in
-                self?.scheduleWaveformLoad(from: url, requestID: loadSession.waveformRequestID)
+            asset: asset,
+            replaceSelection: { [weak self] in
+                self?.replaceSelectedVideoURL(with: url)
             },
-            startSpeechRegions: { [weak self] in
-                self?.scheduleWaveformSpeechRegionLoad(from: url, requestID: loadSession.speechRegionRequestID)
+            playerLogContext: LoadedMediaPlayerLogContext(
+                event: "video_loaded",
+                filename: AutomationLogger.pathTail(url),
+                playbackSource: "file_direct"
+            ),
+            statusMessage: AppUIStrings.videoLoadedMessage(url.lastPathComponent),
+            startWaveform: { [weak self] requestID in
+                self?.scheduleWaveformLoad(from: url, requestID: requestID)
+            },
+            startSpeechRegions: { [weak self] requestID in
+                self?.scheduleWaveformSpeechRegionLoad(from: url, requestID: requestID)
             }
         )
     }
 
     func loadPhotoLibraryVideo(_ video: PhotoLibraryVideoPlaybackAsset) {
-        playbackController.clear()
-        player = nil
-        replaceSelectedPhotoLibraryVideo(with: video.localIdentifier)
-        setPlaybackActive(false)
-        videoState = VideoPresentationState.empty
-        videoState.sourceName = video.displayName
-        let loadSession = beginMediaLoadSession()
-
-        prepareLoadedMediaPlayerIfNeeded(
-            for: video.asset,
-            requestID: loadSession.metadataRequestID,
-            event: "photo_video_loaded",
-            filename: video.displayName,
-            playbackSource: "photos_direct",
-            source: "photo_library"
-        )
-
-        finalizeLoadedMediaOpen(
-            statusMessage: AppUIStrings.photoVideoLoadedMessage(video.displayName),
-            asset: video.asset,
-            metadataRequestID: loadSession.metadataRequestID,
+        openLoadedMedia(
             sourceName: video.displayName,
-            startWaveform: { [weak self] in
+            asset: video.asset,
+            replaceSelection: { [weak self] in
+                self?.replaceSelectedPhotoLibraryVideo(with: video.localIdentifier)
+            },
+            playerLogContext: LoadedMediaPlayerLogContext(
+                event: "photo_video_loaded",
+                filename: video.displayName,
+                playbackSource: "photos_direct",
+                source: "photo_library"
+            ),
+            statusMessage: AppUIStrings.photoVideoLoadedMessage(video.displayName),
+            startWaveform: { [weak self] requestID in
                 self?.scheduleWaveformLoad(
                     from: video.asset,
                     sourceID: video.displayName,
                     cacheKey: "photo-library:\(video.localIdentifier)",
-                    requestID: loadSession.waveformRequestID
+                    requestID: requestID
                 )
             },
-            startSpeechRegions: { [weak self] in
+            startSpeechRegions: { [weak self] requestID in
                 self?.scheduleWaveformSpeechRegionLoad(
                     from: video.asset,
                     sourceID: video.displayName,
                     cacheKey: "photo-library:\(video.localIdentifier)",
-                    requestID: loadSession.speechRegionRequestID
+                    requestID: requestID
                 )
             }
         )
@@ -8112,6 +8094,66 @@ final class ContentViewModel: ObservableObject {
             metadataRequestID: metadataRequestID,
             waveformRequestID: waveformRequestID,
             speechRegionRequestID: speechRegionRequestID
+        )
+    }
+
+    private struct LoadedMediaPlayerLogContext {
+        let event: String
+        let filename: String
+        let playbackSource: String
+        let source: String?
+
+        init(
+            event: String,
+            filename: String,
+            playbackSource: String,
+            source: String? = nil
+        ) {
+            self.event = event
+            self.filename = filename
+            self.playbackSource = playbackSource
+            self.source = source
+        }
+    }
+
+    private func openLoadedMedia(
+        sourceName: String,
+        asset: AVAsset,
+        replaceSelection: () -> Void,
+        playerLogContext: LoadedMediaPlayerLogContext,
+        statusMessage: String,
+        startWaveform: (UUID) -> Void,
+        startSpeechRegions: (UUID) -> Void
+    ) {
+        playbackController.clear()
+        player = nil
+        replaceSelection()
+        setPlaybackActive(false)
+        videoState = VideoPresentationState.empty
+        videoState.sourceName = sourceName
+
+        let loadSession = beginMediaLoadSession()
+
+        prepareLoadedMediaPlayerIfNeeded(
+            for: asset,
+            requestID: loadSession.metadataRequestID,
+            event: playerLogContext.event,
+            filename: playerLogContext.filename,
+            playbackSource: playerLogContext.playbackSource,
+            source: playerLogContext.source
+        )
+
+        finalizeLoadedMediaOpen(
+            statusMessage: statusMessage,
+            asset: asset,
+            metadataRequestID: loadSession.metadataRequestID,
+            sourceName: sourceName,
+            startWaveform: {
+                startWaveform(loadSession.waveformRequestID)
+            },
+            startSpeechRegions: {
+                startSpeechRegions(loadSession.speechRegionRequestID)
+            }
         )
     }
 

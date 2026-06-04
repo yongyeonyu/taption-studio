@@ -166,6 +166,10 @@
         - file/photo-library media open 경로가 공통으로 갖고 있던 `status message + metadata load + waveform/speech-region start` 후처리 분기를 `finalizeLoadedMediaOpen(...)` helper로 묶었다.
         - 목적은 media-open lifecycle에서 loaded-media post-open choreography를 한 owner로 모아, 다음 단계에서 file/photo-library별 source mapping 차이만 더 좁게 다룰 수 있게 만드는 것이다.
         - focused proof는 simulator `build-for-testing`과 generic iOS build까지로 제한한다.
+      - 2026-06-05 loaded-media source-mapping helper slice completed:
+        - `loadVideo(from:)`와 `loadPhotoLibraryVideo(_:)`가 공통으로 갖고 있던 `selection reset + playback reset + session begin + player wiring + post-open kickoff` 순서를 `openLoadedMedia(...)` helper로 묶었다.
+        - 목적은 file/photo-library media-open 경로에서 source-specific mapping만 남기고, 공통 lifecycle choreography를 한 owner로 모아 다음 단계에서 media source descriptor나 import/open boundary cleanup을 더 좁게 다룰 수 있게 만드는 것이다.
+        - focused proof는 simulator `build-for-testing`과 generic iOS build까지로 제한한다.
     - `VideoTimelinePanels.swift`
       - 이유: playhead, boundary, trackpad, chrome policy가 같은 file에 겹쳐 release-risk bug의 재현 범위가 넓다.
       - 범위: playhead/boundary/trackpad tuning owner 경계 문서화와 split candidate 기록부터 시작
