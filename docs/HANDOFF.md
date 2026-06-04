@@ -88,6 +88,7 @@ Before finishing a meaningful session:
   - `ios/Taption/UI/Editor/VideoTimelinePanels.swift`
 - the latest release-critical non-UI refactor slices also include:
   - `TimelineSubtitleTrackGeometry` in `ios/Taption/UX/Editor/PlayheadVisualState.swift`
+  - `VoiceInputMenuContextResolver` in `ios/Taption/UX/Editor/VoiceInputMenuState.swift`
   - `TimelineTrackpadControlColumnPolicy` in `ios/Taption/UI/Editor/VideoTimelinePanels.swift`
   - `TimelineTrackpadVoiceSurfacePolicy` in `ios/Taption/UI/Editor/VideoTimelinePanels.swift`
   - `TimelineTrackpadVoiceSurfaceState.resolve(...)` in `ios/Taption/UI/Editor/VideoTimelinePanels.swift`
@@ -99,6 +100,10 @@ Before finishing a meaningful session:
   - `xcodebuild -project ios/taption.xcodeproj -scheme Taption -destination 'platform=iOS Simulator,name=iPad Air 11-inch (M4)' build-for-testing`
   - `xcodebuild test-without-building -project ios/taption.xcodeproj -scheme Taption -destination 'platform=iOS Simulator,name=iPad Air 11-inch (M4)' -only-testing:TaptionTests/TimelineTrackpadSurfaceLayoutTests`
   - latest result after the current draft-dismiss follow-up: `14 tests in 1 suite passed`
+- focused proof for the current voice-input menu-context slice is:
+  - `xcodebuild -project ios/taption.xcodeproj -scheme Taption -destination 'platform=iOS Simulator,name=iPad Air 11-inch (M4)' build-for-testing`
+  - `xcodebuild test-without-building -project ios/taption.xcodeproj -scheme Taption -destination 'platform=iOS Simulator,name=iPad Air 11-inch (M4)' -only-testing:TaptionTests/VoiceInputMenuStateTests`
+  - latest result: `8 tests in 1 suite passed`
 - the speech-region memoizer now keeps recently reused entries hot instead of using pure FIFO eviction, so repeated reopen flows are less likely to throw away the active media's VAD cache first
 - older notes below this date should be treated as historical context, not current release truth
 

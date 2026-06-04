@@ -306,10 +306,6 @@ struct EditorCanvasView: View {
         forcePlayheadMovementLock || isPlayheadMovementVisualActive ? .moving : .normal
     }
 
-    private var selectedVoiceInputPlaceholderID: UUID? {
-        timelineSubtitles.first { $0.id == selectedSubtitleID && VoiceInputPlaceholderPolicy.isPendingPlaceholder($0) }?.id
-    }
-
     private var voiceInputBoundaryDraft: VoiceInputBoundaryDraftState {
         VoiceInputBoundaryDraftState(
             currentFrame: videoState.currentFrame,
@@ -319,37 +315,28 @@ struct EditorCanvasView: View {
         )
     }
 
-    private var voiceInputRangeOverlapsExistingSubtitle: Bool {
-        guard let candidateRange = voiceInputBoundaryDraft.candidateRange else {
-            return false
-        }
-        let fps = videoState.normalizedFPS
-        return timelineSubtitles.contains { segment in
-            guard !segment.isGap else { return false }
-            let range = FrameClockSync.segmentFrameRange(for: segment, fps: fps)
-            return candidateRange.lowerBound < range.upperBound
-                && candidateRange.upperBound > range.lowerBound
-        }
+    private var selectedVoiceInputPlaceholderID: UUID? {
+        VoiceInputMenuContextResolver.selectedPendingPlaceholderID(
+            selectedSubtitleID: selectedSubtitleID,
+            subtitles: timelineSubtitles
+        )
     }
 
-    private var isVoicePlayheadInGap: Bool {
-        let fps = videoState.normalizedFPS
-        return timelineSubtitles.contains { segment in
-            guard segment.isGap else { return false }
-            let range = FrameClockSync.segmentFrameRange(for: segment, fps: fps)
-            return voiceInputBoundaryDraft.currentFrame >= range.lowerBound
-                && voiceInputBoundaryDraft.currentFrame <= range.upperBound
-        }
+    private var voiceInputRangeOverlapsExistingSubtitle: Bool {
+        VoiceInputMenuContextResolver.overlapsExistingSubtitle(
+            candidateRange: voiceInputBoundaryDraft.candidateRange,
+            fps: voiceInputBoundaryDraft.fps,
+            subtitles: timelineSubtitles
+        )
     }
 
     private var voiceInputMenuState: VoiceInputMenuState {
-        VoiceInputMenuState(
-            isVideoReady: isVideoLoaded && videoState.totalFrames > 0,
-            isPlayheadInGap: isVoicePlayheadInGap,
-            hasSelectedPlaceholder: selectedVoiceInputPlaceholderID != nil,
-            hasMarkedStart: voiceInputBoundaryDraft.hasMarkedStart,
-            hasCandidateRange: voiceInputBoundaryDraft.candidateRange != nil,
-            overlapsExistingSubtitle: voiceInputRangeOverlapsExistingSubtitle
+        VoiceInputMenuContextResolver.resolveState(
+            isVideoLoaded: isVideoLoaded,
+            totalFrames: videoState.totalFrames,
+            selectedSubtitleID: selectedSubtitleID,
+            subtitles: timelineSubtitles,
+            draftState: voiceInputBoundaryDraft
         )
     }
 

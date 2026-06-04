@@ -185,3 +185,71 @@ struct VoiceInputMenuState: Equatable, Sendable {
             : AppUIStrings.voiceInputLiveVADNeedsVideoDetail
     }
 }
+
+struct VoiceInputMenuContextResolver {
+    static func selectedPendingPlaceholderID(
+        selectedSubtitleID: UUID?,
+        subtitles: [SubtitleSegment]
+    ) -> UUID? {
+        subtitles.first {
+            $0.id == selectedSubtitleID && VoiceInputPlaceholderPolicy.isPendingPlaceholder($0)
+        }?.id
+    }
+
+    static func isPlayheadInGap(
+        currentFrame: Int,
+        fps: Double,
+        subtitles: [SubtitleSegment]
+    ) -> Bool {
+        subtitles.contains { segment in
+            guard segment.isGap else { return false }
+            let range = FrameClockSync.segmentFrameRange(for: segment, fps: fps)
+            return currentFrame >= range.lowerBound && currentFrame <= range.upperBound
+        }
+    }
+
+    static func overlapsExistingSubtitle(
+        candidateRange: ClosedRange<Int>?,
+        fps: Double,
+        subtitles: [SubtitleSegment]
+    ) -> Bool {
+        guard let candidateRange else { return false }
+        return subtitles.contains { segment in
+            guard !segment.isGap else { return false }
+            let range = FrameClockSync.segmentFrameRange(for: segment, fps: fps)
+            return candidateRange.lowerBound < range.upperBound
+                && candidateRange.upperBound > range.lowerBound
+        }
+    }
+
+    static func resolveState(
+        isVideoLoaded: Bool,
+        totalFrames: Int,
+        selectedSubtitleID: UUID?,
+        subtitles: [SubtitleSegment],
+        draftState: VoiceInputBoundaryDraftState
+    ) -> VoiceInputMenuState {
+        let selectedPlaceholderID = selectedPendingPlaceholderID(
+            selectedSubtitleID: selectedSubtitleID,
+            subtitles: subtitles
+        )
+        let playheadInGap = isPlayheadInGap(
+            currentFrame: draftState.currentFrame,
+            fps: draftState.fps,
+            subtitles: subtitles
+        )
+        let overlapsExistingSubtitle = overlapsExistingSubtitle(
+            candidateRange: draftState.candidateRange,
+            fps: draftState.fps,
+            subtitles: subtitles
+        )
+        return VoiceInputMenuState(
+            isVideoReady: isVideoLoaded && totalFrames > 0,
+            isPlayheadInGap: playheadInGap,
+            hasSelectedPlaceholder: selectedPlaceholderID != nil,
+            hasMarkedStart: draftState.hasMarkedStart,
+            hasCandidateRange: draftState.candidateRange != nil,
+            overlapsExistingSubtitle: overlapsExistingSubtitle
+        )
+    }
+}

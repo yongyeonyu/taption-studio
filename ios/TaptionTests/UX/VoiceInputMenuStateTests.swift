@@ -93,4 +93,72 @@ struct VoiceInputMenuStateTests {
         #expect(ready.routes.first(where: { $0.kind == .script })?.availability == .ready)
         #expect(ready.routes.first(where: { $0.kind == .script })?.detail == AppUIStrings.voiceScriptRouteReadyDetail)
     }
+
+    @Test func contextResolverDetectsSelectedPendingPlaceholder() {
+        let selectedID = UUID()
+        let subtitles = [
+            SubtitleSegment(
+                id: selectedID,
+                index: 1,
+                start: 0,
+                end: 1,
+                text: AppUIStrings.voiceInputPendingText,
+                isGap: false,
+                source: VoiceInputPlaceholderPolicy.placeholderSource
+            ),
+            SubtitleSegment(index: 2, start: 1, end: 2, text: "Other")
+        ]
+
+        let resolvedID = VoiceInputMenuContextResolver.selectedPendingPlaceholderID(
+            selectedSubtitleID: selectedID,
+            subtitles: subtitles
+        )
+
+        #expect(resolvedID == selectedID)
+    }
+
+    @Test func contextResolverDetectsPlayheadInsideGapRange() {
+        let subtitles = [
+            SubtitleSegment(index: 1, start: 0, end: 2, text: "", isGap: true),
+            SubtitleSegment(index: 2, start: 2, end: 3, text: "Line")
+        ]
+
+        let isInGap = VoiceInputMenuContextResolver.isPlayheadInGap(
+            currentFrame: 30,
+            fps: 30,
+            subtitles: subtitles
+        )
+
+        #expect(isInGap)
+    }
+
+    @Test func contextResolverDetectsCandidateRangeOverlapAndCarriesItIntoMenuState() {
+        let subtitles = [
+            SubtitleSegment(index: 1, start: 0, end: 1, text: "", isGap: true),
+            SubtitleSegment(index: 2, start: 1, end: 2, text: "Overlap target")
+        ]
+        let draftState = VoiceInputBoundaryDraftState(
+            currentFrame: 45,
+            totalFrames: 120,
+            fps: 30,
+            startFrame: 15
+        )
+
+        let overlaps = VoiceInputMenuContextResolver.overlapsExistingSubtitle(
+            candidateRange: draftState.candidateRange,
+            fps: draftState.fps,
+            subtitles: subtitles
+        )
+        let state = VoiceInputMenuContextResolver.resolveState(
+            isVideoLoaded: true,
+            totalFrames: 120,
+            selectedSubtitleID: nil,
+            subtitles: subtitles,
+            draftState: draftState
+        )
+
+        #expect(overlaps)
+        #expect(state.overlapsExistingSubtitle)
+        #expect(state.routes.first(where: { $0.kind == .voiceSegment })?.detail == AppUIStrings.voiceSegmentOverlapDetail)
+    }
 }
