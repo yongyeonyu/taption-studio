@@ -98,6 +98,10 @@
         - boundary panel visibility와 forced speech target 조건(`force`, `not yet requested`, `no active speech session`, `selected pending placeholder`)을 `VoiceInputMenuContextResolver`로 옮겼다.
         - 목적은 voice-input panel 표시면과 forced speech-panel routing의 guard 조건을 같은 owner에 모아 direct-target/menu-state와 함께 테스트 가능한 진입 규칙 집합으로 정리하는 것이다.
         - focused proof는 `VoiceInputMenuStateTests` 9개와 simulator `build-for-testing`까지로 제한한다.
+      - 2026-06-05 voice-input entry reset slice completed:
+        - direct voice-input entry 전에 비우는 `boundary panel visibility`와 `forced speech target` guard를 같은 resolver owner에 모아, direct-entry routing과 visibility rule이 한 곳에서 유지되게 정리했다.
+        - 목적은 direct voice entry와 forced placeholder entry가 같은 진입 규칙 집합을 공유하도록 만들어 장기적으로 entry reset / session routing cleanup의 기반을 만드는 것이다.
+        - focused proof는 `VoiceInputMenuStateTests` 11개와 simulator `build-for-testing`까지로 제한한다.
     - `ContentViewModel.swift`
       - 이유: import / save-export / waveform / ad gate / session state가 한 파일에 과도하게 응집되어 false-confidence regression 위험이 크다.
       - 범위: 바로 대규모 분해는 하지 않고 `import session`, `export/ad gate`, `waveform/VAD lifecycle`의 논리 경계를 문서와 helper type 수준으로 먼저 분리
