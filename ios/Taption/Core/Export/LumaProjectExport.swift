@@ -765,12 +765,30 @@ enum LumaProjectExport {
         ]
     }
 
-    private nonisolated static func makeRuntimeTitle(
+    struct RuntimeTitleLayoutSnapshot: Equatable, Sendable {
+        let backgroundRect: CGRect
+        let contentRect: CGRect
+        let backgroundAutoSizeForText: Bool
+        let textRunBackgroundColor: String
+    }
+
+    private struct RuntimeTitleLayout {
+        let normalizedSettings: SubtitleStyleSettings
+        let fontSize: CGFloat
+        let lineSpacing: CGFloat
+        let borderWidth: CGFloat
+        let paragraphAlignment: Int
+        let backgroundCornerRadius: CGFloat
+        let backgroundRect: CGRect
+        let contentRect: CGRect
+    }
+
+    private nonisolated static func makeRuntimeTitleLayout(
         text: String,
         settings: SubtitleStyleSettings,
         renderWidth: CGFloat,
         renderHeight: CGFloat
-    ) -> JSONObject {
+    ) -> RuntimeTitleLayout {
         let normalized = settings.normalized
         let baseFontSize: Int = Int((Double(normalized.fontSize) * 1.3333333).rounded())
         let baseVerticalOffset: Int = normalized.verticalOffset + 44
@@ -876,18 +894,63 @@ enum LumaProjectExport {
             height: contentHeight.rounded(FloatingPointRoundingRule.up)
         )
 
+        return RuntimeTitleLayout(
+            normalizedSettings: normalized,
+            fontSize: fontSize,
+            lineSpacing: lineSpacing,
+            borderWidth: borderWidth,
+            paragraphAlignment: paragraphAlignment,
+            backgroundCornerRadius: backgroundCornerRadius,
+            backgroundRect: backgroundRect,
+            contentRect: contentRect
+        )
+    }
+
+    nonisolated static func runtimeTitleLayoutSnapshot(
+        text: String,
+        settings: SubtitleStyleSettings,
+        renderWidth: CGFloat,
+        renderHeight: CGFloat
+    ) -> RuntimeTitleLayoutSnapshot {
+        let layout = makeRuntimeTitleLayout(
+            text: text,
+            settings: settings,
+            renderWidth: renderWidth,
+            renderHeight: renderHeight
+        )
+        return RuntimeTitleLayoutSnapshot(
+            backgroundRect: layout.backgroundRect,
+            contentRect: layout.contentRect,
+            backgroundAutoSizeForText: false,
+            textRunBackgroundColor: rgbaString("#000000", alpha: 0.0)
+        )
+    }
+
+    private nonisolated static func makeRuntimeTitle(
+        text: String,
+        settings: SubtitleStyleSettings,
+        renderWidth: CGFloat,
+        renderHeight: CGFloat
+    ) -> JSONObject {
+        let layout = makeRuntimeTitleLayout(
+            text: text,
+            settings: settings,
+            renderWidth: renderWidth,
+            renderHeight: renderHeight
+        )
+
         let backgroundLayer: JSONObject = [
             "anchor": pointParameter([0.5, 0.5]),
             "autoSizeForText": false,
             "flags": 2,
-            "hidden": !normalized.isBackgroundEnabled,
+            "hidden": !layout.normalizedSettings.isBackgroundEnabled,
             "imageURL": NSNull(),
             "keepAspectRatioForShape": false,
             "layerID": UUID().uuidString.uppercased(),
-            "layerOpacity": normalized.isBackgroundEnabled ? Double(normalized.backgroundOpacityPercent) / 100.0 : 0.0,
+            "layerOpacity": layout.normalizedSettings.isBackgroundEnabled ? Double(layout.normalizedSettings.backgroundOpacityPercent) / 100.0 : 0.0,
             "layerRect": [
-                [backgroundRect.origin.x, backgroundRect.origin.y],
-                [backgroundRect.width, backgroundRect.height]
+                [layout.backgroundRect.origin.x, layout.backgroundRect.origin.y],
+                [layout.backgroundRect.width, layout.backgroundRect.height]
             ],
             "layerRotation": 0,
             "linkURL": NSNull(),
@@ -902,7 +965,7 @@ enum LumaProjectExport {
             "shapeAttributes": [
                 "runs": [[
                     "attributes": [
-                        "foregroundColor": rgbaString(normalized.backgroundColorHex, alpha: 1),
+                        "foregroundColor": rgbaString(layout.normalizedSettings.backgroundColorHex, alpha: 1),
                         "strokeWidth": 0
                     ],
                     "length": 5,
@@ -913,9 +976,9 @@ enum LumaProjectExport {
             "shapeFrameAspect": 1,
             "shapePath": [
                 "elements": roundedRectElements(
-                    radius: backgroundCornerRadius,
-                    width: backgroundRect.width,
-                    height: backgroundRect.height
+                    radius: layout.backgroundCornerRadius,
+                    width: layout.backgroundRect.width,
+                    height: layout.backgroundRect.height
                 ),
                 "properties": [
                     "flatness": 0.6,
@@ -942,8 +1005,8 @@ enum LumaProjectExport {
             "layerID": UUID().uuidString.uppercased(),
             "layerOpacity": 1,
             "layerRect": [
-                [contentRect.origin.x, contentRect.origin.y],
-                [contentRect.width, contentRect.height]
+                [layout.contentRect.origin.x, layout.contentRect.origin.y],
+                [layout.contentRect.width, layout.contentRect.height]
             ],
             "layerRotation": 0,
             "linkURL": NSNull(),
@@ -960,10 +1023,10 @@ enum LumaProjectExport {
                     "attributes": [
                         "font": [
                             "fontName": "ArialMT",
-                            "pointSize": fontSize * 1.4
+                            "pointSize": layout.fontSize * 1.4
                         ],
                         "foregroundColor": "1.0 1.0 1.0 1.0",
-                        "paragraphStyle": paragraphStyle(alignment: paragraphAlignment, lineSpacing: 0),
+                        "paragraphStyle": paragraphStyle(alignment: layout.paragraphAlignment, lineSpacing: 0),
                         "strokeColor": "0.0 0.0 0.0 1.0",
                         "strokeWidth": 0
                     ],
@@ -978,13 +1041,13 @@ enum LumaProjectExport {
                 "runs": [[
                     "attributes": [
                         "font": [
-                            "fontName": resolvedLumaFontName(for: normalized),
-                            "pointSize": fontSize
+                            "fontName": resolvedLumaFontName(for: layout.normalizedSettings),
+                            "pointSize": layout.fontSize
                         ],
-                        "foregroundColor": rgbaString(normalized.textColorHex, alpha: 1),
-                        "paragraphStyle": paragraphStyle(alignment: paragraphAlignment, lineSpacing: lineSpacing),
-                        "strokeColor": rgbaString(normalized.borderColorHex, alpha: 1),
-                        "strokeWidth": borderWidth > 0 ? -borderWidth : 0,
+                        "foregroundColor": rgbaString(layout.normalizedSettings.textColorHex, alpha: 1),
+                        "paragraphStyle": paragraphStyle(alignment: layout.paragraphAlignment, lineSpacing: layout.lineSpacing),
+                        "strokeColor": rgbaString(layout.normalizedSettings.borderColorHex, alpha: 1),
+                        "strokeWidth": layout.borderWidth > 0 ? -layout.borderWidth : 0,
                         "backgroundColor": rgbaString("#000000", alpha: 0.0)
                     ],
                     "length": text.count,

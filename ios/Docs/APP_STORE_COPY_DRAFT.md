@@ -2,7 +2,7 @@
 
 ## Purpose
 
-This document is the English App Store product-page draft for Taption. It
+This document is the English App Store product-page draft for taption. It
 keeps public copy aligned with the current iPad/iPhone editor while separating
 review notes from user-facing metadata.
 
@@ -22,7 +22,7 @@ review notes from user-facing metadata.
 
 ## Submission Metadata Draft
 
-- Display Name / App Name: `Taption`
+- Display Name / App Name: `taption`
 - Bundle ID: `com.taption.app`
 - SKU: `taption-ios-001`
 - Primary Category: `Photo & Video`
@@ -39,7 +39,7 @@ Connect only after the Apple Developer Program/provider path is active.
 
 ### App Name
 
-Taption
+taption
 
 ### Subtitle
 
@@ -56,10 +56,10 @@ subtitles,srt,caption,video editor,subtitle editor,timeline,waveform,iPad,video 
 
 ### Description
 
-Taption is a touch-first subtitle editor for creators who need to repair
+taption is a touch-first subtitle editor for creators who need to repair
 SRT timing quickly on iPad and iPhone.
 
-Open a subtitle file, a video file, or a matching SRT and video pair. Taption
+Open a subtitle file, a video file, or a matching SRT and video pair. taption
 keeps the subtitle editor, video preview, waveform, ruler, playhead, and
 segment timeline synced by frame so timing edits feel like a lightweight video
 editing tool.
@@ -77,12 +77,12 @@ The black neon interface is designed for long editing sessions, fast scanning,
 and precise frame-based corrections. Style controls let you preview subtitle
 text, border, shadow, and background settings before export.
 
-Taption uses a persistent one-line top banner in the free version. The free
+taption uses a persistent one-line top banner in the free version. The free
 version may also show ads around Help and export gates. Remove Ads is planned
 as a one-time purchase that hides banner ads and skips short save, interstitial,
 rewarded, and export-gate ads.
 
-Taption keeps user-selected subtitle and video files on device unless the
+taption keeps user-selected subtitle and video files on device unless the
 user shares or saves output through iOS.
 
 ## Review Notes Draft
@@ -135,7 +135,7 @@ pass so the screenshots match the shipping UI exactly.
 - Keep public copy in English for the global App Store target.
 - Recheck metadata limits in App Store Connect before the final upload.
 - Keep the bundle display name, App Store app name, and `AppUIStrings.editorTitle`
-  aligned as `Taption`.
+  aligned as `taption`.
 - Support/Marketing/Privacy page structure and publishable draft copy now live
   in `Docs/SUPPORT_MARKETING_URL_DRAFT.md` and `Docs/PRIVACY_POLICY_DRAFT.md`.
 

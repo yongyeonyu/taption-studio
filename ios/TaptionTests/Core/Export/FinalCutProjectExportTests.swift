@@ -196,7 +196,7 @@ struct FinalCutProjectExportTests {
         #expect(!xml.contains("<asset id=\"r2\""))
         #expect(!xml.contains("<media-rep "))
         #expect(!xml.contains("<asset-clip "))
-        #expect(xml.contains(#"<gap name="Taption Captions" offset="0s" start="0s""#))
+        #expect(xml.contains(#"<gap name="taption Captions" offset="0s" start="0s""#))
         #expect(xml.contains("Subtitle only"))
 
         let gapOpen = try #require(xml.range(of: "<gap "))

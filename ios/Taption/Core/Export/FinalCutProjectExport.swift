@@ -38,7 +38,7 @@ struct FinalCutProjectExportVideo: Equatable, Sendable {
     ) {
         let trimmedName = displayName.trimmingCharacters(in: .whitespacesAndNewlines)
         self.fileURL = nil
-        self.displayName = trimmedName.isEmpty ? "Taption Video" : trimmedName
+        self.displayName = trimmedName.isEmpty ? "taption Video" : trimmedName
         self.duration = max(0, duration.isFinite ? duration : 0)
         self.fps = FrameClockSync.normalizeFPS(fps)
         self.width = max(2, width)
@@ -225,7 +225,7 @@ enum FinalCutProjectExport {
             #"  </resources>"#,
             #"  <!-- SRT sidecar: \#(xmlCommentSafe(srtSidecarURL.absoluteString)) -->"#,
             #"  <library>"#,
-            #"    <event name="Taption">"#,
+            #"    <event name="taption">"#,
             #"      <project name="\#(xmlAttribute(resolvedProjectName))">"#,
             #"        <sequence duration="\#(sequenceDuration)" format="r1" tcStart="0s" tcFormat="NDF" audioLayout="stereo" audioRate="48k">"#,
             #"          <spine>"#,
@@ -237,7 +237,7 @@ enum FinalCutProjectExport {
             )
         } else {
             lines.append(
-                #"            <gap name="Taption Captions" offset="0s" start="0s" duration="\#(sequenceDuration)">"#
+                #"            <gap name="taption Captions" offset="0s" start="0s" duration="\#(sequenceDuration)">"#
             )
         }
 

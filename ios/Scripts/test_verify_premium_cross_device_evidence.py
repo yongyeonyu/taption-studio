@@ -13,8 +13,8 @@ SCRIPT_DIR = Path(__file__).resolve().parent
 VERIFY_SCRIPT = SCRIPT_DIR / "verify_premium_cross_device_evidence.py"
 BUNDLE_ID = "com.taption.app"
 PRODUCT_ID = "com.soseolgayumossi.easycaption.removeads"
-VERSION = "00.00.03"
-BUILD = "2"
+VERSION = "00.00.04"
+BUILD = "4"
 
 
 def write_json(path: Path, value: dict) -> None:
@@ -45,7 +45,7 @@ def write_app_metadata(
                     {
                         "bundleIdentifier": bundle_id,
                         "bundleVersion": build,
-                        "name": "Taption",
+                        "name": "taption",
                         "version": version,
                     }
                 ],
@@ -306,7 +306,7 @@ def test_rejects_stale_role_event_before_latest_launch() -> None:
 
 def test_rejects_app_metadata_version_mismatch() -> None:
     def body(paths: dict[str, dict[str, Path]]) -> None:
-        write_app_metadata(paths["cross"]["app"], "device-b", version="00.00.04")
+        write_app_metadata(paths["cross"]["app"], "device-b", version="00.00.03")
         expect_fail(paths, "cross-device: app metadata version mismatch")
 
     with_fixture(body)

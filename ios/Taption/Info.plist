@@ -15,17 +15,17 @@
 		<key>CFBundleShortVersionString</key>
 		<string>$(MARKETING_VERSION)</string>
 		<key>CFBundleVersion</key>
-		<string>3</string>
+		<string>$(CURRENT_PROJECT_VERSION)</string>
 		<key>CFBundleDisplayName</key>
-		<string>Taption</string>
+		<string>taption</string>
 		<key>GADApplicationIdentifier</key>
 		<string>ca-app-pub-9754025737691277~3682622535</string>
 		<key>NSMicrophoneUsageDescription</key>
-		<string>Taption uses the microphone only when you choose voice input or live dictation for a subtitle segment.</string>
+		<string>taption uses the microphone only when you choose voice input or live dictation for a subtitle segment.</string>
 		<key>NSPhotoLibraryUsageDescription</key>
 		<string>Select and play videos from your photo library for subtitle editing.</string>
 		<key>NSSpeechRecognitionUsageDescription</key>
-		<string>Taption uses Apple Speech to turn selected audio into editable subtitle text.</string>
+		<string>taption uses Apple Speech to turn selected audio into editable subtitle text.</string>
 		<key>SKAdNetworkItems</key>
 		<array>
 			<dict>

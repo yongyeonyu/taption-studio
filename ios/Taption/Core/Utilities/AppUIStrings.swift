@@ -1,7 +1,7 @@
 import Foundation
 
 enum AppUIStrings {
-    static let editorTitle = "Taption"
+    static let editorTitle = "taption"
     static let previewStatusMessage = "iPad preview sample."
     static let defaultStatusMessage = "Sample iPad UI inside the red frame."
     static let defaultVideoName = "Sample Video.mp4"
@@ -232,11 +232,11 @@ enum AppUIStrings {
     static let lumaProjectPhotosUnsupportedMessage = "Luma project export needs a Files video, not a Photos-only video."
     static let lumaProjectNoOverlayTrackMessage = "No usable Luma overlay row was found."
     static let lumaProjectChooseOverlayPromptTitle = "Choose Luma Overlay Row"
-    static let lumaProjectChooseOverlayPromptMessage = "Pick the overlay row for subtitle injection. Taption will save a copy and keep the original untouched."
+    static let lumaProjectChooseOverlayPromptMessage = "Pick the overlay row for subtitle injection. taption will save a copy and keep the original untouched."
     static let lumaProjectCreateRowPromptTitle = "Create Luma Overlay Row"
     static let lumaProjectCreateRowPromptMessage = "No empty overlay row was found. Create a new overlay row in the duplicated project?"
     static let lumaProjectConfirmRowPromptTitle = "Confirm Luma Overlay Row"
-    static let lumaProjectConfirmRowPromptMessage = "Taption found one empty overlay row. Confirm the duplicated project should use it for subtitle injection."
+    static let lumaProjectConfirmRowPromptMessage = "taption found one empty overlay row. Confirm the duplicated project should use it for subtitle injection."
     static let lumaProjectExportCompletedMessage = "Luma export completed."
     static let lumaProjectExportCancelledMessage = "Luma export cancelled."
     static let lumaExportConfirmTitle = "LumaFusion Export"

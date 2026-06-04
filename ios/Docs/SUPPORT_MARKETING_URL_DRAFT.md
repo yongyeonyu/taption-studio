@@ -10,7 +10,7 @@ created.
 ## Current Status
 
 - current repo decision set:
-  - product name: `Taption`
+  - product name: `taption`
   - bundle ID: `com.taption.app`
   - current App Store metadata owner: `Core/AppStore/AppStoreProductPageCopy.swift`
 - missing external owner inputs:
@@ -35,12 +35,12 @@ Keep the product slug aligned to the root domain or taption subpath.
 
 ### Page Goal
 
-Explain what Taption currently does without overstating hidden beta or
+Explain what taption currently does without overstating hidden beta or
 future export capabilities.
 
 ### Required Sections
 
-1. Product name: `Taption`
+1. Product name: `taption`
 2. One-sentence summary:
    `A touch-first frame-based subtitle editor for SRT and video timing repair on iPad and iPhone.`
 3. Current features:
@@ -65,19 +65,19 @@ future export capabilities.
 
 #### Headline
 
-`Taption`
+`taption`
 
 #### Supporting copy
 
-`Taption is a touch-first subtitle editor for creators who need fast SRT timing repair on iPad and iPhone.`
+`taption is a touch-first subtitle editor for creators who need fast SRT timing repair on iPad and iPhone.`
 
 #### Body
 
-`Open a subtitle file, a video file, or a matching SRT and video pair. Taption keeps the subtitle editor, video preview, waveform, ruler, playhead, and segment timeline synced by frame so timing edits feel precise without moving to a desktop editor.`
+`Open a subtitle file, a video file, or a matching SRT and video pair. taption keeps the subtitle editor, video preview, waveform, ruler, playhead, and segment timeline synced by frame so timing edits feel precise without moving to a desktop editor.`
 
 `The current app focuses on frame-based subtitle editing, direct save plus numbered Save As, detailed video metadata, and touch-first segment editing. Current voice workflows stay bounded to user-initiated placeholder creation, live speech fill, and the existing live voice capture flow.`
 
-`Taption keeps subtitle and video work on device in the current build unless you explicitly save or share an exported file through iOS.`
+`taption keeps subtitle and video work on device in the current build unless you explicitly save or share an exported file through iOS.`
 
 ## Support URL Page Draft
 
@@ -90,8 +90,8 @@ a support request.
 ### Required Sections
 
 1. Product name and version line:
-   - `Taption`
-   - `Current release baseline: 00.00.03`
+   - `taption`
+   - `Current release baseline: 00.00.04`
 2. Short support summary:
    - `Help for opening files, editing subtitles, saving SRT output, voice input, and purchase restore.`
 3. Contact section:
@@ -115,7 +115,7 @@ a support request.
 
 #### Intro
 
-`Taption support covers subtitle file opening, timeline editing, SRT save and export flows, purchase restore, and the current voice-input features.`
+`taption support covers subtitle file opening, timeline editing, SRT save and export flows, purchase restore, and the current voice-input features.`
 
 #### Contact placeholder
 

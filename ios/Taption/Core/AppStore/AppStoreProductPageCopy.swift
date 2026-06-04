@@ -1,7 +1,7 @@
 import Foundation
 
 enum AppStoreSubmissionMetadata {
-    static let displayName = "Taption"
+    static let displayName = "taption"
     static let bundleIdentifier = "com.taption.app"
     static let sku = "taption-ios-001"
     static let primaryCategory = "Photo & Video"
@@ -30,9 +30,9 @@ enum AppStoreProductPageCopy {
     static let keywords = "subtitles,srt,caption,video editor,subtitle editor,timeline,waveform,iPad,video captions"
 
     static let description = """
-Taption is a touch-first subtitle editor for creators who need to repair SRT timing quickly on iPad and iPhone.
+taption is a touch-first subtitle editor for creators who need to repair SRT timing quickly on iPad and iPhone.
 
-Open a subtitle file, a video file, or a matching SRT and video pair. Taption keeps the subtitle editor, video preview, waveform, ruler, playhead, and segment timeline synced by frame so timing edits feel like a lightweight video editing tool.
+Open a subtitle file, a video file, or a matching SRT and video pair. taption keeps the subtitle editor, video preview, waveform, ruler, playhead, and segment timeline synced by frame so timing edits feel like a lightweight video editing tool.
 
 Built for touch and Apple Pencil:
 - Pan and pinch the timeline from a dedicated trackpad area.
@@ -45,9 +45,9 @@ Built for touch and Apple Pencil:
 
 The black neon interface is designed for long editing sessions, fast scanning, and precise frame-based corrections. Style controls let you preview subtitle text, border, shadow, and background settings before export.
 
-Taption uses a persistent large adaptive top banner in the free version. The free version may also show ads around Help and export gates. Remove Ads is planned as a one-time purchase that hides banner ads and skips short save, interstitial, rewarded, and export-gate ads.
+taption uses a persistent large adaptive top banner in the free version. The free version may also show ads around Help and export gates. Remove Ads is planned as a one-time purchase that hides banner ads and skips short save, interstitial, rewarded, and export-gate ads.
 
-Taption keeps user-selected subtitle and video files on device unless the user shares or saves output through iOS.
+taption keeps user-selected subtitle and video files on device unless the user shares or saves output through iOS.
 """
 
     static let reviewNotes = [

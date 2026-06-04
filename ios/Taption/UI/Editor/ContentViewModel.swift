@@ -782,7 +782,7 @@ final class ContentViewModel: ObservableObject {
         }
 
         return FinalCutProjectExportVideo(
-            displayName: subtitleVideoExportSourceDisplayName ?? "Taption Video",
+            displayName: subtitleVideoExportSourceDisplayName ?? "taption Video",
             duration: duration,
             fps: fps,
             width: resolvedWidth,

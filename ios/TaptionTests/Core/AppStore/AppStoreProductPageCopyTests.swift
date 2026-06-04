@@ -3,7 +3,7 @@ import Testing
 
 struct AppStoreProductPageCopyTests {
     @Test func submissionMetadataMatchesCurrentReleaseDecisions() async throws {
-        #expect(AppStoreSubmissionMetadata.displayName == "Taption")
+        #expect(AppStoreSubmissionMetadata.displayName == "taption")
         #expect(AppStoreSubmissionMetadata.displayName == AppStoreProductPageCopy.appName)
         #expect(AppStoreSubmissionMetadata.bundleIdentifier == "com.taption.app")
         #expect(AppStoreSubmissionMetadata.sku == "taption-ios-001")

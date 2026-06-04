@@ -6,16 +6,15 @@
 - App Store Connect 인증 정보는 repo 밖에 보관한다.
 
 ## 현재 전제
-- 대표님은 아직 유료 Apple Developer Program 계정이 아니다.
-- TestFlight 배포는 Apple Developer Program 가입 후 가능한 미래 경로다.
-- 대표님 iPad에는 TestFlight 앱이 설치되어 있으므로, 유료 계정 전환 후에는 바로 내부 테스트 흐름으로 넘어갈 수 있다.
-- 유료 계정 전까지 회사 셀룰러 iPad 확인은 `Reports/Snapshots/latest.png` 스냅샷과 필요 시 짧은 실행 영상 보고를 기본으로 한다.
+- Apple Developer Program 계정과 App Store Connect provider는 현재 접근 가능하다.
+- 대표님 iPad에는 TestFlight 앱이 설치되어 있으므로 앱 레코드와 프로비저닝이 준비되면 바로 내부 테스트 흐름으로 넘어갈 수 있다.
+- 현재 남은 외부 blocker는 App Store Connect 앱 이름 `taption` 충돌과 Xcode account/provisioning 재연결이다.
 
 ## 현재 앱 설정
 - Bundle ID: `com.taption.app`
-- Display Name: `Taption`
-- Version: `00.00.03`
-- Build: `3`
+- Display Name: `taption`
+- Version: `00.00.04`
+- Build: `4`
 - Minimum OS: `iOS/iPadOS 18.0`
 - iPad: 가로 고정, full screen 요구
 - iPhone: 세로 방향 정책은 유지하되 UI 구현은 후순위
@@ -25,15 +24,18 @@
 1. App Store Connect에서 새 iOS 앱을 만든다.
 2. Bundle ID는 `com.taption.app`를 선택한다.
 3. SKU는 `taption-ios-001`로 고정한다.
-4. 내부 테스터에 대표님 Apple ID를 추가한다.
-5. TestFlight 내부 테스트 그룹을 만든다.
-6. 첫 빌드가 올라오면 iPad TestFlight 앱에서 초대를 수락한다.
+4. `taption` 이름 충돌이 계속되면 owner-approved 대체 App Store app name을 정한다.
+5. 내부 테스터에 대표님 Apple ID를 추가한다.
+6. TestFlight 내부 테스트 그룹을 만든다.
+7. 첫 빌드가 올라오면 iPad TestFlight 앱에서 초대를 수락한다.
 
 ## 현재 상태
 - 대표님 iPad에는 TestFlight 앱 설치 완료.
+- Apple Developer Portal에 `com.taption.app` App ID 등록 완료.
+- App Store Connect 앱 생성은 시도했지만 `taption` 이름이 이미 사용 중이라 아직 미완료.
 - Release Archive 생성은 성공.
 - iPad 가로 고정 설정의 Store validation warning은 `UIRequiresFullScreen`으로 해결.
-- IPA export는 유료 Apple Developer Program/Xcode account/App Store Connect provider/provisioning profile 미연결로 차단.
+- IPA export는 현재도 Xcode account/provisioning profile 미연결로 차단.
 
 현재 export 오류:
 ```text
@@ -50,8 +52,8 @@ No profiles for 'com.taption.app' were found
 현재 rerun logs: `Reports/Logs/testflight-archive.log`, `Reports/Logs/testflight-export.log`
   (직전 기록: `Reports/Logs/testflight-archive-rerun-2026-05-28.log`, `Reports/Logs/testflight-export-rerun.log`, `Reports/Logs/testflight-export-rerun-2026-05-28.log`), `Reports/Logs/testflight-readiness-2026-05-28.log`
 
-이 오류는 코드 문제가 아니라 Apple Developer Program, Xcode Accounts sign-in,
-App Store Connect provider, 앱 레코드, 프로비저닝 프로파일 준비 단계다.
+이 오류는 코드 문제가 아니라 Xcode Accounts sign-in, 앱 레코드, 프로비저닝
+프로파일 준비 단계다.
 
 ## Codex 자동화 명령
 Archive 생성:
