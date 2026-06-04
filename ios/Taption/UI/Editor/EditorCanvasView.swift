@@ -1812,6 +1812,15 @@ struct EditorCanvasView: View {
             return
         }
         guard let targetSegmentID = directVoiceInputTargetSegmentID else { return }
+        prepareDirectVoiceInputEntry()
+        onSelectSubtitle(targetSegmentID)
+        // 삭제 금지: direct voice entry must first activate script authoring mode.
+        // Voice input is a speech-recognition tool inside script mode, not a separate mode.
+        onStartVoiceScriptAuthoring()
+        onPresentVoiceInputSpeechSession(targetSegmentID)
+    }
+
+    private func prepareDirectVoiceInputEntry() {
         pendingSubtitleSplitDraft = nil
         pendingSilencePlayheadAddDraft = nil
         pendingSubtitleMergeProposal = nil
@@ -1831,11 +1840,6 @@ struct EditorCanvasView: View {
         onCancelVoiceInputLiveVADSession()
         onCancelVoiceInputSpeechSession()
         onPausePlaybackForTimelineInteraction()
-        onSelectSubtitle(targetSegmentID)
-        // 삭제 금지: direct voice entry must first activate script authoring mode.
-        // Voice input is a speech-recognition tool inside script mode, not a separate mode.
-        onStartVoiceScriptAuthoring()
-        onPresentVoiceInputSpeechSession(targetSegmentID)
     }
 
     private func openVideoFromVoicePanel() {
