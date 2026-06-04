@@ -7,6 +7,7 @@ private actor WaveformAsyncSpeechRegionMemoizer {
 
     private var storage: [String: AudioSpeechRegionExtractionResult] = [:]
     private var accessOrder: [String] = []
+    private var inFlight: [String: Task<AudioSpeechRegionExtractionResult, Never>] = [:]
 
     func result(for key: String) -> AudioSpeechRegionExtractionResult? {
         guard let result = storage[key] else {
@@ -23,6 +24,24 @@ private actor WaveformAsyncSpeechRegionMemoizer {
             let removedKey = accessOrder.removeFirst()
             storage.removeValue(forKey: removedKey)
         }
+    }
+
+    func extractionTask(
+        for key: String,
+        create: @escaping @Sendable () async -> AudioSpeechRegionExtractionResult
+    ) -> (task: Task<AudioSpeechRegionExtractionResult, Never>, isNew: Bool) {
+        if let existing = inFlight[key] {
+            return (existing, false)
+        }
+        let task = Task(priority: .utility) {
+            await create()
+        }
+        inFlight[key] = task
+        return (task, true)
+    }
+
+    func clearInFlight(for key: String) {
+        inFlight.removeValue(forKey: key)
     }
 
     private func touch(_ key: String) {
@@ -139,7 +158,31 @@ enum WaveformSpeechRegionAsyncLoader {
                 )
             }
 
-            let extraction = await AudioSpeechRegionExtractor.load(from: request.asset)
+            guard let cacheKey = resolvedCacheKey(for: request) else {
+                let extraction = await AudioSpeechRegionExtractor.load(from: request.asset)
+                if Task.isCancelled {
+                    return cancelledResult(
+                        requestID: request.requestID,
+                        durationHint: request.durationHint,
+                        startedAt: start
+                    )
+                }
+                return WaveformSpeechRegionLoadResult(
+                    requestID: request.requestID,
+                    extraction: extraction,
+                    elapsedMilliseconds: elapsedMilliseconds(since: start),
+                    isCancelled: false
+                )
+            }
+
+            let sharedTask = await WaveformAsyncSpeechRegionMemoizer.shared.extractionTask(for: cacheKey) {
+                await AudioSpeechRegionExtractor.load(from: request.asset)
+            }
+            let extraction = await sharedTask.task.value
+            if sharedTask.isNew {
+                await WaveformAsyncSpeechRegionMemoizer.shared.store(extraction, for: cacheKey)
+                await WaveformAsyncSpeechRegionMemoizer.shared.clearInFlight(for: cacheKey)
+            }
             if Task.isCancelled {
                 return cancelledResult(
                     requestID: request.requestID,
@@ -147,8 +190,6 @@ enum WaveformSpeechRegionAsyncLoader {
                     startedAt: start
                 )
             }
-
-            await storeCachedSpeechRegions(extraction, for: request)
             return WaveformSpeechRegionLoadResult(
                 requestID: request.requestID,
                 extraction: extraction,
@@ -181,7 +222,31 @@ enum WaveformSpeechRegionAsyncLoader {
                 )
             }
 
-            let extraction = await extractor(request.url)
+            guard let cacheKey = cacheKey(for: request.url, durationHint: request.durationHint) else {
+                let extraction = await extractor(request.url)
+                if Task.isCancelled {
+                    return cancelledResult(
+                        requestID: request.requestID,
+                        durationHint: request.durationHint,
+                        startedAt: start
+                    )
+                }
+                return WaveformSpeechRegionLoadResult(
+                    requestID: request.requestID,
+                    extraction: extraction,
+                    elapsedMilliseconds: elapsedMilliseconds(since: start),
+                    isCancelled: false
+                )
+            }
+
+            let sharedTask = await WaveformAsyncSpeechRegionMemoizer.shared.extractionTask(for: cacheKey) {
+                await extractor(request.url)
+            }
+            let extraction = await sharedTask.task.value
+            if sharedTask.isNew {
+                await WaveformAsyncSpeechRegionMemoizer.shared.store(extraction, for: cacheKey)
+                await WaveformAsyncSpeechRegionMemoizer.shared.clearInFlight(for: cacheKey)
+            }
             if Task.isCancelled {
                 return cancelledResult(
                     requestID: request.requestID,
@@ -189,8 +254,6 @@ enum WaveformSpeechRegionAsyncLoader {
                     startedAt: start
                 )
             }
-
-            await storeCachedSpeechRegions(extraction, for: request)
             return WaveformSpeechRegionLoadResult(
                 requestID: request.requestID,
                 extraction: extraction,

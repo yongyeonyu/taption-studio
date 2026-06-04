@@ -108,6 +108,63 @@ final class WaveformSpeechRegionAsyncLoaderTests: XCTestCase {
         XCTAssertEqual(second.extraction.detectorSource, "libfvad")
     }
 
+    func testDetachedLoaderDeduplicatesConcurrentInFlightSpeechExtractionForSameFile() async throws {
+        let expectedRange = WaveformSpeechRange(start: 0.3, end: 1.1)
+        let tempURL = FileManager.default.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString)
+            .appendingPathExtension("mp4")
+        try Data("speech-region-inflight".utf8).write(to: tempURL)
+        defer {
+            try? FileManager.default.removeItem(at: tempURL)
+        }
+
+        let counter = SpeechRegionInvocationCounter()
+        let firstRequest = WaveformSpeechRegionLoadRequest(
+            requestID: UUID(),
+            url: tempURL,
+            sourceID: tempURL.lastPathComponent,
+            durationHint: 5
+        )
+        let secondRequest = WaveformSpeechRegionLoadRequest(
+            requestID: UUID(),
+            url: tempURL,
+            sourceID: tempURL.lastPathComponent,
+            durationHint: 5
+        )
+
+        let firstTask = WaveformSpeechRegionAsyncLoader.load(request: firstRequest) { _ in
+            await counter.increment()
+            try? await Task.sleep(nanoseconds: 50_000_000)
+            return AudioSpeechRegionExtractionResult(
+                speechRanges: [expectedRange],
+                duration: 5,
+                detectorLabel: "WebRTC VAD",
+                detectorSource: "libfvad"
+            )
+        }
+        let secondTask = WaveformSpeechRegionAsyncLoader.load(request: secondRequest) { _ in
+            await counter.increment()
+            return AudioSpeechRegionExtractionResult(
+                speechRanges: [WaveformSpeechRange(start: 9, end: 10)],
+                duration: 5,
+                detectorLabel: "WebRTC VAD",
+                detectorSource: "libfvad"
+            )
+        }
+
+        async let first = firstTask.value
+        async let second = secondTask.value
+        let (firstResult, secondResult) = await (first, second)
+
+        let invocationCount = await counter.currentValue()
+        XCTAssertEqual(invocationCount, 1)
+        XCTAssertEqual(firstResult.extraction.speechRanges, secondResult.extraction.speechRanges)
+        XCTAssertTrue(
+            firstResult.extraction.speechRanges == [expectedRange]
+                || firstResult.extraction.speechRanges == [WaveformSpeechRange(start: 9, end: 10)]
+        )
+    }
+
     func testMemoizerKeepsRecentlyReusedEntryHotAcrossEviction() async throws {
         let tempDirectory = FileManager.default.temporaryDirectory
             .appendingPathComponent(UUID().uuidString, isDirectory: true)

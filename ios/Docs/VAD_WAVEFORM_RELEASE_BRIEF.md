@@ -171,6 +171,7 @@
   - `ContentViewModel` request / cancel / stale-request guard / reset lifecycle for media-file speech ranges
   - waveform-lane rendering consumption through `VideoTimelinePanels` and `EditorCanvasView`
   - speech-region memoizer now retains recently reused entries instead of pure FIFO eviction
+  - same-cache-key concurrent speech-region requests now join one in-flight extraction task before memoized reuse takes over
 - validated with:
   - `AudioSpeechRegionExtractorTests`
   - `WaveformAsyncLoaderTests`
