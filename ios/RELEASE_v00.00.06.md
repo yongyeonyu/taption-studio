@@ -1,0 +1,30 @@
+# RELEASE v00.00.06
+
+Release date: 2026-06-05
+Phase: IOS_EDITOR_RELEASE_v00_00_06
+Base branch: `main`
+Immediately previous release: `v00.00.05`
+Release app version: `00.00.06`
+Document version: `00.00.06-ios`
+TestFlight build number: `6`
+
+## Summary
+
+v00.00.06 is the current Taption release checkpoint on `main`.
+
+## Highlights
+
+- Advances the release version source of truth to `00.00.06` / build `6` across Xcode, app runtime version metadata, TestFlight docs, support-copy drafts, and premium-proof gate scripts.
+- Keeps the first public release scope fixed to `iPad landscape only` while preserving the already-landed waveform speech-region path and non-UI refactor slices.
+- Leaves UI/UX unchanged and limits this batch to release metadata, proof scripts, and handoff truth sync.
+
+## Verification
+
+- `Scripts/validate_version.sh`
+- `Scripts/test_verify_premium_cross_device_evidence.py`
+- `xcodebuild -project taption.xcodeproj -scheme Taption -destination 'generic/platform=iOS' build`
+
+## Remaining Risk
+
+- This batch updates release truth only; it does not prove TestFlight/App Store external state, which remains time-sensitive and must be rechecked at upload time.
+- Internal iPad installation still depends on the physical device being unlocked if launch verification is requested in the same turn.

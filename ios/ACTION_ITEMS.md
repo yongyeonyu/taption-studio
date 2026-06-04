@@ -27,7 +27,7 @@
     - refactor를 `release-critical now`, `release-safe later`, `post-release cleanup` 세 단계로 나눈다.
     - 폴더 정리는 wide move보다 `owner boundary 명확화`, `docs/source-of-truth sync`, `long-file split candidate 기록` 위주로 먼저 정한다.
     - 최종 code review는 `Jammini findings -> Dex accept/revise/defer` 순서로 고정한다.
-    - 버전 `+00.00.01` 상승은 `00.00.05 (5)`로 source-of-truth에 반영 완료. 이후 release-closeout에서는 이 버전을 기준으로 증거와 메타데이터를 정리한다.
+    - 버전 `+00.00.01` 상승은 `00.00.06 (6)`로 source-of-truth에 반영 완료. 이후 release-closeout에서는 이 버전을 기준으로 증거와 메타데이터를 정리한다.
   - Jammini owner:
     - 한결:
       - long-file split candidate, shared seam, state ownership risk, folder cleanup candidate 정리
