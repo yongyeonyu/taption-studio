@@ -463,14 +463,11 @@ struct EditorCanvasView: View {
               let subtitleSegmentsFrame else {
             return 0
         }
-
-        let segmentBlockHeight = EditorTextScaleMetrics.timelineSegmentBlockHeight(for: editorInterfaceSettings)
-        let metrics = SubtitleSegmentsPanelLayoutMetrics.resolve(
-            for: subtitleSegmentsFrame.height,
-            trackHeightOverride: segmentBlockHeight + 6,
-            isPlaybackWidgetAtTop: true
+        let trackGeometry = TimelineSubtitleTrackGeometry.resolve(
+            subtitleSegmentsFrame: subtitleSegmentsFrame,
+            editorInterfaceSettings: editorInterfaceSettings
         )
-        return metrics.trackpadHeight
+        return trackGeometry.trackpadHeight
     }
 
     private func timelinePlayheadBridge(
@@ -482,18 +479,14 @@ struct EditorCanvasView: View {
               videoState.totalFrames > 0 else {
             return nil
         }
-        let segmentBlockHeight = EditorTextScaleMetrics.timelineSegmentBlockHeight(for: editorInterfaceSettings)
-        let isPlaybackWidgetAtTop = editorInterfaceSettings.playbackWidgetPosition == .topOfTouchpad
-        let trackHeight = SubtitleSegmentsPanelLayoutMetrics.resolve(
-            for: subtitleSegmentsFrame.height,
-            trackHeightOverride: segmentBlockHeight + 6,
-            isPlaybackWidgetAtTop: isPlaybackWidgetAtTop
-        ).trackHeight
+        let trackGeometry = TimelineSubtitleTrackGeometry.resolve(
+            subtitleSegmentsFrame: subtitleSegmentsFrame,
+            editorInterfaceSettings: editorInterfaceSettings
+        )
         guard let bridgeLayout = TimelinePlayheadBridgeLayout.resolve(
             waveformFrame: waveformFrame,
             subtitleSegmentsFrame: subtitleSegmentsFrame,
-            trackHeight: trackHeight,
-            segmentBlockHeight: segmentBlockHeight
+            trackGeometry: trackGeometry
         ) else { return nil }
 
         let viewportLayout = TimelineViewportLayout.make(

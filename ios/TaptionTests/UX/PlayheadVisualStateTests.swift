@@ -91,18 +91,77 @@ struct PlayheadVisualStateTests {
     }
 
     @Test func playheadBridgeStopsInsideSubtitleTrackBeforeGlobalCanvasAndTrackpad() throws {
+        var settings = EditorInterfaceSettings()
+        settings.playbackWidgetPosition = .bottomOfTouchpad
+        let trackGeometry = TimelineSubtitleTrackGeometry.resolve(
+            subtitleSegmentsFrame: CGRect(x: 0, y: 230, width: 800, height: 300),
+            editorInterfaceSettings: settings
+        )
         let layout = try #require(
             TimelinePlayheadBridgeLayout.resolve(
                 waveformFrame: CGRect(x: 0, y: 100, width: 800, height: 110),
                 subtitleSegmentsFrame: CGRect(x: 0, y: 230, width: 800, height: 300),
-                trackHeight: 76,
-                segmentBlockHeight: 70
+                trackGeometry: trackGeometry
             )
         )
 
         #expect(layout.topY == 209)
         #expect(layout.bottomY == 233)
         #expect(layout.bottomY < 303)
+    }
+
+    @Test func subtitleTrackGeometrySharesSegmentPlacementInputsAcrossPlayheadOwners() {
+        var settings = EditorInterfaceSettings()
+        settings.playbackWidgetPosition = .bottomOfTouchpad
+        let subtitleSegmentsFrame = CGRect(x: 0, y: 230, width: 900, height: 140)
+
+        let geometry = TimelineSubtitleTrackGeometry.resolve(
+            subtitleSegmentsFrame: subtitleSegmentsFrame,
+            editorInterfaceSettings: settings
+        )
+        let expectedMetrics = SubtitleSegmentsPanelLayoutMetrics.resolve(
+            for: subtitleSegmentsFrame.height,
+            trackHeightOverride: geometry.segmentBlockHeight + 6,
+            isPlaybackWidgetAtTop: false
+        )
+
+        #expect(geometry.segmentBlockHeight == EditorTextScaleMetrics.timelineSegmentBlockHeight(for: settings))
+        #expect(geometry.trackHeight == expectedMetrics.trackHeight)
+        #expect(geometry.trackpadHeight == expectedMetrics.trackpadHeight)
+        #expect(geometry.segmentTopY == subtitleSegmentsFrame.minY + expectedMetrics.trackHeight / 2 - geometry.segmentBlockHeight / 2)
+        #expect(
+            abs(
+                geometry.segmentKnobCenterY
+                    - (geometry.segmentTopY + PlayheadVisualState.subtitleTrackMarkerDiameter / 2)
+            ) < 0.0001
+        )
+    }
+
+    @Test func subtitleTrackGeometryKeepsTopPlaybackPlacementAlignedWithSliceAndBridgeLayouts() {
+        var settings = EditorInterfaceSettings()
+        settings.playbackWidgetPosition = .topOfTouchpad
+        let subtitleSegmentsFrame = CGRect(x: 0, y: 230, width: 900, height: 140)
+
+        let geometry = TimelineSubtitleTrackGeometry.resolve(
+            subtitleSegmentsFrame: subtitleSegmentsFrame,
+            editorInterfaceSettings: settings
+        )
+        let expectedMetrics = SubtitleSegmentsPanelLayoutMetrics.resolve(
+            for: subtitleSegmentsFrame.height,
+            trackHeightOverride: geometry.segmentBlockHeight + 6,
+            isPlaybackWidgetAtTop: true
+        )
+
+        #expect(geometry.segmentBlockHeight == EditorTextScaleMetrics.timelineSegmentBlockHeight(for: settings))
+        #expect(geometry.trackHeight == expectedMetrics.trackHeight)
+        #expect(geometry.trackpadHeight == expectedMetrics.trackpadHeight)
+        #expect(geometry.segmentTopY == subtitleSegmentsFrame.minY + expectedMetrics.trackHeight / 2 - geometry.segmentBlockHeight / 2)
+        #expect(
+            abs(
+                geometry.segmentKnobCenterY
+                    - (geometry.segmentTopY + PlayheadVisualState.subtitleTrackMarkerDiameter / 2)
+            ) < 0.0001
+        )
     }
 
     @Test func waveformSliceGripRestsInsideOvalHandle() {
@@ -121,33 +180,57 @@ struct PlayheadVisualStateTests {
     @Test func interactiveSliceLayoutUsesSameWaveformAndSegmentCentersAsSharedResolver() {
         var settings = EditorInterfaceSettings()
         settings.playbackWidgetPosition = .bottomOfTouchpad
-
-        let layout = PlayheadInteractiveSliceLayout.resolve(
-            waveformWidgetFrame: CGRect(x: 0, y: 100, width: 900, height: 110),
-            subtitleSegmentsWidgetFrame: CGRect(x: 0, y: 230, width: 900, height: 140),
+        let waveformWidgetFrame = CGRect(x: 0, y: 100, width: 900, height: 110)
+        let subtitleSegmentsFrame = CGRect(x: 0, y: 230, width: 900, height: 140)
+        let geometry = TimelineSubtitleTrackGeometry.resolve(
+            subtitleSegmentsFrame: subtitleSegmentsFrame,
             editorInterfaceSettings: settings
         )
 
-        #expect(layout.ovalHandleCenterY == 156.195)
+        let layout = PlayheadInteractiveSliceLayout.resolve(
+            waveformWidgetFrame: waveformWidgetFrame,
+            subtitleSegmentsWidgetFrame: subtitleSegmentsFrame,
+            editorInterfaceSettings: settings
+        )
+
+        #expect(
+            layout.ovalHandleCenterY == waveformWidgetFrame.minY + TimelineWaveformPlayheadMetrics.waveformHandleCenterY(
+                canvasHeight: waveformWidgetFrame.height,
+                lineEndY: nil
+            )
+        )
         #expect(layout.gripRestingCenterY == layout.ovalHandleCenterY)
-        #expect(layout.segmentTopY == 260)
-        #expect(layout.segmentKnobCenterY == 267)
-        #expect(layout.segmentBlockHeight == 14)
-        #expect(layout.ovalHandleTouchHeight == 63)
+        #expect(layout.segmentTopY == geometry.segmentTopY)
+        #expect(layout.segmentKnobCenterY == geometry.segmentKnobCenterY)
+        #expect(layout.segmentBlockHeight == geometry.segmentBlockHeight)
+        #expect(
+            layout.ovalHandleTouchHeight == max(
+                CGFloat(PlayheadVisualState.subtitleTrackHandleTouchTargetSize),
+                TimelineWaveformPlayheadMetrics.waveformAreaHeight(
+                    canvasHeight: waveformWidgetFrame.height,
+                    lineEndY: nil
+                )
+            )
+        )
     }
 
     @Test func interactiveSliceLayoutKeepsTrackHeightAwarePlacementWhenPlaybackWidgetMovesToTop() {
         var settings = EditorInterfaceSettings()
         settings.playbackWidgetPosition = .topOfTouchpad
-
-        let layout = PlayheadInteractiveSliceLayout.resolve(
-            waveformWidgetFrame: CGRect(x: 0, y: 100, width: 900, height: 110),
-            subtitleSegmentsWidgetFrame: CGRect(x: 0, y: 230, width: 900, height: 140),
+        let subtitleSegmentsFrame = CGRect(x: 0, y: 230, width: 900, height: 140)
+        let geometry = TimelineSubtitleTrackGeometry.resolve(
+            subtitleSegmentsFrame: subtitleSegmentsFrame,
             editorInterfaceSettings: settings
         )
 
-        #expect(layout.segmentTopY == 264.5)
-        #expect(layout.segmentKnobCenterY == 271.5)
+        let layout = PlayheadInteractiveSliceLayout.resolve(
+            waveformWidgetFrame: CGRect(x: 0, y: 100, width: 900, height: 110),
+            subtitleSegmentsWidgetFrame: subtitleSegmentsFrame,
+            editorInterfaceSettings: settings
+        )
+
+        #expect(layout.segmentTopY == geometry.segmentTopY)
+        #expect(layout.segmentKnobCenterY == geometry.segmentKnobCenterY)
         #expect(layout.gripRestingCenterY == layout.ovalHandleCenterY)
     }
 

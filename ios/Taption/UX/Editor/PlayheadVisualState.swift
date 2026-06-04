@@ -217,6 +217,40 @@ struct TimelinePlayheadBadgePlacement: Equatable, Sendable {
     }
 }
 
+struct TimelineSubtitleTrackGeometry: Equatable, Sendable {
+    let segmentBlockHeight: CGFloat
+    let trackHeight: CGFloat
+    let trackpadHeight: CGFloat
+    let segmentTopY: CGFloat
+    let segmentKnobCenterY: CGFloat
+
+    static func resolve(
+        subtitleSegmentsFrame: CGRect,
+        editorInterfaceSettings: EditorInterfaceSettings
+    ) -> TimelineSubtitleTrackGeometry {
+        let segmentBlockHeight = EditorTextScaleMetrics.timelineSegmentBlockHeight(
+            for: editorInterfaceSettings
+        )
+        let isPlaybackWidgetAtTop = editorInterfaceSettings.playbackWidgetPosition == .topOfTouchpad
+        let metrics = SubtitleSegmentsPanelLayoutMetrics.resolve(
+            for: subtitleSegmentsFrame.height,
+            trackHeightOverride: segmentBlockHeight + 6,
+            isPlaybackWidgetAtTop: isPlaybackWidgetAtTop
+        )
+        let segmentTopY = subtitleSegmentsFrame.minY + metrics.trackHeight / 2 - segmentBlockHeight / 2
+        let segmentKnobCenterY = PlayheadVisualState.subtitleTrackSliceKnobCenterY(
+            segmentTopY: segmentTopY
+        )
+        return TimelineSubtitleTrackGeometry(
+            segmentBlockHeight: segmentBlockHeight,
+            trackHeight: metrics.trackHeight,
+            trackpadHeight: metrics.trackpadHeight,
+            segmentTopY: segmentTopY,
+            segmentKnobCenterY: segmentKnobCenterY
+        )
+    }
+}
+
 struct PlayheadInteractiveSliceLayout: Equatable, Sendable {
     let ovalHandleCenterY: CGFloat
     let ovalHandleTouchHeight: CGFloat
@@ -230,18 +264,10 @@ struct PlayheadInteractiveSliceLayout: Equatable, Sendable {
         subtitleSegmentsWidgetFrame: CGRect,
         editorInterfaceSettings: EditorInterfaceSettings
     ) -> PlayheadInteractiveSliceLayout {
-        let segmentBlockHeight = EditorTextScaleMetrics.timelineSegmentBlockHeight(
-            for: editorInterfaceSettings
+        let trackGeometry = TimelineSubtitleTrackGeometry.resolve(
+            subtitleSegmentsFrame: subtitleSegmentsWidgetFrame,
+            editorInterfaceSettings: editorInterfaceSettings
         )
-        let isPlaybackWidgetAtTop = editorInterfaceSettings.playbackWidgetPosition == .topOfTouchpad
-        let trackHeight = SubtitleSegmentsPanelLayoutMetrics.resolve(
-            for: subtitleSegmentsWidgetFrame.height,
-            trackHeightOverride: segmentBlockHeight + 6,
-            isPlaybackWidgetAtTop: isPlaybackWidgetAtTop
-        ).trackHeight
-        let segmentCenterOffsetY = trackHeight / 2
-        let segmentTopY = subtitleSegmentsWidgetFrame.minY + (segmentCenterOffsetY - segmentBlockHeight / 2)
-        let segmentKnobCenterY = PlayheadVisualState.subtitleTrackSliceKnobCenterY(segmentTopY: segmentTopY)
         let ovalHandleCenterY = waveformWidgetFrame.minY + TimelineWaveformPlayheadMetrics.waveformHandleCenterY(
             canvasHeight: waveformWidgetFrame.height,
             lineEndY: nil
@@ -261,9 +287,9 @@ struct PlayheadInteractiveSliceLayout: Equatable, Sendable {
             ovalHandleCenterY: ovalHandleCenterY,
             ovalHandleTouchHeight: ovalHandleHeight,
             gripRestingCenterY: gripRestingCenterY,
-            segmentTopY: segmentTopY,
-            segmentKnobCenterY: segmentKnobCenterY,
-            segmentBlockHeight: segmentBlockHeight
+            segmentTopY: trackGeometry.segmentTopY,
+            segmentKnobCenterY: trackGeometry.segmentKnobCenterY,
+            segmentBlockHeight: trackGeometry.segmentBlockHeight
         )
     }
 }
@@ -323,15 +349,11 @@ struct TimelinePlayheadBridgeLayout: Equatable, Sendable {
     static func resolve(
         waveformFrame: CGRect,
         subtitleSegmentsFrame: CGRect,
-        trackHeight: CGFloat,
-        segmentBlockHeight: CGFloat
+        trackGeometry: TimelineSubtitleTrackGeometry
     ) -> TimelinePlayheadBridgeLayout? {
-        let safeTrackHeight = max(0, trackHeight)
-        let safeSegmentBlockHeight = max(0, segmentBlockHeight)
-        let segmentTopY = subtitleSegmentsFrame.minY + safeTrackHeight / 2 - safeSegmentBlockHeight / 2
         let topY = waveformFrame.maxY - 1
         // Stop before the subtitle body so the global playhead has no visible tail.
-        let bottomY = max(subtitleSegmentsFrame.minY, segmentTopY)
+        let bottomY = max(subtitleSegmentsFrame.minY, trackGeometry.segmentTopY)
         guard bottomY > topY else { return nil }
         return TimelinePlayheadBridgeLayout(topY: topY, bottomY: bottomY)
     }

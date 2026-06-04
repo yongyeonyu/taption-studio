@@ -82,6 +82,10 @@
         - `수정 채택`
         - first refactor slice는 `interactiveSliceLayout` 계산을 `PlayheadVisualState.swift`의 shared pure resolver로 이동하고, 숫자 회귀를 `PlayheadVisualStateTests`로 고정하는 방향으로 시작한다.
         - 목적은 behavior 변경이 아니라 `EditorCanvasView`의 inline geometry 공식을 테스트 가능한 owner로 모으는 것이다.
+      - 2026-06-05 follow-up slice completed:
+        - `segmentTopY / segmentKnobCenterY / trackpadHeight`의 shared source를 `TimelineSubtitleTrackGeometry`로 모아 `EditorCanvasView`, `PlayheadInteractiveSliceLayout`, `TimelinePlayheadBridgeLayout`이 같은 subtitle-track geometry를 사용하게 정리했다.
+        - 목적은 무료 모드 banner offset과 playback-widget position 변화가 있어도 playhead bridge와 slice handle이 같은 세로 기준을 보도록 owner 경계를 명확히 하는 것이다.
+        - focused proof는 `PlayheadVisualStateTests`의 shared geometry assertions와 simulator `build-for-testing`까지로 제한한다.
     - `ContentViewModel.swift`
       - 이유: import / save-export / waveform / ad gate / session state가 한 파일에 과도하게 응집되어 false-confidence regression 위험이 크다.
       - 범위: 바로 대규모 분해는 하지 않고 `import session`, `export/ad gate`, `waveform/VAD lifecycle`의 논리 경계를 문서와 helper type 수준으로 먼저 분리
