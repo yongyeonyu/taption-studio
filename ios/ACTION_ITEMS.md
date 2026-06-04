@@ -206,6 +206,25 @@
     - 첫 공개 릴리즈 목표는 `media load 이후 speech-region이 보인다`까지로 제한한다.
     - auto segmentation, live microphone VAD, transcript assist는 이번 배치에 넣지 않는다.
     - full batched review 전까지 candidate priority는 `BSD WebRTC-family path -> in-house heuristic fallback -> Silero benchmark` 순서로 둔다.
+  - 2026-06-05 research brief completed:
+    - source-of-truth brief:
+      - `Docs/VAD_WAVEFORM_RELEASE_BRIEF.md`
+    - desktop benchmark는 `/Users/u_mo_c/Downloads/ai_subtitle_studio/ui/timeline/timeline_paint.py` 기준으로 `waveform lane 전체 높이에 translucent speech rectangles`를 그리는 방식으로 고정한다.
+    - first prototype backend는 새 모델을 넣지 않고 현재 repo에 이미 있는 `WebRTC VAD (BSD)` 계열을 재사용한다.
+    - `Silero VAD`는 benchmark-only challenger로 두고, first release production backend로 바로 채택하지 않는다.
+    - speech-region cache는 waveform peak cache와 분리하고, identity는 `source + duration + detector source + detector config + schema version`으로 묶는다.
+    - extraction timing은 `open-file blocking`이 아니라 `waveform load 이후 utility-priority deferred analysis`로 고정한다.
+    - next code slice는 `AudioSpeechRegionExtractor -> speech-region async cache -> ContentViewModel lifecycle wiring` 순서로 간다.
+  - 2026-06-05 first code slice started:
+    - new owner:
+      - `Taption/Core/Media/AudioSpeechRegionExtractor.swift`
+    - scope:
+      - media asset PCM -> mono int16 -> supported sample rate -> `WebRTC VAD (BSD)` speech ranges
+      - no UI wiring yet
+    - focused proof target:
+      - `AudioSpeechRegionExtractorTests`
+      - `AudioWaveformExtractorTests`
+      - generic iOS build
   - 미래 할 일:
     - editor toggle for speech overlay visibility
     - VAD-assisted silence/speech boundary draft tools
@@ -218,7 +237,8 @@
   - 상태:
     - queue only
     - top release feature planning item
-    - implementation not started
+    - architecture brief completed
+    - code implementation not started
 
 - ProductManager / MonetizationManager / FeatureAccessResolver 분리와 first-release feature gating 구조를 먼저 확정하고, 첫 릴리즈 제외 기능을 disable한 상태에서 컴파일/검증 가능한 surface를 만든다
   - 회의록:

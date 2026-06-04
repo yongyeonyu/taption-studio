@@ -7,16 +7,18 @@ session can restart safely without rediscovering the repo structure.
 
 ## Current baseline
 
-- repo root contains a single active app workspace under `iPadSubtitleEditor/`
-- app version baseline is currently documented as `00.00.01`
-- the execution queue lives in `iPadSubtitleEditor/ACTION_ITEMS.md`
-- completed queue history now lives in `iPadSubtitleEditor/complete_action_item.md`
-- the current top unchecked item is now the Phase 10 `Apple Developer Program`
-  activation check
-- generated evidence lives under `iPadSubtitleEditor/Reports/`
+- repo root contains the active iOS app workspace under `ios/`
+- current canonical project identity is:
+  - project: `ios/taption.xcodeproj`
+  - scheme: `Taption`
+  - bundle id: `com.taption.app`
+- app version source-of-truth should be read from the live Xcode project and app-version files, not an old static note here
+- the execution queue lives in `ios/ACTION_ITEMS.md`
+- completed queue history lives in `ios/complete_action_item.md`
+- generated evidence lives under `ios/Reports/`
 - repo-level AI router docs now live under `docs/`
-- the repo currently has no configured Git remote, so any push step must begin
-  with remote setup or confirmation
+- the canonical branch is `main`
+- a Git remote is configured; push steps should still start by checking current branch and worktree cleanliness
 
 ## What every meaningful handoff should include
 
@@ -41,9 +43,9 @@ Keep handoffs short, but include all of the following:
 
 ### Product or UX task
 
-- update the relevant product docs in `iPadSubtitleEditor/`
+- update the relevant product docs in `ios/`
 - update Help/test docs when behavior changed
-- update `iPadSubtitleEditor/Reports/Morning/latest.md`
+- update `ios/Reports/Morning/latest.md`
 - include snapshot evidence if UI changed
 - keep the final report aligned to the top unchecked action item rule
 
@@ -52,16 +54,16 @@ Keep handoffs short, but include all of the following:
 Use these existing repo surfaces instead of inventing new ones:
 
 - repo-level workflow: `docs/HANDOFF.md`
-- app-specific short report: `iPadSubtitleEditor/Reports/Morning/latest.md`
-- longer queue/context: `iPadSubtitleEditor/Reports/Morning/new_chat_handoff_2026-05-27.md`
-- validation evidence: `iPadSubtitleEditor/Reports/Logs/` and `iPadSubtitleEditor/Reports/Snapshots/`
+- app-specific short report: `ios/Reports/Morning/latest.md`
+- longer queue/context: `ios/Reports/Morning/new_chat_handoff_2026-05-27.md`
+- validation evidence: `ios/Reports/Logs/` and `ios/Reports/Snapshots/`
 
 ## Handoff checklist
 
 Before finishing a meaningful session:
 
-- re-open `iPadSubtitleEditor/ACTION_ITEMS.md` and identify the next unchecked item
-- confirm that any item completed in the current run was removed from `ACTION_ITEMS.md` and archived in `complete_action_item.md`
+- re-open `ios/ACTION_ITEMS.md` and identify the next live item
+- confirm that any item completed in the current run was removed from `ios/ACTION_ITEMS.md` and archived in `ios/complete_action_item.md`
 - confirm whether you changed docs only, or docs plus product behavior
 - verify that validation was appropriate for the scope
 - call out anything you intentionally did not validate

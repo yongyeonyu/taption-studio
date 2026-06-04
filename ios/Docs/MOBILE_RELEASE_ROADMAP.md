@@ -19,6 +19,7 @@
 - Desktop 연동: `.aissproj`와 `final.srt` 호환성을 단계적으로 강화한다.
 - STT/자동자막: v1 편집기 안정화 후 Apple Speech 기반으로 별도 단계에서 붙인다.
 - VAD waveform overlay: 첫 공개 릴리즈 범위 안에서 `waveform speech region highlight after media load`를 넣는다. 데스크탑 benchmark를 먼저 확인하고, 후보 baseline은 `BSD WebRTC-family VAD`, 정확도 benchmark는 `Silero VAD`와 `pyannote.audio VAD`, heuristic fallback은 in-house rule-based path로 둔다.
+- VAD release brief: current source of truth는 `Docs/VAD_WAVEFORM_RELEASE_BRIEF.md`다. desktop parity 기준은 `새 waveform lane 추가`가 아니라 `기존 waveform lane 위 speech-range translucent overlay`이며, first prototype은 현재 repo의 `WebRTC VAD (BSD)` backend를 media-file path에 재사용하는 방향으로 시작한다.
 - 글로벌 수익화: 무료 버전은 광고 수익, 유료 버전은 광고 제거와 고급 기능으로 수익화한다.
 
 ### 1.1 First Release Cutline
