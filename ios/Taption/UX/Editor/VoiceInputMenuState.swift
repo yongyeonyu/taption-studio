@@ -195,6 +195,12 @@ struct VoiceInputPresentationState: Equatable, Sendable {
     let shouldPresentForcedLiveVADPanel: Bool
 }
 
+struct VoiceInputMenuContext: Equatable, Sendable {
+    let menuState: VoiceInputMenuState
+    let presentationState: VoiceInputPresentationState
+    let overlapsExistingSubtitle: Bool
+}
+
 struct VoiceInputMenuContextResolver {
     static func selectedPendingPlaceholderID(
         selectedSubtitleID: UUID?,
@@ -369,6 +375,81 @@ struct VoiceInputMenuContextResolver {
                 isVideoLoaded: isVideoLoaded,
                 totalFrames: totalFrames
             )
+        )
+    }
+
+    static func resolveContext(
+        isVideoLoaded: Bool,
+        totalFrames: Int,
+        selectedSubtitleID: UUID?,
+        activeSubtitleID: UUID?,
+        subtitles: [SubtitleSegment],
+        draftState: VoiceInputBoundaryDraftState,
+        isVoiceInputPanelPresented: Bool,
+        forceVoiceInputPanel: Bool,
+        didRequestForcedVoiceInputPanel: Bool,
+        forceVoiceInputSpeechPanel: Bool,
+        didRequestForcedVoiceInputSpeechPanel: Bool,
+        hasActiveSpeechSession: Bool,
+        forceVoiceInputLiveVADPanel: Bool,
+        didRequestForcedVoiceInputLiveVADPanel: Bool,
+        hasActiveLiveVADSession: Bool
+    ) -> VoiceInputMenuContext {
+        let selectedPendingPlaceholderID = selectedPendingPlaceholderID(
+            selectedSubtitleID: selectedSubtitleID,
+            subtitles: subtitles
+        )
+        let playheadInGap = isPlayheadInGap(
+            currentFrame: draftState.currentFrame,
+            fps: draftState.fps,
+            subtitles: subtitles
+        )
+        let overlapsExistingSubtitle = overlapsExistingSubtitle(
+            candidateRange: draftState.candidateRange,
+            fps: draftState.fps,
+            subtitles: subtitles
+        )
+        let menuState = VoiceInputMenuState(
+            isVideoReady: isVideoLoaded && totalFrames > 0,
+            isPlayheadInGap: playheadInGap,
+            hasSelectedPlaceholder: selectedPendingPlaceholderID != nil,
+            hasMarkedStart: draftState.hasMarkedStart,
+            hasCandidateRange: draftState.candidateRange != nil,
+            overlapsExistingSubtitle: overlapsExistingSubtitle
+        )
+        let presentationState = VoiceInputPresentationState(
+            selectedPendingPlaceholderID: selectedPendingPlaceholderID,
+            isBoundaryPanelVisible: isBoundaryPanelVisible(
+                isVoiceInputPanelPresented: isVoiceInputPanelPresented,
+                startFrame: draftState.startFrame
+            ),
+            directTargetSegmentID: directTargetSegmentID(
+                selectedSubtitleID: selectedSubtitleID,
+                activeSubtitleID: activeSubtitleID,
+                subtitles: subtitles
+            ),
+            shouldPresentForcedBoundaryPanel: shouldPresentForcedBoundaryPanel(
+                forceVoiceInputPanel: forceVoiceInputPanel,
+                didRequestForcedVoiceInputPanel: didRequestForcedVoiceInputPanel
+            ),
+            forcedSpeechTargetID: forcedSpeechTargetID(
+                forceVoiceInputSpeechPanel: forceVoiceInputSpeechPanel,
+                didRequestForcedVoiceInputSpeechPanel: didRequestForcedVoiceInputSpeechPanel,
+                hasActiveSpeechSession: hasActiveSpeechSession,
+                selectedPendingPlaceholderID: selectedPendingPlaceholderID
+            ),
+            shouldPresentForcedLiveVADPanel: shouldPresentForcedLiveVADPanel(
+                forceVoiceInputLiveVADPanel: forceVoiceInputLiveVADPanel,
+                didRequestForcedVoiceInputLiveVADPanel: didRequestForcedVoiceInputLiveVADPanel,
+                hasActiveLiveVADSession: hasActiveLiveVADSession,
+                isVideoLoaded: isVideoLoaded,
+                totalFrames: totalFrames
+            )
+        )
+        return VoiceInputMenuContext(
+            menuState: menuState,
+            presentationState: presentationState,
+            overlapsExistingSubtitle: overlapsExistingSubtitle
         )
     }
 }

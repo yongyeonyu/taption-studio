@@ -343,4 +343,56 @@ struct VoiceInputMenuStateTests {
         #expect(state.forcedSpeechTargetID == selectedID)
         #expect(state.shouldPresentForcedLiveVADPanel)
     }
+
+    @Test func contextResolverContextAssemblesMenuPresentationAndOverlapTruthTogether() {
+        let selectedID = UUID()
+        let activeID = UUID()
+        let subtitles = [
+            SubtitleSegment(id: UUID(), index: 1, start: 0, end: 1, text: "", isGap: true),
+            SubtitleSegment(id: activeID, index: 2, start: 1, end: 2, text: "Active"),
+            SubtitleSegment(
+                id: selectedID,
+                index: 3,
+                start: 2,
+                end: 3,
+                text: AppUIStrings.voiceInputPendingText,
+                isGap: false,
+                source: VoiceInputPlaceholderPolicy.placeholderSource
+            ),
+            SubtitleSegment(index: 4, start: 4, end: 5, text: "Overlap target")
+        ]
+        let draftState = VoiceInputBoundaryDraftState(
+            currentFrame: 75,
+            totalFrames: 180,
+            fps: 30,
+            startFrame: 45
+        )
+
+        let context = VoiceInputMenuContextResolver.resolveContext(
+            isVideoLoaded: true,
+            totalFrames: 180,
+            selectedSubtitleID: selectedID,
+            activeSubtitleID: activeID,
+            subtitles: subtitles,
+            draftState: draftState,
+            isVoiceInputPanelPresented: false,
+            forceVoiceInputPanel: true,
+            didRequestForcedVoiceInputPanel: false,
+            forceVoiceInputSpeechPanel: true,
+            didRequestForcedVoiceInputSpeechPanel: false,
+            hasActiveSpeechSession: false,
+            forceVoiceInputLiveVADPanel: true,
+            didRequestForcedVoiceInputLiveVADPanel: false,
+            hasActiveLiveVADSession: false
+        )
+
+        #expect(context.overlapsExistingSubtitle)
+        #expect(context.menuState.overlapsExistingSubtitle)
+        #expect(context.menuState.routes.first(where: { $0.kind == .voiceSegment })?.detail == AppUIStrings.voiceSegmentOverlapDetail)
+        #expect(context.presentationState.selectedPendingPlaceholderID == selectedID)
+        #expect(context.presentationState.directTargetSegmentID == selectedID)
+        #expect(context.presentationState.shouldPresentForcedBoundaryPanel)
+        #expect(context.presentationState.forcedSpeechTargetID == selectedID)
+        #expect(context.presentationState.shouldPresentForcedLiveVADPanel)
+    }
 }

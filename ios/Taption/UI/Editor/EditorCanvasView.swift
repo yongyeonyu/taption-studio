@@ -315,13 +315,15 @@ struct EditorCanvasView: View {
         )
     }
 
-    private var voiceInputPresentationState: VoiceInputPresentationState {
-        VoiceInputMenuContextResolver.resolvePresentationState(
+    private var voiceInputMenuContext: VoiceInputMenuContext {
+        VoiceInputMenuContextResolver.resolveContext(
+            isVideoLoaded: isVideoLoaded,
+            totalFrames: videoState.totalFrames,
             selectedSubtitleID: selectedSubtitleID,
             activeSubtitleID: activeSubtitleID,
             subtitles: timelineSubtitles,
+            draftState: voiceInputBoundaryDraft,
             isVoiceInputPanelPresented: isVoiceInputPanelPresented,
-            startFrame: voiceInputBoundaryStartFrame,
             forceVoiceInputPanel: forceVoiceInputPanel,
             didRequestForcedVoiceInputPanel: didRequestForcedVoiceInputPanel,
             forceVoiceInputSpeechPanel: forceVoiceInputSpeechPanel,
@@ -329,10 +331,12 @@ struct EditorCanvasView: View {
             hasActiveSpeechSession: voiceInputSpeechSessionState != nil,
             forceVoiceInputLiveVADPanel: forceVoiceInputLiveVADPanel,
             didRequestForcedVoiceInputLiveVADPanel: didRequestForcedVoiceInputLiveVADPanel,
-            hasActiveLiveVADSession: voiceInputLiveVADSessionState != nil,
-            isVideoLoaded: isVideoLoaded,
-            totalFrames: videoState.totalFrames
+            hasActiveLiveVADSession: voiceInputLiveVADSessionState != nil
         )
+    }
+
+    private var voiceInputPresentationState: VoiceInputPresentationState {
+        voiceInputMenuContext.presentationState
     }
 
     private var selectedVoiceInputPlaceholderID: UUID? {
@@ -340,21 +344,11 @@ struct EditorCanvasView: View {
     }
 
     private var voiceInputRangeOverlapsExistingSubtitle: Bool {
-        VoiceInputMenuContextResolver.overlapsExistingSubtitle(
-            candidateRange: voiceInputBoundaryDraft.candidateRange,
-            fps: voiceInputBoundaryDraft.fps,
-            subtitles: timelineSubtitles
-        )
+        voiceInputMenuContext.overlapsExistingSubtitle
     }
 
     private var voiceInputMenuState: VoiceInputMenuState {
-        VoiceInputMenuContextResolver.resolveState(
-            isVideoLoaded: isVideoLoaded,
-            totalFrames: videoState.totalFrames,
-            selectedSubtitleID: selectedSubtitleID,
-            subtitles: timelineSubtitles,
-            draftState: voiceInputBoundaryDraft
-        )
+        voiceInputMenuContext.menuState
     }
 
     private var isVoiceInputPanelVisible: Bool {
