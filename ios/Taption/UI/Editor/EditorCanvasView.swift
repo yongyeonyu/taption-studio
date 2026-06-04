@@ -1825,16 +1825,8 @@ struct EditorCanvasView: View {
     }
 
     private func prepareDirectVoiceInputEntry() {
-        pendingSubtitleSplitDraft = nil
-        pendingSilencePlayheadAddDraft = nil
-        pendingSubtitleMergeProposal = nil
-        pendingSubtitleSelectionAction = nil
-        pendingVideoFrameJumpDraft = nil
+        resetVoiceInputEntryChrome()
         pendingSubtitleTimeEditDraft = nil
-        isVideoInfoPopupPresented = false
-        isSubtitleStylePopupPresented = false
-        isEditorSettingsPopupPresented = false
-        activeSubtitleSelectionMove = nil
         voiceInputBoundaryStartFrame = nil
         isVoiceInputPanelPresented = false
         isSubtitleEditorTextFocused = false
@@ -1889,6 +1881,11 @@ struct EditorCanvasView: View {
         }
         guard timelineSubtitles.contains(where: { !$0.isGap }) else { return }
         cancelVoiceInputPanels()
+        resetVoiceInputEntryChrome()
+        onStartVoiceScriptAuthoring()
+    }
+
+    private func resetVoiceInputEntryChrome() {
         pendingSubtitleSplitDraft = nil
         pendingSilencePlayheadAddDraft = nil
         pendingSubtitleMergeProposal = nil
@@ -1898,7 +1895,6 @@ struct EditorCanvasView: View {
         isSubtitleStylePopupPresented = false
         isEditorSettingsPopupPresented = false
         activeSubtitleSelectionMove = nil
-        onStartVoiceScriptAuthoring()
     }
 
     private func presentVoiceInputLiveVADPanel() {

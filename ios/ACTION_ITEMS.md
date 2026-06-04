@@ -115,6 +115,10 @@
         - `voiceInputMenuState`, `voiceInputPresentationState`, `voiceInputRangeOverlapsExistingSubtitle`가 각각 timeline subtitle을 다시 스캔하던 경로를 `VoiceInputMenuContext` 한 번으로 묶어 `EditorCanvasView`가 assembled voice-input context를 소비하게 정리했다.
         - 목적은 voice-input menu/presentation/overlap truth를 단일 context owner로 모아 중복 스캔과 상태 조합 분산을 줄이고, 다음 voice-input cleanup에서 entry/reset/session routing만 남기게 만드는 것이다.
         - focused proof는 `VoiceInputMenuStateTests` 15개와 simulator `build-for-testing`까지로 제한한다.
+      - 2026-06-05 voice-input entry chrome reset slice completed:
+        - direct voice entry와 voice-script authoring entry가 공통으로 비우는 panel/draft/chrome state를 `resetVoiceInputEntryChrome()` helper로 모아 `EditorCanvasView`의 entry reset 중복을 줄였다.
+        - 목적은 다음 voice-input cleanup에서 entry routing과 reset choreography를 분리하기 쉽게 만들고, entry mode별 차이를 `time edit / boundary / session cancel / pause playback`에만 남기는 것이다.
+        - focused proof는 기존 `VoiceInputMenuStateTests` 15개와 simulator `build-for-testing`까지로 제한한다.
     - `ContentViewModel.swift`
       - 이유: import / save-export / waveform / ad gate / session state가 한 파일에 과도하게 응집되어 false-confidence regression 위험이 크다.
       - 범위: 바로 대규모 분해는 하지 않고 `import session`, `export/ad gate`, `waveform/VAD lifecycle`의 논리 경계를 문서와 helper type 수준으로 먼저 분리
