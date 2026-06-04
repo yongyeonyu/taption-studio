@@ -118,6 +118,10 @@
       - 2026-06-05 voice-input entry chrome reset slice completed:
         - direct voice entry와 voice-script authoring entry가 공통으로 비우는 panel/draft/chrome state를 `resetVoiceInputEntryChrome()` helper로 모아 `EditorCanvasView`의 entry reset 중복을 줄였다.
         - 목적은 다음 voice-input cleanup에서 entry routing과 reset choreography를 분리하기 쉽게 만들고, entry mode별 차이를 `time edit / boundary / session cancel / pause playback`에만 남기는 것이다.
+      - 2026-06-05 voice-input context dedupe slice completed:
+        - `VoiceInputMenuContextResolver.resolveContext(...)`가 별도 조합하던 menu/presentation truth를 기존 `resolveState(...)`와 `resolvePresentationState(...)` 재사용으로 정리하고, overlap truth도 `menuState`에서 직접 읽게 맞췄다.
+        - 목적은 같은 owner 안에서 중복 subtitle scan과 assembled-state construction 경로를 더 줄여 다음 voice-input cleanup이 `entry / reset / session routing`에만 집중되게 만드는 것이다.
+        - focused proof는 `VoiceInputMenuStateTests` 15개와 simulator `build-for-testing`까지로 제한한다.
         - focused proof는 기존 `VoiceInputMenuStateTests` 15개와 simulator `build-for-testing`까지로 제한한다.
     - `ContentViewModel.swift`
       - 이유: import / save-export / waveform / ad gate / session state가 한 파일에 과도하게 응집되어 false-confidence regression 위험이 크다.

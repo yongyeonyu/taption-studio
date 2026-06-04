@@ -89,6 +89,7 @@ Before finishing a meaningful session:
 - the latest release-critical non-UI refactor slices also include:
   - `TimelineSubtitleTrackGeometry` in `ios/Taption/UX/Editor/PlayheadVisualState.swift`
   - `VoiceInputMenuContextResolver` in `ios/Taption/UX/Editor/VoiceInputMenuState.swift`
+  - `VoiceInputMenuContextResolver.resolveContext(...)` now reuses `resolveState(...)` and `resolvePresentationState(...)` instead of rebuilding the same menu/presentation truth a second time
   - `TimelineTrackpadControlColumnPolicy` in `ios/Taption/UI/Editor/VideoTimelinePanels.swift`
   - `TimelineTrackpadVoiceSurfacePolicy` in `ios/Taption/UI/Editor/VideoTimelinePanels.swift`
   - `TimelineTrackpadVoiceSurfaceState.resolve(...)` in `ios/Taption/UI/Editor/VideoTimelinePanels.swift`

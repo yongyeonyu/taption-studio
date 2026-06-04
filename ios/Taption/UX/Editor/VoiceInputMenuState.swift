@@ -202,6 +202,13 @@ struct VoiceInputMenuContext: Equatable, Sendable {
 }
 
 struct VoiceInputMenuContextResolver {
+    static func isVideoReady(
+        isVideoLoaded: Bool,
+        totalFrames: Int
+    ) -> Bool {
+        isVideoLoaded && totalFrames > 0
+    }
+
     static func selectedPendingPlaceholderID(
         selectedSubtitleID: UUID?,
         subtitles: [SubtitleSegment]
@@ -259,7 +266,10 @@ struct VoiceInputMenuContextResolver {
             subtitles: subtitles
         )
         return VoiceInputMenuState(
-            isVideoReady: isVideoLoaded && totalFrames > 0,
+            isVideoReady: isVideoReady(
+                isVideoLoaded: isVideoLoaded,
+                totalFrames: totalFrames
+            ),
             isPlayheadInGap: playheadInGap,
             hasSelectedPlaceholder: selectedPlaceholderID != nil,
             hasMarkedStart: draftState.hasMarkedStart,
@@ -395,61 +405,34 @@ struct VoiceInputMenuContextResolver {
         didRequestForcedVoiceInputLiveVADPanel: Bool,
         hasActiveLiveVADSession: Bool
     ) -> VoiceInputMenuContext {
-        let selectedPendingPlaceholderID = selectedPendingPlaceholderID(
+        let menuState = resolveState(
+            isVideoLoaded: isVideoLoaded,
+            totalFrames: totalFrames,
             selectedSubtitleID: selectedSubtitleID,
-            subtitles: subtitles
+            subtitles: subtitles,
+            draftState: draftState
         )
-        let playheadInGap = isPlayheadInGap(
-            currentFrame: draftState.currentFrame,
-            fps: draftState.fps,
-            subtitles: subtitles
-        )
-        let overlapsExistingSubtitle = overlapsExistingSubtitle(
-            candidateRange: draftState.candidateRange,
-            fps: draftState.fps,
-            subtitles: subtitles
-        )
-        let menuState = VoiceInputMenuState(
-            isVideoReady: isVideoLoaded && totalFrames > 0,
-            isPlayheadInGap: playheadInGap,
-            hasSelectedPlaceholder: selectedPendingPlaceholderID != nil,
-            hasMarkedStart: draftState.hasMarkedStart,
-            hasCandidateRange: draftState.candidateRange != nil,
-            overlapsExistingSubtitle: overlapsExistingSubtitle
-        )
-        let presentationState = VoiceInputPresentationState(
-            selectedPendingPlaceholderID: selectedPendingPlaceholderID,
-            isBoundaryPanelVisible: isBoundaryPanelVisible(
-                isVoiceInputPanelPresented: isVoiceInputPanelPresented,
-                startFrame: draftState.startFrame
-            ),
-            directTargetSegmentID: directTargetSegmentID(
-                selectedSubtitleID: selectedSubtitleID,
-                activeSubtitleID: activeSubtitleID,
-                subtitles: subtitles
-            ),
-            shouldPresentForcedBoundaryPanel: shouldPresentForcedBoundaryPanel(
-                forceVoiceInputPanel: forceVoiceInputPanel,
-                didRequestForcedVoiceInputPanel: didRequestForcedVoiceInputPanel
-            ),
-            forcedSpeechTargetID: forcedSpeechTargetID(
-                forceVoiceInputSpeechPanel: forceVoiceInputSpeechPanel,
-                didRequestForcedVoiceInputSpeechPanel: didRequestForcedVoiceInputSpeechPanel,
-                hasActiveSpeechSession: hasActiveSpeechSession,
-                selectedPendingPlaceholderID: selectedPendingPlaceholderID
-            ),
-            shouldPresentForcedLiveVADPanel: shouldPresentForcedLiveVADPanel(
-                forceVoiceInputLiveVADPanel: forceVoiceInputLiveVADPanel,
-                didRequestForcedVoiceInputLiveVADPanel: didRequestForcedVoiceInputLiveVADPanel,
-                hasActiveLiveVADSession: hasActiveLiveVADSession,
-                isVideoLoaded: isVideoLoaded,
-                totalFrames: totalFrames
-            )
+        let presentationState = resolvePresentationState(
+            selectedSubtitleID: selectedSubtitleID,
+            activeSubtitleID: activeSubtitleID,
+            subtitles: subtitles,
+            isVoiceInputPanelPresented: isVoiceInputPanelPresented,
+            startFrame: draftState.startFrame,
+            forceVoiceInputPanel: forceVoiceInputPanel,
+            didRequestForcedVoiceInputPanel: didRequestForcedVoiceInputPanel,
+            forceVoiceInputSpeechPanel: forceVoiceInputSpeechPanel,
+            didRequestForcedVoiceInputSpeechPanel: didRequestForcedVoiceInputSpeechPanel,
+            hasActiveSpeechSession: hasActiveSpeechSession,
+            forceVoiceInputLiveVADPanel: forceVoiceInputLiveVADPanel,
+            didRequestForcedVoiceInputLiveVADPanel: didRequestForcedVoiceInputLiveVADPanel,
+            hasActiveLiveVADSession: hasActiveLiveVADSession,
+            isVideoLoaded: isVideoLoaded,
+            totalFrames: totalFrames
         )
         return VoiceInputMenuContext(
             menuState: menuState,
             presentationState: presentationState,
-            overlapsExistingSubtitle: overlapsExistingSubtitle
+            overlapsExistingSubtitle: menuState.overlapsExistingSubtitle
         )
     }
 }
