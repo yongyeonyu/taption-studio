@@ -27,7 +27,7 @@ else
 fi
 
 if xcodebuild test \
-  -project Taption.xcodeproj \
+  -project taption.xcodeproj \
   -scheme Taption \
   -destination 'platform=iOS Simulator,name=iPad Air 11-inch (M4)' \
   -only-testing:TaptionTests > "$LOG_DIR/unit-tests.log" 2>&1; then

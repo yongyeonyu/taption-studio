@@ -10,7 +10,7 @@ import XCTest
 final class iPadSubtitleEditorUITests: XCTestCase {
     private let localVideoPath = "/Users/u_mo_c/Downloads/ai_subtitle_studio/.codex_work/bench/subtitle_bench_60s_1080p.mp4"
     private let localSrtPath = "/Users/u_mo_c/Downloads/ai_subtitle_studio/.codex_work/bench/subtitle_bench_60s_1080p.srt"
-    private let longScrollbarSrtPath = "/Users/u_mo_c/Documents/ipad Subtitle Editor/iPadSubtitleEditor/Reports/Fixtures/subtitle_editor_scrollbar_long.srt"
+    private let longScrollbarSrtPath = "/Users/u_mo_c/Documents/taption/ios/Reports/Fixtures/subtitle_editor_scrollbar_long.srt"
     private let firstSubtitleText = "감사합니다"
     private let openFileTitle = "Open File"
     private let voiceTitle = "Voice"

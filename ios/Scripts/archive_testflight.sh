@@ -9,7 +9,7 @@ LOG_PATH="$LOG_DIR/testflight-archive.log"
 mkdir -p "$(dirname "$ARCHIVE_PATH")" "$LOG_DIR"
 
 COMMAND=(xcodebuild
-  -project "$ROOT_DIR/Taption.xcodeproj" \
+  -project "$ROOT_DIR/taption.xcodeproj" \
   -scheme Taption \
   -configuration Release \
   -destination "generic/platform=iOS" \

@@ -12,7 +12,7 @@ TEST_FILTER="${TEST_FILTER:-TaptionUITests/TaptionUITests/testEditorAutomationId
 LOG_PATH="${UI_TEST_LOG_PATH:-$LOG_DIR/ui-tests.log}"
 
 xcodebuild test \
-  -project Taption.xcodeproj \
+  -project taption.xcodeproj \
   -scheme Taption \
   -destination "$DESTINATION" \
   -parallel-testing-enabled NO \

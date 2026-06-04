@@ -3,7 +3,7 @@
 ## Purpose
 - Use this map before porting desktop subtitle-editor behavior into the iPad app.
 - Desktop source of truth: `/Users/u_mo_c/Downloads/ai_subtitle_studio`
-- Mobile target repo: `/Users/u_mo_c/Documents/ipad Subtitle Editor/Taption`
+- Mobile target repo: `/Users/u_mo_c/Documents/taption/ios/Taption`
 - Scope: SRT parser, subtitle list, player controls, timeline, and project model.
 
 ## Porting Rules

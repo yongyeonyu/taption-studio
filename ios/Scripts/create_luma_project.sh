@@ -67,7 +67,7 @@ echo "============================================="
 
 # Execute the test target with absolute derivedDataPath
 xcodebuild test \
-  -project Taption.xcodeproj \
+  -project taption.xcodeproj \
   -scheme Taption \
   -destination "platform=iOS Simulator,id=$BOOTED_DEVICE_ID" \
   -derivedDataPath "$DERIVED_DATA_PATH" \

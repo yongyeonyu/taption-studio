@@ -20,7 +20,7 @@
 - 기준 레포: 데스크탑 AI Subtitle Studio
   - `/Users/u_mo_c/Downloads/ai_subtitle_studio`
 - 현재 레포:
-  - `/Users/u_mo_c/Documents/ipad Subtitle Editor/iPadSubtitleEditor`
+  - `/Users/u_mo_c/Documents/taption/ios`
 - 기본 원칙:
   - 앱에 보이는 문구는 영어
   - 데스크탑과 같은 기능은 먼저 데스크탑 동작을 확인
@@ -201,11 +201,11 @@ Scripts/check_local_fixtures.sh
 ```
 - generic iOS build
 ```bash
-xcodebuild -project iPadSubtitleEditor.xcodeproj -scheme iPadSubtitleEditor -destination 'generic/platform=iOS' build
+xcodebuild -project ios/taption.xcodeproj -scheme Taption -destination 'generic/platform=iOS' build
 ```
 - 시뮬레이터 검증은 실기기가 없거나 실기기 검증이 불가한 경우에만 실행
 ```bash
-xcodebuild test -project iPadSubtitleEditor.xcodeproj -scheme iPadSubtitleEditor -destination 'platform=iOS Simulator,name=iPad Air 11-inch (M4)'
+xcodebuild test -project ios/taption.xcodeproj -scheme Taption -destination 'platform=iOS Simulator,name=iPad Air 11-inch (M4)'
 Scripts/capture_simulator_snapshot.sh
 ```
 - 연결된 iPad 설치
