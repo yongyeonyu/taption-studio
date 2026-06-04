@@ -138,6 +138,10 @@
         - `waveformSpeechRegionRequestID + waveformSpeechRegionLoadTask + deferredWaveformSpeechRegionStartTask`를 `WaveformSpeechRegionLoadSession` helper state로 묶었다.
         - 목적은 VAD speech-region request / cancellation / deferred-start ownership을 한 곳에 모아 stale-state와 reset 경계를 더 읽기 쉽게 만드는 것이다.
         - focused proof는 `ContentViewModelTests`의 async waveform/speech-region state 경로, generic iOS build, simulator `build-for-testing`까지로 제한한다.
+      - 2026-06-05 speech-region task wiring slice completed:
+        - speech-region `replace task -> await -> apply`와 deferred-start scheduling을 helper로 묶어, asset/url 경로가 같은 `WaveformSpeechRegionLoadSession` wiring을 재사용하게 정리했다.
+        - 목적은 `ContentViewModel` 안의 waveform/VAD lifecycle 중복을 더 줄여 다음 단계에서 request/reset/exit 경계만 남기도록 만드는 것이다.
+        - focused proof는 `ContentViewModelTests`의 async speech-region state 경로, generic iOS build, simulator `build-for-testing`까지로 제한한다.
     - `VideoTimelinePanels.swift`
       - 이유: playhead, boundary, trackpad, chrome policy가 같은 file에 겹쳐 release-risk bug의 재현 범위가 넓다.
       - 범위: playhead/boundary/trackpad tuning owner 경계 문서화와 split candidate 기록부터 시작

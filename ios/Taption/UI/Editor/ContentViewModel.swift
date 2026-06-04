@@ -8115,14 +8115,10 @@ final class ContentViewModel: ObservableObject {
                 "async": .bool(true)
             ]
         )
-        let task = speechRegionLoader(request)
-        waveformSpeechRegionSession.replaceLoadTask(task)
-        Task { [weak self] in
-            let result = await task.value
-            await MainActor.run { [weak self] in
-                self?.applyWaveformSpeechRegionLoadResult(result, filename: AutomationLogger.pathTail(url))
-            }
-        }
+        handleWaveformSpeechRegionLoadTask(
+            speechRegionLoader(request),
+            filename: AutomationLogger.pathTail(url)
+        )
     }
 
     private func startWaveformSpeechRegionLoad(
@@ -8148,12 +8144,21 @@ final class ContentViewModel: ObservableObject {
                 "async": .bool(true)
             ]
         )
-        let task = speechRegionAssetLoader(request)
+        handleWaveformSpeechRegionLoadTask(
+            speechRegionAssetLoader(request),
+            filename: sourceID
+        )
+    }
+
+    private func handleWaveformSpeechRegionLoadTask(
+        _ task: Task<WaveformSpeechRegionLoadResult, Never>,
+        filename: String
+    ) {
         waveformSpeechRegionSession.replaceLoadTask(task)
         Task { [weak self] in
             let result = await task.value
             await MainActor.run { [weak self] in
-                self?.applyWaveformSpeechRegionLoadResult(result, filename: sourceID)
+                self?.applyWaveformSpeechRegionLoadResult(result, filename: filename)
             }
         }
     }
@@ -8250,19 +8255,14 @@ final class ContentViewModel: ObservableObject {
         cacheKey: String? = nil,
         requestID: UUID
     ) {
-        waveformSpeechRegionSession.replaceDeferredStartTask(nil)
-        let delay = VideoPreviewPerformancePolicy.deferredWaveformLoadDelayNanoseconds
-        if delay == 0 {
-            startWaveformSpeechRegionLoad(from: asset, sourceID: sourceID, cacheKey: cacheKey, requestID: requestID)
-            return
+        scheduleDeferredWaveformSpeechRegionStart(requestID: requestID) { [weak self] in
+            self?.startWaveformSpeechRegionLoad(
+                from: asset,
+                sourceID: sourceID,
+                cacheKey: cacheKey,
+                requestID: requestID
+            )
         }
-        waveformSpeechRegionSession.replaceDeferredStartTask(Task { [weak self] in
-            try? await Task.sleep(nanoseconds: delay)
-            await MainActor.run {
-                guard let self, self.waveformSpeechRegionSession.matches(requestID) else { return }
-                self.startWaveformSpeechRegionLoad(from: asset, sourceID: sourceID, cacheKey: cacheKey, requestID: requestID)
-            }
-        })
     }
 
     private func scheduleWaveformLoad(from url: URL, requestID: UUID) {
@@ -8282,17 +8282,26 @@ final class ContentViewModel: ObservableObject {
     }
 
     private func scheduleWaveformSpeechRegionLoad(from url: URL, requestID: UUID) {
+        scheduleDeferredWaveformSpeechRegionStart(requestID: requestID) { [weak self] in
+            self?.startWaveformSpeechRegionLoad(from: url, requestID: requestID)
+        }
+    }
+
+    private func scheduleDeferredWaveformSpeechRegionStart(
+        requestID: UUID,
+        operation: @escaping @MainActor () -> Void
+    ) {
         waveformSpeechRegionSession.replaceDeferredStartTask(nil)
         let delay = VideoPreviewPerformancePolicy.deferredWaveformLoadDelayNanoseconds
         if delay == 0 {
-            startWaveformSpeechRegionLoad(from: url, requestID: requestID)
+            operation()
             return
         }
         waveformSpeechRegionSession.replaceDeferredStartTask(Task { [weak self] in
             try? await Task.sleep(nanoseconds: delay)
             await MainActor.run {
                 guard let self, self.waveformSpeechRegionSession.matches(requestID) else { return }
-                self.startWaveformSpeechRegionLoad(from: url, requestID: requestID)
+                operation()
             }
         })
     }
