@@ -1727,15 +1727,19 @@ final class ContentViewModel: ObservableObject {
             filename: AutomationLogger.pathTail(url),
             playbackSource: "file_direct"
         )
-        
-        statusMessage = AppUIStrings.videoLoadedMessage(url.lastPathComponent)
-        startMetadataLoad(
-            from: asset,
-            requestID: loadSession.metadataRequestID,
-            sourceName: url.lastPathComponent
+
+        finalizeLoadedMediaOpen(
+            statusMessage: AppUIStrings.videoLoadedMessage(url.lastPathComponent),
+            asset: asset,
+            metadataRequestID: loadSession.metadataRequestID,
+            sourceName: url.lastPathComponent,
+            startWaveform: { [weak self] in
+                self?.scheduleWaveformLoad(from: url, requestID: loadSession.waveformRequestID)
+            },
+            startSpeechRegions: { [weak self] in
+                self?.scheduleWaveformSpeechRegionLoad(from: url, requestID: loadSession.speechRegionRequestID)
+            }
         )
-        scheduleWaveformLoad(from: url, requestID: loadSession.waveformRequestID)
-        scheduleWaveformSpeechRegionLoad(from: url, requestID: loadSession.speechRegionRequestID)
     }
 
     func loadPhotoLibraryVideo(_ video: PhotoLibraryVideoPlaybackAsset) {
@@ -1755,24 +1759,28 @@ final class ContentViewModel: ObservableObject {
             playbackSource: "photos_direct",
             source: "photo_library"
         )
-        
-        statusMessage = AppUIStrings.photoVideoLoadedMessage(video.displayName)
-        startMetadataLoad(
-            from: video.asset,
-            requestID: loadSession.metadataRequestID,
-            sourceName: video.displayName
-        )
-        scheduleWaveformLoad(
-            from: video.asset,
-            sourceID: video.displayName,
-            cacheKey: "photo-library:\(video.localIdentifier)",
-            requestID: loadSession.waveformRequestID
-        )
-        scheduleWaveformSpeechRegionLoad(
-            from: video.asset,
-            sourceID: video.displayName,
-            cacheKey: "photo-library:\(video.localIdentifier)",
-            requestID: loadSession.speechRegionRequestID
+
+        finalizeLoadedMediaOpen(
+            statusMessage: AppUIStrings.photoVideoLoadedMessage(video.displayName),
+            asset: video.asset,
+            metadataRequestID: loadSession.metadataRequestID,
+            sourceName: video.displayName,
+            startWaveform: { [weak self] in
+                self?.scheduleWaveformLoad(
+                    from: video.asset,
+                    sourceID: video.displayName,
+                    cacheKey: "photo-library:\(video.localIdentifier)",
+                    requestID: loadSession.waveformRequestID
+                )
+            },
+            startSpeechRegions: { [weak self] in
+                self?.scheduleWaveformSpeechRegionLoad(
+                    from: video.asset,
+                    sourceID: video.displayName,
+                    cacheKey: "photo-library:\(video.localIdentifier)",
+                    requestID: loadSession.speechRegionRequestID
+                )
+            }
         )
     }
 
@@ -8190,6 +8198,24 @@ final class ContentViewModel: ObservableObject {
                 apply: apply
             )
         }
+    }
+
+    private func finalizeLoadedMediaOpen(
+        statusMessage: String,
+        asset: AVAsset,
+        metadataRequestID: UUID,
+        sourceName: String,
+        startWaveform: () -> Void,
+        startSpeechRegions: () -> Void
+    ) {
+        self.statusMessage = statusMessage
+        startMetadataLoad(
+            from: asset,
+            requestID: metadataRequestID,
+            sourceName: sourceName
+        )
+        startWaveform()
+        startSpeechRegions()
     }
 
     private func startMetadataLoad(from asset: AVAsset, requestID: UUID, sourceName: String) {

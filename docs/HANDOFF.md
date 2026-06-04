@@ -97,6 +97,7 @@ Before finishing a meaningful session:
   - `ContentViewModel` file/photo-library media-open paths now also share `prepareLoadedMediaPlayer(...)` and `logLoadedMedia(...)`, so player wiring and load-complete logging are no longer duplicated across the two entry paths
   - `ContentViewModel` file/photo-library media-open paths now also share `preloadLoadedMediaPlayer(...)`, so `asset preload -> metadataRequestID stale guard -> player prepare/log` wiring is no longer duplicated across the two entry paths
   - `ContentViewModel` file/photo-library media-open paths now also share `prepareLoadedMediaPlayerIfNeeded(...)`, so `testing bypass + preload 후 player/log` entry choreography is no longer duplicated across the two entry paths
+  - `ContentViewModel` file/photo-library media-open paths now also share `finalizeLoadedMediaOpen(...)`, so `status message + metadata load + waveform/speech-region start` post-open choreography is no longer duplicated across the two entry paths
   - `TimelineTrackpadControlColumnPolicy` in `ios/Taption/UI/Editor/VideoTimelinePanels.swift`
   - `TimelineTrackpadVoiceSurfacePolicy` in `ios/Taption/UI/Editor/VideoTimelinePanels.swift`
   - `TimelineTrackpadVoiceSurfaceState.resolve(...)` in `ios/Taption/UI/Editor/VideoTimelinePanels.swift`
