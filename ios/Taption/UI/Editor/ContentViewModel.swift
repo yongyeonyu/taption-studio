@@ -1590,11 +1590,7 @@ final class ContentViewModel: ObservableObject {
         importBatch.textDocuments.forEach { loadTextDocument(from: $0) }
 
         return importedFileBatchSummary(
-            videoCount: importBatch.videos.count,
-            srtCount: importBatch.srts.count,
-            textCount: importBatch.textDocuments.count,
-            projectCount: importBatch.projectURLs.count,
-            pairCount: importBatch.pairedVideoSubtitles.count,
+            for: importBatch,
             pendingCompanionSubtitleFilename: pendingCompanionSubtitleFilename
         )
     }
@@ -1622,13 +1618,14 @@ final class ContentViewModel: ObservableObject {
     }
 
     private func importedFileBatchSummary(
-        videoCount: Int,
-        srtCount: Int,
-        textCount: Int,
-        projectCount: Int,
-        pairCount: Int,
+        for importBatch: ImportedFileBatch,
         pendingCompanionSubtitleFilename: String?
     ) -> ImportedFileBatchSummary {
+        let videoCount = importBatch.videos.count
+        let srtCount = importBatch.srts.count
+        let textCount = importBatch.textDocuments.count
+        let projectCount = importBatch.projectURLs.count
+        let pairCount = importBatch.pairedVideoSubtitles.count
         let statusMessage: String
         if let pendingCompanionSubtitleFilename {
             statusMessage = AppUIStrings.matchingSubtitleFolderAccessMessage(

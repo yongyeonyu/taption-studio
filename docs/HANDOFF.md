@@ -105,6 +105,7 @@ Before finishing a meaningful session:
   - `handleImportedFiles(_:)`의 actual paired/standalone load execution과 summary assembly는 now `applyImportedFileBatch(...)` helper로 분리되어, batch classification과 status/log reporting 사이의 execution seam도 독립 owner로 읽히게 됐다
   - `handleImportedFiles(_:)`의 project-only import path와 unsupported early-return guard는 now `applyImportedProjects(...)` / `shouldIgnoreImportedFileBatch(...)` helper로 분리되어, import classification 이후의 branch ownership도 더 명확해졌다
   - `handleImportedFiles(_:)`의 final status message 적용과 `import_batch_loaded` automation logging은 now `reportImportedFileBatchResult(...)` helper로 분리되어, import classification/guard/execution/reporting 경계가 실제 코드와 문서 truth 모두에서 일치한다
+  - `applyImportedFileBatch(...)`의 summary/status 조합은 now `importedFileBatchSummary(for:pendingCompanionSubtitleFilename:)`가 `ImportedFileBatch` 자체를 받아 수행하므로, execution 이후 count plumbing이 줄고 batch context owner가 더 자연스럽게 이어진다
   - `TimelineTrackpadControlColumnPolicy` in `ios/Taption/UI/Editor/VideoTimelinePanels.swift`
   - `TimelineTrackpadVoiceSurfacePolicy` in `ios/Taption/UI/Editor/VideoTimelinePanels.swift`
   - `TimelineTrackpadVoiceSurfaceState.resolve(...)` in `ios/Taption/UI/Editor/VideoTimelinePanels.swift`
