@@ -76,6 +76,52 @@ final class ContentViewModel: ObservableObject {
         }
     }
 
+    private struct WaveformSpeechRegionLoadSession {
+        private(set) var requestID = UUID()
+        private(set) var loadTask: Task<WaveformSpeechRegionLoadResult, Never>?
+        private(set) var deferredStartTask: Task<Void, Never>?
+
+        mutating func beginRequest() -> UUID {
+            cancel(resetRequestID: false)
+            let nextRequestID = UUID()
+            requestID = nextRequestID
+            return nextRequestID
+        }
+
+        func matches(_ candidate: UUID) -> Bool {
+            requestID == candidate
+        }
+
+        mutating func replaceLoadTask(_ task: Task<WaveformSpeechRegionLoadResult, Never>) {
+            loadTask = task
+        }
+
+        mutating func replaceDeferredStartTask(_ task: Task<Void, Never>?) {
+            deferredStartTask?.cancel()
+            deferredStartTask = task
+        }
+
+        mutating func clearDeferredStartTaskReference() {
+            deferredStartTask = nil
+        }
+
+        mutating func finishRequest(_ completedRequestID: UUID) -> Bool {
+            guard requestID == completedRequestID else { return false }
+            loadTask = nil
+            return true
+        }
+
+        mutating func cancel(resetRequestID: Bool) {
+            deferredStartTask?.cancel()
+            deferredStartTask = nil
+            loadTask?.cancel()
+            loadTask = nil
+            if resetRequestID {
+                requestID = UUID()
+            }
+        }
+    }
+
     private struct PendingSubtitleVideoExportAdGate {
         let request: AdMobAdapterRequest
         let styleSettings: SubtitleStyleSettings
@@ -243,9 +289,7 @@ final class ContentViewModel: ObservableObject {
     private var baseMonetizationState: MonetizationState
     private var waveformLoadTask: Task<WaveformAsyncLoadResult, Never>?
     private var deferredWaveformStartTask: Task<Void, Never>?
-    private var waveformSpeechRegionRequestID = UUID()
-    private var waveformSpeechRegionLoadTask: Task<WaveformSpeechRegionLoadResult, Never>?
-    private var deferredWaveformSpeechRegionStartTask: Task<Void, Never>?
+    private var waveformSpeechRegionSession = WaveformSpeechRegionLoadSession()
     private var metadataLoadTask: Task<Void, Never>?
     private var launchInterstitialTask: Task<Void, Never>?
     private var playbackPerformanceMonitor = PlaybackPerformanceMonitor()
@@ -450,8 +494,8 @@ final class ContentViewModel: ObservableObject {
     deinit {
         subtitleAutosaveTask?.cancel()
         premiumProductLoadTask?.cancel()
-        waveformSpeechRegionLoadTask?.cancel()
-        deferredWaveformSpeechRegionStartTask?.cancel()
+        waveformSpeechRegionSession.loadTask?.cancel()
+        waveformSpeechRegionSession.deferredStartTask?.cancel()
     }
 
     private func invalidateTimelineCache() {
@@ -1673,8 +1717,7 @@ final class ContentViewModel: ObservableObject {
         cancelWaveformLoad(resetState: false)
         let waveformID = UUID()
         waveformRequestID = waveformID
-        let speechRegionID = UUID()
-        waveformSpeechRegionRequestID = speechRegionID
+        let speechRegionID = waveformSpeechRegionSession.beginRequest()
         waveformPeaks = []
         waveformCache = .empty
         waveformLoadState = .loading(requestID: waveformID)
@@ -1770,8 +1813,7 @@ final class ContentViewModel: ObservableObject {
         cancelWaveformLoad(resetState: false)
         let waveformID = UUID()
         waveformRequestID = waveformID
-        let speechRegionID = UUID()
-        waveformSpeechRegionRequestID = speechRegionID
+        let speechRegionID = waveformSpeechRegionSession.beginRequest()
         waveformPeaks = []
         waveformCache = .empty
         waveformLoadState = .loading(requestID: waveformID)
@@ -5572,7 +5614,6 @@ final class ContentViewModel: ObservableObject {
         lastPlaybackActiveSubtitleID = nil
         metadataRequestID = UUID()
         waveformRequestID = UUID()
-        waveformSpeechRegionRequestID = UUID()
         isImportPickerPresented = false
         clearCompanionFolderImportState(resetImportPickerMode: true)
         isSRTExportPresented = false
@@ -8059,7 +8100,7 @@ final class ContentViewModel: ObservableObject {
     }
 
     private func startWaveformSpeechRegionLoad(from url: URL, requestID: UUID) {
-        deferredWaveformSpeechRegionStartTask?.cancel()
+        waveformSpeechRegionSession.clearDeferredStartTaskReference()
         let request = WaveformSpeechRegionLoadRequest(
             requestID: requestID,
             url: url,
@@ -8075,7 +8116,7 @@ final class ContentViewModel: ObservableObject {
             ]
         )
         let task = speechRegionLoader(request)
-        waveformSpeechRegionLoadTask = task
+        waveformSpeechRegionSession.replaceLoadTask(task)
         Task { [weak self] in
             let result = await task.value
             await MainActor.run { [weak self] in
@@ -8090,7 +8131,7 @@ final class ContentViewModel: ObservableObject {
         cacheKey: String? = nil,
         requestID: UUID
     ) {
-        deferredWaveformSpeechRegionStartTask?.cancel()
+        waveformSpeechRegionSession.clearDeferredStartTaskReference()
         let request = WaveformSpeechRegionAssetLoadRequest(
             requestID: requestID,
             asset: asset,
@@ -8108,7 +8149,7 @@ final class ContentViewModel: ObservableObject {
             ]
         )
         let task = speechRegionAssetLoader(request)
-        waveformSpeechRegionLoadTask = task
+        waveformSpeechRegionSession.replaceLoadTask(task)
         Task { [weak self] in
             let result = await task.value
             await MainActor.run { [weak self] in
@@ -8118,10 +8159,9 @@ final class ContentViewModel: ObservableObject {
     }
 
     private func applyWaveformSpeechRegionLoadResult(_ result: WaveformSpeechRegionLoadResult, filename: String) {
-        guard waveformSpeechRegionRequestID == result.requestID else {
+        guard waveformSpeechRegionSession.finishRequest(result.requestID) else {
             return
         }
-        waveformSpeechRegionLoadTask = nil
         if result.isCancelled {
             waveformSpeechRegionLoadState = .cancelled(requestID: result.requestID)
             logAutomation(
@@ -8163,10 +8203,7 @@ final class ContentViewModel: ObservableObject {
         deferredWaveformStartTask = nil
         waveformLoadTask?.cancel()
         waveformLoadTask = nil
-        deferredWaveformSpeechRegionStartTask?.cancel()
-        deferredWaveformSpeechRegionStartTask = nil
-        waveformSpeechRegionLoadTask?.cancel()
-        waveformSpeechRegionLoadTask = nil
+        waveformSpeechRegionSession.cancel(resetRequestID: resetState)
         if resetState {
             waveformLoadState = .idle
             waveformSpeechRegionLoadState = .idle
@@ -8213,19 +8250,19 @@ final class ContentViewModel: ObservableObject {
         cacheKey: String? = nil,
         requestID: UUID
     ) {
-        deferredWaveformSpeechRegionStartTask?.cancel()
+        waveformSpeechRegionSession.replaceDeferredStartTask(nil)
         let delay = VideoPreviewPerformancePolicy.deferredWaveformLoadDelayNanoseconds
         if delay == 0 {
             startWaveformSpeechRegionLoad(from: asset, sourceID: sourceID, cacheKey: cacheKey, requestID: requestID)
             return
         }
-        deferredWaveformSpeechRegionStartTask = Task { [weak self] in
+        waveformSpeechRegionSession.replaceDeferredStartTask(Task { [weak self] in
             try? await Task.sleep(nanoseconds: delay)
             await MainActor.run {
-                guard let self, self.waveformSpeechRegionRequestID == requestID else { return }
+                guard let self, self.waveformSpeechRegionSession.matches(requestID) else { return }
                 self.startWaveformSpeechRegionLoad(from: asset, sourceID: sourceID, cacheKey: cacheKey, requestID: requestID)
             }
-        }
+        })
     }
 
     private func scheduleWaveformLoad(from url: URL, requestID: UUID) {
@@ -8245,19 +8282,19 @@ final class ContentViewModel: ObservableObject {
     }
 
     private func scheduleWaveformSpeechRegionLoad(from url: URL, requestID: UUID) {
-        deferredWaveformSpeechRegionStartTask?.cancel()
+        waveformSpeechRegionSession.replaceDeferredStartTask(nil)
         let delay = VideoPreviewPerformancePolicy.deferredWaveformLoadDelayNanoseconds
         if delay == 0 {
             startWaveformSpeechRegionLoad(from: url, requestID: requestID)
             return
         }
-        deferredWaveformSpeechRegionStartTask = Task { [weak self] in
+        waveformSpeechRegionSession.replaceDeferredStartTask(Task { [weak self] in
             try? await Task.sleep(nanoseconds: delay)
             await MainActor.run {
-                guard let self, self.waveformSpeechRegionRequestID == requestID else { return }
+                guard let self, self.waveformSpeechRegionSession.matches(requestID) else { return }
                 self.startWaveformSpeechRegionLoad(from: url, requestID: requestID)
             }
-        }
+        })
     }
 
     private static func previewAsset(for url: URL) -> AVURLAsset {

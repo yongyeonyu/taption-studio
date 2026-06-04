@@ -3179,6 +3179,7 @@ struct ContentViewModelTests {
         model.selectedSrtURL = URL(fileURLWithPath: "/tmp/sample.srt")
         model.selectedVideoURL = URL(fileURLWithPath: "/tmp/sample.mp4")
         model.waveformPeaks = [0.2, 0.7, 0.1]
+        model.loadVideo(from: URL(fileURLWithPath: "/tmp/sample.mp4"))
         model.waveformCache = WaveformLowResolutionCache.build(
             peaks: model.waveformPeaks,
             duration: 1,
@@ -3200,6 +3201,8 @@ struct ContentViewModelTests {
         #expect(model.waveformPeaks.isEmpty)
         #expect(model.waveformCache.isEmpty)
         #expect(model.waveformLoadState == .idle)
+        #expect(model.waveformSpeechRanges.isEmpty)
+        #expect(model.waveformSpeechRegionLoadState == .idle)
         #expect(model.videoState == .empty)
         #expect(model.isPlaying == false)
         #expect(model.isSRTExportPresented == false)
@@ -3238,6 +3241,63 @@ struct ContentViewModelTests {
             peakCount: 3,
             cacheLevelCount: model.waveformCache.levels.count
         ))
+    }
+
+    @Test func waveformSpeechRegionLoadingStateCommitsAsyncResultWithoutBlockingEditor() async {
+        let speechRanges = [
+            WaveformSpeechRange(start: 0.3, end: 0.8),
+            WaveformSpeechRange(start: 1.1, end: 1.6),
+        ]
+        let model = ContentViewModel(
+            previewMode: false,
+            waveformLoader: { request in
+                Task.detached(priority: .utility) {
+                    WaveformAsyncLoader.makeResult(
+                        for: request,
+                        waveform: WaveformPeakResult(waveform: [0.1, 0.4], duration: 2),
+                        elapsedMilliseconds: 2
+                    )
+                }
+            },
+            speechRegionLoader: { request in
+                let requestID = request.requestID
+                return Task.detached(priority: .utility) {
+                    try? await Task.sleep(nanoseconds: 10_000_000)
+                    return WaveformSpeechRegionLoadResult(
+                        requestID: requestID,
+                        extraction: AudioSpeechRegionExtractionResult(
+                            speechRanges: speechRanges,
+                            duration: 2,
+                            detectorLabel: "WebRTC VAD (BSD)",
+                            detectorSource: "webrtc_vad_bsd"
+                        ),
+                        elapsedMilliseconds: 10,
+                        isCancelled: false
+                    )
+                }
+            }
+        )
+
+        model.loadVideo(from: URL(fileURLWithPath: "/tmp/async_speech_regions.mp4"))
+
+        guard case .loading = model.waveformSpeechRegionLoadState else {
+            Issue.record("Expected waveform speech-region state to enter loading immediately.")
+            return
+        }
+        #expect(model.waveformSpeechRanges.isEmpty)
+        #expect(model.statusMessage == AppUIStrings.videoLoadedMessage("async_speech_regions.mp4"))
+
+        await waitForViewModelTasks {
+            model.waveformSpeechRanges == speechRanges
+        }
+
+        #expect(model.waveformSpeechRanges == speechRanges)
+        if case .loaded(_, let rangeCount, let detectorLabel) = model.waveformSpeechRegionLoadState {
+            #expect(rangeCount == speechRanges.count)
+            #expect(detectorLabel == "WebRTC VAD (BSD)")
+        } else {
+            Issue.record("Expected waveform speech-region state to finish in loaded state.")
+        }
     }
 
     @Test func emptyWaveformResultEnablesFallbackTimelineAndKeepsScrubAvailable() async {
