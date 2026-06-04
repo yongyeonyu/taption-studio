@@ -11,7 +11,7 @@ from pathlib import Path
 
 SCRIPT_DIR = Path(__file__).resolve().parent
 VERIFY_SCRIPT = SCRIPT_DIR / "verify_premium_cross_device_evidence.py"
-BUNDLE_ID = "com.soseolgayumossi.iPadSubtitleEditor"
+BUNDLE_ID = "com.taption.app"
 PRODUCT_ID = "com.soseolgayumossi.easycaption.removeads"
 VERSION = "00.00.03"
 BUILD = "2"

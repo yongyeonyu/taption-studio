@@ -5,7 +5,7 @@ ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 PROJECT_PATH="$ROOT_DIR/Taption.xcodeproj"
 SCHEME="Taption"
 CONFIGURATION="${CONFIGURATION:-Debug}"
-BUNDLE_ID="${BUNDLE_ID:-com.soseolgayumossi.iPadSubtitleEditor}"
+BUNDLE_ID="${BUNDLE_ID:-com.taption.app}"
 LOG_DIR="$ROOT_DIR/Reports/Logs"
 
 mkdir -p "$LOG_DIR"

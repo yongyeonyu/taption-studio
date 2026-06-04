@@ -18,7 +18,7 @@ from typing import Iterable
 
 
 PRODUCT_ID = "com.soseolgayumossi.easycaption.removeads"
-APP_BUNDLE_ID = "com.soseolgayumossi.iPadSubtitleEditor"
+APP_BUNDLE_ID = "com.taption.app"
 STOREKIT_EVENTS = {
     "remove_ads_entitlement_restore_started",
     "remove_ads_transaction_updates_started",
