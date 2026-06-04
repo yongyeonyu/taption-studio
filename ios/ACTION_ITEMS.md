@@ -173,6 +173,9 @@
       - 2026-06-05 loaded-media descriptor slice completed:
         - file/photo-library media-open 차이를 `LoadedMediaOpenContext` descriptor로 묶어, 각 entry point는 source-specific mapping만 만들고 실제 open choreography는 `openLoadedMedia(using:)` 한 경로를 타게 정리했다.
         - 목적은 다음 단계에서 media source descriptor와 import/open source boundary를 더 작은 helper나 namespace candidate로 분리하기 쉽게 만들고, file/photo-library별 behavior drift를 줄이는 것이다.
+      - 2026-06-05 import batch classification slice completed:
+        - `handleImportedFiles(_:)` 안의 project/video/srt/text 분류와 paired/standalone split을 `ImportedFileBatch` / `ImportedVideoSubtitlePair` helper로 분리했다.
+        - 목적은 import/open boundary에서 `file classification + pairing`과 `loading/reporting` choreography를 나눠, 다음 단계에서 import session과 companion fallback cleanup을 더 좁게 다룰 수 있게 만드는 것이다.
         - focused proof는 simulator `build-for-testing`과 generic iOS build까지로 제한한다.
       - 2026-06-05 import batch summary slice completed:
         - `handleImportedFiles(_:)`의 status message / count summary 조합을 `ImportedFileBatchSummary`와 `importedFileBatchSummary(...)` helper로 분리했다.

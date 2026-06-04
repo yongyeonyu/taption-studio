@@ -1491,18 +1491,13 @@ final class ContentViewModel: ObservableObject {
     }
 
     func handleImportedFiles(_ urls: [URL]) {
-        let projectURLs = urls.filter(PairedFileResolver.isAISSProjectFile)
-        if !projectURLs.isEmpty {
-            projectURLs.forEach { loadAISSProject(from: $0) }
+        let importBatch = importedFileBatch(from: urls)
+        if !importBatch.projectURLs.isEmpty {
+            importBatch.projectURLs.forEach { loadAISSProject(from: $0) }
         }
 
-        let remainingURLs = urls.filter { !PairedFileResolver.isAISSProjectFile($0) }
-        let videos = remainingURLs.filter(PairedFileResolver.isVideoFile)
-        let srts = remainingURLs.filter(PairedFileResolver.isSRTFile)
-        let textDocuments = remainingURLs.filter(PairedFileResolver.isPlainTextFile)
-
-        guard !videos.isEmpty || !srts.isEmpty || !textDocuments.isEmpty else {
-            guard projectURLs.isEmpty else { return }
+        guard !importBatch.videos.isEmpty || !importBatch.srts.isEmpty || !importBatch.textDocuments.isEmpty else {
+            guard importBatch.projectURLs.isEmpty else { return }
             statusMessage = AppUIStrings.unsupportedFilesMessage
             logAutomation(
                 "file_open_ignored",
@@ -1514,31 +1509,19 @@ final class ContentViewModel: ObservableObject {
             return
         }
 
-        let videoGroups = Dictionary(grouping: videos, by: baseName)
-        let srtGroups = Dictionary(grouping: srts, by: baseName)
-        let pairedNames = Set(videoGroups.keys).intersection(srtGroups.keys)
-
-        for name in pairedNames.sorted() {
-            if let video = videoGroups[name]?.last,
-               let srt = srtGroups[name]?.last {
-                loadPairedVideoAndSubtitle(videoURL: video, subtitleURL: srt)
-            }
+        importBatch.pairedVideoSubtitles.forEach {
+            loadPairedVideoAndSubtitle(videoURL: $0.videoURL, subtitleURL: $0.subtitleURL)
         }
-
-        videos
-            .filter { !pairedNames.contains(baseName(for: $0)) }
-            .forEach { loadVideo(from: $0) }
-        srts
-            .filter { !pairedNames.contains(baseName(for: $0)) }
-            .forEach { loadSrt(from: $0) }
-        textDocuments.forEach { loadTextDocument(from: $0) }
+        importBatch.standaloneVideos.forEach { loadVideo(from: $0) }
+        importBatch.standaloneSubtitles.forEach { loadSrt(from: $0) }
+        importBatch.textDocuments.forEach { loadTextDocument(from: $0) }
 
         let batchSummary = importedFileBatchSummary(
-            videoCount: videos.count,
-            srtCount: srts.count,
-            textCount: textDocuments.count,
-            projectCount: projectURLs.count,
-            pairCount: pairedNames.count,
+            videoCount: importBatch.videos.count,
+            srtCount: importBatch.srts.count,
+            textCount: importBatch.textDocuments.count,
+            projectCount: importBatch.projectURLs.count,
+            pairCount: importBatch.pairedVideoSubtitles.count,
             pendingCompanionSubtitleFilename: companionImportSession.pendingImport?.subtitleURL.lastPathComponent
         )
         statusMessage = batchSummary.statusMessage
@@ -1552,6 +1535,50 @@ final class ContentViewModel: ObservableObject {
                 "project_count": .int(batchSummary.projectCount),
                 "pair_count": .int(batchSummary.pairCount)
             ]
+        )
+    }
+
+    private struct ImportedVideoSubtitlePair {
+        let videoURL: URL
+        let subtitleURL: URL
+    }
+
+    private struct ImportedFileBatch {
+        let projectURLs: [URL]
+        let videos: [URL]
+        let srts: [URL]
+        let textDocuments: [URL]
+        let pairedVideoSubtitles: [ImportedVideoSubtitlePair]
+        let standaloneVideos: [URL]
+        let standaloneSubtitles: [URL]
+    }
+
+    private func importedFileBatch(from urls: [URL]) -> ImportedFileBatch {
+        let projectURLs = urls.filter(PairedFileResolver.isAISSProjectFile)
+        let remainingURLs = urls.filter { !PairedFileResolver.isAISSProjectFile($0) }
+        let videos = remainingURLs.filter(PairedFileResolver.isVideoFile)
+        let srts = remainingURLs.filter(PairedFileResolver.isSRTFile)
+        let textDocuments = remainingURLs.filter(PairedFileResolver.isPlainTextFile)
+
+        let videoGroups = Dictionary(grouping: videos, by: baseName)
+        let srtGroups = Dictionary(grouping: srts, by: baseName)
+        let pairedNames = Set(videoGroups.keys).intersection(srtGroups.keys)
+        let pairedVideoSubtitles: [ImportedVideoSubtitlePair] = pairedNames.sorted().compactMap { name in
+            guard let videoURL = videoGroups[name]?.last,
+                  let subtitleURL = srtGroups[name]?.last else {
+                return nil
+            }
+            return ImportedVideoSubtitlePair(videoURL: videoURL, subtitleURL: subtitleURL)
+        }
+
+        return ImportedFileBatch(
+            projectURLs: projectURLs,
+            videos: videos,
+            srts: srts,
+            textDocuments: textDocuments,
+            pairedVideoSubtitles: pairedVideoSubtitles,
+            standaloneVideos: videos.filter { !pairedNames.contains(baseName(for: $0)) },
+            standaloneSubtitles: srts.filter { !pairedNames.contains(baseName(for: $0)) }
         )
     }
 
