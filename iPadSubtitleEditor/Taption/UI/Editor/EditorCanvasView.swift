@@ -2449,23 +2449,25 @@ private struct TimelinePlayheadOverlayView: View {
     var body: some View {
         GeometryReader { proxy in
             ZStack(alignment: .topLeading) {
-                if showsBridgeLine {
+                if showsBridgeLine && playheadScrubLayout.isPlayheadVisible {
                     bridgeView
                         .zIndex(1)
                 }
-                interactiveSliceOverlay
-                    .zIndex(2)
+                if playheadScrubLayout.isPlayheadVisible {
+                    interactiveSliceOverlay
+                        .zIndex(2)
 
-                PlayheadUnifiedOverlayView(
-                    timeText: videoState.timeText,
-                    frameText: videoState.frameText,
-                    activeSubtitleText: activeSubtitleText,
-                    clampedXPosition: playheadBridge.xPosition,
-                    viewportWidth: proxy.size.width,
-                    rulerHeight: 46
-                )
-                .offset(x: 0, y: waveformWidgetFrame.minY)
-                .zIndex(10)
+                    PlayheadUnifiedOverlayView(
+                        timeText: videoState.timeText,
+                        frameText: videoState.frameText,
+                        activeSubtitleText: activeSubtitleText,
+                        clampedXPosition: playheadBridge.xPosition,
+                        viewportWidth: proxy.size.width,
+                        rulerHeight: 46
+                    )
+                    .offset(x: 0, y: waveformWidgetFrame.minY)
+                    .zIndex(10)
+                }
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)

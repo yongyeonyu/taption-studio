@@ -123,8 +123,8 @@ struct TimelineViewportLayoutTests {
 
         #expect(layout.contentWidth == 4_000)
         #expect(layout.playheadContentX == 200)
-        #expect(layout.contentOffsetX == 0)
-        #expect(layout.playheadScreenX == 200)
+        #expect(layout.contentOffsetX == 300)
+        #expect(layout.playheadScreenX == 500)
         #expect(layout.isPlayheadVisible)
     }
 
@@ -186,7 +186,7 @@ struct TimelineViewportLayoutTests {
     @Test func visibleTimeRangeFollowsViewportOffset() {
         let layout = TimelineViewportLayout.make(
             viewportWidth: 1_000,
-            currentFrame: 0,
+            currentFrame: 250,
             totalFrames: 1_000,
             zoomState: TimelineZoomState(scale: 4),
             viewportState: TimelineViewportState(contentOffsetX: -500)
@@ -194,20 +194,20 @@ struct TimelineViewportLayoutTests {
 
         let range = layout.visibleTimeRange(duration: 100)
 
-        #expect(range.lowerBound == 0)
-        #expect(range.upperBound == 25.0)
+        #expect(range.lowerBound == 12.5)
+        #expect(range.upperBound == 37.5)
     }
 
     @Test func visibleFrameRangeFollowsViewportOffsetForViewportOnlyRendering() {
         let layout = TimelineViewportLayout.make(
             viewportWidth: 1_000,
-            currentFrame: 0,
+            currentFrame: 250,
             totalFrames: 1_000,
             zoomState: TimelineZoomState(scale: 4),
             viewportState: TimelineViewportState(contentOffsetX: -500)
         )
 
-        #expect(layout.visibleFrameRange(totalFrames: 1_000) == 0...250)
+        #expect(layout.visibleFrameRange(totalFrames: 1_000) == 125...375)
     }
 
     @Test func viewportRevealsDraggedSegmentNearRightEdge() {
@@ -223,14 +223,14 @@ struct TimelineViewportLayoutTests {
 
         let layout = TimelineViewportLayout.make(
             viewportWidth: 1_000,
-            currentFrame: 0,
+            currentFrame: 365,
             totalFrames: 1_000,
             zoomState: TimelineZoomState(scale: 4),
             viewportState: viewportState
         )
 
-        #expect(layout.contentOffsetX == 0)
-        #expect(1_560 + layout.contentOffsetX == 1560)
+        #expect(layout.contentOffsetX == -680)
+        #expect(1_560 + layout.contentOffsetX == 880)
     }
 
     @Test func viewportRevealsDraggedSegmentNearLeftEdge() {
@@ -246,13 +246,13 @@ struct TimelineViewportLayoutTests {
 
         let layout = TimelineViewportLayout.make(
             viewportWidth: 1_000,
-            currentFrame: 0,
+            currentFrame: 117,
             totalFrames: 1_000,
             zoomState: TimelineZoomState(scale: 4),
             viewportState: viewportState
         )
 
-        #expect(layout.contentOffsetX == 0)
-        #expect(420 + layout.contentOffsetX == 420)
+        #expect(layout.contentOffsetX == -320)
+        #expect(420 + layout.contentOffsetX == 100)
     }
 }

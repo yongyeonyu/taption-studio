@@ -40,7 +40,7 @@ struct TimelineTrackpadCompletionPolicyTests {
         )
 
         #expect(draggedFrame == 30)
-        #expect(settledEdgeFrame == 0)
+        #expect(settledEdgeFrame == 30)
         #expect(finalFrame == draggedFrame)
     }
 

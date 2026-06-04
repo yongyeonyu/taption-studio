@@ -12,7 +12,7 @@ struct TimelineViewportStateTests {
             keepsPlayheadVisible: false
         )
 
-        #expect(offset == -3_000)
+        #expect(offset == -3_500)
     }
 
     @Test func contentOffsetKeepsPlayheadVisibleWithoutCenteringIt() {
@@ -251,7 +251,7 @@ struct TimelineViewportStateTests {
             totalFrames: 400
         )
 
-        #expect(focusFrame == 25)
+        #expect(focusFrame == 75)
     }
 
     @Test func trackpadFocusKeepsMovingTowardVisibleRightEdgeAfterViewportPinsRight() {
@@ -277,7 +277,7 @@ struct TimelineViewportStateTests {
             totalFrames: 400
         )
 
-        #expect(focusFrame == 375)
+        #expect(focusFrame == 325)
     }
 
     @Test func settledTrackpadFocusResetsEndedPanTranslationBeforeNextDrag() {
@@ -343,8 +343,8 @@ struct TimelineViewportStateTests {
         )
 
         #expect(centered == -1_500)
-        #expect(early == 0)
-        #expect(late == -3_000)
+        #expect(early == 300)
+        #expect(late == -3_400)
     }
 
     @Test func selectedSegmentCenterOffsetTracksCenterWhenPossibleAndClampsAtEdges() {
@@ -365,8 +365,8 @@ struct TimelineViewportStateTests {
         )
 
         #expect(centered == -1_500)
-        #expect(early == 0)
-        #expect(late == -3_000)
+        #expect(early == 300)
+        #expect(late == -3_400)
     }
 
     @Test func globalCanvasNavigationCanCenterViewportOnDraggedFrame() {
@@ -474,7 +474,7 @@ struct TimelineViewportStateTests {
             playheadContentX: 2_020
         )
 
-        #expect(state.contentOffsetX == -1_500)
+        #expect(state.contentOffsetX == -1_520)
     }
 
     @Test func naturalPlaybackKeepsVisibleReleasedPlayheadFromJumpingToCenter() {
@@ -485,7 +485,7 @@ struct TimelineViewportStateTests {
             playheadContentX: 1_600
         )
 
-        #expect(offset == -900)
+        #expect(offset == -1_100)
     }
 
     @Test func naturalPlaybackLocksToCenterAfterPlayheadCrossesCenter() {

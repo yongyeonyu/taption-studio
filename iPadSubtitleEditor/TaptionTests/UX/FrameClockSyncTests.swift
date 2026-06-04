@@ -36,7 +36,7 @@ struct FrameClockSyncTests {
         let range = FrameClockSync.segmentFrameRange(for: segment, fps: 30)
 
         #expect(range.lowerBound == 31)
-        #expect(range.upperBound == 33)
+        #expect(range.upperBound == 32)
     }
 
     @Test func maxUpperFrameMatchesLargestSegmentRangeEnd() {

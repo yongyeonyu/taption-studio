@@ -274,7 +274,7 @@ struct VideoPresentationState: Equatable {
             ? duration
             : FrameClockSync.time(for: resolvedTotalFrames, fps: normalizedFPS)
         let clock = FrameClockSync.clockText(
-            frame: FrameClockSync.frame(for: seconds, fps: normalizedFPS, mode: .floor),
+            frame: FrameClockSync.frame(for: seconds, fps: normalizedFPS, mode: .nearest),
             fps: normalizedFPS
         )
         return String(format: "%@ (%.1fs)", clock, seconds)

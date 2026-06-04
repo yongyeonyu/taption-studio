@@ -55,14 +55,14 @@ struct TimelineViewportLayout: Equatable, Sendable {
         // Keep playhead rendering anchored in the visible viewport.
         // This prevents accidental escape from the current screen during drag/zoom/pan races.
         let rawPlayheadScreenX = playheadContentX + contentOffsetX
-        let playheadScreenX = min(max(0, rawPlayheadScreenX), resolvedViewportWidth)
+        let playheadScreenX = rawPlayheadScreenX
         return TimelineViewportLayout(
             viewportWidth: resolvedViewportWidth,
             contentWidth: contentWidth,
             contentOffsetX: contentOffsetX,
             playheadContentX: playheadContentX,
             playheadScreenX: playheadScreenX,
-            isPlayheadVisible: playheadScreenX >= 0 && playheadScreenX <= resolvedViewportWidth
+            isPlayheadVisible: rawPlayheadScreenX >= 0 && rawPlayheadScreenX <= resolvedViewportWidth
         )
     }
 
@@ -205,7 +205,7 @@ struct TimelineViewportCanvas<Content: View>: View {
                     .frame(width: layout.contentWidth, height: proxy.size.height)
                     .offset(x: layout.contentOffsetX)
 
-                if videoState.totalFrames > 0 {
+                if videoState.totalFrames > 0, layout.isPlayheadVisible {
                     TimelineViewportPlayheadView(
                         xPosition: layout.playheadScreenX,
                         circleY: circleY,

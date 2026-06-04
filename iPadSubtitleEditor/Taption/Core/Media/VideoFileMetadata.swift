@@ -158,14 +158,15 @@ struct VideoFileMetadata: Equatable {
 
     static func load(from asset: AVAsset) async -> VideoFileMetadata {
         let sourceURL = (asset as? AVURLAsset)?.url
-        let durationValue = (try? await asset.load(.duration)) ?? .zero
+        let loaded = try? await asset.load(.duration, .commonMetadata, .availableMetadataFormats, .tracks)
+        let durationValue = loaded?.0 ?? .zero
         let duration = max(durationValue.seconds.isFinite ? durationValue.seconds : 0, 0)
-        let commonMetadata = (try? await asset.load(.commonMetadata)) ?? []
-        let availableMetadataFormats = (try? await asset.load(.availableMetadataFormats)) ?? []
+        let commonMetadata = loaded?.1 ?? []
+        let availableMetadataFormats = loaded?.2 ?? []
         let assetMetadata = commonMetadata + availableMetadataFormats.flatMap { asset.metadata(forFormat: $0) }
-        let assetTracks = (try? await asset.load(.tracks)) ?? []
-        let videoTracks = (try? await asset.loadTracks(withMediaType: .video)) ?? []
-        let audioTracks = (try? await asset.loadTracks(withMediaType: .audio)) ?? []
+        let assetTracks = loaded?.3 ?? []
+        let videoTracks = assetTracks.filter { $0.mediaType == .video }
+        let audioTracks = assetTracks.filter { $0.mediaType == .audio }
         let details = await loadDetails(
             from: videoTracks.first,
             audioTracks: audioTracks,
@@ -183,9 +184,10 @@ struct VideoFileMetadata: Equatable {
             )
         }
 
-        let naturalSize = (try? await track.load(.naturalSize)) ?? .zero
-        let preferredTransform = (try? await track.load(.preferredTransform)) ?? .identity
-        let nominalFrameRate = (try? await track.load(.nominalFrameRate)) ?? 30
+        let trackLoaded = try? await track.load(.naturalSize, .preferredTransform, .nominalFrameRate)
+        let naturalSize = trackLoaded?.0 ?? .zero
+        let preferredTransform = trackLoaded?.1 ?? .identity
+        let nominalFrameRate = trackLoaded?.2 ?? 30
         let fps = max(Double(nominalFrameRate), 1)
         let transformedSize = naturalSize.applying(preferredTransform)
         let width = abs(transformedSize.width)
@@ -239,12 +241,13 @@ struct VideoFileMetadata: Equatable {
             return details
         }
 
-        let estimatedBitRate = (try? await videoTrack.load(.estimatedDataRate)) ?? 0
+        let videoTrackLoaded = try? await videoTrack.load(.estimatedDataRate, .formatDescriptions)
+        let estimatedBitRate = videoTrackLoaded?.0 ?? 0
         if estimatedBitRate > 0 {
             details.bitrate = Int(estimatedBitRate.rounded())
         }
 
-        let formatDescriptions = (try? await videoTrack.load(.formatDescriptions)) ?? []
+        let formatDescriptions = videoTrackLoaded?.1 ?? []
         guard let formatDescription = formatDescriptions.first else {
             return details
         }
@@ -292,7 +295,8 @@ struct VideoFileMetadata: Equatable {
             return AudioTrackDetails(summary: AppUIStrings.videoInfoNoAudioTrackValue)
         }
 
-        let descriptions = (try? await firstTrack.load(.formatDescriptions)) ?? []
+        let audioTrackLoaded = try? await firstTrack.load(.formatDescriptions, .estimatedDataRate)
+        let descriptions = audioTrackLoaded?.0 ?? []
         let firstDescription = descriptions.first
         let formatText: String?
         if let firstDescription {
@@ -323,7 +327,7 @@ struct VideoFileMetadata: Equatable {
             }
         }
 
-        let estimatedAudioBitrate = (try? await firstTrack.load(.estimatedDataRate)) ?? 0
+        let estimatedAudioBitrate = audioTrackLoaded?.1 ?? 0
         let bitrate = estimatedAudioBitrate > 0 ? Int(estimatedAudioBitrate.rounded()) : nil
 
         var parts = ["\(tracks.count) track\(tracks.count == 1 ? "" : "s")"]

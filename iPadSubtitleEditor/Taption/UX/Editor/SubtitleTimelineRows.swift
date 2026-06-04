@@ -24,7 +24,7 @@ enum SubtitleTimelineRows {
         let sortedSegments = sortedSubtitleSegments(segments)
         var maxSegmentEndFrame = 0
         for segment in sortedSegments {
-            let endFrame = FrameClockSync.frame(for: segment.end, fps: normalizedFPS, mode: .ceil)
+            let endFrame = FrameClockSync.frame(for: segment.end, fps: normalizedFPS, mode: .nearest)
             if endFrame > maxSegmentEndFrame {
                 maxSegmentEndFrame = endFrame
             }
@@ -38,10 +38,10 @@ enum SubtitleTimelineRows {
         var cursorFrame = 0
 
         for segment in sortedSegments {
-            let startFrame = FrameClockSync.frame(for: segment.start, fps: normalizedFPS, mode: .floor)
+            let startFrame = FrameClockSync.frame(for: segment.start, fps: normalizedFPS, mode: .nearest)
             let endFrame = max(
                 startFrame + 1,
-                FrameClockSync.frame(for: segment.end, fps: normalizedFPS, mode: .ceil)
+                FrameClockSync.frame(for: segment.end, fps: normalizedFPS, mode: .nearest)
             )
             if startFrame > cursorFrame, includeLeading || cursorFrame > 0 {
                 displayRows.append(

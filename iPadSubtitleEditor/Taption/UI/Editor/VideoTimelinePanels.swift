@@ -787,7 +787,7 @@ struct WaveformPanelView: View {
                                     DetailedWaveformView(
                                         cache: cache,
                                         visibleRange: layout.visibleTimeRange(duration: timelineDuration),
-                                        waveformDuration: cache.descriptor.duration
+                                        waveformDuration: timelineDuration
                                     )
                                         .frame(width: layout.viewportWidth, height: waveformHeight)
                                         .offset(x: -layout.contentOffsetX)

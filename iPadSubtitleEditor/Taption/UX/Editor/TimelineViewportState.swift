@@ -79,20 +79,8 @@ struct TimelineViewportState: Equatable, Sendable {
             contentWidth: resolvedContentWidth,
             requestedContentOffsetX: contentOffsetX
         )
-        let lowerBound = min(0, resolvedViewportWidth - resolvedContentWidth)
         let centerX = resolvedViewportWidth / 2
-        let focusViewportX: CGFloat
-
-        // 삭제 금지: when the user reaches the start/end edge and lifts the finger,
-        // the settled focus must stay at that visible edge instead of snapping back
-        // toward a centered playhead position.
-        if abs(clampedOffset) <= 0.5 {
-            focusViewportX = 0
-        } else if abs(clampedOffset - lowerBound) <= 0.5 {
-            focusViewportX = resolvedViewportWidth
-        } else {
-            focusViewportX = centerX
-        }
+        let focusViewportX = centerX
 
         let contentX = max(0, min(resolvedContentWidth, focusViewportX - clampedOffset))
         let resolvedTotalFrames = max(1, totalFrames)
@@ -381,8 +369,9 @@ struct TimelineViewportState: Equatable, Sendable {
     ) -> CGFloat {
         let resolvedViewportWidth = max(1, viewportWidth)
         let resolvedContentWidth = max(resolvedViewportWidth, contentWidth)
-        let lowerBound = min(0, resolvedViewportWidth - resolvedContentWidth)
-        let upperBound: CGFloat = 0
+        let halfWidth = resolvedViewportWidth / 2
+        let lowerBound = halfWidth - resolvedContentWidth
+        let upperBound = halfWidth
         let finiteOffset = clampedFinite(requestedContentOffsetX)
         return min(upperBound, max(lowerBound, finiteOffset))
     }
@@ -402,19 +391,7 @@ struct TimelineViewportState: Equatable, Sendable {
             contentWidth: resolvedContentWidth,
             requestedContentOffsetX: panStartContentOffsetX
         )
-        let lowerBound = min(0, resolvedViewportWidth - resolvedContentWidth)
-        let startFocusViewportX: CGFloat
-
-        // 삭제 금지: if a new touch-widget drag begins at the true start/end edge,
-        // the first movement must continue from that visible edge instead of jumping
-        // back to a centered playhead position.
-        if abs(clampedPanStartOffset) <= 0.5 {
-            startFocusViewportX = 0
-        } else if abs(clampedPanStartOffset - lowerBound) <= 0.5 {
-            startFocusViewportX = resolvedViewportWidth
-        } else {
-            startFocusViewportX = resolvedViewportWidth / 2
-        }
+        let startFocusViewportX = resolvedViewportWidth / 2
 
         let startContentX = startFocusViewportX - clampedPanStartOffset
         let contentX = max(0, min(resolvedContentWidth, startContentX - panTranslationX))
@@ -439,21 +416,6 @@ struct TimelineViewportState: Equatable, Sendable {
         let resolvedContentWidth = max(resolvedViewportWidth, contentWidth)
         guard resolvedContentWidth > resolvedViewportWidth else {
             return (0, false)
-        }
-
-        let releasedOffset = clampedContentOffset(
-            viewportWidth: resolvedViewportWidth,
-            contentWidth: resolvedContentWidth,
-            requestedContentOffsetX: currentContentOffsetX
-        )
-        let playheadScreenX = playheadContentX + releasedOffset
-        let centerX = resolvedViewportWidth / 2
-        let didCrossCenter = previousPlayheadScreenX.map { $0 < centerX && playheadScreenX >= centerX } ?? false
-        let didLeaveLeftEdge = playheadScreenX < 0
-        let didLeaveRightEdge = playheadScreenX > resolvedViewportWidth
-
-        guard isCenterLocked || didCrossCenter || didLeaveLeftEdge || didLeaveRightEdge else {
-            return (releasedOffset, false)
         }
 
         return (

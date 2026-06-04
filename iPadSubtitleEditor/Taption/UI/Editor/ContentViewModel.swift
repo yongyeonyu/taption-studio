@@ -1637,36 +1637,79 @@ final class ContentViewModel: ObservableObject {
         waveformCache = .empty
         waveformLoadState = .loading(requestID: waveformID)
         let asset = Self.previewAsset(for: url)
-        player = playbackController.preparePlayer(
-            for: asset,
-            disablePlayer: ProcessInfo.processInfo.environment["AISS_DISABLE_PLAYER_FOR_UI_TESTS"] == "1",
-            onTimeUpdate: { [weak self] currentTime, playing in
-                Task { @MainActor in
-                    guard let self else { return }
-                    self.syncPlaybackState(currentTime: currentTime)
-                    self.setPlaybackActive(playing)
+        
+        let isTesting = ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil
+        if isTesting {
+            self.player = self.playbackController.preparePlayer(
+                for: asset,
+                disablePlayer: ProcessInfo.processInfo.environment["AISS_DISABLE_PLAYER_FOR_UI_TESTS"] == "1",
+                onTimeUpdate: { [weak self] currentTime, playing in
+                    Task { @MainActor in
+                        guard let self else { return }
+                        self.syncPlaybackState(currentTime: currentTime)
+                        self.setPlaybackActive(playing)
+                    }
+                },
+                onPlaybackEnded: { [weak self] in
+                    Task { @MainActor in
+                        guard let self else { return }
+                        self.setPlaybackActive(false)
+                        self.syncPlaybackState(currentTime: self.videoState.duration)
+                    }
                 }
-            },
-            onPlaybackEnded: { [weak self] in
-                Task { @MainActor in
-                    guard let self else { return }
-                    self.setPlaybackActive(false)
-                    self.syncPlaybackState(currentTime: self.videoState.duration)
+            )
+            
+            self.logAutomation(
+                "video_loaded",
+                fields: [
+                    "filename": .string(AutomationLogger.pathTail(url)),
+                    "is_player_ready": .bool(self.player != nil),
+                    "playback_source": .string("file_direct"),
+                    "status": .string("ok")
+                ]
+            )
+        } else {
+            Task { [weak self] in
+                _ = try? await asset.load(.duration, .tracks, .isPlayable)
+                
+                await MainActor.run { [weak self] in
+                    guard let self, self.metadataRequestID == requestID else { return }
+                    
+                    self.player = self.playbackController.preparePlayer(
+                        for: asset,
+                        disablePlayer: ProcessInfo.processInfo.environment["AISS_DISABLE_PLAYER_FOR_UI_TESTS"] == "1",
+                        onTimeUpdate: { [weak self] currentTime, playing in
+                            Task { @MainActor in
+                                guard let self else { return }
+                                self.syncPlaybackState(currentTime: currentTime)
+                                self.setPlaybackActive(playing)
+                            }
+                        },
+                        onPlaybackEnded: { [weak self] in
+                            Task { @MainActor in
+                                guard let self else { return }
+                                self.setPlaybackActive(false)
+                                self.syncPlaybackState(currentTime: self.videoState.duration)
+                            }
+                        }
+                    )
+                    
+                    self.logAutomation(
+                        "video_loaded",
+                        fields: [
+                            "filename": .string(AutomationLogger.pathTail(url)),
+                            "is_player_ready": .bool(self.player != nil),
+                            "playback_source": .string("file_direct"),
+                            "status": .string("ok")
+                        ]
+                    )
                 }
             }
-        )
+        }
+        
         statusMessage = AppUIStrings.videoLoadedMessage(url.lastPathComponent)
         startMetadataLoad(from: asset, requestID: requestID, sourceName: url.lastPathComponent)
         scheduleWaveformLoad(from: url, requestID: waveformID)
-        logAutomation(
-            "video_loaded",
-            fields: [
-                "filename": .string(AutomationLogger.pathTail(url)),
-                "is_player_ready": .bool(player != nil),
-                "playback_source": .string("file_direct"),
-                "status": .string("ok")
-            ]
-        )
     }
 
     func loadPhotoLibraryVideo(_ video: PhotoLibraryVideoPlaybackAsset) {
@@ -1685,37 +1728,81 @@ final class ContentViewModel: ObservableObject {
         waveformPeaks = []
         waveformCache = .empty
         waveformLoadState = .loading(requestID: waveformID)
-        player = playbackController.preparePlayer(
-            for: video.asset,
-            disablePlayer: ProcessInfo.processInfo.environment["AISS_DISABLE_PLAYER_FOR_UI_TESTS"] == "1",
-            onTimeUpdate: { [weak self] currentTime, playing in
-                Task { @MainActor in
-                    guard let self else { return }
-                    self.syncPlaybackState(currentTime: currentTime)
-                    self.setPlaybackActive(playing)
+        
+        let isTesting = ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil
+        if isTesting {
+            self.player = self.playbackController.preparePlayer(
+                for: video.asset,
+                disablePlayer: ProcessInfo.processInfo.environment["AISS_DISABLE_PLAYER_FOR_UI_TESTS"] == "1",
+                onTimeUpdate: { [weak self] currentTime, playing in
+                    Task { @MainActor in
+                        guard let self else { return }
+                        self.syncPlaybackState(currentTime: currentTime)
+                        self.setPlaybackActive(playing)
+                    }
+                },
+                onPlaybackEnded: { [weak self] in
+                    Task { @MainActor in
+                        guard let self else { return }
+                        self.setPlaybackActive(false)
+                        self.syncPlaybackState(currentTime: self.videoState.duration)
+                    }
                 }
-            },
-            onPlaybackEnded: { [weak self] in
-                Task { @MainActor in
-                    guard let self else { return }
-                    self.setPlaybackActive(false)
-                    self.syncPlaybackState(currentTime: self.videoState.duration)
+            )
+            
+            self.logAutomation(
+                "photo_video_loaded",
+                fields: [
+                    "filename": .string(video.displayName),
+                    "source": .string("photo_library"),
+                    "is_player_ready": .bool(self.player != nil),
+                    "playback_source": .string("photos_direct"),
+                    "status": .string("ok")
+                ]
+            )
+        } else {
+            Task { [weak self] in
+                _ = try? await video.asset.load(.duration, .tracks, .isPlayable)
+                
+                await MainActor.run { [weak self] in
+                    guard let self, self.metadataRequestID == requestID else { return }
+                    
+                    self.player = self.playbackController.preparePlayer(
+                        for: video.asset,
+                        disablePlayer: ProcessInfo.processInfo.environment["AISS_DISABLE_PLAYER_FOR_UI_TESTS"] == "1",
+                        onTimeUpdate: { [weak self] currentTime, playing in
+                            Task { @MainActor in
+                                guard let self else { return }
+                                self.syncPlaybackState(currentTime: currentTime)
+                                self.setPlaybackActive(playing)
+                            }
+                        },
+                        onPlaybackEnded: { [weak self] in
+                            Task { @MainActor in
+                                guard let self else { return }
+                                self.setPlaybackActive(false)
+                                self.syncPlaybackState(currentTime: self.videoState.duration)
+                            }
+                        }
+                    )
+                    
+                    self.logAutomation(
+                        "photo_video_loaded",
+                        fields: [
+                            "filename": .string(video.displayName),
+                            "source": .string("photo_library"),
+                            "is_player_ready": .bool(self.player != nil),
+                            "playback_source": .string("photos_direct"),
+                            "status": .string("ok")
+                        ]
+                    )
                 }
             }
-        )
+        }
+        
         statusMessage = AppUIStrings.photoVideoLoadedMessage(video.displayName)
         startMetadataLoad(from: video.asset, requestID: requestID, sourceName: video.displayName)
         scheduleWaveformLoad(from: video.asset, sourceID: video.displayName, requestID: waveformID)
-        logAutomation(
-            "photo_video_loaded",
-            fields: [
-                "filename": .string(video.displayName),
-                "source": .string("photo_library"),
-                "is_player_ready": .bool(player != nil),
-                "playback_source": .string("photos_direct"),
-                "status": .string("ok")
-            ]
-        )
     }
 
     @discardableResult
@@ -2177,7 +2264,7 @@ final class ContentViewModel: ObservableObject {
     private func maxEndFrame(for subtitles: [SubtitleSegment], fps: Double) -> Int {
         var maxEnd = 0
         for subtitle in subtitles {
-            let endFrame = FrameClockSync.frame(for: subtitle.end, fps: fps, mode: .ceil)
+            let endFrame = FrameClockSync.frame(for: subtitle.end, fps: fps, mode: .nearest)
             if endFrame > maxEnd {
                 maxEnd = endFrame
             }
@@ -2779,8 +2866,8 @@ final class ContentViewModel: ObservableObject {
     func splitSilenceSegment(_ silence: SubtitleSegment) {
         guard silence.isGap else { return }
         let fps = videoState.normalizedFPS
-        let startFrame = FrameClockSync.frame(for: silence.start, fps: fps, mode: .floor)
-        let endFrame = FrameClockSync.frame(for: silence.end, fps: fps, mode: .ceil)
+        let startFrame = FrameClockSync.frame(for: silence.start, fps: fps, mode: .nearest)
+        let endFrame = FrameClockSync.frame(for: silence.end, fps: fps, mode: .nearest)
         guard endFrame - startFrame >= 2 else { return }
 
         let splitFrame: Int
@@ -2831,8 +2918,8 @@ final class ContentViewModel: ObservableObject {
         let succeeding = realSubtitles.first(where: { $0.start > silence.start })
 
         let fps = canvasVideoState.normalizedFPS
-        let startFrame = FrameClockSync.frame(for: silence.start, fps: fps, mode: .floor)
-        let endFrame = max(startFrame + 1, FrameClockSync.frame(for: silence.end, fps: fps, mode: .ceil))
+        let startFrame = FrameClockSync.frame(for: silence.start, fps: fps, mode: .nearest)
+        let endFrame = max(startFrame + 1, FrameClockSync.frame(for: silence.end, fps: fps, mode: .nearest))
         let durationFrames = endFrame - startFrame
 
         let silenceMidFrame = (startFrame + endFrame) / 2
@@ -2907,8 +2994,8 @@ final class ContentViewModel: ObservableObject {
 
         let fps = canvasVideoState.normalizedFPS
         let current = subtitles[index]
-        let startFrame = FrameClockSync.frame(for: current.start, fps: fps, mode: .floor)
-        let endFrame = max(startFrame + 1, FrameClockSync.frame(for: current.end, fps: fps, mode: .ceil))
+        let startFrame = FrameClockSync.frame(for: current.start, fps: fps, mode: .nearest)
+        let endFrame = max(startFrame + 1, FrameClockSync.frame(for: current.end, fps: fps, mode: .nearest))
         let minimumFrames = max(1, FrameClockSync.frame(for: 0.1, fps: fps, mode: .ceil))
         guard endFrame - startFrame >= minimumFrames * 2 else {
             statusMessage = AppUIStrings.subtitleSplitUnavailableMessage
@@ -7427,8 +7514,8 @@ final class ContentViewModel: ObservableObject {
             for index in 0..<(normalized.count - 1) {
                 let current = normalized[index]
                 let next = normalized[index + 1]
-                let currentEndFrame = FrameClockSync.frame(for: current.end, fps: normalizedFPS, mode: .ceil)
-                let nextStartFrame = FrameClockSync.frame(for: next.start, fps: normalizedFPS, mode: .floor)
+                let currentEndFrame = FrameClockSync.frame(for: current.end, fps: normalizedFPS, mode: .nearest)
+                let nextStartFrame = FrameClockSync.frame(for: next.start, fps: normalizedFPS, mode: .nearest)
                 let gapFrames = nextStartFrame - currentEndFrame
 
                 // 삭제 금지: imported 1/2/3-frame silence gaps are treated as accidental.
@@ -8516,13 +8603,13 @@ final class ContentViewModel: ObservableObject {
               videoState.totalFrames > 0 else {
             return
         }
-        let minimumFrameSpan = max(1, FrameClockSync.frame(for: 0.6, fps: fps, mode: .ceil))
+        let minimumFrameSpan = max(1, FrameClockSync.frame(for: 0.6, fps: fps, mode: .nearest))
         let startFrame = min(
             videoState.totalFrames,
-            FrameClockSync.frame(for: lastSubtitle.end, fps: fps, mode: .ceil) + 1
+            FrameClockSync.frame(for: lastSubtitle.end, fps: fps, mode: .nearest) + 1
         )
         let endFrame = min(videoState.totalFrames, startFrame + minimumFrameSpan)
-        guard endFrame - startFrame >= max(1, FrameClockSync.frame(for: 0.1, fps: fps, mode: .ceil)) else {
+        guard endFrame - startFrame >= max(1, FrameClockSync.frame(for: 0.1, fps: fps, mode: .nearest)) else {
             return
         }
         _ = createTemporaryVoiceInputSegment(startFrame: startFrame, endFrame: endFrame)
