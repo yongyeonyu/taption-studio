@@ -16,6 +16,8 @@ Taption without making the owner micromanage every split.
 - Default mode is delegate-first. For almost every non-trivial owner request,
   Dex should first send Jammini a narrow, reviewable slice, then personally take
   only the parts Dex judges must stay with Codex.
+- When the work spans multiple planning/review/refactor tracks, Dex should send
+  Jammini one batched queue list instead of many fragmented packets.
 
 ## Taption-Specific Rules
 

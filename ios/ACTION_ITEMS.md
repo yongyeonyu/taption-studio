@@ -13,18 +13,128 @@
 
 2026-06-04 note: the planning items below remain live queue carry-overs. Taption rename/identity cleanup is handled in the current git history and should not be treated as an open future queue item.
 2026-06-04 release-scope note: the first public release is now fixed to `iPad landscape only`. The next device roadmap after release is `iPad portrait` first, then `iPhone support`.
+2026-06-05 owner override note: do not change UI / UX unless the owner explicitly lists the change in the queue or asks for it directly.
+2026-06-05 collaboration note: Jammini delegation should be sent as a single batched queue list when the task spans refactor / review / planning across multiple items.
+2026-06-05 release-scope override: the first public release now needs a waveform speech-region highlight path after media load. This is no longer a post-release-only research item.
 
-- waveform lane에 desktop-style speech region overlay를 추가하기 위한 `VAD research -> mobile architecture -> implementation plan`을 최우선 planning item으로 올린다
+- repo-wide code review / refactor triage / folder cleanup planning을 먼저 정리하고, 그 결과를 release-critical queue와 같이 묶어 Dex/Jammini 분배표로 고정한다
+  - 목표:
+    - 전체 코드베이스 기준으로 `리팩토링 우선 파일`, `공용화 가능한 함수`, `메모리/성능 최적화 후보`, `폴더 정리 후보`를 같은 표로 정리한다.
+    - Jammini는 전체 코드를 보고 review/support/planning 결과를 전달하고, Dex는 그 결과를 받아 실제 refactor 지시와 적용 순서를 결정한다.
+    - release 전까지 꼭 해야 하는 `code clean`, `memory optimization`, `final code review`, `md sync` 항목을 action item에 남긴다.
+    - UI/UX는 owner가 명시한 수정사항 외에는 건드리지 않는다는 제약을 refactor 규칙으로 고정한다.
+  - Dex owner:
+    - refactor를 `release-critical now`, `release-safe later`, `post-release cleanup` 세 단계로 나눈다.
+    - 폴더 정리는 wide move보다 `owner boundary 명확화`, `docs/source-of-truth sync`, `long-file split candidate 기록` 위주로 먼저 정한다.
+    - 최종 code review는 `Jammini findings -> Dex accept/revise/defer` 순서로 고정한다.
+    - 버전 `+00.00.01` 상승은 실제 release/commit batch 직전에 source-of-truth 파일들과 함께 올린다.
+  - Jammini owner:
+    - 한결:
+      - long-file split candidate, shared seam, state ownership risk, folder cleanup candidate 정리
+    - 서린:
+      - false-confidence 없는 release-closeout review checklist, memory/performance red flags 정리
+    - 유진:
+      - UI/UX freeze를 깨지 않고 유지보수성만 높일 수 있는 refactor 경계 정리
+  - 지금 할 일:
+    1. repo-wide review packet을 한 번에 발급한다.
+    2. findings를 받아 `release-critical refactor queue`와 `later queue`로 나눈다.
+    3. Dex/Jammini 역할 분담을 각 live item 아래에 저장한다.
+  - 2026-06-05 interim meeting note:
+    - batched repo-wide review packet은 canonical project conversation으로 발급 완료. full findings 회신은 아직 대기 중이다.
+    - Jammini live sync에서 먼저 올라온 유지보수/리스크 포인트는 아래 두 축이다:
+      - `EditorCanvasView.swift`
+      - `PlayheadVisualState.swift`
+      - 확인 포인트: `resolvedSliceGripCenterY` 계산과 실제 playhead Y-center 렌더링 공식이 서로 어긋나면 무료 모드 banner offset에서 false visual drift가 생길 수 있다.
+    - full batched review가 오기 전까지는 이 두 파일을 `release-critical geometry sanity` 후보로 분류하고, 나머지 wide refactor는 문서화만 유지한다.
+  - Dex/Jammini 현재 분담:
+    - Dex:
+      - live queue source-of-truth를 `ACTION_ITEMS.md` / `Docs/MOBILE_RELEASE_ROADMAP.md` / `AGENTS.md` / `cooperation.md`에 먼저 고정
+      - release-critical과 later cleanup 경계를 최종 판정
+      - Jammini findings에 대해 `채택 / 수정 채택 / 보류 / 폐기` 판정 후 실제 refactor 지시
+    - Jammini:
+      - repo-wide scan 결과를 `long-file split`, `shared seam`, `memory/perf red flag`, `folder cleanup`, `md sync` 다섯 묶음으로 compact 반환
+      - false-confidence 없는 review만 수행하고 구현은 하지 않음
+  - md sync 후보:
+    - `AGENTS.md`
+    - `ACTION_ITEMS.md`
+    - `Docs/MOBILE_RELEASE_ROADMAP.md`
+    - `cooperation.md`
+    - `docs/HANDOFF.md`
+    - `Docs/VAD_LICENSE_REVIEW.md`
+  - 2026-06-05 local evidence snapshot:
+    - longest owner files in current app target:
+      - `ContentViewModel.swift` ~9339 lines
+      - `VideoTimelinePanels.swift` ~5831 lines
+      - `EditorCanvasView.swift` ~2593 lines
+      - `SubtitleStylePanelView.swift` ~2186 lines
+      - `SharedEditorViews.swift` ~2062 lines
+      - `AppUIStrings.swift` ~1853 lines
+    - directory concentration:
+      - `UX/Editor` ~64 swift files
+      - `UI/Editor` ~31 swift files
+      - `Core/Utilities` ~13 swift files
+      - `Core/Monetization` ~13 swift files
+  - release-critical now:
+    - `EditorCanvasView.swift` / `PlayheadVisualState.swift`
+      - 이유: 이미 Jammini live sync에서 무료 모드 banner offset과 playhead Y-center drift 위험을 지정했다.
+      - 범위: geometry 공식 정렬 여부 확인, owner seam 기록, 필요한 경우 file-local helper extraction
+      - Dex adjudication 2026-06-05:
+        - `수정 채택`
+        - first refactor slice는 `interactiveSliceLayout` 계산을 `PlayheadVisualState.swift`의 shared pure resolver로 이동하고, 숫자 회귀를 `PlayheadVisualStateTests`로 고정하는 방향으로 시작한다.
+        - 목적은 behavior 변경이 아니라 `EditorCanvasView`의 inline geometry 공식을 테스트 가능한 owner로 모으는 것이다.
+    - `ContentViewModel.swift`
+      - 이유: import / save-export / waveform / ad gate / session state가 한 파일에 과도하게 응집되어 false-confidence regression 위험이 크다.
+      - 범위: 바로 대규모 분해는 하지 않고 `import session`, `export/ad gate`, `waveform/VAD lifecycle`의 논리 경계를 문서와 helper type 수준으로 먼저 분리
+      - Dex adjudication 2026-06-05:
+        - `수정 채택`
+        - second refactor slice는 `pendingCompanionFolderImport + companionAccessPickerRequestID`를 `CompanionImportSession` helper state로 올려 import/session 경계를 읽기 쉽게 만드는 방향으로 시작한다.
+        - published surface는 유지하고, session helper는 `pending import`, `request id`, `initial directory`만 담당하게 제한한다.
+        - 검증 기준은 companion prompt reset / exit reset / folder retry 관련 `ContentViewModelTests` owner 범위와 generic build다.
+    - `VideoTimelinePanels.swift`
+      - 이유: playhead, boundary, trackpad, chrome policy가 같은 file에 겹쳐 release-risk bug의 재현 범위가 넓다.
+      - 범위: playhead/boundary/trackpad tuning owner 경계 문서화와 split candidate 기록부터 시작
+      - Dex adjudication 2026-06-05:
+        - `수정 채택`
+        - third refactor slice는 boundary arrow inset / stacking 계산을 `SubtitleBoundaryArrowLayoutPolicy`로 분리해 layout tuning을 pure policy로 고정하는 방향으로 시작한다.
+        - 목적은 boundary handle rendering 동작을 바꾸지 않고, width 기반 layout 결정을 테스트 가능한 owner로 모으는 것이다.
+  - release-safe later:
+    - `SubtitleStylePanelView.swift`
+      - style panel sections와 beta-only speaker/avatar surface 분리 후보 기록
+    - `SharedEditorViews.swift`
+      - export/menu/editor chrome shared view를 기능 묶음별로 쪼갤 후보 기록
+    - `AppUIStrings.swift`
+      - menu/help/export copy seed와 runtime strings table의 분리 후보 기록
+  - post-release cleanup:
+    - folder boundary 정리:
+      - future `Core/VAD` 또는 `Core/Analysis` namespace 도입 검토
+      - localization seed를 `Core/Localization` 계열로 이동 검토
+      - wide editor chrome helper를 `UI/Editor/Shared/*` 하위로 재배치 검토
+    - long-file split 실행:
+      - `ContentViewModel.swift`
+      - `VideoTimelinePanels.swift`
+      - `EditorCanvasView.swift`
+  - folder cleanup principle:
+    - 첫 공개 릴리즈 전에는 large-scale path move보다 `새 기능 seam만 분리`, `source-of-truth md sync`, `future namespace candidate 기록`을 우선한다.
+    - import/export/playhead/monetization처럼 현재 회귀가 잦은 영역만 owner boundary를 먼저 명확히 한다.
+  - 최소 검증:
+    - 이번 turn에서는 queue/doc/role split 정리까지만 한다.
+    - 이후 실제 refactor는 touched owner 기준 focused build/test만 붙인다.
+  - 상태:
+    - queue only
+    - top release-operations planning item
+
+- waveform lane에 desktop-style speech region overlay를 첫 공개 릴리즈 범위 안에서 넣기 위한 `desktop benchmark -> safe VAD choice -> mobile architecture -> implementation plan`을 최우선 feature-planning item으로 올린다
   - 목표:
     - imported video/audio의 waveform 위에 `speech` / `non-speech` 구간을 시각적으로 표시할 수 있는 VAD path를 설계한다.
     - 1차 목표는 `실시간 mic transcription`이 아니라 `이미 연 비디오/오디오 asset`에 대해 offline 또는 near-offline VAD를 돌려 waveform lane에 speech coverage overlay를 그리는 것이다.
-    - 이번 item에서는 코드 구현보다 `오픈소스 후보`, `논문 근거`, `iOS packaging/runtime cost`, `우리 앱 seam`을 먼저 확정한다.
+    - 첫 공개 릴리즈에는 `웨이브폼 로딩 후 음성(대화) 구간 하이라이트`까지 들어가야 하므로, 이번 item은 research-only가 아니라 `release-targeted planning + implementation gate`다.
+    - 데스크탑 앱 동작과 벤치마킹 결과를 먼저 확인하고, 앱에 사용해도 문제없는 오픈소스 또는 직접 구현 path만 남긴다.
   - Dex owner:
     - source of truth를 `open-source primary sources + papers + 현재 repo seam` 기준으로 정리한다.
     - 모바일 1차 후보를 `BSD WebRTC-family VAD/libfvad`, 정확도 비교 후보를 `Silero VAD`, offline quality ceiling reference를 `pyannote.audio VAD`로 놓고 장단점을 표로 정리한다.
     - pure open-source 도입이 맞는지, 또는 우리가 `energy + zero-crossing + hangover + smoothing` 계열 heuristic fallback을 직접 구현해도 되는지 decision frame을 만든다.
     - 현재 owner seam을 `AudioWaveformExtractor` / `WaveformAsyncLoader` / `ContentViewModel` / waveform rendering surface 기준으로 좁히고, `speech region cache`를 waveform cache와 분리할지 함께 결정한다.
-    - first release 범위에는 넣지 않고, release 직후 next-priority research/prototype batch로 고정한다.
+    - 데스크탑 기준 동작, mobile runtime budget, binary size, notice/license 범위를 함께 묶어 첫 릴리즈에 들어갈 최소 스펙을 정한다.
   - Jammini owner:
     - 한결:
       - waveform/VAD state ownership, cache boundary, background task model, rollback point 정리
@@ -56,16 +166,20 @@
     - `Docs/VAD_LICENSE_REVIEW.md`
     - `Docs/MOBILE_RELEASE_ROADMAP.md`
   - 추천 실행 순서:
-    1. `Source review`
+    1. `Desktop benchmark`
+       - 데스크탑 기준 동작과 실제 필요한 highlight fidelity를 먼저 정리한다.
+    2. `Source review`
        - open-source/license/paper 기준을 정리한다.
        - 모바일 first-pass 후보와 accuracy benchmark 후보를 나눈다.
-    2. `Seam definition`
+    3. `Seam definition`
        - waveform peak cache와 별개로 speech-region cache를 어디에 둘지 결정한다.
        - import 시점 background extraction인지, open-file 완료 후 deferred analysis인지 결정한다.
-    3. `UX contract`
+    4. `Release-scope contract`
+       - 첫 릴리즈에서 필요한 건 `speech region visible after media load`까지만으로 제한하고, edit assist / auto-segmentation은 제외한다.
+    5. `UX contract`
        - waveform lane speech overlay 시각 언어와 editor toggle 기본값을 정한다.
        - long-file performance budget과 cancel/reload policy를 정한다.
-    4. `Prototype plan`
+    6. `Prototype plan`
        - candidate A: WebRTC-family BSD path
        - candidate B: Silero offline/ONNX benchmark path
        - candidate C: in-house heuristic fallback
@@ -79,8 +193,20 @@
        - import/open/reload/clear lifecycle에 VAD state가 어떻게 붙는지 정한다.
     3. `Prototype gate`
        - first prototype의 success criteria를 `speech region visible`, `long file no main-thread hitch`, `cache reuse`, `music-only false positive control`로 고정한다.
+  - Dex/Jammini 현재 분담:
+    - Dex:
+      - desktop benchmark 기준 기능 정의
+      - iOS owner seam과 cache lifecycle 최종 확정
+      - first-release acceptance contract 고정
+    - Jammini:
+      - 한결: cache/state ownership과 rollback point
+      - 서린: false positive / latency / stale cache / long-video risk checklist
+      - 유진: waveform overlay visual language draft
+  - 2026-06-05 interim decision:
+    - 첫 공개 릴리즈 목표는 `media load 이후 speech-region이 보인다`까지로 제한한다.
+    - auto segmentation, live microphone VAD, transcript assist는 이번 배치에 넣지 않는다.
+    - full batched review 전까지 candidate priority는 `BSD WebRTC-family path -> in-house heuristic fallback -> Silero benchmark` 순서로 둔다.
   - 미래 할 일:
-    - waveform speech region overlay prototype
     - editor toggle for speech overlay visibility
     - VAD-assisted silence/speech boundary draft tools
     - VAD-assisted subtitle auto-segmentation draft
@@ -91,7 +217,7 @@
     - open-source 도입 시 `LICENSE` / `PATENTS` / notice 범위를 먼저 문서화한다.
   - 상태:
     - queue only
-    - top priority planning item
+    - top release feature planning item
     - implementation not started
 
 - ProductManager / MonetizationManager / FeatureAccessResolver 분리와 first-release feature gating 구조를 먼저 확정하고, 첫 릴리즈 제외 기능을 disable한 상태에서 컴파일/검증 가능한 surface를 만든다
@@ -110,10 +236,11 @@
     - 첫 릴리즈 보류 기본안:
       - `Speech Recognition`
       - `Voice Input`
-      - `Live VAD`
       - `Script mode`
       - `FCPXML Export`
       - `video + subtitles export`
+    - 첫 릴리즈 포함으로 다시 검토할 항목:
+      - `waveform speech-region highlight after media load`
     - 위 기능은 코드 삭제가 아니라 `compile 유지 + release surface hidden/disabled` 원칙으로 처리한다.
     - release gate가 없는 실험 기능, 유료 기능, device support 기능을 한 곳에서 판정하도록 seam을 만든다.
     - 첫 공개 릴리즈 device scope는 `iPad landscape only`로 고정하고, iPhone support는 release surface에서 제외한 뒤 future roadmap으로 넘긴다.
@@ -222,6 +349,47 @@
     - queue only
     - planning confirmed in this turn
     - implementation not started in this item yet
+
+- 다음 작업인 `iPad portrait + iPhone portrait 동시 전략`을 first-release 직후 즉시 착수할 수 있게 architecture discussion 결과를 먼저 고정하고 ACTION_ITEMS에 저장한다
+  - 목표:
+    - iPad portrait와 iPhone portrait를 별개 프로젝트가 아니라 `shared portrait surface` 관점으로 설계한다.
+    - current iPad landscape-only public release를 깨지 않으면서, 다음 배치의 공용 widget/frame system 초안을 남긴다.
+  - Dex owner:
+    - current landscape owner를 유지한 채 portrait 공용화 가능한 widget spec을 찾는다.
+    - `editor/player/waveform/subtitle track/bottom menu`를 portrait 공용 surface 후보로 분해한다.
+  - Jammini owner:
+    - 한결:
+      - iPad portrait / iPhone portrait 공용 architecture seam 정리
+    - 서린:
+      - portrait 전환 시 regression 위험과 test focus 정리
+    - 유진:
+      - shared portrait information architecture와 flow 차이 정리
+  - 지금 할 일:
+    1. first-release 이후 즉시 논의할 portrait agenda를 action item에 남긴다.
+    2. Jammini report를 받아 shared portrait plan을 next queue 후보로 고정한다.
+  - 2026-06-05 shared portrait discussion baseline:
+    - public release는 계속 `iPad landscape only`로 유지한다.
+    - 다음 배치의 설계 단위는 `portrait-specific screen`이 아니라 `shared portrait widget/frame system`으로 둔다.
+    - 공용화 우선 widget:
+      - editor list
+      - player panel
+      - waveform lane
+      - subtitle segment track
+      - bottom menu
+      - keyboard accessory / edit bar
+    - iPad portrait는 첫 적용 surface, iPhone portrait는 같은 widget spec을 더 좁은 frame rule로 재배치하는 방식으로 간다.
+    - landscape 전용 branch를 늘리지 않고 `same core, different frame assembly`를 원칙으로 둔다.
+  - Dex/Jammini 현재 분담:
+    - Dex:
+      - current landscape owner를 깨지 않는 공용 widget spec 초안 작성
+      - post-release first batch 우선순위 고정
+    - Jammini:
+      - 한결: shared portrait architecture seam
+      - 서린: portrait regression risk / test focus
+      - 유진: portrait IA / flow 차이와 공용화 가능한 entry 구조
+  - 상태:
+    - queue only
+    - post-release next-device planning item
 
 - Luma export/inject launch path를 FCPXML 옆 메뉴로 올리고 실기기 proof까지 먼저 완료, 그 다음 premium release gate와 VLLO로 넘어가는 실행 계획 확정
   - Dex owner:

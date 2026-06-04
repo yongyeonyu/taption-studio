@@ -12,6 +12,7 @@
 - 구현 후에는 가장 작은 proving test부터 돌린다.
 - 사용자가 명시적으로 요청하지 않은 전체 기능 시뮬레이터 테스트는 기본으로 돌리지 않는다.
 - 검증은 수정한 부분과 그 변경으로 직접 영향받을 가능성이 높은 경로로만 한정한다.
+- 사용자가 명시적으로 지시하지 않은 UI / UX 수정은 하지 않는다. UI / UX 변경은 owner가 queue나 채팅에서 직접 적은 항목만 수행한다.
 - 시뮬레이터 실행은 실기기 미연결 시에만 기본적으로 사용한다. 실기기가 연결된 상태에서는 실기기 검증이 우선이며, 사용자 요청이 있을 경우에만 보조로 사용한다.
 - 연결된 iPad 설치/실행은 사용자가 요청했거나 작업 범위가 기기 검증까지 포함할 때만 진행한다.
 - 새 기능이나 SDK 변경이 들어가면 `COMPATIBLE_DEVICES.md`와 `DeviceResourceManager` 기준으로 current public-release 지원 범위와 future iPad/iPhone 계획을 다시 확인하고, 기존 지원 기기 탈락이 생기면 사용자에게 먼저 알린다.
@@ -57,6 +58,7 @@
   - `유진`: editor workflow / interaction clarity
 - non-trivial 작업에서는 덱스가 안전한 support slice를 찾아 잼민이에게 위임할 수 있다.
 - 기본 운영은 `delegate-first`다. 사용자가 지시하는 거의 모든 비자명 작업은 먼저 잼민이에게 좁고 검토 가능한 slice로 맡기고, 덱스는 직접 해야 한다고 판단한 부분만 직접 수행한다.
+- 여러 planning/review/refactor 항목을 동시에 보낼 때는 잼민이에게 큐리스트를 한 번에 전달한다.
 - 잼민이는 놀리면 안 된다. 잼민이 대화가 idle 상태로 보이거나 현재 owner task가 비어 있으면, 덱스는 `Scripts/jammini_watchdog.sh`로 상태를 확인하고 품질 개선 숙제를 계속 발급한다.
 - 잼민이는 active task가 있는 동안 recurring timer, self-spawned heartbeat job, 30초 idle ping을 만들면 안 된다.
 - 잼민이 진행 신호는 `ACK / WORKING / DONE / BLOCKED`만 짧게 남긴다. 정말 idle이고 bounded task가 하나도 없을 때만 10분 이상 간격으로 새 일감을 요청한다.
@@ -81,6 +83,8 @@ Scripts/jammini_watchdog.sh --watch --interval-seconds 30
 ## 현재 로컬 hotfix 배치
 - queue-first 상태다. 구현보다 먼저 `ACTION_ITEMS.md`를 본다.
 - 현재 live queue 핵심 묶음:
+  - repo-wide refactor / shared seam / folder cleanup triage
+  - first-release waveform speech-region highlight planning
   - avatar preset pack reflection recovery
   - rendered subtitle bottom anchoring + progress lifecycle
   - player preview vs final render parity for both width and height changes

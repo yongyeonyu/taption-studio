@@ -2374,15 +2374,6 @@ struct PlayheadSilenceTarget: Equatable, Sendable {
     let playheadFrame: Int
 }
 
-private struct PlayheadInteractiveSliceLayout: Equatable, Sendable {
-    let ovalHandleCenterY: CGFloat
-    let ovalHandleTouchHeight: CGFloat
-    let gripRestingCenterY: CGFloat
-    let segmentTopY: CGFloat
-    let segmentKnobCenterY: CGFloat
-    let segmentBlockHeight: CGFloat
-}
-
 private func resolvePlayheadSliceTargets(
     timelineSubtitles: [SubtitleSegment],
     playheadFrame: Int,
@@ -2521,38 +2512,10 @@ private struct TimelinePlayheadOverlayView: View {
     }
 
     private func interactiveSliceLayout() -> PlayheadInteractiveSliceLayout {
-        let segmentBlockHeight = EditorTextScaleMetrics.timelineSegmentBlockHeight(for: editorInterfaceSettings)
-        let isPlaybackWidgetAtTop = editorInterfaceSettings.playbackWidgetPosition == .topOfTouchpad
-        let trackHeight = SubtitleSegmentsPanelLayoutMetrics.resolve(
-            for: subtitleSegmentsWidgetFrame.height,
-            trackHeightOverride: segmentBlockHeight + 6,
-            isPlaybackWidgetAtTop: isPlaybackWidgetAtTop
-        ).trackHeight
-        let segmentCenterOffsetY = trackHeight / 2
-        let segmentTopY = subtitleSegmentsWidgetFrame.minY + (segmentCenterOffsetY - segmentBlockHeight / 2)
-        let segmentKnobCenterY = PlayheadVisualState.subtitleTrackSliceKnobCenterY(segmentTopY: segmentTopY)
-        let ovalHandleCenterY = waveformWidgetFrame.minY + TimelineWaveformPlayheadMetrics.waveformHandleCenterY(
-            canvasHeight: waveformWidgetFrame.height,
-            lineEndY: nil
-        )
-        let ovalHandleHeight = max(
-            CGFloat(PlayheadVisualState.subtitleTrackHandleTouchTargetSize),
-            TimelineWaveformPlayheadMetrics.waveformAreaHeight(
-                canvasHeight: waveformWidgetFrame.height,
-                lineEndY: nil
-            )
-        )
-        let gripRestingCenterY = waveformWidgetFrame.minY + TimelineWaveformPlayheadMetrics.resolvedSliceGripCenterY(
-            waveformWidgetHeight: waveformWidgetFrame.height,
-            lineEndY: nil
-        )
-        return PlayheadInteractiveSliceLayout(
-            ovalHandleCenterY: ovalHandleCenterY,
-            ovalHandleTouchHeight: ovalHandleHeight,
-            gripRestingCenterY: gripRestingCenterY,
-            segmentTopY: segmentTopY,
-            segmentKnobCenterY: segmentKnobCenterY,
-            segmentBlockHeight: segmentBlockHeight
+        PlayheadInteractiveSliceLayout.resolve(
+            waveformWidgetFrame: waveformWidgetFrame,
+            subtitleSegmentsWidgetFrame: subtitleSegmentsWidgetFrame,
+            editorInterfaceSettings: editorInterfaceSettings
         )
     }
 

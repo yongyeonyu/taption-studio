@@ -1976,9 +1976,10 @@ private struct SubtitleFrameTrackView: View {
                 let showsEndDiamond = attachedDiamondHandleKeys.contains(
                     SubtitleBoundaryHandleKey(segmentID: block.segment.id, edge: .end)
                 )
-                let shouldStackArrows = shouldStackArrows(width: width, arrowWidth: arrowSize.width)
-                let arrowStackOffset = shouldStackArrows ? BoundaryHandleInteractionTuning.arrowStackOffset : 0
-                let arrowStackShift = shouldStackArrows ? BoundaryHandleInteractionTuning.arrowStackShiftX : 0
+                let arrowLayout = SubtitleBoundaryArrowLayoutPolicy.resolve(
+                    width: width,
+                    arrowWidth: arrowSize.width
+                )
                 return VisibleBlockLayout(
                     id: block.id,
                     block: block,
@@ -1987,9 +1988,9 @@ private struct SubtitleFrameTrackView: View {
                     width: width,
                     visualX: visualX,
                     visualWidth: visualWidth,
-                    arrowInset: segmentArrowInset(width: width, arrowSize: arrowSize.width),
-                    arrowStackOffset: arrowStackOffset,
-                    arrowStackShift: arrowStackShift,
+                    arrowInset: arrowLayout.inset,
+                    arrowStackOffset: arrowLayout.stackOffset,
+                    arrowStackShift: arrowLayout.stackShift,
                     showsStartDiamond: showsStartDiamond,
                     showsEndDiamond: showsEndDiamond
                 )
@@ -2567,14 +2568,6 @@ private struct SubtitleFrameTrackView: View {
 
     private func segmentVisualInset(width: CGFloat, diamondSize: CGFloat) -> CGFloat {
         0
-    }
-
-    private func segmentArrowInset(width: CGFloat, arrowSize: CGFloat) -> CGFloat {
-        min(BoundaryHandleInteractionTuning.arrowInteriorInset, max(0, width / 2 - arrowSize / 2))
-    }
-
-    private func shouldStackArrows(width: CGFloat, arrowWidth: CGFloat) -> Bool {
-        width < (arrowWidth * 1.9) + BoundaryHandleInteractionTuning.arrowStackShiftX * 2
     }
 
     private func overlappingIDsForBlocks(
@@ -5305,6 +5298,27 @@ private enum BoundaryHandleInteractionTuning {
     // 삭제 금지: short-gap subtitle attachment depends on this staying at least
     // four frames so dense captions still get the visible stop behavior.
     static let mergeProposalPauseSnapDistance: Int = 4
+}
+
+struct SubtitleBoundaryArrowLayout: Equatable, Sendable {
+    let inset: CGFloat
+    let stackOffset: CGFloat
+    let stackShift: CGFloat
+}
+
+enum SubtitleBoundaryArrowLayoutPolicy {
+    static func resolve(width: CGFloat, arrowWidth: CGFloat) -> SubtitleBoundaryArrowLayout {
+        let inset = min(
+            BoundaryHandleInteractionTuning.arrowInteriorInset,
+            max(0, width / 2 - arrowWidth / 2)
+        )
+        let stacks = width < (arrowWidth * 1.9) + BoundaryHandleInteractionTuning.arrowStackShiftX * 2
+        return SubtitleBoundaryArrowLayout(
+            inset: inset,
+            stackOffset: stacks ? BoundaryHandleInteractionTuning.arrowStackOffset : 0,
+            stackShift: stacks ? BoundaryHandleInteractionTuning.arrowStackShiftX : 0
+        )
+    }
 }
 
 private struct DesktopLikeDiamondView: View {

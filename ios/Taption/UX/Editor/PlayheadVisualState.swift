@@ -217,6 +217,57 @@ struct TimelinePlayheadBadgePlacement: Equatable, Sendable {
     }
 }
 
+struct PlayheadInteractiveSliceLayout: Equatable, Sendable {
+    let ovalHandleCenterY: CGFloat
+    let ovalHandleTouchHeight: CGFloat
+    let gripRestingCenterY: CGFloat
+    let segmentTopY: CGFloat
+    let segmentKnobCenterY: CGFloat
+    let segmentBlockHeight: CGFloat
+
+    static func resolve(
+        waveformWidgetFrame: CGRect,
+        subtitleSegmentsWidgetFrame: CGRect,
+        editorInterfaceSettings: EditorInterfaceSettings
+    ) -> PlayheadInteractiveSliceLayout {
+        let segmentBlockHeight = EditorTextScaleMetrics.timelineSegmentBlockHeight(
+            for: editorInterfaceSettings
+        )
+        let isPlaybackWidgetAtTop = editorInterfaceSettings.playbackWidgetPosition == .topOfTouchpad
+        let trackHeight = SubtitleSegmentsPanelLayoutMetrics.resolve(
+            for: subtitleSegmentsWidgetFrame.height,
+            trackHeightOverride: segmentBlockHeight + 6,
+            isPlaybackWidgetAtTop: isPlaybackWidgetAtTop
+        ).trackHeight
+        let segmentCenterOffsetY = trackHeight / 2
+        let segmentTopY = subtitleSegmentsWidgetFrame.minY + (segmentCenterOffsetY - segmentBlockHeight / 2)
+        let segmentKnobCenterY = PlayheadVisualState.subtitleTrackSliceKnobCenterY(segmentTopY: segmentTopY)
+        let ovalHandleCenterY = waveformWidgetFrame.minY + TimelineWaveformPlayheadMetrics.waveformHandleCenterY(
+            canvasHeight: waveformWidgetFrame.height,
+            lineEndY: nil
+        )
+        let ovalHandleHeight = max(
+            CGFloat(PlayheadVisualState.subtitleTrackHandleTouchTargetSize),
+            TimelineWaveformPlayheadMetrics.waveformAreaHeight(
+                canvasHeight: waveformWidgetFrame.height,
+                lineEndY: nil
+            )
+        )
+        let gripRestingCenterY = waveformWidgetFrame.minY + TimelineWaveformPlayheadMetrics.resolvedSliceGripCenterY(
+            waveformWidgetHeight: waveformWidgetFrame.height,
+            lineEndY: nil
+        )
+        return PlayheadInteractiveSliceLayout(
+            ovalHandleCenterY: ovalHandleCenterY,
+            ovalHandleTouchHeight: ovalHandleHeight,
+            gripRestingCenterY: gripRestingCenterY,
+            segmentTopY: segmentTopY,
+            segmentKnobCenterY: segmentKnobCenterY,
+            segmentBlockHeight: segmentBlockHeight
+        )
+    }
+}
+
 struct TimelineCollapsedSubtitlePopupPlacement: Equatable, Sendable {
     enum Side: Equatable, Sendable {
         case right

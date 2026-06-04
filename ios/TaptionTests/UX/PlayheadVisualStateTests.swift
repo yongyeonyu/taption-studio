@@ -118,6 +118,39 @@ struct PlayheadVisualStateTests {
         #expect(gripY == centerY)
     }
 
+    @Test func interactiveSliceLayoutUsesSameWaveformAndSegmentCentersAsSharedResolver() {
+        var settings = EditorInterfaceSettings()
+        settings.playbackWidgetPosition = .bottomOfTouchpad
+
+        let layout = PlayheadInteractiveSliceLayout.resolve(
+            waveformWidgetFrame: CGRect(x: 0, y: 100, width: 900, height: 110),
+            subtitleSegmentsWidgetFrame: CGRect(x: 0, y: 230, width: 900, height: 140),
+            editorInterfaceSettings: settings
+        )
+
+        #expect(layout.ovalHandleCenterY == 156.195)
+        #expect(layout.gripRestingCenterY == layout.ovalHandleCenterY)
+        #expect(layout.segmentTopY == 260)
+        #expect(layout.segmentKnobCenterY == 267)
+        #expect(layout.segmentBlockHeight == 14)
+        #expect(layout.ovalHandleTouchHeight == 63)
+    }
+
+    @Test func interactiveSliceLayoutKeepsTrackHeightAwarePlacementWhenPlaybackWidgetMovesToTop() {
+        var settings = EditorInterfaceSettings()
+        settings.playbackWidgetPosition = .topOfTouchpad
+
+        let layout = PlayheadInteractiveSliceLayout.resolve(
+            waveformWidgetFrame: CGRect(x: 0, y: 100, width: 900, height: 110),
+            subtitleSegmentsWidgetFrame: CGRect(x: 0, y: 230, width: 900, height: 140),
+            editorInterfaceSettings: settings
+        )
+
+        #expect(layout.segmentTopY == 264.5)
+        #expect(layout.segmentKnobCenterY == 271.5)
+        #expect(layout.gripRestingCenterY == layout.ovalHandleCenterY)
+    }
+
     @Test func badgePlacementSticksToRightSideOfPlayheadWhenItFits() {
         let placement = TimelinePlayheadBadgePlacement.resolve(
             playheadScreenX: 120,

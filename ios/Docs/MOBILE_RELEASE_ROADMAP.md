@@ -15,9 +15,10 @@
 - iPad 우선: iPad는 가로 모드 고정으로 데스크탑 빨간 박스 내부 UI를 이식한다.
 - Next device roadmap: 첫 릴리즈 다음은 `iPad portrait`, 그다음은 `iPhone support` 순서로 진행한다.
 - iPhone 후순위: iPhone은 iPad portrait가 닫힌 뒤 세로 모드 전용으로 같은 Core/UX를 재배치한다.
+- portrait architecture baseline: 다음 배치는 `shared portrait widget/frame system`을 먼저 설계하고, iPad portrait를 첫 적용 surface로 사용한 뒤 같은 spec을 iPhone portrait에 재배치한다.
 - Desktop 연동: `.aissproj`와 `final.srt` 호환성을 단계적으로 강화한다.
 - STT/자동자막: v1 편집기 안정화 후 Apple Speech 기반으로 별도 단계에서 붙인다.
-- VAD waveform overlay 연구: 첫 공개 릴리즈 이후 next-priority research batch로 `waveform speech region overlay`를 검토한다. 후보 baseline은 `BSD WebRTC-family VAD`, 정확도 benchmark는 `Silero VAD`와 `pyannote.audio VAD`, heuristic fallback은 in-house rule-based path로 둔다.
+- VAD waveform overlay: 첫 공개 릴리즈 범위 안에서 `waveform speech region highlight after media load`를 넣는다. 데스크탑 benchmark를 먼저 확인하고, 후보 baseline은 `BSD WebRTC-family VAD`, 정확도 benchmark는 `Silero VAD`와 `pyannote.audio VAD`, heuristic fallback은 in-house rule-based path로 둔다.
 - 글로벌 수익화: 무료 버전은 광고 수익, 유료 버전은 광고 제거와 고급 기능으로 수익화한다.
 
 ### 1.1 First Release Cutline
@@ -39,10 +40,11 @@
 - 첫 릴리즈 보류 기능:
   - `Speech Recognition`
   - `Voice Input`
-  - `Live VAD`
   - `Script mode`
   - `FCPXML Export`
   - `video + subtitles export`
+- 첫 릴리즈 포함으로 다시 고정된 항목:
+  - `waveform speech-region highlight after media load`
 - 보류 기능은 베타/내부 검증용으로는 유지할 수 있지만, release build에서 visible/enabled 상태는 `ProductManager`가 결정한다.
 - `internal build`는 관리자용 테스트 하네스 빌드로 취급한다.
   - 대표님이 `내부 빌드 해줘`라고 요청하면 `release surface`가 아니라 `admin/test harness surface`가 포함된 빌드를 의미한다.
@@ -65,6 +67,10 @@
 - TestFlight/App Store screenshot, review note, support copy, marketing copy는 모두 iPad landscape-only 범위를 기준으로 맞춘다.
 - iPad portrait는 첫 공개 릴리즈 직후 다음 device-surface batch다.
 - iPhone support는 iPad portrait가 닫힌 뒤 다음 단계다.
+- 단, architecture discussion은 `shared portrait surface` 기준으로 먼저 진행해서 iPad portrait와 iPhone portrait가 같은 widget/frame system을 공유할 수 있게 한다.
+- current planning split:
+  - Dex는 `widget spec / frame assembly / release-safe rollout order`를 고정한다.
+  - Jammini는 `architecture seam / regression risk / IA draft`를 support-only로 정리한다.
 
 ## 2. 핵심 사용자 흐름
 1. Home에서 `Open File`을 누른다.

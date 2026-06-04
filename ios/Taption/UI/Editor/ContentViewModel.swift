@@ -50,6 +50,32 @@ final class ContentViewModel: ObservableObject {
         let bridgeURL: URL
     }
 
+    private struct CompanionImportSession {
+        private(set) var pendingImport: PendingCompanionFolderImport?
+        private(set) var pickerRequestID = UUID()
+
+        var companionAccessInitialDirectoryURL: URL? {
+            pendingImport?.bridgeURL.deletingLastPathComponent().standardizedFileURL
+        }
+
+        mutating func requestFolderAccess(for pendingImport: PendingCompanionFolderImport) {
+            self.pendingImport = pendingImport
+        }
+
+        mutating func beginPickerRequest(_ requestID: UUID) {
+            pickerRequestID = requestID
+        }
+
+        mutating func invalidatePickerRequest() {
+            pickerRequestID = UUID()
+        }
+
+        mutating func clear() {
+            pendingImport = nil
+            invalidatePickerRequest()
+        }
+    }
+
     private struct PendingSubtitleVideoExportAdGate {
         let request: AdMobAdapterRequest
         let styleSettings: SubtitleStyleSettings
@@ -227,8 +253,7 @@ final class ContentViewModel: ObservableObject {
     private var activeCompanionFolderAccesses: [ResolvedCompanionFolderAccess] = []
     private var importAccessBridgeURLByFileKey: [String: URL] = [:]
     private var importPickerMode: ImportPickerMode = .files
-    private var pendingCompanionFolderImport: PendingCompanionFolderImport?
-    private var companionAccessPickerRequestID = UUID()
+    private var companionImportSession = CompanionImportSession()
     private var didRequestRemoveAdsEntitlementRestore = false
     private var didStartRemoveAdsTransactionUpdates = false
     private var didRequestLaunchInterstitial = false
@@ -979,7 +1004,7 @@ final class ContentViewModel: ObservableObject {
     }
 
     var companionAccessInitialDirectoryURL: URL? {
-        pendingCompanionFolderImport?.bridgeURL.deletingLastPathComponent().standardizedFileURL
+        companionImportSession.companionAccessInitialDirectoryURL
     }
 
     func presentFilePicker() {
@@ -1216,10 +1241,10 @@ final class ContentViewModel: ObservableObject {
     func handleImportResult(_ result: Result<[URL], Error>) {
         importPickerMode = .files
         isCompanionAccessPickerPresented = false
-        companionAccessPickerRequestID = UUID()
+        companionImportSession.invalidatePickerRequest()
         switch result {
         case .success(let urls):
-            pendingCompanionFolderImport = nil
+            companionImportSession.clear()
             isImportPickerPresented = false
             replaceActiveImportSecurityScopes(with: urls)
             persistGrantedCompanionFolders(for: urls)
@@ -1261,13 +1286,13 @@ final class ContentViewModel: ObservableObject {
     func handleCompanionFolderImportResult(_ result: Result<[URL], Error>) {
         isImportPickerPresented = false
         isCompanionAccessPickerPresented = false
-        companionAccessPickerRequestID = UUID()
-        guard let pendingImport = pendingCompanionFolderImport else { return }
+        companionImportSession.invalidatePickerRequest()
+        guard let pendingImport = companionImportSession.pendingImport else { return }
 
         switch result {
         case .success(let urls):
             guard let accessURL = urls.first else {
-                pendingCompanionFolderImport = nil
+                companionImportSession.clear()
                 statusMessage = AppUIStrings.matchingSubtitleFolderAccessCancelledMessage
                 logAutomation(
                     "companion_folder_access_cancelled",
@@ -1295,7 +1320,7 @@ final class ContentViewModel: ObservableObject {
             )
 
             guard let resolvedSubtitleURL else {
-                pendingCompanionFolderImport = nil
+                companionImportSession.clear()
                 statusMessage = AppUIStrings.matchingSubtitleNotFoundInFolderMessage(
                     pendingImport.subtitleURL.lastPathComponent
                 )
@@ -1311,7 +1336,7 @@ final class ContentViewModel: ObservableObject {
             }
 
             importAccessBridgeURLByFileKey[PairedFileResolver.normalizedFileKey(for: resolvedSubtitleURL)] = pendingImport.bridgeURL
-            pendingCompanionFolderImport = nil
+            companionImportSession.clear()
             logAutomation(
                 "companion_folder_access_granted",
                 fields: [
@@ -1328,7 +1353,7 @@ final class ContentViewModel: ObservableObject {
                 statusMessage = AppUIStrings.pairedFilesMessage(1)
             }
         case .failure(let error):
-            pendingCompanionFolderImport = nil
+            companionImportSession.clear()
             let nsError = error as NSError
             if nsError.domain == NSCocoaErrorDomain,
                nsError.code == CocoaError.userCancelled.rawValue {
@@ -1444,9 +1469,9 @@ final class ContentViewModel: ObservableObject {
         textDocuments.forEach { loadTextDocument(from: $0) }
 
         let pairCount = pairedNames.count
-        if let pendingCompanionFolderImport {
+        if let pendingImport = companionImportSession.pendingImport {
             statusMessage = AppUIStrings.matchingSubtitleFolderAccessMessage(
-                pendingCompanionFolderImport.subtitleURL.lastPathComponent
+                pendingImport.subtitleURL.lastPathComponent
             )
         } else if pairCount > 0 {
             statusMessage = AppUIStrings.pairedFilesMessage(pairCount)
@@ -7332,10 +7357,10 @@ final class ContentViewModel: ObservableObject {
             return false
         }
 
-        pendingCompanionFolderImport = PendingCompanionFolderImport(
+        companionImportSession.requestFolderAccess(for: PendingCompanionFolderImport(
             subtitleURL: url,
             bridgeURL: bridgeURL
-        )
+        ))
         statusMessage = AppUIStrings.matchingSubtitleFolderAccessMessage(url.lastPathComponent)
         logAutomation(
             "companion_folder_access_requested",
@@ -7352,15 +7377,15 @@ final class ContentViewModel: ObservableObject {
 
     func presentCompanionAccessPicker() {
         let requestID = UUID()
-        companionAccessPickerRequestID = requestID
+        companionImportSession.beginPickerRequest(requestID)
         importPickerMode = .companionFolder
         isImportPickerPresented = false
         isCompanionAccessPickerPresented = false
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { [weak self, requestID] in
             Task { @MainActor in
                 guard let self,
-                      self.companionAccessPickerRequestID == requestID,
-                      self.pendingCompanionFolderImport != nil,
+                      self.companionImportSession.pickerRequestID == requestID,
+                      self.companionImportSession.pendingImport != nil,
                       self.importPickerMode == .companionFolder else {
                     return
                 }
@@ -7394,8 +7419,7 @@ final class ContentViewModel: ObservableObject {
     }
 
     private func clearCompanionFolderImportState(resetImportPickerMode: Bool = false) {
-        pendingCompanionFolderImport = nil
-        companionAccessPickerRequestID = UUID()
+        companionImportSession.clear()
         isCompanionAccessPickerPresented = false
         if resetImportPickerMode {
             importPickerMode = .files
