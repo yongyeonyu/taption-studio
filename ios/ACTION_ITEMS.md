@@ -170,6 +170,10 @@
         - `loadVideo(from:)`와 `loadPhotoLibraryVideo(_:)`가 공통으로 갖고 있던 `selection reset + playback reset + session begin + player wiring + post-open kickoff` 순서를 `openLoadedMedia(...)` helper로 묶었다.
         - 목적은 file/photo-library media-open 경로에서 source-specific mapping만 남기고, 공통 lifecycle choreography를 한 owner로 모아 다음 단계에서 media source descriptor나 import/open boundary cleanup을 더 좁게 다룰 수 있게 만드는 것이다.
         - focused proof는 simulator `build-for-testing`과 generic iOS build까지로 제한한다.
+      - 2026-06-05 loaded-media descriptor slice completed:
+        - file/photo-library media-open 차이를 `LoadedMediaOpenContext` descriptor로 묶어, 각 entry point는 source-specific mapping만 만들고 실제 open choreography는 `openLoadedMedia(using:)` 한 경로를 타게 정리했다.
+        - 목적은 다음 단계에서 media source descriptor와 import/open source boundary를 더 작은 helper나 namespace candidate로 분리하기 쉽게 만들고, file/photo-library별 behavior drift를 줄이는 것이다.
+        - focused proof는 simulator `build-for-testing`과 generic iOS build까지로 제한한다.
     - `VideoTimelinePanels.swift`
       - 이유: playhead, boundary, trackpad, chrome policy가 같은 file에 겹쳐 release-risk bug의 재현 범위가 넓다.
       - 범위: playhead/boundary/trackpad tuning owner 경계 문서화와 split candidate 기록부터 시작

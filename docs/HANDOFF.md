@@ -99,6 +99,7 @@ Before finishing a meaningful session:
   - `ContentViewModel` file/photo-library media-open paths now also share `prepareLoadedMediaPlayerIfNeeded(...)`, so `testing bypass + preload 후 player/log` entry choreography is no longer duplicated across the two entry paths
   - `ContentViewModel` file/photo-library media-open paths now also share `finalizeLoadedMediaOpen(...)`, so `status message + metadata load + waveform/speech-region start` post-open choreography is no longer duplicated across the two entry paths
   - `ContentViewModel` file/photo-library media-open paths now also share `openLoadedMedia(...)`, so `selection reset + playback reset + session begin + player wiring + post-open kickoff` entry choreography is no longer duplicated across the two entry paths
+  - file/photo-library media-open 차이는 now `LoadedMediaOpenContext` descriptor로 먼저 모이고, actual open choreography는 `openLoadedMedia(using:)` 한 경로를 탄다
   - `TimelineTrackpadControlColumnPolicy` in `ios/Taption/UI/Editor/VideoTimelinePanels.swift`
   - `TimelineTrackpadVoiceSurfacePolicy` in `ios/Taption/UI/Editor/VideoTimelinePanels.swift`
   - `TimelineTrackpadVoiceSurfaceState.resolve(...)` in `ios/Taption/UI/Editor/VideoTimelinePanels.swift`
