@@ -103,7 +103,7 @@ Before finishing a meaningful session:
 - focused proof for the current voice-input menu-context slice is:
   - `xcodebuild -project ios/taption.xcodeproj -scheme Taption -destination 'platform=iOS Simulator,name=iPad Air 11-inch (M4)' build-for-testing`
   - `xcodebuild test-without-building -project ios/taption.xcodeproj -scheme Taption -destination 'platform=iOS Simulator,name=iPad Air 11-inch (M4)' -only-testing:TaptionTests/VoiceInputMenuStateTests`
-  - latest result after the current forced-panel-guard follow-up: `13 tests in 1 suite passed`
+  - latest result after the current presentation-state follow-up: `14 tests in 1 suite passed`
 - the speech-region memoizer now keeps recently reused entries hot instead of using pure FIFO eviction, so repeated reopen flows are less likely to throw away the active media's VAD cache first
 - older notes below this date should be treated as historical context, not current release truth
 

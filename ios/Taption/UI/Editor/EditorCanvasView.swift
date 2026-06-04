@@ -315,11 +315,28 @@ struct EditorCanvasView: View {
         )
     }
 
-    private var selectedVoiceInputPlaceholderID: UUID? {
-        VoiceInputMenuContextResolver.selectedPendingPlaceholderID(
+    private var voiceInputPresentationState: VoiceInputPresentationState {
+        VoiceInputMenuContextResolver.resolvePresentationState(
             selectedSubtitleID: selectedSubtitleID,
-            subtitles: timelineSubtitles
+            activeSubtitleID: activeSubtitleID,
+            subtitles: timelineSubtitles,
+            isVoiceInputPanelPresented: isVoiceInputPanelPresented,
+            startFrame: voiceInputBoundaryStartFrame,
+            forceVoiceInputPanel: forceVoiceInputPanel,
+            didRequestForcedVoiceInputPanel: didRequestForcedVoiceInputPanel,
+            forceVoiceInputSpeechPanel: forceVoiceInputSpeechPanel,
+            didRequestForcedVoiceInputSpeechPanel: didRequestForcedVoiceInputSpeechPanel,
+            hasActiveSpeechSession: voiceInputSpeechSessionState != nil,
+            forceVoiceInputLiveVADPanel: forceVoiceInputLiveVADPanel,
+            didRequestForcedVoiceInputLiveVADPanel: didRequestForcedVoiceInputLiveVADPanel,
+            hasActiveLiveVADSession: voiceInputLiveVADSessionState != nil,
+            isVideoLoaded: isVideoLoaded,
+            totalFrames: videoState.totalFrames
         )
+    }
+
+    private var selectedVoiceInputPlaceholderID: UUID? {
+        voiceInputPresentationState.selectedPendingPlaceholderID
     }
 
     private var voiceInputRangeOverlapsExistingSubtitle: Bool {
@@ -345,18 +362,11 @@ struct EditorCanvasView: View {
     }
 
     private var isVoiceInputBoundaryPanelVisible: Bool {
-        VoiceInputMenuContextResolver.isBoundaryPanelVisible(
-            isVoiceInputPanelPresented: isVoiceInputPanelPresented,
-            startFrame: voiceInputBoundaryStartFrame
-        )
+        voiceInputPresentationState.isBoundaryPanelVisible
     }
 
     private var directVoiceInputTargetSegmentID: UUID? {
-        VoiceInputMenuContextResolver.directTargetSegmentID(
-            selectedSubtitleID: selectedSubtitleID,
-            activeSubtitleID: activeSubtitleID,
-            subtitles: timelineSubtitles
-        )
+        voiceInputPresentationState.directTargetSegmentID
     }
 
     private var currentKeyboardFocusContext: EditorKeyboardFocusContext {
@@ -2000,10 +2010,7 @@ struct EditorCanvasView: View {
     }
 
     private func requestForcedVoiceInputPanelIfNeeded() {
-        guard VoiceInputMenuContextResolver.shouldPresentForcedBoundaryPanel(
-            forceVoiceInputPanel: forceVoiceInputPanel,
-            didRequestForcedVoiceInputPanel: didRequestForcedVoiceInputPanel
-        ) else {
+        guard voiceInputPresentationState.shouldPresentForcedBoundaryPanel else {
             return
         }
         didRequestForcedVoiceInputPanel = true
@@ -2013,12 +2020,7 @@ struct EditorCanvasView: View {
     }
 
     private func requestForcedVoiceInputSpeechPanelIfNeeded() {
-        guard let targetSegmentID = VoiceInputMenuContextResolver.forcedSpeechTargetID(
-            forceVoiceInputSpeechPanel: forceVoiceInputSpeechPanel,
-            didRequestForcedVoiceInputSpeechPanel: didRequestForcedVoiceInputSpeechPanel,
-            hasActiveSpeechSession: voiceInputSpeechSessionState != nil,
-            selectedPendingPlaceholderID: selectedVoiceInputPlaceholderID
-        ) else {
+        guard let targetSegmentID = voiceInputPresentationState.forcedSpeechTargetID else {
             return
         }
         didRequestForcedVoiceInputSpeechPanel = true
@@ -2028,13 +2030,7 @@ struct EditorCanvasView: View {
     }
 
     private func requestForcedVoiceInputLiveVADPanelIfNeeded() {
-        guard VoiceInputMenuContextResolver.shouldPresentForcedLiveVADPanel(
-            forceVoiceInputLiveVADPanel: forceVoiceInputLiveVADPanel,
-            didRequestForcedVoiceInputLiveVADPanel: didRequestForcedVoiceInputLiveVADPanel,
-            hasActiveLiveVADSession: voiceInputLiveVADSessionState != nil,
-            isVideoLoaded: isVideoLoaded,
-            totalFrames: videoState.totalFrames
-        ) else {
+        guard voiceInputPresentationState.shouldPresentForcedLiveVADPanel else {
             return
         }
         didRequestForcedVoiceInputLiveVADPanel = true

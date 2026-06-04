@@ -300,4 +300,47 @@ struct VoiceInputMenuStateTests {
             totalFrames: 0
         ))
     }
+
+    @Test func contextResolverPresentationStateAssemblesCurrentVoiceInputRoutingTruth() {
+        let selectedID = UUID()
+        let activeID = UUID()
+        let subtitles = [
+            SubtitleSegment(id: UUID(), index: 1, start: 0, end: 1, text: "", isGap: true),
+            SubtitleSegment(id: activeID, index: 2, start: 1, end: 2, text: "Active"),
+            SubtitleSegment(
+                id: selectedID,
+                index: 3,
+                start: 2,
+                end: 3,
+                text: AppUIStrings.voiceInputPendingText,
+                isGap: false,
+                source: VoiceInputPlaceholderPolicy.placeholderSource
+            )
+        ]
+
+        let state = VoiceInputMenuContextResolver.resolvePresentationState(
+            selectedSubtitleID: selectedID,
+            activeSubtitleID: activeID,
+            subtitles: subtitles,
+            isVoiceInputPanelPresented: false,
+            startFrame: 24,
+            forceVoiceInputPanel: true,
+            didRequestForcedVoiceInputPanel: false,
+            forceVoiceInputSpeechPanel: true,
+            didRequestForcedVoiceInputSpeechPanel: false,
+            hasActiveSpeechSession: false,
+            forceVoiceInputLiveVADPanel: true,
+            didRequestForcedVoiceInputLiveVADPanel: false,
+            hasActiveLiveVADSession: false,
+            isVideoLoaded: true,
+            totalFrames: 120
+        )
+
+        #expect(state.selectedPendingPlaceholderID == selectedID)
+        #expect(state.isBoundaryPanelVisible)
+        #expect(state.directTargetSegmentID == selectedID)
+        #expect(state.shouldPresentForcedBoundaryPanel)
+        #expect(state.forcedSpeechTargetID == selectedID)
+        #expect(state.shouldPresentForcedLiveVADPanel)
+    }
 }

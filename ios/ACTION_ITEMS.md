@@ -106,6 +106,10 @@
         - forced boundary panel과 forced live-VAD panel의 request guard를 `VoiceInputMenuContextResolver`로 옮겨 `EditorCanvasView` 본문에서 force-request branching을 더 줄였다.
         - 목적은 voice-input force-entry 규칙을 `boundary`, `speech`, `live-VAD` 세 경로 모두 같은 owner에 모아 다음 voice-input cleanup에서 진입 조건을 한 곳에서 유지하게 만드는 것이다.
         - focused proof는 `VoiceInputMenuStateTests` 13개와 simulator `build-for-testing`까지로 제한한다.
+      - 2026-06-05 voice-input presentation state slice completed:
+        - 선택 placeholder, boundary visibility, direct target, forced boundary/speech/live-VAD panel truth를 `VoiceInputPresentationState`로 묶어 `EditorCanvasView`가 assembled voice-input presentation state를 소비하게 정리했다.
+        - 목적은 voice-input 표시/강제진입 규칙을 단일 assembled state owner로 모아 다음 voice-input cleanup에서 computed property와 force-request branch를 더 줄이는 것이다.
+        - focused proof는 `VoiceInputMenuStateTests` 14개와 simulator `build-for-testing`까지로 제한한다.
     - `ContentViewModel.swift`
       - 이유: import / save-export / waveform / ad gate / session state가 한 파일에 과도하게 응집되어 false-confidence regression 위험이 크다.
       - 범위: 바로 대규모 분해는 하지 않고 `import session`, `export/ad gate`, `waveform/VAD lifecycle`의 논리 경계를 문서와 helper type 수준으로 먼저 분리

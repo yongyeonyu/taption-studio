@@ -186,6 +186,15 @@ struct VoiceInputMenuState: Equatable, Sendable {
     }
 }
 
+struct VoiceInputPresentationState: Equatable, Sendable {
+    let selectedPendingPlaceholderID: UUID?
+    let isBoundaryPanelVisible: Bool
+    let directTargetSegmentID: UUID?
+    let shouldPresentForcedBoundaryPanel: Bool
+    let forcedSpeechTargetID: UUID?
+    let shouldPresentForcedLiveVADPanel: Bool
+}
+
 struct VoiceInputMenuContextResolver {
     static func selectedPendingPlaceholderID(
         selectedSubtitleID: UUID?,
@@ -309,5 +318,57 @@ struct VoiceInputMenuContextResolver {
             && !hasActiveLiveVADSession
             && isVideoLoaded
             && totalFrames > 0
+    }
+
+    static func resolvePresentationState(
+        selectedSubtitleID: UUID?,
+        activeSubtitleID: UUID?,
+        subtitles: [SubtitleSegment],
+        isVoiceInputPanelPresented: Bool,
+        startFrame: Int?,
+        forceVoiceInputPanel: Bool,
+        didRequestForcedVoiceInputPanel: Bool,
+        forceVoiceInputSpeechPanel: Bool,
+        didRequestForcedVoiceInputSpeechPanel: Bool,
+        hasActiveSpeechSession: Bool,
+        forceVoiceInputLiveVADPanel: Bool,
+        didRequestForcedVoiceInputLiveVADPanel: Bool,
+        hasActiveLiveVADSession: Bool,
+        isVideoLoaded: Bool,
+        totalFrames: Int
+    ) -> VoiceInputPresentationState {
+        let selectedPendingPlaceholderID = selectedPendingPlaceholderID(
+            selectedSubtitleID: selectedSubtitleID,
+            subtitles: subtitles
+        )
+        return VoiceInputPresentationState(
+            selectedPendingPlaceholderID: selectedPendingPlaceholderID,
+            isBoundaryPanelVisible: isBoundaryPanelVisible(
+                isVoiceInputPanelPresented: isVoiceInputPanelPresented,
+                startFrame: startFrame
+            ),
+            directTargetSegmentID: directTargetSegmentID(
+                selectedSubtitleID: selectedSubtitleID,
+                activeSubtitleID: activeSubtitleID,
+                subtitles: subtitles
+            ),
+            shouldPresentForcedBoundaryPanel: shouldPresentForcedBoundaryPanel(
+                forceVoiceInputPanel: forceVoiceInputPanel,
+                didRequestForcedVoiceInputPanel: didRequestForcedVoiceInputPanel
+            ),
+            forcedSpeechTargetID: forcedSpeechTargetID(
+                forceVoiceInputSpeechPanel: forceVoiceInputSpeechPanel,
+                didRequestForcedVoiceInputSpeechPanel: didRequestForcedVoiceInputSpeechPanel,
+                hasActiveSpeechSession: hasActiveSpeechSession,
+                selectedPendingPlaceholderID: selectedPendingPlaceholderID
+            ),
+            shouldPresentForcedLiveVADPanel: shouldPresentForcedLiveVADPanel(
+                forceVoiceInputLiveVADPanel: forceVoiceInputLiveVADPanel,
+                didRequestForcedVoiceInputLiveVADPanel: didRequestForcedVoiceInputLiveVADPanel,
+                hasActiveLiveVADSession: hasActiveLiveVADSession,
+                isVideoLoaded: isVideoLoaded,
+                totalFrames: totalFrames
+            )
+        )
     }
 }
