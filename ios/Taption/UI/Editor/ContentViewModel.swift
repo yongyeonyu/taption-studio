@@ -1492,20 +1492,9 @@ final class ContentViewModel: ObservableObject {
 
     func handleImportedFiles(_ urls: [URL]) {
         let importBatch = importedFileBatch(from: urls)
-        if !importBatch.projectURLs.isEmpty {
-            importBatch.projectURLs.forEach { loadAISSProject(from: $0) }
-        }
+        applyImportedProjects(importBatch.projectURLs)
 
-        guard !importBatch.videos.isEmpty || !importBatch.srts.isEmpty || !importBatch.textDocuments.isEmpty else {
-            guard importBatch.projectURLs.isEmpty else { return }
-            statusMessage = AppUIStrings.unsupportedFilesMessage
-            logAutomation(
-                "file_open_ignored",
-                fields: [
-                    "status": .string("unsupported"),
-                    "selected_count": .int(urls.count)
-                ]
-            )
+        guard !shouldIgnoreImportedFileBatch(importBatch, selectedCount: urls.count) else {
             return
         }
 
@@ -1525,6 +1514,35 @@ final class ContentViewModel: ObservableObject {
                 "pair_count": .int(batchSummary.pairCount)
             ]
         )
+    }
+
+    private func applyImportedProjects(_ projectURLs: [URL]) {
+        guard !projectURLs.isEmpty else { return }
+        projectURLs.forEach { loadAISSProject(from: $0) }
+    }
+
+    private func shouldIgnoreImportedFileBatch(
+        _ importBatch: ImportedFileBatch,
+        selectedCount: Int
+    ) -> Bool {
+        guard importBatch.videos.isEmpty,
+              importBatch.srts.isEmpty,
+              importBatch.textDocuments.isEmpty else {
+            return false
+        }
+        guard importBatch.projectURLs.isEmpty else {
+            return true
+        }
+
+        statusMessage = AppUIStrings.unsupportedFilesMessage
+        logAutomation(
+            "file_open_ignored",
+            fields: [
+                "status": .string("unsupported"),
+                "selected_count": .int(selectedCount)
+            ]
+        )
+        return true
     }
 
     private struct ImportedVideoSubtitlePair {
