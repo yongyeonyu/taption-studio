@@ -70,6 +70,24 @@ struct EditorWidgetLayoutTests {
         )
     }
 
+    @Test func phonePortraitLayoutExposesSharedFrameContract() throws {
+        let size = CGSize(width: 393, height: 852)
+        let layout = try #require(EditorWidgetLayoutBuilder.phonePortraitLayout(for: size))
+
+        #expect(layout.videoHeight == max(210, size.height * 0.28))
+        #expect(layout.waveformHeight == min(max(96, size.height * 0.12), 120))
+        #expect(layout.segmentsY == layout.videoHeight + layout.waveformHeight + EditorWaveformLayoutMetrics.subtitleSegmentsTopSpacing)
+        #expect(layout.editorY == layout.segmentsY + layout.segmentsHeight)
+        #expect(layout.editorHeight > 0)
+        #expect(layout.specs.map(\.kind) == [
+            .videoPlayer,
+            .waveform,
+            .subtitleSegments,
+            .subtitleEditor,
+            .bottomMenu
+        ])
+    }
+
     @Test func keyboardFocusedLayoutKeepsEditingWidgetsAboveKeyboardBar() {
         let size = CGSize(width: 1200, height: 800)
         let specs = EditorWidgetLayoutBuilder.specs(for: size, keyboardFocused: true)

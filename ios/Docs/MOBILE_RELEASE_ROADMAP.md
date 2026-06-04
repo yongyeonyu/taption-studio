@@ -72,6 +72,25 @@
 - current planning split:
   - Dex는 `widget spec / frame assembly / release-safe rollout order`를 고정한다.
   - Jammini는 `architecture seam / regression risk / IA draft`를 support-only로 정리한다.
+- provisional owner map:
+  - shared widget/frame contract:
+    - `Taption/UI/Editor/EditorCanvasView.swift`
+    - `Taption/UX/Editor/EditorWidgetLayout.swift`
+    - `Taption/UI/Editor/TimelineViewportCanvas.swift`
+    - `Taption/UI/Editor/VideoTimelinePanels.swift`
+  - surface assembly:
+    - `Taption/ContentView.swift`
+    - `Taption/UI/Editor/SharedEditorViews.swift`
+    - `Taption/UI/Editor/Pad/PadBottomMenuBarView.swift`
+    - `Taption/UI/Editor/Phone/PhoneBottomMenuBarView.swift`
+  - device/orientation gate:
+    - `Taption/Core/Utilities/TaptionOrientationPolicy.swift`
+    - `Taption/Core/Utilities/DeviceResourceManager.swift`
+- provisional rollout order:
+  1. define shared portrait widget spec without changing release-landscape behavior
+  2. assemble iPad portrait as the first consuming surface
+  3. reuse the same widget spec for iPhone portrait with tighter safe-area and keyboard rules
+  4. prove focused regressions on import, playback, timeline drag, subtitle edit, bottom-menu reachability, and keyboard flow
 
 ## 2. 핵심 사용자 흐름
 1. Home에서 `Open File`을 누른다.

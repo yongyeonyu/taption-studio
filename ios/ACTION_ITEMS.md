@@ -443,10 +443,41 @@
       - keyboard accessory / edit bar
     - iPad portrait는 첫 적용 surface, iPhone portrait는 같은 widget spec을 더 좁은 frame rule로 재배치하는 방식으로 간다.
     - landscape 전용 branch를 늘리지 않고 `same core, different frame assembly`를 원칙으로 둔다.
+  - 2026-06-05 provisional owner map:
+    - shared widget spec owners:
+      - `Taption/UI/Editor/EditorCanvasView.swift`
+      - `Taption/UX/Editor/EditorWidgetLayout.swift`
+      - `Taption/UI/Editor/TimelineViewportCanvas.swift`
+      - `Taption/UI/Editor/VideoTimelinePanels.swift`
+    - surface assembly owners:
+      - `Taption/ContentView.swift`
+      - `Taption/UI/Editor/SharedEditorViews.swift`
+      - `Taption/UI/Editor/Pad/PadBottomMenuBarView.swift`
+      - `Taption/UI/Editor/Phone/PhoneBottomMenuBarView.swift`
+    - device/orientation gate owners:
+      - `Taption/Core/Utilities/TaptionOrientationPolicy.swift`
+      - `Taption/Core/Utilities/DeviceResourceManager.swift`
+  - 2026-06-05 provisional rollout order:
+    1. `shared portrait widget spec`
+       - editor / player / waveform / subtitle-track / bottom-menu minimum frame contracts만 먼저 정의
+    2. `iPad portrait assembly`
+       - current iPad landscape core를 유지한 채 portrait frame map만 first assembly로 붙인다
+    3. `iPhone portrait reuse`
+       - 같은 widget spec을 더 좁은 safe-area / keyboard / bottom-bar rule로 재배치한다
+    4. `regression proof`
+       - import / playback / timeline drag / subtitle edit / bottom menu reachability / keyboard path를 focused regression owner로 잡는다
+  - 2026-06-05 provisional risk split:
+    - high risk:
+      - `EditorCanvasView`와 `EditorWidgetLayout` 사이 frame ownership drift
+      - `PadBottomMenuBarView` / `PhoneBottomMenuBarView`의 bottom-safe-area 재중복
+      - `TimelineViewportCanvas` gesture hit region이 portrait height에서 축소되는 문제
+    - hold-for-review:
+      - final portrait IA merge 여부는 Jammini `유진` 회신 후 확정
   - Dex/Jammini 현재 분담:
     - Dex:
       - current landscape owner를 깨지 않는 공용 widget spec 초안 작성
       - post-release first batch 우선순위 고정
+      - provisional owner map / rollout order / regression proof order를 source-of-truth에 먼저 반영
     - Jammini:
       - 한결: shared portrait architecture seam
       - 서린: portrait regression risk / test focus

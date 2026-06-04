@@ -172,6 +172,59 @@ struct EditorPadLandscapeLayout: Equatable {
     }
 }
 
+struct EditorPhonePortraitLayout: Equatable {
+    let canvasSize: CGSize
+    let bottomHeight: CGFloat
+    let videoHeight: CGFloat
+    let waveformHeight: CGFloat
+    let segmentsHeight: CGFloat
+
+    var segmentsY: CGFloat {
+        videoHeight + waveformHeight + EditorWaveformLayoutMetrics.subtitleSegmentsTopSpacing
+    }
+
+    var editorY: CGFloat {
+        segmentsY + segmentsHeight
+    }
+
+    var editorHeight: CGFloat {
+        max(
+            1,
+            canvasSize.height - bottomHeight - EditorBottomMenuLayoutMetrics.verticalLift - editorY
+        )
+    }
+
+    var specs: [EditorWidgetSpec] {
+        [
+            EditorWidgetSpec(
+                kind: .videoPlayer,
+                frame: CGRect(x: 0, y: 0, width: canvasSize.width, height: videoHeight)
+            ),
+            EditorWidgetSpec(
+                kind: .waveform,
+                frame: CGRect(x: 0, y: videoHeight, width: canvasSize.width, height: waveformHeight)
+            ),
+            EditorWidgetSpec(
+                kind: .subtitleSegments,
+                frame: CGRect(x: 0, y: segmentsY, width: canvasSize.width, height: segmentsHeight)
+            ),
+            EditorWidgetSpec(
+                kind: .subtitleEditor,
+                frame: CGRect(x: 0, y: editorY, width: canvasSize.width, height: editorHeight)
+            ),
+            EditorWidgetSpec(
+                kind: .bottomMenu,
+                frame: CGRect(
+                    x: 0,
+                    y: canvasSize.height - bottomHeight - EditorBottomMenuLayoutMetrics.verticalLift,
+                    width: canvasSize.width,
+                    height: bottomHeight
+                )
+            )
+        ]
+    }
+}
+
 enum EditorWidgetLayoutMode: Equatable {
     case padLandscape
     case phonePortrait
@@ -279,6 +332,17 @@ enum EditorWidgetLayoutBuilder {
         )
     }
 
+    static func phonePortraitLayout(
+        for size: CGSize,
+        topReservedHeight: CGFloat = 0
+    ) -> EditorPhonePortraitLayout? {
+        let canvas = availableSize(for: size, topReservedHeight: topReservedHeight)
+        guard mode(for: canvas, keyboardFocus: .none) == .phonePortrait else {
+            return nil
+        }
+        return makePhonePortraitLayout(for: canvas)
+    }
+
     private static func padLandscapeSpecs(for size: CGSize, hasTopBanner: Bool) -> [EditorWidgetSpec] {
         makePadLandscapeLayout(for: size, hasTopBanner: hasTopBanner, layoutPreference: nil).specs
     }
@@ -343,41 +407,21 @@ enum EditorWidgetLayoutBuilder {
     }
 
     private static func phonePortraitSpecs(for size: CGSize) -> [EditorWidgetSpec] {
+        makePhonePortraitLayout(for: size).specs
+    }
+
+    private static func makePhonePortraitLayout(for size: CGSize) -> EditorPhonePortraitLayout {
         let bottomHeight = EditorBottomMenuLayoutMetrics.minimumPhoneHeight
         let videoHeight = max(210, size.height * 0.28)
         let waveformHeight = min(max(96, size.height * 0.12), 120)
         let segmentsHeight = min(max(150, size.height * 0.22), 230)
-        let segmentsY = videoHeight + waveformHeight + EditorWaveformLayoutMetrics.subtitleSegmentsTopSpacing
-        let editorY = segmentsY + segmentsHeight
-        let editorHeight = max(1, size.height - bottomHeight - EditorBottomMenuLayoutMetrics.verticalLift - editorY)
-
-        return [
-            EditorWidgetSpec(
-                kind: .videoPlayer,
-                frame: CGRect(x: 0, y: 0, width: size.width, height: videoHeight)
-            ),
-            EditorWidgetSpec(
-                kind: .waveform,
-                frame: CGRect(x: 0, y: videoHeight, width: size.width, height: waveformHeight)
-            ),
-            EditorWidgetSpec(
-                kind: .subtitleSegments,
-                frame: CGRect(x: 0, y: segmentsY, width: size.width, height: segmentsHeight)
-            ),
-            EditorWidgetSpec(
-                kind: .subtitleEditor,
-                frame: CGRect(x: 0, y: editorY, width: size.width, height: editorHeight)
-            ),
-            EditorWidgetSpec(
-                kind: .bottomMenu,
-                frame: CGRect(
-                    x: 0,
-                    y: size.height - bottomHeight - EditorBottomMenuLayoutMetrics.verticalLift,
-                    width: size.width,
-                    height: bottomHeight
-                )
-            )
-        ]
+        return EditorPhonePortraitLayout(
+            canvasSize: size,
+            bottomHeight: bottomHeight,
+            videoHeight: videoHeight,
+            waveformHeight: waveformHeight,
+            segmentsHeight: segmentsHeight
+        )
     }
 
     private static func keyboardFocusedSpecs(for size: CGSize) -> [EditorWidgetSpec] {
