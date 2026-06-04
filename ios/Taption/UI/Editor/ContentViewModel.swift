@@ -8234,18 +8234,13 @@ final class ContentViewModel: ObservableObject {
         cacheKey: String? = nil,
         requestID: UUID
     ) {
-        deferredWaveformStartTask?.cancel()
-        let delay = VideoPreviewPerformancePolicy.deferredWaveformLoadDelayNanoseconds
-        if delay == 0 {
-            startWaveformLoad(from: asset, sourceID: sourceID, cacheKey: cacheKey, requestID: requestID)
-            return
-        }
-        deferredWaveformStartTask = Task { [weak self] in
-            try? await Task.sleep(nanoseconds: delay)
-            await MainActor.run {
-                guard let self, self.waveformRequestID == requestID else { return }
-                self.startWaveformLoad(from: asset, sourceID: sourceID, cacheKey: cacheKey, requestID: requestID)
-            }
+        scheduleDeferredWaveformStart(requestID: requestID) { [weak self] in
+            self?.startWaveformLoad(
+                from: asset,
+                sourceID: sourceID,
+                cacheKey: cacheKey,
+                requestID: requestID
+            )
         }
     }
 
@@ -8266,17 +8261,26 @@ final class ContentViewModel: ObservableObject {
     }
 
     private func scheduleWaveformLoad(from url: URL, requestID: UUID) {
+        scheduleDeferredWaveformStart(requestID: requestID) { [weak self] in
+            self?.startWaveformLoad(from: url, requestID: requestID)
+        }
+    }
+
+    private func scheduleDeferredWaveformStart(
+        requestID: UUID,
+        operation: @escaping @MainActor () -> Void
+    ) {
         deferredWaveformStartTask?.cancel()
         let delay = VideoPreviewPerformancePolicy.deferredWaveformLoadDelayNanoseconds
         if delay == 0 {
-            startWaveformLoad(from: url, requestID: requestID)
+            operation()
             return
         }
         deferredWaveformStartTask = Task { [weak self] in
             try? await Task.sleep(nanoseconds: delay)
             await MainActor.run {
                 guard let self, self.waveformRequestID == requestID else { return }
-                self.startWaveformLoad(from: url, requestID: requestID)
+                operation()
             }
         }
     }

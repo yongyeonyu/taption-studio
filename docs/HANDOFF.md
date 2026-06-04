@@ -92,6 +92,7 @@ Before finishing a meaningful session:
   - `VoiceInputMenuContextResolver.resolveContext(...)` now reuses `resolveState(...)` and `resolvePresentationState(...)` instead of rebuilding the same menu/presentation truth a second time
   - `VoiceInputEntryAction` plus `boundaryButtonAction(...)` / `primaryToolbarButtonAction(...)` now hold the direct voice-entry button branching outside `EditorCanvasView`
   - `ContentViewModel` speech-region asset/url loaders now share the same task-handling and deferred-start helper path instead of duplicating `replace task -> await -> apply` wiring
+  - `ContentViewModel` waveform asset/url loaders now also share `scheduleDeferredWaveformStart(...)`, so waveform and speech-region deferred-start scheduling follow the same request-guard pattern
   - `TimelineTrackpadControlColumnPolicy` in `ios/Taption/UI/Editor/VideoTimelinePanels.swift`
   - `TimelineTrackpadVoiceSurfacePolicy` in `ios/Taption/UI/Editor/VideoTimelinePanels.swift`
   - `TimelineTrackpadVoiceSurfaceState.resolve(...)` in `ios/Taption/UI/Editor/VideoTimelinePanels.swift`
