@@ -189,6 +189,11 @@ conversation is uncertain. If Antigravity cannot create a new project
 conversation from the CLI, open the Taption project conversation in Antigravity
 and pass its id with `--conversation-id`.
 
+For the renamed Taption repo, the helpers now try `workspaceUris` first and
+then fall back to the repo's Git remote identity. This lets Dex reattach to the
+existing Taption/iPad conversation even when Antigravity metadata still points
+at the historical `ipad Subtitle Editor` local path.
+
 ## Bootstrap Prompt
 
 ```text

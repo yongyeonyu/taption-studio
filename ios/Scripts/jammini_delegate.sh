@@ -34,6 +34,43 @@ dry_run=0
 new_conversation=0
 files=()
 
+normalize_repo_locator() {
+  local value="$1"
+  value="${value#"${value%%[![:space:]]*}"}"
+  value="${value%"${value##*[![:space:]]}"}"
+  value="${value#https://}"
+  value="${value#http://}"
+  value="${value#ssh://}"
+  value="${value#git@}"
+  value="${value/:/\//}"
+  value="${value%.git}"
+  value="${value%/}"
+  printf '%s\n' "$value" | tr '[:upper:]' '[:lower:]'
+}
+
+repo_locator_tail() {
+  local value="$1"
+  local parts=()
+  local old_ifs="$IFS"
+  IFS='/'
+  read -r -a parts <<<"$value"
+  IFS="$old_ifs"
+  if (( ${#parts[@]} >= 2 )); then
+    printf '%s/%s\n' "${parts[${#parts[@]}-2]}" "${parts[${#parts[@]}-1]}"
+  fi
+}
+
+emit_repo_locator_variants() {
+  local normalized tail
+  normalized="$(normalize_repo_locator "$1")"
+  [[ -n "$normalized" ]] || return 0
+  printf '%s\n' "$normalized"
+  tail="$(repo_locator_tail "$normalized")"
+  if [[ -n "$tail" && "$tail" != "$normalized" ]]; then
+    printf '%s\n' "$tail"
+  fi
+}
+
 project_uri_candidates() {
   local git_root
   git_root="$(git -C "$repo_root" rev-parse --show-toplevel 2>/dev/null || printf '%s' "$repo_root")"
@@ -42,11 +79,45 @@ project_uri_candidates() {
   printf 'file://%s\n' "${repo_root// /%20}"
 }
 
+project_repo_locator_candidates() {
+  local remote_name remote_url
+  for remote_name in origin upstream; do
+    remote_url="$(git -C "$repo_root" config --get "remote.${remote_name}.url" 2>/dev/null || true)"
+    [[ -n "$remote_url" ]] || continue
+    emit_repo_locator_variants "$remote_url"
+  done | awk 'NF && !seen[$0]++'
+}
+
 recent_conversation_ids() {
   find "$conversation_dir" -maxdepth 1 -name '*.pb' -print0 2>/dev/null \
     | xargs -0 stat -f '%m %N' 2>/dev/null \
     | sort -rn \
     | sed -E 's#^[0-9]+ .*/([0-9a-fA-F-]{36})\.pb$#\1#'
+}
+
+metadata_repo_locator_candidates() {
+  local metadata="$1"
+  local field raw
+  for field in gitOriginUrl gitUpstreamUrl computedName reportedName modelName; do
+    raw="$(printf '%s\n' "$metadata" | sed -nE "s/.*\"${field}\"[[:space:]]*:[[:space:]]*\"([^\"]*)\".*/\\1/p" | head -n 1)"
+    [[ -n "$raw" ]] || continue
+    emit_repo_locator_variants "$raw"
+  done | awk 'NF && !seen[$0]++'
+}
+
+metadata_matches_project_repo() {
+  local metadata="$1"
+  local project_repo meta_repo
+  while IFS= read -r project_repo; do
+    [[ -n "$project_repo" ]] || continue
+    while IFS= read -r meta_repo; do
+      [[ -n "$meta_repo" ]] || continue
+      if [[ "$project_repo" == "$meta_repo" ]]; then
+        return 0
+      fi
+    done < <(metadata_repo_locator_candidates "$metadata")
+  done < <(project_repo_locator_candidates)
+  return 1
 }
 
 project_conversation_id() {
@@ -61,6 +132,10 @@ project_conversation_id() {
         return 0
       fi
     done < <(project_uri_candidates)
+    if metadata_matches_project_repo "$metadata"; then
+      printf '%s\n' "$id"
+      return 0
+    fi
   done < <(recent_conversation_ids)
   return 1
 }

@@ -69,6 +69,20 @@ Before finishing a meaningful session:
 
 ## Latest repository note
 
+2026-06-04:
+
+- the Taption rename follow-through now includes the repo-local Jammini helpers:
+  `ios/Scripts/jammini_delegate.sh` and `ios/Scripts/jammini_watchdog.sh` still
+  prefer direct `workspaceUris`, but they now also fall back to the current
+  repo's Git remote identity so Dex can auto-rediscover the existing Taption
+  conversation even when Antigravity metadata still points at the historical
+  `ipad Subtitle Editor` path
+- focused proof for that helper batch is `bash -n` on both scripts, successful
+  `Scripts/jammini_watchdog.sh --status` auto-discovery of conversation
+  `f3ca16c8-34fc-4cc0-8715-d99b9e7a4f29`, and a no-`--conversation-id`
+  `Scripts/jammini_delegate.sh` transport check that sent to the same
+  conversation
+
 2026-05-28:
 
 - the repo-root AI router still applies: this is an iOS/Swift subtitle editor
