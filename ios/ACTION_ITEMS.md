@@ -146,6 +146,10 @@
         - 일반 waveform asset/url 경로의 deferred-start scheduling도 `scheduleDeferredWaveformStart(...)` helper로 묶어 `replace request -> sleep -> requestID guard -> start` wiring을 한 owner로 정리했다.
         - 목적은 `ContentViewModel` 안의 waveform/VAD lifecycle을 같은 형태로 맞춰 다음 단계에서 cancellation/reset 경계만 더 좁게 다룰 수 있게 만드는 것이다.
         - focused proof는 simulator `build-for-testing`과 generic iOS build까지로 제한한다.
+      - 2026-06-05 media load session helper slice completed:
+        - `loadVideo(from:)`와 `loadPhotoLibraryVideo(_:)`가 중복으로 갖고 있던 metadata/waveform/speech-region 초기화 상태를 `beginMediaLoadSession()` helper로 묶었다.
+        - 목적은 file/photo-library media open 경로가 같은 초기 request/reset/loading-state owner를 공유하게 만들어, 다음 단계에서 metadata/player wiring과 waveform/VAD wiring을 더 독립적으로 다룰 수 있게 만드는 것이다.
+        - focused proof는 simulator `build-for-testing`과 generic iOS build까지로 제한한다.
     - `VideoTimelinePanels.swift`
       - 이유: playhead, boundary, trackpad, chrome policy가 같은 file에 겹쳐 release-risk bug의 재현 범위가 넓다.
       - 범위: playhead/boundary/trackpad tuning owner 경계 문서화와 split candidate 기록부터 시작

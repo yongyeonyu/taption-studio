@@ -122,6 +122,12 @@ final class ContentViewModel: ObservableObject {
         }
     }
 
+    private struct MediaLoadSessionContext {
+        let metadataRequestID: UUID
+        let waveformRequestID: UUID
+        let speechRegionRequestID: UUID
+    }
+
     private struct PendingSubtitleVideoExportAdGate {
         let request: AdMobAdapterRequest
         let styleSettings: SubtitleStyleSettings
@@ -1711,18 +1717,7 @@ final class ContentViewModel: ObservableObject {
         setPlaybackActive(false)
         videoState = VideoPresentationState.empty
         videoState.sourceName = url.lastPathComponent
-        let requestID = UUID()
-        metadataRequestID = requestID
-        metadataLoadTask?.cancel()
-        cancelWaveformLoad(resetState: false)
-        let waveformID = UUID()
-        waveformRequestID = waveformID
-        let speechRegionID = waveformSpeechRegionSession.beginRequest()
-        waveformPeaks = []
-        waveformCache = .empty
-        waveformLoadState = .loading(requestID: waveformID)
-        waveformSpeechRanges = []
-        waveformSpeechRegionLoadState = .loading(requestID: speechRegionID)
+        let loadSession = beginMediaLoadSession()
         let asset = Self.previewAsset(for: url)
         
         let isTesting = ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil
@@ -1760,7 +1755,7 @@ final class ContentViewModel: ObservableObject {
                 _ = try? await asset.load(.duration, .tracks, .isPlayable)
                 
                 await MainActor.run { [weak self] in
-                    guard let self, self.metadataRequestID == requestID else { return }
+                    guard let self, self.metadataRequestID == loadSession.metadataRequestID else { return }
                     
                     self.player = self.playbackController.preparePlayer(
                         for: asset,
@@ -1795,9 +1790,13 @@ final class ContentViewModel: ObservableObject {
         }
         
         statusMessage = AppUIStrings.videoLoadedMessage(url.lastPathComponent)
-        startMetadataLoad(from: asset, requestID: requestID, sourceName: url.lastPathComponent)
-        scheduleWaveformLoad(from: url, requestID: waveformID)
-        scheduleWaveformSpeechRegionLoad(from: url, requestID: speechRegionID)
+        startMetadataLoad(
+            from: asset,
+            requestID: loadSession.metadataRequestID,
+            sourceName: url.lastPathComponent
+        )
+        scheduleWaveformLoad(from: url, requestID: loadSession.waveformRequestID)
+        scheduleWaveformSpeechRegionLoad(from: url, requestID: loadSession.speechRegionRequestID)
     }
 
     func loadPhotoLibraryVideo(_ video: PhotoLibraryVideoPlaybackAsset) {
@@ -1807,18 +1806,7 @@ final class ContentViewModel: ObservableObject {
         setPlaybackActive(false)
         videoState = VideoPresentationState.empty
         videoState.sourceName = video.displayName
-        let requestID = UUID()
-        metadataRequestID = requestID
-        metadataLoadTask?.cancel()
-        cancelWaveformLoad(resetState: false)
-        let waveformID = UUID()
-        waveformRequestID = waveformID
-        let speechRegionID = waveformSpeechRegionSession.beginRequest()
-        waveformPeaks = []
-        waveformCache = .empty
-        waveformLoadState = .loading(requestID: waveformID)
-        waveformSpeechRanges = []
-        waveformSpeechRegionLoadState = .loading(requestID: speechRegionID)
+        let loadSession = beginMediaLoadSession()
         
         let isTesting = ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil
         if isTesting {
@@ -1856,7 +1844,7 @@ final class ContentViewModel: ObservableObject {
                 _ = try? await video.asset.load(.duration, .tracks, .isPlayable)
                 
                 await MainActor.run { [weak self] in
-                    guard let self, self.metadataRequestID == requestID else { return }
+                    guard let self, self.metadataRequestID == loadSession.metadataRequestID else { return }
                     
                     self.player = self.playbackController.preparePlayer(
                         for: video.asset,
@@ -1892,18 +1880,22 @@ final class ContentViewModel: ObservableObject {
         }
         
         statusMessage = AppUIStrings.photoVideoLoadedMessage(video.displayName)
-        startMetadataLoad(from: video.asset, requestID: requestID, sourceName: video.displayName)
+        startMetadataLoad(
+            from: video.asset,
+            requestID: loadSession.metadataRequestID,
+            sourceName: video.displayName
+        )
         scheduleWaveformLoad(
             from: video.asset,
             sourceID: video.displayName,
             cacheKey: "photo-library:\(video.localIdentifier)",
-            requestID: waveformID
+            requestID: loadSession.waveformRequestID
         )
         scheduleWaveformSpeechRegionLoad(
             from: video.asset,
             sourceID: video.displayName,
             cacheKey: "photo-library:\(video.localIdentifier)",
-            requestID: speechRegionID
+            requestID: loadSession.speechRegionRequestID
         )
     }
 
@@ -8213,6 +8205,29 @@ final class ContentViewModel: ObservableObject {
             waveformLoadState = .idle
             waveformSpeechRegionLoadState = .idle
         }
+    }
+
+    private func beginMediaLoadSession() -> MediaLoadSessionContext {
+        let metadataRequestID = UUID()
+        self.metadataRequestID = metadataRequestID
+        metadataLoadTask?.cancel()
+        cancelWaveformLoad(resetState: false)
+
+        let waveformRequestID = UUID()
+        self.waveformRequestID = waveformRequestID
+        let speechRegionRequestID = waveformSpeechRegionSession.beginRequest()
+
+        waveformPeaks = []
+        waveformCache = .empty
+        waveformLoadState = .loading(requestID: waveformRequestID)
+        waveformSpeechRanges = []
+        waveformSpeechRegionLoadState = .loading(requestID: speechRegionRequestID)
+
+        return MediaLoadSessionContext(
+            metadataRequestID: metadataRequestID,
+            waveformRequestID: waveformRequestID,
+            speechRegionRequestID: speechRegionRequestID
+        )
     }
 
     private func startMetadataLoad(from asset: AVAsset, requestID: UUID, sourceName: String) {
