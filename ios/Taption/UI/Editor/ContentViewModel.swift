@@ -1533,47 +1533,24 @@ final class ContentViewModel: ObservableObject {
             .forEach { loadSrt(from: $0) }
         textDocuments.forEach { loadTextDocument(from: $0) }
 
-        let pairCount = pairedNames.count
-        if let pendingImport = companionImportSession.pendingImport {
-            statusMessage = AppUIStrings.matchingSubtitleFolderAccessMessage(
-                pendingImport.subtitleURL.lastPathComponent
-            )
-        } else if pairCount > 0 {
-            statusMessage = AppUIStrings.pairedFilesMessage(pairCount)
-        } else if !videos.isEmpty && !srts.isEmpty && !textDocuments.isEmpty {
-            statusMessage = AppUIStrings.loadedVideoSrtAndTextMessage(
-                videoCount: videos.count,
-                srtCount: srts.count,
-                textCount: textDocuments.count
-            )
-        } else if !videos.isEmpty && !textDocuments.isEmpty {
-            statusMessage = AppUIStrings.loadedVideoAndTextMessage(
-                videoCount: videos.count,
-                textCount: textDocuments.count
-            )
-        } else if !srts.isEmpty && !textDocuments.isEmpty {
-            statusMessage = AppUIStrings.loadedSrtAndTextMessage(
-                srtCount: srts.count,
-                textCount: textDocuments.count
-            )
-        } else if !videos.isEmpty && !srts.isEmpty {
-            statusMessage = AppUIStrings.loadedVideoAndSrtMessage(videoCount: videos.count, srtCount: srts.count)
-        } else if !videos.isEmpty {
-            statusMessage = AppUIStrings.loadedVideoMessage(videos.count)
-        } else if !textDocuments.isEmpty {
-            statusMessage = AppUIStrings.loadedTextMessage(textDocuments.count)
-        } else {
-            statusMessage = AppUIStrings.loadedSrtMessage(srts.count)
-        }
+        let batchSummary = importedFileBatchSummary(
+            videoCount: videos.count,
+            srtCount: srts.count,
+            textCount: textDocuments.count,
+            projectCount: projectURLs.count,
+            pairCount: pairedNames.count,
+            pendingCompanionSubtitleFilename: companionImportSession.pendingImport?.subtitleURL.lastPathComponent
+        )
+        statusMessage = batchSummary.statusMessage
 
         logAutomation(
             "import_batch_loaded",
             fields: [
-                "video_count": .int(videos.count),
-                "srt_count": .int(srts.count),
-                "text_count": .int(textDocuments.count),
-                "project_count": .int(projectURLs.count),
-                "pair_count": .int(pairCount)
+                "video_count": .int(batchSummary.videoCount),
+                "srt_count": .int(batchSummary.srtCount),
+                "text_count": .int(batchSummary.textCount),
+                "project_count": .int(batchSummary.projectCount),
+                "pair_count": .int(batchSummary.pairCount)
             ]
         )
     }
@@ -1588,6 +1565,69 @@ final class ContentViewModel: ObservableObject {
                 "subtitle": .string(AutomationLogger.pathTail(subtitleURL)),
                 "status": .string("video_first")
             ]
+        )
+    }
+
+    private struct ImportedFileBatchSummary {
+        let videoCount: Int
+        let srtCount: Int
+        let textCount: Int
+        let projectCount: Int
+        let pairCount: Int
+        let statusMessage: String
+    }
+
+    private func importedFileBatchSummary(
+        videoCount: Int,
+        srtCount: Int,
+        textCount: Int,
+        projectCount: Int,
+        pairCount: Int,
+        pendingCompanionSubtitleFilename: String?
+    ) -> ImportedFileBatchSummary {
+        let statusMessage: String
+        if let pendingCompanionSubtitleFilename {
+            statusMessage = AppUIStrings.matchingSubtitleFolderAccessMessage(
+                pendingCompanionSubtitleFilename
+            )
+        } else if pairCount > 0 {
+            statusMessage = AppUIStrings.pairedFilesMessage(pairCount)
+        } else if videoCount > 0 && srtCount > 0 && textCount > 0 {
+            statusMessage = AppUIStrings.loadedVideoSrtAndTextMessage(
+                videoCount: videoCount,
+                srtCount: srtCount,
+                textCount: textCount
+            )
+        } else if videoCount > 0 && textCount > 0 {
+            statusMessage = AppUIStrings.loadedVideoAndTextMessage(
+                videoCount: videoCount,
+                textCount: textCount
+            )
+        } else if srtCount > 0 && textCount > 0 {
+            statusMessage = AppUIStrings.loadedSrtAndTextMessage(
+                srtCount: srtCount,
+                textCount: textCount
+            )
+        } else if videoCount > 0 && srtCount > 0 {
+            statusMessage = AppUIStrings.loadedVideoAndSrtMessage(
+                videoCount: videoCount,
+                srtCount: srtCount
+            )
+        } else if videoCount > 0 {
+            statusMessage = AppUIStrings.loadedVideoMessage(videoCount)
+        } else if textCount > 0 {
+            statusMessage = AppUIStrings.loadedTextMessage(textCount)
+        } else {
+            statusMessage = AppUIStrings.loadedSrtMessage(srtCount)
+        }
+
+        return ImportedFileBatchSummary(
+            videoCount: videoCount,
+            srtCount: srtCount,
+            textCount: textCount,
+            projectCount: projectCount,
+            pairCount: pairCount,
+            statusMessage: statusMessage
         )
     }
 

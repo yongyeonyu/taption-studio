@@ -100,6 +100,7 @@ Before finishing a meaningful session:
   - `ContentViewModel` file/photo-library media-open paths now also share `finalizeLoadedMediaOpen(...)`, so `status message + metadata load + waveform/speech-region start` post-open choreography is no longer duplicated across the two entry paths
   - `ContentViewModel` file/photo-library media-open paths now also share `openLoadedMedia(...)`, so `selection reset + playback reset + session begin + player wiring + post-open kickoff` entry choreography is no longer duplicated across the two entry paths
   - file/photo-library media-open 차이는 now `LoadedMediaOpenContext` descriptor로 먼저 모이고, actual open choreography는 `openLoadedMedia(using:)` 한 경로를 탄다
+  - `handleImportedFiles(_:)`의 status/count reporting은 now `ImportedFileBatchSummary` helper로 분리되어 file classification/loading과 reporting choreography가 같은 본문에 덜 얽혀 있다
   - `TimelineTrackpadControlColumnPolicy` in `ios/Taption/UI/Editor/VideoTimelinePanels.swift`
   - `TimelineTrackpadVoiceSurfacePolicy` in `ios/Taption/UI/Editor/VideoTimelinePanels.swift`
   - `TimelineTrackpadVoiceSurfaceState.resolve(...)` in `ios/Taption/UI/Editor/VideoTimelinePanels.swift`
