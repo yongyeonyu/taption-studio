@@ -1719,29 +1719,14 @@ final class ContentViewModel: ObservableObject {
         videoState.sourceName = url.lastPathComponent
         let loadSession = beginMediaLoadSession()
         let asset = Self.previewAsset(for: url)
-        
-        let isTesting = ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil
-        if isTesting {
-            prepareLoadedMediaPlayer(for: asset)
-            logLoadedMedia(
-                event: "video_loaded",
-                filename: AutomationLogger.pathTail(url),
-                playbackSource: "file_direct"
-            )
-        } else {
-            preloadLoadedMediaPlayer(
-                for: asset,
-                requestID: loadSession.metadataRequestID
-            ) { [weak self] in
-                guard let self else { return }
-                self.prepareLoadedMediaPlayer(for: asset)
-                self.logLoadedMedia(
-                    event: "video_loaded",
-                    filename: AutomationLogger.pathTail(url),
-                    playbackSource: "file_direct"
-                )
-            }
-        }
+
+        prepareLoadedMediaPlayerIfNeeded(
+            for: asset,
+            requestID: loadSession.metadataRequestID,
+            event: "video_loaded",
+            filename: AutomationLogger.pathTail(url),
+            playbackSource: "file_direct"
+        )
         
         statusMessage = AppUIStrings.videoLoadedMessage(url.lastPathComponent)
         startMetadataLoad(
@@ -1761,31 +1746,15 @@ final class ContentViewModel: ObservableObject {
         videoState = VideoPresentationState.empty
         videoState.sourceName = video.displayName
         let loadSession = beginMediaLoadSession()
-        
-        let isTesting = ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil
-        if isTesting {
-            prepareLoadedMediaPlayer(for: video.asset)
-            logLoadedMedia(
-                event: "photo_video_loaded",
-                filename: video.displayName,
-                playbackSource: "photos_direct",
-                source: "photo_library"
-            )
-        } else {
-            preloadLoadedMediaPlayer(
-                for: video.asset,
-                requestID: loadSession.metadataRequestID
-            ) { [weak self] in
-                guard let self else { return }
-                self.prepareLoadedMediaPlayer(for: video.asset)
-                self.logLoadedMedia(
-                    event: "photo_video_loaded",
-                    filename: video.displayName,
-                    playbackSource: "photos_direct",
-                    source: "photo_library"
-                )
-            }
-        }
+
+        prepareLoadedMediaPlayerIfNeeded(
+            for: video.asset,
+            requestID: loadSession.metadataRequestID,
+            event: "photo_video_loaded",
+            filename: video.displayName,
+            playbackSource: "photos_direct",
+            source: "photo_library"
+        )
         
         statusMessage = AppUIStrings.photoVideoLoadedMessage(video.displayName)
         startMetadataLoad(
@@ -8189,6 +8158,37 @@ final class ContentViewModel: ObservableObject {
                 guard let self, self.metadataRequestID == requestID else { return }
                 apply()
             }
+        }
+    }
+
+    private func prepareLoadedMediaPlayerIfNeeded(
+        for asset: AVAsset,
+        requestID: UUID,
+        event: String,
+        filename: String,
+        playbackSource: String,
+        source: String? = nil
+    ) {
+        let apply: @MainActor () -> Void = { [weak self] in
+            guard let self else { return }
+            self.prepareLoadedMediaPlayer(for: asset)
+            self.logLoadedMedia(
+                event: event,
+                filename: filename,
+                playbackSource: playbackSource,
+                source: source
+            )
+        }
+
+        let isTesting = ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil
+        if isTesting {
+            apply()
+        } else {
+            preloadLoadedMediaPlayer(
+                for: asset,
+                requestID: requestID,
+                apply: apply
+            )
         }
     }
 
