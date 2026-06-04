@@ -1,6 +1,29 @@
 import AVFoundation
 import Foundation
 
+private actor WaveformAsyncPeakMemoizer {
+    static let shared = WaveformAsyncPeakMemoizer()
+    private static let maxEntries = 8
+
+    private var storage: [String: WaveformPeakResult] = [:]
+    private var insertionOrder: [String] = []
+
+    func result(for key: String) -> WaveformPeakResult? {
+        storage[key]
+    }
+
+    func store(_ result: WaveformPeakResult, for key: String) {
+        if storage.index(forKey: key) == nil {
+            insertionOrder.append(key)
+        }
+        storage[key] = result
+        while insertionOrder.count > Self.maxEntries {
+            let removedKey = insertionOrder.removeFirst()
+            storage.removeValue(forKey: removedKey)
+        }
+    }
+}
+
 enum WaveformLoadState: Equatable, Sendable {
     case idle
     case loading(requestID: UUID)
@@ -64,6 +87,7 @@ struct WaveformAsyncAssetLoadRequest: @unchecked Sendable {
     let requestID: UUID
     let asset: AVAsset
     let sourceID: String
+    let cacheKey: String?
     let durationHint: TimeInterval?
     let fps: Double
 
@@ -71,12 +95,14 @@ struct WaveformAsyncAssetLoadRequest: @unchecked Sendable {
         requestID: UUID,
         asset: AVAsset,
         sourceID: String,
+        cacheKey: String? = nil,
         durationHint: TimeInterval? = nil,
         fps: Double
     ) {
         self.requestID = requestID
         self.asset = asset
         self.sourceID = sourceID
+        self.cacheKey = cacheKey
         self.durationHint = durationHint
         self.fps = fps
     }
@@ -108,6 +134,17 @@ enum WaveformAsyncLoader {
                 )
             }
 
+            if let cached = await cachedWaveform(for: request) {
+                return makeResult(
+                    requestID: request.requestID,
+                    sourceID: request.sourceID,
+                    durationHint: request.durationHint,
+                    fps: request.fps,
+                    waveform: cached,
+                    elapsedMilliseconds: elapsedMilliseconds(since: start)
+                )
+            }
+
             let waveform = await AudioWaveformExtractor.load(from: request.asset)
             if Task.isCancelled {
                 return cancelledResult(
@@ -117,6 +154,7 @@ enum WaveformAsyncLoader {
                 )
             }
 
+            await storeCachedWaveform(waveform, for: request)
             return makeResult(
                 requestID: request.requestID,
                 sourceID: request.sourceID,
@@ -138,11 +176,20 @@ enum WaveformAsyncLoader {
                 return cancelledResult(for: request, startedAt: start)
             }
 
+            if let cached = await cachedWaveform(for: request) {
+                return makeResult(
+                    for: request,
+                    waveform: cached,
+                    elapsedMilliseconds: elapsedMilliseconds(since: start)
+                )
+            }
+
             let waveform = await extractor(request.url)
             if Task.isCancelled {
                 return cancelledResult(for: request, startedAt: start)
             }
 
+            await storeCachedWaveform(waveform, for: request)
             return makeResult(
                 for: request,
                 waveform: waveform,
@@ -214,5 +261,74 @@ enum WaveformAsyncLoader {
 
     private nonisolated static func elapsedMilliseconds(since start: Date) -> Int {
         max(0, Int(Date().timeIntervalSince(start) * 1000))
+    }
+
+    private nonisolated static func cachedWaveform(
+        for request: WaveformAsyncLoadRequest
+    ) async -> WaveformPeakResult? {
+        guard let cacheKey = cacheKey(for: request.url) else {
+            return nil
+        }
+        return await WaveformAsyncPeakMemoizer.shared.result(for: cacheKey)
+    }
+
+    private nonisolated static func cachedWaveform(
+        for request: WaveformAsyncAssetLoadRequest
+    ) async -> WaveformPeakResult? {
+        guard let cacheKey = resolvedCacheKey(for: request) else {
+            return nil
+        }
+        return await WaveformAsyncPeakMemoizer.shared.result(for: cacheKey)
+    }
+
+    private nonisolated static func storeCachedWaveform(
+        _ waveform: WaveformPeakResult,
+        for request: WaveformAsyncLoadRequest
+    ) async {
+        guard let cacheKey = cacheKey(for: request.url) else {
+            return
+        }
+        await WaveformAsyncPeakMemoizer.shared.store(waveform, for: cacheKey)
+    }
+
+    private nonisolated static func storeCachedWaveform(
+        _ waveform: WaveformPeakResult,
+        for request: WaveformAsyncAssetLoadRequest
+    ) async {
+        guard let resolvedCacheKey = resolvedCacheKey(for: request) else {
+            return
+        }
+        await WaveformAsyncPeakMemoizer.shared.store(waveform, for: resolvedCacheKey)
+    }
+
+    private nonisolated static func resolvedCacheKey(
+        for request: WaveformAsyncAssetLoadRequest
+    ) -> String? {
+        if let cacheKey = request.cacheKey, !cacheKey.isEmpty {
+            return memoizedCacheKey(base: cacheKey)
+        }
+        return nil
+    }
+
+    private nonisolated static func cacheKey(for url: URL) -> String? {
+        let fileURL = url.standardizedFileURL
+        guard fileURL.isFileURL else {
+            return nil
+        }
+        let resourceValues = try? fileURL.resourceValues(forKeys: [.fileSizeKey, .contentModificationDateKey])
+        let fileSize = resourceValues?.fileSize ?? 0
+        let modifiedAt = Int((resourceValues?.contentModificationDate?.timeIntervalSince1970 ?? 0).rounded())
+        return memoizedCacheKey(base: [
+            "file",
+            fileURL.path,
+            String(fileSize),
+            String(modifiedAt)
+        ].joined(separator: "|"))
+    }
+
+    private nonisolated static func memoizedCacheKey(
+        base: String
+    ) -> String {
+        base
     }
 }

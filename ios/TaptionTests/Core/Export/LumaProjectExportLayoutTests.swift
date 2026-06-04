@@ -23,15 +23,31 @@ struct LumaProjectExportLayoutTests {
         #expect(bottomInset >= 4)
     }
 
-    @Test func runtimeTitleSnapshotDisablesTextAutoSizingAndTransparentRunBackground() async throws {
+    @Test func runtimeTitleSnapshotDisablesTextAutoSizingAndKeepsVisibleRunBackgroundWhenEnabled() async throws {
+        let settings = SubtitleStyleSettings(
+            isBackgroundEnabled: true,
+            backgroundColorHex: "#112233",
+            backgroundOpacityPercent: 60
+        )
         let snapshot = LumaProjectExport.runtimeTitleLayoutSnapshot(
             text: "Taption",
-            settings: SubtitleStyleSettings(),
+            settings: settings,
             renderWidth: 720,
             renderHeight: 720
         )
 
         #expect(snapshot.backgroundAutoSizeForText == false)
+        #expect(snapshot.textRunBackgroundColor == "0.066667 0.133333 0.200000 0.600000")
+    }
+
+    @Test func runtimeTitleSnapshotUsesTransparentRunBackgroundWhenBackgroundDisabled() async throws {
+        let snapshot = LumaProjectExport.runtimeTitleLayoutSnapshot(
+            text: "Taption",
+            settings: SubtitleStyleSettings(isBackgroundEnabled: false),
+            renderWidth: 720,
+            renderHeight: 720
+        )
+
         #expect(snapshot.textRunBackgroundColor == "0.000000 0.000000 0.000000 0.000000")
     }
 }

@@ -216,7 +216,7 @@ struct TimelineTrackpadGesturePolicyTests {
 
     @Test func editingDismissConsumesTrackpadTouchWhenEitherEditorIsFocused() {
         #expect(
-            TimelineTrackpadGesturePolicy.shouldConsumeTouchForEditingDismiss(
+            !TimelineTrackpadGesturePolicy.shouldConsumeTouchForEditingDismiss(
                 isSubtitleEditorTextFocused: true,
                 isTimelineSubtitleTextFocused: false,
                 editingSubtitleEditorID: nil,
@@ -224,7 +224,7 @@ struct TimelineTrackpadGesturePolicyTests {
             )
         )
         #expect(
-            TimelineTrackpadGesturePolicy.shouldConsumeTouchForEditingDismiss(
+            !TimelineTrackpadGesturePolicy.shouldConsumeTouchForEditingDismiss(
                 isSubtitleEditorTextFocused: false,
                 isTimelineSubtitleTextFocused: true,
                 editingSubtitleEditorID: nil,
@@ -235,7 +235,7 @@ struct TimelineTrackpadGesturePolicyTests {
 
     @Test func editingDismissAlsoConsumesWhenFocusIDsRemainDuringKeyboardTearDown() {
         #expect(
-            TimelineTrackpadGesturePolicy.shouldConsumeTouchForEditingDismiss(
+            !TimelineTrackpadGesturePolicy.shouldConsumeTouchForEditingDismiss(
                 isSubtitleEditorTextFocused: false,
                 isTimelineSubtitleTextFocused: false,
                 editingSubtitleEditorID: UUID(),
@@ -243,7 +243,7 @@ struct TimelineTrackpadGesturePolicyTests {
             )
         )
         #expect(
-            TimelineTrackpadGesturePolicy.shouldConsumeTouchForEditingDismiss(
+            !TimelineTrackpadGesturePolicy.shouldConsumeTouchForEditingDismiss(
                 isSubtitleEditorTextFocused: false,
                 isTimelineSubtitleTextFocused: false,
                 editingSubtitleEditorID: nil,

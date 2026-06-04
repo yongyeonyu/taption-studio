@@ -206,11 +206,11 @@ enum DeviceResourceManager {
     private static func deferredWaveformDelay(for tier: DevicePerformanceTier) -> UInt64 {
         switch tier {
         case .high:
-            return 260_000_000
+            return 0
         case .medium:
-            return 420_000_000
+            return 120_000_000
         case .low:
-            return 650_000_000
+            return 240_000_000
         }
     }
 
@@ -228,7 +228,7 @@ enum DeviceResourceManager {
     private static func waveformExtractionFrameStride(for tier: DevicePerformanceTier) -> Int {
         switch tier {
         case .high:
-            return 1
+            return 2
         case .medium:
             return 2
         case .low:

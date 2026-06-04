@@ -211,7 +211,7 @@ struct TimelineViewportPlayheadView: View {
             ZStack(alignment: .topLeading) {
                 if showsLine {
                     Rectangle()
-                        .fill(accent.opacity(0.72))
+                        .fill(accent.opacity(PlayheadVisualState.playheadLineOpacity))
                         .frame(width: 1, height: resolvedLineHeight)
                         .position(x: clampedXPosition, y: resolvedLineHeight / 2)
                 }

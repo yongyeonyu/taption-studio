@@ -120,7 +120,7 @@ metadata_matches_project_repo() {
   return 1
 }
 
-project_conversation_id() {
+canonical_project_conversation_id() {
   local id metadata uri
   while IFS= read -r id; do
     [[ -n "$id" ]] || continue
@@ -307,11 +307,11 @@ send_prompt() {
   fi
 
   local project_conversation
-  if project_conversation="$(project_conversation_id)"; then
+  if project_conversation="$(canonical_project_conversation_id)"; then
     exec "$ag_send" "$project_conversation" "$prompt"
   fi
 
-  printf '%s\n' "jammini_delegate: could not find an Antigravity conversation for $repo_root. Open the Taption project in Antigravity first or pass --conversation-id." >&2
+  printf '%s\n' "jammini_delegate: could not find a canonical Antigravity project conversation for $repo_root. Open the Taption project in Antigravity first or pass --conversation-id." >&2
   return 1
 }
 

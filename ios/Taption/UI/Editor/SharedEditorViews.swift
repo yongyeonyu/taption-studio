@@ -238,6 +238,8 @@ struct FooterVideoTransportControlsView: View {
                 }
             }
         )
+        .padding(5)
+        .contentShape(Rectangle())
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("group.video.transport")
     }

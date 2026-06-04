@@ -38,9 +38,9 @@ struct DeviceResourceManagerTests {
         #expect(profile.performanceTier == .high)
         #expect(profile.preferredPreviewMaximumResolution == CGSize(width: 1920, height: 1080))
         #expect(profile.preferredWaveformResolution == .high)
-        #expect(profile.deferredWaveformLoadDelayNanoseconds == 260_000_000)
+        #expect(profile.deferredWaveformLoadDelayNanoseconds == 0)
         #expect(profile.waveformExtractionPointsPerSecond == 96)
-        #expect(profile.waveformExtractionFrameStride == 1)
+        #expect(profile.waveformExtractionFrameStride == 2)
     }
 
     @Test func allCurrentFeatureFlagsStaySupportedOnCurrentDeploymentTarget() {

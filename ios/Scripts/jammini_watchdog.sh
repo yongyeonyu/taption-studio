@@ -118,7 +118,7 @@ metadata_matches_project_repo() {
   return 1
 }
 
-project_conversation_id() {
+canonical_project_conversation_id() {
   local id metadata uri
   while IFS= read -r id; do
     [[ -n "$id" ]] || continue
@@ -136,6 +136,73 @@ project_conversation_id() {
     fi
   done < <(recent_conversation_ids)
   return 1
+}
+
+brain_messages_dir() {
+  local id="$1"
+  printf '%s/.gemini/antigravity/brain/%s/.system_generated/messages\n' "$HOME" "$id"
+}
+
+latest_worker_handoff_details() {
+  local canonical_id="$1"
+  local messages_dir
+  messages_dir="$(brain_messages_dir "$canonical_id")"
+  [[ -d "$messages_dir" ]] || return 1
+
+  python3 - "$messages_dir" "$canonical_id" <<'PY'
+import glob
+import json
+import os
+import re
+import sys
+
+messages_dir, canonical_id = sys.argv[1:3]
+uuid_re = re.compile(r"^[0-9a-fA-F-]{36}$")
+candidates = []
+
+for path in glob.glob(os.path.join(messages_dir, "*.json")):
+    base = os.path.basename(path)
+    if base in {"cursor.json", "read.json"}:
+        continue
+    try:
+        with open(path, "r", encoding="utf-8") as handle:
+            data = json.load(handle)
+    except Exception:
+        continue
+    if not isinstance(data, dict):
+        continue
+
+    sender = str(data.get("sender") or "")
+    recipient = str(data.get("recipient") or canonical_id)
+    if recipient != canonical_id or sender in {"", "system", canonical_id}:
+        continue
+    if not uuid_re.match(sender):
+        continue
+
+    tool = ((data.get("sourceMetadata") or {}).get("tool") or {})
+    source_conversation_id = str(tool.get("conversationId") or "")
+    message_title = str(((data.get("renderDetails") or {}).get("messageTitle")) or "")
+    content = str(data.get("content") or "")
+
+    score = 0
+    if source_conversation_id == sender:
+        score += 2
+    if message_title == "Message from Root Agent":
+        score += 2
+    if content.startswith(("DEX_REVIEW_READY", "ACK", "WORKING", "DONE", "BLOCKED")):
+        score += 1
+    if score == 0:
+        continue
+
+    candidates.append((os.path.getmtime(path), score, sender))
+
+if not candidates:
+    raise SystemExit(1)
+
+candidates.sort(reverse=True)
+latest_mtime, _, latest_sender = candidates[0]
+print(f"{latest_sender}\t{int(latest_mtime)}")
+PY
 }
 
 conversation_pb_path() {
@@ -289,7 +356,7 @@ watchdog_cycle() {
   local resolved_conversation_id
   if [[ -n "$conversation_id" ]]; then
     resolved_conversation_id="$conversation_id"
-  elif resolved_conversation_id="$(project_conversation_id)"; then
+  elif resolved_conversation_id="$(canonical_project_conversation_id)"; then
     :
   else
     log_line "WARN" "no Antigravity project conversation found for $repo_root"
@@ -298,13 +365,26 @@ watchdog_cycle() {
   fi
 
   local now_epoch last_activity_epoch idle_for cooldown_for
+  local canonical_conversation_id worker_handoff_conversation_id worker_handoff_last_message_epoch worker_handoff_details
   now_epoch="$(date +%s)"
+  canonical_conversation_id="$(canonical_project_conversation_id || true)"
+  worker_handoff_conversation_id=""
+  worker_handoff_last_message_epoch=0
+  if [[ -n "$canonical_conversation_id" ]]; then
+    worker_handoff_details="$(latest_worker_handoff_details "$canonical_conversation_id" || true)"
+    if [[ -n "$worker_handoff_details" ]]; then
+      IFS=$'\t' read -r worker_handoff_conversation_id worker_handoff_last_message_epoch <<<"$worker_handoff_details"
+    fi
+  fi
   last_activity_epoch="$(conversation_last_epoch "$resolved_conversation_id" || printf '0')"
   idle_for=$(( now_epoch - last_activity_epoch ))
   cooldown_for=$(( now_epoch - last_dispatch_epoch ))
 
   if [[ "$mode" == "status" ]]; then
+    printf 'canonical_conversation_id=%s\n' "$canonical_conversation_id"
     printf 'conversation_id=%s\n' "$resolved_conversation_id"
+    printf 'worker_handoff_conversation_id=%s\n' "$worker_handoff_conversation_id"
+    printf 'worker_handoff_last_message_epoch=%s\n' "$worker_handoff_last_message_epoch"
     printf 'last_activity_epoch=%s\n' "$last_activity_epoch"
     printf 'idle_seconds=%s\n' "$idle_for"
     printf 'last_dispatch_epoch=%s\n' "$last_dispatch_epoch"

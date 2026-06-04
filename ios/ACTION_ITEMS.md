@@ -14,6 +14,86 @@
 2026-06-04 note: the planning items below remain live queue carry-overs. Taption rename/identity cleanup is handled in the current git history and should not be treated as an open future queue item.
 2026-06-04 release-scope note: the first public release is now fixed to `iPad landscape only`. The next device roadmap after release is `iPad portrait` first, then `iPhone support`.
 
+- waveform lane에 desktop-style speech region overlay를 추가하기 위한 `VAD research -> mobile architecture -> implementation plan`을 최우선 planning item으로 올린다
+  - 목표:
+    - imported video/audio의 waveform 위에 `speech` / `non-speech` 구간을 시각적으로 표시할 수 있는 VAD path를 설계한다.
+    - 1차 목표는 `실시간 mic transcription`이 아니라 `이미 연 비디오/오디오 asset`에 대해 offline 또는 near-offline VAD를 돌려 waveform lane에 speech coverage overlay를 그리는 것이다.
+    - 이번 item에서는 코드 구현보다 `오픈소스 후보`, `논문 근거`, `iOS packaging/runtime cost`, `우리 앱 seam`을 먼저 확정한다.
+  - Dex owner:
+    - source of truth를 `open-source primary sources + papers + 현재 repo seam` 기준으로 정리한다.
+    - 모바일 1차 후보를 `BSD WebRTC-family VAD/libfvad`, 정확도 비교 후보를 `Silero VAD`, offline quality ceiling reference를 `pyannote.audio VAD`로 놓고 장단점을 표로 정리한다.
+    - pure open-source 도입이 맞는지, 또는 우리가 `energy + zero-crossing + hangover + smoothing` 계열 heuristic fallback을 직접 구현해도 되는지 decision frame을 만든다.
+    - 현재 owner seam을 `AudioWaveformExtractor` / `WaveformAsyncLoader` / `ContentViewModel` / waveform rendering surface 기준으로 좁히고, `speech region cache`를 waveform cache와 분리할지 함께 결정한다.
+    - first release 범위에는 넣지 않고, release 직후 next-priority research/prototype batch로 고정한다.
+  - Jammini owner:
+    - 한결:
+      - waveform/VAD state ownership, cache boundary, background task model, rollback point 정리
+      - imported media VAD와 live microphone VAD를 같은 engine으로 묶을지 분리할지 architecture draft 작성
+    - 서린:
+      - false confidence 없는 acceptance criteria 작성
+      - `speech false positive`, `music-only`, `crowd/noise`, `29.97 long video`, `battery/latency`, `cache staleness` 위험 checklist 작성
+    - 유진:
+      - waveform lane에서 speech region overlay가 현재 playhead/segment/color system과 충돌하지 않게 UX draft 작성
+      - speech region을 `dim band`, `accent fill`, `outline` 중 무엇으로 보여줄지 우선안 정리
+  - 참고 기준:
+    - 현재 repo license baseline: `Docs/VAD_LICENSE_REVIEW.md`
+    - WebRTC license / patents:
+      - [WebRTC License](https://webrtc.github.io/webrtc-org/license/)
+    - open-source candidates:
+      - [libfvad](https://github.com/dpirch/libfvad)
+      - [Silero VAD](https://github.com/snakers4/silero-vad)
+      - [pyannote.audio](https://github.com/pyannote/pyannote-audio)
+    - paper references:
+      - [pyannote.audio: neural building blocks for speaker diarization](https://arxiv.org/abs/1911.01255)
+      - [rVAD: An Unsupervised Segment-Based Robust Voice Activity Detection Method](https://arxiv.org/abs/1906.03588)
+  - owner files:
+    - `Taption/Core/Media/AudioWaveformExtractor.swift`
+    - `Taption/Core/Media/WaveformAsyncLoader.swift`
+    - `Taption/UI/Editor/ContentViewModel.swift`
+    - `Taption/UI/Editor/VideoTimelinePanels.swift`
+    - `Taption/UI/Editor/TimelineViewportCanvas.swift`
+    - `Taption/UX/Editor/EditorInterfaceSettings.swift`
+    - `Docs/VAD_LICENSE_REVIEW.md`
+    - `Docs/MOBILE_RELEASE_ROADMAP.md`
+  - 추천 실행 순서:
+    1. `Source review`
+       - open-source/license/paper 기준을 정리한다.
+       - 모바일 first-pass 후보와 accuracy benchmark 후보를 나눈다.
+    2. `Seam definition`
+       - waveform peak cache와 별개로 speech-region cache를 어디에 둘지 결정한다.
+       - import 시점 background extraction인지, open-file 완료 후 deferred analysis인지 결정한다.
+    3. `UX contract`
+       - waveform lane speech overlay 시각 언어와 editor toggle 기본값을 정한다.
+       - long-file performance budget과 cancel/reload policy를 정한다.
+    4. `Prototype plan`
+       - candidate A: WebRTC-family BSD path
+       - candidate B: Silero offline/ONNX benchmark path
+       - candidate C: in-house heuristic fallback
+       - 세 후보의 proof dataset과 acceptance metric을 정한다.
+  - 지금 할 일:
+    1. `Research brief`
+       - 후보 3개와 논문 2개 기준으로 mobile feasibility note를 만든다.
+       - license / runtime / accuracy / binary size / iOS bridging 난이도를 비교한다.
+    2. `Architecture brief`
+       - waveform overlay용 speech-region cache와 background extraction seam을 정한다.
+       - import/open/reload/clear lifecycle에 VAD state가 어떻게 붙는지 정한다.
+    3. `Prototype gate`
+       - first prototype의 success criteria를 `speech region visible`, `long file no main-thread hitch`, `cache reuse`, `music-only false positive control`로 고정한다.
+  - 미래 할 일:
+    - waveform speech region overlay prototype
+    - editor toggle for speech overlay visibility
+    - VAD-assisted silence/speech boundary draft tools
+    - VAD-assisted subtitle auto-segmentation draft
+    - shared evaluation set for desktop/mobile parity
+  - 최소 검증:
+    - 이번 turn에서는 queue/planning/doc update만 한다.
+    - 구현 전에는 sample media set, cache policy, cancellation policy, battery/latency ceiling을 먼저 정한다.
+    - open-source 도입 시 `LICENSE` / `PATENTS` / notice 범위를 먼저 문서화한다.
+  - 상태:
+    - queue only
+    - top priority planning item
+    - implementation not started
+
 - ProductManager / MonetizationManager / FeatureAccessResolver 분리와 first-release feature gating 구조를 먼저 확정하고, 첫 릴리즈 제외 기능을 disable한 상태에서 컴파일/검증 가능한 surface를 만든다
   - 회의록:
     - `Reports/Planning/2026-06-03-roadmap-meeting.md`

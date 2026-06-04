@@ -21,12 +21,12 @@ struct SubtitleBoundaryHandleVisualPolicyTests {
         #expect(SubtitleBoundaryArrowMetrics.visibleHeight / (SubtitleBoundaryArrowMetrics.visibleHeight * SubtitleBoundaryArrowMetrics.bodyHeightRatio) == 2)
     }
 
-    @Test func selectedArrowUsesFluorescentPurpleAndSelectedDiamondUsesWhite() {
+    @Test func selectedArrowUsesFluorescentPurpleAndSelectedDiamondUsesFluorescentRed() {
         let selectedArrow = SubtitleBoundaryHandleVisualState.resolve(kind: .arrow, isSelected: true)
         let selectedDiamond = SubtitleBoundaryHandleVisualState.resolve(kind: .diamond, isSelected: true)
 
         #expect(selectedArrow.fill == .fluorescentPurple)
-        #expect(selectedDiamond.fill == .diamondSelected)
+        #expect(selectedDiamond.fill == .fluorescentRed)
         #expect(selectedArrow.isHighlighted)
         #expect(selectedDiamond.isHighlighted)
         #expect(selectedArrow.accessibilityValue == "selected")
@@ -37,7 +37,7 @@ struct SubtitleBoundaryHandleVisualPolicyTests {
         let idleDiamond = SubtitleBoundaryHandleVisualState.resolve(kind: .diamond, isSelected: false)
 
         #expect(idleDiamond.fill == .diamondIdle)
-        #expect(idleDiamond.fill != .diamondSelected)
+        #expect(idleDiamond.fill != .fluorescentRed)
         #expect(!idleDiamond.isHighlighted)
         #expect(idleDiamond.accessibilityValue == "normal")
     }

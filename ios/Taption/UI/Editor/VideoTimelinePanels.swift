@@ -2215,12 +2215,16 @@ private struct SubtitleFrameTrackView: View {
                         onBeginTextEditing: onBeginSubtitleTextEditing,
                         onEditText: onEditSubtitleText,
                         onTextFocusChanged: onTimelineTextFocusChanged,
+                        displayWidth: blockLayout.visualWidth,
                         contentWidth: layout.contentWidth,
                         contentStartX: blockLayout.visualX,
                         contentTopY: segmentCenterY - segmentBlockHeight / 2,
                         totalFrames: totalFrames,
                         drawsCanvasChrome: false,
                         isInteractionLocked: !subtitleTrackInteractionState.allowsSubtitleTrackGestures,
+                        showsPlayheadTail: showsPlayheadLine,
+                        playheadContentX: layout.playheadContentX,
+                        playheadVisualState: playheadVisualState,
                         // CORE UX: long-press move mode keeps subtitle anchored while dragging.
                         allowsBodyDrag: isSelectionMoveParticipant || isLongPressSelectionMoveParticipant,
                         usesLiveMovePreview: isSelectionMoveParticipant || isLongPressSelectionMoveParticipant,
@@ -2362,7 +2366,7 @@ private struct SubtitleFrameTrackView: View {
                                 }
                             )
                             .position(x: blockLayout.startX, y: segmentTopY)
-                            .zIndex(26)
+                            .zIndex(block.segment.id == selectedSubtitleID ? 27 : 26)
                         }
                         if showsDiamondHandlesBelow {
                             DiamondGuideLineView()
@@ -2387,7 +2391,7 @@ private struct SubtitleFrameTrackView: View {
                                 }
                             )
                             .position(x: blockLayout.startX, y: segmentBottomY)
-                            .zIndex(26)
+                            .zIndex(block.segment.id == selectedSubtitleID ? 27 : 26)
                         }
                     }
 
@@ -2446,7 +2450,7 @@ private struct SubtitleFrameTrackView: View {
                                 }
                             )
                             .position(x: blockLayout.endX, y: segmentTopY)
-                            .zIndex(26)
+                            .zIndex(block.segment.id == selectedSubtitleID ? 27 : 26)
                         }
                         if showsDiamondHandlesBelow {
                             DiamondGuideLineView()
@@ -2471,7 +2475,7 @@ private struct SubtitleFrameTrackView: View {
                                 }
                             )
                             .position(x: blockLayout.endX, y: segmentBottomY)
-                            .zIndex(26)
+                            .zIndex(block.segment.id == selectedSubtitleID ? 27 : 26)
                         }
                     }
                     if SubtitleSegmentEditingPresentationPolicy.showsBoundaryArrows(
@@ -4312,12 +4316,16 @@ private struct SegmentTimelineBlockView: View {
     let onBeginTextEditing: (UUID) -> Void
     let onEditText: (UUID, String) -> Void
     let onTextFocusChanged: (UUID, Bool) -> Void
+    let displayWidth: CGFloat
     let contentWidth: CGFloat
     let contentStartX: CGFloat
     let contentTopY: CGFloat
     let totalFrames: Int
     let drawsCanvasChrome: Bool
     let isInteractionLocked: Bool
+    let showsPlayheadTail: Bool
+    let playheadContentX: CGFloat?
+    let playheadVisualState: PlayheadVisualState
     let allowsBodyDrag: Bool
     let usesLiveMovePreview: Bool
     let allowsLongPressMerge: Bool
@@ -4361,12 +4369,16 @@ private struct SegmentTimelineBlockView: View {
         onBeginTextEditing: @escaping (UUID) -> Void,
         onEditText: @escaping (UUID, String) -> Void,
         onTextFocusChanged: @escaping (UUID, Bool) -> Void,
+        displayWidth: CGFloat,
         contentWidth: CGFloat,
         contentStartX: CGFloat,
         contentTopY: CGFloat,
         totalFrames: Int,
         drawsCanvasChrome: Bool = true,
         isInteractionLocked: Bool = false,
+        showsPlayheadTail: Bool = false,
+        playheadContentX: CGFloat? = nil,
+        playheadVisualState: PlayheadVisualState = .normal,
         allowsBodyDrag: Bool = true,
         usesLiveMovePreview: Bool = false,
         allowsLongPressMerge: Bool = false,
@@ -4394,12 +4406,16 @@ private struct SegmentTimelineBlockView: View {
         self.onBeginTextEditing = onBeginTextEditing
         self.onEditText = onEditText
         self.onTextFocusChanged = onTextFocusChanged
+        self.displayWidth = displayWidth
         self.contentWidth = contentWidth
         self.contentStartX = contentStartX
         self.contentTopY = contentTopY
         self.totalFrames = totalFrames
         self.drawsCanvasChrome = drawsCanvasChrome
         self.isInteractionLocked = isInteractionLocked
+        self.showsPlayheadTail = showsPlayheadTail
+        self.playheadContentX = playheadContentX
+        self.playheadVisualState = playheadVisualState
         self.allowsBodyDrag = allowsBodyDrag
         self.usesLiveMovePreview = usesLiveMovePreview
         self.allowsLongPressMerge = allowsLongPressMerge
@@ -4432,14 +4448,19 @@ private struct SegmentTimelineBlockView: View {
                 .accessibilityLabel("Add subtitle from silence")
             } else {
                 let segment = block.segment
-                timelineTextBody(segment: segment, edgeInset: blockEdgeInset)
-                    .simultaneousGesture(segmentBodyGesture)
-                    .simultaneousGesture(segmentLongPressMergeGesture)
-                .background(
-                    drawsCanvasChrome
-                        ? (isActive ? editorInterfaceSettings.palette.selectedSubtitleSegmentFill : editorInterfaceSettings.palette.inactiveSegmentFill)
-                        : Color.clear
-                )
+                ZStack {
+                    if drawsCanvasChrome {
+                        (isActive ? editorInterfaceSettings.palette.selectedSubtitleSegmentFill : editorInterfaceSettings.palette.inactiveSegmentFill)
+                    } else {
+                        Color.clear
+                    }
+
+                    timelinePlayheadTailOverlay
+
+                    timelineTextBody(segment: segment, edgeInset: blockEdgeInset)
+                }
+                .simultaneousGesture(segmentBodyGesture)
+                .simultaneousGesture(segmentLongPressMergeGesture)
                 .overlay(segmentChromeOverlay)
                 .contentShape(Rectangle())
                 .accessibilityElement(children: .contain)
@@ -4647,6 +4668,37 @@ private struct SegmentTimelineBlockView: View {
 
     private var hasRecognizedVoiceInputText: Bool {
         VoiceInputPlaceholderPolicy.isRecognizedTranscript(block.segment)
+    }
+
+    @ViewBuilder
+    private var timelinePlayheadTailOverlay: some View {
+        if showsPlayheadTail,
+           let playheadContentX,
+           let localX = PlayheadVisualState.subtitleTrackSegmentTailLocalX(
+            playheadContentX: playheadContentX,
+            segmentStartX: contentStartX,
+            segmentWidth: displayWidth
+        ) {
+            Rectangle()
+                .fill(
+                    Color.playheadAccent(
+                        for: playheadVisualState,
+                        whiteModeEnabled: editorInterfaceSettings.whiteModeEnabled
+                    )
+                    .opacity(PlayheadVisualState.subtitleTrackSegmentTailOpacity)
+                )
+                .frame(width: 1, height: segmentBlockHeightForTimeline)
+                .position(
+                    x: min(max(0, localX), displayWidth),
+                    y: segmentBlockHeightForTimeline / 2
+                )
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
+        }
+    }
+
+    private var segmentBlockHeightForTimeline: CGFloat {
+        EditorTextScaleMetrics.timelineSegmentBlockHeight(for: editorInterfaceSettings)
     }
 
     private func scheduleTextCommit(for newValue: String) {
@@ -5261,7 +5313,7 @@ private struct DesktopLikeDiamondView: View {
     var body: some View {
         ZStack {
             DiamondShape()
-                .fill(Color(visualState.fill))
+                .fill(Color(visualState.fill).opacity(visualState.fill == .fluorescentRed ? 0.7 : 1.0))
                 .overlay(
                     DiamondShape()
                         .stroke(Color.black.opacity(0.94), lineWidth: visualState.isHighlighted ? 1.8 : 1.2)
@@ -5463,13 +5515,6 @@ private struct TrackpadSpecialTouchAreaView: View {
                 ],
                 [
                     TrackpadScriptKeyDescriptor(
-                        id: "restart",
-                        systemName: "arrow.counterclockwise",
-                        accessibilityID: "button.trackpad.special.restart",
-                        accessibilityLabel: AppUIStrings.timelineTrackpadSpecialScriptRestartTitle,
-                        action: .restart
-                    ),
-                    TrackpadScriptKeyDescriptor(
                         id: "record",
                         systemName: isRecording ? "stop.circle.fill" : "record.circle",
                         accessibilityID: "button.trackpad.special.record",
@@ -5477,6 +5522,13 @@ private struct TrackpadSpecialTouchAreaView: View {
                             ? AppUIStrings.timelineTrackpadSpecialScriptStopTitle
                             : AppUIStrings.timelineTrackpadSpecialScriptRecordTitle,
                         action: .recordToggle
+                    ),
+                    TrackpadScriptKeyDescriptor(
+                        id: "restart",
+                        systemName: "arrow.counterclockwise",
+                        accessibilityID: "button.trackpad.special.restart",
+                        accessibilityLabel: AppUIStrings.timelineTrackpadSpecialScriptRestartTitle,
+                        action: .restart
                     )
                 ]
             ]

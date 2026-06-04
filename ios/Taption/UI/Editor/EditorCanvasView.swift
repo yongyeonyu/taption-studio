@@ -616,6 +616,7 @@ struct EditorCanvasView: View {
                     SubtitleStylePopupView(
                         settings: subtitleStyleSettings,
                         isPremiumActive: isPremiumActive || featureAccessSnapshot.speakerSettings.isUnlocked,
+                        showsSpeakerSettings: featureAccessSnapshot.speakerSettings.isVisible,
                         showsVideoWithSubtitlesExport: featureAccessSnapshot.videoWithSubtitlesExport.isVisible,
                         showsCustomFontImport: featureAccessSnapshot.customFontImport.isVisible,
                         showsIconAlignment: featureAccessSnapshot.iconAlignment.isVisible,
@@ -1234,7 +1235,7 @@ struct EditorCanvasView: View {
                 onAddSubtitleFromSilenceSegment: onAddSubtitleFromSilenceSegment,
                 onRequestSilencePlayheadAdd: requestSilencePlayheadAdd,
                 keyboardNavigationController: textInputNavigationController,
-                onBeginSubtitleTextEditing: beginTimelineSubtitleTextEditing,
+                onBeginSubtitleTextEditing: beginSubtitleEditorTextEditing,
                 onEditSubtitleText: onEditSubtitleText,
                 onTimelineTextFocusChanged: handleTimelineTextFocusChanged,
                 onRequestSubtitleSplit: requestSubtitleSplit,
@@ -1311,6 +1312,7 @@ struct EditorCanvasView: View {
                 onConfirmVoiceInputSpeechSession: onConfirmVoiceInputSpeechSession,
                 onCancelVoiceInputPanels: cancelVoiceInputPanels
             )
+            .padding(.bottom, isSubtitleEditorTextFocused ? keyboardHeight : 0)
         case .bottomMenu:
             let playbackTransportLiftAdjustment = transportLiftAdjustment(
                 subtitleSegmentsFrame: subtitleSegmentsWidgetFrame(
@@ -1579,7 +1581,7 @@ struct EditorCanvasView: View {
 
     private func beginTrackpadSubtitleTextEditing() {
         guard let segmentID = trackpadEditableSubtitleID else { return }
-        beginTimelineSubtitleTextEditing(segmentID)
+        beginSubtitleEditorTextEditing(segmentID)
     }
 
     private func endInlineTextEditingForTouchWidgetTouch() -> Bool {

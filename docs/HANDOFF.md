@@ -82,6 +82,10 @@ Before finishing a meaningful session:
   `f3ca16c8-34fc-4cc0-8715-d99b9e7a4f29`, and a no-`--conversation-id`
   `Scripts/jammini_delegate.sh` transport check that sent to the same
   conversation
+- the current helper status view should now be read as:
+  `canonical_conversation_id=f3ca...` for the project thread, plus optional
+  `worker_handoff_conversation_id=12fe...` when Jammini is replying from a
+  separate worker session
 
 2026-05-28:
 

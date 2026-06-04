@@ -906,6 +906,20 @@ enum LumaProjectExport {
         )
     }
 
+    private nonisolated static func runtimeTextRunBackgroundColor(
+        for settings: SubtitleStyleSettings
+    ) -> String {
+        let normalized = settings.normalized
+        guard normalized.isBackgroundEnabled else {
+            return rgbaString("#000000", alpha: 0.0)
+        }
+
+        return rgbaString(
+            normalized.backgroundColorHex,
+            alpha: Double(normalized.backgroundOpacityPercent) / 100.0
+        )
+    }
+
     nonisolated static func runtimeTitleLayoutSnapshot(
         text: String,
         settings: SubtitleStyleSettings,
@@ -922,7 +936,7 @@ enum LumaProjectExport {
             backgroundRect: layout.backgroundRect,
             contentRect: layout.contentRect,
             backgroundAutoSizeForText: false,
-            textRunBackgroundColor: rgbaString("#000000", alpha: 0.0)
+            textRunBackgroundColor: runtimeTextRunBackgroundColor(for: settings)
         )
     }
 
@@ -1048,7 +1062,7 @@ enum LumaProjectExport {
                         "paragraphStyle": paragraphStyle(alignment: layout.paragraphAlignment, lineSpacing: layout.lineSpacing),
                         "strokeColor": rgbaString(layout.normalizedSettings.borderColorHex, alpha: 1),
                         "strokeWidth": layout.borderWidth > 0 ? -layout.borderWidth : 0,
-                        "backgroundColor": rgbaString("#000000", alpha: 0.0)
+                        "backgroundColor": runtimeTextRunBackgroundColor(for: layout.normalizedSettings)
                     ],
                     "length": text.count,
                     "start": 0

@@ -940,6 +940,21 @@ enum EditorTextScaleMetrics {
         return max(20, rowHeight - 12)
     }
 
+    static func editorTextInputMaxHeight(for settings: EditorInterfaceSettings, lineCount: Int) -> CGFloat {
+        guard lineCount > 1 else {
+            return max(20, editorSingleLineRowHeight(for: settings) - 12)
+        }
+        let fontSize = editorFontSize(for: settings)
+        let stackedLineHeight = SubtitleEditorSpeakerLaneLayout.subtitleLineHeight(fontSize: fontSize)
+            * CGFloat(lineCount)
+            + 10
+        let rowHeight = max(
+            editorMultiLineRowHeight(for: settings),
+            ceil(stackedLineHeight)
+        )
+        return max(20, rowHeight - 12)
+    }
+
     static func timelineTextInputMaxHeight(for settings: EditorInterfaceSettings) -> CGFloat {
         max(24, timelineSegmentBlockHeight(for: settings) - 16)
     }

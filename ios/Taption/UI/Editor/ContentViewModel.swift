@@ -218,6 +218,7 @@ final class ContentViewModel: ObservableObject {
     private var playbackPerformanceMonitor = PlaybackPerformanceMonitor()
     private var waveformSeekCoalescer = TimelineScrubSeekCoalescer()
     private var timelineNavigationSeekCoalescer = TimelineScrubSeekCoalescer()
+    private var activeTimelineScrubPreviewFrame: Int?
     private var photoLibraryVideoLoadRequestID = UUID()
     private var removeAdsEntitlementRestoreTask: Task<Void, Never>?
     private var removeAdsTransactionUpdatesTask: Task<Void, Never>?
@@ -982,11 +983,7 @@ final class ContentViewModel: ObservableObject {
     }
 
     func presentFilePicker() {
-        if pendingCompanionFolderImport != nil {
-            presentCompanionAccessPicker()
-            return
-        }
-        importPickerMode = .files
+        clearCompanionFolderImportState(resetImportPickerMode: true)
         isImportPickerPresented = true
     }
 
@@ -1219,6 +1216,7 @@ final class ContentViewModel: ObservableObject {
     func handleImportResult(_ result: Result<[URL], Error>) {
         importPickerMode = .files
         isCompanionAccessPickerPresented = false
+        companionAccessPickerRequestID = UUID()
         switch result {
         case .success(let urls):
             pendingCompanionFolderImport = nil
@@ -1248,6 +1246,7 @@ final class ContentViewModel: ObservableObject {
             )
             handleImportedFiles(expandedURLs)
         case .failure(let error):
+            clearCompanionFolderImportState()
             statusMessage = AppUIStrings.fileOpenFailed(error.localizedDescription)
             logAutomation(
                 "file_open_failed",
@@ -1262,6 +1261,7 @@ final class ContentViewModel: ObservableObject {
     func handleCompanionFolderImportResult(_ result: Result<[URL], Error>) {
         isImportPickerPresented = false
         isCompanionAccessPickerPresented = false
+        companionAccessPickerRequestID = UUID()
         guard let pendingImport = pendingCompanionFolderImport else { return }
 
         switch result {
@@ -1802,7 +1802,12 @@ final class ContentViewModel: ObservableObject {
         
         statusMessage = AppUIStrings.photoVideoLoadedMessage(video.displayName)
         startMetadataLoad(from: video.asset, requestID: requestID, sourceName: video.displayName)
-        scheduleWaveformLoad(from: video.asset, sourceID: video.displayName, requestID: waveformID)
+        scheduleWaveformLoad(
+            from: video.asset,
+            sourceID: video.displayName,
+            cacheKey: "photo-library:\(video.localIdentifier)",
+            requestID: waveformID
+        )
     }
 
     @discardableResult
@@ -3922,6 +3927,11 @@ final class ContentViewModel: ObservableObject {
         }
 
         pendingSRTExportAdRequest = adRequest
+        guard adRequest.shouldShowAd else {
+            routeConfirmedSRTSave(.save)
+            return
+        }
+
         srtExportAdGatePresentation = ExportAdGatePresentation.presentation(
             for: adRequest,
             changedSubtitleCount: unsavedSubtitleChanges.changedSegmentCount,
@@ -4378,7 +4388,8 @@ final class ContentViewModel: ObservableObject {
             subtitleVideoExportAdGatePresentation = nil
             return
         }
-        guard result.adAllowedToContinue else {
+        let shouldContinueWithoutAd = shouldContinueExportAfterUnavailableAd(result, request: request)
+        guard result.adAllowedToContinue || shouldContinueWithoutAd else {
             statusMessage = AppUIStrings.subtitleVideoExportAdGateUnavailableMessage
             pendingSubtitleVideoExportAdGate = nil
             subtitleVideoExportAdGatePresentation = nil
@@ -4387,7 +4398,9 @@ final class ContentViewModel: ObservableObject {
 
         pendingSubtitleVideoExportAdGate = nil
         subtitleVideoExportAdGatePresentation = nil
-        statusMessage = AppUIStrings.subtitleVideoExportAdGateCompletedMessage
+        if result.adAllowedToContinue {
+            statusMessage = AppUIStrings.subtitleVideoExportAdGateCompletedMessage
+        }
         requestSubtitleVideoExport(
             styleSettings: pending.styleSettings,
             widthMode: pending.widthMode,
@@ -4401,7 +4414,8 @@ final class ContentViewModel: ObservableObject {
         request: AdMobAdapterRequest
     ) {
         logAdAdapterResult(result, request: request)
-        guard result.adAllowedToContinue else {
+        let shouldContinueWithoutAd = shouldContinueExportAfterUnavailableAd(result, request: request)
+        guard result.adAllowedToContinue || shouldContinueWithoutAd else {
             statusMessage = AppUIStrings.srtExportAdGateUnavailableMessage
             pendingSRTSaveAction = nil
             pendingSRTSaveFormat = nil
@@ -4412,10 +4426,34 @@ final class ContentViewModel: ObservableObject {
             return
         }
 
-        statusMessage = AppUIStrings.srtExportAdGateCompletedMessage
+        if result.adAllowedToContinue {
+            statusMessage = AppUIStrings.srtExportAdGateCompletedMessage
+        }
         pendingSRTExportAdRequest = nil
         srtExportAdGatePresentation = nil
         routeConfirmedSRTSave(pendingSRTSaveAction ?? .save)
+    }
+
+    private func shouldContinueExportAfterUnavailableAd(
+        _ result: AdMobAdapterResult,
+        request: AdMobAdapterRequest
+    ) -> Bool {
+        guard result.status == .unavailable || result.status == .failed else {
+            return false
+        }
+
+        logAutomation(
+            "export_ad_gate_fallback_used",
+            fields: [
+                "placement": .string(request.placement.rawValue),
+                "purchase_state": .string(request.purchaseState),
+                "ad_format": .string(request.format.rawValue),
+                "provider": .string(result.provider.rawValue),
+                "status": .string(result.status.rawValue),
+                "context": .string(request.context)
+            ]
+        )
+        return true
     }
 
     private func routeConfirmedSRTSave(_ action: SRTSaveAction) {
@@ -5479,6 +5517,7 @@ final class ContentViewModel: ObservableObject {
         metadataRequestID = UUID()
         waveformRequestID = UUID()
         isImportPickerPresented = false
+        clearCompanionFolderImportState(resetImportPickerMode: true)
         isSRTExportPresented = false
         isSubtitleVideoExportPickerPresented = false
         srtExportFilename = SRTExport.defaultFilename(for: nil)
@@ -6653,6 +6692,7 @@ final class ContentViewModel: ObservableObject {
         guard editableTimelineTotalFrames > 0 else { return }
         let targetFrame = FrameClockSync.clampedFrame(frame, totalFrames: editableTimelineTotalFrames)
         guard targetFrame != videoState.currentFrame || finished else { return }
+        activeTimelineScrubPreviewFrame = finished ? nil : targetFrame
         selectedSubtitleID = nil
         previewTimelinePosition(toFrame: targetFrame)
         let now = ProcessInfo.processInfo.systemUptime
@@ -6740,6 +6780,7 @@ final class ContentViewModel: ObservableObject {
     ) {
         guard editableTimelineTotalFrames > 0 else { return }
         let targetFrame = FrameClockSync.clampedFrame(frame, totalFrames: editableTimelineTotalFrames)
+        activeTimelineScrubPreviewFrame = finished ? nil : targetFrame
         previewTimelinePosition(toFrame: targetFrame)
 
         let now = ProcessInfo.processInfo.systemUptime
@@ -7352,6 +7393,15 @@ final class ContentViewModel: ObservableObject {
         return accessURL
     }
 
+    private func clearCompanionFolderImportState(resetImportPickerMode: Bool = false) {
+        pendingCompanionFolderImport = nil
+        companionAccessPickerRequestID = UUID()
+        isCompanionAccessPickerPresented = false
+        if resetImportPickerMode {
+            importPickerMode = .files
+        }
+    }
+
     private func reacquireSelectedFileSecurityScopes() {
         let selectedURLs = [
             selectedVideoURL,
@@ -7859,12 +7909,18 @@ final class ContentViewModel: ObservableObject {
         }
     }
 
-    private func startWaveformLoad(from asset: AVAsset, sourceID: String, requestID: UUID) {
+    private func startWaveformLoad(
+        from asset: AVAsset,
+        sourceID: String,
+        cacheKey: String? = nil,
+        requestID: UUID
+    ) {
         deferredWaveformStartTask?.cancel()
         let request = WaveformAsyncAssetLoadRequest(
             requestID: requestID,
             asset: asset,
             sourceID: sourceID,
+            cacheKey: cacheKey,
             durationHint: videoState.duration > 0 ? videoState.duration : nil,
             fps: videoState.fps
         )
@@ -7969,21 +8025,36 @@ final class ContentViewModel: ObservableObject {
         }
     }
 
-    private func scheduleWaveformLoad(from asset: AVAsset, sourceID: String, requestID: UUID) {
+    private func scheduleWaveformLoad(
+        from asset: AVAsset,
+        sourceID: String,
+        cacheKey: String? = nil,
+        requestID: UUID
+    ) {
         deferredWaveformStartTask?.cancel()
+        let delay = VideoPreviewPerformancePolicy.deferredWaveformLoadDelayNanoseconds
+        if delay == 0 {
+            startWaveformLoad(from: asset, sourceID: sourceID, cacheKey: cacheKey, requestID: requestID)
+            return
+        }
         deferredWaveformStartTask = Task { [weak self] in
-            try? await Task.sleep(nanoseconds: VideoPreviewPerformancePolicy.deferredWaveformLoadDelayNanoseconds)
+            try? await Task.sleep(nanoseconds: delay)
             await MainActor.run {
                 guard let self, self.waveformRequestID == requestID else { return }
-                self.startWaveformLoad(from: asset, sourceID: sourceID, requestID: requestID)
+                self.startWaveformLoad(from: asset, sourceID: sourceID, cacheKey: cacheKey, requestID: requestID)
             }
         }
     }
 
     private func scheduleWaveformLoad(from url: URL, requestID: UUID) {
         deferredWaveformStartTask?.cancel()
+        let delay = VideoPreviewPerformancePolicy.deferredWaveformLoadDelayNanoseconds
+        if delay == 0 {
+            startWaveformLoad(from: url, requestID: requestID)
+            return
+        }
         deferredWaveformStartTask = Task { [weak self] in
-            try? await Task.sleep(nanoseconds: VideoPreviewPerformancePolicy.deferredWaveformLoadDelayNanoseconds)
+            try? await Task.sleep(nanoseconds: delay)
             await MainActor.run {
                 guard let self, self.waveformRequestID == requestID else { return }
                 self.startWaveformLoad(from: url, requestID: requestID)
@@ -8018,7 +8089,8 @@ final class ContentViewModel: ObservableObject {
 
         let nextState = TimelinePlayerSync.synchronizedState(
             from: videoState,
-            currentTime: currentTime
+            currentTime: currentTime,
+            preservingScrubPreviewFrame: activeTimelineScrubPreviewFrame
         )
         let activeSubtitleChanged = syncPlaybackActiveSubtitleIfNeeded(currentFrame: nextState.currentFrame)
         samplePlaybackPerformanceIfNeeded(for: nextState)
@@ -8070,8 +8142,7 @@ final class ContentViewModel: ObservableObject {
             from: videoState,
             targetFrame: frame
         )
-        let targetTime = targetState.currentTime
-        let cmTime = CMTime(seconds: targetTime, preferredTimescale: 600)
+        let cmTime = FrameClockSync.cmTime(for: targetState.currentFrame, fps: targetState.fps)
         let tolerance = PlaybackSeekPolicy.tolerance(exact: exact, fps: videoState.fps)
         playbackController.seek(to: cmTime, tolerance: tolerance, cancelsPendingSeeks: true)
         setPlaybackActive(playbackController.isPlaying)

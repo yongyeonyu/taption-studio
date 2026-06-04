@@ -17,6 +17,7 @@
 - iPhone 후순위: iPhone은 iPad portrait가 닫힌 뒤 세로 모드 전용으로 같은 Core/UX를 재배치한다.
 - Desktop 연동: `.aissproj`와 `final.srt` 호환성을 단계적으로 강화한다.
 - STT/자동자막: v1 편집기 안정화 후 Apple Speech 기반으로 별도 단계에서 붙인다.
+- VAD waveform overlay 연구: 첫 공개 릴리즈 이후 next-priority research batch로 `waveform speech region overlay`를 검토한다. 후보 baseline은 `BSD WebRTC-family VAD`, 정확도 benchmark는 `Silero VAD`와 `pyannote.audio VAD`, heuristic fallback은 in-house rule-based path로 둔다.
 - 글로벌 수익화: 무료 버전은 광고 수익, 유료 버전은 광고 제거와 고급 기능으로 수익화한다.
 
 ### 1.1 First Release Cutline

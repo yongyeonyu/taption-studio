@@ -73,7 +73,7 @@ struct SubtitleBoundaryHandleVisualState: Equatable, Sendable {
     ) -> SubtitleBoundaryHandleVisualState {
         let highlighted = isSelected || isMergePreviewActive
         let idleFill: SubtitleBoundaryHandleRGB = kind == .arrow ? .arrowIdle : .diamondIdle
-        let selectedFill: SubtitleBoundaryHandleRGB = kind == .arrow ? .fluorescentPurple : .diamondSelected
+        let selectedFill: SubtitleBoundaryHandleRGB = kind == .arrow ? .fluorescentPurple : .fluorescentRed
         let mergeFill: SubtitleBoundaryHandleRGB = kind == .arrow ? .fluorescentGreen : .fluorescentGreen
         let errorFill: SubtitleBoundaryHandleRGB = kind == .arrow ? .fluorescentRed : .fluorescentGreen
         return SubtitleBoundaryHandleVisualState(

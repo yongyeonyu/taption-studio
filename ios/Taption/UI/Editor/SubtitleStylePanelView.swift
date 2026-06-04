@@ -384,6 +384,7 @@ struct SubtitleStylePopupView: View {
     let settings: SubtitleStyleSettings
     let isPremiumActive: Bool
     let showsUHD: Bool
+    let showsSpeakerSettings: Bool
     let showsVideoWithSubtitlesExport: Bool
     let showsCustomFontImport: Bool
     let showsIconAlignment: Bool
@@ -421,6 +422,7 @@ struct SubtitleStylePopupView: View {
     init(
         settings: SubtitleStyleSettings,
         isPremiumActive: Bool = false,
+        showsSpeakerSettings: Bool = false,
         showsVideoWithSubtitlesExport: Bool = true,
         showsCustomFontImport: Bool = true,
         showsIconAlignment: Bool = true,
@@ -443,6 +445,7 @@ struct SubtitleStylePopupView: View {
         self.settings = settings
         self.isPremiumActive = isPremiumActive
         self.showsUHD = showsUHD ?? (AppEnvironment.current.isInternalBuild || isPremiumActive)
+        self.showsSpeakerSettings = showsSpeakerSettings
         self.showsVideoWithSubtitlesExport = showsVideoWithSubtitlesExport
         self.showsCustomFontImport = showsCustomFontImport
         self.showsIconAlignment = showsIconAlignment
@@ -471,6 +474,16 @@ struct SubtitleStylePopupView: View {
         _subtitleVideoExportWidthSelection = State(
             initialValue: initialWidthSelection
         )
+    }
+
+    static func availableTabIDs(showsSpeakerSettings: Bool) -> [String] {
+        availableTabs(showsSpeakerSettings: showsSpeakerSettings).map(\.rawValue)
+    }
+
+    private static func availableTabs(showsSpeakerSettings: Bool) -> [StyleTab] {
+        showsSpeakerSettings
+            ? StyleTab.allCases
+            : StyleTab.allCases.filter { $0 != .speaker }
     }
 
     var body: some View {
@@ -583,7 +596,7 @@ struct SubtitleStylePopupView: View {
 
     private var styleTabs: some View {
         HStack(spacing: 0) {
-            ForEach(StyleTab.allCases, id: \.self) { tab in
+            ForEach(Self.availableTabs(showsSpeakerSettings: showsSpeakerSettings), id: \.self) { tab in
                 let gatedFeature = premiumFeature(for: tab)
                 Button(uiText(tab.title)) {
                     if let gatedFeature, !isPremiumActive {
@@ -663,6 +676,8 @@ struct SubtitleStylePopupView: View {
             backgroundControls
         case .export:
             exportControls
+        case .speaker:
+            speakerControls
         }
     }
 
@@ -2089,6 +2104,8 @@ struct SubtitleStylePopupView: View {
         switch tab {
         case .text, .effect, .background, .export:
             return nil
+        case .speaker:
+            return .speakerSettings
         }
     }
 
@@ -2102,6 +2119,7 @@ private enum StyleTab: String, CaseIterable {
     case effect
     case background
     case export
+    case speaker
 
     var title: String {
         switch self {
@@ -2113,6 +2131,8 @@ private enum StyleTab: String, CaseIterable {
             return AppUIStrings.subtitleStyleBackgroundTabTitle
         case .export:
             return AppUIStrings.subtitleStyleExportTabTitle
+        case .speaker:
+            return AppUIStrings.subtitleStyleSpeakerTabTitle
         }
     }
 }

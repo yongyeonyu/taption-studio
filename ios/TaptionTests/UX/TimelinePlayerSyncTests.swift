@@ -94,4 +94,25 @@ struct TimelinePlayerSyncTests {
         #expect(synced.currentTime == 4)
         #expect(synced.totalFrames == 120)
     }
+
+    @Test func playerTimeDoesNotOverrideActiveScrubPreviewFrameAt29Point97Boundary() {
+        let state = VideoPresentationState(
+            currentTime: 0,
+            duration: 5,
+            currentFrame: 29,
+            totalFrames: 150,
+            fps: 29.97,
+            resolution: .zero,
+            sourceName: "ntsc.mp4"
+        )
+
+        let synced = TimelinePlayerSync.synchronizedState(
+            from: state,
+            currentTime: 0.9999,
+            preservingScrubPreviewFrame: 30
+        )
+
+        #expect(synced.currentFrame == 30)
+        #expect(abs(synced.currentTime - FrameClockSync.time(for: 30, fps: 29.97)) < 0.000_000_1)
+    }
 }

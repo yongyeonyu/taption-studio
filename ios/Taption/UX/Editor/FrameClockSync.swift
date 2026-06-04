@@ -1,3 +1,4 @@
+import CoreMedia
 import Foundation
 
 enum FrameRoundingMode: Sendable {
@@ -7,6 +8,11 @@ enum FrameRoundingMode: Sendable {
 }
 
 enum FrameClockSync {
+    private struct FrameTimebase: Sendable {
+        let frameDurationValue: Int64
+        let timescale: CMTimeScale
+    }
+
     nonisolated static let defaultFPS = 30.0
 
     nonisolated static func normalizeFPS(_ value: Double) -> Double {
@@ -31,6 +37,14 @@ enum FrameClockSync {
 
     nonisolated static func time(for frame: Int, fps: Double) -> TimeInterval {
         Double(max(frame, 0)) / normalizeFPS(fps)
+    }
+
+    nonisolated static func cmTime(for frame: Int, fps: Double) -> CMTime {
+        let timebase = frameTimebase(for: fps)
+        return CMTime(
+            value: CMTimeValue(max(frame, 0)) * CMTimeValue(timebase.frameDurationValue),
+            timescale: timebase.timescale
+        )
     }
 
     nonisolated static func frameCount(duration: TimeInterval, fps: Double) -> Int {
@@ -133,6 +147,29 @@ enum FrameClockSync {
 
     static func clockText(frame: Int, fps: Double) -> String {
         time(for: frame, fps: fps).frameClockText
+    }
+
+    private nonisolated static func frameTimebase(for fps: Double) -> FrameTimebase {
+        let normalized = normalizeFPS(fps)
+        if abs(normalized - 23.976) < 0.02 {
+            return FrameTimebase(frameDurationValue: 1001, timescale: 24_000)
+        }
+        if abs(normalized - 29.97) < 0.02 {
+            return FrameTimebase(frameDurationValue: 1001, timescale: 30_000)
+        }
+        if abs(normalized - 47.952) < 0.03 {
+            return FrameTimebase(frameDurationValue: 1001, timescale: 48_000)
+        }
+        if abs(normalized - 59.94) < 0.02 {
+            return FrameTimebase(frameDurationValue: 1001, timescale: 60_000)
+        }
+        if abs(normalized - 119.88) < 0.03 {
+            return FrameTimebase(frameDurationValue: 1001, timescale: 120_000)
+        }
+        return FrameTimebase(
+            frameDurationValue: 1000,
+            timescale: CMTimeScale(max(1, Int32((normalized * 1000).rounded())))
+        )
     }
 }
 

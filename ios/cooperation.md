@@ -194,6 +194,11 @@ then fall back to the repo's Git remote identity. This lets Dex reattach to the
 existing Taption/iPad conversation even when Antigravity metadata still points
 at the historical `ipad Subtitle Editor` local path.
 
+`Scripts/jammini_watchdog.sh --status` is the routing truth. It now reports the
+`canonical_conversation_id` for the project thread and, when visible from
+inbound packets, a separate `worker_handoff_conversation_id` so Dex can tell
+the main project conversation apart from Jammini's worker session.
+
 ## Bootstrap Prompt
 
 ```text

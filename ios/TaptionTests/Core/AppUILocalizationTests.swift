@@ -82,6 +82,67 @@ struct AppUILocalizationTests {
         #expect(values.isEmpty)
     }
 
+    @Test func bundledKoreanMainMenuSeedOverridesLegacyMenuEntries() throws {
+        let legacyData = try #require(
+            """
+            {
+              "schemaVersion": 1,
+              "languageID": "ko",
+              "namespace": "menu.settings",
+              "entries": [
+                { "key": "menu.save", "source": "Save", "target": "저장" },
+                { "key": "menu.exit", "source": "Exit", "target": "나가기" }
+              ]
+            }
+            """.data(using: .utf8)
+        )
+        let mainMenuData = try #require(
+            """
+            {
+              "schemaVersion": 1,
+              "languageID": "ko",
+              "namespace": "main.menu",
+              "entries": [
+                { "key": "menu.file", "source": "File", "target": "파일" },
+                { "key": "menu.video", "source": "Video", "target": "앨범" },
+                { "key": "menu.exit", "source": "Exit", "target": "종료" }
+              ]
+            }
+            """.data(using: .utf8)
+        )
+
+        let seed = AppUIBundledTranslationSource.mergedSeed(
+            from: [legacyData, mainMenuData],
+            for: .korean,
+            sourceStrings: [
+                AppUIStrings.openFilesMenuTitle,
+                AppUIStrings.openVideoMenuTitle,
+                AppUIStrings.saveMenuTitle,
+                AppUIStrings.exitMenuTitle
+            ]
+        )
+
+        #expect(seed.valuesBySource[AppUIStrings.openFilesMenuTitle] == "파일")
+        #expect(seed.valuesBySource[AppUIStrings.openVideoMenuTitle] == "앨범")
+        #expect(seed.valuesBySource[AppUIStrings.saveMenuTitle] == "저장")
+        #expect(seed.valuesBySource[AppUIStrings.exitMenuTitle] == "종료")
+        #expect(seed.valuesByKey["menu.video"] == "앨범")
+        #expect(seed.valuesByKey["menu.exit"] == "종료")
+    }
+
+    @Test func keyedLocalizationPrefersMainMenuOverrideOverSharedSourceText() {
+        let localization = AppUILocalization(
+            language: .korean,
+            valuesBySource: [AppUIStrings.videoMenuTitle: "비디오"],
+            valuesByKey: ["menu.video": "앨범"]
+        )
+
+        #expect(
+            localization.text(key: "menu.video", source: AppUIStrings.openVideoMenuTitle) == "앨범"
+        )
+        #expect(localization.text(AppUIStrings.videoMenuTitle) == "비디오")
+    }
+
     @Test func appUILocalizationFormatsTemplateReplacements() {
         let localization = AppUILocalization(
             language: .korean,

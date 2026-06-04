@@ -153,6 +153,73 @@ private final class SuspendedAdMobAdServingProbe: AdMobAdServing, @unchecked Sen
     }
 }
 
+private struct ImmediateAdMobAdServingProbe: AdMobAdServing, Sendable {
+    let showStatus: AdMobAdapterResultStatus
+    let showMessage: String
+
+    init(
+        showStatus: AdMobAdapterResultStatus,
+        showMessage: String = "Injected test result."
+    ) {
+        self.showStatus = showStatus
+        self.showMessage = showMessage
+    }
+
+    nonisolated func prepareAd(_ request: AdMobAdapterRequest) async -> AdMobAdapterResult {
+        let snapshot = await MainActor.run {
+            (
+                request.shouldShowAd,
+                request.format,
+                request.adUnit?.provider ?? .placeholder,
+                request.placement,
+                request.adUnit?.adUnitID ?? "",
+                request.requiredWatchSeconds
+            )
+        }
+        if !snapshot.0 || snapshot.1 == .none {
+            return AdMobAdapterResult(
+                status: .skipped,
+                provider: snapshot.2,
+                placement: snapshot.3,
+                format: snapshot.1,
+                adUnitID: snapshot.4,
+                requiredWatchSeconds: snapshot.5,
+                message: "Injected skipped result."
+            )
+        }
+        return AdMobAdapterResult(
+            status: .ready,
+            provider: snapshot.2,
+            placement: snapshot.3,
+            format: snapshot.1,
+            adUnitID: snapshot.4,
+            requiredWatchSeconds: snapshot.5,
+            message: "Injected ready result."
+        )
+    }
+
+    nonisolated func showAd(_ request: AdMobAdapterRequest) async -> AdMobAdapterResult {
+        let snapshot = await MainActor.run {
+            (
+                request.adUnit?.provider ?? .placeholder,
+                request.placement,
+                request.format,
+                request.adUnit?.adUnitID ?? "",
+                request.requiredWatchSeconds
+            )
+        }
+        return AdMobAdapterResult(
+            status: showStatus,
+            provider: snapshot.0,
+            placement: snapshot.1,
+            format: snapshot.2,
+            adUnitID: snapshot.3,
+            requiredWatchSeconds: snapshot.4,
+            message: showMessage
+        )
+    }
+}
+
 @MainActor
 private final class VoiceSegmentSpeechTranscriberProbe: VoiceSegmentSpeechTranscribing {
     private(set) var startCallCount = 0
@@ -564,6 +631,32 @@ struct ContentViewModelTests {
         )
     }
 
+    @Test func generalFilePickerClearsPendingCompanionPrompt() async throws {
+        let model = ContentViewModel(previewMode: false)
+        let fixture = try makePairedFixture(stem: "single_video_prompt_reset")
+        try FileManager.default.setAttributes(
+            [.posixPermissions: NSNumber(value: Int16(0o000))],
+            ofItemAtPath: fixture.srtURL.path
+        )
+        defer {
+            try? FileManager.default.setAttributes(
+                [.posixPermissions: NSNumber(value: Int16(0o644))],
+                ofItemAtPath: fixture.srtURL.path
+            )
+        }
+
+        model.handleImportResult(.success([fixture.videoURL]))
+        await waitForViewModelTasks(until: { model.isCompanionFolderPickerPresented })
+        #expect(model.isCompanionFolderPickerPresented == true)
+
+        model.presentFilePicker()
+        await waitForViewModelTasks()
+
+        #expect(model.isImportPickerPresented == true)
+        #expect(model.isCompanionFolderPickerPresented == false)
+        #expect(model.importPickerAllowedContentTypes == model.openFileTypes)
+    }
+
     @Test func companionFolderImportCompletesPendingVideoPairLoad() async throws {
         let model = ContentViewModel(previewMode: false)
         let fixture = try makePairedFixture(stem: "single_video_folder_retry")
@@ -616,6 +709,38 @@ struct ContentViewModelTests {
         #expect(model.subtitles.count == 1)
         #expect(model.subtitles.first?.text == "Hello from SRT")
         #expect(model.statusMessage == AppUIStrings.pairedFilesMessage(1))
+    }
+
+    @Test func exitEditorSessionClearsPendingCompanionPromptState() async throws {
+        let model = ContentViewModel(previewMode: false)
+        let fixture = try makePairedFixture(stem: "single_video_exit_reset")
+        try FileManager.default.setAttributes(
+            [.posixPermissions: NSNumber(value: Int16(0o000))],
+            ofItemAtPath: fixture.srtURL.path
+        )
+        defer {
+            try? FileManager.default.setAttributes(
+                [.posixPermissions: NSNumber(value: Int16(0o644))],
+                ofItemAtPath: fixture.srtURL.path
+            )
+        }
+
+        model.handleImportResult(.success([fixture.videoURL]))
+        await waitForViewModelTasks(until: { model.isCompanionFolderPickerPresented })
+        #expect(model.isCompanionFolderPickerPresented == true)
+
+        model.exitEditorSession()
+        await waitForViewModelTasks()
+
+        #expect(model.isImportPickerPresented == false)
+        #expect(model.isCompanionFolderPickerPresented == false)
+
+        model.presentFilePicker()
+        await waitForViewModelTasks()
+
+        #expect(model.isImportPickerPresented == true)
+        #expect(model.isCompanionFolderPickerPresented == false)
+        #expect(model.importPickerAllowedContentTypes == model.openFileTypes)
     }
 
     @Test func importingPairedVideoAndSrtTogetherLoadsBoth() throws {
@@ -2096,6 +2221,60 @@ struct ContentViewModelTests {
         #expect(adEvent?.1["context"] == .string("srt_export"))
     }
 
+    @Test func unavailableSRTExportAdFallsBackToExporter() async {
+        let recorder = AutomationEventRecorder()
+        let model = ContentViewModel(
+            previewMode: false,
+            adMobAdServing: ImmediateAdMobAdServingProbe(showStatus: .unavailable, showMessage: "No ad to show."),
+            automationLogger: { event, fields in
+                recorder.append(event, fields: fields)
+            }
+        )
+
+        model.requestSRTExport()
+        model.continueSRTExportAfterAdGate()
+        await waitForViewModelTasks()
+
+        #expect(model.srtExportAdGatePresentation == nil)
+        #expect(model.isSRTExportPresented == true)
+        #expect(model.statusMessage == AppUIStrings.srtExportRequestedMessage)
+        #expect(recorder.events.contains { entry in
+            entry.0 == "export_ad_gate_fallback_used"
+                && entry.1["placement"] == .string(MonetizationAdPlacement.srtExport.rawValue)
+                && entry.1["status"] == .string(AdMobAdapterResultStatus.unavailable.rawValue)
+        })
+    }
+
+    @Test func unavailableSubtitleVideoExportAdFallsBackToExportPicker() async {
+        let recorder = AutomationEventRecorder()
+        let model = ContentViewModel(
+            previewMode: true,
+            adMobAdServing: ImmediateAdMobAdServingProbe(showStatus: .unavailable, showMessage: "No ad to show."),
+            automationLogger: { event, fields in
+                recorder.append(event, fields: fields)
+            }
+        )
+
+        model.subtitles = [SubtitleSegment(index: 1, start: 0, end: 1, text: "Hello")]
+        model.requestSubtitleVideoExport(
+            styleSettings: model.subtitleStyleSettings,
+            widthMode: .matchLoadedVideo,
+            customWidth: nil
+        )
+        model.continueSubtitleVideoExportAfterAdGate()
+        await waitForViewModelTasks(until: {
+            model.subtitleVideoExportAdGatePresentation == nil || model.isSubtitleVideoExportPickerPresented
+        })
+
+        #expect(model.subtitleVideoExportAdGatePresentation == nil)
+        #expect(model.isSubtitleVideoExportPickerPresented == true)
+        #expect(recorder.events.contains { entry in
+            entry.0 == "export_ad_gate_fallback_used"
+                && entry.1["placement"] == .string(MonetizationAdPlacement.subtitleVideoExport.rawValue)
+                && entry.1["status"] == .string(AdMobAdapterResultStatus.unavailable.rawValue)
+        })
+    }
+
     @Test func premiumSRTExportPromptsForSpeakerColorSaveWhenSpeakerAssignmentsExist() async {
         let model = ContentViewModel(
             previewMode: false,
@@ -2779,10 +2958,9 @@ struct ContentViewModelTests {
         #expect(model.srtExportAdDecision.shouldShowAd == false)
         #expect(model.srtExportAdDecision.format == .none)
         model.requestSRTExport()
-        #expect(model.srtExportAdGatePresentation?.placement == .srtExport)
-        #expect(model.srtExportAdGatePresentation?.format == MonetizationAdFormat.none)
-        #expect(model.srtExportAdGatePresentation?.adUnitID == "")
-        #expect(model.isSRTExportPresented == false)
+        #expect(model.srtExportAdGatePresentation == nil)
+        #expect(model.isSRTExportPresented == true)
+        #expect(model.statusMessage == AppUIStrings.srtExportRequestedMessage)
         #expect(events.first?.0 == "purchase_state_changed")
         #expect(events.first?.1["entitlement"] == .string("remove_ads"))
         #expect(events.first?.1["state"] == .string("active"))
@@ -2833,9 +3011,8 @@ struct ContentViewModelTests {
 
         model.requestSRTExport()
 
-        #expect(model.srtExportAdGatePresentation?.placement == .srtExport)
-        #expect(model.srtExportAdGatePresentation?.format == MonetizationAdFormat.none)
-        #expect(model.isSRTExportPresented == false)
+        #expect(model.srtExportAdGatePresentation == nil)
+        #expect(model.isSRTExportPresented == true)
         #expect(recorder.events.contains { entry in
             entry.0 == "srt_export_requested"
                 && entry.1["purchase_state"] == .string("remove_ads")

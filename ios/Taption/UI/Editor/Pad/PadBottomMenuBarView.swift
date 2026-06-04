@@ -1,6 +1,16 @@
 import SwiftUI
 
 struct PadBottomMenuBarView: View {
+    private enum MainMenuTranslationKey {
+        static let file = "menu.file"
+        static let video = "menu.video"
+        static let save = "menu.save"
+        static let caption = "menu.caption"
+        static let settings = "menu.settings"
+        static let help = "menu.help"
+        static let exit = "menu.exit"
+    }
+
     let statusMessage: String
     let onOpenFiles: () -> Void
     let onOpenVideo: () -> Void
@@ -39,6 +49,8 @@ struct PadBottomMenuBarView: View {
     private let transportReservedWidth: CGFloat = 362 * 0.7
     private let transportVerticalLift: CGFloat = 12 * 0.7
     private let transportHorizontalSpacing: CGFloat = 6 * 0.7
+    private let menuVerticalPadding: CGFloat = 2
+    private let menuBottomPadding: CGFloat = 4
 
     var body: some View {
         GeometryReader { proxy in
@@ -79,11 +91,13 @@ struct PadBottomMenuBarView: View {
                     rightMenuGroup
                 }
                 .padding(.horizontal, 24)
-                .padding(.vertical, 2)
+                .padding(.top, menuVerticalPadding)
+                .padding(.bottom, menuBottomPadding)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
             }
             .padding(.horizontal, 18)
-            .padding(.vertical, 2)
+            .padding(.top, menuVerticalPadding)
+            .padding(.bottom, menuBottomPadding)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .background(chromeStyle.panelBackground)
         }
@@ -103,9 +117,9 @@ struct PadBottomMenuBarView: View {
 
     private var leftMenuGroup: some View {
         HStack(spacing: 14) {
-            footerButton(.openFiles, AppUIStrings.openFilesMenuTitle, action: onOpenFiles)
-            footerButton(.openVideo, AppUIStrings.openVideoMenuTitle, action: onOpenVideo)
-            footerButton(.save, AppUIStrings.saveMenuTitle, action: onSaveSRT)
+            footerButton(.openFiles, AppUIStrings.openFilesMenuTitle, translationKey: MainMenuTranslationKey.file, action: onOpenFiles)
+            footerButton(.openVideo, AppUIStrings.openVideoMenuTitle, translationKey: MainMenuTranslationKey.video, action: onOpenVideo)
+            footerButton(.save, AppUIStrings.saveMenuTitle, translationKey: MainMenuTranslationKey.save, action: onSaveSRT)
             if showsFCPXMLMenu {
                 fcpxmlMenu
             }
@@ -198,17 +212,19 @@ struct PadBottomMenuBarView: View {
             footerButton(
                 .style,
                 AppUIStrings.styleMenuTitle,
+                translationKey: MainMenuTranslationKey.caption,
                 action: onStyle
             )
-            footerButton(.settings, AppUIStrings.settingsMenuTitle, action: onSettings)
-            footerButton(.help, AppUIStrings.helpMenuTitle, action: onHelp)
-            footerButton(.exit, AppUIStrings.exitMenuTitle, action: onExit)
+            footerButton(.settings, AppUIStrings.settingsMenuTitle, translationKey: MainMenuTranslationKey.settings, action: onSettings)
+            footerButton(.help, AppUIStrings.helpMenuTitle, translationKey: MainMenuTranslationKey.help, action: onHelp)
+            footerButton(.exit, AppUIStrings.exitMenuTitle, translationKey: MainMenuTranslationKey.exit, action: onExit)
         }
     }
 
     private func footerButton(
         _ itemID: BottomMenuItemID,
         _ title: String,
+        translationKey: String? = nil,
         isEnabled: Bool = true,
         overrideColor: Color? = nil,
         showsPremiumBadge: Bool = false,
@@ -216,7 +232,7 @@ struct PadBottomMenuBarView: View {
     ) -> some View {
         BottomMenuTextButton(
             itemID: itemID,
-            title: uiText(title),
+            title: uiText(title, key: translationKey),
             isEnabled: isEnabled,
             overrideColor: overrideColor,
             showsPremiumBadge: showsPremiumBadge,
@@ -228,8 +244,9 @@ struct PadBottomMenuBarView: View {
         )
     }
 
-    private func uiText(_ source: String) -> String {
-        appUILocalization.text(source)
+    private func uiText(_ source: String, key: String? = nil) -> String {
+        guard let key else { return appUILocalization.text(source) }
+        return appUILocalization.text(key: key, source: source)
     }
 
     private var voiceIndicatorColor: Color? {

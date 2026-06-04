@@ -60,6 +60,21 @@ enum TimelinePlayerSync {
         from state: VideoPresentationState,
         currentTime: TimeInterval
     ) -> VideoPresentationState {
+        synchronizedState(
+            from: state,
+            currentTime: currentTime,
+            preservingScrubPreviewFrame: nil
+        )
+    }
+
+    static func synchronizedState(
+        from state: VideoPresentationState,
+        currentTime: TimeInterval,
+        preservingScrubPreviewFrame previewFrame: Int?
+    ) -> VideoPresentationState {
+        if let previewFrame {
+            return synchronizedTimelineState(from: state, targetFrame: previewFrame)
+        }
         let position = position(
             currentTime: currentTime,
             duration: state.duration,

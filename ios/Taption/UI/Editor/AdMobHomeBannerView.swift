@@ -37,6 +37,13 @@ enum HomeBannerAdSizing {
 struct HomeBannerAdSurfaceView: View {
     let presentation: HomeBannerAdPresentation
     @ObservedObject private var consentManager = AdMobConsentManager.shared
+    @State private var usesInternalSampleFallback = false
+
+    private var effectiveAdUnitID: String {
+        usesInternalSampleFallback
+            ? AdMobRuntimeConfiguration.sampleAdaptiveBannerAdUnitID
+            : presentation.adUnitID
+    }
 
     var body: some View {
         ZStack {
@@ -45,18 +52,52 @@ struct HomeBannerAdSurfaceView: View {
 
             if presentation.provider == .admob && consentManager.canRequestAds {
                 LiveHomeBannerAdView(
-                    adUnitID: presentation.adUnitID,
-                    accessibilityValue: presentation.accessibilityValue
+                    adUnitID: effectiveAdUnitID,
+                    accessibilityValue: presentation.accessibilityValue,
+                    allowsInternalSampleFallback: AppEnvironment.current.isInternalBuild && !usesInternalSampleFallback,
+                    onInternalSampleFallbackRequested: {
+                        guard !usesInternalSampleFallback else { return }
+                        usesInternalSampleFallback = true
+                        AutomationLogger.shared.log(
+                            "admob_home_banner_internal_sample_fallback_requested",
+                            fields: [
+                                "placement": .string(MonetizationAdPlacement.homeBanner.rawValue),
+                                "provider": .string(AdMobAdapterProvider.admob.rawValue),
+                                "live_ad_unit_id": .string(presentation.adUnitID),
+                                "sample_ad_unit_id": .string(AdMobRuntimeConfiguration.sampleAdaptiveBannerAdUnitID),
+                                "status": .string("fallback_requested")
+                            ]
+                        )
+                    }
                 )
             }
+        }
+        .onChange(of: presentation.adUnitID) { _, _ in
+            usesInternalSampleFallback = false
         }
     }
 }
 
 #if canImport(GoogleMobileAds)
+enum HomeBannerAdFallbackPolicy {
+    nonisolated static func shouldUseInternalSampleAd(
+        for error: NSError,
+        allowsInternalSampleFallback: Bool,
+        isUsingSampleAdUnit: Bool
+    ) -> Bool {
+        guard allowsInternalSampleFallback, !isUsingSampleAdUnit else {
+            return false
+        }
+
+        return error.domain == "com.google.admob" && error.code == 1
+    }
+}
+
 private struct LiveHomeBannerAdView: View {
     let adUnitID: String
     let accessibilityValue: String
+    let allowsInternalSampleFallback: Bool
+    let onInternalSampleFallbackRequested: () -> Void
 
     @ObservedObject private var consentManager = AdMobConsentManager.shared
 
@@ -69,7 +110,9 @@ private struct LiveHomeBannerAdView: View {
                 adUnitID: adUnitID,
                 standardSize: standardSize,
                 canRequestAds: consentManager.canRequestAds,
-                accessibilityValue: accessibilityValue
+                accessibilityValue: accessibilityValue,
+                allowsInternalSampleFallback: allowsInternalSampleFallback,
+                onInternalSampleFallbackRequested: onInternalSampleFallbackRequested
             )
             .frame(width: cgSize.width, height: cgSize.height)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
@@ -84,9 +127,11 @@ private struct LiveAdaptiveBannerContainerView: UIViewRepresentable {
     let standardSize: HomeBannerAdStandardSize
     let canRequestAds: Bool
     let accessibilityValue: String
+    let allowsInternalSampleFallback: Bool
+    let onInternalSampleFallbackRequested: () -> Void
 
     func makeCoordinator() -> Coordinator {
-        Coordinator()
+        Coordinator(onInternalSampleFallbackRequested: onInternalSampleFallbackRequested)
     }
 
     func makeUIView(context: Context) -> BannerView {
@@ -113,7 +158,9 @@ private struct LiveAdaptiveBannerContainerView: UIViewRepresentable {
             width: roundedWidth,
             height: roundedHeight,
             slotWidth: Int(standardSize.cgSize.width.rounded()),
-            slotHeight: Int(standardSize.cgSize.height.rounded())
+            slotHeight: Int(standardSize.cgSize.height.rounded()),
+            allowsInternalSampleFallback: allowsInternalSampleFallback,
+            isUsingSampleAdUnit: adUnitID == AdMobRuntimeConfiguration.sampleAdaptiveBannerAdUnitID
         )
 
         guard canRequestAds else {
@@ -159,13 +206,30 @@ private struct LiveAdaptiveBannerContainerView: UIViewRepresentable {
         private var currentSlotWidth = 0
         private var currentSlotHeight = 0
         private var lastBlockedSignature = ""
+        private var allowsInternalSampleFallback = false
+        private var isUsingSampleAdUnit = false
+        private let onInternalSampleFallbackRequested: () -> Void
 
-        func updateContext(adUnitID: String, width: Int, height: Int, slotWidth: Int, slotHeight: Int) {
+        init(onInternalSampleFallbackRequested: @escaping () -> Void) {
+            self.onInternalSampleFallbackRequested = onInternalSampleFallbackRequested
+        }
+
+        func updateContext(
+            adUnitID: String,
+            width: Int,
+            height: Int,
+            slotWidth: Int,
+            slotHeight: Int,
+            allowsInternalSampleFallback: Bool,
+            isUsingSampleAdUnit: Bool
+        ) {
             currentAdUnitID = adUnitID
             currentWidth = width
             currentHeight = height
             currentSlotWidth = slotWidth
             currentSlotHeight = slotHeight
+            self.allowsInternalSampleFallback = allowsInternalSampleFallback
+            self.isUsingSampleAdUnit = isUsingSampleAdUnit
         }
 
         func logBlocked(reason: String) {
@@ -211,6 +275,15 @@ private struct LiveAdaptiveBannerContainerView: UIViewRepresentable {
                     uniquingKeysWith: { _, new in new }
                 )
             )
+            if HomeBannerAdFallbackPolicy.shouldUseInternalSampleAd(
+                for: nsError,
+                allowsInternalSampleFallback: allowsInternalSampleFallback,
+                isUsingSampleAdUnit: isUsingSampleAdUnit
+            ) {
+                DispatchQueue.main.async { [self] in
+                    self.onInternalSampleFallbackRequested()
+                }
+            }
         }
 
         func bannerViewDidRecordImpression(_ bannerView: BannerView) {

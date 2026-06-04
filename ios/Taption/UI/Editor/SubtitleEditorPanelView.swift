@@ -452,7 +452,6 @@ private struct SubtitleEditorRowView: View {
 
     private func requestTextFocus() {
         DispatchQueue.main.async {
-            onSelectRow(segment.id)
             isTextFocused = true
         }
     }
@@ -517,7 +516,6 @@ private struct SubtitleEditorRowView: View {
             onSelectRow(segment.id)
         case .beginTextEditing:
             onBeginTextEditing(segment.id)
-            requestTextFocus()
         }
     }
 
@@ -558,7 +556,7 @@ private struct SubtitleEditorRowView: View {
                                 minHeight: 20,
                                 maxHeight: EditorTextScaleMetrics.editorTextInputMaxHeight(
                                     for: editorInterfaceSettings,
-                                    multiline: displayedLineCount > 1
+                                    lineCount: displayedLineCount
                                 ),
                                 alignment: SubtitleSegmentEditingPresentationPolicy.editorFrameAlignment(
                                     isEditing: isEditingText

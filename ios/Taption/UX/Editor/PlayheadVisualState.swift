@@ -12,6 +12,8 @@ enum PlayheadVisualState: Sendable {
     static let waveformHandleVisibleWidthScale = 0.90
     static let waveformHandleVisibleHeightScale = 0.81
     static let waveformSliceGripCenterYOffset = 0.0
+    static let playheadLineOpacity = 0.72
+    static let subtitleTrackSegmentTailDimOpacityScale = 0.5
     static let subtitleTrackHandleVisibleHeight = subtitleTrackRestingY + subtitleTrackMarkerDiameter / 2
     static let subtitleTrackHandleTouchTargetSize = 44.0
     static let subtitleTrackSliceKnobRevealThreshold = 6.0
@@ -58,6 +60,22 @@ enum PlayheadVisualState: Sendable {
             translationY: dragOffsetY,
             maxOffsetY: maxOffsetY
         )
+    }
+
+    static var subtitleTrackSegmentTailOpacity: CGFloat {
+        CGFloat(playheadLineOpacity) * CGFloat(subtitleTrackSegmentTailDimOpacityScale)
+    }
+
+    static func subtitleTrackSegmentTailLocalX(
+        playheadContentX: CGFloat,
+        segmentStartX: CGFloat,
+        segmentWidth: CGFloat
+    ) -> CGFloat? {
+        let safeWidth = max(0, segmentWidth)
+        guard safeWidth > 0 else { return nil }
+        let localX = playheadContentX - segmentStartX
+        guard localX >= 0, localX <= safeWidth else { return nil }
+        return min(max(0, localX), safeWidth)
     }
 
     var accentName: String {

@@ -1,6 +1,7 @@
 import XCTest
 @testable import Taption
 
+@MainActor
 final class WaveformAsyncLoaderTests: XCTestCase {
     func testDetachedLoaderBuildsCacheWithInjectedExtractor() async {
         let request = WaveformAsyncLoadRequest(
@@ -48,6 +49,47 @@ final class WaveformAsyncLoaderTests: XCTestCase {
         XCTAssertEqual(result.waveform.waveform, [])
     }
 
+    func testDetachedLoaderReusesMemoizedWaveformForSameFile() async throws {
+        let tempURL = FileManager.default.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString)
+            .appendingPathExtension("mp4")
+        try Data("waveform-cache".utf8).write(to: tempURL)
+        defer {
+            try? FileManager.default.removeItem(at: tempURL)
+        }
+
+        let counter = InvocationCounter()
+        let firstRequest = WaveformAsyncLoadRequest(
+            requestID: UUID(),
+            url: tempURL,
+            sourceID: tempURL.lastPathComponent,
+            durationHint: 4,
+            fps: 30
+        )
+        let secondRequest = WaveformAsyncLoadRequest(
+            requestID: UUID(),
+            url: tempURL,
+            sourceID: tempURL.lastPathComponent,
+            durationHint: 4,
+            fps: 30
+        )
+
+        let first = await WaveformAsyncLoader.load(request: firstRequest) { _ in
+            await counter.increment()
+            return WaveformPeakResult(waveform: [0.1, 0.9, 0.2], duration: 4)
+        }.value
+        let second = await WaveformAsyncLoader.load(request: secondRequest) { _ in
+            await counter.increment()
+            return WaveformPeakResult(waveform: [0.3, 0.7, 0.4], duration: 4)
+        }.value
+
+        let invocationCount = await counter.currentValue()
+        XCTAssertEqual(invocationCount, 1)
+        XCTAssertEqual(first.waveform.waveform, [0.1, 0.9, 0.2])
+        XCTAssertEqual(second.waveform.waveform, [0.1, 0.9, 0.2])
+        XCTAssertEqual(second.cache.descriptor.sourceID, tempURL.lastPathComponent)
+    }
+
     func testCacheDescriptorCanUpdateMetadataWithoutRebuildingLevels() {
         let cache = WaveformLowResolutionCache.build(
             peaks: [0, 0.5, 1, 0.25],
@@ -84,5 +126,17 @@ final class WaveformAsyncLoaderTests: XCTestCase {
         XCTAssertEqual(result.cache.descriptor.sourceID, "no_audio.mp4")
         XCTAssertEqual(result.cache.descriptor.duration, 12, accuracy: 0.0001)
         XCTAssertEqual(result.cache.descriptor.fps, 24, accuracy: 0.0001)
+    }
+}
+
+private actor InvocationCounter {
+    private var value = 0
+
+    func increment() {
+        value += 1
+    }
+
+    func currentValue() -> Int {
+        value
     }
 }

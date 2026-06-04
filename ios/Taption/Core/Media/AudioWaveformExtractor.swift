@@ -8,7 +8,10 @@ enum AudioWaveformExtractor {
     }
 
     static func load(from url: URL) async -> WaveformPeakResult {
-        let asset = AVURLAsset(url: url)
+        let asset = AVURLAsset(
+            url: url,
+            options: [AVURLAssetPreferPreciseDurationAndTimingKey: false]
+        )
         return await load(from: asset)
     }
 
@@ -180,8 +183,12 @@ enum AudioWaveformExtractor {
         return max(1, Int((resolvedSampleRate / Double(resolvedPointsPerSecond)).rounded()))
     }
 
-    static func currentExtractionPolicy(
-        profile: DeviceResourceProfile = DeviceResourceManager.currentProfile()
+    static func currentExtractionPolicy() -> ExtractionPolicy {
+        currentExtractionPolicy(profile: DeviceResourceManager.currentProfile())
+    }
+
+    nonisolated static func currentExtractionPolicy(
+        profile: DeviceResourceProfile
     ) -> ExtractionPolicy {
         ExtractionPolicy(
             pointsPerSecond: max(24, profile.waveformExtractionPointsPerSecond),

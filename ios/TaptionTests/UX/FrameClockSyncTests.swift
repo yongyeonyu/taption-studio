@@ -49,4 +49,12 @@ struct FrameClockSyncTests {
     @Test func maxUpperFrameReturnsZeroWhenNoSegments() {
         #expect(FrameClockSync.maxUpperFrame(for: [], fps: 30) == 0)
     }
+
+    @Test func ntscFrameCMTimeUsesExact29Point97TimebaseAtSecondBoundary() {
+        let cmTime = FrameClockSync.cmTime(for: 30, fps: 29.97)
+
+        #expect(cmTime.value == 30_030)
+        #expect(cmTime.timescale == 30_000)
+        #expect(abs(cmTime.seconds - 1.001) < 0.000_000_1)
+    }
 }

@@ -14,15 +14,16 @@ struct FloatingKeyboardNavigationOverlayView: View {
     @State private var dragOrigin: CGPoint?
     @State private var localCenter: CGPoint = .zero
     @State private var isMoveArmed = false
+    @State private var isLocked = true
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
 
     var body: some View {
         ZStack {
-            // Invisible background to catch intentional long-press moves from empty space.
+            // Invisible background to catch intentional moves from empty space.
             Circle()
                 .fill(Color.black.opacity(0.001))
                 .frame(width: overlaySize.width, height: overlaySize.height)
-                .gesture(moveGesture)
+                .gesture(backgroundGesture)
 
             button(
                 systemName: "arrow.up",
@@ -72,7 +73,7 @@ struct FloatingKeyboardNavigationOverlayView: View {
                         .font(.system(size: 22, weight: .medium))
                         .foregroundStyle(centerIconColor)
                 )
-                .gesture(moveGesture)
+                .gesture(centerGesture)
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel(AppUIStrings.keyboardNavigationMoveHandleTitle)
                 .accessibilityIdentifier("handle.keyboard_navigation.move")
@@ -93,25 +94,43 @@ struct FloatingKeyboardNavigationOverlayView: View {
         .accessibilityIdentifier("panel.keyboard_navigation")
     }
 
-    private var moveGesture: some Gesture {
-        LongPressGesture(minimumDuration: KeyboardNavigationOverlayPolicy.moveArmLongPressDuration)
-            .sequenced(before: DragGesture(minimumDistance: 0, coordinateSpace: .global))
+    private var centerGesture: some Gesture {
+        DragGesture(minimumDistance: 0, coordinateSpace: .global)
             .onChanged { value in
-                switch value {
-                case .first(true):
-                    armMoveIfNeeded()
-                case .second(true, let dragValue):
-                    armMoveIfNeeded()
-                    if let dragValue {
-                        updateMove(translation: dragValue.translation)
-                    }
-                default:
-                    break
+                if isLocked { return }
+                if dragOrigin == nil {
+                    dragOrigin = localCenter
+                    isMoveArmed = true
                 }
+                updateMove(translation: value.translation)
             }
             .onEnded { value in
-                if case .second(true, let dragValue) = value, let dragValue {
-                    updateMove(translation: dragValue.translation)
+                let magnitude = sqrt(value.translation.width * value.translation.width + value.translation.height * value.translation.height)
+                if magnitude < 5 {
+                    isLocked.toggle()
+                } else if !isLocked {
+                    if dragOrigin != nil {
+                        updateMove(translation: value.translation)
+                        center = localCenter
+                    }
+                }
+                resetMoveState()
+            }
+    }
+
+    private var backgroundGesture: some Gesture {
+        DragGesture(minimumDistance: 0, coordinateSpace: .global)
+            .onChanged { value in
+                if isLocked { return }
+                if dragOrigin == nil {
+                    dragOrigin = localCenter
+                    isMoveArmed = true
+                }
+                updateMove(translation: value.translation)
+            }
+            .onEnded { value in
+                if !isLocked && dragOrigin != nil {
+                    updateMove(translation: value.translation)
                     center = localCenter
                 }
                 resetMoveState()
@@ -193,7 +212,7 @@ struct FloatingKeyboardNavigationOverlayView: View {
     }
 
     private var centerIconColor: Color {
-        isMoveArmed
+        isLocked
             ? editorInterfaceSettings.palette.keyboardOverlayMoveArmedCenterIcon
             : editorInterfaceSettings.palette.keyboardOverlayCenterIcon
     }

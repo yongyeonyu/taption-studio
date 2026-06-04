@@ -10,6 +10,8 @@
 - 사용자가 별도 범위를 주지 않았다면, 현재 활성 hotfix 배치와 가장 가까운 owner 파일부터 읽고 좁게 수정한다.
 - 관련 없는 dirty worktree는 절대 되돌리지 않는다.
 - 구현 후에는 가장 작은 proving test부터 돌린다.
+- 사용자가 명시적으로 요청하지 않은 전체 기능 시뮬레이터 테스트는 기본으로 돌리지 않는다.
+- 검증은 수정한 부분과 그 변경으로 직접 영향받을 가능성이 높은 경로로만 한정한다.
 - 시뮬레이터 실행은 실기기 미연결 시에만 기본적으로 사용한다. 실기기가 연결된 상태에서는 실기기 검증이 우선이며, 사용자 요청이 있을 경우에만 보조로 사용한다.
 - 연결된 iPad 설치/실행은 사용자가 요청했거나 작업 범위가 기기 검증까지 포함할 때만 진행한다.
 - 새 기능이나 SDK 변경이 들어가면 `COMPATIBLE_DEVICES.md`와 `DeviceResourceManager` 기준으로 current public-release 지원 범위와 future iPad/iPhone 계획을 다시 확인하고, 기존 지원 기기 탈락이 생기면 사용자에게 먼저 알린다.
@@ -161,6 +163,7 @@ Scripts/jammini_watchdog.sh --watch --interval-seconds 30
 - non-trivial 작업은 기본적으로 잼민이에게 안전한 support slice를 먼저 위임한다. 덱스는 직접 해야 할 이유가 명확한 부분만 직접 맡는다.
 - 추측보다 증거를 우선한다.
   - gesture / timeline / touch 문제는 스냅샷만으로 끝내지 않는다.
+  - 기본 검증은 수정 owner와 인접 영향 경로의 unit/build/log 증거까지만 잡고, broad simulator regression은 사용자 요청 시에만 확장한다.
   - 가능한 한 unit/build/log/local fixture 증거를 먼저 쌓고, 실기기 미연결일 때만 simulator를 사용한다.
   - 연결된 iPad 증거는 사용자가 요청했거나 실제 기기 검증이 작업 범위일 때만 쓴다.
 
@@ -208,6 +211,8 @@ Scripts/check_local_fixtures.sh
 xcodebuild -project taption.xcodeproj -scheme Taption -destination 'generic/platform=iOS' build
 ```
 - 시뮬레이터 검증은 실기기가 없거나 실기기 검증이 불가한 경우에만 실행
+- 시뮬레이터 전체 기능 테스트는 사용자 요청이 있을 때만 실행
+- 평소에는 수정 범위와 직접 영향 경로를 겨냥한 최소 테스트만 실행
 ```bash
 xcodebuild test -project taption.xcodeproj -scheme Taption -destination 'platform=iOS Simulator,name=iPad Air 11-inch (M4)'
 Scripts/capture_simulator_snapshot.sh

@@ -1,3 +1,4 @@
+import Foundation
 import Testing
 @testable import Taption
 
@@ -81,5 +82,51 @@ struct AdMobAdapterTests {
         #expect(prepare.adAllowedToContinue == true)
         #expect(show.status == .skipped)
         #expect(show.adAllowedToContinue == true)
+    }
+
+    @Test func homeBannerFallbackPolicyUsesInternalSampleOnlyForAdMobNoFill() {
+        let noFillError = NSError(domain: "com.google.admob", code: 1)
+
+        #expect(
+            HomeBannerAdFallbackPolicy.shouldUseInternalSampleAd(
+                for: noFillError,
+                allowsInternalSampleFallback: true,
+                isUsingSampleAdUnit: false
+            )
+        )
+        #expect(
+            HomeBannerAdFallbackPolicy.shouldUseInternalSampleAd(
+                for: noFillError,
+                allowsInternalSampleFallback: false,
+                isUsingSampleAdUnit: false
+            ) == false
+        )
+        #expect(
+            HomeBannerAdFallbackPolicy.shouldUseInternalSampleAd(
+                for: noFillError,
+                allowsInternalSampleFallback: true,
+                isUsingSampleAdUnit: true
+            ) == false
+        )
+    }
+
+    @Test func homeBannerFallbackPolicyIgnoresNonNoFillErrors() {
+        let networkError = NSError(domain: "com.google.admob", code: 2)
+        let unrelatedError = NSError(domain: NSURLErrorDomain, code: NSURLErrorTimedOut)
+
+        #expect(
+            HomeBannerAdFallbackPolicy.shouldUseInternalSampleAd(
+                for: networkError,
+                allowsInternalSampleFallback: true,
+                isUsingSampleAdUnit: false
+            ) == false
+        )
+        #expect(
+            HomeBannerAdFallbackPolicy.shouldUseInternalSampleAd(
+                for: unrelatedError,
+                allowsInternalSampleFallback: true,
+                isUsingSampleAdUnit: false
+            ) == false
+        )
     }
 }

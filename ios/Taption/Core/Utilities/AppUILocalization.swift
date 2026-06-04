@@ -4,12 +4,31 @@ import SwiftUI
 struct AppUILocalization: Equatable, Sendable {
     let language: HelpLanguage
     let valuesBySource: [String: String]
+    let valuesByKey: [String: String]
 
-    static let english = AppUILocalization(language: .english, valuesBySource: [:])
+    init(
+        language: HelpLanguage,
+        valuesBySource: [String: String],
+        valuesByKey: [String: String] = [:]
+    ) {
+        self.language = language
+        self.valuesBySource = valuesBySource
+        self.valuesByKey = valuesByKey
+    }
+
+    static let english = AppUILocalization(language: .english, valuesBySource: [:], valuesByKey: [:])
 
     func text(_ source: String) -> String {
         guard language.needsTranslation else { return source }
         return valuesBySource[source]?.nonEmptyTrimmed ?? source
+    }
+
+    func text(key: String, source: String) -> String {
+        guard language.needsTranslation else { return source }
+        if let keyed = valuesByKey[key]?.nonEmptyTrimmed {
+            return keyed
+        }
+        return text(source)
     }
 
     func text(_ source: String, replacements: [String: String]) -> String {
@@ -58,16 +77,41 @@ enum AppUITranslationCatalog {
 enum AppUIBundledTranslationSource {
     private static let schemaVersion = 1
 
+    struct SeedValues: Equatable, Sendable {
+        var valuesBySource: [String: String]
+        var valuesByKey: [String: String]
+
+        static let empty = SeedValues(valuesBySource: [:], valuesByKey: [:])
+    }
+
     static func values(
         for language: HelpLanguage,
         sourceStrings: [String] = AppUIStrings.appUITranslationSourceStrings,
         bundle: Bundle = .main
     ) -> [String: String] {
-        guard let seedURL = seedURL(for: language, bundle: bundle),
-              let data = try? Data(contentsOf: seedURL) else {
-            return [:]
+        seed(for: language, sourceStrings: sourceStrings, bundle: bundle).valuesBySource
+    }
+
+    static func seed(
+        for language: HelpLanguage,
+        sourceStrings: [String] = AppUIStrings.appUITranslationSourceStrings,
+        bundle: Bundle = .main
+    ) -> SeedValues {
+        guard let seedResources = seedResources(for: language),
+              !seedResources.isEmpty else {
+            return .empty
         }
-        return values(from: data, for: language, sourceStrings: sourceStrings)
+        return mergedSeed(
+            from: seedResources.compactMap { resource in
+                guard let url = seedURL(for: resource, bundle: bundle),
+                      let data = try? Data(contentsOf: url) else {
+                    return nil
+                }
+                return data
+            },
+            for: language,
+            sourceStrings: sourceStrings
+        )
     }
 
     static func values(
@@ -75,15 +119,24 @@ enum AppUIBundledTranslationSource {
         for language: HelpLanguage,
         sourceStrings: [String]
     ) -> [String: String] {
+        seed(from: data, for: language, sourceStrings: sourceStrings).valuesBySource
+    }
+
+    static func seed(
+        from data: Data,
+        for language: HelpLanguage,
+        sourceStrings: [String]
+    ) -> SeedValues {
         guard language.needsTranslation,
               let payload = try? JSONDecoder().decode(Payload.self, from: data),
               payload.schemaVersion == schemaVersion,
               payload.languageID == language.id else {
-            return [:]
+            return .empty
         }
 
         let allowedSources = Set(sourceStrings)
         var valuesBySource: [String: String] = [:]
+        var valuesByKey: [String: String] = [:]
         for entry in payload.entries {
             let source = entry.source.trimmingCharacters(in: .whitespacesAndNewlines)
             let target = entry.target.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -91,30 +144,57 @@ enum AppUIBundledTranslationSource {
                 continue
             }
             valuesBySource[source] = target
+            valuesByKey[entry.key] = target
         }
-        return valuesBySource
+        return SeedValues(valuesBySource: valuesBySource, valuesByKey: valuesByKey)
     }
 
-    private static func seedURL(for language: HelpLanguage, bundle: Bundle) -> URL? {
-        guard let folderName = seedFolderName(for: language) else { return nil }
-        let resourceName = "\(folderName)_menu_settings"
+    static func mergedValues(
+        from payloads: [Data],
+        for language: HelpLanguage,
+        sourceStrings: [String]
+    ) -> [String: String] {
+        mergedSeed(from: payloads, for: language, sourceStrings: sourceStrings).valuesBySource
+    }
+
+    static func mergedSeed(
+        from payloads: [Data],
+        for language: HelpLanguage,
+        sourceStrings: [String]
+    ) -> SeedValues {
+        payloads.reduce(into: SeedValues.empty) { merged, payload in
+            let next = seed(from: payload, for: language, sourceStrings: sourceStrings)
+            merged.valuesBySource.merge(next.valuesBySource) { _, latest in latest }
+            merged.valuesByKey.merge(next.valuesByKey) { _, latest in latest }
+        }
+    }
+
+    private static func seedURL(for resource: SeedResource, bundle: Bundle) -> URL? {
         if let nestedURL = bundle.url(
-            forResource: resourceName,
+            forResource: resource.resourceName,
             withExtension: "json",
-            subdirectory: "language/\(folderName)"
+            subdirectory: "language/\(resource.folderName)"
         ) {
             return nestedURL
         }
-        return bundle.url(forResource: resourceName, withExtension: "json")
+        return bundle.url(forResource: resource.resourceName, withExtension: "json")
     }
 
-    private static func seedFolderName(for language: HelpLanguage) -> String? {
+    private static func seedResources(for language: HelpLanguage) -> [SeedResource]? {
         switch language {
         case .korean:
-            return "kor"
+            return [
+                SeedResource(folderName: "kor", resourceName: "kor_menu_settings"),
+                SeedResource(folderName: "kor", resourceName: "kor_main_menu")
+            ]
         case .english, .japanese, .spanish, .french, .german, .portuguese, .hindi, .chineseSimplified:
             return nil
         }
+    }
+
+    private struct SeedResource {
+        let folderName: String
+        let resourceName: String
     }
 
     private struct Payload: Codable {

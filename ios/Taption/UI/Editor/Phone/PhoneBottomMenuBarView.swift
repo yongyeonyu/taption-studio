@@ -1,6 +1,16 @@
 import SwiftUI
 
 struct PhoneBottomMenuBarView: View {
+    private enum MainMenuTranslationKey {
+        static let file = "menu.file"
+        static let video = "menu.video"
+        static let save = "menu.save"
+        static let caption = "menu.caption"
+        static let settings = "menu.settings"
+        static let help = "menu.help"
+        static let exit = "menu.exit"
+    }
+
     let statusMessage: String
     let onOpenFiles: () -> Void
     let onOpenVideo: () -> Void
@@ -40,8 +50,10 @@ struct PhoneBottomMenuBarView: View {
     private let expandedTransportIconSize: CGFloat = 44 * 0.7
     private let compactBarVerticalPadding: CGFloat = 2
     private let expandedBarVerticalPadding: CGFloat = 2
-    private let compactBarBottomPadding: CGFloat = 1
-    private let expandedBarBottomPadding: CGFloat = 1
+    private let compactBarBottomPadding: CGFloat = 4
+    private let expandedBarBottomPadding: CGFloat = 4
+    private let compactMenuBottomPadding: CGFloat = 4
+    private let expandedMenuBottomPadding: CGFloat = 4
     private let compactTransportReserveWidth: CGFloat = 338 * 0.7
     private let expandedTransportReserveWidth: CGFloat = 362 * 0.7
     private let compactTransportVerticalLift: CGFloat = 8 * 0.7
@@ -58,6 +70,7 @@ struct PhoneBottomMenuBarView: View {
             let transportIconSize: CGFloat = compact ? compactTransportIconSize : expandedTransportIconSize
             let barVerticalPadding: CGFloat = compact ? compactBarVerticalPadding : expandedBarVerticalPadding
             let barBottomPadding: CGFloat = compact ? compactBarBottomPadding : expandedBarBottomPadding
+            let menuBottomPadding: CGFloat = compact ? compactMenuBottomPadding : expandedMenuBottomPadding
             let safeBottomInset = max(0, proxy.safeAreaInsets.bottom)
             let transportVerticalLift = (compact ? compactTransportVerticalLift : expandedTransportVerticalLift)
                 + transportLiftAdjustment
@@ -96,7 +109,8 @@ struct PhoneBottomMenuBarView: View {
                             footerExitButton
                         }
                         .padding(.horizontal, 12)
-                        .padding(.vertical, 2)
+                        .padding(.top, 2)
+                        .padding(.bottom, menuBottomPadding)
                     }
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
                 } else {
@@ -123,15 +137,16 @@ struct PhoneBottomMenuBarView: View {
                             footerExitButton
                         }
                         .padding(.horizontal, 16)
-                        .padding(.vertical, 2)
+                        .padding(.top, 2)
+                        .padding(.bottom, menuBottomPadding)
                         .frame(maxWidth: .infinity, alignment: .bottom)
                     }
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
-                    .padding(.bottom, barBottomPadding)
                 }
             }
             .padding(.horizontal, compact ? 14 : 28)
-            .padding(.vertical, barVerticalPadding)
+            .padding(.top, barVerticalPadding)
+            .padding(.bottom, barBottomPadding)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .background(chromeStyle.panelBackground)
         }
@@ -149,15 +164,16 @@ struct PhoneBottomMenuBarView: View {
         }
     }
 
-    private func uiText(_ source: String) -> String {
-        appUILocalization.text(source)
+    private func uiText(_ source: String, key: String? = nil) -> String {
+        guard let key else { return appUILocalization.text(source) }
+        return appUILocalization.text(key: key, source: source)
     }
 
     private var overflowMenuButton: some View {
         Menu {
-            Button(uiText(AppUIStrings.openFilesMenuTitle), action: onOpenFiles)
-            Button(uiText(AppUIStrings.openVideoMenuTitle), action: onOpenVideo)
-            Button(uiText(AppUIStrings.saveMenuTitle), action: onSaveSRT)
+            Button(uiText(AppUIStrings.openFilesMenuTitle, key: MainMenuTranslationKey.file), action: onOpenFiles)
+            Button(uiText(AppUIStrings.openVideoMenuTitle, key: MainMenuTranslationKey.video), action: onOpenVideo)
+            Button(uiText(AppUIStrings.saveMenuTitle, key: MainMenuTranslationKey.save), action: onSaveSRT)
             if showsFCPXMLMenu {
                 Menu(uiText(AppUIStrings.fcpxmlExportMenuTitle)) {
                     Button(uiText(AppUIStrings.fcpxmlExportIPadMenuTitle)) {
@@ -179,9 +195,9 @@ struct PhoneBottomMenuBarView: View {
                 Button(uiText(AppUIStrings.voiceMenuTitle), action: onVoice)
                     .disabled(!isVoiceEnabled)
             }
-            Button(uiText(AppUIStrings.styleMenuTitle), action: onStyle)
-            Button(uiText(AppUIStrings.settingsMenuTitle), action: onSettings)
-            Button(uiText(AppUIStrings.helpMenuTitle), action: onHelp)
+            Button(uiText(AppUIStrings.styleMenuTitle, key: MainMenuTranslationKey.caption), action: onStyle)
+            Button(uiText(AppUIStrings.settingsMenuTitle, key: MainMenuTranslationKey.settings), action: onSettings)
+            Button(uiText(AppUIStrings.helpMenuTitle, key: MainMenuTranslationKey.help), action: onHelp)
         } label: {
             FooterMenuIconLabel(
                 symbolName: "line.3.horizontal",
@@ -197,7 +213,7 @@ struct PhoneBottomMenuBarView: View {
     private var footerExitButton: some View {
         BottomMenuTextButton(
             itemID: .exit,
-            title: uiText(AppUIStrings.exitMenuTitle),
+            title: uiText(AppUIStrings.exitMenuTitle, key: MainMenuTranslationKey.exit),
             selectedMenuID: selectedMenuID,
             accessibilityID: "button.exit",
             compactMenuFontSize: 15,

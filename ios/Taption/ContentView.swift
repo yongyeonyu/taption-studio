@@ -286,18 +286,27 @@ struct ContentView: View {
             return
         }
 
-        let seedValues = AppUIBundledTranslationSource.values(for: language)
+        let seed = AppUIBundledTranslationSource.seed(for: language)
+        let seedValues = seed.valuesBySource
 
         if let cached = AppUITranslationCache.cachedLocalization(for: language) {
             pendingAppUITranslationLanguage = nil
             appUITranslationConfiguration = nil
             let valuesBySource = cached.valuesBySource.merging(seedValues) { _, seed in seed }
-            appUILocalization = AppUILocalization(language: language, valuesBySource: valuesBySource)
+            appUILocalization = AppUILocalization(
+                language: language,
+                valuesBySource: valuesBySource,
+                valuesByKey: seed.valuesByKey
+            )
             return
         }
 
         pendingAppUITranslationLanguage = language
-        appUILocalization = AppUILocalization(language: language, valuesBySource: seedValues)
+        appUILocalization = AppUILocalization(
+            language: language,
+            valuesBySource: seedValues,
+            valuesByKey: seed.valuesByKey
+        )
         appUITranslationConfiguration = TranslationSession.Configuration(
             source: HelpLanguage.english.localeLanguage,
             target: language.localeLanguage
@@ -306,7 +315,8 @@ struct ContentView: View {
 
     private func translateAppUI(with session: TranslationSession) async {
         guard let language = pendingAppUITranslationLanguage else { return }
-        let seedValues = AppUIBundledTranslationSource.values(for: language)
+        let seed = AppUIBundledTranslationSource.seed(for: language)
+        let seedValues = seed.valuesBySource
         let entries = AppUITranslationCatalog.entries.filter { seedValues[$0.source] == nil }
         var translatedValues = seedValues
 
@@ -314,7 +324,11 @@ struct ContentView: View {
             guard !entries.isEmpty else {
                 AppUITranslationCache.store(valuesBySource: translatedValues, for: language)
                 if currentAppLanguage == language {
-                    appUILocalization = AppUILocalization(language: language, valuesBySource: translatedValues)
+                    appUILocalization = AppUILocalization(
+                        language: language,
+                        valuesBySource: translatedValues,
+                        valuesByKey: seed.valuesByKey
+                    )
                 }
                 if pendingAppUITranslationLanguage == language {
                     pendingAppUITranslationLanguage = nil
@@ -340,11 +354,19 @@ struct ContentView: View {
 
             AppUITranslationCache.store(valuesBySource: translatedValues, for: language)
             if currentAppLanguage == language {
-                appUILocalization = AppUILocalization(language: language, valuesBySource: translatedValues)
+                appUILocalization = AppUILocalization(
+                    language: language,
+                    valuesBySource: translatedValues,
+                    valuesByKey: seed.valuesByKey
+                )
             }
         } catch {
             if currentAppLanguage == language {
-                appUILocalization = AppUILocalization(language: language, valuesBySource: [:])
+                appUILocalization = AppUILocalization(
+                    language: language,
+                    valuesBySource: [:],
+                    valuesByKey: seed.valuesByKey
+                )
             }
         }
 

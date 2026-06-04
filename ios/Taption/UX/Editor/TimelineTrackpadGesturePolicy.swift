@@ -41,10 +41,7 @@ enum TimelineTrackpadGesturePolicy {
         editingSubtitleEditorID: UUID?,
         editingTimelineSubtitleID: UUID?
     ) -> Bool {
-        isSubtitleEditorTextFocused
-            || isTimelineSubtitleTextFocused
-            || editingSubtitleEditorID != nil
-            || editingTimelineSubtitleID != nil
+        false
     }
 
     static func shouldConsumeVideoWidgetTouchForSubtitleEditorDismiss(

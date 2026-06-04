@@ -38,6 +38,10 @@ struct EditorWidgetLayoutTests {
         #expect(specs.first(where: { $0.kind == .waveform })?.frame.height == 96)
         #expect((subtitleSegmentsFrame?.minY ?? 0) - (waveformFrame?.maxY ?? 0) == EditorWaveformLayoutMetrics.subtitleSegmentsTopSpacing)
         #expect(
+            specs.first(where: { $0.kind == .bottomMenu })?.frame.height
+                == EditorBottomMenuLayoutMetrics.minimumPadHeight
+        )
+        #expect(
             specs.first(where: { $0.kind == .bottomMenu })?.frame.maxY
                 == size.height - EditorBottomMenuLayoutMetrics.verticalLift
         )
@@ -56,6 +60,10 @@ struct EditorWidgetLayoutTests {
             .bottomMenu
         ])
         #expect(specs.allSatisfy { $0.frame.width == size.width })
+        #expect(
+            specs.first(where: { $0.kind == .bottomMenu })?.frame.height
+                == EditorBottomMenuLayoutMetrics.minimumPhoneHeight
+        )
         #expect(
             specs.first(where: { $0.kind == .bottomMenu })?.frame.maxY
                 == size.height - EditorBottomMenuLayoutMetrics.verticalLift

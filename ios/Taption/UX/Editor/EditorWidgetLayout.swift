@@ -13,6 +13,8 @@ enum EditorWaveformLayoutMetrics {
 
 enum EditorBottomMenuLayoutMetrics {
     static let verticalLift: CGFloat = 12
+    static let minimumPadHeight: CGFloat = 44
+    static let minimumPhoneHeight: CGFloat = 42
 }
 
 enum EditorWidgetLayoutFrameMapper {
@@ -286,7 +288,10 @@ enum EditorWidgetLayoutBuilder {
         hasTopBanner: Bool,
         layoutPreference: EditorWidgetLayoutPreference?
     ) -> EditorPadLandscapeLayout {
-        let bottomHeight = max(35, size.height * 0.035)
+        let bottomHeight = max(
+            EditorBottomMenuLayoutMetrics.minimumPadHeight,
+            size.height * 0.035
+        )
         let waveformHeight = size.height * 0.12
         // Keep the subtitle editor flush with its frame even when the top banner is visible.
         let topHorizontalInset: CGFloat = 0
@@ -338,7 +343,7 @@ enum EditorWidgetLayoutBuilder {
     }
 
     private static func phonePortraitSpecs(for size: CGSize) -> [EditorWidgetSpec] {
-        let bottomHeight: CGFloat = 35
+        let bottomHeight = EditorBottomMenuLayoutMetrics.minimumPhoneHeight
         let videoHeight = max(210, size.height * 0.28)
         let waveformHeight = min(max(96, size.height * 0.12), 120)
         let segmentsHeight = min(max(150, size.height * 0.22), 230)

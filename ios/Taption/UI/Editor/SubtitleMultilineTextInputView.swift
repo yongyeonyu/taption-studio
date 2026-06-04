@@ -2,7 +2,7 @@ import SwiftUI
 import UIKit
 
 enum SubtitleMultilineTextPolicy {
-    static let maxExplicitLineCount = 3
+    static let maxExplicitLineCount = 20
 
     static func normalizedLineBreaks(_ text: String) -> String {
         text

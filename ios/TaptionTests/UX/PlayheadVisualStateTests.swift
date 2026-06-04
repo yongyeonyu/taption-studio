@@ -60,6 +60,36 @@ struct PlayheadVisualStateTests {
         )
     }
 
+    @Test func subtitleTrackSegmentTailUsesHalfStrengthInsideSubtitleBody() {
+        #expect(PlayheadVisualState.playheadLineOpacity == 0.72)
+        #expect(PlayheadVisualState.subtitleTrackSegmentTailDimOpacityScale == 0.5)
+        #expect(PlayheadVisualState.subtitleTrackSegmentTailOpacity == 0.36)
+    }
+
+    @Test func subtitleTrackSegmentTailLocalXOnlyExistsWhenPlayheadOverlapsSegment() {
+        #expect(
+            PlayheadVisualState.subtitleTrackSegmentTailLocalX(
+                playheadContentX: 180,
+                segmentStartX: 140,
+                segmentWidth: 80
+            ) == 40
+        )
+        #expect(
+            PlayheadVisualState.subtitleTrackSegmentTailLocalX(
+                playheadContentX: 100,
+                segmentStartX: 140,
+                segmentWidth: 80
+            ) == nil
+        )
+        #expect(
+            PlayheadVisualState.subtitleTrackSegmentTailLocalX(
+                playheadContentX: 260,
+                segmentStartX: 140,
+                segmentWidth: 80
+            ) == nil
+        )
+    }
+
     @Test func playheadBridgeStopsInsideSubtitleTrackBeforeGlobalCanvasAndTrackpad() throws {
         let layout = try #require(
             TimelinePlayheadBridgeLayout.resolve(

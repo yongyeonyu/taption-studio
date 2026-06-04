@@ -30,6 +30,11 @@ If the change touched only docs, this step can be skipped.
 
 ## Tests
 
+> [!IMPORTANT]
+> - **Simulation Testing Scope**: Perform full functional simulation tests only when explicitly requested by the user.
+> - **Incremental Verification**: For ongoing changes, limit verification to unit tests and simulator run tests that specifically cover the modified code or parts directly impacted by it.
+> - **Impact Radius Rule**: Treat the default validation radius as `modified owner + directly affected seams` only. Do not expand to broad simulator regression unless the user asks for it.
+
 Primary safe test paths:
 
 ```bash
@@ -51,6 +56,13 @@ cd iPadSubtitleEditor && Scripts/run_progress_checkpoint.sh
 
 Use the smallest proving test when working on a narrow slice. Use the checkpoint
 runner before a broad handoff or release-facing closeout.
+
+For the current `Taption` iOS repo, this means the default order is:
+
+1. `git diff --check`
+2. the smallest focused unit/build proof for the changed owner
+3. only the adjacent impact path that is likely to regress because of that change
+4. full simulator functional coverage only when the user explicitly requests it
 
 ## PyQt or offscreen UI validation
 

@@ -3,15 +3,15 @@ import UIKit
 @testable import Taption
 
 struct SubtitleMultilineTextInputViewTests {
-    @Test func displayLinesClampToThreeRowsAndMergeOverflowIntoThirdRow() {
-        let lines = SubtitleMultilineTextPolicy.displayLines(
-            for: "first\nsecond\nthird\nfourth"
-        )
+    @Test func displayLinesClampToMaxRowsAndMergeOverflowIntoLastRow() {
+        let inputLines = (1...21).map { "line\($0)" }
+        let text = inputLines.joined(separator: "\n")
+        let lines = SubtitleMultilineTextPolicy.displayLines(for: text)
 
-        #expect(lines.count == 3)
-        #expect(lines[0] == "first")
-        #expect(lines[1] == "second")
-        #expect(lines[2] == "third fourth")
+        #expect(lines.count == 20)
+        #expect(lines[0] == "line1")
+        #expect(lines[18] == "line19")
+        #expect(lines[19] == "line20 line21")
     }
 
     @Test func displayLinesCanResolveThreeRowsForSubtitleEditorDisplay() {

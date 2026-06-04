@@ -19,11 +19,14 @@ struct SubtitleMultilineTextPolicyTests {
     }
 
     @Test func multilineTextIsClampedToMaxSubtitleLines() {
-        let pasted = "one\ntwo\nthree\nfour"
+        let lines = (1...21).map { "line\($0)" }
+        let pasted = lines.joined(separator: "\n")
+        let expectedClampedLines = Array(lines.prefix(19)) + [lines[19...20].joined(separator: " ")]
+        let expectedClampedText = expectedClampedLines.joined(separator: "\n")
 
-        #expect(SubtitleMultilineTextPolicy.clampedToMaxLines(pasted) == "one\ntwo\nthree four")
-        #expect(SubtitleMultilineTextPolicy.explicitLineCount(for: pasted) == 4)
-        #expect(SubtitleMultilineTextPolicy.explicitLineCount(for: SubtitleMultilineTextPolicy.clampedToMaxLines(pasted)) == 3)
+        #expect(SubtitleMultilineTextPolicy.clampedToMaxLines(pasted) == expectedClampedText)
+        #expect(SubtitleMultilineTextPolicy.explicitLineCount(for: pasted) == 21)
+        #expect(SubtitleMultilineTextPolicy.explicitLineCount(for: SubtitleMultilineTextPolicy.clampedToMaxLines(pasted)) == 20)
     }
 
     @Test func desktopSoftBreakSeparatorNormalizesToNewline() {

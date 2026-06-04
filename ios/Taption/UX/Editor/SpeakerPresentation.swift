@@ -120,7 +120,7 @@ enum SpeakerPresentation {
 }
 
 enum SubtitleEditorSpeakerLaneLayout {
-    nonisolated static let subtitleEditorDisplayMaxLineCount = 3
+    nonisolated static let subtitleEditorDisplayMaxLineCount = 20
 
     nonisolated static func timeTagColumnWidth(
         fontSize: CGFloat,
