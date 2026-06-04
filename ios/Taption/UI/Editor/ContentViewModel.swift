@@ -1628,6 +1628,15 @@ final class ContentViewModel: ObservableObject {
         let projectCount: Int
         let pairCount: Int
         let statusMessage: String
+        var automationFields: [String: AutomationLogValue] {
+            [
+                "video_count": .int(videoCount),
+                "srt_count": .int(srtCount),
+                "text_count": .int(textCount),
+                "project_count": .int(projectCount),
+                "pair_count": .int(pairCount)
+            ]
+        }
 
         init(
             importBatch: ImportedFileBatch,
@@ -1681,13 +1690,7 @@ final class ContentViewModel: ObservableObject {
 
         logAutomation(
             "import_batch_loaded",
-            fields: [
-                "video_count": .int(batchSummary.videoCount),
-                "srt_count": .int(batchSummary.srtCount),
-                "text_count": .int(batchSummary.textCount),
-                "project_count": .int(batchSummary.projectCount),
-                "pair_count": .int(batchSummary.pairCount)
-            ]
+            fields: batchSummary.automationFields
         )
     }
 

@@ -109,6 +109,7 @@ Before finishing a meaningful session:
   - `ImportedFileBatch` now also owns `videoCount / srtCount / textCount / projectCount / pairCount / hasMediaOrTextImports`, so guard and summary helpers no longer re-derive the same array count/emptiness truth outside the batch owner
   - `ImportedFileBatch` now also owns `isProjectOnlyImport` and `isUnsupportedImport`, so selection-state branch truth for project-only and unsupported imports no longer lives only inside the guard helper
   - `ImportedFileBatchSummary` now assembles its own `statusMessage` and count summary from `ImportedFileBatch`, so execution -> summary assembly no longer depends on a separate summary helper function outside the summary owner
+  - `ImportedFileBatchSummary` now also owns `automationFields`, so `reportImportedFileBatchResult(...)` no longer re-expands summary counts when building the `import_batch_loaded` payload
   - `TimelineTrackpadControlColumnPolicy` in `ios/Taption/UI/Editor/VideoTimelinePanels.swift`
   - `TimelineTrackpadVoiceSurfacePolicy` in `ios/Taption/UI/Editor/VideoTimelinePanels.swift`
   - `TimelineTrackpadVoiceSurfaceState.resolve(...)` in `ios/Taption/UI/Editor/VideoTimelinePanels.swift`

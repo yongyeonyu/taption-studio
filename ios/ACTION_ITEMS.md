@@ -209,6 +209,10 @@
         - `applyImportedFileBatch(...)`가 summary helper 함수를 따로 거치지 않고, `ImportedFileBatchSummary(importBatch:pendingCompanionSubtitleFilename:)`가 직접 status/count summary 조합을 맡도록 정리했다.
         - 목적은 import batch의 `execution -> summary assembly -> reporting` 경계에서 summary 생성 책임을 summary owner 쪽으로 올려, 이후 import/session cleanup에서 batch result owner를 더 자연스럽게 재사용할 수 있게 만드는 것이다.
         - focused proof는 simulator `build-for-testing`과 generic iOS build까지로 제한한다.
+      - 2026-06-05 import batch summary-reporting slice completed:
+        - `ImportedFileBatchSummary`가 `automationFields`를 직접 제공하도록 해서, `reportImportedFileBatchResult(...)`가 count들을 다시 펼치지 않고 summary owner의 reporting payload를 그대로 사용하게 정리했다.
+        - 목적은 import batch의 `summary assembly -> reporting payload` 경계에서도 count plumbing을 더 줄이고, 이후 import/session cleanup에서 summary owner를 status/log truth의 단일 source로 더 가깝게 만드는 것이다.
+        - focused proof는 simulator `build-for-testing`과 generic iOS build까지로 제한한다.
     - `VideoTimelinePanels.swift`
       - 이유: playhead, boundary, trackpad, chrome policy가 같은 file에 겹쳐 release-risk bug의 재현 범위가 넓다.
       - 범위: playhead/boundary/trackpad tuning owner 경계 문서화와 split candidate 기록부터 시작
