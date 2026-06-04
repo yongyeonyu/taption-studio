@@ -2,7 +2,7 @@ import Foundation
 
 enum AppStoreSubmissionMetadata {
     static let displayName = "Taption"
-    static let bundleIdentifier = "com.soseolgayumossi.iPadSubtitleEditor"
+    static let bundleIdentifier = "com.taption.app"
     static let sku = "taption-ios-001"
     static let primaryCategory = "Photo & Video"
     static let ageRating = "4+"

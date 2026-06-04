@@ -5,16 +5,16 @@ struct AppStoreProductPageCopyTests {
     @Test func submissionMetadataMatchesCurrentReleaseDecisions() async throws {
         #expect(AppStoreSubmissionMetadata.displayName == "Taption")
         #expect(AppStoreSubmissionMetadata.displayName == AppStoreProductPageCopy.appName)
-        #expect(AppStoreSubmissionMetadata.bundleIdentifier == "com.soseolgayumossi.iPadSubtitleEditor")
+        #expect(AppStoreSubmissionMetadata.bundleIdentifier == "com.taption.app")
         #expect(AppStoreSubmissionMetadata.sku == "taption-ios-001")
         #expect(AppStoreSubmissionMetadata.primaryCategory == "Photo & Video")
         #expect(AppStoreSubmissionMetadata.ageRating == "4+")
         #expect(AppStoreSubmissionMetadata.priceTier == "Free")
         #expect(AppStoreSubmissionMetadata.inAppPurchase == "Remove Ads (non-consumable)")
         #expect(AppStoreSubmissionMetadata.privacyLabel == "Data Not Collected")
-        #expect(AppStoreSubmissionMetadata.marketingURL == "https://www.taption.app/easy-caption")
-        #expect(AppStoreSubmissionMetadata.supportURL == "https://www.taption.app/easy-caption/support")
-        #expect(AppStoreSubmissionMetadata.privacyPolicyURL == "https://www.taption.app/easy-caption/privacy")
+        #expect(AppStoreSubmissionMetadata.marketingURL == "https://www.taption.app")
+        #expect(AppStoreSubmissionMetadata.supportURL == "https://www.taption.app/support")
+        #expect(AppStoreSubmissionMetadata.privacyPolicyURL == "https://www.taption.app/privacy")
     }
 
     @Test func productPageCopyStaysInsideMetadataBudgets() async throws {
