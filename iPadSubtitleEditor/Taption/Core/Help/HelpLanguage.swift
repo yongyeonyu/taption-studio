@@ -183,6 +183,7 @@ enum HelpLanguage: String, CaseIterable, Identifiable, Equatable {
                 id: topic.id,
                 title: localizedTitle,
                 summary: immediateSummary(for: localizedTitle),
+                imageName: topic.imageName,
                 sections: topic.sections.map { section in
                     HelpSection(
                         id: section.id,
@@ -260,116 +261,60 @@ enum HelpLanguage: String, CaseIterable, Identifiable, Equatable {
 
     private static let localizedTopicTitles: [HelpLanguage: [String: String]] = [
         .korean: [
-            "quick-start": "빠른 시작",
-            "open-files": "파일 열기",
-            "edit-subtitles": "자막 편집",
-            "video-player": "비디오 플레이어",
-            "timeline": "타임라인",
-            "split": "분할",
-            "merge": "병합",
-            "style": "캡션",
-            "export": "내보내기",
-            "free-and-pro": "무료 및 프로",
-            "privacy": "개인정보 보호",
-            "known-limits": "알려진 제한사항"
+            "help-timing": "1. 기본 타이밍 및 탐색",
+            "help-split": "2. 자막 분할",
+            "help-merge": "3. 자막 병합",
+            "help-voice": "4. 음성 및 대본 입력",
+            "help-style": "5. 스타일 및 내보내기"
         ],
         .japanese: [
-            "quick-start": "クイックスタート",
-            "open-files": "ファイルを開く",
-            "edit-subtitles": "字幕の編集",
-            "video-player": "ビデオプレーヤー",
-            "timeline": "タイムライン",
-            "split": "分割",
-            "merge": "結合",
-            "style": "キャプション",
-            "export": "エクスポート",
-            "free-and-pro": "無料とプロ",
-            "privacy": "プライバシー",
-            "known-limits": "既知の制限"
+            "help-timing": "1. 基本タイミングとナビゲーション",
+            "help-split": "2. 字幕の分割",
+            "help-merge": "3. 字幕の結合",
+            "help-voice": "4. 音声と台本入力",
+            "help-style": "5. スタイルとエクスポート"
         ],
         .spanish: [
-            "quick-start": "Inicio rápido",
-            "open-files": "Abrir archivos",
-            "edit-subtitles": "Editar subtítulos",
-            "video-player": "Reproductor de video",
-            "timeline": "Línea de tiempo",
-            "split": "Dividir",
-            "merge": "Combinar",
-            "style": "Subtítulos",
-            "export": "Exportar",
-            "free-and-pro": "Gratis y Pro",
-            "privacy": "Privacidad",
-            "known-limits": "Límites conocidos"
+            "help-timing": "1. Tiempo básico y navegación",
+            "help-split": "2. Dividir subtítulos",
+            "help-merge": "3. Combinar subtítulos",
+            "help-voice": "4. Voz y guion",
+            "help-style": "5. Estilo y exportación"
         ],
         .french: [
-            "quick-start": "Démarrage rapide",
-            "open-files": "Ouvrir des fichiers",
-            "edit-subtitles": "Modifier les sous-titres",
-            "video-player": "Lecteur vidéo",
-            "timeline": "Ligne de temps",
-            "split": "Diviser",
-            "merge": "Fusionner",
-            "style": "Sous-titres",
-            "export": "Exporter",
-            "free-and-pro": "Gratuit et Pro",
-            "privacy": "Confidentialité",
-            "known-limits": "Limites connues"
+            "help-timing": "1. Temps de base et navigation",
+            "help-split": "2. Diviser les sous-titres",
+            "help-merge": "3. Fusionner les sous-titres",
+            "help-voice": "4. Voix et scénario",
+            "help-style": "5. Style et exportation"
         ],
         .german: [
-            "quick-start": "Schnellstart",
-            "open-files": "Dateien öffnen",
-            "edit-subtitles": "Untertitel bearbeiten",
-            "video-player": "Videoplayer",
-            "timeline": "Zeitachse",
-            "split": "Teilen",
-            "merge": "Zusammenführen",
-            "style": "Untertitel",
-            "export": "Exportieren",
-            "free-and-pro": "Kostenlos und Pro",
-            "privacy": "Datenschutz",
-            "known-limits": "Bekannte Grenzen"
+            "help-timing": "1. Basis-Timing & Navigation",
+            "help-split": "2. Untertitel teilen",
+            "help-merge": "3. Untertitel zusammenführen",
+            "help-voice": "4. Sprache & Skript",
+            "help-style": "5. Stil & Export"
         ],
         .portuguese: [
-            "quick-start": "Início rápido",
-            "open-files": "Abrir arquivos",
-            "edit-subtitles": "Editar legendas",
-            "video-player": "Reprodutor de vídeo",
-            "timeline": "Linha do tempo",
-            "split": "Dividir",
-            "merge": "Mesclar",
-            "style": "Legendas",
-            "export": "Exportar",
-            "free-and-pro": "Gratuito e Pro",
-            "privacy": "Privacidade",
-            "known-limits": "Limites conhecidos"
+            "help-timing": "1. Tempo básico e navegação",
+            "help-split": "2. Dividir legendas",
+            "help-merge": "3. Mesclar legendas",
+            "help-voice": "4. Voz e roteiro",
+            "help-style": "5. Estilo e exportação"
         ],
         .hindi: [
-            "quick-start": "त्वरित शुरुआत",
-            "open-files": "फाइलें खोलें",
-            "edit-subtitles": "सबटाइटल संपादित करें",
-            "video-player": "वीडियो प्लेयर",
-            "timeline": "टाइमलाइन",
-            "split": "विभाजित करें",
-            "merge": "मर्ज करें",
-            "style": "कैप्शन",
-            "export": "निर्यात करें",
-            "free-and-pro": "नि:शुल्क और प्रो",
-            "privacy": "गोपनीयता",
-            "known-limits": "ज्ञात सीमाएं"
+            "help-timing": "1. बुनियादी समय और नेविगेशन",
+            "help-split": "2. उपशीर्षक विभाजित करें",
+            "help-merge": "3. उपशीर्षक मर्ज करें",
+            "help-voice": "4. आवाज और स्क्रिप्ट",
+            "help-style": "5. शैली और निर्यात"
         ],
         .chineseSimplified: [
-            "quick-start": "快速开始",
-            "open-files": "打开文件",
-            "edit-subtitles": "编辑字幕",
-            "video-player": "视频播放器",
-            "timeline": "时间线",
-            "split": "分割",
-            "merge": "合并",
-            "style": "字幕",
-            "export": "导出",
-            "free-and-pro": "免费与专业版",
-            "privacy": "隐私",
-            "known-limits": "已知限制"
+            "help-timing": "1. 基本时间与导航",
+            "help-split": "2. 分割字幕",
+            "help-merge": "3. 合并字幕",
+            "help-voice": "4. 语音与脚本",
+            "help-style": "5. 样式与导出"
         ]
     ]
 }

@@ -74,7 +74,8 @@ struct ContentView: View {
     private var helpScreenCover: some View {
         HelpScreenView(
             language: currentAppLanguage,
-            isPremiumActive: model.monetizationState.removesAds
+            isPremiumActive: model.monetizationState.removesAds,
+            isBetaMode: model.surfaceMode == .beta
         ) {
             isHelpPresented = false
         }

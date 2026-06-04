@@ -878,7 +878,7 @@ enum LumaProjectExport {
 
         let backgroundLayer: JSONObject = [
             "anchor": pointParameter([0.5, 0.5]),
-            "autoSizeForText": true,
+            "autoSizeForText": false,
             "flags": 2,
             "hidden": !normalized.isBackgroundEnabled,
             "imageURL": NSNull(),
@@ -985,7 +985,7 @@ enum LumaProjectExport {
                         "paragraphStyle": paragraphStyle(alignment: paragraphAlignment, lineSpacing: lineSpacing),
                         "strokeColor": rgbaString(normalized.borderColorHex, alpha: 1),
                         "strokeWidth": borderWidth > 0 ? -borderWidth : 0,
-                        "backgroundColor": rgbaString(normalized.backgroundColorHex, alpha: CGFloat(normalized.backgroundOpacityPercent) / 100.0)
+                        "backgroundColor": rgbaString("#000000", alpha: 0.0)
                     ],
                     "length": text.count,
                     "start": 0

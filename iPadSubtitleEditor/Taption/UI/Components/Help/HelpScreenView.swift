@@ -38,10 +38,14 @@ struct HelpScreenView: View {
         versionLabel: String = HelpContent.versionLabel,
         language: HelpLanguage = .resolved(forVoiceInputLocaleIdentifier: nil),
         isPremiumActive: Bool,
+        isBetaMode: Bool = true,
         onClose: @escaping () -> Void
     ) {
-        let filteredTopics = isPremiumActive ? topics : topics.filter {
-            $0.id != "free-and-pro" && $0.id != "privacy" && $0.id != "known-limits" && $0.id != "open-source"
+        let filteredTopics = topics.filter { topic in
+            if topic.id == "help-voice" {
+                return isBetaMode
+            }
+            return true
         }
         self.topics = filteredTopics
         self.versionLabel = versionLabel
@@ -437,6 +441,7 @@ private struct HelpTranslationEntry {
                 id: topic.id,
                 title: values[topicTitleID(topic)] ?? topic.title,
                 summary: values[topicSummaryID(topic)] ?? topic.summary,
+                imageName: topic.imageName,
                 sections: topic.sections.map { section in
                     HelpSection(
                         id: section.id,
@@ -483,6 +488,15 @@ private struct HelpTopicDetailView: View {
                         .font(.system(size: 15, weight: .medium))
                         .foregroundStyle(Color.white.opacity(0.78))
                         .fixedSize(horizontal: false, vertical: true)
+                }
+
+                if let imageName = topic.imageName {
+                    Image(imageName)
+                        .resizable()
+                        .aspectRatio(contentMode: .fit)
+                        .cornerRadius(8)
+                        .overlay(RoundedRectangle(cornerRadius: 8).stroke(Color.white.opacity(0.15), lineWidth: 1))
+                        .padding(.vertical, 8)
                 }
 
                 ForEach(topic.sections) { section in

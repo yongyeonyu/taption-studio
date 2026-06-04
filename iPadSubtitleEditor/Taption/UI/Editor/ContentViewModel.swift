@@ -4805,6 +4805,10 @@ final class ContentViewModel: ObservableObject {
         )
     }
 
+    var surfaceMode: ProductSurfaceMode {
+        productManager.surfaceMode
+    }
+
     func updateInternalProductSurfaceMode(_ mode: ProductSurfaceMode) {
         guard appEnvironment.isInternalBuild else { return }
         productManager.updateSurfaceMode(mode)
