@@ -344,6 +344,13 @@ struct EditorCanvasView: View {
         voiceInputSpeechSessionState != nil
     }
 
+    private var isVoiceInputBoundaryPanelVisible: Bool {
+        VoiceInputMenuContextResolver.isBoundaryPanelVisible(
+            isVoiceInputPanelPresented: isVoiceInputPanelPresented,
+            startFrame: voiceInputBoundaryStartFrame
+        )
+    }
+
     private var directVoiceInputTargetSegmentID: UUID? {
         VoiceInputMenuContextResolver.directTargetSegmentID(
             selectedSubtitleID: selectedSubtitleID,
@@ -1273,7 +1280,7 @@ struct EditorCanvasView: View {
                 forceTrackpadPlayheadMovementMode: forcePlayheadMovementLock,
                 onUserNavigationStarted: handleTimelineUserNavigationStarted,
                 isVoiceInputPanelVisible: isVoiceInputPanelVisible,
-                isVoiceInputBoundaryPanelVisible: isVoiceInputPanelPresented || voiceInputBoundaryStartFrame != nil,
+                isVoiceInputBoundaryPanelVisible: isVoiceInputBoundaryPanelVisible,
                 voiceInputBoundaryDraft: voiceInputBoundaryDraft,
                 voiceInputMenuState: voiceInputMenuState,
                 voiceInputLiveVADSessionState: voiceInputLiveVADSessionState,
@@ -2000,15 +2007,17 @@ struct EditorCanvasView: View {
     }
 
     private func requestForcedVoiceInputSpeechPanelIfNeeded() {
-        guard forceVoiceInputSpeechPanel,
-              !didRequestForcedVoiceInputSpeechPanel,
-              voiceInputSpeechSessionState == nil,
-              let selectedVoiceInputPlaceholderID else {
+        guard let targetSegmentID = VoiceInputMenuContextResolver.forcedSpeechTargetID(
+            forceVoiceInputSpeechPanel: forceVoiceInputSpeechPanel,
+            didRequestForcedVoiceInputSpeechPanel: didRequestForcedVoiceInputSpeechPanel,
+            hasActiveSpeechSession: voiceInputSpeechSessionState != nil,
+            selectedPendingPlaceholderID: selectedVoiceInputPlaceholderID
+        ) else {
             return
         }
         didRequestForcedVoiceInputSpeechPanel = true
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
-            onPresentVoiceInputSpeechSession(selectedVoiceInputPlaceholderID)
+            onPresentVoiceInputSpeechSession(targetSegmentID)
         }
     }
 

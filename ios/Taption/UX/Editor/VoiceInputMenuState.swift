@@ -268,4 +268,25 @@ struct VoiceInputMenuContextResolver {
         }
         return subtitles.first(where: { !$0.isGap })?.id
     }
+
+    static func isBoundaryPanelVisible(
+        isVoiceInputPanelPresented: Bool,
+        startFrame: Int?
+    ) -> Bool {
+        isVoiceInputPanelPresented || startFrame != nil
+    }
+
+    static func forcedSpeechTargetID(
+        forceVoiceInputSpeechPanel: Bool,
+        didRequestForcedVoiceInputSpeechPanel: Bool,
+        hasActiveSpeechSession: Bool,
+        selectedPendingPlaceholderID: UUID?
+    ) -> UUID? {
+        guard forceVoiceInputSpeechPanel,
+              !didRequestForcedVoiceInputSpeechPanel,
+              !hasActiveSpeechSession else {
+            return nil
+        }
+        return selectedPendingPlaceholderID
+    }
 }

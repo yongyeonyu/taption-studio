@@ -193,4 +193,51 @@ struct VoiceInputMenuStateTests {
         #expect(activeTarget == activeID)
         #expect(fallbackTarget == fallbackID)
     }
+
+    @Test func contextResolverBoundaryPanelVisibilityTracksEitherPanelOrMarkedStart() {
+        #expect(!VoiceInputMenuContextResolver.isBoundaryPanelVisible(
+            isVoiceInputPanelPresented: false,
+            startFrame: nil
+        ))
+        #expect(VoiceInputMenuContextResolver.isBoundaryPanelVisible(
+            isVoiceInputPanelPresented: true,
+            startFrame: nil
+        ))
+        #expect(VoiceInputMenuContextResolver.isBoundaryPanelVisible(
+            isVoiceInputPanelPresented: false,
+            startFrame: 24
+        ))
+    }
+
+    @Test func contextResolverForcedSpeechTargetRequiresForceNoPriorRequestNoActiveSession() {
+        let targetID = UUID()
+
+        #expect(VoiceInputMenuContextResolver.forcedSpeechTargetID(
+            forceVoiceInputSpeechPanel: true,
+            didRequestForcedVoiceInputSpeechPanel: false,
+            hasActiveSpeechSession: false,
+            selectedPendingPlaceholderID: targetID
+        ) == targetID)
+
+        #expect(VoiceInputMenuContextResolver.forcedSpeechTargetID(
+            forceVoiceInputSpeechPanel: false,
+            didRequestForcedVoiceInputSpeechPanel: false,
+            hasActiveSpeechSession: false,
+            selectedPendingPlaceholderID: targetID
+        ) == nil)
+
+        #expect(VoiceInputMenuContextResolver.forcedSpeechTargetID(
+            forceVoiceInputSpeechPanel: true,
+            didRequestForcedVoiceInputSpeechPanel: true,
+            hasActiveSpeechSession: false,
+            selectedPendingPlaceholderID: targetID
+        ) == nil)
+
+        #expect(VoiceInputMenuContextResolver.forcedSpeechTargetID(
+            forceVoiceInputSpeechPanel: true,
+            didRequestForcedVoiceInputSpeechPanel: false,
+            hasActiveSpeechSession: true,
+            selectedPendingPlaceholderID: targetID
+        ) == nil)
+    }
 }

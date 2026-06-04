@@ -94,6 +94,10 @@
         - voice-input speech panel이 어느 subtitle을 직접 대상으로 잡는지의 우선순위(`selected -> active -> first non-gap`)를 `VoiceInputMenuContextResolver.directTargetSegmentID(...)`로 옮겼다.
         - 목적은 voice-input entry routing을 UI 본문 밖의 동일 owner로 모아 placeholder/gap/menu-state와 함께 테스트 가능한 진입 규칙으로 고정하는 것이다.
         - focused proof는 `VoiceInputMenuStateTests`의 direct-target assertion 추가와 simulator `build-for-testing`까지로 제한한다.
+      - 2026-06-05 voice-input visibility and forced-target slice completed:
+        - boundary panel visibility와 forced speech target 조건(`force`, `not yet requested`, `no active speech session`, `selected pending placeholder`)을 `VoiceInputMenuContextResolver`로 옮겼다.
+        - 목적은 voice-input panel 표시면과 forced speech-panel routing의 guard 조건을 같은 owner에 모아 direct-target/menu-state와 함께 테스트 가능한 진입 규칙 집합으로 정리하는 것이다.
+        - focused proof는 `VoiceInputMenuStateTests` 9개와 simulator `build-for-testing`까지로 제한한다.
     - `ContentViewModel.swift`
       - 이유: import / save-export / waveform / ad gate / session state가 한 파일에 과도하게 응집되어 false-confidence regression 위험이 크다.
       - 범위: 바로 대규모 분해는 하지 않고 `import session`, `export/ad gate`, `waveform/VAD lifecycle`의 논리 경계를 문서와 helper type 수준으로 먼저 분리
