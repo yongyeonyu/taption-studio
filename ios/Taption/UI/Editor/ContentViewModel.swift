@@ -1514,12 +1514,10 @@ final class ContentViewModel: ObservableObject {
         _ importBatch: ImportedFileBatch,
         selectedCount: Int
     ) -> Bool {
-        guard importBatch.videos.isEmpty,
-              importBatch.srts.isEmpty,
-              importBatch.textDocuments.isEmpty else {
+        guard !importBatch.hasMediaOrTextImports else {
             return false
         }
-        guard importBatch.projectURLs.isEmpty else {
+        guard importBatch.projectCount == 0 else {
             return true
         }
 
@@ -1547,6 +1545,15 @@ final class ContentViewModel: ObservableObject {
         let pairedVideoSubtitles: [ImportedVideoSubtitlePair]
         let standaloneVideos: [URL]
         let standaloneSubtitles: [URL]
+
+        var videoCount: Int { videos.count }
+        var srtCount: Int { srts.count }
+        var textCount: Int { textDocuments.count }
+        var projectCount: Int { projectURLs.count }
+        var pairCount: Int { pairedVideoSubtitles.count }
+        var hasMediaOrTextImports: Bool {
+            !videos.isEmpty || !srts.isEmpty || !textDocuments.isEmpty
+        }
     }
 
     private func importedFileBatch(from urls: [URL]) -> ImportedFileBatch {
@@ -1621,11 +1628,11 @@ final class ContentViewModel: ObservableObject {
         for importBatch: ImportedFileBatch,
         pendingCompanionSubtitleFilename: String?
     ) -> ImportedFileBatchSummary {
-        let videoCount = importBatch.videos.count
-        let srtCount = importBatch.srts.count
-        let textCount = importBatch.textDocuments.count
-        let projectCount = importBatch.projectURLs.count
-        let pairCount = importBatch.pairedVideoSubtitles.count
+        let videoCount = importBatch.videoCount
+        let srtCount = importBatch.srtCount
+        let textCount = importBatch.textCount
+        let projectCount = importBatch.projectCount
+        let pairCount = importBatch.pairCount
         let statusMessage: String
         if let pendingCompanionSubtitleFilename {
             statusMessage = AppUIStrings.matchingSubtitleFolderAccessMessage(
