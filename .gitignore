@@ -1,9 +1,8 @@
 .DS_Store
 DerivedData/
-Reports/Logs/
-iPadSubtitleEditor/Reports/Logs/
-iPadSubtitleEditor/Reports/Snapshots/
-iPadSubtitleEditor/Reports/Archives/
+build/
+Reports/
+**/Reports/
 .codex_work/
 
 # Xcode user-specific data
