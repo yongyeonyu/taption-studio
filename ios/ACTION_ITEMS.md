@@ -154,6 +154,10 @@
         - file/photo-library media open 경로가 공통으로 갖고 있던 `preparePlayer(...)` wiring과 load-complete automation logging을 `prepareLoadedMediaPlayer(...)` / `logLoadedMedia(...)` helper로 묶었다.
         - 목적은 media-open lifecycle에서 `player wiring`과 `waveform/VAD session setup`을 분리해, 다음 단계에서 metadata preloading과 playback activation 경계를 더 읽기 쉽게 만드는 것이다.
         - focused proof는 simulator `build-for-testing`과 generic iOS build까지로 제한한다.
+      - 2026-06-05 media preload wiring slice completed:
+        - file/photo-library media open 경로가 공통으로 갖고 있던 `asset.load(...) -> metadataRequestID guard -> player prepare/log` 비동기 preload wiring을 `preloadLoadedMediaPlayer(...)` helper로 묶었다.
+        - 목적은 metadata preloading stale-guard 경계를 한 owner로 모아, 다음 단계에서 playback activation과 post-load state 변화를 더 좁게 다룰 수 있게 만드는 것이다.
+        - focused proof는 simulator `build-for-testing`과 generic iOS build까지로 제한한다.
     - `VideoTimelinePanels.swift`
       - 이유: playhead, boundary, trackpad, chrome policy가 같은 file에 겹쳐 release-risk bug의 재현 범위가 넓다.
       - 범위: playhead/boundary/trackpad tuning owner 경계 문서화와 split candidate 기록부터 시작

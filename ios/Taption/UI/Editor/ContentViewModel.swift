@@ -1729,19 +1729,17 @@ final class ContentViewModel: ObservableObject {
                 playbackSource: "file_direct"
             )
         } else {
-            Task { [weak self] in
-                _ = try? await asset.load(.duration, .tracks, .isPlayable)
-                
-                await MainActor.run { [weak self] in
-                    guard let self, self.metadataRequestID == loadSession.metadataRequestID else { return }
-                    
-                    self.prepareLoadedMediaPlayer(for: asset)
-                    self.logLoadedMedia(
-                        event: "video_loaded",
-                        filename: AutomationLogger.pathTail(url),
-                        playbackSource: "file_direct"
-                    )
-                }
+            preloadLoadedMediaPlayer(
+                for: asset,
+                requestID: loadSession.metadataRequestID
+            ) { [weak self] in
+                guard let self else { return }
+                self.prepareLoadedMediaPlayer(for: asset)
+                self.logLoadedMedia(
+                    event: "video_loaded",
+                    filename: AutomationLogger.pathTail(url),
+                    playbackSource: "file_direct"
+                )
             }
         }
         
@@ -1774,20 +1772,18 @@ final class ContentViewModel: ObservableObject {
                 source: "photo_library"
             )
         } else {
-            Task { [weak self] in
-                _ = try? await video.asset.load(.duration, .tracks, .isPlayable)
-                
-                await MainActor.run { [weak self] in
-                    guard let self, self.metadataRequestID == loadSession.metadataRequestID else { return }
-                    
-                    self.prepareLoadedMediaPlayer(for: video.asset)
-                    self.logLoadedMedia(
-                        event: "photo_video_loaded",
-                        filename: video.displayName,
-                        playbackSource: "photos_direct",
-                        source: "photo_library"
-                    )
-                }
+            preloadLoadedMediaPlayer(
+                for: video.asset,
+                requestID: loadSession.metadataRequestID
+            ) { [weak self] in
+                guard let self else { return }
+                self.prepareLoadedMediaPlayer(for: video.asset)
+                self.logLoadedMedia(
+                    event: "photo_video_loaded",
+                    filename: video.displayName,
+                    playbackSource: "photos_direct",
+                    source: "photo_library"
+                )
             }
         }
         
@@ -8179,6 +8175,21 @@ final class ContentViewModel: ObservableObject {
             fields["source"] = .string(source)
         }
         logAutomation(event, fields: fields)
+    }
+
+    private func preloadLoadedMediaPlayer(
+        for asset: AVAsset,
+        requestID: UUID,
+        apply: @escaping @MainActor () -> Void
+    ) {
+        Task {
+            _ = try? await asset.load(.duration, .tracks, .isPlayable)
+
+            await MainActor.run { [weak self] in
+                guard let self, self.metadataRequestID == requestID else { return }
+                apply()
+            }
+        }
     }
 
     private func startMetadataLoad(from asset: AVAsset, requestID: UUID, sourceName: String) {
