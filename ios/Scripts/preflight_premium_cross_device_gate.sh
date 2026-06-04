@@ -103,8 +103,8 @@ Scripts/verify_premium_cross_device_evidence.py \
   --cross-device-app Reports/Automation/<device-b-unlock>-app.json \
   --restore Reports/Automation/<restore-after-reinstall>-latest.jsonl \
   --restore-app Reports/Automation/<restore-after-reinstall>-app.json \
-  --expected-version 00.00.04 \
-  --expected-build 4 \
+  --expected-version 00.00.05 \
+  --expected-build 5 \
   --min-timestamp <proof-start-iso8601>
 EOF
 

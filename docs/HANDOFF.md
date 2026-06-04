@@ -78,6 +78,7 @@ Before finishing a meaningful session:
   - project: `ios/taption.xcodeproj`
   - scheme: `Taption`
   - bundle id: `com.taption.app`
+  - app version: `00.00.05 (5)`
   - first public release scope: `iPad landscape only`
 - first-release waveform speech-region path is now live through:
   - `ios/Taption/Core/Media/AudioSpeechRegionExtractor.swift`
