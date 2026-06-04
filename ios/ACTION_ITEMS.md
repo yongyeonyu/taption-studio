@@ -109,6 +109,10 @@
         - visible block chrome 계산을 `SegmentTimelineBlockChromeLayoutPolicy`로 모아 `width / visual frame / arrow layout` 결정을 pure policy로 분리했다.
         - 목적은 `VideoTimelinePanels` 본문에서 inline geometry 조합을 줄이고, 다음 boundary/trackpad split에서 block chrome owner를 더 명확히 하는 것이다.
         - focused proof는 `SubtitleBoundaryArrowLayoutPolicyTests`와 simulator `build-for-testing`까지로 제한한다.
+      - 2026-06-05 trackpad follow-up slice completed:
+        - touch widget control column의 `speech panel width`, `special touch mode`, `left/right placement` 결정을 `TimelineTrackpadControlColumnPolicy`로 분리했다.
+        - 목적은 voice/script panel 상태 분기와 trackpad control column 배치를 `touchWidgetArea` 본문 밖의 pure policy로 모아 다음 trackpad cleanup에서 owner 경계를 선명하게 하는 것이다.
+        - focused proof는 `TimelineTrackpadSurfaceLayoutTests`와 simulator `build-for-testing`까지로 제한한다.
   - release-safe later:
     - `SubtitleStylePanelView.swift`
       - style panel sections와 beta-only speaker/avatar surface 분리 후보 기록

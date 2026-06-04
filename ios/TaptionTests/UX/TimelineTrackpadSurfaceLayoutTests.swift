@@ -39,4 +39,47 @@ struct TimelineTrackpadSurfaceLayoutTests {
         #expect(TrackpadZoomToolGlyphColorPolicy.glyphRGB(for: .zoomOut) == nil)
         #expect(TrackpadZoomToolGlyphColorPolicy.glyphRGB(for: .fitTimeline) == nil)
     }
+
+    @Test func speechPanelWidthStaysBetweenSpecialAreaBaselineAndMainTrackpadCap() {
+        #expect(
+            TimelineTrackpadControlColumnPolicy.speechPanelWidth(
+                specialAreaWidth: 88,
+                mainTrackpadWidth: 420
+            ) == 170
+        )
+        #expect(
+            TimelineTrackpadControlColumnPolicy.speechPanelWidth(
+                specialAreaWidth: 220,
+                mainTrackpadWidth: 180
+            ) == 170
+        )
+    }
+
+    @Test func trackpadSpecialModeUsesPlaybackUnlessVoiceScriptSurfaceIsActive() {
+        #expect(
+            TimelineTrackpadControlColumnPolicy.specialMode(
+                isVoiceScriptStyleMode: false,
+                isVoiceSessionRecording: false
+            ) == .playback
+        )
+        #expect(
+            TimelineTrackpadControlColumnPolicy.specialMode(
+                isVoiceScriptStyleMode: true,
+                isVoiceSessionRecording: true
+            ) == .script(isRecording: true)
+        )
+    }
+
+    @Test func trackpadControlColumnSidePolicyMirrorsStoredPreference() {
+        #expect(
+            TimelineTrackpadControlColumnPolicy.showsControlColumnOnLeft(
+                toolColumnSide: .left
+            )
+        )
+        #expect(
+            !TimelineTrackpadControlColumnPolicy.showsControlColumnOnLeft(
+                toolColumnSide: .right
+            )
+        )
+    }
 }

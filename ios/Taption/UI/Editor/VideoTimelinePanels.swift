@@ -1170,9 +1170,9 @@ struct SubtitleSegmentsPanelView: View {
         )
         let isSpecialAreaPopupVisible = voiceScriptState.isActive || voiceInputSpeechSessionState != nil || isVoiceInputPanelVisible
         let specialAreaRemainsEnabled = !isTouchWidgetPopupPresented || isSpecialAreaPopupVisible
-        let speechPanelWidth = min(
-            max(layout.specialAreaFrame.width, 170),
-            max(120, layout.mainTrackpadSize.width - 10)
+        let speechPanelWidth = TimelineTrackpadControlColumnPolicy.speechPanelWidth(
+            specialAreaWidth: layout.specialAreaFrame.width,
+            mainTrackpadWidth: layout.mainTrackpadSize.width
         )
         let isVoiceScriptStyleMode = voiceScriptState.isActive || voiceInputSpeechSessionState != nil || isVoiceInputPanelVisible
         let isVoiceSessionRecording = if let voiceInputSpeechSessionState {
@@ -1185,10 +1185,13 @@ struct SubtitleSegmentsPanelView: View {
         } else {
             voiceScriptState.recordingSegmentID != nil
         }
-        let specialMode: TrackpadSpecialTouchMode = isVoiceScriptStyleMode
-            ? .script(isRecording: isVoiceSessionRecording)
-            : .playback
-        let showsControlColumnOnLeft = editorInterfaceSettings.trackpadToolColumnSide == .left
+        let specialMode = TimelineTrackpadControlColumnPolicy.specialMode(
+            isVoiceScriptStyleMode: isVoiceScriptStyleMode,
+            isVoiceSessionRecording: isVoiceSessionRecording
+        )
+        let showsControlColumnOnLeft = TimelineTrackpadControlColumnPolicy.showsControlColumnOnLeft(
+            toolColumnSide: editorInterfaceSettings.trackpadToolColumnSide
+        )
 
         let trackpadMainArea = ZStack(alignment: .topTrailing) {
             TimelineTrackpadView(
@@ -5716,9 +5719,36 @@ private struct TrackpadScriptKeyDescriptor: Identifiable, Equatable {
     let action: TrackpadScriptAction
 }
 
-private enum TrackpadSpecialTouchMode: Equatable {
+enum TrackpadSpecialTouchMode: Equatable {
     case playback
     case script(isRecording: Bool)
+}
+
+struct TimelineTrackpadControlColumnPolicy {
+    static func speechPanelWidth(
+        specialAreaWidth: CGFloat,
+        mainTrackpadWidth: CGFloat
+    ) -> CGFloat {
+        min(
+            max(specialAreaWidth, 170),
+            max(120, mainTrackpadWidth - 10)
+        )
+    }
+
+    static func specialMode(
+        isVoiceScriptStyleMode: Bool,
+        isVoiceSessionRecording: Bool
+    ) -> TrackpadSpecialTouchMode {
+        isVoiceScriptStyleMode
+            ? .script(isRecording: isVoiceSessionRecording)
+            : .playback
+    }
+
+    static func showsControlColumnOnLeft(
+        toolColumnSide: EditorInterfaceSettings.TrackpadToolColumnSide
+    ) -> Bool {
+        toolColumnSide == .left
+    }
 }
 
 private struct DetailedWaveformView: View {
