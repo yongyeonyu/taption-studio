@@ -1514,10 +1514,10 @@ final class ContentViewModel: ObservableObject {
         _ importBatch: ImportedFileBatch,
         selectedCount: Int
     ) -> Bool {
-        guard !importBatch.hasMediaOrTextImports else {
+        guard importBatch.isUnsupportedImport || importBatch.isProjectOnlyImport else {
             return false
         }
-        guard importBatch.projectCount == 0 else {
+        guard !importBatch.isProjectOnlyImport else {
             return true
         }
 
@@ -1553,6 +1553,12 @@ final class ContentViewModel: ObservableObject {
         var pairCount: Int { pairedVideoSubtitles.count }
         var hasMediaOrTextImports: Bool {
             !videos.isEmpty || !srts.isEmpty || !textDocuments.isEmpty
+        }
+        var isProjectOnlyImport: Bool {
+            projectCount > 0 && !hasMediaOrTextImports
+        }
+        var isUnsupportedImport: Bool {
+            projectCount == 0 && !hasMediaOrTextImports
         }
     }
 

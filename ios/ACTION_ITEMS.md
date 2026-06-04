@@ -201,6 +201,10 @@
         - `ImportedFileBatch`가 `videoCount / srtCount / textCount / projectCount / pairCount / hasMediaOrTextImports`를 직접 제공하도록 해서, guard와 summary helper가 raw array count나 emptiness를 다시 계산하지 않게 정리했다.
         - 목적은 import batch owner가 자기 상태를 더 자급자족하게 만들고, 이후 import/session cleanup에서 guard-summary truth를 같은 batch context 위에서 재사용하기 쉽게 만드는 것이다.
         - focused proof는 simulator `build-for-testing`과 generic iOS build까지로 제한한다.
+      - 2026-06-05 import batch selection-state slice completed:
+        - `ImportedFileBatch`가 `isProjectOnlyImport`와 `isUnsupportedImport`를 직접 제공하도록 해서, project-only/unsupported 판정 truth도 guard helper 바깥 batch owner에서 재사용 가능하게 정리했다.
+        - 목적은 import batch 상태 판단을 더 batch-centric하게 모으고, 이후 import/session cleanup에서 selection-state branch를 같은 owner 위에서 이어서 다룰 수 있게 만드는 것이다.
+        - focused proof는 simulator `build-for-testing`과 generic iOS build까지로 제한한다.
     - `VideoTimelinePanels.swift`
       - 이유: playhead, boundary, trackpad, chrome policy가 같은 file에 겹쳐 release-risk bug의 재현 범위가 넓다.
       - 범위: playhead/boundary/trackpad tuning owner 경계 문서화와 split candidate 기록부터 시작
