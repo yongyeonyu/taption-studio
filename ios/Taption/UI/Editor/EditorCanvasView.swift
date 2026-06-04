@@ -2000,8 +2000,10 @@ struct EditorCanvasView: View {
     }
 
     private func requestForcedVoiceInputPanelIfNeeded() {
-        guard forceVoiceInputPanel,
-              !didRequestForcedVoiceInputPanel else {
+        guard VoiceInputMenuContextResolver.shouldPresentForcedBoundaryPanel(
+            forceVoiceInputPanel: forceVoiceInputPanel,
+            didRequestForcedVoiceInputPanel: didRequestForcedVoiceInputPanel
+        ) else {
             return
         }
         didRequestForcedVoiceInputPanel = true
@@ -2026,11 +2028,13 @@ struct EditorCanvasView: View {
     }
 
     private func requestForcedVoiceInputLiveVADPanelIfNeeded() {
-        guard forceVoiceInputLiveVADPanel,
-              !didRequestForcedVoiceInputLiveVADPanel,
-              voiceInputLiveVADSessionState == nil,
-              isVideoLoaded,
-              videoState.totalFrames > 0 else {
+        guard VoiceInputMenuContextResolver.shouldPresentForcedLiveVADPanel(
+            forceVoiceInputLiveVADPanel: forceVoiceInputLiveVADPanel,
+            didRequestForcedVoiceInputLiveVADPanel: didRequestForcedVoiceInputLiveVADPanel,
+            hasActiveLiveVADSession: voiceInputLiveVADSessionState != nil,
+            isVideoLoaded: isVideoLoaded,
+            totalFrames: videoState.totalFrames
+        ) else {
             return
         }
         didRequestForcedVoiceInputLiveVADPanel = true

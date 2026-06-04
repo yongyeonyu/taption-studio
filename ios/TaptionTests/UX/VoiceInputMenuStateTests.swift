@@ -209,6 +209,21 @@ struct VoiceInputMenuStateTests {
         ))
     }
 
+    @Test func contextResolverForcedBoundaryPanelRequiresSingleOutstandingRequest() {
+        #expect(VoiceInputMenuContextResolver.shouldPresentForcedBoundaryPanel(
+            forceVoiceInputPanel: true,
+            didRequestForcedVoiceInputPanel: false
+        ))
+        #expect(!VoiceInputMenuContextResolver.shouldPresentForcedBoundaryPanel(
+            forceVoiceInputPanel: false,
+            didRequestForcedVoiceInputPanel: false
+        ))
+        #expect(!VoiceInputMenuContextResolver.shouldPresentForcedBoundaryPanel(
+            forceVoiceInputPanel: true,
+            didRequestForcedVoiceInputPanel: true
+        ))
+    }
+
     @Test func contextResolverForcedSpeechTargetRequiresForceNoPriorRequestNoActiveSession() {
         let targetID = UUID()
 
@@ -239,5 +254,50 @@ struct VoiceInputMenuStateTests {
             hasActiveSpeechSession: true,
             selectedPendingPlaceholderID: targetID
         ) == nil)
+    }
+
+    @Test func contextResolverForcedLiveVADPanelRequiresForceNoSessionAndLoadedVideo() {
+        #expect(VoiceInputMenuContextResolver.shouldPresentForcedLiveVADPanel(
+            forceVoiceInputLiveVADPanel: true,
+            didRequestForcedVoiceInputLiveVADPanel: false,
+            hasActiveLiveVADSession: false,
+            isVideoLoaded: true,
+            totalFrames: 120
+        ))
+        #expect(!VoiceInputMenuContextResolver.shouldPresentForcedLiveVADPanel(
+            forceVoiceInputLiveVADPanel: false,
+            didRequestForcedVoiceInputLiveVADPanel: false,
+            hasActiveLiveVADSession: false,
+            isVideoLoaded: true,
+            totalFrames: 120
+        ))
+        #expect(!VoiceInputMenuContextResolver.shouldPresentForcedLiveVADPanel(
+            forceVoiceInputLiveVADPanel: true,
+            didRequestForcedVoiceInputLiveVADPanel: true,
+            hasActiveLiveVADSession: false,
+            isVideoLoaded: true,
+            totalFrames: 120
+        ))
+        #expect(!VoiceInputMenuContextResolver.shouldPresentForcedLiveVADPanel(
+            forceVoiceInputLiveVADPanel: true,
+            didRequestForcedVoiceInputLiveVADPanel: false,
+            hasActiveLiveVADSession: true,
+            isVideoLoaded: true,
+            totalFrames: 120
+        ))
+        #expect(!VoiceInputMenuContextResolver.shouldPresentForcedLiveVADPanel(
+            forceVoiceInputLiveVADPanel: true,
+            didRequestForcedVoiceInputLiveVADPanel: false,
+            hasActiveLiveVADSession: false,
+            isVideoLoaded: false,
+            totalFrames: 120
+        ))
+        #expect(!VoiceInputMenuContextResolver.shouldPresentForcedLiveVADPanel(
+            forceVoiceInputLiveVADPanel: true,
+            didRequestForcedVoiceInputLiveVADPanel: false,
+            hasActiveLiveVADSession: false,
+            isVideoLoaded: true,
+            totalFrames: 0
+        ))
     }
 }

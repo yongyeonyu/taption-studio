@@ -276,6 +276,13 @@ struct VoiceInputMenuContextResolver {
         isVoiceInputPanelPresented || startFrame != nil
     }
 
+    static func shouldPresentForcedBoundaryPanel(
+        forceVoiceInputPanel: Bool,
+        didRequestForcedVoiceInputPanel: Bool
+    ) -> Bool {
+        forceVoiceInputPanel && !didRequestForcedVoiceInputPanel
+    }
+
     static func forcedSpeechTargetID(
         forceVoiceInputSpeechPanel: Bool,
         didRequestForcedVoiceInputSpeechPanel: Bool,
@@ -288,5 +295,19 @@ struct VoiceInputMenuContextResolver {
             return nil
         }
         return selectedPendingPlaceholderID
+    }
+
+    static func shouldPresentForcedLiveVADPanel(
+        forceVoiceInputLiveVADPanel: Bool,
+        didRequestForcedVoiceInputLiveVADPanel: Bool,
+        hasActiveLiveVADSession: Bool,
+        isVideoLoaded: Bool,
+        totalFrames: Int
+    ) -> Bool {
+        forceVoiceInputLiveVADPanel
+            && !didRequestForcedVoiceInputLiveVADPanel
+            && !hasActiveLiveVADSession
+            && isVideoLoaded
+            && totalFrames > 0
     }
 }
