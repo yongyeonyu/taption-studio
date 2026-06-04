@@ -13,14 +13,14 @@ struct AppEnvironment: Equatable, Sendable {
         AppEnvironment(environment: ProcessInfo.processInfo.environment)
     }
 
-    init(environment: [String: String]) {
+    nonisolated init(environment: [String: String]) {
         let launchArguments = DebugLaunchArguments(environment: environment)
         self.launchArguments = launchArguments
-        
-        let isInternal: Bool
+
         #if DEBUG
-        isInternal = true
+        channel = launchArguments.forcedAppChannel ?? .internalBuild
         #else
+        let isInternal: Bool
         if let receiptURL = Bundle.main.appStoreReceiptURL, receiptURL.lastPathComponent == "sandboxReceipt" {
             isInternal = true
         } else if Bundle.main.path(forResource: "embedded", ofType: "mobileprovision") != nil {
@@ -28,16 +28,16 @@ struct AppEnvironment: Equatable, Sendable {
         } else {
             isInternal = false
         }
-        #endif
 
         if isInternal {
             channel = launchArguments.forcedAppChannel ?? .internalBuild
         } else {
             channel = .release
         }
+        #endif
     }
 
-    var isInternalBuild: Bool {
+    nonisolated var isInternalBuild: Bool {
         channel == .internalBuild
     }
 }

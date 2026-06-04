@@ -20,7 +20,7 @@ struct DebugLaunchArguments: Equatable, Sendable {
     let forcedProductSurfaceMode: ProductSurfaceMode?
     let forcedAccessMode: InternalAccessMode?
 
-    init(environment: [String: String]) {
+    nonisolated init(environment: [String: String]) {
 #if DEBUG
         forcedAppChannel = Self.readValue(
             environment: environment,
@@ -44,7 +44,7 @@ struct DebugLaunchArguments: Equatable, Sendable {
 #endif
     }
 
-    private static func readValue<T>(
+    private nonisolated static func readValue<T>(
         environment: [String: String],
         key: String,
         transform: (String) -> T?

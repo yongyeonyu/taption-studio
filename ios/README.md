@@ -9,14 +9,19 @@
 - 잼민이는 active task 중에는 30초 timer ping을 만들지 않고 `ACK / WORKING / DONE / BLOCKED`만 남긴다.
 
 ## Current Status
-- branch: `pr-upstream-upgrade`
-- last committed checkpoint: `92ac759`
-- workspace: local hotfix batch가 누적된 dirty 상태
+- branch baseline: `main`
+- canonical identity:
+  - project: `taption.xcodeproj`
+  - scheme: `Taption`
+  - bundle id: `com.taption.app`
+- workspace rule:
+  - exact dirty 상태는 항상 `git status --short --branch`를 먼저 본다.
+  - 현재 문서는 renamed Taption repo의 live bootstrap/reference 문서다.
 - current focus:
-  - touch-widget / timeline interaction stabilization
-  - paired import recovery
-  - voice retry suppression
-  - split preview / undo-redo focus polish
+  - product gating architecture (`ProductManager` / `MonetizationManager` / `FeatureAccessResolver`)
+  - Luma/VLLO follow-up planning
+  - monetization / AdMob / TestFlight readiness proof
+  - Taption identity and release-surface consistency
 
 ## Product Rules
 - 사용자에게 보이는 앱 문구는 영어
@@ -32,13 +37,13 @@ Scripts/write_morning_report.sh
 ```
 
 ```bash
-xcodebuild -project iPadSubtitleEditor.xcodeproj -scheme iPadSubtitleEditor -destination 'generic/platform=iOS' build
+xcodebuild -project taption.xcodeproj -scheme Taption -destination 'generic/platform=iOS' build
 ```
 
 Simulator commands are opt-in only, not default verification:
 
 ```bash
-xcodebuild test -project iPadSubtitleEditor.xcodeproj -scheme iPadSubtitleEditor -destination 'platform=iOS Simulator,name=iPad Air 11-inch (M4)'
+xcodebuild test -project taption.xcodeproj -scheme Taption -destination 'platform=iOS Simulator,name=iPad Air 11-inch (M4)'
 Scripts/capture_simulator_snapshot.sh
 ```
 

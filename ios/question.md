@@ -69,12 +69,12 @@
 
 ## First Owner Files To Touch Later
 
-- `iPadSubtitleEditor/Core/Models/SubtitleSegment.swift`
-- `iPadSubtitleEditor/Core/Models/SubtitleStyleSettings.swift`
-- `iPadSubtitleEditor/UX/Editor/SpeakerPresentation.swift`
-- `iPadSubtitleEditor/UI/Editor/SubtitleStylePanelView.swift`
-- `iPadSubtitleEditor/UI/Editor/SubtitleEditorPanelView.swift`
-- `iPadSubtitleEditor/UI/Editor/SpeakerAssignmentViews.swift`
-- `iPadSubtitleEditor/UI/Editor/VideoTimelinePanels.swift`
-- `iPadSubtitleEditor/Core/SRT/SRTFormatter.swift`
-- `iPadSubtitleEditor/Core/SRT/SRTParser.swift`
+- `Taption/Core/Models/SubtitleSegment.swift`
+- `Taption/Core/Models/SubtitleStyleSettings.swift`
+- `Taption/UX/Editor/SpeakerPresentation.swift`
+- `Taption/UI/Editor/SubtitleStylePanelView.swift`
+- `Taption/UI/Editor/SubtitleEditorPanelView.swift`
+- `Taption/UI/Editor/SpeakerAssignmentViews.swift`
+- `Taption/UI/Editor/VideoTimelinePanels.swift`
+- `Taption/Core/SRT/SRTFormatter.swift`
+- `Taption/Core/SRT/SRTParser.swift`

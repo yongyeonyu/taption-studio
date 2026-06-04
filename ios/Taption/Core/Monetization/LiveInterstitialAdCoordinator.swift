@@ -25,7 +25,7 @@ final class LiveInterstitialAdCoordinator: NSObject {
 
         return await withCheckedContinuation { continuation in
             InterstitialAd.load(with: adUnit.adUnitID, request: Request()) { [weak self] ad, error in
-                Task { @MainActor in
+                Task { @MainActor [weak self] in
                     guard let self else {
                         continuation.resume(
                             returning: Self.result(

@@ -12,10 +12,10 @@
 - 유료 계정 전까지 회사 셀룰러 iPad 확인은 `Reports/Snapshots/latest.png` 스냅샷과 필요 시 짧은 실행 영상 보고를 기본으로 한다.
 
 ## 현재 앱 설정
-- Bundle ID: `com.soseolgayumossi.iPadSubtitleEditor`
+- Bundle ID: `com.taption.app`
 - Display Name: `Taption`
 - Version: `00.00.03`
-- Build: `2`
+- Build: `3`
 - Minimum OS: `iOS/iPadOS 18.0`
 - iPad: 가로 고정, full screen 요구
 - iPhone: 세로 방향 정책은 유지하되 UI 구현은 후순위
@@ -23,7 +23,7 @@
 
 ## 유료 개발자 계정 전환 후 필요한 수동 작업
 1. App Store Connect에서 새 iOS 앱을 만든다.
-2. Bundle ID는 `com.soseolgayumossi.iPadSubtitleEditor`를 선택한다.
+2. Bundle ID는 `com.taption.app`를 선택한다.
 3. SKU는 `taption-ios-001`로 고정한다.
 4. 내부 테스터에 대표님 Apple ID를 추가한다.
 5. TestFlight 내부 테스트 그룹을 만든다.
@@ -38,13 +38,13 @@
 현재 export 오류:
 ```text
 No Accounts
-No profiles for 'com.soseolgayumossi.iPadSubtitleEditor' were found
+No profiles for 'com.taption.app' were found
 ```
 
 이전 provider 미연결 상태에서 보였던 오류:
 ```text
 No provider associated with App Store Connect user
-No profiles for 'com.soseolgayumossi.iPadSubtitleEditor' were found
+No profiles for 'com.taption.app' were found
 ```
 
 현재 rerun logs: `Reports/Logs/testflight-archive.log`, `Reports/Logs/testflight-export.log`

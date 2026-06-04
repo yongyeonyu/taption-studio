@@ -11,7 +11,7 @@ created.
 
 - current repo decision set:
   - product name: `Taption`
-  - bundle ID: `com.soseolgayumossi.iPadSubtitleEditor`
+  - bundle ID: `com.taption.app`
   - current App Store metadata owner: `Core/AppStore/AppStoreProductPageCopy.swift`
 - missing external owner inputs:
   - host: `taption.app`
@@ -56,7 +56,7 @@ future export capabilities.
    - future Apple Speech auto-caption beta is planned as a separate `Pro` feature
 5. Privacy summary:
    - subtitle and video editing stay on device in the current build
-   - current App Privacy label is `Data Not Collected`
+   - current App Privacy label draft still says `Data Not Collected`, but this must be rechecked before any AdMob-enabled release candidate
 6. Links:
    - Support
    - Privacy Policy

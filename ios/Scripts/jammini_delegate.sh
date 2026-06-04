@@ -13,7 +13,7 @@ Examples:
   Scripts/jammini_delegate.sh --bootstrap --conversation-id <id>
   Scripts/jammini_delegate.sh --bootstrap --new
   Scripts/jammini_delegate.sh --role 서린 --scope "AdMob top banner" --request "false confidence와 release risk만 검토"
-  Scripts/jammini_delegate.sh --role 한결 --file iPadSubtitleEditor/UI/Editor/ContentViewModel.swift --request "file-scoped review only"
+  Scripts/jammini_delegate.sh --role 한결 --file Taption/UI/Editor/ContentViewModel.swift --request "file-scoped review only"
   Scripts/jammini_delegate.sh --stop
 EOF
 }

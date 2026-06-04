@@ -68,7 +68,7 @@
 - Use this path for normal Free/Remove Ads users once feasibility is proven.
 
 #### Feasibility Check Result
-- Owner: `iPadSubtitleEditor/Core/Export/AVAssetExportSessionFeasibility.swift`.
+- Owner: `Taption/Core/Export/AVAssetExportSessionFeasibility.swift`.
 - Unit proof: a generated tiny MP4 can be exported through `AVAssetExportSession` with a compatible preset.
 - Unit proof: a CoreAnimation subtitle overlay `AVMutableVideoComposition` can be built with deterministic render size, frame duration, instructions, and animation tool.
 - Limitation found: combining `AVAssetExportSession` with the CoreAnimation subtitle composition in the iOS simulator caused a VideoToolbox process restart during actual burn-in export. Do not make this the default subtitle+video export path until it passes real iPad/iPhone device validation.
@@ -82,7 +82,7 @@
 - This path is heavier and must be verified separately on low-end iPad/iPhone before becoming a default or Pro-grade option.
 
 #### Feasibility Check Result
-- Owner: `iPadSubtitleEditor/Core/Export/AVAssetWriterFeasibility.swift`.
+- Owner: `Taption/Core/Export/AVAssetWriterFeasibility.swift`.
 - Unit proof: a generated tiny MP4 can be read through `AVAssetReader`, copied frame by frame, overlaid with subtitle pixels using frame-index cue lookup, and written to a new MP4 through `AVAssetWriter`.
 - Unit proof: the overlay renderer mutates the destination pixel buffer before encoding, so this path avoids the simulator instability seen when `AVAssetExportSession` directly owns the CoreAnimation subtitle burn-in.
 - Current limitation: the proof focuses on video-frame subtitle compositing. Audio pass-through and final cleanup must still be connected to the export engine before this becomes a user-visible export command.
@@ -96,7 +96,7 @@
 - Ads must not interrupt editing, playback, timeline dragging, Pencil split, text editing, or export rendering once rendering has started.
 
 ## Export State Model Sketch
-- Owner: `iPadSubtitleEditor/Core/Export/ExportStateModel.swift`.
+- Owner: `Taption/Core/Export/ExportStateModel.swift`.
 - `idle`: no export in progress.
 - `preparing`: validates media, subtitle count, style settings, destination, disk space where possible, and ad requirement.
 - `adGate`: Free users complete the required export ad before rendering starts.

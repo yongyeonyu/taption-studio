@@ -4,7 +4,7 @@
 
 ## Current Shape
 ```text
-iPadSubtitleEditor/
+Taption/
   AGENTS.md
   ACTION_ITEMS.md
   README.md
@@ -17,14 +17,14 @@ iPadSubtitleEditor/
   Docs/
   Reports/
   Scripts/
-  iPadSubtitleEditor/
+  Taption/
     ContentView.swift
-    iPadSubtitleEditorApp.swift
+    TaptionApp.swift
     Core/
     UX/
     UI/
-  iPadSubtitleEditorTests/
-  iPadSubtitleEditorUITests/
+  TaptionTests/
+  TaptionUITests/
 ```
 
 ## Layer Rules

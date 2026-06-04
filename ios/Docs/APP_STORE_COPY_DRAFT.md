@@ -23,13 +23,14 @@ review notes from user-facing metadata.
 ## Submission Metadata Draft
 
 - Display Name / App Name: `Taption`
-- Bundle ID: `com.soseolgayumossi.iPadSubtitleEditor`
+- Bundle ID: `com.taption.app`
 - SKU: `taption-ios-001`
 - Primary Category: `Photo & Video`
 - Age Rating: `4+`
 - Pricing: `Free`
 - In-App Purchase: `Remove Ads` non-consumable
-- Current App Privacy label: `Data Not Collected`
+- Current App Privacy label draft: `Data Not Collected`
+  - release note: real AdMob/UMP shipping candidate 전에 반드시 privacy label을 재검토한다.
 
 These values describe the current repo decision set. Enter them in App Store
 Connect only after the Apple Developer Program/provider path is active.
@@ -58,8 +59,8 @@ subtitles,srt,caption,video editor,subtitle editor,timeline,waveform,iPad,video 
 Taption is a touch-first subtitle editor for creators who need to repair
 SRT timing quickly on iPad and iPhone.
 
-Open a subtitle file, a video file, or a matching SRT and video pair. Easy
-Caption keeps the subtitle editor, video preview, waveform, ruler, playhead, and
+Open a subtitle file, a video file, or a matching SRT and video pair. Taption
+keeps the subtitle editor, video preview, waveform, ruler, playhead, and
 segment timeline synced by frame so timing edits feel like a lightweight video
 editing tool.
 
@@ -140,6 +141,6 @@ pass so the screenshots match the shipping UI exactly.
 
 ## Public Support/Marketing/Privacy URLs (Prepared)
 
-- Marketing URL: https://www.taption.app/easy-caption
-- Support URL: https://www.taption.app/easy-caption/support
-- Privacy URL: https://www.taption.app/easy-caption/privacy
+- Marketing URL: https://www.taption.app
+- Support URL: https://www.taption.app/support
+- Privacy URL: https://www.taption.app/privacy

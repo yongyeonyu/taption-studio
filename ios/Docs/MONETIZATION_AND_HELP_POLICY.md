@@ -11,7 +11,7 @@
 - 무료 상태 광고 결정은 Home/Help banner, SRT 저장 short interstitial, video export 30초 rewarded ad, subtitle+video export 30초 rewarded ad로 나눈다.
 - 출력 광고 정책은 `ExportOutputKind`와 `ExportMonetizationPolicy`를 기준으로 확정한다. 실제 export 상태 모델은 SRT, video, subtitle+video 모드별로 이 정책 request를 먼저 만든 뒤 광고 gate 또는 render 단계로 진입한다.
 - `Remove Ads` active 상태는 Home/Help banner와 SRT/video/subtitle-video export gate를 모두 `none`으로 억제한다.
-- Local StoreKit Testing 상품은 `iPadSubtitleEditor/Resources/StoreKit/RemoveAds.storekit`에 둔다.
+- Local StoreKit Testing 상품은 `Taption/Resources/StoreKit/RemoveAds.storekit`에 둔다.
 - 실제 App Store Connect 상품 ID가 확정되기 전까지 `com.soseolgayumossi.easycaption.removeads`를 테스트 상품 ID로 사용한다.
 - 현재 배치는 StoreKit 2 client 경계, local `.storekit` 상품, 구매/복원/current entitlement 결과 mapping, 앱 시작 entitlement 복원, transaction update listener, Taption AdMob app ID + Home Top Banner ad unit 기반 real Google Mobile Ads + UMP Home banner, SRT export ad gate placeholder, 로그/테스트 경계를 유지한다. 실제 App Store Connect 상품 연결은 이후 작업에서 다룬다.
 

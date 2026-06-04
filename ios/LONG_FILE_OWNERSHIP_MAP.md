@@ -8,12 +8,12 @@
 
 | File | Lines | Note |
 | --- | ---: | --- |
-| `iPadSubtitleEditor/UI/Editor/VideoTimelinePanels.swift` | 5603 | 타임라인 / 웨이브폼 / 세그먼트 / 플레이헤드 UI owner. 최우선 분리 후보 |
-| `iPadSubtitleEditor/UI/Editor/ContentViewModel.swift` | 5062 | import / playback / subtitle mutation / undo / voice / export state owner |
-| `iPadSubtitleEditorTests/UI/ContentViewModelTests.swift` | 4216 | 기능별 test file 분리 후보 |
-| `iPadSubtitleEditor/UI/Editor/EditorCanvasView.swift` | 1859 | layout host + focus + routing. edit logic 추가 주의 |
-| `iPadSubtitleEditor/UI/Editor/TimelineTrackpadView.swift` | 981 | touch-widget lifecycle owner |
-| `iPadSubtitleEditorUITests/iPadSubtitleEditorUITests.swift` | 783 | UI smoke 집적도가 높음 |
+| `Taption/UI/Editor/VideoTimelinePanels.swift` | 5603 | 타임라인 / 웨이브폼 / 세그먼트 / 플레이헤드 UI owner. 최우선 분리 후보 |
+| `Taption/UI/Editor/ContentViewModel.swift` | 5062 | import / playback / subtitle mutation / undo / voice / export state owner |
+| `TaptionTests/UI/ContentViewModelTests.swift` | 4216 | 기능별 test file 분리 후보 |
+| `Taption/UI/Editor/EditorCanvasView.swift` | 1859 | layout host + focus + routing. edit logic 추가 주의 |
+| `Taption/UI/Editor/TimelineTrackpadView.swift` | 981 | touch-widget lifecycle owner |
+| `TaptionUITests/TaptionUITests.swift` | 783 | UI smoke 집적도가 높음 |
 
 ## Immediate Guardrails
 - 새 기능 추가 전 owner를 먼저 점검한다

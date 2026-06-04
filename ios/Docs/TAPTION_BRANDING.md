@@ -10,11 +10,11 @@ current live icon decision.
 
 ## Current rename owners
 
-- App display name: `iPadSubtitleEditor.xcodeproj/project.pbxproj`
-- App-visible title copy: `iPadSubtitleEditor/Core/Utilities/AppUIStrings.swift`
-- App Store name and public copy: `iPadSubtitleEditor/Core/AppStore/AppStoreProductPageCopy.swift`
-- Permission copy: `iPadSubtitleEditor/Core/Privacy/PrivacyPermissionCopy.swift`
-- Existing asset catalog owner: `iPadSubtitleEditor/Assets.xcassets/AppIcon.appiconset`
+- App display name: `taption.xcodeproj/project.pbxproj`
+- App-visible title copy: `Taption/Core/Utilities/AppUIStrings.swift`
+- App Store name and public copy: `Taption/Core/AppStore/AppStoreProductPageCopy.swift`
+- Permission copy: `Taption/Core/Privacy/PrivacyPermissionCopy.swift`
+- Existing asset catalog owner: `Taption/Assets.xcassets/AppIcon.appiconset`
 - Branding doc and candidate paths: this document and `Docs/Branding/`
 
 ## Palette
@@ -59,9 +59,9 @@ candidate.
 
 Current live files:
 
-- `iPadSubtitleEditor/Assets.xcassets/AppIcon.appiconset/AppIcon.png`
-- `iPadSubtitleEditor/Assets.xcassets/AppIcon.appiconset/AppIcon-dark.png`
-- `iPadSubtitleEditor/Assets.xcassets/AppIcon.appiconset/AppIcon-tinted.png`
+- `Taption/Assets.xcassets/AppIcon.appiconset/AppIcon.png`
+- `Taption/Assets.xcassets/AppIcon.appiconset/AppIcon-dark.png`
+- `Taption/Assets.xcassets/AppIcon.appiconset/AppIcon-tinted.png`
 
 The applied icon keeps:
 

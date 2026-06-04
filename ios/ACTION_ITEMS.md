@@ -11,7 +11,7 @@
 
 ## Current Queue
 
-2026-06-02 note: the additions below are queue-only documentation updates for this turn.
+2026-06-04 note: the planning items below remain live queue carry-overs. Taption rename/identity cleanup is handled in the current git history and should not be treated as an open future queue item.
 
 - ProductManager / MonetizationManager / FeatureAccessResolver 분리와 first-release feature gating 구조를 먼저 확정하고, 첫 릴리즈 제외 기능을 disable한 상태에서 컴파일/검증 가능한 surface를 만든다
   - 회의록:
@@ -51,20 +51,20 @@
       - `PaymentManager -> MonetizationManager -> FeatureAccessResolver <- ProductManager` dependency 방향과 금지 결합 항목 정리
       - separate helper app 대신 in-app admin/debug switch가 더 나은 이유와 QA 주의점 정리
   - owner files:
-    - `iPadSubtitleEditor/Core/Monetization/RemoveAdsStoreKit.swift`
-    - `iPadSubtitleEditor/Core/Monetization/PremiumEntitlementBackend.swift`
-    - `iPadSubtitleEditor/Core/Monetization/PremiumFeature.swift`
-    - `iPadSubtitleEditor/Core/Monetization/MonetizationState.swift`
-    - `iPadSubtitleEditor/Core/Utilities/DeviceResourceManager.swift`
-    - `iPadSubtitleEditor/Core/Utilities/AppEnvironment.swift`
-    - `iPadSubtitleEditor/Core/Utilities/DebugLaunchArguments.swift`
-    - `iPadSubtitleEditor/UI/Editor/ContentViewModel.swift`
-    - `iPadSubtitleEditor/UI/Editor/EditorCanvasView.swift`
-    - `iPadSubtitleEditor/UI/Editor/SubtitleStylePanelView.swift`
-    - `iPadSubtitleEditor/UI/Editor/Pad/PadBottomMenuBarView.swift`
-    - `iPadSubtitleEditor/UI/Editor/Phone/PhoneBottomMenuBarView.swift`
-    - `iPadSubtitleEditor/Core/Help/HelpContent.swift`
-    - `iPadSubtitleEditor/Core/AppStore/AppStoreProductPageCopy.swift`
+    - `Taption/Core/Monetization/RemoveAdsStoreKit.swift`
+    - `Taption/Core/Monetization/PremiumEntitlementBackend.swift`
+    - `Taption/Core/Monetization/PremiumFeature.swift`
+    - `Taption/Core/Monetization/MonetizationState.swift`
+    - `Taption/Core/Utilities/DeviceResourceManager.swift`
+    - `Taption/Core/Utilities/AppEnvironment.swift`
+    - `Taption/Core/Utilities/DebugLaunchArguments.swift`
+    - `Taption/UI/Editor/ContentViewModel.swift`
+    - `Taption/UI/Editor/EditorCanvasView.swift`
+    - `Taption/UI/Editor/SubtitleStylePanelView.swift`
+    - `Taption/UI/Editor/Pad/PadBottomMenuBarView.swift`
+    - `Taption/UI/Editor/Phone/PhoneBottomMenuBarView.swift`
+    - `Taption/Core/Help/HelpContent.swift`
+    - `Taption/Core/AppStore/AppStoreProductPageCopy.swift`
     - `Docs/MOBILE_RELEASE_ROADMAP.md`
   - 추천 실행 순서:
     1. `Architecture phase`
@@ -158,16 +158,16 @@
       - 사용자 flow 관점에서 `Luma` 메뉴 entry, `subtitle only` vs `video + subtitle`, existing project selection, duplicate-save safety, post-export next step copy를 draft
       - VLLO는 권한이 이미 있는 상태를 전제로 최소 friction baseline flow만 정리
   - owner files:
-    - `iPadSubtitleEditor/ContentView.swift`
-    - `iPadSubtitleEditor/UI/Editor/EditorCanvasView.swift`
-    - `iPadSubtitleEditor/UI/Editor/SharedEditorViews.swift`
-    - `iPadSubtitleEditor/UI/Editor/Pad/PadBottomMenuBarView.swift`
-    - `iPadSubtitleEditor/UI/Editor/Phone/PhoneBottomMenuBarView.swift`
-    - `iPadSubtitleEditor/UI/Editor/ContentViewModel.swift`
-    - `iPadSubtitleEditor/Core/Utilities/AppUIStrings.swift`
+    - `Taption/ContentView.swift`
+    - `Taption/UI/Editor/EditorCanvasView.swift`
+    - `Taption/UI/Editor/SharedEditorViews.swift`
+    - `Taption/UI/Editor/Pad/PadBottomMenuBarView.swift`
+    - `Taption/UI/Editor/Phone/PhoneBottomMenuBarView.swift`
+    - `Taption/UI/Editor/ContentViewModel.swift`
+    - `Taption/Core/Utilities/AppUIStrings.swift`
     - future backend seam owner to confirm before implementation:
-      - `iPadSubtitleEditor/Core/Export/FinalCutProjectExport.swift`
-      - `iPadSubtitleEditor/Core/Media/VideoFileMetadata.swift`
+      - `Taption/Core/Export/FinalCutProjectExport.swift`
+      - `Taption/Core/Media/VideoFileMetadata.swift`
       - prototype reference only: `/Users/u_mo_c/Downloads/LumaFusionReverseEngineeringSnapshots/calibration/*`
   - 추천 실행 순서:
     1. `Luma` 메뉴/entry/feature gating owner 확정 및 wiring
@@ -262,7 +262,7 @@
   - Dex owner:
     - 앱 내부 `HomeBannerAdSurfaceView` / `AdMobRuntimeConfiguration` / `HomeBannerAdPresentation` 경로와 Google AdMob 콘솔 설정을 같은 표로 대조한다.
     - AdMob 콘솔에서 Taption iOS app, app ID, `Home Top Banner` ad unit ID, ad unit format/banner type, ad unit status, app approval/review status, account policy warning, serving limit, payment/account hold 여부를 확인한다.
-    - 코드 쪽에서는 `GADApplicationIdentifier`, `TaptionHomeBannerAdUnitID`, bundle id `com.soseolgayumossi.iPadSubtitleEditor`, Google Mobile Ads SDK 초기화, UMP consent readiness, `BannerView.load(Request())` 호출 여부, `adViewDidReceiveAd`/failure callback logging gap을 확인한다.
+    - 코드 쪽에서는 `GADApplicationIdentifier`, `TaptionHomeBannerAdUnitID`, bundle id `com.taption.app`, Google Mobile Ads SDK 초기화, UMP consent readiness, `BannerView.load(Request())` 호출 여부, `adViewDidReceiveAd`/failure callback logging gap을 확인한다.
     - 실기기에서 Free/Premium 상태 모두 top banner가 reserved area만 있고 실제 광고 view가 비어 있는지, 아니면 request 자체가 실패하는지 automation log와 Xcode console log로 분리한다.
     - AdMob 콘솔 화면/로그에는 계정 이메일, 지급/세금/민감 정책 세부정보가 보일 수 있으므로 사용자 승인 전에는 콘솔 조작/스크린샷 수집을 하지 않는다.
   - Jammini owner:
@@ -270,12 +270,12 @@
     - 한결: AdMob config ownership 점검. Info.plist/build setting/runtime configuration이 AdMob 콘솔 app/ad unit과 불일치할 rollback point 정리
     - 유진: 사용자 관점 banner failure 상태 UX 확인. reserved blank area, placeholder, loading/no-fill 상태를 혼동하지 않게 로그/diagnostic copy 제안
   - owner files:
-    - `iPadSubtitleEditor/UI/Editor/AdMobHomeBannerView.swift`
-    - `iPadSubtitleEditor/Core/Monetization/AdMobRuntimeConfiguration.swift`
-    - `iPadSubtitleEditor/Core/Monetization/AdMobAdapter.swift`
-    - `iPadSubtitleEditor/Core/Monetization/AdMobConsentManager.swift`
-    - `iPadSubtitleEditor/UI/Editor/ContentViewModel.swift`
-    - `iPadSubtitleEditor/Info.plist`
+    - `Taption/UI/Editor/AdMobHomeBannerView.swift`
+    - `Taption/Core/Monetization/AdMobRuntimeConfiguration.swift`
+    - `Taption/Core/Monetization/AdMobAdapter.swift`
+    - `Taption/Core/Monetization/AdMobConsentManager.swift`
+    - `Taption/UI/Editor/ContentViewModel.swift`
+    - `Taption/Info.plist`
     - `Docs/MONETIZATION_AND_HELP_POLICY.md`
     - `Docs/AUTOMATION_LOGGING.md`
   - 최소 검증:

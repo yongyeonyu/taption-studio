@@ -118,5 +118,5 @@ Before any release candidate:
 test -f Docs/ATT_DECISION.md
 rg -q "Taption v1 should not request App Tracking Transparency permission" Docs/ATT_DECISION.md
 rg -q "non-personalized/contextual ads first" Docs/ATT_DECISION.md
-! rg -q "NSUserTrackingUsageDescription|ATTrackingManager|ASIdentifierManager" iPadSubtitleEditor iPadSubtitleEditor.xcodeproj -g "*.swift" -g "*.plist" -g "*.pbxproj"
+! rg -q "NSUserTrackingUsageDescription|ATTrackingManager|ASIdentifierManager" Taption taption.xcodeproj -g "*.swift" -g "*.plist" -g "*.pbxproj"
 ```

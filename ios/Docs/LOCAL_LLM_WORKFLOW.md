@@ -47,7 +47,7 @@ Scripts/local_llm_delegate.sh --task summarize-log --prompt "Summarize the faili
 You can also pipe input:
 
 ```bash
-git diff -- iPadSubtitleEditor/UI/Editor/ContentViewModel.swift | \
+git diff -- Taption/UI/Editor/ContentViewModel.swift | \
   Scripts/local_llm_delegate.sh --task review-diff --prompt "Summarize this diff and flag obvious risks." --stdin
 ```
 

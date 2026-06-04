@@ -1,6 +1,6 @@
 //
-//  iPadSubtitleEditorTests.swift
-//  iPadSubtitleEditorTests
+//  TaptionTests.swift
+//  TaptionTests
 //
 //  Created by 소설가유모씨 on 5/17/26.
 //
@@ -8,7 +8,7 @@
 import Testing
 @testable import Taption
 
-struct iPadSubtitleEditorTests {
+struct TaptionTests {
 
     @Test func versionMatchesCurrentReleaseCheckpoint() async throws {
         #expect(AppVersion.current == "00.00.03")

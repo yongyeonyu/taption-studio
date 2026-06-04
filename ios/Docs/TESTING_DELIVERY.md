@@ -55,18 +55,18 @@ DEVICE_ID="<device-id>" Scripts/install_connected_device.sh
 - [ ] IPA export 테스트: provider/profile 준비 후 재시도
 - [ ] TestFlight 업로드 테스트
 
-현재 재확인 메모:
+Historical rerun memo (pre-current-build / pre-current-identity):
 - 2026-05-29 rerun `ALLOW_PROVISIONING_UPDATES=1 Scripts/archive_testflight.sh`
   는 current `00.00.01` archive를 다시 성공시켰다.
   (로그: `Reports/Logs/testflight-archive.log`)
 - 그 직후 `ALLOW_PROVISIONING_UPDATES=1 Scripts/export_testflight_ipa.sh`
-  는 여전히 `No Accounts` + `No profiles for 'com.soseolgayumossi.iPadSubtitleEditor' were found`
+  는 여전히 `No Accounts` + `No profiles for 'com.taption.app' were found`
   로 실패했다.
   (로그: `Reports/Logs/testflight-export.log`)
 - 2026-05-28 rerun `ALLOW_PROVISIONING_UPDATES=1 Scripts/archive_testflight.sh`
   는 current `00.00.01` archive를 다시 성공시켰다.
 - 그 직후 `ALLOW_PROVISIONING_UPDATES=1 Scripts/export_testflight_ipa.sh`
-  는 여전히 `No Accounts` + `No profiles for 'com.soseolgayumossi.iPadSubtitleEditor' were found`
+  는 여전히 `No Accounts` + `No profiles for 'com.taption.app' were found`
   로 실패했다.
 - 최신 로그: `Reports/Logs/testflight-archive-rerun-2026-05-28.log`, `Reports/Logs/testflight-export-rerun.log`, `Reports/Logs/testflight-export-rerun-2026-05-28.log`
 - readiness log: `Reports/Logs/testflight-readiness-2026-05-28.log` (fresh archive `00.00.01`, current signing identity, export still blocked)

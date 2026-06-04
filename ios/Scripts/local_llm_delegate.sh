@@ -26,7 +26,7 @@ Examples:
     --prompt "Summarize the failing unit test log and list the top 3 causes." \
     --file Reports/Logs/unit-tests.log
 
-  git diff -- iPadSubtitleEditor/UI/Editor/ContentViewModel.swift | \
+  git diff -- Taption/UI/Editor/ContentViewModel.swift | \
     Scripts/local_llm_delegate.sh \
       --task review-diff \
       --prompt "Summarize this diff and flag obvious risks." \

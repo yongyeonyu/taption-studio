@@ -23,7 +23,7 @@
 
 예시:
 ```bash
-xcodebuild test -project iPadSubtitleEditor.xcodeproj -scheme iPadSubtitleEditor -destination 'platform=iOS Simulator,name=iPad Air 11-inch (M4)' -only-testing:iPadSubtitleEditorTests/ContentViewModelTests
+xcodebuild test -project taption.xcodeproj -scheme Taption -destination 'platform=iOS Simulator,name=iPad Air 11-inch (M4)' -only-testing:TaptionTests/ContentViewModelTests
 Scripts/capture_simulator_snapshot.sh
 ```
 
@@ -44,7 +44,7 @@ Scripts/capture_simulator_snapshot.sh
 
 예시:
 ```bash
-xcodebuild test -project iPadSubtitleEditor.xcodeproj -scheme iPadSubtitleEditor -destination 'platform=iOS Simulator,name=iPad Air 11-inch (M4)' -only-testing:iPadSubtitleEditorTests/UX/TimelineTrackpadGesturePolicyTests -only-testing:iPadSubtitleEditorTests/UX/TimelineViewportStateTests
+xcodebuild test -project taption.xcodeproj -scheme Taption -destination 'platform=iOS Simulator,name=iPad Air 11-inch (M4)' -only-testing:TaptionTests/UX/TimelineTrackpadGesturePolicyTests -only-testing:TaptionTests/UX/TimelineViewportStateTests
 Scripts/list_test_devices.sh
 Scripts/install_connected_device.sh
 ```
@@ -75,7 +75,7 @@ Scripts/install_connected_device.sh
 - touch-widget: `TimelineTrackpadGesturePolicyTests`, `TimelineTrackpadCompletionPolicyTests`, `TimelineViewportStateTests`
 - split / boundary: `SubtitleTimelineRowsTests`
 - undo / redo focus: `SubtitleEditHistoryFocusResolverTests`, `ContentViewModelTests`
-- UI smoke: `iPadSubtitleEditorUITests`
+- UI smoke: `TaptionUITests`
 
 ## 실패 처리
 - 앱 회귀면 좁게 고치고 같은 proving test를 다시 돌린다

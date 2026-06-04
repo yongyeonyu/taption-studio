@@ -18,7 +18,7 @@
                BlueprintIdentifier = "354C38752FB99B0D0027A7DE"
                BuildableName = "Taption.app"
                BlueprintName = "Taption"
-               ReferencedContainer = "container:Taption.xcodeproj">
+               ReferencedContainer = "container:taption.xcodeproj">
             </BuildableReference>
          </BuildActionEntry>
       </BuildActionEntries>
@@ -37,7 +37,7 @@
                BlueprintIdentifier = "354C38822FB99B0E0027A7DE"
                BuildableName = "TaptionTests.xctest"
                BlueprintName = "TaptionTests"
-               ReferencedContainer = "container:Taption.xcodeproj">
+               ReferencedContainer = "container:taption.xcodeproj">
             </BuildableReference>
          </TestableReference>
          <TestableReference
@@ -47,7 +47,7 @@
                BlueprintIdentifier = "354C388C2FB99B0E0027A7DE"
                BuildableName = "TaptionUITests.xctest"
                BlueprintName = "TaptionUITests"
-               ReferencedContainer = "container:Taption.xcodeproj">
+               ReferencedContainer = "container:taption.xcodeproj">
             </BuildableReference>
          </TestableReference>
       </Testables>
@@ -69,7 +69,7 @@
             BlueprintIdentifier = "354C38752FB99B0D0027A7DE"
             BuildableName = "Taption.app"
             BlueprintName = "Taption"
-            ReferencedContainer = "container:Taption.xcodeproj">
+            ReferencedContainer = "container:taption.xcodeproj">
          </BuildableReference>
       </BuildableProductRunnable>
       <StoreKitConfigurationFileReference
@@ -89,7 +89,7 @@
             BlueprintIdentifier = "354C38752FB99B0D0027A7DE"
             BuildableName = "Taption.app"
             BlueprintName = "Taption"
-            ReferencedContainer = "container:Taption.xcodeproj">
+            ReferencedContainer = "container:taption.xcodeproj">
          </BuildableReference>
       </BuildableProductRunnable>
    </ProfileAction>

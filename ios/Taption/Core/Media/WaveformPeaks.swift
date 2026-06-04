@@ -6,11 +6,11 @@ struct WaveformPeakResult: Equatable, Sendable {
 }
 
 enum WaveformPeaks {
-    static let sampleRate = 2_000
-    static let pointsPerSecond = 100
-    static let maxDisplayPoints = 96_000
+    nonisolated static let sampleRate = 2_000
+    nonisolated static let pointsPerSecond = 100
+    nonisolated static let maxDisplayPoints = 96_000
 
-    static func downsample(
+    nonisolated static func downsample(
         _ samples: [Float],
         sampleRate: Int = Self.sampleRate,
         pointsPerSecond: Int = Self.pointsPerSecond,
@@ -52,14 +52,14 @@ enum WaveformPeaks {
         return WaveformPeakResult(waveform: peaks, duration: resolvedDuration)
     }
 
-    static func normalize(_ peaks: [Float]) -> [Float] {
+    nonisolated static func normalize(_ peaks: [Float]) -> [Float] {
         guard let maxPeak = peaks.max(), maxPeak > 0.000001 else {
             return peaks
         }
         return peaks.map { max(0, min(1, $0 / maxPeak)) }
     }
 
-    static func displayDownsample(_ peaks: [Float], maxPoints: Int = Self.maxDisplayPoints) -> [Float] {
+    nonisolated static func displayDownsample(_ peaks: [Float], maxPoints: Int = Self.maxDisplayPoints) -> [Float] {
         guard maxPoints > 0, peaks.count > maxPoints else {
             return peaks
         }

@@ -105,7 +105,7 @@ Do not delegate without explicit approval:
 ```text
 DEX_TASK_PACKET
 역할: 한결
-범위: iPadSubtitleEditor/UI/Editor/ContentViewModel.swift
+범위: Taption/UI/Editor/ContentViewModel.swift
 요청: file-scoped code review only
 출력:
 1. findings first
@@ -179,7 +179,7 @@ Use the repo-local wrapper:
 Scripts/jammini_delegate.sh --bootstrap --dry-run
 Scripts/jammini_delegate.sh --bootstrap --conversation-id <id>
 Scripts/jammini_delegate.sh --role 서린 --scope "changed AdMob files" --request "false confidence risk만 검토"
-Scripts/jammini_delegate.sh --role 한결 --file iPadSubtitleEditor/UI/Editor/ContentViewModel.swift --request "file-scoped review only"
+Scripts/jammini_delegate.sh --role 한결 --file Taption/UI/Editor/ContentViewModel.swift --request "file-scoped review only"
 Scripts/jammini_delegate.sh --stop
 ```
 
@@ -195,7 +195,7 @@ and pass its id with `--conversation-id`.
 이 프로젝트에서 Codex(덱스)와 협업합니다.
 
 프로젝트:
-- /Users/u_mo_c/Documents/ipad Subtitle Editor/iPadSubtitleEditor
+- /Users/u_mo_c/Documents/taption/ios
 
 작업 전 반드시 읽으세요:
 1. AGENTS.md

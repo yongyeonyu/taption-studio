@@ -4,7 +4,7 @@ struct TaptionTemporaryWorkspaceUsage: Equatable, Sendable {
     let byteCount: Int64
     let fileCount: Int
 
-    static let empty = TaptionTemporaryWorkspaceUsage(byteCount: 0, fileCount: 0)
+    nonisolated static let empty = TaptionTemporaryWorkspaceUsage(byteCount: 0, fileCount: 0)
 
     nonisolated static func == (
         lhs: TaptionTemporaryWorkspaceUsage,
@@ -15,7 +15,7 @@ struct TaptionTemporaryWorkspaceUsage: Equatable, Sendable {
 }
 
 enum TaptionTemporaryWorkspace {
-    private static let rootFolderName = "TaptionTemporaryWorkspace"
+    private nonisolated static let rootFolderName = "TaptionTemporaryWorkspace"
 
     nonisolated static func rootDirectory(
         fileManager: FileManager = .default,

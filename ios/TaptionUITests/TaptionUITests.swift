@@ -1,13 +1,13 @@
 //
-//  iPadSubtitleEditorUITests.swift
-//  iPadSubtitleEditorUITests
+//  TaptionUITests.swift
+//  TaptionUITests
 //
 //  Created by 소설가유모씨 on 5/17/26.
 //
 
 import XCTest
 
-final class iPadSubtitleEditorUITests: XCTestCase {
+final class TaptionUITests: XCTestCase {
     private let localVideoPath = "/Users/u_mo_c/Downloads/ai_subtitle_studio/.codex_work/bench/subtitle_bench_60s_1080p.mp4"
     private let localSrtPath = "/Users/u_mo_c/Downloads/ai_subtitle_studio/.codex_work/bench/subtitle_bench_60s_1080p.srt"
     private let longScrollbarSrtPath = "/Users/u_mo_c/Documents/taption/ios/Reports/Fixtures/subtitle_editor_scrollbar_long.srt"

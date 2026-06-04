@@ -1,13 +1,13 @@
 //
-//  iPadSubtitleEditorUITestsLaunchTests.swift
-//  iPadSubtitleEditorUITests
+//  TaptionUITestsLaunchTests.swift
+//  TaptionUITests
 //
 //  Created by 소설가유모씨 on 5/17/26.
 //
 
 import XCTest
 
-final class iPadSubtitleEditorUITestsLaunchTests: XCTestCase {
+final class TaptionUITestsLaunchTests: XCTestCase {
 
     override class var runsForEachTargetApplicationUIConfiguration: Bool {
         true

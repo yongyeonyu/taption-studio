@@ -3,10 +3,10 @@
 이 문서는 **최신 useful verification snapshot만** 남긴다. 오래된 상세 이력은 `Reports/Logs/`, `Reports/Snapshots/`, git history에 맡긴다.
 
 ## Current Verification Snapshot
-- date: `2026-05-31`
-- branch: `pr-upstream-upgrade`
-- release target: `Release v00.00.02 hotfix batch`
-- workspace: current UX hotfix + paired-import permission recovery batch validated for commit/push; generated `build/` output remains excluded
+- date: `2026-06-04`
+- branch: `main`
+- release target: `Taption identity cleanup + code-review fix batch`
+- workspace: live `Taption` rename follow-through, helper script/doc truth repair, test target rename cleanup, waveform/app-environment warning reduction; generated `build/` output remains excluded
 
 ## Focused Proof Already Collected
 - voice retry suppression
@@ -24,13 +24,17 @@
   - `SubtitleTimelineRowsTests` 67 passed
 - undo / redo focus-to-change
   - `ContentViewModelTests` + `SubtitleEditHistoryFocusResolverTests` 150 passed
+- current identity/build proof
+  - `2026-06-04` generic iOS build passed with `xcodebuild -project taption.xcodeproj -scheme Taption -destination 'generic/platform=iOS' build CODE_SIGNING_ALLOWED=NO`
+  - `2026-06-04` live docs/helper scripts realigned to `taption.xcodeproj` / `Taption` / `com.taption.app`
+  - `2026-06-04` test target filenames/classes realigned to `TaptionTests` / `TaptionUITests`
 
 ## Device / Runtime Notes
-- connected iPad install은 `2026-05-31` playback-centered drag-start jump hotfix까지 다시 확인됨
-- latest launch attempt stopped with `RequestDenied / Locked` because the physical iPad was locked.
-- connected iPad에서 `TimelineViewportStateTests`만 직접 실행하려 하면 현재 `com.soseolgayumossi.iPadSubtitleEditorUITests.xctrunner` provisioning 부재 때문에 스킴 빌드 단계에서 중단된다.
-- `iPadSubtitleEditorTests` 타깃 단독 build는 현재 기존 `unable to resolve Swift module dependency to a compatible module: 'iPadSubtitleEditor'` 오류로 실패한다.
-- 남은 큰 제품 결정은 웨이브폼 amplitude 표시 정책이다.
+- connected iPad install은 `2026-06-02` dirty worktree 기준으로 다시 성공했으며, 최신 장치 identity는 `소설가유모씨의 iPad` / `4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E`다.
+- latest physical-device launch blocker note remains historical: one prior retry stopped with `RequestDenied / Locked` because the iPad was locked.
+- connected iPad에서 `TimelineViewportStateTests`만 직접 실행하려 하면 현재 `com.taption.appUITests.xctrunner` provisioning 부재 때문에 스킴 빌드 단계에서 중단된다.
+- `TaptionTests` 타깃 단독 build failure note is historical reference only and should be rechecked live before acting on it.
+- `2026-06-04` batch는 simulator/device rerun 없이 generic iOS build + live identity/document proof 중심으로 마감한다.
 
 ## Useful Artifacts
 - latest morning report: `Reports/Morning/latest.md`
@@ -47,4 +51,4 @@
   - `Reports/Logs/device-launch.log`
 
 ## Current Gap
-- 남은 큰 제품 결정은 웨이브폼 amplitude 표시 정책이다.
+- 남은 큰 제품 결정은 웨이브폼 amplitude 표시 정책이며, Swift 6/AVFoundation warning 잔량은 future cleanup batch로 분리 관리하는 편이 안전하다.

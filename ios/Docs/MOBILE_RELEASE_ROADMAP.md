@@ -563,7 +563,7 @@
 
 ### Phase 10: App Store 출시
 - 유료 Apple Developer Program 등록 후 App Store Connect 앱을 만든다.
-- current repo decision set은 `Taption`, bundle ID `com.soseolgayumossi.iPadSubtitleEditor`, SKU `taption-ios-001`, `Photo & Video`, `4+`, `Free`, current privacy label `Data Not Collected`로 고정했다. `Docs/SUPPORT_MARKETING_URL_DRAFT.md`와 `Docs/PRIVACY_POLICY_DRAFT.md`가 page copy를 준비하고 있으며, 남은 owner work는 public host/domain, support contact, Apple account/provider 연결이다.
+- current repo decision set은 `Taption`, bundle ID `com.taption.app`, SKU `taption-ios-001`, `Photo & Video`, `4+`, `Free`를 기준으로 유지한다. App Privacy label draft는 아직 `Data Not Collected` 메모를 들고 있지만, real AdMob/UMP shipping candidate 전에는 반드시 다시 검토해야 한다. `Docs/SUPPORT_MARKETING_URL_DRAFT.md`와 `Docs/PRIVACY_POLICY_DRAFT.md`가 page copy를 준비하고 있으며, 남은 owner work는 public host/domain, support contact, Apple account/provider 연결이다.
 - TestFlight 내부 테스트를 먼저 돌린다.
 - 대표님 iPad에서 실제 import/edit/export를 검증한다.
 - 스크린샷과 앱 설명은 영어로 작성한다.

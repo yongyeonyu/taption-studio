@@ -1,7 +1,7 @@
 import Foundation
 
 struct WaveformCacheDescriptor: Equatable, Sendable {
-    static let schema = "easy_caption.waveform.low_resolution_cache.v1"
+    nonisolated static let schema = "taption.waveform.low_resolution_cache.v1"
 
     let sourceID: String
     let duration: TimeInterval
@@ -40,13 +40,13 @@ struct WaveformCacheColumn: Equatable, Sendable {
 }
 
 struct WaveformLowResolutionCache: Equatable, Sendable {
-    static let maxLevels = 8
-    static let targetSamplesPerPixel = 2.0
+    nonisolated static let maxLevels = 8
+    nonisolated static let targetSamplesPerPixel = 2.0
 
     let descriptor: WaveformCacheDescriptor
     let levels: [WaveformCacheLevel]
 
-    static let empty = WaveformLowResolutionCache(
+    nonisolated static let empty = WaveformLowResolutionCache(
         descriptor: WaveformCacheDescriptor(
             sourceID: "",
             duration: 0,
@@ -78,7 +78,7 @@ struct WaveformLowResolutionCache: Equatable, Sendable {
         return WaveformLowResolutionCache(descriptor: updatedDescriptor, levels: levels)
     }
 
-    static func build(
+    nonisolated static func build(
         peaks: [Float],
         duration: TimeInterval,
         fps: Double,
@@ -339,7 +339,7 @@ struct WaveformLowResolutionCache: Equatable, Sendable {
         return min(levelPeakCount - 1, Int(progress * Double(levelPeakCount)))
     }
 
-    private static func maxPool(_ peaks: [Float], groupSize: Int) -> [Float] {
+    private nonisolated static func maxPool(_ peaks: [Float], groupSize: Int) -> [Float] {
         guard groupSize > 1, !peaks.isEmpty else {
             return peaks
         }

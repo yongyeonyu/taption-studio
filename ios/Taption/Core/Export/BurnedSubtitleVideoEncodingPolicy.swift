@@ -11,7 +11,7 @@ struct BurnedSubtitleVideoSourceProfile: Equatable, Sendable {
     let resolutionHeight: Int
     let fps: Double
 
-    var prefersHEVCPipeline: Bool {
+    nonisolated var prefersHEVCPipeline: Bool {
         if let codec, codec.localizedCaseInsensitiveContains("HEVC") {
             return true
         }
@@ -34,7 +34,7 @@ struct BurnedSubtitleVideoDeviceProfile: Equatable, Sendable {
     let lowPowerModeEnabled: Bool
     let thermalStateRawValue: Int
 
-    var tierLabel: String {
+    nonisolated var tierLabel: String {
         if processorCount >= 8, physicalMemoryBytes >= 6_000_000_000, !lowPowerModeEnabled, thermalStateRawValue < 2 {
             return "high"
         }

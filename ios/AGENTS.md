@@ -28,11 +28,16 @@
   - iPhone과 iPad 동시 출시 기준으로 본다. 성능/해상도/메모리 정책은 `DeviceResourceManager`에 먼저 반영하고, 지원 기기 문서는 `COMPATIBLE_DEVICES.md`를 source of truth로 유지한다.
 
 ## 현재 작업 스냅샷
-- 기준 날짜: `2026-06-02`
-- 현재 브랜치: `pr-upstream-upgrade`
-- 마지막 기능 체크포인트: `Pad/Phone UI split + orientation policy + premium/ad flow + export/render parity worktree + 2026-06-02 queue sync`
-- 현재 워크트리 기준: 큰 dirty batch가 계속 열려 있다. 중심 축은 `Pad/` / `Phone/` UI 분리, orientation policy, monetization/ad flow, localization seed, avatar/speaker, export/render, playhead/timeline follow-up이다. repo-root `android/` starter 산출물은 계속 커밋 제외다.
-- 의미: 현재 세션은 새 기능 한두 개보다, 이미 열린 대형 worktree를 실제 기기 설치 가능한 상태로 유지하면서 live queue를 문서화하고 다음 배치를 정확히 이어가는 단계다.
+- 기준 날짜: `2026-06-04`
+- canonical branch: `main`
+- canonical project identity:
+  - project: `taption.xcodeproj`
+  - scheme: `Taption`
+  - bundle id: `com.taption.app`
+- 현재 의미:
+  - 이 레포는 `iPadSubtitleEditor`에서 `Taption`으로 리네임된 뒤 운영 문서, helper script, App Store/TestFlight 준비 문서를 현재 identity에 맞추는 단계다.
+  - 정확한 dirty 상태와 최신 커밋은 항상 이 문서보다 `git status --short --branch`, `git log -1 --oneline`을 우선한다.
+  - 구현 우선순위는 여전히 `ACTION_ITEMS.md`가 source of truth다.
 
 ## Codex x Antigravity 협업 체계
 - 상세 계약은 `cooperation.md`를 기준으로 한다.
@@ -92,38 +97,38 @@ Scripts/jammini_watchdog.sh --watch --interval-seconds 30
 
 ## 현재 워크트리에서 특히 건드리지 말아야 할 영역
 - 타임라인 / 터치위젯
-  - `iPadSubtitleEditor/UI/Editor/TimelineTrackpadView.swift`
-  - `iPadSubtitleEditor/UI/Editor/TimelineViewportCanvas.swift`
-  - `iPadSubtitleEditor/UX/Editor/TimelineViewportState.swift`
-  - `iPadSubtitleEditor/UX/Editor/TimelineTrackpadGesturePolicy.swift`
-  - `iPadSubtitleEditor/UX/Editor/TimelineTrackpadCompletionPolicy.swift`
+  - `Taption/UI/Editor/TimelineTrackpadView.swift`
+  - `Taption/UI/Editor/TimelineViewportCanvas.swift`
+  - `Taption/UX/Editor/TimelineViewportState.swift`
+  - `Taption/UX/Editor/TimelineTrackpadGesturePolicy.swift`
+  - `Taption/UX/Editor/TimelineTrackpadCompletionPolicy.swift`
 - 자막 경계 / 스냅
-  - `iPadSubtitleEditor/UX/Editor/SubtitleBoundaryDragging.swift`
-  - `iPadSubtitleEditor/UX/Editor/SubtitleBoundarySnapping.swift`
+  - `Taption/UX/Editor/SubtitleBoundaryDragging.swift`
+  - `Taption/UX/Editor/SubtitleBoundarySnapping.swift`
 - import / pairing
-  - `iPadSubtitleEditor/Core/Files/PairedFileResolver.swift`
+  - `Taption/Core/Files/PairedFileResolver.swift`
 - split preview / popup / 공용 세그먼트 렌더링
-  - `iPadSubtitleEditor/UI/Editor/SubtitleTextSliceControlView.swift`
-  - `iPadSubtitleEditor/UI/Editor/TouchWidgetPopupViews.swift`
-  - `iPadSubtitleEditor/UI/Editor/TimelineSubtitleSegmentVisuals.swift`
+  - `Taption/UI/Editor/SubtitleTextSliceControlView.swift`
+  - `Taption/UI/Editor/TouchWidgetPopupViews.swift`
+  - `Taption/UI/Editor/TimelineSubtitleSegmentVisuals.swift`
 - undo/redo focus
-  - `iPadSubtitleEditor/UX/Editor/SubtitleEditHistoryFocusResolver.swift`
-  - `iPadSubtitleEditor/UI/Editor/ContentViewModel.swift`
+  - `Taption/UX/Editor/SubtitleEditHistoryFocusResolver.swift`
+  - `Taption/UI/Editor/ContentViewModel.swift`
 - Pad / Phone 분리 UI
-  - `iPadSubtitleEditor/UI/Editor/Pad/*`
-  - `iPadSubtitleEditor/UI/Editor/Phone/*`
-  - `iPadSubtitleEditor/Core/Utilities/TaptionOrientationPolicy.swift`
+  - `Taption/UI/Editor/Pad/*`
+  - `Taption/UI/Editor/Phone/*`
+  - `Taption/Core/Utilities/TaptionOrientationPolicy.swift`
 - monetization / ad / premium gating
-  - `iPadSubtitleEditor/Core/Monetization/*`
-  - `iPadSubtitleEditor/UI/Editor/AdMobHomeBannerView.swift`
+  - `Taption/Core/Monetization/*`
+  - `Taption/UI/Editor/AdMobHomeBannerView.swift`
 - export / subtitle overlay geometry
-  - `iPadSubtitleEditor/Core/Export/SubtitleVideoExportRenderer.swift`
-  - `iPadSubtitleEditor/UX/Editor/SubtitleOverlayPresentationMetrics.swift`
-  - `iPadSubtitleEditor/UI/Editor/SubtitleSegmentRenderWindow.swift`
+  - `Taption/Core/Export/SubtitleVideoExportRenderer.swift`
+  - `Taption/UX/Editor/SubtitleOverlayPresentationMetrics.swift`
+  - `Taption/UI/Editor/SubtitleSegmentRenderWindow.swift`
 - localization / help seed
-  - `iPadSubtitleEditor/Core/Utilities/AppUILocalization.swift`
-  - `iPadSubtitleEditor/Core/Utilities/AppUIStrings.swift`
-  - `iPadSubtitleEditor/Core/Help/HelpContent.swift`
+  - `Taption/Core/Utilities/AppUILocalization.swift`
+  - `Taption/Core/Utilities/AppUIStrings.swift`
+  - `Taption/Core/Help/HelpContent.swift`
 
 ## 현재 우선순위
 1. `ACTION_ITEMS.md` 최상단 live queue부터 한 항목씩 처리한다.
@@ -142,10 +147,9 @@ Scripts/jammini_watchdog.sh --watch --interval-seconds 30
   - device: `소설가유모씨의 iPad`
   - id: `4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E`
   - path: `Scripts/install_connected_device.sh`
-- `2026-06-01` v00.00.03 release batch는 simulator build, focused simulator tests, save interstitial simulator proof, generic iOS build로 확인한다.
-- release 직전 연결된 iPad 재설치는 성공했지만, launch 재확인은 기기 잠금 상태 때문에 `RequestDenied / Locked`로 막혔다.
-- 연결된 iPad에서 `TimelineViewportStateTests`만 직접 돌리는 경로는 현재 `com.soseolgayumossi.iPadSubtitleEditorUITests.xctrunner` provisioning 부재 때문에 스킴 단계에서 막힌다.
-- `iPadSubtitleEditorTests` 타깃 단독 build는 현재 기존 `unable to resolve Swift module dependency to a compatible module: 'iPadSubtitleEditor'` 오류로 여전히 막힌다.
+- `2026-06-01` v00.00.03 release batch는 simulator build, focused simulator tests, save interstitial simulator proof, generic iOS build로 확인했다.
+- `2026-06-04` current-truth identity pass에서는 `taption.xcodeproj` / `Taption` / `com.taption.app` 기준으로 live docs와 helper scripts를 재정렬한다.
+- pre-rename provisioning/module 오류 메모는 historical reference로만 보고, 필요하면 현재 project identity로 다시 재현해서 판단한다.
 - 남은 큰 제품 결정은 웨이브폼 amplitude 표시 정책, preview/render parity contract, ad ordering, premium gating UX다.
 
 ## 기본 작업 원칙
@@ -162,37 +166,37 @@ Scripts/jammini_watchdog.sh --watch --interval-seconds 30
 
 ## 빠른 owner 지도
 - 앱 진입
-  - `iPadSubtitleEditor/iPadSubtitleEditorApp.swift`
-  - `iPadSubtitleEditor/ContentView.swift`
+  - `Taption/TaptionApp.swift`
+  - `Taption/ContentView.swift`
 - 상태 / 편집 로직 중심
-  - `iPadSubtitleEditor/UI/Editor/ContentViewModel.swift`
+  - `Taption/UI/Editor/ContentViewModel.swift`
 - 에디터 레이아웃 / 포커스
-  - `iPadSubtitleEditor/UI/Editor/EditorCanvasView.swift`
-  - `iPadSubtitleEditor/UX/Editor/EditorWidgetLayout.swift`
+  - `Taption/UI/Editor/EditorCanvasView.swift`
+  - `Taption/UX/Editor/EditorWidgetLayout.swift`
 - 타임라인 / 플레이헤드 / 웨이브폼 / 세그먼트
-  - `iPadSubtitleEditor/UI/Editor/VideoTimelinePanels.swift`
-  - `iPadSubtitleEditor/UI/Editor/TimelineViewportCanvas.swift`
-  - `iPadSubtitleEditor/UX/Editor/TimelineViewportState.swift`
-  - `iPadSubtitleEditor/UX/Editor/PlayheadVisualState.swift`
+  - `Taption/UI/Editor/VideoTimelinePanels.swift`
+  - `Taption/UI/Editor/TimelineViewportCanvas.swift`
+  - `Taption/UX/Editor/TimelineViewportState.swift`
+  - `Taption/UX/Editor/PlayheadVisualState.swift`
 - 터치위젯
-  - `iPadSubtitleEditor/UI/Editor/TimelineTrackpadView.swift`
-  - `iPadSubtitleEditor/UX/Editor/TimelineTrackpadGesturePolicy.swift`
-  - `iPadSubtitleEditor/UX/Editor/TimelineTrackpadCompletionPolicy.swift`
+  - `Taption/UI/Editor/TimelineTrackpadView.swift`
+  - `Taption/UX/Editor/TimelineTrackpadGesturePolicy.swift`
+  - `Taption/UX/Editor/TimelineTrackpadCompletionPolicy.swift`
 - Pad / Phone UI split
-  - `iPadSubtitleEditor/UI/Editor/Pad/*`
-  - `iPadSubtitleEditor/UI/Editor/Phone/*`
+  - `Taption/UI/Editor/Pad/*`
+  - `Taption/UI/Editor/Phone/*`
 - orientation
-  - `iPadSubtitleEditor/Core/Utilities/TaptionOrientationPolicy.swift`
+  - `Taption/Core/Utilities/TaptionOrientationPolicy.swift`
 - import
-  - `iPadSubtitleEditor/Core/Files/PairedFileResolver.swift`
+  - `Taption/Core/Files/PairedFileResolver.swift`
 - 음성 입력
-  - `iPadSubtitleEditor/Core/Speech/*`
-  - `iPadSubtitleEditor/UI/Editor/ContentViewModel.swift`
+  - `Taption/Core/Speech/*`
+  - `Taption/UI/Editor/ContentViewModel.swift`
 - export / monetization / localization
-  - `iPadSubtitleEditor/Core/Export/SubtitleVideoExportRenderer.swift`
-  - `iPadSubtitleEditor/Core/Monetization/*`
-  - `iPadSubtitleEditor/Core/Utilities/AppUILocalization.swift`
-  - `iPadSubtitleEditor/Core/Utilities/AppUIStrings.swift`
+  - `Taption/Core/Export/SubtitleVideoExportRenderer.swift`
+  - `Taption/Core/Monetization/*`
+  - `Taption/Core/Utilities/AppUILocalization.swift`
+  - `Taption/Core/Utilities/AppUIStrings.swift`
 
 ## 검증 기본 명령
 - 로컬 fixture 확인
@@ -201,11 +205,11 @@ Scripts/check_local_fixtures.sh
 ```
 - generic iOS build
 ```bash
-xcodebuild -project ios/taption.xcodeproj -scheme Taption -destination 'generic/platform=iOS' build
+xcodebuild -project taption.xcodeproj -scheme Taption -destination 'generic/platform=iOS' build
 ```
 - 시뮬레이터 검증은 실기기가 없거나 실기기 검증이 불가한 경우에만 실행
 ```bash
-xcodebuild test -project ios/taption.xcodeproj -scheme Taption -destination 'platform=iOS Simulator,name=iPad Air 11-inch (M4)'
+xcodebuild test -project taption.xcodeproj -scheme Taption -destination 'platform=iOS Simulator,name=iPad Air 11-inch (M4)'
 Scripts/capture_simulator_snapshot.sh
 ```
 - 연결된 iPad 설치

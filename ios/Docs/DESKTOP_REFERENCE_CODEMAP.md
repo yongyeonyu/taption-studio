@@ -38,7 +38,7 @@ Mobile mapping:
 - Preserve Korean fixtures and multiline speaker cues in tests.
 
 Verification handles:
-- `iPadSubtitleEditorTests/Core/SRTParserTests.swift`
+- `TaptionTests/Core/SRTParserTests.swift`
 - `Scripts/check_local_fixtures.sh`
 - `Reports/LocalFixtures/latest.md`
 
@@ -56,7 +56,7 @@ Mobile mapping:
 - When `.aissproj` support starts, preserve `final.srt` as the editable track and keep `stt1.srt` / `stt2.srt` as reference tracks unless a later item changes that rule.
 
 Verification handles:
-- `iPadSubtitleEditorTests/UI/ContentViewModelTests.swift`
+- `TaptionTests/UI/ContentViewModelTests.swift`
 - Future Phase 1 UI test for subtitle rows.
 
 ## Player Controls
@@ -75,7 +75,7 @@ Mobile mapping:
 - Do not add desktop-only review menus, scan-cut controls, or sidebar-driven state in the first player port.
 
 Verification handles:
-- `iPadSubtitleEditorTests/Core/VideoPresentationStateTests.swift`
+- `TaptionTests/Core/VideoPresentationStateTests.swift`
 - Phase 1 UI test for `button.player.play_pause`, `button.player.seek_zero`, `label.player.time`, and `label.video.filename`.
 
 ## Timeline
@@ -123,7 +123,7 @@ Mobile mapping:
 - Keep project reader/writer tests fixture-backed before exposing `Open Project` as a full edit path.
 
 Verification handles:
-- `iPadSubtitleEditorTests/Core/AISSProjectReaderTests.swift`.
+- `TaptionTests/Core/AISSProjectReaderTests.swift`.
 - `Docs/AISSPROJ_DESKTOP_REOPEN_CHECKLIST.md`: desktop eager/lazy reopen, hot-open cache risk, manual app reopen, and STT reference preservation gate before Phase 6 compatibility completion.
 
 ## Help And Monetization Impact

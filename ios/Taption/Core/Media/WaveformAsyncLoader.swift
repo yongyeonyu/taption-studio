@@ -91,13 +91,13 @@ struct WaveformAsyncLoadResult: Equatable, Sendable {
 }
 
 enum WaveformAsyncLoader {
-    static func load(request: WaveformAsyncLoadRequest) -> Task<WaveformAsyncLoadResult, Never> {
+    nonisolated static func load(request: WaveformAsyncLoadRequest) -> Task<WaveformAsyncLoadResult, Never> {
         load(request: request, extractor: { url in
             await AudioWaveformExtractor.load(from: url)
         })
     }
 
-    static func load(request: WaveformAsyncAssetLoadRequest) -> Task<WaveformAsyncLoadResult, Never> {
+    nonisolated static func load(request: WaveformAsyncAssetLoadRequest) -> Task<WaveformAsyncLoadResult, Never> {
         Task.detached(priority: .utility) {
             let start = Date()
             if Task.isCancelled {
@@ -128,7 +128,7 @@ enum WaveformAsyncLoader {
         }
     }
 
-    static func load(
+    nonisolated static func load(
         request: WaveformAsyncLoadRequest,
         extractor: @escaping @Sendable (URL) async -> WaveformPeakResult
     ) -> Task<WaveformAsyncLoadResult, Never> {
@@ -151,7 +151,7 @@ enum WaveformAsyncLoader {
         }
     }
 
-    static func makeResult(
+    nonisolated static func makeResult(
         for request: WaveformAsyncLoadRequest,
         waveform: WaveformPeakResult,
         elapsedMilliseconds: Int
@@ -166,7 +166,7 @@ enum WaveformAsyncLoader {
         )
     }
 
-    static func makeResult(
+    nonisolated static func makeResult(
         requestID: UUID,
         sourceID: String,
         durationHint: TimeInterval?,
@@ -190,7 +190,7 @@ enum WaveformAsyncLoader {
         )
     }
 
-    private static func cancelledResult(for request: WaveformAsyncLoadRequest, startedAt: Date) -> WaveformAsyncLoadResult {
+    private nonisolated static func cancelledResult(for request: WaveformAsyncLoadRequest, startedAt: Date) -> WaveformAsyncLoadResult {
         cancelledResult(
             requestID: request.requestID,
             durationHint: request.durationHint,
@@ -198,7 +198,7 @@ enum WaveformAsyncLoader {
         )
     }
 
-    private static func cancelledResult(
+    private nonisolated static func cancelledResult(
         requestID: UUID,
         durationHint: TimeInterval?,
         startedAt: Date
@@ -212,7 +212,7 @@ enum WaveformAsyncLoader {
         )
     }
 
-    private static func elapsedMilliseconds(since start: Date) -> Int {
+    private nonisolated static func elapsedMilliseconds(since start: Date) -> Int {
         max(0, Int(Date().timeIntervalSince(start) * 1000))
     }
 }
