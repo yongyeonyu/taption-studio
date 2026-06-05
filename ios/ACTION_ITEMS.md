@@ -30,12 +30,12 @@
     - `ACTION_ITEMS.md`, `Docs/MOBILE_RELEASE_ROADMAP.md`, `docs/HANDOFF.md`, `cooperation.md`의 truth를 계속 맞춘다.
   - 현재 상태:
     - Dex 쪽 non-UI refactor는 진행 중이다.
-    - Jammini에는 repo-wide audit / release-critical review / portrait strategy / md sync / code review를 **batched queue 1회**로 전달한 상태다.
-    - 새 `DEX_REVIEW_READY` 본문 회신은 아직 없다.
+    - Jammini worker 회신은 수신했고, Dex 기준으로 `수정 채택` 판정까지 마쳤다.
+    - 남은 것은 구현보다 `current truth md sync`와 release-risk 재확인이다.
   - 남은 일:
-    1. Jammini 회신 수신
-    2. findings를 `release-critical now / release-safe later / post-release`로 최종 판정
-    3. 현재 long-file seam 정리를 계속 진행
+    1. findings를 `release-critical now / release-safe later / post-release` 문서 truth로 유지
+    2. 현재 long-file seam 정리를 계속 진행
+    3. release closeout 직전 final code review를 다시 확인
   - owner focus:
     - `Taption/UI/Editor/ContentViewModel.swift`
     - `Taption/UI/Editor/VideoTimelinePanels.swift`
@@ -48,7 +48,7 @@
     - desktop benchmark와 현재 `Docs/VAD_WAVEFORM_RELEASE_BRIEF.md`를 source of truth로 유지한다.
   - 현재 상태:
     - speech-region extractor, async loader, cache, in-flight dedupe, overlay wiring까지 구현돼 있다.
-    - release 전에 필요한 것은 `완료 증거 정리`, `weak evidence 보강`, `license/runtime risk 재확인`이다.
+    - focused simulator proof는 다시 통과했고, release 전에 필요한 것은 `완료 증거 정리`, `weak evidence 보강`, `license/runtime risk 재확인`이다.
   - 남은 일:
     1. first-release acceptance 기준 재확인
     2. long video / stale cache / cancel-reload risk 점검
@@ -67,7 +67,7 @@
     - internal build와 release build가 서로 오염되지 않게 한다.
   - 현재 상태:
     - 문서 기준 cutline은 정리돼 있다.
-    - runtime proof와 final wording proof는 아직 release-closeout 기준으로 다시 묶어야 한다.
+    - runtime gating proof는 focused tests로 다시 확인했고, final wording proof는 release-closeout 기준으로 다시 묶어야 한다.
   - 남은 일:
     1. hidden / disabled / upsell surface proof 정리
     2. Help / App Store / popup wording 충돌 재점검
@@ -84,8 +84,8 @@
     - free path 광고 정책과 paid path 광고 제거 정책을 release 기준으로 증명한다.
     - same Apple account iPad purchase / restore proof를 current gate로 유지한다.
   - 현재 상태:
-    - 정책/문서/코드 쪽 정리는 상당수 끝났지만, real-device proof는 weak evidence가 남아 있다.
-    - AdMob top banner는 console/read-only 확인까지는 했고, live serving proof는 여전히 부족하다.
+    - 정책/문서/코드 쪽 정리와 focused tests는 통과했지만, real-device proof는 여전히 weak evidence가 남아 있다.
+    - AdMob top banner는 console/read-only 및 code-path proof까지는 확인했고, live serving proof는 여전히 부족하다.
   - 남은 일:
     1. connected iPad 기준 purchase / restore current-gate proof
     2. free banner / paid hidden-banner physical evidence 정리
@@ -102,6 +102,7 @@
   - 현재 상태:
     - 앱은 `00.00.06 (13)`까지 올라와 있다.
     - `iPad landscape only` truth는 코드/문서에 반영돼 있다.
+    - 남은 closeout risk는 `실기기 monetization evidence`와 `final handoff truth sync`다.
   - 남은 일:
     1. 변경 owner 중심 focused proof 다시 정리
     2. release notes / TestFlight / App Store metadata current truth 점검
@@ -128,6 +129,20 @@
     - `Taption/UI/Editor/ContentViewModel.swift`
 
 ### P2. Post-Release Next Roadmap
+
+- `Mozilla RNNoise audio noise reduction integration`
+  - 목적:
+    - 이미 저장된 비디오 파일의 오디오 소음(Hum, Background noise 등)을 제거하는 오프라인 노이즈 리덕션 기능을 탑재한다.
+    - C 기반 RNNoise 모델을 iOS Swift 프로젝트에 브릿징 연동하여 동작하도록 구현한다.
+  - 남은 일:
+    1. RNNoise C 소스 코드 및 모델 가속 가중치 파일 임포트
+    2. Objective-C 브릿징 헤더 (`RNNoiseBridge.h`) 및 Swift 래퍼 (`RNNoiseDenoiser.swift`) 작성
+    3. `AVAssetReader` / `AVAssetWriter` 파이프라인과 연동하여 비디오 오디오 디노이징 서비스 (`VideoAudioDenoiseService.swift`) 구현
+    4. 비디오 수출(Export) 화면에 소음 제거 토글 옵션 UI 추가 및 연동
+  - owner focus:
+    - `Taption/Core/Audio/*`
+    - `Taption/UI/Editor/SubtitleStylePanelView.swift`
+    - `Taption/UI/Editor/ContentViewModel.swift`
 
 - `shared portrait strategy`를 다음 배치의 최우선 후속으로 유지
   - roadmap priority:

@@ -174,6 +174,12 @@ enum TimelineTrackpadGesturePolicy {
 struct PlayheadDragFrameJitterFilter: Equatable, Sendable {
     private var smoother = SubtitleDragFrameSmoother(jitterFrames: 1, reverseConfirmations: 2)
 
+    static func immediateResponse() -> PlayheadDragFrameJitterFilter {
+        PlayheadDragFrameJitterFilter(
+            smoother: .immediateResponse()
+        )
+    }
+
     mutating func reset(anchorFrame: Int? = nil) {
         smoother.reset(anchorFrame: anchorFrame)
     }

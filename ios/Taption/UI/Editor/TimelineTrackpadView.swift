@@ -109,7 +109,7 @@ struct TimelineTrackpadView: View {
     @State private var lastNotifiedFocusFrame: Int?
     @State private var panGlobalCanvasAnchor: (frame: Int, x: CGFloat)?
     @State private var playheadDetailDragAnchor: (frame: Int, x: CGFloat)?
-    @State private var playheadDragFrameJitterFilter = PlayheadDragFrameJitterFilter()
+    @State private var playheadDragFrameJitterFilter = PlayheadDragFrameJitterFilter.immediateResponse()
 
     var body: some View {
         GeometryReader { proxy in

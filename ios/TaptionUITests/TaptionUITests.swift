@@ -303,7 +303,7 @@ final class TaptionUITests: XCTestCase {
     }
 
     @MainActor
-    func testFloatingKeyboardNavigationOverlayDisablesVerticalButtonsForTimelineEdit() throws {
+    func testFloatingKeyboardNavigationOverlayShowsSegmentJumpsForTimelineEdit() throws {
         let app = launchAppWithLocalFixture(
             extraEnvironment: [
                 "AISS_FORCE_TIMELINE_INLINE_EDIT": "1",
@@ -312,8 +312,8 @@ final class TaptionUITests: XCTestCase {
         )
 
         XCTAssertTrue(app.buttons["button.keyboard_navigation.left"].waitForExistence(timeout: 8), "Missing floating keyboard navigation overlay")
-        XCTAssertFalse(app.buttons["button.keyboard_navigation.up"].isEnabled, "Timeline mode should disable the Up arrow")
-        XCTAssertFalse(app.buttons["button.keyboard_navigation.down"].isEnabled, "Timeline mode should disable the Down arrow")
+        XCTAssertTrue(app.buttons["button.keyboard_navigation.previous_segment"].isEnabled, "Timeline mode should enable the Previous Segment button")
+        XCTAssertTrue(app.buttons["button.keyboard_navigation.next_segment"].isEnabled, "Timeline mode should enable the Next Segment button")
         XCTAssertTrue(app.buttons["button.keyboard_navigation.left"].isEnabled, "Timeline mode should keep the Left arrow active")
         XCTAssertTrue(app.buttons["button.keyboard_navigation.right"].isEnabled, "Timeline mode should keep the Right arrow active")
     }

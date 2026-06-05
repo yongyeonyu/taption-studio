@@ -275,17 +275,7 @@ enum SubtitleBoundaryHandleSnapAnchorPolicy {
         edge: SubtitleBoundaryEdge,
         isSnappedToPlayhead: Bool
     ) -> CGFloat {
-        guard isSnappedToPlayhead else {
-            return boundaryX
-        }
-        let halfDiamondSize = CGFloat(PlayheadVisualState.subtitleTrackDiamondSize / 2)
-        let overlap = playheadTailVisualOverlap
-        switch edge {
-        case .start:
-            return boundaryX + halfDiamondSize - overlap
-        case .end:
-            return boundaryX - halfDiamondSize + overlap
-        }
+        return boundaryX
     }
 
     static func arrowCenterX(
@@ -296,15 +286,23 @@ enum SubtitleBoundaryHandleSnapAnchorPolicy {
         stackShift: CGFloat,
         isSnappedToPlayhead: Bool
     ) -> CGFloat {
-        let effectiveInset = isSnappedToPlayhead ? 0 : inset
-        let effectiveStackShift = isSnappedToPlayhead ? 0 : stackShift
+        if isSnappedToPlayhead {
+            let halfArrowWidth = arrowWidth / 2
+            switch edge {
+            case .start:
+                return boundaryX + halfArrowWidth - playheadTailVisualOverlap
+            case .end:
+                return boundaryX - halfArrowWidth + playheadTailVisualOverlap
+            }
+        }
+        let effectiveInset = inset
+        let effectiveStackShift = stackShift
         let halfArrowWidth = arrowWidth / 2
-        let overlap = isSnappedToPlayhead ? playheadTailVisualOverlap : 0
         switch edge {
         case .start:
-            return boundaryX + effectiveInset + halfArrowWidth - effectiveStackShift - overlap
+            return boundaryX + effectiveInset + halfArrowWidth - effectiveStackShift
         case .end:
-            return boundaryX - effectiveInset - halfArrowWidth + effectiveStackShift + overlap
+            return boundaryX - effectiveInset - halfArrowWidth + effectiveStackShift
         }
     }
 }

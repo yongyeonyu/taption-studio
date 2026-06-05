@@ -36,10 +36,10 @@
     { "key": "settings.waveform_floor.title", "source": "Waveform Floor", "target": "웨이브폼 바닥값" },
     { "key": "settings.waveform_height.title", "source": "Waveform Height", "target": "웨이브폼 높이" },
     { "key": "settings.waveform_resolution.title", "source": "Waveform Resolution", "target": "웨이브폼 해상도" },
-    { "key": "settings.waveform_vad.title", "source": "VAD Settings", "target": "VAD 설정" },
-    { "key": "settings.waveform_vad.detail", "source": "Choose a simple VAD preset from 0 to 10, or switch to User Settings and save every advanced detection value.", "target": "0부터 10까지의 간단한 VAD 프리셋을 고르거나 사용자 설정으로 전환해 전체 고급 감도 값을 저장합니다." },
+    { "key": "settings.waveform_vad.title", "source": "VAD", "target": "VAD" },
+    { "key": "settings.waveform_vad.detail", "source": "Turn waveform speech detection on or off. Choose a simple preset from 0 to 20, or switch to User Settings and save every advanced detection value.", "target": "웨이브폼 음성 감지를 켜거나 끄고, 0부터 20까지의 간단한 프리셋을 고르거나 사용자 설정으로 전환해 전체 고급 감도 값을 저장합니다." },
     { "key": "settings.waveform_vad.preset", "source": "Preset", "target": "프리셋" },
-    { "key": "settings.waveform_vad.preset_detail", "source": "0 is conservative and 10 is sensitive.", "target": "0은 둔감하고 10은 민감합니다." },
+    { "key": "settings.waveform_vad.preset_detail", "source": "0 is conservative and 20 is sensitive.", "target": "0은 둔감하고 20은 민감합니다." },
     { "key": "settings.waveform_vad.custom", "source": "User Settings", "target": "사용자 설정" },
     { "key": "settings.waveform_vad.advanced", "source": "Advanced", "target": "고급" },
     { "key": "settings.waveform_vad.advanced_panel", "source": "Advanced VAD Settings", "target": "고급 VAD 설정" },
@@ -65,7 +65,7 @@
     { "key": "settings.diamond_position.above", "source": "Above", "target": "위" },
     { "key": "settings.diamond_position.below", "source": "Below", "target": "아래" },
     { "key": "settings.diamond_position.both", "source": "Both", "target": "양쪽" },
-    { "key": "settings.speech_language.title", "source": "Speech Recognition Language", "target": "음성 인식 언어" },
+    { "key": "settings.speech_language.title", "source": "Language", "target": "언어" },
     { "key": "settings.speech_language.automatic", "source": "Automatic", "target": "자동" },
     { "key": "settings.subtitle_save_format.title", "source": "Subtitle Save Format", "target": "자막 저장 형식" },
     { "key": "settings.subtitle_save_format.plain", "source": "Plain", "target": "일반" },
@@ -79,6 +79,8 @@
     { "key": "fcpxml.export.macbook", "source": "For Mac", "target": "MacBook용" },
     { "key": "luma.export.confirm.title", "source": "LumaFusion Export", "target": "LumaFusion 프로젝트 출력" },
     { "key": "luma.export.confirm.message", "source": "Would you like to export this project as a LumaFusion package (.lfpackage)?", "target": "이 프로젝트를 LumaFusion 패키지(.lfpackage) 파일로 출력하시겠습니까?" },
-    { "key": "luma.export.confirm.button", "source": "Export", "target": "출력" }
+    { "key": "luma.export.confirm.button", "source": "Export", "target": "출력" },
+    { "key": "settings.temporary_files.files_template", "source": "{count} files", "target": "{count}개 파일" },
+    { "key": "popup.subtitle_import_repair.detail", "source": "{count} subtitle timing errors were found and fixed automatically.", "target": "{count}개의 자막 시간 오류를 찾아 자동으로 수정했습니다." }
   ]
 }

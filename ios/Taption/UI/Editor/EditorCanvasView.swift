@@ -75,6 +75,7 @@ struct EditorCanvasView: View {
     let videoState: VideoPresentationState
     let waveformCache: WaveformLowResolutionCache
     let waveformLoadState: WaveformLoadState
+    let waveformSpeechRegionLoadState: WaveformSpeechRegionLoadState
     let waveformSpeechRanges: [WaveformSpeechRange]
     let subtitleStyleSettings: SubtitleStyleSettings
     let isPremiumActive: Bool
@@ -188,10 +189,8 @@ struct EditorCanvasView: View {
     @State private var didRequestForcedVideoInfoPopup = false
     @State private var floatingKeyboardNavigationCenter: CGPoint?
     @StateObject private var textInputNavigationController = EditorTextInputNavigationController()
+    @Environment(\.appUILocalization) private var appUILocalization
 
-    private var forceKeyboardLayout: Bool {
-        ProcessInfo.processInfo.environment["AISS_FORCE_KEYBOARD_LAYOUT"] == "1"
-    }
 
     private var effectiveSubtitleStyleSettings: SubtitleStyleSettings {
         (liveSubtitleStyleSettings ?? subtitleStyleSettings).normalized
@@ -201,87 +200,10 @@ struct EditorCanvasView: View {
         premiumFeaturePrompt ?? externalPremiumFeaturePrompt
     }
 
-    private var forceTimelineInlineEdit: Bool {
-        ProcessInfo.processInfo.environment["AISS_FORCE_TIMELINE_INLINE_EDIT"] == "1"
-    }
-
-    private var forceSubtitleEditorInlineEdit: Bool {
-        ProcessInfo.processInfo.environment["AISS_FORCE_SUBTITLE_EDITOR_INLINE_EDIT"] == "1"
-    }
-
-    private var forceVoiceInputLiveVADPanel: Bool {
-        ProcessInfo.processInfo.environment["AISS_FORCE_VOICE_LIVE_VAD_PANEL"] == "1"
-    }
-
-    private var forceSubtitleSplitPopup: Bool {
-        ProcessInfo.processInfo.environment["AISS_FORCE_SUBTITLE_SPLIT_POPUP"] == "1"
-    }
-
-    private var forceSilencePlayheadAddPopup: Bool {
-        ProcessInfo.processInfo.environment["AISS_FORCE_SILENCE_PLAYHEAD_ADD_POPUP"] == "1"
-    }
-
-    private var forceSubtitleMergePopup: Bool {
-        ProcessInfo.processInfo.environment["AISS_FORCE_SUBTITLE_MERGE_POPUP"] == "1"
-    }
-
-    private var forceSegmentLongPressMergePopup: Bool {
-        ProcessInfo.processInfo.environment["AISS_FORCE_SEGMENT_LONG_PRESS_MERGE_POPUP"] == "1"
-    }
-
-    private var forceSegmentSelectionPopup: Bool {
-        ProcessInfo.processInfo.environment["AISS_FORCE_SEGMENT_SELECTION_POPUP"] == "1"
-    }
-
-    private var forceSubtitleStylePopup: Bool {
-        ProcessInfo.processInfo.environment["AISS_FORCE_SUBTITLE_STYLE_POPUP"] == "1"
-    }
-
-    private var forceEditorSettingsPopup: Bool {
-        ProcessInfo.processInfo.environment["AISS_FORCE_EDITOR_SETTINGS_POPUP"] == "1"
-    }
-
-    private var forceVoiceInputPanel: Bool {
-        ProcessInfo.processInfo.environment["AISS_FORCE_VOICE_INPUT_PANEL"] == "1"
-    }
-
-    private var forceVoiceInputSpeechPanel: Bool {
-        ProcessInfo.processInfo.environment["AISS_FORCE_VOICE_SPEECH_PANEL"] == "1"
-    }
-
-    private var forceVideoFrameJumpPopup: Bool {
-        ProcessInfo.processInfo.environment["AISS_FORCE_VIDEO_FRAME_JUMP_POPUP"] == "1"
-    }
-
-    private var forceVideoInfoPopup: Bool {
-        ProcessInfo.processInfo.environment["AISS_FORCE_VIDEO_INFO_POPUP"] == "1"
-    }
-
-    private var forcePlayheadMovementLock: Bool {
-        ProcessInfo.processInfo.environment["AISS_FORCE_PLAYHEAD_MOVEMENT_LOCK"] == "1"
-    }
-
-    private var forcedKeyboardNavigationOverlayMode: KeyboardNavigationOverlayMode? {
-        KeyboardNavigationOverlayMode(
-            forcedEnvironmentValue: ProcessInfo.processInfo.environment["AISS_FORCE_KEYBOARD_NAVIGATION_OVERLAY_MODE"]
-        )
-    }
-
-    private var forcedEditorLayoutPreference: EditorWidgetLayoutPreference? {
-        guard let json = ProcessInfo.processInfo.environment["AISS_FORCE_EDITOR_LAYOUT_PREFERENCE_JSON"],
-              let data = json.data(using: .utf8),
-              let decoded = try? JSONDecoder().decode(EditorWidgetLayoutPreference.self, from: data) else {
-            return nil
-        }
-        return decoded
-    }
-
     private var activeKeyboardNavigationMode: KeyboardNavigationOverlayMode? {
-        if let forcedKeyboardNavigationOverlayMode {
-            return forcedKeyboardNavigationOverlayMode
-        }
         guard keyboardHeight > 80 else {
-            return nil
+            return currentKeyboardFocusContext == .subtitleEditor ? .subtitleEditor
+                : currentKeyboardFocusContext == .timeline ? .timeline : nil
         }
         switch currentKeyboardFocusContext {
         case .subtitleEditor:
@@ -297,13 +219,13 @@ struct EditorCanvasView: View {
         if keyboardHeight > 80 {
             return keyboardHeight
         }
-        return forcedKeyboardNavigationOverlayMode == nil
+        return KeyboardConfig.shared.forcedKeyboardNavigationOverlayMode == nil
             ? 0
             : KeyboardNavigationOverlayPolicy.simulatedKeyboardHeight
     }
 
     private var currentPlayheadVisualState: PlayheadVisualState {
-        forcePlayheadMovementLock || isPlayheadMovementVisualActive ? .moving : .normal
+        KeyboardConfig.shared.forcePlayheadMovementLock || isPlayheadMovementVisualActive ? .moving : .normal
     }
 
     private var voiceInputBoundaryDraft: VoiceInputBoundaryDraftState {
@@ -324,12 +246,12 @@ struct EditorCanvasView: View {
             subtitles: timelineSubtitles,
             draftState: voiceInputBoundaryDraft,
             isVoiceInputPanelPresented: isVoiceInputPanelPresented,
-            forceVoiceInputPanel: forceVoiceInputPanel,
+            forceVoiceInputPanel: KeyboardConfig.shared.forceVoiceInputPanel,
             didRequestForcedVoiceInputPanel: didRequestForcedVoiceInputPanel,
-            forceVoiceInputSpeechPanel: forceVoiceInputSpeechPanel,
+            forceVoiceInputSpeechPanel: KeyboardConfig.shared.forceVoiceInputSpeechPanel,
             didRequestForcedVoiceInputSpeechPanel: didRequestForcedVoiceInputSpeechPanel,
             hasActiveSpeechSession: voiceInputSpeechSessionState != nil,
-            forceVoiceInputLiveVADPanel: forceVoiceInputLiveVADPanel,
+            forceVoiceInputLiveVADPanel: KeyboardConfig.shared.forceVoiceInputLiveVADPanel,
             didRequestForcedVoiceInputLiveVADPanel: didRequestForcedVoiceInputLiveVADPanel,
             hasActiveLiveVADSession: voiceInputLiveVADSessionState != nil
         )
@@ -364,19 +286,16 @@ struct EditorCanvasView: View {
     }
 
     private var currentKeyboardFocusContext: EditorKeyboardFocusContext {
-        if forceKeyboardLayout {
-            return .timeline
-        }
-        if isSubtitleEditorTextFocused || editingSubtitleEditorID != nil {
-            return .subtitleEditor
-        }
-        guard keyboardHeight > 80 else {
-            return .none
-        }
-        if isTimelineSubtitleTextFocused || editingTimelineSubtitleID != nil {
-            return .timeline
-        }
-        return .none
+        KeyboardNavigationOverlayPolicy.resolvedFocusContext(
+            forcedMode: KeyboardConfig.shared.forcedKeyboardNavigationOverlayMode,
+            activeRegisteredMode: textInputNavigationController.activeMode,
+            forceKeyboardLayout: KeyboardConfig.shared.forceKeyboardLayout,
+            isSubtitleEditorTextFocused: isSubtitleEditorTextFocused,
+            editingSubtitleEditorID: editingSubtitleEditorID,
+            isTimelineSubtitleTextFocused: isTimelineSubtitleTextFocused,
+            editingTimelineSubtitleID: editingTimelineSubtitleID,
+            keyboardHeight: keyboardHeight
+        )
     }
 
     private var subtitleListAllowsActiveAutoScroll: Bool {
@@ -397,7 +316,7 @@ struct EditorCanvasView: View {
     }
 
     private var effectiveEditorLayoutPreference: EditorWidgetLayoutPreference? {
-        forcedEditorLayoutPreference ?? activeEditorLayoutPreference
+        KeyboardConfig.shared.forcedEditorLayoutPreference ?? activeEditorLayoutPreference
     }
 
     private var bottomMenuSelectionID: BottomMenuItemID? {
@@ -580,6 +499,7 @@ struct EditorCanvasView: View {
                         internalBuildConfiguration: internalBuildConfiguration,
                         showsAdPrivacyOptions: isAdPrivacyOptionsRequired,
                         temporaryWorkspaceUsage: temporaryWorkspaceUsage,
+                        waveformSpeechRegionLoadState: waveformSpeechRegionLoadState,
                         onChange: onApplyEditorInterfaceSettings,
                         onRefreshUserDefault: onRefreshEditorInterfaceUserSettings,
                         onLoadUserDefault: onLoadEditorInterfaceUserSettings,
@@ -659,6 +579,28 @@ struct EditorCanvasView: View {
                         progress: subtitleVideoExportProgress,
                         onCancel: onCancelSubtitleVideoExport
                     )
+                }
+                if editorInterfaceSettings.waveformVADEnabled,
+                   case .loading = waveformSpeechRegionLoadState {
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text(appUILocalization.text(AppUIStrings.settingsWaveformVADTitle))
+                            .font(.system(size: 13, weight: .bold))
+                            .foregroundStyle(Color.white)
+
+                        ProgressView()
+                            .progressViewStyle(.linear)
+                            .tint(editorInterfaceSettings.palette.accentPrimaryStroke)
+                            .frame(width: 220)
+                    }
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 12)
+                    .background(Color.black.opacity(0.76))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 0)
+                            .stroke(Color.white.opacity(0.12), lineWidth: 1)
+                    )
+                    .shadow(color: Color.black.opacity(0.35), radius: 12, x: 0, y: 8)
+                    .accessibilityIdentifier("popup.waveform_vad_progress")
                 }
                 if let draft = pendingVideoFrameJumpDraft {
                     VideoFrameJumpPopupView(
@@ -1283,7 +1225,7 @@ struct EditorCanvasView: View {
                 onTrackpadTwoFingerSliceVisualOffsetChanged: updateTrackpadSliceVisualOffset,
                 onTrackpadPlayheadScrubToFrame: scrubTrackpadPlayheadTimelineNavigation,
                 onTrackpadPlayheadMovementModeChanged: { isPlayheadMovementVisualActive = $0 },
-                forceTrackpadPlayheadMovementMode: forcePlayheadMovementLock,
+                forceTrackpadPlayheadMovementMode: KeyboardConfig.shared.forcePlayheadMovementLock,
                 onUserNavigationStarted: handleTimelineUserNavigationStarted,
                 isVoiceInputPanelVisible: isVoiceInputPanelVisible,
                 isVoiceInputBoundaryPanelVisible: isVoiceInputBoundaryPanelVisible,
@@ -1638,35 +1580,63 @@ struct EditorCanvasView: View {
     }
 
     private func moveKeyboardNavigationUp() {
-        guard activeKeyboardNavigationMode == .subtitleEditor,
-              let currentID = textInputNavigationController.keyboardNavigationCurrentSegmentID(
-                fallback: editingSubtitleEditorID
-              ),
-              let targetID = KeyboardNavigationOverlayPolicy.adjacentEditableSubtitleID(
-                in: editorSubtitles,
-                currentID: currentID,
-                direction: .up
-              ) else {
-            return
+        if activeKeyboardNavigationMode == .subtitleEditor {
+            guard let currentID = textInputNavigationController.keyboardNavigationCurrentSegmentID(
+                    fallback: editingSubtitleEditorID
+                  ),
+                  let targetID = KeyboardNavigationOverlayPolicy.adjacentEditableSubtitleID(
+                    in: editorSubtitles,
+                    currentID: currentID,
+                    direction: .up
+                  ) else {
+                return
+            }
+            textInputNavigationController.prepareSubtitleEditorTransfer(to: targetID)
+            beginSubtitleEditorTextEditing(targetID)
+        } else if activeKeyboardNavigationMode == .timeline {
+            guard let currentID = textInputNavigationController.keyboardNavigationCurrentSegmentID(
+                    fallback: editingTimelineSubtitleID
+                  ),
+                  let targetID = KeyboardNavigationOverlayPolicy.adjacentEditableSubtitleID(
+                    in: timelineSubtitles,
+                    currentID: currentID,
+                    direction: .up
+                  ) else {
+                return
+            }
+            textInputNavigationController.prepareSubtitleEditorTransfer(to: targetID)
+            beginTimelineSubtitleTextEditing(targetID)
         }
-        textInputNavigationController.prepareSubtitleEditorTransfer(to: targetID)
-        beginSubtitleEditorTextEditing(targetID)
     }
 
     private func moveKeyboardNavigationDown() {
-        guard activeKeyboardNavigationMode == .subtitleEditor,
-              let currentID = textInputNavigationController.keyboardNavigationCurrentSegmentID(
-                fallback: editingSubtitleEditorID
-              ),
-              let targetID = KeyboardNavigationOverlayPolicy.adjacentEditableSubtitleID(
-                in: editorSubtitles,
-                currentID: currentID,
-                direction: .down
-              ) else {
-            return
+        if activeKeyboardNavigationMode == .subtitleEditor {
+            guard let currentID = textInputNavigationController.keyboardNavigationCurrentSegmentID(
+                    fallback: editingSubtitleEditorID
+                  ),
+                  let targetID = KeyboardNavigationOverlayPolicy.adjacentEditableSubtitleID(
+                    in: editorSubtitles,
+                    currentID: currentID,
+                    direction: .down
+                  ) else {
+                return
+            }
+            textInputNavigationController.prepareSubtitleEditorTransfer(to: targetID)
+            beginSubtitleEditorTextEditing(targetID)
+        } else if activeKeyboardNavigationMode == .timeline {
+            guard let currentID = textInputNavigationController.keyboardNavigationCurrentSegmentID(
+                    fallback: editingTimelineSubtitleID
+                  ),
+                  let targetID = KeyboardNavigationOverlayPolicy.adjacentEditableSubtitleID(
+                    in: timelineSubtitles,
+                    currentID: currentID,
+                    direction: .down
+                  ) else {
+                return
+            }
+            textInputNavigationController.prepareSubtitleEditorTransfer(to: targetID)
+            beginTimelineSubtitleTextEditing(targetID)
         }
-        textInputNavigationController.prepareSubtitleEditorTransfer(to: targetID)
-        beginSubtitleEditorTextEditing(targetID)
     }
 
     private func moveKeyboardNavigationLeft() {
@@ -1678,12 +1648,15 @@ struct EditorCanvasView: View {
     }
 
     private func beginKeyboardNavigationInteraction() {
-        guard activeKeyboardNavigationMode == .subtitleEditor else {
-            return
+        if activeKeyboardNavigationMode == .subtitleEditor {
+            textInputNavigationController.beginKeyboardNavigationInteraction(
+                from: editingSubtitleEditorID
+            )
+        } else if activeKeyboardNavigationMode == .timeline {
+            textInputNavigationController.beginKeyboardNavigationInteraction(
+                from: editingTimelineSubtitleID
+            )
         }
-        textInputNavigationController.beginKeyboardNavigationInteraction(
-            from: editingSubtitleEditorID
-        )
     }
 
     private func prepareForTimelineSubtitleSelection() {
@@ -1765,7 +1738,7 @@ struct EditorCanvasView: View {
     }
 
     private func requestForcedSubtitleStylePopupIfNeeded() {
-        guard forceSubtitleStylePopup,
+        guard KeyboardConfig.shared.forceSubtitleStylePopup,
               !didRequestForcedSubtitleStylePopup else {
             return
         }
@@ -1998,7 +1971,7 @@ struct EditorCanvasView: View {
     }
 
     private func requestForcedTimelineInlineEditIfNeeded() {
-        guard forceTimelineInlineEdit,
+        guard KeyboardConfig.shared.forceTimelineInlineEdit,
               editingTimelineSubtitleID == nil,
               let segmentID = timelineSubtitles.first(where: { !$0.isGap })?.id else {
             return
@@ -2009,7 +1982,7 @@ struct EditorCanvasView: View {
     }
 
     private func requestForcedSubtitleEditorInlineEditIfNeeded() {
-        guard forceSubtitleEditorInlineEdit,
+        guard KeyboardConfig.shared.forceSubtitleEditorInlineEdit,
               editingSubtitleEditorID == nil,
               let segmentID = editorSubtitles.first(where: { !$0.isGap })?.id else {
             return
@@ -2050,7 +2023,7 @@ struct EditorCanvasView: View {
     }
 
     private func requestForcedSubtitleSplitPopupIfNeeded() {
-        guard forceSubtitleSplitPopup,
+        guard KeyboardConfig.shared.forceSubtitleSplitPopup,
               !didRequestForcedSubtitleSplitPopup,
               pendingSubtitleSplitDraft == nil,
               let segment = timelineSubtitles.first(where: { !$0.isGap }) else {
@@ -2066,7 +2039,7 @@ struct EditorCanvasView: View {
     }
 
     private func requestForcedSilencePlayheadAddPopupIfNeeded() {
-        guard forceSilencePlayheadAddPopup,
+        guard KeyboardConfig.shared.forceSilencePlayheadAddPopup,
               !didRequestForcedSilencePlayheadAddPopup,
               pendingSilencePlayheadAddDraft == nil,
               videoState.totalFrames > 0 else {
@@ -2119,7 +2092,7 @@ struct EditorCanvasView: View {
     }
 
     private func requestForcedSubtitleMergePopupIfNeeded() {
-        guard forceSubtitleMergePopup,
+        guard KeyboardConfig.shared.forceSubtitleMergePopup,
               !didRequestForcedSubtitleMergePopup,
               pendingSubtitleMergeProposal == nil else {
             return
@@ -2151,7 +2124,7 @@ struct EditorCanvasView: View {
     }
 
     private func requestForcedSegmentLongPressMergePopupIfNeeded() {
-        guard forceSegmentLongPressMergePopup,
+        guard KeyboardConfig.shared.forceSegmentLongPressMergePopup,
               !didRequestForcedSegmentLongPressMergePopup,
               pendingSubtitleSelectionAction == nil else {
             return
@@ -2177,7 +2150,7 @@ struct EditorCanvasView: View {
     }
 
     private func requestForcedSegmentSelectionPopupIfNeeded() {
-        guard forceSegmentSelectionPopup,
+        guard KeyboardConfig.shared.forceSegmentSelectionPopup,
               !didRequestForcedSegmentSelectionPopup,
               pendingSubtitleSelectionAction == nil else {
             return
@@ -2297,7 +2270,7 @@ struct EditorCanvasView: View {
     }
 
     private func requestForcedVideoFrameJumpPopupIfNeeded() {
-        guard forceVideoFrameJumpPopup,
+        guard KeyboardConfig.shared.forceVideoFrameJumpPopup,
               !didRequestForcedVideoFrameJumpPopup,
               pendingVideoFrameJumpDraft == nil,
               videoState.totalFrames > 0 else {
@@ -2310,7 +2283,7 @@ struct EditorCanvasView: View {
     }
 
     private func requestForcedVideoInfoPopupIfNeeded() {
-        guard forceVideoInfoPopup,
+        guard KeyboardConfig.shared.forceVideoInfoPopup,
               !didRequestForcedVideoInfoPopup,
               isVideoLoaded,
               !isVideoInfoPopupPresented else {
@@ -2323,7 +2296,7 @@ struct EditorCanvasView: View {
     }
 
     private func requestForcedEditorSettingsPopupIfNeeded() {
-        guard forceEditorSettingsPopup,
+        guard KeyboardConfig.shared.forceEditorSettingsPopup,
               !didRequestForcedEditorSettingsPopup,
               !isEditorSettingsPopupPresented else {
             return

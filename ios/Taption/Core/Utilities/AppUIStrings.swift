@@ -73,10 +73,10 @@ enum AppUIStrings {
     static let settingsWaveformResolutionLowTitle = "Low"
     static let settingsWaveformResolutionStandardTitle = "Standard"
     static let settingsWaveformResolutionHighTitle = "High"
-    static let settingsWaveformVADTitle = "VAD Settings"
-    static let settingsWaveformVADDetail = "Choose a simple VAD preset from 0 to 10, or switch to User Settings and save every advanced detection value."
+    static let settingsWaveformVADTitle = "VAD"
+    static let settingsWaveformVADDetail = "Turn waveform speech detection on or off. Choose a simple preset from 0 to 20, or switch to User Settings and save every advanced detection value."
     static let settingsWaveformVADPresetTitle = "Preset"
-    static let settingsWaveformVADPresetDetail = "0 is conservative and 10 is sensitive."
+    static let settingsWaveformVADPresetDetail = "0 is conservative and 20 is sensitive."
     static let settingsWaveformVADCustomTitle = "User Settings"
     static let settingsWaveformVADAdvancedTitle = "Advanced"
     static let settingsWaveformVADAdvancedPanelTitle = "Advanced VAD Settings"
@@ -100,7 +100,7 @@ enum AppUIStrings {
     static let settingsDiamondHandlePositionAboveTitle = "Above"
     static let settingsDiamondHandlePositionBelowTitle = "Below"
     static let settingsDiamondHandlePositionBothTitle = "Both"
-    static let settingsVoiceInputLanguageTitle = "Speech Recognition Language"
+    static let settingsVoiceInputLanguageTitle = "Language"
     static let settingsVoiceInputLanguageDetail = "Choose a major language for speech recognition in Voice Input, Script, and Live VAD. Automatic uses the system default."
     static let settingsVoiceInputLanguageDevicePrefix = "Device Language"
     static let settingsVoiceInputLanguageAutomaticTitle = "Automatic"
@@ -1914,7 +1914,12 @@ enum AppUIStrings {
         _ replacements: [String: String],
         to template: String
     ) -> String {
-        replacements.reduce(template) { partial, entry in
+        var updatedReplacements = replacements
+        if let countValue = replacements["{count}"] {
+            updatedReplacements["{수}"] = countValue
+            updatedReplacements["{개수}"] = countValue
+        }
+        return updatedReplacements.reduce(template) { partial, entry in
             partial.replacingOccurrences(of: entry.key, with: entry.value)
         }
     }

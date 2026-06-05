@@ -8,6 +8,17 @@ private struct SettingsInfoPopupContent: Identifiable, Equatable {
 }
 
 struct EditorSettingsPopupView: View {
+    private enum Metrics {
+        static let panelPadding: CGFloat = 8
+        static let rowSpacing: CGFloat = 8
+        static let titleFontSize: CGFloat = 13
+        static let detailButtonSize: CGFloat = 20
+        static let stepButtonWidth: CGFloat = 32
+        static let stepButtonHeight: CGFloat = 30
+        static let valueBadgeHeight: CGFloat = 30
+        static let footerButtonHeight: CGFloat = 30
+    }
+
     let settings: EditorInterfaceSettings
     let isPremiumActive: Bool
     let showsVoiceSettings: Bool
@@ -15,6 +26,7 @@ struct EditorSettingsPopupView: View {
     let internalBuildConfiguration: InternalBuildConfiguration?
     let showsAdPrivacyOptions: Bool
     let temporaryWorkspaceUsage: TaptionTemporaryWorkspaceUsage
+    let waveformSpeechRegionLoadState: WaveformSpeechRegionLoadState
     let onChange: (EditorInterfaceSettings) -> Void
     let onRefreshUserDefault: () -> Void
     let onLoadUserDefault: () -> Void
@@ -36,17 +48,20 @@ struct EditorSettingsPopupView: View {
     @State private var isWaveformVADAdvancedPresented = false
     @State private var originalSettingsSnapshot: EditorInterfaceSettings?
     @State private var isSaveConfirmationPresented = false
+    @State private var shouldResyncWaveformVADDraftFromSettings = false
+    @State private var waveformVADDraftEnabled = EditorInterfaceSettings.defaultWaveformVADEnabled
+    @State private var waveformVADDraftSelectionMode = EditorInterfaceSettings.defaultWaveformVADSelectionMode
+    @State private var waveformVADDraftPresetLevel = EditorInterfaceSettings.defaultWaveformVADPresetLevel
     @State private var waveformVADDraftSettings = WaveformVADSensitivitySettings.default
 
     var body: some View {
         let chromeStyle = editorInterfaceSettings.palette
-        let compactGridColumns = Array(repeating: GridItem(.flexible(minimum: 190), spacing: 6), count: 2)
 
         ZStack {
             chromeStyle.overlayScrim
                 .ignoresSafeArea()
                 .onTapGesture {
-                    let changed = settings.normalized != originalSettingsSnapshot?.normalized
+                    let changed = effectiveSettingsForSave.normalized != originalSettingsSnapshot?.normalized
                     if changed {
                         isSaveConfirmationPresented = true
                     } else {
@@ -54,10 +69,10 @@ struct EditorSettingsPopupView: View {
                     }
                 }
 
-            VStack(alignment: .leading, spacing: 10) {
+            VStack(alignment: .leading, spacing: 8) {
                 header
                 if horizontalSizeClass == .compact {
-                    VStack(alignment: .leading, spacing: 10) {
+                    VStack(alignment: .leading, spacing: 8) {
                         trackpadDirectionToggle
                         trackpadHorizontalSensitivityRow
                         trackpadToolColumnSideRow
@@ -76,41 +91,46 @@ struct EditorSettingsPopupView: View {
                         if showsSpeakerSettings {
                             subtitleSaveFormatRow
                         }
-                        temporaryStorageRow
-                        if showsVoiceSettings {
-                            voiceInputLocaleRow
-                        }
+                        voiceInputLocaleRow
                         if showsAdPrivacyOptions {
                             adPrivacyOptionsRow
                         }
+                        temporaryStorageRow
                     }
                 } else {
-                    LazyVGrid(columns: compactGridColumns, alignment: .leading, spacing: 6) {
-                        trackpadDirectionToggle
-                        trackpadHorizontalSensitivityRow
-                        trackpadToolColumnSideRow
-                        playbackWidgetPositionRow
-                        timeFrameWidgetToggle
-                        subtitlePreviewWidgetToggle
-                        textSizeRow
-                        diamondHandlePositionRow
-                        waveformControlsRow
-                        videoExportFormatRow
-                        if showsVoiceSettings {
-                            recordingQualityRow
-                            recordingFormatRow
-                            voiceInputMicrophoneGainRow
-                        }
-                        if showsSpeakerSettings {
-                            subtitleSaveFormatRow
-                        }
-                        temporaryStorageRow
-                        if showsVoiceSettings {
+                    HStack(alignment: .top, spacing: 5) {
+                        VStack(alignment: .leading, spacing: 5) {
+                            trackpadDirectionToggle
+                            trackpadToolColumnSideRow
+                            timeFrameWidgetToggle
+                            textSizeRow
+                            waveformControlsRow
+                            if showsVoiceSettings {
+                                recordingQualityRow
+                                voiceInputMicrophoneGainRow
+                            }
+                            if showsSpeakerSettings {
+                                subtitleSaveFormatRow
+                            }
                             voiceInputLocaleRow
+                            if showsAdPrivacyOptions {
+                                adPrivacyOptionsRow
+                            }
                         }
-                        if showsAdPrivacyOptions {
-                            adPrivacyOptionsRow
+                        .frame(maxWidth: .infinity, alignment: .topLeading)
+
+                        VStack(alignment: .leading, spacing: 5) {
+                            trackpadHorizontalSensitivityRow
+                            playbackWidgetPositionRow
+                            subtitlePreviewWidgetToggle
+                            diamondHandlePositionRow
+                            videoExportFormatRow
+                            if showsVoiceSettings {
+                                recordingFormatRow
+                            }
+                            temporaryStorageRow
                         }
+                        .frame(maxWidth: .infinity, alignment: .topLeading)
                     }
                 }
 
@@ -121,7 +141,7 @@ struct EditorSettingsPopupView: View {
                  */
                 footer
             }
-            .padding(horizontalSizeClass == .compact ? 6 : 6)
+            .padding(5)
             .frame(maxWidth: horizontalSizeClass == .compact ? 390 : 780)
             .background(chromeStyle.popupBackground)
             .overlay(RoundedRectangle(cornerRadius: 0).stroke(chromeStyle.popupBorder, lineWidth: 1))
@@ -151,8 +171,9 @@ struct EditorSettingsPopupView: View {
                             .foregroundStyle(Color.white)
 
                         Button(action: {
-                            onSaveUserDefault(settings.normalized)
-                            originalSettingsSnapshot = settings.normalized
+                            commitWaveformVADDraftChanges()
+                            onSaveUserDefault(effectiveSettingsForSave.normalized)
+                            originalSettingsSnapshot = effectiveSettingsForSave.normalized
                             isSaveConfirmationPresented = false
                             onDismiss()
                         }) {
@@ -182,7 +203,12 @@ struct EditorSettingsPopupView: View {
             if originalSettingsSnapshot == nil {
                 originalSettingsSnapshot = settings.normalized
             }
-            waveformVADDraftSettings = settings.waveformVADCustomSettings.normalized
+            restoreWaveformVADDraft(from: settings)
+        }
+        .onChange(of: settings.normalized) { _, newValue in
+            guard shouldResyncWaveformVADDraftFromSettings else { return }
+            restoreWaveformVADDraft(from: newValue)
+            shouldResyncWaveformVADDraftFromSettings = false
         }
     }
 
@@ -281,7 +307,7 @@ struct EditorSettingsPopupView: View {
     private var header: some View {
         HStack {
             Text(uiText(AppUIStrings.settingsPanelTitle))
-                .font(.system(size: 18, weight: .bold))
+                .font(.system(size: 16, weight: .bold))
                 .foregroundStyle(editorInterfaceSettings.palette.primaryText)
             Spacer()
         }
@@ -298,12 +324,12 @@ struct EditorSettingsPopupView: View {
         maxLabel: String,
         accessibilityID: String
     ) -> some View {
-        VStack(alignment: .leading, spacing: 9) {
+        VStack(alignment: .leading, spacing: Metrics.rowSpacing) {
             settingHeader(title: title, detail: detail)
 
             HStack(spacing: 12) {
                 Text(minLabel)
-                    .font(.system(size: 11, weight: .medium))
+                    .font(.system(size: 10, weight: .medium))
                     .foregroundStyle(editorInterfaceSettings.palette.mutedText)
 
                 Slider(value: value, in: range, step: step)
@@ -311,19 +337,19 @@ struct EditorSettingsPopupView: View {
                     .accessibilityIdentifier(accessibilityID)
 
                 Text(maxLabel)
-                    .font(.system(size: 11, weight: .medium))
+                    .font(.system(size: 10, weight: .medium))
                     .foregroundStyle(editorInterfaceSettings.palette.mutedText)
 
                 Text(valueText)
-                    .font(.system(size: 14, weight: .bold, design: .monospaced))
+                    .font(.system(size: 13, weight: .bold, design: .monospaced))
                     .foregroundStyle(editorInterfaceSettings.palette.primaryText)
-                    .frame(minWidth: 54, minHeight: 30)
+                    .frame(minWidth: 50, minHeight: Metrics.valueBadgeHeight)
                     .background(editorInterfaceSettings.palette.badgeBackground)
                     .overlay(RoundedRectangle(cornerRadius: 0).stroke(editorInterfaceSettings.palette.border, lineWidth: 1))
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .padding(10)
+        .padding(Metrics.panelPadding)
         .background(editorInterfaceSettings.palette.panelBackgroundAlt)
         .overlay(RoundedRectangle(cornerRadius: 0).stroke(editorInterfaceSettings.palette.border, lineWidth: 1))
     }
@@ -339,12 +365,12 @@ struct EditorSettingsPopupView: View {
         maxLabel: String,
         accessibilityID: String
     ) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
+        VStack(alignment: .leading, spacing: 5) {
             settingHeader(title: title, detail: detail)
 
             HStack(spacing: 12) {
                 Text(minLabel)
-                    .font(.system(size: 11, weight: .medium))
+                    .font(.system(size: 10, weight: .medium))
                     .foregroundStyle(editorInterfaceSettings.palette.mutedText)
 
                 Slider(value: value, in: range, step: step)
@@ -352,13 +378,13 @@ struct EditorSettingsPopupView: View {
                     .accessibilityIdentifier(accessibilityID)
 
                 Text(maxLabel)
-                    .font(.system(size: 11, weight: .medium))
+                    .font(.system(size: 10, weight: .medium))
                     .foregroundStyle(editorInterfaceSettings.palette.mutedText)
 
                 Text(valueText)
-                    .font(.system(size: 14, weight: .bold, design: .monospaced))
+                    .font(.system(size: 13, weight: .bold, design: .monospaced))
                     .foregroundStyle(editorInterfaceSettings.palette.primaryText)
-                    .frame(minWidth: 54, minHeight: 30)
+                    .frame(minWidth: 50, minHeight: Metrics.valueBadgeHeight)
                     .background(editorInterfaceSettings.palette.badgeBackground)
                     .overlay(RoundedRectangle(cornerRadius: 0).stroke(editorInterfaceSettings.palette.border, lineWidth: 1))
             }
@@ -396,7 +422,7 @@ struct EditorSettingsPopupView: View {
         accessibilityID: String,
         action: @escaping () -> Void
     ) -> some View {
-        HStack(alignment: .center, spacing: 12) {
+        HStack(alignment: .center, spacing: 10) {
             settingHeader(title: title, detail: detail)
 
             Spacer(minLength: 10)
@@ -409,15 +435,15 @@ struct EditorSettingsPopupView: View {
                                 ? editorInterfaceSettings.palette.accentPrimaryStrongFill
                                 : editorInterfaceSettings.palette.subtleControlFill
                         )
-                        .frame(width: 48, height: 28)
+                        .frame(width: 44, height: 24)
                     Circle()
                         .fill(
                             isOn
                                 ? editorInterfaceSettings.palette.accentOnPrimary.opacity(0.94)
                                 : editorInterfaceSettings.palette.primaryText
                         )
-                        .frame(width: 20, height: 20)
-                        .offset(x: isOn ? 10 : -10)
+                        .frame(width: 18, height: 18)
+                        .offset(x: isOn ? 9 : -9)
                 }
             }
             .buttonStyle(.plain)
@@ -428,7 +454,7 @@ struct EditorSettingsPopupView: View {
             .accessibilityIdentifier(accessibilityID)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .padding(10)
+        .padding(Metrics.panelPadding)
         .background(editorInterfaceSettings.palette.panelBackgroundAlt)
         .overlay(RoundedRectangle(cornerRadius: 0).stroke(editorInterfaceSettings.palette.border, lineWidth: 1))
     }
@@ -441,9 +467,9 @@ struct EditorSettingsPopupView: View {
     ) -> some View {
         Button(action: action) {
             Text(title)
-                .font(.system(size: 16, weight: .bold, design: .monospaced))
+                .font(.system(size: 14, weight: .bold, design: .monospaced))
                 .foregroundStyle(isEnabled ? editorInterfaceSettings.palette.primaryText : editorInterfaceSettings.palette.mutedText)
-                .frame(width: 36, height: 34)
+                .frame(width: Metrics.stepButtonWidth, height: Metrics.stepButtonHeight)
                 .background(
                     isEnabled
                         ? editorInterfaceSettings.palette.subtleControlFill
@@ -468,7 +494,7 @@ struct EditorSettingsPopupView: View {
         onDecrease: @escaping () -> Void,
         onIncrease: @escaping () -> Void
     ) -> some View {
-        VStack(alignment: .leading, spacing: 9) {
+        VStack(alignment: .leading, spacing: Metrics.rowSpacing) {
             settingHeader(title: title, detail: detail)
 
             HStack(spacing: 10) {
@@ -480,9 +506,9 @@ struct EditorSettingsPopupView: View {
                 )
 
                 Text(valueText)
-                    .font(.system(size: 14, weight: .bold, design: .monospaced))
+                    .font(.system(size: 13, weight: .bold, design: .monospaced))
                     .foregroundStyle(editorInterfaceSettings.palette.primaryText)
-                    .frame(minWidth: valueMinWidth, minHeight: 34)
+                    .frame(minWidth: valueMinWidth, minHeight: Metrics.valueBadgeHeight)
                     .background(editorInterfaceSettings.palette.badgeBackground)
                     .overlay(RoundedRectangle(cornerRadius: 0).stroke(editorInterfaceSettings.palette.border, lineWidth: 1))
 
@@ -497,7 +523,7 @@ struct EditorSettingsPopupView: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .padding(10)
+        .padding(Metrics.panelPadding)
         .background(editorInterfaceSettings.palette.panelBackgroundAlt)
         .overlay(RoundedRectangle(cornerRadius: 0).stroke(editorInterfaceSettings.palette.border, lineWidth: 1))
     }
@@ -513,7 +539,7 @@ struct EditorSettingsPopupView: View {
         onDecrease: @escaping () -> Void,
         onIncrease: @escaping () -> Void
     ) -> some View {
-        VStack(alignment: .leading, spacing: 9) {
+        VStack(alignment: .leading, spacing: Metrics.rowSpacing) {
             settingHeader(title: title, detail: detail)
 
             HStack(spacing: 8) {
@@ -525,9 +551,9 @@ struct EditorSettingsPopupView: View {
                 )
 
                 Text(valueText)
-                    .font(.system(size: 13, weight: .bold, design: .monospaced))
+                    .font(.system(size: 12, weight: .bold, design: .monospaced))
                     .foregroundStyle(editorInterfaceSettings.palette.primaryText)
-                    .frame(minWidth: 58, minHeight: 34)
+                    .frame(minWidth: 52, minHeight: Metrics.valueBadgeHeight)
                     .background(editorInterfaceSettings.palette.badgeBackground)
                     .overlay(RoundedRectangle(cornerRadius: 0).stroke(editorInterfaceSettings.palette.border, lineWidth: 1))
 
@@ -548,7 +574,10 @@ struct EditorSettingsPopupView: View {
                 title: uiText(AppUIStrings.settingsDefaultTitle),
                 accessibilityID: "button.settings.default",
                 isProminent: false,
-                action: onLoadUserDefault
+                action: {
+                    shouldResyncWaveformVADDraftFromSettings = true
+                    onLoadUserDefault()
+                }
             )
 
             settingsFooterButton(
@@ -556,8 +585,9 @@ struct EditorSettingsPopupView: View {
                 accessibilityID: "button.settings.save_user_default",
                 isProminent: true
             ) {
-                onSaveUserDefault(settings.normalized)
-                originalSettingsSnapshot = settings.normalized
+                commitWaveformVADDraftChanges()
+                onSaveUserDefault(effectiveSettingsForSave.normalized)
+                originalSettingsSnapshot = effectiveSettingsForSave.normalized
             }
 
             if internalBuildConfiguration != nil {
@@ -583,10 +613,10 @@ struct EditorSettingsPopupView: View {
     ) -> some View {
         Button(action: action) {
             Text(title)
-                .font(.system(size: 13, weight: .bold))
+                .font(.system(size: 12, weight: .bold))
                 .foregroundStyle(editorInterfaceSettings.palette.primaryText)
-                .frame(height: 34)
-                .padding(.horizontal, 10)
+                .frame(height: Metrics.footerButtonHeight)
+                .padding(.horizontal, 8)
                 .background(
                     isProminent
                         ? editorInterfaceSettings.palette.badgeBackground
@@ -610,17 +640,17 @@ struct EditorSettingsPopupView: View {
         Button(action: action) {
             HStack(spacing: 8) {
                 Image(systemName: isSelected ? "checkmark.square.fill" : "square")
-                    .font(.system(size: 15, weight: .bold))
+                    .font(.system(size: 13, weight: .bold))
                     .foregroundStyle(
                         isSelected
                             ? editorInterfaceSettings.palette.accentPrimaryStroke
                             : editorInterfaceSettings.palette.mutedText
                     )
                 Text(title)
-                    .font(.system(size: 13, weight: .bold))
+                    .font(.system(size: 12, weight: .bold))
                     .foregroundStyle(editorInterfaceSettings.palette.primaryText)
             }
-            .frame(minHeight: 34, alignment: .leading)
+            .frame(minHeight: Metrics.footerButtonHeight, alignment: .leading)
         }
         .buttonStyle(.plain)
         .accessibilityIdentifier(accessibilityID)
@@ -858,14 +888,14 @@ struct EditorSettingsPopupView: View {
                         isProminent: true
                     ) {
                         waveformVADDraftSettings = waveformVADDraftSettings.normalized
-                        onChange(settings.updatingWaveformVADCustomSettings(waveformVADDraftSettings))
+                        waveformVADDraftSelectionMode = .custom
                         isWaveformVADAdvancedPresented = false
                     }
 
                     Spacer(minLength: 0)
                 }
             }
-            .padding(10)
+            .padding(Metrics.panelPadding)
             .frame(maxWidth: min(horizontalSizeClass == .compact ? 340 : 520, 520), alignment: .leading)
             .background(editorInterfaceSettings.palette.popupBackground)
             .overlay(
@@ -1094,22 +1124,37 @@ struct EditorSettingsPopupView: View {
 
     private var waveformVADSettingsSection: some View {
         VStack(alignment: .leading, spacing: 10) {
-            settingHeader(
-                title: uiText(AppUIStrings.settingsWaveformVADTitle),
-                detail: uiText(AppUIStrings.settingsWaveformVADDetail)
-            )
+            HStack(alignment: .center, spacing: 10) {
+                settingHeader(
+                    title: uiText(AppUIStrings.settingsWaveformVADTitle),
+                    detail: uiText(AppUIStrings.settingsWaveformVADDetail)
+                )
+
+                Spacer(minLength: 8)
+
+                Toggle(
+                    "",
+                    isOn: Binding(
+                        get: { waveformVADDraftEnabled },
+                        set: { waveformVADDraftEnabled = $0 }
+                    )
+                )
+                .labelsHidden()
+                .tint(editorInterfaceSettings.palette.accentPrimaryStroke)
+                .accessibilityIdentifier("toggle.settings.waveform_vad_enabled")
+            }
 
             Text(uiText(AppUIStrings.settingsWaveformVADPresetDetail))
-                .font(.system(size: 11, weight: .medium))
+                .font(.system(size: 10, weight: .medium))
                 .foregroundStyle(editorInterfaceSettings.palette.mutedText)
 
             HStack(spacing: 10) {
                 waveformVADSelectionButton(
                     title: uiText(AppUIStrings.settingsWaveformVADPresetTitle),
-                    isSelected: settings.waveformVADSelectionMode == .preset,
+                    isSelected: waveformVADDraftSelectionMode == .preset,
                     accessibilityID: "button.settings.waveform_vad.preset"
                 ) {
-                    onChange(settings.updatingWaveformVADSelectionMode(.preset))
+                    waveformVADDraftSelectionMode = .preset
                 }
 
                 Spacer(minLength: 8)
@@ -1117,34 +1162,36 @@ struct EditorSettingsPopupView: View {
                 sizeStepButton(
                     title: "-",
                     accessibilityID: "button.settings.waveform_vad.preset.decrease",
-                    isEnabled: settings.waveformVADPresetLevel > WaveformVADSensitivitySettings.minimumPresetLevel
+                    isEnabled: waveformVADDraftPresetLevel > WaveformVADSensitivitySettings.minimumPresetLevel
                 ) {
-                    onChange(settings.updatingWaveformVADPresetLevel(settings.waveformVADPresetLevel - 1))
+                    waveformVADDraftSelectionMode = .preset
+                    waveformVADDraftPresetLevel -= 1
                 }
 
-                Text(waveformVADPresetDisplayValue)
-                    .font(.system(size: 13, weight: .bold, design: .monospaced))
+                Text("\(waveformVADDraftPresetLevel)")
+                    .font(.system(size: 12, weight: .bold, design: .monospaced))
                     .foregroundStyle(editorInterfaceSettings.palette.primaryText)
-                    .frame(minWidth: 44, minHeight: 34)
+                    .frame(minWidth: 40, minHeight: Metrics.valueBadgeHeight)
                     .background(editorInterfaceSettings.palette.badgeBackground)
                     .overlay(RoundedRectangle(cornerRadius: 0).stroke(editorInterfaceSettings.palette.border, lineWidth: 1))
 
                 sizeStepButton(
                     title: "+",
                     accessibilityID: "button.settings.waveform_vad.preset.increase",
-                    isEnabled: settings.waveformVADPresetLevel < WaveformVADSensitivitySettings.maximumPresetLevel
+                    isEnabled: waveformVADDraftPresetLevel < WaveformVADSensitivitySettings.maximumPresetLevel
                 ) {
-                    onChange(settings.updatingWaveformVADPresetLevel(settings.waveformVADPresetLevel + 1))
+                    waveformVADDraftSelectionMode = .preset
+                    waveformVADDraftPresetLevel += 1
                 }
             }
 
             HStack(spacing: 10) {
                 waveformVADSelectionButton(
                     title: uiText(AppUIStrings.settingsWaveformVADCustomTitle),
-                    isSelected: settings.waveformVADSelectionMode == .custom,
+                    isSelected: waveformVADDraftSelectionMode == .custom,
                     accessibilityID: "button.settings.waveform_vad.custom"
                 ) {
-                    onChange(settings.updatingWaveformVADSelectionMode(.custom))
+                    waveformVADDraftSelectionMode = .custom
                 }
 
                 Spacer(minLength: 8)
@@ -1154,7 +1201,7 @@ struct EditorSettingsPopupView: View {
                     accessibilityID: "button.settings.waveform_vad.advanced",
                     isProminent: false
                 ) {
-                    waveformVADDraftSettings = settings.waveformVADCustomSettings.normalized
+                    waveformVADDraftSettings = waveformVADDraftSettings.normalized
                     isWaveformVADAdvancedPresented = true
                 }
             }
@@ -1275,31 +1322,49 @@ struct EditorSettingsPopupView: View {
     }
 
     private var videoExportFormatRow: some View {
-        VStack(alignment: .leading, spacing: 9) {
-            settingHeader(
-                title: uiText(AppUIStrings.settingsVideoExportFormatTitle),
-                detail: uiText(AppUIStrings.settingsVideoExportFormatDetail)
-            )
+        Group {
+            if horizontalSizeClass == .compact {
+                VStack(alignment: .leading, spacing: 9) {
+                    settingHeader(
+                        title: uiText(AppUIStrings.settingsVideoExportFormatTitle),
+                        detail: uiText(AppUIStrings.settingsVideoExportFormatDetail)
+                    )
 
-            Picker(
-                uiText(AppUIStrings.settingsVideoExportFormatTitle),
-                selection: Binding(
-                    get: { settings.videoExportFormat },
-                    set: { onChange(settings.updatingVideoExportFormat($0)) }
-                )
-            ) {
-                Text(uiText(AppUIStrings.settingsVideoExportFormatMP4Title))
-                    .tag(EditorInterfaceSettings.VideoExportFormat.mp4)
-                Text(uiText(AppUIStrings.settingsVideoExportFormatMOVTitle))
-                    .tag(EditorInterfaceSettings.VideoExportFormat.mov)
+                    videoExportFormatPicker
+                }
+            } else {
+                HStack(alignment: .center, spacing: 10) {
+                    settingHeader(
+                        title: uiText(AppUIStrings.settingsVideoExportFormatTitle),
+                        detail: uiText(AppUIStrings.settingsVideoExportFormatDetail)
+                    )
+
+                    videoExportFormatPicker
+                        .frame(maxWidth: 172)
+                }
             }
-            .pickerStyle(.segmented)
-            .accessibilityIdentifier("picker.settings.video_export_format")
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .padding(10)
+        .padding(Metrics.panelPadding)
         .background(editorInterfaceSettings.palette.panelBackgroundAlt)
         .overlay(RoundedRectangle(cornerRadius: 0).stroke(editorInterfaceSettings.palette.border, lineWidth: 1))
+    }
+
+    private var videoExportFormatPicker: some View {
+        Picker(
+            uiText(AppUIStrings.settingsVideoExportFormatTitle),
+            selection: Binding(
+                get: { settings.videoExportFormat },
+                set: { onChange(settings.updatingVideoExportFormat($0)) }
+            )
+        ) {
+            Text(uiText(AppUIStrings.settingsVideoExportFormatMP4Title))
+                .tag(EditorInterfaceSettings.VideoExportFormat.mp4)
+            Text(uiText(AppUIStrings.settingsVideoExportFormatMOVTitle))
+                .tag(EditorInterfaceSettings.VideoExportFormat.mov)
+        }
+        .pickerStyle(.segmented)
+        .accessibilityIdentifier("picker.settings.video_export_format")
     }
 
     private var subtitleSaveFormatRow: some View {
@@ -1368,7 +1433,7 @@ struct EditorSettingsPopupView: View {
                 detail: uiText(AppUIStrings.settingsTemporaryStorageDetail)
             )
 
-            HStack(spacing: 10) {
+            VStack(alignment: .leading, spacing: 8) {
                 VStack(alignment: .leading, spacing: 4) {
                     Text(temporaryStorageUsageDisplayText)
                         .font(.system(size: 14, weight: .bold, design: .monospaced))
@@ -1378,35 +1443,37 @@ struct EditorSettingsPopupView: View {
                         .foregroundStyle(editorInterfaceSettings.palette.mutedText)
                 }
 
-                Spacer(minLength: 8)
+                HStack(spacing: 8) {
+                    Spacer(minLength: 0)
 
-                Button(action: onRefreshTemporaryWorkspaceUsage) {
-                    Text(uiText(AppUIStrings.settingsTemporaryStorageRefreshTitle))
-                        .font(.system(size: 13, weight: .bold))
-                        .foregroundStyle(editorInterfaceSettings.palette.primaryText)
-                        .padding(.horizontal, 10)
-                        .frame(height: 34)
-                        .background(editorInterfaceSettings.palette.subtleControlFill)
-                        .overlay(RoundedRectangle(cornerRadius: 0).stroke(editorInterfaceSettings.palette.border, lineWidth: 1))
-                }
-                .buttonStyle(.plain)
-                .accessibilityIdentifier("button.settings.temporary_storage.refresh")
+                    Button(action: onRefreshTemporaryWorkspaceUsage) {
+                        Text(uiText(AppUIStrings.settingsTemporaryStorageRefreshTitle))
+                            .font(.system(size: 12, weight: .bold))
+                            .foregroundStyle(editorInterfaceSettings.palette.primaryText)
+                            .padding(.horizontal, 8)
+                            .frame(height: Metrics.footerButtonHeight)
+                            .background(editorInterfaceSettings.palette.subtleControlFill)
+                            .overlay(RoundedRectangle(cornerRadius: 0).stroke(editorInterfaceSettings.palette.border, lineWidth: 1))
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityIdentifier("button.settings.temporary_storage.refresh")
 
-                Button(action: onClearTemporaryWorkspace) {
-                    Text(uiText(AppUIStrings.clearCacheMenuTitle))
-                        .font(.system(size: 13, weight: .bold))
-                        .foregroundStyle(editorInterfaceSettings.palette.primaryText)
-                        .padding(.horizontal, 10)
-                        .frame(height: 34)
-                        .background(editorInterfaceSettings.palette.subtleControlFill)
-                        .overlay(RoundedRectangle(cornerRadius: 0).stroke(editorInterfaceSettings.palette.border, lineWidth: 1))
+                    Button(action: onClearTemporaryWorkspace) {
+                        Text(uiText(AppUIStrings.clearCacheMenuTitle))
+                            .font(.system(size: 12, weight: .bold))
+                            .foregroundStyle(editorInterfaceSettings.palette.primaryText)
+                            .padding(.horizontal, 8)
+                            .frame(height: Metrics.footerButtonHeight)
+                            .background(editorInterfaceSettings.palette.subtleControlFill)
+                            .overlay(RoundedRectangle(cornerRadius: 0).stroke(editorInterfaceSettings.palette.border, lineWidth: 1))
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityIdentifier("button.settings.temporary_storage.clear")
                 }
-                .buttonStyle(.plain)
-                .accessibilityIdentifier("button.settings.temporary_storage.clear")
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .padding(10)
+        .padding(Metrics.panelPadding)
         .background(editorInterfaceSettings.palette.panelBackgroundAlt)
         .overlay(RoundedRectangle(cornerRadius: 0).stroke(editorInterfaceSettings.palette.border, lineWidth: 1))
     }
@@ -1489,6 +1556,32 @@ struct EditorSettingsPopupView: View {
         .overlay(RoundedRectangle(cornerRadius: 0).stroke(editorInterfaceSettings.palette.border, lineWidth: 1))
     }
 
+    private var effectiveSettingsForSave: EditorInterfaceSettings {
+        settingsApplyingWaveformVADDraft(to: settings)
+    }
+
+    private func restoreWaveformVADDraft(from settings: EditorInterfaceSettings) {
+        waveformVADDraftEnabled = settings.waveformVADEnabled
+        waveformVADDraftSelectionMode = settings.waveformVADSelectionMode
+        waveformVADDraftPresetLevel = settings.waveformVADPresetLevel
+        waveformVADDraftSettings = settings.waveformVADCustomSettings.normalized
+    }
+
+    private func settingsApplyingWaveformVADDraft(to settings: EditorInterfaceSettings) -> EditorInterfaceSettings {
+        var copy = settings
+        copy.waveformVADEnabled = waveformVADDraftEnabled
+        copy.waveformVADSelectionMode = waveformVADDraftSelectionMode
+        copy.waveformVADPresetLevel = waveformVADDraftPresetLevel
+        copy.waveformVADCustomSettings = waveformVADDraftSettings.normalized
+        return copy.normalized
+    }
+
+    private func commitWaveformVADDraftChanges() {
+        let applied = settingsApplyingWaveformVADDraft(to: settings)
+        guard applied.normalized != settings.normalized else { return }
+        onChange(applied)
+    }
+
     private var silenceRemovalDisplayValue: String {
         String(format: "%.1fs", settings.silenceRemovalThreshold)
     }
@@ -1526,9 +1619,9 @@ struct EditorSettingsPopupView: View {
     }
 
     private func settingHeader(title: String, detail: String) -> some View {
-        HStack(alignment: .center, spacing: 8) {
+        HStack(alignment: .center, spacing: 6) {
             Text(title)
-                .font(.system(size: 14, weight: .bold))
+                .font(.system(size: Metrics.titleFontSize, weight: .bold))
                 .foregroundStyle(editorInterfaceSettings.palette.primaryText)
 
             Button {
@@ -1539,9 +1632,9 @@ struct EditorSettingsPopupView: View {
                 )
             } label: {
                 Image(systemName: "questionmark.circle")
-                    .font(.system(size: 14, weight: .semibold))
+                    .font(.system(size: 12, weight: .semibold))
                     .foregroundStyle(editorInterfaceSettings.palette.mutedText)
-                    .frame(width: 24, height: 24)
+                    .frame(width: Metrics.detailButtonSize, height: Metrics.detailButtonSize)
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)

@@ -33,7 +33,7 @@ private actor WaveformAsyncSpeechRegionMemoizer {
         if let existing = inFlight[key] {
             return (existing, false)
         }
-        let task = Task(priority: .utility) {
+        let task = Task(priority: .userInitiated) {
             await create()
         }
         inFlight[key] = task
@@ -146,7 +146,7 @@ enum WaveformSpeechRegionAsyncLoader {
     nonisolated static func load(
         request: WaveformSpeechRegionAssetLoadRequest
     ) -> Task<WaveformSpeechRegionLoadResult, Never> {
-        Task.detached(priority: .utility) {
+        Task.detached(priority: .userInitiated) {
             let start = Date()
             if Task.isCancelled {
                 return cancelledResult(
@@ -216,7 +216,7 @@ enum WaveformSpeechRegionAsyncLoader {
         request: WaveformSpeechRegionLoadRequest,
         extractor: @escaping @Sendable (URL) async -> AudioSpeechRegionExtractionResult
     ) -> Task<WaveformSpeechRegionLoadResult, Never> {
-        Task.detached(priority: .utility) {
+        Task.detached(priority: .userInitiated) {
             let start = Date()
             if Task.isCancelled {
                 return cancelledResult(

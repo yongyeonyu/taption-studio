@@ -78,7 +78,7 @@ Before finishing a meaningful session:
   - project: `ios/taption.xcodeproj`
   - scheme: `Taption`
   - bundle id: `com.taption.app`
-  - app version: `00.00.06 (6)`
+  - app version: `00.00.06 (13)`
   - first public release scope: `iPad landscape only`
 - first-release waveform speech-region path is now live through:
   - `ios/Taption/Core/Media/AudioSpeechRegionExtractor.swift`
@@ -117,6 +117,13 @@ Before finishing a meaningful session:
 - focused proof for the current VAD batch is:
   - `xcodebuild test -project ios/taption.xcodeproj -scheme Taption -destination 'platform=iOS Simulator,name=iPad Air 11-inch (M4)' -only-testing:TaptionTests/WaveformSpeechRegionAsyncLoaderTests -only-testing:TaptionTests/WaveformAsyncLoaderTests -only-testing:TaptionTests/AudioSpeechRegionExtractorTests`
   - `xcodebuild -project ios/taption.xcodeproj -scheme Taption -destination 'generic/platform=iOS' build`
+- focused proof for the current gating / monetization batch is:
+  - `xcodebuild test -project ios/taption.xcodeproj -scheme Taption -destination 'platform=iOS Simulator,name=iPad Air 11-inch (M4)' -only-testing:TaptionTests/FeatureAccessResolverTests -only-testing:TaptionTests/MonetizationStateTests -only-testing:TaptionTests/AdMobAdapterTests`
+- current first-release residual risk is narrower than the old queue wording:
+  - repo-side gating, VAD loader/cache, and ad-policy code paths have fresh focused proof
+  - real-device purchase / restore evidence and live AdMob serving proof are still release-gate weak evidence, not closed proof
+- current unrelated dirty file note:
+  - `docs/VALIDATION.md` was already dirty and should remain untouched unless the owner explicitly asks for it
 - focused proof for the current trackpad voice-surface slice is:
   - `xcodebuild -project ios/taption.xcodeproj -scheme Taption -destination 'platform=iOS Simulator,name=iPad Air 11-inch (M4)' build-for-testing`
   - `xcodebuild test-without-building -project ios/taption.xcodeproj -scheme Taption -destination 'platform=iOS Simulator,name=iPad Air 11-inch (M4)' -only-testing:TaptionTests/TimelineTrackpadSurfaceLayoutTests`

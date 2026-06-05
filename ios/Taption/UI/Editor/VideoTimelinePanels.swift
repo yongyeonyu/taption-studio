@@ -4512,19 +4512,23 @@ private struct SegmentTimelineBlockView: View {
     var body: some View {
         Group {
             if block.segment.isGap {
-                Button {
-                    onAddSubtitleFromSilenceSegment(block.segment)
-                } label: {
-                    Text("+")
-                        .font(.system(size: 28, weight: .light))
-                        .foregroundStyle(editorInterfaceSettings.palette.primaryText.opacity(0.86))
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                ZStack {
+                    Button {
+                        onAddSubtitleFromSilenceSegment(block.segment)
+                    } label: {
+                        Text("+")
+                            .font(.system(size: 28, weight: .light))
+                            .foregroundStyle(editorInterfaceSettings.palette.primaryText.opacity(0.86))
+                            .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    }
+                    .buttonStyle(.plain)
+                    .background(drawsCanvasChrome ? editorInterfaceSettings.palette.panelBackgroundAlt.opacity(0.56) : Color.clear)
+                    .overlay(gapChromeOverlay)
+                    .contentShape(Rectangle())
+                    .accessibilityLabel("Add subtitle from silence")
+
+                    timelinePlayheadTailOverlay
                 }
-                .buttonStyle(.plain)
-                .background(drawsCanvasChrome ? editorInterfaceSettings.palette.panelBackgroundAlt.opacity(0.56) : Color.clear)
-                .overlay(gapChromeOverlay)
-                .contentShape(Rectangle())
-                .accessibilityLabel("Add subtitle from silence")
             } else {
                 let segment = block.segment
                 ZStack {

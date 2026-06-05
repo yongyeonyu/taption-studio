@@ -33,7 +33,12 @@ struct AppUILocalization: Equatable, Sendable {
 
     func text(_ source: String, replacements: [String: String]) -> String {
         let resolved = text(source)
-        return replacements.reduce(resolved) { partial, entry in
+        var updatedReplacements = replacements
+        if let countValue = replacements["{count}"] {
+            updatedReplacements["{수}"] = countValue
+            updatedReplacements["{개수}"] = countValue
+        }
+        return updatedReplacements.reduce(resolved) { partial, entry in
             placeholderVariants(for: entry.key).reduce(partial) { variantResolved, variant in
                 variantResolved.replacingOccurrences(of: variant, with: entry.value)
             }

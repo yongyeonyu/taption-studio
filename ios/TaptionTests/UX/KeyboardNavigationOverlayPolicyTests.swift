@@ -91,8 +91,8 @@ struct KeyboardNavigationOverlayPolicyTests {
         #expect(KeyboardNavigationOverlayPolicy.isMoveDragArmed(pressDuration: 0.75))
     }
 
-    @Test func subtitleEditorLayoutPlacesSegmentJumpButtonsAroundCenterAndCursorButtonsBelow() {
-        let placements = KeyboardNavigationOverlayPolicy.controlPlacements(for: .subtitleEditor)
+    @Test func timelineLayoutPlacesSegmentJumpButtonsAroundCenterAndCursorButtonsBelow() {
+        let placements = KeyboardNavigationOverlayPolicy.controlPlacements(for: .timeline)
 
         #expect(placements.count == 4)
         #expect(placements[0].kind == .previousSegment)
@@ -103,5 +103,49 @@ struct KeyboardNavigationOverlayPolicyTests {
         #expect(placements[1].center.y == KeyboardNavigationOverlayPolicy.overlaySize.height / 2)
         #expect(placements[2].center.y == KeyboardNavigationOverlayPolicy.overlaySize.height - KeyboardNavigationOverlayPolicy.arrowDiameter / 2)
         #expect(placements[3].center.y == KeyboardNavigationOverlayPolicy.overlaySize.height - KeyboardNavigationOverlayPolicy.arrowDiameter / 2)
+    }
+
+    @Test func subtitleEditorLayoutPlacesUpAndDownButtonsInDiamondCrossLayout() {
+        let placements = KeyboardNavigationOverlayPolicy.controlPlacements(for: .subtitleEditor)
+
+        #expect(placements.count == 4)
+        #expect(placements[0].kind == .up)
+        #expect(placements[1].kind == .down)
+        #expect(placements[2].kind == .left)
+        #expect(placements[3].kind == .right)
+        #expect(placements[0].center.y == KeyboardNavigationOverlayPolicy.arrowDiameter / 2)
+        #expect(placements[1].center.y == KeyboardNavigationOverlayPolicy.overlaySize.height - KeyboardNavigationOverlayPolicy.arrowDiameter / 2)
+        #expect(placements[2].center.y == KeyboardNavigationOverlayPolicy.overlaySize.height / 2)
+        #expect(placements[3].center.y == KeyboardNavigationOverlayPolicy.overlaySize.height / 2)
+    }
+
+    @Test func resolvedFocusContextPrefersRegisteredSubtitleEditorMode() {
+        let context = KeyboardNavigationOverlayPolicy.resolvedFocusContext(
+            forcedMode: nil,
+            activeRegisteredMode: .subtitleEditor,
+            forceKeyboardLayout: false,
+            isSubtitleEditorTextFocused: false,
+            editingSubtitleEditorID: nil,
+            isTimelineSubtitleTextFocused: true,
+            editingTimelineSubtitleID: UUID(),
+            keyboardHeight: 320
+        )
+
+        #expect(context == .subtitleEditor)
+    }
+
+    @Test func resolvedFocusContextPrefersRegisteredTimelineMode() {
+        let context = KeyboardNavigationOverlayPolicy.resolvedFocusContext(
+            forcedMode: nil,
+            activeRegisteredMode: .timeline,
+            forceKeyboardLayout: false,
+            isSubtitleEditorTextFocused: true,
+            editingSubtitleEditorID: UUID(),
+            isTimelineSubtitleTextFocused: false,
+            editingTimelineSubtitleID: nil,
+            keyboardHeight: 320
+        )
+
+        #expect(context == .timeline)
     }
 }

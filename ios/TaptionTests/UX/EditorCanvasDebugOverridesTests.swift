@@ -1,0 +1,53 @@
+import Testing
+@testable import Taption
+
+struct EditorCanvasDebugOverridesTests {
+    @Test func parsesBooleanFlagsAndForcedKeyboardMode() {
+        let overrides = EditorCanvasDebugOverrides(
+            environment: [
+                "AISS_FORCE_KEYBOARD_LAYOUT": "1",
+                "AISS_FORCE_TIMELINE_INLINE_EDIT": "1",
+                "AISS_FORCE_VOICE_INPUT_PANEL": "1",
+                "AISS_FORCE_PLAYHEAD_MOVEMENT_LOCK": "1",
+                "AISS_FORCE_KEYBOARD_NAVIGATION_OVERLAY_MODE": "timeline"
+            ]
+        )
+
+        #expect(overrides.forceKeyboardLayout)
+        #expect(overrides.forceTimelineInlineEdit)
+        #expect(overrides.forceVoiceInputPanel)
+        #expect(overrides.forcePlayheadMovementLock)
+        #expect(overrides.forcedKeyboardNavigationOverlayMode == .timeline)
+    }
+
+    @Test func decodesForcedEditorLayoutPreferenceFromJSON() {
+        let overrides = EditorCanvasDebugOverrides(
+            environment: [
+                "AISS_FORCE_EDITOR_LAYOUT_PREFERENCE_JSON":
+                    #"{"subtitleWidthFraction":0.42,"topHeightFraction":0.58}"#
+            ]
+        )
+
+        #expect(
+            overrides.forcedEditorLayoutPreference
+                == EditorWidgetLayoutPreference(
+                    subtitleWidthFraction: 0.42,
+                    topHeightFraction: 0.58
+                )
+        )
+    }
+
+    @Test func ignoresInvalidDebugOverrideValues() {
+        let overrides = EditorCanvasDebugOverrides(
+            environment: [
+                "AISS_FORCE_VIDEO_INFO_POPUP": "0",
+                "AISS_FORCE_KEYBOARD_NAVIGATION_OVERLAY_MODE": "weird",
+                "AISS_FORCE_EDITOR_LAYOUT_PREFERENCE_JSON": "{"
+            ]
+        )
+
+        #expect(!overrides.forceVideoInfoPopup)
+        #expect(overrides.forcedKeyboardNavigationOverlayMode == nil)
+        #expect(overrides.forcedEditorLayoutPreference == nil)
+    }
+}

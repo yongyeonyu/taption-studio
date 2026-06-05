@@ -143,25 +143,19 @@ enum KeyboardNavigationOverlayPolicy {
         let segmentOffset = centerDiameter / 2 + buttonGap + arrowDiameter / 2
 
         switch mode {
+        case .subtitleEditor:
+            return [
+                ControlPlacement(kind: .previousSegment, center: CGPoint(x: overlaySize.width / 2 - segmentOffset, y: horizontalY)),
+                ControlPlacement(kind: .nextSegment, center: CGPoint(x: overlaySize.width / 2 + segmentOffset, y: horizontalY)),
+                ControlPlacement(kind: .left, center: CGPoint(x: arrowDiameter / 2, y: bottomY)),
+                ControlPlacement(kind: .right, center: CGPoint(x: overlaySize.width - arrowDiameter / 2, y: bottomY))
+            ]
         case .timeline:
             return [
                 ControlPlacement(kind: .up, center: CGPoint(x: overlaySize.width / 2, y: arrowDiameter / 2)),
                 ControlPlacement(kind: .down, center: CGPoint(x: overlaySize.width / 2, y: overlaySize.height - arrowDiameter / 2)),
                 ControlPlacement(kind: .left, center: CGPoint(x: arrowDiameter / 2, y: horizontalY)),
                 ControlPlacement(kind: .right, center: CGPoint(x: overlaySize.width - arrowDiameter / 2, y: horizontalY))
-            ]
-        case .subtitleEditor:
-            return [
-                ControlPlacement(
-                    kind: .previousSegment,
-                    center: CGPoint(x: overlaySize.width / 2 - segmentOffset, y: horizontalY)
-                ),
-                ControlPlacement(
-                    kind: .nextSegment,
-                    center: CGPoint(x: overlaySize.width / 2 + segmentOffset, y: horizontalY)
-                ),
-                ControlPlacement(kind: .left, center: CGPoint(x: arrowDiameter / 2, y: bottomY)),
-                ControlPlacement(kind: .right, center: CGPoint(x: overlaySize.width - arrowDiameter / 2, y: bottomY))
             ]
         }
     }
@@ -183,5 +177,52 @@ enum KeyboardNavigationOverlayPolicy {
             let targetIndex = editableSubtitles.index(after: currentIndex)
             return editableSubtitles.indices.contains(targetIndex) ? editableSubtitles[targetIndex].id : nil
         }
+    }
+
+    static func resolvedFocusContext(
+        forcedMode: KeyboardNavigationOverlayMode?,
+        activeRegisteredMode: KeyboardNavigationOverlayMode?,
+        forceKeyboardLayout: Bool,
+        isSubtitleEditorTextFocused: Bool,
+        editingSubtitleEditorID: UUID?,
+        isTimelineSubtitleTextFocused: Bool,
+        editingTimelineSubtitleID: UUID?,
+        keyboardHeight: CGFloat
+    ) -> EditorKeyboardFocusContext {
+        if let forcedMode {
+            switch forcedMode {
+            case .subtitleEditor:
+                return .subtitleEditor
+            case .timeline:
+                return .timeline
+            }
+        }
+
+        if let activeRegisteredMode {
+            switch activeRegisteredMode {
+            case .subtitleEditor:
+                return .subtitleEditor
+            case .timeline:
+                return .timeline
+            }
+        }
+
+        if forceKeyboardLayout {
+            return .timeline
+        }
+
+        if isSubtitleEditorTextFocused || editingSubtitleEditorID != nil {
+            return .subtitleEditor
+        }
+
+        guard keyboardHeight > 80 else {
+            return .none
+        }
+
+        if isTimelineSubtitleTextFocused || editingTimelineSubtitleID != nil {
+            return .timeline
+        }
+
+        return .none
     }
 }

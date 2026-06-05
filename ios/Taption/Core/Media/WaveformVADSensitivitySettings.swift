@@ -7,8 +7,8 @@ enum WaveformVADSelectionMode: String, CaseIterable, Codable, Sendable {
 
 struct WaveformVADSensitivitySettings: Equatable, Codable, Sendable {
     nonisolated static let minimumPresetLevel = 0
-    nonisolated static let maximumPresetLevel = 10
-    nonisolated static let defaultPresetLevel = 5
+    nonisolated static let maximumPresetLevel = 20
+    nonisolated static let defaultPresetLevel = 10
 
     var mode: Int
     var frameDurationMilliseconds: Int
@@ -31,21 +31,21 @@ struct WaveformVADSensitivitySettings: Equatable, Codable, Sendable {
         let t = Double(level - minimumPresetLevel) / Double(maximumPresetLevel - minimumPresetLevel)
 
         return WaveformVADSensitivitySettings(
-            mode: t < 0.35 ? 1 : (t < 0.7 ? 2 : 3),
-            frameDurationMilliseconds: t < 0.5 ? 30 : 20,
-            minimumSpeechDuration: interpolate(0.42, 0.08, t),
-            silenceHoldDuration: interpolate(0.22, 0.03, t),
-            leadingPadding: interpolate(0.005, 0.015, t),
-            trailingPadding: interpolate(0.010, 0.040, t),
+            mode: t < 0.25 ? 1 : (t < 0.6 ? 2 : 3),
+            frameDurationMilliseconds: t < 0.35 ? 30 : (t < 0.75 ? 20 : 10),
+            minimumSpeechDuration: interpolate(0.42, 0.05, t),
+            silenceHoldDuration: interpolate(0.22, 0.015, t),
+            leadingPadding: interpolate(0.005, 0.020, t),
+            trailingPadding: interpolate(0.010, 0.050, t),
             mergeGapTolerance: interpolate(0.002, 0.020, t),
-            energyThreshold: Float(interpolate(0.080, 0.025, t)),
-            energyMinimumSpeechDuration: interpolate(0.20, 0.06, t),
-            energySilenceHoldDuration: interpolate(0.01, 0.08, t),
-            energyLeadingPadding: interpolate(0.0, 0.015, t),
-            energyTrailingPadding: interpolate(0.0, 0.020, t),
-            minimumIntersectionDuration: interpolate(0.10, 0.02, t),
-            dynamicNoiseMultiplier: Float(interpolate(3.2, 1.6, t)),
-            dynamicPeakFactor: Float(interpolate(0.36, 0.16, t))
+            energyThreshold: Float(interpolate(0.080, 0.010, t)),
+            energyMinimumSpeechDuration: interpolate(0.20, 0.02, t),
+            energySilenceHoldDuration: interpolate(0.01, 0.10, t),
+            energyLeadingPadding: interpolate(0.0, 0.020, t),
+            energyTrailingPadding: interpolate(0.0, 0.025, t),
+            minimumIntersectionDuration: interpolate(0.10, 0.0, t),
+            dynamicNoiseMultiplier: Float(interpolate(3.2, 1.0, t)),
+            dynamicPeakFactor: Float(interpolate(0.36, 0.05, t))
         ).normalized
     }
 

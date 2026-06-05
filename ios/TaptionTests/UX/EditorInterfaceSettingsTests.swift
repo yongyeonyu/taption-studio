@@ -291,8 +291,23 @@ struct EditorInterfaceSettingsTests {
         #expect(customSettings.effectiveWaveformVADSettings == customSettings.waveformVADCustomSettings.normalized)
     }
 
+    @Test func waveformVADPresetTwentyMapsToHighestSensitivity() {
+        let mostSensitive = WaveformVADSensitivitySettings.preset(
+            level: WaveformVADSensitivitySettings.maximumPresetLevel
+        )
+
+        #expect(mostSensitive.mode == 3)
+        #expect(mostSensitive.frameDurationMilliseconds == 10)
+        #expect(abs(mostSensitive.minimumSpeechDuration - 0.05) < 0.0001)
+        #expect(abs(mostSensitive.silenceHoldDuration - 0.015) < 0.0001)
+        #expect(abs(Double(mostSensitive.energyThreshold) - 0.01) < 0.0001)
+        #expect(abs(Double(mostSensitive.dynamicNoiseMultiplier) - 1.0) < 0.0001)
+        #expect(abs(Double(mostSensitive.dynamicPeakFactor) - 0.05) < 0.0001)
+    }
+
     @Test func waveformVADSettingsPersistThroughCodableRoundTrip() throws {
         let settings = EditorInterfaceSettings(
+            waveformVADEnabled: false,
             waveformVADSelectionMode: .custom,
             waveformVADPresetLevel: 2,
             waveformVADCustomSettings: WaveformVADSensitivitySettings(
@@ -316,9 +331,20 @@ struct EditorInterfaceSettingsTests {
         let data = try JSONEncoder().encode(settings)
         let decoded = try JSONDecoder().decode(EditorInterfaceSettings.self, from: data)
 
+        #expect(decoded.waveformVADEnabled == false)
         #expect(decoded.waveformVADSelectionMode == .custom)
         #expect(decoded.waveformVADPresetLevel == 2)
         #expect(decoded.waveformVADCustomSettings == settings.waveformVADCustomSettings.normalized)
+    }
+
+    @Test func waveformVADTogglePersistsInNormalizedSettings() {
+        let base = EditorInterfaceSettings()
+        let disabled = base.updatingWaveformVADEnabled(false)
+        let enabled = disabled.updatingWaveformVADEnabled(true)
+
+        #expect(base.waveformVADEnabled == true)
+        #expect(disabled.waveformVADEnabled == false)
+        #expect(enabled.waveformVADEnabled == true)
     }
 
     @Test func voiceInputLocaleIdentifierDefaultsToAutomatic() {

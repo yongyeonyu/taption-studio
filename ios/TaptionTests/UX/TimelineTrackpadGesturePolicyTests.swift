@@ -214,6 +214,14 @@ struct TimelineTrackpadGesturePolicyTests {
         #expect(filter.filteredFrame(80, finished: false) == 80)
     }
 
+    @Test func playheadImmediateFrameFilterTracksSingleFrameReverseWithoutHolding() {
+        var filter = PlayheadDragFrameJitterFilter.immediateResponse()
+        filter.reset(anchorFrame: 100)
+
+        #expect(filter.filteredFrame(101, finished: false) == 101)
+        #expect(filter.filteredFrame(100, finished: false) == 100)
+    }
+
     @Test func editingDismissConsumesTrackpadTouchWhenEitherEditorIsFocused() {
         #expect(
             !TimelineTrackpadGesturePolicy.shouldConsumeTouchForEditingDismiss(

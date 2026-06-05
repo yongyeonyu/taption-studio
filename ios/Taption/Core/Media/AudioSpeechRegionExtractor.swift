@@ -12,6 +12,7 @@ struct AudioSpeechRegionExtractionResult: Equatable, Sendable {
 enum AudioSpeechRegionExtractor {
     private enum OfflineVADTuning {
         nonisolated static let defaults = WaveformVADSensitivitySettings.default
+        nonisolated static let preferredSampleRate = 16_000
     }
 
     static func load(
@@ -64,7 +65,7 @@ enum AudioSpeechRegionExtractor {
         sensitivitySettings: WaveformVADSensitivitySettings = OfflineVADTuning.defaults
     ) throws -> AudioSpeechRegionExtractionResult {
         let resolvedSettings = sensitivitySettings.normalized
-        let preferredSampleRate = VoiceInputWebRTCVADBackend.preferredSampleRate(for: Double(sampleRate))
+        let preferredSampleRate = OfflineVADTuning.preferredSampleRate
         let detectorSamples = sampleRate == preferredSampleRate
             ? samples
             : resampleMonoInt16(samples, fromSampleRate: sampleRate, toSampleRate: preferredSampleRate)
@@ -222,7 +223,7 @@ enum AudioSpeechRegionExtractor {
         var exceptionMessage: NSString?
         guard let output = AISSAssetReaderOutputFactory.trackOutput(
             for: track,
-            outputSettings: AudioWaveformExtractor.pcmOutputSettings(),
+            outputSettings: speechPCMOutputSettings(),
             exceptionMessage: &exceptionMessage
         ) else {
             return AudioSpeechRegionExtractionResult(
@@ -312,6 +313,13 @@ enum AudioSpeechRegionExtractor {
             detectorLabel: detector?.detectorLabel ?? VoiceInputWebRTCVADBackend.defaultDetectorLabel,
             detectorSource: detector?.detectorSource ?? VoiceInputWebRTCVADBackend.detectorSource
         )
+    }
+
+    private static func speechPCMOutputSettings() -> [String: Any] {
+        var settings = AudioWaveformExtractor.pcmOutputSettings()
+        settings[AVSampleRateKey] = OfflineVADTuning.preferredSampleRate
+        settings[AVNumberOfChannelsKey] = 1
+        return settings
     }
 
     static func refineSpeechRanges(
@@ -490,7 +498,7 @@ enum AudioSpeechRegionExtractor {
 
         let sampleRate = Self.sampleRate(for: sampleBuffer)
         let preferredSampleRate = existingDetector?.sampleRate
-            ?? VoiceInputWebRTCVADBackend.preferredSampleRate(for: sampleRate)
+            ?? OfflineVADTuning.preferredSampleRate
         let resolvedDetector: VoiceInputWebRTCVADStream
         if let existingDetector {
             resolvedDetector = existingDetector

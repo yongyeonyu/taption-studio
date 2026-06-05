@@ -107,20 +107,20 @@ struct PlayheadVisualStateTests {
         )
     }
 
-    @Test func playheadSnappedDiamondAnchorsItsPointOnTail() {
+    @Test func playheadSnappedDiamondCentersOnTail() {
         #expect(
             SubtitleBoundaryHandleSnapAnchorPolicy.diamondCenterX(
                 boundaryX: 120,
                 edge: .start,
                 isSnappedToPlayhead: true
-            ) == 128
+            ) == 120
         )
         #expect(
             SubtitleBoundaryHandleSnapAnchorPolicy.diamondCenterX(
                 boundaryX: 120,
                 edge: .end,
                 isSnappedToPlayhead: true
-            ) == 112
+            ) == 120
         )
         #expect(
             SubtitleBoundaryHandleSnapAnchorPolicy.diamondCenterX(
@@ -131,7 +131,7 @@ struct PlayheadVisualStateTests {
         )
     }
 
-    @Test func playheadSnappedArrowAnchorsItsTipOnTailWithoutInsetGap() {
+    @Test func playheadSnappedArrowCentersOnTailWithoutInsetGap() {
         #expect(
             SubtitleBoundaryHandleSnapAnchorPolicy.arrowCenterX(
                 boundaryX: 220,
@@ -164,7 +164,7 @@ struct PlayheadVisualStateTests {
         )
     }
 
-    @Test func playheadSnappedArrowIgnoresStackShiftAndKeepsOnePointOverlap() {
+    @Test func playheadSnappedArrowCentersOnTailIgnoringStackShift() {
         #expect(
             SubtitleBoundaryHandleSnapAnchorPolicy.arrowCenterX(
                 boundaryX: 220,

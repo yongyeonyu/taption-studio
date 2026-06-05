@@ -45,6 +45,11 @@ final class ContentViewModel: ObservableObject {
         case importReplace = "import_replace"
     }
 
+    private enum WaveformSpeechRegionReloadReason {
+        case mediaOpen
+        case settingsChange
+    }
+
     private struct PendingCompanionFolderImport: Equatable {
         let subtitleURL: URL
         let bridgeURL: URL
@@ -125,7 +130,7 @@ final class ContentViewModel: ObservableObject {
     private struct MediaLoadSessionContext {
         let metadataRequestID: UUID
         let waveformRequestID: UUID
-        let speechRegionRequestID: UUID
+        let speechRegionRequestID: UUID?
     }
 
     private struct PendingSubtitleVideoExportAdGate {
@@ -5430,11 +5435,16 @@ final class ContentViewModel: ObservableObject {
     func applyEditorInterfaceSettings(_ settings: EditorInterfaceSettings) {
         let normalized = settings.normalized
         guard editorInterfaceSettings != normalized else { return }
+        let previousVADEnabled = editorInterfaceSettings.waveformVADEnabled
         let previousVADSettings = editorInterfaceSettings.effectiveWaveformVADSettings
         editorInterfaceSettings = normalized
         editorInterfaceSettingsStore.save(normalized)
-        if previousVADSettings != normalized.effectiveWaveformVADSettings {
-            reloadWaveformSpeechRegionsForCurrentMedia()
+        if previousVADEnabled != normalized.waveformVADEnabled
+            || (
+                normalized.waveformVADEnabled
+                && previousVADSettings != normalized.effectiveWaveformVADSettings
+            ) {
+            reloadWaveformSpeechRegionsForCurrentMedia(reason: .settingsChange)
         }
         statusMessage = AppUIStrings.settingsAppliedMessage
         logAutomation(
@@ -5457,6 +5467,7 @@ final class ContentViewModel: ObservableObject {
                 "waveform_floor_percent": .int(normalized.waveformFloorPercent),
                 "waveform_height_percent": .int(normalized.waveformHeightPercent),
                 "waveform_resolution": .string(normalized.waveformResolution.rawValue),
+                "waveform_vad_enabled": .bool(normalized.waveformVADEnabled),
                 "waveform_vad_selection_mode": .string(normalized.waveformVADSelectionMode.rawValue),
                 "waveform_vad_preset_level": .int(normalized.waveformVADPresetLevel),
                 "diamond_handle_position": .string(normalized.diamondHandlePosition.rawValue),
@@ -5470,12 +5481,25 @@ final class ContentViewModel: ObservableObject {
     }
 
     private func reloadWaveformSpeechRegionsForCurrentMedia() {
+        reloadWaveformSpeechRegionsForCurrentMedia(reason: .settingsChange)
+    }
+
+    private func reloadWaveformSpeechRegionsForCurrentMedia(reason: WaveformSpeechRegionReloadReason) {
         waveformSpeechRanges = []
-        waveformSpeechRegionLoadState = .idle
+        if !editorInterfaceSettings.waveformVADEnabled {
+            waveformSpeechRegionSession.cancel(resetRequestID: true)
+            waveformSpeechRegionLoadState = .idle
+            return
+        }
 
         if let selectedVideoURL {
             let requestID = waveformSpeechRegionSession.beginRequest()
-            scheduleWaveformSpeechRegionLoad(from: selectedVideoURL, requestID: requestID)
+            waveformSpeechRegionLoadState = .loading(requestID: requestID)
+            scheduleWaveformSpeechRegionLoad(
+                from: selectedVideoURL,
+                requestID: requestID,
+                reason: reason
+            )
             return
         }
 
@@ -5485,24 +5509,31 @@ final class ContentViewModel: ObservableObject {
         }
 
         let requestID = waveformSpeechRegionSession.beginRequest()
+        waveformSpeechRegionLoadState = .loading(requestID: requestID)
         let sourceID = selectedPhotoLibraryVideoIdentifier ?? videoState.sourceName
         scheduleWaveformSpeechRegionLoad(
             from: asset,
             sourceID: sourceID,
             cacheKey: selectedPhotoLibraryVideoIdentifier,
-            requestID: requestID
+            requestID: requestID,
+            reason: reason
         )
     }
 
     func loadEditorInterfaceUserSettingsFromSavedDefault() {
+        let previousVADEnabled = editorInterfaceSettings.waveformVADEnabled
         let previousVADSettings = editorInterfaceSettings.effectiveWaveformVADSettings
         let normalized = editorInterfaceUserSettingsStore
             .load(defaultSettings: editorInterfaceSettings)
             .normalized
         editorInterfaceSettings = normalized
         editorInterfaceSettingsStore.save(normalized)
-        if previousVADSettings != normalized.effectiveWaveformVADSettings {
-            reloadWaveformSpeechRegionsForCurrentMedia()
+        if previousVADEnabled != normalized.waveformVADEnabled
+            || (
+                normalized.waveformVADEnabled
+                && previousVADSettings != normalized.effectiveWaveformVADSettings
+            ) {
+            reloadWaveformSpeechRegionsForCurrentMedia(reason: .settingsChange)
         }
         statusMessage = AppUIStrings.settingsDefaultLoadedMessage
         logAutomation(
@@ -5516,12 +5547,17 @@ final class ContentViewModel: ObservableObject {
               saved != editorInterfaceSettings else {
             return
         }
+        let previousVADEnabled = editorInterfaceSettings.waveformVADEnabled
         let previousVADSettings = editorInterfaceSettings.effectiveWaveformVADSettings
         let normalized = saved.normalized
         editorInterfaceSettings = normalized
         editorInterfaceSettingsStore.save(normalized)
-        if previousVADSettings != normalized.effectiveWaveformVADSettings {
-            reloadWaveformSpeechRegionsForCurrentMedia()
+        if previousVADEnabled != normalized.waveformVADEnabled
+            || (
+                normalized.waveformVADEnabled
+                && previousVADSettings != normalized.effectiveWaveformVADSettings
+            ) {
+            reloadWaveformSpeechRegionsForCurrentMedia(reason: .settingsChange)
         }
         logAutomation(
             "editor_settings_user_default_applied_on_entry",
@@ -5575,6 +5611,7 @@ final class ContentViewModel: ObservableObject {
             "waveform_floor_percent": .int(normalized.waveformFloorPercent),
             "waveform_height_percent": .int(normalized.waveformHeightPercent),
             "waveform_resolution": .string(normalized.waveformResolution.rawValue),
+            "waveform_vad_enabled": .bool(normalized.waveformVADEnabled),
             "waveform_vad_selection_mode": .string(normalized.waveformVADSelectionMode.rawValue),
             "waveform_vad_preset_level": .int(normalized.waveformVADPresetLevel),
             "diamond_handle_position": .string(normalized.diamondHandlePosition.rawValue),
@@ -8352,13 +8389,15 @@ final class ContentViewModel: ObservableObject {
 
         let waveformRequestID = UUID()
         self.waveformRequestID = waveformRequestID
-        let speechRegionRequestID = waveformSpeechRegionSession.beginRequest()
+        let speechRegionRequestID: UUID? = editorInterfaceSettings.waveformVADEnabled
+            ? waveformSpeechRegionSession.beginRequest()
+            : nil
 
         waveformPeaks = []
         waveformCache = .empty
         waveformLoadState = .loading(requestID: waveformRequestID)
         waveformSpeechRanges = []
-        waveformSpeechRegionLoadState = .loading(requestID: speechRegionRequestID)
+        waveformSpeechRegionLoadState = speechRegionRequestID.map { .loading(requestID: $0) } ?? .idle
 
         return MediaLoadSessionContext(
             metadataRequestID: metadataRequestID,
@@ -8424,7 +8463,9 @@ final class ContentViewModel: ObservableObject {
                 context.startWaveform(loadSession.waveformRequestID)
             },
             startSpeechRegions: {
-                context.startSpeechRegions(loadSession.speechRegionRequestID)
+                if let speechRegionRequestID = loadSession.speechRegionRequestID {
+                    context.startSpeechRegions(speechRegionRequestID)
+                }
             }
         )
     }
@@ -8542,9 +8583,10 @@ final class ContentViewModel: ObservableObject {
         from asset: AVAsset,
         sourceID: String,
         cacheKey: String? = nil,
-        requestID: UUID
+        requestID: UUID,
+        reason: WaveformSpeechRegionReloadReason = .mediaOpen
     ) {
-        scheduleDeferredWaveformSpeechRegionStart(requestID: requestID) { [weak self] in
+        scheduleDeferredWaveformSpeechRegionStart(requestID: requestID, reason: reason) { [weak self] in
             self?.startWaveformSpeechRegionLoad(
                 from: asset,
                 sourceID: sourceID,
@@ -8579,18 +8621,29 @@ final class ContentViewModel: ObservableObject {
         }
     }
 
-    private func scheduleWaveformSpeechRegionLoad(from url: URL, requestID: UUID) {
-        scheduleDeferredWaveformSpeechRegionStart(requestID: requestID) { [weak self] in
+    private func scheduleWaveformSpeechRegionLoad(
+        from url: URL,
+        requestID: UUID,
+        reason: WaveformSpeechRegionReloadReason = .mediaOpen
+    ) {
+        scheduleDeferredWaveformSpeechRegionStart(requestID: requestID, reason: reason) { [weak self] in
             self?.startWaveformSpeechRegionLoad(from: url, requestID: requestID)
         }
     }
 
     private func scheduleDeferredWaveformSpeechRegionStart(
         requestID: UUID,
+        reason: WaveformSpeechRegionReloadReason,
         operation: @escaping @MainActor () -> Void
     ) {
         waveformSpeechRegionSession.replaceDeferredStartTask(nil)
-        let delay = VideoPreviewPerformancePolicy.deferredWaveformSpeechRegionLoadDelayNanoseconds
+        let delay: UInt64
+        switch reason {
+        case .mediaOpen:
+            delay = VideoPreviewPerformancePolicy.deferredWaveformSpeechRegionLoadDelayNanoseconds
+        case .settingsChange:
+            delay = 80_000_000
+        }
         if delay == 0 {
             operation()
             return
@@ -8612,6 +8665,23 @@ final class ContentViewModel: ObservableObject {
     }
 
     private func syncPlaybackState(currentTime: TimeInterval) {
+        if let previewFrame = activeTimelineScrubPreviewFrame {
+            let previewState = TimelinePlayerSync.synchronizedTimelineState(
+                from: videoState,
+                targetFrame: previewFrame
+            )
+            let activeSubtitleChanged = syncPlaybackActiveSubtitleIfNeeded(currentFrame: previewState.currentFrame)
+            samplePlaybackPerformanceIfNeeded(for: previewState)
+            guard previewState.currentFrame != videoState.currentFrame
+                || previewState.totalFrames != videoState.totalFrames
+                || previewState.currentTime != videoState.currentTime
+                || activeSubtitleChanged else {
+                return
+            }
+            videoState = previewState
+            return
+        }
+
         if let adjustedLoopTime = applySelectedSubtitleLoopIfNeeded(currentTime: currentTime) {
             let loopState = TimelinePlayerSync.synchronizedState(
                 from: videoState,
