@@ -1,8 +1,8 @@
 # Validation
 
-This repo is a SwiftUI/Xcode iOS app wrapped inside the `iPadSubtitleEditor/`
-subdirectory. The safe validation path is therefore Xcode build/test/snapshot
-work, not Python or PyQt validation.
+This repo is a SwiftUI/Xcode iOS app wrapped inside the `ios/` workspace. The
+safe validation path is therefore Xcode build/test/snapshot work, not Python or
+PyQt validation.
 
 All commands below are written from the repo root.
 
@@ -11,13 +11,13 @@ All commands below are written from the repo root.
 Use these when Swift or Objective-C source changed:
 
 ```bash
-cd iPadSubtitleEditor && Scripts/build_simulator.sh
+cd ios && Scripts/build_simulator.sh
 ```
 
 Safe direct alternative:
 
 ```bash
-cd iPadSubtitleEditor && xcodebuild build -project iPadSubtitleEditor.xcodeproj -scheme iPadSubtitleEditor -destination 'platform=iOS Simulator,name=iPad Air 11-inch (M4)'
+cd ios && xcodebuild build -project taption.xcodeproj -scheme Taption -destination 'platform=iOS Simulator,name=iPad Air 11-inch (M4)'
 ```
 
 ## Import validation
@@ -40,20 +40,20 @@ If the change touched only docs, this step can be skipped.
 Primary safe test paths:
 
 ```bash
-cd iPadSubtitleEditor && xcodebuild test -project iPadSubtitleEditor.xcodeproj -scheme iPadSubtitleEditor -destination 'platform=iOS Simulator,name=iPad Air 11-inch (M4)' -only-testing:iPadSubtitleEditorTests
+cd ios && xcodebuild test -project taption.xcodeproj -scheme Taption -destination 'platform=iOS Simulator,name=iPad Air 11-inch (M4)' -only-testing:TaptionTests
 ```
 
 UI smoke path:
 
 ```bash
-cd iPadSubtitleEditor && Scripts/run_ui_tests.sh
+cd ios && Scripts/run_ui_tests.sh
 ```
 
 Checkpoint path that chains fixtures, version check, unit tests, build, UI
 tests, snapshot, and morning report:
 
 ```bash
-cd iPadSubtitleEditor && Scripts/run_progress_checkpoint.sh
+cd ios && Scripts/run_progress_checkpoint.sh
 ```
 
 Use the smallest proving test when working on a narrow slice. Use the checkpoint
@@ -79,21 +79,21 @@ running unrelated validation commands.
 Before file-open, player, pairing, or snapshot work:
 
 ```bash
-cd iPadSubtitleEditor && Scripts/check_local_fixtures.sh
+cd ios && Scripts/check_local_fixtures.sh
 ```
 
-Fixture source files are configured through `iPadSubtitleEditor/Config/` and
-reported in `iPadSubtitleEditor/Reports/LocalFixtures/latest.md`.
+Fixture source files are configured through `ios/Config/` and reported in
+`ios/Reports/LocalFixtures/latest.md`.
 
 ## Snapshot validation
 
 When UI changed or when a visual proof is required:
 
 ```bash
-cd iPadSubtitleEditor && Scripts/capture_simulator_snapshot.sh
+cd ios && Scripts/capture_simulator_snapshot.sh
 ```
 
-Snapshots land under `iPadSubtitleEditor/Reports/Snapshots/`. If a session
+Snapshots land under `ios/Reports/Snapshots/`. If a session
 creates one, it should be shown inline in the final report, not only linked.
 
 ## Version validation
@@ -101,7 +101,7 @@ creates one, it should be shown inline in the final report, not only linked.
 When release/version files or app metadata changed:
 
 ```bash
-cd iPadSubtitleEditor && Scripts/validate_version.sh
+cd ios && Scripts/validate_version.sh
 ```
 
 This checks `Core/AppVersion.swift` against Xcode `MARKETING_VERSION`.
@@ -113,7 +113,7 @@ and that the app workspace still points to them:
 
 ```bash
 find docs -maxdepth 2 -type f | sort
-rg -n "../docs/|repo root .*docs/|docs/" iPadSubtitleEditor/AGENTS.md iPadSubtitleEditor/ACTION_ITEMS.md
+rg -n "../docs/|repo root .*docs/|docs/" ios/AGENTS.md ios/ACTION_ITEMS.md
 ```
 
 Also inspect the docs directly:
@@ -163,7 +163,7 @@ not as ad hoc root markdown files.
 Before ending a meaningful session, verify:
 
 - `docs/HANDOFF.md` reflects the current handoff workflow and latest baseline
-- `iPadSubtitleEditor/Reports/Morning/latest.md` is updated when the work was
+- `ios/Reports/Morning/latest.md` is updated when the work was
   more than trivial
 - any behavior change also updated the product docs that own it
 
@@ -171,7 +171,7 @@ Useful inspection commands:
 
 ```bash
 sed -n '1,260p' docs/HANDOFF.md
-sed -n '1,220p' iPadSubtitleEditor/Reports/Morning/latest.md
+sed -n '1,220p' ios/Reports/Morning/latest.md
 ```
 
 ## Minimum validation before claiming completion

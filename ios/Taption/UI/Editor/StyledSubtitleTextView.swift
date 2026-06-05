@@ -1,0 +1,381 @@
+import SwiftUI
+import UIKit
+import UniformTypeIdentifiers
+
+struct StyledSubtitleTextView: View {
+    let text: String
+    let settings: SubtitleStyleSettings
+    var compact = false
+    var speaker: String? = nil
+    var speakerLineAssignments: [String?]? = nil
+    var isPremiumActive: Bool = false
+    var backgroundFitReferenceWidth: CGFloat? = nil
+    var presentationContainerWidth: CGFloat? = nil
+    var presentationContainerHeight: CGFloat? = nil
+
+    @State private var measuredLineWidths: [Int: CGFloat] = [:]
+
+    private var usesFitBackgroundWidth: Bool {
+        settings.normalized.isBackgroundEnabled && settings.normalized.backgroundWidthMode == .fit
+    }
+
+    private var effectiveAlignment: SubtitleStyleAlignment {
+        usesFitBackgroundWidth ? .center : settings.normalized.alignment
+    }
+
+    private func speakerColor(for speakerID: String?) -> Color {
+        let hex = settings.normalized.speakerColorHex(forSpeakerID: speakerID)
+            ?? SpeakerPresentation.slot(for: speakerID).colorHex
+        return SpeakerPalette.color(hex: hex)
+    }
+
+    var body: some View {
+        let normalized = settings.normalized
+        let resolvedText = text.isEmpty ? "Subtitle preview" : text
+        let decoratedLines = SpeakerDecoratedTextLayout.lines(
+            text: resolvedText,
+            speakerLineAssignments: speakerLineAssignments,
+            fallbackSpeaker: speaker,
+            settings: normalized,
+            isPremiumActive: isPremiumActive
+        )
+        let horizontalPadding = normalized.isBackgroundEnabled ? backgroundHorizontalPadding(for: normalized) : 0
+        let verticalPadding = normalized.isBackgroundEnabled ? backgroundVerticalPadding(for: normalized) : 0
+        let fitBackgroundWidth = fitBackgroundWidth(for: normalized)
+        let lineFrameWidth = longestLineFrameWidth(for: decoratedLines, settings: normalized)
+        subtitleContent(
+            settings: normalized,
+            decoratedLines: decoratedLines,
+            lineFrameWidth: lineFrameWidth
+        )
+        .multilineTextAlignment(textAlignment(for: effectiveAlignment))
+        .padding(.horizontal, fitBackgroundWidth == nil ? horizontalPadding : 0)
+        .padding(.vertical, verticalPadding)
+        .background {
+            if normalized.isBackgroundEnabled {
+                RoundedRectangle(cornerRadius: backgroundCornerRadius(for: normalized), style: .continuous)
+                    .fill(
+                        SpeakerPalette.color(hex: normalized.backgroundColorHex)
+                            .opacity(Double(normalized.backgroundOpacityPercent) / 100.0)
+                    )
+                    .frame(width: fitBackgroundWidth)
+            }
+        }
+        .frame(
+            maxWidth: .infinity,
+            alignment: fitBackgroundWidth == nil ? frameAlignment(for: effectiveAlignment) : .center
+        )
+        .offset(y: -resolvedVerticalOffset(for: normalized))
+        .accessibilityIdentifier("preview.subtitle_style")
+    }
+
+    @ViewBuilder
+    private func subtitleContent(
+        settings: SubtitleStyleSettings,
+        decoratedLines: [SpeakerDecoratedTextLine],
+        lineFrameWidth: CGFloat?
+    ) -> some View {
+        VStack(
+            alignment: frameHorizontalAlignment(for: effectiveAlignment),
+            spacing: resolvedLineSpacing(for: settings)
+        ) {
+            ForEach(decoratedLines, id: \.index) { line in
+                subtitleLine(
+                    line,
+                    settings: settings
+                )
+                .background(
+                    GeometryReader { proxy in
+                        Color.clear.preference(
+                            key: SubtitleLineWidthPreferenceKey.self,
+                            value: [line.index: proxy.size.width]
+                        )
+                    }
+                )
+                .frame(width: lineFrameWidth, alignment: frameAlignment(for: effectiveAlignment))
+            }
+        }
+        .onPreferenceChange(SubtitleLineWidthPreferenceKey.self) { nextWidths in
+            measuredLineWidths = nextWidths
+        }
+    }
+
+    private func subtitleFont(for settings: SubtitleStyleSettings) -> Font {
+        let size = overlayFontSize(for: settings)
+        let weight: Font.Weight = settings.isBold ? .bold : .regular
+        if settings.fontFamily == "System" {
+            return .system(size: size, weight: weight)
+        }
+        return .custom(settings.fontFamily, size: size).weight(weight)
+    }
+
+    private func overlayFontSize(for settings: SubtitleStyleSettings) -> CGFloat {
+        if let presentationContainerWidth, presentationContainerWidth > 0 {
+            return SubtitleOverlayPresentationMetrics.fontSize(
+                baseFontSize: settings.fontSize,
+                containerWidth: presentationContainerWidth,
+                containerHeight: presentationContainerHeight
+            )
+        }
+        let scale = compact ? 0.28 : 0.34
+        return max(compact ? 12 : 14, min(compact ? 26 : 34, CGFloat(settings.fontSize) * scale))
+    }
+
+    private func avatarSize(for settings: SubtitleStyleSettings) -> CGFloat {
+        max(compact ? 14 : 18, overlayFontSize(for: settings) * (compact ? 0.92 : 1.04))
+    }
+
+    private func backgroundHorizontalPadding(for settings: SubtitleStyleSettings) -> CGFloat {
+        if let presentationContainerWidth, presentationContainerWidth > 0 {
+            return max(
+                8,
+                SubtitleOverlayPresentationMetrics.backgroundMargin(
+                    baseMargin: settings.backgroundMargin,
+                    containerWidth: presentationContainerWidth,
+                    containerHeight: presentationContainerHeight
+                ) * 0.7
+            ) + manualBackgroundAdditionalInset(for: settings)
+        }
+        return max(8, min(28, CGFloat(settings.backgroundMargin) * 0.7))
+            + manualBackgroundAdditionalInset(for: settings)
+    }
+
+    private func backgroundVerticalPadding(for settings: SubtitleStyleSettings) -> CGFloat {
+        if let presentationContainerWidth, presentationContainerWidth > 0 {
+            return max(
+                5,
+                SubtitleOverlayPresentationMetrics.backgroundMargin(
+                    baseMargin: settings.backgroundMargin,
+                    containerWidth: presentationContainerWidth,
+                    containerHeight: presentationContainerHeight
+                ) * 0.5
+            )
+        }
+        return max(5, min(18, CGFloat(settings.backgroundMargin) * 0.36))
+    }
+
+    private func backgroundCornerRadius(for settings: SubtitleStyleSettings) -> CGFloat {
+        if let presentationContainerWidth, presentationContainerWidth > 0 {
+            return max(
+                0,
+                SubtitleOverlayPresentationMetrics.backgroundCornerRadius(
+                    baseCornerRadius: settings.backgroundCornerRadius,
+                    containerWidth: presentationContainerWidth,
+                    containerHeight: presentationContainerHeight
+                )
+            )
+        }
+        return max(0, min(compact ? 20 : 30, CGFloat(settings.backgroundCornerRadius) * (compact ? 0.22 : 0.32)))
+    }
+
+    private func manualBackgroundAdditionalInset(for settings: SubtitleStyleSettings) -> CGFloat {
+        guard
+            settings.isBackgroundEnabled,
+            settings.backgroundWidthMode == .manual,
+            settings.backgroundWidth > 0
+        else {
+            return 0
+        }
+        if let presentationContainerWidth, presentationContainerWidth > 0 {
+            let totalAdditionalWidth = SubtitleOverlayPresentationMetrics.manualBackgroundExtraWidth(
+                baseWidth: settings.backgroundWidth,
+                containerWidth: presentationContainerWidth,
+                containerHeight: presentationContainerHeight
+            )
+            return max(0, totalAdditionalWidth / 2)
+        }
+        let totalAdditionalWidthScale: CGFloat = compact ? 0.62 : 0.78
+        let totalAdditionalWidth = min(
+            compact ? 220 : 360,
+            CGFloat(settings.backgroundWidth) * totalAdditionalWidthScale
+        )
+        return max(0, totalAdditionalWidth / 2)
+    }
+
+    private func resolvedLineSpacing(for settings: SubtitleStyleSettings) -> CGFloat {
+        if let presentationContainerWidth, presentationContainerWidth > 0 {
+            return SubtitleOverlayPresentationMetrics.lineSpacing(
+                baseLineSpacing: settings.lineSpacing,
+                containerWidth: presentationContainerWidth,
+                containerHeight: presentationContainerHeight
+            )
+        }
+        return CGFloat(settings.lineSpacing) * (compact ? 0.08 : 0.14)
+    }
+
+    private func resolvedVerticalOffset(for settings: SubtitleStyleSettings) -> CGFloat {
+        if let presentationContainerWidth, presentationContainerWidth > 0 {
+            return SubtitleOverlayPresentationMetrics.verticalOffset(
+                baseOffset: settings.verticalOffset,
+                containerWidth: presentationContainerWidth,
+                containerHeight: presentationContainerHeight ?? presentationContainerWidth
+            )
+        }
+        return CGFloat(settings.verticalOffset) * (compact ? 0.08 : 0.12) * 5.0
+    }
+
+    private func fitBackgroundWidth(for settings: SubtitleStyleSettings) -> CGFloat? {
+        guard
+            settings.isBackgroundEnabled,
+            settings.backgroundWidthMode == .fit,
+            let backgroundFitReferenceWidth,
+            backgroundFitReferenceWidth > 0,
+            let fitFraction = settings.backgroundFitFraction
+        else {
+            return nil
+        }
+        return max(24, backgroundFitReferenceWidth * fitFraction)
+    }
+
+    private func longestLineFrameWidth(
+        for lines: [SpeakerDecoratedTextLine],
+        settings: SubtitleStyleSettings
+    ) -> CGFloat? {
+        guard SubtitleLongestLineAlignmentPolicy.usesLongestLineFrame(
+            lineCount: lines.count,
+            iconAlignmentMode: settings.iconAlignmentMode
+        ) else {
+            return nil
+        }
+
+        let measuredWidth = lines.compactMap { measuredLineWidths[$0.index] }.max() ?? 0
+        let estimatedWidth = lines
+            .map { estimatedLineWidth(for: $0, settings: settings) }
+            .max() ?? 0
+        let contentWidth = max(24, measuredWidth, estimatedWidth)
+        let maximumWidth = maxLineFrameWidth()
+        return min(maximumWidth, contentWidth)
+    }
+
+    private func estimatedLineWidth(
+        for line: SpeakerDecoratedTextLine,
+        settings: SubtitleStyleSettings
+    ) -> CGFloat {
+        let fontSize = overlayFontSize(for: settings)
+        let textCharacterCount = max(1, line.text.count + (line.prefixText?.count ?? 0))
+        let textWidth = CGFloat(textCharacterCount) * fontSize * 0.56
+        let avatarWidth = line.avatarToken == nil ? 0 : avatarSize(for: settings) + (compact ? 6 : 8)
+        let prefixGap = line.prefixText == nil ? 0 : fontSize * 0.34
+        return ceil(textWidth + avatarWidth + prefixGap)
+    }
+
+    private func maxLineFrameWidth() -> CGFloat {
+        if let presentationContainerWidth, presentationContainerWidth > 0 {
+            return max(24, presentationContainerWidth)
+        }
+        return compact ? 320 : 520
+    }
+
+    @ViewBuilder
+    private func subtitleLine(
+        _ line: SpeakerDecoratedTextLine,
+        settings: SubtitleStyleSettings
+    ) -> some View {
+        HStack(spacing: compact ? 6 : 8) {
+            if let avatarToken = line.avatarToken {
+                SpeakerAvatarBadgeView(
+                    token: avatarToken,
+                    accentColor: speakerColor(for: line.speakerID),
+                    size: avatarSize(for: settings),
+                    cropMode: line.avatarCropMode ?? .circle,
+                    showsBorder: line.avatarShowsBorder ?? true
+                )
+            }
+
+            if let prefixText = line.prefixText, !prefixText.isEmpty {
+                Text(prefixText + " ")
+                    .font(subtitleFont(for: settings))
+                    .foregroundStyle(speakerColor(for: line.speakerID))
+                    .fixedSize(horizontal: true, vertical: false)
+            }
+
+            Text(line.text.isEmpty ? " " : line.text)
+                .font(subtitleFont(for: settings))
+                .foregroundStyle(SpeakerPalette.color(hex: settings.textColorHex))
+                .fixedSize(horizontal: true, vertical: false)
+                .subtitleTextOutline(
+                    color: SpeakerPalette.color(hex: settings.borderColorHex),
+                    width: settings.borderWidth
+                )
+                .subtitleTextShadow(settings: settings)
+        }
+    }
+
+    private func textAlignment(for alignment: SubtitleStyleAlignment) -> TextAlignment {
+        switch alignment {
+        case .center:
+            return .center
+        case .left:
+            return .leading
+        case .right:
+            return .trailing
+        }
+    }
+
+    private func frameAlignment(for alignment: SubtitleStyleAlignment) -> Alignment {
+        switch alignment {
+        case .center:
+            return .center
+        case .left:
+            return .leading
+        case .right:
+            return .trailing
+        }
+    }
+
+    private func frameHorizontalAlignment(for alignment: SubtitleStyleAlignment) -> HorizontalAlignment {
+        switch alignment {
+        case .center:
+            return .center
+        case .left:
+            return .leading
+        case .right:
+            return .trailing
+        }
+    }
+}
+
+struct SubtitleLineWidthPreferenceKey: PreferenceKey {
+    static let defaultValue: [Int: CGFloat] = [:]
+
+    static func reduce(value: inout [Int: CGFloat], nextValue: () -> [Int: CGFloat]) {
+        value.merge(nextValue(), uniquingKeysWith: { _, next in next })
+    }
+}
+
+extension View {
+    func subtitleTextOutline(color: Color, width: Int) -> some View {
+        modifier(SubtitleTextOutlineModifier(color: color, width: width))
+    }
+
+    func subtitleTextShadow(settings: SubtitleStyleSettings) -> some View {
+        modifier(SubtitleTextShadowModifier(settings: settings))
+    }
+}
+
+struct SubtitleTextOutlineModifier: ViewModifier {
+    let color: Color
+    let width: Int
+
+    func body(content: Content) -> some View {
+        let offset = CGFloat(max(0, min(4, width))) * 0.45
+        content
+            .shadow(color: width > 0 ? color.opacity(0.72) : .clear, radius: 0, x: offset, y: 0)
+            .shadow(color: width > 0 ? color.opacity(0.72) : .clear, radius: 0, x: -offset, y: 0)
+            .shadow(color: width > 0 ? color.opacity(0.72) : .clear, radius: 0, x: 0, y: offset)
+            .shadow(color: width > 0 ? color.opacity(0.72) : .clear, radius: 0, x: 0, y: -offset)
+    }
+}
+
+struct SubtitleTextShadowModifier: ViewModifier {
+    let settings: SubtitleStyleSettings
+
+    func body(content: Content) -> some View {
+        content.shadow(
+            color: settings.isShadowEnabled ? SpeakerPalette.color(hex: settings.shadowColorHex).opacity(0.78) : .clear,
+            radius: 0,
+            x: CGFloat(settings.shadowOffsetX) * 0.28,
+            y: CGFloat(settings.shadowOffsetY) * 0.28
+        )
+    }
+}

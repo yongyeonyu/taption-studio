@@ -194,8 +194,8 @@ struct AppUIStringsTests {
 
     @Test func homeMenuTitlesStaySimpleAndEnglish() {
         #expect(AppUIStrings.homeMenuTitles == [
-            "Open File",
-            "Open Video",
+            "File",
+            "Video",
             "Open Project",
             "Help",
             "Exit"
@@ -207,7 +207,7 @@ struct AppUIStringsTests {
     }
 
     @Test func pairedFileStringsStayEnglishAndActionable() {
-        #expect(AppUIStrings.openFilesMenuTitle == "Open File")
+        #expect(AppUIStrings.openFilesMenuTitle == "File")
         #expect(AppUIStrings.pairedFilesMessage(2) == "2 matching filename pairs opened together.")
         #expect(AppUIStrings.fileOpenFailed("permission denied").contains("permission denied"))
     }
@@ -295,7 +295,7 @@ struct AppUIStringsTests {
         #expect(AppUIStrings.settingsDiamondHandlePositionAboveTitle == "Above")
         #expect(AppUIStrings.settingsDiamondHandlePositionBelowTitle == "Below")
         #expect(AppUIStrings.settingsDiamondHandlePositionBothTitle == "Both")
-        #expect(AppUIStrings.settingsVoiceInputLanguageTitle == "Speech Recognition Language")
+        #expect(AppUIStrings.settingsVoiceInputLanguageTitle == "Language")
         #expect(AppUIStrings.settingsVoiceInputLanguageDevicePrefix == "Device Language")
         #expect(AppUIStrings.settingsSubtitleSaveFormatTitle == "Subtitle Save Format")
         #expect(AppUIStrings.settingsSubtitleSaveFormatPlainTitle == "Plain")

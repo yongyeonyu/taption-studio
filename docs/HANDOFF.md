@@ -71,6 +71,21 @@ Before finishing a meaningful session:
 
 ## Latest repository note
 
+2026-06-06:
+
+- current live truth is now:
+  - branch: `main`
+  - project: `ios/taption.xcodeproj`
+  - scheme: `Taption`
+  - bundle id: `com.taption.app`
+  - app version: `00.00.06 (14)`
+  - first public release scope: `iPad landscape only`
+- the latest release batch also includes:
+  - `VoiceInputSessionActions` extraction from `ContentView -> EditorCanvasView`
+  - `TimelineSubtitleEditActions` extraction from `ContentView -> EditorCanvasView`
+  - `EditorSettingsPopupView` dismiss-save path fix so closing the popup no longer writes user defaults implicitly
+  - current release-note / TestFlight / premium-gate scripts synced to build `14`
+
 2026-06-05:
 
 - current live truth remains:
@@ -78,7 +93,7 @@ Before finishing a meaningful session:
   - project: `ios/taption.xcodeproj`
   - scheme: `Taption`
   - bundle id: `com.taption.app`
-  - app version: `00.00.06 (13)`
+  - app version: `00.00.06 (14)`
   - first public release scope: `iPad landscape only`
 - first-release waveform speech-region path is now live through:
   - `ios/Taption/Core/Media/AudioSpeechRegionExtractor.swift`
@@ -169,7 +184,7 @@ Before finishing a meaningful session:
 - the current release-prep baseline includes expanded `Video Info`,
   keyboard-free `Go to Frame`, save-summary plus numbered `Save As`, the Voice
   placeholder/live speech flow, and the live `WebRTC VAD (BSD)` capture path
-- the latest batch rechecked the top unchecked Phase 10 export blocker from a fresh archive: `ALLOW_PROVISIONING_UPDATES=1 Scripts/archive_testflight.sh` now succeeds for current version `00.00.01`, but `ALLOW_PROVISIONING_UPDATES=1 Scripts/export_testflight_ipa.sh` still fails with `No Accounts` and `No profiles for 'com.soseolgayumossi.iPadSubtitleEditor' were found`
+- this older `00.00.01` export blocker note is historical only and should not override the current `com.taption.app` / `00.00.06` release truth above
 - a newer ad hoc subtitle-editor hotfix added `Del` to silence helper rows and routed it through a ripple-close delete path that removes the selected silence span and shifts later subtitle timing earlier by the same duration
 - the newest ad hoc merge-policy hotfix keeps blank manual `Add Row` subtitles on the normal drag/resize/merge-growth path, but collapses any merge proposal popup involving them to `Merge` only; overwrite/delete commit paths are intentionally blocked for that specific proposal type
 - the newest subtitle-style hotfix fixes the popup footprint to the largest tab layout and removes the visible `Cancel` button, so dismissal now depends only on tapping outside the popup

@@ -36,37 +36,8 @@ struct EditorCanvasView: View {
     let onSplitSilenceSegment: (SubtitleSegment) -> Void
     let onSplitSubtitleSegment: (UUID, Int, String, String) -> Void
     let onAddSubtitleFromSilenceSegment: (SubtitleSegment) -> Void
-    let onCreateTemporaryVoiceInputSegment: (Int, Int) -> Bool
-    let onPresentVoiceInputSpeechSession: (UUID) -> Void
-    let onPresentVoiceInputLiveVADSession: () -> Void
-    let onStartVoiceInputSpeechSession: () -> Void
-    let onStopVoiceInputSpeechSession: () -> Void
-    let onConfirmVoiceInputSpeechSession: () -> Void
-    let onCancelVoiceInputSpeechSession: () -> Void
-    let onStartVoiceInputLiveVADSession: () -> Void
-    let onStopVoiceInputLiveVADSession: () -> Void
-    let onCancelVoiceInputLiveVADSession: () -> Void
-    let onStartVoiceScriptAuthoring: () -> Void
-    let onStopVoiceScriptAuthoring: () -> Void
-    let onSelectPreviousVoiceScriptSegment: () -> Void
-    let onSelectNextVoiceScriptSegment: () -> Void
-    let onRestartVoiceScriptRecording: () -> Void
-    let onToggleVoiceScriptRecording: () -> Void
-    let onBeginSubtitleBoundaryDrag: (UUID, SubtitleBoundaryEdge, SubtitleBoundaryDragBehavior) -> Void
-    let onFinishSubtitleBoundaryDrag: (UUID, SubtitleBoundaryEdge, SubtitleBoundaryDragBehavior, Int) -> Void
-    let onCancelSubtitleBoundaryDrag: () -> Void
-    let onMergeSubtitleSegments: (SubtitleSegmentMergeProposal) -> Void
-    let onOverwriteSubtitleMergeProposal: (SubtitleSegmentMergeProposal) -> Void
-    let onDeleteSubtitleMergeProposal: (SubtitleSegmentMergeProposal) -> Void
-    let onMergeSubtitleSelection: (SubtitleSegmentSelectionActionState) -> Void
-    let onOverwriteSubtitleSelection: (SubtitleSegmentSelectionActionState) -> Void
-    let onRequestSubtitleSelectionActionFromDrag: (SubtitleSegmentSelectionActionState) -> Void
-    let onBeginSubtitleSelectionMove: (SubtitleSegmentSelectionActionState) -> Void
-    let onUpdateSubtitleSelectionMove: (SubtitleSegmentSelectionActionState, Int) -> Void
-    let onFinishSubtitleSelectionMove: (SubtitleSegmentSelectionActionState, Int) -> Void
-    let onDeleteSubtitleSelection: (SubtitleSegmentSelectionActionState) -> Void
-    let onBeginSubtitleSegmentMove: (UUID) -> Void
-    let onFinishSubtitleSegmentMove: (UUID, Int) -> Void
+    let voiceInputSessionActions: VoiceInputSessionActions
+    let timelineSubtitleEditActions: TimelineSubtitleEditActions
     let canUndoSubtitleEdit: Bool
     let onUndoSubtitleEdit: () -> Void
     let canRedoSubtitleEdit: Bool
@@ -147,50 +118,49 @@ struct EditorCanvasView: View {
     let onOpenAdPrivacyOptions: () -> Void
     let onHelp: () -> Void
     let onExit: () -> Void
-    @State private var keyboardHeight: CGFloat = 0
-    @State private var isSubtitleEditorTextFocused = false
-    @State private var isTimelineSubtitleTextFocused = false
-    @State private var editingTimelineSubtitleID: UUID?
-    @State private var editingSubtitleEditorID: UUID?
-    @State private var timelineSelectionFocusToken: String?
-    @State private var timelineNavigationFocusFrame: Int?
-    @State private var subtitleEditorScrollFollowSource: SubtitleEditorScrollFollowSource = .none
-    @State private var timelineZoomState = TimelineZoomState()
-    @State private var timelineViewportState = TimelineViewportState()
-    @State private var pendingSubtitleSplitDraft: SubtitleSplitDraftState?
-    @State private var pendingSilencePlayheadAddDraft: SilencePlayheadAddDraftState?
-    @State private var pendingSubtitleMergeProposal: SubtitleSegmentMergeProposal?
-    @State private var pendingSubtitleSelectionAction: SubtitleSegmentSelectionActionState?
-    @State private var activeSubtitleSelectionMove: SubtitleSegmentSelectionActionState?
-    @State private var pendingVideoFrameJumpDraft: VideoFrameJumpDraftState?
-    @State private var pendingSubtitleTimeEditDraft: SubtitleTimeEditDraftState?
-    @State private var isSubtitleStylePopupPresented = false
-    @State private var isEditorSettingsPopupPresented = false
-    @State private var premiumFeaturePrompt: PremiumFeature?
-    @State private var isVoiceInputPanelPresented = false
-    @State private var voiceInputBoundaryStartFrame: Int?
-    @State private var isVideoInfoPopupPresented = false
-    @State private var isPlayheadMovementVisualActive = false
-    @State private var isPlayheadSliceDragActive = false
-    @State private var trackpadSliceVisualOffsetY: CGFloat = 0
-    @State private var activeEditorLayoutPreference: EditorWidgetLayoutPreference?
-    @State private var liveSubtitleStyleSettings: SubtitleStyleSettings?
-    @State private var didRequestForcedSubtitleSplitPopup = false
-    @State private var didRequestForcedSilencePlayheadAddPopup = false
-    @State private var didRequestForcedSubtitleMergePopup = false
-    @State private var didRequestForcedSegmentLongPressMergePopup = false
-    @State private var didRequestForcedSegmentSelectionPopup = false
-    @State private var didRequestForcedSubtitleStylePopup = false
-    @State private var didRequestForcedEditorSettingsPopup = false
-    @State private var didRequestForcedVoiceInputPanel = false
-    @State private var didRequestForcedVoiceInputSpeechPanel = false
-    @State private var didRequestForcedVoiceInputLiveVADPanel = false
-    @State private var didRequestForcedVideoFrameJumpPopup = false
-    @State private var didRequestForcedVideoInfoPopup = false
-    @State private var floatingKeyboardNavigationCenter: CGPoint?
-    @StateObject private var textInputNavigationController = EditorTextInputNavigationController()
+    @State var keyboardHeight: CGFloat = 0
+    @State var isSubtitleEditorTextFocused = false
+    @State var isTimelineSubtitleTextFocused = false
+    @State var editingTimelineSubtitleID: UUID?
+    @State var editingSubtitleEditorID: UUID?
+    @State var timelineSelectionFocusToken: String?
+    @State var timelineNavigationFocusFrame: Int?
+    @State var subtitleEditorScrollFollowSource: SubtitleEditorScrollFollowSource = .none
+    @State var timelineZoomState = TimelineZoomState()
+    @State var timelineViewportState = TimelineViewportState()
+    @State var pendingSubtitleSplitDraft: SubtitleSplitDraftState?
+    @State var pendingSilencePlayheadAddDraft: SilencePlayheadAddDraftState?
+    @State var pendingSubtitleMergeProposal: SubtitleSegmentMergeProposal?
+    @State var pendingSubtitleSelectionAction: SubtitleSegmentSelectionActionState?
+    @State var activeSubtitleSelectionMove: SubtitleSegmentSelectionActionState?
+    @State var pendingVideoFrameJumpDraft: VideoFrameJumpDraftState?
+    @State var pendingSubtitleTimeEditDraft: SubtitleTimeEditDraftState?
+    @State var isSubtitleStylePopupPresented = false
+    @State var isEditorSettingsPopupPresented = false
+    @State var premiumFeaturePrompt: PremiumFeature?
+    @State var isVoiceInputPanelPresented = false
+    @State var voiceInputBoundaryStartFrame: Int?
+    @State var isVideoInfoPopupPresented = false
+    @State var isPlayheadMovementVisualActive = false
+    @State var isPlayheadSliceDragActive = false
+    @State var trackpadSliceVisualOffsetY: CGFloat = 0
+    @State var activeEditorLayoutPreference: EditorWidgetLayoutPreference?
+    @State var liveSubtitleStyleSettings: SubtitleStyleSettings?
+    @State var didRequestForcedSubtitleSplitPopup = false
+    @State var didRequestForcedSilencePlayheadAddPopup = false
+    @State var didRequestForcedSubtitleMergePopup = false
+    @State var didRequestForcedSegmentLongPressMergePopup = false
+    @State var didRequestForcedSegmentSelectionPopup = false
+    @State var didRequestForcedSubtitleStylePopup = false
+    @State var didRequestForcedEditorSettingsPopup = false
+    @State var didRequestForcedVoiceInputPanel = false
+    @State var didRequestForcedVoiceInputSpeechPanel = false
+    @State var didRequestForcedVoiceInputLiveVADPanel = false
+    @State var didRequestForcedVideoFrameJumpPopup = false
+    @State var didRequestForcedVideoInfoPopup = false
+    @State var floatingKeyboardNavigationCenter: CGPoint?
+    @StateObject var textInputNavigationController = EditorTextInputNavigationController()
     @Environment(\.appUILocalization) private var appUILocalization
-
 
     private var effectiveSubtitleStyleSettings: SubtitleStyleSettings {
         (liveSubtitleStyleSettings ?? subtitleStyleSettings).normalized
@@ -200,7 +170,7 @@ struct EditorCanvasView: View {
         premiumFeaturePrompt ?? externalPremiumFeaturePrompt
     }
 
-    private var activeKeyboardNavigationMode: KeyboardNavigationOverlayMode? {
+    var activeKeyboardNavigationMode: KeyboardNavigationOverlayMode? {
         guard keyboardHeight > 80 else {
             return currentKeyboardFocusContext == .subtitleEditor ? .subtitleEditor
                 : currentKeyboardFocusContext == .timeline ? .timeline : nil
@@ -215,7 +185,7 @@ struct EditorCanvasView: View {
         }
     }
 
-    private var effectiveKeyboardNavigationHeight: CGFloat {
+    var effectiveKeyboardNavigationHeight: CGFloat {
         if keyboardHeight > 80 {
             return keyboardHeight
         }
@@ -228,7 +198,7 @@ struct EditorCanvasView: View {
         KeyboardConfig.shared.forcePlayheadMovementLock || isPlayheadMovementVisualActive ? .moving : .normal
     }
 
-    private var voiceInputBoundaryDraft: VoiceInputBoundaryDraftState {
+    var voiceInputBoundaryDraft: VoiceInputBoundaryDraftState {
         VoiceInputBoundaryDraftState(
             currentFrame: videoState.currentFrame,
             totalFrames: videoState.totalFrames,
@@ -257,7 +227,131 @@ struct EditorCanvasView: View {
         )
     }
 
-    private var voiceInputPresentationState: VoiceInputPresentationState {
+    var onCreateTemporaryVoiceInputSegment: (Int, Int) -> Bool {
+        voiceInputSessionActions.onCreateTemporaryVoiceInputSegment
+    }
+
+    var onPresentVoiceInputSpeechSession: (UUID) -> Void {
+        voiceInputSessionActions.onPresentVoiceInputSpeechSession
+    }
+
+    var onPresentVoiceInputLiveVADSession: () -> Void {
+        voiceInputSessionActions.onPresentVoiceInputLiveVADSession
+    }
+
+    private var onStartVoiceInputSpeechSession: () -> Void {
+        voiceInputSessionActions.onStartVoiceInputSpeechSession
+    }
+
+    private var onStopVoiceInputSpeechSession: () -> Void {
+        voiceInputSessionActions.onStopVoiceInputSpeechSession
+    }
+
+    private var onConfirmVoiceInputSpeechSession: () -> Void {
+        voiceInputSessionActions.onConfirmVoiceInputSpeechSession
+    }
+
+    var onCancelVoiceInputSpeechSession: () -> Void {
+        voiceInputSessionActions.onCancelVoiceInputSpeechSession
+    }
+
+    private var onStartVoiceInputLiveVADSession: () -> Void {
+        voiceInputSessionActions.onStartVoiceInputLiveVADSession
+    }
+
+    private var onStopVoiceInputLiveVADSession: () -> Void {
+        voiceInputSessionActions.onStopVoiceInputLiveVADSession
+    }
+
+    var onCancelVoiceInputLiveVADSession: () -> Void {
+        voiceInputSessionActions.onCancelVoiceInputLiveVADSession
+    }
+
+    var onStartVoiceScriptAuthoring: () -> Void {
+        voiceInputSessionActions.onStartVoiceScriptAuthoring
+    }
+
+    var onStopVoiceScriptAuthoring: () -> Void {
+        voiceInputSessionActions.onStopVoiceScriptAuthoring
+    }
+
+    private var onSelectPreviousVoiceScriptSegment: () -> Void {
+        voiceInputSessionActions.onSelectPreviousVoiceScriptSegment
+    }
+
+    private var onSelectNextVoiceScriptSegment: () -> Void {
+        voiceInputSessionActions.onSelectNextVoiceScriptSegment
+    }
+
+    private var onRestartVoiceScriptRecording: () -> Void {
+        voiceInputSessionActions.onRestartVoiceScriptRecording
+    }
+
+    private var onToggleVoiceScriptRecording: () -> Void {
+        voiceInputSessionActions.onToggleVoiceScriptRecording
+    }
+
+    private var onBeginSubtitleBoundaryDrag: (UUID, SubtitleBoundaryEdge, SubtitleBoundaryDragBehavior) -> Void {
+        timelineSubtitleEditActions.onBeginSubtitleBoundaryDrag
+    }
+
+    private var onFinishSubtitleBoundaryDrag: (UUID, SubtitleBoundaryEdge, SubtitleBoundaryDragBehavior, Int) -> Void {
+        timelineSubtitleEditActions.onFinishSubtitleBoundaryDrag
+    }
+
+    var onCancelSubtitleBoundaryDrag: () -> Void {
+        timelineSubtitleEditActions.onCancelSubtitleBoundaryDrag
+    }
+
+    private var onMergeSubtitleSegments: (SubtitleSegmentMergeProposal) -> Void {
+        timelineSubtitleEditActions.onMergeSubtitleSegments
+    }
+
+    private var onOverwriteSubtitleMergeProposal: (SubtitleSegmentMergeProposal) -> Void {
+        timelineSubtitleEditActions.onOverwriteSubtitleMergeProposal
+    }
+
+    private var onDeleteSubtitleMergeProposal: (SubtitleSegmentMergeProposal) -> Void {
+        timelineSubtitleEditActions.onDeleteSubtitleMergeProposal
+    }
+
+    private var onMergeSubtitleSelection: (SubtitleSegmentSelectionActionState) -> Void {
+        timelineSubtitleEditActions.onMergeSubtitleSelection
+    }
+
+    private var onOverwriteSubtitleSelection: (SubtitleSegmentSelectionActionState) -> Void {
+        timelineSubtitleEditActions.onOverwriteSubtitleSelection
+    }
+
+    private var onRequestSubtitleSelectionActionFromDrag: (SubtitleSegmentSelectionActionState) -> Void {
+        timelineSubtitleEditActions.onRequestSubtitleSelectionActionFromDrag
+    }
+
+    private var onBeginSubtitleSelectionMove: (SubtitleSegmentSelectionActionState) -> Void {
+        timelineSubtitleEditActions.onBeginSubtitleSelectionMove
+    }
+
+    private var onUpdateSubtitleSelectionMove: (SubtitleSegmentSelectionActionState, Int) -> Void {
+        timelineSubtitleEditActions.onUpdateSubtitleSelectionMove
+    }
+
+    private var onFinishSubtitleSelectionMove: (SubtitleSegmentSelectionActionState, Int) -> Void {
+        timelineSubtitleEditActions.onFinishSubtitleSelectionMove
+    }
+
+    private var onDeleteSubtitleSelection: (SubtitleSegmentSelectionActionState) -> Void {
+        timelineSubtitleEditActions.onDeleteSubtitleSelection
+    }
+
+    private var onBeginSubtitleSegmentMove: (UUID) -> Void {
+        timelineSubtitleEditActions.onBeginSubtitleSegmentMove
+    }
+
+    private var onFinishSubtitleSegmentMove: (UUID, Int) -> Void {
+        timelineSubtitleEditActions.onFinishSubtitleSegmentMove
+    }
+
+    var voiceInputPresentationState: VoiceInputPresentationState {
         voiceInputMenuContext.presentationState
     }
 
@@ -265,7 +359,7 @@ struct EditorCanvasView: View {
         voiceInputPresentationState.selectedPendingPlaceholderID
     }
 
-    private var voiceInputRangeOverlapsExistingSubtitle: Bool {
+    var voiceInputRangeOverlapsExistingSubtitle: Bool {
         voiceInputMenuContext.overlapsExistingSubtitle
     }
 
@@ -273,7 +367,7 @@ struct EditorCanvasView: View {
         voiceInputMenuContext.menuState
     }
 
-    private var isVoiceInputPanelVisible: Bool {
+    var isVoiceInputPanelVisible: Bool {
         voiceInputSpeechSessionState != nil
     }
 
@@ -281,7 +375,7 @@ struct EditorCanvasView: View {
         voiceInputPresentationState.isBoundaryPanelVisible
     }
 
-    private var directVoiceInputTargetSegmentID: UUID? {
+    var directVoiceInputTargetSegmentID: UUID? {
         voiceInputPresentationState.directTargetSegmentID
     }
 
@@ -826,31 +920,7 @@ struct EditorCanvasView: View {
         return "overlap \(overlappingSubtitleIDs.count)"
     }
 
-    private func requestForcedPopupFixturesIfNeeded() {
-        requestForcedTimelineInlineEditIfNeeded()
-        requestForcedSubtitleEditorInlineEditIfNeeded()
-        requestForcedSubtitleSplitPopupIfNeeded()
-        requestForcedSilencePlayheadAddPopupIfNeeded()
-        requestForcedSubtitleMergePopupIfNeeded()
-        requestForcedSegmentLongPressMergePopupIfNeeded()
-        requestForcedSegmentSelectionPopupIfNeeded()
-        requestForcedSubtitleStylePopupIfNeeded()
-        requestForcedEditorSettingsPopupIfNeeded()
-        requestForcedVoiceInputPanelIfNeeded()
-        requestForcedVoiceInputSpeechPanelIfNeeded()
-        requestForcedVoiceInputLiveVADPanelIfNeeded()
-        requestForcedVideoFrameJumpPopupIfNeeded()
-        requestForcedVideoInfoPopupIfNeeded()
-    }
 
-    private func requestForcedVideoDependentPopupsIfNeeded() {
-        requestForcedSilencePlayheadAddPopupIfNeeded()
-        requestForcedVoiceInputPanelIfNeeded()
-        requestForcedVoiceInputSpeechPanelIfNeeded()
-        requestForcedVoiceInputLiveVADPanelIfNeeded()
-        requestForcedVideoFrameJumpPopupIfNeeded()
-        requestForcedVideoInfoPopupIfNeeded()
-    }
 
     @ViewBuilder
     private func editorWidgetOverlay(
@@ -926,95 +996,7 @@ struct EditorCanvasView: View {
         }
     }
 
-    @ViewBuilder
-    private func outsideEditorPanelDismissOverlay(subtitleSegmentsWidgetFrame: CGRect?) -> some View {
-        if let subtitleSegmentsWidgetFrame {
-            ZStack {
-                if pendingSilencePlayheadAddDraft != nil {
-                    outsideRectDismissOverlay(
-                        excludedRect: subtitleSegmentsWidgetFrame,
-                        action: cancelSilencePlayheadAddPopup
-                    )
-                }
-                if isVoiceInputPanelVisible {
-                    outsideRectDismissOverlay(
-                        excludedRect: subtitleSegmentsWidgetFrame,
-                        action: cancelVoiceInputPanels
-                    )
-                }
-            }
-        }
-    }
 
-    private func outsideRectDismissOverlay(
-        excludedRect: CGRect,
-        action: @escaping () -> Void
-    ) -> some View {
-        Color.black.opacity(0.001)
-            .contentShape(
-                EditorCanvasOutsideRectDismissShape(excludedRect: excludedRect),
-                eoFill: true
-            )
-            .onTapGesture(perform: action)
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .accessibilityHidden(true)
-    }
-
-    private func updateKeyboardHeight(from notification: Notification) {
-        guard let keyboardFrame = notification.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect else {
-            keyboardHeight = 0
-            return
-        }
-        let screenHeight = UIScreen.main.bounds.height
-        keyboardHeight = max(0, screenHeight - keyboardFrame.minY)
-    }
-
-    private func keyboardNavigationOverlay(containerSize: CGSize) -> some View {
-        Group {
-            if let activeKeyboardNavigationMode {
-                let centerBinding = Binding<CGPoint>(
-                    get: {
-                        KeyboardNavigationOverlayPolicy.resolvedCenter(
-                            preferred: floatingKeyboardNavigationCenter,
-                            in: containerSize,
-                            keyboardHeight: effectiveKeyboardNavigationHeight
-                        )
-                    },
-                    set: { newValue in
-                        floatingKeyboardNavigationCenter = KeyboardNavigationOverlayPolicy.clampedCenter(
-                            newValue,
-                            in: containerSize,
-                            keyboardHeight: effectiveKeyboardNavigationHeight
-                        )
-                    }
-                )
-
-                KeyboardNavigationWindowBridge(
-                    center: centerBinding,
-                    mode: activeKeyboardNavigationMode,
-                    clampCenter: { candidate in
-                        KeyboardNavigationOverlayPolicy.clampedCenter(
-                            candidate,
-                            in: containerSize,
-                            keyboardHeight: effectiveKeyboardNavigationHeight
-                        )
-                    },
-                    onDirectionalControlTouchBegan: beginKeyboardNavigationInteraction,
-                    onMoveUp: moveKeyboardNavigationUp,
-                    onMoveDown: moveKeyboardNavigationDown,
-                    onMoveLeft: moveKeyboardNavigationLeft,
-                    onMoveRight: moveKeyboardNavigationRight
-                )
-            }
-        }
-    }
-
-    private func applySubtitleEditHistoryFocusTarget(_ target: SubtitleEditHistoryFocusTarget?) {
-        guard let target else { return }
-        timelineNavigationFocusFrame = target.frame
-        subtitleEditorScrollFollowSource = .historyEdit
-        timelineSelectionFocusToken = "history-edit:\(target.token.uuidString)"
-    }
 
     @ViewBuilder
     private func widgetView(
@@ -1441,7 +1423,7 @@ struct EditorCanvasView: View {
         pendingSubtitleSplitDraft = nil
     }
 
-    private func cancelSilencePlayheadAddPopup() {
+    func cancelSilencePlayheadAddPopup() {
         pendingSilencePlayheadAddDraft = nil
     }
 
@@ -1501,201 +1483,7 @@ struct EditorCanvasView: View {
         activeSubtitleSelectionMove = nil
     }
 
-    private func beginTimelineSubtitleTextEditing(_ segmentID: UUID) {
-        handleTimelineUserNavigationStarted()
-        cancelVoiceInputPanels()
-        onSelectSubtitleWithPlayhead(segmentID, nil)
-        timelineSelectionFocusToken = nil
-        pendingSubtitleSplitDraft = nil
-        pendingSilencePlayheadAddDraft = nil
-        pendingSubtitleMergeProposal = nil
-        pendingSubtitleSelectionAction = nil
-        activeSubtitleSelectionMove = nil
-        isSubtitleEditorTextFocused = false
-        editingSubtitleEditorID = nil
-        isTimelineSubtitleTextFocused = true
-        editingTimelineSubtitleID = segmentID
-    }
-
-    private func beginTrackpadSubtitleTextEditing() {
-        guard let segmentID = trackpadEditableSubtitleID else { return }
-        beginTimelineSubtitleTextEditing(segmentID)
-    }
-
-    private func endInlineTextEditingForTouchWidgetTouch() -> Bool {
-        let shouldConsumeTouch = TimelineTrackpadGesturePolicy.shouldConsumeTouchForEditingDismiss(
-            isSubtitleEditorTextFocused: isSubtitleEditorTextFocused,
-            isTimelineSubtitleTextFocused: isTimelineSubtitleTextFocused,
-            editingSubtitleEditorID: editingSubtitleEditorID,
-            editingTimelineSubtitleID: editingTimelineSubtitleID
-        )
-        guard shouldConsumeTouch else {
-            return false
-        }
-        textInputNavigationController.cancelPendingSubtitleEditorTransfer()
-        isSubtitleEditorTextFocused = false
-        isTimelineSubtitleTextFocused = false
-        editingSubtitleEditorID = nil
-        editingTimelineSubtitleID = nil
-        UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
-        return true
-    }
-
-    private func endSubtitleEditorTextEditingForVideoWidgetTouch() -> Bool {
-        let shouldConsumeTouch = TimelineTrackpadGesturePolicy.shouldConsumeVideoWidgetTouchForSubtitleEditorDismiss(
-            isSubtitleEditorTextFocused: isSubtitleEditorTextFocused,
-            editingSubtitleEditorID: editingSubtitleEditorID
-        )
-        guard shouldConsumeTouch else {
-            return false
-        }
-        textInputNavigationController.cancelPendingSubtitleEditorTransfer()
-        isSubtitleEditorTextFocused = false
-        editingSubtitleEditorID = nil
-        UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
-        return true
-    }
-
-    private var shouldCaptureVideoWidgetTouchForEditingDismiss: Bool {
-        TimelineTrackpadGesturePolicy.shouldConsumeVideoWidgetTouchForSubtitleEditorDismiss(
-            isSubtitleEditorTextFocused: isSubtitleEditorTextFocused,
-            editingSubtitleEditorID: editingSubtitleEditorID
-        )
-    }
-
-    private func beginSubtitleEditorTextEditing(_ segmentID: UUID) {
-        onPausePlaybackForTimelineInteraction()
-        cancelVoiceInputPanels()
-        onSelectSubtitleWithPlayhead(segmentID, nil)
-        timelineSelectionFocusToken = "editor-edit:\(segmentID.uuidString):\(UUID().uuidString)"
-        pendingSubtitleSplitDraft = nil
-        pendingSilencePlayheadAddDraft = nil
-        pendingSubtitleMergeProposal = nil
-        pendingSubtitleSelectionAction = nil
-        activeSubtitleSelectionMove = nil
-        isTimelineSubtitleTextFocused = false
-        editingTimelineSubtitleID = nil
-        isSubtitleEditorTextFocused = true
-        editingSubtitleEditorID = segmentID
-    }
-
-    private func moveKeyboardNavigationUp() {
-        if activeKeyboardNavigationMode == .subtitleEditor {
-            guard let currentID = textInputNavigationController.keyboardNavigationCurrentSegmentID(
-                    fallback: editingSubtitleEditorID
-                  ),
-                  let targetID = KeyboardNavigationOverlayPolicy.adjacentEditableSubtitleID(
-                    in: editorSubtitles,
-                    currentID: currentID,
-                    direction: .up
-                  ) else {
-                return
-            }
-            textInputNavigationController.prepareSubtitleEditorTransfer(to: targetID)
-            beginSubtitleEditorTextEditing(targetID)
-        } else if activeKeyboardNavigationMode == .timeline {
-            guard let currentID = textInputNavigationController.keyboardNavigationCurrentSegmentID(
-                    fallback: editingTimelineSubtitleID
-                  ),
-                  let targetID = KeyboardNavigationOverlayPolicy.adjacentEditableSubtitleID(
-                    in: timelineSubtitles,
-                    currentID: currentID,
-                    direction: .up
-                  ) else {
-                return
-            }
-            textInputNavigationController.prepareSubtitleEditorTransfer(to: targetID)
-            beginTimelineSubtitleTextEditing(targetID)
-        }
-    }
-
-    private func moveKeyboardNavigationDown() {
-        if activeKeyboardNavigationMode == .subtitleEditor {
-            guard let currentID = textInputNavigationController.keyboardNavigationCurrentSegmentID(
-                    fallback: editingSubtitleEditorID
-                  ),
-                  let targetID = KeyboardNavigationOverlayPolicy.adjacentEditableSubtitleID(
-                    in: editorSubtitles,
-                    currentID: currentID,
-                    direction: .down
-                  ) else {
-                return
-            }
-            textInputNavigationController.prepareSubtitleEditorTransfer(to: targetID)
-            beginSubtitleEditorTextEditing(targetID)
-        } else if activeKeyboardNavigationMode == .timeline {
-            guard let currentID = textInputNavigationController.keyboardNavigationCurrentSegmentID(
-                    fallback: editingTimelineSubtitleID
-                  ),
-                  let targetID = KeyboardNavigationOverlayPolicy.adjacentEditableSubtitleID(
-                    in: timelineSubtitles,
-                    currentID: currentID,
-                    direction: .down
-                  ) else {
-                return
-            }
-            textInputNavigationController.prepareSubtitleEditorTransfer(to: targetID)
-            beginTimelineSubtitleTextEditing(targetID)
-        }
-    }
-
-    private func moveKeyboardNavigationLeft() {
-        _ = textInputNavigationController.moveCursorLeft()
-    }
-
-    private func moveKeyboardNavigationRight() {
-        _ = textInputNavigationController.moveCursorRight()
-    }
-
-    private func beginKeyboardNavigationInteraction() {
-        if activeKeyboardNavigationMode == .subtitleEditor {
-            textInputNavigationController.beginKeyboardNavigationInteraction(
-                from: editingSubtitleEditorID
-            )
-        } else if activeKeyboardNavigationMode == .timeline {
-            textInputNavigationController.beginKeyboardNavigationInteraction(
-                from: editingTimelineSubtitleID
-            )
-        }
-    }
-
-    private func prepareForTimelineSubtitleSelection() {
-        handleTimelineUserNavigationStarted()
-        cancelVoiceInputPanels()
-        timelineSelectionFocusToken = nil
-        pendingSubtitleSplitDraft = nil
-        pendingSilencePlayheadAddDraft = nil
-        pendingSubtitleMergeProposal = nil
-        pendingSubtitleSelectionAction = nil
-        activeSubtitleSelectionMove = nil
-        isSubtitleEditorTextFocused = false
-        isTimelineSubtitleTextFocused = false
-        editingSubtitleEditorID = nil
-        editingTimelineSubtitleID = nil
-        pendingVideoFrameJumpDraft = nil
-    }
-
-    private func touchSelectTimelineSubtitleSegment(_ segmentID: UUID) {
-        prepareForTimelineSubtitleSelection()
-        onSelectSubtitle(segmentID)
-    }
-
-    private func selectTimelineSubtitleSegment(_ segmentID: UUID, preferredFrame: Int?) {
-        prepareForTimelineSubtitleSelection()
-        onSelectSubtitleWithPlayhead(segmentID, preferredFrame)
-    }
-
-    private var trackpadEditableSubtitleID: UUID? {
-        TimelineTrackpadEditTarget.segmentID(
-            in: timelineSubtitles,
-            selectedSubtitleID: selectedSubtitleID,
-            activeSubtitleID: activeSubtitleID,
-            currentFrame: videoState.currentFrame,
-            fps: videoState.normalizedFPS
-        )
-    }
-
-    private func requestSubtitleSplit(segmentID: UUID, splitFrame: Int) {
+    func requestSubtitleSplit(segmentID: UUID, splitFrame: Int) {
         guard let segment = timelineSubtitles.first(where: { $0.id == segmentID && !$0.isGap }) else { return }
         handleTimelineUserNavigationStarted()
         cancelVoiceInputPanels()
@@ -1737,7 +1525,7 @@ struct EditorCanvasView: View {
         }
     }
 
-    private func requestForcedSubtitleStylePopupIfNeeded() {
+    func requestForcedSubtitleStylePopupIfNeeded() {
         guard KeyboardConfig.shared.forceSubtitleStylePopup,
               !didRequestForcedSubtitleStylePopup else {
             return
@@ -1746,436 +1534,7 @@ struct EditorCanvasView: View {
         isSubtitleStylePopupPresented = true
     }
 
-    private func requestVoiceInputBoundaryPanel() {
-        switch VoiceInputMenuContextResolver.boundaryButtonAction(
-            isVoiceScriptModeActive: voiceScriptState.isActive,
-            hasActiveSpeechSession: voiceInputSpeechSessionState != nil,
-            isPremiumActive: isPremiumActive,
-            directTargetSegmentID: directVoiceInputTargetSegmentID
-        ) {
-        case .exitCurrentMode:
-            // 삭제 금지: bottom voice button acts as a true toggle.
-            // First tap enters voice/script mode, second tap exits that mode.
-            cancelVoiceInputPanels()
-            onStopVoiceScriptAuthoring()
-            return
-        case .presentPremiumPrompt:
-            presentPremiumFeaturePrompt(.speechRecognition)
-            return
-        case .startDirectInput(let targetSegmentID):
-            beginDirectVoiceInputMode(targetSegmentID: targetSegmentID)
-            return
-        case .noTarget:
-            return
-        }
-        /*
-         Legacy voice route menu disabled per requested direct-voice-input flow.
-         Keep the previous boundary/placeholder/live-VAD routing here for later revival.
-        onStopVoiceScriptAuthoring()
-        onPausePlaybackForTimelineInteraction()
-        if let selectedVoiceInputPlaceholderID {
-            voiceInputBoundaryStartFrame = nil
-            isVoiceInputPanelPresented = false
-            pendingSubtitleSelectionAction = nil
-            onCancelVoiceInputLiveVADSession()
-            onPresentVoiceInputSpeechSession(selectedVoiceInputPlaceholderID)
-            return
-        }
-        pendingSubtitleSplitDraft = nil
-        pendingSilencePlayheadAddDraft = nil
-        pendingSubtitleMergeProposal = nil
-        pendingSubtitleSelectionAction = nil
-        pendingVideoFrameJumpDraft = nil
-        isVideoInfoPopupPresented = false
-        isSubtitleStylePopupPresented = false
-        onCancelVoiceInputSpeechSession()
-        onCancelVoiceInputLiveVADSession()
-        isSubtitleEditorTextFocused = false
-        isTimelineSubtitleTextFocused = false
-        editingTimelineSubtitleID = nil
-        editingSubtitleEditorID = nil
-
-        if voiceInputBoundaryStartFrame != nil {
-            isVoiceInputPanelPresented = true
-        } else {
-            isVoiceInputPanelPresented.toggle()
-        }
-        */
-    }
-
-    private func beginDirectVoiceInputMode() {
-        guard let targetSegmentID = directVoiceInputTargetSegmentID else { return }
-        beginDirectVoiceInputMode(targetSegmentID: targetSegmentID)
-    }
-
-    private func beginDirectVoiceInputMode(targetSegmentID: UUID) {
-        prepareDirectVoiceInputEntry()
-        onSelectSubtitle(targetSegmentID)
-        // 삭제 금지: direct voice entry must first activate script authoring mode.
-        // Voice input is a speech-recognition tool inside script mode, not a separate mode.
-        onStartVoiceScriptAuthoring()
-        onPresentVoiceInputSpeechSession(targetSegmentID)
-    }
-
-    private func prepareDirectVoiceInputEntry() {
-        resetVoiceInputEntryChrome()
-        pendingSubtitleTimeEditDraft = nil
-        voiceInputBoundaryStartFrame = nil
-        isVoiceInputPanelPresented = false
-        isSubtitleEditorTextFocused = false
-        isTimelineSubtitleTextFocused = false
-        editingTimelineSubtitleID = nil
-        editingSubtitleEditorID = nil
-        onCancelVoiceInputLiveVADSession()
-        onCancelVoiceInputSpeechSession()
-        onPausePlaybackForTimelineInteraction()
-    }
-
-    private func openVideoFromVoicePanel() {
-        cancelVoiceInputPanels()
-        pendingSubtitleSelectionAction = nil
-        activeSubtitleSelectionMove = nil
-        pendingVideoFrameJumpDraft = nil
-        onOpenVideo()
-    }
-
-    private func markVoiceInputBoundaryStart() {
-        guard isVideoLoaded, videoState.totalFrames > 0 else { return }
-        voiceInputBoundaryStartFrame = voiceInputBoundaryDraft.currentFrame
-        isVoiceInputPanelPresented = true
-    }
-
-    private func cancelVoiceInputBoundaryPanel() {
-        voiceInputBoundaryStartFrame = nil
-        isVoiceInputPanelPresented = false
-    }
-
-    private func cancelVoiceInputPanels() {
-        cancelVoiceInputBoundaryPanel()
-        onCancelVoiceInputSpeechSession()
-        onCancelVoiceInputLiveVADSession()
-        onStopVoiceScriptAuthoring()
-    }
-
-    private func createTemporaryVoiceInputSegment() {
-        guard let candidateRange = voiceInputBoundaryDraft.candidateRange,
-              !voiceInputRangeOverlapsExistingSubtitle else {
-            return
-        }
-        if onCreateTemporaryVoiceInputSegment(candidateRange.lowerBound, candidateRange.upperBound) {
-            cancelVoiceInputBoundaryPanel()
-        }
-    }
-
-    private func startVoiceScriptAuthoringFromVoicePanel() {
-        guard isPremiumActive else {
-            presentPremiumFeaturePrompt(.speechRecognition)
-            return
-        }
-        guard timelineSubtitles.contains(where: { !$0.isGap }) else { return }
-        cancelVoiceInputPanels()
-        resetVoiceInputEntryChrome()
-        onStartVoiceScriptAuthoring()
-    }
-
-    private func resetVoiceInputEntryChrome() {
-        pendingSubtitleSplitDraft = nil
-        pendingSilencePlayheadAddDraft = nil
-        pendingSubtitleMergeProposal = nil
-        pendingSubtitleSelectionAction = nil
-        pendingVideoFrameJumpDraft = nil
-        isVideoInfoPopupPresented = false
-        isSubtitleStylePopupPresented = false
-        isEditorSettingsPopupPresented = false
-        activeSubtitleSelectionMove = nil
-    }
-
-    private func presentVoiceInputLiveVADPanel() {
-        guard isPremiumActive else {
-            presentPremiumFeaturePrompt(.speechRecognition)
-            return
-        }
-        guard isVideoLoaded, videoState.totalFrames > 0 else { return }
-        cancelVoiceInputBoundaryPanel()
-        onCancelVoiceInputSpeechSession()
-        onPresentVoiceInputLiveVADSession()
-    }
-
-    private func presentPremiumFeaturePrompt(_ feature: PremiumFeature) {
-        premiumFeaturePrompt = feature
-    }
-
-    private func dismissPremiumFeaturePrompt() {
-        if premiumFeaturePrompt != nil {
-            premiumFeaturePrompt = nil
-        } else {
-            onDismissExternalPremiumFeaturePrompt()
-        }
-    }
-
-    private func requestSubtitleMergeProposal(_ proposal: SubtitleSegmentMergeProposal) {
-        handleTimelineUserNavigationStarted()
-        cancelVoiceInputPanels()
-        onCancelSubtitleBoundaryDrag()
-        onSelectSubtitle(proposal.draggedSegmentID)
-        timelineSelectionFocusToken = nil
-        pendingSubtitleSplitDraft = nil
-        pendingSilencePlayheadAddDraft = nil
-        isSubtitleEditorTextFocused = false
-        isTimelineSubtitleTextFocused = false
-        editingTimelineSubtitleID = nil
-        editingSubtitleEditorID = nil
-        pendingVideoFrameJumpDraft = nil
-        pendingSubtitleMergeProposal = proposal
-        pendingSubtitleSelectionAction = nil
-        activeSubtitleSelectionMove = nil
-    }
-
-    private func requestSubtitleSelectionAction(_ selection: SubtitleSegmentSelectionActionState) {
-        handleTimelineUserNavigationStarted()
-        cancelVoiceInputPanels()
-        onCancelSubtitleBoundaryDrag()
-        onSelectSubtitle(selection.anchorSegmentID)
-        timelineSelectionFocusToken = nil
-        pendingSubtitleSplitDraft = nil
-        pendingSilencePlayheadAddDraft = nil
-        pendingSubtitleMergeProposal = nil
-        pendingVideoFrameJumpDraft = nil
-        isSubtitleEditorTextFocused = false
-        isTimelineSubtitleTextFocused = false
-        editingTimelineSubtitleID = nil
-        editingSubtitleEditorID = nil
-        pendingSubtitleSelectionAction = selection
-        activeSubtitleSelectionMove = nil
-    }
-
-    private func requestSilencePlayheadAdd(silence: SubtitleSegment, playheadFrame: Int) {
-        guard silence.isGap else { return }
-        handleTimelineUserNavigationStarted()
-        cancelVoiceInputPanels()
-        timelineSelectionFocusToken = nil
-        pendingSubtitleSplitDraft = nil
-        pendingSubtitleMergeProposal = nil
-        pendingSubtitleSelectionAction = nil
-        activeSubtitleSelectionMove = nil
-        isSubtitleEditorTextFocused = false
-        isTimelineSubtitleTextFocused = false
-        editingTimelineSubtitleID = nil
-        editingSubtitleEditorID = nil
-        pendingVideoFrameJumpDraft = nil
-        pendingSilencePlayheadAddDraft = SilencePlayheadAddDraftState(
-            silenceSegment: silence,
-            playheadFrame: playheadFrame,
-            fps: videoState.normalizedFPS
-        )
-    }
-
-    private func requestForcedTimelineInlineEditIfNeeded() {
-        guard KeyboardConfig.shared.forceTimelineInlineEdit,
-              editingTimelineSubtitleID == nil,
-              let segmentID = timelineSubtitles.first(where: { !$0.isGap })?.id else {
-            return
-        }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) {
-            beginTimelineSubtitleTextEditing(segmentID)
-        }
-    }
-
-    private func requestForcedSubtitleEditorInlineEditIfNeeded() {
-        guard KeyboardConfig.shared.forceSubtitleEditorInlineEdit,
-              editingSubtitleEditorID == nil,
-              let segmentID = editorSubtitles.first(where: { !$0.isGap })?.id else {
-            return
-        }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) {
-            beginSubtitleEditorTextEditing(segmentID)
-        }
-    }
-
-    private func requestForcedVoiceInputPanelIfNeeded() {
-        guard voiceInputPresentationState.shouldPresentForcedBoundaryPanel else {
-            return
-        }
-        didRequestForcedVoiceInputPanel = true
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
-            isVoiceInputPanelPresented = true
-        }
-    }
-
-    private func requestForcedVoiceInputSpeechPanelIfNeeded() {
-        guard let targetSegmentID = voiceInputPresentationState.forcedSpeechTargetID else {
-            return
-        }
-        didRequestForcedVoiceInputSpeechPanel = true
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
-            onPresentVoiceInputSpeechSession(targetSegmentID)
-        }
-    }
-
-    private func requestForcedVoiceInputLiveVADPanelIfNeeded() {
-        guard voiceInputPresentationState.shouldPresentForcedLiveVADPanel else {
-            return
-        }
-        didRequestForcedVoiceInputLiveVADPanel = true
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
-            onPresentVoiceInputLiveVADSession()
-        }
-    }
-
-    private func requestForcedSubtitleSplitPopupIfNeeded() {
-        guard KeyboardConfig.shared.forceSubtitleSplitPopup,
-              !didRequestForcedSubtitleSplitPopup,
-              pendingSubtitleSplitDraft == nil,
-              let segment = timelineSubtitles.first(where: { !$0.isGap }) else {
-            return
-        }
-        didRequestForcedSubtitleSplitPopup = true
-        let fps = videoState.normalizedFPS
-        let range = FrameClockSync.segmentFrameRange(for: segment, fps: fps)
-        let splitFrame = range.lowerBound + max(1, (range.upperBound - range.lowerBound) / 2)
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
-            requestSubtitleSplit(segmentID: segment.id, splitFrame: splitFrame)
-        }
-    }
-
-    private func requestForcedSilencePlayheadAddPopupIfNeeded() {
-        guard KeyboardConfig.shared.forceSilencePlayheadAddPopup,
-              !didRequestForcedSilencePlayheadAddPopup,
-              pendingSilencePlayheadAddDraft == nil,
-              videoState.totalFrames > 0 else {
-            return
-        }
-        let fps = videoState.normalizedFPS
-        guard let silence = timelineSubtitles.first(where: { segment in
-            guard segment.isGap else { return false }
-            let range = FrameClockSync.segmentFrameRange(for: segment, fps: fps)
-            return range.upperBound - range.lowerBound >= 2
-        }) ?? forcedSilencePlayheadAddDraftFallback(fps: fps) else {
-            return
-        }
-        didRequestForcedSilencePlayheadAddPopup = true
-        let range = FrameClockSync.segmentFrameRange(for: silence, fps: fps)
-        let playheadFrame = range.lowerBound + max(1, (range.upperBound - range.lowerBound) / 2)
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
-        onScrubTimelineNavigationToFrame(
-            playheadFrame,
-            true,
-            !timelineZoomState.isFitToView,
-            false
-        )
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) {
-                requestSilencePlayheadAdd(silence: silence, playheadFrame: playheadFrame)
-            }
-        }
-    }
-
-    private func forcedSilencePlayheadAddDraftFallback(fps: Double) -> SubtitleSegment? {
-        let totalFrames = max(videoState.totalFrames, 0)
-        guard totalFrames >= 6 else {
-            return nil
-        }
-        let syntheticStartFrame = max(1, min(totalFrames - 4, totalFrames / 3))
-        let syntheticEndFrame = min(
-            totalFrames - 1,
-            syntheticStartFrame + max(3, Int(round(FrameClockSync.normalizeFPS(fps) * 0.4)))
-        )
-        guard syntheticEndFrame - syntheticStartFrame >= 2 else {
-            return nil
-        }
-        let indexSeed = timelineSubtitles.first?.index ?? 0
-        return SubtitleTimelineRows.silenceSegment(
-            startFrame: syntheticStartFrame,
-            endFrame: syntheticEndFrame,
-            fps: fps,
-            index: indexSeed
-        )
-    }
-
-    private func requestForcedSubtitleMergePopupIfNeeded() {
-        guard KeyboardConfig.shared.forceSubtitleMergePopup,
-              !didRequestForcedSubtitleMergePopup,
-              pendingSubtitleMergeProposal == nil else {
-            return
-        }
-        let realSubtitles = timelineSubtitles.filter { !$0.isGap }.sorted {
-            if $0.start == $1.start { return $0.index < $1.index }
-            return $0.start < $1.start
-        }
-        guard realSubtitles.count >= 2 else { return }
-        didRequestForcedSubtitleMergePopup = true
-        let fps = videoState.normalizedFPS
-        let left = realSubtitles[0]
-        let right = realSubtitles[1]
-        let leftRange = FrameClockSync.segmentFrameRange(for: left, fps: fps)
-        let rightRange = FrameClockSync.segmentFrameRange(for: right, fps: fps)
-        let proposal = SubtitleSegmentMergeProposal(
-            leftSegmentID: left.id,
-            rightSegmentID: right.id,
-            keepSegmentID: left.id,
-            coveredSegmentIDs: [right.id],
-            draggedSegmentID: left.id,
-            target: .next,
-            proposedStartFrame: leftRange.lowerBound,
-            proposedEndFrame: rightRange.upperBound
-        )
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
-            requestSubtitleMergeProposal(proposal)
-        }
-    }
-
-    private func requestForcedSegmentLongPressMergePopupIfNeeded() {
-        guard KeyboardConfig.shared.forceSegmentLongPressMergePopup,
-              !didRequestForcedSegmentLongPressMergePopup,
-              pendingSubtitleSelectionAction == nil else {
-            return
-        }
-        let realSubtitles = timelineSubtitles.filter { !$0.isGap }.sorted {
-            if $0.start == $1.start { return $0.index < $1.index }
-            return $0.start < $1.start
-        }
-        guard realSubtitles.count >= 2,
-              let selection = SubtitleSegmentSelectionActionState.resolve(
-                from: realSubtitles,
-                anchorSegmentID: realSubtitles[0].id,
-                translationX: SubtitleSegmentLongPressMergeGesturePolicy.minimumHorizontalTranslation + 8,
-                targetFrame: FrameClockSync.segmentFrameRange(for: realSubtitles[1], fps: videoState.normalizedFPS).lowerBound,
-                fps: videoState.normalizedFPS
-              ) else {
-            return
-        }
-        didRequestForcedSegmentLongPressMergePopup = true
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
-            requestSubtitleSelectionAction(selection)
-        }
-    }
-
-    private func requestForcedSegmentSelectionPopupIfNeeded() {
-        guard KeyboardConfig.shared.forceSegmentSelectionPopup,
-              !didRequestForcedSegmentSelectionPopup,
-              pendingSubtitleSelectionAction == nil else {
-            return
-        }
-        let realSubtitles = timelineSubtitles.filter { !$0.isGap }.sorted {
-            if $0.start == $1.start { return $0.index < $1.index }
-            return $0.start < $1.start
-        }
-        guard realSubtitles.count >= 2,
-              let selection = SubtitleSegmentSelectionActionState.resolve(
-                from: realSubtitles,
-                anchorSegmentID: realSubtitles[0].id,
-                translationX: SubtitleSegmentLongPressMergeGesturePolicy.minimumHorizontalTranslation + 8,
-                targetFrame: FrameClockSync.segmentFrameRange(for: realSubtitles[1], fps: videoState.normalizedFPS).lowerBound,
-                fps: videoState.normalizedFPS
-              ) else {
-            return
-        }
-        didRequestForcedSegmentSelectionPopup = true
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
-            requestSubtitleSelectionAction(selection)
-        }
-    }
-
-    private func handleTimelineTextFocusChanged(segmentID: UUID, focused: Bool) {
+    func handleTimelineTextFocusChanged(segmentID: UUID, focused: Bool) {
         if focused {
             cancelVoiceInputPanels()
             onSelectSubtitleWithPlayhead(segmentID, nil)
@@ -2191,7 +1550,7 @@ struct EditorCanvasView: View {
         }
     }
 
-    private func selectSubtitleFromEditor(_ segmentID: UUID) {
+    func selectSubtitleFromEditor(_ segmentID: UUID) {
         cancelVoiceInputPanels()
         timelineNavigationFocusFrame = nil
         subtitleEditorScrollFollowSource = .editorSelection
@@ -2199,7 +1558,7 @@ struct EditorCanvasView: View {
         onSelectSubtitleWithPlayhead(segmentID, nil)
     }
 
-    private func scrubGlobalCanvasTimelineNavigation(toFrame frame: Int, finished: Bool) {
+    func scrubGlobalCanvasTimelineNavigation(toFrame frame: Int, finished: Bool) {
         timelineNavigationFocusFrame = frame
         subtitleEditorScrollFollowSource = .globalCanvas
         // CORE UX: global canvas drag and touch-widget drag must stay on the same navigation path.
@@ -2214,7 +1573,7 @@ struct EditorCanvasView: View {
         )
     }
 
-    private func scrubTrackpadPlayheadTimelineNavigation(toFrame frame: Int, finished: Bool) {
+    func scrubTrackpadPlayheadTimelineNavigation(toFrame frame: Int, finished: Bool) {
         timelineNavigationFocusFrame = frame
         subtitleEditorScrollFollowSource = .timelineTrackpad
         // 삭제 금지: 현재 터치 위젯 드래그 시나리오는 이 경로가 정답이다.
@@ -2227,304 +1586,10 @@ struct EditorCanvasView: View {
         )
     }
 
-    private func handleTimelineUserNavigationStarted() {
+    func handleTimelineUserNavigationStarted() {
         timelineSelectionFocusToken = nil
         timelineNavigationFocusFrame = nil
         subtitleEditorScrollFollowSource = .none
         onPausePlaybackForTimelineInteraction()
-    }
-
-    private func requestVideoFrameJump() {
-        guard videoState.totalFrames > 0 else { return }
-        onPausePlaybackForTimelineInteraction()
-        cancelVoiceInputPanels()
-        pendingSubtitleSplitDraft = nil
-        pendingSilencePlayheadAddDraft = nil
-        pendingSubtitleMergeProposal = nil
-        pendingSubtitleSelectionAction = nil
-        isSubtitleEditorTextFocused = false
-        isTimelineSubtitleTextFocused = false
-        editingTimelineSubtitleID = nil
-        editingSubtitleEditorID = nil
-        pendingVideoFrameJumpDraft = VideoFrameJumpDraftState(
-            currentFrame: videoState.currentFrame,
-            totalFrames: videoState.totalFrames,
-            fps: videoState.normalizedFPS
-        )
-    }
-
-    private func requestVideoInfo() {
-        guard isVideoLoaded else { return }
-        onOpenVideoInfo()
-        cancelVoiceInputPanels()
-        pendingSubtitleSplitDraft = nil
-        pendingSilencePlayheadAddDraft = nil
-        pendingSubtitleMergeProposal = nil
-        pendingSubtitleSelectionAction = nil
-        pendingVideoFrameJumpDraft = nil
-        isSubtitleEditorTextFocused = false
-        isTimelineSubtitleTextFocused = false
-        editingTimelineSubtitleID = nil
-        editingSubtitleEditorID = nil
-        isVideoInfoPopupPresented = true
-    }
-
-    private func requestForcedVideoFrameJumpPopupIfNeeded() {
-        guard KeyboardConfig.shared.forceVideoFrameJumpPopup,
-              !didRequestForcedVideoFrameJumpPopup,
-              pendingVideoFrameJumpDraft == nil,
-              videoState.totalFrames > 0 else {
-            return
-        }
-        didRequestForcedVideoFrameJumpPopup = true
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
-            requestVideoFrameJump()
-        }
-    }
-
-    private func requestForcedVideoInfoPopupIfNeeded() {
-        guard KeyboardConfig.shared.forceVideoInfoPopup,
-              !didRequestForcedVideoInfoPopup,
-              isVideoLoaded,
-              !isVideoInfoPopupPresented else {
-            return
-        }
-        didRequestForcedVideoInfoPopup = true
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
-            requestVideoInfo()
-        }
-    }
-
-    private func requestForcedEditorSettingsPopupIfNeeded() {
-        guard KeyboardConfig.shared.forceEditorSettingsPopup,
-              !didRequestForcedEditorSettingsPopup,
-              !isEditorSettingsPopupPresented else {
-            return
-        }
-        didRequestForcedEditorSettingsPopup = true
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) {
-            isEditorSettingsPopupPresented = true
-        }
-    }
-}
-
-private struct TimelinePlayheadBridge: Equatable {
-    let xPosition: CGFloat
-    let topY: CGFloat
-    let bottomY: CGFloat
-}
-
-private struct TimelinePlayheadBridgeView: View {
-    let xPosition: CGFloat
-    let topY: CGFloat
-    let bottomY: CGFloat
-    let visualState: PlayheadVisualState
-    @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
-
-    var body: some View {
-        let height = max(1, bottomY - topY)
-        Rectangle()
-            .fill(
-                Color.playheadAccent(
-                    for: visualState,
-                    whiteModeEnabled: editorInterfaceSettings.whiteModeEnabled
-                )
-                .opacity(0.72)
-            )
-            .frame(width: 1, height: height)
-            .position(x: xPosition, y: topY + height / 2)
-            .allowsHitTesting(false)
-            .accessibilityHidden(true)
-    }
-}
-
-struct PlayheadSliceTarget: Equatable, Sendable {
-    let segmentID: UUID
-    let splitFrame: Int
-}
-
-struct PlayheadSilenceTarget: Equatable, Sendable {
-    let silenceSegment: SubtitleSegment
-    let playheadFrame: Int
-}
-
-private func resolvePlayheadSliceTargets(
-    timelineSubtitles: [SubtitleSegment],
-    playheadFrame: Int,
-    fps: Double
-) -> (slice: PlayheadSliceTarget?, silence: PlayheadSilenceTarget?)? {
-    let minimumSideFrames = max(1, FrameClockSync.frame(for: 0.1, fps: fps, mode: .ceil))
-    var sliceTarget: PlayheadSliceTarget?
-    var silenceTarget: PlayheadSilenceTarget?
-
-    for segment in timelineSubtitles {
-        let startFrame = FrameClockSync.frame(for: segment.start, fps: fps)
-        let endFrame = FrameClockSync.frame(for: segment.end, fps: fps)
-
-        if segment.isGap {
-            if silenceTarget == nil,
-               playheadFrame > startFrame,
-               playheadFrame < endFrame {
-                silenceTarget = PlayheadSilenceTarget(
-                    silenceSegment: segment,
-                    playheadFrame: playheadFrame
-                )
-            }
-            continue
-        }
-
-        guard sliceTarget == nil else { continue }
-        guard playheadFrame >= startFrame,
-              playheadFrame <= endFrame else {
-            continue
-        }
-        if let splitFrame = SubtitleSegmentSliceGesture.playheadSplitFrame(
-            currentFrame: playheadFrame,
-            segmentStartFrame: startFrame,
-            segmentEndFrame: endFrame,
-            minimumSideFrames: minimumSideFrames
-        ) {
-            sliceTarget = PlayheadSliceTarget(segmentID: segment.id, splitFrame: splitFrame)
-        }
-    }
-
-    return (sliceTarget, silenceTarget)
-}
-
-private struct TimelinePlayheadOverlayView: View {
-    let playheadBridge: TimelinePlayheadBridge
-    let waveformWidgetFrame: CGRect
-    let subtitleSegmentsWidgetFrame: CGRect
-    let videoState: VideoPresentationState
-    let timelineTotalFrames: Int
-    let timelineSubtitles: [SubtitleSegment]
-    let currentPlayheadVisualState: PlayheadVisualState
-    let showsBridgeLine: Bool
-    let trackpadSliceVisualOffsetY: CGFloat
-    let playheadScrubLayout: TimelineViewportLayout
-    let activeSubtitleText: String
-    let onBeginSliceDrag: () -> Void
-    let onSliceDragActivityChanged: (Bool) -> Void
-    let onBeginPlayheadScrub: () -> Void
-    let onPlayheadScrubActivityChanged: (Bool) -> Void
-    let onScrubPlayheadFrame: (Int, Bool) -> Void
-    let requestSubtitleSplit: (UUID, Int) -> Void
-    let requestSilencePlayheadAdd: (SubtitleSegment, Int) -> Void
-
-    @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
-
-    var body: some View {
-        GeometryReader { proxy in
-            ZStack(alignment: .topLeading) {
-                if showsBridgeLine && playheadScrubLayout.isPlayheadVisible {
-                    bridgeView
-                        .zIndex(1)
-                }
-                if playheadScrubLayout.isPlayheadVisible {
-                    interactiveSliceOverlay
-                        .zIndex(2)
-
-                    PlayheadUnifiedOverlayView(
-                        timeText: videoState.timeText,
-                        frameText: videoState.frameText,
-                        activeSubtitleText: activeSubtitleText,
-                        clampedXPosition: playheadBridge.xPosition,
-                        viewportWidth: proxy.size.width,
-                        rulerHeight: 46
-                    )
-                    .offset(x: 0, y: waveformWidgetFrame.minY)
-                    .zIndex(10)
-                }
-            }
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-    }
-
-    private var bridgeView: some View {
-        TimelinePlayheadBridgeView(
-            xPosition: playheadBridge.xPosition,
-            topY: playheadBridge.topY,
-            bottomY: playheadBridge.bottomY,
-            visualState: currentPlayheadVisualState
-        )
-    }
-
-    @ViewBuilder
-    private var interactiveSliceOverlay: some View {
-        if let targets = playheadSliceTargets(
-            playheadFrame: FrameClockSync.clampedFrame(videoState.currentFrame, totalFrames: timelineTotalFrames),
-            fps: videoState.normalizedFPS
-        ) {
-            let layout = interactiveSliceLayout()
-            PlayheadInteractiveSliceOverlay(
-                xPosition: playheadBridge.xPosition,
-                ovalHandleVisualState: currentPlayheadVisualState,
-                ovalHandleCenterY: layout.ovalHandleCenterY,
-                ovalHandleTouchHeight: layout.ovalHandleTouchHeight,
-                gripRestingCenterY: layout.gripRestingCenterY,
-                segmentTopY: layout.segmentTopY,
-                segmentKnobCenterY: layout.segmentKnobCenterY,
-                segmentBlockHeight: layout.segmentBlockHeight,
-                externalSliceDragOffsetY: trackpadSliceVisualOffsetY,
-                playheadScrubLayout: playheadScrubLayout,
-                timelineTotalFrames: timelineTotalFrames,
-                target: targets.slice,
-                silenceTarget: targets.silence,
-                onBeginSliceDrag: onBeginSliceDrag,
-                onSliceDragActivityChanged: onSliceDragActivityChanged,
-                onBeginPlayheadScrub: onBeginPlayheadScrub,
-                onPlayheadScrubActivityChanged: onPlayheadScrubActivityChanged,
-                onScrubPlayheadFrame: onScrubPlayheadFrame,
-                onCommitSlice: { target in
-                    requestSubtitleSplit(target.segmentID, target.splitFrame)
-                },
-                onCommitSilenceAdd: { target in
-                    requestSilencePlayheadAdd(target.silenceSegment, target.playheadFrame)
-                }
-            )
-        }
-    }
-
-    private func interactiveSliceLayout() -> PlayheadInteractiveSliceLayout {
-        PlayheadInteractiveSliceLayout.resolve(
-            waveformWidgetFrame: waveformWidgetFrame,
-            subtitleSegmentsWidgetFrame: subtitleSegmentsWidgetFrame,
-            editorInterfaceSettings: editorInterfaceSettings
-        )
-    }
-
-    private func playheadSliceTargets(
-        playheadFrame: Int,
-        fps: Double
-    ) -> (slice: PlayheadSliceTarget?, silence: PlayheadSilenceTarget?)? {
-        resolvePlayheadSliceTargets(
-            timelineSubtitles: timelineSubtitles,
-            playheadFrame: playheadFrame,
-            fps: fps
-        )
-    }
-}
-
-private struct SubtitleEditorKeyboardOverlayModifier: ViewModifier {
-    let ignoresKeyboard: Bool
-
-    @ViewBuilder
-    func body(content: Content) -> some View {
-        if ignoresKeyboard {
-            content.ignoresSafeArea(.keyboard, edges: .bottom)
-        } else {
-            content
-        }
-    }
-}
-
-private struct EditorCanvasOutsideRectDismissShape: Shape {
-    let excludedRect: CGRect
-
-    func path(in rect: CGRect) -> Path {
-        var path = Path()
-        path.addRect(rect)
-        path.addRect(excludedRect)
-        return path
     }
 }

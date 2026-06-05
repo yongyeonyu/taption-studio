@@ -1,0 +1,437 @@
+import Foundation
+import Combine
+import AVFoundation
+import Photos
+
+// MARK: - Playback Extension
+extension ContentViewModel {
+    func prepareForBackgroundEnergySaving() {
+        flushAutosaveBackupIfNeeded()
+        pausePlaybackForEnergySavingIfNeeded(reason: "background")
+    }
+
+    func pausePlaybackForEnergySavingIfNeeded(reason: String) {
+        guard isPlaying else { return }
+        playbackController.pause()
+        setPlaybackActive(playbackController.isPlaying)
+        logAutomation(
+            "video_playback_paused_for_energy_saving",
+            fields: [
+                "reason": .string(reason),
+                "display_fps": .int(PlaybackRefreshClock.supportedDisplayFPS())
+            ]
+        )
+    }
+
+    static func initialEditorInterfaceSettings(
+        using store: EditorInterfaceSettingsStore
+    ) -> EditorInterfaceSettings {
+        if let forced = forcedEditorInterfaceSettingsFromEnvironment() {
+            return forced
+        }
+        if ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil {
+            return EditorInterfaceSettings()
+        }
+        return store.loadOrCreate(defaultSettings: .deviceLanguageDefault())
+    }
+
+    static func initialEditorInterfaceUserSettings(
+        defaultSettings: EditorInterfaceSettings,
+        using store: EditorInterfaceUserSettingsStore,
+        shouldLoadFromStore: Bool
+    ) -> EditorInterfaceSettings {
+        guard shouldLoadFromStore else {
+            return defaultSettings.normalized
+        }
+        return store.load(defaultSettings: defaultSettings)
+    }
+
+    static func initialSubtitleStyleSettings(
+        defaultSettings: SubtitleStyleSettings,
+        using store: SubtitleStyleUserSettingsStore,
+        shouldLoadFromStore: Bool
+    ) -> SubtitleStyleSettings {
+        guard shouldLoadFromStore else {
+            return defaultSettings.normalized
+        }
+        return store.load(defaultSettings: defaultSettings)
+    }
+
+    nonisolated static func defaultAdMobAdServing() -> any AdMobAdServing {
+        if ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil {
+            return PlaceholderAdMobAdapter()
+        }
+        return DefaultAdMobAdapter()
+    }
+
+    static func forcedEditorInterfaceSettingsFromEnvironment() -> EditorInterfaceSettings? {
+        guard let json = ProcessInfo.processInfo.environment["AISS_FORCE_EDITOR_INTERFACE_SETTINGS_JSON"],
+              let data = json.data(using: .utf8),
+              let decoded = try? JSONDecoder().decode(EditorInterfaceSettings.self, from: data) else {
+            return nil
+        }
+        return decoded.normalized
+    }
+
+    func exitEditorSession() {
+        flushAutosaveBackupIfNeeded(reason: SubtitleAutosaveTrigger.exitSession.rawValue)
+        clearSubtitleAutosaveRecoveryOverride()
+        subtitleVideoExportTask?.cancel()
+        subtitleVideoExportTask = nil
+        metadataLoadTask?.cancel()
+        metadataLoadTask = nil
+        clearPreparedSubtitleVideoExport(removeFile: true)
+        cancelWaveformLoad(resetState: true)
+        playbackController.clear()
+        clearActiveImportSecurityScopes()
+        clearActiveCompanionFolderSecurityScopes()
+        importAccessBridgeURLByFileKey = [:]
+        selectedVideoURL?.stopAccessingSecurityScopedResource()
+        selectedSrtURL?.stopAccessingSecurityScopedResource()
+        selectedVideoURL = nil
+        selectedPhotoLibraryVideoIdentifier = nil
+        selectedSrtURL = nil
+        player = nil
+        subtitles = []
+        projectReferenceTracks = []
+        loadedAISSProjectURL = nil
+        projectEditableFinalTrackURL = nil
+        selectedSubtitleID = nil
+        waveformPeaks = []
+        waveformSpeechRanges = []
+        waveformCache = .empty
+        videoState = .empty
+        lastPlaybackActiveSubtitleID = nil
+        metadataRequestID = UUID()
+        waveformRequestID = UUID()
+        isImportPickerPresented = false
+        clearCompanionFolderImportState(resetImportPickerMode: true)
+        isSRTExportPresented = false
+        isSubtitleVideoExportPickerPresented = false
+        srtExportFilename = SRTExport.defaultFilename(for: nil)
+        srtExportAdGatePresentation = nil
+        subtitleSpeakerSavePrompt = nil
+        pendingSRTSaveAction = nil
+        pendingSRTSaveFormat = nil
+        pendingSRTExportAdRequest = nil
+        srtExportStatusBeforeRequest = nil
+        subtitleBoundaryDragSession = nil
+        subtitleSegmentMoveSession = nil
+        subtitleSelectionMoveSession = nil
+        setPlaybackActive(false)
+        resetSubtitleEditHistory()
+        resetSubtitleSaveBaseline()
+        voiceInputSpeechSessionStartUptime = nil
+        voiceInputSpeechLastMeterUpdateUptime = nil
+        voiceScriptState = VoiceScriptAuthoringState()
+        selectedSubtitleLoopSegmentID = nil
+        selectedSubtitleLoopTimeRange = nil
+        isSelectedSubtitleLoopPlaybackActive = false
+        statusMessage = AppUIStrings.editorExitedMessage
+        logAutomation("editor_session_exited", fields: ["status": .string("ok")])
+    }
+
+    func requestForcedSeekToFirstSubtitleIfNeeded(attempt: Int = 0) {
+        let env = ProcessInfo.processInfo.environment
+        guard env["AISS_FORCE_SEEK_TO_FIRST_SUBTITLE"] == "1",
+              !didForceSeekToFirstSubtitle else {
+            return
+        }
+
+        guard let firstSubtitle = correctedSubtitlesForCurrentFPS().first(where: { !$0.isGap }) else {
+            guard attempt < 20 else { return }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { [weak self] in
+                self?.requestForcedSeekToFirstSubtitleIfNeeded(attempt: attempt + 1)
+            }
+            return
+        }
+
+        didForceSeekToFirstSubtitle = true
+        let frame = FrameClockSync.frame(for: firstSubtitle.start, fps: videoState.normalizedFPS, mode: .floor)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { [weak self] in
+            guard let self else { return }
+            self.selectedSubtitleID = firstSubtitle.id
+            self.seek(toFrame: frame, exact: true, clearsSelection: false)
+            self.logAutomation(
+                "first_subtitle_seek_forced",
+                fields: [
+                    "status": .string("ok"),
+                    "target_frame": .int(frame)
+                ]
+            )
+        }
+    }
+
+    func tearDownPlaybackObservers() {
+        playbackController.tearDownObservers()
+        playbackController.syncPlaybackActive(false)
+        setPlaybackActive(false)
+    }
+
+    func stepFrame(_ direction: Int) {
+        seek(toFrame: videoState.currentFrame + direction, exact: true)
+        logAutomation("video_frame_step", fields: ["direction": .int(direction)])
+    }
+
+    func jumpToFrame(_ frame: Int) {
+        let targetFrame = FrameClockSync.clampedFrame(frame, totalFrames: editableTimelineTotalFrames)
+        seek(toFrame: targetFrame, exact: true)
+        statusMessage = AppUIStrings.videoFrameJumpedMessage(targetFrame)
+        logAutomation("video_frame_jump", fields: ["target_frame": .int(targetFrame)])
+    }
+
+    func previewFrameJump(to frame: Int) {
+        guard editableTimelineTotalFrames > 0 else { return }
+        let targetFrame = FrameClockSync.clampedFrame(frame, totalFrames: editableTimelineTotalFrames)
+        guard targetFrame != videoState.currentFrame else { return }
+        seek(toFrame: targetFrame, exact: false, clearsSelection: false)
+        logAutomation("video_frame_jump_previewed", fields: ["target_frame": .int(targetFrame)])
+    }
+
+    func rollbackPreviewedFrameJump(to frame: Int) {
+        guard editableTimelineTotalFrames > 0 else { return }
+        let restoreFrame = FrameClockSync.clampedFrame(frame, totalFrames: editableTimelineTotalFrames)
+        guard restoreFrame != videoState.currentFrame else { return }
+        seek(toFrame: restoreFrame, exact: true, clearsSelection: false)
+        logAutomation("video_frame_jump_cancelled", fields: ["restored_frame": .int(restoreFrame)])
+    }
+
+    func jumpToPreviousBoundary() {
+        let fps = videoState.normalizedFPS
+        let boundaries = subtitles.map { FrameClockSync.frame(for: $0.start, fps: fps) }.sorted()
+        let frameThreshold = max(videoState.currentFrame - max(1, Int((fps * 0.15).rounded())), 0)
+        let targetFrame = boundaries.last(where: { $0 < frameThreshold }) ?? 0
+        seek(toFrame: targetFrame)
+        logAutomation("video_jump_previous_boundary", fields: ["target_frame": .int(targetFrame)])
+    }
+
+    func jumpToNextBoundary() {
+        let fps = videoState.normalizedFPS
+        let boundaries = subtitles.map { FrameClockSync.frame(for: $0.start, fps: fps) }.sorted()
+        let frameThreshold = videoState.currentFrame + max(1, Int((fps * 0.15).rounded()))
+        let fallback = FrameClockSync.clampedFrame(
+            videoState.currentFrame + Int((fps * 5).rounded()),
+            totalFrames: editableTimelineTotalFrames
+        )
+        let targetFrame = boundaries.first(where: { $0 > frameThreshold }) ?? fallback
+        seek(toFrame: targetFrame)
+        logAutomation("video_jump_next_boundary", fields: ["target_frame": .int(targetFrame)])
+    }
+
+    func syncPlaybackState(currentTime: TimeInterval) {
+        if let previewFrame = activeTimelineScrubPreviewFrame {
+            let previewState = TimelinePlayerSync.synchronizedTimelineState(
+                from: videoState,
+                targetFrame: previewFrame
+            )
+            let activeSubtitleChanged = syncPlaybackActiveSubtitleIfNeeded(currentFrame: previewState.currentFrame)
+            samplePlaybackPerformanceIfNeeded(for: previewState)
+            guard previewState.currentFrame != videoState.currentFrame
+                || previewState.totalFrames != videoState.totalFrames
+                || previewState.currentTime != videoState.currentTime
+                || activeSubtitleChanged else {
+                return
+            }
+            videoState = previewState
+            return
+        }
+
+        if let adjustedLoopTime = applySelectedSubtitleLoopIfNeeded(currentTime: currentTime) {
+            let loopState = TimelinePlayerSync.synchronizedState(
+                from: videoState,
+                currentTime: adjustedLoopTime
+            )
+            let activeSubtitleChanged = syncPlaybackActiveSubtitleIfNeeded(currentFrame: loopState.currentFrame)
+            samplePlaybackPerformanceIfNeeded(for: loopState)
+            guard loopState.currentFrame != videoState.currentFrame
+                || loopState.totalFrames != videoState.totalFrames
+                || loopState.currentTime != videoState.currentTime
+                || activeSubtitleChanged else {
+                return
+            }
+            videoState = loopState
+            return
+        }
+
+        let nextState = TimelinePlayerSync.synchronizedState(
+            from: videoState,
+            currentTime: currentTime,
+            preservingScrubPreviewFrame: activeTimelineScrubPreviewFrame
+        )
+        let activeSubtitleChanged = syncPlaybackActiveSubtitleIfNeeded(currentFrame: nextState.currentFrame)
+        samplePlaybackPerformanceIfNeeded(for: nextState)
+        guard nextState.currentFrame != videoState.currentFrame
+            || nextState.totalFrames != videoState.totalFrames
+            || nextState.currentTime != videoState.currentTime
+            || activeSubtitleChanged else {
+            return
+        }
+        videoState = nextState
+    }
+
+    @discardableResult
+    func syncPlaybackActiveSubtitleIfNeeded(currentFrame: Int) -> Bool {
+        let nextID = PlaybackSubtitleSync.activeSubtitleID(
+            in: displayedSubtitles,
+            currentFrame: currentFrame,
+            fps: videoState.fps
+        )
+        guard nextID != lastPlaybackActiveSubtitleID else {
+            return false
+        }
+        lastPlaybackActiveSubtitleID = nextID
+        var fields: [String: AutomationLogValue] = [
+            "current_frame": .int(currentFrame),
+            "status": .string(nextID == nil ? "none" : "ok")
+        ]
+        if let nextID,
+           let segment = displayedSubtitles.first(where: { $0.id == nextID }) {
+            fields["segment_id"] = .string(nextID.uuidString)
+            fields["index"] = .int(segment.index)
+            fields["start_frame"] = .int(FrameClockSync.frame(for: segment.start, fps: videoState.fps, mode: .floor))
+            fields["end_frame"] = .int(FrameClockSync.frame(for: segment.end, fps: videoState.fps, mode: .ceil))
+        }
+        logAutomation("playback_active_subtitle_synced", fields: fields)
+        return true
+    }
+
+    func seek(to time: TimeInterval, exact: Bool = false) {
+        let targetFrame = FrameClockSync.frame(for: time, fps: videoState.fps)
+        seek(toFrame: targetFrame, exact: exact)
+    }
+
+    func seek(toFrame frame: Int, exact: Bool = false, clearsSelection: Bool = true) {
+        if clearsSelection {
+            selectedSubtitleID = nil
+        }
+        let targetState = TimelinePlayerSync.synchronizedTimelineState(
+            from: videoState,
+            targetFrame: frame
+        )
+        let cmTime = FrameClockSync.cmTime(for: targetState.currentFrame, fps: targetState.fps)
+        let tolerance = PlaybackSeekPolicy.tolerance(exact: exact, fps: videoState.fps)
+        playbackController.seek(to: cmTime, tolerance: tolerance, cancelsPendingSeeks: true)
+        setPlaybackActive(playbackController.isPlaying)
+        _ = syncPlaybackActiveSubtitleIfNeeded(currentFrame: targetState.currentFrame)
+        videoState = targetState
+    }
+
+    func syncTimelineNavigationSelection(targetFrame: Int, allowEdgeFallback: Bool = true) {
+        selectedSubtitleID = SubtitleTimelineNavigationFocus.focusedSubtitleID(
+            in: subtitles,
+            frame: targetFrame,
+            fps: videoState.normalizedFPS,
+            allowEdgeFallback: allowEdgeFallback
+        )
+    }
+
+    func previewTimelinePosition(toFrame frame: Int) {
+        let targetState = TimelinePlayerSync.synchronizedTimelineState(
+            from: videoState,
+            targetFrame: frame
+        )
+        _ = syncPlaybackActiveSubtitleIfNeeded(currentFrame: targetState.currentFrame)
+        guard targetState != videoState else { return }
+        videoState = targetState
+    }
+
+    func setPlaybackActive(_ playing: Bool) {
+        playbackController.syncPlaybackActive(playing)
+        guard isPlaying != playing else { return }
+        let now = ProcessInfo.processInfo.systemUptime
+        let context = playbackPerformanceContext(for: videoState)
+        let resource = playbackResourceSampler()
+        let event = playing
+            ? playbackPerformanceMonitor.start(now: now, context: context, resource: resource)
+            : playbackPerformanceMonitor.stop(now: now, context: context, resource: resource)
+        isPlaying = playing
+        logPlaybackPerformanceEvent(event)
+    }
+
+    var selectedSubtitleLoopTargetSegment: SubtitleSegment? {
+        guard let segmentID = selectedSubtitleID ?? voiceScriptState.selectedSegmentID else {
+            return nil
+        }
+        return displayedSubtitles.first(where: { $0.id == segmentID && !$0.isGap })
+    }
+
+    @discardableResult
+    func applySelectedSubtitleLoopIfNeeded(currentTime: TimeInterval) -> TimeInterval? {
+        guard isSelectedSubtitleLoopPlaybackActive else { return nil }
+
+        guard let segmentID = selectedSubtitleLoopSegmentID,
+              let loopRange = selectedSubtitleLoopTimeRange,
+              displayedSubtitles.contains(where: { $0.id == segmentID && !$0.isGap }) else {
+            clearSelectedSubtitleLoopPlayback(pausePlayback: false, logReason: "segment_missing")
+            return nil
+        }
+
+        guard isPlaying else { return nil }
+        guard currentTime >= loopRange.upperBound - Self.selectedSubtitleLoopRestartEpsilon else {
+            return nil
+        }
+
+        let loopStart = loopRange.lowerBound
+        let cmTime = CMTime(seconds: loopStart, preferredTimescale: 600)
+        let tolerance = PlaybackSeekPolicy.tolerance(exact: true, fps: videoState.fps)
+        playbackController.seekForLoop(to: cmTime, tolerance: tolerance, cancelsPendingSeeks: true)
+        logAutomation(
+            "selected_subtitle_loop_restarted",
+            fields: [
+                "status": .string("ok"),
+                "segment_id": .string(segmentID.uuidString),
+                "loop_start_sec": .double(loopStart),
+                "loop_end_sec": .double(loopRange.upperBound)
+            ]
+        )
+        return loopStart
+    }
+
+    func clearSelectedSubtitleLoopPlayback(
+        pausePlayback: Bool,
+        logReason: String?
+    ) {
+        guard isSelectedSubtitleLoopPlaybackActive else { return }
+        selectedSubtitleLoopSegmentID = nil
+        selectedSubtitleLoopTimeRange = nil
+        isSelectedSubtitleLoopPlaybackActive = false
+
+        if pausePlayback {
+            playbackController.pause()
+            setPlaybackActive(playbackController.isPlaying)
+        }
+
+        statusMessage = AppUIStrings.timelineTrackpadSegmentLoopStoppedMessage
+        var fields: [String: AutomationLogValue] = [
+            "status": .string("stopped")
+        ]
+        if let logReason {
+            fields["reason"] = .string(logReason)
+        }
+        logAutomation("selected_subtitle_loop_toggled", fields: fields)
+    }
+
+    func samplePlaybackPerformanceIfNeeded(for state: VideoPresentationState) {
+        guard isPlaying else { return }
+        let event = playbackPerformanceMonitor.sampleIfNeeded(
+            now: ProcessInfo.processInfo.systemUptime,
+            context: playbackPerformanceContext(for: state),
+            resource: playbackResourceSampler()
+        )
+        logPlaybackPerformanceEvent(event)
+    }
+
+    func logPlaybackPerformanceEvent(_ event: PlaybackPerformanceEvent?) {
+        guard let event else { return }
+        logAutomation("playback_performance_sample", fields: event.fields)
+    }
+
+    func playbackPerformanceContext(for state: VideoPresentationState) -> PlaybackPerformanceContext {
+        PlaybackPerformanceContext(
+            currentFrame: state.currentFrame,
+            totalFrames: state.totalFrames,
+            fps: state.normalizedFPS,
+            displayFPS: PlaybackRefreshClock.supportedDisplayFPS()
+        )
+    }
+}

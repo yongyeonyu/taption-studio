@@ -1,0 +1,886 @@
+import Foundation
+import Combine
+import AVFoundation
+
+// MARK: - Export Third Party Extension (FCPXML & LumaFusion)
+extension ContentViewModel {
+    func requestFCPXMLExport(videoMode: FinalCutProjectExportVideoMode = .ipad) {
+        pendingFCPXMLVideoMode = videoMode
+        guard featureAccessSnapshot.finalCutProjectExport.isVisible else {
+            statusMessage = AppUIStrings.fcpxmlExportUnavailableMessage
+            logAutomation(
+                "fcpxml_export_requested",
+                fields: [
+                    "status": .string("blocked"),
+                    "video_mode": .string(videoMode.rawValue),
+                    "reason": .string("hidden_in_current_surface")
+                ]
+            )
+            return
+        }
+
+        guard PremiumFeatureAccessPolicy.isUnlocked(.finalCutProjectExport, state: monetizationState) else {
+            statusMessage = AppUIStrings.fcpxmlExportPremiumRequiredMessage
+            requestPremiumFeaturePrompt(.finalCutProjectExport)
+            logAutomation(
+                "fcpxml_export_requested",
+                fields: [
+                    "status": .string("premium_required"),
+                    "video_mode": .string(videoMode.rawValue),
+                    "purchase_state": .string(monetizationState.purchaseStateForLogging)
+                ]
+            )
+            return
+        }
+
+        if isSubtitleVideoExportInProgress {
+            statusMessage = inProgressStatusMessage(for: subtitleVideoExportOperation)
+            logAutomation(
+                "fcpxml_export_requested",
+                fields: [
+                    "status": .string("ignored"),
+                    "video_mode": .string(videoMode.rawValue),
+                    "reason": .string("already_running"),
+                    "active_operation": .string(exportProgressOperationName(subtitleVideoExportOperation))
+                ]
+            )
+            return
+        }
+
+        if videoMode.includesVideoReference, selectedVideoURL == nil, selectedPhotoLibraryVideoIdentifier != nil {
+            statusMessage = AppUIStrings.fcpxmlExportPhotosUnsupportedMessage
+            logAutomation(
+                "fcpxml_export_requested",
+                fields: [
+                    "status": .string("validation_failed"),
+                    "video_mode": .string(videoMode.rawValue),
+                    "reason": .string("photos_media_reference")
+                ]
+            )
+            return
+        }
+
+        guard let video = fallbackFinalCutProjectExportVideo else {
+            statusMessage = AppUIStrings.fcpxmlExportNoVideoMessage
+            logAutomation(
+                "fcpxml_export_requested",
+                fields: [
+                    "status": .string("validation_failed"),
+                    "video_mode": .string(videoMode.rawValue),
+                    "reason": .string("missing_files_video")
+                ]
+            )
+            return
+        }
+
+        if videoMode.includesVideoReference, video.fileURL == nil {
+            statusMessage = AppUIStrings.fcpxmlExportNoVideoMessage
+            logAutomation(
+                "fcpxml_export_requested",
+                fields: [
+                    "status": .string("validation_failed"),
+                    "video_mode": .string(videoMode.rawValue),
+                    "reason": .string("missing_files_video_reference")
+                ]
+            )
+            return
+        }
+
+        let exportSubtitles = correctedSubtitlesForCurrentFPS()
+        guard exportSubtitles.contains(where: { !$0.isGap && !$0.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }) else {
+            statusMessage = AppUIStrings.fcpxmlExportNoSubtitleMessage
+            logAutomation(
+                "fcpxml_export_requested",
+                fields: [
+                    "status": .string("validation_failed"),
+                    "video_mode": .string(videoMode.rawValue),
+                    "reason": .string("no_subtitles")
+                ]
+            )
+            return
+        }
+
+        clearPreparedFCPXMLExport(removeFile: true)
+        pendingSRTSavePurpose = .regular
+        pendingSRTSaveAction = nil
+        pendingSRTSaveFormat = .plain
+        pendingSRTExportAdRequest = nil
+        srtExportAdGatePresentation = nil
+        subtitleSpeakerSavePrompt = nil
+        isSRTExportPresented = false
+        statusMessage = AppUIStrings.fcpxmlExportPreparingMessage
+
+        do {
+            let exportDirectoryURL = try FinalCutProjectExport.makeTemporaryExportDirectory()
+            fcpxmlExportPreparedDirectoryURL = exportDirectoryURL
+            let srtURL = try writeTemporaryFCPXMLSidecar(
+                subtitles: exportSubtitles,
+                video: video,
+                directoryURL: exportDirectoryURL
+            )
+            fcpxmlExportPreparedSidecarURL = srtURL
+            logAutomation(
+                "fcpxml_sidecar_auto_saved",
+                fields: [
+                    "status": .string("ok"),
+                    "video_mode": .string(videoMode.rawValue),
+                    "subtitle_count": .int(exportSubtitles.filter { !$0.isGap }.count),
+                    "srt_filename": .string(AutomationLogger.pathTail(srtURL))
+                ]
+            )
+            prepareFCPXMLExport(
+                afterSavingSRTTo: srtURL,
+                videoMode: videoMode,
+                exportDirectoryURL: exportDirectoryURL,
+                subtitles: exportSubtitles
+            )
+        } catch {
+            pendingSRTSaveFormat = nil
+            clearPreparedFCPXMLExport(removeFile: true)
+            statusMessage = AppUIStrings.fcpxmlExportFailed(error.localizedDescription)
+            logAutomation(
+                "fcpxml_export_failed",
+                fields: [
+                    "status": .string("error"),
+                    "video_mode": .string(videoMode.rawValue),
+                    "reason": .string(error.localizedDescription)
+                ]
+            )
+        }
+    }
+
+    func requestLumaExport(action: LumaProjectAction) {
+        guard featureAccessSnapshot.lumaTools.isVisible else {
+            statusMessage = AppUIStrings.lumaProjectUnavailableMessage
+            logAutomation(
+                "luma_export_requested",
+                fields: [
+                    "status": .string("blocked"),
+                    "action": .string(action.rawValue),
+                    "reason": .string("hidden_in_current_surface")
+                ]
+            )
+            return
+        }
+
+        guard PremiumFeatureAccessPolicy.isUnlocked(.lumaTools, state: monetizationState) else {
+            statusMessage = AppUIStrings.lumaProjectPremiumRequiredMessage
+            requestPremiumFeaturePrompt(.lumaTools)
+            logAutomation(
+                "luma_export_requested",
+                fields: [
+                    "status": .string("premium_required"),
+                    "action": .string(action.rawValue),
+                    "purchase_state": .string(monetizationState.purchaseStateForLogging)
+                ]
+            )
+            return
+        }
+
+        guard !isSubtitleVideoExportInProgress else {
+            statusMessage = inProgressStatusMessage(for: subtitleVideoExportOperation)
+            return
+        }
+
+        let exportSubtitles = correctedSubtitlesForCurrentFPS()
+        guard exportSubtitles.contains(where: { !$0.isGap && !$0.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }) else {
+            statusMessage = AppUIStrings.lumaProjectNoSubtitleMessage
+            logAutomation(
+                "luma_export_requested",
+                fields: [
+                    "status": .string("validation_failed"),
+                    "action": .string(action.rawValue),
+                    "reason": .string("no_subtitles")
+                ]
+            )
+            return
+        }
+
+        clearPreparedLumaExport(removeFiles: true)
+        switch action {
+        case .addToProject:
+            importPickerMode = .lumaProject
+            isImportPickerPresented = true
+            statusMessage = AppUIStrings.lumaProjectPreparingMessage
+        case .newProject:
+            prepareLumaNewProjectExport(subtitles: exportSubtitles)
+        }
+    }
+
+    func handleLumaProjectPickerResult(_ result: Result<[URL], Error>) {
+        importPickerMode = .files
+        switch result {
+        case .success(let urls):
+            guard let selectedURL = urls.first else {
+                statusMessage = AppUIStrings.lumaProjectUnsupportedMessage
+                return
+            }
+            do {
+                let workingDirectoryURL = try LumaProjectExport.makeTemporaryExportDirectory()
+                let workingProjectURL = try LumaProjectExport.duplicateSelectedProject(
+                    from: selectedURL,
+                    into: workingDirectoryURL
+                )
+                let summary = try LumaProjectExport.inspectProject(at: workingProjectURL)
+                lumaPreparedDirectoryURL = workingDirectoryURL
+                let prompt = makeLumaTrackPrompt(
+                    summary: summary,
+                    workingProjectURL: workingProjectURL,
+                    workingDirectoryURL: workingDirectoryURL
+                )
+                if prompt.options.count == 1, let onlyOption = prompt.options.first, !onlyOption.createsNewTrack {
+                    try applyLumaTrackPrompt(prompt, option: onlyOption)
+                } else {
+                    lumaTrackPrompt = prompt
+                    statusMessage = AppUIStrings.lumaProjectPreparingMessage
+                }
+                logAutomation(
+                    "luma_project_inspected",
+                    fields: [
+                        "status": .string("ok"),
+                        "project_title": .string(summary.projectTitle),
+                        "empty_overlay_count": .int(summary.emptyOverlayTrackOffsets.count),
+                        "occupied_overlay_count": .int(summary.occupiedOverlayTrackOffsets.count)
+                    ]
+                )
+            } catch {
+                clearPreparedLumaExport(removeFiles: true)
+                statusMessage = (error as? LocalizedError)?.errorDescription ?? AppUIStrings.lumaProjectFailed(error.localizedDescription)
+                logAutomation(
+                    "luma_project_inspected",
+                    fields: [
+                        "status": .string("error"),
+                        "reason": .string(error.localizedDescription)
+                    ]
+                )
+            }
+        case .failure(let error):
+            clearPreparedLumaExport(removeFiles: true)
+            let nsError = error as NSError
+            if nsError.domain == NSCocoaErrorDomain, nsError.code == CocoaError.userCancelled.rawValue {
+                statusMessage = AppUIStrings.lumaProjectExportCancelledMessage
+            } else {
+                statusMessage = AppUIStrings.lumaProjectFailed(error.localizedDescription)
+            }
+        }
+    }
+
+    func cancelLumaTrackPrompt() {
+        lumaTrackPrompt = nil
+        clearPreparedLumaExport(removeFiles: true)
+        statusMessage = AppUIStrings.lumaProjectExportCancelledMessage
+    }
+
+    func confirmLumaTrackPrompt(optionID: String) {
+        guard let prompt = lumaTrackPrompt,
+              let option = prompt.options.first(where: { $0.id == optionID }) else {
+            return
+        }
+        lumaTrackPrompt = nil
+        do {
+            try applyLumaTrackPrompt(prompt, option: option)
+        } catch {
+            clearPreparedLumaExport(removeFiles: true)
+            statusMessage = (error as? LocalizedError)?.errorDescription ?? AppUIStrings.lumaProjectFailed(error.localizedDescription)
+            logAutomation(
+                "luma_project_injected",
+                fields: [
+                    "status": .string("error"),
+                    "reason": .string(error.localizedDescription)
+                ]
+            )
+        }
+    }
+
+    private func applyLumaTrackPrompt(
+        _ prompt: LumaProjectTrackPromptState,
+        option: LumaProjectTrackOption
+    ) throws {
+        let exportSubtitles = correctedSubtitlesForCurrentFPS()
+        try LumaProjectExport.injectSubtitles(
+            into: prompt.workingProjectURL,
+            targetTrackOffset: option.targetTrackOffset,
+            createNewTrackIfNeeded: option.createsNewTrack,
+            subtitles: exportSubtitles,
+            styleSettings: subtitleStyleSettings
+        )
+        completePreparedLumaExport(
+            primaryURL: prompt.workingProjectURL,
+            exportURLs: [prompt.workingProjectURL]
+        )
+        statusMessage = AppUIStrings.lumaProjectInjectedMessage
+        logAutomation(
+            "luma_project_injected",
+            fields: [
+                "status": .string("ok"),
+                "project_title": .string(prompt.projectTitle),
+                "target_track_offset": .int(option.targetTrackOffset ?? -1),
+                "created_track": .bool(option.createsNewTrack),
+                "cue_count": .int(prompt.cueCount)
+            ]
+        )
+    }
+
+    func handleLumaExportPickerCompletion(_ result: Result<[URL], Error>) {
+        let preparedURL = lumaPreparedPrimaryURL
+        isLumaExportPickerPresented = false
+        switch result {
+        case .success(let urls):
+            statusMessage = AppUIStrings.lumaProjectExportCompletedMessage
+            logAutomation(
+                "luma_export_completed",
+                fields: [
+                    "status": .string("ok"),
+                    "output_filenames": .string(urls.map { AutomationLogger.pathTail($0) }.joined(separator: ","))
+                ]
+            )
+        case .failure(let error):
+            let nsError = error as NSError
+            if nsError.domain == NSCocoaErrorDomain, nsError.code == CocoaError.userCancelled.rawValue {
+                statusMessage = AppUIStrings.lumaProjectExportCancelledMessage
+                logAutomation("luma_export_completed", fields: ["status": .string("cancelled")])
+            } else {
+                statusMessage = AppUIStrings.lumaProjectFailed(error.localizedDescription)
+                logAutomation(
+                    "luma_export_completed",
+                    fields: [
+                        "status": .string("error"),
+                        "reason": .string(error.localizedDescription)
+                    ]
+                )
+            }
+        }
+
+        if preparedURL == lumaPreparedPrimaryURL {
+            clearPreparedLumaExport(removeFiles: true)
+        }
+    }
+
+    func handleFCPXMLSidecarSRTCompletion(_ result: Result<URL, Error>) {
+        pendingSRTSavePurpose = .regular
+        switch result {
+        case .success(let url):
+            syncSubtitleMetadataSidecarIfPossible(
+                to: url,
+                mode: "fcpxml_sidecar"
+            )
+            completeSRTSaveSuccess(to: url, mode: "fcpxml_sidecar")
+            prepareFCPXMLExport(
+                afterSavingSRTTo: url,
+                videoMode: pendingFCPXMLVideoMode ?? .ipad,
+                exportDirectoryURL: fcpxmlExportPreparedDirectoryURL
+            )
+        case .failure(let error):
+            pendingSRTSaveAction = nil
+            pendingSRTSaveFormat = nil
+            subtitleSpeakerSavePrompt = nil
+            completeSRTSaveFailure(error, mode: "fcpxml_sidecar")
+        }
+    }
+
+    private func writeTemporaryFCPXMLSidecar(
+        subtitles: [SubtitleSegment],
+        video: FinalCutProjectExportVideo,
+        directoryURL: URL? = nil,
+        fileManager: FileManager = .default
+    ) throws -> URL {
+        let filename = FinalCutProjectExport.defaultSidecarFilename(
+            videoURL: video.fileURL,
+            srtURL: activeSRTSaveURL
+        )
+        let outputDirectoryURL = directoryURL ?? fileManager.temporaryDirectory
+        let outputURL = outputDirectoryURL.appendingPathComponent(filename)
+        do {
+            try fileManager.createDirectory(
+                at: outputDirectoryURL,
+                withIntermediateDirectories: true
+            )
+            if fileManager.fileExists(atPath: outputURL.path) {
+                try fileManager.removeItem(at: outputURL)
+            }
+            let content = SRTExport.contents(
+                for: subtitles,
+                speakerColorMode: .plain,
+                styleSettings: subtitleStyleSettings.normalized
+            )
+            try content.write(to: outputURL, atomically: true, encoding: .utf8)
+            return outputURL
+        } catch {
+            throw FinalCutProjectExportError.writeFailed(error.localizedDescription)
+        }
+    }
+
+    private func resolvedFCPXMLExportSubtitles(
+        _ sourceSubtitles: [SubtitleSegment]? = nil,
+        fps: Double
+    ) -> [SubtitleSegment] {
+        let baseSubtitles = sourceSubtitles ?? subtitles
+        let corrected = SubtitleTimelineRows.correctingQuantizationOverlaps(
+            for: baseSubtitles,
+            fps: fps
+        )
+        return absorbingShortImportedSilenceGaps(in: corrected, fps: fps)
+    }
+
+    private func prepareFCPXMLExport(
+        afterSavingSRTTo srtURL: URL,
+        videoMode: FinalCutProjectExportVideoMode,
+        exportDirectoryURL: URL? = nil,
+        subtitles: [SubtitleSegment]? = nil
+    ) {
+        statusMessage = AppUIStrings.fcpxmlExportPreparingMessage
+        Task { [weak self] in
+            guard let self else { return }
+            let resolvedVideo = await self.resolveFinalCutProjectExportVideo()
+            await MainActor.run {
+                guard let resolvedVideo else {
+                    self.statusMessage = AppUIStrings.fcpxmlExportNoVideoMessage
+                    self.clearPreparedFCPXMLExport(removeFile: true)
+                    self.logAutomation(
+                        "fcpxml_export_failed",
+                        fields: [
+                            "status": .string("validation_failed"),
+                            "video_mode": .string(videoMode.rawValue),
+                            "reason": .string("missing_files_video")
+                        ]
+                    )
+                    return
+                }
+
+                do {
+                    let resolvedExportSubtitles = self.resolvedFCPXMLExportSubtitles(
+                        subtitles,
+                        fps: resolvedVideo.fps
+                    )
+                    let content = SRTExport.contents(
+                        for: resolvedExportSubtitles,
+                        speakerColorMode: .plain,
+                        styleSettings: self.subtitleStyleSettings.normalized
+                    )
+                    try content.write(to: srtURL, atomically: true, encoding: .utf8)
+
+                    let directoryURL: URL
+                    if let exportDirectoryURL {
+                        directoryURL = exportDirectoryURL
+                    } else {
+                        directoryURL = try FinalCutProjectExport.makeTemporaryExportDirectory()
+                        self.fcpxmlExportPreparedDirectoryURL = directoryURL
+                    }
+
+                    if videoMode == .macbook {
+                        let outputURL = try FinalCutProjectExport.writeTemporaryXML(
+                            video: resolvedVideo,
+                            subtitles: resolvedExportSubtitles,
+                            srtSidecarURL: srtURL,
+                            outputDirectoryURL: directoryURL,
+                            videoMode: videoMode,
+                            mediaReferenceMode: .absolute,
+                            styleSettings: self.subtitleStyleSettings
+                        )
+                        self.completePreparedFCPXMLExport(
+                            outputURL: outputURL,
+                            srtURL: srtURL,
+                            packagedVideoURL: nil,
+                            videoMode: videoMode,
+                            video: resolvedVideo
+                        )
+                        return
+                    }
+
+                    guard videoMode.includesVideoReference else {
+                        let outputURL = try FinalCutProjectExport.writeTemporaryXML(
+                            video: resolvedVideo,
+                            subtitles: resolvedExportSubtitles,
+                            srtSidecarURL: srtURL,
+                            outputDirectoryURL: directoryURL,
+                            videoMode: videoMode,
+                            mediaReferenceMode: .absolute,
+                            styleSettings: self.subtitleStyleSettings
+                        )
+                        self.completePreparedFCPXMLExport(
+                            outputURL: outputURL,
+                            srtURL: srtURL,
+                            packagedVideoURL: nil,
+                            videoMode: videoMode,
+                            video: resolvedVideo
+                        )
+                        return
+                    }
+
+                    guard let sourceVideoURL = resolvedVideo.fileURL else {
+                        self.statusMessage = AppUIStrings.fcpxmlExportNoVideoMessage
+                        self.clearPreparedFCPXMLExport(removeFile: true)
+                        self.logAutomation(
+                            "fcpxml_export_failed",
+                            fields: [
+                                "status": .string("validation_failed"),
+                                "video_mode": .string(videoMode.rawValue),
+                                "reason": .string("missing_files_video_reference")
+                            ]
+                        )
+                        return
+                    }
+
+                    let didAccess = sourceVideoURL.startAccessingSecurityScopedResource()
+                    guard FileManager.default.fileExists(atPath: sourceVideoURL.path) else {
+                        self.statusMessage = AppUIStrings.fcpxmlExportNoVideoMessage
+                        self.clearPreparedFCPXMLExport(removeFile: true)
+                        self.logAutomation(
+                            "fcpxml_export_failed",
+                            fields: [
+                                "status": .string("validation_failed"),
+                                "video_mode": .string(videoMode.rawValue),
+                                "reason": .string("missing_video_file"),
+                                "video_filename": .string(AutomationLogger.pathTail(sourceVideoURL))
+                            ]
+                        )
+                        if didAccess {
+                            sourceVideoURL.stopAccessingSecurityScopedResource()
+                        }
+                        return
+                    }
+
+                    self.isSubtitleVideoExportInProgress = true
+                    self.subtitleVideoExportOperation = .fcpxmlIncludeVideo
+                    self.subtitleVideoExportProgress = 0
+
+                    let capturedStyleSettings = self.subtitleStyleSettings
+                    self.subtitleVideoExportTask = Task { [weak self] in
+                        defer {
+                            if didAccess {
+                                sourceVideoURL.stopAccessingSecurityScopedResource()
+                            }
+                        }
+
+                        do {
+                            let progressRelay = SubtitleVideoExportProgressRelay { [weak self] progress in
+                                self?.subtitleVideoExportProgress = progress
+                            }
+                            let packagedExport = try await Task.detached(priority: .userInitiated) {
+                                let packagedVideoURL = try await FinalCutProjectExport.copyVideoForRelativeExport(
+                                    from: sourceVideoURL,
+                                    to: directoryURL,
+                                    reportProgress: { progress in
+                                        await progressRelay.report(progress * 0.94)
+                                    }
+                                )
+                                await progressRelay.report(0.97)
+                                let exportVideo = FinalCutProjectExportVideo(
+                                    fileURL: packagedVideoURL,
+                                    displayName: resolvedVideo.displayName,
+                                    duration: resolvedVideo.duration,
+                                    fps: resolvedVideo.fps,
+                                    width: resolvedVideo.width,
+                                    height: resolvedVideo.height,
+                                    sourceTimecode: resolvedVideo.sourceTimecode
+                                )
+                                let outputURL = try FinalCutProjectExport.writeTemporaryXML(
+                                    video: exportVideo,
+                                    subtitles: resolvedExportSubtitles,
+                                    srtSidecarURL: srtURL,
+                                    outputDirectoryURL: directoryURL,
+                                    videoMode: videoMode,
+                                    mediaReferenceMode: .relativeToFCPXML,
+                                    styleSettings: capturedStyleSettings
+                                )
+                                await progressRelay.report(1)
+                                return (outputURL, packagedVideoURL)
+                             }.value
+
+                            await MainActor.run {
+                                guard let self else { return }
+                                self.subtitleVideoExportTask = nil
+                                self.isSubtitleVideoExportInProgress = false
+                                self.subtitleVideoExportOperation = nil
+                                self.subtitleVideoExportProgress = 0
+                                self.completePreparedFCPXMLExport(
+                                    outputURL: packagedExport.0,
+                                    srtURL: srtURL,
+                                    packagedVideoURL: packagedExport.1,
+                                    videoMode: videoMode,
+                                    video: resolvedVideo
+                                )
+                            }
+                        } catch {
+                            await MainActor.run {
+                                guard let self else { return }
+                                self.failPreparedFCPXMLExport(videoMode: videoMode, error: error)
+                            }
+                        }
+                    }
+                } catch {
+                    self.failPreparedFCPXMLExport(videoMode: videoMode, error: error)
+                }
+            }
+        }
+    }
+
+    func handleFCPXMLExportPickerCompletion(_ result: Result<[URL], Error>) {
+        let preparedURL = fcpxmlExportPreparedURL
+        isFCPXMLExportPickerPresented = false
+
+        switch result {
+        case .success(let urls):
+            let primaryURL = urls.first { $0.pathExtension.lowercased() == FinalCutProjectExport.fileExtension }
+                ?? urls.first
+                ?? preparedURL
+            statusMessage = AppUIStrings.fcpxmlExportCompletedMessage(primaryURL?.lastPathComponent ?? "FCPXML")
+            logAutomation(
+                "fcpxml_export_completed",
+                fields: [
+                    "status": .string("ok"),
+                    "output_filename": .string(primaryURL.map(AutomationLogger.pathTail) ?? "unknown"),
+                    "output_filenames": .string(urls.map { AutomationLogger.pathTail($0) }.joined(separator: ","))
+                ]
+            )
+        case .failure(let error):
+            let nsError = error as NSError
+            if nsError.domain == NSCocoaErrorDomain, nsError.code == CocoaError.userCancelled.rawValue {
+                statusMessage = AppUIStrings.fcpxmlExportCancelledMessage
+                logAutomation(
+                    "fcpxml_export_completed",
+                    fields: [
+                        "status": .string("cancelled")
+                    ]
+                )
+            } else {
+                statusMessage = AppUIStrings.fcpxmlExportFailed(error.localizedDescription)
+                logAutomation(
+                    "fcpxml_export_completed",
+                    fields: [
+                        "status": .string("error"),
+                        "reason": .string(error.localizedDescription)
+                    ]
+                )
+            }
+        }
+
+        if let preparedURL, preparedURL == fcpxmlExportPreparedURL {
+            clearPreparedFCPXMLExport(removeFile: true)
+        }
+    }
+
+    private func prepareLumaNewProjectExport(subtitles: [SubtitleSegment]) {
+        guard let video = fallbackFinalCutProjectExportVideo else {
+            statusMessage = AppUIStrings.lumaProjectNoVideoMessage
+            return
+        }
+        guard let sourceVideoURL = video.fileURL else {
+            statusMessage = selectedPhotoLibraryVideoIdentifier == nil
+                ? AppUIStrings.lumaProjectNoVideoMessage
+                : AppUIStrings.lumaProjectPhotosUnsupportedMessage
+            return
+        }
+
+        let didAccess = sourceVideoURL.startAccessingSecurityScopedResource()
+        statusMessage = AppUIStrings.lumaProjectPreparingMessage
+        Task { [weak self] in
+            defer {
+                if didAccess {
+                    sourceVideoURL.stopAccessingSecurityScopedResource()
+                }
+            }
+            guard let self else { return }
+            do {
+                let directoryURL = try LumaProjectExport.makeTemporaryExportDirectory()
+                let exportURLs = try LumaProjectExport.createNewProjectPackage(
+                    video: video,
+                    subtitles: subtitles,
+                    styleSettings: self.subtitleStyleSettings,
+                    outputDirectoryURL: directoryURL
+                )
+                await MainActor.run {
+                    self.lumaPreparedDirectoryURL = directoryURL
+                    self.completePreparedLumaExport(
+                        primaryURL: exportURLs.first,
+                        exportURLs: exportURLs
+                    )
+                    self.statusMessage = AppUIStrings.lumaProjectReadyMessage
+                    self.logAutomation(
+                        "luma_project_prepared",
+                        fields: [
+                            "status": .string("ok"),
+                            "action": .string(LumaProjectAction.newProject.rawValue),
+                            "export_file_count": .int(exportURLs.count),
+                            "output_filenames": .string(exportURLs.map { AutomationLogger.pathTail($0) }.joined(separator: ","))
+                        ]
+                    )
+                }
+            } catch {
+                await MainActor.run {
+                    self.clearPreparedLumaExport(removeFiles: true)
+                    self.statusMessage = (error as? LocalizedError)?.errorDescription ?? AppUIStrings.lumaProjectFailed(error.localizedDescription)
+                    self.logAutomation(
+                        "luma_project_prepared",
+                        fields: [
+                            "status": .string("error"),
+                            "action": .string(LumaProjectAction.newProject.rawValue),
+                            "reason": .string(error.localizedDescription)
+                        ]
+                    )
+                }
+            }
+        }
+    }
+
+    private func makeLumaTrackPrompt(
+        summary: LumaProjectInspectionSummary,
+        workingProjectURL: URL,
+        workingDirectoryURL: URL
+    ) -> LumaProjectTrackPromptState {
+        let cueCount = correctedSubtitlesForCurrentFPS().filter { !$0.isGap && !$0.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }.count
+        if summary.emptyOverlayTrackOffsets.isEmpty {
+            return LumaProjectTrackPromptState(
+                projectTitle: summary.projectTitle,
+                workingProjectURL: workingProjectURL,
+                workingDirectoryURL: workingDirectoryURL,
+                fileKind: summary.fileKind,
+                cueCount: cueCount,
+                options: [
+                    LumaProjectTrackOption(
+                        id: "create_track",
+                        title: AppUIStrings.lumaProjectCreateRowOptionTitle,
+                        detail: AppUIStrings.lumaProjectCreateRowOptionDetail,
+                        targetTrackOffset: nil,
+                        createsNewTrack: true
+                    )
+                ],
+                suggestedOptionID: "create_track"
+            )
+        }
+
+        let options = summary.emptyOverlayTrackOffsets.map { offset in
+            LumaProjectTrackOption(
+                id: "track_\(offset)",
+                title: AppUIStrings.lumaProjectRowOptionTitle(offset),
+                detail: AppUIStrings.lumaProjectRowOptionDetail(cueCount),
+                targetTrackOffset: offset,
+                createsNewTrack: false
+            )
+        }
+        return LumaProjectTrackPromptState(
+            projectTitle: summary.projectTitle,
+            workingProjectURL: workingProjectURL,
+            workingDirectoryURL: workingDirectoryURL,
+            fileKind: summary.fileKind,
+            cueCount: cueCount,
+            options: options,
+            suggestedOptionID: options.count == 1 ? options[0].id : nil
+        )
+    }
+
+    private func completePreparedLumaExport(
+        primaryURL: URL?,
+        exportURLs: [URL]
+    ) {
+        lumaPreparedPrimaryURL = primaryURL
+        lumaPreparedExportURLs = exportURLs
+        isLumaExportPickerPresented = true
+    }
+
+    private func clearPreparedLumaExport(removeFiles: Bool) {
+        lumaTrackPrompt = nil
+        if removeFiles {
+            if let lumaPreparedDirectoryURL {
+                try? FileManager.default.removeItem(at: lumaPreparedDirectoryURL)
+            }
+            if let lumaPreparedPrimaryURL,
+               lumaPreparedDirectoryURL == nil || !lumaPreparedPrimaryURL.path.hasPrefix(lumaPreparedDirectoryURL!.path) {
+                try? FileManager.default.removeItem(at: lumaPreparedPrimaryURL)
+            }
+        }
+        lumaPreparedPrimaryURL = nil
+        lumaPreparedExportURLs = []
+        lumaPreparedDirectoryURL = nil
+        isLumaExportPickerPresented = false
+    }
+
+    private func clearPreparedFCPXMLExport(removeFile: Bool) {
+        if removeFile {
+            if let fcpxmlExportPreparedDirectoryURL {
+                try? FileManager.default.removeItem(at: fcpxmlExportPreparedDirectoryURL)
+            }
+            if let fcpxmlExportPreparedURL {
+                if fcpxmlExportPreparedDirectoryURL == nil
+                    || !fcpxmlExportPreparedURL.path.hasPrefix(fcpxmlExportPreparedDirectoryURL!.path) {
+                    try? FileManager.default.removeItem(at: fcpxmlExportPreparedURL)
+                }
+            }
+            if let fcpxmlExportPreparedSidecarURL {
+                if fcpxmlExportPreparedDirectoryURL == nil
+                    || !fcpxmlExportPreparedSidecarURL.path.hasPrefix(fcpxmlExportPreparedDirectoryURL!.path) {
+                    try? FileManager.default.removeItem(at: fcpxmlExportPreparedSidecarURL)
+                }
+            }
+        }
+        fcpxmlExportPreparedURL = nil
+        fcpxmlExportPreparedSidecarURL = nil
+        fcpxmlExportPreparedDirectoryURL = nil
+        fcpxmlExportPreparedExportURLs = []
+    }
+
+    private func completePreparedFCPXMLExport(
+        outputURL: URL,
+        srtURL: URL,
+        packagedVideoURL: URL?,
+        videoMode: FinalCutProjectExportVideoMode,
+        video: FinalCutProjectExportVideo
+    ) {
+        fcpxmlExportPreparedURL = outputURL
+        fcpxmlExportPreparedExportURLs = [
+            outputURL,
+            srtURL,
+            packagedVideoURL
+        ].compactMap { $0 }
+        isFCPXMLExportPickerPresented = true
+        statusMessage = AppUIStrings.fcpxmlExportReadyMessage(outputURL.lastPathComponent)
+        logAutomation(
+            "fcpxml_export_prepared",
+            fields: [
+                "status": .string("ok"),
+                "video_mode": .string(videoMode.rawValue),
+                "includes_video_reference": .bool(videoMode.includesVideoReference),
+                "export_file_count": .int(fcpxmlExportPreparedExportURLs.count),
+                "media_reference_mode": .string(videoMode.includesVideoReference ? "relative_to_fcpxml" : "none"),
+                "output_filename": .string(outputURL.lastPathComponent),
+                "video_filename": .string(packagedVideoURL.map(AutomationLogger.pathTail) ?? video.fileURL.map(AutomationLogger.pathTail) ?? video.displayName),
+                "srt_filename": .string(AutomationLogger.pathTail(srtURL)),
+                "fps": .double(video.fps)
+            ]
+        )
+    }
+
+    private func failPreparedFCPXMLExport(
+        videoMode: FinalCutProjectExportVideoMode,
+        error: Error
+    ) {
+        subtitleVideoExportTask = nil
+        isSubtitleVideoExportInProgress = false
+        subtitleVideoExportOperation = nil
+        subtitleVideoExportProgress = 0
+        clearPreparedFCPXMLExport(removeFile: true)
+        if error is CancellationError {
+            statusMessage = AppUIStrings.fcpxmlExportCancelledMessage
+            logAutomation(
+                "fcpxml_export_failed",
+                fields: [
+                    "status": .string("cancelled"),
+                    "video_mode": .string(videoMode.rawValue)
+                ]
+            )
+            return
+        }
+
+        statusMessage = error.localizedDescription.isEmpty
+            ? AppUIStrings.fcpxmlExportFailed("Unknown error")
+            : AppUIStrings.fcpxmlExportFailed(error.localizedDescription)
+        logAutomation(
+            "fcpxml_export_failed",
+            fields: [
+                "status": .string("error"),
+                "video_mode": .string(videoMode.rawValue),
+                "reason": .string(error.localizedDescription)
+            ]
+        )
+    }
+}

@@ -1,0 +1,224 @@
+import AVKit
+import SwiftUI
+import UIKit
+
+struct TimelinePlayheadBridge: Equatable {
+    let xPosition: CGFloat
+    let topY: CGFloat
+    let bottomY: CGFloat
+}
+
+struct TimelinePlayheadBridgeView: View {
+    let xPosition: CGFloat
+    let topY: CGFloat
+    let bottomY: CGFloat
+    let visualState: PlayheadVisualState
+    @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
+
+    var body: some View {
+        let height = max(1, bottomY - topY)
+        Rectangle()
+            .fill(
+                Color.playheadAccent(
+                    for: visualState,
+                    whiteModeEnabled: editorInterfaceSettings.whiteModeEnabled
+                )
+                .opacity(0.72)
+            )
+            .frame(width: 1, height: height)
+            .position(x: xPosition, y: topY + height / 2)
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+    }
+}
+
+struct PlayheadSliceTarget: Equatable, Sendable {
+    let segmentID: UUID
+    let splitFrame: Int
+}
+
+struct PlayheadSilenceTarget: Equatable, Sendable {
+    let silenceSegment: SubtitleSegment
+    let playheadFrame: Int
+}
+
+func resolvePlayheadSliceTargets(
+    timelineSubtitles: [SubtitleSegment],
+    playheadFrame: Int,
+    fps: Double
+) -> (slice: PlayheadSliceTarget?, silence: PlayheadSilenceTarget?)? {
+    let minimumSideFrames = max(1, FrameClockSync.frame(for: 0.1, fps: fps, mode: .ceil))
+    var sliceTarget: PlayheadSliceTarget?
+    var silenceTarget: PlayheadSilenceTarget?
+
+    for segment in timelineSubtitles {
+        let startFrame = FrameClockSync.frame(for: segment.start, fps: fps)
+        let endFrame = FrameClockSync.frame(for: segment.end, fps: fps)
+
+        if segment.isGap {
+            if silenceTarget == nil,
+               playheadFrame > startFrame,
+               playheadFrame < endFrame {
+                silenceTarget = PlayheadSilenceTarget(
+                    silenceSegment: segment,
+                    playheadFrame: playheadFrame
+                )
+            }
+            continue
+        }
+
+        guard sliceTarget == nil else { continue }
+        guard playheadFrame >= startFrame,
+              playheadFrame <= endFrame else {
+            continue
+        }
+        if let splitFrame = SubtitleSegmentSliceGesture.playheadSplitFrame(
+            currentFrame: playheadFrame,
+            segmentStartFrame: startFrame,
+            segmentEndFrame: endFrame,
+            minimumSideFrames: minimumSideFrames
+        ) {
+            sliceTarget = PlayheadSliceTarget(segmentID: segment.id, splitFrame: splitFrame)
+        }
+    }
+
+    return (sliceTarget, silenceTarget)
+}
+
+struct TimelinePlayheadOverlayView: View {
+    let playheadBridge: TimelinePlayheadBridge
+    let waveformWidgetFrame: CGRect
+    let subtitleSegmentsWidgetFrame: CGRect
+    let videoState: VideoPresentationState
+    let timelineTotalFrames: Int
+    let timelineSubtitles: [SubtitleSegment]
+    let currentPlayheadVisualState: PlayheadVisualState
+    let showsBridgeLine: Bool
+    let trackpadSliceVisualOffsetY: CGFloat
+    let playheadScrubLayout: TimelineViewportLayout
+    let activeSubtitleText: String
+    let onBeginSliceDrag: () -> Void
+    let onSliceDragActivityChanged: (Bool) -> Void
+    let onBeginPlayheadScrub: () -> Void
+    let onPlayheadScrubActivityChanged: (Bool) -> Void
+    let onScrubPlayheadFrame: (Int, Bool) -> Void
+    let requestSubtitleSplit: (UUID, Int) -> Void
+    let requestSilencePlayheadAdd: (SubtitleSegment, Int) -> Void
+
+    @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
+
+    var body: some View {
+        GeometryReader { proxy in
+            ZStack(alignment: .topLeading) {
+                if showsBridgeLine && playheadScrubLayout.isPlayheadVisible {
+                    bridgeView
+                        .zIndex(1)
+                }
+                if playheadScrubLayout.isPlayheadVisible {
+                    interactiveSliceOverlay
+                        .zIndex(2)
+
+                    PlayheadUnifiedOverlayView(
+                        timeText: videoState.timeText,
+                        frameText: videoState.frameText,
+                        activeSubtitleText: activeSubtitleText,
+                        clampedXPosition: playheadBridge.xPosition,
+                        viewportWidth: proxy.size.width,
+                        rulerHeight: 46
+                    )
+                    .offset(x: 0, y: waveformWidgetFrame.minY)
+                    .zIndex(10)
+                }
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+    }
+
+    private var bridgeView: some View {
+        TimelinePlayheadBridgeView(
+            xPosition: playheadBridge.xPosition,
+            topY: playheadBridge.topY,
+            bottomY: playheadBridge.bottomY,
+            visualState: currentPlayheadVisualState
+        )
+    }
+
+    @ViewBuilder
+    private var interactiveSliceOverlay: some View {
+        if let targets = playheadSliceTargets(
+            playheadFrame: FrameClockSync.clampedFrame(videoState.currentFrame, totalFrames: timelineTotalFrames),
+            fps: videoState.normalizedFPS
+        ) {
+            let layout = interactiveSliceLayout()
+            PlayheadInteractiveSliceOverlay(
+                xPosition: playheadBridge.xPosition,
+                ovalHandleVisualState: currentPlayheadVisualState,
+                ovalHandleCenterY: layout.ovalHandleCenterY,
+                ovalHandleTouchHeight: layout.ovalHandleTouchHeight,
+                gripRestingCenterY: layout.gripRestingCenterY,
+                segmentTopY: layout.segmentTopY,
+                segmentKnobCenterY: layout.segmentKnobCenterY,
+                segmentBlockHeight: layout.segmentBlockHeight,
+                externalSliceDragOffsetY: trackpadSliceVisualOffsetY,
+                playheadScrubLayout: playheadScrubLayout,
+                timelineTotalFrames: timelineTotalFrames,
+                target: targets.slice,
+                silenceTarget: targets.silence,
+                onBeginSliceDrag: onBeginSliceDrag,
+                onSliceDragActivityChanged: onSliceDragActivityChanged,
+                onBeginPlayheadScrub: onBeginPlayheadScrub,
+                onPlayheadScrubActivityChanged: onPlayheadScrubActivityChanged,
+                onScrubPlayheadFrame: onScrubPlayheadFrame,
+                onCommitSlice: { target in
+                    requestSubtitleSplit(target.segmentID, target.splitFrame)
+                },
+                onCommitSilenceAdd: { target in
+                    requestSilencePlayheadAdd(target.silenceSegment, target.playheadFrame)
+                }
+            )
+        }
+    }
+
+    private func interactiveSliceLayout() -> PlayheadInteractiveSliceLayout {
+        PlayheadInteractiveSliceLayout.resolve(
+            waveformWidgetFrame: waveformWidgetFrame,
+            subtitleSegmentsWidgetFrame: subtitleSegmentsWidgetFrame,
+            editorInterfaceSettings: editorInterfaceSettings
+        )
+    }
+
+    private func playheadSliceTargets(
+        playheadFrame: Int,
+        fps: Double
+    ) -> (slice: PlayheadSliceTarget?, silence: PlayheadSilenceTarget?)? {
+        resolvePlayheadSliceTargets(
+            timelineSubtitles: timelineSubtitles,
+            playheadFrame: playheadFrame,
+            fps: fps
+        )
+    }
+}
+
+struct SubtitleEditorKeyboardOverlayModifier: ViewModifier {
+    let ignoresKeyboard: Bool
+
+    @ViewBuilder
+    func body(content: Content) -> some View {
+        if ignoresKeyboard {
+            content.ignoresSafeArea(.keyboard, edges: .bottom)
+        } else {
+            content
+        }
+    }
+}
+
+struct EditorCanvasOutsideRectDismissShape: Shape {
+    let excludedRect: CGRect
+
+    func path(in rect: CGRect) -> Path {
+        var path = Path()
+        path.addRect(rect)
+        path.addRect(excludedRect)
+        return path
+    }
+}

@@ -1,0 +1,554 @@
+import Foundation
+import Combine
+import AVFoundation
+
+// MARK: - Export Video Helper Types
+actor SubtitleVideoExportProgressRelay {
+    private let update: @MainActor @Sendable (Double) -> Void
+
+    init(update: @escaping @MainActor @Sendable (Double) -> Void) {
+        self.update = update
+    }
+
+    func report(_ value: Double) async {
+        await update(max(0, min(value, 1)))
+    }
+}
+
+struct PendingSubtitleVideoExportAdGate {
+    let request: AdMobAdapterRequest
+    let styleSettings: SubtitleStyleSettings
+    let widthMode: SubtitleVideoExportWidthMode
+    let customWidth: Int?
+}
+
+// MARK: - Export Video Extension
+extension ContentViewModel {
+    func cancelActiveSubtitleVideoExport() {
+        guard isSubtitleVideoExportInProgress else { return }
+        subtitleVideoExportTask?.cancel()
+        subtitleVideoExportTask = nil
+        isSubtitleVideoExportInProgress = false
+        clearPreparedSubtitleVideoExport(removeFile: true)
+        statusMessage = AppUIStrings.subtitleVideoExportCancelledMessage
+    }
+
+    func requestSubtitleVideoExport(
+        styleSettings: SubtitleStyleSettings,
+        widthMode: SubtitleVideoExportWidthMode,
+        customWidth: Int?,
+        bypassesAdGate: Bool = false
+    ) {
+        if isSubtitleVideoExportInProgress {
+            statusMessage = inProgressStatusMessage(for: subtitleVideoExportOperation)
+            logAutomation(
+                "subtitle_video_export_requested",
+                fields: [
+                    "status": .string("ignored"),
+                    "reason": .string("already_running")
+                ]
+            )
+            return
+        }
+        if subtitleVideoExportAdGatePresentation != nil, !bypassesAdGate {
+            statusMessage = AppUIStrings.subtitleVideoExportAdGateReadyMessage
+            logAutomation(
+                "subtitle_video_export_requested",
+                fields: [
+                    "status": .string("ignored"),
+                    "reason": .string("ad_gate_already_ready")
+                ]
+            )
+            return
+        }
+
+        let exportSubtitles = correctedSubtitlesForCurrentFPS()
+        let normalizedSettings = styleSettings.normalized
+        let normalizedFPS = FrameClockSync.normalizeFPS(videoState.totalFrames > 0 ? videoState.normalizedFPS : 30)
+        let outputFormat = editorInterfaceSettings.videoExportFormat
+        let plan: SubtitleVideoExportPlan
+        do {
+            plan = try SubtitleVideoExportRenderer.makePlan(
+                subtitles: exportSubtitles,
+                settings: normalizedSettings,
+                outputFormat: outputFormat,
+                widthMode: widthMode,
+                customWidth: customWidth,
+                loadedVideoWidth: subtitleVideoExportLoadedVideoWidth,
+                sourceDisplayName: subtitleVideoExportSourceDisplayName,
+                fallbackBaseName: subtitleVideoExportBaseName,
+                fps: normalizedFPS
+            )
+        } catch {
+            statusMessage = error.localizedDescription.isEmpty
+                ? AppUIStrings.subtitleVideoExportUnavailableMessage
+                : error.localizedDescription
+            logAutomation(
+                "subtitle_video_export_requested",
+                fields: [
+                    "status": .string("validation_failed"),
+                    "output_format": .string(outputFormat.rawValue),
+                    "width_mode": .string(widthMode.rawValue),
+                    "custom_width": .int(customWidth ?? 0),
+                    "reason": .string(error.localizedDescription)
+                ]
+            )
+            return
+        }
+
+        if !bypassesAdGate {
+            let adRequest = ExportMonetizationPolicy.request(for: .subtitleVideo, state: monetizationState)
+            logAutomation(
+                "subtitle_video_export_requested",
+                fields: [
+                    "status": .string(adRequest.shouldShowAd ? "ad_gate_ready" : "started"),
+                    "output_format": .string(plan.outputFormat.rawValue),
+                    "width_mode": .string(widthMode.rawValue),
+                    "custom_width": .int(customWidth ?? 0),
+                    "render_width": .int(plan.renderWidth),
+                    "render_height": .int(plan.renderHeight),
+                    "total_frames": .int(plan.totalFrames),
+                    "output_filename": .string(plan.outputFilename),
+                    "ad_placement": .string(adRequest.placement.rawValue),
+                    "purchase_state": .string(adRequest.purchaseState),
+                    "ad_required": .bool(adRequest.shouldShowAd),
+                    "ad_format": .string(adRequest.format.rawValue),
+                    "required_watch_seconds": .int(adRequest.requiredWatchSeconds ?? 0)
+                ]
+            )
+            if adRequest.shouldShowAd {
+                pendingSubtitleVideoExportAdGate = PendingSubtitleVideoExportAdGate(
+                    request: adRequest,
+                    styleSettings: normalizedSettings,
+                    widthMode: widthMode,
+                    customWidth: customWidth
+                )
+                subtitleVideoExportAdGatePresentation = ExportAdGatePresentation.presentation(
+                    for: adRequest,
+                    changedSubtitleCount: unsavedSubtitleChanges.changedSegmentCount,
+                    textChangeCount: unsavedSubtitleChanges.textChangedIDs.count,
+                    timingChangeCount: unsavedSubtitleChanges.timingChangedIDs.count,
+                    currentFilename: AppUIStrings.subtitleVideoExportTitle,
+                    saveAsFilename: plan.outputFilename
+                )
+                statusMessage = AppUIStrings.subtitleVideoExportAdGateReadyMessage
+                preloadAdIfNeeded(adRequest)
+                return
+            }
+        }
+
+        clearPreparedSubtitleVideoExport(removeFile: true)
+        isSubtitleVideoExportPickerPresented = false
+        isSubtitleVideoExportInProgress = true
+        subtitleVideoExportOperation = .subtitleOnly
+        subtitleVideoExportProgress = 0
+        statusMessage = AppUIStrings.subtitleVideoExportPreparingMessage
+        logAutomation(
+            "subtitle_video_export_requested",
+            fields: [
+                "status": .string("started"),
+                "output_format": .string(plan.outputFormat.rawValue),
+                "width_mode": .string(widthMode.rawValue),
+                "custom_width": .int(customWidth ?? 0),
+                "render_width": .int(plan.renderWidth),
+                "render_height": .int(plan.renderHeight),
+                "total_frames": .int(plan.totalFrames),
+                "output_filename": .string(plan.outputFilename)
+            ]
+        )
+
+        subtitleVideoExportTask = Task { [weak self] in
+            do {
+                let progressRelay = SubtitleVideoExportProgressRelay { [weak self] progress in
+                    self?.subtitleVideoExportProgress = progress
+                }
+                let outputURL = try await Task.detached(priority: .userInitiated) {
+                    try await SubtitleVideoExportRenderer.renderSync(
+                        plan: plan,
+                        subtitles: exportSubtitles,
+                        settings: normalizedSettings,
+                        reportProgress: { progress in
+                            await progressRelay.report(progress)
+                        }
+                    )
+                }.value
+
+                await MainActor.run {
+                    guard let self else { return }
+                    self.subtitleVideoExportTask = nil
+                    self.subtitleVideoExportProgress = 1
+                    self.copyForcedPreparedExportIfNeeded(sourceURL: outputURL, operation: .subtitleOnly)
+                    self.logAutomation(
+                        "subtitle_video_export_rendered",
+                        fields: [
+                            "status": .string("ok"),
+                            "output_format": .string(plan.outputFormat.rawValue),
+                            "output_filename": .string(plan.outputFilename),
+                            "render_width": .int(plan.renderWidth),
+                            "render_height": .int(plan.renderHeight),
+                            "total_frames": .int(plan.totalFrames)
+                        ]
+                    )
+                    self.finalizeRenderedVideoExport(
+                        outputURL: outputURL,
+                        operation: .subtitleOnly,
+                        completedFilename: plan.outputFilename
+                    )
+                }
+            } catch let error as SubtitleVideoExportRenderError {
+                await MainActor.run {
+                    guard let self else { return }
+                    self.subtitleVideoExportTask = nil
+                    self.isSubtitleVideoExportInProgress = false
+                    self.subtitleVideoExportProgress = 0
+                    self.clearPreparedSubtitleVideoExport(removeFile: true)
+                    switch error {
+                    case .cancelled:
+                        self.statusMessage = AppUIStrings.subtitleVideoExportCancelledMessage
+                    default:
+                        self.statusMessage = AppUIStrings.subtitleVideoExportFailed(
+                            error.localizedDescription
+                        )
+                    }
+                    self.logAutomation(
+                        "subtitle_video_export_failed",
+                        fields: [
+                            "status": .string(error == .cancelled ? "cancelled" : "error"),
+                            "output_format": .string(plan.outputFormat.rawValue),
+                            "output_filename": .string(plan.outputFilename),
+                            "reason": .string(error.localizedDescription)
+                        ]
+                    )
+                }
+            } catch {
+                await MainActor.run {
+                    guard let self else { return }
+                    self.subtitleVideoExportTask = nil
+                    self.isSubtitleVideoExportInProgress = false
+                    self.subtitleVideoExportProgress = 0
+                    self.clearPreparedSubtitleVideoExport(removeFile: true)
+                    self.statusMessage = AppUIStrings.subtitleVideoExportFailed(error.localizedDescription)
+                    self.logAutomation(
+                        "subtitle_video_export_failed",
+                        fields: [
+                            "status": .string("error"),
+                            "output_format": .string(plan.outputFormat.rawValue),
+                            "output_filename": .string(plan.outputFilename),
+                            "reason": .string(error.localizedDescription)
+                        ]
+                    )
+                }
+            }
+        }
+    }
+
+    func requestVideoWithSubtitlesExport(styleSettings: SubtitleStyleSettings) {
+        guard featureAccessSnapshot.videoWithSubtitlesExport.isVisible else {
+            statusMessage = AppUIStrings.videoWithSubtitlesExportUnavailableMessage
+            logAutomation(
+                "video_with_subtitles_export_requested",
+                fields: [
+                    "status": .string("blocked"),
+                    "reason": .string("hidden_in_current_surface")
+                ]
+            )
+            return
+        }
+
+        if isSubtitleVideoExportInProgress {
+            statusMessage = inProgressStatusMessage(for: subtitleVideoExportOperation)
+            logAutomation(
+                "video_with_subtitles_export_requested",
+                fields: [
+                    "status": .string("ignored"),
+                    "reason": .string("already_running")
+                ]
+            )
+            return
+        }
+
+        guard let exportSource = burnedSubtitleVideoExportSource else {
+            statusMessage = AppUIStrings.videoWithSubtitlesExportNoVideoMessage
+            logAutomation(
+                "video_with_subtitles_export_requested",
+                fields: [
+                    "status": .string("validation_failed"),
+                    "reason": .string("missing_video_source")
+                ]
+            )
+            return
+        }
+
+        let exportSubtitles = correctedSubtitlesForCurrentFPS()
+        guard exportSubtitles.contains(where: { !$0.isGap && !$0.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }) else {
+            statusMessage = AppUIStrings.subtitleVideoExportNoSubtitleMessage
+            logAutomation(
+                "video_with_subtitles_export_requested",
+                fields: [
+                    "status": .string("validation_failed"),
+                    "reason": .string("no_subtitles")
+                ]
+            )
+            return
+        }
+
+        let normalizedSettings = styleSettings.normalized
+        let normalizedFPS = FrameClockSync.normalizeFPS(videoState.totalFrames > 0 ? videoState.normalizedFPS : 30)
+        let outputFormat = editorInterfaceSettings.videoExportFormat
+        let fallbackBaseName = subtitleVideoExportBaseName
+
+        clearPreparedSubtitleVideoExport(removeFile: true)
+        isSubtitleVideoExportPickerPresented = false
+        isSubtitleVideoExportInProgress = true
+        subtitleVideoExportOperation = .videoWithSubtitles
+        subtitleVideoExportProgress = 0
+        statusMessage = AppUIStrings.videoWithSubtitlesExportPreparingMessage
+        logAutomation(
+            "video_with_subtitles_export_requested",
+            fields: [
+                "status": .string("started"),
+                "output_format": .string(outputFormat.rawValue),
+                "source_name": .string(exportSource.displayName)
+            ]
+        )
+
+        subtitleVideoExportTask = Task { [weak self] in
+            do {
+                let progressRelay = SubtitleVideoExportProgressRelay { [weak self] progress in
+                    self?.subtitleVideoExportProgress = progress
+                }
+                let exportResult = try await Task.detached(priority: .userInitiated) {
+                    try await BurnedSubtitleVideoExportRenderer.prepareAndRender(
+                        source: exportSource,
+                        subtitles: exportSubtitles,
+                        settings: normalizedSettings,
+                        outputFormat: outputFormat,
+                        fallbackBaseName: fallbackBaseName,
+                        fps: normalizedFPS,
+                        reportProgress: { progress in
+                            await progressRelay.report(progress)
+                        }
+                    )
+                }.value
+
+                await MainActor.run {
+                    guard let self else { return }
+                    self.subtitleVideoExportTask = nil
+                    self.subtitleVideoExportProgress = 1
+                    self.copyForcedPreparedExportIfNeeded(sourceURL: exportResult.0, operation: .videoWithSubtitles)
+                    self.logAutomation(
+                        "video_with_subtitles_export_rendered",
+                        fields: [
+                            "status": .string("ok"),
+                            "output_format": .string(exportResult.1.outputFormat.rawValue),
+                            "output_filename": .string(exportResult.1.outputFilename),
+                            "render_width": .int(exportResult.1.renderWidth),
+                            "render_height": .int(exportResult.1.renderHeight),
+                            "source_codec": .string(exportResult.1.sourceCodec ?? "unknown"),
+                            "source_bitrate": .int(exportResult.1.sourceBitrate ?? 0),
+                            "source_color_primaries": .string(exportResult.1.sourceColorPrimaries ?? "unknown"),
+                            "source_transfer_function": .string(exportResult.1.sourceTransferFunction ?? "unknown"),
+                            "device_tier": .string(exportResult.1.deviceTier),
+                            "allows_multi_pass": .bool(exportResult.1.allowsMultiPass),
+                            "preset_candidates": .string(exportResult.1.presetCandidates.joined(separator: "|"))
+                        ]
+                    )
+                    self.finalizeRenderedVideoExport(
+                        outputURL: exportResult.0,
+                        operation: .videoWithSubtitles,
+                        completedFilename: exportResult.1.outputFilename
+                    )
+                }
+            } catch let error as BurnedSubtitleVideoExportValidationError {
+                await MainActor.run {
+                    guard let self else { return }
+                    self.subtitleVideoExportTask = nil
+                    self.isSubtitleVideoExportInProgress = false
+                    self.subtitleVideoExportProgress = 0
+                    self.clearPreparedSubtitleVideoExport(removeFile: true)
+                    self.statusMessage = error.localizedDescription
+                    self.logAutomation(
+                        "video_with_subtitles_export_failed",
+                        fields: [
+                            "status": .string("validation_failed"),
+                            "reason": .string(error.localizedDescription)
+                        ]
+                    )
+                }
+            } catch let error as BurnedSubtitleVideoExportRenderError {
+                await MainActor.run {
+                    guard let self else { return }
+                    self.subtitleVideoExportTask = nil
+                    self.isSubtitleVideoExportInProgress = false
+                    self.subtitleVideoExportProgress = 0
+                    self.clearPreparedSubtitleVideoExport(removeFile: true)
+                    switch error {
+                    case .cancelled:
+                        self.statusMessage = AppUIStrings.subtitleVideoExportCancelledMessage
+                    default:
+                        self.statusMessage = AppUIStrings.videoWithSubtitlesExportFailed(
+                            error.localizedDescription
+                        )
+                    }
+                    self.logAutomation(
+                        "video_with_subtitles_export_failed",
+                        fields: [
+                            "status": .string(error == .cancelled ? "cancelled" : "error"),
+                            "reason": .string(error.localizedDescription)
+                        ]
+                    )
+                }
+            } catch {
+                await MainActor.run {
+                    guard let self else { return }
+                    self.subtitleVideoExportTask = nil
+                    self.isSubtitleVideoExportInProgress = false
+                    self.subtitleVideoExportProgress = 0
+                    self.clearPreparedSubtitleVideoExport(removeFile: true)
+                    self.statusMessage = AppUIStrings.videoWithSubtitlesExportFailed(error.localizedDescription)
+                    self.logAutomation(
+                        "video_with_subtitles_export_failed",
+                        fields: [
+                            "status": .string("error"),
+                            "reason": .string(error.localizedDescription)
+                        ]
+                    )
+                }
+            }
+        }
+    }
+
+    func handleSubtitleVideoExportPickerCompletion(_ result: Result<URL, Error>) {
+        let tempURL = subtitleVideoExportPreparedURL
+        let operation = subtitleVideoExportOperation
+        subtitleVideoExportTask = nil
+        isSubtitleVideoExportInProgress = false
+        isSubtitleVideoExportPickerPresented = false
+        subtitleVideoExportProgress = 0
+
+        switch result {
+        case .success(let url):
+            statusMessage = operation == .videoWithSubtitles
+                ? AppUIStrings.videoWithSubtitlesExportCompletedMessage(url.lastPathComponent)
+                : AppUIStrings.subtitleVideoExportCompletedMessage(url.lastPathComponent)
+            logAutomation(
+                operation == .videoWithSubtitles
+                    ? "video_with_subtitles_export_completed"
+                    : "subtitle_video_export_completed",
+                fields: [
+                    "status": .string("ok"),
+                    "output_filename": .string(AutomationLogger.pathTail(url))
+                ]
+            )
+        case .failure(let error):
+            let nsError = error as NSError
+            if nsError.domain == NSCocoaErrorDomain, nsError.code == CocoaError.userCancelled.rawValue {
+                statusMessage = AppUIStrings.subtitleVideoExportCancelledMessage
+                logAutomation(
+                    operation == .videoWithSubtitles
+                        ? "video_with_subtitles_export_completed"
+                        : "subtitle_video_export_completed",
+                    fields: [
+                        "status": .string("cancelled")
+                    ]
+                )
+            } else {
+                statusMessage = operation == .videoWithSubtitles
+                    ? AppUIStrings.videoWithSubtitlesExportFailed(error.localizedDescription)
+                    : AppUIStrings.subtitleVideoExportFailed(error.localizedDescription)
+                logAutomation(
+                    operation == .videoWithSubtitles
+                        ? "video_with_subtitles_export_completed"
+                        : "subtitle_video_export_completed",
+                    fields: [
+                        "status": .string("error"),
+                        "reason": .string(error.localizedDescription)
+                    ]
+                )
+            }
+        }
+
+        subtitleVideoExportPreparedURL = nil
+        subtitleVideoExportOperation = nil
+        if let tempURL {
+            try? FileManager.default.removeItem(at: tempURL)
+        }
+    }
+
+    func clearPreparedSubtitleVideoExport(removeFile: Bool) {
+        if removeFile, let subtitleVideoExportPreparedURL {
+            try? FileManager.default.removeItem(at: subtitleVideoExportPreparedURL)
+        }
+        pendingSubtitleVideoExportAdGate = nil
+        subtitleVideoExportAdGatePresentation = nil
+        subtitleVideoExportPreparedURL = nil
+        subtitleVideoExportOperation = nil
+        subtitleVideoExportProgress = 0
+    }
+
+    func inProgressStatusMessage(for operation: SubtitleVideoExportProgressOperation?) -> String {
+        switch operation {
+        case .videoWithSubtitles:
+            return AppUIStrings.videoWithSubtitlesExportInProgressMessage
+        case .fcpxmlIncludeVideo:
+            return AppUIStrings.fcpxmlExportInProgressMessage
+        case .subtitleOnly, .none:
+            return AppUIStrings.subtitleVideoExportInProgressMessage
+        }
+    }
+
+    private func finalizeRenderedVideoExport(
+        outputURL: URL,
+        operation: SubtitleVideoExportProgressOperation,
+        completedFilename: String
+    ) {
+        Task { [weak self] in
+            guard let self else { return }
+            do {
+                _ = try await PhotoLibraryVideoSavePipeline.saveVideo(at: outputURL)
+                await MainActor.run {
+                    self.subtitleVideoExportTask = nil
+                    self.isSubtitleVideoExportInProgress = false
+                    self.isSubtitleVideoExportPickerPresented = false
+                    self.subtitleVideoExportPreparedURL = nil
+                    self.subtitleVideoExportOperation = nil
+                    self.subtitleVideoExportProgress = 0
+                    self.statusMessage = operation == .videoWithSubtitles
+                        ? AppUIStrings.videoWithSubtitlesExportSavedToPhotosMessage(completedFilename)
+                        : AppUIStrings.subtitleVideoExportSavedToPhotosMessage(completedFilename)
+                    self.logAutomation(
+                        operation == .videoWithSubtitles
+                            ? "video_with_subtitles_export_saved_to_photos"
+                            : "subtitle_video_export_saved_to_photos",
+                        fields: [
+                            "status": .string("ok"),
+                            "output_filename": .string(completedFilename)
+                        ]
+                    )
+                    try? FileManager.default.removeItem(at: outputURL)
+                }
+            } catch {
+                await MainActor.run {
+                    self.subtitleVideoExportTask = nil
+                    self.isSubtitleVideoExportInProgress = false
+                    self.subtitleVideoExportPreparedURL = outputURL
+                    self.subtitleVideoExportOperation = operation
+                    self.isSubtitleVideoExportPickerPresented = true
+                    self.statusMessage = operation == .videoWithSubtitles
+                        ? AppUIStrings.videoWithSubtitlesExportReadyMessage(completedFilename)
+                        : AppUIStrings.subtitleVideoExportReadyMessage(completedFilename)
+                    self.logAutomation(
+                        operation == .videoWithSubtitles
+                            ? "video_with_subtitles_export_saved_to_photos"
+                            : "subtitle_video_export_saved_to_photos",
+                        fields: [
+                            "status": .string("fallback_to_files"),
+                            "output_filename": .string(completedFilename),
+                            "reason": .string(error.localizedDescription)
+                        ]
+                    )
+                }
+            }
+        }
+    }
+}

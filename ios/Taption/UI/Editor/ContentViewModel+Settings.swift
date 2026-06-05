@@ -1,0 +1,244 @@
+import Foundation
+import Combine
+import AVFoundation
+import Photos
+
+// MARK: - Extension
+extension ContentViewModel {
+        func openHelp(topicID: String = "quick-start") {
+            statusMessage = AppUIStrings.helpOpenedMessage
+            logAutomation(
+                "help_opened",
+                fields: [
+                    "screen": .string("help"),
+                    "topic": .string(topicID),
+                    "topic_count": .int(HelpContent.topics.count),
+                    "status": .string("ok")
+                ]
+            )
+        }
+    
+        func applySubtitleStyleSettings(_ settings: SubtitleStyleSettings) {
+            let normalized = settings.normalized
+            subtitleStyleSettings = normalized
+            refreshSubtitleUnsavedChanges()
+            statusMessage = AppUIStrings.subtitleStyleAppliedMessage
+            logAutomation(
+                "subtitle_style_updated",
+                fields: [
+                    "font_family": .string(normalized.fontFamily),
+                    "font_size": .int(normalized.fontSize),
+                    "alignment": .string(normalized.alignment.rawValue),
+                    "line_spacing": .int(normalized.lineSpacing),
+                    "vertical_offset": .int(normalized.verticalOffset),
+                    "bold": .bool(normalized.isBold),
+                    "text_color": .string(normalized.textColorHex),
+                    "border_color": .string(normalized.borderColorHex),
+                    "border_width": .int(normalized.borderWidth),
+                    "shadow_enabled": .bool(normalized.isShadowEnabled),
+                    "background_enabled": .bool(normalized.isBackgroundEnabled),
+                    "background_color": .string(normalized.backgroundColorHex),
+                    "background_opacity": .int(normalized.backgroundOpacityPercent),
+                    "background_radius": .int(normalized.backgroundCornerRadius),
+                    "background_margin": .int(normalized.backgroundMargin),
+                    "background_width": .int(normalized.backgroundWidth),
+                    "background_width_mode": .string(normalized.backgroundWidthMode.rawValue),
+                    "background_fit_preset": .int(normalized.backgroundFitPreset.rawValue),
+                    "speaker_s1_avatar_crop_mode": .string(normalized.speakerS1AvatarCropMode.rawValue),
+                    "speaker_s2_avatar_crop_mode": .string(normalized.speakerS2AvatarCropMode.rawValue),
+                    "speaker_s3_avatar_crop_mode": .string(normalized.speakerS3AvatarCropMode.rawValue),
+                    "status": .string("ok")
+                ]
+            )
+        }
+    
+        func savedSubtitleStyleUserSettings() -> SubtitleStyleSettings {
+            subtitleStyleUserSettingsStore.load(defaultSettings: .desktopDefault)
+        }
+    
+        func saveSubtitleStyleUserSettings(_ settings: SubtitleStyleSettings) {
+            let normalized = settings.normalized
+            do {
+                try subtitleStyleUserSettingsStore.save(normalized)
+                subtitleStyleSettings = normalized
+                refreshSubtitleUnsavedChanges()
+                statusMessage = AppUIStrings.subtitleStyleSavedMessage
+                logAutomation(
+                    "subtitle_style_user_settings_saved",
+                    fields: [
+                        "text_color": .string(normalized.textColorHex),
+                        "border_color": .string(normalized.borderColorHex),
+                        "shadow_color": .string(normalized.shadowColorHex),
+                        "background_color": .string(normalized.backgroundColorHex),
+                        "speaker_s1_color": .string(normalized.speakerS1ColorHex),
+                        "speaker_s2_color": .string(normalized.speakerS2ColorHex),
+                        "speaker_s3_color": .string(normalized.speakerS3ColorHex),
+                        "status": .string("ok")
+                    ]
+                )
+            } catch {
+                statusMessage = AppUIStrings.subtitleStyleSaveFailed(error.localizedDescription)
+                logAutomation(
+                    "subtitle_style_user_settings_save_failed",
+                    fields: [
+                        "reason": .string(error.localizedDescription),
+                        "status": .string("error")
+                    ]
+                )
+            }
+        }
+    
+        func applyEditorInterfaceSettings(_ settings: EditorInterfaceSettings) {
+            let normalized = settings.normalized
+            guard editorInterfaceSettings != normalized else { return }
+            let previousVADEnabled = editorInterfaceSettings.waveformVADEnabled
+            let previousVADSettings = editorInterfaceSettings.effectiveWaveformVADSettings
+            editorInterfaceSettings = normalized
+            editorInterfaceSettingsStore.save(normalized)
+            if previousVADEnabled != normalized.waveformVADEnabled
+                || (
+                    normalized.waveformVADEnabled
+                    && previousVADSettings != normalized.effectiveWaveformVADSettings
+                ) {
+                reloadWaveformSpeechRegionsForCurrentMedia(reason: .settingsChange)
+            }
+            statusMessage = AppUIStrings.settingsAppliedMessage
+            logAutomation(
+                "editor_settings_updated",
+                fields: [
+                    "invert_trackpad_direction": .bool(normalized.invertsTrackpadDirection),
+                    "trackpad_horizontal_sensitivity_step": .double(normalized.trackpadHorizontalSensitivityStep),
+                    "trackpad_horizontal_sensitivity_multiplier": .double(
+                        Double(normalized.trackpadHorizontalSensitivityMultiplier)
+                    ),
+                    "trackpad_tool_column_side": .string(normalized.trackpadToolColumnSide.rawValue),
+                    "playback_widget_position": .string(normalized.playbackWidgetPosition.rawValue),
+                    "text_size_step": .int(normalized.textSizeStep),
+                    "text_scale_factor": .double(Double(normalized.textScaleFactor)),
+                    "recording_quality": .string(normalized.recordingQuality.rawValue),
+                    "recording_format": .string(normalized.recordingFormat.rawValue),
+                    "voice_input_microphone_gain_db": .double(normalized.voiceInputMicrophoneGainDecibels),
+                    "video_export_format": .string(normalized.videoExportFormat.rawValue),
+                    "subtitle_save_format": .string(normalized.subtitleSaveFormat.rawValue),
+                    "waveform_floor_percent": .int(normalized.waveformFloorPercent),
+                    "waveform_height_percent": .int(normalized.waveformHeightPercent),
+                    "waveform_resolution": .string(normalized.waveformResolution.rawValue),
+                    "waveform_vad_enabled": .bool(normalized.waveformVADEnabled),
+                    "waveform_vad_selection_mode": .string(normalized.waveformVADSelectionMode.rawValue),
+                    "waveform_vad_preset_level": .int(normalized.waveformVADPresetLevel),
+                    "diamond_handle_position": .string(normalized.diamondHandlePosition.rawValue),
+                    "silence_removal_threshold_sec": .double(normalized.silenceRemovalThreshold),
+                    "voice_input_locale_identifier": .string(
+                        normalized.voiceInputLocaleIdentifier ?? AppUIStrings.settingsVoiceInputLanguageAutomaticTitle
+                    ),
+                    "status": .string("ok")
+                ]
+            )
+        }
+    
+
+        func loadEditorInterfaceUserSettingsFromSavedDefault() {
+            let previousVADEnabled = editorInterfaceSettings.waveformVADEnabled
+            let previousVADSettings = editorInterfaceSettings.effectiveWaveformVADSettings
+            let normalized = editorInterfaceUserSettingsStore
+                .load(defaultSettings: editorInterfaceSettings)
+                .normalized
+            editorInterfaceSettings = normalized
+            editorInterfaceSettingsStore.save(normalized)
+            if previousVADEnabled != normalized.waveformVADEnabled
+                || (
+                    normalized.waveformVADEnabled
+                    && previousVADSettings != normalized.effectiveWaveformVADSettings
+                ) {
+                reloadWaveformSpeechRegionsForCurrentMedia(reason: .settingsChange)
+            }
+            statusMessage = AppUIStrings.settingsDefaultLoadedMessage
+            logAutomation(
+                "editor_settings_user_default_loaded",
+                fields: editorInterfaceSettingsAutomationFields(for: normalized, status: "ok")
+            )
+        }
+    
+        func refreshEditorInterfaceUserSettingsForSettingsEntry() {
+            guard let saved = editorInterfaceUserSettingsStore.loadSavedSettings(),
+                  saved != editorInterfaceSettings else {
+                return
+            }
+            let previousVADEnabled = editorInterfaceSettings.waveformVADEnabled
+            let previousVADSettings = editorInterfaceSettings.effectiveWaveformVADSettings
+            let normalized = saved.normalized
+            editorInterfaceSettings = normalized
+            editorInterfaceSettingsStore.save(normalized)
+            if previousVADEnabled != normalized.waveformVADEnabled
+                || (
+                    normalized.waveformVADEnabled
+                    && previousVADSettings != normalized.effectiveWaveformVADSettings
+                ) {
+                reloadWaveformSpeechRegionsForCurrentMedia(reason: .settingsChange)
+            }
+            logAutomation(
+                "editor_settings_user_default_applied_on_entry",
+                fields: editorInterfaceSettingsAutomationFields(for: normalized, status: "ok")
+            )
+        }
+    
+        func saveEditorInterfaceUserSettings(_ settings: EditorInterfaceSettings) {
+            let normalized = settings.normalized
+            do {
+                try editorInterfaceUserSettingsStore.save(normalized)
+                editorInterfaceSettings = normalized
+                editorInterfaceSettingsStore.save(normalized)
+                statusMessage = AppUIStrings.settingsSavedMessage
+                logAutomation(
+                    "editor_settings_user_default_saved",
+                    fields: editorInterfaceSettingsAutomationFields(for: normalized, status: "ok")
+                )
+            } catch {
+                statusMessage = AppUIStrings.settingsSaveFailed(error.localizedDescription)
+                logAutomation(
+                    "editor_settings_user_default_save_failed",
+                    fields: [
+                        "reason": .string(error.localizedDescription),
+                        "status": .string("error")
+                    ]
+                )
+            }
+        }
+    
+        func editorInterfaceSettingsAutomationFields(
+            for settings: EditorInterfaceSettings,
+            status: String
+        ) -> [String: AutomationLogValue] {
+            let normalized = settings.normalized
+            return [
+                "invert_trackpad_direction": .bool(normalized.invertsTrackpadDirection),
+                "trackpad_horizontal_sensitivity_step": .double(normalized.trackpadHorizontalSensitivityStep),
+                "trackpad_horizontal_sensitivity_multiplier": .double(
+                    Double(normalized.trackpadHorizontalSensitivityMultiplier)
+                ),
+                "trackpad_tool_column_side": .string(normalized.trackpadToolColumnSide.rawValue),
+                "playback_widget_position": .string(normalized.playbackWidgetPosition.rawValue),
+                "text_size_step": .int(normalized.textSizeStep),
+                "text_scale_factor": .double(Double(normalized.textScaleFactor)),
+                "recording_quality": .string(normalized.recordingQuality.rawValue),
+                "recording_format": .string(normalized.recordingFormat.rawValue),
+                "voice_input_microphone_gain_db": .double(normalized.voiceInputMicrophoneGainDecibels),
+                "video_export_format": .string(normalized.videoExportFormat.rawValue),
+                "subtitle_save_format": .string(normalized.subtitleSaveFormat.rawValue),
+                "waveform_floor_percent": .int(normalized.waveformFloorPercent),
+                "waveform_height_percent": .int(normalized.waveformHeightPercent),
+                "waveform_resolution": .string(normalized.waveformResolution.rawValue),
+                "waveform_vad_enabled": .bool(normalized.waveformVADEnabled),
+                "waveform_vad_selection_mode": .string(normalized.waveformVADSelectionMode.rawValue),
+                "waveform_vad_preset_level": .int(normalized.waveformVADPresetLevel),
+                "diamond_handle_position": .string(normalized.diamondHandlePosition.rawValue),
+                "silence_removal_threshold_sec": .double(normalized.silenceRemovalThreshold),
+                "voice_input_locale_identifier": .string(
+                    normalized.voiceInputLocaleIdentifier ?? AppUIStrings.settingsVoiceInputLanguageAutomaticTitle
+                ),
+                "status": .string(status)
+            ]
+        }
+    
+
+}

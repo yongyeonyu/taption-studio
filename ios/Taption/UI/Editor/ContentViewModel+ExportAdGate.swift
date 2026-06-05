@@ -1,0 +1,270 @@
+import Foundation
+import Combine
+
+// MARK: - Export Ad Gate Extension
+extension ContentViewModel {
+    func continueSRTExportAfterAdGate() {
+        continueSRTExport(afterChoosing: .save)
+    }
+
+    func continueSRTSaveAsAfterAdGate() {
+        continueSRTExport(afterChoosing: .saveAs)
+    }
+
+    private func continueSRTExport(afterChoosing action: SRTSaveAction) {
+        pendingSRTSaveAction = action
+        guard let adRequest = pendingSRTExportAdRequest else {
+            routeConfirmedSRTSave(action)
+            return
+        }
+        showSRTExportAdRequest(adRequest)
+    }
+
+    func cancelSRTExportAdGate() {
+        pendingSRTSaveAction = nil
+        pendingSRTSaveFormat = nil
+        pendingSRTExportAdRequest = nil
+        srtExportAdGatePresentation = nil
+        subtitleSpeakerSavePrompt = nil
+        if let previousStatus = srtExportStatusBeforeRequest {
+            statusMessage = previousStatus
+        } else {
+            statusMessage = AppUIStrings.srtExportAdGateCancelledMessage
+        }
+        srtExportStatusBeforeRequest = nil
+        logAutomation(
+            "srt_export_ad_gate_cancelled",
+            fields: [
+                "placement": .string(MonetizationAdPlacement.srtExport.rawValue),
+                "status": .string("cancelled")
+            ]
+        )
+    }
+
+    func continueSubtitleVideoExportAfterAdGate() {
+        guard let pending = pendingSubtitleVideoExportAdGate else {
+            subtitleVideoExportAdGatePresentation = nil
+            return
+        }
+
+        showSubtitleVideoExportAdRequest(pending.request)
+    }
+
+    func cancelSubtitleVideoExportAdGate() {
+        pendingSubtitleVideoExportAdGate = nil
+        subtitleVideoExportAdGatePresentation = nil
+        statusMessage = AppUIStrings.subtitleVideoExportCancelledMessage
+        logAutomation(
+            "subtitle_video_export_ad_gate_cancelled",
+            fields: [
+                "placement": .string(MonetizationAdPlacement.subtitleVideoExport.rawValue),
+                "status": .string("cancelled")
+            ]
+        )
+    }
+
+    func handleSubtitleVideoExportAdGateResult(
+        _ result: AdMobAdapterResult,
+        request: AdMobAdapterRequest
+    ) {
+        logAdAdapterResult(result, request: request)
+        guard let pending = pendingSubtitleVideoExportAdGate else {
+            subtitleVideoExportAdGatePresentation = nil
+            return
+        }
+        if let sampleRequest = internalSampleFallbackRequestIfNeeded(after: result, request: request) {
+            pendingSubtitleVideoExportAdGate = PendingSubtitleVideoExportAdGate(
+                request: sampleRequest,
+                styleSettings: pending.styleSettings,
+                widthMode: pending.widthMode,
+                customWidth: pending.customWidth
+            )
+            if let presentation = subtitleVideoExportAdGatePresentation {
+                subtitleVideoExportAdGatePresentation = ExportAdGatePresentation(
+                    placement: presentation.placement,
+                    purchaseState: presentation.purchaseState,
+                    format: presentation.format,
+                    requiredWatchSeconds: presentation.requiredWatchSeconds,
+                    adUnitID: sampleRequest.adUnit?.adUnitID ?? "",
+                    changedSubtitleCount: presentation.changedSubtitleCount,
+                    textChangeCount: presentation.textChangeCount,
+                    timingChangeCount: presentation.timingChangeCount,
+                    currentFilename: presentation.currentFilename,
+                    saveAsFilename: presentation.saveAsFilename
+                )
+            }
+            showSubtitleVideoExportAdRequest(sampleRequest)
+            return
+        }
+        let shouldContinueWithoutAd = shouldContinueExportAfterUnavailableAd(result, request: request)
+        guard result.adAllowedToContinue || shouldContinueWithoutAd else {
+            statusMessage = AppUIStrings.subtitleVideoExportAdGateUnavailableMessage
+            pendingSubtitleVideoExportAdGate = nil
+            subtitleVideoExportAdGatePresentation = nil
+            return
+        }
+
+        pendingSubtitleVideoExportAdGate = nil
+        subtitleVideoExportAdGatePresentation = nil
+        if result.adAllowedToContinue {
+            statusMessage = AppUIStrings.subtitleVideoExportAdGateCompletedMessage
+        }
+        requestSubtitleVideoExport(
+            styleSettings: pending.styleSettings,
+            widthMode: pending.widthMode,
+            customWidth: pending.customWidth,
+            bypassesAdGate: true
+        )
+    }
+
+    func handleSRTExportAdGateResult(
+        _ result: AdMobAdapterResult,
+        request: AdMobAdapterRequest
+    ) {
+        logAdAdapterResult(result, request: request)
+        if let sampleRequest = internalSampleFallbackRequestIfNeeded(after: result, request: request) {
+            pendingSRTExportAdRequest = sampleRequest
+            if let presentation = srtExportAdGatePresentation {
+                srtExportAdGatePresentation = ExportAdGatePresentation(
+                    placement: presentation.placement,
+                    purchaseState: presentation.purchaseState,
+                    format: presentation.format,
+                    requiredWatchSeconds: presentation.requiredWatchSeconds,
+                    adUnitID: sampleRequest.adUnit?.adUnitID ?? "",
+                    changedSubtitleCount: presentation.changedSubtitleCount,
+                    textChangeCount: presentation.textChangeCount,
+                    timingChangeCount: presentation.timingChangeCount,
+                    currentFilename: presentation.currentFilename,
+                    saveAsFilename: presentation.saveAsFilename
+                )
+            }
+            showSRTExportAdRequest(sampleRequest)
+            return
+        }
+        let shouldContinueWithoutAd = shouldContinueExportAfterUnavailableAd(result, request: request)
+        guard result.adAllowedToContinue || shouldContinueWithoutAd else {
+            statusMessage = AppUIStrings.srtExportAdGateUnavailableMessage
+            pendingSRTSaveAction = nil
+            pendingSRTSaveFormat = nil
+            pendingSRTExportAdRequest = nil
+            srtExportAdGatePresentation = nil
+            srtExportStatusBeforeRequest = nil
+            subtitleSpeakerSavePrompt = nil
+            return
+        }
+
+        if result.adAllowedToContinue {
+            statusMessage = AppUIStrings.srtExportAdGateCompletedMessage
+        }
+        pendingSRTExportAdRequest = nil
+        srtExportAdGatePresentation = nil
+        routeConfirmedSRTSave(pendingSRTSaveAction ?? .save)
+    }
+
+    func showSRTExportAdRequest(_ request: AdMobAdapterRequest) {
+        if request.adUnit?.provider == .placeholder {
+            let result = PlaceholderAdMobAdapter.immediateShowResult(for: request)
+            handleSRTExportAdGateResult(result, request: request)
+            return
+        }
+
+        let adMobAdServing = adMobAdServing
+        Task { [weak self] in
+            let result = await adMobAdServing.showAd(request)
+            self?.handleSRTExportAdGateResult(result, request: request)
+        }
+    }
+
+    func showSubtitleVideoExportAdRequest(_ request: AdMobAdapterRequest) {
+        if request.adUnit?.provider == .placeholder {
+            let result = PlaceholderAdMobAdapter.immediateShowResult(for: request)
+            handleSubtitleVideoExportAdGateResult(result, request: request)
+            return
+        }
+
+        let adMobAdServing = adMobAdServing
+        Task { [weak self] in
+            let result = await adMobAdServing.showAd(request)
+            self?.handleSubtitleVideoExportAdGateResult(result, request: request)
+        }
+    }
+
+    func internalSampleFallbackRequestIfNeeded(
+        after result: AdMobAdapterResult,
+        request: AdMobAdapterRequest
+    ) -> AdMobAdapterRequest? {
+        guard appEnvironment.isInternalBuild,
+              (result.status == .unavailable || result.status == .failed),
+              request.shouldShowAd,
+              let adUnit = request.adUnit,
+              adUnit.provider == .admob,
+              !adUnit.isTestUnit else {
+            return nil
+        }
+
+        let sampleAdUnitID: String
+        switch request.format {
+        case .shortInterstitial:
+            sampleAdUnitID = AdMobRuntimeConfiguration.sampleInterstitialAdUnitID
+        case .rewardedThirtySeconds:
+            sampleAdUnitID = AdMobRuntimeConfiguration.sampleRewardedExportAdUnitID
+        case .none, .banner:
+            return nil
+        }
+
+        let sampleUnit = AdMobAdapterAdUnit(
+            placement: request.placement,
+            format: request.format,
+            adUnitID: sampleAdUnitID,
+            provider: .admob,
+            isTestUnit: true
+        )
+        let sampleRequest = AdMobAdapterRequest(
+            decision: MonetizationAdDecision(
+                placement: request.placement,
+                purchaseState: request.purchaseState,
+                shouldShowAd: request.shouldShowAd,
+                format: request.format,
+                requiredWatchSeconds: request.requiredWatchSeconds,
+                reason: "internal_sample_fallback"
+            ),
+            adUnit: sampleUnit,
+            context: request.context
+        )
+        logAutomation(
+            "export_ad_gate_internal_sample_fallback_requested",
+            fields: [
+                "placement": .string(request.placement.rawValue),
+                "purchase_state": .string(request.purchaseState),
+                "ad_format": .string(request.format.rawValue),
+                "live_ad_unit_id": .string(adUnit.adUnitID),
+                "sample_ad_unit_id": .string(sampleAdUnitID),
+                "status": .string(result.status.rawValue),
+                "context": .string(request.context)
+            ]
+        )
+        return sampleRequest
+    }
+
+    func shouldContinueExportAfterUnavailableAd(
+        _ result: AdMobAdapterResult,
+        request: AdMobAdapterRequest
+    ) -> Bool {
+        guard result.status == .unavailable || result.status == .failed else {
+            return false
+        }
+
+        logAutomation(
+            "export_ad_gate_fallback_used",
+            fields: [
+                "placement": .string(request.placement.rawValue),
+                "purchase_state": .string(request.purchaseState),
+                "ad_format": .string(request.format.rawValue),
+                "provider": .string(result.provider.rawValue),
+                "status": .string(result.status.rawValue),
+                "context": .string(request.context)
+            ]
+        )
+        return true
+    }
+}

@@ -1,0 +1,368 @@
+import Foundation
+import Combine
+
+// MARK: - Subtitle Merge & Overwrite & Selection Extension
+extension ContentViewModel {
+    func mergeSubtitleSegments(leftSegmentID: UUID, rightSegmentID: UUID) {
+        mergeSubtitleSegments(
+            leftSegmentID: leftSegmentID,
+            rightSegmentID: rightSegmentID,
+            proposal: nil
+        )
+    }
+
+    func mergeSubtitleSegments(_ proposal: SubtitleSegmentMergeProposal) {
+        let ordered = orderedRealSubtitleSegments(withIDs: proposal.selectedSegmentIDs)
+        guard ordered.count >= 2 else { return }
+
+        let before = subtitles
+        let primary = ordered.first(where: { $0.id == proposal.keepSegmentID }) ?? ordered[0]
+        let secondary = ordered.first(where: { $0.id != primary.id })
+        let mergedText = normalizedMergeText(ordered.map { $0.text })
+        let removedSegmentIDs = ordered
+            .map { $0.id }
+            .filter { $0 != primary.id }
+
+        if !proposal.previewSubtitles.isEmpty,
+           let keepIndex = proposal.previewSubtitles.firstIndex(where: { $0.id == proposal.keepSegmentID && !$0.isGap }) {
+            var previewRows = proposal.previewSubtitles
+            let keep = previewRows[keepIndex]
+            let originalStart = ordered.map(\.start).min() ?? keep.start
+            let originalEnd = ordered.map(\.end).max() ?? keep.end
+            previewRows[keepIndex] = SubtitleSegment(
+                id: keep.id,
+                index: keep.index,
+                start: originalStart,
+                end: originalEnd,
+                text: mergedText.isEmpty ? keep.text : mergedText,
+                speaker: keep.speaker ?? secondary?.speaker,
+                speakerLineAssignments: keep.speakerLineAssignments ?? secondary?.speakerLineAssignments,
+                isGap: false,
+                source: keep.source ?? secondary?.source
+            )
+            syncVoiceScriptRecordingState(
+                replacing: primary.id,
+                removing: removedSegmentIDs
+            )
+            subtitles = SubtitleTimelineRows.renumber(previewRows)
+        } else {
+            mergeSubtitleSegments(
+                leftSegmentID: proposal.mergeSegmentIDs.left,
+                rightSegmentID: proposal.mergeSegmentIDs.right,
+                proposal: proposal
+            )
+            return
+        }
+
+        selectedSubtitleID = proposal.keepSegmentID
+        if voiceScriptState.isActive {
+            voiceScriptState.selectedSegmentID = proposal.keepSegmentID
+        }
+        registerSubtitleEdit(before: before)
+        statusMessage = AppUIStrings.subtitleSegmentsMergedMessage
+        var fields: [String: AutomationLogValue] = [
+            "left_segment_id": .string(proposal.mergeSegmentIDs.left.uuidString),
+            "right_segment_id": .string(proposal.mergeSegmentIDs.right.uuidString),
+            "merged_segment_id": .string(proposal.keepSegmentID.uuidString),
+            "selection_count": .int(proposal.selectionCount),
+            "status": .string("ok")
+        ]
+        fields["target"] = .string(proposal.target.rawValue)
+        fields["dragged_segment_id"] = .string(proposal.draggedSegmentID.uuidString)
+        fields["covered_segment_id"] = .string(proposal.deleteSegmentID.uuidString)
+        fields["covered_segment_count"] = .int(proposal.coveredSegmentIDs.count)
+        fields["proposed_start_frame"] = .int(proposal.proposedStartFrame)
+        fields["proposed_end_frame"] = .int(proposal.proposedEndFrame)
+        fields["presentation"] = .string(proposal.presentation.rawValue)
+        logAutomation(
+            "subtitle_segments_merged",
+            fields: fields
+        )
+    }
+
+    func mergeSubtitleSegments(
+        leftSegmentID: UUID,
+        rightSegmentID: UUID,
+        proposal: SubtitleSegmentMergeProposal?
+    ) {
+        let ordered = subtitles
+            .filter { !$0.isGap && ($0.id == leftSegmentID || $0.id == rightSegmentID) }
+            .sorted { lhs, rhs in
+                if lhs.start == rhs.start { return lhs.index < rhs.index }
+                return lhs.start < rhs.start
+            }
+        guard ordered.count == 2 else { return }
+
+        let before = subtitles
+        let left = ordered[0]
+        let right = ordered[1]
+        let primary = proposal
+            .flatMap { proposal in ordered.first(where: { $0.id == proposal.keepSegmentID }) }
+            ?? left
+        let secondary = ordered.first(where: { $0.id != primary.id }) ?? right
+        let removedSegmentIDs = [left.id, right.id].filter { $0 != primary.id }
+        let mergedStart = min(left.start, right.start)
+        let mergedEnd = max(left.end, right.end)
+        let mergedText = normalizedMergeText([left.text, right.text])
+        let merged = SubtitleSegment(
+            id: primary.id,
+            index: primary.index,
+            start: min(mergedStart, mergedEnd),
+            end: max(mergedStart, mergedEnd),
+            text: mergedText.isEmpty ? primary.text : mergedText,
+            speaker: primary.speaker ?? secondary.speaker,
+            speakerLineAssignments: primary.speakerLineAssignments ?? secondary.speakerLineAssignments,
+            isGap: false,
+            source: primary.source ?? secondary.source
+        )
+
+        syncVoiceScriptRecordingState(
+            replacing: primary.id,
+            removing: removedSegmentIDs
+        )
+        subtitles = subtitles.filter { $0.id != left.id && $0.id != right.id }
+        subtitles.append(merged)
+        subtitles = SubtitleTimelineRows.renumber(subtitles)
+        selectedSubtitleID = merged.id
+        if voiceScriptState.isActive {
+            voiceScriptState.selectedSegmentID = merged.id
+        }
+        registerSubtitleEdit(before: before)
+        statusMessage = AppUIStrings.subtitleSegmentsMergedMessage
+        var fields: [String: AutomationLogValue] = [
+            "left_segment_id": .string(leftSegmentID.uuidString),
+            "right_segment_id": .string(rightSegmentID.uuidString),
+            "merged_segment_id": .string(merged.id.uuidString),
+            "status": .string("ok")
+        ]
+        if let proposal {
+            fields["target"] = .string(proposal.target.rawValue)
+            fields["dragged_segment_id"] = .string(proposal.draggedSegmentID.uuidString)
+            fields["covered_segment_id"] = .string(proposal.deleteSegmentID.uuidString)
+            fields["proposed_start_frame"] = .int(proposal.proposedStartFrame)
+            fields["proposed_end_frame"] = .int(proposal.proposedEndFrame)
+            fields["presentation"] = .string(proposal.presentation.rawValue)
+        }
+        logAutomation(
+            "subtitle_segments_merged",
+            fields: fields
+        )
+    }
+
+    func deleteCoveredSubtitleSegment(_ proposal: SubtitleSegmentMergeProposal) {
+        guard proposal.allowsOverwrite else { return }
+        let before = subtitles
+        let removedSegmentIDs: [UUID]
+        if !proposal.previewSubtitles.isEmpty,
+           proposal.previewSubtitles.contains(where: { $0.id == proposal.keepSegmentID && !$0.isGap }) {
+            subtitles = SubtitleTimelineRows.renumber(proposal.previewSubtitles)
+            removedSegmentIDs = proposal.coveredSegmentIDs.filter { $0 != proposal.keepSegmentID }
+        } else {
+            guard let keepIndex = subtitles.firstIndex(where: { $0.id == proposal.keepSegmentID && !$0.isGap }),
+                  subtitles.contains(where: { $0.id == proposal.deleteSegmentID && !$0.isGap }) else {
+                return
+            }
+
+            let fps = videoState.normalizedFPS
+            let keep = subtitles[keepIndex]
+            let retained = SubtitleSegment(
+                id: keep.id,
+                index: keep.index,
+                start: FrameClockSync.time(for: proposal.proposedStartFrame, fps: fps),
+                end: FrameClockSync.time(for: proposal.proposedEndFrame, fps: fps),
+                text: keep.text,
+                speaker: keep.speaker,
+                speakerLineAssignments: keep.speakerLineAssignments,
+                isGap: false,
+                source: keep.source
+            )
+            subtitles = subtitles.filter { $0.id != proposal.deleteSegmentID && $0.id != keep.id }
+            subtitles.append(retained)
+            subtitles = SubtitleTimelineRows.renumber(subtitles)
+            removedSegmentIDs = [proposal.deleteSegmentID]
+        }
+
+        syncVoiceScriptRecordingState(
+            replacing: proposal.keepSegmentID,
+            removing: removedSegmentIDs
+        )
+        selectedSubtitleID = proposal.keepSegmentID
+        if voiceScriptState.isActive {
+            voiceScriptState.selectedSegmentID = proposal.keepSegmentID
+        }
+        registerSubtitleEdit(before: before)
+        statusMessage = AppUIStrings.subtitleSegmentOverwriteAppliedMessage
+        logAutomation(
+            "subtitle_segment_overwrite_applied",
+            fields: [
+                "keep_segment_id": .string(proposal.keepSegmentID.uuidString),
+                "deleted_segment_id": .string(proposal.deleteSegmentID.uuidString),
+                "deleted_segment_count": .int(proposal.coveredSegmentIDs.count),
+                "selection_count": .int(proposal.selectionCount),
+                "target": .string(proposal.target.rawValue),
+                "presentation": .string(proposal.presentation.rawValue),
+                "status": .string("ok")
+            ]
+        )
+    }
+
+    func deleteSubtitleMergeProposal(_ proposal: SubtitleSegmentMergeProposal) {
+        guard proposal.allowsDelete else { return }
+        let targetID = proposal.deleteSegmentID
+        guard targetID != proposal.keepSegmentID else { return }
+        guard subtitles.contains(where: { $0.id == targetID && !$0.isGap }) else { return }
+
+        let before = subtitles
+        subtitles.removeAll { $0.id == targetID }
+        subtitles = SubtitleTimelineRows.renumber(subtitles)
+        if let selectedSubtitleID, selectedSubtitleID == targetID {
+            self.selectedSubtitleID = nil
+        }
+        syncVoiceScriptRecordingState(
+            replacing: nil,
+            removing: [targetID]
+        )
+        registerSubtitleEdit(before: before)
+        statusMessage = AppUIStrings.subtitleSelectionDeletedMessage
+        logAutomation(
+            "subtitle_merge_proposal_deleted",
+            fields: [
+                "deleted_segment_id": .string(targetID.uuidString),
+                "selection_count": .int(proposal.selectionCount),
+                "target": .string(proposal.target.rawValue),
+                "presentation": .string(proposal.presentation.rawValue),
+                "status": .string("ok")
+            ]
+        )
+    }
+
+    func mergeSubtitleSelection(_ selection: SubtitleSegmentSelectionActionState) {
+        let ordered = orderedRealSubtitleSelection(for: selection)
+        guard ordered.count >= 2 else { return }
+
+        let before = subtitles
+        let anchor = ordered.first(where: { $0.id == selection.anchorSegmentID }) ?? ordered[0]
+        let fallback = ordered.first(where: { $0.id != anchor.id })
+        let removedSegmentIDs = ordered
+            .map { $0.id }
+            .filter { $0 != anchor.id }
+        let fps = videoState.normalizedFPS
+        let mergedText = normalizedMergeText(ordered.map(\.text))
+        let merged = SubtitleSegment(
+            id: anchor.id,
+            index: anchor.index,
+            start: FrameClockSync.time(for: selection.startFrame, fps: fps),
+            end: FrameClockSync.time(for: selection.endFrame, fps: fps),
+            text: mergedText.isEmpty ? anchor.text : mergedText,
+            speaker: anchor.speaker ?? fallback?.speaker,
+            speakerLineAssignments: anchor.speakerLineAssignments ?? fallback?.speakerLineAssignments,
+            isGap: false,
+            source: anchor.source ?? fallback?.source
+        )
+
+        let selectedIDs = Set(selection.selectedSegmentIDs)
+        subtitles = subtitles.filter { !selectedIDs.contains($0.id) }
+        subtitles.append(merged)
+        subtitles = SubtitleTimelineRows.renumber(subtitles)
+
+        syncVoiceScriptRecordingState(
+            replacing: anchor.id,
+            removing: removedSegmentIDs
+        )
+        selectedSubtitleID = merged.id
+        if voiceScriptState.isActive {
+            voiceScriptState.selectedSegmentID = merged.id
+        }
+        registerSubtitleEdit(before: before)
+        statusMessage = AppUIStrings.subtitleSegmentsMergedMessage
+        logAutomation(
+            "subtitle_segments_merged",
+            fields: [
+                "merged_segment_id": .string(merged.id.uuidString),
+                "anchor_segment_id": .string(selection.anchorSegmentID.uuidString),
+                "selection_count": .int(selection.selectionCount),
+                "target_segment_id": .string(selection.targetSegmentID?.uuidString ?? ""),
+                "presentation": .string("segmentLongPressSelection"),
+                "status": .string("ok")
+            ]
+        )
+    }
+
+    func overwriteSubtitleSelection(_ selection: SubtitleSegmentSelectionActionState) {
+        let ordered = orderedRealSubtitleSelection(for: selection)
+        guard ordered.count >= 2 else { return }
+        guard let anchor = ordered.first(where: { $0.id == selection.anchorSegmentID }) ?? ordered.first else {
+            return
+        }
+
+        let before = subtitles
+        let fps = videoState.normalizedFPS
+        let removedSegmentIDs = ordered
+            .map { $0.id }
+            .filter { $0 != anchor.id }
+        let retained = SubtitleSegment(
+            id: anchor.id,
+            index: anchor.index,
+            start: FrameClockSync.time(for: selection.startFrame, fps: fps),
+            end: FrameClockSync.time(for: selection.endFrame, fps: fps),
+            text: anchor.text,
+            speaker: anchor.speaker,
+            speakerLineAssignments: anchor.speakerLineAssignments,
+            isGap: false,
+            source: anchor.source
+        )
+
+        let selectedIDs = Set(selection.selectedSegmentIDs)
+        subtitles = subtitles.filter { !selectedIDs.contains($0.id) }
+        subtitles.append(retained)
+        subtitles = SubtitleTimelineRows.renumber(subtitles)
+
+        syncVoiceScriptRecordingState(
+            replacing: anchor.id,
+            removing: removedSegmentIDs
+        )
+        selectedSubtitleID = retained.id
+        if voiceScriptState.isActive {
+            voiceScriptState.selectedSegmentID = retained.id
+        }
+        registerSubtitleEdit(before: before)
+        statusMessage = AppUIStrings.subtitleSegmentOverwriteAppliedMessage
+        logAutomation(
+            "subtitle_segment_overwrite_applied",
+            fields: [
+                "keep_segment_id": .string(selection.anchorSegmentID.uuidString),
+                "deleted_segment_count": .int(max(0, selection.selectionCount - 1)),
+                "selection_count": .int(selection.selectionCount),
+                "presentation": .string("segmentLongPressSelection"),
+                "status": .string("ok")
+            ]
+        )
+    }
+
+    func deleteSubtitleSelection(_ selection: SubtitleSegmentSelectionActionState) {
+        let selectedIDs = Set(selection.selectedSegmentIDs)
+        guard !selectedIDs.isEmpty else { return }
+        let realSelectionCount = subtitles.filter { selectedIDs.contains($0.id) && !$0.isGap }.count
+        guard realSelectionCount > 0 else { return }
+
+        let before = subtitles
+        subtitles.removeAll { selectedIDs.contains($0.id) }
+        subtitles = SubtitleTimelineRows.renumber(subtitles)
+        syncVoiceScriptRecordingState(
+            replacing: nil,
+            removing: Array(selectedIDs)
+        )
+        if let selectedSubtitleID, selectedIDs.contains(selectedSubtitleID) {
+            self.selectedSubtitleID = nil
+        }
+        registerSubtitleEdit(before: before)
+        statusMessage = AppUIStrings.subtitleSelectionDeletedMessage
+        logAutomation(
+            "subtitle_selection_deleted",
+            fields: [
+                "selection_count": .int(realSelectionCount),
+                "status": .string("ok")
+            ]
+        )
+    }
+}

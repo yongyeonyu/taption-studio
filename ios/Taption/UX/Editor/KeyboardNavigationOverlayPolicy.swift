@@ -145,17 +145,23 @@ enum KeyboardNavigationOverlayPolicy {
         switch mode {
         case .subtitleEditor:
             return [
-                ControlPlacement(kind: .previousSegment, center: CGPoint(x: overlaySize.width / 2 - segmentOffset, y: horizontalY)),
-                ControlPlacement(kind: .nextSegment, center: CGPoint(x: overlaySize.width / 2 + segmentOffset, y: horizontalY)),
-                ControlPlacement(kind: .left, center: CGPoint(x: arrowDiameter / 2, y: bottomY)),
-                ControlPlacement(kind: .right, center: CGPoint(x: overlaySize.width - arrowDiameter / 2, y: bottomY))
-            ]
-        case .timeline:
-            return [
                 ControlPlacement(kind: .up, center: CGPoint(x: overlaySize.width / 2, y: arrowDiameter / 2)),
                 ControlPlacement(kind: .down, center: CGPoint(x: overlaySize.width / 2, y: overlaySize.height - arrowDiameter / 2)),
                 ControlPlacement(kind: .left, center: CGPoint(x: arrowDiameter / 2, y: horizontalY)),
                 ControlPlacement(kind: .right, center: CGPoint(x: overlaySize.width - arrowDiameter / 2, y: horizontalY))
+            ]
+        case .timeline:
+            return [
+                ControlPlacement(
+                    kind: .previousSegment,
+                    center: CGPoint(x: overlaySize.width / 2 - segmentOffset, y: horizontalY)
+                ),
+                ControlPlacement(
+                    kind: .nextSegment,
+                    center: CGPoint(x: overlaySize.width / 2 + segmentOffset, y: horizontalY)
+                ),
+                ControlPlacement(kind: .left, center: CGPoint(x: arrowDiameter / 2, y: bottomY)),
+                ControlPlacement(kind: .right, center: CGPoint(x: overlaySize.width - arrowDiameter / 2, y: bottomY))
             ]
         }
     }
