@@ -25,41 +25,10 @@ struct FloatingKeyboardNavigationOverlayView: View {
                 .frame(width: overlaySize.width, height: overlaySize.height)
                 .gesture(backgroundGesture)
 
-            button(
-                systemName: "arrow.up",
-                accessibilityIdentifier: "button.keyboard_navigation.up",
-                accessibilityLabel: AppUIStrings.keyboardNavigationUpTitle,
-                isEnabled: mode.supportsVerticalNavigation,
-                action: onMoveUp
-            )
-            .position(x: overlaySize.width / 2, y: arrowRadius)
-
-            button(
-                systemName: "arrow.down",
-                accessibilityIdentifier: "button.keyboard_navigation.down",
-                accessibilityLabel: AppUIStrings.keyboardNavigationDownTitle,
-                isEnabled: mode.supportsVerticalNavigation,
-                action: onMoveDown
-            )
-            .position(x: overlaySize.width / 2, y: overlaySize.height - arrowRadius)
-
-            button(
-                systemName: "arrow.left",
-                accessibilityIdentifier: "button.keyboard_navigation.left",
-                accessibilityLabel: AppUIStrings.keyboardNavigationLeftTitle,
-                isEnabled: true,
-                action: onMoveLeft
-            )
-            .position(x: arrowRadius, y: overlaySize.height / 2)
-
-            button(
-                systemName: "arrow.right",
-                accessibilityIdentifier: "button.keyboard_navigation.right",
-                accessibilityLabel: AppUIStrings.keyboardNavigationRightTitle,
-                isEnabled: true,
-                action: onMoveRight
-            )
-            .position(x: overlaySize.width - arrowRadius, y: overlaySize.height / 2)
+            ForEach(controlPlacements, id: \.kind) { placement in
+                controlButton(for: placement.kind)
+                    .position(placement.center)
+            }
 
             Circle()
                 .fill(centerFillColor)
@@ -175,10 +144,6 @@ struct FloatingKeyboardNavigationOverlayView: View {
         KeyboardNavigationOverlayPolicy.overlaySize
     }
 
-    private var arrowRadius: CGFloat {
-        KeyboardNavigationOverlayPolicy.arrowDiameter / 2
-    }
-
     private var enabledArrowFillColor: Color {
         editorInterfaceSettings.palette.keyboardOverlayEnabledFill
     }
@@ -217,31 +182,98 @@ struct FloatingKeyboardNavigationOverlayView: View {
             : editorInterfaceSettings.palette.keyboardOverlayCenterIcon
     }
 
+    private var controlPlacements: [KeyboardNavigationOverlayPolicy.ControlPlacement] {
+        KeyboardNavigationOverlayPolicy.controlPlacements(for: mode, overlaySize: overlaySize)
+    }
+
     @ViewBuilder
-    private func button(
-        systemName: String,
-        accessibilityIdentifier: String,
-        accessibilityLabel: String,
-        isEnabled: Bool,
-        action: @escaping () -> Void
-    ) -> some View {
+    private func controlButton(for kind: KeyboardNavigationOverlayPolicy.ControlKind) -> some View {
+        let descriptor = controlDescriptor(for: kind)
         DirectionalKeyboardNavigationButton(
-            systemName: systemName,
-            isEnabled: isEnabled,
-            fillColor: isEnabled ? enabledArrowFillColor : disabledArrowFillColor,
-            strokeColor: isEnabled ? enabledArrowStrokeColor : disabledArrowStrokeColor,
-            iconColor: isEnabled ? enabledArrowIconColor : disabledArrowIconColor,
+            content: descriptor.content,
+            isEnabled: descriptor.isEnabled,
+            fillColor: descriptor.isEnabled ? enabledArrowFillColor : disabledArrowFillColor,
+            strokeColor: descriptor.isEnabled ? enabledArrowStrokeColor : disabledArrowStrokeColor,
+            iconColor: descriptor.isEnabled ? enabledArrowIconColor : disabledArrowIconColor,
             onTouchBegan: onDirectionalControlTouchBegan,
-            onActivate: action
+            onActivate: descriptor.action
         )
         .accessibilityAddTraits(.isButton)
-        .accessibilityLabel(accessibilityLabel)
-        .accessibilityIdentifier(accessibilityIdentifier)
+        .accessibilityLabel(descriptor.accessibilityLabel)
+        .accessibilityIdentifier(descriptor.accessibilityIdentifier)
+    }
+
+    private func controlDescriptor(
+        for kind: KeyboardNavigationOverlayPolicy.ControlKind
+    ) -> KeyboardNavigationControlDescriptor {
+        switch kind {
+        case .up:
+            return KeyboardNavigationControlDescriptor(
+                content: .system("arrow.up"),
+                accessibilityIdentifier: "button.keyboard_navigation.up",
+                accessibilityLabel: AppUIStrings.keyboardNavigationUpTitle,
+                isEnabled: mode.supportsVerticalNavigation,
+                action: onMoveUp
+            )
+        case .down:
+            return KeyboardNavigationControlDescriptor(
+                content: .system("arrow.down"),
+                accessibilityIdentifier: "button.keyboard_navigation.down",
+                accessibilityLabel: AppUIStrings.keyboardNavigationDownTitle,
+                isEnabled: mode.supportsVerticalNavigation,
+                action: onMoveDown
+            )
+        case .left:
+            return KeyboardNavigationControlDescriptor(
+                content: .system("arrow.left"),
+                accessibilityIdentifier: "button.keyboard_navigation.left",
+                accessibilityLabel: AppUIStrings.keyboardNavigationLeftTitle,
+                isEnabled: true,
+                action: onMoveLeft
+            )
+        case .right:
+            return KeyboardNavigationControlDescriptor(
+                content: .system("arrow.right"),
+                accessibilityIdentifier: "button.keyboard_navigation.right",
+                accessibilityLabel: AppUIStrings.keyboardNavigationRightTitle,
+                isEnabled: true,
+                action: onMoveRight
+            )
+        case .previousSegment:
+            return KeyboardNavigationControlDescriptor(
+                content: .text("<<"),
+                accessibilityIdentifier: "button.keyboard_navigation.previous_segment",
+                accessibilityLabel: AppUIStrings.keyboardNavigationPreviousSegmentTitle,
+                isEnabled: true,
+                action: onMoveUp
+            )
+        case .nextSegment:
+            return KeyboardNavigationControlDescriptor(
+                content: .text(">>"),
+                accessibilityIdentifier: "button.keyboard_navigation.next_segment",
+                accessibilityLabel: AppUIStrings.keyboardNavigationNextSegmentTitle,
+                isEnabled: true,
+                action: onMoveDown
+            )
+        }
     }
 }
 
+private struct KeyboardNavigationControlDescriptor {
+    let content: DirectionalKeyboardNavigationButton.Content
+    let accessibilityIdentifier: String
+    let accessibilityLabel: String
+    let isEnabled: Bool
+    let action: () -> Void
+}
+
 private struct DirectionalKeyboardNavigationButton: View {
-    let systemName: String
+    enum Content {
+        case system(String)
+        case text(String)
+    }
+
+    let content: Content
     let isEnabled: Bool
     let fillColor: Color
     let strokeColor: Color
@@ -260,9 +292,18 @@ private struct DirectionalKeyboardNavigationButton: View {
             )
             .frame(width: KeyboardNavigationOverlayPolicy.arrowDiameter, height: KeyboardNavigationOverlayPolicy.arrowDiameter)
             .overlay(
-                Image(systemName: systemName)
-                    .font(.system(size: 28, weight: .semibold))
-                    .foregroundStyle(iconColor)
+                Group {
+                    switch content {
+                    case .system(let systemName):
+                        Image(systemName: systemName)
+                            .font(.system(size: 28, weight: .semibold))
+                    case .text(let text):
+                        Text(text)
+                            .font(.system(size: 24, weight: .black, design: .rounded))
+                            .monospacedDigit()
+                    }
+                }
+                .foregroundStyle(iconColor)
             )
             .contentShape(Circle())
             .gesture(

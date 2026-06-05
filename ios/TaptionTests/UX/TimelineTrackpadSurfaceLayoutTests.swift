@@ -30,6 +30,24 @@ struct TimelineTrackpadSurfaceLayoutTests {
         #expect(layout.mainTrackpadSize.width >= TimelineTrackpadSurfaceLayout.minimumMainTrackpadWidth)
     }
 
+    @Test func topPlaybackModeExtendsTrackpadBorderAndTransportLiftTogether() {
+        #expect(
+            TimelineTrackpadSurfaceLayout.bottomBorderExtension(
+                isPlaybackWidgetAtTop: true
+            ) == TimelineTrackpadSurfaceLayout.topPlaybackBorderBottomExtension
+        )
+        #expect(
+            TimelineTrackpadSurfaceLayout.transportLiftExtension(
+                isPlaybackWidgetAtTop: true
+            ) == TimelineTrackpadSurfaceLayout.topPlaybackTransportLiftExtension
+        )
+        #expect(
+            TimelineTrackpadSurfaceLayout.bottomBorderExtension(
+                isPlaybackWidgetAtTop: false
+            ) == 0
+        )
+    }
+
     @Test func onlyOneFrameScaleTriangleUsesFluorescentRedGlyph() {
         #expect(
             TrackpadZoomToolGlyphColorPolicy.glyphRGB(for: .oneFrameScale)

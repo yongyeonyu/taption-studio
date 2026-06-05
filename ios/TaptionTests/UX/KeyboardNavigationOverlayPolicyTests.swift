@@ -90,4 +90,18 @@ struct KeyboardNavigationOverlayPolicyTests {
         #expect(KeyboardNavigationOverlayPolicy.isMoveDragArmed(pressDuration: 0.3))
         #expect(KeyboardNavigationOverlayPolicy.isMoveDragArmed(pressDuration: 0.75))
     }
+
+    @Test func subtitleEditorLayoutPlacesSegmentJumpButtonsAroundCenterAndCursorButtonsBelow() {
+        let placements = KeyboardNavigationOverlayPolicy.controlPlacements(for: .subtitleEditor)
+
+        #expect(placements.count == 4)
+        #expect(placements[0].kind == .previousSegment)
+        #expect(placements[1].kind == .nextSegment)
+        #expect(placements[2].kind == .left)
+        #expect(placements[3].kind == .right)
+        #expect(placements[0].center.y == KeyboardNavigationOverlayPolicy.overlaySize.height / 2)
+        #expect(placements[1].center.y == KeyboardNavigationOverlayPolicy.overlaySize.height / 2)
+        #expect(placements[2].center.y == KeyboardNavigationOverlayPolicy.overlaySize.height - KeyboardNavigationOverlayPolicy.arrowDiameter / 2)
+        #expect(placements[3].center.y == KeyboardNavigationOverlayPolicy.overlaySize.height - KeyboardNavigationOverlayPolicy.arrowDiameter / 2)
+    }
 }

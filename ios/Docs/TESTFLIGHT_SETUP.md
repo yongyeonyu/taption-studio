@@ -15,7 +15,7 @@
 - Bundle ID: `com.taption.app`
 - Display Name: `taption`
 - Version: `00.00.05`
-- Build: `9`
+- Build: `10`
 - Minimum OS: `iOS/iPadOS 18.0`
 - Device families: `iPad only`
 - iPad: 가로 고정, full screen 요구

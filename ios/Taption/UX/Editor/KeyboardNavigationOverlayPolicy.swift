@@ -45,6 +45,20 @@ enum KeyboardNavigationOverlayPolicy {
         height: arrowDiameter * 2 + centerDiameter + buttonGap * 2
     )
 
+    enum ControlKind: Equatable, Sendable {
+        case up
+        case down
+        case left
+        case right
+        case previousSegment
+        case nextSegment
+    }
+
+    struct ControlPlacement: Equatable, Sendable {
+        let kind: ControlKind
+        let center: CGPoint
+    }
+
     static func resolvedCenter(
         preferred: CGPoint?,
         in containerSize: CGSize,
@@ -118,6 +132,38 @@ enum KeyboardNavigationOverlayPolicy {
 
     static func isMoveDragArmed(pressDuration: TimeInterval) -> Bool {
         pressDuration >= moveArmLongPressDuration
+    }
+
+    static func controlPlacements(
+        for mode: KeyboardNavigationOverlayMode,
+        overlaySize: CGSize = overlaySize
+    ) -> [ControlPlacement] {
+        let horizontalY = overlaySize.height / 2
+        let bottomY = overlaySize.height - arrowDiameter / 2
+        let segmentOffset = centerDiameter / 2 + buttonGap + arrowDiameter / 2
+
+        switch mode {
+        case .timeline:
+            return [
+                ControlPlacement(kind: .up, center: CGPoint(x: overlaySize.width / 2, y: arrowDiameter / 2)),
+                ControlPlacement(kind: .down, center: CGPoint(x: overlaySize.width / 2, y: overlaySize.height - arrowDiameter / 2)),
+                ControlPlacement(kind: .left, center: CGPoint(x: arrowDiameter / 2, y: horizontalY)),
+                ControlPlacement(kind: .right, center: CGPoint(x: overlaySize.width - arrowDiameter / 2, y: horizontalY))
+            ]
+        case .subtitleEditor:
+            return [
+                ControlPlacement(
+                    kind: .previousSegment,
+                    center: CGPoint(x: overlaySize.width / 2 - segmentOffset, y: horizontalY)
+                ),
+                ControlPlacement(
+                    kind: .nextSegment,
+                    center: CGPoint(x: overlaySize.width / 2 + segmentOffset, y: horizontalY)
+                ),
+                ControlPlacement(kind: .left, center: CGPoint(x: arrowDiameter / 2, y: bottomY)),
+                ControlPlacement(kind: .right, center: CGPoint(x: overlaySize.width - arrowDiameter / 2, y: bottomY))
+            ]
+        }
     }
 
     static func adjacentEditableSubtitleID(

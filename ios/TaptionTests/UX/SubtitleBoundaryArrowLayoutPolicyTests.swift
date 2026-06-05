@@ -47,4 +47,39 @@ struct SubtitleBoundaryArrowLayoutPolicyTests {
         #expect(layout.visualX == 40)
         #expect(layout.visualWidth == 2)
     }
+
+    @Test func stackedArrowTouchLayoutExpandsToTopAndBottomSegmentHalves() {
+        let top = SubtitleBoundaryArrowTouchLayoutPolicy.resolve(
+            segmentCenterY: 100,
+            segmentBlockHeight: 40,
+            visualCenterY: 88,
+            isStacked: true
+        )
+        let bottom = SubtitleBoundaryArrowTouchLayoutPolicy.resolve(
+            segmentCenterY: 100,
+            segmentBlockHeight: 40,
+            visualCenterY: 112,
+            isStacked: true
+        )
+
+        #expect(top.touchTargetCenterY == 90)
+        #expect(bottom.touchTargetCenterY == 110)
+        #expect(top.touchTargetHeight == SubtitleBoundaryArrowMetrics.visibleHeight)
+        #expect(bottom.touchTargetHeight == SubtitleBoundaryArrowMetrics.visibleHeight)
+        #expect(top.visualOffsetY == -2)
+        #expect(bottom.visualOffsetY == 2)
+    }
+
+    @Test func unstackedArrowTouchLayoutKeepsLegacyCenterAndTouchTarget() {
+        let layout = SubtitleBoundaryArrowTouchLayoutPolicy.resolve(
+            segmentCenterY: 100,
+            segmentBlockHeight: 40,
+            visualCenterY: 100,
+            isStacked: false
+        )
+
+        #expect(layout.touchTargetCenterY == 100)
+        #expect(layout.touchTargetHeight == 44)
+        #expect(layout.visualOffsetY == 0)
+    }
 }

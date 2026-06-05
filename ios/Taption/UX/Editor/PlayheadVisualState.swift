@@ -251,6 +251,43 @@ struct TimelineSubtitleTrackGeometry: Equatable, Sendable {
     }
 }
 
+enum SubtitleBoundaryHandleSnapAnchorPolicy {
+    static func diamondCenterX(
+        boundaryX: CGFloat,
+        edge: SubtitleBoundaryEdge,
+        isSnappedToPlayhead: Bool
+    ) -> CGFloat {
+        guard isSnappedToPlayhead else {
+            return boundaryX
+        }
+        let halfDiamondSize = CGFloat(PlayheadVisualState.subtitleTrackDiamondSize / 2)
+        switch edge {
+        case .start:
+            return boundaryX + halfDiamondSize
+        case .end:
+            return boundaryX - halfDiamondSize
+        }
+    }
+
+    static func arrowCenterX(
+        boundaryX: CGFloat,
+        edge: SubtitleBoundaryEdge,
+        inset: CGFloat,
+        arrowWidth: CGFloat,
+        stackShift: CGFloat,
+        isSnappedToPlayhead: Bool
+    ) -> CGFloat {
+        let effectiveInset = isSnappedToPlayhead ? 0 : inset
+        let halfArrowWidth = arrowWidth / 2
+        switch edge {
+        case .start:
+            return boundaryX + effectiveInset + halfArrowWidth - stackShift
+        case .end:
+            return boundaryX - effectiveInset - halfArrowWidth + stackShift
+        }
+    }
+}
+
 struct PlayheadInteractiveSliceLayout: Equatable, Sendable {
     let ovalHandleCenterY: CGFloat
     let ovalHandleTouchHeight: CGFloat

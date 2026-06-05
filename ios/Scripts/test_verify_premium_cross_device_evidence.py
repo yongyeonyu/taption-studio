@@ -14,7 +14,7 @@ VERIFY_SCRIPT = SCRIPT_DIR / "verify_premium_cross_device_evidence.py"
 BUNDLE_ID = "com.taption.app"
 PRODUCT_ID = "com.soseolgayumossi.easycaption.removeads"
 VERSION = "00.00.05"
-BUILD = "9"
+BUILD = "10"
 
 
 def write_json(path: Path, value: dict) -> None:

@@ -1168,6 +1168,10 @@ struct SubtitleSegmentsPanelView: View {
         let layout = TimelineTrackpadSurfaceLayout(
             totalSize: CGSize(width: totalWidth, height: trackpadHeight)
         )
+        let isPlaybackWidgetAtTop = editorInterfaceSettings.playbackWidgetPosition == .topOfTouchpad
+        let bottomBorderExtension = TimelineTrackpadSurfaceLayout.bottomBorderExtension(
+            isPlaybackWidgetAtTop: isPlaybackWidgetAtTop
+        )
         let voiceSurfaceState = TimelineTrackpadVoiceSurfaceState.resolve(
             voiceScriptIsActive: voiceScriptState.isActive,
             hasVoiceScriptRecordingSegment: voiceScriptState.recordingSegmentID != nil,
@@ -1320,7 +1324,12 @@ struct SubtitleSegmentsPanelView: View {
             )
         }
         .frame(height: trackpadHeight)
-        .overlay(Rectangle().stroke(editorInterfaceSettings.palette.touchWidgetBorder, lineWidth: 1))
+        .overlay(alignment: .topLeading) {
+            Rectangle()
+                .stroke(editorInterfaceSettings.palette.touchWidgetBorder, lineWidth: 1)
+                .frame(width: totalWidth, height: trackpadHeight + bottomBorderExtension)
+                .allowsHitTesting(false)
+        }
     }
 
     private func cancelPendingSliceDraft() {
@@ -2345,6 +2354,56 @@ private struct SubtitleFrameTrackView: View {
                 }
                 ForEach(visibleRealBlockLayouts) { blockLayout in
                     let block = blockLayout.block
+                    let isStartPlayheadSnap = isPlayheadSnapFeedback(
+                        renderedSnapFeedback,
+                        segmentID: block.segment.id,
+                        edge: .start
+                    )
+                    let isEndPlayheadSnap = isPlayheadSnapFeedback(
+                        renderedSnapFeedback,
+                        segmentID: block.segment.id,
+                        edge: .end
+                    )
+                    let startDiamondCenterX = SubtitleBoundaryHandleSnapAnchorPolicy.diamondCenterX(
+                        boundaryX: blockLayout.startX,
+                        edge: .start,
+                        isSnappedToPlayhead: isStartPlayheadSnap
+                    )
+                    let endDiamondCenterX = SubtitleBoundaryHandleSnapAnchorPolicy.diamondCenterX(
+                        boundaryX: blockLayout.endX,
+                        edge: .end,
+                        isSnappedToPlayhead: isEndPlayheadSnap
+                    )
+                    let startArrowCenterX = SubtitleBoundaryHandleSnapAnchorPolicy.arrowCenterX(
+                        boundaryX: blockLayout.startX,
+                        edge: .start,
+                        inset: blockLayout.arrowInset,
+                        arrowWidth: arrowSize.width,
+                        stackShift: blockLayout.arrowStackShift,
+                        isSnappedToPlayhead: isStartPlayheadSnap
+                    )
+                    let startArrowVisualCenterY = segmentCenterY - blockLayout.arrowStackOffset
+                    let startArrowTouchLayout = SubtitleBoundaryArrowTouchLayoutPolicy.resolve(
+                        segmentCenterY: segmentCenterY,
+                        segmentBlockHeight: segmentBlockHeight,
+                        visualCenterY: startArrowVisualCenterY,
+                        isStacked: blockLayout.arrowStackOffset > 0
+                    )
+                    let endArrowCenterX = SubtitleBoundaryHandleSnapAnchorPolicy.arrowCenterX(
+                        boundaryX: blockLayout.endX,
+                        edge: .end,
+                        inset: blockLayout.arrowInset,
+                        arrowWidth: arrowSize.width,
+                        stackShift: blockLayout.arrowStackShift,
+                        isSnappedToPlayhead: isEndPlayheadSnap
+                    )
+                    let endArrowVisualCenterY = segmentCenterY + blockLayout.arrowStackOffset
+                    let endArrowTouchLayout = SubtitleBoundaryArrowTouchLayoutPolicy.resolve(
+                        segmentCenterY: segmentCenterY,
+                        segmentBlockHeight: segmentBlockHeight,
+                        visualCenterY: endArrowVisualCenterY,
+                        isStacked: blockLayout.arrowStackOffset > 0
+                    )
                     if blockLayout.showsStartDiamond {
                         if showsDiamondHandlesAbove {
                             DiamondGuideLineView()
@@ -2368,7 +2427,7 @@ private struct SubtitleFrameTrackView: View {
                                     finishBoundaryDrag(segmentID: block.segment.id, edge: .start, behavior: .pairedBoundary, targetFrame: targetFrame)
                                 }
                             )
-                            .position(x: blockLayout.startX, y: segmentTopY)
+                            .position(x: startDiamondCenterX, y: segmentTopY)
                             .zIndex(block.segment.id == selectedSubtitleID ? 27 : 26)
                         }
                         if showsDiamondHandlesBelow {
@@ -2393,7 +2452,7 @@ private struct SubtitleFrameTrackView: View {
                                     finishBoundaryDrag(segmentID: block.segment.id, edge: .start, behavior: .pairedBoundary, targetFrame: targetFrame)
                                 }
                             )
-                            .position(x: blockLayout.startX, y: segmentBottomY)
+                            .position(x: startDiamondCenterX, y: segmentBottomY)
                             .zIndex(block.segment.id == selectedSubtitleID ? 27 : 26)
                         }
                     }
@@ -2410,6 +2469,8 @@ private struct SubtitleFrameTrackView: View {
                         originX: blockLayout.startX,
                         contentWidth: layout.contentWidth,
                         totalFrames: totalFrames,
+                        touchTargetHeight: startArrowTouchLayout.touchTargetHeight,
+                        visualOffsetY: startArrowTouchLayout.visualOffsetY,
                         onBeginDrag: {
                             beginBoundaryDrag(segmentID: block.segment.id, edge: .start, behavior: .singleEdge)
                         },
@@ -2424,8 +2485,8 @@ private struct SubtitleFrameTrackView: View {
                         }
                     )
                         .position(
-                            x: blockLayout.startX + blockLayout.arrowInset + arrowSize.width / 2 - blockLayout.arrowStackShift,
-                            y: segmentCenterY - blockLayout.arrowStackOffset
+                            x: startArrowCenterX,
+                            y: startArrowTouchLayout.touchTargetCenterY
                         )
                         .zIndex(24)
                     }
@@ -2452,7 +2513,7 @@ private struct SubtitleFrameTrackView: View {
                                     finishBoundaryDrag(segmentID: block.segment.id, edge: .end, behavior: .pairedBoundary, targetFrame: targetFrame)
                                 }
                             )
-                            .position(x: blockLayout.endX, y: segmentTopY)
+                            .position(x: endDiamondCenterX, y: segmentTopY)
                             .zIndex(block.segment.id == selectedSubtitleID ? 27 : 26)
                         }
                         if showsDiamondHandlesBelow {
@@ -2477,7 +2538,7 @@ private struct SubtitleFrameTrackView: View {
                                     finishBoundaryDrag(segmentID: block.segment.id, edge: .end, behavior: .pairedBoundary, targetFrame: targetFrame)
                                 }
                             )
-                            .position(x: blockLayout.endX, y: segmentBottomY)
+                            .position(x: endDiamondCenterX, y: segmentBottomY)
                             .zIndex(block.segment.id == selectedSubtitleID ? 27 : 26)
                         }
                     }
@@ -2493,6 +2554,8 @@ private struct SubtitleFrameTrackView: View {
                         originX: blockLayout.endX,
                         contentWidth: layout.contentWidth,
                         totalFrames: totalFrames,
+                        touchTargetHeight: endArrowTouchLayout.touchTargetHeight,
+                        visualOffsetY: endArrowTouchLayout.visualOffsetY,
                         onBeginDrag: {
                             beginBoundaryDrag(segmentID: block.segment.id, edge: .end, behavior: .singleEdge)
                         },
@@ -2507,8 +2570,8 @@ private struct SubtitleFrameTrackView: View {
                         }
                     )
                         .position(
-                            x: blockLayout.endX - blockLayout.arrowInset - arrowSize.width / 2 + blockLayout.arrowStackShift,
-                            y: segmentCenterY + blockLayout.arrowStackOffset
+                            x: endArrowCenterX,
+                            y: endArrowTouchLayout.touchTargetCenterY
                         )
                         .zIndex(24)
                     }
@@ -3698,6 +3761,17 @@ private struct SubtitleFrameTrackView: View {
         withTransaction(transaction) {
             activeBoundarySnapFeedback = feedback
         }
+    }
+
+    private func isPlayheadSnapFeedback(
+        _ feedback: SubtitleBoundarySnapFeedback?,
+        segmentID: UUID,
+        edge: SubtitleBoundaryEdge
+    ) -> Bool {
+        guard let feedback else { return false }
+        return feedback.segmentID == segmentID
+            && feedback.edge == edge
+            && feedback.candidateKind == "playhead"
     }
 
     private func applySegmentMovePreviewFrameRanges(_ ranges: [UUID: SubtitleBoundaryFrameRange]) {
@@ -5030,6 +5104,8 @@ private struct SubtitleBoundaryArrowHandleView: View {
     let originX: CGFloat
     let contentWidth: CGFloat
     let totalFrames: Int
+    let touchTargetHeight: CGFloat
+    let visualOffsetY: CGFloat
     let onBeginDrag: () -> Void
     let onSelectSegment: () -> Void
     let onDragChanged: (Int) -> Void
@@ -5054,10 +5130,11 @@ private struct SubtitleBoundaryArrowHandleView: View {
                     width: BoundaryHandleInteractionTuning.arrowVisibleWidth,
                     height: BoundaryHandleInteractionTuning.arrowVisibleHeight
                 )
+                .offset(y: visualOffsetY)
         }
         .frame(
             width: BoundaryHandleInteractionTuning.touchTargetSize,
-            height: BoundaryHandleInteractionTuning.touchTargetSize
+            height: touchTargetHeight
         )
         .contentShape(Rectangle())
         .onHover { hovering in
@@ -5304,6 +5381,12 @@ struct SubtitleBoundaryArrowLayout: Equatable, Sendable {
     let stackShift: CGFloat
 }
 
+struct SubtitleBoundaryArrowTouchLayout: Equatable, Sendable {
+    let touchTargetCenterY: CGFloat
+    let touchTargetHeight: CGFloat
+    let visualOffsetY: CGFloat
+}
+
 struct SegmentTimelineBlockChromeLayout: Equatable {
     let width: CGFloat
     let visualX: CGFloat
@@ -5352,6 +5435,36 @@ enum SubtitleBoundaryArrowLayoutPolicy {
             inset: inset,
             stackOffset: stacks ? BoundaryHandleInteractionTuning.arrowStackOffset : 0,
             stackShift: stacks ? BoundaryHandleInteractionTuning.arrowStackShiftX : 0
+        )
+    }
+}
+
+enum SubtitleBoundaryArrowTouchLayoutPolicy {
+    static func resolve(
+        segmentCenterY: CGFloat,
+        segmentBlockHeight: CGFloat,
+        visualCenterY: CGFloat,
+        isStacked: Bool
+    ) -> SubtitleBoundaryArrowTouchLayout {
+        guard isStacked else {
+            return SubtitleBoundaryArrowTouchLayout(
+                touchTargetCenterY: visualCenterY,
+                touchTargetHeight: BoundaryHandleInteractionTuning.touchTargetSize,
+                visualOffsetY: 0
+            )
+        }
+
+        let halfHeight = max(
+            SubtitleBoundaryArrowMetrics.visibleHeight,
+            segmentBlockHeight / 2
+        )
+        let touchTargetCenterY = visualCenterY < segmentCenterY
+            ? segmentCenterY - segmentBlockHeight / 4
+            : segmentCenterY + segmentBlockHeight / 4
+        return SubtitleBoundaryArrowTouchLayout(
+            touchTargetCenterY: touchTargetCenterY,
+            touchTargetHeight: halfHeight,
+            visualOffsetY: visualCenterY - touchTargetCenterY
         )
     }
 }

@@ -222,6 +222,8 @@ enum AppUIStrings {
     static let keyboardNavigationDownTitle = "Next subtitle row"
     static let keyboardNavigationLeftTitle = "Move cursor left"
     static let keyboardNavigationRightTitle = "Move cursor right"
+    static let keyboardNavigationPreviousSegmentTitle = "Previous subtitle segment"
+    static let keyboardNavigationNextSegmentTitle = "Next subtitle segment"
     static let subtitleTextEditedMessage = "Subtitle text edited."
     static let subtitleTimingEditedMessage = "Subtitle timing edited."
     static let subtitleTimingUpdateFailedMessage = "Subtitle timing update failed."

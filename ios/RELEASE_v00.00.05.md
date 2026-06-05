@@ -6,7 +6,7 @@ Base branch: `main`
 Immediately previous release: `v00.00.04`
 Release app version: `00.00.05`
 Document version: `00.00.05-ios`
-TestFlight build number: `9`
+TestFlight build number: `10`
 
 ## Summary
 
@@ -14,7 +14,7 @@ v00.00.05 is the current Taption release checkpoint on `main`.
 
 ## Highlights
 
-- Advances the release version source of truth to `00.00.05` / build `9` across Xcode, app runtime version metadata, TestFlight docs, and premium-proof gate scripts.
+- Advances the release version source of truth to `00.00.05` / build `10` across Xcode, app runtime version metadata, TestFlight docs, and premium-proof gate scripts.
 - Ships the current editor batch including VAD settings, speech-region waveform overlay tuning, paired media-subtitle import recovery, and save/export ad-gate fixes.
 - Keeps the first public release scope fixed to `iPad landscape only` while preserving the current connected-iPad internal verification flow.
 

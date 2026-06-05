@@ -90,6 +90,63 @@ struct PlayheadVisualStateTests {
         )
     }
 
+    @Test func playheadSnappedDiamondAnchorsItsPointOnTail() {
+        #expect(
+            SubtitleBoundaryHandleSnapAnchorPolicy.diamondCenterX(
+                boundaryX: 120,
+                edge: .start,
+                isSnappedToPlayhead: true
+            ) == 129
+        )
+        #expect(
+            SubtitleBoundaryHandleSnapAnchorPolicy.diamondCenterX(
+                boundaryX: 120,
+                edge: .end,
+                isSnappedToPlayhead: true
+            ) == 111
+        )
+        #expect(
+            SubtitleBoundaryHandleSnapAnchorPolicy.diamondCenterX(
+                boundaryX: 120,
+                edge: .start,
+                isSnappedToPlayhead: false
+            ) == 120
+        )
+    }
+
+    @Test func playheadSnappedArrowAnchorsItsTipOnTailWithoutInsetGap() {
+        #expect(
+            SubtitleBoundaryHandleSnapAnchorPolicy.arrowCenterX(
+                boundaryX: 220,
+                edge: .start,
+                inset: 6,
+                arrowWidth: 18,
+                stackShift: 0,
+                isSnappedToPlayhead: true
+            ) == 229
+        )
+        #expect(
+            SubtitleBoundaryHandleSnapAnchorPolicy.arrowCenterX(
+                boundaryX: 220,
+                edge: .end,
+                inset: 6,
+                arrowWidth: 18,
+                stackShift: 0,
+                isSnappedToPlayhead: true
+            ) == 211
+        )
+        #expect(
+            SubtitleBoundaryHandleSnapAnchorPolicy.arrowCenterX(
+                boundaryX: 220,
+                edge: .start,
+                inset: 6,
+                arrowWidth: 18,
+                stackShift: 0,
+                isSnappedToPlayhead: false
+            ) == 235
+        )
+    }
+
     @Test func playheadBridgeStopsInsideSubtitleTrackBeforeGlobalCanvasAndTrackpad() throws {
         var settings = EditorInterfaceSettings()
         settings.playbackWidgetPosition = .bottomOfTouchpad

@@ -462,6 +462,7 @@ struct EditorCanvasView: View {
             editorInterfaceSettings: editorInterfaceSettings
         )
         return trackGeometry.trackpadHeight
+            + TimelineTrackpadSurfaceLayout.transportLiftExtension(isPlaybackWidgetAtTop: true)
     }
 
     private func timelinePlayheadBridge(
