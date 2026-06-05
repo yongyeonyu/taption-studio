@@ -6,7 +6,7 @@ Base branch: `main`
 Immediately previous release: `v00.00.05`
 Release app version: `00.00.06`
 Document version: `00.00.06-ios`
-TestFlight build number: `12`
+TestFlight build number: `13`
 
 ## Summary
 
@@ -14,11 +14,11 @@ v00.00.06 is the active Taption TestFlight release target in this batch.
 
 ## Highlights
 
-- Advances the release version source of truth to `00.00.06` / build `12` across Xcode, app runtime version metadata, TestFlight docs, support-copy drafts, and premium-proof gate scripts.
-- Applies the waveform speech-region overlay as a green 50% dimmed highlight so detected voice ranges are easier to read on the timeline without obscuring the waveform body.
+- Advances the release version source of truth to `00.00.06` / build `13` across Xcode, app runtime version metadata, TestFlight docs, support-copy drafts, and premium-proof gate scripts.
+- Keeps the waveform speech-region overlay path and recent playhead-tail snap fixes in the active internal TestFlight line.
 - Adds explicit `ITSAppUsesNonExemptEncryption = false` so internal TestFlight builds do not stall in export compliance review.
 - Keeps the first public release scope fixed to `iPad landscape only` while preserving the already-landed waveform speech-region path and non-UI refactor slices.
-- Leaves UI/UX unchanged and limits this batch to release metadata, proof scripts, and handoff truth sync.
+- Limits this batch to release truth, current editor fixes, proof scripts, and handoff truth sync.
 
 ## Verification
 

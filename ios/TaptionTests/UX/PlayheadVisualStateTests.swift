@@ -90,6 +90,23 @@ struct PlayheadVisualStateTests {
         )
     }
 
+    @Test func subtitleTrackSegmentTailGlobalXMatchesVisibleTailPath() {
+        #expect(
+            PlayheadVisualState.subtitleTrackSegmentTailGlobalX(
+                playheadContentX: 180,
+                segmentStartX: 140,
+                segmentWidth: 80
+            ) == 180
+        )
+        #expect(
+            PlayheadVisualState.subtitleTrackSegmentTailGlobalX(
+                playheadContentX: 100,
+                segmentStartX: 140,
+                segmentWidth: 80
+            ) == nil
+        )
+    }
+
     @Test func playheadSnappedDiamondAnchorsItsPointOnTail() {
         #expect(
             SubtitleBoundaryHandleSnapAnchorPolicy.diamondCenterX(
@@ -147,7 +164,7 @@ struct PlayheadVisualStateTests {
         )
     }
 
-    @Test func playheadSnappedArrowStillKeepsOnePointOverlapWhenStacked() {
+    @Test func playheadSnappedArrowIgnoresStackShiftAndKeepsOnePointOverlap() {
         #expect(
             SubtitleBoundaryHandleSnapAnchorPolicy.arrowCenterX(
                 boundaryX: 220,
@@ -156,7 +173,7 @@ struct PlayheadVisualStateTests {
                 arrowWidth: 28,
                 stackShift: 8,
                 isSnappedToPlayhead: true
-            ) == 225
+            ) == 233
         )
         #expect(
             SubtitleBoundaryHandleSnapAnchorPolicy.arrowCenterX(
@@ -166,7 +183,7 @@ struct PlayheadVisualStateTests {
                 arrowWidth: 28,
                 stackShift: 8,
                 isSnappedToPlayhead: true
-            ) == 215
+            ) == 207
         )
     }
 

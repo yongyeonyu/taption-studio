@@ -78,6 +78,22 @@ enum PlayheadVisualState: Sendable {
         return min(max(0, localX), safeWidth)
     }
 
+    static func subtitleTrackSegmentTailGlobalX(
+        playheadContentX: CGFloat?,
+        segmentStartX: CGFloat,
+        segmentWidth: CGFloat
+    ) -> CGFloat? {
+        guard let playheadContentX,
+              let localX = subtitleTrackSegmentTailLocalX(
+                playheadContentX: playheadContentX,
+                segmentStartX: segmentStartX,
+                segmentWidth: segmentWidth
+              ) else {
+            return nil
+        }
+        return segmentStartX + localX
+    }
+
     var accentName: String {
         switch self {
         case .normal, .selected:
@@ -281,13 +297,14 @@ enum SubtitleBoundaryHandleSnapAnchorPolicy {
         isSnappedToPlayhead: Bool
     ) -> CGFloat {
         let effectiveInset = isSnappedToPlayhead ? 0 : inset
+        let effectiveStackShift = isSnappedToPlayhead ? 0 : stackShift
         let halfArrowWidth = arrowWidth / 2
         let overlap = isSnappedToPlayhead ? playheadTailVisualOverlap : 0
         switch edge {
         case .start:
-            return boundaryX + effectiveInset + halfArrowWidth - stackShift - overlap
+            return boundaryX + effectiveInset + halfArrowWidth - effectiveStackShift - overlap
         case .end:
-            return boundaryX - effectiveInset - halfArrowWidth + stackShift + overlap
+            return boundaryX - effectiveInset - halfArrowWidth + effectiveStackShift + overlap
         }
     }
 }

@@ -2364,18 +2364,29 @@ private struct SubtitleFrameTrackView: View {
                         segmentID: block.segment.id,
                         edge: .end
                     )
+                    let visiblePlayheadTailX = PlayheadVisualState.subtitleTrackSegmentTailGlobalX(
+                        playheadContentX: layout.playheadContentX,
+                        segmentStartX: blockLayout.visualX,
+                        segmentWidth: blockLayout.visualWidth
+                    )
+                    let startSnapBoundaryX = isStartPlayheadSnap
+                        ? (visiblePlayheadTailX ?? blockLayout.startX)
+                        : blockLayout.startX
+                    let endSnapBoundaryX = isEndPlayheadSnap
+                        ? (visiblePlayheadTailX ?? blockLayout.endX)
+                        : blockLayout.endX
                     let startDiamondCenterX = SubtitleBoundaryHandleSnapAnchorPolicy.diamondCenterX(
-                        boundaryX: blockLayout.startX,
+                        boundaryX: startSnapBoundaryX,
                         edge: .start,
                         isSnappedToPlayhead: isStartPlayheadSnap
                     )
                     let endDiamondCenterX = SubtitleBoundaryHandleSnapAnchorPolicy.diamondCenterX(
-                        boundaryX: blockLayout.endX,
+                        boundaryX: endSnapBoundaryX,
                         edge: .end,
                         isSnappedToPlayhead: isEndPlayheadSnap
                     )
                     let startArrowCenterX = SubtitleBoundaryHandleSnapAnchorPolicy.arrowCenterX(
-                        boundaryX: blockLayout.startX,
+                        boundaryX: startSnapBoundaryX,
                         edge: .start,
                         inset: blockLayout.arrowInset,
                         arrowWidth: arrowSize.width,
@@ -2390,7 +2401,7 @@ private struct SubtitleFrameTrackView: View {
                         isStacked: blockLayout.arrowStackOffset > 0
                     )
                     let endArrowCenterX = SubtitleBoundaryHandleSnapAnchorPolicy.arrowCenterX(
-                        boundaryX: blockLayout.endX,
+                        boundaryX: endSnapBoundaryX,
                         edge: .end,
                         inset: blockLayout.arrowInset,
                         arrowWidth: arrowSize.width,
@@ -3849,12 +3860,15 @@ private struct SubtitleFrameTrackView: View {
               let block = blocks.first(where: { !$0.segment.isGap }) else {
             return nil
         }
+        let candidateKind = ProcessInfo.processInfo.environment["AISS_FORCE_SUBTITLE_SNAP_FEEDBACK_KIND"]
+            .flatMap { $0.isEmpty ? nil : $0 }
+            ?? "snapshot"
         return SubtitleBoundarySnapFeedback(
             segmentID: block.segment.id,
             edge: .end,
             behavior: .singleEdge,
             snapFrame: FrameClockSync.clampedFrame(block.endFrame, totalFrames: max(totalFrames, 1)),
-            candidateKind: "snapshot"
+            candidateKind: candidateKind
         )
     }
 }
