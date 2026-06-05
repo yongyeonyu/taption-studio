@@ -13,8 +13,8 @@ SCRIPT_DIR = Path(__file__).resolve().parent
 VERIFY_SCRIPT = SCRIPT_DIR / "verify_premium_cross_device_evidence.py"
 BUNDLE_ID = "com.taption.app"
 PRODUCT_ID = "com.soseolgayumossi.easycaption.removeads"
-VERSION = "00.00.06"
-BUILD = "6"
+VERSION = "00.00.05"
+BUILD = "9"
 
 
 def write_json(path: Path, value: dict) -> None:

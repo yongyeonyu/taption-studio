@@ -250,6 +250,77 @@ struct EditorInterfaceSettingsTests {
         #expect(settings.waveformAmplitude(forPeak: 0.8, availableHeight: 80) > 20)
     }
 
+    @Test func waveformVADPresetLevelClampsAndForcesPresetMode() {
+        let base = EditorInterfaceSettings()
+        let low = base.updatingWaveformVADPresetLevel(-99)
+        let high = base.updatingWaveformVADPresetLevel(99)
+
+        #expect(low.waveformVADSelectionMode == .preset)
+        #expect(low.waveformVADPresetLevel == WaveformVADSensitivitySettings.minimumPresetLevel)
+        #expect(high.waveformVADSelectionMode == .preset)
+        #expect(high.waveformVADPresetLevel == WaveformVADSensitivitySettings.maximumPresetLevel)
+    }
+
+    @Test func waveformVADEffectiveSettingsUsePresetOrCustomMode() {
+        let presetSettings = EditorInterfaceSettings(
+            waveformVADSelectionMode: .preset,
+            waveformVADPresetLevel: 9
+        )
+        let customSettings = presetSettings.updatingWaveformVADCustomSettings(
+            WaveformVADSensitivitySettings(
+                mode: 1,
+                frameDurationMilliseconds: 30,
+                minimumSpeechDuration: 0.44,
+                silenceHoldDuration: 0.12,
+                leadingPadding: 0.01,
+                trailingPadding: 0.03,
+                mergeGapTolerance: 0.01,
+                energyThreshold: 0.09,
+                energyMinimumSpeechDuration: 0.16,
+                energySilenceHoldDuration: 0.03,
+                energyLeadingPadding: 0.0,
+                energyTrailingPadding: 0.01,
+                minimumIntersectionDuration: 0.08,
+                dynamicNoiseMultiplier: 2.9,
+                dynamicPeakFactor: 0.31
+            )
+        )
+
+        #expect(presetSettings.effectiveWaveformVADSettings == WaveformVADSensitivitySettings.preset(level: 9))
+        #expect(customSettings.waveformVADSelectionMode == .custom)
+        #expect(customSettings.effectiveWaveformVADSettings == customSettings.waveformVADCustomSettings.normalized)
+    }
+
+    @Test func waveformVADSettingsPersistThroughCodableRoundTrip() throws {
+        let settings = EditorInterfaceSettings(
+            waveformVADSelectionMode: .custom,
+            waveformVADPresetLevel: 2,
+            waveformVADCustomSettings: WaveformVADSensitivitySettings(
+                mode: 2,
+                frameDurationMilliseconds: 10,
+                minimumSpeechDuration: 0.18,
+                silenceHoldDuration: 0.09,
+                leadingPadding: 0.01,
+                trailingPadding: 0.04,
+                mergeGapTolerance: 0.012,
+                energyThreshold: 0.05,
+                energyMinimumSpeechDuration: 0.10,
+                energySilenceHoldDuration: 0.04,
+                energyLeadingPadding: 0.01,
+                energyTrailingPadding: 0.02,
+                minimumIntersectionDuration: 0.04,
+                dynamicNoiseMultiplier: 2.2,
+                dynamicPeakFactor: 0.20
+            )
+        )
+        let data = try JSONEncoder().encode(settings)
+        let decoded = try JSONDecoder().decode(EditorInterfaceSettings.self, from: data)
+
+        #expect(decoded.waveformVADSelectionMode == .custom)
+        #expect(decoded.waveformVADPresetLevel == 2)
+        #expect(decoded.waveformVADCustomSettings == settings.waveformVADCustomSettings.normalized)
+    }
+
     @Test func voiceInputLocaleIdentifierDefaultsToAutomatic() {
         let settings = EditorInterfaceSettings()
 

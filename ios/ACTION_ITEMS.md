@@ -1,851 +1,171 @@
 # ACTION_ITEMS.md
 
 ## 운영 규칙
-- 이 파일은 **현재 queue만** 유지한다.
-- 기본값은 상단 미완료 1개만 처리하는 것이다.
-- 완료 항목은 `complete_action_item.md`로 옮긴다.
-- 사용자가 채팅에서 우선순위를 직접 바꾸면 그 지시를 우선한다.
-- 모든 recurring timer, self-spawned heartbeat, idle nag task를 금지하고 타이머를 가동하지 않는다.
-- active 상태에서는 ACK, WORKING, DONE, BLOCKED 등 기계 규격만 짧게 출력한다.
-- 새 일감 요청은 진짜 idle일 때만 최소 10분 이상의 간격으로 수행한다.
+- 이 파일은 **현재 live queue만** 유지한다.
+- 완료된 세부 이력은 여기 남기지 않는다.
+- 기본값은 상단 우선순위부터 1개씩 좁게 처리하는 것이다.
+- owner가 채팅에서 우선순위를 직접 바꾸면 그 지시를 우선한다.
+- UI / UX는 owner가 명시한 수정사항 외에는 변경하지 않는다.
+- Jammini 전달은 여러 planning / review / refactor 항목이 걸리면 **큐리스트 1회**로 묶어 보낸다.
+- broad simulator / 전체 기능 테스트는 owner가 직접 요청할 때만 수행한다.
+- 평소 검증은 수정한 부분과 직접 영향 가능성이 있는 owner 범위로 제한한다.
 
 ## Current Queue
 
-2026-06-04 note: the planning items below remain live queue carry-overs. Taption rename/identity cleanup is handled in the current git history and should not be treated as an open future queue item.
-2026-06-04 release-scope note: the first public release is now fixed to `iPad landscape only`. The next device roadmap after release is `iPad portrait` first, then `iPhone support`.
-2026-06-05 owner override note: do not change UI / UX unless the owner explicitly lists the change in the queue or asks for it directly.
-2026-06-05 collaboration note: Jammini delegation should be sent as a single batched queue list when the task spans refactor / review / planning across multiple items.
-2026-06-05 release-scope override: the first public release now needs a waveform speech-region highlight path after media load. This is no longer a post-release-only research item.
+현재 truth:
+- branch: `main`
+- project: `ios/taption.xcodeproj`
+- scheme: `Taption`
+- bundle id: `com.taption.app`
+- current version: `00.00.06 (8)`
+- first public release scope: `iPad landscape only`
+- next device roadmap: `iPad portrait` -> `iPhone support`
 
-- repo-wide code review / refactor triage / folder cleanup planning을 먼저 정리하고, 그 결과를 release-critical queue와 같이 묶어 Dex/Jammini 분배표로 고정한다
-  - 목표:
-    - 전체 코드베이스 기준으로 `리팩토링 우선 파일`, `공용화 가능한 함수`, `메모리/성능 최적화 후보`, `폴더 정리 후보`를 같은 표로 정리한다.
-    - Jammini는 전체 코드를 보고 review/support/planning 결과를 전달하고, Dex는 그 결과를 받아 실제 refactor 지시와 적용 순서를 결정한다.
-    - release 전까지 꼭 해야 하는 `code clean`, `memory optimization`, `final code review`, `md sync` 항목을 action item에 남긴다.
-    - UI/UX는 owner가 명시한 수정사항 외에는 건드리지 않는다는 제약을 refactor 규칙으로 고정한다.
-  - Dex owner:
-    - refactor를 `release-critical now`, `release-safe later`, `post-release cleanup` 세 단계로 나눈다.
-    - 폴더 정리는 wide move보다 `owner boundary 명확화`, `docs/source-of-truth sync`, `long-file split candidate 기록` 위주로 먼저 정한다.
-    - 최종 code review는 `Jammini findings -> Dex accept/revise/defer` 순서로 고정한다.
-    - 버전 `+00.00.01` 상승은 `00.00.06 (6)`로 source-of-truth에 반영 완료. 이후 release-closeout에서는 이 버전을 기준으로 증거와 메타데이터를 정리한다.
-  - Jammini owner:
-    - 한결:
-      - long-file split candidate, shared seam, state ownership risk, folder cleanup candidate 정리
-    - 서린:
-      - false-confidence 없는 release-closeout review checklist, memory/performance red flags 정리
-    - 유진:
-      - UI/UX freeze를 깨지 않고 유지보수성만 높일 수 있는 refactor 경계 정리
-  - 지금 할 일:
-    1. repo-wide review packet을 한 번에 발급한다.
-    2. findings를 받아 `release-critical refactor queue`와 `later queue`로 나눈다.
-    3. Dex/Jammini 역할 분담을 각 live item 아래에 저장한다.
-  - 2026-06-05 interim meeting note:
-    - batched repo-wide review packet은 canonical project conversation으로 발급 완료. full findings 회신은 아직 대기 중이다.
-    - same-day follow-up batched queue는 `release-critical refactor split`, `VAD cache/cancellation seam`, `shared portrait strategy`, `md sync audit`를 한 번에 다시 전달하는 방식으로만 refresh한다.
-    - Jammini live sync에서 먼저 올라온 유지보수/리스크 포인트는 아래 두 축이다:
-      - `EditorCanvasView.swift`
-      - `PlayheadVisualState.swift`
-      - 확인 포인트: `resolvedSliceGripCenterY` 계산과 실제 playhead Y-center 렌더링 공식이 서로 어긋나면 무료 모드 banner offset에서 false visual drift가 생길 수 있다.
-    - full batched review가 오기 전까지는 이 두 파일을 `release-critical geometry sanity` 후보로 분류하고, 나머지 wide refactor는 문서화만 유지한다.
-  - Dex/Jammini 현재 분담:
-    - Dex:
-      - live queue source-of-truth를 `ACTION_ITEMS.md` / `Docs/MOBILE_RELEASE_ROADMAP.md` / `AGENTS.md` / `cooperation.md`에 먼저 고정
-      - release-critical과 later cleanup 경계를 최종 판정
-      - Jammini findings에 대해 `채택 / 수정 채택 / 보류 / 폐기` 판정 후 실제 refactor 지시
-    - Jammini:
-      - repo-wide scan 결과를 `long-file split`, `shared seam`, `memory/perf red flag`, `folder cleanup`, `md sync` 다섯 묶음으로 compact 반환
-      - false-confidence 없는 review만 수행하고 구현은 하지 않음
-  - md sync 후보:
-    - `AGENTS.md`
-    - `ACTION_ITEMS.md`
-    - `Docs/MOBILE_RELEASE_ROADMAP.md`
-    - `cooperation.md`
-    - `docs/HANDOFF.md`
-    - `Docs/VAD_LICENSE_REVIEW.md`
-  - 2026-06-05 local evidence snapshot:
-    - longest owner files in current app target:
-      - `ContentViewModel.swift` ~9339 lines
-      - `VideoTimelinePanels.swift` ~5831 lines
-      - `EditorCanvasView.swift` ~2593 lines
-      - `SubtitleStylePanelView.swift` ~2186 lines
-      - `SharedEditorViews.swift` ~2062 lines
-      - `AppUIStrings.swift` ~1853 lines
-    - directory concentration:
-      - `UX/Editor` ~64 swift files
-      - `UI/Editor` ~31 swift files
-      - `Core/Utilities` ~13 swift files
-      - `Core/Monetization` ~13 swift files
-  - release-critical now:
-    - `EditorCanvasView.swift` / `PlayheadVisualState.swift`
-      - 이유: 이미 Jammini live sync에서 무료 모드 banner offset과 playhead Y-center drift 위험을 지정했다.
-      - 범위: geometry 공식 정렬 여부 확인, owner seam 기록, 필요한 경우 file-local helper extraction
-      - Dex adjudication 2026-06-05:
-        - `수정 채택`
-        - first refactor slice는 `interactiveSliceLayout` 계산을 `PlayheadVisualState.swift`의 shared pure resolver로 이동하고, 숫자 회귀를 `PlayheadVisualStateTests`로 고정하는 방향으로 시작한다.
-        - 목적은 behavior 변경이 아니라 `EditorCanvasView`의 inline geometry 공식을 테스트 가능한 owner로 모으는 것이다.
-      - 2026-06-05 follow-up slice completed:
-        - `segmentTopY / segmentKnobCenterY / trackpadHeight`의 shared source를 `TimelineSubtitleTrackGeometry`로 모아 `EditorCanvasView`, `PlayheadInteractiveSliceLayout`, `TimelinePlayheadBridgeLayout`이 같은 subtitle-track geometry를 사용하게 정리했다.
-        - 목적은 무료 모드 banner offset과 playback-widget position 변화가 있어도 playhead bridge와 slice handle이 같은 세로 기준을 보도록 owner 경계를 명확히 하는 것이다.
-        - focused proof는 `PlayheadVisualStateTests`의 shared geometry assertions와 simulator `build-for-testing`까지로 제한한다.
-      - 2026-06-05 voice-input menu context slice completed:
-        - `selected placeholder / playhead-in-gap / candidate-overlap / menu state assemble` 계산을 `VoiceInputMenuContextResolver`로 모아 `EditorCanvasView`의 voice-input 상태 계산을 pure resolver 경계로 분리했다.
-        - 목적은 voice-input panel 진입 전 상태 판정을 UI 본문 밖으로 빼서 `gap`, `placeholder`, `overlap` 판단을 숫자 기준으로 테스트 가능하게 만드는 것이다.
-        - focused proof는 `VoiceInputMenuStateTests` 8개와 simulator `build-for-testing`까지로 제한한다.
-      - 2026-06-05 voice-input direct-target slice completed:
-        - voice-input speech panel이 어느 subtitle을 직접 대상으로 잡는지의 우선순위(`selected -> active -> first non-gap`)를 `VoiceInputMenuContextResolver.directTargetSegmentID(...)`로 옮겼다.
-        - 목적은 voice-input entry routing을 UI 본문 밖의 동일 owner로 모아 placeholder/gap/menu-state와 함께 테스트 가능한 진입 규칙으로 고정하는 것이다.
-        - focused proof는 `VoiceInputMenuStateTests`의 direct-target assertion 추가와 simulator `build-for-testing`까지로 제한한다.
-      - 2026-06-05 voice-input visibility and forced-target slice completed:
-        - boundary panel visibility와 forced speech target 조건(`force`, `not yet requested`, `no active speech session`, `selected pending placeholder`)을 `VoiceInputMenuContextResolver`로 옮겼다.
-        - 목적은 voice-input panel 표시면과 forced speech-panel routing의 guard 조건을 같은 owner에 모아 direct-target/menu-state와 함께 테스트 가능한 진입 규칙 집합으로 정리하는 것이다.
-        - focused proof는 `VoiceInputMenuStateTests` 9개와 simulator `build-for-testing`까지로 제한한다.
-      - 2026-06-05 voice-input entry reset slice completed:
-        - direct voice-input entry 전에 비우는 `boundary panel visibility`와 `forced speech target` guard를 같은 resolver owner에 모아, direct-entry routing과 visibility rule이 한 곳에서 유지되게 정리했다.
-        - 목적은 direct voice entry와 forced placeholder entry가 같은 진입 규칙 집합을 공유하도록 만들어 장기적으로 entry reset / session routing cleanup의 기반을 만드는 것이다.
-        - focused proof는 `VoiceInputMenuStateTests` 11개와 simulator `build-for-testing`까지로 제한한다.
-      - 2026-06-05 voice-input forced-panel guard slice completed:
-        - forced boundary panel과 forced live-VAD panel의 request guard를 `VoiceInputMenuContextResolver`로 옮겨 `EditorCanvasView` 본문에서 force-request branching을 더 줄였다.
-        - 목적은 voice-input force-entry 규칙을 `boundary`, `speech`, `live-VAD` 세 경로 모두 같은 owner에 모아 다음 voice-input cleanup에서 진입 조건을 한 곳에서 유지하게 만드는 것이다.
-        - focused proof는 `VoiceInputMenuStateTests` 13개와 simulator `build-for-testing`까지로 제한한다.
-      - 2026-06-05 voice-input presentation state slice completed:
-        - 선택 placeholder, boundary visibility, direct target, forced boundary/speech/live-VAD panel truth를 `VoiceInputPresentationState`로 묶어 `EditorCanvasView`가 assembled voice-input presentation state를 소비하게 정리했다.
-        - 목적은 voice-input 표시/강제진입 규칙을 단일 assembled state owner로 모아 다음 voice-input cleanup에서 computed property와 force-request branch를 더 줄이는 것이다.
-        - focused proof는 `VoiceInputMenuStateTests` 14개와 simulator `build-for-testing`까지로 제한한다.
-      - 2026-06-05 voice-input context assembly slice completed:
-        - `voiceInputMenuState`, `voiceInputPresentationState`, `voiceInputRangeOverlapsExistingSubtitle`가 각각 timeline subtitle을 다시 스캔하던 경로를 `VoiceInputMenuContext` 한 번으로 묶어 `EditorCanvasView`가 assembled voice-input context를 소비하게 정리했다.
-        - 목적은 voice-input menu/presentation/overlap truth를 단일 context owner로 모아 중복 스캔과 상태 조합 분산을 줄이고, 다음 voice-input cleanup에서 entry/reset/session routing만 남기게 만드는 것이다.
-        - focused proof는 `VoiceInputMenuStateTests` 15개와 simulator `build-for-testing`까지로 제한한다.
-      - 2026-06-05 voice-input entry chrome reset slice completed:
-        - direct voice entry와 voice-script authoring entry가 공통으로 비우는 panel/draft/chrome state를 `resetVoiceInputEntryChrome()` helper로 모아 `EditorCanvasView`의 entry reset 중복을 줄였다.
-        - 목적은 다음 voice-input cleanup에서 entry routing과 reset choreography를 분리하기 쉽게 만들고, entry mode별 차이를 `time edit / boundary / session cancel / pause playback`에만 남기는 것이다.
-      - 2026-06-05 voice-input context dedupe slice completed:
-        - `VoiceInputMenuContextResolver.resolveContext(...)`가 별도 조합하던 menu/presentation truth를 기존 `resolveState(...)`와 `resolvePresentationState(...)` 재사용으로 정리하고, overlap truth도 `menuState`에서 직접 읽게 맞췄다.
-        - 목적은 같은 owner 안에서 중복 subtitle scan과 assembled-state construction 경로를 더 줄여 다음 voice-input cleanup이 `entry / reset / session routing`에만 집중되게 만드는 것이다.
-        - focused proof는 `VoiceInputMenuStateTests` 15개와 simulator `build-for-testing`까지로 제한한다.
-      - 2026-06-05 voice-input entry action slice completed:
-        - boundary button과 primary toolbar voice button의 `exit / premium prompt / direct start / no-target` 결정을 `VoiceInputEntryAction`과 `VoiceInputMenuContextResolver` helper로 옮겼다.
-        - 목적은 `EditorCanvasView` 본문에서 voice-entry branching을 더 줄이고, direct voice entry 규칙을 reset/session cleanup과 분리된 pure owner로 고정하는 것이다.
-        - focused proof는 `VoiceInputMenuStateTests` 17개와 simulator `build-for-testing`까지로 제한한다.
-    - `ContentViewModel.swift`
-      - 이유: import / save-export / waveform / ad gate / session state가 한 파일에 과도하게 응집되어 false-confidence regression 위험이 크다.
-      - 범위: 바로 대규모 분해는 하지 않고 `import session`, `export/ad gate`, `waveform/VAD lifecycle`의 논리 경계를 문서와 helper type 수준으로 먼저 분리
-      - Dex adjudication 2026-06-05:
-        - `수정 채택`
-        - second refactor slice는 `pendingCompanionFolderImport + companionAccessPickerRequestID`를 `CompanionImportSession` helper state로 올려 import/session 경계를 읽기 쉽게 만드는 방향으로 시작한다.
-        - published surface는 유지하고, session helper는 `pending import`, `request id`, `initial directory`만 담당하게 제한한다.
-        - 검증 기준은 companion prompt reset / exit reset / folder retry 관련 `ContentViewModelTests` owner 범위와 generic build다.
-      - 2026-06-05 follow-up slice completed:
-        - `waveformSpeechRegionRequestID + waveformSpeechRegionLoadTask + deferredWaveformSpeechRegionStartTask`를 `WaveformSpeechRegionLoadSession` helper state로 묶었다.
-        - 목적은 VAD speech-region request / cancellation / deferred-start ownership을 한 곳에 모아 stale-state와 reset 경계를 더 읽기 쉽게 만드는 것이다.
-        - focused proof는 `ContentViewModelTests`의 async waveform/speech-region state 경로, generic iOS build, simulator `build-for-testing`까지로 제한한다.
-      - 2026-06-05 speech-region task wiring slice completed:
-        - speech-region `replace task -> await -> apply`와 deferred-start scheduling을 helper로 묶어, asset/url 경로가 같은 `WaveformSpeechRegionLoadSession` wiring을 재사용하게 정리했다.
-        - 목적은 `ContentViewModel` 안의 waveform/VAD lifecycle 중복을 더 줄여 다음 단계에서 request/reset/exit 경계만 남기도록 만드는 것이다.
-        - focused proof는 `ContentViewModelTests`의 async speech-region state 경로, generic iOS build, simulator `build-for-testing`까지로 제한한다.
-      - 2026-06-05 waveform deferred-start helper slice completed:
-        - 일반 waveform asset/url 경로의 deferred-start scheduling도 `scheduleDeferredWaveformStart(...)` helper로 묶어 `replace request -> sleep -> requestID guard -> start` wiring을 한 owner로 정리했다.
-        - 목적은 `ContentViewModel` 안의 waveform/VAD lifecycle을 같은 형태로 맞춰 다음 단계에서 cancellation/reset 경계만 더 좁게 다룰 수 있게 만드는 것이다.
-        - focused proof는 simulator `build-for-testing`과 generic iOS build까지로 제한한다.
-      - 2026-06-05 media load session helper slice completed:
-        - `loadVideo(from:)`와 `loadPhotoLibraryVideo(_:)`가 중복으로 갖고 있던 metadata/waveform/speech-region 초기화 상태를 `beginMediaLoadSession()` helper로 묶었다.
-        - 목적은 file/photo-library media open 경로가 같은 초기 request/reset/loading-state owner를 공유하게 만들어, 다음 단계에서 metadata/player wiring과 waveform/VAD wiring을 더 독립적으로 다룰 수 있게 만드는 것이다.
-        - focused proof는 simulator `build-for-testing`과 generic iOS build까지로 제한한다.
-      - 2026-06-05 loaded-media player helper slice completed:
-        - file/photo-library media open 경로가 공통으로 갖고 있던 `preparePlayer(...)` wiring과 load-complete automation logging을 `prepareLoadedMediaPlayer(...)` / `logLoadedMedia(...)` helper로 묶었다.
-        - 목적은 media-open lifecycle에서 `player wiring`과 `waveform/VAD session setup`을 분리해, 다음 단계에서 metadata preloading과 playback activation 경계를 더 읽기 쉽게 만드는 것이다.
-        - focused proof는 simulator `build-for-testing`과 generic iOS build까지로 제한한다.
-      - 2026-06-05 media preload wiring slice completed:
-        - file/photo-library media open 경로가 공통으로 갖고 있던 `asset.load(...) -> metadataRequestID guard -> player prepare/log` 비동기 preload wiring을 `preloadLoadedMediaPlayer(...)` helper로 묶었다.
-        - 목적은 metadata preloading stale-guard 경계를 한 owner로 모아, 다음 단계에서 playback activation과 post-load state 변화를 더 좁게 다룰 수 있게 만드는 것이다.
-        - focused proof는 simulator `build-for-testing`과 generic iOS build까지로 제한한다.
-      - 2026-06-05 loaded-media entry helper slice completed:
-        - file/photo-library media open 경로가 공통으로 갖고 있던 `testing bypass + preload 후 player/log` 분기를 `prepareLoadedMediaPlayerIfNeeded(...)` helper로 묶었다.
-        - 목적은 media-open lifecycle에서 loaded-media entry choreography를 한 owner로 모아, 다음 단계에서 `status / metadata / waveform start` 경계만 더 좁게 다룰 수 있게 만드는 것이다.
-        - focused proof는 simulator `build-for-testing`과 generic iOS build까지로 제한한다.
-      - 2026-06-05 loaded-media post-open helper slice completed:
-        - file/photo-library media open 경로가 공통으로 갖고 있던 `status message + metadata load + waveform/speech-region start` 후처리 분기를 `finalizeLoadedMediaOpen(...)` helper로 묶었다.
-        - 목적은 media-open lifecycle에서 loaded-media post-open choreography를 한 owner로 모아, 다음 단계에서 file/photo-library별 source mapping 차이만 더 좁게 다룰 수 있게 만드는 것이다.
-        - focused proof는 simulator `build-for-testing`과 generic iOS build까지로 제한한다.
-      - 2026-06-05 loaded-media source-mapping helper slice completed:
-        - `loadVideo(from:)`와 `loadPhotoLibraryVideo(_:)`가 공통으로 갖고 있던 `selection reset + playback reset + session begin + player wiring + post-open kickoff` 순서를 `openLoadedMedia(...)` helper로 묶었다.
-        - 목적은 file/photo-library media-open 경로에서 source-specific mapping만 남기고, 공통 lifecycle choreography를 한 owner로 모아 다음 단계에서 media source descriptor나 import/open boundary cleanup을 더 좁게 다룰 수 있게 만드는 것이다.
-        - focused proof는 simulator `build-for-testing`과 generic iOS build까지로 제한한다.
-      - 2026-06-05 loaded-media descriptor slice completed:
-        - file/photo-library media-open 차이를 `LoadedMediaOpenContext` descriptor로 묶어, 각 entry point는 source-specific mapping만 만들고 실제 open choreography는 `openLoadedMedia(using:)` 한 경로를 타게 정리했다.
-        - 목적은 다음 단계에서 media source descriptor와 import/open source boundary를 더 작은 helper나 namespace candidate로 분리하기 쉽게 만들고, file/photo-library별 behavior drift를 줄이는 것이다.
-      - 2026-06-05 import batch classification slice completed:
-        - `handleImportedFiles(_:)` 안의 project/video/srt/text 분류와 paired/standalone split을 `ImportedFileBatch` / `ImportedVideoSubtitlePair` helper로 분리했다.
-        - 목적은 import/open boundary에서 `file classification + pairing`과 `loading/reporting` choreography를 나눠, 다음 단계에서 import session과 companion fallback cleanup을 더 좁게 다룰 수 있게 만드는 것이다.
-        - focused proof는 simulator `build-for-testing`과 generic iOS build까지로 제한한다.
-      - 2026-06-05 import batch apply slice completed:
-        - 분류된 `ImportedFileBatch`의 paired/standalone load 실행과 summary 조합을 `applyImportedFileBatch(...)` helper로 묶었다.
-        - 목적은 `handleImportedFiles(_:)`에서 `batch classification`, `batch execution`, `status/log reporting` 경계를 더 분리해 import/open cleanup의 다음 단계를 더 좁게 만들기 위한 것이다.
-        - focused proof는 simulator `build-for-testing`과 generic iOS build까지로 제한한다.
-      - 2026-06-05 import batch guard slice completed:
-        - project-only import 처리와 unsupported import early-return을 `applyImportedProjects(...)`, `shouldIgnoreImportedFileBatch(...)` helper로 분리했다.
-        - 목적은 `handleImportedFiles(_:)`에서 `project import`, `unsupported guard`, `batch execution`의 분기 책임을 더 선명하게 나눠 import/session cleanup의 다음 단계를 더 좁게 만드는 것이다.
-        - focused proof는 simulator `build-for-testing`과 generic iOS build까지로 제한한다.
-      - 2026-06-05 import batch summary slice completed:
-        - `handleImportedFiles(_:)`의 status message / count summary 조합을 `ImportedFileBatchSummary`와 `importedFileBatchSummary(...)` helper로 분리했다.
-        - 목적은 import batch의 `file classification and loading`과 `status/count reporting` 경계를 나눠, 다음 import/open cleanup에서 paired-file resolution과 reporting logic을 더 좁게 다룰 수 있게 만드는 것이다.
-        - focused proof는 simulator `build-for-testing`과 generic iOS build까지로 제한한다.
-      - 2026-06-05 import batch reporting slice completed:
-        - `handleImportedFiles(_:)`의 final status message 적용과 `import_batch_loaded` automation logging을 `reportImportedFileBatchResult(...)` helper로 분리했다.
-        - 목적은 import batch의 `classification / guard / execution / reporting` 경계를 실제 코드와 문서 truth 모두에서 일치시키고, 이후 import session cleanup에서 reporting choreography를 독립 seam으로 다룰 수 있게 만드는 것이다.
-        - focused proof는 simulator `build-for-testing`과 generic iOS build까지로 제한한다.
-      - 2026-06-05 import batch summary-context slice completed:
-        - `applyImportedFileBatch(...)`가 summary helper에 raw count들을 직접 풀어 넘기지 않도록, `importedFileBatchSummary(for:pendingCompanionSubtitleFilename:)`가 `ImportedFileBatch` 자체를 받아 summary/status 조합을 맡게 정리했다.
-        - 목적은 import batch의 `execution -> summary assembly` 경계에서 count plumbing을 줄이고, 다음 import/session cleanup에서 batch context owner를 더 자연스럽게 재사용할 수 있게 만드는 것이다.
-        - focused proof는 simulator `build-for-testing`과 generic iOS build까지로 제한한다.
-      - 2026-06-05 import batch state-property slice completed:
-        - `ImportedFileBatch`가 `videoCount / srtCount / textCount / projectCount / pairCount / hasMediaOrTextImports`를 직접 제공하도록 해서, guard와 summary helper가 raw array count나 emptiness를 다시 계산하지 않게 정리했다.
-        - 목적은 import batch owner가 자기 상태를 더 자급자족하게 만들고, 이후 import/session cleanup에서 guard-summary truth를 같은 batch context 위에서 재사용하기 쉽게 만드는 것이다.
-        - focused proof는 simulator `build-for-testing`과 generic iOS build까지로 제한한다.
-      - 2026-06-05 import batch selection-state slice completed:
-        - `ImportedFileBatch`가 `isProjectOnlyImport`와 `isUnsupportedImport`를 직접 제공하도록 해서, project-only/unsupported 판정 truth도 guard helper 바깥 batch owner에서 재사용 가능하게 정리했다.
-        - 목적은 import batch 상태 판단을 더 batch-centric하게 모으고, 이후 import/session cleanup에서 selection-state branch를 같은 owner 위에서 이어서 다룰 수 있게 만드는 것이다.
-        - focused proof는 simulator `build-for-testing`과 generic iOS build까지로 제한한다.
-      - 2026-06-05 import batch summary-owner slice completed:
-        - `applyImportedFileBatch(...)`가 summary helper 함수를 따로 거치지 않고, `ImportedFileBatchSummary(importBatch:pendingCompanionSubtitleFilename:)`가 직접 status/count summary 조합을 맡도록 정리했다.
-        - 목적은 import batch의 `execution -> summary assembly -> reporting` 경계에서 summary 생성 책임을 summary owner 쪽으로 올려, 이후 import/session cleanup에서 batch result owner를 더 자연스럽게 재사용할 수 있게 만드는 것이다.
-        - focused proof는 simulator `build-for-testing`과 generic iOS build까지로 제한한다.
-      - 2026-06-05 import batch summary-reporting slice completed:
-        - `ImportedFileBatchSummary`가 `automationFields`를 직접 제공하도록 해서, `reportImportedFileBatchResult(...)`가 count들을 다시 펼치지 않고 summary owner의 reporting payload를 그대로 사용하게 정리했다.
-        - 목적은 import batch의 `summary assembly -> reporting payload` 경계에서도 count plumbing을 더 줄이고, 이후 import/session cleanup에서 summary owner를 status/log truth의 단일 source로 더 가깝게 만드는 것이다.
-        - focused proof는 simulator `build-for-testing`과 generic iOS build까지로 제한한다.
-    - `VideoTimelinePanels.swift`
-      - 이유: playhead, boundary, trackpad, chrome policy가 같은 file에 겹쳐 release-risk bug의 재현 범위가 넓다.
-      - 범위: playhead/boundary/trackpad tuning owner 경계 문서화와 split candidate 기록부터 시작
-      - Dex adjudication 2026-06-05:
-        - `수정 채택`
-        - third refactor slice는 boundary arrow inset / stacking 계산을 `SubtitleBoundaryArrowLayoutPolicy`로 분리해 layout tuning을 pure policy로 고정하는 방향으로 시작한다.
-        - 목적은 boundary handle rendering 동작을 바꾸지 않고, width 기반 layout 결정을 테스트 가능한 owner로 모으는 것이다.
-      - 2026-06-05 follow-up slice completed:
-        - visible block chrome 계산을 `SegmentTimelineBlockChromeLayoutPolicy`로 모아 `width / visual frame / arrow layout` 결정을 pure policy로 분리했다.
-        - 목적은 `VideoTimelinePanels` 본문에서 inline geometry 조합을 줄이고, 다음 boundary/trackpad split에서 block chrome owner를 더 명확히 하는 것이다.
-        - focused proof는 `SubtitleBoundaryArrowLayoutPolicyTests`와 simulator `build-for-testing`까지로 제한한다.
-      - 2026-06-05 trackpad follow-up slice completed:
-        - touch widget control column의 `speech panel width`, `special touch mode`, `left/right placement` 결정을 `TimelineTrackpadControlColumnPolicy`로 분리했다.
-        - 목적은 voice/script panel 상태 분기와 trackpad control column 배치를 `touchWidgetArea` 본문 밖의 pure policy로 모아 다음 trackpad cleanup에서 owner 경계를 선명하게 하는 것이다.
-        - focused proof는 `TimelineTrackpadSurfaceLayoutTests`와 simulator `build-for-testing`까지로 제한한다.
-      - 2026-06-05 voice surface follow-up slice completed:
-        - touch widget의 `special area popup visibility`, `special area enabled`, `speech panel visibility`, `recording-phase truth`를 `TimelineTrackpadVoiceSurfacePolicy`로 분리했다.
-        - 목적은 `touchWidgetArea` 안의 voice/script session branching을 pure policy로 모아 trackpad와 voice surface owner 경계를 더 읽기 쉽게 만드는 것이다.
-        - focused proof는 `TimelineTrackpadSurfaceLayoutTests`와 simulator `build-for-testing`까지로 제한한다.
-      - 2026-06-05 voice surface state slice completed:
-        - 위 개별 voice-surface 판정을 `TimelineTrackpadVoiceSurfaceState.resolve(...)`로 묶어 `touchWidgetArea`가 여러 bool을 직접 조합하지 않게 정리했다.
-        - 목적은 voice/script/session state의 assembled truth를 single owner로 모아 다음 trackpad cleanup에서 wiring과 state derivation 경계를 더 명확히 하는 것이다.
-        - focused proof는 `TimelineTrackpadSurfaceLayoutTests`와 simulator `build-for-testing`까지로 제한한다.
-      - 2026-06-05 draft dismiss policy slice completed:
-        - `silencePlayheadAddDraft` / `subtitleSplitDraft` 기반 dismiss 분기를 `TouchWidgetDraftDismissPolicy`로 분리했다.
-        - 목적은 touch widget draft cancel 우선순위를 pure policy로 고정해 `touchWidgetArea` 본문에서 draft-state branching을 더 줄이는 것이다.
-        - focused proof는 `TimelineTrackpadSurfaceLayoutTests`와 simulator `build-for-testing`까지로 제한한다.
-  - release-safe later:
-    - `SubtitleStylePanelView.swift`
-      - style panel sections와 beta-only speaker/avatar surface 분리 후보 기록
-    - `SharedEditorViews.swift`
-      - export/menu/editor chrome shared view를 기능 묶음별로 쪼갤 후보 기록
-    - `AppUIStrings.swift`
-      - menu/help/export copy seed와 runtime strings table의 분리 후보 기록
-  - post-release cleanup:
-    - folder boundary 정리:
-      - future `Core/VAD` 또는 `Core/Analysis` namespace 도입 검토
-      - localization seed를 `Core/Localization` 계열로 이동 검토
-      - wide editor chrome helper를 `UI/Editor/Shared/*` 하위로 재배치 검토
-    - long-file split 실행:
-      - `ContentViewModel.swift`
-      - `VideoTimelinePanels.swift`
-      - `EditorCanvasView.swift`
-  - folder cleanup principle:
-    - 첫 공개 릴리즈 전에는 large-scale path move보다 `새 기능 seam만 분리`, `source-of-truth md sync`, `future namespace candidate 기록`을 우선한다.
-    - import/export/playhead/monetization처럼 현재 회귀가 잦은 영역만 owner boundary를 먼저 명확히 한다.
-  - 최소 검증:
-    - 이번 turn에서는 queue/doc/role split 정리까지만 한다.
-    - 이후 실제 refactor는 touched owner 기준 focused build/test만 붙인다.
-  - 상태:
-    - queue only
-    - top release-operations planning item
+### P0. First Release Ship Blockers
 
-- waveform lane에 desktop-style speech region overlay를 첫 공개 릴리즈 범위 안에서 넣기 위한 `desktop benchmark -> safe VAD choice -> mobile architecture -> implementation plan`을 최우선 feature-planning item으로 올린다
-  - 목표:
-    - imported video/audio의 waveform 위에 `speech` / `non-speech` 구간을 시각적으로 표시할 수 있는 VAD path를 설계한다.
-    - 1차 목표는 `실시간 mic transcription`이 아니라 `이미 연 비디오/오디오 asset`에 대해 offline 또는 near-offline VAD를 돌려 waveform lane에 speech coverage overlay를 그리는 것이다.
-    - 첫 공개 릴리즈에는 `웨이브폼 로딩 후 음성(대화) 구간 하이라이트`까지 들어가야 하므로, 이번 item은 research-only가 아니라 `release-targeted planning + implementation gate`다.
-    - 데스크탑 앱 동작과 벤치마킹 결과를 먼저 확인하고, 앱에 사용해도 문제없는 오픈소스 또는 직접 구현 path만 남긴다.
-  - Dex owner:
-    - source of truth를 `open-source primary sources + papers + 현재 repo seam` 기준으로 정리한다.
-    - 모바일 1차 후보를 `BSD WebRTC-family VAD/libfvad`, 정확도 비교 후보를 `Silero VAD`, offline quality ceiling reference를 `pyannote.audio VAD`로 놓고 장단점을 표로 정리한다.
-    - pure open-source 도입이 맞는지, 또는 우리가 `energy + zero-crossing + hangover + smoothing` 계열 heuristic fallback을 직접 구현해도 되는지 decision frame을 만든다.
-    - 현재 owner seam을 `AudioWaveformExtractor` / `WaveformAsyncLoader` / `ContentViewModel` / waveform rendering surface 기준으로 좁히고, `speech region cache`를 waveform cache와 분리할지 함께 결정한다.
-    - 데스크탑 기준 동작, mobile runtime budget, binary size, notice/license 범위를 함께 묶어 첫 릴리즈에 들어갈 최소 스펙을 정한다.
-  - Jammini owner:
-    - 한결:
-      - waveform/VAD state ownership, cache boundary, background task model, rollback point 정리
-      - imported media VAD와 live microphone VAD를 같은 engine으로 묶을지 분리할지 architecture draft 작성
-    - 서린:
-      - false confidence 없는 acceptance criteria 작성
-      - `speech false positive`, `music-only`, `crowd/noise`, `29.97 long video`, `battery/latency`, `cache staleness` 위험 checklist 작성
-    - 유진:
-      - waveform lane에서 speech region overlay가 현재 playhead/segment/color system과 충돌하지 않게 UX draft 작성
-      - speech region을 `dim band`, `accent fill`, `outline` 중 무엇으로 보여줄지 우선안 정리
-  - 참고 기준:
-    - 현재 repo license baseline: `Docs/VAD_LICENSE_REVIEW.md`
-    - WebRTC license / patents:
-      - [WebRTC License](https://webrtc.github.io/webrtc-org/license/)
-    - open-source candidates:
-      - [libfvad](https://github.com/dpirch/libfvad)
-      - [Silero VAD](https://github.com/snakers4/silero-vad)
-      - [pyannote.audio](https://github.com/pyannote/pyannote-audio)
-    - paper references:
-      - [pyannote.audio: neural building blocks for speaker diarization](https://arxiv.org/abs/1911.01255)
-      - [rVAD: An Unsupervised Segment-Based Robust Voice Activity Detection Method](https://arxiv.org/abs/1906.03588)
-  - owner files:
-    - `Taption/Core/Media/AudioWaveformExtractor.swift`
-    - `Taption/Core/Media/WaveformAsyncLoader.swift`
+- `release-critical code review / refactor / md sync`를 현재 최우선으로 유지
+  - 목적:
+    - long file / shared helper / state ownership / memory/perf red flag를 release 전에 정리한다.
+    - Jammini 보고를 받아 Dex가 `채택 / 수정 채택 / 보류`로 판정하고 실제 적용 순서를 결정한다.
+    - `ACTION_ITEMS.md`, `Docs/MOBILE_RELEASE_ROADMAP.md`, `docs/HANDOFF.md`, `cooperation.md`의 truth를 계속 맞춘다.
+  - 현재 상태:
+    - Dex 쪽 non-UI refactor는 진행 중이다.
+    - Jammini에는 repo-wide audit / release-critical review / portrait strategy / md sync / code review를 **batched queue 1회**로 전달한 상태다.
+    - 새 `DEX_REVIEW_READY` 본문 회신은 아직 없다.
+  - 남은 일:
+    1. Jammini 회신 수신
+    2. findings를 `release-critical now / release-safe later / post-release`로 최종 판정
+    3. 현재 long-file seam 정리를 계속 진행
+  - owner focus:
     - `Taption/UI/Editor/ContentViewModel.swift`
     - `Taption/UI/Editor/VideoTimelinePanels.swift`
-    - `Taption/UI/Editor/TimelineViewportCanvas.swift`
-    - `Taption/UX/Editor/EditorInterfaceSettings.swift`
-    - `Docs/VAD_LICENSE_REVIEW.md`
-    - `Docs/MOBILE_RELEASE_ROADMAP.md`
-  - 추천 실행 순서:
-    1. `Desktop benchmark`
-       - 데스크탑 기준 동작과 실제 필요한 highlight fidelity를 먼저 정리한다.
-    2. `Source review`
-       - open-source/license/paper 기준을 정리한다.
-       - 모바일 first-pass 후보와 accuracy benchmark 후보를 나눈다.
-    3. `Seam definition`
-       - waveform peak cache와 별개로 speech-region cache를 어디에 둘지 결정한다.
-       - import 시점 background extraction인지, open-file 완료 후 deferred analysis인지 결정한다.
-    4. `Release-scope contract`
-       - 첫 릴리즈에서 필요한 건 `speech region visible after media load`까지만으로 제한하고, edit assist / auto-segmentation은 제외한다.
-    5. `UX contract`
-       - waveform lane speech overlay 시각 언어와 editor toggle 기본값을 정한다.
-       - long-file performance budget과 cancel/reload policy를 정한다.
-    6. `Prototype plan`
-       - candidate A: WebRTC-family BSD path
-       - candidate B: Silero offline/ONNX benchmark path
-       - candidate C: in-house heuristic fallback
-       - 세 후보의 proof dataset과 acceptance metric을 정한다.
-  - 지금 할 일:
-    1. `Research brief`
-       - 후보 3개와 논문 2개 기준으로 mobile feasibility note를 만든다.
-       - license / runtime / accuracy / binary size / iOS bridging 난이도를 비교한다.
-    2. `Architecture brief`
-       - waveform overlay용 speech-region cache와 background extraction seam을 정한다.
-       - import/open/reload/clear lifecycle에 VAD state가 어떻게 붙는지 정한다.
-    3. `Prototype gate`
-       - first prototype의 success criteria를 `speech region visible`, `long file no main-thread hitch`, `cache reuse`, `music-only false positive control`로 고정한다.
-  - Dex/Jammini 현재 분담:
-    - Dex:
-      - desktop benchmark 기준 기능 정의
-      - iOS owner seam과 cache lifecycle 최종 확정
-      - first-release acceptance contract 고정
-    - Jammini:
-      - 한결: cache/state ownership과 rollback point
-      - 서린: false positive / latency / stale cache / long-video risk checklist
-      - 유진: waveform overlay visual language draft
-  - 2026-06-05 interim decision:
-    - 첫 공개 릴리즈 목표는 `media load 이후 speech-region이 보인다`까지로 제한한다.
-    - auto segmentation, live microphone VAD, transcript assist는 이번 배치에 넣지 않는다.
-    - full batched review 전까지 candidate priority는 `BSD WebRTC-family path -> in-house heuristic fallback -> Silero benchmark` 순서로 둔다.
-  - 2026-06-05 research brief completed:
-    - source-of-truth brief:
-      - `Docs/VAD_WAVEFORM_RELEASE_BRIEF.md`
-    - desktop benchmark는 `/Users/u_mo_c/Downloads/ai_subtitle_studio/ui/timeline/timeline_paint.py` 기준으로 `waveform lane 전체 높이에 translucent speech rectangles`를 그리는 방식으로 고정한다.
-    - first prototype backend는 새 모델을 넣지 않고 현재 repo에 이미 있는 `WebRTC VAD (BSD)` 계열을 재사용한다.
-    - `Silero VAD`는 benchmark-only challenger로 두고, first release production backend로 바로 채택하지 않는다.
-    - speech-region cache는 waveform peak cache와 분리하고, identity는 `source + duration + detector source + detector config + schema version`으로 묶는다.
-    - extraction timing은 `open-file blocking`이 아니라 `waveform load 이후 utility-priority deferred analysis`로 고정한다.
-    - next code slice는 `AudioSpeechRegionExtractor -> speech-region async cache -> ContentViewModel lifecycle wiring` 순서로 간다.
-  - 2026-06-05 first code slice started:
-    - new owner:
-      - `Taption/Core/Media/AudioSpeechRegionExtractor.swift`
-    - scope:
-      - media asset PCM -> mono int16 -> supported sample rate -> `WebRTC VAD (BSD)` speech ranges
-      - no UI wiring yet
-    - focused proof target:
-      - `AudioSpeechRegionExtractorTests`
-      - `AudioWaveformExtractorTests`
-      - generic iOS build
-  - 2026-06-05 second code slice completed:
-    - new owner:
-      - `Taption/Core/Media/WaveformSpeechRegionAsyncLoader.swift`
-    - lifecycle owner updates:
-      - `Taption/UI/Editor/ContentViewModel.swift`
-    - scope:
-      - speech-region async memoization cache separated from waveform peak cache
-      - file / photo-library media speech-region request, cancellation, stale-request guard, and reset lifecycle
-      - no UI/UX redesign yet
-    - focused proof target:
-      - `WaveformSpeechRegionAsyncLoaderTests`
-      - `WaveformAsyncLoaderTests`
-      - `AudioSpeechRegionExtractorTests`
-      - generic iOS build
-  - 2026-06-05 third code slice completed:
-    - owner updates:
-      - `Taption/UI/Editor/VideoTimelinePanels.swift`
-      - `Taption/UI/Editor/EditorCanvasView.swift`
-      - `Taption/ContentView.swift`
-    - scope:
-      - waveform lane consumes `waveformSpeechRanges`
-      - existing desktop-style speech-region highlight path is now active for loaded media
-      - no new toggle surface and no visual-language redesign
-    - focused proof target:
-      - `WaveformLowResolutionCacheTests`
-      - `WaveformSpeechRegionAsyncLoaderTests`
-      - `WaveformAsyncLoaderTests`
-      - `AudioSpeechRegionExtractorTests`
-      - generic iOS build
-  - 2026-06-05 fourth code slice completed:
-    - owner updates:
-      - `Taption/Core/Media/WaveformSpeechRegionAsyncLoader.swift`
-      - `TaptionTests/Core/WaveformSpeechRegionAsyncLoaderTests.swift`
-    - scope:
-      - speech-region memoizer eviction changed from insertion-order FIFO to hot-entry-preserving LRU-style access order
-      - same file reopened after other media loads keeps the recently reused speech-region cache entry alive longer
-      - no detector change and no UI/UX change
-    - focused proof target:
-      - `WaveformSpeechRegionAsyncLoaderTests`
-      - `WaveformAsyncLoaderTests`
-      - `AudioSpeechRegionExtractorTests`
-      - generic iOS build
-  - 2026-06-05 fifth code slice completed:
-    - owner updates:
-      - `Taption/Core/Media/WaveformSpeechRegionAsyncLoader.swift`
-      - `TaptionTests/Core/WaveformSpeechRegionAsyncLoaderTests.swift`
-    - scope:
-      - same cache-key speech-region requests now join one in-flight extraction task instead of running duplicate extractor work in parallel
-      - completed shared extraction is memoized once and then reused by both concurrent callers and later reopen flows
-      - no detector change and no UI/UX change
-    - focused proof target:
-      - `WaveformSpeechRegionAsyncLoaderTests`
-      - generic iOS build
-    - next code slice:
-      - optional editor toggle / rollout guard only if release review says the default-on overlay needs a user-facing switch
-  - 미래 할 일:
-    - editor toggle for speech overlay visibility
-    - VAD-assisted silence/speech boundary draft tools
-    - VAD-assisted subtitle auto-segmentation draft
-    - shared evaluation set for desktop/mobile parity
-  - 최소 검증:
-    - 이번 turn에서는 queue/planning/doc update만 한다.
-    - 구현 전에는 sample media set, cache policy, cancellation policy, battery/latency ceiling을 먼저 정한다.
-    - open-source 도입 시 `LICENSE` / `PATENTS` / notice 범위를 먼저 문서화한다.
-  - 상태:
-    - queue only
-    - top release feature planning item
-    - architecture brief completed
-    - code implementation not started
+    - `Taption/UI/Editor/EditorCanvasView.swift`
+    - `docs/HANDOFF.md`
 
-- ProductManager / MonetizationManager / FeatureAccessResolver 분리와 first-release feature gating 구조를 먼저 확정하고, 첫 릴리즈 제외 기능을 disable한 상태에서 컴파일/검증 가능한 surface를 만든다
-  - 회의록:
-    - `Reports/Planning/2026-06-03-roadmap-meeting.md`
-    - 특히 `Addendum B. First Release Cutline And Gating Architecture`
-  - Dex owner:
-    - 유료/무료 판단과 release cutline 판단을 분리하는 `ProductManager -> MonetizationManager -> FeatureAccessResolver` 구조를 문서와 코드 owner 기준으로 확정한다.
-    - 한 코드베이스로 `release + internal` 두 채널을 운영하는 기본 모델을 채택하고, 별도 helper app 대신 같은 앱 내부의 admin/debug mode switch harness를 우선 설계한다.
-    - `내부 빌드` 요청은 `internal admin/test harness build`를 의미하도록 운영 용어를 고정한다.
-    - `PaymentManager`를 별도 transport/billing 계층으로 두고, StoreKit/restore/transaction listening이 product gating이나 UI gating으로 새어 나오지 않게 경계를 고정한다.
-    - 첫 릴리즈 제외 기본안:
-      - `Luma Tools`
-      - speaker sticker / preset customization
-      - custom font import
-    - 첫 릴리즈 보류 기본안:
-      - `Speech Recognition`
-      - `Voice Input`
-      - `Script mode`
-      - `FCPXML Export`
-      - `video + subtitles export`
-    - 첫 릴리즈 포함으로 다시 검토할 항목:
-      - `waveform speech-region highlight after media load`
-    - 위 기능은 코드 삭제가 아니라 `compile 유지 + release surface hidden/disabled` 원칙으로 처리한다.
-    - release gate가 없는 실험 기능, 유료 기능, device support 기능을 한 곳에서 판정하도록 seam을 만든다.
-    - 첫 공개 릴리즈 device scope는 `iPad landscape only`로 고정하고, iPhone support는 release surface에서 제외한 뒤 future roadmap으로 넘긴다.
-    - phase가 늘어나도 manager끼리 서로 침범하지 않게 dependency direction과 forbidden coupling 규칙을 같이 확정한다.
-    - free / paid / beta-hidden 상태를 오가며 테스트할 수 있도록 `internal channel`에서만 보이는 mode switch surface를 둔다.
-    - 이 surface는 `release build`에는 절대 남기지 않고, `internal build`에서만 `Settings > Internal` 추가 메뉴로 연다.
-  - Jammini owner:
-    - 한결:
-      - `ProductManager`, `MonetizationManager`, `FeatureAccessResolver`의 책임 분리와 migration step 5개 이하 draft
-      - 현재 owner chain에서 feature flag/source-of-truth 후보를 좁게 정리
-    - 서린:
-      - first-release cutline 기준으로 Help/App Store/popup wording에서 같이 내려야 하는 노출 surface checklist 작성
-      - hidden / disabled / upsell 상태를 혼동하지 않게 QA skeptical checklist 작성
-    - 유진:
-      - 사용자 flow 기준으로 release-hidden 기능이 보이지 않거나 잘못 탭되지 않도록 메뉴/entry/copy 정리
-      - future release에서 다시 여는 순서를 `Luma -> FCPXML or Export -> STT/VAD` 관점으로 draft
-      - `PaymentManager -> MonetizationManager -> FeatureAccessResolver <- ProductManager` dependency 방향과 금지 결합 항목 정리
-      - separate helper app 대신 in-app admin/debug switch가 더 나은 이유와 QA 주의점 정리
-  - owner files:
-    - `Taption/Core/Monetization/RemoveAdsStoreKit.swift`
-    - `Taption/Core/Monetization/PremiumEntitlementBackend.swift`
-    - `Taption/Core/Monetization/PremiumFeature.swift`
-    - `Taption/Core/Monetization/MonetizationState.swift`
-    - `Taption/Core/Utilities/DeviceResourceManager.swift`
-    - `Taption/Core/Utilities/AppEnvironment.swift`
-    - `Taption/Core/Utilities/DebugLaunchArguments.swift`
+- `VAD waveform speech-region highlight`를 first release 범위로 완성
+  - 목적:
+    - media load 이후 waveform lane 위에 speech-region highlight가 안정적으로 보이게 한다.
+    - desktop benchmark와 현재 `Docs/VAD_WAVEFORM_RELEASE_BRIEF.md`를 source of truth로 유지한다.
+  - 현재 상태:
+    - speech-region extractor, async loader, cache, in-flight dedupe, overlay wiring까지 구현돼 있다.
+    - release 전에 필요한 것은 `완료 증거 정리`, `weak evidence 보강`, `license/runtime risk 재확인`이다.
+  - 남은 일:
+    1. first-release acceptance 기준 재확인
+    2. long video / stale cache / cancel-reload risk 점검
+    3. focused proof를 release-closeout evidence에 묶기
+  - owner focus:
+    - `Taption/Core/Media/AudioSpeechRegionExtractor.swift`
+    - `Taption/Core/Media/WaveformSpeechRegionAsyncLoader.swift`
+    - `Taption/UI/Editor/ContentViewModel.swift`
+    - `Taption/UI/Editor/VideoTimelinePanels.swift`
+    - `Docs/VAD_WAVEFORM_RELEASE_BRIEF.md`
+    - `Docs/VAD_LICENSE_REVIEW.md`
+
+- `first-release feature gating / internal-vs-release surface`를 실제 출시 기준으로 확정
+  - 목적:
+    - 첫 릴리즈 포함 / 제외 / 보류 기능을 runtime surface 기준으로 확정한다.
+    - internal build와 release build가 서로 오염되지 않게 한다.
+  - 현재 상태:
+    - 문서 기준 cutline은 정리돼 있다.
+    - runtime proof와 final wording proof는 아직 release-closeout 기준으로 다시 묶어야 한다.
+  - 남은 일:
+    1. hidden / disabled / upsell surface proof 정리
+    2. Help / App Store / popup wording 충돌 재점검
+    3. `Settings > Internal` 기준과 release surface 기준을 다시 대조
+  - owner focus:
+    - `Taption/Core/Monetization/*`
     - `Taption/UI/Editor/ContentViewModel.swift`
     - `Taption/UI/Editor/EditorCanvasView.swift`
-    - `Taption/UI/Editor/SubtitleStylePanelView.swift`
-    - `Taption/UI/Editor/Pad/PadBottomMenuBarView.swift`
-    - `Taption/UI/Editor/Phone/PhoneBottomMenuBarView.swift`
     - `Taption/Core/Help/HelpContent.swift`
     - `Taption/Core/AppStore/AppStoreProductPageCopy.swift`
-    - `Docs/MOBILE_RELEASE_ROADMAP.md`
-  - 추천 실행 순서:
-    1. `Architecture phase`
-       - `ProductManager`와 release channel/cutline source-of-truth를 정한다.
-       - `release`와 `internal` 두 채널을 한 코드베이스에서 운영하는 기본 정책을 고정한다.
-       - `PaymentManager`, `MonetizationManager`, `FeatureAccessResolver`의 책임 경계를 고정한다.
-    2. `Surface phase`
-       - internal 전용 `Settings > Internal` mode switch 테스트 surface를 설계한다.
-       - release-hidden / disabled / upsell 상태 정의를 UI 표면과 문구 기준으로 고정한다.
-    3. `Cutline phase`
-       - `Luma`, speaker customization, custom font import를 release1 hidden으로 내린다.
-       - `Speech/Voice/VAD/Script`, `FCPXML`, `video + subtitles export`의 release1 기본값을 hidden 또는 disabled로 정한다.
-    4. `Proof phase`
-       - compile/build/test로 release surface와 internal surface가 서로 오염되지 않는지 확인한다.
-       - Help/App Store/popup copy가 새 cutline과 충돌하지 않는지 확인한다.
-    5. `Future reopen phase`
-       - 그 다음 Luma/VLLO/STT 등 future-release feature를 같은 구조 아래에 다시 매단다.
-  - 지금 할 일:
-    1. `Architecture`
-       - `ProductManager`, `PaymentManager`, `MonetizationManager`, `FeatureAccessResolver` 도입 owner files를 확정한다.
-       - `release + internal` channel 정책과 source-of-truth를 고정한다.
-       - dependency direction과 forbidden coupling 규칙을 문서/코드 양쪽에 고정한다.
-    2. `Surface`
-      - internal 전용 mode switch harness가 별도 helper app보다 우선이라는 운영 원칙을 문서화한다.
-      - `Settings > Internal` 진입점 기본안을 고정한다.
-      - 1차 항목을 `Product Surface: Release/Beta`, `Access Mode: Free/Paid`, `Reset to Channel Defaults`로 고정한다.
-      - release-hidden / disabled / upsell 상태 정의를 먼저 고정한다.
-    3. `Cutline`
-       - 첫 릴리즈 제외 기능 목록을 문서와 owner files 기준으로 동결한다.
-       - `Luma`, speaker customization, custom font import를 release1 hidden 후보로 반영한다.
-       - `Speech/Voice/VAD/Script`, `FCPXML`, `video + subtitles export`의 release1 기본값을 hidden 또는 disabled로 정한다.
-    4. `Proof prep`
-       - release build와 internal build에서 확인할 proof checklist를 다시 정렬한다.
-       - Help/App Store/popup copy sync 범위를 확정한다.
-  - 잼민이 재배치:
-    - 한결:
-      - architecture boundary / owner-file seam / migration step만 담당
-      - internal/release channel source-of-truth 후보만 정리
-    - 서린:
-      - hidden / disabled / upsell proof order
-      - release build와 internal build의 false-confidence 방지 checklist
-    - 유진:
-      - `Settings > Internal` flow/copy
-      - `Release/Beta`, `Free/Paid`, `Reset` 1차 정보구조
-      - future reopen 순서와 support-only task split
-  - 미래 할 일:
-    - first public release 직후 `iPad portrait-mode batch`
-    - 그 다음 `iPhone dedicated editing/export UI batch`
-    - product gating 구현 후 `Luma Tools` 재오픈
-    - product gating 구현 후 `FCPXML Export` 재오픈 여부 결정
-    - product gating 구현 후 `Speech Recognition` / `Live VAD` / `Script mode` 재오픈 여부 결정
-    - same-app internal admin/debug switch UI under `Settings > Internal`
-    - 필요 시에만 별도 beta bundle id 검토
-    - `PaymentManager`와 add-on entitlement 확장 시 billing transport 변경이 UI gating으로 번지지 않는지 점검
-    - `iPhone support` 이후 same Apple account `iPhone + iPad` premium purchase/restore release gate
-    - VLLO reverse-engineering baseline
-    - right-top app-icon watermark overlay batch for `video + subtitles export`
-    - watermark-free rewarded export cooldown and real-device proof
-    - Apple STT + legacy fallback roadmap
-    - speech filtering / post-processing evaluation
-    - VAD auto-segmentation assisted subtitle drafting
-    - script mode / recording / export workflow
-    - magnet strength control
-    - standalone Luma/VLLO injector app strategy
-  - 최소 검증:
-    - 첫 구현 turn에서는 `기능이 사라져야 할 곳에서 정말 안 보이는지`, `기능이 남아야 할 곳은 그대로 보이는지`를 먼저 확인한다.
-    - hidden / disabled / upsell 세 상태가 Help, App Store copy, popup copy와 충돌하지 않는지 확인한다.
-    - compile 유지 상태에서 generic iOS build와 관련 테스트가 통과해야 한다.
-    - Luma/FCPXML/STT feature code는 삭제하지 않고 release surface만 막는다.
-    - UI가 manager들을 임의로 직접 조합하지 않고 `FeatureAccessResolver`를 통해 같은 판단을 재사용하는지 확인한다.
-    - internal channel에서 free / paid / hidden-beta 상태를 안전하게 전환해도 release channel 코드/상태가 오염되지 않는지 확인한다.
-  - 상태:
-    - queue only
-    - planning confirmed in this turn
-    - implementation not started in this item yet
 
-- 다음 작업인 `iPad portrait + iPhone portrait 동시 전략`을 first-release 직후 즉시 착수할 수 있게 architecture discussion 결과를 먼저 고정하고 ACTION_ITEMS에 저장한다
-  - 목표:
-    - iPad portrait와 iPhone portrait를 별개 프로젝트가 아니라 `shared portrait surface` 관점으로 설계한다.
-    - current iPad landscape-only public release를 깨지 않으면서, 다음 배치의 공용 widget/frame system 초안을 남긴다.
-  - Dex owner:
-    - current landscape owner를 유지한 채 portrait 공용화 가능한 widget spec을 찾는다.
-    - `editor/player/waveform/subtitle track/bottom menu`를 portrait 공용 surface 후보로 분해한다.
-  - Jammini owner:
-    - 한결:
-      - iPad portrait / iPhone portrait 공용 architecture seam 정리
-    - 서린:
-      - portrait 전환 시 regression 위험과 test focus 정리
-    - 유진:
-      - shared portrait information architecture와 flow 차이 정리
-  - 지금 할 일:
-    1. first-release 이후 즉시 논의할 portrait agenda를 action item에 남긴다.
-    2. Jammini report를 받아 shared portrait plan을 next queue 후보로 고정한다.
-  - 2026-06-05 shared portrait discussion baseline:
-    - public release는 계속 `iPad landscape only`로 유지한다.
-    - 다음 배치의 설계 단위는 `portrait-specific screen`이 아니라 `shared portrait widget/frame system`으로 둔다.
-    - 공용화 우선 widget:
-      - editor list
-      - player panel
-      - waveform lane
-      - subtitle segment track
-      - bottom menu
-      - keyboard accessory / edit bar
-    - iPad portrait는 첫 적용 surface, iPhone portrait는 같은 widget spec을 더 좁은 frame rule로 재배치하는 방식으로 간다.
-    - landscape 전용 branch를 늘리지 않고 `same core, different frame assembly`를 원칙으로 둔다.
-  - 2026-06-05 provisional owner map:
-    - shared widget spec owners:
-      - `Taption/UI/Editor/EditorCanvasView.swift`
-      - `Taption/UX/Editor/EditorWidgetLayout.swift`
-      - `Taption/UI/Editor/TimelineViewportCanvas.swift`
-      - `Taption/UI/Editor/VideoTimelinePanels.swift`
-    - surface assembly owners:
-      - `Taption/ContentView.swift`
-      - `Taption/UI/Editor/SharedEditorViews.swift`
-      - `Taption/UI/Editor/Pad/PadBottomMenuBarView.swift`
-      - `Taption/UI/Editor/Phone/PhoneBottomMenuBarView.swift`
-    - device/orientation gate owners:
-      - `Taption/Core/Utilities/TaptionOrientationPolicy.swift`
-      - `Taption/Core/Utilities/DeviceResourceManager.swift`
-  - 2026-06-05 provisional rollout order:
-    1. `shared portrait widget spec`
-       - editor / player / waveform / subtitle-track / bottom-menu minimum frame contracts만 먼저 정의
-    2. `iPad portrait assembly`
-       - current iPad landscape core를 유지한 채 portrait frame map만 first assembly로 붙인다
-    3. `iPhone portrait reuse`
-       - 같은 widget spec을 더 좁은 safe-area / keyboard / bottom-bar rule로 재배치한다
-    4. `regression proof`
-       - import / playback / timeline drag / subtitle edit / bottom menu reachability / keyboard path를 focused regression owner로 잡는다
-  - 2026-06-05 provisional risk split:
-    - high risk:
-      - `EditorCanvasView`와 `EditorWidgetLayout` 사이 frame ownership drift
-      - `PadBottomMenuBarView` / `PhoneBottomMenuBarView`의 bottom-safe-area 재중복
-      - `TimelineViewportCanvas` gesture hit region이 portrait height에서 축소되는 문제
-    - hold-for-review:
-      - final portrait IA merge 여부는 Jammini `유진` 회신 후 확정
-  - Dex/Jammini 현재 분담:
-    - Dex:
-      - current landscape owner를 깨지 않는 공용 widget spec 초안 작성
-      - post-release first batch 우선순위 고정
-      - provisional owner map / rollout order / regression proof order를 source-of-truth에 먼저 반영
-    - Jammini:
-      - 한결: shared portrait architecture seam
-      - 서린: portrait regression risk / test focus
-      - 유진: portrait IA / flow 차이와 공용화 가능한 entry 구조
-  - 2026-06-05 provisional implementation split:
-    1. `shared portrait widget spec draft`
-       - Dex owner:
-         - `Taption/UX/Editor/EditorWidgetLayout.swift`
-         - `Taption/UI/Editor/EditorCanvasView.swift`
-       - output:
-         - portrait-only 새 화면을 만들지 않고 `editor/player/waveform/subtitle-track/bottom-menu`의 minimum frame contract를 같은 owner에 기록
-    2. `surface assembly draft`
-       - Dex owner:
-         - `Taption/ContentView.swift`
-         - `Taption/UI/Editor/SharedEditorViews.swift`
-       - output:
-         - iPad portrait first assembly와 iPhone portrait reuse가 같은 widget contract를 소비하도록 surface wiring 차이만 정리
-    3. `bottom-menu and safe-area split`
-       - Dex owner:
-         - `Taption/UI/Editor/Pad/PadBottomMenuBarView.swift`
-         - `Taption/UI/Editor/Phone/PhoneBottomMenuBarView.swift`
-       - output:
-         - portrait에서 bottom-safe-area / keyboard overlap rule을 재정의하되 landscape 전용 branch는 늘리지 않음
-    4. `device/orientation gate draft`
-       - Dex owner:
-         - `Taption/Core/Utilities/TaptionOrientationPolicy.swift`
-         - `Taption/Core/Utilities/DeviceResourceManager.swift`
-       - output:
-         - release는 계속 `iPad landscape only`, post-release batch부터만 portrait route를 열 수 있는 gate split 유지
-    5. `gesture and regression proof map`
-       - Dex owner:
-         - `Taption/UI/Editor/TimelineViewportCanvas.swift`
-         - `Taption/UI/Editor/VideoTimelinePanels.swift`
-       - output:
-         - portrait height에서 drag/hit-area/trackpad reachability가 깨질 수 있는 owner seam과 focused regression proof를 먼저 적어 둠
-  - 2026-06-05 portrait decision gate before implementation:
-    - Jammini `한결` 회신 전까지는 `owner seam / split proposal / risk map`까지만 확정하고 실제 portrait code edit은 시작하지 않는다.
-    - Jammini `서린` 회신 전까지는 regression proof 범위를 `import / playback / timeline drag / subtitle edit / bottom menu reachability / keyboard flow`보다 넓히지 않는다.
-    - Jammini `유진` 회신 전까지는 IA merge를 확정하지 않고, `same core, different frame assembly` 원칙만 유지한다.
-  - 2026-06-05 current follow-up packet status:
-    - canonical conversation `f3ca16c8-34fc-4cc0-8715-d99b9e7a4f29`에 compact queue refresh를 발급한 상태다.
-    - 이번 turn 기준 새 `DEX_REVIEW_READY` 본문은 아직 없으므로, 현재 split은 Dex provisional truth다.
-  - 상태:
-    - queue only
-    - post-release next-device planning item
+- `release monetization proof`를 현재 release gate로 유지
+  - 목적:
+    - free path 광고 정책과 paid path 광고 제거 정책을 release 기준으로 증명한다.
+    - same Apple account iPad purchase / restore proof를 current gate로 유지한다.
+  - 현재 상태:
+    - 정책/문서/코드 쪽 정리는 상당수 끝났지만, real-device proof는 weak evidence가 남아 있다.
+    - AdMob top banner는 console/read-only 확인까지는 했고, live serving proof는 여전히 부족하다.
+  - 남은 일:
+    1. connected iPad 기준 purchase / restore current-gate proof
+    2. free banner / paid hidden-banner physical evidence 정리
+    3. no-fill / review-pending / code-path 문제를 최종 분리
+  - owner focus:
+    - `Taption/Core/Monetization/*`
+    - `Taption/UI/Editor/AdMobHomeBannerView.swift`
+    - `Taption/UI/Editor/ContentViewModel.swift`
+    - `Reports/ReleaseGates/premium_cross_device_purchase_restore_2026-06-02.md`
 
-- Luma export/inject launch path를 FCPXML 옆 메뉴로 올리고 실기기 proof까지 먼저 완료, 그 다음 premium release gate와 VLLO로 넘어가는 실행 계획 확정
-  - Dex owner:
-    - 현재 FCPXML export owner chain을 기준으로 `Luma` 메뉴를 같은 export surface에 추가할 실제 owner files를 확정하고, 구현 순서를 `menu wiring -> export/inject backend seam -> existing project inject flow -> project+subtitle flow -> connected iPad proof`로 고정한다.
-    - `Luma`는 이미 reverse-engineering/prototype proof가 있는 만큼 먼저 제품화하고, 실제 연결 iPad에서 `existing Luma project + subtitle inject`와 `video + subtitle project export`를 각각 확인한다.
-    - premium purchase/restore는 여전히 future release gate로 유지하되, Luma 메뉴 구현과 병렬 가능한 support/review/audit만 먼저 준비하고 실구매/복원은 사용자 승인과 실기기 availability가 맞을 때 진행한다.
-    - VLLO는 모든 권한이 준비됐더라도 launch blocker가 아니라 post-Luma 착수 항목으로 두고, `project file discovery -> 1 video baseline -> text style probe -> multi-clip + subtitle probe` 순서로 시작한다.
-  - Jammini owner:
-    - 한결:
-      - `FCPXML` 옆 `Luma` 메뉴 추가 시 owner file map, rollback point, existing export path와 shared seam 후보를 좁게 정리
-      - premium release gate는 code/config churn 없이 evidence collection 순서와 blocker 분리표만 유지
-    - 서린:
-      - Luma 실기기 proof checklist를 `existing project inject`, `project + subtitle export`, `subtitle label correctness`, `position/background parity`, `stale project overwrite risk` 기준으로 정리
-      - premium cross-device proof는 false confidence 없는 acceptance criteria와 fail-fast 증거 포맷만 유지
-    - 유진:
-      - 사용자 flow 관점에서 `Luma` 메뉴 entry, `subtitle only` vs `video + subtitle`, existing project selection, duplicate-save safety, post-export next step copy를 draft
-      - VLLO는 권한이 이미 있는 상태를 전제로 최소 friction baseline flow만 정리
-  - owner files:
-    - `Taption/ContentView.swift`
+- `release closeout` 준비
+  - 목적:
+    - 첫 공개 릴리즈에 필요한 focused evidence, version truth, iPad-only truth, commit/push 상태를 묶는다.
+  - 현재 상태:
+    - 앱은 `00.00.06 (8)`까지 올라와 있다.
+    - `iPad landscape only` truth는 코드/문서에 반영돼 있다.
+  - 남은 일:
+    1. 변경 owner 중심 focused proof 다시 정리
+    2. release notes / TestFlight / App Store metadata current truth 점검
+    3. final code review 반영 후 release commit/push closeout
+  - owner focus:
+    - `Taption/Core/AppVersion.swift`
+    - `ios/taption.xcodeproj/project.pbxproj`
+    - `Taption/Info.plist`
+    - `Docs/TESTFLIGHT_SETUP.md`
+    - `docs/HANDOFF.md`
+
+### P1. Release-Adjacent But Not Launch Blockers
+
+- `Luma / FCPXML / VLLO / video+subtitles export`는 release1 productization 대상에서 제외 유지
+  - 목적:
+    - 첫 릴리즈를 흔들지 않도록 post-release 또는 gated backlog로 남긴다.
+    - 지금은 owner seam, gating, proof order만 정리하고 launch blocker로 취급하지 않는다.
+  - 남은 일:
+    1. release 이후 reopen 순서 유지
+    2. wide move 없이 owner boundary와 proof order만 보존
+  - owner focus:
+    - `Taption/Core/Export/*`
+    - `Taption/UI/Editor/SharedEditorViews.swift`
+    - `Taption/UI/Editor/ContentViewModel.swift`
+
+### P2. Post-Release Next Roadmap
+
+- `shared portrait strategy`를 다음 배치의 최우선 후속으로 유지
+  - roadmap priority:
+    1. `iPad portrait`
+    2. `iPhone support`
+  - 기본 원칙:
+    - `same core, different frame assembly`
+    - `shared portrait widget/frame system`을 먼저 정의하고 iPad portrait를 첫 적용 surface로 사용
+  - 남은 일:
+    1. Jammini review를 받아 owner seam / risk / IA 판정
+    2. shared widget spec 확정
+    3. iPad portrait first assembly
+    4. iPhone portrait reuse
+  - owner focus:
+    - `Taption/UX/Editor/EditorWidgetLayout.swift`
     - `Taption/UI/Editor/EditorCanvasView.swift`
+    - `Taption/UI/Editor/TimelineViewportCanvas.swift`
+    - `Taption/UI/Editor/VideoTimelinePanels.swift`
+    - `Taption/ContentView.swift`
     - `Taption/UI/Editor/SharedEditorViews.swift`
     - `Taption/UI/Editor/Pad/PadBottomMenuBarView.swift`
     - `Taption/UI/Editor/Phone/PhoneBottomMenuBarView.swift`
-    - `Taption/UI/Editor/ContentViewModel.swift`
-    - `Taption/Core/Utilities/AppUIStrings.swift`
-    - future backend seam owner to confirm before implementation:
-      - `Taption/Core/Export/FinalCutProjectExport.swift`
-      - `Taption/Core/Media/VideoFileMetadata.swift`
-      - prototype reference only: `/Users/u_mo_c/Downloads/LumaFusionReverseEngineeringSnapshots/calibration/*`
-  - 추천 실행 순서:
-    1. `Luma` 메뉴/entry/feature gating owner 확정 및 wiring
-    2. existing Luma project에 subtitle-only inject를 앱 flow로 연결
-    3. `video + subtitle project` path를 같은 메뉴 아래 보조 액션으로 연결
-    4. connected iPad에서 Luma 두 경로 실기기 proof
-    5. same Apple account iPad purchase/restore release gate 실행
-    6. VLLO reverse-engineering baseline 착수
-  - 회의 결과 / Dex adjudication:
-    - Jammini planning meeting은 release-risk 관점에서 `premium gate -> Luma menu -> Luma 실기기 proof -> VLLO`를 추천했다.
-    - Dex final queue는 사용자 우선순위와 현재 prototype maturity를 반영해 `Luma menu + inject/export productization -> connected iPad Luma proof -> premium release gate -> VLLO baseline`로 확정한다.
-    - 이유:
-      - Luma는 이미 reverse-engineering/prototype evidence가 있어 지금 제품 surface로 올릴 수 있다.
-      - premium purchase/restore는 launch gate이지만, 현재 시점에서는 구현 blocker보다 proof gate 성격이 더 강하다.
-      - VLLO는 권한이 준비됐더라도 launch blocker가 아니라 Luma proof 이후로 미룬다.
-    - extended roadmap meeting notes:
-      - `Reports/Planning/2026-06-03-roadmap-meeting.md`
-  - 지금 할 일:
-    1. `Luma` 메뉴를 `FCPXML` 옆 export surface에 붙인다.
-    2. existing project `subtitle-only inject`를 앱 플로우로 연결한다.
-    3. `video + subtitle project` path를 같은 메뉴의 보조 액션으로 연결한다.
-    4. 연결된 iPad에서 Luma 두 경로를 실기기 proof 한다.
-    5. 병렬 support만 허용:
-       - premium real-device gate checklist / evidence ordering
-       - VLLO baseline sample discovery plan
-       - real-device benchmark checklist
-       - iPad portrait follow-up checklist
-       - iPhone minimal product surface plan
-       - watermark output policy and proof checklist
-  - 미래 할 일:
-    - iPad portrait-mode batch
-    - iPhone dedicated editing/export UI batch
-    - `iPhone support` 이후 same Apple account `iPhone + iPad` premium purchase/restore release gate
-    - VLLO reverse-engineering baseline
-    - right-top app-icon watermark overlay batch for `video + subtitles export`
-    - watermark-free rewarded export cooldown and real-device proof
-    - Apple STT + legacy fallback roadmap
-    - speech filtering / post-processing evaluation
-    - VAD auto-segmentation assisted subtitle drafting
-    - script mode / recording / export workflow
-    - magnet strength control
-    - standalone Luma/VLLO injector app strategy
-  - 최소 검증:
-    - queue/planning turn에서는 owner file 확정, 위험 분리, proof order만 정하고 구현은 하지 않는다.
-    - 구현 turn부터는 `Luma` 메뉴 노출 proof, feature gate proof, connected iPad inject/export proof를 먼저 요구한다.
-    - premium release gate는 기존 runbook/verifier/helper를 그대로 쓰고, Luma proof와 혼합하지 않는다.
-    - iPad portrait는 첫 공개 릴리즈 직후 다음 device-surface batch로 고정한다.
-    - iPhone UI는 iPad portrait 다음 단계에서 `현재 화면이 최소 제품 surface로 성립하는지`를 판단하고, 본격 재설계는 별도 batch로 뺀다.
-    - watermark 정책 구현 시에는 `앱 아이콘`, `오른쪽 상단 고정`, `720p/1080p/FHD aspect-safe placement`, `rewarded cooldown`, `실기기 픽셀 proof`를 같이 확인한다.
-  - 상태:
-    - queue only
-    - deferred behind release1 product gating
-    - do not productize for first release
+    - `Taption/Core/Utilities/TaptionOrientationPolicy.swift`
 
-- Same Apple account iPad purchase/restore 실기기 proof를 current release gate로 유지하고, iPhone+iPad cross-device proof는 iPhone support 이후로 미룬다
-  - Dex owner:
-    - StoreKit backend가 기본 모드인 현재 빌드 기준으로, 연결된 iPad에서 같은 Apple 계정 purchase/restore entitlement가 실제로 동작하는지 실기기 증거를 남긴다.
-    - current release proof 범위는 `fresh free install -> purchase -> restore after reinstall` 3단계다.
-    - older iPhone+iPad cross-device notes are kept only as post-iPhone-support prep history.
-    - 실기기 proof 전에는 구현/설정 변경을 하지 말고 현재 shipping path 그대로 검증한다.
-  - Jammini owner:
-    - 서린: false confidence 없는 device proof checklist와 failure modes를 먼저 정리
-    - 한결: entitlement/state ownership risk와 rollback point 정리
-    - 유진: 사용자 관점 purchase/restore UX 확인 포인트 정리
-  - 상태:
-    - queue only
-    - do not execute in this turn
-    - Dex preflight 2026-06-02:
-      - 연결된 iPad `4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E`와 iPhone `C44AF739-127D-572D-AD83-417C7E879045`가 모두 `available (paired)` 상태임을 확인했다.
-      - release gate runbook: `Reports/ReleaseGates/premium_cross_device_purchase_restore_2026-06-02.md`
-      - 실제 purchase/restore proof는 앱 삭제/재설치, Apple 계정 또는 sandbox tester 확인, 구매/복원 prompt 조작이 필요하므로 사용자 승인 전에는 실행하지 않는다.
-      - DEBUG local unlock fallback은 false-positive가 될 수 있어 cross-device proof로 인정하지 않는다.
-    - Dex prep 2026-06-02:
-      - runbook 기준을 `app_launched`의 `premium_backend_mode=storekit`, 실제 `remove_ads_storekit_result` context, device별 automation log bundle, screenshot/recording evidence로 보강했다.
-      - 현재 연결된 iPad debug install은 build/install/launch proof로만 인정하고, cross-device StoreKit entitlement sharing proof로 인정하지 않는다.
-      - `Docs/AUTOMATION_LOGGING.md`의 StoreKit context 값도 실제 코드의 `manual_purchase` / `manual_restore` / `launch` / `transaction_update` 기준으로 맞췄다.
-    - Dex evidence-helper prep 2026-06-02:
-      - `Scripts/collect_device_automation_log.sh`를 추가해 connected device app metadata, automation file listing, current temp-path `latest.jsonl`을 `Reports/Automation/<timestamp>-<device-label>-*`로 수집할 수 있게 했다.
-      - `Scripts/preflight_premium_cross_device_gate.sh`를 추가해 사용자 승인 전에도 runbook/helper/verifier/test 실행권한, verifier regression, connected device visibility, 승인 체크리스트를 비파괴로 확인할 수 있게 했다. 이 preflight는 앱 설치/삭제/구매/복원을 하지 않으며 StoreKit cross-device proof로 인정하지 않는다.
-      - `Scripts/preflight_premium_cross_device_gate.sh` 실행 결과 local gate tooling PASS, verifier regression 7개 PASS, iPad/iPhone `available (paired)` visibility 확인. 이 결과는 approval-ready 상태만 의미하며 purchase/restore/cross-device entitlement proof는 여전히 미실행이다.
-      - iPad read-only smoke는 legacy `Documents/Reports/Automation` path의 오래된 log를 복사했으므로 cross-device proof나 current path proof로 인정하지 않는다.
-      - 실제 proof 시에는 updated helper default path `tmp/TaptionTemporaryWorkspace/Diagnostics/Automation`를 사용하고, 각 단계 직후 fresh timestamp와 current `app_launched` / StoreKit event를 다시 확인해야 한다.
-      - iPhone read-only smoke로 Taption `00.00.03` build `2` 설치는 확인했지만, legacy `Documents/Reports/Automation` 기준 log copy는 실패했다. 실제 proof 시에는 iPhone에서 현재 앱을 먼저 launch해 fresh temp-path log를 만든 뒤 helper를 다시 실행해야 한다.
-      - helper 실패 메시지를 보강해 automation log directory가 없거나 unreadable하면 앱 launch 후 재수집하라는 안내를 내도록 했다.
-      - `Scripts/verify_premium_cross_device_evidence.py`를 추가해 승인 후 수집한 5개 JSONL/app-metadata evidence가 stale log, missing `premium_backend_mode=storekit`, DEBUG fallback, single-file reuse, same-device purchase/cross-device reuse, wrong app metadata, wrong context/source/product, missing transaction listener, missing fresh-free state를 포함하면 release gate evidence로 거부하도록 했다.
-      - `Scripts/test_verify_premium_cross_device_evidence.py`를 추가해 실제 purchase/restore 실행 없이 verifier가 valid fixture는 통과시키고 same-file reuse, same-device cross-device proof, stale role event, app metadata version mismatch, DEBUG fallback, second-device fresh-free 누락을 거부하는지 반복 검증할 수 있게 했다.
-    - Dex preflight refresh 2026-06-02:
-      - `Scripts/preflight_premium_cross_device_gate.sh` PASS: required files executable, verifier regression 7개 PASS, and local release-gate tooling ready.
-      - Latest `devicectl` visibility now shows both iPad `4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E` and iPhone `C44AF739-127D-572D-AD83-417C7E879045` as `unavailable`, so no install/delete/purchase/restore proof was attempted.
-      - This refresh supersedes earlier availability observations for current execution, but still does not change the queue-only/user-approval requirement.
+## 우선순위 기준
 
-- Top banner가 계속 안 나오는 문제를 Google AdMob 콘솔까지 포함해 확인
-  - Dex owner:
-    - 앱 내부 `HomeBannerAdSurfaceView` / `AdMobRuntimeConfiguration` / `HomeBannerAdPresentation` 경로와 Google AdMob 콘솔 설정을 같은 표로 대조한다.
-    - AdMob 콘솔에서 Taption iOS app, app ID, `Home Top Banner` ad unit ID, ad unit format/banner type, ad unit status, app approval/review status, account policy warning, serving limit, payment/account hold 여부를 확인한다.
-    - 코드 쪽에서는 `GADApplicationIdentifier`, `TaptionHomeBannerAdUnitID`, bundle id `com.taption.app`, Google Mobile Ads SDK 초기화, UMP consent readiness, `BannerView.load(Request())` 호출 여부, `adViewDidReceiveAd`/failure callback logging gap을 확인한다.
-    - 실기기에서 Free/Premium 상태 모두 top banner가 reserved area만 있고 실제 광고 view가 비어 있는지, 아니면 request 자체가 실패하는지 automation log와 Xcode console log로 분리한다.
-    - AdMob 콘솔 화면/로그에는 계정 이메일, 지급/세금/민감 정책 세부정보가 보일 수 있으므로 사용자 승인 전에는 콘솔 조작/스크린샷 수집을 하지 않는다.
-  - Jammini owner:
-    - 서린: AdMob live ad false confidence checklist 작성. Test ad unit, sample ad, no-fill, account review pending, policy hold, consent block, rootViewController nil을 서로 다른 failure mode로 분리
-    - 한결: AdMob config ownership 점검. Info.plist/build setting/runtime configuration이 AdMob 콘솔 app/ad unit과 불일치할 rollback point 정리
-    - 유진: 사용자 관점 banner failure 상태 UX 확인. reserved blank area, placeholder, loading/no-fill 상태를 혼동하지 않게 로그/diagnostic copy 제안
-  - owner files:
-    - `Taption/UI/Editor/AdMobHomeBannerView.swift`
-    - `Taption/Core/Monetization/AdMobRuntimeConfiguration.swift`
-    - `Taption/Core/Monetization/AdMobAdapter.swift`
-    - `Taption/Core/Monetization/AdMobConsentManager.swift`
-    - `Taption/UI/Editor/ContentViewModel.swift`
-    - `Taption/Info.plist`
-    - `Docs/MONETIZATION_AND_HELP_POLICY.md`
-    - `Docs/AUTOMATION_LOGGING.md`
-  - 최소 검증:
-    - AdMob 콘솔 app/ad unit 상태를 확인한 뒤, 같은 app ID/ad unit ID가 build artifact/Info.plist/runtime log에 찍히는지 확인한다.
-    - 실기기에서 `panel.ad.banner`가 visible 상태인지, banner request가 실행됐는지, 실패 시 error code/domain/message가 log에 남는지 확인한다.
-    - AdMob 계정/정책/no-fill 문제와 앱 코드 rootViewController/layout/consent 문제를 분리해 report한다.
-  - 상태:
-    - Google AdMob console verification approved by user and read-only checked with Computer Use on 2026-06-02.
-    - Dex console check 2026-06-02:
-      - AdMob Home shows account approved and `requests=120`, `impressions=0`, `match rate=0.00%`.
-      - Taption iOS app exists with app ID `ca-app-pub-9754025737691277~3682622535`, matching `GADApplicationIdentifier`.
-      - App status is `검토 필요`; App Store details are empty and the home checklist still asks to connect the app store before app approval/review.
-      - `Home Top Banner` ad unit exists, format is banner, and ad unit ID `ca-app-pub-9754025737691277/7833620535` matches `TaptionHomeBannerAdUnitID`.
-      - Policy Center shows no current policy violation and no disapproved app.
-      - Console evidence points away from app/ad-unit ID mismatch and toward app review/App Store connection or live no-fill as the likely live-ad blocker.
-    - Dex diagnostic prep 2026-06-02:
-      - Added top banner SDK automation events for blocked/request/loaded/failed/impression so physical-device proof can separate consent/rootViewController/request failure/no-fill from reserved blank layout.
-      - Actual App Store connection, app verification, and review submission are account-state changes and were not clicked.
-      - Still needs physical-device Free/Premium evidence after building/installing the diagnostic patch.
-    - Dex implementation/proof 2026-06-02:
-      - `HomeBannerAdSizing` now falls back to standard banner sizing after physical-device logs showed larger adaptive/leaderboard requests being rejected as `Ad size will not fit on screen`.
-      - Latest validated request path logs `admob_home_banner_request/failed` with `ad_slot_width` / `ad_slot_height` so SDK request size and reserved layout size can be compared.
-      - `git diff --check` and generic iOS `build-for-testing CODE_SIGNING_ALLOWED=NO` passed after the sizing change.
-      - Connected iPad install succeeded once, but the post-sizing reinstall could not be launched because the iPad was locked, then both iPad and iPhone became `unavailable`; Free/Premium physical banner evidence remains open.
-    - Dex premium-banner policy proof 2026-06-02:
-      - Fixed the Remove Ads policy path so active Premium suppresses Home/Help banners and all export gates instead of keeping the top banner presentation visible.
-      - Updated Help, App Store copy, privacy/ATT/automation/export docs, and related tests so `Remove Ads` consistently means banner ads are hidden.
-      - Verified stale text search for old `top banner remains/stays visible` wording; the only remaining top-banner visibility wording is scoped to the free plan.
-      - Simulator was used only because iPad/iPhone were `unavailable`; `MonetizationStateTests` passed 12 tests, the focused ContentViewModel + AdMobAdapter + HelpContent + AppStoreProductPageCopy bundle passed 26 tests, and generic iOS `build-for-testing CODE_SIGNING_ALLOWED=NO` passed.
-      - This proves the Premium hidden-banner policy locally, but does not prove live Free banner serving or real-device Premium/Free banner behavior; those still require available physical devices and fresh automation/Xcode logs.
+- 로드맵 기준 1순위:
+  - `first public release`를 닫는 증거와 코드 정리
+- 로드맵 기준 2순위:
+  - `release surface`와 `internal surface`의 gating 안정화
+- 로드맵 기준 3순위:
+  - `iPad portrait` 준비를 위한 shared portrait architecture
+- 로드맵 기준 4순위:
+  - `iPhone support`
+- 로드맵 기준 5순위:
+  - `Luma / VLLO / FCPXML / advanced export` 재오픈
 
-## 현재 hotfix 묶음 메모
+## Hotfix Memo
 - touch-widget completion / sensitivity / edge drag focus
 - waveform / ruler direct scrub
 - paired video + subtitle import recovery

@@ -120,6 +120,11 @@ enum PairedFileResolver {
         let inserted = seen.insert(key).inserted
         if inserted {
             resolved.append(url)
+        } else if normalizedKey(for: url) == normalizedKey(for: bridgeURL),
+                  let existingIndex = resolved.firstIndex(where: { normalizedKey(for: $0) == key }) {
+            // Prefer the explicitly selected URL object over a resolver-discovered duplicate
+            // so downstream security-scoped reads use the user's chosen file handle.
+            resolved[existingIndex] = url
         }
 
         let existingBridgeURL = accessBridgeURLByFileKey[key]

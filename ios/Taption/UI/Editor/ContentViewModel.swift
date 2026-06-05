@@ -1569,8 +1569,8 @@ final class ContentViewModel: ObservableObject {
         let srts = remainingURLs.filter(PairedFileResolver.isSRTFile)
         let textDocuments = remainingURLs.filter(PairedFileResolver.isPlainTextFile)
 
-        let videoGroups = Dictionary(grouping: videos, by: baseName)
-        let srtGroups = Dictionary(grouping: srts, by: baseName)
+        let videoGroups = Dictionary(grouping: videos, by: PairedFileResolver.companionGroupKey)
+        let srtGroups = Dictionary(grouping: srts, by: PairedFileResolver.companionGroupKey)
         let pairedNames = Set(videoGroups.keys).intersection(srtGroups.keys)
         let pairedVideoSubtitles: [ImportedVideoSubtitlePair] = pairedNames.sorted().compactMap { name in
             guard let videoURL = videoGroups[name]?.last,
@@ -1586,8 +1586,12 @@ final class ContentViewModel: ObservableObject {
             srts: srts,
             textDocuments: textDocuments,
             pairedVideoSubtitles: pairedVideoSubtitles,
-            standaloneVideos: videos.filter { !pairedNames.contains(baseName(for: $0)) },
-            standaloneSubtitles: srts.filter { !pairedNames.contains(baseName(for: $0)) }
+            standaloneVideos: videos.filter {
+                !pairedNames.contains(PairedFileResolver.companionGroupKey(for: $0))
+            },
+            standaloneSubtitles: srts.filter {
+                !pairedNames.contains(PairedFileResolver.companionGroupKey(for: $0))
+            }
         )
     }
 
@@ -1595,8 +1599,10 @@ final class ContentViewModel: ObservableObject {
         _ importBatch: ImportedFileBatch,
         pendingCompanionSubtitleFilename: String?
     ) -> ImportedFileBatchSummary {
-        importBatch.pairedVideoSubtitles.forEach {
-            loadPairedVideoAndSubtitle(videoURL: $0.videoURL, subtitleURL: $0.subtitleURL)
+        let loadedPairCount = importBatch.pairedVideoSubtitles.reduce(into: 0) { count, pair in
+            if loadPairedVideoAndSubtitle(videoURL: pair.videoURL, subtitleURL: pair.subtitleURL) {
+                count += 1
+            }
         }
         importBatch.standaloneVideos.forEach { loadVideo(from: $0) }
         importBatch.standaloneSubtitles.forEach { loadSrt(from: $0) }
@@ -1604,21 +1610,24 @@ final class ContentViewModel: ObservableObject {
 
         return ImportedFileBatchSummary(
             importBatch: importBatch,
+            loadedPairCount: loadedPairCount,
             pendingCompanionSubtitleFilename: pendingCompanionSubtitleFilename
         )
     }
 
-    private func loadPairedVideoAndSubtitle(videoURL: URL, subtitleURL: URL) {
+    @discardableResult
+    private func loadPairedVideoAndSubtitle(videoURL: URL, subtitleURL: URL) -> Bool {
+        let didLoadSubtitle = loadSrt(from: subtitleURL)
         loadVideo(from: videoURL)
-        _ = loadSrt(from: subtitleURL)
         logAutomation(
             "paired_video_subtitle_loaded",
             fields: [
                 "video": .string(AutomationLogger.pathTail(videoURL)),
                 "subtitle": .string(AutomationLogger.pathTail(subtitleURL)),
-                "status": .string("video_first")
+                "status": .string(didLoadSubtitle ? "ok" : "subtitle_failed")
             ]
         )
+        return didLoadSubtitle
     }
 
     private struct ImportedFileBatchSummary {
@@ -1640,13 +1649,14 @@ final class ContentViewModel: ObservableObject {
 
         init(
             importBatch: ImportedFileBatch,
+            loadedPairCount: Int,
             pendingCompanionSubtitleFilename: String?
         ) {
             videoCount = importBatch.videoCount
             srtCount = importBatch.srtCount
             textCount = importBatch.textCount
             projectCount = importBatch.projectCount
-            pairCount = importBatch.pairCount
+            pairCount = loadedPairCount
 
             if let pendingCompanionSubtitleFilename {
                 statusMessage = AppUIStrings.matchingSubtitleFolderAccessMessage(
@@ -1739,6 +1749,7 @@ final class ContentViewModel: ObservableObject {
             projectReferenceTracks = result.referenceTracks
             loadedAISSProjectURL = url
             projectEditableFinalTrackURL = result.trackURL
+            reacquireSelectedFileSecurityScopes()
             clearSubtitleAutosaveRecoveryOverride()
             recentProjects = recentProjectStore.recordProject(url: url)
             selectedSubtitleID = nil
@@ -4375,18 +4386,7 @@ final class ContentViewModel: ObservableObject {
             routeConfirmedSRTSave(action)
             return
         }
-
-        if adRequest.adUnit?.provider == .placeholder {
-            let result = PlaceholderAdMobAdapter.immediateShowResult(for: adRequest)
-            handleSRTExportAdGateResult(result, request: adRequest)
-            return
-        }
-
-        let adMobAdServing = adMobAdServing
-        Task { [weak self] in
-            let result = await adMobAdServing.showAd(adRequest)
-            self?.handleSRTExportAdGateResult(result, request: adRequest)
-        }
+        showSRTExportAdRequest(adRequest)
     }
 
     func cancelSRTExportAdGate() {
@@ -4416,18 +4416,7 @@ final class ContentViewModel: ObservableObject {
             return
         }
 
-        let adRequest = pending.request
-        if adRequest.adUnit?.provider == .placeholder {
-            let result = PlaceholderAdMobAdapter.immediateShowResult(for: adRequest)
-            handleSubtitleVideoExportAdGateResult(result, request: adRequest)
-            return
-        }
-
-        let adMobAdServing = adMobAdServing
-        Task { [weak self] in
-            let result = await adMobAdServing.showAd(adRequest)
-            self?.handleSubtitleVideoExportAdGateResult(result, request: adRequest)
-        }
+        showSubtitleVideoExportAdRequest(pending.request)
     }
 
     func cancelSubtitleVideoExportAdGate() {
@@ -4450,6 +4439,30 @@ final class ContentViewModel: ObservableObject {
         logAdAdapterResult(result, request: request)
         guard let pending = pendingSubtitleVideoExportAdGate else {
             subtitleVideoExportAdGatePresentation = nil
+            return
+        }
+        if let sampleRequest = internalSampleFallbackRequestIfNeeded(after: result, request: request) {
+            pendingSubtitleVideoExportAdGate = PendingSubtitleVideoExportAdGate(
+                request: sampleRequest,
+                styleSettings: pending.styleSettings,
+                widthMode: pending.widthMode,
+                customWidth: pending.customWidth
+            )
+            if let presentation = subtitleVideoExportAdGatePresentation {
+                subtitleVideoExportAdGatePresentation = ExportAdGatePresentation(
+                    placement: presentation.placement,
+                    purchaseState: presentation.purchaseState,
+                    format: presentation.format,
+                    requiredWatchSeconds: presentation.requiredWatchSeconds,
+                    adUnitID: sampleRequest.adUnit?.adUnitID ?? "",
+                    changedSubtitleCount: presentation.changedSubtitleCount,
+                    textChangeCount: presentation.textChangeCount,
+                    timingChangeCount: presentation.timingChangeCount,
+                    currentFilename: presentation.currentFilename,
+                    saveAsFilename: presentation.saveAsFilename
+                )
+            }
+            showSubtitleVideoExportAdRequest(sampleRequest)
             return
         }
         let shouldContinueWithoutAd = shouldContinueExportAfterUnavailableAd(result, request: request)
@@ -4478,6 +4491,25 @@ final class ContentViewModel: ObservableObject {
         request: AdMobAdapterRequest
     ) {
         logAdAdapterResult(result, request: request)
+        if let sampleRequest = internalSampleFallbackRequestIfNeeded(after: result, request: request) {
+            pendingSRTExportAdRequest = sampleRequest
+            if let presentation = srtExportAdGatePresentation {
+                srtExportAdGatePresentation = ExportAdGatePresentation(
+                    placement: presentation.placement,
+                    purchaseState: presentation.purchaseState,
+                    format: presentation.format,
+                    requiredWatchSeconds: presentation.requiredWatchSeconds,
+                    adUnitID: sampleRequest.adUnit?.adUnitID ?? "",
+                    changedSubtitleCount: presentation.changedSubtitleCount,
+                    textChangeCount: presentation.textChangeCount,
+                    timingChangeCount: presentation.timingChangeCount,
+                    currentFilename: presentation.currentFilename,
+                    saveAsFilename: presentation.saveAsFilename
+                )
+            }
+            showSRTExportAdRequest(sampleRequest)
+            return
+        }
         let shouldContinueWithoutAd = shouldContinueExportAfterUnavailableAd(result, request: request)
         guard result.adAllowedToContinue || shouldContinueWithoutAd else {
             statusMessage = AppUIStrings.srtExportAdGateUnavailableMessage
@@ -4496,6 +4528,91 @@ final class ContentViewModel: ObservableObject {
         pendingSRTExportAdRequest = nil
         srtExportAdGatePresentation = nil
         routeConfirmedSRTSave(pendingSRTSaveAction ?? .save)
+    }
+
+    private func showSRTExportAdRequest(_ request: AdMobAdapterRequest) {
+        if request.adUnit?.provider == .placeholder {
+            let result = PlaceholderAdMobAdapter.immediateShowResult(for: request)
+            handleSRTExportAdGateResult(result, request: request)
+            return
+        }
+
+        let adMobAdServing = adMobAdServing
+        Task { [weak self] in
+            let result = await adMobAdServing.showAd(request)
+            self?.handleSRTExportAdGateResult(result, request: request)
+        }
+    }
+
+    private func showSubtitleVideoExportAdRequest(_ request: AdMobAdapterRequest) {
+        if request.adUnit?.provider == .placeholder {
+            let result = PlaceholderAdMobAdapter.immediateShowResult(for: request)
+            handleSubtitleVideoExportAdGateResult(result, request: request)
+            return
+        }
+
+        let adMobAdServing = adMobAdServing
+        Task { [weak self] in
+            let result = await adMobAdServing.showAd(request)
+            self?.handleSubtitleVideoExportAdGateResult(result, request: request)
+        }
+    }
+
+    private func internalSampleFallbackRequestIfNeeded(
+        after result: AdMobAdapterResult,
+        request: AdMobAdapterRequest
+    ) -> AdMobAdapterRequest? {
+        guard appEnvironment.isInternalBuild,
+              (result.status == .unavailable || result.status == .failed),
+              request.shouldShowAd,
+              let adUnit = request.adUnit,
+              adUnit.provider == .admob,
+              !adUnit.isTestUnit else {
+            return nil
+        }
+
+        let sampleAdUnitID: String
+        switch request.format {
+        case .shortInterstitial:
+            sampleAdUnitID = AdMobRuntimeConfiguration.sampleInterstitialAdUnitID
+        case .rewardedThirtySeconds:
+            sampleAdUnitID = AdMobRuntimeConfiguration.sampleRewardedExportAdUnitID
+        case .none, .banner:
+            return nil
+        }
+
+        let sampleUnit = AdMobAdapterAdUnit(
+            placement: request.placement,
+            format: request.format,
+            adUnitID: sampleAdUnitID,
+            provider: .admob,
+            isTestUnit: true
+        )
+        let sampleRequest = AdMobAdapterRequest(
+            decision: MonetizationAdDecision(
+                placement: request.placement,
+                purchaseState: request.purchaseState,
+                shouldShowAd: request.shouldShowAd,
+                format: request.format,
+                requiredWatchSeconds: request.requiredWatchSeconds,
+                reason: "internal_sample_fallback"
+            ),
+            adUnit: sampleUnit,
+            context: request.context
+        )
+        logAutomation(
+            "export_ad_gate_internal_sample_fallback_requested",
+            fields: [
+                "placement": .string(request.placement.rawValue),
+                "purchase_state": .string(request.purchaseState),
+                "ad_format": .string(request.format.rawValue),
+                "live_ad_unit_id": .string(adUnit.adUnitID),
+                "sample_ad_unit_id": .string(sampleAdUnitID),
+                "status": .string(result.status.rawValue),
+                "context": .string(request.context)
+            ]
+        )
+        return sampleRequest
     }
 
     private func shouldContinueExportAfterUnavailableAd(
@@ -5313,8 +5430,12 @@ final class ContentViewModel: ObservableObject {
     func applyEditorInterfaceSettings(_ settings: EditorInterfaceSettings) {
         let normalized = settings.normalized
         guard editorInterfaceSettings != normalized else { return }
+        let previousVADSettings = editorInterfaceSettings.effectiveWaveformVADSettings
         editorInterfaceSettings = normalized
         editorInterfaceSettingsStore.save(normalized)
+        if previousVADSettings != normalized.effectiveWaveformVADSettings {
+            reloadWaveformSpeechRegionsForCurrentMedia()
+        }
         statusMessage = AppUIStrings.settingsAppliedMessage
         logAutomation(
             "editor_settings_updated",
@@ -5336,6 +5457,8 @@ final class ContentViewModel: ObservableObject {
                 "waveform_floor_percent": .int(normalized.waveformFloorPercent),
                 "waveform_height_percent": .int(normalized.waveformHeightPercent),
                 "waveform_resolution": .string(normalized.waveformResolution.rawValue),
+                "waveform_vad_selection_mode": .string(normalized.waveformVADSelectionMode.rawValue),
+                "waveform_vad_preset_level": .int(normalized.waveformVADPresetLevel),
                 "diamond_handle_position": .string(normalized.diamondHandlePosition.rawValue),
                 "silence_removal_threshold_sec": .double(normalized.silenceRemovalThreshold),
                 "voice_input_locale_identifier": .string(
@@ -5346,12 +5469,41 @@ final class ContentViewModel: ObservableObject {
         )
     }
 
+    private func reloadWaveformSpeechRegionsForCurrentMedia() {
+        waveformSpeechRanges = []
+        waveformSpeechRegionLoadState = .idle
+
+        if let selectedVideoURL {
+            let requestID = waveformSpeechRegionSession.beginRequest()
+            scheduleWaveformSpeechRegionLoad(from: selectedVideoURL, requestID: requestID)
+            return
+        }
+
+        guard let asset = player?.currentItem?.asset else {
+            waveformSpeechRegionSession.cancel(resetRequestID: true)
+            return
+        }
+
+        let requestID = waveformSpeechRegionSession.beginRequest()
+        let sourceID = selectedPhotoLibraryVideoIdentifier ?? videoState.sourceName
+        scheduleWaveformSpeechRegionLoad(
+            from: asset,
+            sourceID: sourceID,
+            cacheKey: selectedPhotoLibraryVideoIdentifier,
+            requestID: requestID
+        )
+    }
+
     func loadEditorInterfaceUserSettingsFromSavedDefault() {
+        let previousVADSettings = editorInterfaceSettings.effectiveWaveformVADSettings
         let normalized = editorInterfaceUserSettingsStore
             .load(defaultSettings: editorInterfaceSettings)
             .normalized
         editorInterfaceSettings = normalized
         editorInterfaceSettingsStore.save(normalized)
+        if previousVADSettings != normalized.effectiveWaveformVADSettings {
+            reloadWaveformSpeechRegionsForCurrentMedia()
+        }
         statusMessage = AppUIStrings.settingsDefaultLoadedMessage
         logAutomation(
             "editor_settings_user_default_loaded",
@@ -5364,9 +5516,13 @@ final class ContentViewModel: ObservableObject {
               saved != editorInterfaceSettings else {
             return
         }
+        let previousVADSettings = editorInterfaceSettings.effectiveWaveformVADSettings
         let normalized = saved.normalized
         editorInterfaceSettings = normalized
         editorInterfaceSettingsStore.save(normalized)
+        if previousVADSettings != normalized.effectiveWaveformVADSettings {
+            reloadWaveformSpeechRegionsForCurrentMedia()
+        }
         logAutomation(
             "editor_settings_user_default_applied_on_entry",
             fields: editorInterfaceSettingsAutomationFields(for: normalized, status: "ok")
@@ -5419,6 +5575,8 @@ final class ContentViewModel: ObservableObject {
             "waveform_floor_percent": .int(normalized.waveformFloorPercent),
             "waveform_height_percent": .int(normalized.waveformHeightPercent),
             "waveform_resolution": .string(normalized.waveformResolution.rawValue),
+            "waveform_vad_selection_mode": .string(normalized.waveformVADSelectionMode.rawValue),
+            "waveform_vad_preset_level": .int(normalized.waveformVADPresetLevel),
             "diamond_handle_position": .string(normalized.diamondHandlePosition.rawValue),
             "silence_removal_threshold_sec": .double(normalized.silenceRemovalThreshold),
             "voice_input_locale_identifier": .string(
@@ -5563,6 +5721,8 @@ final class ContentViewModel: ObservableObject {
         cancelWaveformLoad(resetState: true)
         playbackController.clear()
         clearActiveImportSecurityScopes()
+        clearActiveCompanionFolderSecurityScopes()
+        importAccessBridgeURLByFileKey = [:]
         selectedVideoURL?.stopAccessingSecurityScopedResource()
         selectedSrtURL?.stopAccessingSecurityScopedResource()
         selectedVideoURL = nil
@@ -8072,7 +8232,8 @@ final class ContentViewModel: ObservableObject {
             requestID: requestID,
             url: url,
             sourceID: url.lastPathComponent,
-            durationHint: videoState.duration > 0 ? videoState.duration : nil
+            durationHint: videoState.duration > 0 ? videoState.duration : nil,
+            sensitivitySettings: editorInterfaceSettings.effectiveWaveformVADSettings
         )
         logAutomation(
             "waveform_speech_region_load_started",
@@ -8100,7 +8261,8 @@ final class ContentViewModel: ObservableObject {
             asset: asset,
             sourceID: sourceID,
             cacheKey: cacheKey,
-            durationHint: videoState.duration > 0 ? videoState.duration : nil
+            durationHint: videoState.duration > 0 ? videoState.duration : nil,
+            sensitivitySettings: editorInterfaceSettings.effectiveWaveformVADSettings
         )
         logAutomation(
             "waveform_speech_region_load_started",
@@ -8306,21 +8468,6 @@ final class ContentViewModel: ObservableObject {
         logAutomation(event, fields: fields)
     }
 
-    private func preloadLoadedMediaPlayer(
-        for asset: AVAsset,
-        requestID: UUID,
-        apply: @escaping @MainActor () -> Void
-    ) {
-        Task {
-            _ = try? await asset.load(.duration, .tracks, .isPlayable)
-
-            await MainActor.run { [weak self] in
-                guard let self, self.metadataRequestID == requestID else { return }
-                apply()
-            }
-        }
-    }
-
     private func prepareLoadedMediaPlayerIfNeeded(
         for asset: AVAsset,
         requestID: UUID,
@@ -8340,16 +8487,8 @@ final class ContentViewModel: ObservableObject {
             )
         }
 
-        let isTesting = ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil
-        if isTesting {
-            apply()
-        } else {
-            preloadLoadedMediaPlayer(
-                for: asset,
-                requestID: requestID,
-                apply: apply
-            )
-        }
+        guard metadataRequestID == requestID else { return }
+        apply()
     }
 
     private func finalizeLoadedMediaOpen(
@@ -8451,7 +8590,7 @@ final class ContentViewModel: ObservableObject {
         operation: @escaping @MainActor () -> Void
     ) {
         waveformSpeechRegionSession.replaceDeferredStartTask(nil)
-        let delay = VideoPreviewPerformancePolicy.deferredWaveformLoadDelayNanoseconds
+        let delay = VideoPreviewPerformancePolicy.deferredWaveformSpeechRegionLoadDelayNanoseconds
         if delay == 0 {
             operation()
             return

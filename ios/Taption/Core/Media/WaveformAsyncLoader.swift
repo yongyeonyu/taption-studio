@@ -6,21 +6,47 @@ private actor WaveformAsyncPeakMemoizer {
     private static let maxEntries = 8
 
     private var storage: [String: WaveformPeakResult] = [:]
-    private var insertionOrder: [String] = []
+    private var accessOrder: [String] = []
+    private var inFlight: [String: Task<WaveformPeakResult, Never>] = [:]
 
     func result(for key: String) -> WaveformPeakResult? {
-        storage[key]
+        guard let result = storage[key] else {
+            return nil
+        }
+        touch(key)
+        return result
     }
 
     func store(_ result: WaveformPeakResult, for key: String) {
-        if storage.index(forKey: key) == nil {
-            insertionOrder.append(key)
-        }
         storage[key] = result
-        while insertionOrder.count > Self.maxEntries {
-            let removedKey = insertionOrder.removeFirst()
+        touch(key)
+        while accessOrder.count > Self.maxEntries {
+            let removedKey = accessOrder.removeFirst()
             storage.removeValue(forKey: removedKey)
         }
+    }
+
+    func extractionTask(
+        for key: String,
+        create: @escaping @Sendable () async -> WaveformPeakResult
+    ) -> (task: Task<WaveformPeakResult, Never>, isNew: Bool) {
+        if let existing = inFlight[key] {
+            return (existing, false)
+        }
+        let task = Task(priority: .userInitiated) {
+            await create()
+        }
+        inFlight[key] = task
+        return (task, true)
+    }
+
+    func clearInFlight(for key: String) {
+        inFlight.removeValue(forKey: key)
+    }
+
+    private func touch(_ key: String) {
+        accessOrder.removeAll { $0 == key }
+        accessOrder.append(key)
     }
 }
 
@@ -124,7 +150,7 @@ enum WaveformAsyncLoader {
     }
 
     nonisolated static func load(request: WaveformAsyncAssetLoadRequest) -> Task<WaveformAsyncLoadResult, Never> {
-        Task.detached(priority: .utility) {
+        Task.detached(priority: .userInitiated) {
             let start = Date()
             if Task.isCancelled {
                 return cancelledResult(
@@ -145,7 +171,33 @@ enum WaveformAsyncLoader {
                 )
             }
 
-            let waveform = await AudioWaveformExtractor.load(from: request.asset)
+            guard let cacheKey = resolvedCacheKey(for: request) else {
+                let waveform = await AudioWaveformExtractor.load(from: request.asset)
+                if Task.isCancelled {
+                    return cancelledResult(
+                        requestID: request.requestID,
+                        durationHint: request.durationHint,
+                        startedAt: start
+                    )
+                }
+                return makeResult(
+                    requestID: request.requestID,
+                    sourceID: request.sourceID,
+                    durationHint: request.durationHint,
+                    fps: request.fps,
+                    waveform: waveform,
+                    elapsedMilliseconds: elapsedMilliseconds(since: start)
+                )
+            }
+
+            let sharedTask = await WaveformAsyncPeakMemoizer.shared.extractionTask(for: cacheKey) {
+                await AudioWaveformExtractor.load(from: request.asset)
+            }
+            let waveform = await sharedTask.task.value
+            if sharedTask.isNew {
+                await WaveformAsyncPeakMemoizer.shared.store(waveform, for: cacheKey)
+                await WaveformAsyncPeakMemoizer.shared.clearInFlight(for: cacheKey)
+            }
             if Task.isCancelled {
                 return cancelledResult(
                     requestID: request.requestID,
@@ -153,8 +205,6 @@ enum WaveformAsyncLoader {
                     startedAt: start
                 )
             }
-
-            await storeCachedWaveform(waveform, for: request)
             return makeResult(
                 requestID: request.requestID,
                 sourceID: request.sourceID,
@@ -170,7 +220,7 @@ enum WaveformAsyncLoader {
         request: WaveformAsyncLoadRequest,
         extractor: @escaping @Sendable (URL) async -> WaveformPeakResult
     ) -> Task<WaveformAsyncLoadResult, Never> {
-        Task.detached(priority: .utility) {
+        Task.detached(priority: .userInitiated) {
             let start = Date()
             if Task.isCancelled {
                 return cancelledResult(for: request, startedAt: start)
@@ -184,12 +234,29 @@ enum WaveformAsyncLoader {
                 )
             }
 
-            let waveform = await extractor(request.url)
+            guard let cacheKey = cacheKey(for: request.url) else {
+                let waveform = await extractor(request.url)
+                if Task.isCancelled {
+                    return cancelledResult(for: request, startedAt: start)
+                }
+                return makeResult(
+                    for: request,
+                    waveform: waveform,
+                    elapsedMilliseconds: elapsedMilliseconds(since: start)
+                )
+            }
+
+            let sharedTask = await WaveformAsyncPeakMemoizer.shared.extractionTask(for: cacheKey) {
+                await extractor(request.url)
+            }
+            let waveform = await sharedTask.task.value
+            if sharedTask.isNew {
+                await WaveformAsyncPeakMemoizer.shared.store(waveform, for: cacheKey)
+                await WaveformAsyncPeakMemoizer.shared.clearInFlight(for: cacheKey)
+            }
             if Task.isCancelled {
                 return cancelledResult(for: request, startedAt: start)
             }
-
-            await storeCachedWaveform(waveform, for: request)
             return makeResult(
                 for: request,
                 waveform: waveform,

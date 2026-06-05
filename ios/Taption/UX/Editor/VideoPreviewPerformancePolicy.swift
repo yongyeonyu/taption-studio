@@ -18,6 +18,18 @@ enum VideoPreviewPerformancePolicy {
         DeviceResourceManager.currentProfile().deferredWaveformLoadDelayNanoseconds
     }
 
+    static var deferredWaveformSpeechRegionLoadDelayNanoseconds: UInt64 {
+        let profile = DeviceResourceManager.currentProfile()
+        switch profile.performanceTier {
+        case .high:
+            return 150_000_000
+        case .medium:
+            return 220_000_000
+        case .low:
+            return 360_000_000
+        }
+    }
+
     static var usesDisplayOnly720pHint: Bool {
         boolValue(name: "AISS_VIDEO_PREVIEW_720P_HINT", defaultValue: true)
     }

@@ -11,6 +11,11 @@
 
 ## Lessons
 
+### 2026-06-05
+- 타임라인 자막세그먼트/터치패드 double click과 자막에디터 double click은 같은 편집모드가 아니다.
+  - 원칙: 타임라인 자막세그먼트 double click과 터치패드 double click은 `beginTimelineSubtitleTextEditing`으로 연결하고, 자막에디터 row/text double click만 `beginSubtitleEditorTextEditing`으로 연결한다.
+  - 이유: timeline inline edit는 세그먼트가 키보드 위로 올라가는 편집 UX이고, subtitle editor edit는 리스트 row 안에서 현재 텍스트를 수정하는 UX라서 owner와 keyboard behavior가 다르다.
+
 ### 2026-05-31
 - iPadOS에서 영상 선택 후 같은 폴더의 sibling SRT를 자동 로드하려면, 앱 내부 권한 안내 alert를 끼우지 말고 folder document picker를 바로 띄운다.
   - 이유: 파일 하나를 선택해도 같은 폴더의 다른 파일 read 권한은 보장되지 않는다. 사용자에게 한 번 더 설명 alert를 띄우면 UX가 꼬이고, 실제 해결은 폴더 security-scoped access다.

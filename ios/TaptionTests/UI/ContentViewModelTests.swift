@@ -220,6 +220,68 @@ private struct ImmediateAdMobAdServingProbe: AdMobAdServing, Sendable {
     }
 }
 
+private final class SequencedAdMobAdServingProbe: AdMobAdServing, @unchecked Sendable {
+    private let lock = NSLock()
+    private var remainingStatuses: [AdMobAdapterResultStatus]
+    private(set) var shownRequests: [AdMobAdapterRequest] = []
+
+    init(statuses: [AdMobAdapterResultStatus]) {
+        self.remainingStatuses = statuses
+    }
+
+    nonisolated func prepareAd(_ request: AdMobAdapterRequest) async -> AdMobAdapterResult {
+        let snapshot = await MainActor.run {
+            (
+                request.adUnit?.provider ?? .placeholder,
+                request.placement,
+                request.format,
+                request.adUnit?.adUnitID ?? "",
+                request.requiredWatchSeconds
+            )
+        }
+        return AdMobAdapterResult(
+            status: .ready,
+            provider: snapshot.0,
+            placement: snapshot.1,
+            format: snapshot.2,
+            adUnitID: snapshot.3,
+            requiredWatchSeconds: snapshot.4,
+            message: "Injected ready result."
+        )
+    }
+
+    nonisolated func showAd(_ request: AdMobAdapterRequest) async -> AdMobAdapterResult {
+        let snapshot = await MainActor.run {
+            (
+                request.adUnit?.provider ?? .placeholder,
+                request.placement,
+                request.format,
+                request.adUnit?.adUnitID ?? "",
+                request.requiredWatchSeconds
+            )
+        }
+        lock.lock()
+        shownRequests.append(request)
+        let status = remainingStatuses.isEmpty ? .completed : remainingStatuses.removeFirst()
+        lock.unlock()
+        return AdMobAdapterResult(
+            status: status,
+            provider: snapshot.0,
+            placement: snapshot.1,
+            format: snapshot.2,
+            adUnitID: snapshot.3,
+            requiredWatchSeconds: snapshot.4,
+            message: "Injected sequenced result."
+        )
+    }
+
+    var requests: [AdMobAdapterRequest] {
+        lock.lock()
+        defer { lock.unlock() }
+        return shownRequests
+    }
+}
+
 @MainActor
 private final class VoiceSegmentSpeechTranscriberProbe: VoiceSegmentSpeechTranscribing {
     private(set) var startCallCount = 0
@@ -756,6 +818,27 @@ struct ContentViewModelTests {
         #expect(model.statusMessage == AppUIStrings.pairedFilesMessage(1))
     }
 
+    @Test func importingPairedVideoAndUnreadableSrtDoesNotReportPairedSuccess() throws {
+        let model = ContentViewModel(previewMode: false)
+        let fixture = try makePairedFixture(stem: "simultaneous_pair_unreadable")
+        try FileManager.default.setAttributes(
+            [.posixPermissions: NSNumber(value: Int16(0o000))],
+            ofItemAtPath: fixture.srtURL.path
+        )
+        defer {
+            try? FileManager.default.setAttributes(
+                [.posixPermissions: NSNumber(value: Int16(0o644))],
+                ofItemAtPath: fixture.srtURL.path
+            )
+        }
+
+        model.handleImportResult(.success([fixture.videoURL, fixture.srtURL]))
+
+        #expect(model.selectedVideoURL?.standardizedFileURL.path == fixture.videoURL.standardizedFileURL.path)
+        #expect(model.selectedSrtURL == nil)
+        #expect(model.statusMessage == AppUIStrings.loadedVideoMessage(1))
+    }
+
     @Test func importingSingleSRTLoadsSameNamedUppercaseVideoCompanion() throws {
         let model = ContentViewModel(previewMode: false)
         let fixture = try makePairedFixture(stem: "camera_file", videoExtension: "MP4")
@@ -785,6 +868,28 @@ struct ContentViewModelTests {
 
         #expect(model.selectedSrtURL?.standardizedFileURL.path == srtURL.standardizedFileURL.path)
         #expect(model.selectedVideoURL?.standardizedFileURL.path == videoURL.standardizedFileURL.path)
+        #expect(model.subtitles.first?.text == "Decorated subtitle")
+        #expect(model.statusMessage == AppUIStrings.pairedFilesMessage(1))
+    }
+
+    @Test func importingCanonicalVideoAndDecoratedSRTTogetherLoadsAsPair() throws {
+        let model = ContentViewModel(previewMode: false)
+        let directory = FileManager.default.temporaryDirectory
+            .appending(path: UUID().uuidString, directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let videoURL = directory.appending(path: "DJI_20260217224203_0075_D.MP4")
+        let srtURL = directory.appending(path: "DJI_20260217224203_0075_D_영어_화자.srt")
+        FileManager.default.createFile(atPath: videoURL.path(), contents: Data())
+        try """
+        1
+        00:00:00,000 --> 00:00:01,000
+        Decorated subtitle
+        """.write(to: srtURL, atomically: true, encoding: .utf8)
+
+        model.handleImportResult(.success([videoURL, srtURL]))
+
+        #expect(model.selectedVideoURL?.standardizedFileURL.path == videoURL.standardizedFileURL.path)
+        #expect(model.selectedSrtURL?.standardizedFileURL.path == srtURL.standardizedFileURL.path)
         #expect(model.subtitles.first?.text == "Decorated subtitle")
         #expect(model.statusMessage == AppUIStrings.pairedFilesMessage(1))
     }
@@ -2245,6 +2350,41 @@ struct ContentViewModelTests {
         })
     }
 
+    @Test func internalBuildUnavailableSRTExportAdRetriesWithSampleInterstitial() async {
+        let recorder = AutomationEventRecorder()
+        let adProbe = SequencedAdMobAdServingProbe(statuses: [.unavailable, .completed])
+        let model = ContentViewModel(
+            previewMode: false,
+            appEnvironment: AppEnvironment(
+                environment: [
+                    "AISS_APP_CHANNEL": "internal",
+                    "AISS_ACCESS_MODE": "free"
+                ]
+            ),
+            adMobAdServing: adProbe,
+            automationLogger: { event, fields in
+                recorder.append(event, fields: fields)
+            }
+        )
+
+        model.requestSRTExport()
+        model.continueSRTExportAfterAdGate()
+        await waitForViewModelTasks(until: { model.isSRTExportPresented })
+
+        let requests = adProbe.requests
+        #expect(requests.count == 2)
+        #expect(requests[0].adUnit?.adUnitID == AdMobRuntimeConfiguration.current().saveInterstitialAdUnitID)
+        #expect(requests[0].adUnit?.isTestUnit == false)
+        #expect(requests[1].adUnit?.adUnitID == AdMobRuntimeConfiguration.sampleInterstitialAdUnitID)
+        #expect(requests[1].adUnit?.isTestUnit == true)
+        #expect(model.isSRTExportPresented == true)
+        #expect(recorder.events.contains { entry in
+            entry.0 == "export_ad_gate_internal_sample_fallback_requested"
+                && entry.1["placement"] == .string(MonetizationAdPlacement.srtExport.rawValue)
+                && entry.1["sample_ad_unit_id"] == .string(AdMobRuntimeConfiguration.sampleInterstitialAdUnitID)
+        })
+    }
+
     @Test func unavailableSubtitleVideoExportAdFallsBackToExportPicker() async {
         let recorder = AutomationEventRecorder()
         let model = ContentViewModel(
@@ -2272,6 +2412,48 @@ struct ContentViewModelTests {
             entry.0 == "export_ad_gate_fallback_used"
                 && entry.1["placement"] == .string(MonetizationAdPlacement.subtitleVideoExport.rawValue)
                 && entry.1["status"] == .string(AdMobAdapterResultStatus.unavailable.rawValue)
+        })
+    }
+
+    @Test func internalBuildUnavailableSubtitleVideoExportAdRetriesWithSampleRewardedAd() async {
+        let recorder = AutomationEventRecorder()
+        let adProbe = SequencedAdMobAdServingProbe(statuses: [.unavailable, .completed])
+        let model = ContentViewModel(
+            previewMode: true,
+            appEnvironment: AppEnvironment(
+                environment: [
+                    "AISS_APP_CHANNEL": "internal",
+                    "AISS_ACCESS_MODE": "free"
+                ]
+            ),
+            adMobAdServing: adProbe,
+            automationLogger: { event, fields in
+                recorder.append(event, fields: fields)
+            }
+        )
+
+        model.subtitles = [SubtitleSegment(index: 1, start: 0, end: 1, text: "Hello")]
+        model.requestSubtitleVideoExport(
+            styleSettings: model.subtitleStyleSettings,
+            widthMode: .matchLoadedVideo,
+            customWidth: nil
+        )
+        model.continueSubtitleVideoExportAfterAdGate()
+        await waitForViewModelTasks(until: {
+            model.subtitleVideoExportAdGatePresentation == nil || model.isSubtitleVideoExportPickerPresented
+        })
+
+        let requests = adProbe.requests
+        #expect(requests.count == 2)
+        #expect(requests[0].adUnit?.adUnitID == AdMobRuntimeConfiguration.current().rewardedExportAdUnitID)
+        #expect(requests[0].adUnit?.isTestUnit == false)
+        #expect(requests[1].adUnit?.adUnitID == AdMobRuntimeConfiguration.sampleRewardedExportAdUnitID)
+        #expect(requests[1].adUnit?.isTestUnit == true)
+        #expect(model.isSubtitleVideoExportPickerPresented == true)
+        #expect(recorder.events.contains { entry in
+            entry.0 == "export_ad_gate_internal_sample_fallback_requested"
+                && entry.1["placement"] == .string(MonetizationAdPlacement.subtitleVideoExport.rawValue)
+                && entry.1["sample_ad_unit_id"] == .string(AdMobRuntimeConfiguration.sampleRewardedExportAdUnitID)
         })
     }
 

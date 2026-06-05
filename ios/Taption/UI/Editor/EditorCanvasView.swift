@@ -1192,13 +1192,14 @@ struct EditorCanvasView: View {
                 }
             }
         case .subtitleSegments:
+            let surfaceMode = internalBuildConfiguration?.productSurfaceMode ?? .release
             SubtitleSegmentsPanelView(
                 subtitles: timelineSubtitles,
                 videoState: videoState,
                 timelineTotalFrames: timelineTotalFrames,
                 isVideoLoaded: isVideoLoaded,
                 isPremiumActive: isPremiumActive,
-                isBetaMode: featureAccessSnapshot.speakerSettings.isVisible,
+                isBetaMode: surfaceMode == .beta,
                 activeSubtitleID: activeSubtitleID,
                 selectedSubtitleID: selectedSubtitleID,
                 overlappingSubtitleIDs: overlappingSubtitleIDs,
@@ -1224,7 +1225,7 @@ struct EditorCanvasView: View {
                 onAddSubtitleFromSilenceSegment: onAddSubtitleFromSilenceSegment,
                 onRequestSilencePlayheadAdd: requestSilencePlayheadAdd,
                 keyboardNavigationController: textInputNavigationController,
-                onBeginSubtitleTextEditing: beginSubtitleEditorTextEditing,
+                onBeginSubtitleTextEditing: beginTimelineSubtitleTextEditing,
                 onEditSubtitleText: onEditSubtitleText,
                 onTimelineTextFocusChanged: handleTimelineTextFocusChanged,
                 onRequestSubtitleSplit: requestSubtitleSplit,
@@ -1575,7 +1576,7 @@ struct EditorCanvasView: View {
 
     private func beginTrackpadSubtitleTextEditing() {
         guard let segmentID = trackpadEditableSubtitleID else { return }
-        beginSubtitleEditorTextEditing(segmentID)
+        beginTimelineSubtitleTextEditing(segmentID)
     }
 
     private func endInlineTextEditingForTouchWidgetTouch() -> Bool {

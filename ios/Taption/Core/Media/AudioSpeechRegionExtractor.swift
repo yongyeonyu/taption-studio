@@ -10,15 +10,25 @@ struct AudioSpeechRegionExtractionResult: Equatable, Sendable {
 }
 
 enum AudioSpeechRegionExtractor {
-    static func load(from url: URL) async -> AudioSpeechRegionExtractionResult {
+    private enum OfflineVADTuning {
+        nonisolated static let defaults = WaveformVADSensitivitySettings.default
+    }
+
+    static func load(
+        from url: URL,
+        sensitivitySettings: WaveformVADSensitivitySettings = OfflineVADTuning.defaults
+    ) async -> AudioSpeechRegionExtractionResult {
         let asset = AVURLAsset(
             url: url,
             options: [AVURLAssetPreferPreciseDurationAndTimingKey: false]
         )
-        return await load(from: asset)
+        return await load(from: asset, sensitivitySettings: sensitivitySettings)
     }
 
-    static func load(from asset: AVAsset) async -> AudioSpeechRegionExtractionResult {
+    static func load(
+        from asset: AVAsset,
+        sensitivitySettings: WaveformVADSensitivitySettings = OfflineVADTuning.defaults
+    ) async -> AudioSpeechRegionExtractionResult {
         let fallback = AudioSpeechRegionExtractionResult(
             speechRanges: [],
             duration: 0,
@@ -37,7 +47,12 @@ enum AudioSpeechRegionExtractor {
                     detectorSource: fallback.detectorSource
                 )
             }
-            return try readSpeechRanges(from: asset, track: track, duration: duration)
+            return try readSpeechRanges(
+                from: asset,
+                track: track,
+                duration: duration,
+                sensitivitySettings: sensitivitySettings.normalized
+            )
         } catch {
             return fallback
         }
@@ -46,13 +61,9 @@ enum AudioSpeechRegionExtractor {
     static func detectSpeechRanges(
         fromMonoPCMInt16 samples: [Int16],
         sampleRate: Int,
-        mode: Int = VoiceInputWebRTCVADBackend.defaultMode,
-        frameDurationMilliseconds: Int = VoiceInputWebRTCVADBackend.defaultFrameDurationMilliseconds,
-        minimumSpeechDuration: TimeInterval = 0.18,
-        silenceHoldDuration: TimeInterval = 0.28,
-        leadingPadding: TimeInterval = 0.06,
-        trailingPadding: TimeInterval = 0.10
+        sensitivitySettings: WaveformVADSensitivitySettings = OfflineVADTuning.defaults
     ) throws -> AudioSpeechRegionExtractionResult {
+        let resolvedSettings = sensitivitySettings.normalized
         let preferredSampleRate = VoiceInputWebRTCVADBackend.preferredSampleRate(for: Double(sampleRate))
         let detectorSamples = sampleRate == preferredSampleRate
             ? samples
@@ -60,22 +71,37 @@ enum AudioSpeechRegionExtractor {
 
         let detector = try VoiceInputWebRTCVADStream(
             sampleRate: preferredSampleRate,
-            mode: mode,
+            mode: resolvedSettings.mode,
             detectorLabel: VoiceInputWebRTCVADBackend.defaultDetectorLabel,
             detectorSource: VoiceInputWebRTCVADBackend.detectorSource,
-            frameDurationMilliseconds: frameDurationMilliseconds,
-            minimumSpeechDuration: minimumSpeechDuration,
-            silenceHoldDuration: silenceHoldDuration,
-            leadingPadding: leadingPadding,
-            trailingPadding: trailingPadding
+            frameDurationMilliseconds: resolvedSettings.frameDurationMilliseconds,
+            minimumSpeechDuration: resolvedSettings.minimumSpeechDuration,
+            silenceHoldDuration: resolvedSettings.silenceHoldDuration,
+            leadingPadding: resolvedSettings.leadingPadding,
+            trailingPadding: resolvedSettings.trailingPadding
         )
 
         let segments = try detector.consume(samples: detectorSamples) + detector.finalize(
             at: Double(detectorSamples.count) / Double(preferredSampleRate)
         )
         let duration = Double(samples.count) / Double(max(1, sampleRate))
+        let vadRanges = normalizeSpeechRanges(
+            from: segments,
+            durationLimit: duration,
+            mergeGapTolerance: resolvedSettings.mergeGapTolerance
+        )
+        let energyRanges = detectEnergySpeechRanges(
+            fromMonoPCMInt16: detectorSamples,
+            sampleRate: preferredSampleRate,
+            sensitivitySettings: resolvedSettings
+        )
         return AudioSpeechRegionExtractionResult(
-            speechRanges: normalizeSpeechRanges(from: segments, durationLimit: duration),
+            speechRanges: refineSpeechRanges(
+                vadRanges: vadRanges,
+                energyRanges: energyRanges,
+                durationLimit: duration,
+                sensitivitySettings: resolvedSettings
+            ),
             duration: duration,
             detectorLabel: detector.detectorLabel,
             detectorSource: detector.detectorSource
@@ -152,9 +178,11 @@ enum AudioSpeechRegionExtractor {
 
     static func normalizeSpeechRanges(
         from segments: [VoiceInputVADSegment],
-        durationLimit: TimeInterval? = nil
+        durationLimit: TimeInterval? = nil,
+        mergeGapTolerance: TimeInterval = 0
     ) -> [WaveformSpeechRange] {
         let limit = durationLimit.map { max(0, $0) }
+        let resolvedMergeGapTolerance = max(0, mergeGapTolerance)
         let sorted = segments
             .map { segment in
                 let start = max(0, segment.startTime)
@@ -173,7 +201,7 @@ enum AudioSpeechRegionExtractor {
         merged.reserveCapacity(sorted.count)
 
         for range in sorted.dropFirst() {
-            if range.start <= current.end {
+            if range.start <= current.end + resolvedMergeGapTolerance {
                 current = WaveformSpeechRange(start: current.start, end: max(current.end, range.end))
             } else {
                 merged.append(current)
@@ -187,7 +215,8 @@ enum AudioSpeechRegionExtractor {
     private static func readSpeechRanges(
         from asset: AVAsset,
         track: AVAssetTrack,
-        duration: TimeInterval
+        duration: TimeInterval,
+        sensitivitySettings: WaveformVADSensitivitySettings
     ) throws -> AudioSpeechRegionExtractionResult {
         let reader = try AVAssetReader(asset: asset)
         var exceptionMessage: NSString?
@@ -225,11 +254,19 @@ enum AudioSpeechRegionExtractor {
 
         var detector: VoiceInputWebRTCVADStream?
         var detectedSegments: [VoiceInputVADSegment] = []
+        var detectorSamples: [Int16] = []
+        var detectorSampleRate: Int?
 
         while reader.status == .reading, !Task.isCancelled, let sampleBuffer = output.copyNextSampleBuffer() {
-            let prepared = try prepareDetectorSamples(from: sampleBuffer, existingDetector: detector)
+            let prepared = try prepareDetectorSamples(
+                from: sampleBuffer,
+                existingDetector: detector,
+                sensitivitySettings: sensitivitySettings
+            )
             detector = prepared.detector
             if !prepared.samples.isEmpty {
+                detectorSamples.append(contentsOf: prepared.samples)
+                detectorSampleRate = prepared.detector.sampleRate
                 detectedSegments.append(contentsOf: try prepared.detector.consume(samples: prepared.samples))
             }
         }
@@ -248,17 +285,186 @@ enum AudioSpeechRegionExtractor {
             detectedSegments.append(contentsOf: try detector.finalize(at: duration))
         }
 
+        let vadRanges = normalizeSpeechRanges(
+            from: detectedSegments,
+            durationLimit: duration,
+            mergeGapTolerance: sensitivitySettings.mergeGapTolerance
+        )
+        let energyRanges: [WaveformSpeechRange]
+        if let detectorSampleRate, !detectorSamples.isEmpty {
+            energyRanges = detectEnergySpeechRanges(
+                fromMonoPCMInt16: detectorSamples,
+                sampleRate: detectorSampleRate,
+                sensitivitySettings: sensitivitySettings
+            )
+        } else {
+            energyRanges = []
+        }
+
         return AudioSpeechRegionExtractionResult(
-            speechRanges: normalizeSpeechRanges(from: detectedSegments, durationLimit: duration),
+            speechRanges: refineSpeechRanges(
+                vadRanges: vadRanges,
+                energyRanges: energyRanges,
+                durationLimit: duration,
+                sensitivitySettings: sensitivitySettings
+            ),
             duration: duration,
             detectorLabel: detector?.detectorLabel ?? VoiceInputWebRTCVADBackend.defaultDetectorLabel,
             detectorSource: detector?.detectorSource ?? VoiceInputWebRTCVADBackend.detectorSource
         )
     }
 
+    static func refineSpeechRanges(
+        vadRanges: [WaveformSpeechRange],
+        energyRanges: [WaveformSpeechRange],
+        durationLimit: TimeInterval,
+        sensitivitySettings: WaveformVADSensitivitySettings = OfflineVADTuning.defaults
+    ) -> [WaveformSpeechRange] {
+        guard !vadRanges.isEmpty else { return [] }
+        guard !energyRanges.isEmpty else { return vadRanges }
+        let intersections = intersectSpeechRanges(
+            vadRanges,
+            with: energyRanges,
+            minimumIntersectionDuration: sensitivitySettings.minimumIntersectionDuration
+        )
+        return intersections.isEmpty ? energyRanges : intersections
+    }
+
+    static func detectEnergySpeechRanges(
+        fromMonoPCMInt16 samples: [Int16],
+        sampleRate: Int,
+        sensitivitySettings: WaveformVADSensitivitySettings = OfflineVADTuning.defaults
+    ) -> [WaveformSpeechRange] {
+        guard !samples.isEmpty, sampleRate > 0 else { return [] }
+        let resolvedSettings = sensitivitySettings.normalized
+        let frameSampleCount = max(1, (sampleRate * resolvedSettings.frameDurationMilliseconds) / 1_000)
+        let frameAmplitudes = collectFrameAmplitudes(samples, frameSampleCount: frameSampleCount)
+        var gate = VoiceInputEnergyVADGate(
+            threshold: adaptiveEnergyThreshold(frameAmplitudes, sensitivitySettings: resolvedSettings),
+            minimumSpeechDuration: resolvedSettings.energyMinimumSpeechDuration,
+            silenceHoldDuration: resolvedSettings.energySilenceHoldDuration,
+            leadingPadding: resolvedSettings.energyLeadingPadding,
+            trailingPadding: resolvedSettings.energyTrailingPadding
+        )
+        var segments: [VoiceInputVADSegment] = []
+        segments.reserveCapacity(max(1, samples.count / frameSampleCount))
+        var processedSamples = 0
+
+        while processedSamples < samples.count {
+            let remaining = samples.count - processedSamples
+            let currentFrameCount = min(frameSampleCount, remaining)
+            let frame = samples[processedSamples..<(processedSamples + currentFrameCount)]
+            let amplitude = rootMeanSquareAmplitude(frame)
+            let startTime = Double(processedSamples) / Double(sampleRate)
+            let endTime = Double(processedSamples + currentFrameCount) / Double(sampleRate)
+            if let segment = gate.consume(
+                amplitude: amplitude,
+                bufferStartTime: startTime,
+                bufferEndTime: endTime,
+                detectorSource: "energy_gate"
+            ) {
+                segments.append(segment)
+            }
+            processedSamples += currentFrameCount
+        }
+
+        if let finalSegment = gate.finalize(
+            at: Double(samples.count) / Double(sampleRate),
+            detectorSource: "energy_gate"
+        ) {
+            segments.append(finalSegment)
+        }
+
+        return normalizeSpeechRanges(
+            from: segments,
+            durationLimit: Double(samples.count) / Double(sampleRate),
+            mergeGapTolerance: resolvedSettings.mergeGapTolerance
+        )
+    }
+
+    private static func rootMeanSquareAmplitude(_ samples: ArraySlice<Int16>) -> Float {
+        guard !samples.isEmpty else { return 0 }
+        var sumSquares: Double = 0
+        for sample in samples {
+            let normalized = Double(sample) / Double(Int16.max)
+            sumSquares += normalized * normalized
+        }
+        return Float((sumSquares / Double(samples.count)).squareRoot())
+    }
+
+    private static func collectFrameAmplitudes(
+        _ samples: [Int16],
+        frameSampleCount: Int
+    ) -> [Float] {
+        guard !samples.isEmpty, frameSampleCount > 0 else { return [] }
+        var amplitudes: [Float] = []
+        amplitudes.reserveCapacity(max(1, samples.count / frameSampleCount))
+        var processedSamples = 0
+        while processedSamples < samples.count {
+            let remaining = samples.count - processedSamples
+            let currentFrameCount = min(frameSampleCount, remaining)
+            let frame = samples[processedSamples..<(processedSamples + currentFrameCount)]
+            amplitudes.append(rootMeanSquareAmplitude(frame))
+            processedSamples += currentFrameCount
+        }
+        return amplitudes
+    }
+
+    private static func adaptiveEnergyThreshold(
+        _ amplitudes: [Float],
+        sensitivitySettings: WaveformVADSensitivitySettings
+    ) -> Float {
+        guard !amplitudes.isEmpty else { return sensitivitySettings.energyThreshold }
+        let sorted = amplitudes.sorted()
+        let noiseFloor = percentile(sorted, ratio: 0.35)
+        let peakFloor = percentile(sorted, ratio: 0.9)
+        return max(
+            sensitivitySettings.energyThreshold,
+            noiseFloor * sensitivitySettings.dynamicNoiseMultiplier,
+            peakFloor * sensitivitySettings.dynamicPeakFactor
+        )
+    }
+
+    private static func percentile(_ sortedValues: [Float], ratio: Float) -> Float {
+        guard !sortedValues.isEmpty else { return 0 }
+        let clampedRatio = min(max(ratio, 0), 1)
+        let index = Int((Float(sortedValues.count - 1) * clampedRatio).rounded())
+        return sortedValues[index]
+    }
+
+    static func intersectSpeechRanges(
+        _ lhs: [WaveformSpeechRange],
+        with rhs: [WaveformSpeechRange],
+        minimumIntersectionDuration: TimeInterval
+    ) -> [WaveformSpeechRange] {
+        guard !lhs.isEmpty, !rhs.isEmpty else { return [] }
+        let minimumDuration = max(0, minimumIntersectionDuration)
+        var intersections: [WaveformSpeechRange] = []
+        var leftIndex = 0
+        var rightIndex = 0
+
+        while leftIndex < lhs.count, rightIndex < rhs.count {
+            let left = lhs[leftIndex]
+            let right = rhs[rightIndex]
+            let start = max(left.start, right.start)
+            let end = min(left.end, right.end)
+            if end - start >= minimumDuration {
+                intersections.append(WaveformSpeechRange(start: start, end: end))
+            }
+            if left.end < right.end {
+                leftIndex += 1
+            } else {
+                rightIndex += 1
+            }
+        }
+
+        return intersections
+    }
+
     private static func prepareDetectorSamples(
         from sampleBuffer: CMSampleBuffer,
-        existingDetector: VoiceInputWebRTCVADStream?
+        existingDetector: VoiceInputWebRTCVADStream?,
+        sensitivitySettings: WaveformVADSensitivitySettings
     ) throws -> (samples: [Int16], detector: VoiceInputWebRTCVADStream) {
         guard let blockBuffer = CMSampleBufferGetDataBuffer(sampleBuffer) else {
             throw VoiceInputWebRTCVADStreamError.invalidFrame
@@ -289,7 +495,15 @@ enum AudioSpeechRegionExtractor {
         if let existingDetector {
             resolvedDetector = existingDetector
         } else {
-            resolvedDetector = try VoiceInputWebRTCVADStream(sampleRate: preferredSampleRate)
+            resolvedDetector = try VoiceInputWebRTCVADStream(
+                sampleRate: preferredSampleRate,
+                mode: sensitivitySettings.mode,
+                frameDurationMilliseconds: sensitivitySettings.frameDurationMilliseconds,
+                minimumSpeechDuration: sensitivitySettings.minimumSpeechDuration,
+                silenceHoldDuration: sensitivitySettings.silenceHoldDuration,
+                leadingPadding: sensitivitySettings.leadingPadding,
+                trailingPadding: sensitivitySettings.trailingPadding
+            )
         }
         let channelCount = max(1, Self.channelCount(for: sampleBuffer))
 

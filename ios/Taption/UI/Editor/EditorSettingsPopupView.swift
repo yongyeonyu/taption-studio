@@ -33,8 +33,10 @@ struct EditorSettingsPopupView: View {
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @State private var activeInfoPopup: SettingsInfoPopupContent?
     @State private var isInternalSettingsPresented = false
+    @State private var isWaveformVADAdvancedPresented = false
     @State private var originalSettingsSnapshot: EditorInterfaceSettings?
     @State private var isSaveConfirmationPresented = false
+    @State private var waveformVADDraftSettings = WaveformVADSensitivitySettings.default
 
     var body: some View {
         let chromeStyle = editorInterfaceSettings.palette
@@ -131,6 +133,9 @@ struct EditorSettingsPopupView: View {
             if isInternalSettingsPresented, let internalBuildConfiguration {
                 internalSettingsOverlay(internalBuildConfiguration)
             }
+            if isWaveformVADAdvancedPresented {
+                waveformVADAdvancedOverlay
+            }
 
             if isSaveConfirmationPresented {
                 ZStack {
@@ -177,6 +182,7 @@ struct EditorSettingsPopupView: View {
             if originalSettingsSnapshot == nil {
                 originalSettingsSnapshot = settings.normalized
             }
+            waveformVADDraftSettings = settings.waveformVADCustomSettings.normalized
         }
     }
 
@@ -595,6 +601,332 @@ struct EditorSettingsPopupView: View {
         .accessibilityIdentifier(accessibilityID)
     }
 
+    private func waveformVADSelectionButton(
+        title: String,
+        isSelected: Bool,
+        accessibilityID: String,
+        action: @escaping () -> Void
+    ) -> some View {
+        Button(action: action) {
+            HStack(spacing: 8) {
+                Image(systemName: isSelected ? "checkmark.square.fill" : "square")
+                    .font(.system(size: 15, weight: .bold))
+                    .foregroundStyle(
+                        isSelected
+                            ? editorInterfaceSettings.palette.accentPrimaryStroke
+                            : editorInterfaceSettings.palette.mutedText
+                    )
+                Text(title)
+                    .font(.system(size: 13, weight: .bold))
+                    .foregroundStyle(editorInterfaceSettings.palette.primaryText)
+            }
+            .frame(minHeight: 34, alignment: .leading)
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier(accessibilityID)
+    }
+
+    @ViewBuilder
+    private var waveformVADAdvancedOverlay: some View {
+        let modeBinding = Binding<Int>(
+            get: { waveformVADDraftSettings.mode },
+            set: { waveformVADDraftSettings.mode = $0 }
+        )
+        let frameDurationBinding = Binding<Int>(
+            get: { waveformVADDraftSettings.frameDurationMilliseconds },
+            set: { waveformVADDraftSettings.frameDurationMilliseconds = $0 }
+        )
+
+        ZStack {
+            editorInterfaceSettings.palette.overlayScrim.opacity(0.75)
+                .ignoresSafeArea()
+                .onTapGesture {
+                    isWaveformVADAdvancedPresented = false
+                }
+
+            VStack(alignment: .leading, spacing: 14) {
+                HStack(alignment: .center, spacing: 10) {
+                    Text(uiText(AppUIStrings.settingsWaveformVADAdvancedPanelTitle))
+                        .font(.system(size: 16, weight: .bold))
+                        .foregroundStyle(editorInterfaceSettings.palette.primaryText)
+                    Spacer()
+                    Button {
+                        isWaveformVADAdvancedPresented = false
+                    } label: {
+                        Text(uiText(AppUIStrings.helpCloseTitle))
+                            .font(.system(size: 13, weight: .bold))
+                            .foregroundStyle(editorInterfaceSettings.palette.primaryText)
+                            .padding(.horizontal, 10)
+                            .frame(height: 32)
+                            .background(editorInterfaceSettings.palette.subtleControlFill)
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 0)
+                                    .stroke(editorInterfaceSettings.palette.border, lineWidth: 1)
+                            )
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityIdentifier("button.settings.waveform_vad.advanced.close")
+                }
+
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 12) {
+                        waveformVADSegmentedRow(
+                            title: uiText(AppUIStrings.settingsWaveformVADModeTitle),
+                            selection: modeBinding,
+                            options: [0, 1, 2, 3],
+                            accessibilityID: "picker.settings.waveform_vad.mode"
+                        )
+
+                        waveformVADSegmentedRow(
+                            title: uiText(AppUIStrings.settingsWaveformVADFrameDurationTitle),
+                            selection: frameDurationBinding,
+                            options: [10, 20, 30],
+                            accessibilityID: "picker.settings.waveform_vad.frame_duration"
+                        )
+
+                        waveformVADAdvancedSliderRow(
+                            title: uiText(AppUIStrings.settingsWaveformVADMinimumSpeechTitle),
+                            value: Binding(
+                                get: { waveformVADDraftSettings.minimumSpeechDuration },
+                                set: { waveformVADDraftSettings.minimumSpeechDuration = $0 }
+                            ),
+                            range: 0.05...0.60,
+                            step: 0.01,
+                            format: { String(format: "%.2f s", $0) },
+                            accessibilityID: "slider.settings.waveform_vad.minimum_speech"
+                        )
+
+                        waveformVADAdvancedSliderRow(
+                            title: uiText(AppUIStrings.settingsWaveformVADSilenceHoldTitle),
+                            value: Binding(
+                                get: { waveformVADDraftSettings.silenceHoldDuration },
+                                set: { waveformVADDraftSettings.silenceHoldDuration = $0 }
+                            ),
+                            range: 0.0...0.40,
+                            step: 0.01,
+                            format: { String(format: "%.2f s", $0) },
+                            accessibilityID: "slider.settings.waveform_vad.silence_hold"
+                        )
+
+                        waveformVADAdvancedSliderRow(
+                            title: uiText(AppUIStrings.settingsWaveformVADLeadingPaddingTitle),
+                            value: Binding(
+                                get: { waveformVADDraftSettings.leadingPadding },
+                                set: { waveformVADDraftSettings.leadingPadding = $0 }
+                            ),
+                            range: 0.0...0.10,
+                            step: 0.005,
+                            format: { String(format: "%.3f s", $0) },
+                            accessibilityID: "slider.settings.waveform_vad.leading_padding"
+                        )
+
+                        waveformVADAdvancedSliderRow(
+                            title: uiText(AppUIStrings.settingsWaveformVADTrailingPaddingTitle),
+                            value: Binding(
+                                get: { waveformVADDraftSettings.trailingPadding },
+                                set: { waveformVADDraftSettings.trailingPadding = $0 }
+                            ),
+                            range: 0.0...0.10,
+                            step: 0.005,
+                            format: { String(format: "%.3f s", $0) },
+                            accessibilityID: "slider.settings.waveform_vad.trailing_padding"
+                        )
+
+                        waveformVADAdvancedSliderRow(
+                            title: uiText(AppUIStrings.settingsWaveformVADMergeGapTitle),
+                            value: Binding(
+                                get: { waveformVADDraftSettings.mergeGapTolerance },
+                                set: { waveformVADDraftSettings.mergeGapTolerance = $0 }
+                            ),
+                            range: 0.0...0.05,
+                            step: 0.001,
+                            format: { String(format: "%.3f s", $0) },
+                            accessibilityID: "slider.settings.waveform_vad.merge_gap"
+                        )
+
+                        waveformVADAdvancedSliderRow(
+                            title: uiText(AppUIStrings.settingsWaveformVADEnergyThresholdTitle),
+                            value: Binding(
+                                get: { Double(waveformVADDraftSettings.energyThreshold) },
+                                set: { waveformVADDraftSettings.energyThreshold = Float($0) }
+                            ),
+                            range: 0.01...0.20,
+                            step: 0.005,
+                            format: { String(format: "%.3f", $0) },
+                            accessibilityID: "slider.settings.waveform_vad.energy_threshold"
+                        )
+
+                        waveformVADAdvancedSliderRow(
+                            title: uiText(AppUIStrings.settingsWaveformVADEnergyMinimumSpeechTitle),
+                            value: Binding(
+                                get: { waveformVADDraftSettings.energyMinimumSpeechDuration },
+                                set: { waveformVADDraftSettings.energyMinimumSpeechDuration = $0 }
+                            ),
+                            range: 0.02...0.40,
+                            step: 0.01,
+                            format: { String(format: "%.2f s", $0) },
+                            accessibilityID: "slider.settings.waveform_vad.energy_minimum_speech"
+                        )
+
+                        waveformVADAdvancedSliderRow(
+                            title: uiText(AppUIStrings.settingsWaveformVADEnergySilenceHoldTitle),
+                            value: Binding(
+                                get: { waveformVADDraftSettings.energySilenceHoldDuration },
+                                set: { waveformVADDraftSettings.energySilenceHoldDuration = $0 }
+                            ),
+                            range: 0.0...0.20,
+                            step: 0.01,
+                            format: { String(format: "%.2f s", $0) },
+                            accessibilityID: "slider.settings.waveform_vad.energy_silence_hold"
+                        )
+
+                        waveformVADAdvancedSliderRow(
+                            title: uiText(AppUIStrings.settingsWaveformVADEnergyLeadingPaddingTitle),
+                            value: Binding(
+                                get: { waveformVADDraftSettings.energyLeadingPadding },
+                                set: { waveformVADDraftSettings.energyLeadingPadding = $0 }
+                            ),
+                            range: 0.0...0.05,
+                            step: 0.005,
+                            format: { String(format: "%.3f s", $0) },
+                            accessibilityID: "slider.settings.waveform_vad.energy_leading_padding"
+                        )
+
+                        waveformVADAdvancedSliderRow(
+                            title: uiText(AppUIStrings.settingsWaveformVADEnergyTrailingPaddingTitle),
+                            value: Binding(
+                                get: { waveformVADDraftSettings.energyTrailingPadding },
+                                set: { waveformVADDraftSettings.energyTrailingPadding = $0 }
+                            ),
+                            range: 0.0...0.05,
+                            step: 0.005,
+                            format: { String(format: "%.3f s", $0) },
+                            accessibilityID: "slider.settings.waveform_vad.energy_trailing_padding"
+                        )
+
+                        waveformVADAdvancedSliderRow(
+                            title: uiText(AppUIStrings.settingsWaveformVADMinimumIntersectionTitle),
+                            value: Binding(
+                                get: { waveformVADDraftSettings.minimumIntersectionDuration },
+                                set: { waveformVADDraftSettings.minimumIntersectionDuration = $0 }
+                            ),
+                            range: 0.0...0.20,
+                            step: 0.01,
+                            format: { String(format: "%.2f s", $0) },
+                            accessibilityID: "slider.settings.waveform_vad.minimum_intersection"
+                        )
+
+                        waveformVADAdvancedSliderRow(
+                            title: uiText(AppUIStrings.settingsWaveformVADNoiseMultiplierTitle),
+                            value: Binding(
+                                get: { Double(waveformVADDraftSettings.dynamicNoiseMultiplier) },
+                                set: { waveformVADDraftSettings.dynamicNoiseMultiplier = Float($0) }
+                            ),
+                            range: 1.0...4.0,
+                            step: 0.1,
+                            format: { String(format: "%.2f", $0) },
+                            accessibilityID: "slider.settings.waveform_vad.noise_multiplier"
+                        )
+
+                        waveformVADAdvancedSliderRow(
+                            title: uiText(AppUIStrings.settingsWaveformVADPeakFactorTitle),
+                            value: Binding(
+                                get: { Double(waveformVADDraftSettings.dynamicPeakFactor) },
+                                set: { waveformVADDraftSettings.dynamicPeakFactor = Float($0) }
+                            ),
+                            range: 0.05...0.50,
+                            step: 0.01,
+                            format: { String(format: "%.2f", $0) },
+                            accessibilityID: "slider.settings.waveform_vad.peak_factor"
+                        )
+                    }
+                }
+                .frame(maxHeight: min(horizontalSizeClass == .compact ? 420 : 500, 500))
+
+                HStack(spacing: 8) {
+                    settingsFooterButton(
+                        title: uiText(AppUIStrings.settingsDefaultTitle),
+                        accessibilityID: "button.settings.waveform_vad.advanced.default",
+                        isProminent: false
+                    ) {
+                        waveformVADDraftSettings = .default
+                    }
+
+                    settingsFooterButton(
+                        title: uiText(AppUIStrings.settingsSaveTitle),
+                        accessibilityID: "button.settings.waveform_vad.advanced.save",
+                        isProminent: true
+                    ) {
+                        waveformVADDraftSettings = waveformVADDraftSettings.normalized
+                        onChange(settings.updatingWaveformVADCustomSettings(waveformVADDraftSettings))
+                        isWaveformVADAdvancedPresented = false
+                    }
+
+                    Spacer(minLength: 0)
+                }
+            }
+            .padding(10)
+            .frame(maxWidth: min(horizontalSizeClass == .compact ? 340 : 520, 520), alignment: .leading)
+            .background(editorInterfaceSettings.palette.popupBackground)
+            .overlay(
+                RoundedRectangle(cornerRadius: 0)
+                    .stroke(editorInterfaceSettings.palette.popupBorder, lineWidth: 1)
+            )
+            .shadow(color: editorInterfaceSettings.palette.badgeShadow, radius: 18, x: 0, y: 8)
+            .padding(.horizontal, 28)
+        }
+        .zIndex(11)
+        .accessibilityIdentifier("popup.settings.waveform_vad.advanced")
+    }
+
+    private func waveformVADSegmentedRow(
+        title: String,
+        selection: Binding<Int>,
+        options: [Int],
+        accessibilityID: String
+    ) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(title)
+                .font(.system(size: 13, weight: .bold))
+                .foregroundStyle(editorInterfaceSettings.palette.primaryText)
+
+            Picker(title, selection: selection) {
+                ForEach(options, id: \.self) { option in
+                    Text("\(option)").tag(option)
+                }
+            }
+            .pickerStyle(.segmented)
+            .accessibilityIdentifier(accessibilityID)
+        }
+    }
+
+    private func waveformVADAdvancedSliderRow(
+        title: String,
+        value: Binding<Double>,
+        range: ClosedRange<Double>,
+        step: Double,
+        format: @escaping (Double) -> String,
+        accessibilityID: String
+    ) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(alignment: .center, spacing: 8) {
+                Text(title)
+                    .font(.system(size: 12, weight: .bold))
+                    .foregroundStyle(editorInterfaceSettings.palette.primaryText)
+
+                Spacer(minLength: 8)
+
+                Text(format(value.wrappedValue))
+                    .font(.system(size: 11, weight: .bold, design: .monospaced))
+                    .foregroundStyle(editorInterfaceSettings.palette.mutedText)
+            }
+
+            Slider(value: value, in: range, step: step)
+                .tint(editorInterfaceSettings.palette.accentPrimaryStroke)
+                .accessibilityIdentifier(accessibilityID)
+        }
+    }
+
     private var adPrivacyOptionsRow: some View {
         VStack(alignment: .leading, spacing: 9) {
             settingHeader(
@@ -680,6 +1012,10 @@ struct EditorSettingsPopupView: View {
         return "\(String(format: "%+.0f", gain)) dB"
     }
 
+    private var waveformVADPresetDisplayValue: String {
+        "\(settings.waveformVADPresetLevel)"
+    }
+
     private var waveformControlsRow: some View {
         let floorBinding = Binding<Double>(
             get: { settings.waveformFloor },
@@ -746,12 +1082,83 @@ struct EditorSettingsPopupView: View {
                 .pickerStyle(.segmented)
                 .accessibilityIdentifier("picker.settings.waveform_resolution")
             }
+
+            waveformVADSettingsSection
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .padding(10)
         .background(editorInterfaceSettings.palette.panelBackgroundAlt)
         .overlay(RoundedRectangle(cornerRadius: 0).stroke(editorInterfaceSettings.palette.border, lineWidth: 1))
         .accessibilityIdentifier("row.settings.waveform_floor_height")
+    }
+
+    private var waveformVADSettingsSection: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            settingHeader(
+                title: uiText(AppUIStrings.settingsWaveformVADTitle),
+                detail: uiText(AppUIStrings.settingsWaveformVADDetail)
+            )
+
+            Text(uiText(AppUIStrings.settingsWaveformVADPresetDetail))
+                .font(.system(size: 11, weight: .medium))
+                .foregroundStyle(editorInterfaceSettings.palette.mutedText)
+
+            HStack(spacing: 10) {
+                waveformVADSelectionButton(
+                    title: uiText(AppUIStrings.settingsWaveformVADPresetTitle),
+                    isSelected: settings.waveformVADSelectionMode == .preset,
+                    accessibilityID: "button.settings.waveform_vad.preset"
+                ) {
+                    onChange(settings.updatingWaveformVADSelectionMode(.preset))
+                }
+
+                Spacer(minLength: 8)
+
+                sizeStepButton(
+                    title: "-",
+                    accessibilityID: "button.settings.waveform_vad.preset.decrease",
+                    isEnabled: settings.waveformVADPresetLevel > WaveformVADSensitivitySettings.minimumPresetLevel
+                ) {
+                    onChange(settings.updatingWaveformVADPresetLevel(settings.waveformVADPresetLevel - 1))
+                }
+
+                Text(waveformVADPresetDisplayValue)
+                    .font(.system(size: 13, weight: .bold, design: .monospaced))
+                    .foregroundStyle(editorInterfaceSettings.palette.primaryText)
+                    .frame(minWidth: 44, minHeight: 34)
+                    .background(editorInterfaceSettings.palette.badgeBackground)
+                    .overlay(RoundedRectangle(cornerRadius: 0).stroke(editorInterfaceSettings.palette.border, lineWidth: 1))
+
+                sizeStepButton(
+                    title: "+",
+                    accessibilityID: "button.settings.waveform_vad.preset.increase",
+                    isEnabled: settings.waveformVADPresetLevel < WaveformVADSensitivitySettings.maximumPresetLevel
+                ) {
+                    onChange(settings.updatingWaveformVADPresetLevel(settings.waveformVADPresetLevel + 1))
+                }
+            }
+
+            HStack(spacing: 10) {
+                waveformVADSelectionButton(
+                    title: uiText(AppUIStrings.settingsWaveformVADCustomTitle),
+                    isSelected: settings.waveformVADSelectionMode == .custom,
+                    accessibilityID: "button.settings.waveform_vad.custom"
+                ) {
+                    onChange(settings.updatingWaveformVADSelectionMode(.custom))
+                }
+
+                Spacer(minLength: 8)
+
+                settingsFooterButton(
+                    title: uiText(AppUIStrings.settingsWaveformVADAdvancedTitle),
+                    accessibilityID: "button.settings.waveform_vad.advanced",
+                    isProminent: false
+                ) {
+                    waveformVADDraftSettings = settings.waveformVADCustomSettings.normalized
+                    isWaveformVADAdvancedPresented = true
+                }
+            }
+        }
     }
 
     private var recordingQualityRow: some View {

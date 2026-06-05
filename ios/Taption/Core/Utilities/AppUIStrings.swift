@@ -73,6 +73,28 @@ enum AppUIStrings {
     static let settingsWaveformResolutionLowTitle = "Low"
     static let settingsWaveformResolutionStandardTitle = "Standard"
     static let settingsWaveformResolutionHighTitle = "High"
+    static let settingsWaveformVADTitle = "VAD Settings"
+    static let settingsWaveformVADDetail = "Choose a simple VAD preset from 0 to 10, or switch to User Settings and save every advanced detection value."
+    static let settingsWaveformVADPresetTitle = "Preset"
+    static let settingsWaveformVADPresetDetail = "0 is conservative and 10 is sensitive."
+    static let settingsWaveformVADCustomTitle = "User Settings"
+    static let settingsWaveformVADAdvancedTitle = "Advanced"
+    static let settingsWaveformVADAdvancedPanelTitle = "Advanced VAD Settings"
+    static let settingsWaveformVADModeTitle = "VAD Mode"
+    static let settingsWaveformVADFrameDurationTitle = "Frame Duration"
+    static let settingsWaveformVADMinimumSpeechTitle = "Minimum Speech"
+    static let settingsWaveformVADSilenceHoldTitle = "Silence Hold"
+    static let settingsWaveformVADLeadingPaddingTitle = "Leading Padding"
+    static let settingsWaveformVADTrailingPaddingTitle = "Trailing Padding"
+    static let settingsWaveformVADMergeGapTitle = "Merge Gap"
+    static let settingsWaveformVADEnergyThresholdTitle = "Energy Threshold"
+    static let settingsWaveformVADEnergyMinimumSpeechTitle = "Energy Minimum Speech"
+    static let settingsWaveformVADEnergySilenceHoldTitle = "Energy Silence Hold"
+    static let settingsWaveformVADEnergyLeadingPaddingTitle = "Energy Leading Padding"
+    static let settingsWaveformVADEnergyTrailingPaddingTitle = "Energy Trailing Padding"
+    static let settingsWaveformVADMinimumIntersectionTitle = "Minimum Intersection"
+    static let settingsWaveformVADNoiseMultiplierTitle = "Noise Multiplier"
+    static let settingsWaveformVADPeakFactorTitle = "Peak Factor"
     static let settingsDiamondHandlePositionTitle = "Timeline Diamond Handle Position"
     static let settingsDiamondHandlePositionDetail = "Place attached-boundary timeline diamond handles above, below, or on both sides of subtitle segments."
     static let settingsDiamondHandlePositionAboveTitle = "Above"
@@ -877,6 +899,28 @@ enum AppUIStrings {
         settingsWaveformResolutionLowTitle,
         settingsWaveformResolutionStandardTitle,
         settingsWaveformResolutionHighTitle,
+        settingsWaveformVADTitle,
+        settingsWaveformVADDetail,
+        settingsWaveformVADPresetTitle,
+        settingsWaveformVADPresetDetail,
+        settingsWaveformVADCustomTitle,
+        settingsWaveformVADAdvancedTitle,
+        settingsWaveformVADAdvancedPanelTitle,
+        settingsWaveformVADModeTitle,
+        settingsWaveformVADFrameDurationTitle,
+        settingsWaveformVADMinimumSpeechTitle,
+        settingsWaveformVADSilenceHoldTitle,
+        settingsWaveformVADLeadingPaddingTitle,
+        settingsWaveformVADTrailingPaddingTitle,
+        settingsWaveformVADMergeGapTitle,
+        settingsWaveformVADEnergyThresholdTitle,
+        settingsWaveformVADEnergyMinimumSpeechTitle,
+        settingsWaveformVADEnergySilenceHoldTitle,
+        settingsWaveformVADEnergyLeadingPaddingTitle,
+        settingsWaveformVADEnergyTrailingPaddingTitle,
+        settingsWaveformVADMinimumIntersectionTitle,
+        settingsWaveformVADNoiseMultiplierTitle,
+        settingsWaveformVADPeakFactorTitle,
         settingsDiamondHandlePositionTitle,
         settingsDiamondHandlePositionDetail,
         settingsDiamondHandlePositionAboveTitle,
@@ -1284,6 +1328,28 @@ enum AppUIStrings {
         settingsWaveformResolutionLowTitle,
         settingsWaveformResolutionStandardTitle,
         settingsWaveformResolutionHighTitle,
+        settingsWaveformVADTitle,
+        settingsWaveformVADDetail,
+        settingsWaveformVADPresetTitle,
+        settingsWaveformVADPresetDetail,
+        settingsWaveformVADCustomTitle,
+        settingsWaveformVADAdvancedTitle,
+        settingsWaveformVADAdvancedPanelTitle,
+        settingsWaveformVADModeTitle,
+        settingsWaveformVADFrameDurationTitle,
+        settingsWaveformVADMinimumSpeechTitle,
+        settingsWaveformVADSilenceHoldTitle,
+        settingsWaveformVADLeadingPaddingTitle,
+        settingsWaveformVADTrailingPaddingTitle,
+        settingsWaveformVADMergeGapTitle,
+        settingsWaveformVADEnergyThresholdTitle,
+        settingsWaveformVADEnergyMinimumSpeechTitle,
+        settingsWaveformVADEnergySilenceHoldTitle,
+        settingsWaveformVADEnergyLeadingPaddingTitle,
+        settingsWaveformVADEnergyTrailingPaddingTitle,
+        settingsWaveformVADMinimumIntersectionTitle,
+        settingsWaveformVADNoiseMultiplierTitle,
+        settingsWaveformVADPeakFactorTitle,
         settingsDiamondHandlePositionTitle,
         settingsDiamondHandlePositionDetail,
         settingsDiamondHandlePositionAboveTitle,

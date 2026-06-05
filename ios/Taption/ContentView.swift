@@ -487,20 +487,20 @@ struct ContentView: View {
             onStopVoiceScriptAuthoring: {
                 model.stopVoiceScriptAuthoring()
             },
-             onSelectPreviousVoiceScriptSegment: {
-                 if AppEnvironment.current.isInternalBuild {
-                     model.selectAdjacentVoiceScriptSegment(direction: -1)
-                 } else {
-                     model.selectAdjacentSubtitleSegment(direction: -1)
-                 }
-             },
-             onSelectNextVoiceScriptSegment: {
-                 if AppEnvironment.current.isInternalBuild {
-                     model.selectAdjacentVoiceScriptSegment(direction: 1)
-                 } else {
-                     model.selectAdjacentSubtitleSegment(direction: 1)
-                 }
-             },
+            onSelectPreviousVoiceScriptSegment: {
+                if model.surfaceMode == .beta {
+                    model.selectAdjacentVoiceScriptSegment(direction: -1)
+                } else {
+                    model.selectAdjacentSubtitleSegment(direction: -1)
+                }
+            },
+            onSelectNextVoiceScriptSegment: {
+                if model.surfaceMode == .beta {
+                    model.selectAdjacentVoiceScriptSegment(direction: 1)
+                } else {
+                    model.selectAdjacentSubtitleSegment(direction: 1)
+                }
+            },
             onRestartVoiceScriptRecording: {
                 model.restartVoiceScriptRecordingFromSpecialArea()
             },

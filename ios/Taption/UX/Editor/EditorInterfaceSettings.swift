@@ -112,6 +112,9 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
         case subtitleSaveFormat
         case showsTimeFrameWidget
         case showsSubtitlePreviewWidget
+        case waveformVADSelectionMode
+        case waveformVADPresetLevel
+        case waveformVADCustomSettings
     }
 
     static let displayedTextSizeBaselineOffset = 2
@@ -139,6 +142,8 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
     static let maximumVoiceInputMicrophoneGainDecibels: Double = 12
     static let voiceInputMicrophoneGainStepDecibels: Double = 1
     static let defaultVoiceInputMicrophoneGainDecibels: Double = 0
+    static let defaultWaveformVADSelectionMode: WaveformVADSelectionMode = .preset
+    static let defaultWaveformVADPresetLevel = WaveformVADSensitivitySettings.defaultPresetLevel
 
     var invertsTrackpadDirection = false
     var whiteModeEnabled: Bool { false }
@@ -159,6 +164,9 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
     var subtitleSaveFormat: SubtitleSaveFormat = .plain
     var showsTimeFrameWidget = true
     var showsSubtitlePreviewWidget = true
+    var waveformVADSelectionMode: WaveformVADSelectionMode = defaultWaveformVADSelectionMode
+    var waveformVADPresetLevel = defaultWaveformVADPresetLevel
+    var waveformVADCustomSettings: WaveformVADSensitivitySettings = .default
 
     private init(
         rawInvertsTrackpadDirection: Bool,
@@ -178,7 +186,10 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
         rawPlaybackWidgetPosition: PlaybackWidgetPosition,
         rawSubtitleSaveFormat: SubtitleSaveFormat,
         rawShowsTimeFrameWidget: Bool,
-        rawShowsSubtitlePreviewWidget: Bool
+        rawShowsSubtitlePreviewWidget: Bool,
+        rawWaveformVADSelectionMode: WaveformVADSelectionMode,
+        rawWaveformVADPresetLevel: Int,
+        rawWaveformVADCustomSettings: WaveformVADSensitivitySettings
     ) {
         invertsTrackpadDirection = rawInvertsTrackpadDirection
         trackpadHorizontalSensitivityStep = Self.clampedTrackpadHorizontalSensitivityStep(rawTrackpadHorizontalSensitivityStep)
@@ -198,6 +209,9 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
         subtitleSaveFormat = rawSubtitleSaveFormat
         showsTimeFrameWidget = rawShowsTimeFrameWidget
         showsSubtitlePreviewWidget = rawShowsSubtitlePreviewWidget
+        waveformVADSelectionMode = rawWaveformVADSelectionMode
+        waveformVADPresetLevel = Self.clampedWaveformVADPresetLevel(rawWaveformVADPresetLevel)
+        waveformVADCustomSettings = rawWaveformVADCustomSettings.normalized
     }
 
     init(
@@ -218,7 +232,10 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
         playbackWidgetPosition: PlaybackWidgetPosition = .bottomOfTouchpad,
         subtitleSaveFormat: SubtitleSaveFormat = .plain,
         showsTimeFrameWidget: Bool = true,
-        showsSubtitlePreviewWidget: Bool = true
+        showsSubtitlePreviewWidget: Bool = true,
+        waveformVADSelectionMode: WaveformVADSelectionMode = defaultWaveformVADSelectionMode,
+        waveformVADPresetLevel: Int = defaultWaveformVADPresetLevel,
+        waveformVADCustomSettings: WaveformVADSensitivitySettings = .default
     ) {
         self = EditorInterfaceSettings(
             rawInvertsTrackpadDirection: invertsTrackpadDirection,
@@ -238,7 +255,10 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
             rawPlaybackWidgetPosition: playbackWidgetPosition,
             rawSubtitleSaveFormat: subtitleSaveFormat,
             rawShowsTimeFrameWidget: showsTimeFrameWidget,
-            rawShowsSubtitlePreviewWidget: showsSubtitlePreviewWidget
+            rawShowsSubtitlePreviewWidget: showsSubtitlePreviewWidget,
+            rawWaveformVADSelectionMode: waveformVADSelectionMode,
+            rawWaveformVADPresetLevel: waveformVADPresetLevel,
+            rawWaveformVADCustomSettings: waveformVADCustomSettings
         )
     }
 
@@ -261,7 +281,10 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
             rawPlaybackWidgetPosition: playbackWidgetPosition,
             rawSubtitleSaveFormat: subtitleSaveFormat,
             rawShowsTimeFrameWidget: showsTimeFrameWidget,
-            rawShowsSubtitlePreviewWidget: showsSubtitlePreviewWidget
+            rawShowsSubtitlePreviewWidget: showsSubtitlePreviewWidget,
+            rawWaveformVADSelectionMode: waveformVADSelectionMode,
+            rawWaveformVADPresetLevel: waveformVADPresetLevel,
+            rawWaveformVADCustomSettings: waveformVADCustomSettings
         )
     }
 
@@ -299,6 +322,15 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
 
     var trackpadHorizontalSensitivityMultiplier: CGFloat {
         CGFloat(Self.trackpadHorizontalSensitivityMultiplier(for: trackpadHorizontalSensitivityStep))
+    }
+
+    var effectiveWaveformVADSettings: WaveformVADSensitivitySettings {
+        switch waveformVADSelectionMode {
+        case .preset:
+            return WaveformVADSensitivitySettings.preset(level: waveformVADPresetLevel)
+        case .custom:
+            return waveformVADCustomSettings.normalized
+        }
     }
 
     static func trackpadHorizontalSensitivityMultiplier(for step: Double) -> Double {
@@ -426,6 +458,26 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
         return copy.normalized
     }
 
+    func updatingWaveformVADSelectionMode(_ mode: WaveformVADSelectionMode) -> EditorInterfaceSettings {
+        var copy = self
+        copy.waveformVADSelectionMode = mode
+        return copy.normalized
+    }
+
+    func updatingWaveformVADPresetLevel(_ level: Int) -> EditorInterfaceSettings {
+        var copy = self
+        copy.waveformVADSelectionMode = .preset
+        copy.waveformVADPresetLevel = level
+        return copy.normalized
+    }
+
+    func updatingWaveformVADCustomSettings(_ customSettings: WaveformVADSensitivitySettings) -> EditorInterfaceSettings {
+        var copy = self
+        copy.waveformVADSelectionMode = .custom
+        copy.waveformVADCustomSettings = customSettings.normalized
+        return copy.normalized
+    }
+
     static func deviceLanguageDefault(
         deviceLocaleIdentifier: String = Locale.preferredLanguages.first ?? Locale.current.identifier
     ) -> EditorInterfaceSettings {
@@ -480,6 +532,9 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
         let subtitleSaveFormat = try container.decodeIfPresent(SubtitleSaveFormat.self, forKey: .subtitleSaveFormat) ?? .plain
         let showsTimeFrameWidget = try container.decodeIfPresent(Bool.self, forKey: .showsTimeFrameWidget) ?? true
         let showsSubtitlePreviewWidget = try container.decodeIfPresent(Bool.self, forKey: .showsSubtitlePreviewWidget) ?? true
+        let waveformVADSelectionMode = try container.decodeIfPresent(WaveformVADSelectionMode.self, forKey: .waveformVADSelectionMode) ?? Self.defaultWaveformVADSelectionMode
+        let waveformVADPresetLevel = try container.decodeIfPresent(Int.self, forKey: .waveformVADPresetLevel) ?? Self.defaultWaveformVADPresetLevel
+        let waveformVADCustomSettings = try container.decodeIfPresent(WaveformVADSensitivitySettings.self, forKey: .waveformVADCustomSettings) ?? .default
 
         self = EditorInterfaceSettings(
             rawInvertsTrackpadDirection: invertsTrackpadDirection,
@@ -499,7 +554,10 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
             rawPlaybackWidgetPosition: playbackWidgetPosition,
             rawSubtitleSaveFormat: subtitleSaveFormat,
             rawShowsTimeFrameWidget: showsTimeFrameWidget,
-            rawShowsSubtitlePreviewWidget: showsSubtitlePreviewWidget
+            rawShowsSubtitlePreviewWidget: showsSubtitlePreviewWidget,
+            rawWaveformVADSelectionMode: waveformVADSelectionMode,
+            rawWaveformVADPresetLevel: waveformVADPresetLevel,
+            rawWaveformVADCustomSettings: waveformVADCustomSettings
         )
     }
 
@@ -524,6 +582,9 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
         try container.encode(normalized.subtitleSaveFormat, forKey: .subtitleSaveFormat)
         try container.encode(normalized.showsTimeFrameWidget, forKey: .showsTimeFrameWidget)
         try container.encode(normalized.showsSubtitlePreviewWidget, forKey: .showsSubtitlePreviewWidget)
+        try container.encode(normalized.waveformVADSelectionMode, forKey: .waveformVADSelectionMode)
+        try container.encode(normalized.waveformVADPresetLevel, forKey: .waveformVADPresetLevel)
+        try container.encode(normalized.waveformVADCustomSettings.normalized, forKey: .waveformVADCustomSettings)
     }
 
     private static func normalizedVoiceInputLocaleIdentifier(_ localeIdentifier: String?) -> String? {
@@ -561,6 +622,13 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
         )
         return (clamped / trackpadHorizontalSensitivityStepInterval).rounded()
             * trackpadHorizontalSensitivityStepInterval
+    }
+
+    private static func clampedWaveformVADPresetLevel(_ value: Int) -> Int {
+        min(
+            max(value, WaveformVADSensitivitySettings.minimumPresetLevel),
+            WaveformVADSensitivitySettings.maximumPresetLevel
+        )
     }
 
     private static func clampedWaveformHeightScale(_ value: Double) -> Double {

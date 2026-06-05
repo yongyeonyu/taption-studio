@@ -35,7 +35,7 @@ struct SubtitleEditorTapGesturePolicyTests {
         #expect(intent == .select)
     }
 
-    @Test func doubleTapOnRowChromeDoesNotOpenTextEditing() {
+    @Test func doubleTapOnRowChromeBeginsTextEditing() {
         let intent = SubtitleEditorTapGesturePolicy.intent(
             target: .rowChrome,
             tapCount: 2,
@@ -43,7 +43,7 @@ struct SubtitleEditorTapGesturePolicyTests {
             isTextEditing: false
         )
 
-        #expect(intent == .none)
+        #expect(intent == .beginTextEditing)
     }
 
     @Test func gapOrAlreadyEditingRowsIgnoreDisplayTapPolicy() {

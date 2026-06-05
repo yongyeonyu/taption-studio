@@ -202,6 +202,22 @@ struct PairedFileResolverTests {
         #expect(resolved == [selectedSRTURL, listedVideoURL])
     }
 
+    @Test func selectingCanonicalVideoAndDecoratedSRTKeepsExplicitSubtitleURLObject() {
+        let selectedVideoURL = URL(string: "file:///var/mobile/Containers/Shared/AppGroup/DJI_20260217224203_0075_D.MP4")!
+        let selectedSRTURL = URL(string: "file:///var/mobile/Containers/Shared/AppGroup/DJI_20260217224203_0075_D_%EC%98%81%EC%96%B4_%ED%99%94%EC%9E%90.srt")!
+        let listedSRTURL = URL(string: "file:///private/var/mobile/Containers/Shared/AppGroup/DJI_20260217224203_0075_D_%EC%98%81%EC%96%B4_%ED%99%94%EC%9E%90.srt")!
+
+        let resolution = PairedFileResolver.expandedImportResolution(
+            for: [selectedVideoURL, selectedSRTURL],
+            fileManager: FixedDirectoryContentsFileManager(contents: [listedSRTURL])
+        )
+
+        #expect(resolution.urls == [selectedVideoURL, selectedSRTURL])
+        #expect(
+            resolution.accessBridgeURLByFileKey[PairedFileResolver.normalizedFileKey(for: selectedSRTURL)] == selectedSRTURL
+        )
+    }
+
     @Test func decoratedSRTAndCanonicalVideoShareCompanionGroupKey() {
         let srtURL = URL(fileURLWithPath: "/tmp/DJI_20260217224203_0075_D_영어_화자.srt")
         let videoURL = URL(fileURLWithPath: "/tmp/DJI_20260217224203_0075_D.MP4")

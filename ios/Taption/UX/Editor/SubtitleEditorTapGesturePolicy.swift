@@ -21,12 +21,7 @@ enum SubtitleEditorTapGesturePolicy {
     ) -> SubtitleEditorTapIntent {
         guard !isGap, !isTextEditing else { return .none }
 
-        // rowChrome 더블탭은 행 선택 토글을 건드리지 않고 편집모드 진입만 막는다.
-        if target == .rowChrome && tapCount >= 2 {
-            return .none
-        }
-
-        if target == .subtitleText && tapCount >= 2 {
+        if tapCount >= 2 && (target == .rowChrome || target == .subtitleText) {
             return .beginTextEditing
         }
 

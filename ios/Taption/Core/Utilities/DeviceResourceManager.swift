@@ -184,22 +184,22 @@ enum DeviceResourceManager {
     private static func preferredForwardBufferDuration(for tier: DevicePerformanceTier) -> TimeInterval {
         switch tier {
         case .high:
-            return 0.25
+            return 0.10
         case .medium:
-            return 0.35
+            return 0.20
         case .low:
-            return 0.45
+            return 0.35
         }
     }
 
     private static func deferredMetadataDelay(for tier: DevicePerformanceTier) -> UInt64 {
         switch tier {
         case .high:
-            return 80_000_000
+            return 0
         case .medium:
-            return 120_000_000
+            return 60_000_000
         case .low:
-            return 180_000_000
+            return 120_000_000
         }
     }
 
@@ -208,9 +208,9 @@ enum DeviceResourceManager {
         case .high:
             return 0
         case .medium:
-            return 120_000_000
+            return 40_000_000
         case .low:
-            return 240_000_000
+            return 180_000_000
         }
     }
 

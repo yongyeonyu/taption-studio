@@ -90,6 +90,65 @@ final class WaveformAsyncLoaderTests: XCTestCase {
         XCTAssertEqual(second.cache.descriptor.sourceID, tempURL.lastPathComponent)
     }
 
+    func testDetachedLoaderSharesInflightWaveformExtractionForSameFile() async throws {
+        let tempURL = FileManager.default.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString)
+            .appendingPathExtension("mp4")
+        try Data("waveform-inflight-cache".utf8).write(to: tempURL)
+        defer {
+            try? FileManager.default.removeItem(at: tempURL)
+        }
+
+        let counter = InvocationCounter()
+        let pause = AsyncPause()
+        let firstRequest = WaveformAsyncLoadRequest(
+            requestID: UUID(),
+            url: tempURL,
+            sourceID: tempURL.lastPathComponent,
+            durationHint: 4,
+            fps: 30
+        )
+        let secondRequest = WaveformAsyncLoadRequest(
+            requestID: UUID(),
+            url: tempURL,
+            sourceID: tempURL.lastPathComponent,
+            durationHint: 4,
+            fps: 30
+        )
+
+        let firstTask = WaveformAsyncLoader.load(request: firstRequest) { _ in
+            await counter.increment()
+            await pause.wait()
+            return WaveformPeakResult(waveform: [0.2, 0.8, 0.4], duration: 4)
+        }
+        while true {
+            let startedCount = await counter.currentValue()
+            let waiterCount = await pause.waiterCount()
+            if startedCount >= 1, waiterCount >= 1 {
+                break
+            }
+            await Task.yield()
+        }
+
+        let secondTask = WaveformAsyncLoader.load(request: secondRequest) { _ in
+            await counter.increment()
+            await pause.wait()
+            return WaveformPeakResult(waveform: [0.9, 0.1, 0.7], duration: 4)
+        }
+
+        await Task.yield()
+        await pause.resume()
+
+        let first = await firstTask.value
+        let second = await secondTask.value
+
+        let invocationCount = await counter.currentValue()
+        XCTAssertEqual(invocationCount, 1)
+        XCTAssertEqual(first.waveform.waveform, second.waveform.waveform)
+        XCTAssertEqual(first.cache.descriptor.sourceID, tempURL.lastPathComponent)
+        XCTAssertEqual(second.cache.descriptor.sourceID, tempURL.lastPathComponent)
+    }
+
     func testCacheDescriptorCanUpdateMetadataWithoutRebuildingLevels() {
         let cache = WaveformLowResolutionCache.build(
             peaks: [0, 0.5, 1, 0.25],
@@ -138,5 +197,29 @@ private actor InvocationCounter {
 
     func currentValue() -> Int {
         value
+    }
+}
+
+private actor AsyncPause {
+    private var continuations: [CheckedContinuation<Void, Never>] = []
+    private var isReleased = false
+
+    func wait() async {
+        guard !isReleased else { return }
+        await withCheckedContinuation { continuation in
+            continuations.append(continuation)
+        }
+    }
+
+    func resume() {
+        guard !isReleased else { return }
+        isReleased = true
+        let pending = continuations
+        continuations.removeAll()
+        pending.forEach { $0.resume() }
+    }
+
+    func waiterCount() -> Int {
+        continuations.count
     }
 }

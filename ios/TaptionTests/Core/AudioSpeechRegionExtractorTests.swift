@@ -65,4 +65,94 @@ final class AudioSpeechRegionExtractorTests: XCTestCase {
         XCTAssertEqual(result.detectorLabel, VoiceInputWebRTCVADBackend.defaultDetectorLabel)
         XCTAssertEqual(result.detectorSource, VoiceInputWebRTCVADBackend.detectorSource)
     }
+
+    func testNormalizeSpeechRangesKeepsSmallGapSeparateWithoutTolerance() {
+        let segments = [
+            VoiceInputVADSegment(startTime: 0.20, endTime: 0.80, detectorSource: "vad"),
+            VoiceInputVADSegment(startTime: 0.82, endTime: 1.10, detectorSource: "vad")
+        ]
+
+        let ranges = AudioSpeechRegionExtractor.normalizeSpeechRanges(from: segments)
+
+        XCTAssertEqual(
+            ranges,
+            [
+                WaveformSpeechRange(start: 0.20, end: 0.80),
+                WaveformSpeechRange(start: 0.82, end: 1.10)
+            ]
+        )
+    }
+
+    func testNormalizeSpeechRangesMergesSmallGapWithTolerance() {
+        let segments = [
+            VoiceInputVADSegment(startTime: 0.20, endTime: 0.80, detectorSource: "vad"),
+            VoiceInputVADSegment(startTime: 0.805, endTime: 1.10, detectorSource: "vad")
+        ]
+
+        let ranges = AudioSpeechRegionExtractor.normalizeSpeechRanges(
+            from: segments,
+            mergeGapTolerance: 0.01
+        )
+
+        XCTAssertEqual(
+            ranges,
+            [
+                WaveformSpeechRange(start: 0.20, end: 1.10)
+            ]
+        )
+    }
+
+    func testEnergySpeechRangesReturnsNoSpeechForSilenceSamples() {
+        let silence = Array(repeating: Int16(0), count: 16_000)
+
+        let ranges = AudioSpeechRegionExtractor.detectEnergySpeechRanges(
+            fromMonoPCMInt16: silence,
+            sampleRate: 16_000
+        )
+
+        XCTAssertTrue(ranges.isEmpty)
+    }
+
+    func testIntersectSpeechRangesKeepsOnlyOverlappingSections() {
+        let vadRanges = [
+            WaveformSpeechRange(start: 0.10, end: 0.90),
+            WaveformSpeechRange(start: 1.20, end: 1.70)
+        ]
+        let energyRanges = [
+            WaveformSpeechRange(start: 0.30, end: 0.60),
+            WaveformSpeechRange(start: 1.55, end: 1.90)
+        ]
+
+        let intersections = AudioSpeechRegionExtractor.intersectSpeechRanges(
+            vadRanges,
+            with: energyRanges,
+            minimumIntersectionDuration: 0.05
+        )
+
+        XCTAssertEqual(
+            intersections,
+            [
+                WaveformSpeechRange(start: 0.30, end: 0.60),
+                WaveformSpeechRange(start: 1.55, end: 1.70)
+            ]
+        )
+    }
+
+    func testRefineSpeechRangesFallsBackToEnergyRangesInsteadOfLooseVADRanges() {
+        let vadRanges = [
+            WaveformSpeechRange(start: 0.00, end: 1.90)
+        ]
+        let energyRanges = [
+            WaveformSpeechRange(start: 0.12, end: 0.36),
+            WaveformSpeechRange(start: 0.88, end: 1.08)
+        ]
+
+        let refined = AudioSpeechRegionExtractor.refineSpeechRanges(
+            vadRanges: vadRanges,
+            energyRanges: energyRanges,
+            durationLimit: 2.0
+        )
+
+        XCTAssertEqual(refined, energyRanges)
+    }
 }

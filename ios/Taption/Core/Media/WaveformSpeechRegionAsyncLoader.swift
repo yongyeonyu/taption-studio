@@ -78,17 +78,20 @@ struct WaveformSpeechRegionLoadRequest: Equatable, Sendable {
     let url: URL
     let sourceID: String
     let durationHint: TimeInterval?
+    let sensitivitySettings: WaveformVADSensitivitySettings
 
     init(
         requestID: UUID,
         url: URL,
         sourceID: String,
-        durationHint: TimeInterval? = nil
+        durationHint: TimeInterval? = nil,
+        sensitivitySettings: WaveformVADSensitivitySettings = .default
     ) {
         self.requestID = requestID
         self.url = url
         self.sourceID = sourceID
         self.durationHint = durationHint
+        self.sensitivitySettings = sensitivitySettings.normalized
     }
 }
 
@@ -98,19 +101,22 @@ struct WaveformSpeechRegionAssetLoadRequest: @unchecked Sendable {
     let sourceID: String
     let cacheKey: String?
     let durationHint: TimeInterval?
+    let sensitivitySettings: WaveformVADSensitivitySettings
 
     init(
         requestID: UUID,
         asset: AVAsset,
         sourceID: String,
         cacheKey: String? = nil,
-        durationHint: TimeInterval? = nil
+        durationHint: TimeInterval? = nil,
+        sensitivitySettings: WaveformVADSensitivitySettings = .default
     ) {
         self.requestID = requestID
         self.asset = asset
         self.sourceID = sourceID
         self.cacheKey = cacheKey
         self.durationHint = durationHint
+        self.sensitivitySettings = sensitivitySettings.normalized
     }
 }
 
@@ -125,14 +131,15 @@ enum WaveformSpeechRegionAsyncLoader {
     nonisolated private static let cacheSchema = "taption.waveform.speech_region_cache.v1"
     nonisolated private static let detectorLabel = "WebRTC VAD (BSD)"
     nonisolated private static let detectorSource = "webrtc_vad_bsd"
-    nonisolated private static let detectorMode = 2
-    nonisolated private static let detectorFrameDurationMilliseconds = 20
 
     nonisolated static func load(
         request: WaveformSpeechRegionLoadRequest
     ) -> Task<WaveformSpeechRegionLoadResult, Never> {
         load(request: request, extractor: { url in
-            await AudioSpeechRegionExtractor.load(from: url)
+            await AudioSpeechRegionExtractor.load(
+                from: url,
+                sensitivitySettings: request.sensitivitySettings
+            )
         })
     }
 
@@ -159,7 +166,10 @@ enum WaveformSpeechRegionAsyncLoader {
             }
 
             guard let cacheKey = resolvedCacheKey(for: request) else {
-                let extraction = await AudioSpeechRegionExtractor.load(from: request.asset)
+                let extraction = await AudioSpeechRegionExtractor.load(
+                    from: request.asset,
+                    sensitivitySettings: request.sensitivitySettings
+                )
                 if Task.isCancelled {
                     return cancelledResult(
                         requestID: request.requestID,
@@ -176,7 +186,10 @@ enum WaveformSpeechRegionAsyncLoader {
             }
 
             let sharedTask = await WaveformAsyncSpeechRegionMemoizer.shared.extractionTask(for: cacheKey) {
-                await AudioSpeechRegionExtractor.load(from: request.asset)
+                await AudioSpeechRegionExtractor.load(
+                    from: request.asset,
+                    sensitivitySettings: request.sensitivitySettings
+                )
             }
             let extraction = await sharedTask.task.value
             if sharedTask.isNew {
@@ -222,7 +235,11 @@ enum WaveformSpeechRegionAsyncLoader {
                 )
             }
 
-            guard let cacheKey = cacheKey(for: request.url, durationHint: request.durationHint) else {
+            guard let cacheKey = cacheKey(
+                for: request.url,
+                durationHint: request.durationHint,
+                sensitivitySettings: request.sensitivitySettings
+            ) else {
                 let extraction = await extractor(request.url)
                 if Task.isCancelled {
                     return cancelledResult(
@@ -284,7 +301,11 @@ enum WaveformSpeechRegionAsyncLoader {
     private nonisolated static func cachedSpeechRegions(
         for request: WaveformSpeechRegionLoadRequest
     ) async -> AudioSpeechRegionExtractionResult? {
-        guard let cacheKey = cacheKey(for: request.url, durationHint: request.durationHint) else {
+        guard let cacheKey = cacheKey(
+            for: request.url,
+            durationHint: request.durationHint,
+            sensitivitySettings: request.sensitivitySettings
+        ) else {
             return nil
         }
         return await WaveformAsyncSpeechRegionMemoizer.shared.result(for: cacheKey)
@@ -303,7 +324,11 @@ enum WaveformSpeechRegionAsyncLoader {
         _ extraction: AudioSpeechRegionExtractionResult,
         for request: WaveformSpeechRegionLoadRequest
     ) async {
-        guard let cacheKey = cacheKey(for: request.url, durationHint: request.durationHint) else {
+        guard let cacheKey = cacheKey(
+            for: request.url,
+            durationHint: request.durationHint,
+            sensitivitySettings: request.sensitivitySettings
+        ) else {
             return
         }
         await WaveformAsyncSpeechRegionMemoizer.shared.store(extraction, for: cacheKey)
@@ -325,12 +350,17 @@ enum WaveformSpeechRegionAsyncLoader {
         guard let base = request.cacheKey, !base.isEmpty else {
             return nil
         }
-        return memoizedCacheKey(base: base, durationHint: request.durationHint)
+        return memoizedCacheKey(
+            base: base,
+            durationHint: request.durationHint,
+            sensitivitySettings: request.sensitivitySettings
+        )
     }
 
     private nonisolated static func cacheKey(
         for url: URL,
-        durationHint: TimeInterval?
+        durationHint: TimeInterval?,
+        sensitivitySettings: WaveformVADSensitivitySettings
     ) -> String? {
         let fileURL = url.standardizedFileURL
         guard fileURL.isFileURL else {
@@ -345,12 +375,17 @@ enum WaveformSpeechRegionAsyncLoader {
             String(fileSize),
             String(modifiedAt)
         ].joined(separator: "|")
-        return memoizedCacheKey(base: base, durationHint: durationHint)
+        return memoizedCacheKey(
+            base: base,
+            durationHint: durationHint,
+            sensitivitySettings: sensitivitySettings
+        )
     }
 
     private nonisolated static func memoizedCacheKey(
         base: String,
-        durationHint: TimeInterval?
+        durationHint: TimeInterval?,
+        sensitivitySettings: WaveformVADSensitivitySettings
     ) -> String {
         let duration = Int(((durationHint ?? 0) * 1000).rounded())
         return [
@@ -358,8 +393,7 @@ enum WaveformSpeechRegionAsyncLoader {
             base,
             detectorSource,
             detectorLabel,
-            String(detectorMode),
-            String(detectorFrameDurationMilliseconds),
+            sensitivitySettings.cacheKeyComponent,
             String(duration)
         ].joined(separator: "|")
     }

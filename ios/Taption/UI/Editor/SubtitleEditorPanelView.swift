@@ -381,6 +381,18 @@ private struct SubtitleEditorRowView: View {
                     selectRowIfDisplayMode()
                 }
         )
+        .simultaneousGesture(
+            TapGesture(count: 2).onEnded {
+                applyTapIntent(
+                    SubtitleEditorTapGesturePolicy.intent(
+                        target: .rowChrome,
+                        tapCount: 2,
+                        isGap: segment.isGap,
+                        isTextEditing: isEditingText
+                    )
+                )
+            }
+        )
         .background {
             if selectionChromeRole == .selected {
                 RoundedRectangle(cornerRadius: 0)

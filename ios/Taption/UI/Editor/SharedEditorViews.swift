@@ -650,45 +650,8 @@ struct HomeBannerAdPlaceholderView: View {
     let presentation: HomeBannerAdPresentation
 
     var body: some View {
-        HStack(spacing: 10) {
-            Image(systemName: "rectangle.inset.filled")
-                .font(.system(size: 17, weight: .semibold))
-                .foregroundStyle(Color.cyan.opacity(0.95))
-                .frame(width: 24, height: 24)
-
-            Text(AppUIStrings.homeBannerAdTitle)
-                .font(.system(size: 14, weight: .bold, design: .monospaced))
-                .foregroundStyle(Color.white.opacity(0.92))
-                .lineLimit(1)
-
-            Rectangle()
-                .fill(Color.white.opacity(0.16))
-                .frame(width: 1, height: 24)
-
-            Text(AppUIStrings.homeBannerAdDetail)
-                .font(.system(size: 13, weight: .medium))
-                .foregroundStyle(Color.white.opacity(0.66))
-                .lineLimit(1)
-                .minimumScaleFactor(0.8)
-
-            Spacer(minLength: 8)
-
-            Text(AppUIStrings.homeBannerAdUnitTitle)
-                .font(.system(size: 11, weight: .semibold, design: .monospaced))
-                .foregroundStyle(Color.cyan.opacity(0.78))
-                .lineLimit(1)
-
-            Text(presentation.adUnitID)
-                .font(.system(size: 11, weight: .medium, design: .monospaced))
-                .foregroundStyle(Color.white.opacity(0.5))
-                .lineLimit(1)
-                .minimumScaleFactor(0.72)
-        }
-        .padding(.horizontal, 18)
+        Color.clear
         .frame(maxWidth: .infinity, minHeight: 52, maxHeight: .infinity)
-        .background(Color(red: 0.025, green: 0.034, blue: 0.038).opacity(0.98))
-        .overlay(RoundedRectangle(cornerRadius: 0).stroke(Color.cyan.opacity(0.64), lineWidth: 1))
-        .shadow(color: Color.black.opacity(0.28), radius: 8, x: 0, y: 3)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(AppUIStrings.homeBannerAdTitle)
         .accessibilityValue(presentation.accessibilityValue)

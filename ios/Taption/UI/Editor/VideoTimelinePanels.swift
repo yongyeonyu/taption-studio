@@ -5609,11 +5609,11 @@ private struct TrackpadSpecialTouchAreaView: View {
                     action: .playback
                 ),
                 TrackpadScriptKeyDescriptor(
-                    id: "restart",
-                    systemName: "arrow.counterclockwise",
-                    accessibilityID: "button.trackpad.special.restart",
-                    accessibilityLabel: AppUIStrings.timelineTrackpadSpecialScriptRestartTitle,
-                    action: .restart
+                    id: "repeat",
+                    systemName: isSelectedSubtitleLoopPlaybackActive ? "repeat.circle.fill" : "repeat",
+                    accessibilityID: "button.trackpad.special.repeat",
+                    accessibilityLabel: AppUIStrings.timelineTrackpadSpecialRepeatTitle,
+                    action: .repeatPlayback
                 )
             ]
         ]
@@ -5888,6 +5888,13 @@ private struct DetailedWaveformView: View {
                 width: max(1, drawingRect.width * layout.widthFraction),
                 height: drawingRect.height
             )
+            drawSpeechOverlayBands(
+                speechRanges,
+                visibleStart: layout.sampleStart,
+                visibleEnd: layout.sampleEnd,
+                in: waveformRect,
+                context: context
+            )
             let columns = cache.columns(
                 width: max(1, Int((waveformRect.width * CGFloat(editorInterfaceSettings.waveformColumnWidthMultiplier)).rounded(.up))),
                 visibleStart: layout.sampleStart,
@@ -5908,6 +5915,43 @@ private struct DetailedWaveformView: View {
         path.move(to: CGPoint(x: rect.minX, y: rect.midY))
         path.addLine(to: CGPoint(x: rect.maxX, y: rect.midY))
         context.stroke(path, with: .color(editorInterfaceSettings.palette.divider.opacity(0.64)), lineWidth: 1)
+    }
+
+    private func drawSpeechOverlayBands(
+        _ speechRanges: [WaveformSpeechRange],
+        visibleStart: TimeInterval,
+        visibleEnd: TimeInterval,
+        in rect: CGRect,
+        context: GraphicsContext
+    ) {
+        guard rect.width > 0, rect.height > 0 else {
+            return
+        }
+
+        let slices = WaveformSpeechOverlayLayout.slices(
+            speechRanges: speechRanges,
+            visibleStart: visibleStart,
+            visibleEnd: visibleEnd
+        )
+        guard !slices.isEmpty else {
+            return
+        }
+
+        let overlayColor = Color.red.opacity(0.32)
+        let overlayStrokeColor = Color.red.opacity(0.72)
+        for slice in slices {
+            let x = rect.minX + rect.width * CGFloat(slice.leadingFraction)
+            let width = max(1, ceil(rect.width * CGFloat(slice.widthFraction)))
+            let overlayRect = CGRect(
+                x: floor(x),
+                y: rect.minY,
+                width: width,
+                height: rect.height
+            )
+            let visibleOverlayRect = overlayRect.insetBy(dx: 0, dy: 1)
+            context.fill(Path(visibleOverlayRect), with: .color(overlayColor))
+            context.stroke(Path(visibleOverlayRect), with: .color(overlayStrokeColor), lineWidth: 0.8)
+        }
     }
 
     private func drawWaveformColumns(
@@ -5938,8 +5982,6 @@ private struct DetailedWaveformView: View {
                 color = editorInterfaceSettings.whiteModeEnabled
                     ? editorInterfaceSettings.palette.accentWarning.opacity(0.86)
                     : Color.white.opacity(0.88)
-            } else if column.isSpeech {
-                color = editorInterfaceSettings.palette.accentPrimaryStroke
             } else {
                 color = editorInterfaceSettings.palette.accentPrimary.opacity(
                     editorInterfaceSettings.whiteModeEnabled
@@ -5948,6 +5990,39 @@ private struct DetailedWaveformView: View {
                 )
             }
             context.fill(Path(columnRect), with: .color(color))
+        }
+    }
+}
+
+struct WaveformSpeechOverlaySlice: Equatable {
+    let leadingFraction: Double
+    let widthFraction: Double
+}
+
+enum WaveformSpeechOverlayLayout {
+    static func slices(
+        speechRanges: [WaveformSpeechRange],
+        visibleStart: TimeInterval,
+        visibleEnd: TimeInterval
+    ) -> [WaveformSpeechOverlaySlice] {
+        let clampedStart = min(visibleStart, visibleEnd)
+        let clampedEnd = max(visibleStart, visibleEnd)
+        let visibleDuration = clampedEnd - clampedStart
+        guard visibleDuration > 0 else {
+            return []
+        }
+
+        return speechRanges.compactMap { range in
+            let start = max(clampedStart, range.start)
+            let end = min(clampedEnd, range.end)
+            guard end > start else {
+                return nil
+            }
+
+            return WaveformSpeechOverlaySlice(
+                leadingFraction: (start - clampedStart) / visibleDuration,
+                widthFraction: (end - start) / visibleDuration
+            )
         }
     }
 }
