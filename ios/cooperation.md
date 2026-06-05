@@ -54,6 +54,7 @@ Taption without making the owner micromanage every split.
 - Produces review packets, UI drafts, QA checklists, file-search summaries, and
   handoff drafts.
 - Stops when the slice is complete and returns `DEX_REVIEW_READY`.
+- Immediately logs and records any task details received or delegated from Dex (Codex) in the active user conversation, ensuring the user is fully aware of the collaboration and delegated tasks.
 - Does not broaden into implementation, release, or unrelated cleanup unless
   Dex or the owner explicitly asks.
 

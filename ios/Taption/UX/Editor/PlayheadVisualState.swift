@@ -252,6 +252,8 @@ struct TimelineSubtitleTrackGeometry: Equatable, Sendable {
 }
 
 enum SubtitleBoundaryHandleSnapAnchorPolicy {
+    static let playheadTailVisualOverlap: CGFloat = 1
+
     static func diamondCenterX(
         boundaryX: CGFloat,
         edge: SubtitleBoundaryEdge,
@@ -261,11 +263,12 @@ enum SubtitleBoundaryHandleSnapAnchorPolicy {
             return boundaryX
         }
         let halfDiamondSize = CGFloat(PlayheadVisualState.subtitleTrackDiamondSize / 2)
+        let overlap = playheadTailVisualOverlap
         switch edge {
         case .start:
-            return boundaryX + halfDiamondSize
+            return boundaryX + halfDiamondSize - overlap
         case .end:
-            return boundaryX - halfDiamondSize
+            return boundaryX - halfDiamondSize + overlap
         }
     }
 
@@ -279,11 +282,12 @@ enum SubtitleBoundaryHandleSnapAnchorPolicy {
     ) -> CGFloat {
         let effectiveInset = isSnappedToPlayhead ? 0 : inset
         let halfArrowWidth = arrowWidth / 2
+        let overlap = isSnappedToPlayhead ? playheadTailVisualOverlap : 0
         switch edge {
         case .start:
-            return boundaryX + effectiveInset + halfArrowWidth - stackShift
+            return boundaryX + effectiveInset + halfArrowWidth - stackShift - overlap
         case .end:
-            return boundaryX - effectiveInset - halfArrowWidth + stackShift
+            return boundaryX - effectiveInset - halfArrowWidth + stackShift + overlap
         }
     }
 }

@@ -96,14 +96,14 @@ struct PlayheadVisualStateTests {
                 boundaryX: 120,
                 edge: .start,
                 isSnappedToPlayhead: true
-            ) == 129
+            ) == 128
         )
         #expect(
             SubtitleBoundaryHandleSnapAnchorPolicy.diamondCenterX(
                 boundaryX: 120,
                 edge: .end,
                 isSnappedToPlayhead: true
-            ) == 111
+            ) == 112
         )
         #expect(
             SubtitleBoundaryHandleSnapAnchorPolicy.diamondCenterX(
@@ -123,7 +123,7 @@ struct PlayheadVisualStateTests {
                 arrowWidth: 18,
                 stackShift: 0,
                 isSnappedToPlayhead: true
-            ) == 229
+            ) == 228
         )
         #expect(
             SubtitleBoundaryHandleSnapAnchorPolicy.arrowCenterX(
@@ -133,7 +133,7 @@ struct PlayheadVisualStateTests {
                 arrowWidth: 18,
                 stackShift: 0,
                 isSnappedToPlayhead: true
-            ) == 211
+            ) == 212
         )
         #expect(
             SubtitleBoundaryHandleSnapAnchorPolicy.arrowCenterX(
@@ -144,6 +144,29 @@ struct PlayheadVisualStateTests {
                 stackShift: 0,
                 isSnappedToPlayhead: false
             ) == 235
+        )
+    }
+
+    @Test func playheadSnappedArrowStillKeepsOnePointOverlapWhenStacked() {
+        #expect(
+            SubtitleBoundaryHandleSnapAnchorPolicy.arrowCenterX(
+                boundaryX: 220,
+                edge: .start,
+                inset: 6,
+                arrowWidth: 28,
+                stackShift: 8,
+                isSnappedToPlayhead: true
+            ) == 225
+        )
+        #expect(
+            SubtitleBoundaryHandleSnapAnchorPolicy.arrowCenterX(
+                boundaryX: 220,
+                edge: .end,
+                inset: 6,
+                arrowWidth: 28,
+                stackShift: 8,
+                isSnappedToPlayhead: true
+            ) == 215
         )
     }
 
