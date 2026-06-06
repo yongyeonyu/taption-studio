@@ -494,6 +494,9 @@ struct ContentView: View {
             onResetInternalBuildConfiguration: {
                 model.resetInternalBuildConfiguration()
             },
+            onToggleAdminMode: {
+                model.toggleAdminMode()
+            },
             temporaryWorkspaceUsage: model.temporaryWorkspaceUsage,
             onRefreshTemporaryWorkspaceUsage: {
                 model.refreshTemporaryWorkspaceUsage()

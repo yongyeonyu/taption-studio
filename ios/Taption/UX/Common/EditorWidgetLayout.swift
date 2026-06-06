@@ -12,7 +12,7 @@ enum EditorWaveformLayoutMetrics {
 }
 
 enum EditorBottomMenuLayoutMetrics {
-    static let verticalLift: CGFloat = 12
+    static let verticalLift: CGFloat = 0
     static let minimumPadHeight: CGFloat = 44
     static let minimumPhoneHeight: CGFloat = 42
 }

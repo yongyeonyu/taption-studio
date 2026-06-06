@@ -13,6 +13,7 @@ struct PlayheadWidgetWidthPreferenceKey: PreferenceKey {
 struct PlayheadTimeFrameWidget: View {
     let timeText: String
     let frameText: String
+    let onTap: (() -> Void)?
     let onWidthMeasured: (CGFloat) -> Void
 
     @Environment(\.editorInterfaceSettings) private var settings
@@ -35,6 +36,10 @@ struct PlayheadTimeFrameWidget: View {
             RoundedRectangle(cornerRadius: 3)
                 .stroke(Color.white.opacity(0.16), lineWidth: 1)
         )
+        .contentShape(Rectangle())
+        .onTapGesture {
+            onTap?()
+        }
         .background(
             GeometryReader { proxy in
                 Color.clear
@@ -60,7 +65,7 @@ struct PlayheadSubtitleWidget: View {
         let size = CGFloat(8 + settings.displayedTextSizeStep + 5)
         Text(activeSubtitleText.isEmpty ? "No Subtitle" : activeSubtitleText)
             .font(.system(size: size, weight: .medium))
-            .foregroundStyle(activeSubtitleText.isEmpty ? Color.white.opacity(0.4) : Color.white)
+            .foregroundStyle(activeSubtitleText.isEmpty ? settings.palette.mutedText : settings.palette.rowBaseText)
             .lineLimit(nil)
             .padding(.horizontal, 8)
             .padding(.vertical, 4)
@@ -93,6 +98,7 @@ struct PlayheadUnifiedOverlayView: View {
     let clampedXPosition: CGFloat
     let viewportWidth: CGFloat
     let rulerHeight: CGFloat
+    let onTapTimeFrame: (() -> Void)?
 
     @State private var measuredTimeWidth: CGFloat = 46.0
     @State private var measuredSubtitleWidth: CGFloat = 80.0
@@ -144,7 +150,7 @@ struct PlayheadUnifiedOverlayView: View {
             if showTime || showSub {
                 ZStack(alignment: .topLeading) {
                     if showTime {
-                        PlayheadTimeFrameWidget(timeText: timeText, frameText: frameText) { width in
+                        PlayheadTimeFrameWidget(timeText: timeText, frameText: frameText, onTap: onTapTimeFrame) { width in
                             measuredTimeWidth = width
                         }
                         .frame(height: rulerHeight, alignment: .center)
@@ -260,6 +266,8 @@ struct PlayheadInteractiveSliceOverlay: View {
     let onScrubPlayheadFrame: (Int, Bool) -> Void
     let onCommitSlice: (PlayheadSliceTarget) -> Void
     let onCommitSilenceAdd: (PlayheadSilenceTarget) -> Void
+    let onCommitDelete: (UUID) -> Void
+    let onSliceDragOffsetChanged: (CGFloat) -> Void
 
     @State private var isDragging = false
     @State private var dragIntent: PlayheadHandleDragIntentDecision = .pending
@@ -401,6 +409,7 @@ struct PlayheadInteractiveSliceOverlay: View {
                 switch dragIntent {
                 case .slice:
                     dragCurrentLocY = gripRestingCenterY + value.translation.height
+                    onSliceDragOffsetChanged(value.translation.height)
                 case .playheadDrag:
                     onScrubPlayheadFrame(
                         playheadFrame(forHorizontalTranslation: value.translation.width),
@@ -422,9 +431,17 @@ struct PlayheadInteractiveSliceOverlay: View {
 
                     defer {
                         onSliceDragActivityChanged(false)
+                        onSliceDragOffsetChanged(0)
                         withAnimation(.easeOut(duration: 0.12)) {
                             resetDragState()
                         }
+                    }
+
+                    if value.translation.height <= -34,
+                       abs(value.translation.height) > abs(value.translation.width) * 1.2,
+                       let targetSegmentID = target?.segmentID {
+                        onCommitDelete(targetSegmentID)
+                        return
                     }
 
                     guard SubtitleSegmentSliceGesture.isCommittedPlayheadSlice(

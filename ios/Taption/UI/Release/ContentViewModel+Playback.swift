@@ -349,10 +349,12 @@ extension ContentViewModel {
     }
 
     var selectedSubtitleLoopTargetSegment: SubtitleSegment? {
-        guard let segmentID = selectedSubtitleID ?? voiceScriptState.selectedSegmentID else {
-            return nil
+        if let segmentID = selectedSubtitleID ?? voiceScriptState.selectedSegmentID,
+           let segment = displayedSubtitles.first(where: { $0.id == segmentID }) {
+            return segment
         }
-        return displayedSubtitles.first(where: { $0.id == segmentID && !$0.isGap })
+        let currentTime = Double(videoState.currentFrame) / videoState.normalizedFPS
+        return displayedSubtitles.first(where: { currentTime >= $0.start && currentTime <= $0.end })
     }
 
     @discardableResult
@@ -361,7 +363,7 @@ extension ContentViewModel {
 
         guard let segmentID = selectedSubtitleLoopSegmentID,
               let loopRange = selectedSubtitleLoopTimeRange,
-              displayedSubtitles.contains(where: { $0.id == segmentID && !$0.isGap }) else {
+              displayedSubtitles.contains(where: { $0.id == segmentID }) else {
             clearSelectedSubtitleLoopPlayback(pausePlayback: false, logReason: "segment_missing")
             return nil
         }

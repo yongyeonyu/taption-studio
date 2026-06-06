@@ -37,7 +37,26 @@ struct AppEnvironment: Equatable, Sendable {
         #endif
     }
 
+    nonisolated(unsafe) private static let lock = NSLock()
+    nonisolated(unsafe) private static var _adminModeOverride: Bool? = nil
+
+    nonisolated public static var adminModeOverride: Bool? {
+        get {
+            lock.lock()
+            defer { lock.unlock() }
+            return _adminModeOverride
+        }
+        set {
+            lock.lock()
+            defer { lock.unlock() }
+            _adminModeOverride = newValue
+        }
+    }
+
     nonisolated var isInternalBuild: Bool {
-        channel == .internalBuild
+        if let override = Self.adminModeOverride {
+            return override
+        }
+        return channel == .internalBuild
     }
 }

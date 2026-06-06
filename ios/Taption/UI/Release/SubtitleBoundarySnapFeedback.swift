@@ -16,7 +16,8 @@ struct SubtitleBoundarySnapFeedback: Equatable, Sendable {
         previewFrameRanges: [UUID: SubtitleBoundaryFrameRange]? = nil,
         fps: Double,
         totalFrames: Int,
-        playheadFrame: Int? = nil
+        playheadFrame: Int? = nil,
+        speechRanges: [WaveformSpeechRange] = []
     ) -> SubtitleBoundarySnapFeedback? {
         let normalizedFPS = FrameClockSync.normalizeFPS(fps)
         guard let segment = subtitles.first(where: { $0.id == segmentID }) else {
@@ -48,7 +49,8 @@ struct SubtitleBoundarySnapFeedback: Equatable, Sendable {
             fps: normalizedFPS,
             totalFrames: resolvedTotalFrames,
             excluding: segmentID,
-            playheadFrame: playheadFrame
+            playheadFrame: playheadFrame,
+            speechRanges: speechRanges
         )
         let result = SubtitleBoundarySnapping.snapResult(
             requestedFrame: requestedFrame,

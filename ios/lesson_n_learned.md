@@ -11,6 +11,13 @@
 
 ## Lessons
 
+### 2026-06-07
+- 자막 에디터를 더블클릭하여 자막 편집 모드로 진입할 때, 키보드가 팝업되었다가 즉시 사라지는 현상을 방지하려면 `prepareSubtitleEditorTransfer(to:)`를 편집 시작 시점에 호출해야 한다.
+  - 이유: 자막 편집 모드 진입 과정에서 playhead와 selection의 동기화로 인해 기존 포커스를 가진 row가 redraw될 때, transfer가 먼저 설정되어 있어야 hidden text field를 통해 키보드가 유지된다.
+  - 원칙: 편집 모드를 수동으로 시작하는 모든 입구(예: `beginSubtitleEditorTextEditing`)에서 `prepareSubtitleEditorTransfer`를 선제적으로 선언해 준다.
+- 설정 화면(`EditorSettingsPopupView`)의 카테고리 뷰들을 `ZStack`으로 묶어 한 번에 렌더링하면, 프로젝트/비디오가 아직 로드되지 않은 실행 초기(fresh launch) 상태에서 미초기화된 데이터나 바인딩을 가진 하위 카테고리(예: speech, system)가 강제로 평가되어 앱 크래시가 유발될 수 있다.
+  - 원칙: 탭 형식의 설정 화면이나 여러 카테고리를 가지는 팝업 뷰에서는 모든 카테고리 콘텐츠를 `ZStack`으로 감싸지 않고, 선택된 카테고리만 `switch` 문으로 동적으로 평가하도록 구성해야 안전하다.
+
 ### 2026-06-05
 - 타임라인 자막세그먼트/터치패드 double click과 자막에디터 double click은 같은 편집모드가 아니다.
   - 원칙: 타임라인 자막세그먼트 double click과 터치패드 double click은 `beginTimelineSubtitleTextEditing`으로 연결하고, 자막에디터 row/text double click만 `beginSubtitleEditorTextEditing`으로 연결한다.

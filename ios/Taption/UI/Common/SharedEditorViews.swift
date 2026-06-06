@@ -173,6 +173,11 @@ struct FooterVideoTransportControlsView: View {
                 symbolName: "backward.fill",
                 accessibilityID: "button.video.prevCut",
                 isEnabled: isVideoLoaded,
+                accentColor: Color.playheadAccent(
+                    for: .moving,
+                    whiteModeEnabled: editorInterfaceSettings.whiteModeEnabled
+                ),
+                showsAccent: true,
                 compact: compact,
                 size: size ?? (compact ? 30 : 32),
                 iconFontSize: iconFontSize,
@@ -221,6 +226,11 @@ struct FooterVideoTransportControlsView: View {
                 symbolName: "forward.fill",
                 accessibilityID: "button.video.nextCut",
                 isEnabled: isVideoLoaded,
+                accentColor: Color.playheadAccent(
+                    for: .moving,
+                    whiteModeEnabled: editorInterfaceSettings.whiteModeEnabled
+                ),
+                showsAccent: true,
                 compact: compact,
                 size: size ?? (compact ? 30 : 32),
                 iconFontSize: iconFontSize,
@@ -228,15 +238,11 @@ struct FooterVideoTransportControlsView: View {
                 action: onJumpForward
             )
         }
-        .padding(.horizontal, editorInterfaceSettings.playbackWidgetPosition == .topOfTouchpad ? 8 : 0)
-        .padding(.vertical, editorInterfaceSettings.playbackWidgetPosition == .topOfTouchpad ? 4 : 0)
+        .padding(.horizontal, 8)
+        .padding(.vertical, 4)
         .background(
-            Group {
-                if editorInterfaceSettings.playbackWidgetPosition == .topOfTouchpad {
-                    RoundedRectangle(cornerRadius: 8)
-                        .fill(Color.black)
-                }
-            }
+            RoundedRectangle(cornerRadius: 8)
+                .fill(Color.black)
         )
         .padding(5)
         .contentShape(Rectangle())

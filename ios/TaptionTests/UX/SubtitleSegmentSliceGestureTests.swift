@@ -91,9 +91,14 @@ struct SubtitleSegmentSliceGestureTests {
     }
 
     @Test func playheadSliceDragOffsetIsClampedToSegmentCenter() {
-        #expect(SubtitleSegmentSliceGesture.playheadSliceOffsetY(translationY: -8, maxOffsetY: 40) == 0)
+        #expect(SubtitleSegmentSliceGesture.playheadSliceOffsetY(translationY: -8, maxOffsetY: 40) == -8)
         #expect(SubtitleSegmentSliceGesture.playheadSliceOffsetY(translationY: 24, maxOffsetY: 40) == 24)
         #expect(SubtitleSegmentSliceGesture.playheadSliceOffsetY(translationY: 80, maxOffsetY: 40) == 40)
+    }
+
+    @Test func deleteSliceCommitDetectsUpwardDrag() {
+        #expect(SubtitleSegmentSliceGesture.isCommittedPlayheadDeleteSlice(translation: CGSize(width: 0, height: -35)))
+        #expect(!SubtitleSegmentSliceGesture.isCommittedPlayheadDeleteSlice(translation: CGSize(width: 10, height: -20)))
     }
 
     @Test func playheadSliceCommitCanStartFromOvalHandleCenter() {

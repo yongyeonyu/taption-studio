@@ -191,7 +191,7 @@ extension ContentViewModel {
 
         if isSelectedSubtitleLoopPlaybackActive,
            selectedSubtitleLoopSegmentID == segment.id {
-            clearSelectedSubtitleLoopPlayback(pausePlayback: true, logReason: "manual_stop")
+            clearSelectedSubtitleLoopPlayback(pausePlayback: false, logReason: "manual_stop")
             return
         }
 

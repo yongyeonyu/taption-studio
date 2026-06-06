@@ -142,7 +142,14 @@ extension EditorCanvasView {
                     },
                     requestSilencePlayheadAdd: { silence, playheadFrame in
                         requestSilencePlayheadAdd(silence: silence, playheadFrame: playheadFrame)
-                    }
+                    },
+                    requestSubtitleDelete: { segmentID in
+                        requestSubtitleDelete(segmentID: segmentID)
+                    },
+                    onSliceDragOffsetChanged: { offset in
+                        updateTrackpadSliceVisualOffset(offset)
+                    },
+                    onRequestFrameJump: requestVideoFrameJump
                 )
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
                 .zIndex(80)
@@ -303,7 +310,9 @@ extension EditorCanvasView {
                 subtitleSelectionMoveState: activeSubtitleSelectionMove,
                 playheadVisualState: currentPlayheadVisualState,
                 showsPlayheadLine: !isPlayheadSliceDragActive,
+                trackpadSliceVisualOffsetY: trackpadSliceVisualOffsetY,
                 voiceScriptState: voiceScriptState,
+                speechRanges: waveformSpeechRanges,
                 zoomState: $timelineZoomState,
                 viewportState: $timelineViewportState,
                 onTouchSelectSubtitleSegment: touchSelectTimelineSubtitleSegment,

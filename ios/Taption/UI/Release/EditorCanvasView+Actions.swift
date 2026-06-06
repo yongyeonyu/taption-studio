@@ -61,6 +61,19 @@ extension EditorCanvasView {
 
     func requestTrackpadTwoFingerSlice() {
         guard isVideoLoaded, timelineTotalFrames > 0 else { return }
+        if trackpadSliceVisualOffsetY <= -34 {
+            let playheadFrame = FrameClockSync.clampedFrame(videoState.currentFrame, totalFrames: timelineTotalFrames)
+            if let targets = resolvePlayheadSliceTargets(
+                timelineSubtitles: timelineSubtitles,
+                playheadFrame: playheadFrame,
+                fps: videoState.normalizedFPS
+            ), let slice = targets.slice {
+                requestSubtitleDelete(segmentID: slice.segmentID)
+            }
+            trackpadSliceVisualOffsetY = 0
+            return
+        }
+
         let playheadFrame = FrameClockSync.clampedFrame(videoState.currentFrame, totalFrames: timelineTotalFrames)
         guard let targets = resolvePlayheadSliceTargets(
             timelineSubtitles: timelineSubtitles,
@@ -99,5 +112,10 @@ extension EditorCanvasView {
             splitFrame: splitFrame,
             fps: videoState.normalizedFPS
         )
+    }
+
+    func requestSubtitleDelete(segmentID: UUID) {
+        guard let selectedSubtitleID, selectedSubtitleID == segmentID else { return }
+        onDeleteSubtitleRow(segmentID)
     }
 }

@@ -248,7 +248,16 @@ extension ContentViewModel {
                 return
             }
     
-            waveformSpeechRanges = result.extraction.speechRanges
+            let rawRanges = result.extraction.speechRanges
+            let fps = videoState.normalizedFPS
+            waveformSpeechRanges = rawRanges.map { range in
+                let startFrame = FrameClockSync.frame(for: range.start, fps: fps, mode: .nearest)
+                let endFrame = max(startFrame + 1, FrameClockSync.frame(for: range.end, fps: fps, mode: .nearest))
+                return WaveformSpeechRange(
+                    start: FrameClockSync.time(for: startFrame, fps: fps),
+                    end: FrameClockSync.time(for: endFrame, fps: fps)
+                )
+            }
             waveformSpeechRegionLoadState = waveformSpeechRanges.isEmpty
                 ? .empty(requestID: result.requestID, detectorLabel: result.extraction.detectorLabel)
                 : .loaded(

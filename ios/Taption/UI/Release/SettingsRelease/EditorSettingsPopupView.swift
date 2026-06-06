@@ -16,7 +16,7 @@ struct EditorSettingsPopupView: View {
         static let stepButtonWidth: CGFloat = 32
         static let stepButtonHeight: CGFloat = 24
         static let valueBadgeHeight: CGFloat = 24
-        static let footerButtonHeight: CGFloat = 24
+        static let footerButtonHeight: CGFloat = 29
         static let compactPopupMaxWidth: CGFloat = 360
         static let regularPopupMaxWidth: CGFloat = 520
         static let compactCategoryTabWidth: CGFloat = 68
@@ -118,17 +118,22 @@ struct EditorSettingsPopupView: View {
                 .frame(maxWidth: .infinity, alignment: .center)
                 .padding(.bottom, 4)
 
-                // Render selected category content
-                switch selectedCategory {
-                case .control:
-                    controlCategoryContent
-                case .display:
-                    displayCategoryContent
-                case .speech:
-                    speechCategoryContent
-                case .system:
-                    systemCategoryContent
+                ScrollView {
+                    Group {
+                        switch selectedCategory {
+                        case .control:
+                            controlCategoryContent
+                        case .display:
+                            displayCategoryContent
+                        case .speech:
+                            speechCategoryContent
+                        case .system:
+                            systemCategoryContent
+                        }
+                    }
+                    .frame(maxWidth: .infinity, alignment: .top)
                 }
+                .frame(maxHeight: 280)
 
                 /*
                  CORE UX HOLD: Silence Removal is intentionally disabled for now.
@@ -220,9 +225,21 @@ struct EditorSettingsPopupView: View {
 
     var footer: some View {
         HStack(spacing: 8) {
+            Spacer(minLength: 0)
+
             settingsFooterButton(
                 title: uiText(AppUIStrings.settingsDefaultTitle),
                 accessibilityID: "button.settings.default",
+                isProminent: false,
+                action: {
+                    shouldResyncWaveformVADDraftFromSettings = true
+                    onChange(EditorInterfaceSettings())
+                }
+            )
+
+            settingsFooterButton(
+                title: uiText(AppUIStrings.settingsLoadTitle),
+                accessibilityID: "button.settings.load_user_default",
                 isProminent: false,
                 action: {
                     shouldResyncWaveformVADDraftFromSettings = true
@@ -247,10 +264,8 @@ struct EditorSettingsPopupView: View {
                     isInternalSettingsPresented = true
                 }
             }
-
-            Spacer(minLength: 0)
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
+        .frame(maxWidth: .infinity, alignment: .trailing)
     }
 
     func cancelAndDismiss() {

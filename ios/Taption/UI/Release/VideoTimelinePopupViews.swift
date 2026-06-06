@@ -4,58 +4,118 @@ import Combine
 struct VideoInfoDetailPopupView: View {
     let videoState: VideoPresentationState
     let onDismiss: () -> Void
+    let onToggleAdminMode: () -> Void
+
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
     @Environment(\.appUILocalization) private var appUILocalization
 
+    @State private var inputSequence: [Int] = []
+
     var body: some View {
-        ZStack {
-            editorInterfaceSettings.palette.overlayScrim
-                .ignoresSafeArea()
-                .onTapGesture(perform: onDismiss)
+        GeometryReader { geometry in
+            ZStack {
+                editorInterfaceSettings.palette.overlayScrim
+                    .ignoresSafeArea()
+                    .contentShape(Rectangle())
+                    .gesture(
+                        DragGesture(minimumDistance: 0, coordinateSpace: .global)
+                            .onEnded { value in
+                                let x = value.location.x
+                                let y = value.location.y
+                                let w = geometry.size.width
+                                let h = geometry.size.height
 
-            VStack(alignment: .leading, spacing: 16) {
-                Text(uiText(AppUIStrings.videoInfoTitle))
-                    .font(.system(size: 18, weight: .bold))
-                    .foregroundStyle(editorInterfaceSettings.palette.primaryText)
-
-                VStack(alignment: .leading, spacing: 10) {
-                    ForEach(videoState.videoInfoDetailSections) { section in
-                        VStack(alignment: .leading, spacing: 0) {
-                            Text(uiText(section.title))
-                                .font(.system(size: 11, weight: .semibold))
-                                .foregroundStyle(editorInterfaceSettings.palette.secondaryText)
-                                .padding(.bottom, 6)
-                            VStack(spacing: 0) {
-                                ForEach(Array(stride(from: 0, to: section.rows.count, by: 2)), id: \.self) { rowIndex in
-                                    HStack(alignment: .top, spacing: 18) {
-                                        videoInfoCell(section.rows[rowIndex])
-                                        if rowIndex + 1 < section.rows.count {
-                                            videoInfoCell(section.rows[rowIndex + 1])
-                                        } else {
-                                            Spacer(minLength: 0)
-                                                .frame(maxWidth: .infinity)
-                                        }
+                                let quadrant: Int
+                                if x < w / 2 {
+                                    if y < h / 2 {
+                                        quadrant = 1
+                                    } else {
+                                        quadrant = 3
                                     }
-                                    .padding(.vertical, 9)
-                                    .overlay(alignment: .bottom) {
-                                        Rectangle()
-                                            .fill(editorInterfaceSettings.palette.divider.opacity(rowIndex + 2 >= section.rows.count ? 0 : 1))
-                                            .frame(height: 1)
+                                } else {
+                                    if y < h / 2 {
+                                        quadrant = 2
+                                    } else {
+                                        quadrant = 4
                                     }
                                 }
+
+                                handleQuadrantTap(quadrant)
+                            }
+                    )
+
+                VStack(alignment: .leading, spacing: 10) {
+                    Text(uiText(AppUIStrings.videoInfoTitle))
+                        .font(.system(size: 18, weight: .bold))
+                        .foregroundStyle(editorInterfaceSettings.palette.primaryText)
+
+                    ScrollView {
+                        VStack(alignment: .leading, spacing: 10) {
+                            ForEach(videoState.videoInfoDetailSections) { section in
+                                VStack(alignment: .leading, spacing: 0) {
+                                    Text(uiText(section.title))
+                                        .font(.system(size: 11, weight: .semibold))
+                                        .foregroundStyle(editorInterfaceSettings.palette.secondaryText)
+                                        .padding(.bottom, 4)
+                                    VStack(spacing: 0) {
+                                        ForEach(Array(stride(from: 0, to: section.rows.count, by: 2)), id: \.self) { rowIndex in
+                                            HStack(alignment: .top, spacing: 18) {
+                                                videoInfoCell(section.rows[rowIndex])
+                                                if rowIndex + 1 < section.rows.count {
+                                                    videoInfoCell(section.rows[rowIndex + 1])
+                                                } else {
+                                                    Spacer(minLength: 0)
+                                                        .frame(maxWidth: .infinity)
+                                                }
+                                            }
+                                            .padding(.vertical, 4)
+                                            .overlay(alignment: .bottom) {
+                                                Rectangle()
+                                                    .fill(editorInterfaceSettings.palette.divider.opacity(rowIndex + 2 >= section.rows.count ? 0 : 1))
+                                                    .frame(height: 1)
+                                            }
+                                        }
+                                    }
+                                }
+                                .padding(.bottom, 6)
                             }
                         }
                     }
+                    .frame(maxHeight: 280)
                 }
+                .padding(12)
+                .frame(maxWidth: 620, alignment: .leading)
+                .background(editorInterfaceSettings.palette.popupBackground)
+                .overlay(RoundedRectangle(cornerRadius: 0).stroke(editorInterfaceSettings.palette.popupBorder.opacity(0.6), lineWidth: 1))
+                .shadow(color: editorInterfaceSettings.palette.badgeShadow, radius: 18, x: 0, y: 10)
+                .accessibilityElement(children: .contain)
+                .accessibilityIdentifier("popup.video.info")
+                .padding(.horizontal, 16)
+                .onTapGesture {}
             }
-            .padding(18)
-            .frame(maxWidth: 620, alignment: .leading)
-            .background(editorInterfaceSettings.palette.popupBackground)
-            .overlay(RoundedRectangle(cornerRadius: 0).stroke(editorInterfaceSettings.palette.popupBorder.opacity(0.6), lineWidth: 1))
-            .shadow(color: editorInterfaceSettings.palette.badgeShadow, radius: 18, x: 0, y: 10)
-            .accessibilityElement(children: .contain)
-            .accessibilityIdentifier("popup.video.info")
-            .padding(.horizontal, 16)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+        .ignoresSafeArea()
+    }
+
+    private func handleQuadrantTap(_ quadrant: Int) {
+        let target = [1, 4, 4, 3, 2, 4, 1, 2, 2]
+        let nextIndex = inputSequence.count
+
+        if nextIndex < target.count && target[nextIndex] == quadrant {
+            inputSequence.append(quadrant)
+            if inputSequence.count == target.count {
+                onToggleAdminMode()
+                inputSequence.removeAll()
+                onDismiss()
+            }
+        } else {
+            if quadrant == target[0] {
+                inputSequence = [1]
+            } else {
+                inputSequence.removeAll()
+                onDismiss()
+            }
         }
     }
 

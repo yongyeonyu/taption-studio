@@ -4,12 +4,13 @@ import Combine
 struct SegmentToolButtonStyle: ButtonStyle {
     let editorInterfaceSettings: EditorInterfaceSettings
     let accentColor: Color
+    let size: CGFloat
 
     func makeBody(configuration: Configuration) -> some View {
         let isPressed = configuration.isPressed
         configuration.label
             .foregroundStyle(accentColor.opacity(editorInterfaceSettings.whiteModeEnabled ? 0.88 : 0.96))
-            .frame(width: 28, height: 28)
+            .frame(width: size, height: size)
             .background(editorInterfaceSettings.palette.subtleControlFill)
             .overlay(
                 RoundedRectangle(cornerRadius: 0)
@@ -30,6 +31,9 @@ struct SegmentToolButton: View {
     let accessibilityID: String
     let accessibilityLabel: String
     let iconAccentColor: Color?
+    let size: CGFloat
+    let iconSizeOverride: CGFloat?
+    let fontWeightOverride: Font.Weight?
     let action: () -> Void
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
 
@@ -38,12 +42,18 @@ struct SegmentToolButton: View {
         accessibilityID: String,
         accessibilityLabel: String,
         iconAccentColor: Color? = nil,
+        size: CGFloat = 28,
+        iconSizeOverride: CGFloat? = nil,
+        fontWeightOverride: Font.Weight? = nil,
         action: @escaping () -> Void
     ) {
         self.systemName = systemName
         self.accessibilityID = accessibilityID
         self.accessibilityLabel = accessibilityLabel
         self.iconAccentColor = iconAccentColor
+        self.size = size
+        self.iconSizeOverride = iconSizeOverride
+        self.fontWeightOverride = fontWeightOverride
         self.action = action
     }
 
@@ -60,11 +70,12 @@ struct SegmentToolButton: View {
     var body: some View {
         Button(action: action) {
             Image(systemName: systemName)
-                .font(.system(size: 15, weight: .medium))
+                .font(.system(size: iconSizeOverride ?? (size * (15.0 / 28.0)), weight: fontWeightOverride ?? .medium))
         }
         .buttonStyle(SegmentToolButtonStyle(
             editorInterfaceSettings: editorInterfaceSettings,
-            accentColor: resolvedAccentColor
+            accentColor: resolvedAccentColor,
+            size: size
         ))
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(accessibilityLabel)
@@ -232,6 +243,7 @@ struct SpecialTouchAreaButtonStyle: ButtonStyle {
     let enabled: Bool
     let editorInterfaceSettings: EditorInterfaceSettings
     let accentColor: Color
+    let iconColorOverride: Color?
 
     func makeBody(configuration: Configuration) -> some View {
         let isPressed = configuration.isPressed
@@ -241,6 +253,8 @@ struct SpecialTouchAreaButtonStyle: ButtonStyle {
             }
             if isPressed {
                 return accentColor
+            } else if let iconColorOverride {
+                return iconColorOverride
             } else {
                 return Color.white
             }
@@ -268,7 +282,17 @@ struct SpecialTouchAreaButtonStyle: ButtonStyle {
         descriptor: TrackpadScriptKeyDescriptor,
         enabled: Bool
     ) -> some View {
-        Button {
+        let buttonIconColor: Color? = {
+            if descriptor.id == "playback" {
+                return accentColor
+            }
+            if descriptor.id == "repeat" && isSelectedSubtitleLoopPlaybackActive {
+                return accentColor
+            }
+            return nil
+        }()
+
+        return Button {
             handleScriptAction(descriptor.action)
         } label: {
             Image(systemName: descriptor.systemName)
@@ -283,7 +307,8 @@ struct SpecialTouchAreaButtonStyle: ButtonStyle {
         .buttonStyle(SpecialTouchAreaButtonStyle(
             enabled: enabled,
             editorInterfaceSettings: editorInterfaceSettings,
-            accentColor: accentColor
+            accentColor: accentColor,
+            iconColorOverride: buttonIconColor
         ))
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .disabled(!enabled)

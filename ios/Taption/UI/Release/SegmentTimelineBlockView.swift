@@ -6,6 +6,7 @@ struct SegmentTimelineBlockView: View {
     let isActive: Bool
     let isSelected: Bool
     let isTextEditing: Bool
+    let isSliceDeleteActive: Bool
     let hasUnsavedTextChange: Bool
     let isLongPressSelected: Bool
     let isOverlappingSegment: Bool
@@ -59,6 +60,7 @@ struct SegmentTimelineBlockView: View {
         isActive: Bool,
         isSelected: Bool,
         isTextEditing: Bool,
+        isSliceDeleteActive: Bool = false,
         hasUnsavedTextChange: Bool,
         isLongPressSelected: Bool,
         isOverlappingSegment: Bool,
@@ -96,6 +98,7 @@ struct SegmentTimelineBlockView: View {
         self.isActive = isActive
         self.isSelected = isSelected
         self.isTextEditing = isTextEditing
+        self.isSliceDeleteActive = isSliceDeleteActive
         self.hasUnsavedTextChange = hasUnsavedTextChange
         self.isLongPressSelected = isLongPressSelected
         self.isOverlappingSegment = isOverlappingSegment
@@ -243,8 +246,12 @@ struct SegmentTimelineBlockView: View {
     @ViewBuilder
     private var segmentChromeOverlay: some View {
         if drawsCanvasChrome {
-            let overlapBorderOpacity: CGFloat = (isSelected || isLongPressSelected) ? 1.0 : 0.5
-            let overlayColor: Color = if isOverlappingSegment {
+            if isSliceDeleteActive {
+                RoundedRectangle(cornerRadius: 0)
+                    .strokeBorder(Color(red: 1.0, green: 0.1, blue: 0.78), lineWidth: 2)
+            } else {
+                let overlapBorderOpacity: CGFloat = (isSelected || isLongPressSelected) ? 1.0 : 0.5
+                let overlayColor: Color = if isOverlappingSegment {
                 Color.red.opacity(overlapBorderOpacity)
             } else if isBoundaryDragAdjustedSegment {
                 (
@@ -274,6 +281,7 @@ struct SegmentTimelineBlockView: View {
             } else {
                 RoundedRectangle(cornerRadius: 0)
                     .strokeBorder(overlayColor, lineWidth: overlayLineWidth)
+            }
             }
         }
     }

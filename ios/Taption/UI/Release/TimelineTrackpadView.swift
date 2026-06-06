@@ -438,10 +438,11 @@ struct TimelineTrackpadView: View {
             frame: FrameClockSync.clampedFrame(videoState.currentFrame, totalFrames: resolvedTotalFrames),
             x: targetX
         )
+        let dampenedScale = pow(zoomState.scale, 0.75)
         let frameDelta = CGFloat(resolvedTotalFrames)
             * TimelineTrackpadPanDirection.navigationFractionDelta(
                 forTouchTranslation: targetX - anchor.x,
-                touchWidth: layout.viewportWidth,
+                touchWidth: layout.viewportWidth * dampenedScale,
                 sensitivity: Self.globalCanvasPanSensitivity
                     * editorInterfaceSettings.trackpadHorizontalSensitivityMultiplier
                     * zoomSensitivityMultiplier

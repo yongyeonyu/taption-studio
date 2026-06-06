@@ -30,7 +30,9 @@ struct SubtitleSegmentsPanelView: View {
     let subtitleSelectionMoveState: SubtitleSegmentSelectionActionState?
     let playheadVisualState: PlayheadVisualState
     let showsPlayheadLine: Bool
+    let trackpadSliceVisualOffsetY: CGFloat
     let voiceScriptState: VoiceScriptAuthoringState
+    let speechRanges: [WaveformSpeechRange]
     @Binding var zoomState: TimelineZoomState
     @Binding var viewportState: TimelineViewportState
     let onTouchSelectSubtitleSegment: (UUID) -> Void
@@ -132,6 +134,7 @@ struct SubtitleSegmentsPanelView: View {
                         subtitleSelectionMoveState: subtitleSelectionMoveState,
                         playheadVisualState: playheadVisualState,
                         showsPlayheadLine: showsPlayheadLine,
+                        trackpadSliceVisualOffsetY: trackpadSliceVisualOffsetY,
                         interactionState: touchWidgetPopupInteractionState,
                         trackHeight: metrics.trackHeight,
                         zoomState: $zoomState,
@@ -160,6 +163,7 @@ struct SubtitleSegmentsPanelView: View {
                         onFinishSubtitleSegmentMove: onFinishSubtitleSegmentMove,
                         onAssignNextSpeaker: onAssignNextSpeaker,
                         onRequestSubtitleSelectionActionFromDrag: onRequestSubtitleSelectionActionFromDrag,
+                        speechRanges: speechRanges,
                         onUserNavigationStarted: onUserNavigationStarted
                     )
                     .frame(height: metrics.trackHeight)
@@ -280,25 +284,50 @@ struct SubtitleSegmentsPanelView: View {
             SegmentToolButton(
                 systemName: "triangle",
                 accessibilityID: "button.trackpad.one_frame_scale",
-                accessibilityLabel: "Show one-frame scale",
+                accessibilityLabel: "Show 8 seconds zoom scale",
                 iconAccentColor: zoomToolIconColor(for: .oneFrameScale)
             ) {
                 updateZoom(viewportWidth: viewportWidth, tool: "one_frame_scale") {
-                    zoomState.zoomToOneFrameRulerScale(
-                        totalFrames: timelineTotalFrames,
-                        viewportWidth: viewportWidth
-                    )
+                    let totalDuration = videoState.duration > 0
+                        ? videoState.duration
+                        : Double(timelineTotalFrames) / videoState.normalizedFPS
+                    zoomState.setVisibleDuration(seconds: 8, totalDuration: totalDuration)
                 }
             }
-            SegmentToolButton(
-                systemName: "rectangle",
-                accessibilityID: "button.trackpad.fit_timeline",
-                accessibilityLabel: "Fit timeline"
-            ) {
-                onUserNavigationStarted()
-                zoomState.fitToView()
-                viewportState.resetToFit()
-                logTrackpadToolInteraction("fit_timeline")
+            ZStack {
+                SegmentToolButton(
+                    systemName: "rectangle",
+                    accessibilityID: "button.trackpad.fit_timeline",
+                    accessibilityLabel: "Fit timeline",
+                    size: 32.2,
+                    iconSizeOverride: 24,
+                    fontWeightOverride: .light
+                ) {
+                    onUserNavigationStarted()
+                    zoomState.fitToView()
+                    viewportState.resetToFit()
+                    logTrackpadToolInteraction("fit_timeline")
+                }
+
+                let percent: Int = {
+                    let minScale = TimelineZoomState.fitScale
+                    let maxScale = TimelineZoomState.maximumScale
+                    let currentScale = max(minScale, min(maxScale, zoomState.scale))
+                    let logMin = log(minScale)
+                    let logMax = log(maxScale)
+                    let logCurrent = log(currentScale)
+                    let progress = logMax > logMin ? (logCurrent - logMin) / (logMax - logMin) : 0.0
+                    return Int((progress * 100).rounded())
+                }()
+
+                Text("\(percent)%")
+                    .font(.system(size: 8, weight: .heavy, design: .monospaced))
+                    .foregroundStyle(
+                        editorInterfaceSettings.whiteModeEnabled
+                            ? editorInterfaceSettings.palette.accentPrimary
+                            : Color(red: 0.0, green: 200.0 / 255.0, blue: 1.0)
+                    )
+                    .allowsHitTesting(false)
             }
         }
         .accessibilityElement(children: .contain)
@@ -506,8 +535,8 @@ struct SubtitleSegmentsPanelView: View {
         .frame(height: trackpadHeight)
         .overlay(alignment: .topLeading) {
             Rectangle()
-                .stroke(editorInterfaceSettings.palette.touchWidgetBorder, lineWidth: 1)
-                .frame(width: totalWidth, height: trackpadHeight + bottomBorderExtension)
+                .strokeBorder(editorInterfaceSettings.palette.touchWidgetBorder, lineWidth: 1)
+                .frame(width: totalWidth, height: trackpadHeight - 1)
                 .allowsHitTesting(false)
         }
     }

@@ -631,7 +631,8 @@ extension EditorCanvasView {
                     videoState: videoState,
                     onDismiss: {
                         isVideoInfoPopupPresented = false
-                    }
+                    },
+                    onToggleAdminMode: onToggleAdminMode
                 )
             }
             if let displayedPremiumFeaturePrompt {

@@ -49,12 +49,14 @@
 "Restart" = "재시작";
 "Right" = "오른쪽";
 "Save" = "저장";
+"Default" = "기본값";
+"Load" = "불러오기";
 "Settings" = "설정";
 "Silence Hold" = "무음 유지 길이";
 "Speaker" = "화자";
 "Speaker Colors" = "화자 색상 구분";
 "Standard" = "기본";
-"Sub" = "자막";
+"Cap" = "자막";
 "Subtitle Save Format" = "자막 저장";
 "Subtitles" = "자막";
 "Temporary Files" = "임시 파일";

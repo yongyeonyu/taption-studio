@@ -59,7 +59,7 @@ struct EditorInterfaceSettingsTests {
 
         #expect(increased.displayedTextSizeStep == 1)
         #expect(decreased.displayedTextSizeStep == -1)
-        #expect(base.toggledTrackpadDirection().invertsTrackpadDirection)
+        #expect(base.toggledTrackpadDirection().invertsTrackpadDirection != base.invertsTrackpadDirection)
         #expect(fasterTrackpad.trackpadHorizontalSensitivityStep == 0.5)
         #expect(base.updatingTrackpadToolColumnSide(.left).trackpadToolColumnSide == .left)
         #expect(base.updatingPlaybackWidgetPosition(.topOfTouchpad).playbackWidgetPosition == .topOfTouchpad)
@@ -90,13 +90,13 @@ struct EditorInterfaceSettingsTests {
         #expect(jsonObject["whiteModeEnabled"] == nil)
     }
 
-    @Test func recordingSettingsDefaultToM4AStandardMovAndPointTwoSecondSilenceThreshold() {
+    @Test func recordingSettingsDefaultToWAVStandardMP4AndPointTwoSecondSilenceThreshold() {
         let settings = EditorInterfaceSettings()
 
         #expect(settings.recordingQuality == .standard)
-        #expect(settings.recordingFormat == .m4a)
+        #expect(settings.recordingFormat == .wav)
         #expect(settings.voiceInputMicrophoneGainDecibels == 0)
-        #expect(settings.videoExportFormat == .mov)
+        #expect(settings.videoExportFormat == .mp4)
         #expect(abs(settings.waveformFloor - 0.15) < 0.0001)
         #expect(settings.waveformHeightScale == 1)
         #expect(settings.waveformResolution == .standard)
@@ -121,19 +121,19 @@ struct EditorInterfaceSettingsTests {
         #expect(decoded.voiceInputMicrophoneGainDecibels == 6)
     }
 
-    @Test func diamondHandlePositionDefaultsAboveAndPersistsBelowOrBoth() throws {
+    @Test func diamondHandlePositionDefaultsBothAndPersistsBelowOrAbove() throws {
         let below = EditorInterfaceSettings(diamondHandlePosition: .below)
-        let both = EditorInterfaceSettings(diamondHandlePosition: .both)
+        let above = EditorInterfaceSettings(diamondHandlePosition: .above)
         let belowData = try JSONEncoder().encode(below)
-        let bothData = try JSONEncoder().encode(both)
+        let aboveData = try JSONEncoder().encode(above)
         let belowDecoded = try JSONDecoder().decode(EditorInterfaceSettings.self, from: belowData)
-        let bothDecoded = try JSONDecoder().decode(EditorInterfaceSettings.self, from: bothData)
+        let aboveDecoded = try JSONDecoder().decode(EditorInterfaceSettings.self, from: aboveData)
 
-        #expect(EditorInterfaceSettings().diamondHandlePosition == .above)
+        #expect(EditorInterfaceSettings().diamondHandlePosition == .both)
         #expect(below.diamondHandlePosition == .below)
-        #expect(both.diamondHandlePosition == .both)
+        #expect(above.diamondHandlePosition == .above)
         #expect(belowDecoded.diamondHandlePosition == .below)
-        #expect(bothDecoded.diamondHandlePosition == .both)
+        #expect(aboveDecoded.diamondHandlePosition == .above)
     }
 
     @Test func trackpadToolColumnSideDefaultsRightAndPersistsLeft() throws {
@@ -146,19 +146,19 @@ struct EditorInterfaceSettingsTests {
         #expect(leftDecoded.trackpadToolColumnSide == .left)
     }
 
-    @Test func playbackWidgetPositionDefaultsBottomAndPersistsTop() throws {
-        let top = EditorInterfaceSettings(playbackWidgetPosition: .topOfTouchpad)
-        let topData = try JSONEncoder().encode(top)
-        let topDecoded = try JSONDecoder().decode(EditorInterfaceSettings.self, from: topData)
+    @Test func playbackWidgetPositionDefaultsTopAndPersistsBottom() throws {
+        let bottom = EditorInterfaceSettings(playbackWidgetPosition: .bottomOfTouchpad)
+        let bottomData = try JSONEncoder().encode(bottom)
+        let bottomDecoded = try JSONDecoder().decode(EditorInterfaceSettings.self, from: bottomData)
         let legacyDecoded = try JSONDecoder().decode(
             EditorInterfaceSettings.self,
             from: try #require(#"{"textSizeStep":-2}"#.data(using: .utf8))
         )
 
-        #expect(EditorInterfaceSettings().playbackWidgetPosition == .bottomOfTouchpad)
-        #expect(top.playbackWidgetPosition == .topOfTouchpad)
-        #expect(topDecoded.playbackWidgetPosition == .topOfTouchpad)
-        #expect(legacyDecoded.playbackWidgetPosition == .bottomOfTouchpad)
+        #expect(EditorInterfaceSettings().playbackWidgetPosition == .topOfTouchpad)
+        #expect(bottom.playbackWidgetPosition == .bottomOfTouchpad)
+        #expect(bottomDecoded.playbackWidgetPosition == .bottomOfTouchpad)
+        #expect(legacyDecoded.playbackWidgetPosition == .topOfTouchpad)
     }
 
     @Test func trackpadHorizontalSensitivityClampsPersistsAndKeepsZeroOneToOne() throws {
@@ -173,23 +173,22 @@ struct EditorInterfaceSettingsTests {
 
         #expect(defaultSettings.trackpadHorizontalSensitivityStep == 0)
         #expect(defaultSettings.trackpadHorizontalSensitivityMultiplier == 1)
-        #expect(slow.trackpadHorizontalSensitivityStep == -16)
-        #expect(abs(slow.trackpadHorizontalSensitivityMultiplier - 0.0625) < 0.0001)
-        #expect(fast.trackpadHorizontalSensitivityStep == 16)
-        #expect(abs(fast.trackpadHorizontalSensitivityMultiplier - 4) < 0.0001)
+        #expect(slow.trackpadHorizontalSensitivityStep == -32)
+        #expect(abs(slow.trackpadHorizontalSensitivityMultiplier - 0.01) < 0.0001)
+        #expect(fast.trackpadHorizontalSensitivityStep == 32)
+        #expect(abs(fast.trackpadHorizontalSensitivityMultiplier - 10.0) < 0.0001)
         #expect(rounded.trackpadHorizontalSensitivityStep == 0.5)
         #expect(decoded.trackpadHorizontalSensitivityStep == 7.5)
     }
 
     @Test func trackpadHorizontalSensitivityUsesRequestedPiecewiseExponentialCheckpoints() {
         let checkpoints: [(Double, Double)] = [
-            (-16, 0.0625),
-            (-12, 0.125),
-            (-8, 0.25),
-            (-4, 0.5),
+            (-32, 0.01),
+            (-16, 0.1),
+            (-8, pow(10.0, -0.5)),
             (0, 1),
-            (8, 2),
-            (16, 4)
+            (16, pow(10.0, 0.5)),
+            (32, 10.0)
         ]
 
         for (step, multiplier) in checkpoints {

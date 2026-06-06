@@ -135,8 +135,8 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
     static let minimumWaveformHeightScale: Double = 0.5
     static let maximumWaveformHeightScale: Double = 2.0
     static let defaultWaveformHeightScale: Double = 1.0
-    static let minimumTrackpadHorizontalSensitivityStep: Double = -16
-    static let maximumTrackpadHorizontalSensitivityStep: Double = 16
+    static let minimumTrackpadHorizontalSensitivityStep: Double = -32
+    static let maximumTrackpadHorizontalSensitivityStep: Double = 32
     static let trackpadHorizontalSensitivityStepInterval: Double = 0.5
     static let defaultTrackpadHorizontalSensitivityStep: Double = 0
     static let minimumVoiceInputMicrophoneGainDecibels: Double = -12
@@ -147,22 +147,22 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
     static let defaultWaveformVADSelectionMode: WaveformVADSelectionMode = .preset
     static let defaultWaveformVADPresetLevel = WaveformVADSensitivitySettings.defaultPresetLevel
 
-    var invertsTrackpadDirection = false
+    var invertsTrackpadDirection = true
     var whiteModeEnabled: Bool { false }
     var trackpadHorizontalSensitivityStep = defaultTrackpadHorizontalSensitivityStep
     var textSizeStep = defaultTextSizeStep
     var recordingQuality: RecordingQuality = .standard
-    var recordingFormat: RecordingFormat = .m4a
+    var recordingFormat: RecordingFormat = .wav
     var voiceInputMicrophoneGainDecibels = defaultVoiceInputMicrophoneGainDecibels
-    var videoExportFormat: VideoExportFormat = .mov
+    var videoExportFormat: VideoExportFormat = .mp4
     var waveformFloor: Double = defaultWaveformFloor
     var waveformHeightScale: Double = defaultWaveformHeightScale
     var waveformResolution: WaveformResolution = .standard
     var silenceRemovalThreshold: Double = defaultSilenceRemovalThreshold
-    var voiceInputLocaleIdentifier: String?
-    var diamondHandlePosition: DiamondHandlePosition = .above
+    var voiceInputLocaleIdentifier: String? = "ko-KR"
+    var diamondHandlePosition: DiamondHandlePosition = .both
     var trackpadToolColumnSide: TrackpadToolColumnSide = .right
-    var playbackWidgetPosition: PlaybackWidgetPosition = .bottomOfTouchpad
+    var playbackWidgetPosition: PlaybackWidgetPosition = .topOfTouchpad
     var subtitleSaveFormat: SubtitleSaveFormat = .plain
     var showsTimeFrameWidget = true
     var showsSubtitlePreviewWidget = true
@@ -220,21 +220,21 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
     }
 
     init(
-        invertsTrackpadDirection: Bool = false,
+        invertsTrackpadDirection: Bool = true,
         trackpadHorizontalSensitivityStep: Double = defaultTrackpadHorizontalSensitivityStep,
         textSizeStep: Int = defaultTextSizeStep,
         recordingQuality: RecordingQuality = .standard,
-        recordingFormat: RecordingFormat = .m4a,
+        recordingFormat: RecordingFormat = .wav,
         voiceInputMicrophoneGainDecibels: Double = defaultVoiceInputMicrophoneGainDecibels,
-        videoExportFormat: VideoExportFormat = .mov,
+        videoExportFormat: VideoExportFormat = .mp4,
         waveformFloor: Double = defaultWaveformFloor,
         waveformHeightScale: Double = defaultWaveformHeightScale,
         waveformResolution: WaveformResolution = .standard,
         silenceRemovalThreshold: Double = defaultSilenceRemovalThreshold,
-        voiceInputLocaleIdentifier: String? = nil,
-        diamondHandlePosition: DiamondHandlePosition = .above,
+        voiceInputLocaleIdentifier: String? = "ko-KR",
+        diamondHandlePosition: DiamondHandlePosition = .both,
         trackpadToolColumnSide: TrackpadToolColumnSide = .right,
-        playbackWidgetPosition: PlaybackWidgetPosition = .bottomOfTouchpad,
+        playbackWidgetPosition: PlaybackWidgetPosition = .topOfTouchpad,
         subtitleSaveFormat: SubtitleSaveFormat = .plain,
         showsTimeFrameWidget: Bool = true,
         showsSubtitlePreviewWidget: Bool = true,
@@ -343,10 +343,11 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
 
     static func trackpadHorizontalSensitivityMultiplier(for step: Double) -> Double {
         let clampedStep = clampedTrackpadHorizontalSensitivityStep(step)
-        if clampedStep <= 0 {
-            return pow(16, clampedStep / abs(minimumTrackpadHorizontalSensitivityStep))
+        if clampedStep < 0 {
+            return pow(10.0, clampedStep / 16.0)
+        } else {
+            return pow(10.0, clampedStep / 32.0)
         }
-        return pow(4, clampedStep / maximumTrackpadHorizontalSensitivityStep)
     }
 
     var effectiveWaveformResolution: WaveformResolution {
@@ -433,6 +434,12 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
     func updatingDiamondHandlePosition(_ position: DiamondHandlePosition) -> EditorInterfaceSettings {
         var copy = self
         copy.diamondHandlePosition = position
+        return copy.normalized
+    }
+
+    func updatingTrackpadHorizontalSensitivityStep(_ step: Double) -> EditorInterfaceSettings {
+        var copy = self
+        copy.trackpadHorizontalSensitivityStep = step
         return copy.normalized
     }
 
@@ -527,22 +534,22 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
 
     init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
-        let invertsTrackpadDirection = try container.decodeIfPresent(Bool.self, forKey: .invertsTrackpadDirection) ?? false
+        let invertsTrackpadDirection = try container.decodeIfPresent(Bool.self, forKey: .invertsTrackpadDirection) ?? true
         _ = try container.decodeIfPresent(Bool.self, forKey: .whiteModeEnabled)
         let trackpadHorizontalSensitivityStep = try container.decodeIfPresent(Double.self, forKey: .trackpadHorizontalSensitivityStep) ?? Self.defaultTrackpadHorizontalSensitivityStep
         let textSizeStep = try container.decodeIfPresent(Int.self, forKey: .textSizeStep) ?? Self.defaultTextSizeStep
         let recordingQuality = try container.decodeIfPresent(RecordingQuality.self, forKey: .recordingQuality) ?? .standard
-        let recordingFormat = try container.decodeIfPresent(RecordingFormat.self, forKey: .recordingFormat) ?? .m4a
+        let recordingFormat = try container.decodeIfPresent(RecordingFormat.self, forKey: .recordingFormat) ?? .wav
         let voiceInputMicrophoneGainDecibels = try container.decodeIfPresent(Double.self, forKey: .voiceInputMicrophoneGainDecibels) ?? Self.defaultVoiceInputMicrophoneGainDecibels
-        let videoExportFormat = try container.decodeIfPresent(VideoExportFormat.self, forKey: .videoExportFormat) ?? .mov
+        let videoExportFormat = try container.decodeIfPresent(VideoExportFormat.self, forKey: .videoExportFormat) ?? .mp4
         let waveformFloor = try container.decodeIfPresent(Double.self, forKey: .waveformFloor) ?? Self.defaultWaveformFloor
         let waveformHeightScale = try container.decodeIfPresent(Double.self, forKey: .waveformHeightScale) ?? Self.defaultWaveformHeightScale
         let waveformResolution = try container.decodeIfPresent(WaveformResolution.self, forKey: .waveformResolution) ?? .standard
         let silenceRemovalThreshold = try container.decodeIfPresent(Double.self, forKey: .silenceRemovalThreshold) ?? Self.defaultSilenceRemovalThreshold
-        let voiceInputLocaleIdentifier = try container.decodeIfPresent(String.self, forKey: .voiceInputLocaleIdentifier)
-        let diamondHandlePosition = try container.decodeIfPresent(DiamondHandlePosition.self, forKey: .diamondHandlePosition) ?? .above
+        let voiceInputLocaleIdentifier = try container.decodeIfPresent(String.self, forKey: .voiceInputLocaleIdentifier) ?? "ko-KR"
+        let diamondHandlePosition = try container.decodeIfPresent(DiamondHandlePosition.self, forKey: .diamondHandlePosition) ?? .both
         let trackpadToolColumnSide = try container.decodeIfPresent(TrackpadToolColumnSide.self, forKey: .trackpadToolColumnSide) ?? .right
-        let playbackWidgetPosition = try container.decodeIfPresent(PlaybackWidgetPosition.self, forKey: .playbackWidgetPosition) ?? .bottomOfTouchpad
+        let playbackWidgetPosition = try container.decodeIfPresent(PlaybackWidgetPosition.self, forKey: .playbackWidgetPosition) ?? .topOfTouchpad
         let subtitleSaveFormat = try container.decodeIfPresent(SubtitleSaveFormat.self, forKey: .subtitleSaveFormat) ?? .plain
         let showsTimeFrameWidget = try container.decodeIfPresent(Bool.self, forKey: .showsTimeFrameWidget) ?? true
         let showsSubtitlePreviewWidget = try container.decodeIfPresent(Bool.self, forKey: .showsSubtitlePreviewWidget) ?? true

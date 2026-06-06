@@ -81,6 +81,17 @@ extension ContentViewModel {
             monetizationManager.resetToChannelDefaults()
             applyInternalBuildConfigurationChange(status: "reset")
         }
+
+        func toggleAdminMode() {
+            let nextMode = !(AppEnvironment.adminModeOverride ?? false)
+            AppEnvironment.adminModeOverride = nextMode
+            if nextMode {
+                statusMessage = "Admin Mode Enabled"
+            } else {
+                statusMessage = "Admin Mode Disabled"
+            }
+            refreshFeatureAccessSnapshot()
+        }
     
         func applyRemoveAdsStoreKitResult(
             _ result: RemoveAdsStoreKitResult,

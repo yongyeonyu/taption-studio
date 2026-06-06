@@ -1214,9 +1214,7 @@ extension ContentViewModelTests {
             asset: asset
         )
         model.loadPhotoLibraryVideo(video)
-        model.subtitles = [
-            SubtitleSegment(index: 1, start: 0.0, end: 1.2, text: "A")
-        ]
+        model.subtitles = []
         model.selectedSubtitleID = nil
 
         model.toggleSelectedSubtitleLoopPlayback()

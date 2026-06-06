@@ -852,6 +852,39 @@ struct SubtitleTimelineRowsTests {
         #expect(result.candidate?.kind == "playhead")
     }
 
+    @Test func boundarySnapResultExcludesAttachedBoundariesFromCandidates() {
+        let current = SubtitleSegment(index: 1, start: 0.0, end: 1.0, text: "Current")
+        let next = SubtitleSegment(index: 2, start: 1.0, end: 2.0, text: "Next")
+        
+        let candidates = SubtitleBoundarySnapping.candidates(
+            from: [current, next],
+            fps: 30,
+            totalFrames: 180,
+            excluding: current.id,
+            playheadFrame: 36
+        )
+        
+        let hasFrame30 = candidates.contains { $0.frame == 30 }
+        #expect(!hasFrame30)
+    }
+
+    @Test func boundaryAdjustmentSnapCandidatesExcludesAttachedBoundaries() {
+        let current = SubtitleSegment(index: 1, start: 0.0, end: 1.0, text: "Current")
+        let next = SubtitleSegment(index: 2, start: 1.0, end: 2.0, text: "Next")
+        
+        let ranges = SubtitleBoundaryAdjustment.frameRanges(from: [current, next], fps: 30)
+        let candidates = SubtitleBoundaryAdjustment.snapCandidates(
+            from: [current, next],
+            ranges: ranges,
+            totalFrames: 180,
+            excluding: current.id,
+            playheadFrame: 36
+        )
+        
+        let hasFrame30 = candidates.contains { $0.frame == 30 }
+        #expect(!hasFrame30)
+    }
+
     @Test func boundaryPreviewRangesFollowPlayheadSnapFrameInsteadOfRequestedFrame() throws {
         let current = SubtitleSegment(index: 1, start: 0.0, end: 1.0, text: "Current")
         let next = SubtitleSegment(index: 2, start: 2.0, end: 3.0, text: "Next")

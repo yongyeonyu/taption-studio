@@ -71,7 +71,7 @@ extension EditorSettingsPopupView {
                 )
             ],
             accessibilityID: "picker.settings.recording_format",
-            maxControlWidth: 160
+            maxControlWidth: 210
         )
     }
 

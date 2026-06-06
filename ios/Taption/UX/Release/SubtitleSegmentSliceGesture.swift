@@ -36,8 +36,18 @@ enum SubtitleSegmentSliceGesture {
         return currentY >= segmentTopY
     }
 
+    static func isCommittedPlayheadDeleteSlice(translation: CGSize) -> Bool {
+        let dx = translation.width
+        let dy = translation.height
+        return dy <= -34 && abs(dy) > abs(dx) * 1.2
+    }
+
     static func playheadSliceOffsetY(translationY: CGFloat, maxOffsetY: CGFloat) -> CGFloat {
-        max(0, min(maxOffsetY, translationY))
+        if translationY < 0 {
+            return max(-40, translationY)
+        } else {
+            return min(maxOffsetY, translationY)
+        }
     }
 
     static func playheadSplitFrame(

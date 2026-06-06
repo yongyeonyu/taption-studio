@@ -146,7 +146,8 @@ extension EditorSettingsPopupView {
         valueText: String,
         minLabel: String,
         maxLabel: String,
-        accessibilityID: String
+        accessibilityID: String,
+        valueWidth: CGFloat = 50
     ) -> some View {
         settingCard {
             HStack(alignment: .center, spacing: 10) {
@@ -172,7 +173,7 @@ extension EditorSettingsPopupView {
                 Text(valueText)
                     .font(.system(size: 13, weight: .bold, design: .monospaced))
                     .foregroundStyle(editorInterfaceSettings.palette.primaryText)
-                    .frame(minWidth: 50, minHeight: Metrics.valueBadgeHeight)
+                    .frame(width: valueWidth, height: Metrics.valueBadgeHeight)
                     .background(editorInterfaceSettings.palette.badgeBackground)
                     .overlay(RoundedRectangle(cornerRadius: 0).stroke(editorInterfaceSettings.palette.border, lineWidth: 1))
             }
@@ -210,10 +211,10 @@ extension EditorSettingsPopupView {
     ) -> some View {
         Button(action: action) {
             Text(title)
-                .font(.system(size: 12, weight: .bold))
+                .font(.system(size: 14, weight: .bold))
                 .foregroundStyle(editorInterfaceSettings.palette.primaryText)
                 .frame(height: Metrics.footerButtonHeight)
-                .padding(.horizontal, 8)
+                .padding(.horizontal, 10)
                 .background(
                     isProminent
                         ? editorInterfaceSettings.palette.badgeBackground

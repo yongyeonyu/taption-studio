@@ -104,7 +104,7 @@ struct SubtitleGlobalCanvasSnapshot: Equatable, Sendable {
                 contentWidth: contentWidth,
                 requestedContentOffsetX: viewportState.contentOffsetX,
                 playheadContentX: playheadContentX,
-                keepsPlayheadVisible: false
+                keepsPlayheadVisible: true
             )
         }
 

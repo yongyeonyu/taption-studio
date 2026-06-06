@@ -19,14 +19,14 @@ enum SubtitleEditorTapGesturePolicy {
         isGap: Bool,
         isTextEditing: Bool
     ) -> SubtitleEditorTapIntent {
-        guard !isGap, !isTextEditing else { return .none }
-
-        if tapCount >= 2 && (target == .rowChrome || target == .subtitleText) {
-            return .beginTextEditing
-        }
+        guard !isTextEditing else { return .none }
 
         if tapCount == 1 {
             return .select
+        }
+
+        if !isGap && tapCount >= 2 && (target == .rowChrome || target == .subtitleText) {
+            return .beginTextEditing
         }
 
         return .none

@@ -47,10 +47,10 @@ struct PadBottomMenuBarView: View {
     private let transportButtonSize: CGFloat = 62 * 0.7
     private let transportIconSize: CGFloat = 44 * 0.7
     private let transportReservedWidth: CGFloat = 362 * 0.7
-    private let transportVerticalLift: CGFloat = 12 * 0.7
+    private let transportVerticalLift: CGFloat = 12 * 0.7 + 12
     private let transportHorizontalSpacing: CGFloat = 6 * 0.7
     private let menuVerticalPadding: CGFloat = 2
-    private let menuBottomPadding: CGFloat = 4
+    private let menuBottomPadding: CGFloat = 4 + 12
 
     var body: some View {
         GeometryReader { proxy in

@@ -164,7 +164,16 @@ final class ContentViewModel: ObservableObject {
     @Published var waveformLoadState: WaveformLoadState
     @Published var waveformSpeechRanges: [WaveformSpeechRange]
     @Published var waveformSpeechRegionLoadState: WaveformSpeechRegionLoadState
-    @Published var selectedSubtitleID: UUID?
+    @Published var selectedSubtitleID: UUID? {
+        didSet {
+            if isSelectedSubtitleLoopPlaybackActive, let selectedSubtitleID {
+                if let segment = displayedSubtitles.first(where: { $0.id == selectedSubtitleID }) {
+                    selectedSubtitleLoopSegmentID = segment.id
+                    selectedSubtitleLoopTimeRange = segment.start...segment.end
+                }
+            }
+        }
+    }
     @Published var unsavedSubtitleChanges: SubtitleUnsavedChangeSet
     @Published var canUndoSubtitleEdit = false
     @Published var canRedoSubtitleEdit = false

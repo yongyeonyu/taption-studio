@@ -121,6 +121,7 @@ extension EditorCanvasView {
     }
 
     func beginSubtitleEditorTextEditing(_ segmentID: UUID) {
+        textInputNavigationController.prepareSubtitleEditorTransfer(to: segmentID)
         onPausePlaybackForTimelineInteraction()
         cancelVoiceInputPanels()
         onSelectSubtitleWithPlayhead(segmentID, nil)

@@ -65,6 +65,11 @@ struct TimelineZoomState: Equatable, Sendable {
         interactionStartScale = Self.fitScale
     }
 
+    mutating func zoomToScale(_ targetScale: Double) {
+        scale = Self.clampedScale(targetScale)
+        interactionStartScale = scale
+    }
+
     mutating func zoomIn(multiplier: Double = 1.5) {
         let nextScale = scale * max(1.01, multiplier)
         scale = Self.clampedScale(nextScale)

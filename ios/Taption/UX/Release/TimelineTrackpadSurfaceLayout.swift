@@ -7,7 +7,7 @@ struct TimelineTrackpadSurfaceLayout: Equatable {
     static let toolButtonCount = 4
     static let controlColumnTopInset: CGFloat = 5
     static let controlColumnSpacing: CGFloat = 8
-    static let specialAreaBottomInset: CGFloat = 2
+    static let specialAreaBottomInset: CGFloat = 5
     static let specialAreaRowCount = 3
     static let playPauseIconSize: CGFloat = 16
     static let minimumMainTrackpadWidth: CGFloat = 72
@@ -15,7 +15,7 @@ struct TimelineTrackpadSurfaceLayout: Equatable {
     static let topPlaybackTransportLiftExtension: CGFloat = 10
 
     static var controlColumnWidth: CGFloat {
-        (CGFloat(toolButtonCount) * toolButtonSize)
+        (3 * toolButtonSize) + 32.2
             + (CGFloat(max(0, toolButtonCount - 1)) * toolButtonSpacing)
     }
 

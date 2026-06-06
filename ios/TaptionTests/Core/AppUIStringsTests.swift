@@ -243,9 +243,9 @@ struct AppUIStringsTests {
 
     @Test func subtitleEditorButtonLabelsUseRequestedRelabeling() {
         #expect(AppUIStrings.silenceSegmentDeleteTitle == "Del")
-        #expect(AppUIStrings.splitMenuTitle == "Add")
-        #expect(AppUIStrings.addRowMenuTitle == "Sub")
-        #expect(AppUIStrings.addSilenceSubtitleTitle == "Sub")
+        #expect(AppUIStrings.splitMenuTitle == "Row")
+        #expect(AppUIStrings.addRowMenuTitle == "Cap")
+        #expect(AppUIStrings.addSilenceSubtitleTitle == "Cap")
     }
 
     @Test func editorLayoutStringsStayEnglishAndActionable() {

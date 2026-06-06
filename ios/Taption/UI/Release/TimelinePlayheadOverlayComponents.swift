@@ -104,6 +104,9 @@ struct TimelinePlayheadOverlayView: View {
     let onScrubPlayheadFrame: (Int, Bool) -> Void
     let requestSubtitleSplit: (UUID, Int) -> Void
     let requestSilencePlayheadAdd: (SubtitleSegment, Int) -> Void
+    let requestSubtitleDelete: (UUID) -> Void
+    let onSliceDragOffsetChanged: (CGFloat) -> Void
+    let onRequestFrameJump: () -> Void
 
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
 
@@ -124,7 +127,8 @@ struct TimelinePlayheadOverlayView: View {
                         activeSubtitleText: activeSubtitleText,
                         clampedXPosition: playheadBridge.xPosition,
                         viewportWidth: proxy.size.width,
-                        rulerHeight: 46
+                        rulerHeight: 46,
+                        onTapTimeFrame: onRequestFrameJump
                     )
                     .offset(x: 0, y: waveformWidgetFrame.minY)
                     .zIndex(10)
@@ -174,7 +178,11 @@ struct TimelinePlayheadOverlayView: View {
                 },
                 onCommitSilenceAdd: { target in
                     requestSilencePlayheadAdd(target.silenceSegment, target.playheadFrame)
-                }
+                },
+                onCommitDelete: { segmentID in
+                    requestSubtitleDelete(segmentID)
+                },
+                onSliceDragOffsetChanged: onSliceDragOffsetChanged
             )
         }
     }

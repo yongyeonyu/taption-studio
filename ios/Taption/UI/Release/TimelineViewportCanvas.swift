@@ -267,9 +267,25 @@ struct TimelineViewportCanvas<Content: View>: View {
                 }
             }
             .onAppear {
-                if !syncSelectionCenterIfNeeded(layout) {
-                    syncPlaybackCenterIfNeeded(layout)
+                if !syncSelectionCenterIfNeeded(layout) && !syncPlaybackCenterIfNeeded(layout) {
+                    if videoState.totalFrames > 0 {
+                        viewportState.centerOnFrame(
+                            videoState.currentFrame,
+                            totalFrames: totalFrames,
+                            viewportWidth: layout.viewportWidth,
+                            contentWidth: layout.contentWidth
+                        )
+                    }
                 }
+            }
+            .onChange(of: videoState.sourceName) { _, newName in
+                guard !newName.isEmpty else { return }
+                viewportState.centerOnFrame(
+                    videoState.currentFrame,
+                    totalFrames: totalFrames,
+                    viewportWidth: layout.viewportWidth,
+                    contentWidth: layout.contentWidth
+                )
             }
             .onDisappear {
                 if isPlayheadScrubbing {
@@ -295,15 +311,17 @@ struct TimelineViewportCanvas<Content: View>: View {
         return true
     }
 
-    private func syncPlaybackCenterIfNeeded(_ layout: TimelineViewportLayout) {
+    @discardableResult
+    private func syncPlaybackCenterIfNeeded(_ layout: TimelineViewportLayout) -> Bool {
         guard followsPlaybackCentered, !zoomState.isFitToView else {
-            return
+            return false
         }
         viewportState.followPlayheadCentered(
             viewportWidth: layout.viewportWidth,
             contentWidth: layout.contentWidth,
             playheadContentX: layout.playheadContentX
         )
+        return true
     }
 }
 

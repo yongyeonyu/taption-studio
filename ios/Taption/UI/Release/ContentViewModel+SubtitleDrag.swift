@@ -292,6 +292,7 @@ extension ContentViewModel {
             targetFrame: targetFrame,
             fps: videoState.normalizedFPS,
             totalFrames: editableTimelineTotalFrames,
+            playheadFrame: videoState.currentFrame,
             behavior: behavior,
             context: subtitleBoundaryDragSession?.dragContext
         )

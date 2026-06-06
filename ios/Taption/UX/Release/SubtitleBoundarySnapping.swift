@@ -74,7 +74,9 @@ enum SubtitleBoundarySnapping {
             if distance > threshold {
                 break
             }
-            if candidateFrame >= lower && candidateFrame <= upper,
+            let maxDistance = candidate.kind == "vad" ? max(4, threshold / 2) : threshold
+            if distance <= maxDistance,
+               candidateFrame >= lower && candidateFrame <= upper,
                !isExcluded(candidateFrame, by: excludedOriginalFrames) {
                 let priority = candidatePriority(candidate.kind)
                 if distance < bestDistance || (distance == bestDistance && priority > bestPriority) {
@@ -94,7 +96,9 @@ enum SubtitleBoundarySnapping {
             if distance > threshold {
                 break
             }
-            if candidateFrame >= lower && candidateFrame <= upper,
+            let maxDistance = candidate.kind == "vad" ? max(4, threshold / 2) : threshold
+            if distance <= maxDistance,
+               candidateFrame >= lower && candidateFrame <= upper,
                !isExcluded(candidateFrame, by: excludedOriginalFrames) {
                 let priority = candidatePriority(candidate.kind)
                 if distance < bestDistance || (distance == bestDistance && priority > bestPriority) {
@@ -119,14 +123,15 @@ enum SubtitleBoundarySnapping {
         fps: Double,
         totalFrames: Int,
         excluding segmentID: UUID,
-        playheadFrame: Int? = nil
+        playheadFrame: Int? = nil,
+        speechRanges: [WaveformSpeechRange] = []
     ) -> [SubtitleBoundarySnapCandidate] {
         let normalizedFPS = FrameClockSync.normalizeFPS(fps)
         let durationFrame = max(totalFrames, inferredTotalFrames(from: subtitles, fps: normalizedFPS))
         var candidates: [SubtitleBoundarySnapCandidate] = []
-        candidates.reserveCapacity(max(0, subtitles.count - 1) * 2 + 3)
+        candidates.reserveCapacity(max(0, subtitles.count - 1) * 2 + 3 + speechRanges.count * 2)
         candidates.append(
-            SubtitleBoundarySnapCandidate(frame: 0, segmentID: nil, kind: "timeline"),
+            SubtitleBoundarySnapCandidate(frame: 0, segmentID: nil, kind: "timeline")
         )
         candidates.append(
             SubtitleBoundarySnapCandidate(
@@ -145,11 +150,44 @@ enum SubtitleBoundarySnapping {
             )
         }
 
-        for segment in subtitles where segment.id != segmentID {
+        for range in speechRanges {
+            let startFrame = FrameClockSync.frame(for: range.start, fps: normalizedFPS, mode: .nearest)
+            let endFrame = FrameClockSync.frame(for: range.end, fps: normalizedFPS, mode: .nearest)
+            candidates.append(SubtitleBoundarySnapCandidate(frame: startFrame, segmentID: nil, kind: "vad"))
+            candidates.append(SubtitleBoundarySnapCandidate(frame: endFrame, segmentID: nil, kind: "vad"))
+        }
+
+        let excludedIndex = subtitles.firstIndex(where: { $0.id == segmentID })
+
+        for (index, segment) in subtitles.enumerated() {
+            guard segment.id != segmentID else { continue }
             let range = FrameClockSync.segmentFrameRange(for: segment, fps: normalizedFPS)
             let kind = segment.isGap ? "gap" : "subtitle"
-            candidates.append(SubtitleBoundarySnapCandidate(frame: range.lowerBound, segmentID: segment.id, kind: kind))
-            candidates.append(SubtitleBoundarySnapCandidate(frame: range.upperBound, segmentID: segment.id, kind: kind))
+
+            var excludeStart = false
+            if let excludedIndex, index == excludedIndex + 1 {
+                let excludedSegment = subtitles[excludedIndex]
+                let excludedRange = FrameClockSync.segmentFrameRange(for: excludedSegment, fps: normalizedFPS)
+                if range.lowerBound == excludedRange.upperBound {
+                    excludeStart = true
+                }
+            }
+
+            var excludeEnd = false
+            if let excludedIndex, index == excludedIndex - 1 {
+                let excludedSegment = subtitles[excludedIndex]
+                let excludedRange = FrameClockSync.segmentFrameRange(for: excludedSegment, fps: normalizedFPS)
+                if range.upperBound == excludedRange.lowerBound {
+                    excludeEnd = true
+                }
+            }
+
+            if !excludeStart {
+                candidates.append(SubtitleBoundarySnapCandidate(frame: range.lowerBound, segmentID: segment.id, kind: kind))
+            }
+            if !excludeEnd {
+                candidates.append(SubtitleBoundarySnapCandidate(frame: range.upperBound, segmentID: segment.id, kind: kind))
+            }
         }
 
         return deduplicatedCandidates(candidates)
@@ -248,6 +286,8 @@ enum SubtitleBoundarySnapping {
             return 10
         case "gap":
             return 8
+        case "vad":
+            return 6
         case "timeline":
             return 5
         default:

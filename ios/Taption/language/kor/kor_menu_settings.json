@@ -6,7 +6,7 @@
     { "key": "menu.open_file", "source": "Open File", "target": "파일 열기" },
     { "key": "menu.open_video", "source": "Open Video", "target": "영상 열기" },
     { "key": "menu.open_project", "source": "Open Project", "target": "프로젝트 열기" },
-    { "key": "menu.add_subtitle", "source": "Sub", "target": "자막" },
+    { "key": "menu.add_subtitle", "source": "Cap", "target": "자막" },
     { "key": "menu.delete_row", "source": "Delete", "target": "삭제" },
     { "key": "menu.settings", "source": "Settings", "target": "설정" },
     { "key": "menu.personalization", "source": "Personalization", "target": "개인화" },

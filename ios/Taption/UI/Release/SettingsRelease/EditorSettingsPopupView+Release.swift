@@ -13,28 +13,21 @@ extension EditorSettingsPopupView {
     }
 
     var trackpadHorizontalSensitivityRow: some View {
-        steppedValueRow(
+        sliderValueRow(
             title: uiText(AppUIStrings.settingsTrackpadHorizontalSensitivityTitle),
             detail: uiText(AppUIStrings.settingsTrackpadHorizontalSensitivityDetail),
+            value: Binding(
+                get: { settings.trackpadHorizontalSensitivityStep },
+                set: { onChange(settings.updatingTrackpadHorizontalSensitivityStep($0)) }
+            ),
+            range: EditorInterfaceSettings.minimumTrackpadHorizontalSensitivityStep...EditorInterfaceSettings.maximumTrackpadHorizontalSensitivityStep,
+            step: EditorInterfaceSettings.trackpadHorizontalSensitivityStepInterval,
             valueText: trackpadHorizontalSensitivityDisplayValue,
-            valueMinWidth: 120,
-            decreaseAccessibilityID: "button.settings.trackpad_horizontal_sensitivity.decrease",
-            increaseAccessibilityID: "button.settings.trackpad_horizontal_sensitivity.increase",
-            isDecreaseEnabled: settings.trackpadHorizontalSensitivityStep > EditorInterfaceSettings.minimumTrackpadHorizontalSensitivityStep,
-            isIncreaseEnabled: settings.trackpadHorizontalSensitivityStep < EditorInterfaceSettings.maximumTrackpadHorizontalSensitivityStep
-        ) {
-            onChange(
-                settings.steppingTrackpadHorizontalSensitivity(
-                    -EditorInterfaceSettings.trackpadHorizontalSensitivityStepInterval
-                )
-            )
-        } onIncrease: {
-            onChange(
-                settings.steppingTrackpadHorizontalSensitivity(
-                    EditorInterfaceSettings.trackpadHorizontalSensitivityStepInterval
-                )
-            )
-        }
+            minLabel: String(format: "%.0f", EditorInterfaceSettings.minimumTrackpadHorizontalSensitivityStep),
+            maxLabel: String(format: "+%.0f", EditorInterfaceSettings.maximumTrackpadHorizontalSensitivityStep),
+            accessibilityID: "picker.settings.trackpad_horizontal_sensitivity",
+            valueWidth: 125
+        )
     }
 
     var trackpadToolColumnSideRow: some View {
@@ -56,7 +49,7 @@ extension EditorSettingsPopupView {
                 )
             ],
             accessibilityID: "picker.settings.trackpad_tool_column_side",
-            maxControlWidth: 170
+            maxControlWidth: 210
         )
     }
 
@@ -79,7 +72,7 @@ extension EditorSettingsPopupView {
                 )
             ],
             accessibilityID: "picker.settings.playback_widget_position",
-            maxControlWidth: 190
+            maxControlWidth: 210
         )
     }
 

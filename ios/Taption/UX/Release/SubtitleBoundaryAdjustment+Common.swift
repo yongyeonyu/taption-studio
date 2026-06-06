@@ -68,11 +68,38 @@ extension SubtitleBoundaryAdjustment {
                 )
             )
         }
-        for segment in rows where segment.id != segmentID {
+
+        let excludedIndex = rows.firstIndex(where: { $0.id == segmentID })
+
+        for (index, segment) in rows.enumerated() {
+            guard segment.id != segmentID else { continue }
             guard let range = ranges[segment.id] else { continue }
             let kind = segment.isGap ? "gap" : "subtitle"
-            candidates.append(SubtitleBoundarySnapCandidate(frame: range.startFrame, segmentID: segment.id, kind: kind))
-            candidates.append(SubtitleBoundarySnapCandidate(frame: range.endFrame, segmentID: segment.id, kind: kind))
+
+            var excludeStart = false
+            if let excludedIndex, index == excludedIndex + 1 {
+                if let excludedRange = ranges[segmentID] {
+                    if range.startFrame == excludedRange.endFrame {
+                        excludeStart = true
+                    }
+                }
+            }
+
+            var excludeEnd = false
+            if let excludedIndex, index == excludedIndex - 1 {
+                if let excludedRange = ranges[segmentID] {
+                    if range.endFrame == excludedRange.startFrame {
+                        excludeEnd = true
+                    }
+                }
+            }
+
+            if !excludeStart {
+                candidates.append(SubtitleBoundarySnapCandidate(frame: range.startFrame, segmentID: segment.id, kind: kind))
+            }
+            if !excludeEnd {
+                candidates.append(SubtitleBoundarySnapCandidate(frame: range.endFrame, segmentID: segment.id, kind: kind))
+            }
         }
         return SubtitleBoundarySnapping.deduplicatedCandidates(candidates)
     }

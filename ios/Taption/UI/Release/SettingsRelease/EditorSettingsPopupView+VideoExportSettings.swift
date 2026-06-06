@@ -25,7 +25,7 @@ extension EditorSettingsPopupView {
                 )
             ],
             accessibilityID: "picker.settings.video_export_format",
-            maxControlWidth: 170
+            maxControlWidth: 210
         )
     }
 }

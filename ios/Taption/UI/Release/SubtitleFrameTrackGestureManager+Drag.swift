@@ -30,7 +30,8 @@ extension SubtitleFrameTrackGestureManager {
         targetFrame: Int,
         subtitles: [SubtitleSegment],
         videoState: VideoPresentationState,
-        totalFrames: Int
+        totalFrames: Int,
+        speechRanges: [WaveformSpeechRange] = []
     ) {
         let smoothedTargetFrame = boundaryDragFrameSmoother.filteredFrame(targetFrame)
         let playheadFrame = FrameClockSync.clampedFrame(videoState.currentFrame, totalFrames: totalFrames)
@@ -68,7 +69,8 @@ extension SubtitleFrameTrackGestureManager {
                 requestedFrame: smoothedTargetFrame,
                 fps: videoState.normalizedFPS,
                 totalFrames: totalFrames,
-                playheadFrame: playheadFrame
+                playheadFrame: playheadFrame,
+                speechRanges: speechRanges
             )
         )
         let effectiveTargetFrame = pausedBoundaryDragTargetFrame(
@@ -83,7 +85,8 @@ extension SubtitleFrameTrackGestureManager {
             requestedFrame: effectiveTargetFrame,
             fps: videoState.normalizedFPS,
             totalFrames: totalFrames,
-            playheadFrame: playheadFrame
+            playheadFrame: playheadFrame,
+            speechRanges: speechRanges
         )
         let adjustedTargetFrame = resolvedSnapFeedback?.snapFrame ?? effectiveTargetFrame
         activeBoundaryDragFrame = adjustedTargetFrame
@@ -122,7 +125,8 @@ extension SubtitleFrameTrackGestureManager {
                 previewFrameRanges: previewFrameRanges,
                 fps: videoState.normalizedFPS,
                 totalFrames: totalFrames,
-                playheadFrame: playheadFrame
+                playheadFrame: playheadFrame,
+                speechRanges: speechRanges
             )
         )
         guard previewFrameRanges != boundaryDragPreviewFrameRanges else { return }
@@ -136,7 +140,8 @@ extension SubtitleFrameTrackGestureManager {
         targetFrame: Int,
         subtitles: [SubtitleSegment],
         videoState: VideoPresentationState,
-        totalFrames: Int
+        totalFrames: Int,
+        speechRanges: [WaveformSpeechRange] = []
     ) {
         let smoothedTargetFrame = boundaryDragFrameSmoother.filteredFrame(targetFrame)
         let playheadFrame = FrameClockSync.clampedFrame(videoState.currentFrame, totalFrames: totalFrames)
@@ -174,7 +179,8 @@ extension SubtitleFrameTrackGestureManager {
                 requestedFrame: smoothedTargetFrame,
                 fps: videoState.normalizedFPS,
                 totalFrames: totalFrames,
-                playheadFrame: playheadFrame
+                playheadFrame: playheadFrame,
+                speechRanges: speechRanges
             )
         )
         let effectiveTargetFrame = pausedBoundaryDragTargetFrame(
@@ -189,7 +195,8 @@ extension SubtitleFrameTrackGestureManager {
             requestedFrame: effectiveTargetFrame,
             fps: videoState.normalizedFPS,
             totalFrames: totalFrames,
-            playheadFrame: playheadFrame
+            playheadFrame: playheadFrame,
+            speechRanges: speechRanges
         )
         let adjustedTargetFrame = resolvedSnapFeedback?.snapFrame ?? effectiveTargetFrame
         if let proposal = SubtitleSegmentMergeProposal.resolveForDrag(

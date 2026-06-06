@@ -293,7 +293,7 @@ extension ContentViewModel {
         }
     
         func selectSubtitle(_ segmentID: UUID) {
-            guard hasEditableSubtitleID(segmentID) else { return }
+            guard subtitle(for: segmentID) != nil else { return }
             selectedSubtitleID = segmentID
             if voiceScriptState.isActive {
                 voiceScriptState.selectedSegmentID = segmentID
@@ -308,7 +308,7 @@ extension ContentViewModel {
         }
     
         func selectSubtitleAndSyncPlayback(_ segmentID: UUID, preferredFrame: Int? = nil) {
-            guard let segment = editableSubtitle(for: segmentID) else { return }
+            guard let segment = subtitle(for: segmentID) else { return }
             let fps = videoState.normalizedFPS
             let segmentRange = FrameClockSync.segmentFrameRange(for: segment, fps: fps)
             let upperPlayableFrame = max(segmentRange.lowerBound, segmentRange.upperBound - 1)

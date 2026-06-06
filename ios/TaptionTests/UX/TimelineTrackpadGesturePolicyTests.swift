@@ -97,6 +97,17 @@ struct TimelineTrackpadGesturePolicyTests {
         #expect(decision == .slice)
     }
 
+    @Test func twoFingerUpwardDragStartsSliceInsteadOfPinch() {
+        let decision = TimelineTrackpadGesturePolicy.twoFingerDecision(
+            startCentroid: CGPoint(x: 120, y: 40),
+            currentCentroid: CGPoint(x: 123, y: 22),
+            startDistance: 96,
+            currentDistance: 101
+        )
+
+        #expect(decision == .slice)
+    }
+
     @Test func strongScaleChangeStillKeepsPinchIntent() {
         let decision = TimelineTrackpadGesturePolicy.twoFingerDecision(
             startCentroid: CGPoint(x: 120, y: 40),
@@ -134,7 +145,7 @@ struct TimelineTrackpadGesturePolicyTests {
         #expect(translation == -8)
     }
 
-    @Test func twoFingerSliceVisualOffsetFollowsOnlyDownwardCentroidMotion() {
+    @Test func twoFingerSliceVisualOffsetFollowsCentroidMotion() {
         #expect(
             TimelineTrackpadGesturePolicy.twoFingerSliceVisualOffsetY(
                 startCentroid: CGPoint(x: 120, y: 40),
@@ -145,7 +156,7 @@ struct TimelineTrackpadGesturePolicyTests {
             TimelineTrackpadGesturePolicy.twoFingerSliceVisualOffsetY(
                 startCentroid: CGPoint(x: 120, y: 40),
                 currentCentroid: CGPoint(x: 140, y: 32)
-            ) == 0
+            ) == -8
         )
     }
 
@@ -178,12 +189,12 @@ struct TimelineTrackpadGesturePolicyTests {
         #expect(decision == .slice)
     }
 
-    @Test func playheadHandleUpwardVerticalMotionDoesNotStartSliceReveal() {
+    @Test func playheadHandleUpwardVerticalMotionDoesStartSliceReveal() {
         let decision = TimelineTrackpadGesturePolicy.playheadHandleDragIntent(
             translation: CGSize(width: 4, height: -18)
         )
 
-        #expect(decision == .pending)
+        #expect(decision == .slice)
     }
 
     @Test func playheadDragFrameFilterSuppressesSingleFrameReverseJitter() {

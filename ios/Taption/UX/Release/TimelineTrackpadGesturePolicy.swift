@@ -100,8 +100,8 @@ enum TimelineTrackpadGesturePolicy {
         let distanceDelta = abs(safeCurrentDistance - safeStartDistance)
         let scaleDelta = abs(safeCurrentDistance / safeStartDistance - 1)
 
-        if translationY >= sliceTranslationThreshold,
-           translationY > abs(translationX) * sliceVerticalDominanceRatio,
+        if abs(translationY) >= sliceTranslationThreshold,
+           abs(translationY) > abs(translationX) * sliceVerticalDominanceRatio,
            scaleDelta <= sliceMaximumScaleDelta {
             return .slice
         }
@@ -128,7 +128,12 @@ enum TimelineTrackpadGesturePolicy {
         startCentroid: CGPoint,
         currentCentroid: CGPoint
     ) -> CGFloat {
-        max(0, currentCentroid.y - startCentroid.y)
+        let dy = currentCentroid.y - startCentroid.y
+        if dy < 0 {
+            return max(-40, dy)
+        } else {
+            return min(40, dy)
+        }
     }
 
     static func playheadHandleDragIntent(
@@ -145,8 +150,7 @@ enum TimelineTrackpadGesturePolicy {
             return .pending
         }
 
-        if dy > 0,
-           absoluteY >= axisTranslationThreshold,
+        if absoluteY >= axisTranslationThreshold,
            absoluteY > absoluteX * axisDominanceRatio {
             return .slice
         }
