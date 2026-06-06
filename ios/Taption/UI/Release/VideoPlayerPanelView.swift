@@ -86,7 +86,7 @@ struct VideoPlayerPanelView: View {
                     if isVideoLoaded {
                         HStack {
                             Spacer()
-                            VerticalVolumeSlider(volume: $volume, isInteracting: $isVolumeInteracting)
+                            VerticalVolumeSlider(player: player, volume: $volume, isInteracting: $isVolumeInteracting)
                                 .opacity(isVolumeInteracting ? 1.0 : 0.5)
                                 .animation(.easeInOut(duration: 0.2), value: isVolumeInteracting)
                                 .padding(.trailing, compact ? 8 : 16)
@@ -369,6 +369,7 @@ struct VideoSourceStatusView: View {
 }
 
 struct VerticalVolumeSlider: View {
+    let player: AVPlayer?
     @Binding var volume: Float
     @Binding var isInteracting: Bool
 
@@ -381,11 +382,14 @@ struct VerticalVolumeSlider: View {
                 .background(Color.black.opacity(0.35))
                 .clipShape(Circle())
                 .onTapGesture {
+                    let newVolume: Float
                     if volume > 0 {
-                        volume = 0
+                        newVolume = 0
                     } else {
-                        volume = 0.5
+                        newVolume = 0.5
                     }
+                    volume = newVolume
+                    player?.volume = newVolume
                 }
 
             // Slider Track
@@ -408,7 +412,9 @@ struct VerticalVolumeSlider: View {
                             let height = geom.size.height
                             guard height > 0 else { return }
                             let progress = 1.0 - (val.location.y / height)
-                            volume = Float(max(0.0, min(1.0, progress)))
+                            let newVolume = Float(max(0.0, min(1.0, progress)))
+                            volume = newVolume
+                            player?.volume = newVolume
                         }
                         .onEnded { _ in
                             DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) {

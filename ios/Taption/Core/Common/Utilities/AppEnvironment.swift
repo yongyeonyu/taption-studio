@@ -54,6 +54,9 @@ struct AppEnvironment: Equatable, Sendable {
     }
 
     nonisolated var isInternalBuild: Bool {
-        return Self.adminModeOverride ?? false
+        if let override = Self.adminModeOverride {
+            return override
+        }
+        return channel == .internalBuild
     }
 }
