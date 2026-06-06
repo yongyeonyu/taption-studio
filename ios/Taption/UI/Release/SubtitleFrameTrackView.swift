@@ -544,15 +544,23 @@ struct SubtitleFrameTrackView: View {
                 }
                 ForEach(visibleRealBlockLayouts) { blockLayout in
                     let block = blockLayout.block
-                    let isStartPlayheadSnap = gestureManager.isPlayheadSnapFeedback(
-                        renderedSnapFeedback,
+                    let isStartPlayheadSnap = AttachedBoundaryPlayheadSnapPolicy.shouldUsePlayheadSnap(
+                        feedback: renderedSnapFeedback,
                         segmentID: block.segment.id,
-                        edge: .start
+                        edge: .start,
+                        boundaryFrame: block.startFrame,
+                        subtitles: displaySubtitles,
+                        fps: fps,
+                        frameRanges: displayFrameRanges
                     )
-                    let isEndPlayheadSnap = gestureManager.isPlayheadSnapFeedback(
-                        renderedSnapFeedback,
+                    let isEndPlayheadSnap = AttachedBoundaryPlayheadSnapPolicy.shouldUsePlayheadSnap(
+                        feedback: renderedSnapFeedback,
                         segmentID: block.segment.id,
-                        edge: .end
+                        edge: .end,
+                        boundaryFrame: block.endFrame,
+                        subtitles: displaySubtitles,
+                        fps: fps,
+                        frameRanges: displayFrameRanges
                     )
                     let visiblePlayheadTailX = PlayheadVisualState.subtitleTrackSegmentTailGlobalX(
                         playheadContentX: layout.playheadContentX,

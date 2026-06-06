@@ -9,14 +9,32 @@ struct SettingsInfoPopupContent: Identifiable, Equatable {
 
 struct EditorSettingsPopupView: View {
     enum Metrics {
-        static let panelPadding: CGFloat = 8
-        static let rowSpacing: CGFloat = 8
-        static let titleFontSize: CGFloat = 13
-        static let detailButtonSize: CGFloat = 20
+        static let panelPadding: CGFloat = 5
+        static let rowSpacing: CGFloat = 5
+        static let titleFontSize: CGFloat = 12
+        static let detailButtonSize: CGFloat = 16
         static let stepButtonWidth: CGFloat = 32
-        static let stepButtonHeight: CGFloat = 30
-        static let valueBadgeHeight: CGFloat = 30
-        static let footerButtonHeight: CGFloat = 30
+        static let stepButtonHeight: CGFloat = 24
+        static let valueBadgeHeight: CGFloat = 24
+        static let footerButtonHeight: CGFloat = 24
+        static let compactPopupMaxWidth: CGFloat = 360
+        static let regularPopupMaxWidth: CGFloat = 520
+        static let compactCategoryTabWidth: CGFloat = 68
+        static let regularCategoryTabWidth: CGFloat = 82
+        static let categoryTabSpacing: CGFloat = 8
+    }
+
+    enum SettingsCategory: String, CaseIterable, Identifiable {
+        case control, display, speech, system
+        var id: String { self.rawValue }
+        var label: String {
+            switch self {
+            case .control: return "조작"
+            case .display: return "화면"
+            case .speech: return "음성"
+            case .system: return "시스템"
+            }
+        }
     }
 
     let settings: EditorInterfaceSettings
@@ -53,6 +71,7 @@ struct EditorSettingsPopupView: View {
     @State var waveformVADDraftSelectionMode = EditorInterfaceSettings.defaultWaveformVADSelectionMode
     @State var waveformVADDraftPresetLevel = EditorInterfaceSettings.defaultWaveformVADPresetLevel
     @State var waveformVADDraftSettings = WaveformVADSensitivitySettings.default
+    @State var selectedCategory: SettingsCategory = .control
 
     var body: some View {
         let chromeStyle = editorInterfaceSettings.palette
@@ -71,59 +90,44 @@ struct EditorSettingsPopupView: View {
 
             VStack(alignment: .leading, spacing: 8) {
                 header
-                if horizontalSizeClass == .compact {
-                    VStack(alignment: .leading, spacing: 8) {
-                        trackpadDirectionToggle
-                        trackpadHorizontalSensitivityRow
-                        trackpadToolColumnSideRow
-                        playbackWidgetPositionRow
-                        timeFrameWidgetToggle
-                        subtitlePreviewWidgetToggle
-                        textSizeRow
-                        diamondHandlePositionRow
-                        waveformControlsRow
-                        
-                        // Extension slots for additional settings sections (VStack)
-                        voiceSettingsCompactSection
-                        videoExportSettingsSection
-                        speakerSettingsSection
-                        
-                        voiceInputLocaleRow
-                        adPrivacyOptionsRow
-                        temporaryStorageRow
-                    }
-                } else {
-                    HStack(alignment: .top, spacing: 5) {
-                        VStack(alignment: .leading, spacing: 5) {
-                            trackpadDirectionToggle
-                            trackpadToolColumnSideRow
-                            timeFrameWidgetToggle
-                            textSizeRow
-                            waveformControlsRow
-                            
-                            // Extension slots for additional settings sections (Left Column)
-                            voiceSettingsLeftSection
-                            speakerSettingsSection
-                            
-                            voiceInputLocaleRow
-                            adPrivacyOptionsRow
-                        }
-                        .frame(maxWidth: .infinity, alignment: .topLeading)
 
-                        VStack(alignment: .leading, spacing: 5) {
-                            trackpadHorizontalSensitivityRow
-                            playbackWidgetPositionRow
-                            subtitlePreviewWidgetToggle
-                            diamondHandlePositionRow
-                            
-                            // Extension slots for additional settings sections (Right Column)
-                            videoExportSettingsSection
-                            voiceSettingsRightSection
-                            
-                            temporaryStorageRow
+                // Category Tab Selector
+                HStack(spacing: Metrics.categoryTabSpacing) {
+                    ForEach(SettingsCategory.allCases) { cat in
+                        Button(action: {
+                            selectedCategory = cat
+                        }) {
+                            VStack(spacing: 4) {
+                                Text(cat.label)
+                                    .font(.system(size: 13, weight: selectedCategory == cat ? .bold : .medium))
+                                    .foregroundStyle(selectedCategory == cat ? chromeStyle.accentPrimary : chromeStyle.mutedText)
+
+                                Rectangle()
+                                    .fill(selectedCategory == cat ? chromeStyle.accentPrimary : Color.clear)
+                                    .frame(height: 2)
+                            }
                         }
-                        .frame(maxWidth: .infinity, alignment: .topLeading)
+                        .buttonStyle(.plain)
+                        .frame(
+                            width: horizontalSizeClass == .compact
+                                ? Metrics.compactCategoryTabWidth
+                                : Metrics.regularCategoryTabWidth
+                        )
                     }
+                }
+                .frame(maxWidth: .infinity, alignment: .center)
+                .padding(.bottom, 4)
+
+                // Render selected category content
+                switch selectedCategory {
+                case .control:
+                    controlCategoryContent
+                case .display:
+                    displayCategoryContent
+                case .speech:
+                    speechCategoryContent
+                case .system:
+                    systemCategoryContent
                 }
 
                 /*
@@ -134,7 +138,11 @@ struct EditorSettingsPopupView: View {
                 footer
             }
             .padding(5)
-            .frame(maxWidth: horizontalSizeClass == .compact ? 390 : 780)
+            .frame(
+                maxWidth: horizontalSizeClass == .compact
+                    ? Metrics.compactPopupMaxWidth
+                    : Metrics.regularPopupMaxWidth
+            )
             .background(chromeStyle.popupBackground)
             .overlay(RoundedRectangle(cornerRadius: 0).stroke(chromeStyle.popupBorder, lineWidth: 1))
             .shadow(color: chromeStyle.badgeShadow, radius: 22, x: 0, y: 12)

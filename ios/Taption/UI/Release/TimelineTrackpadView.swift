@@ -406,6 +406,22 @@ struct TimelineTrackpadView: View {
         )
     }
 
+    private var zoomSensitivityMultiplier: CGFloat {
+        let minScale = TimelineZoomState.fitScale
+        let maxScale = TimelineZoomState.maximumScale
+        let currentScale = max(minScale, min(maxScale, zoomState.scale))
+
+        let logMin = log(minScale)
+        let logMax = log(maxScale)
+        let logCurrent = log(currentScale)
+
+        let progress = logMax > logMin ? (logCurrent - logMin) / (logMax - logMin) : 0.0
+
+        let maxFactor: CGFloat = 1.8
+        let minFactor: CGFloat = 1.0
+        return minFactor + (maxFactor - minFactor) * CGFloat(1.0 - progress)
+    }
+
     private func navigateTrackpadLikeGlobalCanvas(
         at location: CGPoint,
         touchSurfaceWidth: CGFloat,
@@ -428,6 +444,7 @@ struct TimelineTrackpadView: View {
                 touchWidth: layout.viewportWidth,
                 sensitivity: Self.globalCanvasPanSensitivity
                     * editorInterfaceSettings.trackpadHorizontalSensitivityMultiplier
+                    * zoomSensitivityMultiplier
             )
         let targetFrame = FrameClockSync.clampedFrame(
             anchor.frame + Int(frameDelta.rounded()),

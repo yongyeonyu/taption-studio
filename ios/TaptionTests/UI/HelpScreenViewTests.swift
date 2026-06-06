@@ -9,11 +9,11 @@ struct HelpScreenViewTests {
             id: "quick-start",
             title: "Quick Start",
             summary: "Source summary",
-            sections: [
-                HelpSection(
-                    id: "how-to",
-                    title: "How To Use",
-                    items: ["Open a file."]
+            slides: [
+                HelpSlide(
+                    id: "quick-start-slide-1",
+                    imageName: "help_sample",
+                    description: "Open a file."
                 )
             ]
         )
@@ -38,11 +38,11 @@ struct HelpScreenViewTests {
                 id: "quick-start",
                 title: "빠른 시작",
                 summary: "메모리 캐시",
-                sections: [
-                    HelpSection(
-                        id: "how-to",
-                        title: "사용 방법",
-                        items: ["파일을 여세요."]
+                slides: [
+                    HelpSlide(
+                        id: "quick-start-slide-1",
+                        imageName: "help_sample",
+                        description: "파일을 여세요."
                     )
                 ]
             )
@@ -70,11 +70,11 @@ struct HelpScreenViewTests {
                 id: "quick-start",
                 title: "Inicio rapido",
                 summary: "Cache persistente",
-                sections: [
-                    HelpSection(
-                        id: "how-to",
-                        title: "Como usar",
-                        items: ["Abre un archivo."]
+                slides: [
+                    HelpSlide(
+                        id: "quick-start-slide-1",
+                        imageName: "help_sample",
+                        description: "Abre un archivo."
                     )
                 ]
             )
@@ -121,8 +121,7 @@ struct HelpScreenViewTests {
             translatedValues: [
                 "topic.quick-start.title": "빠른 시작",
                 "topic.quick-start.summary": "번역된 요약",
-                "section.how-to.title": "사용 방법",
-                "section.how-to.item.0": "파일을 여세요."
+                "slide.quick-start-slide-1.description": "파일을 여세요."
             ]
         )
 
@@ -131,8 +130,7 @@ struct HelpScreenViewTests {
         #expect(plan.needsTranslationTask == false)
         #expect(plan.displayedTopics.first?.title == "빠른 시작")
         #expect(plan.displayedTopics.first?.summary == "번역된 요약")
-        #expect(plan.displayedTopics.first?.sections.first?.title == "사용 방법")
-        #expect(plan.displayedTopics.first?.sections.first?.items.first == "파일을 여세요.")
+        #expect(plan.displayedTopics.first?.slides.first?.description == "파일을 여세요.")
     }
 
     @Test func translationFailureFallsBackToImmediatePreviewShell() {

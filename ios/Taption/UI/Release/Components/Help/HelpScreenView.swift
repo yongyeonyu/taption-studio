@@ -419,15 +419,8 @@ private struct HelpTranslationEntry {
             [
                 HelpTranslationEntry(id: topicTitleID(topic), text: topic.title),
                 HelpTranslationEntry(id: topicSummaryID(topic), text: topic.summary)
-            ] + topic.sections.flatMap { section in
-                [
-                    HelpTranslationEntry(id: sectionTitleID(section), text: section.title)
-                ] + section.items.enumerated().map { index, item in
-                    HelpTranslationEntry(
-                        id: sectionItemID(section, index: index),
-                        text: item
-                    )
-                }
+            ] + topic.slides.map { slide in
+                HelpTranslationEntry(id: slideDescriptionID(slide), text: slide.description)
             }
         }
     }
@@ -441,14 +434,11 @@ private struct HelpTranslationEntry {
                 id: topic.id,
                 title: values[topicTitleID(topic)] ?? topic.title,
                 summary: values[topicSummaryID(topic)] ?? topic.summary,
-                imageName: topic.imageName,
-                sections: topic.sections.map { section in
-                    HelpSection(
-                        id: section.id,
-                        title: values[sectionTitleID(section)] ?? section.title,
-                        items: section.items.enumerated().map { index, item in
-                            values[sectionItemID(section, index: index)] ?? item
-                        }
+                slides: topic.slides.map { slide in
+                    HelpSlide(
+                        id: slide.id,
+                        imageName: slide.imageName,
+                        description: values[slideDescriptionID(slide)] ?? slide.description
                     )
                 }
             )
@@ -463,12 +453,8 @@ private struct HelpTranslationEntry {
         "topic.\(topic.id).summary"
     }
 
-    private static func sectionTitleID(_ section: HelpSection) -> String {
-        "section.\(section.id).title"
-    }
-
-    private static func sectionItemID(_ section: HelpSection, index: Int) -> String {
-        "section.\(section.id).item.\(index)"
+    private static func slideDescriptionID(_ slide: HelpSlide) -> String {
+        "slide.\(slide.id).description"
     }
 }
 
@@ -490,17 +476,8 @@ private struct HelpTopicDetailView: View {
                         .fixedSize(horizontal: false, vertical: true)
                 }
 
-                if let imageName = topic.imageName {
-                    Image(imageName)
-                        .resizable()
-                        .aspectRatio(contentMode: .fit)
-                        .cornerRadius(8)
-                        .overlay(RoundedRectangle(cornerRadius: 8).stroke(Color.white.opacity(0.15), lineWidth: 1))
-                        .padding(.vertical, 8)
-                }
-
-                ForEach(topic.sections) { section in
-                    HelpSectionView(section: section)
+                ForEach(topic.slides) { slide in
+                    HelpSlideView(slide: slide)
                 }
             }
             .padding(.horizontal, 20)
@@ -512,34 +489,65 @@ private struct HelpTopicDetailView: View {
     }
 }
 
-private struct HelpSectionView: View {
-    let section: HelpSection
+private struct HelpSlideView: View {
+    let slide: HelpSlide
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 9) {
-            Text(section.title)
-                .font(.system(size: 13, weight: .bold, design: .monospaced))
-                .foregroundStyle(Color.cyan.opacity(0.9))
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(alignment: .center, spacing: 12) {
+                Text("<-")
+                    .font(.system(size: 18, weight: .bold, design: .monospaced))
+                    .foregroundStyle(Color.cyan.opacity(0.82))
 
-            VStack(alignment: .leading, spacing: 7) {
-                ForEach(Array(section.items.enumerated()), id: \.offset) { index, item in
-                    HStack(alignment: .top, spacing: 8) {
-                        Text("\(index + 1)")
-                            .font(.system(size: 12, weight: .bold, design: .monospaced))
-                            .foregroundStyle(Color.cyan.opacity(0.8))
-                            .frame(width: 18, alignment: .trailing)
+                slidePreview
 
-                        Text(item)
-                            .font(.system(size: 14, weight: .medium))
-                            .foregroundStyle(Color.white.opacity(0.82))
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
-                }
+                Text("->")
+                    .font(.system(size: 18, weight: .bold, design: .monospaced))
+                    .foregroundStyle(Color.cyan.opacity(0.82))
+            }
+
+            HStack(alignment: .top, spacing: 8) {
+                Text("-")
+                    .font(.system(size: 16, weight: .bold, design: .monospaced))
+                    .foregroundStyle(Color.cyan.opacity(0.82))
+
+                Text(slide.description)
+                    .font(.system(size: 14, weight: .medium))
+                    .foregroundStyle(Color.white.opacity(0.84))
+                    .fixedSize(horizontal: false, vertical: true)
             }
         }
         .padding(14)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(Color.white.opacity(0.035))
         .overlay(Rectangle().stroke(Color.white.opacity(0.13), lineWidth: 1))
+    }
+
+    @ViewBuilder
+    private var slidePreview: some View {
+        if let imageName = slide.imageName {
+            Image(imageName)
+                .resizable()
+                .aspectRatio(contentMode: .fit)
+                .frame(maxWidth: .infinity)
+                .cornerRadius(8)
+                .overlay(
+                    RoundedRectangle(cornerRadius: 8)
+                        .stroke(Color.white.opacity(0.15), lineWidth: 1)
+                )
+        } else {
+            RoundedRectangle(cornerRadius: 8)
+                .fill(Color.white.opacity(0.05))
+                .frame(maxWidth: .infinity, minHeight: 180)
+                .overlay(
+                    RoundedRectangle(cornerRadius: 8)
+                        .stroke(Color.white.opacity(0.15), lineWidth: 1)
+                )
+                .overlay {
+                    Text("[사진]")
+                        .font(.system(size: 18, weight: .bold))
+                        .foregroundStyle(Color.white.opacity(0.5))
+                }
+        }
     }
 }

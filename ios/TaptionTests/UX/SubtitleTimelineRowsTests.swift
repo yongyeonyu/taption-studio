@@ -603,6 +603,62 @@ struct SubtitleTimelineRowsTests {
         #expect(keys.contains(SubtitleBoundaryHandleKey(segmentID: next.id, edge: .start)))
     }
 
+    @Test func attachedBoundaryPlayheadSnapPolicySharesSnapWithNeighborBoundaryAtSameFrame() {
+        let current = SubtitleSegment(index: 1, start: 0.0, end: 1.0, text: "Current")
+        let next = SubtitleSegment(index: 2, start: 1.0, end: 2.0, text: "Next")
+        let feedback = SubtitleBoundarySnapFeedback(
+            segmentID: next.id,
+            edge: .start,
+            behavior: .singleEdge,
+            snapFrame: 30,
+            candidateKind: "playhead"
+        )
+
+        #expect(
+            AttachedBoundaryPlayheadSnapPolicy.shouldUsePlayheadSnap(
+                feedback: feedback,
+                segmentID: current.id,
+                edge: .end,
+                boundaryFrame: 30,
+                subtitles: [current, next],
+                fps: 30
+            )
+        )
+        #expect(
+            AttachedBoundaryPlayheadSnapPolicy.shouldUsePlayheadSnap(
+                feedback: feedback,
+                segmentID: next.id,
+                edge: .start,
+                boundaryFrame: 30,
+                subtitles: [current, next],
+                fps: 30
+            )
+        )
+    }
+
+    @Test func attachedBoundaryPlayheadSnapPolicyDoesNotShareSnapAcrossDetachedBoundaries() {
+        let current = SubtitleSegment(index: 1, start: 0.0, end: 1.0, text: "Current")
+        let next = SubtitleSegment(index: 2, start: 2.0, end: 3.0, text: "Next")
+        let feedback = SubtitleBoundarySnapFeedback(
+            segmentID: next.id,
+            edge: .start,
+            behavior: .singleEdge,
+            snapFrame: 30,
+            candidateKind: "playhead"
+        )
+
+        #expect(
+            !AttachedBoundaryPlayheadSnapPolicy.shouldUsePlayheadSnap(
+                feedback: feedback,
+                segmentID: current.id,
+                edge: .end,
+                boundaryFrame: 30,
+                subtitles: [current, next],
+                fps: 30
+            )
+        )
+    }
+
     @Test func attachedBoundaryHandleKeysDoNotShowDiamondsAcrossGapRows() {
         let first = SubtitleSegment(index: 1, start: 0.0, end: 1.0, text: "First")
         let gap = SubtitleTimelineRows.silenceSegment(startFrame: 30, endFrame: 60, fps: 30, index: 2)
@@ -750,6 +806,52 @@ struct SubtitleTimelineRowsTests {
         #expect(result.candidate?.kind == "playhead")
     }
 
+    @Test func boundarySnapResultPrioritizesPlayheadOverSubtitleWhenEquidistant() {
+        let next = SubtitleSegment(index: 2, start: 42.0 / 30.0, end: 3.0, text: "Next")
+        let candidates = SubtitleBoundarySnapping.candidates(
+            from: [next],
+            fps: 30,
+            totalFrames: 180,
+            excluding: UUID(),
+            playheadFrame: 38
+        )
+
+        let result = SubtitleBoundarySnapping.snapResult(
+            requestedFrame: 40,
+            candidates: candidates,
+            fps: 30,
+            minimumFrame: 0,
+            maximumFrame: 180
+        )
+
+        #expect(result.didSnap)
+        #expect(result.snappedFrame == 38)
+        #expect(result.candidate?.kind == "playhead")
+    }
+
+    @Test func boundarySnapResultDeduplicationPrioritizesPlayheadOverSubtitleAtSameFrame() {
+        let next = SubtitleSegment(index: 2, start: 40.0 / 30.0, end: 3.0, text: "Next")
+        let candidates = SubtitleBoundarySnapping.candidates(
+            from: [next],
+            fps: 30,
+            totalFrames: 180,
+            excluding: UUID(),
+            playheadFrame: 40
+        )
+
+        let result = SubtitleBoundarySnapping.snapResult(
+            requestedFrame: 40,
+            candidates: candidates,
+            fps: 30,
+            minimumFrame: 0,
+            maximumFrame: 180
+        )
+
+        #expect(result.didSnap)
+        #expect(result.snappedFrame == 40)
+        #expect(result.candidate?.kind == "playhead")
+    }
+
     @Test func boundaryPreviewRangesFollowPlayheadSnapFrameInsteadOfRequestedFrame() throws {
         let current = SubtitleSegment(index: 1, start: 0.0, end: 1.0, text: "Current")
         let next = SubtitleSegment(index: 2, start: 2.0, end: 3.0, text: "Next")
@@ -785,6 +887,28 @@ struct SubtitleTimelineRowsTests {
 
         let adjustedCurrent = try #require(previewRanges[current.id])
         #expect(adjustedCurrent.endFrame == 36)
+    }
+
+    @Test func boundarySnapPrefersPlayheadBeforeFollowingSubtitleWhenCrossingTail() throws {
+        let current = SubtitleSegment(index: 1, start: 0.0, end: 1.0, text: "Current")
+        let next = SubtitleSegment(index: 2, start: 1.3, end: 2.0, text: "Next")
+        let subtitles = [current, next]
+
+        let snapFeedback = try #require(
+            SubtitleBoundarySnapFeedback.resolve(
+                from: subtitles,
+                segmentID: current.id,
+                edge: .end,
+                behavior: .singleEdge,
+                requestedFrame: 37,
+                fps: 30,
+                totalFrames: 180,
+                playheadFrame: 36
+            )
+        )
+
+        #expect(snapFeedback.candidateKind == "playhead")
+        #expect(snapFeedback.snapFrame == 36)
     }
 
     @Test func boundarySnappingSkipsCurrentBoundaryAndNeighbors() {

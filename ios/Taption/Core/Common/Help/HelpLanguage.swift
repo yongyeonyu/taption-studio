@@ -182,15 +182,8 @@ enum HelpLanguage: String, CaseIterable, Identifiable, Equatable {
             return HelpTopic(
                 id: topic.id,
                 title: localizedTitle,
-                summary: immediateSummary(for: localizedTitle),
-                imageName: topic.imageName,
-                sections: topic.sections.map { section in
-                    HelpSection(
-                        id: section.id,
-                        title: localizedSectionTitle(for: section.id, fallback: section.title),
-                        items: section.items
-                    )
-                }
+                summary: immediateSummary(for: topic.id, localizedTitle: localizedTitle),
+                slides: topic.slides
             )
         }
     }
@@ -199,26 +192,29 @@ enum HelpLanguage: String, CaseIterable, Identifiable, Equatable {
         Self.localizedTopicTitles[self]?[topicID] ?? fallback
     }
 
-    private func localizedSectionTitle(for sectionID: String, fallback: String) -> String {
-        let sectionTitles = localizedSectionTitles
-        if sectionID.hasSuffix("-how-to") {
-            return sectionTitles.howTo
-        }
-        if sectionID.hasSuffix("-examples") {
-            return sectionTitles.examples
-        }
-        if sectionID.hasSuffix("-notes") {
-            return sectionTitles.notes
-        }
-        return fallback
-    }
-
-    private func immediateSummary(for localizedTitle: String) -> String {
+    private func immediateSummary(for topicID: String, localizedTitle: String) -> String {
         switch self {
         case .english:
             return localizedTitle
         case .korean:
-            return "\(localizedTitle)에 대한 핵심 안내입니다. 자세한 항목은 번역되는 동안 영어 원문으로 표시됩니다."
+            switch topicID {
+            case "help-timing":
+                return "플레이헤드 이동과 자막 길이 조절을 빠르게 익히는 안내입니다."
+            case "help-split":
+                return "플레이헤드 기준으로 자막과 무음 구간을 나누는 방법입니다."
+            case "help-merge":
+                return "겹치는 자막을 합치거나 덮어쓰는 방법입니다."
+            case "help-voice":
+                return "한 줄씩 음성을 입력하고 다음 자막으로 넘기는 방법입니다."
+            case "help-trackpad":
+                return "트랙패드로 타임라인을 밀고, 두 손가락 아래 제스처로 분할하는 방법입니다."
+            case "help-special":
+                return "스페셜 버튼으로 이동, 재생, 반복을 빠르게 쓰는 방법입니다."
+            case "help-style":
+                return "자막 모양을 바꾸고 저장 또는 출력하는 방법입니다."
+            default:
+                return "\(localizedTitle)에 대한 빠른 안내입니다."
+            }
         case .japanese:
             return "\(localizedTitle)の要点です。詳細項目は翻訳中、英語の原文で表示されます。"
         case .spanish:
@@ -236,85 +232,78 @@ enum HelpLanguage: String, CaseIterable, Identifiable, Equatable {
         }
     }
 
-    private var localizedSectionTitles: (howTo: String, examples: String, notes: String) {
-        switch self {
-        case .english:
-            return ("How To Use", "Examples", "Notes")
-        case .korean:
-            return ("사용 방법", "예시", "참고사항")
-        case .japanese:
-            return ("使い方", "例", "注意点")
-        case .spanish:
-            return ("Cómo usar", "Ejemplos", "Notas")
-        case .french:
-            return ("Mode d'emploi", "Exemples", "Notes")
-        case .german:
-            return ("Bedienung", "Beispiele", "Hinweise")
-        case .portuguese:
-            return ("Como usar", "Exemplos", "Notas")
-        case .hindi:
-            return ("कैसे उपयोग करें", "उदाहरण", "टिप्पणियां")
-        case .chineseSimplified:
-            return ("使用方法", "示例", "备注")
-        }
-    }
-
     private static let localizedTopicTitles: [HelpLanguage: [String: String]] = [
         .korean: [
             "help-timing": "1. 기본 타이밍 및 탐색",
             "help-split": "2. 자막 분할",
             "help-merge": "3. 자막 병합",
             "help-voice": "4. 음성 및 대본 입력",
-            "help-style": "5. 스타일 및 내보내기"
+            "help-trackpad": "5. 트랙패드 조작",
+            "help-special": "6. 스페셜 버튼",
+            "help-style": "7. 스타일 및 내보내기"
         ],
         .japanese: [
             "help-timing": "1. 基本タイミングとナビゲーション",
             "help-split": "2. 字幕の分割",
             "help-merge": "3. 字幕の結合",
             "help-voice": "4. 音声と台本入力",
-            "help-style": "5. スタイルとエクスポート"
+            "help-trackpad": "5. トラックパッド操作",
+            "help-special": "6. スペシャルボタン",
+            "help-style": "7. スタイルとエクスポート"
         ],
         .spanish: [
             "help-timing": "1. Tiempo básico y navegación",
             "help-split": "2. Dividir subtítulos",
             "help-merge": "3. Combinar subtítulos",
             "help-voice": "4. Voz y guion",
-            "help-style": "5. Estilo y exportación"
+            "help-trackpad": "5. Control del trackpad",
+            "help-special": "6. Botones especiales",
+            "help-style": "7. Estilo y exportación"
         ],
         .french: [
             "help-timing": "1. Temps de base et navigation",
             "help-split": "2. Diviser les sous-titres",
             "help-merge": "3. Fusionner les sous-titres",
             "help-voice": "4. Voix et scénario",
-            "help-style": "5. Style et exportation"
+            "help-trackpad": "5. Commandes du trackpad",
+            "help-special": "6. Boutons speciaux",
+            "help-style": "7. Style et exportation"
         ],
         .german: [
             "help-timing": "1. Basis-Timing & Navigation",
             "help-split": "2. Untertitel teilen",
             "help-merge": "3. Untertitel zusammenführen",
             "help-voice": "4. Sprache & Skript",
-            "help-style": "5. Stil & Export"
+            "help-trackpad": "5. Trackpad-Steuerung",
+            "help-special": "6. Spezialtasten",
+            "help-style": "7. Stil & Export"
         ],
         .portuguese: [
             "help-timing": "1. Tempo básico e navegação",
             "help-split": "2. Dividir legendas",
             "help-merge": "3. Mesclar legendas",
             "help-voice": "4. Voz e roteiro",
-            "help-style": "5. Estilo e exportação"
+            "help-trackpad": "5. Controle do trackpad",
+            "help-special": "6. Botoes especiais",
+            "help-style": "7. Estilo e exportação"
         ],
         .hindi: [
             "help-timing": "1. बुनियादी समय और नेविगेशन",
             "help-split": "2. उपशीर्षक विभाजित करें",
             "help-merge": "3. उपशीर्षक मर्ज करें",
             "help-voice": "4. आवाज और स्क्रिप्ट",
-            "help-style": "5. शैली और निर्यात"
+            "help-trackpad": "5. ट्रैकपैड नियंत्रण",
+            "help-special": "6. स्पेशल बटन",
+            "help-style": "7. शैली और निर्यात"
         ],
         .chineseSimplified: [
             "help-timing": "1. 基本时间与导航",
             "help-split": "2. 分割字幕",
             "help-merge": "3. 合并字幕",
             "help-voice": "4. 语音与脚本",
-            "help-style": "5. 样式与导出"
+            "help-trackpad": "5. 触控板操作",
+            "help-special": "6. 特殊按钮",
+            "help-style": "7. 样式与导出"
         ]
     ]
 }
@@ -432,9 +421,9 @@ enum HelpTranslationCache {
     private static func topicsMatch(_ topics: [HelpTopic], sourceTopics: [HelpTopic]) -> Bool {
         guard topics.map(\.id) == sourceTopics.map(\.id) else { return false }
         return zip(topics, sourceTopics).allSatisfy { cachedTopic, sourceTopic in
-            cachedTopic.sections.map(\.id) == sourceTopic.sections.map(\.id)
-                && zip(cachedTopic.sections, sourceTopic.sections).allSatisfy {
-                    $0.items.count == $1.items.count
+            cachedTopic.slides.map(\.id) == sourceTopic.slides.map(\.id)
+                && zip(cachedTopic.slides, sourceTopic.slides).allSatisfy {
+                    $0.imageName == $1.imageName
                 }
         }
     }
@@ -445,12 +434,10 @@ enum HelpTranslationCache {
             update(&hash, with: topic.id)
             update(&hash, with: topic.title)
             update(&hash, with: topic.summary)
-            for section in topic.sections {
-                update(&hash, with: section.id)
-                update(&hash, with: section.title)
-                for item in section.items {
-                    update(&hash, with: item)
-                }
+            for slide in topic.slides {
+                update(&hash, with: slide.id)
+                update(&hash, with: slide.imageName ?? "")
+                update(&hash, with: slide.description)
             }
         }
         return String(hash, radix: 16)

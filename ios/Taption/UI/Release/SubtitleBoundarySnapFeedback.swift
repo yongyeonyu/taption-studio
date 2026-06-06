@@ -26,6 +26,23 @@ struct SubtitleBoundarySnapFeedback: Equatable, Sendable {
         let originalFrame = edge == .start ? segmentRange.lowerBound : segmentRange.upperBound
         let inferredTotalFrames = FrameClockSync.maxUpperFrame(for: subtitles, fps: normalizedFPS)
         let resolvedTotalFrames = max(1, totalFrames, inferredTotalFrames, requestedFrame, originalFrame)
+        if let prioritizedPlayheadFrame = prioritizedPlayheadSnapFrame(
+            requestedFrame: requestedFrame,
+            originalFrame: originalFrame,
+            playheadFrame: playheadFrame,
+            fps: normalizedFPS,
+            minimumFrame: 0,
+            maximumFrame: resolvedTotalFrames,
+            excludedOriginalFrames: Set([originalFrame])
+        ) {
+            return SubtitleBoundarySnapFeedback(
+                segmentID: segmentID,
+                edge: edge,
+                behavior: behavior,
+                snapFrame: prioritizedPlayheadFrame,
+                candidateKind: "playhead"
+            )
+        }
         let candidates = SubtitleBoundarySnapping.candidates(
             from: subtitles,
             fps: normalizedFPS,
@@ -176,6 +193,31 @@ struct SubtitleBoundarySnapFeedback: Equatable, Sendable {
         )
     }
 
+    private static func prioritizedPlayheadSnapFrame(
+        requestedFrame: Int,
+        originalFrame: Int,
+        playheadFrame: Int?,
+        fps: Double,
+        minimumFrame: Int,
+        maximumFrame: Int,
+        excludedOriginalFrames: Set<Int>
+    ) -> Int? {
+        guard let playheadFrame else { return nil }
+        let lower = min(minimumFrame, maximumFrame)
+        let upper = max(minimumFrame, maximumFrame)
+        let clampedPlayheadFrame = max(lower, min(upper, playheadFrame))
+        guard !excludedOriginalFrames.contains(clampedPlayheadFrame) else { return nil }
+
+        let crossedOrReachedPlayhead =
+            (originalFrame <= clampedPlayheadFrame && requestedFrame >= clampedPlayheadFrame)
+            || (originalFrame >= clampedPlayheadFrame && requestedFrame <= clampedPlayheadFrame)
+        guard crossedOrReachedPlayhead else { return nil }
+
+        let threshold = max(8, Int((FrameClockSync.normalizeFPS(fps) * 0.14).rounded()))
+        guard abs(requestedFrame - clampedPlayheadFrame) <= threshold else { return nil }
+        return clampedPlayheadFrame
+    }
+
     private static func attachedCandidateKind(
         from subtitles: [SubtitleSegment],
         segmentID: UUID,
@@ -214,10 +256,10 @@ struct SubtitleBoundarySnapFeedback: Equatable, Sendable {
 
     private static func candidatePriority(_ kind: String) -> Int {
         switch kind {
+        case "playhead":
+            return 11
         case "subtitle":
             return 10
-        case "playhead":
-            return 9
         case "gap":
             return 8
         case "timeline":

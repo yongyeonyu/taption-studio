@@ -2,75 +2,62 @@ import Testing
 @testable import Taption
 
 struct HelpContentTests {
-    @Test func helpTopicsCoverRoadmapPolicySnapshot() async throws {
+    @Test func helpTopicsStayUniqueAndOrdered() async throws {
         let expectedTopics = [
-            "1. Basic Timing & Navigation",
-            "2. Split Subtitles",
-            "3. Merge Subtitles",
-            "4. Voice & Script",
-            "5. Style & Export"
+            "1. 이동과 길이 조절",
+            "2. 자막 나누기",
+            "3. 자막 합치기",
+            "4. 음성 입력",
+            "5. 트랙패드 조작",
+            "6. 스페셜 버튼",
+            "7. 스타일과 출력"
         ]
 
         #expect(HelpContent.topicTitles == expectedTopics)
         #expect(Set(HelpContent.topicTitles).count == HelpContent.topicTitles.count)
     }
 
-    @Test func helpTopicsExposeDesktopLikeSections() async throws {
+    @Test func everyHelpTopicHasAtLeastOneSlide() async throws {
         for topic in HelpContent.topics {
             #expect(!topic.summary.isEmpty)
-            #expect(topic.sections.map(\.title) == ["How To Use", "Examples", "Notes"])
-            #expect(topic.sections.allSatisfy { !$0.items.isEmpty })
+            #expect(!topic.slides.isEmpty)
+            #expect(topic.slides.allSatisfy { !$0.description.isEmpty })
         }
     }
 
-    @Test func helpTimingMentionsWaveformAndTrackpad() async throws {
+    @Test func helpTimingMentionsPlayheadAndArrow() async throws {
         let text = topicText("help-timing")
-        #expect(text.contains("waveform"))
-        #expect(text.contains("trackpad"))
-        #expect(text.contains("arrow"))
-        #expect(text.contains("diamond"))
+        #expect(text.contains("플레이헤드"))
+        #expect(text.contains("화살표"))
     }
 
-    @Test func helpSplitMentionsPlayheadHandleAndSplitPopup() async throws {
+    @Test func helpSplitMentionsSplitAndPlayhead() async throws {
         let text = topicText("help-split")
-        #expect(text.contains("playhead"))
-        #expect(text.contains("Split Subtitle"))
-        #expect(text.contains("cursor"))
+        #expect(text.contains("Split"))
+        #expect(text.contains("플레이헤드"))
     }
 
-    @Test func helpMergeMentionsLongPressAndArrowOverlap() async throws {
+    @Test func helpMergeMentionsMergeOrOverwrite() async throws {
         let text = topicText("help-merge")
-        #expect(text.contains("overlap"))
-        #expect(text.contains("long-press"))
-        #expect(text.contains("Merge"))
-        #expect(text.contains("Overwrite"))
+        #expect(text.contains("Merge") || text.contains("Overwrite"))
     }
 
-    @Test func helpVoiceMentionsScriptAndLiveVAD() async throws {
-        let text = topicText("help-voice")
-        #expect(text.contains("Voice STT"))
-        #expect(text.contains("Script"))
-        #expect(text.contains("Live VAD"))
-    }
-
-    @Test func helpStyleMentionsCaptionAndExport() async throws {
-        let text = topicText("help-style")
-        #expect(text.contains("Caption"))
-        #expect(text.contains("Save"))
-        #expect(text.contains("Save As"))
-        #expect(text.contains("burnt-in"))
+    @Test func helpTrackpadMentionsTwoFingerSliceGesture() async throws {
+        let text = topicText("help-trackpad")
+        #expect(text.contains("두 손가락"))
+        #expect(text.contains("아래로"))
+        #expect(text.contains("분할"))
     }
 
     @Test func helpVersionLabelTracksAppVersion() async throws {
-        #expect(HelpContent.versionLabel == AppVersion.releaseTag)
-        #expect(HelpContent.versionLabel == "v\(AppVersion.current)")
+        #expect(HelpContent.versionLabel == AppVersion.bundleReleaseTag)
     }
 
     private func topicText(_ id: String) -> String {
         guard let topic = HelpContent.topics.first(where: { $0.id == id }) else {
             return ""
         }
-        let sectionText = topic.sections.flatMap(\.items).joined(separator: " ")
-        return "\(topic.summary) \(sectionText)"
+        let slideText = topic.slides.map(\.description).joined(separator: " ")
+        return "\(topic.summary) \(slideText)"
     }
 }

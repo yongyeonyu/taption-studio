@@ -85,18 +85,20 @@ enum AudioSpeechRegionExtractor {
 
     static func load(
         from url: URL,
-        sensitivitySettings: WaveformVADSensitivitySettings = OfflineVADTuning.defaults
+        sensitivitySettings: WaveformVADSensitivitySettings = OfflineVADTuning.defaults,
+        onProgress: (@Sendable (Double) -> Void)? = nil
     ) async -> AudioSpeechRegionExtractionResult {
         let asset = AVURLAsset(
             url: url,
             options: [AVURLAssetPreferPreciseDurationAndTimingKey: false]
         )
-        return await load(from: asset, sensitivitySettings: sensitivitySettings)
+        return await load(from: asset, sensitivitySettings: sensitivitySettings, onProgress: onProgress)
     }
 
     static func load(
         from asset: AVAsset,
-        sensitivitySettings: WaveformVADSensitivitySettings = OfflineVADTuning.defaults
+        sensitivitySettings: WaveformVADSensitivitySettings = OfflineVADTuning.defaults,
+        onProgress: (@Sendable (Double) -> Void)? = nil
     ) async -> AudioSpeechRegionExtractionResult {
         let fallback = AudioSpeechRegionExtractionResult(
             speechRanges: [],
@@ -120,7 +122,8 @@ enum AudioSpeechRegionExtractor {
                 from: asset,
                 track: track,
                 duration: duration,
-                sensitivitySettings: sensitivitySettings.normalized
+                sensitivitySettings: sensitivitySettings.normalized,
+                onProgress: onProgress
             )
         } catch {
             return fallback
@@ -291,7 +294,8 @@ enum AudioSpeechRegionExtractor {
         from asset: AVAsset,
         track: AVAssetTrack,
         duration: TimeInterval,
-        sensitivitySettings: WaveformVADSensitivitySettings
+        sensitivitySettings: WaveformVADSensitivitySettings,
+        onProgress: (@Sendable (Double) -> Void)? = nil
     ) throws -> AudioSpeechRegionExtractionResult {
         let reader = try AVAssetReader(asset: asset)
         var exceptionMessage: NSString?
@@ -337,6 +341,7 @@ enum AudioSpeechRegionExtractor {
         var energyFrameAccumulator = EnergyFrameAmplitudeAccumulator(
             frameSampleCount: energyFrameSampleCount
         )
+        var processedDuration: TimeInterval = 0
 
         while reader.status == .reading, !Task.isCancelled, let sampleBuffer = output.copyNextSampleBuffer() {
             let prepared = try prepareDetectorSamples(
@@ -349,6 +354,10 @@ enum AudioSpeechRegionExtractor {
                 detectorSampleRate = prepared.detector.sampleRate
                 energyFrameAccumulator.append(prepared.samples)
                 detectedSegments.append(contentsOf: try prepared.detector.consume(samples: prepared.samples))
+                let frameDuration = Double(prepared.samples.count) / Double(prepared.detector.sampleRate)
+                processedDuration += frameDuration
+                let progress = min(0.99, max(0.0, processedDuration / duration))
+                onProgress?(progress)
             }
         }
 

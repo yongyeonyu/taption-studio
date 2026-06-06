@@ -29,9 +29,7 @@ struct HelpLanguageTests {
             for (localizedTopic, sourceTopic) in zip(localizedTopics, HelpContent.topics) {
                 #expect(!localizedTopic.summary.isEmpty)
                 #expect(localizedTopic.summary != sourceTopic.summary)
-                #expect(localizedTopic.sections.map(\.id) == sourceTopic.sections.map(\.id))
-                #expect(localizedTopic.sections.map(\.title) != sourceTopic.sections.map(\.title))
-                #expect(localizedTopic.sections.map(\.items) == sourceTopic.sections.map(\.items))
+                #expect(localizedTopic.slides == sourceTopic.slides)
             }
         }
     }
@@ -66,11 +64,11 @@ struct HelpLanguageTests {
                 id: "quick-start",
                 title: "Quick Start",
                 summary: "Source summary",
-                sections: [
-                    HelpSection(
-                        id: "quick-start-how-to",
-                        title: "How To Use",
-                        items: ["Open a file."]
+                slides: [
+                    HelpSlide(
+                        id: "quick-start-slide-1",
+                        imageName: "help_sample",
+                        description: "Open a file."
                     )
                 ]
             )
@@ -80,11 +78,11 @@ struct HelpLanguageTests {
                 id: "quick-start",
                 title: "빠른 시작",
                 summary: "번역된 요약",
-                sections: [
-                    HelpSection(
-                        id: "quick-start-how-to",
-                        title: "사용 방법",
-                        items: ["파일을 여세요."]
+                slides: [
+                    HelpSlide(
+                        id: "quick-start-slide-1",
+                        imageName: "help_sample",
+                        description: "파일을 여세요."
                     )
                 ]
             )
@@ -124,11 +122,11 @@ struct HelpLanguageTests {
             id: "quick-start",
             title: "Quick Start",
             summary: "Source summary",
-            sections: [
-                HelpSection(
-                    id: "quick-start-how-to",
-                    title: "How To Use",
-                    items: ["Open a file."]
+            slides: [
+                HelpSlide(
+                    id: "quick-start-slide-1",
+                    imageName: "help_sample",
+                    description: "Open a file."
                 )
             ]
         )
@@ -136,11 +134,11 @@ struct HelpLanguageTests {
             id: "quick-start",
             title: "빠른 시작",
             summary: "번역된 요약",
-            sections: [
-                HelpSection(
-                    id: "quick-start-how-to",
-                    title: "사용 방법",
-                    items: ["파일을 여세요."]
+            slides: [
+                HelpSlide(
+                    id: "quick-start-slide-1",
+                    imageName: "help_sample",
+                    description: "파일을 여세요."
                 )
             ]
         )
@@ -156,7 +154,7 @@ struct HelpLanguageTests {
             id: sourceTopic.id,
             title: sourceTopic.title,
             summary: "Changed source summary",
-            sections: sourceTopic.sections
+            slides: sourceTopic.slides
         )
 
         #expect(

@@ -242,10 +242,10 @@ enum SubtitleBoundarySnapping {
 
     private static func candidatePriority(_ kind: String) -> Int {
         switch kind {
+        case "playhead":
+            return 11
         case "subtitle":
             return 10
-        case "playhead":
-            return 9
         case "gap":
             return 8
         case "timeline":

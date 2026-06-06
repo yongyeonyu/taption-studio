@@ -26,61 +26,53 @@ extension EditorSettingsPopupView {
     }
 
     var recordingQualityRow: some View {
-        VStack(alignment: .leading, spacing: 9) {
-            settingHeader(
-                title: uiText(AppUIStrings.settingsRecordingQualityTitle),
-                detail: uiText(AppUIStrings.settingsRecordingQualityDetail)
-            )
-
-            Picker(
-                uiText(AppUIStrings.settingsRecordingQualityTitle),
-                selection: Binding(
-                    get: { settings.recordingQuality },
-                    set: { onChange(settings.updatingRecordingQuality($0)) }
+        segmentedSettingRow(
+            title: uiText(AppUIStrings.settingsRecordingQualityTitle),
+            detail: uiText(AppUIStrings.settingsRecordingQualityDetail),
+            selection: Binding(
+                get: { settings.recordingQuality },
+                set: { onChange(settings.updatingRecordingQuality($0)) }
+            ),
+            options: [
+                SettingsSegmentedOption(
+                    value: .low,
+                    title: uiText(AppUIStrings.settingsRecordingQualityLowTitle)
+                ),
+                SettingsSegmentedOption(
+                    value: .standard,
+                    title: uiText(AppUIStrings.settingsRecordingQualityStandardTitle)
+                ),
+                SettingsSegmentedOption(
+                    value: .high,
+                    title: uiText(AppUIStrings.settingsRecordingQualityHighTitle)
                 )
-            ) {
-                Text(uiText(AppUIStrings.settingsRecordingQualityLowTitle))
-                    .tag(EditorInterfaceSettings.RecordingQuality.low)
-                Text(uiText(AppUIStrings.settingsRecordingQualityStandardTitle))
-                    .tag(EditorInterfaceSettings.RecordingQuality.standard)
-                Text(uiText(AppUIStrings.settingsRecordingQualityHighTitle))
-                    .tag(EditorInterfaceSettings.RecordingQuality.high)
-            }
-            .pickerStyle(.segmented)
-            .accessibilityIdentifier("picker.settings.recording_quality")
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .padding(10)
-        .background(editorInterfaceSettings.palette.panelBackgroundAlt)
-        .overlay(RoundedRectangle(cornerRadius: 0).stroke(editorInterfaceSettings.palette.border, lineWidth: 1))
+            ],
+            accessibilityID: "picker.settings.recording_quality",
+            maxControlWidth: 210
+        )
     }
 
     var recordingFormatRow: some View {
-        VStack(alignment: .leading, spacing: 9) {
-            settingHeader(
-                title: uiText(AppUIStrings.settingsRecordingFormatTitle),
-                detail: uiText(AppUIStrings.settingsRecordingFormatDetail)
-            )
-
-            Picker(
-                uiText(AppUIStrings.settingsRecordingFormatTitle),
-                selection: Binding(
-                    get: { settings.recordingFormat },
-                    set: { onChange(settings.updatingRecordingFormat($0)) }
+        segmentedSettingRow(
+            title: uiText(AppUIStrings.settingsRecordingFormatTitle),
+            detail: uiText(AppUIStrings.settingsRecordingFormatDetail),
+            selection: Binding(
+                get: { settings.recordingFormat },
+                set: { onChange(settings.updatingRecordingFormat($0)) }
+            ),
+            options: [
+                SettingsSegmentedOption(
+                    value: .m4a,
+                    title: uiText(AppUIStrings.settingsRecordingFormatM4ATitle)
+                ),
+                SettingsSegmentedOption(
+                    value: .wav,
+                    title: uiText(AppUIStrings.settingsRecordingFormatWAVTitle)
                 )
-            ) {
-                Text(uiText(AppUIStrings.settingsRecordingFormatM4ATitle))
-                    .tag(EditorInterfaceSettings.RecordingFormat.m4a)
-                Text(uiText(AppUIStrings.settingsRecordingFormatWAVTitle))
-                    .tag(EditorInterfaceSettings.RecordingFormat.wav)
-            }
-            .pickerStyle(.segmented)
-            .accessibilityIdentifier("picker.settings.recording_format")
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .padding(10)
-        .background(editorInterfaceSettings.palette.panelBackgroundAlt)
-        .overlay(RoundedRectangle(cornerRadius: 0).stroke(editorInterfaceSettings.palette.border, lineWidth: 1))
+            ],
+            accessibilityID: "picker.settings.recording_format",
+            maxControlWidth: 160
+        )
     }
 
     var voiceInputMicrophoneGainRow: some View {

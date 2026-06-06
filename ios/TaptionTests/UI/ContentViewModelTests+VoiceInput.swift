@@ -94,6 +94,50 @@ extension ContentViewModelTests {
         }
     }
 
+    @Test func waveformSpeechRegionProgressNotificationUpdatesLoadState() async {
+        let model = ContentViewModel(
+            previewMode: false,
+            waveformLoader: { request in
+                Task {
+                    WaveformAsyncLoader.makeResult(
+                        for: request,
+                        waveform: WaveformPeakResult(waveform: [0.1], duration: 1),
+                        elapsedMilliseconds: 1
+                    )
+                }
+            },
+            speechRegionLoader: { request in
+                Task {
+                    WaveformSpeechRegionLoadResult(
+                        requestID: request.requestID,
+                        extraction: AudioSpeechRegionExtractionResult(
+                            speechRanges: [],
+                            duration: 1,
+                            detectorLabel: "Mock",
+                            detectorSource: "Mock"
+                        ),
+                        elapsedMilliseconds: 1,
+                        isCancelled: false
+                    )
+                }
+            }
+        )
+
+        let requestID = UUID()
+        model.waveformSpeechRegionLoadState = .loading(requestID: requestID, progress: 0.0)
+
+        NotificationCenter.default.post(
+            name: Notification.Name("WaveformSpeechRegionLoadProgress"),
+            object: nil,
+            userInfo: [
+                "requestID": requestID,
+                "progress": 0.45
+            ]
+        )
+
+        #expect(model.waveformSpeechRegionLoadState == .loading(requestID: requestID, progress: 0.45))
+    }
+
     @Test func emptyWaveformResultEnablesFallbackTimelineAndKeepsScrubAvailable() async {
         let model = ContentViewModel(previewMode: false, waveformLoader: { request in
             Task.detached(priority: .utility) {
@@ -355,6 +399,61 @@ extension ContentViewModelTests {
         #expect(model.voiceInputSpeechSessionState?.segmentID == second.id)
         #expect(model.voiceInputSpeechSessionState?.currentSubtitleText == "Two")
         #expect(model.voiceInputSpeechSessionState?.phase == .requestingPermissions)
+    }
+
+    @Test func releaseSurfaceAdjacentSubtitleSelectionDoesNotRouteIntoVoiceScriptNavigation() {
+        let appEnvironment = AppEnvironment(
+            environment: [
+                "AISS_APP_CHANNEL": "internal",
+                "AISS_PRODUCT_SURFACE": "release"
+            ]
+        )
+        let transcriber = VoiceSegmentSpeechTranscriberProbe()
+        let model = ContentViewModel(
+            previewMode: false,
+            appEnvironment: appEnvironment,
+            voiceSegmentSpeechTranscriber: transcriber
+        )
+        let first = SubtitleSegment(index: 1, start: 0, end: 0.2, text: "One")
+        let second = SubtitleSegment(index: 2, start: 0.2, end: 0.4, text: "Two")
+        model.subtitles = [first, second]
+        model.startVoiceScriptAuthoring(preferredSegmentID: first.id)
+
+        model.selectAdjacentSubtitleSegment(direction: 1)
+
+        #expect(model.surfaceMode == .release)
+        #expect(model.selectedSubtitleID == second.id)
+        #expect(model.voiceScriptState.selectedSegmentID == second.id)
+        #expect(model.voiceInputSpeechSessionState == nil)
+        #expect(transcriber.startCallCount == 0)
+    }
+
+    @Test func releaseSurfaceAdjacentSubtitleSelectionCentersPlayheadOnTargetSegment() {
+        let appEnvironment = AppEnvironment(
+            environment: [
+                "AISS_APP_CHANNEL": "internal",
+                "AISS_PRODUCT_SURFACE": "release"
+            ]
+        )
+        let model = ContentViewModel(previewMode: false, appEnvironment: appEnvironment)
+        let first = SubtitleSegment(index: 1, start: 0, end: 0.2, text: "One")
+        let second = SubtitleSegment(index: 2, start: 1.0, end: 2.0, text: "Two")
+        model.subtitles = [first, second]
+        model.videoState = VideoPresentationState(
+            currentTime: 0,
+            duration: 3,
+            currentFrame: 0,
+            totalFrames: 90,
+            fps: 30,
+            resolution: .zero,
+            sourceName: "sample.mp4"
+        )
+        model.selectedSubtitleID = first.id
+
+        model.selectAdjacentSubtitleSegment(direction: 1)
+
+        #expect(model.selectedSubtitleID == second.id)
+        #expect(model.videoState.currentFrame == 45)
     }
 
     @Test func voiceScriptNavigationAutomaticallyStartsNewSpeechSession() async throws {

@@ -119,7 +119,7 @@ enum VoiceInputMicrophoneWaveformPolicy {
         }
         guard count > 0 else { return 0 }
         let rms = sqrt(sum / Float(count))
-        return clampedLevel(pow(min(1, rms * 8), 0.65))
+        return clampedLevel(pow(min(1, rms * 25.0), 0.65))
     }
 
     static func applyGain(to buffer: AVAudioPCMBuffer, decibels: Double) {
@@ -203,6 +203,7 @@ final class MockVoiceSegmentSpeechTranscriber: VoiceSegmentSpeechTranscribing {
     private var eventHandler: (@MainActor (VoiceSegmentSpeechInputEvent) -> Void)?
     private var didStop = false
     private var activeRecordingFormat: VoiceSegmentSpeechRecordingFormat = .m4a
+    private var levelTimer: Timer?
     private var latestRecordingFileURL: URL?
 
     init(
@@ -243,10 +244,24 @@ final class MockVoiceSegmentSpeechTranscriber: VoiceSegmentSpeechTranscribing {
         if !transcript.isEmpty {
             eventHandler(.transcript(transcript))
         }
+
+        levelTimer?.invalidate()
+        levelTimer = Timer.scheduledTimer(withTimeInterval: 0.1, repeats: true) { [weak self] _ in
+            guard let self else { return }
+            Task { @MainActor in
+                guard !self.didStop, self.eventHandler != nil else { return }
+                let base = 0.35 + 0.25 * sin(Date().timeIntervalSince1970 * 4.5)
+                let noise = Double.random(in: -0.15...0.15)
+                let level = Float(max(0.05, min(0.85, base + noise)))
+                self.eventHandler?(.microphoneLevel(level))
+            }
+        }
     }
 
     func stop() {
         guard !didStop else { return }
+        levelTimer?.invalidate()
+        levelTimer = nil
         didStop = true
         let transcript = transcript
         let sourceLabel = VoiceSegmentSpeechInputSourceLabel.label(
@@ -271,10 +286,19 @@ final class MockVoiceSegmentSpeechTranscriber: VoiceSegmentSpeechTranscribing {
     }
 
     func cancel() {
+        levelTimer?.invalidate()
+        levelTimer = nil
         let eventHandler = self.eventHandler
         self.eventHandler = nil
         didStop = false
         eventHandler?(.cancelled)
+    }
+
+    deinit {
+        let timer = levelTimer
+        DispatchQueue.main.async {
+            timer?.invalidate()
+        }
     }
 
     func consumeLatestRecordingFileURL() -> URL? {

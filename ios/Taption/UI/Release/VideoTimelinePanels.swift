@@ -251,8 +251,6 @@ struct SubtitleSegmentsPanelView: View {
             || silencePlayheadAddDraft != nil
             || subtitleMergeProposal != nil
             || subtitleSelectionActionState != nil
-            || isVoiceInputPanelVisible
-            || isVoiceInputBoundaryPanelVisible
     }
 
     private var isSliceDraftPresented: Bool {
@@ -400,11 +398,6 @@ struct SubtitleSegmentsPanelView: View {
                 // CORE UX: keep the special touch column visible and move the voice menu
                 // left into the main touch widget area. 삭제 금지 - voice panel must not
                 // replace the special button column again.
-                Color.black.opacity(0.001)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .contentShape(Rectangle())
-                    .onTapGesture(perform: onCancelVoiceInputPanels)
-
                 VoiceInputSpeechPanelView(
                     session: voiceInputSpeechSessionState,
                     onStartListening: onStartVoiceInputSpeechSession,

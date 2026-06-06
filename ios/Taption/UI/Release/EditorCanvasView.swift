@@ -573,8 +573,11 @@ struct EditorCanvasView: View {
                 premiumFeaturePrompt = nil
             }
         }
-        .onChange(of: selectedSubtitleID) { _, _ in
+        .onChange(of: selectedSubtitleID) { _, newValue in
             requestForcedVoiceInputSpeechPanelIfNeeded()
+            if voiceScriptState.isActive, let newValue {
+                timelineSelectionFocusToken = "voice-script-select:\(newValue.uuidString):\(UUID().uuidString)"
+            }
         }
         .onChange(of: subtitleEditHistoryFocusTarget) { _, newValue in
             applySubtitleEditHistoryFocusTarget(newValue)

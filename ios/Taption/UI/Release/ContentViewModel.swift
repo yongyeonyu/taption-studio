@@ -206,6 +206,7 @@ final class ContentViewModel: ObservableObject {
     @Published var subtitleImportRepairPrompt: SubtitleImportRepairPromptState?
     @Published var subtitleSpeakerSavePrompt: SubtitleSpeakerSavePromptState?
     @Published var temporaryWorkspaceUsage: TaptionTemporaryWorkspaceUsage
+    private var progressObserver: Any?
 
     struct TimelineCacheSignature: Equatable {
         let sourceFingerprint: Int
@@ -483,6 +484,18 @@ final class ContentViewModel: ObservableObject {
         self.productManager = resolvedProductManager
         self.monetizationManager = resolvedMonetizationManager
 
+        self.progressObserver = NotificationCenter.default.addObserver(
+            forName: Notification.Name("WaveformSpeechRegionLoadProgress"),
+            object: nil,
+            queue: .main
+        ) { [weak self] notification in
+            guard let self = self else { return }
+            guard let userInfo = notification.userInfo,
+                  let requestID = userInfo["requestID"] as? UUID,
+                  let progress = userInfo["progress"] as? Double else { return }
+            self.updateSpeechRegionLoadProgress(requestID: requestID, progress: progress)
+        }
+
         invalidateTimelineCache()
     }
 
@@ -491,6 +504,9 @@ final class ContentViewModel: ObservableObject {
         premiumProductLoadTask?.cancel()
         waveformSpeechRegionSession.loadTask?.cancel()
         waveformSpeechRegionSession.deferredStartTask?.cancel()
+        if let progressObserver = progressObserver {
+            NotificationCenter.default.removeObserver(progressObserver)
+        }
     }
 
     private func invalidateTimelineCache() {

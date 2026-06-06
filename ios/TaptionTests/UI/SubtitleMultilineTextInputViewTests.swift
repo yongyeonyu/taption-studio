@@ -1,5 +1,6 @@
 import Testing
 import UIKit
+import SwiftUI
 @testable import Taption
 
 struct SubtitleMultilineTextInputViewTests {
@@ -55,5 +56,39 @@ struct SubtitleMultilineTextInputViewTests {
 
         #expect(textView.moveCursorRight())
         #expect(textView.selectedRange == NSRange(location: 4, length: 0))
+    }
+
+    @MainActor
+    @Test func typingOnNewSubtitlePlaceholderClearsItImmediately() {
+        var textValue = AppUIStrings.newSubtitleText
+        let bindingText = Binding<String>(
+            get: { textValue },
+            set: { textValue = $0 }
+        )
+        var focusedValue = true
+        let bindingFocused = Binding<Bool>(
+            get: { focusedValue },
+            set: { focusedValue = $0 }
+        )
+        let view = SubtitleMultilineTextInputView(
+            text: bindingText,
+            isFocused: bindingFocused,
+            font: .systemFont(ofSize: 16),
+            textColor: .white,
+            accessibilityIdentifier: "test"
+        )
+        let coordinator = view.makeCoordinator()
+        let textView = UITextView()
+        textView.text = AppUIStrings.newSubtitleText
+
+        let shouldChange = coordinator.textView(
+            textView,
+            shouldChangeTextIn: NSRange(location: 12, length: 0),
+            replacementText: "A"
+        )
+
+        #expect(shouldChange == false)
+        #expect(textView.text == "A")
+        #expect(textValue == "A")
     }
 }

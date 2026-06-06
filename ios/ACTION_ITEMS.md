@@ -17,7 +17,7 @@
 - project: `ios/taption.xcodeproj`
 - scheme: `Taption`
 - bundle id: `com.taption.app`
-- current version: `00.00.06 (15)`
+- current version: `00.00.06 (16)`
 - first public release scope: `iPad landscape only`
 - next device roadmap: `iPad portrait` -> `iPhone support`
 
@@ -30,10 +30,10 @@
     - `ACTION_ITEMS.md`, `Docs/MOBILE_RELEASE_ROADMAP.md`, `docs/HANDOFF.md`, `cooperation.md`의 truth를 계속 맞춘다.
   - 현재 상태:
     - Dex 쪽 non-UI refactor는 진행 중이다.
-    - Jammini worker 회신은 수신했고, Dex 기준으로 `수정 채택` 판정까지 마쳤다.
-    - 남은 것은 구현보다 `current truth md sync`와 release-risk 재확인이다.
+    - Jammini worker 회신 및 3대 대형 파일 리팩토링 검증이 최종 완료되어 `수정 채택` 완료됨.
+    - 리팩토링 과정에서의 findings 분류 문서(`Docs/RELEASE_CRITICAL_REFINDINGS.md`) 작성을 완료하여 MD 동기화 완료함.
   - 남은 일:
-    1. findings를 `release-critical now / release-safe later / post-release` 문서 truth로 유지
+    1. [완료] findings를 `release-critical now / release-safe later / post-release` 문서 truth로 동기화 ([RELEASE_CRITICAL_REFINDINGS.md](file:///Users/u_mo_c/Documents/taption/ios/Docs/RELEASE_CRITICAL_REFINDINGS.md))
     2. 현재 long-file seam 정리를 계속 진행
     3. release closeout 직전 final code review를 다시 확인
   - owner focus:
@@ -103,7 +103,7 @@
   - 목적:
     - 첫 공개 릴리즈에 필요한 focused evidence, version truth, iPad-only truth, commit/push 상태를 묶는다.
   - 현재 상태:
-    - 앱은 `00.00.06 (15)`까지 올라와 있다.
+    - 앱은 `00.00.06 (16)`까지 올라와 있다.
     - `iPad landscape only` truth는 코드/문서에 반영돼 있다.
     - 남은 closeout risk는 `실기기 monetization evidence`와 `final handoff truth sync`다.
   - 남은 일:

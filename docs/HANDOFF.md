@@ -78,12 +78,12 @@ Before finishing a meaningful session:
   - project: `ios/taption.xcodeproj`
   - scheme: `Taption`
   - bundle id: `com.taption.app`
-  - app version: `00.00.06 (15)`
+  - app version: `00.00.06 (16)`
   - first public release scope: `iPad landscape only`
 - the latest release batch also includes:
   - `EditorCanvasActions` extraction merging the former `VoiceInputSessionActions` and `TimelineSubtitleEditActions`
   - `EditorSettingsPopupView` dismiss-save path fix so closing the popup no longer writes user defaults implicitly
-  - current release-note / TestFlight / premium-gate scripts synced to build `15`
+  - current release-note / TestFlight / premium-gate scripts synced to build `16`
 - current VAD release-truth is narrower than the older queue wording:
   - `AudioSpeechRegionExtractor` no longer retains full PCM in `detectorSamples`; energy refinement now keeps frame amplitude summaries only
   - `VoiceInputEnergyVADGate` now uses strict `>` threshold comparison so flat/noisy beds are less likely to flood the full waveform lane
@@ -100,7 +100,7 @@ Before finishing a meaningful session:
   - project: `ios/taption.xcodeproj`
   - scheme: `Taption`
   - bundle id: `com.taption.app`
-  - app version: `00.00.06 (15)`
+  - app version: `00.00.06 (16)`
   - first public release scope: `iPad landscape only`
 - first-release waveform speech-region path is now live through:
   - `ios/Taption/Core/Release/Media/AudioSpeechRegionExtractor.swift`

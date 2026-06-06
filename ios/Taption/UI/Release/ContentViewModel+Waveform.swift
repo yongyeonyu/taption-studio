@@ -19,7 +19,7 @@ extension ContentViewModel {
     
             if let selectedVideoURL {
                 let requestID = waveformSpeechRegionSession.beginRequest()
-                waveformSpeechRegionLoadState = .loading(requestID: requestID)
+                waveformSpeechRegionLoadState = .loading(requestID: requestID, progress: 0.0)
                 scheduleWaveformSpeechRegionLoad(
                     from: selectedVideoURL,
                     requestID: requestID,
@@ -34,7 +34,7 @@ extension ContentViewModel {
             }
     
             let requestID = waveformSpeechRegionSession.beginRequest()
-            waveformSpeechRegionLoadState = .loading(requestID: requestID)
+            waveformSpeechRegionLoadState = .loading(requestID: requestID, progress: 0.0)
             let sourceID = selectedPhotoLibraryVideoIdentifier ?? videoState.sourceName
             scheduleWaveformSpeechRegionLoad(
                 from: asset,
@@ -299,7 +299,7 @@ extension ContentViewModel {
             waveformCache = .empty
             waveformLoadState = .loading(requestID: waveformRequestID)
             waveformSpeechRanges = []
-            waveformSpeechRegionLoadState = speechRegionRequestID.map { .loading(requestID: $0) } ?? .idle
+            waveformSpeechRegionLoadState = speechRegionRequestID.map { .loading(requestID: $0, progress: 0.0) } ?? .idle
     
             return MediaLoadSessionContext(
                 metadataRequestID: metadataRequestID,
@@ -400,5 +400,11 @@ extension ContentViewModel {
                     operation()
                 }
             })
+        }
+
+        func updateSpeechRegionLoadProgress(requestID: UUID, progress: Double) {
+            guard case .loading(let currentRequestID, _) = waveformSpeechRegionLoadState,
+                  currentRequestID == requestID else { return }
+            waveformSpeechRegionLoadState = .loading(requestID: requestID, progress: progress)
         }
 }

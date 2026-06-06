@@ -1,5 +1,17 @@
 import SwiftUI
 
+struct SettingsSegmentedOption<Value: Hashable>: Identifiable {
+    let value: Value
+    let title: String
+    let id: String
+
+    init(value: Value, title: String, id: String? = nil) {
+        self.value = value
+        self.title = title
+        self.id = id ?? title
+    }
+}
+
 extension EditorSettingsPopupView {
     func settingHeader(title: String, detail: String) -> some View {
         HStack(alignment: .center, spacing: 6) {
@@ -24,9 +36,20 @@ extension EditorSettingsPopupView {
             .accessibilityLabel("\(title) info")
             .accessibilityHint(detail)
             .accessibilityIdentifier("button.settings.info.\(sanitizedAccessibilityID(from: title))")
-
-            Spacer(minLength: 6)
         }
+    }
+
+    func settingLabelCell(title: String, detail: String, minWidth: CGFloat = 118) -> some View {
+        settingHeader(title: title, detail: detail)
+            .frame(minWidth: minWidth, alignment: .leading)
+    }
+
+    func settingCard<Content: View>(@ViewBuilder content: () -> Content) -> some View {
+        content()
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(Metrics.panelPadding)
+            .background(editorInterfaceSettings.palette.panelBackgroundAlt)
+            .overlay(RoundedRectangle(cornerRadius: 0).stroke(editorInterfaceSettings.palette.border, lineWidth: 1))
     }
 
     func settingToggleRow(
@@ -36,41 +59,39 @@ extension EditorSettingsPopupView {
         accessibilityID: String,
         action: @escaping () -> Void
     ) -> some View {
-        HStack(alignment: .center, spacing: 10) {
-            settingHeader(title: title, detail: detail)
+        settingCard {
+            HStack(alignment: .center, spacing: 10) {
+                settingLabelCell(title: title, detail: detail)
 
-            Spacer(minLength: 10)
+                Spacer(minLength: 10)
 
-            Button(action: action) {
-                ZStack {
-                    Capsule()
-                        .fill(
-                            isOn
-                                ? editorInterfaceSettings.palette.accentPrimaryStrongFill
-                                : editorInterfaceSettings.palette.subtleControlFill
-                        )
-                        .frame(width: 44, height: 24)
-                    Circle()
-                        .fill(
-                            isOn
-                                ? editorInterfaceSettings.palette.accentOnPrimary.opacity(0.94)
-                                : editorInterfaceSettings.palette.primaryText
-                        )
-                        .frame(width: 18, height: 18)
-                        .offset(x: isOn ? 9 : -9)
+                Button(action: action) {
+                    ZStack {
+                        Capsule()
+                            .fill(
+                                isOn
+                                    ? editorInterfaceSettings.palette.accentPrimaryStrongFill
+                                    : editorInterfaceSettings.palette.subtleControlFill
+                            )
+                            .frame(width: 44, height: 24)
+                        Circle()
+                            .fill(
+                                isOn
+                                    ? editorInterfaceSettings.palette.accentOnPrimary.opacity(0.94)
+                                    : editorInterfaceSettings.palette.primaryText
+                            )
+                            .frame(width: 18, height: 18)
+                            .offset(x: isOn ? 9 : -9)
+                    }
                 }
+                .buttonStyle(.plain)
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(title)
+                .accessibilityHint(detail)
+                .accessibilityValue(isOn ? "on" : "off")
+                .accessibilityIdentifier(accessibilityID)
             }
-            .buttonStyle(.plain)
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel(title)
-            .accessibilityHint(detail)
-            .accessibilityValue(isOn ? "on" : "off")
-            .accessibilityIdentifier(accessibilityID)
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .padding(Metrics.panelPadding)
-        .background(editorInterfaceSettings.palette.panelBackgroundAlt)
-        .overlay(RoundedRectangle(cornerRadius: 0).stroke(editorInterfaceSettings.palette.border, lineWidth: 1))
     }
 
     func steppedValueRow(
@@ -85,10 +106,12 @@ extension EditorSettingsPopupView {
         onDecrease: @escaping () -> Void,
         onIncrease: @escaping () -> Void
     ) -> some View {
-        VStack(alignment: .leading, spacing: Metrics.rowSpacing) {
-            settingHeader(title: title, detail: detail)
+        settingCard {
+            HStack(alignment: .center, spacing: 10) {
+                settingLabelCell(title: title, detail: detail)
 
-            HStack(spacing: 10) {
+                Spacer(minLength: 10)
+
                 sizeStepButton(
                     title: "-",
                     accessibilityID: decreaseAccessibilityID,
@@ -110,13 +133,8 @@ extension EditorSettingsPopupView {
                     action: onIncrease
                 )
 
-                Spacer(minLength: 6)
             }
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .padding(Metrics.panelPadding)
-        .background(editorInterfaceSettings.palette.panelBackgroundAlt)
-        .overlay(RoundedRectangle(cornerRadius: 0).stroke(editorInterfaceSettings.palette.border, lineWidth: 1))
     }
 
     func sliderValueRow(
@@ -130,21 +148,26 @@ extension EditorSettingsPopupView {
         maxLabel: String,
         accessibilityID: String
     ) -> some View {
-        VStack(alignment: .leading, spacing: Metrics.rowSpacing) {
-            settingHeader(title: title, detail: detail)
+        settingCard {
+            HStack(alignment: .center, spacing: 10) {
+                settingLabelCell(title: title, detail: detail)
 
-            HStack(spacing: 12) {
+                Spacer(minLength: 8)
+
                 Text(minLabel)
                     .font(.system(size: 10, weight: .medium))
                     .foregroundStyle(editorInterfaceSettings.palette.mutedText)
+                    .frame(width: 28, alignment: .trailing)
 
                 Slider(value: value, in: range, step: step)
                     .tint(editorInterfaceSettings.palette.accentPrimary)
                     .accessibilityIdentifier(accessibilityID)
+                    .frame(maxWidth: 140)
 
                 Text(maxLabel)
                     .font(.system(size: 10, weight: .medium))
                     .foregroundStyle(editorInterfaceSettings.palette.mutedText)
+                    .frame(width: 32, alignment: .leading)
 
                 Text(valueText)
                     .font(.system(size: 13, weight: .bold, design: .monospaced))
@@ -154,10 +177,6 @@ extension EditorSettingsPopupView {
                     .overlay(RoundedRectangle(cornerRadius: 0).stroke(editorInterfaceSettings.palette.border, lineWidth: 1))
             }
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .padding(Metrics.panelPadding)
-        .background(editorInterfaceSettings.palette.panelBackgroundAlt)
-        .overlay(RoundedRectangle(cornerRadius: 0).stroke(editorInterfaceSettings.palette.border, lineWidth: 1))
     }
 
     func sizeStepButton(
@@ -207,6 +226,81 @@ extension EditorSettingsPopupView {
         }
         .buttonStyle(.plain)
         .accessibilityIdentifier(accessibilityID)
+    }
+
+    func settingsSegmentedControl<Value: Hashable>(
+        selection: Binding<Value>,
+        options: [SettingsSegmentedOption<Value>],
+        accessibilityID: String
+    ) -> some View {
+        HStack(spacing: 0) {
+            ForEach(Array(options.enumerated()), id: \.element.id) { index, option in
+                let isSelected = selection.wrappedValue == option.value
+                Button {
+                    selection.wrappedValue = option.value
+                } label: {
+                    Text(option.title)
+                        .font(.system(size: 12, weight: .bold))
+                        .foregroundStyle(
+                            isSelected
+                                ? editorInterfaceSettings.palette.accentOnPrimary
+                                : editorInterfaceSettings.palette.primaryText
+                        )
+                        .frame(maxWidth: .infinity)
+                        .frame(minHeight: 32)
+                        .background(
+                            isSelected
+                                ? editorInterfaceSettings.palette.accentPrimaryStrongFill
+                                : editorInterfaceSettings.palette.subtleControlFill
+                        )
+                        .overlay(
+                            Rectangle()
+                                .stroke(editorInterfaceSettings.palette.border, lineWidth: 1)
+                        )
+                }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("\(accessibilityID).\(index)")
+            }
+        }
+        .clipShape(Rectangle())
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier(accessibilityID)
+    }
+
+    func segmentedSettingRow<Value: Hashable>(
+        title: String,
+        detail: String,
+        selection: Binding<Value>,
+        options: [SettingsSegmentedOption<Value>],
+        accessibilityID: String,
+        maxControlWidth: CGFloat = 240
+    ) -> some View {
+        settingCard {
+            HStack(alignment: .center, spacing: 10) {
+                settingLabelCell(title: title, detail: detail)
+                Spacer(minLength: 8)
+                settingsSegmentedControl(
+                    selection: selection,
+                    options: options,
+                    accessibilityID: accessibilityID
+                )
+                .frame(maxWidth: maxControlWidth)
+            }
+        }
+    }
+
+    func menuSettingRow<Label: View>(
+        title: String,
+        detail: String,
+        @ViewBuilder label: () -> Label
+    ) -> some View {
+        settingCard {
+            HStack(alignment: .center, spacing: 10) {
+                settingLabelCell(title: title, detail: detail)
+                Spacer(minLength: 8)
+                label()
+            }
+        }
     }
 
     func waveformVADSelectionButton(

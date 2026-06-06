@@ -38,59 +38,49 @@ extension EditorSettingsPopupView {
     }
 
     var trackpadToolColumnSideRow: some View {
-        VStack(alignment: .leading, spacing: 9) {
-            settingHeader(
-                title: uiText(AppUIStrings.settingsTrackpadToolColumnSideTitle),
-                detail: uiText(AppUIStrings.settingsTrackpadToolColumnSideDetail)
-            )
-
-            Picker(
-                uiText(AppUIStrings.settingsTrackpadToolColumnSideTitle),
-                selection: Binding(
-                    get: { settings.trackpadToolColumnSide },
-                    set: { onChange(settings.updatingTrackpadToolColumnSide($0)) }
+        segmentedSettingRow(
+            title: uiText(AppUIStrings.settingsTrackpadToolColumnSideTitle),
+            detail: uiText(AppUIStrings.settingsTrackpadToolColumnSideDetail),
+            selection: Binding(
+                get: { settings.trackpadToolColumnSide },
+                set: { onChange(settings.updatingTrackpadToolColumnSide($0)) }
+            ),
+            options: [
+                SettingsSegmentedOption(
+                    value: .left,
+                    title: uiText(AppUIStrings.settingsTrackpadToolColumnSideLeftTitle)
+                ),
+                SettingsSegmentedOption(
+                    value: .right,
+                    title: uiText(AppUIStrings.settingsTrackpadToolColumnSideRightTitle)
                 )
-            ) {
-                Text(uiText(AppUIStrings.settingsTrackpadToolColumnSideLeftTitle))
-                    .tag(EditorInterfaceSettings.TrackpadToolColumnSide.left)
-                Text(uiText(AppUIStrings.settingsTrackpadToolColumnSideRightTitle))
-                    .tag(EditorInterfaceSettings.TrackpadToolColumnSide.right)
-            }
-            .pickerStyle(.segmented)
-            .accessibilityIdentifier("picker.settings.trackpad_tool_column_side")
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .padding(10)
-        .background(editorInterfaceSettings.palette.panelBackgroundAlt)
-        .overlay(RoundedRectangle(cornerRadius: 0).stroke(editorInterfaceSettings.palette.border, lineWidth: 1))
+            ],
+            accessibilityID: "picker.settings.trackpad_tool_column_side",
+            maxControlWidth: 170
+        )
     }
 
     var playbackWidgetPositionRow: some View {
-        VStack(alignment: .leading, spacing: 9) {
-            settingHeader(
-                title: uiText(AppUIStrings.settingsPlaybackWidgetPositionTitle),
-                detail: uiText(AppUIStrings.settingsPlaybackWidgetPositionDetail)
-            )
-
-            Picker(
-                uiText(AppUIStrings.settingsPlaybackWidgetPositionTitle),
-                selection: Binding(
-                    get: { settings.playbackWidgetPosition },
-                    set: { onChange(settings.updatingPlaybackWidgetPosition($0)) }
+        segmentedSettingRow(
+            title: uiText(AppUIStrings.settingsPlaybackWidgetPositionTitle),
+            detail: uiText(AppUIStrings.settingsPlaybackWidgetPositionDetail),
+            selection: Binding(
+                get: { settings.playbackWidgetPosition },
+                set: { onChange(settings.updatingPlaybackWidgetPosition($0)) }
+            ),
+            options: [
+                SettingsSegmentedOption(
+                    value: .bottomOfTouchpad,
+                    title: uiText(AppUIStrings.settingsPlaybackWidgetPositionBottomTitle)
+                ),
+                SettingsSegmentedOption(
+                    value: .topOfTouchpad,
+                    title: uiText(AppUIStrings.settingsPlaybackWidgetPositionTopTitle)
                 )
-            ) {
-                Text(uiText(AppUIStrings.settingsPlaybackWidgetPositionBottomTitle))
-                    .tag(EditorInterfaceSettings.PlaybackWidgetPosition.bottomOfTouchpad)
-                Text(uiText(AppUIStrings.settingsPlaybackWidgetPositionTopTitle))
-                    .tag(EditorInterfaceSettings.PlaybackWidgetPosition.topOfTouchpad)
-            }
-            .pickerStyle(.segmented)
-            .accessibilityIdentifier("picker.settings.playback_widget_position")
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .padding(10)
-        .background(editorInterfaceSettings.palette.panelBackgroundAlt)
-        .overlay(RoundedRectangle(cornerRadius: 0).stroke(editorInterfaceSettings.palette.border, lineWidth: 1))
+            ],
+            accessibilityID: "picker.settings.playback_widget_position",
+            maxControlWidth: 190
+        )
     }
 
     var timeFrameWidgetToggle: some View {
@@ -140,126 +130,110 @@ extension EditorSettingsPopupView {
     }
 
     var diamondHandlePositionRow: some View {
-        VStack(alignment: .leading, spacing: 9) {
-            settingHeader(
-                title: uiText(AppUIStrings.settingsDiamondHandlePositionTitle),
-                detail: uiText(AppUIStrings.settingsDiamondHandlePositionDetail)
-            )
-
-            Picker(
-                uiText(AppUIStrings.settingsDiamondHandlePositionTitle),
-                selection: Binding(
-                    get: { settings.diamondHandlePosition },
-                    set: { onChange(settings.updatingDiamondHandlePosition($0)) }
+        segmentedSettingRow(
+            title: uiText(AppUIStrings.settingsDiamondHandlePositionTitle),
+            detail: uiText(AppUIStrings.settingsDiamondHandlePositionDetail),
+            selection: Binding(
+                get: { settings.diamondHandlePosition },
+                set: { onChange(settings.updatingDiamondHandlePosition($0)) }
+            ),
+            options: [
+                SettingsSegmentedOption(
+                    value: .above,
+                    title: uiText(AppUIStrings.settingsDiamondHandlePositionAboveTitle)
+                ),
+                SettingsSegmentedOption(
+                    value: .below,
+                    title: uiText(AppUIStrings.settingsDiamondHandlePositionBelowTitle)
+                ),
+                SettingsSegmentedOption(
+                    value: .both,
+                    title: uiText(AppUIStrings.settingsDiamondHandlePositionBothTitle)
                 )
-            ) {
-                Text(uiText(AppUIStrings.settingsDiamondHandlePositionAboveTitle))
-                    .tag(EditorInterfaceSettings.DiamondHandlePosition.above)
-                Text(uiText(AppUIStrings.settingsDiamondHandlePositionBelowTitle))
-                    .tag(EditorInterfaceSettings.DiamondHandlePosition.below)
-                Text(uiText(AppUIStrings.settingsDiamondHandlePositionBothTitle))
-                    .tag(EditorInterfaceSettings.DiamondHandlePosition.both)
-            }
-            .pickerStyle(.segmented)
-            .accessibilityIdentifier("picker.settings.diamond_handle_position")
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .padding(10)
-        .background(editorInterfaceSettings.palette.panelBackgroundAlt)
-        .overlay(RoundedRectangle(cornerRadius: 0).stroke(editorInterfaceSettings.palette.border, lineWidth: 1))
+            ],
+            accessibilityID: "picker.settings.diamond_handle_position",
+            maxControlWidth: 210
+        )
     }
 
     var temporaryStorageRow: some View {
-        VStack(alignment: .leading, spacing: 9) {
-            settingHeader(
-                title: uiText(AppUIStrings.settingsTemporaryStorageTitle),
-                detail: uiText(AppUIStrings.settingsTemporaryStorageDetail)
-            )
+        settingCard {
+            HStack(alignment: .center, spacing: 10) {
+                settingLabelCell(
+                    title: uiText(AppUIStrings.settingsTemporaryStorageTitle),
+                    detail: uiText(AppUIStrings.settingsTemporaryStorageDetail)
+                )
 
-            VStack(alignment: .leading, spacing: 8) {
-                VStack(alignment: .leading, spacing: 4) {
+                Spacer(minLength: 8)
+
+                VStack(alignment: .trailing, spacing: 2) {
                     Text(temporaryStorageUsageDisplayText)
-                        .font(.system(size: 14, weight: .bold, design: .monospaced))
+                        .font(.system(size: 13, weight: .bold, design: .monospaced))
                         .foregroundStyle(editorInterfaceSettings.palette.primaryText)
                     Text(temporaryStorageFileCountText)
-                        .font(.system(size: 11, weight: .medium))
+                        .font(.system(size: 10, weight: .medium))
                         .foregroundStyle(editorInterfaceSettings.palette.mutedText)
                 }
 
-                HStack(spacing: 8) {
-                    Spacer(minLength: 0)
-
-                    Button(action: onRefreshTemporaryWorkspaceUsage) {
-                        Text(uiText(AppUIStrings.settingsTemporaryStorageRefreshTitle))
-                            .font(.system(size: 12, weight: .bold))
-                            .foregroundStyle(editorInterfaceSettings.palette.primaryText)
-                            .padding(.horizontal, 8)
-                            .frame(height: Metrics.footerButtonHeight)
-                            .background(editorInterfaceSettings.palette.subtleControlFill)
-                            .overlay(RoundedRectangle(cornerRadius: 0).stroke(editorInterfaceSettings.palette.border, lineWidth: 1))
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityIdentifier("button.settings.temporary_storage.refresh")
-
-                    Button(action: onClearTemporaryWorkspace) {
-                        Text(uiText(AppUIStrings.clearCacheMenuTitle))
-                            .font(.system(size: 12, weight: .bold))
-                            .foregroundStyle(editorInterfaceSettings.palette.primaryText)
-                            .padding(.horizontal, 8)
-                            .frame(height: Metrics.footerButtonHeight)
-                            .background(editorInterfaceSettings.palette.subtleControlFill)
-                            .overlay(RoundedRectangle(cornerRadius: 0).stroke(editorInterfaceSettings.palette.border, lineWidth: 1))
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityIdentifier("button.settings.temporary_storage.clear")
+                Button(action: onRefreshTemporaryWorkspaceUsage) {
+                    Text(uiText(AppUIStrings.settingsTemporaryStorageRefreshTitle))
+                        .font(.system(size: 12, weight: .bold))
+                        .foregroundStyle(editorInterfaceSettings.palette.primaryText)
+                        .padding(.horizontal, 8)
+                        .frame(height: Metrics.footerButtonHeight)
+                        .background(editorInterfaceSettings.palette.subtleControlFill)
+                        .overlay(RoundedRectangle(cornerRadius: 0).stroke(editorInterfaceSettings.palette.border, lineWidth: 1))
                 }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("button.settings.temporary_storage.refresh")
+
+                Button(action: onClearTemporaryWorkspace) {
+                    Text(uiText(AppUIStrings.clearCacheMenuTitle))
+                        .font(.system(size: 12, weight: .bold))
+                        .foregroundStyle(editorInterfaceSettings.palette.primaryText)
+                        .padding(.horizontal, 8)
+                        .frame(height: Metrics.footerButtonHeight)
+                        .background(editorInterfaceSettings.palette.subtleControlFill)
+                        .overlay(RoundedRectangle(cornerRadius: 0).stroke(editorInterfaceSettings.palette.border, lineWidth: 1))
+                }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("button.settings.temporary_storage.clear")
             }
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .padding(Metrics.panelPadding)
-        .background(editorInterfaceSettings.palette.panelBackgroundAlt)
-        .overlay(RoundedRectangle(cornerRadius: 0).stroke(editorInterfaceSettings.palette.border, lineWidth: 1))
     }
 
     var adPrivacyOptionsRow: some View {
         Group {
             if showsAdPrivacyOptions {
-                VStack(alignment: .leading, spacing: 9) {
-                    settingHeader(
+                VStack(alignment: .leading, spacing: Metrics.rowSpacing) {
+                    menuSettingRow(
                         title: uiText(AppUIStrings.settingsAdPrivacyOptionsTitle),
                         detail: uiText(AppUIStrings.settingsAdPrivacyOptionsDetail)
-                    )
+                    ) {
+                        Button(action: onOpenAdPrivacyOptions) {
+                            HStack(spacing: 10) {
+                                Image(systemName: "hand.raised.square")
+                                    .font(.system(size: 16, weight: .semibold))
+                                    .foregroundStyle(editorInterfaceSettings.palette.accentPrimaryStroke)
 
-                    Button(action: onOpenAdPrivacyOptions) {
-                        HStack(spacing: 10) {
-                            Image(systemName: "hand.raised.square")
-                                .font(.system(size: 16, weight: .semibold))
-                                .foregroundStyle(editorInterfaceSettings.palette.accentPrimaryStroke)
-
-                            Text(uiText(AppUIStrings.settingsAdPrivacyOptionsActionTitle))
-                                .font(.system(size: 14, weight: .bold))
-                                .foregroundStyle(editorInterfaceSettings.palette.primaryText)
-
-                            Spacer(minLength: 8)
+                                Text(uiText(AppUIStrings.settingsAdPrivacyOptionsActionTitle))
+                                    .font(.system(size: 14, weight: .bold))
+                                    .foregroundStyle(editorInterfaceSettings.palette.primaryText)
+                            }
+                            .padding(.horizontal, 10)
+                            .frame(height: 32)
+                            .background(editorInterfaceSettings.palette.subtleControlFill)
+                            .overlay(RoundedRectangle(cornerRadius: 0).stroke(editorInterfaceSettings.palette.border, lineWidth: 1))
                         }
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(.horizontal, 10)
-                        .frame(height: 40)
-                        .background(editorInterfaceSettings.palette.subtleControlFill)
-                        .overlay(RoundedRectangle(cornerRadius: 0).stroke(editorInterfaceSettings.palette.border, lineWidth: 1))
+                        .buttonStyle(.plain)
+                        .accessibilityIdentifier("button.settings.ad_privacy_options")
                     }
-                    .buttonStyle(.plain)
-                    .accessibilityIdentifier("button.settings.ad_privacy_options")
                 }
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-                .padding(10)
-                .background(editorInterfaceSettings.palette.panelBackgroundAlt)
-                .overlay(RoundedRectangle(cornerRadius: 0).stroke(editorInterfaceSettings.palette.border, lineWidth: 1))
             }
         }
     }
 
-    var waveformControlsRow: some View {
+    var waveformFloorRow: some View {
         let floorBinding = Binding<Double>(
             get: { settings.waveformFloor },
             set: { newValue in
@@ -268,6 +242,20 @@ extension EditorSettingsPopupView {
                 onChange(copy.normalized)
             }
         )
+        return waveformCompactSlider(
+            title: uiText(AppUIStrings.settingsWaveformFloorTitle),
+            detail: uiText(AppUIStrings.settingsWaveformFloorDetail),
+            value: floorBinding,
+            range: EditorInterfaceSettings.minimumWaveformFloor...EditorInterfaceSettings.maximumWaveformFloor,
+            step: 0.05,
+            valueText: "\(settings.waveformFloorPercent)%",
+            minLabel: "0%",
+            maxLabel: "90%",
+            accessibilityID: "slider.settings.waveform_floor"
+        )
+    }
+
+    var waveformHeightRow: some View {
         let heightBinding = Binding<Double>(
             get: { settings.waveformHeightScale },
             set: { newValue in
@@ -277,63 +265,44 @@ extension EditorSettingsPopupView {
             }
         )
 
-        return VStack(alignment: .leading, spacing: 12) {
-            waveformCompactSlider(
-                title: uiText(AppUIStrings.settingsWaveformFloorTitle),
-                detail: uiText(AppUIStrings.settingsWaveformFloorDetail),
-                value: floorBinding,
-                range: EditorInterfaceSettings.minimumWaveformFloor...EditorInterfaceSettings.maximumWaveformFloor,
-                step: 0.05,
-                valueText: "\(settings.waveformFloorPercent)%",
-                minLabel: "0%",
-                maxLabel: "90%",
-                accessibilityID: "slider.settings.waveform_floor"
-            )
+        return waveformCompactSlider(
+            title: uiText(AppUIStrings.settingsWaveformHeightTitle),
+            detail: uiText(AppUIStrings.settingsWaveformHeightDetail),
+            value: heightBinding,
+            range: EditorInterfaceSettings.minimumWaveformHeightScale...EditorInterfaceSettings.maximumWaveformHeightScale,
+            step: 0.1,
+            valueText: "\(settings.waveformHeightPercent)%",
+            minLabel: "50%",
+            maxLabel: "200%",
+            accessibilityID: "slider.settings.waveform_height"
+        )
+    }
 
-            waveformCompactSlider(
-                title: uiText(AppUIStrings.settingsWaveformHeightTitle),
-                detail: uiText(AppUIStrings.settingsWaveformHeightDetail),
-                value: heightBinding,
-                range: EditorInterfaceSettings.minimumWaveformHeightScale...EditorInterfaceSettings.maximumWaveformHeightScale,
-                step: 0.1,
-                valueText: "\(settings.waveformHeightPercent)%",
-                minLabel: "50%",
-                maxLabel: "200%",
-                accessibilityID: "slider.settings.waveform_height"
-            )
-
-            VStack(alignment: .leading, spacing: 9) {
-                settingHeader(
-                    title: uiText(AppUIStrings.settingsWaveformResolutionTitle),
-                    detail: uiText(AppUIStrings.settingsWaveformResolutionDetail)
+    var waveformResolutionRow: some View {
+        segmentedSettingRow(
+            title: uiText(AppUIStrings.settingsWaveformResolutionTitle),
+            detail: uiText(AppUIStrings.settingsWaveformResolutionDetail),
+            selection: Binding(
+                get: { settings.waveformResolution },
+                set: { onChange(settings.updatingWaveformResolution($0)) }
+            ),
+            options: [
+                SettingsSegmentedOption(
+                    value: .low,
+                    title: uiText(AppUIStrings.settingsWaveformResolutionLowTitle)
+                ),
+                SettingsSegmentedOption(
+                    value: .standard,
+                    title: uiText(AppUIStrings.settingsWaveformResolutionStandardTitle)
+                ),
+                SettingsSegmentedOption(
+                    value: .high,
+                    title: uiText(AppUIStrings.settingsWaveformResolutionHighTitle)
                 )
-
-                Picker(
-                    uiText(AppUIStrings.settingsWaveformResolutionTitle),
-                    selection: Binding(
-                        get: { settings.waveformResolution },
-                        set: { onChange(settings.updatingWaveformResolution($0)) }
-                    )
-                ) {
-                    Text(uiText(AppUIStrings.settingsWaveformResolutionLowTitle))
-                        .tag(EditorInterfaceSettings.WaveformResolution.low)
-                    Text(uiText(AppUIStrings.settingsWaveformResolutionStandardTitle))
-                        .tag(EditorInterfaceSettings.WaveformResolution.standard)
-                    Text(uiText(AppUIStrings.settingsWaveformResolutionHighTitle))
-                        .tag(EditorInterfaceSettings.WaveformResolution.high)
-                }
-                .pickerStyle(.segmented)
-                .accessibilityIdentifier("picker.settings.waveform_resolution")
-            }
-
-            // VAD settings slots (OCP)
-            vadSettingsSection
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .padding(10)
-        .background(editorInterfaceSettings.palette.panelBackgroundAlt)
-        .overlay(RoundedRectangle(cornerRadius: 0).stroke(editorInterfaceSettings.palette.border, lineWidth: 1))
-        .accessibilityIdentifier("row.settings.waveform_floor_height")
+            ],
+            accessibilityID: "picker.settings.waveform_resolution",
+            maxControlWidth: 210
+        )
     }
 
     func waveformCompactSlider(
@@ -347,21 +316,26 @@ extension EditorSettingsPopupView {
         maxLabel: String,
         accessibilityID: String
     ) -> some View {
-        VStack(alignment: .leading, spacing: 5) {
-            settingHeader(title: title, detail: detail)
+        settingCard {
+            HStack(alignment: .center, spacing: 10) {
+                settingLabelCell(title: title, detail: detail)
 
-            HStack(spacing: 12) {
+                Spacer(minLength: 8)
+
                 Text(minLabel)
                     .font(.system(size: 10, weight: .medium))
                     .foregroundStyle(editorInterfaceSettings.palette.mutedText)
+                    .frame(width: 32, alignment: .trailing)
 
                 Slider(value: value, in: range, step: step)
                     .tint(editorInterfaceSettings.palette.accentPrimary)
                     .accessibilityIdentifier(accessibilityID)
+                    .frame(maxWidth: 120)
 
                 Text(maxLabel)
                     .font(.system(size: 10, weight: .medium))
                     .foregroundStyle(editorInterfaceSettings.palette.mutedText)
+                    .frame(width: 38, alignment: .leading)
 
                 Text(valueText)
                     .font(.system(size: 13, weight: .bold, design: .monospaced))
@@ -374,19 +348,33 @@ extension EditorSettingsPopupView {
     }
 
     var voiceInputLocaleRow: some View {
-        steppedValueRow(
+        menuSettingRow(
             title: uiText(AppUIStrings.settingsVoiceInputLanguageTitle),
-            detail: uiText(AppUIStrings.settingsVoiceInputLanguageDetail),
-            valueText: selectedVoiceInputLocaleOption.label,
-            valueMinWidth: 144,
-            decreaseAccessibilityID: "button.settings.voice_input_locale.previous",
-            increaseAccessibilityID: "button.settings.voice_input_locale.next",
-            isDecreaseEnabled: selectedVoiceInputLocaleOptionIndex > 0,
-            isIncreaseEnabled: selectedVoiceInputLocaleOptionIndex < voiceInputLocaleOptions.count - 1
+            detail: uiText(AppUIStrings.settingsVoiceInputLanguageDetail)
         ) {
-            stepVoiceInputLocaleSelection(-1)
-        } onIncrease: {
-            stepVoiceInputLocaleSelection(1)
+            Menu {
+                ForEach(voiceInputLocaleOptions) { option in
+                    Button(option.label) {
+                        onChange(settings.updatingVoiceInputLocaleIdentifier(option.id.isEmpty ? nil : option.id))
+                    }
+                }
+            } label: {
+                HStack {
+                    Text(selectedVoiceInputLocaleOption.label)
+                        .font(.system(size: 13, weight: .bold))
+                        .foregroundStyle(editorInterfaceSettings.palette.primaryText)
+                    Spacer()
+                    Image(systemName: "chevron.down")
+                        .font(.system(size: 11, weight: .bold))
+                        .foregroundStyle(editorInterfaceSettings.palette.mutedText)
+                }
+                .padding(.horizontal, 10)
+                .frame(width: 168)
+                .frame(height: Metrics.valueBadgeHeight)
+                .background(editorInterfaceSettings.palette.badgeBackground)
+                .overlay(RoundedRectangle(cornerRadius: 0).stroke(editorInterfaceSettings.palette.border, lineWidth: 1))
+            }
+            .accessibilityIdentifier("picker.settings.voice_input_locale")
         }
     }
 
@@ -406,16 +394,6 @@ extension EditorSettingsPopupView {
 
     var selectedVoiceInputLocaleOption: VoiceInputLocaleOption {
         voiceInputLocaleOptions[selectedVoiceInputLocaleOptionIndex]
-    }
-
-    func stepVoiceInputLocaleSelection(_ delta: Int) {
-        let nextIndex = min(
-            max(selectedVoiceInputLocaleOptionIndex + delta, 0),
-            voiceInputLocaleOptions.count - 1
-        )
-        guard nextIndex != selectedVoiceInputLocaleOptionIndex else { return }
-        let nextIdentifier = voiceInputLocaleOptions[nextIndex].id
-        onChange(settings.updatingVoiceInputLocaleIdentifier(nextIdentifier.isEmpty ? nil : nextIdentifier))
     }
 
     var textSizeDisplayValue: String {
@@ -446,5 +424,43 @@ extension EditorSettingsPopupView {
             AppUIStrings.settingsTemporaryStorageFilesTemplate,
             replacements: ["{count}": "\(temporaryWorkspaceUsage.fileCount)"]
         )
+    }
+
+    var controlCategoryContent: some View {
+        VStack(alignment: .leading, spacing: Metrics.rowSpacing) {
+            trackpadDirectionToggle
+            trackpadHorizontalSensitivityRow
+            trackpadToolColumnSideRow
+            diamondHandlePositionRow
+        }
+    }
+
+    var displayCategoryContent: some View {
+        VStack(alignment: .leading, spacing: Metrics.rowSpacing) {
+            playbackWidgetPositionRow
+            timeFrameWidgetToggle
+            subtitlePreviewWidgetToggle
+            textSizeRow
+        }
+    }
+
+    var speechCategoryContent: some View {
+        VStack(alignment: .leading, spacing: Metrics.rowSpacing) {
+            voiceInputLocaleRow
+            waveformFloorRow
+            waveformHeightRow
+            waveformResolutionRow
+            vadSettingsSection
+            voiceSettingsCompactSection
+        }
+    }
+
+    var systemCategoryContent: some View {
+        VStack(alignment: .leading, spacing: Metrics.rowSpacing) {
+            temporaryStorageRow
+            adPrivacyOptionsRow
+            speakerSettingsSection
+            videoExportSettingsSection
+        }
     }
 }

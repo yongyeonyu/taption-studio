@@ -1,130 +1,127 @@
 import Foundation
 
-struct HelpSection: Identifiable, Codable, Equatable {
+struct HelpSlide: Identifiable, Codable, Equatable {
     let id: String
-    let title: String
-    let items: [String]
+    let imageName: String?
+    let description: String
 }
 
 struct HelpTopic: Identifiable, Codable, Equatable {
     let id: String
     let title: String
     let summary: String
-    let imageName: String?
-    let sections: [HelpSection]
+    let slides: [HelpSlide]
 
-    init(id: String, title: String, summary: String, imageName: String? = nil, sections: [HelpSection]) {
+    init(id: String, title: String, summary: String, slides: [HelpSlide]) {
         self.id = id
         self.title = title
         self.summary = summary
-        self.imageName = imageName
-        self.sections = sections
+        self.slides = slides
     }
 }
 
 enum HelpContent {
     static var versionLabel: String { AppVersion.bundleReleaseTag }
 
+    // Edit guide:
+    // 1. Keep one topic per help screen tab.
+    // 2. Each slide is one image matched with one description.
+    // 3. Add more slides by appending another `(imageName:, description:)` tuple.
+    // 4. Use `imageName: nil` when the image asset will be filled later.
+    //
+    // Template:
+    // topic(
+    //     id: "help-example",
+    //     title: "8. 예시 토픽",
+    //     summary: "이 토픽의 한 줄 요약입니다.",
+    //     slides: [
+    //         (
+    //             imageName: "help_example_1",
+    //             description: "첫 번째 사진에 대한 설명입니다."
+    //         ),
+    //         (
+    //             imageName: "help_example_2",
+    //             description: "두 번째 사진에 대한 설명입니다."
+    //         )
+    //     ]
+    // )
+
     static let topics: [HelpTopic] = [
         topic(
             id: "help-timing",
-            title: "1. Basic Timing & Navigation",
-            summary: "Use the waveform, ruler, and playhead to scrub, and drag arrow/diamond boundaries with magnetic snapping to adjust subtitle lengths.",
-            imageName: "help_timing",
-            howTo: [
-                "Drag the waveform or ruler to scrub the playhead by frame.",
-                "Use the dotted main trackpad area: drag with one finger to pan the timeline, and double tap to edit text.",
-                "Drag a detached segment arrow to resize a single subtitle; it magnet-snaps to neighbor boundaries and glows fluorescent pink.",
-                "Drag a diamond on an already attached boundary to slide both touching subtitles together without changing total duration.",
-                "Tap the playback touch area (solid gray box) on the right side under the zoom tools for a quick playback toggle."
-            ],
-            examples: [
-                "Drag the end arrow to close a silence gap without shifting following subtitles.",
-                "Drag a diamond to slide the boundary between two touching subtitles."
-            ],
-            notes: [
-                "Snapping boundaries turn fluorescent pink, and active drags turn fluorescent green.",
-                "All movement is frame-quantized; frame rates like 30 or 60 fps determine the tick grid."
+            title: "1. 이동과 길이 조절",
+            summary: "플레이헤드를 움직이고 자막 길이를 바로 맞추는 기본 작업입니다.",
+            slides: [
+                (
+                    imageName: "help_timing",
+                    description: "파형이나 눈금을 밀어 플레이헤드를 원하는 위치로 옮기고, 자막 양끝 화살표나 다이아몬드로 길이와 경계를 맞춥니다."
+                )
             ]
         ),
         topic(
             id: "help-split",
-            title: "2. Split Subtitles",
-            summary: "Divide silence rows or split a subtitle segment from the playhead and slice its text at the edit character.",
-            imageName: "help_split",
-            howTo: [
-                "Move the playhead to the target frame where the split should occur.",
-                "Drag the raised green playhead handle downward into the segment track to trigger Split Subtitle.",
-                "In the Split popup, use the arrow buttons to position the text cursor at the slice point, then confirm.",
-                "Drag the playhead handle downward on a silence gap to show inline split arrows and choose which side to keep."
-            ],
-            examples: [
-                "Position the playhead at a spoken pause, drag the handle down, and slice the text to create two rows.",
-                "Split a long silence gap in half by dragging the playhead handle down over the silence."
-            ],
-            notes: [
-                "The split frame is clamped to prevent creating subtitles shorter than the minimum duration.",
-                "Normal segment dragging is disabled; splitting must be performed via the playhead handle."
+            title: "2. 자막 나누기",
+            summary: "플레이헤드 위치를 기준으로 자막이나 무음 구간을 둘로 나눕니다.",
+            slides: [
+                (
+                    imageName: "help_split",
+                    description: "플레이헤드를 자를 위치에 맞춘 뒤 초록 손잡이를 아래로 내려 Split을 눌러 자막을 앞뒤 두 줄로 나눕니다."
+                )
             ]
         ),
         topic(
             id: "help-merge",
-            title: "3. Merge Subtitles",
-            summary: "Merge adjacent subtitles or delete covered subtitles using arrow overlaps or segment long-press selection.",
-            imageName: "help_merge",
-            howTo: [
-                "Drag a segment arrow until it overlaps an adjacent subtitle, then release to open the Merge/Overwrite/Delete popup.",
-                "Long-press a segment, drag left or right to extend a red selection range, and release to open the Merge/Overwrite/Delete popup.",
-                "Choose Merge to join texts in timeline order and combine their times.",
-                "Choose Overwrite to replace the covered subtitle text entirely with the dragged one."
-            ],
-            examples: [
-                "Merge two short sentences when they should display on a single screen.",
-                "Overwrite a small incorrect subtitle row with a wider corrected one."
-            ],
-            notes: [
-                "If a blank manual Add Row subtitle is involved, the popup reduces to Merge only.",
-                "Tapping outside the proposal popup cancels the action and restores the original timing."
+            title: "3. 자막 합치기",
+            summary: "겹치게 끌어서 인접 자막을 하나로 합치거나 덮어쓸 수 있습니다.",
+            slides: [
+                (
+                    imageName: "help_merge",
+                    description: "자막 화살표를 옆 자막까지 겹치게 끌면 Merge 또는 Overwrite 팝업이 열리고, 원하는 방식으로 합칠 수 있습니다."
+                )
             ]
         ),
         topic(
             id: "help-voice",
-            title: "4. Voice & Script",
-            summary: "Use speech-to-text dictation, step-by-step script narration, or Live VAD capture to insert subtitles naturally.",
-            imageName: "help_voice",
-            howTo: [
-                "Voice STT: Select a segment marked 'Voice input pending', tap Voice from the footer, and speak to transcribe.",
-                "Script Narration: Switch to Script mode to get narration controls (Left, Right, Restart, Record) to record line-by-line.",
-                "Live VAD: Tap Live VAD, speak naturally, and stop to automatically build subtitle blocks from detected voice ranges."
-            ],
-            examples: [
-                "Narration: Record a sentence, tap Stop, review the text, tap Right to proceed to the next segment.",
-                "Live VAD: Capture a spoken phrase to auto-insert one or more timed rows into a silence gap."
-            ],
-            notes: [
-                "Speech recognition and microphone permissions are requested only when starting a recording.",
-                "Live VAD uses on-device WebRTC VAD detection and system speech engines for privacy."
+            title: "4. 음성 입력",
+            summary: "자막 줄마다 음성을 녹음하고 텍스트로 받아 적는 기능입니다.",
+            slides: [
+                (
+                    imageName: "help_voice",
+                    description: "Voice 패널을 열고 녹음 버튼을 눌러 말하면 파형과 함께 텍스트가 들어오고, 저장 후 다음 줄로 바로 이동할 수 있습니다."
+                )
+            ]
+        ),
+        topic(
+            id: "help-trackpad",
+            title: "5. 트랙패드 조작",
+            summary: "점선 트랙패드 영역으로 타임라인을 밀고, 확대 축소와 미세 이동을 빠르게 합니다.",
+            slides: [
+                (
+                    imageName: "help_trackpad",
+                    description: "트랙패드를 좌우로 밀면 플레이헤드는 고정되고 타임라인만 움직이며, 두 손가락으로 아래로 내리면 현재 플레이헤드 위치에서 자막 분할이 열립니다."
+                )
+            ]
+        ),
+        topic(
+            id: "help-special",
+            title: "6. 스페셜 버튼",
+            summary: "트랙패드 옆 스페셜 버튼으로 이전, 다음, 재생, 반복 같은 핵심 작업을 바로 실행합니다.",
+            slides: [
+                (
+                    imageName: "help_special",
+                    description: "스페셜 버튼으로 이전 자막, 다음 자막, 재생, 반복 같은 자주 쓰는 동작을 손 이동 없이 바로 실행합니다."
+                )
             ]
         ),
         topic(
             id: "help-style",
-            title: "5. Style & Export",
-            summary: "Customize caption styling, choose export formats, and render subtitle-only or burnt-in subtitle videos.",
-            imageName: "help_style",
-            howTo: [
-                "Tap Caption in the bottom bar to open the style panel, containing Text, Effect, and Background tabs.",
-                "Adjust text sizes, fonts, borders, shadows, and opacity box background styles, then tap Apply.",
-                "Tap Save in the footer to review a save summary of changed lines before updating the SRT.",
-                "Choose Save As to write an auto-numbered copy of the SRT file via the iOS document sheet.",
-                "In Caption -> Export, render subtitle-only videos at Match Video, HD, FHD, or UHD widths, or choose Video with Subtitles."
-            ],
-            examples: [
-                "Apply a semi-transparent black background box with rounded corners to ensure legibility.",
-                "Burn edited subtitles directly into the loaded video at source resolution for final delivery."
-            ],
-            notes: [
-                "Free builds show a placeholder save ad, while Premium removes ads and unlocks UHD export + burnt-in video export.",
-                "Autosave runs in the background to save temporary backup SRTs, offering recovery upon reopening."
+            title: "7. 스타일과 출력",
+            summary: "자막 모양을 바꾸고 저장하거나 영상으로 출력하는 단계입니다.",
+            slides: [
+                (
+                    imageName: "help_style",
+                    description: "스타일 패널에서 글자, 배경, 테두리를 조절한 뒤 저장하거나 자막 영상을 출력합니다."
+                )
             ]
         )
     ]
@@ -137,22 +134,19 @@ enum HelpContent {
         id: String,
         title: String,
         summary: String,
-        imageName: String? = nil,
-        howTo: [String],
-        examples: [String],
-        notes: [String]
+        slides: [(imageName: String?, description: String)]
     ) -> HelpTopic {
         HelpTopic(
             id: id,
             title: title,
             summary: summary,
-            imageName: imageName,
-            sections: [
-                HelpSection(id: "\(id)-how-to", title: "How To Use", items: howTo),
-                HelpSection(id: "\(id)-examples", title: "Examples", items: examples),
-                HelpSection(id: "\(id)-notes", title: "Notes", items: notes)
-            ]
+            slides: slides.enumerated().map { index, slide in
+                HelpSlide(
+                    id: "\(id)-slide-\(index + 1)",
+                    imageName: slide.imageName,
+                    description: slide.description
+                )
+            }
         )
     }
 }
-

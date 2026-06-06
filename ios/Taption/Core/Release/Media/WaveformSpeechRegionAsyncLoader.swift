@@ -52,7 +52,7 @@ private actor WaveformAsyncSpeechRegionMemoizer {
 
 enum WaveformSpeechRegionLoadState: Equatable, Sendable {
     case idle
-    case loading(requestID: UUID)
+    case loading(requestID: UUID, progress: Double)
     case loaded(requestID: UUID, rangeCount: Int, detectorLabel: String)
     case empty(requestID: UUID, detectorLabel: String)
     case cancelled(requestID: UUID)
@@ -61,8 +61,8 @@ enum WaveformSpeechRegionLoadState: Equatable, Sendable {
         switch self {
         case .idle:
             return "idle"
-        case .loading:
-            return "loading"
+        case .loading(_, let progress):
+            return "loading \(Int((progress * 100).rounded()))%"
         case .loaded(_, let rangeCount, let detectorLabel):
             return "loaded \(rangeCount) ranges \(detectorLabel)"
         case .empty(_, let detectorLabel):
@@ -138,7 +138,17 @@ enum WaveformSpeechRegionAsyncLoader {
         load(request: request, extractor: { url in
             await AudioSpeechRegionExtractor.load(
                 from: url,
-                sensitivitySettings: request.sensitivitySettings
+                sensitivitySettings: request.sensitivitySettings,
+                onProgress: { progress in
+                    NotificationCenter.default.post(
+                        name: Notification.Name("WaveformSpeechRegionLoadProgress"),
+                        object: nil,
+                        userInfo: [
+                            "requestID": request.requestID,
+                            "progress": progress
+                        ]
+                    )
+                }
             )
         })
     }
@@ -168,7 +178,17 @@ enum WaveformSpeechRegionAsyncLoader {
             guard let cacheKey = resolvedCacheKey(for: request) else {
                 let extraction = await AudioSpeechRegionExtractor.load(
                     from: request.asset,
-                    sensitivitySettings: request.sensitivitySettings
+                    sensitivitySettings: request.sensitivitySettings,
+                    onProgress: { progress in
+                        NotificationCenter.default.post(
+                            name: Notification.Name("WaveformSpeechRegionLoadProgress"),
+                            object: nil,
+                            userInfo: [
+                                "requestID": request.requestID,
+                                "progress": progress
+                            ]
+                        )
+                    }
                 )
                 if Task.isCancelled {
                     return cancelledResult(
@@ -188,7 +208,17 @@ enum WaveformSpeechRegionAsyncLoader {
             let sharedTask = await WaveformAsyncSpeechRegionMemoizer.shared.extractionTask(for: cacheKey) {
                 await AudioSpeechRegionExtractor.load(
                     from: request.asset,
-                    sensitivitySettings: request.sensitivitySettings
+                    sensitivitySettings: request.sensitivitySettings,
+                    onProgress: { progress in
+                        NotificationCenter.default.post(
+                            name: Notification.Name("WaveformSpeechRegionLoadProgress"),
+                            object: nil,
+                            userInfo: [
+                                "requestID": request.requestID,
+                                "progress": progress
+                            ]
+                        )
+                    }
                 )
             }
             let extraction = await sharedTask.task.value

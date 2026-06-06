@@ -265,13 +265,13 @@ extension EditorSettingsPopupView {
                 .font(.system(size: 13, weight: .bold))
                 .foregroundStyle(editorInterfaceSettings.palette.primaryText)
 
-            Picker(title, selection: selection) {
-                ForEach(options, id: \.self) { option in
-                    Text("\(option)").tag(option)
-                }
-            }
-            .pickerStyle(.segmented)
-            .accessibilityIdentifier(accessibilityID)
+            settingsSegmentedControl(
+                selection: selection,
+                options: options.map {
+                    SettingsSegmentedOption(value: $0, title: "\($0)")
+                },
+                accessibilityID: accessibilityID
+            )
         }
     }
 
@@ -389,20 +389,23 @@ extension EditorSettingsPopupView {
                         detail: uiText(AppUIStrings.internalSettingsProductSurfaceDetail)
                     )
 
-                    Picker(
-                        uiText(AppUIStrings.internalSettingsProductSurfaceTitle),
+                    settingsSegmentedControl(
                         selection: Binding(
                             get: { configuration.productSurfaceMode },
                             set: { onUpdateInternalProductSurfaceMode($0) }
-                        )
-                    ) {
-                        Text(uiText(AppUIStrings.internalSettingsReleaseModeTitle))
-                            .tag(ProductSurfaceMode.release)
-                        Text(uiText(AppUIStrings.internalSettingsBetaModeTitle))
-                            .tag(ProductSurfaceMode.beta)
-                    }
-                    .pickerStyle(.segmented)
-                    .accessibilityIdentifier("picker.settings.internal.product_surface")
+                        ),
+                        options: [
+                            SettingsSegmentedOption(
+                                value: .release,
+                                title: uiText(AppUIStrings.internalSettingsReleaseModeTitle)
+                            ),
+                            SettingsSegmentedOption(
+                                value: .beta,
+                                title: uiText(AppUIStrings.internalSettingsBetaModeTitle)
+                            )
+                        ],
+                        accessibilityID: "picker.settings.internal.product_surface"
+                    )
                 }
 
                 VStack(alignment: .leading, spacing: 9) {
@@ -411,20 +414,23 @@ extension EditorSettingsPopupView {
                         detail: uiText(AppUIStrings.internalSettingsAccessModeDetail)
                     )
 
-                    Picker(
-                        uiText(AppUIStrings.internalSettingsAccessModeTitle),
+                    settingsSegmentedControl(
                         selection: Binding(
                             get: { configuration.accessMode },
                             set: { onUpdateInternalAccessMode($0) }
-                        )
-                    ) {
-                        Text(uiText(AppUIStrings.internalSettingsFreeModeTitle))
-                            .tag(InternalAccessMode.free)
-                        Text(uiText(AppUIStrings.internalSettingsPaidModeTitle))
-                            .tag(InternalAccessMode.paid)
-                    }
-                    .pickerStyle(.segmented)
-                    .accessibilityIdentifier("picker.settings.internal.access_mode")
+                        ),
+                        options: [
+                            SettingsSegmentedOption(
+                                value: .free,
+                                title: uiText(AppUIStrings.internalSettingsFreeModeTitle)
+                            ),
+                            SettingsSegmentedOption(
+                                value: .paid,
+                                title: uiText(AppUIStrings.internalSettingsPaidModeTitle)
+                            )
+                        ],
+                        accessibilityID: "picker.settings.internal.access_mode"
+                    )
                 }
 
                 HStack {

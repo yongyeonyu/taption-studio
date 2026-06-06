@@ -231,7 +231,7 @@ extension ContentViewModel {
         let targetIndex = max(0, min(candidates.count - 1, anchorIndex + (direction >= 0 ? 1 : -1)))
         let targetID = candidates[targetIndex].id
         commitActiveVoiceInputSpeechSessionForSegmentNavigation()
-        selectedSubtitleID = targetID
+        selectSubtitleAndSyncPlayback(targetID)
         voiceScriptState.selectedSegmentID = targetID
 
         presentVoiceInputSpeechSession(for: targetID)
@@ -257,6 +257,10 @@ extension ContentViewModel {
     }
 
     func selectAdjacentSubtitleSegment(direction: Int) {
+        if surfaceMode == .beta && voiceScriptState.isActive {
+            selectAdjacentVoiceScriptSegment(direction: direction)
+            return
+        }
         let candidates = editorSubtitles.filter { !$0.isGap }
         guard !candidates.isEmpty else { return }
         let activeID = selectedSubtitleID
@@ -270,7 +274,14 @@ extension ContentViewModel {
             targetIndex = direction >= 0 ? 0 : candidates.count - 1
         }
         let targetSegment = candidates[targetIndex]
-        selectSubtitleAndSyncPlayback(targetSegment.id)
+        let fps = videoState.normalizedFPS
+        let targetRange = FrameClockSync.segmentFrameRange(for: targetSegment, fps: fps)
+        let upperPlayableFrame = max(targetRange.lowerBound, targetRange.upperBound - 1)
+        let centeredFrame = min(
+            upperPlayableFrame,
+            targetRange.lowerBound + max(0, (upperPlayableFrame - targetRange.lowerBound) / 2)
+        )
+        selectSubtitleAndSyncPlayback(targetSegment.id, preferredFrame: centeredFrame)
     }
 
     private func commitActiveVoiceInputSpeechSessionForSegmentNavigation() {

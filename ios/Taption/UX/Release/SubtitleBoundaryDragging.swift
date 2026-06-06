@@ -42,6 +42,39 @@ struct SubtitleBoundaryHandleKey: Hashable, Sendable {
     let edge: SubtitleBoundaryEdge
 }
 
+enum AttachedBoundaryPlayheadSnapPolicy {
+    static func shouldUsePlayheadSnap(
+        feedback: SubtitleBoundarySnapFeedback?,
+        segmentID: UUID,
+        edge: SubtitleBoundaryEdge,
+        boundaryFrame: Int,
+        subtitles: [SubtitleSegment],
+        fps: Double,
+        frameRanges: [UUID: SubtitleBoundaryFrameRange]? = nil
+    ) -> Bool {
+        guard let feedback,
+              feedback.candidateKind == "playhead" else {
+            return false
+        }
+
+        if feedback.segmentID == segmentID && feedback.edge == edge {
+            return true
+        }
+
+        guard feedback.snapFrame == boundaryFrame else {
+            return false
+        }
+
+        return SubtitleBoundaryAdjustment.isAttachedBoundary(
+            from: subtitles,
+            segmentID: segmentID,
+            edge: edge,
+            fps: fps,
+            frameRanges: frameRanges
+        )
+    }
+}
+
 enum SubtitleBoundaryAdjustment {
     static func dragContext(
         from subtitles: [SubtitleSegment],
