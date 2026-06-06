@@ -1,0 +1,252 @@
+import SwiftUI
+
+struct SubtitleBoundarySnapFeedback: Equatable, Sendable {
+    let segmentID: UUID
+    let edge: SubtitleBoundaryEdge
+    let behavior: SubtitleBoundaryDragBehavior
+    let snapFrame: Int
+    let candidateKind: String
+
+    static func resolve(
+        from subtitles: [SubtitleSegment],
+        segmentID: UUID,
+        edge: SubtitleBoundaryEdge,
+        behavior: SubtitleBoundaryDragBehavior,
+        requestedFrame: Int,
+        previewFrameRanges: [UUID: SubtitleBoundaryFrameRange]? = nil,
+        fps: Double,
+        totalFrames: Int,
+        playheadFrame: Int? = nil
+    ) -> SubtitleBoundarySnapFeedback? {
+        let normalizedFPS = FrameClockSync.normalizeFPS(fps)
+        guard let segment = subtitles.first(where: { $0.id == segmentID }) else {
+            return nil
+        }
+        let segmentRange = FrameClockSync.segmentFrameRange(for: segment, fps: normalizedFPS)
+        let originalFrame = edge == .start ? segmentRange.lowerBound : segmentRange.upperBound
+        let inferredTotalFrames = FrameClockSync.maxUpperFrame(for: subtitles, fps: normalizedFPS)
+        let resolvedTotalFrames = max(1, totalFrames, inferredTotalFrames, requestedFrame, originalFrame)
+        let candidates = SubtitleBoundarySnapping.candidates(
+            from: subtitles,
+            fps: normalizedFPS,
+            totalFrames: resolvedTotalFrames,
+            excluding: segmentID,
+            playheadFrame: playheadFrame
+        )
+        let result = SubtitleBoundarySnapping.snapResult(
+            requestedFrame: requestedFrame,
+            candidates: candidates,
+            fps: normalizedFPS,
+            minimumFrame: 0,
+            maximumFrame: resolvedTotalFrames,
+            excludedOriginalFrames: Set([originalFrame])
+        )
+        guard let candidate = result.candidate else {
+            return resolvePreviewAttachment(
+                from: subtitles,
+                segmentID: segmentID,
+                edge: edge,
+                behavior: behavior,
+                previewFrameRanges: previewFrameRanges
+            )
+        }
+        return SubtitleBoundarySnapFeedback(
+            segmentID: segmentID,
+            edge: edge,
+            behavior: behavior,
+            snapFrame: result.snappedFrame,
+            candidateKind: candidate.kind
+        )
+    }
+
+    static func resolveSegmentMove(
+        from subtitles: [SubtitleSegment],
+        segmentID: UUID,
+        previewFrameRanges: [UUID: SubtitleBoundaryFrameRange]
+    ) -> SubtitleBoundarySnapFeedback? {
+        resolvePreviewAttachment(
+            from: subtitles,
+            segmentID: segmentID,
+            edge: .start,
+            behavior: .pairedBoundary,
+            previewFrameRanges: previewFrameRanges
+        ) ?? resolvePreviewAttachment(
+            from: subtitles,
+            segmentID: segmentID,
+            edge: .end,
+            behavior: .pairedBoundary,
+            previewFrameRanges: previewFrameRanges
+        )
+    }
+
+    static func resolveSelectionMove(
+        from subtitles: [SubtitleSegment],
+        selection: SubtitleSegmentSelectionActionState,
+        previewFrameRanges: [UUID: SubtitleBoundaryFrameRange]
+    ) -> SubtitleBoundarySnapFeedback? {
+        let selectedIDs = Set(selection.selectedSegmentIDs)
+        let selectedRanges = selection.selectedSegmentIDs.compactMap { previewFrameRanges[$0] }
+        guard !selectedRanges.isEmpty else { return nil }
+        let selectionSpan = frameSpan(
+            of: selectedRanges.map { ($0.startFrame, $0.endFrame) },
+            default: (selection.startFrame, selection.endFrame)
+        )
+        let selectionStartFrame = selectionSpan.min
+        let selectionEndFrame = selectionSpan.max
+
+        if let attachedKind = attachedCandidateKind(
+            from: subtitles,
+            excluding: selectedIDs,
+            frame: selectionStartFrame,
+            previewFrameRanges: previewFrameRanges
+        ) {
+            return SubtitleBoundarySnapFeedback(
+                segmentID: selection.anchorSegmentID,
+                edge: .start,
+                behavior: .pairedBoundary,
+                snapFrame: selectionStartFrame,
+                candidateKind: attachedKind
+            )
+        }
+
+        guard let attachedKind = attachedCandidateKind(
+            from: subtitles,
+            excluding: selectedIDs,
+            frame: selectionEndFrame,
+            previewFrameRanges: previewFrameRanges
+        ) else {
+            return nil
+        }
+        return SubtitleBoundarySnapFeedback(
+            segmentID: selection.anchorSegmentID,
+            edge: .end,
+            behavior: .pairedBoundary,
+            snapFrame: selectionEndFrame,
+            candidateKind: attachedKind
+        )
+    }
+
+    private static func frameSpan(
+        of ranges: [(startFrame: Int, endFrame: Int)],
+        default: (min: Int, max: Int)
+    ) -> (min: Int, max: Int) {
+        guard !ranges.isEmpty else { return `default` }
+        return frameSpan(of: ranges)
+    }
+
+    private static func frameSpan(
+        of ranges: [(startFrame: Int, endFrame: Int)]
+    ) -> (min: Int, max: Int) {
+        var minFrame = Int.max
+        var maxFrame = Int.min
+        for range in ranges {
+            minFrame = min(minFrame, range.startFrame)
+            maxFrame = max(maxFrame, range.endFrame)
+        }
+
+        if minFrame == Int.max {
+            return (0, 0)
+        }
+        return (minFrame, maxFrame)
+    }
+
+    private static func resolvePreviewAttachment(
+        from subtitles: [SubtitleSegment],
+        segmentID: UUID,
+        edge: SubtitleBoundaryEdge,
+        behavior: SubtitleBoundaryDragBehavior,
+        previewFrameRanges: [UUID: SubtitleBoundaryFrameRange]?
+    ) -> SubtitleBoundarySnapFeedback? {
+        guard let previewFrameRanges,
+              let currentRange = previewFrameRanges[segmentID],
+              let attachedKind = attachedCandidateKind(
+                from: subtitles,
+                segmentID: segmentID,
+                frame: edge == .start ? currentRange.startFrame : currentRange.endFrame,
+                previewFrameRanges: previewFrameRanges
+              ) else {
+            return nil
+        }
+        return SubtitleBoundarySnapFeedback(
+            segmentID: segmentID,
+            edge: edge,
+            behavior: behavior,
+            snapFrame: edge == .start ? currentRange.startFrame : currentRange.endFrame,
+            candidateKind: attachedKind
+        )
+    }
+
+    private static func attachedCandidateKind(
+        from subtitles: [SubtitleSegment],
+        segmentID: UUID,
+        frame: Int,
+        previewFrameRanges: [UUID: SubtitleBoundaryFrameRange]
+    ) -> String? {
+        return attachedCandidateKind(
+            from: subtitles,
+            excluding: Set([segmentID]),
+            frame: frame,
+            previewFrameRanges: previewFrameRanges
+        )
+    }
+
+    private static func attachedCandidateKind(
+        from subtitles: [SubtitleSegment],
+        excluding excludedIDs: Set<UUID>,
+        frame: Int,
+        previewFrameRanges: [UUID: SubtitleBoundaryFrameRange]
+    ) -> String? {
+        var bestKind: String?
+        var bestPriority = Int.min
+        for segment in subtitles where !excludedIDs.contains(segment.id) {
+            guard let range = previewFrameRanges[segment.id] else { continue }
+            let isAttached = abs(range.startFrame - frame) <= 1 || abs(range.endFrame - frame) <= 1
+            guard isAttached else { continue }
+            let kind = segment.isGap ? "gap" : "subtitle"
+            let priority = candidatePriority(kind)
+            if priority > bestPriority {
+                bestKind = kind
+                bestPriority = priority
+            }
+        }
+        return bestKind
+    }
+
+    private static func candidatePriority(_ kind: String) -> Int {
+        switch kind {
+        case "subtitle":
+            return 10
+        case "playhead":
+            return 9
+        case "gap":
+            return 8
+        case "timeline":
+            return 5
+        default:
+            return 0
+        }
+    }
+}
+
+struct SubtitleBoundarySnapFeedbackView: View {
+    let xPosition: CGFloat
+    let topY: CGFloat
+    let bottomY: CGFloat
+
+    var body: some View {
+        let height = max(1, bottomY - topY)
+        let accent = Color.red.opacity(0.5)
+        Path { path in
+            path.move(to: CGPoint(x: 0.4, y: 0))
+            path.addLine(to: CGPoint(x: 0.4, y: height))
+        }
+        .stroke(
+            accent,
+            style: StrokeStyle(lineWidth: 1.2, lineCap: .round, dash: [4, 5])
+        )
+        .frame(width: 1, height: height)
+        .position(x: xPosition, y: topY + height / 2)
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+}

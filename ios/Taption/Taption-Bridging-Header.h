@@ -1,2 +1,2 @@
-#import "Core/Media/AISSAssetReaderOutputFactory.h"
-#import "Core/Speech/VoiceInputWebRTCVADBridge.h"
+#import "Core/Release/Media/AISSAssetReaderOutputFactory.h"
+#import "Core/Release/Speech/VoiceInputWebRTCVADBridge.h"

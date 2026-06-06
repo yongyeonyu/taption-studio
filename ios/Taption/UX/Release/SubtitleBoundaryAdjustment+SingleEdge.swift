@@ -1,0 +1,247 @@
+import Foundation
+
+extension SubtitleBoundaryAdjustment {
+    static func resolvedSingleEdgeGapClosingShiftAdjustment(
+        rows: [SubtitleSegment],
+        ranges sourceRanges: [UUID: SubtitleBoundaryFrameRange],
+        index: Int,
+        edge: SubtitleBoundaryEdge,
+        targetFrame: Int,
+        normalizedFPS: Double,
+        totalFrames: Int,
+        playheadFrame: Int? = nil
+    ) -> ResolvedFrameAdjustment? {
+        var ranges = sourceRanges
+        guard rows.indices.contains(index) else { return nil }
+        let current = rows[index]
+        guard let currentRange = ranges[current.id] else { return nil }
+
+        let inferredTotalFrames = maxEndFrame(ranges)
+        let resolvedTotalFrames = max(totalFrames, targetFrame, inferredTotalFrames)
+        let snapCandidates = snapCandidates(
+            from: rows,
+            ranges: ranges,
+            totalFrames: resolvedTotalFrames,
+            excluding: current.id,
+            playheadFrame: playheadFrame
+        )
+        let originalRanges = ranges
+        let toleranceFrames = 0
+
+        switch edge {
+        case .start:
+            guard index > 0,
+                  let previousRange = ranges[rows[index - 1].id],
+                  previousRange.endFrame < currentRange.startFrame - toleranceFrames,
+                  targetFrame < currentRange.startFrame,
+                  targetFrame >= previousRange.endFrame else {
+                return nil
+            }
+            let adjustedStart = SubtitleBoundarySnapping.snapFrame(
+                requestedFrame: targetFrame,
+                candidates: snapCandidates,
+                fps: normalizedFPS,
+                minimumFrame: previousRange.endFrame,
+                maximumFrame: currentRange.startFrame,
+                excludedOriginalFrames: Set([currentRange.startFrame])
+            )
+            ranges[current.id] = SubtitleBoundaryFrameRange(
+                startFrame: adjustedStart,
+                endFrame: currentRange.endFrame
+            )
+
+        case .end:
+            guard index + 1 < rows.count,
+                  let nextRange = ranges[rows[index + 1].id],
+                  nextRange.startFrame > currentRange.endFrame + toleranceFrames,
+                  targetFrame > currentRange.endFrame,
+                  targetFrame <= nextRange.startFrame else {
+                return nil
+            }
+            let adjustedEnd = SubtitleBoundarySnapping.snapFrame(
+                requestedFrame: targetFrame,
+                candidates: snapCandidates,
+                fps: normalizedFPS,
+                minimumFrame: currentRange.endFrame,
+                maximumFrame: nextRange.startFrame,
+                excludedOriginalFrames: Set([currentRange.endFrame])
+            )
+            ranges[current.id] = SubtitleBoundaryFrameRange(
+                startFrame: currentRange.startFrame,
+                endFrame: adjustedEnd
+            )
+        }
+
+        return ResolvedFrameAdjustment(
+            rows: rows,
+            ranges: ranges,
+            deletedIDs: [],
+            didAdjust: ranges != originalRanges
+        )
+    }
+
+    static func resolvedSingleEdgeOverwriteAdjustment(
+        rows: [SubtitleSegment],
+        ranges sourceRanges: [UUID: SubtitleBoundaryFrameRange],
+        index: Int,
+        edge: SubtitleBoundaryEdge,
+        targetFrame: Int,
+        normalizedFPS: Double,
+        totalFrames: Int,
+        playheadFrame: Int? = nil
+    ) -> ResolvedFrameAdjustment {
+        var ranges = sourceRanges
+        guard rows.indices.contains(index) else {
+            return ResolvedFrameAdjustment(rows: rows, ranges: ranges, didAdjust: false)
+        }
+        let current = rows[index]
+        guard let currentRange = ranges[current.id] else {
+            return ResolvedFrameAdjustment(rows: rows, ranges: ranges, didAdjust: false)
+        }
+
+        let minimumFrames = max(1, FrameClockSync.frame(for: 0.1, fps: normalizedFPS, mode: .ceil))
+        let currentStartFrame = currentRange.startFrame
+        let currentEndFrame = currentRange.endFrame
+        let inferredTotalFrames = maxEndFrame(ranges)
+        let resolvedTotalFrames = max(totalFrames, targetFrame, inferredTotalFrames)
+        let snapCandidates = snapCandidates(
+            from: rows,
+            ranges: ranges,
+            totalFrames: resolvedTotalFrames,
+            excluding: current.id,
+            playheadFrame: playheadFrame
+        )
+        let originalRanges = ranges
+        var deletedIDs = Set<UUID>()
+
+        switch edge {
+        case .start:
+            let upperFrame = currentEndFrame - minimumFrames
+            guard upperFrame >= 0 else {
+                return ResolvedFrameAdjustment(rows: rows, ranges: ranges, didAdjust: false)
+            }
+            let adjustedFrame = SubtitleBoundarySnapping.snapFrame(
+                requestedFrame: targetFrame,
+                candidates: snapCandidates,
+                fps: normalizedFPS,
+                minimumFrame: 0,
+                maximumFrame: upperFrame,
+                excludedOriginalFrames: Set([currentStartFrame])
+            )
+            ranges[current.id] = SubtitleBoundaryFrameRange(startFrame: adjustedFrame, endFrame: currentEndFrame)
+            if adjustedFrame < currentStartFrame {
+                trimPreviousOverwrittenRows(
+                    ranges: &ranges,
+                    deletedIDs: &deletedIDs,
+                    rows: rows,
+                    from: index - 1,
+                    boundaryFrame: adjustedFrame,
+                    minimumFrames: minimumFrames,
+                    fps: normalizedFPS
+                )
+            }
+
+        case .end:
+            let lowerFrame = currentStartFrame + minimumFrames
+            guard resolvedTotalFrames >= lowerFrame else {
+                return ResolvedFrameAdjustment(rows: rows, ranges: ranges, didAdjust: false)
+            }
+            let adjustedFrame = SubtitleBoundarySnapping.snapFrame(
+                requestedFrame: targetFrame,
+                candidates: snapCandidates,
+                fps: normalizedFPS,
+                minimumFrame: lowerFrame,
+                maximumFrame: resolvedTotalFrames,
+                excludedOriginalFrames: Set([currentEndFrame])
+            )
+            ranges[current.id] = SubtitleBoundaryFrameRange(startFrame: currentStartFrame, endFrame: adjustedFrame)
+            if adjustedFrame > currentEndFrame {
+                trimNextOverwrittenRows(
+                    ranges: &ranges,
+                    deletedIDs: &deletedIDs,
+                    rows: rows,
+                    from: index + 1,
+                    boundaryFrame: adjustedFrame,
+                    minimumFrames: minimumFrames,
+                    fps: normalizedFPS
+                )
+            }
+        }
+
+        let didAdjust = ranges != originalRanges || !deletedIDs.isEmpty
+        return ResolvedFrameAdjustment(rows: rows, ranges: ranges, deletedIDs: deletedIDs, didAdjust: didAdjust)
+    }
+
+    static func trimPreviousOverwrittenRows(
+        ranges: inout [UUID: SubtitleBoundaryFrameRange],
+        deletedIDs: inout Set<UUID>,
+        rows: [SubtitleSegment],
+        from index: Int,
+        boundaryFrame: Int,
+        minimumFrames: Int,
+        fps: Double
+    ) {
+        guard index >= 0 else { return }
+        var rowIndex = index
+        let boundary = max(0, boundaryFrame)
+        while rowIndex >= 0 {
+            let segment = rows[rowIndex]
+            guard let range = ranges[segment.id] else {
+                rowIndex -= 1
+                continue
+            }
+            guard range.endFrame > boundary else { break }
+            let deleteTolerance = deletionToleranceFrames(for: segment, minimumFrames: minimumFrames, fps: fps)
+            if boundary <= range.startFrame + deleteTolerance {
+                deletedIDs.insert(segment.id)
+                ranges.removeValue(forKey: segment.id)
+                rowIndex -= 1
+                continue
+            }
+            ranges[segment.id] = SubtitleBoundaryFrameRange(startFrame: range.startFrame, endFrame: boundary)
+            break
+        }
+    }
+
+    static func trimNextOverwrittenRows(
+        ranges: inout [UUID: SubtitleBoundaryFrameRange],
+        deletedIDs: inout Set<UUID>,
+        rows: [SubtitleSegment],
+        from index: Int,
+        boundaryFrame: Int,
+        minimumFrames: Int,
+        fps: Double
+    ) {
+        guard index < rows.count else { return }
+        var rowIndex = index
+        let boundary = max(0, boundaryFrame)
+        while rowIndex < rows.count {
+            let segment = rows[rowIndex]
+            guard let range = ranges[segment.id] else {
+                rowIndex += 1
+                continue
+            }
+            guard range.startFrame < boundary else { break }
+            let deleteTolerance = deletionToleranceFrames(for: segment, minimumFrames: minimumFrames, fps: fps)
+            if boundary >= range.endFrame - deleteTolerance {
+                deletedIDs.insert(segment.id)
+                ranges.removeValue(forKey: segment.id)
+                rowIndex += 1
+                continue
+            }
+            ranges[segment.id] = SubtitleBoundaryFrameRange(startFrame: boundary, endFrame: range.endFrame)
+            break
+        }
+    }
+
+    static func deletionToleranceFrames(
+        for segment: SubtitleSegment,
+        minimumFrames: Int,
+        fps: Double
+    ) -> Int {
+        if segment.isGap {
+            return max(1, FrameClockSync.frame(for: 0.05, fps: fps, mode: .ceil))
+        }
+        return max(1, minimumFrames)
+    }
+}

@@ -15,6 +15,7 @@
 - Bundle ID: `com.taption.app`
 - Display Name: `taption`
 - Version: `00.00.06`
+- Build: `15`
 - Build: `14`
 - Minimum OS: `iOS/iPadOS 18.0`
 - Device families: `iPad only`

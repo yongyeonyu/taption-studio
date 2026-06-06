@@ -1,0 +1,523 @@
+import SwiftUI
+import AVKit
+
+extension EditorCanvasView {
+    func widgetFrame(
+        for kind: EditorWidgetKind,
+        from specs: [EditorWidgetSpec],
+        topReservedHeight: CGFloat
+    ) -> CGRect? {
+        specs.first { spec in
+            spec.kind == kind
+        }.map { spec in
+            spec.frame.offsetBy(dx: 0, dy: topReservedHeight)
+        }
+    }
+
+    func subtitleSegmentsWidgetFrame(
+        from specs: [EditorWidgetSpec],
+        topReservedHeight: CGFloat
+    ) -> CGRect? {
+        widgetFrame(for: .subtitleSegments, from: specs, topReservedHeight: topReservedHeight)
+    }
+
+    func waveformWidgetFrame(
+        from specs: [EditorWidgetSpec],
+        topReservedHeight: CGFloat
+    ) -> CGRect? {
+        widgetFrame(for: .waveform, from: specs, topReservedHeight: topReservedHeight)
+    }
+
+    func bottomMenuWidgetFrame(
+        from specs: [EditorWidgetSpec],
+        topReservedHeight: CGFloat
+    ) -> CGRect? {
+        widgetFrame(for: .bottomMenu, from: specs, topReservedHeight: topReservedHeight)
+    }
+
+    func transportLiftAdjustment(
+        subtitleSegmentsFrame: CGRect?,
+        bottomMenuFrame: CGRect?
+    ) -> CGFloat {
+        guard editorInterfaceSettings.playbackWidgetPosition == .topOfTouchpad,
+              let subtitleSegmentsFrame else {
+            return 0
+        }
+        let trackGeometry = TimelineSubtitleTrackGeometry.resolve(
+            subtitleSegmentsFrame: subtitleSegmentsFrame,
+            editorInterfaceSettings: editorInterfaceSettings
+        )
+        return trackGeometry.trackpadHeight
+            + TimelineTrackpadSurfaceLayout.transportLiftExtension(isPlaybackWidgetAtTop: true)
+    }
+
+    func timelinePlayheadBridge(
+        waveformFrame: CGRect?,
+        subtitleSegmentsFrame: CGRect?
+    ) -> TimelinePlayheadBridge? {
+        guard let waveformFrame,
+              let subtitleSegmentsFrame,
+              videoState.totalFrames > 0 else {
+            return nil
+        }
+        let trackGeometry = TimelineSubtitleTrackGeometry.resolve(
+            subtitleSegmentsFrame: subtitleSegmentsFrame,
+            editorInterfaceSettings: editorInterfaceSettings
+        )
+        guard let bridgeLayout = TimelinePlayheadBridgeLayout.resolve(
+            waveformFrame: waveformFrame,
+            subtitleSegmentsFrame: subtitleSegmentsFrame,
+            trackGeometry: trackGeometry
+        ) else { return nil }
+
+        let viewportLayout = TimelineViewportLayout.make(
+            viewportWidth: max(1, waveformFrame.width),
+            currentFrame: videoState.currentFrame,
+            totalFrames: max(timelineTotalFrames, 1),
+            zoomState: timelineZoomState,
+            viewportState: timelineViewportState,
+            followsPlaybackCentered: isPlaying
+        )
+        return TimelinePlayheadBridge(
+            xPosition: waveformFrame.minX + viewportLayout.playheadScreenX,
+            topY: bridgeLayout.topY,
+            bottomY: bridgeLayout.bottomY
+        )
+    }
+
+    @ViewBuilder
+    func editorWidgetOverlay(
+        waveformWidgetFrame: CGRect?,
+        subtitleSegmentsWidgetFrame: CGRect?,
+        padLandscapeLayout: EditorPadLandscapeLayout?,
+        topReservedHeight: CGFloat
+    ) -> some View {
+        ZStack(alignment: .topLeading) {
+            if let waveformWidgetFrame,
+               let subtitleSegmentsWidgetFrame,
+               let playheadBridge = timelinePlayheadBridge(
+                waveformFrame: waveformWidgetFrame,
+                subtitleSegmentsFrame: subtitleSegmentsWidgetFrame
+            ) {
+                let playheadScrubLayout = TimelineViewportLayout.make(
+                    viewportWidth: waveformWidgetFrame.width,
+                    currentFrame: videoState.currentFrame,
+                    totalFrames: timelineTotalFrames,
+                    zoomState: timelineZoomState,
+                    viewportState: timelineViewportState,
+                    followsPlaybackCentered: isPlaying
+                )
+                TimelinePlayheadOverlayView(
+                    playheadBridge: playheadBridge,
+                    waveformWidgetFrame: waveformWidgetFrame,
+                    subtitleSegmentsWidgetFrame: subtitleSegmentsWidgetFrame,
+                    videoState: videoState,
+                    timelineTotalFrames: timelineTotalFrames,
+                    timelineSubtitles: timelineSubtitles,
+                    currentPlayheadVisualState: currentPlayheadVisualState,
+                    showsBridgeLine: !isPlayheadSliceDragActive,
+                    trackpadSliceVisualOffsetY: trackpadSliceVisualOffsetY,
+                    playheadScrubLayout: playheadScrubLayout,
+                    activeSubtitleText: activeSubtitleText,
+                    onBeginSliceDrag: {
+                        onPausePlaybackForTimelineInteraction()
+                    },
+                    onSliceDragActivityChanged: { isActive in
+                        isPlayheadMovementVisualActive = isActive
+                        isPlayheadSliceDragActive = isActive
+                    },
+                    onBeginPlayheadScrub: handleTimelineUserNavigationStarted,
+                    onPlayheadScrubActivityChanged: { isActive in
+                        isPlayheadMovementVisualActive = isActive
+                    },
+                    onScrubPlayheadFrame: { frame, finished in
+                        onScrubWaveformToFrame(
+                            frame,
+                            finished,
+                            !timelineZoomState.isFitToView
+                        )
+                    },
+                    requestSubtitleSplit: { segmentID, splitFrame in
+                        requestSubtitleSplit(segmentID: segmentID, splitFrame: splitFrame)
+                    },
+                    requestSilencePlayheadAdd: { silence, playheadFrame in
+                        requestSilencePlayheadAdd(silence: silence, playheadFrame: playheadFrame)
+                    }
+                )
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                .zIndex(80)
+            }
+            if let padLandscapeLayout {
+                EditorLayoutSplitHandleLayer(
+                    layout: padLandscapeLayout,
+                    topReservedHeight: topReservedHeight,
+                    onPreferenceChanged: { preference in
+                        activeEditorLayoutPreference = preference
+                    }
+                )
+            }
+        }
+    }
+
+    @ViewBuilder
+    func widgetView(
+        for kind: EditorWidgetKind,
+        padLandscapeLayout: EditorPadLandscapeLayout?,
+        specs: [EditorWidgetSpec],
+        topReservedHeight: CGFloat
+    ) -> some View {
+        switch kind {
+        case .subtitleEditor:
+            SubtitleEditorPanelView(
+                subtitles: editorPanelSubtitles,
+                activeSubtitleID: activeSubtitleID,
+                selectedSubtitleID: selectedSubtitleID,
+                navigationFocusFrame: timelineNavigationFocusFrame,
+                overlappingSubtitleIDs: overlappingSubtitleIDs,
+                unsavedSubtitleChanges: unsavedSubtitleChanges,
+                subtitleStyleSettings: effectiveSubtitleStyleSettings,
+                isPremiumActive: isPremiumActive,
+                showsSpeakerIcon: featureAccessSnapshot.speakerSettings.isVisible,
+                onSelectSubtitle: { segmentID in
+                    selectSubtitleFromEditor(segmentID)
+                },
+                onAssignNextSpeaker: onAssignNextSpeaker,
+                onEditText: onEditSubtitleText,
+                onEditTiming: onEditSubtitleTiming,
+                onRequestTimeTagEdit: requestSubtitleTimeEdit,
+                onAddRow: onAddSubtitleRow,
+                onDeleteRow: onDeleteSubtitleRow,
+                onDeleteSilenceSegment: onDeleteSilenceSegment,
+                onSplitSilenceSegment: onSplitSilenceSegment,
+                onAddSubtitleFromSilenceSegment: onAddSubtitleFromSilenceSegment,
+                focusedSubtitleEditorID: editingSubtitleEditorID,
+                allowsActiveAutoScroll: subtitleListAllowsActiveAutoScroll,
+                scrollFollowSource: subtitleEditorScrollFollowSource,
+                keyboardNavigationController: textInputNavigationController,
+                editorLayoutForScrollbarResize: padLandscapeLayout,
+                onEditorLayoutResizePreferenceChanged: { preference in
+                    activeEditorLayoutPreference = preference
+                },
+                onBeginTextEditing: beginSubtitleEditorTextEditing,
+                onTextFocusChanged: { segmentID, focused in
+                    if focused {
+                        isSubtitleEditorTextFocused = true
+                        editingSubtitleEditorID = segmentID
+                        isTimelineSubtitleTextFocused = false
+                        editingTimelineSubtitleID = nil
+                    } else if textInputNavigationController.shouldPreserveKeyboardDuringSubtitleEditorTransfer(
+                        from: segmentID
+                    ) {
+                        isSubtitleEditorTextFocused = true
+                    } else if editingSubtitleEditorID == segmentID {
+                        isSubtitleEditorTextFocused = false
+                        textInputNavigationController.cancelPendingSubtitleEditorTransfer()
+                        editingSubtitleEditorID = nil
+                    }
+                }
+            )
+            .overlay {
+                if isPendingSliceDraftInteractionPresented {
+                    EditorTapDismissOverlay(onDismiss: cancelPendingSliceDraftInteractions)
+                }
+            }
+        case .videoPlayer:
+            VideoPlayerPanelView(
+                player: player,
+                videoState: videoState,
+                isVideoLoaded: isVideoLoaded,
+                isPlaying: isPlaying,
+                activeSubtitleText: activeSubtitleText,
+                subtitleStyleSettings: effectiveSubtitleStyleSettings,
+                activeSubtitleSegment: activeSubtitleID.flatMap { id in
+                    editorSubtitles.first(where: { $0.id == id })
+                },
+                isPremiumActive: isPremiumActive,
+                shouldInterceptEditingDismiss: shouldCaptureVideoWidgetTouchForEditingDismiss,
+                onDismissEditingTouch: {
+                    _ = endSubtitleEditorTextEditingForVideoWidgetTouch()
+                },
+                onTogglePlayback: onTogglePlayback,
+                onSeekZero: onSeekZero,
+                onRequestFrameJump: requestVideoFrameJump,
+                onRequestVideoInfo: requestVideoInfo
+            )
+            .clipped()
+            .overlay {
+                if isPendingSliceDraftInteractionPresented {
+                    EditorTapDismissOverlay(onDismiss: cancelPendingSliceDraftInteractions)
+                }
+            }
+        case .waveform:
+            WaveformPanelView(
+                cache: waveformCache,
+                loadState: waveformLoadState,
+                speechRanges: waveformSpeechRanges,
+                videoState: videoState,
+                timelineTotalFrames: timelineTotalFrames,
+                timelineDuration: timelineDuration,
+                isPlaying: isPlaying,
+                playheadVisualState: currentPlayheadVisualState,
+                onRequestFrameJump: requestVideoFrameJump,
+                zoomState: $timelineZoomState,
+                viewportState: $timelineViewportState,
+                onUserNavigationStarted: handleTimelineUserNavigationStarted,
+                onPlayheadScrubActivityChanged: { isPlayheadMovementVisualActive = $0 },
+                onScrubToFrame: { frame, finished in
+                    onScrubWaveformToFrame(
+                        frame,
+                        finished,
+                        !timelineZoomState.isFitToView
+                    )
+                },
+                activeSubtitleText: activeSubtitleText
+            )
+            .overlay {
+                if isPendingSliceDraftInteractionPresented {
+                    EditorTapDismissOverlay(onDismiss: cancelPendingSliceDraftInteractions)
+                }
+            }
+        case .subtitleSegments:
+            let surfaceMode = internalBuildConfiguration?.productSurfaceMode ?? .release
+            SubtitleSegmentsPanelView(
+                subtitles: timelineSubtitles,
+                videoState: videoState,
+                timelineTotalFrames: timelineTotalFrames,
+                isVideoLoaded: isVideoLoaded,
+                isPremiumActive: isPremiumActive,
+                isBetaMode: surfaceMode == .beta,
+                activeSubtitleID: activeSubtitleID,
+                selectedSubtitleID: selectedSubtitleID,
+                overlappingSubtitleIDs: overlappingSubtitleIDs,
+                unsavedSubtitleChanges: unsavedSubtitleChanges,
+                selectionFocusToken: timelineSelectionFocusToken,
+                navigationFocusFrame: timelineNavigationFocusFrame,
+                isPlaying: isPlaying,
+                isSelectedSubtitleLoopPlaybackActive: isSelectedSubtitleLoopPlaybackActive,
+                editingSubtitleID: editingTimelineSubtitleID,
+                splitPreview: pendingSubtitleSplitDraft?.preview,
+                subtitleSplitDraft: pendingSubtitleSplitDraft,
+                silencePlayheadAddDraft: pendingSilencePlayheadAddDraft,
+                subtitleMergeProposal: pendingSubtitleMergeProposal,
+                subtitleSelectionActionState: pendingSubtitleSelectionAction,
+                subtitleSelectionMoveState: activeSubtitleSelectionMove,
+                playheadVisualState: currentPlayheadVisualState,
+                showsPlayheadLine: !isPlayheadSliceDragActive,
+                voiceScriptState: voiceScriptState,
+                zoomState: $timelineZoomState,
+                viewportState: $timelineViewportState,
+                onTouchSelectSubtitleSegment: touchSelectTimelineSubtitleSegment,
+                onSelectSubtitleSegment: selectTimelineSubtitleSegment,
+                onAddSubtitleFromSilenceSegment: onAddSubtitleFromSilenceSegment,
+                onRequestSilencePlayheadAdd: requestSilencePlayheadAdd,
+                keyboardNavigationController: textInputNavigationController,
+                onBeginSubtitleTextEditing: beginTimelineSubtitleTextEditing,
+                onEditSubtitleText: onEditSubtitleText,
+                onTimelineTextFocusChanged: handleTimelineTextFocusChanged,
+                onRequestSubtitleSplit: requestSubtitleSplit,
+                onCancelSubtitleSplit: cancelSubtitleSplitPopup,
+                onSubtitleSplitCursorChanged: updateSubtitleSplitCursor,
+                onConfirmSubtitleSplit: confirmSubtitleSplit,
+                onCancelSilencePlayheadAdd: cancelSilencePlayheadAddPopup,
+                onConfirmSilencePlayheadAdd: confirmSilencePlayheadAdd,
+                onCancelSubtitleMergeProposal: cancelSubtitleMergeProposalPopup,
+                onConfirmSubtitleMerge: confirmSubtitleMergeProposal,
+                onConfirmSubtitleOverwrite: confirmSubtitleOverwriteProposal,
+                onConfirmDeleteSubtitleMergeProposal: confirmDeleteSubtitleMergeProposal,
+                onCancelSubtitleSelectionAction: cancelSubtitleSelectionActionPopup,
+                onConfirmSubtitleSelectionMerge: confirmSubtitleSelectionMerge,
+                onConfirmSubtitleSelectionOverwrite: confirmSubtitleSelectionOverwrite,
+                onConfirmDeleteSubtitleSelection: confirmDeleteSubtitleSelection,
+                onRequestSubtitleSelectionActionFromDrag: requestSubtitleSelectionAction,
+                onBeginSubtitleBoundaryDrag: onBeginSubtitleBoundaryDrag,
+                onFinishSubtitleBoundaryDrag: onFinishSubtitleBoundaryDrag,
+                onCancelSubtitleBoundaryDrag: onCancelSubtitleBoundaryDrag,
+                onRequestSubtitleMergeProposal: requestSubtitleMergeProposal,
+                onCancelSubtitleSelectionMove: cancelSubtitleSelectionMove,
+                onBeginSubtitleSelectionMove: onBeginSubtitleSelectionMove,
+                onUpdateSubtitleSelectionMove: onUpdateSubtitleSelectionMove,
+                onFinishSubtitleSelectionMove: onFinishSubtitleSelectionMove,
+                onBeginSubtitleSegmentMove: onBeginSubtitleSegmentMove,
+                onFinishSubtitleSegmentMove: onFinishSubtitleSegmentMove,
+                onAssignNextSpeaker: { segmentID in
+                    onAssignNextSpeaker(segmentID, nil, nil)
+                },
+                onScrubToFrame: scrubGlobalCanvasTimelineNavigation,
+                onTogglePlayback: onTogglePlayback,
+                onToggleSelectedSubtitleLoopPlayback: onToggleSelectedSubtitleLoopPlayback,
+                onSelectPreviousVoiceScriptSegment: onSelectPreviousVoiceScriptSegment,
+                onSelectNextVoiceScriptSegment: onSelectNextVoiceScriptSegment,
+                onRestartVoiceScriptRecording: {
+                    guard isPremiumActive else {
+                        presentPremiumFeaturePrompt(.speechRecognition)
+                        return
+                    }
+                    onRestartVoiceScriptRecording()
+                },
+                onToggleVoiceScriptRecording: {
+                    guard isPremiumActive else {
+                        presentPremiumFeaturePrompt(.speechRecognition)
+                        return
+                    }
+                    onToggleVoiceScriptRecording()
+                },
+                onFocusViewportCenterFrame: scrubGlobalCanvasTimelineNavigation,
+                onTrackpadTouchShouldDismissEditing: endInlineTextEditingForTouchWidgetTouch,
+                onTrackpadDoubleTap: beginTrackpadSubtitleTextEditing,
+                onTrackpadTwoFingerSliceTriggered: requestTrackpadTwoFingerSlice,
+                onTrackpadTwoFingerSliceVisualOffsetChanged: updateTrackpadSliceVisualOffset,
+                onTrackpadPlayheadScrubToFrame: scrubTrackpadPlayheadTimelineNavigation,
+                onTrackpadPlayheadMovementModeChanged: { isPlayheadMovementVisualActive = $0 },
+                forceTrackpadPlayheadMovementMode: KeyboardConfig.shared.forcePlayheadMovementLock,
+                onUserNavigationStarted: handleTimelineUserNavigationStarted,
+                isVoiceInputPanelVisible: isVoiceInputPanelVisible,
+                isVoiceInputBoundaryPanelVisible: isVoiceInputBoundaryPanelVisible,
+                voiceInputBoundaryDraft: voiceInputBoundaryDraft,
+                voiceInputMenuState: voiceInputMenuState,
+                voiceInputLiveVADSessionState: voiceInputLiveVADSessionState,
+                voiceInputSpeechSessionState: voiceInputSpeechSessionState,
+                onOpenVideoFromVoicePanel: openVideoFromVoicePanel,
+                onMarkVoiceInputBoundaryStart: markVoiceInputBoundaryStart,
+                onStartVoiceInputLiveVADPanel: presentVoiceInputLiveVADPanel,
+                onStartVoiceInputLiveVADCapture: onStartVoiceInputLiveVADSession,
+                onStopVoiceInputLiveVADCapture: onStopVoiceInputLiveVADSession,
+                onStartVoiceScriptAuthoringFromPanel: startVoiceScriptAuthoringFromVoicePanel,
+                onCreateTemporaryVoiceInputSegment: createTemporaryVoiceInputSegment,
+                onStartVoiceInputSpeechSession: onStartVoiceInputSpeechSession,
+                onStopVoiceInputSpeechSession: onStopVoiceInputSpeechSession,
+                onConfirmVoiceInputSpeechSession: onConfirmVoiceInputSpeechSession,
+                onCancelVoiceInputPanels: cancelVoiceInputPanels
+            )
+            .padding(.bottom, isSubtitleEditorTextFocused ? keyboardHeight : 0)
+        case .bottomMenu:
+            let playbackTransportLiftAdjustment = transportLiftAdjustment(
+                subtitleSegmentsFrame: subtitleSegmentsWidgetFrame(
+                    from: specs,
+                    topReservedHeight: topReservedHeight
+                ),
+                bottomMenuFrame: bottomMenuWidgetFrame(
+                    from: specs,
+                    topReservedHeight: topReservedHeight
+                )
+            )
+            BottomMenuBarView(
+                statusMessage: statusMessage,
+                onOpenFiles: {
+                    cancelVoiceInputPanels()
+                    onStopVoiceScriptAuthoring()
+                    pendingSubtitleSelectionAction = nil
+                    activeSubtitleSelectionMove = nil
+                    onOpenFiles()
+                },
+                onOpenVideo: {
+                    cancelVoiceInputPanels()
+                    onStopVoiceScriptAuthoring()
+                    pendingSubtitleSelectionAction = nil
+                    activeSubtitleSelectionMove = nil
+                    onOpenVideo()
+                },
+                onVoice: {
+                    switch VoiceInputMenuContextResolver.primaryToolbarButtonAction(
+                        isPremiumActive: isPremiumActive,
+                        isVoiceScriptModeActive: voiceScriptState.isActive,
+                        hasActiveSpeechSession: voiceInputSpeechSessionState != nil,
+                        hasActiveLiveVADSession: voiceInputLiveVADSessionState != nil,
+                        isVoiceInputPanelPresented: isVoiceInputPanelPresented,
+                        directTargetSegmentID: directVoiceInputTargetSegmentID
+                    ) {
+                    case .presentPremiumPrompt:
+                        presentPremiumFeaturePrompt(.speechRecognition)
+                    case .exitCurrentMode:
+                        cancelVoiceInputPanels()
+                        onStopVoiceScriptAuthoring()
+                    case .startDirectInput(let targetSegmentID):
+                        beginDirectVoiceInputMode(targetSegmentID: targetSegmentID)
+                    case .noTarget:
+                        break
+                    }
+                },
+                onSettings: {
+                    cancelVoiceInputPanels()
+                    onStopVoiceScriptAuthoring()
+                    pendingSubtitleSelectionAction = nil
+                    activeSubtitleSelectionMove = nil
+                    isSubtitleStylePopupPresented = false
+                    isEditorSettingsPopupPresented = true
+                },
+                isVoiceEnabled: featureAccessSnapshot.voiceTools.isEnabled,
+                showsVoiceMenu: featureAccessSnapshot.voiceTools.isVisible,
+                showsFCPXMLMenu: featureAccessSnapshot.finalCutProjectExport.isVisible,
+                showsLumaMenu: featureAccessSnapshot.lumaTools.isVisible,
+                isVoiceScriptModeActive: voiceScriptState.isActive
+                    || voiceInputSpeechSessionState != nil
+                    || voiceInputLiveVADSessionState != nil
+                    || isVoiceInputPanelPresented,
+                isVoiceScriptRecordingActive: voiceInputSpeechSessionState?.phase == .listening
+                    || voiceInputSpeechSessionState?.phase == .requestingPermissions
+                    || voiceInputSpeechSessionState?.phase == .finalizing,
+                isVideoLoaded: isVideoLoaded,
+                isPlaying: isPlaying,
+                onJumpBackward: onJumpBackward,
+                onStepBackwardFrame: onStepBackwardFrame,
+                onTogglePlayback: onTogglePlayback,
+                onStepForwardFrame: onStepForwardFrame,
+                onJumpForward: onJumpForward,
+                onSaveSRT: {
+                    cancelVoiceInputPanels()
+                    onStopVoiceScriptAuthoring()
+                    pendingSubtitleSelectionAction = nil
+                    activeSubtitleSelectionMove = nil
+                    onSaveSRT()
+                },
+                onExportFCPXML: { mode in
+                    cancelVoiceInputPanels()
+                    onStopVoiceScriptAuthoring()
+                    pendingSubtitleSelectionAction = nil
+                    activeSubtitleSelectionMove = nil
+                    guard isPremiumActive else {
+                        presentPremiumFeaturePrompt(.finalCutProjectExport)
+                        return
+                    }
+                    onExportFCPXML(mode)
+                },
+                onExportLuma: {
+                    cancelVoiceInputPanels()
+                    onStopVoiceScriptAuthoring()
+                    pendingSubtitleSelectionAction = nil
+                    activeSubtitleSelectionMove = nil
+                    guard isPremiumActive else {
+                        presentPremiumFeaturePrompt(.lumaTools)
+                        return
+                    }
+                    onExportLuma()
+                },
+                onStyle: {
+                    cancelVoiceInputPanels()
+                    onStopVoiceScriptAuthoring()
+                    pendingSubtitleSelectionAction = nil
+                    isEditorSettingsPopupPresented = false
+                    isSubtitleStylePopupPresented = true
+                },
+                isPremiumActive: isPremiumActive,
+                transportLiftAdjustment: playbackTransportLiftAdjustment,
+                selectedMenuID: bottomMenuSelectionID,
+                onHelp: {
+                    cancelVoiceInputPanels()
+                    onStopVoiceScriptAuthoring()
+                    pendingSubtitleSelectionAction = nil
+                    isEditorSettingsPopupPresented = false
+                    onHelp()
+                },
+                onExit: {
+                    cancelVoiceInputPanels()
+                    onStopVoiceScriptAuthoring()
+                    pendingSubtitleSelectionAction = nil
+                    isEditorSettingsPopupPresented = false
+                    onExit()
+                }
+            )
+        case .keyboardEditBar:
+            KeyboardEditBarView()
+        }
+    }
+}

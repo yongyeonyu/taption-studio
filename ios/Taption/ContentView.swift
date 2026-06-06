@@ -10,8 +10,6 @@ struct ContentView: View {
     @State private var isHelpPresented = false
     @State private var didForceHelpPresentation = false
     @State private var appUILocalization = AppUILocalization.english
-    @State private var pendingAppUITranslationLanguage: HelpLanguage?
-    @State private var appUITranslationConfiguration: TranslationSession.Configuration?
     @State private var isPhotoVideoPickerPresented = false
     @State private var selectedPhotoVideoItem: PhotosPickerItem?
     @State private var isLumaExportActionSheetPresented = false
@@ -170,9 +168,6 @@ struct ContentView: View {
                 .toolbar(.hidden, for: .navigationBar)
                 .background(Color.black)
                 .overlay { launchOverlay }
-                .translationTask(appUITranslationConfiguration) { session in
-                    await translateAppUI(with: session)
-                }
                 .fullScreenCover(isPresented: $isHelpPresented) {
                     helpScreenCover
                 }
@@ -279,100 +274,7 @@ struct ContentView: View {
     }
 
     private func applyAppUILanguage(_ language: HelpLanguage) {
-        guard language.needsTranslation else {
-            pendingAppUITranslationLanguage = nil
-            appUITranslationConfiguration = nil
-            appUILocalization = .english
-            return
-        }
-
-        let seed = AppUIBundledTranslationSource.seed(for: language)
-        let seedValues = seed.valuesBySource
-
-        if let cached = AppUITranslationCache.cachedLocalization(for: language) {
-            pendingAppUITranslationLanguage = nil
-            appUITranslationConfiguration = nil
-            let valuesBySource = cached.valuesBySource.merging(seedValues) { _, seed in seed }
-            appUILocalization = AppUILocalization(
-                language: language,
-                valuesBySource: valuesBySource,
-                valuesByKey: seed.valuesByKey
-            )
-            return
-        }
-
-        pendingAppUITranslationLanguage = language
-        appUILocalization = AppUILocalization(
-            language: language,
-            valuesBySource: seedValues,
-            valuesByKey: seed.valuesByKey
-        )
-        appUITranslationConfiguration = TranslationSession.Configuration(
-            source: HelpLanguage.english.localeLanguage,
-            target: language.localeLanguage
-        )
-    }
-
-    private func translateAppUI(with session: TranslationSession) async {
-        guard let language = pendingAppUITranslationLanguage else { return }
-        let seed = AppUIBundledTranslationSource.seed(for: language)
-        let seedValues = seed.valuesBySource
-        let entries = AppUITranslationCatalog.entries.filter { seedValues[$0.source] == nil }
-        var translatedValues = seedValues
-
-        do {
-            guard !entries.isEmpty else {
-                AppUITranslationCache.store(valuesBySource: translatedValues, for: language)
-                if currentAppLanguage == language {
-                    appUILocalization = AppUILocalization(
-                        language: language,
-                        valuesBySource: translatedValues,
-                        valuesByKey: seed.valuesByKey
-                    )
-                }
-                if pendingAppUITranslationLanguage == language {
-                    pendingAppUITranslationLanguage = nil
-                }
-                return
-            }
-
-            let requests = entries.map {
-                TranslationSession.Request(
-                    sourceText: $0.source,
-                    clientIdentifier: $0.id
-                )
-            }
-            let responses = try await session.translations(from: requests)
-            let entriesByID = Dictionary(uniqueKeysWithValues: entries.map { ($0.id, $0) })
-            for response in responses {
-                guard let identifier = response.clientIdentifier,
-                      let entry = entriesByID[identifier] else {
-                    continue
-                }
-                translatedValues[entry.source] = response.targetText
-            }
-
-            AppUITranslationCache.store(valuesBySource: translatedValues, for: language)
-            if currentAppLanguage == language {
-                appUILocalization = AppUILocalization(
-                    language: language,
-                    valuesBySource: translatedValues,
-                    valuesByKey: seed.valuesByKey
-                )
-            }
-        } catch {
-            if currentAppLanguage == language {
-                appUILocalization = AppUILocalization(
-                    language: language,
-                    valuesBySource: [:],
-                    valuesByKey: seed.valuesByKey
-                )
-            }
-        }
-
-        if pendingAppUITranslationLanguage == language {
-            pendingAppUITranslationLanguage = nil
-        }
+        appUILocalization = AppUILocalization(language: language)
     }
 
     private func presentHelp() {
@@ -451,8 +353,7 @@ struct ContentView: View {
             onAddSubtitleFromSilenceSegment: { silence in
                 model.addSubtitleFromSilenceSegment(silence)
             },
-            voiceInputSessionActions: VoiceInputSessionActions.make(router: model),
-            timelineSubtitleEditActions: TimelineSubtitleEditActions.make(router: model),
+            editorCanvasActions: EditorCanvasActions.make(router: model),
             canUndoSubtitleEdit: model.canUndoSubtitleEdit,
             onUndoSubtitleEdit: {
                 model.undoSubtitleEdit()

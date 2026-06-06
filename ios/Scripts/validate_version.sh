@@ -3,7 +3,7 @@ set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 PROJECT_FILE="$ROOT_DIR/taption.xcodeproj/project.pbxproj"
-APP_VERSION_FILE="$ROOT_DIR/Taption/Core/AppVersion.swift"
+APP_VERSION_FILE="$ROOT_DIR/Taption/Core/Common/AppVersion.swift"
 
 APP_VERSION="$(sed -n 's/.*static let current = "\(.*\)".*/\1/p' "$APP_VERSION_FILE" | head -n 1)"
 MARKETING_VERSIONS="$(sed -n 's/.*MARKETING_VERSION = \(.*\);/\1/p' "$PROJECT_FILE" | sort -u)"

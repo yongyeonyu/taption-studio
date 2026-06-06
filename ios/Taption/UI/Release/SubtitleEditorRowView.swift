@@ -1,0 +1,239 @@
+import SwiftUI
+
+struct SubtitleEditorRowView: View {
+    let segment: SubtitleSegment
+    let isActive: Bool
+    let isSelected: Bool
+    let isTimingOverlapping: Bool
+    let hasUnsavedTimingChange: Bool
+    let hasUnsavedTextChange: Bool
+    let subtitleStyleSettings: SubtitleStyleSettings
+    let isPremiumActive: Bool
+    let showsSpeakerIcon: Bool
+    let onSelectRow: (UUID) -> Void
+    let onAssignNextSpeaker: (UUID, Int?, Int?) -> Void
+    let onEditText: (UUID, String) -> Void
+    let onEditTiming: (UUID, String, String) -> Void
+    let onRequestTimeTagEdit: (SubtitleSegment) -> Void
+    let onDeleteRow: (UUID) -> Void
+    let onDeleteSilenceSegment: (SubtitleSegment) -> Void
+    let onSplitSilenceSegment: (SubtitleSegment) -> Void
+    let onAddSubtitleFromSilenceSegment: (SubtitleSegment) -> Void
+    let forceTextFocus: Bool
+    let keyboardNavigationController: EditorTextInputNavigationController
+    let onBeginTextEditing: (UUID) -> Void
+    let onTextFocusChanged: (UUID, Bool) -> Void
+
+    @State var draftText: String
+    @State var isTextFocused = false
+    @State var pendingTextCommitTask: Task<Void, Never>?
+    @Environment(\.horizontalSizeClass) var horizontalSizeClass
+    @Environment(\.editorInterfaceSettings) var editorInterfaceSettings
+    let textCommitDebounceNanoseconds: UInt64 = 180_000_000
+
+    init(
+        segment: SubtitleSegment,
+        isActive: Bool,
+        isSelected: Bool,
+        isTimingOverlapping: Bool,
+        hasUnsavedTimingChange: Bool,
+        hasUnsavedTextChange: Bool,
+        subtitleStyleSettings: SubtitleStyleSettings,
+        isPremiumActive: Bool,
+        showsSpeakerIcon: Bool,
+        onSelectRow: @escaping (UUID) -> Void,
+        onAssignNextSpeaker: @escaping (UUID, Int?, Int?) -> Void,
+        onEditText: @escaping (UUID, String) -> Void,
+        onEditTiming: @escaping (UUID, String, String) -> Void,
+        onRequestTimeTagEdit: @escaping (SubtitleSegment) -> Void,
+        onDeleteRow: @escaping (UUID) -> Void,
+        onDeleteSilenceSegment: @escaping (SubtitleSegment) -> Void,
+        onSplitSilenceSegment: @escaping (SubtitleSegment) -> Void,
+        onAddSubtitleFromSilenceSegment: @escaping (SubtitleSegment) -> Void,
+        forceTextFocus: Bool,
+        keyboardNavigationController: EditorTextInputNavigationController,
+        onBeginTextEditing: @escaping (UUID) -> Void,
+        onTextFocusChanged: @escaping (UUID, Bool) -> Void
+    ) {
+        self.segment = segment
+        self.isActive = isActive
+        self.isSelected = isSelected
+        self.isTimingOverlapping = isTimingOverlapping
+        self.hasUnsavedTimingChange = hasUnsavedTimingChange
+        self.hasUnsavedTextChange = hasUnsavedTextChange
+        self.subtitleStyleSettings = subtitleStyleSettings
+        self.isPremiumActive = isPremiumActive
+        self.showsSpeakerIcon = showsSpeakerIcon
+        self.onSelectRow = onSelectRow
+        self.onAssignNextSpeaker = onAssignNextSpeaker
+        self.onEditText = onEditText
+        self.onEditTiming = onEditTiming
+        self.onRequestTimeTagEdit = onRequestTimeTagEdit
+        self.onDeleteRow = onDeleteRow
+        self.onDeleteSilenceSegment = onDeleteSilenceSegment
+        self.onSplitSilenceSegment = onSplitSilenceSegment
+        self.onAddSubtitleFromSilenceSegment = onAddSubtitleFromSilenceSegment
+        self.forceTextFocus = forceTextFocus
+        self.keyboardNavigationController = keyboardNavigationController
+        self.onBeginTextEditing = onBeginTextEditing
+        self.onTextFocusChanged = onTextFocusChanged
+        _draftText = State(initialValue: segment.text)
+    }
+
+    var body: some View {
+        Group {
+            if segment.isGap {
+                silenceRow
+            } else {
+                subtitleRow
+            }
+        }
+        .frame(height: rowHeight)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(
+            rowBackground
+                .contentShape(Rectangle())
+                .onTapGesture {
+                    selectRowIfDisplayMode()
+                }
+        )
+        .simultaneousGesture(
+            TapGesture(count: 2).onEnded {
+                applyTapIntent(
+                    SubtitleEditorTapGesturePolicy.intent(
+                        target: .rowChrome,
+                        tapCount: 2,
+                        isGap: segment.isGap,
+                        isTextEditing: isEditingText
+                    )
+                )
+            }
+        )
+        .background {
+            if selectionChromeRole == .selected {
+                RoundedRectangle(cornerRadius: 0)
+                    .fill(editorInterfaceSettings.palette.rowSelectionFill)
+                    .padding(.horizontal, SubtitleEditorPanelLayoutMetrics.selectionSafeHorizontalInset)
+                    .padding(.vertical, SubtitleEditorPanelLayoutMetrics.selectionSafeVerticalInset)
+            }
+        }
+        .overlay {
+            if selectionChromeRole == .overlapDimmed || selectionChromeRole == .overlapSelected {
+                RoundedRectangle(cornerRadius: 0)
+                    .stroke(
+                        overlapAccent.opacity(selectionChromeRole == .overlapSelected ? 1.0 : 0.5),
+                        lineWidth: 2
+                    )
+                    .padding(.horizontal, SubtitleEditorPanelLayoutMetrics.selectionSafeHorizontalInset)
+                    .padding(.vertical, SubtitleEditorPanelLayoutMetrics.selectionSafeVerticalInset)
+            } else if selectionChromeRole == .selected {
+                RoundedRectangle(cornerRadius: 0)
+                    .stroke(Color.cyan.opacity(0.95), lineWidth: 2)
+                    .padding(.horizontal, SubtitleEditorPanelLayoutMetrics.selectionSafeHorizontalInset)
+                    .padding(.vertical, SubtitleEditorPanelLayoutMetrics.selectionSafeVerticalInset)
+            }
+        }
+        .padding(.leading, SubtitleEditorPanelLayoutMetrics.rowContentLeadingPadding)
+        .padding(.trailing, SubtitleEditorPanelLayoutMetrics.rowContentTrailingPadding)
+        .accessibilityIdentifier("row.subtitle_segment.\(segment.index)")
+        .accessibilityValue(
+            SubtitleListAutoHighlight.rowAccessibilityValue(
+                isActive: isActive,
+                isOverlapping: isTimingOverlapping
+            )
+        )
+        .onDisappear {
+            flushPendingTextCommit()
+            if isTextFocused {
+                onTextFocusChanged(segment.id, false)
+            }
+        }
+        .onChange(of: isTextFocused) { _, focused in
+            guard !segment.isGap else { return }
+            if !focused {
+                flushPendingTextCommit()
+            }
+            if focused {
+                onSelectRow(segment.id)
+            }
+            onTextFocusChanged(segment.id, focused)
+        }
+        .onChange(of: forceTextFocus) { _, shouldFocus in
+            guard !segment.isGap else { return }
+            if shouldFocus {
+                requestTextFocus()
+            } else if isTextFocused,
+                      !keyboardNavigationController.shouldPreserveKeyboardDuringSubtitleEditorTransfer(from: segment.id) {
+                isTextFocused = false
+            }
+        }
+        .onAppear {
+            guard forceTextFocus, !segment.isGap else { return }
+            requestTextFocus()
+        }
+        .onChange(of: segment.text) { _, newValue in
+            if draftText != newValue {
+                draftText = newValue
+            }
+        }
+    }
+
+    func requestTextFocus() {
+        DispatchQueue.main.async {
+            isTextFocused = true
+        }
+    }
+
+    func scheduleTextCommit(for newValue: String) {
+        pendingTextCommitTask?.cancel()
+        pendingTextCommitTask = Task { @MainActor in
+            try? await Task.sleep(nanoseconds: textCommitDebounceNanoseconds)
+            guard !Task.isCancelled, draftText == newValue else { return }
+            pendingTextCommitTask = nil
+            onEditText(segment.id, newValue)
+        }
+    }
+
+    func flushPendingTextCommit() {
+        pendingTextCommitTask?.cancel()
+        pendingTextCommitTask = nil
+        onEditText(segment.id, draftText)
+    }
+
+    var isEditingText: Bool {
+        forceTextFocus || isTextFocused
+    }
+
+    func selectRowIfDisplayMode() {
+        applyTapIntent(
+            SubtitleEditorTapGesturePolicy.intent(
+                target: .rowChrome,
+                tapCount: 1,
+                isGap: segment.isGap,
+                isTextEditing: isEditingText
+            )
+        )
+    }
+
+    func handleSubtitleTextTap(count: Int) {
+        applyTapIntent(
+            SubtitleEditorTapGesturePolicy.intent(
+                target: .subtitleText,
+                tapCount: count,
+                isGap: segment.isGap,
+                isTextEditing: isEditingText
+            )
+        )
+    }
+
+    func applyTapIntent(_ intent: SubtitleEditorTapIntent) {
+        switch intent {
+        case .none:
+            return
+        case .select:
+            onSelectRow(segment.id)
+        case .beginTextEditing:
+            onBeginTextEditing(segment.id)
+        }
+    }
+}

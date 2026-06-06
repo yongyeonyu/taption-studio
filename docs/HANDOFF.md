@@ -78,13 +78,20 @@ Before finishing a meaningful session:
   - project: `ios/taption.xcodeproj`
   - scheme: `Taption`
   - bundle id: `com.taption.app`
-  - app version: `00.00.06 (14)`
+  - app version: `00.00.06 (15)`
   - first public release scope: `iPad landscape only`
 - the latest release batch also includes:
-  - `VoiceInputSessionActions` extraction from `ContentView -> EditorCanvasView`
-  - `TimelineSubtitleEditActions` extraction from `ContentView -> EditorCanvasView`
+  - `EditorCanvasActions` extraction merging the former `VoiceInputSessionActions` and `TimelineSubtitleEditActions`
   - `EditorSettingsPopupView` dismiss-save path fix so closing the popup no longer writes user defaults implicitly
-  - current release-note / TestFlight / premium-gate scripts synced to build `14`
+  - current release-note / TestFlight / premium-gate scripts synced to build `15`
+- current VAD release-truth is narrower than the older queue wording:
+  - `AudioSpeechRegionExtractor` no longer retains full PCM in `detectorSamples`; energy refinement now keeps frame amplitude summaries only
+  - `VoiceInputEnergyVADGate` now uses strict `>` threshold comparison so flat/noisy beds are less likely to flood the full waveform lane
+  - focused acceptance proof now includes:
+    - synthetic guards: `flat tone does not flood full lane`, `noisy bed keeps short speech burst bounded`
+    - real fixture guards: repo `no_audio_fallback_8s.mp4` returns empty speech ranges, and the local bench clip does not flood the whole lane
+    - stale-cache guards: `stale request result ignored`, `settings-change latest-only deferred start`
+  - current remaining VAD work is mostly release evidence packaging, not core implementation
 
 2026-06-05:
 
@@ -93,17 +100,17 @@ Before finishing a meaningful session:
   - project: `ios/taption.xcodeproj`
   - scheme: `Taption`
   - bundle id: `com.taption.app`
-  - app version: `00.00.06 (14)`
+  - app version: `00.00.06 (15)`
   - first public release scope: `iPad landscape only`
 - first-release waveform speech-region path is now live through:
-  - `ios/Taption/Core/Media/AudioSpeechRegionExtractor.swift`
-  - `ios/Taption/Core/Media/WaveformSpeechRegionAsyncLoader.swift`
-  - `ios/Taption/UI/Editor/ContentViewModel.swift`
-  - `ios/Taption/UI/Editor/EditorCanvasView.swift`
-  - `ios/Taption/UI/Editor/VideoTimelinePanels.swift`
+  - `ios/Taption/Core/Release/Media/AudioSpeechRegionExtractor.swift`
+  - `ios/Taption/Core/Release/Media/WaveformSpeechRegionAsyncLoader.swift`
+  - `ios/Taption/UI/Release/ContentViewModel.swift`
+  - `ios/Taption/UI/Release/EditorCanvasView.swift`
+  - `ios/Taption/UI/Release/VideoTimelinePanels.swift`
 - the latest release-critical non-UI refactor slices also include:
-  - `TimelineSubtitleTrackGeometry` in `ios/Taption/UX/Editor/PlayheadVisualState.swift`
-  - `VoiceInputMenuContextResolver` in `ios/Taption/UX/Editor/VoiceInputMenuState.swift`
+  - `TimelineSubtitleTrackGeometry` in `ios/Taption/UX/Common/PlayheadVisualState.swift`
+  - `VoiceInputMenuContextResolver` in `ios/Taption/UX/Release/VoiceInputMenuState.swift`
   - `VoiceInputMenuContextResolver.resolveContext(...)` now reuses `resolveState(...)` and `resolvePresentationState(...)` instead of rebuilding the same menu/presentation truth a second time
   - `VoiceInputEntryAction` plus `boundaryButtonAction(...)` / `primaryToolbarButtonAction(...)` now hold the direct voice-entry button branching outside `EditorCanvasView`
   - `ContentViewModel` speech-region asset/url loaders now share the same task-handling and deferred-start helper path instead of duplicating `replace task -> await -> apply` wiring
@@ -125,10 +132,10 @@ Before finishing a meaningful session:
   - `ImportedFileBatch` now also owns `isProjectOnlyImport` and `isUnsupportedImport`, so selection-state branch truth for project-only and unsupported imports no longer lives only inside the guard helper
   - `ImportedFileBatchSummary` now assembles its own `statusMessage` and count summary from `ImportedFileBatch`, so execution -> summary assembly no longer depends on a separate summary helper function outside the summary owner
   - `ImportedFileBatchSummary` now also owns `automationFields`, so `reportImportedFileBatchResult(...)` no longer re-expands summary counts when building the `import_batch_loaded` payload
-  - `TimelineTrackpadControlColumnPolicy` in `ios/Taption/UI/Editor/VideoTimelinePanels.swift`
-  - `TimelineTrackpadVoiceSurfacePolicy` in `ios/Taption/UI/Editor/VideoTimelinePanels.swift`
-  - `TimelineTrackpadVoiceSurfaceState.resolve(...)` in `ios/Taption/UI/Editor/VideoTimelinePanels.swift`
-  - `TouchWidgetDraftDismissPolicy` in `ios/Taption/UI/Editor/VideoTimelinePanels.swift`
+  - `TimelineTrackpadControlColumnPolicy` in `ios/Taption/UI/Release/VideoTimelinePanels.swift`
+  - `TimelineTrackpadVoiceSurfacePolicy` in `ios/Taption/UI/Release/VideoTimelinePanels.swift`
+  - `TimelineTrackpadVoiceSurfaceState.resolve(...)` in `ios/Taption/UI/Release/VideoTimelinePanels.swift`
+  - `TouchWidgetDraftDismissPolicy` in `ios/Taption/UI/Release/VideoTimelinePanels.swift`
 - focused proof for the current VAD batch is:
   - `xcodebuild test -project ios/taption.xcodeproj -scheme Taption -destination 'platform=iOS Simulator,name=iPad Air 11-inch (M4)' -only-testing:TaptionTests/WaveformSpeechRegionAsyncLoaderTests -only-testing:TaptionTests/WaveformAsyncLoaderTests -only-testing:TaptionTests/AudioSpeechRegionExtractorTests`
   - `xcodebuild -project ios/taption.xcodeproj -scheme Taption -destination 'generic/platform=iOS' build`

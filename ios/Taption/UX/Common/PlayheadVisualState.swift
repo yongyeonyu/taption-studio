@@ -1,0 +1,423 @@
+import CoreGraphics
+import Foundation
+
+enum PlayheadVisualState: Sendable {
+    case normal
+    case selected
+    case moving
+
+    static let subtitleTrackRestingY = 8.0
+    static let subtitleTrackMarkerDiameter = 14.0
+    static let playheadHandleWidth = subtitleTrackMarkerDiameter * 0.8
+    static let waveformHandleVisibleWidthScale = 0.90
+    static let waveformHandleVisibleHeightScale = 0.81
+    static let waveformSliceGripCenterYOffset = 0.0
+    static let playheadLineOpacity = 0.72
+    static let subtitleTrackSegmentTailDimOpacityScale = 0.5
+    static let subtitleTrackHandleVisibleHeight = subtitleTrackRestingY + subtitleTrackMarkerDiameter / 2
+    static let subtitleTrackHandleTouchTargetSize = 44.0
+    static let subtitleTrackSliceKnobRevealThreshold = 6.0
+    static let subtitleTrackDiamondCenterY = 25.0
+    static let subtitleTrackDiamondSize = 18.0
+    static let minimumDiamondClearance = 1.0
+
+    static func resolve(isSelected: Bool) -> PlayheadVisualState {
+        isSelected ? .selected : .normal
+    }
+
+    static var clearsSubtitleDiamondVisual: Bool {
+        let playheadBottom = subtitleTrackHandleVisibleHeight
+        let diamondTop = subtitleTrackDiamondCenterY - subtitleTrackDiamondSize / 2
+        return playheadBottom + minimumDiamondClearance <= diamondTop
+    }
+
+    static func subtitleTrackHandleTopY(restingY: CGFloat, dragOffsetY: CGFloat) -> CGFloat {
+        let handleBottomY = restingY + dragOffsetY + CGFloat(subtitleTrackMarkerDiameter / 2)
+        return handleBottomY - CGFloat(subtitleTrackHandleVisibleHeight)
+    }
+
+    static func subtitleTrackHandleCenterY(restingY: CGFloat, dragOffsetY: CGFloat) -> CGFloat {
+        subtitleTrackHandleTopY(restingY: restingY, dragOffsetY: dragOffsetY)
+            + CGFloat(subtitleTrackHandleVisibleHeight / 2)
+    }
+
+    static func subtitleTrackHandleTouchTargetCenterY(restingY: CGFloat, dragOffsetY: CGFloat) -> CGFloat {
+        subtitleTrackHandleTopY(restingY: restingY, dragOffsetY: dragOffsetY)
+            + CGFloat(max(subtitleTrackHandleTouchTargetSize, subtitleTrackHandleVisibleHeight) / 2)
+    }
+
+    static func subtitleTrackSliceKnobCenterY(segmentTopY: CGFloat) -> CGFloat {
+        segmentTopY + CGFloat(subtitleTrackMarkerDiameter / 2)
+    }
+
+    static func subtitleTrackSliceKnobCenterY(
+        gripRestingCenterY: CGFloat,
+        segmentKnobCenterY: CGFloat,
+        dragOffsetY: CGFloat
+    ) -> CGFloat {
+        let maxOffsetY = max(0, segmentKnobCenterY - gripRestingCenterY)
+        return gripRestingCenterY + SubtitleSegmentSliceGesture.playheadSliceOffsetY(
+            translationY: dragOffsetY,
+            maxOffsetY: maxOffsetY
+        )
+    }
+
+    static var subtitleTrackSegmentTailOpacity: CGFloat {
+        CGFloat(playheadLineOpacity) * CGFloat(subtitleTrackSegmentTailDimOpacityScale)
+    }
+
+    static func subtitleTrackSegmentTailLocalX(
+        playheadContentX: CGFloat,
+        segmentStartX: CGFloat,
+        segmentWidth: CGFloat
+    ) -> CGFloat? {
+        let safeWidth = max(0, segmentWidth)
+        guard safeWidth > 0 else { return nil }
+        let localX = playheadContentX - segmentStartX
+        guard localX >= 0, localX <= safeWidth else { return nil }
+        return min(max(0, localX), safeWidth)
+    }
+
+    static func subtitleTrackSegmentTailGlobalX(
+        playheadContentX: CGFloat?,
+        segmentStartX: CGFloat,
+        segmentWidth: CGFloat
+    ) -> CGFloat? {
+        guard let playheadContentX,
+              let localX = subtitleTrackSegmentTailLocalX(
+                playheadContentX: playheadContentX,
+                segmentStartX: segmentStartX,
+                segmentWidth: segmentWidth
+              ) else {
+            return nil
+        }
+        return segmentStartX + localX
+    }
+
+    var accentName: String {
+        switch self {
+        case .normal, .selected:
+            return "fluorescent_green"
+        case .moving:
+            return "fluorescent_purple"
+        }
+    }
+}
+
+enum TimelineWaveformPlayheadMetrics {
+    static let rulerHeight: CGFloat = 46
+    static let rulerDividerHeight: CGFloat = 1
+
+    static var waveformAreaTopY: CGFloat {
+        rulerHeight + rulerDividerHeight
+    }
+
+    static func clampedLineEndY(canvasHeight: CGFloat, lineEndY: CGFloat?) -> CGFloat {
+        max(1, min(canvasHeight, lineEndY ?? max(1, canvasHeight)))
+    }
+
+    static func waveformAreaHeight(canvasHeight: CGFloat, lineEndY: CGFloat?) -> CGFloat {
+        let lineEnd = clampedLineEndY(canvasHeight: canvasHeight, lineEndY: lineEndY)
+        return max(0, lineEnd - waveformAreaTopY)
+    }
+
+    static func waveformHandleHeight(
+        canvasHeight: CGFloat,
+        lineEndY: CGFloat?
+    ) -> CGFloat {
+        waveformAreaHeight(canvasHeight: canvasHeight, lineEndY: lineEndY)
+            * CGFloat(PlayheadVisualState.waveformHandleVisibleHeightScale)
+    }
+
+    static func waveformLineTopY(
+        canvasHeight: CGFloat,
+        lineEndY: CGFloat?
+    ) -> CGFloat {
+        let waveformLineHeight = waveformAreaHeight(canvasHeight: canvasHeight, lineEndY: lineEndY)
+        let handleHeight = waveformHandleHeight(
+            canvasHeight: canvasHeight,
+            lineEndY: lineEndY
+        )
+        let areaClearance = max(0, waveformLineHeight - handleHeight)
+        return waveformAreaTopY + areaClearance / 2
+    }
+
+    static func waveformHandleTopY(
+        canvasHeight: CGFloat,
+        lineEndY: CGFloat?
+    ) -> CGFloat {
+        waveformLineTopY(canvasHeight: canvasHeight, lineEndY: lineEndY)
+    }
+
+    static func waveformHandleCenterY(
+        canvasHeight: CGFloat,
+        lineEndY: CGFloat?
+    ) -> CGFloat {
+        let handleTopY = waveformHandleTopY(canvasHeight: canvasHeight, lineEndY: lineEndY)
+        return handleTopY + waveformHandleHeight(canvasHeight: canvasHeight, lineEndY: lineEndY) / 2
+    }
+
+    static func resolvedWaveformHandleCenterY(
+        waveformWidgetHeight: CGFloat,
+        lineEndY: CGFloat? = nil
+    ) -> CGFloat {
+        let safeHeight = max(1, waveformWidgetHeight)
+        return waveformHandleCenterY(canvasHeight: safeHeight, lineEndY: lineEndY)
+    }
+
+    static func resolvedWaveformHandleHeight(
+        waveformWidgetHeight: CGFloat,
+        lineEndY: CGFloat? = nil
+    ) -> CGFloat {
+        let safeHeight = max(1, waveformWidgetHeight)
+        return waveformHandleHeight(canvasHeight: safeHeight, lineEndY: lineEndY)
+    }
+
+    static func resolvedSliceGripCenterY(
+        waveformWidgetHeight: CGFloat,
+        lineEndY: CGFloat? = nil
+    ) -> CGFloat {
+        let actualHandleCenterY = waveformHandleCenterY(
+            canvasHeight: max(1, waveformWidgetHeight),
+            lineEndY: lineEndY
+        )
+        return actualHandleCenterY + CGFloat(PlayheadVisualState.waveformSliceGripCenterYOffset)
+    }
+}
+
+struct TimelinePlayheadBadgePlacement: Equatable, Sendable {
+    enum Side: Equatable, Sendable {
+        case right
+        case left
+    }
+
+    let originX: CGFloat
+    let badgeWidth: CGFloat
+    let side: Side
+
+    static let sideInset: CGFloat = 4
+    static let horizontalGap: CGFloat = 0
+
+    func contentOriginX(contentOffsetX: CGFloat) -> CGFloat {
+        originX - contentOffsetX
+    }
+
+    static func resolve(
+        playheadScreenX: CGFloat,
+        badgeWidth: CGFloat,
+        viewportWidth: CGFloat
+    ) -> TimelinePlayheadBadgePlacement {
+        let safeViewportWidth = max(1, viewportWidth)
+        let safeSideInset = min(sideInset, max(0, (safeViewportWidth - 1) / 2))
+        let maxBadgeWidth = max(1, safeViewportWidth - safeSideInset * 2)
+        let safeBadgeWidth = min(max(1, badgeWidth), maxBadgeWidth)
+        let safePlayheadX = min(max(0, playheadScreenX), safeViewportWidth)
+        let minOriginX = safeSideInset
+        let maxOriginX = max(minOriginX, safeViewportWidth - safeSideInset - safeBadgeWidth)
+        let rightOriginX = safePlayheadX + horizontalGap
+
+        if rightOriginX + safeBadgeWidth <= safeViewportWidth - safeSideInset {
+            return TimelinePlayheadBadgePlacement(
+                originX: min(max(minOriginX, rightOriginX), maxOriginX),
+                badgeWidth: safeBadgeWidth,
+                side: .right
+            )
+        }
+
+        let leftOriginX = safePlayheadX - horizontalGap - safeBadgeWidth
+        return TimelinePlayheadBadgePlacement(
+            originX: min(max(minOriginX, leftOriginX), maxOriginX),
+            badgeWidth: safeBadgeWidth,
+            side: .left
+        )
+    }
+}
+
+struct TimelineSubtitleTrackGeometry: Equatable, Sendable {
+    let segmentBlockHeight: CGFloat
+    let trackHeight: CGFloat
+    let trackpadHeight: CGFloat
+    let segmentTopY: CGFloat
+    let segmentKnobCenterY: CGFloat
+
+    static func resolve(
+        subtitleSegmentsFrame: CGRect,
+        editorInterfaceSettings: EditorInterfaceSettings
+    ) -> TimelineSubtitleTrackGeometry {
+        let segmentBlockHeight = EditorTextScaleMetrics.timelineSegmentBlockHeight(
+            for: editorInterfaceSettings
+        )
+        let isPlaybackWidgetAtTop = editorInterfaceSettings.playbackWidgetPosition == .topOfTouchpad
+        let metrics = SubtitleSegmentsPanelLayoutMetrics.resolve(
+            for: subtitleSegmentsFrame.height,
+            trackHeightOverride: segmentBlockHeight + 6,
+            isPlaybackWidgetAtTop: isPlaybackWidgetAtTop
+        )
+        let segmentTopY = subtitleSegmentsFrame.minY + metrics.trackHeight / 2 - segmentBlockHeight / 2
+        let segmentKnobCenterY = PlayheadVisualState.subtitleTrackSliceKnobCenterY(
+            segmentTopY: segmentTopY
+        )
+        return TimelineSubtitleTrackGeometry(
+            segmentBlockHeight: segmentBlockHeight,
+            trackHeight: metrics.trackHeight,
+            trackpadHeight: metrics.trackpadHeight,
+            segmentTopY: segmentTopY,
+            segmentKnobCenterY: segmentKnobCenterY
+        )
+    }
+}
+
+enum SubtitleBoundaryHandleSnapAnchorPolicy {
+    static let playheadTailVisualOverlap: CGFloat = 2
+
+    static func diamondCenterX(
+        boundaryX: CGFloat,
+        edge: SubtitleBoundaryEdge,
+        isSnappedToPlayhead: Bool
+    ) -> CGFloat {
+        guard isSnappedToPlayhead else { return boundaryX }
+        let halfDiamondWidth = CGFloat(PlayheadVisualState.subtitleTrackDiamondSize / 2)
+        switch edge {
+        case .start:
+            return boundaryX + halfDiamondWidth - playheadTailVisualOverlap
+        case .end:
+            return boundaryX - halfDiamondWidth + playheadTailVisualOverlap
+        }
+    }
+
+    static func arrowCenterX(
+        boundaryX: CGFloat,
+        edge: SubtitleBoundaryEdge,
+        inset: CGFloat,
+        arrowWidth: CGFloat,
+        stackShift: CGFloat,
+        isSnappedToPlayhead: Bool
+    ) -> CGFloat {
+        if isSnappedToPlayhead {
+            let halfArrowWidth = arrowWidth / 2
+            switch edge {
+            case .start:
+                return boundaryX + halfArrowWidth - playheadTailVisualOverlap
+            case .end:
+                return boundaryX - halfArrowWidth + playheadTailVisualOverlap
+            }
+        }
+        let effectiveInset = inset
+        let effectiveStackShift = stackShift
+        let halfArrowWidth = arrowWidth / 2
+        switch edge {
+        case .start:
+            return boundaryX + effectiveInset + halfArrowWidth - effectiveStackShift
+        case .end:
+            return boundaryX - effectiveInset - halfArrowWidth + effectiveStackShift
+        }
+    }
+}
+
+struct PlayheadInteractiveSliceLayout: Equatable, Sendable {
+    let ovalHandleCenterY: CGFloat
+    let ovalHandleTouchHeight: CGFloat
+    let gripRestingCenterY: CGFloat
+    let segmentTopY: CGFloat
+    let segmentKnobCenterY: CGFloat
+    let segmentBlockHeight: CGFloat
+
+    static func resolve(
+        waveformWidgetFrame: CGRect,
+        subtitleSegmentsWidgetFrame: CGRect,
+        editorInterfaceSettings: EditorInterfaceSettings
+    ) -> PlayheadInteractiveSliceLayout {
+        let trackGeometry = TimelineSubtitleTrackGeometry.resolve(
+            subtitleSegmentsFrame: subtitleSegmentsWidgetFrame,
+            editorInterfaceSettings: editorInterfaceSettings
+        )
+        let ovalHandleCenterY = waveformWidgetFrame.minY + TimelineWaveformPlayheadMetrics.waveformHandleCenterY(
+            canvasHeight: waveformWidgetFrame.height,
+            lineEndY: nil
+        )
+        let ovalHandleHeight = max(
+            CGFloat(PlayheadVisualState.subtitleTrackHandleTouchTargetSize),
+            TimelineWaveformPlayheadMetrics.waveformAreaHeight(
+                canvasHeight: waveformWidgetFrame.height,
+                lineEndY: nil
+            )
+        )
+        let gripRestingCenterY = waveformWidgetFrame.minY + TimelineWaveformPlayheadMetrics.resolvedSliceGripCenterY(
+            waveformWidgetHeight: waveformWidgetFrame.height,
+            lineEndY: nil
+        )
+        return PlayheadInteractiveSliceLayout(
+            ovalHandleCenterY: ovalHandleCenterY,
+            ovalHandleTouchHeight: ovalHandleHeight,
+            gripRestingCenterY: gripRestingCenterY,
+            segmentTopY: trackGeometry.segmentTopY,
+            segmentKnobCenterY: trackGeometry.segmentKnobCenterY,
+            segmentBlockHeight: trackGeometry.segmentBlockHeight
+        )
+    }
+}
+
+struct TimelineCollapsedSubtitlePopupPlacement: Equatable, Sendable {
+    enum Side: Equatable, Sendable {
+        case right
+        case left
+    }
+
+    let originX: CGFloat
+    let popupWidth: CGFloat
+    let side: Side
+
+    static let sideInset: CGFloat = 6
+    static let preferredWidth: CGFloat = 280
+    static let popupHeight: CGFloat = 64
+    static let verticalGap: CGFloat = 4
+
+    static func resolve(
+        playheadScreenX: CGFloat,
+        popupWidth: CGFloat = preferredWidth,
+        viewportWidth: CGFloat,
+        playheadHandleMargin: CGFloat = CGFloat(PlayheadVisualState.subtitleTrackHandleTouchTargetSize)
+    ) -> TimelineCollapsedSubtitlePopupPlacement {
+        let safeViewportWidth = max(1, viewportWidth)
+        let safeSideInset = min(sideInset, max(0, (safeViewportWidth - 1) / 2))
+        let maxPopupWidth = max(1, safeViewportWidth - safeSideInset * 2)
+        let safePopupWidth = min(max(1, popupWidth), maxPopupWidth)
+        let safePlayheadX = min(max(0, playheadScreenX), safeViewportWidth)
+        let margin = max(0, playheadHandleMargin)
+        let minOriginX = safeSideInset
+        let maxOriginX = max(minOriginX, safeViewportWidth - safeSideInset - safePopupWidth)
+        let rightOriginX = safePlayheadX + margin
+
+        if rightOriginX + safePopupWidth <= safeViewportWidth - safeSideInset {
+            return TimelineCollapsedSubtitlePopupPlacement(
+                originX: min(max(minOriginX, rightOriginX), maxOriginX),
+                popupWidth: safePopupWidth,
+                side: .right
+            )
+        }
+
+        let leftOriginX = safePlayheadX - margin - safePopupWidth
+        return TimelineCollapsedSubtitlePopupPlacement(
+            originX: min(max(minOriginX, leftOriginX), maxOriginX),
+            popupWidth: safePopupWidth,
+            side: .left
+        )
+    }
+}
+
+struct TimelinePlayheadBridgeLayout: Equatable, Sendable {
+    let topY: CGFloat
+    let bottomY: CGFloat
+
+    static func resolve(
+        waveformFrame: CGRect,
+        subtitleSegmentsFrame: CGRect,
+        trackGeometry: TimelineSubtitleTrackGeometry
+    ) -> TimelinePlayheadBridgeLayout? {
+        let topY = waveformFrame.maxY - 1
+        // Stop before the subtitle body so the global playhead has no visible tail.
+        let bottomY = max(subtitleSegmentsFrame.minY, trackGeometry.segmentTopY)
+        guard bottomY > topY else { return nil }
+        return TimelinePlayheadBridgeLayout(topY: topY, bottomY: bottomY)
+    }
+}

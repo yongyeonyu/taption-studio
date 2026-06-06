@@ -750,6 +750,43 @@ struct SubtitleTimelineRowsTests {
         #expect(result.candidate?.kind == "playhead")
     }
 
+    @Test func boundaryPreviewRangesFollowPlayheadSnapFrameInsteadOfRequestedFrame() throws {
+        let current = SubtitleSegment(index: 1, start: 0.0, end: 1.0, text: "Current")
+        let next = SubtitleSegment(index: 2, start: 2.0, end: 3.0, text: "Next")
+        let subtitles = [current, next]
+        let requestedFrame = 35
+        let playheadFrame = 36
+        let snapFeedback = try #require(
+            SubtitleBoundarySnapFeedback.resolve(
+                from: subtitles,
+                segmentID: current.id,
+                edge: .end,
+                behavior: .singleEdge,
+                requestedFrame: requestedFrame,
+                fps: 30,
+                totalFrames: 180,
+                playheadFrame: playheadFrame
+            )
+        )
+
+        #expect(snapFeedback.candidateKind == "playhead")
+        #expect(snapFeedback.snapFrame == 36)
+
+        let previewRanges = SubtitleBoundaryAdjustment.adjustedFrameRanges(
+            from: subtitles,
+            segmentID: current.id,
+            edge: .end,
+            targetFrame: snapFeedback.snapFrame,
+            fps: 30,
+            totalFrames: 180,
+            playheadFrame: playheadFrame,
+            behavior: .singleEdge
+        )
+
+        let adjustedCurrent = try #require(previewRanges[current.id])
+        #expect(adjustedCurrent.endFrame == 36)
+    }
+
     @Test func boundarySnappingSkipsCurrentBoundaryAndNeighbors() {
         let previous = SubtitleSegment(index: 1, start: 0.0, end: 1.0, text: "Previous")
         let current = SubtitleSegment(index: 2, start: 2.0, end: 3.0, text: "Current")

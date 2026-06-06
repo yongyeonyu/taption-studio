@@ -1,0 +1,280 @@
+import Foundation
+
+extension SubtitleBoundaryAdjustment {
+    static func resolvedFrameAdjustment(
+        from subtitles: [SubtitleSegment],
+        segmentID: UUID,
+        edge: SubtitleBoundaryEdge,
+        targetFrame: Int,
+        fps: Double,
+        totalFrames: Int,
+        playheadFrame: Int? = nil,
+        behavior: SubtitleBoundaryDragBehavior,
+        context: SubtitleBoundaryDragContext? = nil
+    ) -> ResolvedFrameAdjustment {
+        let normalizedFPS = context?.normalizedFPS ?? FrameClockSync.normalizeFPS(fps)
+        let minimumFrames = max(1, FrameClockSync.frame(for: 0.1, fps: normalizedFPS, mode: .ceil))
+        let rows = context?.rows ?? SubtitleTimelineRows.renumber(subtitles)
+        var ranges = context?.ranges ?? frameRangesByID(from: rows, fps: normalizedFPS)
+        guard let index = rows.firstIndex(where: { $0.id == segmentID }) else {
+            return ResolvedFrameAdjustment(rows: rows, ranges: ranges, didAdjust: false)
+        }
+
+        let current = rows[index]
+        guard let currentRange = ranges[current.id] else {
+            return ResolvedFrameAdjustment(rows: rows, ranges: ranges, didAdjust: false)
+        }
+        if behavior == .pairedBoundary,
+           !isBoundaryAttached(rows: rows, ranges: ranges, index: index, edge: edge) {
+            return ResolvedFrameAdjustment(rows: rows, ranges: ranges, didAdjust: false)
+        }
+        if behavior == .singleEdge {
+            let oppositeEdge: SubtitleBoundaryEdge = edge == .start ? .end : .start
+            let hasOppositeAttachedBoundary = isBoundaryAttached(
+                rows: rows,
+                ranges: ranges,
+                index: index,
+                edge: oppositeEdge
+            )
+            if !hasOppositeAttachedBoundary,
+               let gapClosingShift = resolvedSingleEdgeGapClosingShiftAdjustment(
+                    rows: rows,
+                    ranges: ranges,
+                    index: index,
+                    edge: edge,
+                    targetFrame: targetFrame,
+                    normalizedFPS: normalizedFPS,
+                    totalFrames: totalFrames,
+                    playheadFrame: playheadFrame
+               ) {
+                return gapClosingShift
+            }
+            return resolvedSingleEdgeOverwriteAdjustment(
+                rows: rows,
+                ranges: ranges,
+                index: index,
+                edge: edge,
+                targetFrame: targetFrame,
+                normalizedFPS: normalizedFPS,
+                totalFrames: totalFrames,
+                playheadFrame: playheadFrame
+            )
+        }
+        let currentStartFrame = currentRange.startFrame
+        let currentEndFrame = currentRange.endFrame
+        let inferredTotalFrames = maxEndFrame(ranges)
+        let resolvedTotalFrames = max(totalFrames, targetFrame, inferredTotalFrames)
+        let snapCandidates = snapCandidates(
+            from: rows,
+            ranges: ranges,
+            totalFrames: resolvedTotalFrames,
+            excluding: segmentID,
+            playheadFrame: playheadFrame
+        )
+        let originalRanges = ranges
+        let neighborMinimumFrames = minimumFrames
+
+        switch edge {
+        case .start:
+            var attachedPreviousIndex: Int?
+            if index > 0 {
+                let previous = rows[index - 1]
+                guard let previousRange = ranges[previous.id] else {
+                    return ResolvedFrameAdjustment(rows: rows, ranges: ranges, didAdjust: false)
+                }
+                let previousEndFrame = previousRange.endFrame
+                if behavior == .pairedBoundary, abs(previousEndFrame - currentStartFrame) <= 1 {
+                    attachedPreviousIndex = index - 1
+                }
+            }
+            let lowerFrame = minimumFrameCapacity(before: index, minimumFrames: neighborMinimumFrames)
+            let upperFrame = currentEndFrame - minimumFrames
+            guard upperFrame >= lowerFrame else {
+                return ResolvedFrameAdjustment(rows: rows, ranges: ranges, didAdjust: false)
+            }
+            let adjustedFrame = SubtitleBoundarySnapping.snapFrame(
+                requestedFrame: targetFrame,
+                candidates: snapCandidates,
+                fps: normalizedFPS,
+                minimumFrame: lowerFrame,
+                maximumFrame: upperFrame,
+                excludedOriginalFrames: Set([currentStartFrame])
+            )
+            ranges[current.id] = SubtitleBoundaryFrameRange(startFrame: adjustedFrame, endFrame: currentEndFrame)
+            if let attachedPreviousIndex {
+                setEndAndPushLeft(
+                    ranges: &ranges,
+                    rows: rows,
+                    index: attachedPreviousIndex,
+                    endFrame: adjustedFrame,
+                    minimumFrames: neighborMinimumFrames
+                )
+            } else {
+                pushLeft(
+                    ranges: &ranges,
+                    rows: rows,
+                    from: index - 1,
+                    boundaryFrame: adjustedFrame,
+                    minimumFrames: neighborMinimumFrames
+                )
+            }
+
+        case .end:
+            var attachedNextIndex: Int?
+            if index < rows.count - 1 {
+                let next = rows[index + 1]
+                guard let nextRange = ranges[next.id] else {
+                    return ResolvedFrameAdjustment(rows: rows, ranges: ranges, didAdjust: false)
+                }
+                let nextStartFrame = nextRange.startFrame
+                if behavior == .pairedBoundary, abs(nextStartFrame - currentEndFrame) <= 1 {
+                    attachedNextIndex = index + 1
+                }
+            }
+            let lowerFrame = currentStartFrame + minimumFrames
+            let upperFrame = maximumFrameWithTrailingCapacity(
+                after: index,
+                totalFrames: resolvedTotalFrames,
+                rowCount: rows.count,
+                minimumFrames: neighborMinimumFrames
+            )
+            guard upperFrame >= lowerFrame else {
+                return ResolvedFrameAdjustment(rows: rows, ranges: ranges, didAdjust: false)
+            }
+            let adjustedFrame = SubtitleBoundarySnapping.snapFrame(
+                requestedFrame: targetFrame,
+                candidates: snapCandidates,
+                fps: normalizedFPS,
+                minimumFrame: lowerFrame,
+                maximumFrame: upperFrame,
+                excludedOriginalFrames: Set([currentEndFrame])
+            )
+            ranges[current.id] = SubtitleBoundaryFrameRange(startFrame: currentStartFrame, endFrame: adjustedFrame)
+            if let attachedNextIndex {
+                setStartAndPushRight(
+                    ranges: &ranges,
+                    rows: rows,
+                    index: attachedNextIndex,
+                    startFrame: adjustedFrame,
+                    minimumFrames: neighborMinimumFrames
+                )
+            } else {
+                pushRight(
+                    ranges: &ranges,
+                    rows: rows,
+                    from: index + 1,
+                    boundaryFrame: adjustedFrame,
+                    minimumFrames: neighborMinimumFrames
+                )
+            }
+        }
+
+        let didAdjust = ranges != originalRanges
+        return ResolvedFrameAdjustment(rows: rows, ranges: ranges, deletedIDs: [], didAdjust: didAdjust)
+    }
+
+    static func resolvedFrameMove(
+        from subtitles: [SubtitleSegment],
+        segmentID: UUID,
+        targetStartFrame: Int,
+        fps: Double,
+        totalFrames: Int,
+        context: SubtitleBoundaryDragContext? = nil
+    ) -> ResolvedFrameAdjustment {
+        let normalizedFPS = context?.normalizedFPS ?? FrameClockSync.normalizeFPS(fps)
+        let minimumFrames = max(1, FrameClockSync.frame(for: 0.1, fps: normalizedFPS, mode: .ceil))
+        let rows = context?.rows ?? SubtitleTimelineRows.renumber(subtitles)
+        var ranges = context?.ranges ?? frameRangesByID(from: rows, fps: normalizedFPS)
+        guard let index = rows.firstIndex(where: { $0.id == segmentID }),
+              let currentRange = ranges[segmentID] else {
+            return ResolvedFrameAdjustment(rows: rows, ranges: ranges, didAdjust: false)
+        }
+
+        let durationFrames = max(1, currentRange.endFrame - currentRange.startFrame)
+        let inferredTotalFrames = maxEndFrame(ranges)
+        let resolvedTotalFrames = max(totalFrames, inferredTotalFrames, currentRange.endFrame)
+        let leadingCapacity = moveMinimumFrameCapacity(
+            rows: rows,
+            before: index,
+            minimumFrames: minimumFrames
+        )
+        let trailingCapacity = moveMinimumFrameCapacity(
+            rows: rows,
+            after: index,
+            minimumFrames: minimumFrames
+        )
+        let upperFrame = max(
+            leadingCapacity,
+            resolvedTotalFrames - durationFrames - trailingCapacity
+        )
+        guard upperFrame >= leadingCapacity else {
+            return ResolvedFrameAdjustment(rows: rows, ranges: ranges, didAdjust: false)
+        }
+
+        let clampedStart = max(leadingCapacity, min(upperFrame, targetStartFrame))
+        let snapCandidates = snapCandidates(
+            from: rows,
+            ranges: ranges,
+            totalFrames: resolvedTotalFrames,
+            excluding: segmentID
+        )
+        let excludedOriginalFrames = Set([currentRange.startFrame, currentRange.endFrame])
+        let startSnapped = SubtitleBoundarySnapping.snapFrame(
+            requestedFrame: clampedStart,
+            candidates: snapCandidates,
+            fps: normalizedFPS,
+            minimumFrame: leadingCapacity,
+            maximumFrame: upperFrame,
+            excludedOriginalFrames: excludedOriginalFrames
+        )
+        let endSnappedStart = SubtitleBoundarySnapping.snapFrame(
+            requestedFrame: clampedStart + durationFrames,
+            candidates: snapCandidates,
+            fps: normalizedFPS,
+            minimumFrame: leadingCapacity + durationFrames,
+            maximumFrame: upperFrame + durationFrames,
+            excludedOriginalFrames: excludedOriginalFrames
+        ) - durationFrames
+        var moveCandidates: [Int] = []
+        if startSnapped != clampedStart {
+            moveCandidates.append(startSnapped)
+        }
+        if endSnappedStart != clampedStart {
+            moveCandidates.append(endSnappedStart)
+        }
+        if moveCandidates.isEmpty {
+            moveCandidates.append(clampedStart)
+        }
+        let movedStart = closestFrame(
+            to: clampedStart,
+            candidates: moveCandidates,
+            minimumFrame: leadingCapacity,
+            maximumFrame: upperFrame
+        )
+        let originalRanges = ranges
+        ranges[segmentID] = SubtitleBoundaryFrameRange(
+            startFrame: movedStart,
+            endFrame: movedStart + durationFrames
+        )
+        pushLeft(
+            ranges: &ranges,
+            rows: rows,
+            from: index - 1,
+            boundaryFrame: movedStart,
+            minimumFrames: minimumFrames
+        )
+        pushRight(
+            ranges: &ranges,
+            rows: rows,
+            from: index + 1,
+            boundaryFrame: movedStart + durationFrames,
+            minimumFrames: minimumFrames
+        )
+
+        return ResolvedFrameAdjustment(
+            rows: rows,
+            ranges: ranges,
+            didAdjust: ranges != originalRanges
+        )
+    }
+}

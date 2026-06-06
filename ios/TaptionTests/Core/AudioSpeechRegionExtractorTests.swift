@@ -113,6 +113,39 @@ final class AudioSpeechRegionExtractorTests: XCTestCase {
         XCTAssertTrue(ranges.isEmpty)
     }
 
+    func testEnergySpeechRangesDoesNotFloodFlatToneAtMaximumSensitivity() {
+        let flatTone = Array(repeating: Int16(4_000), count: 16_000)
+
+        let ranges = AudioSpeechRegionExtractor.detectEnergySpeechRanges(
+            fromMonoPCMInt16: flatTone,
+            sampleRate: 16_000,
+            sensitivitySettings: .preset(level: WaveformVADSensitivitySettings.maximumPresetLevel)
+        )
+
+        XCTAssertTrue(ranges.isEmpty)
+    }
+
+    func testEnergySpeechRangesKeepsShortSpeechBurstInsideNoisyBedBounded() {
+        let sampleRate = 16_000
+        let leadingNoise = Array(repeating: Int16(1_200), count: sampleRate / 2)
+        let speechBurst = Array(repeating: Int16(12_000), count: sampleRate / 5)
+        let trailingNoise = Array(repeating: Int16(1_200), count: sampleRate / 2)
+        let samples = leadingNoise + speechBurst + trailingNoise
+
+        let ranges = AudioSpeechRegionExtractor.detectEnergySpeechRanges(
+            fromMonoPCMInt16: samples,
+            sampleRate: sampleRate,
+            sensitivitySettings: .preset(level: WaveformVADSensitivitySettings.maximumPresetLevel)
+        )
+
+        XCTAssertEqual(ranges.count, 1)
+        XCTAssertGreaterThanOrEqual(ranges[0].start, 0.35)
+        XCTAssertLessThanOrEqual(ranges[0].start, 0.55)
+        XCTAssertGreaterThanOrEqual(ranges[0].end, 0.65)
+        XCTAssertLessThanOrEqual(ranges[0].end, 0.90)
+        XCTAssertLessThan(ranges[0].end - ranges[0].start, 0.70)
+    }
+
     func testIntersectSpeechRangesKeepsOnlyOverlappingSections() {
         let vadRanges = [
             WaveformSpeechRange(start: 0.10, end: 0.90),
@@ -154,5 +187,69 @@ final class AudioSpeechRegionExtractorTests: XCTestCase {
         )
 
         XCTAssertEqual(refined, energyRanges)
+    }
+
+    func testNoAudioFallbackFixtureReturnsNoSpeechRanges() {
+        let fixtureURL = URL(fileURLWithPath: "/Users/u_mo_c/Documents/taption/ios/Reports/Fixtures/no_audio_fallback_8s.mp4")
+        let expectation = expectation(description: "no-audio fixture extraction")
+        var capturedResult: AudioSpeechRegionExtractionResult?
+
+        Task {
+            capturedResult = await AudioSpeechRegionExtractor.load(from: fixtureURL)
+            expectation.fulfill()
+        }
+
+        wait(for: [expectation], timeout: 10)
+        let result = try? XCTUnwrap(capturedResult)
+        XCTAssertNotNil(result)
+        XCTAssertTrue(result?.speechRanges.isEmpty ?? false)
+        XCTAssertGreaterThan(result?.duration ?? 0, 0)
+    }
+
+    func testLocalBenchFixtureDoesNotFloodWholeLaneWhenAvailable() {
+        guard let fixturePath = localFixtureValue(named: "LOCAL_TEST_VIDEO") else {
+            return
+        }
+
+        let expectation = expectation(description: "local bench fixture extraction")
+        var capturedResult: AudioSpeechRegionExtractionResult?
+
+        Task {
+            capturedResult = await AudioSpeechRegionExtractor.load(from: URL(fileURLWithPath: fixturePath))
+            expectation.fulfill()
+        }
+
+        wait(for: [expectation], timeout: 30)
+        guard let result = capturedResult else {
+            return XCTFail("Missing local bench fixture extraction result")
+        }
+        XCTAssertGreaterThan(result.duration, 0)
+
+        let coveredDuration = result.speechRanges.reduce(0.0) { partial, range in
+            partial + max(0, range.end - range.start)
+        }
+        let coverageRatio = coveredDuration / max(result.duration, 0.0001)
+
+        XCTAssertFalse(result.speechRanges.isEmpty)
+        XCTAssertLessThan(coverageRatio, 0.95)
+    }
+
+    private func localFixtureValue(named key: String) -> String? {
+        let configURL = URL(fileURLWithPath: FileManager.default.currentDirectoryPath)
+            .appendingPathComponent("Config/local_test_fixtures.env")
+        guard let text = try? String(contentsOf: configURL, encoding: .utf8) else {
+            return nil
+        }
+
+        for line in text.components(separatedBy: .newlines) {
+            let trimmed = line.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard trimmed.hasPrefix("\(key)=") else { continue }
+            return String(
+                trimmed
+                    .dropFirst(key.count + 1)
+                    .trimmingCharacters(in: CharacterSet(charactersIn: "\""))
+            )
+        }
+        return nil
     }
 }

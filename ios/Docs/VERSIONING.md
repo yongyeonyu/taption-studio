@@ -7,7 +7,7 @@
 - 문서 버전은 `00.00.00-ios` 형식을 따른다.
 
 ## 단일 기준
-- release checkpoint 기준 버전: `Taption/Core/AppVersion.swift`
+- release checkpoint 기준 버전: `Taption/Core/Common/AppVersion.swift`
 - 앱 내부 표시 버전: `CFBundleShortVersionString` (`MARKETING_VERSION`)
 - TestFlight/App Store 빌드 번호: `CURRENT_PROJECT_VERSION`
 

@@ -19,7 +19,7 @@ struct TaptionApp: App {
             fields: [
                 "version": .string(AppVersion.bundleShortVersion),
                 "build": .string(AppVersion.bundleBuildNumber),
-                "premium_backend_mode": .string(PaymentManager.currentMode.rawValue),
+                "premium_backend_mode": .string(PremiumEntitlementBackend.currentMode.rawValue),
                 "app_channel": .string(appEnvironment.channel.rawValue),
                 "performance_tier": .string(resourceProfile.performanceTier.rawValue),
                 "preview_max_resolution": .string(

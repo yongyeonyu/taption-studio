@@ -107,20 +107,20 @@ struct PlayheadVisualStateTests {
         )
     }
 
-    @Test func playheadSnappedDiamondCentersOnTail() {
+    @Test func playheadSnappedDiamondUsesTipTouchInsteadOfCenterline() {
         #expect(
             SubtitleBoundaryHandleSnapAnchorPolicy.diamondCenterX(
                 boundaryX: 120,
                 edge: .start,
                 isSnappedToPlayhead: true
-            ) == 120
+            ) == 127
         )
         #expect(
             SubtitleBoundaryHandleSnapAnchorPolicy.diamondCenterX(
                 boundaryX: 120,
                 edge: .end,
                 isSnappedToPlayhead: true
-            ) == 120
+            ) == 113
         )
         #expect(
             SubtitleBoundaryHandleSnapAnchorPolicy.diamondCenterX(
@@ -140,7 +140,7 @@ struct PlayheadVisualStateTests {
                 arrowWidth: 18,
                 stackShift: 0,
                 isSnappedToPlayhead: true
-            ) == 228
+            ) == 227
         )
         #expect(
             SubtitleBoundaryHandleSnapAnchorPolicy.arrowCenterX(
@@ -150,7 +150,7 @@ struct PlayheadVisualStateTests {
                 arrowWidth: 18,
                 stackShift: 0,
                 isSnappedToPlayhead: true
-            ) == 212
+            ) == 213
         )
         #expect(
             SubtitleBoundaryHandleSnapAnchorPolicy.arrowCenterX(
@@ -173,7 +173,7 @@ struct PlayheadVisualStateTests {
                 arrowWidth: 28,
                 stackShift: 8,
                 isSnappedToPlayhead: true
-            ) == 233
+            ) == 232
         )
         #expect(
             SubtitleBoundaryHandleSnapAnchorPolicy.arrowCenterX(
@@ -183,7 +183,7 @@ struct PlayheadVisualStateTests {
                 arrowWidth: 28,
                 stackShift: 8,
                 isSnappedToPlayhead: true
-            ) == 207
+            ) == 208
         )
     }
 

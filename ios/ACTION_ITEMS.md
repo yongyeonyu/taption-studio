@@ -17,7 +17,7 @@
 - project: `ios/taption.xcodeproj`
 - scheme: `Taption`
 - bundle id: `com.taption.app`
-- current version: `00.00.06 (14)`
+- current version: `00.00.06 (15)`
 - first public release scope: `iPad landscape only`
 - next device roadmap: `iPad portrait` -> `iPhone support`
 
@@ -37,9 +37,9 @@
     2. 현재 long-file seam 정리를 계속 진행
     3. release closeout 직전 final code review를 다시 확인
   - owner focus:
-    - `Taption/UI/Editor/ContentViewModel.swift`
-    - `Taption/UI/Editor/VideoTimelinePanels.swift`
-    - `Taption/UI/Editor/EditorCanvasView.swift`
+    - `Taption/UI/Release/ContentViewModel.swift`
+    - `Taption/UI/Release/VideoTimelinePanels.swift`
+    - `Taption/UI/Release/EditorCanvasView.swift`
     - `docs/HANDOFF.md`
 
 - `VAD waveform speech-region highlight`를 first release 범위로 완성
@@ -48,16 +48,19 @@
     - desktop benchmark와 현재 `Docs/VAD_WAVEFORM_RELEASE_BRIEF.md`를 source of truth로 유지한다.
   - 현재 상태:
     - speech-region extractor, async loader, cache, in-flight dedupe, overlay wiring까지 구현돼 있다.
-    - focused simulator proof는 다시 통과했고, release 전에 필요한 것은 `완료 증거 정리`, `weak evidence 보강`, `license/runtime risk 재확인`이다.
+    - `detectorSamples` 전체 PCM 누적은 제거됐고, energy refinement는 frame amplitude summary 기반으로 줄였다.
+    - synthetic acceptance는 `flat tone does not flood full lane`, `noisy bed keeps short speech burst bounded`까지 잠겼다.
+    - real fixture acceptance는 `repo no-audio fixture returns empty`, `local bench clip does not flood whole lane`까지 잠겼다.
+    - cancel / reload stale-cache 쪽은 `stale request result ignored`, `settings-change latest-only deferred start` 회귀 테스트로 proof를 추가했다.
   - 남은 일:
-    1. first-release acceptance 기준 재확인
-    2. long video / stale cache / cancel-reload risk 점검
-    3. focused proof를 release-closeout evidence에 묶기
+    1. current focused proof를 release-closeout evidence에 묶기
+    2. 실제 noisy fixture가 더 필요하면 acceptance clip만 추가
+    3. license/runtime note를 release closeout wording으로 압축
   - owner focus:
-    - `Taption/Core/Media/AudioSpeechRegionExtractor.swift`
-    - `Taption/Core/Media/WaveformSpeechRegionAsyncLoader.swift`
-    - `Taption/UI/Editor/ContentViewModel.swift`
-    - `Taption/UI/Editor/VideoTimelinePanels.swift`
+    - `Taption/Core/Release/Media/AudioSpeechRegionExtractor.swift`
+    - `Taption/Core/Release/Media/WaveformSpeechRegionAsyncLoader.swift`
+    - `Taption/UI/Release/ContentViewModel.swift`
+    - `Taption/UI/Release/VideoTimelinePanels.swift`
     - `Docs/VAD_WAVEFORM_RELEASE_BRIEF.md`
     - `Docs/VAD_LICENSE_REVIEW.md`
 
@@ -73,11 +76,11 @@
     2. Help / App Store / popup wording 충돌 재점검
     3. `Settings > Internal` 기준과 release surface 기준을 다시 대조
   - owner focus:
-    - `Taption/Core/Monetization/*`
-    - `Taption/UI/Editor/ContentViewModel.swift`
-    - `Taption/UI/Editor/EditorCanvasView.swift`
-    - `Taption/Core/Help/HelpContent.swift`
-    - `Taption/Core/AppStore/AppStoreProductPageCopy.swift`
+    - `Taption/Core/Common/Monetization/*`
+    - `Taption/UI/Release/ContentViewModel.swift`
+    - `Taption/UI/Release/EditorCanvasView.swift`
+    - `Taption/Core/Common/Help/HelpContent.swift`
+    - `Taption/Core/Common/AppStore/AppStoreProductPageCopy.swift`
 
 - `release monetization proof`를 현재 release gate로 유지
   - 목적:
@@ -91,16 +94,16 @@
     2. free banner / paid hidden-banner physical evidence 정리
     3. no-fill / review-pending / code-path 문제를 최종 분리
   - owner focus:
-    - `Taption/Core/Monetization/*`
-    - `Taption/UI/Editor/AdMobHomeBannerView.swift`
-    - `Taption/UI/Editor/ContentViewModel.swift`
+    - `Taption/Core/Common/Monetization/*`
+    - `Taption/UI/Release/AdMobHomeBannerView.swift`
+    - `Taption/UI/Release/ContentViewModel.swift`
     - `Reports/ReleaseGates/premium_cross_device_purchase_restore_2026-06-02.md`
 
 - `release closeout` 준비
   - 목적:
     - 첫 공개 릴리즈에 필요한 focused evidence, version truth, iPad-only truth, commit/push 상태를 묶는다.
   - 현재 상태:
-    - 앱은 `00.00.06 (14)`까지 올라와 있다.
+    - 앱은 `00.00.06 (15)`까지 올라와 있다.
     - `iPad landscape only` truth는 코드/문서에 반영돼 있다.
     - 남은 closeout risk는 `실기기 monetization evidence`와 `final handoff truth sync`다.
   - 남은 일:
@@ -108,7 +111,7 @@
     2. release notes / TestFlight / App Store metadata current truth 점검
     3. final code review 반영 후 release commit/push closeout
   - owner focus:
-    - `Taption/Core/AppVersion.swift`
+    - `Taption/Core/Common/AppVersion.swift`
     - `ios/taption.xcodeproj/project.pbxproj`
     - `Taption/Info.plist`
     - `Docs/TESTFLIGHT_SETUP.md`
@@ -125,8 +128,8 @@
     2. wide move 없이 owner boundary와 proof order만 보존
   - owner focus:
     - `Taption/Core/Export/*`
-    - `Taption/UI/Editor/SharedEditorViews.swift`
-    - `Taption/UI/Editor/ContentViewModel.swift`
+    - `Taption/UI/Common/SharedEditorViews.swift`
+    - `Taption/UI/Release/ContentViewModel.swift`
 
 ### P2. Post-Release Next Roadmap
 
@@ -141,8 +144,8 @@
     4. 비디오 수출(Export) 화면에 소음 제거 토글 옵션 UI 추가 및 연동
   - owner focus:
     - `Taption/Core/Audio/*`
-    - `Taption/UI/Editor/SubtitleStylePanelView.swift`
-    - `Taption/UI/Editor/ContentViewModel.swift`
+    - `Taption/UI/Release/SubtitleStylePanelView.swift`
+    - `Taption/UI/Release/ContentViewModel.swift`
 
 - `shared portrait strategy`를 다음 배치의 최우선 후속으로 유지
   - roadmap priority:
@@ -157,15 +160,15 @@
     3. iPad portrait first assembly
     4. iPhone portrait reuse
   - owner focus:
-    - `Taption/UX/Editor/EditorWidgetLayout.swift`
-    - `Taption/UI/Editor/EditorCanvasView.swift`
-    - `Taption/UI/Editor/TimelineViewportCanvas.swift`
-    - `Taption/UI/Editor/VideoTimelinePanels.swift`
+    - `Taption/UX/Common/EditorWidgetLayout.swift`
+    - `Taption/UI/Release/EditorCanvasView.swift`
+    - `Taption/UI/Release/TimelineViewportCanvas.swift`
+    - `Taption/UI/Release/VideoTimelinePanels.swift`
     - `Taption/ContentView.swift`
-    - `Taption/UI/Editor/SharedEditorViews.swift`
-    - `Taption/UI/Editor/Pad/PadBottomMenuBarView.swift`
-    - `Taption/UI/Editor/Phone/PhoneBottomMenuBarView.swift`
-    - `Taption/Core/Utilities/TaptionOrientationPolicy.swift`
+    - `Taption/UI/Common/SharedEditorViews.swift`
+    - `Taption/UI/Release/Pad/PadBottomMenuBarView.swift`
+    - `Taption/UI/Release/Phone/PhoneBottomMenuBarView.swift`
+    - `Taption/Core/Common/Utilities/TaptionOrientationPolicy.swift`
 
 ## 우선순위 기준
 

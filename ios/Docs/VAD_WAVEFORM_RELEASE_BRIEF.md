@@ -13,16 +13,16 @@
     - `Taption/Core/Speech/ThirdParty/libfvad/`
 - 현재 waveform path는 별도다.
   - peak extraction:
-    - `Taption/Core/Media/AudioWaveformExtractor.swift`
+    - `Taption/Core/Release/Media/AudioWaveformExtractor.swift`
   - async loading / memoization:
-    - `Taption/Core/Media/WaveformAsyncLoader.swift`
+    - `Taption/Core/Release/Media/WaveformAsyncLoader.swift`
   - low-resolution cache and speech-aware column support:
-    - `Taption/Core/Media/WaveformLowResolutionCache.swift`
+    - `Taption/Core/Release/Media/WaveformLowResolutionCache.swift`
   - timeline rendering surface:
-    - `Taption/UI/Editor/VideoTimelinePanels.swift`
-    - `Taption/UI/Editor/TimelineViewportCanvas.swift`
+    - `Taption/UI/Release/VideoTimelinePanels.swift`
+    - `Taption/UI/Release/TimelineViewportCanvas.swift`
   - editor state owner:
-    - `Taption/UI/Editor/ContentViewModel.swift`
+    - `Taption/UI/Release/ContentViewModel.swift`
 
 ## Desktop Benchmark
 - desktop repo:
@@ -178,6 +178,9 @@
   - `WaveformSpeechRegionAsyncLoaderTests`
   - `WaveformLowResolutionCacheTests`
   - generic iOS build
+  - synthetic acceptance guards for `flat tone does not flood full lane` and `noisy bed keeps short speech burst bounded`
+  - real fixture acceptance guards for repo `no_audio_fallback_8s.mp4` and local bench clip non-flood
+  - `ContentViewModel` stale-request guards for `stale request result ignored` and `settings-change latest-only deferred start`
 - still intentionally deferred:
   - editor toggle surface
   - any visual-language change beyond the already agreed desktop-style overlay direction

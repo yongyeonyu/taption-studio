@@ -1,0 +1,634 @@
+import SwiftUI
+import QuartzCore
+import UIKit
+
+struct SubtitleEditorPanelView: View {
+    let subtitles: [SubtitleSegment]
+    let activeSubtitleID: UUID?
+    let selectedSubtitleID: UUID?
+    let navigationFocusFrame: Int?
+    let overlappingSubtitleIDs: Set<UUID>
+    let unsavedSubtitleChanges: SubtitleUnsavedChangeSet
+    let subtitleStyleSettings: SubtitleStyleSettings
+    let isPremiumActive: Bool
+    let showsSpeakerIcon: Bool
+    let onSelectSubtitle: (UUID) -> Void
+    let onAssignNextSpeaker: (UUID, Int?, Int?) -> Void
+    let onEditText: (UUID, String) -> Void
+    let onEditTiming: (UUID, String, String) -> Void
+    let onRequestTimeTagEdit: (SubtitleSegment) -> Void
+    let onAddRow: () -> Void
+    let onDeleteRow: (UUID) -> Void
+    let onDeleteSilenceSegment: (SubtitleSegment) -> Void
+    let onSplitSilenceSegment: (SubtitleSegment) -> Void
+    let onAddSubtitleFromSilenceSegment: (SubtitleSegment) -> Void
+    let focusedSubtitleEditorID: UUID?
+    let allowsActiveAutoScroll: Bool
+    let scrollFollowSource: SubtitleEditorScrollFollowSource
+    let keyboardNavigationController: EditorTextInputNavigationController
+    let editorLayoutForScrollbarResize: EditorPadLandscapeLayout?
+    let onEditorLayoutResizePreferenceChanged: (EditorWidgetLayoutPreference) -> Void
+    let onBeginTextEditing: (UUID) -> Void
+    let onTextFocusChanged: (UUID, Bool) -> Void
+    @State private var scrollOffsetY: CGFloat = 0
+    @State private var scrollViewportHeight: CGFloat = 0
+    @State private var scrollPosition = ScrollPosition(idType: UUID.self)
+    @State private var scrollDriver = SubtitleEditorScrollDriver()
+    @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
+
+    var body: some View {
+        BorderPanel(title: AppUIStrings.subtitleEditorPanelTitle, showsTitle: false, drawsBorder: false) {
+            VStack(spacing: 0) {
+                Group {
+                    if subtitles.isEmpty {
+                        Text(AppUIStrings.emptySubtitlesMessage)
+                            .font(.system(size: 18, weight: .medium))
+                            .foregroundStyle(editorInterfaceSettings.palette.secondaryText)
+                            .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    } else {
+                        VStack(spacing: 0) {
+                            ScrollViewReader { proxy in
+                                GeometryReader { geometry in
+                                    ZStack(alignment: .trailing) {
+                                        ScrollView(.vertical, showsIndicators: false) {
+                                            GeometryReader { offsetProxy in
+                                                Color.clear.preference(
+                                                    key: SubtitleEditorScrollOffsetPreferenceKey.self,
+                                                    value: offsetProxy.frame(
+                                                        in: .named(SubtitleEditorScrollCoordinateSpace.name)
+                                                    ).minY
+                                                )
+                                            }
+                                            .frame(height: 0)
+
+                                            LazyVStack(alignment: .leading, spacing: 0) {
+                                                ForEach(subtitles) { segment in
+                                                    let isActive = segment.id == activeSubtitleID || segment.id == selectedSubtitleID
+                                                    let isSelected = segment.id == selectedSubtitleID
+                                                    let isOverlapping = overlappingSubtitleIDs.contains(segment.id)
+                                                    SubtitleEditorRowView(
+                                                        segment: segment,
+                                                        isActive: isActive,
+                                                        isSelected: isSelected,
+                                                        isTimingOverlapping: isOverlapping,
+                                                        hasUnsavedTimingChange: unsavedSubtitleChanges.hasTimingHighlight(for: segment.id),
+                                                        hasUnsavedTextChange: unsavedSubtitleChanges.hasTextChange(for: segment.id),
+                                                        subtitleStyleSettings: subtitleStyleSettings,
+                                                        isPremiumActive: isPremiumActive,
+                                                        showsSpeakerIcon: showsSpeakerIcon,
+                                                        onSelectRow: onSelectSubtitle,
+                                                        onAssignNextSpeaker: onAssignNextSpeaker,
+                                                        onEditText: onEditText,
+                                                        onEditTiming: onEditTiming,
+                                                        onRequestTimeTagEdit: onRequestTimeTagEdit,
+                                                        onDeleteRow: onDeleteRow,
+                                                        onDeleteSilenceSegment: onDeleteSilenceSegment,
+                                                        onSplitSilenceSegment: onSplitSilenceSegment,
+                                                        onAddSubtitleFromSilenceSegment: onAddSubtitleFromSilenceSegment,
+                                                        forceTextFocus: segment.id == focusedSubtitleEditorID,
+                                                        keyboardNavigationController: keyboardNavigationController,
+                                                        onBeginTextEditing: onBeginTextEditing,
+                                                        onTextFocusChanged: onTextFocusChanged
+                                                    )
+                                                    .id(segment.id)
+                                                }
+                                            }
+                                        }
+                                        .padding(.trailing, SubtitleEditorPanelLayoutMetrics.scrollbarClearanceFromRows)
+                                        .scrollTargetLayout()
+                                        .accessibilityIdentifier("list.subtitle_segments")
+                                        .coordinateSpace(name: SubtitleEditorScrollCoordinateSpace.name)
+                                        .scrollIndicators(.hidden)
+                                        .scrollPosition($scrollPosition)
+                                        .background(
+                                            SubtitleEditorScrollViewResolver(
+                                                scrollDriver: scrollDriver,
+                                                onScrollOffsetChanged: { offsetY in
+                                                    let resolvedOffsetY = max(0, offsetY)
+                                                    guard abs(scrollOffsetY - resolvedOffsetY) > 0.5 else {
+                                                        return
+                                                    }
+                                                    scrollOffsetY = resolvedOffsetY
+                                                }
+                                            )
+                                        )
+                                        .onPreferenceChange(SubtitleEditorScrollOffsetPreferenceKey.self) { value in
+                                            let resolvedOffsetY = max(0, -value)
+                                            guard abs(scrollOffsetY - resolvedOffsetY) > 0.5 else {
+                                                return
+                                            }
+                                            scrollOffsetY = resolvedOffsetY
+                                        }
+                                        .onAppear {
+                                            scrollViewportHeight = geometry.size.height
+                                            scrollToSelectionOrActive(animated: false)
+                                        }
+                                        .onChange(of: geometry.size.height) { _, height in
+                                            scrollViewportHeight = height
+                                        }
+                                        .onChange(of: selectedSubtitleID) { _, newValue in
+                                            guard let newValue else { return }
+                                            scrollTo(
+                                                id: newValue,
+                                                animated: SubtitleEditorScrollFollowPolicy.shouldAnimateSelectionFollow(
+                                                    source: scrollFollowSource
+                                                )
+                                            )
+                                        }
+                                        .onChange(of: navigationFocusFrame) { _, _ in
+                                            guard SubtitleEditorScrollFollowPolicy.shouldFollowNavigationFrame(
+                                                selectedSubtitleID: selectedSubtitleID,
+                                                activeSubtitleID: activeSubtitleID,
+                                                isManualScrollActive: scrollDriver.isManualScrollActive,
+                                                source: scrollFollowSource
+                                            ) else {
+                                                return
+                                            }
+                                            scrollToSelectionOrActive(animated: false)
+                                        }
+                                        .onChange(of: activeSubtitleID) { previousValue, newValue in
+                                            guard selectedSubtitleID == nil else {
+                                                return
+                                            }
+                                            guard !scrollDriver.isManualScrollActive else {
+                                                return
+                                            }
+                                            guard SubtitleListAutoHighlight.shouldAutoScroll(
+                                                previousActiveID: previousValue,
+                                                nextActiveID: newValue,
+                                                allowsFollow: allowsActiveAutoScroll
+                                            ), let newValue else {
+                                                return
+                                            }
+                                            scrollTo(id: newValue, animated: true)
+                                        }
+                                        .onChange(of: allowsActiveAutoScroll) { _, allowsFollow in
+                                            guard selectedSubtitleID == nil else {
+                                                return
+                                            }
+                                            guard !scrollDriver.isManualScrollActive else {
+                                                return
+                                            }
+                                            guard SubtitleListAutoHighlight.shouldAutoScroll(
+                                                previousActiveID: nil,
+                                                nextActiveID: activeSubtitleID,
+                                                allowsFollow: allowsFollow
+                                            ), let activeSubtitleID else {
+                                                return
+                                            }
+                                            scrollTo(id: activeSubtitleID, animated: true)
+                                        }
+                                        .onChange(of: subtitles.map(\.id)) { _, _ in
+                                            guard !scrollDriver.isManualScrollActive else {
+                                                return
+                                            }
+                                            scrollToSelectionOrActive(animated: false)
+                                        }
+
+                                        SubtitleEditorScrollbarView(
+                                            contentHeight: SubtitleEditorPanelLayoutMetrics.contentHeight(
+                                                for: subtitles,
+                                                settings: editorInterfaceSettings
+                                            ),
+                                            viewportHeight: geometry.size.height,
+                                            contentOffsetY: scrollOffsetY,
+                                            scrollDriver: scrollDriver,
+                                            onScrollRequest: { targetOffsetY in
+                                                scrollToContentOffset(targetOffsetY, proxy: proxy)
+                                            }
+                                        )
+                                        .frame(
+                                            width: SubtitleEditorPanelLayoutMetrics.scrollbarHitWidth,
+                                            height: geometry.size.height
+                                        )
+                                        .padding(.trailing, SubtitleEditorPanelLayoutMetrics.scrollbarTrailingInset)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("panel.subtitle_editor")
+    }
+
+    private func scrollToSelectionOrActive(animated: Bool) {
+        guard let targetID = selectedSubtitleID ?? activeSubtitleID else {
+            return
+        }
+        scrollTo(id: targetID, animated: animated)
+    }
+
+    private func scrollTo(id: UUID, animated: Bool) {
+        if animated {
+            withAnimation(.easeOut(duration: 0.14)) {
+                scrollPosition = ScrollPosition(id: id, anchor: .center)
+            }
+        } else {
+            var transaction = Transaction()
+            transaction.animation = nil
+            withTransaction(transaction) {
+                scrollPosition = ScrollPosition(id: id, anchor: .center)
+            }
+        }
+    }
+
+    private func scrollToContentOffset(_ targetOffsetY: CGFloat, proxy: ScrollViewProxy) {
+        let scaledMaximumOffsetY = max(
+            0,
+            SubtitleEditorPanelLayoutMetrics.contentHeight(
+                for: subtitles,
+                settings: editorInterfaceSettings
+            ) - scrollViewportHeight
+        )
+        let clampedTarget = min(max(0, targetOffsetY), scaledMaximumOffsetY)
+        scrollOffsetY = clampedTarget
+        if let rowID = scrollTargetRowID(for: clampedTarget) {
+            var rowTransaction = Transaction()
+            rowTransaction.animation = nil
+            withTransaction(rowTransaction) {
+                proxy.scrollTo(rowID, anchor: .top)
+            }
+        }
+        var transaction = Transaction()
+        transaction.animation = nil
+        withTransaction(transaction) {
+            scrollPosition = ScrollPosition(idType: UUID.self, y: clampedTarget)
+        }
+        _ = scrollDriver.scrollTo(y: clampedTarget)
+    }
+
+    private func scrollTargetRowID(for targetOffsetY: CGFloat) -> UUID? {
+        guard !subtitles.isEmpty else {
+            return nil
+        }
+
+        var runningOffsetY: CGFloat = 0
+        for segment in subtitles {
+            let rowHeight = SubtitleEditorPanelLayoutMetrics.rowHeight(
+                for: segment,
+                settings: editorInterfaceSettings
+            )
+            if targetOffsetY <= runningOffsetY + rowHeight {
+                return segment.id
+            }
+            runningOffsetY += rowHeight
+        }
+
+        return subtitles.last?.id
+    }
+
+
+
+}
+
+private enum SubtitleEditorScrollCoordinateSpace {
+    static let name = "subtitle-editor-scroll"
+}
+
+private struct SubtitleEditorScrollOffsetPreferenceKey: PreferenceKey {
+    static let defaultValue: CGFloat = 0
+
+    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) {
+        value = nextValue()
+    }
+}
+
+private struct SubtitleEditorScrollbarView: UIViewRepresentable {
+    let contentHeight: CGFloat
+    let viewportHeight: CGFloat
+    let contentOffsetY: CGFloat
+    let scrollDriver: SubtitleEditorScrollDriver
+    let onScrollRequest: (CGFloat) -> Void
+
+    func makeUIView(context: Context) -> ScrollbarTouchView {
+        let view = ScrollbarTouchView()
+        view.onScrollRequest = onScrollRequest
+        view.scrollDriver = scrollDriver
+        return view
+    }
+
+    func updateUIView(_ uiView: ScrollbarTouchView, context: Context) {
+        uiView.contentHeight = contentHeight
+        uiView.viewportHeight = viewportHeight
+        uiView.contentOffsetY = contentOffsetY
+        uiView.onScrollRequest = onScrollRequest
+        uiView.scrollDriver = scrollDriver
+        uiView.updateScrollbarAppearance()
+    }
+
+    final class ScrollbarTouchView: UIView {
+        var contentHeight: CGFloat = 0
+        var viewportHeight: CGFloat = 0
+        var contentOffsetY: CGFloat = 0
+        var onScrollRequest: ((CGFloat) -> Void)?
+        var scrollDriver: SubtitleEditorScrollDriver? {
+            didSet {
+                scrollDriver?.onScrollOffsetChangedForScrollbar = { [weak self] offsetY in
+                    guard let self else { return }
+                    self.contentOffsetY = offsetY
+                    self.updateScrollbarAppearance()
+                }
+            }
+        }
+
+        private let trackView = UIView()
+        private let thumbView = UIView()
+        private var activeThumbGrabOffsetY: CGFloat?
+
+        override init(frame: CGRect) {
+            super.init(frame: frame)
+            isAccessibilityElement = true
+            accessibilityIdentifier = "scrollbar.subtitle_editor"
+            accessibilityLabel = "Subtitle editor scrollbar"
+            accessibilityTraits = .adjustable
+            backgroundColor = .clear
+            clipsToBounds = false
+            isMultipleTouchEnabled = false
+
+            trackView.isUserInteractionEnabled = false
+            trackView.backgroundColor = UIColor(
+                red: 17 / 255,
+                green: 24 / 255,
+                blue: 28 / 255,
+                alpha: SubtitleEditorPanelLayoutMetrics.scrollbarTrackOpacity
+            )
+            trackView.layer.cornerRadius = SubtitleEditorPanelLayoutMetrics.alwaysVisibleScrollbarWidth / 2
+            trackView.layer.cornerCurve = .continuous
+            addSubview(trackView)
+
+            thumbView.isUserInteractionEnabled = false
+            thumbView.backgroundColor = UIColor(
+                red: 0 / 255,
+                green: 200 / 255,
+                blue: 255 / 255,
+                alpha: 0.98
+            )
+            thumbView.layer.cornerRadius = SubtitleEditorPanelLayoutMetrics.alwaysVisibleScrollbarWidth / 2
+            thumbView.layer.cornerCurve = .continuous
+            addSubview(thumbView)
+        }
+
+        required init?(coder: NSCoder) {
+            fatalError("init(coder:) has not been implemented")
+        }
+
+        override func point(inside point: CGPoint, with event: UIEvent?) -> Bool {
+            let touchCaptureWidth: CGFloat = 16
+            return point.x >= bounds.width - touchCaptureWidth && point.y >= 0 && point.y <= bounds.height
+        }
+
+        override func layoutSubviews() {
+            super.layoutSubviews()
+            updateScrollbarAppearance()
+        }
+
+        override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {
+            scrollDriver?.isScrollbarDragging = true
+            beginTrackingTouches(touches)
+        }
+
+        override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent?) {
+            handleTouches(touches)
+        }
+
+        override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent?) {
+            handleTouches(touches)
+            activeThumbGrabOffsetY = nil
+            scrollDriver?.isScrollbarDragging = false
+        }
+
+        override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent?) {
+            activeThumbGrabOffsetY = nil
+            scrollDriver?.isScrollbarDragging = false
+        }
+
+        override func accessibilityIncrement() {
+            let step = max(1, effectiveMaximumContentOffset * 0.1)
+            onScrollRequest?(min(effectiveMaximumContentOffset, contentOffsetY + step))
+        }
+
+        override func accessibilityDecrement() {
+            let step = max(1, effectiveMaximumContentOffset * 0.1)
+            onScrollRequest?(max(0, contentOffsetY - step))
+        }
+
+        func updateScrollbarAppearance() {
+            let height = effectiveViewportHeight
+            let metrics = SubtitleEditorScrollbarMetrics.resolve(
+                contentHeight: contentHeight,
+                viewportHeight: height,
+                contentOffsetY: contentOffsetY
+            )
+            let trackWidth = SubtitleEditorPanelLayoutMetrics.alwaysVisibleScrollbarWidth
+            let trackX = max(0, bounds.width - trackWidth)
+            trackView.frame = CGRect(x: trackX, y: 0, width: trackWidth, height: bounds.height)
+            thumbView.frame = CGRect(
+                x: trackX,
+                y: metrics.thumbOffsetY,
+                width: trackWidth,
+                height: metrics.thumbHeight
+            )
+
+            let progress = effectiveMaximumContentOffset > 0
+                ? min(max(0, contentOffsetY / effectiveMaximumContentOffset), 1)
+                : 0
+            accessibilityValue = "\(Int(progress * 100)) percent"
+        }
+
+        private var effectiveViewportHeight: CGFloat {
+            max(1, max(viewportHeight, bounds.height))
+        }
+
+        private var effectiveMaximumContentOffset: CGFloat {
+            max(0, contentHeight - effectiveViewportHeight)
+        }
+
+        private func handleTouches(_ touches: Set<UITouch>) {
+            guard let touch = touches.first else {
+                return
+            }
+            let location = touch.location(in: self)
+            let metrics = SubtitleEditorScrollbarMetrics.resolve(
+                contentHeight: contentHeight,
+                viewportHeight: effectiveViewportHeight,
+                contentOffsetY: contentOffsetY
+            )
+            let locationY = location.y
+            let thumbGrabOffsetY = activeThumbGrabOffsetY ?? (metrics.thumbHeight / 2)
+            let targetOffsetY = SubtitleEditorScrollbarMetrics.contentOffset(
+                forThumbOffsetY: locationY - thumbGrabOffsetY,
+                contentHeight: contentHeight,
+                viewportHeight: effectiveViewportHeight
+            )
+            onScrollRequest?(targetOffsetY)
+        }
+
+        private func beginTrackingTouches(_ touches: Set<UITouch>) {
+            guard let touch = touches.first else {
+                return
+            }
+            let location = touch.location(in: self)
+            if thumbView.frame.contains(location) {
+                activeThumbGrabOffsetY = location.y - thumbView.frame.minY
+            } else {
+                activeThumbGrabOffsetY = nil
+            }
+            handleTouches(touches)
+        }
+    }
+}
+
+private final class SubtitleEditorScrollDriver {
+    weak var scrollView: UIScrollView?
+    private var contentOffsetObservation: NSKeyValueObservation?
+    private var onScrollOffsetChanged: ((CGFloat) -> Void)?
+    var onScrollOffsetChangedForScrollbar: ((CGFloat) -> Void)?
+    var isScrollbarDragging: Bool = false
+
+    var isManualScrollActive: Bool {
+        if isScrollbarDragging { return true }
+        guard let scrollView else { return false }
+        return scrollView.isDragging || scrollView.isTracking || scrollView.isDecelerating
+    }
+
+    deinit {
+        contentOffsetObservation?.invalidate()
+    }
+
+    func attach(scrollView: UIScrollView) {
+        guard self.scrollView !== scrollView else {
+            notifyCurrentContentOffset()
+            return
+        }
+        contentOffsetObservation?.invalidate()
+        self.scrollView = scrollView
+        contentOffsetObservation = scrollView.observe(\.contentOffset, options: [.initial, .new]) { [weak self] scrollView, _ in
+            self?.notifyScrollOffset(max(0, scrollView.contentOffset.y))
+        }
+    }
+
+    @discardableResult
+    func scrollTo(y: CGFloat) -> Bool {
+        guard let scrollView else {
+            return false
+        }
+        let maximumOffsetY = max(0, scrollView.contentSize.height - scrollView.bounds.height)
+        let clampedTargetY = min(max(0, y), maximumOffsetY)
+        scrollView.setContentOffset(CGPoint(x: 0, y: clampedTargetY), animated: false)
+        return true
+    }
+
+    func setOnScrollOffsetChanged(_ handler: @escaping (CGFloat) -> Void) {
+        onScrollOffsetChanged = handler
+        notifyCurrentContentOffset()
+    }
+
+    private func notifyCurrentContentOffset() {
+        guard let scrollView else {
+            return
+        }
+        notifyScrollOffset(max(0, scrollView.contentOffset.y))
+    }
+
+    private func notifyScrollOffset(_ offsetY: CGFloat) {
+        let notify: () -> Void = { [weak self] in
+            self?.onScrollOffsetChanged?(offsetY)
+            self?.onScrollOffsetChangedForScrollbar?(offsetY)
+        }
+        if Thread.isMainThread {
+            notify()
+        } else {
+            DispatchQueue.main.async(execute: notify)
+        }
+    }
+}
+
+private struct SubtitleEditorScrollViewResolver: UIViewRepresentable {
+    let scrollDriver: SubtitleEditorScrollDriver
+    let onScrollOffsetChanged: (CGFloat) -> Void
+
+    func makeUIView(context: Context) -> UIView {
+        let view = ResolverView(frame: .zero)
+        scrollDriver.setOnScrollOffsetChanged(onScrollOffsetChanged)
+        view.isUserInteractionEnabled = false
+        view.onResolveScrollView = { scrollView in
+            scrollDriver.attach(scrollView: scrollView)
+        }
+        return view
+    }
+
+    func updateUIView(_ uiView: UIView, context: Context) {
+        guard let resolverView = uiView as? ResolverView else {
+            return
+        }
+        scrollDriver.setOnScrollOffsetChanged(onScrollOffsetChanged)
+        resolverView.onResolveScrollView = { scrollView in
+            scrollDriver.attach(scrollView: scrollView)
+        }
+        resolverView.resolveIfNeeded()
+    }
+
+    private final class ResolverView: UIView {
+        var onResolveScrollView: ((UIScrollView) -> Void)?
+
+        override func didMoveToSuperview() {
+            super.didMoveToSuperview()
+            resolveIfNeeded()
+        }
+
+        override func didMoveToWindow() {
+            super.didMoveToWindow()
+            resolveIfNeeded()
+        }
+
+        override func layoutSubviews() {
+            super.layoutSubviews()
+            resolveIfNeeded()
+        }
+
+        func resolveIfNeeded() {
+            var currentView: UIView? = self
+            while let candidate = currentView {
+                if let scrollView = candidate as? UIScrollView,
+                   isUsableSubtitleListScrollView(scrollView) {
+                    onResolveScrollView?(scrollView)
+                    return
+                }
+                if let scrollView = nearestUsableScrollView(in: candidate) {
+                    onResolveScrollView?(scrollView)
+                    return
+                }
+                currentView = candidate.superview
+            }
+        }
+
+        private func nearestUsableScrollView(in root: UIView) -> UIScrollView? {
+            var best: (scrollView: UIScrollView, score: CGFloat)?
+
+            func visit(_ view: UIView, depth: Int) {
+                if let scrollView = view as? UIScrollView,
+                   isUsableSubtitleListScrollView(scrollView) {
+                    let area = max(0, scrollView.bounds.width) * max(0, scrollView.bounds.height)
+                    let score = area - CGFloat(depth) * 1_000
+                    if best == nil || score > best!.score {
+                        best = (scrollView, score)
+                    }
+                }
+                for subview in view.subviews {
+                    visit(subview, depth: depth + 1)
+                }
+            }
+
+            visit(root, depth: 0)
+            return best?.scrollView
+        }
+
+        private func isUsableSubtitleListScrollView(_ scrollView: UIScrollView) -> Bool {
+            guard !(scrollView is UITextView) else { return false }
+            return scrollView.bounds.height >= 20
+        }
+    }
+}

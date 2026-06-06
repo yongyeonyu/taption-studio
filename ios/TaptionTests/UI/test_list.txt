@@ -1,0 +1,196 @@
+394:    @Test func previewModeUsesPreviewDefaults() {
+405:    @Test func emptyLaunchStateDoesNotSynthesizeInitialGapRow() {
+413:    @Test func defaultModeStartsEmpty() {
+428:    @Test func loadingPhotoLibraryVideoUsesDirectPhotoSourceWithoutSelectedFileURL() {
+456:    @Test func missingPhotoLibraryIdentifierReportsOpenFailureWithoutImportingFile() async {
+475:    @Test func openingHelpLogsHelpScreenEvent() {
+493:    @Test func applyingSubtitleStyleUpdatesPreviewStateAndLogs() {
+539:    @Test func subtitleStyleUserSettingsStoreLoadsBeforeInitialStyleStateAndCanSaveCurrentDraft() throws {
+570:    @Test func editorInterfaceUserSettingsStoreLoadsBeforeInitialSettingsAndCanSaveCurrentDraft() throws {
+611:    @Test func openFileTypesIncludeMovieSrtTextAndAISSProject() {
+624:    @Test func importingPlainTextBuildsTwoSecondSubtitleSeedsAndSkipsBlankLines() throws {
+642:    @Test func importingSingleSRTLoadsSameNamedVideoCompanion() throws {
+655:    @Test func importingSingleVideoLoadsSameNamedSRTCompanion() throws {
+668:    @Test func importingSingleVideoWithoutSubtitlePermissionOpensCompanionFolderAccess() async throws {
+696:    @Test func generalFilePickerClearsPendingCompanionPrompt() async throws {
+722:    @Test func companionFolderImportCompletesPendingVideoPairLoad() async throws {
+749:    @Test func companionSubtitleImportCompletesPendingVideoPairLoad() async throws {
+776:    @Test func exitEditorSessionClearsPendingCompanionPromptState() async throws {
+808:    @Test func importingPairedVideoAndSrtTogetherLoadsBoth() throws {
+821:    @Test func importingPairedVideoAndUnreadableSrtDoesNotReportPairedSuccess() throws {
+842:    @Test func importingSingleSRTLoadsSameNamedUppercaseVideoCompanion() throws {
+853:    @Test func importingDecoratedSRTLoadsCanonicalVideoCompanion() throws {
+875:    @Test func importingCanonicalVideoAndDecoratedSRTTogetherLoadsAsPair() throws {
+897:    @Test func launchReacquiresStoredCompanionFolderAccessSilently() async throws {
+919:    @Test func importingSelectedFileRecordsParentFolderForCompanionReuse() throws {
+936:    @Test func importingAISSProjectLoadsEditableFinalSRTTrack() throws {
+956:    @Test func importingAISSProjectAppliesFinalTrackSpeakerMetadataSidecar() throws {
+984:    @Test func importingAISSProjectRecordsRecentProjectAndReopensFromHome() throws {
+1016:    @Test func missingRecentProjectIsRemovedAndReportsEnglishStatus() throws {
+1043:    @Test func openRecentProjectUsesBookmarkResolvedURLWhenStoredPathIsOutdated() throws {
+1071:    @Test func openingSRTAfterAISSProjectClearsReferenceTracks() throws {
+1086:    @Test func savingImportedAISSProjectAfterAdGateUpdatesOnlyFinalTrack() async throws {
+1123:    @Test func updateSubtitleTextReplacesMatchingSegment() {
+1138:    @Test func successfulSRTExportClearsUnsavedSubtitleMarkers() {
+1150:    @Test func selectingSubtitleOverridesActiveSubtitleWhilePaused() {
+1161:    @Test func selectingSubtitleWithPlayheadSyncMovesToSegmentStartAndKeepsSelection() {
+1185:    @Test func selectingSubtitleWithPreferredFrameUsesTappedTimelineFrame() {
+1207:    @Test func assignNextSpeakerCyclesSpeakerAndRegistersUndo() {
+1223:    @Test func assignNextSpeakerCyclesSpecificLineAndAllowsNone() {
+1244:    @Test func seekingClearsManualSubtitleSelection() {
+1254:    @Test func videoFrameJumpSeeksToClampedFrameAndUpdatesStatus() {
+1278:    @Test func videoFrameJumpPreviewSeeksLiveAndCancelRestoresOriginalFrame() {
+1308:    @Test func openingVideoInfoLogsCurrentMetadata() {
+1362:    @Test func playbackFrameDrivesActiveSubtitleAndSkipsSilenceGaps() {
+1390:    @Test func globalCanvasTimelineNavigationKeepsSubtitleEditorFocusSynced() {
+1417:    @Test func trackpadViewportFocusMovesEditorSelectionAndSyncsPlayheadToSegmentStart() {
+1438:    @Test func trackpadViewportFocusOnlyUpdatesSelectionAndKeepsPlayhead() {
+1459:    @Test func trackpadViewportFocusDoesNotReseekWhenPlayheadAlreadyMatchesFocusedSegmentStart() {
+1481:    @Test func scrubTimelineNavigationCanSkipSubtitleSelectionAtFileEdges() {
+1509:    @Test func playbackActiveSubtitleWinsOverSelectedRowWhilePlaying() {
+1533:    @Test func keyboardFreeEditingLoopCoversTouchFirstActions() {
+1585:    @Test func updateSubtitleTimingReplacesMatchingSegmentAndClampsEnd() {
+1599:    @Test func updateSubtitleTimingRejectsInvalidInput() {
+1609:    @Test func addSubtitleRowAppendsNewEditableSegment() {
+1626:    @Test func deleteSubtitleRowRemovesMatchingSegmentAndRenumbersRemainingRows() {
+1640:    @Test func deleteSubtitleRowClearsSelectionWhenSelectedRowIsDeleted() {
+1650:    @Test func mergeSubtitleSegmentsCombinesTextTimingAndUndoState() {
+1669:    @Test func mergeSubtitleProposalKeepsDraggedCurrentWhileCombiningPreviousAndCurrentInTimelineOrder() {
+1719:    @Test func mergeSubtitleProposalKeepsDraggedCurrentWhileCombiningCurrentAndNextInTimelineOrder() {
+1756:    @Test func deleteCoveredSubtitleSegmentKeepsDraggedSegmentAndExpandsTiming() {
+1794:    @Test func deleteCoveredSubtitleSegmentLogsLongPressPresentation() {
+1830:    @Test func mergeSubtitleProposalUsesPreviewRowsForMultiCoveredGrowthAndKeepsOuterTrim() {
+1878:    @Test func mergeSubtitleProposalForBlankManualAddRowStillMergesButOverwriteDoesNothing() {
+1926:    @Test func overwriteSubtitleProposalUsesPreviewRowsForCoveredGrowth() {
+1968:    @Test func deleteSubtitleMergeProposalRemovesOnlyDeleteTargetSegment() {
+2004:    @Test func deleteSubtitleMergeProposalWithMultipleCoveredSegmentsDeletesOnlyPrimaryTarget() {
+2040:    @Test func mergeSubtitleSelectionCombinesSelectedRowsIntoAnchorSegment() {
+2083:    @Test func overwriteSubtitleSelectionKeepsAnchorTextAndDeletesTheRest() {
+2125:    @Test func deleteSubtitleSelectionRemovesSelectedRowsAndLogsDeletion() {
+2154:    @Test func deleteSubtitleSelectionAlsoRemovesAnchorOnlySelectionWithoutException() {
+2176:    @Test func undoSubtitleEditRestoresPreviousSubtitleState() {
+2191:    @Test func undoSubtitleEditPublishesFocusTargetForChangedSegment() {
+2205:    @Test func redoSubtitleEditRestoresUndoneSubtitleState() {
+2220:    @Test func redoSubtitleEditPublishesFocusTargetForChangedSegment() {
+2235:    @Test func undoSubtitleEditRestoresAddedAndDeletedRowsInOrder() {
+2252:    @Test func undoSubtitleEditReportsEmptyHistory() {
+2262:    @Test func redoSubtitleEditReportsEmptyHistory() {
+2272:    @Test func requestSRTExportShowsFreeAdGateBeforeExportSheet() {
+2302:    @Test func continuingSRTExportAdGateCompletesPlaceholderAndOpensExporter() async {
+2329:    @Test func unavailableSRTExportAdFallsBackToExporter() async {
+2353:    @Test func internalBuildUnavailableSRTExportAdRetriesWithSampleInterstitial() async {
+2388:    @Test func unavailableSubtitleVideoExportAdFallsBackToExportPicker() async {
+2418:    @Test func internalBuildUnavailableSubtitleVideoExportAdRetriesWithSampleRewardedAd() async {
+2460:    @Test func premiumSRTExportPromptsForSpeakerColorSaveWhenSpeakerAssignmentsExist() async {
+2484:    @Test func freeFCPXMLExportStopsAtPremiumRequirement() {
+2494:    @Test func premiumFCPXMLExportAutoSavesSRTSidecarBeforeProjectExport() throws {
+2532:    @Test func premiumFCPXMLIncludeVideoReportsInProgressStateBeforePickerPresentation() async throws {
+2575:    @Test func premiumFCPXMLExportExcludeVideoPreparesSubtitleOnlyProjectAutomatically() throws {
+2603:    @Test func freeSRTExportSkipsSpeakerColorSavePromptAndExportsPlainSRT() async {
+2618:    @Test func continuingSRTExportDirectlySavesLoadedSRTFile() async throws {
+2648:    @Test func directSaveWritesSubtitleMetadataSidecarAndReloadRestoresSpeakerAvatarState() async throws {
+2687:    @Test func premiumDirectSaveCanWriteSpeakerColorTaggedSRT() async throws {
+2713:    @Test func dirtySubtitleChangesWriteAutosaveBackupAfterDebounce() async throws {
+2743:    @Test func styleOnlyChangesWriteAutosaveBackupWithSubtitleMetadataSnapshot() async throws {
+2771:    @Test func backgroundFlushWritesAutosaveBackupBeforeDebounce() async throws {
+2800:    @Test func directSaveRemovesAutosaveBackupFiles() async throws {
+2826:    @Test func loadingReplacementSRTFlushesAutosaveBackupForPreviousSession() async throws {
+2857:    @Test func nextLaunchShowsAutosaveRecoveryPrompt() async throws {
+2893:    @Test func launchInterstitialFinishesBeforeAutosaveRecoveryPromptAppears() async throws {
+2940:    @Test func restoringAutosaveRecoveryLoadsBackupAndKeepsUnsavedState() async throws {
+2974:    @Test func restoringAutosaveRecoveryAlsoRestoresSpeakerAvatarMetadata() async throws {
+3016:    @Test func savingRestoredAutosaveRecoveryRemovesBackupFiles() async throws {
+3052:    @Test func continuingSRTExportDirectSaveAlsoExportsVoiceScriptRecordingsToSiblingFolder() async throws {
+3090:    @Test func saveAsUsesNextNumberedFilenameAndOpensExporter() async throws {
+3111:    @Test func cancellingSRTExportAdGateRestoresPreviousStatus() {
+3129:    @Test func removeAdsStateUpdatesPurchaseLabelAndKeepsSaveSummaryWithoutAds() {
+3155:    @Test func storeKitRemoveAdsResultUpdatesStateAndLogsAdSuppression() {
+3178:    @Test func removeAdsStateHidesTopBannerAndSkipsTopBannerAds() {
+3206:    @Test func storeKitPendingOrCancelledRemoveAdsDoesNotRemoveAds() {
+3223:    @Test func onAppearLoadsPremiumProductPresentationOnce() async {
+3254:    @Test func manualPremiumPurchaseUnlocksImmediatelyFromPopupPath() async {
+3273:    @Test func onAppearRestoresRemoveAdsEntitlementOnceAndSuppressesAds() async {
+3306:    @Test func launchEntitlementRestoreDoesNotReplaceDefaultStatusWhenNoPurchaseFound() async {
+3331:    @Test func transactionUpdateRefreshesRemoveAdsAfterLaunch() async {
+3358:    @Test func exitEditorSessionClearsLoadedWorkspaceState() {
+3397:    @Test func waveformLoadingStateCommitsAsyncCacheWithoutBlockingEditor() async {
+3428:    @Test func waveformSpeechRegionLoadingStateCommitsAsyncResultWithoutBlockingEditor() async {
+3485:    @Test func emptyWaveformResultEnablesFallbackTimelineAndKeepsScrubAvailable() async {
+3522:    @Test func loadedExitClosesSessionWithoutRequestingAppTermination() {
+3534:    @Test func homeExitRequestsAppTermination() {
+3544:    @Test func timelineInteractionPausesPlayback() {
+3553:    @Test func backgroundEnergySavingPausesPlaybackState() {
+3566:    @Test func selectedSubtitleLoopPlaybackTogglesFromTrackpadSpecialButton() {
+3592:    @Test func selectedSubtitleLoopPlaybackRequiresSelectedSubtitleSegment() {
+3612:    @Test func waveformScrubMovesPlayheadByFrameAndPausesPlayback() {
+3632:    @Test func editorSubtitlesShowSilenceRowsBetweenSubtitleRows() {
+3649:    @Test func editorSubtitlesAppendTrailingSilenceWhenVideoIsLongerThanLastSubtitle() {
+3674:    @Test func timelineDurationExtendsWhenSubtitleRunsLongerThanVideo() {
+3694:    @Test func subtitleBoundaryDragCanExtendPastVideoEndWhenSubtitleTailIsLonger() {
+3724:    @Test func previewFrameJumpPastVideoEndKeepsLastVideoFrameWhilePlayheadContinues() {
+3745:    @Test func overlappingSubtitleIDsExposeInvalidTimingRowsForEditorHighlight() {
+3755:    @Test func overlappingSubtitleIDsDoNotPaintRowsCoveredBySameStartLongError() {
+3766:    @Test func editorPanelSubtitlesKeepTemporalOrderEvenWhenRowsHaveErrors() {
+3781:    @Test func loadingSRTAutomaticallyCorrectsSubFrameQuantizationOverlaps() throws {
+3822:    @Test func loadingSRTWithLegacyEncodingStillLoads() throws {
+3843:    @Test func loadingSpeakerColoredSRTMapsSpeakerAssignmentsForPremium() throws {
+3864:    @Test func loadingSpeakerColoredSRTStripsTagsButKeepsNoAssignmentsForFree() throws {
+3884:    @Test func loadingSRTWithoutVideoDefersQuantizationCorrectionUntilTimelineFPSResolved() throws {
+3917:    @Test func loadingSRTAbsorbsImportedThreeFrameSilenceGapIntoPreviousSubtitle() throws {
+3960:    @Test func loadingSRTWithFrameAlignedOneFrameOverlapAutoFixesAndShowsInfoPrompt() throws {
+3995:    @Test func loadingSRTWithOverlapAutoFixesAndInfoPromptDismissesWithoutMutatingAgain() throws {
+4044:    @Test func loadingSRTWithSameStartErrorsBubblesLongSubtitleAfterShorterRows() throws {
+4082:    @Test func loadingSRTWithCoveredSameStartErrorsPlacesLongCarryoverAfterShortRows() throws {
+4120:    @Test func autoCaptionSegmentsReplaceFileBackedSubtitleStateButKeepCurrentVideo() throws {
+4163:    @Test func emptyAutoCaptionImportLeavesExistingSubtitlesUntouched() {
+4182:    @Test func splitSilenceSegmentPersistsTwoGapRows() {
+4201:    @Test func deleteSyntheticSilenceSegmentRippleClosesThatGap() {
+4222:    @Test func deletePersistedSplitSilenceSegmentRemovesOnlyThatSliceAndShiftsLaterRows() {
+4243:    @Test func addSubtitleFromSilenceSegmentConvertsGapToEditableSubtitle() {
+4259:    @Test func temporaryVoiceInputSegmentCreatesPlaceholderSubtitleAndLogs() throws {
+4295:    @Test func temporaryVoiceInputSegmentRejectsOverlapWithExistingSubtitle() {
+4325:    @Test func temporaryVoiceInputSegmentRejectsMinimumSpan() {
+4355:    @Test func startingVoiceScriptAuthoringWithoutSubtitleRowsReportsUnavailable() {
+4364:    @Test func voiceScriptRecordingKeepsSubtitleTimingFixedWhileSavingMeasuredDuration() async throws {
+4411:    @Test func voiceScriptNextAppliesReviewTranscriptAndKeepsSpeechInputOpen() {
+4437:    @Test func voiceScriptNextAppliesLiveTranscriptAndDetachesCurrentRecorder() {
+4463:    @Test func voiceScriptNavigationAutomaticallyStartsNewSpeechSession() async throws {
+4504:    @Test func voiceScriptRecordingLeavesFollowingSegmentsInPlace() async throws {
+4535:    @Test func voiceScriptRecordingUsesSelectedWAVFormatInArtifactMetadata() async throws {
+4563:    @Test func voiceScriptRecordingUsesSelectedHighQualityProfile() async throws {
+4586:    @Test func voiceInputSpeechSessionStartsWithConfiguredLocale() {
+4608:    @Test func liveVoiceVADSessionStartsWithConfiguredLocale() {
+4637:    @Test func applyingWaveformInterfaceSettingsPersistsThemAndLogsTheDisplayContract() throws {
+4677:    @Test func voiceScriptRestartArchivesPreviousRecordingArtifact() async throws {
+4700:    @Test func voiceScriptRecordingDoesNotAutoStopAfterTwoSecondsWithoutSpeech() async throws {
+4724:    @Test func requestSRTExportLogsVoiceScriptRecordingPlanWhenArtifactsExist() async throws {
+4754:    @Test func voiceInputSpeechSessionAppliesTranscriptToSelectedPlaceholderAndLogs() throws {
+4843:    @Test func voiceInputSpeechFailureKeepsPlaceholderAndLogs() {
+4888:    @Test func voiceInputSpeechReviewRestartUsesTheSameStartActionWithoutSeparateRetryCTA() {
+4928:    @Test func voiceInputSpeechLateFailureDoesNotOverrideRecognizedTranscript() {
+4969:    @Test func stopVoiceScriptAuthoringClearsSpeechSessionAndStopsVoiceModeImmediately() {
+4989:    @Test func voiceInputVADTranscriptionsAppendGapOnlySubtitleSegmentsAndLog() {
+5035:    @Test func voiceInputVADTranscriptionsRejectOverlapsAndReportPartialInsert() {
+5089:    @Test func voiceInputVADTranscriptionsFailWhenOnlyOverlapsRemain() {
+5130:    @Test func liveVoiceVADSessionAppliesDetectedSubtitlesAndLogs() {
+5219:    @Test func liveVoiceVADFailureKeepsPanelAndLogs() {
+5257:    @Test func cancelLiveVoiceVADReadyPanelDismissesWithoutCancelledStatus() {
+5288:    @Test func cancelLiveVoiceVADListeningSessionClearsStateAndLogsCancellation() {
+5326:    @Test func splitSubtitleSegmentCutsTimingAndTextAtFrame() {
+5361:    @Test func splitSubtitleSegmentClampsToMinimumFrameSpan() {
+5391:    @Test func diamondBoundaryAdjustmentMovesAttachedNeighborEdges() {
+5404:    @Test func diamondBoundaryAdjustmentDoesNothingAcrossDetachedGap() {
+5416:    @Test func liveDiamondBoundaryDragCommitsSingleUndoStepOnRelease() {
+5436:    @Test func liveDetachedDiamondBoundaryDragDoesNotCreateUndoOrMoveSubtitles() {
+5454:    @Test func liveSubtitleSegmentMoveCommitsSingleUndoStepOnRelease() {
+5486:    @Test func liveSubtitleSelectionMoveReflowsAndCommitsSingleUndoStep() {
+5528:    @Test func liveSegmentArrowDragMovesOnlyDetachedEdgeUntilRelease() {
+5549:    @Test func segmentArrowDragPullsAwayFromAttachedNeighborAndLeavesGap() {
+5569:    @Test func segmentArrowDragClosesGapToPreviousByStretchingCurrentSegment() {
+5588:    @Test func segmentArrowDragClosesGapToNextByStretchingCurrentSegment() {
+5607:    @Test func segmentArrowDragPushesAttachedNextSubtitle() {
+5630:    @Test func segmentArrowDragOverwritesDetachedCoveredNextSubtitle() {
+5651:    @Test func diamondBoundaryDragKeepsDesktopMinimumSpan() {
+5663:    @Test func applySubtitleDurationWithRippleShiftsFollowingSegmentsForward() {
+5683:    @Test func applySubtitleDurationWithRippleShiftsFollowingSegmentsEvenWhenTheyOverlapAnchorEnd() {
+5701:    @Test func applySubtitleDurationWithRippleReturnsFalseWhenDurationUnchanged() {

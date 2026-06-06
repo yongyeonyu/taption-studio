@@ -104,7 +104,7 @@ When release/version files or app metadata changed:
 cd ios && Scripts/validate_version.sh
 ```
 
-This checks `Core/AppVersion.swift` against Xcode `MARKETING_VERSION`.
+This checks `Core/Common/AppVersion.swift` against Xcode `MARKETING_VERSION`.
 
 ## Docs validation
 

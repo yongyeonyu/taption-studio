@@ -1,0 +1,310 @@
+import SwiftUI
+
+extension SubtitleFrameTrackGestureManager {
+    func beginBoundaryDrag(
+        segmentID: UUID,
+        edge: SubtitleBoundaryEdge,
+        behavior: SubtitleBoundaryDragBehavior,
+        subtitles: [SubtitleSegment],
+        videoState: VideoPresentationState
+    ) {
+        callbacks?.onCancelSubtitleSelectionMove()
+        activeBoundaryDragKey = "\(segmentID.uuidString)-\(edge.rawValue)-\(behavior.rawValue)"
+        activeBoundaryMergePreview = nil
+        boundaryMergePauseSignature = nil
+        boundaryMergePauseFrame = nil
+        boundaryMergePauseUntil = nil
+        activeBoundaryDragFrame = boundaryAnchorFrame(segmentID: segmentID, edge: edge, subtitles: subtitles, videoState: videoState)
+        boundaryDragFrameSmoother.reset(anchorFrame: boundaryAnchorFrame(segmentID: segmentID, edge: edge, subtitles: subtitles, videoState: videoState))
+        boundaryDragOriginalSubtitles = subtitles
+        boundaryDragPreviewFrameRanges = SubtitleBoundaryAdjustment.frameRanges(from: subtitles, fps: videoState.normalizedFPS)
+        dragPreviewClock.beginInteraction()
+        callbacks?.onUserNavigationStarted()
+        callbacks?.onBeginSubtitleBoundaryDrag(segmentID, edge, behavior)
+    }
+
+    func updateBoundaryDrag(
+        segmentID: UUID,
+        edge: SubtitleBoundaryEdge,
+        behavior: SubtitleBoundaryDragBehavior,
+        targetFrame: Int,
+        subtitles: [SubtitleSegment],
+        videoState: VideoPresentationState,
+        totalFrames: Int
+    ) {
+        let smoothedTargetFrame = boundaryDragFrameSmoother.filteredFrame(targetFrame)
+        let playheadFrame = FrameClockSync.clampedFrame(videoState.currentFrame, totalFrames: totalFrames)
+        let source = boundaryDragOriginalSubtitles ?? subtitles
+        if behavior == .pairedBoundary,
+           !SubtitleBoundaryAdjustment.isAttachedBoundary(
+                from: source,
+                segmentID: segmentID,
+                edge: edge,
+                fps: videoState.normalizedFPS
+           ) {
+            updateBoundaryMergePreview(nil)
+            applyBoundarySnapFeedback(nil)
+            return
+        }
+        let requestedProposal = SubtitleSegmentMergeProposal.resolveForDrag(
+            from: source,
+            segmentID: segmentID,
+            edge: edge,
+            behavior: behavior,
+            targetFrame: smoothedTargetFrame,
+            fps: videoState.normalizedFPS,
+            totalFrames: totalFrames
+        )
+        let requestedPauseSignature = boundaryDragPauseSignature(
+            segmentID: segmentID,
+            edge: edge,
+            requestedFrame: smoothedTargetFrame,
+            proposal: requestedProposal,
+            snapFeedback: SubtitleBoundarySnapFeedback.resolve(
+                from: source,
+                segmentID: segmentID,
+                edge: edge,
+                behavior: behavior,
+                requestedFrame: smoothedTargetFrame,
+                fps: videoState.normalizedFPS,
+                totalFrames: totalFrames,
+                playheadFrame: playheadFrame
+            )
+        )
+        let effectiveTargetFrame = pausedBoundaryDragTargetFrame(
+            requestedFrame: smoothedTargetFrame,
+            pauseSignature: requestedPauseSignature
+        )
+        let resolvedSnapFeedback = SubtitleBoundarySnapFeedback.resolve(
+            from: source,
+            segmentID: segmentID,
+            edge: edge,
+            behavior: behavior,
+            requestedFrame: effectiveTargetFrame,
+            fps: videoState.normalizedFPS,
+            totalFrames: totalFrames,
+            playheadFrame: playheadFrame
+        )
+        let adjustedTargetFrame = resolvedSnapFeedback?.snapFrame ?? effectiveTargetFrame
+        activeBoundaryDragFrame = adjustedTargetFrame
+        let proposal = SubtitleSegmentMergeProposal.resolveForDrag(
+            from: source,
+            segmentID: segmentID,
+            edge: edge,
+            behavior: behavior,
+            targetFrame: adjustedTargetFrame,
+            fps: videoState.normalizedFPS,
+            totalFrames: totalFrames
+        )
+        let previewFrameRanges = SubtitleSegmentMergeProposal.previewFrameRangesRestoringCoveredSegment(
+            proposal: proposal,
+            previewFrameRanges: SubtitleBoundaryAdjustment.adjustedFrameRanges(
+                from: source,
+                segmentID: segmentID,
+                edge: edge,
+                targetFrame: adjustedTargetFrame,
+                fps: videoState.normalizedFPS,
+                totalFrames: totalFrames,
+                playheadFrame: playheadFrame,
+                behavior: behavior
+            ),
+            from: source,
+            fps: videoState.normalizedFPS
+        )
+        updateBoundaryMergePreview(proposal)
+        applyBoundarySnapFeedback(
+            SubtitleBoundarySnapFeedback.resolve(
+                from: source,
+                segmentID: segmentID,
+                edge: edge,
+                behavior: behavior,
+                requestedFrame: adjustedTargetFrame,
+                previewFrameRanges: previewFrameRanges,
+                fps: videoState.normalizedFPS,
+                totalFrames: totalFrames,
+                playheadFrame: playheadFrame
+            )
+        )
+        guard previewFrameRanges != boundaryDragPreviewFrameRanges else { return }
+        dragPreviewClock.scheduleBoundaryFrameRanges(previewFrameRanges)
+    }
+
+    func finishBoundaryDrag(
+        segmentID: UUID,
+        edge: SubtitleBoundaryEdge,
+        behavior: SubtitleBoundaryDragBehavior,
+        targetFrame: Int,
+        subtitles: [SubtitleSegment],
+        videoState: VideoPresentationState,
+        totalFrames: Int
+    ) {
+        let smoothedTargetFrame = boundaryDragFrameSmoother.filteredFrame(targetFrame)
+        let playheadFrame = FrameClockSync.clampedFrame(videoState.currentFrame, totalFrames: totalFrames)
+        let source = boundaryDragOriginalSubtitles ?? subtitles
+        if behavior == .pairedBoundary,
+           !SubtitleBoundaryAdjustment.isAttachedBoundary(
+                from: source,
+                segmentID: segmentID,
+                edge: edge,
+                fps: videoState.normalizedFPS
+           ) {
+            callbacks?.onCancelSubtitleBoundaryDrag()
+            clearBoundaryDragPreview()
+            return
+        }
+        let requestedProposal = SubtitleSegmentMergeProposal.resolveForDrag(
+            from: source,
+            segmentID: segmentID,
+            edge: edge,
+            behavior: behavior,
+            targetFrame: smoothedTargetFrame,
+            fps: videoState.normalizedFPS,
+            totalFrames: totalFrames
+        )
+        let requestedPauseSignature = boundaryDragPauseSignature(
+            segmentID: segmentID,
+            edge: edge,
+            requestedFrame: smoothedTargetFrame,
+            proposal: requestedProposal,
+            snapFeedback: SubtitleBoundarySnapFeedback.resolve(
+                from: source,
+                segmentID: segmentID,
+                edge: edge,
+                behavior: behavior,
+                requestedFrame: smoothedTargetFrame,
+                fps: videoState.normalizedFPS,
+                totalFrames: totalFrames,
+                playheadFrame: playheadFrame
+            )
+        )
+        let effectiveTargetFrame = pausedBoundaryDragTargetFrame(
+            requestedFrame: smoothedTargetFrame,
+            pauseSignature: requestedPauseSignature
+        )
+        let resolvedSnapFeedback = SubtitleBoundarySnapFeedback.resolve(
+            from: source,
+            segmentID: segmentID,
+            edge: edge,
+            behavior: behavior,
+            requestedFrame: effectiveTargetFrame,
+            fps: videoState.normalizedFPS,
+            totalFrames: totalFrames,
+            playheadFrame: playheadFrame
+        )
+        let adjustedTargetFrame = resolvedSnapFeedback?.snapFrame ?? effectiveTargetFrame
+        if let proposal = SubtitleSegmentMergeProposal.resolveForDrag(
+            from: source,
+            segmentID: segmentID,
+            edge: edge,
+            behavior: behavior,
+            targetFrame: adjustedTargetFrame,
+            fps: videoState.normalizedFPS,
+            totalFrames: totalFrames
+        ) {
+            callbacks?.onCancelSubtitleBoundaryDrag()
+            activeBoundaryDragFrame = nil
+            clearBoundaryDragPreview()
+            callbacks?.onRequestSubtitleMergeProposal(proposal)
+            return
+        }
+        callbacks?.onFinishSubtitleBoundaryDrag(segmentID, edge, behavior, adjustedTargetFrame)
+        activeBoundaryDragFrame = nil
+        clearBoundaryDragPreview()
+    }
+
+    func clearBoundaryDragPreview() {
+        var transaction = Transaction(animation: nil)
+        transaction.disablesAnimations = true
+        withTransaction(transaction) {
+            activeBoundaryDragKey = nil
+            activeBoundaryMergePreview = nil
+            activeBoundarySnapFeedback = nil
+            activeBoundaryDragFrame = nil
+            boundaryDragOriginalSubtitles = nil
+            boundaryDragPreviewFrameRanges = nil
+            boundaryMergePauseSignature = nil
+            boundaryMergePauseFrame = nil
+            boundaryMergePauseUntil = nil
+        }
+        dragPreviewClock.clearBoundaryFrameRanges()
+        dragPreviewClock.endInteraction()
+        boundaryDragFrameSmoother.reset()
+    }
+
+    func pausedBoundaryDragTargetFrame(
+        requestedFrame: Int,
+        pauseSignature: String?
+    ) -> Int {
+        let now = Date()
+        guard let signature = pauseSignature else {
+            boundaryMergePauseSignature = nil
+            boundaryMergePauseFrame = nil
+            boundaryMergePauseUntil = nil
+            return requestedFrame
+        }
+
+        guard let pausedFrame = boundaryMergePauseFrame,
+              let pausedUntil = boundaryMergePauseUntil else {
+            boundaryMergePauseSignature = signature
+            boundaryMergePauseFrame = requestedFrame
+            boundaryMergePauseUntil = now.addingTimeInterval(BoundaryHandleInteractionTuning.mergeProposalPauseDuration)
+            return requestedFrame
+        }
+
+        if boundaryMergePauseSignature == signature {
+            let isStillHuggingSnap = abs(requestedFrame - pausedFrame) <= BoundaryHandleInteractionTuning.mergeProposalPauseSnapDistance
+            if now < pausedUntil {
+                boundaryMergePauseUntil = now.addingTimeInterval(BoundaryHandleInteractionTuning.mergeProposalPauseDuration)
+                return pausedFrame
+            }
+
+            if isStillHuggingSnap {
+                boundaryMergePauseUntil = now.addingTimeInterval(BoundaryHandleInteractionTuning.mergeProposalPauseDuration)
+                return pausedFrame
+            }
+        }
+
+        boundaryMergePauseSignature = signature
+        boundaryMergePauseFrame = requestedFrame
+        boundaryMergePauseUntil = now.addingTimeInterval(BoundaryHandleInteractionTuning.mergeProposalPauseDuration)
+        return requestedFrame
+    }
+
+    func boundaryDragPauseSignature(
+        segmentID: UUID,
+        edge: SubtitleBoundaryEdge,
+        requestedFrame: Int,
+        proposal: SubtitleSegmentMergeProposal?,
+        snapFeedback: SubtitleBoundarySnapFeedback?
+    ) -> String? {
+        if let proposal {
+            return "proposal|\(proposal.draggedSegmentID.uuidString)|\(proposal.target.rawValue)|\(proposal.coveredSegmentIDs.map(\.uuidString).joined(separator: ","))"
+        }
+        guard let snapFeedback,
+              snapFeedback.candidateKind != "timeline",
+              abs(snapFeedback.snapFrame - requestedFrame) <= BoundaryHandleInteractionTuning.mergeProposalPauseSnapDistance,
+              snapFeedback.edge == edge,
+              snapFeedback.segmentID == segmentID else {
+            return nil
+        }
+        return "snap|\(segmentID.uuidString)|\(edge.rawValue)|\(snapFeedback.snapFrame)"
+    }
+
+    func boundaryAnchorFrame(
+        segmentID: UUID,
+        edge: SubtitleBoundaryEdge,
+        subtitles: [SubtitleSegment],
+        videoState: VideoPresentationState
+    ) -> Int? {
+        guard let segment = subtitles.first(where: { $0.id == segmentID }) else {
+            return nil
+        }
+        let range = FrameClockSync.segmentFrameRange(for: segment, fps: videoState.normalizedFPS)
+        switch edge {
+        case .start:
+            return range.lowerBound
+        case .end:
+            return range.upperBound
+        }
+    }
+}

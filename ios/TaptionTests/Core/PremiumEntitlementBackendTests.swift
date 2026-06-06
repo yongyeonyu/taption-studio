@@ -71,49 +71,6 @@ struct PremiumEntitlementBackendTests {
         #expect(parts.count == 3)
     }
 
-    @Test func debugFallbackPurchaseUnlocksImmediatelyWhenStoreKitDoesNotComplete() {
-        let isolated = isolatedDefaults()
-        let defaults = isolated.defaults
-        defer { clear(isolated) }
-
-        let fallback = PremiumEntitlementBackend.debugFallbackPurchaseResultIfNeeded(
-            RemoveAdsStoreKitResult(
-                status: .failed,
-                productID: RemoveAdsStoreKitProduct.productID,
-                message: "Simulated StoreKit failure"
-            ),
-            defaults: defaults,
-            installFingerprint: "debug-build"
-        )
-
-        #expect(fallback.status == .purchased)
-        #expect(fallback.message.contains("Debug local unlock activated"))
-        let stored = PremiumEntitlementBackend.localUnlockEntitlement(
-            defaults: defaults,
-            installFingerprint: "debug-build"
-        )
-        #expect(stored.status == .purchased)
-    }
-
-    @Test func debugFallbackEntitlementUsesStoredLocalUnlockWhenStoreKitSaysNotPurchased() {
-        let isolated = isolatedDefaults()
-        let defaults = isolated.defaults
-        defer { clear(isolated) }
-
-        PremiumEntitlementBackend.activateLocalUnlock(
-            defaults: defaults,
-            installFingerprint: "debug-build"
-        )
-
-        let restored = PremiumEntitlementBackend.debugFallbackEntitlementResultIfNeeded(
-            RemoveAdsStoreKitResult(status: .notPurchased, productID: RemoveAdsStoreKitProduct.productID),
-            restored: true,
-            defaults: defaults,
-            installFingerprint: "debug-build"
-        )
-
-        #expect(restored.status == .restored)
-    }
 
     private func isolatedDefaults() -> (suiteName: String, defaults: UserDefaults) {
         let suiteName = "PremiumEntitlementBackendTests.\(UUID().uuidString)"

@@ -6,15 +6,15 @@ Base branch: `main`
 Immediately previous release: `v00.00.05`
 Release app version: `00.00.06`
 Document version: `00.00.06-ios`
-TestFlight build number: `14`
+TestFlight build number: `15`
 
 ## Summary
 
-v00.00.06 remains the active Taption release line for this batch, now advanced to build `14`.
+v00.00.06 remains the active Taption release line for this batch, now advanced to build `15`.
 
 ## Highlights
 
-- Advances the release source of truth to `00.00.06` / build `14` across Xcode, release notes, TestFlight setup docs, and premium-proof gate scripts.
+- Advances the release source of truth to `00.00.06` / build `15` across Xcode, release notes, TestFlight setup docs, and premium-proof gate scripts.
 - Lands the current editor polish batch, including settings-save behavior correction and the latest non-UI action-bundle refactor slices.
 - Keeps the waveform speech-region path, playhead-tail snap fixes, and release-mode gating on the active release line without widening the release surface.
 - Refreshes handoff and queue docs so the next session starts from current repo truth instead of older build notes.

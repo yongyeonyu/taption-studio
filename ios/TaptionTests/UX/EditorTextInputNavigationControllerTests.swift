@@ -47,4 +47,40 @@ struct EditorTextInputNavigationControllerTests {
         #expect(controller.shouldPreserveKeyboardDuringSubtitleEditorTransfer(from: currentID))
         #expect(controller.isKeyboardRetentionActive)
     }
+
+    @MainActor
+    @Test func endingKeyboardNavigationInteractionReleasesRetentionWithoutPendingTransfer() {
+        let controller = EditorTextInputNavigationController()
+        let segmentID = UUID()
+
+        controller.beginKeyboardNavigationInteraction(from: segmentID)
+
+        #expect(controller.keyboardNavigationCurrentSegmentID(fallback: nil) == segmentID)
+        #expect(controller.shouldBlockKeyboardResignDuringNavigation(for: segmentID))
+        #expect(controller.isKeyboardRetentionActive)
+
+        controller.endKeyboardNavigationInteraction()
+
+        #expect(controller.keyboardNavigationCurrentSegmentID(fallback: nil) == nil)
+        #expect(!controller.shouldBlockKeyboardResignDuringNavigation(for: segmentID))
+        #expect(!controller.isKeyboardRetentionActive)
+    }
+
+    @MainActor
+    @Test func endingKeyboardNavigationInteractionKeepsRetentionWhileTransferIsPending() {
+        let controller = EditorTextInputNavigationController()
+        let currentID = UUID()
+        let targetID = UUID()
+
+        controller.beginKeyboardNavigationInteraction(from: currentID)
+        controller.prepareSubtitleEditorTransfer(to: targetID)
+        controller.endKeyboardNavigationInteraction()
+
+        #expect(controller.pendingSubtitleEditorTransferTargetID == targetID)
+        #expect(controller.isKeyboardRetentionActive)
+
+        controller.completeSubtitleEditorTransferIfNeeded(focusedSegmentID: targetID)
+
+        #expect(!controller.isKeyboardRetentionActive)
+    }
 }

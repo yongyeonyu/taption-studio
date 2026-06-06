@@ -104,7 +104,7 @@ Scripts/verify_premium_cross_device_evidence.py \
   --restore Reports/Automation/<restore-after-reinstall>-latest.jsonl \
   --restore-app Reports/Automation/<restore-after-reinstall>-app.json \
   --expected-version 00.00.06 \
-  --expected-build 14 \
+  --expected-build 15 \
   --min-timestamp <proof-start-iso8601>
 EOF
 

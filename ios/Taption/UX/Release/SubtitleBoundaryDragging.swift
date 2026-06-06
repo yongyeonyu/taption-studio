@@ -1,0 +1,280 @@
+import Foundation
+
+struct SubtitleBoundaryDragSession: Equatable, Sendable {
+    let segmentID: UUID
+    let edge: SubtitleBoundaryEdge
+    let behavior: SubtitleBoundaryDragBehavior
+    let originalSubtitles: [SubtitleSegment]
+    let dragContext: SubtitleBoundaryDragContext
+}
+
+struct SubtitleSegmentMoveSession: Equatable, Sendable {
+    let segmentID: UUID
+    let originalSubtitles: [SubtitleSegment]
+    let moveContext: SubtitleBoundaryDragContext
+}
+
+struct SubtitleSelectionMoveSession: Equatable, Sendable {
+    let selection: SubtitleSegmentSelectionActionState
+    let originalSubtitles: [SubtitleSegment]
+    let moveContext: SubtitleBoundaryDragContext
+}
+
+struct SubtitleBoundaryDragContext: Equatable, Sendable {
+    let rows: [SubtitleSegment]
+    let ranges: [UUID: SubtitleBoundaryFrameRange]
+    let normalizedFPS: Double
+    let totalFrames: Int
+}
+
+struct SubtitleBoundaryFrameRange: Equatable, Sendable {
+    let startFrame: Int
+    let endFrame: Int
+
+    init(startFrame: Int, endFrame: Int) {
+        self.startFrame = max(0, startFrame)
+        self.endFrame = max(self.startFrame + 1, endFrame)
+    }
+}
+
+struct SubtitleBoundaryHandleKey: Hashable, Sendable {
+    let segmentID: UUID
+    let edge: SubtitleBoundaryEdge
+}
+
+enum SubtitleBoundaryAdjustment {
+    static func dragContext(
+        from subtitles: [SubtitleSegment],
+        fps: Double,
+        totalFrames: Int
+    ) -> SubtitleBoundaryDragContext {
+        let normalizedFPS = FrameClockSync.normalizeFPS(fps)
+        let rows = SubtitleTimelineRows.renumber(subtitles)
+        let ranges = frameRangesByID(from: rows, fps: normalizedFPS)
+        return SubtitleBoundaryDragContext(
+            rows: rows,
+            ranges: ranges,
+            normalizedFPS: normalizedFPS,
+            totalFrames: max(1, totalFrames)
+        )
+    }
+
+    static func isAttachedBoundary(
+        from subtitles: [SubtitleSegment],
+        segmentID: UUID,
+        edge: SubtitleBoundaryEdge,
+        fps: Double,
+        frameRanges overrideFrameRanges: [UUID: SubtitleBoundaryFrameRange]? = nil
+    ) -> Bool {
+        let normalizedFPS = FrameClockSync.normalizeFPS(fps)
+        let rows = SubtitleTimelineRows.renumber(subtitles)
+        let ranges = overrideFrameRanges ?? frameRangesByID(from: rows, fps: normalizedFPS)
+        guard let index = rows.firstIndex(where: { $0.id == segmentID }) else {
+            return false
+        }
+        return isBoundaryAttached(rows: rows, ranges: ranges, index: index, edge: edge)
+    }
+
+    static func attachedBoundaryHandleKeys(
+        from subtitles: [SubtitleSegment],
+        fps: Double,
+        frameRanges overrideFrameRanges: [UUID: SubtitleBoundaryFrameRange]? = nil
+    ) -> Set<SubtitleBoundaryHandleKey> {
+        let normalizedFPS = FrameClockSync.normalizeFPS(fps)
+        let rows = SubtitleTimelineRows.renumber(subtitles)
+        let ranges = overrideFrameRanges ?? frameRangesByID(from: rows, fps: normalizedFPS)
+        var keys: Set<SubtitleBoundaryHandleKey> = []
+        for index in rows.indices where !rows[index].isGap {
+            let segmentID = rows[index].id
+            if isBoundaryAttached(rows: rows, ranges: ranges, index: index, edge: .start) {
+                keys.insert(SubtitleBoundaryHandleKey(segmentID: segmentID, edge: .start))
+            }
+            if isBoundaryAttached(rows: rows, ranges: ranges, index: index, edge: .end) {
+                keys.insert(SubtitleBoundaryHandleKey(segmentID: segmentID, edge: .end))
+            }
+        }
+        return keys
+    }
+
+    static func frameRanges(
+        from subtitles: [SubtitleSegment],
+        fps: Double
+    ) -> [UUID: SubtitleBoundaryFrameRange] {
+        frameRangesByID(from: SubtitleTimelineRows.renumber(subtitles), fps: FrameClockSync.normalizeFPS(fps))
+    }
+
+    static func adjustedFrameRanges(
+        from subtitles: [SubtitleSegment],
+        segmentID: UUID,
+        edge: SubtitleBoundaryEdge,
+        targetFrame: Int,
+        fps: Double,
+        totalFrames: Int,
+        playheadFrame: Int? = nil,
+        behavior: SubtitleBoundaryDragBehavior = .pairedBoundary,
+        context: SubtitleBoundaryDragContext? = nil
+    ) -> [UUID: SubtitleBoundaryFrameRange] {
+        resolvedFrameAdjustment(
+            from: subtitles,
+            segmentID: segmentID,
+            edge: edge,
+            targetFrame: targetFrame,
+            fps: fps,
+            totalFrames: totalFrames,
+            playheadFrame: playheadFrame,
+            behavior: behavior,
+            context: context
+        ).ranges
+    }
+
+    static func adjustedRows(
+        from subtitles: [SubtitleSegment],
+        segmentID: UUID,
+        edge: SubtitleBoundaryEdge,
+        targetFrame: Int,
+        fps: Double,
+        totalFrames: Int,
+        playheadFrame: Int? = nil,
+        behavior: SubtitleBoundaryDragBehavior = .pairedBoundary,
+        context: SubtitleBoundaryDragContext? = nil
+    ) -> [SubtitleSegment] {
+        let adjustment = resolvedFrameAdjustment(
+            from: subtitles,
+            segmentID: segmentID,
+            edge: edge,
+            targetFrame: targetFrame,
+            fps: fps,
+            totalFrames: totalFrames,
+            playheadFrame: playheadFrame,
+            behavior: behavior,
+            context: context
+        )
+        guard adjustment.didAdjust else {
+            return adjustment.rows
+        }
+        let normalizedFPS = FrameClockSync.normalizeFPS(fps)
+        let rows = adjustment.rows.compactMap { segment -> SubtitleSegment? in
+            guard !adjustment.deletedIDs.contains(segment.id) else {
+                return nil
+            }
+            guard let range = adjustment.ranges[segment.id] else {
+                return segment
+            }
+            return segment.updatingTiming(
+                start: FrameClockSync.time(for: range.startFrame, fps: normalizedFPS),
+                end: FrameClockSync.time(for: range.endFrame, fps: normalizedFPS)
+            )
+        }
+        return SubtitleTimelineRows.renumber(rows)
+    }
+
+    static func movedFrameRanges(
+        from subtitles: [SubtitleSegment],
+        segmentID: UUID,
+        targetStartFrame: Int,
+        fps: Double,
+        totalFrames: Int,
+        context: SubtitleBoundaryDragContext? = nil
+    ) -> [UUID: SubtitleBoundaryFrameRange] {
+        resolvedFrameMove(
+            from: subtitles,
+            segmentID: segmentID,
+            targetStartFrame: targetStartFrame,
+            fps: fps,
+            totalFrames: totalFrames,
+            context: context
+        ).ranges
+    }
+
+    static func movedRows(
+        from subtitles: [SubtitleSegment],
+        segmentID: UUID,
+        targetStartFrame: Int,
+        fps: Double,
+        totalFrames: Int,
+        context: SubtitleBoundaryDragContext? = nil
+    ) -> [SubtitleSegment] {
+        let adjustment = resolvedFrameMove(
+            from: subtitles,
+            segmentID: segmentID,
+            targetStartFrame: targetStartFrame,
+            fps: fps,
+            totalFrames: totalFrames,
+            context: context
+        )
+        guard adjustment.didAdjust else {
+            return adjustment.rows
+        }
+        let normalizedFPS = FrameClockSync.normalizeFPS(fps)
+        let rows = adjustment.rows.compactMap { segment -> SubtitleSegment? in
+            guard !adjustment.deletedIDs.contains(segment.id) else {
+                return nil
+            }
+            guard let range = adjustment.ranges[segment.id] else {
+                return segment
+            }
+            return segment.updatingTiming(
+                start: FrameClockSync.time(for: range.startFrame, fps: normalizedFPS),
+                end: FrameClockSync.time(for: range.endFrame, fps: normalizedFPS)
+            )
+        }
+        return SubtitleTimelineRows.renumber(rows)
+    }
+
+    static func movedSelectionFrameRanges(
+        from subtitles: [SubtitleSegment],
+        selection: SubtitleSegmentSelectionActionState,
+        targetStartFrame: Int,
+        fps: Double,
+        totalFrames: Int,
+        context: SubtitleBoundaryDragContext? = nil
+    ) -> [UUID: SubtitleBoundaryFrameRange] {
+        resolvedSelectionFrameMove(
+            from: subtitles,
+            selection: selection,
+            targetStartFrame: targetStartFrame,
+            fps: fps,
+            totalFrames: totalFrames,
+            context: context
+        ).ranges
+    }
+
+    static func movedSelectionRows(
+        from subtitles: [SubtitleSegment],
+        selection: SubtitleSegmentSelectionActionState,
+        targetStartFrame: Int,
+        fps: Double,
+        totalFrames: Int,
+        context: SubtitleBoundaryDragContext? = nil
+    ) -> [SubtitleSegment] {
+        let adjustment = resolvedSelectionFrameMove(
+            from: subtitles,
+            selection: selection,
+            targetStartFrame: targetStartFrame,
+            fps: fps,
+            totalFrames: totalFrames,
+            context: context
+        )
+        guard adjustment.didAdjust else {
+            return adjustment.rows
+        }
+        let normalizedFPS = FrameClockSync.normalizeFPS(fps)
+        let rows = adjustment.rows.compactMap { segment -> SubtitleSegment? in
+            guard let range = adjustment.ranges[segment.id] else {
+                return segment
+            }
+            return segment.updatingTiming(
+                start: FrameClockSync.time(for: range.startFrame, fps: normalizedFPS),
+                end: FrameClockSync.time(for: range.endFrame, fps: normalizedFPS)
+            )
+        }
+        return SubtitleTimelineRows.renumber(rows)
+    }
+}
+
+struct ResolvedFrameAdjustment {
+    let rows: [SubtitleSegment]
+    let ranges: [UUID: SubtitleBoundaryFrameRange]
+    var deletedIDs: Set<UUID> = []
+    let didAdjust: Bool
+}

@@ -1,0 +1,567 @@
+import AVFoundation
+import CoreGraphics
+import Foundation
+import UniformTypeIdentifiers
+import Testing
+@testable import Taption
+
+extension ContentViewModelTests {
+    @Test func loadingPhotoLibraryVideoUsesDirectPhotoSourceWithoutSelectedFileURL() {
+        let recorder = AutomationEventRecorder()
+        let model = ContentViewModel(previewMode: false, automationLogger: { event, fields in
+            recorder.append(event, fields: fields)
+        })
+        let asset = AVURLAsset(url: URL(fileURLWithPath: "/tmp/photos-source.mov"))
+        let video = PhotoLibraryVideoPlaybackAsset(
+            localIdentifier: "photos-local-id",
+            displayName: "Camera Roll.mov",
+            asset: asset
+        )
+
+        model.loadPhotoLibraryVideo(video)
+
+        #expect(model.selectedVideoURL == nil)
+        #expect(model.selectedPhotoLibraryVideoIdentifier == "photos-local-id")
+        #expect(model.isVideoLoaded == true)
+        #expect(model.isHomeScreen == false)
+        #expect(model.videoState.sourceName == "Camera Roll.mov")
+        #expect(model.statusMessage == AppUIStrings.photoVideoLoadedMessage("Camera Roll.mov"))
+        #expect(recorder.events.contains { event, fields in
+            event == "photo_video_loaded"
+                && fields["source"] == .string("photo_library")
+                && fields["filename"] == .string("Camera Roll.mov")
+        })
+        model.exitEditorSession()
+    }
+
+    @Test func missingPhotoLibraryIdentifierReportsOpenFailureWithoutImportingFile() async {
+        let recorder = AutomationEventRecorder()
+        let model = ContentViewModel(previewMode: false, automationLogger: { event, fields in
+            recorder.append(event, fields: fields)
+        })
+
+        await model.handlePhotoLibraryVideoSelection(localIdentifier: nil)
+
+        #expect(model.selectedVideoURL == nil)
+        #expect(model.selectedPhotoLibraryVideoIdentifier == nil)
+        #expect(model.isVideoLoaded == false)
+        #expect(model.statusMessage.contains("Photo video open failed"))
+        #expect(recorder.events.contains { event, fields in
+            event == "photo_video_open_failed"
+                && fields["source"] == .string("photo_library")
+                && fields["status"] == .string("error")
+        })
+    }
+
+    @Test func openFileTypesIncludeMovieSrtTextAndAISSProject() {
+        let model = ContentViewModel(previewMode: false)
+
+        #expect(model.openFileTypes.contains(.movie))
+        #expect(model.openFileTypes.contains(.plainText))
+        if let srtType = UTType(filenameExtension: "srt") {
+            #expect(model.openFileTypes.contains(srtType))
+        }
+        if let projectType = UTType(filenameExtension: "aissproj") {
+            #expect(model.openFileTypes.contains(projectType))
+        }
+    }
+
+    @Test func importingPlainTextBuildsTwoSecondSubtitleSeedsAndSkipsBlankLines() throws {
+        let model = ContentViewModel(previewMode: false)
+        let fixture = try makeTextFixture(stem: "script_lines")
+
+        model.handleImportResult(.success([fixture.textURL]))
+
+        #expect(model.selectedSrtURL == nil)
+        #expect(model.subtitles.count == 3)
+        #expect(model.subtitles.map(\.text) == ["Line one", "Line two", "Line three"])
+        #expect(abs(model.subtitles[0].start - 0.0) < 0.0001)
+        #expect(abs(model.subtitles[0].end - 2.0) < 0.0001)
+        #expect(abs(model.subtitles[1].start - 2.0) < 0.0001)
+        #expect(abs(model.subtitles[1].end - 4.0) < 0.0001)
+        #expect(abs(model.subtitles[2].start - 4.0) < 0.0001)
+        #expect(abs(model.subtitles[2].end - 6.0) < 0.0001)
+        #expect(model.statusMessage == AppUIStrings.loadedTextMessage(1))
+    }
+
+    @Test func importingSingleSRTLoadsSameNamedVideoCompanion() throws {
+        let model = ContentViewModel(previewMode: false)
+        let fixture = try makePairedFixture(stem: "single_srt")
+
+        model.handleImportResult(.success([fixture.srtURL]))
+
+        #expect(model.selectedSrtURL?.standardizedFileURL.path == fixture.srtURL.standardizedFileURL.path)
+        #expect(model.selectedVideoURL?.standardizedFileURL.path == fixture.videoURL.standardizedFileURL.path)
+        #expect(model.subtitles.count == 1)
+        #expect(model.subtitles.first?.text == "Hello from SRT")
+        #expect(model.statusMessage == AppUIStrings.pairedFilesMessage(1))
+    }
+
+    @Test func importingSingleVideoLoadsSameNamedSRTCompanion() throws {
+        let model = ContentViewModel(previewMode: false)
+        let fixture = try makePairedFixture(stem: "single_video")
+
+        model.handleImportResult(.success([fixture.videoURL]))
+
+        #expect(model.selectedVideoURL?.standardizedFileURL.path == fixture.videoURL.standardizedFileURL.path)
+        #expect(model.selectedSrtURL?.standardizedFileURL.path == fixture.srtURL.standardizedFileURL.path)
+        #expect(model.subtitles.count == 1)
+        #expect(model.subtitles.first?.text == "Hello from SRT")
+        #expect(model.statusMessage == AppUIStrings.pairedFilesMessage(1))
+    }
+
+    @Test func importingSingleVideoWithoutSubtitlePermissionOpensCompanionFolderAccess() async throws {
+        let model = ContentViewModel(previewMode: false)
+        let fixture = try makePairedFixture(stem: "single_video_permission_prompt")
+        try FileManager.default.setAttributes(
+            [.posixPermissions: NSNumber(value: Int16(0o000))],
+            ofItemAtPath: fixture.srtURL.path
+        )
+        defer {
+            try? FileManager.default.setAttributes(
+                [.posixPermissions: NSNumber(value: Int16(0o644))],
+                ofItemAtPath: fixture.srtURL.path
+            )
+        }
+        #expect((try? Data(contentsOf: fixture.srtURL)) == nil)
+
+        model.handleImportResult(.success([fixture.videoURL]))
+        await waitForViewModelTasks(until: { model.isCompanionFolderPickerPresented })
+
+        #expect(model.selectedVideoURL?.standardizedFileURL.path == fixture.videoURL.standardizedFileURL.path)
+        #expect(model.selectedSrtURL == nil)
+        #expect(model.isCompanionFolderPickerPresented == true)
+        #expect(model.companionAccessInitialDirectoryURL?.standardizedFileURL.path == fixture.directory.standardizedFileURL.path)
+        #expect(
+            model.statusMessage ==
+                AppUIStrings.matchingSubtitleFolderAccessMessage(fixture.srtURL.lastPathComponent)
+        )
+    }
+
+    @Test func generalFilePickerClearsPendingCompanionPrompt() async throws {
+        let model = ContentViewModel(previewMode: false)
+        let fixture = try makePairedFixture(stem: "single_video_prompt_reset")
+        try FileManager.default.setAttributes(
+            [.posixPermissions: NSNumber(value: Int16(0o000))],
+            ofItemAtPath: fixture.srtURL.path
+        )
+        defer {
+            try? FileManager.default.setAttributes(
+                [.posixPermissions: NSNumber(value: Int16(0o644))],
+                ofItemAtPath: fixture.srtURL.path
+            )
+        }
+
+        model.handleImportResult(.success([fixture.videoURL]))
+        await waitForViewModelTasks(until: { model.isCompanionFolderPickerPresented })
+        #expect(model.isCompanionFolderPickerPresented == true)
+
+        model.presentFilePicker()
+        await waitForViewModelTasks()
+
+        #expect(model.isImportPickerPresented == true)
+        #expect(model.isCompanionFolderPickerPresented == false)
+        #expect(model.importPickerAllowedContentTypes == model.openFileTypes)
+    }
+
+    @Test func companionFolderImportCompletesPendingVideoPairLoad() async throws {
+        let model = ContentViewModel(previewMode: false)
+        let fixture = try makePairedFixture(stem: "single_video_folder_retry")
+        try FileManager.default.setAttributes(
+            [.posixPermissions: NSNumber(value: Int16(0o000))],
+            ofItemAtPath: fixture.srtURL.path
+        )
+        #expect((try? Data(contentsOf: fixture.srtURL)) == nil)
+
+        model.handleImportResult(.success([fixture.videoURL]))
+        await waitForViewModelTasks(until: { model.isCompanionFolderPickerPresented })
+        #expect(model.isCompanionFolderPickerPresented == true)
+        try FileManager.default.setAttributes(
+            [.posixPermissions: NSNumber(value: Int16(0o644))],
+            ofItemAtPath: fixture.srtURL.path
+        )
+
+        model.handleCompanionFolderImportResult(.success([fixture.directory]))
+
+        #expect(model.isCompanionFolderPickerPresented == false)
+        #expect(model.selectedVideoURL?.standardizedFileURL.path == fixture.videoURL.standardizedFileURL.path)
+        #expect(model.selectedSrtURL?.standardizedFileURL.path == fixture.srtURL.standardizedFileURL.path)
+        #expect(model.subtitles.count == 1)
+        #expect(model.subtitles.first?.text == "Hello from SRT")
+        #expect(model.statusMessage == AppUIStrings.pairedFilesMessage(1))
+    }
+
+    @Test func companionSubtitleImportCompletesPendingVideoPairLoad() async throws {
+        let model = ContentViewModel(previewMode: false)
+        let fixture = try makePairedFixture(stem: "single_video_srt_retry")
+        try FileManager.default.setAttributes(
+            [.posixPermissions: NSNumber(value: Int16(0o000))],
+            ofItemAtPath: fixture.srtURL.path
+        )
+        #expect((try? Data(contentsOf: fixture.srtURL)) == nil)
+
+        model.handleImportResult(.success([fixture.videoURL]))
+        await waitForViewModelTasks(until: { model.isCompanionFolderPickerPresented })
+        #expect(model.isCompanionFolderPickerPresented == true)
+        try FileManager.default.setAttributes(
+            [.posixPermissions: NSNumber(value: Int16(0o644))],
+            ofItemAtPath: fixture.srtURL.path
+        )
+
+        model.handleCompanionFolderImportResult(.success([fixture.srtURL]))
+
+        #expect(model.isCompanionFolderPickerPresented == false)
+        #expect(model.selectedVideoURL?.standardizedFileURL.path == fixture.videoURL.standardizedFileURL.path)
+        #expect(model.selectedSrtURL?.standardizedFileURL.path == fixture.srtURL.standardizedFileURL.path)
+        #expect(model.subtitles.count == 1)
+        #expect(model.subtitles.first?.text == "Hello from SRT")
+        #expect(model.statusMessage == AppUIStrings.pairedFilesMessage(1))
+    }
+
+    @Test func exitEditorSessionClearsPendingCompanionPromptState() async throws {
+        let model = ContentViewModel(previewMode: false)
+        let fixture = try makePairedFixture(stem: "single_video_exit_reset")
+        try FileManager.default.setAttributes(
+            [.posixPermissions: NSNumber(value: Int16(0o000))],
+            ofItemAtPath: fixture.srtURL.path
+        )
+        defer {
+            try? FileManager.default.setAttributes(
+                [.posixPermissions: NSNumber(value: Int16(0o644))],
+                ofItemAtPath: fixture.srtURL.path
+            )
+        }
+
+        model.handleImportResult(.success([fixture.videoURL]))
+        await waitForViewModelTasks(until: { model.isCompanionFolderPickerPresented })
+        #expect(model.isCompanionFolderPickerPresented == true)
+
+        model.exitEditorSession()
+        await waitForViewModelTasks()
+
+        #expect(model.isImportPickerPresented == false)
+        #expect(model.isCompanionFolderPickerPresented == false)
+
+        model.presentFilePicker()
+        await waitForViewModelTasks()
+
+        #expect(model.isImportPickerPresented == true)
+        #expect(model.isCompanionFolderPickerPresented == false)
+        #expect(model.importPickerAllowedContentTypes == model.openFileTypes)
+    }
+
+    @Test func importingPairedVideoAndSrtTogetherLoadsBoth() throws {
+        let model = ContentViewModel(previewMode: false)
+        let fixture = try makePairedFixture(stem: "simultaneous_pair")
+
+        model.handleImportResult(.success([fixture.videoURL, fixture.srtURL]))
+
+        #expect(model.selectedVideoURL?.standardizedFileURL.path == fixture.videoURL.standardizedFileURL.path)
+        #expect(model.selectedSrtURL?.standardizedFileURL.path == fixture.srtURL.standardizedFileURL.path)
+        #expect(model.subtitles.count == 1)
+        #expect(model.subtitles.first?.text == "Hello from SRT")
+        #expect(model.statusMessage == AppUIStrings.pairedFilesMessage(1))
+    }
+
+    @Test func importingPairedVideoAndUnreadableSrtDoesNotReportPairedSuccess() throws {
+        let model = ContentViewModel(previewMode: false)
+        let fixture = try makePairedFixture(stem: "simultaneous_pair_unreadable")
+        try FileManager.default.setAttributes(
+            [.posixPermissions: NSNumber(value: Int16(0o000))],
+            ofItemAtPath: fixture.srtURL.path
+        )
+        defer {
+            try? FileManager.default.setAttributes(
+                [.posixPermissions: NSNumber(value: Int16(0o644))],
+                ofItemAtPath: fixture.srtURL.path
+            )
+        }
+
+        model.handleImportResult(.success([fixture.videoURL, fixture.srtURL]))
+
+        #expect(model.selectedVideoURL?.standardizedFileURL.path == fixture.videoURL.standardizedFileURL.path)
+        #expect(model.selectedSrtURL == nil)
+        #expect(model.statusMessage == AppUIStrings.loadedVideoMessage(1))
+    }
+
+    @Test func importingSingleSRTLoadsSameNamedUppercaseVideoCompanion() throws {
+        let model = ContentViewModel(previewMode: false)
+        let fixture = try makePairedFixture(stem: "camera_file", videoExtension: "MP4")
+
+        model.handleImportResult(.success([fixture.srtURL]))
+
+        #expect(model.selectedSrtURL?.standardizedFileURL.path == fixture.srtURL.standardizedFileURL.path)
+        #expect(model.selectedVideoURL?.standardizedFileURL.path == fixture.videoURL.standardizedFileURL.path)
+        #expect(model.statusMessage == AppUIStrings.pairedFilesMessage(1))
+    }
+
+    @Test func importingDecoratedSRTLoadsCanonicalVideoCompanion() throws {
+        let model = ContentViewModel(previewMode: false)
+        let directory = FileManager.default.temporaryDirectory
+            .appending(path: UUID().uuidString, directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let videoURL = directory.appending(path: "DJI_20260217224203_0075_D.MP4")
+        let srtURL = directory.appending(path: "DJI_20260217224203_0075_D_영어_화자.srt")
+        FileManager.default.createFile(atPath: videoURL.path(), contents: Data())
+        try """
+        1
+        00:00:00,000 --> 00:00:01,000
+        Decorated subtitle
+        """.write(to: srtURL, atomically: true, encoding: .utf8)
+
+        model.handleImportResult(.success([srtURL]))
+
+        #expect(model.selectedSrtURL?.standardizedFileURL.path == srtURL.standardizedFileURL.path)
+        #expect(model.selectedVideoURL?.standardizedFileURL.path == videoURL.standardizedFileURL.path)
+        #expect(model.subtitles.first?.text == "Decorated subtitle")
+        #expect(model.statusMessage == AppUIStrings.pairedFilesMessage(1))
+    }
+
+    @Test func importingCanonicalVideoAndDecoratedSRTTogetherLoadsAsPair() throws {
+        let model = ContentViewModel(previewMode: false)
+        let directory = FileManager.default.temporaryDirectory
+            .appending(path: UUID().uuidString, directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let videoURL = directory.appending(path: "DJI_20260217224203_0075_D.MP4")
+        let srtURL = directory.appending(path: "DJI_20260217224203_0075_D_영어_화자.srt")
+        FileManager.default.createFile(atPath: videoURL.path(), contents: Data())
+        try """
+        1
+        00:00:00,000 --> 00:00:01,000
+        Decorated subtitle
+        """.write(to: srtURL, atomically: true, encoding: .utf8)
+
+        model.handleImportResult(.success([videoURL, srtURL]))
+
+        #expect(model.selectedVideoURL?.standardizedFileURL.path == videoURL.standardizedFileURL.path)
+        #expect(model.selectedSrtURL?.standardizedFileURL.path == srtURL.standardizedFileURL.path)
+        #expect(model.subtitles.first?.text == "Decorated subtitle")
+        #expect(model.statusMessage == AppUIStrings.pairedFilesMessage(1))
+    }
+
+    @Test func launchReacquiresStoredCompanionFolderAccessSilently() async throws {
+        let suiteName = "ContentViewModelTests.\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suiteName))
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+        let folder = FileManager.default.temporaryDirectory
+            .appending(path: UUID().uuidString, directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let store = CompanionFolderAccessStore(defaults: defaults)
+        _ = store.recordFolder(url: folder)
+        let model = ContentViewModel(
+            previewMode: false,
+            removeAdsTransactionUpdates: { AsyncStream { $0.finish() } },
+            companionFolderAccessStore: store
+        )
+
+        model.onAppear()
+        await waitForViewModelTasks()
+
+        #expect(model.isHomeScreen == true)
+        #expect(store.load().map(\.path) == [folder.standardizedFileURL.path])
+    }
+
+    @Test func importingSelectedFileRecordsParentFolderForCompanionReuse() throws {
+        let suiteName = "ContentViewModelTests.\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suiteName))
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+        let store = CompanionFolderAccessStore(defaults: defaults)
+        let model = ContentViewModel(
+            previewMode: false,
+            removeAdsTransactionUpdates: { AsyncStream { $0.finish() } },
+            companionFolderAccessStore: store
+        )
+        let fixture = try makePairedFixture(stem: "remember_folder")
+
+        model.handleImportResult(.success([fixture.srtURL]))
+
+        #expect(store.load().map(\.path).contains(fixture.directory.standardizedFileURL.path))
+    }
+
+    @Test func importingAISSProjectLoadsEditableFinalSRTTrack() throws {
+        let model = ContentViewModel(previewMode: false)
+        let fixture = try makeAISSProjectFixture()
+
+        model.handleImportResult(.success([fixture.projectURL]))
+
+        #expect(model.selectedSrtURL?.standardizedFileURL.path == fixture.finalSRTURL.standardizedFileURL.path)
+        #expect(model.selectedVideoURL == nil)
+        #expect(model.subtitles.map(\.text) == ["Project final one", "Project final two"])
+        #expect(model.projectReferenceTracks.map(\.source) == ["STT1", "STT2"])
+        #expect(model.projectReferenceTracks.map(\.isReadable) == [true, true])
+        #expect(model.projectReferenceTracks.map(\.preservedSegmentCount) == [1, 1])
+        #expect(model.projectReferenceTracks.compactMap { $0.subtitles.first?.text } == ["Project STT1 candidate", "Project STT2 candidate"])
+        #expect(model.projectReferenceTracks[0].rawContent?.contains("Project STT1 candidate") == true)
+        #expect(model.videoState.totalFrames == 60)
+        #expect(model.videoState.currentFrame == 15)
+        #expect(model.videoState.sourceName == "project_video.mp4")
+        #expect(model.statusMessage == AppUIStrings.projectLoadedMessage("Project Fixture", subtitleCount: 2))
+    }
+
+    @Test func importingAISSProjectAppliesFinalTrackSpeakerMetadataSidecar() throws {
+        let model = ContentViewModel(previewMode: false)
+        let fixture = try makeAISSProjectFixture()
+        let finalContent = try String(contentsOf: fixture.finalSRTURL, encoding: .utf8)
+        var segments = SRTParser.parse(finalContent)
+        segments[0] = segments[0].updatingSpeaker("01")
+        let style = SubtitleStyleSettings(
+            speakerS2Prefix: "[Lead]",
+            speakerS2Image: "mic.fill"
+        )
+        let snapshot = try #require(
+            SubtitleMetadataSidecar.snapshot(
+                for: segments,
+                styleSettings: style
+            )
+        )
+        try SubtitleMetadataSidecar.sync(
+            snapshot: snapshot,
+            alongside: fixture.finalSRTURL
+        )
+
+        model.handleImportResult(.success([fixture.projectURL]))
+
+        #expect(model.subtitleStyleSettings.speakerS2Prefix == "[Lead]")
+        #expect(model.subtitleStyleSettings.speakerS2Image == "mic.fill")
+        #expect(model.subtitles.first?.speaker == "01")
+    }
+
+    @Test func importingAISSProjectRecordsRecentProjectAndReopensFromHome() throws {
+        let suiteName = "ContentViewModelTests.\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suiteName))
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+        let recorder = AutomationEventRecorder()
+        let model = ContentViewModel(
+            previewMode: false,
+            recentProjectStore: RecentProjectStore(defaults: defaults),
+            automationLogger: { event, fields in
+                recorder.append(event, fields: fields)
+            }
+        )
+        let fixture = try makeAISSProjectFixture()
+
+        model.handleImportResult(.success([fixture.projectURL]))
+
+        let recent = try #require(model.recentProjects.first)
+        #expect(recent.displayName == "Project Fixture")
+        #expect(recent.path == fixture.projectURL.standardizedFileURL.path)
+
+        model.exitEditorSession()
+        #expect(model.isHomeScreen == true)
+
+        model.openRecentProject(recent)
+
+        #expect(model.loadedAISSProjectURL?.standardizedFileURL.path == fixture.projectURL.standardizedFileURL.path)
+        #expect(model.subtitles.map(\.text) == ["Project final one", "Project final two"])
+        #expect(model.statusMessage == AppUIStrings.projectLoadedMessage("Project Fixture", subtitleCount: 2))
+        #expect(recorder.events.contains { $0.0 == "recent_project_recorded" })
+        #expect(recorder.events.contains { $0.0 == "recent_project_opened" })
+    }
+
+    @Test func missingRecentProjectIsRemovedAndReportsEnglishStatus() throws {
+        let suiteName = "ContentViewModelTests.\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suiteName))
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+        let store = RecentProjectStore(defaults: defaults)
+        let recorder = AutomationEventRecorder()
+        let model = ContentViewModel(
+            previewMode: false,
+            recentProjectStore: store,
+            automationLogger: { event, fields in
+                recorder.append(event, fields: fields)
+            }
+        )
+        let projectURL = FileManager.default.temporaryDirectory
+            .appending(path: UUID().uuidString, directoryHint: .isDirectory)
+            .appending(path: "Missing.aissproj")
+        let entry = try #require(store.recordProject(url: projectURL).first)
+
+        model.openRecentProject(entry)
+
+        #expect(model.recentProjects.isEmpty)
+        #expect(model.statusMessage == AppUIStrings.recentProjectUnavailableMessage)
+        #expect(recorder.events.contains { event, fields in
+            event == "recent_project_unavailable" && fields["status"] == .string("missing")
+        })
+    }
+
+    @Test func openRecentProjectUsesBookmarkResolvedURLWhenStoredPathIsOutdated() throws {
+        let suiteName = "ContentViewModelTests.\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suiteName))
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+        let store = RecentProjectStore(defaults: defaults)
+        let model = ContentViewModel(
+            previewMode: false,
+            recentProjectStore: store
+        )
+        let fixture = try makeAISSProjectFixture()
+
+        let recordedEntry = try #require(store.recordProject(url: fixture.projectURL).first)
+        let mismatchedEntry = RecentProjectEntry(
+            id: recordedEntry.id,
+            displayName: recordedEntry.displayName,
+            path: fixture.projectURL.deletingLastPathComponent().appending(path: "Missing.aissproj").path,
+            bookmarkData: recordedEntry.bookmarkData,
+            lastOpenedAt: recordedEntry.lastOpenedAt
+        )
+
+        model.openRecentProject(mismatchedEntry)
+
+        #expect(model.loadedAISSProjectURL?.standardizedFileURL.path == fixture.projectURL.standardizedFileURL.path)
+        #expect(model.selectedSrtURL?.lastPathComponent == "final.srt")
+        #expect(model.subtitles.map(\.text) == ["Project final one", "Project final two"])
+        #expect(model.statusMessage == AppUIStrings.projectLoadedMessage("Project Fixture", subtitleCount: 2))
+    }
+
+    @Test func openingSRTAfterAISSProjectClearsReferenceTracks() throws {
+        let model = ContentViewModel(previewMode: false)
+        let projectFixture = try makeAISSProjectFixture()
+        let srtFixture = try makePairedFixture(stem: "replacement_srt")
+
+        model.handleImportResult(.success([projectFixture.projectURL]))
+        #expect(model.projectReferenceTracks.count == 2)
+
+        model.handleImportResult(.success([srtFixture.srtURL]))
+
+        #expect(model.projectReferenceTracks.isEmpty)
+        #expect(model.selectedSrtURL?.standardizedFileURL.path == srtFixture.srtURL.standardizedFileURL.path)
+        #expect(model.subtitles.map(\.text) == ["Hello from SRT"])
+    }
+
+    @Test func savingImportedAISSProjectAfterAdGateUpdatesOnlyFinalTrack() async throws {
+        let recorder = AutomationEventRecorder()
+        let model = ContentViewModel(previewMode: false, automationLogger: { event, fields in
+            recorder.append(event, fields: fields)
+        })
+        let fixture = try makeAISSProjectFixture()
+        let beforeSTT1 = try String(contentsOf: fixture.stt1URL, encoding: .utf8)
+        let beforeSTT2 = try String(contentsOf: fixture.stt2URL, encoding: .utf8)
+
+        model.handleImportResult(.success([fixture.projectURL]))
+        let firstID = try #require(model.subtitles.first?.id)
+        model.updateSubtitleText(for: firstID, to: "Mobile final saved")
+
+        model.requestSRTExport()
+        #expect(model.srtExportAdGatePresentation?.placement == .srtExport)
+        model.continueSRTExportAfterAdGate()
+        await waitForViewModelTasks()
+
+        let savedFinal = try String(contentsOf: fixture.finalSRTURL, encoding: .utf8)
+        let afterSTT1 = try String(contentsOf: fixture.stt1URL, encoding: .utf8)
+        let afterSTT2 = try String(contentsOf: fixture.stt2URL, encoding: .utf8)
+        #expect(savedFinal.contains("Mobile final saved"))
+        #expect(savedFinal.contains("Project final one") == false)
+        #expect(afterSTT1 == beforeSTT1)
+        #expect(afterSTT2 == beforeSTT2)
+        #expect(model.isSRTExportPresented == false)
+        #expect(model.srtExportAdGatePresentation == nil)
+        #expect(model.statusMessage == AppUIStrings.projectFinalTrackSavedMessage("final.srt"))
+        #expect(model.unsavedSubtitleChanges.isEmpty)
+        #expect(model.projectReferenceTracks.map(\.source) == ["STT1", "STT2"])
+        let saveEvent = recorder.events.first { $0.0 == "aiss_project_final_srt_saved" }
+        #expect(saveEvent?.1["filename"] == .string("final.srt"))
+        #expect(saveEvent?.1["subtitle_count"] == .int(2))
+        #expect(saveEvent?.1["reference_track_count"] == .int(2))
+        #expect(saveEvent?.1["status"] == .string("ok"))
+    }
+}
