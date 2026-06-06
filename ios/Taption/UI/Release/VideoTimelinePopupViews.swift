@@ -10,6 +10,7 @@ struct VideoInfoDetailPopupView: View {
     @Environment(\.appUILocalization) private var appUILocalization
 
     @State private var inputSequence: [Int] = []
+    @State private var isActivationAlertPresented = false
 
     var body: some View {
         GeometryReader { geometry in
@@ -94,6 +95,14 @@ struct VideoInfoDetailPopupView: View {
                 .onTapGesture {}
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .alert("Admin Mode Activation", isPresented: $isActivationAlertPresented) {
+                Button("OK") {
+                    onToggleAdminMode()
+                    onDismiss()
+                }
+            } message: {
+                Text("Admin Mode has been activated.")
+            }
         }
         .ignoresSafeArea()
     }
@@ -105,9 +114,8 @@ struct VideoInfoDetailPopupView: View {
         if nextIndex < target.count && target[nextIndex] == quadrant {
             inputSequence.append(quadrant)
             if inputSequence.count == target.count {
-                onToggleAdminMode()
+                isActivationAlertPresented = true
                 inputSequence.removeAll()
-                onDismiss()
             }
         } else {
             if quadrant == target[0] {
