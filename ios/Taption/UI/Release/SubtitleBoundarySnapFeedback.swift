@@ -215,7 +215,7 @@ struct SubtitleBoundarySnapFeedback: Equatable, Sendable {
             || (originalFrame >= clampedPlayheadFrame && requestedFrame <= clampedPlayheadFrame)
         guard crossedOrReachedPlayhead else { return nil }
 
-        let threshold = max(8, Int((FrameClockSync.normalizeFPS(fps) * 0.14).rounded()))
+        let threshold = max(6, Int((FrameClockSync.normalizeFPS(fps) * 0.098).rounded()))
         guard abs(requestedFrame - clampedPlayheadFrame) <= threshold else { return nil }
         return clampedPlayheadFrame
     }

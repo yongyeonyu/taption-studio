@@ -194,7 +194,7 @@ enum SubtitleBoundarySnapping {
     }
 
     private static func snapThresholdFrames(fps: Double) -> Int {
-        max(8, Int((FrameClockSync.normalizeFPS(fps) * 0.14).rounded()))
+        max(6, Int((FrameClockSync.normalizeFPS(fps) * 0.098).rounded()))
     }
 
     private static func isExcluded(_ candidateFrame: Int, by excludedOriginalFrames: Set<Int>) -> Bool {

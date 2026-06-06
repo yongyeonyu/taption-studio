@@ -47,7 +47,7 @@ extension SubtitleBoundaryAdjustment {
             )
             ranges[current.id] = SubtitleBoundaryFrameRange(
                 startFrame: adjustedStart,
-                endFrame: currentRange.endFrame
+                endFrame: adjustedStart + (currentRange.endFrame - currentRange.startFrame)
             )
 
         case .end:
@@ -67,7 +67,7 @@ extension SubtitleBoundaryAdjustment {
                 excludedOriginalFrames: Set([currentRange.endFrame])
             )
             ranges[current.id] = SubtitleBoundaryFrameRange(
-                startFrame: currentRange.startFrame,
+                startFrame: adjustedEnd - (currentRange.endFrame - currentRange.startFrame),
                 endFrame: adjustedEnd
             )
         }

@@ -287,7 +287,7 @@ struct SubtitleSegmentsPanelView: View {
                 accessibilityLabel: "Show 8 seconds zoom scale",
                 iconAccentColor: zoomToolIconColor(for: .oneFrameScale)
             ) {
-                updateZoom(viewportWidth: viewportWidth, tool: "one_frame_scale") {
+                updateZoom(viewportWidth: viewportWidth, tool: "one_frame_scale", forceCenterPlayhead: true) {
                     let totalDuration = videoState.duration > 0
                         ? videoState.duration
                         : Double(timelineTotalFrames) / videoState.normalizedFPS
@@ -339,7 +339,12 @@ struct SubtitleSegmentsPanelView: View {
         return Color(red: rgb.red, green: rgb.green, blue: rgb.blue)
     }
 
-    private func updateZoom(viewportWidth: CGFloat, tool: String, update: () -> Void) {
+    private func updateZoom(
+        viewportWidth: CGFloat,
+        tool: String,
+        forceCenterPlayhead: Bool = false,
+        update: () -> Void
+    ) {
         onUserNavigationStarted()
         let oldViewport = TimelineViewportLayout.make(
             viewportWidth: viewportWidth,
@@ -354,7 +359,8 @@ struct SubtitleSegmentsPanelView: View {
             viewportWidth: viewportWidth,
             oldContentWidth: oldViewport.contentWidth,
             oldPlayheadContentX: oldViewport.playheadContentX,
-            oldPlayheadScreenX: oldViewport.playheadScreenX
+            oldPlayheadScreenX: oldViewport.playheadScreenX,
+            forceCenterPlayhead: forceCenterPlayhead
         )
         logTrackpadToolInteraction(tool)
     }
@@ -559,18 +565,40 @@ struct SubtitleSegmentsPanelView: View {
         viewportWidth: CGFloat,
         oldContentWidth: CGFloat,
         oldPlayheadContentX: CGFloat,
-        oldPlayheadScreenX: CGFloat
+        oldPlayheadScreenX: CGFloat,
+        forceCenterPlayhead: Bool = false
     ) {
         guard !zoomState.isFitToView else {
             viewportState.resetToFit()
             return
         }
+
+        let targetScreenX: CGFloat
+        if forceCenterPlayhead {
+            targetScreenX = viewportWidth / 2
+        } else {
+            let minScale = TimelineZoomState.fitScale
+            let maxScale = TimelineZoomState.maximumScale
+            let currentScale = max(minScale, min(maxScale, zoomState.scale))
+            let logMin = log(minScale)
+            let logMax = log(maxScale)
+            let logCurrent = log(currentScale)
+            let t = logMax > logMin ? (logCurrent - logMin) / (logMax - logMin) : 0.0
+
+            let total = max(1, timelineTotalFrames)
+            let current = max(0, min(total, videoState.currentFrame))
+            let fitPlayheadScreenX = viewportWidth * CGFloat(Double(current) / Double(total))
+            let centerPlayheadScreenX = viewportWidth / 2
+
+            targetScreenX = fitPlayheadScreenX + CGFloat(t) * (centerPlayheadScreenX - fitPlayheadScreenX)
+        }
+
         viewportState.centerOnScaledContentX(
             viewportWidth: viewportWidth,
             oldContentWidth: oldContentWidth,
             newContentWidth: zoomState.contentWidth(fitting: viewportWidth),
             contentX: oldPlayheadContentX,
-            contentScreenX: oldPlayheadScreenX
+            contentScreenX: targetScreenX
         )
     }
 

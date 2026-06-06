@@ -94,17 +94,20 @@ struct VideoInfoDetailPopupView: View {
                 .padding(.horizontal, 16)
                 .onTapGesture {}
             }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .alert("Admin Mode Activation", isPresented: $isActivationAlertPresented) {
+            .alert(isAdminModeActive ? "Release Mode Activation" : "Admin Mode Activation", isPresented: $isActivationAlertPresented) {
                 Button("OK") {
                     onToggleAdminMode()
                     onDismiss()
                 }
             } message: {
-                Text("Admin Mode has been activated.")
+                Text(isAdminModeActive ? "Release Mode has been activated." : "Admin Mode has been activated.")
             }
         }
         .ignoresSafeArea()
+    }
+
+    private var isAdminModeActive: Bool {
+        AppEnvironment.adminModeOverride ?? false
     }
 
     private func handleQuadrantTap(_ quadrant: Int) {

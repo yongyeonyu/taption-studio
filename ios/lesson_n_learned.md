@@ -17,6 +17,10 @@
   - 원칙: 편집 모드를 수동으로 시작하는 모든 입구(예: `beginSubtitleEditorTextEditing`)에서 `prepareSubtitleEditorTransfer`를 선제적으로 선언해 준다.
 - 설정 화면(`EditorSettingsPopupView`)의 카테고리 뷰들을 `ZStack`으로 묶어 한 번에 렌더링하면, 프로젝트/비디오가 아직 로드되지 않은 실행 초기(fresh launch) 상태에서 미초기화된 데이터나 바인딩을 가진 하위 카테고리(예: speech, system)가 강제로 평가되어 앱 크래시가 유발될 수 있다.
   - 원칙: 탭 형식의 설정 화면이나 여러 카테고리를 가지는 팝업 뷰에서는 모든 카테고리 콘텐츠를 `ZStack`으로 감싸지 않고, 선택된 카테고리만 `switch` 문으로 동적으로 평가하도록 구성해야 안전하다.
+- 자막 세그먼트가 비디오보다 길어질 때, `timelineDuration`이 `videoState.durationFrameTime`보다 길어지므로 `DetailedWaveformView`에 `waveformDuration`으로 `timelineDuration`을 넘겨주면 안 된다.
+  - 이유: `DetailedWaveformView`에 `timelineDuration`을 `waveformDuration`으로 넘겨주면, `WaveformVisibleRegionLayout.resolve()`에서 실제 60초짜리 오디오 파형이 65초로 늘어나서(stretching) 렌더링되므로, 오디오 파형과 비디오 싱크가 어긋나는(drift) 현상이 재발한다.
+  - 원칙: `DetailedWaveformView`를 생성할 때는 반드시 `waveformDuration`으로 `cache.descriptor.duration`을 사용해야 실제 오디오 구간만큼만 파형이 렌더링되고 싱크가 정확히 맞는다.
+
 
 ### 2026-06-05
 - 타임라인 자막세그먼트/터치패드 double click과 자막에디터 double click은 같은 편집모드가 아니다.

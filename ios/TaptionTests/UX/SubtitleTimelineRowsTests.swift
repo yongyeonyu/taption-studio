@@ -737,7 +737,7 @@ struct SubtitleTimelineRowsTests {
         #expect(snapped == 30)
     }
 
-    @Test func boundarySnappingUsesStrongerEightFrameMagnetFloor() {
+    @Test func boundarySnappingUsesStrongerSixFrameMagnetFloor() {
         let previous = SubtitleSegment(index: 1, start: 0.0, end: 1.0, text: "Previous")
         let current = SubtitleSegment(index: 2, start: 2.0, end: 3.0, text: "Current")
         let candidates = SubtitleBoundarySnapping.candidates(
@@ -748,7 +748,7 @@ struct SubtitleTimelineRowsTests {
         )
 
         let snapped = SubtitleBoundarySnapping.snapFrame(
-            requestedFrame: 38,
+            requestedFrame: 36,
             candidates: candidates,
             fps: 30,
             minimumFrame: 0,
@@ -1506,7 +1506,7 @@ struct SubtitleTimelineRowsTests {
         #expect(SubtitleTimelineRows.overlappingSegmentIDs(for: adjustedRows).isEmpty)
     }
 
-    @Test func startArrowClosesGapByStretchingCurrentSegmentWhenEndBoundaryIsDetached() {
+    @Test func startArrowClosesGapByMovingCurrentSegmentWhenEndBoundaryIsDetached() {
         let previous = SubtitleSegment(index: 1, start: 0.0, end: 1.0, text: "Previous")
         let current = SubtitleSegment(index: 2, start: 2.0, end: 3.0, text: "Current")
 
@@ -1525,11 +1525,11 @@ struct SubtitleTimelineRowsTests {
 
         #expect(FrameClockSync.segmentFrameRange(for: adjustedPrevious!, fps: 30).upperBound == 30)
         #expect(adjustedCurrentRange.lowerBound == 30)
-        #expect(adjustedCurrentRange.upperBound == 90) // keep end fixed and stretch toward previous
+        #expect(adjustedCurrentRange.upperBound == 60) // keep end fixed and stretch toward previous -> shift instead of stretch
         #expect(SubtitleTimelineRows.overlappingSegmentIDs(for: adjustedRows).isEmpty)
     }
 
-    @Test func endArrowClosesGapByStretchingCurrentSegmentWhenStartBoundaryIsDetached() {
+    @Test func endArrowClosesGapByMovingCurrentSegmentWhenStartBoundaryIsDetached() {
         let current = SubtitleSegment(index: 1, start: 0.0, end: 1.0, text: "Current")
         let next = SubtitleSegment(index: 2, start: 2.0, end: 3.0, text: "Next")
 
@@ -1547,7 +1547,7 @@ struct SubtitleTimelineRowsTests {
         let adjustedCurrentRange = FrameClockSync.segmentFrameRange(for: adjustedCurrent!, fps: 30)
 
         #expect(FrameClockSync.segmentFrameRange(for: adjustedNext!, fps: 30).lowerBound == 60)
-        #expect(adjustedCurrentRange.lowerBound == 0) // keep start fixed and stretch toward next
+        #expect(adjustedCurrentRange.lowerBound == 30) // keep start fixed and stretch toward next -> shift instead of stretch
         #expect(adjustedCurrentRange.upperBound == 60)
         #expect(SubtitleTimelineRows.overlappingSegmentIDs(for: adjustedRows).isEmpty)
     }

@@ -21,6 +21,8 @@ struct VideoPlayerPanelView: View {
     @State private var transientCenterOverlayScale: CGFloat = 0.82
     @State private var centerOverlaySequence = 0
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
+    @State private var volume: Float = 1.0
+    @State private var isVolumeInteracting = false
 
     var body: some View {
         BorderPanel(title: AppUIStrings.videoPanelTitle, showsTitle: false, drawsBorder: false) {
@@ -79,6 +81,30 @@ struct VideoPlayerPanelView: View {
                         .position(x: videoContentRect.midX, y: videoContentRect.midY)
                         .clipped()
                         .allowsHitTesting(false)
+                    }
+
+                    if isVideoLoaded {
+                        HStack {
+                            Spacer()
+                            VerticalVolumeSlider(volume: $volume, isInteracting: $isVolumeInteracting)
+                                .opacity(isVolumeInteracting ? 1.0 : 0.5)
+                                .animation(.easeInOut(duration: 0.2), value: isVolumeInteracting)
+                                .padding(.trailing, compact ? 8 : 16)
+                        }
+                        .allowsHitTesting(true)
+                    }
+                }
+                .onChange(of: volume) { _, newValue in
+                    player?.volume = newValue
+                }
+                .onAppear {
+                    if let player {
+                        volume = player.volume
+                    }
+                }
+                .onChange(of: player) { _, newPlayer in
+                    if let newPlayer {
+                        volume = newPlayer.volume
                     }
                 }
                 .overlay {
@@ -339,6 +365,63 @@ struct VideoSourceStatusView: View {
 
     private func uiText(_ source: String) -> String {
         appUILocalization.text(source)
+    }
+}
+
+struct VerticalVolumeSlider: View {
+    @Binding var volume: Float
+    @Binding var isInteracting: Bool
+
+    var body: some View {
+        VStack(spacing: 8) {
+            Image(systemName: volume == 0 ? "speaker.slash.fill" : (volume < 0.33 ? "speaker.1.fill" : (volume < 0.66 ? "speaker.2.fill" : "speaker.3.fill")))
+                .font(.system(size: 13, weight: .bold))
+                .foregroundStyle(.white)
+                .frame(width: 24, height: 24)
+                .background(Color.black.opacity(0.35))
+                .clipShape(Circle())
+                .onTapGesture {
+                    if volume > 0 {
+                        volume = 0
+                    } else {
+                        volume = 0.5
+                    }
+                }
+
+            // Slider Track
+            GeometryReader { geom in
+                ZStack(alignment: .bottom) {
+                    Capsule()
+                        .fill(Color.white.opacity(0.24))
+                        .frame(width: 5)
+
+                    Capsule()
+                        .fill(Color.white)
+                        .frame(width: 5, height: geom.size.height * CGFloat(volume))
+                }
+                .frame(maxWidth: .infinity)
+                .contentShape(Rectangle())
+                .gesture(
+                    DragGesture(minimumDistance: 0)
+                        .onChanged { val in
+                            isInteracting = true
+                            let height = geom.size.height
+                            guard height > 0 else { return }
+                            let progress = 1.0 - (val.location.y / height)
+                            volume = Float(max(0.0, min(1.0, progress)))
+                        }
+                        .onEnded { _ in
+                            DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) {
+                                isInteracting = false
+                            }
+                        }
+                )
+            }
+            .frame(width: 20, height: 90)
+        }
+        .padding(6)
+        .background(Color.black.opacity(0.3))
+        .clipShape(RoundedRectangle(cornerRadius: 12))
     }
 }
 
