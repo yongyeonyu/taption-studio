@@ -392,7 +392,7 @@ func waitForViewModelTasks() async {
 
 @MainActor
 func waitForViewModelTasks(until condition: @MainActor () -> Bool) async {
-    for _ in 0..<50 {
+    for _ in 0..<300 {
         if condition() {
             return
         }

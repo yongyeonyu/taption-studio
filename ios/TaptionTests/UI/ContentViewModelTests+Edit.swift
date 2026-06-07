@@ -636,7 +636,7 @@ extension ContentViewModelTests {
         #expect(model.subtitles[0].start == 0.0)
         #expect(model.subtitles[0].end == 2.0)
         #expect(model.subtitles[0].text == "Current Next")
-        #expect(model.subtitles[0].speaker == "S2")
+        #expect(model.subtitles[0].speaker == "S1")
         #expect(model.selectedSubtitleID == current.id)
     }
 
@@ -852,6 +852,44 @@ extension ContentViewModelTests {
         #expect(model.subtitles[1].end == 5.0)
     }
 
+    @Test func overwriteSubtitleProposalUsesFallbackForMultiCoveredGrowth() {
+        let model = ContentViewModel(previewMode: false)
+        let first = SubtitleSegment(index: 1, start: 0.0, end: 1.0, text: "First")
+        let second = SubtitleSegment(index: 2, start: 1.0, end: 2.0, text: "Second")
+        let outer = SubtitleSegment(index: 3, start: 2.0, end: 3.0, text: "Outer")
+        let current = SubtitleSegment(index: 4, start: 4.0, end: 5.0, text: "Current")
+        model.videoState = VideoPresentationState(
+            currentTime: 0,
+            duration: 6,
+            currentFrame: 0,
+            totalFrames: 180,
+            fps: 30,
+            resolution: .zero,
+            sourceName: "sample.mp4"
+        )
+        model.subtitles = [first, second, outer, current]
+        let proposal = SubtitleSegmentMergeProposal(
+            leftSegmentID: second.id,
+            rightSegmentID: current.id,
+            keepSegmentID: current.id,
+            coveredSegmentIDs: [second.id, outer.id],
+            selectedSegmentIDs: [second.id, outer.id, current.id],
+            draggedSegmentID: current.id,
+            target: .previous,
+            proposedStartFrame: 30,
+            proposedEndFrame: 150,
+            previewSubtitles: []
+        )
+
+        model.deleteCoveredSubtitleSegment(proposal)
+
+        #expect(model.subtitles.map(\.text) == ["First", "Current"])
+        #expect(model.subtitles[0].start == 0.0)
+        #expect(model.subtitles[0].end == 1.0)
+        #expect(model.subtitles[1].start == 1.0)
+        #expect(model.subtitles[1].end == 5.0)
+    }
+
     @Test func deleteSubtitleMergeProposalRemovesOnlyDeleteTargetSegment() {
         let model = ContentViewModel(previewMode: false)
         let first = SubtitleSegment(index: 1, start: 0.0, end: 1.0, text: "First")
@@ -888,7 +926,7 @@ extension ContentViewModelTests {
         #expect(model.statusMessage == AppUIStrings.subtitleSelectionDeletedMessage)
     }
 
-    @Test func deleteSubtitleMergeProposalWithMultipleCoveredSegmentsDeletesOnlyPrimaryTarget() {
+    @Test func deleteSubtitleMergeProposalWithMultipleCoveredSegmentsDeletesAllCoveredSegments() {
         let model = ContentViewModel(previewMode: false)
         let first = SubtitleSegment(index: 1, start: 0.0, end: 1.0, text: "First")
         let second = SubtitleSegment(index: 2, start: 1.0, end: 2.0, text: "Second")
@@ -920,7 +958,7 @@ extension ContentViewModelTests {
         model.selectSubtitle(current.id)
         model.deleteSubtitleMergeProposal(proposal)
 
-        #expect(model.subtitles.map(\.text) == ["Second", "Current", "Trailing"])
+        #expect(model.subtitles.map(\.text) == ["Current", "Trailing"])
         #expect(model.selectedSubtitleID == current.id)
     }
 
@@ -1595,7 +1633,7 @@ extension ContentViewModelTests {
         #expect(model.subtitles == [previous, current, next])
     }
 
-    @Test func liveSegmentArrowDragMovesOnlyDetachedEdgeUntilRelease() {
+    @Test func segmentArrowDragMovesBothBoundariesWhenDetached() {
         let model = ContentViewModel(previewMode: false)
         let left = SubtitleSegment(index: 1, start: 0.0, end: 1.0, text: "Left")
         let right = SubtitleSegment(index: 2, start: 3.0, end: 4.0, text: "Right")
@@ -1610,6 +1648,27 @@ extension ContentViewModelTests {
         #expect(model.canUndoSubtitleEdit == false)
 
         model.finishSubtitleBoundaryDrag(segmentID: left.id, edge: .end, behavior: .singleEdge, targetFrame: 45)
+
+        #expect(model.canUndoSubtitleEdit == true)
+        model.undoSubtitleEdit()
+        #expect(model.subtitles == [left, right])
+    }
+
+    @Test func segmentArrowDragShiftsBothBoundariesWhenDetachedWithMovingBehavior() {
+        let model = ContentViewModel(previewMode: false)
+        let left = SubtitleSegment(index: 1, start: 0.0, end: 1.0, text: "Left")
+        let right = SubtitleSegment(index: 2, start: 3.0, end: 4.0, text: "Right")
+        model.subtitles = [left, right]
+
+        model.beginSubtitleBoundaryDrag(segmentID: left.id, edge: .end, behavior: .singleEdgeMove)
+        model.updateSubtitleBoundaryDrag(segmentID: left.id, edge: .end, behavior: .singleEdgeMove, targetFrame: 45)
+
+        #expect(abs((model.subtitles[0].start) - 0.5) < 0.0001)
+        #expect(abs((model.subtitles[0].end) - 1.5) < 0.0001)
+        #expect(abs((model.subtitles[1].start) - 3.0) < 0.0001)
+        #expect(model.canUndoSubtitleEdit == false)
+
+        model.finishSubtitleBoundaryDrag(segmentID: left.id, edge: .end, behavior: .singleEdgeMove, targetFrame: 45)
 
         #expect(model.canUndoSubtitleEdit == true)
         model.undoSubtitleEdit()
@@ -1655,6 +1714,25 @@ extension ContentViewModelTests {
         #expect(model.canUndoSubtitleEdit == true)
     }
 
+    @Test func segmentArrowDragClosesGapToPreviousByMovingCurrentSegmentWithMovingBehavior() {
+        let model = ContentViewModel(previewMode: false)
+        let previous = SubtitleSegment(index: 1, start: 0.0, end: 1.0, text: "Previous")
+        let current = SubtitleSegment(index: 2, start: 2.0, end: 3.0, text: "Current")
+        model.subtitles = [previous, current]
+
+        model.beginSubtitleBoundaryDrag(segmentID: current.id, edge: .start, behavior: .singleEdgeMove)
+        model.updateSubtitleBoundaryDrag(segmentID: current.id, edge: .start, behavior: .singleEdgeMove, targetFrame: 31)
+
+        #expect(abs(model.subtitles[0].start - 0.0) < 0.0001)
+        #expect(abs(model.subtitles[0].end - 1.0) < 0.0001)
+        #expect(abs(model.subtitles[1].start - 1.0) < 0.0001)
+        #expect(abs(model.subtitles[1].end - 2.0) < 0.0001)
+
+        model.finishSubtitleBoundaryDrag(segmentID: current.id, edge: .start, behavior: .singleEdgeMove, targetFrame: 31)
+
+        #expect(model.canUndoSubtitleEdit == true)
+    }
+
     @Test func segmentArrowDragClosesGapToNextByStretchingCurrentSegment() {
         let model = ContentViewModel(previewMode: false)
         let current = SubtitleSegment(index: 1, start: 0.0, end: 1.0, text: "Current")
@@ -1670,6 +1748,25 @@ extension ContentViewModelTests {
         #expect(abs(model.subtitles[1].end - 3.0) < 0.0001)
 
         model.finishSubtitleBoundaryDrag(segmentID: current.id, edge: .end, behavior: .singleEdge, targetFrame: 59)
+
+        #expect(model.canUndoSubtitleEdit == true)
+    }
+
+    @Test func segmentArrowDragClosesGapToNextByMovingCurrentSegmentWithMovingBehavior() {
+        let model = ContentViewModel(previewMode: false)
+        let current = SubtitleSegment(index: 1, start: 0.0, end: 1.0, text: "Current")
+        let next = SubtitleSegment(index: 2, start: 2.0, end: 3.0, text: "Next")
+        model.subtitles = [current, next]
+
+        model.beginSubtitleBoundaryDrag(segmentID: current.id, edge: .end, behavior: .singleEdgeMove)
+        model.updateSubtitleBoundaryDrag(segmentID: current.id, edge: .end, behavior: .singleEdgeMove, targetFrame: 59)
+
+        #expect(abs(model.subtitles[0].start - 1.0) < 0.0001)
+        #expect(abs(model.subtitles[0].end - 2.0) < 0.0001)
+        #expect(abs(model.subtitles[1].start - 2.0) < 0.0001)
+        #expect(abs(model.subtitles[1].end - 3.0) < 0.0001)
+
+        model.finishSubtitleBoundaryDrag(segmentID: current.id, edge: .end, behavior: .singleEdgeMove, targetFrame: 59)
 
         #expect(model.canUndoSubtitleEdit == true)
     }

@@ -43,18 +43,26 @@ struct SubtitleBoundaryArrowHandleView: View {
     let totalFrames: Int
     let touchTargetHeight: CGFloat
     let visualOffsetY: CGFloat
-    let onBeginDrag: () -> Void
+    let onBeginDrag: (SubtitleBoundaryDragBehavior) -> Void
     let onSelectSegment: () -> Void
-    let onDragChanged: (Int) -> Void
-    let onDragEnded: (Int) -> Void
+    let onDragChanged: (Int, SubtitleBoundaryDragBehavior) -> Void
+    let onDragEnded: (Int, SubtitleBoundaryDragBehavior) -> Void
     @State private var dragTouchOffsetX: CGFloat?
     @State private var isTouchActive = false
     @State private var isReleaseGraceActive = false
     @State private var releaseGraceToken = UUID()
     @State private var isHovered = false
     @State private var didSelectByTouch = false
+    @State private var isMovingMode = false
+    @State private var longPressWorkItem: DispatchWorkItem? = nil
 
     var body: some View {
+        let originalWidth = BoundaryHandleInteractionTuning.touchTargetSize
+        let extraWidth: CGFloat = 20
+        let expandedWidth = originalWidth + extraWidth
+        let offsetX = edge == .start ? (extraWidth / 2) : -(extraWidth / 2)
+        let arrowOffsetX = edge == .start ? -(extraWidth / 2) : (extraWidth / 2)
+
         ZStack {
             Rectangle().fill(Color.clear)
             SubtitleBoundaryArrowShape(edge: edge)
@@ -67,13 +75,14 @@ struct SubtitleBoundaryArrowHandleView: View {
                     width: BoundaryHandleInteractionTuning.arrowVisibleWidth,
                     height: BoundaryHandleInteractionTuning.arrowVisibleHeight
                 )
-                .offset(y: visualOffsetY)
+                .offset(x: arrowOffsetX, y: visualOffsetY)
         }
         .frame(
-            width: BoundaryHandleInteractionTuning.touchTargetSize,
+            width: expandedWidth,
             height: touchTargetHeight
         )
         .contentShape(Rectangle())
+        .offset(x: offsetX)
         .onHover { hovering in
             isHovered = hovering
         }
@@ -98,13 +107,14 @@ struct SubtitleBoundaryArrowHandleView: View {
             kind: .arrow,
             isSelected: isHovered || isTouchActive || isReleaseGraceActive,
             isMergePreviewActive: isMergePreviewActive,
-            isErrorSegment: isErrorSegment
+            isErrorSegment: isErrorSegment,
+            isMovingMode: isMovingMode
         )
     }
 
     private var dragGesture: some Gesture {
         DragGesture(
-            minimumDistance: BoundaryHandleInteractionTuning.dragMinimumDistance,
+            minimumDistance: 0,
             coordinateSpace: .named(TimelineBoundaryDragCoordinateSpace.name)
         )
             .onChanged { value in
@@ -115,15 +125,37 @@ struct SubtitleBoundaryArrowHandleView: View {
                 if dragTouchOffsetX == nil {
                     dragTouchOffsetX = value.startLocation.x - originX
                     beginTouchFeedback()
-                    onBeginDrag()
+                    onBeginDrag(isMovingMode ? .singleEdgeMove : .singleEdge)
+                    
+                    let workItem = DispatchWorkItem {
+                        isMovingMode = true
+                        let generator = UIImpactFeedbackGenerator(style: .medium)
+                        generator.impactOccurred()
+                        onBeginDrag(.singleEdgeMove)
+                    }
+                    longPressWorkItem = workItem
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.4, execute: workItem)
                 }
-                onDragChanged(targetFrame(locationX: value.location.x))
+                
+                if !isMovingMode {
+                    let travel = sqrt(value.translation.width * value.translation.width + value.translation.height * value.translation.height)
+                    if travel > 10 {
+                        longPressWorkItem?.cancel()
+                        longPressWorkItem = nil
+                    }
+                }
+                
+                onDragChanged(targetFrame(locationX: value.location.x), isMovingMode ? .singleEdgeMove : .singleEdge)
             }
             .onEnded { value in
-                onDragEnded(targetFrame(locationX: value.location.x))
+                longPressWorkItem?.cancel()
+                longPressWorkItem = nil
+                
+                onDragEnded(targetFrame(locationX: value.location.x), isMovingMode ? .singleEdgeMove : .singleEdge)
                 dragTouchOffsetX = nil
                 endTouchFeedbackWithGrace()
                 didSelectByTouch = false
+                isMovingMode = false
             }
     }
 
@@ -167,14 +199,25 @@ struct SubtitleBoundaryArrowShape: Shape {
         let shaftTopY = centerY - rect.height * SubtitleBoundaryArrowMetrics.shaftHalfHeightRatio
         let shaftBottomY = centerY + rect.height * SubtitleBoundaryArrowMetrics.shaftHalfHeightRatio
 
+        let v0 = CGPoint(x: headX, y: centerY)
+        let v1 = CGPoint(x: neckX, y: pointTopY)
+        let v2 = CGPoint(x: neckX, y: shaftTopY)
+        let v3 = CGPoint(x: tailX, y: shaftTopY)
+        let v4 = CGPoint(x: tailX, y: shaftBottomY)
+        let v5 = CGPoint(x: neckX, y: shaftBottomY)
+        let v6 = CGPoint(x: neckX, y: pointBottomY)
+
         var path = Path()
-        path.move(to: CGPoint(x: headX, y: centerY))
-        path.addLine(to: CGPoint(x: neckX, y: pointTopY))
-        path.addLine(to: CGPoint(x: neckX, y: shaftTopY))
-        path.addLine(to: CGPoint(x: tailX, y: shaftTopY))
-        path.addLine(to: CGPoint(x: tailX, y: shaftBottomY))
-        path.addLine(to: CGPoint(x: neckX, y: shaftBottomY))
-        path.addLine(to: CGPoint(x: neckX, y: pointBottomY))
+        let r: CGFloat = 1.2
+
+        path.move(to: CGPoint(x: (headX + neckX) / 2, y: (centerY + pointTopY) / 2))
+        path.addArc(tangent1End: v1, tangent2End: v2, radius: r)
+        path.addArc(tangent1End: v2, tangent2End: v3, radius: r)
+        path.addArc(tangent1End: v3, tangent2End: v4, radius: r)
+        path.addArc(tangent1End: v4, tangent2End: v5, radius: r)
+        path.addArc(tangent1End: v5, tangent2End: v6, radius: r)
+        path.addArc(tangent1End: v6, tangent2End: v0, radius: r)
+        path.addArc(tangent1End: v0, tangent2End: v1, radius: r)
         path.closeSubpath()
         return path
     }

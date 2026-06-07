@@ -308,10 +308,10 @@ struct EditorWidgetLayoutTests {
         )
 
         #expect(layout.videoWidth == 336)
-        #expect(layout.segmentsHeight == 204)
+        #expect(layout.segmentsHeight == 216)
         #expect(layout.subtitleWidth == 862)
         #expect(layout.topHeight == layout.maxTopHeight)
-        #expect(layout.topHeight == 445)
+        #expect(layout.topHeight == 436)
     }
 
     @Test func largeAdaptiveTopBannerHeightIsCappedForTabletLandscape() {

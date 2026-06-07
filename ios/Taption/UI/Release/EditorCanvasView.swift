@@ -589,6 +589,7 @@ struct EditorCanvasView: View {
                 textInputNavigationController.clear()
             }
         }
+        .accessibilityElement(children: .contain)
         .accessibilityValue(editorAccessibilityValue)
         .accessibilityIdentifier("screen.editor")
     }
@@ -766,10 +767,14 @@ struct EditorCanvasView: View {
                 onRequestFrameJump: requestVideoFrameJump,
                 onRequestVideoInfo: requestVideoInfo
             )
-            .clipped()
+            // .clipped() removed: blocks UIKit gesture delivery to volume slider
             .overlay {
                 if isPendingSliceDraftInteractionPresented {
-                    EditorTapDismissOverlay(onDismiss: cancelPendingSliceDraftInteractions)
+                    GeometryReader { geo in
+                        EditorTapDismissOverlay(onDismiss: cancelPendingSliceDraftInteractions)
+                            .frame(width: max(0, geo.size.width - 160))
+                            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+                    }
                 }
             }
         case .waveform:

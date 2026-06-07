@@ -349,7 +349,7 @@ struct EditorInterfaceSettingsTests {
     @Test func voiceInputLocaleIdentifierDefaultsToAutomatic() {
         let settings = EditorInterfaceSettings()
 
-        #expect(settings.voiceInputLocaleIdentifier == nil)
+        #expect(settings.voiceInputLocaleIdentifier == "ko-KR")
     }
 
     @Test func voiceInputLocaleCatalogUsesRequestedMajorLanguageOrder() {

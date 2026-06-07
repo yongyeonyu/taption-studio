@@ -198,20 +198,24 @@ enum HelpLanguage: String, CaseIterable, Identifiable, Equatable {
             return localizedTitle
         case .korean:
             switch topicID {
-            case "help-timing":
-                return "플레이헤드 이동과 자막 길이 조절을 빠르게 익히는 안내입니다."
-            case "help-split":
-                return "플레이헤드 기준으로 자막과 무음 구간을 나누는 방법입니다."
-            case "help-merge":
-                return "겹치는 자막을 합치거나 덮어쓰는 방법입니다."
-            case "help-voice":
-                return "한 줄씩 음성을 입력하고 다음 자막으로 넘기는 방법입니다."
-            case "help-trackpad":
-                return "트랙패드로 타임라인을 밀고, 두 손가락 아래 제스처로 분할하는 방법입니다."
-            case "help-special":
-                return "스페셜 버튼으로 이동, 재생, 반복을 빠르게 쓰는 방법입니다."
-            case "help-style":
-                return "자막 모양을 바꾸고 저장 또는 출력하는 방법입니다."
+            case "help-file-open":
+                return "영상과 자막 파일을 편리하게 불러오고 관리할 수 있습니다."
+            case "help-subtitle-editor":
+                return "자막 추가, 삭제, 텍스트 편집 및 상태별 색상 표시를 활용합니다."
+            case "help-segment-adjustment":
+                return "파형 위에서 자막의 길이와 위치를 정밀하게 조절합니다."
+            case "help-playhead":
+                return "편집 위치를 탐색하고, 슬라이스 제스처로 자막을 삭제하거나 분할합니다."
+            case "help-video-player":
+                return "영상을 재생/정지하고 프레임 크기와 상세 미디어 정보를 확인합니다."
+            case "help-touch-widget":
+                return "멀티터치 제스처와 롱프레스를 통해 타임라인 조작을 빠르게 수행합니다."
+            case "help-zoom-widget":
+                return "타임라인 줌 배율을 정밀하게 제어하거나 특정 화면 너비에 맞춥니다."
+            case "help-special-button":
+                return "트랙패드 옆 스페셜 버튼을 사용하여 이전/다음 자막 이동 및 반복 재생을 손쉽게 수행합니다."
+            case "help-global-canvas":
+                return "색상 구분으로 자막/무음 구간을 파악하고 드래그하여 탐색합니다."
             default:
                 return "\(localizedTitle)에 대한 빠른 안내입니다."
             }
@@ -234,76 +238,92 @@ enum HelpLanguage: String, CaseIterable, Identifiable, Equatable {
 
     private static let localizedTopicTitles: [HelpLanguage: [String: String]] = [
         .korean: [
-            "help-timing": "1. 기본 타이밍 및 탐색",
-            "help-split": "2. 자막 분할",
-            "help-merge": "3. 자막 병합",
-            "help-voice": "4. 음성 및 대본 입력",
-            "help-trackpad": "5. 트랙패드 조작",
-            "help-special": "6. 스페셜 버튼",
-            "help-style": "7. 스타일 및 내보내기"
+            "help-file-open": "1. 파일 열기",
+            "help-subtitle-editor": "2. 자막 에디터",
+            "help-segment-adjustment": "3. 자막 세그먼트 조정",
+            "help-playhead": "4. 플레이헤드 기능",
+            "help-video-player": "5. 비디오 플레이어",
+            "help-touch-widget": "6. 터치 위젯",
+            "help-zoom-widget": "7. 줌 위젯",
+            "help-special-button": "8. 스페셜 버튼",
+            "help-global-canvas": "9. 글로벌 캔버스"
         ],
         .japanese: [
-            "help-timing": "1. 基本タイミングとナビゲーション",
-            "help-split": "2. 字幕の分割",
-            "help-merge": "3. 字幕の結合",
-            "help-voice": "4. 音声と台本入力",
-            "help-trackpad": "5. トラックパッド操作",
-            "help-special": "6. スペシャルボタン",
-            "help-style": "7. スタイルとエクスポート"
+            "help-file-open": "1. ファイルを開く",
+            "help-subtitle-editor": "2. 字幕エディタ",
+            "help-segment-adjustment": "3. 字幕セグメントの調整",
+            "help-playhead": "4. プレイヘッド機能",
+            "help-video-player": "5. ビデオプレーヤー",
+            "help-touch-widget": "6. タッチウィジェット",
+            "help-zoom-widget": "7. ズームウィジェット",
+            "help-special-button": "8. スペシャルボタン",
+            "help-global-canvas": "9. グローバルキャンバス"
         ],
         .spanish: [
-            "help-timing": "1. Tiempo básico y navegación",
-            "help-split": "2. Dividir subtítulos",
-            "help-merge": "3. Combinar subtítulos",
-            "help-voice": "4. Voz y guion",
-            "help-trackpad": "5. Control del trackpad",
-            "help-special": "6. Botones especiales",
-            "help-style": "7. Estilo y exportación"
+            "help-file-open": "1. Abrir archivos",
+            "help-subtitle-editor": "2. Editor de subtítulos",
+            "help-segment-adjustment": "3. Ajustar segmentos",
+            "help-playhead": "4. Funciones de reproducción",
+            "help-video-player": "5. Reproductor de video",
+            "help-touch-widget": "6. Widget táctil",
+            "help-zoom-widget": "7. Widget de zoom",
+            "help-special-button": "8. Botones especiales",
+            "help-global-canvas": "9. Lienzo global"
         ],
         .french: [
-            "help-timing": "1. Temps de base et navigation",
-            "help-split": "2. Diviser les sous-titres",
-            "help-merge": "3. Fusionner les sous-titres",
-            "help-voice": "4. Voix et scénario",
-            "help-trackpad": "5. Commandes du trackpad",
-            "help-special": "6. Boutons speciaux",
-            "help-style": "7. Style et exportation"
+            "help-file-open": "1. Ouvrir des fichiers",
+            "help-subtitle-editor": "2. Éditeur de sous-titres",
+            "help-segment-adjustment": "3. Ajuster les segments",
+            "help-playhead": "4. Fonctions de lecture",
+            "help-video-player": "5. Lecteur vidéo",
+            "help-touch-widget": "6. Widget tactile",
+            "help-zoom-widget": "7. Widget de zoom",
+            "help-special-button": "8. Boutons spéciaux",
+            "help-global-canvas": "9. Canvas global"
         ],
         .german: [
-            "help-timing": "1. Basis-Timing & Navigation",
-            "help-split": "2. Untertitel teilen",
-            "help-merge": "3. Untertitel zusammenführen",
-            "help-voice": "4. Sprache & Skript",
-            "help-trackpad": "5. Trackpad-Steuerung",
-            "help-special": "6. Spezialtasten",
-            "help-style": "7. Stil & Export"
+            "help-file-open": "1. Dateien öffnen",
+            "help-subtitle-editor": "2. Untertitel-Editor",
+            "help-segment-adjustment": "3. Segmente anpassen",
+            "help-playhead": "4. Playhead-Funktionen",
+            "help-video-player": "5. Videoplayer",
+            "help-touch-widget": "6. Touch-Widget",
+            "help-zoom-widget": "7. Zoom-Widget",
+            "help-special-button": "8. Spezialtasten",
+            "help-global-canvas": "9. Globales Canvas"
         ],
         .portuguese: [
-            "help-timing": "1. Tempo básico e navegação",
-            "help-split": "2. Dividir legendas",
-            "help-merge": "3. Mesclar legendas",
-            "help-voice": "4. Voz e roteiro",
-            "help-trackpad": "5. Controle do trackpad",
-            "help-special": "6. Botoes especiais",
-            "help-style": "7. Estilo e exportação"
+            "help-file-open": "1. Abrir arquivos",
+            "help-subtitle-editor": "2. Editor de legendas",
+            "help-segment-adjustment": "3. Ajustar segmentos",
+            "help-playhead": "4. Recursos do cursor",
+            "help-video-player": "5. Reprodutor de vídeo",
+            "help-touch-widget": "6. Widget de toque",
+            "help-zoom-widget": "7. Widget de zoom",
+            "help-special-button": "8. Botões especiais",
+            "help-global-canvas": "9. Tela global"
         ],
         .hindi: [
-            "help-timing": "1. बुनियादी समय और नेविगेशन",
-            "help-split": "2. उपशीर्षक विभाजित करें",
-            "help-merge": "3. उपशीर्षक मर्ज करें",
-            "help-voice": "4. आवाज और स्क्रिप्ट",
-            "help-trackpad": "5. ट्रैकपैड नियंत्रण",
-            "help-special": "6. स्पेशल बटन",
-            "help-style": "7. शैली और निर्यात"
+            "help-file-open": "1. फ़ाइलें खोलें",
+            "help-subtitle-editor": "2. सबटाइ틀 एडिटर",
+            "help-segment-adjustment": "3. सेगमेंट समायोजित करें",
+            "help-playhead": "4. प्लेहे드 विशेषताएं",
+            "help-video-player": "5. वीडियो प्लेयर",
+            "help-touch-widget": "6. स्पर्श विजेट",
+            "help-zoom-widget": "7. ज़ूम विजेट",
+            "help-special-button": "8. विशेष बटन",
+            "help-global-canvas": "9. 글로벌 कैनवास"
         ],
         .chineseSimplified: [
-            "help-timing": "1. 基本时间与导航",
-            "help-split": "2. 分割字幕",
-            "help-merge": "3. 合并字幕",
-            "help-voice": "4. 语音与脚本",
-            "help-trackpad": "5. 触控板操作",
-            "help-special": "6. 特殊按钮",
-            "help-style": "7. 样式与导出"
+            "help-file-open": "1. 打开文件",
+            "help-subtitle-editor": "2. 字幕编辑器",
+            "help-segment-adjustment": "3. 调整字幕片段",
+            "help-playhead": "4. 播放头功能",
+            "help-video-player": "5. 视频播放器",
+            "help-touch-widget": "6. 触控小部件",
+            "help-zoom-widget": "7. 缩放小部件",
+            "help-special-button": "8. 特殊按钮",
+            "help-global-canvas": "9. 全局画布"
         ]
     ]
 }

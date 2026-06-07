@@ -51,6 +51,11 @@
   - 원칙: 오른쪽 슬라이더 트랙 오프셋은 아이콘/간격/패딩 기반의 단일 보정으로 정리하고, `volumeTrackStartOffset`/`clampVolumeY` 계산을 단순화해 `video_panel_volume_slider_*` 이벤트가 항상 발생하도록 만든다.
 - 앱 시작 광고가 `interstitial_show_presenting` 직후 `interstitial_show_timeout`으로 멈추는 경우, 다음 `onAppear`에서 광고가 다시 걸리지 않고 `already_requested`만 반복되어 시작 광고가 누락되는 상황을 확인했다.
   - 원칙: `interstitial_show_timeout`에서 `activeInterstitial` 존재 여부와 관계없이 `finishCurrentRequest`를 호출해 인터스티셜 coordinator 상태를 즉시 clear 하도록 하고, 다음 시작 광고 호출이 다시 `launch_interstitial_task_started`까지 이어지게 한다.
+- SwiftUI `UIViewRepresentable` 내부의 `UIPanGestureRecognizer`/`UITapGestureRecognizer`가 `hitTest` → `self` 반환해도 `touchesBegan`이 호출되지 않는 문제가 있었다.
+  - 근본 원인: SwiftUI modifier들(`.clipped()`, `.clipShape()`, `.opacity()` 등)이 UIKit 레벨에서 `_UIInheritedView`라는 컨테이너 뷰를 생성하고 `clipsToBounds = true`를 설정한다. 자식 UIView의 `hitTest`가 `self`를 반환해도, 부모 `_UIInheritedView`의 `pointInside` 체크에서 좌표가 bounds 밖으로 판정되어 UIKit touch dispatch가 터치를 전달하지 않는다.
+  - 디버깅 방법: `hitTest` override에서 superview 체인을 로깅하여 `clipsToBounds: true`인 부모 뷰를 특정한다. `hitTest` 호출은 되지만 `touchesBegan`이 안 오면 UIKit 부모 뷰의 clipping 문제이다.
+  - 해결: 제스처를 UIView가 아닌 `UIWindow`에 직접 추가하여 SwiftUI 터치 체인을 완전 우회한다. `gestureRecognizerShouldBegin`에서 `convert(_:from: window)`로 터치 좌표를 변환하여 슬라이더 영역일 때만 제스처를 활성화한다.
+  - 원칙: SwiftUI 안에서 UIKit 제스처가 필요할 때, 뷰 계층 깊이 2단계 이상이면 Window-level 제스처를 우선 고려한다. `_UIInheritedView`의 `clipsToBounds`는 SwiftUI가 내부적으로 관리하므로 직접 제어가 불가능하다.
 
 
 ### 2026-06-05

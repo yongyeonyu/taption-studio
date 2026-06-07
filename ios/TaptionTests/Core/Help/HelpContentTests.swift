@@ -4,13 +4,15 @@ import Testing
 struct HelpContentTests {
     @Test func helpTopicsStayUniqueAndOrdered() async throws {
         let expectedTopics = [
-            "1. 이동과 길이 조절",
-            "2. 자막 나누기",
-            "3. 자막 합치기",
-            "4. 음성 입력",
-            "5. 트랙패드 조작",
-            "6. 스페셜 버튼",
-            "7. 스타일과 출력"
+            "1. Open Files",
+            "2. Subtitle Editor",
+            "3. Adjust Segments",
+            "4. Playhead Features",
+            "5. Video Player",
+            "6. Touch Widget",
+            "7. Zoom Widget",
+            "8. Special Buttons",
+            "9. Global Canvas"
         ]
 
         #expect(HelpContent.topicTitles == expectedTopics)
@@ -25,28 +27,58 @@ struct HelpContentTests {
         }
     }
 
-    @Test func helpTimingMentionsPlayheadAndArrow() async throws {
-        let text = topicText("help-timing")
-        #expect(text.contains("플레이헤드"))
-        #expect(text.contains("화살표"))
+    @Test func helpFileOpenMentionsFolderAndSelect() async throws {
+        let text = topicText("help-file-open")
+        #expect(text.contains("folder") || text.contains("manually"))
     }
 
-    @Test func helpSplitMentionsSplitAndPlayhead() async throws {
-        let text = topicText("help-split")
-        #expect(text.contains("Split"))
-        #expect(text.contains("플레이헤드"))
+    @Test func helpSubtitleEditorMentionsColorAndKeyboard() async throws {
+        let text = topicText("help-subtitle-editor")
+        #expect(text.contains("blue") || text.contains("yellow") || text.contains("red"))
+        #expect(text.contains("keyboard"))
     }
 
-    @Test func helpMergeMentionsMergeOrOverwrite() async throws {
-        let text = topicText("help-merge")
-        #expect(text.contains("Merge") || text.contains("Overwrite"))
+    @Test func helpSegmentAdjustmentMentionsHandlesNeonYellowAndMerge() async throws {
+        let text = topicText("help-segment-adjustment")
+        #expect(text.contains("handles"))
+        #expect(text.contains("neon yellow"))
+        #expect(text.contains("merge") || text.contains("overwrite") || text.contains("delete"))
     }
 
-    @Test func helpTrackpadMentionsTwoFingerSliceGesture() async throws {
-        let text = topicText("help-trackpad")
-        #expect(text.contains("두 손가락"))
-        #expect(text.contains("아래로"))
-        #expect(text.contains("분할"))
+    @Test func helpPlayheadMentionsSwipeAndSplit() async throws {
+        let text = topicText("help-playhead")
+        #expect(text.contains("playhead"))
+        #expect(text.contains("split") || text.contains("delete"))
+    }
+
+    @Test func helpVideoPlayerMentionsPlayPauseAndResize() async throws {
+        let text = topicText("help-video-player")
+        #expect(text.contains("play") || text.contains("pause"))
+        #expect(text.contains("resize"))
+    }
+
+    @Test func helpTouchWidgetMentionsPinchAndZoom() async throws {
+        let text = topicText("help-touch-widget")
+        #expect(text.contains("pinch") || text.contains("zoom"))
+        #expect(text.contains("undo") || text.contains("redo"))
+    }
+
+    @Test func helpZoomWidgetMentionsScaleAndTriangle() async throws {
+        let text = topicText("help-zoom-widget")
+        #expect(text.contains("zoom") || text.contains("scale"))
+        #expect(text.contains("triangle") || text.contains("square"))
+    }
+
+    @Test func helpSpecialButtonMentionsPreviousNextAndLoop() async throws {
+        let text = topicText("help-special-button")
+        #expect(text.contains("previous") || text.contains("next"))
+        #expect(text.contains("loop"))
+    }
+
+    @Test func helpGlobalCanvasMentionsColorsAndSeek() async throws {
+        let text = topicText("help-global-canvas")
+        #expect(text.contains("purple") || text.contains("blue"))
+        #expect(text.contains("navigate") || text.contains("seek"))
     }
 
     @Test func helpVersionLabelTracksAppVersion() async throws {
@@ -58,6 +90,6 @@ struct HelpContentTests {
             return ""
         }
         let slideText = topic.slides.map(\.description).joined(separator: " ")
-        return "\(topic.summary) \(slideText)"
+        return "\(topic.summary) \(slideText)".lowercased()
     }
 }

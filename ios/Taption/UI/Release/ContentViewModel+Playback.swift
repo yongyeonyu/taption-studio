@@ -23,14 +23,36 @@ extension ContentViewModel {
         )
     }
 
+    static func isRunningTests() -> Bool {
+        let env = ProcessInfo.processInfo.environment
+        return env["XCTestConfigurationFilePath"] != nil ||
+               env["AISS_PRELOAD_LOCAL_FIXTURE"] == "1" ||
+               env["AISS_DISABLE_PLAYER_FOR_UI_TESTS"] != nil
+    }
+
+    static func isKoreanLocaleForTest() -> Bool {
+        let args = ProcessInfo.processInfo.arguments
+        if let idx = args.firstIndex(of: "-AppleLanguages"), idx + 1 < args.count {
+            return args[idx + 1].contains("ko")
+        }
+        for arg in args {
+            if arg.hasPrefix("-AppleLanguages=") {
+                return arg.contains("ko")
+            }
+        }
+        let preferredLang = Locale.preferredLanguages.first ?? "en"
+        return preferredLang.hasPrefix("ko")
+    }
+
     static func initialEditorInterfaceSettings(
         using store: EditorInterfaceSettingsStore
     ) -> EditorInterfaceSettings {
         if let forced = forcedEditorInterfaceSettingsFromEnvironment() {
             return forced
         }
-        if ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil {
-            return EditorInterfaceSettings()
+        if isRunningTests() {
+            let isKorean = isKoreanLocaleForTest()
+            return EditorInterfaceSettings(voiceInputLocaleIdentifier: isKorean ? "ko-KR" : "en-US")
         }
         return store.loadOrCreate(defaultSettings: .deviceLanguageDefault())
     }
@@ -40,10 +62,12 @@ extension ContentViewModel {
         using store: EditorInterfaceUserSettingsStore,
         shouldLoadFromStore: Bool
     ) -> EditorInterfaceSettings {
-        guard shouldLoadFromStore else {
-            return defaultSettings.normalized
+        var settings = shouldLoadFromStore ? store.load(defaultSettings: defaultSettings) : defaultSettings.normalized
+        if isRunningTests() {
+            let isKorean = isKoreanLocaleForTest()
+            settings.voiceInputLocaleIdentifier = isKorean ? "ko-KR" : "en-US"
         }
-        return store.load(defaultSettings: defaultSettings)
+        return settings
     }
 
     static func initialSubtitleStyleSettings(
@@ -58,7 +82,10 @@ extension ContentViewModel {
     }
 
     nonisolated static func defaultAdMobAdServing() -> any AdMobAdServing {
-        if ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil {
+        let env = ProcessInfo.processInfo.environment
+        if env["XCTestConfigurationFilePath"] != nil ||
+           env["AISS_PRELOAD_LOCAL_FIXTURE"] == "1" ||
+           env["AISS_DISABLE_PLAYER_FOR_UI_TESTS"] != nil {
             return PlaceholderAdMobAdapter()
         }
         return DefaultAdMobAdapter()

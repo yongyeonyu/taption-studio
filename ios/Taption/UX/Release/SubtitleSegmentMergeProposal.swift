@@ -125,7 +125,7 @@ struct SubtitleSegmentMergeProposal: Identifiable, Equatable, Sendable {
         totalFrames: Int
     ) -> SubtitleSegmentMergeProposal? {
         switch behavior {
-        case .singleEdge:
+        case .singleEdge, .singleEdgeMove:
             let sourceRows = orderedRealSubtitleRows(from: subtitles)
             let previewRows = orderedRealSubtitleRows(
                 from: SubtitleBoundaryAdjustment.adjustedRows(
@@ -135,7 +135,7 @@ struct SubtitleSegmentMergeProposal: Identifiable, Equatable, Sendable {
                     targetFrame: targetFrame,
                     fps: fps,
                     totalFrames: totalFrames,
-                    behavior: .singleEdge
+                    behavior: behavior
                 )
             )
             let previewIDs = Set(previewRows.map(\.id))

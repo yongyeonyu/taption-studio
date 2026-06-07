@@ -21,9 +21,9 @@ struct VideoInfoDetailPopupView: View {
                     .contentShape(Rectangle())
 
                 VStack(alignment: .leading, spacing: 10) {
-                    Text(uiText(AppUIStrings.videoInfoTitle))
-                        .font(.system(size: 18, weight: .bold))
-                        .foregroundStyle(editorInterfaceSettings.palette.primaryText)
+                Text(uiText(AppUIStrings.videoInfoTitle))
+                    .font(.system(size: 18, weight: .bold))
+                    .foregroundStyle(editorInterfaceSettings.palette.primaryText)
 
                     ScrollView {
                         VStack(alignment: .leading, spacing: 10) {
@@ -136,7 +136,6 @@ struct VideoInfoDetailPopupView: View {
     private func handleQuadrantTap(_ quadrant: Int, isInsideCard: Bool) {
         let target = [1, 4, 4, 3, 2, 4, 1, 2, 2]
         let nextIndex = inputSequence.count
-
         if nextIndex < target.count && target[nextIndex] == quadrant {
             inputSequence.append(quadrant)
             if inputSequence.count == target.count {
@@ -145,7 +144,7 @@ struct VideoInfoDetailPopupView: View {
             }
         } else {
             if quadrant == target[0] {
-                inputSequence = [1]
+                inputSequence = [quadrant]
             } else {
                 inputSequence.removeAll()
                 if !isInsideCard {
@@ -450,4 +449,3 @@ struct FrameJumpActionButtonStyle: ButtonStyle {
             .overlay(RoundedRectangle(cornerRadius: 0).stroke(Color.white.opacity(accented ? 0.08 : 0.22), lineWidth: 1))
     }
 }
-

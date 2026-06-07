@@ -42,7 +42,7 @@ struct PlayheadVisualStateTests {
                 gripRestingCenterY: 52,
                 segmentKnobCenterY: 93,
                 dragOffsetY: -8
-            ) == 52
+            ) == 44
         )
         #expect(
             PlayheadVisualState.subtitleTrackSliceKnobCenterY(

@@ -213,10 +213,7 @@ extension ContentViewModel {
                 return
             }
     
-            let batchSummary = applyImportedFileBatch(
-                importBatch,
-                pendingCompanionSubtitleFilename: companionImportSession.pendingImport?.subtitleURL.lastPathComponent
-            )
+            let batchSummary = applyImportedFileBatch(importBatch)
             reportImportedFileBatchResult(batchSummary)
         }
     
@@ -311,8 +308,7 @@ extension ContentViewModel {
         }
     
         func applyImportedFileBatch(
-            _ importBatch: ImportedFileBatch,
-            pendingCompanionSubtitleFilename: String?
+            _ importBatch: ImportedFileBatch
         ) -> ImportedFileBatchSummary {
             let loadedPairCount = importBatch.pairedVideoSubtitles.reduce(into: 0) { count, pair in
                 if loadPairedVideoAndSubtitle(videoURL: pair.videoURL, subtitleURL: pair.subtitleURL) {
@@ -320,13 +316,19 @@ extension ContentViewModel {
                 }
             }
             importBatch.standaloneVideos.forEach { loadVideo(from: $0) }
-            importBatch.standaloneSubtitles.forEach { loadSrt(from: $0) }
+            var loadedStandaloneSrtCount = 0
+            for srt in importBatch.standaloneSubtitles {
+                if loadSrt(from: srt) {
+                    loadedStandaloneSrtCount += 1
+                }
+            }
             importBatch.textDocuments.forEach { loadTextDocument(from: $0) }
     
             return ImportedFileBatchSummary(
                 importBatch: importBatch,
                 loadedPairCount: loadedPairCount,
-                pendingCompanionSubtitleFilename: pendingCompanionSubtitleFilename
+                loadedSrtCount: loadedPairCount + loadedStandaloneSrtCount,
+                pendingCompanionSubtitleFilename: companionImportSession.pendingImport?.subtitleURL.lastPathComponent
             )
         }
     
@@ -365,10 +367,11 @@ extension ContentViewModel {
             init(
                 importBatch: ImportedFileBatch,
                 loadedPairCount: Int,
+                loadedSrtCount: Int,
                 pendingCompanionSubtitleFilename: String?
             ) {
                 videoCount = importBatch.videoCount
-                srtCount = importBatch.srtCount
+                srtCount = loadedSrtCount
                 textCount = importBatch.textCount
                 projectCount = importBatch.projectCount
                 pairCount = loadedPairCount
@@ -934,6 +937,9 @@ extension ContentViewModel {
         }
     
         func textFileContent(from url: URL) throws -> String {
+            guard FileManager.default.isReadableFile(atPath: url.path) else {
+                throw CocoaError(.fileReadNoPermission)
+            }
             var usedEncoding = String.Encoding.utf8
             if let resolved = try? String(contentsOf: url, usedEncoding: &usedEncoding) {
                 return resolved
@@ -979,6 +985,9 @@ extension ContentViewModel {
         }
     
         func textFileData(from url: URL) throws -> Data {
+            guard FileManager.default.isReadableFile(atPath: url.path) else {
+                throw CocoaError(.fileReadNoPermission)
+            }
             do {
                 return try Data(contentsOf: url)
             } catch let directReadError {
@@ -1162,6 +1171,9 @@ extension ContentViewModel {
         }
     
         func coordinatedData(at url: URL) throws -> Data? {
+            guard FileManager.default.isReadableFile(atPath: url.path) else {
+                throw CocoaError(.fileReadNoPermission)
+            }
             var coordinatedData: Data?
             var coordinatedReadError: Error?
             var coordinationError: NSError?
@@ -1236,7 +1248,7 @@ extension ContentViewModel {
         }
     
         func logAutomation(_ event: String, fields: [String: AutomationLogValue] = [:]) {
-            guard !previewMode else { return }
+            guard !previewMode || NSClassFromString("XCTestCase") != nil || ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil else { return }
             automationLogger(event, fields)
         }
     

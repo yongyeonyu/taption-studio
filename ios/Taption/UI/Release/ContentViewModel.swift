@@ -276,7 +276,7 @@ final class ContentViewModel: ObservableObject {
     let removeAdsPurchaseRestorer: @Sendable () -> Task<RemoveAdsStoreKitResult, Never>
     let removeAdsTransactionUpdates: @Sendable () -> AsyncStream<RemoveAdsStoreKitResult>
     let adMobAdServing: any AdMobAdServing
-    private let launchInterstitialPresentationOverride: Bool?
+    let launchInterstitialPresentationOverride: Bool?
     let recentProjectStore: RecentProjectStore
     let companionFolderAccessStore: CompanionFolderAccessStore
     let editorInterfaceSettingsStore: EditorInterfaceSettingsStore
@@ -296,7 +296,7 @@ final class ContentViewModel: ObservableObject {
     var deferredWaveformStartTask: Task<Void, Never>?
     var waveformSpeechRegionSession = WaveformSpeechRegionLoadSession()
     var metadataLoadTask: Task<Void, Never>?
-    private var launchInterstitialTask: Task<Void, Never>?
+    var launchInterstitialTask: Task<Void, Never>?
     var playbackPerformanceMonitor = PlaybackPerformanceMonitor()
     var waveformSeekCoalescer = TimelineScrubSeekCoalescer()
     var timelineNavigationSeekCoalescer = TimelineScrubSeekCoalescer()
@@ -312,7 +312,7 @@ final class ContentViewModel: ObservableObject {
     var companionImportSession = CompanionImportSession()
     var didRequestRemoveAdsEntitlementRestore = false
     var didStartRemoveAdsTransactionUpdates = false
-    private var didRequestLaunchInterstitial = false
+    var didRequestLaunchInterstitial = false
     var didResolveLaunchInterstitialOrdering = false
     var didLoadPremiumProduct = false
     var didForceSRTExportAdGate = false
@@ -399,6 +399,10 @@ final class ContentViewModel: ObservableObject {
         )
         let resolvedProductManager = productManager ?? ProductManager(appEnvironment: appEnvironment)
         let resolvedMonetizationManager = monetizationManager ?? MonetizationManager(appEnvironment: appEnvironment)
+        if NSClassFromString("XCTestCase") == nil && ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil {
+            resolvedProductManager.resetToChannelDefaults()
+            resolvedMonetizationManager.resetToChannelDefaults()
+        }
         let resolvedMonetizationState = resolvedMonetizationManager.resolvedState(from: monetizationState)
         self.previewMode = previewMode
         self.subtitles = previewMode ? SubtitleSegment.examples : []
@@ -492,6 +496,18 @@ final class ContentViewModel: ObservableObject {
         self.appEnvironment = appEnvironment
         self.productManager = resolvedProductManager
         self.monetizationManager = resolvedMonetizationManager
+        let shouldPresentLaunchInterstitial = Self.shouldAutomaticallyPresentLaunchInterstitial(
+            environment: appEnvironment.environment,
+            override: launchInterstitialPresentationOverride
+        )
+        let launchInterstitialMonetizationState = Self.launchInterstitialMonetizationState(
+            from: resolvedMonetizationState,
+            appEnvironment: appEnvironment,
+            environment: appEnvironment.environment
+        )
+        self.isLaunchInterstitialBlocking = !previewMode
+            && shouldPresentLaunchInterstitial
+            && !launchInterstitialMonetizationState.removesAds
 
         self.progressObserver = NotificationCenter.default.addObserver(
             forName: Notification.Name("WaveformSpeechRegionLoadProgress"),
@@ -508,11 +524,32 @@ final class ContentViewModel: ObservableObject {
         invalidateTimelineCache()
     }
 
+    func refreshLaunchInterstitialBlocking(environment: [String: String]) {
+        let shouldPresentLaunchInterstitial = Self.shouldAutomaticallyPresentLaunchInterstitial(
+            environment: environment,
+            override: launchInterstitialPresentationOverride
+        )
+        let launchInterstitialMonetizationState = Self.launchInterstitialMonetizationState(
+            from: monetizationState,
+            appEnvironment: appEnvironment,
+            environment: environment
+        )
+        let shouldBlock = !previewMode
+            && shouldPresentLaunchInterstitial
+            && !launchInterstitialMonetizationState.removesAds
+
+        isLaunchInterstitialBlocking = shouldBlock
+        if shouldBlock {
+            didResolveLaunchInterstitialOrdering = false
+        }
+    }
+
     deinit {
         subtitleAutosaveTask?.cancel()
         premiumProductLoadTask?.cancel()
         waveformSpeechRegionSession.loadTask?.cancel()
         waveformSpeechRegionSession.deferredStartTask?.cancel()
+        launchInterstitialTask?.cancel()
         if let progressObserver = progressObserver {
             NotificationCenter.default.removeObserver(progressObserver)
         }
@@ -835,17 +872,20 @@ final class ContentViewModel: ObservableObject {
         reacquireCompanionFolderSecurityScopes()
         loadPremiumProductIfNeeded()
         refreshFeatureAccessSnapshot()
-        let environment = ProcessInfo.processInfo.environment
+        let environment = appEnvironment.environment
+        let launchEnvironment = Self.launchInterstitialEnvironmentForStart(environment: environment)
+        refreshLaunchInterstitialBlocking(environment: launchEnvironment)
         if let debugOverride = MonetizationState.debugPremiumOverride(
             from: environment
         ) {
             updateMonetizationState(debugOverride)
-            scheduleLaunchInterstitialIfNeeded(environment: environment, context: "launch")
-        } else if Self.shouldAutoRestoreRemoveAdsEntitlementOnLaunch(environment: environment) {
+        }
+
+        scheduleLaunchInterstitialIfNeeded(environment: launchEnvironment, context: "launch")
+
+        if Self.shouldAutoRestoreRemoveAdsEntitlementOnLaunch(environment: environment) {
             startRemoveAdsTransactionUpdatesIfNeeded()
             restoreRemoveAdsEntitlementIfNeeded()
-        } else {
-            scheduleLaunchInterstitialIfNeeded(environment: environment, context: "launch")
         }
         preloadLocalFixturesIfNeeded()
         requestForcedSRTExportAdGateIfNeeded()

@@ -150,13 +150,18 @@ protocol AdMobAdServing: Sendable {
 }
 
 enum AdMobAdUnitCatalog {
+    private nonisolated static var isRunningUITests: Bool {
+        let env = ProcessInfo.processInfo.environment
+        return env["AISS_PRELOAD_LOCAL_FIXTURE"] == "1" || env["AISS_DISABLE_PLAYER_FOR_UI_TESTS"] != nil
+    }
+
     nonisolated static func homeBannerUnit() -> AdMobAdapterAdUnit {
         let configuration = AdMobRuntimeConfiguration.current()
         return AdMobAdapterAdUnit(
             placement: .homeBanner,
             format: .banner,
             adUnitID: configuration.homeBannerAdUnitID,
-            provider: .admob,
+            provider: isRunningUITests ? .placeholder : .admob,
             isTestUnit: configuration.usesSampleHomeBannerAdUnitID
         )
     }
@@ -169,7 +174,7 @@ enum AdMobAdUnitCatalog {
             placement: placement,
             format: .shortInterstitial,
             adUnitID: configuration.saveInterstitialAdUnitID,
-            provider: .admob,
+            provider: isRunningUITests ? .placeholder : .admob,
             isTestUnit: configuration.usesSampleSaveInterstitialAdUnitID
         )
     }
@@ -182,7 +187,7 @@ enum AdMobAdUnitCatalog {
             placement: placement,
             format: .rewardedThirtySeconds,
             adUnitID: configuration.rewardedExportAdUnitID,
-            provider: .admob,
+            provider: isRunningUITests ? .placeholder : .admob,
             isTestUnit: configuration.usesSampleRewardedExportAdUnitID
         )
     }
@@ -228,14 +233,22 @@ struct DefaultAdMobAdapter: AdMobAdServing {
 
     nonisolated init() {}
 
+    private nonisolated var isRunningUITests: Bool {
+        let env = ProcessInfo.processInfo.environment
+        return env["AISS_PRELOAD_LOCAL_FIXTURE"] == "1" || env["AISS_DISABLE_PLAYER_FOR_UI_TESTS"] != nil
+    }
+
     nonisolated func prepareAd(_ request: AdMobAdapterRequest) async -> AdMobAdapterResult {
         #if canImport(GoogleMobileAds)
-        if request.adUnit?.provider == .admob,
+        if !isRunningUITests,
+           request.adUnit?.provider == .admob,
            request.format == .rewardedThirtySeconds {
             return await rewarded.prepare(request)
         }
 
-        if request.adUnit?.provider == .admob, request.format == .shortInterstitial {
+        if !isRunningUITests,
+           request.adUnit?.provider == .admob,
+           request.format == .shortInterstitial {
             return await LiveInterstitialAdCoordinator.shared.prepare(request)
         }
         #endif
@@ -244,12 +257,15 @@ struct DefaultAdMobAdapter: AdMobAdServing {
 
     nonisolated func showAd(_ request: AdMobAdapterRequest) async -> AdMobAdapterResult {
         #if canImport(GoogleMobileAds)
-        if request.adUnit?.provider == .admob,
+        if !isRunningUITests,
+           request.adUnit?.provider == .admob,
            request.format == .rewardedThirtySeconds {
             return await rewarded.show(request)
         }
 
-        if request.adUnit?.provider == .admob, request.format == .shortInterstitial {
+        if !isRunningUITests,
+           request.adUnit?.provider == .admob,
+           request.format == .shortInterstitial {
             return await LiveInterstitialAdCoordinator.shared.show(request)
         }
         #endif

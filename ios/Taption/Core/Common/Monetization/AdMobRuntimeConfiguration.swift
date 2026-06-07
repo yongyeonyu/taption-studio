@@ -32,17 +32,26 @@ struct AdMobRuntimeConfiguration: Equatable, Sendable {
     }
 
     nonisolated static func current(bundle: Bundle = Bundle(for: BundleToken.self)) -> AdMobRuntimeConfiguration {
+        let resolvedBundle: Bundle
+        if bundle.object(forInfoDictionaryKey: infoDictionaryAppIDKey) != nil {
+            resolvedBundle = bundle
+        } else if Bundle.main.object(forInfoDictionaryKey: infoDictionaryAppIDKey) != nil {
+            resolvedBundle = Bundle.main
+        } else {
+            resolvedBundle = bundle
+        }
+
         let applicationID = normalizedString(
-            bundle.object(forInfoDictionaryKey: infoDictionaryAppIDKey) as? String
+            resolvedBundle.object(forInfoDictionaryKey: infoDictionaryAppIDKey) as? String
         ) ?? sampleApplicationID
         let homeBannerAdUnitID = normalizedString(
-            bundle.object(forInfoDictionaryKey: infoDictionaryHomeBannerAdUnitIDKey) as? String
+            resolvedBundle.object(forInfoDictionaryKey: infoDictionaryHomeBannerAdUnitIDKey) as? String
         ) ?? sampleAdaptiveBannerAdUnitID
         let saveInterstitialAdUnitID = normalizedString(
-            bundle.object(forInfoDictionaryKey: infoDictionarySaveInterstitialAdUnitIDKey) as? String
+            resolvedBundle.object(forInfoDictionaryKey: infoDictionarySaveInterstitialAdUnitIDKey) as? String
         ) ?? sampleInterstitialAdUnitID
         let rewardedExportAdUnitID = normalizedString(
-            bundle.object(forInfoDictionaryKey: infoDictionaryRewardedExportAdUnitIDKey) as? String
+            resolvedBundle.object(forInfoDictionaryKey: infoDictionaryRewardedExportAdUnitIDKey) as? String
         ) ?? sampleRewardedExportAdUnitID
 
         return AdMobRuntimeConfiguration(

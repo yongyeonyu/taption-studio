@@ -1076,7 +1076,7 @@ struct SubtitleTimelineRowsTests {
             targetFrame: 45,
             fps: 30,
             totalFrames: 180,
-            behavior: .singleEdge
+            behavior: .singleEdgeMove
         )
         let adjustedRows = SubtitleBoundaryAdjustment.adjustedRows(
             from: [previous, current],
@@ -1085,7 +1085,7 @@ struct SubtitleTimelineRowsTests {
             targetFrame: 45,
             fps: 30,
             totalFrames: 180,
-            behavior: .singleEdge
+            behavior: .singleEdgeMove
         )
         let adjustedCurrent = adjustedRows.first { $0.id == current.id }
 
@@ -1107,7 +1107,7 @@ struct SubtitleTimelineRowsTests {
             fps: 30,
             totalFrames: 180,
             playheadFrame: 48,
-            behavior: .singleEdge
+            behavior: .singleEdgeMove
         )
 
         #expect(previewRanges[current.id]?.startFrame == 48)
@@ -1257,7 +1257,7 @@ struct SubtitleTimelineRowsTests {
             targetFrame: 31,
             fps: 30,
             totalFrames: 180,
-            behavior: .singleEdge
+            behavior: .singleEdgeMove
         )
         let adjustedPrevious = adjustedRows.first { $0.id == previous.id }
         let adjustedCurrent = adjustedRows.first { $0.id == current.id }
@@ -1281,7 +1281,7 @@ struct SubtitleTimelineRowsTests {
             targetFrame: 30,
             fps: 30,
             totalFrames: 180,
-            behavior: .singleEdge
+            behavior: .singleEdgeMove
         )
         let adjustedPrevious = adjustedRows.first { $0.id == previous.id }
         let adjustedCurrent = adjustedRows.first { $0.id == current.id }
@@ -1305,7 +1305,7 @@ struct SubtitleTimelineRowsTests {
             targetFrame: 30,
             fps: 30,
             totalFrames: 180,
-            behavior: .singleEdge
+            behavior: .singleEdgeMove
         )
         let adjustedPrevious = adjustedRows.first { $0.id == previous.id }
         let adjustedCurrent = adjustedRows.first { $0.id == current.id }
@@ -1396,7 +1396,7 @@ struct SubtitleTimelineRowsTests {
             targetFrame: 59,
             fps: 30,
             totalFrames: 180,
-            behavior: .singleEdge
+            behavior: .singleEdgeMove
         )
         let adjustedCurrent = adjustedRows.first { $0.id == current.id }
         let adjustedNext = adjustedRows.first { $0.id == next.id }
@@ -1420,7 +1420,7 @@ struct SubtitleTimelineRowsTests {
             targetFrame: 31,
             fps: 30,
             totalFrames: 180,
-            behavior: .singleEdge
+            behavior: .singleEdgeMove
         )
         let adjustedCurrent = adjustedRows.first { $0.id == current.id }
         let adjustedNext = adjustedRows.first { $0.id == next.id }
@@ -1444,7 +1444,7 @@ struct SubtitleTimelineRowsTests {
             targetFrame: 32,
             fps: 30,
             totalFrames: 180,
-            behavior: .singleEdge
+            behavior: .singleEdgeMove
         )
         let adjustedCurrent = adjustedRows.first { $0.id == current.id }
         let adjustedNext = adjustedRows.first { $0.id == next.id }
@@ -1517,7 +1517,7 @@ struct SubtitleTimelineRowsTests {
             targetFrame: 31,
             fps: 30,
             totalFrames: 180,
-            behavior: .singleEdge
+            behavior: .singleEdgeMove
         )
         let adjustedPrevious = adjustedRows.first { $0.id == previous.id }
         let adjustedCurrent = adjustedRows.first { $0.id == current.id }
@@ -1540,7 +1540,7 @@ struct SubtitleTimelineRowsTests {
             targetFrame: 59,
             fps: 30,
             totalFrames: 180,
-            behavior: .singleEdge
+            behavior: .singleEdgeMove
         )
         let adjustedCurrent = adjustedRows.first { $0.id == current.id }
         let adjustedNext = adjustedRows.first { $0.id == next.id }

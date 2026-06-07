@@ -341,10 +341,10 @@ extension ContentViewModelTests {
         #expect(abs(updatedSecond.end - second.end) < 0.0001)
         #expect(model.voiceScriptState.recordedSegmentIDs.contains(first.id))
         #expect(model.voiceScriptState.recordingSegmentID == nil)
-        #expect(transcriber.requestedRecordingFormats.last == .m4a)
+        #expect(transcriber.requestedRecordingFormats.last == .wav)
         #expect(transcriber.requestedRecordingQualities.last == .standard)
-        #expect(model.voiceScriptState.recordingArtifactsBySegmentID[first.id]?.formatRawValue == EditorInterfaceSettings.RecordingFormat.m4a.rawValue)
-        #expect(model.voiceScriptState.recordingArtifactsBySegmentID[first.id]?.temporaryFileURL?.pathExtension == "m4a")
+        #expect(model.voiceScriptState.recordingArtifactsBySegmentID[first.id]?.formatRawValue == EditorInterfaceSettings.RecordingFormat.wav.rawValue)
+        #expect(model.voiceScriptState.recordingArtifactsBySegmentID[first.id]?.temporaryFileURL?.pathExtension == "wav")
         #expect((model.voiceScriptState.recordingArtifactsBySegmentID[first.id]?.recordedDuration ?? 0) > 0.2)
         #expect(model.statusMessage == AppUIStrings.voiceInputSpeechAppliedMessage)
     }
@@ -453,7 +453,7 @@ extension ContentViewModelTests {
         model.selectAdjacentSubtitleSegment(direction: 1)
 
         #expect(model.selectedSubtitleID == second.id)
-        #expect(model.videoState.currentFrame == 45)
+        #expect(model.videoState.currentFrame == 44)
     }
 
     @Test func voiceScriptNavigationAutomaticallyStartsNewSpeechSession() async throws {
@@ -575,7 +575,7 @@ extension ContentViewModelTests {
         transcriber.emit(.finalTranscript("Recorded line", sourceLabel: "Apple Speech Legacy (ko-KR)"))
         model.confirmVoiceInputSpeechSession()
 
-        #expect(transcriber.requestedRecordingFormats.last == .m4a)
+        #expect(transcriber.requestedRecordingFormats.last == .wav)
         #expect(transcriber.requestedRecordingQualities.last == .high)
     }
 

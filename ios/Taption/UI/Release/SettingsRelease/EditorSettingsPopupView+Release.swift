@@ -434,6 +434,11 @@ extension EditorSettingsPopupView {
             timeFrameWidgetToggle
             subtitlePreviewWidgetToggle
             textSizeRow
+            if !showsVoiceSettings {
+                waveformFloorRow
+                waveformHeightRow
+                waveformResolutionRow
+            }
         }
     }
 

@@ -513,6 +513,7 @@ final class LiveVoiceInputLiveVADCapturer: NSObject, VoiceInputLiveVADCapturing 
     private func finish(with event: VoiceInputLiveVADEvent, notify: Bool) {
         stopAudioCapture()
         try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+        AudioSessionManager.activatePlaybackSession()
 
         let eventHandler = self.eventHandler
         self.eventHandler = nil

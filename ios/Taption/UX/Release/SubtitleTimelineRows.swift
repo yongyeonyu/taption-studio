@@ -8,6 +8,7 @@ enum SubtitleBoundaryEdge: String, Sendable {
 enum SubtitleBoundaryDragBehavior: String, Sendable {
     case pairedBoundary
     case singleEdge
+    case singleEdgeMove
 }
 
 enum SubtitleTimelineRows {

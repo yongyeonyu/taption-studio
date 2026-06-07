@@ -249,7 +249,7 @@ extension EditorCanvasView {
                 onRequestFrameJump: requestVideoFrameJump,
                 onRequestVideoInfo: requestVideoInfo
             )
-            .clipped()
+            // .clipped() removed: blocks UIKit gesture delivery to volume slider
             .overlay {
                 if isPendingSliceDraftInteractionPresented {
                     EditorTapDismissOverlay(onDismiss: cancelPendingSliceDraftInteractions)

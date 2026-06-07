@@ -191,7 +191,8 @@ extension ContentViewModel {
 
     func internalSampleFallbackRequestIfNeeded(
         after result: AdMobAdapterResult,
-        request: AdMobAdapterRequest
+        request: AdMobAdapterRequest,
+        fallbackEventName: String = "export_ad_gate_internal_sample_fallback_requested"
     ) -> AdMobAdapterRequest? {
         guard appEnvironment.isInternalBuild,
               (result.status == .unavailable || result.status == .failed),
@@ -232,7 +233,7 @@ extension ContentViewModel {
             context: request.context
         )
         logAutomation(
-            "export_ad_gate_internal_sample_fallback_requested",
+            fallbackEventName,
             fields: [
                 "placement": .string(request.placement.rawValue),
                 "purchase_state": .string(request.purchaseState),

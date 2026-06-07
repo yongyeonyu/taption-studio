@@ -36,6 +36,8 @@ final class VideoPlaybackUXController {
             return nil
         }
 
+        activatePlaybackAudioSessionIfNeeded()
+
         let newPlayer = Self.makeLightweightPlayer(for: asset)
         player = newPlayer
         installObservers(
@@ -139,15 +141,6 @@ final class VideoPlaybackUXController {
     }
 
     private func activatePlaybackAudioSessionIfNeeded() {
-        #if os(iOS)
-        let session = AVAudioSession.sharedInstance()
-        do {
-            try session.setCategory(.playback, mode: .moviePlayback, options: [])
-            try session.setActive(true, options: [])
-        } catch {
-            // Leave playback best-effort. AVPlayer can still succeed on some routes even
-            // if the shared session rejects reconfiguration momentarily.
-        }
-        #endif
+        AudioSessionManager.activatePlaybackSession()
     }
 }

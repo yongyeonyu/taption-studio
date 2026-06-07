@@ -107,8 +107,8 @@ struct SubtitleGlobalCanvasView: View {
         let isWhiteMode = editorInterfaceSettings.whiteModeEnabled
         let canvasBgColor = isWhiteMode ? Color(red: 0.972, green: 0.976, blue: 0.982) : Color(red: 0.005, green: 0.006, blue: 0.008)
         let markerBgColor = isWhiteMode ? Color.black.opacity(0.03) : Color.white.opacity(0.025)
-        let silenceBgColor = isWhiteMode ? palette.accentSecondary.opacity(0.08) : Color.purple.opacity(0.13)
-        let subtitleBgColor = palette.accentPrimarySoftFill
+        let silenceBgColor = Color.purple.opacity(isWhiteMode ? 0.08 : 0.13)
+        let subtitleBgColor = Color.blue.opacity(isWhiteMode ? 0.08 : 0.13)
         let strokeColor = isWhiteMode ? Color.black.opacity(0.13) : Color.white.opacity(0.13)
         let outerStrokeColor = isWhiteMode ? Color.black.opacity(0.18) : Color.white.opacity(0.18)
 
@@ -122,15 +122,15 @@ struct SubtitleGlobalCanvasView: View {
         drawSegments(
             snapshot.silenceSegments,
             laneRect: silenceRect,
-            fill: isWhiteMode ? palette.accentSecondary.opacity(0.28) : Color.purple.opacity(0.36),
-            stroke: isWhiteMode ? palette.accentSecondary.opacity(0.52) : Color.purple.opacity(0.62),
+            fill: Color.purple.opacity(isWhiteMode ? 0.28 : 0.36),
+            stroke: Color.purple.opacity(isWhiteMode ? 0.52 : 0.62),
             context: context
         )
         drawSegments(
             snapshot.subtitleSegments,
             laneRect: subtitleRect,
-            fill: isWhiteMode ? palette.accentPrimary.opacity(0.26) : Color.cyan.opacity(0.38),
-            stroke: isWhiteMode ? palette.accentPrimary.opacity(0.72) : Color.cyan.opacity(0.76),
+            fill: Color.blue.opacity(isWhiteMode ? 0.26 : 0.38),
+            stroke: Color.blue.opacity(isWhiteMode ? 0.72 : 0.76),
             context: context
         )
         drawViewport(snapshot: snapshot, in: rect, context: context)

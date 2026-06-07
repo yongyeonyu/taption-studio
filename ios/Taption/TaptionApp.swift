@@ -6,12 +6,17 @@
 //
 
 import SwiftUI
+import AVFoundation
 
 @main
 struct TaptionApp: App {
     @UIApplicationDelegateAdaptor(TaptionAppDelegate.self) private var appDelegate
 
     init() {
+        #if os(iOS)
+        AudioSessionManager.activatePlaybackSession()
+        #endif
+
         let resourceProfile = DeviceResourceManager.currentProfile()
         let appEnvironment = AppEnvironment.current
         AutomationLogger.shared.log(

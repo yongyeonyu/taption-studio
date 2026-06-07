@@ -62,4 +62,16 @@ struct SubtitleBoundaryHandleVisualPolicyTests {
         #expect(diamond.scale > 1.25)
         #expect(diamond.accessibilityValue == "merge preview")
     }
+
+    @Test func movingArrowUsesFluorescentYellow() {
+        let movingArrow = SubtitleBoundaryHandleVisualState.resolve(
+            kind: .arrow,
+            isSelected: false,
+            isMovingMode: true
+        )
+
+        #expect(movingArrow.fill == .fluorescentYellow)
+        #expect(movingArrow.isHighlighted)
+        #expect(movingArrow.accessibilityValue == "moving")
+    }
 }

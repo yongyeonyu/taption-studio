@@ -54,6 +54,7 @@ struct SubtitleFrameTrackView: View {
     let onUserNavigationStarted: () -> Void
     
     @StateObject var gestureManager = SubtitleFrameTrackGestureManager()
+    @State private var isSweepGestureAllowed = true
 
     struct VisibleBlockLayout: Identifiable {
         let id: UUID
@@ -291,6 +292,24 @@ struct SubtitleFrameTrackView: View {
             )
             .onChanged { value in
                 guard subtitleTrackInteractionState.allowsSubtitleTrackGestures else { return }
+                guard isSweepGestureAllowed else { return }
+                guard gestureManager.activeBoundaryDragKey == nil,
+                      gestureManager.activeSegmentMoveDragKey == nil,
+                      gestureManager.activeSelectionMoveDragKey == nil else {
+                    return
+                }
+                if !gestureManager.isDragSelectionActive {
+                    let isNearBoundary = visibleRealBlockLayouts.contains { blockLayout in
+                        let startDiff = abs(value.startLocation.x - blockLayout.startX)
+                        let endDiff = abs(value.startLocation.x - blockLayout.endX)
+                        let threshold: CGFloat = 36.0
+                        return startDiff <= threshold || endDiff <= threshold
+                    }
+                    if isNearBoundary {
+                        isSweepGestureAllowed = false
+                        return
+                    }
+                }
                 let segmentCenterYRange = (
                     lower: segmentCenterY - segmentBlockHeight / 2 - 2,
                     upper: segmentCenterY + segmentBlockHeight / 2 + 2
@@ -341,6 +360,7 @@ struct SubtitleFrameTrackView: View {
                 gestureManager.updateSegmentDragSelection(selection, animated: false)
             }
             .onEnded { _ in
+                isSweepGestureAllowed = true
                 guard subtitleTrackInteractionState.allowsSubtitleTrackGestures else {
                     gestureManager.clearTrackSegmentSelectionDrag()
                     return
@@ -693,17 +713,17 @@ struct SubtitleFrameTrackView: View {
                         totalFrames: totalFrames,
                         touchTargetHeight: startArrowTouchLayout.touchTargetHeight,
                         visualOffsetY: startArrowTouchLayout.visualOffsetY,
-                        onBeginDrag: {
-                            gestureManager.beginBoundaryDrag(segmentID: block.segment.id, edge: .start, behavior: .singleEdge, subtitles: subtitles, videoState: videoState)
+                        onBeginDrag: { behavior in
+                            gestureManager.beginBoundaryDrag(segmentID: block.segment.id, edge: .start, behavior: behavior, subtitles: subtitles, videoState: videoState)
                         },
                         onSelectSegment: {
                             onTouchSelectSubtitleSegment(block.segment.id)
                         },
-                        onDragChanged: { targetFrame in
-                            gestureManager.updateBoundaryDrag(segmentID: block.segment.id, edge: .start, behavior: .singleEdge, targetFrame: targetFrame, subtitles: subtitles, videoState: videoState, totalFrames: totalFrames, speechRanges: speechRanges)
+                        onDragChanged: { targetFrame, behavior in
+                            gestureManager.updateBoundaryDrag(segmentID: block.segment.id, edge: .start, behavior: behavior, targetFrame: targetFrame, subtitles: subtitles, videoState: videoState, totalFrames: totalFrames, speechRanges: speechRanges)
                         },
-                        onDragEnded: { targetFrame in
-                            gestureManager.finishBoundaryDrag(segmentID: block.segment.id, edge: .start, behavior: .singleEdge, targetFrame: targetFrame, subtitles: subtitles, videoState: videoState, totalFrames: totalFrames, speechRanges: speechRanges)
+                        onDragEnded: { targetFrame, behavior in
+                            gestureManager.finishBoundaryDrag(segmentID: block.segment.id, edge: .start, behavior: behavior, targetFrame: targetFrame, subtitles: subtitles, videoState: videoState, totalFrames: totalFrames, speechRanges: speechRanges)
                         }
                     )
                         .position(
@@ -778,17 +798,17 @@ struct SubtitleFrameTrackView: View {
                         totalFrames: totalFrames,
                         touchTargetHeight: endArrowTouchLayout.touchTargetHeight,
                         visualOffsetY: endArrowTouchLayout.visualOffsetY,
-                        onBeginDrag: {
-                            gestureManager.beginBoundaryDrag(segmentID: block.segment.id, edge: .end, behavior: .singleEdge, subtitles: subtitles, videoState: videoState)
+                        onBeginDrag: { behavior in
+                            gestureManager.beginBoundaryDrag(segmentID: block.segment.id, edge: .end, behavior: behavior, subtitles: subtitles, videoState: videoState)
                         },
                         onSelectSegment: {
                             onTouchSelectSubtitleSegment(block.segment.id)
                         },
-                        onDragChanged: { targetFrame in
-                            gestureManager.updateBoundaryDrag(segmentID: block.segment.id, edge: .end, behavior: .singleEdge, targetFrame: targetFrame, subtitles: subtitles, videoState: videoState, totalFrames: totalFrames, speechRanges: speechRanges)
+                        onDragChanged: { targetFrame, behavior in
+                            gestureManager.updateBoundaryDrag(segmentID: block.segment.id, edge: .end, behavior: behavior, targetFrame: targetFrame, subtitles: subtitles, videoState: videoState, totalFrames: totalFrames, speechRanges: speechRanges)
                         },
-                        onDragEnded: { targetFrame in
-                            gestureManager.finishBoundaryDrag(segmentID: block.segment.id, edge: .end, behavior: .singleEdge, targetFrame: targetFrame, subtitles: subtitles, videoState: videoState, totalFrames: totalFrames, speechRanges: speechRanges)
+                        onDragEnded: { targetFrame, behavior in
+                            gestureManager.finishBoundaryDrag(segmentID: block.segment.id, edge: .end, behavior: behavior, targetFrame: targetFrame, subtitles: subtitles, videoState: videoState, totalFrames: totalFrames, speechRanges: speechRanges)
                         }
                     )
                         .position(

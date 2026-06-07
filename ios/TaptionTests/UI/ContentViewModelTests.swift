@@ -7,6 +7,12 @@ import Testing
 
 @MainActor
 struct ContentViewModelTests {
+    init() {
+        if let bundleID = Bundle.main.bundleIdentifier {
+            UserDefaults.standard.removePersistentDomain(forName: bundleID)
+        }
+    }
+
     @Test func previewModeUsesPreviewDefaults() {
         let model = ContentViewModel(previewMode: true)
 

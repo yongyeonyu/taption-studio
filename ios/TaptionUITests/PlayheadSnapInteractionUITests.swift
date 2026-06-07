@@ -81,6 +81,8 @@ final class PlayheadSnapInteractionUITests: XCTestCase {
         app.launchEnvironment["AISS_PRELOAD_VIDEO_PATH"] = localVideoPath
         app.launchEnvironment["AISS_PRELOAD_SRT_PATH"] = localSrtPath
         app.launchEnvironment["AISS_SUPPRESS_STARTUP_FOLDER_ACCESS_PROMPT"] = "1"
+        app.launchEnvironment["AISS_APP_CHANNEL"] = "internal"
+        app.launchArguments.append(contentsOf: ["-AppleLanguages", "(en)", "-AppleLocale", "en_US"])
         app.launch()
         return app
     }
@@ -91,8 +93,8 @@ final class PlayheadSnapInteractionUITests: XCTestCase {
             .firstMatch
         XCTAssertTrue(trackpad.waitForExistence(timeout: 5), "Missing trackpad.timeline")
 
-        let trackpadDragStart = trackpad.coordinate(withNormalizedOffset: CGVector(dx: 0.18, dy: 0.52))
-        let trackpadDragEnd = trackpad.coordinate(withNormalizedOffset: CGVector(dx: 0.58, dy: 0.52))
+        let trackpadDragStart = trackpad.coordinate(withNormalizedOffset: CGVector(dx: 0.58, dy: 0.52))
+        let trackpadDragEnd = trackpad.coordinate(withNormalizedOffset: CGVector(dx: 0.18, dy: 0.52))
         trackpadDragStart.press(forDuration: 0.05, thenDragTo: trackpadDragEnd)
 
         let secondRow = app.otherElements["row.subtitle_segment.2"].firstMatch

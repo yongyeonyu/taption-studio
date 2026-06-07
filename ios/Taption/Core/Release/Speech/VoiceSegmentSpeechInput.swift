@@ -594,6 +594,7 @@ final class LiveVoiceSegmentSpeechTranscriber: NSObject, VoiceSegmentSpeechTrans
         recognitionTask = nil
         #endif
         try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+        AudioSessionManager.activatePlaybackSession()
 
         let handler = eventHandler
         eventHandler = nil

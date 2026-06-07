@@ -32,6 +32,11 @@ struct SubtitleBoundaryHandleRGB: Equatable, Sendable {
         green: 1.0,
         blue: 136.0 / 255.0
     )
+    static let fluorescentYellow = SubtitleBoundaryHandleRGB(
+        red: 1.0,
+        green: 1.0,
+        blue: 0.0
+    )
     static let fluorescentPurple = SubtitleBoundaryHandleRGB(
         red: 196.0 / 255.0,
         green: 96.0 / 255.0,
@@ -69,22 +74,27 @@ struct SubtitleBoundaryHandleVisualState: Equatable, Sendable {
         kind: SubtitleBoundaryHandleKind,
         isSelected: Bool,
         isMergePreviewActive: Bool = false,
-        isErrorSegment: Bool = false
+        isErrorSegment: Bool = false,
+        isMovingMode: Bool = false
     ) -> SubtitleBoundaryHandleVisualState {
-        let highlighted = isSelected || isMergePreviewActive
+        let highlighted = isSelected || isMergePreviewActive || isMovingMode
         let idleFill: SubtitleBoundaryHandleRGB = kind == .arrow ? .arrowIdle : .diamondIdle
-        let selectedFill: SubtitleBoundaryHandleRGB = kind == .arrow ? .fluorescentPurple : .fluorescentRed
+        let selectedFill: SubtitleBoundaryHandleRGB = kind == .arrow
+            ? (isMovingMode ? .fluorescentYellow : .fluorescentPurple)
+            : .fluorescentRed
         let mergeFill: SubtitleBoundaryHandleRGB = kind == .arrow ? .fluorescentGreen : .fluorescentGreen
         let errorFill: SubtitleBoundaryHandleRGB = kind == .arrow ? .fluorescentRed : .fluorescentGreen
         return SubtitleBoundaryHandleVisualState(
-            fill: isErrorSegment
+            fill: isMovingMode && kind == .arrow
+                ? .fluorescentYellow
+                : (isErrorSegment
                 ? errorFill
                 : (isSelected
                 ? selectedFill
-                : (isMergePreviewActive ? mergeFill : idleFill)),
+                : (isMergePreviewActive ? mergeFill : idleFill))),
             scale: kind == .diamond && isMergePreviewActive ? 1.36 : 1.0,
             isHighlighted: highlighted,
-            accessibilityValue: isMergePreviewActive ? "merge preview" : (highlighted ? "selected" : "normal")
+            accessibilityValue: isMovingMode ? "moving" : (isMergePreviewActive ? "merge preview" : (highlighted ? "selected" : "normal"))
         )
     }
 }

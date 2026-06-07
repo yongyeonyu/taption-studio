@@ -43,12 +43,15 @@ struct VideoPlayerPanelView: View {
                 )
 
                 ZStack {
-                    VideoWidgetEditingDismissOverlay(
-                        isActive: shouldInterceptEditingDismiss && !isVolumeInteracting,
-                        trailingExclusionWidth: dismissExclusionWidth,
-                        onDismiss: onDismissEditingTouch
-                    )
-                    .zIndex(0)
+                    if shouldInterceptEditingDismiss {
+                        VideoWidgetEditingDismissOverlay(
+                            isActive: true,
+                            onDismiss: onDismissEditingTouch
+                        )
+                        .frame(width: max(0, proxy.size.width - dismissExclusionWidth), height: proxy.size.height)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+                        .zIndex(0)
+                    }
 
                     Rectangle()
                         .fill(chromeStyle.panelBackgroundAlt)
@@ -209,8 +212,6 @@ struct VideoPlayerPanelView: View {
                 .overlay(alignment: .trailing) {
                     if isVideoLoaded {
                         VerticalVolumeSlider(player: player, volume: $volume, isInteracting: $isVolumeInteracting)
-                            .opacity(isVolumeInteracting ? 1.0 : 0.3)
-                            .animation(.easeInOut(duration: 0.2), value: isVolumeInteracting)
                             .padding(.trailing, volumeSliderTrailingPadding)
                     }
                 }
@@ -486,25 +487,18 @@ private final class SystemVolumeBridge {
 
 struct VideoWidgetEditingDismissOverlay: View {
     let isActive: Bool
-    let trailingExclusionWidth: CGFloat
     let onDismiss: () -> Void
 
     var body: some View {
-        HStack(spacing: 0) {
-            Rectangle()
-                .fill(Color.white.opacity(0.001))
-                .contentShape(Rectangle())
-                .gesture(
-                    DragGesture(minimumDistance: 12)
-                        .onEnded { _ in
-                            onDismiss()
-                        }
-                )
-            Color.clear
-                .frame(width: trailingExclusionWidth)
-                .allowsHitTesting(false)
-        }
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+        Rectangle()
+            .fill(Color.white.opacity(0.001))
+            .contentShape(Rectangle())
+            .gesture(
+                DragGesture(minimumDistance: 12)
+                    .onEnded { _ in
+                        onDismiss()
+                    }
+            )
             .allowsHitTesting(isActive)
             .accessibilityHidden(true)
     }
@@ -641,9 +635,8 @@ struct VerticalVolumeSlider: View {
     private let volumeSliderTrackHorizontalPadding: CGFloat = 10
     private let volumeSliderTrackVerticalPadding: CGFloat = 6
     private let volumeSliderTrackTopPadding: CGFloat = 6
-    private let volumeSliderDragMoveThreshold: CGFloat = 2
+
     @State private var isDraggingVolume = false
-    @State private var didVolumeDragMove = false
 
     private var volumeSliderInteractionHeight: CGFloat {
         volumeTrackHeight + volumeSliderTrackVerticalPadding * 2
@@ -686,114 +679,61 @@ struct VerticalVolumeSlider: View {
         .frame(width: volumeTrackWidth + volumeTrackSideInset * 2, height: volumeSliderInteractionAreaHeight)
         .contentShape(Rectangle())
         .padding(6)
-        .background(Color.black.opacity(0.3))
-        .clipShape(RoundedRectangle(cornerRadius: 12))
-        .onChange(of: volume) { _, newValue in
-            AutomationLogger.shared.log(
-                "video_panel_volume_slider_binding_changed",
-                fields: [
-                    "new_volume": .double(Double(newValue)),
-                    "has_player": .bool(player != nil)
-                ]
-            )
-        }
+        .background(
+            RoundedRectangle(cornerRadius: 12)
+                .fill(Color.black.opacity(0.3))
+        )
+        .opacity(isInteracting ? 1.0 : 0.3)
+
+
     }
 
-    private func clampVolumeY(
-        _ valueY: CGFloat,
-        trackHeight: CGFloat
-    ) -> CGFloat {
-        guard trackHeight > 0 else { return 0 }
-        return min(max(0, valueY), trackHeight)
-    }
 
-    private func clampTrackY(from valueY: CGFloat) -> CGFloat {
-        let trackY = valueY - volumeSliderTrackVerticalPadding
-        return min(max(0, trackY), volumeTrackHeight)
-    }
 
     private var volumeSliderTrack: some View {
-        VStack(spacing: 0) {
-            Spacer().frame(height: volumeSliderTrackVerticalPadding)
-            ZStack(alignment: .bottom) {
-                Capsule()
-                    .fill(Color.white.opacity(0.24))
-                    .frame(width: 5, height: volumeTrackHeight)
+        // UIKit UIPanGestureRecognizer 기반 슬라이더 (SwiftUI DragGesture는 상위 레이어에서 차단됨)
+        let trackContainerWidth = volumeTrackWidth + volumeSliderTrackHorizontalPadding * 2
+        return ZStack(alignment: .center) {
+            // 제스처 수신용 투명 UIKit 뷰 (전체 영역 터치)
+            VolumeSliderTrackRepresentable(
+                volume: $volume,
+                trackHeight: volumeTrackHeight,
+                horizontalPadding: volumeSliderTrackHorizontalPadding,
+                verticalPadding: volumeSliderTrackVerticalPadding,
+                onDragBegan: {
+                    applyVolumeInteractionStart()
+                },
+                onDragEnded: { finalVolume in
+                    applyVolume(finalVolume)
+                    finalizeDragDirect()
+                }
+            )
+            .frame(width: trackContainerWidth, height: volumeTrackContainerHeight)
 
-                Capsule()
-                    .fill(Color.white)
-                    .frame(width: 5, height: volumeTrackHeight * CGFloat(volume))
+            // 시각적 트랙 (터치 비활성화, UIKit 뷰 위에 오버레이)
+            VStack(spacing: 0) {
+                Spacer().frame(height: volumeSliderTrackVerticalPadding)
+                ZStack(alignment: .bottom) {
+                    Capsule()
+                        .fill(Color.white.opacity(0.24))
+                        .frame(width: 5, height: volumeTrackHeight)
+                    Capsule()
+                        .fill(Color.white)
+                        .frame(width: 5, height: volumeTrackHeight * CGFloat(volume))
+                }
+                .frame(width: volumeTrackWidth, height: volumeTrackHeight)
+                Spacer().frame(height: volumeSliderTrackVerticalPadding)
             }
-            .frame(width: volumeTrackWidth, height: volumeTrackHeight)
-            Spacer().frame(height: volumeSliderTrackVerticalPadding)
+            .frame(width: trackContainerWidth, height: volumeTrackContainerHeight)
+            .allowsHitTesting(false)
         }
-        .frame(width: volumeTrackWidth + volumeSliderTrackHorizontalPadding * 2,
-               height: volumeTrackContainerHeight)
-        .contentShape(Rectangle())
-        .highPriorityGesture(
-            DragGesture(minimumDistance: 0)
-                .onChanged { value in
-                    if abs(value.translation.width) > volumeSliderDragMoveThreshold || abs(value.translation.height) > volumeSliderDragMoveThreshold {
-                        didVolumeDragMove = true
-                    }
-                    let trackInteractionY = clampTrackY(from: value.location.y)
-                    let clampedY = clampVolumeY(trackInteractionY, trackHeight: volumeTrackHeight)
-                    AutomationLogger.shared.log(
-                        "video_panel_volume_slider_drag_move",
-                        fields: [
-                            "raw_y": .double(Double(value.location.y)),
-                            "raw_x": .double(Double(value.location.x)),
-                            "track_y": .double(Double(trackInteractionY)),
-                            "clamped_y": .double(Double(clampedY)),
-                            "slider_height": .double(Double(volumeTrackHeight)),
-                            "did_move": .bool(didVolumeDragMove)
-                        ]
-                    )
-                    applyVolume(at: clampedY, height: volumeTrackHeight)
-                }
-                .onEnded { value in
-                    let trackInteractionY = clampTrackY(from: value.location.y)
-                    let clampedY = clampVolumeY(trackInteractionY, trackHeight: volumeTrackHeight)
-                    AutomationLogger.shared.log(
-                        "video_panel_volume_slider_drag_end_event",
-                        fields: [
-                            "raw_y": .double(Double(value.location.y)),
-                            "raw_x": .double(Double(value.location.x)),
-                            "track_y": .double(Double(trackInteractionY)),
-                            "clamped_y": .double(Double(clampedY)),
-                            "did_move": .bool(didVolumeDragMove),
-                            "slider_height": .double(Double(volumeTrackHeight))
-                        ]
-                    )
-                    if !didVolumeDragMove {
-                        AutomationLogger.shared.log(
-                            "video_panel_volume_slider_track_tapped",
-                            fields: [
-                                "from_volume": .double(Double(volume)),
-                                "to_volume": .double(Double(1.0 - clampedY / volumeTrackHeight)),
-                                "input_y": .double(Double(value.location.y)),
-                                "track_y": .double(Double(trackInteractionY))
-                            ]
-                        )
-                        applyVolume(at: clampedY, height: volumeTrackHeight)
-                        finalizeDrag(at: clampedY, height: volumeTrackHeight)
-                    } else {
-                        finalizeDrag(at: clampedY, height: volumeTrackHeight)
-                    }
-                    didVolumeDragMove = false
-                }
-        )
+        .frame(width: trackContainerWidth, height: volumeTrackContainerHeight)
         .accessibilityElement(children: .ignore)
         .accessibilityIdentifier("slider.video_panel.volume")
         .accessibilityLabel("Volume slider track")
         .accessibilityValue("\(Int(volume * 100))%")
         .padding(.top, volumeSliderTrackTopPadding)
         .padding(.horizontal, 6)
-        .background(
-            GeometryReader { _ in
-                Color.clear
-            }
-        )
         .onAppear {
             AutomationLogger.shared.log(
                 "video_panel_volume_slider_track_appear",
@@ -810,77 +750,18 @@ struct VerticalVolumeSlider: View {
         }
     }
 
-    private func applyVolume(at y: CGFloat, height: CGFloat) {
-        guard height > 0 else { return }
-        if !isDraggingVolume {
-            isDraggingVolume = true
-            let startingVolume = Float(min(max(0.0, 1.0 - (y / height)), 1.0))
-            AutomationLogger.shared.log(
-                "video_panel_volume_slider_drag_started",
-                fields: [
-                    "start_y": .double(Double(y)),
-                    "slider_height": .double(Double(height)),
-                    "starting_volume": .double(Double(startingVolume))
-                ]
-            )
-        }
 
-        let progress = 1.0 - (y / height)
-        let newVolume = Float(max(0.0, min(1.0, progress)))
-        AutomationLogger.shared.log(
-            "video_panel_volume_slider_drag_changed",
-            fields: [
-                "raw_y": .double(Double(y)),
-                "slider_height": .double(Double(height)),
-                "volume": .double(Double(newVolume))
-            ]
-        )
-        applyVolume(newVolume)
-    }
-
-    private func finalizeDrag(at finalY: CGFloat, height: CGFloat) {
-        isDraggingVolume = false
-        guard height > 0 else {
-            endInteractionSoon()
-            return
-        }
-        let clampedHeight = max(0, min(1, 1 - (finalY / height)))
-        AutomationLogger.shared.log(
-            "video_panel_volume_slider_drag_ended",
-            fields: [
-                "final_y": .double(Double(finalY)),
-                "final_volume": .double(Double(clampedHeight))
-            ]
-        )
-        endInteractionSoon()
-    }
-
-    private func endDrag(at finalY: CGFloat) {
-        AutomationLogger.shared.log(
-            "video_panel_volume_slider_drag_ended",
-            fields: [
-                "final_y": .double(Double(finalY)),
-                "final_volume": .double(Double(volume))
-            ]
-        )
-        endInteractionSoon()
-    }
 
     private func applyVolume(_ newVolume: Float) {
-        isInteracting = true
+        if !isInteracting {
+            withAnimation(.easeInOut(duration: 0.2)) {
+                isInteracting = true
+            }
+        }
         let clamped = min(1, max(0, newVolume))
         let previousVolume = player?.volume ?? 0
         let previousMuted = player?.isMuted ?? false
-        AutomationLogger.shared.log(
-            "video_panel_volume_slider_apply_requested",
-            fields: [
-                "requested_volume": .double(Double(newVolume)),
-                "clamped_volume": .double(Double(clamped)),
-                "previous_player_volume": .double(Double(previousVolume)),
-                "previous_muted": .bool(previousMuted),
-                "has_player": .bool(player != nil)
-            ]
-        )
+
         volume = clamped
         AudioSessionManager.activatePlaybackSession()
         let hadPlayer = player != nil
@@ -910,9 +791,35 @@ struct VerticalVolumeSlider: View {
         SystemVolumeBridge.shared.setSystemVolume(clamped)
     }
 
+    /// UIKit 제스처 시작 시 호출 — isInteracting 활성화
+    private func applyVolumeInteractionStart() {
+        if !isInteracting {
+            withAnimation(.easeInOut(duration: 0.2)) {
+                isInteracting = true
+            }
+        }
+        isDraggingVolume = true
+        AutomationLogger.shared.log(
+            "video_panel_volume_slider_uikit_interaction_start",
+            fields: ["current_volume": .double(Double(volume))]
+        )
+    }
+
+    /// UIKit 제스처 종료 시 호출
+    private func finalizeDragDirect() {
+        isDraggingVolume = false
+        AutomationLogger.shared.log(
+            "video_panel_volume_slider_uikit_interaction_end",
+            fields: ["final_volume": .double(Double(volume))]
+        )
+        endInteractionSoon()
+    }
+
     private func endInteractionSoon() {
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) {
-            isInteracting = false
+            withAnimation(.easeInOut(duration: 0.2)) {
+                isInteracting = false
+            }
         }
     }
 }

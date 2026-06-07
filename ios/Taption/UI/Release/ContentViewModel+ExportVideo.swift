@@ -163,7 +163,7 @@ extension ContentViewModel {
                     self?.subtitleVideoExportProgress = progress
                 }
                 let outputURL = try await Task.detached(priority: .userInitiated) {
-                    try await SubtitleVideoExportRenderer.renderSync(
+                    return try await SubtitleVideoExportRenderer.renderSync(
                         plan: plan,
                         subtitles: exportSubtitles,
                         settings: normalizedSettings,
@@ -209,6 +209,7 @@ extension ContentViewModel {
                         self.statusMessage = AppUIStrings.subtitleVideoExportFailed(
                             error.localizedDescription
                         )
+                        self.isSubtitleVideoExportPickerPresented = true
                     }
                     self.logAutomation(
                         "subtitle_video_export_failed",
@@ -227,6 +228,7 @@ extension ContentViewModel {
                     self.isSubtitleVideoExportInProgress = false
                     self.subtitleVideoExportProgress = 0
                     self.clearPreparedSubtitleVideoExport(removeFile: true)
+                    self.isSubtitleVideoExportPickerPresented = true
                     self.statusMessage = AppUIStrings.subtitleVideoExportFailed(error.localizedDescription)
                     self.logAutomation(
                         "subtitle_video_export_failed",

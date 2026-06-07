@@ -8,12 +8,14 @@ enum AppChannel: String, Sendable {
 struct AppEnvironment: Equatable, Sendable {
     let channel: AppChannel
     let launchArguments: DebugLaunchArguments
+    let environment: [String: String]
 
     nonisolated static var current: AppEnvironment {
         AppEnvironment(environment: ProcessInfo.processInfo.environment)
     }
 
     nonisolated init(environment: [String: String]) {
+        self.environment = environment
         let launchArguments = DebugLaunchArguments(environment: environment)
         self.launchArguments = launchArguments
 

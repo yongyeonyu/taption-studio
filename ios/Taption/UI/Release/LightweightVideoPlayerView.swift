@@ -43,6 +43,7 @@ final class LightweightPlayerLayerView: UIView {
 
     private func configure() {
         isOpaque = true
+        isUserInteractionEnabled = false  // Let SwiftUI overlays (volume slider, play toggle) handle all touches
         backgroundColor = .black
         contentMode = .scaleAspectFit
         playerLayer.backgroundColor = UIColor.black.cgColor

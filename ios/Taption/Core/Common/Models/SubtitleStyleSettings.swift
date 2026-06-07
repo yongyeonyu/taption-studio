@@ -287,9 +287,19 @@ struct SubtitleStyleSettings: Equatable, Codable, Sendable {
     }
 
     nonisolated static func normalizedHex(_ value: String, fallback: String) -> String {
-        var raw = value.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
-        if raw.hasPrefix("#") {
+        let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
+        let hasHash = trimmed.hasPrefix("#")
+        var raw = trimmed.uppercased()
+        if hasHash {
             raw.removeFirst()
+        }
+        if hasHash && raw.count == 3 {
+            var expanded = ""
+            for char in raw {
+                expanded.append(char)
+                expanded.append(char)
+            }
+            raw = expanded
         }
         guard raw.count == 6, Int(raw, radix: 16) != nil else {
             return fallback

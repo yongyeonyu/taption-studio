@@ -87,6 +87,13 @@ struct WaveformPanelView: View {
                                             .offset(x: -layout.contentOffsetX)
                                     }
                                 } else {
+                                    // *****************************************************************
+                                    // * WARNING: NEVER CHANGE waveformDuration to timelineDuration!  *
+                                    // * Using timelineDuration here will cause the waveform to stretch *
+                                    // * and drift out of sync with audio playback when subtitle segments*
+                                    // * extend beyond the video duration. Always use the true audio   *
+                                    // * duration (cache.descriptor.duration) here.                    *
+                                    // *****************************************************************
                                     DetailedWaveformView(
                                         cache: cache,
                                         speechRanges: speechRanges,

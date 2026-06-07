@@ -16,9 +16,11 @@ struct AdMobAdapterTests {
         let srtRequest = AdMobAdUnitCatalog.request(for: srtDecision, context: "srt_export")
         let exportRequest = AdMobAdUnitCatalog.request(for: exportDecision, context: "export")
 
-        #expect(launchRequest.shouldShowAd == false)
+        #expect(launchRequest.shouldShowAd == true)
         #expect(launchRequest.placement == .appLaunchInterstitial)
-        #expect(launchRequest.adUnit == nil)
+        #expect(launchRequest.adUnit?.provider == .admob)
+        #expect(launchRequest.adUnit?.isTestUnit == configuration.usesSampleSaveInterstitialAdUnitID)
+        #expect(launchRequest.adUnit?.adUnitID == configuration.saveInterstitialAdUnitID)
         #expect(homeRequest.shouldShowAd == true)
         #expect(homeRequest.adUnit?.provider == .admob)
         #expect(homeRequest.adUnit?.isTestUnit == configuration.usesSampleHomeBannerAdUnitID)

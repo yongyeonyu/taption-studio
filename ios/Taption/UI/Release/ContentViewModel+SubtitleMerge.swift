@@ -158,8 +158,11 @@ extension ContentViewModel {
             subtitles = SubtitleTimelineRows.renumber(proposal.previewSubtitles)
             removedSegmentIDs = proposal.coveredSegmentIDs.filter { $0 != proposal.keepSegmentID }
         } else {
-            guard let keepIndex = subtitles.firstIndex(where: { $0.id == proposal.keepSegmentID && !$0.isGap }),
-                  subtitles.contains(where: { $0.id == proposal.deleteSegmentID && !$0.isGap }) else {
+            guard let keepIndex = subtitles.firstIndex(where: { $0.id == proposal.keepSegmentID && !$0.isGap }) else {
+                return
+            }
+            let coveredIDs = Set(proposal.coveredSegmentIDs)
+            guard coveredIDs.contains(where: { id in subtitles.contains(where: { $0.id == id && !$0.isGap }) }) else {
                 return
             }
 
@@ -176,10 +179,10 @@ extension ContentViewModel {
                 isGap: false,
                 source: keep.source
             )
-            subtitles = subtitles.filter { $0.id != proposal.deleteSegmentID && $0.id != keep.id }
+            subtitles = subtitles.filter { !coveredIDs.contains($0.id) && $0.id != keep.id }
             subtitles.append(retained)
             subtitles = SubtitleTimelineRows.renumber(subtitles)
-            removedSegmentIDs = [proposal.deleteSegmentID]
+            removedSegmentIDs = Array(coveredIDs)
         }
 
         syncVoiceScriptRecordingState(
@@ -208,26 +211,27 @@ extension ContentViewModel {
 
     func deleteSubtitleMergeProposal(_ proposal: SubtitleSegmentMergeProposal) {
         guard proposal.allowsDelete else { return }
-        let targetID = proposal.deleteSegmentID
-        guard targetID != proposal.keepSegmentID else { return }
-        guard subtitles.contains(where: { $0.id == targetID && !$0.isGap }) else { return }
+        let targetIDs = proposal.coveredSegmentIDs
+        guard !targetIDs.isEmpty else { return }
+        guard targetIDs.contains(where: { id in subtitles.contains(where: { $0.id == id && !$0.isGap }) }) else { return }
 
         let before = subtitles
-        subtitles.removeAll { $0.id == targetID }
+        subtitles.removeAll { targetIDs.contains($0.id) }
         subtitles = SubtitleTimelineRows.renumber(subtitles)
-        if let selectedSubtitleID, selectedSubtitleID == targetID {
+        if let selectedSubtitleID, targetIDs.contains(selectedSubtitleID) {
             self.selectedSubtitleID = nil
         }
         syncVoiceScriptRecordingState(
             replacing: nil,
-            removing: [targetID]
+            removing: targetIDs
         )
         registerSubtitleEdit(before: before)
         statusMessage = AppUIStrings.subtitleSelectionDeletedMessage
         logAutomation(
             "subtitle_merge_proposal_deleted",
             fields: [
-                "deleted_segment_id": .string(targetID.uuidString),
+                "deleted_segment_id": .string(proposal.deleteSegmentID.uuidString),
+                "deleted_segment_count": .int(targetIDs.count),
                 "selection_count": .int(proposal.selectionCount),
                 "target": .string(proposal.target.rawValue),
                 "presentation": .string(proposal.presentation.rawValue),

@@ -155,9 +155,9 @@ struct ContentView: View {
     }
 
     private func handleOnAppear() {
+        adConsentManager.refreshConsentStatusIfNeeded()
         model.onAppear()
         applyAppUILanguage(currentAppLanguage)
-        adConsentManager.refreshConsentStatusIfNeeded()
         presentForcedHelpIfNeeded()
     }
 

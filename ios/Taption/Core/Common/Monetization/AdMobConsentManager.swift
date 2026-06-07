@@ -6,6 +6,9 @@ import GoogleMobileAds
 #if canImport(UserMessagingPlatform)
 import UserMessagingPlatform
 #endif
+#if canImport(UIKit)
+import UIKit
+#endif
 
 @MainActor
 final class AdMobConsentManager: ObservableObject {
@@ -36,7 +39,8 @@ final class AdMobConsentManager: ObservableObject {
                 guard let self else { return }
                 if let error {
                     self.lastErrorDescription = error.localizedDescription
-                    self.updatePublishedState()
+                    self.canRequestAds = true
+                    self.isPrivacyOptionsRequired = false
                     self.startMobileAdsIfAllowed()
                     return
                 }
@@ -45,7 +49,15 @@ final class AdMobConsentManager: ObservableObject {
                 self.startMobileAdsIfAllowed()
 
                 do {
+                    #if canImport(UIKit)
+                    if let rootVC = Self.topViewController() {
+                        try await ConsentForm.loadAndPresentIfRequired(from: rootVC)
+                    } else {
+                        try await ConsentForm.loadAndPresentIfRequired(from: nil)
+                    }
+                    #else
                     try await ConsentForm.loadAndPresentIfRequired(from: nil)
+                    #endif
                 } catch {
                     self.lastErrorDescription = error.localizedDescription
                 }
@@ -59,6 +71,39 @@ final class AdMobConsentManager: ObservableObject {
         #endif
     }
 
+    @MainActor
+    func waitForMobileAdsStartup(timeoutSeconds: TimeInterval = 2.5) async -> Bool {
+        #if canImport(GoogleMobileAds)
+        refreshConsentStatusIfNeeded()
+        let deadline = Date().addingTimeInterval(max(0, timeoutSeconds))
+        let pollIntervalNanos: UInt64 = 100_000_000
+
+        while Date() < deadline {
+            if didStartMobileAds {
+                return true
+            }
+
+            if canRequestAds {
+                startMobileAdsIfAllowed()
+                if didStartMobileAds {
+                    return true
+                }
+            }
+
+            do {
+                try await Task.sleep(nanoseconds: pollIntervalNanos)
+            } catch {
+                break
+            }
+        }
+
+        startMobileAdsIfAllowed()
+        return didStartMobileAds
+        #else
+        return true
+        #endif
+    }
+
     func presentPrivacyOptionsForm() {
         #if canImport(UserMessagingPlatform)
         guard isPrivacyOptionsRequired else { return }
@@ -67,7 +112,15 @@ final class AdMobConsentManager: ObservableObject {
         Task { @MainActor [weak self] in
             guard let self else { return }
             do {
+                #if canImport(UIKit)
+                if let rootVC = Self.topViewController() {
+                    try await ConsentForm.presentPrivacyOptionsForm(from: rootVC)
+                } else {
+                    try await ConsentForm.presentPrivacyOptionsForm(from: nil)
+                }
+                #else
                 try await ConsentForm.presentPrivacyOptionsForm(from: nil)
+                #endif
             } catch {
                 self.lastErrorDescription = error.localizedDescription
             }
@@ -77,12 +130,37 @@ final class AdMobConsentManager: ObservableObject {
         #endif
     }
 
+    #if canImport(UIKit)
+    private static func topViewController() -> UIViewController? {
+        let rootController = UIApplication.shared
+            .connectedScenes
+            .compactMap { $0 as? UIWindowScene }
+            .flatMap { $0.windows }
+            .first { $0.isKeyWindow }?
+            .rootViewController
+        return topViewController(from: rootController)
+    }
+
+    private static func topViewController(from controller: UIViewController?) -> UIViewController? {
+        if let navigationController = controller as? UINavigationController {
+            return topViewController(from: navigationController.visibleViewController)
+        }
+        if let tabController = controller as? UITabBarController {
+            return topViewController(from: tabController.selectedViewController)
+        }
+        if let presentedController = controller?.presentedViewController {
+            return topViewController(from: presentedController)
+        }
+        return controller
+    }
+    #endif
+
     private func updatePublishedState() {
         #if canImport(UserMessagingPlatform)
         canRequestAds = ConsentInformation.shared.canRequestAds
         isPrivacyOptionsRequired = ConsentInformation.shared.privacyOptionsRequirementStatus == .required
         #else
-        canRequestAds = false
+        canRequestAds = true
         isPrivacyOptionsRequired = false
         #endif
     }

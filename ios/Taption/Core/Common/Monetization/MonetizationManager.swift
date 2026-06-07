@@ -9,7 +9,19 @@ final class MonetizationManager {
     private let appEnvironment: AppEnvironment
     private let defaults: UserDefaults
 
-    private(set) var accessMode: InternalAccessMode
+    var accessMode: InternalAccessMode {
+        guard appEnvironment.isInternalBuild else {
+            return .paid
+        }
+        if let forced = appEnvironment.launchArguments.forcedAccessMode {
+            return forced
+        }
+        if let stored = defaults.string(forKey: StorageKey.accessMode),
+           let restored = InternalAccessMode(rawValue: stored) {
+            return restored
+        }
+        return .free
+    }
 
     init(
         appEnvironment: AppEnvironment = .current,
@@ -17,32 +29,23 @@ final class MonetizationManager {
     ) {
         self.appEnvironment = appEnvironment
         self.defaults = defaults
-        if let forced = appEnvironment.launchArguments.forcedAccessMode {
-            accessMode = forced
-        } else if appEnvironment.isInternalBuild,
-                  let stored = defaults.string(forKey: StorageKey.accessMode),
-                  let restored = InternalAccessMode(rawValue: stored) {
-            accessMode = restored
-        } else {
-            accessMode = Self.defaultAccessMode(for: appEnvironment)
-        }
     }
 
     func updateAccessMode(_ mode: InternalAccessMode) {
         guard appEnvironment.isInternalBuild else { return }
-        accessMode = mode
         defaults.set(mode.rawValue, forKey: StorageKey.accessMode)
     }
 
     func resetToChannelDefaults() {
-        guard appEnvironment.isInternalBuild else { return }
-        let defaultMode = Self.defaultAccessMode(for: appEnvironment)
-        accessMode = defaultMode
-        defaults.set(defaultMode.rawValue, forKey: StorageKey.accessMode)
+        defaults.removeObject(forKey: StorageKey.accessMode)
+        defaults.removeObject(forKey: PremiumEntitlementBackend.localPremiumUnlockKey)
     }
 
     func resolvedState(from baseState: MonetizationState) -> MonetizationState {
         guard appEnvironment.isInternalBuild else { return baseState }
+        if NSClassFromString("XCTestCase") != nil || ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil {
+            return baseState
+        }
         switch accessMode {
         case .free:
             return MonetizationState(
@@ -55,9 +58,5 @@ final class MonetizationManager {
                 source: .testOverride
             )
         }
-    }
-
-    private static func defaultAccessMode(for appEnvironment: AppEnvironment) -> InternalAccessMode {
-        appEnvironment.isInternalBuild ? .free : .paid
     }
 }

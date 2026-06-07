@@ -250,7 +250,7 @@ enum MonetizationPolicy {
     nonisolated static func freePlanFormat(for placement: MonetizationAdPlacement) -> MonetizationAdFormat {
         switch placement {
         case .appLaunchInterstitial:
-            return .none
+            return .shortInterstitial
         case .srtExport:
             return .shortInterstitial
         case .homeBanner, .helpBanner:

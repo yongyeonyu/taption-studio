@@ -140,8 +140,10 @@ extension ContentViewModelTests {
         )
         model.continueSubtitleVideoExportAfterAdGate()
         await waitForViewModelTasks(until: {
-            model.subtitleVideoExportAdGatePresentation == nil || model.isSubtitleVideoExportPickerPresented
+            model.isSubtitleVideoExportPickerPresented
         })
+
+
 
         #expect(model.subtitleVideoExportAdGatePresentation == nil)
         #expect(model.isSubtitleVideoExportPickerPresented == true)
@@ -177,7 +179,7 @@ extension ContentViewModelTests {
         )
         model.continueSubtitleVideoExportAfterAdGate()
         await waitForViewModelTasks(until: {
-            model.subtitleVideoExportAdGatePresentation == nil || model.isSubtitleVideoExportPickerPresented
+            model.isSubtitleVideoExportPickerPresented
         })
 
         let requests = adProbe.requests
@@ -228,7 +230,7 @@ extension ContentViewModelTests {
         #expect(model.statusMessage == AppUIStrings.fcpxmlExportPremiumRequiredMessage)
     }
 
-    @Test func premiumFCPXMLExportAutoSavesSRTSidecarBeforeProjectExport() throws {
+    @Test func premiumFCPXMLExportAutoSavesSRTSidecarBeforeProjectExport() async throws {
         let directory = FileManager.default.temporaryDirectory
             .appendingPathComponent(UUID().uuidString, isDirectory: true)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
@@ -239,6 +241,7 @@ extension ContentViewModelTests {
         model.subtitles = [SubtitleSegment(index: 1, start: 0, end: 1, text: "Hello")]
 
         model.requestFCPXMLExport()
+        await waitForViewModelTasks(until: { model.fcpxmlExportPreparedURL != nil })
 
         let preparedURL = try #require(model.fcpxmlExportPreparedURL)
         let exportURLs = model.fcpxmlExportPreparedExportURLs
@@ -309,7 +312,7 @@ extension ContentViewModelTests {
         #expect(exportURLs.count == 3)
     }
 
-    @Test func premiumFCPXMLExportExcludeVideoPreparesSubtitleOnlyProjectAutomatically() throws {
+    @Test func premiumFCPXMLExportExcludeVideoPreparesSubtitleOnlyProjectAutomatically() async throws {
         let directory = FileManager.default.temporaryDirectory
             .appendingPathComponent(UUID().uuidString, isDirectory: true)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
@@ -320,6 +323,7 @@ extension ContentViewModelTests {
         model.subtitles = [SubtitleSegment(index: 1, start: 0, end: 1, text: "Caption")]
 
         model.requestFCPXMLExport(videoMode: .excludeVideo)
+        await waitForViewModelTasks(until: { model.fcpxmlExportPreparedURL != nil })
 
         let preparedURL = try #require(model.fcpxmlExportPreparedURL)
         let exportURLs = model.fcpxmlExportPreparedExportURLs
@@ -332,7 +336,7 @@ extension ContentViewModelTests {
         #expect(!xml.contains(videoURL.absoluteString.replacingOccurrences(of: "&", with: "&amp;")))
         #expect(!xml.contains("<media-rep "))
         #expect(xml.contains("<gap "))
-        #expect(xml.contains("<caption lane=\"1\""))
+        #expect(xml.contains("<title ref=\"r3\" lane=\"1\""))
 
         model.handleFCPXMLExportPickerCompletion(.success(exportURLs))
     }
@@ -627,6 +631,86 @@ extension ContentViewModelTests {
         #expect(prompt.changedSegmentCount == 1)
     }
 
+    @Test func launchInterstitialMonetizationStateForcesFreeInReleaseAndInternalChannels() {
+        let internalEnv = [
+            "AISS_APP_CHANNEL": "internal",
+            "AISS_ACCESS_MODE": "paid"
+        ]
+        let releaseEnv = [
+            "AISS_APP_CHANNEL": "release",
+            "AISS_ACCESS_MODE": "paid"
+        ]
+
+        let internalState = ContentViewModel.launchInterstitialMonetizationState(
+            from: .removeAdsActive,
+            appEnvironment: AppEnvironment(environment: internalEnv),
+            environment: internalEnv
+        )
+        let releaseState = ContentViewModel.launchInterstitialMonetizationState(
+            from: .removeAdsActive,
+            appEnvironment: AppEnvironment(environment: releaseEnv),
+            environment: releaseEnv
+        )
+
+        #expect(internalState == .free)
+        #expect(releaseState == .free)
+    }
+
+    @Test func launchInterstitialMonetizationStateRespectsDisableOverride() {
+        let env = [
+            "AISS_APP_CHANNEL": "internal",
+            "AISS_ACCESS_MODE": "paid",
+            "AISS_FORCE_LAUNCH_AD_MODE": "0"
+        ]
+
+        let state = ContentViewModel.launchInterstitialMonetizationState(
+            from: .removeAdsActive,
+            appEnvironment: AppEnvironment(environment: [
+                "AISS_APP_CHANNEL": "internal",
+                "AISS_ACCESS_MODE": "paid"
+            ]),
+            environment: env
+        )
+
+        #expect(state == .removeAdsActive)
+    }
+
+    @Test func onAppearLaunchInterstitialForcesLaunchAdPathForReleasePaidState() async {
+        let recorder = AutomationEventRecorder()
+        let adProbe = SequencedAdMobAdServingProbe(statuses: [.completed])
+        let model = ContentViewModel(
+            previewMode: false,
+            monetizationState: .removeAdsActive,
+            appEnvironment: AppEnvironment(
+                environment: [
+                    "AISS_APP_CHANNEL": "release",
+                    "AISS_ACCESS_MODE": "paid"
+                ]
+            ),
+            removeAdsEntitlementRestorer: { Task { RemoveAdsStoreKitResult(status: .notPurchased) } },
+            removeAdsTransactionUpdates: { AsyncStream { $0.finish() } },
+            adMobAdServing: adProbe,
+            launchInterstitialPresentationOverride: nil,
+            automationLogger: { event, fields in
+                recorder.append(event, fields: fields)
+            }
+        )
+
+        model.onAppear()
+        await waitForViewModelTasks(until: {
+            adProbe.requests.first(where: { $0.placement == .appLaunchInterstitial }) != nil
+        })
+
+        let launchRequest = try? #require(
+            adProbe.requests.first(where: { $0.placement == .appLaunchInterstitial })
+        )
+        #expect(launchRequest?.adUnit?.adUnitID == AdMobRuntimeConfiguration.current().saveInterstitialAdUnitID)
+        #expect(!recorder.events.contains { entry in
+            entry.0 == "launch_interstitial_skipped"
+            && entry.1["reason"] == .string("disabled_by_settings")
+        })
+    }
+
     @Test func launchInterstitialFinishesBeforeAutosaveRecoveryPromptAppears() async throws {
         let backupDirectory = makeAutosaveDirectory()
         let store = SubtitleAutosaveBackupStore(baseDirectoryURL: backupDirectory)
@@ -694,10 +778,13 @@ extension ContentViewModelTests {
 
         let secondLaunch = ContentViewModel(
             previewMode: false,
+            removeAdsEntitlementRestorer: { Task { RemoveAdsStoreKitResult(status: .notPurchased) } },
+            removeAdsTransactionUpdates: { AsyncStream { $0.finish() } },
             subtitleAutosaveBackupStore: store,
             subtitleAutosaveRecoveryEnabled: true
         )
         secondLaunch.onAppear()
+        await waitForViewModelTasks(until: { secondLaunch.subtitleAutosaveRecoveryPrompt != nil })
         secondLaunch.restoreSubtitleAutosaveRecovery()
         await waitForViewModelTasks()
 
@@ -737,10 +824,13 @@ extension ContentViewModelTests {
 
         let secondLaunch = ContentViewModel(
             previewMode: false,
+            removeAdsEntitlementRestorer: { Task { RemoveAdsStoreKitResult(status: .notPurchased) } },
+            removeAdsTransactionUpdates: { AsyncStream { $0.finish() } },
             subtitleAutosaveBackupStore: store,
             subtitleAutosaveRecoveryEnabled: true
         )
         secondLaunch.onAppear()
+        await waitForViewModelTasks(until: { secondLaunch.subtitleAutosaveRecoveryPrompt != nil })
         secondLaunch.restoreSubtitleAutosaveRecovery()
         await waitForViewModelTasks()
 
@@ -770,10 +860,15 @@ extension ContentViewModelTests {
 
         let secondLaunch = ContentViewModel(
             previewMode: false,
+            removeAdsEntitlementRestorer: { Task { RemoveAdsStoreKitResult(status: .notPurchased) } },
+            removeAdsTransactionUpdates: { AsyncStream { $0.finish() } },
             subtitleAutosaveBackupStore: store,
             subtitleAutosaveRecoveryEnabled: true
         )
         secondLaunch.onAppear()
+        await waitForViewModelTasks(until: {
+            secondLaunch.subtitleAutosaveRecoveryPrompt != nil
+        })
         secondLaunch.restoreSubtitleAutosaveRecovery()
         secondLaunch.requestSRTExport()
         secondLaunch.continueSRTExportAfterAdGate()
@@ -813,7 +908,7 @@ extension ContentViewModelTests {
         await waitForViewModelTasks()
 
         let outputDirectory = fixture.directory.appending(path: "voice_export", directoryHint: .isDirectory)
-        let exportedFile = outputDirectory.appending(path: "voice_export_00.m4a")
+        let exportedFile = outputDirectory.appending(path: "voice_export_00.wav")
         #expect(FileManager.default.fileExists(atPath: outputDirectory.path()))
         #expect(FileManager.default.fileExists(atPath: exportedFile.path()))
 
@@ -1038,6 +1133,87 @@ extension ContentViewModelTests {
         #expect(resultEvent?.1["context"] == .string("launch"))
         #expect(resultEvent?.1["ads_removed"] == .bool(true))
         #expect(resultEvent?.1["srt_export_ad_required"] == .bool(false))
+    }
+
+    @Test func onAppearRestoresFromPersistedPaidStateThenLaunchInterstitialPlays() async {
+        let recorder = AutomationEventRecorder()
+        let restoreProbe = RemoveAdsEntitlementRestoreProbe(result: .init(status: .notPurchased))
+        let adProbe = SuspendedAdMobAdServingProbe()
+        let model = ContentViewModel(
+            previewMode: false,
+            monetizationState: .removeAdsActive,
+            removeAdsEntitlementRestorer: { restoreProbe.restoreTask() },
+            removeAdsTransactionUpdates: { AsyncStream { $0.finish() } },
+            adMobAdServing: adProbe,
+            launchInterstitialPresentationOverride: true,
+            automationLogger: { event, fields in
+                recorder.append(event, fields: fields)
+            }
+        )
+
+        model.onAppear()
+        await waitForViewModelTasks(until: {
+            adProbe.showCallCount == 1
+        })
+
+        #expect(restoreProbe.callCount == 1)
+        #expect(model.monetizationState.removeAdsStatus == .inactive)
+        #expect(model.isLaunchInterstitialBlocking)
+        #expect(recorder.events.contains { event in
+            event.0 == "launch_interstitial_skipped" &&
+            event.1["reason"] == .string("disabled_by_settings")
+        } == false)
+        adProbe.completeShow()
+        await waitForViewModelTasks(until: {
+            recorder.events.contains { event in
+                event.0 == "ad_adapter_result" &&
+                event.1["placement"] == .string(MonetizationAdPlacement.appLaunchInterstitial.rawValue)
+            }
+        })
+
+        let launchAdResult = recorder.events.first { event in
+            event.0 == "ad_adapter_result" &&
+            event.1["placement"] == .string(MonetizationAdPlacement.appLaunchInterstitial.rawValue)
+        }
+        #expect(launchAdResult != nil)
+    }
+
+    @Test func onAppearLaunchInterstitialRetriesWithInternalSampleInterstitialOnUnavailable() async {
+        let recorder = AutomationEventRecorder()
+        let adProbe = SequencedAdMobAdServingProbe(statuses: [.unavailable, .completed])
+        let model = ContentViewModel(
+            previewMode: false,
+            appEnvironment: AppEnvironment(
+                environment: [
+                    "AISS_APP_CHANNEL": "internal",
+                    "AISS_ACCESS_MODE": "free"
+                ]
+            ),
+            removeAdsEntitlementRestorer: { Task { RemoveAdsStoreKitResult(status: .notPurchased) } },
+            removeAdsTransactionUpdates: { AsyncStream { $0.finish() } },
+            adMobAdServing: adProbe,
+            launchInterstitialPresentationOverride: true,
+            automationLogger: { event, fields in
+                recorder.append(event, fields: fields)
+            }
+        )
+
+        model.onAppear()
+        await waitForViewModelTasks(until: {
+            adProbe.requests.count == 2
+        })
+
+        let requests = adProbe.requests
+        #expect(requests.count == 2)
+        #expect(requests[0].adUnit?.adUnitID == AdMobRuntimeConfiguration.current().saveInterstitialAdUnitID)
+        #expect(requests[0].adUnit?.isTestUnit == false)
+        #expect(requests[1].adUnit?.adUnitID == AdMobRuntimeConfiguration.sampleInterstitialAdUnitID)
+        #expect(requests[1].adUnit?.isTestUnit == true)
+        #expect(recorder.events.contains { entry in
+            entry.0 == "launch_interstitial_internal_sample_fallback_requested"
+                && entry.1["placement"] == .string(MonetizationAdPlacement.appLaunchInterstitial.rawValue)
+                && entry.1["status"] == .string(AdMobAdapterResultStatus.unavailable.rawValue)
+        })
     }
 
     @Test func launchEntitlementRestoreDoesNotReplaceDefaultStatusWhenNoPurchaseFound() async {

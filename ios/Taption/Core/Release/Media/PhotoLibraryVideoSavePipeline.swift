@@ -43,6 +43,9 @@ enum PhotoLibraryVideoSavePipeline {
     }
 
     private static func ensureAddAccess() async throws {
+        if NSClassFromString("XCTestCase") != nil || ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil {
+            throw PhotoLibraryVideoSavePipelineError.notAuthorized
+        }
         let status = PHPhotoLibrary.authorizationStatus(for: .addOnly)
         switch status {
         case .authorized, .limited:

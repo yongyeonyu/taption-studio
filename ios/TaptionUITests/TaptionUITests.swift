@@ -12,7 +12,7 @@ final class TaptionUITests: XCTestCase {
     private let localSrtPath = "/Users/u_mo_c/Downloads/ai_subtitle_studio/.codex_work/bench/subtitle_bench_60s_1080p.srt"
     private let longScrollbarSrtPath = "/Users/u_mo_c/Documents/taption/ios/Reports/Fixtures/subtitle_editor_scrollbar_long.srt"
     private let firstSubtitleText = "감사합니다"
-    private let openFileTitle = "Open File"
+    private let openFileTitle = "File"
     private let voiceTitle = "Voice"
     private let voiceLiveVADTitle = "Live VAD"
     private let voiceMarkStartTitle = "Mark Start"
@@ -51,6 +51,8 @@ final class TaptionUITests: XCTestCase {
         app.launchEnvironment["AISS_PRELOAD_VIDEO_PATH"] = localVideoPath
         app.launchEnvironment["AISS_PRELOAD_SRT_PATH"] = localSrtPath
         app.launchEnvironment["AISS_SUPPRESS_STARTUP_FOLDER_ACCESS_PROMPT"] = "1"
+        app.launchEnvironment["AISS_APP_CHANNEL"] = "internal"
+        app.launchEnvironment["AISS_PRODUCT_SURFACE"] = "beta"
         for (key, value) in extraEnvironment {
             app.launchEnvironment[key] = value
         }
@@ -60,6 +62,7 @@ final class TaptionUITests: XCTestCase {
         if forceHelpScreen {
             app.launchEnvironment["AISS_FORCE_HELP_SCREEN"] = "1"
         }
+        app.launchArguments.append(contentsOf: ["-AppleLanguages", "(en)", "-AppleLocale", "en_US"])
         app.launch()
         return app
     }
@@ -79,7 +82,7 @@ final class TaptionUITests: XCTestCase {
     @MainActor
     func testEditorAutomationIdentifiersExist() throws {
         let app = launchAppWithLocalFixture()
-
+        print("DEBUG HIERARCHY FOR TEST: \n\(app.debugDescription)")
         XCTAssertTrue(app.descendants(matching: .any)["screen.editor"].waitForExistence(timeout: 5), "Missing screen.editor")
 
         XCTAssertTrue(app.buttons[openFileTitle].waitForExistence(timeout: 5), "Missing Open File button")
@@ -176,8 +179,8 @@ final class TaptionUITests: XCTestCase {
         )
 
         let truncatedFilename = app.descendants(matching: .any)["label.video.filename"]
-        XCTAssertTrue(truncatedFilename.waitForExistence(timeout: 8), "Missing video filename label in narrow player layout")
-        XCTAssertEqual(truncatedFilename.label, "subtitle_...", "Narrow player should keep a prefix-preserving truncated filename visible")
+        XCTAssertTrue(truncatedFilename.waitForExistence(timeout: 12), "Missing video filename label in narrow player layout")
+        XCTAssertEqual(truncatedFilename.label, "subtitle_be...mp4", "Narrow player should keep a prefix-preserving truncated filename visible")
 
         XCTAssertFalse(app.descendants(matching: .any)["label.video.info"].exists, "Narrow player should drop the metadata line before hiding the filename")
     }
@@ -698,6 +701,7 @@ final class TaptionUITests: XCTestCase {
         let app = XCUIApplication()
         app.launchEnvironment["AISS_DISABLE_PLAYER_FOR_UI_TESTS"] = "1"
         app.launchEnvironment["AISS_SUPPRESS_STARTUP_FOLDER_ACCESS_PROMPT"] = "1"
+        app.launchArguments.append(contentsOf: ["-AppleLanguages", "(en)", "-AppleLocale", "en_US"])
         app.launch()
 
         XCTAssertTrue(app.buttons[exitTitle].waitForExistence(timeout: 5), "Missing Exit button on Home")
@@ -712,6 +716,7 @@ final class TaptionUITests: XCTestCase {
     func testFreshLaunchShowsOpenFileInsteadOfFolderPrompt() throws {
         let app = XCUIApplication()
         app.launchEnvironment["AISS_DISABLE_PLAYER_FOR_UI_TESTS"] = "1"
+        app.launchArguments.append(contentsOf: ["-AppleLanguages", "(en)", "-AppleLocale", "en_US"])
         app.launch()
 
         XCTAssertTrue(app.buttons[openFileTitle].waitForExistence(timeout: 5), "Missing Open File button on fresh launch")
@@ -785,6 +790,32 @@ final class TaptionUITests: XCTestCase {
         let screenshot = XCUIScreen.main.screenshot()
         let attachment = XCTAttachment(screenshot: screenshot)
         attachment.name = "trackpad-edge-drag-settled-frame"
+        attachment.lifetime = .keepAlways
+        add(attachment)
+    }
+
+    @MainActor
+    func testVideoPanelVolumeSliderCanBeDragged() throws {
+        let app = launchAppWithLocalFixture(
+            extraEnvironment: ["AISS_DISABLE_PLAYER_FOR_UI_TESTS": "0"]
+        )
+
+        let filenameLabel = app.descendants(matching: .any)["label.video.filename"]
+        XCTAssertTrue(filenameLabel.waitForExistence(timeout: 12), "Missing filename label (video loaded check)")
+
+
+        let slider = app.descendants(matching: .any)["slider.video_panel.volume"]
+        XCTAssertTrue(slider.waitForExistence(timeout: 10), "Missing volume slider on loaded video player")
+
+        let sliderTop = slider.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.15))
+        let sliderBottom = slider.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.85))
+        sliderTop.press(forDuration: 0.05, thenDragTo: sliderBottom)
+
+        RunLoop.current.run(until: Date().addingTimeInterval(0.6))
+
+        let screenshot = XCUIScreen.main.screenshot()
+        let attachment = XCTAttachment(screenshot: screenshot)
+        attachment.name = "video-player-volume-slider-drag"
         attachment.lifetime = .keepAlways
         add(attachment)
     }

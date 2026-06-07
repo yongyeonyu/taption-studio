@@ -31,9 +31,12 @@ struct MonetizationStateTests {
         #expect(subtitleVideoDecision.placement.isExportGate == true)
 
         let launchDecision = MonetizationPolicy.decision(for: .appLaunchInterstitial, state: .free)
-        #expect(launchDecision.shouldShowAd == false)
-        #expect(launchDecision.format == .none)
+        #expect(launchDecision.shouldShowAd == true)
+        #expect(launchDecision.format == .shortInterstitial)
         #expect(launchDecision.requiredWatchSeconds == nil)
+        #expect(launchDecision.placement == .appLaunchInterstitial)
+        #expect(launchDecision.purchaseState == "free")
+        #expect(launchDecision.reason == "free_plan")
     }
 
     @Test func exportOutputPolicyMatchesFreeAndRemoveAdsProductRules() {

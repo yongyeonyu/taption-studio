@@ -74,8 +74,44 @@ enum PhotoLibraryVideoPlaybackPipeline {
     }
 
     private static func requestAVAsset(for asset: PHAsset) async throws -> AVAsset {
+        let preferredDeliveryMode = preferredDeliveryMode()
+        let fallbackDeliveryMode: PHVideoRequestOptionsDeliveryMode = preferredDeliveryMode == .automatic
+            ? .fastFormat
+            : .automatic
+
+        let preferredAsset: AVAsset
+        do {
+            preferredAsset = try await requestAVAsset(for: asset, deliveryMode: preferredDeliveryMode)
+        } catch {
+            let fallbackAsset = try? await requestAVAsset(for: asset, deliveryMode: fallbackDeliveryMode)
+            guard let fallbackAsset else {
+                throw error
+            }
+            return fallbackAsset
+        }
+
+        if await hasUsableAudioTrack(preferredAsset) {
+            return preferredAsset
+        }
+
+        let fallbackCandidate = try? await requestAVAsset(
+            for: asset,
+            deliveryMode: fallbackDeliveryMode
+        )
+        if let fallbackCandidate,
+           await hasUsableAudioTrack(fallbackCandidate) {
+            return fallbackCandidate
+        }
+
+        return fallbackCandidate ?? preferredAsset
+    }
+
+    private static func requestAVAsset(
+        for asset: PHAsset,
+        deliveryMode: PHVideoRequestOptionsDeliveryMode
+    ) async throws -> AVAsset {
         let options = PHVideoRequestOptions()
-        options.deliveryMode = preferredDeliveryMode()
+        options.deliveryMode = deliveryMode
         options.version = .current
         options.isNetworkAccessAllowed = true
 
@@ -102,6 +138,14 @@ enum PhotoLibraryVideoPlaybackPipeline {
                 }
                 continuation.resume(returning: avAsset)
             }
+        }
+    }
+
+    private static func hasUsableAudioTrack(_ asset: AVAsset) async -> Bool {
+        do {
+            return try await !asset.loadTracks(withMediaType: .audio).isEmpty
+        } catch {
+            return false
         }
     }
 

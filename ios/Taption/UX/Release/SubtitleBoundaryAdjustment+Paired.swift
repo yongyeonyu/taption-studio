@@ -28,26 +28,28 @@ extension SubtitleBoundaryAdjustment {
            !isBoundaryAttached(rows: rows, ranges: ranges, index: index, edge: edge) {
             return ResolvedFrameAdjustment(rows: rows, ranges: ranges, didAdjust: false)
         }
-        if behavior == .singleEdge {
-            let oppositeEdge: SubtitleBoundaryEdge = edge == .start ? .end : .start
-            let hasOppositeAttachedBoundary = isBoundaryAttached(
-                rows: rows,
-                ranges: ranges,
-                index: index,
-                edge: oppositeEdge
-            )
-            if !hasOppositeAttachedBoundary,
-               let gapClosingShift = resolvedSingleEdgeGapClosingShiftAdjustment(
+        if behavior == .singleEdge || behavior == .singleEdgeMove {
+            if behavior == .singleEdgeMove {
+                let oppositeEdge: SubtitleBoundaryEdge = edge == .start ? .end : .start
+                let hasOppositeAttachedBoundary = isBoundaryAttached(
                     rows: rows,
                     ranges: ranges,
                     index: index,
-                    edge: edge,
-                    targetFrame: targetFrame,
-                    normalizedFPS: normalizedFPS,
-                    totalFrames: totalFrames,
-                    playheadFrame: playheadFrame
-               ) {
-                return gapClosingShift
+                    edge: oppositeEdge
+                )
+                if !hasOppositeAttachedBoundary,
+                   let gapClosingShift = resolvedSingleEdgeGapClosingShiftAdjustment(
+                        rows: rows,
+                        ranges: ranges,
+                        index: index,
+                        edge: edge,
+                        targetFrame: targetFrame,
+                        normalizedFPS: normalizedFPS,
+                        totalFrames: totalFrames,
+                        playheadFrame: playheadFrame
+                   ) {
+                    return gapClosingShift
+                }
             }
             return resolvedSingleEdgeOverwriteAdjustment(
                 rows: rows,

@@ -79,7 +79,7 @@ struct SubtitleBoundaryArrowLayoutPolicyTests {
         )
 
         #expect(layout.touchTargetCenterY == 100)
-        #expect(layout.touchTargetHeight == 44)
+        #expect(layout.touchTargetHeight == 52)
         #expect(layout.visualOffsetY == 0)
     }
 }

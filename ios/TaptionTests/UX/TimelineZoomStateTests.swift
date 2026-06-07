@@ -7,7 +7,7 @@ struct TimelineZoomStateTests {
         var state = TimelineZoomState()
 
         state.beginPinch()
-        state.updatePinch(magnification: 800)
+        state.updatePinch(magnification: 8000)
         #expect(state.scale == TimelineZoomState.maximumScale)
 
         state = TimelineZoomState()

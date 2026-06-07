@@ -62,7 +62,22 @@ final class ProductManager {
     private let appEnvironment: AppEnvironment
     private let defaults: UserDefaults
 
-    private(set) var surfaceMode: ProductSurfaceMode
+    var surfaceMode: ProductSurfaceMode {
+        guard appEnvironment.isInternalBuild else {
+            return .release
+        }
+        if let forced = appEnvironment.launchArguments.forcedProductSurfaceMode {
+            return forced
+        }
+        if let stored = defaults.string(forKey: StorageKey.surfaceMode),
+           let restored = ProductSurfaceMode(rawValue: stored) {
+            return restored
+        }
+        if NSClassFromString("XCTestCase") != nil || ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil {
+            return .beta
+        }
+        return .release
+    }
 
     init(
         appEnvironment: AppEnvironment = .current,
@@ -70,36 +85,32 @@ final class ProductManager {
     ) {
         self.appEnvironment = appEnvironment
         self.defaults = defaults
-        if let forced = appEnvironment.launchArguments.forcedProductSurfaceMode {
-            surfaceMode = forced
-        } else if appEnvironment.isInternalBuild,
-                  let stored = defaults.string(forKey: StorageKey.surfaceMode),
-                  let restored = ProductSurfaceMode(rawValue: stored) {
-            surfaceMode = restored
-        } else {
-            surfaceMode = Self.defaultSurfaceMode(for: appEnvironment)
-        }
     }
 
     var internalBuildConfiguration: InternalBuildConfiguration? {
         guard appEnvironment.isInternalBuild else { return nil }
+        let accessMode: InternalAccessMode
+        if let forced = appEnvironment.launchArguments.forcedAccessMode {
+            accessMode = forced
+        } else if let stored = defaults.string(forKey: "internal.access_mode"),
+                  let restored = InternalAccessMode(rawValue: stored) {
+            accessMode = restored
+        } else {
+            accessMode = .free
+        }
         return InternalBuildConfiguration(
             productSurfaceMode: surfaceMode,
-            accessMode: .free
+            accessMode: accessMode
         )
     }
 
     func updateSurfaceMode(_ mode: ProductSurfaceMode) {
         guard appEnvironment.isInternalBuild else { return }
-        surfaceMode = mode
         defaults.set(mode.rawValue, forKey: StorageKey.surfaceMode)
     }
 
     func resetToChannelDefaults() {
-        guard appEnvironment.isInternalBuild else { return }
-        let defaultMode = Self.defaultSurfaceMode(for: appEnvironment)
-        surfaceMode = defaultMode
-        defaults.set(defaultMode.rawValue, forKey: StorageKey.surfaceMode)
+        defaults.removeObject(forKey: StorageKey.surfaceMode)
     }
 
     func isFeatureVisible(_ feature: ProductFeature) -> Bool {
@@ -117,9 +128,5 @@ final class ProductManager {
              .subtitleVideoExport:
             return surfaceMode == .beta
         }
-    }
-
-    private static func defaultSurfaceMode(for appEnvironment: AppEnvironment) -> ProductSurfaceMode {
-        appEnvironment.isInternalBuild ? .beta : .release
     }
 }

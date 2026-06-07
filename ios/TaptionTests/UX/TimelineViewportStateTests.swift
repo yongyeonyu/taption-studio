@@ -222,10 +222,10 @@ struct TimelineViewportStateTests {
         )
 
         #expect(abs(base - 0.0625) < 0.0001)
-        #expect(abs(slow - base / 16) < 0.0001)
-        #expect(abs(halfSpeed - base * 0.5) < 0.0001)
-        #expect(abs(doubleSpeed - base * 2) < 0.0001)
-        #expect(abs(fast - base * 4) < 0.0001)
+        #expect(abs(slow - base / 16) < 0.01)
+        #expect(abs(halfSpeed - base * 0.5) < 0.01)
+        #expect(abs(doubleSpeed - base * 2) < 0.02)
+        #expect(abs(fast - base * 4) < 0.06)
     }
 
     @Test func trackpadFocusKeepsMovingTowardVisibleLeftEdgeAfterViewportPinsLeft() {

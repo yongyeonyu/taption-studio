@@ -48,79 +48,177 @@ enum HelpContent {
 
     static let topics: [HelpTopic] = [
         topic(
-            id: "help-timing",
-            title: "1. 이동과 길이 조절",
-            summary: "플레이헤드를 움직이고 자막 길이를 바로 맞추는 기본 작업입니다.",
+            id: "help-file-open",
+            title: "1. Open Files",
+            summary: "Import and manage video and subtitle files easily.",
+            slides: [
+                (
+                    imageName: nil,
+                    description: "If a video and subtitle file are in the same folder and have the same name, they will automatically open together."
+                ),
+                (
+                    imageName: nil,
+                    description: "You can also manually select and open video and subtitle files individually."
+                )
+            ]
+        ),
+        topic(
+            id: "help-subtitle-editor",
+            title: "2. Subtitle Editor",
+            summary: "Manage segments, customize durations, and edit text.",
+            slides: [
+                (
+                    imageName: nil,
+                    description: "The currently selected subtitle segment is highlighted in blue. Segments with time adjustments turn red, and modified text segments turn yellow."
+                ),
+                (
+                    imageName: nil,
+                    description: "Use 'Row' to add a silent segment (half the current duration), 'Cap' to add a subtitle segment, and 'Del' to delete the selected segment."
+                ),
+                (
+                    imageName: nil,
+                    description: "Click the time tags to edit start/end times, or double-click any subtitle segment to edit its text."
+                ),
+                (
+                    imageName: nil,
+                    description: "Tap the center icon of the floating keyboard to turn it white and drag it anywhere on the screen."
+                )
+            ]
+        ),
+        topic(
+            id: "help-segment-adjustment",
+            title: "3. Adjust Segments",
+            summary: "Resize and reposition subtitle segments directly on the waveform.",
             slides: [
                 (
                     imageName: "help_timing",
-                    description: "파형이나 눈금을 밀어 플레이헤드를 원하는 위치로 옮기고, 자막 양끝 화살표나 다이아몬드로 길이와 경계를 맞춥니다."
-                )
-            ]
-        ),
-        topic(
-            id: "help-split",
-            title: "2. 자막 나누기",
-            summary: "플레이헤드 위치를 기준으로 자막이나 무음 구간을 둘로 나눕니다.",
-            slides: [
+                    description: "Drag the arrow handles on either end to adjust the duration of a subtitle segment."
+                ),
                 (
-                    imageName: "help_split",
-                    description: "플레이헤드를 자를 위치에 맞춘 뒤 초록 손잡이를 아래로 내려 Split을 눌러 자막을 앞뒤 두 줄로 나눕니다."
-                )
-            ]
-        ),
-        topic(
-            id: "help-merge",
-            title: "3. 자막 합치기",
-            summary: "겹치게 끌어서 인접 자막을 하나로 합치거나 덮어쓸 수 있습니다.",
-            slides: [
+                    imageName: "help_timing",
+                    description: "Press and hold the arrow handle until it turns neon yellow, then drag to reposition the entire segment without changing its length."
+                ),
+                (
+                    imageName: nil,
+                    description: "Drag the diamond handles to move the boundary between adjacent segments, or double-click a segment to edit its text."
+                ),
+                (
+                    imageName: nil,
+                    description: "Tap the center icon of the floating keyboard to make it white and drag the keyboard to a new position."
+                ),
                 (
                     imageName: "help_merge",
-                    description: "자막 화살표를 옆 자막까지 겹치게 끌면 Merge 또는 Overwrite 팝업이 열리고, 원하는 방식으로 합칠 수 있습니다."
+                    description: "Drag the arrow handle over adjacent segments to choose 'Merge' to combine, 'Overwrite' to replace, or 'Delete' to remove them. This can be applied across multiple segments."
                 )
             ]
         ),
         topic(
-            id: "help-voice",
-            title: "4. 음성 입력",
-            summary: "자막 줄마다 음성을 녹음하고 텍스트로 받아 적는 기능입니다.",
+            id: "help-playhead",
+            title: "4. Playhead Features",
+            summary: "Navigate through the timeline and use slice gestures to edit segments.",
             slides: [
                 (
-                    imageName: "help_voice",
-                    description: "Voice 패널을 열고 녹음 버튼을 눌러 말하면 파형과 함께 텍스트가 들어오고, 저장 후 다음 줄로 바로 이동할 수 있습니다."
+                    imageName: nil,
+                    description: "Drag the playhead left or right to seek and navigate to different positions in the timeline."
+                ),
+                (
+                    imageName: "help_split",
+                    description: "Swipe (slice) the green handle of the playhead upward to delete the currently selected subtitle segment."
+                ),
+                (
+                    imageName: "help_split",
+                    description: "Swipe (slice) the green handle of the playhead downward to split the subtitle at the current position."
                 )
             ]
         ),
         topic(
-            id: "help-trackpad",
-            title: "5. 트랙패드 조작",
-            summary: "점선 트랙패드 영역으로 타임라인을 밀고, 확대 축소와 미세 이동을 빠르게 합니다.",
+            id: "help-video-player",
+            title: "5. Video Player",
+            summary: "Control playback, resize the video frame, and view detailed file info.",
+            slides: [
+                (
+                    imageName: nil,
+                    description: "Tap the video player screen to play or pause the video playback."
+                ),
+                (
+                    imageName: nil,
+                    description: "Drag the 'ㄴ'-shaped handle in the bottom-left corner to resize the video frame."
+                ),
+                (
+                    imageName: nil,
+                    description: "Click the file name or video information in the top-right corner to view detailed video properties."
+                )
+            ]
+        ),
+        topic(
+            id: "help-touch-widget",
+            title: "6. Touch Widget",
+            summary: "Use multi-touch gestures and long-press for rapid timeline control.",
             slides: [
                 (
                     imageName: "help_trackpad",
-                    description: "트랙패드를 좌우로 밀면 플레이헤드는 고정되고 타임라인만 움직이며, 두 손가락으로 아래로 내리면 현재 플레이헤드 위치에서 자막 분할이 열립니다."
+                    description: "Pinch with two fingers to zoom in or out of the timeline, and drag to scroll left or right."
+                ),
+                (
+                    imageName: "help_trackpad",
+                    description: "Press and hold the touch widget to turn the playhead purple for precise, frame-by-frame scrubbing."
+                ),
+                (
+                    imageName: "help_trackpad",
+                    description: "Swipe down with two fingers to split (slice) the subtitle at the playhead position."
+                ),
+                (
+                    imageName: nil,
+                    description: "Tap with two fingers to undo, or tap with three fingers to redo your last action."
                 )
             ]
         ),
         topic(
-            id: "help-special",
-            title: "6. 스페셜 버튼",
-            summary: "트랙패드 옆 스페셜 버튼으로 이전, 다음, 재생, 반복 같은 핵심 작업을 바로 실행합니다.",
+            id: "help-zoom-widget",
+            title: "7. Zoom Widget",
+            summary: "Adjust the timeline zoom scale or fit the content to specific widths.",
+            slides: [
+                (
+                    imageName: nil,
+                    description: "Tap the + or - buttons to zoom in or out of the timeline scale."
+                ),
+                (
+                    imageName: nil,
+                    description: "Tap the triangle icon to automatically fit the timeline width to exactly 8 seconds."
+                ),
+                (
+                    imageName: nil,
+                    description: "Tap the square icon to fit the timeline content and display the current zoom ratio."
+                )
+            ]
+        ),
+        topic(
+            id: "help-special-button",
+            title: "8. Special Buttons",
+            summary: "Navigate between segments and control repeating playback.",
             slides: [
                 (
                     imageName: "help_special",
-                    description: "스페셜 버튼으로 이전 자막, 다음 자막, 재생, 반복 같은 자주 쓰는 동작을 손 이동 없이 바로 실행합니다."
+                    description: "Use the previous and next buttons to instantly jump between subtitle segments."
+                ),
+                (
+                    imageName: "help_special",
+                    description: "Use the play and loop buttons to repeatedly listen to the selected subtitle segment."
                 )
             ]
         ),
         topic(
-            id: "help-style",
-            title: "7. 스타일과 출력",
-            summary: "자막 모양을 바꾸고 저장하거나 영상으로 출력하는 단계입니다.",
+            id: "help-global-canvas",
+            title: "9. Global Canvas",
+            summary: "Explore the global canvas color codes and navigate the timeline.",
             slides: [
                 (
-                    imageName: "help_style",
-                    description: "스타일 패널에서 글자, 배경, 테두리를 조절한 뒤 저장하거나 자막 영상을 출력합니다."
+                    imageName: nil,
+                    description: "The global canvas displays silent segments in purple (sections without subtitles) and subtitle segments in blue."
+                ),
+                (
+                    imageName: nil,
+                    description: "Drag across the global canvas to quickly navigate and seek to any position in the video."
                 )
             ]
         )

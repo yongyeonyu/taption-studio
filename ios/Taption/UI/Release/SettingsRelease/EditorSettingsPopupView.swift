@@ -73,8 +73,31 @@ struct EditorSettingsPopupView: View {
     @State var waveformVADDraftSettings = WaveformVADSensitivitySettings.default
     @State var selectedCategory: SettingsCategory = .control
 
+    private var visibleCategories: [SettingsCategory] {
+        if showsVoiceSettings {
+            return SettingsCategory.allCases
+        } else {
+            return SettingsCategory.allCases.filter { $0 != .speech }
+        }
+    }
+
+    private var normalizedSelectedCategory: SettingsCategory {
+        if visibleCategories.contains(selectedCategory) {
+            return selectedCategory
+        }
+        return visibleCategories.first ?? .control
+    }
+
+    private func normalizeSelectedCategory() {
+        let resolved = normalizedSelectedCategory
+        if resolved != selectedCategory {
+            selectedCategory = resolved
+        }
+    }
+
     var body: some View {
         let chromeStyle = editorInterfaceSettings.palette
+        let activeCategory = normalizedSelectedCategory
 
         ZStack {
             chromeStyle.overlayScrim
@@ -93,17 +116,17 @@ struct EditorSettingsPopupView: View {
 
                 // Category Tab Selector
                 HStack(spacing: Metrics.categoryTabSpacing) {
-                    ForEach(SettingsCategory.allCases) { cat in
+                    ForEach(visibleCategories) { cat in
                         Button(action: {
                             selectedCategory = cat
                         }) {
                             VStack(spacing: 4) {
                                 Text(cat.label)
-                                    .font(.system(size: 13, weight: selectedCategory == cat ? .bold : .medium))
-                                    .foregroundStyle(selectedCategory == cat ? chromeStyle.accentPrimary : chromeStyle.mutedText)
+                                    .font(.system(size: 13, weight: activeCategory == cat ? .bold : .medium))
+                                    .foregroundStyle(activeCategory == cat ? chromeStyle.accentPrimary : chromeStyle.mutedText)
 
                                 Rectangle()
-                                    .fill(selectedCategory == cat ? chromeStyle.accentPrimary : Color.clear)
+                                    .fill(activeCategory == cat ? chromeStyle.accentPrimary : Color.clear)
                                     .frame(height: 2)
                             }
                         }
@@ -119,8 +142,7 @@ struct EditorSettingsPopupView: View {
                 .padding(.bottom, 4)
 
                 ScrollView {
-                    Group {
-                        switch selectedCategory {
+                    switch normalizedSelectedCategory {
                         case .control:
                             controlCategoryContent
                         case .display:
@@ -129,10 +151,9 @@ struct EditorSettingsPopupView: View {
                             speechCategoryContent
                         case .system:
                             systemCategoryContent
-                        }
                     }
-                    .frame(maxWidth: .infinity, alignment: .top)
                 }
+                    .frame(maxWidth: .infinity, alignment: .top)
                 .frame(maxHeight: 280)
 
                 /*
@@ -206,11 +227,16 @@ struct EditorSettingsPopupView: View {
                 originalSettingsSnapshot = settings.normalized
             }
             restoreWaveformVADDraft(from: settings)
+            normalizeSelectedCategory()
         }
         .onChange(of: settings.normalized) { _, newValue in
             guard shouldResyncWaveformVADDraftFromSettings else { return }
             restoreWaveformVADDraft(from: newValue)
             shouldResyncWaveformVADDraftFromSettings = false
+        }
+        .onChange(of: showsVoiceSettings) { _, newValue in
+            guard !newValue else { return }
+            normalizeSelectedCategory()
         }
     }
 
