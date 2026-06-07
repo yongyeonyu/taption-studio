@@ -684,6 +684,38 @@ struct VerticalVolumeSlider: View {
                 .fill(Color.black.opacity(0.3))
         )
         .opacity(isInteracting ? 1.0 : 0.3)
+        .onChange(of: volume) { _, newValue in
+            VolumeSliderWindowOverlayManager.shared.setVolume(newValue)
+        }
+        .background(
+            GeometryReader { geo in
+                Color.clear
+                    .onAppear {
+                        let globalFrame = geo.frame(in: .global)
+                        VolumeSliderWindowOverlayManager.shared.install(
+                            frame: globalFrame,
+                            trackHeight: volumeTrackHeight,
+                            verticalPadding: volumeSliderTrackVerticalPadding,
+                            currentVolume: volume
+                        )
+                    }
+            }
+        )
+        .onAppear {
+            VolumeSliderWindowOverlayManager.shared.onDragBegan = {
+                applyVolumeInteractionStart()
+            }
+            VolumeSliderWindowOverlayManager.shared.onVolumeChanged = { newVol in
+                applyVolume(newVol)
+            }
+            VolumeSliderWindowOverlayManager.shared.onDragEnded = { finalVol in
+                applyVolume(finalVol)
+                finalizeDragDirect()
+            }
+        }
+        .onDisappear {
+            VolumeSliderWindowOverlayManager.shared.uninstall()
+        }
 
 
     }

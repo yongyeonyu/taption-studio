@@ -111,14 +111,6 @@ final class VolumeSliderWindowOverlayManager: NSObject {
 
         case .changed:
             let newVol = h > 0 ? Float(min(max(1.0 - loc.y / h, 0), 1)) : currentVolume
-            AutomationLogger.shared.log(
-                "video_panel_volume_slider_uikit_pan_changed",
-                fields: [
-                    "loc_y": .double(Double(loc.y)),
-                    "volume": .double(Double(newVol)),
-                    "source": .string("window_overlay")
-                ]
-            )
             currentVolume = newVol
             onVolumeChanged?(newVol)
 
