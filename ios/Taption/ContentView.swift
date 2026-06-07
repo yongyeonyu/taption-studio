@@ -3,7 +3,6 @@ import SwiftUI
 import Translation
 import UIKit
 import UniformTypeIdentifiers
-import SafariServices
 
 struct ContentView: View {
     @StateObject private var model: ContentViewModel
@@ -71,11 +70,12 @@ struct ContentView: View {
 
     @ViewBuilder
     private var helpScreenCover: some View {
-        if let url = URL(string: "https://amenable-pizza-5d4.notion.site/Open-File-378046cfee7f803d9344cb6021d60136?source=copy_link") {
-            SafariView(url: url)
-                .ignoresSafeArea()
-        } else {
-            Color.black
+        HelpScreenView(
+            language: currentAppLanguage,
+            isPremiumActive: model.monetizationState.removesAds,
+            isBetaMode: model.surfaceMode == .beta
+        ) {
+            isHelpPresented = false
         }
     }
 
@@ -667,36 +667,6 @@ private struct LumaProjectExportPickerView: UIViewControllerRepresentable {
     }
 }
 
-struct SafariView: UIViewControllerRepresentable {
-    let url: URL
-    @Environment(\.dismiss) var dismiss
-
-    func makeUIViewController(context: Context) -> SFSafariViewController {
-        let controller = SFSafariViewController(url: url)
-        controller.preferredBarTintColor = .black
-        controller.preferredControlTintColor = .systemCyan
-        controller.delegate = context.coordinator
-        return controller
-    }
-
-    func updateUIViewController(_ uiViewController: SFSafariViewController, context: Context) {}
-
-    func makeCoordinator() -> Coordinator {
-        Coordinator(parent: self)
-    }
-
-    class Coordinator: NSObject, SFSafariViewControllerDelegate {
-        let parent: SafariView
-
-        init(parent: SafariView) {
-            self.parent = parent
-        }
-
-        func safariViewControllerDidFinish(_ controller: SFSafariViewController) {
-            parent.dismiss()
-        }
-    }
-}
 
 #Preview {
     ContentView(previewMode: true)

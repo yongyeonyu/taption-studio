@@ -1,5 +1,6 @@
 import SwiftUI
 import Translation
+import WebKit
 
 enum HelpTranslationProofState: String, Equatable {
     case englishSource
@@ -462,52 +463,31 @@ private struct HelpTopicDetailView: View {
     let topic: HelpTopic
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 16) {
-                VStack(alignment: .leading, spacing: 7) {
-                    Text(topic.title)
-                        .font(.system(size: 25, weight: .bold))
-                        .foregroundStyle(Color.white)
-                        .lineLimit(2)
-
-                    Text(topic.summary)
-                        .font(.system(size: 15, weight: .medium))
-                        .foregroundStyle(Color.white.opacity(0.78))
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-
-                ForEach(topic.slides) { slide in
-                    HelpSlideView(slide: slide)
-                }
-            }
-            .padding(.horizontal, 20)
-            .padding(.vertical, 18)
-            .frame(maxWidth: .infinity, alignment: .leading)
+        if let url = URL(string: "https://amenable-pizza-5d4.notion.site/Open-File-378046cfee7f803d9344cb6021d60136?source=copy_link") {
+            WebView(url: url)
+                .background(Color.black)
+                .accessibilityIdentifier("panel.help.topic_detail")
+        } else {
+            Color.black
+                .accessibilityIdentifier("panel.help.topic_detail")
         }
-        .background(Color(red: 0.008, green: 0.01, blue: 0.012))
-        .accessibilityIdentifier("panel.help.topic_detail")
     }
 }
 
-private struct HelpSlideView: View {
-    let slide: HelpSlide
+struct WebView: UIViewRepresentable {
+    let url: URL
 
-    var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack(alignment: .top, spacing: 8) {
-                Text("-")
-                    .font(.system(size: 16, weight: .bold, design: .monospaced))
-                    .foregroundStyle(Color.cyan.opacity(0.82))
+    func makeUIView(context: Context) -> WKWebView {
+        let webView = WKWebView()
+        webView.backgroundColor = .clear
+        webView.isOpaque = false
+        // Optimize user agent for standard mobile Notion rendering
+        webView.customUserAgent = "Mozilla/5.0 (iPhone; CPU iPhone OS 16_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/16.0 Mobile/15E148 Safari/604.1"
+        return webView
+    }
 
-                Text(slide.description)
-                    .font(.system(size: 14, weight: .medium))
-                    .foregroundStyle(Color.white.opacity(0.84))
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-        }
-        .padding(14)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Color.white.opacity(0.035))
-        .overlay(Rectangle().stroke(Color.white.opacity(0.13), lineWidth: 1))
+    func updateUIView(_ uiView: WKWebView, context: Context) {
+        let request = URLRequest(url: url)
+        uiView.load(request)
     }
 }
