@@ -98,18 +98,7 @@ struct VideoPlayerPanelView: View {
                         .allowsHitTesting(false)
                     }
 
-                if isVideoLoaded {
-                    HStack {
-                        Spacer()
-                        VerticalVolumeSlider(player: player, volume: $volume, isInteracting: $isVolumeInteracting)
-                            .opacity(isVolumeInteracting ? 1.0 : 0.3)
-                            .animation(.easeInOut(duration: 0.2), value: isVolumeInteracting)
-                            .padding(.trailing, volumeSliderTrailingPadding)
-                            .zIndex(1)
-                            .allowsHitTesting(true)
-                        }
-                        .allowsHitTesting(true)
-                    }
+
                 }
                 .onChange(of: volume) { _, newValue in
                     let clamped = min(1, max(0, newValue))
@@ -216,6 +205,14 @@ struct VideoPlayerPanelView: View {
                     .opacity(0.01)
                     .disabled(!isVideoLoaded)
                     .accessibilityIdentifier("button.video.seek_zero")
+                }
+                .overlay(alignment: .trailing) {
+                    if isVideoLoaded {
+                        VerticalVolumeSlider(player: player, volume: $volume, isInteracting: $isVolumeInteracting)
+                            .opacity(isVolumeInteracting ? 1.0 : 0.3)
+                            .animation(.easeInOut(duration: 0.2), value: isVolumeInteracting)
+                            .padding(.trailing, volumeSliderTrailingPadding)
+                    }
                 }
                 .accessibilityElement(children: .contain)
                 .accessibilityIdentifier("panel.video_player")
