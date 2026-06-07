@@ -53,11 +53,11 @@ enum HelpContent {
             summary: "Import and manage video and subtitle files easily.",
             slides: [
                 (
-                    imageName: nil,
+                    imageName: "help_open",
                     description: "If a video and subtitle file are in the same folder and have the same name, they will automatically open together."
                 ),
                 (
-                    imageName: nil,
+                    imageName: "help_open",
                     description: "You can also manually select and open video and subtitle files individually."
                 )
             ]
@@ -68,19 +68,19 @@ enum HelpContent {
             summary: "Manage segments, customize durations, and edit text.",
             slides: [
                 (
-                    imageName: nil,
+                    imageName: "help_editor",
                     description: "The currently selected subtitle segment is highlighted in blue. Segments with time adjustments turn red, and modified text segments turn yellow."
                 ),
                 (
-                    imageName: nil,
+                    imageName: "help_editor",
                     description: "Use 'Row' to add a silent segment (half the current duration), 'Cap' to add a subtitle segment, and 'Del' to delete the selected segment."
                 ),
                 (
-                    imageName: nil,
+                    imageName: "help_editor",
                     description: "Click the time tags to edit start/end times, or double-click any subtitle segment to edit its text."
                 ),
                 (
-                    imageName: nil,
+                    imageName: "help_editor",
                     description: "Tap the center icon of the floating keyboard to turn it white and drag it anywhere on the screen."
                 )
             ]
@@ -99,11 +99,11 @@ enum HelpContent {
                     description: "Press and hold the arrow handle until it turns neon yellow, then drag to reposition the entire segment without changing its length."
                 ),
                 (
-                    imageName: nil,
+                    imageName: "help_timing",
                     description: "Drag the diamond handles to move the boundary between adjacent segments, or double-click a segment to edit its text."
                 ),
                 (
-                    imageName: nil,
+                    imageName: "help_editor",
                     description: "Tap the center icon of the floating keyboard to make it white and drag the keyboard to a new position."
                 ),
                 (
@@ -118,7 +118,7 @@ enum HelpContent {
             summary: "Navigate through the timeline and use slice gestures to edit segments.",
             slides: [
                 (
-                    imageName: nil,
+                    imageName: "help_split",
                     description: "Drag the playhead left or right to seek and navigate to different positions in the timeline."
                 ),
                 (
@@ -137,15 +137,15 @@ enum HelpContent {
             summary: "Control playback, resize the video frame, and view detailed file info.",
             slides: [
                 (
-                    imageName: nil,
+                    imageName: "help_player",
                     description: "Tap the video player screen to play or pause the video playback."
                 ),
                 (
-                    imageName: nil,
+                    imageName: "help_player",
                     description: "Drag the 'ㄴ'-shaped handle in the bottom-left corner to resize the video frame."
                 ),
                 (
-                    imageName: nil,
+                    imageName: "help_player",
                     description: "Click the file name or video information in the top-right corner to view detailed video properties."
                 )
             ]
@@ -168,7 +168,7 @@ enum HelpContent {
                     description: "Swipe down with two fingers to split (slice) the subtitle at the playhead position."
                 ),
                 (
-                    imageName: nil,
+                    imageName: "help_trackpad",
                     description: "Tap with two fingers to undo, or tap with three fingers to redo your last action."
                 )
             ]
@@ -179,15 +179,15 @@ enum HelpContent {
             summary: "Adjust the timeline zoom scale or fit the content to specific widths.",
             slides: [
                 (
-                    imageName: nil,
+                    imageName: "help_zoom",
                     description: "Tap the + or - buttons to zoom in or out of the timeline scale."
                 ),
                 (
-                    imageName: nil,
+                    imageName: "help_zoom",
                     description: "Tap the triangle icon to automatically fit the timeline width to exactly 8 seconds."
                 ),
                 (
-                    imageName: nil,
+                    imageName: "help_zoom",
                     description: "Tap the square icon to fit the timeline content and display the current zoom ratio."
                 )
             ]
@@ -213,11 +213,11 @@ enum HelpContent {
             summary: "Explore the global canvas color codes and navigate the timeline.",
             slides: [
                 (
-                    imageName: nil,
+                    imageName: "help_canvas",
                     description: "The global canvas displays silent segments in purple (sections without subtitles) and subtitle segments in blue."
                 ),
                 (
-                    imageName: nil,
+                    imageName: "help_canvas",
                     description: "Drag across the global canvas to quickly navigate and seek to any position in the video."
                 )
             ]
