@@ -494,18 +494,6 @@ private struct HelpSlideView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            HStack(alignment: .center, spacing: 12) {
-                Text("<-")
-                    .font(.system(size: 18, weight: .bold, design: .monospaced))
-                    .foregroundStyle(Color.cyan.opacity(0.82))
-
-                slidePreview
-
-                Text("->")
-                    .font(.system(size: 18, weight: .bold, design: .monospaced))
-                    .foregroundStyle(Color.cyan.opacity(0.82))
-            }
-
             HStack(alignment: .top, spacing: 8) {
                 Text("-")
                     .font(.system(size: 16, weight: .bold, design: .monospaced))
@@ -521,33 +509,5 @@ private struct HelpSlideView: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(Color.white.opacity(0.035))
         .overlay(Rectangle().stroke(Color.white.opacity(0.13), lineWidth: 1))
-    }
-
-    @ViewBuilder
-    private var slidePreview: some View {
-        if let imageName = slide.imageName {
-            Image(imageName)
-                .resizable()
-                .aspectRatio(contentMode: .fit)
-                .frame(maxWidth: .infinity)
-                .cornerRadius(8)
-                .overlay(
-                    RoundedRectangle(cornerRadius: 8)
-                        .stroke(Color.white.opacity(0.15), lineWidth: 1)
-                )
-        } else {
-            RoundedRectangle(cornerRadius: 8)
-                .fill(Color.white.opacity(0.05))
-                .frame(maxWidth: .infinity, minHeight: 180)
-                .overlay(
-                    RoundedRectangle(cornerRadius: 8)
-                        .stroke(Color.white.opacity(0.15), lineWidth: 1)
-                )
-                .overlay {
-                    Text("[사진]")
-                        .font(.system(size: 18, weight: .bold))
-                        .foregroundStyle(Color.white.opacity(0.5))
-                }
-        }
     }
 }
