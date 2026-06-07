@@ -114,7 +114,9 @@ struct VideoPlayerPanelView: View {
                 .onChange(of: volume) { _, newValue in
                     let clamped = min(1, max(0, newValue))
                     player?.volume = clamped
-                    SystemVolumeBridge.shared.setSystemVolume(clamped)
+                    if isVolumeInteracting {
+                        SystemVolumeBridge.shared.setSystemVolume(clamped)
+                    }
                     videoPlayerPanelLogger.debug("video_panel_volume_binding_changed newValue: \(clamped, privacy: .public)")
                     AutomationLogger.shared.log(
                         "video_panel_volume_binding_set_system_volume",
@@ -136,6 +138,18 @@ struct VideoPlayerPanelView: View {
                         volume = player.volume
                     }
                     SystemVolumeBridge.shared.warmupIfNeeded()
+
+                    // Start observing system volume changes
+                    AudioSessionVolumeObserver.shared.onVolumeChanged = { newVolume in
+                        guard !isVolumeInteracting else { return }
+                        let clamped = min(1, max(0, newVolume))
+                        volume = clamped
+                        player?.volume = clamped
+                    }
+                    AudioSessionVolumeObserver.shared.startObserving()
+                }
+                .onDisappear {
+                    AudioSessionVolumeObserver.shared.stopObserving()
                 }
                 .onChange(of: player) { _, newPlayer in
                     if isVolumeInteracting {
