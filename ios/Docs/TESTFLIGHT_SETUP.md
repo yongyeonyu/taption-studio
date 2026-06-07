@@ -14,8 +14,8 @@
 ## 현재 앱 설정
 - Bundle ID: `com.taption.app`
 - Display Name: `taption`
-- Version: `00.00.06`
-- Build: `16`
+- Version: `00.00.08`
+- Build: `18`
 - Minimum OS: `iOS/iPadOS 18.0`
 - Device families: `iPad only`
 - iPad: 가로 고정, full screen 요구
