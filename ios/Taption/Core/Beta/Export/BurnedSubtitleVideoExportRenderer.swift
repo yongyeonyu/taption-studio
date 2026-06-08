@@ -116,7 +116,7 @@ enum BurnedSubtitleVideoExportRenderer {
         let metadata = await VideoFileMetadata.load(from: asset)
         let sourceProfile = BurnedSubtitleVideoEncodingPolicy.sourceProfile(from: metadata)
         let deviceProfile = BurnedSubtitleVideoEncodingPolicy.currentDeviceProfile()
-        let plan = try makePlan(
+        let plan = try await makePlan(
             asset: asset,
             sourceDisplayName: source.displayName,
             fallbackBaseName: fallbackBaseName,
@@ -164,8 +164,9 @@ enum BurnedSubtitleVideoExportRenderer {
         fps: Double,
         sourceProfile: BurnedSubtitleVideoSourceProfile,
         deviceProfile: BurnedSubtitleVideoDeviceProfile
-    ) throws -> BurnedSubtitleVideoExportPlan {
-        guard let videoTrack = asset.tracks(withMediaType: .video).first else {
+    ) async throws -> BurnedSubtitleVideoExportPlan {
+        let tracks = try? await asset.load(.tracks)
+        guard let videoTrack = tracks?.first(where: { $0.mediaType == .video }) else {
             throw BurnedSubtitleVideoExportValidationError.missingVideoTrack
         }
 
@@ -177,7 +178,8 @@ enum BurnedSubtitleVideoExportRenderer {
         let normalizedFPS = FrameClockSync.normalizeFPS(
             fps > 0 ? fps : Double(videoTrack.nominalFrameRate)
         )
-        let duration = validDuration(asset.duration).seconds
+        let durationValue = (try? await asset.load(.duration)) ?? .zero
+        let duration = validDuration(durationValue).seconds
         let baseName = sanitizedStem(
             URL(fileURLWithPath: sourceDisplayName).deletingPathExtension().lastPathComponent.isEmpty
                 ? fallbackBaseName
@@ -216,8 +218,9 @@ enum BurnedSubtitleVideoExportRenderer {
         settings: SubtitleStyleSettings,
         reportProgress: @escaping @Sendable (Double) async -> Void
     ) async throws -> URL {
-        let exportAsset = AVAssetExportSessionFeasibility.makeExportComposition(from: asset) ?? asset
-        guard let videoTrack = exportAsset.tracks(withMediaType: .video).first else {
+        let exportAsset = await AVAssetExportSessionFeasibility.makeExportComposition(from: asset) ?? asset
+        let tracks = try? await exportAsset.load(.tracks)
+        guard let videoTrack = tracks?.first(where: { $0.mediaType == .video }) else {
             throw BurnedSubtitleVideoExportRenderError.missingVideoTrack
         }
         guard let videoComposition = makeVideoComposition(
@@ -251,7 +254,7 @@ enum BurnedSubtitleVideoExportRenderer {
         session.shouldOptimizeForNetworkUse = false
         session.canPerformMultiplePassesOverSourceMediaData = plan.allowsMultiPass
         session.videoComposition = videoComposition
-        session.metadata = copiedMetadata(from: asset)
+        session.metadata = await copiedMetadata(from: asset)
 
         await reportProgress(0)
         let progressTask = Task {
@@ -714,8 +717,8 @@ enum BurnedSubtitleVideoExportRenderer {
         }
     }
 
-    private nonisolated static func copiedMetadata(from asset: AVAsset) -> [AVMetadataItem] {
-        asset.commonMetadata
+    private nonisolated static func copiedMetadata(from asset: AVAsset) async -> [AVMetadataItem] {
+        (try? await asset.load(.commonMetadata)) ?? []
     }
 
     private nonisolated static func even(_ value: Int) -> Int {

@@ -8,7 +8,7 @@ final class AVAssetExportSessionFeasibilityTests: XCTestCase {
         let sourceURL = temporaryURL(filename: "tiny-source.mp4")
         try await makeTinyVideo(at: sourceURL)
 
-        let report = AVAssetExportSessionFeasibility.evaluate(asset: AVURLAsset(url: sourceURL))
+        let report = await AVAssetExportSessionFeasibility.evaluate(asset: AVURLAsset(url: sourceURL))
 
         XCTAssertTrue(report.isFeasible)
         XCTAssertNotNil(report.selectedPreset)
@@ -26,7 +26,7 @@ final class AVAssetExportSessionFeasibilityTests: XCTestCase {
         let sourceURL = temporaryURL(filename: "tiny-composition-source.mp4")
         try await makeTinyVideo(at: sourceURL)
 
-        let composition = AVAssetExportSessionFeasibility.makeSubtitleOverlayVideoComposition(
+        let composition = await AVAssetExportSessionFeasibility.makeSubtitleOverlayVideoComposition(
             asset: AVURLAsset(url: sourceURL),
             overlayText: "Subtitle Preview"
         )
@@ -55,11 +55,12 @@ final class AVAssetExportSessionFeasibilityTests: XCTestCase {
         XCTAssertGreaterThan(fileSize?.intValue ?? 0, 0)
 
         let exportedAsset = AVURLAsset(url: outputURL)
-        XCTAssertGreaterThan(exportedAsset.duration.seconds, 0)
+        let duration = try await exportedAsset.load(.duration)
+        XCTAssertGreaterThan(duration.seconds, 0)
     }
 
-    func testMissingVideoTrackReportsNotFeasible() {
-        let report = AVAssetExportSessionFeasibility.evaluate(asset: AVMutableComposition())
+    func testMissingVideoTrackReportsNotFeasible() async throws {
+        let report = await AVAssetExportSessionFeasibility.evaluate(asset: AVMutableComposition())
 
         XCTAssertFalse(report.isFeasible)
         XCTAssertNil(report.selectedPreset)

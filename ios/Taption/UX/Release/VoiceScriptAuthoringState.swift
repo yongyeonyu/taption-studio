@@ -281,8 +281,11 @@ struct VoiceScriptAuthoringState: Equatable, Sendable {
         in outputDirectory: URL,
         fileManager: FileManager
     ) async throws -> URL {
-        let audioFiles = exportedFiles.filter {
-            isLikelyReadableAudioFile($0.outputURL)
+        var audioFiles: [VoiceScriptRecordingExportedFile] = []
+        for file in exportedFiles {
+            if await isLikelyReadableAudioFile(file.outputURL) {
+                audioFiles.append(file)
+            }
         }
         guard !audioFiles.isEmpty else {
             throw VoiceScriptRecordingExportFailure.noAudioSegments
@@ -304,7 +307,8 @@ struct VoiceScriptAuthoringState: Equatable, Sendable {
         var insertionTime = CMTime.zero
         for file in audioFiles {
             let asset = AVURLAsset(url: file.outputURL)
-            guard let assetAudioTrack = asset.tracks(withMediaType: .audio).first else {
+            let tracks = try? await asset.load(.tracks)
+            guard let assetAudioTrack = tracks?.first(where: { $0.mediaType == .audio }) else {
                 continue
             }
             let audioDuration = max(asset.duration, .zero)
@@ -394,13 +398,14 @@ struct VoiceScriptAuthoringState: Equatable, Sendable {
         return outputURL
     }
 
-    private func isLikelyReadableAudioFile(_ url: URL) -> Bool {
+    private func isLikelyReadableAudioFile(_ url: URL) async -> Bool {
         guard fileHasAudioHeader(at: url) else {
             return false
         }
 
         let asset = AVURLAsset(url: url)
-        return !asset.tracks(withMediaType: .audio).isEmpty
+        let tracks = try? await asset.load(.tracks)
+        return !(tracks?.filter { $0.mediaType == .audio }.isEmpty ?? true)
     }
 
     private func fileHasAudioHeader(at url: URL) -> Bool {

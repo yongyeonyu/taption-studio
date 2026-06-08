@@ -36,8 +36,8 @@ enum AVAssetExportSessionFeasibility {
         asset: AVAsset,
         outputFileType: AVFileType = .mp4,
         requireVideoComposition: Bool = true
-    ) -> AVAssetExportSessionFeasibilityReport {
-        let metadata = metadata(for: asset)
+    ) async -> AVAssetExportSessionFeasibilityReport {
+        let metadata = await metadata(for: asset)
         guard metadata.videoTrackCount > 0 else {
             return makeReport(
                 metadata: metadata,
@@ -51,7 +51,7 @@ enum AVAssetExportSessionFeasibility {
 
         var videoComposition: AVMutableVideoComposition?
         if requireVideoComposition {
-            videoComposition = makeSubtitleOverlayVideoComposition(asset: asset)
+            videoComposition = await makeSubtitleOverlayVideoComposition(asset: asset)
             guard videoComposition != nil else {
                 return makeReport(
                     metadata: metadata,
@@ -106,8 +106,8 @@ enum AVAssetExportSessionFeasibility {
         outputURL: URL,
         outputFileType: AVFileType = .mp4
     ) async -> AVAssetExportSessionFeasibilityReport {
-        let exportAsset = makeExportComposition(from: asset) ?? asset
-        let feasibility = evaluate(
+        let exportAsset = await makeExportComposition(from: asset) ?? asset
+        let feasibility = await evaluate(
             asset: exportAsset,
             outputFileType: outputFileType,
             requireVideoComposition: false
@@ -141,8 +141,9 @@ enum AVAssetExportSessionFeasibility {
         return feasibility
     }
 
-    nonisolated static func makeExportComposition(from asset: AVAsset) -> AVMutableComposition? {
-        guard let sourceVideoTrack = asset.tracks(withMediaType: .video).first else {
+    nonisolated static func makeExportComposition(from asset: AVAsset) async -> AVMutableComposition? {
+        let tracks = try? await asset.load(.tracks)
+        guard let sourceVideoTrack = tracks?.first(where: { $0.mediaType == .video }) else {
             return nil
         }
 
@@ -154,7 +155,8 @@ enum AVAssetExportSessionFeasibility {
             return nil
         }
 
-        let timeRange = CMTimeRange(start: .zero, duration: validDuration(asset.duration))
+        let duration = (try? await asset.load(.duration)) ?? .zero
+        let timeRange = CMTimeRange(start: .zero, duration: validDuration(duration))
         do {
             try videoTrack.insertTimeRange(timeRange, of: sourceVideoTrack, at: .zero)
             videoTrack.preferredTransform = sourceVideoTrack.preferredTransform
@@ -162,7 +164,8 @@ enum AVAssetExportSessionFeasibility {
             return nil
         }
 
-        for audioTrack in asset.tracks(withMediaType: .audio) {
+        let audioTracks = tracks?.filter { $0.mediaType == .audio } ?? []
+        for audioTrack in audioTracks {
             guard let compositionAudioTrack = composition.addMutableTrack(
                 withMediaType: .audio,
                 preferredTrackID: kCMPersistentTrackID_Invalid
@@ -179,8 +182,9 @@ enum AVAssetExportSessionFeasibility {
         asset: AVAsset,
         overlayText: String = "Subtitle Preview",
         fps: Double? = nil
-    ) -> AVMutableVideoComposition? {
-        guard let videoTrack = asset.tracks(withMediaType: .video).first else {
+    ) async -> AVMutableVideoComposition? {
+        let tracks = try? await asset.load(.tracks)
+        guard let videoTrack = tracks?.first(where: { $0.mediaType == .video }) else {
             return nil
         }
 
@@ -196,9 +200,10 @@ enum AVAssetExportSessionFeasibility {
             trackFPS: Double(videoTrack.nominalFrameRate)
         )
 
-        let duration = validDuration(asset.duration)
+        let duration = (try? await asset.load(.duration)) ?? .zero
+        let validDuration = validDuration(duration)
         let instruction = AVMutableVideoCompositionInstruction()
-        instruction.timeRange = CMTimeRange(start: .zero, duration: duration)
+        instruction.timeRange = CMTimeRange(start: .zero, duration: validDuration)
 
         let layerInstruction = AVMutableVideoCompositionLayerInstruction(assetTrack: videoTrack)
         layerInstruction.setTransform(
@@ -228,16 +233,18 @@ enum AVAssetExportSessionFeasibility {
         return composition
     }
 
-    private nonisolated static func metadata(for asset: AVAsset) -> MediaMetadata {
-        let videoTracks = asset.tracks(withMediaType: .video)
-        let audioTracks = asset.tracks(withMediaType: .audio)
+    private nonisolated static func metadata(for asset: AVAsset) async -> MediaMetadata {
+        let tracks = (try? await asset.load(.tracks)) ?? []
+        let videoTracks = tracks.filter { $0.mediaType == .video }
+        let audioTracks = tracks.filter { $0.mediaType == .audio }
         let videoTrack = videoTracks.first
+        let duration = (try? await asset.load(.duration)) ?? .zero
         return MediaMetadata(
             videoTrackCount: videoTracks.count,
             audioTrackCount: audioTracks.count,
             naturalSize: videoTrack.map(normalizedRenderSize(for:)) ?? .zero,
             nominalFrameRate: videoTrack.map { Double($0.nominalFrameRate) } ?? 0,
-            durationSeconds: validDuration(asset.duration).seconds
+            durationSeconds: validDuration(duration).seconds
         )
     }
 

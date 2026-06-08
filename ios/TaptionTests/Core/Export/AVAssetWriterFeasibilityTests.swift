@@ -49,7 +49,8 @@ final class AVAssetWriterFeasibilityTests: XCTestCase {
         XCTAssertGreaterThan(fileSize?.intValue ?? 0, 0)
 
         let exportedAsset = AVURLAsset(url: outputURL)
-        XCTAssertGreaterThan(exportedAsset.duration.seconds, 0)
+        let duration = try await exportedAsset.load(.duration)
+        XCTAssertGreaterThan(duration.seconds, 0)
     }
 
     func testMissingVideoTrackReportsNotFeasible() async {

@@ -56,95 +56,9 @@ enum AVAssetWriterFeasibility {
         outputFileType: AVFileType = .mp4,
         frameLimit: Int? = nil
     ) async -> AVAssetWriterFeasibilityReport {
-        exportProofSync(
-            asset: asset,
-            outputURL: outputURL,
-            cues: cues,
-            outputFileType: outputFileType,
-            frameLimit: frameLimit
-        )
-    }
-
-    nonisolated static func renderSubtitleOverlay(
-        into pixelBuffer: CVPixelBuffer,
-        renderSize: CGSize,
-        text: String
-    ) -> Bool {
-        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else { return false }
-
-        CVPixelBufferLockBaseAddress(pixelBuffer, [])
-        defer {
-            CVPixelBufferUnlockBaseAddress(pixelBuffer, [])
-        }
-
-        guard let baseAddress = CVPixelBufferGetBaseAddress(pixelBuffer) else {
-            return false
-        }
-        let width = CVPixelBufferGetWidth(pixelBuffer)
-        let height = CVPixelBufferGetHeight(pixelBuffer)
-        let bytesPerRow = CVPixelBufferGetBytesPerRow(pixelBuffer)
-        guard width > 0, height > 0 else { return false }
-
-        let colorSpace = CGColorSpaceCreateDeviceRGB()
-        let bitmapInfo = CGBitmapInfo.byteOrder32Little.rawValue
-            | CGImageAlphaInfo.premultipliedFirst.rawValue
-        guard let context = CGContext(
-            data: baseAddress,
-            width: width,
-            height: height,
-            bitsPerComponent: 8,
-            bytesPerRow: bytesPerRow,
-            space: colorSpace,
-            bitmapInfo: bitmapInfo
-        ) else {
-            return false
-        }
-
-        let resolvedWidth = max(renderSize.width, CGFloat(width))
-        let resolvedHeight = max(renderSize.height, CGFloat(height))
-        let fontSize = min(max(resolvedHeight * 0.07, 12), 42)
-        let boxWidth = min(resolvedWidth * 0.78, resolvedWidth - 18)
-        let boxHeight = fontSize * 1.75
-        let box = CGRect(
-            x: (resolvedWidth - boxWidth) / 2,
-            y: max(resolvedHeight * 0.08, 8),
-            width: boxWidth,
-            height: boxHeight
-        )
-
-        context.setFillColor(CGColor(red: 0, green: 0, blue: 0, alpha: 0.78))
-        context.fill(box)
-
-        context.setStrokeColor(CGColor(red: 0.0, green: 0.78, blue: 0.95, alpha: 1))
-        context.setLineWidth(max(2, fontSize * 0.08))
-        context.stroke(box.insetBy(dx: 1, dy: 1))
-
-        let textFont = CTFontCreateWithName("Helvetica-Bold" as CFString, fontSize, nil)
-        let attributes: [NSAttributedString.Key: Any] = [
-            NSAttributedString.Key(kCTFontAttributeName as String): textFont,
-            NSAttributedString.Key(kCTForegroundColorAttributeName as String): CGColor(gray: 1, alpha: 1)
-        ]
-        let attributedText = NSAttributedString(string: trimmed, attributes: attributes)
-        let line = CTLineCreateWithAttributedString(attributedText)
-        let lineWidth = CGFloat(CTLineGetTypographicBounds(line, nil, nil, nil))
-        let textX = box.midX - min(lineWidth, box.width - fontSize) / 2
-        let textY = box.midY - fontSize * 0.32
-        context.textMatrix = .identity
-        context.textPosition = CGPoint(x: max(box.minX + fontSize * 0.35, textX), y: textY)
-        CTLineDraw(line, context)
-        return true
-    }
-
-    private nonisolated static func exportProofSync(
-        asset: AVAsset,
-        outputURL: URL,
-        cues: [AVAssetWriterSubtitleCue],
-        outputFileType: AVFileType,
-        frameLimit: Int?
-    ) -> AVAssetWriterFeasibilityReport {
-        let metadata = metadata(for: asset)
-        guard let videoTrack = asset.tracks(withMediaType: .video).first else {
+        let metadata = await metadata(for: asset)
+        let tracks = try? await asset.load(.tracks)
+        guard let videoTrack = tracks?.first(where: { $0.mediaType == .video }) else {
             return report(
                 metadata: metadata,
                 outputFileType: outputFileType,
@@ -226,7 +140,7 @@ enum AVAssetWriterFeasibility {
                 break
             }
             guard writerInput.isReadyForMoreMediaData else {
-                Thread.sleep(forTimeInterval: 0.001)
+                try? await Task.sleep(nanoseconds: 1_000_000)
                 continue
             }
             guard let sampleBuffer = readerOutput.copyNextSampleBuffer() else {
@@ -278,11 +192,11 @@ enum AVAssetWriterFeasibility {
             reader.cancelReading()
         }
 
-        let semaphore = DispatchSemaphore(value: 0)
-        writer.finishWriting {
-            semaphore.signal()
+        await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+            writer.finishWriting {
+                continuation.resume()
+            }
         }
-        semaphore.wait()
 
         if writtenFrameCount == 0 {
             failureReason = .noFramesWritten
@@ -297,6 +211,77 @@ enum AVAssetWriterFeasibility {
             writtenFrameCount: writtenFrameCount,
             failureReason: failureReason
         )
+    }
+
+    nonisolated static func renderSubtitleOverlay(
+        into pixelBuffer: CVPixelBuffer,
+        renderSize: CGSize,
+        text: String
+    ) -> Bool {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return false }
+
+        CVPixelBufferLockBaseAddress(pixelBuffer, [])
+        defer {
+            CVPixelBufferUnlockBaseAddress(pixelBuffer, [])
+        }
+
+        guard let baseAddress = CVPixelBufferGetBaseAddress(pixelBuffer) else {
+            return false
+        }
+        let width = CVPixelBufferGetWidth(pixelBuffer)
+        let height = CVPixelBufferGetHeight(pixelBuffer)
+        let bytesPerRow = CVPixelBufferGetBytesPerRow(pixelBuffer)
+        guard width > 0, height > 0 else { return false }
+
+        let colorSpace = CGColorSpaceCreateDeviceRGB()
+        let bitmapInfo = CGBitmapInfo.byteOrder32Little.rawValue
+            | CGImageAlphaInfo.premultipliedFirst.rawValue
+        guard let context = CGContext(
+            data: baseAddress,
+            width: width,
+            height: height,
+            bitsPerComponent: 8,
+            bytesPerRow: bytesPerRow,
+            space: colorSpace,
+            bitmapInfo: bitmapInfo
+        ) else {
+            return false
+        }
+
+        let resolvedWidth = max(renderSize.width, CGFloat(width))
+        let resolvedHeight = max(renderSize.height, CGFloat(height))
+        let fontSize = min(max(resolvedHeight * 0.07, 12), 42)
+        let boxWidth = min(resolvedWidth * 0.78, resolvedWidth - 18)
+        let boxHeight = fontSize * 1.75
+        let box = CGRect(
+            x: (resolvedWidth - boxWidth) / 2,
+            y: max(resolvedHeight * 0.08, 8),
+            width: boxWidth,
+            height: boxHeight
+        )
+
+        context.setFillColor(CGColor(red: 0, green: 0, blue: 0, alpha: 0.78))
+        context.fill(box)
+
+        context.setStrokeColor(CGColor(red: 0.0, green: 0.78, blue: 0.95, alpha: 1))
+        context.setLineWidth(max(2, fontSize * 0.08))
+        context.stroke(box.insetBy(dx: 1, dy: 1))
+
+        let textFont = CTFontCreateWithName("Helvetica-Bold" as CFString, fontSize, nil)
+        let attributes: [NSAttributedString.Key: Any] = [
+            NSAttributedString.Key(kCTFontAttributeName as String): textFont,
+            NSAttributedString.Key(kCTForegroundColorAttributeName as String): CGColor(gray: 1, alpha: 1)
+        ]
+        let attributedText = NSAttributedString(string: trimmed, attributes: attributes)
+        let line = CTLineCreateWithAttributedString(attributedText)
+        let lineWidth = CGFloat(CTLineGetTypographicBounds(line, nil, nil, nil))
+        let textX = box.midX - min(lineWidth, box.width - fontSize) / 2
+        let textY = box.midY - fontSize * 0.32
+        context.textMatrix = .identity
+        context.textPosition = CGPoint(x: max(box.minX + fontSize * 0.35, textX), y: textY)
+        CTLineDraw(line, context)
+        return true
     }
 
     private nonisolated static func makePixelBuffer(from pool: CVPixelBufferPool) -> CVPixelBuffer? {
@@ -375,16 +360,18 @@ enum AVAssetWriterFeasibility {
         ]
     }
 
-    private nonisolated static func metadata(for asset: AVAsset) -> AVAssetWriterMediaMetadata {
-        let videoTracks = asset.tracks(withMediaType: .video)
-        let audioTracks = asset.tracks(withMediaType: .audio)
+    private nonisolated static func metadata(for asset: AVAsset) async -> AVAssetWriterMediaMetadata {
+        let tracks = (try? await asset.load(.tracks)) ?? []
+        let videoTracks = tracks.filter { $0.mediaType == .video }
+        let audioTracks = tracks.filter { $0.mediaType == .audio }
         let videoTrack = videoTracks.first
+        let durationValue = (try? await asset.load(.duration)) ?? .zero
         return AVAssetWriterMediaMetadata(
             videoTrackCount: videoTracks.count,
             audioTrackCount: audioTracks.count,
             naturalSize: videoTrack.map(normalizedRenderSize(for:)) ?? .zero,
             nominalFrameRate: videoTrack.map { Double($0.nominalFrameRate) } ?? 0,
-            durationSeconds: validDuration(asset.duration).seconds
+            durationSeconds: validDuration(durationValue).seconds
         )
     }
 
