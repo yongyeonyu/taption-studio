@@ -1,0 +1,151 @@
+Command line invocation:
+    /Applications/Xcode.app/Contents/Developer/usr/bin/xcodebuild test -project taption.xcodeproj -scheme Taption -destination "platform=iOS Simulator,name=iPad Air 11-inch (M4)" "-only-testing:TaptionTests/DeviceResourceManagerTests"
+
+Resolve Package Graph
+
+
+Resolved source packages:
+  GoogleMobileAds: https://github.com/googleads/swift-package-manager-google-mobile-ads.git @ 13.4.0
+  GoogleUserMessagingPlatform: https://github.com/googleads/swift-package-manager-google-user-messaging-platform.git @ 3.1.0
+
+ComputePackagePrebuildTargetDependencyGraph
+
+Prepare packages
+
+CreateBuildRequest
+
+SendProjectDescription
+
+CreateBuildOperation
+
+ComputeTargetDependencyGraph
+note: Building targets in dependency order
+note: Target dependency graph (7 targets)
+    Target 'TaptionUITests' in project 'taption'
+        ➜ Explicit dependency on target 'Taption' in project 'taption'
+    Target 'TaptionTests' in project 'taption'
+        ➜ Explicit dependency on target 'Taption' in project 'taption'
+    Target 'Taption' in project 'taption'
+        ➜ Explicit dependency on target 'GoogleMobileAds' in project 'GoogleMobileAds'
+        ➜ Explicit dependency on target 'GoogleUserMessagingPlatform' in project 'GoogleUserMessagingPlatform'
+    Target 'GoogleMobileAds' in project 'GoogleMobileAds'
+        ➜ Explicit dependency on target 'GoogleMobileAdsTarget' in project 'GoogleMobileAds'
+        ➜ Explicit dependency on target 'GoogleUserMessagingPlatform' in project 'GoogleUserMessagingPlatform'
+    Target 'GoogleMobileAdsTarget' in project 'GoogleMobileAds'
+        ➜ Explicit dependency on target 'GoogleUserMessagingPlatform' in project 'GoogleUserMessagingPlatform'
+    Target 'GoogleUserMessagingPlatform' in project 'GoogleUserMessagingPlatform'
+        ➜ Explicit dependency on target 'UserMessagingPlatformTarget' in project 'GoogleUserMessagingPlatform'
+    Target 'UserMessagingPlatformTarget' in project 'GoogleUserMessagingPlatform' (no dependencies)
+
+GatherProvisioningInputs
+
+CreateBuildDescription
+
+ExecuteExternalTool /Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/clang -v -E -dM -arch arm64 -isysroot /Applications/Xcode.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/SDKs/iPhoneSimulator26.5.sdk -x objective-c -c /dev/null
+
+ExecuteExternalTool /Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/swiftc --version
+
+ExecuteExternalTool /Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/clang -v -E -dM -isysroot /Applications/Xcode.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/SDKs/iPhoneSimulator26.5.sdk -x c -c /dev/null
+
+ExecuteExternalTool /Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/clang -v -E -dM -arch arm64 -isysroot /Applications/Xcode.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/SDKs/iPhoneSimulator26.5.sdk -x c -c /dev/null
+
+ExecuteExternalTool /Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/ld -version_details
+
+ExecuteExternalTool /Applications/Xcode.app/Contents/Developer/usr/bin/actool --print-asset-tag-combinations --output-format xml1 /Users/u_mo_c/Documents/taption/ios/Taption/Assets.xcassets
+
+ExecuteExternalTool /Applications/Xcode.app/Contents/Developer/usr/bin/actool --version --output-format xml1
+
+Build description signature: a1acff1cef24eaba4645ec3f076ad304
+Build description path: /Users/u_mo_c/Library/Developer/Xcode/DerivedData/taption-eqnrshdxlcillvbnfybcyxodkgzi/Build/Intermediates.noindex/XCBuildData/a1acff1cef24eaba4645ec3f076ad304.xcbuilddata
+ClangStatCache /Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/clang-stat-cache /Applications/Xcode.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/SDKs/iPhoneSimulator26.5.sdk /Users/u_mo_c/Library/Developer/Xcode/DerivedData/SDKStatCaches.noindex/iphonesimulator26.5-23F73-6cfe768891a92b912361537c460fe42b.sdkstatcache
+    cd /Users/u_mo_c/Documents/taption/ios/taption.xcodeproj
+    /Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/clang-stat-cache /Applications/Xcode.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/SDKs/iPhoneSimulator26.5.sdk -o /Users/u_mo_c/Library/Developer/Xcode/DerivedData/SDKStatCaches.noindex/iphonesimulator26.5-23F73-6cfe768891a92b912361537c460fe42b.sdkstatcache
+
+ProcessInfoPlistFile /Users/u_mo_c/Library/Developer/Xcode/DerivedData/taption-eqnrshdxlcillvbnfybcyxodkgzi/Build/Products/Debug-iphonesimulator/Taption.app/Info.plist /Users/u_mo_c/Documents/taption/ios/Taption/Info.plist (in target 'Taption' from project 'taption')
+    cd /Users/u_mo_c/Documents/taption/ios
+    builtin-infoPlistUtility /Users/u_mo_c/Documents/taption/ios/Taption/Info.plist -producttype com.apple.product-type.application -genpkginfo /Users/u_mo_c/Library/Developer/Xcode/DerivedData/taption-eqnrshdxlcillvbnfybcyxodkgzi/Build/Products/Debug-iphonesimulator/Taption.app/PkgInfo -expandbuildsettings -format binary -platform iphonesimulator -additionalcontentfile /Users/u_mo_c/Library/Developer/Xcode/DerivedData/taption-eqnrshdxlcillvbnfybcyxodkgzi/Build/Intermediates.noindex/taption.build/Debug-iphonesimulator/Taption.build/assetcatalog_generated_info.plist -scanforprivacyfile /Users/u_mo_c/Library/Developer/Xcode/DerivedData/taption-eqnrshdxlcillvbnfybcyxodkgzi/Build/Products/Debug-iphonesimulator/Taption.app/Frameworks/GoogleMobileAds.framework -scanforprivacyfile /Users/u_mo_c/Library/Developer/Xcode/DerivedData/taption-eqnrshdxlcillvbnfybcyxodkgzi/Build/Products/Debug-iphonesimulator/Taption.app/Frameworks/UserMessagingPlatform.framework -o /Users/u_mo_c/Library/Developer/Xcode/DerivedData/taption-eqnrshdxlcillvbnfybcyxodkgzi/Build/Products/Debug-iphonesimulator/Taption.app/Info.plist
+
+ProcessInfoPlistFile /Users/u_mo_c/Library/Developer/Xcode/DerivedData/taption-eqnrshdxlcillvbnfybcyxodkgzi/Build/Products/Debug-iphonesimulator/Taption.app/PlugIns/TaptionTests.xctest/Info.plist /Users/u_mo_c/Library/Developer/Xcode/DerivedData/taption-eqnrshdxlcillvbnfybcyxodkgzi/Build/Intermediates.noindex/taption.build/Debug-iphonesimulator/TaptionTests.build/empty-TaptionTests.plist (in target 'TaptionTests' from project 'taption')
+    cd /Users/u_mo_c/Documents/taption/ios
+    builtin-infoPlistUtility /Users/u_mo_c/Library/Developer/Xcode/DerivedData/taption-eqnrshdxlcillvbnfybcyxodkgzi/Build/Intermediates.noindex/taption.build/Debug-iphonesimulator/TaptionTests.build/empty-TaptionTests.plist -producttype com.apple.product-type.bundle.unit-test -expandbuildsettings -format binary -platform iphonesimulator -o /Users/u_mo_c/Library/Developer/Xcode/DerivedData/taption-eqnrshdxlcillvbnfybcyxodkgzi/Build/Products/Debug-iphonesimulator/Taption.app/PlugIns/TaptionTests.xctest/Info.plist
+
+CodeSign /Users/u_mo_c/Library/Developer/Xcode/DerivedData/taption-eqnrshdxlcillvbnfybcyxodkgzi/Build/Products/Debug-iphonesimulator/Taption.app/Taption.debug.dylib (in target 'Taption' from project 'taption')
+    cd /Users/u_mo_c/Documents/taption/ios
+    
+    Signing Identity:     "Sign to Run Locally"
+    
+    /usr/bin/codesign --force --sign - --timestamp\=none --generate-entitlement-der /Users/u_mo_c/Library/Developer/Xcode/DerivedData/taption-eqnrshdxlcillvbnfybcyxodkgzi/Build/Products/Debug-iphonesimulator/Taption.app/Taption.debug.dylib
+/Users/u_mo_c/Library/Developer/Xcode/DerivedData/taption-eqnrshdxlcillvbnfybcyxodkgzi/Build/Products/Debug-iphonesimulator/Taption.app/Taption.debug.dylib: replacing existing signature
+
+CodeSign /Users/u_mo_c/Library/Developer/Xcode/DerivedData/taption-eqnrshdxlcillvbnfybcyxodkgzi/Build/Products/Debug-iphonesimulator/Taption.app/__preview.dylib (in target 'Taption' from project 'taption')
+    cd /Users/u_mo_c/Documents/taption/ios
+    
+    Signing Identity:     "Sign to Run Locally"
+    
+    /usr/bin/codesign --force --sign - --timestamp\=none --generate-entitlement-der /Users/u_mo_c/Library/Developer/Xcode/DerivedData/taption-eqnrshdxlcillvbnfybcyxodkgzi/Build/Products/Debug-iphonesimulator/Taption.app/__preview.dylib
+/Users/u_mo_c/Library/Developer/Xcode/DerivedData/taption-eqnrshdxlcillvbnfybcyxodkgzi/Build/Products/Debug-iphonesimulator/Taption.app/__preview.dylib: replacing existing signature
+
+CodeSign /Users/u_mo_c/Library/Developer/Xcode/DerivedData/taption-eqnrshdxlcillvbnfybcyxodkgzi/Build/Products/Debug-iphonesimulator/Taption.app (in target 'Taption' from project 'taption')
+    cd /Users/u_mo_c/Documents/taption/ios
+    
+    Signing Identity:     "Sign to Run Locally"
+    
+    /usr/bin/codesign --force --sign - --timestamp\=none --generate-entitlement-der /Users/u_mo_c/Library/Developer/Xcode/DerivedData/taption-eqnrshdxlcillvbnfybcyxodkgzi/Build/Products/Debug-iphonesimulator/Taption.app
+/Users/u_mo_c/Library/Developer/Xcode/DerivedData/taption-eqnrshdxlcillvbnfybcyxodkgzi/Build/Products/Debug-iphonesimulator/Taption.app: replacing existing signature
+
+Validate /Users/u_mo_c/Library/Developer/Xcode/DerivedData/taption-eqnrshdxlcillvbnfybcyxodkgzi/Build/Products/Debug-iphonesimulator/Taption.app (in target 'Taption' from project 'taption')
+    cd /Users/u_mo_c/Documents/taption/ios
+    builtin-validationUtility /Users/u_mo_c/Library/Developer/Xcode/DerivedData/taption-eqnrshdxlcillvbnfybcyxodkgzi/Build/Products/Debug-iphonesimulator/Taption.app -shallow-bundle -infoplist-subpath Info.plist
+
+ProcessInfoPlistFile /Users/u_mo_c/Library/Developer/Xcode/DerivedData/taption-eqnrshdxlcillvbnfybcyxodkgzi/Build/Products/Debug-iphonesimulator/TaptionUITests-Runner.app/PlugIns/TaptionUITests.xctest/Info.plist /Users/u_mo_c/Library/Developer/Xcode/DerivedData/taption-eqnrshdxlcillvbnfybcyxodkgzi/Build/Intermediates.noindex/taption.build/Debug-iphonesimulator/TaptionUITests.build/empty-TaptionUITests.plist (in target 'TaptionUITests' from project 'taption')
+    cd /Users/u_mo_c/Documents/taption/ios
+    builtin-infoPlistUtility /Users/u_mo_c/Library/Developer/Xcode/DerivedData/taption-eqnrshdxlcillvbnfybcyxodkgzi/Build/Intermediates.noindex/taption.build/Debug-iphonesimulator/TaptionUITests.build/empty-TaptionUITests.plist -producttype com.apple.product-type.bundle.ui-testing -expandbuildsettings -format binary -platform iphonesimulator -additionalcontentfile /Users/u_mo_c/Library/Developer/Xcode/DerivedData/taption-eqnrshdxlcillvbnfybcyxodkgzi/Build/Intermediates.noindex/taption.build/Debug-iphonesimulator/TaptionUITests.build/ProductTypeInfoPlistAdditions.plist -o /Users/u_mo_c/Library/Developer/Xcode/DerivedData/taption-eqnrshdxlcillvbnfybcyxodkgzi/Build/Products/Debug-iphonesimulator/TaptionUITests-Runner.app/PlugIns/TaptionUITests.xctest/Info.plist
+
+CopySwiftLibs /Users/u_mo_c/Library/Developer/Xcode/DerivedData/taption-eqnrshdxlcillvbnfybcyxodkgzi/Build/Products/Debug-iphonesimulator/TaptionUITests-Runner.app/PlugIns/TaptionUITests.xctest (in target 'TaptionUITests' from project 'taption')
+    cd /Users/u_mo_c/Documents/taption/ios
+    builtin-swiftStdLibTool --copy --verbose --sign - --scan-executable /Users/u_mo_c/Library/Developer/Xcode/DerivedData/taption-eqnrshdxlcillvbnfybcyxodkgzi/Build/Products/Debug-iphonesimulator/TaptionUITests-Runner.app/PlugIns/TaptionUITests.xctest/TaptionUITests --scan-folder /Users/u_mo_c/Library/Developer/Xcode/DerivedData/taption-eqnrshdxlcillvbnfybcyxodkgzi/Build/Products/Debug-iphonesimulator/TaptionUITests-Runner.app/PlugIns/TaptionUITests.xctest/Frameworks --scan-folder /Users/u_mo_c/Library/Developer/Xcode/DerivedData/taption-eqnrshdxlcillvbnfybcyxodkgzi/Build/Products/Debug-iphonesimulator/TaptionUITests-Runner.app/PlugIns/TaptionUITests.xctest/PlugIns --scan-folder /Users/u_mo_c/Library/Developer/Xcode/DerivedData/taption-eqnrshdxlcillvbnfybcyxodkgzi/Build/Products/Debug-iphonesimulator/TaptionUITests-Runner.app/PlugIns/TaptionUITests.xctest/SystemExtensions --scan-folder /Users/u_mo_c/Library/Developer/Xcode/DerivedData/taption-eqnrshdxlcillvbnfybcyxodkgzi/Build/Products/Debug-iphonesimulator/TaptionUITests-Runner.app/PlugIns/TaptionUITests.xctest/Extensions --platform iphonesimulator --toolchain /Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain --destination /Users/u_mo_c/Library/Developer/Xcode/DerivedData/taption-eqnrshdxlcillvbnfybcyxodkgzi/Build/Products/Debug-iphonesimulator/TaptionUITests-Runner.app/PlugIns/TaptionUITests.xctest/Frameworks --strip-bitcode --scan-executable /Applications/Xcode.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/usr/lib/libXCTestSwiftSupport.dylib --strip-bitcode-tool /Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/bitcode_strip --emit-dependency-info /Users/u_mo_c/Library/Developer/Xcode/DerivedData/taption-eqnrshdxlcillvbnfybcyxodkgzi/Build/Intermediates.noindex/taption.build/Debug-iphonesimulator/TaptionUITests.build/SwiftStdLibToolInputDependencies.dep --filter-for-swift-os
+
+2026-06-08 16:01:16.246479+0900 Taption[59623:579129] [plugin] AddInstanceForFactory: No factory registered for id <CFUUID 0x1074b0f40> F8BB1C28-BAE8-11D6-9C31-00039315CD46
+2026-06-08 16:01:16.328309+0900 Taption[59623:579129] [UIKit App Config] Update the Info.plist: 1) `UIRequiresFullScreen` will soon be ignored. 2) Support for all orientations will soon be required.
+2026-06-08 16:01:16.482313+0900 Taption[59623:579129] [SwiftUI] Invalid frame dimension (negative or non-finite).
+2026-06-08 16:01:16.546195+0900 Taption[59623:579129] [SwiftUI] Invalid frame dimension (negative or non-finite).
+2026-06-08 16:01:16.562465+0900 Taption[59623:579129] [SwiftUI] Invalid frame dimension (negative or non-finite).
+IOSurfaceClientSetSurfaceNotify failed e00002c7
+2026-06-08 16:01:16.710339+0900 Taption[59623:579229] [Client] Updating selectors failed with: Error Domain=NSCocoaErrorDomain Code=4099 "The connection to service named com.apple.commcenter.coretelephony.xpc was invalidated: Connection init failed at lookup with error 3 - No such process." UserInfo={NSDebugDescription=The connection to service named com.apple.commcenter.coretelephony.xpc was invalidated: Connection init failed at lookup with error 3 - No such process.}
+2026-06-08 16:01:16.710417+0900 Taption[59623:579230] [Client] Synchronous remote object proxy returned error: Error Domain=NSCocoaErrorDomain Code=4099 "The connection to service named com.apple.commcenter.coretelephony.xpc was invalidated: Connection init failed at lookup with error 3 - No such process." UserInfo={NSDebugDescription=The connection to service named com.apple.commcenter.coretelephony.xpc was invalidated: Connection init failed at lookup with error 3 - No such process.}
+2026-06-08 16:01:16.710585+0900 Taption[59623:579229] [Client] Updating selectors failed with: Error Domain=NSCocoaErrorDomain Code=4099 "The connection to service named com.apple.commcenter.coretelephony.xpc was invalidated: Connection init failed at lookup with error 3 - No such process." UserInfo={NSDebugDescription=The connection to service named com.apple.commcenter.coretelephony.xpc was invalidated: Connection init failed at lookup with error 3 - No such process.}
+2026-06-08 16:01:16.710627+0900 Taption[59623:579230] [Client] Synchronous remote object proxy returned error: Error Domain=NSCocoaErrorDomain Code=4099 "The connection to service named com.apple.commcenter.coretelephony.xpc was invalidated: Connection init failed at lookup with error 3 - No such process." UserInfo={NSDebugDescription=The connection to service named com.apple.commcenter.coretelephony.xpc was invalidated: Connection init failed at lookup with error 3 - No such process.}
+2026-06-08 16:01:16.711210+0900 Taption[59623:579229] [Client] Updating selectors failed with: Error Domain=NSCocoaErrorDomain Code=4099 "The connection to service named com.apple.commcenter.coretelephony.xpc was invalidated: Connection init failed at lookup with error 3 - No such process." UserInfo={NSDebugDescription=The connection to service named com.apple.commcenter.coretelephony.xpc was invalidated: Connection init failed at lookup with error 3 - No such process.}
+2026-06-08 16:01:16.711266+0900 Taption[59623:579229] [Client] Updating selectors after delegate addition failed with: Error Domain=NSCocoaErrorDomain Code=4099 "The connection to service named com.apple.commcenter.coretelephony.xpc was invalidated: Connection init failed at lookup with error 3 - No such process." UserInfo={NSDebugDescription=The connection to service named com.apple.commcenter.coretelephony.xpc was invalidated: Connection init failed at lookup with error 3 - No such process.}
+2026-06-08 16:01:16.805780+0900 Taption[59623:579231] [] nw_protocol_instance_set_output_handler Not calling remove_input_handler on 0x125b1b000:socket
+2026-06-08 16:01:16.807258+0900 Taption[59623:579231] [connection] nw_connection_copy_connected_local_endpoint_block_invoke [C1] Connection has no local endpoint
+2026-06-08 16:01:16.807408+0900 Taption[59623:579231] [connection] nw_connection_copy_connected_local_endpoint_block_invoke [C1] Connection has no local endpoint
+Test Suite 'Selected tests' started at 2026-06-08 16:01:16.914.
+Test Suite 'TaptionTests.xctest' started at 2026-06-08 16:01:16.915.
+Test Suite 'TaptionTests.xctest' passed at 2026-06-08 16:01:16.915.
+	 Executed 0 tests, with 0 failures (0 unexpected) in 0.000 (0.000) seconds
+Test Suite 'Selected tests' passed at 2026-06-08 16:01:16.915.
+	 Executed 0 tests, with 0 failures (0 unexpected) in 0.000 (0.000) seconds
+2026-06-08 16:01:16.954839+0900 Taption[59623:579232] [default] Failed to resolve host network app id to config: bundleID: com.apple.WebKit.Networking instance ID: Optional([_EXExtensionInstanceIdentifier: 7DB92ED2-51C8-4F67-8174-E2D5567782A0])
+◇ Test run started.
+↳ Testing Library Version: 1902
+↳ Target Platform: arm64-apple-ios13.0-simulator
+◇ Suite DeviceResourceManagerTests started.
+◇ Test lowTierProfilePrefersSmallerPreviewAndWaveformSettings() started.
+◇ Test highTierPadProfilePrefersLargerPreviewAndHighWaveformSettings() started.
+◇ Test allCurrentFeatureFlagsStaySupportedOnCurrentDeploymentTarget() started.
+✔ Test lowTierProfilePrefersSmallerPreviewAndWaveformSettings() passed after 0.001 seconds.
+✔ Test highTierPadProfilePrefersLargerPreviewAndHighWaveformSettings() passed after 0.001 seconds.
+✔ Test allCurrentFeatureFlagsStaySupportedOnCurrentDeploymentTarget() passed after 0.001 seconds.
+✔ Suite DeviceResourceManagerTests passed after 0.001 seconds.
+✔ Test run with 3 tests in 1 suite passed after 0.001 seconds.
+2026-06-08 16:01:17.263 xcodebuild[59488:578494] [MT] IDETestOperationsObserverDebug: 2.514 elapsed -- Testing started completed.
+2026-06-08 16:01:17.263 xcodebuild[59488:578494] [MT] IDETestOperationsObserverDebug: 0.000 sec, +0.000 sec -- start
+2026-06-08 16:01:17.263 xcodebuild[59488:578494] [MT] IDETestOperationsObserverDebug: 2.514 sec, +2.514 sec -- end
+
+Test session results, code coverage, and logs:
+	/Users/u_mo_c/Library/Developer/Xcode/DerivedData/taption-eqnrshdxlcillvbnfybcyxodkgzi/Logs/Test/Test-Taption-2026.06.08_16-01-13-+0900.xcresult
+
+** TEST SUCCEEDED **
+
+Testing started

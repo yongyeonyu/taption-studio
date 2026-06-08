@@ -7,102 +7,15 @@ import UIKit
 struct SubtitleSegmentsPanelView: View {
     fileprivate static let subtitlePlayheadLineEndY: CGFloat = 126
 
-    let subtitles: [SubtitleSegment]
-    let videoState: VideoPresentationState
-    let timelineTotalFrames: Int
-    let isVideoLoaded: Bool
-    let isPremiumActive: Bool
-    let isBetaMode: Bool
-    let activeSubtitleID: UUID?
-    let selectedSubtitleID: UUID?
-    let overlappingSubtitleIDs: Set<UUID>
-    let unsavedSubtitleChanges: SubtitleUnsavedChangeSet
-    let selectionFocusToken: String?
-    let navigationFocusFrame: Int?
-    let isPlaying: Bool
-    let isSelectedSubtitleLoopPlaybackActive: Bool
-    let editingSubtitleID: UUID?
-    let splitPreview: SubtitleSegmentSplitPreview?
-    let subtitleSplitDraft: SubtitleSplitDraftState?
-    let silencePlayheadAddDraft: SilencePlayheadAddDraftState?
-    let subtitleMergeProposal: SubtitleSegmentMergeProposal?
-    let subtitleSelectionActionState: SubtitleSegmentSelectionActionState?
-    let subtitleSelectionMoveState: SubtitleSegmentSelectionActionState?
-    let playheadVisualState: PlayheadVisualState
-    let showsPlayheadLine: Bool
-    let trackpadSliceVisualOffsetY: CGFloat
-    let voiceScriptState: VoiceScriptAuthoringState
-    let speechRanges: [WaveformSpeechRange]
-    @Binding var zoomState: TimelineZoomState
-    @Binding var viewportState: TimelineViewportState
-    let onTouchSelectSubtitleSegment: (UUID) -> Void
-    let onSelectSubtitleSegment: (UUID, Int?) -> Void
-    let onAddSubtitleFromSilenceSegment: (SubtitleSegment) -> Void
-    let onRequestSilencePlayheadAdd: (SubtitleSegment, Int) -> Void
-    let keyboardNavigationController: EditorTextInputNavigationController
-    let onBeginSubtitleTextEditing: (UUID) -> Void
-    let onEditSubtitleText: (UUID, String) -> Void
-    let onTimelineTextFocusChanged: (UUID, Bool) -> Void
-    let onRequestSubtitleSplit: (UUID, Int) -> Void
-    let onCancelSubtitleSplit: () -> Void
-    let onSubtitleSplitCursorChanged: (Int) -> Void
-    let onConfirmSubtitleSplit: (String, String) -> Void
-    let onCancelSilencePlayheadAdd: () -> Void
-    let onConfirmSilencePlayheadAdd: (SilencePlayheadAddDirection) -> Void
-    let onCancelSubtitleMergeProposal: () -> Void
-    let onConfirmSubtitleMerge: () -> Void
-    let onConfirmSubtitleOverwrite: () -> Void
-    let onConfirmDeleteSubtitleMergeProposal: () -> Void
-    let onCancelSubtitleSelectionAction: () -> Void
-    let onConfirmSubtitleSelectionMerge: () -> Void
-    let onConfirmSubtitleSelectionOverwrite: () -> Void
-    let onConfirmDeleteSubtitleSelection: () -> Void
-    let onRequestSubtitleSelectionActionFromDrag: (SubtitleSegmentSelectionActionState) -> Void
-    let onBeginSubtitleBoundaryDrag: (UUID, SubtitleBoundaryEdge, SubtitleBoundaryDragBehavior) -> Void
-    let onFinishSubtitleBoundaryDrag: (UUID, SubtitleBoundaryEdge, SubtitleBoundaryDragBehavior, Int) -> Void
-    let onCancelSubtitleBoundaryDrag: () -> Void
-    let onRequestSubtitleMergeProposal: (SubtitleSegmentMergeProposal) -> Void
-    let onCancelSubtitleSelectionMove: () -> Void
-    let onBeginSubtitleSelectionMove: (SubtitleSegmentSelectionActionState) -> Void
-    let onUpdateSubtitleSelectionMove: (SubtitleSegmentSelectionActionState, Int) -> Void
-    let onFinishSubtitleSelectionMove: (SubtitleSegmentSelectionActionState, Int) -> Void
-    let onBeginSubtitleSegmentMove: (UUID) -> Void
-    let onFinishSubtitleSegmentMove: (UUID, Int) -> Void
-    let onAssignNextSpeaker: (UUID) -> Void
-    let onScrubToFrame: (Int, Bool) -> Void
-    let onTogglePlayback: () -> Void
-    let onToggleSelectedSubtitleLoopPlayback: () -> Void
-    let onSelectPreviousVoiceScriptSegment: () -> Void
-    let onSelectNextVoiceScriptSegment: () -> Void
-    let onRestartVoiceScriptRecording: () -> Void
-    let onToggleVoiceScriptRecording: () -> Void
-    let onFocusViewportCenterFrame: (Int, Bool) -> Void
-    let onTrackpadTouchShouldDismissEditing: () -> Bool
-    let onTrackpadDoubleTap: () -> Void
-    let onTrackpadTwoFingerSliceTriggered: () -> Void
-    let onTrackpadTwoFingerSliceVisualOffsetChanged: (CGFloat) -> Void
-    let onTrackpadPlayheadScrubToFrame: (Int, Bool) -> Void
-    let onTrackpadPlayheadMovementModeChanged: (Bool) -> Void
-    let forceTrackpadPlayheadMovementMode: Bool
-    let onUserNavigationStarted: () -> Void
-    let isVoiceInputPanelVisible: Bool
-    let isVoiceInputBoundaryPanelVisible: Bool
-    let voiceInputBoundaryDraft: VoiceInputBoundaryDraftState
-    let voiceInputMenuState: VoiceInputMenuState
-    let voiceInputLiveVADSessionState: VoiceInputLiveVADSessionState?
-    let voiceInputSpeechSessionState: VoiceSegmentSpeechInputSessionState?
-    let onOpenVideoFromVoicePanel: () -> Void
-    let onMarkVoiceInputBoundaryStart: () -> Void
-    let onStartVoiceInputLiveVADPanel: () -> Void
-    let onStartVoiceInputLiveVADCapture: () -> Void
-    let onStopVoiceInputLiveVADCapture: () -> Void
-    let onStartVoiceScriptAuthoringFromPanel: () -> Void
-    let onCreateTemporaryVoiceInputSegment: () -> Void
-    let onStartVoiceInputSpeechSession: () -> Void
-    let onStopVoiceInputSpeechSession: () -> Void
-    let onConfirmVoiceInputSpeechSession: () -> Void
-    let onCancelVoiceInputPanels: () -> Void
+    let context: TimelinePresentationContext
+    let callbacks: TimelineInteractionCallbacks
+
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
+
+    init(context: TimelinePresentationContext, callbacks: TimelineInteractionCallbacks) {
+        self.context = context
+        self.callbacks = callbacks
+    }
 
     var body: some View {
         BorderPanel(title: AppUIStrings.subtitleSegmentsPanelTitle, showsTitle: false) {
@@ -116,74 +29,28 @@ struct SubtitleSegmentsPanelView: View {
                 )
                 VStack(spacing: 0) {
                     SubtitleFrameTrackView(
-                        subtitles: subtitles,
-                        videoState: videoState,
-                        totalFrames: timelineTotalFrames,
-                        activeSubtitleID: activeSubtitleID,
-                        selectedSubtitleID: selectedSubtitleID,
-                        baseOverlappingSubtitleIDs: overlappingSubtitleIDs,
-                        unsavedSubtitleChanges: unsavedSubtitleChanges,
-                        selectionFocusToken: selectionFocusToken,
-                        navigationFocusFrame: navigationFocusFrame,
-                        isPlaying: isPlaying,
-                        editingSubtitleID: editingSubtitleID,
-                        splitPreview: splitPreview,
-                        silencePlayheadAddDraft: silencePlayheadAddDraft,
-                        subtitleMergeProposal: subtitleMergeProposal,
-                        subtitleSelectionActionState: subtitleSelectionActionState,
-                        subtitleSelectionMoveState: subtitleSelectionMoveState,
-                        playheadVisualState: playheadVisualState,
-                        showsPlayheadLine: showsPlayheadLine,
-                        trackpadSliceVisualOffsetY: trackpadSliceVisualOffsetY,
-                        interactionState: touchWidgetPopupInteractionState,
-                        trackHeight: metrics.trackHeight,
-                        zoomState: $zoomState,
-                        viewportState: $viewportState,
-                        onTouchSelectSubtitleSegment: onTouchSelectSubtitleSegment,
-                        onSelectSubtitleSegment: onSelectSubtitleSegment,
-                        onAddSubtitleFromSilenceSegment: onAddSubtitleFromSilenceSegment,
-                        onRequestSilencePlayheadAdd: onRequestSilencePlayheadAdd,
-                        keyboardNavigationController: keyboardNavigationController,
-                        onBeginSubtitleTextEditing: onBeginSubtitleTextEditing,
-                        onEditSubtitleText: onEditSubtitleText,
-                        onTimelineTextFocusChanged: onTimelineTextFocusChanged,
-                        onRequestSubtitleSplit: onRequestSubtitleSplit,
-                        onCancelSilencePlayheadAdd: onCancelSilencePlayheadAdd,
-                        onConfirmSilencePlayheadAdd: onConfirmSilencePlayheadAdd,
-                        onBeginSubtitleBoundaryDrag: onBeginSubtitleBoundaryDrag,
-                        onFinishSubtitleBoundaryDrag: onFinishSubtitleBoundaryDrag,
-                        onCancelSubtitleBoundaryDrag: onCancelSubtitleBoundaryDrag,
-                        onRequestSubtitleMergeProposal: onRequestSubtitleMergeProposal,
-                        onCancelSubtitleSelectionMove: onCancelSubtitleSelectionMove,
-                        onCancelSubtitleSelectionAction: onCancelSubtitleSelectionAction,
-                        onBeginSubtitleSelectionMove: onBeginSubtitleSelectionMove,
-                        onUpdateSubtitleSelectionMove: onUpdateSubtitleSelectionMove,
-                        onFinishSubtitleSelectionMove: onFinishSubtitleSelectionMove,
-                        onBeginSubtitleSegmentMove: onBeginSubtitleSegmentMove,
-                        onFinishSubtitleSegmentMove: onFinishSubtitleSegmentMove,
-                        onAssignNextSpeaker: onAssignNextSpeaker,
-                        onRequestSubtitleSelectionActionFromDrag: onRequestSubtitleSelectionActionFromDrag,
-                        speechRanges: speechRanges,
-                        onUserNavigationStarted: onUserNavigationStarted
+                        context: context,
+                        callbacks: callbacks,
+                        trackHeight: metrics.trackHeight
                     )
                     .frame(height: metrics.trackHeight)
                     .overlay {
-                        if subtitleSplitDraft != nil {
-                            EditorTapDismissOverlay(onDismiss: onCancelSubtitleSplit)
+                        if context.subtitleSplitDraft != nil {
+                            EditorTapDismissOverlay(onDismiss: callbacks.onCancelSubtitleSplit)
                         }
                     }
 
                     SubtitleGlobalCanvasView(
-                        subtitles: subtitles,
-                        overlappingSubtitleIDs: overlappingSubtitleIDs,
-                        videoState: videoState,
-                        totalFrames: timelineTotalFrames,
-                        navigationFocusFrame: navigationFocusFrame,
-                        zoomState: zoomState,
-                        viewportState: $viewportState,
-                        followsPlaybackCentered: isPlaying,
-                        onUserNavigationStarted: onUserNavigationStarted,
-                        onScrubFrame: onScrubToFrame
+                        subtitles: context.subtitles,
+                        overlappingSubtitleIDs: context.overlappingSubtitleIDs,
+                        videoState: context.videoState,
+                        totalFrames: context.timelineTotalFrames,
+                        navigationFocusFrame: context.navigationFocusFrame,
+                        zoomState: context.zoomState.wrappedValue,
+                        viewportState: context.viewportState,
+                        followsPlaybackCentered: context.isPlaying,
+                        onUserNavigationStarted: callbacks.onUserNavigationStarted,
+                        onScrubFrame: callbacks.onScrubToFrame
                     )
                     .frame(height: metrics.globalCanvasHeight)
                     .overlay {
@@ -194,32 +61,14 @@ struct SubtitleSegmentsPanelView: View {
                     .overlay(alignment: .topLeading) {
                         AccessibilitySentinel(
                             label: "Global canvas",
-                            value: overlappingSubtitleIDs.isEmpty ? "overlap 0" : "overlap \(overlappingSubtitleIDs.count)",
+                            value: context.overlappingSubtitleIDs.isEmpty ? "overlap 0" : "overlap \(context.overlappingSubtitleIDs.count)",
                             identifier: "panel.global_canvas"
                         )
                     }
 
-
-
                     touchWidgetArea(
                         trackpadHeight: metrics.trackpadHeight,
-                        totalWidth: proxy.size.width,
-                        isVoiceInputPanelVisible: isVoiceInputPanelVisible,
-                        isVoiceInputBoundaryPanelVisible: isVoiceInputBoundaryPanelVisible,
-                        voiceInputBoundaryDraft: voiceInputBoundaryDraft,
-                        voiceInputMenuState: voiceInputMenuState,
-                        voiceInputLiveVADSessionState: voiceInputLiveVADSessionState,
-                        voiceInputSpeechSessionState: voiceInputSpeechSessionState,
-                        onOpenVideoFromVoicePanel: onOpenVideoFromVoicePanel,
-                        onMarkVoiceInputBoundaryStart: onMarkVoiceInputBoundaryStart,
-                        onStartVoiceInputLiveVADPanel: onStartVoiceInputLiveVADPanel,
-                        onStartVoiceInputLiveVADCapture: onStartVoiceInputLiveVADCapture,
-                        onStopVoiceInputLiveVADCapture: onStopVoiceInputLiveVADCapture,
-                        onStartVoiceScriptAuthoringFromPanel: onStartVoiceScriptAuthoringFromPanel,
-                        onCreateTemporaryVoiceInputSegment: onCreateTemporaryVoiceInputSegment,
-                        onStartVoiceInputSpeechSession: onStartVoiceInputSpeechSession,
-                        onStopVoiceInputSpeechSession: onStopVoiceInputSpeechSession,
-                        onCancelVoiceInputPanels: onCancelVoiceInputPanels
+                        totalWidth: proxy.size.width
                     )
                 }
             }
@@ -233,7 +82,7 @@ struct SubtitleSegmentsPanelView: View {
         .overlay(alignment: .topLeading) {
             AccessibilitySentinel(
                 label: AppUIStrings.subtitleSegmentsPanelTitle,
-                value: TimelinePlayerSync.accessibilityValue(for: videoState),
+                value: TimelinePlayerSync.accessibilityValue(for: context.videoState),
                 identifier: "panel.subtitle_track"
             )
         }
@@ -251,14 +100,14 @@ struct SubtitleSegmentsPanelView: View {
     }
 
     private var isTouchWidgetPopupPresented: Bool {
-        subtitleSplitDraft != nil
-            || silencePlayheadAddDraft != nil
-            || subtitleMergeProposal != nil
-            || subtitleSelectionActionState != nil
+        context.subtitleSplitDraft != nil
+            || context.silencePlayheadAddDraft != nil
+            || context.subtitleMergeProposal != nil
+            || context.subtitleSelectionActionState != nil
     }
 
     private var isSliceDraftPresented: Bool {
-        subtitleSplitDraft != nil || silencePlayheadAddDraft != nil
+        context.subtitleSplitDraft != nil || context.silencePlayheadAddDraft != nil
     }
 
     private func segmentToolButtons(viewportWidth: CGFloat) -> some View {
@@ -269,7 +118,7 @@ struct SubtitleSegmentsPanelView: View {
                 accessibilityLabel: "Zoom subtitle segments in"
             ) {
                 updateZoom(viewportWidth: viewportWidth, tool: "zoom_in") {
-                    zoomState.zoomIn()
+                    context.zoomState.wrappedValue.zoomIn()
                 }
             }
             SegmentToolButton(
@@ -278,7 +127,7 @@ struct SubtitleSegmentsPanelView: View {
                 accessibilityLabel: "Zoom subtitle segments out"
             ) {
                 updateZoom(viewportWidth: viewportWidth, tool: "zoom_out") {
-                    zoomState.zoomOut()
+                    context.zoomState.wrappedValue.zoomOut()
                 }
             }
             SegmentToolButton(
@@ -288,10 +137,10 @@ struct SubtitleSegmentsPanelView: View {
                 iconAccentColor: zoomToolIconColor(for: .oneFrameScale)
             ) {
                 updateZoom(viewportWidth: viewportWidth, tool: "one_frame_scale", forceCenterPlayhead: true) {
-                    let totalDuration = videoState.duration > 0
-                        ? videoState.duration
-                        : Double(timelineTotalFrames) / videoState.normalizedFPS
-                    zoomState.setVisibleDuration(seconds: 8, totalDuration: totalDuration)
+                    let totalDuration = context.videoState.duration > 0
+                        ? context.videoState.duration
+                        : Double(context.timelineTotalFrames) / context.videoState.normalizedFPS
+                    context.zoomState.wrappedValue.setVisibleDuration(seconds: 8, totalDuration: totalDuration)
                 }
             }
             ZStack {
@@ -303,16 +152,16 @@ struct SubtitleSegmentsPanelView: View {
                     iconSizeOverride: 24,
                     fontWeightOverride: .light
                 ) {
-                    onUserNavigationStarted()
-                    zoomState.fitToView()
-                    viewportState.resetToFit()
+                    callbacks.onUserNavigationStarted()
+                    context.zoomState.wrappedValue.fitToView()
+                    context.viewportState.wrappedValue.resetToFit()
                     logTrackpadToolInteraction("fit_timeline")
                 }
 
                 let percent: Int = {
                     let minScale = TimelineZoomState.fitScale
                     let maxScale = TimelineZoomState.maximumScale
-                    let currentScale = max(minScale, min(maxScale, zoomState.scale))
+                    let currentScale = max(minScale, min(maxScale, context.zoomState.wrappedValue.scale))
                     let logMin = log(minScale)
                     let logMax = log(maxScale)
                     let logCurrent = log(currentScale)
@@ -345,13 +194,13 @@ struct SubtitleSegmentsPanelView: View {
         forceCenterPlayhead: Bool = false,
         update: () -> Void
     ) {
-        onUserNavigationStarted()
+        callbacks.onUserNavigationStarted()
         let oldViewport = TimelineViewportLayout.make(
             viewportWidth: viewportWidth,
-            currentFrame: videoState.currentFrame,
-            totalFrames: timelineTotalFrames,
-            zoomState: zoomState,
-            viewportState: viewportState,
+            currentFrame: context.videoState.currentFrame,
+            totalFrames: context.timelineTotalFrames,
+            zoomState: context.zoomState.wrappedValue,
+            viewportState: context.viewportState.wrappedValue,
             followsPlaybackCentered: false
         )
         update()
@@ -367,34 +216,18 @@ struct SubtitleSegmentsPanelView: View {
 
     private func touchWidgetArea(
         trackpadHeight: CGFloat,
-        totalWidth: CGFloat,
-        isVoiceInputPanelVisible: Bool,
-        isVoiceInputBoundaryPanelVisible: Bool,
-        voiceInputBoundaryDraft: VoiceInputBoundaryDraftState,
-        voiceInputMenuState: VoiceInputMenuState,
-        voiceInputLiveVADSessionState: VoiceInputLiveVADSessionState?,
-        voiceInputSpeechSessionState: VoiceSegmentSpeechInputSessionState?,
-        onOpenVideoFromVoicePanel: @escaping () -> Void,
-        onMarkVoiceInputBoundaryStart: @escaping () -> Void,
-        onStartVoiceInputLiveVADPanel: @escaping () -> Void,
-        onStartVoiceInputLiveVADCapture: @escaping () -> Void,
-        onStopVoiceInputLiveVADCapture: @escaping () -> Void,
-        onStartVoiceScriptAuthoringFromPanel: @escaping () -> Void,
-        onCreateTemporaryVoiceInputSegment: @escaping () -> Void,
-        onStartVoiceInputSpeechSession: @escaping () -> Void,
-        onStopVoiceInputSpeechSession: @escaping () -> Void,
-        onCancelVoiceInputPanels: @escaping () -> Void
+        totalWidth: CGFloat
     ) -> some View {
         let layout = TimelineTrackpadSurfaceLayout(
             totalSize: CGSize(width: totalWidth, height: trackpadHeight)
         )
         let voiceSurfaceState = TimelineTrackpadVoiceSurfaceState.resolve(
-            voiceScriptIsActive: voiceScriptState.isActive,
-            hasVoiceScriptRecordingSegment: voiceScriptState.recordingSegmentID != nil,
-            speechSessionPhase: voiceInputSpeechSessionState?.phase,
-            hasVoiceSpeechSession: voiceInputSpeechSessionState != nil,
-            isVoiceInputPanelVisible: isVoiceInputPanelVisible,
-            isTouchWidgetPopupPresented: isTouchWidgetPopupPresented,
+            voiceScriptIsActive: context.voiceScriptState.isActive,
+            hasVoiceScriptRecordingSegment: context.voiceScriptState.recordingSegmentID != nil,
+            speechSessionPhase: context.voiceInputSpeechSessionState?.phase,
+            hasVoiceSpeechSession: context.voiceInputSpeechSessionState != nil,
+            isVoiceInputPanelVisible: context.isVoiceInputPanelVisible,
+            isTouchWidgetPopupPresented: isTouchWidgetPopupPresented
         )
         let speechPanelWidth = TimelineTrackpadControlColumnPolicy.speechPanelWidth(
             specialAreaWidth: layout.specialAreaFrame.width,
@@ -406,33 +239,33 @@ struct SubtitleSegmentsPanelView: View {
 
         let trackpadMainArea = ZStack(alignment: .topTrailing) {
             TimelineTrackpadView(
-                videoState: videoState,
-                totalFrames: timelineTotalFrames,
-                followsPlaybackCentered: isPlaying,
+                videoState: context.videoState,
+                totalFrames: context.timelineTotalFrames,
+                followsPlaybackCentered: context.isPlaying,
                 viewportWidthOverride: totalWidth,
                 showsBorder: false,
-                zoomState: $zoomState,
-                viewportState: $viewportState,
+                zoomState: context.zoomState,
+                viewportState: context.viewportState,
                 interactionState: touchWidgetPopupInteractionState,
-                forcePlayheadMovementMode: forceTrackpadPlayheadMovementMode,
-                onTouchShouldDismissEditing: onTrackpadTouchShouldDismissEditing,
-                onTrackpadFocusFrameChanged: onFocusViewportCenterFrame,
-                onTrackpadDoubleTap: onTrackpadDoubleTap,
-                onTwoFingerSliceTriggered: onTrackpadTwoFingerSliceTriggered,
-                onTwoFingerSliceVisualOffsetChanged: onTrackpadTwoFingerSliceVisualOffsetChanged,
-                onPlayheadDragFrame: onTrackpadPlayheadScrubToFrame,
-                onPlayheadMovementModeChanged: onTrackpadPlayheadMovementModeChanged,
-                onUserNavigationStarted: onUserNavigationStarted
+                forcePlayheadMovementMode: context.forceTrackpadPlayheadMovementMode,
+                onTouchShouldDismissEditing: callbacks.onTrackpadTouchShouldDismissEditing,
+                onTrackpadFocusFrameChanged: callbacks.onFocusViewportCenterFrame,
+                onTrackpadDoubleTap: callbacks.onTrackpadDoubleTap,
+                onTwoFingerSliceTriggered: callbacks.onTrackpadTwoFingerSliceTriggered,
+                onTwoFingerSliceVisualOffsetChanged: callbacks.onTrackpadTwoFingerSliceVisualOffsetChanged,
+                onPlayheadDragFrame: callbacks.onTrackpadPlayheadScrubToFrame,
+                onPlayheadMovementModeChanged: callbacks.onTrackpadPlayheadMovementModeChanged,
+                onUserNavigationStarted: callbacks.onUserNavigationStarted
             )
 
-            if voiceSurfaceState.showsSpeechPanel, let voiceInputSpeechSessionState {
+            if voiceSurfaceState.showsSpeechPanel, let voiceInputSpeechSessionState = context.voiceInputSpeechSessionState {
                 // CORE UX: keep the special touch column visible and move the voice menu
                 // left into the main touch widget area. 삭제 금지 - voice panel must not
                 // replace the special button column again.
                 VoiceInputSpeechPanelView(
                     session: voiceInputSpeechSessionState,
-                    onStartListening: onStartVoiceInputSpeechSession,
-                    onConfirm: onConfirmVoiceInputSpeechSession,
+                    onStartListening: callbacks.onStartVoiceInputSpeechSession,
+                    onConfirm: callbacks.onConfirmVoiceInputSpeechSession,
                     layoutStyle: .touchWidgetCompact
                 )
                 .frame(
@@ -453,41 +286,32 @@ struct SubtitleSegmentsPanelView: View {
         let trackpadSpecialArea =
             ZStack(alignment: .topLeading) {
                 TrackpadSpecialTouchAreaView(
-                    isVideoLoaded: isVideoLoaded,
-                    isPlaying: isPlaying,
-                    isSelectedSubtitleLoopPlaybackActive: isSelectedSubtitleLoopPlaybackActive,
-                    isBetaMode: isBetaMode,
+                    isVideoLoaded: context.isVideoLoaded,
+                    isPlaying: context.isPlaying,
+                    isSelectedSubtitleLoopPlaybackActive: context.isSelectedSubtitleLoopPlaybackActive,
+                    isBetaMode: context.isBetaMode,
                     mode: voiceSurfaceState.specialMode,
-                    showsRecordPremiumBadge: !isPremiumActive,
+                    showsRecordPremiumBadge: !context.isPremiumActive,
                     isEnabled: voiceSurfaceState.specialAreaRemainsEnabled,
                     onTogglePlayback: togglePlaybackFromSpecialArea,
                     onToggleSelectedSubtitleLoopPlayback: toggleSelectedSubtitleLoopPlaybackFromSpecialArea,
                     onScriptPrevious: {
-                        onSelectPreviousVoiceScriptSegment()
+                        callbacks.onSelectPreviousVoiceScriptSegment()
                         logTrackpadSpecialAction("script_previous")
                     },
                     onScriptNext: {
-                        onSelectNextVoiceScriptSegment()
+                        callbacks.onSelectNextVoiceScriptSegment()
                         logTrackpadSpecialAction("script_next")
                     },
                     onScriptRestart: {
-                        onRestartVoiceScriptRecording()
+                        callbacks.onRestartVoiceScriptRecording()
                         logTrackpadSpecialAction("script_restart")
                     },
                     onScriptRecordToggle: {
-                        onToggleVoiceScriptRecording()
+                        callbacks.onToggleVoiceScriptRecording()
                         logTrackpadSpecialAction("script_record_toggle")
                     }
                 )
-                /*
-                 Legacy voice popup routes disabled for now.
-                 Keep these branches for later restoration, but do not run them.
-                 if let voiceInputLiveVADSessionState {
-                     VoiceInputLiveVADPanelView(...)
-                 } else {
-                     VoiceInputBoundaryPanelView(...)
-                 }
-                 */
             }
             .frame(width: layout.specialAreaFrame.width, height: layout.specialAreaFrame.height)
 
@@ -512,26 +336,26 @@ struct SubtitleSegmentsPanelView: View {
             }
 
             if TouchWidgetDraftDismissPolicy.showsSilenceDraftDismissOverlay(
-                hasSilencePlayheadAddDraft: silencePlayheadAddDraft != nil
+                hasSilencePlayheadAddDraft: context.silencePlayheadAddDraft != nil
             ) {
-                EditorTapDismissOverlay(onDismiss: onCancelSilencePlayheadAdd)
+                EditorTapDismissOverlay(onDismiss: callbacks.onCancelSilencePlayheadAdd)
             }
 
             TouchWidgetEditPopupLayer(
-                subtitleSplitDraft: subtitleSplitDraft,
-                subtitleMergeProposal: subtitleMergeProposal,
-                subtitleSelectionActionState: subtitleSelectionActionState,
-                onCancelSubtitleSplit: onCancelSubtitleSplit,
-                onSubtitleSplitCursorChanged: onSubtitleSplitCursorChanged,
-                onConfirmSubtitleSplit: onConfirmSubtitleSplit,
-                onCancelSubtitleMergeProposal: onCancelSubtitleMergeProposal,
-                onConfirmSubtitleMerge: onConfirmSubtitleMerge,
-                onConfirmSubtitleOverwrite: onConfirmSubtitleOverwrite,
-                onConfirmDeleteSubtitleMergeProposal: onConfirmDeleteSubtitleMergeProposal,
-                onCancelSubtitleSelectionAction: onCancelSubtitleSelectionAction,
-                onConfirmSubtitleSelectionMerge: onConfirmSubtitleSelectionMerge,
-                onConfirmSubtitleSelectionOverwrite: onConfirmSubtitleSelectionOverwrite,
-                onConfirmDeleteSubtitleSelection: onConfirmDeleteSubtitleSelection
+                subtitleSplitDraft: context.subtitleSplitDraft,
+                subtitleMergeProposal: context.subtitleMergeProposal,
+                subtitleSelectionActionState: context.subtitleSelectionActionState,
+                onCancelSubtitleSplit: callbacks.onCancelSubtitleSplit,
+                onSubtitleSplitCursorChanged: callbacks.onSubtitleSplitCursorChanged,
+                onConfirmSubtitleSplit: callbacks.onConfirmSubtitleSplit,
+                onCancelSubtitleMergeProposal: callbacks.onCancelSubtitleMergeProposal,
+                onConfirmSubtitleMerge: callbacks.onConfirmSubtitleMerge,
+                onConfirmSubtitleOverwrite: callbacks.onConfirmSubtitleOverwrite,
+                onConfirmDeleteSubtitleMergeProposal: callbacks.onConfirmDeleteSubtitleMergeProposal,
+                onCancelSubtitleSelectionAction: callbacks.onCancelSubtitleSelectionAction,
+                onConfirmSubtitleSelectionMerge: callbacks.onConfirmSubtitleSelectionMerge,
+                onConfirmSubtitleSelectionOverwrite: callbacks.onConfirmSubtitleSelectionOverwrite,
+                onConfirmDeleteSubtitleSelection: callbacks.onConfirmDeleteSubtitleSelection
             )
         }
         .frame(height: trackpadHeight)
@@ -545,13 +369,13 @@ struct SubtitleSegmentsPanelView: View {
 
     private func cancelPendingSliceDraft() {
         switch TouchWidgetDraftDismissPolicy.dismissTarget(
-            hasSilencePlayheadAddDraft: silencePlayheadAddDraft != nil,
-            hasSubtitleSplitDraft: subtitleSplitDraft != nil
+            hasSilencePlayheadAddDraft: context.silencePlayheadAddDraft != nil,
+            hasSubtitleSplitDraft: context.subtitleSplitDraft != nil
         ) {
         case .silenceDraft:
-            onCancelSilencePlayheadAdd()
+            callbacks.onCancelSilencePlayheadAdd()
         case .subtitleSplitDraft:
-            onCancelSubtitleSplit()
+            callbacks.onCancelSubtitleSplit()
         case .none:
             break
         }
@@ -564,8 +388,8 @@ struct SubtitleSegmentsPanelView: View {
         oldPlayheadScreenX: CGFloat,
         forceCenterPlayhead: Bool = false
     ) {
-        guard !zoomState.isFitToView else {
-            viewportState.resetToFit()
+        guard !context.zoomState.wrappedValue.isFitToView else {
+            context.viewportState.wrappedValue.resetToFit()
             return
         }
 
@@ -575,24 +399,24 @@ struct SubtitleSegmentsPanelView: View {
         } else {
             let minScale = TimelineZoomState.fitScale
             let maxScale = TimelineZoomState.maximumScale
-            let currentScale = max(minScale, min(maxScale, zoomState.scale))
+            let currentScale = max(minScale, min(maxScale, context.zoomState.wrappedValue.scale))
             let logMin = log(minScale)
             let logMax = log(maxScale)
             let logCurrent = log(currentScale)
             let t = logMax > logMin ? (logCurrent - logMin) / (logMax - logMin) : 0.0
 
-            let total = max(1, timelineTotalFrames)
-            let current = max(0, min(total, videoState.currentFrame))
+            let total = max(1, context.timelineTotalFrames)
+            let current = max(0, min(total, context.videoState.currentFrame))
             let fitPlayheadScreenX = viewportWidth * CGFloat(Double(current) / Double(total))
             let centerPlayheadScreenX = viewportWidth / 2
 
             targetScreenX = fitPlayheadScreenX + CGFloat(t) * (centerPlayheadScreenX - fitPlayheadScreenX)
         }
 
-        viewportState.centerOnScaledContentX(
+        context.viewportState.wrappedValue.centerOnScaledContentX(
             viewportWidth: viewportWidth,
             oldContentWidth: oldContentWidth,
-            newContentWidth: zoomState.contentWidth(fitting: viewportWidth),
+            newContentWidth: context.zoomState.wrappedValue.contentWidth(fitting: viewportWidth),
             contentX: oldPlayheadContentX,
             contentScreenX: targetScreenX
         )
@@ -603,23 +427,23 @@ struct SubtitleSegmentsPanelView: View {
             "trackpad_zoom_tool_used",
             fields: [
                 "tool": .string(tool),
-                "scale": .double(zoomState.scale),
-                "fit_to_view": .bool(zoomState.isFitToView),
+                "scale": .double(context.zoomState.wrappedValue.scale),
+                "fit_to_view": .bool(context.zoomState.wrappedValue.isFitToView),
                 "status": .string("ok")
             ]
         )
     }
 
     private func togglePlaybackFromSpecialArea() {
-        let action = isPlaying ? "pause" : "play"
-        onTogglePlayback()
+        let action = context.isPlaying ? "pause" : "play"
+        callbacks.onTogglePlayback()
         logTrackpadSpecialAction(action)
     }
 
     private func toggleSelectedSubtitleLoopPlaybackFromSpecialArea() {
-        onToggleSelectedSubtitleLoopPlayback()
+        callbacks.onToggleSelectedSubtitleLoopPlayback()
         logTrackpadSpecialAction(
-            isSelectedSubtitleLoopPlaybackActive
+            context.isSelectedSubtitleLoopPlaybackActive
                 ? "segment_loop_stop"
                 : "segment_loop_start"
         )

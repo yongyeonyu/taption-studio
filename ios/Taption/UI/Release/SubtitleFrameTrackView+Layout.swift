@@ -9,11 +9,11 @@ extension SubtitleFrameTrackView {
         in blockByID: [UUID: SegmentTimelineBlock],
         totalFrames: Int
     ) -> Int? {
-        guard selectionFocusToken != nil else { return nil }
-        if let navigationFocusFrame {
+        guard context.selectionFocusToken != nil else { return nil }
+        if let navigationFocusFrame = context.navigationFocusFrame {
             return FrameClockSync.clampedFrame(navigationFocusFrame, totalFrames: totalFrames)
         }
-        let focusedSegmentID = selectedSubtitleID ?? activeSubtitleID
+        let focusedSegmentID = context.selectedSubtitleID ?? context.activeSubtitleID
         return focusedSegmentID.flatMap { focusID in
             guard let block = blockByID[focusID], !block.segment.isGap else { return nil }
             return block.centerFrame
@@ -156,7 +156,7 @@ extension SubtitleFrameTrackView {
     }
 
     func pinnedSegmentIDs() -> Set<UUID> {
-        var ids = Set([activeSubtitleID, selectedSubtitleID, editingSubtitleID].compactMap { $0 })
+        var ids = Set([context.activeSubtitleID, context.selectedSubtitleID, context.editingSubtitleID].compactMap { $0 })
         if let id = dragSegmentID(from: gestureManager.activeBoundaryDragKey) {
             ids.insert(id)
         }
@@ -166,7 +166,7 @@ extension SubtitleFrameTrackView {
         if let id = dragSegmentID(from: gestureManager.activeSelectionMoveDragKey) {
             ids.insert(id)
         }
-        if let subtitleSelectionMoveState {
+        if let subtitleSelectionMoveState = context.subtitleSelectionMoveState {
             ids.formUnion(subtitleSelectionMoveState.selectedSegmentIDs)
         }
         return ids
@@ -334,14 +334,14 @@ extension SubtitleFrameTrackView {
         totalFrames: Int,
         layout: TimelineViewportLayout
     ) {
-        guard !zoomState.isFitToView else { return }
+        guard !context.zoomState.wrappedValue.isFitToView else { return }
         let safeTotalFrames = max(totalFrames, 1)
         let safeDurationFrames = max(1, durationFrames)
         let previewCenterFrame = FrameClockSync.clampedFrame(
             targetStartFrame + safeDurationFrames / 2,
             totalFrames: safeTotalFrames
         )
-        viewportState.centerOnFrame(
+        context.viewportState.wrappedValue.centerOnFrame(
             previewCenterFrame,
             totalFrames: safeTotalFrames,
             viewportWidth: layout.viewportWidth,
