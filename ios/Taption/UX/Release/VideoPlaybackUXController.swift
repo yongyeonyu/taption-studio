@@ -7,6 +7,10 @@ final class VideoPlaybackUXController {
     private var timeObserverToken: Any?
     private var playbackEndObserver: NSObjectProtocol?
 
+    deinit {
+        tearDownObservers()
+    }
+
     func preparePlayer(
         for url: URL,
         disablePlayer: Bool,

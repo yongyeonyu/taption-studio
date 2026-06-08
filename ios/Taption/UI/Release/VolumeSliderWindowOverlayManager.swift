@@ -86,6 +86,9 @@ final class VolumeSliderWindowOverlayManager: NSObject {
         overlayView?.removeFromSuperview()
         overlayView = nil
         isInstalled = false
+        onDragBegan = nil
+        onVolumeChanged = nil
+        onDragEnded = nil
         AutomationLogger.shared.log(
             "video_panel_volume_slider_window_overlay_uninstalled", fields: [:])
     }
