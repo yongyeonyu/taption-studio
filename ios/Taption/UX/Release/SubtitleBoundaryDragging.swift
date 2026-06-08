@@ -145,7 +145,8 @@ enum SubtitleBoundaryAdjustment {
         totalFrames: Int,
         playheadFrame: Int? = nil,
         behavior: SubtitleBoundaryDragBehavior = .pairedBoundary,
-        context: SubtitleBoundaryDragContext? = nil
+        context: SubtitleBoundaryDragContext? = nil,
+        enableMagnetSnapping: Bool = true
     ) -> [UUID: SubtitleBoundaryFrameRange] {
         resolvedFrameAdjustment(
             from: subtitles,
@@ -156,7 +157,8 @@ enum SubtitleBoundaryAdjustment {
             totalFrames: totalFrames,
             playheadFrame: playheadFrame,
             behavior: behavior,
-            context: context
+            context: context,
+            enableMagnetSnapping: enableMagnetSnapping
         ).ranges
     }
 
@@ -169,7 +171,8 @@ enum SubtitleBoundaryAdjustment {
         totalFrames: Int,
         playheadFrame: Int? = nil,
         behavior: SubtitleBoundaryDragBehavior = .pairedBoundary,
-        context: SubtitleBoundaryDragContext? = nil
+        context: SubtitleBoundaryDragContext? = nil,
+        enableMagnetSnapping: Bool = true
     ) -> [SubtitleSegment] {
         let adjustment = resolvedFrameAdjustment(
             from: subtitles,
@@ -180,7 +183,8 @@ enum SubtitleBoundaryAdjustment {
             totalFrames: totalFrames,
             playheadFrame: playheadFrame,
             behavior: behavior,
-            context: context
+            context: context,
+            enableMagnetSnapping: enableMagnetSnapping
         )
         guard adjustment.didAdjust else {
             return adjustment.rows
@@ -207,7 +211,8 @@ enum SubtitleBoundaryAdjustment {
         targetStartFrame: Int,
         fps: Double,
         totalFrames: Int,
-        context: SubtitleBoundaryDragContext? = nil
+        context: SubtitleBoundaryDragContext? = nil,
+        enableMagnetSnapping: Bool = true
     ) -> [UUID: SubtitleBoundaryFrameRange] {
         resolvedFrameMove(
             from: subtitles,
@@ -215,7 +220,8 @@ enum SubtitleBoundaryAdjustment {
             targetStartFrame: targetStartFrame,
             fps: fps,
             totalFrames: totalFrames,
-            context: context
+            context: context,
+            enableMagnetSnapping: enableMagnetSnapping
         ).ranges
     }
 
@@ -225,7 +231,8 @@ enum SubtitleBoundaryAdjustment {
         targetStartFrame: Int,
         fps: Double,
         totalFrames: Int,
-        context: SubtitleBoundaryDragContext? = nil
+        context: SubtitleBoundaryDragContext? = nil,
+        enableMagnetSnapping: Bool = true
     ) -> [SubtitleSegment] {
         let adjustment = resolvedFrameMove(
             from: subtitles,
@@ -233,7 +240,8 @@ enum SubtitleBoundaryAdjustment {
             targetStartFrame: targetStartFrame,
             fps: fps,
             totalFrames: totalFrames,
-            context: context
+            context: context,
+            enableMagnetSnapping: enableMagnetSnapping
         )
         guard adjustment.didAdjust else {
             return adjustment.rows
@@ -260,7 +268,8 @@ enum SubtitleBoundaryAdjustment {
         targetStartFrame: Int,
         fps: Double,
         totalFrames: Int,
-        context: SubtitleBoundaryDragContext? = nil
+        context: SubtitleBoundaryDragContext? = nil,
+        enableMagnetSnapping: Bool = true
     ) -> [UUID: SubtitleBoundaryFrameRange] {
         resolvedSelectionFrameMove(
             from: subtitles,
@@ -268,7 +277,8 @@ enum SubtitleBoundaryAdjustment {
             targetStartFrame: targetStartFrame,
             fps: fps,
             totalFrames: totalFrames,
-            context: context
+            context: context,
+            enableMagnetSnapping: enableMagnetSnapping
         ).ranges
     }
 
@@ -278,7 +288,8 @@ enum SubtitleBoundaryAdjustment {
         targetStartFrame: Int,
         fps: Double,
         totalFrames: Int,
-        context: SubtitleBoundaryDragContext? = nil
+        context: SubtitleBoundaryDragContext? = nil,
+        enableMagnetSnapping: Bool = true
     ) -> [SubtitleSegment] {
         let adjustment = resolvedSelectionFrameMove(
             from: subtitles,
@@ -286,7 +297,8 @@ enum SubtitleBoundaryAdjustment {
             targetStartFrame: targetStartFrame,
             fps: fps,
             totalFrames: totalFrames,
-            context: context
+            context: context,
+            enableMagnetSnapping: enableMagnetSnapping
         )
         guard adjustment.didAdjust else {
             return adjustment.rows

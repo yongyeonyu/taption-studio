@@ -324,11 +324,12 @@ extension ContentViewModel {
         toFrame frame: Int,
         finished: Bool,
         timelineIsExpanded: Bool = false,
-        avoidEdgeSubtitleSelection: Bool = false
+        avoidEdgeSubtitleSelection: Bool = false,
+        isTrackpadPlayheadScrub: Bool = false
     ) {
         guard editableTimelineTotalFrames > 0 else { return }
         let rawFrame = FrameClockSync.clampedFrame(frame, totalFrames: editableTimelineTotalFrames)
-        let targetFrame = snapPlayheadFrameToVAD(rawFrame, timelineIsExpanded: timelineIsExpanded)
+        let targetFrame = isTrackpadPlayheadScrub ? rawFrame : snapPlayheadFrameToVAD(rawFrame, timelineIsExpanded: timelineIsExpanded)
         activeTimelineScrubPreviewFrame = finished ? nil : targetFrame
         previewTimelinePosition(toFrame: targetFrame)
 
@@ -1058,14 +1059,18 @@ extension ContentViewModel {
         }
     
         private func snapPlayheadFrameToVAD(_ frame: Int, timelineIsExpanded: Bool) -> Int {
+            guard editorInterfaceSettings.enableMagnetSnapping else {
+                return frame
+            }
             let fps = videoState.totalFrames > 0 ? videoState.normalizedFPS : 30
-            let threshold: Int
+            let baseThreshold: Int
             if timelineIsExpanded {
-                threshold = max(6, Int((FrameClockSync.normalizeFPS(fps) * 0.098).rounded()))
+                baseThreshold = max(6, Int((FrameClockSync.normalizeFPS(fps) * 0.098).rounded()))
             } else {
                 let totalFrames = Double(max(editableTimelineTotalFrames, 1))
-                threshold = max(6, min(30, Int((totalFrames / 100.0).rounded())))
+                baseThreshold = max(6, min(30, Int((totalFrames / 100.0).rounded())))
             }
+            let threshold = max(1, baseThreshold / 3)
             
             var bestSnapFrame = frame
             var bestDistance = Int.max

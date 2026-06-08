@@ -23,7 +23,8 @@ enum SubtitleBoundarySnapping {
         fps: Double,
         minimumFrame: Int,
         maximumFrame: Int,
-        excludedOriginalFrames: Set<Int> = []
+        excludedOriginalFrames: Set<Int> = [],
+        enableMagnetSnapping: Bool = true
     ) -> Int {
         snapResult(
             requestedFrame: requestedFrame,
@@ -31,7 +32,8 @@ enum SubtitleBoundarySnapping {
             fps: fps,
             minimumFrame: minimumFrame,
             maximumFrame: maximumFrame,
-            excludedOriginalFrames: excludedOriginalFrames
+            excludedOriginalFrames: excludedOriginalFrames,
+            enableMagnetSnapping: enableMagnetSnapping
         ).snappedFrame
     }
 
@@ -41,12 +43,20 @@ enum SubtitleBoundarySnapping {
         fps: Double,
         minimumFrame: Int,
         maximumFrame: Int,
-        excludedOriginalFrames: Set<Int> = []
+        excludedOriginalFrames: Set<Int> = [],
+        enableMagnetSnapping: Bool = true
     ) -> SubtitleBoundarySnapResult {
-        let normalizedFPS = FrameClockSync.normalizeFPS(fps)
         let lower = min(minimumFrame, maximumFrame)
         let upper = max(minimumFrame, maximumFrame)
         let requested = max(lower, min(upper, requestedFrame))
+        guard enableMagnetSnapping else {
+            return SubtitleBoundarySnapResult(
+                requestedFrame: requested,
+                snappedFrame: requested,
+                candidate: nil
+            )
+        }
+        let normalizedFPS = FrameClockSync.normalizeFPS(fps)
         let threshold = snapThresholdFrames(fps: normalizedFPS)
         let preparedCandidates = sortedCandidatesIfNeeded(candidates)
         guard !preparedCandidates.isEmpty, threshold > 0 else {

@@ -12,6 +12,17 @@ extension EditorSettingsPopupView {
         }
     }
 
+    var magnetSnappingToggle: some View {
+        settingToggleRow(
+            title: uiText(AppUIStrings.settingsMagnetSnappingTitle),
+            detail: uiText(AppUIStrings.settingsMagnetSnappingDetail),
+            isOn: settings.enableMagnetSnapping,
+            accessibilityID: "toggle.settings.enable_magnet_snapping"
+        ) {
+            onChange(settings.updatingEnableMagnetSnapping(!settings.enableMagnetSnapping))
+        }
+    }
+
     var trackpadHorizontalSensitivityRow: some View {
         sliderValueRow(
             title: uiText(AppUIStrings.settingsTrackpadHorizontalSensitivityTitle),
@@ -422,6 +433,7 @@ extension EditorSettingsPopupView {
     var controlCategoryContent: some View {
         VStack(alignment: .leading, spacing: Metrics.rowSpacing) {
             trackpadDirectionToggle
+            magnetSnappingToggle
             trackpadHorizontalSensitivityRow
             trackpadToolColumnSideRow
             diamondHandlePositionRow

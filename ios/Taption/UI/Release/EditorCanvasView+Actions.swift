@@ -20,6 +20,7 @@ extension EditorCanvasView {
             frame,
             finished,
             !timelineZoomState.isFitToView,
+            false,
             false
         )
     }
@@ -33,6 +34,7 @@ extension EditorCanvasView {
             frame,
             finished,
             !timelineZoomState.isFitToView,
+            true,
             true
         )
     }

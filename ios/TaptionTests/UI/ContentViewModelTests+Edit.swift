@@ -1893,18 +1893,38 @@ extension ContentViewModelTests {
         ]
         
         // Scrub near the start of the VAD region (frame 60)
-        // threshold is max(6, 30 * 0.098) = 6 frames
+        // threshold is max(1, baseThreshold / 3) = max(1, 6 / 3) = 2 frames
         // So raw frame 58 should snap to 60.
         model.scrubWaveform(toFrame: 58, finished: false)
         #expect(model.videoState.currentFrame == 60)
         
         // Scrub near the end of the VAD region (frame 90)
-        // raw frame 93 should snap to 90.
-        model.scrubWaveform(toFrame: 93, finished: false)
+        // raw frame 92 should snap to 90.
+        model.scrubWaveform(toFrame: 92, finished: false)
         #expect(model.videoState.currentFrame == 90)
+        
+        // Raw frame 93 (dist = 3 > threshold 2) should not snap.
+        model.scrubWaveform(toFrame: 93, finished: false)
+        #expect(model.videoState.currentFrame == 93)
         
         // Scrub far away (frame 100), should not snap
         model.scrubWaveform(toFrame: 100, finished: false)
         #expect(model.videoState.currentFrame == 100)
+        
+        // Test: Snapping disabled in editor interface settings
+        model.editorInterfaceSettings.enableMagnetSnapping = false
+        model.scrubWaveform(toFrame: 58, finished: false)
+        #expect(model.videoState.currentFrame == 58)
+        
+        // Re-enable snapping
+        model.editorInterfaceSettings.enableMagnetSnapping = true
+        
+        // Test: Snapping bypassed during trackpad playhead scrubbing
+        model.scrubTimelineNavigation(toFrame: 58, finished: false, isTrackpadPlayheadScrub: true)
+        #expect(model.videoState.currentFrame == 58)
+        
+        // Standard timeline scrub (isTrackpadPlayheadScrub = false) should snap
+        model.scrubTimelineNavigation(toFrame: 58, finished: false, isTrackpadPlayheadScrub: false)
+        #expect(model.videoState.currentFrame == 60)
     }
 }

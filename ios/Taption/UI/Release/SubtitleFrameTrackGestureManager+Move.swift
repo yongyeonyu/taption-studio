@@ -22,7 +22,8 @@ extension SubtitleFrameTrackGestureManager {
         targetStartFrame: Int,
         subtitles: [SubtitleSegment],
         videoState: VideoPresentationState,
-        totalFrames: Int
+        totalFrames: Int,
+        enableMagnetSnapping: Bool = true
     ) -> Int {
         let smoothedTargetStartFrame = segmentMoveFrameSmoother.filteredFrame(targetStartFrame)
         let source = segmentMoveOriginalSubtitles ?? subtitles
@@ -31,12 +32,14 @@ extension SubtitleFrameTrackGestureManager {
             segmentID: segmentID,
             targetStartFrame: smoothedTargetStartFrame,
             fps: videoState.normalizedFPS,
-            totalFrames: totalFrames
+            totalFrames: totalFrames,
+            enableMagnetSnapping: enableMagnetSnapping
         )
         let requestedSnapFeedback = SubtitleBoundarySnapFeedback.resolveSegmentMove(
             from: source,
             segmentID: segmentID,
-            previewFrameRanges: requestedMovedFrameRanges
+            previewFrameRanges: requestedMovedFrameRanges,
+            enableMagnetSnapping: enableMagnetSnapping
         )
         let effectiveTargetStartFrame = segmentMovePauseLock.resolvedFrame(
             requestedFrame: smoothedTargetStartFrame,
@@ -57,7 +60,8 @@ extension SubtitleFrameTrackGestureManager {
                 segmentID: segmentID,
                 targetStartFrame: effectiveTargetStartFrame,
                 fps: videoState.normalizedFPS,
-                totalFrames: totalFrames
+                totalFrames: totalFrames,
+                enableMagnetSnapping: enableMagnetSnapping
             )
         }
         var previewFrameRanges = movedFrameRanges
@@ -69,7 +73,8 @@ extension SubtitleFrameTrackGestureManager {
             SubtitleBoundarySnapFeedback.resolveSegmentMove(
                 from: source,
                 segmentID: segmentID,
-                previewFrameRanges: movedFrameRanges
+                previewFrameRanges: movedFrameRanges,
+                enableMagnetSnapping: enableMagnetSnapping
             )
         )
         guard previewFrameRanges != segmentMovePreviewFrameRanges else {
@@ -84,7 +89,8 @@ extension SubtitleFrameTrackGestureManager {
         targetStartFrame: Int,
         subtitles: [SubtitleSegment],
         videoState: VideoPresentationState,
-        totalFrames: Int
+        totalFrames: Int,
+        enableMagnetSnapping: Bool = true
     ) {
         let smoothedTargetStartFrame = segmentMoveFrameSmoother.filteredFrame(targetStartFrame)
         let source = segmentMoveOriginalSubtitles ?? subtitles
@@ -93,12 +99,14 @@ extension SubtitleFrameTrackGestureManager {
             segmentID: segmentID,
             targetStartFrame: smoothedTargetStartFrame,
             fps: videoState.normalizedFPS,
-            totalFrames: totalFrames
+            totalFrames: totalFrames,
+            enableMagnetSnapping: enableMagnetSnapping
         )
         let requestedSnapFeedback = SubtitleBoundarySnapFeedback.resolveSegmentMove(
             from: source,
             segmentID: segmentID,
-            previewFrameRanges: requestedMovedFrameRanges
+            previewFrameRanges: requestedMovedFrameRanges,
+            enableMagnetSnapping: enableMagnetSnapping
         )
         let effectiveTargetStartFrame = segmentMovePauseLock.resolvedFrame(
             requestedFrame: smoothedTargetStartFrame,
@@ -145,7 +153,8 @@ extension SubtitleFrameTrackGestureManager {
         targetStartFrame: Int,
         subtitles: [SubtitleSegment],
         videoState: VideoPresentationState,
-        totalFrames: Int
+        totalFrames: Int,
+        enableMagnetSnapping: Bool = true
     ) -> Int {
         let smoothedTargetStartFrame = selectionMoveFrameSmoother.filteredFrame(targetStartFrame)
         let source = selectionMoveOriginalSubtitles ?? subtitles
@@ -154,13 +163,15 @@ extension SubtitleFrameTrackGestureManager {
             selection: selection,
             targetStartFrame: smoothedTargetStartFrame,
             fps: videoState.normalizedFPS,
-            totalFrames: totalFrames
+            totalFrames: totalFrames,
+            enableMagnetSnapping: enableMagnetSnapping
         )
         let requestedMinStartFrame = minimumStartFrame(in: requestedMovedFrameRanges)
         let requestedSnapFeedback = SubtitleBoundarySnapFeedback.resolveSelectionMove(
             from: source,
             selection: selection,
-            previewFrameRanges: requestedMovedFrameRanges
+            previewFrameRanges: requestedMovedFrameRanges,
+            enableMagnetSnapping: enableMagnetSnapping
         )
         let effectiveTargetStartFrame = segmentMovePauseLock.resolvedFrame(
             requestedFrame: smoothedTargetStartFrame,
@@ -181,14 +192,16 @@ extension SubtitleFrameTrackGestureManager {
                 selection: selection,
                 targetStartFrame: effectiveTargetStartFrame,
                 fps: videoState.normalizedFPS,
-                totalFrames: totalFrames
+                totalFrames: totalFrames,
+                enableMagnetSnapping: enableMagnetSnapping
             )
         }
         applyBoundarySnapFeedback(
             SubtitleBoundarySnapFeedback.resolveSelectionMove(
                 from: source,
                 selection: selection,
-                previewFrameRanges: movedFrameRanges
+                previewFrameRanges: movedFrameRanges,
+                enableMagnetSnapping: enableMagnetSnapping
             )
         )
         callbacks?.onUpdateSubtitleSelectionMove(selection, effectiveTargetStartFrame)
@@ -201,7 +214,8 @@ extension SubtitleFrameTrackGestureManager {
         targetStartFrame: Int,
         subtitles: [SubtitleSegment],
         videoState: VideoPresentationState,
-        totalFrames: Int
+        totalFrames: Int,
+        enableMagnetSnapping: Bool = true
     ) {
         let smoothedTargetStartFrame = selectionMoveFrameSmoother.filteredFrame(targetStartFrame)
         let source = selectionMoveOriginalSubtitles ?? subtitles
@@ -210,12 +224,14 @@ extension SubtitleFrameTrackGestureManager {
             selection: selection,
             targetStartFrame: smoothedTargetStartFrame,
             fps: videoState.normalizedFPS,
-            totalFrames: totalFrames
+            totalFrames: totalFrames,
+            enableMagnetSnapping: enableMagnetSnapping
         )
         let requestedSnapFeedback = SubtitleBoundarySnapFeedback.resolveSelectionMove(
             from: source,
             selection: selection,
-            previewFrameRanges: requestedMovedFrameRanges
+            previewFrameRanges: requestedMovedFrameRanges,
+            enableMagnetSnapping: enableMagnetSnapping
         )
         let effectiveTargetStartFrame = segmentMovePauseLock.resolvedFrame(
             requestedFrame: smoothedTargetStartFrame,

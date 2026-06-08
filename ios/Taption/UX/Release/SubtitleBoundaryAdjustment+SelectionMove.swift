@@ -7,7 +7,8 @@ extension SubtitleBoundaryAdjustment {
         targetStartFrame: Int,
         fps: Double,
         totalFrames: Int,
-        context: SubtitleBoundaryDragContext? = nil
+        context: SubtitleBoundaryDragContext? = nil,
+        enableMagnetSnapping: Bool = true
     ) -> ResolvedFrameAdjustment {
         let normalizedFPS = context?.normalizedFPS ?? FrameClockSync.normalizeFPS(fps)
         let rows = context?.rows ?? SubtitleTimelineRows.renumber(subtitles)
@@ -49,7 +50,8 @@ extension SubtitleBoundaryAdjustment {
             fps: normalizedFPS,
             minimumFrame: 0,
             maximumFrame: max(0, resolvedTotalFrames - selectionDurationFrames),
-            excludedOriginalFrames: excludedOriginalFrames
+            excludedOriginalFrames: excludedOriginalFrames,
+            enableMagnetSnapping: enableMagnetSnapping
         )
         let endSnappedStart = SubtitleBoundarySnapping.snapFrame(
             requestedFrame: initialClampedStart + selectionDurationFrames,
@@ -57,7 +59,8 @@ extension SubtitleBoundaryAdjustment {
             fps: normalizedFPS,
             minimumFrame: selectionDurationFrames,
             maximumFrame: resolvedTotalFrames,
-            excludedOriginalFrames: excludedOriginalFrames
+            excludedOriginalFrames: excludedOriginalFrames,
+            enableMagnetSnapping: enableMagnetSnapping
         ) - selectionDurationFrames
         var moveCandidates: [Int] = []
         if startSnapped != initialClampedStart {

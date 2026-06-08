@@ -17,8 +17,10 @@ struct SubtitleBoundarySnapFeedback: Equatable, Sendable {
         fps: Double,
         totalFrames: Int,
         playheadFrame: Int? = nil,
-        speechRanges: [WaveformSpeechRange] = []
+        speechRanges: [WaveformSpeechRange] = [],
+        enableMagnetSnapping: Bool = true
     ) -> SubtitleBoundarySnapFeedback? {
+        guard enableMagnetSnapping else { return nil }
         let normalizedFPS = FrameClockSync.normalizeFPS(fps)
         guard let segment = subtitles.first(where: { $0.id == segmentID }) else {
             return nil
@@ -81,9 +83,11 @@ struct SubtitleBoundarySnapFeedback: Equatable, Sendable {
     static func resolveSegmentMove(
         from subtitles: [SubtitleSegment],
         segmentID: UUID,
-        previewFrameRanges: [UUID: SubtitleBoundaryFrameRange]
+        previewFrameRanges: [UUID: SubtitleBoundaryFrameRange],
+        enableMagnetSnapping: Bool = true
     ) -> SubtitleBoundarySnapFeedback? {
-        resolvePreviewAttachment(
+        guard enableMagnetSnapping else { return nil }
+        return resolvePreviewAttachment(
             from: subtitles,
             segmentID: segmentID,
             edge: .start,
@@ -101,8 +105,10 @@ struct SubtitleBoundarySnapFeedback: Equatable, Sendable {
     static func resolveSelectionMove(
         from subtitles: [SubtitleSegment],
         selection: SubtitleSegmentSelectionActionState,
-        previewFrameRanges: [UUID: SubtitleBoundaryFrameRange]
+        previewFrameRanges: [UUID: SubtitleBoundaryFrameRange],
+        enableMagnetSnapping: Bool = true
     ) -> SubtitleBoundarySnapFeedback? {
+        guard enableMagnetSnapping else { return nil }
         let selectedIDs = Set(selection.selectedSegmentIDs)
         let selectedRanges = selection.selectedSegmentIDs.compactMap { previewFrameRanges[$0] }
         guard !selectedRanges.isEmpty else { return nil }

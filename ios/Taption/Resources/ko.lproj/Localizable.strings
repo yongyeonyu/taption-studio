@@ -11,6 +11,7 @@
 "Change subtitle editor row text and timeline subtitle segment text together in one-step increments." = "자막 에디터 텍스트와 자막 세그먼트 텍스트의 크기를 한 단계씩 함께 조정합니다.";
 "Delete" = "삭제";
 "Editing Screen Text Size" = "편집 화면 텍스트 크기";
+"Enable playhead snapping to VAD boundaries and subtitle boundary snapping when dragging." = "플레이헤드가 VAD 경계에 붙고 드래그 시 자막 경계에 붙는 자석 기능을 활성화합니다.";
 "Energy Leading Padding" = "에너지 앞쪽 패딩";
 "Energy Minimum Speech" = "에너지 최소 음성 길이";
 "Energy Silence Hold" = "에너지 무음 유지";
@@ -30,6 +31,7 @@
 "Leading Padding" = "앞쪽 패딩";
 "Left" = "왼쪽";
 "Low" = "낮음";
+"Magnet Snapping" = "자석 기능";
 "LumaFusion Export" = "LumaFusion 프로젝트 출력";
 "Merge Gap" = "병합 간격";
 "Minimum Intersection" = "최소 교집합 길이";
@@ -127,6 +129,8 @@
 "settings.text_size.title" = "편집 화면 텍스트 크기";
 "settings.trackpad_direction.detail" = "트랙패드 드래그 방향을 반전합니다.";
 "settings.trackpad_direction.title" = "트랙패드 방향 반전";
+"settings.magnet_snapping.detail" = "플레이헤드가 VAD 경계에 붙고 드래그 시 자막 경계에 붙는 자석 기능을 활성화합니다.";
+"settings.magnet_snapping.title" = "자석 기능";
 "settings.trackpad_horizontal_sensitivity.detail" = "트랙패드 드래그 감도를 조정합니다. -는 느리게 +는 빠르게 움직입니다.";
 "settings.trackpad_horizontal_sensitivity.title" = "트랙패드 감도";
 "settings.trackpad_widget_side.detail" = "줌 위젯과 사이드 버튼 위젯을 왼쪽 또는 오른쪽에 배치합니다.";

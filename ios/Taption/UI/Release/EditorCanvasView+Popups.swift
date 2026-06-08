@@ -191,6 +191,7 @@ extension EditorCanvasView {
                 playheadFrame,
                 true,
                 !timelineZoomState.isFitToView,
+                false,
                 false
             )
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) {

@@ -237,6 +237,7 @@ struct TimelineViewportPlayheadView: View {
                         )
                         .shadow(color: accent.opacity(0.22), radius: 2, y: 1)
                         .position(x: clampedXPosition, y: resolvedHandleTopY + resolvedHandleHeight / 2)
+                        .opacity(visualState == .moving ? 1.0 : 0.1)
                 }
             }
         }
@@ -331,6 +332,7 @@ struct PlayheadInteractiveSliceOverlay: View {
                 .position(x: xPosition, y: gripRestingCenterY)
                 .allowsHitTesting(false)
                 .zIndex(2)
+                .opacity((ovalHandleVisualState == .moving || isDragging) ? 1.0 : 0.1)
 
             Rectangle()
                 .fill(Color.white.opacity(0.001))

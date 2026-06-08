@@ -9,7 +9,8 @@ extension SubtitleBoundaryAdjustment {
         targetFrame: Int,
         normalizedFPS: Double,
         totalFrames: Int,
-        playheadFrame: Int? = nil
+        playheadFrame: Int? = nil,
+        enableMagnetSnapping: Bool = true
     ) -> ResolvedFrameAdjustment? {
         var ranges = sourceRanges
         guard rows.indices.contains(index) else { return nil }
@@ -43,7 +44,8 @@ extension SubtitleBoundaryAdjustment {
                 fps: normalizedFPS,
                 minimumFrame: previousRange.endFrame,
                 maximumFrame: currentRange.startFrame,
-                excludedOriginalFrames: Set([currentRange.startFrame])
+                excludedOriginalFrames: Set([currentRange.startFrame]),
+                enableMagnetSnapping: enableMagnetSnapping
             )
             ranges[current.id] = SubtitleBoundaryFrameRange(
                 startFrame: adjustedStart,
@@ -64,7 +66,8 @@ extension SubtitleBoundaryAdjustment {
                 fps: normalizedFPS,
                 minimumFrame: currentRange.endFrame,
                 maximumFrame: nextRange.startFrame,
-                excludedOriginalFrames: Set([currentRange.endFrame])
+                excludedOriginalFrames: Set([currentRange.endFrame]),
+                enableMagnetSnapping: enableMagnetSnapping
             )
             ranges[current.id] = SubtitleBoundaryFrameRange(
                 startFrame: adjustedEnd - (currentRange.endFrame - currentRange.startFrame),
@@ -88,7 +91,8 @@ extension SubtitleBoundaryAdjustment {
         targetFrame: Int,
         normalizedFPS: Double,
         totalFrames: Int,
-        playheadFrame: Int? = nil
+        playheadFrame: Int? = nil,
+        enableMagnetSnapping: Bool = true
     ) -> ResolvedFrameAdjustment {
         var ranges = sourceRanges
         guard rows.indices.contains(index) else {
@@ -126,7 +130,8 @@ extension SubtitleBoundaryAdjustment {
                 fps: normalizedFPS,
                 minimumFrame: 0,
                 maximumFrame: upperFrame,
-                excludedOriginalFrames: Set([currentStartFrame])
+                excludedOriginalFrames: Set([currentStartFrame]),
+                enableMagnetSnapping: enableMagnetSnapping
             )
             ranges[current.id] = SubtitleBoundaryFrameRange(startFrame: adjustedFrame, endFrame: currentEndFrame)
             if adjustedFrame < currentStartFrame {
@@ -152,7 +157,8 @@ extension SubtitleBoundaryAdjustment {
                 fps: normalizedFPS,
                 minimumFrame: lowerFrame,
                 maximumFrame: resolvedTotalFrames,
-                excludedOriginalFrames: Set([currentEndFrame])
+                excludedOriginalFrames: Set([currentEndFrame]),
+                enableMagnetSnapping: enableMagnetSnapping
             )
             ranges[current.id] = SubtitleBoundaryFrameRange(startFrame: currentStartFrame, endFrame: adjustedFrame)
             if adjustedFrame > currentEndFrame {

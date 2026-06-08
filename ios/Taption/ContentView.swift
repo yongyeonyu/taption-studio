@@ -419,12 +419,13 @@ struct ContentView: View {
             onScrubWaveformToFrame: { frame, finished, timelineIsExpanded in
                 model.scrubWaveform(toFrame: frame, finished: finished, timelineIsExpanded: timelineIsExpanded)
             },
-            onScrubTimelineNavigationToFrame: { frame, finished, timelineIsExpanded, avoidEdgeSubtitleSelection in
+            onScrubTimelineNavigationToFrame: { frame, finished, timelineIsExpanded, avoidEdgeSubtitleSelection, isTrackpadPlayheadScrub in
                 model.scrubTimelineNavigation(
                     toFrame: frame,
                     finished: finished,
                     timelineIsExpanded: timelineIsExpanded,
-                    avoidEdgeSubtitleSelection: avoidEdgeSubtitleSelection
+                    avoidEdgeSubtitleSelection: avoidEdgeSubtitleSelection,
+                    isTrackpadPlayheadScrub: isTrackpadPlayheadScrub
                 )
             },
             onSaveSRT: { model.requestSRTExport() },
