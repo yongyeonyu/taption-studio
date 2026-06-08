@@ -1875,4 +1875,36 @@ extension ContentViewModelTests {
         #expect(didApply == false)
         #expect(model.subtitles == [first])
     }
+
+    @Test func playheadScrubSnapsToVADSpeechRanges() {
+        let model = ContentViewModel(previewMode: false)
+        model.videoState = VideoPresentationState(
+            currentTime: 0,
+            duration: 10,
+            currentFrame: 0,
+            totalFrames: 300,
+            fps: 30,
+            resolution: .zero,
+            sourceName: "vad-test.mp4"
+        )
+        // Add a speech range from frame 60 (2.0s) to 90 (3.0s)
+        model.waveformSpeechRanges = [
+            WaveformSpeechRange(start: 2.0, end: 3.0)
+        ]
+        
+        // Scrub near the start of the VAD region (frame 60)
+        // threshold is max(6, 30 * 0.098) = 6 frames
+        // So raw frame 58 should snap to 60.
+        model.scrubWaveform(toFrame: 58, finished: false)
+        #expect(model.videoState.currentFrame == 60)
+        
+        // Scrub near the end of the VAD region (frame 90)
+        // raw frame 93 should snap to 90.
+        model.scrubWaveform(toFrame: 93, finished: false)
+        #expect(model.videoState.currentFrame == 90)
+        
+        // Scrub far away (frame 100), should not snap
+        model.scrubWaveform(toFrame: 100, finished: false)
+        #expect(model.videoState.currentFrame == 100)
+    }
 }

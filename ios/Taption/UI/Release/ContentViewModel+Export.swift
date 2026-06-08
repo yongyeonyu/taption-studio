@@ -2,6 +2,7 @@ import Foundation
 import Combine
 import AVFoundation
 import UniformTypeIdentifiers
+import UIKit
 
 // MARK: - Export Related Structures
 
@@ -236,7 +237,8 @@ extension ContentViewModel {
 
     func scrubWaveform(toFrame frame: Int, finished: Bool, timelineIsExpanded: Bool = false) {
         guard editableTimelineTotalFrames > 0 else { return }
-        let targetFrame = FrameClockSync.clampedFrame(frame, totalFrames: editableTimelineTotalFrames)
+        let rawFrame = FrameClockSync.clampedFrame(frame, totalFrames: editableTimelineTotalFrames)
+        let targetFrame = snapPlayheadFrameToVAD(rawFrame, timelineIsExpanded: timelineIsExpanded)
         guard targetFrame != videoState.currentFrame || finished else { return }
         activeTimelineScrubPreviewFrame = finished ? nil : targetFrame
         selectedSubtitleID = nil
@@ -325,7 +327,8 @@ extension ContentViewModel {
         avoidEdgeSubtitleSelection: Bool = false
     ) {
         guard editableTimelineTotalFrames > 0 else { return }
-        let targetFrame = FrameClockSync.clampedFrame(frame, totalFrames: editableTimelineTotalFrames)
+        let rawFrame = FrameClockSync.clampedFrame(frame, totalFrames: editableTimelineTotalFrames)
+        let targetFrame = snapPlayheadFrameToVAD(rawFrame, timelineIsExpanded: timelineIsExpanded)
         activeTimelineScrubPreviewFrame = finished ? nil : targetFrame
         previewTimelinePosition(toFrame: targetFrame)
 
@@ -1054,5 +1057,44 @@ extension ContentViewModel {
             )
         }
     
+        private func snapPlayheadFrameToVAD(_ frame: Int, timelineIsExpanded: Bool) -> Int {
+            let fps = videoState.totalFrames > 0 ? videoState.normalizedFPS : 30
+            let threshold: Int
+            if timelineIsExpanded {
+                threshold = max(6, Int((FrameClockSync.normalizeFPS(fps) * 0.098).rounded()))
+            } else {
+                let totalFrames = Double(max(editableTimelineTotalFrames, 1))
+                threshold = max(6, min(30, Int((totalFrames / 100.0).rounded())))
+            }
+            
+            var bestSnapFrame = frame
+            var bestDistance = Int.max
+            
+            for range in waveformSpeechRanges {
+                let startFrame = FrameClockSync.frame(for: range.start, fps: fps, mode: .nearest)
+                let endFrame = FrameClockSync.frame(for: range.end, fps: fps, mode: .nearest)
+                
+                let distToStart = abs(frame - startFrame)
+                if distToStart <= threshold && distToStart < bestDistance {
+                    bestSnapFrame = startFrame
+                    bestDistance = distToStart
+                }
+                
+                let distToEnd = abs(frame - endFrame)
+                if distToEnd <= threshold && distToEnd < bestDistance {
+                    bestSnapFrame = endFrame
+                    bestDistance = distToEnd
+                }
+            }
+            
+            if bestSnapFrame != frame && bestSnapFrame != videoState.currentFrame {
+                DispatchQueue.main.async {
+                    let generator = UIImpactFeedbackGenerator(style: .light)
+                    generator.impactOccurred()
+                }
+            }
+            
+            return bestSnapFrame
+        }
 
 }
