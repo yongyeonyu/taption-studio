@@ -22,7 +22,7 @@ enum VideoPreviewPerformancePolicy {
         let profile = DeviceResourceManager.currentProfile()
         switch profile.performanceTier {
         case .high:
-            return 150_000_000
+            return 0
         case .medium:
             return 220_000_000
         case .low:

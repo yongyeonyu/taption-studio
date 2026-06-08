@@ -388,10 +388,6 @@ struct SubtitleSegmentsPanelView: View {
         let layout = TimelineTrackpadSurfaceLayout(
             totalSize: CGSize(width: totalWidth, height: trackpadHeight)
         )
-        let isPlaybackWidgetAtTop = editorInterfaceSettings.playbackWidgetPosition == .topOfTouchpad
-        let bottomBorderExtension = TimelineTrackpadSurfaceLayout.bottomBorderExtension(
-            isPlaybackWidgetAtTop: isPlaybackWidgetAtTop
-        )
         let voiceSurfaceState = TimelineTrackpadVoiceSurfaceState.resolve(
             voiceScriptIsActive: voiceScriptState.isActive,
             hasVoiceScriptRecordingSegment: voiceScriptState.recordingSegmentID != nil,

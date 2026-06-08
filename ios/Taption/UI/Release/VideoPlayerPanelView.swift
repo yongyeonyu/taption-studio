@@ -792,7 +792,6 @@ struct VerticalVolumeSlider: View {
         }
         let clamped = min(1, max(0, newVolume))
         let previousVolume = player?.volume ?? 0
-        let previousMuted = player?.isMuted ?? false
 
         volume = clamped
         AudioSessionManager.activatePlaybackSession()

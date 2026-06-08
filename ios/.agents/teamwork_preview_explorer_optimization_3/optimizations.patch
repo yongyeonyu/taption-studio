@@ -1,0 +1,73 @@
+diff --git a/Taption/UI/Release/SubtitleGlobalCanvasView.swift b/Taption/UI/Release/SubtitleGlobalCanvasView.swift
+--- a/Taption/UI/Release/SubtitleGlobalCanvasView.swift
++++ b/Taption/UI/Release/SubtitleGlobalCanvasView.swift
+@@ -103,5 +103,4 @@
+         let silenceRect = CGRect(x: rect.minX, y: laneTop, width: rect.width, height: laneHeight)
+         let subtitleRect = CGRect(x: rect.minX, y: laneTop + laneHeight + 1, width: rect.width, height: laneHeight)
+ 
+-        let palette = editorInterfaceSettings.palette
+         let isWhiteMode = editorInterfaceSettings.whiteModeEnabled
+diff --git a/Taption/UI/Release/VideoPlayerPanelView.swift b/Taption/UI/Release/VideoPlayerPanelView.swift
+--- a/Taption/UI/Release/VideoPlayerPanelView.swift
++++ b/Taption/UI/Release/VideoPlayerPanelView.swift
+@@ -792,4 +792,3 @@
+         let clamped = min(1, max(0, newVolume))
+         let previousVolume = player?.volume ?? 0
+-        let previousMuted = player?.isMuted ?? false
+ 
+         volume = clamped
+diff --git a/Taption/UI/Release/VideoTimelinePanels.swift b/Taption/UI/Release/VideoTimelinePanels.swift
+--- a/Taption/UI/Release/VideoTimelinePanels.swift
++++ b/Taption/UI/Release/VideoTimelinePanels.swift
+@@ -391,4 +391,2 @@
+         let isPlaybackWidgetAtTop = editorInterfaceSettings.playbackWidgetPosition == .topOfTouchpad
+-        let bottomBorderExtension = TimelineTrackpadSurfaceLayout.bottomBorderExtension(
+-            isPlaybackWidgetAtTop: isPlaybackWidgetAtTop
+-        )
+         let voiceSurfaceState = TimelineTrackpadVoiceSurfaceState.resolve(
+diff --git a/Taption/Core/Common/Utilities/DeviceResourceManager.swift b/Taption/Core/Common/Utilities/DeviceResourceManager.swift
+--- a/Taption/Core/Common/Utilities/DeviceResourceManager.swift
++++ b/Taption/Core/Common/Utilities/DeviceResourceManager.swift
+@@ -185,4 +185,4 @@
+     private static func preferredForwardBufferDuration(for tier: DevicePerformanceTier) -> TimeInterval {
+         switch tier {
+         case .high:
+-            return 0.10
++            return 0.0
+         case .medium:
+@@ -218,4 +218,4 @@
+         switch tier {
+         case .high:
+-            return 96
++            return 120
+         case .medium:
+@@ -229,4 +229,4 @@
+         switch tier {
+         case .high:
+-            return 2
++            return 1
+         case .medium:
+diff --git a/Taption/UX/Release/VideoPreviewPerformancePolicy.swift b/Taption/UX/Release/VideoPreviewPerformancePolicy.swift
+--- a/Taption/UX/Release/VideoPreviewPerformancePolicy.swift
++++ b/Taption/UX/Release/VideoPreviewPerformancePolicy.swift
+@@ -23,4 +23,4 @@
+         switch profile.performanceTier {
+         case .high:
+-            return 150_000_000
++            return 0
+         case .medium:
+diff --git a/TaptionTests/Core/DeviceResourceManagerTests.swift b/TaptionTests/Core/DeviceResourceManagerTests.swift
+--- a/TaptionTests/Core/DeviceResourceManagerTests.swift
++++ b/TaptionTests/Core/DeviceResourceManagerTests.swift
+@@ -41,8 +41,8 @@
+         #expect(profile.preferredPreviewMaximumResolution == CGSize(width: 1920, height: 1080))
+         #expect(profile.preferredWaveformResolution == .high)
+-        #expect(profile.preferredForwardBufferDuration == 0.10)
++        #expect(profile.preferredForwardBufferDuration == 0.0)
+         #expect(profile.deferredMetadataLoadDelayNanoseconds == 0)
+         #expect(profile.deferredWaveformLoadDelayNanoseconds == 0)
+-        #expect(profile.waveformExtractionPointsPerSecond == 96)
+-        #expect(profile.waveformExtractionFrameStride == 2)
++        #expect(profile.waveformExtractionPointsPerSecond == 120)
++        #expect(profile.waveformExtractionFrameStride == 1)
+     }
