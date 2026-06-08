@@ -8,3 +8,6 @@ Reports/
 # Xcode user-specific data
 **/xcuserdata/
 **/*.xcuserstate
+build_data/
+**/build_data/
+
