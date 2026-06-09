@@ -278,6 +278,7 @@ struct VideoTransportButton: View {
             }
             .foregroundStyle(iconColor)
             .frame(width: size, height: size)
+            .contentShape(Rectangle())
             .overlay(
                 RoundedRectangle(cornerRadius: min(12, size * 0.28), style: .continuous)
                     .stroke(strokeColor, lineWidth: 1)

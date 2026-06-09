@@ -257,11 +257,16 @@ extension ContentViewModel {
             }
         }
 
-        if selectedVideoURL == nil,
-           let videoPath = metadata.videoPath {
-            let videoURL = URL(fileURLWithPath: videoPath)
-            if FileManager.default.fileExists(atPath: videoURL.path) {
-                loadVideo(from: videoURL)
+        if selectedVideoURL == nil && selectedPhotoLibraryVideoIdentifier == nil {
+            if let videoPath = metadata.videoPath {
+                let videoURL = URL(fileURLWithPath: videoPath)
+                if FileManager.default.fileExists(atPath: videoURL.path) {
+                    loadVideo(from: videoURL)
+                }
+            } else if let photoLibraryVideoIdentifier = metadata.photoLibraryVideoIdentifier {
+                Task {
+                    await handlePhotoLibraryVideoSelection(localIdentifier: photoLibraryVideoIdentifier)
+                }
             }
         }
 

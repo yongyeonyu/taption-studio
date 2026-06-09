@@ -163,6 +163,7 @@ extension ContentViewModel {
         func handlePhotoLibraryVideoSelection(localIdentifier: String?) async {
             let requestID = UUID()
             photoLibraryVideoLoadRequestID = requestID
+            selectedPhotoLibraryVideoIdentifier = localIdentifier
             statusMessage = AppUIStrings.photoVideoOpeningMessage
             logAutomation(
                 "photo_video_open_requested",
@@ -194,6 +195,7 @@ extension ContentViewModel {
         }
     
         func handlePhotoLibraryVideoOpenFailure(_ error: Error) {
+            selectedPhotoLibraryVideoIdentifier = nil
             statusMessage = AppUIStrings.photoVideoOpenFailed(error.localizedDescription)
             logAutomation(
                 "photo_video_open_failed",

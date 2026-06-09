@@ -14,6 +14,7 @@ final class LiveRewardedAdCoordinator: NSObject {
     static let shared = LiveRewardedAdCoordinator()
 
     private var preparedAdsByUnitID: [String: RewardedAd] = [:]
+    private var activeRewardedAd: RewardedAd?
     private var activeRequest: AdMobAdapterRequest?
     private var activeContinuation: CheckedContinuation<AdMobAdapterResult, Never>?
     private var didEarnReward = false
@@ -114,9 +115,12 @@ final class LiveRewardedAdCoordinator: NSObject {
             didEarnReward = false
             activeRequest = request
             activeContinuation = continuation
+            activeRewardedAd = ad
             ad.fullScreenContentDelegate = self
             ad.present(from: rootViewController) { [weak self] in
-                self?.didEarnReward = true
+                Task { @MainActor [weak self] in
+                    self?.didEarnReward = true
+                }
             }
         }
     }
@@ -127,15 +131,23 @@ final class LiveRewardedAdCoordinator: NSObject {
             activeContinuation = nil
             activeRequest = nil
             didEarnReward = false
+            activeRewardedAd = nil
             return
         }
 
         activeContinuation = nil
         activeRequest = nil
+        activeRewardedAd = nil
         continuation.resume(
             returning: Self.result(for: request, status: status, message: message)
         )
         didEarnReward = false
+    }
+
+    @MainActor
+    private func isCurrentPresentation(ad: any FullScreenPresentingAd) -> Bool {
+        guard let activeRewardedAd else { return false }
+        return (activeRewardedAd as AnyObject) === (ad as AnyObject)
     }
 
     private nonisolated static func result(
@@ -180,6 +192,7 @@ final class LiveRewardedAdCoordinator: NSObject {
 
 extension LiveRewardedAdCoordinator: FullScreenContentDelegate {
     func adDidDismissFullScreenContent(_ ad: any FullScreenPresentingAd) {
+        guard isCurrentPresentation(ad: ad) else { return }
         if didEarnReward {
             finishCurrentRequest(
                 status: .completed,
@@ -197,6 +210,7 @@ extension LiveRewardedAdCoordinator: FullScreenContentDelegate {
         _ ad: any FullScreenPresentingAd,
         didFailToPresentFullScreenContentWithError error: any Error
     ) {
+        guard isCurrentPresentation(ad: ad) else { return }
         finishCurrentRequest(status: .failed, message: error.localizedDescription)
     }
 }

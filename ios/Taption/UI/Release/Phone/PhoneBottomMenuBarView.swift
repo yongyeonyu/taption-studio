@@ -87,6 +87,15 @@ struct PhoneBottomMenuBarView: View {
 
                 if compact {
                     ZStack {
+                        HStack {
+                            overflowMenuButton
+                            Spacer(minLength: 0)
+                            footerExitButton
+                        }
+                        .padding(.horizontal, 12)
+                        .padding(.top, 2)
+                        .padding(.bottom, menuBottomPadding)
+
                         FooterVideoTransportControlsView(
                             isVideoLoaded: isVideoLoaded,
                             isPlaying: isPlaying,
@@ -102,19 +111,20 @@ struct PhoneBottomMenuBarView: View {
                         )
                         .frame(width: transportReservedWidth, alignment: .center)
                         .offset(y: -transportVerticalLift)
-
+                    }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
+                } else {
+                    ZStack {
                         HStack {
                             overflowMenuButton
                             Spacer(minLength: 0)
                             footerExitButton
                         }
-                        .padding(.horizontal, 12)
+                        .padding(.horizontal, 16)
                         .padding(.top, 2)
                         .padding(.bottom, menuBottomPadding)
-                    }
-                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
-                } else {
-                    ZStack {
+                        .frame(maxWidth: .infinity, alignment: .bottom)
+
                         FooterVideoTransportControlsView(
                             isVideoLoaded: isVideoLoaded,
                             isPlaying: isPlaying,
@@ -130,16 +140,6 @@ struct PhoneBottomMenuBarView: View {
                         )
                         .frame(width: transportReservedWidth, alignment: .center)
                         .offset(y: -transportVerticalLift)
-
-                        HStack {
-                            overflowMenuButton
-                            Spacer(minLength: 0)
-                            footerExitButton
-                        }
-                        .padding(.horizontal, 16)
-                        .padding(.top, 2)
-                        .padding(.bottom, menuBottomPadding)
-                        .frame(maxWidth: .infinity, alignment: .bottom)
                     }
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
                 }

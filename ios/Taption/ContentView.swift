@@ -509,7 +509,10 @@ struct ContentView: View {
                 adConsentManager.presentPrivacyOptionsForm()
             },
             onHelp: { presentHelp() },
-            onExit: { model.handleExitRequest() }
+            onExit: { model.handleExitRequest() },
+            onAdjustSubtitleBoundary: { segmentID, edge, targetFrame in
+                model.adjustSubtitleBoundary(segmentID: segmentID, edge: edge, targetFrame: targetFrame)
+            }
         )
     }
 }

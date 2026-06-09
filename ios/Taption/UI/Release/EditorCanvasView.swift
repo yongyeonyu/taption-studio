@@ -118,6 +118,7 @@ struct EditorCanvasView: View {
     let onOpenAdPrivacyOptions: () -> Void
     let onHelp: () -> Void
     let onExit: () -> Void
+    let onAdjustSubtitleBoundary: (UUID, SubtitleBoundaryEdge, Int) -> Void
     @State var keyboardHeight: CGFloat = 0
     @State var isSubtitleEditorTextFocused = false
     @State var isTimelineSubtitleTextFocused = false
@@ -430,6 +431,7 @@ struct EditorCanvasView: View {
     }
 
     var body: some View {
+        let _ = updateTextInputNavigationClosures()
         GeometryReader { proxy in
             let chromeStyle = editorInterfaceSettings.palette
             let keyboardFocus = currentKeyboardFocusContext
@@ -537,6 +539,34 @@ struct EditorCanvasView: View {
                 .allowsHitTesting(false)
                 .accessibilityHidden(true)
         }
+        .overlay {
+            GlobalKeyboardShortcutView(
+                isEditing: isSubtitleEditorTextFocused || isTimelineSubtitleTextFocused || editingSubtitleEditorID != nil || editingTimelineSubtitleID != nil,
+                onPlayPause: onTogglePlayback,
+                onDeleteSelected: {
+                    if let selectedID = selectedSubtitleID {
+                        onDeleteSubtitleRow(selectedID)
+                    }
+                },
+                onEditSelected: {
+                    if let selectedID = selectedSubtitleID {
+                        beginSubtitleEditorTextEditing(selectedID)
+                    }
+                },
+                onAdjustStart: { push in
+                    if let selectedID = selectedSubtitleID {
+                        adjustSegmentStart(segmentID: selectedID, push: push)
+                    }
+                },
+                onAdjustEnd: { push in
+                    if let selectedID = selectedSubtitleID {
+                        adjustSegmentEnd(segmentID: selectedID, push: push)
+                    }
+                }
+            )
+            .frame(width: 1, height: 1)
+            .allowsHitTesting(false)
+        }
         .ignoresSafeArea(.container, edges: .bottom)
         .modifier(
             SubtitleEditorKeyboardOverlayModifier(
@@ -599,5 +629,30 @@ struct EditorCanvasView: View {
             return "overlap 0"
         }
         return "overlap \(overlappingSubtitleIDs.count)"
+    }
+
+    private func updateTextInputNavigationClosures() {
+        textInputNavigationController.onMoveUp = {
+            self.moveKeyboardNavigationUp()
+        }
+        textInputNavigationController.onMoveDown = {
+            self.moveKeyboardNavigationDown()
+        }
+    }
+
+    private func adjustSegmentStart(segmentID: UUID, push: Bool) {
+        guard let segment = editorSubtitles.first(where: { $0.id == segmentID }) else { return }
+        let fps = videoState.normalizedFPS
+        let currentFrame = FrameClockSync.frame(for: segment.start, fps: fps)
+        let targetFrame = currentFrame + (push ? 1 : -1)
+        onAdjustSubtitleBoundary(segmentID, .start, targetFrame)
+    }
+
+    private func adjustSegmentEnd(segmentID: UUID, push: Bool) {
+        guard let segment = editorSubtitles.first(where: { $0.id == segmentID }) else { return }
+        let fps = videoState.normalizedFPS
+        let currentFrame = FrameClockSync.frame(for: segment.end, fps: fps)
+        let targetFrame = currentFrame + (push ? 1 : -1)
+        onAdjustSubtitleBoundary(segmentID, .end, targetFrame)
     }
 }

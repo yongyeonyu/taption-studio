@@ -81,6 +81,8 @@ struct SubtitleMultilineTextInputView: UIViewRepresentable {
     var keyboardNavigationMode: KeyboardNavigationOverlayMode?
     var keyboardNavigationSegmentID: UUID?
     var onReturnWithoutShift: () -> Void = {}
+    var onMoveUp: (() -> Void)?
+    var onMoveDown: (() -> Void)?
 
     func makeCoordinator() -> Coordinator {
         Coordinator(parent: self)
@@ -108,6 +110,12 @@ struct SubtitleMultilineTextInputView: UIViewRepresentable {
         textView.onReturnWithoutShift = {
             context.coordinator.parent.onReturnWithoutShift()
         }
+        textView.onMoveUp = {
+            context.coordinator.parent.onMoveUp?()
+        }
+        textView.onMoveDown = {
+            context.coordinator.parent.onMoveDown?()
+        }
         return textView
     }
 
@@ -119,6 +127,12 @@ struct SubtitleMultilineTextInputView: UIViewRepresentable {
         uiView.accessibilityIdentifier = accessibilityIdentifier
         uiView.onReturnWithoutShift = {
             context.coordinator.parent.onReturnWithoutShift()
+        }
+        uiView.onMoveUp = {
+            context.coordinator.parent.onMoveUp?()
+        }
+        uiView.onMoveDown = {
+            context.coordinator.parent.onMoveDown?()
         }
         if let keyboardNavigationController = keyboardNavigationController,
            let keyboardNavigationSegmentID = keyboardNavigationSegmentID {
@@ -243,6 +257,8 @@ struct SubtitleMultilineTextInputView: UIViewRepresentable {
 final class SubtitleMultilineUITextView: UITextView {
     var onReturnWithoutShift: (() -> Void)?
     var shouldBlockResignFirstResponder: (() -> Bool)?
+    var onMoveUp: (() -> Void)?
+    var onMoveDown: (() -> Void)?
 
     @discardableResult
     func moveCursorLeft() -> Bool {
@@ -283,17 +299,31 @@ final class SubtitleMultilineUITextView: UITextView {
 
     override func pressesBegan(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
         guard let press = presses.first,
-              let key = press.key,
-              key.keyCode == .keyboardReturnOrEnter else {
+              let key = press.key else {
             super.pressesBegan(presses, with: event)
             return
         }
 
-        if key.modifierFlags.contains(.shift) {
-            insertSoftBreakAtSelection()
-        } else {
-            onReturnWithoutShift?()
+        if key.keyCode == .keyboardReturnOrEnter {
+            if key.modifierFlags.contains(.shift) {
+                super.pressesBegan(presses, with: event)
+            } else {
+                onReturnWithoutShift?()
+            }
+            return
         }
+
+        if key.keyCode == .keyboardUpArrow {
+            onMoveUp?()
+            return
+        }
+
+        if key.keyCode == .keyboardDownArrow {
+            onMoveDown?()
+            return
+        }
+
+        super.pressesBegan(presses, with: event)
     }
 
     override func resignFirstResponder() -> Bool {

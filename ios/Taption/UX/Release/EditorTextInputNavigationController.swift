@@ -12,6 +12,9 @@ final class EditorTextInputNavigationController: ObservableObject {
     private(set) var keyboardNavigationInteractionSourceID: UUID?
     @Published private(set) var isKeyboardRetentionActive = false
 
+    var onMoveUp: (() -> Void)?
+    var onMoveDown: (() -> Void)?
+
     func register(
         textView: SubtitleMultilineUITextView,
         mode: KeyboardNavigationOverlayMode,

@@ -69,6 +69,16 @@ struct PadBottomMenuBarView: View {
                     .opacity(0)
                     .accessibilityIdentifier("label.status")
 
+                HStack(alignment: .bottom, spacing: 18) {
+                    leftMenuGroup
+                    Spacer(minLength: 20)
+                    rightMenuGroup
+                }
+                .padding(.horizontal, 24)
+                .padding(.top, menuVerticalPadding)
+                .padding(.bottom, menuBottomPadding)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
+
                 FooterVideoTransportControlsView(
                     isVideoLoaded: isVideoLoaded,
                     isPlaying: isPlaying,
@@ -84,16 +94,6 @@ struct PadBottomMenuBarView: View {
                 )
                 .frame(width: transportReservedWidth, alignment: .center)
                 .offset(y: -transportLift)
-
-                HStack(alignment: .bottom, spacing: 18) {
-                    leftMenuGroup
-                    Spacer(minLength: 20)
-                    rightMenuGroup
-                }
-                .padding(.horizontal, 24)
-                .padding(.top, menuVerticalPadding)
-                .padding(.bottom, menuBottomPadding)
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
             }
             .padding(.horizontal, 18)
             .padding(.top, menuVerticalPadding)
