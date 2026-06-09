@@ -1,0 +1,185 @@
+import UIKit
+
+final class GlobalKeyboardShortcutResponder: UIView {
+    var onPlayPause: (() -> Void)?
+    var onDeleteSelected: (() -> Void)?
+    var onEditSelected: (() -> Void)?
+    var onAdjustStart: ((_ push: Bool) -> Void)?
+    var onAdjustEnd: ((_ push: Bool) -> Void)?
+    var onStepFrame: ((_ steps: Int) -> Void)?
+    var onMoveUp: (() -> Void)?
+    var onMoveDown: (() -> Void)?
+
+    private var activeArrowKey: UIKeyboardHIDUsage?
+    private var repeatTimer: Timer?
+
+    override var canBecomeFirstResponder: Bool {
+        return true
+    }
+
+    override var keyCommands: [UIKeyCommand]? {
+        return [
+            UIKeyCommand(input: " ", modifierFlags: [], action: #selector(spacebarPressed))
+        ]
+    }
+
+    @objc private func spacebarPressed() {
+        onPlayPause?()
+    }
+
+    deinit {
+        repeatTimer?.invalidate()
+    }
+
+    override func didMoveToWindow() {
+        super.didMoveToWindow()
+        if window != nil {
+            becomeFirstResponder()
+        }
+    }
+
+    override func resignFirstResponder() -> Bool {
+        stopRepeat()
+        return super.resignFirstResponder()
+    }
+
+    private func stopRepeat() {
+        activeArrowKey = nil
+        repeatTimer?.invalidate()
+        repeatTimer = nil
+    }
+
+    private func startRepeatTimer(for keyCode: UIKeyboardHIDUsage, action: @escaping () -> Void) {
+        repeatTimer?.invalidate()
+        // Delay before repeating: 0.3 seconds.
+        repeatTimer = Timer.scheduledTimer(withTimeInterval: 0.3, repeats: false) { [weak self] _ in
+            guard let self = self, self.activeArrowKey == keyCode else { return }
+            // Once the delay finishes, start a repeating timer at a fast rate.
+            self.repeatTimer = Timer.scheduledTimer(withTimeInterval: 0.05, repeats: true) { [weak self] _ in
+                guard let self = self, self.activeArrowKey == keyCode else { return }
+                action()
+            }
+        }
+    }
+
+    override func pressesBegan(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
+        guard let press = presses.first,
+              let key = press.key else {
+            super.pressesBegan(presses, with: event)
+            return
+        }
+
+        let keyCode = key.keyCode
+        let modifiers = key.modifierFlags
+
+        // Spacebar is handled via keyCommands to avoid getting swallowed by system views.
+
+        if keyCode == .keyboardDeleteOrBackspace || keyCode == .keyboardDeleteForward {
+            if modifiers.contains(.control) {
+                onDeleteSelected?()
+                return
+            }
+        }
+
+        if keyCode == .keyboardF2 {
+            onEditSelected?()
+            return
+        }
+
+        let hasNoRelevantModifiers = modifiers.intersection([.shift, .control, .alternate, .command]).isEmpty
+
+        if keyCode == .keyboardLeftArrow {
+            if modifiers.contains(.shift) {
+                stopRepeat()
+                onAdjustStart?(false) // pull start (left)
+                return
+            } else if modifiers.contains(.control) {
+                stopRepeat()
+                onAdjustEnd?(false) // pull end (left)
+                return
+            } else if hasNoRelevantModifiers {
+                if activeArrowKey != .keyboardLeftArrow {
+                    activeArrowKey = .keyboardLeftArrow
+                    onStepFrame?(-1)
+                    startRepeatTimer(for: .keyboardLeftArrow) { [weak self] in
+                        self?.onStepFrame?(-1)
+                    }
+                }
+                return
+            }
+        }
+
+        if keyCode == .keyboardRightArrow {
+            if modifiers.contains(.shift) {
+                stopRepeat()
+                onAdjustStart?(true) // push start (right)
+                return
+            } else if modifiers.contains(.control) {
+                stopRepeat()
+                onAdjustEnd?(true) // push end (right)
+                return
+            } else if hasNoRelevantModifiers {
+                if activeArrowKey != .keyboardRightArrow {
+                    activeArrowKey = .keyboardRightArrow
+                    onStepFrame?(1)
+                    startRepeatTimer(for: .keyboardRightArrow) { [weak self] in
+                        self?.onStepFrame?(1)
+                    }
+                }
+                return
+            }
+        }
+
+        if keyCode == .keyboardUpArrow {
+            if hasNoRelevantModifiers {
+                if activeArrowKey != .keyboardUpArrow {
+                    activeArrowKey = .keyboardUpArrow
+                    onMoveUp?()
+                    startRepeatTimer(for: .keyboardUpArrow) { [weak self] in
+                        self?.onMoveUp?()
+                    }
+                }
+                return
+            }
+        }
+
+        if keyCode == .keyboardDownArrow {
+            if hasNoRelevantModifiers {
+                if activeArrowKey != .keyboardDownArrow {
+                    activeArrowKey = .keyboardDownArrow
+                    onMoveDown?()
+                    startRepeatTimer(for: .keyboardDownArrow) { [weak self] in
+                        self?.onMoveDown?()
+                    }
+                }
+                return
+            }
+        }
+
+        super.pressesBegan(presses, with: event)
+    }
+
+    override func pressesEnded(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
+        for press in presses {
+            if let key = press.key {
+                let keyCode = key.keyCode
+                if keyCode == activeArrowKey {
+                    stopRepeat()
+                }
+            }
+        }
+        super.pressesEnded(presses, with: event)
+    }
+
+    override func pressesCancelled(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
+        for press in presses {
+            if let key = press.key {
+                let keyCode = key.keyCode
+                if keyCode == activeArrowKey {
+                    stopRepeat()
+                }
+            }
+        }
+        super.pressesCancelled(presses, with: event)
+    }
+}

@@ -208,18 +208,14 @@ extension EditorCanvasView {
                 onBeginTextEditing: beginSubtitleEditorTextEditing,
                 onTextFocusChanged: { segmentID, focused in
                     if focused {
-                        isSubtitleEditorTextFocused = true
-                        editingSubtitleEditorID = segmentID
-                        isTimelineSubtitleTextFocused = false
-                        editingTimelineSubtitleID = nil
+                        editorMode = .editingSubtitleEditor(segmentID: segmentID)
                     } else if textInputNavigationController.shouldPreserveKeyboardDuringSubtitleEditorTransfer(
                         from: segmentID
                     ) {
-                        isSubtitleEditorTextFocused = true
-                    } else if editingSubtitleEditorID == segmentID {
-                        isSubtitleEditorTextFocused = false
+                        editorMode = .editingSubtitleEditor(segmentID: segmentID)
+                    } else if editorMode.editingSubtitleEditorID == segmentID {
+                        editorMode = .normal(selectedID: selectedSubtitleID)
                         textInputNavigationController.cancelPendingSubtitleEditorTransfer()
-                        editingSubtitleEditorID = nil
                     }
                 }
             )

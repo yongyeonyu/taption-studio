@@ -120,10 +120,20 @@ struct EditorCanvasView: View {
     let onExit: () -> Void
     let onAdjustSubtitleBoundary: (UUID, SubtitleBoundaryEdge, Int) -> Void
     @State var keyboardHeight: CGFloat = 0
-    @State var isSubtitleEditorTextFocused = false
-    @State var isTimelineSubtitleTextFocused = false
-    @State var editingTimelineSubtitleID: UUID?
-    @State var editingSubtitleEditorID: UUID?
+    @State var editorMode: EditorMode = .normal(selectedID: nil)
+
+    var isSubtitleEditorTextFocused: Bool {
+        editorMode.isSubtitleEditorTextFocused
+    }
+    var isTimelineSubtitleTextFocused: Bool {
+        editorMode.isTimelineSubtitleTextFocused
+    }
+    var editingTimelineSubtitleID: UUID? {
+        editorMode.editingTimelineSubtitleID
+    }
+    var editingSubtitleEditorID: UUID? {
+        editorMode.editingSubtitleEditorID
+    }
     @State var timelineSelectionFocusToken: String?
     @State var timelineNavigationFocusFrame: Int?
     @State var subtitleEditorScrollFollowSource: SubtitleEditorScrollFollowSource = .none
@@ -541,7 +551,7 @@ struct EditorCanvasView: View {
         }
         .overlay {
             GlobalKeyboardShortcutView(
-                isEditing: isSubtitleEditorTextFocused || isTimelineSubtitleTextFocused || editingSubtitleEditorID != nil || editingTimelineSubtitleID != nil,
+                isEditing: editorMode.isEditing,
                 onPlayPause: onTogglePlayback,
                 onDeleteSelected: {
                     if let selectedID = selectedSubtitleID {
@@ -562,6 +572,19 @@ struct EditorCanvasView: View {
                     if let selectedID = selectedSubtitleID {
                         adjustSegmentEnd(segmentID: selectedID, push: push)
                     }
+                },
+                onStepFrame: { steps in
+                    if steps < 0 {
+                        onStepBackwardFrame()
+                    } else {
+                        onStepForwardFrame()
+                    }
+                },
+                onMoveUp: {
+                    selectAdjacentSubtitle(direction: .up)
+                },
+                onMoveDown: {
+                    selectAdjacentSubtitle(direction: .down)
                 }
             )
             .frame(width: 1, height: 1)
@@ -582,14 +605,14 @@ struct EditorCanvasView: View {
                 return
             }
             keyboardHeight = 0
-            isSubtitleEditorTextFocused = false
-            isTimelineSubtitleTextFocused = false
-            editingTimelineSubtitleID = nil
-            editingSubtitleEditorID = nil
+            editorMode = .normal(selectedID: selectedSubtitleID)
             floatingKeyboardNavigationCenter = nil
             textInputNavigationController.clear()
         }
-        .onAppear(perform: requestForcedPopupFixturesIfNeeded)
+        .onAppear {
+            requestForcedPopupFixturesIfNeeded()
+            editorMode = .normal(selectedID: selectedSubtitleID)
+        }
         .onChange(of: timelineSubtitles.count) { _, _ in
             requestForcedPopupFixturesIfNeeded()
         }
@@ -608,6 +631,19 @@ struct EditorCanvasView: View {
             requestForcedVoiceInputSpeechPanelIfNeeded()
             if voiceScriptState.isActive, let newValue {
                 timelineSelectionFocusToken = "voice-script-select:\(newValue.uuidString):\(UUID().uuidString)"
+            }
+            if !editorMode.isEditing {
+                editorMode = .normal(selectedID: newValue)
+            } else {
+                if case .editingSubtitleEditor = editorMode {
+                    if let id = newValue {
+                        editorMode = .editingSubtitleEditor(segmentID: id)
+                    }
+                } else if case .editingTimeline = editorMode {
+                    if let id = newValue {
+                        editorMode = .editingTimeline(segmentID: id)
+                    }
+                }
             }
         }
         .onChange(of: subtitleEditHistoryFocusTarget) { _, newValue in

@@ -68,10 +68,7 @@ extension EditorCanvasView {
         pendingSubtitleMergeProposal = nil
         pendingSubtitleSelectionAction = nil
         activeSubtitleSelectionMove = nil
-        isSubtitleEditorTextFocused = false
-        editingSubtitleEditorID = nil
-        isTimelineSubtitleTextFocused = true
-        editingTimelineSubtitleID = segmentID
+        editorMode = .editingTimeline(segmentID: segmentID)
     }
 
     func beginTrackpadSubtitleTextEditing() {
@@ -90,10 +87,7 @@ extension EditorCanvasView {
             return false
         }
         textInputNavigationController.cancelPendingSubtitleEditorTransfer()
-        isSubtitleEditorTextFocused = false
-        isTimelineSubtitleTextFocused = false
-        editingSubtitleEditorID = nil
-        editingTimelineSubtitleID = nil
+        editorMode = .normal(selectedID: selectedSubtitleID)
         UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
         return true
     }
@@ -107,8 +101,7 @@ extension EditorCanvasView {
             return false
         }
         textInputNavigationController.cancelPendingSubtitleEditorTransfer()
-        isSubtitleEditorTextFocused = false
-        editingSubtitleEditorID = nil
+        editorMode = .normal(selectedID: selectedSubtitleID)
         UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
         return true
     }
@@ -131,10 +124,7 @@ extension EditorCanvasView {
         pendingSubtitleMergeProposal = nil
         pendingSubtitleSelectionAction = nil
         activeSubtitleSelectionMove = nil
-        isTimelineSubtitleTextFocused = false
-        editingTimelineSubtitleID = nil
-        isSubtitleEditorTextFocused = true
-        editingSubtitleEditorID = segmentID
+        editorMode = .editingSubtitleEditor(segmentID: segmentID)
     }
 
     func moveKeyboardNavigationUp() {
@@ -236,10 +226,7 @@ extension EditorCanvasView {
         pendingSubtitleMergeProposal = nil
         pendingSubtitleSelectionAction = nil
         activeSubtitleSelectionMove = nil
-        isSubtitleEditorTextFocused = false
-        isTimelineSubtitleTextFocused = false
-        editingSubtitleEditorID = nil
-        editingTimelineSubtitleID = nil
+        editorMode = .normal(selectedID: selectedSubtitleID)
         pendingVideoFrameJumpDraft = nil
     }
 
@@ -266,19 +253,28 @@ extension EditorCanvasView {
     func handleTimelineTextFocusChanged(segmentID: UUID, focused: Bool) {
         if focused {
             cancelVoiceInputPanels()
-            isSubtitleEditorTextFocused = false
-            editingSubtitleEditorID = nil
-            isTimelineSubtitleTextFocused = true
-            editingTimelineSubtitleID = segmentID
+            editorMode = .editingTimeline(segmentID: segmentID)
             pendingSubtitleSelectionAction = nil
         } else if textInputNavigationController.shouldPreserveKeyboardDuringSubtitleEditorTransfer(
             from: segmentID
         ) {
-            isTimelineSubtitleTextFocused = true
-        } else if editingTimelineSubtitleID == segmentID {
-            isTimelineSubtitleTextFocused = false
+            editorMode = .editingTimeline(segmentID: segmentID)
+        } else if editorMode.editingTimelineSubtitleID == segmentID {
+            editorMode = .normal(selectedID: selectedSubtitleID)
             textInputNavigationController.cancelPendingSubtitleEditorTransfer()
-            editingTimelineSubtitleID = nil
+        }
+    }
+
+    func selectAdjacentSubtitle(direction: KeyboardNavigationOverlayVerticalDirection) {
+        guard let currentID = selectedSubtitleID ?? activeSubtitleID ?? editorSubtitles.first(where: { !$0.isGap })?.id else {
+            return
+        }
+        if let targetID = KeyboardNavigationOverlayPolicy.adjacentEditableSubtitleID(
+            in: editorSubtitles,
+            currentID: currentID,
+            direction: direction
+        ) {
+            selectTimelineSubtitleSegment(targetID, preferredFrame: nil)
         }
     }
 }

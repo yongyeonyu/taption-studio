@@ -998,7 +998,22 @@ final class ContentViewModel: ObservableObject {
             return
         }
 
-        exitEditorSession()
+        let adDecision = MonetizationPolicy.decision(for: .sessionExit, state: monetizationState)
+        if adDecision.shouldShowAd {
+            let adRequest = AdMobAdUnitCatalog.request(for: adDecision, context: "exit_session")
+            if adRequest.adUnit?.provider == .placeholder {
+                exitEditorSession()
+                return
+            }
+            statusMessage = AppUIStrings.exitSessionAdPresentationMessage
+            let adMobAdServing = adMobAdServing
+            Task { @MainActor [weak self] in
+                _ = await adMobAdServing.showAd(adRequest)
+                self?.exitEditorSession()
+            }
+        } else {
+            exitEditorSession()
+        }
     }
 
     func flushAutosaveBackupIfNeeded(reason: String = SubtitleAutosaveTrigger.background.rawValue) {

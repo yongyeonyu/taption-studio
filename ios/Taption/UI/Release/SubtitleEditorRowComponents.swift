@@ -91,6 +91,9 @@ extension SubtitleEditorRowView {
                             keyboardNavigationSegmentID: segment.id,
                             onReturnWithoutShift: {
                                 isTextFocused = false
+                            },
+                            onEscape: {
+                                isTextFocused = false
                             }
                         )
                             .frame(

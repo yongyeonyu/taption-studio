@@ -102,12 +102,13 @@ enum MonetizationAdPlacement: String, Codable, CaseIterable, Sendable {
     case srtExport = "srt_export"
     case videoExport = "video_export"
     case subtitleVideoExport = "subtitle_video_export"
+    case sessionExit = "session_exit"
 
     nonisolated var isExportGate: Bool {
         switch self {
         case .srtExport, .videoExport, .subtitleVideoExport:
             return true
-        case .appLaunchInterstitial, .homeBanner, .helpBanner:
+        case .appLaunchInterstitial, .homeBanner, .helpBanner, .sessionExit:
             return false
         }
     }
@@ -116,7 +117,7 @@ enum MonetizationAdPlacement: String, Codable, CaseIterable, Sendable {
         switch self {
         case .homeBanner, .helpBanner:
             return true
-        case .appLaunchInterstitial, .srtExport, .videoExport, .subtitleVideoExport:
+        case .appLaunchInterstitial, .srtExport, .videoExport, .subtitleVideoExport, .sessionExit:
             return false
         }
     }
@@ -252,11 +253,13 @@ enum MonetizationPolicy {
         case .appLaunchInterstitial:
             return .shortInterstitial
         case .srtExport:
-            return .shortInterstitial
+            return .none
         case .homeBanner, .helpBanner:
             return .banner
         case .videoExport, .subtitleVideoExport:
-            return .rewardedThirtySeconds
+            return .none
+        case .sessionExit:
+            return .shortInterstitial
         }
     }
 }

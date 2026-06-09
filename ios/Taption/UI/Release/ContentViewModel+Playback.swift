@@ -303,6 +303,9 @@ extension ContentViewModel {
             currentFrame: currentFrame,
             fps: videoState.fps
         )
+        if selectedSubtitleID != nextID {
+            selectedSubtitleID = nextID
+        }
         guard nextID != lastPlaybackActiveSubtitleID else {
             return false
         }

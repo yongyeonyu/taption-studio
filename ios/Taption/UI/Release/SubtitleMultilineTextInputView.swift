@@ -83,6 +83,7 @@ struct SubtitleMultilineTextInputView: UIViewRepresentable {
     var onReturnWithoutShift: () -> Void = {}
     var onMoveUp: (() -> Void)?
     var onMoveDown: (() -> Void)?
+    var onEscape: (() -> Void)?
 
     func makeCoordinator() -> Coordinator {
         Coordinator(parent: self)
@@ -116,6 +117,9 @@ struct SubtitleMultilineTextInputView: UIViewRepresentable {
         textView.onMoveDown = {
             context.coordinator.parent.onMoveDown?()
         }
+        textView.onEscape = {
+            context.coordinator.parent.onEscape?()
+        }
         return textView
     }
 
@@ -133,6 +137,9 @@ struct SubtitleMultilineTextInputView: UIViewRepresentable {
         }
         uiView.onMoveDown = {
             context.coordinator.parent.onMoveDown?()
+        }
+        uiView.onEscape = {
+            context.coordinator.parent.onEscape?()
         }
         if let keyboardNavigationController = keyboardNavigationController,
            let keyboardNavigationSegmentID = keyboardNavigationSegmentID {
@@ -259,6 +266,7 @@ final class SubtitleMultilineUITextView: UITextView {
     var shouldBlockResignFirstResponder: (() -> Bool)?
     var onMoveUp: (() -> Void)?
     var onMoveDown: (() -> Void)?
+    var onEscape: (() -> Void)?
 
     @discardableResult
     func moveCursorLeft() -> Bool {
@@ -301,6 +309,13 @@ final class SubtitleMultilineUITextView: UITextView {
         guard let press = presses.first,
               let key = press.key else {
             super.pressesBegan(presses, with: event)
+            return
+        }
+
+        let keyCode = key.keyCode
+
+        if keyCode == .keyboardEscape {
+            onEscape?()
             return
         }
 

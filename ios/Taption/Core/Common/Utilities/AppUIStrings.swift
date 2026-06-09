@@ -581,6 +581,7 @@ enum AppUIStrings {
     static let exportAdGateCurrentFileTitle = "Current file"
     static let exportAdGateSaveAsFileTitle = "Save As file"
     static let exportAdGateCurrentFileFallback = "New file"
+    static let exitSessionAdPresentationMessage = "Exiting..."
     static let subtitleVideoExportAdGateTitle = "Export ad"
     static let subtitleVideoExportAdGateDetail = "Watch a 30-second ad before exporting the subtitle video."
     static let subtitleVideoExportAdGateContinueTitle = "Continue Export"

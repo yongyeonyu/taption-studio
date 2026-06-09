@@ -81,10 +81,7 @@ extension EditorCanvasView {
         timelineSelectionFocusToken = nil
         pendingSubtitleSplitDraft = nil
         pendingSilencePlayheadAddDraft = nil
-        isSubtitleEditorTextFocused = false
-        isTimelineSubtitleTextFocused = false
-        editingTimelineSubtitleID = nil
-        editingSubtitleEditorID = nil
+        editorMode = .normal(selectedID: proposal.draggedSegmentID)
         pendingVideoFrameJumpDraft = nil
         pendingSubtitleMergeProposal = proposal
         pendingSubtitleSelectionAction = nil
@@ -101,10 +98,7 @@ extension EditorCanvasView {
         pendingSilencePlayheadAddDraft = nil
         pendingSubtitleMergeProposal = nil
         pendingVideoFrameJumpDraft = nil
-        isSubtitleEditorTextFocused = false
-        isTimelineSubtitleTextFocused = false
-        editingTimelineSubtitleID = nil
-        editingSubtitleEditorID = nil
+        editorMode = .normal(selectedID: selection.anchorSegmentID)
         pendingSubtitleSelectionAction = selection
         activeSubtitleSelectionMove = nil
     }
@@ -118,10 +112,7 @@ extension EditorCanvasView {
         pendingSubtitleMergeProposal = nil
         pendingSubtitleSelectionAction = nil
         activeSubtitleSelectionMove = nil
-        isSubtitleEditorTextFocused = false
-        isTimelineSubtitleTextFocused = false
-        editingTimelineSubtitleID = nil
-        editingSubtitleEditorID = nil
+        editorMode = .normal(selectedID: selectedSubtitleID)
         pendingVideoFrameJumpDraft = nil
         pendingSilencePlayheadAddDraft = SilencePlayheadAddDraftState(
             silenceSegment: silence,
@@ -314,10 +305,7 @@ extension EditorCanvasView {
         pendingSilencePlayheadAddDraft = nil
         pendingSubtitleMergeProposal = nil
         pendingSubtitleSelectionAction = nil
-        isSubtitleEditorTextFocused = false
-        isTimelineSubtitleTextFocused = false
-        editingTimelineSubtitleID = nil
-        editingSubtitleEditorID = nil
+        editorMode = .normal(selectedID: selectedSubtitleID)
         pendingVideoFrameJumpDraft = VideoFrameJumpDraftState(
             currentFrame: videoState.currentFrame,
             totalFrames: videoState.totalFrames,
@@ -334,10 +322,7 @@ extension EditorCanvasView {
         pendingSubtitleMergeProposal = nil
         pendingSubtitleSelectionAction = nil
         pendingVideoFrameJumpDraft = nil
-        isSubtitleEditorTextFocused = false
-        isTimelineSubtitleTextFocused = false
-        editingTimelineSubtitleID = nil
-        editingSubtitleEditorID = nil
+        editorMode = .normal(selectedID: selectedSubtitleID)
         isVideoInfoPopupPresented = true
     }
 
@@ -475,10 +460,7 @@ extension EditorCanvasView {
         onPausePlaybackForTimelineInteraction()
         isSubtitleStylePopupPresented = false
         isEditorSettingsPopupPresented = false
-        isSubtitleEditorTextFocused = false
-        isTimelineSubtitleTextFocused = false
-        editingSubtitleEditorID = nil
-        editingTimelineSubtitleID = nil
+        editorMode = .normal(selectedID: selectedSubtitleID)
         isVideoInfoPopupPresented = false
         pendingVideoFrameJumpDraft = nil
         cancelVoiceInputPanels()

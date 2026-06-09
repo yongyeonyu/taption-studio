@@ -207,11 +207,11 @@ enum AdMobAdUnitCatalog {
         for decision: MonetizationAdDecision,
         context: String
     ) -> AdMobAdapterRequest {
-        let adUnit: AdMobAdapterAdUnit?
+                let adUnit: AdMobAdapterAdUnit?
         switch decision.placement {
         case .homeBanner:
             adUnit = homeBannerUnit()
-        case .appLaunchInterstitial, .srtExport:
+        case .appLaunchInterstitial, .srtExport, .sessionExit:
             adUnit = interstitialUnit(for: decision.placement)
         case .helpBanner:
             adUnit = placeholderUnit(for: decision.placement)
