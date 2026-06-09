@@ -132,11 +132,11 @@ struct TimelineInteractionCallbacks {
     let onCancelSilencePlayheadAdd: () -> Void
     let onConfirmSilencePlayheadAdd: (SilencePlayheadAddDirection) -> Void
     let onCancelSubtitleMergeProposal: () -> Void
-    let onConfirmSubtitleMerge: () -> Void
+    let onConfirmSubtitleMerge: (SubtitleMergeStyle) -> Void
     let onConfirmSubtitleOverwrite: () -> Void
     let onConfirmDeleteSubtitleMergeProposal: () -> Void
     let onCancelSubtitleSelectionAction: () -> Void
-    let onConfirmSubtitleSelectionMerge: () -> Void
+    let onConfirmSubtitleSelectionMerge: (SubtitleMergeStyle) -> Void
     let onConfirmSubtitleSelectionOverwrite: () -> Void
     let onConfirmDeleteSubtitleSelection: () -> Void
     let onRequestSubtitleSelectionActionFromDrag: (SubtitleSegmentSelectionActionState) -> Void

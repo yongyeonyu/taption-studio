@@ -35,10 +35,10 @@ protocol TimelineSubtitleEditActionRouting: AnyObject {
         targetFrame: Int
     )
     func cancelSubtitleBoundaryDrag()
-    func mergeSubtitleSegments(_ proposal: SubtitleSegmentMergeProposal)
+    func mergeSubtitleSegments(_ proposal: SubtitleSegmentMergeProposal, mergeStyle: SubtitleMergeStyle)
     func deleteCoveredSubtitleSegment(_ proposal: SubtitleSegmentMergeProposal)
     func deleteSubtitleMergeProposal(_ proposal: SubtitleSegmentMergeProposal)
-    func mergeSubtitleSelection(_ selection: SubtitleSegmentSelectionActionState)
+    func mergeSubtitleSelection(_ selection: SubtitleSegmentSelectionActionState, mergeStyle: SubtitleMergeStyle)
     func overwriteSubtitleSelection(_ selection: SubtitleSegmentSelectionActionState)
     func requestSubtitleSelectionActionFromDrag(_ selection: SubtitleSegmentSelectionActionState)
     func beginSubtitleSelectionMove(_ selection: SubtitleSegmentSelectionActionState)
@@ -77,10 +77,10 @@ struct EditorCanvasActions {
     let onBeginSubtitleBoundaryDrag: (UUID, SubtitleBoundaryEdge, SubtitleBoundaryDragBehavior) -> Void
     let onFinishSubtitleBoundaryDrag: (UUID, SubtitleBoundaryEdge, SubtitleBoundaryDragBehavior, Int) -> Void
     let onCancelSubtitleBoundaryDrag: () -> Void
-    let onMergeSubtitleSegments: (SubtitleSegmentMergeProposal) -> Void
+    let onMergeSubtitleSegments: (SubtitleSegmentMergeProposal, SubtitleMergeStyle) -> Void
     let onOverwriteSubtitleMergeProposal: (SubtitleSegmentMergeProposal) -> Void
     let onDeleteSubtitleMergeProposal: (SubtitleSegmentMergeProposal) -> Void
-    let onMergeSubtitleSelection: (SubtitleSegmentSelectionActionState) -> Void
+    let onMergeSubtitleSelection: (SubtitleSegmentSelectionActionState, SubtitleMergeStyle) -> Void
     let onOverwriteSubtitleSelection: (SubtitleSegmentSelectionActionState) -> Void
     let onRequestSubtitleSelectionActionFromDrag: (SubtitleSegmentSelectionActionState) -> Void
     let onBeginSubtitleSelectionMove: (SubtitleSegmentSelectionActionState) -> Void
@@ -163,8 +163,8 @@ struct EditorCanvasActions {
             onCancelSubtitleBoundaryDrag: {
                 router.cancelSubtitleBoundaryDrag()
             },
-            onMergeSubtitleSegments: { proposal in
-                router.mergeSubtitleSegments(proposal)
+            onMergeSubtitleSegments: { proposal, mergeStyle in
+                router.mergeSubtitleSegments(proposal, mergeStyle: mergeStyle)
             },
             onOverwriteSubtitleMergeProposal: { proposal in
                 router.deleteCoveredSubtitleSegment(proposal)
@@ -172,8 +172,8 @@ struct EditorCanvasActions {
             onDeleteSubtitleMergeProposal: { proposal in
                 router.deleteSubtitleMergeProposal(proposal)
             },
-            onMergeSubtitleSelection: { selection in
-                router.mergeSubtitleSelection(selection)
+            onMergeSubtitleSelection: { selection, mergeStyle in
+                router.mergeSubtitleSelection(selection, mergeStyle: mergeStyle)
             },
             onOverwriteSubtitleSelection: { selection in
                 router.overwriteSubtitleSelection(selection)

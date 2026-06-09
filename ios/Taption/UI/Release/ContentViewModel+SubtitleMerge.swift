@@ -7,18 +7,28 @@ extension ContentViewModel {
         mergeSubtitleSegments(
             leftSegmentID: leftSegmentID,
             rightSegmentID: rightSegmentID,
-            proposal: nil
+            proposal: nil,
+            mergeStyle: .singleLine
         )
     }
 
-    func mergeSubtitleSegments(_ proposal: SubtitleSegmentMergeProposal) {
+    private func normalizedDoubleLineMergeText(_ texts: [String]) -> String {
+        texts
+            .map { normalizedMergeText([$0]) }
+            .filter { !$0.isEmpty }
+            .joined(separator: "\n")
+    }
+
+    func mergeSubtitleSegments(_ proposal: SubtitleSegmentMergeProposal, mergeStyle: SubtitleMergeStyle = .singleLine) {
         let ordered = orderedRealSubtitleSegments(withIDs: proposal.selectedSegmentIDs)
         guard ordered.count >= 2 else { return }
 
         let before = subtitles
         let primary = ordered.first(where: { $0.id == proposal.keepSegmentID }) ?? ordered[0]
         let secondary = ordered.first(where: { $0.id != primary.id })
-        let mergedText = normalizedMergeText(ordered.map { $0.text })
+        let mergedText = mergeStyle == .singleLine
+            ? normalizedMergeText(ordered.map { $0.text })
+            : normalizedDoubleLineMergeText(ordered.map { $0.text })
         let removedSegmentIDs = ordered
             .map { $0.id }
             .filter { $0 != primary.id }
@@ -49,7 +59,8 @@ extension ContentViewModel {
             mergeSubtitleSegments(
                 leftSegmentID: proposal.mergeSegmentIDs.left,
                 rightSegmentID: proposal.mergeSegmentIDs.right,
-                proposal: proposal
+                proposal: proposal,
+                mergeStyle: mergeStyle
             )
             return
         }
@@ -83,7 +94,8 @@ extension ContentViewModel {
     func mergeSubtitleSegments(
         leftSegmentID: UUID,
         rightSegmentID: UUID,
-        proposal: SubtitleSegmentMergeProposal?
+        proposal: SubtitleSegmentMergeProposal?,
+        mergeStyle: SubtitleMergeStyle = .singleLine
     ) {
         let ordered = subtitles
             .filter { !$0.isGap && ($0.id == leftSegmentID || $0.id == rightSegmentID) }
@@ -103,7 +115,9 @@ extension ContentViewModel {
         let removedSegmentIDs = [left.id, right.id].filter { $0 != primary.id }
         let mergedStart = min(left.start, right.start)
         let mergedEnd = max(left.end, right.end)
-        let mergedText = normalizedMergeText([left.text, right.text])
+        let mergedText = mergeStyle == .singleLine
+            ? normalizedMergeText([left.text, right.text])
+            : normalizedDoubleLineMergeText([left.text, right.text])
         let merged = SubtitleSegment(
             id: primary.id,
             index: primary.index,
@@ -240,7 +254,7 @@ extension ContentViewModel {
         )
     }
 
-    func mergeSubtitleSelection(_ selection: SubtitleSegmentSelectionActionState) {
+    func mergeSubtitleSelection(_ selection: SubtitleSegmentSelectionActionState, mergeStyle: SubtitleMergeStyle = .singleLine) {
         let ordered = orderedRealSubtitleSelection(for: selection)
         guard ordered.count >= 2 else { return }
 
@@ -251,7 +265,9 @@ extension ContentViewModel {
             .map { $0.id }
             .filter { $0 != anchor.id }
         let fps = videoState.normalizedFPS
-        let mergedText = normalizedMergeText(ordered.map(\.text))
+        let mergedText = mergeStyle == .singleLine
+            ? normalizedMergeText(ordered.map(\.text))
+            : normalizedDoubleLineMergeText(ordered.map(\.text))
         let merged = SubtitleSegment(
             id: anchor.id,
             index: anchor.index,

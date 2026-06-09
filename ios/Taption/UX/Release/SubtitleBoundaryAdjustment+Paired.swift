@@ -38,8 +38,8 @@ extension SubtitleBoundaryAdjustment {
                     index: index,
                     edge: oppositeEdge
                 )
-                if !hasOppositeAttachedBoundary,
-                   let gapClosingShift = resolvedSingleEdgeGapClosingShiftAdjustment(
+                if !hasOppositeAttachedBoundary {
+                    if let gapClosingShift = resolvedSingleEdgeGapClosingShiftAdjustment(
                         rows: rows,
                         ranges: ranges,
                         index: index,
@@ -49,8 +49,35 @@ extension SubtitleBoundaryAdjustment {
                         totalFrames: totalFrames,
                         playheadFrame: playheadFrame,
                         enableMagnetSnapping: enableMagnetSnapping
-                   ) {
-                    return gapClosingShift
+                    ) {
+                        return gapClosingShift
+                    } else {
+                        // Shift has gone past the gap. Carry over the closed-gap ranges to overwrite!
+                        switch edge {
+                        case .start:
+                            if index > 0,
+                               let previousRange = ranges[rows[index - 1].id],
+                               previousRange.endFrame < currentRange.startFrame,
+                               targetFrame < previousRange.endFrame {
+                                let shift = previousRange.endFrame - currentRange.startFrame
+                                ranges[current.id] = SubtitleBoundaryFrameRange(
+                                    startFrame: previousRange.endFrame,
+                                    endFrame: currentRange.endFrame + shift
+                                )
+                            }
+                        case .end:
+                            if index + 1 < rows.count,
+                               let nextRange = ranges[rows[index + 1].id],
+                               nextRange.startFrame > currentRange.endFrame,
+                               targetFrame > nextRange.startFrame {
+                                let shift = nextRange.startFrame - currentRange.endFrame
+                                ranges[current.id] = SubtitleBoundaryFrameRange(
+                                    startFrame: currentRange.startFrame + shift,
+                                    endFrame: nextRange.startFrame
+                                )
+                            }
+                        }
+                    }
                 }
             }
             return resolvedSingleEdgeOverwriteAdjustment(

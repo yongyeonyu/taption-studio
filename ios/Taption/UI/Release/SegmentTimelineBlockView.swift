@@ -167,15 +167,15 @@ struct SegmentTimelineBlockView: View {
 
                     timelineTextBody(segment: segment, edgeInset: blockEdgeInset)
                 }
-                .simultaneousGesture(segmentBodyGesture)
-                .simultaneousGesture(segmentLongPressMergeGesture)
+                .simultaneousGesture(segmentBodyGesture, including: isTextEditing ? .none : .all)
+                .simultaneousGesture(segmentLongPressMergeGesture, including: isTextEditing ? .none : .all)
                 .overlay(segmentChromeOverlay)
                 .contentShape(Rectangle())
                 .accessibilityElement(children: .contain)
                 .accessibilityLabel("Subtitle segment")
                 .accessibilityValue(segmentAccessibilityValue)
                 .accessibilityIdentifier("tile.subtitle_segment.\(segment.index)")
-                .simultaneousGesture(segmentTouchSelectionGesture)
+                .simultaneousGesture(segmentTouchSelectionGesture, including: isTextEditing ? .none : .all)
                 .overlay {
                     if !isInteractionLocked && !isTextEditing {
                         TimelineSegmentTapRecognizerOverlay(

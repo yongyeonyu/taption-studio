@@ -115,7 +115,7 @@ private final class EditorCanvasActionRouterProbe: EditorCanvasActionRouting {
         didCancelBoundaryDrag = true
     }
 
-    func mergeSubtitleSegments(_ proposal: SubtitleSegmentMergeProposal) {
+    func mergeSubtitleSegments(_ proposal: SubtitleSegmentMergeProposal, mergeStyle: SubtitleMergeStyle) {
         mergedProposal = proposal
     }
 
@@ -127,7 +127,7 @@ private final class EditorCanvasActionRouterProbe: EditorCanvasActionRouting {
         deletedProposal = proposal
     }
 
-    func mergeSubtitleSelection(_ selection: SubtitleSegmentSelectionActionState) {
+    func mergeSubtitleSelection(_ selection: SubtitleSegmentSelectionActionState, mergeStyle: SubtitleMergeStyle) {
         mergedSelection = selection
     }
 
@@ -247,7 +247,7 @@ struct EditorCanvasActionsTests {
         actions.onBeginSubtitleBoundaryDrag(segmentID, .start, .singleEdge)
         actions.onFinishSubtitleBoundaryDrag(segmentID, .end, .pairedBoundary, 42)
         actions.onCancelSubtitleBoundaryDrag()
-        actions.onMergeSubtitleSegments(proposal)
+        actions.onMergeSubtitleSegments(proposal, .singleLine)
         actions.onOverwriteSubtitleMergeProposal(proposal)
         actions.onDeleteSubtitleMergeProposal(proposal)
 
@@ -277,7 +277,7 @@ struct EditorCanvasActionsTests {
         )
         let segmentID = UUID()
 
-        actions.onMergeSubtitleSelection(selection)
+        actions.onMergeSubtitleSelection(selection, .singleLine)
         actions.onOverwriteSubtitleSelection(selection)
         actions.onRequestSubtitleSelectionActionFromDrag(selection)
         actions.onBeginSubtitleSelectionMove(selection)

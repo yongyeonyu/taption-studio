@@ -1703,4 +1703,52 @@ struct SubtitleTimelineRowsTests {
         #expect(FrameClockSync.segmentFrameRange(for: adjustedTail!, fps: 30).upperBound == 210)
         #expect(SubtitleTimelineRows.overlappingSegmentIDs(for: adjustedRows).isEmpty)
     }
+
+    @Test func singleEdgeMoveStartEdgeCarriesOverShiftWhenOverwritingPrevious() {
+        let previous = SubtitleSegment(index: 1, start: 0.0, end: 1.0, text: "Previous") // [0, 30]
+        let current = SubtitleSegment(index: 2, start: 50.0 / 30.0, end: 55.0 / 30.0, text: "Current") // [50, 55]
+
+        let adjustedRows = SubtitleBoundaryAdjustment.adjustedRows(
+            from: [previous, current],
+            segmentID: current.id,
+            edge: .start,
+            targetFrame: 25,
+            fps: 30,
+            totalFrames: 180,
+            behavior: .singleEdgeMove
+        )
+        let adjustedPrevious = adjustedRows.first { $0.id == previous.id }
+        let adjustedCurrent = adjustedRows.first { $0.id == current.id }
+
+        #expect(adjustedPrevious != nil)
+        #expect(adjustedCurrent != nil)
+        #expect(FrameClockSync.segmentFrameRange(for: adjustedPrevious!, fps: 30).lowerBound == 0)
+        #expect(FrameClockSync.segmentFrameRange(for: adjustedPrevious!, fps: 30).upperBound == 25)
+        #expect(FrameClockSync.segmentFrameRange(for: adjustedCurrent!, fps: 30).lowerBound == 25)
+        #expect(FrameClockSync.segmentFrameRange(for: adjustedCurrent!, fps: 30).upperBound == 35) // 55 - 20 (shift) = 35
+    }
+
+    @Test func singleEdgeMoveEndEdgeCarriesOverShiftWhenOverwritingNext() {
+        let current = SubtitleSegment(index: 1, start: 10.0 / 30.0, end: 15.0 / 30.0, text: "Current") // [10, 15]
+        let next = SubtitleSegment(index: 2, start: 30.0 / 30.0, end: 60.0 / 30.0, text: "Next") // [30, 60]
+
+        let adjustedRows = SubtitleBoundaryAdjustment.adjustedRows(
+            from: [current, next],
+            segmentID: current.id,
+            edge: .end,
+            targetFrame: 35,
+            fps: 30,
+            totalFrames: 180,
+            behavior: .singleEdgeMove
+        )
+        let adjustedCurrent = adjustedRows.first { $0.id == current.id }
+        let adjustedNext = adjustedRows.first { $0.id == next.id }
+
+        #expect(adjustedCurrent != nil)
+        #expect(adjustedNext != nil)
+        #expect(FrameClockSync.segmentFrameRange(for: adjustedCurrent!, fps: 30).lowerBound == 25) // 10 + 15 (shift) = 25
+        #expect(FrameClockSync.segmentFrameRange(for: adjustedCurrent!, fps: 30).upperBound == 35)
+        #expect(FrameClockSync.segmentFrameRange(for: adjustedNext!, fps: 30).lowerBound == 35)
+        #expect(FrameClockSync.segmentFrameRange(for: adjustedNext!, fps: 30).upperBound == 60)
+    }
 }

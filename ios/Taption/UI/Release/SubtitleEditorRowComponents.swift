@@ -94,7 +94,8 @@ extension SubtitleEditorRowView {
                             },
                             onEscape: {
                                 isTextFocused = false
-                            }
+                            },
+                            onTabPressed: onTabPressed
                         )
                             .frame(
                                 maxWidth: .infinity,

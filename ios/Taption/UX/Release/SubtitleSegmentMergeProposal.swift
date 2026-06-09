@@ -1,5 +1,10 @@
 import Foundation
 
+enum SubtitleMergeStyle: String, Sendable {
+    case singleLine
+    case doubleLine
+}
+
 struct SubtitleSegmentMergeProposal: Identifiable, Equatable, Sendable {
     enum Target: String, Sendable {
         case previous

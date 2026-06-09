@@ -1,0 +1,253 @@
+import UIKit
+
+enum SubtitleMultilineTextPolicy {
+    static let maxExplicitLineCount = 20
+
+    static func normalizedLineBreaks(_ text: String) -> String {
+        text
+            .replacingOccurrences(of: "\r\n", with: "\n")
+            .replacingOccurrences(of: "\r", with: "\n")
+            .replacingOccurrences(of: "\u{2028}", with: "\n")
+    }
+
+    static func explicitLineCount(for text: String) -> Int {
+        max(1, normalizedLineBreaks(text).components(separatedBy: "\n").count)
+    }
+
+    static func clamped(_ text: String, maxLines: Int = maxExplicitLineCount) -> String {
+        let resolvedMaxLines = max(1, maxLines)
+        let normalized = normalizedLineBreaks(text)
+        let parts = normalized.components(separatedBy: "\n")
+        guard parts.count > resolvedMaxLines else {
+            return normalized
+        }
+        guard resolvedMaxLines > 1 else {
+            return parts.joined(separator: " ")
+        }
+        var resolved = Array(parts.prefix(resolvedMaxLines - 1))
+        resolved.append(parts.dropFirst(resolvedMaxLines - 1).joined(separator: " "))
+        return resolved.joined(separator: "\n")
+    }
+
+    static func clampedToMaxLines(_ text: String) -> String {
+        clamped(text, maxLines: maxExplicitLineCount)
+    }
+
+    static func displayLines(for text: String, maxLines: Int = maxExplicitLineCount) -> [String] {
+        let resolvedMaxLines = max(1, maxLines)
+        let normalized = clamped(text, maxLines: resolvedMaxLines)
+        let parts = normalized.components(separatedBy: "\n")
+        guard !parts.isEmpty else { return [""] }
+        return Array(parts.prefix(resolvedMaxLines))
+    }
+
+    static func candidateText(
+        replacing range: NSRange,
+        in text: String,
+        with replacement: String
+    ) -> String? {
+        let nsText = text as NSString
+        guard range.location >= 0,
+              range.length >= 0,
+              range.location <= nsText.length,
+              range.location + range.length <= nsText.length else {
+            return nil
+        }
+        return normalizedLineBreaks(nsText.replacingCharacters(in: range, with: replacement))
+    }
+
+    static func canReplace(
+        range: NSRange,
+        in text: String,
+        with replacement: String
+    ) -> Bool {
+        guard let candidate = candidateText(replacing: range, in: text, with: replacement) else {
+            return false
+        }
+        return explicitLineCount(for: candidate) <= maxExplicitLineCount
+    }
+}
+
+final class SubtitleMultilineUITextView: UITextView {
+    var onReturnWithoutShift: (() -> Void)?
+    var shouldBlockResignFirstResponder: (() -> Bool)?
+    var onMoveUp: (() -> Void)?
+    var onMoveDown: (() -> Void)?
+    var onEscape: (() -> Void)?
+    var onTabPressed: (() -> Void)?
+
+    override init(frame: CGRect, textContainer: NSTextContainer?) {
+        super.init(frame: frame, textContainer: textContainer)
+        setupDefaultAttributes()
+    }
+
+    required init?(coder: NSCoder) {
+        super.init(coder: coder)
+        setupDefaultAttributes()
+    }
+
+    private func setupDefaultAttributes() {
+        isEditable = true
+        isSelectable = true
+        isUserInteractionEnabled = true
+    }
+
+    @discardableResult
+    func moveCursorLeft() -> Bool {
+        let currentTextLength = ((text ?? "") as NSString).length
+        guard currentTextLength >= 0 else { return false }
+        let currentSelection = selectedRange
+        if currentSelection.length > 0 {
+            selectedRange = NSRange(location: currentSelection.location, length: 0)
+            return true
+        }
+        guard currentSelection.location > 0 else {
+            return false
+        }
+        selectedRange = NSRange(location: currentSelection.location - 1, length: 0)
+        return true
+    }
+
+    @discardableResult
+    func moveCursorRight() -> Bool {
+        let currentTextLength = ((text ?? "") as NSString).length
+        let currentSelection = selectedRange
+        if currentSelection.length > 0 {
+            let collapsedLocation = min(currentSelection.location + currentSelection.length, currentTextLength)
+            selectedRange = NSRange(location: collapsedLocation, length: 0)
+            return true
+        }
+        guard currentSelection.location < currentTextLength else {
+            return false
+        }
+        selectedRange = NSRange(location: currentSelection.location + 1, length: 0)
+        return true
+    }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        recenterVisibleTextIfNeeded()
+    }
+
+    override func pressesBegan(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
+        guard let press = presses.first,
+              let key = press.key else {
+            super.pressesBegan(presses, with: event)
+            return
+        }
+
+        let keyCode = key.keyCode
+
+        if key.keyCode == .keyboardEscape {
+            onEscape?()
+            return
+        }
+
+        if key.keyCode == .keyboardTab {
+            onTabPressed?()
+            return
+        }
+
+        if key.keyCode == .keyboardReturnOrEnter {
+            if key.modifierFlags.contains(.shift) {
+                super.pressesBegan(presses, with: event)
+            } else {
+                onReturnWithoutShift?()
+            }
+            return
+        }
+
+        if key.keyCode == .keyboardUpArrow {
+            if isCursorOnFirstLine() {
+                onMoveUp?()
+            } else {
+                super.pressesBegan(presses, with: event)
+            }
+            return
+        }
+
+        if key.keyCode == .keyboardDownArrow {
+            if isCursorOnLastLine() {
+                onMoveDown?()
+            } else {
+                super.pressesBegan(presses, with: event)
+            }
+            return
+        }
+
+        super.pressesBegan(presses, with: event)
+    }
+
+    func isCursorOnFirstLine() -> Bool {
+        let range = self.selectedRange
+        guard range.location != NSNotFound else { return true }
+        let index = range.location
+        let totalLength = ((self.text ?? "") as NSString).length
+        guard totalLength > 0 else { return true }
+        guard index > 0 else { return true }
+        
+        let safeIndex = min(index, totalLength - 1)
+        let glyphIndex = self.layoutManager.glyphIndexForCharacter(at: safeIndex)
+        var lineRange = NSRange()
+        _ = self.layoutManager.lineFragmentRect(forGlyphAt: glyphIndex, effectiveRange: &lineRange)
+        
+        return lineRange.location == 0
+    }
+
+    func isCursorOnLastLine() -> Bool {
+        let range = self.selectedRange
+        guard range.location != NSNotFound else { return true }
+        let index = range.location
+        let totalLength = ((self.text ?? "") as NSString).length
+        guard totalLength > 0 else { return true }
+        guard index < totalLength else { return true }
+        
+        let safeIndex = min(index, totalLength - 1)
+        let glyphIndex = self.layoutManager.glyphIndexForCharacter(at: safeIndex)
+        var lineRange = NSRange()
+        _ = self.layoutManager.lineFragmentRect(forGlyphAt: glyphIndex, effectiveRange: &lineRange)
+        
+        return (lineRange.location + lineRange.length) >= totalLength
+    }
+
+    override func resignFirstResponder() -> Bool {
+        if shouldBlockResignFirstResponder?() == true {
+            return false
+        }
+        return super.resignFirstResponder()
+    }
+
+    private func insertSoftBreakAtSelection() {
+        let currentText = text ?? ""
+        let range = selectedRange
+        guard SubtitleMultilineTextPolicy.canReplace(range: range, in: currentText, with: "\n"),
+              let candidate = SubtitleMultilineTextPolicy.candidateText(
+                replacing: range,
+                in: currentText,
+                with: "\n"
+              ) else {
+            return
+        }
+        text = candidate
+        selectedRange = NSRange(location: range.location + 1, length: 0)
+        delegate?.textViewDidChange?(self)
+    }
+
+    private func recenterVisibleTextIfNeeded() {
+        guard bounds.width > 0, bounds.height > 0 else { return }
+
+        let fittedHeight = max(
+            font?.lineHeight ?? 0,
+            sizeThatFits(CGSize(width: bounds.width, height: .greatestFiniteMagnitude)).height
+                - textContainerInset.top
+                - textContainerInset.bottom
+        )
+        let verticalInset = max(0, floor((bounds.height - fittedHeight) / 2))
+        let centeredInset = UIEdgeInsets(top: verticalInset, left: 0, bottom: verticalInset, right: 0)
+
+        guard textContainerInset != centeredInset else {
+            return
+        }
+        textContainerInset = centeredInset
+    }
+}

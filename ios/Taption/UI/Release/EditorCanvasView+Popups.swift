@@ -407,9 +407,9 @@ extension EditorCanvasView {
         pendingSubtitleMergeProposal = nil
     }
 
-    func confirmSubtitleMergeProposal() {
+    func confirmSubtitleMergeProposal(mergeStyle: SubtitleMergeStyle) {
         guard let proposal = pendingSubtitleMergeProposal else { return }
-        onMergeSubtitleSegments(proposal)
+        onMergeSubtitleSegments(proposal, mergeStyle)
         pendingSubtitleMergeProposal = nil
     }
 
@@ -429,9 +429,9 @@ extension EditorCanvasView {
         pendingSubtitleSelectionAction = nil
     }
 
-    func confirmSubtitleSelectionMerge() {
+    func confirmSubtitleSelectionMerge(mergeStyle: SubtitleMergeStyle) {
         guard let selection = pendingSubtitleSelectionAction else { return }
-        onMergeSubtitleSelection(selection)
+        onMergeSubtitleSelection(selection, mergeStyle)
         pendingSubtitleSelectionAction = nil
     }
 

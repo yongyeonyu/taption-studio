@@ -23,6 +23,7 @@ struct SubtitleEditorRowView: View {
     let keyboardNavigationController: EditorTextInputNavigationController
     let onBeginTextEditing: (UUID) -> Void
     let onTextFocusChanged: (UUID, Bool) -> Void
+    let onTabPressed: (() -> Void)?
 
     @State var draftText: String
     @State var isTextFocused = false
@@ -53,7 +54,8 @@ struct SubtitleEditorRowView: View {
         forceTextFocus: Bool,
         keyboardNavigationController: EditorTextInputNavigationController,
         onBeginTextEditing: @escaping (UUID) -> Void,
-        onTextFocusChanged: @escaping (UUID, Bool) -> Void
+        onTextFocusChanged: @escaping (UUID, Bool) -> Void,
+        onTabPressed: (() -> Void)? = nil
     ) {
         self.segment = segment
         self.isActive = isActive
@@ -77,6 +79,7 @@ struct SubtitleEditorRowView: View {
         self.keyboardNavigationController = keyboardNavigationController
         self.onBeginTextEditing = onBeginTextEditing
         self.onTextFocusChanged = onTextFocusChanged
+        self.onTabPressed = onTabPressed
         _draftText = State(initialValue: segment.text)
     }
 
@@ -96,6 +99,7 @@ struct SubtitleEditorRowView: View {
                 .onTapGesture {
                     selectRowIfDisplayMode()
                 }
+                .allowsHitTesting(!isEditingText)
         )
         .simultaneousGesture(
             TapGesture(count: 2).onEnded {
@@ -107,7 +111,8 @@ struct SubtitleEditorRowView: View {
                         isTextEditing: isEditingText
                     )
                 )
-            }
+            },
+            including: isEditingText ? .none : .all
         )
         .background {
             if selectionChromeRole == .selected {

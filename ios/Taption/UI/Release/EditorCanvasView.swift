@@ -314,7 +314,7 @@ struct EditorCanvasView: View {
         editorCanvasActions.onCancelSubtitleBoundaryDrag
     }
 
-    var onMergeSubtitleSegments: (SubtitleSegmentMergeProposal) -> Void {
+    var onMergeSubtitleSegments: (SubtitleSegmentMergeProposal, SubtitleMergeStyle) -> Void {
         editorCanvasActions.onMergeSubtitleSegments
     }
 
@@ -326,7 +326,7 @@ struct EditorCanvasView: View {
         editorCanvasActions.onDeleteSubtitleMergeProposal
     }
 
-    var onMergeSubtitleSelection: (SubtitleSegmentSelectionActionState) -> Void {
+    var onMergeSubtitleSelection: (SubtitleSegmentSelectionActionState, SubtitleMergeStyle) -> Void {
         editorCanvasActions.onMergeSubtitleSelection
     }
 
