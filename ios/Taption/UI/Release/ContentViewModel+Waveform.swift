@@ -8,7 +8,7 @@ extension ContentViewModel {
         func reloadWaveformSpeechRegionsForCurrentMedia() {
             reloadWaveformSpeechRegionsForCurrentMedia(reason: .settingsChange)
         }
-    
+
         func reloadWaveformSpeechRegionsForCurrentMedia(reason: WaveformSpeechRegionReloadReason) {
             waveformSpeechRanges = []
             if !editorInterfaceSettings.waveformVADEnabled {
@@ -16,7 +16,7 @@ extension ContentViewModel {
                 waveformSpeechRegionLoadState = .idle
                 return
             }
-    
+
             if let selectedVideoURL {
                 let requestID = waveformSpeechRegionSession.beginRequest()
                 waveformSpeechRegionLoadState = .loading(requestID: requestID, progress: 0.0)
@@ -27,12 +27,12 @@ extension ContentViewModel {
                 )
                 return
             }
-    
+
             guard let asset = player?.currentItem?.asset else {
                 waveformSpeechRegionSession.cancel(resetRequestID: true)
                 return
             }
-    
+
             let requestID = waveformSpeechRegionSession.beginRequest()
             waveformSpeechRegionLoadState = .loading(requestID: requestID, progress: 0.0)
             let sourceID = selectedPhotoLibraryVideoIdentifier ?? videoState.sourceName
@@ -71,7 +71,7 @@ extension ContentViewModel {
                 }
             }
         }
-    
+
         func startWaveformLoad(
             from asset: AVAsset,
             sourceID: String,
@@ -105,7 +105,7 @@ extension ContentViewModel {
                 }
             }
         }
-    
+
         func applyWaveformLoadResult(_ result: WaveformAsyncLoadResult, filename: String) {
             guard waveformRequestID == result.requestID else {
                 return
@@ -123,7 +123,7 @@ extension ContentViewModel {
                 )
                 return
             }
-    
+
             waveformPeaks = result.waveform.waveform
             waveformCache = result.cache.updatingDescriptor(
                 duration: videoState.durationFrameTime > 0 ? videoState.durationFrameTime : result.cache.descriptor.duration,
@@ -164,7 +164,7 @@ extension ContentViewModel {
                 )
             }
         }
-    
+
         func startWaveformSpeechRegionLoad(from url: URL, requestID: UUID) {
             waveformSpeechRegionSession.clearDeferredStartTaskReference()
             let request = WaveformSpeechRegionLoadRequest(
@@ -187,7 +187,7 @@ extension ContentViewModel {
                 filename: AutomationLogger.pathTail(url)
             )
         }
-    
+
         func startWaveformSpeechRegionLoad(
             from asset: AVAsset,
             sourceID: String,
@@ -217,7 +217,7 @@ extension ContentViewModel {
                 filename: sourceID
             )
         }
-    
+
         func handleWaveformSpeechRegionLoadTask(
             _ task: Task<WaveformSpeechRegionLoadResult, Never>,
             filename: String
@@ -230,7 +230,7 @@ extension ContentViewModel {
                 }
             }
         }
-    
+
         func applyWaveformSpeechRegionLoadResult(_ result: WaveformSpeechRegionLoadResult, filename: String) {
             guard waveformSpeechRegionSession.finishRequest(result.requestID) else {
                 return
@@ -247,7 +247,7 @@ extension ContentViewModel {
                 )
                 return
             }
-    
+
             let rawRanges = result.extraction.speechRanges
             waveformSpeechRanges = snapAndMergeSpeechRanges(from: rawRanges, fps: videoState.normalizedFPS)
             waveformSpeechRegionLoadState = waveformSpeechRanges.isEmpty
@@ -271,7 +271,7 @@ extension ContentViewModel {
                 ]
             )
         }
-    
+
         func cancelWaveformLoad(resetState: Bool) {
             deferredWaveformStartTask?.cancel()
             deferredWaveformStartTask = nil
@@ -283,32 +283,32 @@ extension ContentViewModel {
                 waveformSpeechRegionLoadState = .idle
             }
         }
-    
+
         func beginMediaLoadSession() -> MediaLoadSessionContext {
             let metadataRequestID = UUID()
             self.metadataRequestID = metadataRequestID
             metadataLoadTask?.cancel()
             cancelWaveformLoad(resetState: false)
-    
+
             let waveformRequestID = UUID()
             self.waveformRequestID = waveformRequestID
             let speechRegionRequestID: UUID? = editorInterfaceSettings.waveformVADEnabled
                 ? waveformSpeechRegionSession.beginRequest()
                 : nil
-    
+
             waveformPeaks = []
             waveformCache = .empty
             waveformLoadState = .loading(requestID: waveformRequestID)
             waveformSpeechRanges = []
             waveformSpeechRegionLoadState = speechRegionRequestID.map { .loading(requestID: $0, progress: 0.0) } ?? .idle
-    
+
             return MediaLoadSessionContext(
                 metadataRequestID: metadataRequestID,
                 waveformRequestID: waveformRequestID,
                 speechRegionRequestID: speechRegionRequestID
             )
         }
-    
+
         func scheduleWaveformLoad(
             from asset: AVAsset,
             sourceID: String,
@@ -324,7 +324,7 @@ extension ContentViewModel {
                 )
             }
         }
-    
+
         func scheduleWaveformSpeechRegionLoad(
             from asset: AVAsset,
             sourceID: String,
@@ -341,13 +341,13 @@ extension ContentViewModel {
                 )
             }
         }
-    
+
         func scheduleWaveformLoad(from url: URL, requestID: UUID) {
             scheduleDeferredWaveformStart(requestID: requestID) { [weak self] in
                 self?.startWaveformLoad(from: url, requestID: requestID)
             }
         }
-    
+
         func scheduleDeferredWaveformStart(
             requestID: UUID,
             operation: @escaping @MainActor () -> Void
@@ -366,7 +366,7 @@ extension ContentViewModel {
                 }
             }
         }
-    
+
         func scheduleWaveformSpeechRegionLoad(
             from url: URL,
             requestID: UUID,
@@ -376,7 +376,7 @@ extension ContentViewModel {
                 self?.startWaveformSpeechRegionLoad(from: url, requestID: requestID)
             }
         }
-    
+
         func scheduleDeferredWaveformSpeechRegionStart(
             requestID: UUID,
             reason: WaveformSpeechRegionReloadReason,
@@ -419,15 +419,15 @@ extension ContentViewModel {
                     end: FrameClockSync.time(for: endFrame, fps: normalizedFPS)
                 )
             }
-            
+
             let sorted = snapped.sorted { $0.start < $1.start }
             guard var current = sorted.first else {
                 return []
             }
-            
+
             var merged: [WaveformSpeechRange] = []
             merged.reserveCapacity(sorted.count)
-            
+
             for range in sorted.dropFirst() {
                 if range.start <= current.end {
                     current = WaveformSpeechRange(start: current.start, end: max(current.end, range.end))

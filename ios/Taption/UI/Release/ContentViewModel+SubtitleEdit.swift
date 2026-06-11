@@ -9,7 +9,7 @@ extension ContentViewModel {
                cache.signature == signature {
                 return cache
             }
-    
+
             var indexByID: [UUID: Int] = [:]
             indexByID.reserveCapacity(subtitles.count)
             for (index, segment) in subtitles.enumerated() {
@@ -19,35 +19,35 @@ extension ContentViewModel {
             subtitleIndexByIDCache = cache
             return cache
         }
-    
+
         func subtitleIndex(for segmentID: UUID) -> Int? {
             return subtitleIndexByIDCache(for: subtitles).indexByID[segmentID]
         }
-    
+
         func subtitle(for segmentID: UUID) -> SubtitleSegment? {
             if let index = subtitleIndex(for: segmentID) {
                 return subtitles[index]
             }
             return timelineSubtitles.first(where: { $0.id == segmentID })
         }
-    
+
         func editableSubtitle(for segmentID: UUID) -> SubtitleSegment? {
             guard let segment = subtitle(for: segmentID) else { return nil }
             return segment.isGap ? nil : segment
         }
-    
+
         func hasEditableSubtitleID(_ segmentID: UUID) -> Bool {
             guard let segment = subtitle(for: segmentID) else { return false }
             return !segment.isGap
         }
-    
+
         func hasAnyEditableSegmentID(in segmentIDs: Set<UUID>) -> Bool {
             for segmentID in segmentIDs where hasEditableSubtitleID(segmentID) {
                 return true
             }
             return false
         }
-    
+
         func prioritizeErrorSegmentsForPanelDisplay(
             _ segments: [SubtitleSegment],
             overlappingSubtitleIDs: Set<UUID>
@@ -70,13 +70,13 @@ extension ContentViewModel {
                 return lhs.id.uuidString < rhs.id.uuidString
             }
         }
-    
+
         func displayedSubtitle(for segmentID: UUID) -> SubtitleSegment? {
             let cached = timelineDerivedState()
             guard let index = cached.displayedSubtitleIndexByID[segmentID] else { return nil }
             return cached.displayedSubtitles[index]
         }
-    
+
 
         func undoSubtitleEdit() {
             guard let previousSubtitles = subtitleEditHistory.undo(current: subtitles) else {
@@ -87,7 +87,7 @@ extension ContentViewModel {
                 logAutomation("subtitle_edit_undo_unavailable", fields: ["status": .string("empty")])
                 return
             }
-    
+
             let focusTarget = SubtitleEditHistoryFocusResolver.resolve(
                 before: subtitles,
                 after: previousSubtitles,
@@ -112,7 +112,7 @@ extension ContentViewModel {
                 ]
             )
         }
-    
+
         func redoSubtitleEdit() {
             guard let nextSubtitles = subtitleEditHistory.redo(current: subtitles) else {
                 canUndoSubtitleEdit = subtitleEditHistory.canUndo
@@ -122,7 +122,7 @@ extension ContentViewModel {
                 logAutomation("subtitle_edit_redo_unavailable", fields: ["status": .string("empty")])
                 return
             }
-    
+
             let focusTarget = SubtitleEditHistoryFocusResolver.resolve(
                 before: subtitles,
                 after: nextSubtitles,
@@ -147,7 +147,7 @@ extension ContentViewModel {
                 ]
             )
         }
-    
+
         func registerSubtitleEdit(before: [SubtitleSegment]) {
             subtitleEditHistory.registerChange(before: before, after: subtitles)
             canUndoSubtitleEdit = subtitleEditHistory.canUndo
@@ -155,13 +155,13 @@ extension ContentViewModel {
             subtitleEditHistoryFocusTarget = nil
             refreshSubtitleUnsavedChanges()
         }
-    
+
         func resetSubtitleSaveBaseline() {
             savedSubtitleBaseline = SubtitleSavedChangeBaseline(subtitles)
             savedSubtitleStyleBaseline = subtitleStyleSettings.normalized
             refreshSubtitleUnsavedChanges()
         }
-    
+
         func refreshSubtitleUnsavedChanges() {
             unsavedSubtitleChanges = savedSubtitleBaseline.changes(in: subtitles)
             hasUnsavedSubtitleStyleChanges = subtitleStyleSettings.normalized != savedSubtitleStyleBaseline
@@ -173,7 +173,7 @@ extension ContentViewModel {
                   let current = subtitle(for: segmentID),
                   !current.isGap else { return }
             guard current.text != newText else { return }
-    
+
             let before = subtitles
             subtitles[index] = current.updatingText(newText)
             selectedSubtitleID = segmentID
@@ -189,7 +189,7 @@ extension ContentViewModel {
                 ]
             )
         }
-    
+
         func updateSubtitleTiming(for segmentID: UUID, startText: String, endText: String) {
             guard let index = subtitleIndex(for: segmentID),
                   let current = subtitle(for: segmentID),
@@ -206,11 +206,11 @@ extension ContentViewModel {
                 )
                 return
             }
-    
+
             let currentSubtitle = subtitles[index]
             let updated = currentSubtitle.updatingTiming(start: newStart, end: newEnd)
             guard updated != currentSubtitle else { return }
-    
+
             let before = subtitles
             subtitles[index] = updated
             selectedSubtitleID = segmentID
@@ -227,7 +227,7 @@ extension ContentViewModel {
                 ]
             )
         }
-    
+
         func addSubtitleRow() {
             let before = subtitles
             let nextIndex = subtitles.count + 1
@@ -255,22 +255,22 @@ extension ContentViewModel {
                 ]
             )
         }
-    
+
         func deleteSubtitleRow(for segmentID: UUID) {
             guard let index = subtitles.firstIndex(where: { $0.id == segmentID }) else { return }
             let targetSegment = subtitles[index]
-            
+
             if targetSegment.isGap {
                 let precedingGap = (index > 0 && subtitles[index - 1].isGap) ? subtitles[index - 1] : nil
                 let succeedingGap = (index + 1 < subtitles.count && subtitles[index + 1].isGap) ? subtitles[index + 1] : nil
-                
+
                 guard precedingGap != nil || succeedingGap != nil else {
                     return
                 }
-                
+
                 let before = subtitles
                 var updated = subtitles
-                
+
                 if let prec = precedingGap, let succ = succeedingGap {
                     let mergedGap = SubtitleSegment(
                         id: prec.id,
@@ -315,7 +315,7 @@ extension ContentViewModel {
                     updated.remove(at: index + 1)
                     updated[index] = mergedGap
                 }
-                
+
                 subtitles = updated.enumerated().map { offset, segment in
                     SubtitleSegment(
                         id: segment.id,
@@ -348,7 +348,7 @@ extension ContentViewModel {
                 )
                 return
             }
-            
+
             let before = subtitles
             let deletedIndex = subtitles[index].index
             subtitles.remove(at: index)
@@ -383,7 +383,7 @@ extension ContentViewModel {
                 ]
             )
         }
-    
+
         func selectSubtitle(_ segmentID: UUID) {
             guard subtitle(for: segmentID) != nil else { return }
             selectedSubtitleID = segmentID
@@ -398,7 +398,7 @@ extension ContentViewModel {
                 ]
             )
         }
-    
+
         func selectSubtitleAndSyncPlayback(_ segmentID: UUID, preferredFrame: Int? = nil) {
             guard let segment = subtitle(for: segmentID) else { return }
             let fps = videoState.normalizedFPS
@@ -407,7 +407,7 @@ extension ContentViewModel {
             let targetFrame = preferredFrame.map {
                 min(max($0, segmentRange.lowerBound), upperPlayableFrame)
             } ?? segmentRange.lowerBound
-    
+
             selectedSubtitleID = segmentID
             if voiceScriptState.isActive {
                 voiceScriptState.selectedSegmentID = segmentID
@@ -427,13 +427,13 @@ extension ContentViewModel {
                 ]
             )
         }
-    
+
         func assignNextSpeaker(to segmentID: UUID, lineIndex: Int? = nil, lineCount: Int? = nil) {
             guard let index = subtitleIndex(for: segmentID),
                   let current = editableSubtitle(for: segmentID) else { return }
             let updated: SubtitleSegment
             let assignedSpeaker: String?
-    
+
             if let lineIndex, let lineCount {
                 let currentAssignments = current.resolvedSpeakerLineAssignments(lineCount: lineCount)
                 let currentLineSpeaker = currentAssignments.indices.contains(lineIndex)
@@ -452,7 +452,7 @@ extension ContentViewModel {
                 updated = current.updatingSpeaker(nextSpeaker)
             }
             guard updated != current else { return }
-    
+
             let before = subtitles
             subtitles[index] = updated
             selectedSubtitleID = segmentID
@@ -483,7 +483,7 @@ extension ContentViewModel {
             let currentDuration = max(minimumDuration, current.end - current.start)
             let delta = resolvedDuration - currentDuration
             guard abs(delta) > 0.0001 else { return false }
-    
+
             let before = subtitles
             let updatedCurrent = current.updatingTiming(
                 start: current.start,
@@ -491,13 +491,13 @@ extension ContentViewModel {
             )
             var updated = subtitles
             updated[index] = updatedCurrent
-    
+
             applyRippleShift(
                 toFollowingSegments: &updated,
                 startingAfterIndex: index,
                 delta: delta
             )
-    
+
             subtitles = SubtitleTimelineRows.renumber(updated)
             selectedSubtitleID = segmentID
             registerSubtitleEdit(before: before)
@@ -521,14 +521,14 @@ extension ContentViewModel {
             let startFrame = FrameClockSync.frame(for: silence.start, fps: fps, mode: .nearest)
             let endFrame = FrameClockSync.frame(for: silence.end, fps: fps, mode: .nearest)
             guard endFrame - startFrame >= 2 else { return }
-    
+
             let splitFrame: Int
             if videoState.currentFrame > startFrame, videoState.currentFrame < endFrame {
                 splitFrame = videoState.currentFrame
             } else {
                 splitFrame = startFrame + max(1, (endFrame - startFrame) / 2)
             }
-    
+
             let before = subtitles
             let left = SubtitleTimelineRows.silenceSegment(
                 startFrame: startFrame,
@@ -542,7 +542,7 @@ extension ContentViewModel {
                 fps: fps,
                 index: silence.index + 1
             )
-    
+
             if let existingIndex = subtitles.firstIndex(where: { $0.id == silence.id }) {
                 subtitles.remove(at: existingIndex)
             }
@@ -560,21 +560,21 @@ extension ContentViewModel {
                 ]
             )
         }
-    
+
         func deleteSilenceSegment(_ silence: SubtitleSegment) {
             guard silence.isGap else { return }
             guard let index = subtitles.firstIndex(where: { $0.id == silence.id }) else { return }
-            
+
             let precedingGap = (index > 0 && subtitles[index - 1].isGap) ? subtitles[index - 1] : nil
             let succeedingGap = (index + 1 < subtitles.count && subtitles[index + 1].isGap) ? subtitles[index + 1] : nil
-            
+
             guard precedingGap != nil || succeedingGap != nil else {
                 return
             }
-            
+
             let before = subtitles
             var updated = subtitles
-            
+
             if let prec = precedingGap, let succ = succeedingGap {
                 let mergedGap = SubtitleSegment(
                     id: prec.id,
@@ -619,7 +619,7 @@ extension ContentViewModel {
                 updated.remove(at: index + 1)
                 updated[index] = mergedGap
             }
-            
+
             subtitles = updated.enumerated().map { offset, segment in
                 SubtitleSegment(
                     id: segment.id,
@@ -651,7 +651,7 @@ extension ContentViewModel {
                 ]
             )
         }
-    
+
         func splitSubtitleSegment(
             segmentID: UUID,
             splitFrame requestedSplitFrame: Int,
@@ -662,7 +662,7 @@ extension ContentViewModel {
                 statusMessage = AppUIStrings.subtitleSplitUnavailableMessage
                 return
             }
-    
+
             let fps = canvasVideoState.normalizedFPS
             let current = subtitles[index]
             let startFrame = FrameClockSync.frame(for: current.start, fps: fps, mode: .nearest)
@@ -672,19 +672,19 @@ extension ContentViewModel {
                 statusMessage = AppUIStrings.subtitleSplitUnavailableMessage
                 return
             }
-    
+
             let leftText = splitTextWithoutLeadingDash(rawLeftText)
             let isTrailingSplit = rawRightText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-            
+
             if isTrailingSplit {
                 let totalFrames = endFrame - startFrame
                 if totalFrames >= minimumFrames * 3 {
                     let leftFrames = max(minimumFrames, Int(Double(totalFrames) * 0.6))
                     let silenceFrames = max(minimumFrames, Int(Double(totalFrames) * 0.2))
-                    
+
                     let leftEndFrame = startFrame + leftFrames
                     let silenceEndFrame = leftEndFrame + silenceFrames
-                    
+
                     let left = SubtitleSegment(
                         id: current.id,
                         index: current.index,
@@ -712,7 +712,7 @@ extension ContentViewModel {
                         isGap: false,
                         source: current.source
                     )
-                    
+
                     let before = subtitles
                     subtitles[index] = left
                     subtitles.insert(contentsOf: [silence, right], at: index + 1)
@@ -744,7 +744,7 @@ extension ContentViewModel {
             if rightText.isEmpty {
                 rightText = AppUIStrings.newSubtitleText
             }
-    
+
             let before = subtitles
             let left = SubtitleSegment(
                 id: current.id,
@@ -767,7 +767,7 @@ extension ContentViewModel {
                 isGap: false,
                 source: current.source
             )
-    
+
             subtitles[index] = left
             subtitles.insert(right, at: index + 1)
             subtitles = SubtitleTimelineRows.renumber(subtitles)
@@ -787,7 +787,7 @@ extension ContentViewModel {
                 ]
             )
         }
-    
+
         func addSubtitleFromSilenceSegment(_ silence: SubtitleSegment) {
             guard silence.isGap else { return }
             let before = subtitles
@@ -797,7 +797,7 @@ extension ContentViewModel {
                 end: silence.end,
                 text: AppUIStrings.newSubtitleText
             )
-    
+
             if let existingIndex = subtitles.firstIndex(where: { $0.id == silence.id }) {
                 subtitles[existingIndex] = newSegment
             } else {

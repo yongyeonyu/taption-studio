@@ -12,28 +12,28 @@ import UIKit
 extension ContentViewModel {
     func requestSRTExport() {
         pendingSRTSavePurpose = .regular
-        
+
         if !monetizationState.removesAds && ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil {
             let defaults = UserDefaults.standard
             let currentCount = defaults.integer(forKey: "taption_cumulative_save_count") + 1
             defaults.set(currentCount, forKey: "taption_cumulative_save_count")
-            
+
             let nextTarget = defaults.integer(forKey: "taption_next_ad_save_target")
             if nextTarget == 0 {
                 let firstTarget = Int.random(in: 4...6)
                 defaults.set(firstTarget, forKey: "taption_next_ad_save_target")
             }
         }
-        
+
         let adDecision = srtExportAdDecision
-        
+
         if adDecision.shouldShowAd && !monetizationState.removesAds && ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil {
             let defaults = UserDefaults.standard
             let currentCount = defaults.integer(forKey: "taption_cumulative_save_count")
             let interval = Int.random(in: 4...6)
             defaults.set(currentCount + interval, forKey: "taption_next_ad_save_target")
         }
-        
+
         let adRequest = AdMobAdUnitCatalog.request(for: adDecision, context: "srt_export")
         let currentFilename = activeSRTSaveFilename
         let saveAsFilename = SRTExport.nextSaveAsFilename(for: activeSRTSaveURL)
@@ -632,7 +632,7 @@ extension ContentViewModel {
             guard let selectedVideoURL = fallbackVideo.fileURL else {
                 return fallbackVideo
             }
-    
+
             return await FinalCutProjectExport.resolvedVideo(
                 fileURL: selectedVideoURL,
                 displayName: subtitleVideoExportSourceDisplayName,
@@ -643,7 +643,7 @@ extension ContentViewModel {
                 fallbackSourceTimecode: fallbackVideo.sourceTimecode
             )
         }
-    
+
         var subtitleVideoExportBaseName: String {
             let candidates: [String] = [
                 selectedVideoURL?.deletingPathExtension().lastPathComponent ?? "",
@@ -663,16 +663,16 @@ extension ContentViewModel {
             }
             return "subtitle_video"
         }
-    
+
         var activeSRTSaveFilename: String {
             let filename = activeSRTSaveURL?.lastPathComponent.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
             return filename.isEmpty ? AppUIStrings.exportAdGateCurrentFileFallback : filename
         }
-    
+
         var effectiveSRTSaveFormat: SRTSpeakerColorMode {
             pendingSRTSaveFormat ?? configuredSRTSaveFormat
         }
-    
+
         var configuredSRTSaveFormat: SRTSpeakerColorMode {
             switch editorInterfaceSettings.subtitleSaveFormat {
             case .plain:
@@ -681,7 +681,7 @@ extension ContentViewModel {
                 return .speakerColorTags
             }
         }
-    
+
         var hasSpeakerAssignedSubtitles: Bool {
             correctedSubtitlesForCurrentFPS().contains { segment in
                 if SpeakerPresentation.normalizedID(segment.speaker) != nil {
@@ -692,11 +692,11 @@ extension ContentViewModel {
                 }) == true
             }
         }
-    
+
         var canUseSpeakerColorTaggedSRT: Bool {
             monetizationState.removesAds
         }
-    
+
         func srtExportContent(for saveFormat: SRTSpeakerColorMode) -> String {
             SRTExport.contents(
                 for: correctedSubtitlesForCurrentFPS(),
@@ -704,7 +704,7 @@ extension ContentViewModel {
                 styleSettings: subtitleStyleSettings.normalized
             )
         }
-    
+
         var voiceScriptSaveBaseName: String {
             let candidates: [String] = [
                 selectedVideoURL?.deletingPathExtension().lastPathComponent ?? "",
@@ -720,7 +720,7 @@ extension ContentViewModel {
             }
             return "voice"
         }
-    
+
         private var subtitleAutosaveDisplayStem: String {
             let candidates: [String] = [
                 loadedAISSProjectURL?.deletingPathExtension().lastPathComponent ?? "",
@@ -738,7 +738,7 @@ extension ContentViewModel {
             }
             return "untitled"
         }
-    
+
         var subtitleAutosaveSourceDisplayName: String {
             if let override = subtitleAutosaveRecoverySourceDisplayNameOverride {
                 return override
@@ -757,7 +757,7 @@ extension ContentViewModel {
             }
             return "Untitled subtitles"
         }
-    
+
         var subtitleAutosaveContext: SubtitleAutosaveBackupContext {
             if let override = subtitleAutosaveRecoveryContextOverride {
                 return override
@@ -774,7 +774,7 @@ extension ContentViewModel {
                 rawIdentity: rawIdentity
             )
         }
-    
+
         var purchaseStateLabel: String {
             switch monetizationState.plan {
             case .free:
@@ -783,17 +783,17 @@ extension ContentViewModel {
                 return AppUIStrings.purchaseStateRemoveAdsTitle
             }
         }
-    
+
         var srtExportAdDecision: MonetizationAdDecision {
             let baseDecision = MonetizationPolicy.decision(for: .srtExport, state: monetizationState)
             if monetizationState.removesAds || ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil {
                 return baseDecision
             }
-            
+
             let defaults = UserDefaults.standard
             let saveCount = defaults.integer(forKey: "taption_cumulative_save_count")
             let nextTarget = defaults.integer(forKey: "taption_next_ad_save_target")
-            
+
             if nextTarget == 0 {
                 return MonetizationAdDecision(
                     placement: .srtExport,
@@ -804,7 +804,7 @@ extension ContentViewModel {
                     reason: "random_ad_target_uninitialized"
                 )
             }
-            
+
             let shouldShow = saveCount >= nextTarget
             return MonetizationAdDecision(
                 placement: .srtExport,
@@ -815,11 +815,11 @@ extension ContentViewModel {
                 reason: shouldShow ? "random_ad_target_reached" : "random_ad_target_not_reached"
             )
         }
-    
+
         var homeBannerAdPresentation: HomeBannerAdPresentation {
             HomeBannerAdPresentation.presentation(for: monetizationState)
         }
-    
+
         var importPickerAllowedContentTypes: [UTType] {
             switch importPickerMode {
             case .files:
@@ -830,25 +830,25 @@ extension ContentViewModel {
                 return LumaProjectExport.supportedImportTypes
             }
         }
-    
+
         var importPickerAllowsMultipleSelection: Bool {
             importPickerMode == .files
         }
-    
+
         var isCompanionFolderPickerPresented: Bool {
             isCompanionAccessPickerPresented
         }
-    
+
         var companionAccessInitialDirectoryURL: URL? {
             companionImportSession.companionAccessInitialDirectoryURL
         }
-    
+
 
         func saveLoadedAISSProjectFinalTrackIfNeeded() -> Bool {
             guard loadedAISSProjectURL != nil || projectEditableFinalTrackURL != nil else {
                 return false
             }
-    
+
             let trackURL = projectEditableFinalTrackURL ?? selectedSrtURL
             let didAccess = trackURL?.startAccessingSecurityScopedResource() ?? false
             defer {
@@ -856,7 +856,7 @@ extension ContentViewModel {
                     trackURL?.stopAccessingSecurityScopedResource()
                 }
             }
-    
+
             do {
                 let result = try AISSProjectFinalTrackSaver.saveFinalTrack(
                     subtitles: subtitles,
@@ -917,7 +917,7 @@ extension ContentViewModel {
             }
             return true
         }
-    
+
         @discardableResult
         func saveSelectedSRTIfNeeded() -> Bool {
             guard loadedAISSProjectURL == nil,
@@ -925,14 +925,14 @@ extension ContentViewModel {
                   let selectedSrtURL else {
                 return false
             }
-    
+
             let didAccess = selectedSrtURL.startAccessingSecurityScopedResource()
             defer {
                 if didAccess {
                     selectedSrtURL.stopAccessingSecurityScopedResource()
                 }
             }
-    
+
             do {
                 try srtExportContent(for: effectiveSRTSaveFormat).write(to: selectedSrtURL, atomically: true, encoding: .utf8)
                 syncSubtitleMetadataSidecarIfPossible(
@@ -947,7 +947,7 @@ extension ContentViewModel {
             }
             return true
         }
-    
+
         func completeSRTSaveSuccess(to url: URL, mode: String) {
             let saveAction = pendingSRTSaveAction ?? .save
             statusMessage = AppUIStrings.srtExportCompletedMessage(url.lastPathComponent)
@@ -974,7 +974,7 @@ extension ContentViewModel {
                 saveMode: mode
             )
         }
-    
+
         private func exportVoiceScriptRecordingsIfNeeded(
             afterSavingSRTTo srtURL: URL,
             saveAction: SRTSaveAction,
@@ -985,7 +985,7 @@ extension ContentViewModel {
                 baseName: voiceScriptSaveBaseName
             )
             guard !plannedItems.isEmpty else { return }
-    
+
             let parentDirectoryURL = srtURL.deletingLastPathComponent()
             let state = voiceScriptState
             let currentSubtitles = subtitles
@@ -995,7 +995,7 @@ extension ContentViewModel {
             let saveModeValue = saveMode
             let shouldLog = !previewMode
             let logger = automationLogger
-    
+
             Task.detached(priority: .utility) {
                 do {
                     let result = try await state.exportRecordings(
@@ -1069,7 +1069,7 @@ extension ContentViewModel {
                 }
             }
         }
-    
+
         func completeSRTSaveFailure(_ error: Error, mode: String) {
             let saveAction = pendingSRTSaveAction?.rawValue ?? SRTSaveAction.save.rawValue
             let nsError = error as NSError
@@ -1092,7 +1092,7 @@ extension ContentViewModel {
                 )
                 return
             }
-    
+
             srtExportStatusBeforeRequest = nil
             pendingSRTSaveAction = nil
             pendingSRTSaveFormat = nil
@@ -1109,7 +1109,7 @@ extension ContentViewModel {
                 ]
             )
         }
-    
+
         private func snapPlayheadFrameToVAD(_ frame: Int, timelineIsExpanded: Bool) -> Int {
             guard editorInterfaceSettings.enableMagnetSnapping else {
                 isPlayheadSnapped = false
@@ -1124,51 +1124,51 @@ extension ContentViewModel {
                 baseThreshold = max(6, min(30, Int((totalFrames / 100.0).rounded())))
             }
             let threshold = max(1, Int((Double(baseThreshold) * 1.1 / 3.0).rounded()))
-            
+
             var bestSnapFrame = frame
             var bestDistance = Int.max
-            
+
             for range in waveformSpeechRanges {
                 let startFrame = FrameClockSync.frame(for: range.start, fps: fps, mode: .nearest)
                 let endFrame = FrameClockSync.frame(for: range.end, fps: fps, mode: .nearest)
-                
+
                 let distToStart = abs(frame - startFrame)
                 if distToStart <= threshold && distToStart < bestDistance {
                     bestSnapFrame = startFrame
                     bestDistance = distToStart
                 }
-                
+
                 let distToEnd = abs(frame - endFrame)
                 if distToEnd <= threshold && distToEnd < bestDistance {
                     bestSnapFrame = endFrame
                     bestDistance = distToEnd
                 }
             }
-            
+
             for sub in subtitles {
                 let startFrame = FrameClockSync.frame(for: sub.start, fps: fps, mode: .nearest)
                 let endFrame = FrameClockSync.frame(for: sub.end, fps: fps, mode: .nearest)
-                
+
                 let distToStart = abs(frame - startFrame)
                 if distToStart <= threshold && distToStart < bestDistance {
                     bestSnapFrame = startFrame
                     bestDistance = distToStart
                 }
-                
+
                 let distToEnd = abs(frame - endFrame)
                 if distToEnd <= threshold && distToEnd < bestDistance {
                     bestSnapFrame = endFrame
                     bestDistance = distToEnd
                 }
             }
-            
+
             if bestSnapFrame != frame && bestSnapFrame != videoState.currentFrame {
                 DispatchQueue.main.async {
                     let generator = UIImpactFeedbackGenerator(style: .light)
                     generator.impactOccurred()
                 }
             }
-            
+
             isPlayheadSnapped = (bestSnapFrame != frame)
             return bestSnapFrame
         }

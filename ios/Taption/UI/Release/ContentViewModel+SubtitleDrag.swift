@@ -414,15 +414,15 @@ extension ContentViewModel {
         if let selectedID = selectedSubtitleID,
            let selectedRange = ranges[selectedID],
            rows.contains(where: { $0.id == selectedID && !$0.isGap }) {
-            
+
             targetSegmentID = selectedID
-            
+
             let hasStartDiamond = SubtitleBoundaryAdjustment.isAttachedBoundary(from: rows, segmentID: selectedID, edge: .start, fps: fps, frameRanges: ranges)
             let hasEndDiamond = SubtitleBoundaryAdjustment.isAttachedBoundary(from: rows, segmentID: selectedID, edge: .end, fps: fps, frameRanges: ranges)
-            
+
             let startDist = abs(selectedRange.startFrame - playheadFrame)
             let endDist = abs(selectedRange.endFrame - playheadFrame)
-            
+
             targetEdge = startDist < endDist ? .start : .end
             let isAttached = targetEdge == .start ? hasStartDiamond : hasEndDiamond
             targetBehavior = isAttached ? .pairedBoundary : .singleEdge
@@ -431,17 +431,17 @@ extension ContentViewModel {
             var closestEdge: SubtitleBoundaryEdge = .start
             var closestDist = Int.max
             var isClosestAttached = false
-            
+
             for index in rows.indices where !rows[index].isGap {
                 let segment = rows[index]
                 guard let range = ranges[segment.id] else { continue }
-                
+
                 let startDist = abs(range.startFrame - playheadFrame)
                 let endDist = abs(range.endFrame - playheadFrame)
-                
+
                 let startAttached = SubtitleBoundaryAdjustment.isAttachedBoundary(from: rows, segmentID: segment.id, edge: .start, fps: fps, frameRanges: ranges)
                 let endAttached = SubtitleBoundaryAdjustment.isAttachedBoundary(from: rows, segmentID: segment.id, edge: .end, fps: fps, frameRanges: ranges)
-                
+
                 if startDist < closestDist {
                     closestDist = startDist
                     closestSegmentID = segment.id
@@ -455,7 +455,7 @@ extension ContentViewModel {
                     isClosestAttached = endAttached
                 }
             }
-            
+
             guard let resolvedID = closestSegmentID else { return nil }
             targetSegmentID = resolvedID
             targetEdge = closestEdge

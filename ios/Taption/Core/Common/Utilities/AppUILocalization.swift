@@ -162,7 +162,7 @@ private enum AppUILocalizationCache {
             .deletingLastPathComponent() // Core/
             .deletingLastPathComponent() // Taption/
             .appendingPathComponent("Resources")
-        
+
         let stringsFileURL = resourcesURL
             .appendingPathComponent("\(langID).lproj")
             .appendingPathComponent("Localizable.strings")

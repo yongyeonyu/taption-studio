@@ -6,114 +6,114 @@ import SwiftUI
 struct TimelinePresentationContext {
     /// List of all subtitle segments to render
     let subtitles: [SubtitleSegment]
-    
+
     /// Current video presentation state containing timing and playback details
     let videoState: VideoPresentationState
-    
+
     /// The total duration of the timeline measured in frames
     let timelineTotalFrames: Int
-    
+
     /// Flag indicating whether the video media has finished loading
     let isVideoLoaded: Bool
-    
+
     /// Flag indicating whether premium features are unlocked/active
     let isPremiumActive: Bool
-    
+
     /// Flag indicating whether the application is running in beta mode
     let isBetaMode: Bool
-    
+
     /// The UUID of the currently active subtitle segment (closest to the playhead)
     let activeSubtitleID: UUID?
-    
+
     /// The UUID of the currently selected subtitle segment
     let selectedSubtitleID: UUID?
-    
+
     /// A set of UUIDs of subtitle segments that overlap with others
     let overlappingSubtitleIDs: Set<UUID>
-    
+
     /// Unsaved changes for editing subtitles
     let unsavedSubtitleChanges: SubtitleUnsavedChangeSet
-    
+
     /// Token representing the current selection focus source/mode
     let selectionFocusToken: String?
-    
+
     /// Frame number to focus navigation on, if specified
     let navigationFocusFrame: Int?
-    
+
     /// Flag indicating whether video playback is active
     let isPlaying: Bool
-    
+
     /// Flag indicating whether the loop playback mode for the selected subtitle is active
     let isSelectedSubtitleLoopPlaybackActive: Bool
-    
+
     /// The UUID of the subtitle segment currently being text-edited on the timeline
     let editingSubtitleID: UUID?
-    
+
     /// Visual preview helper for split operations
     let splitPreview: SubtitleSegmentSplitPreview?
-    
+
     /// State of draft split operations
     let subtitleSplitDraft: SubtitleSplitDraftState?
-    
+
     /// State of draft playhead silence additions
     let silencePlayheadAddDraft: SilencePlayheadAddDraftState?
-    
+
     /// Active merge proposal between adjacent subtitles
     let subtitleMergeProposal: SubtitleSegmentMergeProposal?
-    
+
     /// Selection action state for multi-select
     let subtitleSelectionActionState: SubtitleSegmentSelectionActionState?
-    
+
     /// Selection move state for drag-and-move
     let subtitleSelectionMoveState: SubtitleSegmentSelectionActionState?
-    
+
     /// Current visual playhead rendering state
     let playheadVisualState: PlayheadVisualState
-    
+
     /// Flag indicating whether the playhead line should be drawn on the track
     let showsPlayheadLine: Bool
-    
+
     /// Vertical drag offset for touchpad slice interaction
     let trackpadSliceVisualOffsetY: CGFloat
-    
+
     /// Recording/voice script authoring state
     let voiceScriptState: VoiceScriptAuthoringState
-    
+
     /// Recognized speech ranges to display on the waveform/track
     let speechRanges: [WaveformSpeechRange]
-    
+
     /// Flag indicating whether the playhead is currently snapped to VAD
     let isPlayheadSnapped: Bool
-    
+
     /// Locking mode configuration for trackpad playhead scrubbing
     let forceTrackpadPlayheadMovementMode: Bool
-    
+
     /// Flag indicating whether the voice input panel is visible
     let isVoiceInputPanelVisible: Bool
-    
+
     /// Flag indicating whether the voice boundary marking panel is visible
     let isVoiceInputBoundaryPanelVisible: Bool
-    
+
     /// Boundary draft state for voice scripts
     let voiceInputBoundaryDraft: VoiceInputBoundaryDraftState
-    
+
     /// Menu presentation state of the voice input tool
     let voiceInputMenuState: VoiceInputMenuState
-    
+
     /// Active state of Live VAD capture session
     let voiceInputLiveVADSessionState: VoiceInputLiveVADSessionState?
-    
+
     /// Active state of voice segment speech session
     let voiceInputSpeechSessionState: VoiceSegmentSpeechInputSessionState?
-    
+
     /// Text input navigation coordinator
     let keyboardNavigationController: EditorTextInputNavigationController
-    
+
     // Bindings passed through context
-    
+
     /// Binding to the timeline's zoom status
     let zoomState: Binding<TimelineZoomState>
-    
+
     /// Binding to the viewport layout offset and visible scale
     let viewportState: Binding<TimelineViewportState>
 }

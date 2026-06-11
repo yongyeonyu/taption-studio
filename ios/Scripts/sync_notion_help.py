@@ -45,13 +45,13 @@ def notion_api_request(endpoint, method="GET", data=None, token=None):
         "Notion-Version": "2022-06-28",
         "Content-Type": "application/json"
     }
-    
+
     req = urllib.request.Request(url, headers=headers, method=method)
-    
+
     if data is not None:
         json_data = json.dumps(data).encode("utf-8")
         req.data = json_data
-        
+
     try:
         with urllib.request.urlopen(req) as response:
             return json.loads(response.read().decode("utf-8"))
@@ -69,41 +69,41 @@ def parse_local_help():
     if not os.path.exists(HELP_SWIFT_PATH):
         print(f"Error: HelpContent.swift not found at {HELP_SWIFT_PATH}")
         sys.exit(1)
-        
+
     with open(HELP_SWIFT_PATH, "r", encoding="utf-8") as f:
         content = f.read()
-        
+
     # Extract topics array content
     # Find static let topics: [HelpTopic] = [ ... ]
     start_match = re.search(r"static let topics: \[HelpTopic\] = \[", content)
     if not start_match:
         print("Error: Could not find 'static let topics' array start in HelpContent.swift")
         sys.exit(1)
-        
+
     # Find content between static let topics: [HelpTopic] = [ and static var topicTitles:
     start_idx = start_match.end()
     end_match = re.search(r"\s+static var topicTitles:", content)
     if not end_match:
         print("Error: Could not find 'static var topicTitles' in HelpContent.swift")
         sys.exit(1)
-        
+
     end_idx = end_match.start()
-    
+
     # Extract just the array declaration block
     topics_block = content[start_idx:end_idx]
-    
+
     # Parse individual topics
     # topic(id: "...", title: "...", summary: "...", slides: [...], notionPageURL: "...")
     topic_pattern = re.compile(
         r'topic\(\s*id:\s*"([^"]+)",\s*title:\s*"([^"]+)",\s*summary:\s*"([^"]+)",\s*slides:\s*\[([\s\S]*?)\](?:,\s*notionPageURL:\s*(?:"([^"]+)"|nil))?\s*\)',
         re.MULTILINE
     )
-    
+
     slide_pattern = re.compile(
         r'\(\s*imageName:\s*(?:"([^"]+)"|nil),\s*description:\s*"([^"]+)"\s*\)',
         re.MULTILINE
     )
-    
+
     topics = []
     order = 1
     for match in topic_pattern.finditer(topics_block):
@@ -112,7 +112,7 @@ def parse_local_help():
         summary = match.group(3)
         slides_text = match.group(4)
         notion_url = match.group(5)
-        
+
         slides = []
         for s_match in slide_pattern.finditer(slides_text):
             img = s_match.group(1) # None if nil, string if matched
@@ -121,7 +121,7 @@ def parse_local_help():
                 "imageName": img, # None or String
                 "description": desc
             })
-            
+
         topics.append({
             "id": topic_id,
             "title": title,
@@ -131,7 +131,7 @@ def parse_local_help():
             "order": order
         })
         order += 1
-        
+
     return topics
 
 # --- Formatting HelpContent.swift ---
@@ -141,10 +141,10 @@ def write_local_help(topics):
     if not os.path.exists(HELP_SWIFT_PATH):
         print(f"Error: HelpContent.swift not found at {HELP_SWIFT_PATH}")
         sys.exit(1)
-        
+
     with open(HELP_SWIFT_PATH, "r", encoding="utf-8") as f:
         content = f.read()
-        
+
     # Construct the new topics block
     new_topics_list = []
     for topic in topics:
@@ -158,13 +158,13 @@ def write_local_help(topics):
                 f'                    description: "{slide["description"]}"\n'
                 f'                )'
             )
-        
+
         slides_joint = ",\n".join(slides_str_list)
-        
+
         url_part = ""
         if topic.get("notionPageURL"):
             url_part = f',\n            notionPageURL: "{topic["notionPageURL"]}"'
-            
+
         topic_str = (
             f'        topic(\n'
             f'            id: "{topic["id"]}",\n'
@@ -176,25 +176,25 @@ def write_local_help(topics):
             f'        )'
         )
         new_topics_list.append(topic_str)
-        
+
     new_topics_content = "\n" + ",\n".join(new_topics_list) + "\n    ]"
-    
+
     # Locate where to replace
     start_match = re.search(r"static let topics: \[HelpTopic\] = \[", content)
     if not start_match:
         print("Error: Could not find 'static let topics' start marker in HelpContent.swift")
         sys.exit(1)
-        
+
     end_match = re.search(r"\s+static var topicTitles:", content)
     if not end_match:
         print("Error: Could not find 'static var topicTitles' end marker in HelpContent.swift")
         sys.exit(1)
-        
+
     replaced_content = content[:start_match.end()] + new_topics_content + content[end_match.start():]
-    
+
     with open(HELP_SWIFT_PATH, "w", encoding="utf-8") as f:
         f.write(replaced_content)
-        
+
     print(f"[+] Successfully updated: {HELP_SWIFT_PATH}")
 
 # --- Notion Sync Logic ---
@@ -276,12 +276,12 @@ def export_to_notion(token, database_id):
     print("[*] Parsing local HelpContent.swift...")
     local_topics = parse_local_help()
     print(f"[+] Found {len(local_topics)} help topics locally.")
-    
+
     # 1. Fetch existing pages in the Notion database
     print("[*] Fetching existing database rows from Notion...")
     query_res = notion_api_request(f"/databases/{database_id}/query", "POST", token=token)
     existing_pages = query_res.get("results", [])
-    
+
     # Map existing page id by their custom topic 'id' property
     existing_map = {}
     for page in existing_pages:
@@ -289,14 +289,14 @@ def export_to_notion(token, database_id):
         topic_id = get_page_property_text(props, "id")
         if topic_id:
             existing_map[topic_id] = page.get("id")
-            
+
     print(f"[+] Found {len(existing_map)} matching items already in Notion.")
-    
+
     for topic in local_topics:
         topic_id = topic["id"]
         properties = build_notion_properties(topic)
         children = build_notion_children(topic)
-        
+
         if topic_id in existing_map:
             page_id = existing_map[topic_id]
             print(f"[*] Updating existing topic: {topic['title']} (ID: {topic_id})...")
@@ -316,7 +316,7 @@ def export_to_notion(token, database_id):
                 "children": children
             }, token=token)
             print(f"[+] Created: {topic['title']}")
-            
+
     print("\n[+] Notion database sync complete (Export)!")
 
 def import_from_notion(token, database_id):
@@ -325,30 +325,30 @@ def import_from_notion(token, database_id):
     # Get all pages
     query_res = notion_api_request(f"/databases/{database_id}/query", "POST", token=token)
     pages = query_res.get("results", [])
-    
+
     topics = []
     for page in pages:
         page_id = page.get("id")
         props = page.get("properties", {})
-        
+
         topic_id = get_page_property_text(props, "id")
         title = get_page_property_text(props, "title")
         summary = get_page_property_text(props, "summary")
         order = get_page_property_text(props, "order")
-        
+
         # Validation
         if not topic_id or not title:
             print(f"[-] Skipping empty/invalid page: Page ID {page_id}")
             continue
-            
+
         # Standardize order (if empty, default to 99)
         try:
             order_num = int(order) if order is not None else 99
         except (ValueError, TypeError):
             order_num = 99
-            
+
         print(f"[*] Fetching slides for topic: {title} (ID: {topic_id})...")
-        
+
         # Fetch block children to reconstruct slides
         children_res = notion_api_request(f"/blocks/{page_id}/children", "GET", token=token)
         slides = []
@@ -356,13 +356,13 @@ def import_from_notion(token, database_id):
             if block.get("type") == "bulleted_list_item":
                 text_content = block.get("bulleted_list_item", {}).get("rich_text", [])
                 plain_text = "".join([t.get("plain_text", "") for t in text_content]).strip()
-                
+
                 # Check for pattern [image_name] Description text
                 match = re.match(r"^\[(.*?)\]\s*(.*)$", plain_text)
                 if match:
                     img_name = match.group(1).strip()
                     desc = match.group(2).strip()
-                    
+
                     # 'nil' indicates no image
                     image_name_val = None if img_name.lower() in ("nil", "") else img_name
                     slides.append({
@@ -375,7 +375,7 @@ def import_from_notion(token, database_id):
                         "imageName": None,
                         "description": plain_text
                     })
-                    
+
         public_url = page.get("public_url")
         page_url = page.get("url", "")
         notion_page_url = None
@@ -383,7 +383,7 @@ def import_from_notion(token, database_id):
             notion_page_url = public_url
         elif re.match(r"^https?://([^.]+\.)?notion\.site/", page_url):
             notion_page_url = page_url
-            
+
         topics.append({
             "id": topic_id,
             "title": title,
@@ -392,10 +392,10 @@ def import_from_notion(token, database_id):
             "notionPageURL": notion_page_url,
             "order": order_num
         })
-        
+
     # Sort topics by 'order'
     topics.sort(key=lambda x: x["order"])
-    
+
     # Write back to file
     print(f"[+] Reconstructed {len(topics)} topics from Notion.")
     write_local_help(topics)
@@ -408,15 +408,15 @@ def main():
         print("  --import : Update local HelpContent.swift from Notion DB")
         print("  --export : Seed/Update Notion DB from local HelpContent.swift")
         sys.exit(1)
-        
+
     mode = sys.argv[1]
-    
+
     # Load env variables
     load_env()
-    
+
     notion_token = get_required_env("NOTION_API_KEY")
     database_id = get_required_env("NOTION_DATABASE_ID")
-    
+
     if mode == "--export":
         export_to_notion(notion_token, database_id)
     elif mode == "--import":

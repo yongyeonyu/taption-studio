@@ -155,7 +155,7 @@ extension ContentViewModel {
         }
 
         let restoredEditableSource = restoreAutosaveLinkedSourceIfPossible(from: snapshot.metadata)
-        
+
         if videoState.totalFrames == 0, let pending = pendingAutosaveRecoveryPlayheadFrame {
             seek(toFrame: pending, exact: true, clearsSelection: false)
             pendingAutosaveRecoveryPlayheadFrame = nil
@@ -194,11 +194,11 @@ extension ContentViewModel {
         voiceScriptState = VoiceScriptAuthoringState()
         voiceInputSpeechSessionStartUptime = nil
         voiceInputSpeechLastMeterUpdateUptime = nil
-        
+
         if snapshot.env?.editHistory == nil {
             resetSubtitleEditHistory()
         }
-        
+
         refreshSubtitleUnsavedChanges()
         statusMessage = AppUIStrings.subtitleAutosaveRecoveryAppliedMessage
         logAutomation(

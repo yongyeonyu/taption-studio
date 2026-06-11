@@ -191,7 +191,7 @@ struct SubtitleAutosaveBackupStore: Sendable {
             let metadataData = try Data(contentsOf: metadataURL)
             let metadata = try decoder.decode(SubtitleAutosaveBackupMetadata.self, from: metadataData)
             let srtContent = try String(contentsOf: srtURL, encoding: .utf8)
-            
+
             let env: SubtitleAutosaveBackupEnvironment?
             if FileManager.default.fileExists(atPath: envURL.path) {
                 let envData = try Data(contentsOf: envURL)
@@ -199,7 +199,7 @@ struct SubtitleAutosaveBackupStore: Sendable {
             } else {
                 env = nil
             }
-            
+
             return SubtitleAutosaveBackupSnapshot(
                 context: context,
                 metadata: metadata,
