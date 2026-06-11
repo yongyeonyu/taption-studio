@@ -1,0 +1,243 @@
+import Foundation
+
+extension ContentViewModel {
+    func preloadLocalFixturesIfNeeded() {
+        let env = ProcessInfo.processInfo.environment
+        guard env["AISS_PRELOAD_LOCAL_FIXTURE"] == "1" else { return }
+
+        var preloadURLs: [URL] = []
+        if selectedVideoURL == nil, let path = env["AISS_PRELOAD_VIDEO_PATH"], !path.isEmpty {
+            preloadURLs.append(URL(fileURLWithPath: path))
+        }
+        if selectedSrtURL == nil, let path = env["AISS_PRELOAD_SRT_PATH"], !path.isEmpty {
+            preloadURLs.append(URL(fileURLWithPath: path))
+        }
+        guard !preloadURLs.isEmpty else { return }
+
+        let expandedURLs = PairedFileResolver.expandedImportURLs(for: preloadURLs)
+        logAutomation(
+            "fixture_preload_resolved",
+            fields: [
+                "selected_count": .int(preloadURLs.count),
+                "resolved_count": .int(expandedURLs.count)
+            ]
+        )
+        handleImportedFiles(expandedURLs)
+        applyForcedGlobalCanvasOverlapIfNeeded()
+        applyForcedUnsavedChangeMarkersForSnapshotIfNeeded()
+        createPreloadedVoiceInputPlaceholderIfNeeded()
+        requestForcedSeekToFirstSubtitleIfNeeded()
+        requestForcedVideoWithSubtitlesExportIfNeeded()
+        requestForcedFCPXMLExportIfNeeded()
+    }
+
+    func requestForcedSRTExportAdGateIfNeeded() {
+        guard ProcessInfo.processInfo.environment["AISS_FORCE_SRT_EXPORT_AD_GATE"] == "1",
+              !didForceSRTExportAdGate else {
+            return
+        }
+        didForceSRTExportAdGate = true
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
+            self.requestSRTExport()
+            self.requestForcedSRTExportAdActionIfNeeded()
+        }
+    }
+
+    private func requestForcedSRTExportAdActionIfNeeded(attempt: Int = 0) {
+        let env = ProcessInfo.processInfo.environment
+        guard let action = env["AISS_FORCE_SRT_EXPORT_AD_ACTION"]?.lowercased(),
+              !didForceSRTExportAdAction else {
+            return
+        }
+
+        guard srtExportAdGatePresentation != nil else {
+            guard attempt < 20 else {
+                logAutomation(
+                    "srt_export_ad_gate_forced_action",
+                    fields: [
+                        "status": .string("timeout"),
+                        "attempt": .int(attempt),
+                        "action": .string(action)
+                    ]
+                )
+                return
+            }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { [weak self] in
+                self?.requestForcedSRTExportAdActionIfNeeded(attempt: attempt + 1)
+            }
+            return
+        }
+
+        didForceSRTExportAdAction = true
+        logAutomation(
+            "srt_export_ad_gate_forced_action",
+            fields: [
+                "status": .string("triggered"),
+                "attempt": .int(attempt),
+                "action": .string(action)
+            ]
+        )
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) {
+            switch action {
+            case "save":
+                self.continueSRTExportAfterAdGate()
+            case "save_as", "saveas":
+                self.continueSRTSaveAsAfterAdGate()
+            case "cancel":
+                self.cancelSRTExportAdGate()
+            default:
+                self.didForceSRTExportAdAction = false
+                self.logAutomation(
+                    "srt_export_ad_gate_forced_action",
+                    fields: [
+                        "status": .string("unsupported"),
+                        "attempt": .int(attempt),
+                        "action": .string(action)
+                    ]
+                )
+            }
+        }
+    }
+
+    private func requestForcedVideoWithSubtitlesExportIfNeeded(attempt: Int = 0) {
+        let env = ProcessInfo.processInfo.environment
+        guard env["AISS_FORCE_VIDEO_WITH_SUBTITLES_EXPORT"] == "1",
+              !didForceVideoWithSubtitlesExport else {
+            return
+        }
+
+        let canExport = burnedSubtitleVideoExportSource != nil &&
+            correctedSubtitlesForCurrentFPS().contains(where: { !$0.isGap && !$0.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty })
+        guard canExport else {
+            guard attempt < 20 else {
+                logAutomation(
+                    "video_with_subtitles_export_forced",
+                    fields: [
+                        "status": .string("timeout"),
+                        "attempt": .int(attempt)
+                    ]
+                )
+                return
+            }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self] in
+                self?.requestForcedVideoWithSubtitlesExportIfNeeded(attempt: attempt + 1)
+            }
+            return
+        }
+
+        didForceVideoWithSubtitlesExport = true
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { [weak self] in
+            guard let self else { return }
+            self.requestVideoWithSubtitlesExport(styleSettings: self.subtitleStyleSettings)
+        }
+    }
+
+    private func requestForcedFCPXMLExportIfNeeded(attempt: Int = 0) {
+        let env = ProcessInfo.processInfo.environment
+        guard let rawMode = env["AISS_FORCE_FCPXML_EXPORT"]?.lowercased(),
+              !rawMode.isEmpty,
+              !didForceFCPXMLExport else {
+            return
+        }
+
+        let videoMode: FinalCutProjectExportVideoMode
+        switch rawMode {
+        case "1", "include_video", "includevideo", "video":
+            videoMode = .ipad
+        case "exclude_video", "excludevideo", "subtitle_only", "subtitles_only":
+            videoMode = .excludeVideo
+        default:
+            logAutomation(
+                "fcpxml_export_forced",
+                fields: [
+                    "status": .string("unsupported"),
+                    "mode": .string(rawMode)
+                ]
+            )
+            return
+        }
+
+        let hasExportableVideo = selectedVideoURL != nil || selectedPhotoLibraryVideoIdentifier != nil
+        let hasExportableSubtitle = correctedSubtitlesForCurrentFPS().contains {
+            !$0.isGap && !$0.text.trimmingCharacters(in: CharacterSet.whitespacesAndNewlines).isEmpty
+        }
+        guard hasExportableVideo, hasExportableSubtitle else {
+            guard attempt < 20 else {
+                logAutomation(
+                    "fcpxml_export_forced",
+                    fields: [
+                        "status": .string("timeout"),
+                        "attempt": .int(attempt),
+                        "mode": .string(rawMode)
+                    ]
+                )
+                return
+            }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self] in
+                self?.requestForcedFCPXMLExportIfNeeded(attempt: attempt + 1)
+            }
+            return
+        }
+
+        didForceFCPXMLExport = true
+        logAutomation(
+            "fcpxml_export_forced",
+            fields: [
+                "status": .string("triggered"),
+                "attempt": .int(attempt),
+                "mode": .string(videoMode.rawValue)
+            ]
+        )
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { [weak self] in
+            self?.requestFCPXMLExport(videoMode: videoMode)
+        }
+    }
+
+    func copyForcedPreparedExportIfNeeded(sourceURL: URL, operation: SubtitleVideoExportProgressOperation) {
+        guard let rawPath = ProcessInfo.processInfo.environment["AISS_FORCE_EXPORT_COPY_PATH"],
+              !rawPath.isEmpty else {
+            return
+        }
+
+        let destinationURL = URL(fileURLWithPath: rawPath)
+        do {
+            let parentURL = destinationURL.deletingLastPathComponent()
+            try FileManager.default.createDirectory(at: parentURL, withIntermediateDirectories: true)
+            if FileManager.default.fileExists(atPath: destinationURL.path) {
+                try FileManager.default.removeItem(at: destinationURL)
+            }
+            try FileManager.default.copyItem(at: sourceURL, to: destinationURL)
+            logAutomation(
+                "forced_export_copied",
+                fields: [
+                    "status": .string("ok"),
+                    "operation": .string(exportProgressOperationName(operation)),
+                    "filename": .string(destinationURL.lastPathComponent)
+                ]
+            )
+        } catch {
+            logAutomation(
+                "forced_export_copied",
+                fields: [
+                    "status": .string("error"),
+                    "operation": .string(exportProgressOperationName(operation)),
+                    "filename": .string(destinationURL.lastPathComponent),
+                    "reason": .string(error.localizedDescription)
+                ]
+            )
+        }
+    }
+
+    func exportProgressOperationName(_ operation: SubtitleVideoExportProgressOperation?) -> String {
+        switch operation {
+        case .subtitleOnly:
+            return "subtitle_only"
+        case .videoWithSubtitles:
+            return "video_with_subtitles"
+        case .fcpxmlIncludeVideo:
+            return "fcpxml_include_video"
+        case .none:
+            return "unknown"
+        }
+    }
+}

@@ -1,0 +1,220 @@
+import Foundation
+
+extension ContentViewModel {
+    func handleImportedFiles(_ urls: [URL]) {
+        let importBatch = importedFileBatch(from: urls)
+        applyImportedProjects(importBatch.projectURLs)
+
+        guard !shouldIgnoreImportedFileBatch(importBatch, selectedCount: urls.count) else {
+            return
+        }
+
+        let batchSummary = applyImportedFileBatch(importBatch)
+        reportImportedFileBatchResult(batchSummary)
+    }
+
+    func applyImportedProjects(_ projectURLs: [URL]) {
+        guard !projectURLs.isEmpty else { return }
+        projectURLs.forEach { loadAISSProject(from: $0) }
+    }
+
+    func shouldIgnoreImportedFileBatch(
+        _ importBatch: ImportedFileBatch,
+        selectedCount: Int
+    ) -> Bool {
+        guard importBatch.isUnsupportedImport || importBatch.isProjectOnlyImport else {
+            return false
+        }
+        guard !importBatch.isProjectOnlyImport else {
+            return true
+        }
+
+        statusMessage = AppUIStrings.unsupportedFilesMessage
+        logAutomation(
+            "file_open_ignored",
+            fields: [
+                "status": .string("unsupported"),
+                "selected_count": .int(selectedCount)
+            ]
+        )
+        return true
+    }
+
+    struct ImportedVideoSubtitlePair {
+        let videoURL: URL
+        let subtitleURL: URL
+    }
+
+    struct ImportedFileBatch {
+        let projectURLs: [URL]
+        let videos: [URL]
+        let srts: [URL]
+        let textDocuments: [URL]
+        let pairedVideoSubtitles: [ImportedVideoSubtitlePair]
+        let standaloneVideos: [URL]
+        let standaloneSubtitles: [URL]
+
+        var videoCount: Int { videos.count }
+        var srtCount: Int { srts.count }
+        var textCount: Int { textDocuments.count }
+        var projectCount: Int { projectURLs.count }
+        var pairCount: Int { pairedVideoSubtitles.count }
+        var hasMediaOrTextImports: Bool {
+            !videos.isEmpty || !srts.isEmpty || !textDocuments.isEmpty
+        }
+        var isProjectOnlyImport: Bool {
+            projectCount > 0 && !hasMediaOrTextImports
+        }
+        var isUnsupportedImport: Bool {
+            projectCount == 0 && !hasMediaOrTextImports
+        }
+    }
+
+    func importedFileBatch(from urls: [URL]) -> ImportedFileBatch {
+        let projectURLs = urls.filter(PairedFileResolver.isAISSProjectFile)
+        let remainingURLs = urls.filter { !PairedFileResolver.isAISSProjectFile($0) }
+        let videos = remainingURLs.filter(PairedFileResolver.isVideoFile)
+        let srts = remainingURLs.filter(PairedFileResolver.isSRTFile)
+        let textDocuments = remainingURLs.filter(PairedFileResolver.isPlainTextFile)
+
+        let videoGroups = Dictionary(grouping: videos, by: PairedFileResolver.companionGroupKey)
+        let srtGroups = Dictionary(grouping: srts, by: PairedFileResolver.companionGroupKey)
+        let pairedNames = Set(videoGroups.keys).intersection(srtGroups.keys)
+        let pairedVideoSubtitles: [ImportedVideoSubtitlePair] = pairedNames.sorted().compactMap { name in
+            guard let videoURL = videoGroups[name]?.last,
+                  let subtitleURL = srtGroups[name]?.last else {
+                return nil
+            }
+            return ImportedVideoSubtitlePair(videoURL: videoURL, subtitleURL: subtitleURL)
+        }
+
+        return ImportedFileBatch(
+            projectURLs: projectURLs,
+            videos: videos,
+            srts: srts,
+            textDocuments: textDocuments,
+            pairedVideoSubtitles: pairedVideoSubtitles,
+            standaloneVideos: videos.filter {
+                !pairedNames.contains(PairedFileResolver.companionGroupKey(for: $0))
+            },
+            standaloneSubtitles: srts.filter {
+                !pairedNames.contains(PairedFileResolver.companionGroupKey(for: $0))
+            }
+        )
+    }
+
+    func applyImportedFileBatch(
+        _ importBatch: ImportedFileBatch
+    ) -> ImportedFileBatchSummary {
+        let loadedPairCount = importBatch.pairedVideoSubtitles.reduce(into: 0) { count, pair in
+            if loadPairedVideoAndSubtitle(videoURL: pair.videoURL, subtitleURL: pair.subtitleURL) {
+                count += 1
+            }
+        }
+        importBatch.standaloneVideos.forEach { loadVideo(from: $0) }
+        var loadedStandaloneSrtCount = 0
+        for srt in importBatch.standaloneSubtitles {
+            if loadSrt(from: srt) {
+                loadedStandaloneSrtCount += 1
+            }
+        }
+        importBatch.textDocuments.forEach { loadTextDocument(from: $0) }
+
+        return ImportedFileBatchSummary(
+            importBatch: importBatch,
+            loadedPairCount: loadedPairCount,
+            loadedSrtCount: loadedPairCount + loadedStandaloneSrtCount,
+            pendingCompanionSubtitleFilename: companionImportSession.pendingImport?.subtitleURL.lastPathComponent
+        )
+    }
+
+    @discardableResult
+    func loadPairedVideoAndSubtitle(videoURL: URL, subtitleURL: URL) -> Bool {
+        let didLoadSubtitle = loadSrt(from: subtitleURL)
+        loadVideo(from: videoURL)
+        logAutomation(
+            "paired_video_subtitle_loaded",
+            fields: [
+                "video": .string(AutomationLogger.pathTail(videoURL)),
+                "subtitle": .string(AutomationLogger.pathTail(subtitleURL)),
+                "status": .string(didLoadSubtitle ? "ok" : "subtitle_failed")
+            ]
+        )
+        return didLoadSubtitle
+    }
+
+    struct ImportedFileBatchSummary {
+        let videoCount: Int
+        let srtCount: Int
+        let textCount: Int
+        let projectCount: Int
+        let pairCount: Int
+        let statusMessage: String
+        var automationFields: [String: AutomationLogValue] {
+            [
+                "video_count": .int(videoCount),
+                "srt_count": .int(srtCount),
+                "text_count": .int(textCount),
+                "project_count": .int(projectCount),
+                "pair_count": .int(pairCount)
+            ]
+        }
+
+        init(
+            importBatch: ImportedFileBatch,
+            loadedPairCount: Int,
+            loadedSrtCount: Int,
+            pendingCompanionSubtitleFilename: String?
+        ) {
+            videoCount = importBatch.videoCount
+            srtCount = loadedSrtCount
+            textCount = importBatch.textCount
+            projectCount = importBatch.projectCount
+            pairCount = loadedPairCount
+
+            if let pendingCompanionSubtitleFilename {
+                statusMessage = AppUIStrings.matchingSubtitleFolderAccessMessage(
+                    pendingCompanionSubtitleFilename
+                )
+            } else if pairCount > 0 {
+                statusMessage = AppUIStrings.pairedFilesMessage(pairCount)
+            } else if videoCount > 0 && srtCount > 0 && textCount > 0 {
+                statusMessage = AppUIStrings.loadedVideoSrtAndTextMessage(
+                    videoCount: videoCount,
+                    srtCount: srtCount,
+                    textCount: textCount
+                )
+            } else if videoCount > 0 && textCount > 0 {
+                statusMessage = AppUIStrings.loadedVideoAndTextMessage(
+                    videoCount: videoCount,
+                    textCount: textCount
+                )
+            } else if srtCount > 0 && textCount > 0 {
+                statusMessage = AppUIStrings.loadedSrtAndTextMessage(
+                    srtCount: srtCount,
+                    textCount: textCount
+                )
+            } else if videoCount > 0 && srtCount > 0 {
+                statusMessage = AppUIStrings.loadedVideoAndSrtMessage(
+                    videoCount: videoCount,
+                    srtCount: srtCount
+                )
+            } else if videoCount > 0 {
+                statusMessage = AppUIStrings.loadedVideoMessage(videoCount)
+            } else if textCount > 0 {
+                statusMessage = AppUIStrings.loadedTextMessage(textCount)
+            } else {
+                statusMessage = AppUIStrings.loadedSrtMessage(srtCount)
+            }
+        }
+    }
+
+    func reportImportedFileBatchResult(_ batchSummary: ImportedFileBatchSummary) {
+        statusMessage = batchSummary.statusMessage
+
+        logAutomation(
+            "import_batch_loaded",
+            fields: batchSummary.automationFields
+        )
+    }
+}

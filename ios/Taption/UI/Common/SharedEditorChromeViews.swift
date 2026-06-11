@@ -1,0 +1,127 @@
+import SwiftUI
+
+struct KeyboardEditBarView: View {
+    var body: some View {
+        HStack(spacing: 10) {
+            Button(action: {}) {
+                Image(systemName: "slider.horizontal.3")
+                    .font(.system(size: 17, weight: .semibold))
+                    .foregroundStyle(Color.white.opacity(0.82))
+                    .frame(width: 38, height: 38)
+                    .background(Color.white.opacity(0.08))
+                    .clipShape(Circle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(AppUIStrings.keyboardEditSettingsTitle)
+            .accessibilityIdentifier("button.keyboard_edit.settings")
+
+            HStack {
+                Text(AppUIStrings.keyboardEditPlaceholder)
+                    .font(.system(size: 15, weight: .medium))
+                    .foregroundStyle(Color.white.opacity(0.44))
+                    .lineLimit(1)
+                Spacer(minLength: 8)
+            }
+            .padding(.horizontal, 12)
+            .frame(height: 40)
+            .background(Color.white.opacity(0.10))
+            .overlay(RoundedRectangle(cornerRadius: 8).stroke(Color.white.opacity(0.12), lineWidth: 1))
+            .accessibilityIdentifier("label.keyboard_edit_prompt")
+
+            Button(action: {}) {
+                Image(systemName: "arrow.up.circle.fill")
+                    .font(.system(size: 26, weight: .semibold))
+                    .foregroundStyle(Color.white.opacity(0.86))
+                    .frame(width: 38, height: 38)
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(AppUIStrings.keyboardEditApplyTitle)
+            .accessibilityIdentifier("button.keyboard_edit.apply")
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 7)
+        .background(Color.black.opacity(0.98))
+        .overlay(alignment: .top) {
+            DividerLine()
+        }
+        .overlay(alignment: .topLeading) {
+            KeyboardAccessibilitySentinel(
+                label: AppUIStrings.keyboardEditBarTitle,
+                identifier: "bar.keyboard_edit"
+            )
+        }
+    }
+}
+
+struct BorderPanel<Content: View>: View {
+    let title: String
+    var showsTitle = true
+    var drawsBorder = true
+    @ViewBuilder var content: Content
+    @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
+
+    var body: some View {
+        let chromeStyle = editorInterfaceSettings.palette
+        VStack(spacing: 0) {
+            if showsTitle {
+                HStack {
+                    Text(title)
+                        .font(.system(size: 15, weight: .semibold))
+                        .foregroundStyle(chromeStyle.primaryText)
+                    Spacer()
+                }
+                .padding(.horizontal, 14)
+                .padding(.vertical, 10)
+                .background(chromeStyle.panelBackground)
+
+                DividerLine()
+            }
+            content
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .background(chromeStyle.panelBackground)
+        }
+        .overlay(
+            Group {
+                if drawsBorder {
+                    Rectangle().stroke(chromeStyle.border, lineWidth: 1)
+                }
+            }
+        )
+    }
+}
+
+struct OutlineButton: View {
+    let title: String
+    var isEnabled = true
+    var isCompact = false
+    var accessibilityID: String = ""
+    let action: () -> Void
+    @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
+
+    var body: some View {
+        let chromeStyle = editorInterfaceSettings.palette
+        Button(action: action) {
+            Text(title)
+                .font(.system(size: isCompact ? 12 : 14, weight: .semibold))
+                .foregroundStyle(isEnabled ? chromeStyle.primaryText : chromeStyle.mutedText)
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
+                .padding(.horizontal, isCompact ? 9 : 14)
+                .padding(.vertical, isCompact ? 8 : 10)
+                .overlay(RoundedRectangle(cornerRadius: 0).stroke(chromeStyle.border.opacity(isEnabled ? 1 : 0.6), lineWidth: 1))
+        }
+        .buttonStyle(.plain)
+        .disabled(!isEnabled)
+        .accessibilityIdentifier(accessibilityID)
+    }
+}
+
+struct DividerLine: View {
+    @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
+
+    var body: some View {
+        Rectangle()
+            .fill(editorInterfaceSettings.palette.divider)
+            .frame(height: 1)
+    }
+}
