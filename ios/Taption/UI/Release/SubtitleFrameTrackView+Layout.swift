@@ -297,7 +297,8 @@ extension SubtitleFrameTrackView {
         for selection: SubtitleSegmentSelectionActionState,
         in subtitles: [SubtitleSegment],
         fps: Double,
-        totalFrames: Int
+        totalFrames: Int,
+        magnetSnappingStrengthStep: Int
     ) -> [UUID: SubtitleBoundaryFrameRange] {
         let realSubtitles = subtitles.filter { !$0.isGap }.sorted {
             if $0.start == $1.start { return $0.index < $1.index }
@@ -315,7 +316,8 @@ extension SubtitleFrameTrackView {
             selection: selection,
             targetStartFrame: movedStartFrame,
             fps: fps,
-            totalFrames: totalFrames
+            totalFrames: totalFrames,
+            magnetSnappingStrengthStep: magnetSnappingStrengthStep
         )
     }
 

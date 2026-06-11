@@ -47,18 +47,24 @@ extension EditorCanvasView {
     }
 
     func updateTrackpadSliceVisualOffset(_ offsetY: CGFloat) {
-        let nextOffsetY = max(0, offsetY)
-        if nextOffsetY > 0, trackpadSliceVisualOffsetY <= 0 {
+        let nextOffsetY = offsetY
+        if nextOffsetY != 0, trackpadSliceVisualOffsetY == 0 {
             handleTimelineUserNavigationStarted()
             onPausePlaybackForTimelineInteraction()
         }
         trackpadSliceVisualOffsetY = nextOffsetY
+        
+        let isActive = nextOffsetY != 0
+        isPlayheadSliceDragActive = isActive
+        isPlayheadMovementVisualActive = isActive
     }
 
     func cancelPendingSliceDraftInteractions() {
         pendingSubtitleSplitDraft = nil
         pendingSilencePlayheadAddDraft = nil
         trackpadSliceVisualOffsetY = 0
+        isPlayheadSliceDragActive = false
+        isPlayheadMovementVisualActive = false
     }
 
     func requestTrackpadTwoFingerSlice() {
@@ -69,10 +75,16 @@ extension EditorCanvasView {
                 timelineSubtitles: timelineSubtitles,
                 playheadFrame: playheadFrame,
                 fps: videoState.normalizedFPS
-            ), let slice = targets.slice {
-                requestSubtitleDelete(segmentID: slice.segmentID)
+            ) {
+                if let slice = targets.slice {
+                    requestSubtitleDelete(segmentID: slice.segmentID)
+                } else if let silence = targets.silence {
+                    requestSubtitleDelete(segmentID: silence.silenceSegment.id)
+                }
             }
             trackpadSliceVisualOffsetY = 0
+            isPlayheadSliceDragActive = false
+            isPlayheadMovementVisualActive = false
             return
         }
 
@@ -114,6 +126,10 @@ extension EditorCanvasView {
     }
 
     func requestSubtitleDelete(segmentID: UUID) {
+        if timelineSubtitles.contains(where: { $0.id == segmentID && $0.isGap }) {
+            onDeleteSubtitleRow(segmentID)
+            return
+        }
         guard let selectedSubtitleID, selectedSubtitleID == segmentID else { return }
         onDeleteSubtitleRow(segmentID)
     }

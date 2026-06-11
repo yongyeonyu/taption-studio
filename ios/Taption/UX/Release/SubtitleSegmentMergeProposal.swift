@@ -107,7 +107,8 @@ struct SubtitleSegmentMergeProposal: Identifiable, Equatable, Sendable {
         behavior: SubtitleBoundaryDragBehavior,
         targetFrame: Int,
         fps: Double,
-        totalFrames: Int
+        totalFrames: Int,
+        magnetSnappingStrengthStep: Int = EditorInterfaceSettings.defaultMagnetSnappingStrengthStep
     ) -> SubtitleSegmentMergeProposal? {
         resolveForDrag(
             from: subtitles,
@@ -116,7 +117,8 @@ struct SubtitleSegmentMergeProposal: Identifiable, Equatable, Sendable {
             behavior: behavior,
             targetFrame: targetFrame,
             fps: fps,
-            totalFrames: totalFrames
+            totalFrames: totalFrames,
+            magnetSnappingStrengthStep: magnetSnappingStrengthStep
         )
     }
 
@@ -127,11 +129,22 @@ struct SubtitleSegmentMergeProposal: Identifiable, Equatable, Sendable {
         behavior: SubtitleBoundaryDragBehavior,
         targetFrame: Int,
         fps: Double,
-        totalFrames: Int
+        totalFrames: Int,
+        magnetSnappingStrengthStep: Int = EditorInterfaceSettings.defaultMagnetSnappingStrengthStep
     ) -> SubtitleSegmentMergeProposal? {
         switch behavior {
         case .singleEdge, .singleEdgeMove:
             let sourceRows = orderedRealSubtitleRows(from: subtitles)
+            if behavior == .singleEdge,
+               let exactGapClosureProposal = exactDetachedGapClosureProposal(
+                    from: sourceRows,
+                    segmentID: segmentID,
+                    edge: edge,
+                    targetFrame: targetFrame,
+                    fps: fps
+               ) {
+                return exactGapClosureProposal
+            }
             let previewRows = orderedRealSubtitleRows(
                 from: SubtitleBoundaryAdjustment.adjustedRows(
                     from: sourceRows,
@@ -140,7 +153,8 @@ struct SubtitleSegmentMergeProposal: Identifiable, Equatable, Sendable {
                     targetFrame: targetFrame,
                     fps: fps,
                     totalFrames: totalFrames,
-                    behavior: behavior
+                    behavior: behavior,
+                    magnetSnappingStrengthStep: magnetSnappingStrengthStep
                 )
             )
             let previewIDs = Set(previewRows.map(\.id))
@@ -171,6 +185,87 @@ struct SubtitleSegmentMergeProposal: Identifiable, Equatable, Sendable {
             )
         case .pairedBoundary:
             return nil
+        }
+    }
+
+    private static func exactDetachedGapClosureProposal(
+        from sourceRows: [SubtitleSegment],
+        segmentID: UUID,
+        edge: SubtitleBoundaryEdge,
+        targetFrame: Int,
+        fps: Double
+    ) -> SubtitleSegmentMergeProposal? {
+        guard let index = sourceRows.firstIndex(where: { $0.id == segmentID }) else { return nil }
+        let ranges = SubtitleBoundaryAdjustment.frameRanges(from: sourceRows, fps: fps)
+        let current = sourceRows[index]
+        guard let currentRange = ranges[current.id] else { return nil }
+
+        switch edge {
+        case .start:
+            guard index > 0 else { return nil }
+            let previous = sourceRows[index - 1]
+            guard let previousRange = ranges[previous.id],
+                  previousRange.endFrame < currentRange.startFrame,
+                  targetFrame <= previousRange.endFrame else {
+                return nil
+            }
+            let previewRows = SubtitleTimelineRows.renumber(
+                sourceRows
+                    .filter { $0.id != previous.id }
+                    .map { segment in
+                        guard segment.id == current.id else { return segment }
+                        return segment.updatingTiming(
+                            start: FrameClockSync.time(for: previousRange.endFrame, fps: fps),
+                            end: FrameClockSync.time(for: currentRange.endFrame, fps: fps)
+                        )
+                    }
+            )
+            return SubtitleSegmentMergeProposal(
+                leftSegmentID: previous.id,
+                rightSegmentID: current.id,
+                keepSegmentID: current.id,
+                coveredSegmentIDs: [previous.id],
+                selectedSegmentIDs: [previous.id, current.id],
+                draggedSegmentID: current.id,
+                isMergeOnly: [previous, current].contains(where: \.isBlankManualAddRow),
+                target: .previous,
+                proposedStartFrame: previousRange.endFrame,
+                proposedEndFrame: currentRange.endFrame,
+                previewSubtitles: previewRows
+            )
+
+        case .end:
+            guard index + 1 < sourceRows.count else { return nil }
+            let next = sourceRows[index + 1]
+            guard let nextRange = ranges[next.id],
+                  nextRange.startFrame > currentRange.endFrame,
+                  targetFrame >= nextRange.startFrame else {
+                return nil
+            }
+            let previewRows = SubtitleTimelineRows.renumber(
+                sourceRows
+                    .filter { $0.id != next.id }
+                    .map { segment in
+                        guard segment.id == current.id else { return segment }
+                        return segment.updatingTiming(
+                            start: FrameClockSync.time(for: currentRange.startFrame, fps: fps),
+                            end: FrameClockSync.time(for: nextRange.startFrame, fps: fps)
+                        )
+                    }
+            )
+            return SubtitleSegmentMergeProposal(
+                leftSegmentID: current.id,
+                rightSegmentID: next.id,
+                keepSegmentID: current.id,
+                coveredSegmentIDs: [next.id],
+                selectedSegmentIDs: [current.id, next.id],
+                draggedSegmentID: current.id,
+                isMergeOnly: [current, next].contains(where: \.isBlankManualAddRow),
+                target: .next,
+                proposedStartFrame: currentRange.startFrame,
+                proposedEndFrame: nextRange.startFrame,
+                previewSubtitles: previewRows
+            )
         }
     }
 

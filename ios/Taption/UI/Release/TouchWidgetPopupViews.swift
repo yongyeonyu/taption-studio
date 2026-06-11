@@ -150,8 +150,8 @@ struct SubtitleSplitPopupView: View {
                 .padding(.horizontal, 24)
                 .frame(height: 40)
                 .background(Color.cyan.opacity(0.95))
-                .disabled(currentParts.left.isEmpty)
-                .opacity(currentParts.left.isEmpty ? 0.55 : 1)
+                .disabled(currentParts.left.isEmpty && currentParts.right.isEmpty)
+                .opacity((currentParts.left.isEmpty && currentParts.right.isEmpty) ? 0.55 : 1)
             }
         }
         .padding(16)
@@ -172,7 +172,7 @@ struct SubtitleSplitPopupView: View {
     }
 
     private var canMoveLeft: Bool {
-        cursor > 1
+        cursor > 0
     }
 
     private var canMoveRight: Bool {

@@ -6,6 +6,24 @@ import Testing
 @testable import Taption
 
 extension ContentViewModelTests {
+    @Test func appLaunchAlwaysStartsWithAdminModeDisabledWithoutDroppingInternalChannel() {
+        AppEnvironment.adminModeOverride = true
+
+        let model = ContentViewModel(
+            previewMode: false,
+            appEnvironment: AppEnvironment(environment: ["AISS_APP_CHANNEL": "internal"])
+        )
+
+        #expect(AppEnvironment.adminModeOverride == nil)
+        #expect(!model.appEnvironment.isInternalBuild)
+        #expect(model.internalBuildConfiguration == nil)
+
+        model.toggleAdminMode()
+        #expect(AppEnvironment.adminModeOverride == true)
+        #expect(model.appEnvironment.isInternalBuild)
+        #expect(model.internalBuildConfiguration != nil)
+    }
+
     @Test func requestSRTExportShowsFreeAdGateBeforeExportSheet() {
         let recorder = AutomationEventRecorder()
         let model = ContentViewModel(previewMode: true)
@@ -34,6 +52,33 @@ extension ContentViewModelTests {
         #expect(events.first?.1["ad_format"] == .string(MonetizationAdFormat.shortInterstitial.rawValue))
         #expect(events.first?.1["required_watch_seconds"] == .int(0))
         #expect(events.first?.1["voice_script_recording_count"] == .int(0))
+    }
+
+    @Test func requestSRTExportShowsAdGateWhenSaveAdOverrideForcesAd() {
+        let model = ContentViewModel(previewMode: false, srtSaveAdGateOverride: true)
+        let configuration = AdMobRuntimeConfiguration.current()
+        model.subtitles = [SubtitleSegment(index: 1, start: 0, end: 1, text: "Hello")]
+
+        model.requestSRTExport()
+
+        #expect(model.isSRTExportPresented == false)
+        #expect(model.srtExportAdGatePresentation?.placement == .srtExport)
+        #expect(model.srtExportAdGatePresentation?.format == .shortInterstitial)
+        #expect(model.srtExportAdGatePresentation?.adUnitID == configuration.saveInterstitialAdUnitID)
+        #expect(model.pendingSRTExportAdRequest?.shouldShowAd == true)
+    }
+
+    @Test func requestSRTExportSkipsAdGateWhenSaveAdOverrideDisablesAd() {
+        let model = ContentViewModel(previewMode: false, srtSaveAdGateOverride: false)
+        model.subtitles = [SubtitleSegment(index: 1, start: 0, end: 1, text: "Hello")]
+
+        model.requestSRTExport()
+
+        #expect(model.srtExportAdGatePresentation == nil)
+        #expect(model.isSRTExportPresented == true)
+        #expect(model.statusMessage == AppUIStrings.srtExportRequestedMessage)
+        #expect(model.pendingSRTExportAdRequest?.shouldShowAd == false)
+        #expect(model.pendingSRTExportAdRequest?.format == MonetizationAdFormat.none)
     }
 
     @Test func continuingSRTExportAdGateCompletesPlaceholderAndOpensExporter() async {
@@ -957,6 +1002,48 @@ extension ContentViewModelTests {
         #expect(model.statusMessage == "Editing")
         #expect(events.last?.0 == "srt_export_ad_gate_cancelled")
         #expect(events.last?.1["status"] == .string("cancelled"))
+    }
+
+    @Test func cancellingSRTExportAdGateKeepsPendingSaveAdRequirement() {
+        let model = ContentViewModel(previewMode: false, srtSaveAdGateOverride: true)
+        model.subtitles = [SubtitleSegment(index: 1, start: 0, end: 1, text: "Hello")]
+
+        model.requestSRTExport()
+        model.cancelSRTExportAdGate()
+
+        #expect(model.hasPendingSRTSaveAdRequirement == true)
+        #expect(model.pendingSRTExportAdRequest == nil)
+        #expect(model.srtExportAdGatePresentation == nil)
+    }
+
+    @Test func pendingSaveAdRequirementForcesGateEvenWhenOverrideWouldSkip() {
+        let model = ContentViewModel(previewMode: false, srtSaveAdGateOverride: false)
+        let configuration = AdMobRuntimeConfiguration.current()
+        model.subtitles = [SubtitleSegment(index: 1, start: 0, end: 1, text: "Hello")]
+        model.hasPendingSRTSaveAdRequirement = true
+
+        model.requestSRTExport()
+
+        #expect(model.hasPendingSRTSaveAdRequirement == true)
+        #expect(model.isSRTExportPresented == false)
+        #expect(model.srtExportAdGatePresentation?.placement == .srtExport)
+        #expect(model.srtExportAdGatePresentation?.adUnitID == configuration.saveInterstitialAdUnitID)
+        #expect(model.pendingSRTExportAdRequest?.shouldShowAd == true)
+    }
+
+    @Test func completingSRTExportAdGateClearsPendingSaveAdRequirement() async {
+        let model = ContentViewModel(previewMode: false, srtSaveAdGateOverride: true)
+        model.subtitles = [SubtitleSegment(index: 1, start: 0, end: 1, text: "Hello")]
+
+        model.requestSRTExport()
+        #expect(model.hasPendingSRTSaveAdRequirement == true)
+
+        model.continueSRTExportAfterAdGate()
+        await waitForViewModelTasks()
+
+        #expect(model.hasPendingSRTSaveAdRequirement == false)
+        #expect(model.srtExportAdGatePresentation == nil)
+        #expect(model.isSRTExportPresented == true)
     }
 
     @Test func removeAdsStateUpdatesPurchaseLabelAndKeepsSaveSummaryWithoutAds() {

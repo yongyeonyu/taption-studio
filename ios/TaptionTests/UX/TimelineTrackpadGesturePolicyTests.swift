@@ -46,7 +46,7 @@ struct TimelineTrackpadGesturePolicyTests {
     @Test func singleFingerSmallMotionWaitsForClearPanOrHoldIntent() {
         let decision = TimelineTrackpadGesturePolicy.singleFingerDecision(
             startPoint: CGPoint(x: 120, y: 40),
-            currentPoint: CGPoint(x: 125, y: 43),
+            currentPoint: CGPoint(x: 124, y: 42),
             elapsedTime: 0.08
         )
 
@@ -73,6 +73,17 @@ struct TimelineTrackpadGesturePolicyTests {
         )
 
         #expect(decision == .pending)
+    }
+
+    @Test func modestTwoFingerScaleChangeNowStartsPinchSooner() {
+        let decision = TimelineTrackpadGesturePolicy.twoFingerDecision(
+            startCentroid: CGPoint(x: 120, y: 40),
+            currentCentroid: CGPoint(x: 122, y: 41),
+            startDistance: 96,
+            currentDistance: 99
+        )
+
+        #expect(decision == .pinch)
     }
 
     @Test func pinchStillWinsWhenCentroidAlsoMoves() {
@@ -122,11 +133,21 @@ struct TimelineTrackpadGesturePolicyTests {
     @Test func singleFingerSmallMotionStillWaitsBelowTheNewPanThreshold() {
         let decision = TimelineTrackpadGesturePolicy.singleFingerDecision(
             startPoint: CGPoint(x: 120, y: 40),
-            currentPoint: CGPoint(x: 125.5, y: 42),
+            currentPoint: CGPoint(x: 124.25, y: 41.25),
             elapsedTime: 0.08
         )
 
         #expect(decision == .pending)
+    }
+
+    @Test func singleFingerPanStartsWithSmallerTravelThanBefore() {
+        let decision = TimelineTrackpadGesturePolicy.singleFingerDecision(
+            startPoint: CGPoint(x: 120, y: 40),
+            currentPoint: CGPoint(x: 124.6, y: 41.5),
+            elapsedTime: 0.08
+        )
+
+        #expect(decision == .pan)
     }
 
     @Test func pendingToPanPromotionKeepsOverflowBeyondDeadZone() {
@@ -134,7 +155,7 @@ struct TimelineTrackpadGesturePolicyTests {
             pendingTranslationX: 18
         )
 
-        #expect(translation == 12)
+        #expect(translation == 13.5)
     }
 
     @Test func pendingToPanPromotionPreservesDirectionForReverseDrags() {
@@ -142,7 +163,7 @@ struct TimelineTrackpadGesturePolicyTests {
             pendingTranslationX: -14
         )
 
-        #expect(translation == -8)
+        #expect(translation == -9.5)
     }
 
     @Test func twoFingerSliceVisualOffsetFollowsCentroidMotion() {
@@ -313,5 +334,35 @@ struct TimelineTrackpadGesturePolicyTests {
                 lastMultiTouchInteractionTime: 10.0
             )
         )
+    }
+
+    @Test func twoFingerSwipeUpWithMinimalZoomIsSlice() {
+        let decision = TimelineTrackpadGesturePolicy.twoFingerDecision(
+            startCentroid: CGPoint(x: 120, y: 100),
+            currentCentroid: CGPoint(x: 121, y: 80), // translationY = -20, translationX = 1
+            startDistance: 96,
+            currentDistance: 98 // distanceDelta = 2, scaleDelta = 0.02
+        )
+        #expect(decision == .slice)
+    }
+
+    @Test func twoFingerZoomWithSlightVerticalWiggleIsPinch() {
+        let decision = TimelineTrackpadGesturePolicy.twoFingerDecision(
+            startCentroid: CGPoint(x: 120, y: 100),
+            currentCentroid: CGPoint(x: 132, y: 108), // translationY = 8, translationX = 12
+            startDistance: 96,
+            currentDistance: 126 // distanceDelta = 30, scaleDelta = 0.3125
+        )
+        #expect(decision == .pinch)
+    }
+
+    @Test func twoFingerDiagonalMotionWithoutDominanceIsPending() {
+        let decision = TimelineTrackpadGesturePolicy.twoFingerDecision(
+            startCentroid: CGPoint(x: 120, y: 100),
+            currentCentroid: CGPoint(x: 135, y: 115), // translationY = 15, translationX = 15
+            startDistance: 96,
+            currentDistance: 110 // distanceDelta = 14, scaleDelta = 0.1458
+        )
+        #expect(decision == .pending)
     }
 }

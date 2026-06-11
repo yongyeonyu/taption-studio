@@ -333,10 +333,10 @@ struct PlayheadInteractiveSliceOverlay: View {
                     Circle()
                         .stroke(Color.white.opacity(0.88), lineWidth: 0.8)
                 )
-                .position(x: xPosition, y: gripRestingCenterY)
+                .position(x: xPosition, y: redKnobCenterY)
                 .allowsHitTesting(false)
                 .zIndex(2)
-                .opacity(0.3)
+                .opacity(redKnobOpacity)
 
             Rectangle()
                 .fill(Color.white.opacity(0.001))
@@ -373,6 +373,27 @@ struct PlayheadInteractiveSliceOverlay: View {
 
     private var draggingKnobTopY: CGFloat {
         draggingKnobCenterY - CGFloat(PlayheadVisualState.subtitleTrackMarkerDiameter / 2)
+    }
+
+    private var redKnobCenterY: CGFloat {
+        let offsetY = isDragging ? dragCurrentLocY - dragStartLocY : externalSliceDragOffsetY
+        if offsetY < 0 {
+            let cappedOffsetY = SubtitleSegmentSliceGesture.playheadSliceOffsetY(
+                translationY: offsetY,
+                maxOffsetY: 0
+            )
+            return gripRestingCenterY + cappedOffsetY
+        }
+        return gripRestingCenterY
+    }
+
+    private var redKnobOpacity: Double {
+        let offsetY = isDragging ? dragCurrentLocY - dragStartLocY : externalSliceDragOffsetY
+        if offsetY < 0 {
+            let progress = min(1.0, abs(offsetY) / 34.0)
+            return 0.3 + 0.7 * Double(progress)
+        }
+        return 0.3
     }
 
     private var isCommitAvailable: Bool {
@@ -444,10 +465,14 @@ struct PlayheadInteractiveSliceOverlay: View {
                     }
 
                     if value.translation.height <= -34,
-                       abs(value.translation.height) > abs(value.translation.width) * 1.2,
-                       let targetSegmentID = target?.segmentID {
-                        onCommitDelete(targetSegmentID)
-                        return
+                       abs(value.translation.height) > abs(value.translation.width) * 1.2 {
+                        if let targetSegmentID = target?.segmentID {
+                            onCommitDelete(targetSegmentID)
+                            return
+                        } else if let silenceSegmentID = silenceTarget?.silenceSegment.id {
+                            onCommitDelete(silenceSegmentID)
+                            return
+                        }
                     }
 
                     guard SubtitleSegmentSliceGesture.isCommittedPlayheadSlice(

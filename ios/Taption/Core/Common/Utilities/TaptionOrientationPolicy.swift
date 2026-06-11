@@ -1,15 +1,16 @@
 import UIKit
 
 enum TaptionOrientationPolicy {
-    static let iPhoneMask: UIInterfaceOrientationMask = .portrait
-    static let iPadMask: UIInterfaceOrientationMask = [.landscapeLeft, .landscapeRight]
+    static let releaseMask: UIInterfaceOrientationMask = [.landscapeLeft, .landscapeRight]
 
     static func supportedMask(for idiom: UIUserInterfaceIdiom) -> UIInterfaceOrientationMask {
         switch idiom {
         case .pad:
-            return iPadMask
+            return releaseMask
         default:
-            return iPhoneMask
+            // Keep every fallback aligned with the current public-release contract:
+            // this app is iPad-only and landscape-only for now.
+            return releaseMask
         }
     }
 }

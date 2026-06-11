@@ -14,7 +14,9 @@ struct SegmentTimelineBlockView: View {
     let onTouchSelectSegment: (UUID) -> Void
     let onSelectSegment: (UUID, Int?) -> Void
     let onAddSubtitleFromSilenceSegment: (SubtitleSegment) -> Void
+    let activeEditingSegmentID: UUID?
     let keyboardNavigationController: EditorTextInputNavigationController
+    let onDismissEditingTouch: () -> Void
     let onBeginTextEditing: (UUID) -> Void
     let onEditText: (UUID, String) -> Void
     let onTextFocusChanged: (UUID, Bool) -> Void
@@ -68,7 +70,9 @@ struct SegmentTimelineBlockView: View {
         onTouchSelectSegment: @escaping (UUID) -> Void,
         onSelectSegment: @escaping (UUID, Int?) -> Void,
         onAddSubtitleFromSilenceSegment: @escaping (SubtitleSegment) -> Void,
+        activeEditingSegmentID: UUID?,
         keyboardNavigationController: EditorTextInputNavigationController,
+        onDismissEditingTouch: @escaping () -> Void,
         onBeginTextEditing: @escaping (UUID) -> Void,
         onEditText: @escaping (UUID, String) -> Void,
         onTextFocusChanged: @escaping (UUID, Bool) -> Void,
@@ -106,7 +110,9 @@ struct SegmentTimelineBlockView: View {
         self.onTouchSelectSegment = onTouchSelectSegment
         self.onSelectSegment = onSelectSegment
         self.onAddSubtitleFromSilenceSegment = onAddSubtitleFromSilenceSegment
+        self.activeEditingSegmentID = activeEditingSegmentID
         self.keyboardNavigationController = keyboardNavigationController
+        self.onDismissEditingTouch = onDismissEditingTouch
         self.onBeginTextEditing = onBeginTextEditing
         self.onEditText = onEditText
         self.onTextFocusChanged = onTextFocusChanged
@@ -140,7 +146,7 @@ struct SegmentTimelineBlockView: View {
                 let segment = block.segment
                 ZStack {
                     if drawsCanvasChrome {
-                        (isActive ? editorInterfaceSettings.palette.selectedSubtitleSegmentFill : editorInterfaceSettings.palette.panelBackgroundAlt.opacity(0.56))
+                        (isActive ? editorInterfaceSettings.palette.selectedGapFill : editorInterfaceSettings.palette.panelBackgroundAlt.opacity(0.56))
                     } else {
                         Color.clear
                     }
@@ -169,7 +175,15 @@ struct SegmentTimelineBlockView: View {
                     if !isInteractionLocked && !isTextEditing {
                         TimelineSegmentTapRecognizerOverlay(
                             onSingleTap: { xLocation in
-                                onSelectSegment(segment.id, tapFrame(locationX: xLocation, width: blockDisplayWidth))
+                                if TimelineSubtitleSegmentTouchSelectionPolicy.shouldTreatGapTapAsAddSubtitle(
+                                    locationX: xLocation,
+                                    blockWidth: blockDisplayWidth
+                                ) {
+                                    onAddSubtitleFromSilenceSegment(segment)
+                                } else {
+                                    dismissActiveEditingIfNeeded()
+                                    onSelectSegment(segment.id, tapFrame(locationX: xLocation, width: blockDisplayWidth))
+                                }
                             },
                             onDoubleTap: {}
                         )
@@ -205,10 +219,12 @@ struct SegmentTimelineBlockView: View {
                         TimelineSegmentTapRecognizerOverlay(
                             onSingleTap: { xLocation in
                                 // 삭제 금지: 더블클릭과 싱글클릭 간섭 방지를 위해 UIKit recognizer 사용
+                                dismissActiveEditingIfNeeded()
                                 onSelectSegment(segment.id, tapFrame(locationX: xLocation, width: blockDisplayWidth))
                             },
                             onDoubleTap: {
                                 // 삭제 금지: 더블클릭으로 텍스트 편집 진입
+                                dismissActiveEditingIfNeeded()
                                 onBeginTextEditing(segment.id)
                             }
                         )
@@ -286,6 +302,10 @@ struct SegmentTimelineBlockView: View {
                 .opacity(0.95)
             } else if isLongPressSelected {
                 editorInterfaceSettings.palette.accentSecondary.opacity(0.95)
+            } else if block.segment.isGap {
+                isActive
+                    ? editorInterfaceSettings.palette.selectedGapStroke
+                    : editorInterfaceSettings.palette.gapStroke
             } else {
                 isActive ? editorInterfaceSettings.palette.accentPrimaryStroke : editorInterfaceSettings.palette.inactiveSegmentStroke
             }
@@ -464,7 +484,12 @@ struct SegmentTimelineBlockView: View {
         )
     }
 
+    private func dismissActiveEditingIfNeeded() {
+        guard let activeEditingSegmentID,
+              activeEditingSegmentID != block.segment.id else {
+            return
+        }
+        onDismissEditingTouch()
+    }
+
 }
-
-
-

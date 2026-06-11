@@ -79,6 +79,26 @@ struct TimelineZoomStateTests {
         #expect(zoomOut > 0.70)
     }
 
+    @Test func trackpadPinchSensitivityRespondsFasterThanDefaultDetailedPinch() {
+        let defaultZoomIn = Double(TimelineZoomState.detailedPinchMagnification(1.5))
+        let trackpadZoomIn = Double(
+            TimelineZoomState.detailedPinchMagnification(
+                1.5,
+                sensitivity: TimelineTrackpadView.trackpadDetailedPinchSensitivity
+            )
+        )
+        let defaultZoomOut = Double(TimelineZoomState.detailedPinchMagnification(0.5))
+        let trackpadZoomOut = Double(
+            TimelineZoomState.detailedPinchMagnification(
+                0.5,
+                sensitivity: TimelineTrackpadView.trackpadDetailedPinchSensitivity
+            )
+        )
+
+        #expect(trackpadZoomIn > defaultZoomIn)
+        #expect(trackpadZoomOut < defaultZoomOut)
+    }
+
     @Test func detailedPinchUpdatesScaleMoreGraduallyThanRawMagnification() {
         var state = TimelineZoomState(scale: 4)
 

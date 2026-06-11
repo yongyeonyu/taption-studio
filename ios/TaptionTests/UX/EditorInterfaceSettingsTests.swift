@@ -201,6 +201,29 @@ struct EditorInterfaceSettingsTests {
         }
     }
 
+    @Test func magnetSnappingStrengthClampsPersistsAndKeepsZeroBaseline() throws {
+        let defaultSettings = EditorInterfaceSettings()
+        let weak = EditorInterfaceSettings(magnetSnappingStrengthStep: -99)
+        let strong = EditorInterfaceSettings(magnetSnappingStrengthStep: 99)
+        let roundedTripData = try JSONEncoder().encode(
+            EditorInterfaceSettings(magnetSnappingStrengthStep: 4)
+        )
+        let roundTripped = try JSONDecoder().decode(EditorInterfaceSettings.self, from: roundedTripData)
+        let legacyDecoded = try JSONDecoder().decode(
+            EditorInterfaceSettings.self,
+            from: try #require(#"{"textSizeStep":-2}"#.data(using: .utf8))
+        )
+
+        #expect(defaultSettings.magnetSnappingStrengthStep == 0)
+        #expect(EditorInterfaceSettings.magnetSnappingStrengthMultiplier(for: 0) == 1)
+        #expect(weak.magnetSnappingStrengthStep == -5)
+        #expect(strong.magnetSnappingStrengthStep == 5)
+        #expect(abs(EditorInterfaceSettings.magnetSnappingStrengthMultiplier(for: -5) - 0.5) < 0.0001)
+        #expect(abs(EditorInterfaceSettings.magnetSnappingStrengthMultiplier(for: 5) - 1.5) < 0.0001)
+        #expect(roundTripped.magnetSnappingStrengthStep == 4)
+        #expect(legacyDecoded.magnetSnappingStrengthStep == 0)
+    }
+
     @Test func silenceThresholdSteppingClampsToSafeBounds() {
         let settings = EditorInterfaceSettings(silenceRemovalThreshold: 0.2)
         let lowered = settings.steppingSilenceRemovalThreshold(-99)

@@ -95,12 +95,21 @@ enum KeyboardNavigationOverlayPolicy {
         keyboardHeight: CGFloat,
         overlaySize: CGSize = overlaySize
     ) -> CGPoint {
+        let keyboardInset = max(0, keyboardHeight)
         let halfWidth = overlaySize.width / 2
         let halfHeight = overlaySize.height / 2
         let minX = halfWidth + edgePadding
         let maxX = max(minX, containerSize.width - halfWidth - edgePadding)
         let minY = halfHeight + topPadding
-        let maxY = max(minY, containerSize.height - halfHeight - bottomPadding)
+        // Keep the draggable hub above the software keyboard, but don't pin the
+        // entire diamond that high or the handle feels artificially stuck.
+        let keyboardDragHandleHalfHeight = keyboardInset > 0
+            ? centerDiameter / 2
+            : halfHeight
+        let maxY = max(
+            minY,
+            containerSize.height - keyboardInset - keyboardDragHandleHalfHeight - bottomPadding
+        )
         return CGPoint(
             x: min(max(center.x, minX), maxX),
             y: min(max(center.y, minY), maxY)
@@ -230,5 +239,17 @@ enum KeyboardNavigationOverlayPolicy {
         }
 
         return .none
+    }
+
+    static func shouldIgnoreKeyboardSafeAreaDuringTextEditing(
+        isSubtitleEditorTextFocused: Bool,
+        editingSubtitleEditorID: UUID?,
+        isTimelineSubtitleTextFocused: Bool,
+        editingTimelineSubtitleID: UUID?
+    ) -> Bool {
+        isSubtitleEditorTextFocused
+            || editingSubtitleEditorID != nil
+            || isTimelineSubtitleTextFocused
+            || editingTimelineSubtitleID != nil
     }
 }

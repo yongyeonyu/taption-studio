@@ -256,9 +256,14 @@ struct TimelineViewportCanvas<Content: View>: View {
                 syncPlaybackCenterIfNeeded(layout)
             }
             .onChange(of: followsPlaybackCentered) { _, _ in
-                syncPlaybackCenterIfNeeded(layout)
+                if !syncSelectionCenterIfNeeded(layout) {
+                    syncPlaybackCenterIfNeeded(layout)
+                }
             }
             .onChange(of: selectionFocusToken) { _, _ in
+                syncSelectionCenterIfNeeded(layout)
+            }
+            .onChange(of: selectionFocusFrame) { _, _ in
                 syncSelectionCenterIfNeeded(layout)
             }
             .onChange(of: zoomState.scale) { _, _ in

@@ -21,8 +21,8 @@ enum PlayheadHandleDragIntentDecision: Equatable {
 
 enum TimelineTrackpadGesturePolicy {
     static let singleFingerPlayheadHoldDelay: TimeInterval = 0.20
-    static let singleFingerPanTranslationThreshold: CGFloat = 6
-    static let twoFingerPinchScaleThreshold: CGFloat = 0.035
+    static let singleFingerPanTranslationThreshold: CGFloat = 4.5
+    static let twoFingerPinchScaleThreshold: CGFloat = 0.025
     static let twoFingerPinchDominanceRatio: CGFloat = 0.60
     static let twoFingerSliceTranslationThreshold: CGFloat = 14
     static let twoFingerSliceVerticalDominanceRatio: CGFloat = 1.1
@@ -110,14 +110,18 @@ enum TimelineTrackpadGesturePolicy {
         let distanceDelta = abs(safeCurrentDistance - safeStartDistance)
         let scaleDelta = abs(safeCurrentDistance / safeStartDistance - 1)
 
+        // 1. Slice (Vertical Swipe): Dominant vertical translation with minimal scale/pinch change
         if abs(translationY) >= sliceTranslationThreshold,
-           abs(translationY) > abs(translationX) * sliceVerticalDominanceRatio,
-           scaleDelta <= sliceMaximumScaleDelta {
+           abs(translationY) > abs(translationX) * 1.8,
+           abs(translationY) > distanceDelta * 1.8,
+           scaleDelta <= 0.06 {
             return .slice
         }
 
+        // 2. Pinch (Horizontal Zoom): Dominant change in finger distance with minimal vertical swipe
         if scaleDelta >= pinchScaleThreshold,
-           distanceDelta >= max(3, centroidDelta * pinchDominanceRatio) {
+           distanceDelta >= max(3, centroidDelta * pinchDominanceRatio),
+           distanceDelta > abs(translationY) * 1.5 {
             return .pinch
         }
 

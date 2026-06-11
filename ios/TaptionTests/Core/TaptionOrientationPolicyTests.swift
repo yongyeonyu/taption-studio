@@ -2,10 +2,13 @@ import XCTest
 @testable import Taption
 
 final class TaptionOrientationPolicyTests: XCTestCase {
-    func testPhoneUsesPortraitOnlyMask() {
+    func testPhoneFallbackUsesLandscapeOnlyMask() {
         let mask = TaptionOrientationPolicy.supportedMask(for: .phone)
 
-        XCTAssertEqual(mask, .portrait)
+        XCTAssertTrue(mask.contains(.landscapeLeft))
+        XCTAssertTrue(mask.contains(.landscapeRight))
+        XCTAssertFalse(mask.contains(.portrait))
+        XCTAssertFalse(mask.contains(.portraitUpsideDown))
     }
 
     func testPadUsesLandscapeOnlyMask() {

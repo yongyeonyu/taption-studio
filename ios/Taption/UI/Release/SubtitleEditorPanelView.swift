@@ -28,6 +28,7 @@ struct SubtitleEditorPanelView: View {
     let keyboardNavigationController: EditorTextInputNavigationController
     let editorLayoutForScrollbarResize: EditorPadLandscapeLayout?
     let onEditorLayoutResizePreferenceChanged: (EditorWidgetLayoutPreference) -> Void
+    let onDismissEditingTouch: () -> Void
     let onBeginTextEditing: (UUID) -> Void
     let onTextFocusChanged: (UUID, Bool) -> Void
     @State private var scrollOffsetY: CGFloat = 0
@@ -85,8 +86,10 @@ struct SubtitleEditorPanelView: View {
                                                         onDeleteSilenceSegment: onDeleteSilenceSegment,
                                                         onSplitSilenceSegment: onSplitSilenceSegment,
                                                         onAddSubtitleFromSilenceSegment: onAddSubtitleFromSilenceSegment,
+                                                        activeEditingSubtitleEditorID: focusedSubtitleEditorID,
                                                         forceTextFocus: segment.id == focusedSubtitleEditorID,
                                                         keyboardNavigationController: keyboardNavigationController,
+                                                        onDismissEditingTouch: onDismissEditingTouch,
                                                         onBeginTextEditing: onBeginTextEditing,
                                                         onTextFocusChanged: onTextFocusChanged
                                                     )
@@ -121,7 +124,7 @@ struct SubtitleEditorPanelView: View {
                                         }
                                         .onAppear {
                                             scrollViewportHeight = geometry.size.height
-                                            scrollToSelectionOrActive(animated: false)
+                                            scrollToSelectionOrActive(animated: false, proxy: proxy)
                                         }
                                         .onChange(of: geometry.size.height) { _, height in
                                             scrollViewportHeight = height
@@ -132,7 +135,9 @@ struct SubtitleEditorPanelView: View {
                                                 id: newValue,
                                                 animated: SubtitleEditorScrollFollowPolicy.shouldAnimateSelectionFollow(
                                                     source: scrollFollowSource
-                                                )
+                                                ),
+                                                source: scrollFollowSource,
+                                                proxy: proxy
                                             )
                                         }
                                         .onChange(of: navigationFocusFrame) { _, _ in
@@ -144,7 +149,7 @@ struct SubtitleEditorPanelView: View {
                                             ) else {
                                                 return
                                             }
-                                            scrollToSelectionOrActive(animated: false)
+                                            scrollToSelectionOrActive(animated: false, proxy: proxy)
                                         }
                                         .onChange(of: activeSubtitleID) { previousValue, newValue in
                                             guard selectedSubtitleID == nil else {
@@ -160,7 +165,12 @@ struct SubtitleEditorPanelView: View {
                                             ), let newValue else {
                                                 return
                                             }
-                                            scrollTo(id: newValue, animated: true)
+                                            scrollTo(
+                                                id: newValue,
+                                                animated: true,
+                                                source: scrollFollowSource,
+                                                proxy: proxy
+                                            )
                                         }
                                         .onChange(of: allowsActiveAutoScroll) { _, allowsFollow in
                                             guard selectedSubtitleID == nil else {
@@ -176,13 +186,18 @@ struct SubtitleEditorPanelView: View {
                                             ), let activeSubtitleID else {
                                                 return
                                             }
-                                            scrollTo(id: activeSubtitleID, animated: true)
+                                            scrollTo(
+                                                id: activeSubtitleID,
+                                                animated: true,
+                                                source: scrollFollowSource,
+                                                proxy: proxy
+                                            )
                                         }
                                         .onChange(of: subtitles.map(\.id)) { _, _ in
                                             guard !scrollDriver.isManualScrollActive else {
                                                 return
                                             }
-                                            scrollToSelectionOrActive(animated: false)
+                                            scrollToSelectionOrActive(animated: false, proxy: proxy)
                                         }
 
                                         SubtitleEditorScrollbarView(
@@ -214,25 +229,83 @@ struct SubtitleEditorPanelView: View {
         .accessibilityIdentifier("panel.subtitle_editor")
     }
 
-    private func scrollToSelectionOrActive(animated: Bool) {
+    private func scrollToSelectionOrActive(
+        animated: Bool,
+        proxy: ScrollViewProxy
+    ) {
         guard let targetID = selectedSubtitleID ?? activeSubtitleID else {
             return
         }
-        scrollTo(id: targetID, animated: animated)
+        scrollTo(
+            id: targetID,
+            animated: animated,
+            source: scrollFollowSource,
+            proxy: proxy
+        )
     }
 
-    private func scrollTo(id: UUID, animated: Bool) {
-        if animated {
-            withAnimation(.easeOut(duration: 0.14)) {
-                scrollPosition = ScrollPosition(id: id, anchor: .center)
+    private func scrollTo(
+        id: UUID,
+        animated: Bool,
+        source: SubtitleEditorScrollFollowSource,
+        proxy: ScrollViewProxy
+    ) {
+        switch SubtitleEditorScrollFollowPolicy.selectionFollowBehavior(source: source) {
+        case .center:
+            if animated {
+                withAnimation(.easeOut(duration: 0.14)) {
+                    scrollPosition = ScrollPosition(id: id, anchor: .center)
+                }
+            } else {
+                var transaction = Transaction()
+                transaction.animation = nil
+                withTransaction(transaction) {
+                    scrollPosition = ScrollPosition(id: id, anchor: .center)
+                }
             }
-        } else {
-            var transaction = Transaction()
-            transaction.animation = nil
-            withTransaction(transaction) {
-                scrollPosition = ScrollPosition(id: id, anchor: .center)
+        case let .keepVisible(padding):
+            guard let targetOffsetY = keepVisibleTargetOffset(for: id, padding: padding) else {
+                return
             }
+            scrollToContentOffset(targetOffsetY, proxy: proxy)
         }
+    }
+
+    private func keepVisibleTargetOffset(
+        for id: UUID,
+        padding: CGFloat
+    ) -> CGFloat? {
+        guard let rowRange = rowVerticalRange(for: id) else {
+            return nil
+        }
+        return SubtitleEditorScrollFollowPolicy.keepVisibleTargetOffset(
+            rowMinY: rowRange.minY,
+            rowMaxY: rowRange.maxY,
+            currentOffsetY: scrollOffsetY,
+            viewportHeight: scrollViewportHeight,
+            padding: padding
+        )
+    }
+
+    private func rowVerticalRange(for id: UUID) -> (minY: CGFloat, maxY: CGFloat)? {
+        guard !subtitles.isEmpty else {
+            return nil
+        }
+
+        var currentMinY: CGFloat = 0
+        for segment in subtitles {
+            let rowHeight = SubtitleEditorPanelLayoutMetrics.rowHeight(
+                for: segment,
+                settings: editorInterfaceSettings
+            )
+            let currentMaxY = currentMinY + rowHeight
+            if segment.id == id {
+                return (minY: currentMinY, maxY: currentMaxY)
+            }
+            currentMinY = currentMaxY
+        }
+
+        return nil
     }
 
     private func scrollToContentOffset(_ targetOffsetY: CGFloat, proxy: ScrollViewProxy) {

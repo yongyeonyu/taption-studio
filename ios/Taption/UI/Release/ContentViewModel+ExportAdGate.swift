@@ -156,6 +156,7 @@ extension ContentViewModel {
         if result.adAllowedToContinue {
             statusMessage = AppUIStrings.srtExportAdGateCompletedMessage
         }
+        setPendingSRTSaveAdRequirement(false)
         pendingSRTExportAdRequest = nil
         srtExportAdGatePresentation = nil
         routeConfirmedSRTSave(pendingSRTSaveAction ?? .save)

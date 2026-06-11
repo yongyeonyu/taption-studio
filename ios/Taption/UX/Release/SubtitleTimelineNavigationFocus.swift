@@ -7,9 +7,7 @@ enum SubtitleTimelineNavigationFocus {
         fps: Double,
         allowEdgeFallback: Bool = true
     ) -> UUID? {
-        let rows = subtitles
-            .filter { !$0.isGap }
-            .sorted {
+        let rows = subtitles.sorted {
                 if $0.start == $1.start { return $0.index < $1.index }
                 return $0.start < $1.start
             }

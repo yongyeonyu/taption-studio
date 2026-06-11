@@ -657,7 +657,29 @@ struct HomeBannerAdPlaceholderView: View {
     let presentation: HomeBannerAdPresentation
 
     var body: some View {
-        Color.clear
+        ZStack {
+            Color(red: 0.08, green: 0.09, blue: 0.11)
+            
+            RoundedRectangle(cornerRadius: 6)
+                .stroke(Color.white.opacity(0.12), lineWidth: 1)
+                .padding(.horizontal, 16)
+                .padding(.vertical, 4)
+            
+            HStack(spacing: 8) {
+                Image(systemName: "square.fill.and.line.vertical.and.square")
+                    .font(.system(size: 14, weight: .medium))
+                    .foregroundColor(.white.opacity(0.38))
+                
+                Text("Advertisement Placeholder")
+                    .font(.system(size: 12, weight: .semibold, design: .monospaced))
+                    .foregroundColor(.white.opacity(0.38))
+                
+                Text("(\(presentation.adUnitID))")
+                    .font(.system(size: 10, weight: .regular, design: .monospaced))
+                    .foregroundColor(.white.opacity(0.22))
+                    .lineLimit(1)
+            }
+        }
         .frame(maxWidth: .infinity, minHeight: 52, maxHeight: .infinity)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(AppUIStrings.homeBannerAdTitle)

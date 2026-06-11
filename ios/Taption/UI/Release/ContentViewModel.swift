@@ -260,6 +260,7 @@ final class ContentViewModel: ObservableObject {
     var pendingFCPXMLVideoMode: FinalCutProjectExportVideoMode?
     var pendingSRTSaveFormat: SRTSpeakerColorMode?
     var pendingSRTExportAdRequest: AdMobAdapterRequest?
+    var hasPendingSRTSaveAdRequirement = false
     var pendingSubtitleVideoExportAdGate: PendingSubtitleVideoExportAdGate?
     var fcpxmlExportPreparedSidecarURL: URL?
     var fcpxmlExportPreparedDirectoryURL: URL?
@@ -291,6 +292,7 @@ final class ContentViewModel: ObservableObject {
     let voiceSegmentSpeechTranscriber: any VoiceSegmentSpeechTranscribing
     let voiceInputLiveVADCapturer: any VoiceInputLiveVADCapturing
     let automationLogger: @MainActor (String, [String: AutomationLogValue]) -> Void
+    let srtSaveAdGateOverride: Bool?
     let appEnvironment: AppEnvironment
     let productManager: ProductManager
     let monetizationManager: MonetizationManager
@@ -384,6 +386,7 @@ final class ContentViewModel: ObservableObject {
         subtitleAutosaveRecoveryEnabled: Bool? = nil,
         voiceSegmentSpeechTranscriber: (any VoiceSegmentSpeechTranscribing)? = nil,
         voiceInputLiveVADCapturer: (any VoiceInputLiveVADCapturing)? = nil,
+        srtSaveAdGateOverride: Bool? = nil,
         automationLogger: @escaping @MainActor (String, [String: AutomationLogValue]) -> Void = { event, fields in
             AutomationLogger.shared.log(event, fields: fields)
         }
@@ -400,6 +403,7 @@ final class ContentViewModel: ObservableObject {
             shouldLoadFromStore: subtitleStyleUserSettingsStore != nil
                 || ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil
         )
+        // Keep model bootstrap aligned with app launch: a new session always starts with admin mode disabled.
         AppEnvironment.adminModeOverride = nil
         let resolvedProductManager = productManager ?? ProductManager(appEnvironment: appEnvironment)
         let resolvedMonetizationManager = monetizationManager ?? MonetizationManager(appEnvironment: appEnvironment)
@@ -498,6 +502,10 @@ final class ContentViewModel: ObservableObject {
         self.voiceSegmentSpeechTranscriber = voiceSegmentSpeechTranscriber ?? VoiceSegmentSpeechTranscriberFactory.makeFromEnvironment()
         self.voiceInputLiveVADCapturer = voiceInputLiveVADCapturer ?? VoiceInputLiveVADCapturerFactory.makeFromEnvironment()
         self.automationLogger = automationLogger
+        self.srtSaveAdGateOverride = srtSaveAdGateOverride
+        self.hasPendingSRTSaveAdRequirement = Self.isRunningTests()
+            ? false
+            : UserDefaults.standard.bool(forKey: Self.pendingSRTSaveAdRequirementDefaultsKey)
         self.appEnvironment = appEnvironment
         self.productManager = resolvedProductManager
         self.monetizationManager = resolvedMonetizationManager
@@ -523,30 +531,12 @@ final class ContentViewModel: ObservableObject {
             guard let userInfo = notification.userInfo,
                   let requestID = userInfo["requestID"] as? UUID,
                   let progress = userInfo["progress"] as? Double else { return }
-            self.updateSpeechRegionLoadProgress(requestID: requestID, progress: progress)
+            Task { @MainActor in
+                self.updateSpeechRegionLoadProgress(requestID: requestID, progress: progress)
+            }
         }
 
         invalidateTimelineCache()
-    }
-
-    func refreshLaunchInterstitialBlocking(environment: [String: String]) {
-        let shouldPresentLaunchInterstitial = Self.shouldAutomaticallyPresentLaunchInterstitial(
-            environment: environment,
-            override: launchInterstitialPresentationOverride
-        )
-        let launchInterstitialMonetizationState = Self.launchInterstitialMonetizationState(
-            from: monetizationState,
-            appEnvironment: appEnvironment,
-            environment: environment
-        )
-        let shouldBlock = !previewMode
-            && shouldPresentLaunchInterstitial
-            && !launchInterstitialMonetizationState.removesAds
-
-        isLaunchInterstitialBlocking = shouldBlock
-        if shouldBlock {
-            didResolveLaunchInterstitialOrdering = false
-        }
     }
 
     deinit {
@@ -990,35 +980,6 @@ final class ContentViewModel: ObservableObject {
                 "status": .string("ok")
             ]
         )
-    }
-
-    func handleExitRequest() {
-        handleExitRequest(appExitRequester: SystemAppExitRequester())
-    }
-
-    func handleExitRequest(appExitRequester: AppExitRequesting) {
-        if isHomeScreen {
-            logAutomation("home_exit_requested", fields: ["status": .string("requested")])
-            appExitRequester.requestAppExit()
-            return
-        }
-
-        let adDecision = MonetizationPolicy.decision(for: .sessionExit, state: monetizationState)
-        if adDecision.shouldShowAd {
-            let adRequest = AdMobAdUnitCatalog.request(for: adDecision, context: "exit_session")
-            if adRequest.adUnit?.provider == .placeholder {
-                exitEditorSession()
-                return
-            }
-            statusMessage = AppUIStrings.exitSessionAdPresentationMessage
-            let adMobAdServing = adMobAdServing
-            Task { @MainActor [weak self] in
-                _ = await adMobAdServing.showAd(adRequest)
-                self?.exitEditorSession()
-            }
-        } else {
-            exitEditorSession()
-        }
     }
 
     func flushAutosaveBackupIfNeeded(reason: String = SubtitleAutosaveTrigger.background.rawValue) {

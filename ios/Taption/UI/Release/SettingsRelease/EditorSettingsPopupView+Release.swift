@@ -23,6 +23,28 @@ extension EditorSettingsPopupView {
         }
     }
 
+    var magnetSnappingStrengthRow: some View {
+        let strengthBinding = Binding<Double>(
+            get: { Double(settings.magnetSnappingStrengthStep) },
+            set: { newValue in
+                onChange(settings.updatingMagnetSnappingStrengthStep(Int(newValue.rounded())))
+            }
+        )
+        return sliderValueRow(
+            title: uiText(AppUIStrings.settingsMagnetSnappingStrengthTitle),
+            detail: uiText(AppUIStrings.settingsMagnetSnappingStrengthDetail),
+            value: strengthBinding,
+            range: Double(EditorInterfaceSettings.minimumMagnetSnappingStrengthStep)...Double(EditorInterfaceSettings.maximumMagnetSnappingStrengthStep),
+            step: 1,
+            valueText: magnetSnappingStrengthDisplayValue,
+            minLabel: "-5",
+            maxLabel: "+5",
+            accessibilityID: "slider.settings.magnet_snapping_strength"
+        )
+        .opacity(settings.enableMagnetSnapping ? 1 : 0.5)
+        .disabled(!settings.enableMagnetSnapping)
+    }
+
     var trackpadHorizontalSensitivityRow: some View {
         sliderValueRow(
             title: uiText(AppUIStrings.settingsTrackpadHorizontalSensitivityTitle),
@@ -416,6 +438,14 @@ extension EditorSettingsPopupView {
         return "\(stepText) / \(String(format: "%.2fx", Double(settings.trackpadHorizontalSensitivityMultiplier)))"
     }
 
+    var magnetSnappingStrengthDisplayValue: String {
+        let step = settings.magnetSnappingStrengthStep
+        if step == 0 {
+            return "0"
+        }
+        return step > 0 ? "+\(step)" : "\(step)"
+    }
+
     var temporaryStorageUsageDisplayText: String {
         ByteCountFormatter.string(
             fromByteCount: temporaryWorkspaceUsage.byteCount,
@@ -434,6 +464,7 @@ extension EditorSettingsPopupView {
         VStack(alignment: .leading, spacing: Metrics.rowSpacing) {
             trackpadDirectionToggle
             magnetSnappingToggle
+            magnetSnappingStrengthRow
             trackpadHorizontalSensitivityRow
             trackpadToolColumnSideRow
             diamondHandlePositionRow

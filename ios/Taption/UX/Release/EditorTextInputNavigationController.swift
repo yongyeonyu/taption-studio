@@ -29,7 +29,9 @@ final class EditorTextInputNavigationController: ObservableObject {
         textView: SubtitleMultilineUITextView,
         segmentID: UUID
     ) {
-        guard activeTextView === textView || activeSegmentID == segmentID else {
+        let isMatchingActiveTextView = activeTextView === textView
+        let isLingeringRegistrationForSegment = activeTextView == nil && activeSegmentID == segmentID
+        guard isMatchingActiveTextView || isLingeringRegistrationForSegment else {
             return
         }
         if shouldPreserveKeyboardDuringSubtitleEditorTransfer(from: segmentID) {
@@ -73,6 +75,16 @@ final class EditorTextInputNavigationController: ObservableObject {
         activateKeyboardRetention()
     }
 
+    func shouldPrepareSubtitleEditorFocusAcquisition(
+        currentEditingSegmentID: UUID?,
+        targetSegmentID: UUID
+    ) -> Bool {
+        if let currentEditingSegmentID {
+            return currentEditingSegmentID != targetSegmentID
+        }
+        return pendingSubtitleEditorTransferTargetID != targetSegmentID
+    }
+
     func completeSubtitleEditorTransferIfNeeded(focusedSegmentID: UUID) {
         guard pendingSubtitleEditorTransferTargetID == focusedSegmentID else {
             return
@@ -94,12 +106,22 @@ final class EditorTextInputNavigationController: ObservableObject {
     }
 
     func keyboardNavigationCurrentSegmentID(fallback: UUID?) -> UUID? {
-        keyboardNavigationInteractionSourceID ?? fallback ?? activeSegmentID
+        pendingSubtitleEditorTransferTargetID
+            ?? keyboardNavigationInteractionSourceID
+            ?? fallback
+            ?? activeSegmentID
     }
 
     func shouldBlockKeyboardResignDuringNavigation(for segmentID: UUID) -> Bool {
         pendingSubtitleEditorTransferTargetID == nil
             && keyboardNavigationInteractionSourceID == segmentID
+    }
+
+    func hasActiveTextInputRegistration(
+        mode: KeyboardNavigationOverlayMode,
+        segmentID: UUID
+    ) -> Bool {
+        activeMode == mode && activeSegmentID == segmentID && activeTextView != nil
     }
 
     @discardableResult

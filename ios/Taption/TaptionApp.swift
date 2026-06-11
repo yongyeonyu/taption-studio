@@ -17,6 +17,8 @@ struct TaptionApp: App {
         AudioSessionManager.activatePlaybackSession()
         #endif
 
+        // Launch contract: admin mode must never persist across launches.
+        // Keep the override cleared so startup is always non-admin without forcing the build channel to release.
         AppEnvironment.adminModeOverride = nil
         let appEnvironment = AppEnvironment.current
         if NSClassFromString("XCTestCase") == nil && ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil {
@@ -38,9 +40,7 @@ struct TaptionApp: App {
                 ),
                 "preferred_waveform_resolution": .string(resourceProfile.preferredWaveformResolution.rawValue),
                 "low_power_mode": .bool(resourceProfile.lowPowerModeEnabled),
-                "orientation_policy": .string(
-                    UIDevice.current.userInterfaceIdiom == .pad ? "landscape_only" : "portrait_only"
-                )
+                "orientation_policy": .string("landscape_only")
             ]
         )
     }

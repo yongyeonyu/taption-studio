@@ -24,7 +24,8 @@ enum SubtitleBoundarySnapping {
         minimumFrame: Int,
         maximumFrame: Int,
         excludedOriginalFrames: Set<Int> = [],
-        enableMagnetSnapping: Bool = true
+        enableMagnetSnapping: Bool = true,
+        magnetSnappingStrengthStep: Int = EditorInterfaceSettings.defaultMagnetSnappingStrengthStep
     ) -> Int {
         snapResult(
             requestedFrame: requestedFrame,
@@ -33,7 +34,8 @@ enum SubtitleBoundarySnapping {
             minimumFrame: minimumFrame,
             maximumFrame: maximumFrame,
             excludedOriginalFrames: excludedOriginalFrames,
-            enableMagnetSnapping: enableMagnetSnapping
+            enableMagnetSnapping: enableMagnetSnapping,
+            magnetSnappingStrengthStep: magnetSnappingStrengthStep
         ).snappedFrame
     }
 
@@ -44,7 +46,8 @@ enum SubtitleBoundarySnapping {
         minimumFrame: Int,
         maximumFrame: Int,
         excludedOriginalFrames: Set<Int> = [],
-        enableMagnetSnapping: Bool = true
+        enableMagnetSnapping: Bool = true,
+        magnetSnappingStrengthStep: Int = EditorInterfaceSettings.defaultMagnetSnappingStrengthStep
     ) -> SubtitleBoundarySnapResult {
         let lower = min(minimumFrame, maximumFrame)
         let upper = max(minimumFrame, maximumFrame)
@@ -57,7 +60,10 @@ enum SubtitleBoundarySnapping {
             )
         }
         let normalizedFPS = FrameClockSync.normalizeFPS(fps)
-        let threshold = snapThresholdFrames(fps: normalizedFPS)
+        let threshold = snapThresholdFrames(
+            fps: normalizedFPS,
+            magnetSnappingStrengthStep: magnetSnappingStrengthStep
+        )
         let preparedCandidates = sortedCandidatesIfNeeded(candidates)
         guard !preparedCandidates.isEmpty, threshold > 0 else {
             return SubtitleBoundarySnapResult(
@@ -203,8 +209,56 @@ enum SubtitleBoundarySnapping {
         return deduplicatedCandidates(candidates)
     }
 
-    private static func snapThresholdFrames(fps: Double) -> Int {
-        max(6, Int((FrameClockSync.normalizeFPS(fps) * 0.098).rounded()))
+    static func scaledThresholdFrames(
+        baseFrames: Int,
+        magnetSnappingStrengthStep: Int = EditorInterfaceSettings.defaultMagnetSnappingStrengthStep,
+        minimumFrames: Int = 1,
+        maximumFrames: Int? = nil
+    ) -> Int {
+        let scaled = Int(
+            (
+                Double(baseFrames)
+                    * EditorInterfaceSettings.magnetSnappingStrengthMultiplier(
+                        for: magnetSnappingStrengthStep
+                    )
+            ).rounded()
+        )
+        let clamped = max(minimumFrames, scaled)
+        if let maximumFrames {
+            return min(maximumFrames, clamped)
+        }
+        return clamped
+    }
+
+    static func snapThresholdFrames(
+        fps: Double,
+        magnetSnappingStrengthStep: Int = EditorInterfaceSettings.defaultMagnetSnappingStrengthStep
+    ) -> Int {
+        let baseThreshold = max(6, Int((FrameClockSync.normalizeFPS(fps) * 0.098).rounded()))
+        return scaledThresholdFrames(
+            baseFrames: baseThreshold,
+            magnetSnappingStrengthStep: magnetSnappingStrengthStep
+        )
+    }
+
+    static func playheadSnapThresholdFrames(
+        fps: Double,
+        timelineIsExpanded: Bool,
+        totalFrames: Int,
+        magnetSnappingStrengthStep: Int = EditorInterfaceSettings.defaultMagnetSnappingStrengthStep
+    ) -> Int {
+        let baseThreshold: Int
+        if timelineIsExpanded {
+            baseThreshold = max(6, Int((FrameClockSync.normalizeFPS(fps) * 0.098).rounded()))
+        } else {
+            let totalFrameCount = Double(max(totalFrames, 1))
+            baseThreshold = max(6, min(30, Int((totalFrameCount / 100.0).rounded())))
+        }
+        let playheadThreshold = max(1, Int((Double(baseThreshold) * 1.1 / 3.0).rounded()))
+        return scaledThresholdFrames(
+            baseFrames: playheadThreshold,
+            magnetSnappingStrengthStep: magnetSnappingStrengthStep
+        )
     }
 
     private static func isExcluded(_ candidateFrame: Int, by excludedOriginalFrames: Set<Int>) -> Bool {

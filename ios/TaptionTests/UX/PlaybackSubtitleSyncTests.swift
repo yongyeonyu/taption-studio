@@ -2,12 +2,12 @@ import Testing
 @testable import Taption
 
 struct PlaybackSubtitleSyncTests {
-    @Test func findsActiveSubtitleByFrameAndIgnoresSilenceRows() {
+    @Test func findsActiveSubtitleByFrameIncludingSilenceRows() {
         let gap = SubtitleSegment(index: 0, start: 0, end: 1, text: "", isGap: true)
         let first = SubtitleSegment(index: 1, start: 1, end: 2, text: "First")
         let second = SubtitleSegment(index: 2, start: 3, end: 4, text: "Second")
 
-        #expect(PlaybackSubtitleSync.activeSubtitleID(in: [gap, first, second], currentFrame: 15, fps: 30) == first.id)
+        #expect(PlaybackSubtitleSync.activeSubtitleID(in: [gap, first, second], currentFrame: 15, fps: 30) == gap.id)
         #expect(PlaybackSubtitleSync.activeSubtitleID(in: [gap, first, second], currentFrame: 30, fps: 30) == first.id)
         #expect(PlaybackSubtitleSync.activeSubtitleID(in: [gap, first, second], currentFrame: 60, fps: 30) == nil)
         #expect(PlaybackSubtitleSync.activeSubtitleID(in: [gap, first, second], currentFrame: 90, fps: 30) == second.id)

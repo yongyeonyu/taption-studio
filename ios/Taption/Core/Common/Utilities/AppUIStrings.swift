@@ -40,6 +40,8 @@ enum AppUIStrings {
     static let settingsInvertTrackpadDirectionDetail = "Invert one-finger trackpad direction for subtitle scrolling."
     static let settingsMagnetSnappingTitle = "Magnet Snapping"
     static let settingsMagnetSnappingDetail = "Enable playhead snapping to VAD boundaries and subtitle boundary snapping when dragging."
+    static let settingsMagnetSnappingStrengthTitle = "Magnet Strength"
+    static let settingsMagnetSnappingStrengthDetail = "Adjust every magnet snap distance together. 0 keeps the current behavior; negative values are weaker and positive values are stronger."
     static let settingsTrackpadHorizontalSensitivityTitle = "Trackpad Horizontal Sensitivity"
     static let settingsTrackpadHorizontalSensitivityDetail = "Adjust one-finger horizontal timeline movement. 0 is 1.00x; negative values are slower and positive values are faster."
     static let settingsTrackpadToolColumnSideTitle = "Trackpad Widget Side"

@@ -1,6 +1,10 @@
 import Foundation
+import CoreGraphics
 
 enum TimelineSubtitleSegmentTouchSelectionPolicy {
+    static let gapAddTapMinimumWidth: CGFloat = 88
+    static let gapAddTapRelativeWidth: CGFloat = 0.32
+
     struct SelectionResolutionPreparation: Sendable {
         let signature: ResolutionInvalidationSignature
         let context: SubtitleSegmentSelectionActionState.ResolutionContext
@@ -54,6 +58,20 @@ enum TimelineSubtitleSegmentTouchSelectionPolicy {
         let textValue = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !textValue.isEmpty else { return selectionValue }
         return "\(selectionValue) | \(textValue)"
+    }
+
+    static func shouldTreatGapTapAsAddSubtitle(
+        locationX: CGFloat,
+        blockWidth: CGFloat
+    ) -> Bool {
+        let resolvedWidth = max(0, blockWidth)
+        guard resolvedWidth > 0 else { return false }
+        let activationWidth = min(
+            resolvedWidth,
+            max(gapAddTapMinimumWidth, resolvedWidth * gapAddTapRelativeWidth)
+        )
+        let centerX = resolvedWidth / 2
+        return abs(locationX - centerX) <= activationWidth / 2
     }
 
     static func segmentIDForFrame(

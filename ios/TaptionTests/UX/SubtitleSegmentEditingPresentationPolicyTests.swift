@@ -13,23 +13,42 @@ struct SubtitleSegmentEditingPresentationPolicyTests {
         )
     }
 
-    @Test func boundaryArrowsHideOnlyWhileEditing() {
+    @Test func boundaryArrowsHideOnlyWhileEditingForSubtitleSegments() {
         #expect(
             SubtitleSegmentEditingPresentationPolicy.showsBoundaryArrows(
                 arrowsVisible: true,
-                isEditing: false
+                isEditing: false,
+                isGap: false
             )
         )
         #expect(
             SubtitleSegmentEditingPresentationPolicy.showsBoundaryArrows(
                 arrowsVisible: true,
-                isEditing: true
+                isEditing: true,
+                isGap: false
             ) == false
         )
         #expect(
             SubtitleSegmentEditingPresentationPolicy.showsBoundaryArrows(
                 arrowsVisible: false,
-                isEditing: false
+                isEditing: false,
+                isGap: false
+            ) == false
+        )
+    }
+
+    @Test func gapSegmentsDoNotSupportDirectBoundaryEditing() {
+        #expect(
+            SubtitleSegmentEditingPresentationPolicy.supportsDirectBoundaryEditing(isGap: false)
+        )
+        #expect(
+            SubtitleSegmentEditingPresentationPolicy.supportsDirectBoundaryEditing(isGap: true) == false
+        )
+        #expect(
+            SubtitleSegmentEditingPresentationPolicy.showsBoundaryArrows(
+                arrowsVisible: true,
+                isEditing: false,
+                isGap: true
             ) == false
         )
     }

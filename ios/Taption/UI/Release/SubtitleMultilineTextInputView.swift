@@ -146,7 +146,6 @@ struct SubtitleMultilineTextInputView: UIViewRepresentable {
         }
 
         func textViewDidEndEditing(_ textView: UITextView) {
-            parent.isFocused = false
             if let textView = textView as? SubtitleMultilineUITextView,
                let keyboardNavigationController = parent.keyboardNavigationController,
                let keyboardNavigationSegmentID = parent.keyboardNavigationSegmentID {
@@ -155,6 +154,7 @@ struct SubtitleMultilineTextInputView: UIViewRepresentable {
                     segmentID: keyboardNavigationSegmentID
                 )
             }
+            parent.isFocused = false
         }
 
         func textViewDidChange(_ textView: UITextView) {

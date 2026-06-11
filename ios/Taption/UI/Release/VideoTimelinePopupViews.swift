@@ -134,7 +134,7 @@ struct VideoInfoDetailPopupView: View {
     }
 
     private func handleQuadrantTap(_ quadrant: Int, isInsideCard: Bool) {
-        guard AppEnvironment.current.isInternalBuild else {
+        guard AppEnvironment.current.supportsInternalBuildControls else {
             if !isInsideCard { onDismiss() }
             return
         }

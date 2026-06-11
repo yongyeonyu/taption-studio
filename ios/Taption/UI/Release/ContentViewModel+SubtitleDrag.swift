@@ -228,10 +228,40 @@ extension ContentViewModel {
         logAutomation("subtitle_boundary_drag_cancelled", fields: ["status": .string("ok")])
     }
 
-    func adjustSubtitleBoundary(segmentID: UUID, edge: SubtitleBoundaryEdge, targetFrame: Int) {
+    @discardableResult
+    func adjustSubtitleBoundary(segmentID: UUID, edge: SubtitleBoundaryEdge, targetFrame: Int) -> SubtitleSegmentMergeProposal? {
+        let fps = videoState.normalizedFPS
+        let totalFrames = editableTimelineTotalFrames
+        let isAttached = SubtitleBoundaryAdjustment.isAttachedBoundary(
+            from: subtitles,
+            segmentID: segmentID,
+            edge: edge,
+            fps: fps
+        )
+        let behavior: SubtitleBoundaryDragBehavior = isAttached ? .pairedBoundary : .singleEdge
+
+        if let proposal = SubtitleSegmentMergeProposal.resolveForDrag(
+            from: subtitles,
+            segmentID: segmentID,
+            edge: edge,
+            behavior: behavior,
+            targetFrame: targetFrame,
+            fps: fps,
+            totalFrames: totalFrames,
+            magnetSnappingStrengthStep: editorInterfaceSettings.magnetSnappingStrengthStep
+        ) {
+            return proposal
+        }
+
         let before = subtitles
-        let rows = adjustedSubtitleRows(from: before, segmentID: segmentID, edge: edge, targetFrame: targetFrame)
-        guard rows != before else { return }
+        let rows = adjustedSubtitleRows(
+            from: before,
+            segmentID: segmentID,
+            edge: edge,
+            behavior: behavior,
+            targetFrame: targetFrame
+        )
+        guard rows != before else { return nil }
         subtitles = rows
         selectedSubtitleID = segmentID
         registerSubtitleEdit(before: before)
@@ -245,6 +275,7 @@ extension ContentViewModel {
                 "status": .string("ok")
             ]
         )
+        return nil
     }
 
     func subtitleBoundaryDragSource(segmentID: UUID, edge: SubtitleBoundaryEdge) -> [SubtitleSegment] {
@@ -294,7 +325,9 @@ extension ContentViewModel {
             totalFrames: editableTimelineTotalFrames,
             playheadFrame: videoState.currentFrame,
             behavior: behavior,
-            context: subtitleBoundaryDragSession?.dragContext
+            context: subtitleBoundaryDragSession?.dragContext,
+            enableMagnetSnapping: editorInterfaceSettings.enableMagnetSnapping,
+            magnetSnappingStrengthStep: editorInterfaceSettings.magnetSnappingStrengthStep
         )
     }
 
@@ -348,7 +381,9 @@ extension ContentViewModel {
             targetStartFrame: targetStartFrame,
             fps: videoState.normalizedFPS,
             totalFrames: editableTimelineTotalFrames,
-            context: subtitleSegmentMoveSession?.moveContext
+            context: subtitleSegmentMoveSession?.moveContext,
+            enableMagnetSnapping: editorInterfaceSettings.enableMagnetSnapping,
+            magnetSnappingStrengthStep: editorInterfaceSettings.magnetSnappingStrengthStep
         )
     }
 
@@ -363,7 +398,9 @@ extension ContentViewModel {
             targetStartFrame: targetStartFrame,
             fps: videoState.normalizedFPS,
             totalFrames: editableTimelineTotalFrames,
-            context: subtitleSelectionMoveSession?.moveContext
+            context: subtitleSelectionMoveSession?.moveContext,
+            enableMagnetSnapping: editorInterfaceSettings.enableMagnetSnapping,
+            magnetSnappingStrengthStep: editorInterfaceSettings.magnetSnappingStrengthStep
         )
     }
 
@@ -546,7 +583,8 @@ extension ContentViewModel {
                 behavior: .singleEdge,
                 targetFrame: playheadFrame,
                 fps: fps,
-                totalFrames: totalFrames
+                totalFrames: totalFrames,
+                magnetSnappingStrengthStep: editorInterfaceSettings.magnetSnappingStrengthStep
             ) {
                 return proposal
             }

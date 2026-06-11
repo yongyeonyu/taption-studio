@@ -31,7 +31,8 @@ enum SubtitleSegmentDragPreviewPolicy {
         segmentID: UUID,
         targetStartFrame: Int,
         fps: Double,
-        totalFrames: Int
+        totalFrames: Int,
+        magnetSnappingStrengthStep: Int = EditorInterfaceSettings.defaultMagnetSnappingStrengthStep
     ) -> [UUID: SubtitleBoundaryFrameRange] {
         let originalRanges = SubtitleBoundaryAdjustment.frameRanges(from: subtitles, fps: fps)
         var previewRanges = SubtitleBoundaryAdjustment.movedFrameRanges(
@@ -39,7 +40,8 @@ enum SubtitleSegmentDragPreviewPolicy {
             segmentID: segmentID,
             targetStartFrame: targetStartFrame,
             fps: fps,
-            totalFrames: totalFrames
+            totalFrames: totalFrames,
+            magnetSnappingStrengthStep: magnetSnappingStrengthStep
         )
         if let originalRange = originalRanges[segmentID] {
             previewRanges[segmentID] = originalRange

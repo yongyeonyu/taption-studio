@@ -94,7 +94,7 @@ enum FrameClockSync {
         var firstSegment: (id: UUID, index: Int, lower: Int)? = nil
         var lastSegment: (id: UUID, index: Int, upper: Int)? = nil
 
-        for segment in subtitles where !segment.isGap {
+        for segment in subtitles {
             let range = segmentFrameRange(for: segment, fps: normalizedFPS)
 
             if normalizedCurrentFrame >= range.lowerBound && normalizedCurrentFrame < range.upperBound {

@@ -10,29 +10,13 @@ import UIKit
 
 // MARK: - Export Extension
 extension ContentViewModel {
+    static let srtSaveAdProbability: Double = 0.20
+    static let pendingSRTSaveAdRequirementDefaultsKey = "taption_pending_srt_save_ad_requirement"
+
     func requestSRTExport() {
         pendingSRTSavePurpose = .regular
-
-        if !monetizationState.removesAds && ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil {
-            let defaults = UserDefaults.standard
-            let currentCount = defaults.integer(forKey: "taption_cumulative_save_count") + 1
-            defaults.set(currentCount, forKey: "taption_cumulative_save_count")
-
-            let nextTarget = defaults.integer(forKey: "taption_next_ad_save_target")
-            if nextTarget == 0 {
-                let firstTarget = Int.random(in: 4...6)
-                defaults.set(firstTarget, forKey: "taption_next_ad_save_target")
-            }
-        }
-
-        let adDecision = srtExportAdDecision
-
-        if adDecision.shouldShowAd && !monetizationState.removesAds && ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil {
-            let defaults = UserDefaults.standard
-            let currentCount = defaults.integer(forKey: "taption_cumulative_save_count")
-            let interval = Int.random(in: 4...6)
-            defaults.set(currentCount + interval, forKey: "taption_next_ad_save_target")
-        }
+        let adDecision = requestSRTSaveAdDecision()
+        setPendingSRTSaveAdRequirement(adDecision.shouldShowAd)
 
         let adRequest = AdMobAdUnitCatalog.request(for: adDecision, context: "srt_export")
         let currentFilename = activeSRTSaveFilename
@@ -190,6 +174,8 @@ extension ContentViewModel {
         if isPlaying {
             playbackController.pause()
         } else {
+            // A stale scrub preview frame can pin the timeline even after playback resumes.
+            activeTimelineScrubPreviewFrame = nil
             selectedSubtitleID = nil
             playbackController.play()
         }
@@ -226,6 +212,7 @@ extension ContentViewModel {
             exact: true,
             clearsSelection: false
         )
+        activeTimelineScrubPreviewFrame = nil
         playbackController.play()
         setPlaybackActive(playbackController.isPlaying)
         statusMessage = AppUIStrings.timelineTrackpadSegmentLoopStartedMessage
@@ -785,35 +772,57 @@ extension ContentViewModel {
         }
 
         var srtExportAdDecision: MonetizationAdDecision {
-            let baseDecision = MonetizationPolicy.decision(for: .srtExport, state: monetizationState)
-            if monetizationState.removesAds || ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil {
+            MonetizationPolicy.decision(for: .srtExport, state: monetizationState)
+        }
+
+        func requestSRTSaveAdDecision() -> MonetizationAdDecision {
+            let baseDecision = srtExportAdDecision
+            guard baseDecision.shouldShowAd else {
+                setPendingSRTSaveAdRequirement(false)
                 return baseDecision
             }
 
-            let defaults = UserDefaults.standard
-            let saveCount = defaults.integer(forKey: "taption_cumulative_save_count")
-            let nextTarget = defaults.integer(forKey: "taption_next_ad_save_target")
-
-            if nextTarget == 0 {
+            if hasPendingSRTSaveAdRequirement {
                 return MonetizationAdDecision(
-                    placement: .srtExport,
-                    purchaseState: monetizationState.purchaseStateForLogging,
-                    shouldShowAd: false,
-                    format: .none,
-                    requiredWatchSeconds: nil,
-                    reason: "random_ad_target_uninitialized"
+                    placement: baseDecision.placement,
+                    purchaseState: baseDecision.purchaseState,
+                    shouldShowAd: true,
+                    format: baseDecision.format,
+                    requiredWatchSeconds: baseDecision.requiredWatchSeconds,
+                    reason: "save_requirement_pending"
                 )
             }
 
-            let shouldShow = saveCount >= nextTarget
+            let shouldShowAd: Bool
+            let reason: String
+
+            if let srtSaveAdGateOverride {
+                shouldShowAd = srtSaveAdGateOverride
+                reason = shouldShowAd ? "save_probability_override_hit" : "save_probability_override_skip"
+            } else if ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil {
+                shouldShowAd = true
+                reason = "save_probability_test_default"
+            } else {
+                shouldShowAd = Double.random(in: 0..<1) < Self.srtSaveAdProbability
+                reason = shouldShowAd ? "save_probability_hit_20_percent" : "save_probability_skip_20_percent"
+            }
+
             return MonetizationAdDecision(
-                placement: .srtExport,
-                purchaseState: monetizationState.purchaseStateForLogging,
-                shouldShowAd: shouldShow,
-                format: shouldShow ? .shortInterstitial : .none,
-                requiredWatchSeconds: shouldShow ? MonetizationAdFormat.shortInterstitial.requiredWatchSeconds : nil,
-                reason: shouldShow ? "random_ad_target_reached" : "random_ad_target_not_reached"
+                placement: baseDecision.placement,
+                purchaseState: baseDecision.purchaseState,
+                shouldShowAd: shouldShowAd,
+                format: shouldShowAd ? baseDecision.format : .none,
+                requiredWatchSeconds: shouldShowAd ? baseDecision.requiredWatchSeconds : nil,
+                reason: reason
             )
+        }
+
+        func setPendingSRTSaveAdRequirement(_ isRequired: Bool) {
+            hasPendingSRTSaveAdRequirement = isRequired
+            guard ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil else {
+                return
+            }
+            UserDefaults.standard.set(isRequired, forKey: Self.pendingSRTSaveAdRequirementDefaultsKey)
         }
 
         var homeBannerAdPresentation: HomeBannerAdPresentation {
@@ -1116,14 +1125,12 @@ extension ContentViewModel {
                 return frame
             }
             let fps = videoState.totalFrames > 0 ? videoState.normalizedFPS : 30
-            let baseThreshold: Int
-            if timelineIsExpanded {
-                baseThreshold = max(6, Int((FrameClockSync.normalizeFPS(fps) * 0.098).rounded()))
-            } else {
-                let totalFrames = Double(max(editableTimelineTotalFrames, 1))
-                baseThreshold = max(6, min(30, Int((totalFrames / 100.0).rounded())))
-            }
-            let threshold = max(1, Int((Double(baseThreshold) * 1.1 / 3.0).rounded()))
+            let threshold = SubtitleBoundarySnapping.playheadSnapThresholdFrames(
+                fps: fps,
+                timelineIsExpanded: timelineIsExpanded,
+                totalFrames: editableTimelineTotalFrames,
+                magnetSnappingStrengthStep: editorInterfaceSettings.magnetSnappingStrengthStep
+            )
 
             var bestSnapFrame = frame
             var bestDistance = Int.max

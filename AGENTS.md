@@ -31,14 +31,13 @@
   - 첫 공개 릴리즈는 `iPad landscape only`로 본다. 다음 device roadmap은 `iPad portrait -> iPhone support`다. 성능/해상도/메모리 정책은 `DeviceResourceManager`에 먼저 반영하고, 지원 기기 문서는 `docs/COMPATIBLE_DEVICES.md`를 source of truth로 유지한다.
 
 ## 현재 작업 스냅샷
-- 기준 날짜: `2026-06-11`
+- 기준 날짜: `2026-06-12`
 - canonical branch: `main`
 - canonical project identity:
   - project: `taption.xcodeproj`
   - scheme: `Taption`
   - bundle id: `com.taption.app`
-- 현재 의미:
-  - VAD 경계 1프레임 정밀 정렬 및 무음 세그먼트(Gap)의 에디터 선택/활성화 오류 수정을 완료하고 실기기(iPad) 설치 및 검증을 마쳤습니다.
+  - VAD 경계 1프레임 정밀 정렬 및 무음 세그먼트(Gap)의 에디터 선택/활성화 오류 수정을 마쳤으며, 앱 구동 시 `adminModeOverride = false`로 인해 internal 채널 빌드의 fallback sample ad 로드 매커니즘이 무력화되던 버그를 `nil` 초기화로 수정하여 시작 광고가 올바르게 작동하도록 조치했습니다. 추가로, 무료 모드(Free Mode)에서 상단 배너 광고가 표시되지 않던 오류를 SDK 미임포트 분기 동의 상태 폴백 수정 및 가시적인 프리미엄 플레이스홀더 UI 구현을 통해 완전히 해결했습니다. 추가적으로, 자막 세그먼트 에디터 모드 내 플로팅 네비게이션 `<<` / `>>` 버튼 클릭 시 플레이헤드 싱크 및 글로벌 캔버스 중앙 정렬이 동시 수행되도록 구현하였으며, 포커스 프리캐싱 기술 적용으로 빠른 포커스 이동 시의 딜레이를 없애고, 포커스 전이 시 비동기 블러 이벤트에 의한 편집모드 강제 해제를 방지하는 포커스 잠금(Lock) 처리를 완료했습니다. 또한 플레이헤드가 무음 세그먼트 위에 있을 때 핸들을 위로 스와이프하여 무음 세그먼트를 즉각 삭제(에디터 del과 동일 UX)할 수 있도록 구현했으며, 슬라이스 팝업 내 문자 분할 하한을 0으로 완화하고 left/right 텍스트 모두 비어있는 예외 조건 외에는 split을 승인할 수 있도록 처리하여 왼쪽 끝 드래그 시 2분할 형태(왼쪽 무음, 오른쪽 텍스트)의 leading split 동작을 완전 지원 완료했습니다. 추가로, 트랙패드에서 두 손가락 위로 스와이프 시 플레이헤드 아래의 자막/무음 세그먼트를 즉각 삭제하도록 연동하였으며, 두 손가락 핀치 줌(확대/축소)과 세로 스와이프(쪼개기/삭제) 동작의 혼선을 완벽히 방지하는 1.8배 우세 비율 및 스케일 델타 제한을 반영한 제스처 구분 알고리즘을 도입했습니다. 또한 미사용 변수 및 동시성 관련 컴파일러 경고들도 해결했습니다.
   - 정확한 dirty 상태와 최신 커밋은 항상 이 문서보다 `git status --short --branch`, `git log -1 --oneline`을 우선한다.
   - 구현 우선순위는 여전히 `docs/ACTION_ITEMS.md`가 source of truth다.
 

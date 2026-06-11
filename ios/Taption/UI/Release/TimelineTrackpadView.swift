@@ -80,9 +80,10 @@ enum TimelineTrackpadPanDirection {
 
 struct TimelineTrackpadView: View {
     private static let trackpadFitPinchThreshold = 0.12
-    // The touch widget should feel about 2x less sensitive than the current
-    // visible subtitle movement, especially on iPad.
-    private static let globalCanvasPanSensitivity: CGFloat = 0.25
+    // Keep the touch widget slightly damped versus direct timeline drags,
+    // but not so much that it feels delayed on iPad.
+    static let globalCanvasPanSensitivity: CGFloat = 0.32
+    static let trackpadDetailedPinchSensitivity: Double = 0.56
     private static let playheadDetailDragSensitivity: CGFloat = 1.0 / 3.0
 
     let videoState: VideoPresentationState
@@ -299,14 +300,18 @@ struct TimelineTrackpadView: View {
     }
 
     private func updatePinch(_ magnification: CGFloat, layout: TimelineViewportLayout) {
-        zoomState.updateDetailedPinch(magnification: magnification)
+        zoomState.updateDetailedPinch(
+            magnification: magnification,
+            sensitivity: Self.trackpadDetailedPinchSensitivity
+        )
         alignViewportToPlayhead(layout: layout)
     }
 
     private func finishPinch(_ magnification: CGFloat, layout: TimelineViewportLayout) {
         zoomState.endDetailedPinch(
             magnification: magnification,
-            fitThreshold: Self.trackpadFitPinchThreshold
+            fitThreshold: Self.trackpadFitPinchThreshold,
+            sensitivity: Self.trackpadDetailedPinchSensitivity
         )
         alignViewportToPlayhead(layout: layout)
     }
@@ -1025,7 +1030,7 @@ private final class TimelineTrackpadUIView: UIView {
                 startY: twoFingerStartCentroid.y,
                 currentY: twoFingerLatestCentroid.y,
                 segmentTopY: twoFingerStartCentroid.y
-            ) {
+            ) || SubtitleSegmentSliceGesture.isCommittedPlayheadDeleteSlice(translation: translation) {
                 onTwoFingerSliceTriggered()
             }
             resetTwoFingerSliceVisualOffset()

@@ -34,6 +34,7 @@ struct EditorCanvasView: View {
     let onDeleteSubtitleRow: (UUID) -> Void
     let onDeleteSilenceSegment: (SubtitleSegment) -> Void
     let onSplitSilenceSegment: (SubtitleSegment) -> Void
+    let onSplitSilenceSegmentAtFrame: (SubtitleSegment, Int) -> Void
     let onSplitSubtitleSegment: (UUID, Int, String, String) -> Void
     let onAddSubtitleFromSilenceSegment: (SubtitleSegment) -> Void
     let editorCanvasActions: EditorCanvasActions
@@ -119,7 +120,7 @@ struct EditorCanvasView: View {
     let onOpenAdPrivacyOptions: () -> Void
     let onHelp: () -> Void
     let onExit: () -> Void
-    let onAdjustSubtitleBoundary: (UUID, SubtitleBoundaryEdge, Int) -> Void
+    let onAdjustSubtitleBoundary: (UUID, SubtitleBoundaryEdge, Int) -> SubtitleSegmentMergeProposal?
     let onTabPressed: () -> SubtitleSegmentMergeProposal?
     let timelineZoomScale: Double
     let onTimelineZoomScaleChanged: (Double) -> Void
@@ -610,21 +611,22 @@ struct EditorCanvasView: View {
         .ignoresSafeArea(.container, edges: .bottom)
         .modifier(
             SubtitleEditorKeyboardOverlayModifier(
-                ignoresKeyboard: isSubtitleEditorTextFocused || editingSubtitleEditorID != nil
+                ignoresKeyboard: KeyboardNavigationOverlayPolicy.shouldIgnoreKeyboardSafeAreaDuringTextEditing(
+                    isSubtitleEditorTextFocused: isSubtitleEditorTextFocused,
+                    editingSubtitleEditorID: editingSubtitleEditorID,
+                    isTimelineSubtitleTextFocused: isTimelineSubtitleTextFocused,
+                    editingTimelineSubtitleID: editingTimelineSubtitleID
+                )
             )
         )
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillChangeFrameNotification)) { notification in
             updateKeyboardHeight(from: notification)
         }
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in
-            guard !textInputNavigationController.isKeyboardRetentionActive,
-                  textInputNavigationController.pendingSubtitleEditorTransferTargetID == nil else {
-                return
-            }
-            keyboardHeight = 0
-            editorMode = .normal(selectedID: selectedSubtitleID)
-            floatingKeyboardNavigationCenter = nil
-            textInputNavigationController.clear()
+            handleKeyboardWillHide()
+        }
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardDidHideNotification)) { _ in
+            finalizeKeyboardDismissIfNeeded()
         }
         .onAppear {
             requestForcedPopupFixturesIfNeeded()
@@ -704,12 +706,37 @@ struct EditorCanvasView: View {
         }
     }
 
+    private func handleKeyboardWillHide() {
+        keyboardHeight = 0
+        guard !textInputNavigationController.isKeyboardRetentionActive,
+              textInputNavigationController.pendingSubtitleEditorTransferTargetID == nil else {
+            return
+        }
+        floatingKeyboardNavigationCenter = nil
+    }
+
+    private func finalizeKeyboardDismissIfNeeded() {
+        guard !textInputNavigationController.isKeyboardRetentionActive,
+              textInputNavigationController.pendingSubtitleEditorTransferTargetID == nil,
+              !isSubtitleEditorTextFocused,
+              !isTimelineSubtitleTextFocused,
+              editingSubtitleEditorID == nil,
+              editingTimelineSubtitleID == nil else {
+            return
+        }
+        editorMode = .normal(selectedID: selectedSubtitleID)
+        floatingKeyboardNavigationCenter = nil
+        textInputNavigationController.clear()
+    }
+
     private func adjustSegmentStart(segmentID: UUID, push: Bool) {
         guard let segment = editorSubtitles.first(where: { $0.id == segmentID }) else { return }
         let fps = videoState.normalizedFPS
         let currentFrame = FrameClockSync.frame(for: segment.start, fps: fps)
         let targetFrame = currentFrame + (push ? 1 : -1)
-        onAdjustSubtitleBoundary(segmentID, .start, targetFrame)
+        if let proposal = onAdjustSubtitleBoundary(segmentID, .start, targetFrame) {
+            requestSubtitleMergeProposal(proposal)
+        }
     }
 
     private func adjustSegmentEnd(segmentID: UUID, push: Bool) {
@@ -717,7 +744,9 @@ struct EditorCanvasView: View {
         let fps = videoState.normalizedFPS
         let currentFrame = FrameClockSync.frame(for: segment.end, fps: fps)
         let targetFrame = currentFrame + (push ? 1 : -1)
-        onAdjustSubtitleBoundary(segmentID, .end, targetFrame)
+        if let proposal = onAdjustSubtitleBoundary(segmentID, .end, targetFrame) {
+            requestSubtitleMergeProposal(proposal)
+        }
     }
 
     private func handleTabPressed() {

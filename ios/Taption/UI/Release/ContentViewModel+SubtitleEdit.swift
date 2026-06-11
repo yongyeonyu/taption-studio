@@ -257,97 +257,14 @@ extension ContentViewModel {
         }
 
         func deleteSubtitleRow(for segmentID: UUID) {
-            guard let index = subtitles.firstIndex(where: { $0.id == segmentID }) else { return }
-            let targetSegment = subtitles[index]
+            guard let targetSegment = subtitle(for: segmentID) else { return }
 
             if targetSegment.isGap {
-                let precedingGap = (index > 0 && subtitles[index - 1].isGap) ? subtitles[index - 1] : nil
-                let succeedingGap = (index + 1 < subtitles.count && subtitles[index + 1].isGap) ? subtitles[index + 1] : nil
-
-                guard precedingGap != nil || succeedingGap != nil else {
-                    return
-                }
-
-                let before = subtitles
-                var updated = subtitles
-
-                if let prec = precedingGap, let succ = succeedingGap {
-                    let mergedGap = SubtitleSegment(
-                        id: prec.id,
-                        index: prec.index,
-                        start: prec.start,
-                        end: succ.end,
-                        text: "",
-                        speaker: nil,
-                        speakerLineAssignments: nil,
-                        isGap: true,
-                        source: prec.source
-                    )
-                    updated.remove(at: index + 1)
-                    updated.remove(at: index)
-                    updated[index - 1] = mergedGap
-                } else if let prec = precedingGap {
-                    let mergedGap = SubtitleSegment(
-                        id: prec.id,
-                        index: prec.index,
-                        start: prec.start,
-                        end: targetSegment.end,
-                        text: "",
-                        speaker: nil,
-                        speakerLineAssignments: nil,
-                        isGap: true,
-                        source: prec.source
-                    )
-                    updated.remove(at: index)
-                    updated[index - 1] = mergedGap
-                } else if let succ = succeedingGap {
-                    let mergedGap = SubtitleSegment(
-                        id: targetSegment.id,
-                        index: targetSegment.index,
-                        start: targetSegment.start,
-                        end: succ.end,
-                        text: "",
-                        speaker: nil,
-                        speakerLineAssignments: nil,
-                        isGap: true,
-                        source: targetSegment.source
-                    )
-                    updated.remove(at: index + 1)
-                    updated[index] = mergedGap
-                }
-
-                subtitles = updated.enumerated().map { offset, segment in
-                    SubtitleSegment(
-                        id: segment.id,
-                        index: offset + 1,
-                        start: segment.start,
-                        end: segment.end,
-                        text: segment.text,
-                        speaker: segment.speaker,
-                        speakerLineAssignments: segment.speakerLineAssignments,
-                        isGap: segment.isGap,
-                        source: segment.source
-                    )
-                }
-                if selectedSubtitleID == segmentID {
-                    selectedSubtitleID = nil
-                }
-                if voiceScriptState.selectedSegmentID == segmentID {
-                    voiceScriptState.selectedSegmentID = nil
-                }
-                voiceScriptState.clearRecording(for: segmentID)
-                registerSubtitleEdit(before: before)
-                statusMessage = AppUIStrings.silenceSegmentDeletedMessage
-                logAutomation(
-                    "silence_segment_merged",
-                    fields: [
-                        "index": .int(targetSegment.index),
-                        "remaining_count": .int(subtitles.count),
-                        "status": .string("ok")
-                    ]
-                )
+                deleteSilenceSegment(targetSegment)
                 return
             }
+
+            guard let index = subtitleIndex(for: segmentID) else { return }
 
             let before = subtitles
             let deletedIndex = subtitles[index].index
@@ -382,6 +299,70 @@ extension ContentViewModel {
                     "status": .string("ok")
                 ]
             )
+        }
+
+        @discardableResult
+        private func deleteIsolatedSilenceSegmentByAbsorbingNeighbors(_ silence: SubtitleSegment) -> Bool {
+            guard silence.isGap,
+                  let timelineIndex = timelineSubtitles.firstIndex(where: { $0.id == silence.id }),
+                  timelineIndex > 0,
+                  timelineIndex + 1 < timelineSubtitles.count else {
+                return false
+            }
+
+            let leftNeighbor = timelineSubtitles[timelineIndex - 1]
+            let rightNeighbor = timelineSubtitles[timelineIndex + 1]
+            guard !leftNeighbor.isGap,
+                  !rightNeighbor.isGap,
+                  let leftIndex = subtitleIndex(for: leftNeighbor.id),
+                  let rightIndex = subtitleIndex(for: rightNeighbor.id) else {
+                return false
+            }
+
+            let fps = canvasVideoState.normalizedFPS
+            let startFrame = FrameClockSync.frame(for: silence.start, fps: fps, mode: .nearest)
+            let endFrame = max(startFrame + 1, FrameClockSync.frame(for: silence.end, fps: fps, mode: .nearest))
+            guard endFrame > startFrame else { return false }
+
+            let midpointFrame = startFrame + max(0, (endFrame - startFrame) / 2)
+            let midpointTime = FrameClockSync.time(for: midpointFrame, fps: fps)
+
+            let before = subtitles
+            var updated = subtitles
+            updated[leftIndex] = leftNeighbor.updatingTiming(
+                start: leftNeighbor.start,
+                end: midpointTime
+            )
+            updated[rightIndex] = rightNeighbor.updatingTiming(
+                start: midpointTime,
+                end: rightNeighbor.end
+            )
+
+            if let rawGapIndex = updated.firstIndex(where: { $0.id == silence.id }) {
+                updated.remove(at: rawGapIndex)
+            }
+
+            subtitles = SubtitleTimelineRows.renumber(updated)
+            if selectedSubtitleID == silence.id {
+                selectedSubtitleID = nil
+            }
+            if voiceScriptState.selectedSegmentID == silence.id {
+                voiceScriptState.selectedSegmentID = nil
+            }
+            voiceScriptState.clearRecording(for: silence.id)
+            registerSubtitleEdit(before: before)
+            statusMessage = AppUIStrings.silenceSegmentDeletedMessage
+            logAutomation(
+                "silence_segment_merged",
+                fields: [
+                    "index": .int(silence.index),
+                    "midpoint_frame": .int(midpointFrame),
+                    "remaining_count": .int(subtitles.count),
+                    "mode": .string("absorb_neighbors"),
+                    "status": .string("ok")
+                ]
+            )
+            return true
         }
 
         func selectSubtitle(_ segmentID: UUID) {
@@ -515,7 +496,7 @@ extension ContentViewModel {
             return true
         }
 
-        func splitSilenceSegment(_ silence: SubtitleSegment) {
+        func splitSilenceSegment(_ silence: SubtitleSegment, splitFrame requestedSplitFrame: Int? = nil) {
             guard silence.isGap else { return }
             let fps = videoState.normalizedFPS
             let startFrame = FrameClockSync.frame(for: silence.start, fps: fps, mode: .nearest)
@@ -523,7 +504,11 @@ extension ContentViewModel {
             guard endFrame - startFrame >= 2 else { return }
 
             let splitFrame: Int
-            if videoState.currentFrame > startFrame, videoState.currentFrame < endFrame {
+            if let requestedSplitFrame,
+               requestedSplitFrame > startFrame,
+               requestedSplitFrame < endFrame {
+                splitFrame = requestedSplitFrame
+            } else if videoState.currentFrame > startFrame, videoState.currentFrame < endFrame {
                 splitFrame = videoState.currentFrame
             } else {
                 splitFrame = startFrame + max(1, (endFrame - startFrame) / 2)
@@ -543,6 +528,8 @@ extension ContentViewModel {
                 index: silence.index + 1
             )
 
+            // 설계적 결정: 분할된 무음 세그먼트(isGap = true)의 경계 및 시간 정보를 저장 데이터에 보존하기 위해,
+            // subtitles 배열에 명시적으로 추가합니다. 이는 UI 리프레시나 내보내기 시 무결하게 처리됩니다.
             if let existingIndex = subtitles.firstIndex(where: { $0.id == silence.id }) {
                 subtitles.remove(at: existingIndex)
             }
@@ -563,6 +550,9 @@ extension ContentViewModel {
 
         func deleteSilenceSegment(_ silence: SubtitleSegment) {
             guard silence.isGap else { return }
+            if deleteIsolatedSilenceSegmentByAbsorbingNeighbors(silence) {
+                return
+            }
             guard let index = subtitles.firstIndex(where: { $0.id == silence.id }) else { return }
 
             let precedingGap = (index > 0 && subtitles[index - 1].isGap) ? subtitles[index - 1] : nil
@@ -674,7 +664,50 @@ extension ContentViewModel {
             }
 
             let leftText = splitTextWithoutLeadingDash(rawLeftText)
+            let isLeadingSplit = leftText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
             let isTrailingSplit = rawRightText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+
+            if isLeadingSplit {
+                let totalFrames = endFrame - startFrame
+                if totalFrames >= minimumFrames * 2 {
+                    let splitFrame = max(startFrame + minimumFrames, min(endFrame - minimumFrames, requestedSplitFrame))
+                    let silence = SubtitleTimelineRows.silenceSegment(
+                        startFrame: startFrame,
+                        endFrame: splitFrame,
+                        fps: fps,
+                        index: current.index
+                    )
+                    let right = SubtitleSegment(
+                        index: current.index + 1,
+                        start: FrameClockSync.time(for: splitFrame, fps: fps),
+                        end: FrameClockSync.time(for: endFrame, fps: fps),
+                        text: rawRightText,
+                        speaker: current.speaker,
+                        speakerLineAssignments: current.speakerLineAssignments,
+                        isGap: false,
+                        source: current.source
+                    )
+
+                    let before = subtitles
+                    subtitles[index] = silence
+                    subtitles.insert(right, at: index + 1)
+                    subtitles = SubtitleTimelineRows.renumber(subtitles)
+                    selectedSubtitleID = right.id
+                    registerSubtitleEdit(before: before)
+                    statusMessage = AppUIStrings.subtitleSplitMessage
+                    logAutomation(
+                        "subtitle_segment_split_with_leading_silence",
+                        fields: [
+                            "segment_id": .string(segmentID.uuidString),
+                            "start_frame": .int(startFrame),
+                            "split_frame": .int(splitFrame),
+                            "end_frame": .int(endFrame),
+                            "status": .string("ok")
+                        ]
+                    )
+                    return
+                }
+            }
 
             if isTrailingSplit {
                 let totalFrames = endFrame - startFrame
@@ -798,6 +831,9 @@ extension ContentViewModel {
                 text: AppUIStrings.newSubtitleText
             )
 
+            // 무음 분할(splitSilenceSegment)로 인해 이미 subtitles에
+            // isGap=true인 무음 세그먼트가 영구 상태로 들어가 있던 경우 덮어쓰고,
+            // 동적으로 가상 합성되어 리스트에만 존재하던 갭인 경우 append합니다.
             if let existingIndex = subtitles.firstIndex(where: { $0.id == silence.id }) {
                 subtitles[existingIndex] = newSegment
             } else {

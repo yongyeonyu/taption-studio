@@ -146,7 +146,8 @@ enum SubtitleBoundaryAdjustment {
         playheadFrame: Int? = nil,
         behavior: SubtitleBoundaryDragBehavior = .pairedBoundary,
         context: SubtitleBoundaryDragContext? = nil,
-        enableMagnetSnapping: Bool = true
+        enableMagnetSnapping: Bool = true,
+        magnetSnappingStrengthStep: Int = EditorInterfaceSettings.defaultMagnetSnappingStrengthStep
     ) -> [UUID: SubtitleBoundaryFrameRange] {
         resolvedFrameAdjustment(
             from: subtitles,
@@ -158,7 +159,8 @@ enum SubtitleBoundaryAdjustment {
             playheadFrame: playheadFrame,
             behavior: behavior,
             context: context,
-            enableMagnetSnapping: enableMagnetSnapping
+            enableMagnetSnapping: enableMagnetSnapping,
+            magnetSnappingStrengthStep: magnetSnappingStrengthStep
         ).ranges
     }
 
@@ -172,7 +174,8 @@ enum SubtitleBoundaryAdjustment {
         playheadFrame: Int? = nil,
         behavior: SubtitleBoundaryDragBehavior = .pairedBoundary,
         context: SubtitleBoundaryDragContext? = nil,
-        enableMagnetSnapping: Bool = true
+        enableMagnetSnapping: Bool = true,
+        magnetSnappingStrengthStep: Int = EditorInterfaceSettings.defaultMagnetSnappingStrengthStep
     ) -> [SubtitleSegment] {
         let adjustment = resolvedFrameAdjustment(
             from: subtitles,
@@ -184,7 +187,8 @@ enum SubtitleBoundaryAdjustment {
             playheadFrame: playheadFrame,
             behavior: behavior,
             context: context,
-            enableMagnetSnapping: enableMagnetSnapping
+            enableMagnetSnapping: enableMagnetSnapping,
+            magnetSnappingStrengthStep: magnetSnappingStrengthStep
         )
         guard adjustment.didAdjust else {
             return adjustment.rows
@@ -212,7 +216,8 @@ enum SubtitleBoundaryAdjustment {
         fps: Double,
         totalFrames: Int,
         context: SubtitleBoundaryDragContext? = nil,
-        enableMagnetSnapping: Bool = true
+        enableMagnetSnapping: Bool = true,
+        magnetSnappingStrengthStep: Int = EditorInterfaceSettings.defaultMagnetSnappingStrengthStep
     ) -> [UUID: SubtitleBoundaryFrameRange] {
         resolvedFrameMove(
             from: subtitles,
@@ -221,7 +226,8 @@ enum SubtitleBoundaryAdjustment {
             fps: fps,
             totalFrames: totalFrames,
             context: context,
-            enableMagnetSnapping: enableMagnetSnapping
+            enableMagnetSnapping: enableMagnetSnapping,
+            magnetSnappingStrengthStep: magnetSnappingStrengthStep
         ).ranges
     }
 
@@ -232,7 +238,8 @@ enum SubtitleBoundaryAdjustment {
         fps: Double,
         totalFrames: Int,
         context: SubtitleBoundaryDragContext? = nil,
-        enableMagnetSnapping: Bool = true
+        enableMagnetSnapping: Bool = true,
+        magnetSnappingStrengthStep: Int = EditorInterfaceSettings.defaultMagnetSnappingStrengthStep
     ) -> [SubtitleSegment] {
         let adjustment = resolvedFrameMove(
             from: subtitles,
@@ -241,7 +248,8 @@ enum SubtitleBoundaryAdjustment {
             fps: fps,
             totalFrames: totalFrames,
             context: context,
-            enableMagnetSnapping: enableMagnetSnapping
+            enableMagnetSnapping: enableMagnetSnapping,
+            magnetSnappingStrengthStep: magnetSnappingStrengthStep
         )
         guard adjustment.didAdjust else {
             return adjustment.rows
@@ -269,7 +277,8 @@ enum SubtitleBoundaryAdjustment {
         fps: Double,
         totalFrames: Int,
         context: SubtitleBoundaryDragContext? = nil,
-        enableMagnetSnapping: Bool = true
+        enableMagnetSnapping: Bool = true,
+        magnetSnappingStrengthStep: Int = EditorInterfaceSettings.defaultMagnetSnappingStrengthStep
     ) -> [UUID: SubtitleBoundaryFrameRange] {
         resolvedSelectionFrameMove(
             from: subtitles,
@@ -278,7 +287,8 @@ enum SubtitleBoundaryAdjustment {
             fps: fps,
             totalFrames: totalFrames,
             context: context,
-            enableMagnetSnapping: enableMagnetSnapping
+            enableMagnetSnapping: enableMagnetSnapping,
+            magnetSnappingStrengthStep: magnetSnappingStrengthStep
         ).ranges
     }
 
@@ -289,7 +299,8 @@ enum SubtitleBoundaryAdjustment {
         fps: Double,
         totalFrames: Int,
         context: SubtitleBoundaryDragContext? = nil,
-        enableMagnetSnapping: Bool = true
+        enableMagnetSnapping: Bool = true,
+        magnetSnappingStrengthStep: Int = EditorInterfaceSettings.defaultMagnetSnappingStrengthStep
     ) -> [SubtitleSegment] {
         let adjustment = resolvedSelectionFrameMove(
             from: subtitles,
@@ -298,7 +309,8 @@ enum SubtitleBoundaryAdjustment {
             fps: fps,
             totalFrames: totalFrames,
             context: context,
-            enableMagnetSnapping: enableMagnetSnapping
+            enableMagnetSnapping: enableMagnetSnapping,
+            magnetSnappingStrengthStep: magnetSnappingStrengthStep
         )
         guard adjustment.didAdjust else {
             return adjustment.rows

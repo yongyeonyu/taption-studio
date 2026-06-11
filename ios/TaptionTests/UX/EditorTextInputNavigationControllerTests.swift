@@ -24,6 +24,41 @@ struct EditorTextInputNavigationControllerTests {
     }
 
     @MainActor
+    @Test func initialSubtitleEditorEntryArmsFocusAcquisitionLock() {
+        let controller = EditorTextInputNavigationController()
+        let targetID = UUID()
+
+        #expect(
+            controller.shouldPrepareSubtitleEditorFocusAcquisition(
+                currentEditingSegmentID: nil,
+                targetSegmentID: targetID
+            )
+        )
+
+        controller.prepareSubtitleEditorTransfer(to: targetID)
+
+        #expect(
+            !controller.shouldPrepareSubtitleEditorFocusAcquisition(
+                currentEditingSegmentID: nil,
+                targetSegmentID: targetID
+            )
+        )
+    }
+
+    @MainActor
+    @Test func focusAcquisitionSkipsAlreadyEditingTargetSegment() {
+        let controller = EditorTextInputNavigationController()
+        let currentID = UUID()
+
+        #expect(
+            !controller.shouldPrepareSubtitleEditorFocusAcquisition(
+                currentEditingSegmentID: currentID,
+                targetSegmentID: currentID
+            )
+        )
+    }
+
+    @MainActor
     @Test func unregisterPreservesPendingTransferForSourceRow() {
         let controller = EditorTextInputNavigationController()
         let currentID = UUID()
@@ -46,6 +81,34 @@ struct EditorTextInputNavigationControllerTests {
         #expect(controller.pendingSubtitleEditorTransferTargetID == targetID)
         #expect(controller.shouldPreserveKeyboardDuringSubtitleEditorTransfer(from: currentID))
         #expect(controller.isKeyboardRetentionActive)
+    }
+
+    @MainActor
+    @Test func unregisterIgnoresStaleTextViewWhenNewTextViewForSameSegmentIsActive() {
+        let controller = EditorTextInputNavigationController()
+        let segmentID = UUID()
+        let oldTextView = SubtitleMultilineUITextView()
+        let newTextView = SubtitleMultilineUITextView()
+
+        controller.register(
+            textView: oldTextView,
+            mode: .subtitleEditor,
+            segmentID: segmentID
+        )
+        controller.register(
+            textView: newTextView,
+            mode: .subtitleEditor,
+            segmentID: segmentID
+        )
+
+        controller.unregister(
+            textView: oldTextView,
+            segmentID: segmentID
+        )
+
+        #expect(controller.activeSegmentID == segmentID)
+        #expect(controller.activeMode == .subtitleEditor)
+        #expect(controller.hasActiveTextInputRegistration(mode: .subtitleEditor, segmentID: segmentID))
     }
 
     @MainActor
@@ -81,6 +144,35 @@ struct EditorTextInputNavigationControllerTests {
 
         controller.completeSubtitleEditorTransferIfNeeded(focusedSegmentID: targetID)
 
+        #expect(!controller.isKeyboardRetentionActive)
+    }
+
+    @MainActor
+    @Test func pendingTransferTargetBecomesImmediateKeyboardNavigationCurrentSegment() {
+        let controller = EditorTextInputNavigationController()
+        let currentID = UUID()
+        let targetID = UUID()
+
+        controller.beginKeyboardNavigationInteraction(from: currentID)
+        controller.prepareSubtitleEditorTransfer(to: targetID)
+
+        #expect(controller.keyboardNavigationCurrentSegmentID(fallback: currentID) == targetID)
+    }
+
+    @MainActor
+    @Test func clearResetsPendingTransferAndKeyboardNavigationInteraction() {
+        let controller = EditorTextInputNavigationController()
+        let currentID = UUID()
+        let targetID = UUID()
+
+        controller.beginKeyboardNavigationInteraction(from: currentID)
+        controller.prepareSubtitleEditorTransfer(to: targetID)
+
+        controller.clear()
+
+        #expect(controller.pendingSubtitleEditorTransferTargetID == nil)
+        #expect(controller.keyboardNavigationCurrentSegmentID(fallback: nil) == nil)
+        #expect(!controller.shouldBlockKeyboardResignDuringNavigation(for: currentID))
         #expect(!controller.isKeyboardRetentionActive)
     }
 }

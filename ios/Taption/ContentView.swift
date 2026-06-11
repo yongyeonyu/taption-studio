@@ -342,6 +342,9 @@ struct ContentView: View {
             onSplitSilenceSegment: { silence in
                 model.splitSilenceSegment(silence)
             },
+            onSplitSilenceSegmentAtFrame: { silence, splitFrame in
+                model.splitSilenceSegment(silence, splitFrame: splitFrame)
+            },
             onSplitSubtitleSegment: { segmentID, splitFrame, leftText, rightText in
                 model.splitSubtitleSegment(
                     segmentID: segmentID,
@@ -512,7 +515,7 @@ struct ContentView: View {
             onHelp: { presentHelp() },
             onExit: { model.handleExitRequest() },
             onAdjustSubtitleBoundary: { segmentID, edge, targetFrame in
-                model.adjustSubtitleBoundary(segmentID: segmentID, edge: edge, targetFrame: targetFrame)
+                return model.adjustSubtitleBoundary(segmentID: segmentID, edge: edge, targetFrame: targetFrame)
             },
             onTabPressed: {
                 model.handleTabShortcutPressed()

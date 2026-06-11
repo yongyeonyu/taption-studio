@@ -11,7 +11,8 @@ extension SubtitleBoundaryAdjustment {
         playheadFrame: Int? = nil,
         behavior: SubtitleBoundaryDragBehavior,
         context: SubtitleBoundaryDragContext? = nil,
-        enableMagnetSnapping: Bool = true
+        enableMagnetSnapping: Bool = true,
+        magnetSnappingStrengthStep: Int = EditorInterfaceSettings.defaultMagnetSnappingStrengthStep
     ) -> ResolvedFrameAdjustment {
         let normalizedFPS = context?.normalizedFPS ?? FrameClockSync.normalizeFPS(fps)
         let minimumFrames = max(1, FrameClockSync.frame(for: 0.1, fps: normalizedFPS, mode: .ceil))
@@ -48,7 +49,8 @@ extension SubtitleBoundaryAdjustment {
                         normalizedFPS: normalizedFPS,
                         totalFrames: totalFrames,
                         playheadFrame: playheadFrame,
-                        enableMagnetSnapping: enableMagnetSnapping
+                        enableMagnetSnapping: enableMagnetSnapping,
+                        magnetSnappingStrengthStep: magnetSnappingStrengthStep
                     ) {
                         return gapClosingShift
                     } else {
@@ -89,7 +91,8 @@ extension SubtitleBoundaryAdjustment {
                 normalizedFPS: normalizedFPS,
                 totalFrames: totalFrames,
                 playheadFrame: playheadFrame,
-                enableMagnetSnapping: enableMagnetSnapping
+                enableMagnetSnapping: enableMagnetSnapping,
+                magnetSnappingStrengthStep: magnetSnappingStrengthStep
             )
         }
         let currentStartFrame = currentRange.startFrame
@@ -131,7 +134,8 @@ extension SubtitleBoundaryAdjustment {
                 minimumFrame: lowerFrame,
                 maximumFrame: upperFrame,
                 excludedOriginalFrames: Set([currentStartFrame]),
-                enableMagnetSnapping: enableMagnetSnapping
+                enableMagnetSnapping: enableMagnetSnapping,
+                magnetSnappingStrengthStep: magnetSnappingStrengthStep
             )
             ranges[current.id] = SubtitleBoundaryFrameRange(startFrame: adjustedFrame, endFrame: currentEndFrame)
             if let attachedPreviousIndex {
@@ -181,7 +185,8 @@ extension SubtitleBoundaryAdjustment {
                 minimumFrame: lowerFrame,
                 maximumFrame: upperFrame,
                 excludedOriginalFrames: Set([currentEndFrame]),
-                enableMagnetSnapping: enableMagnetSnapping
+                enableMagnetSnapping: enableMagnetSnapping,
+                magnetSnappingStrengthStep: magnetSnappingStrengthStep
             )
             ranges[current.id] = SubtitleBoundaryFrameRange(startFrame: currentStartFrame, endFrame: adjustedFrame)
             if let attachedNextIndex {
@@ -214,7 +219,8 @@ extension SubtitleBoundaryAdjustment {
         fps: Double,
         totalFrames: Int,
         context: SubtitleBoundaryDragContext? = nil,
-        enableMagnetSnapping: Bool = true
+        enableMagnetSnapping: Bool = true,
+        magnetSnappingStrengthStep: Int = EditorInterfaceSettings.defaultMagnetSnappingStrengthStep
     ) -> ResolvedFrameAdjustment {
         let normalizedFPS = context?.normalizedFPS ?? FrameClockSync.normalizeFPS(fps)
         let minimumFrames = max(1, FrameClockSync.frame(for: 0.1, fps: normalizedFPS, mode: .ceil))
@@ -261,7 +267,8 @@ extension SubtitleBoundaryAdjustment {
             minimumFrame: leadingCapacity,
             maximumFrame: upperFrame,
             excludedOriginalFrames: excludedOriginalFrames,
-            enableMagnetSnapping: enableMagnetSnapping
+            enableMagnetSnapping: enableMagnetSnapping,
+            magnetSnappingStrengthStep: magnetSnappingStrengthStep
         )
         let endSnappedStart = SubtitleBoundarySnapping.snapFrame(
             requestedFrame: clampedStart + durationFrames,
@@ -270,7 +277,8 @@ extension SubtitleBoundaryAdjustment {
             minimumFrame: leadingCapacity + durationFrames,
             maximumFrame: upperFrame + durationFrames,
             excludedOriginalFrames: excludedOriginalFrames,
-            enableMagnetSnapping: enableMagnetSnapping
+            enableMagnetSnapping: enableMagnetSnapping,
+            magnetSnappingStrengthStep: magnetSnappingStrengthStep
         ) - durationFrames
         var moveCandidates: [Int] = []
         if startSnapped != clampedStart {

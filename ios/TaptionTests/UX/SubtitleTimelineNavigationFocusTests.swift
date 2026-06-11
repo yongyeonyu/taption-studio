@@ -48,4 +48,16 @@ struct SubtitleTimelineNavigationFocusTests {
         ) == nil)
     }
 
+    @Test func focusReturnsGapRowWhenTimelineRowsIncludeSilence() {
+        let first = SubtitleSegment(index: 1, start: 0, end: 1, text: "First")
+        let gap = SubtitleSegment(index: 2, start: 1, end: 2, text: "", isGap: true)
+        let second = SubtitleSegment(index: 3, start: 2, end: 3, text: "Second")
+
+        #expect(SubtitleTimelineNavigationFocus.focusedSubtitleID(
+            in: [first, gap, second],
+            frame: 45,
+            fps: 30
+        ) == gap.id)
+    }
+
 }

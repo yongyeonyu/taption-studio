@@ -10,6 +10,8 @@ struct FloatingKeyboardNavigationOverlayView: View {
     let onMoveDown: () -> Void
     let onMoveLeft: () -> Void
     let onMoveRight: () -> Void
+    let onMoveToPreviousSegment: () -> Void
+    let onMoveToNextSegment: () -> Void
 
     @State private var dragOrigin: CGPoint?
     @State private var localCenter: CGPoint = .zero
@@ -245,7 +247,7 @@ struct FloatingKeyboardNavigationOverlayView: View {
                 accessibilityIdentifier: "button.keyboard_navigation.previous_segment",
                 accessibilityLabel: AppUIStrings.keyboardNavigationPreviousSegmentTitle,
                 isEnabled: true,
-                action: onMoveUp
+                action: onMoveToPreviousSegment
             )
         case .nextSegment:
             return KeyboardNavigationControlDescriptor(
@@ -253,7 +255,7 @@ struct FloatingKeyboardNavigationOverlayView: View {
                 accessibilityIdentifier: "button.keyboard_navigation.next_segment",
                 accessibilityLabel: AppUIStrings.keyboardNavigationNextSegmentTitle,
                 isEnabled: true,
-                action: onMoveDown
+                action: onMoveToNextSegment
             )
         }
     }
@@ -312,11 +314,10 @@ private struct DirectionalKeyboardNavigationButton: View {
                         guard isEnabled, !didBeginTouch else { return }
                         didBeginTouch = true
                         onTouchBegan()
+                        onActivate()
                     }
                     .onEnded { _ in
-                        defer { didBeginTouch = false }
-                        guard isEnabled else { return }
-                        onActivate()
+                        didBeginTouch = false
                     }
             )
     }
@@ -349,6 +350,8 @@ struct KeyboardNavigationWindowBridge: View {
     let onMoveDown: () -> Void
     let onMoveLeft: () -> Void
     let onMoveRight: () -> Void
+    let onMoveToPreviousSegment: () -> Void
+    let onMoveToNextSegment: () -> Void
 
     var body: some View {
         WindowBridgeView(
@@ -359,7 +362,9 @@ struct KeyboardNavigationWindowBridge: View {
             onMoveUp: onMoveUp,
             onMoveDown: onMoveDown,
             onMoveLeft: onMoveLeft,
-            onMoveRight: onMoveRight
+            onMoveRight: onMoveRight,
+            onMoveToPreviousSegment: onMoveToPreviousSegment,
+            onMoveToNextSegment: onMoveToNextSegment
         )
     }
 }
@@ -373,6 +378,8 @@ private struct WindowBridgeView: UIViewRepresentable {
     let onMoveDown: () -> Void
     let onMoveLeft: () -> Void
     let onMoveRight: () -> Void
+    let onMoveToPreviousSegment: () -> Void
+    let onMoveToNextSegment: () -> Void
 
     func makeUIView(context: Context) -> UIView {
         let view = UIView()
@@ -390,7 +397,9 @@ private struct WindowBridgeView: UIViewRepresentable {
             onMoveUp: onMoveUp,
             onMoveDown: onMoveDown,
             onMoveLeft: onMoveLeft,
-            onMoveRight: onMoveRight
+            onMoveRight: onMoveRight,
+            onMoveToPreviousSegment: onMoveToPreviousSegment,
+            onMoveToNextSegment: onMoveToNextSegment
         )
     }
 
@@ -398,7 +407,7 @@ private struct WindowBridgeView: UIViewRepresentable {
         Coordinator(self)
     }
 
-    static func dismantleUIView(_ uiView: UIView, coordinator: Coordinator) {
+    func dismantleUIView(_ uiView: UIView, coordinator: Coordinator) {
         coordinator.destroyWindow()
     }
 
@@ -421,7 +430,8 @@ private struct WindowBridgeView: UIViewRepresentable {
 
             let passThroughWindow = PassThroughWindow(windowScene: windowScene)
             passThroughWindow.frame = windowScene.coordinateSpace.bounds
-            passThroughWindow.windowLevel = UIWindow.Level.statusBar + 100
+            // Keep the floating keyboard navigation controls above app popups and panels.
+            passThroughWindow.windowLevel = UIWindow.Level.alert + 1
             passThroughWindow.backgroundColor = .clear
             
             let binding = Binding<CGPoint>(
@@ -437,7 +447,9 @@ private struct WindowBridgeView: UIViewRepresentable {
                 onMoveUp: parent.onMoveUp,
                 onMoveDown: parent.onMoveDown,
                 onMoveLeft: parent.onMoveLeft,
-                onMoveRight: parent.onMoveRight
+                onMoveRight: parent.onMoveRight,
+                onMoveToPreviousSegment: parent.onMoveToPreviousSegment,
+                onMoveToNextSegment: parent.onMoveToNextSegment
             )
 
             let hostingController = UIHostingController(rootView: AnyView(contentView))
@@ -459,7 +471,9 @@ private struct WindowBridgeView: UIViewRepresentable {
             onMoveUp: @escaping () -> Void,
             onMoveDown: @escaping () -> Void,
             onMoveLeft: @escaping () -> Void,
-            onMoveRight: @escaping () -> Void
+            onMoveRight: @escaping () -> Void,
+            onMoveToPreviousSegment: @escaping () -> Void,
+            onMoveToNextSegment: @escaping () -> Void
         ) {
             if let windowScene = window?.windowScene {
                 window?.frame = windowScene.coordinateSpace.bounds
@@ -479,7 +493,9 @@ private struct WindowBridgeView: UIViewRepresentable {
                 onMoveUp: onMoveUp,
                 onMoveDown: onMoveDown,
                 onMoveLeft: onMoveLeft,
-                onMoveRight: onMoveRight
+                onMoveRight: onMoveRight,
+                onMoveToPreviousSegment: onMoveToPreviousSegment,
+                onMoveToNextSegment: onMoveToNextSegment
             )
             
             hostingController?.rootView = AnyView(contentView)

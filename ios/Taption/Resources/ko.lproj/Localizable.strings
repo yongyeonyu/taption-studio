@@ -12,6 +12,7 @@
 "Delete" = "삭제";
 "Editing Screen Text Size" = "편집 화면 텍스트 크기";
 "Enable playhead snapping to VAD boundaries and subtitle boundary snapping when dragging." = "플레이헤드가 VAD 경계에 붙고 드래그 시 자막 경계에 붙는 자석 기능을 활성화합니다.";
+"Adjust every magnet snap distance together. 0 keeps the current behavior; negative values are weaker and positive values are stronger." = "모든 자석 스냅 거리를 함께 조정합니다. 0은 현재 동작을 유지하고, 음수는 더 약하게, 양수는 더 강하게 만듭니다.";
 "Energy Leading Padding" = "에너지 앞쪽 패딩";
 "Energy Minimum Speech" = "에너지 최소 음성 길이";
 "Energy Silence Hold" = "에너지 무음 유지";
@@ -131,6 +132,8 @@
 "settings.trackpad_direction.title" = "트랙패드 방향 반전";
 "settings.magnet_snapping.detail" = "플레이헤드가 VAD 경계에 붙고 드래그 시 자막 경계에 붙는 자석 기능을 활성화합니다.";
 "settings.magnet_snapping.title" = "자석 기능";
+"settings.magnet_snapping_strength.detail" = "모든 자석 스냅 거리를 함께 조정합니다. 0은 현재 동작을 유지하고, 음수는 더 약하게, 양수는 더 강하게 만듭니다.";
+"settings.magnet_snapping_strength.title" = "자석 강도";
 "settings.trackpad_horizontal_sensitivity.detail" = "트랙패드 드래그 감도를 조정합니다. -는 느리게 +는 빠르게 움직입니다.";
 "settings.trackpad_horizontal_sensitivity.title" = "트랙패드 감도";
 "settings.trackpad_widget_side.detail" = "줌 위젯과 사이드 버튼 위젯을 왼쪽 또는 오른쪽에 배치합니다.";

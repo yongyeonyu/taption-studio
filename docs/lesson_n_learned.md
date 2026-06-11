@@ -8,8 +8,56 @@
 - touch-widget / timeline 문제는 screenshot만으로 판단하지 않는다
 - UI runner 실패와 앱 회귀를 같은 것으로 취급하지 않는다
 - keyboard layout flag만 켠 스냅샷을 실제 키보드 증거로 보고하지 않는다
+- 앱 시작 시 admin mode는 항상 비활성화 상태로 시작해야 하며, 이 launch reset 계약을 바꾸지 않는다
 
 ## Lessons
+
+### 2026-06-12
+- 자막세그먼트(타임라인 inline text) 편집모드에서도 플로팅 키보드 오버레이용 루트 캔버스는 subtitle editor와 동일하게 software keyboard safe area를 무시해야 한다.
+  - 이유: subtitle editor만 `ignoresSafeArea(.keyboard)`를 적용하고 timeline edit는 그대로 두면, 키보드가 올라온 순간 루트 geometry가 먼저 줄어든다. 그 상태에서 플로팅 키보드 clamp가 다시 `keyboardHeight`까지 반영되어, 결과적으로 세로 이동 범위가 거의 사라지고 가로로만 움직이는 것처럼 보이는 이중 clamp가 생긴다.
+  - 원칙: floating keyboard overlay는 “실제 화면 높이 - 키보드 영역” 기준으로만 clamp되어야 한다. 따라서 subtitle editor와 timeline subtitle edit 모두 동일한 keyboard-safe-area ignore 규칙을 공유해야 한다.
+- 자막에디터/타임라인 편집모드에서 같은 세그먼트로 빠르게 재진입할 수 있는 경우, stale `UITextView`의 blur/unregister가 새 편집 세션까지 같이 끊지 못하게 막아야 한다.
+  - 이유: 위/아래 화살표 연타나 편집모드 재진입 중 `A -> B -> A`처럼 같은 세그먼트로 빠르게 돌아오면, 예전 `UITextView`가 늦게 보내는 `textViewDidEndEditing`이 새 `UITextView`가 이미 활성화된 뒤에도 도착할 수 있다. 이때 segment ID만 보고 unregister/blur를 처리하면 새 세션까지 종료되어 편집모드가 풀리고, 바로 다시 더블클릭해도 즉시 튕기는 현상이 재발한다.
+  - 원칙: `textViewDidEndEditing`에서는 SwiftUI focus 바인딩을 내리기 전에 navigation controller unregister를 먼저 처리하고, controller는 “현재 active text view와 정확히 일치하는 종료”만 세션 teardown 대상으로 본다. 같은 segment에 대해 더 새로운 active registration이 이미 존재하면 blur downgrade는 무시한다.
+- detached gap을 `singleEdge` 화살표로 정확히 닫는 프레임은 “붙여서 push state로 바꾸는 것”보다 먼저 boundary merge proposal로 승격해야 한다.
+  - 이유: gap 끝점에서 먼저 attached state로 커밋해버리면, 그 다음 입력부터는 일반 attached push 계약을 타면서 merge / overwrite / delete popup 경로가 끊겨 다중 covered 선택도 확장되지 않는다.
+  - 원칙: `SubtitleSegmentMergeProposal.resolveForDrag`는 detached gap의 exact closure frame을 covered subtitle proposal로 해석해야 한다. `singleEdgeMove`의 1프레임 gap 유지 계약과 이미 붙어 있는 일반 attached push 계약은 그대로 분리 유지한다.
+- 자막세그먼트 에디터의 `"<<"/">>"` 같은 세그먼트 점프 버튼은 blur/focus transfer가 끝나기 전에도 pending target을 현재 선택으로 취급해야 한다.
+  - 이유: keyboard navigation source를 이전 row에 그대로 두면, 다음 row로 이동 중인 짧은 구간에서 같은 버튼을 눌러도 다시 이전 row 기준으로 계산되어 글로벌 세그먼트 이동이 멈춘 것처럼 보이거나 한 박자 늦게 반응한다.
+  - 원칙: `keyboardNavigationCurrentSegmentID`는 active source보다 `pendingSubtitleEditorTransferTargetID`를 우선해야 한다. 점프 버튼의 다음 계산 기준은 “방금 이동하려는 target row”여야 한다.
+- 선택 자막 세그먼트 중앙 정렬은 selection token이 처음 바뀌는 순간만 의존하면 안 된다.
+  - 이유: 재생 해제, focus transfer, layout 재계산 순서가 엇갈리면 token은 이미 세팅됐는데 `selectionFocusFrame` 또는 playback-follow 해제가 늦게 도착해서 글로벌 타임라인이 중앙 follow를 놓칠 수 있다.
+  - 원칙: 타임라인 selection centering은 `selectionFocusToken`뿐 아니라 `selectionFocusFrame` 변경과 `followsPlaybackCentered` 해제 시점에도 다시 평가한다.
+- 자막세그먼트 에디터의 플로팅 네비게이션 버튼은 iPad 소프트웨어 키보드가 떠 있어도, 키보드 바깥 영역에서는 아래쪽으로 충분히 이동할 수 있어야 한다.
+  - 이유: 오버레이 전체 다이아몬드 높이 기준으로 keyboard clamp를 걸면 실제 사용자가 잡는 중앙 move handle이 키보드보다 훨씬 위에 묶여, “아래로 안 내려가는” 것처럼 느껴진다.
+  - 원칙: 키보드 회피 clamp는 전체 버튼군이 아니라 실제 draggable handle 기준으로 계산한다. 기본 배치는 보수적으로 유지해도 되지만, 사용자가 직접 끌어내릴 때는 handle이 키보드 상단 바로 위까지 자유롭게 이동해야 한다.
+- 자막에디터 편집모드 첫 진입도 row 간 이동과 동일하게 focus acquisition lock으로 보호해야 한다.
+  - 이유: 기존에는 다른 row로 이동할 때만 `pendingSubtitleEditorTransferTargetID`를 걸었고, 첫 진입은 target text view가 실제 first responder가 되기 전까지 무방비였다. 그래서 중간 blur나 keyboard hide notification이 먼저 오면 편집모드가 들어가자마자 취소되는 레이스가 다시 발생할 수 있다.
+  - 원칙: `beginSubtitleEditorTextEditing` / `beginTimelineSubtitleTextEditing`로 들어가는 모든 편집 진입 경로는 현재 편집 row가 없더라도 target focus lock을 먼저 걸고, target text view의 `textViewDidBeginEditing`에서만 lock을 해제한다.
+- Save 광고가 한 번 당첨되면, 사용자가 광고를 끝까지 보지 않고 취소한 경우 다음 save에서도 같은 광고 요구 상태를 유지해야 한다.
+  - 이유: 20% 확률 판정이 한 번 걸렸는데 cancel만으로 다시 추첨해버리면, 광고를 보지 않고도 저장을 반복 시도해서 우회하는 경로가 생긴다.
+  - 원칙: SRT save ad gate는 단순 확률 이벤트가 아니라 “미시청 save 광고 requirement”로 유지한다. gate cancel이나 닫기에서는 requirement를 지우지 않고, 실제 ad completion 또는 기술적 fallback으로 save를 계속 허용하는 시점에만 해제한다.
+- 재생 재개 시 stale timeline scrub preview frame을 먼저 비워야 실제 플레이어 시간이 플레이헤드를 다시 움직일 수 있다.
+  - 이유: `activeTimelineScrubPreviewFrame`가 남아 있으면 `syncPlaybackState`가 실제 player time observer 값 대신 preview frame을 계속 우선 적용해서, 사용자가 재생 버튼을 눌러도 플레이헤드가 고정된 것처럼 보일 수 있다.
+  - 원칙: `togglePlayback()`나 loop playback처럼 재생을 시작하는 모든 경로에서 stale scrub preview를 먼저 해제한 뒤 `play()`를 호출한다.
+- Save 액션 광고는 누적 저장 횟수 기반이 아니라 각 저장 시도마다 독립적으로 20% 확률로 판정해야 한다.
+  - 이유: 누적 카운터 기반 4~6회 주기 노출은 사용자가 느끼는 저장 UX가 예측 불가능하게 뭉치고, 세션 길이에 따라 광고 편차가 과도하게 커진다.
+  - 원칙: `requestSRTExport()` 진입 시점마다 무료 상태의 base ad decision을 먼저 계산한 뒤, 실제 노출 여부는 20% 확률로 독립 판정한다. 테스트는 확률 분기로 흔들리지 않도록 `srtSaveAdGateOverride` 같은 명시적 override로 결정론을 유지한다.
+- 앱 구동 시 시작 광고(Launch Interstitial Ad)가 비정상적으로 노출되지 않는 버그가 있었다.
+  - 이유: `TaptionApp.swift` 및 `ContentViewModel.swift`에서 어드민 모드 리셋 조건으로 `AppEnvironment.adminModeOverride = false`를 강제 설정했다. 이로 인해 internal/development 채널 빌드에서도 `isInternalBuild`가 `false`로 강제 오버라이드되었다. 그 결과, AdMob 실제 광고 로딩 실패 시 샘플 광고로의 Fallback 동작(`internalSampleFallbackRequestIfNeeded`)이 수행되지 않고 스킵되었다.
+  - 원칙: 앱 시작 시 admin mode는 항상 비활성화 상태에서 시작해야 한다. 다만 채널 속성 자체는 훼손하지 않아야 하므로, `adminModeOverride`를 `false`가 아닌 `nil`(오버라이드 없음)로 강제 초기화하여 빌드 채널의 특성이 그대로 활용되게 한다. 이 launch reset 계약은 유지해야 하며, persistent 저장이나 `false` 고정으로 다시 바꾸지 않는다.
+- 무료 모드(Free Mode) 상단 배너 광고 가시성 및 플레이스홀더 가시화 정책
+  - 이유: `AdMobConsentManager`의 `#else` 분기(SDK 미임포트 환경)에서 `canRequestAds = false`로 덮어쓰는 모순이 존재하여 시뮬레이터 빌드 등에서 가짜 광고/플레이스홀더가 차단되는 버그가 있었고, `HomeBannerAdPlaceholderView`가 투명한 `Color.clear`여서 실제 광고 로드 실패 시 상단 영역이 텅 빈 상태로 방치되었다.
+  - 원칙: UMP/AdMob SDK가 컴파일되지 않는 fallback 환경에서도 일관되게 `canRequestAds = true` 상태를 유지하여 시각적 플레이스홀더 렌더링을 유도하고, `HomeBannerAdPlaceholderView`에 다크모드 무채색 톤과 배너 규격을 담은 프리미엄 플레이스홀더 UI를 적용하여 광고의 존재와 위치를 사용자가 시각적으로 항상 인지하도록 보정해야 한다.
+- 자막 에디터 빠른 연속 탐색 시 딜레이 제거 및 편집모드 해제 방지 잠금(Lock) 기법
+  - 이유: (1) `forceTextFocus || isTextFocused` 조건으로만 UITextView를 조건부 렌더링하면, 포커스가 이동할 때마다 뷰가 파괴되고 새로 마운트되는 레이아웃 갱신 시간과 `becomeFirstResponder()` 실행을 위한 50ms의 인위적 딜레이가 더해져 무거운 버벅임이 발생했다. (2) 연속적인 위/아래 버튼 클릭 시 포커스 획득 전에 포커스 해제(blur) 이벤트가 늦게 도착하면서 키보드 세션을 강제로 클리어하여 에디터 편집모드가 닫혀버리는 레이스 결함이 있었다.
+  - 원칙: (1) 선택된 행(`isSelected`)에 대해 투명하고 1x1 크기인 `SubtitleMultilineTextInputView`를 백그라운드에 미리 마운트(Pre-mount)해 둠으로써, 실제 편집 모드 진입 시 윈도우 계층 추가 딜레이 없이 즉각 포커스를 잡도록 최적화한다. (2) 포커스 전이 중(`pendingSubtitleEditorTransferTargetID != nil`)에는 중간에 날아오는 어떠한 포커스 해제(blur) 이벤트가 도달하더라도 에디터 모드가 풀리지 않도록 `onTextFocusChanged` 및 `handleTimelineTextFocusChanged` 콜백 내에 명시적인 조기 반환 잠금(Lock) 처리를 적용한다.
+- 플레이헤드 스와이프업 무음 세그먼트 삭제 및 슬라이스 팝업 왼쪽 끝(0자) 분할 구현
+  - 이유: (1) 플레이헤드가 무음 세그먼트(Gap) 위에 위치할 때 `target`은 `nil`이나 `silenceTarget`은 활성화된다. 기존에는 `target`만 검사하여 스와이프업 삭제 동작이 무시되었다. (2) 슬라이스 팝업 내에서 글자 없이 무음세그먼트를 남기는 분할을 할 때, 오른쪽 끝(trailing split)은 가능하지만 왼쪽 끝(leading split)은 cursor 하한이 1글자로 제한되고 split 확인 버튼이 비활성화되는 버그가 있었다.
+  - 원칙: (1) 플레이헤드 스와이프업 시 `silenceTarget`이 존재하면 그 ID를 `onCommitDelete`로 전달하고, `requestSubtitleDelete`에서 무음세그먼트에 대해서는 선택 여부 가드 조건을 생략하고 `onDeleteSubtitleRow`로 즉각 라우팅하여 에디터 del 버튼과 동일한 병합/삭제 UX를 보장한다. (2) 슬라이스 팝업의 cursor 하한을 0으로 허용하고 split 버튼의 비활성화 조건을 left/right 둘 다 비어있을 때로 완화한 뒤, `splitSubtitleSegment`에서 `isLeadingSplit`인 경우 왼쪽에 Gap 세그먼트, 오른쪽에 original text를 대칭 배치하여 leading split을 완전 지원한다.
+- 어드민 모드(Admin Mode) 활성화의 1회성(Ephemeral) 보장 및 기본 비활성화 정책
+  - 이유: 기존에는 `AppEnvironment.adminModeOverride`가 `nil`일 때 개발/테스트 채널 특성을 유지한다는 이유로 `channel == .internalBuild`를 폴백 반환했다. 이로 인해 개발 빌드나 TestFlight 앱 실행 시 어드민 모드(내부 테스트 컨트롤 및 플레이스홀더)가 항상 활성화된 상태로 오프닝되는 문제가 유발되었다.
+  - 원칙: 어드민 모드는 보안 및 의도치 않은 기능 오버라이드를 방지하기 위해 로컬에 저장하지 않고 항상 메모리 상에서만 1회성(One-time)으로 유지해야 하며, 앱을 켤 때마다 항상 완전히 비활성화(Release Mode 상태)로 시작하는 것이 철칙이다. 이를 위해 `isInternalBuild`를 `Self.adminModeOverride ?? false`로 변경하여, 채널 유형에 상관없이 사용자가 제스처 및 비밀 코드를 입력하여 명시적으로 인증(Toggle)을 거쳤을 때만 1회성으로 내부 모드를 해제하도록 제약한다.
 
 ### 2026-06-07
 - `MPVolumeView`에서 내부 슬라이더(`UISlider` / `MPVolumeSlider`)가 생성되지 않아 시스템 볼륨 동기화가 실패하는 문제가 있었다.

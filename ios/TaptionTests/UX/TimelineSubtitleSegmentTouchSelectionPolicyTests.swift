@@ -1,4 +1,5 @@
 import Testing
+import CoreGraphics
 
 @testable import Taption
 
@@ -65,6 +66,36 @@ struct TimelineSubtitleSegmentTouchSelectionPolicyTests {
                 isSelected: false,
                 text: "  "
             ) == "selected no"
+        )
+    }
+
+    @Test func gapCenterTapPrefersAddSubtitleAction() {
+        #expect(
+            TimelineSubtitleSegmentTouchSelectionPolicy.shouldTreatGapTapAsAddSubtitle(
+                locationX: 100,
+                blockWidth: 200
+            )
+        )
+        #expect(
+            TimelineSubtitleSegmentTouchSelectionPolicy.shouldTreatGapTapAsAddSubtitle(
+                locationX: 40,
+                blockWidth: 80
+            )
+        )
+    }
+
+    @Test func gapEdgeTapKeepsSelectionAction() {
+        #expect(
+            !TimelineSubtitleSegmentTouchSelectionPolicy.shouldTreatGapTapAsAddSubtitle(
+                locationX: 20,
+                blockWidth: 200
+            )
+        )
+        #expect(
+            !TimelineSubtitleSegmentTouchSelectionPolicy.shouldTreatGapTapAsAddSubtitle(
+                locationX: 180,
+                blockWidth: 200
+            )
         )
     }
 

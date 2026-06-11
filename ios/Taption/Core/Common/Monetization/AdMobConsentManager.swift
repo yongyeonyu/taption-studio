@@ -66,7 +66,7 @@ final class AdMobConsentManager: ObservableObject {
             }
         }
         #else
-        canRequestAds = false
+        canRequestAds = true
         isPrivacyOptionsRequired = false
         #endif
     }

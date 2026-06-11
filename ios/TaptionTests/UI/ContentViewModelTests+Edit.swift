@@ -91,6 +91,54 @@ extension ContentViewModelTests {
         #expect(abs(model.videoState.currentTime - 2.5) < 0.0001)
     }
 
+    @Test func timelineScrubSelectsSilentGapRow() {
+        let model = ContentViewModel(previewMode: false)
+        let first = SubtitleSegment(index: 1, start: 0.0, end: 1.0, text: "First")
+        let second = SubtitleSegment(index: 2, start: 2.0, end: 3.0, text: "Second")
+        model.videoState = VideoPresentationState(
+            currentTime: 0,
+            duration: 4,
+            currentFrame: 0,
+            totalFrames: 120,
+            fps: 30,
+            resolution: .zero,
+            sourceName: "gap-scrub.mp4"
+        )
+        model.subtitles = [first, second]
+
+        let expectedGapID = model.timelineSubtitles.first { segment in
+            segment.isGap && abs(segment.start - 1.0) < 0.0001 && abs(segment.end - 2.0) < 0.0001
+        }?.id
+
+        model.scrubTimelineNavigation(toFrame: 45, finished: false)
+
+        #expect(model.selectedSubtitleID == expectedGapID)
+    }
+
+    @Test func playbackSyncSelectsSilentGapRow() {
+        let model = ContentViewModel(previewMode: false)
+        let first = SubtitleSegment(index: 1, start: 0.0, end: 1.0, text: "First")
+        let second = SubtitleSegment(index: 2, start: 2.0, end: 3.0, text: "Second")
+        model.videoState = VideoPresentationState(
+            currentTime: 0,
+            duration: 4,
+            currentFrame: 0,
+            totalFrames: 120,
+            fps: 30,
+            resolution: .zero,
+            sourceName: "gap-play.mp4"
+        )
+        model.subtitles = [first, second]
+
+        let expectedGapID = model.displayedSubtitles.first { segment in
+            segment.isGap && abs(segment.start - 1.0) < 0.0001 && abs(segment.end - 2.0) < 0.0001
+        }?.id
+
+        _ = model.syncPlaybackActiveSubtitleIfNeeded(currentFrame: 45)
+
+        #expect(model.selectedSubtitleID == expectedGapID)
+    }
+
     @Test func assignNextSpeakerCyclesSpeakerAndRegistersUndo() {
         let model = ContentViewModel(previewMode: false)
         let segment = SubtitleSegment(index: 1, start: 0, end: 1, text: "Speaker test", speaker: "00")
@@ -508,6 +556,117 @@ extension ContentViewModelTests {
         #expect(model.selectedSubtitleID == model.subtitles.last?.id)
         #expect(model.statusMessage == AppUIStrings.subtitleRowAddedMessage)
         #expect(model.subtitles.dropLast() == SubtitleSegment.examples)
+    }
+
+    @Test func splitSilenceSegmentUsesRequestedSliceFrameImmediately() {
+        let model = ContentViewModel(previewMode: false)
+        let first = SubtitleSegment(index: 1, start: 0.0, end: 1.0, text: "First")
+        let second = SubtitleSegment(index: 2, start: 3.0, end: 4.0, text: "Second")
+        model.videoState = VideoPresentationState(
+            currentTime: 0,
+            duration: 5,
+            currentFrame: 0,
+            totalFrames: 150,
+            fps: 30,
+            resolution: .zero,
+            sourceName: "gap-split.mp4"
+        )
+        model.subtitles = [first, second]
+
+        let gap = model.timelineSubtitles.first { segment in
+            segment.isGap && abs(segment.start - 1.0) < 0.0001 && abs(segment.end - 3.0) < 0.0001
+        }
+        #expect(gap != nil)
+
+        if let gap {
+            model.splitSilenceSegment(gap, splitFrame: 45)
+        }
+
+        let splitGaps = model.timelineSubtitles.filter(\.isGap).map {
+            FrameClockSync.segmentFrameRange(for: $0, fps: 30)
+        }
+        #expect(splitGaps.contains(30...45))
+        #expect(splitGaps.contains(45...90))
+        #expect(model.statusMessage == AppUIStrings.silenceSegmentSplitMessage)
+        #expect(model.canUndoSubtitleEdit)
+    }
+
+    @Test func deleteSubtitleRowOnIsolatedSilenceSegmentAbsorbsGapIntoNeighborSubtitles() {
+        let model = ContentViewModel(previewMode: false)
+        let first = SubtitleSegment(index: 1, start: 0.0, end: 1.0, text: "First")
+        let second = SubtitleSegment(index: 2, start: 3.0, end: 4.0, text: "Second")
+        model.videoState = VideoPresentationState(
+            currentTime: 0,
+            duration: 4,
+            currentFrame: 0,
+            totalFrames: 120,
+            fps: 30,
+            resolution: .zero,
+            sourceName: "gap-delete.mp4"
+        )
+        model.subtitles = [first, second]
+
+        let gap = model.timelineSubtitles.first { segment in
+            segment.isGap && abs(segment.start - 1.0) < 0.0001 && abs(segment.end - 3.0) < 0.0001
+        }
+        #expect(gap != nil)
+
+        if let gap {
+            model.selectSubtitle(gap.id)
+            model.deleteSubtitleRow(for: gap.id)
+        }
+
+        let updatedFirst = model.subtitles.first(where: { $0.id == first.id })
+        let updatedSecond = model.subtitles.first(where: { $0.id == second.id })
+        #expect(updatedFirst.map { FrameClockSync.segmentFrameRange(for: $0, fps: 30).upperBound } == 60)
+        #expect(updatedSecond.map { FrameClockSync.segmentFrameRange(for: $0, fps: 30).lowerBound } == 60)
+        #expect(model.timelineSubtitles.filter(\.isGap).isEmpty)
+        #expect(model.selectedSubtitleID == nil)
+        #expect(model.statusMessage == AppUIStrings.silenceSegmentDeletedMessage)
+        #expect(model.canUndoSubtitleEdit)
+    }
+
+    @Test func deleteSilenceSegmentKeepsAdjacentGapMergeBehaviorAfterSplit() {
+        let model = ContentViewModel(previewMode: false)
+        let first = SubtitleSegment(index: 1, start: 0.0, end: 1.0, text: "First")
+        let second = SubtitleSegment(index: 2, start: 3.0, end: 4.0, text: "Second")
+        model.videoState = VideoPresentationState(
+            currentTime: 0,
+            duration: 4,
+            currentFrame: 0,
+            totalFrames: 120,
+            fps: 30,
+            resolution: .zero,
+            sourceName: "gap-delete-merged.mp4"
+        )
+        model.subtitles = [first, second]
+
+        let initialGap = model.timelineSubtitles.first { segment in
+            segment.isGap && abs(segment.start - 1.0) < 0.0001 && abs(segment.end - 3.0) < 0.0001
+        }
+        #expect(initialGap != nil)
+
+        if let initialGap {
+            model.splitSilenceSegment(initialGap, splitFrame: 45)
+        }
+
+        let leftSplitGap = model.subtitles.first { segment in
+            guard segment.isGap else { return false }
+            let range = FrameClockSync.segmentFrameRange(for: segment, fps: 30)
+            return range.lowerBound == 30 && range.upperBound == 45
+        }
+        #expect(leftSplitGap != nil)
+
+        if let leftSplitGap {
+            model.deleteSilenceSegment(leftSplitGap)
+        }
+
+        let gapRanges = model.timelineSubtitles.filter(\.isGap).map {
+            FrameClockSync.segmentFrameRange(for: $0, fps: 30)
+        }
+        #expect(gapRanges == [30...90])
+        #expect(model.statusMessage == AppUIStrings.silenceSegmentDeletedMessage)
+        #expect(model.canUndoSubtitleEdit)
     }
 
     @Test func deleteSubtitleRowRemovesMatchingSegmentAndRenumbersRemainingRows() {
@@ -1281,6 +1440,36 @@ extension ContentViewModelTests {
         #expect(model.isPlaying == false)
     }
 
+    @Test func togglePlaybackClearsStaleScrubPreviewSoObservedPlaybackTimeCanAdvancePlayhead() {
+        let model = ContentViewModel(previewMode: false)
+        let asset = AVURLAsset(url: URL(fileURLWithPath: "/tmp/playback-preview.mov"))
+        let video = PhotoLibraryVideoPlaybackAsset(
+            localIdentifier: "playback-preview",
+            displayName: "Playback Preview.mov",
+            asset: asset
+        )
+        model.loadPhotoLibraryVideo(video)
+        model.videoState = VideoPresentationState(
+            currentTime: 0,
+            duration: 10,
+            currentFrame: 0,
+            totalFrames: 300,
+            fps: 30,
+            resolution: .zero,
+            sourceName: "Playback Preview.mov"
+        )
+        model.activeTimelineScrubPreviewFrame = 90
+
+        model.togglePlayback()
+        model.syncPlaybackState(currentTime: 2)
+
+        #expect(model.player != nil)
+        #expect(model.isPlaying == true)
+        #expect(model.activeTimelineScrubPreviewFrame == nil)
+        #expect(model.videoState.currentFrame == 60)
+        #expect(abs(model.videoState.currentTime - 2.0) < 0.0001)
+    }
+
     @Test func editorSubtitlesShowSilenceRowsBetweenSubtitleRows() {
         let model = ContentViewModel(previewMode: false)
         model.subtitles = [
@@ -1534,6 +1723,42 @@ extension ContentViewModelTests {
         #expect(abs(model.subtitles[2].end - 4.0) < 0.0001)
 
         #expect(model.selectedSubtitleID == model.subtitles[2].id)
+    }
+
+    @Test func splitSubtitleSegmentAtStartCreatesSilenceAndOriginalText() {
+        let model = ContentViewModel(previewMode: false)
+        let segment = SubtitleSegment(index: 1, start: 1.0, end: 4.0, text: "Hello there world")
+        model.videoState = VideoPresentationState(
+            currentTime: 0,
+            duration: 5,
+            currentFrame: 0,
+            totalFrames: 150,
+            fps: 30,
+            resolution: .zero,
+            sourceName: "sample.mp4"
+        )
+        model.subtitles = [segment]
+
+        model.splitSubtitleSegment(
+            segmentID: segment.id,
+            splitFrame: 60,
+            leftText: "",
+            rightText: "Hello there world"
+        )
+
+        #expect(model.subtitles.count == 2)
+        #expect(model.subtitles.map(\.index) == [1, 2])
+        #expect(model.subtitles[0].text == "")
+        #expect(model.subtitles[0].isGap == true)
+        #expect(model.subtitles[1].text == "Hello there world")
+        #expect(model.subtitles[1].isGap == false)
+
+        #expect(abs(model.subtitles[0].start - 1.0) < 0.0001)
+        #expect(abs(model.subtitles[0].end - 2.0) < 0.0001)
+        #expect(abs(model.subtitles[1].start - 2.0) < 0.0001)
+        #expect(abs(model.subtitles[1].end - 4.0) < 0.0001)
+
+        #expect(model.selectedSubtitleID == model.subtitles[1].id)
     }
 
     @Test func diamondBoundaryAdjustmentMovesAttachedNeighborEdges() {
@@ -1966,5 +2191,60 @@ extension ContentViewModelTests {
         // Standard timeline scrub (isTrackpadPlayheadScrub = false) should snap
         model.scrubTimelineNavigation(toFrame: 58, finished: false, isTrackpadPlayheadScrub: false)
         #expect(model.videoState.currentFrame == 60)
+    }
+
+    @Test func adjustSubtitleBoundaryAcrossGapCanMergeAndOverwrite() {
+        let model = ContentViewModel(previewMode: false)
+        // Subtitle A from 0.0s to 1.0s (frames 0 to 30)
+        let first = SubtitleSegment(index: 1, start: 0.0, end: 1.0, text: "First")
+        // Subtitle B from 2.0s to 3.0s (frames 60 to 90)
+        let second = SubtitleSegment(index: 2, start: 2.0, end: 3.0, text: "Second")
+        model.subtitles = [first, second]
+
+        // 1. Adjusting boundary of 'first' within the gap (e.g. extending end to frame 45, which is 1.5s)
+        // Since frame 45 is within the gap [30, 60] and does not overlap 'second''s start (60),
+        // it should just extend 'first' and not return any merge proposal.
+        let proposal1 = model.adjustSubtitleBoundary(segmentID: first.id, edge: .end, targetFrame: 45)
+        #expect(proposal1 == nil)
+        #expect(model.subtitles.first(where: { $0.id == first.id })?.end == 1.5)
+
+        // 2. Reaching the exact far edge of the gap (frame 60) or past it (e.g. frame 61) should already hand off to the
+        // same merge / overwrite / delete popup contract instead of mutating into an attached push state.
+        let proposal2 = model.adjustSubtitleBoundary(segmentID: first.id, edge: .end, targetFrame: 60)
+        #expect(proposal2 != nil)
+        #expect(proposal2?.leftSegmentID == first.id)
+        #expect(proposal2?.rightSegmentID == second.id)
+        #expect(proposal2?.coveredSegmentIDs == [second.id])
+
+        let proposal3 = model.adjustSubtitleBoundary(segmentID: first.id, edge: .end, targetFrame: 61)
+        #expect(proposal3 != nil)
+        #expect(proposal3?.leftSegmentID == first.id)
+        #expect(proposal3?.rightSegmentID == second.id)
+        #expect(proposal3?.coveredSegmentIDs == [second.id])
+        
+        // Subtitles should remain unchanged (still 1.5s end for first)
+        #expect(model.subtitles.first(where: { $0.id == first.id })?.end == 1.5)
+    }
+
+    @Test func adjustFirstSegmentStartAndLastSegmentEndBoundaryViaKeyboardShortcutSuccess() {
+        let model = ContentViewModel(previewMode: false)
+        // Subtitle A from 1.0s to 2.0s (frames 30 to 60)
+        let first = SubtitleSegment(index: 1, start: 1.0, end: 2.0, text: "First")
+        // Subtitle B from 3.0s to 4.0s (frames 90 to 120)
+        let second = SubtitleSegment(index: 2, start: 3.0, end: 4.0, text: "Second")
+        model.subtitles = [first, second]
+
+        // 1. Adjust first segment's start boundary (which is index 0 in subtitles, not attached to anything on the left).
+        // Calling adjustSubtitleBoundary(segmentID: edge: targetFrame:) (simulating keyboard shortcut)
+        // should adjust it to frame 20 (0.666s) instead of returning nil or snapping back.
+        let proposal1 = model.adjustSubtitleBoundary(segmentID: first.id, edge: .start, targetFrame: 20)
+        #expect(proposal1 == nil)
+        #expect(model.subtitles.first(where: { $0.id == first.id })?.start == FrameClockSync.time(for: 20, fps: 30.0))
+
+        // 2. Adjust last segment's end boundary (which is index 1/last in subtitles, not attached to anything on the right).
+        // Adjusting it to frame 140 (4.666s) should succeed.
+        let proposal2 = model.adjustSubtitleBoundary(segmentID: second.id, edge: .end, targetFrame: 140)
+        #expect(proposal2 == nil)
+        #expect(model.subtitles.first(where: { $0.id == second.id })?.end == FrameClockSync.time(for: 140, fps: 30.0))
     }
 }

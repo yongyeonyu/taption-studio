@@ -123,6 +123,7 @@ struct TimelinePresentationContext {
 struct TimelineInteractionCallbacks {
     let onTouchSelectSubtitleSegment: (UUID) -> Void
     let onSelectSubtitleSegment: (UUID, Int?) -> Void
+    let onDismissEditingTouch: () -> Void
     let onAddSubtitleFromSilenceSegment: (SubtitleSegment) -> Void
     let onRequestSilencePlayheadAdd: (SubtitleSegment, Int) -> Void
     let onBeginSubtitleTextEditing: (UUID) -> Void

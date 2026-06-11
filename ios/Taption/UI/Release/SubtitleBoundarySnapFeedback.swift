@@ -18,7 +18,8 @@ struct SubtitleBoundarySnapFeedback: Equatable, Sendable {
         totalFrames: Int,
         playheadFrame: Int? = nil,
         speechRanges: [WaveformSpeechRange] = [],
-        enableMagnetSnapping: Bool = true
+        enableMagnetSnapping: Bool = true,
+        magnetSnappingStrengthStep: Int = EditorInterfaceSettings.defaultMagnetSnappingStrengthStep
     ) -> SubtitleBoundarySnapFeedback? {
         guard enableMagnetSnapping else { return nil }
         let normalizedFPS = FrameClockSync.normalizeFPS(fps)
@@ -36,7 +37,8 @@ struct SubtitleBoundarySnapFeedback: Equatable, Sendable {
             fps: normalizedFPS,
             minimumFrame: 0,
             maximumFrame: resolvedTotalFrames,
-            excludedOriginalFrames: Set([originalFrame])
+            excludedOriginalFrames: Set([originalFrame]),
+            magnetSnappingStrengthStep: magnetSnappingStrengthStep
         ) {
             return SubtitleBoundarySnapFeedback(
                 segmentID: segmentID,
@@ -60,7 +62,8 @@ struct SubtitleBoundarySnapFeedback: Equatable, Sendable {
             fps: normalizedFPS,
             minimumFrame: 0,
             maximumFrame: resolvedTotalFrames,
-            excludedOriginalFrames: Set([originalFrame])
+            excludedOriginalFrames: Set([originalFrame]),
+            magnetSnappingStrengthStep: magnetSnappingStrengthStep
         )
         guard let candidate = result.candidate else {
             return resolvePreviewAttachment(
@@ -208,7 +211,8 @@ struct SubtitleBoundarySnapFeedback: Equatable, Sendable {
         fps: Double,
         minimumFrame: Int,
         maximumFrame: Int,
-        excludedOriginalFrames: Set<Int>
+        excludedOriginalFrames: Set<Int>,
+        magnetSnappingStrengthStep: Int
     ) -> Int? {
         guard let playheadFrame else { return nil }
         let lower = min(minimumFrame, maximumFrame)
@@ -221,7 +225,10 @@ struct SubtitleBoundarySnapFeedback: Equatable, Sendable {
             || (originalFrame >= clampedPlayheadFrame && requestedFrame <= clampedPlayheadFrame)
         guard crossedOrReachedPlayhead else { return nil }
 
-        let threshold = max(6, Int((FrameClockSync.normalizeFPS(fps) * 0.098).rounded()))
+        let threshold = SubtitleBoundarySnapping.snapThresholdFrames(
+            fps: fps,
+            magnetSnappingStrengthStep: magnetSnappingStrengthStep
+        )
         guard abs(requestedFrame - clampedPlayheadFrame) <= threshold else { return nil }
         return clampedPlayheadFrame
     }

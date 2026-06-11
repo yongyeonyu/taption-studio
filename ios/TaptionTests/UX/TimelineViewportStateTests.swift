@@ -191,41 +191,62 @@ struct TimelineViewportStateTests {
     }
 
     @Test func trackpadNavigationSensitivitySettingScalesOnlyHorizontalPanMultiplier() {
+        let baseSettings = EditorInterfaceSettings()
+        let slowSettings = EditorInterfaceSettings(trackpadHorizontalSensitivityStep: -16)
+        let fastSettings = EditorInterfaceSettings(trackpadHorizontalSensitivityStep: 16)
+        let halfSpeedSettings = EditorInterfaceSettings(trackpadHorizontalSensitivityStep: -4)
+        let doubleSpeedSettings = EditorInterfaceSettings(trackpadHorizontalSensitivityStep: 8)
         let base = TimelineTrackpadPanDirection.navigationFractionDelta(
             forTouchTranslation: 100,
             touchWidth: 400,
-            sensitivity: 0.25 * EditorInterfaceSettings().trackpadHorizontalSensitivityMultiplier
+            sensitivity: TimelineTrackpadView.globalCanvasPanSensitivity
+                * baseSettings.trackpadHorizontalSensitivityMultiplier
         )
         let slow = TimelineTrackpadPanDirection.navigationFractionDelta(
             forTouchTranslation: 100,
             touchWidth: 400,
-            sensitivity: 0.25
-                * EditorInterfaceSettings(trackpadHorizontalSensitivityStep: -16).trackpadHorizontalSensitivityMultiplier
+            sensitivity: TimelineTrackpadView.globalCanvasPanSensitivity
+                * slowSettings.trackpadHorizontalSensitivityMultiplier
         )
         let fast = TimelineTrackpadPanDirection.navigationFractionDelta(
             forTouchTranslation: 100,
             touchWidth: 400,
-            sensitivity: 0.25
-                * EditorInterfaceSettings(trackpadHorizontalSensitivityStep: 16).trackpadHorizontalSensitivityMultiplier
+            sensitivity: TimelineTrackpadView.globalCanvasPanSensitivity
+                * fastSettings.trackpadHorizontalSensitivityMultiplier
         )
         let halfSpeed = TimelineTrackpadPanDirection.navigationFractionDelta(
             forTouchTranslation: 100,
             touchWidth: 400,
-            sensitivity: 0.25
-                * EditorInterfaceSettings(trackpadHorizontalSensitivityStep: -4).trackpadHorizontalSensitivityMultiplier
+            sensitivity: TimelineTrackpadView.globalCanvasPanSensitivity
+                * halfSpeedSettings.trackpadHorizontalSensitivityMultiplier
         )
         let doubleSpeed = TimelineTrackpadPanDirection.navigationFractionDelta(
             forTouchTranslation: 100,
             touchWidth: 400,
-            sensitivity: 0.25
-                * EditorInterfaceSettings(trackpadHorizontalSensitivityStep: 8).trackpadHorizontalSensitivityMultiplier
+            sensitivity: TimelineTrackpadView.globalCanvasPanSensitivity
+                * doubleSpeedSettings.trackpadHorizontalSensitivityMultiplier
         )
 
-        #expect(abs(base - 0.0625) < 0.0001)
-        #expect(abs(slow - base / 16) < 0.01)
-        #expect(abs(halfSpeed - base * 0.5) < 0.01)
-        #expect(abs(doubleSpeed - base * 2) < 0.02)
-        #expect(abs(fast - base * 4) < 0.06)
+        #expect(abs(base - 0.08) < 0.0001)
+        #expect(abs(slow - base * slowSettings.trackpadHorizontalSensitivityMultiplier / baseSettings.trackpadHorizontalSensitivityMultiplier) < 0.0001)
+        #expect(abs(halfSpeed - base * halfSpeedSettings.trackpadHorizontalSensitivityMultiplier / baseSettings.trackpadHorizontalSensitivityMultiplier) < 0.0001)
+        #expect(abs(doubleSpeed - base * doubleSpeedSettings.trackpadHorizontalSensitivityMultiplier / baseSettings.trackpadHorizontalSensitivityMultiplier) < 0.0001)
+        #expect(abs(fast - base * fastSettings.trackpadHorizontalSensitivityMultiplier / baseSettings.trackpadHorizontalSensitivityMultiplier) < 0.0001)
+    }
+
+    @Test func trackpadDefaultPanSensitivityIsFasterThanQuarterWidthBaseline() {
+        let baseline = TimelineTrackpadPanDirection.navigationFractionDelta(
+            forTouchTranslation: 100,
+            touchWidth: 400,
+            sensitivity: 0.25
+        )
+        let accelerated = TimelineTrackpadPanDirection.navigationFractionDelta(
+            forTouchTranslation: 100,
+            touchWidth: 400,
+            sensitivity: TimelineTrackpadView.globalCanvasPanSensitivity
+        )
+
+        #expect(accelerated > baseline)
     }
 
     @Test func trackpadFocusKeepsMovingTowardVisibleLeftEdgeAfterViewportPinsLeft() {

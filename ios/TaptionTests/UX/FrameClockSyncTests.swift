@@ -31,6 +31,14 @@ struct FrameClockSyncTests {
         #expect(FrameClockSync.activeSegmentID(in: unsorted, currentFrame: 165, fps: 30) == unsorted[0].id)
     }
 
+    @Test func findsActiveGapSegmentWhenTimelineRowsIncludeSilence() {
+        let gap = SubtitleSegment(index: 1, start: 1.0, end: 2.0, text: "", isGap: true)
+        let subtitle = SubtitleSegment(index: 2, start: 2.0, end: 3.0, text: "Next")
+
+        #expect(FrameClockSync.activeSegmentID(in: [gap, subtitle], currentFrame: 45, fps: 30) == gap.id)
+        #expect(FrameClockSync.activeSegmentID(in: [gap, subtitle], currentFrame: 75, fps: 30) == subtitle.id)
+    }
+
     @Test func segmentFrameRangeCoversImportedTimeWithoutNearestRoundingDrift() {
         let segment = SubtitleSegment(index: 1, start: 1.034, end: 1.067, text: "Frame range")
         let range = FrameClockSync.segmentFrameRange(for: segment, fps: 30)

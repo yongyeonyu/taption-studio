@@ -1,6 +1,26 @@
 import Foundation
 
 extension SubtitleBoundaryAdjustment {
+    private static let gapAttachMagnetThresholdFrames = 5
+
+    private static func gapClosingAttachmentAllowed(
+        requestedFrame: Int,
+        attachmentFrame: Int,
+        enableMagnetSnapping: Bool,
+        magnetSnappingStrengthStep: Int,
+        allowExactAttachmentWithoutMagnet: Bool = false
+    ) -> Bool {
+        (allowExactAttachmentWithoutMagnet && requestedFrame == attachmentFrame)
+            || (
+                enableMagnetSnapping
+                    && abs(requestedFrame - attachmentFrame)
+                        <= SubtitleBoundarySnapping.scaledThresholdFrames(
+                            baseFrames: gapAttachMagnetThresholdFrames,
+                            magnetSnappingStrengthStep: magnetSnappingStrengthStep
+                        )
+            )
+    }
+
     static func resolvedSingleEdgeGapClosingShiftAdjustment(
         rows: [SubtitleSegment],
         ranges sourceRanges: [UUID: SubtitleBoundaryFrameRange],
@@ -10,7 +30,8 @@ extension SubtitleBoundaryAdjustment {
         normalizedFPS: Double,
         totalFrames: Int,
         playheadFrame: Int? = nil,
-        enableMagnetSnapping: Bool = true
+        enableMagnetSnapping: Bool = true,
+        magnetSnappingStrengthStep: Int = EditorInterfaceSettings.defaultMagnetSnappingStrengthStep
     ) -> ResolvedFrameAdjustment? {
         var ranges = sourceRanges
         guard rows.indices.contains(index) else { return nil }
@@ -38,14 +59,24 @@ extension SubtitleBoundaryAdjustment {
                   targetFrame >= previousRange.endFrame else {
                 return nil
             }
+            let minimumGapFrame = min(currentRange.startFrame, previousRange.endFrame + 1)
+            let minimumFrame = gapClosingAttachmentAllowed(
+                requestedFrame: targetFrame,
+                attachmentFrame: previousRange.endFrame,
+                enableMagnetSnapping: enableMagnetSnapping,
+                magnetSnappingStrengthStep: magnetSnappingStrengthStep
+            )
+                ? previousRange.endFrame
+                : minimumGapFrame
             let adjustedStart = SubtitleBoundarySnapping.snapFrame(
                 requestedFrame: targetFrame,
                 candidates: snapCandidates,
                 fps: normalizedFPS,
-                minimumFrame: previousRange.endFrame,
+                minimumFrame: minimumFrame,
                 maximumFrame: currentRange.startFrame,
                 excludedOriginalFrames: Set([currentRange.startFrame]),
-                enableMagnetSnapping: enableMagnetSnapping
+                enableMagnetSnapping: enableMagnetSnapping,
+                magnetSnappingStrengthStep: magnetSnappingStrengthStep
             )
             ranges[current.id] = SubtitleBoundaryFrameRange(
                 startFrame: adjustedStart,
@@ -60,14 +91,24 @@ extension SubtitleBoundaryAdjustment {
                   targetFrame <= nextRange.startFrame else {
                 return nil
             }
+            let maximumGapFrame = max(currentRange.endFrame, nextRange.startFrame - 1)
+            let maximumFrame = gapClosingAttachmentAllowed(
+                requestedFrame: targetFrame,
+                attachmentFrame: nextRange.startFrame,
+                enableMagnetSnapping: enableMagnetSnapping,
+                magnetSnappingStrengthStep: magnetSnappingStrengthStep
+            )
+                ? nextRange.startFrame
+                : maximumGapFrame
             let adjustedEnd = SubtitleBoundarySnapping.snapFrame(
                 requestedFrame: targetFrame,
                 candidates: snapCandidates,
                 fps: normalizedFPS,
                 minimumFrame: currentRange.endFrame,
-                maximumFrame: nextRange.startFrame,
+                maximumFrame: maximumFrame,
                 excludedOriginalFrames: Set([currentRange.endFrame]),
-                enableMagnetSnapping: enableMagnetSnapping
+                enableMagnetSnapping: enableMagnetSnapping,
+                magnetSnappingStrengthStep: magnetSnappingStrengthStep
             )
             ranges[current.id] = SubtitleBoundaryFrameRange(
                 startFrame: adjustedEnd - (currentRange.endFrame - currentRange.startFrame),
@@ -92,7 +133,9 @@ extension SubtitleBoundaryAdjustment {
         normalizedFPS: Double,
         totalFrames: Int,
         playheadFrame: Int? = nil,
-        enableMagnetSnapping: Bool = true
+        enableMagnetSnapping: Bool = true,
+        magnetSnappingStrengthStep: Int = EditorInterfaceSettings.defaultMagnetSnappingStrengthStep,
+        allowExactGapAttachmentWithoutMagnet: Bool = false
     ) -> ResolvedFrameAdjustment {
         var ranges = sourceRanges
         guard rows.indices.contains(index) else {
@@ -120,6 +163,19 @@ extension SubtitleBoundaryAdjustment {
 
         switch edge {
         case .start:
+            var lowerFrame = 0
+            if index > 0, let previousRange = ranges[rows[index - 1].id], previousRange.endFrame < currentStartFrame {
+                let minimumGapFrame = min(currentStartFrame, previousRange.endFrame + 1)
+                lowerFrame = gapClosingAttachmentAllowed(
+                    requestedFrame: targetFrame,
+                    attachmentFrame: previousRange.endFrame,
+                    enableMagnetSnapping: enableMagnetSnapping,
+                    magnetSnappingStrengthStep: magnetSnappingStrengthStep,
+                    allowExactAttachmentWithoutMagnet: allowExactGapAttachmentWithoutMagnet
+                )
+                    ? previousRange.endFrame
+                    : minimumGapFrame
+            }
             let upperFrame = currentEndFrame - minimumFrames
             guard upperFrame >= 0 else {
                 return ResolvedFrameAdjustment(rows: rows, ranges: ranges, didAdjust: false)
@@ -128,10 +184,11 @@ extension SubtitleBoundaryAdjustment {
                 requestedFrame: targetFrame,
                 candidates: snapCandidates,
                 fps: normalizedFPS,
-                minimumFrame: 0,
+                minimumFrame: lowerFrame,
                 maximumFrame: upperFrame,
                 excludedOriginalFrames: Set([currentStartFrame]),
-                enableMagnetSnapping: enableMagnetSnapping
+                enableMagnetSnapping: enableMagnetSnapping,
+                magnetSnappingStrengthStep: magnetSnappingStrengthStep
             )
             ranges[current.id] = SubtitleBoundaryFrameRange(startFrame: adjustedFrame, endFrame: currentEndFrame)
             if adjustedFrame < currentStartFrame {
@@ -148,7 +205,20 @@ extension SubtitleBoundaryAdjustment {
 
         case .end:
             let lowerFrame = currentStartFrame + minimumFrames
-            guard resolvedTotalFrames >= lowerFrame else {
+            var upperFrame = resolvedTotalFrames
+            if index + 1 < rows.count, let nextRange = ranges[rows[index + 1].id], nextRange.startFrame > currentEndFrame {
+                let maximumGapFrame = max(currentEndFrame, nextRange.startFrame - 1)
+                upperFrame = gapClosingAttachmentAllowed(
+                    requestedFrame: targetFrame,
+                    attachmentFrame: nextRange.startFrame,
+                    enableMagnetSnapping: enableMagnetSnapping,
+                    magnetSnappingStrengthStep: magnetSnappingStrengthStep,
+                    allowExactAttachmentWithoutMagnet: allowExactGapAttachmentWithoutMagnet
+                )
+                    ? nextRange.startFrame
+                    : maximumGapFrame
+            }
+            guard upperFrame >= lowerFrame else {
                 return ResolvedFrameAdjustment(rows: rows, ranges: ranges, didAdjust: false)
             }
             let adjustedFrame = SubtitleBoundarySnapping.snapFrame(
@@ -156,9 +226,10 @@ extension SubtitleBoundaryAdjustment {
                 candidates: snapCandidates,
                 fps: normalizedFPS,
                 minimumFrame: lowerFrame,
-                maximumFrame: resolvedTotalFrames,
+                maximumFrame: upperFrame,
                 excludedOriginalFrames: Set([currentEndFrame]),
-                enableMagnetSnapping: enableMagnetSnapping
+                enableMagnetSnapping: enableMagnetSnapping,
+                magnetSnappingStrengthStep: magnetSnappingStrengthStep
             )
             ranges[current.id] = SubtitleBoundaryFrameRange(startFrame: currentStartFrame, endFrame: adjustedFrame)
             if adjustedFrame > currentEndFrame {

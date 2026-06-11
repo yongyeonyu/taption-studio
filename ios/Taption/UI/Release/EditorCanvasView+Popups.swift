@@ -107,18 +107,16 @@ extension EditorCanvasView {
         guard silence.isGap else { return }
         handleTimelineUserNavigationStarted()
         cancelVoiceInputPanels()
+        onCancelSubtitleBoundaryDrag()
         timelineSelectionFocusToken = nil
         pendingSubtitleSplitDraft = nil
+        pendingSilencePlayheadAddDraft = nil
         pendingSubtitleMergeProposal = nil
         pendingSubtitleSelectionAction = nil
         activeSubtitleSelectionMove = nil
-        editorMode = .normal(selectedID: selectedSubtitleID)
         pendingVideoFrameJumpDraft = nil
-        pendingSilencePlayheadAddDraft = SilencePlayheadAddDraftState(
-            silenceSegment: silence,
-            playheadFrame: playheadFrame,
-            fps: videoState.normalizedFPS
-        )
+        editorMode = .normal(selectedID: selectedSubtitleID)
+        onSplitSilenceSegmentAtFrame(silence, playheadFrame)
     }
 
     func requestForcedTimelineInlineEditIfNeeded() {

@@ -50,7 +50,8 @@ struct SubtitleFrameTrackView: View {
                 for: $0,
                 in: displaySubtitles,
                 fps: fps,
-                totalFrames: totalFrames
+                totalFrames: totalFrames,
+                magnetSnappingStrengthStep: editorInterfaceSettings.magnetSnappingStrengthStep
             )
         }
         let displayFrameRanges = gestureManager.boundaryDragPreviewFrameRanges
@@ -397,7 +398,9 @@ struct SubtitleFrameTrackView: View {
                             callbacks.onSelectSubtitleSegment(segmentID, preferredFrame)
                         },
                         onAddSubtitleFromSilenceSegment: callbacks.onAddSubtitleFromSilenceSegment,
+                        activeEditingSegmentID: context.editingSubtitleID,
                         keyboardNavigationController: context.keyboardNavigationController,
+                        onDismissEditingTouch: callbacks.onDismissEditingTouch,
                         onBeginTextEditing: callbacks.onBeginSubtitleTextEditing,
                         onEditText: callbacks.onEditSubtitleText,
                         onTextFocusChanged: callbacks.onTimelineTextFocusChanged,
@@ -455,7 +458,7 @@ struct SubtitleFrameTrackView: View {
                         },
                         onUpdateSegmentMove: { targetStartFrame in
                             if let selection = context.subtitleSelectionMoveState, isSelectionMoveParticipant {
-                                let previewStartFrame = gestureManager.updateSelectionMove(selection, targetStartFrame: targetStartFrame, subtitles: context.subtitles, videoState: context.videoState, totalFrames: totalFrames, enableMagnetSnapping: editorInterfaceSettings.enableMagnetSnapping)
+                                let previewStartFrame = gestureManager.updateSelectionMove(selection, targetStartFrame: targetStartFrame, subtitles: context.subtitles, videoState: context.videoState, totalFrames: totalFrames, enableMagnetSnapping: editorInterfaceSettings.enableMagnetSnapping, magnetSnappingStrengthStep: editorInterfaceSettings.magnetSnappingStrengthStep)
                                 revealMovingSegment(
                                     targetStartFrame: previewStartFrame,
                                     durationFrames: max(1, selection.endFrame - selection.startFrame),
@@ -470,7 +473,8 @@ struct SubtitleFrameTrackView: View {
                                     subtitles: context.subtitles,
                                     videoState: context.videoState,
                                     totalFrames: totalFrames,
-                                    enableMagnetSnapping: editorInterfaceSettings.enableMagnetSnapping
+                                    enableMagnetSnapping: editorInterfaceSettings.enableMagnetSnapping,
+                                    magnetSnappingStrengthStep: editorInterfaceSettings.magnetSnappingStrengthStep
                                 )
                                 revealMovingSegment(
                                     targetStartFrame: previewStartFrame,
@@ -480,7 +484,7 @@ struct SubtitleFrameTrackView: View {
                                 )
                                 return previewStartFrame
                             } else {
-                                let previewStartFrame = gestureManager.updateSegmentMove(segmentID: block.segment.id, targetStartFrame: targetStartFrame, subtitles: context.subtitles, videoState: context.videoState, totalFrames: totalFrames, enableMagnetSnapping: editorInterfaceSettings.enableMagnetSnapping)
+                                let previewStartFrame = gestureManager.updateSegmentMove(segmentID: block.segment.id, targetStartFrame: targetStartFrame, subtitles: context.subtitles, videoState: context.videoState, totalFrames: totalFrames, enableMagnetSnapping: editorInterfaceSettings.enableMagnetSnapping, magnetSnappingStrengthStep: editorInterfaceSettings.magnetSnappingStrengthStep)
                                 revealMovingSegment(
                                     targetStartFrame: previewStartFrame,
                                     durationFrames: max(1, blockLayout.block.endFrame - blockLayout.block.startFrame),
@@ -492,11 +496,11 @@ struct SubtitleFrameTrackView: View {
                         },
                         onFinishSegmentMove: { targetStartFrame in
                             if let selection = context.subtitleSelectionMoveState, isSelectionMoveParticipant {
-                                gestureManager.finishSelectionMove(selection, targetStartFrame: targetStartFrame, subtitles: context.subtitles, videoState: context.videoState, totalFrames: totalFrames, enableMagnetSnapping: editorInterfaceSettings.enableMagnetSnapping)
+                                gestureManager.finishSelectionMove(selection, targetStartFrame: targetStartFrame, subtitles: context.subtitles, videoState: context.videoState, totalFrames: totalFrames, enableMagnetSnapping: editorInterfaceSettings.enableMagnetSnapping, magnetSnappingStrengthStep: editorInterfaceSettings.magnetSnappingStrengthStep)
                             } else if let selection = gestureManager.activeSegmentLongPressSelectionAction, isLongPressSelectionMoveParticipant {
-                                gestureManager.finishSelectionMove(selection, targetStartFrame: targetStartFrame, subtitles: context.subtitles, videoState: context.videoState, totalFrames: totalFrames, enableMagnetSnapping: editorInterfaceSettings.enableMagnetSnapping)
+                                gestureManager.finishSelectionMove(selection, targetStartFrame: targetStartFrame, subtitles: context.subtitles, videoState: context.videoState, totalFrames: totalFrames, enableMagnetSnapping: editorInterfaceSettings.enableMagnetSnapping, magnetSnappingStrengthStep: editorInterfaceSettings.magnetSnappingStrengthStep)
                             } else {
-                                gestureManager.finishSegmentMove(segmentID: block.segment.id, targetStartFrame: targetStartFrame, subtitles: context.subtitles, videoState: context.videoState, totalFrames: totalFrames, enableMagnetSnapping: editorInterfaceSettings.enableMagnetSnapping)
+                                gestureManager.finishSegmentMove(segmentID: block.segment.id, targetStartFrame: targetStartFrame, subtitles: context.subtitles, videoState: context.videoState, totalFrames: totalFrames, enableMagnetSnapping: editorInterfaceSettings.enableMagnetSnapping, magnetSnappingStrengthStep: editorInterfaceSettings.magnetSnappingStrengthStep)
                             }
                         },
                         onAssignNextSpeaker: {
@@ -546,6 +550,9 @@ struct SubtitleFrameTrackView: View {
                 }
                 ForEach(visibleRealBlockLayouts) { blockLayout in
                     let block = blockLayout.block
+                    let supportsDirectBoundaryEditing = SubtitleSegmentEditingPresentationPolicy.supportsDirectBoundaryEditing(
+                        isGap: block.segment.isGap
+                    )
                     let isStartPlayheadSnap = AttachedBoundaryPlayheadSnapPolicy.shouldUsePlayheadSnap(
                         feedback: renderedSnapFeedback,
                         segmentID: block.segment.id,
@@ -615,7 +622,7 @@ struct SubtitleFrameTrackView: View {
                         visualCenterY: endArrowVisualCenterY,
                         isStacked: blockLayout.arrowStackOffset > 0
                     )
-                    if blockLayout.showsStartDiamond {
+                    if supportsDirectBoundaryEditing && blockLayout.showsStartDiamond {
                         if showsDiamondHandlesAbove {
                             DiamondGuideLineView()
                                 .frame(height: topDiamondGuideHeight)
@@ -632,10 +639,10 @@ struct SubtitleFrameTrackView: View {
                                     gestureManager.beginBoundaryDrag(segmentID: block.segment.id, edge: .start, behavior: .pairedBoundary, subtitles: context.subtitles, videoState: context.videoState)
                                 },
                                 onDragChanged: { targetFrame in
-                                    gestureManager.updateBoundaryDrag(segmentID: block.segment.id, edge: .start, behavior: .pairedBoundary, targetFrame: targetFrame, subtitles: context.subtitles, videoState: context.videoState, totalFrames: totalFrames, speechRanges: context.speechRanges, enableMagnetSnapping: editorInterfaceSettings.enableMagnetSnapping)
+                                    gestureManager.updateBoundaryDrag(segmentID: block.segment.id, edge: .start, behavior: .pairedBoundary, targetFrame: targetFrame, subtitles: context.subtitles, videoState: context.videoState, totalFrames: totalFrames, speechRanges: context.speechRanges, enableMagnetSnapping: editorInterfaceSettings.enableMagnetSnapping, magnetSnappingStrengthStep: editorInterfaceSettings.magnetSnappingStrengthStep)
                                 },
                                 onDragEnded: { targetFrame in
-                                    gestureManager.finishBoundaryDrag(segmentID: block.segment.id, edge: .start, behavior: .pairedBoundary, targetFrame: targetFrame, subtitles: context.subtitles, videoState: context.videoState, totalFrames: totalFrames, speechRanges: context.speechRanges, enableMagnetSnapping: editorInterfaceSettings.enableMagnetSnapping)
+                                    gestureManager.finishBoundaryDrag(segmentID: block.segment.id, edge: .start, behavior: .pairedBoundary, targetFrame: targetFrame, subtitles: context.subtitles, videoState: context.videoState, totalFrames: totalFrames, speechRanges: context.speechRanges, enableMagnetSnapping: editorInterfaceSettings.enableMagnetSnapping, magnetSnappingStrengthStep: editorInterfaceSettings.magnetSnappingStrengthStep)
                                 }
                              )
                             .position(x: startDiamondCenterX, y: segmentTopY)
@@ -657,10 +664,10 @@ struct SubtitleFrameTrackView: View {
                                     gestureManager.beginBoundaryDrag(segmentID: block.segment.id, edge: .start, behavior: .pairedBoundary, subtitles: context.subtitles, videoState: context.videoState)
                                 },
                                 onDragChanged: { targetFrame in
-                                    gestureManager.updateBoundaryDrag(segmentID: block.segment.id, edge: .start, behavior: .pairedBoundary, targetFrame: targetFrame, subtitles: context.subtitles, videoState: context.videoState, totalFrames: totalFrames, speechRanges: context.speechRanges, enableMagnetSnapping: editorInterfaceSettings.enableMagnetSnapping)
+                                    gestureManager.updateBoundaryDrag(segmentID: block.segment.id, edge: .start, behavior: .pairedBoundary, targetFrame: targetFrame, subtitles: context.subtitles, videoState: context.videoState, totalFrames: totalFrames, speechRanges: context.speechRanges, enableMagnetSnapping: editorInterfaceSettings.enableMagnetSnapping, magnetSnappingStrengthStep: editorInterfaceSettings.magnetSnappingStrengthStep)
                                 },
                                 onDragEnded: { targetFrame in
-                                    gestureManager.finishBoundaryDrag(segmentID: block.segment.id, edge: .start, behavior: .pairedBoundary, targetFrame: targetFrame, subtitles: context.subtitles, videoState: context.videoState, totalFrames: totalFrames, speechRanges: context.speechRanges, enableMagnetSnapping: editorInterfaceSettings.enableMagnetSnapping)
+                                    gestureManager.finishBoundaryDrag(segmentID: block.segment.id, edge: .start, behavior: .pairedBoundary, targetFrame: targetFrame, subtitles: context.subtitles, videoState: context.videoState, totalFrames: totalFrames, speechRanges: context.speechRanges, enableMagnetSnapping: editorInterfaceSettings.enableMagnetSnapping, magnetSnappingStrengthStep: editorInterfaceSettings.magnetSnappingStrengthStep)
                                 }
                             )
                             .position(x: startDiamondCenterX, y: segmentBottomY)
@@ -670,7 +677,8 @@ struct SubtitleFrameTrackView: View {
 
                     if SubtitleSegmentEditingPresentationPolicy.showsBoundaryArrows(
                         arrowsVisible: showsSegmentBoundaryArrows,
-                        isEditing: block.segment.id == context.editingSubtitleID
+                        isEditing: block.segment.id == context.editingSubtitleID,
+                        isGap: block.segment.isGap
                     ) {
                     SubtitleBoundaryArrowHandleView(
                         segmentID: block.segment.id,
@@ -689,10 +697,10 @@ struct SubtitleFrameTrackView: View {
                             callbacks.onTouchSelectSubtitleSegment(block.segment.id)
                         },
                         onDragChanged: { targetFrame, behavior in
-                            gestureManager.updateBoundaryDrag(segmentID: block.segment.id, edge: .start, behavior: behavior, targetFrame: targetFrame, subtitles: context.subtitles, videoState: context.videoState, totalFrames: totalFrames, speechRanges: context.speechRanges, enableMagnetSnapping: editorInterfaceSettings.enableMagnetSnapping)
+                            gestureManager.updateBoundaryDrag(segmentID: block.segment.id, edge: .start, behavior: behavior, targetFrame: targetFrame, subtitles: context.subtitles, videoState: context.videoState, totalFrames: totalFrames, speechRanges: context.speechRanges, enableMagnetSnapping: editorInterfaceSettings.enableMagnetSnapping, magnetSnappingStrengthStep: editorInterfaceSettings.magnetSnappingStrengthStep)
                         },
                         onDragEnded: { targetFrame, behavior in
-                            gestureManager.finishBoundaryDrag(segmentID: block.segment.id, edge: .start, behavior: behavior, targetFrame: targetFrame, subtitles: context.subtitles, videoState: context.videoState, totalFrames: totalFrames, speechRanges: context.speechRanges, enableMagnetSnapping: editorInterfaceSettings.enableMagnetSnapping)
+                            gestureManager.finishBoundaryDrag(segmentID: block.segment.id, edge: .start, behavior: behavior, targetFrame: targetFrame, subtitles: context.subtitles, videoState: context.videoState, totalFrames: totalFrames, speechRanges: context.speechRanges, enableMagnetSnapping: editorInterfaceSettings.enableMagnetSnapping, magnetSnappingStrengthStep: editorInterfaceSettings.magnetSnappingStrengthStep)
                         }
                     )
                         .position(
@@ -701,7 +709,7 @@ struct SubtitleFrameTrackView: View {
                         )
                         .zIndex(24)
                     }
-                    if blockLayout.showsEndDiamond {
+                    if supportsDirectBoundaryEditing && blockLayout.showsEndDiamond {
                         if showsDiamondHandlesAbove {
                             DiamondGuideLineView()
                                 .frame(height: topDiamondGuideHeight)
@@ -718,10 +726,10 @@ struct SubtitleFrameTrackView: View {
                                     gestureManager.beginBoundaryDrag(segmentID: block.segment.id, edge: .end, behavior: .pairedBoundary, subtitles: context.subtitles, videoState: context.videoState)
                                 },
                                 onDragChanged: { targetFrame in
-                                    gestureManager.updateBoundaryDrag(segmentID: block.segment.id, edge: .end, behavior: .pairedBoundary, targetFrame: targetFrame, subtitles: context.subtitles, videoState: context.videoState, totalFrames: totalFrames, speechRanges: context.speechRanges, enableMagnetSnapping: editorInterfaceSettings.enableMagnetSnapping)
+                                    gestureManager.updateBoundaryDrag(segmentID: block.segment.id, edge: .end, behavior: .pairedBoundary, targetFrame: targetFrame, subtitles: context.subtitles, videoState: context.videoState, totalFrames: totalFrames, speechRanges: context.speechRanges, enableMagnetSnapping: editorInterfaceSettings.enableMagnetSnapping, magnetSnappingStrengthStep: editorInterfaceSettings.magnetSnappingStrengthStep)
                                 },
                                 onDragEnded: { targetFrame in
-                                    gestureManager.finishBoundaryDrag(segmentID: block.segment.id, edge: .end, behavior: .pairedBoundary, targetFrame: targetFrame, subtitles: context.subtitles, videoState: context.videoState, totalFrames: totalFrames, speechRanges: context.speechRanges, enableMagnetSnapping: editorInterfaceSettings.enableMagnetSnapping)
+                                    gestureManager.finishBoundaryDrag(segmentID: block.segment.id, edge: .end, behavior: .pairedBoundary, targetFrame: targetFrame, subtitles: context.subtitles, videoState: context.videoState, totalFrames: totalFrames, speechRanges: context.speechRanges, enableMagnetSnapping: editorInterfaceSettings.enableMagnetSnapping, magnetSnappingStrengthStep: editorInterfaceSettings.magnetSnappingStrengthStep)
                                 }
                             )
                             .position(x: endDiamondCenterX, y: segmentTopY)
@@ -743,10 +751,10 @@ struct SubtitleFrameTrackView: View {
                                     gestureManager.beginBoundaryDrag(segmentID: block.segment.id, edge: .end, behavior: .pairedBoundary, subtitles: context.subtitles, videoState: context.videoState)
                                 },
                                 onDragChanged: { targetFrame in
-                                    gestureManager.updateBoundaryDrag(segmentID: block.segment.id, edge: .end, behavior: .pairedBoundary, targetFrame: targetFrame, subtitles: context.subtitles, videoState: context.videoState, totalFrames: totalFrames, speechRanges: context.speechRanges, enableMagnetSnapping: editorInterfaceSettings.enableMagnetSnapping)
+                                    gestureManager.updateBoundaryDrag(segmentID: block.segment.id, edge: .end, behavior: .pairedBoundary, targetFrame: targetFrame, subtitles: context.subtitles, videoState: context.videoState, totalFrames: totalFrames, speechRanges: context.speechRanges, enableMagnetSnapping: editorInterfaceSettings.enableMagnetSnapping, magnetSnappingStrengthStep: editorInterfaceSettings.magnetSnappingStrengthStep)
                                 },
                                 onDragEnded: { targetFrame in
-                                    gestureManager.finishBoundaryDrag(segmentID: block.segment.id, edge: .end, behavior: .pairedBoundary, targetFrame: targetFrame, subtitles: context.subtitles, videoState: context.videoState, totalFrames: totalFrames, speechRanges: context.speechRanges, enableMagnetSnapping: editorInterfaceSettings.enableMagnetSnapping)
+                                    gestureManager.finishBoundaryDrag(segmentID: block.segment.id, edge: .end, behavior: .pairedBoundary, targetFrame: targetFrame, subtitles: context.subtitles, videoState: context.videoState, totalFrames: totalFrames, speechRanges: context.speechRanges, enableMagnetSnapping: editorInterfaceSettings.enableMagnetSnapping, magnetSnappingStrengthStep: editorInterfaceSettings.magnetSnappingStrengthStep)
                                 }
                             )
                             .position(x: endDiamondCenterX, y: segmentBottomY)
@@ -755,7 +763,8 @@ struct SubtitleFrameTrackView: View {
                     }
                     if SubtitleSegmentEditingPresentationPolicy.showsBoundaryArrows(
                         arrowsVisible: showsSegmentBoundaryArrows,
-                        isEditing: block.segment.id == context.editingSubtitleID
+                        isEditing: block.segment.id == context.editingSubtitleID,
+                        isGap: block.segment.isGap
                     ) {
                     SubtitleBoundaryArrowHandleView(
                         segmentID: block.segment.id,
@@ -774,10 +783,10 @@ struct SubtitleFrameTrackView: View {
                             callbacks.onTouchSelectSubtitleSegment(block.segment.id)
                         },
                         onDragChanged: { targetFrame, behavior in
-                            gestureManager.updateBoundaryDrag(segmentID: block.segment.id, edge: .end, behavior: behavior, targetFrame: targetFrame, subtitles: context.subtitles, videoState: context.videoState, totalFrames: totalFrames, speechRanges: context.speechRanges, enableMagnetSnapping: editorInterfaceSettings.enableMagnetSnapping)
+                            gestureManager.updateBoundaryDrag(segmentID: block.segment.id, edge: .end, behavior: behavior, targetFrame: targetFrame, subtitles: context.subtitles, videoState: context.videoState, totalFrames: totalFrames, speechRanges: context.speechRanges, enableMagnetSnapping: editorInterfaceSettings.enableMagnetSnapping, magnetSnappingStrengthStep: editorInterfaceSettings.magnetSnappingStrengthStep)
                         },
                         onDragEnded: { targetFrame, behavior in
-                            gestureManager.finishBoundaryDrag(segmentID: block.segment.id, edge: .end, behavior: behavior, targetFrame: targetFrame, subtitles: context.subtitles, videoState: context.videoState, totalFrames: totalFrames, speechRanges: context.speechRanges, enableMagnetSnapping: editorInterfaceSettings.enableMagnetSnapping)
+                            gestureManager.finishBoundaryDrag(segmentID: block.segment.id, edge: .end, behavior: behavior, targetFrame: targetFrame, subtitles: context.subtitles, videoState: context.videoState, totalFrames: totalFrames, speechRanges: context.speechRanges, enableMagnetSnapping: editorInterfaceSettings.enableMagnetSnapping, magnetSnappingStrengthStep: editorInterfaceSettings.magnetSnappingStrengthStep)
                         }
                     )
                         .position(
@@ -786,21 +795,6 @@ struct SubtitleFrameTrackView: View {
                         )
                         .zIndex(24)
                     }
-                }
-                if let silencePlayheadAddDraft = context.silencePlayheadAddDraft {
-                    SilencePlayheadInlineArrowView(
-                        draft: silencePlayheadAddDraft,
-                        xPosition: layout.xPosition(
-                            frame: silencePlayheadAddDraft.playheadFrame,
-                            totalFrames: totalFrames
-                        ),
-                        restingY: segmentCenterY,
-                        contentWidth: layout.contentWidth,
-                        onCancel: callbacks.onCancelSilencePlayheadAdd,
-                        onAdd: callbacks.onConfirmSilencePlayheadAdd
-                    )
-                    .frame(width: layout.contentWidth, height: size.height)
-                    .zIndex(34)
                 }
             }
             .coordinateSpace(name: TimelineBoundaryDragCoordinateSpace.name)

@@ -44,6 +44,78 @@ collection before the real advertising SDK is integrated.
 - Apple Speech permission copy is maintained in
   `Docs/SPEECH_PERMISSION_COPY.md`.
 
+## 2026-06-11 Embedded Privacy Manifest Verification
+
+The current archived app bundle includes embedded Apple privacy manifests from
+the shipped third-party frameworks. These manifests are a stronger release-time
+signal than the earlier placeholder draft assumptions below and must be treated
+as the current App Store Connect answer baseline unless the SDK mix changes.
+
+Verified from:
+
+- `ios/Reports/Archives/Taption.xcarchive/Products/Applications/Taption.app/Frameworks/GoogleMobileAds.framework/PrivacyInfo.xcprivacy`
+- `ios/Reports/Archives/Taption.xcarchive/Products/Applications/Taption.app/Frameworks/UserMessagingPlatform.framework/PrivacyInfo.xcprivacy`
+
+Current embedded declarations:
+
+- `GoogleMobileAds.framework`
+  - `Device ID`
+    - linked: `true`
+    - tracking: `true`
+    - purposes: `Third-Party Advertising`, `Developer Advertising`,
+      `Analytics`
+  - `Advertising Data`
+    - linked: `true`
+    - tracking: `false`
+    - purposes: `Third-Party Advertising`, `Developer Advertising`,
+      `Analytics`
+  - `Product Interaction`
+    - linked: `true`
+    - tracking: `false`
+    - purposes: `Analytics`, `Developer Advertising`,
+      `Third-Party Advertising`
+  - `Coarse Location`
+    - linked: `true`
+    - tracking: `false`
+    - purposes: `Third-Party Advertising`, `Analytics`,
+      `Developer Advertising`
+  - `Crash Data`
+    - linked: `false`
+    - tracking: `false`
+    - purposes: `Analytics`
+  - `Performance Data`
+    - linked: `false`
+    - tracking: `false`
+    - purposes: `Third-Party Advertising`, `Developer Advertising`,
+      `Analytics`
+  - `Other Diagnostic Data`
+    - linked: `false`
+    - tracking: `false`
+    - purposes: `Third-Party Advertising`, `Developer Advertising`,
+      `Analytics`
+- `UserMessagingPlatform.framework`
+  - `Coarse Location`
+    - linked: `false`
+    - tracking: `false`
+    - purposes: `App Functionality`
+  - `Performance Data`
+    - linked: `false`
+    - tracking: `false`
+    - purposes: `App Functionality`
+  - `Product Interaction`
+    - linked: `false`
+    - tracking: `false`
+    - purposes: `App Functionality`
+
+Release implication:
+
+- The current binary can no longer be treated as `Data Not Collected`.
+- The App Privacy answers must be completed from the embedded manifest set above
+  before App Review submission.
+- The earlier no-ATT product decision in `Docs/ATT_DECISION.md` remains useful
+  for product direction, but it does not override what the embedded third-party
+  privacy manifests currently declare.
+
 ## Current App Store Connect Draft
 
 Use this draft only if the release build still matches the current inventory

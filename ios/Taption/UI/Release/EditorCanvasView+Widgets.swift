@@ -213,19 +213,9 @@ extension EditorCanvasView {
                 onEditorLayoutResizePreferenceChanged: { preference in
                     activeEditorLayoutPreference = preference
                 },
+                onDismissEditingTouch: dismissActiveSubtitleEditor,
                 onBeginTextEditing: beginSubtitleEditorTextEditing,
-                onTextFocusChanged: { segmentID, focused in
-                    if focused {
-                        editorMode = .editingSubtitleEditor(segmentID: segmentID)
-                    } else if textInputNavigationController.shouldPreserveKeyboardDuringSubtitleEditorTransfer(
-                        from: segmentID
-                    ) {
-                        editorMode = .editingSubtitleEditor(segmentID: segmentID)
-                    } else if editorMode.editingSubtitleEditorID == segmentID {
-                        editorMode = .normal(selectedID: selectedSubtitleID)
-                        textInputNavigationController.cancelPendingSubtitleEditorTransfer()
-                    }
-                }
+                onTextFocusChanged: handleSubtitleEditorTextFocusChanged
             )
             .overlay {
                 if isPendingSliceDraftInteractionPresented {
@@ -334,6 +324,7 @@ extension EditorCanvasView {
                 callbacks: TimelineInteractionCallbacks(
                     onTouchSelectSubtitleSegment: touchSelectTimelineSubtitleSegment,
                     onSelectSubtitleSegment: selectTimelineSubtitleSegment,
+                    onDismissEditingTouch: dismissActiveSubtitleEditor,
                     onAddSubtitleFromSilenceSegment: onAddSubtitleFromSilenceSegment,
                     onRequestSilencePlayheadAdd: requestSilencePlayheadAdd,
                     onBeginSubtitleTextEditing: beginTimelineSubtitleTextEditing,

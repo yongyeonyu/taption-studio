@@ -113,21 +113,52 @@ extension SubtitleEditorRowView {
                                 scheduleTextCommit(for: newValue)
                             }
                     } else {
-                        subtitleEditorDisplayText
-                        .accessibilityIdentifier("label.subtitle_segment_text.\(segment.index)")
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .contentShape(Rectangle())
-                        .overlay {
-                            SubtitleEditorTextTapRecognizerOverlay(
-                                onSingleTap: {
-                                    handleSubtitleTextTap(count: 1)
-                                },
-                                onDoubleTap: {
-                                    handleSubtitleTextTap(count: 2)
-                                }
-                            )
-                            .frame(maxWidth: .infinity, maxHeight: .infinity)
-                            .allowsHitTesting(true)
+                        ZStack(alignment: .leading) {
+                            subtitleEditorDisplayText
+                            .accessibilityIdentifier("label.subtitle_segment_text.\(segment.index)")
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .contentShape(Rectangle())
+                            .overlay {
+                                SubtitleEditorTextTapRecognizerOverlay(
+                                    onSingleTap: {
+                                        handleSubtitleTextTap(count: 1)
+                                    },
+                                    onDoubleTap: {
+                                        handleSubtitleTextTap(count: 2)
+                                    }
+                                )
+                                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                                .allowsHitTesting(true)
+                            }
+
+                            if isSelected {
+                                SubtitleMultilineTextInputView(
+                                    text: $draftText,
+                                    isFocused: $isTextFocused,
+                                    font: .systemFont(
+                                        ofSize: EditorTextScaleMetrics.editorFontSize(for: editorInterfaceSettings),
+                                        weight: .regular
+                                    ),
+                                    textColor: subtitleTextColor,
+                                    textAlignment: SubtitleSegmentEditingPresentationPolicy.editorTextAlignment(
+                                        isEditing: isEditingText
+                                    ),
+                                    accessibilityIdentifier: "field.subtitle_segment_text.preload.\(segment.index)",
+                                    keyboardNavigationController: keyboardNavigationController,
+                                    keyboardNavigationMode: .subtitleEditor,
+                                    keyboardNavigationSegmentID: segment.id,
+                                    onReturnWithoutShift: {
+                                        isTextFocused = false
+                                    },
+                                    onEscape: {
+                                        isTextFocused = false
+                                    },
+                                    onTabPressed: onTabPressed
+                                )
+                                .frame(width: 1, height: 1)
+                                .opacity(0.001)
+                                .allowsHitTesting(false)
+                            }
                         }
                     }
                 }

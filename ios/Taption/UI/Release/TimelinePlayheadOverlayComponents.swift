@@ -57,8 +57,8 @@ func resolvePlayheadSliceTargets(
 
         if segment.isGap {
             if silenceTarget == nil,
-               playheadFrame > startFrame,
-               playheadFrame < endFrame {
+               playheadFrame >= startFrame,
+               playheadFrame <= endFrame {
                 silenceTarget = PlayheadSilenceTarget(
                     silenceSegment: segment,
                     playheadFrame: playheadFrame

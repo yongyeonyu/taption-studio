@@ -117,6 +117,7 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
         case waveformVADPresetLevel
         case waveformVADCustomSettings
         case enableMagnetSnapping
+        case magnetSnappingStrengthStep
     }
 
     static let displayedTextSizeBaselineOffset = 2
@@ -140,6 +141,9 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
     static let maximumTrackpadHorizontalSensitivityStep: Double = 32
     static let trackpadHorizontalSensitivityStepInterval: Double = 0.5
     static let defaultTrackpadHorizontalSensitivityStep: Double = 0
+    static let minimumMagnetSnappingStrengthStep = -5
+    static let maximumMagnetSnappingStrengthStep = 5
+    static let defaultMagnetSnappingStrengthStep = 0
     static let minimumVoiceInputMicrophoneGainDecibels: Double = -12
     static let maximumVoiceInputMicrophoneGainDecibels: Double = 12
     static let voiceInputMicrophoneGainStepDecibels: Double = 1
@@ -172,6 +176,7 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
     var waveformVADPresetLevel = defaultWaveformVADPresetLevel
     var waveformVADCustomSettings: WaveformVADSensitivitySettings = .default
     var enableMagnetSnapping = true
+    var magnetSnappingStrengthStep = defaultMagnetSnappingStrengthStep
 
     private init(
         rawInvertsTrackpadDirection: Bool,
@@ -196,7 +201,8 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
         rawWaveformVADSelectionMode: WaveformVADSelectionMode,
         rawWaveformVADPresetLevel: Int,
         rawWaveformVADCustomSettings: WaveformVADSensitivitySettings,
-        rawEnableMagnetSnapping: Bool
+        rawEnableMagnetSnapping: Bool,
+        rawMagnetSnappingStrengthStep: Int
     ) {
         invertsTrackpadDirection = rawInvertsTrackpadDirection
         trackpadHorizontalSensitivityStep = Self.clampedTrackpadHorizontalSensitivityStep(rawTrackpadHorizontalSensitivityStep)
@@ -221,6 +227,7 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
         waveformVADPresetLevel = Self.clampedWaveformVADPresetLevel(rawWaveformVADPresetLevel)
         waveformVADCustomSettings = rawWaveformVADCustomSettings.normalized
         enableMagnetSnapping = rawEnableMagnetSnapping
+        magnetSnappingStrengthStep = Self.clampedMagnetSnappingStrengthStep(rawMagnetSnappingStrengthStep)
     }
 
     init(
@@ -246,7 +253,8 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
         waveformVADSelectionMode: WaveformVADSelectionMode = defaultWaveformVADSelectionMode,
         waveformVADPresetLevel: Int = defaultWaveformVADPresetLevel,
         waveformVADCustomSettings: WaveformVADSensitivitySettings = .default,
-        enableMagnetSnapping: Bool = true
+        enableMagnetSnapping: Bool = true,
+        magnetSnappingStrengthStep: Int = defaultMagnetSnappingStrengthStep
     ) {
         self = EditorInterfaceSettings(
             rawInvertsTrackpadDirection: invertsTrackpadDirection,
@@ -271,7 +279,8 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
             rawWaveformVADSelectionMode: waveformVADSelectionMode,
             rawWaveformVADPresetLevel: waveformVADPresetLevel,
             rawWaveformVADCustomSettings: waveformVADCustomSettings,
-            rawEnableMagnetSnapping: enableMagnetSnapping
+            rawEnableMagnetSnapping: enableMagnetSnapping,
+            rawMagnetSnappingStrengthStep: magnetSnappingStrengthStep
         )
     }
 
@@ -299,7 +308,8 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
             rawWaveformVADSelectionMode: waveformVADSelectionMode,
             rawWaveformVADPresetLevel: waveformVADPresetLevel,
             rawWaveformVADCustomSettings: waveformVADCustomSettings,
-            rawEnableMagnetSnapping: enableMagnetSnapping
+            rawEnableMagnetSnapping: enableMagnetSnapping,
+            rawMagnetSnappingStrengthStep: magnetSnappingStrengthStep
         )
     }
 
@@ -486,6 +496,12 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
         return copy.normalized
     }
 
+    func updatingMagnetSnappingStrengthStep(_ step: Int) -> EditorInterfaceSettings {
+        var copy = self
+        copy.magnetSnappingStrengthStep = step
+        return copy.normalized
+    }
+
     func updatingWaveformVADEnabled(_ enabled: Bool) -> EditorInterfaceSettings {
         var copy = self
         copy.waveformVADEnabled = enabled
@@ -571,6 +587,7 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
         let waveformVADPresetLevel = try container.decodeIfPresent(Int.self, forKey: .waveformVADPresetLevel) ?? Self.defaultWaveformVADPresetLevel
         let waveformVADCustomSettings = try container.decodeIfPresent(WaveformVADSensitivitySettings.self, forKey: .waveformVADCustomSettings) ?? .default
         let enableMagnetSnapping = try container.decodeIfPresent(Bool.self, forKey: .enableMagnetSnapping) ?? true
+        let magnetSnappingStrengthStep = try container.decodeIfPresent(Int.self, forKey: .magnetSnappingStrengthStep) ?? Self.defaultMagnetSnappingStrengthStep
 
         self = EditorInterfaceSettings(
             rawInvertsTrackpadDirection: invertsTrackpadDirection,
@@ -595,7 +612,8 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
             rawWaveformVADSelectionMode: waveformVADSelectionMode,
             rawWaveformVADPresetLevel: waveformVADPresetLevel,
             rawWaveformVADCustomSettings: waveformVADCustomSettings,
-            rawEnableMagnetSnapping: enableMagnetSnapping
+            rawEnableMagnetSnapping: enableMagnetSnapping,
+            rawMagnetSnappingStrengthStep: magnetSnappingStrengthStep
         )
     }
 
@@ -625,6 +643,7 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
         try container.encode(normalized.waveformVADPresetLevel, forKey: .waveformVADPresetLevel)
         try container.encode(normalized.waveformVADCustomSettings.normalized, forKey: .waveformVADCustomSettings)
         try container.encode(normalized.enableMagnetSnapping, forKey: .enableMagnetSnapping)
+        try container.encode(normalized.magnetSnappingStrengthStep, forKey: .magnetSnappingStrengthStep)
     }
 
     private static func normalizedVoiceInputLocaleIdentifier(_ localeIdentifier: String?) -> String? {
@@ -636,6 +655,14 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
             max(storedStep + displayedTextSizeBaselineOffset, minimumDisplayedTextSizeStep),
             maximumDisplayedTextSizeStep
         )
+    }
+
+    static func clampedMagnetSnappingStrengthStep(_ step: Int) -> Int {
+        min(max(step, minimumMagnetSnappingStrengthStep), maximumMagnetSnappingStrengthStep)
+    }
+
+    static func magnetSnappingStrengthMultiplier(for step: Int) -> Double {
+        1 + Double(clampedMagnetSnappingStrengthStep(step)) * 0.1
     }
 
     static func storedTextSizeStep(forDisplayedStep displayedStep: Int) -> Int {
@@ -852,6 +879,11 @@ struct EditorChromePalette {
             : Color.cyan.opacity(0.22)
     }
 
+    var selectedGapFill: Color {
+        let base = Color(red: 1.0, green: 0.93, blue: 0.0)
+        return isWhiteModeEnabled ? base.opacity(0.26) : base.opacity(0.24)
+    }
+
     var accentPrimaryStrongFill: Color {
         isWhiteModeEnabled
             ? accentPrimary.opacity(0.90)
@@ -868,6 +900,11 @@ struct EditorChromePalette {
         isWhiteModeEnabled
             ? accentPrimary.opacity(0.86)
             : Color.cyan.opacity(0.95)
+    }
+
+    var selectedGapStroke: Color {
+        let base = Color(red: 1.0, green: 0.95, blue: 0.0)
+        return isWhiteModeEnabled ? base.opacity(0.90) : base.opacity(0.98)
     }
 
     var accentPrimaryOutline: Color {

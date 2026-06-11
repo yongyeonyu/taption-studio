@@ -145,18 +145,11 @@ struct DetailedWaveformView: View {
                 width: max(1, ceil(columnWidth)),
                 height: max(1, amplitude * 2)
             )
-            let color: Color
-            if peak >= 0.82 {
-                color = editorInterfaceSettings.whiteModeEnabled
-                    ? editorInterfaceSettings.palette.accentWarning.opacity(0.86)
-                    : Color.white.opacity(0.88)
-            } else {
-                color = editorInterfaceSettings.palette.accentPrimary.opacity(
-                    editorInterfaceSettings.whiteModeEnabled
-                        ? (0.42 + 0.26 * Double(peak))
-                        : (0.38 + 0.48 * Double(peak))
-                )
-            }
+            let color = editorInterfaceSettings.palette.accentPrimary.opacity(
+                editorInterfaceSettings.whiteModeEnabled
+                    ? (0.42 + 0.26 * Double(peak))
+                    : (0.38 + 0.48 * Double(peak))
+            )
             context.fill(Path(columnRect), with: .color(color))
         }
     }

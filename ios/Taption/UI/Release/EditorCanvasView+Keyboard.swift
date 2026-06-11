@@ -1,6 +1,35 @@
 import SwiftUI
 
 extension EditorCanvasView {
+    func prepareTextEditingTransferIfNeeded(to segmentID: UUID) {
+        let currentEditingID = editingSubtitleEditorID ?? editingTimelineSubtitleID
+        guard textInputNavigationController.shouldPrepareSubtitleEditorFocusAcquisition(
+            currentEditingSegmentID: currentEditingID,
+            targetSegmentID: segmentID
+        ) else {
+            return
+        }
+        // Protect the first focus acquisition as well as cross-row transfers.
+        // Without this lock, a stray blur/keyboard-hide can collapse edit mode
+        // before the target text view actually becomes first responder.
+        textInputNavigationController.prepareSubtitleEditorTransfer(to: segmentID)
+    }
+
+    func activeTextEditingTransferTargetID(fallback segmentID: UUID) -> UUID {
+        textInputNavigationController.pendingSubtitleEditorTransferTargetID ?? segmentID
+    }
+
+    func selectionCenterFrame(for segmentID: UUID) -> Int? {
+        let subtitles = timelineSubtitles.isEmpty ? editorSubtitles : timelineSubtitles
+        guard let segment = subtitles.first(where: { $0.id == segmentID }),
+              !segment.isGap else {
+            return nil
+        }
+        let frameRange = FrameClockSync.segmentFrameRange(for: segment, fps: videoState.normalizedFPS)
+        let duration = max(0, frameRange.upperBound - frameRange.lowerBound)
+        return frameRange.lowerBound + (duration / 2)
+    }
+
     func updateKeyboardHeight(from notification: Notification) {
         guard let keyboardFrame = notification.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect else {
             keyboardHeight = 0
@@ -45,7 +74,9 @@ extension EditorCanvasView {
                     onMoveUp: moveKeyboardNavigationUp,
                     onMoveDown: moveKeyboardNavigationDown,
                     onMoveLeft: moveKeyboardNavigationLeft,
-                    onMoveRight: moveKeyboardNavigationRight
+                    onMoveRight: moveKeyboardNavigationRight,
+                    onMoveToPreviousSegment: moveToPreviousSegment,
+                    onMoveToNextSegment: moveToNextSegment
                 )
             }
         }
@@ -58,17 +89,60 @@ extension EditorCanvasView {
         timelineSelectionFocusToken = "history-edit:\(target.token.uuidString)"
     }
 
-    func beginTimelineSubtitleTextEditing(_ segmentID: UUID) {
-        handleTimelineUserNavigationStarted()
+    private func beginSubtitleTextEditingCommon(
+        _ segmentID: UUID,
+        syncPlayback: Bool,
+        recenterSelection: Bool,
+        focusTokenPrefix: String,
+        mode: EditorMode,
+        onPrepare: () -> Void
+    ) {
+        prepareTextEditingTransferIfNeeded(to: segmentID)
+        onPrepare()
         cancelVoiceInputPanels()
-        onSelectSubtitleWithPlayhead(segmentID, nil)
-        timelineSelectionFocusToken = nil
+        subtitleEditorScrollFollowSource = .editorSelection
+        timelineNavigationFocusFrame = recenterSelection
+            ? selectionCenterFrame(for: segmentID)
+            : nil
+        if syncPlayback {
+            onSelectSubtitleWithPlayhead(segmentID, nil)
+        } else {
+            onSelectSubtitle(segmentID)
+        }
+        timelineSelectionFocusToken = recenterSelection
+            ? "\(focusTokenPrefix):\(segmentID.uuidString):\(UUID().uuidString)"
+            : nil
         pendingSubtitleSplitDraft = nil
         pendingSilencePlayheadAddDraft = nil
         pendingSubtitleMergeProposal = nil
         pendingSubtitleSelectionAction = nil
         activeSubtitleSelectionMove = nil
-        editorMode = .editingTimeline(segmentID: segmentID)
+        editorMode = mode
+    }
+
+    func beginTimelineSubtitleTextEditing(_ segmentID: UUID) {
+        beginTimelineSubtitleTextEditing(
+            segmentID,
+            syncPlayback: true,
+            recenterSelection: true
+        )
+    }
+
+    func beginTimelineSubtitleTextEditing(
+        _ segmentID: UUID,
+        syncPlayback: Bool,
+        recenterSelection: Bool
+    ) {
+        beginSubtitleTextEditingCommon(
+            segmentID,
+            syncPlayback: syncPlayback,
+            recenterSelection: recenterSelection,
+            focusTokenPrefix: "timeline-edit",
+            mode: .editingTimeline(segmentID: segmentID),
+            onPrepare: {
+                self.handleTimelineUserNavigationStarted()
+            }
+        )
     }
 
     func beginTrackpadSubtitleTextEditing() {
@@ -118,17 +192,28 @@ extension EditorCanvasView {
     }
 
     func beginSubtitleEditorTextEditing(_ segmentID: UUID) {
-        textInputNavigationController.prepareSubtitleEditorTransfer(to: segmentID)
-        onPausePlaybackForTimelineInteraction()
-        cancelVoiceInputPanels()
-        onSelectSubtitleWithPlayhead(segmentID, nil)
-        timelineSelectionFocusToken = "editor-edit:\(segmentID.uuidString):\(UUID().uuidString)"
-        pendingSubtitleSplitDraft = nil
-        pendingSilencePlayheadAddDraft = nil
-        pendingSubtitleMergeProposal = nil
-        pendingSubtitleSelectionAction = nil
-        activeSubtitleSelectionMove = nil
-        editorMode = .editingSubtitleEditor(segmentID: segmentID)
+        beginSubtitleEditorTextEditing(
+            segmentID,
+            syncPlayback: true,
+            recenterSelection: true
+        )
+    }
+
+    func beginSubtitleEditorTextEditing(
+        _ segmentID: UUID,
+        syncPlayback: Bool,
+        recenterSelection: Bool
+    ) {
+        beginSubtitleTextEditingCommon(
+            segmentID,
+            syncPlayback: syncPlayback,
+            recenterSelection: recenterSelection,
+            focusTokenPrefix: "editor-edit",
+            mode: .editingSubtitleEditor(segmentID: segmentID),
+            onPrepare: {
+                self.onPausePlaybackForTimelineInteraction()
+            }
+        )
     }
 
     func moveKeyboardNavigationUp() {
@@ -144,8 +229,11 @@ extension EditorCanvasView {
                 textInputNavigationController.endKeyboardNavigationInteraction()
                 return
             }
-            textInputNavigationController.prepareSubtitleEditorTransfer(to: targetID)
-            beginSubtitleEditorTextEditing(targetID)
+            beginSubtitleEditorTextEditing(
+                targetID,
+                syncPlayback: false,
+                recenterSelection: true
+            )
         } else if activeKeyboardNavigationMode == .timeline {
             guard let currentID = textInputNavigationController.keyboardNavigationCurrentSegmentID(
                     fallback: editingTimelineSubtitleID
@@ -158,8 +246,11 @@ extension EditorCanvasView {
                 textInputNavigationController.endKeyboardNavigationInteraction()
                 return
             }
-            textInputNavigationController.prepareSubtitleEditorTransfer(to: targetID)
-            beginTimelineSubtitleTextEditing(targetID)
+            beginTimelineSubtitleTextEditing(
+                targetID,
+                syncPlayback: false,
+                recenterSelection: true
+            )
         } else {
             textInputNavigationController.endKeyboardNavigationInteraction()
         }
@@ -178,8 +269,11 @@ extension EditorCanvasView {
                 textInputNavigationController.endKeyboardNavigationInteraction()
                 return
             }
-            textInputNavigationController.prepareSubtitleEditorTransfer(to: targetID)
-            beginSubtitleEditorTextEditing(targetID)
+            beginSubtitleEditorTextEditing(
+                targetID,
+                syncPlayback: false,
+                recenterSelection: true
+            )
         } else if activeKeyboardNavigationMode == .timeline {
             guard let currentID = textInputNavigationController.keyboardNavigationCurrentSegmentID(
                     fallback: editingTimelineSubtitleID
@@ -192,8 +286,11 @@ extension EditorCanvasView {
                 textInputNavigationController.endKeyboardNavigationInteraction()
                 return
             }
-            textInputNavigationController.prepareSubtitleEditorTransfer(to: targetID)
-            beginTimelineSubtitleTextEditing(targetID)
+            beginTimelineSubtitleTextEditing(
+                targetID,
+                syncPlayback: false,
+                recenterSelection: true
+            )
         } else {
             textInputNavigationController.endKeyboardNavigationInteraction()
         }
@@ -207,6 +304,86 @@ extension EditorCanvasView {
     func moveKeyboardNavigationRight() {
         defer { textInputNavigationController.endKeyboardNavigationInteraction() }
         _ = textInputNavigationController.moveCursorRight()
+    }
+
+    func moveToPreviousSegment() {
+        if activeKeyboardNavigationMode == .subtitleEditor {
+            guard let currentID = textInputNavigationController.keyboardNavigationCurrentSegmentID(
+                    fallback: editingSubtitleEditorID
+                  ),
+                  let targetID = KeyboardNavigationOverlayPolicy.adjacentEditableSubtitleID(
+                    in: editorSubtitles,
+                    currentID: currentID,
+                    direction: .up
+                  ) else {
+                textInputNavigationController.endKeyboardNavigationInteraction()
+                return
+            }
+            beginSubtitleEditorTextEditing(
+                targetID,
+                syncPlayback: true,
+                recenterSelection: true
+            )
+        } else if activeKeyboardNavigationMode == .timeline {
+            guard let currentID = textInputNavigationController.keyboardNavigationCurrentSegmentID(
+                    fallback: editingTimelineSubtitleID
+                  ),
+                  let targetID = KeyboardNavigationOverlayPolicy.adjacentEditableSubtitleID(
+                    in: timelineSubtitles,
+                    currentID: currentID,
+                    direction: .up
+                  ) else {
+                textInputNavigationController.endKeyboardNavigationInteraction()
+                return
+            }
+            beginTimelineSubtitleTextEditing(
+                targetID,
+                syncPlayback: true,
+                recenterSelection: true
+            )
+        } else {
+            textInputNavigationController.endKeyboardNavigationInteraction()
+        }
+    }
+
+    func moveToNextSegment() {
+        if activeKeyboardNavigationMode == .subtitleEditor {
+            guard let currentID = textInputNavigationController.keyboardNavigationCurrentSegmentID(
+                    fallback: editingSubtitleEditorID
+                  ),
+                  let targetID = KeyboardNavigationOverlayPolicy.adjacentEditableSubtitleID(
+                    in: editorSubtitles,
+                    currentID: currentID,
+                    direction: .down
+                  ) else {
+                textInputNavigationController.endKeyboardNavigationInteraction()
+                return
+            }
+            beginSubtitleEditorTextEditing(
+                targetID,
+                syncPlayback: true,
+                recenterSelection: true
+            )
+        } else if activeKeyboardNavigationMode == .timeline {
+            guard let currentID = textInputNavigationController.keyboardNavigationCurrentSegmentID(
+                    fallback: editingTimelineSubtitleID
+                  ),
+                  let targetID = KeyboardNavigationOverlayPolicy.adjacentEditableSubtitleID(
+                    in: timelineSubtitles,
+                    currentID: currentID,
+                    direction: .down
+                  ) else {
+                textInputNavigationController.endKeyboardNavigationInteraction()
+                return
+            }
+            beginTimelineSubtitleTextEditing(
+                targetID,
+                syncPlayback: true,
+                recenterSelection: true
+            )
+        } else {
+            textInputNavigationController.endKeyboardNavigationInteraction()
+        }
     }
 
     func beginKeyboardNavigationInteraction() {
@@ -259,11 +436,42 @@ extension EditorCanvasView {
             cancelVoiceInputPanels()
             editorMode = .editingTimeline(segmentID: segmentID)
             pendingSubtitleSelectionAction = nil
+        } else if textInputNavigationController.pendingSubtitleEditorTransferTargetID != nil {
+            // Prevent the editor mode from degrading to .normal while focus transfer is active
+            return
+        } else if textInputNavigationController.hasActiveTextInputRegistration(
+            mode: .timeline,
+            segmentID: segmentID
+        ) {
+            return
         } else if textInputNavigationController.shouldPreserveKeyboardDuringSubtitleEditorTransfer(
             from: segmentID
         ) {
-            editorMode = .editingTimeline(segmentID: segmentID)
+            editorMode = .editingTimeline(segmentID: activeTextEditingTransferTargetID(fallback: segmentID))
         } else if editorMode.editingTimelineSubtitleID == segmentID {
+            editorMode = .normal(selectedID: selectedSubtitleID)
+            textInputNavigationController.cancelPendingSubtitleEditorTransfer()
+        }
+    }
+
+    func handleSubtitleEditorTextFocusChanged(segmentID: UUID, focused: Bool) {
+        if focused {
+            cancelVoiceInputPanels()
+            editorMode = .editingSubtitleEditor(segmentID: segmentID)
+            pendingSubtitleSelectionAction = nil
+        } else if textInputNavigationController.pendingSubtitleEditorTransferTargetID != nil {
+            // Prevent the editor mode from degrading to .normal while focus transfer is active
+            return
+        } else if textInputNavigationController.hasActiveTextInputRegistration(
+            mode: .subtitleEditor,
+            segmentID: segmentID
+        ) {
+            return
+        } else if textInputNavigationController.shouldPreserveKeyboardDuringSubtitleEditorTransfer(
+            from: segmentID
+        ) {
+            editorMode = .editingSubtitleEditor(segmentID: activeTextEditingTransferTargetID(fallback: segmentID))
+        } else if editorMode.editingSubtitleEditorID == segmentID {
             editorMode = .normal(selectedID: selectedSubtitleID)
             textInputNavigationController.cancelPendingSubtitleEditorTransfer()
         }
@@ -283,45 +491,9 @@ extension EditorCanvasView {
     }
 }
 
-struct TouchDismissDetectionShape: Shape {
-    let editorRect: CGRect
-    let trackpadRect: CGRect
-
-    func path(in rect: CGRect) -> Path {
-        var path = Path()
-        path.addRect(rect)
-        if editorRect.width > 0 && editorRect.height > 0 {
-            path.addRect(editorRect)
-        }
-        if trackpadRect.width > 0 && trackpadRect.height > 0 {
-            path.addRect(trackpadRect)
-        }
-        return path
-    }
-}
-
-struct TouchDismissDetectionView: View {
-    let subtitleEditorFrame: CGRect?
-    let timelineTrackpadFrame: CGRect?
-    let action: () -> Void
-
-    var body: some View {
-        Color.black.opacity(0.001)
-            .contentShape(
-                TouchDismissDetectionShape(
-                    editorRect: subtitleEditorFrame ?? .zero,
-                    trackpadRect: timelineTrackpadFrame ?? .zero
-                ),
-                eoFill: true
-            )
-            .onTapGesture(perform: action)
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-    }
-}
-
 extension EditorCanvasView {
     func dismissActiveSubtitleEditor() {
-        textInputNavigationController.cancelPendingSubtitleEditorTransfer()
+        textInputNavigationController.clear()
         editorMode = .normal(selectedID: selectedSubtitleID)
         UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
     }
@@ -331,13 +503,23 @@ extension EditorCanvasView {
         subtitleEditorFrame: CGRect?,
         subtitleSegmentsFrame: CGRect?
     ) -> some View {
-        if editorMode.isEditing {
-            TouchDismissDetectionView(
-                subtitleEditorFrame: subtitleEditorFrame,
-                timelineTrackpadFrame: subtitleSegmentsFrame,
-                action: {
-                    dismissActiveSubtitleEditor()
-                }
+        let activeEditorFrame: CGRect? = {
+            switch editorMode {
+            case .editingSubtitleEditor:
+                subtitleEditorFrame
+            case .editingTimeline:
+                subtitleSegmentsFrame
+            case .normal:
+                nil
+            }
+        }()
+
+        if editorMode.isEditing && keyboardHeight > 80,
+           let activeEditorFrame {
+            // Only software-keyboard sessions should dismiss on outside taps.
+            outsideRectDismissOverlay(
+                excludedRect: activeEditorFrame,
+                action: dismissActiveSubtitleEditor
             )
         }
     }

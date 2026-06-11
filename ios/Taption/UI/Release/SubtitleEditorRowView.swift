@@ -19,8 +19,10 @@ struct SubtitleEditorRowView: View {
     let onDeleteSilenceSegment: (SubtitleSegment) -> Void
     let onSplitSilenceSegment: (SubtitleSegment) -> Void
     let onAddSubtitleFromSilenceSegment: (SubtitleSegment) -> Void
+    let activeEditingSubtitleEditorID: UUID?
     let forceTextFocus: Bool
     let keyboardNavigationController: EditorTextInputNavigationController
+    let onDismissEditingTouch: () -> Void
     let onBeginTextEditing: (UUID) -> Void
     let onTextFocusChanged: (UUID, Bool) -> Void
     let onTabPressed: (() -> Void)?
@@ -51,8 +53,10 @@ struct SubtitleEditorRowView: View {
         onDeleteSilenceSegment: @escaping (SubtitleSegment) -> Void,
         onSplitSilenceSegment: @escaping (SubtitleSegment) -> Void,
         onAddSubtitleFromSilenceSegment: @escaping (SubtitleSegment) -> Void,
+        activeEditingSubtitleEditorID: UUID?,
         forceTextFocus: Bool,
         keyboardNavigationController: EditorTextInputNavigationController,
+        onDismissEditingTouch: @escaping () -> Void,
         onBeginTextEditing: @escaping (UUID) -> Void,
         onTextFocusChanged: @escaping (UUID, Bool) -> Void,
         onTabPressed: (() -> Void)? = nil
@@ -75,8 +79,10 @@ struct SubtitleEditorRowView: View {
         self.onDeleteSilenceSegment = onDeleteSilenceSegment
         self.onSplitSilenceSegment = onSplitSilenceSegment
         self.onAddSubtitleFromSilenceSegment = onAddSubtitleFromSilenceSegment
+        self.activeEditingSubtitleEditorID = activeEditingSubtitleEditorID
         self.forceTextFocus = forceTextFocus
         self.keyboardNavigationController = keyboardNavigationController
+        self.onDismissEditingTouch = onDismissEditingTouch
         self.onBeginTextEditing = onBeginTextEditing
         self.onTextFocusChanged = onTextFocusChanged
         self.onTabPressed = onTabPressed
@@ -117,7 +123,11 @@ struct SubtitleEditorRowView: View {
         .background {
             if selectionChromeRole == .selected {
                 RoundedRectangle(cornerRadius: 0)
-                    .fill(editorInterfaceSettings.palette.rowSelectionFill)
+                    .fill(
+                        segment.isGap
+                            ? editorInterfaceSettings.palette.selectedGapFill
+                            : editorInterfaceSettings.palette.rowSelectionFill
+                    )
                     .padding(.horizontal, SubtitleEditorPanelLayoutMetrics.selectionSafeHorizontalInset)
                     .padding(.vertical, SubtitleEditorPanelLayoutMetrics.selectionSafeVerticalInset)
             }
@@ -133,7 +143,12 @@ struct SubtitleEditorRowView: View {
                     .padding(.vertical, SubtitleEditorPanelLayoutMetrics.selectionSafeVerticalInset)
             } else if selectionChromeRole == .selected {
                 RoundedRectangle(cornerRadius: 0)
-                    .stroke(Color.cyan.opacity(0.95), lineWidth: 2)
+                    .stroke(
+                        segment.isGap
+                            ? editorInterfaceSettings.palette.selectedGapStroke
+                            : Color.cyan.opacity(0.95),
+                        lineWidth: 2
+                    )
                     .padding(.horizontal, SubtitleEditorPanelLayoutMetrics.selectionSafeHorizontalInset)
                     .padding(.vertical, SubtitleEditorPanelLayoutMetrics.selectionSafeVerticalInset)
             }
@@ -236,9 +251,19 @@ struct SubtitleEditorRowView: View {
         case .none:
             return
         case .select:
+            dismissActiveEditingIfNeeded()
             onSelectRow(segment.id)
         case .beginTextEditing:
+            dismissActiveEditingIfNeeded()
             onBeginTextEditing(segment.id)
         }
+    }
+
+    func dismissActiveEditingIfNeeded() {
+        guard let activeEditingSubtitleEditorID,
+              activeEditingSubtitleEditorID != segment.id else {
+            return
+        }
+        onDismissEditingTouch()
     }
 }

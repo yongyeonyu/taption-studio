@@ -9,7 +9,7 @@ struct SubtitleTextSliceParts: Equatable, Sendable {
 enum SubtitleTextSlice {
     static func cursor(in text: String, locationX: CGFloat, width: CGFloat) -> Int {
         let characters = Array(text)
-        guard characters.count > 1 else { return characters.count }
+        guard !characters.isEmpty else { return 0 }
 
         let ratio = max(0, min(1, locationX / max(width, 1)))
         let requestedIndex = Int((CGFloat(characters.count) * ratio).rounded())
@@ -22,12 +22,12 @@ enum SubtitleTextSlice {
 
     static func characterSplitIndex(in text: String, near requestedIndex: Int) -> Int {
         let characters = Array(text)
-        guard characters.count > 1 else { return characters.count }
+        guard !characters.isEmpty else { return 0 }
 
-        if requestedIndex <= 1 { return 1 }
+        if requestedIndex <= 0 { return 0 }
         if requestedIndex >= characters.count { return characters.count }
 
-        return max(1, min(characters.count, requestedIndex))
+        return max(0, min(characters.count, requestedIndex))
     }
 
     static func parts(in text: String, at cursor: Int) -> SubtitleTextSliceParts {
