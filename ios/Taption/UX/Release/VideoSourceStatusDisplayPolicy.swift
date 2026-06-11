@@ -8,7 +8,7 @@ struct VideoSourceStatusDisplayContent: Equatable {
 }
 
 enum VideoSourceStatusDisplayPolicy {
-    static let fullMetadataMinimumWidth: CGFloat = 176
+    static let fullMetadataMinimumWidth: CGFloat = 168
     static let compactFilenameMinimumWidth: CGFloat = 136
     private static let mediumStemPrefixCount = 11
     private static let narrowStemPrefixCount = 9

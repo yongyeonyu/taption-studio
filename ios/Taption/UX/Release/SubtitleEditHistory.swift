@@ -1,6 +1,6 @@
 import Foundation
 
-struct SubtitleEditHistory: Equatable {
+struct SubtitleEditHistory: Equatable, Codable {
     private(set) var undoSnapshots: [[SubtitleSegment]] = []
     private(set) var redoSnapshots: [[SubtitleSegment]] = []
     let limit: Int?

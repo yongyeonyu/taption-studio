@@ -20,7 +20,7 @@ struct TimelineSubtitleSegmentTouchSelectionPolicyTests {
 
     @Test func primeSelectionSkipsGapEditingAndRepeatedTouches() {
         #expect(
-            !TimelineSubtitleSegmentTouchSelectionPolicy.shouldPrimeSelection(
+            TimelineSubtitleSegmentTouchSelectionPolicy.shouldPrimeSelection(
                 isGap: true,
                 isTextEditing: false,
                 isSelected: false,

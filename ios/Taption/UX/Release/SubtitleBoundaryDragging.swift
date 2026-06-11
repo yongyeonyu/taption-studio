@@ -117,7 +117,7 @@ enum SubtitleBoundaryAdjustment {
         let rows = SubtitleTimelineRows.renumber(subtitles)
         let ranges = overrideFrameRanges ?? frameRangesByID(from: rows, fps: normalizedFPS)
         var keys: Set<SubtitleBoundaryHandleKey> = []
-        for index in rows.indices where !rows[index].isGap {
+        for index in rows.indices {
             let segmentID = rows[index].id
             if isBoundaryAttached(rows: rows, ranges: ranges, index: index, edge: .start) {
                 keys.insert(SubtitleBoundaryHandleKey(segmentID: segmentID, edge: .start))

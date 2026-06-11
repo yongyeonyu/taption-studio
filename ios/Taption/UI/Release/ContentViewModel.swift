@@ -164,6 +164,7 @@ final class ContentViewModel: ObservableObject {
     @Published var waveformLoadState: WaveformLoadState
     @Published var waveformSpeechRanges: [WaveformSpeechRange]
     @Published var waveformSpeechRegionLoadState: WaveformSpeechRegionLoadState
+    @Published var isPlayheadSnapped: Bool = false
     @Published var selectedSubtitleID: UUID? {
         didSet {
             if isSelectedSubtitleLoopPlaybackActive, let selectedSubtitleID {
@@ -212,6 +213,8 @@ final class ContentViewModel: ObservableObject {
     @Published var voiceInputLiveVADSessionState: VoiceInputLiveVADSessionState?
     @Published var voiceScriptState: VoiceScriptAuthoringState
     @Published var subtitleAutosaveRecoveryPrompt: SubtitleAutosaveRecoveryPromptState?
+    @Published var timelineZoomScale: Double = 1.0
+    var pendingAutosaveRecoveryPlayheadFrame: Int?
     @Published var subtitleImportRepairPrompt: SubtitleImportRepairPromptState?
     @Published var subtitleSpeakerSavePrompt: SubtitleSpeakerSavePromptState?
     @Published var temporaryWorkspaceUsage: TaptionTemporaryWorkspaceUsage
@@ -397,6 +400,7 @@ final class ContentViewModel: ObservableObject {
             shouldLoadFromStore: subtitleStyleUserSettingsStore != nil
                 || ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil
         )
+        AppEnvironment.adminModeOverride = nil
         let resolvedProductManager = productManager ?? ProductManager(appEnvironment: appEnvironment)
         let resolvedMonetizationManager = monetizationManager ?? MonetizationManager(appEnvironment: appEnvironment)
         if NSClassFromString("XCTestCase") == nil && ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil {
@@ -458,6 +462,7 @@ final class ContentViewModel: ObservableObject {
             : .idle
         self.waveformSpeechRanges = []
         self.waveformSpeechRegionLoadState = .idle
+        self.isPlayheadSnapped = false
         self.projectReferenceTracks = []
         self.loadedAISSProjectURL = nil
         self.projectEditableFinalTrackURL = nil

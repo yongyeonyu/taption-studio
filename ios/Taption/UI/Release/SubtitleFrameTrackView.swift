@@ -89,6 +89,7 @@ struct SubtitleFrameTrackView: View {
             showsPlayheadLine: context.showsPlayheadLine,
             playheadLineEndY: segmentTopY,
             playheadVisualState: context.playheadVisualState,
+            isPlayheadSnapped: context.isPlayheadSnapped,
             selectionFocusFrame: context.isPlaying ? nil : focusedCenterFrame,
             selectionFocusToken: context.isPlaying ? nil : context.selectionFocusToken,
             onUserNavigationStarted: callbacks.onUserNavigationStarted
@@ -149,7 +150,7 @@ struct SubtitleFrameTrackView: View {
                     showsEndDiamond: showsEndDiamond
                 )
             }
-            let visibleRealBlockLayouts = visibleBlockLayouts.filter { !$0.block.segment.isGap }
+            let visibleRealBlockLayouts = visibleBlockLayouts
             let visibleRealBlocks = visibleRealBlockLayouts.map(\.block)
             let visibleTimeRange = layout.visibleTimeRange(duration: context.videoState.durationFrameTime)
             let visibleDurationSeconds = max(0, visibleTimeRange.upperBound - visibleTimeRange.lowerBound)
@@ -400,9 +401,9 @@ struct SubtitleFrameTrackView: View {
                         onBeginTextEditing: callbacks.onBeginSubtitleTextEditing,
                         onEditText: callbacks.onEditSubtitleText,
                         onTextFocusChanged: callbacks.onTimelineTextFocusChanged,
-                        displayWidth: blockLayout.visualWidth,
+                        displayWidth: blockLayout.block.segment.isGap ? blockLayout.width : blockLayout.visualWidth,
                         contentWidth: layout.contentWidth,
-                        contentStartX: blockLayout.visualX,
+                        contentStartX: blockLayout.block.segment.isGap ? blockLayout.startX : blockLayout.visualX,
                         contentTopY: segmentCenterY - segmentBlockHeight / 2,
                         totalFrames: totalFrames,
                         drawsCanvasChrome: false,
@@ -502,8 +503,16 @@ struct SubtitleFrameTrackView: View {
                             callbacks.onAssignNextSpeaker(block.segment.id)
                         }
                     )
-                    .frame(width: blockLayout.visualWidth, height: segmentBlockHeight)
-                    .position(x: blockLayout.visualX + blockLayout.visualWidth / 2, y: segmentCenterY)
+                    .frame(
+                        width: blockLayout.block.segment.isGap ? blockLayout.width : blockLayout.visualWidth,
+                        height: segmentBlockHeight
+                    )
+                    .position(
+                        x: blockLayout.block.segment.isGap
+                            ? blockLayout.startX + blockLayout.width / 2
+                            : blockLayout.visualX + blockLayout.visualWidth / 2,
+                        y: segmentCenterY
+                    )
                 }
                 ForEach(visibleBlockLayouts) { blockLayout in
                     SegmentTimelineChromeOverlayView(

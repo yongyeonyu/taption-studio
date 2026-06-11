@@ -27,13 +27,24 @@ struct EditorSettingsPopupView: View {
     enum SettingsCategory: String, CaseIterable, Identifiable {
         case control, display, speech, system
         var id: String { self.rawValue }
-        var label: String {
+        var localizationKey: String {
             switch self {
-            case .control: return "조작"
-            case .display: return "화면"
-            case .speech: return "음성"
-            case .system: return "시스템"
+            case .control: return "settings.category.control"
+            case .display: return "settings.category.display"
+            case .speech: return "settings.category.speech"
+            case .system: return "settings.category.system"
             }
+        }
+        var fallbackLabel: String {
+            switch self {
+            case .control: return "Control"
+            case .display: return "Display"
+            case .speech: return "Speech"
+            case .system: return "System"
+            }
+        }
+        func localLabel(using loc: AppUILocalization) -> String {
+            loc.text(key: localizationKey, source: fallbackLabel)
         }
     }
 
@@ -121,7 +132,7 @@ struct EditorSettingsPopupView: View {
                             selectedCategory = cat
                         }) {
                             VStack(spacing: 4) {
-                                Text(cat.label)
+                                Text(cat.localLabel(using: appUILocalization))
                                     .font(.system(size: 13, weight: activeCategory == cat ? .bold : .medium))
                                     .foregroundStyle(activeCategory == cat ? chromeStyle.accentPrimary : chromeStyle.mutedText)
 

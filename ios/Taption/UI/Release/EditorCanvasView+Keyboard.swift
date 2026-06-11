@@ -95,7 +95,9 @@ extension EditorCanvasView {
     func endSubtitleEditorTextEditingForVideoWidgetTouch() -> Bool {
         let shouldConsumeTouch = TimelineTrackpadGesturePolicy.shouldConsumeVideoWidgetTouchForSubtitleEditorDismiss(
             isSubtitleEditorTextFocused: isSubtitleEditorTextFocused,
-            editingSubtitleEditorID: editingSubtitleEditorID
+            editingSubtitleEditorID: editingSubtitleEditorID,
+            isTimelineSubtitleTextFocused: isTimelineSubtitleTextFocused,
+            editingTimelineSubtitleID: editingTimelineSubtitleID
         )
         guard shouldConsumeTouch else {
             return false
@@ -109,7 +111,9 @@ extension EditorCanvasView {
     var shouldCaptureVideoWidgetTouchForEditingDismiss: Bool {
         TimelineTrackpadGesturePolicy.shouldConsumeVideoWidgetTouchForSubtitleEditorDismiss(
             isSubtitleEditorTextFocused: isSubtitleEditorTextFocused,
-            editingSubtitleEditorID: editingSubtitleEditorID
+            editingSubtitleEditorID: editingSubtitleEditorID,
+            isTimelineSubtitleTextFocused: isTimelineSubtitleTextFocused,
+            editingTimelineSubtitleID: editingTimelineSubtitleID
         )
     }
 
@@ -278,3 +282,64 @@ extension EditorCanvasView {
         }
     }
 }
+
+struct TouchDismissDetectionShape: Shape {
+    let editorRect: CGRect
+    let trackpadRect: CGRect
+
+    func path(in rect: CGRect) -> Path {
+        var path = Path()
+        path.addRect(rect)
+        if editorRect.width > 0 && editorRect.height > 0 {
+            path.addRect(editorRect)
+        }
+        if trackpadRect.width > 0 && trackpadRect.height > 0 {
+            path.addRect(trackpadRect)
+        }
+        return path
+    }
+}
+
+struct TouchDismissDetectionView: View {
+    let subtitleEditorFrame: CGRect?
+    let timelineTrackpadFrame: CGRect?
+    let action: () -> Void
+
+    var body: some View {
+        Color.black.opacity(0.001)
+            .contentShape(
+                TouchDismissDetectionShape(
+                    editorRect: subtitleEditorFrame ?? .zero,
+                    trackpadRect: timelineTrackpadFrame ?? .zero
+                ),
+                eoFill: true
+            )
+            .onTapGesture(perform: action)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+}
+
+extension EditorCanvasView {
+    func dismissActiveSubtitleEditor() {
+        textInputNavigationController.cancelPendingSubtitleEditorTransfer()
+        editorMode = .normal(selectedID: selectedSubtitleID)
+        UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
+    }
+
+    @ViewBuilder
+    func outsideSubtitleEditorDismissOverlay(
+        subtitleEditorFrame: CGRect?,
+        subtitleSegmentsFrame: CGRect?
+    ) -> some View {
+        if editorMode.isEditing {
+            TouchDismissDetectionView(
+                subtitleEditorFrame: subtitleEditorFrame,
+                timelineTrackpadFrame: subtitleSegmentsFrame,
+                action: {
+                    dismissActiveSubtitleEditor()
+                }
+            )
+        }
+    }
+}
+

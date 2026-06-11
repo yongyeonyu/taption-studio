@@ -366,4 +366,193 @@ extension ContentViewModel {
             context: subtitleSelectionMoveSession?.moveContext
         )
     }
+
+    func adjustSubtitleBoundary(
+        segmentID: UUID,
+        edge: SubtitleBoundaryEdge,
+        behavior: SubtitleBoundaryDragBehavior,
+        targetFrame: Int
+    ) {
+        let before = subtitles
+        let rows = adjustedSubtitleRows(
+            from: before,
+            segmentID: segmentID,
+            edge: edge,
+            behavior: behavior,
+            targetFrame: targetFrame
+        )
+        guard rows != before else { return }
+        subtitles = rows
+        selectedSubtitleID = segmentID
+        registerSubtitleEdit(before: before)
+        statusMessage = AppUIStrings.segmentBoundaryAdjustedMessage
+        logAutomation(
+            "subtitle_boundary_adjusted",
+            fields: [
+                "segment_id": .string(segmentID.uuidString),
+                "edge": .string(edge.rawValue),
+                "behavior": .string(behavior.rawValue),
+                "target_frame": .int(targetFrame),
+                "status": .string("ok")
+            ]
+        )
+    }
+
+    func handleTabShortcutPressed() -> SubtitleSegmentMergeProposal? {
+        let playheadFrame = videoState.currentFrame
+        let fps = videoState.normalizedFPS
+        let totalFrames = editableTimelineTotalFrames
+        let minimumFrames = max(1, FrameClockSync.frame(for: 0.1, fps: fps, mode: .ceil))
+
+        let rows = SubtitleTimelineRows.renumber(subtitles)
+        let ranges = SubtitleBoundaryAdjustment.frameRangesByID(from: rows, fps: fps)
+
+        let targetSegmentID: UUID
+        let targetEdge: SubtitleBoundaryEdge
+        let targetBehavior: SubtitleBoundaryDragBehavior
+
+        if let selectedID = selectedSubtitleID,
+           let selectedRange = ranges[selectedID],
+           rows.contains(where: { $0.id == selectedID && !$0.isGap }) {
+            
+            targetSegmentID = selectedID
+            
+            let hasStartDiamond = SubtitleBoundaryAdjustment.isAttachedBoundary(from: rows, segmentID: selectedID, edge: .start, fps: fps, frameRanges: ranges)
+            let hasEndDiamond = SubtitleBoundaryAdjustment.isAttachedBoundary(from: rows, segmentID: selectedID, edge: .end, fps: fps, frameRanges: ranges)
+            
+            let startDist = abs(selectedRange.startFrame - playheadFrame)
+            let endDist = abs(selectedRange.endFrame - playheadFrame)
+            
+            targetEdge = startDist < endDist ? .start : .end
+            let isAttached = targetEdge == .start ? hasStartDiamond : hasEndDiamond
+            targetBehavior = isAttached ? .pairedBoundary : .singleEdge
+        } else {
+            var closestSegmentID: UUID? = nil
+            var closestEdge: SubtitleBoundaryEdge = .start
+            var closestDist = Int.max
+            var isClosestAttached = false
+            
+            for index in rows.indices where !rows[index].isGap {
+                let segment = rows[index]
+                guard let range = ranges[segment.id] else { continue }
+                
+                let startDist = abs(range.startFrame - playheadFrame)
+                let endDist = abs(range.endFrame - playheadFrame)
+                
+                let startAttached = SubtitleBoundaryAdjustment.isAttachedBoundary(from: rows, segmentID: segment.id, edge: .start, fps: fps, frameRanges: ranges)
+                let endAttached = SubtitleBoundaryAdjustment.isAttachedBoundary(from: rows, segmentID: segment.id, edge: .end, fps: fps, frameRanges: ranges)
+                
+                if startDist < closestDist {
+                    closestDist = startDist
+                    closestSegmentID = segment.id
+                    closestEdge = .start
+                    isClosestAttached = startAttached
+                }
+                if endDist < closestDist {
+                    closestDist = endDist
+                    closestSegmentID = segment.id
+                    closestEdge = .end
+                    isClosestAttached = endAttached
+                }
+            }
+            
+            guard let resolvedID = closestSegmentID else { return nil }
+            targetSegmentID = resolvedID
+            targetEdge = closestEdge
+            targetBehavior = isClosestAttached ? .pairedBoundary : .singleEdge
+        }
+
+        guard let targetIndex = rows.firstIndex(where: { $0.id == targetSegmentID }),
+              let targetRange = ranges[targetSegmentID] else {
+            return nil
+        }
+
+        if targetBehavior == .pairedBoundary {
+            adjustSubtitleBoundary(segmentID: targetSegmentID, edge: targetEdge, behavior: .pairedBoundary, targetFrame: playheadFrame)
+            return nil
+        } else {
+            if targetEdge == .start {
+                if targetIndex > 0 {
+                    let previousSegment = rows[targetIndex - 1]
+                    if let previousRange = ranges[previousSegment.id] {
+                        if playheadFrame <= previousRange.endFrame {
+                            let before = subtitles
+                            var newRanges = ranges
+                            newRanges[targetSegmentID] = SubtitleBoundaryFrameRange(startFrame: playheadFrame, endFrame: targetRange.endFrame)
+                            SubtitleBoundaryAdjustment.setEndAndPushLeft(
+                                ranges: &newRanges,
+                                rows: rows,
+                                index: targetIndex - 1,
+                                endFrame: playheadFrame,
+                                minimumFrames: minimumFrames
+                            )
+                            let updatedRows = rows.map { segment -> SubtitleSegment in
+                                guard let range = newRanges[segment.id] else { return segment }
+                                return segment.updatingTiming(
+                                    start: FrameClockSync.time(for: range.startFrame, fps: fps),
+                                    end: FrameClockSync.time(for: range.endFrame, fps: fps)
+                                )
+                            }
+                            let correctedRows = SubtitleTimelineRows.renumber(updatedRows)
+                            if correctedRows != before {
+                                subtitles = correctedRows
+                                selectedSubtitleID = targetSegmentID
+                                registerSubtitleEdit(before: before)
+                                statusMessage = AppUIStrings.segmentBoundaryAdjustedMessage
+                            }
+                            return nil
+                        }
+                    }
+                }
+            } else {
+                if targetIndex + 1 < rows.count {
+                    let nextSegment = rows[targetIndex + 1]
+                    if let nextRange = ranges[nextSegment.id] {
+                        if playheadFrame >= nextRange.startFrame {
+                            let before = subtitles
+                            var newRanges = ranges
+                            newRanges[targetSegmentID] = SubtitleBoundaryFrameRange(startFrame: targetRange.startFrame, endFrame: playheadFrame)
+                            SubtitleBoundaryAdjustment.setStartAndPushRight(
+                                ranges: &newRanges,
+                                rows: rows,
+                                index: targetIndex + 1,
+                                startFrame: playheadFrame,
+                                minimumFrames: minimumFrames
+                            )
+                            let updatedRows = rows.map { segment -> SubtitleSegment in
+                                guard let range = newRanges[segment.id] else { return segment }
+                                return segment.updatingTiming(
+                                    start: FrameClockSync.time(for: range.startFrame, fps: fps),
+                                    end: FrameClockSync.time(for: range.endFrame, fps: fps)
+                                )
+                            }
+                            let correctedRows = SubtitleTimelineRows.renumber(updatedRows)
+                            if correctedRows != before {
+                                subtitles = correctedRows
+                                selectedSubtitleID = targetSegmentID
+                                registerSubtitleEdit(before: before)
+                                statusMessage = AppUIStrings.segmentBoundaryAdjustedMessage
+                            }
+                            return nil
+                        }
+                    }
+                }
+            }
+
+            if let proposal = SubtitleSegmentMergeProposal.resolveForDrag(
+                from: subtitles,
+                segmentID: targetSegmentID,
+                edge: targetEdge,
+                behavior: .singleEdge,
+                targetFrame: playheadFrame,
+                fps: fps,
+                totalFrames: totalFrames
+            ) {
+                return proposal
+            }
+
+            adjustSubtitleBoundary(segmentID: targetSegmentID, edge: targetEdge, behavior: .singleEdge, targetFrame: playheadFrame)
+            return nil
+        }
+    }
 }

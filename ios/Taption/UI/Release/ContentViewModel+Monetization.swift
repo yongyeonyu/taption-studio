@@ -90,6 +90,8 @@ extension ContentViewModel {
             guard appEnvironment.isInternalBuild else { return }
             productManager.resetToChannelDefaults()
             monetizationManager.resetToChannelDefaults()
+            let newSettings = editorInterfaceSettings.updatingVoiceInputLocaleIdentifier("ko-KR")
+            applyEditorInterfaceSettings(newSettings)
             applyInternalBuildConfigurationChange(status: "reset")
         }
 
@@ -524,11 +526,12 @@ extension ContentViewModel {
             loadPremiumProductIfNeeded()
             isPremiumPurchaseInProgress = true
             statusMessage = "Starting purchase..."
-            Task {
-                let purchaseTask = removeAdsEntitlementPurchaser()
+            Task { [weak self] in
+                guard let self else { return }
+                let purchaseTask = self.removeAdsEntitlementPurchaser()
                 let result = await purchaseTask.value
-                await MainActor.run {
-                    self.applyRemoveAdsStoreKitResult(result, context: "manual_purchase")
+                await MainActor.run { [weak self] in
+                    self?.applyRemoveAdsStoreKitResult(result, context: "manual_purchase")
                 }
             }
         }
@@ -537,11 +540,12 @@ extension ContentViewModel {
             guard !isPremiumRestoreInProgress else { return }
             isPremiumRestoreInProgress = true
             statusMessage = "Restoring purchase..."
-            Task {
-                let restoreTask = removeAdsPurchaseRestorer()
+            Task { [weak self] in
+                guard let self else { return }
+                let restoreTask = self.removeAdsPurchaseRestorer()
                 let result = await restoreTask.value
-                await MainActor.run {
-                    self.applyRemoveAdsStoreKitResult(result, context: "manual_restore")
+                await MainActor.run { [weak self] in
+                    self?.applyRemoveAdsStoreKitResult(result, context: "manual_restore")
                 }
             }
         }

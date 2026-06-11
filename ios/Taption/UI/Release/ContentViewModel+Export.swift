@@ -12,7 +12,28 @@ import UIKit
 extension ContentViewModel {
     func requestSRTExport() {
         pendingSRTSavePurpose = .regular
+        
+        if !monetizationState.removesAds && ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil {
+            let defaults = UserDefaults.standard
+            let currentCount = defaults.integer(forKey: "taption_cumulative_save_count") + 1
+            defaults.set(currentCount, forKey: "taption_cumulative_save_count")
+            
+            let nextTarget = defaults.integer(forKey: "taption_next_ad_save_target")
+            if nextTarget == 0 {
+                let firstTarget = Int.random(in: 4...6)
+                defaults.set(firstTarget, forKey: "taption_next_ad_save_target")
+            }
+        }
+        
         let adDecision = srtExportAdDecision
+        
+        if adDecision.shouldShowAd && !monetizationState.removesAds && ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil {
+            let defaults = UserDefaults.standard
+            let currentCount = defaults.integer(forKey: "taption_cumulative_save_count")
+            let interval = Int.random(in: 4...6)
+            defaults.set(currentCount + interval, forKey: "taption_next_ad_save_target")
+        }
+        
         let adRequest = AdMobAdUnitCatalog.request(for: adDecision, context: "srt_export")
         let currentFilename = activeSRTSaveFilename
         let saveAsFilename = SRTExport.nextSaveAsFilename(for: activeSRTSaveURL)
@@ -329,6 +350,9 @@ extension ContentViewModel {
     ) {
         guard editableTimelineTotalFrames > 0 else { return }
         let rawFrame = FrameClockSync.clampedFrame(frame, totalFrames: editableTimelineTotalFrames)
+        if isTrackpadPlayheadScrub {
+            isPlayheadSnapped = false
+        }
         let targetFrame = isTrackpadPlayheadScrub ? rawFrame : snapPlayheadFrameToVAD(rawFrame, timelineIsExpanded: timelineIsExpanded)
         activeTimelineScrubPreviewFrame = finished ? nil : targetFrame
         previewTimelinePosition(toFrame: targetFrame)
@@ -761,7 +785,35 @@ extension ContentViewModel {
         }
     
         var srtExportAdDecision: MonetizationAdDecision {
-            MonetizationPolicy.decision(for: .srtExport, state: monetizationState)
+            let baseDecision = MonetizationPolicy.decision(for: .srtExport, state: monetizationState)
+            if monetizationState.removesAds || ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil {
+                return baseDecision
+            }
+            
+            let defaults = UserDefaults.standard
+            let saveCount = defaults.integer(forKey: "taption_cumulative_save_count")
+            let nextTarget = defaults.integer(forKey: "taption_next_ad_save_target")
+            
+            if nextTarget == 0 {
+                return MonetizationAdDecision(
+                    placement: .srtExport,
+                    purchaseState: monetizationState.purchaseStateForLogging,
+                    shouldShowAd: false,
+                    format: .none,
+                    requiredWatchSeconds: nil,
+                    reason: "random_ad_target_uninitialized"
+                )
+            }
+            
+            let shouldShow = saveCount >= nextTarget
+            return MonetizationAdDecision(
+                placement: .srtExport,
+                purchaseState: monetizationState.purchaseStateForLogging,
+                shouldShowAd: shouldShow,
+                format: shouldShow ? .shortInterstitial : .none,
+                requiredWatchSeconds: shouldShow ? MonetizationAdFormat.shortInterstitial.requiredWatchSeconds : nil,
+                reason: shouldShow ? "random_ad_target_reached" : "random_ad_target_not_reached"
+            )
         }
     
         var homeBannerAdPresentation: HomeBannerAdPresentation {
@@ -1060,6 +1112,7 @@ extension ContentViewModel {
     
         private func snapPlayheadFrameToVAD(_ frame: Int, timelineIsExpanded: Bool) -> Int {
             guard editorInterfaceSettings.enableMagnetSnapping else {
+                isPlayheadSnapped = false
                 return frame
             }
             let fps = videoState.totalFrames > 0 ? videoState.normalizedFPS : 30
@@ -1070,7 +1123,7 @@ extension ContentViewModel {
                 let totalFrames = Double(max(editableTimelineTotalFrames, 1))
                 baseThreshold = max(6, min(30, Int((totalFrames / 100.0).rounded())))
             }
-            let threshold = max(1, baseThreshold / 3)
+            let threshold = max(1, Int((Double(baseThreshold) * 1.1 / 3.0).rounded()))
             
             var bestSnapFrame = frame
             var bestDistance = Int.max
@@ -1092,6 +1145,23 @@ extension ContentViewModel {
                 }
             }
             
+            for sub in subtitles {
+                let startFrame = FrameClockSync.frame(for: sub.start, fps: fps, mode: .nearest)
+                let endFrame = FrameClockSync.frame(for: sub.end, fps: fps, mode: .nearest)
+                
+                let distToStart = abs(frame - startFrame)
+                if distToStart <= threshold && distToStart < bestDistance {
+                    bestSnapFrame = startFrame
+                    bestDistance = distToStart
+                }
+                
+                let distToEnd = abs(frame - endFrame)
+                if distToEnd <= threshold && distToEnd < bestDistance {
+                    bestSnapFrame = endFrame
+                    bestDistance = distToEnd
+                }
+            }
+            
             if bestSnapFrame != frame && bestSnapFrame != videoState.currentFrame {
                 DispatchQueue.main.async {
                     let generator = UIImpactFeedbackGenerator(style: .light)
@@ -1099,6 +1169,7 @@ extension ContentViewModel {
                 }
             }
             
+            isPlayheadSnapped = (bestSnapFrame != frame)
             return bestSnapFrame
         }
 

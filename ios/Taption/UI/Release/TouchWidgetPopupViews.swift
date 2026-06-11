@@ -176,7 +176,7 @@ struct SubtitleSplitPopupView: View {
     }
 
     private var canMoveRight: Bool {
-        cursor < max(1, draft.originalText.count - 1)
+        cursor < draft.originalText.count
     }
 
     private func moveCursor(by offset: Int) {

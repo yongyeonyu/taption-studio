@@ -197,19 +197,21 @@ extension SubtitleEditorRowView {
 
             OutlineButton(
                 title: AppUIStrings.splitMenuTitle,
+                isEnabled: selectionChromeRole == .selected || selectionChromeRole == .overlapSelected,
                 isCompact: true,
                 accessibilityID: "button.silence_segment_split.\(segment.index)",
                 action: { onSplitSilenceSegment(segment) }
             )
             OutlineButton(
                 title: silenceAddTitle,
+                isEnabled: selectionChromeRole == .selected || selectionChromeRole == .overlapSelected,
                 isCompact: true,
                 accessibilityID: "button.silence_segment_add_row.\(segment.index)",
                 action: { onAddSubtitleFromSilenceSegment(segment) }
             )
             OutlineButton(
                 title: AppUIStrings.silenceSegmentDeleteTitle,
-                isEnabled: true,
+                isEnabled: selectionChromeRole == .selected || selectionChromeRole == .overlapSelected,
                 isCompact: true,
                 accessibilityID: "button.silence_segment_delete.\(segment.index)",
                 action: { onDeleteSilenceSegment(segment) }

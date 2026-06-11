@@ -34,6 +34,8 @@ enum TimelineTrackpadGesturePolicy {
     static let playheadHandleAxisDominanceRatio: CGFloat = 1.2
     static let playheadAxisArbitrationThreshold = playheadHandleAxisTranslationThreshold
     static let playheadAxisDominanceRatio = playheadHandleAxisDominanceRatio
+    static let doubleTapInterval: TimeInterval = 0.35
+    static let doubleTapMaximumDistance: CGFloat = 24
 
     static func shouldConsumeTouchForEditingDismiss(
         isSubtitleEditorTextFocused: Bool,
@@ -41,14 +43,22 @@ enum TimelineTrackpadGesturePolicy {
         editingSubtitleEditorID: UUID?,
         editingTimelineSubtitleID: UUID?
     ) -> Bool {
-        false
+        isSubtitleEditorTextFocused
+            || isTimelineSubtitleTextFocused
+            || editingSubtitleEditorID != nil
+            || editingTimelineSubtitleID != nil
     }
 
     static func shouldConsumeVideoWidgetTouchForSubtitleEditorDismiss(
         isSubtitleEditorTextFocused: Bool,
-        editingSubtitleEditorID: UUID?
+        editingSubtitleEditorID: UUID?,
+        isTimelineSubtitleTextFocused: Bool = false,
+        editingTimelineSubtitleID: UUID? = nil
     ) -> Bool {
-        isSubtitleEditorTextFocused || editingSubtitleEditorID != nil
+        isSubtitleEditorTextFocused
+            || editingSubtitleEditorID != nil
+            || isTimelineSubtitleTextFocused
+            || editingTimelineSubtitleID != nil
     }
 
     static func singleFingerDecision(

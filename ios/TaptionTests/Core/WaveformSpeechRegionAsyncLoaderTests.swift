@@ -3,6 +3,16 @@ import XCTest
 
 @MainActor
 final class WaveformSpeechRegionAsyncLoaderTests: XCTestCase {
+    override func setUp() async throws {
+        try await super.setUp()
+        await WaveformAsyncSpeechRegionMemoizer.shared.clear()
+    }
+
+    override func tearDown() async throws {
+        await WaveformAsyncSpeechRegionMemoizer.shared.clear()
+        try await super.tearDown()
+    }
+
     func testDetachedLoaderReturnsSpeechExtractionFromInjectedExtractor() async {
         let expectedRange = WaveformSpeechRange(start: 0.5, end: 1.25)
         let request = WaveformSpeechRegionLoadRequest(
@@ -134,7 +144,7 @@ final class WaveformSpeechRegionAsyncLoaderTests: XCTestCase {
 
         let firstTask = WaveformSpeechRegionAsyncLoader.load(request: firstRequest) { _ in
             await counter.increment()
-            try? await Task.sleep(nanoseconds: 50_000_000)
+            try? await Task.sleep(nanoseconds: 500_000_000)
             return AudioSpeechRegionExtractionResult(
                 speechRanges: [expectedRange],
                 duration: 5,

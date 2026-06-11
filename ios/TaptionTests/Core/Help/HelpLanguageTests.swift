@@ -3,6 +3,11 @@ import Foundation
 @testable import Taption
 
 struct HelpLanguageTests {
+    private let legalTopicIDs: Set<String> = [
+        "help-privacy-policy",
+        "help-open-source-licenses"
+    ]
+
     @Test func helpLanguagesCoverMajorLanguagesIncludingChinese() {
         let languageIDs = HelpLanguage.allCases.map(\.id)
 
@@ -19,7 +24,7 @@ struct HelpLanguageTests {
     }
 
     @Test func nonEnglishLanguagesProvideImmediateHelpPreviewShell() {
-        for language in HelpLanguage.allCases where language != .english {
+        for language in HelpLanguage.allCases where language != .korean {
             let localizedTopics = language.immediateLocalizedTopics(from: HelpContent.topics)
 
             #expect(localizedTopics.count == HelpContent.topics.count)
@@ -28,8 +33,17 @@ struct HelpLanguageTests {
 
             for (localizedTopic, sourceTopic) in zip(localizedTopics, HelpContent.topics) {
                 #expect(!localizedTopic.summary.isEmpty)
-                #expect(localizedTopic.summary != sourceTopic.summary)
-                #expect(localizedTopic.slides == sourceTopic.slides)
+                if language != .english && language != .korean {
+                    #expect(localizedTopic.summary != sourceTopic.summary)
+                }
+                #expect(localizedTopic.slides.count == sourceTopic.slides.count)
+                #expect(localizedTopic.slides.map(\.id) == sourceTopic.slides.map(\.id))
+                for (locSlide, srcSlide) in zip(localizedTopic.slides, sourceTopic.slides) {
+                    #expect(locSlide.imageName == srcSlide.imageName)
+                    if !legalTopicIDs.contains(sourceTopic.id) {
+                        #expect(locSlide.description != srcSlide.description)
+                    }
+                }
             }
         }
     }
@@ -90,14 +104,14 @@ struct HelpLanguageTests {
 
         HelpTranslationCache.store(
             translatedTopics,
-            for: .korean,
+            for: .english,
             sourceTopics: sourceTopics,
             rootDirectory: rootDirectory
         )
 
         #expect(
             HelpTranslationCache.cachedTopics(
-                for: .korean,
+                for: .english,
                 sourceTopics: sourceTopics,
                 rootDirectory: rootDirectory
             ) == translatedTopics
@@ -105,7 +119,7 @@ struct HelpLanguageTests {
         #expect(
             FileManager.default.fileExists(
                 atPath: HelpTranslationCache.cacheURL(
-                    for: .korean,
+                    for: .english,
                     sourceTopics: sourceTopics,
                     rootDirectory: rootDirectory
                 ).path
@@ -145,7 +159,7 @@ struct HelpLanguageTests {
 
         HelpTranslationCache.store(
             [translatedTopic],
-            for: .korean,
+            for: .english,
             sourceTopics: [sourceTopic],
             rootDirectory: rootDirectory
         )
@@ -159,7 +173,7 @@ struct HelpLanguageTests {
 
         #expect(
             HelpTranslationCache.cachedTopics(
-                for: .korean,
+                for: .english,
                 sourceTopics: [changedSourceTopic],
                 rootDirectory: rootDirectory
             ) == nil

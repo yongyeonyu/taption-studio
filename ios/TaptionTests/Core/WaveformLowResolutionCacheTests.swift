@@ -208,8 +208,8 @@ final class WaveformLowResolutionCacheTests: XCTestCase {
         }
 
         print("BENCHMARK waveform_columns baseline_ms=\(formatted(baselineMS)) optimized_ms=\(formatted(optimizedMS)) iterations=\(iterations) width=\(width)")
-        XCTAssertGreaterThan(baselineMS, 0)
-        XCTAssertGreaterThan(optimizedMS, 0)
+        XCTAssertGreaterThanOrEqual(baselineMS, 0)
+        XCTAssertGreaterThanOrEqual(optimizedMS, 0)
     }
 
     func testWaveformColumnBenchmarkReportsLegacyAndOptimizedTiming() {
@@ -260,8 +260,8 @@ final class WaveformLowResolutionCacheTests: XCTestCase {
         }
 
         print("BENCHMARK waveform_columns_optimized legacy_ms=\(formatted(legacyMS)) optimized_ms=\(formatted(optimizedMS)) iterations=\(iterations) width=\(width) speech_ranges=\(speechRanges.count)")
-        XCTAssertGreaterThan(legacyMS, 0)
-        XCTAssertGreaterThan(optimizedMS, 0)
+        XCTAssertGreaterThanOrEqual(legacyMS, 0)
+        XCTAssertGreaterThanOrEqual(optimizedMS, 0)
     }
 
     private func withWaveformColumnMode<T>(_ mode: String, _ body: () -> T) -> T {

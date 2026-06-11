@@ -47,6 +47,7 @@ struct EditorCanvasView: View {
     let waveformLoadState: WaveformLoadState
     let waveformSpeechRegionLoadState: WaveformSpeechRegionLoadState
     let waveformSpeechRanges: [WaveformSpeechRange]
+    let isPlayheadSnapped: Bool
     let subtitleStyleSettings: SubtitleStyleSettings
     let isPremiumActive: Bool
     let featureAccessSnapshot: FeatureAccessSnapshot
@@ -119,6 +120,9 @@ struct EditorCanvasView: View {
     let onHelp: () -> Void
     let onExit: () -> Void
     let onAdjustSubtitleBoundary: (UUID, SubtitleBoundaryEdge, Int) -> Void
+    let onTabPressed: () -> SubtitleSegmentMergeProposal?
+    let timelineZoomScale: Double
+    let onTimelineZoomScaleChanged: (Double) -> Void
     @State var keyboardHeight: CGFloat = 0
     @State var editorMode: EditorMode = .normal(selectedID: nil)
 
@@ -463,6 +467,10 @@ struct EditorCanvasView: View {
                 topReservedHeight: topReservedHeight,
                 layoutPreference: effectiveEditorLayoutPreference
             )
+            let subtitleEditorWidgetFrame = subtitleEditorWidgetFrame(
+                from: specs,
+                topReservedHeight: topReservedHeight
+            )
             let subtitleSegmentsWidgetFrame = subtitleSegmentsWidgetFrame(
                 from: specs,
                 topReservedHeight: topReservedHeight
@@ -517,6 +525,12 @@ struct EditorCanvasView: View {
             }
             .overlay {
                 outsideEditorPanelDismissOverlay(subtitleSegmentsWidgetFrame: subtitleSegmentsWidgetFrame)
+            }
+            .overlay {
+                outsideSubtitleEditorDismissOverlay(
+                    subtitleEditorFrame: subtitleEditorWidgetFrame,
+                    subtitleSegmentsFrame: subtitleSegmentsWidgetFrame
+                )
             }
             .overlay(alignment: .topLeading) {
                 if isHomeScreen && !recentProjects.isEmpty {
@@ -585,6 +599,9 @@ struct EditorCanvasView: View {
                 },
                 onMoveDown: {
                     selectAdjacentSubtitle(direction: .down)
+                },
+                onTabPressed: {
+                    handleTabPressed()
                 }
             )
             .frame(width: 1, height: 1)
@@ -612,6 +629,7 @@ struct EditorCanvasView: View {
         .onAppear {
             requestForcedPopupFixturesIfNeeded()
             editorMode = .normal(selectedID: selectedSubtitleID)
+            timelineZoomState.zoomToScale(timelineZoomScale)
         }
         .onChange(of: timelineSubtitles.count) { _, _ in
             requestForcedPopupFixturesIfNeeded()
@@ -655,6 +673,16 @@ struct EditorCanvasView: View {
                 textInputNavigationController.clear()
             }
         }
+        .onChange(of: timelineZoomState) { _, newValue in
+            if timelineZoomScale != newValue.scale {
+                onTimelineZoomScaleChanged(newValue.scale)
+            }
+        }
+        .onChange(of: timelineZoomScale) { _, newValue in
+            if timelineZoomState.scale != newValue {
+                timelineZoomState.zoomToScale(newValue)
+            }
+        }
         .accessibilityElement(children: .contain)
         .accessibilityValue(editorAccessibilityValue)
         .accessibilityIdentifier("screen.editor")
@@ -690,5 +718,11 @@ struct EditorCanvasView: View {
         let currentFrame = FrameClockSync.frame(for: segment.end, fps: fps)
         let targetFrame = currentFrame + (push ? 1 : -1)
         onAdjustSubtitleBoundary(segmentID, .end, targetFrame)
+    }
+
+    private func handleTabPressed() {
+        if let proposal = onTabPressed() {
+            requestSubtitleMergeProposal(proposal)
+        }
     }
 }

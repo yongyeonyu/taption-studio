@@ -91,57 +91,40 @@ enum FrameClockSync {
         let normalizedFPS = normalizeFPS(fps)
         let normalizedCurrentFrame = max(0, currentFrame)
 
-        var orderedFrameRanges: [(id: UUID, index: Int, lower: Int, upper: Int)] = []
-        orderedFrameRanges.reserveCapacity(subtitles.count)
-
-        var isLikelySorted = true
-        var previousStart: TimeInterval = -.infinity
-        var previousIndex = Int.min
+        var firstSegment: (id: UUID, index: Int, lower: Int)? = nil
+        var lastSegment: (id: UUID, index: Int, upper: Int)? = nil
 
         for segment in subtitles where !segment.isGap {
             let range = segmentFrameRange(for: segment, fps: normalizedFPS)
-            orderedFrameRanges.append((id: segment.id, index: segment.index, lower: range.lowerBound, upper: range.upperBound))
 
             if normalizedCurrentFrame >= range.lowerBound && normalizedCurrentFrame < range.upperBound {
                 return segment.id
             }
 
-            if isLikelySorted {
-                if segment.start < previousStart || (segment.start == previousStart && segment.index < previousIndex) {
-                    isLikelySorted = false
+            if let currentFirst = firstSegment {
+                if range.lowerBound < currentFirst.lower || (range.lowerBound == currentFirst.lower && segment.index < currentFirst.index) {
+                    firstSegment = (id: segment.id, index: segment.index, lower: range.lowerBound)
                 }
-            }
-
-            previousStart = segment.start
-            previousIndex = segment.index
-        }
-
-        guard !orderedFrameRanges.isEmpty else { return nil }
-
-        if isLikelySorted {
-            return nil
-        }
-
-        orderedFrameRanges.sort {
-            if $0.lower == $1.lower {
-                return $0.index < $1.index
-            }
-            return $0.lower < $1.lower
-        }
-
-        var low = 0
-        var high = orderedFrameRanges.count - 1
-        while low <= high {
-            let mid = (low + high) / 2
-            let segmentRange = orderedFrameRanges[mid]
-            if normalizedCurrentFrame < segmentRange.lower {
-                high = mid - 1
-            } else if normalizedCurrentFrame >= segmentRange.upper {
-                low = mid + 1
             } else {
-                return segmentRange.id
+                firstSegment = (id: segment.id, index: segment.index, lower: range.lowerBound)
+            }
+
+            if let currentLast = lastSegment {
+                if range.upperBound > currentLast.upper || (range.upperBound == currentLast.upper && segment.index > currentLast.index) {
+                    lastSegment = (id: segment.id, index: segment.index, upper: range.upperBound)
+                }
+            } else {
+                lastSegment = (id: segment.id, index: segment.index, upper: range.upperBound)
             }
         }
+
+        if let first = firstSegment, normalizedCurrentFrame < first.lower {
+            return first.id
+        }
+        if let last = lastSegment, normalizedCurrentFrame >= last.upper {
+            return last.id
+        }
+
         return nil
     }
 

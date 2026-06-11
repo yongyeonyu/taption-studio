@@ -126,6 +126,7 @@
   - 남은 일:
     1. release 이후 reopen 순서 유지
     2. wide move 없이 owner boundary와 proof order만 보존
+    3. FCPXML/Luma 내보내기 기능은 베타 기능이므로 12번 도움말 설명에서도 제외하고 post-release 액션아이템으로 이관하여 추적 관리
   - owner focus:
     - `Taption/Core/Export/*`
     - `Taption/UI/Common/SharedEditorViews.swift`

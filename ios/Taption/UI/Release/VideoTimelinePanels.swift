@@ -520,6 +520,10 @@ final class TimelineDragPreviewClock: ObservableObject {
     private var onBoundaryFrameRanges: (([UUID: SubtitleBoundaryFrameRange]) -> Void)?
     private var onSegmentMoveFrameRanges: (([UUID: SubtitleBoundaryFrameRange]) -> Void)?
 
+    deinit {
+        displayLink?.invalidate()
+    }
+
     func configure(
         displayFPS: Int,
         onBoundaryFrameRanges: @escaping ([UUID: SubtitleBoundaryFrameRange]) -> Void,

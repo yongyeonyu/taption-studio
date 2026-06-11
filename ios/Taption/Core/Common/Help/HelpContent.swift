@@ -1,22 +1,24 @@
 import Foundation
 
-struct HelpSlide: Identifiable, Codable, Equatable {
+struct HelpSlide: Identifiable, Codable, Equatable, Sendable {
     let id: String
     let imageName: String?
     let description: String
 }
 
-struct HelpTopic: Identifiable, Codable, Equatable {
+struct HelpTopic: Identifiable, Codable, Equatable, Sendable {
     let id: String
     let title: String
     let summary: String
     let slides: [HelpSlide]
+    let notionPageURL: String?
 
-    init(id: String, title: String, summary: String, slides: [HelpSlide]) {
+    init(id: String, title: String, summary: String, slides: [HelpSlide], notionPageURL: String? = nil) {
         self.id = id
         self.title = title
         self.summary = summary
         self.slides = slides
+        self.notionPageURL = notionPageURL
     }
 }
 
@@ -28,197 +30,307 @@ enum HelpContent {
     // 2. Each slide is one image matched with one description.
     // 3. Add more slides by appending another `(imageName:, description:)` tuple.
     // 4. Use `imageName: nil` when the image asset will be filled later.
-    //
-    // Template:
-    // topic(
-    //     id: "help-example",
-    //     title: "8. 예시 토픽",
-    //     summary: "이 토픽의 한 줄 요약입니다.",
-    //     slides: [
-    //         (
-    //             imageName: "help_example_1",
-    //             description: "첫 번째 사진에 대한 설명입니다."
-    //         ),
-    //         (
-    //             imageName: "help_example_2",
-    //             description: "두 번째 사진에 대한 설명입니다."
-    //         )
-    //     ]
-    // )
 
     static let topics: [HelpTopic] = [
         topic(
             id: "help-file-open",
-            title: "1. Open Files",
-            summary: "Import and manage video and subtitle files easily.",
+            title: "1. 파일 열기",
+            summary: "영상과 자막 파일을 빠르게 열고 자동 페어링으로 편집을 시작합니다.",
             slides: [
                 (
-                    imageName: "help_open",
-                    description: "If a video and subtitle file are in the same folder and have the same name, they will automatically open together."
+                    imageName: nil,
+                    description: "비디오 파일과 자막 파일이 같은 폴더에 있고 파일명이 같으면 자동으로 함께 열립니다."
                 ),
                 (
-                    imageName: "help_open",
-                    description: "You can also manually select and open video and subtitle files individually."
-                )
-            ]
-        ),
-        topic(
-            id: "help-subtitle-editor",
-            title: "2. Subtitle Editor",
-            summary: "Manage segments, customize durations, and edit text.",
-            slides: [
-                (
-                    imageName: "help_editor",
-                    description: "The currently selected subtitle segment is highlighted in blue. Segments with time adjustments turn red, and modified text segments turn yellow."
-                ),
-                (
-                    imageName: "help_editor",
-                    description: "Use 'Row' to add a silent segment (half the current duration), 'Cap' to add a subtitle segment, and 'Del' to delete the selected segment."
-                ),
-                (
-                    imageName: "help_editor",
-                    description: "Click the time tags to edit start/end times, or double-click any subtitle segment to edit its text."
-                ),
-                (
-                    imageName: "help_editor",
-                    description: "Tap the center icon of the floating keyboard to turn it white and drag it anywhere on the screen."
-                )
-            ]
-        ),
-        topic(
-            id: "help-segment-adjustment",
-            title: "3. Adjust Segments",
-            summary: "Resize and reposition subtitle segments directly on the waveform.",
-            slides: [
-                (
-                    imageName: "help_timing",
-                    description: "Drag the arrow handles on either end to adjust the duration of a subtitle segment."
-                ),
-                (
-                    imageName: "help_timing",
-                    description: "Press and hold the arrow handle until it turns neon yellow, then drag to reposition the entire segment without changing its length."
-                ),
-                (
-                    imageName: "help_timing",
-                    description: "Drag the diamond handles to move the boundary between adjacent segments, or double-click a segment to edit its text."
-                ),
-                (
-                    imageName: "help_editor",
-                    description: "Tap the center icon of the floating keyboard to make it white and drag the keyboard to a new position."
-                ),
-                (
-                    imageName: "help_merge",
-                    description: "Drag the arrow handle over adjacent segments to choose 'Merge' to combine, 'Overwrite' to replace, or 'Delete' to remove them. This can be applied across multiple segments."
-                )
-            ]
-        ),
-        topic(
-            id: "help-playhead",
-            title: "4. Playhead Features",
-            summary: "Navigate through the timeline and use slice gestures to edit segments.",
-            slides: [
-                (
-                    imageName: "help_split",
-                    description: "Drag the playhead left or right to seek and navigate to different positions in the timeline."
-                ),
-                (
-                    imageName: "help_split",
-                    description: "Swipe (slice) the green handle of the playhead upward to delete the currently selected subtitle segment."
-                ),
-                (
-                    imageName: "help_split",
-                    description: "Swipe (slice) the green handle of the playhead downward to split the subtitle at the current position."
+                    imageName: nil,
+                    description: "자동 페어링이 필요 없을 때는 비디오 파일과 자막 파일을 각각 직접 선택해 따로 불러올 수도 있습니다."
                 )
             ]
         ),
         topic(
             id: "help-video-player",
-            title: "5. Video Player",
-            summary: "Control playback, resize the video frame, and view detailed file info.",
+            title: "2. 비디오 플레이어",
+            summary: "재생을 제어하고 화면 크기와 미디어 정보를 확인합니다.",
             slides: [
                 (
-                    imageName: "help_player",
-                    description: "Tap the video player screen to play or pause the video playback."
+                    imageName: nil,
+                    description: "비디오 화면을 탭하여 동영상을 재생하거나 일시정지할 수 있습니다."
                 ),
                 (
-                    imageName: "help_player",
-                    description: "Drag the 'ㄴ'-shaped handle in the bottom-left corner to resize the video frame."
+                    imageName: nil,
+                    description: "비디오 화면 왼쪽 아래의 니은 자 모양 핸들을 드래그하면 재생 영역 크기를 조절할 수 있습니다."
                 ),
                 (
-                    imageName: "help_player",
-                    description: "Click the file name or video information in the top-right corner to view detailed video properties."
-                )
-            ]
-        ),
-        topic(
-            id: "help-touch-widget",
-            title: "6. Touch Widget",
-            summary: "Use multi-touch gestures and long-press for rapid timeline control.",
-            slides: [
-                (
-                    imageName: "help_trackpad",
-                    description: "Pinch with two fingers to zoom in or out of the timeline, and drag to scroll left or right."
-                ),
-                (
-                    imageName: "help_trackpad",
-                    description: "Press and hold the touch widget to turn the playhead purple for precise, frame-by-frame scrubbing."
-                ),
-                (
-                    imageName: "help_trackpad",
-                    description: "Swipe down with two fingers to split (slice) the subtitle at the playhead position."
-                ),
-                (
-                    imageName: "help_trackpad",
-                    description: "Tap with two fingers to undo, or tap with three fingers to redo your last action."
-                )
-            ]
-        ),
-        topic(
-            id: "help-zoom-widget",
-            title: "7. Zoom Widget",
-            summary: "Adjust the timeline zoom scale or fit the content to specific widths.",
-            slides: [
-                (
-                    imageName: "help_zoom",
-                    description: "Tap the + or - buttons to zoom in or out of the timeline scale."
-                ),
-                (
-                    imageName: "help_zoom",
-                    description: "Tap the triangle icon to automatically fit the timeline width to exactly 8 seconds."
-                ),
-                (
-                    imageName: "help_zoom",
-                    description: "Tap the square icon to fit the timeline content and display the current zoom ratio."
-                )
-            ]
-        ),
-        topic(
-            id: "help-special-button",
-            title: "8. Special Buttons",
-            summary: "Navigate between segments and control repeating playback.",
-            slides: [
-                (
-                    imageName: "help_special",
-                    description: "Use the previous and next buttons to instantly jump between subtitle segments."
-                ),
-                (
-                    imageName: "help_special",
-                    description: "Use the play and loop buttons to repeatedly listen to the selected subtitle segment."
+                    imageName: nil,
+                    description: "오른쪽 위의 파일명이나 포맷 텍스트를 누르면 해상도와 규격 같은 상세 미디어 정보를 확인할 수 있습니다."
                 )
             ]
         ),
         topic(
             id: "help-global-canvas",
-            title: "9. Global Canvas",
-            summary: "Explore the global canvas color codes and navigate the timeline.",
+            title: "3. 글로벌 캔버스",
+            summary: "전체 타임라인 구조를 훑어보고 원하는 위치로 빠르게 이동합니다.",
             slides: [
                 (
-                    imageName: "help_canvas",
-                    description: "The global canvas displays silent segments in purple (sections without subtitles) and subtitle segments in blue."
+                    imageName: nil,
+                    description: "화면 맨 위 글로벌 캔버스에서는 자막이 없는 구간은 보라색, 자막이 있는 구간은 파란색으로 표시되어 전체 구조를 한눈에 보여줍니다."
                 ),
                 (
-                    imageName: "help_canvas",
-                    description: "Drag across the global canvas to quickly navigate and seek to any position in the video."
+                    imageName: nil,
+                    description: "글로벌 캔버스의 특정 구간을 문지르거나 탭하면 해당 비디오 위치로 즉시 이동합니다."
+                )
+            ]
+        ),
+        topic(
+            id: "help-zoom-widget",
+            title: "4. 줌 위젯",
+            summary: "타임라인 줌을 조절하고 보기 배율을 빠르게 맞춥니다.",
+            slides: [
+                (
+                    imageName: nil,
+                    description: "줌 패널의 플러스와 마이너스 버튼으로 타임라인 파형 배율을 세밀하게 확대하거나 축소할 수 있습니다."
+                ),
+                (
+                    imageName: nil,
+                    description: "세모 아이콘을 누르면 타임라인 화면 너비가 8초 기준으로 맞춰져 고정됩니다."
+                ),
+                (
+                    imageName: nil,
+                    description: "네모 아이콘을 누르면 현재 열린 미디어의 전체 자막이 한 화면에 들어오도록 가로 배율이 자동 조정됩니다."
+                )
+            ]
+        ),
+        topic(
+            id: "help-playhead",
+            title: "5. 플레이헤드 기능",
+            summary: "플레이헤드로 편집 위치를 이동하고 슬라이스 제스처로 자막을 다룹니다.",
+            slides: [
+                (
+                    imageName: nil,
+                    description: "초록색 세로선인 플레이헤드를 드래그해 원하는 시간대로 이동할 수 있습니다."
+                ),
+                (
+                    imageName: nil,
+                    description: "플레이헤드의 초록색 핸들을 위로 쓸어올리면 선택된 자막 구간이 바로 삭제됩니다."
+                ),
+                (
+                    imageName: nil,
+                    description: "플레이헤드의 초록색 핸들을 아래로 쓸어내리면 현재 재생선 위치에서 자막이 둘로 분할됩니다."
+                )
+            ]
+        ),
+        topic(
+            id: "help-touch-widget",
+            title: "6. 터치 위젯",
+            summary: "멀티터치 제스처와 정밀 스크러빙으로 타임라인을 빠르게 조작합니다.",
+            slides: [
+                (
+                    imageName: nil,
+                    description: "터치 위젯 위에서 두 손가락을 오므리거나 벌리면 파형이 확대 또는 축소되고, 가로로 문지르면 타임라인이 스크롤됩니다."
+                ),
+                (
+                    imageName: nil,
+                    description: "터치 위젯을 길게 누르면 플레이헤드가 보라색으로 바뀌고 프레임 단위 정밀 탐색 모드가 켜집니다."
+                ),
+                (
+                    imageName: nil,
+                    description: "터치 위젯 위에서 두 손가락을 동시에 아래로 쓸어내리면 플레이헤드 위치에서 자막이 분할됩니다."
+                ),
+                (
+                    imageName: nil,
+                    description: "터치 위젯을 두 손가락으로 탭하면 실행 취소, 세 손가락으로 탭하면 다시 실행이 수행됩니다."
+                )
+            ]
+        ),
+        topic(
+            id: "help-special-button",
+            title: "7. 스페셜 버튼",
+            summary: "이전/다음 자막 이동과 선택 구간 반복 재생을 제어합니다.",
+            slides: [
+                (
+                    imageName: nil,
+                    description: "트랙패드 오른쪽의 이전 및 다음 자막 버튼으로 앞뒤 자막 구간으로 빠르게 이동할 수 있습니다."
+                ),
+                (
+                    imageName: nil,
+                    description: "재생 또는 루프 버튼을 누르면 현재 선택한 자막 구간의 오디오만 반복해서 확인할 수 있습니다."
+                )
+            ]
+        ),
+        topic(
+            id: "help-subtitle-editor",
+            title: "8. 자막 에디터",
+            summary: "자막 카드를 선택하고 텍스트, 시간, 상태를 편집합니다.",
+            slides: [
+                (
+                    imageName: nil,
+                    description: "선택된 자막은 파란색, 시간 수정 상태는 빨간색, 텍스트가 바뀐 자막은 노란색으로 표시됩니다."
+                ),
+                (
+                    imageName: nil,
+                    description: "Cap은 새 자막 세그먼트를 만들고, Row는 빈 구간을 나누며, Del은 선택된 자막을 삭제합니다."
+                ),
+                (
+                    imageName: nil,
+                    description: "자막 카드의 타임스탬프를 탭하면 시작/종료 시각을 수정할 수 있고, 텍스트 영역을 두 번 탭하면 내용을 편집할 수 있습니다."
+                ),
+                (
+                    imageName: nil,
+                    description: "플로팅 키보드 중앙의 이동 버튼을 길게 눌러 하얗게 활성화하면 키보드를 원하는 위치로 옮길 수 있습니다."
+                )
+            ]
+        ),
+        topic(
+            id: "help-segment-adjustment",
+            title: "9. 자막 세그먼트 조정",
+            summary: "파형 위 자막 바를 드래그해 길이와 위치를 정밀하게 조정합니다.",
+            slides: [
+                (
+                    imageName: nil,
+                    description: "세그먼트 좌우에 있는 화살표 핸들을 드래그하여 자막의 길이를 변경할 수 있습니다."
+                ),
+                (
+                    imageName: nil,
+                    description: "화살표 핸들을 길게 눌러 네온 노란색으로 바뀌면 길이는 유지한 채 세그먼트 위치만 이동할 수 있습니다."
+                ),
+                (
+                    imageName: nil,
+                    description: "자막 사이의 마름모 핸들을 드래그하면 앞뒤 자막 사이의 경계선만 밀어서 조절할 수 있습니다."
+                ),
+                (
+                    imageName: nil,
+                    description: "세그먼트 조절 핸들을 인접 자막 위로 드래그하면 병합 또는 덮어쓰기 팝업이 나타납니다."
+                )
+            ]
+        ),
+        topic(
+            id: "help-shortcuts",
+            title: "10. 단축키",
+            summary: "외부 키보드와 터치 제스처 기반 단축 동작을 구분해 사용합니다.",
+            slides: [
+                (
+                    imageName: nil,
+                    description: "스페이스바 재생/일시정지와 F2 텍스트 편집 모드 진입은 외부 키보드가 연결되어 있을 때만 사용할 수 있습니다."
+                ),
+                (
+                    imageName: nil,
+                    description: "외부 키보드에서 Tab 키를 누르면 현재 플레이헤드에 가장 가까운 자막 경계선이 자동으로 정렬됩니다."
+                ),
+                (
+                    imageName: nil,
+                    description: "외부 키보드의 좌우 방향키로 프레임 탐색을 하고 상하 방향키로 이전 또는 다음 자막으로 이동할 수 있습니다."
+                ),
+                (
+                    imageName: nil,
+                    description: "외부 키보드 연결 시 Control/Shift와 좌우 방향키로 자막 시작점을, Option/Alt와 좌우 방향키로 자막 끝점을 조절합니다."
+                ),
+                (
+                    imageName: nil,
+                    description: "외부 키보드가 연결되어 있을 때 Control과 Delete 키를 함께 누르면 선택된 자막 구간을 삭제할 수 있습니다."
+                ),
+                (
+                    imageName: nil,
+                    description: "외부 키보드가 없을 때는 터치 위젯 위 두 손가락 탭으로 실행 취소를 하고 세 손가락 탭으로 다시 실행을 할 수 있습니다."
+                ),
+                (
+                    imageName: nil,
+                    description: "외부 키보드 없이도 터치 위젯 위에서 두 손가락을 아래로 쓸어내리면 플레이헤드 위치에서 자막이 분할됩니다."
+                )
+            ]
+        ),
+        topic(
+            id: "help-styling",
+            title: "11. 자막 스타일",
+            summary: "글꼴, 크기, 정렬, 배경 등 자막 표시 스타일을 조정합니다.",
+            slides: [
+                (
+                    imageName: nil,
+                    description: "스타일 패널에서 다양한 글꼴(Font)을 선택하고 자막 크기를 조절할 수 있습니다."
+                ),
+                (
+                    imageName: nil,
+                    description: "자막 텍스트 정렬(왼쪽/가운데/오른쪽)과 배경 박스의 표시 여부, 색상을 원하는 대로 조정할 수 있습니다."
+                )
+            ]
+        ),
+        topic(
+            id: "help-export",
+            title: "12. 내보내기",
+            summary: "완성된 자막 파일이나 버인(Burn-in) 비디오를 내보냅니다.",
+            slides: [
+                (
+                    imageName: nil,
+                    description: "내보내기 메뉴에서 표준 자막 파일(SRT)로 저장하거나 공유할 수 있습니다."
+                ),
+                (
+                    imageName: nil,
+                    description: "비디오에 자막을 직접 입힌 버인(Burn-in) 동영상 파일(MP4 등)로 렌더링해 최종 결과물을 만들 수 있습니다."
+                )
+            ]
+        ),
+        topic(
+            id: "help-privacy-policy",
+            title: "Privacy Policy",
+            summary: "How Taption handles files, purchases, permissions, ads, and local app data.",
+            slides: [
+                (
+                    imageName: nil,
+                    description: "Taption is an iPad subtitle editor. This page explains how the app handles files, purchases, permissions, ads, and local app data."
+                ),
+                (
+                    imageName: nil,
+                    description: "1. What the app does: Taption lets you open subtitle and video files, edit subtitles on a frame-based timeline, and save results locally on your device."
+                ),
+                (
+                    imageName: nil,
+                    description: "2. Accounts: The current version does not create user accounts, sign-in profiles, or cloud sync identities."
+                ),
+                (
+                    imageName: nil,
+                    description: "3. Files and content: Subtitle text, playback state, waveform data, and edit history remain on your device unless you explicitly export or share them."
+                ),
+                (
+                    imageName: nil,
+                    description: "4. Purchases: Taption uses Apple StoreKit for Remove Ads. Purchase records are managed by Apple and are not uploaded to developer-operated servers."
+                ),
+                (
+                    imageName: nil,
+                    description: "5. Advertising: The free version may show contextual ads through the Google Mobile Ads SDK and UMP SDK. Personalized tracking is not enabled by Taption."
+                ),
+                (
+                    imageName: nil,
+                    description: "6. Permissions: Photo Library, Speech Recognition, and Microphone access are requested only when the related feature is used."
+                ),
+                (
+                    imageName: nil,
+                    description: "7. Diagnostics: Local debug logs may be stored on device for troubleshooting and are not transmitted by default."
+                ),
+                (
+                    imageName: nil,
+                    description: "8. Contact: For privacy-related questions, contact support@taption.app."
+                )
+            ]
+        ),
+        topic(
+            id: "help-open-source-licenses",
+            title: "Open Source Notices",
+            summary: "Third-party open source components and license notices included with Taption.",
+            slides: [
+                (
+                    imageName: nil,
+                    description: "Taption is built with the help of third-party open source software."
+                ),
+                (
+                    imageName: nil,
+                    description: "libfvad (BSD 3-Clause License): A standalone voice activity detection subset derived from WebRTC."
+                ),
+                (
+                    imageName: nil,
+                    description: "Copyright notice: Copyright (c) 2016 Daniel Pirch. All rights reserved."
+                ),
+                (
+                    imageName: nil,
+                    description: "Redistribution and use in source and binary forms, with or without modification, are permitted when the BSD 3-Clause License conditions are met."
                 )
             ]
         )
@@ -232,7 +344,8 @@ enum HelpContent {
         id: String,
         title: String,
         summary: String,
-        slides: [(imageName: String?, description: String)]
+        slides: [(imageName: String?, description: String)],
+        notionPageURL: String? = nil
     ) -> HelpTopic {
         HelpTopic(
             id: id,
@@ -244,7 +357,8 @@ enum HelpContent {
                     imageName: slide.imageName,
                     description: slide.description
                 )
-            }
+            },
+            notionPageURL: notionPageURL
         )
     }
 }

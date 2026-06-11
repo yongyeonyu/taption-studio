@@ -17,8 +17,14 @@ struct TaptionApp: App {
         AudioSessionManager.activatePlaybackSession()
         #endif
 
-        let resourceProfile = DeviceResourceManager.currentProfile()
+        AppEnvironment.adminModeOverride = nil
         let appEnvironment = AppEnvironment.current
+        if NSClassFromString("XCTestCase") == nil && ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil {
+            ProductManager(appEnvironment: appEnvironment).resetToChannelDefaults()
+            MonetizationManager(appEnvironment: appEnvironment).resetToChannelDefaults()
+        }
+
+        let resourceProfile = DeviceResourceManager.currentProfile()
         AutomationLogger.shared.log(
             "app_launched",
             fields: [

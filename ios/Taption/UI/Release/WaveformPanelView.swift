@@ -5,6 +5,7 @@ struct WaveformPanelView: View {
     let cache: WaveformLowResolutionCache
     let loadState: WaveformLoadState
     let speechRanges: [WaveformSpeechRange]
+    let isPlayheadSnapped: Bool
     let videoState: VideoPresentationState
     let timelineTotalFrames: Int
     let timelineDuration: TimeInterval
@@ -39,6 +40,7 @@ struct WaveformPanelView: View {
                         allowsPan: false,
                         allowsPinch: false,
                         playheadVisualState: playheadVisualState,
+                        isPlayheadSnapped: isPlayheadSnapped,
                         scrubGesturePriority: .highPriority,
                         onUserNavigationStarted: onUserNavigationStarted,
                         onScrubFrame: onScrubToFrame,

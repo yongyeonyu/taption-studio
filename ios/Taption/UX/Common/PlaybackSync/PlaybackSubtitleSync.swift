@@ -23,11 +23,12 @@ enum PlaybackSubtitleSync {
         let playbackID = activeSubtitleID(in: subtitles, currentFrame: currentFrame, fps: fps)
         guard !isPlaying,
               let selectedSubtitleID,
-              subtitles.contains(where: { $0.id == selectedSubtitleID && !$0.isGap }) else {
+              subtitles.contains(where: { $0.id == selectedSubtitleID }) else {
             return playbackID
         }
         return selectedSubtitleID
     }
+
 
     static func activeSubtitleText(
         in subtitles: [SubtitleSegment],

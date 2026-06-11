@@ -15,7 +15,7 @@
 - 사용자가 명시적으로 지시하지 않은 UI / UX 수정은 하지 않는다. UI / UX 변경은 owner가 queue나 채팅에서 직접 적은 항목만 수행한다.
 - 시뮬레이터 실행은 실기기 미연결 시에만 기본적으로 사용한다. 실기기가 연결된 상태에서는 실기기 검증이 우선이며, 사용자 요청이 있을 경우에만 보조로 사용한다.
 - 연결된 iPad 설치/실행은 사용자가 요청했거나 작업 범위가 기기 검증까지 포함할 때만 진행한다.
-- 새 기능이나 SDK 변경이 들어가면 `COMPATIBLE_DEVICES.md`와 `DeviceResourceManager` 기준으로 current public-release 지원 범위와 future iPad/iPhone 계획을 다시 확인하고, 기존 지원 기기 탈락이 생기면 사용자에게 먼저 알린다.
+- 새 기능이나 SDK 변경이 들어가면 `docs/COMPATIBLE_DEVICES.md`와 `DeviceResourceManager` 기준으로 current public-release 지원 범위와 future iPad/iPhone 계획을 다시 확인하고, 기존 지원 기기 탈락이 생기면 사용자에게 먼저 알린다.
 
 ## 프로젝트 요약
 - 제품명: `Taption`
@@ -23,24 +23,24 @@
 - 기준 레포: 데스크탑 AI Subtitle Studio
   - `/Users/u_mo_c/Downloads/ai_subtitle_studio`
 - 현재 레포:
-  - `/Users/u_mo_c/Documents/taption/ios`
+  - `/Users/u_mo_c/Documents/taption` (iOS app workspace under `ios/` subfolder)
 - 기본 원칙:
   - 앱에 보이는 문구는 영어
   - 데스크탑과 같은 기능은 먼저 데스크탑 동작을 확인
   - 모바일 이유로 다르게 구현하면 이유를 문서에 남김
-  - 첫 공개 릴리즈는 `iPad landscape only`로 본다. 다음 device roadmap은 `iPad portrait -> iPhone support`다. 성능/해상도/메모리 정책은 `DeviceResourceManager`에 먼저 반영하고, 지원 기기 문서는 `COMPATIBLE_DEVICES.md`를 source of truth로 유지한다.
+  - 첫 공개 릴리즈는 `iPad landscape only`로 본다. 다음 device roadmap은 `iPad portrait -> iPhone support`다. 성능/해상도/메모리 정책은 `DeviceResourceManager`에 먼저 반영하고, 지원 기기 문서는 `docs/COMPATIBLE_DEVICES.md`를 source of truth로 유지한다.
 
 ## 현재 작업 스냅샷
-- 기준 날짜: `2026-06-04`
+- 기준 날짜: `2026-06-11`
 - canonical branch: `main`
 - canonical project identity:
   - project: `taption.xcodeproj`
   - scheme: `Taption`
   - bundle id: `com.taption.app`
 - 현재 의미:
-  - 이 레포는 `iPadSubtitleEditor`에서 `Taption`으로 리네임된 뒤 운영 문서, helper script, App Store/TestFlight 준비 문서를 현재 identity에 맞추는 단계다.
+  - VAD 경계 1프레임 정밀 정렬 및 무음 세그먼트(Gap)의 에디터 선택/활성화 오류 수정을 완료하고 실기기(iPad) 설치 및 검증을 마쳤습니다.
   - 정확한 dirty 상태와 최신 커밋은 항상 이 문서보다 `git status --short --branch`, `git log -1 --oneline`을 우선한다.
-  - 구현 우선순위는 여전히 `ACTION_ITEMS.md`가 source of truth다.
+  - 구현 우선순위는 여전히 `docs/ACTION_ITEMS.md`가 source of truth다.
 
 ## Codex x Antigravity 협업 체계
 - 상세 계약은 `cooperation.md`를 기준으로 한다.
@@ -82,7 +82,7 @@ Scripts/jammini_watchdog.sh --watch --interval-seconds 30
 ```
 
 ## 현재 로컬 hotfix 배치
-- queue-first 상태다. 구현보다 먼저 `ACTION_ITEMS.md`를 본다.
+- queue-first 상태다. 구현보다 먼저 `docs/ACTION_ITEMS.md`를 본다.
 - 현재 live queue 핵심 묶음:
   - repo-wide refactor / shared seam / folder cleanup triage
   - first-release waveform speech-region highlight planning
@@ -138,7 +138,7 @@ Scripts/jammini_watchdog.sh --watch --interval-seconds 30
   - `Taption/Core/Help/HelpContent.swift`
 
 ## 현재 우선순위
-1. `ACTION_ITEMS.md` 최상단 live queue부터 한 항목씩 처리한다.
+1. `docs/ACTION_ITEMS.md` 최상단 live queue부터 한 항목씩 처리한다.
 2. queue-only 요청이면 코드 구현으로 넘어가지 말고 문서만 갱신한다.
 3. 사용자가 요청한 경우 연결된 iPad 재설치/실행으로 현재 dirty worktree를 바로 실기기 proof 한다.
 4. release/commit/push 직전에는 최소한 build/install 성공 여부와 dirty 범위를 다시 확인한다.
@@ -150,13 +150,14 @@ Scripts/jammini_watchdog.sh --watch --interval-seconds 30
   - trackpad completion / sensitivity / viewport behavior: `TimelineTrackpadCompletionPolicyTests` / `TimelineTrackpadGesturePolicyTests` / `TimelineViewportStateTests` 40 통과 + UI smoke `testTrackpadDragKeepsMovedFrameAfterRelease` 1 통과
   - split preview / boundary snap: `SubtitleTimelineRowsTests` 67 통과
   - undo/redo focus: `ContentViewModelTests` + `SubtitleEditHistoryFocusResolverTests` 150 통과
-- 연결된 iPad install / launch는 `2026-06-02` 현재 dirty worktree 기준으로 다시 성공했다.
+- VAD 1프레임 스냅 & 무음 세그먼트 활성화:
+  - 뷰 및 뷰 모델 레벨에서 VAD speech ranges의 FPS 기반 프레임 스냅/머지 정규화를 통과시킴.
+  - `subtitle(for:)` 헬퍼의 `timelineSubtitles` 폴백 검색을 적용하여 무음 행 선택 및 에디터 버튼 기능 무결성 입증.
+- 연결된 iPad install / launch는 `2026-06-11` 현재 dirty worktree 기준으로 다시 성공했다.
   - device: `소설가유모씨의 iPad`
   - id: `4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E`
   - path: `Scripts/install_connected_device.sh`
-- `2026-06-01` v00.00.03 release batch는 simulator build, focused simulator tests, save interstitial simulator proof, generic iOS build로 확인했다.
-- `2026-06-04` current-truth identity pass에서는 `taption.xcodeproj` / `Taption` / `com.taption.app` 기준으로 live docs와 helper scripts를 재정렬한다.
-- pre-rename provisioning/module 오류 메모는 historical reference로만 보고, 필요하면 현재 project identity로 다시 재현해서 판단한다.
+- `2026-06-11` VAD 정렬 및 무음 세그먼트 활성화 배치 테스트는 simulator unit tests(`WaveformAsyncLoaderTests`, `WaveformSpeechRegionAsyncLoaderTests` 등) 성공 및 실기기 배포로 확인했다.
 - 남은 큰 제품 결정은 웨이브폼 amplitude 표시 정책, preview/render parity contract, ad ordering, premium gating UX다.
 
 ## 기본 작업 원칙
@@ -241,43 +242,93 @@ Scripts/write_morning_report.sh
 - 저장 광고 simulator proof 로그 기본 경로: `/tmp/taption-save-ad-check.jsonl`
 
 ## 문서 역할
-- `AGENTS.md`
-  - 새 채팅 단독 부트스트랩, 현재 상태, 운영 규칙
-- `ACTION_ITEMS.md`
-  - 현재 queue만 유지하는 live TODO
-- `cooperation.md`
+
+모든 개발 문서(AGENTS.md 제외)는 `docs/` 디렉토리에 통합되어 있으므로, 작업을 수행하기 전에 아래 각 문서를 상황에 맞춰 확인해야 합니다:
+
+- `AGENTS.md` (루트 디렉토리)
+  - 새 채팅 단독 부트스트랩, 현재 상태, 운영 및 AI Vibe Coding 규칙
+- `docs/PROJECT_STRUCTURE.md`
+  - 프로젝트 구조 맵, 디렉토리 설명 및 디자인 레이어 규칙 (신설)
+- `docs/ACTION_ITEMS.md`
+  - 현재 queue만 유지하는 live TODO (개발 큐 소스)
+- `docs/cooperation.md`
   - Codex x Antigravity / 잼민이 협업 계약과 packet 형식
-- `COMPATIBLE_DEVICES.md`
-  - 현재 iPhone/iPad 지원 기기 목록과 future feature support drop 관리 문서
-- `README.md`
-  - 제품/리포 개요
-- `CODEMAP.md`
-  - 빠른 파일 탐색 지도
-- `test_case.md`
+- `docs/COMPATIBLE_DEVICES.md`
+  - 현재 iPhone/iPad 지원 기기 목록 및 향후 변경 관리 문서
+- `README.md` (루트 디렉토리)
+  - 제품/리포 전체 개요 및 사용자 설명서
+- `docs/README.md`
+  - 개발 문서 통합 네비게이션 허브
+- `docs/CODEMAP.md`
+  - 빠른 파일 탐색 및 소유자 매핑 지도
+- `docs/test_case.md`
   - Quick / Major / Full 검증 규칙
-- `test_result.md`
-  - 최신 useful verification snapshot만 유지
-- `FILE_STRUCTURE.md`
-  - 목표 구조와 split 기준
-- `LONG_FILE_OWNERSHIP_MAP.md`
-  - 긴 파일 감시용 reference
-- `lesson_n_learned.md`
-  - 반복 실수 방지
-- `waste_action_item.md`
-  - 폐기한 아이디어 / 잘못된 검증법
-- `complete_action_item.md`
-  - 완료 이력 archive
-- `개발계획.md`
-  - 장기 방향만 남긴 축약 문서
-- `Scripts/jammini_delegate.sh`
-  - Antigravity / 잼민이 bootstrap, bounded delegation, stop wrapper
-- `Scripts/jammini_watchdog.sh`
-  - 잼민이 idle 상태 감시, queue or quality 숙제 자동 발급, watchdog 로그 기록
+- `docs/test_result.md`
+  - 최신 검증 실행 결과 및 스냅샷 이력
+- `docs/LONG_FILE_OWNERSHIP_MAP.md`
+  - 1,500줄 이상 긴 파일 관리용 레퍼런스
+- `docs/lesson_n_learned.md`
+  - 반복되는 구현 실수 방지 및 교훈 모음
+- `docs/waste_action_item.md`
+  - 기각된 실험 및 잘못된 검증법 아카이브
+- `docs/complete_action_item.md`
+  - 완료된 큐 작업 아카이브
+- `docs/development_plan.md`
+  - 장기 계획 및 개발 방향성 요약
+- `docs/jammini_history.md`
+  - 잼민이(Antigravity) 세션 진행 이력
+- `docs/releases/`
+  - 개별 릴리즈 노트 파일 폴더 (`docs/releases/RELEASE_v*.md`)
+
+---
+
+## AI Vibe Coding Guidelines (AI 바이브코딩 가이드라인)
+
+1. **계획 수립 우선 (Plan First)**:
+   - 코드를 단 한 줄이라도 작성하기 전, 반드시 구현 방향과 변경 범위를 담은 간단한 계획(`implementation_plan.md`)을 작성하고 확인을 받으십시오.
+2. **점진적 소단위 개발 (Small Increments)**:
+   - 큰 작업을 한 번에 구현하지 말고, 추적하기 쉽도록 작은 커밋 단위로 쪼개어 단계적으로 개발하고 검증하십시오.
+3. **독립성 및 철저한 검증 (Strict Validation)**:
+   - 생성된 코드를 맹신하지 마십시오. 작업 후 빌드 성공뿐만 아니라, 관련 unit test 실행 및 playhead/scrubbing 등의 기능적 smoke test를 반드시 돌려 정상 작동함을 입증하십시오.
+4. **로그 가시성 제한 (Log & Output Control)**:
+   - 툴이 실행하는 커밋, 푸쉬, 빌드, 테스트 명령들의 상세 출력을 최소화하십시오. (예: `vite build` 시 `--logLevel error` 추가, Xcode 빌드/테스트 시 필요시 quiet 옵션을 붙여 long log를 요약 보고). LLM 컨텍스트 토큰 소모를 방지하여 토큰 예산을 절약해야 합니다.
+5. **둠 루프 방지 (Revert & Reset)**:
+   - 에러 해결에 실패하는 챗 사이클이 3번 이상 반복되면("둠 루프"), 강제로 마지막 정상 커밋/상태로 롤백하고 에러 상태를 객관적으로 분석하여 접근 방식을 전환하십시오.
+
+---
+
+## Token Minimization Guidelines (토큰 최소화 가이드라인)
+
+토큰 소모를 최소화하여 컨텍스트 예산을 절약하고 모델의 추론 속도 및 정확도를 극대화하기 위해 다음 규칙을 반드시 준수한다:
+
+1. **최소 단위 코드 읽기 및 검색 (Targeted Code Inspection)**:
+   - 파일 전체를 읽지 마라. `grep_search` 등을 사용하여 작업 영역의 라인 번호를 식별한 후, `view_file` 호출 시 `StartLine`과 `EndLine`을 지정하여 필요한 부분만 좁게 읽는다.
+   - 불필요하게 긴 파일은 context window를 조기에 가득 채우므로, 분석에 필수적인 함수/클래스 범위만 타겟으로 쿼리한다.
+2. **출력 로그 가시성 및 레벨 극대화 제한 (Strict Output Control)**:
+   - 빌드, 테스트, 컴파일러 경고 등 모든 터미널 출력은 최소한으로 제어한다.
+     - 예: Xcode 빌드 시 `xcodebuild`에 `-quiet` 옵션을 사용하고 필요 시 에러 발생 시만 전체 출력을 하도록 파이프 처리한다.
+     - 예: `git status`는 `--short` 옵션을 기본으로 사용하고, `git diff`는 `--stat`으로 먼저 전체 수정을 요약 확인한 뒤 필요한 파일에 대해서만 diff를 부분 조회한다.
+     - 예: web 빌드 시 `--logLevel error` 등을 사용해 long log 유입을 완전히 차단한다.
+3. **파일 단위 부분 치환 적용 (Replace Content Chunking)**:
+   - 코드 수정 시 `write_to_file`로 파일 전체를 덮어쓰는 행위는 극도로 토큰 비효율적이다.
+   - 단일 contiguous 변경 시 `replace_file_content`를, 여러 non-contiguous 변경 시 `multi_replace_file_content`를 활용하여 수정하려는 타겟 라인만을 정확하게 조준하여 치환한다.
+4. **컨텍스트 캐싱 최적화 (Prompt Caching Optimization)**:
+   - 시스템 프롬프트, 도구 사양, `AGENTS.md`와 같이 변경되지 않는 정적 참조 자료는 채팅 세션 최상단(Static Prefix)에 위치하게 하며, 잦은 내용 변경을 최소화하여 프롬프트 캐싱(Prompt Caching) 혜택을 극대화한다.
+   - 컨텍스트 캐싱이 끊어지지 않도록, 매 턴마다 불필요하게 프롬프트 구조나 문서를 뒤흔들지 않는다.
+5. **불필요한 폴링 루프 금지 (No Polling or Loops)**:
+   - 비동기로 실행 중인 작업의 완료 여부를 확인하기 위해 `manage_task`의 `status`를 루프나 타이머로 반복 호출하지 마라.
+   - 백그라운드 태스크나 서브에이전트가 종료되면 시스템이 자동으로 이벤트를 발생시키므로, 작업을 걸어둔 뒤에는 툴 호출을 중단하고 대기하여 불필요한 대화 턴(turn)과 컨텍스트 누적을 원천 차단한다.
+6. **서브에이전트 컨텍스트 격리 (Context Isolation with Sub-agents)**:
+   - 대규모 리팩토링이나 복잡한 구조 분석 등 많은 컨텍스트를 소모하는 독립적인 연구 작업은 `invoke_subagent`를 통해 `research` 서브에이전트에 격리하여 수행한다.
+   - 서브에이전트가 완료되면 핵심 요약본(Summary)과 결과물만을 메인 채팅에 복귀시켜 메인 컨텍스트가 방대해지는 것을 방지한다.
+
+---
 
 ## 새 채팅에서 이렇게 행동하면 된다
 - 이 파일만 보고 현재 브랜치와 dirty worktree를 확인한다.
-- 협업이 필요한 비자명 작업이면 `cooperation.md`를 읽고 잼민이 support slice를 정한다.
-- 그다음 `ACTION_ITEMS.md` 최상단 item의 `Dex 확인`과 `Jammini 승인 필요`를 먼저 읽고 실행 범위를 고정한다.
+- 협업이 필요한 비자명 작업이면 `docs/cooperation.md`를 읽고 잼민이 support slice를 정한다.
+- 그다음 `docs/ACTION_ITEMS.md` 최상단 item의 `Dex 확인`과 `Jammini 승인 필요`를 먼저 읽고 실행 범위를 고정한다.
+- 상세 구조와 디렉토리 지도는 `docs/PROJECT_STRUCTURE.md`와 `docs/README.md`를 참고한다.
 - 사용자의 최신 요청과 가장 가까운 owner 파일만 좁게 읽는다.
 - 관련 없는 과거 handoff 문서를 먼저 훑느라 시간을 쓰지 않는다.
 - 구현 후 가장 작은 증거를 만들고, 필요한 경우에만 범위를 넓힌다.

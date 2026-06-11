@@ -19,14 +19,14 @@ struct HelpScreenViewTests {
         )
     ]
 
-    @Test func englishHelpUsesSourceTopicsWithoutTranslationTask() {
+    @Test func koreanHelpUsesSourceTopicsWithoutTranslationTask() {
         let plan = HelpScreenView.translationDisplayPlan(
-            for: .english,
+            for: .korean,
             topics: sampleTopics,
             translatedTopicCache: [:]
         )
 
-        #expect(plan.proofState == .englishSource)
+        #expect(plan.proofState == .sourceTopics)
         #expect(plan.displayedTopics == sampleTopics)
         #expect(plan.pendingTranslationLanguage == nil)
         #expect(plan.needsTranslationTask == false)
@@ -49,9 +49,9 @@ struct HelpScreenViewTests {
         ]
 
         let plan = HelpScreenView.translationDisplayPlan(
-            for: .korean,
+            for: .english,
             topics: sampleTopics,
-            translatedTopicCache: [.korean: cachedTopics]
+            translatedTopicCache: [.english: cachedTopics]
         )
 
         #expect(plan.proofState == .inMemoryCache)
@@ -135,7 +135,7 @@ struct HelpScreenViewTests {
 
     @Test func translationFailureFallsBackToImmediatePreviewShell() {
         let plan = HelpScreenView.translationFailurePlan(
-            for: .korean,
+            for: .english,
             topics: sampleTopics
         )
 

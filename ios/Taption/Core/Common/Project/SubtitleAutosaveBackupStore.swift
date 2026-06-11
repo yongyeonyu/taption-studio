@@ -28,15 +28,23 @@ struct SubtitleAutosaveBackupMetadata: Codable, Equatable, Sendable {
     let subtitleMetadata: SubtitleMetadataSidecar?
 }
 
+struct SubtitleAutosaveBackupEnvironment: Codable, Equatable, Sendable {
+    let playheadFrame: Int
+    let zoomScale: Double
+    let editHistory: SubtitleEditHistory?
+}
+
 struct SubtitleAutosaveBackupFileSet: Equatable, Sendable {
     let srtURL: URL
     let metadataURL: URL
+    let envURL: URL
 }
 
 struct SubtitleAutosaveBackupSnapshot: Equatable, Sendable {
     let context: SubtitleAutosaveBackupContext
     let metadata: SubtitleAutosaveBackupMetadata
     let srtContent: String
+    let env: SubtitleAutosaveBackupEnvironment?
     let fileSet: SubtitleAutosaveBackupFileSet
 }
 
@@ -51,14 +59,16 @@ struct SubtitleAutosaveBackupStore: Sendable {
         let prefix = "\(context.displayStem)-\(context.stableID).autosave"
         return SubtitleAutosaveBackupFileSet(
             srtURL: baseDirectoryURL.appendingPathComponent("\(prefix).srt"),
-            metadataURL: baseDirectoryURL.appendingPathComponent("\(prefix).json")
+            metadataURL: baseDirectoryURL.appendingPathComponent("\(prefix).json"),
+            envURL: baseDirectoryURL.appendingPathComponent("\(prefix).env.json")
         )
     }
 
     func writeBackup(
         for context: SubtitleAutosaveBackupContext,
         metadata: SubtitleAutosaveBackupMetadata,
-        srtContent: String
+        srtContent: String,
+        env: SubtitleAutosaveBackupEnvironment
     ) throws -> SubtitleAutosaveBackupFileSet {
         let fileManager = FileManager.default
         let fileSet = fileSet(for: context)
@@ -69,6 +79,8 @@ struct SubtitleAutosaveBackupStore: Sendable {
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
         let data = try encoder.encode(metadata)
         try data.write(to: fileSet.metadataURL, options: .atomic)
+        let envData = try encoder.encode(env)
+        try envData.write(to: fileSet.envURL, options: .atomic)
         return fileSet
     }
 
@@ -84,6 +96,10 @@ struct SubtitleAutosaveBackupStore: Sendable {
         }
         if fileManager.fileExists(atPath: fileSet.metadataURL.path) {
             try fileManager.removeItem(at: fileSet.metadataURL)
+            removed = true
+        }
+        if fileManager.fileExists(atPath: fileSet.envURL.path) {
+            try fileManager.removeItem(at: fileSet.envURL)
             removed = true
         }
 
@@ -166,6 +182,7 @@ struct SubtitleAutosaveBackupStore: Sendable {
 
         let autosavePrefix = metadataURL.deletingPathExtension().lastPathComponent
         let srtURL = baseDirectoryURL.appendingPathComponent("\(autosavePrefix).srt")
+        let envURL = baseDirectoryURL.appendingPathComponent("\(autosavePrefix).env.json")
         guard FileManager.default.fileExists(atPath: srtURL.path) else {
             return nil
         }
@@ -174,13 +191,24 @@ struct SubtitleAutosaveBackupStore: Sendable {
             let metadataData = try Data(contentsOf: metadataURL)
             let metadata = try decoder.decode(SubtitleAutosaveBackupMetadata.self, from: metadataData)
             let srtContent = try String(contentsOf: srtURL, encoding: .utf8)
+            
+            let env: SubtitleAutosaveBackupEnvironment?
+            if FileManager.default.fileExists(atPath: envURL.path) {
+                let envData = try Data(contentsOf: envURL)
+                env = try decoder.decode(SubtitleAutosaveBackupEnvironment.self, from: envData)
+            } else {
+                env = nil
+            }
+            
             return SubtitleAutosaveBackupSnapshot(
                 context: context,
                 metadata: metadata,
                 srtContent: srtContent,
+                env: env,
                 fileSet: SubtitleAutosaveBackupFileSet(
                     srtURL: srtURL,
-                    metadataURL: metadataURL
+                    metadataURL: metadataURL,
+                    envURL: envURL
                 )
             )
         } catch {

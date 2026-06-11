@@ -3,7 +3,7 @@ import Translation
 import WebKit
 
 enum HelpTranslationProofState: String, Equatable {
-    case englishSource
+    case sourceTopics
     case inMemoryCache
     case persistedCache
     case immediateLocalizedPreview
@@ -25,14 +25,17 @@ struct HelpScreenView: View {
     let versionLabel: String
     let language: HelpLanguage
     let onClose: () -> Void
+    private let publicHelpLoader: NotionPublicHelpLoader
 
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @State private var selectedTopicID: String
     @State private var selectedLanguage: HelpLanguage = .english
+    @State private var sourceTopics: [HelpTopic]
     @State private var displayedTopics: [HelpTopic]
     @State private var translatedTopicCache: [HelpLanguage: [HelpTopic]]
     @State private var pendingTranslationLanguage: HelpLanguage?
     @State private var translationConfiguration: TranslationSession.Configuration?
+    @State private var hasStartedRemoteReload = false
 
     init(
         topics: [HelpTopic] = HelpContent.topics,
@@ -40,6 +43,7 @@ struct HelpScreenView: View {
         language: HelpLanguage = .resolved(forVoiceInputLocaleIdentifier: nil),
         isPremiumActive: Bool,
         isBetaMode: Bool = true,
+        publicHelpLoader: NotionPublicHelpLoader = NotionPublicHelpLoader(),
         onClose: @escaping () -> Void
     ) {
         let filteredTopics = topics.filter { topic in
@@ -52,10 +56,12 @@ struct HelpScreenView: View {
         self.versionLabel = versionLabel
         self.language = language
         self.onClose = onClose
+        self.publicHelpLoader = publicHelpLoader
         _selectedTopicID = State(initialValue: filteredTopics.first?.id ?? "")
         _selectedLanguage = State(initialValue: language)
+        _sourceTopics = State(initialValue: filteredTopics)
         _displayedTopics = State(initialValue: language.immediateLocalizedTopics(from: filteredTopics))
-        _translatedTopicCache = State(initialValue: [.english: filteredTopics])
+        _translatedTopicCache = State(initialValue: [.korean: filteredTopics])
     }
 
     var body: some View {
@@ -90,6 +96,9 @@ struct HelpScreenView: View {
         .onChange(of: language) { _, nextLanguage in
             applyLanguage(nextLanguage)
         }
+        .task {
+            await refreshRemoteTopicsIfNeeded()
+        }
     }
 
     private var selectedTopic: HelpTopic? {
@@ -110,7 +119,16 @@ struct HelpScreenView: View {
                 .frame(width: 1)
 
             if let selectedTopic {
-                HelpTopicDetailView(topic: selectedTopic)
+                VStack(spacing: 0) {
+                    HelpTopicDetailView(topic: selectedTopic)
+                        .frame(maxHeight: .infinity)
+
+                    HelpTopicNavigationControlView(
+                        topics: displayedTopics,
+                        selectedTopicID: $selectedTopicID,
+                        language: selectedLanguage
+                    )
+                }
             }
         }
     }
@@ -128,7 +146,16 @@ struct HelpScreenView: View {
             DividerLine()
 
             if let selectedTopic {
-                HelpTopicDetailView(topic: selectedTopic)
+                VStack(spacing: 0) {
+                    HelpTopicDetailView(topic: selectedTopic)
+                        .frame(maxHeight: .infinity)
+
+                    HelpTopicNavigationControlView(
+                        topics: displayedTopics,
+                        selectedTopicID: $selectedTopicID,
+                        language: selectedLanguage
+                    )
+                }
             }
         }
     }
@@ -137,7 +164,7 @@ struct HelpScreenView: View {
         selectedLanguage = language
         let plan = Self.translationDisplayPlan(
             for: language,
-            topics: topics,
+            topics: sourceTopics,
             translatedTopicCache: translatedTopicCache
         )
 
@@ -146,13 +173,13 @@ struct HelpScreenView: View {
 
         if plan.proofState == .persistedCache {
             translatedTopicCache[language] = plan.displayedTopics
-        } else if plan.proofState == .englishSource {
-            translatedTopicCache[.english] = topics
+        } else if plan.proofState == .sourceTopics {
+            translatedTopicCache[.korean] = sourceTopics
         }
 
-        translationConfiguration = plan.needsTranslationTask
+        translationConfiguration = (plan.needsTranslationTask && language != .korean)
             ? TranslationSession.Configuration(
-                source: HelpLanguage.english.localeLanguage,
+                source: HelpLanguage.korean.localeLanguage,
                 target: language.localeLanguage
             )
             : nil
@@ -160,7 +187,7 @@ struct HelpScreenView: View {
 
     private func translateHelpTopics(with session: TranslationSession) async {
         guard let language = pendingTranslationLanguage else { return }
-        let entries = HelpTranslationEntry.entries(from: topics)
+        let entries = HelpTranslationEntry.entries(from: sourceTopics)
         var translatedValues: [String: String] = [:]
 
         do {
@@ -178,20 +205,20 @@ struct HelpScreenView: View {
 
             let plan = Self.translationTaskCompletionPlan(
                 for: language,
-                topics: topics,
+                topics: sourceTopics,
                 translatedValues: translatedValues
             )
             translatedTopicCache[language] = plan.displayedTopics
             HelpTranslationCache.store(
                 plan.displayedTopics,
                 for: language,
-                sourceTopics: topics
+                sourceTopics: sourceTopics
             )
             if selectedLanguage == language {
                 displayedTopics = plan.displayedTopics
             }
         } catch {
-            let plan = Self.translationFailurePlan(for: language, topics: topics)
+            let plan = Self.translationFailurePlan(for: language, topics: sourceTopics)
             if selectedLanguage == language {
                 displayedTopics = plan.displayedTopics
             }
@@ -202,6 +229,24 @@ struct HelpScreenView: View {
         }
     }
 
+    @MainActor
+    private func refreshRemoteTopicsIfNeeded() async {
+        guard !hasStartedRemoteReload else { return }
+        hasStartedRemoteReload = true
+
+        let mergedTopics = await publicHelpLoader.loadMergedTopics(from: topics)
+        guard mergedTopics != sourceTopics else { return }
+
+        sourceTopics = mergedTopics
+        translatedTopicCache = [.korean: mergedTopics]
+
+        if !mergedTopics.contains(where: { $0.id == selectedTopicID }) {
+            selectedTopicID = mergedTopics.first?.id ?? ""
+        }
+
+        applyLanguage(selectedLanguage)
+    }
+
     static func translationDisplayPlan(
         for language: HelpLanguage,
         topics: [HelpTopic],
@@ -209,10 +254,10 @@ struct HelpScreenView: View {
         fileManager: FileManager = .default,
         cacheRootDirectory: URL? = nil
     ) -> HelpTranslationDisplayPlan {
-        guard language.needsTranslation else {
+        guard language != .korean else {
             return HelpTranslationDisplayPlan(
                 displayedTopics: topics,
-                proofState: .englishSource,
+                proofState: .sourceTopics,
                 pendingTranslationLanguage: nil
             )
         }
@@ -340,24 +385,46 @@ private struct HelpTopicListView: View {
                     .padding(.vertical, 10)
                 }
             } else {
-                ScrollView {
-                    VStack(alignment: .leading, spacing: 7) {
-                        Text(language.topicsTitle)
-                            .font(.system(size: 11, weight: .bold, design: .monospaced))
-                            .foregroundStyle(Color.white.opacity(0.48))
-                            .padding(.horizontal, 12)
-                            .padding(.top, 12)
+                VStack(alignment: .leading, spacing: 0) {
+                    // Upper section: Scrollable regular help topics
+                    ScrollView {
+                        VStack(alignment: .leading, spacing: 7) {
+                            Text(language.topicsTitle)
+                                .font(.system(size: 11, weight: .bold, design: .monospaced))
+                                .foregroundStyle(Color.white.opacity(0.48))
+                                .padding(.horizontal, 12)
+                                .padding(.top, 12)
 
-                        ForEach(topics) { topic in
+                            ForEach(topics.filter { !isLegalTopic($0) }) { topic in
+                                topicButton(topic)
+                            }
+                        }
+                        .padding(.bottom, 14)
+                    }
+
+                    Spacer()
+
+                    // Lower section: Sticky bottom for legal documents
+                    DividerLine()
+                        .frame(height: 1)
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 8)
+
+                    VStack(alignment: .leading, spacing: 7) {
+                        ForEach(topics.filter { isLegalTopic($0) }) { topic in
                             topicButton(topic)
                         }
                     }
-                    .padding(.bottom, 14)
+                    .padding(.bottom, 18)
                 }
             }
         }
         .background(Color.black)
         .accessibilityIdentifier("panel.help.topic_list")
+    }
+
+    private func isLegalTopic(_ topic: HelpTopic) -> Bool {
+        topic.id == "help-privacy-policy" || topic.id == "help-open-source-licenses"
     }
 
     private func topicButton(_ topic: HelpTopic) -> some View {
@@ -415,8 +482,12 @@ private struct HelpTranslationEntry {
     let id: String
     let text: String
 
+    private static func isLegalTopicID(_ topicID: String) -> Bool {
+        topicID == "help-privacy-policy" || topicID == "help-open-source-licenses"
+    }
+
     static func entries(from topics: [HelpTopic]) -> [HelpTranslationEntry] {
-        topics.flatMap { topic in
+        topics.filter { !isLegalTopicID($0.id) }.flatMap { topic in
             [
                 HelpTranslationEntry(id: topicTitleID(topic), text: topic.title),
                 HelpTranslationEntry(id: topicSummaryID(topic), text: topic.summary)
@@ -431,7 +502,10 @@ private struct HelpTranslationEntry {
         values: [String: String]
     ) -> [HelpTopic] {
         topics.map { topic in
-            HelpTopic(
+            if isLegalTopicID(topic.id) {
+                return topic
+            }
+            return HelpTopic(
                 id: topic.id,
                 title: values[topicTitleID(topic)] ?? topic.title,
                 summary: values[topicSummaryID(topic)] ?? topic.summary,
@@ -441,7 +515,8 @@ private struct HelpTranslationEntry {
                         imageName: slide.imageName,
                         description: values[slideDescriptionID(slide)] ?? slide.description
                     )
-                }
+                },
+                notionPageURL: topic.notionPageURL
             )
         }
     }
@@ -463,14 +538,94 @@ private struct HelpTopicDetailView: View {
     let topic: HelpTopic
 
     var body: some View {
-        if let url = URL(string: "https://amenable-pizza-5d4.notion.site/Open-File-378046cfee7f803d9344cb6021d60136?source=copy_link") {
-            WebView(url: url)
-                .background(Color.black)
-                .accessibilityIdentifier("panel.help.topic_detail")
-        } else {
-            Color.black
-                .accessibilityIdentifier("panel.help.topic_detail")
+        Group {
+            if let urlString = publicNotionPageURL,
+               let url = URL(string: urlString) {
+                WebView(url: url)
+                    .background(Color.black)
+            } else {
+                localSlidesView
+            }
         }
+        .accessibilityIdentifier("panel.help.topic_detail")
+    }
+
+    private var publicNotionPageURL: String? {
+        NotionPublicHelpLoader.publicPageURLString(from: topic.notionPageURL)
+    }
+
+    private var localSlidesView: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 20) {
+                // Topic Summary Section
+                VStack(alignment: .leading, spacing: 6) {
+                    Text(topic.summary)
+                        .font(.system(size: 15, weight: .medium))
+                        .foregroundStyle(Color.white.opacity(0.72))
+                        .lineSpacing(4)
+                }
+                .padding(.horizontal, 24)
+                .padding(.top, 20)
+                .padding(.bottom, 10)
+
+                // Slide Cards
+                ForEach(topic.slides) { slide in
+                    VStack(alignment: .leading, spacing: 0) {
+                        if let imgName = slide.imageName, !imgName.isEmpty {
+                            // Image Card Layout
+                            Image(imgName)
+                                .resizable()
+                                .aspectRatio(contentMode: .fit)
+                                .frame(maxWidth: .infinity)
+                                .clipShape(RoundedRectangle(cornerRadius: 6))
+                                .overlay(
+                                    RoundedRectangle(cornerRadius: 6)
+                                        .stroke(Color.white.opacity(0.12), lineWidth: 1)
+                                )
+                                .padding(.bottom, 14)
+
+                            Text(slide.description)
+                                .font(.system(size: 14, weight: .regular))
+                                .foregroundStyle(Color.white.opacity(0.9))
+                                .lineSpacing(5)
+                                .padding(.horizontal, 4)
+                        } else {
+                            // Text-Only Gradient Card Layout (e.g. Shortcuts, Privacy, License)
+                            VStack(alignment: .leading, spacing: 10) {
+                                Text(slide.description)
+                                    .font(.system(size: 14, weight: .medium))
+                                    .foregroundStyle(Color.white.opacity(0.92))
+                                    .lineSpacing(5)
+                            }
+                            .padding(.all, 18)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .background(
+                                RoundedRectangle(cornerRadius: 8)
+                                    .fill(
+                                        LinearGradient(
+                                            colors: [
+                                                Color.cyan.opacity(0.07),
+                                                Color.white.opacity(0.01)
+                                            ],
+                                            startPoint: .topLeading,
+                                            endPoint: .bottomTrailing
+                                        )
+                                    )
+                            )
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 8)
+                                    .stroke(Color.white.opacity(0.08), lineWidth: 1)
+                            )
+                        }
+                    }
+                    .padding(.horizontal, 24)
+                    .accessibilityElement(children: .contain)
+                    .accessibilityIdentifier("help.slide.\(slide.id)")
+                }
+            }
+            .padding(.bottom, 30)
+        }
+        .background(Color.black)
     }
 }
 
@@ -479,15 +634,81 @@ struct WebView: UIViewRepresentable {
 
     func makeUIView(context: Context) -> WKWebView {
         let webView = WKWebView()
-        webView.backgroundColor = .clear
-        webView.isOpaque = false
-        // Optimize user agent for standard mobile Notion rendering
-        webView.customUserAgent = "Mozilla/5.0 (iPhone; CPU iPhone OS 16_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/16.0 Mobile/15E148 Safari/604.1"
+        webView.backgroundColor = .black
+        webView.scrollView.backgroundColor = .black
         return webView
     }
 
     func updateUIView(_ uiView: WKWebView, context: Context) {
         let request = URLRequest(url: url)
         uiView.load(request)
+    }
+}
+
+private struct HelpTopicNavigationControlView: View {
+    let topics: [HelpTopic]
+    @Binding var selectedTopicID: String
+    let language: HelpLanguage
+
+    private var currentIndex: Int? {
+        topics.firstIndex(where: { $0.id == selectedTopicID })
+    }
+
+    var body: some View {
+        HStack {
+            // Previous button
+            Button {
+                if let currentIndex, currentIndex > 0 {
+                    selectedTopicID = topics[currentIndex - 1].id
+                }
+            } label: {
+                HStack(spacing: 6) {
+                    Text("<-")
+                    Text(language.id == "ko" ? "이전" : "Prev")
+                }
+                .font(.system(size: 13, weight: .bold))
+                .foregroundStyle(currentIndex == 0 ? Color.white.opacity(0.25) : Color.cyan)
+                .padding(.horizontal, 14)
+                .frame(height: 34)
+                .background(Color.white.opacity(0.04))
+                .overlay(
+                    Rectangle()
+                        .stroke(currentIndex == 0 ? Color.white.opacity(0.1) : Color.cyan.opacity(0.35), lineWidth: 1)
+                )
+            }
+            .disabled(currentIndex == 0)
+            .accessibilityIdentifier("button.help.navigate.prev")
+
+            Spacer()
+
+            // Next button
+            Button {
+                if let currentIndex, currentIndex + 1 < topics.count {
+                    selectedTopicID = topics[currentIndex + 1].id
+                }
+            } label: {
+                HStack(spacing: 6) {
+                    Text(language.id == "ko" ? "다음" : "Next")
+                    Text("->")
+                }
+                .font(.system(size: 13, weight: .bold))
+                .foregroundStyle(currentIndex == (topics.count - 1) ? Color.white.opacity(0.25) : Color.cyan)
+                .padding(.horizontal, 14)
+                .frame(height: 34)
+                .background(Color.white.opacity(0.04))
+                .overlay(
+                    Rectangle()
+                        .stroke(currentIndex == (topics.count - 1) ? Color.white.opacity(0.1) : Color.cyan.opacity(0.35), lineWidth: 1)
+                )
+            }
+            .disabled(currentIndex == (topics.count - 1))
+            .accessibilityIdentifier("button.help.navigate.next")
+        }
+        .padding(.horizontal, 24)
+        .padding(.vertical, 8)
+        .background(Color(red: 0.02, green: 0.022, blue: 0.026))
+        .overlay(alignment: .top) {
+            DividerLine()
+        }
     }
 }

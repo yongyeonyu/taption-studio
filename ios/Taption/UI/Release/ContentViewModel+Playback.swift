@@ -246,6 +246,7 @@ extension ContentViewModel {
     }
 
     func syncPlaybackState(currentTime: TimeInterval) {
+        isPlayheadSnapped = false
         if let previewFrame = activeTimelineScrubPreviewFrame {
             let previewState = TimelinePlayerSync.synchronizedTimelineState(
                 from: videoState,
@@ -334,6 +335,7 @@ extension ContentViewModel {
         if clearsSelection {
             selectedSubtitleID = nil
         }
+        isPlayheadSnapped = false
         let targetState = TimelinePlayerSync.synchronizedTimelineState(
             from: videoState,
             targetFrame: frame

@@ -3,8 +3,8 @@ import Foundation
 
 struct TimelineViewportState: Equatable, Sendable {
     private(set) var contentOffsetX: CGFloat
-    private var panStartContentOffsetX: CGFloat
-    private var isPlaybackCenterLocked: Bool
+    var panStartContentOffsetX: CGFloat
+    var isPlaybackCenterLocked: Bool
     private var previousNaturalPlaybackScreenX: CGFloat?
 
     init(contentOffsetX: CGFloat = 0) {
@@ -104,11 +104,13 @@ struct TimelineViewportState: Equatable, Sendable {
         contentWidth: CGFloat,
         playheadContentX: CGFloat
     ) {
-        contentOffsetX = Self.centeredPlaybackContentOffset(
+        let newOffset = Self.centeredPlaybackContentOffset(
             viewportWidth: viewportWidth,
             contentWidth: contentWidth,
             playheadContentX: playheadContentX
         )
+        guard contentOffsetX != newOffset else { return }
+        contentOffsetX = newOffset
         panStartContentOffsetX = contentOffsetX
         isPlaybackCenterLocked = true
         previousNaturalPlaybackScreenX = playheadContentX + contentOffsetX

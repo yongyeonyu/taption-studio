@@ -134,6 +134,7 @@ struct TimelineTrackpadView: View {
                     accessibilityValue: interactionState.trackpadAccessibilityValue(
                         baseHint: trackpadAccessibilityHint
                     ),
+                    editorInterfaceSettings: editorInterfaceSettings,
                     onTouchShouldDismissEditing: onTouchShouldDismissEditing,
                     onPanBegan: { location in
                         beginPan(
@@ -318,13 +319,15 @@ struct TimelineTrackpadView: View {
         onUserNavigationStarted()
         viewportState.releasePlaybackFollow()
         let anchorFrame = FrameClockSync.clampedFrame(videoState.currentFrame, totalFrames: max(totalFrames, 1))
+        let targetX = TimelineTrackpadPanDirection.viewportX(
+            forTouchX: location.x,
+            touchWidth: touchSurfaceWidth,
+            viewportWidth: layout.viewportWidth,
+            isInverted: !editorInterfaceSettings.invertsTrackpadDirection
+        )
         playheadDetailDragAnchor = (
             frame: anchorFrame,
-            x: trackpadGlobalCanvasX(
-                for: location,
-                touchSurfaceWidth: touchSurfaceWidth,
-                layout: layout
-            )
+            x: targetX
         )
         playheadDragFrameJitterFilter.reset(anchorFrame: anchorFrame)
     }
@@ -366,7 +369,7 @@ struct TimelineTrackpadView: View {
             forTouchX: location.x,
             touchWidth: touchSurfaceWidth,
             viewportWidth: layout.viewportWidth,
-            isInverted: editorInterfaceSettings.invertsTrackpadDirection
+            isInverted: !editorInterfaceSettings.invertsTrackpadDirection
         )
         let anchor = playheadDetailDragAnchor ?? (
             frame: FrameClockSync.clampedFrame(videoState.currentFrame, totalFrames: resolvedTotalFrames),
@@ -507,6 +510,7 @@ private struct TimelineTrackpadTouchSurface: UIViewRepresentable {
     @Binding var touchPoints: [TimelineTrackpadTouchPoint]
     let accessibilityLabel: String
     let accessibilityValue: String
+    let editorInterfaceSettings: EditorInterfaceSettings
     let onTouchShouldDismissEditing: () -> Bool
     let onPanBegan: (CGPoint) -> Void
     let onPanChanged: (CGFloat, CGPoint) -> Void
@@ -564,8 +568,8 @@ private struct TimelineTrackpadTouchSurface: UIViewRepresentable {
 }
 
 private final class TimelineTrackpadUIView: UIView {
-    private static let doubleTapInterval: CFTimeInterval = 0.35
-    private static let doubleTapMaximumDistance: CGFloat = 24
+    private static var doubleTapInterval: CFTimeInterval { TimelineTrackpadGesturePolicy.doubleTapInterval }
+    private static var doubleTapMaximumDistance: CGFloat { TimelineTrackpadGesturePolicy.doubleTapMaximumDistance }
 
     enum SuppressedTouchSequence {
         case none
@@ -627,6 +631,10 @@ private final class TimelineTrackpadUIView: UIView {
     required init?(coder: NSCoder) {
         super.init(coder: coder)
         configureView()
+    }
+
+    deinit {
+        singleFingerPlayheadHoldWorkItem?.cancel()
     }
 
     private func configureView() {

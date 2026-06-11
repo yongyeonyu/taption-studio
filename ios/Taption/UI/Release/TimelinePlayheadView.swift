@@ -179,6 +179,7 @@ struct TimelineViewportPlayheadView: View {
     let showsLine: Bool
     let lineEndY: CGFloat?
     let visualState: PlayheadVisualState
+    let isPlayheadSnapped: Bool
     let whiteModeEnabled: Bool
     
     // 신규 추가: 시간/프레임 및 실시간 자막 프리뷰 연동을 위한 프로퍼티
@@ -194,6 +195,9 @@ struct TimelineViewportPlayheadView: View {
                 for: visualState,
                 whiteModeEnabled: whiteModeEnabled
             )
+            let lineColor = isPlayheadSnapped
+                ? Color(red: 1.0, green: 0.1, blue: 0.1)
+                : accent
             let isWaveformPlayhead = showsMarker && lineEndY == nil
             let rulerHeight = CGFloat(46)
             let handleTopY = isWaveformPlayhead
@@ -217,7 +221,7 @@ struct TimelineViewportPlayheadView: View {
             ZStack(alignment: .topLeading) {
                 if showsLine {
                     Rectangle()
-                        .fill(accent.opacity(PlayheadVisualState.playheadLineOpacity))
+                        .fill(lineColor.opacity(PlayheadVisualState.playheadLineOpacity))
                         .frame(width: 1, height: resolvedLineHeight)
                         .position(x: clampedXPosition, y: resolvedLineHeight / 2)
                 }
@@ -474,7 +478,8 @@ struct PlayheadInteractiveSliceOverlay: View {
 
     private func playheadFrame(forHorizontalTranslation translationX: CGFloat) -> Int {
         let layout = playheadDragStartLayout ?? playheadScrubLayout
-        let viewportX = layout.playheadScreenX + translationX
+        let adjustedTranslation = editorInterfaceSettings.invertsTrackpadDirection ? -translationX : translationX
+        let viewportX = layout.playheadScreenX + adjustedTranslation
         return layout.frame(atViewportX: viewportX, totalFrames: timelineTotalFrames)
     }
 

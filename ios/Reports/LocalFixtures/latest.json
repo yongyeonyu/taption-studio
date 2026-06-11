@@ -2,10 +2,10 @@
   "video_filename": "subtitle_bench_60s_1080p.mp4",
   "video_size_bytes": 43727530,
   "srt_filename": "subtitle_bench_60s_1080p.srt",
-  "srt_size_bytes": 146,
+  "srt_size_bytes": 145,
   "srt_block_count": 3,
   "srt_cue_count": 3,
   "first_cue_start": "00:00:00,000",
-  "last_cue_end": "00:01:02,120",
+  "last_cue_end": "00:01:02,133",
   "status": "ok"
 }

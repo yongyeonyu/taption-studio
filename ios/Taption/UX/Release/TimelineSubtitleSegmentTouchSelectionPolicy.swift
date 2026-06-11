@@ -46,7 +46,7 @@ enum TimelineSubtitleSegmentTouchSelectionPolicy {
         isSelected: Bool,
         didPrimeCurrentTouch: Bool
     ) -> Bool {
-        !isGap && !isTextEditing && !isSelected && !didPrimeCurrentTouch
+        !isTextEditing && !isSelected && !didPrimeCurrentTouch
     }
 
     static func accessibilityValue(isSelected: Bool, text: String) -> String {
@@ -258,7 +258,7 @@ enum TimelineSubtitleSegmentTouchSelectionPolicy {
     }
 
     private static func canonicalNonGapRows(from subtitles: [SubtitleSegment]) -> [SubtitleSegment] {
-        let rows = SubtitleTimelineRows.renumber(subtitles).filter { !$0.isGap }
+        let rows = SubtitleTimelineRows.renumber(subtitles)
         guard rows.count > 1 else { return rows }
         let isSorted = rows.indices.dropFirst().allSatisfy { index in
             let previous = rows[index - 1]

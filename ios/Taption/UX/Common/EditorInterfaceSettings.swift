@@ -160,7 +160,7 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
     var waveformHeightScale: Double = defaultWaveformHeightScale
     var waveformResolution: WaveformResolution = .standard
     var silenceRemovalThreshold: Double = defaultSilenceRemovalThreshold
-    var voiceInputLocaleIdentifier: String? = "ko-KR"
+    var voiceInputLocaleIdentifier: String? = nil
     var diamondHandlePosition: DiamondHandlePosition = .both
     var trackpadToolColumnSide: TrackpadToolColumnSide = .right
     var playbackWidgetPosition: PlaybackWidgetPosition = .topOfTouchpad
@@ -235,7 +235,7 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
         waveformHeightScale: Double = defaultWaveformHeightScale,
         waveformResolution: WaveformResolution = .standard,
         silenceRemovalThreshold: Double = defaultSilenceRemovalThreshold,
-        voiceInputLocaleIdentifier: String? = "ko-KR",
+        voiceInputLocaleIdentifier: String? = nil,
         diamondHandlePosition: DiamondHandlePosition = .both,
         trackpadToolColumnSide: TrackpadToolColumnSide = .right,
         playbackWidgetPosition: PlaybackWidgetPosition = .topOfTouchpad,
@@ -513,7 +513,7 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
     }
 
     static func deviceLanguageDefault(
-        deviceLocaleIdentifier: String = Locale.preferredLanguages.first ?? Locale.current.identifier
+        deviceLocaleIdentifier: String? = nil
     ) -> EditorInterfaceSettings {
         EditorInterfaceSettings(voiceInputLocaleIdentifier: deviceLocaleIdentifier)
     }
@@ -559,7 +559,7 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
         let waveformHeightScale = try container.decodeIfPresent(Double.self, forKey: .waveformHeightScale) ?? Self.defaultWaveformHeightScale
         let waveformResolution = try container.decodeIfPresent(WaveformResolution.self, forKey: .waveformResolution) ?? .standard
         let silenceRemovalThreshold = try container.decodeIfPresent(Double.self, forKey: .silenceRemovalThreshold) ?? Self.defaultSilenceRemovalThreshold
-        let voiceInputLocaleIdentifier = try container.decodeIfPresent(String.self, forKey: .voiceInputLocaleIdentifier) ?? "ko-KR"
+        let voiceInputLocaleIdentifier = try container.decodeIfPresent(String.self, forKey: .voiceInputLocaleIdentifier)
         let diamondHandlePosition = try container.decodeIfPresent(DiamondHandlePosition.self, forKey: .diamondHandlePosition) ?? .both
         let trackpadToolColumnSide = try container.decodeIfPresent(TrackpadToolColumnSide.self, forKey: .trackpadToolColumnSide) ?? .right
         let playbackWidgetPosition = try container.decodeIfPresent(PlaybackWidgetPosition.self, forKey: .playbackWidgetPosition) ?? .topOfTouchpad

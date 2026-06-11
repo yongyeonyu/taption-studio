@@ -4,7 +4,7 @@ extension SegmentTimelineBlockView {
     var segmentTouchSelectionGesture: some Gesture {
         DragGesture(minimumDistance: 0, coordinateSpace: .local)
             .onChanged { _ in
-                guard !isInteractionLocked, !block.segment.isGap, !isTextEditing else { return }
+                guard !isInteractionLocked, !isTextEditing else { return }
                 primeTouchSelectionIfNeeded()
             }
             .onEnded { _ in
@@ -15,7 +15,7 @@ extension SegmentTimelineBlockView {
     var segmentBodyGesture: some Gesture {
         DragGesture(minimumDistance: 10, coordinateSpace: .named(TimelineBoundaryDragCoordinateSpace.name))
             .onChanged { value in
-                guard !isInteractionLocked, !block.segment.isGap, !isTextEditing else { return }
+                guard !isInteractionLocked, !isTextEditing else { return }
                 if bodyDragMode == nil {
                     guard allowsBodyDrag, !isLongPressMergeActive else { return }
                     let intent = SubtitleSegmentSliceGesture.intentForChanged(
@@ -48,7 +48,7 @@ extension SegmentTimelineBlockView {
                     bodyMoveFrameSmoother.reset()
                     resetBodyMoveVisualOffset()
                 }
-                guard !isInteractionLocked, !block.segment.isGap, !isTextEditing else { return }
+                guard !isInteractionLocked, !isTextEditing else { return }
                 guard bodyDragMode == .move else { return }
                 onFinishSegmentMove(bodyMoveFrameSmoother.filteredFrame(targetStartFrame(for: value)))
             }
@@ -61,10 +61,10 @@ extension SegmentTimelineBlockView {
         )
             .sequenced(before: DragGesture(minimumDistance: 0, coordinateSpace: .named(TimelineBoundaryDragCoordinateSpace.name)))
             .onChanged { value in
-                guard !isInteractionLocked, allowsLongPressMerge, !block.segment.isGap, !isTextEditing else { return }
+                guard !isInteractionLocked, allowsLongPressMerge, !isTextEditing else { return }
                 switch value {
                 case .first(true):
-                    beginLongPressMergeIfNeeded()
+                     beginLongPressMergeIfNeeded()
                 case .second(true, let dragValue):
                     beginLongPressMergeIfNeeded(
                         touchLocationX: dragValue?.startLocation.x
@@ -91,7 +91,7 @@ extension SegmentTimelineBlockView {
                     isLongPressMergeActive = false
                     resetLongPressMergeUpdateTracking()
                 }
-                guard !isInteractionLocked, allowsLongPressMerge, !block.segment.isGap, !isTextEditing else {
+                guard !isInteractionLocked, allowsLongPressMerge, !isTextEditing else {
                     onCancelLongPressMerge()
                     return
                 }

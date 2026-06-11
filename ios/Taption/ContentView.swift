@@ -368,6 +368,7 @@ struct ContentView: View {
             waveformLoadState: model.waveformLoadState,
             waveformSpeechRegionLoadState: model.waveformSpeechRegionLoadState,
             waveformSpeechRanges: model.waveformSpeechRanges,
+            isPlayheadSnapped: model.isPlayheadSnapped,
             subtitleStyleSettings: model.subtitleStyleSettings,
             isPremiumActive: model.monetizationState.removesAds,
             featureAccessSnapshot: model.featureAccessSnapshot,
@@ -512,6 +513,13 @@ struct ContentView: View {
             onExit: { model.handleExitRequest() },
             onAdjustSubtitleBoundary: { segmentID, edge, targetFrame in
                 model.adjustSubtitleBoundary(segmentID: segmentID, edge: edge, targetFrame: targetFrame)
+            },
+            onTabPressed: {
+                model.handleTabShortcutPressed()
+            },
+            timelineZoomScale: model.timelineZoomScale,
+            onTimelineZoomScaleChanged: { scale in
+                model.timelineZoomScale = scale
             }
         )
     }

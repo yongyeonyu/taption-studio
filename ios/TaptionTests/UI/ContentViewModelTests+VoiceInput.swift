@@ -176,7 +176,7 @@ extension ContentViewModelTests {
     }
 
     @Test func loadedExitClosesSessionWithoutRequestingAppTermination() {
-        let model = ContentViewModel(previewMode: false)
+        let model = ContentViewModel(previewMode: false, monetizationState: .removeAdsActive)
         let appExitRequester = RecordingAppExitRequester()
         model.subtitles = SubtitleSegment.examples
 

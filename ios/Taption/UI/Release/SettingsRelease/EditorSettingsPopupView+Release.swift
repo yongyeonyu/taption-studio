@@ -456,21 +456,21 @@ extension EditorSettingsPopupView {
 
     var speechCategoryContent: some View {
         VStack(alignment: .leading, spacing: Metrics.rowSpacing) {
-            voiceInputLocaleRow
             waveformFloorRow
             waveformHeightRow
             waveformResolutionRow
             vadSettingsSection
             voiceSettingsCompactSection
         }
-    }
-
-    var systemCategoryContent: some View {
-        VStack(alignment: .leading, spacing: Metrics.rowSpacing) {
-            temporaryStorageRow
-            adPrivacyOptionsRow
-            speakerSettingsSection
-            videoExportSettingsSection
-        }
-    }
+     }
+ 
+     var systemCategoryContent: some View {
+         VStack(alignment: .leading, spacing: Metrics.rowSpacing) {
+             voiceInputLocaleRow
+             temporaryStorageRow
+             adPrivacyOptionsRow
+             speakerSettingsSection
+             videoExportSettingsSection
+         }
+     }
 }

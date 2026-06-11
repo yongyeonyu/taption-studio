@@ -579,7 +579,7 @@ extension ContentViewModelTests {
             includingPropertiesForKeys: nil
         )) ?? []
         let srtURL = urls.first(where: { $0.pathExtension == "srt" })
-        let metadataURL = urls.first(where: { $0.pathExtension == "json" })
+        let metadataURL = urls.first(where: { $0.pathExtension == "json" && !$0.lastPathComponent.contains(".env.json") })
         return (srtURL, metadataURL)
     }
 

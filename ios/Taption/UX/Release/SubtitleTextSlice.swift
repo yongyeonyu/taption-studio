@@ -25,9 +25,9 @@ enum SubtitleTextSlice {
         guard characters.count > 1 else { return characters.count }
 
         if requestedIndex <= 1 { return 1 }
-        if requestedIndex >= characters.count - 1 { return characters.count - 1 }
+        if requestedIndex >= characters.count { return characters.count }
 
-        return max(1, min(characters.count - 1, requestedIndex))
+        return max(1, min(characters.count, requestedIndex))
     }
 
     static func parts(in text: String, at cursor: Int) -> SubtitleTextSliceParts {

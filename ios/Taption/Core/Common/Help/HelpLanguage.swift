@@ -18,7 +18,7 @@ enum HelpLanguage: String, CaseIterable, Identifiable, Equatable {
     }
 
     var needsTranslation: Bool {
-        self != .english
+        self != .korean
     }
 
     var shortLabel: String {
@@ -178,12 +178,20 @@ enum HelpLanguage: String, CaseIterable, Identifiable, Equatable {
 
         return topics.map { topic in
             let localizedTitle = localizedTopicTitle(for: topic.id, fallback: topic.title)
+            let localizedSlides = topic.slides.map { slide in
+                HelpSlide(
+                    id: slide.id,
+                    imageName: slide.imageName,
+                    description: localizedSlideDescription(for: slide.id, fallback: slide.description)
+                )
+            }
 
             return HelpTopic(
                 id: topic.id,
                 title: localizedTitle,
                 summary: immediateSummary(for: topic.id, localizedTitle: localizedTitle),
-                slides: topic.slides
+                slides: localizedSlides,
+                notionPageURL: topic.notionPageURL
             )
         }
     }
@@ -195,7 +203,23 @@ enum HelpLanguage: String, CaseIterable, Identifiable, Equatable {
     private func immediateSummary(for topicID: String, localizedTitle: String) -> String {
         switch self {
         case .english:
-            return localizedTitle
+            switch topicID {
+            case "help-file-open": return "Import and manage video and subtitle files easily."
+            case "help-subtitle-editor": return "Manage segments, customize durations, and edit text."
+            case "help-segment-adjustment": return "Resize and reposition subtitle segments directly on the waveform."
+            case "help-playhead": return "Navigate through the timeline and use slice gestures to edit segments."
+            case "help-video-player": return "Control playback, resize the video frame, and view detailed file info."
+            case "help-touch-widget": return "Use multi-touch gestures and long-press for rapid timeline control."
+            case "help-zoom-widget": return "Adjust the timeline zoom scale or fit the content to specific widths."
+            case "help-special-button": return "Navigate between segments and control repeating playback."
+            case "help-global-canvas": return "Explore the global canvas color codes and navigate the timeline."
+            case "help-shortcuts": return "Use keyboard shortcuts for fast playback and segment editing."
+            case "help-styling": return "Customize subtitle fonts, sizes, alignments, and background styles."
+            case "help-export": return "Export completed subtitle files or burn-in videos to share."
+            case "help-privacy-policy": return "Review how Taption handles files, purchases, permissions, and local app data."
+            case "help-open-source-licenses": return "View the open source software licenses bundled with Taption."
+            default: return localizedTitle
+            }
         case .korean:
             switch topicID {
             case "help-file-open":
@@ -216,6 +240,16 @@ enum HelpLanguage: String, CaseIterable, Identifiable, Equatable {
                 return "트랙패드 옆 스페셜 버튼을 사용하여 이전/다음 자막 이동 및 반복 재생을 손쉽게 수행합니다."
             case "help-global-canvas":
                 return "색상 구분으로 자막/무음 구간을 파악하고 드래그하여 탐색합니다."
+            case "help-shortcuts":
+                return "빠르고 효율적인 편집을 위한 키보드 단축키를 안내합니다."
+            case "help-styling":
+                return "자막의 글꼴, 크기, 정렬 및 배경 스타일을 편집합니다."
+            case "help-export":
+                return "편집이 완료된 자막 파일이나 버인(Burn-in) 비디오를 출력합니다."
+            case "help-privacy-policy":
+                return "Taption의 개인정보 처리방침 및 데이터 수집 안내입니다."
+            case "help-open-source-licenses":
+                return "Taption 앱 개발에 사용된 오픈소스 소프트웨어 라이선스 목록입니다."
             default:
                 return "\(localizedTitle)에 대한 빠른 안내입니다."
             }
@@ -228,7 +262,7 @@ enum HelpLanguage: String, CaseIterable, Identifiable, Equatable {
         case .german:
             return "Kurzanleitung zu \(localizedTitle). Details bleiben auf Englisch, während die Übersetzung lädt."
         case .portuguese:
-            return "Guia rápido de \(localizedTitle). Os detalhes ficam em inglês enquanto a tradução carrega."
+            return "Guia rápido de \(localizedTitle). Os detalhes ficam in inglês enquanto a tradução carrega."
         case .hindi:
             return "\(localizedTitle) के लिए त्वरित मार्गदर्शिका. अनुवाद पूरा होने तक विवरण अंग्रेजी में दिखेंगे."
         case .chineseSimplified:
@@ -237,95 +271,260 @@ enum HelpLanguage: String, CaseIterable, Identifiable, Equatable {
     }
 
     private static let localizedTopicTitles: [HelpLanguage: [String: String]] = [
+        .english: [
+            "help-file-open": "1. Open Files",
+            "help-video-player": "2. Video Player",
+            "help-global-canvas": "3. Global Canvas",
+            "help-zoom-widget": "4. Zoom Widget",
+            "help-playhead": "5. Playhead Features",
+            "help-touch-widget": "6. Touch Widget",
+            "help-special-button": "7. Special Buttons",
+            "help-subtitle-editor": "8. Subtitle Editor",
+            "help-segment-adjustment": "9. Adjust Segments",
+            "help-shortcuts": "10. Shortcuts",
+            "help-styling": "11. Subtitle Styling",
+            "help-export": "12. Export",
+            "help-privacy-policy": "Privacy Policy",
+            "help-open-source-licenses": "Open Source Licenses"
+        ],
         .korean: [
             "help-file-open": "1. 파일 열기",
-            "help-subtitle-editor": "2. 자막 에디터",
-            "help-segment-adjustment": "3. 자막 세그먼트 조정",
-            "help-playhead": "4. 플레이헤드 기능",
-            "help-video-player": "5. 비디오 플레이어",
+            "help-video-player": "2. 비디오 플레이어",
+            "help-global-canvas": "3. 글로벌 캔버스",
+            "help-zoom-widget": "4. 줌 위젯",
+            "help-playhead": "5. 플레이헤드 기능",
             "help-touch-widget": "6. 터치 위젯",
-            "help-zoom-widget": "7. 줌 위젯",
-            "help-special-button": "8. 스페셜 버튼",
-            "help-global-canvas": "9. 글로벌 캔버스"
+            "help-special-button": "7. 스페셜 버튼",
+            "help-subtitle-editor": "8. 자막 에디터",
+            "help-segment-adjustment": "9. 자막 세그먼트 조정",
+            "help-shortcuts": "10. 단축키",
+            "help-styling": "11. 자막 스타일",
+            "help-export": "12. 내보내기",
+            "help-privacy-policy": "개인정보 처리방침",
+            "help-open-source-licenses": "오픈소스 라이선스"
         ],
         .japanese: [
             "help-file-open": "1. ファイルを開く",
-            "help-subtitle-editor": "2. 字幕エディタ",
-            "help-segment-adjustment": "3. 字幕セグメントの調整",
-            "help-playhead": "4. プレイヘッド機能",
-            "help-video-player": "5. ビデオプレーヤー",
+            "help-video-player": "2. ビデオプレーヤー",
+            "help-global-canvas": "3. グローバルキャンバス",
+            "help-zoom-widget": "4. ズームウィジェット",
+            "help-playhead": "5. プレイヘッド機能",
             "help-touch-widget": "6. タッチウィジェット",
-            "help-zoom-widget": "7. ズームウィジェット",
-            "help-special-button": "8. スペシャルボタン",
-            "help-global-canvas": "9. グローバルキャンバス"
+            "help-special-button": "7. スペシャルボタン",
+            "help-subtitle-editor": "8. 字幕エディタ",
+            "help-segment-adjustment": "9. 字幕セグメントの調整",
+            "help-shortcuts": "10. ショートカット",
+            "help-privacy-policy": "プライバシーポリシー",
+            "help-open-source-licenses": "オープンソースライセンス"
         ],
         .spanish: [
             "help-file-open": "1. Abrir archivos",
-            "help-subtitle-editor": "2. Editor de subtítulos",
-            "help-segment-adjustment": "3. Ajustar segmentos",
-            "help-playhead": "4. Funciones de reproducción",
-            "help-video-player": "5. Reproductor de video",
+            "help-video-player": "2. Reproductor de video",
+            "help-global-canvas": "3. Lienzo global",
+            "help-zoom-widget": "4. Widget de zoom",
+            "help-playhead": "5. Funciones de reproducción",
             "help-touch-widget": "6. Widget táctil",
-            "help-zoom-widget": "7. Widget de zoom",
-            "help-special-button": "8. Botones especiales",
-            "help-global-canvas": "9. Lienzo global"
+            "help-special-button": "7. Botones especiales",
+            "help-subtitle-editor": "8. Editor de subtítulos",
+            "help-segment-adjustment": "9. Ajustar segmentos",
+            "help-shortcuts": "10. Atajos",
+            "help-privacy-policy": "Política de privacidad",
+            "help-open-source-licenses": "Licencias de código abierto"
         ],
         .french: [
             "help-file-open": "1. Ouvrir des fichiers",
-            "help-subtitle-editor": "2. Éditeur de sous-titres",
-            "help-segment-adjustment": "3. Ajuster les segments",
-            "help-playhead": "4. Fonctions de lecture",
-            "help-video-player": "5. Lecteur vidéo",
+            "help-video-player": "2. Lecteur vidéo",
+            "help-global-canvas": "3. Canvas global",
+            "help-zoom-widget": "4. Widget de zoom",
+            "help-playhead": "5. Fonctions de lecture",
             "help-touch-widget": "6. Widget tactile",
-            "help-zoom-widget": "7. Widget de zoom",
-            "help-special-button": "8. Boutons spéciaux",
-            "help-global-canvas": "9. Canvas global"
+            "help-special-button": "7. Boutons spéciaux",
+            "help-subtitle-editor": "8. Éditeur de sous-titres",
+            "help-segment-adjustment": "9. Ajuster les segments",
+            "help-shortcuts": "10. Raccourcis",
+            "help-privacy-policy": "Politique de confidentialité",
+            "help-open-source-licenses": "Licences open source"
         ],
         .german: [
             "help-file-open": "1. Dateien öffnen",
-            "help-subtitle-editor": "2. Untertitel-Editor",
-            "help-segment-adjustment": "3. Segmente anpassen",
-            "help-playhead": "4. Playhead-Funktionen",
-            "help-video-player": "5. Videoplayer",
+            "help-video-player": "2. Videoplayer",
+            "help-global-canvas": "3. Globales Canvas",
+            "help-zoom-widget": "4. Zoom-Widget",
+            "help-playhead": "5. Playhead-Funktionen",
             "help-touch-widget": "6. Touch-Widget",
-            "help-zoom-widget": "7. Zoom-Widget",
-            "help-special-button": "8. Spezialtasten",
-            "help-global-canvas": "9. Globales Canvas"
+            "help-special-button": "7. Spezialtasten",
+            "help-subtitle-editor": "8. Untertitel-Editor",
+            "help-segment-adjustment": "9. Segmente anpassen",
+            "help-shortcuts": "10. Tastenkombinationen",
+            "help-privacy-policy": "Datenschutzrichtlinie",
+            "help-open-source-licenses": "Open-Source-Lizenzen"
         ],
         .portuguese: [
             "help-file-open": "1. Abrir arquivos",
-            "help-subtitle-editor": "2. Editor de legendas",
-            "help-segment-adjustment": "3. Ajustar segmentos",
-            "help-playhead": "4. Recursos do cursor",
-            "help-video-player": "5. Reprodutor de vídeo",
+            "help-video-player": "2. Reprodutor de vídeo",
+            "help-global-canvas": "3. Tela global",
+            "help-zoom-widget": "4. Widget de zoom",
+            "help-playhead": "5. Recursos do cursor",
             "help-touch-widget": "6. Widget de toque",
-            "help-zoom-widget": "7. Widget de zoom",
-            "help-special-button": "8. Botões especiais",
-            "help-global-canvas": "9. Tela global"
+            "help-special-button": "7. Botões especiais",
+            "help-subtitle-editor": "8. Editor de legendas",
+            "help-segment-adjustment": "9. Ajustar segmentos",
+            "help-shortcuts": "10. Atalhos",
+            "help-privacy-policy": "Política de privacidad",
+            "help-open-source-licenses": "Licencias de código abierto"
         ],
         .hindi: [
             "help-file-open": "1. फ़ाइलें खोलें",
-            "help-subtitle-editor": "2. सबटाइ틀 एडिटर",
-            "help-segment-adjustment": "3. सेगमेंट समायोजित करें",
-            "help-playhead": "4. प्लेहे드 विशेषताएं",
-            "help-video-player": "5. वीडियो प्लेयर",
+            "help-video-player": "2. वीडियो प्लेयर",
+            "help-global-canvas": "3. 글로벌 कैनवास",
+            "help-zoom-widget": "4. ज़ूम विजेट",
+            "help-playhead": "5. प्लेहे드 विशेषताएं",
             "help-touch-widget": "6. स्पर्श विजेट",
-            "help-zoom-widget": "7. ज़ूम विजेट",
-            "help-special-button": "8. विशेष बटन",
-            "help-global-canvas": "9. 글로벌 कैनवास"
+            "help-special-button": "7. विशेष बटन",
+            "help-subtitle-editor": "8. सबटाइ틀 एडिटर",
+            "help-segment-adjustment": "9. सेगमेंट समायोजित करें",
+            "help-shortcuts": "10. शॉर्टकट",
+            "help-privacy-policy": "गोपनीयता नीति",
+            "help-open-source-licenses": "ओपन सोर्स लाइसेंस"
         ],
         .chineseSimplified: [
             "help-file-open": "1. 打开文件",
-            "help-subtitle-editor": "2. 字幕编辑器",
-            "help-segment-adjustment": "3. 调整字幕片段",
-            "help-playhead": "4. 播放头功能",
-            "help-video-player": "5. 视频播放器",
+            "help-video-player": "2. 视频播放器",
+            "help-global-canvas": "3. 全局画布",
+            "help-zoom-widget": "4. 缩放小部件",
+            "help-playhead": "5. 播放头功能",
             "help-touch-widget": "6. 触控小部件",
-            "help-zoom-widget": "7. 缩放小部件",
-            "help-special-button": "8. 特殊按钮",
-            "help-global-canvas": "9. 全局画布"
+            "help-special-button": "7. 特殊按钮",
+            "help-subtitle-editor": "8. 字幕编辑器",
+            "help-segment-adjustment": "9. 调整字幕片段",
+            "help-shortcuts": "10. 快捷键",
+            "help-privacy-policy": "隐私政策",
+            "help-open-source-licenses": "开源许可"
         ]
     ]
+
+    private func localizedSlideDescription(for slideID: String, fallback: String) -> String {
+        switch slideID {
+        // help-file-open
+        case "help-file-open-slide-1":
+            return "If the video and subtitle files are in the same folder and have the same name, they will open automatically."
+        case "help-file-open-slide-2":
+            return "You can also manually select and open individual video or subtitle files separately."
+        // help-video-player
+        case "help-video-player-slide-1":
+            return "Tap the video screen to play or pause the video."
+        case "help-video-player-slide-2":
+            return "Drag the L-shaped handle in the bottom-left of the video screen to resize the playback area."
+        case "help-video-player-slide-3":
+            return "Tap the filename or format text at the top-right to view detailed media resolution info."
+        // help-global-canvas
+        case "help-global-canvas-slide-1":
+            return "In the global canvas at the top, empty regions are shown in purple and subtitle regions in blue to present the overall structure."
+        case "help-global-canvas-slide-2":
+            return "Scrub or tap a specific region on the global canvas to navigate immediately to that video position."
+        // help-zoom-widget
+        case "help-zoom-widget-slide-1":
+            return "Tap the plus and minus buttons on the zoom panel to scale the timeline waveform in or out."
+        case "help-zoom-widget-slide-2":
+            return "Tap the triangle icon to lock the timeline screen width to an 8-second interval."
+        case "help-zoom-widget-slide-3":
+            return "Tap the square icon to automatically fit all subtitles of the open media into a single view."
+        // help-playhead
+        case "help-playhead-slide-1":
+            return "Drag the green vertical playhead to navigate to the desired timestamp."
+        case "help-playhead-slide-2":
+            return "Swipe the green playhead handle upward to instantly delete the selected subtitle segment."
+        case "help-playhead-slide-3":
+            return "Swipe the green playhead handle downward to split the subtitle card into two at the current playhead position."
+        // help-touch-widget
+        case "help-touch-widget-slide-1":
+            return "Pinch or spread two fingers on the touch widget to zoom, and scrub horizontally to scroll the timeline."
+        case "help-touch-widget-slide-2":
+            return "Press and hold the touch widget to turn the playhead purple and enter fine-tuning frame-scrubbing mode."
+        case "help-touch-widget-slide-3":
+            return "Swipe down with two fingers on the touch widget to split the subtitle segment at the playhead position."
+        case "help-touch-widget-slide-4":
+            return "Tap with two fingers on the touch widget to undo, and tap with three fingers to redo."
+        // help-special-button
+        case "help-special-button-slide-1":
+            return "Use the previous and next subtitle buttons to the right of the trackpad to navigate between adjacent segments."
+        case "help-special-button-slide-2":
+            return "Tap the play/loop button to repeatedly listen to and verify only the audio of the selected segment."
+        // help-subtitle-editor
+        case "help-subtitle-editor-slide-1":
+            return "Card colors change: blue for selected, red for adjusted timing, and yellow for edited text."
+        case "help-subtitle-editor-slide-2":
+            return "Tap Cap to add a subtitle, Row to split empty space, and Del to delete the subtitle."
+        case "help-subtitle-editor-slide-3":
+            return "Tap the timestamp of a subtitle card to edit start/end times, or double-tap the text area to edit contents."
+        case "help-subtitle-editor-slide-4":
+            return "Press and hold the move button at the center of the floating keyboard to drag it to any position."
+        // help-segment-adjustment
+        case "help-segment-adjustment-slide-1":
+            return "Drag the arrow handles on either side of the segment to change the subtitle duration."
+        case "help-segment-adjustment-slide-2":
+            return "Press and hold the arrow handle until it turns neon yellow to slide the segment position while keeping its duration."
+        case "help-segment-adjustment-slide-3":
+            return "Drag the diamond handle between subtitles to shift the boundary between adjacent segments."
+        case "help-segment-adjustment-slide-4":
+            return "Drag a segment adjustment handle over an adjacent subtitle to trigger the merge/overwrite popup."
+        // help-shortcuts
+        case "help-shortcuts-slide-1":
+            return "Press Space to play/pause or F2 to enter text editing mode when an external keyboard is connected."
+        case "help-shortcuts-slide-2":
+            return "Press Tab on an external keyboard to automatically align the nearest subtitle boundary to the current playhead."
+        case "help-shortcuts-slide-3":
+            return "Use left/right arrows on an external keyboard to scrub frames, and up/down arrows to navigate between subtitles."
+        case "help-shortcuts-slide-4":
+            return "Hold Control/Shift + left/right arrows to adjust the start time, and Option/Alt + left/right arrows to adjust the end time."
+        case "help-shortcuts-slide-5":
+            return "Press Control + Delete on an external keyboard to delete the selected subtitle segment."
+        case "help-shortcuts-slide-6":
+            return "Without an external keyboard, tap with two fingers on the touch widget to undo, and three fingers to redo."
+        case "help-shortcuts-slide-7":
+            return "Without an external keyboard, swipe down with two fingers on the touch widget to split the subtitle at the playhead."
+        // help-styling
+        case "help-styling-slide-1":
+            return "Open the style panel to configure available fonts and adjust the text size."
+        case "help-styling-slide-2":
+            return "Customize alignment (left/center/right) and choose background box visibility or color."
+        // help-export
+        case "help-export-slide-1":
+            return "Click the export menu to save or share as a standard SubRip subtitle file (SRT)."
+        case "help-export-slide-2":
+            return "Render subtitles onto the video as a burn-in movie file (MP4, etc.) for final output."
+        // help-privacy-policy
+        case "help-privacy-policy-slide-1":
+            return "Taption is an iPad subtitle editor. This policy explains how the app handles files, purchases, permissions, and app data."
+        case "help-privacy-policy-slide-2":
+            return "What the app does: open subtitle and video files, edit subtitles on a frame-based timeline, and save output locally."
+        case "help-privacy-policy-slide-3":
+            return "Accounts: the current version does not create user accounts, sign-in profiles, or cloud sync accounts."
+        case "help-privacy-policy-slide-4":
+            return "Files and content: subtitle text, playback state, waveform data, and edit history stay on your device."
+        case "help-privacy-policy-slide-5":
+            return "Purchases: Taption uses Apple StoreKit for Remove Ads, and purchase records are not uploaded to developer servers."
+        case "help-privacy-policy-slide-6":
+            return "Advertising: the free version shows contextual ads with Google Mobile Ads SDK and UMP SDK without personalized tracking."
+        case "help-privacy-policy-slide-7":
+            return "Permissions: Photo Library, Speech Recognition, and Microphone access are requested only when the related features are used."
+        case "help-privacy-policy-slide-8":
+            return "Diagnostics: local debug logs remain on device and are not transmitted externally."
+        case "help-privacy-policy-slide-9":
+            return "Contact: send privacy-related questions to support@taption.app."
+        // help-open-source-licenses
+        case "help-open-source-licenses-slide-1":
+            return "Taption is built with the help of open source software libraries."
+        case "help-open-source-licenses-slide-2":
+            return "libfvad (BSD 3-Clause License): a standalone voice activity detection subset derived from WebRTC."
+        case "help-open-source-licenses-slide-3":
+            return "Copyright notice: Copyright (c) 2016 Daniel Pirch. All rights reserved."
+        case "help-open-source-licenses-slide-4":
+            return "Redistribution and use in source and binary forms are permitted when the BSD 3-Clause License conditions are met."
+        default:
+            return fallback
+        }
+    }
 }
 
 enum HelpTranslationCache {
@@ -441,7 +640,8 @@ enum HelpTranslationCache {
     private static func topicsMatch(_ topics: [HelpTopic], sourceTopics: [HelpTopic]) -> Bool {
         guard topics.map(\.id) == sourceTopics.map(\.id) else { return false }
         return zip(topics, sourceTopics).allSatisfy { cachedTopic, sourceTopic in
-            cachedTopic.slides.map(\.id) == sourceTopic.slides.map(\.id)
+            cachedTopic.notionPageURL == sourceTopic.notionPageURL
+                && cachedTopic.slides.map(\.id) == sourceTopic.slides.map(\.id)
                 && zip(cachedTopic.slides, sourceTopic.slides).allSatisfy {
                     $0.imageName == $1.imageName
                 }
@@ -454,6 +654,7 @@ enum HelpTranslationCache {
             update(&hash, with: topic.id)
             update(&hash, with: topic.title)
             update(&hash, with: topic.summary)
+            update(&hash, with: topic.notionPageURL ?? "")
             for slide in topic.slides {
                 update(&hash, with: slide.id)
                 update(&hash, with: slide.imageName ?? "")

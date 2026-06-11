@@ -24,6 +24,7 @@ struct SubtitleMultilineTextInputView: UIViewRepresentable {
 
     func makeUIView(context: Context) -> SubtitleMultilineUITextView {
         let textView = SubtitleMultilineUITextView()
+        textView.tintColor = UIColor(red: 1.0, green: 0.1, blue: 0.1, alpha: 1.0)
         textView.delegate = context.coordinator
         textView.backgroundColor = .clear
         textView.isOpaque = false
@@ -61,6 +62,7 @@ struct SubtitleMultilineTextInputView: UIViewRepresentable {
 
     func updateUIView(_ uiView: SubtitleMultilineUITextView, context: Context) {
         context.coordinator.parent = self
+        uiView.tintColor = UIColor(red: 1.0, green: 0.1, blue: 0.1, alpha: 1.0)
         uiView.font = font
         uiView.textColor = UIColor(textColor)
         uiView.textAlignment = textAlignment

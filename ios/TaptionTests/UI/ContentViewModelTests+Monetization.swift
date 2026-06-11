@@ -732,6 +732,7 @@ extension ContentViewModelTests {
         let adProbe = SuspendedAdMobAdServingProbe()
         let secondLaunch = ContentViewModel(
             previewMode: false,
+            appEnvironment: AppEnvironment(environment: ["AISS_FORCE_LAUNCH_AD_MODE": "1"]),
             removeAdsEntitlementRestorer: { Task { RemoveAdsStoreKitResult(status: .notPurchased) } },
             removeAdsTransactionUpdates: { AsyncStream { $0.finish() } },
             adMobAdServing: adProbe,
@@ -1142,6 +1143,10 @@ extension ContentViewModelTests {
         let model = ContentViewModel(
             previewMode: false,
             monetizationState: .removeAdsActive,
+            appEnvironment: AppEnvironment(environment: [
+                "AISS_FORCE_LAUNCH_AD_MODE": "1",
+                "AISS_DEBUG_AUTO_RESTORE_PREMIUM_ON_LAUNCH": "1"
+            ]),
             removeAdsEntitlementRestorer: { restoreProbe.restoreTask() },
             removeAdsTransactionUpdates: { AsyncStream { $0.finish() } },
             adMobAdServing: adProbe,

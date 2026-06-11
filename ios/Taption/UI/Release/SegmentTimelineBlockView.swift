@@ -137,7 +137,14 @@ struct SegmentTimelineBlockView: View {
     var body: some View {
         Group {
             if block.segment.isGap {
+                let segment = block.segment
                 ZStack {
+                    if drawsCanvasChrome {
+                        (isActive ? editorInterfaceSettings.palette.selectedSubtitleSegmentFill : editorInterfaceSettings.palette.panelBackgroundAlt.opacity(0.56))
+                    } else {
+                        Color.clear
+                    }
+
                     Button {
                         onAddSubtitleFromSilenceSegment(block.segment)
                     } label: {
@@ -147,13 +154,30 @@ struct SegmentTimelineBlockView: View {
                             .frame(maxWidth: .infinity, maxHeight: .infinity)
                     }
                     .buttonStyle(.plain)
-                    .background(drawsCanvasChrome ? editorInterfaceSettings.palette.panelBackgroundAlt.opacity(0.56) : Color.clear)
-                    .overlay(gapChromeOverlay)
-                    .contentShape(Rectangle())
-                    .accessibilityLabel("Add subtitle from silence")
 
                     timelinePlayheadTailOverlay
                 }
+                .simultaneousGesture(segmentBodyGesture, including: isTextEditing ? .none : .all)
+                .simultaneousGesture(segmentLongPressMergeGesture, including: isTextEditing ? .none : .all)
+                .overlay(segmentChromeOverlay)
+                .contentShape(Rectangle())
+                .accessibilityElement(children: .contain)
+                .accessibilityLabel("Silence segment")
+                .accessibilityIdentifier("tile.silence_segment.\(segment.index)")
+                .simultaneousGesture(segmentTouchSelectionGesture, including: isTextEditing ? .none : .all)
+                .overlay {
+                    if !isInteractionLocked && !isTextEditing {
+                        TimelineSegmentTapRecognizerOverlay(
+                            onSingleTap: { xLocation in
+                                onSelectSegment(segment.id, tapFrame(locationX: xLocation, width: blockDisplayWidth))
+                            },
+                            onDoubleTap: {}
+                        )
+                        .allowsHitTesting(true)
+                    }
+                }
+                .offset(x: bodyMoveVisualOffsetX)
+                .compositingGroup()
             } else {
                 let segment = block.segment
                 ZStack {

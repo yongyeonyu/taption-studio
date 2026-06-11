@@ -63,6 +63,13 @@ final class SubtitleFrameTrackGestureManager: ObservableObject {
 
     init() {}
 
+    deinit {
+        let clock = dragPreviewClock
+        DispatchQueue.main.async {
+            clock.stop()
+        }
+    }
+
     func configureCallbacks(_ callbacks: SubtitleFrameTrackGestureCallbacks) {
         self.callbacks = callbacks
     }

@@ -93,10 +93,17 @@ extension ContentViewModel {
         func applyVideoMetadata(_ metadata: VideoFileMetadata, sourceName: String) {
             let fps = FrameClockSync.normalizeFPS(metadata.fps)
             let totalFrames = FrameClockSync.frameCount(duration: metadata.duration, fps: fps)
+            let initialFrame: Int
+            if let pending = pendingAutosaveRecoveryPlayheadFrame {
+                initialFrame = pending
+                pendingAutosaveRecoveryPlayheadFrame = nil
+            } else {
+                initialFrame = 0
+            }
             videoState = VideoPresentationState(
-                currentTime: 0,
+                currentTime: FrameClockSync.time(for: initialFrame, fps: fps),
                 duration: FrameClockSync.time(for: totalFrames, fps: fps),
-                currentFrame: 0,
+                currentFrame: initialFrame,
                 totalFrames: totalFrames,
                 fps: fps,
                 resolution: metadata.resolution,
@@ -104,6 +111,9 @@ extension ContentViewModel {
                 details: metadata.details,
                 sourceTimecode: metadata.sourceTimecode
             )
+            if initialFrame > 0 {
+                seek(toFrame: initialFrame, exact: true, clearsSelection: false)
+            }
             if needsPostMetadataImportedSubtitleNormalization {
                 let quantized = quantizeSubtitleSegments(subtitles, fps: fps)
                 subtitles = absorbingShortImportedSilenceGaps(in: quantized, fps: fps)
@@ -116,6 +126,7 @@ extension ContentViewModel {
                     sourceID: sourceName
                 )
             }
+            snapSpeechRangesToFPS(fps)
             applyFrameQuantizationOverlapCorrectionIfNeeded(context: "video_metadata")
             autoRepairImportedSubtitleErrorsIfNeeded(context: "video_metadata")
             createPreloadedVoiceInputPlaceholderIfNeeded()
@@ -124,15 +135,25 @@ extension ContentViewModel {
         func applyProjectTimelineMetadata(_ mappedFields: AISSProjectMappedFields) {
             let fps = FrameClockSync.normalizeFPS(mappedFields.primaryFPS)
             let totalFrames = max(0, mappedFields.totalFrames)
+            let initialFrame: Int
+            if let pending = pendingAutosaveRecoveryPlayheadFrame {
+                initialFrame = pending
+                pendingAutosaveRecoveryPlayheadFrame = nil
+            } else {
+                initialFrame = mappedFields.lastPlayheadFrame
+            }
             videoState = VideoPresentationState(
-                currentTime: FrameClockSync.time(for: mappedFields.lastPlayheadFrame, fps: fps),
+                currentTime: FrameClockSync.time(for: initialFrame, fps: fps),
                 duration: mappedFields.totalDuration,
-                currentFrame: mappedFields.lastPlayheadFrame,
+                currentFrame: initialFrame,
                 totalFrames: totalFrames,
                 fps: fps,
                 resolution: mappedFields.mediaAsset?.sourceSize ?? .zero,
                 sourceName: mappedFields.mediaAsset?.displayName ?? mappedFields.title
             )
+            if initialFrame > 0 {
+                seek(toFrame: initialFrame, exact: true, clearsSelection: false)
+            }
             if !waveformCache.isEmpty {
                 waveformCache = waveformCache.updatingDescriptor(
                     duration: videoState.durationFrameTime,
@@ -140,6 +161,7 @@ extension ContentViewModel {
                     sourceID: videoState.sourceName
                 )
             }
+            snapSpeechRangesToFPS(fps)
             createPreloadedVoiceInputPlaceholderIfNeeded()
         }
     

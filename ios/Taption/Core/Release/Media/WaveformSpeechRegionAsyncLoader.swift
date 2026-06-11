@@ -1,13 +1,21 @@
 import AVFoundation
 import Foundation
 
-private actor WaveformAsyncSpeechRegionMemoizer {
+actor WaveformAsyncSpeechRegionMemoizer {
     static let shared = WaveformAsyncSpeechRegionMemoizer()
     private static let maxEntries = 8
 
     private var storage: [String: AudioSpeechRegionExtractionResult] = [:]
     private var accessOrder: [String] = []
     private var inFlight: [String: Task<AudioSpeechRegionExtractionResult, Never>] = [:]
+
+    #if DEBUG
+    func clear() {
+        storage.removeAll()
+        accessOrder.removeAll()
+        inFlight.removeAll()
+    }
+    #endif
 
     func result(for key: String) -> AudioSpeechRegionExtractionResult? {
         guard let result = storage[key] else {

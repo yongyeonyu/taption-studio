@@ -134,6 +134,10 @@ struct VideoInfoDetailPopupView: View {
     }
 
     private func handleQuadrantTap(_ quadrant: Int, isInsideCard: Bool) {
+        guard AppEnvironment.current.isInternalBuild else {
+            if !isInsideCard { onDismiss() }
+            return
+        }
         let target = [1, 4, 4, 3, 2, 4, 1, 2, 2]
         let nextIndex = inputSequence.count
         if nextIndex < target.count && target[nextIndex] == quadrant {
@@ -153,6 +157,7 @@ struct VideoInfoDetailPopupView: View {
             }
         }
     }
+
 
     private func videoInfoCell(_ row: VideoInfoDetailRow) -> some View {
         VStack(alignment: .leading, spacing: 3) {

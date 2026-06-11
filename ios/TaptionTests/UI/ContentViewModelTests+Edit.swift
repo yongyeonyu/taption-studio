@@ -135,7 +135,7 @@ extension ContentViewModelTests {
         model.selectSubtitle(selectedID)
         model.stepFrame(1)
 
-        #expect(model.selectedSubtitleID == nil)
+        #expect(model.selectedSubtitleID == model.subtitles.last?.id)
     }
 
     @Test func videoFrameJumpSeeksToClampedFrameAndUpdatesStatus() {
@@ -441,7 +441,7 @@ extension ContentViewModelTests {
 
         model.scrubWaveform(toFrame: 45, finished: true)
         #expect(model.videoState.currentFrame == 45)
-        #expect(model.selectedSubtitleID == nil)
+        #expect(model.selectedSubtitleID == first.id)
 
         model.beginSubtitleSegmentMove(segmentID: second.id)
         model.updateSubtitleSegmentMove(segmentID: second.id, targetStartFrame: 120)
@@ -1494,6 +1494,46 @@ extension ContentViewModelTests {
         #expect(abs(model.subtitles[1].end - 2.0) < 0.0001)
         #expect(model.subtitles[0].text == "Left")
         #expect(model.subtitles[1].text == "Right")
+    }
+
+    @Test func splitSubtitleSegmentAtEndCreatesSilenceAndNewSubtitle() {
+        let model = ContentViewModel(previewMode: false)
+        let segment = SubtitleSegment(index: 1, start: 1.0, end: 4.0, text: "Hello there world")
+        model.videoState = VideoPresentationState(
+            currentTime: 0,
+            duration: 5,
+            currentFrame: 0,
+            totalFrames: 150,
+            fps: 30,
+            resolution: .zero,
+            sourceName: "sample.mp4"
+        )
+        model.subtitles = [segment]
+
+        model.splitSubtitleSegment(
+            segmentID: segment.id,
+            splitFrame: 120,
+            leftText: "Hello there world",
+            rightText: ""
+        )
+
+        #expect(model.subtitles.count == 3)
+        #expect(model.subtitles.map(\.index) == [1, 2, 3])
+        #expect(model.subtitles[0].text == "Hello there world")
+        #expect(model.subtitles[0].isGap == false)
+        #expect(model.subtitles[1].text == "")
+        #expect(model.subtitles[1].isGap == true)
+        #expect(model.subtitles[2].text == AppUIStrings.newSubtitleText)
+        #expect(model.subtitles[2].isGap == false)
+
+        #expect(abs(model.subtitles[0].start - 1.0) < 0.0001)
+        #expect(abs(model.subtitles[0].end - 2.8) < 0.0001)
+        #expect(abs(model.subtitles[1].start - 2.8) < 0.0001)
+        #expect(abs(model.subtitles[1].end - 3.4) < 0.0001)
+        #expect(abs(model.subtitles[2].start - 3.4) < 0.0001)
+        #expect(abs(model.subtitles[2].end - 4.0) < 0.0001)
+
+        #expect(model.selectedSubtitleID == model.subtitles[2].id)
     }
 
     @Test func diamondBoundaryAdjustmentMovesAttachedNeighborEdges() {

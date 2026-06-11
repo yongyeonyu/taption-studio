@@ -14,20 +14,82 @@ struct AppUILocalization: Equatable, Sendable {
         default:
             langID = "en"
         }
-        if let path = Bundle.main.path(forResource: langID, ofType: "lproj"),
-           let bundle = Bundle(path: path) {
-            return bundle
+        #if DEBUG
+        // Fallback specifically for testing environments where the bundle structure lacks localized subdirectories:
+        let fileURL = URL(fileURLWithPath: #filePath)
+        let resourcesURL = fileURL
+            .deletingLastPathComponent() // Utilities/
+            .deletingLastPathComponent() // Common/
+            .deletingLastPathComponent() // Core/
+            .deletingLastPathComponent() // Taption/
+            .appendingPathComponent("Resources")
+        if let parentBundle = Bundle(url: resourcesURL),
+           let path = parentBundle.path(forResource: langID, ofType: "lproj"),
+           let localized = Bundle(path: path) {
+            return localized
+        }
+        #endif
+        var bundles = [Bundle.main]
+        if let appBundle = Bundle(identifier: "com.taption.app") {
+            bundles.append(appBundle)
+        }
+        bundles += Bundle.allBundles
+        for bundle in bundles {
+            if let path = bundle.path(forResource: langID, ofType: "lproj"),
+               let localized = Bundle(path: path) {
+                return localized
+            }
         }
         return .main
     }
 
     func text(_ source: String) -> String {
-        guard language.needsTranslation else { return source }
+        guard language != .english else { return source }
+        #if DEBUG
+        let langID: String
+        switch language {
+        case .korean: langID = "ko"
+        case .japanese: langID = "ja"
+        case .spanish: langID = "es"
+        case .french: langID = "fr"
+        case .german: langID = "de"
+        case .portuguese: langID = "pt"
+        case .hindi: langID = "hi"
+        case .chineseSimplified: langID = "zh-Hans"
+        default: langID = "en"
+        }
+        if let dict = AppUILocalizationCache.fallbackDictionary(for: langID),
+           let translated = dict[source] {
+            return translated
+        }
+        #endif
         return localizedBundle.localizedString(forKey: source, value: source, table: nil)
     }
 
     func text(key: String, source: String) -> String {
-        guard language.needsTranslation else { return source }
+        guard language != .english else { return source }
+        #if DEBUG
+        let langID: String
+        switch language {
+        case .korean: langID = "ko"
+        case .japanese: langID = "ja"
+        case .spanish: langID = "es"
+        case .french: langID = "fr"
+        case .german: langID = "de"
+        case .portuguese: langID = "pt"
+        case .hindi: langID = "hi"
+        case .chineseSimplified: langID = "zh-Hans"
+        default: langID = "en"
+        }
+        if let dict = AppUILocalizationCache.fallbackDictionary(for: langID) {
+            if let translated = dict[key] {
+                return translated
+            }
+            if let translated = dict[source] {
+                return translated
+            }
+        }
+        #endif
         let localizedVal = localizedBundle.localizedString(forKey: key, value: nil, table: nil)
         if localizedVal == key || localizedVal.isEmpty {
             return text(source)
@@ -79,3 +141,46 @@ extension EnvironmentValues {
         set { self[AppUILocalizationEnvironmentKey.self] = newValue }
     }
 }
+
+#if DEBUG
+private enum AppUILocalizationCache {
+    static var cachedDictionaries: [String: [String: String]] = [:]
+    static let lock = NSLock()
+
+    static func fallbackDictionary(for langID: String) -> [String: String]? {
+        lock.lock()
+        defer { lock.unlock() }
+
+        if let cached = cachedDictionaries[langID] {
+            return cached
+        }
+
+        let fileURL = URL(fileURLWithPath: #filePath)
+        let resourcesURL = fileURL
+            .deletingLastPathComponent() // Utilities/
+            .deletingLastPathComponent() // Common/
+            .deletingLastPathComponent() // Core/
+            .deletingLastPathComponent() // Taption/
+            .appendingPathComponent("Resources")
+        
+        let stringsFileURL = resourcesURL
+            .appendingPathComponent("\(langID).lproj")
+            .appendingPathComponent("Localizable.strings")
+
+        guard FileManager.default.fileExists(atPath: stringsFileURL.path) else {
+            return nil
+        }
+
+        do {
+            let data = try Data(contentsOf: stringsFileURL)
+            if let plist = try PropertyListSerialization.propertyList(from: data, options: [], format: nil) as? [String: String] {
+                cachedDictionaries[langID] = plist
+                return plist
+            }
+        } catch {
+            print("Failed to load strings file for language \(langID): \(error)")
+        }
+        return nil
+    }
+}
+#endif

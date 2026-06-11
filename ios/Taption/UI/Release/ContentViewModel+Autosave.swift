@@ -52,11 +52,18 @@ extension ContentViewModel {
             subtitleMetadata: subtitleMetadataSidecarSnapshot
         )
 
+        let env = SubtitleAutosaveBackupEnvironment(
+            playheadFrame: videoState.currentFrame,
+            zoomScale: timelineZoomScale,
+            editHistory: subtitleEditHistory
+        )
+
         do {
             let fileSet = try subtitleAutosaveBackupStore.writeBackup(
                 for: context,
                 metadata: metadata,
-                srtContent: srtExportDocument.content
+                srtContent: srtExportDocument.content,
+                env: env
             )
             logAutomation(
                 "subtitle_autosave_backup_saved",
@@ -137,7 +144,23 @@ extension ContentViewModel {
         subtitleAutosaveRecoveryPrompt = nil
         pendingSubtitleAutosaveRecoverySnapshot = nil
 
+        if let env = snapshot.env {
+            timelineZoomScale = env.zoomScale
+            pendingAutosaveRecoveryPlayheadFrame = env.playheadFrame
+            if let history = env.editHistory {
+                subtitleEditHistory = history
+                canUndoSubtitleEdit = history.canUndo
+                canRedoSubtitleEdit = history.canRedo
+            }
+        }
+
         let restoredEditableSource = restoreAutosaveLinkedSourceIfPossible(from: snapshot.metadata)
+        
+        if videoState.totalFrames == 0, let pending = pendingAutosaveRecoveryPlayheadFrame {
+            seek(toFrame: pending, exact: true, clearsSelection: false)
+            pendingAutosaveRecoveryPlayheadFrame = nil
+        }
+
         let restoredSegments = normalizedImportedSubtitles(
             SRTParser.parse(snapshot.srtContent),
             fps: currentImportedSubtitleNormalizationFPS
@@ -171,7 +194,11 @@ extension ContentViewModel {
         voiceScriptState = VoiceScriptAuthoringState()
         voiceInputSpeechSessionStartUptime = nil
         voiceInputSpeechLastMeterUpdateUptime = nil
-        resetSubtitleEditHistory()
+        
+        if snapshot.env?.editHistory == nil {
+            resetSubtitleEditHistory()
+        }
+        
         refreshSubtitleUnsavedChanges()
         statusMessage = AppUIStrings.subtitleAutosaveRecoveryAppliedMessage
         logAutomation(

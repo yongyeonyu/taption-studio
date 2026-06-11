@@ -82,6 +82,9 @@ struct TimelinePresentationContext {
     /// Recognized speech ranges to display on the waveform/track
     let speechRanges: [WaveformSpeechRange]
     
+    /// Flag indicating whether the playhead is currently snapped to VAD
+    let isPlayheadSnapped: Bool
+    
     /// Locking mode configuration for trackpad playhead scrubbing
     let forceTrackpadPlayheadMovementMode: Bool
     

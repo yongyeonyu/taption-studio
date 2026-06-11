@@ -15,7 +15,7 @@ current live icon decision.
 - App Store name and public copy: `Taption/Core/AppStore/AppStoreProductPageCopy.swift`
 - Permission copy: `Taption/Core/Privacy/PrivacyPermissionCopy.swift`
 - Existing asset catalog owner: `Taption/Assets.xcassets/AppIcon.appiconset`
-- Branding doc and candidate paths: this document and `Docs/Branding/`
+- Branding doc owner: this document
 
 ## Palette
 
@@ -31,16 +31,15 @@ editor identity so the icon still feels native to the app UI.
 
 ## Candidate set
 
-| ID | Direction | Notes | File |
-|---|---|---|---|
-| 01 | Simple wordmark | Clean `Taption` wordmark inside the app-icon frame. | `Docs/Branding/taption_icon_01_wordmark.svg` |
-| 02 | Arrow `T` | `"<- T ->"` timeline-control monogram. Best match for the current touch editing UX. | `Docs/Branding/taption_icon_02_arrow_t.svg` |
-| 03 | Stacked `T` title | `tap / i / on` arranged around a large `T`. | `Docs/Branding/taption_icon_03_stacked_t.svg` |
-| 04 | Split-title `T` | Long vertical `T` stem with `ap` / `ion` split across two rows. | `Docs/Branding/taption_icon_04_split_title.svg` |
-| 05 | Finger + `T` emblem | Stylized tap/finger gesture over a `T` monogram. | `Docs/Branding/taption_icon_05_finger_t.svg` |
+| ID | Direction | Notes |
+|---|---|---|
+| 01 | Simple wordmark | Clean `Taption` wordmark inside the app-icon frame. |
+| 02 | Arrow `T` | `"<- T ->"` timeline-control monogram. Best match for the current touch editing UX. |
+| 03 | Stacked `T` title | `tap / i / on` arranged around a large `T`. |
+| 04 | Split-title `T` | Long vertical `T` stem with `ap` / `ion` split across two rows. |
+| 05 | Finger + `T` emblem | Stylized tap/finger gesture over a `T` monogram. |
 
-Rendered previews live under `Reports/Snapshots/Branding/` as `.png`
-thumbnails generated from the SVG originals.
+Rendered previews live under `Reports/Snapshots/Branding/`.
 
 ## Current recommendation
 
@@ -74,6 +73,7 @@ The applied icon keeps:
 Rendered proof for the applied direction lives at
 `Reports/Snapshots/Branding/taption_icon_final_wordmark_3d.png`.
 
-The earlier `Docs/Branding/*.svg` candidate set stays in the repo as reference
-history, but the live app icon is now the final wordmark-based reference
-direction.
+The earlier candidate exploration is preserved as historical branding context in
+this document and older reports, but the live repo owner is now the final
+wordmark-based app icon direction rather than a maintained local SVG candidate
+set.

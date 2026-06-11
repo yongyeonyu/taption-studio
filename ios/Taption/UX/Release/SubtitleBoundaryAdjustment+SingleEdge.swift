@@ -196,7 +196,6 @@ extension SubtitleBoundaryAdjustment {
                 rowIndex -= 1
                 continue
             }
-            guard range.endFrame > boundary else { break }
             let deleteTolerance = deletionToleranceFrames(for: segment, minimumFrames: minimumFrames, fps: fps)
             if boundary <= range.startFrame + deleteTolerance {
                 deletedIDs.insert(segment.id)
@@ -204,6 +203,7 @@ extension SubtitleBoundaryAdjustment {
                 rowIndex -= 1
                 continue
             }
+            guard range.endFrame > boundary else { break }
             ranges[segment.id] = SubtitleBoundaryFrameRange(startFrame: range.startFrame, endFrame: boundary)
             break
         }
@@ -227,7 +227,6 @@ extension SubtitleBoundaryAdjustment {
                 rowIndex += 1
                 continue
             }
-            guard range.startFrame < boundary else { break }
             let deleteTolerance = deletionToleranceFrames(for: segment, minimumFrames: minimumFrames, fps: fps)
             if boundary >= range.endFrame - deleteTolerance {
                 deletedIDs.insert(segment.id)
@@ -235,6 +234,7 @@ extension SubtitleBoundaryAdjustment {
                 rowIndex += 1
                 continue
             }
+            guard range.startFrame < boundary else { break }
             ranges[segment.id] = SubtitleBoundaryFrameRange(startFrame: boundary, endFrame: range.endFrame)
             break
         }

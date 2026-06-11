@@ -523,4 +523,32 @@ struct TimelineViewportStateTests {
         #expect(offset == -400)
         #expect(CGFloat(900) + offset == 500)
     }
+
+    @Test func followPlayheadCenteredAvoidsRedundantUpdatesWhenOffsetIsUnchanged() {
+        var state = TimelineViewportState(contentOffsetX: -1500)
+        state.panStartContentOffsetX = -2000
+        state.isPlaybackCenterLocked = false
+
+        // Calculations center-offset for playhead 2000 (with viewport 1000, content 4000) yields -1500.
+        // Since contentOffsetX is already -1500, it should return early.
+        state.followPlayheadCentered(
+            viewportWidth: 1000,
+            contentWidth: 4000,
+            playheadContentX: 2000
+        )
+
+        #expect(state.panStartContentOffsetX == -2000)
+        #expect(state.isPlaybackCenterLocked == false)
+
+        // Calling with a different playhead (e.g. 2100) will yield a different offset (-1600) and update state.
+        state.followPlayheadCentered(
+            viewportWidth: 1000,
+            contentWidth: 4000,
+            playheadContentX: 2100
+        )
+
+        #expect(state.contentOffsetX == -1600)
+        #expect(state.panStartContentOffsetX == -1600)
+        #expect(state.isPlaybackCenterLocked == true)
+    }
 }

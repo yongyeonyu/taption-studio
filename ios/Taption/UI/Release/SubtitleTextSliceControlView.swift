@@ -31,8 +31,8 @@ struct SubtitleTextSliceControlView: View {
             let separatorX = horizontalInset + separatorLocalX
             let tileGap: CGFloat = 8
             let tileHeight = max(52, height - 12)
-            let leftTileWidth = max(64, separatorLocalX - tileGap / 2)
-            let rightTileWidth = max(64, contentWidth - separatorLocalX - tileGap / 2)
+            let leftTileWidth = max(0, separatorLocalX - tileGap / 2)
+            let rightTileWidth = max(0, contentWidth - separatorLocalX - tileGap / 2)
 
             ZStack(alignment: .leading) {
                 HStack(spacing: 0) {
@@ -109,6 +109,7 @@ struct SubtitleTextSliceControlView: View {
     }
 
     private func segmentEdgeInset(for tileWidth: CGFloat) -> CGFloat {
-        min(32, max(14, tileWidth * 0.18))
+        let maxInset = tileWidth * 0.4
+        return min(maxInset, min(32, max(14, tileWidth * 0.18)))
     }
 }

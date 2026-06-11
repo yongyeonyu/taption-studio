@@ -7,6 +7,22 @@ struct AppUILocalizationTests {
         #expect(AppUILocalization.english.text(AppUIStrings.settingsMenuTitle) == AppUIStrings.settingsMenuTitle)
     }
 
+    @Test func debugPrintBundles() {
+        print("--- DEBUG BUNDLES ---")
+        print("Bundle.main: \(Bundle.main.bundlePath)")
+        for b in Bundle.allBundles {
+            if let ident = b.bundleIdentifier {
+                print("Bundle: \(ident) at \(b.bundlePath)")
+            } else {
+                print("Bundle: (no id) at \(b.bundlePath)")
+            }
+            if let path = b.path(forResource: "ko", ofType: "lproj") {
+                print("  -> Has ko.lproj at: \(path)")
+            }
+        }
+        print("---------------------")
+    }
+
     @Test func koreanLocalizationReturnsBundledMenuTranslation() {
         let localization = AppUILocalization(language: .korean)
 

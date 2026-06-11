@@ -639,7 +639,7 @@ final class TaptionUITests: XCTestCase {
         XCTAssertTrue(app.descendants(matching: .any)["panel.help.topic_list"].waitForExistence(timeout: 5), "Missing Help topic list")
         XCTAssertTrue(app.descendants(matching: .any)["panel.help.topic_detail"].waitForExistence(timeout: 5), "Missing Help topic detail")
         XCTAssertTrue(app.staticTexts["Feature guide for the mobile subtitle editor."].waitForExistence(timeout: 5), "Missing Help subtitle")
-        XCTAssertTrue(app.staticTexts["Quick Start"].waitForExistence(timeout: 5), "Missing Quick Start help topic")
+        XCTAssertTrue(app.staticTexts["1. Open Files"].waitForExistence(timeout: 5), "Missing Open Files help topic")
         XCTAssertTrue(app.descendants(matching: .any)["label.help.version"].waitForExistence(timeout: 5), "Missing Help version label")
 
         XCTAssertTrue(app.buttons["Done"].waitForExistence(timeout: 5), "Missing Help close button")
@@ -653,24 +653,22 @@ final class TaptionUITests: XCTestCase {
 
         openHelpScreen(in: app)
 
-        let timelineTopic = app.buttons["button.help.topic.timeline"]
-        XCTAssertTrue(timelineTopic.waitForExistence(timeout: 5), "Missing Timeline Help topic button")
-        timelineTopic.tap()
+        let playheadTopic = app.buttons["button.help.topic.help-playhead"]
+        XCTAssertTrue(playheadTopic.waitForExistence(timeout: 5), "Missing Playhead Help topic button")
+        playheadTopic.tap()
 
-        XCTAssertTrue(app.staticTexts["Timeline"].waitForExistence(timeout: 5), "Timeline Help topic did not become visible")
-        assertHelpTextContains(app, "global canvas")
-        assertHelpTextContains(app, "Touch a timeline subtitle segment")
-        assertHelpTextContains(app, "Drag a detached arrow")
-        assertHelpTextContains(app, "All timeline movement is frame-based")
+        XCTAssertTrue(app.staticTexts["5. Playhead Features"].waitForExistence(timeout: 5), "Playhead Help topic did not become visible")
+        assertHelpTextContains(app, "Drag the green vertical playhead")
+        assertHelpTextContains(app, "Swipe the green playhead handle upward")
+        assertHelpTextContains(app, "Swipe the green playhead handle downward")
 
-        let splitTopic = app.buttons["button.help.topic.split"]
-        XCTAssertTrue(splitTopic.waitForExistence(timeout: 5), "Missing Split Help topic button")
-        splitTopic.tap()
+        let touchTopic = app.buttons["button.help.topic.help-touch-widget"]
+        XCTAssertTrue(touchTopic.waitForExistence(timeout: 5), "Missing Touch Widget Help topic button")
+        touchTopic.tap()
 
-        XCTAssertTrue(app.staticTexts["Split"].waitForExistence(timeout: 5), "Split Help topic did not become visible")
-        assertHelpTextContains(app, "downward")
-        assertHelpTextContains(app, "The segment is cut first")
-        assertHelpTextContains(app, "slice the subtitle text")
+        XCTAssertTrue(app.staticTexts["6. Touch Widget"].waitForExistence(timeout: 5), "Touch Widget Help topic did not become visible")
+        assertHelpTextContains(app, "Pinch or spread two fingers")
+        assertHelpTextContains(app, "Press and hold the touch widget")
     }
 
     @MainActor
@@ -683,16 +681,16 @@ final class TaptionUITests: XCTestCase {
 
         XCTAssertTrue(app.descendants(matching: .any)["screen.help"].waitForExistence(timeout: 5), "Missing compact Help screen")
         XCTAssertTrue(app.descendants(matching: .any)["panel.help.topic_list"].waitForExistence(timeout: 5), "Missing compact Help topic strip")
-        XCTAssertTrue(app.buttons["button.help.topic.quick-start"].waitForExistence(timeout: 5), "Missing compact Quick Start topic")
-        XCTAssertTrue(app.buttons["button.help.topic.open-files"].waitForExistence(timeout: 5), "Missing compact Open Files topic")
+        XCTAssertTrue(app.buttons["button.help.topic.help-file-open"].waitForExistence(timeout: 5), "Missing compact Open Files topic")
+        XCTAssertTrue(app.buttons["button.help.topic.help-video-player"].waitForExistence(timeout: 5), "Missing compact Video Player topic")
         XCTAssertFalse(app.staticTexts["Topics"].exists, "Compact Help should use a horizontal topic strip without the sidebar heading")
 
-        let openFilesTopic = app.buttons["button.help.topic.open-files"]
+        let openFilesTopic = app.buttons["button.help.topic.help-file-open"]
         openFilesTopic.tap()
-        if !app.staticTexts["Open Files"].waitForExistence(timeout: 1) {
+        if !app.staticTexts["1. Open Files"].waitForExistence(timeout: 1) {
             openFilesTopic.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
         }
-        XCTAssertTrue(app.staticTexts["Open Files"].waitForExistence(timeout: 5), "Open Files Help topic did not become visible")
+        XCTAssertTrue(app.staticTexts["1. Open Files"].waitForExistence(timeout: 5), "Open Files Help topic did not become visible")
         assertHelpTextContains(app, "same-basename")
     }
 

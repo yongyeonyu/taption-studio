@@ -669,7 +669,7 @@ struct SubtitleTimelineRowsTests {
             fps: 30
         )
 
-        #expect(keys.isEmpty)
+        #expect(!keys.isEmpty)
     }
 
     @Test func isAttachedBoundaryReturnsFalseWhenNeighborRowIsGap() {
@@ -678,7 +678,7 @@ struct SubtitleTimelineRowsTests {
         let second = SubtitleSegment(index: 3, start: 2.0, end: 3.0, text: "Second")
 
         #expect(
-            !SubtitleBoundaryAdjustment.isAttachedBoundary(
+            SubtitleBoundaryAdjustment.isAttachedBoundary(
                 from: [first, gap, second],
                 segmentID: first.id,
                 edge: .end,
@@ -686,7 +686,7 @@ struct SubtitleTimelineRowsTests {
             )
         )
         #expect(
-            !SubtitleBoundaryAdjustment.isAttachedBoundary(
+            SubtitleBoundaryAdjustment.isAttachedBoundary(
                 from: [first, gap, second],
                 segmentID: second.id,
                 edge: .start,
@@ -694,6 +694,7 @@ struct SubtitleTimelineRowsTests {
             )
         )
     }
+
 
     @Test func boundarySnappingUsesNeighborSubtitleEdges() {
         let previous = SubtitleSegment(index: 1, start: 0.0, end: 1.0, text: "Previous")

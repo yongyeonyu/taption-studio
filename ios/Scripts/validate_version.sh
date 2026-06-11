@@ -8,7 +8,14 @@ APP_VERSION_FILE="$ROOT_DIR/Taption/Core/Common/AppVersion.swift"
 APP_VERSION="$(sed -n 's/.*static let current = "\(.*\)".*/\1/p' "$APP_VERSION_FILE" | head -n 1)"
 MARKETING_VERSIONS="$(sed -n 's/.*MARKETING_VERSION = \(.*\);/\1/p' "$PROJECT_FILE" | sort -u)"
 BUILD_VERSIONS="$(sed -n 's/.*CURRENT_PROJECT_VERSION = \(.*\);/\1/p' "$PROJECT_FILE" | sort -u)"
-RELEASE_DOC="$ROOT_DIR/RELEASE_v${APP_VERSION}.md"
+RELEASE_DOC="$ROOT_DIR/../docs/releases/RELEASE_v${APP_VERSION}.md"
+
+if [[ ! -f "$RELEASE_DOC" ]]; then
+  LEGACY_RELEASE_DOC="$ROOT_DIR/RELEASE_v${APP_VERSION}.md"
+  if [[ -f "$LEGACY_RELEASE_DOC" ]]; then
+    RELEASE_DOC="$LEGACY_RELEASE_DOC"
+  fi
+fi
 
 if [[ -z "$APP_VERSION" ]]; then
   echo "AppVersion.current not found" >&2

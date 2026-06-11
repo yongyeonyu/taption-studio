@@ -28,7 +28,7 @@ struct SubtitleTextSliceTests {
                 in: "Clip me",
                 locationX: 400,
                 width: 200
-            ) == 6
+            ) == 7
         )
     }
 

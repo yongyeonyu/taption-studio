@@ -1,8 +1,8 @@
 import CoreGraphics
 
 struct DoubleTapLocationFilter: Equatable, Sendable {
-    static let defaultMaximumInterval: CFTimeInterval = 0.35
-    static let defaultMaximumDistance: CGFloat = 18
+    static var defaultMaximumInterval: CFTimeInterval { TimelineTrackpadGesturePolicy.doubleTapInterval }
+    static var defaultMaximumDistance: CGFloat { TimelineTrackpadGesturePolicy.doubleTapMaximumDistance }
 
     var lastTapTimestamp: CFTimeInterval = 0
     var lastTapLocation: CGPoint = .zero

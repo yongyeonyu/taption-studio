@@ -253,11 +253,11 @@ enum MonetizationPolicy {
         case .appLaunchInterstitial:
             return .shortInterstitial
         case .srtExport:
-            return .none
+            return .shortInterstitial
         case .homeBanner, .helpBanner:
             return .banner
         case .videoExport, .subtitleVideoExport:
-            return .none
+            return .rewardedThirtySeconds
         case .sessionExit:
             return .shortInterstitial
         }

@@ -127,6 +127,7 @@ struct TimelineViewportCanvas<Content: View>: View {
     let showsPlayheadLine: Bool
     let playheadLineEndY: CGFloat?
     let playheadVisualState: PlayheadVisualState
+    let isPlayheadSnapped: Bool
     let scrubGesturePriority: TimelineViewportScrubPriority
     let selectionFocusFrame: Int?
     let selectionFocusToken: String?
@@ -154,6 +155,7 @@ struct TimelineViewportCanvas<Content: View>: View {
         showsPlayheadLine: Bool = true,
         playheadLineEndY: CGFloat? = nil,
         playheadVisualState: PlayheadVisualState = .normal,
+        isPlayheadSnapped: Bool = false,
         scrubGesturePriority: TimelineViewportScrubPriority = .simultaneous,
         selectionFocusFrame: Int? = nil,
         selectionFocusToken: String? = nil,
@@ -177,6 +179,7 @@ struct TimelineViewportCanvas<Content: View>: View {
         self.showsPlayheadLine = showsPlayheadLine
         self.playheadLineEndY = playheadLineEndY
         self.playheadVisualState = playheadVisualState
+        self.isPlayheadSnapped = isPlayheadSnapped
         self.scrubGesturePriority = scrubGesturePriority
         self.selectionFocusFrame = selectionFocusFrame
         self.selectionFocusToken = selectionFocusToken
@@ -213,6 +216,7 @@ struct TimelineViewportCanvas<Content: View>: View {
                         showsLine: showsPlayheadLine,
                         lineEndY: playheadLineEndY,
                         visualState: isPlayheadScrubbing ? .moving : playheadVisualState,
+                        isPlayheadSnapped: isPlayheadSnapped,
                         whiteModeEnabled: editorInterfaceSettings.whiteModeEnabled,
                         videoState: videoState,
                         activeSubtitleText: activeSubtitleText

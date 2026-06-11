@@ -165,3 +165,8 @@
 "{count} subtitle timing errors were found and fixed automatically." = "{count}개의 자막 시간 오류를 찾아 자동으로 수정했습니다.";
 "Unsaved subtitle backup found for {sourceDisplayName}, saved at {savedAt}. Restore it now?" = "{sourceDisplayName}의 미저장 자막 백업({savedAt})을 찾았습니다. 지금 복구할까요?";
 "Avatar import failed: {reason}" = "아바타 가져오기에 실패했습니다: {reason}";
+"settings.category.control" = "조작";
+"settings.category.display" = "화면";
+"settings.category.speech" = "음성";
+"settings.category.system" = "시스템";
+

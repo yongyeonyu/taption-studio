@@ -35,7 +35,7 @@ enum SegmentTimelineChromeStyleResolver {
 
         let fill: Color = {
             if isGap {
-                return palette.panelBackgroundAlt.opacity(0.56)
+                return active ? palette.selectedSubtitleSegmentFill : palette.panelBackgroundAlt.opacity(0.56)
             }
             if isMergePreview {
                 return palette.accentPrimary.opacity(0.50)
@@ -61,7 +61,7 @@ enum SegmentTimelineChromeStyleResolver {
                 .opacity(0.95)
             }
             if isGap {
-                return palette.gapStroke
+                return active ? palette.accentPrimaryStroke : palette.gapStroke
             }
             if isLongPressSelected {
                 return palette.accentSecondary.opacity(0.95)

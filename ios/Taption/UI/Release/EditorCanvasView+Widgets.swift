@@ -14,6 +14,13 @@ extension EditorCanvasView {
         }
     }
 
+    func subtitleEditorWidgetFrame(
+        from specs: [EditorWidgetSpec],
+        topReservedHeight: CGFloat
+    ) -> CGRect? {
+        widgetFrame(for: .subtitleEditor, from: specs, topReservedHeight: topReservedHeight)
+    }
+
     func subtitleSegmentsWidgetFrame(
         from specs: [EditorWidgetSpec],
         topReservedHeight: CGFloat
@@ -173,7 +180,8 @@ extension EditorCanvasView {
         specs: [EditorWidgetSpec],
         topReservedHeight: CGFloat
     ) -> some View {
-        switch kind {
+        Group {
+            switch kind {
         case .subtitleEditor:
             SubtitleEditorPanelView(
                 subtitles: editorPanelSubtitles,
@@ -256,6 +264,7 @@ extension EditorCanvasView {
                 cache: waveformCache,
                 loadState: waveformLoadState,
                 speechRanges: waveformSpeechRanges,
+                isPlayheadSnapped: isPlayheadSnapped,
                 videoState: videoState,
                 timelineTotalFrames: timelineTotalFrames,
                 timelineDuration: timelineDuration,
@@ -310,6 +319,7 @@ extension EditorCanvasView {
                     trackpadSliceVisualOffsetY: trackpadSliceVisualOffsetY,
                     voiceScriptState: voiceScriptState,
                     speechRanges: waveformSpeechRanges,
+                    isPlayheadSnapped: isPlayheadSnapped,
                     forceTrackpadPlayheadMovementMode: KeyboardConfig.shared.forcePlayheadMovementLock,
                     isVoiceInputPanelVisible: isVoiceInputPanelVisible,
                     isVoiceInputBoundaryPanelVisible: isVoiceInputBoundaryPanelVisible,
@@ -528,5 +538,7 @@ extension EditorCanvasView {
         case .keyboardEditBar:
             KeyboardEditBarView()
         }
+        }
+        .environment(\.editorInterfaceSettings, editorInterfaceSettings)
     }
 }
