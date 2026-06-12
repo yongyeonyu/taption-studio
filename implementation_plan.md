@@ -69,4 +69,4 @@
 
 1. Reconcile release metadata truth across `AppStoreProductPageCopy.swift`, release notes, and the current public support/privacy URLs so App Store copy no longer points at dead hostnames or stale store naming.
 2. Remove obvious release-closeout warning noise that still appears in focused test runs when the fix is narrow and low-risk, starting with main-actor isolation warnings in help metadata tests.
-3. Re-run the smallest focused tests for the touched metadata/help paths, then perform version validation, archive/export/upload, and connected-iPad install on the exact `01.00.00 (24)` release lane.
+3. Re-run the smallest focused tests for the touched metadata/help paths, then perform version validation, archive/export/upload, and connected-iPad install on the exact `01.00.00 (25)` release lane.
