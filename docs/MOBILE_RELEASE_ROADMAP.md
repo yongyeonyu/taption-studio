@@ -535,6 +535,7 @@
 - 세그먼트 좌우 핸들을 드래그해 시작/끝 시간을 조정한다. 떨어져 있는 이웃으로 gap을 닫을 때는 현재 자막만 움직여 붙고, 실제로 이웃 경계를 넘어 overwrite 영역으로 들어갔을 때만 trim/proposal 규칙이 다시 적용된다.
 - 세그먼트를 가로로 다른 세그먼트에 밀면 merge 또는 overwrite 제안을 보여준다.
 - 선택된 세그먼트를 long-press한 뒤 좌우로 드래그하면 이전/다음 자막까지 fluorescent-red range selection으로 묶고, release 후 touch-widget에서 `Merge` / `Overwrite` / `Move` / `Delete` popup을 연다. `Move`는 현재 live clip action이며 single/multi selected subtitles를 duration 유지 상태의 block으로 재배치하고, block edge가 subtitle edge에 닿으면 fluorescent-purple insertion cursor를 보여준다. drop 후에는 surrounding subtitle timing과 subtitle editor ordering이 같은 frame-first 규칙으로 다시 정렬된다. 화살표로 완전히 덮는 merge/overwrite 후보는 기존처럼 초록 dimming과 동일한 2버튼 메뉴를 사용하고, 바깥 탭은 취소로 처리한다. Diamond는 이미 붙어 있는 경계 joint move만 담당한다.
+- 자막 본체 아무 곳이나 길게 눌러 whole-segment move에 진입하는 UX는 현재 빌드에서 비활성화한다. 이 기능은 later roadmap으로 보류하며, 재도입 조건은 `stable long-press entry`, `correct yellow preview anchoring`, `no stray border/purple artifact`, `adjacent snap-stop`, `center-cross reorder proof`가 모두 충족된 뒤로 둔다.
 - Apple Pencil/터치로 플레이헤드 핸들을 아래로 당기는 split gesture를 구현한다.
 - split 후 터치 위젯 내부 팝업의 원문 자막을 같은 위치 감각의 텍스트 슬라이스 컨트롤로 나누며, 팝업이 열려 있는 동안 trackpad pan/pinch/playhead drag는 멈춘다. 무음 구간 slice 선택은 중앙 팝업 대신 플레이헤드 주변 inline fluorescent-pink previous/next arrows로 표시하고, 화살표 밖을 누르면 취소한다.
 - 하단 Style 메뉴는 데스크탑 출력 다이얼로그의 텍스트, 효과, 배경 설정 그룹을 터치 친화적으로 재배치하고 비디오 오버레이 preview에 즉시 반영한다. Text 탭은 font menu와 1pt text-size step을 제공하고, Background 탭은 text-width Auto 배경, manual Background Width, radius live preview를 제공한다.

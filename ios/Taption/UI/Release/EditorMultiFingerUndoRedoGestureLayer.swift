@@ -224,7 +224,7 @@ struct EditorMultiFingerUndoRedoGestureLayer: UIViewRepresentable {
                   ) == .undo,
                   canUndo else { return }
             guard onUndo() else { return }
-            hapticProvider.triggerLightFeedback()
+            hapticProvider.triggerMediumFeedback()
         }
 
         @objc private func handleRedoTap(_ recognizer: UITapGestureRecognizer) {
@@ -237,7 +237,7 @@ struct EditorMultiFingerUndoRedoGestureLayer: UIViewRepresentable {
                   ) == .redo,
                   canRedo else { return }
             guard onRedo() else { return }
-            hapticProvider.triggerLightFeedback()
+            hapticProvider.triggerMediumFeedback()
         }
     }
 }

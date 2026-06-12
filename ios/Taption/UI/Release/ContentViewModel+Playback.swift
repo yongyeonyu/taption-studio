@@ -103,6 +103,8 @@ extension ContentViewModel {
     func exitEditorSession() {
         flushAutosaveBackupIfNeeded(reason: SubtitleAutosaveTrigger.exitSession.rawValue)
         clearSubtitleAutosaveRecoveryOverride()
+        mediaOpenPreparationTask?.cancel()
+        mediaOpenPreparationTask = nil
         subtitleVideoExportTask?.cancel()
         subtitleVideoExportTask = nil
         metadataLoadTask?.cancel()
@@ -117,6 +119,7 @@ extension ContentViewModel {
         selectedSrtURL?.stopAccessingSecurityScopedResource()
         selectedVideoURL = nil
         selectedPhotoLibraryVideoIdentifier = nil
+        loadedMediaRuntimeOverrides = nil
         selectedSrtURL = nil
         player = nil
         subtitles = []

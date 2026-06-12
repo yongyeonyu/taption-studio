@@ -8,7 +8,7 @@ enum SubtitleBoundaryHandleKind: Sendable {
 
 enum SubtitleBoundaryArrowMetrics {
     static let legacyVisibleSize: CGFloat = 24
-    static let visibleSize: CGFloat = 28
+    static let visibleSize: CGFloat = 24
     static let visibleWidth: CGFloat = visibleSize
     static let visibleHeight: CGFloat = visibleSize
     static let legacyRectangularBodyWidthRatio: CGFloat = 0.64

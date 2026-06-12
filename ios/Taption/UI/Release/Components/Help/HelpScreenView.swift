@@ -1,6 +1,5 @@
 import SwiftUI
 import Translation
-import WebKit
 
 enum HelpTranslationProofState: String, Equatable {
     case sourceTopics
@@ -25,7 +24,6 @@ struct HelpScreenView: View {
     let versionLabel: String
     let language: HelpLanguage
     let onClose: () -> Void
-    private let publicHelpLoader: NotionPublicHelpLoader
 
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @State private var selectedTopicID: String
@@ -35,7 +33,6 @@ struct HelpScreenView: View {
     @State private var translatedTopicCache: [HelpLanguage: [HelpTopic]]
     @State private var pendingTranslationLanguage: HelpLanguage?
     @State private var translationConfiguration: TranslationSession.Configuration?
-    @State private var hasStartedRemoteReload = false
 
     init(
         topics: [HelpTopic] = HelpContent.topics,
@@ -43,7 +40,6 @@ struct HelpScreenView: View {
         language: HelpLanguage = .resolved(forVoiceInputLocaleIdentifier: nil),
         isPremiumActive: Bool,
         isBetaMode: Bool = true,
-        publicHelpLoader: NotionPublicHelpLoader = NotionPublicHelpLoader(),
         onClose: @escaping () -> Void
     ) {
         let filteredTopics = topics.filter { topic in
@@ -56,7 +52,6 @@ struct HelpScreenView: View {
         self.versionLabel = versionLabel
         self.language = language
         self.onClose = onClose
-        self.publicHelpLoader = publicHelpLoader
         _selectedTopicID = State(initialValue: filteredTopics.first?.id ?? "")
         _selectedLanguage = State(initialValue: language)
         _sourceTopics = State(initialValue: filteredTopics)
@@ -95,9 +90,6 @@ struct HelpScreenView: View {
         }
         .onChange(of: language) { _, nextLanguage in
             applyLanguage(nextLanguage)
-        }
-        .task {
-            await refreshRemoteTopicsIfNeeded()
         }
     }
 
@@ -227,24 +219,6 @@ struct HelpScreenView: View {
         if pendingTranslationLanguage == language {
             pendingTranslationLanguage = nil
         }
-    }
-
-    @MainActor
-    private func refreshRemoteTopicsIfNeeded() async {
-        guard !hasStartedRemoteReload else { return }
-        hasStartedRemoteReload = true
-
-        let mergedTopics = await publicHelpLoader.loadMergedTopics(from: topics)
-        guard mergedTopics != sourceTopics else { return }
-
-        sourceTopics = mergedTopics
-        translatedTopicCache = [.korean: mergedTopics]
-
-        if !mergedTopics.contains(where: { $0.id == selectedTopicID }) {
-            selectedTopicID = mergedTopics.first?.id ?? ""
-        }
-
-        applyLanguage(selectedLanguage)
     }
 
     static func translationDisplayPlan(
@@ -515,8 +489,7 @@ private struct HelpTranslationEntry {
                         imageName: slide.imageName,
                         description: values[slideDescriptionID(slide)] ?? slide.description
                     )
-                },
-                notionPageURL: topic.notionPageURL
+                }
             )
         }
     }
@@ -538,20 +511,8 @@ private struct HelpTopicDetailView: View {
     let topic: HelpTopic
 
     var body: some View {
-        Group {
-            if let urlString = publicNotionPageURL,
-               let url = URL(string: urlString) {
-                WebView(url: url)
-                    .background(Color.black)
-            } else {
-                localSlidesView
-            }
-        }
-        .accessibilityIdentifier("panel.help.topic_detail")
-    }
-
-    private var publicNotionPageURL: String? {
-        NotionPublicHelpLoader.publicPageURLString(from: topic.notionPageURL)
+        localSlidesView
+            .accessibilityIdentifier("panel.help.topic_detail")
     }
 
     private var localSlidesView: some View {
@@ -629,21 +590,6 @@ private struct HelpTopicDetailView: View {
     }
 }
 
-struct WebView: UIViewRepresentable {
-    let url: URL
-
-    func makeUIView(context: Context) -> WKWebView {
-        let webView = WKWebView()
-        webView.backgroundColor = .black
-        webView.scrollView.backgroundColor = .black
-        return webView
-    }
-
-    func updateUIView(_ uiView: WKWebView, context: Context) {
-        let request = URLRequest(url: url)
-        uiView.load(request)
-    }
-}
 
 private struct HelpTopicNavigationControlView: View {
     let topics: [HelpTopic]

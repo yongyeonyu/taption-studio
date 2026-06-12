@@ -19,11 +19,11 @@ enum SegmentTimelineChromeStyleResolver {
         mergePreviewCandidateSegmentIDs: Set<UUID>,
         palette: EditorChromePalette
     ) -> SegmentTimelineChromeStyle {
+        let _ = longPressSelectedSegmentIDs
         let segmentID = segment.id
         let isGap = segment.isGap
         let isOverlap = overlappingSubtitleIDs.contains(segmentID)
         let isBoundaryAdjusted = boundaryDragAdjustedSegmentIDs.contains(segmentID)
-        let isLongPressSelected = longPressSelectedSegmentIDs.contains(segmentID)
         let isMergePreview = mergePreviewCandidateSegmentIDs.contains(segmentID)
         let active = isActive(
             segment,
@@ -31,7 +31,7 @@ enum SegmentTimelineChromeStyleResolver {
             selectedSubtitleID: selectedSubtitleID,
             editingSubtitleID: editingSubtitleID
         )
-        let overlapStrokeOpacity: CGFloat = (segmentID == selectedSubtitleID || isLongPressSelected) ? 1.0 : 0.5
+        let overlapStrokeOpacity: CGFloat = segmentID == selectedSubtitleID ? 1.0 : 0.5
 
         let fill: Color = {
             if isGap {
@@ -39,9 +39,6 @@ enum SegmentTimelineChromeStyleResolver {
             }
             if isMergePreview {
                 return palette.accentPrimary.opacity(0.50)
-            }
-            if isLongPressSelected {
-                return palette.accentSecondary.opacity(0.50)
             }
             return active
                 ? palette.selectedSubtitleSegmentFill
@@ -63,9 +60,6 @@ enum SegmentTimelineChromeStyleResolver {
             if isGap {
                 return active ? palette.selectedGapStroke : palette.gapStroke
             }
-            if isLongPressSelected {
-                return palette.accentSecondary.opacity(0.95)
-            }
             if isMergePreview {
                 return palette.accentPrimary.opacity(0.86)
             }
@@ -77,9 +71,6 @@ enum SegmentTimelineChromeStyleResolver {
         let lineWidth: CGFloat = {
             if isOverlap || isBoundaryAdjusted {
                 return 2.3
-            }
-            if isLongPressSelected {
-                return 3
             }
             if isMergePreview {
                 return 2

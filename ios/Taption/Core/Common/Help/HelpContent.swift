@@ -11,14 +11,12 @@ struct HelpTopic: Identifiable, Codable, Equatable, Sendable {
     let title: String
     let summary: String
     let slides: [HelpSlide]
-    let notionPageURL: String?
 
-    init(id: String, title: String, summary: String, slides: [HelpSlide], notionPageURL: String? = nil) {
+    init(id: String, title: String, summary: String, slides: [HelpSlide]) {
         self.id = id
         self.title = title
         self.summary = summary
         self.slides = slides
-        self.notionPageURL = notionPageURL
     }
 }
 
@@ -45,8 +43,7 @@ enum HelpContent {
                     imageName: nil,
                     description: "자동 페어링이 필요 없을 때는 비디오 파일과 자막 파일을 각각 직접 선택해 따로 불러올 수도 있습니다."
                 )
-            ],
-            notionPageURL: "https://amenable-pizza-5d4.notion.site/1-37b046cfee7f81d1aa4ae4df52843d39"
+            ]
         ),
         topic(
             id: "help-video-player",
@@ -65,8 +62,7 @@ enum HelpContent {
                     imageName: nil,
                     description: "오른쪽 위의 파일명이나 포맷 텍스트를 누르면 해상도와 규격 같은 상세 미디어 정보를 확인할 수 있습니다."
                 )
-            ],
-            notionPageURL: "https://amenable-pizza-5d4.notion.site/2-37b046cfee7f81e2b981de2b9a33c515"
+            ]
         ),
         topic(
             id: "help-global-canvas",
@@ -81,8 +77,7 @@ enum HelpContent {
                     imageName: nil,
                     description: "글로벌 캔버스의 특정 구간을 문지르거나 탭하면 해당 비디오 위치로 즉시 이동합니다."
                 )
-            ],
-            notionPageURL: "https://amenable-pizza-5d4.notion.site/3-37b046cfee7f81199e94e314985e7c93"
+            ]
         ),
         topic(
             id: "help-zoom-widget",
@@ -101,8 +96,7 @@ enum HelpContent {
                     imageName: nil,
                     description: "네모 아이콘을 누르면 현재 열린 미디어의 전체 자막이 한 화면에 들어오도록 가로 배율이 자동 조정됩니다."
                 )
-            ],
-            notionPageURL: "https://amenable-pizza-5d4.notion.site/4-37b046cfee7f81968bf4e66e7b772bbd"
+            ]
         ),
         topic(
             id: "help-playhead",
@@ -121,8 +115,7 @@ enum HelpContent {
                     imageName: nil,
                     description: "플레이헤드의 초록색 핸들을 아래로 쓸어내리면 현재 재생선 위치에서 자막이 둘로 분할됩니다."
                 )
-            ],
-            notionPageURL: "https://amenable-pizza-5d4.notion.site/5-37b046cfee7f816a97cbd6993f5256e9"
+            ]
         ),
         topic(
             id: "help-touch-widget",
@@ -145,8 +138,7 @@ enum HelpContent {
                     imageName: nil,
                     description: "터치 위젯 위에서 두 손가락을 위로 쓸어올리면 플레이헤드 아래 자막 또는 무음 구간이 삭제됩니다."
                 )
-            ],
-            notionPageURL: "https://amenable-pizza-5d4.notion.site/6-37b046cfee7f81fe970acd0ef49082d1"
+            ]
         ),
         topic(
             id: "help-special-button",
@@ -161,8 +153,7 @@ enum HelpContent {
                     imageName: nil,
                     description: "재생 또는 루프 버튼을 누르면 현재 선택한 자막 구간의 오디오만 반복해서 확인할 수 있습니다."
                 )
-            ],
-            notionPageURL: "https://amenable-pizza-5d4.notion.site/7-37b046cfee7f81b48d87c50b3e8c3000"
+            ]
         ),
         topic(
             id: "help-subtitle-editor",
@@ -185,8 +176,7 @@ enum HelpContent {
                     imageName: nil,
                     description: "플로팅 키보드 중앙의 이동 버튼을 길게 눌러 하얗게 활성화하면 키보드를 원하는 위치로 옮길 수 있습니다."
                 )
-            ],
-            notionPageURL: "https://amenable-pizza-5d4.notion.site/8-37b046cfee7f815a8839eb87e7adc55f"
+            ]
         ),
         topic(
             id: "help-segment-adjustment",
@@ -209,8 +199,7 @@ enum HelpContent {
                     imageName: nil,
                     description: "세그먼트 조절 핸들을 인접 자막 위로 드래그하면 병합 또는 덮어쓰기 팝업이 나타납니다."
                 )
-            ],
-            notionPageURL: "https://amenable-pizza-5d4.notion.site/9-37b046cfee7f81f9a111c8c1d6744b62"
+            ]
         ),
         topic(
             id: "help-shortcuts",
@@ -245,8 +234,7 @@ enum HelpContent {
                     imageName: nil,
                     description: "외부 키보드 없이도 터치 위젯 위에서 두 손가락을 아래로 쓸어내리면 플레이헤드 위치에서 자막이 분할됩니다."
                 )
-            ],
-            notionPageURL: "https://amenable-pizza-5d4.notion.site/10-37b046cfee7f81eb8817e6746ba50fa0"
+            ]
         ),
         topic(
             id: "help-styling",
@@ -261,8 +249,7 @@ enum HelpContent {
                     imageName: nil,
                     description: "자막 텍스트 정렬(왼쪽/가운데/오른쪽)과 배경 박스의 표시 여부, 색상을 원하는 대로 조정할 수 있습니다."
                 )
-            ],
-            notionPageURL: "https://amenable-pizza-5d4.notion.site/11-37b046cfee7f814ba83cc2f036defd6e"
+            ]
         ),
         topic(
             id: "help-export",
@@ -277,8 +264,7 @@ enum HelpContent {
                     imageName: nil,
                     description: "비디오에 자막을 직접 입힌 버인(Burn-in) 동영상 파일(MP4 등)로 렌더링해 최종 결과물을 만들 수 있습니다."
                 )
-            ],
-            notionPageURL: "https://amenable-pizza-5d4.notion.site/12-37b046cfee7f813baec9fb055c8f2a03"
+            ]
         ),
         topic(
             id: "help-privacy-policy",
@@ -321,8 +307,7 @@ enum HelpContent {
                     imageName: nil,
                     description: "8. Contact: For privacy-related questions, contact support@taption.app."
                 )
-            ],
-            notionPageURL: "https://amenable-pizza-5d4.notion.site/Privacy-Policy-37b046cfee7f8115bc65c4121bb11aaf"
+            ]
         ),
         topic(
             id: "help-open-source-licenses",
@@ -345,8 +330,7 @@ enum HelpContent {
                     imageName: nil,
                     description: "Redistribution and use in source and binary forms, with or without modification, are permitted when the BSD 3-Clause License conditions are met."
                 )
-            ],
-            notionPageURL: "https://amenable-pizza-5d4.notion.site/Open-Source-Notices-37b046cfee7f81bea54befb56f8694d8"
+            ]
         )
     ]
 
@@ -358,8 +342,7 @@ enum HelpContent {
         id: String,
         title: String,
         summary: String,
-        slides: [(imageName: String?, description: String)],
-        notionPageURL: String? = nil
+        slides: [(imageName: String?, description: String)]
     ) -> HelpTopic {
         HelpTopic(
             id: id,
@@ -371,8 +354,7 @@ enum HelpContent {
                     imageName: slide.imageName,
                     description: slide.description
                 )
-            },
-            notionPageURL: notionPageURL
+            }
         )
     }
 }

@@ -175,6 +175,32 @@ enum KeyboardNavigationOverlayPolicy {
         }
     }
 
+    static func touchSafeRects(
+        for mode: KeyboardNavigationOverlayMode,
+        center: CGPoint,
+        overlaySize: CGSize = overlaySize
+    ) -> [CGRect] {
+        let overlayOrigin = CGPoint(
+            x: center.x - overlaySize.width / 2,
+            y: center.y - overlaySize.height / 2
+        )
+        let controlRects = controlPlacements(for: mode, overlaySize: overlaySize).map { placement in
+            CGRect(
+                x: overlayOrigin.x + placement.center.x - arrowDiameter / 2,
+                y: overlayOrigin.y + placement.center.y - arrowDiameter / 2,
+                width: arrowDiameter,
+                height: arrowDiameter
+            )
+        }
+        let centerRect = CGRect(
+            x: overlayOrigin.x + overlaySize.width / 2 - centerDiameter / 2,
+            y: overlayOrigin.y + overlaySize.height / 2 - centerDiameter / 2,
+            width: centerDiameter,
+            height: centerDiameter
+        )
+        return controlRects + [centerRect]
+    }
+
     static func adjacentEditableSubtitleID(
         in subtitles: [SubtitleSegment],
         currentID: UUID,
@@ -251,5 +277,37 @@ enum KeyboardNavigationOverlayPolicy {
             || editingSubtitleEditorID != nil
             || isTimelineSubtitleTextFocused
             || editingTimelineSubtitleID != nil
+    }
+
+    static func subtitleSegmentsKeyboardLiftInset(
+        keyboardHeight: CGFloat,
+        isSubtitleEditorTextFocused: Bool,
+        editingSubtitleEditorID: UUID?,
+        isTimelineSubtitleTextFocused: Bool,
+        editingTimelineSubtitleID: UUID?
+    ) -> CGFloat {
+        guard keyboardHeight > 80,
+              shouldIgnoreKeyboardSafeAreaDuringTextEditing(
+                isSubtitleEditorTextFocused: isSubtitleEditorTextFocused,
+                editingSubtitleEditorID: editingSubtitleEditorID,
+                isTimelineSubtitleTextFocused: isTimelineSubtitleTextFocused,
+                editingTimelineSubtitleID: editingTimelineSubtitleID
+              ) else {
+            return 0
+        }
+        return keyboardHeight
+    }
+
+    static func shouldDismissEditingOnSoftwareKeyboardHide(
+        keyboardHeight: CGFloat,
+        isKeyboardRetentionActive: Bool,
+        hasPendingSubtitleEditorTransfer: Bool,
+        editingSubtitleEditorID: UUID?,
+        editingTimelineSubtitleID: UUID?
+    ) -> Bool {
+        keyboardHeight > 80
+            && (editingSubtitleEditorID != nil || editingTimelineSubtitleID != nil)
+            && !isKeyboardRetentionActive
+            && !hasPendingSubtitleEditorTransfer
     }
 }

@@ -205,14 +205,9 @@ struct SubtitleFrameTrackView: View {
             let renderedBoundaryDragAdjustedSegmentIDsForDisplay = gestureManager.boundaryDragPreviewFrameRanges == nil
                 ? Set<UUID>()
                 : renderedBoundaryDragAdjustedSegmentIDs
-            let renderedLongPressSelectionIDs = Set(
-                gestureManager.activeSegmentLongPressSelectionAction?.selectedSegmentIDs
-                    ?? context.subtitleSelectionActionState?.selectedSegmentIDs
-                    ?? context.subtitleSelectionMoveState?.selectedSegmentIDs
-                    ?? forcedSelectionMoveState?.selectedSegmentIDs
-                    ?? forcedLongPressSelectionState?.selectedSegmentIDs
-                    ?? gestureManager.activeSegmentDragSelectionAction?.selectedSegmentIDs
-                    ?? []
+            let renderedLongPressSelectionIDs = resolvedLongPressSelectionIDs(
+                forcedSelectionMoveState: forcedSelectionMoveState,
+                forcedLongPressSelectionState: forcedLongPressSelectionState
             )
             // CORE UX FEATURE: keep merge-candidate highlight visible during drag and while the merge popup is open.
             // Do not remove without explicit product sign-off.
@@ -364,12 +359,21 @@ struct SubtitleFrameTrackView: View {
                 .frame(width: layout.contentWidth, height: size.height)
                 ForEach(visibleBlockLayouts) { blockLayout in
                     let block = blockLayout.block
+                    let segmentID = block.segment.id
                     let isSelectionMoveParticipant = context.subtitleSelectionMoveState?.selectedSegmentIDs.contains(block.segment.id) == true
                     let isLongPressSelectionMoveParticipant = gestureManager.activeSegmentLongPressSelectionAction?.selectedSegmentIDs.contains(
                         block.segment.id
                     ) == true
+                    let allowsBodyDrag = isSelectionMoveParticipant
+                    let usesLiveMovePreview = isSelectionMoveParticipant
+                    let allowsLongPressMove = SubtitleSegmentLongPressMergeGesturePolicy.isEnabled &&
+                        context.subtitleSelectionMoveState == nil &&
+                        !block.segment.isGap
+                    let blockDurationFrames = max(1, blockLayout.block.endFrame - blockLayout.block.startFrame)
+                    let displayWidth = blockLayout.block.segment.isGap ? blockLayout.width : blockLayout.visualWidth
+                    let contentStartX = blockLayout.block.segment.isGap ? blockLayout.startX : blockLayout.visualX
                     let isSliceDeleteActive = {
-                        guard let selectedSubtitleID = context.selectedSubtitleID, selectedSubtitleID == block.segment.id else { return false }
+                        guard let selectedSubtitleID = context.selectedSubtitleID, selectedSubtitleID == segmentID else { return false }
                         let playheadFrame = context.videoState.currentFrame
                         let fps = context.videoState.normalizedFPS
                         let startFrame = FrameClockSync.frame(for: block.segment.start, fps: fps)
@@ -377,26 +381,135 @@ struct SubtitleFrameTrackView: View {
                         let playheadInsideSegment = playheadFrame >= startFrame && playheadFrame <= endFrame
                         return context.trackpadSliceVisualOffsetY <= -6 && playheadInsideSegment
                     }()
+                    let handleSelectSegment: (UUID, Int?) -> Void = { selectedSegmentID, preferredFrame in
+                        if !isSelectionMoveParticipant && !isLongPressSelectionMoveParticipant {
+                            callbacks.onCancelSubtitleSelectionMove()
+                        }
+                        callbacks.onSelectSubtitleSegment(selectedSegmentID, preferredFrame)
+                    }
+                    let beginLongPressMove = {
+                        gestureManager.beginSegmentLongPressMerge(
+                            segmentID: segmentID,
+                            subtitles: context.subtitles,
+                            videoState: context.videoState
+                        )
+                    }
+                    let updateLongPressMove: (CGFloat, Int?) -> Int? = { translationX, targetFrame in
+                        guard let targetFrame else { return nil }
+                        guard let previewStartFrame = gestureManager.updateSegmentLongPressMerge(
+                            segmentID: segmentID,
+                            translationX: translationX,
+                            targetFrame: targetFrame,
+                            subtitles: context.subtitles,
+                            videoState: context.videoState,
+                            totalFrames: totalFrames,
+                            enableMagnetSnapping: editorInterfaceSettings.enableMagnetSnapping,
+                            magnetSnappingStrengthStep: editorInterfaceSettings.magnetSnappingStrengthStep
+                        ) else {
+                            return nil
+                        }
+                        revealMovingSegment(
+                            targetStartFrame: previewStartFrame,
+                            durationFrames: blockDurationFrames,
+                            totalFrames: totalFrames,
+                            layout: layout
+                        )
+                        return previewStartFrame
+                    }
+                    let finishLongPressMove: (CGFloat, Int?) -> Void = { translationX, targetFrame in
+                        gestureManager.finishSegmentLongPressMerge(
+                            segmentID: segmentID,
+                            translationX: translationX,
+                            targetFrame: targetFrame,
+                            subtitles: context.subtitles,
+                            videoState: context.videoState,
+                            totalFrames: totalFrames,
+                            enableMagnetSnapping: editorInterfaceSettings.enableMagnetSnapping,
+                            magnetSnappingStrengthStep: editorInterfaceSettings.magnetSnappingStrengthStep
+                        )
+                    }
+                    let cancelLongPressMove = {
+                        gestureManager.cancelSegmentLongPressMerge(segmentID: segmentID)
+                    }
+                    let beginBodySegmentMove = {
+                        if let selection = context.subtitleSelectionMoveState, isSelectionMoveParticipant {
+                            gestureManager.beginSelectionMove(selection, subtitles: context.subtitles, videoState: context.videoState)
+                        } else {
+                            gestureManager.beginSegmentMove(segmentID: segmentID, subtitles: context.subtitles, videoState: context.videoState)
+                        }
+                    }
+                    let updateBodySegmentMove: (Int) -> Int = { targetStartFrame in
+                        if let selection = context.subtitleSelectionMoveState, isSelectionMoveParticipant {
+                            let previewStartFrame = gestureManager.updateSelectionMove(
+                                selection,
+                                targetStartFrame: targetStartFrame,
+                                subtitles: context.subtitles,
+                                videoState: context.videoState,
+                                totalFrames: totalFrames,
+                                enableMagnetSnapping: editorInterfaceSettings.enableMagnetSnapping,
+                                magnetSnappingStrengthStep: editorInterfaceSettings.magnetSnappingStrengthStep
+                            )
+                            revealMovingSegment(
+                                targetStartFrame: previewStartFrame,
+                                durationFrames: max(1, selection.endFrame - selection.startFrame),
+                                totalFrames: totalFrames,
+                                layout: layout
+                            )
+                            return previewStartFrame
+                        }
+                        let previewStartFrame = gestureManager.updateSegmentMove(
+                            segmentID: segmentID,
+                            targetStartFrame: targetStartFrame,
+                            subtitles: context.subtitles,
+                            videoState: context.videoState,
+                            totalFrames: totalFrames,
+                            enableMagnetSnapping: editorInterfaceSettings.enableMagnetSnapping,
+                            magnetSnappingStrengthStep: editorInterfaceSettings.magnetSnappingStrengthStep
+                        )
+                        revealMovingSegment(
+                            targetStartFrame: previewStartFrame,
+                            durationFrames: blockDurationFrames,
+                            totalFrames: totalFrames,
+                            layout: layout
+                        )
+                        return previewStartFrame
+                    }
+                    let finishBodySegmentMove: (Int) -> Void = { targetStartFrame in
+                        if let selection = context.subtitleSelectionMoveState, isSelectionMoveParticipant {
+                            gestureManager.finishSelectionMove(
+                                selection,
+                                targetStartFrame: targetStartFrame,
+                                subtitles: context.subtitles,
+                                videoState: context.videoState,
+                                totalFrames: totalFrames,
+                                enableMagnetSnapping: editorInterfaceSettings.enableMagnetSnapping,
+                                magnetSnappingStrengthStep: editorInterfaceSettings.magnetSnappingStrengthStep
+                            )
+                        } else {
+                            gestureManager.finishSegmentMove(
+                                segmentID: segmentID,
+                                targetStartFrame: targetStartFrame,
+                                subtitles: context.subtitles,
+                                videoState: context.videoState,
+                                totalFrames: totalFrames,
+                                enableMagnetSnapping: editorInterfaceSettings.enableMagnetSnapping,
+                                magnetSnappingStrengthStep: editorInterfaceSettings.magnetSnappingStrengthStep
+                            )
+                        }
+                    }
 
                     SegmentTimelineBlockView(
                         block: block,
-                        isActive: block.segment.id == context.activeSubtitleID || block.segment.id == context.selectedSubtitleID,
-                        isSelected: block.segment.id == context.selectedSubtitleID,
-                        isTextEditing: block.segment.id == context.editingSubtitleID,
+                        isActive: segmentID == context.activeSubtitleID || segmentID == context.selectedSubtitleID,
+                        isSelected: segmentID == context.selectedSubtitleID,
+                        isTextEditing: segmentID == context.editingSubtitleID,
                         isSliceDeleteActive: isSliceDeleteActive,
-                        hasUnsavedTextChange: context.unsavedSubtitleChanges.hasTextChange(for: block.segment.id),
-                        isLongPressSelected: renderedLongPressSelectionIDs.contains(block.segment.id),
-                        isOverlappingSegment: renderedOverlapSegmentIDs.contains(block.segment.id),
-                        isBoundaryDragAdjustedSegment: renderedBoundaryDragAdjustedSegmentIDsForDisplay.contains(block.segment.id),
+                        hasUnsavedTextChange: context.unsavedSubtitleChanges.hasTextChange(for: segmentID),
+                        isLongPressSelected: renderedLongPressSelectionIDs.contains(segmentID),
+                        isOverlappingSegment: renderedOverlapSegmentIDs.contains(segmentID),
+                        isBoundaryDragAdjustedSegment: renderedBoundaryDragAdjustedSegmentIDsForDisplay.contains(segmentID),
                         onTouchSelectSegment: callbacks.onTouchSelectSubtitleSegment,
-                        onSelectSegment: { segmentID, preferredFrame in
-                            // 삭제 금지: 긴 터치 기반 선택 이동 중에는 선택 상태가 바뀌어도 이동 유지를 위해
-                            // 이동 모드를 임의로 취소하지 않는다.
-                            if isSelectionMoveParticipant != true && isLongPressSelectionMoveParticipant != true {
-                                callbacks.onCancelSubtitleSelectionMove()
-                            }
-                            callbacks.onSelectSubtitleSegment(segmentID, preferredFrame)
-                        },
+                        onSelectSegment: handleSelectSegment,
                         onAddSubtitleFromSilenceSegment: callbacks.onAddSubtitleFromSilenceSegment,
                         activeEditingSegmentID: context.editingSubtitleID,
                         keyboardNavigationController: context.keyboardNavigationController,
@@ -404,9 +517,9 @@ struct SubtitleFrameTrackView: View {
                         onBeginTextEditing: callbacks.onBeginSubtitleTextEditing,
                         onEditText: callbacks.onEditSubtitleText,
                         onTextFocusChanged: callbacks.onTimelineTextFocusChanged,
-                        displayWidth: blockLayout.block.segment.isGap ? blockLayout.width : blockLayout.visualWidth,
+                        displayWidth: displayWidth,
                         contentWidth: layout.contentWidth,
-                        contentStartX: blockLayout.block.segment.isGap ? blockLayout.startX : blockLayout.visualX,
+                        contentStartX: contentStartX,
                         contentTopY: segmentCenterY - segmentBlockHeight / 2,
                         totalFrames: totalFrames,
                         drawsCanvasChrome: false,
@@ -414,117 +527,22 @@ struct SubtitleFrameTrackView: View {
                         showsPlayheadTail: context.showsPlayheadLine,
                         playheadContentX: layout.playheadContentX,
                         playheadVisualState: context.playheadVisualState,
-                        // CORE UX: long-press move mode keeps subtitle anchored while dragging.
-                        allowsBodyDrag: isSelectionMoveParticipant || isLongPressSelectionMoveParticipant,
-                        usesLiveMovePreview: isSelectionMoveParticipant || isLongPressSelectionMoveParticipant,
-                        allowsLongPressMerge: context.subtitleSelectionMoveState == nil && !block.segment.isGap,
-                        onBeginLongPressMerge: {
-                            gestureManager.beginBoundaryDrag(
-                                segmentID: block.segment.id,
-                                edge: .start,
-                                behavior: .singleEdgeMove,
-                                subtitles: context.subtitles,
-                                videoState: context.videoState
-                            )
-                        },
-                        onUpdateLongPressMerge: { _, targetFrame in
-                            if let targetFrame {
-                                gestureManager.updateBoundaryDrag(
-                                    segmentID: block.segment.id,
-                                    edge: .start,
-                                    behavior: .singleEdgeMove,
-                                    targetFrame: targetFrame,
-                                    subtitles: context.subtitles,
-                                    videoState: context.videoState,
-                                    totalFrames: totalFrames,
-                                    speechRanges: context.speechRanges,
-                                    enableMagnetSnapping: editorInterfaceSettings.enableMagnetSnapping,
-                                    magnetSnappingStrengthStep: editorInterfaceSettings.magnetSnappingStrengthStep
-                                )
-                            }
-                        },
-                        onFinishLongPressMerge: { _, targetFrame in
-                            if let targetFrame {
-                                gestureManager.finishBoundaryDrag(
-                                    segmentID: block.segment.id,
-                                    edge: .start,
-                                    behavior: .singleEdgeMove,
-                                    targetFrame: targetFrame,
-                                    subtitles: context.subtitles,
-                                    videoState: context.videoState,
-                                    totalFrames: totalFrames,
-                                    speechRanges: context.speechRanges,
-                                    enableMagnetSnapping: editorInterfaceSettings.enableMagnetSnapping,
-                                    magnetSnappingStrengthStep: editorInterfaceSettings.magnetSnappingStrengthStep
-                                )
-                            }
-                        },
-                        onCancelLongPressMerge: {
-                            gestureManager.cancelBoundaryDrag()
-                        },
-                        onBeginSegmentMove: {
-                            // 삭제 금지: Long-press 멀티선택 이동 경로를 기존처럼 복원한다.
-                            if let selection = context.subtitleSelectionMoveState, isSelectionMoveParticipant {
-                                gestureManager.beginSelectionMove(selection, subtitles: context.subtitles, videoState: context.videoState)
-                            } else if let selection = gestureManager.activeSegmentLongPressSelectionAction, isLongPressSelectionMoveParticipant {
-                                gestureManager.beginSelectionMove(selection, subtitles: context.subtitles, videoState: context.videoState)
-                            } else {
-                                gestureManager.beginSegmentMove(segmentID: block.segment.id, subtitles: context.subtitles, videoState: context.videoState)
-                            }
-                        },
-                        onUpdateSegmentMove: { targetStartFrame in
-                            if let selection = context.subtitleSelectionMoveState, isSelectionMoveParticipant {
-                                let previewStartFrame = gestureManager.updateSelectionMove(selection, targetStartFrame: targetStartFrame, subtitles: context.subtitles, videoState: context.videoState, totalFrames: totalFrames, enableMagnetSnapping: editorInterfaceSettings.enableMagnetSnapping, magnetSnappingStrengthStep: editorInterfaceSettings.magnetSnappingStrengthStep)
-                                revealMovingSegment(
-                                    targetStartFrame: previewStartFrame,
-                                    durationFrames: max(1, selection.endFrame - selection.startFrame),
-                                    totalFrames: totalFrames,
-                                    layout: layout
-                                )
-                                return previewStartFrame
-                            } else if let selection = gestureManager.activeSegmentLongPressSelectionAction, isLongPressSelectionMoveParticipant {
-                                let previewStartFrame = gestureManager.updateSelectionMove(
-                                    selection,
-                                    targetStartFrame: targetStartFrame,
-                                    subtitles: context.subtitles,
-                                    videoState: context.videoState,
-                                    totalFrames: totalFrames,
-                                    enableMagnetSnapping: editorInterfaceSettings.enableMagnetSnapping,
-                                    magnetSnappingStrengthStep: editorInterfaceSettings.magnetSnappingStrengthStep
-                                )
-                                revealMovingSegment(
-                                    targetStartFrame: previewStartFrame,
-                                    durationFrames: max(1, selection.endFrame - selection.startFrame),
-                                    totalFrames: totalFrames,
-                                    layout: layout
-                                )
-                                return previewStartFrame
-                            } else {
-                                let previewStartFrame = gestureManager.updateSegmentMove(segmentID: block.segment.id, targetStartFrame: targetStartFrame, subtitles: context.subtitles, videoState: context.videoState, totalFrames: totalFrames, enableMagnetSnapping: editorInterfaceSettings.enableMagnetSnapping, magnetSnappingStrengthStep: editorInterfaceSettings.magnetSnappingStrengthStep)
-                                revealMovingSegment(
-                                    targetStartFrame: previewStartFrame,
-                                    durationFrames: max(1, blockLayout.block.endFrame - blockLayout.block.startFrame),
-                                    totalFrames: totalFrames,
-                                    layout: layout
-                                )
-                                return previewStartFrame
-                            }
-                        },
-                        onFinishSegmentMove: { targetStartFrame in
-                            if let selection = context.subtitleSelectionMoveState, isSelectionMoveParticipant {
-                                gestureManager.finishSelectionMove(selection, targetStartFrame: targetStartFrame, subtitles: context.subtitles, videoState: context.videoState, totalFrames: totalFrames, enableMagnetSnapping: editorInterfaceSettings.enableMagnetSnapping, magnetSnappingStrengthStep: editorInterfaceSettings.magnetSnappingStrengthStep)
-                            } else if let selection = gestureManager.activeSegmentLongPressSelectionAction, isLongPressSelectionMoveParticipant {
-                                gestureManager.finishSelectionMove(selection, targetStartFrame: targetStartFrame, subtitles: context.subtitles, videoState: context.videoState, totalFrames: totalFrames, enableMagnetSnapping: editorInterfaceSettings.enableMagnetSnapping, magnetSnappingStrengthStep: editorInterfaceSettings.magnetSnappingStrengthStep)
-                            } else {
-                                gestureManager.finishSegmentMove(segmentID: block.segment.id, targetStartFrame: targetStartFrame, subtitles: context.subtitles, videoState: context.videoState, totalFrames: totalFrames, enableMagnetSnapping: editorInterfaceSettings.enableMagnetSnapping, magnetSnappingStrengthStep: editorInterfaceSettings.magnetSnappingStrengthStep)
-                            }
-                        },
+                        allowsBodyDrag: allowsBodyDrag,
+                        usesLiveMovePreview: usesLiveMovePreview,
+                        allowsLongPressMerge: allowsLongPressMove,
+                        onBeginLongPressMerge: beginLongPressMove,
+                        onUpdateLongPressMerge: updateLongPressMove,
+                        onFinishLongPressMerge: finishLongPressMove,
+                        onCancelLongPressMerge: cancelLongPressMove,
+                        onBeginSegmentMove: beginBodySegmentMove,
+                        onUpdateSegmentMove: updateBodySegmentMove,
+                        onFinishSegmentMove: finishBodySegmentMove,
                         onAssignNextSpeaker: {
-                            callbacks.onAssignNextSpeaker(block.segment.id)
+                            callbacks.onAssignNextSpeaker(segmentID)
                         }
                     )
                     .frame(
-                        width: blockLayout.block.segment.isGap ? blockLayout.width : blockLayout.visualWidth,
+                        width: displayWidth,
                         height: segmentBlockHeight
                     )
                     .position(
@@ -858,7 +876,32 @@ struct SubtitleFrameTrackView: View {
         }
     }
 
-
+    private func resolvedLongPressSelectionIDs(
+        forcedSelectionMoveState: SubtitleSegmentSelectionActionState?,
+        forcedLongPressSelectionState: SubtitleSegmentSelectionActionState?
+    ) -> Set<UUID> {
+        var ids: Set<UUID> = []
+        if let selection = gestureManager.activeSegmentLongPressSelectionAction,
+           gestureManager.dragSegmentID(from: gestureManager.activeSegmentMoveDragKey) == selection.anchorSegmentID {
+            ids.formUnion(selection.selectedSegmentIDs)
+        }
+        if let selection = context.subtitleSelectionActionState {
+            ids.formUnion(selection.selectedSegmentIDs)
+        }
+        if let selection = context.subtitleSelectionMoveState {
+            ids.formUnion(selection.selectedSegmentIDs)
+        }
+        if let selection = forcedSelectionMoveState {
+            ids.formUnion(selection.selectedSegmentIDs)
+        }
+        if let selection = forcedLongPressSelectionState {
+            ids.formUnion(selection.selectedSegmentIDs)
+        }
+        if let selection = gestureManager.activeSegmentDragSelectionAction {
+            ids.formUnion(selection.selectedSegmentIDs)
+        }
+        return ids
+    }
 }
 
 enum TimelineBoundaryDragCoordinateSpace {

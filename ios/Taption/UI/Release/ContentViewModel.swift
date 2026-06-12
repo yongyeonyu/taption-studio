@@ -123,6 +123,17 @@ final class ContentViewModel: ObservableObject {
         let speechRegionRequestID: UUID?
     }
 
+    struct LoadedMediaRuntimeOverrides {
+        let exportSource: BurnedSubtitleVideoExportSource?
+        let waveformSourceID: String?
+        let waveformCacheKey: String?
+
+        var prefersPlayerAssetWaveformReload: Bool {
+            guard let waveformSourceID else { return false }
+            return !waveformSourceID.isEmpty
+        }
+    }
+
 
     let previewMode: Bool
 
@@ -218,6 +229,8 @@ final class ContentViewModel: ObservableObject {
     @Published var subtitleImportRepairPrompt: SubtitleImportRepairPromptState?
     @Published var subtitleSpeakerSavePrompt: SubtitleSpeakerSavePromptState?
     @Published var temporaryWorkspaceUsage: TaptionTemporaryWorkspaceUsage
+    var loadedMediaRuntimeOverrides: LoadedMediaRuntimeOverrides?
+    var mediaOpenPreparationTask: Task<Void, Never>?
     private var progressObserver: Any?
 
     struct TimelineCacheSignature: Equatable {
@@ -815,6 +828,9 @@ final class ContentViewModel: ObservableObject {
     }
 
     var burnedSubtitleVideoExportSource: BurnedSubtitleVideoExportSource? {
+        if let override = loadedMediaRuntimeOverrides?.exportSource {
+            return override
+        }
         if let selectedVideoURL {
             return .fileURL(selectedVideoURL)
         }

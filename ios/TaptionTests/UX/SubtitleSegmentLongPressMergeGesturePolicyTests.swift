@@ -2,6 +2,10 @@ import Testing
 @testable import Taption
 
 struct SubtitleSegmentLongPressMergeGesturePolicyTests {
+    @Test func longPressEntryIsDisabledForSubtitleBodyHold() {
+        #expect(SubtitleSegmentLongPressMergeGesturePolicy.isEnabled == false)
+    }
+
     @Test func longPressActivationUsesPointFourSecondHold() {
         #expect(SubtitleSegmentLongPressMergeGesturePolicy.activationDuration == 0.4)
         #expect(SubtitleSegmentLongPressMergeGesturePolicy.maximumTouchTravel == 18)

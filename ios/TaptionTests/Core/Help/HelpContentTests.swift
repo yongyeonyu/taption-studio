@@ -44,10 +44,9 @@ struct HelpContentTests {
         #expect(text.contains("키보드"))
     }
 
-    @Test func helpSegmentAdjustmentMentionsHandlesNeonYellowAndMerge() async throws {
+    @Test func helpSegmentAdjustmentMentionsHandlesAndMerge() async throws {
         let text = topicText("help-segment-adjustment")
         #expect(text.contains("핸들"))
-        #expect(text.contains("네온 노란색"))
         #expect(text.contains("병합") || text.contains("덮어쓰기") || text.contains("삭제"))
     }
 

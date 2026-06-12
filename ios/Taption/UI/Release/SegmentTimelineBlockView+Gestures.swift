@@ -81,7 +81,9 @@ extension SegmentTimelineBlockView {
                         translationX: dragValue.translation.width,
                         targetFrame: targetFrame
                     )
-                    onUpdateLongPressMerge(dragValue.translation.width, targetFrame)
+                    if let previewFrame = onUpdateLongPressMerge(dragValue.translation.width, targetFrame) {
+                        updateBodyMoveVisualOffset(targetStartFrame: previewFrame)
+                    }
                 default:
                     break
                 }
@@ -90,6 +92,7 @@ extension SegmentTimelineBlockView {
                 defer {
                     isLongPressMergeActive = false
                     resetLongPressMergeUpdateTracking()
+                    resetBodyMoveVisualOffset()
                 }
                 guard !isInteractionLocked, allowsLongPressMerge, !isTextEditing else {
                     onCancelLongPressMerge()

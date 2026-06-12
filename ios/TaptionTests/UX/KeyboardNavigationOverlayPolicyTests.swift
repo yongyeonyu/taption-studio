@@ -131,6 +131,40 @@ struct KeyboardNavigationOverlayPolicyTests {
         #expect(placements[3].center.y == KeyboardNavigationOverlayPolicy.overlaySize.height / 2)
     }
 
+    @Test func subtitleEditorTouchSafeRectsCoverFullControlFramesAndCenterHandle() {
+        let center = CGPoint(x: 500, y: 300)
+        let rects = KeyboardNavigationOverlayPolicy.touchSafeRects(for: .subtitleEditor, center: center)
+
+        #expect(rects.count == 5)
+        #expect(rects[0].width == KeyboardNavigationOverlayPolicy.arrowDiameter)
+        #expect(rects[0].height == KeyboardNavigationOverlayPolicy.arrowDiameter)
+        #expect(rects[0].contains(CGPoint(x: center.x, y: center.y - KeyboardNavigationOverlayPolicy.overlaySize.height / 2 + KeyboardNavigationOverlayPolicy.arrowDiameter / 2)))
+        #expect(rects[4].width == KeyboardNavigationOverlayPolicy.centerDiameter)
+        #expect(rects[4].height == KeyboardNavigationOverlayPolicy.centerDiameter)
+        #expect(rects[4].contains(center))
+    }
+
+    @Test func timelineTouchSafeRectsCoverSegmentJumpButtonsAndCursorButtons() {
+        let center = CGPoint(x: 640, y: 420)
+        let rects = KeyboardNavigationOverlayPolicy.touchSafeRects(for: .timeline, center: center)
+        let overlayOrigin = CGPoint(
+            x: center.x - KeyboardNavigationOverlayPolicy.overlaySize.width / 2,
+            y: center.y - KeyboardNavigationOverlayPolicy.overlaySize.height / 2
+        )
+        let placements = KeyboardNavigationOverlayPolicy.controlPlacements(for: .timeline)
+
+        #expect(rects.count == 5)
+        for index in 0..<4 {
+            let placement = placements[index]
+            let absoluteCenter = CGPoint(
+                x: overlayOrigin.x + placement.center.x,
+                y: overlayOrigin.y + placement.center.y
+            )
+            #expect(rects[index].contains(absoluteCenter))
+        }
+        #expect(rects[4].contains(center))
+    }
+
     @Test func resolvedFocusContextPrefersRegisteredSubtitleEditorMode() {
         let context = KeyboardNavigationOverlayPolicy.resolvedFocusContext(
             forcedMode: nil,
@@ -183,6 +217,102 @@ struct KeyboardNavigationOverlayPolicyTests {
                 isSubtitleEditorTextFocused: false,
                 editingSubtitleEditorID: nil,
                 isTimelineSubtitleTextFocused: false,
+                editingTimelineSubtitleID: nil
+            )
+        )
+    }
+
+    @Test func subtitleSegmentsKeyboardLiftFollowsTimelineAndSubtitleEditorEditing() {
+        #expect(
+            KeyboardNavigationOverlayPolicy.subtitleSegmentsKeyboardLiftInset(
+                keyboardHeight: 320,
+                isSubtitleEditorTextFocused: false,
+                editingSubtitleEditorID: nil,
+                isTimelineSubtitleTextFocused: true,
+                editingTimelineSubtitleID: nil
+            ) == 320
+        )
+        #expect(
+            KeyboardNavigationOverlayPolicy.subtitleSegmentsKeyboardLiftInset(
+                keyboardHeight: 320,
+                isSubtitleEditorTextFocused: false,
+                editingSubtitleEditorID: nil,
+                isTimelineSubtitleTextFocused: false,
+                editingTimelineSubtitleID: UUID()
+            ) == 320
+        )
+        #expect(
+            KeyboardNavigationOverlayPolicy.subtitleSegmentsKeyboardLiftInset(
+                keyboardHeight: 320,
+                isSubtitleEditorTextFocused: true,
+                editingSubtitleEditorID: nil,
+                isTimelineSubtitleTextFocused: false,
+                editingTimelineSubtitleID: nil
+            ) == 320
+        )
+        #expect(
+            KeyboardNavigationOverlayPolicy.subtitleSegmentsKeyboardLiftInset(
+                keyboardHeight: 0,
+                isSubtitleEditorTextFocused: false,
+                editingSubtitleEditorID: nil,
+                isTimelineSubtitleTextFocused: true,
+                editingTimelineSubtitleID: UUID()
+            ) == 0
+        )
+    }
+
+    @Test func softwareKeyboardHideDismissesOnlyActiveTextEditingSessions() {
+        #expect(
+            KeyboardNavigationOverlayPolicy.shouldDismissEditingOnSoftwareKeyboardHide(
+                keyboardHeight: 320,
+                isKeyboardRetentionActive: false,
+                hasPendingSubtitleEditorTransfer: false,
+                editingSubtitleEditorID: UUID(),
+                editingTimelineSubtitleID: nil
+            )
+        )
+        #expect(
+            KeyboardNavigationOverlayPolicy.shouldDismissEditingOnSoftwareKeyboardHide(
+                keyboardHeight: 320,
+                isKeyboardRetentionActive: false,
+                hasPendingSubtitleEditorTransfer: false,
+                editingSubtitleEditorID: nil,
+                editingTimelineSubtitleID: UUID()
+            )
+        )
+        #expect(
+            !KeyboardNavigationOverlayPolicy.shouldDismissEditingOnSoftwareKeyboardHide(
+                keyboardHeight: 0,
+                isKeyboardRetentionActive: false,
+                hasPendingSubtitleEditorTransfer: false,
+                editingSubtitleEditorID: UUID(),
+                editingTimelineSubtitleID: nil
+            )
+        )
+        #expect(
+            !KeyboardNavigationOverlayPolicy.shouldDismissEditingOnSoftwareKeyboardHide(
+                keyboardHeight: 320,
+                isKeyboardRetentionActive: true,
+                hasPendingSubtitleEditorTransfer: false,
+                editingSubtitleEditorID: UUID(),
+                editingTimelineSubtitleID: nil
+            )
+        )
+        #expect(
+            !KeyboardNavigationOverlayPolicy.shouldDismissEditingOnSoftwareKeyboardHide(
+                keyboardHeight: 320,
+                isKeyboardRetentionActive: false,
+                hasPendingSubtitleEditorTransfer: true,
+                editingSubtitleEditorID: UUID(),
+                editingTimelineSubtitleID: nil
+            )
+        )
+        #expect(
+            !KeyboardNavigationOverlayPolicy.shouldDismissEditingOnSoftwareKeyboardHide(
+                keyboardHeight: 320,
+                isKeyboardRetentionActive: false,
+                hasPendingSubtitleEditorTransfer: false,
+                editingSubtitleEditorID: nil,
                 editingTimelineSubtitleID: nil
             )
         )

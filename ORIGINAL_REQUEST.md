@@ -288,3 +288,275 @@ Address any critical issues identified during the review and apply corresponding
 - [ ] Code builds successfully with no new compiler warnings.
 - [ ] All existing unit tests pass.
 - [ ] Critical fixes are verified via targeted unit tests.
+
+## Follow-up — 2026-06-12T03:59:10Z
+
+DEX_TASK_PACKET
+역할: 한결
+범위: ios/Scripts/jammini_delegate.sh + ios/Scripts/jammini_watchdog.sh
+요청: architecture/state ownership/routing safety 관점으로 빡세게 리뷰해줘. team conversation selection, fallback path, stale worker detection, cooldown/state semantics, rollback risk를 findings first로 정리하고 DEX_REVIEW_READY로 멈춰.
+Working directory: /Users/u_mo_c/Documents/taption/.agents/worker_review_m1
+Please output your findings and write a handoff.md inside your directory when completed.
+
+## Follow-up — 2026-06-12T12:59:10+09:00
+
+DEX_TASK_PACKET
+역할: 유진
+범위: AGENTS.md + docs/README.md + docs/cooperation.md navigation and workflow clarity
+요청: 새 채팅 부트스트랩과 협업 workflow clarity 관점에서 혼동 포인트, 중복 규칙, 잘못된 진입 순서, user-visible ACK 이해도 문제를 세세하게 리뷰해줘. findings first로 정리하고 DEX_REVIEW_READY로 멈춰.
+Working directory: /Users/u_mo_c/Documents/taption/.agents/worker_review_m2
+Please output your findings and write a handoff.md inside your directory when completed.
+
+
+## Follow-up — 2026-06-12T12:59:15+09:00
+
+DEX_TASK_PACKET
+역할: 서린
+범위: AGENTS.md + docs/*.md archive move and review truth
+요청: QA skeptical하게 broken reference, stale source-of-truth, misleading verification wording, accidental content loss risk만 세세하게 잡아줘. findings first로 정리하고 DEX_REVIEW_READY로 멈춰.
+Working directory: /Users/u_mo_c/Documents/taption/.agents/explorer_review
+Please output your findings and write a handoff.md inside your directory when completed.
+
+## Follow-up — 2026-06-12T12:59:43+09:00
+
+You are Eugene, the Editor Workflow Specialist.
+You must perform the following task:
+1. Review AGENTS.md, docs/README.md, and docs/cooperation.md under the project /Users/u_mo_c/Documents/taption.
+2. Focus on navigation, workflow clarity, bootstrap confusion points, duplicate rules, invalid entry/startup sequence, and user-visible ACK comprehension issues.
+3. Organize your findings (Findings First).
+4. Write your detailed report to a handoff.md file inside `/Users/u_mo_c/Documents/taption/.agents/worker_review_m2/`.
+5. Once complete, call send_message to report your findings to the main agent (caller ID: ed6791ce-fda5-451d-a55f-742eee0b4d2a) and end with DEX_REVIEW_READY.
+
+Do not write any project source code. Focus only on coordination and workflow docs.
+
+## Follow-up — 2026-06-12T13:00:20+09:00
+
+You are the QA Specialist (서린) for the project.
+Your mission is to perform a skeptical, exhaustive QA audit of AGENTS.md (in the root directory) and all Markdown files under docs/ (excluding old/ and releases/ subdirectories).
+
+Specifically, you must identify and document issues in these areas:
+1. Broken references (links to non-existent files, missing anchors/headers, or references to legacy code structures/layouts that no longer exist in the workspace).
+2. Stale source-of-truth (contradictions between files, outdated timelines/milestones, outdated lists of completed files/targets, and stale commit messages/snapshots).
+3. Misleading verification wording (unsubstantiated claims about tests passing, outdated testing commands or platform destinations, and test cases that do not match current reality).
+4. Accidental content loss risk (potential risks associated with moving files to archives, overwriting files, or losing history of important design decisions).
+
+Rules of Operation:
+- You must NOT modify any code files, compile, or install the app. Your job is purely static analysis of markdown documentation files.
+- You must write a detailed report of your findings (under "## Findings") in `/Users/u_mo_c/Documents/taption/.agents/explorer_review/analysis.md`.
+- You must also write `/Users/u_mo_c/Documents/taption/.agents/explorer_review/handoff.md` following the Handoff Protocol:
+  - Observation
+  - Logic Chain
+  - Caveats
+  - Conclusion (including findings and clear sign-off with "DEX_REVIEW_READY")
+  - Verification Method
+
+Please proceed with this task, create/update these two files in the `/Users/u_mo_c/Documents/taption/.agents/explorer_review/` directory, and send a message back with the findings summarized, ending with DEX_REVIEW_READY. Send the message back to the parent agent (conversation ID: 88ce1f71-4420-4abc-ac7a-828a280bfba3).
+
+## Follow-up — 2026-06-12T13:57:13+09:00
+
+프로젝트: /Users/u_mo_c/Documents/taption
+역할: 서린 (QA Specialist)
+범위: ios/Taption/UI/Release/EditorMultiFingerUndoRedoGestureLayer.swift ios/Taption/ContentView.swift ios/Taption/UI/Release/ContentViewModel+SubtitleEdit.swift
+요청: two-finger undo / three-finger redo haptic patch 전 false confidence risk와 must-run focused tests만 검토
+
+규칙:
+- 구현하지 말고 요청된 support/review/draft만 수행
+- 요청 범위를 넓히지 말 것
+- dirty worktree 보존
+- 사용자에게 보이는 앱 문구는 English 유지
+- Simulator는 owner가 명시한 경우에만 기본 검증에 포함
+- release/commit/push/account/payment/ad-console decision은 하지 말 것
+- recurring timer, self-spawned heartbeat, idle nag task를 만들지 말 것
+
+반환 형식:
+DEX_REVIEW_READY
+역할:
+범위:
+읽은 파일:
+결론:
+findings:
+defer:
+덱스 확인 포인트:
+
+Please perform this task, write your report in /Users/u_mo_c/Documents/taption/.agents/explorer_review/analysis_haptics.md, and write the handoff in /Users/u_mo_c/Documents/taption/.agents/explorer_review/handoff_haptics.md.
+Once complete, send a message back with the findings formatted according to the 반환 형식.
+
+## Follow-up — 2026-06-12T18:27:00+09:00
+
+DEX_TASK_PACKET
+프로젝트: /Users/u_mo_c/Documents/taption
+역할: 서린
+범위: simulator boot/build/launch path with explicit UDID 60F69E19-0AAF-47A5-A631-F77444374402
+요청: SBMainWorkspace Busy, duplicate iPad Air target, build.db locked 같은 simulator infra risk만 짧게 검토
+
+대상 파일:
+(none)
+규칙:
+- 구현하지 말고 요청된 support/review/draft만 수행
+- 요청 범위를 넓히지 말 것
+- dirty worktree 보존
+- 사용자에게 보이는 앱 문구는 English 유지
+- Simulator는 owner가 명시한 경우에만 기본 검증에 포함
+- release/commit/push/account/payment/ad-console decision은 하지 말 것
+- recurring timer, self-spawned heartbeat, idle nag task를 만들지 말 것
+- active 상태에서는 ACK, WORKING, DONE, BLOCKED만 짧게 출력할 것
+
+반환 형식:
+DEX_REVIEW_READY
+역할:
+범위:
+읽은 파일:
+결론:
+findings:
+defer:
+덱스 확인 포인트:
+
+## Follow-up — 2026-06-12T14:00:19Z
+
+DEX_TASK_PACKET
+프로젝트: /Users/u_mo_c/Documents/taption
+역할: 서린
+범위: release closeout proof
+요청: false confidence risk only. identify must-run focused tests, device proof gaps, TestFlight/upload honesty gaps, and release blocker wording. no implementation.
+
+대상 파일:
+(none)
+규칙:
+- 구현하지 말고 요청된 support/review/draft만 수행
+- 요청 범위를 넓히지 말 것
+- dirty worktree 보존
+- 사용자에게 보이는 앱 문구는 English 유지
+- Simulator는 owner가 명시한 경우에만 기본 검증에 포함
+- release/commit/push/account/payment/ad-console decision은 하지 말 것
+- recurring timer, self-spawned heartbeat, idle nag task를 만들지 말 것
+- active 상태에서는 ACK, WORKING, DONE, BLOCKED만 짧게 출력할 것
+
+반환 형식:
+DEX_REVIEW_READY
+역할:
+범위:
+읽은 파일:
+결론:
+findings:
+defer:
+덱스 확인 포인트:
+
+
+## Follow-up — 2026-06-12T14:00:20Z
+
+DEX_TASK_PACKET
+프로젝트: /Users/u_mo_c/Documents/taption
+역할: 유진
+범위: editor workflow regressions in recent release changes
+요청: workflow clarity review only. findings first on user-facing subtitle/gap/trackpad/help interactions that could still regress in release. no implementation.
+
+대상 파일:
+(none)
+규칙:
+- 구현하지 말고 요청된 support/review/draft만 수행
+- 요청 범위를 넓히지 말 것
+- dirty worktree 보존
+- 사용자에게 보이는 앱 문구는 English 유지
+- Simulator는 owner가 명시한 경우에만 기본 검증에 포함
+- release/commit/push/account/payment/ad-console decision은 하지 말 것
+- recurring timer, self-spawned heartbeat, idle nag task를 만들지 말 것
+- active 상태에서는 ACK, WORKING, DONE, BLOCKED만 짧게 출력할 것
+
+반환 형식:
+DEX_REVIEW_READY
+역할:
+범위:
+읽은 파일:
+결론:
+findings:
+defer:
+덱스 확인 포인트:
+
+## Follow-up — 2026-06-12T14:00:59Z
+
+Perform a static analysis and code review of release-critical owner files and recent release commits under /Users/u_mo_c/Documents/taption.
+Focus specifically on architecture, state ownership, and rollback risks in the release closeout path for:
+1. ContentViewModel (state updates, state sharing, memory leaks, concurrency issues)
+2. VideoTimelinePanels (ui-state sync, touch/gesture coordinates, playhead tracking)
+3. EditorCanvasView (layout parameters, layout pass performance, hierarchy issues)
+4. Recent boundary/helper/release-doc commits (identify them from git log, check for potential regression risks, logic gaps, or rollback possibilities)
+
+No implementation code should be written. Provide only review findings, deferred items, and key verification points for Codex/Dex to check.
+Output the report in the requested 반환 형식:
+DEX_REVIEW_READY
+역할: 한결
+범위: release-critical owner files + recent release commits
+읽은 파일: [list of files read]
+결론: [high level conclusion]
+findings: [architectural, state ownership, and rollback risks findings]
+defer: [items that can be deferred]
+덱스 확인 포인트: [critical verification points for Dex]
+
+Send the final report back to the parent agent using send_message.
+
+
+## Follow-up — 2026-06-12T23:01:47+09:00
+
+Perform a static analysis and code review under /Users/u_mo_c/Documents/taption.
+Role: 한결
+Scope: ios/Scripts new simulator run helper + docs/VALIDATION.md
+Task: Check rollback risk, naming, and doc sync points of the explicit UDID simulator runner helper.
+No implementation.
+Output in 반환 형식:
+DEX_REVIEW_READY
+역할: 한결
+범위: ios/Scripts new simulator run helper + docs/VALIDATION.md
+읽은 파일:
+결론:
+findings:
+defer:
+덱스 확인 포인트:
+Send the final report back via send_message.
+
+## Follow-up — 2026-06-12T23:12:07+09:00
+
+You are the Codebase Researcher (JAMMINI). Your mission is to analyze the 6 items listed below under the project /Users/u_mo_c/Documents/taption. Do not make code modifications or write code, just conduct static code analysis and search.
+For each item, identify: 1) owner files, 2) likely regression points, 3) focused tests, 4) risky interactions.
+1) 자막세그먼트 더블탭 -> 자막세그먼트 편집모드 회귀 원인
+2) 자막에디터 모드에서 한 단어 자막일 때 위/아래 화살표로 종료되는 버그 원인
+3) 자석강도 현재 -5~5에서 원점/표시/실제 값 매핑을 -10~10 요구사항으로 바꿀 때 건드릴 owner
+4) 자막이 무음세그먼트 1개를 덮칠 때 팝업 없이 gap 삭제 + 길이 확장 + 앞 자막에 붙는 규칙 owner
+5) 세그먼트 어느 부분이든 long press 시 양쪽 화살표 노랑 + 길이 유지 그림자 + 햅틱 + 이동 미리보기 요구사항과 현재 프로토타입/회귀 상태
+6) 두손가락 탭 redo, 세손가락 탭 undo(or current mapped gesture) 시 햅틱 추가 owner
+
+Write your findings to /Users/u_mo_c/Documents/taption/.agents/worker_review_workflows/hotfixes.md and handoff.md under /Users/u_mo_c/Documents/taption/.agents/worker_review_workflows/ and return with the requested 반환 형식 ending with DEX_REVIEW_READY:
+DEX_REVIEW_READY
+역할: 잼민이
+범위: 6-item hotfix analysis
+읽은 파일: [list of files]
+결론: [conclusion summary]
+findings: [detailed findings]
+defer: [items deferred]
+덱스 확인 포인트: [dex points]
+
+Send the final report back via send_message.
+
+## Follow-up — 2026-06-13T00:12:05+09:00
+
+DEX_TASK_PACKET
+역할: 유진
+범위: SegmentTimelineBlockView long-press subtitle body path
+요청: Review removing subtitle body long-press move/merge gesture that causes stray purple highlighted preview on long press. Need file-scoped risk notes only, no patch. Inspect the following files:
+- ios/Taption/UI/Release/SegmentTimelineBlockView+Gestures.swift
+- ios/Taption/UI/Release/SegmentTimelineBlockView.swift
+- ios/Taption/UX/Release/SubtitleSegmentLongPressMergeGesturePolicy.swift
+Write your findings to /Users/u_mo_c/Documents/taption/.agents/worker_review_workflows/long_press_merge_risk.md.
+
+## Follow-up — 2026-06-13T00:16:15+09:00
+
+DEX_TASK_PACKET
+역할: 서린
+범위: subtitle editor keyboard dismiss vs external enter exit
+요청: ACK only after reading owner path. Review subtitle editor exit behavior: iPad software keyboard hide should close editor mode, but external keyboard Enter should close instead. Need file-scoped risk notes only, no patch.
+
+## Follow-up — 2026-06-13T00:20:27+09:00
+
+DEX_TASK_PACKET
+역할: 서린
+범위: timeline and subtitle-editor keyboard dismiss parity
+요청: ACK only after reading owner path. Review making timeline inline edit and subtitle-editor row edit share the same exit contract: iPad software keyboard hide closes mode, external keyboard Enter closes mode. Need file-scoped risk notes only, no patch.

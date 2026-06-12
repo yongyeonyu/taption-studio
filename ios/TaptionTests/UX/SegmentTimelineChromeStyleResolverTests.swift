@@ -24,7 +24,7 @@ struct SegmentTimelineChromeStyleResolverTests {
         #expect(rgba(style.fill) != rgba(palette.accentPrimarySoftFill))
     }
 
-    @Test func longPressSelectionUsesMovingAccentFillAndStroke() {
+    @Test func longPressSelectionNoLongerChangesSegmentChrome() {
         let segment = SubtitleSegment(index: 1, start: 0, end: 1, text: "Hello")
         let palette = EditorInterfaceSettings().palette
         let style = SegmentTimelineChromeStyleResolver.resolve(
@@ -39,10 +39,10 @@ struct SegmentTimelineChromeStyleResolverTests {
             palette: palette
         )
 
-        #expect(style.lineWidth == 3)
+        #expect(style.lineWidth == 1)
         #expect(style.usesDashedStroke == false)
-        #expect(rgba(style.fill) == rgba(Color.playheadAccent(for: .moving).opacity(0.50)))
-        #expect(rgba(style.stroke) == rgba(Color.playheadAccent(for: .moving).opacity(0.95)))
+        #expect(rgba(style.fill) == rgba(palette.inactiveSegmentFill))
+        #expect(rgba(style.stroke) == rgba(palette.inactiveSegmentStroke))
     }
 
     @Test func selectedGapUsesYellowFillAndStroke() {

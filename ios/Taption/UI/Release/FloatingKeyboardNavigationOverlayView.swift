@@ -325,6 +325,7 @@ private struct DirectionalKeyboardNavigationButton: View {
 
 class PassThroughWindow: UIWindow {
     var controlCenter: CGPoint = .zero
+    var mode: KeyboardNavigationOverlayMode = .subtitleEditor
     
     override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
         let size = KeyboardNavigationOverlayPolicy.overlaySize
@@ -334,6 +335,14 @@ class PassThroughWindow: UIWindow {
             width: size.width,
             height: size.height
         )
+        let touchSafeRects = KeyboardNavigationOverlayPolicy.touchSafeRects(
+            for: mode,
+            center: controlCenter,
+            overlaySize: size
+        )
+        if touchSafeRects.contains(where: { $0.contains(point) }) {
+            return super.hitTest(point, with: event) ?? rootViewController?.view
+        }
         if rect.contains(point) {
             return super.hitTest(point, with: event)
         }
@@ -433,6 +442,7 @@ private struct WindowBridgeView: UIViewRepresentable {
             // Keep the floating keyboard navigation controls above app popups and panels.
             passThroughWindow.windowLevel = UIWindow.Level.alert + 1
             passThroughWindow.backgroundColor = .clear
+            passThroughWindow.mode = parent.mode
             
             let binding = Binding<CGPoint>(
                 get: { [weak self] in self?.parent.center ?? .zero },
@@ -479,6 +489,7 @@ private struct WindowBridgeView: UIViewRepresentable {
                 window?.frame = windowScene.coordinateSpace.bounds
             }
             self.window?.controlCenter = center
+            self.window?.mode = mode
             
             let binding = Binding<CGPoint>(
                 get: { center },

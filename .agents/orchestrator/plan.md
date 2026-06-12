@@ -21,14 +21,15 @@
 | # | Name | Scope | Dependencies | Status |
 |---|------|-------|-------------|--------|
 | 1 | Exploration & Baseline | Explore codebase, identify key files/logic, run baseline tests | None | DONE |
-| 2 | Playhead Snap Red Line | Implement playhead snapping red line color (R1) | M1 | PLANNED |
-| 3 | Trackpad Inversion | Fix trackpad inversion in fine-tuning mode (R2) | M1 | PLANNED |
-| 4 | Silence Segment UI/UX | Render borders, enable selection/dragging for gap segments (R3) | M1 | PLANNED |
-| 5 | Silence Segment Deletion | Implement delete/merge action for silence segments (R3) | M4 | PLANNED |
-| 6 | Help WebView & Snapshots | Help WebView, `sync_notion_help.py`, clean assets, update descriptions (R5, R7) | M1 | PLANNED |
-| 7 | Settings & Admin Reset | Move locale settings, reset admin mode on launch, default locale is nil (R6) | M1 | PLANNED |
-| 8 | Subtitle Editor Touch Dismiss | TouchDismissDetectionView, touchpad/video widget dismiss policies | M1 | PLANNED |
-| 9 | Testing & Verification | Run unit tests and perform final verification | M2-M8 | PLANNED |
+| 2 | Playhead Snap Red Line | Implement playhead snapping red line color (R1) | M1 | DONE |
+| 3 | Trackpad Inversion | Fix trackpad inversion in fine-tuning mode (R2) | M1 | DONE |
+| 4 | Silence Segment UI/UX | Render borders, enable selection/dragging for gap segments (R3) | M1 | DONE |
+| 5 | Silence Segment Deletion | Implement delete/merge action for silence segments (R3) | M4 | DONE |
+| 6 | Help WebView & Snapshots | Help WebView, `sync_notion_help.py`, clean assets, update descriptions (R5, R7) | M1 | DONE |
+| 7 | Settings & Admin Reset | Move locale settings, reset admin mode on launch, default locale is nil (R6) | M1 | DONE |
+| 8 | Subtitle Editor Touch Dismiss | TouchDismissDetectionView, touchpad/video widget dismiss policies | M1 | DONE |
+| 9 | Testing & Verification | Run unit tests and perform final verification | M2-M8 | DONE |
+| 10 | Gap Presentation Policy Fix | Fix supportsDirectBoundaryEditing and showsBoundaryArrows for gap segments | M9 | DONE |
 
 ## Interface Contracts
 - Playhead Snap: Playhead views must receive a boolean flag or state indicating if they are currently snapped.

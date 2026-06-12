@@ -37,7 +37,7 @@ struct SubtitleSegmentEditingPresentationPolicyTests {
         )
     }
 
-    @Test func gapSegmentsDoNotSupportDirectBoundaryEditing() {
+    @Test func gapSegmentsDoNotSupportDirectBoundaryEditingOrArrows() {
         #expect(
             SubtitleSegmentEditingPresentationPolicy.supportsDirectBoundaryEditing(isGap: false)
         )

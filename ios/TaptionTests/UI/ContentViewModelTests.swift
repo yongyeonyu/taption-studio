@@ -46,4 +46,20 @@ struct ContentViewModelTests {
         #expect(model.purchaseStateLabel == AppUIStrings.purchaseStateFreeTitle)
         #expect(model.srtExportAdDecision.format == .shortInterstitial)
     }
+
+    @Test func burnedSubtitleVideoExportSourcePrefersCompatibilityOverride() {
+        let model = ContentViewModel(previewMode: false)
+        let originalURL = URL(fileURLWithPath: "/tmp/original-av1.mp4")
+        let proxyURL = URL(fileURLWithPath: "/tmp/original-av1-hevc-proxy.mov")
+
+        model.selectedVideoURL = originalURL
+        model.loadedMediaRuntimeOverrides = ContentViewModel.LoadedMediaRuntimeOverrides(
+            exportSource: .fileURL(proxyURL),
+            waveformSourceID: "original-av1.mp4",
+            waveformCacheKey: "compatibility-proxy:original-av1-hevc-proxy.mov"
+        )
+
+        #expect(model.subtitleVideoExportSourceDisplayName == "original-av1.mp4")
+        #expect(model.burnedSubtitleVideoExportSource == .fileURL(proxyURL))
+    }
 }

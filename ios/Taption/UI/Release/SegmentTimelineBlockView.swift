@@ -34,7 +34,7 @@ struct SegmentTimelineBlockView: View {
     let usesLiveMovePreview: Bool
     let allowsLongPressMerge: Bool
     let onBeginLongPressMerge: () -> Void
-    let onUpdateLongPressMerge: (CGFloat, Int?) -> Void
+    let onUpdateLongPressMerge: (CGFloat, Int?) -> Int?
     let onFinishLongPressMerge: (CGFloat, Int?) -> Void
     let onCancelLongPressMerge: () -> Void
     let onBeginSegmentMove: () -> Void
@@ -90,7 +90,7 @@ struct SegmentTimelineBlockView: View {
         usesLiveMovePreview: Bool = false,
         allowsLongPressMerge: Bool = false,
         onBeginLongPressMerge: @escaping () -> Void = {},
-        onUpdateLongPressMerge: @escaping (CGFloat, Int?) -> Void = { _, _ in },
+        onUpdateLongPressMerge: @escaping (CGFloat, Int?) -> Int? = { _, _ in nil },
         onFinishLongPressMerge: @escaping (CGFloat, Int?) -> Void = { _, _ in },
         onCancelLongPressMerge: @escaping () -> Void = {},
         onBeginSegmentMove: @escaping () -> Void,
@@ -164,7 +164,10 @@ struct SegmentTimelineBlockView: View {
                     timelinePlayheadTailOverlay
                 }
                 .simultaneousGesture(segmentBodyGesture, including: isTextEditing ? .none : .all)
-                .simultaneousGesture(segmentLongPressMergeGesture, including: isTextEditing ? .none : .all)
+                .simultaneousGesture(
+                    segmentLongPressMergeGesture,
+                    including: SubtitleSegmentLongPressMergeGesturePolicy.isEnabled && allowsLongPressMerge && !isTextEditing ? .all : .none
+                )
                 .overlay(segmentChromeOverlay)
                 .contentShape(Rectangle())
                 .accessibilityElement(children: .contain)
@@ -174,6 +177,7 @@ struct SegmentTimelineBlockView: View {
                 .overlay {
                     if !isInteractionLocked && !isTextEditing {
                         TimelineSegmentTapRecognizerOverlay(
+                            gestureKey: "timeline-\(segment.id.uuidString)",
                             onSingleTap: { xLocation in
                                 if TimelineSubtitleSegmentTouchSelectionPolicy.shouldTreatGapTapAsAddSubtitle(
                                     locationX: xLocation,
@@ -206,7 +210,10 @@ struct SegmentTimelineBlockView: View {
                     timelineTextBody(segment: segment, edgeInset: blockEdgeInset)
                 }
                 .simultaneousGesture(segmentBodyGesture, including: isTextEditing ? .none : .all)
-                .simultaneousGesture(segmentLongPressMergeGesture, including: isTextEditing ? .none : .all)
+                .simultaneousGesture(
+                    segmentLongPressMergeGesture,
+                    including: SubtitleSegmentLongPressMergeGesturePolicy.isEnabled && allowsLongPressMerge && !isTextEditing ? .all : .none
+                )
                 .overlay(segmentChromeOverlay)
                 .contentShape(Rectangle())
                 .accessibilityElement(children: .contain)
@@ -217,6 +224,7 @@ struct SegmentTimelineBlockView: View {
                 .overlay {
                     if !isInteractionLocked && !isTextEditing {
                         TimelineSegmentTapRecognizerOverlay(
+                            gestureKey: "timeline-\(segment.id.uuidString)",
                             onSingleTap: { xLocation in
                                 // 삭제 금지: 더블클릭과 싱글클릭 간섭 방지를 위해 UIKit recognizer 사용
                                 dismissActiveEditingIfNeeded()
@@ -290,7 +298,7 @@ struct SegmentTimelineBlockView: View {
                 RoundedRectangle(cornerRadius: 0)
                     .strokeBorder(Color(red: 1.0, green: 0.1, blue: 0.78), lineWidth: 2)
             } else {
-                let overlapBorderOpacity: CGFloat = (isSelected || isLongPressSelected) ? 1.0 : 0.5
+                let overlapBorderOpacity: CGFloat = isSelected ? 1.0 : 0.5
                 let overlayColor: Color = if isOverlappingSegment {
                 Color.red.opacity(overlapBorderOpacity)
             } else if isBoundaryDragAdjustedSegment {
@@ -300,8 +308,6 @@ struct SegmentTimelineBlockView: View {
                         : Color(red: 1.0, green: 0.02, blue: 0.38)
                 )
                 .opacity(0.95)
-            } else if isLongPressSelected {
-                editorInterfaceSettings.palette.accentSecondary.opacity(0.95)
             } else if block.segment.isGap {
                 isActive
                     ? editorInterfaceSettings.palette.selectedGapStroke
@@ -311,7 +317,7 @@ struct SegmentTimelineBlockView: View {
             }
             let overlayLineWidth: CGFloat = if isOverlappingSegment || isBoundaryDragAdjustedSegment {
                 2
-            } else if isLongPressSelected || isActive {
+            } else if isActive {
                 2
             } else {
                 1
@@ -386,9 +392,6 @@ struct SegmentTimelineBlockView: View {
                         keyboardNavigationMode: .timeline,
                         keyboardNavigationSegmentID: segment.id,
                         onReturnWithoutShift: {
-                            isTextFocused = false
-                        },
-                        onEscape: {
                             isTextFocused = false
                         }
                     )

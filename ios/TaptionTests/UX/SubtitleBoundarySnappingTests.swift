@@ -37,6 +37,16 @@ struct SubtitleBoundarySnappingTests {
         #expect(strongSnap == 56)
     }
 
+    @Test func displayedMinusTenEquivalentKeepsThresholdAtOneFrameFloor() {
+        let threshold = SubtitleBoundarySnapping.snapThresholdFrames(
+            fps: 30,
+            magnetSnappingStrengthStep: -15
+        )
+
+        #expect(threshold >= 1)
+        #expect(threshold <= SubtitleBoundarySnapping.snapThresholdFrames(fps: 30, magnetSnappingStrengthStep: -5))
+    }
+
     @Test func playheadSnapThresholdScalesAcrossStrengthSteps() {
         let weak = SubtitleBoundarySnapping.playheadSnapThresholdFrames(
             fps: 30,

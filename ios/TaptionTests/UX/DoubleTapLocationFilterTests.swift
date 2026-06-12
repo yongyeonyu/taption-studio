@@ -53,4 +53,39 @@ struct DoubleTapLocationFilterTests {
 
         #expect(accepted)
     }
+
+    @Test func keyedStoreTreatsSecondTapOnSameKeyAsDoubleTap() {
+        var store = KeyedDoubleTapLocationFilterStore()
+
+        let firstAccepted = store.shouldTreatTapAsDoubleTap(
+            key: "timeline-a",
+            location: CGPoint(x: 100, y: 40),
+            timestamp: 10
+        )
+        let secondAccepted = store.shouldTreatTapAsDoubleTap(
+            key: "timeline-a",
+            location: CGPoint(x: 112, y: 44),
+            timestamp: 10.2
+        )
+
+        #expect(!firstAccepted)
+        #expect(secondAccepted)
+    }
+
+    @Test func keyedStoreKeepsSeparateSegmentsIndependent() {
+        var store = KeyedDoubleTapLocationFilterStore()
+
+        _ = store.shouldTreatTapAsDoubleTap(
+            key: "timeline-a",
+            location: CGPoint(x: 100, y: 40),
+            timestamp: 10
+        )
+        let accepted = store.shouldTreatTapAsDoubleTap(
+            key: "timeline-b",
+            location: CGPoint(x: 102, y: 42),
+            timestamp: 10.1
+        )
+
+        #expect(!accepted)
+    }
 }

@@ -244,7 +244,8 @@ extension EditorCanvasView {
     }
 
     func requestForcedSegmentLongPressMergePopupIfNeeded() {
-        guard KeyboardConfig.shared.forceSegmentLongPressMergePopup,
+        guard SubtitleSegmentLongPressMergeGesturePolicy.isEnabled,
+              KeyboardConfig.shared.forceSegmentLongPressMergePopup,
               !didRequestForcedSegmentLongPressMergePopup,
               pendingSubtitleSelectionAction == nil else {
             return

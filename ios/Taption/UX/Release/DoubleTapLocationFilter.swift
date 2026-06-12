@@ -36,6 +36,45 @@ struct DoubleTapLocationFilter: Equatable, Sendable {
     }
 }
 
+struct KeyedDoubleTapLocationFilterStore: Equatable, Sendable {
+    private var filters: [String: DoubleTapLocationFilter] = [:]
+
+    mutating func shouldTreatTapAsDoubleTap(
+        key: String,
+        location: CGPoint,
+        timestamp: CFTimeInterval
+    ) -> Bool {
+        var filter = filters[key] ?? DoubleTapLocationFilter()
+        if filter.shouldAcceptDoubleTap(at: location, timestamp: timestamp) {
+            filters[key] = filter
+            return true
+        }
+        filter.recordSingleTap(at: location, timestamp: timestamp)
+        filters[key] = filter
+        return false
+    }
+}
+
+final class SharedDoubleTapLocationFilterStore {
+    static let shared = SharedDoubleTapLocationFilterStore()
+
+    private var store = KeyedDoubleTapLocationFilterStore()
+
+    private init() {}
+
+    func shouldTreatTapAsDoubleTap(
+        key: String,
+        location: CGPoint,
+        timestamp: CFTimeInterval
+    ) -> Bool {
+        store.shouldTreatTapAsDoubleTap(
+            key: key,
+            location: location,
+            timestamp: timestamp
+        )
+    }
+}
+
 private extension CGPoint {
     func distance(to other: CGPoint) -> CGFloat {
         hypot(x - other.x, y - other.y)

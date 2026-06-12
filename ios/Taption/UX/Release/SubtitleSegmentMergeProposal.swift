@@ -138,16 +138,6 @@ struct SubtitleSegmentMergeProposal: Identifiable, Equatable, Sendable {
         switch behavior {
         case .singleEdge, .singleEdgeMove:
             let sourceRows = orderedRealSubtitleRows(from: subtitles)
-            if behavior == .singleEdge,
-               let exactGapClosureProposal = exactDetachedGapClosureProposal(
-                    from: sourceRows,
-                    segmentID: segmentID,
-                    edge: edge,
-                    targetFrame: targetFrame,
-                    fps: fps
-               ) {
-                return exactGapClosureProposal
-            }
             let previewRows = orderedRealSubtitleRows(
                 from: SubtitleBoundaryAdjustment.adjustedRows(
                     from: sourceRows,
@@ -161,10 +151,41 @@ struct SubtitleSegmentMergeProposal: Identifiable, Equatable, Sendable {
                     magnetSnappingStrengthStep: magnetSnappingStrengthStep
                 )
             )
+            let sourceRanges = Dictionary(
+                uniqueKeysWithValues: sourceRows.map { ($0.id, FrameClockSync.segmentFrameRange(for: $0, fps: fps)) }
+            )
+            let previewRanges = Dictionary(
+                uniqueKeysWithValues: previewRows.map { ($0.id, FrameClockSync.segmentFrameRange(for: $0, fps: fps)) }
+            )
             let previewIDs = Set(previewRows.map(\.id))
-            let coveredSegmentIDs = sourceRows
+            var coveredSegmentIDs = sourceRows
                 .map(\.id)
                 .filter { $0 != segmentID && !previewIDs.contains($0) }
+            if coveredSegmentIDs.isEmpty,
+               let sourceIndex = sourceRows.firstIndex(where: { $0.id == segmentID }),
+               let keepRange = previewRanges[segmentID],
+               let sourceRange = sourceRanges[segmentID] {
+                switch edge {
+                case .start:
+                    if sourceIndex > 0 {
+                        let previous = sourceRows[sourceIndex - 1]
+                        if let previousRange = sourceRanges[previous.id],
+                           previousRange.upperBound < sourceRange.lowerBound,
+                           keepRange.lowerBound < previousRange.upperBound {
+                            coveredSegmentIDs = [previous.id]
+                        }
+                    }
+                case .end:
+                    if sourceIndex + 1 < sourceRows.count {
+                        let next = sourceRows[sourceIndex + 1]
+                        if let nextRange = sourceRanges[next.id],
+                           nextRange.lowerBound > sourceRange.upperBound,
+                           keepRange.upperBound > nextRange.lowerBound {
+                            coveredSegmentIDs = [next.id]
+                        }
+                    }
+                }
+            }
             guard !coveredSegmentIDs.isEmpty,
                   let keepSegment = previewRows.first(where: { $0.id == segmentID }) else {
                 return nil
@@ -189,87 +210,6 @@ struct SubtitleSegmentMergeProposal: Identifiable, Equatable, Sendable {
             )
         case .pairedBoundary:
             return nil
-        }
-    }
-
-    private static func exactDetachedGapClosureProposal(
-        from sourceRows: [SubtitleSegment],
-        segmentID: UUID,
-        edge: SubtitleBoundaryEdge,
-        targetFrame: Int,
-        fps: Double
-    ) -> SubtitleSegmentMergeProposal? {
-        guard let index = sourceRows.firstIndex(where: { $0.id == segmentID }) else { return nil }
-        let ranges = SubtitleBoundaryAdjustment.frameRanges(from: sourceRows, fps: fps)
-        let current = sourceRows[index]
-        guard let currentRange = ranges[current.id] else { return nil }
-
-        switch edge {
-        case .start:
-            guard index > 0 else { return nil }
-            let previous = sourceRows[index - 1]
-            guard let previousRange = ranges[previous.id],
-                  previousRange.endFrame < currentRange.startFrame,
-                  targetFrame == previousRange.endFrame else {
-                return nil
-            }
-            let previewRows = SubtitleTimelineRows.renumber(
-                sourceRows
-                    .filter { $0.id != previous.id }
-                    .map { segment in
-                        guard segment.id == current.id else { return segment }
-                        return segment.updatingTiming(
-                            start: FrameClockSync.time(for: previousRange.endFrame, fps: fps),
-                            end: FrameClockSync.time(for: currentRange.endFrame, fps: fps)
-                        )
-                    }
-            )
-            return SubtitleSegmentMergeProposal(
-                leftSegmentID: previous.id,
-                rightSegmentID: current.id,
-                keepSegmentID: current.id,
-                coveredSegmentIDs: [previous.id],
-                selectedSegmentIDs: [previous.id, current.id],
-                draggedSegmentID: current.id,
-                isMergeOnly: [previous, current].contains(where: \.isBlankManualAddRow),
-                target: .previous,
-                proposedStartFrame: previousRange.endFrame,
-                proposedEndFrame: currentRange.endFrame,
-                previewSubtitles: previewRows
-            )
-
-        case .end:
-            guard index + 1 < sourceRows.count else { return nil }
-            let next = sourceRows[index + 1]
-            guard let nextRange = ranges[next.id],
-                  nextRange.startFrame > currentRange.endFrame,
-                  targetFrame == nextRange.startFrame else {
-                return nil
-            }
-            let previewRows = SubtitleTimelineRows.renumber(
-                sourceRows
-                    .filter { $0.id != next.id }
-                    .map { segment in
-                        guard segment.id == current.id else { return segment }
-                        return segment.updatingTiming(
-                            start: FrameClockSync.time(for: currentRange.startFrame, fps: fps),
-                            end: FrameClockSync.time(for: nextRange.startFrame, fps: fps)
-                        )
-                    }
-            )
-            return SubtitleSegmentMergeProposal(
-                leftSegmentID: current.id,
-                rightSegmentID: next.id,
-                keepSegmentID: current.id,
-                coveredSegmentIDs: [next.id],
-                selectedSegmentIDs: [current.id, next.id],
-                draggedSegmentID: current.id,
-                isMergeOnly: [current, next].contains(where: \.isBlankManualAddRow),
-                target: .next,
-                proposedStartFrame: currentRange.startFrame,
-                proposedEndFrame: nextRange.startFrame,
-                previewSubtitles: previewRows
-            )
         }
     }
 

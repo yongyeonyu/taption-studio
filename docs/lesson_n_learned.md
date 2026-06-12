@@ -13,6 +13,15 @@
 ## Lessons
 
 ### 2026-06-12
+- 자막 경계 화살표 드래그에서 무음 세그먼트 1개만 닫는 계약은 유지하되, long-press로 `singleEdge`에서 `singleEdgeMove`로 승격될 때 drag 원본(`originalSubtitles` / `dragContext`)을 현재 preview 상태로 다시 잡으면 안 된다.
+  - 이유: mode promotion 시 원본이 이미 늘어나거나 이동한 preview rows로 바뀌면, exact single-gap close 직전 상태가 새 출발점이 되어 덮치기 popup 판단이 앞당겨진다. 결과적으로 같은 화살표 드래그라도 손가락 체류 시간에 따라 popup contract가 흔들린다.
+  - 원칙: boundary drag의 popup/overwrite 판단은 최초 drag 시작 시점의 원본 rows와 같은 magnet 설정을 끝까지 유지해야 한다. behavior가 `singleEdgeMove`로 바뀌더라도 source-of-truth는 새로 캡처하지 않고 이어받는다.
+- 자막에디터 편집모드와 자막세그먼트 편집모드는 화면 터치나 외부 키보드 `Escape`로 취소되면 안 되고, iPad 소프트웨어 키보드 숨기기 또는 외부 키보드 `Enter`로만 종료되어야 한다.
+  - 이유: 전역 outside-touch dismiss나 trackpad/video touch intercept가 살아 있으면, 텍스트 입력과 무관한 화면 터치만으로 편집 세션이 무너져 사용자가 “키보드만 닫고 계속 편집한다”는 iPad UX 계약을 잃는다. `Escape`까지 종료로 열어두면 외부 키보드 경로도 동일하게 계약이 넓어져 재발 포인트가 된다.
+  - 원칙: text editing teardown은 `keyboardWillHide` 기반 소프트웨어 키보드 종료와 hardware `Return/Enter` 경로에만 묶는다. owner view에서 outside tap, trackpad touch, video touch, `Escape`를 별도 dismiss trigger로 추가하지 않는다.
+- 자막세그먼트 편집모드에서 iPad 소프트웨어 키보드가 올라오면, 타임라인의 자막 세그먼트 패널도 키보드 높이만큼 함께 올라가야 한다.
+  - 이유: 루트 캔버스가 `ignoresSafeArea(.keyboard)`를 유지하더라도, 실제 `SubtitleSegmentsPanelView` bottom inset이 subtitle editor에만 묶여 있으면 timeline inline edit 중인 세그먼트는 다시 키보드 아래로 눌린다. 그러면 “세그먼트가 키보드 위로 따라 올라오는” 기존 UX가 사라진다.
+  - 원칙: timeline inline edit의 키보드 UX는 공용 `KeyboardNavigationOverlayPolicy`를 통해 safe-area ignore와 panel lift를 같이 공유해야 한다. owner view에서 `isSubtitleEditorTextFocused` 단일 조건으로 keyboard lift를 분기하지 않는다.
 - 자막세그먼트(타임라인 inline text) 편집모드에서도 플로팅 키보드 오버레이용 루트 캔버스는 subtitle editor와 동일하게 software keyboard safe area를 무시해야 한다.
   - 이유: subtitle editor만 `ignoresSafeArea(.keyboard)`를 적용하고 timeline edit는 그대로 두면, 키보드가 올라온 순간 루트 geometry가 먼저 줄어든다. 그 상태에서 플로팅 키보드 clamp가 다시 `keyboardHeight`까지 반영되어, 결과적으로 세로 이동 범위가 거의 사라지고 가로로만 움직이는 것처럼 보이는 이중 clamp가 생긴다.
   - 원칙: floating keyboard overlay는 “실제 화면 높이 - 키보드 영역” 기준으로만 clamp되어야 한다. 따라서 subtitle editor와 timeline subtitle edit 모두 동일한 keyboard-safe-area ignore 규칙을 공유해야 한다.

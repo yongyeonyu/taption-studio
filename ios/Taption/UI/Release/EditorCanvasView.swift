@@ -202,7 +202,19 @@ struct EditorCanvasView: View {
         }
     }
 
+    var ignoresKeyboard: Bool {
+        KeyboardNavigationOverlayPolicy.shouldIgnoreKeyboardSafeAreaDuringTextEditing(
+            isSubtitleEditorTextFocused: isSubtitleEditorTextFocused,
+            editingSubtitleEditorID: editingSubtitleEditorID,
+            isTimelineSubtitleTextFocused: isTimelineSubtitleTextFocused,
+            editingTimelineSubtitleID: editingTimelineSubtitleID
+        )
+    }
+
     var effectiveKeyboardNavigationHeight: CGFloat {
+        guard ignoresKeyboard else {
+            return 0
+        }
         if keyboardHeight > 80 {
             return keyboardHeight
         }
@@ -469,10 +481,6 @@ struct EditorCanvasView: View {
                 topReservedHeight: topReservedHeight,
                 layoutPreference: effectiveEditorLayoutPreference
             )
-            let subtitleEditorWidgetFrame = subtitleEditorWidgetFrame(
-                from: specs,
-                topReservedHeight: topReservedHeight
-            )
             let subtitleSegmentsWidgetFrame = subtitleSegmentsWidgetFrame(
                 from: specs,
                 topReservedHeight: topReservedHeight
@@ -521,23 +529,12 @@ struct EditorCanvasView: View {
             }
             .frame(width: proxy.size.width, height: proxy.size.height, alignment: .top)
             .background(chromeStyle.appBackground)
-            .overlay {
-                TouchDismissDetectionView {
-                    dismissActiveSubtitleEditor()
-                }
-            }
             .animation(.easeOut(duration: 0.18), value: specs)
             .overlay {
                 popupOverlays()
             }
             .overlay {
                 outsideEditorPanelDismissOverlay(subtitleSegmentsWidgetFrame: subtitleSegmentsWidgetFrame)
-            }
-            .overlay {
-                outsideSubtitleEditorDismissOverlay(
-                    subtitleEditorFrame: subtitleEditorWidgetFrame,
-                    subtitleSegmentsFrame: subtitleSegmentsWidgetFrame
-                )
             }
             .overlay(alignment: .topLeading) {
                 if isHomeScreen && !recentProjects.isEmpty {
@@ -619,12 +616,7 @@ struct EditorCanvasView: View {
         .ignoresSafeArea(.container, edges: .bottom)
         .modifier(
             SubtitleEditorKeyboardOverlayModifier(
-                ignoresKeyboard: KeyboardNavigationOverlayPolicy.shouldIgnoreKeyboardSafeAreaDuringTextEditing(
-                    isSubtitleEditorTextFocused: isSubtitleEditorTextFocused,
-                    editingSubtitleEditorID: editingSubtitleEditorID,
-                    isTimelineSubtitleTextFocused: isTimelineSubtitleTextFocused,
-                    editingTimelineSubtitleID: editingTimelineSubtitleID
-                )
+                ignoresKeyboard: ignoresKeyboard
             )
         )
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillChangeFrameNotification)) { notification in
@@ -715,7 +707,18 @@ struct EditorCanvasView: View {
     }
 
     private func handleKeyboardWillHide() {
+        let previousKeyboardHeight = keyboardHeight
         keyboardHeight = 0
+        if KeyboardNavigationOverlayPolicy.shouldDismissEditingOnSoftwareKeyboardHide(
+            keyboardHeight: previousKeyboardHeight,
+            isKeyboardRetentionActive: textInputNavigationController.isKeyboardRetentionActive,
+            hasPendingSubtitleEditorTransfer: textInputNavigationController.pendingSubtitleEditorTransferTargetID != nil,
+            editingSubtitleEditorID: editingSubtitleEditorID,
+            editingTimelineSubtitleID: editingTimelineSubtitleID
+        ) {
+            dismissActiveSubtitleEditor()
+            return
+        }
         guard !textInputNavigationController.isKeyboardRetentionActive,
               textInputNavigationController.pendingSubtitleEditorTransferTargetID == nil else {
             return
@@ -761,65 +764,5 @@ struct EditorCanvasView: View {
         if let proposal = onTabPressed() {
             requestSubtitleMergeProposal(proposal)
         }
-    }
-}
-
-struct TouchDismissDetectionView: UIViewRepresentable {
-    let dismissAction: () -> Void
-
-    func makeUIView(context: Context) -> TouchDismissDetectionUIView {
-        let view = TouchDismissDetectionUIView()
-        view.dismissAction = dismissAction
-        return view
-    }
-
-    func updateUIView(_ uiView: TouchDismissDetectionUIView, context: Context) {
-        uiView.dismissAction = dismissAction
-    }
-}
-
-class TouchDismissDetectionUIView: UIView {
-    var dismissAction: (() -> Void)?
-
-    override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
-        guard let window = self.window else {
-            return super.hitTest(point, with: event)
-        }
-
-        let hitView = super.hitTest(point, with: event)
-
-        if let responder = window.taptionFirstResponder {
-            if responder is UITextField || responder is UITextView {
-                var isTextInput = false
-                var current: UIView? = hitView
-                while let view = current {
-                    if view is UITextField || view is UITextView || String(describing: type(of: view)).contains("Keyboard") {
-                        isTextInput = true
-                        break
-                    }
-                    current = view.superview
-                }
-
-                if !isTextInput {
-                    dismissAction?()
-                }
-            }
-        }
-
-        return nil
-    }
-}
-
-private extension UIView {
-    var taptionFirstResponder: UIView? {
-        if isFirstResponder {
-            return self
-        }
-        for subview in subviews {
-            if let responder = subview.taptionFirstResponder {
-                return responder
-            }
-        }
-        return nil
     }
 }

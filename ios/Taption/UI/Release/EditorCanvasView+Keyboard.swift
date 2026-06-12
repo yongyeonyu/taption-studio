@@ -151,35 +151,21 @@ extension EditorCanvasView {
     }
 
     func endInlineTextEditingForTouchWidgetTouch() -> Bool {
-        let shouldConsumeTouch = TimelineTrackpadGesturePolicy.shouldConsumeTouchForEditingDismiss(
+        TimelineTrackpadGesturePolicy.shouldConsumeTouchForEditingDismiss(
             isSubtitleEditorTextFocused: isSubtitleEditorTextFocused,
             isTimelineSubtitleTextFocused: isTimelineSubtitleTextFocused,
             editingSubtitleEditorID: editingSubtitleEditorID,
             editingTimelineSubtitleID: editingTimelineSubtitleID
         )
-        guard shouldConsumeTouch else {
-            return false
-        }
-        textInputNavigationController.cancelPendingSubtitleEditorTransfer()
-        editorMode = .normal(selectedID: selectedSubtitleID)
-        UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
-        return true
     }
 
     func endSubtitleEditorTextEditingForVideoWidgetTouch() -> Bool {
-        let shouldConsumeTouch = TimelineTrackpadGesturePolicy.shouldConsumeVideoWidgetTouchForSubtitleEditorDismiss(
+        TimelineTrackpadGesturePolicy.shouldConsumeVideoWidgetTouchForSubtitleEditorDismiss(
             isSubtitleEditorTextFocused: isSubtitleEditorTextFocused,
             editingSubtitleEditorID: editingSubtitleEditorID,
             isTimelineSubtitleTextFocused: isTimelineSubtitleTextFocused,
             editingTimelineSubtitleID: editingTimelineSubtitleID
         )
-        guard shouldConsumeTouch else {
-            return false
-        }
-        textInputNavigationController.cancelPendingSubtitleEditorTransfer()
-        editorMode = .normal(selectedID: selectedSubtitleID)
-        UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
-        return true
     }
 
     var shouldCaptureVideoWidgetTouchForEditingDismiss: Bool {
@@ -219,14 +205,16 @@ extension EditorCanvasView {
     func moveKeyboardNavigationUp() {
         if activeKeyboardNavigationMode == .subtitleEditor {
             guard let currentID = textInputNavigationController.keyboardNavigationCurrentSegmentID(
-                    fallback: editingSubtitleEditorID
-                  ),
-                  let targetID = KeyboardNavigationOverlayPolicy.adjacentEditableSubtitleID(
-                    in: editorSubtitles,
-                    currentID: currentID,
-                    direction: .up
-                  ) else {
-                textInputNavigationController.endKeyboardNavigationInteraction()
+                fallback: editingSubtitleEditorID
+            ) else {
+                return
+            }
+            guard let targetID = KeyboardNavigationOverlayPolicy.adjacentEditableSubtitleID(
+                in: editorSubtitles,
+                currentID: currentID,
+                direction: .up
+            ) else {
+                editorMode = .editingSubtitleEditor(segmentID: currentID)
                 return
             }
             beginSubtitleEditorTextEditing(
@@ -259,14 +247,16 @@ extension EditorCanvasView {
     func moveKeyboardNavigationDown() {
         if activeKeyboardNavigationMode == .subtitleEditor {
             guard let currentID = textInputNavigationController.keyboardNavigationCurrentSegmentID(
-                    fallback: editingSubtitleEditorID
-                  ),
-                  let targetID = KeyboardNavigationOverlayPolicy.adjacentEditableSubtitleID(
-                    in: editorSubtitles,
-                    currentID: currentID,
-                    direction: .down
-                  ) else {
-                textInputNavigationController.endKeyboardNavigationInteraction()
+                fallback: editingSubtitleEditorID
+            ) else {
+                return
+            }
+            guard let targetID = KeyboardNavigationOverlayPolicy.adjacentEditableSubtitleID(
+                in: editorSubtitles,
+                currentID: currentID,
+                direction: .down
+            ) else {
+                editorMode = .editingSubtitleEditor(segmentID: currentID)
                 return
             }
             beginSubtitleEditorTextEditing(
@@ -496,31 +486,5 @@ extension EditorCanvasView {
         textInputNavigationController.clear()
         editorMode = .normal(selectedID: selectedSubtitleID)
         UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
-    }
-
-    @ViewBuilder
-    func outsideSubtitleEditorDismissOverlay(
-        subtitleEditorFrame: CGRect?,
-        subtitleSegmentsFrame: CGRect?
-    ) -> some View {
-        let activeEditorFrame: CGRect? = {
-            switch editorMode {
-            case .editingSubtitleEditor:
-                subtitleEditorFrame
-            case .editingTimeline:
-                subtitleSegmentsFrame
-            case .normal:
-                nil
-            }
-        }()
-
-        if editorMode.isEditing && keyboardHeight > 80,
-           let activeEditorFrame {
-            // Only software-keyboard sessions should dismiss on outside taps.
-            outsideRectDismissOverlay(
-                excludedRect: activeEditorFrame,
-                action: dismissActiveSubtitleEditor
-            )
-        }
     }
 }

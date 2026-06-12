@@ -25,20 +25,20 @@ extension EditorSettingsPopupView {
 
     var magnetSnappingStrengthRow: some View {
         let strengthBinding = Binding<Double>(
-            get: { Double(settings.magnetSnappingStrengthStep) },
+            get: { Double(settings.displayedMagnetSnappingStrengthStep) },
             set: { newValue in
-                onChange(settings.updatingMagnetSnappingStrengthStep(Int(newValue.rounded())))
+                onChange(settings.updatingDisplayedMagnetSnappingStrengthStep(Int(newValue.rounded())))
             }
         )
         return sliderValueRow(
             title: uiText(AppUIStrings.settingsMagnetSnappingStrengthTitle),
             detail: uiText(AppUIStrings.settingsMagnetSnappingStrengthDetail),
             value: strengthBinding,
-            range: Double(EditorInterfaceSettings.minimumMagnetSnappingStrengthStep)...Double(EditorInterfaceSettings.maximumMagnetSnappingStrengthStep),
+            range: Double(EditorInterfaceSettings.minimumDisplayedMagnetSnappingStrengthStep)...Double(EditorInterfaceSettings.maximumDisplayedMagnetSnappingStrengthStep),
             step: 1,
             valueText: magnetSnappingStrengthDisplayValue,
-            minLabel: "-5",
-            maxLabel: "+5",
+            minLabel: "-10",
+            maxLabel: "+10",
             accessibilityID: "slider.settings.magnet_snapping_strength"
         )
         .opacity(settings.enableMagnetSnapping ? 1 : 0.5)
@@ -439,7 +439,7 @@ extension EditorSettingsPopupView {
     }
 
     var magnetSnappingStrengthDisplayValue: String {
-        let step = settings.magnetSnappingStrengthStep
+        let step = settings.displayedMagnetSnappingStrengthStep
         if step == 0 {
             return "0"
         }

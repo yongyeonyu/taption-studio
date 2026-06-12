@@ -3,10 +3,12 @@ import Testing
 
 struct SubtitleBoundaryHandleVisualPolicyTests {
     @Test func arrowMetricsUseSquareVisibleGeometry() {
-        #expect(SubtitleBoundaryArrowMetrics.visibleWidth == 28)
-        #expect(SubtitleBoundaryArrowMetrics.visibleHeight == 28)
+        #expect(SubtitleBoundaryArrowMetrics.visibleWidth == 24)
+        #expect(SubtitleBoundaryArrowMetrics.visibleHeight == 24)
         #expect(SubtitleBoundaryArrowMetrics.visibleWidth == SubtitleBoundaryArrowMetrics.visibleHeight)
-        #expect(SubtitleBoundaryArrowMetrics.visibleWidth > SubtitleBoundaryArrowMetrics.legacyVisibleSize)
+        #expect(SubtitleBoundaryArrowMetrics.visibleWidth == SubtitleBoundaryArrowMetrics.legacyVisibleSize)
+        #expect(BoundaryHandleInteractionTuning.touchTargetSize == 52)
+        #expect(BoundaryHandleInteractionTuning.touchTargetSize > SubtitleBoundaryArrowMetrics.visibleWidth)
     }
 
     @Test func arrowMetricsUseHalfWidthHeadAndHalfHeightBody() {

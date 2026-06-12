@@ -4,10 +4,15 @@ build/
 Reports/
 **/Reports/
 .codex_work/
+.agents/*/
+ios/.env
+ios/Scripts/__pycache__/
+ios/*.log
+ios/test_output*.txt
+test_run_audit.log
 
 # Xcode user-specific data
 **/xcuserdata/
 **/*.xcuserstate
 build_data/
 **/build_data/
-

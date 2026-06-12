@@ -63,4 +63,42 @@ struct BurnedSubtitleVideoEncodingPolicyTests {
         #expect(policy.allowsMultiPass == false)
         #expect(policy.progressPollNanoseconds >= 140_000_000)
     }
+
+    @Test func av1SourceUsesCompatibilityProxyAndHevcOnlyExportPolicy() {
+        let sourceProfile = BurnedSubtitleVideoSourceProfile(
+            codec: "AV1",
+            bitrate: 12_000_000,
+            colorPrimaries: "BT.709",
+            transferFunction: "BT.709",
+            hdrSummary: nil,
+            resolutionWidth: 1920,
+            resolutionHeight: 1080,
+            fps: 30
+        )
+        let deviceProfile = BurnedSubtitleVideoEncodingPolicy.makeDeviceProfile(
+            processorCount: 8,
+            physicalMemoryBytes: 8_000_000_000,
+            lowPowerModeEnabled: false,
+            thermalStateRawValue: 0
+        )
+
+        let policy = BurnedSubtitleVideoEncodingPolicy.sessionPolicy(
+            sourceProfile: sourceProfile,
+            deviceProfile: deviceProfile,
+            outputFormat: .mp4,
+            renderWidth: 1920,
+            renderHeight: 1080,
+            requireHEVCOutput: true
+        )
+
+        #expect(sourceProfile.isAV1)
+        #expect(sourceProfile.requiresCompatibilityProxy)
+        #expect(
+            policy.presetCandidates
+                == BurnedSubtitleVideoEncodingPolicy.hevcPresetCandidates(
+                    renderWidth: 1920,
+                    renderHeight: 1080
+                )
+        )
+    }
 }

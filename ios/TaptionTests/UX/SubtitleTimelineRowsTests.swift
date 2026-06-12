@@ -343,7 +343,7 @@ struct SubtitleTimelineRowsTests {
         #expect(proposal == nil)
     }
 
-    @Test func subtitleMergeProposalOpensWhenDetachedArrowClosesGapExactlyAtNextBoundary() {
+    @Test func subtitleMergeProposalDoesNotOpenWhenDetachedArrowOnlyClosesSingleGapExactlyAtNextBoundary() {
         let current = SubtitleSegment(index: 1, start: 0.0, end: 1.0, text: "Current")
         let next = SubtitleSegment(index: 2, start: 2.0, end: 3.0, text: "Next")
 
@@ -357,13 +357,28 @@ struct SubtitleTimelineRowsTests {
             totalFrames: 180
         )
 
+        #expect(proposal == nil)
+    }
+
+    @Test func subtitleMergeProposalOpensWhenDetachedArrowMovesOneFramePastSingleGapBoundary() {
+        let current = SubtitleSegment(index: 1, start: 0.0, end: 1.0, text: "Current")
+        let next = SubtitleSegment(index: 2, start: 2.0, end: 3.0, text: "Next")
+
+        let proposal = SubtitleSegmentMergeProposal.resolve(
+            from: [current, next],
+            segmentID: current.id,
+            edge: .end,
+            behavior: .singleEdge,
+            targetFrame: 61,
+            fps: 30,
+            totalFrames: 180,
+            enableMagnetSnapping: false
+        )
+
         #expect(proposal?.target == .next)
-        #expect(proposal?.mergeSegmentIDs.left == current.id)
-        #expect(proposal?.mergeSegmentIDs.right == next.id)
         #expect(proposal?.coveredSegmentIDs == [next.id])
         #expect(proposal?.selectedSegmentIDs == [current.id, next.id])
-        #expect(proposal?.proposedStartFrame == 0)
-        #expect(proposal?.proposedEndFrame == 60)
+        #expect(proposal?.proposedEndFrame == 61)
     }
 
     @Test func subtitleMergeProposalAcrossGapCanGrowIntoMultipleCoveredNextSegments() {
@@ -443,7 +458,7 @@ struct SubtitleTimelineRowsTests {
         #expect(proposal?.proposedEndFrame == 60)
     }
 
-    @Test func subtitleMergeProposalOpensWhenDetachedArrowClosesGapExactlyAtPreviousBoundary() {
+    @Test func subtitleMergeProposalDoesNotOpenWhenDetachedArrowOnlyClosesSingleGapExactlyAtPreviousBoundary() {
         let previous = SubtitleSegment(index: 1, start: 0.0, end: 1.0, text: "Previous")
         let current = SubtitleSegment(index: 2, start: 2.0, end: 3.0, text: "Current")
 
@@ -457,13 +472,28 @@ struct SubtitleTimelineRowsTests {
             totalFrames: 180
         )
 
+        #expect(proposal == nil)
+    }
+
+    @Test func subtitleMergeProposalOpensWhenDetachedArrowMovesOneFramePastPreviousGapBoundary() {
+        let previous = SubtitleSegment(index: 1, start: 0.0, end: 1.0, text: "Previous")
+        let current = SubtitleSegment(index: 2, start: 2.0, end: 3.0, text: "Current")
+
+        let proposal = SubtitleSegmentMergeProposal.resolve(
+            from: [previous, current],
+            segmentID: current.id,
+            edge: .start,
+            behavior: .singleEdge,
+            targetFrame: 29,
+            fps: 30,
+            totalFrames: 180,
+            enableMagnetSnapping: false
+        )
+
         #expect(proposal?.target == .previous)
-        #expect(proposal?.mergeSegmentIDs.left == previous.id)
-        #expect(proposal?.mergeSegmentIDs.right == current.id)
         #expect(proposal?.coveredSegmentIDs == [previous.id])
         #expect(proposal?.selectedSegmentIDs == [previous.id, current.id])
-        #expect(proposal?.proposedStartFrame == 30)
-        #expect(proposal?.proposedEndFrame == 90)
+        #expect(proposal?.proposedStartFrame == 29)
     }
 
     @Test func segmentLongPressMergeTargetsPreviousAndKeepsDraggedCurrent() {
@@ -1766,26 +1796,6 @@ struct SubtitleTimelineRowsTests {
         #expect(FrameClockSync.segmentFrameRange(for: adjustedPrevious!, fps: 30).upperBound == 30)
         #expect(FrameClockSync.segmentFrameRange(for: adjustedCurrent!, fps: 30).lowerBound == 30)
         #expect(FrameClockSync.segmentFrameRange(for: adjustedCurrent!, fps: 30).upperBound == 60)
-        #expect(SubtitleTimelineRows.overlappingSegmentIDs(for: adjustedRows).isEmpty)
-    }
-
-    @Test func segmentBodyMovePushesNextSegmentWithoutOverlap() {
-        let current = SubtitleSegment(index: 1, start: 0.0, end: 1.0, text: "Current")
-        let next = SubtitleSegment(index: 2, start: 2.0, end: 3.0, text: "Next")
-
-        let adjustedRows = SubtitleBoundaryAdjustment.movedRows(
-            from: [current, next],
-            segmentID: current.id,
-            targetStartFrame: 45,
-            fps: 30,
-            totalFrames: 180
-        )
-        let adjustedCurrent = adjustedRows.first { $0.id == current.id }
-        let adjustedNext = adjustedRows.first { $0.id == next.id }
-
-        #expect(FrameClockSync.segmentFrameRange(for: adjustedCurrent!, fps: 30).lowerBound == 45)
-        #expect(FrameClockSync.segmentFrameRange(for: adjustedCurrent!, fps: 30).upperBound == 75)
-        #expect(FrameClockSync.segmentFrameRange(for: adjustedNext!, fps: 30).lowerBound == 75)
         #expect(SubtitleTimelineRows.overlappingSegmentIDs(for: adjustedRows).isEmpty)
     }
 

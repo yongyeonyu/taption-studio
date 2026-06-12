@@ -1410,6 +1410,11 @@ extension ContentViewModelTests {
         model.selectedVideoURL = URL(fileURLWithPath: "/tmp/sample.mp4")
         model.waveformPeaks = [0.2, 0.7, 0.1]
         model.loadVideo(from: URL(fileURLWithPath: "/tmp/sample.mp4"))
+        model.loadedMediaRuntimeOverrides = ContentViewModel.LoadedMediaRuntimeOverrides(
+            exportSource: .fileURL(URL(fileURLWithPath: "/tmp/sample-hevc-proxy.mov")),
+            waveformSourceID: "sample.mp4",
+            waveformCacheKey: "compatibility-proxy:sample-hevc-proxy.mov"
+        )
         model.waveformCache = WaveformLowResolutionCache.build(
             peaks: model.waveformPeaks,
             duration: 1,
@@ -1428,6 +1433,7 @@ extension ContentViewModelTests {
         #expect(model.selectedSubtitleID == nil)
         #expect(model.selectedSrtURL == nil)
         #expect(model.selectedVideoURL == nil)
+        #expect(model.loadedMediaRuntimeOverrides == nil)
         #expect(model.waveformPeaks.isEmpty)
         #expect(model.waveformCache.isEmpty)
         #expect(model.waveformLoadState == .idle)

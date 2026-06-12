@@ -17,6 +17,22 @@ extension ContentViewModel {
                 return
             }
 
+            if let runtimeOverrides = loadedMediaRuntimeOverrides,
+               runtimeOverrides.prefersPlayerAssetWaveformReload,
+               let asset = player?.currentItem?.asset,
+               let sourceID = runtimeOverrides.waveformSourceID {
+                let requestID = waveformSpeechRegionSession.beginRequest()
+                waveformSpeechRegionLoadState = .loading(requestID: requestID, progress: 0.0)
+                scheduleWaveformSpeechRegionLoad(
+                    from: asset,
+                    sourceID: sourceID,
+                    cacheKey: runtimeOverrides.waveformCacheKey,
+                    requestID: requestID,
+                    reason: reason
+                )
+                return
+            }
+
             if let selectedVideoURL {
                 let requestID = waveformSpeechRegionSession.beginRequest()
                 waveformSpeechRegionLoadState = .loading(requestID: requestID, progress: 0.0)

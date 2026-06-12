@@ -180,6 +180,7 @@ defer:
 ```
 
 - `ACK`와 `WORKING`은 사용자가 현재 잼민이가 실제로 일하는지 바로 알 수 있게 root conversation에 남기는 짧은 가시 신호다.
+- 새 packet을 받으면 root conversation의 `ACK | 역할 | 범위` 직후에 현재 Jammini worker conversation에도 `WORKING | 역할 | packet received` 한 줄을 남겨 worker chat 창에서도 수신 사실이 즉시 보이게 한다.
 
 ## Shell Helper
 
@@ -217,8 +218,10 @@ the main project conversation apart from Jammini's worker session.
 As of `2026-06-12`, the practical ACK/route proof is:
 
 1. `ios/Scripts/jammini_watchdog.sh --status`
-2. send one bounded ACK probe through the helper and confirm a root reply such as
-   `ACK | 잼민이 | ...`
+2. `ios/Scripts/jammini_watchdog.sh --ack-probe`
+3. confirm both:
+   - a root reply such as `ACK | 잼민이 | ...`
+   - a worker-thread receipt such as `WORKING | 잼민이 | packet received`
 
 `--bootstrap --dry-run` is only a prompt rendering check. It is not sufficient
 proof that the worker route is alive.

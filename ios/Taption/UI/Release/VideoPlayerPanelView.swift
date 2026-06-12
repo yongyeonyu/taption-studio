@@ -640,7 +640,7 @@ struct VerticalVolumeSlider: View {
     let player: AVPlayer?
     @Binding var volume: Float
     @Binding var isInteracting: Bool
-    private let volumeTrackHeight: CGFloat = 90
+    private let volumeTrackHeight: CGFloat = 180
     private let volumeTrackWidth: CGFloat = 36
     private let volumeTrackSideInset: CGFloat = 10
     private let volumeSliderIconHeight: CGFloat = 24

@@ -83,6 +83,9 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
     // Keep the previous +4 stored value readable so existing users do not lose their actual text size.
     static let maximumTextSizeStep = 4
     static let maximumAdjustableTextSizeStep = maximumDisplayedTextSizeStep - displayedTextSizeBaselineOffset
+    static let displayedMagnetSnappingStrengthBaselineOffset = 5
+    static let minimumDisplayedMagnetSnappingStrengthStep = -10
+    static let maximumDisplayedMagnetSnappingStrengthStep = 10
     static let minimumSilenceRemovalThreshold: Double = 0.1
     static let maximumSilenceRemovalThreshold: Double = 2.0
     static let defaultSilenceRemovalThreshold: Double = 0.2
@@ -96,7 +99,7 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
     static let maximumTrackpadHorizontalSensitivityStep: Double = 32
     static let trackpadHorizontalSensitivityStepInterval: Double = 0.5
     static let defaultTrackpadHorizontalSensitivityStep: Double = 0
-    static let minimumMagnetSnappingStrengthStep = -5
+    static let minimumMagnetSnappingStrengthStep = minimumDisplayedMagnetSnappingStrengthStep - displayedMagnetSnappingStrengthBaselineOffset
     static let maximumMagnetSnappingStrengthStep = 5
     static let defaultMagnetSnappingStrengthStep = 0
     static let minimumVoiceInputMicrophoneGainDecibels: Double = -12
@@ -277,6 +280,10 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
         Self.displayedTextSizeStep(forStoredStep: textSizeStep)
     }
 
+    var displayedMagnetSnappingStrengthStep: Int {
+        Self.displayedMagnetSnappingStrengthStep(forStoredStep: magnetSnappingStrengthStep)
+    }
+
     var palette: EditorChromePalette {
         EditorChromePalette(isWhiteModeEnabled: false)
     }
@@ -352,6 +359,12 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
     func updatingDisplayedTextSizeStep(_ displayedStep: Int) -> EditorInterfaceSettings {
         var copy = self
         copy.textSizeStep = Self.storedTextSizeStep(forDisplayedStep: displayedStep)
+        return copy.normalized
+    }
+
+    func updatingDisplayedMagnetSnappingStrengthStep(_ displayedStep: Int) -> EditorInterfaceSettings {
+        var copy = self
+        copy.magnetSnappingStrengthStep = Self.storedMagnetSnappingStrengthStep(forDisplayedStep: displayedStep)
         return copy.normalized
     }
 
@@ -612,6 +625,13 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
         )
     }
 
+    static func displayedMagnetSnappingStrengthStep(forStoredStep storedStep: Int) -> Int {
+        min(
+            max(storedStep + displayedMagnetSnappingStrengthBaselineOffset, minimumDisplayedMagnetSnappingStrengthStep),
+            maximumDisplayedMagnetSnappingStrengthStep
+        )
+    }
+
     static func clampedMagnetSnappingStrengthStep(_ step: Int) -> Int {
         min(max(step, minimumMagnetSnappingStrengthStep), maximumMagnetSnappingStrengthStep)
     }
@@ -628,6 +648,17 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
         return min(
             max(clampedDisplay - displayedTextSizeBaselineOffset, minimumTextSizeStep),
             maximumAdjustableTextSizeStep
+        )
+    }
+
+    static func storedMagnetSnappingStrengthStep(forDisplayedStep displayedStep: Int) -> Int {
+        let clampedDisplay = min(
+            max(displayedStep, minimumDisplayedMagnetSnappingStrengthStep),
+            maximumDisplayedMagnetSnappingStrengthStep
+        )
+        return min(
+            max(clampedDisplay - displayedMagnetSnappingStrengthBaselineOffset, minimumMagnetSnappingStrengthStep),
+            maximumMagnetSnappingStrengthStep
         )
     }
 
@@ -694,7 +725,6 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
         }
     }
 }
-
 
 
 

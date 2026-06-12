@@ -254,9 +254,9 @@ struct TimelineTrackpadGesturePolicyTests {
         #expect(filter.filteredFrame(100, finished: false) == 100)
     }
 
-    @Test func editingDismissConsumesTrackpadTouchWhenEitherEditorIsFocused() {
+    @Test func editingDismissNoLongerConsumesTrackpadTouchWhenEitherEditorIsFocused() {
         #expect(
-            TimelineTrackpadGesturePolicy.shouldConsumeTouchForEditingDismiss(
+            !TimelineTrackpadGesturePolicy.shouldConsumeTouchForEditingDismiss(
                 isSubtitleEditorTextFocused: true,
                 isTimelineSubtitleTextFocused: false,
                 editingSubtitleEditorID: nil,
@@ -264,7 +264,7 @@ struct TimelineTrackpadGesturePolicyTests {
             )
         )
         #expect(
-            TimelineTrackpadGesturePolicy.shouldConsumeTouchForEditingDismiss(
+            !TimelineTrackpadGesturePolicy.shouldConsumeTouchForEditingDismiss(
                 isSubtitleEditorTextFocused: false,
                 isTimelineSubtitleTextFocused: true,
                 editingSubtitleEditorID: nil,
@@ -273,9 +273,9 @@ struct TimelineTrackpadGesturePolicyTests {
         )
     }
 
-    @Test func editingDismissAlsoConsumesWhenFocusIDsRemainDuringKeyboardTearDown() {
+    @Test func editingDismissAlsoStaysDisabledWhenFocusIDsRemainDuringKeyboardTearDown() {
         #expect(
-            TimelineTrackpadGesturePolicy.shouldConsumeTouchForEditingDismiss(
+            !TimelineTrackpadGesturePolicy.shouldConsumeTouchForEditingDismiss(
                 isSubtitleEditorTextFocused: false,
                 isTimelineSubtitleTextFocused: false,
                 editingSubtitleEditorID: UUID(),
@@ -283,7 +283,7 @@ struct TimelineTrackpadGesturePolicyTests {
             )
         )
         #expect(
-            TimelineTrackpadGesturePolicy.shouldConsumeTouchForEditingDismiss(
+            !TimelineTrackpadGesturePolicy.shouldConsumeTouchForEditingDismiss(
                 isSubtitleEditorTextFocused: false,
                 isTimelineSubtitleTextFocused: false,
                 editingSubtitleEditorID: nil,
@@ -300,15 +300,15 @@ struct TimelineTrackpadGesturePolicyTests {
         )
     }
 
-    @Test func videoWidgetDismissConsumesSubtitleEditorEditingState() {
+    @Test func videoWidgetDismissNoLongerConsumesSubtitleEditorEditingState() {
         #expect(
-            TimelineTrackpadGesturePolicy.shouldConsumeVideoWidgetTouchForSubtitleEditorDismiss(
+            !TimelineTrackpadGesturePolicy.shouldConsumeVideoWidgetTouchForSubtitleEditorDismiss(
                 isSubtitleEditorTextFocused: true,
                 editingSubtitleEditorID: nil
             )
         )
         #expect(
-            TimelineTrackpadGesturePolicy.shouldConsumeVideoWidgetTouchForSubtitleEditorDismiss(
+            !TimelineTrackpadGesturePolicy.shouldConsumeVideoWidgetTouchForSubtitleEditorDismiss(
                 isSubtitleEditorTextFocused: false,
                 editingSubtitleEditorID: UUID()
             )

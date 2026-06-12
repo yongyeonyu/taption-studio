@@ -243,6 +243,7 @@ bootstrap_prompt() {
 - dirty worktree 보존
 - 사용자에게 보이는 앱 문구는 English 유지
 - 새 일감을 받으면 이 root conversation에 사용자가 바로 알아볼 수 있게 ACK | 역할 | 범위 한 줄을 먼저 남길 것
+- root ACK 직후 현재 잼민이 worker conversation에도 WORKING | 역할 | packet received 한 줄을 남겨 worker chat에서 수신 사실이 바로 보이게 할 것
 - Simulator는 owner가 명시한 경우에만 기본 검증에 포함
 - release/commit/push/account/payment/ad-console decision은 owner나 덱스의 명시 승인 없이는 하지 말 것
 - 덱스와의 내부 통신은 compact protocol을 우선 사용하고, 사람 설명은 필요할 때만 최소화할 것
@@ -286,6 +287,7 @@ ${file_list}
 - dirty worktree 보존
 - 사용자에게 보이는 앱 문구는 English 유지
 - 첫 응답은 반드시 이 active root conversation에 ACK | ${role} | ${scope:-bounded support slice} 한 줄만 남겨 사용자가 바로 알 수 있게 할 것
+- root ACK 직후 현재 worker conversation에는 WORKING | ${role} | packet received 한 줄을 남겨 Jammini chat 창에서도 수신 사실이 보이게 할 것
 - Simulator는 owner가 명시한 경우에만 기본 검증에 포함
 - release/commit/push/account/payment/ad-console decision은 하지 말 것
 - recurring timer, self-spawned heartbeat, idle nag task를 만들지 말 것

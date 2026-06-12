@@ -1,3 +1,27 @@
+## 2026-06-13 single-gap overwrite popup suppression hotfix
+
+1. Restore the boundary-drag contract so covering exactly one silence gap does not open the merge/overwrite popup and instead just deletes the gap and attaches the subtitle boundary.
+2. Preserve the original boundary-drag source and drag context when a long hold promotes the arrow from detached `singleEdge` to `singleEdgeMove`, so a slow hold cannot rebase popup logic onto an already-previewed subtitle state.
+3. Prove the fix with focused gap-close merge-proposal tests and add the contract to lessons learned.
+
+## 2026-06-13 AV1 playback compatibility + HEVC export hotfix
+
+1. Add a narrow runtime compatibility seam so AV1-backed MP4 inputs can open for playback and waveform/metadata loading without replacing the user's original selected source.
+2. Route subtitle-burned video export through the same compatibility override when present, while keeping the final rendered codec on the HEVC / H.265 path.
+3. Prove the batch with focused compatibility-policy and export-source tests instead of broad simulator coverage.
+
+## 2026-06-13 text edit touch-dismiss removal hotfix
+
+1. Remove touch-driven edit dismissal for both `EditorMode.editingSubtitleEditor` and `EditorMode.editingTimeline`, including the global outside-touch detector plus trackpad/video widget intercept paths.
+2. Keep software-keyboard hide as the only iPad on-screen-keyboard exit path, and keep hardware Enter as the explicit external-keyboard exit while removing hardware Escape-based teardown.
+3. Prove the contract with focused touch-dismiss policy tests and the existing keyboard-hide regression coverage, then record the UX rule in lessons learned.
+
+## 2026-06-13 timeline keyboard lift regression hotfix
+
+1. Restore the timeline subtitle-segment edit contract so the segment panel lifts above the iPad software keyboard again when `EditorMode.editingTimeline` is active.
+2. Re-anchor both the root keyboard safe-area ignore rule and the subtitle-segment panel bottom inset to the same shared keyboard-edit policy so timeline and subtitle-editor modes cannot drift apart again.
+3. Add a focused keyboard policy regression test plus a lesson note that explicitly protects this timeline keyboard-lift UX from future changes.
+
 ## 2026-06-13 ads internal-channel fallback hotfix
 
 1. Restore `AppEnvironment.isInternalBuild` so clearing `adminModeOverride` on launch no longer drops the internal build channel to release-only behavior.

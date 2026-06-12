@@ -190,8 +190,7 @@ enum HelpLanguage: String, CaseIterable, Identifiable, Equatable {
                 id: topic.id,
                 title: localizedTitle,
                 summary: immediateSummary(for: topic.id, localizedTitle: localizedTitle),
-                slides: localizedSlides,
-                notionPageURL: topic.notionPageURL
+                slides: localizedSlides
             )
         }
     }
@@ -463,7 +462,7 @@ enum HelpLanguage: String, CaseIterable, Identifiable, Equatable {
         case "help-segment-adjustment-slide-1":
             return "Drag the arrow handles on either side of the segment to change the subtitle duration."
         case "help-segment-adjustment-slide-2":
-            return "Press and hold the arrow handle until it turns neon yellow to slide the segment position while keeping its duration."
+            return "Tap a subtitle segment to select it, then use the arrow or diamond handles for timing adjustments."
         case "help-segment-adjustment-slide-3":
             return "Drag the diamond handle between subtitles to shift the boundary between adjacent segments."
         case "help-segment-adjustment-slide-4":
@@ -640,8 +639,7 @@ enum HelpTranslationCache {
     private static func topicsMatch(_ topics: [HelpTopic], sourceTopics: [HelpTopic]) -> Bool {
         guard topics.map(\.id) == sourceTopics.map(\.id) else { return false }
         return zip(topics, sourceTopics).allSatisfy { cachedTopic, sourceTopic in
-            cachedTopic.notionPageURL == sourceTopic.notionPageURL
-                && cachedTopic.slides.map(\.id) == sourceTopic.slides.map(\.id)
+            cachedTopic.slides.map(\.id) == sourceTopic.slides.map(\.id)
                 && zip(cachedTopic.slides, sourceTopic.slides).allSatisfy {
                     $0.imageName == $1.imageName
                 }
@@ -654,7 +652,6 @@ enum HelpTranslationCache {
             update(&hash, with: topic.id)
             update(&hash, with: topic.title)
             update(&hash, with: topic.summary)
-            update(&hash, with: topic.notionPageURL ?? "")
             for slide in topic.slides {
                 update(&hash, with: slide.id)
                 update(&hash, with: slide.imageName ?? "")

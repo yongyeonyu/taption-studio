@@ -3,11 +3,16 @@ import QuartzCore
 import UIKit
 
 struct SubtitleEditorTextTapRecognizerOverlay: UIViewRepresentable {
+    var gestureKey: String
     var onSingleTap: () -> Void
     var onDoubleTap: () -> Void
 
     func makeCoordinator() -> Coordinator {
-        Coordinator(onSingleTap: onSingleTap, onDoubleTap: onDoubleTap)
+        Coordinator(
+            gestureKey: gestureKey,
+            onSingleTap: onSingleTap,
+            onDoubleTap: onDoubleTap
+        )
     }
 
     func makeUIView(context: Context) -> UIView {
@@ -18,44 +23,43 @@ struct SubtitleEditorTextTapRecognizerOverlay: UIViewRepresentable {
         let singleTap = UITapGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.handleSingleTap(_:)))
         singleTap.numberOfTapsRequired = 1
 
-        let doubleTap = UITapGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.handleDoubleTap(_:)))
-        doubleTap.numberOfTapsRequired = 2
-
         view.addGestureRecognizer(singleTap)
-        view.addGestureRecognizer(doubleTap)
         return view
     }
 
     func updateUIView(_ uiView: UIView, context: Context) {
+        context.coordinator.gestureKey = gestureKey
         context.coordinator.onSingleTap = onSingleTap
         context.coordinator.onDoubleTap = onDoubleTap
     }
 
     final class Coordinator: NSObject {
+        var gestureKey: String
         var onSingleTap: () -> Void
         var onDoubleTap: () -> Void
-        private var doubleTapFilter = DoubleTapLocationFilter()
 
-        init(onSingleTap: @escaping () -> Void, onDoubleTap: @escaping () -> Void) {
+        init(
+            gestureKey: String,
+            onSingleTap: @escaping () -> Void,
+            onDoubleTap: @escaping () -> Void
+        ) {
+            self.gestureKey = gestureKey
             self.onSingleTap = onSingleTap
             self.onDoubleTap = onDoubleTap
         }
 
         @objc func handleSingleTap(_ recognizer: UITapGestureRecognizer) {
             let location = recognizer.location(in: recognizer.view)
-            doubleTapFilter.recordSingleTap(at: location, timestamp: CACurrentMediaTime())
-            onSingleTap()
-        }
-
-        @objc func handleDoubleTap(_ recognizer: UITapGestureRecognizer) {
-            let location = recognizer.location(in: recognizer.view)
-            guard doubleTapFilter.shouldAcceptDoubleTap(
-                at: location,
-                timestamp: CACurrentMediaTime()
-            ) else {
+            let timestamp = CACurrentMediaTime()
+            if SharedDoubleTapLocationFilterStore.shared.shouldTreatTapAsDoubleTap(
+                key: gestureKey,
+                location: location,
+                timestamp: timestamp
+            ) {
+                onDoubleTap()
                 return
             }
-            onDoubleTap()
+            onSingleTap()
         }
     }
 }
@@ -92,9 +96,6 @@ extension SubtitleEditorRowView {
                             onReturnWithoutShift: {
                                 isTextFocused = false
                             },
-                            onEscape: {
-                                isTextFocused = false
-                            },
                             onTabPressed: onTabPressed
                         )
                             .frame(
@@ -120,6 +121,7 @@ extension SubtitleEditorRowView {
                             .contentShape(Rectangle())
                             .overlay {
                                 SubtitleEditorTextTapRecognizerOverlay(
+                                    gestureKey: "subtitle-editor-\(segment.id.uuidString)",
                                     onSingleTap: {
                                         handleSubtitleTextTap(count: 1)
                                     },
@@ -148,9 +150,6 @@ extension SubtitleEditorRowView {
                                     keyboardNavigationMode: .subtitleEditor,
                                     keyboardNavigationSegmentID: segment.id,
                                     onReturnWithoutShift: {
-                                        isTextFocused = false
-                                    },
-                                    onEscape: {
                                         isTextFocused = false
                                     },
                                     onTabPressed: onTabPressed

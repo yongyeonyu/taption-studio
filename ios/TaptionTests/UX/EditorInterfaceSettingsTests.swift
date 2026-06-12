@@ -201,7 +201,7 @@ struct EditorInterfaceSettingsTests {
         }
     }
 
-    @Test func magnetSnappingStrengthClampsPersistsAndKeepsZeroBaseline() throws {
+    @Test func magnetSnappingStrengthDisplayScaleRebasesFormerMinusFiveToZero() throws {
         let defaultSettings = EditorInterfaceSettings()
         let weak = EditorInterfaceSettings(magnetSnappingStrengthStep: -99)
         let strong = EditorInterfaceSettings(magnetSnappingStrengthStep: 99)
@@ -215,13 +215,32 @@ struct EditorInterfaceSettingsTests {
         )
 
         #expect(defaultSettings.magnetSnappingStrengthStep == 0)
+        #expect(defaultSettings.displayedMagnetSnappingStrengthStep == 5)
         #expect(EditorInterfaceSettings.magnetSnappingStrengthMultiplier(for: 0) == 1)
-        #expect(weak.magnetSnappingStrengthStep == -5)
+        #expect(weak.magnetSnappingStrengthStep == -15)
+        #expect(weak.displayedMagnetSnappingStrengthStep == -10)
         #expect(strong.magnetSnappingStrengthStep == 5)
+        #expect(strong.displayedMagnetSnappingStrengthStep == 10)
         #expect(abs(EditorInterfaceSettings.magnetSnappingStrengthMultiplier(for: -5) - 0.5) < 0.0001)
         #expect(abs(EditorInterfaceSettings.magnetSnappingStrengthMultiplier(for: 5) - 1.5) < 0.0001)
         #expect(roundTripped.magnetSnappingStrengthStep == 4)
+        #expect(roundTripped.displayedMagnetSnappingStrengthStep == 9)
         #expect(legacyDecoded.magnetSnappingStrengthStep == 0)
+        #expect(legacyDecoded.displayedMagnetSnappingStrengthStep == 5)
+    }
+
+    @Test func displayedMagnetSnappingStrengthUsesMinusTenThroughTenRange() {
+        let base = EditorInterfaceSettings()
+        let minimum = base.updatingDisplayedMagnetSnappingStrengthStep(-99)
+        let formerMinusFiveOrigin = base.updatingDisplayedMagnetSnappingStrengthStep(0)
+        let maximum = base.updatingDisplayedMagnetSnappingStrengthStep(99)
+
+        #expect(minimum.displayedMagnetSnappingStrengthStep == -10)
+        #expect(minimum.magnetSnappingStrengthStep == -15)
+        #expect(formerMinusFiveOrigin.displayedMagnetSnappingStrengthStep == 0)
+        #expect(formerMinusFiveOrigin.magnetSnappingStrengthStep == -5)
+        #expect(maximum.displayedMagnetSnappingStrengthStep == 10)
+        #expect(maximum.magnetSnappingStrengthStep == 5)
     }
 
     @Test func silenceThresholdSteppingClampsToSafeBounds() {

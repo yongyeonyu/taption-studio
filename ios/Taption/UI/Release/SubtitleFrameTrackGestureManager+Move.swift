@@ -138,6 +138,21 @@ extension SubtitleFrameTrackGestureManager {
         segmentMovePauseLock.reset()
     }
 
+    func cancelSegmentMove() {
+        var transaction = Transaction(animation: nil)
+        transaction.disablesAnimations = true
+        withTransaction(transaction) {
+            activeSegmentMoveDragKey = nil
+            activeBoundarySnapFeedback = nil
+            segmentMoveOriginalSubtitles = nil
+            segmentMovePreviewFrameRanges = nil
+        }
+        dragPreviewClock.clearSegmentMoveFrameRanges()
+        dragPreviewClock.endInteraction()
+        segmentMoveFrameSmoother.reset()
+        segmentMovePauseLock.reset()
+    }
+
     func beginSelectionMove(
         _ selection: SubtitleSegmentSelectionActionState,
         subtitles: [SubtitleSegment],

@@ -9,7 +9,7 @@ import UIKit
 // 2. 제스처를 window에 추가하여 SwiftUI 터치 체인을 완전히 우회
 
 final class VolumeSliderTrackUIView: UIView {
-    var trackHeight: CGFloat = 90
+    var trackHeight: CGFloat = 180
     var horizontalPadding: CGFloat = 10
     var verticalPadding: CGFloat = 6
 

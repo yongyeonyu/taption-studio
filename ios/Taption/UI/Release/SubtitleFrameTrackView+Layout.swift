@@ -322,8 +322,10 @@ extension SubtitleFrameTrackView {
     }
 
     var forceSegmentLongPressMergePreview: Bool {
-        ProcessInfo.processInfo.environment["AISS_FORCE_SEGMENT_LONG_PRESS_MERGE_POPUP"] == "1" ||
+        SubtitleSegmentLongPressMergeGesturePolicy.isEnabled && (
+            ProcessInfo.processInfo.environment["AISS_FORCE_SEGMENT_LONG_PRESS_MERGE_POPUP"] == "1" ||
             ProcessInfo.processInfo.environment["AISS_FORCE_SEGMENT_LONG_PRESS_MERGE_PREVIEW"] == "1"
+        )
     }
 
     var forceSegmentSelectionMovePreview: Bool {

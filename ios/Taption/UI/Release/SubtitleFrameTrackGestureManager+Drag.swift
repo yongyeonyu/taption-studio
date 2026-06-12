@@ -8,6 +8,16 @@ extension SubtitleFrameTrackGestureManager {
         subtitles: [SubtitleSegment],
         videoState: VideoPresentationState
     ) {
+        let isContinuingSameBoundaryDrag =
+            dragSegmentID(from: activeBoundaryDragKey) == segmentID
+            && activeBoundaryDragKey?.contains("-\(edge.rawValue)-") == true
+        let originalSubtitles = isContinuingSameBoundaryDrag
+            ? (boundaryDragOriginalSubtitles ?? subtitles)
+            : subtitles
+        let previewFrameRanges = isContinuingSameBoundaryDrag
+            ? (boundaryDragPreviewFrameRanges
+                ?? SubtitleBoundaryAdjustment.frameRanges(from: subtitles, fps: videoState.normalizedFPS))
+            : SubtitleBoundaryAdjustment.frameRanges(from: subtitles, fps: videoState.normalizedFPS)
         callbacks?.onCancelSubtitleSelectionMove()
         activeBoundaryDragKey = "\(segmentID.uuidString)-\(edge.rawValue)-\(behavior.rawValue)"
         activeBoundaryMergePreview = nil
@@ -16,8 +26,8 @@ extension SubtitleFrameTrackGestureManager {
         boundaryMergePauseUntil = nil
         activeBoundaryDragFrame = boundaryAnchorFrame(segmentID: segmentID, edge: edge, subtitles: subtitles, videoState: videoState)
         boundaryDragFrameSmoother.reset(anchorFrame: boundaryAnchorFrame(segmentID: segmentID, edge: edge, subtitles: subtitles, videoState: videoState))
-        boundaryDragOriginalSubtitles = subtitles
-        boundaryDragPreviewFrameRanges = SubtitleBoundaryAdjustment.frameRanges(from: subtitles, fps: videoState.normalizedFPS)
+        boundaryDragOriginalSubtitles = originalSubtitles
+        boundaryDragPreviewFrameRanges = previewFrameRanges
         dragPreviewClock.beginInteraction()
         callbacks?.onUserNavigationStarted()
         callbacks?.onBeginSubtitleBoundaryDrag(segmentID, edge, behavior)
@@ -57,6 +67,7 @@ extension SubtitleFrameTrackGestureManager {
             targetFrame: smoothedTargetFrame,
             fps: videoState.normalizedFPS,
             totalFrames: totalFrames,
+            enableMagnetSnapping: enableMagnetSnapping,
             magnetSnappingStrengthStep: magnetSnappingStrengthStep
         )
         let requestedPauseSignature = boundaryDragPauseSignature(
@@ -105,6 +116,7 @@ extension SubtitleFrameTrackGestureManager {
             targetFrame: adjustedTargetFrame,
             fps: videoState.normalizedFPS,
             totalFrames: totalFrames,
+            enableMagnetSnapping: enableMagnetSnapping,
             magnetSnappingStrengthStep: magnetSnappingStrengthStep
         )
         let previewFrameRanges = SubtitleSegmentMergeProposal.previewFrameRangesRestoringCoveredSegment(
@@ -179,6 +191,7 @@ extension SubtitleFrameTrackGestureManager {
             targetFrame: smoothedTargetFrame,
             fps: videoState.normalizedFPS,
             totalFrames: totalFrames,
+            enableMagnetSnapping: enableMagnetSnapping,
             magnetSnappingStrengthStep: magnetSnappingStrengthStep
         )
         let requestedPauseSignature = boundaryDragPauseSignature(
@@ -226,6 +239,7 @@ extension SubtitleFrameTrackGestureManager {
             targetFrame: adjustedTargetFrame,
             fps: videoState.normalizedFPS,
             totalFrames: totalFrames,
+            enableMagnetSnapping: enableMagnetSnapping,
             magnetSnappingStrengthStep: magnetSnappingStrengthStep
         ) {
             callbacks?.onCancelSubtitleBoundaryDrag()

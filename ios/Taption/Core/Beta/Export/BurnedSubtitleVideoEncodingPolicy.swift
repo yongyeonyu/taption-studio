@@ -11,7 +11,16 @@ struct BurnedSubtitleVideoSourceProfile: Equatable, Sendable {
     let resolutionHeight: Int
     let fps: Double
 
+    nonisolated var isAV1: Bool {
+        guard let codec else { return false }
+        let lowered = codec.lowercased()
+        return lowered.contains("av1") || lowered.contains("av01")
+    }
+
     nonisolated var prefersHEVCPipeline: Bool {
+        if isAV1 {
+            return true
+        }
         if let codec, codec.localizedCaseInsensitiveContains("HEVC") {
             return true
         }
@@ -25,6 +34,10 @@ struct BurnedSubtitleVideoSourceProfile: Equatable, Sendable {
             }
         }
         return false
+    }
+
+    nonisolated var requiresCompatibilityProxy: Bool {
+        isAV1
     }
 }
 
@@ -94,27 +107,27 @@ enum BurnedSubtitleVideoEncodingPolicy {
         deviceProfile: BurnedSubtitleVideoDeviceProfile,
         outputFormat: EditorInterfaceSettings.VideoExportFormat,
         renderWidth: Int,
-        renderHeight: Int
+        renderHeight: Int,
+        requireHEVCOutput: Bool = false
     ) -> BurnedSubtitleVideoSessionPolicy {
         var presetCandidates: [String] = []
-        let longestEdge = max(renderWidth, renderHeight)
+        let hevcPresetCandidates = hevcPresetCandidates(
+            renderWidth: renderWidth,
+            renderHeight: renderHeight
+        )
 
-        if sourceProfile.prefersHEVCPipeline || outputFormat == .mov {
-            if longestEdge >= 3840 {
-                presetCandidates.append(AVAssetExportPresetHEVC3840x2160)
-            }
-            if longestEdge >= 1920 {
-                presetCandidates.append(AVAssetExportPresetHEVC1920x1080)
-            }
-            presetCandidates.append(AVAssetExportPresetHEVCHighestQuality)
+        if requireHEVCOutput || sourceProfile.prefersHEVCPipeline || outputFormat == .mov {
+            presetCandidates.append(contentsOf: hevcPresetCandidates)
         }
 
-        presetCandidates.append(contentsOf: [
-            AVAssetExportPresetHighestQuality,
-            AVAssetExportPreset1920x1080,
-            AVAssetExportPreset1280x720,
-            AVAssetExportPresetMediumQuality
-        ])
+        if !requireHEVCOutput {
+            presetCandidates.append(contentsOf: [
+                AVAssetExportPresetHighestQuality,
+                AVAssetExportPreset1920x1080,
+                AVAssetExportPreset1280x720,
+                AVAssetExportPresetMediumQuality
+            ])
+        }
 
         let uniquePresetCandidates = Array(NSOrderedSet(array: presetCandidates)) as? [String] ?? presetCandidates
         let allowsMultiPass = deviceProfile.tierLabel != "safe"
@@ -138,5 +151,21 @@ enum BurnedSubtitleVideoEncodingPolicy {
 
     nonisolated static func openSourceNoticeRequiredForEncodingPath() -> Bool {
         false
+    }
+
+    nonisolated static func hevcPresetCandidates(
+        renderWidth: Int,
+        renderHeight: Int
+    ) -> [String] {
+        let longestEdge = max(renderWidth, renderHeight)
+        var presetCandidates: [String] = []
+        if longestEdge >= 3840 {
+            presetCandidates.append(AVAssetExportPresetHEVC3840x2160)
+        }
+        if longestEdge >= 1920 {
+            presetCandidates.append(AVAssetExportPresetHEVC1920x1080)
+        }
+        presetCandidates.append(AVAssetExportPresetHEVCHighestQuality)
+        return presetCandidates
     }
 }

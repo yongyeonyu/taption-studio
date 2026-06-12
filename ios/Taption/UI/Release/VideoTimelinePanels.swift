@@ -620,11 +620,16 @@ final class TimelineDragPreviewClock: ObservableObject {
 }
 
 struct TimelineSegmentTapRecognizerOverlay: UIViewRepresentable {
+    var gestureKey: String
     var onSingleTap: (CGFloat) -> Void
     var onDoubleTap: () -> Void
 
     func makeCoordinator() -> Coordinator {
-        Coordinator(onSingleTap: onSingleTap, onDoubleTap: onDoubleTap)
+        Coordinator(
+            gestureKey: gestureKey,
+            onSingleTap: onSingleTap,
+            onDoubleTap: onDoubleTap
+        )
     }
 
     func makeUIView(context: Context) -> UIView {
@@ -635,47 +640,43 @@ struct TimelineSegmentTapRecognizerOverlay: UIViewRepresentable {
         let singleTap = UITapGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.handleSingleTap(_:)))
         singleTap.numberOfTapsRequired = 1
 
-        let doubleTap = UITapGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.handleDoubleTap(_:)))
-        doubleTap.numberOfTapsRequired = 2
-
-        // 삭제 금지: 딜레이 없는 즉시 자막 선택을 위해 require(toFail:)을 사용하지 않음
         view.addGestureRecognizer(singleTap)
-        view.addGestureRecognizer(doubleTap)
         return view
     }
 
     func updateUIView(_ uiView: UIView, context: Context) {
+        context.coordinator.gestureKey = gestureKey
         context.coordinator.onSingleTap = onSingleTap
         context.coordinator.onDoubleTap = onDoubleTap
     }
 
     final class Coordinator: NSObject {
+        var gestureKey: String
         var onSingleTap: (CGFloat) -> Void
         var onDoubleTap: () -> Void
-        private var doubleTapFilter = DoubleTapLocationFilter()
 
-        init(onSingleTap: @escaping (CGFloat) -> Void, onDoubleTap: @escaping () -> Void) {
+        init(
+            gestureKey: String,
+            onSingleTap: @escaping (CGFloat) -> Void,
+            onDoubleTap: @escaping () -> Void
+        ) {
+            self.gestureKey = gestureKey
             self.onSingleTap = onSingleTap
             self.onDoubleTap = onDoubleTap
         }
 
         @objc func handleSingleTap(_ recognizer: UITapGestureRecognizer) {
             let location = recognizer.location(in: recognizer.view)
-            doubleTapFilter.recordSingleTap(at: location, timestamp: CACurrentMediaTime())
-            onSingleTap(location.x)
-        }
-
-        @objc func handleDoubleTap(_ recognizer: UITapGestureRecognizer) {
-            let location = recognizer.location(in: recognizer.view)
-            guard doubleTapFilter.shouldAcceptDoubleTap(
-                at: location,
-                timestamp: CACurrentMediaTime()
-            ) else {
+            let timestamp = CACurrentMediaTime()
+            if SharedDoubleTapLocationFilterStore.shared.shouldTreatTapAsDoubleTap(
+                key: gestureKey,
+                location: location,
+                timestamp: timestamp
+            ) {
+                onDoubleTap()
                 return
             }
-            // 삭제 금지: 같은 위치를 다시 더블클릭했을 때만 편집모드 진입.
-            // 위치가 크게 달라진 두 번째 탭은 선택 유지로만 처리한다.
-            onDoubleTap()
+            onSingleTap(location.x)
         }
     }
 }

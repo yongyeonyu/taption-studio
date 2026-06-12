@@ -399,7 +399,16 @@ extension EditorCanvasView {
                     onPlayheadSnapChanged: onPlayheadSnapChanged
                 )
             )
-            .padding(.bottom, isSubtitleEditorTextFocused ? keyboardHeight : 0)
+            .padding(
+                .bottom,
+                KeyboardNavigationOverlayPolicy.subtitleSegmentsKeyboardLiftInset(
+                    keyboardHeight: keyboardHeight,
+                    isSubtitleEditorTextFocused: isSubtitleEditorTextFocused,
+                    editingSubtitleEditorID: editingSubtitleEditorID,
+                    isTimelineSubtitleTextFocused: isTimelineSubtitleTextFocused,
+                    editingTimelineSubtitleID: editingTimelineSubtitleID
+                )
+            )
         case .bottomMenu:
             let playbackTransportLiftAdjustment = transportLiftAdjustment(
                 subtitleSegmentsFrame: subtitleSegmentsWidgetFrame(

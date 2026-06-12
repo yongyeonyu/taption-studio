@@ -190,7 +190,8 @@ enum BurnedSubtitleVideoExportRenderer {
             deviceProfile: deviceProfile,
             outputFormat: outputFormat,
             renderWidth: even(Int(renderSize.width.rounded())),
-            renderHeight: even(Int(renderSize.height.rounded()))
+            renderHeight: even(Int(renderSize.height.rounded())),
+            requireHEVCOutput: true
         )
 
         return BurnedSubtitleVideoExportPlan(

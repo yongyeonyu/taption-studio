@@ -6,12 +6,19 @@ import Photos
 // MARK: - Extension
 extension ContentViewModel {
         func loadVideo(from url: URL) {
-            let asset = Self.previewAsset(for: url)
             let sourceName = url.lastPathComponent
+            let directAsset = Self.previewAsset(for: url)
+            mediaOpenPreparationTask?.cancel()
             openLoadedMedia(
-                using: LoadedMediaOpenContext(
+                using: makeLoadedMediaOpenContext(
                     sourceName: sourceName,
-                    asset: asset,
+                    resolved: ResolvedVideoCompatibilityPlaybackAsset(
+                        playbackAsset: directAsset,
+                        metadataAsset: directAsset,
+                        playbackSource: "file_direct",
+                        runtimeOverrides: nil,
+                        waveformSource: .url(url)
+                    ),
                     replaceSelection: { [weak self] in
                         self?.replaceSelectedVideoURL(with: url)
                     },
@@ -20,22 +27,63 @@ extension ContentViewModel {
                         filename: AutomationLogger.pathTail(url),
                         playbackSource: "file_direct"
                     ),
-                    statusMessage: AppUIStrings.videoLoadedMessage(sourceName),
-                    startWaveform: { [weak self] requestID in
-                        self?.scheduleWaveformLoad(from: url, requestID: requestID)
-                    },
-                    startSpeechRegions: { [weak self] requestID in
-                        self?.scheduleWaveformSpeechRegionLoad(from: url, requestID: requestID)
-                    }
+                    statusMessage: AppUIStrings.videoLoadedMessage(sourceName)
                 )
             )
+            mediaOpenPreparationTask = Task { @MainActor [weak self] in
+                guard let self else { return }
+                defer { self.mediaOpenPreparationTask = nil }
+
+                do {
+                    let resolved = try await VideoCompatibilityPlaybackPipeline.resolveFileURL(
+                        url,
+                        sourceName: sourceName
+                    )
+                    guard !Task.isCancelled,
+                          resolved.runtimeOverrides != nil,
+                          self.selectedVideoURL == url,
+                          self.selectedPhotoLibraryVideoIdentifier == nil else { return }
+                    self.openLoadedMedia(
+                        using: self.makeLoadedMediaOpenContext(
+                            sourceName: sourceName,
+                            resolved: resolved,
+                            replaceSelection: { [weak self] in
+                                self?.replaceSelectedVideoURL(with: url)
+                            },
+                            playerLogContext: LoadedMediaPlayerLogContext(
+                                event: "video_loaded",
+                                filename: AutomationLogger.pathTail(url),
+                                playbackSource: resolved.playbackSource
+                            ),
+                            statusMessage: AppUIStrings.videoLoadedMessage(sourceName)
+                        )
+                    )
+                } catch is CancellationError {
+                    return
+                } catch {
+                    guard self.selectedVideoURL == url,
+                          self.selectedPhotoLibraryVideoIdentifier == nil else { return }
+                    self.statusMessage = AppUIStrings.fileOpenFailed(error.localizedDescription)
+                }
+            }
         }
     
         func loadPhotoLibraryVideo(_ video: PhotoLibraryVideoPlaybackAsset) {
+            mediaOpenPreparationTask?.cancel()
             openLoadedMedia(
-                using: LoadedMediaOpenContext(
+                using: makeLoadedMediaOpenContext(
                     sourceName: video.displayName,
-                    asset: video.asset,
+                    resolved: ResolvedVideoCompatibilityPlaybackAsset(
+                        playbackAsset: video.asset,
+                        metadataAsset: video.asset,
+                        playbackSource: "photos_direct",
+                        runtimeOverrides: nil,
+                        waveformSource: .asset(
+                            video.asset,
+                            sourceID: video.displayName,
+                            cacheKey: "photo-library:\(video.localIdentifier)"
+                        )
+                    ),
                     replaceSelection: { [weak self] in
                         self?.replaceSelectedPhotoLibraryVideo(with: video.localIdentifier)
                     },
@@ -45,30 +93,47 @@ extension ContentViewModel {
                         playbackSource: "photos_direct",
                         source: "photo_library"
                     ),
-                    statusMessage: AppUIStrings.photoVideoLoadedMessage(video.displayName),
-                    startWaveform: { [weak self] requestID in
-                        self?.scheduleWaveformLoad(
-                            from: video.asset,
-                            sourceID: video.displayName,
-                            cacheKey: "photo-library:\(video.localIdentifier)",
-                            requestID: requestID
-                        )
-                    },
-                    startSpeechRegions: { [weak self] requestID in
-                        self?.scheduleWaveformSpeechRegionLoad(
-                            from: video.asset,
-                            sourceID: video.displayName,
-                            cacheKey: "photo-library:\(video.localIdentifier)",
-                            requestID: requestID
-                        )
-                    }
+                    statusMessage: AppUIStrings.photoVideoLoadedMessage(video.displayName)
                 )
             )
+            mediaOpenPreparationTask = Task { @MainActor [weak self] in
+                guard let self else { return }
+                defer { self.mediaOpenPreparationTask = nil }
+
+                do {
+                    let resolved = try await VideoCompatibilityPlaybackPipeline.resolvePhotoLibraryAsset(video)
+                    guard !Task.isCancelled,
+                          resolved.runtimeOverrides != nil,
+                          self.selectedPhotoLibraryVideoIdentifier == video.localIdentifier else { return }
+                    self.openLoadedMedia(
+                        using: self.makeLoadedMediaOpenContext(
+                            sourceName: video.displayName,
+                            resolved: resolved,
+                            replaceSelection: { [weak self] in
+                                self?.replaceSelectedPhotoLibraryVideo(with: video.localIdentifier)
+                            },
+                            playerLogContext: LoadedMediaPlayerLogContext(
+                                event: "photo_video_loaded",
+                                filename: video.displayName,
+                                playbackSource: resolved.playbackSource,
+                                source: "photo_library"
+                            ),
+                            statusMessage: AppUIStrings.photoVideoLoadedMessage(video.displayName)
+                        )
+                    )
+                } catch is CancellationError {
+                    return
+                } catch {
+                    guard self.selectedPhotoLibraryVideoIdentifier == video.localIdentifier else { return }
+                    self.statusMessage = AppUIStrings.photoVideoOpenFailed(error.localizedDescription)
+                }
+            }
         }
     
         func replaceSelectedVideoURL(with url: URL) {
             selectedVideoURL?.stopAccessingSecurityScopedResource()
             selectedPhotoLibraryVideoIdentifier = nil
+            loadedMediaRuntimeOverrides = nil
             _ = url.startAccessingSecurityScopedResource()
             selectedVideoURL = url
         }
@@ -76,6 +141,7 @@ extension ContentViewModel {
         func replaceSelectedPhotoLibraryVideo(with localIdentifier: String) {
             selectedVideoURL?.stopAccessingSecurityScopedResource()
             selectedVideoURL = nil
+            loadedMediaRuntimeOverrides = nil
             selectedPhotoLibraryVideoIdentifier = localIdentifier
         }
     
@@ -186,18 +252,67 @@ extension ContentViewModel {
     
         struct LoadedMediaOpenContext {
             let sourceName: String
-            let asset: AVAsset
+            let playbackAsset: AVAsset
+            let metadataAsset: AVAsset
+            let runtimeOverrides: LoadedMediaRuntimeOverrides?
             let replaceSelection: () -> Void
             let playerLogContext: LoadedMediaPlayerLogContext
             let statusMessage: String
             let startWaveform: (UUID) -> Void
             let startSpeechRegions: (UUID) -> Void
         }
+
+        func makeLoadedMediaOpenContext(
+            sourceName: String,
+            resolved: ResolvedVideoCompatibilityPlaybackAsset,
+            replaceSelection: @escaping () -> Void,
+            playerLogContext: LoadedMediaPlayerLogContext,
+            statusMessage: String
+        ) -> LoadedMediaOpenContext {
+            LoadedMediaOpenContext(
+                sourceName: sourceName,
+                playbackAsset: resolved.playbackAsset,
+                metadataAsset: resolved.metadataAsset,
+                runtimeOverrides: resolved.runtimeOverrides,
+                replaceSelection: replaceSelection,
+                playerLogContext: playerLogContext,
+                statusMessage: statusMessage,
+                startWaveform: { [weak self] requestID in
+                    guard let self else { return }
+                    switch resolved.waveformSource {
+                    case .url(let url):
+                        self.scheduleWaveformLoad(from: url, requestID: requestID)
+                    case .asset(let asset, let sourceID, let cacheKey):
+                        self.scheduleWaveformLoad(
+                            from: asset,
+                            sourceID: sourceID,
+                            cacheKey: cacheKey,
+                            requestID: requestID
+                        )
+                    }
+                },
+                startSpeechRegions: { [weak self] requestID in
+                    guard let self else { return }
+                    switch resolved.waveformSource {
+                    case .url(let url):
+                        self.scheduleWaveformSpeechRegionLoad(from: url, requestID: requestID)
+                    case .asset(let asset, let sourceID, let cacheKey):
+                        self.scheduleWaveformSpeechRegionLoad(
+                            from: asset,
+                            sourceID: sourceID,
+                            cacheKey: cacheKey,
+                            requestID: requestID
+                        )
+                    }
+                }
+            )
+        }
     
         func openLoadedMedia(using context: LoadedMediaOpenContext) {
             playbackController.clear()
             player = nil
             context.replaceSelection()
+            loadedMediaRuntimeOverrides = context.runtimeOverrides
             setPlaybackActive(false)
             videoState = VideoPresentationState.empty
             videoState.sourceName = context.sourceName
@@ -205,7 +320,7 @@ extension ContentViewModel {
             let loadSession = beginMediaLoadSession()
     
             prepareLoadedMediaPlayerIfNeeded(
-                for: context.asset,
+                for: context.playbackAsset,
                 requestID: loadSession.metadataRequestID,
                 event: context.playerLogContext.event,
                 filename: context.playerLogContext.filename,
@@ -215,7 +330,7 @@ extension ContentViewModel {
     
             finalizeLoadedMediaOpen(
                 statusMessage: context.statusMessage,
-                asset: context.asset,
+                metadataAsset: context.metadataAsset,
                 metadataRequestID: loadSession.metadataRequestID,
                 sourceName: context.sourceName,
                 startWaveform: {
@@ -293,7 +408,7 @@ extension ContentViewModel {
     
         func finalizeLoadedMediaOpen(
             statusMessage: String,
-            asset: AVAsset,
+            metadataAsset: AVAsset,
             metadataRequestID: UUID,
             sourceName: String,
             startWaveform: () -> Void,
@@ -301,7 +416,7 @@ extension ContentViewModel {
         ) {
             self.statusMessage = statusMessage
             startMetadataLoad(
-                from: asset,
+                from: metadataAsset,
                 requestID: metadataRequestID,
                 sourceName: sourceName
             )

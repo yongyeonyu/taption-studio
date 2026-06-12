@@ -43,10 +43,8 @@ enum TimelineTrackpadGesturePolicy {
         editingSubtitleEditorID: UUID?,
         editingTimelineSubtitleID: UUID?
     ) -> Bool {
-        isSubtitleEditorTextFocused
-            || isTimelineSubtitleTextFocused
-            || editingSubtitleEditorID != nil
-            || editingTimelineSubtitleID != nil
+        // Text editing now exits only via software-keyboard hide or hardware Enter.
+        false
     }
 
     static func shouldConsumeVideoWidgetTouchForSubtitleEditorDismiss(
@@ -55,10 +53,8 @@ enum TimelineTrackpadGesturePolicy {
         isTimelineSubtitleTextFocused: Bool = false,
         editingTimelineSubtitleID: UUID? = nil
     ) -> Bool {
-        isSubtitleEditorTextFocused
-            || editingSubtitleEditorID != nil
-            || isTimelineSubtitleTextFocused
-            || editingTimelineSubtitleID != nil
+        // Video-surface touches should no longer collapse text editing sessions.
+        false
     }
 
     static func singleFingerDecision(

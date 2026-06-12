@@ -5,11 +5,13 @@ usage() {
   cat <<'EOF'
 Usage:
   Scripts/jammini_watchdog.sh --status [--conversation-id <id>]
+  Scripts/jammini_watchdog.sh --ack-probe [--conversation-id <id>] [--timeout-seconds <n>]
   Scripts/jammini_watchdog.sh --once [--conversation-id <id>] [--idle-minutes <n>] [--cooldown-minutes <n>] [--dry-run]
   Scripts/jammini_watchdog.sh --watch [--conversation-id <id>] [--idle-minutes <n>] [--cooldown-minutes <n>] [--interval-seconds <n>] [--dry-run]
 
 Examples:
   Scripts/jammini_watchdog.sh --status
+  Scripts/jammini_watchdog.sh --ack-probe
   Scripts/jammini_watchdog.sh --once --dry-run
   Scripts/jammini_watchdog.sh --watch --interval-seconds 900
 EOF
@@ -30,6 +32,7 @@ conversation_id=""
 idle_minutes=10
 cooldown_minutes=10
 interval_seconds=30
+timeout_seconds=20
 dry_run=0
 
 mkdir -p "$state_dir"
@@ -245,6 +248,140 @@ conversation_last_epoch() {
   return 1
 }
 
+wait_for_probe_receipts() {
+  local canonical_id="$1"
+  local worker_id="$2"
+  local start_epoch="$3"
+  local timeout="$4"
+
+  python3 - "$canonical_id" "$worker_id" "$start_epoch" "$timeout" <<'PY'
+import glob
+import json
+import os
+import sys
+import time
+
+canonical_id, worker_id, start_epoch, timeout = sys.argv[1], sys.argv[2], int(sys.argv[3]), int(sys.argv[4])
+home = os.path.expanduser("~")
+
+def messages_dir(conversation_id):
+    return os.path.join(home, ".gemini", "antigravity", "brain", conversation_id, ".system_generated", "messages")
+
+def scan_match(directory, predicate):
+    if not os.path.isdir(directory):
+        return None
+    best = None
+    for path in glob.glob(os.path.join(directory, "*.json")):
+        base = os.path.basename(path)
+        if base in {"cursor.json", "read.json"}:
+            continue
+        try:
+            mtime = int(os.path.getmtime(path))
+        except OSError:
+            continue
+        if mtime < start_epoch:
+            continue
+        try:
+            with open(path, "r", encoding="utf-8") as handle:
+                data = json.load(handle)
+        except Exception:
+            continue
+        if not isinstance(data, dict) or not predicate(data):
+            continue
+        if best is None or mtime > best[0]:
+            best = (mtime, path, data)
+    return best
+
+def compact_content(data):
+    return str(data.get("content") or "").replace("\n", "\\n")[:400]
+
+root_dir = messages_dir(canonical_id)
+worker_dir = messages_dir(worker_id)
+root_signal = None
+root_ack = None
+worker_delivery = None
+worker_receipt = None
+worker_error = None
+deadline = time.time() + timeout
+
+while time.time() <= deadline:
+    if root_signal is None:
+        root_signal = scan_match(
+            root_dir,
+            lambda data: str(data.get("sender") or "") == worker_id
+            and str(data.get("recipient") or "") == canonical_id
+            and str(data.get("content") or "").startswith(("ACK |", "WORKING |")),
+        )
+    if root_ack is None:
+        root_ack = scan_match(
+            root_dir,
+            lambda data: str(data.get("sender") or "") == worker_id
+            and str(data.get("recipient") or "") == canonical_id
+            and str(data.get("content") or "").startswith("ACK |"),
+        )
+    if worker_delivery is None:
+        worker_delivery = scan_match(
+            worker_dir,
+            lambda data: str(data.get("recipient") or "") == worker_id
+            and "DEX_TASK_PACKET" in str(data.get("content") or "")
+            and "ACK route probe" in str(data.get("content") or ""),
+        )
+    if worker_id != canonical_id and worker_receipt is None:
+        worker_receipt = scan_match(
+            worker_dir,
+            lambda data: str(data.get("recipient") or "") == worker_id
+            and str(data.get("sender") or "") not in {"", "system", canonical_id}
+            and str(data.get("content") or "").startswith("WORKING |"),
+        )
+    if worker_error is None:
+        worker_error = scan_match(
+            worker_dir,
+            lambda data: str(data.get("sender") or "") == "system"
+            and str(data.get("recipient") or "") == worker_id
+            and "RESOURCE_EXHAUSTED" in str(data.get("content") or ""),
+        )
+    if root_signal and (worker_id == canonical_id or worker_receipt or worker_delivery):
+        break
+    time.sleep(1)
+
+print(f"root_signal_visible={'yes' if root_signal else 'no'}")
+if root_signal:
+    print(f"root_signal_path={root_signal[1]}")
+    print(f"root_signal_content={compact_content(root_signal[2])}")
+
+print(f"root_ack_visible={'yes' if root_ack else 'no'}")
+if root_ack:
+    print(f"root_ack_path={root_ack[1]}")
+    print(f"root_ack_content={compact_content(root_ack[2])}")
+
+if worker_id == canonical_id:
+    print("worker_chat_visible=same-conversation")
+elif worker_receipt:
+    print("worker_chat_visible=yes")
+    print(f"worker_chat_path={worker_receipt[1]}")
+    print(f"worker_chat_content={compact_content(worker_receipt[2])}")
+elif worker_delivery:
+    print("worker_chat_visible=yes")
+    print(f"worker_chat_path={worker_delivery[1]}")
+    print(f"worker_chat_content={compact_content(worker_delivery[2])}")
+else:
+    print("worker_chat_visible=no")
+
+print(f"worker_receipt_visible={'yes' if worker_receipt else 'no'}")
+if worker_receipt:
+    print(f"worker_receipt_path={worker_receipt[1]}")
+    print(f"worker_receipt_content={compact_content(worker_receipt[2])}")
+elif worker_delivery:
+    print(f"worker_delivery_path={worker_delivery[1]}")
+    print(f"worker_delivery_content={compact_content(worker_delivery[2])}")
+
+print(f"worker_error_visible={'yes' if worker_error else 'no'}")
+if worker_error:
+    print(f"worker_error_path={worker_error[1]}")
+    print(f"worker_error_content={compact_content(worker_error[2])}")
+PY
+}
+
 load_state() {
   last_dispatch_epoch=0
   task_index=0
@@ -375,6 +512,39 @@ assign_task_once() {
   save_state
 }
 
+run_ack_probe() {
+  local resolved_conversation_id canonical_conversation_id
+  if [[ -n "$conversation_id" ]]; then
+    resolved_conversation_id="$conversation_id"
+  elif resolved_conversation_id="$(jammini_team_conversation_id)"; then
+    :
+  elif resolved_conversation_id="$(canonical_project_conversation_id)"; then
+    :
+  else
+    printf 'status=no-conversation\n'
+    return 0
+  fi
+
+  canonical_conversation_id="$(canonical_project_conversation_id || true)"
+  if [[ -z "$canonical_conversation_id" ]]; then
+    printf 'status=no-canonical-conversation\n'
+    return 0
+  fi
+
+  local probe_start_epoch
+  probe_start_epoch="$(date +%s)"
+  "$delegate_script" \
+    --conversation-id "$resolved_conversation_id" \
+    --role "잼민이" \
+    --scope "ACK route probe" \
+    --request "이 패킷은 통신 확인용입니다. root conversation에는 ACK | 잼민이 | ACK route probe 한 줄을 남기고, 현재 worker conversation에는 WORKING | 잼민이 | packet received 한 줄을 남긴 뒤 추가 작업 없이 멈춰."
+
+  printf 'canonical_conversation_id=%s\n' "$canonical_conversation_id"
+  printf 'conversation_id=%s\n' "$resolved_conversation_id"
+  printf 'probe_start_epoch=%s\n' "$probe_start_epoch"
+  wait_for_probe_receipts "$canonical_conversation_id" "$resolved_conversation_id" "$probe_start_epoch" "$timeout_seconds"
+}
+
 watchdog_cycle() {
   load_state
 
@@ -448,6 +618,10 @@ while (( $# > 0 )); do
       mode="status"
       shift
       ;;
+    --ack-probe)
+      mode="ack-probe"
+      shift
+      ;;
     --once)
       mode="once"
       shift
@@ -476,6 +650,11 @@ while (( $# > 0 )); do
       interval_seconds="$2"
       shift 2
       ;;
+    --timeout-seconds)
+      (( $# >= 2 )) || { echo "--timeout-seconds requires a value" >&2; exit 1; }
+      timeout_seconds="$2"
+      shift 2
+      ;;
     --dry-run)
       dry_run=1
       shift
@@ -489,6 +668,9 @@ while (( $# > 0 )); do
 done
 
 case "$mode" in
+  ack-probe)
+    run_ack_probe
+    ;;
   status)
     watchdog_cycle
     ;;

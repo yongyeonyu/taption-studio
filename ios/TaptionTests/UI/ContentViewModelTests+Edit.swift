@@ -2102,6 +2102,31 @@ extension ContentViewModelTests {
         #expect(model.canUndoSubtitleEdit == true)
     }
 
+    @Test func segmentArrowDragModePromotionKeepsOriginalGapSourceWhenSwitchingToMovingBehavior() {
+        let model = ContentViewModel(previewMode: false)
+        let current = SubtitleSegment(index: 1, start: 0.0, end: 1.0, text: "Current")
+        let next = SubtitleSegment(index: 2, start: 2.0, end: 3.0, text: "Next")
+        model.subtitles = [current, next]
+
+        model.beginSubtitleBoundaryDrag(segmentID: current.id, edge: .end, behavior: .singleEdge)
+        model.updateSubtitleBoundaryDrag(segmentID: current.id, edge: .end, behavior: .singleEdge, targetFrame: 45)
+
+        #expect(abs(model.subtitles[0].start - 0.0) < 0.0001)
+        #expect(abs(model.subtitles[0].end - 1.5) < 0.0001)
+
+        model.beginSubtitleBoundaryDrag(segmentID: current.id, edge: .end, behavior: .singleEdgeMove)
+        model.updateSubtitleBoundaryDrag(segmentID: current.id, edge: .end, behavior: .singleEdgeMove, targetFrame: 59)
+
+        #expect(abs(model.subtitles[0].start - 1.0) < 0.0001)
+        #expect(abs(model.subtitles[0].end - 2.0) < 0.0001)
+        #expect(abs(model.subtitles[1].start - 2.0) < 0.0001)
+        #expect(abs(model.subtitles[1].end - 3.0) < 0.0001)
+
+        model.finishSubtitleBoundaryDrag(segmentID: current.id, edge: .end, behavior: .singleEdgeMove, targetFrame: 59)
+
+        #expect(model.canUndoSubtitleEdit == true)
+    }
+
     @Test func segmentArrowDragPushesAttachedNextSubtitle() {
         let model = ContentViewModel(previewMode: false)
         let current = SubtitleSegment(index: 1, start: 0.0, end: 1.0, text: "Current")
@@ -2274,22 +2299,20 @@ extension ContentViewModelTests {
         #expect(proposal1 == nil)
         #expect(model.subtitles.first(where: { $0.id == first.id })?.end == 1.5)
 
-        // 2. Reaching the exact far edge of the gap (frame 60) or past it (e.g. frame 61) should already hand off to the
-        // same merge / overwrite / delete popup contract instead of mutating into an attached push state.
+        // 2. Reaching the exact far edge of the gap (frame 60) should just delete the silence gap and attach.
+        // Only moving past that boundary should hand off to the merge / overwrite / delete popup contract.
         let proposal2 = model.adjustSubtitleBoundary(segmentID: first.id, edge: .end, targetFrame: 60)
-        #expect(proposal2 != nil)
-        #expect(proposal2?.leftSegmentID == first.id)
-        #expect(proposal2?.rightSegmentID == second.id)
-        #expect(proposal2?.coveredSegmentIDs == [second.id])
+        #expect(proposal2 == nil)
+        #expect(model.subtitles.first(where: { $0.id == first.id })?.end == 2.0)
 
         let proposal3 = model.adjustSubtitleBoundary(segmentID: first.id, edge: .end, targetFrame: 61)
         #expect(proposal3 != nil)
         #expect(proposal3?.leftSegmentID == first.id)
         #expect(proposal3?.rightSegmentID == second.id)
         #expect(proposal3?.coveredSegmentIDs == [second.id])
-        
-        // Subtitles should remain unchanged (still 1.5s end for first)
-        #expect(model.subtitles.first(where: { $0.id == first.id })?.end == 1.5)
+
+        // Subtitles should remain unchanged by the popup-producing overflow drag.
+        #expect(model.subtitles.first(where: { $0.id == first.id })?.end == 2.0)
     }
 
     @Test func adjustFirstSegmentStartAndLastSegmentEndBoundaryViaKeyboardShortcutSuccess() {

@@ -30,73 +30,72 @@ extension SubtitleFrameTrackGestureManager {
         segmentID: UUID,
         translationX: CGFloat,
         targetFrame: Int?,
-        resolutionContext: SubtitleSegmentSelectionActionState.ResolutionContext,
         subtitles: [SubtitleSegment],
         videoState: VideoPresentationState,
-        totalFrames: Int
-    ) -> SubtitleSegmentSelectionActionState? {
+        totalFrames: Int,
+        enableMagnetSnapping: Bool = true,
+        magnetSnappingStrengthStep: Int = 0
+    ) -> Int? {
         let _ = translationX
         guard activeSegmentLongPressSelectionAction?.anchorSegmentID == segmentID else { return nil }
-        guard let selectionRange = resolutionContext.frameRanges[segmentID] else {
-            return nil
-        }
-        let selection = SubtitleSegmentSelectionActionState(
-            anchorSegmentID: segmentID,
-            selectedSegmentIDs: [segmentID],
-            targetSegmentID: nil,
-            direction: nil,
-            startFrame: selectionRange.startFrame,
-            endFrame: selectionRange.endFrame,
-            id: activeSegmentLongPressSelectionAction?.id ?? UUID()
-        )
-        updateSegmentLongPressSelectionAction(selection)
-        if activeSelectionMoveDragKey == nil {
-            beginSelectionMove(selection, subtitles: subtitles, videoState: videoState)
+        if dragSegmentID(from: activeSegmentMoveDragKey) != segmentID {
+            beginSegmentMove(
+                segmentID: segmentID,
+                subtitles: subtitles,
+                videoState: videoState
+            )
         }
         if let targetStartFrame = targetFrame {
-            _ = updateSelectionMove(selection, targetStartFrame: targetStartFrame, subtitles: subtitles, videoState: videoState, totalFrames: totalFrames)
+            return updateSegmentMove(
+                segmentID: segmentID,
+                targetStartFrame: targetStartFrame,
+                subtitles: subtitles,
+                videoState: videoState,
+                totalFrames: totalFrames,
+                enableMagnetSnapping: enableMagnetSnapping,
+                magnetSnappingStrengthStep: magnetSnappingStrengthStep
+            )
         }
-        return selection
+        return nil
     }
 
     func finishSegmentLongPressMerge(
         segmentID: UUID,
         translationX: CGFloat,
         targetFrame: Int?,
-        resolutionContext: SubtitleSegmentSelectionActionState.ResolutionContext,
         subtitles: [SubtitleSegment],
         videoState: VideoPresentationState,
-        totalFrames: Int
+        totalFrames: Int,
+        enableMagnetSnapping: Bool = true,
+        magnetSnappingStrengthStep: Int = 0
     ) {
         let _ = translationX
-        let selection = updateSegmentLongPressMerge(
+        guard activeSegmentLongPressSelectionAction?.anchorSegmentID == segmentID else {
+            clearSegmentLongPressMerge()
+            return
+        }
+        guard let targetStartFrame = targetFrame,
+              dragSegmentID(from: activeSegmentMoveDragKey) == segmentID else {
+            cancelSegmentMove()
+            clearSegmentLongPressMerge()
+            return
+        }
+        finishSegmentMove(
             segmentID: segmentID,
-            translationX: translationX,
-            targetFrame: targetFrame,
-            resolutionContext: resolutionContext,
+            targetStartFrame: targetStartFrame,
             subtitles: subtitles,
             videoState: videoState,
-            totalFrames: totalFrames
+            totalFrames: totalFrames,
+            enableMagnetSnapping: enableMagnetSnapping,
+            magnetSnappingStrengthStep: magnetSnappingStrengthStep
         )
-        guard let selection else {
-            callbacks?.onCancelSubtitleSelectionMove()
-            clearSegmentLongPressMerge()
-            return
-        }
-        guard activeSelectionMoveDragKey == selectionDragKey(for: selection) else {
-            callbacks?.onCancelSubtitleSelectionMove()
-            clearSegmentLongPressMerge()
-            return
-        }
-        let finalTargetStart = targetFrame ?? selection.startFrame
-        finishSelectionMove(selection, targetStartFrame: finalTargetStart, subtitles: subtitles, videoState: videoState, totalFrames: totalFrames)
         clearSegmentLongPressMerge()
     }
 
     func cancelSegmentLongPressMerge(segmentID: UUID) {
         guard activeSegmentLongPressSelectionAction?.anchorSegmentID == segmentID else { return }
-        if let selection = activeSegmentLongPressSelectionAction, activeSelectionMoveDragKey == selectionDragKey(for: selection) {
-            callbacks?.onCancelSubtitleSelectionMove()
+        if dragSegmentID(from: activeSegmentMoveDragKey) == segmentID {
+            cancelSegmentMove()
         }
         clearSegmentLongPressMerge()
     }

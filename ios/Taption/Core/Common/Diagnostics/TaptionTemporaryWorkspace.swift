@@ -49,6 +49,14 @@ enum TaptionTemporaryWorkspace {
             .appendingPathComponent("Exports", isDirectory: true)
     }
 
+    nonisolated static func videoCompatibilityDirectory(
+        fileManager: FileManager = .default,
+        baseDirectoryURL: URL? = nil
+    ) -> URL {
+        rootDirectory(fileManager: fileManager, baseDirectoryURL: baseDirectoryURL)
+            .appendingPathComponent("VideoCompatibility", isDirectory: true)
+    }
+
     nonisolated static func voiceDirectory(
         fileManager: FileManager = .default,
         baseDirectoryURL: URL? = nil

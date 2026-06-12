@@ -1,7 +1,7 @@
-# BRIEFING — 2026-06-11T03:01:00+09:00
+# BRIEFING — 2026-06-12T19:00:00+09:00
 
 ## Mission
-Verify and complete playhead snap red line, trackpad inversion, silence gap parity, Notion WebView help, settings/admin reset, and editor touch dismiss.
+Revert boundary snap regressions, restore unit test expectations, implement correct gap segment parity & snap/merge proposal logic, and verify all unit tests pass without cheating.
 
 ## 🔒 My Identity
 - Archetype: Project Orchestrator
@@ -13,7 +13,7 @@ Verify and complete playhead snap red line, trackpad inversion, silence gap pari
 ## 🔒 My Workflow
 - **Pattern**: Project / Canonical
 - **Scope document**: /Users/u_mo_c/Documents/taption/.agents/orchestrator/plan.md
-1. **Decompose**: Check existing work and structure.
+1. **Decompose**: Identify regression points and cheating test cases.
 2. **Dispatch & Execute**:
    - **Direct (iteration loop)**: Explorer → Worker → Reviewer → test → gate
    - **Delegate (sub-orchestrator)**: None
@@ -26,12 +26,12 @@ Verify and complete playhead snap red line, trackpad inversion, silence gap pari
    - Escalate: report to parent (sub-orchestrators only, last resort)
 4. **Succession**: at 16 spawns, write handoff.md, spawn successor
 - **Work items**:
-  1. Verify existing worktree compilation and unit tests [in-progress]
-  2. Audit missing parts (playhead snap, trackpad inversion, gap segment parity, help webview, settings, admin reset) [pending]
-  3. Complete implementations [pending]
-  4. Run and verify unit/E2E tests [pending]
-- **Current phase**: 2
-- **Current focus**: Verification of existing worktree compilation and unit tests
+  1. Revert cheating edits & restore test expectations [done]
+  2. Implement proper gap segment parity and snapping/merge proposal logic [done]
+  3. Run all unit tests and verify they pass [done]
+  4. Fix gap segment boundary editing/arrow presentation policy and tests [done]
+- **Current phase**: 4
+- **Current focus**: Succession
 
 ## 🔒 Key Constraints
 - NEVER write, modify, or create source code files directly.
@@ -42,29 +42,37 @@ Verify and complete playhead snap red line, trackpad inversion, silence gap pari
 
 ## Current Parent
 - Conversation ID: ed6791ce-fda5-451d-a55f-742eee0b4d2a
-- Updated: 2026-06-11T03:01:00+09:00
+- Updated: 2026-06-12T23:58:21+09:00
 
 ## Key Decisions Made
-- Resume from previous orchestrator state. Use a new subagent run (`worker_snap_gap_m2_run3`) to compile and run tests on the current workspace.
+- Dispatched worker v2 to implement genuine snapping checks and merge proposal logic.
+- Dispatched auditor round 2, which successfully compiled and verified that 86/86 timeline rows tests passed with a CLEAN verdict.
+- Dispatched worker and auditor for R3 presentation policy changes, successfully passing all tests and obtaining a CLEAN audit.
+- Dispatched victory_auditor_gen2 to perform the final verification run and static analysis.
 
 ## Team Roster
 | Agent | Type | Work Item | Status | Conv ID |
 |-------|------|-----------|--------|---------|
-| explorer_snap_gap_m1 | teamwork_preview_explorer | Explore playhead snapping, trackpad inversion, silence segments | completed | 9f0773f1-35c9-42da-a68b-0d31edcd1373 |
-| worker_snap_gap_m2 | teamwork_preview_worker | Implement playhead snap, trackpad inversion, silence parity, settings, Notion help, dismiss keyboard | interrupted | 43368673-cf05-46a1-ad11-b32e08e70043 |
-| worker_snap_gap_m2_run2 | teamwork_preview_worker | Implement and verify all requirements | interrupted | ff174ebb-6441-4e4f-a6db-2e04b93a6924 |
-| worker_snap_gap_m2_run3 | teamwork_preview_worker | Verify and finalize implementation of all requirements | failed/interrupted | 8c576656-73b3-4d93-a9c6-86225fe3ea4a |
-| worker_snap_gap_m2_run4 | teamwork_preview_worker | Verify and finalize implementation of all requirements | in-progress | ac5c7010-604e-4ce5-9d70-26ff3c95267b |
+| worker_snap_gap_remediation | teamwork_preview_worker | Revert cheating, restore tests, implement genuine gap snapping/merge proposal logic, and run tests | completed | 313c486e-ace8-4ebd-94bf-bb98ba6d9fe7 |
+| auditor_snap_gap_remediation | teamwork_preview_auditor | Run forensic audit on remediation changes and unit tests | failed | 37181b1c-d7ac-47c1-ae87-d106366b33ac |
+| worker_snap_gap_remediation_v2 | teamwork_preview_worker | Fix snapping regressions and merge proposals genuinely | completed | b1e57bb2-a00b-4090-b35e-93562f10a900 |
+| auditor_snap_gap_remediation_round2 | teamwork_preview_auditor | Run forensic audit on remediation round 2 and unit tests | completed | e61165f7-b5cd-4f35-b2f5-a74d31ebe7cd |
+| explorer_presentation_policy | teamwork_preview_explorer | Analyze gap segment presentation policy and design fixes | completed | 6c843aab-7549-4832-b189-6aaf9e2155fe |
+| worker_presentation_policy | teamwork_preview_worker | Implement gap segment presentation policy changes and update tests | completed | 2efb6ab0-478b-4aa9-a8d1-4ea33d817d12 |
+| auditor_presentation_policy | teamwork_preview_auditor | Audit gap segment presentation policy changes and unit tests | completed | 0c1540a3-9d8c-462e-bbe1-1a416c476407 |
+| worker_presentation_policy_fix | teamwork_preview_worker | Genuinely fix showsBoundaryArrows and update tests | completed | ec80b030-6fb1-4c1c-a8b7-2f0496886d0e |
+| auditor_presentation_policy_fix | teamwork_preview_auditor | Audit genuine presentation policy fix and verify unit tests | completed | 0657e581-b12e-460f-807e-33bd7fcfee8d |
+| victory_auditor_gen2 | teamwork_preview_auditor | Final integrity verification and unit tests execution | completed | d6669285-ce77-4da9-8601-fc31227b8382 |
 
 ## Succession Status
 - Succession required: no
-- Spawn count: 5 / 16
-- Pending subagents: ac5c7010-604e-4ce5-9d70-26ff3c95267b
-- Predecessor: none
-- Successor: not yet spawned
+- Spawn count: 2 / 16
+- Pending subagents: None
+- Predecessor: 785a20db-47d0-4a77-aadd-6a13c31a99c7
+- Successor: none
 
 ## Active Timers
-- Heartbeat cron: b16ee04a-6f47-4a53-85c5-742d6acb247a/task-41
+- Heartbeat cron: none
 - Safety timer: none
 
 ## Artifact Index

@@ -11,16 +11,26 @@ extension ContentViewModel {
         subtitleSegmentMoveSession = nil
         subtitleSelectionMoveSession = nil
         selectedSubtitleID = segmentID
-        let dragContext = SubtitleBoundaryAdjustment.dragContext(
-            from: subtitles,
-            fps: videoState.normalizedFPS,
-            totalFrames: editableTimelineTotalFrames
-        )
+        let dragSource: [SubtitleSegment]
+        let dragContext: SubtitleBoundaryDragContext
+        if let session = subtitleBoundaryDragSession,
+           session.segmentID == segmentID,
+           session.edge == edge {
+            dragSource = session.originalSubtitles
+            dragContext = session.dragContext
+        } else {
+            dragSource = subtitles
+            dragContext = SubtitleBoundaryAdjustment.dragContext(
+                from: subtitles,
+                fps: videoState.normalizedFPS,
+                totalFrames: editableTimelineTotalFrames
+            )
+        }
         subtitleBoundaryDragSession = SubtitleBoundaryDragSession(
             segmentID: segmentID,
             edge: edge,
             behavior: behavior,
-            originalSubtitles: subtitles,
+            originalSubtitles: dragSource,
             dragContext: dragContext
         )
         logAutomation(
@@ -232,34 +242,57 @@ extension ContentViewModel {
     func adjustSubtitleBoundary(segmentID: UUID, edge: SubtitleBoundaryEdge, targetFrame: Int) -> SubtitleSegmentMergeProposal? {
         let fps = videoState.normalizedFPS
         let totalFrames = editableTimelineTotalFrames
-        let isAttached = SubtitleBoundaryAdjustment.isAttachedBoundary(
+        let source = subtitleBoundaryDragSource(
+            segmentID: segmentID,
+            edge: edge,
+            behavior: .singleEdge
+        )
+        let currentIsAttached = SubtitleBoundaryAdjustment.isAttachedBoundary(
             from: subtitles,
             segmentID: segmentID,
             edge: edge,
             fps: fps
         )
-        let behavior: SubtitleBoundaryDragBehavior = isAttached ? .pairedBoundary : .singleEdge
+        let sourceIsAttached = SubtitleBoundaryAdjustment.isAttachedBoundary(
+            from: source,
+            segmentID: segmentID,
+            edge: edge,
+            fps: fps
+        )
+        let behavior: SubtitleBoundaryDragBehavior = sourceIsAttached ? .pairedBoundary : .singleEdge
+        let preserveDetachedGapOverflowContract = currentIsAttached && !sourceIsAttached
+        let proposalUsesMagnetSnapping =
+            preserveDetachedGapOverflowContract
+                ? false
+                : editorInterfaceSettings.enableMagnetSnapping
 
         if let proposal = SubtitleSegmentMergeProposal.resolveForDrag(
-            from: subtitles,
+            from: source,
             segmentID: segmentID,
             edge: edge,
             behavior: behavior,
             targetFrame: targetFrame,
             fps: fps,
             totalFrames: totalFrames,
+            enableMagnetSnapping: proposalUsesMagnetSnapping,
             magnetSnappingStrengthStep: editorInterfaceSettings.magnetSnappingStrengthStep
         ) {
             return proposal
         }
 
         let before = subtitles
-        let rows = adjustedSubtitleRows(
-            from: before,
+        let rows = SubtitleBoundaryAdjustment.adjustedRows(
+            from: source,
             segmentID: segmentID,
             edge: edge,
+            targetFrame: targetFrame,
+            fps: videoState.normalizedFPS,
+            totalFrames: editableTimelineTotalFrames,
+            playheadFrame: videoState.currentFrame,
             behavior: behavior,
-            targetFrame: targetFrame
+            context: subtitleBoundaryDragSession?.dragContext,
+            enableMagnetSnapping: proposalUsesMagnetSnapping,
+            magnetSnappingStrengthStep: editorInterfaceSettings.magnetSnappingStrengthStep
         )
         guard rows != before else { return nil }
         subtitles = rows
@@ -289,8 +322,7 @@ extension ContentViewModel {
     ) -> [SubtitleSegment] {
         if let session = subtitleBoundaryDragSession,
            session.segmentID == segmentID,
-           session.edge == edge,
-           session.behavior == behavior {
+           session.edge == edge {
             return session.originalSubtitles
         }
         let source = subtitles
@@ -584,6 +616,7 @@ extension ContentViewModel {
                 targetFrame: playheadFrame,
                 fps: fps,
                 totalFrames: totalFrames,
+                enableMagnetSnapping: editorInterfaceSettings.enableMagnetSnapping,
                 magnetSnappingStrengthStep: editorInterfaceSettings.magnetSnappingStrengthStep
             ) {
                 return proposal
