@@ -1,6 +1,7 @@
 import Testing
 @testable import Taption
 
+@MainActor
 struct HelpContentTests {
     @Test func helpTopicsStayUniqueAndOrdered() async throws {
         let expectedTopics = [

@@ -1,9 +1,10 @@
 import Testing
 @testable import Taption
 
+@MainActor
 struct AppStoreProductPageCopyTests {
     @Test func submissionMetadataMatchesCurrentReleaseDecisions() async throws {
-        #expect(AppStoreSubmissionMetadata.displayName == "taption")
+        #expect(AppStoreSubmissionMetadata.displayName == "taption editor")
         #expect(AppStoreSubmissionMetadata.displayName == AppStoreProductPageCopy.appName)
         #expect(AppStoreSubmissionMetadata.bundleIdentifier == "com.taption.app")
         #expect(AppStoreSubmissionMetadata.sku == "taption-ios-001")
@@ -14,9 +15,9 @@ struct AppStoreProductPageCopyTests {
         #expect(AppStoreSubmissionMetadata.priceTier == "Free")
         #expect(AppStoreSubmissionMetadata.inAppPurchase == "Remove Ads (non-consumable)")
         #expect(AppStoreSubmissionMetadata.privacyLabel == "Data Not Collected")
-        #expect(AppStoreSubmissionMetadata.marketingURL == "https://www.taption.app")
-        #expect(AppStoreSubmissionMetadata.supportURL == "https://www.taption.app/support")
-        #expect(AppStoreSubmissionMetadata.privacyPolicyURL == "https://www.taption.app/privacy")
+        #expect(AppStoreSubmissionMetadata.marketingURL == "https://amenable-pizza-5d4.notion.site/Taption-Help-Manual-37b046cfee7f800abe35c8be94cb3181")
+        #expect(AppStoreSubmissionMetadata.supportURL == "https://amenable-pizza-5d4.notion.site/Taption-Help-Manual-37b046cfee7f800abe35c8be94cb3181")
+        #expect(AppStoreSubmissionMetadata.privacyPolicyURL == "https://amenable-pizza-5d4.notion.site/Privacy-Policy-37b046cfee7f8115bc65c4121bb11aaf")
     }
 
     @Test func productPageCopyStaysInsideMetadataBudgets() async throws {

@@ -136,8 +136,6 @@ final class SubtitleMultilineUITextView: UITextView {
             return
         }
 
-        let keyCode = key.keyCode
-
         if key.keyCode == .keyboardEscape {
             onEscape?()
             return

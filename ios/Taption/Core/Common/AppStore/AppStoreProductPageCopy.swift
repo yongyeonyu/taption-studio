@@ -1,7 +1,7 @@
 import Foundation
 
 enum AppStoreSubmissionMetadata {
-    static let displayName = "taption"
+    static let displayName = "taption editor"
     static let bundleIdentifier = "com.taption.app"
     static let sku = "taption-ios-001"
     static let publicReleaseDeviceFamily = "iPad"
@@ -12,9 +12,9 @@ enum AppStoreSubmissionMetadata {
     static let inAppPurchase = "Remove Ads (non-consumable)"
     static let privacyLabel = "Data Not Collected"
 
-    static let marketingURL = "https://www.taption.app"
-    static let supportURL = "https://www.taption.app/support"
-    static let privacyPolicyURL = "https://www.taption.app/privacy"
+    static let marketingURL = "https://amenable-pizza-5d4.notion.site/Taption-Help-Manual-37b046cfee7f800abe35c8be94cb3181"
+    static let supportURL = "https://amenable-pizza-5d4.notion.site/Taption-Help-Manual-37b046cfee7f800abe35c8be94cb3181"
+    static let privacyPolicyURL = "https://amenable-pizza-5d4.notion.site/Privacy-Policy-37b046cfee7f8115bc65c4121bb11aaf"
 }
 
 enum AppStoreMetadataLimits {
@@ -27,7 +27,7 @@ enum AppStoreMetadataLimits {
 
 enum AppStoreProductPageCopy {
     static let appName = AppStoreSubmissionMetadata.displayName
-    static let subtitle = "Frame-Based Subtitle Editor"
+    static let subtitle = "Create and Edit Captions"
     static let promotionalText = "Edit SRT subtitles with a touch-first frame timeline, video preview, waveform, split, merge, snap, and style controls built for iPad landscape."
     static let keywords = "subtitles,srt,caption,video editor,subtitle editor,timeline,waveform,iPad,video captions"
 

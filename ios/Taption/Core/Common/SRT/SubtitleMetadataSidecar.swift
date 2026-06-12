@@ -107,7 +107,7 @@ struct SubtitleMetadataSidecar: Codable, Equatable, Sendable {
         srtURL.appendingPathExtension("taption.json")
     }
 
-    static func isSidecarFile(_ url: URL) -> Bool {
+    nonisolated static func isSidecarFile(_ url: URL) -> Bool {
         url.lastPathComponent.lowercased().hasSuffix(".taption.json")
     }
 

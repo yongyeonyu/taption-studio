@@ -64,3 +64,9 @@
 1. Replace the current silence-row delete hotpatch path with one neighbor-aware contract that handles middle, leading, and trailing gap rows from `timelineSubtitles` without relying on ad hoc raw-array fallbacks.
 2. Centralize repeated segment cleanup work such as selection/voice-recording reset and renumbering so subtitle-segment and silence-segment edits stop duplicating the same post-mutation steps.
 3. Prove the cleanup with focused `ContentViewModelTests+Edit` coverage for middle-gap deletion plus new leading/trailing gap deletion regression tests.
+
+## 2026-06-12 release closeout
+
+1. Reconcile release metadata truth across `AppStoreProductPageCopy.swift`, release notes, and the current public support/privacy URLs so App Store copy no longer points at dead hostnames or stale store naming.
+2. Remove obvious release-closeout warning noise that still appears in focused test runs when the fix is narrow and low-risk, starting with main-actor isolation warnings in help metadata tests.
+3. Re-run the smallest focused tests for the touched metadata/help paths, then perform version validation, archive/export/upload, and connected-iPad install on the exact `01.00.00 (24)` release lane.
