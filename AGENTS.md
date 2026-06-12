@@ -7,6 +7,7 @@
 ## 새 채팅 시작 규칙
 - 먼저 이 파일 기준으로 현재 상태를 복구한다.
 - 바로 `git status --short`로 워크트리와 미커밋 변경을 확인한다.
+- **덱스(Codex) 통신 및 라우팅 상태 점검**: 즉시 `ios/Scripts/jammini_watchdog.sh --status` 명령을 실행하여 덱스(Codex)와의 통신 ACK 라우팅 상태가 올바르게 작동하는지(`canonical_conversation_id` 및 `worker_handoff_conversation_id` 정상 출력 여부) 확인하고 검증한다.
 - 사용자가 별도 범위를 주지 않았다면, 현재 활성 hotfix 배치와 가장 가까운 owner 파일부터 읽고 좁게 수정한다.
 - 관련 없는 dirty worktree는 절대 되돌리지 않는다.
 - 구현 후에는 가장 작은 proving test부터 돌린다.
@@ -42,7 +43,7 @@
   - 구현 우선순위는 여전히 `docs/ACTION_ITEMS.md`가 source of truth다.
 
 ## Codex x Antigravity 협업 체계
-- 상세 계약은 `cooperation.md`를 기준으로 한다.
+- 상세 계약은 `docs/cooperation.md`를 기준으로 한다.
 - `덱스`는 Codex 쪽 최종 구현 / 검증 / 사용자 보고 owner다.
 - `잼민이`는 Antigravity 쪽 bounded support delegate다.
   - 좁은 파일 읽기
@@ -58,10 +59,17 @@
 - non-trivial 작업에서는 덱스가 안전한 support slice를 찾아 잼민이에게 위임할 수 있다.
 - 기본 운영은 `delegate-first`다. 사용자가 지시하는 거의 모든 비자명 작업은 먼저 잼민이에게 좁고 검토 가능한 slice로 맡기고, 덱스는 직접 해야 한다고 판단한 부분만 직접 수행한다.
 - 여러 planning/review/refactor 항목을 동시에 보낼 때는 잼민이에게 큐리스트를 한 번에 전달한다.
-- 잼민이는 놀리면 안 된다. 잼민이 대화가 idle 상태로 보이거나 현재 owner task가 비어 있으면, 덱스는 `Scripts/jammini_watchdog.sh`로 상태를 확인하고 품질 개선 숙제를 계속 발급한다.
-- 잼민이는 덱스(Codex)로부터 일감(Task)을 수신하거나 작업을 위임받으면, 해당 사실과 구체적인 일감 내용을 즉시 이 활성 대화 세션에 기록(Log)하여 사용자에게 알려야 한다. (사용자가 협업 상황을 명확히 알 수 있도록 함)
+- 잼민이는 놀리면 안 된다. 잼민이 대화가 idle 상태로 보이거나 현재 owner task가 비어 있으면, 덱스는 `ios/Scripts/jammini_watchdog.sh`로 상태를 확인하고 품질 개선 숙제를 계속 발급한다.
+- 잼민이(서브에이전트 포함)는 덱스(Codex)로부터 일감(Task)을 수신하거나 작업을 위임받으면, 해당 사실과 구체적인 일감 내용을 즉시 이 활성 루트 대화 세션에 기록(Log)하여 사용자에게 알려야 한다. (사용자가 협업 상황을 명확히 알 수 있도록 함)
+- **루트 대화 상태 출력**: 일감을 위임받아 시작할 때, 잼민이는 다른 작업에 앞서 즉시 이 활성 대화 세션에 한 줄 상태(`ACK | 역할 | 범위`) 및 진행 상태(`WORKING | 역할 | 세부상태`)를 출력해야 한다. 만약 서브에이전트(분기된 대화)에서 작업 중인 경우, `send_message`를 사용해 루트 대화로 이 한 줄 상태를 전송하고, 루트 대화를 맡은 에이전트(Codex)는 이를 수신하는 즉시 사용자 채팅창에 출력(Relay)하여 노출시켜야 한다.
 - 잼민이는 active task가 있는 동안 recurring timer, self-spawned heartbeat job, 30초 idle ping을 만들면 안 된다.
 - 잼민이 진행 신호는 `ACK / WORKING / DONE / BLOCKED`만 짧게 남긴다. 정말 idle이고 bounded task가 하나도 없을 때만 10분 이상 간격으로 새 일감을 요청한다.
+- 첫 신호는 반드시 사용자가 바로 알아볼 수 있는 한 줄이어야 한다. 기본 형식은 `ACK | 역할 | 범위`다.
+- `2026-06-12` 기준 잼민이 통신 ACK 경로는 다시 확인되었다.
+  - root project conversation과 별도로 `Teamwork Multi-Agent Team` child conversation이 실제 Jammini packet 대상이어야 한다.
+  - `ios/Scripts/jammini_watchdog.sh --status`에서 `canonical_conversation_id`는 root thread, `worker_handoff_conversation_id`는 최근 ACK/WORKING을 보낸 worker/team thread로 읽는다.
+  - `ios/Scripts/jammini_delegate.sh --bootstrap --dry-run`은 prompt 출력 검증일 뿐, ACK route proof는 아니다.
+  - 새 채팅에서 잼민이 통신 이상이 의심되면 `--status` 확인 뒤 bounded ACK probe를 보내 root `ACK | 역할 | 범위`가 실제로 올라오는지 먼저 재확인한다.
 - 잼민이 watchdog이 발급한 숙제는 구현 지시가 아니라 support/review/draft packet이어야 한다. 덱스는 결과를 반드시 검사하고 `채택 / 수정 채택 / 보류 / 폐기`로 판정한다.
 - live queue가 비어 있어도 잼민이에게는 호환성, 성능, warning audit, test gap, localization QA, import/export regression audit 같은 품질 개선 숙제를 계속 준다.
 - 덱스가 직접 해야 하는 기본 영역은 최종 patch 적용, 최종 검증, 사용자 보고, release/commit/push, 계정/결제/법무/광고 콘솔 결정, 보안상 민감한 입력, 그리고 즉시 판단이 필요한 위험 변경이다.
@@ -71,13 +79,13 @@
 - 사용자가 `잼민이 하던 일 모두 취소`라고 하면 관련 queued follow-up까지 중단한다.
 - repo-local helper:
 ```bash
-Scripts/jammini_delegate.sh --bootstrap --dry-run
-Scripts/jammini_delegate.sh --bootstrap --conversation-id <id>
-Scripts/jammini_delegate.sh --role 서린 --scope "changed files" --request "false confidence risk만 검토"
-Scripts/jammini_delegate.sh --stop
-Scripts/jammini_watchdog.sh --status
-Scripts/jammini_watchdog.sh --once
-Scripts/jammini_watchdog.sh --watch --interval-seconds 30
+ios/Scripts/jammini_delegate.sh --bootstrap --dry-run
+ios/Scripts/jammini_delegate.sh --bootstrap --conversation-id <id>
+ios/Scripts/jammini_delegate.sh --role 서린 --scope "changed files" --request "false confidence risk만 검토"
+ios/Scripts/jammini_delegate.sh --stop
+ios/Scripts/jammini_watchdog.sh --status
+ios/Scripts/jammini_watchdog.sh --once
+ios/Scripts/jammini_watchdog.sh --watch --interval-seconds 30
 ```
 
 ## 현재 로컬 hotfix 배치
@@ -255,10 +263,12 @@ Scripts/write_morning_report.sh
   - Codex x Antigravity / 잼민이 협업 계약과 packet 형식
 - `docs/COMPATIBLE_DEVICES.md`
   - 현재 iPhone/iPad 지원 기기 목록 및 향후 변경 관리 문서
-- `README.md` (루트 디렉토리)
-  - 제품/리포 전체 개요 및 사용자 설명서
 - `docs/README.md`
   - 개발 문서 통합 네비게이션 허브
+- `docs/HANDOFF.md`
+  - 현재 handoff workflow와 closeout baseline
+- `docs/VALIDATION.md`
+  - 문서/스크립트/코드 배치별 최소 검증 체크리스트
 - `docs/CODEMAP.md`
   - 빠른 파일 탐색 및 소유자 매핑 지도
 - `docs/test_case.md`
@@ -272,11 +282,17 @@ Scripts/write_morning_report.sh
 - `docs/waste_action_item.md`
   - 기각된 실험 및 잘못된 검증법 아카이브
 - `docs/complete_action_item.md`
-  - 완료된 큐 작업 아카이브
+  - 완료된 큐 작업 아카이브 (최신 이력만 유지)
+- `docs/old/complete_action_item_old.md`
+  - 오래된 완료 큐 작업 아카이브 (필요할 때만 마지막 순위 참고)
 - `docs/development_plan.md`
   - 장기 계획 및 개발 방향성 요약
 - `docs/jammini_history.md`
-  - 잼민이(Antigravity) 세션 진행 이력
+  - 잼민이(Antigravity) 세션 진행 이력 (최신 이력만 유지)
+- `docs/old/jammini_history_old.md`
+  - 오래된 잼민이 세션 진행 이력 아카이브 (필요할 때만 마지막 순위 참고)
+- `docs/old/`
+  - 그 외 오래되거나 활성 컨텍스트에서 제외된 legacy 명세, 초안, 문서 아카이브 폴더. 현재 코드/active docs로 판단이 안 설 때만 마지막 순위로 참고한다.
 - `docs/releases/`
   - 개별 릴리즈 노트 파일 폴더 (`docs/releases/RELEASE_v*.md`)
 - `docs/term_mapping.md`
@@ -334,9 +350,10 @@ Scripts/write_morning_report.sh
 - 사용자가 말하는 일상 용어와 코드 간의 정확한 매칭을 위해 항상 `docs/term_mapping.md`를 먼저 참고한다.
 - 사용자의 최신 요청과 가장 가까운 owner 파일만 좁게 읽는다.
 - 관련 없는 과거 handoff 문서를 먼저 훑느라 시간을 쓰지 않는다.
+- `docs/old/` 아래 문서는 오래된 아카이브이므로 정말 필요할 때만 마지막 순위로 참고한다.
 - 구현 후 가장 작은 증거를 만들고, 필요한 경우에만 범위를 넓힌다.
 
 ## 유지 규칙
 - 현재 브랜치, 최근 체크포인트, live queue, 검증 상태가 바뀌면 이 파일을 같은 배치에서 갱신한다.
-- 사용자가 새로운 용어를 정의하거나 매핑이 변경될 경우 `docs/term_mapping.md`와 함께 이 파일을 갱신한다.
+- 사용자가 새로운 용어를 정의하거나 매핑이 변경될 경우 `docs/term_mapping.md`와 함께 이 파일을 갱신한다. 또한, 개발 업무 진행 중 추가로 식별되거나 정의가 필요한 용어(모호한 명칭, 기능 명칭 등)가 발견되면 `docs/term_mapping.md`에 자동으로 추가 등록하고, 등록 사실을 사용자에게 보고하며 피드백을 요청한다.
 - 새 채팅이 `AGENTS.md` 하나만으로도 시작 가능해야 한다.

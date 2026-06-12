@@ -31,16 +31,19 @@
 | **글로벌 캔버스 / 글로벌 캔버스 박스 / 타임라인 미니맵** | [SubtitleGlobalCanvasView.swift](file:///Users/u_mo_c/Documents/taption/ios/Taption/UI/Release/SubtitleGlobalCanvasView.swift) 및 내부 `drawViewport` / `viewportRect` | 전체 자막의 분포와 뷰포트 상태를 미니맵 형태로 보여주는 요약 막대 캔버스. 이 중 **글로벌 캔버스 박스**는 현재 화면에 표시되고 있는 뷰포트 영역(보이는 범위)을 나타내는 테두리 사각형 상자입니다. |
 | **글로벌 빨간선 / 글로벌 플레이헤드 선** | `drawPlayheadIndicator` / `SubtitleGlobalCanvasView.swift` | 글로벌 캔버스 박스(뷰포트 상자) 안에 세로로 그려지는 빨간색 실선. 현재 재생 프레임 위치를 글로벌 캔버스 상에서 직관적으로 표시해 줍니다. |
 | **다이아몬드 / 다이아몬드 핸들** | `showsStartDiamond` / `showsEndDiamond` / `SubtitleBoundaryAdjustment.isAttachedBoundary` | 인접 자막이 서로 연결된 경계에 표시되는 다이아몬드 핸들. 드래그하여 경계를 동시에 이동시킴. |
-| **빨콩 / 빨간색 핸들 / 슬라이스 핸들** | `redKnobCenterY` / `TimelinePlayheadView.swift` 내부 빨간색 원 | 플레이헤드에 붙어 있는 빨간색 미세 조정 원. 위로 쓸어올리면 삭제, 아래로 쓸어내리면 분할(Slice/Split) 수행. |
+| **빨콩 / 빨간색 핸들 / 슬라이스 핸들 (자르기 / 슬라이스)** | `redKnobCenterY` / `TimelinePlayheadView.swift` 내부 빨간색 원 | 플레이헤드에 붙어 있는 빨간색 미세 조정 원. 위로 쓸어올리면 삭제, 아래로 쓸어내리면 자막 자르기(슬라이스/분할)를 수행합니다. |
 | **보라콩 / 보라색 플레이헤드 마커** | `PlayheadVisualState.moving` 상태의 플레이헤드 핸들/마커 | 터치패드(터치 위젯)를 길게 눌러 프레임 미세 조정 스크러빙 모드에 진입하거나 슬라이스 드래그가 활성화되어 플레이헤드가 보라색으로 변한 상태. |
 | **메인플레이백 위젯 / 메인 플레이백 위젯 위치** | `PlaybackWidgetPosition` / `EditorInterfaceSettings.swift` | 터치패드 제어 스트립(또는 하단 영역)에 있는 재생 및 루프 제어 영역. 설정에서 위치를 위(Top) 또는 아래(Bottom)로 변경 가능. |
-| **줌 위젯 / 줌 툴바** | `segmentToolButtons(viewportWidth:)` / `VideoTimelinePanels.swift` | 플러스(+), 마이너스(-), 8초 구간 돋보기(세모), 전체 시간 크기 맞춤(네모 및 % 수치 표시) 버튼으로 타임라인 줌 배율을 제어하는 위젯. |
+| **줌 위젯 / 줌 툴바** | `segmentToolButtons(viewportWidth:)` / `VideoTimelinePanels.swift` | 플러스(+), 마이너스(-), 8초 구간 돋보기(세모 = 8초 줌), 전체 시간 크기 맞춤(네모 = 화면 맞춤 줌 및 % 수치 표시) 버튼으로 타임라인 줌 배율을 제어하는 위젯. |
 | **스페셜 버튼 / 스페셜 터치 영역 / 사이드 버튼 위젯** | [TrackpadSpecialTouchAreaView.swift](file:///Users/u_mo_c/Documents/taption/ios/Taption/UI/Release/TrackpadSpecialTouchAreaView.swift) | 터치패드 바로 옆에 배치되어 이전/다음 자막 이동, 재생/일시정지, 구간 반복 제어 등을 신속하게 제어할 수 있는 보조 제어판 영역. (베타 모드 활성화 시 녹음 및 재시작 버튼 추가) |
 | **무음 세그먼트 / 무음 구간 / Gap** | `isGap == true` 인 `SubtitleTimelineRow` | 자막이 지정되지 않은 음성 비활성 구간(빈 공간) |
-| **음성 입력 패널 / 보이스 패널** | `cancelVoiceInputPanels()` / `VoiceSegmentSpeechInput` | 음성 인식을 통해 자막을 받아쓰는 팝업 UI 패널 |
+| **받아쓰기 / 음성인식 (사용자 목소리 인식)** | `cancelVoiceInputPanels()` / `VoiceSegmentSpeechInput` | 사용자가 마이크를 통해 직접 말한 목소리를 인식하여 자막으로 받아쓰는 기능 및 팝업 UI 패널 |
+| **자동인식 / 자동음성인식 (비디오 자동 음성 인식)** | `autocaption` / `SpeechRecognizer` | 비디오 파일의 오디오 전체를 자동으로 분석하여 초기 자막 세그먼트들을 자동 생성하는 기능 |
 | **덮치기 / 덮치기 동작 / 오버라이트 조절** | `resolvedSingleEdgeOverwriteAdjustment` / [SubtitleBoundaryAdjustment+SingleEdge.swift](file:///Users/u_mo_c/Documents/taption/ios/Taption/UX/Release/SubtitleBoundaryAdjustment+SingleEdge.swift) | 자막 세그먼트의 좌우 화살표 핸들을 드래그하여 인접 자막/무음 세그먼트(Gap)를 침범해 늘리는 동작. 앞(Start/좌측)으로 덮치거나 뒤(End/우측)로 덮치는 방향 모두 지원하며, 침범된 여러 개의 세그먼트가 잘리거나(Trim) 완전히 삭제(Delete)됩니다. |
 | **덮치기 팝업 / 자막 병합 및 덮치기 팝업** | `SubtitleMergeProposalPopupView` / `SubtitleSelectionActionPopupView` / [TouchWidgetPopupViews.swift](file:///Users/u_mo_c/Documents/taption/ios/Taption/UI/Release/TouchWidgetPopupViews.swift) | 자막의 경계(화살표 핸들)를 드래그하여 인접 자막 영역을 완전히 덮쳤을 때, 터치 위젯 위에 나타나는 2x2 형태의 선택 팝업 메뉴. 노란색 배경의 **'Overwrite' (덮치기)** 버튼을 비롯해 병합(Merge 1줄/2줄), 삭제(Delete) 버튼이 제공됩니다. |
 | **자막 경계 / 세그먼트 경계** | `SubtitleBoundaryEdge` (`.start` / `.end`) / `SubtitleBoundaryFrameRange` | 타임라인 상에서 자막 세그먼트(블록)의 시작 시점과 종료 시점을 나타내는 경계선. 이전/이후 자막과 붙어있는지에 따라 다이아몬드 핸들 또는 화살표 핸들이 표시되어 경계 조절이 가능합니다. |
+| **밀기 / 밀기 동작 (밀려나는 동작)** | - (기획/설계 개념) | 자막의 경계를 조절할 때, 인접한 자막들이 지워지거나 덮어쓰이지 않고 시간축 상에서 뒤로 밀려나는 동작 (Ripple Edit 형태) |
+
 
 ---
 

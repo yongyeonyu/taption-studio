@@ -15,13 +15,14 @@ Examples:
 EOF
 }
 
-repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+ios_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+workspace_root="$(git -C "$ios_root" rev-parse --show-toplevel 2>/dev/null || printf '%s' "$ios_root")"
 conversation_dir="$HOME/.gemini/antigravity/conversations"
-state_dir="$repo_root/Reports/Logs/jammini_watchdog"
+state_dir="$ios_root/Reports/Logs/jammini_watchdog"
 state_file="$state_dir/state.env"
 log_file="$state_dir/watchdog.log"
-delegate_script="$repo_root/Scripts/jammini_delegate.sh"
-action_items_file="$repo_root/ACTION_ITEMS.md"
+delegate_script="$ios_root/Scripts/jammini_delegate.sh"
+action_items_file="$workspace_root/docs/ACTION_ITEMS.md"
 ag_new="/opt/homebrew/bin/antigravity-send.sh"
 
 mode=""
@@ -71,16 +72,16 @@ emit_repo_locator_variants() {
 }
 
 project_uri_candidates() {
-  local git_root
-  git_root="$(git -C "$repo_root" rev-parse --show-toplevel 2>/dev/null || printf '%s' "$repo_root")"
-  printf 'file://%s\n' "${git_root// /%20}"
-  printf 'file://%s\n' "${repo_root// /%20}"
+  printf 'file://%s\n' "${workspace_root// /%20}"
+  if [[ "$ios_root" != "$workspace_root" ]]; then
+    printf 'file://%s\n' "${ios_root// /%20}"
+  fi
 }
 
 project_repo_locator_candidates() {
   local remote_name remote_url
   for remote_name in origin upstream; do
-    remote_url="$(git -C "$repo_root" config --get "remote.${remote_name}.url" 2>/dev/null || true)"
+    remote_url="$(git -C "$workspace_root" config --get "remote.${remote_name}.url" 2>/dev/null || true)"
     [[ -n "$remote_url" ]] || continue
     emit_repo_locator_variants "$remote_url"
   done | awk 'NF && !seen[$0]++'
@@ -119,7 +120,7 @@ metadata_matches_project_repo() {
 }
 
 canonical_project_conversation_id() {
-  local id metadata uri
+  local id metadata uri workspace_uri
   while IFS= read -r id; do
     [[ -n "$id" ]] || continue
     metadata="$("$ag_new" meta "$id" 2>/dev/null || true)"
@@ -130,10 +131,33 @@ canonical_project_conversation_id() {
         return 0
       fi
     done < <(project_uri_candidates)
+    while IFS= read -r workspace_uri; do
+      [[ -n "$workspace_uri" ]] || continue
+      if [[ "$workspace_uri" == "file://${workspace_root// /%20}"* ]]; then
+        printf '%s\n' "$id"
+        return 0
+      fi
+    done < <(printf '%s\n' "$metadata" | grep -oE 'file://[^"]+')
     if metadata_matches_project_repo "$metadata"; then
       printf '%s\n' "$id"
       return 0
     fi
+  done < <(recent_conversation_ids)
+  return 1
+}
+
+jammini_team_conversation_id() {
+  local canonical_id id metadata parent_id role
+  canonical_id="$(canonical_project_conversation_id)" || return 1
+  while IFS= read -r id; do
+    [[ -n "$id" ]] || continue
+    metadata="$("$ag_new" meta "$id" 2>/dev/null || true)"
+    parent_id="$(printf '%s\n' "$metadata" | sed -nE 's/.*"parentConversationId"[[:space:]]*:[[:space:]]*"([^"]*)".*/\1/p' | head -n 1)"
+    role="$(printf '%s\n' "$metadata" | sed -nE 's/.*"role"[[:space:]]*:[[:space:]]*"([^"]*)".*/\1/p' | head -n 1)"
+    [[ "$parent_id" == "$canonical_id" ]] || continue
+    [[ "$role" == *"Teamwork Multi-Agent Team"* ]] || continue
+    printf '%s\n' "$id"
+    return 0
   done < <(recent_conversation_ids)
   return 1
 }
@@ -257,7 +281,8 @@ current_queue_item() {
   awk '
     /^## Current Queue/ { in_queue = 1; next }
     in_queue && /^## / { exit }
-    in_queue && /^- / {
+    in_queue && /^### / { in_priority_section = 1; next }
+    in_priority_section && /^- / {
       line = substr($0, 3)
       if (line ~ /^No open action items\./) {
         exit
@@ -356,10 +381,12 @@ watchdog_cycle() {
   local resolved_conversation_id
   if [[ -n "$conversation_id" ]]; then
     resolved_conversation_id="$conversation_id"
+  elif resolved_conversation_id="$(jammini_team_conversation_id)"; then
+    :
   elif resolved_conversation_id="$(canonical_project_conversation_id)"; then
     :
   else
-    log_line "WARN" "no Antigravity project conversation found for $repo_root"
+    log_line "WARN" "no Antigravity project conversation found for $workspace_root"
     printf 'status=no-conversation\n'
     return 0
   fi
@@ -379,6 +406,8 @@ watchdog_cycle() {
   last_activity_epoch="$(conversation_last_epoch "$resolved_conversation_id" || printf '0')"
   idle_for=$(( now_epoch - last_activity_epoch ))
   cooldown_for=$(( now_epoch - last_dispatch_epoch ))
+  (( idle_for < 0 )) && idle_for=0
+  (( cooldown_for < 0 )) && cooldown_for=0
 
   if [[ "$mode" == "status" ]]; then
     printf 'canonical_conversation_id=%s\n' "$canonical_conversation_id"

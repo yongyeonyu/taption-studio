@@ -18,7 +18,8 @@ Examples:
 EOF
 }
 
-repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+ios_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+workspace_root="$(git -C "$ios_root" rev-parse --show-toplevel 2>/dev/null || printf '%s' "$ios_root")"
 ag_send_last="/opt/homebrew/bin/ag-send-last"
 ag_send="/opt/homebrew/bin/ag-send"
 ag_new="/opt/homebrew/bin/antigravity-send.sh"
@@ -72,17 +73,16 @@ emit_repo_locator_variants() {
 }
 
 project_uri_candidates() {
-  local git_root
-  git_root="$(git -C "$repo_root" rev-parse --show-toplevel 2>/dev/null || printf '%s' "$repo_root")"
-
-  printf 'file://%s\n' "${git_root// /%20}"
-  printf 'file://%s\n' "${repo_root// /%20}"
+  printf 'file://%s\n' "${workspace_root// /%20}"
+  if [[ "$ios_root" != "$workspace_root" ]]; then
+    printf 'file://%s\n' "${ios_root// /%20}"
+  fi
 }
 
 project_repo_locator_candidates() {
   local remote_name remote_url
   for remote_name in origin upstream; do
-    remote_url="$(git -C "$repo_root" config --get "remote.${remote_name}.url" 2>/dev/null || true)"
+    remote_url="$(git -C "$workspace_root" config --get "remote.${remote_name}.url" 2>/dev/null || true)"
     [[ -n "$remote_url" ]] || continue
     emit_repo_locator_variants "$remote_url"
   done | awk 'NF && !seen[$0]++'
@@ -121,7 +121,7 @@ metadata_matches_project_repo() {
 }
 
 canonical_project_conversation_id() {
-  local id metadata uri
+  local id metadata uri workspace_uri
   while IFS= read -r id; do
     [[ -n "$id" ]] || continue
     metadata="$("$ag_new" meta "$id" 2>/dev/null || true)"
@@ -132,10 +132,33 @@ canonical_project_conversation_id() {
         return 0
       fi
     done < <(project_uri_candidates)
+    while IFS= read -r workspace_uri; do
+      [[ -n "$workspace_uri" ]] || continue
+      if [[ "$workspace_uri" == "file://${workspace_root// /%20}"* ]]; then
+        printf '%s\n' "$id"
+        return 0
+      fi
+    done < <(printf '%s\n' "$metadata" | grep -oE 'file://[^"]+')
     if metadata_matches_project_repo "$metadata"; then
       printf '%s\n' "$id"
       return 0
     fi
+  done < <(recent_conversation_ids)
+  return 1
+}
+
+jammini_team_conversation_id() {
+  local canonical_id id metadata parent_id role
+  canonical_id="$(canonical_project_conversation_id)" || return 1
+  while IFS= read -r id; do
+    [[ -n "$id" ]] || continue
+    metadata="$("$ag_new" meta "$id" 2>/dev/null || true)"
+    parent_id="$(printf '%s\n' "$metadata" | sed -nE 's/.*"parentConversationId"[[:space:]]*:[[:space:]]*"([^"]*)".*/\1/p' | head -n 1)"
+    role="$(printf '%s\n' "$metadata" | sed -nE 's/.*"role"[[:space:]]*:[[:space:]]*"([^"]*)".*/\1/p' | head -n 1)"
+    [[ "$parent_id" == "$canonical_id" ]] || continue
+    [[ "$role" == *"Teamwork Multi-Agent Team"* ]] || continue
+    printf '%s\n' "$id"
+    return 0
   done < <(recent_conversation_ids)
   return 1
 }
@@ -200,14 +223,14 @@ bootstrap_prompt() {
 이 프로젝트에서 Codex(덱스)와 협업합니다.
 
 프로젝트:
-- ${repo_root}
+- ${workspace_root}
 
 작업 전 반드시 읽으세요:
 1. AGENTS.md
-2. ACTION_ITEMS.md
-3. CODEMAP.md
-4. README.md
-5. cooperation.md
+2. docs/ACTION_ITEMS.md
+3. docs/CODEMAP.md
+4. docs/README.md
+5. docs/cooperation.md
 
 역할:
 - 덱스는 최종 구현, 검증, owner 보고를 담당합니다.
@@ -219,6 +242,7 @@ bootstrap_prompt() {
 - 구현하지 말라고 한 packet은 구현하지 말 것
 - dirty worktree 보존
 - 사용자에게 보이는 앱 문구는 English 유지
+- 새 일감을 받으면 이 root conversation에 사용자가 바로 알아볼 수 있게 ACK | 역할 | 범위 한 줄을 먼저 남길 것
 - Simulator는 owner가 명시한 경우에만 기본 검증에 포함
 - release/commit/push/account/payment/ad-console decision은 owner나 덱스의 명시 승인 없이는 하지 말 것
 - 덱스와의 내부 통신은 compact protocol을 우선 사용하고, 사람 설명은 필요할 때만 최소화할 것
@@ -249,7 +273,7 @@ delegate_prompt() {
 
   cat <<EOF
 DEX_TASK_PACKET
-프로젝트: ${repo_root}
+프로젝트: ${workspace_root}
 역할: ${role}
 범위: ${scope:-bounded support slice}
 요청: ${request}
@@ -261,6 +285,7 @@ ${file_list}
 - 요청 범위를 넓히지 말 것
 - dirty worktree 보존
 - 사용자에게 보이는 앱 문구는 English 유지
+- 첫 응답은 반드시 이 active root conversation에 ACK | ${role} | ${scope:-bounded support slice} 한 줄만 남겨 사용자가 바로 알 수 있게 할 것
 - Simulator는 owner가 명시한 경우에만 기본 검증에 포함
 - release/commit/push/account/payment/ad-console decision은 하지 말 것
 - recurring timer, self-spawned heartbeat, idle nag task를 만들지 말 것
@@ -306,12 +331,17 @@ send_prompt() {
     exec "$ag_send" "$conversation_id" "$prompt"
   fi
 
+  local jammini_conversation
+  if jammini_conversation="$(jammini_team_conversation_id)"; then
+    exec "$ag_send" "$jammini_conversation" "$prompt"
+  fi
+
   local project_conversation
   if project_conversation="$(canonical_project_conversation_id)"; then
     exec "$ag_send" "$project_conversation" "$prompt"
   fi
 
-  printf '%s\n' "jammini_delegate: could not find a canonical Antigravity project conversation for $repo_root. Open the Taption project in Antigravity first or pass --conversation-id." >&2
+  printf '%s\n' "jammini_delegate: could not find a Jammini Teamwork conversation or canonical Antigravity project conversation under $workspace_root. Open the Taption project conversation in Antigravity first or pass --conversation-id." >&2
   return 1
 }
 

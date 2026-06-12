@@ -26,8 +26,10 @@ Taption without making the owner micromanage every split.
   iPad behavior.
 - Gesture, timeline, playback, file import, save/export, ads, StoreKit, and
   speech changes need narrow owner files plus focused verification.
-- The Simulator is not part of default verification. Use it only when the owner
-  explicitly asks or approves it for that task.
+- The Simulator is not part of default verification while a connected iPad is
+  available. If no real device is connected, focused simulator proof is allowed
+  by default, but broad simulator regression runs still require the owner's
+  explicit ask or approval.
 - Connected iPad install/run is used only when requested or when the task
   explicitly includes device proof.
 - Dirty worktree boundaries are protected. Jammini output is advisory; Dex must
@@ -37,7 +39,7 @@ Taption without making the owner micromanage every split.
 
 ### Dex
 
-- Reads `AGENTS.md`, `ACTION_ITEMS.md`, and relevant owner files first.
+- Reads `AGENTS.md`, `docs/ACTION_ITEMS.md`, and relevant owner files first.
 - Chooses the narrowest implementation path.
 - Decides what is safe to delegate, with delegation as the default for
   non-trivial work.
@@ -124,6 +126,7 @@ DEX_TASK_PACKET
 역할: 서린
 범위: changed files plus target tests
 요청: false confidence와 real regression risk만 검토
+첫 응답: root conversation에 `ACK | 서린 | changed files plus target tests`
 출력:
 1. suspicious gaps
 2. must-run tests
@@ -150,7 +153,7 @@ DEX_TASK_PACKET
 ```text
 DEX_TASK_PACKET
 역할: 잼민이
-범위: AGENTS.md, ACTION_ITEMS.md, README.md, cooperation.md
+범위: AGENTS.md, docs/ACTION_ITEMS.md, docs/README.md, docs/cooperation.md
 요청: wording cleanup or handoff draft only
 출력:
 1. changed docs
@@ -164,6 +167,8 @@ DEX_TASK_PACKET
 Jammini should return:
 
 ```text
+ACK | 역할 | 범위
+WORKING | 역할 | 짧은 진행상태
 DEX_REVIEW_READY
 역할:
 범위:
@@ -174,16 +179,18 @@ defer:
 덱스 확인 포인트:
 ```
 
+- `ACK`와 `WORKING`은 사용자가 현재 잼민이가 실제로 일하는지 바로 알 수 있게 root conversation에 남기는 짧은 가시 신호다.
+
 ## Shell Helper
 
 Use the repo-local wrapper:
 
 ```bash
-Scripts/jammini_delegate.sh --bootstrap --dry-run
-Scripts/jammini_delegate.sh --bootstrap --conversation-id <id>
-Scripts/jammini_delegate.sh --role 서린 --scope "changed AdMob files" --request "false confidence risk만 검토"
-Scripts/jammini_delegate.sh --role 한결 --file Taption/UI/Editor/ContentViewModel.swift --request "file-scoped review only"
-Scripts/jammini_delegate.sh --stop
+ios/Scripts/jammini_delegate.sh --bootstrap --dry-run
+ios/Scripts/jammini_delegate.sh --bootstrap --conversation-id <id>
+ios/Scripts/jammini_delegate.sh --role 서린 --scope "changed AdMob files" --request "false confidence risk만 검토"
+ios/Scripts/jammini_delegate.sh --role 한결 --file Taption/UI/Editor/ContentViewModel.swift --request "file-scoped review only"
+ios/Scripts/jammini_delegate.sh --stop
 ```
 
 The wrapper uses the installed Antigravity helpers under `/opt/homebrew/bin/`.
@@ -197,10 +204,24 @@ then fall back to the repo's Git remote identity. This lets Dex reattach to the
 existing Taption/iPad conversation even when Antigravity metadata still points
 at the historical `ipad Subtitle Editor` local path.
 
-`Scripts/jammini_watchdog.sh --status` is the routing truth. It now reports the
+The current helper contract is to auto-select Jammini's `Teamwork Multi-Agent Team`
+conversation first and fall back to the root project conversation only when no
+team conversation is visible. This avoids dropping `DEX_TASK_PACKET` messages
+into the owner root thread without waking a worker.
+
+`ios/Scripts/jammini_watchdog.sh --status` is the routing truth. It now reports the
 `canonical_conversation_id` for the project thread and, when visible from
 inbound packets, a separate `worker_handoff_conversation_id` so Dex can tell
 the main project conversation apart from Jammini's worker session.
+
+As of `2026-06-12`, the practical ACK/route proof is:
+
+1. `ios/Scripts/jammini_watchdog.sh --status`
+2. send one bounded ACK probe through the helper and confirm a root reply such as
+   `ACK | 잼민이 | ...`
+
+`--bootstrap --dry-run` is only a prompt rendering check. It is not sufficient
+proof that the worker route is alive.
 
 ## Bootstrap Prompt
 
@@ -208,14 +229,14 @@ the main project conversation apart from Jammini's worker session.
 이 프로젝트에서 Codex(덱스)와 협업합니다.
 
 프로젝트:
-- /Users/u_mo_c/Documents/taption/ios
+- /Users/u_mo_c/Documents/taption
 
 작업 전 반드시 읽으세요:
 1. AGENTS.md
-2. ACTION_ITEMS.md
-3. CODEMAP.md
-4. README.md
-5. cooperation.md
+2. docs/ACTION_ITEMS.md
+3. docs/CODEMAP.md
+4. docs/README.md
+5. docs/cooperation.md
 
 역할:
 - 덱스는 최종 구현, 검증, owner 보고를 담당합니다.
