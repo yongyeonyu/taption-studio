@@ -181,4 +181,5 @@ struct TimelineInteractionCallbacks {
     let onStopVoiceInputSpeechSession: () -> Void
     let onConfirmVoiceInputSpeechSession: () -> Void
     let onCancelVoiceInputPanels: () -> Void
+    let onPlayheadSnapChanged: (Bool) -> Void
 }

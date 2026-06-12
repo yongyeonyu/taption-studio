@@ -417,34 +417,50 @@ struct SubtitleFrameTrackView: View {
                         // CORE UX: long-press move mode keeps subtitle anchored while dragging.
                         allowsBodyDrag: isSelectionMoveParticipant || isLongPressSelectionMoveParticipant,
                         usesLiveMovePreview: isSelectionMoveParticipant || isLongPressSelectionMoveParticipant,
-                        allowsLongPressMerge: context.subtitleSelectionMoveState == nil,
+                        allowsLongPressMerge: context.subtitleSelectionMoveState == nil && !block.segment.isGap,
                         onBeginLongPressMerge: {
-                            gestureManager.beginSegmentLongPressMerge(segmentID: block.segment.id, subtitles: context.subtitles, videoState: context.videoState)
-                        },
-                        onUpdateLongPressMerge: { translationX, targetFrame in
-                            gestureManager.updateSegmentLongPressMerge(
+                            gestureManager.beginBoundaryDrag(
                                 segmentID: block.segment.id,
-                                translationX: translationX,
-                                targetFrame: targetFrame,
-                                resolutionContext: selectionResolutionContext,
+                                edge: .start,
+                                behavior: .singleEdgeMove,
                                 subtitles: context.subtitles,
-                                videoState: context.videoState,
-                                totalFrames: totalFrames
+                                videoState: context.videoState
                             )
                         },
-                        onFinishLongPressMerge: { translationX, targetFrame in
-                            gestureManager.finishSegmentLongPressMerge(
-                                segmentID: block.segment.id,
-                                translationX: translationX,
-                                targetFrame: targetFrame,
-                                resolutionContext: selectionResolutionContext,
-                                subtitles: context.subtitles,
-                                videoState: context.videoState,
-                                totalFrames: totalFrames
-                            )
+                        onUpdateLongPressMerge: { _, targetFrame in
+                            if let targetFrame {
+                                gestureManager.updateBoundaryDrag(
+                                    segmentID: block.segment.id,
+                                    edge: .start,
+                                    behavior: .singleEdgeMove,
+                                    targetFrame: targetFrame,
+                                    subtitles: context.subtitles,
+                                    videoState: context.videoState,
+                                    totalFrames: totalFrames,
+                                    speechRanges: context.speechRanges,
+                                    enableMagnetSnapping: editorInterfaceSettings.enableMagnetSnapping,
+                                    magnetSnappingStrengthStep: editorInterfaceSettings.magnetSnappingStrengthStep
+                                )
+                            }
+                        },
+                        onFinishLongPressMerge: { _, targetFrame in
+                            if let targetFrame {
+                                gestureManager.finishBoundaryDrag(
+                                    segmentID: block.segment.id,
+                                    edge: .start,
+                                    behavior: .singleEdgeMove,
+                                    targetFrame: targetFrame,
+                                    subtitles: context.subtitles,
+                                    videoState: context.videoState,
+                                    totalFrames: totalFrames,
+                                    speechRanges: context.speechRanges,
+                                    enableMagnetSnapping: editorInterfaceSettings.enableMagnetSnapping,
+                                    magnetSnappingStrengthStep: editorInterfaceSettings.magnetSnappingStrengthStep
+                                )
+                            }
                         },
                         onCancelLongPressMerge: {
-                            gestureManager.cancelSegmentLongPressMerge(segmentID: block.segment.id)
+                            gestureManager.cancelBoundaryDrag()
                         },
                         onBeginSegmentMove: {
                             // 삭제 금지: Long-press 멀티선택 이동 경로를 기존처럼 복원한다.
@@ -679,12 +695,13 @@ struct SubtitleFrameTrackView: View {
                         arrowsVisible: showsSegmentBoundaryArrows,
                         isEditing: block.segment.id == context.editingSubtitleID,
                         isGap: block.segment.isGap
-                    ) {
+                    ) || gestureManager.isSegmentMovingAsWhole(block.segment.id) {
                     SubtitleBoundaryArrowHandleView(
                         segmentID: block.segment.id,
                         edge: .start,
                         isMergePreviewActive: gestureManager.isMergePreviewActive(segmentID: block.segment.id, edge: .start),
                         isErrorSegment: context.overlappingSubtitleIDs.contains(block.segment.id),
+                        isMovingMode: gestureManager.isSegmentMovingAsWhole(block.segment.id),
                         originX: startSnapBoundaryX,
                         contentWidth: layout.contentWidth,
                         totalFrames: totalFrames,
@@ -765,12 +782,13 @@ struct SubtitleFrameTrackView: View {
                         arrowsVisible: showsSegmentBoundaryArrows,
                         isEditing: block.segment.id == context.editingSubtitleID,
                         isGap: block.segment.isGap
-                    ) {
+                    ) || gestureManager.isSegmentMovingAsWhole(block.segment.id) {
                     SubtitleBoundaryArrowHandleView(
                         segmentID: block.segment.id,
                         edge: .end,
                         isMergePreviewActive: gestureManager.isMergePreviewActive(segmentID: block.segment.id, edge: .end),
                         isErrorSegment: context.overlappingSubtitleIDs.contains(block.segment.id),
+                        isMovingMode: gestureManager.isSegmentMovingAsWhole(block.segment.id),
                         originX: endSnapBoundaryX,
                         contentWidth: layout.contentWidth,
                         totalFrames: totalFrames,
@@ -833,6 +851,10 @@ struct SubtitleFrameTrackView: View {
             }
             .simultaneousGesture(segmentSweepSelectionGesture)
             .simultaneousGesture(cancelSegmentSelectionGesture)
+            .onChange(of: renderedSnapFeedback) { _, newValue in
+                let snapped = newValue?.candidateKind == "playhead"
+                callbacks.onPlayheadSnapChanged(snapped)
+            }
         }
     }
 

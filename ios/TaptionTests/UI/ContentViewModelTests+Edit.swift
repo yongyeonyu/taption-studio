@@ -1325,8 +1325,9 @@ extension ContentViewModelTests {
         let segmentID = model.subtitles[0].id
 
         model.updateSubtitleText(for: segmentID, to: "Undo target")
-        model.undoSubtitleEdit()
+        let didUndo = model.undoSubtitleEdit()
 
+        #expect(didUndo == true)
         #expect(model.subtitles == originalSubtitles)
         #expect(model.canUndoSubtitleEdit == false)
         #expect(model.canRedoSubtitleEdit == true)
@@ -1354,8 +1355,9 @@ extension ContentViewModelTests {
 
         model.updateSubtitleText(for: segmentID, to: "Redo target")
         model.undoSubtitleEdit()
-        model.redoSubtitleEdit()
+        let didRedo = model.redoSubtitleEdit()
 
+        #expect(didRedo == true)
         #expect(model.subtitles[0].text == "Redo target")
         #expect(model.canUndoSubtitleEdit == true)
         #expect(model.canRedoSubtitleEdit == false)
@@ -1398,8 +1400,9 @@ extension ContentViewModelTests {
     @Test func undoSubtitleEditReportsEmptyHistory() {
         let model = ContentViewModel(previewMode: true)
 
-        model.undoSubtitleEdit()
+        let didUndo = model.undoSubtitleEdit()
 
+        #expect(didUndo == false)
         #expect(model.subtitles == SubtitleSegment.examples)
         #expect(model.canUndoSubtitleEdit == false)
         #expect(model.statusMessage == AppUIStrings.subtitleUndoUnavailableMessage)
@@ -1408,8 +1411,9 @@ extension ContentViewModelTests {
     @Test func redoSubtitleEditReportsEmptyHistory() {
         let model = ContentViewModel(previewMode: true)
 
-        model.redoSubtitleEdit()
+        let didRedo = model.redoSubtitleEdit()
 
+        #expect(didRedo == false)
         #expect(model.subtitles == SubtitleSegment.examples)
         #expect(model.canRedoSubtitleEdit == false)
         #expect(model.statusMessage == AppUIStrings.subtitleRedoUnavailableMessage)

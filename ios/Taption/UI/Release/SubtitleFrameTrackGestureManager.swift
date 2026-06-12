@@ -112,6 +112,26 @@ final class SubtitleFrameTrackGestureManager: ObservableObject {
         return ids
     }
 
+    func isSegmentMovingAsWhole(_ segmentID: UUID) -> Bool {
+        if dragSegmentID(from: activeSegmentMoveDragKey) == segmentID {
+            return true
+        }
+        if dragSegmentID(from: activeSelectionMoveDragKey) == segmentID {
+            return true
+        }
+        if let selection = activeSegmentLongPressSelectionAction, selection.anchorSegmentID == segmentID {
+            return true
+        }
+        if let boundaryDragKey = activeBoundaryDragKey {
+            let matchesSegment = boundaryDragKey.hasPrefix(segmentID.uuidString)
+            let isMoveBehavior = boundaryDragKey.hasSuffix("singleEdgeMove")
+            if matchesSegment && isMoveBehavior {
+                return true
+            }
+        }
+        return false
+    }
+
     func applyBoundaryPreviewFrameRanges(_ ranges: [UUID: SubtitleBoundaryFrameRange]) {
         guard ranges != boundaryDragPreviewFrameRanges else { return }
         var transaction = Transaction(animation: nil)

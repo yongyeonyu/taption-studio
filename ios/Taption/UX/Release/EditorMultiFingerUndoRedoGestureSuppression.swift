@@ -20,7 +20,7 @@ enum EditorMultiFingerUndoRedoGestureSuppression {
         touchCount: Int,
         currentTime: CFTimeInterval = CACurrentMediaTime()
     ) -> Bool {
-        guard touchCount == 2 else { return false }
+        guard touchCount == 2 || touchCount == 3 else { return false }
         return currentTime < pinchUndoSuppressedUntil
     }
 

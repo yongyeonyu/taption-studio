@@ -12,7 +12,7 @@ struct EditorMultiFingerUndoRedoGesturePolicyTests {
         #expect(EditorMultiFingerUndoRedoGesturePolicy.action(forTapTouchCount: 4) == nil)
     }
 
-    @Test func pinchSuppressionBlocksOnlyTwoFingerUndoDuringTheGuardWindow() {
+    @Test func pinchSuppressionBlocksBothTwoFingerUndoAndThreeFingerRedoDuringTheGuardWindow() {
         EditorMultiFingerUndoRedoGestureSuppression.resetForTesting()
         defer { EditorMultiFingerUndoRedoGestureSuppression.resetForTesting() }
 
@@ -28,7 +28,7 @@ struct EditorMultiFingerUndoRedoGesturePolicyTests {
             )
         )
         #expect(
-            EditorMultiFingerUndoRedoGesturePolicy.shouldHandleTap(
+            !EditorMultiFingerUndoRedoGesturePolicy.shouldHandleTap(
                 forTapTouchCount: 3,
                 currentTime: 10.10
             )
@@ -39,5 +39,23 @@ struct EditorMultiFingerUndoRedoGesturePolicyTests {
                 currentTime: 10.50
             )
         )
+        #expect(
+            EditorMultiFingerUndoRedoGesturePolicy.shouldHandleTap(
+                forTapTouchCount: 3,
+                currentTime: 10.50
+            )
+        )
+    }
+
+    @Test func mockHapticFeedbackProviderRecordsTriggersCorrectly() {
+        let provider = MockHapticFeedbackProvider()
+        #expect(provider.lightFeedbackCount == 0)
+        #expect(provider.mediumFeedbackCount == 0)
+
+        provider.triggerLightFeedback()
+        provider.triggerMediumFeedback()
+
+        #expect(provider.lightFeedbackCount == 1)
+        #expect(provider.mediumFeedbackCount == 1)
     }
 }

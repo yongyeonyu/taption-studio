@@ -2,7 +2,7 @@ import CoreGraphics
 import Foundation
 
 enum SubtitleSegmentLongPressMergeGesturePolicy {
-    static let activationDuration: TimeInterval = 0.5
+    static let activationDuration: TimeInterval = 0.4
     static let maximumTouchTravel: CGFloat = 18
     static let minimumHorizontalTranslation: CGFloat = 24
 

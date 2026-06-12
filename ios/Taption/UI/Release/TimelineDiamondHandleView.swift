@@ -38,6 +38,7 @@ struct SubtitleBoundaryArrowHandleView: View {
     let edge: SubtitleBoundaryEdge
     let isMergePreviewActive: Bool
     let isErrorSegment: Bool
+    let isMovingMode: Bool
     let originX: CGFloat
     let contentWidth: CGFloat
     let totalFrames: Int
@@ -53,7 +54,7 @@ struct SubtitleBoundaryArrowHandleView: View {
     @State private var releaseGraceToken = UUID()
     @State private var isHovered = false
     @State private var didSelectByTouch = false
-    @State private var isMovingMode = false
+    @State private var localIsMovingMode = false
     @State private var longPressWorkItem: DispatchWorkItem? = nil
 
     var body: some View {
@@ -108,7 +109,7 @@ struct SubtitleBoundaryArrowHandleView: View {
             isSelected: isHovered || isTouchActive || isReleaseGraceActive,
             isMergePreviewActive: isMergePreviewActive,
             isErrorSegment: isErrorSegment,
-            isMovingMode: isMovingMode
+            isMovingMode: isMovingMode || localIsMovingMode
         )
     }
 
@@ -125,10 +126,10 @@ struct SubtitleBoundaryArrowHandleView: View {
                 if dragTouchOffsetX == nil {
                     dragTouchOffsetX = value.startLocation.x - originX
                     beginTouchFeedback()
-                    onBeginDrag(isMovingMode ? .singleEdgeMove : .singleEdge)
+                    onBeginDrag(localIsMovingMode ? .singleEdgeMove : .singleEdge)
                     
                     let workItem = DispatchWorkItem {
-                        isMovingMode = true
+                        localIsMovingMode = true
                         let generator = UIImpactFeedbackGenerator(style: .medium)
                         generator.impactOccurred()
                         onBeginDrag(.singleEdgeMove)
@@ -137,7 +138,7 @@ struct SubtitleBoundaryArrowHandleView: View {
                     DispatchQueue.main.asyncAfter(deadline: .now() + 0.4, execute: workItem)
                 }
                 
-                if !isMovingMode {
+                if !localIsMovingMode {
                     let travel = sqrt(value.translation.width * value.translation.width + value.translation.height * value.translation.height)
                     if travel > 10 {
                         longPressWorkItem?.cancel()
@@ -145,17 +146,17 @@ struct SubtitleBoundaryArrowHandleView: View {
                     }
                 }
                 
-                onDragChanged(targetFrame(locationX: value.location.x), isMovingMode ? .singleEdgeMove : .singleEdge)
+                onDragChanged(targetFrame(locationX: value.location.x), localIsMovingMode ? .singleEdgeMove : .singleEdge)
             }
             .onEnded { value in
                 longPressWorkItem?.cancel()
                 longPressWorkItem = nil
                 
-                onDragEnded(targetFrame(locationX: value.location.x), isMovingMode ? .singleEdgeMove : .singleEdge)
+                onDragEnded(targetFrame(locationX: value.location.x), localIsMovingMode ? .singleEdgeMove : .singleEdge)
                 dragTouchOffsetX = nil
                 endTouchFeedbackWithGrace()
                 didSelectByTouch = false
-                isMovingMode = false
+                localIsMovingMode = false
             }
     }
 

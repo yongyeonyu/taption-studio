@@ -39,9 +39,9 @@ struct EditorCanvasView: View {
     let onAddSubtitleFromSilenceSegment: (SubtitleSegment) -> Void
     let editorCanvasActions: EditorCanvasActions
     let canUndoSubtitleEdit: Bool
-    let onUndoSubtitleEdit: () -> Void
+    let onUndoSubtitleEdit: () -> Bool
     let canRedoSubtitleEdit: Bool
-    let onRedoSubtitleEdit: () -> Void
+    let onRedoSubtitleEdit: () -> Bool
     let player: AVPlayer?
     let videoState: VideoPresentationState
     let waveformCache: WaveformLowResolutionCache
@@ -124,6 +124,7 @@ struct EditorCanvasView: View {
     let onTabPressed: () -> SubtitleSegmentMergeProposal?
     let timelineZoomScale: Double
     let onTimelineZoomScaleChanged: (Double) -> Void
+    let onPlayheadSnapChanged: (Bool) -> Void
     @State var keyboardHeight: CGFloat = 0
     @State var editorMode: EditorMode = .normal(selectedID: nil)
 
@@ -520,6 +521,11 @@ struct EditorCanvasView: View {
             }
             .frame(width: proxy.size.width, height: proxy.size.height, alignment: .top)
             .background(chromeStyle.appBackground)
+            .overlay {
+                TouchDismissDetectionView {
+                    dismissActiveSubtitleEditor()
+                }
+            }
             .animation(.easeOut(duration: 0.18), value: specs)
             .overlay {
                 popupOverlays()
@@ -553,7 +559,9 @@ struct EditorCanvasView: View {
         .overlay {
             EditorMultiFingerUndoRedoGestureLayer(
                 onUndo: onUndoSubtitleEdit,
-                onRedo: onRedoSubtitleEdit
+                onRedo: onRedoSubtitleEdit,
+                canUndo: canUndoSubtitleEdit,
+                canRedo: canRedoSubtitleEdit
             )
             .frame(width: 1, height: 1)
             .allowsHitTesting(false)
@@ -753,5 +761,65 @@ struct EditorCanvasView: View {
         if let proposal = onTabPressed() {
             requestSubtitleMergeProposal(proposal)
         }
+    }
+}
+
+struct TouchDismissDetectionView: UIViewRepresentable {
+    let dismissAction: () -> Void
+
+    func makeUIView(context: Context) -> TouchDismissDetectionUIView {
+        let view = TouchDismissDetectionUIView()
+        view.dismissAction = dismissAction
+        return view
+    }
+
+    func updateUIView(_ uiView: TouchDismissDetectionUIView, context: Context) {
+        uiView.dismissAction = dismissAction
+    }
+}
+
+class TouchDismissDetectionUIView: UIView {
+    var dismissAction: (() -> Void)?
+
+    override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
+        guard let window = self.window else {
+            return super.hitTest(point, with: event)
+        }
+
+        let hitView = super.hitTest(point, with: event)
+
+        if let responder = window.taptionFirstResponder {
+            if responder is UITextField || responder is UITextView {
+                var isTextInput = false
+                var current: UIView? = hitView
+                while let view = current {
+                    if view is UITextField || view is UITextView || String(describing: type(of: view)).contains("Keyboard") {
+                        isTextInput = true
+                        break
+                    }
+                    current = view.superview
+                }
+
+                if !isTextInput {
+                    dismissAction?()
+                }
+            }
+        }
+
+        return nil
+    }
+}
+
+private extension UIView {
+    var taptionFirstResponder: UIView? {
+        if isFirstResponder {
+            return self
+        }
+        for subview in subviews {
+            if let responder = subview.taptionFirstResponder {
+                return responder
+            }
+        }
+        return nil
     }
 }

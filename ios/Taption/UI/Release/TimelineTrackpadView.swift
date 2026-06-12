@@ -250,7 +250,7 @@ struct TimelineTrackpadView: View {
             forTouchX: location.x,
             touchWidth: touchSurfaceWidth,
             viewportWidth: layout.viewportWidth,
-            isInverted: !editorInterfaceSettings.invertsTrackpadDirection
+            isInverted: editorInterfaceSettings.invertsTrackpadDirection
         )
         playheadDetailDragAnchor = (
             frame: anchorFrame,
@@ -296,7 +296,7 @@ struct TimelineTrackpadView: View {
             forTouchX: location.x,
             touchWidth: touchSurfaceWidth,
             viewportWidth: layout.viewportWidth,
-            isInverted: !editorInterfaceSettings.invertsTrackpadDirection
+            isInverted: editorInterfaceSettings.invertsTrackpadDirection
         )
         let anchor = playheadDetailDragAnchor ?? (
             frame: FrameClockSync.clampedFrame(videoState.currentFrame, totalFrames: resolvedTotalFrames),

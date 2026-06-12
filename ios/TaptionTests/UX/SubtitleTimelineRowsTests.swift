@@ -343,7 +343,7 @@ struct SubtitleTimelineRowsTests {
         #expect(proposal == nil)
     }
 
-    @Test func subtitleMergeProposalOpensWhenDetachedArrowClosesGapExactlyAtNextBoundary() {
+    @Test func subtitleMergeProposalDoesNotOpenWhenDetachedArrowClosesGapExactlyAtNextBoundary() {
         let current = SubtitleSegment(index: 1, start: 0.0, end: 1.0, text: "Current")
         let next = SubtitleSegment(index: 2, start: 2.0, end: 3.0, text: "Next")
 
@@ -357,13 +357,7 @@ struct SubtitleTimelineRowsTests {
             totalFrames: 180
         )
 
-        #expect(proposal?.target == .next)
-        #expect(proposal?.mergeSegmentIDs.left == current.id)
-        #expect(proposal?.mergeSegmentIDs.right == next.id)
-        #expect(proposal?.coveredSegmentIDs == [next.id])
-        #expect(proposal?.selectedSegmentIDs == [current.id, next.id])
-        #expect(proposal?.proposedStartFrame == 0)
-        #expect(proposal?.proposedEndFrame == 60)
+        #expect(proposal == nil)
     }
 
     @Test func subtitleMergeProposalAcrossGapCanGrowIntoMultipleCoveredNextSegments() {
@@ -442,7 +436,7 @@ struct SubtitleTimelineRowsTests {
         #expect(proposal?.proposedEndFrame == 60)
     }
 
-    @Test func subtitleMergeProposalOpensWhenDetachedArrowClosesGapExactlyAtPreviousBoundary() {
+    @Test func subtitleMergeProposalDoesNotOpenWhenDetachedArrowClosesGapExactlyAtPreviousBoundary() {
         let previous = SubtitleSegment(index: 1, start: 0.0, end: 1.0, text: "Previous")
         let current = SubtitleSegment(index: 2, start: 2.0, end: 3.0, text: "Current")
 
@@ -456,13 +450,7 @@ struct SubtitleTimelineRowsTests {
             totalFrames: 180
         )
 
-        #expect(proposal?.target == .previous)
-        #expect(proposal?.mergeSegmentIDs.left == previous.id)
-        #expect(proposal?.mergeSegmentIDs.right == current.id)
-        #expect(proposal?.coveredSegmentIDs == [previous.id])
-        #expect(proposal?.selectedSegmentIDs == [previous.id, current.id])
-        #expect(proposal?.proposedStartFrame == 30)
-        #expect(proposal?.proposedEndFrame == 90)
+        #expect(proposal == nil)
     }
 
     @Test func segmentLongPressMergeTargetsPreviousAndKeepsDraggedCurrent() {

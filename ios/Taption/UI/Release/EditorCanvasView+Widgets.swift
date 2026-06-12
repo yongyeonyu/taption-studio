@@ -395,7 +395,8 @@ extension EditorCanvasView {
                     onStartVoiceInputSpeechSession: onStartVoiceInputSpeechSession,
                     onStopVoiceInputSpeechSession: onStopVoiceInputSpeechSession,
                     onConfirmVoiceInputSpeechSession: onConfirmVoiceInputSpeechSession,
-                    onCancelVoiceInputPanels: cancelVoiceInputPanels
+                    onCancelVoiceInputPanels: cancelVoiceInputPanels,
+                    onPlayheadSnapChanged: onPlayheadSnapChanged
                 )
             )
             .padding(.bottom, isSubtitleEditorTextFocused ? keyboardHeight : 0)

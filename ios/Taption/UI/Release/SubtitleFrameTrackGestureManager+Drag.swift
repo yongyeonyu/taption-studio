@@ -258,6 +258,12 @@ extension SubtitleFrameTrackGestureManager {
         boundaryDragFrameSmoother.reset()
     }
 
+    func cancelBoundaryDrag() {
+        callbacks?.onCancelSubtitleBoundaryDrag()
+        activeBoundaryDragFrame = nil
+        clearBoundaryDragPreview()
+    }
+
     func pausedBoundaryDragTargetFrame(
         requestedFrame: Int,
         pauseSignature: String?

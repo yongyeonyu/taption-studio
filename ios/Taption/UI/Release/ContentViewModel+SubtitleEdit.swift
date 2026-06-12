@@ -77,14 +77,15 @@ extension ContentViewModel {
         return cached.displayedSubtitles[index]
     }
 
-    func undoSubtitleEdit() {
+    @discardableResult
+    func undoSubtitleEdit() -> Bool {
         guard let previousSubtitles = subtitleEditHistory.undo(current: subtitles) else {
             canUndoSubtitleEdit = false
             canRedoSubtitleEdit = subtitleEditHistory.canRedo
             subtitleEditHistoryFocusTarget = nil
             statusMessage = AppUIStrings.subtitleUndoUnavailableMessage
             logAutomation("subtitle_edit_undo_unavailable", fields: ["status": .string("empty")])
-            return
+            return false
         }
 
         let focusTarget = SubtitleEditHistoryFocusResolver.resolve(
@@ -110,16 +111,18 @@ extension ContentViewModel {
                 "status": .string("ok")
             ]
         )
+        return true
     }
 
-    func redoSubtitleEdit() {
+    @discardableResult
+    func redoSubtitleEdit() -> Bool {
         guard let nextSubtitles = subtitleEditHistory.redo(current: subtitles) else {
             canUndoSubtitleEdit = subtitleEditHistory.canUndo
             canRedoSubtitleEdit = false
             subtitleEditHistoryFocusTarget = nil
             statusMessage = AppUIStrings.subtitleRedoUnavailableMessage
             logAutomation("subtitle_edit_redo_unavailable", fields: ["status": .string("empty")])
-            return
+            return false
         }
 
         let focusTarget = SubtitleEditHistoryFocusResolver.resolve(
@@ -145,6 +148,7 @@ extension ContentViewModel {
                 "status": .string("ok")
             ]
         )
+        return true
     }
 
     func registerSubtitleEdit(before: [SubtitleSegment]) {

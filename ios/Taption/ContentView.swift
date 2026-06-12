@@ -523,6 +523,9 @@ struct ContentView: View {
             timelineZoomScale: model.timelineZoomScale,
             onTimelineZoomScaleChanged: { scale in
                 model.timelineZoomScale = scale
+            },
+            onPlayheadSnapChanged: { snapped in
+                model.isPlayheadSnapped = snapped
             }
         )
     }

@@ -110,11 +110,13 @@ extension SegmentTimelineBlockView {
 
     func beginLongPressMergeIfNeeded(touchLocationX: CGFloat? = nil) {
         guard !isLongPressMergeActive else { return }
+        resetLongPressMergeUpdateTracking()
         isLongPressMergeActive = true
         if let touchLocationX {
             longPressTouchOffsetX = touchLocationX - contentStartX
         }
-        resetLongPressMergeUpdateTracking()
+        let generator = UIImpactFeedbackGenerator(style: .medium)
+        generator.impactOccurred()
         onBeginLongPressMerge()
     }
 
