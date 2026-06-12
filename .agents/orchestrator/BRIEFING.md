@@ -63,11 +63,13 @@ Revert boundary snap regressions, restore unit test expectations, implement corr
 | worker_presentation_policy_fix | teamwork_preview_worker | Genuinely fix showsBoundaryArrows and update tests | completed | ec80b030-6fb1-4c1c-a8b7-2f0496886d0e |
 | auditor_presentation_policy_fix | teamwork_preview_auditor | Audit genuine presentation policy fix and verify unit tests | completed | 0657e581-b12e-460f-807e-33bd7fcfee8d |
 | victory_auditor_gen2 | teamwork_preview_auditor | Final integrity verification and unit tests execution | completed | d6669285-ce77-4da9-8601-fc31227b8382 |
+| explorer_regression_analysis | teamwork_preview_explorer | Analyze 5 failing tests in SubtitleTimelineRowsTests | completed | 463f999f-fb9a-4cd7-9e6d-b4f44194d064 |
+| worker_regression_fix | teamwork_preview_worker | Fix regressions in SubtitleBoundaryAdjustment+Paired.swift and verify SubtitleTimelineRowsTests | pending | 2f54e68a-3166-438d-b5de-bcdf75014cf4 |
 
 ## Succession Status
 - Succession required: no
-- Spawn count: 2 / 16
-- Pending subagents: None
+- Spawn count: 4 / 16
+- Pending subagents: 2f54e68a-3166-438d-b5de-bcdf75014cf4
 - Predecessor: 785a20db-47d0-4a77-aadd-6a13c31a99c7
 - Successor: none
 

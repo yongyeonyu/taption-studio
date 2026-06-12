@@ -1126,12 +1126,15 @@ extension ContentViewModelTests {
         )
         model.subtitles = [current, next]
         let gap = model.timelineSubtitles.first { $0.isGap && abs($0.start - 1.0) < 0.0001 && abs($0.end - 2.0) < 0.0001 }
-        #expect(gap != nil)
+        guard let gap else {
+            Issue.record("Expected a virtual gap between current and next subtitle.")
+            return
+        }
 
         let selection = SubtitleSegmentSelectionActionState(
             anchorSegmentID: current.id,
-            selectedSegmentIDs: [current.id, gap!.id],
-            targetSegmentID: gap!.id,
+            selectedSegmentIDs: [current.id, gap.id],
+            targetSegmentID: gap.id,
             direction: .next,
             startFrame: 0,
             endFrame: 60

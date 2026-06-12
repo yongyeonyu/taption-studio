@@ -1,4 +1,4 @@
-# BRIEFING — 2026-06-12T19:09:10Z
+# BRIEFING — 2026-06-12T19:28:50Z
 
 ## Mission
 Monitor progress of Project Orchestrator, track specialized analysis tasks, and coordinate the final Victory Audit.
@@ -6,10 +6,8 @@ Monitor progress of Project Orchestrator, track specialized analysis tasks, and 
 ## 🔒 My Identity
 - Archetype: sentinel
 - Working directory: /Users/u_mo_c/Documents/taption/.agents/sentinel
-- Orchestrator: 689365ce-feff-49c3-a725-cc900bd54014
-- Victory Auditor: 7c8473e3-03c5-4908-b421-554547bea0f1
-- Active Specialist Subagents:
-  - 14f5e279-678c-4a9d-b600-a58cd41f8a8e (한결: Taption hotfix review - complete)
+- Orchestrator: 785a20db-47d0-4a77-aadd-6a13c31a99c7
+- Victory Auditor: 73b92f7b-9b3c-427a-9c2f-52d39811ae56
 
 ## 🔒 Key Constraints
 - No technical decisions — relay only
@@ -18,21 +16,19 @@ Monitor progress of Project Orchestrator, track specialized analysis tasks, and 
 - Do not write code or make technical decisions
 
 ## User Context
-- **Last user request**: Taption hotfix scope correction (AV1 preview/playback must use the original AV1 asset directly, export requires HEVC/H.265).
+- **Last user request**: Playhead snap red line color, trackpad inversion fine-tuning mode, silence segment parity, help webview/snapshots, settings/admin locale reset, and subtitle editor touch dismiss.
 - **Pending clarifications**: none
 - **Delivered results**:
-  - Remediated presentation policy facade for gap segments (arrows/diamonds rendering policy).
-  - Remediation forensic audits (round 2 and 3) completed with CLEAN verdicts.
-  - Completed Ad-Visibility & Save-Ad 20% Gate Analysis (DEX_REVIEW_READY).
-  - Completed Taption hotfix analysis on 5 items (overwrite gap error, keyboard/floating focus, AV1 playback/export, arrow move preview).
+  - Victory audit initially rejected `SubtitleTimelineRowsTests` regressions.
+  - Dex accepted the finding, restored `singleEdgeMove` carry-over behavior, fixed body-move push behavior, and verified the focused tests plus generic build.
 
 ## Project Status
-- **Phase**: hotfix triage complete
+- **Phase**: Dex fixed / verified
 
 ## Victory Audit Status
 - **Triggered**: yes
-- **Verdict**: pending
-- **Retry count**: 4
+- **Verdict**: DEX FIXED - VERIFIED
+- **Retry count**: 5
 
 ## Artifact Index
 - /Users/u_mo_c/Documents/taption/ORIGINAL_REQUEST.md — Verbatim user request.

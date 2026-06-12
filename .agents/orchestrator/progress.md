@@ -18,7 +18,10 @@ Last visited: 2026-06-12T23:58:21+09:00
   - [x] Spawn Worker for genuine showsBoundaryArrows fix and test updates (completed)
   - [x] Running forensic audit on genuine showsBoundaryArrows fix (CLEAN verdict) [DONE]
   - [x] Running final verification audit on unit tests (CLEAN verdict) [DONE]
+- [ ] Diagnosing and Fixing Verification Regressions in SubtitleTimelineRowsTests [IN_PROGRESS]
+  - [x] explorer_regression_analysis analyzed the regressions
+  - [ ] worker_regression_fix implementing the recommended fixes in SubtitleBoundaryAdjustment+Paired.swift
 
 ## Iteration Status
-Current iteration: 4 / 32
-Spawn count: 2 / 16
+Current iteration: 6 / 32
+Spawn count: 4 / 16

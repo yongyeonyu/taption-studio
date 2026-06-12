@@ -13,7 +13,7 @@ extension ContentViewModel {
             openLoadedMedia(
                 using: makeLoadedMediaOpenContext(
                     sourceName: sourceName,
-                    resolved: ResolvedVideoCompatibilityPlaybackAsset(
+                    resolved: ResolvedVideoPlaybackAsset(
                         playbackAsset: directAsset,
                         metadataAsset: directAsset,
                         playbackSource: "file_direct",
@@ -39,7 +39,7 @@ extension ContentViewModel {
             openLoadedMedia(
                 using: makeLoadedMediaOpenContext(
                     sourceName: video.displayName,
-                    resolved: ResolvedVideoCompatibilityPlaybackAsset(
+                    resolved: ResolvedVideoPlaybackAsset(
                         playbackAsset: video.asset,
                         metadataAsset: video.asset,
                         playbackSource: "photos_direct",
@@ -198,7 +198,7 @@ extension ContentViewModel {
 
         func makeLoadedMediaOpenContext(
             sourceName: String,
-            resolved: ResolvedVideoCompatibilityPlaybackAsset,
+            resolved: ResolvedVideoPlaybackAsset,
             replaceSelection: @escaping () -> Void,
             playerLogContext: LoadedMediaPlayerLogContext,
             statusMessage: String

@@ -25,6 +25,12 @@
 - AV1 입력 영상 preview/playback은 compatibility HEVC proxy로 교체하지 않고 원본 asset을 직접 플레이어에 연결한다. 다만 자막 입힘 export 출력은 계속 HEVC/H.265로 강제한다.
   - 이유: proxy 준비 중 direct asset에서 proxy asset으로 바꿔치기하면 preview 소스와 export 소스가 엇갈리고, owner가 요구한 “AV1 직접 재생” 계약을 깨뜨린다.
   - 원칙: `requiresCompatibilityProxy`는 AV1에서도 false로 유지하고, HEVC 강제는 export session policy에서만 처리한다.
+- `singleEdgeMove` 화살표 이동을 일반 body move로 단순 우회하면 안 된다.
+  - 이유: 화살표 이동은 길이 유지처럼 보이더라도 기존 `resolvedSingleEdgeGapClosingShiftAdjustment`와 overwrite carry-over 경로를 통해 gap 닫기, 이웃 edge 밀기, magnet snapping 계약을 함께 보존한다. 이 경로를 body move로 바꾸면 `SubtitleTimelineRowsTests`의 gap-close/carry-over 기대값이 한꺼번에 무너진다.
+  - 원칙: popup 생성은 `SubtitleSegmentMergeProposal`에서 `singleEdgeMove`를 nil 처리해 막고, frame 조정은 기존 single-edge gap-closing/carry-over path를 유지한다.
+- 자막세그먼트 body move는 앞/뒤 세그먼트를 “벽”으로 clamp하지 말고 최소 길이만 남기는 push 대상으로 다뤄야 한다.
+  - 이유: 현재 세그먼트를 이전 세그먼트 안으로 옮길 때 이전 end를 lower bound로 삼으면 현재 세그먼트가 target 위치까지 못 가고 되밀린다. 사용자가 기대하는 동작은 현재 길이를 유지한 채 target start에 놓고, 겹치는 이전/다음 세그먼트를 `pushLeft`/`pushRight`로 압축해 overlap을 제거하는 것이다.
+  - 원칙: `resolvedFrameMove`의 이동 가능 범위는 이웃의 현재 edge가 아니라 앞/뒤 row의 minimum-frame capacity로 계산하고, 이동 range를 먼저 확정한 뒤 이웃 overlap을 push로 정리한다.
 
 ### 2026-06-12
 - 자막 경계 화살표 드래그에서 무음 세그먼트 1개만 닫는 계약은 유지하되, long-press로 `singleEdge`에서 `singleEdgeMove`로 승격될 때 drag 원본(`originalSubtitles` / `dragContext`)을 현재 preview 상태로 다시 잡으면 안 된다.

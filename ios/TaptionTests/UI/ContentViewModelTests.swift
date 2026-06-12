@@ -47,19 +47,19 @@ struct ContentViewModelTests {
         #expect(model.srtExportAdDecision.format == .shortInterstitial)
     }
 
-    @Test func burnedSubtitleVideoExportSourcePrefersCompatibilityOverride() {
+    @Test func burnedSubtitleVideoExportSourcePrefersRuntimeOverride() {
         let model = ContentViewModel(previewMode: false)
-        let originalURL = URL(fileURLWithPath: "/tmp/original-av1.mp4")
-        let proxyURL = URL(fileURLWithPath: "/tmp/original-av1-hevc-proxy.mov")
+        let originalURL = URL(fileURLWithPath: "/tmp/original.mp4")
+        let preparedExportURL = URL(fileURLWithPath: "/tmp/original-prepared-export.mov")
 
         model.selectedVideoURL = originalURL
         model.loadedMediaRuntimeOverrides = ContentViewModel.LoadedMediaRuntimeOverrides(
-            exportSource: .fileURL(proxyURL),
-            waveformSourceID: "original-av1.mp4",
-            waveformCacheKey: "compatibility-proxy:original-av1-hevc-proxy.mov"
+            exportSource: .fileURL(preparedExportURL),
+            waveformSourceID: "original.mp4",
+            waveformCacheKey: "runtime-override:original-prepared-export.mov"
         )
 
-        #expect(model.subtitleVideoExportSourceDisplayName == "original-av1.mp4")
-        #expect(model.burnedSubtitleVideoExportSource == .fileURL(proxyURL))
+        #expect(model.subtitleVideoExportSourceDisplayName == "original.mp4")
+        #expect(model.burnedSubtitleVideoExportSource == .fileURL(preparedExportURL))
     }
 }

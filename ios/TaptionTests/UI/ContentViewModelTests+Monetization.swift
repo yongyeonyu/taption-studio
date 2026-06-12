@@ -1411,9 +1411,9 @@ extension ContentViewModelTests {
         model.waveformPeaks = [0.2, 0.7, 0.1]
         model.loadVideo(from: URL(fileURLWithPath: "/tmp/sample.mp4"))
         model.loadedMediaRuntimeOverrides = ContentViewModel.LoadedMediaRuntimeOverrides(
-            exportSource: .fileURL(URL(fileURLWithPath: "/tmp/sample-hevc-proxy.mov")),
+            exportSource: .fileURL(URL(fileURLWithPath: "/tmp/sample-prepared-export.mov")),
             waveformSourceID: "sample.mp4",
-            waveformCacheKey: "compatibility-proxy:sample-hevc-proxy.mov"
+            waveformCacheKey: "runtime-override:sample-prepared-export.mov"
         )
         model.waveformCache = WaveformLowResolutionCache.build(
             peaks: model.waveformPeaks,

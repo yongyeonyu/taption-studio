@@ -342,14 +342,19 @@ class PassThroughWindow: UIWindow {
             overlaySize: size
         )
         if touchSafeRects.contains(where: { $0.contains(point) }) {
-            onKeyboardNavigationHit?()
+            notifyKeyboardNavigationHitIfNeeded(for: event)
             return super.hitTest(point, with: event) ?? rootViewController?.view
         }
         if rect.contains(point) {
-            onKeyboardNavigationHit?()
+            notifyKeyboardNavigationHitIfNeeded(for: event)
             return super.hitTest(point, with: event)
         }
         return nil
+    }
+
+    private func notifyKeyboardNavigationHitIfNeeded(for event: UIEvent?) {
+        guard event?.type == .touches else { return }
+        onKeyboardNavigationHit?()
     }
 }
 

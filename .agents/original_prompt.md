@@ -103,4 +103,11 @@ DEX_REVIEW_READY
 결론: [conclusion summary]
 findings: [detailed findings]
 defer: [items deferred]
-덱스 확인 포인트: [dex points]
+
+## 2026-06-12T19:17:48Z
+
+DEX_TASK_PACKET
+프로젝트: /Users/u_mo_c/Documents/taption
+역할: 한결
+범위: recent 2 Taption hotfix commits: af7768bd..HEAD
+요청: ACK first to root. Support review only, no patch. Review commits af7768bd and d08466dd plus current clean tree. Find any parts that should be reworked more cleanly before push: AV1 direct playback/no proxy with HEVC export, silence/gap overwrite normalization, keyboard lift frame-level movement, floating keyboard hit-test retention/touch area, singleEdgeMove whole-segment behavior, tests/docs. Return DEX_REVIEW_READY with concrete findings, safe rework candidates, risky defer items, and must-run tests. Do not broaden beyond these commits.
