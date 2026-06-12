@@ -108,6 +108,7 @@ struct SubtitleSegmentMergeProposal: Identifiable, Equatable, Sendable {
         targetFrame: Int,
         fps: Double,
         totalFrames: Int,
+        enableMagnetSnapping: Bool = true,
         magnetSnappingStrengthStep: Int = EditorInterfaceSettings.defaultMagnetSnappingStrengthStep
     ) -> SubtitleSegmentMergeProposal? {
         resolveForDrag(
@@ -118,6 +119,7 @@ struct SubtitleSegmentMergeProposal: Identifiable, Equatable, Sendable {
             targetFrame: targetFrame,
             fps: fps,
             totalFrames: totalFrames,
+            enableMagnetSnapping: enableMagnetSnapping,
             magnetSnappingStrengthStep: magnetSnappingStrengthStep
         )
     }
@@ -130,6 +132,7 @@ struct SubtitleSegmentMergeProposal: Identifiable, Equatable, Sendable {
         targetFrame: Int,
         fps: Double,
         totalFrames: Int,
+        enableMagnetSnapping: Bool = true,
         magnetSnappingStrengthStep: Int = EditorInterfaceSettings.defaultMagnetSnappingStrengthStep
     ) -> SubtitleSegmentMergeProposal? {
         switch behavior {
@@ -154,6 +157,7 @@ struct SubtitleSegmentMergeProposal: Identifiable, Equatable, Sendable {
                     fps: fps,
                     totalFrames: totalFrames,
                     behavior: behavior,
+                    enableMagnetSnapping: enableMagnetSnapping,
                     magnetSnappingStrengthStep: magnetSnappingStrengthStep
                 )
             )
@@ -206,7 +210,7 @@ struct SubtitleSegmentMergeProposal: Identifiable, Equatable, Sendable {
             let previous = sourceRows[index - 1]
             guard let previousRange = ranges[previous.id],
                   previousRange.endFrame < currentRange.startFrame,
-                  targetFrame <= previousRange.endFrame else {
+                  targetFrame == previousRange.endFrame else {
                 return nil
             }
             let previewRows = SubtitleTimelineRows.renumber(
@@ -239,7 +243,7 @@ struct SubtitleSegmentMergeProposal: Identifiable, Equatable, Sendable {
             let next = sourceRows[index + 1]
             guard let nextRange = ranges[next.id],
                   nextRange.startFrame > currentRange.endFrame,
-                  targetFrame >= nextRange.startFrame else {
+                  targetFrame == nextRange.startFrame else {
                 return nil
             }
             let previewRows = SubtitleTimelineRows.renumber(

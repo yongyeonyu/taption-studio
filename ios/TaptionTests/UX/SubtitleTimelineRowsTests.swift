@@ -343,7 +343,7 @@ struct SubtitleTimelineRowsTests {
         #expect(proposal == nil)
     }
 
-    @Test func subtitleMergeProposalDoesNotOpenWhenDetachedArrowClosesGapExactlyAtNextBoundary() {
+    @Test func subtitleMergeProposalOpensWhenDetachedArrowClosesGapExactlyAtNextBoundary() {
         let current = SubtitleSegment(index: 1, start: 0.0, end: 1.0, text: "Current")
         let next = SubtitleSegment(index: 2, start: 2.0, end: 3.0, text: "Next")
 
@@ -357,7 +357,13 @@ struct SubtitleTimelineRowsTests {
             totalFrames: 180
         )
 
-        #expect(proposal == nil)
+        #expect(proposal?.target == .next)
+        #expect(proposal?.mergeSegmentIDs.left == current.id)
+        #expect(proposal?.mergeSegmentIDs.right == next.id)
+        #expect(proposal?.coveredSegmentIDs == [next.id])
+        #expect(proposal?.selectedSegmentIDs == [current.id, next.id])
+        #expect(proposal?.proposedStartFrame == 0)
+        #expect(proposal?.proposedEndFrame == 60)
     }
 
     @Test func subtitleMergeProposalAcrossGapCanGrowIntoMultipleCoveredNextSegments() {
@@ -372,7 +378,8 @@ struct SubtitleTimelineRowsTests {
             behavior: .singleEdge,
             targetFrame: 121,
             fps: 30,
-            totalFrames: 180
+            totalFrames: 180,
+            enableMagnetSnapping: false
         )
 
         #expect(proposal?.target == .next)
@@ -436,7 +443,7 @@ struct SubtitleTimelineRowsTests {
         #expect(proposal?.proposedEndFrame == 60)
     }
 
-    @Test func subtitleMergeProposalDoesNotOpenWhenDetachedArrowClosesGapExactlyAtPreviousBoundary() {
+    @Test func subtitleMergeProposalOpensWhenDetachedArrowClosesGapExactlyAtPreviousBoundary() {
         let previous = SubtitleSegment(index: 1, start: 0.0, end: 1.0, text: "Previous")
         let current = SubtitleSegment(index: 2, start: 2.0, end: 3.0, text: "Current")
 
@@ -450,7 +457,13 @@ struct SubtitleTimelineRowsTests {
             totalFrames: 180
         )
 
-        #expect(proposal == nil)
+        #expect(proposal?.target == .previous)
+        #expect(proposal?.mergeSegmentIDs.left == previous.id)
+        #expect(proposal?.mergeSegmentIDs.right == current.id)
+        #expect(proposal?.coveredSegmentIDs == [previous.id])
+        #expect(proposal?.selectedSegmentIDs == [previous.id, current.id])
+        #expect(proposal?.proposedStartFrame == 30)
+        #expect(proposal?.proposedEndFrame == 90)
     }
 
     @Test func segmentLongPressMergeTargetsPreviousAndKeepsDraggedCurrent() {
@@ -715,13 +728,13 @@ struct SubtitleTimelineRowsTests {
         #expect(keys.isEmpty)
     }
 
-    @Test func isAttachedBoundaryTreatsGapNeighborAsAttachedForGapClosingSemantics() {
+    @Test func isAttachedBoundaryReturnsFalseWhenNeighborRowIsGap() {
         let first = SubtitleSegment(index: 1, start: 0.0, end: 1.0, text: "First")
         let gap = SubtitleTimelineRows.silenceSegment(startFrame: 30, endFrame: 60, fps: 30, index: 2)
         let second = SubtitleSegment(index: 3, start: 2.0, end: 3.0, text: "Second")
 
         #expect(
-            SubtitleBoundaryAdjustment.isAttachedBoundary(
+            !SubtitleBoundaryAdjustment.isAttachedBoundary(
                 from: [first, gap, second],
                 segmentID: first.id,
                 edge: .end,
@@ -729,7 +742,7 @@ struct SubtitleTimelineRowsTests {
             )
         )
         #expect(
-            SubtitleBoundaryAdjustment.isAttachedBoundary(
+            !SubtitleBoundaryAdjustment.isAttachedBoundary(
                 from: [first, gap, second],
                 segmentID: second.id,
                 edge: .start,
