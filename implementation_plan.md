@@ -1,3 +1,57 @@
+## 2026-06-13 ads internal-channel fallback hotfix
+
+1. Restore `AppEnvironment.isInternalBuild` so clearing `adminModeOverride` on launch no longer drops the internal build channel to release-only behavior.
+2. Re-enable internal-channel sample-ad fallback for banner, interstitial, and rewarded flows by fixing that shared environment contract instead of patching each ad owner separately.
+3. Prove the fix with focused monetization tests that cover internal-channel launch state plus sample-ad fallback paths.
+
+## 2026-06-13 boundary arrow visual-size hotfix
+
+1. Reduce only the visible subtitle-boundary arrow icon size so the arrows look smaller on the segment edge.
+2. Keep the existing subtitle-boundary arrow touch target unchanged so drag/tap hit reliability does not regress.
+3. Prove the change with focused boundary-handle visual and arrow-layout tests.
+
+## 2026-06-13 whole-segment long-press deferral hotfix
+
+1. Disable the screen-hold whole-segment move entry again so subtitle-body long-press no longer enters move mode or shows the yellow move chrome.
+2. Remove the current user-facing whole-segment move wording from active help/term docs and mark the feature as deferred instead of currently available.
+3. Move the feature to the long-term roadmap for a later gesture redesign, then prove the rollback with focused policy, chrome-style, and help tests.
+
+## 2026-06-13 floating keyboard dismiss-safe zone hotfix
+
+1. Treat the full floating keyboard control frames for both subtitle-editor and timeline edit modes as dismiss-safe touch zones so near-miss taps on the floating controls cannot collapse text editing.
+2. Keep actual button activation behavior unchanged while making the overlay window swallow touch misses inside those control frames instead of letting them fall through to outside-dismiss handlers.
+3. Prove the geometry with focused `KeyboardNavigationOverlayPolicyTests` coverage for both control layouts.
+
+## 2026-06-13 whole-segment long-press reorder hotfix
+
+1. Restore subtitle-body long-press entry so holding anywhere on a subtitle segment arms whole-segment move mode with yellow arrows and haptic feedback.
+2. Keep ordinary whole-segment dragging fixed-length and collision-clamped, but switch to local cut-style reordering once the dragged segment center crosses an adjacent subtitle center.
+3. Show the requested yellow dashed border only while the long-press move is actively dragging, then prove the behavior with focused policy, chrome-style, and subtitle-move tests.
+
+## 2026-06-13 magnet strength display-range hotfix
+
+1. Rebase the settings-menu magnet-strength display scale so the former stored `-5` level appears as displayed `0`, then expose the displayed range as `-10 ... 10`.
+2. Keep the runtime snapping math on the stored strength step while extending the weaker-side stored clamp enough to support the new displayed negative range.
+3. Prove the mapping and clamp changes with focused `EditorInterfaceSettingsTests` and snapping-threshold tests.
+
+## 2026-06-13 text edit keyboard-specific dismiss hotfix
+
+1. Close both `EditorMode.editingSubtitleEditor` and `EditorMode.editingTimeline` when the iPad software keyboard hide action dismisses an active text-edit keyboard session.
+2. Keep external-keyboard Enter exit on the existing hardware-key path for both subtitle-editor rows and timeline inline editing.
+3. Prove the change with focused keyboard-navigation policy tests for software-keyboard hide dismissal rules.
+
+## 2026-06-13 silence-segment boundary arrow removal hotfix
+
+1. Disable direct boundary-arrow editing for silence segments so gap rows no longer render left/right arrow handles.
+2. Keep subtitle-segment boundary arrows unchanged while removing the silence-segment arrow drag path with the same policy gate.
+3. Prove the change with the smallest focused presentation-policy tests covering gap-vs-subtitle arrow visibility.
+
+## 2026-06-13 subtitle body long-press removal hotfix
+
+1. Disable the subtitle-segment body long-press move/merge entry path so holding on a subtitle no longer spawns the stray purple preview segment.
+2. Keep existing tap, double-tap edit entry, and ordinary drag/selection paths unchanged while also blocking debug-only forced long-press preview hooks from surfacing the removed behavior.
+3. Prove the removal with the smallest focused policy test plus a compile-focused test run on the touched long-press owner path.
+
 ## 2026-06-12 release-owner seam split batch
 
 1. Split `ios/Taption/UX/Common/EditorInterfaceSettings.swift` into dedicated files for locale catalog, settings model, chrome palette, and text-scale helpers while keeping the same public API surface.
@@ -70,3 +124,24 @@
 1. Reconcile release metadata truth across `AppStoreProductPageCopy.swift`, release notes, and the current public support/privacy URLs so App Store copy no longer points at dead hostnames or stale store naming.
 2. Remove obvious release-closeout warning noise that still appears in focused test runs when the fix is narrow and low-risk, starting with main-actor isolation warnings in help metadata tests.
 3. Re-run the smallest focused tests for the touched metadata/help paths, then perform version validation, archive/export/upload, and connected-iPad install on the exact `01.00.00 (25)` release lane.
+
+## 2026-06-12 Jammini ACK route visibility
+
+1. Update `ios/Scripts/jammini_delegate.sh` so delegated packets require both a root-thread `ACK | ...` and an immediate worker-thread `WORKING | ... | packet received` receipt line in Jammini's own conversation.
+2. Extend `ios/Scripts/jammini_watchdog.sh` with an ACK probe mode that sends a bounded receipt-check packet and verifies both the root ACK and worker-chat receipt from local Antigravity message state.
+3. Sync `docs/cooperation.md` so the receipt-visibility rule and the new probe workflow stay aligned with the helper behavior.
+
+## 2026-06-12 banner ad + save-ad 20 percent hotfix
+
+1. Make the release home-banner load path retry once the banner view is attached to a real root view controller so free-mode top banners cannot get stuck before the first request.
+2. Keep the existing 20 percent SRT save-ad contract, but expose its hit/skip reason in runtime logging and prove both branches with deterministic focused tests instead of flaky random coverage.
+3. Validate the batch with monetization-focused tests and the smallest install/build proof needed for the connected iPad flow.
+
+## 2026-06-12 subtitle timeline/editor hotfix batch
+
+1. Restore timeline subtitle-segment double-tap entry into `EditorMode.editingTimeline` by removing the recent tap-routing regression without widening unrelated gesture behavior.
+2. Stop subtitle-editor navigation arrows from collapsing edit mode on short one-line subtitles by keeping focus transfer or no-op behavior inside `EditorMode.editingSubtitleEditor`.
+3. Revert exact single-gap overwrite popup behavior so covering one silence gap simply deletes the gap and attaches/extends the dragged subtitle, while real subtitle overwrite still keeps the popup contract.
+4. Defer whole-segment subtitle-body long-press move until a later UX redesign reintroduces it with stable preview anchoring, correct touch targeting, and reorder proof.
+5. Increase multi-finger undo/redo haptic visibility and update the magnet-strength scale owners/tests once the requested `-10 ... 10` mapping is locked.
+6. Prove the batch with focused timeline/editor unit tests instead of broad simulator coverage.

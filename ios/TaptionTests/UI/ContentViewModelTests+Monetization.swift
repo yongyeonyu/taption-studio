@@ -15,8 +15,8 @@ extension ContentViewModelTests {
         )
 
         #expect(AppEnvironment.adminModeOverride == nil)
-        #expect(!model.appEnvironment.isInternalBuild)
-        #expect(model.internalBuildConfiguration == nil)
+        #expect(model.appEnvironment.isInternalBuild)
+        #expect(model.internalBuildConfiguration != nil)
 
         model.toggleAdminMode()
         #expect(AppEnvironment.adminModeOverride == true)
@@ -50,6 +50,7 @@ extension ContentViewModelTests {
         #expect(events.first?.1["purchase_state"] == .string("free"))
         #expect(events.first?.1["ad_required"] == .bool(true))
         #expect(events.first?.1["ad_format"] == .string(MonetizationAdFormat.shortInterstitial.rawValue))
+        #expect(events.first?.1["decision_reason"] == .string("save_probability_test_default"))
         #expect(events.first?.1["required_watch_seconds"] == .int(0))
         #expect(events.first?.1["voice_script_recording_count"] == .int(0))
     }
@@ -66,6 +67,48 @@ extension ContentViewModelTests {
         #expect(model.srtExportAdGatePresentation?.format == .shortInterstitial)
         #expect(model.srtExportAdGatePresentation?.adUnitID == configuration.saveInterstitialAdUnitID)
         #expect(model.pendingSRTExportAdRequest?.shouldShowAd == true)
+    }
+
+    @Test func requestSRTExportUses20PercentProbabilityHitWithoutOverride() {
+        let recorder = AutomationEventRecorder()
+        let model = ContentViewModel(
+            previewMode: false,
+            srtSaveAdRandomValueProvider: { 0.19 },
+            automationLogger: { event, fields in
+                recorder.append(event, fields: fields)
+            }
+        )
+        let configuration = AdMobRuntimeConfiguration.current()
+        model.subtitles = [SubtitleSegment(index: 1, start: 0, end: 1, text: "Hello")]
+
+        model.requestSRTExport()
+
+        #expect(model.isSRTExportPresented == false)
+        #expect(model.srtExportAdGatePresentation?.placement == .srtExport)
+        #expect(model.srtExportAdGatePresentation?.adUnitID == configuration.saveInterstitialAdUnitID)
+        #expect(model.pendingSRTExportAdRequest?.shouldShowAd == true)
+        #expect(model.pendingSRTExportAdRequest?.format == .shortInterstitial)
+        #expect(recorder.events.first?.1["decision_reason"] == .string("save_probability_hit_20_percent"))
+    }
+
+    @Test func requestSRTExportUses20PercentProbabilitySkipWithoutOverride() {
+        let recorder = AutomationEventRecorder()
+        let model = ContentViewModel(
+            previewMode: false,
+            srtSaveAdRandomValueProvider: { 0.20 },
+            automationLogger: { event, fields in
+                recorder.append(event, fields: fields)
+            }
+        )
+        model.subtitles = [SubtitleSegment(index: 1, start: 0, end: 1, text: "Hello")]
+
+        model.requestSRTExport()
+
+        #expect(model.srtExportAdGatePresentation == nil)
+        #expect(model.isSRTExportPresented == true)
+        #expect(model.pendingSRTExportAdRequest?.shouldShowAd == false)
+        #expect(model.pendingSRTExportAdRequest?.format == .none)
+        #expect(recorder.events.first?.1["decision_reason"] == .string("save_probability_skip_20_percent"))
     }
 
     @Test func requestSRTExportSkipsAdGateWhenSaveAdOverrideDisablesAd() {

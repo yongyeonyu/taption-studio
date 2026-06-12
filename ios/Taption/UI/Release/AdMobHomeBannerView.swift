@@ -121,7 +121,7 @@ private struct LiveHomeBannerAdView: View {
 }
 
 private struct LiveAdaptiveBannerContainerView: UIViewRepresentable {
-    typealias UIViewType = BannerView
+    typealias UIViewType = RetryableBannerView
 
     let adUnitID: String
     let standardSize: HomeBannerAdStandardSize
@@ -134,27 +134,27 @@ private struct LiveAdaptiveBannerContainerView: UIViewRepresentable {
         Coordinator(onInternalSampleFallbackRequested: onInternalSampleFallbackRequested)
     }
 
-    func makeUIView(context: Context) -> BannerView {
-        let banner = BannerView(adSize: adSize)
+    func makeUIView(context: Context) -> RetryableBannerView {
+        let banner = RetryableBannerView(adSize: adSize)
         banner.adUnitID = adUnitID
         banner.delegate = context.coordinator
         banner.accessibilityIdentifier = "panel.ad.banner"
         banner.accessibilityValue = accessibilityValue
+        banner.onWindowAttachment = { [weak coordinator = context.coordinator] attachedBanner in
+            coordinator?.retryLoadIfPossible(for: attachedBanner)
+        }
         return banner
     }
 
-    func updateUIView(_ banner: BannerView, context: Context) {
+    func updateUIView(_ banner: RetryableBannerView, context: Context) {
         let requestedAdSize = adSize
-        banner.adSize = requestedAdSize
-        banner.adUnitID = adUnitID
-        banner.delegate = context.coordinator
-        banner.accessibilityValue = accessibilityValue
-        banner.rootViewController = banner.nearestViewController ?? UIApplication.adPresentationRootViewController
-
         let roundedWidth = Int(requestedAdSize.size.width.rounded())
         let roundedHeight = Int(requestedAdSize.size.height.rounded())
         context.coordinator.updateContext(
             adUnitID: adUnitID,
+            requestedAdSize: requestedAdSize,
+            canRequestAds: canRequestAds,
+            accessibilityValue: accessibilityValue,
             width: roundedWidth,
             height: roundedHeight,
             slotWidth: Int(standardSize.cgSize.width.rounded()),
@@ -162,26 +162,7 @@ private struct LiveAdaptiveBannerContainerView: UIViewRepresentable {
             allowsInternalSampleFallback: allowsInternalSampleFallback,
             isUsingSampleAdUnit: adUnitID == AdMobRuntimeConfiguration.sampleAdaptiveBannerAdUnitID
         )
-
-        guard canRequestAds else {
-            context.coordinator.logBlocked(reason: "consent_not_ready")
-            return
-        }
-        guard banner.rootViewController != nil else {
-            context.coordinator.logBlocked(reason: "root_view_controller_missing")
-            return
-        }
-        guard context.coordinator.loadedAdUnitID != adUnitID
-            || context.coordinator.loadedWidth != roundedWidth
-            || context.coordinator.loadedHeight != roundedHeight else {
-            return
-        }
-
-        context.coordinator.loadedAdUnitID = adUnitID
-        context.coordinator.loadedWidth = roundedWidth
-        context.coordinator.loadedHeight = roundedHeight
-        context.coordinator.logRequest()
-        banner.load(Request())
+        context.coordinator.loadIfPossible(banner)
     }
 
     private var adSize: AdSize {
@@ -201,6 +182,9 @@ private struct LiveAdaptiveBannerContainerView: UIViewRepresentable {
         var loadedHeight = 0
 
         private var currentAdUnitID = ""
+        private var currentRequestedAdSize = AdSizeBanner
+        private var currentCanRequestAds = false
+        private var currentAccessibilityValue = ""
         private var currentWidth = 0
         private var currentHeight = 0
         private var currentSlotWidth = 0
@@ -208,6 +192,8 @@ private struct LiveAdaptiveBannerContainerView: UIViewRepresentable {
         private var lastBlockedSignature = ""
         private var allowsInternalSampleFallback = false
         private var isUsingSampleAdUnit = false
+        private var rootViewControllerRetryWorkItem: DispatchWorkItem?
+        private var rootViewControllerRetryAttempt = 0
         private let onInternalSampleFallbackRequested: () -> Void
 
         init(onInternalSampleFallbackRequested: @escaping () -> Void) {
@@ -216,6 +202,9 @@ private struct LiveAdaptiveBannerContainerView: UIViewRepresentable {
 
         func updateContext(
             adUnitID: String,
+            requestedAdSize: AdSize,
+            canRequestAds: Bool,
+            accessibilityValue: String,
             width: Int,
             height: Int,
             slotWidth: Int,
@@ -223,13 +212,61 @@ private struct LiveAdaptiveBannerContainerView: UIViewRepresentable {
             allowsInternalSampleFallback: Bool,
             isUsingSampleAdUnit: Bool
         ) {
+            if currentAdUnitID != adUnitID || currentWidth != width || currentHeight != height {
+                cancelRootViewControllerRetry()
+                rootViewControllerRetryAttempt = 0
+            }
             currentAdUnitID = adUnitID
+            currentRequestedAdSize = requestedAdSize
+            currentCanRequestAds = canRequestAds
+            currentAccessibilityValue = accessibilityValue
             currentWidth = width
             currentHeight = height
             currentSlotWidth = slotWidth
             currentSlotHeight = slotHeight
             self.allowsInternalSampleFallback = allowsInternalSampleFallback
             self.isUsingSampleAdUnit = isUsingSampleAdUnit
+        }
+
+        func loadIfPossible(_ banner: BannerView) {
+            banner.adSize = currentRequestedAdSize
+            banner.adUnitID = currentAdUnitID
+            banner.delegate = self
+            banner.accessibilityValue = currentAccessibilityValue
+            banner.rootViewController = banner.nearestViewController ?? UIApplication.adPresentationRootViewController
+
+            guard currentCanRequestAds else {
+                cancelRootViewControllerRetry()
+                logBlocked(reason: "consent_not_ready")
+                return
+            }
+            guard banner.rootViewController != nil else {
+                logBlocked(reason: "root_view_controller_missing")
+                scheduleRootViewControllerRetryIfNeeded(for: banner)
+                return
+            }
+
+            cancelRootViewControllerRetry()
+            rootViewControllerRetryAttempt = 0
+
+            guard loadedAdUnitID != currentAdUnitID
+                || loadedWidth != currentWidth
+                || loadedHeight != currentHeight else {
+                return
+            }
+
+            loadedAdUnitID = currentAdUnitID
+            loadedWidth = currentWidth
+            loadedHeight = currentHeight
+            logRequest()
+            banner.load(Request())
+        }
+
+        func retryLoadIfPossible(for banner: BannerView) {
+            DispatchQueue.main.async { [weak self, weak banner] in
+                guard let self, let banner else { return }
+                self.loadIfPossible(banner)
+            }
         }
 
         func logBlocked(reason: String) {
@@ -251,6 +288,25 @@ private struct LiveAdaptiveBannerContainerView: UIViewRepresentable {
                 "admob_home_banner_request",
                 fields: baseFields(status: "requested")
             )
+        }
+
+        private func scheduleRootViewControllerRetryIfNeeded(for banner: BannerView) {
+            guard rootViewControllerRetryWorkItem == nil, rootViewControllerRetryAttempt < 4 else { return }
+
+            rootViewControllerRetryAttempt += 1
+            let delay = 0.05 * Double(rootViewControllerRetryAttempt)
+            let workItem = DispatchWorkItem { [weak self, weak banner] in
+                guard let self, let banner else { return }
+                self.rootViewControllerRetryWorkItem = nil
+                self.loadIfPossible(banner)
+            }
+            rootViewControllerRetryWorkItem = workItem
+            DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: workItem)
+        }
+
+        private func cancelRootViewControllerRetry() {
+            rootViewControllerRetryWorkItem?.cancel()
+            rootViewControllerRetryWorkItem = nil
         }
 
         func bannerViewDidReceiveAd(_ bannerView: BannerView) {
@@ -314,6 +370,16 @@ private struct LiveAdaptiveBannerContainerView: UIViewRepresentable {
                 "ad_slot_height": .int(currentSlotHeight)
             ]
         }
+    }
+}
+
+private final class RetryableBannerView: BannerView {
+    var onWindowAttachment: ((RetryableBannerView) -> Void)?
+
+    override func didMoveToWindow() {
+        super.didMoveToWindow()
+        guard window != nil else { return }
+        onWindowAttachment?(self)
     }
 }
 

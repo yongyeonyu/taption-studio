@@ -38,6 +38,7 @@ extension ContentViewModel {
                 "ad_required": .bool(adDecision.shouldShowAd),
                 "ad_format": .string(adDecision.format.rawValue),
                 "required_watch_seconds": .int(adDecision.requiredWatchSeconds ?? 0),
+                "decision_reason": .string(adDecision.reason),
                 "voice_script_recording_count": .int(voiceScriptExportItems.count),
                 "status": .string("ready")
             ]
@@ -362,7 +363,7 @@ extension ContentViewModel {
                 shouldShowAd = true
                 reason = "save_probability_test_default"
             } else {
-                shouldShowAd = Double.random(in: 0..<1) < Self.srtSaveAdProbability
+                shouldShowAd = srtSaveAdRandomValueProvider() < Self.srtSaveAdProbability
                 reason = shouldShowAd ? "save_probability_hit_20_percent" : "save_probability_skip_20_percent"
             }
 

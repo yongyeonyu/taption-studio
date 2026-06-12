@@ -338,6 +338,7 @@ final class ContentViewModel: ObservableObject {
     var pendingSubtitleAutosaveRecoverySnapshot: SubtitleAutosaveBackupSnapshot?
     var subtitleAutosaveRecoveryContextOverride: SubtitleAutosaveBackupContext?
     var subtitleAutosaveRecoverySourceDisplayNameOverride: String?
+    let srtSaveAdRandomValueProvider: @MainActor () -> Double
 
     init(
         previewMode: Bool = false,
@@ -387,6 +388,9 @@ final class ContentViewModel: ObservableObject {
         voiceSegmentSpeechTranscriber: (any VoiceSegmentSpeechTranscribing)? = nil,
         voiceInputLiveVADCapturer: (any VoiceInputLiveVADCapturing)? = nil,
         srtSaveAdGateOverride: Bool? = nil,
+        srtSaveAdRandomValueProvider: @escaping @MainActor () -> Double = {
+            Double.random(in: 0..<1)
+        },
         automationLogger: @escaping @MainActor (String, [String: AutomationLogValue]) -> Void = { event, fields in
             AutomationLogger.shared.log(event, fields: fields)
         }
@@ -503,6 +507,7 @@ final class ContentViewModel: ObservableObject {
         self.voiceInputLiveVADCapturer = voiceInputLiveVADCapturer ?? VoiceInputLiveVADCapturerFactory.makeFromEnvironment()
         self.automationLogger = automationLogger
         self.srtSaveAdGateOverride = srtSaveAdGateOverride
+        self.srtSaveAdRandomValueProvider = srtSaveAdRandomValueProvider
         self.hasPendingSRTSaveAdRequirement = Self.isRunningTests()
             ? false
             : UserDefaults.standard.bool(forKey: Self.pendingSRTSaveAdRequirementDefaultsKey)
