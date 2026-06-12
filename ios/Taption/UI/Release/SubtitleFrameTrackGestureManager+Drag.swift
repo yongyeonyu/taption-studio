@@ -231,12 +231,26 @@ extension SubtitleFrameTrackGestureManager {
             magnetSnappingStrengthStep: magnetSnappingStrengthStep
         )
         let adjustedTargetFrame = resolvedSnapFeedback?.snapFrame ?? effectiveTargetFrame
+        let finalTargetFrame = Self.correctedBoundaryDragFinishFrame(
+            source: source,
+            segmentID: segmentID,
+            edge: edge,
+            behavior: behavior,
+            rawTargetFrame: targetFrame,
+            candidateTargetFrame: adjustedTargetFrame,
+            fps: videoState.normalizedFPS,
+            totalFrames: totalFrames,
+            playheadFrame: playheadFrame,
+            speechRanges: speechRanges,
+            enableMagnetSnapping: enableMagnetSnapping,
+            magnetSnappingStrengthStep: magnetSnappingStrengthStep
+        )
         if let proposal = SubtitleSegmentMergeProposal.resolveForDrag(
             from: source,
             segmentID: segmentID,
             edge: edge,
             behavior: behavior,
-            targetFrame: adjustedTargetFrame,
+            targetFrame: finalTargetFrame,
             fps: videoState.normalizedFPS,
             totalFrames: totalFrames,
             enableMagnetSnapping: enableMagnetSnapping,
@@ -248,7 +262,7 @@ extension SubtitleFrameTrackGestureManager {
             callbacks?.onRequestSubtitleMergeProposal(proposal)
             return
         }
-        callbacks?.onFinishSubtitleBoundaryDrag(segmentID, edge, behavior, adjustedTargetFrame)
+        callbacks?.onFinishSubtitleBoundaryDrag(segmentID, edge, behavior, finalTargetFrame)
         activeBoundaryDragFrame = nil
         clearBoundaryDragPreview()
     }
@@ -353,5 +367,65 @@ extension SubtitleFrameTrackGestureManager {
         case .end:
             return range.upperBound
         }
+    }
+
+    static func correctedBoundaryDragFinishFrame(
+        source: [SubtitleSegment],
+        segmentID: UUID,
+        edge: SubtitleBoundaryEdge,
+        behavior: SubtitleBoundaryDragBehavior,
+        rawTargetFrame: Int,
+        candidateTargetFrame: Int,
+        fps: Double,
+        totalFrames: Int,
+        playheadFrame: Int,
+        speechRanges: [WaveformSpeechRange] = [],
+        enableMagnetSnapping: Bool = true,
+        magnetSnappingStrengthStep: Int = 0
+    ) -> Int {
+        guard rawTargetFrame != candidateTargetFrame,
+              SubtitleSegmentMergeProposal.resolveForDrag(
+                from: source,
+                segmentID: segmentID,
+                edge: edge,
+                behavior: behavior,
+                targetFrame: candidateTargetFrame,
+                fps: fps,
+                totalFrames: totalFrames,
+                enableMagnetSnapping: enableMagnetSnapping,
+                magnetSnappingStrengthStep: magnetSnappingStrengthStep
+              ) != nil else {
+            return candidateTargetFrame
+        }
+
+        let rawResolvedSnapFeedback = SubtitleBoundarySnapFeedback.resolve(
+            from: source,
+            segmentID: segmentID,
+            edge: edge,
+            behavior: behavior,
+            requestedFrame: rawTargetFrame,
+            fps: fps,
+            totalFrames: totalFrames,
+            playheadFrame: playheadFrame,
+            speechRanges: speechRanges,
+            enableMagnetSnapping: enableMagnetSnapping,
+            magnetSnappingStrengthStep: magnetSnappingStrengthStep
+        )
+        let rawAdjustedTargetFrame = rawResolvedSnapFeedback?.snapFrame ?? rawTargetFrame
+        let rawProposal = SubtitleSegmentMergeProposal.resolveForDrag(
+            from: source,
+            segmentID: segmentID,
+            edge: edge,
+            behavior: behavior,
+            targetFrame: rawAdjustedTargetFrame,
+            fps: fps,
+            totalFrames: totalFrames,
+            enableMagnetSnapping: enableMagnetSnapping,
+            magnetSnappingStrengthStep: magnetSnappingStrengthStep
+        )
+
+        // Do not let drag smoothing keep a stale overwrite proposal alive when
+        // the user's actual release point only closes a single gap.
+        return rawProposal == nil ? rawAdjustedTargetFrame : candidateTargetFrame
     }
 }

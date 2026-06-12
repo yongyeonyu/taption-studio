@@ -12,6 +12,11 @@
 
 ## Lessons
 
+### 2026-06-13
+- 무음 세그먼트 1개만 덮는 boundary drag release는 덮치기 popup을 띄우면 안 되고, gap만 삭제한 뒤 현재 자막이 그 길이만큼 늘어나서 인접 자막 경계에 붙는 것으로 끝나야 한다.
+  - 이유: 타임라인 경계 드래그는 `timelineSubtitles` 기준으로 preview되고, release 직전에는 frame smoother가 직전에 잠깐 넘겼던 1프레임 overwrite 후보를 붙잡고 있을 수 있다. 이 상태에서 사용자가 손가락을 gap 끝으로 되돌린 뒤 뗐더라도 stale overwrite frame을 그대로 쓰면 “무음 1개만 덮음”이 실제 자막 overwrite로 오판되어 popup이 다시 열린다.
+  - 원칙: release 시 최종 판정은 preview용 smoothed frame보다 사용자의 실제 손가락 마지막 frame을 우선해야 한다. raw release가 single-gap close라면 popup을 억제하고 gap 삭제 + 자막 확장만 커밋한다. popup은 실제 다음/이전 자막까지 겹친 경우에만 허용한다.
+
 ### 2026-06-12
 - 자막 경계 화살표 드래그에서 무음 세그먼트 1개만 닫는 계약은 유지하되, long-press로 `singleEdge`에서 `singleEdgeMove`로 승격될 때 drag 원본(`originalSubtitles` / `dragContext`)을 현재 preview 상태로 다시 잡으면 안 된다.
   - 이유: mode promotion 시 원본이 이미 늘어나거나 이동한 preview rows로 바뀌면, exact single-gap close 직전 상태가 새 출발점이 되어 덮치기 popup 판단이 앞당겨진다. 결과적으로 같은 화살표 드래그라도 손가락 체류 시간에 따라 popup contract가 흔들린다.
@@ -28,9 +33,6 @@
 - 자막에디터/타임라인 편집모드에서 같은 세그먼트로 빠르게 재진입할 수 있는 경우, stale `UITextView`의 blur/unregister가 새 편집 세션까지 같이 끊지 못하게 막아야 한다.
   - 이유: 위/아래 화살표 연타나 편집모드 재진입 중 `A -> B -> A`처럼 같은 세그먼트로 빠르게 돌아오면, 예전 `UITextView`가 늦게 보내는 `textViewDidEndEditing`이 새 `UITextView`가 이미 활성화된 뒤에도 도착할 수 있다. 이때 segment ID만 보고 unregister/blur를 처리하면 새 세션까지 종료되어 편집모드가 풀리고, 바로 다시 더블클릭해도 즉시 튕기는 현상이 재발한다.
   - 원칙: `textViewDidEndEditing`에서는 SwiftUI focus 바인딩을 내리기 전에 navigation controller unregister를 먼저 처리하고, controller는 “현재 active text view와 정확히 일치하는 종료”만 세션 teardown 대상으로 본다. 같은 segment에 대해 더 새로운 active registration이 이미 존재하면 blur downgrade는 무시한다.
-- detached gap을 `singleEdge` 화살표로 정확히 닫는 프레임은 “붙여서 push state로 바꾸는 것”보다 먼저 boundary merge proposal로 승격해야 한다.
-  - 이유: gap 끝점에서 먼저 attached state로 커밋해버리면, 그 다음 입력부터는 일반 attached push 계약을 타면서 merge / overwrite / delete popup 경로가 끊겨 다중 covered 선택도 확장되지 않는다.
-  - 원칙: `SubtitleSegmentMergeProposal.resolveForDrag`는 detached gap의 exact closure frame을 covered subtitle proposal로 해석해야 한다. `singleEdgeMove`의 1프레임 gap 유지 계약과 이미 붙어 있는 일반 attached push 계약은 그대로 분리 유지한다.
 - 자막세그먼트 에디터의 `"<<"/">>"` 같은 세그먼트 점프 버튼은 blur/focus transfer가 끝나기 전에도 pending target을 현재 선택으로 취급해야 한다.
   - 이유: keyboard navigation source를 이전 row에 그대로 두면, 다음 row로 이동 중인 짧은 구간에서 같은 버튼을 눌러도 다시 이전 row 기준으로 계산되어 글로벌 세그먼트 이동이 멈춘 것처럼 보이거나 한 박자 늦게 반응한다.
   - 원칙: `keyboardNavigationCurrentSegmentID`는 active source보다 `pendingSubtitleEditorTransferTargetID`를 우선해야 한다. 점프 버튼의 다음 계산 기준은 “방금 이동하려는 target row”여야 한다.
