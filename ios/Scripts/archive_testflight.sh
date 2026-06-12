@@ -8,6 +8,9 @@ LOG_PATH="$LOG_DIR/testflight-archive.log"
 
 mkdir -p "$(dirname "$ARCHIVE_PATH")" "$LOG_DIR"
 
+# shellcheck disable=SC1091
+source "$ROOT_DIR/Scripts/lib/xcode_logging.sh"
+
 COMMAND=(xcodebuild
   -project "$ROOT_DIR/taption.xcodeproj" \
   -scheme Taption \
@@ -21,6 +24,6 @@ fi
 
 COMMAND+=(archive)
 
-"${COMMAND[@]}" | tee "$LOG_PATH"
+run_xcodebuild_quiet "$LOG_PATH" "${COMMAND[@]:1}"
 
 echo "Archive saved: $ARCHIVE_PATH"

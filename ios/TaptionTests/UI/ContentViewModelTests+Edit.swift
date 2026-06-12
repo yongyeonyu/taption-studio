@@ -669,6 +669,68 @@ extension ContentViewModelTests {
         #expect(model.canUndoSubtitleEdit)
     }
 
+    @Test func deleteLeadingSilenceSegmentExtendsFollowingSubtitleToTimelineStart() {
+        let model = ContentViewModel(previewMode: false)
+        let segment = SubtitleSegment(index: 1, start: 1.0, end: 2.0, text: "First")
+        model.videoState = VideoPresentationState(
+            currentTime: 0,
+            duration: 4,
+            currentFrame: 0,
+            totalFrames: 120,
+            fps: 30,
+            resolution: .zero,
+            sourceName: "leading-gap-delete.mp4"
+        )
+        model.subtitles = [segment]
+
+        let leadingGap = model.timelineSubtitles.first { candidate in
+            candidate.isGap && abs(candidate.start - 0.0) < 0.0001 && abs(candidate.end - 1.0) < 0.0001
+        }
+        #expect(leadingGap != nil)
+
+        if let leadingGap {
+            model.deleteSilenceSegment(leadingGap)
+        }
+
+        let updated = model.subtitles.first(where: { $0.id == segment.id })
+        #expect(updated?.start == 0.0)
+        #expect(updated?.end == 2.0)
+        #expect(model.timelineSubtitles.first?.isGap == false)
+        #expect(model.statusMessage == AppUIStrings.silenceSegmentDeletedMessage)
+        #expect(model.canUndoSubtitleEdit)
+    }
+
+    @Test func deleteTrailingSilenceSegmentExtendsPreviousSubtitleToTimelineEnd() {
+        let model = ContentViewModel(previewMode: false)
+        let segment = SubtitleSegment(index: 1, start: 1.0, end: 2.0, text: "First")
+        model.videoState = VideoPresentationState(
+            currentTime: 0,
+            duration: 4,
+            currentFrame: 0,
+            totalFrames: 120,
+            fps: 30,
+            resolution: .zero,
+            sourceName: "trailing-gap-delete.mp4"
+        )
+        model.subtitles = [segment]
+
+        let trailingGap = model.timelineSubtitles.first { candidate in
+            candidate.isGap && abs(candidate.start - 2.0) < 0.0001 && abs(candidate.end - 4.0) < 0.0001
+        }
+        #expect(trailingGap != nil)
+
+        if let trailingGap {
+            model.deleteSilenceSegment(trailingGap)
+        }
+
+        let updated = model.subtitles.first(where: { $0.id == segment.id })
+        #expect(updated?.start == 1.0)
+        #expect(updated?.end == 4.0)
+        #expect(model.timelineSubtitles.last?.isGap == false)
+        #expect(model.statusMessage == AppUIStrings.silenceSegmentDeletedMessage)
+        #expect(model.canUndoSubtitleEdit)
+    }
+
     @Test func deleteSubtitleRowRemovesMatchingSegmentAndRenumbersRemainingRows() {
         let model = ContentViewModel(previewMode: true)
         let deletedSegment = model.subtitles[1]

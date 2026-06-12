@@ -14,15 +14,15 @@ taption/
 │   ├── Taption.xcodeproj       # Xcode Project
 │   ├── Taption/                # App source code
 │   │   ├── Core/               # Models, file I/O, speech, export, pure logic
-│   │   ├── UX/                 # Gesture intent, viewport snapping, timeline flow
-│   │   └── UI/                 # SwiftUI Views, view controllers, styling
+│   │   ├── UX/                 # Gesture intent, viewport snapping, timeline flow, interface settings/palette/catalog (Common)
+│   │   └── UI/                 # SwiftUI Views, view controllers, styling, ContentViewModel + extensions (Release/Common)
 │   ├── TaptionTests/           # Unit tests
 │   └── TaptionUITests/         # UI automation tests
 ├── android/                    # Android app workspace
 ├── build/                      # Temp build and logging workspace
 ├── docs/                       # Consolidated developer documentation
 │   ├── releases/               # Chronological release note checkpoints
-│   │   ├── RELEASE_v00.00.00.md
+│   │   ├── RELEASE_v01.00.00.md
 │   │   └── ...
 │   ├── PROJECT_STRUCTURE.md    # This project structure map
 │   ├── ACTION_ITEMS.md         # Active backlog queue (source of truth)
@@ -30,6 +30,7 @@ taption/
 │   ├── test_result.md          # Latest QA test run validation
 │   ├── lesson_n_learned.md     # Repeat-prevention lessons
 │   ├── waste_action_item.md    # Rejected experiments and failures archive
+│   ├── term_mapping.md         # Korean-to-Swift term mapping dictionary (dictionary)
 │   ├── CODEMAP.md              # Navigation map of critical owner files
 │   └── ... (Other technical design and policy documents)
 └── Scripts/                    # Common helper utilities and automation scripts
@@ -70,4 +71,5 @@ All developer documentation is centralized under the `docs/` folder:
 - **Active Task Queue**: [ACTION_ITEMS.md](file:///Users/u_mo_c/Documents/taption/docs/ACTION_ITEMS.md)
 - **QA & Test Plan**: [test_case.md](file:///Users/u_mo_c/Documents/taption/docs/test_case.md)
 - **Last Verification Run**: [test_result.md](file:///Users/u_mo_c/Documents/taption/docs/test_result.md)
+- **Korean Term Mapping**: [term_mapping.md](file:///Users/u_mo_c/Documents/taption/docs/term_mapping.md)
 - **Archived Decisions & Learnings**: [lesson_n_learned.md](file:///Users/u_mo_c/Documents/taption/docs/lesson_n_learned.md), [waste_action_item.md](file:///Users/u_mo_c/Documents/taption/docs/waste_action_item.md), [complete_action_item.md](file:///Users/u_mo_c/Documents/taption/docs/complete_action_item.md)

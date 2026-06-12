@@ -12,8 +12,13 @@ SNAPSHOT_PATH="${SNAPSHOT_PATH:-$SNAPSHOT_DIR/latest.png}"
 APP_SNAPSHOT_PATH="${APP_SNAPSHOT_PATH:-$SNAPSHOT_DIR/latest_app.png}"
 LOG_DIR="$ROOT_DIR/Reports/Logs"
 FIXTURE_ENV="$ROOT_DIR/Config/local_test_fixtures.env"
+BUILD_LOG_PATH="${SIMULATOR_BUILD_LOG_PATH:-$LOG_DIR/simulator-build.log}"
+BUILD_SETTINGS_LOG_PATH="${SIMULATOR_BUILD_SETTINGS_LOG_PATH:-$LOG_DIR/simulator-build-settings.log}"
 
 mkdir -p "$SNAPSHOT_DIR" "$LOG_DIR"
+
+# shellcheck disable=SC1091
+source "$ROOT_DIR/Scripts/lib/xcode_logging.sh"
 if [[ -f "$FIXTURE_ENV" ]]; then
   HAS_LOCAL_TEST_VIDEO="${LOCAL_TEST_VIDEO+x}"
   ORIGINAL_LOCAL_TEST_VIDEO="${LOCAL_TEST_VIDEO-}"
@@ -52,25 +57,25 @@ if [[ "${SHOW_SOFTWARE_KEYBOARD:-0}" == "1" ]]; then
   defaults write com.apple.iphonesimulator ConnectHardwareKeyboard -bool false || true
 fi
 
-xcodebuild \
+run_xcodebuild_quiet "$BUILD_LOG_PATH" \
   -project "$PROJECT_PATH" \
   -scheme "$SCHEME" \
   -configuration "$CONFIGURATION" \
   -destination "platform=iOS Simulator,id=$DEVICE_ID" \
-  build | tee "$LOG_DIR/simulator-build.log"
+  build
 
-BUILT_PRODUCTS_DIR="$(xcodebuild \
+BUILT_PRODUCTS_DIR="$(read_xcode_build_setting BUILT_PRODUCTS_DIR "$BUILD_SETTINGS_LOG_PATH" \
   -project "$PROJECT_PATH" \
   -scheme "$SCHEME" \
   -configuration "$CONFIGURATION" \
   -destination "platform=iOS Simulator,id=$DEVICE_ID" \
-  -showBuildSettings | awk -F'= ' '/BUILT_PRODUCTS_DIR =/ { print $2; exit }')"
-FULL_PRODUCT_NAME="$(xcodebuild \
+  )"
+FULL_PRODUCT_NAME="$(read_xcode_build_setting FULL_PRODUCT_NAME "$BUILD_SETTINGS_LOG_PATH" \
   -project "$PROJECT_PATH" \
   -scheme "$SCHEME" \
   -configuration "$CONFIGURATION" \
   -destination "platform=iOS Simulator,id=$DEVICE_ID" \
-  -showBuildSettings | awk -F'= ' '/FULL_PRODUCT_NAME =/ { print $2; exit }')"
+  )"
 APP_PATH="$BUILT_PRODUCTS_DIR/$FULL_PRODUCT_NAME"
 
 xcrun simctl install "$DEVICE_ID" "$APP_PATH"

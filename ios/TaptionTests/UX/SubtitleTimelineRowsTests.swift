@@ -724,10 +724,10 @@ struct SubtitleTimelineRowsTests {
             fps: 30
         )
 
-        #expect(!keys.isEmpty)
+        #expect(keys.isEmpty)
     }
 
-    @Test func isAttachedBoundaryReturnsFalseWhenNeighborRowIsGap() {
+    @Test func isAttachedBoundaryTreatsGapNeighborAsAttachedForGapClosingSemantics() {
         let first = SubtitleSegment(index: 1, start: 0.0, end: 1.0, text: "First")
         let gap = SubtitleTimelineRows.silenceSegment(startFrame: 30, endFrame: 60, fps: 30, index: 2)
         let second = SubtitleSegment(index: 3, start: 2.0, end: 3.0, text: "Second")

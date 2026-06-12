@@ -23,6 +23,11 @@ ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT_DIR"
 
 DERIVED_DATA_PATH="$ROOT_DIR/build/LumaDerivedData"
+LOG_DIR="$ROOT_DIR/Reports/Logs"
+LOG_PATH="${LUMA_REFACTOR_TEST_LOG_PATH:-$LOG_DIR/luma-refactor-test.log}"
+
+# shellcheck disable=SC1091
+source "$ROOT_DIR/Scripts/lib/xcode_logging.sh"
 
 # Find booted simulator or fall back to iPad Pro 13-inch (M5)
 BOOTED_DEVICE_ID=$(xcrun simctl list devices | grep -E '\(Booted\)' | head -n 1 | sed -E 's/.* \(([0-9A-F\-]+)\) \(Booted\).*/\1/' || true)
@@ -66,13 +71,14 @@ echo "Running LumaFusion Subtitle Injection Refactor inside Simulator"
 echo "============================================="
 
 # Execute the test target with absolute derivedDataPath
-xcodebuild test \
+run_xcodebuild_quiet "$LOG_PATH" \
   -project taption.xcodeproj \
   -scheme Taption \
   -destination "platform=iOS Simulator,id=$BOOTED_DEVICE_ID" \
   -derivedDataPath "$DERIVED_DATA_PATH" \
   -parallel-testing-enabled NO \
-  -only-testing:TaptionTests/LumaProjectRefactorTests
+  -only-testing:TaptionTests/LumaProjectRefactorTests \
+  test
 
 echo "============================================="
 echo "Process completed successfully."

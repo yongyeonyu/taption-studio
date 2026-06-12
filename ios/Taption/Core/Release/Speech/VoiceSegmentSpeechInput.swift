@@ -295,10 +295,7 @@ final class MockVoiceSegmentSpeechTranscriber: VoiceSegmentSpeechTranscribing {
     }
 
     deinit {
-        let timer = levelTimer
-        DispatchQueue.main.async {
-            timer?.invalidate()
-        }
+        levelTimer?.invalidate()
     }
 
     func consumeLatestRecordingFileURL() -> URL? {

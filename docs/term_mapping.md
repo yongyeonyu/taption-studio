@@ -1,0 +1,63 @@
+# Taption 용어 매핑 사전 (Term Mapping Reference)
+
+사용자가 자주 언급하는 UI/기능적 한국어 용어와 실제 코드상의 파일명, 클래스명, 상태 정의 간의 대응 관계를 정의합니다. 새 채팅이나 작업 분석 시 에이전트는 항상 이 사전을 기준으로 매핑을 확인합니다.
+
+---
+
+## 1. 에디터 및 텍스트 편집 모드
+
+| 한국어 용어 | 실제 코드 / 파일 매핑 | 설명 |
+| :--- | :--- | :--- |
+| **자막 에디터 행 / 텍스트 행** | [SubtitleEditorRowView.swift](file:///Users/u_mo_c/Documents/taption/ios/Taption/UI/Release/SubtitleEditorRowView.swift) | 좌측(또는 리스트 영역)에 나열된 자막 텍스트 행 및 입력창 |
+| **자막 에디터 / 자막 에디터 패널** | [SubtitleEditorPanelView.swift](file:///Users/u_mo_c/Documents/taption/ios/Taption/UI/Release/SubtitleEditorPanelView.swift) | 에디터 화면 좌측에 배치된 자막 리스트 패널. 스크롤, 자동 스크롤(Auto Scroll), 개별 자막 행들의 목록을 렌더링하고 상태를 관리하는 컨트롤러 뷰. |
+| **타임태그 / 시간 태그 / 타임스탬프** | `subtitleTimeTagButton` / `SubtitleEditorRowComponents.swift` | 자막 행 좌측에 표시되는 자막의 시작/종료 시각 단추 (예: `01:23.45`). 클릭하여 해당 행의 자막 시간대를 수동으로 편집 가능. |
+| **자막 세그먼트 / 타임라인 블록** | [SegmentTimelineBlockView.swift](file:///Users/u_mo_c/Documents/taption/ios/Taption/UI/Release/SegmentTimelineBlockView.swift) | 우측 타임라인 영역 위에 표시되는 자막 블록(막대기) |
+| **자막 에디터 편집 모드** | `EditorMode.editingSubtitleEditor` | 자막 텍스트 행을 더블 클릭하여 자막의 텍스트 포커스를 획득한 입력 모드 |
+| **자막 세그먼트 편집 모드** | `EditorMode.editingTimeline` | 타임라인 상의 자막 블록을 더블 클릭하여 타임라인 상에서 텍스트 입력을 수행하는 모드 |
+| **플로팅 키보드 / 플로팅 키보드 네비게이션** | [FloatingKeyboardNavigationOverlayView.swift](file:///Users/u_mo_c/Documents/taption/ios/Taption/UI/Release/FloatingKeyboardNavigationOverlayView.swift) | 가상 키보드 위에 표시되는 컨트롤러. **자막 에디터 모드 전용**(`subtitleEditor` - 상/하 행 이동 & 좌/우 커서 이동)과 **타임라인 모드 전용**(`timeline` - 이전/다음 세그먼트 이동 & 좌/우 프레임 이동) 2가지 형태로 구분됨. |
+| **일반 모드 / 선택 모드** | `EditorMode.normal` | 편집을 멈추고 자막을 단순히 선택만 한 비편집 상태 |
+
+---
+
+## 2. 타임라인 및 재생 제어
+
+| 한국어 용어 | 실제 코드 / 파일 매핑 | 설명 |
+| :--- | :--- | :--- |
+| **터치패드 / 타임라인 트랙패드 / 터치 위젯** | [TimelineTrackpadView.swift](file:///Users/u_mo_c/Documents/taption/ios/Taption/UI/Release/TimelineTrackpadView.swift) | 자막 타임라인 트랙패드 스크롤 및 제스처 감지 영역 |
+| **플레이헤드** | [TimelinePlayheadView.swift](file:///Users/u_mo_c/Documents/taption/ios/Taption/UI/Release/TimelinePlayheadView.swift) | 현재 재생 시점을 나타내는 세로 기준 지시선. |
+| **룰러 / 타임라인 룰러 / 시간 자** | [TimelineRulerView.swift](file:///Users/u_mo_c/Documents/taption/ios/Taption/UI/Release/TimelineRulerView.swift) | 타임라인 및 웨이브폼 최상단에 눈금과 시/분/초 단위를 시각화하여 현재 시간대를 한눈에 파악하게 돕는 눈금자 컴포넌트. |
+| **플레이헤드 핸들 / 마커** | `showsMarker` / `RoundedRectangle` | 플레이헤드를 드래그하여 이동할 수 있게 해 주는 타원/둥근 직사각형 핸들. 웨이브폼 룰러 바로 아래에 배치됩니다. |
+| **플레이헤드 꼬리 / 세로선** | `showsLine` / `resolvedLineHeight` | 플레이헤드를 나타내는 세로 실선 전체 범위 (위에서 아래까지 관통하는 붉은색/녹색 지시선 자체를 의미함). |
+| **글로벌 캔버스 / 글로벌 캔버스 박스 / 타임라인 미니맵** | [SubtitleGlobalCanvasView.swift](file:///Users/u_mo_c/Documents/taption/ios/Taption/UI/Release/SubtitleGlobalCanvasView.swift) 및 내부 `drawViewport` / `viewportRect` | 전체 자막의 분포와 뷰포트 상태를 미니맵 형태로 보여주는 요약 막대 캔버스. 이 중 **글로벌 캔버스 박스**는 현재 화면에 표시되고 있는 뷰포트 영역(보이는 범위)을 나타내는 테두리 사각형 상자입니다. |
+| **글로벌 빨간선 / 글로벌 플레이헤드 선** | `drawPlayheadIndicator` / `SubtitleGlobalCanvasView.swift` | 글로벌 캔버스 박스(뷰포트 상자) 안에 세로로 그려지는 빨간색 실선. 현재 재생 프레임 위치를 글로벌 캔버스 상에서 직관적으로 표시해 줍니다. |
+| **다이아몬드 / 다이아몬드 핸들** | `showsStartDiamond` / `showsEndDiamond` / `SubtitleBoundaryAdjustment.isAttachedBoundary` | 인접 자막이 서로 연결된 경계에 표시되는 다이아몬드 핸들. 드래그하여 경계를 동시에 이동시킴. |
+| **빨콩 / 빨간색 핸들 / 슬라이스 핸들** | `redKnobCenterY` / `TimelinePlayheadView.swift` 내부 빨간색 원 | 플레이헤드에 붙어 있는 빨간색 미세 조정 원. 위로 쓸어올리면 삭제, 아래로 쓸어내리면 분할(Slice/Split) 수행. |
+| **보라콩 / 보라색 플레이헤드 마커** | `PlayheadVisualState.moving` 상태의 플레이헤드 핸들/마커 | 터치패드(터치 위젯)를 길게 눌러 프레임 미세 조정 스크러빙 모드에 진입하거나 슬라이스 드래그가 활성화되어 플레이헤드가 보라색으로 변한 상태. |
+| **메인플레이백 위젯 / 메인 플레이백 위젯 위치** | `PlaybackWidgetPosition` / `EditorInterfaceSettings.swift` | 터치패드 제어 스트립(또는 하단 영역)에 있는 재생 및 루프 제어 영역. 설정에서 위치를 위(Top) 또는 아래(Bottom)로 변경 가능. |
+| **줌 위젯 / 줌 툴바** | `segmentToolButtons(viewportWidth:)` / `VideoTimelinePanels.swift` | 플러스(+), 마이너스(-), 8초 구간 돋보기(세모), 전체 시간 크기 맞춤(네모 및 % 수치 표시) 버튼으로 타임라인 줌 배율을 제어하는 위젯. |
+| **스페셜 버튼 / 스페셜 터치 영역 / 사이드 버튼 위젯** | [TrackpadSpecialTouchAreaView.swift](file:///Users/u_mo_c/Documents/taption/ios/Taption/UI/Release/TrackpadSpecialTouchAreaView.swift) | 터치패드 바로 옆에 배치되어 이전/다음 자막 이동, 재생/일시정지, 구간 반복 제어 등을 신속하게 제어할 수 있는 보조 제어판 영역. (베타 모드 활성화 시 녹음 및 재시작 버튼 추가) |
+| **무음 세그먼트 / 무음 구간 / Gap** | `isGap == true` 인 `SubtitleTimelineRow` | 자막이 지정되지 않은 음성 비활성 구간(빈 공간) |
+| **음성 입력 패널 / 보이스 패널** | `cancelVoiceInputPanels()` / `VoiceSegmentSpeechInput` | 음성 인식을 통해 자막을 받아쓰는 팝업 UI 패널 |
+| **덮치기 / 덮치기 동작 / 오버라이트 조절** | `resolvedSingleEdgeOverwriteAdjustment` / [SubtitleBoundaryAdjustment+SingleEdge.swift](file:///Users/u_mo_c/Documents/taption/ios/Taption/UX/Release/SubtitleBoundaryAdjustment+SingleEdge.swift) | 자막 세그먼트의 좌우 화살표 핸들을 드래그하여 인접 자막/무음 세그먼트(Gap)를 침범해 늘리는 동작. 앞(Start/좌측)으로 덮치거나 뒤(End/우측)로 덮치는 방향 모두 지원하며, 침범된 여러 개의 세그먼트가 잘리거나(Trim) 완전히 삭제(Delete)됩니다. |
+| **덮치기 팝업 / 자막 병합 및 덮치기 팝업** | `SubtitleMergeProposalPopupView` / `SubtitleSelectionActionPopupView` / [TouchWidgetPopupViews.swift](file:///Users/u_mo_c/Documents/taption/ios/Taption/UI/Release/TouchWidgetPopupViews.swift) | 자막의 경계(화살표 핸들)를 드래그하여 인접 자막 영역을 완전히 덮쳤을 때, 터치 위젯 위에 나타나는 2x2 형태의 선택 팝업 메뉴. 노란색 배경의 **'Overwrite' (덮치기)** 버튼을 비롯해 병합(Merge 1줄/2줄), 삭제(Delete) 버튼이 제공됩니다. |
+| **자막 경계 / 세그먼트 경계** | `SubtitleBoundaryEdge` (`.start` / `.end`) / `SubtitleBoundaryFrameRange` | 타임라인 상에서 자막 세그먼트(블록)의 시작 시점과 종료 시점을 나타내는 경계선. 이전/이후 자막과 붙어있는지에 따라 다이아몬드 핸들 또는 화살표 핸들이 표시되어 경계 조절이 가능합니다. |
+
+---
+
+## 3. 메인 메뉴 및 기타 UI
+
+| 한국어 용어 | 실제 코드 / 파일 매핑 | 설명 |
+| :--- | :--- | :--- |
+| **메인 메뉴 / 하단 메뉴 바** | [BottomMenuBarView.swift](file:///Users/u_mo_c/Documents/taption/ios/Taption/UI/Common/SharedEditorBottomMenuViews.swift) | 에디터 화면 가장 하단에 배치된 메뉴 막대. 파일/비디오 열기, 음성인식, 재생 제어, 스타일 편집, 자막 저장 및 내보내기 버튼 제공. |
+| **ㄴ 핸들 / 레이아웃 조절 핸들 / 코너 핸들** | `LShapeHandle` / [EditorWidgetLayoutHandleView.swift](file:///Users/u_mo_c/Documents/taption/ios/Taption/UI/Release/EditorWidgetLayoutHandleView.swift) | 비디오 플레이어 좌측 하단 모서리에 배치되는 `ㄴ` 자 모양의 핸들. 드래그하여 자막 패널 너비와 비디오 영역의 높이를 동시에 유연하게 조절함. |
+| **자막 슬라이드 모드 / 자막 이동 모드** | `isMovingMode` / `singleEdgeMove` / [TimelineDiamondHandleView.swift](file:///Users/u_mo_c/Documents/taption/ios/Taption/UI/Release/TimelineDiamondHandleView.swift) | 자막의 좌우 끝 화살표 핸들을 형광 노란색으로 변할 때까지 길게 누르고 있으면 진입하는 위치 이동 모드. 자막 길이를 유지한 채 세그먼트를 전체적으로 좌우 이동시킵니다. |
+| **자석 기능 / 스냅 (플레이헤드 자석 vs 경계 자석)** | `magnetSnapping` / [SubtitleBoundarySnapping.swift](file:///Users/u_mo_c/Documents/taption/ios/Taption/UX/Release/SubtitleBoundarySnapping.swift) | 1) 플레이헤드 스크러빙 시 VAD 음성 경계에 붙는 동작과, 2) 자막 경계 드래그 시 플레이헤드/타 자막 경계/VAD 경계에 찰칵 붙는 기능 전체를 뜻함. |
+| **글로벌 캔버스 보라색 영역 vs 파란색 영역** | `silenceBgColor` / [SubtitleGlobalCanvasView.swift](file:///Users/u_mo_c/Documents/taption/ios/Taption/UI/Release/SubtitleGlobalCanvasView.swift) | 최상단 글로벌 미니맵에서 보라색은 무음 구간(Gap)을, 파란색은 자막이 존재하는 구간을 시각적으로 나타냅니다. |
+| **세모 / 네모 (줌 Preset 버튼)** | `segmentToolButtons` / [VideoTimelinePanels.swift](file:///Users/u_mo_c/Documents/taption/ios/Taption/UI/Release/VideoTimelinePanels.swift) | 타임라인 줌 위젯의 특수 프리셋 버튼. **세모**는 '8초 구간 줌Preset'을, **네모**는 '전체 타임라인 화면 맞춤 줌Preset' 및 현재 줌 백분율(%) 표시기를 가리킵니다. |
+
+---
+
+## 4. 작업 규칙
+
+- 에디터 편집 모드 전환이나 상태 버그 등을 분석할 때, 항상 위 표에 매핑된 클래스와 상태(`EditorMode`)를 우선적으로 확인하십시오.
+- 추가로 발견되거나 사용자가 새롭게 정의하는 용어가 있을 경우, 이 사전에 지속적으로 업데이트하여 기록을 보존하십시오.

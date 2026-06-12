@@ -9,8 +9,6 @@ struct VideoInfoDetailPopupView: View {
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
     @Environment(\.appUILocalization) private var appUILocalization
 
-    @State private var inputSequence: [Int] = []
-    @State private var isActivationAlertPresented = false
     @State private var cardFrame: CGRect = .zero
 
     var body: some View {
@@ -80,82 +78,14 @@ struct VideoInfoDetailPopupView: View {
                 )
             }
             .contentShape(Rectangle())
-            .simultaneousGesture(
-                DragGesture(minimumDistance: 0, coordinateSpace: .global)
-                    .onEnded { value in
-                        let translation = value.translation
-                        let distance = sqrt(translation.width * translation.width + translation.height * translation.height)
-                        let isInsideCard = cardFrame.contains(value.startLocation)
-
-                        guard distance < 10 else {
-                            if !isInsideCard {
-                                onDismiss()
-                            }
-                            return
-                        }
-
-                        let x = value.location.x
-                        let y = value.location.y
-                        let w = geometry.size.width
-                        let h = geometry.size.height
-
-                        let quadrant: Int
-                        if x < w / 2 {
-                            if y < h / 2 {
-                                quadrant = 1
-                            } else {
-                                quadrant = 3
-                            }
-                        } else {
-                            if y < h / 2 {
-                                quadrant = 2
-                            } else {
-                                quadrant = 4
-                            }
-                        }
-
-                        handleQuadrantTap(quadrant, isInsideCard: isInsideCard)
-                    }
+            .adminActivationGesture(
+                containerSize: geometry.size,
+                cardFrame: cardFrame,
+                onToggleAdminMode: onToggleAdminMode,
+                onDismiss: onDismiss
             )
-            .alert(isAdminModeActive ? "Release Mode Activation" : "Admin Mode Activation", isPresented: $isActivationAlertPresented) {
-                Button("OK") {
-                    onToggleAdminMode()
-                    onDismiss()
-                }
-            } message: {
-                Text(isAdminModeActive ? "Release Mode has been activated." : "Admin Mode has been activated.")
-            }
         }
         .ignoresSafeArea()
-    }
-
-    private var isAdminModeActive: Bool {
-        AppEnvironment.adminModeOverride ?? false
-    }
-
-    private func handleQuadrantTap(_ quadrant: Int, isInsideCard: Bool) {
-        guard AppEnvironment.current.supportsInternalBuildControls else {
-            if !isInsideCard { onDismiss() }
-            return
-        }
-        let target = [1, 4, 4, 3, 2, 4, 1, 2, 2]
-        let nextIndex = inputSequence.count
-        if nextIndex < target.count && target[nextIndex] == quadrant {
-            inputSequence.append(quadrant)
-            if inputSequence.count == target.count {
-                isActivationAlertPresented = true
-                inputSequence.removeAll()
-            }
-        } else {
-            if quadrant == target[0] {
-                inputSequence = [quadrant]
-            } else {
-                inputSequence.removeAll()
-                if !isInsideCard {
-                    onDismiss()
-                }
-            }
-        }
     }
 
 

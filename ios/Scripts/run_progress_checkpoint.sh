@@ -7,6 +7,9 @@ mkdir -p "$LOG_DIR"
 
 cd "$ROOT_DIR"
 
+# shellcheck disable=SC1091
+source "$ROOT_DIR/Scripts/lib/xcode_logging.sh"
+
 FIXTURE_STATUS="not_run"
 BUILD_STATUS="not_run"
 TEST_STATUS="not_run"
@@ -26,11 +29,12 @@ else
   VERSION_STATUS="failed"
 fi
 
-if xcodebuild test \
+if run_xcodebuild_quiet "$LOG_DIR/unit-tests.log" \
   -project taption.xcodeproj \
   -scheme Taption \
   -destination 'platform=iOS Simulator,name=iPad Air 11-inch (M4)' \
-  -only-testing:TaptionTests > "$LOG_DIR/unit-tests.log" 2>&1; then
+  -only-testing:TaptionTests \
+  test; then
   TEST_STATUS="unit_ok"
 else
   TEST_STATUS="unit_failed"

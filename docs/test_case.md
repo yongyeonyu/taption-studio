@@ -8,6 +8,7 @@
 - 스냅샷이 있으면 경로만 남기지 말고 채팅에 바로 보여준다
 - gesture / timeline / touch 문제는 스냅샷만으로 끝내지 않는다
 - 관련 없는 큰 테스트를 먼저 돌리지 말고, 가장 좁은 proving test부터 시작한다
+- 기본 `xcodebuild`는 `-quiet` 또는 `Scripts/lib/xcode_logging.sh` wrapper를 사용하고, 자세한 로그는 `Reports/Logs/` 파일로 남긴다
 
 ## Quick Test
 사용처:
@@ -23,7 +24,7 @@
 
 예시:
 ```bash
-xcodebuild test -project taption.xcodeproj -scheme Taption -destination 'platform=iOS Simulator,name=iPad Air 11-inch (M4)' -only-testing:TaptionTests/ContentViewModelTests
+xcodebuild test -project taption.xcodeproj -scheme Taption -destination 'platform=iOS Simulator,name=iPad Air 11-inch (M4)' -only-testing:TaptionTests/ContentViewModelTests -quiet
 Scripts/capture_simulator_snapshot.sh
 ```
 
@@ -44,7 +45,7 @@ Scripts/capture_simulator_snapshot.sh
 
 예시:
 ```bash
-xcodebuild test -project taption.xcodeproj -scheme Taption -destination 'platform=iOS Simulator,name=iPad Air 11-inch (M4)' -only-testing:TaptionTests/UX/TimelineTrackpadGesturePolicyTests -only-testing:TaptionTests/UX/TimelineViewportStateTests
+xcodebuild test -project taption.xcodeproj -scheme Taption -destination 'platform=iOS Simulator,name=iPad Air 11-inch (M4)' -only-testing:TaptionTests/UX/TimelineTrackpadGesturePolicyTests -only-testing:TaptionTests/UX/TimelineViewportStateTests -quiet
 Scripts/list_test_devices.sh
 Scripts/install_connected_device.sh
 ```

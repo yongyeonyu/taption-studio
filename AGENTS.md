@@ -213,13 +213,14 @@ Scripts/check_local_fixtures.sh
 ```
 - generic iOS build
 ```bash
-xcodebuild -project taption.xcodeproj -scheme Taption -destination 'generic/platform=iOS' build
+Scripts/build_simulator.sh
+xcodebuild -project taption.xcodeproj -scheme Taption -destination 'generic/platform=iOS' build -quiet
 ```
 - 시뮬레이터 검증은 실기기가 없거나 실기기 검증이 불가한 경우에만 실행
 - 시뮬레이터 전체 기능 테스트는 사용자 요청이 있을 때만 실행
 - 평소에는 수정 범위와 직접 영향 경로를 겨냥한 최소 테스트만 실행
 ```bash
-xcodebuild test -project taption.xcodeproj -scheme Taption -destination 'platform=iOS Simulator,name=iPad Air 11-inch (M4)'
+xcodebuild test -project taption.xcodeproj -scheme Taption -destination 'platform=iOS Simulator,name=iPad Air 11-inch (M4)' -quiet
 Scripts/capture_simulator_snapshot.sh
 ```
 - 연결된 iPad 설치
@@ -292,7 +293,7 @@ Scripts/write_morning_report.sh
 3. **독립성 및 철저한 검증 (Strict Validation)**:
    - 생성된 코드를 맹신하지 마십시오. 작업 후 빌드 성공뿐만 아니라, 관련 unit test 실행 및 playhead/scrubbing 등의 기능적 smoke test를 반드시 돌려 정상 작동함을 입증하십시오.
 4. **로그 가시성 제한 (Log & Output Control)**:
-   - 툴이 실행하는 커밋, 푸쉬, 빌드, 테스트 명령들의 상세 출력을 최소화하십시오. (예: `vite build` 시 `--logLevel error` 추가, Xcode 빌드/테스트 시 필요시 quiet 옵션을 붙여 long log를 요약 보고). LLM 컨텍스트 토큰 소모를 방지하여 토큰 예산을 절약해야 합니다.
+   - 툴이 실행하는 커밋, 푸쉬, 빌드, 테스트 명령들의 상세 출력을 최소화하십시오. (예: `vite build` 시 `--logLevel error` 추가, Xcode 빌드/테스트는 `Scripts/lib/xcode_logging.sh` 기반 wrapper 또는 `-quiet`를 기본으로 쓰고 성공 시 전체 로그를 흘리지 않는다). LLM 컨텍스트 토큰 소모를 방지하여 토큰 예산을 절약해야 합니다.
 5. **둠 루프 방지 (Revert & Reset)**:
    - 에러 해결에 실패하는 챗 사이클이 3번 이상 반복되면("둠 루프"), 강제로 마지막 정상 커밋/상태로 롤백하고 에러 상태를 객관적으로 분석하여 접근 방식을 전환하십시오.
 
@@ -307,7 +308,7 @@ Scripts/write_morning_report.sh
    - 불필요하게 긴 파일은 context window를 조기에 가득 채우므로, 분석에 필수적인 함수/클래스 범위만 타겟으로 쿼리한다.
 2. **출력 로그 가시성 및 레벨 극대화 제한 (Strict Output Control)**:
    - 빌드, 테스트, 컴파일러 경고 등 모든 터미널 출력은 최소한으로 제어한다.
-     - 예: Xcode 빌드 시 `xcodebuild`에 `-quiet` 옵션을 사용하고 필요 시 에러 발생 시만 전체 출력을 하도록 파이프 처리한다.
+     - 예: Xcode 빌드 시 `Scripts/lib/xcode_logging.sh` wrapper 또는 `xcodebuild -quiet`를 사용하고, 성공 시에는 로그 파일 경로만 남기고 실패 시 마지막 에러 관련 줄만 tail 한다.
      - 예: `git status`는 `--short` 옵션을 기본으로 사용하고, `git diff`는 `--stat`으로 먼저 전체 수정을 요약 확인한 뒤 필요한 파일에 대해서만 diff를 부분 조회한다.
      - 예: web 빌드 시 `--logLevel error` 등을 사용해 long log 유입을 완전히 차단한다.
 3. **파일 단위 부분 치환 적용 (Replace Content Chunking)**:

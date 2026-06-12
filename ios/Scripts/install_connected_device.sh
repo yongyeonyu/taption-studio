@@ -10,8 +10,14 @@ LOG_DIR="$ROOT_DIR/Reports/Logs"
 DERIVED_DATA_PATH="$ROOT_DIR/build/DerivedData"
 SOURCE_PACKAGES_PATH="$DERIVED_DATA_PATH/SourcePackages"
 WORKSPACE_STATE_PATH="$SOURCE_PACKAGES_PATH/workspace-state.json"
+PACKAGE_RESOLVE_LOG_PATH="${DEVICE_PACKAGE_RESOLVE_LOG_PATH:-$LOG_DIR/device-package-resolve.log}"
+BUILD_LOG_PATH="${DEVICE_BUILD_LOG_PATH:-$LOG_DIR/device-build.log}"
+BUILD_SETTINGS_LOG_PATH="${DEVICE_BUILD_SETTINGS_LOG_PATH:-$LOG_DIR/device-build-settings.log}"
 
 mkdir -p "$LOG_DIR"
+
+# shellcheck disable=SC1091
+source "$ROOT_DIR/Scripts/lib/xcode_logging.sh"
 
 if [[ -z "${DEVICE_ID:-}" ]]; then
   echo "DEVICE_ID is not set. Connected devices:" >&2
@@ -28,38 +34,37 @@ if [[ -f "$WORKSPACE_STATE_PATH" ]] && ! awk -v expected="\"path\" : \"$SOURCE_P
   rm -rf "$SOURCE_PACKAGES_PATH"
 fi
 
-xcodebuild \
+run_xcodebuild_quiet "$PACKAGE_RESOLVE_LOG_PATH" \
   -resolvePackageDependencies \
   -project "$PROJECT_PATH" \
   -scheme "$SCHEME" \
-  -derivedDataPath "$DERIVED_DATA_PATH" \
-  > "$LOG_DIR/device-package-resolve.log"
+  -derivedDataPath "$DERIVED_DATA_PATH"
 
-xcodebuild \
+run_xcodebuild_quiet "$BUILD_LOG_PATH" \
   -project "$PROJECT_PATH" \
   -scheme "$SCHEME" \
   -configuration "$CONFIGURATION" \
   -destination "platform=iOS,id=$DEVICE_ID" \
   -derivedDataPath "$DERIVED_DATA_PATH" \
-  build | tee "$LOG_DIR/device-build.log"
+  build
 
-BUILT_PRODUCTS_DIR="$(xcodebuild \
+BUILT_PRODUCTS_DIR="$(read_xcode_build_setting BUILT_PRODUCTS_DIR "$BUILD_SETTINGS_LOG_PATH" \
   -project "$PROJECT_PATH" \
   -scheme "$SCHEME" \
   -configuration "$CONFIGURATION" \
   -destination "platform=iOS,id=$DEVICE_ID" \
-  -derivedDataPath "$DERIVED_DATA_PATH" \
-  -showBuildSettings | awk -F'= ' '/BUILT_PRODUCTS_DIR =/ { print $2; exit }')"
-FULL_PRODUCT_NAME="$(xcodebuild \
+  -derivedDataPath "$DERIVED_DATA_PATH")"
+FULL_PRODUCT_NAME="$(read_xcode_build_setting FULL_PRODUCT_NAME "$BUILD_SETTINGS_LOG_PATH" \
   -project "$PROJECT_PATH" \
   -scheme "$SCHEME" \
   -configuration "$CONFIGURATION" \
   -destination "platform=iOS,id=$DEVICE_ID" \
-  -derivedDataPath "$DERIVED_DATA_PATH" \
-  -showBuildSettings | awk -F'= ' '/FULL_PRODUCT_NAME =/ { print $2; exit }')"
+  -derivedDataPath "$DERIVED_DATA_PATH")"
 APP_PATH="$BUILT_PRODUCTS_DIR/$FULL_PRODUCT_NAME"
 
-xcrun devicectl device install app --device "$DEVICE_ID" "$APP_PATH" | tee "$LOG_DIR/device-install.log"
-xcrun devicectl device process launch --device "$DEVICE_ID" "$BUNDLE_ID" | tee "$LOG_DIR/device-launch.log"
+xcrun devicectl device install app --device "$DEVICE_ID" "$APP_PATH" >"$LOG_DIR/device-install.log" 2>&1
+echo "device install succeeded: $LOG_DIR/device-install.log"
+xcrun devicectl device process launch --device "$DEVICE_ID" "$BUNDLE_ID" >"$LOG_DIR/device-launch.log" 2>&1
+echo "device launch succeeded: $LOG_DIR/device-launch.log"
 
 echo "Installed and launched on device: $DEVICE_ID"

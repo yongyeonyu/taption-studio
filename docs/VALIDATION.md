@@ -17,8 +17,10 @@ cd ios && Scripts/build_simulator.sh
 Safe direct alternative:
 
 ```bash
-cd ios && xcodebuild build -project taption.xcodeproj -scheme Taption -destination 'platform=iOS Simulator,name=iPad Air 11-inch (M4)'
+cd ios && xcodebuild build -project taption.xcodeproj -scheme Taption -destination 'platform=iOS Simulator,name=iPad Air 11-inch (M4)' -quiet
 ```
+
+`Scripts/build_simulator.sh`, `Scripts/run_ui_tests.sh`, `Scripts/install_connected_device.sh`, and snapshot/archive helpers now funnel `xcodebuild` through the shared quiet logger. Success paths stay short in the terminal; full raw logs still land under `ios/Reports/Logs/`, and failures tail only the last error-relevant lines.
 
 ## Import validation
 
@@ -40,7 +42,7 @@ If the change touched only docs, this step can be skipped.
 Primary safe test paths:
 
 ```bash
-cd ios && xcodebuild test -project taption.xcodeproj -scheme Taption -destination 'platform=iOS Simulator,name=iPad Air 11-inch (M4)' -only-testing:TaptionTests
+cd ios && xcodebuild test -project taption.xcodeproj -scheme Taption -destination 'platform=iOS Simulator,name=iPad Air 11-inch (M4)' -only-testing:TaptionTests -quiet
 ```
 
 UI smoke path:

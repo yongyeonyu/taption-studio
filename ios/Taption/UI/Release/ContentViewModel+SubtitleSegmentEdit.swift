@@ -1,0 +1,385 @@
+import Foundation
+
+// MARK: - Subtitle Segment Edit Extension
+extension ContentViewModel {
+    func updateSubtitleText(for segmentID: UUID, to newText: String) {
+        guard let index = subtitleIndex(for: segmentID),
+              let current = subtitle(for: segmentID),
+              !current.isGap else { return }
+        guard current.text != newText else { return }
+
+        let before = subtitles
+        subtitles[index] = current.updatingText(newText)
+        selectedSubtitleID = segmentID
+        registerSubtitleEdit(before: before)
+        statusMessage = AppUIStrings.subtitleTextEditedMessage
+        logAutomation(
+            "subtitle_text_edited",
+            fields: [
+                "segment_id": .string(segmentID.uuidString),
+                "index": .int(current.index),
+                "text_length": .int(newText.count),
+                "status": .string("ok")
+            ]
+        )
+    }
+
+    func updateSubtitleTiming(for segmentID: UUID, startText: String, endText: String) {
+        guard let index = subtitleIndex(for: segmentID),
+              let current = subtitle(for: segmentID),
+              !current.isGap else { return }
+        guard let newStart = SubtitleTimeEditing.parse(startText),
+              let newEnd = SubtitleTimeEditing.parse(endText) else {
+            statusMessage = AppUIStrings.subtitleTimingUpdateFailedMessage
+            logAutomation(
+                "subtitle_timing_update_failed",
+                fields: [
+                    "segment_id": .string(segmentID.uuidString),
+                    "status": .string("invalid_input")
+                ]
+            )
+            return
+        }
+
+        let currentSubtitle = subtitles[index]
+        let updated = currentSubtitle.updatingTiming(start: newStart, end: newEnd)
+        guard updated != currentSubtitle else { return }
+
+        let before = subtitles
+        subtitles[index] = updated
+        selectedSubtitleID = segmentID
+        registerSubtitleEdit(before: before)
+        statusMessage = AppUIStrings.subtitleTimingEditedMessage
+        logAutomation(
+            "subtitle_timing_edited",
+            fields: [
+                "segment_id": .string(segmentID.uuidString),
+                "index": .int(currentSubtitle.index),
+                "start_sec": .double(updated.start),
+                "end_sec": .double(updated.end),
+                "status": .string("ok")
+            ]
+        )
+    }
+
+    func addSubtitleRow() {
+        let before = subtitles
+        let nextIndex = subtitles.count + 1
+        let start = (subtitles.last?.end ?? 0) + (subtitles.isEmpty ? 0 : 0.1)
+        let end = max(start + 1.0, start + 0.1)
+        let newSegment = SubtitleSegment(
+            index: nextIndex,
+            start: start,
+            end: end,
+            text: AppUIStrings.newSubtitleText,
+            source: SubtitleSegment.manualAddRowSource
+        )
+        subtitles.append(newSegment)
+        selectedSubtitleID = newSegment.id
+        registerSubtitleEdit(before: before)
+        statusMessage = AppUIStrings.subtitleRowAddedMessage
+        logAutomation(
+            "subtitle_row_added",
+            fields: [
+                "index": .int(newSegment.index),
+                "start_sec": .double(newSegment.start),
+                "end_sec": .double(newSegment.end),
+                "text_length": .int(newSegment.text.count),
+                "status": .string("ok")
+            ]
+        )
+    }
+
+    func deleteSubtitleRow(for segmentID: UUID) {
+        guard let targetSegment = subtitle(for: segmentID) else { return }
+
+        if targetSegment.isGap {
+            deleteSilenceSegment(targetSegment)
+            return
+        }
+
+        guard let index = subtitleIndex(for: segmentID) else { return }
+
+        let before = subtitles
+        let deletedIndex = subtitles[index].index
+        subtitles.remove(at: index)
+        subtitles = renumberSubtitleSegments(subtitles)
+        clearSubtitleTransientState(for: segmentID)
+        registerSubtitleEdit(before: before)
+        statusMessage = AppUIStrings.subtitleRowDeletedMessage
+        logAutomation(
+            "subtitle_row_deleted",
+            fields: [
+                "index": .int(deletedIndex),
+                "remaining_count": .int(subtitles.count),
+                "status": .string("ok")
+            ]
+        )
+    }
+
+    func assignNextSpeaker(to segmentID: UUID, lineIndex: Int? = nil, lineCount: Int? = nil) {
+        guard let index = subtitleIndex(for: segmentID),
+              let current = editableSubtitle(for: segmentID) else { return }
+        let updated: SubtitleSegment
+        let assignedSpeaker: String?
+
+        if let lineIndex, let lineCount {
+            let currentAssignments = current.resolvedSpeakerLineAssignments(lineCount: lineCount)
+            let currentLineSpeaker = currentAssignments.indices.contains(lineIndex)
+                ? currentAssignments[lineIndex]
+                : nil
+            let nextSpeaker = SpeakerPresentation.nextLineSpeakerID(after: currentLineSpeaker)
+            assignedSpeaker = nextSpeaker
+            updated = current.updatingSpeakerLineAssignment(
+                nextSpeaker,
+                at: lineIndex,
+                visibleLineCount: lineCount
+            )
+        } else {
+            let nextSpeaker = SpeakerPresentation.nextSpeakerID(after: current.speaker)
+            assignedSpeaker = nextSpeaker
+            updated = current.updatingSpeaker(nextSpeaker)
+        }
+        guard updated != current else { return }
+
+        let before = subtitles
+        subtitles[index] = updated
+        selectedSubtitleID = segmentID
+        registerSubtitleEdit(before: before)
+        statusMessage = AppUIStrings.subtitleSpeakerAssignedMessage
+        logAutomation(
+            "subtitle_speaker_assigned",
+            fields: [
+                "segment_id": .string(segmentID.uuidString),
+                "index": .int(current.index),
+                "speaker": .string(assignedSpeaker ?? "none"),
+                "line_index": .int(lineIndex ?? -1),
+                "status": .string("ok")
+            ]
+        )
+    }
+
+    @discardableResult
+    func applySubtitleDurationWithRipple(for segmentID: UUID, newDuration: TimeInterval) -> Bool {
+        guard let index = subtitleIndex(for: segmentID),
+              let current = subtitle(for: segmentID),
+              !current.isGap else { return false }
+        let minimumDuration = max(0.1, 1.0 / max(canvasVideoState.normalizedFPS, 1))
+        let resolvedDuration = max(
+            minimumDuration,
+            newDuration.isFinite ? newDuration : minimumDuration
+        )
+        let currentDuration = max(minimumDuration, current.end - current.start)
+        let delta = resolvedDuration - currentDuration
+        guard abs(delta) > 0.0001 else { return false }
+
+        let before = subtitles
+        let updatedCurrent = current.updatingTiming(
+            start: current.start,
+            end: current.start + resolvedDuration
+        )
+        var updated = subtitles
+        updated[index] = updatedCurrent
+
+        applyRippleShift(
+            toFollowingSegments: &updated,
+            startingAfterIndex: index,
+            delta: delta
+        )
+
+        subtitles = SubtitleTimelineRows.renumber(updated)
+        selectedSubtitleID = segmentID
+        registerSubtitleEdit(before: before)
+        statusMessage = AppUIStrings.subtitleTimingEditedMessage
+        logAutomation(
+            "subtitle_duration_ripple_applied",
+            fields: [
+                "segment_id": .string(segmentID.uuidString),
+                "index": .int(current.index),
+                "delta_sec": .double(delta),
+                "new_duration_sec": .double(resolvedDuration),
+                "status": .string("ok")
+            ]
+        )
+        return true
+    }
+
+    func splitSubtitleSegment(
+        segmentID: UUID,
+        splitFrame requestedSplitFrame: Int,
+        leftText rawLeftText: String,
+        rightText rawRightText: String
+    ) {
+        guard let index = subtitles.firstIndex(where: { $0.id == segmentID && !$0.isGap }) else {
+            statusMessage = AppUIStrings.subtitleSplitUnavailableMessage
+            return
+        }
+
+        let fps = canvasVideoState.normalizedFPS
+        let current = subtitles[index]
+        let startFrame = FrameClockSync.frame(for: current.start, fps: fps, mode: .nearest)
+        let endFrame = max(startFrame + 1, FrameClockSync.frame(for: current.end, fps: fps, mode: .nearest))
+        let minimumFrames = max(1, FrameClockSync.frame(for: 0.1, fps: fps, mode: .ceil))
+        guard endFrame - startFrame >= minimumFrames * 2 else {
+            statusMessage = AppUIStrings.subtitleSplitUnavailableMessage
+            return
+        }
+
+        let leftText = splitTextWithoutLeadingDash(rawLeftText)
+        let isLeadingSplit = leftText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        let isTrailingSplit = rawRightText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+
+        if isLeadingSplit {
+            let totalFrames = endFrame - startFrame
+            if totalFrames >= minimumFrames * 2 {
+                let splitFrame = max(startFrame + minimumFrames, min(endFrame - minimumFrames, requestedSplitFrame))
+                let silence = SubtitleTimelineRows.silenceSegment(
+                    startFrame: startFrame,
+                    endFrame: splitFrame,
+                    fps: fps,
+                    index: current.index
+                )
+                let right = SubtitleSegment(
+                    index: current.index + 1,
+                    start: FrameClockSync.time(for: splitFrame, fps: fps),
+                    end: FrameClockSync.time(for: endFrame, fps: fps),
+                    text: rawRightText,
+                    speaker: current.speaker,
+                    speakerLineAssignments: current.speakerLineAssignments,
+                    isGap: false,
+                    source: current.source
+                )
+
+                let before = subtitles
+                subtitles[index] = silence
+                subtitles.insert(right, at: index + 1)
+                subtitles = SubtitleTimelineRows.renumber(subtitles)
+                selectedSubtitleID = right.id
+                registerSubtitleEdit(before: before)
+                statusMessage = AppUIStrings.subtitleSplitMessage
+                logAutomation(
+                    "subtitle_segment_split_with_leading_silence",
+                    fields: [
+                        "segment_id": .string(segmentID.uuidString),
+                        "start_frame": .int(startFrame),
+                        "split_frame": .int(splitFrame),
+                        "end_frame": .int(endFrame),
+                        "status": .string("ok")
+                    ]
+                )
+                return
+            }
+        }
+
+        if isTrailingSplit {
+            let totalFrames = endFrame - startFrame
+            if totalFrames >= minimumFrames * 3 {
+                let leftFrames = max(minimumFrames, Int(Double(totalFrames) * 0.6))
+                let silenceFrames = max(minimumFrames, Int(Double(totalFrames) * 0.2))
+
+                let leftEndFrame = startFrame + leftFrames
+                let silenceEndFrame = leftEndFrame + silenceFrames
+
+                let left = SubtitleSegment(
+                    id: current.id,
+                    index: current.index,
+                    start: FrameClockSync.time(for: startFrame, fps: fps),
+                    end: FrameClockSync.time(for: leftEndFrame, fps: fps),
+                    text: leftText,
+                    speaker: current.speaker,
+                    speakerLineAssignments: current.speakerLineAssignments,
+                    isGap: false,
+                    source: current.source
+                )
+                let silence = SubtitleTimelineRows.silenceSegment(
+                    startFrame: leftEndFrame,
+                    endFrame: silenceEndFrame,
+                    fps: fps,
+                    index: current.index + 1
+                )
+                let right = SubtitleSegment(
+                    index: current.index + 2,
+                    start: FrameClockSync.time(for: silenceEndFrame, fps: fps),
+                    end: FrameClockSync.time(for: endFrame, fps: fps),
+                    text: AppUIStrings.newSubtitleText,
+                    speaker: current.speaker,
+                    speakerLineAssignments: current.speakerLineAssignments,
+                    isGap: false,
+                    source: current.source
+                )
+
+                let before = subtitles
+                subtitles[index] = left
+                subtitles.insert(contentsOf: [silence, right], at: index + 1)
+                subtitles = SubtitleTimelineRows.renumber(subtitles)
+                selectedSubtitleID = right.id
+                registerSubtitleEdit(before: before)
+                statusMessage = AppUIStrings.subtitleSplitMessage
+                logAutomation(
+                    "subtitle_segment_split_with_silence",
+                    fields: [
+                        "segment_id": .string(segmentID.uuidString),
+                        "start_frame": .int(startFrame),
+                        "left_end_frame": .int(leftEndFrame),
+                        "silence_end_frame": .int(silenceEndFrame),
+                        "end_frame": .int(endFrame),
+                        "status": .string("ok")
+                    ]
+                )
+                return
+            }
+        }
+
+        let splitFrame = max(startFrame + minimumFrames, min(endFrame - minimumFrames, requestedSplitFrame))
+        var rightText = splitTextWithoutLeadingDash(rawRightText)
+        guard !leftText.isEmpty else {
+            statusMessage = AppUIStrings.subtitleSplitUnavailableMessage
+            return
+        }
+        if rightText.isEmpty {
+            rightText = AppUIStrings.newSubtitleText
+        }
+
+        let before = subtitles
+        let left = SubtitleSegment(
+            id: current.id,
+            index: current.index,
+            start: FrameClockSync.time(for: startFrame, fps: fps),
+            end: FrameClockSync.time(for: splitFrame, fps: fps),
+            text: leftText,
+            speaker: current.speaker,
+            speakerLineAssignments: current.speakerLineAssignments,
+            isGap: false,
+            source: current.source
+        )
+        let right = SubtitleSegment(
+            index: current.index + 1,
+            start: FrameClockSync.time(for: splitFrame, fps: fps),
+            end: FrameClockSync.time(for: endFrame, fps: fps),
+            text: rightText,
+            speaker: current.speaker,
+            speakerLineAssignments: current.speakerLineAssignments,
+            isGap: false,
+            source: current.source
+        )
+
+        subtitles[index] = left
+        subtitles.insert(right, at: index + 1)
+        subtitles = SubtitleTimelineRows.renumber(subtitles)
+        selectedSubtitleID = right.id
+        registerSubtitleEdit(before: before)
+        statusMessage = AppUIStrings.subtitleSplitMessage
+        logAutomation(
+            "subtitle_segment_split",
+            fields: [
+                "segment_id": .string(segmentID.uuidString),
+                "start_frame": .int(startFrame),
+                "split_frame": .int(splitFrame),
+                "end_frame": .int(endFrame),
+                "left_text_length": .int(leftText.count),
+                "right_text_length": .int(rightText.count),
+                "status": .string("ok")
+            ]
+        )
+    }
+}
