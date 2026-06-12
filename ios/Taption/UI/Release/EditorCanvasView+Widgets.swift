@@ -38,6 +38,29 @@ extension EditorCanvasView {
         }
     }
 
+    func keyboardLiftedWidgetSpecs(
+        from specs: [EditorWidgetSpec],
+        topReservedHeight: CGFloat
+    ) -> [EditorWidgetSpec] {
+        guard let liftedFrame = subtitleSegmentsWidgetFrame(
+            from: specs,
+            topReservedHeight: topReservedHeight
+        ) else {
+            return specs
+        }
+        let liftedHostFrame = liftedFrame.offsetBy(dx: 0, dy: -topReservedHeight)
+        return specs.map { spec in
+            guard spec.kind == .subtitleSegments else { return spec }
+            return EditorWidgetSpec(
+                kind: spec.kind,
+                frame: liftedHostFrame,
+                opacity: spec.opacity,
+                allowsHitTesting: spec.allowsHitTesting,
+                accessibilityHidden: spec.accessibilityHidden
+            )
+        }
+    }
+
     func waveformWidgetFrame(
         from specs: [EditorWidgetSpec],
         topReservedHeight: CGFloat

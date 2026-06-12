@@ -31,9 +31,10 @@ struct SubtitleBoundaryFrameRange: Equatable, Sendable {
     let startFrame: Int
     let endFrame: Int
 
-    init(startFrame: Int, endFrame: Int) {
+    init(startFrame: Int, endFrame: Int, allowsZeroDuration: Bool = false) {
         self.startFrame = max(0, startFrame)
-        self.endFrame = max(self.startFrame + 1, endFrame)
+        let minimumEndFrame = allowsZeroDuration ? self.startFrame : self.startFrame + 1
+        self.endFrame = max(minimumEndFrame, endFrame)
     }
 }
 

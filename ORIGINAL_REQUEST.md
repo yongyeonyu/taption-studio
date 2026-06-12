@@ -576,3 +576,23 @@ DEX_TASK_PACKET
 역할: 한결
 범위: Taption hotfix scope correction
 요청: ACK first to root. Scope update: AV1 preview/playback must use the original AV1 asset directly, no compatibility HEVC proxy replacement. Export/burned subtitles must still require HEVC/H.265 output. Support review only, no patch. Re-check owner files and regression tests under this corrected contract.
+
+## Follow-up — 2026-06-13T04:32:19+09:00
+
+DEX_TASK_PACKET
+프로젝트: /Users/u_mo_c/Documents/taption
+역할: 서린
+범위: main ahead 3 release candidate review before 01.00.01
+요청: Support review only, no patch, no commit, no push, no TestFlight. Review the local ahead commits and current clean tree for release-blocking risks before version 01.00.01: AV1 direct playback/HEVC export separation, single-gap overwrite popup suppression, keyboard/floating editor behavior, singleEdgeMove/body move timeline regressions, and release version surfaces. Return DEX_REVIEW_READY with concrete blockers only, safe small fixes if any, and must-run verification. Do not broaden.
+
+Your working directory is /Users/u_mo_c/Documents/taption/ios/.agents/reviewer_rc_1/
+
+Your identity:
+- Role: 서린 (QA Specialist)
+- Subagent type: self
+
+Rules:
+- Do not make any code modifications or write code (support/review/draft only).
+- Keep context light.
+- Output a detailed handoff.md in your working directory and report the findings back.
+- Be concise.

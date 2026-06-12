@@ -254,7 +254,7 @@ extension SubtitleBoundaryAdjustment {
             )
         }
 
-        let lowerFrame = moveMinimumFrameCapacity(
+        let leadingCapacity = moveMinimumFrameCapacity(
             rows: rows,
             before: index,
             minimumFrames: minimumFrames
@@ -264,8 +264,15 @@ extension SubtitleBoundaryAdjustment {
             after: index,
             minimumFrames: minimumFrames
         )
-        let upperFrame = max(lowerFrame, resolvedTotalFrames - durationFrames - trailingCapacity)
-        let clampedStart = max(lowerFrame, min(upperFrame, timelineClampedStart))
+        let upperFrame = max(
+            leadingCapacity,
+            resolvedTotalFrames - durationFrames - trailingCapacity
+        )
+        guard upperFrame >= leadingCapacity else {
+            return ResolvedFrameAdjustment(rows: rows, ranges: ranges, didAdjust: false)
+        }
+
+        let clampedStart = max(leadingCapacity, min(upperFrame, timelineClampedStart))
         let snapCandidates = snapCandidates(
             from: rows,
             ranges: ranges,
@@ -277,7 +284,7 @@ extension SubtitleBoundaryAdjustment {
             requestedFrame: clampedStart,
             candidates: snapCandidates,
             fps: normalizedFPS,
-            minimumFrame: lowerFrame,
+            minimumFrame: leadingCapacity,
             maximumFrame: upperFrame,
             excludedOriginalFrames: excludedOriginalFrames,
             enableMagnetSnapping: enableMagnetSnapping,
@@ -287,7 +294,7 @@ extension SubtitleBoundaryAdjustment {
             requestedFrame: clampedStart + durationFrames,
             candidates: snapCandidates,
             fps: normalizedFPS,
-            minimumFrame: lowerFrame + durationFrames,
+            minimumFrame: leadingCapacity + durationFrames,
             maximumFrame: upperFrame + durationFrames,
             excludedOriginalFrames: excludedOriginalFrames,
             enableMagnetSnapping: enableMagnetSnapping,
@@ -306,7 +313,7 @@ extension SubtitleBoundaryAdjustment {
         let movedStart = closestFrame(
             to: clampedStart,
             candidates: moveCandidates,
-            minimumFrame: lowerFrame,
+            minimumFrame: leadingCapacity,
             maximumFrame: upperFrame
         )
         let originalRanges = ranges

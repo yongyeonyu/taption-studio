@@ -111,3 +111,25 @@ DEX_TASK_PACKET
 역할: 한결
 범위: recent 2 Taption hotfix commits: af7768bd..HEAD
 요청: ACK first to root. Support review only, no patch. Review commits af7768bd and d08466dd plus current clean tree. Find any parts that should be reworked more cleanly before push: AV1 direct playback/no proxy with HEVC export, silence/gap overwrite normalization, keyboard lift frame-level movement, floating keyboard hit-test retention/touch area, singleEdgeMove whole-segment behavior, tests/docs. Return DEX_REVIEW_READY with concrete findings, safe rework candidates, risky defer items, and must-run tests. Do not broaden beyond these commits.
+
+## 2026-06-12T19:32:19Z
+
+<USER_REQUEST>
+DEX_TASK_PACKET
+프로젝트: /Users/u_mo_c/Documents/taption
+역할: 서린
+범위: main ahead 3 release candidate review before 01.00.01
+요청: Support review only, no patch, no commit, no push, no TestFlight. Review the local ahead commits and current clean tree for release-blocking risks before version 01.00.01: AV1 direct playback/HEVC export separation, single-gap overwrite popup suppression, keyboard/floating editor behavior, singleEdgeMove/body move timeline regressions, and release version surfaces. Return DEX_REVIEW_READY with concrete blockers only, safe small fixes if any, and must-run verification. Do not broaden.
+
+Your working directory is /Users/u_mo_c/Documents/taption/ios/.agents/reviewer_rc_1/
+
+Your identity:
+- Role: 서린 (QA Specialist)
+- Subagent type: self
+
+Rules:
+- Do not make any code modifications or write code (support/review/draft only).
+- Keep context light.
+- Output a detailed handoff.md in your working directory and report the findings back.
+- Be concise.
+</USER_REQUEST>

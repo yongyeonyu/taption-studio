@@ -20,8 +20,9 @@ Last visited: 2026-06-12T23:58:21+09:00
   - [x] Running final verification audit on unit tests (CLEAN verdict) [DONE]
 - [ ] Diagnosing and Fixing Verification Regressions in SubtitleTimelineRowsTests [IN_PROGRESS]
   - [x] explorer_regression_analysis analyzed the regressions
-  - [ ] worker_regression_fix implementing the recommended fixes in SubtitleBoundaryAdjustment+Paired.swift
+  - [x] worker_regression_fix implemented the recommended fixes in SubtitleBoundaryAdjustment+Paired.swift
+  - [ ] auditor_regression_fix performing the forensic integrity audit
 
 ## Iteration Status
 Current iteration: 6 / 32
-Spawn count: 4 / 16
+Spawn count: 5 / 16

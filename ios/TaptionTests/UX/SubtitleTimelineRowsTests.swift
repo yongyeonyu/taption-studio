@@ -1817,6 +1817,42 @@ struct SubtitleTimelineRowsTests {
         #expect(SubtitleTimelineRows.overlappingSegmentIDs(for: adjustedRows).isEmpty)
     }
 
+    @Test func pushLeftCanCompressGapRowsToZeroFrames() {
+        let gap = SubtitleSegment(index: 1, start: 1.0, end: 2.0, text: "", isGap: true)
+        var ranges = [
+            gap.id: SubtitleBoundaryFrameRange(startFrame: 30, endFrame: 60)
+        ]
+
+        SubtitleBoundaryAdjustment.pushLeft(
+            ranges: &ranges,
+            rows: [gap],
+            from: 0,
+            boundaryFrame: 20,
+            minimumFrames: 3
+        )
+
+        #expect(ranges[gap.id]?.startFrame == 20)
+        #expect(ranges[gap.id]?.endFrame == 20)
+    }
+
+    @Test func pushRightCanCompressGapRowsToZeroFrames() {
+        let gap = SubtitleSegment(index: 1, start: 1.0, end: 2.0, text: "", isGap: true)
+        var ranges = [
+            gap.id: SubtitleBoundaryFrameRange(startFrame: 30, endFrame: 60)
+        ]
+
+        SubtitleBoundaryAdjustment.pushRight(
+            ranges: &ranges,
+            rows: [gap],
+            from: 0,
+            boundaryFrame: 70,
+            minimumFrames: 3
+        )
+
+        #expect(ranges[gap.id]?.startFrame == 70)
+        #expect(ranges[gap.id]?.endFrame == 70)
+    }
+
     @Test func selectionMovePreservesDurationsWhileReflowingNeighbors() {
         let previous = SubtitleSegment(index: 1, start: 1.0, end: 2.0, text: "Previous")
         let current = SubtitleSegment(index: 2, start: 3.0, end: 4.0, text: "Current")

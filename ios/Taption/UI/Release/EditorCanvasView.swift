@@ -481,6 +481,10 @@ struct EditorCanvasView: View {
                 topReservedHeight: topReservedHeight,
                 layoutPreference: effectiveEditorLayoutPreference
             )
+            let widgetSpecs = keyboardLiftedWidgetSpecs(
+                from: specs,
+                topReservedHeight: topReservedHeight
+            )
             let subtitleSegmentsWidgetFrame = subtitleSegmentsWidgetFrame(
                 from: specs,
                 topReservedHeight: topReservedHeight
@@ -507,7 +511,7 @@ struct EditorCanvasView: View {
                         .frame(height: topReservedHeight)
                 }
 
-                EditorWidgetHostView(specs: specs) { spec in
+                EditorWidgetHostView(specs: widgetSpecs) { spec in
                     AnyView(
                         widgetView(
                             for: spec.kind,
@@ -529,7 +533,7 @@ struct EditorCanvasView: View {
             }
             .frame(width: proxy.size.width, height: proxy.size.height, alignment: .top)
             .background(chromeStyle.appBackground)
-            .animation(.easeOut(duration: 0.18), value: specs)
+            .animation(.easeOut(duration: 0.18), value: widgetSpecs)
             .overlay {
                 popupOverlays()
             }
