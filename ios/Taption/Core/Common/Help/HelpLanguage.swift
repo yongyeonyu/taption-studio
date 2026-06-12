@@ -204,18 +204,18 @@ enum HelpLanguage: String, CaseIterable, Identifiable, Equatable {
         switch self {
         case .english:
             switch topicID {
-            case "help-file-open": return "Import and manage video and subtitle files easily."
-            case "help-subtitle-editor": return "Manage segments, customize durations, and edit text."
-            case "help-segment-adjustment": return "Resize and reposition subtitle segments directly on the waveform."
-            case "help-playhead": return "Navigate through the timeline and use slice gestures to edit segments."
-            case "help-video-player": return "Control playback, resize the video frame, and view detailed file info."
-            case "help-touch-widget": return "Use multi-touch gestures and long-press for rapid timeline control."
-            case "help-zoom-widget": return "Adjust the timeline zoom scale or fit the content to specific widths."
-            case "help-special-button": return "Navigate between segments and control repeating playback."
-            case "help-global-canvas": return "Explore the global canvas color codes and navigate the timeline."
-            case "help-shortcuts": return "Use keyboard shortcuts for fast playback and segment editing."
-            case "help-styling": return "Customize subtitle fonts, sizes, alignments, and background styles."
-            case "help-export": return "Export completed subtitle files or burn-in videos to share."
+            case "help-file-open": return "Open video and subtitle files, then let matching names pair them automatically."
+            case "help-subtitle-editor": return "Select subtitle rows and edit text, timing, and state cues."
+            case "help-segment-adjustment": return "Drag waveform handles to adjust segment length, position, and boundaries."
+            case "help-playhead": return "Move the playhead and use direct split or delete gestures at the current frame."
+            case "help-video-player": return "Play, pause, resize the frame, and inspect detailed media information."
+            case "help-touch-widget": return "Use pinch, long-press, and two-finger swipes for fast timeline control."
+            case "help-zoom-widget": return "Zoom the timeline or fit the current content to useful viewing widths."
+            case "help-special-button": return "Jump to the previous or next subtitle and repeat the selected segment."
+            case "help-global-canvas": return "Scan the whole timeline structure and jump straight to the part you need."
+            case "help-shortcuts": return "Use undo, redo, and external keyboard shortcuts to speed up editing."
+            case "help-styling": return "Change fonts, alignment, size, and background styling for subtitles."
+            case "help-export": return "Export subtitle files or burn-in video results when editing is finished."
             case "help-privacy-policy": return "Review how Taption handles files, purchases, permissions, and local app data."
             case "help-open-source-licenses": return "View the open source software licenses bundled with Taption."
             default: return localizedTitle
@@ -223,29 +223,29 @@ enum HelpLanguage: String, CaseIterable, Identifiable, Equatable {
         case .korean:
             switch topicID {
             case "help-file-open":
-                return "영상과 자막 파일을 편리하게 불러오고 관리할 수 있습니다."
+                return "영상과 자막을 열고 자동 연결로 바로 편집을 시작합니다."
             case "help-subtitle-editor":
-                return "자막 추가, 삭제, 텍스트 편집 및 상태별 색상 표시를 활용합니다."
+                return "자막을 선택하고 텍스트, 시간, 상태를 직접 수정합니다."
             case "help-segment-adjustment":
-                return "파형 위에서 자막의 길이와 위치를 정밀하게 조절합니다."
+                return "파형 위에서 길이, 위치, 경계를 정밀하게 조절합니다."
             case "help-playhead":
-                return "편집 위치를 탐색하고, 슬라이스 제스처로 자막을 삭제하거나 분할합니다."
+                return "플레이헤드 위치를 옮기고 분할·삭제 동작을 직접 수행합니다."
             case "help-video-player":
-                return "영상을 재생/정지하고 프레임 크기와 상세 미디어 정보를 확인합니다."
+                return "영상을 재생·정지하고 화면 크기와 상세 정보를 확인합니다."
             case "help-touch-widget":
-                return "멀티터치 제스처와 롱프레스를 통해 타임라인 조작을 빠르게 수행합니다."
+                return "핀치, 길게 누르기, 두 손가락 스와이프로 타임라인을 빠르게 조작합니다."
             case "help-zoom-widget":
-                return "타임라인 줌 배율을 정밀하게 제어하거나 특정 화면 너비에 맞춥니다."
+                return "타임라인을 확대·축소하거나 화면 너비에 맞게 정렬합니다."
             case "help-special-button":
-                return "트랙패드 옆 스페셜 버튼을 사용하여 이전/다음 자막 이동 및 반복 재생을 손쉽게 수행합니다."
+                return "이전·다음 자막 이동과 선택 구간 반복 재생을 손쉽게 수행합니다."
             case "help-global-canvas":
-                return "색상 구분으로 자막/무음 구간을 파악하고 드래그하여 탐색합니다."
+                return "전체 구간을 색상으로 파악하고 원하는 위치로 빠르게 이동합니다."
             case "help-shortcuts":
-                return "빠르고 효율적인 편집을 위한 키보드 단축키를 안내합니다."
+                return "실행 취소와 외부 키보드 단축 조작으로 편집 속도를 높입니다."
             case "help-styling":
-                return "자막의 글꼴, 크기, 정렬 및 배경 스타일을 편집합니다."
+                return "자막의 글꼴, 크기, 정렬, 배경 스타일을 바꿉니다."
             case "help-export":
-                return "편집이 완료된 자막 파일이나 버인(Burn-in) 비디오를 출력합니다."
+                return "편집이 끝난 자막 파일이나 버인 비디오를 결과물로 내보냅니다."
             case "help-privacy-policy":
                 return "Taption의 개인정보 처리방침 및 데이터 수집 안내입니다."
             case "help-open-source-licenses":
@@ -272,34 +272,34 @@ enum HelpLanguage: String, CaseIterable, Identifiable, Equatable {
 
     private static let localizedTopicTitles: [HelpLanguage: [String: String]] = [
         .english: [
-            "help-file-open": "1. Open Files",
-            "help-video-player": "2. Video Player",
-            "help-global-canvas": "3. Global Canvas",
-            "help-zoom-widget": "4. Zoom Widget",
-            "help-playhead": "5. Playhead Features",
-            "help-touch-widget": "6. Touch Widget",
-            "help-special-button": "7. Special Buttons",
-            "help-subtitle-editor": "8. Subtitle Editor",
-            "help-segment-adjustment": "9. Adjust Segments",
-            "help-shortcuts": "10. Shortcuts",
-            "help-styling": "11. Subtitle Styling",
-            "help-export": "12. Export",
+            "help-file-open": "1. Open and Pair Files",
+            "help-video-player": "2. Play and Inspect Video",
+            "help-global-canvas": "3. Scan the Whole Timeline",
+            "help-zoom-widget": "4. Zoom and Fit the Timeline",
+            "help-playhead": "5. Move and Slice with the Playhead",
+            "help-touch-widget": "6. Use Multi-Touch Controls",
+            "help-special-button": "7. Jump Between Segments and Loop",
+            "help-subtitle-editor": "8. Select and Edit Subtitle Rows",
+            "help-segment-adjustment": "9. Adjust Length and Boundaries",
+            "help-shortcuts": "10. Undo, Redo, and Shortcuts",
+            "help-styling": "11. Change Subtitle Style",
+            "help-export": "12. Export Results",
             "help-privacy-policy": "Privacy Policy",
             "help-open-source-licenses": "Open Source Licenses"
         ],
         .korean: [
-            "help-file-open": "1. 파일 열기",
-            "help-video-player": "2. 비디오 플레이어",
-            "help-global-canvas": "3. 글로벌 캔버스",
-            "help-zoom-widget": "4. 줌 위젯",
-            "help-playhead": "5. 플레이헤드 기능",
-            "help-touch-widget": "6. 터치 위젯",
-            "help-special-button": "7. 스페셜 버튼",
-            "help-subtitle-editor": "8. 자막 에디터",
-            "help-segment-adjustment": "9. 자막 세그먼트 조정",
-            "help-shortcuts": "10. 단축키",
-            "help-styling": "11. 자막 스타일",
-            "help-export": "12. 내보내기",
+            "help-file-open": "1. 파일 열고 자동 연결하기",
+            "help-video-player": "2. 재생하고 화면 확인하기",
+            "help-global-canvas": "3. 전체 구간 훑고 바로 이동하기",
+            "help-zoom-widget": "4. 확대 축소와 화면 맞추기",
+            "help-playhead": "5. 플레이헤드로 이동하고 자르기",
+            "help-touch-widget": "6. 멀티터치로 빠르게 조작하기",
+            "help-special-button": "7. 이전/다음 자막과 반복 재생",
+            "help-subtitle-editor": "8. 자막 선택하고 텍스트 고치기",
+            "help-segment-adjustment": "9. 길이와 경계 조절하기",
+            "help-shortcuts": "10. 실행 취소와 단축 조작",
+            "help-styling": "11. 자막 스타일 바꾸기",
+            "help-export": "12. 결과물 내보내기",
             "help-privacy-policy": "개인정보 처리방침",
             "help-open-source-licenses": "오픈소스 라이선스"
         ],
@@ -444,7 +444,7 @@ enum HelpLanguage: String, CaseIterable, Identifiable, Equatable {
         case "help-touch-widget-slide-3":
             return "Swipe down with two fingers on the touch widget to split the subtitle segment at the playhead position."
         case "help-touch-widget-slide-4":
-            return "Tap with two fingers on the touch widget to undo, and tap with three fingers to redo."
+            return "Swipe up with two fingers on the touch widget to delete the subtitle or silence segment under the playhead."
         // help-special-button
         case "help-special-button-slide-1":
             return "Use the previous and next subtitle buttons to the right of the trackpad to navigate between adjacent segments."
@@ -470,17 +470,17 @@ enum HelpLanguage: String, CaseIterable, Identifiable, Equatable {
             return "Drag a segment adjustment handle over an adjacent subtitle to trigger the merge/overwrite popup."
         // help-shortcuts
         case "help-shortcuts-slide-1":
-            return "Press Space to play/pause or F2 to enter text editing mode when an external keyboard is connected."
-        case "help-shortcuts-slide-2":
-            return "Press Tab on an external keyboard to automatically align the nearest subtitle boundary to the current playhead."
-        case "help-shortcuts-slide-3":
-            return "Use left/right arrows on an external keyboard to scrub frames, and up/down arrows to navigate between subtitles."
-        case "help-shortcuts-slide-4":
-            return "Hold Control/Shift + left/right arrows to adjust the start time, and Option/Alt + left/right arrows to adjust the end time."
-        case "help-shortcuts-slide-5":
-            return "Press Control + Delete on an external keyboard to delete the selected subtitle segment."
-        case "help-shortcuts-slide-6":
             return "Without an external keyboard, tap with two fingers on the touch widget to undo, and three fingers to redo."
+        case "help-shortcuts-slide-2":
+            return "Press Space to play/pause or F2 to enter text editing mode when an external keyboard is connected."
+        case "help-shortcuts-slide-3":
+            return "Press Tab on an external keyboard to automatically align the nearest subtitle boundary to the current playhead."
+        case "help-shortcuts-slide-4":
+            return "Use left/right arrows on an external keyboard to scrub frames, and up/down arrows to navigate between subtitles."
+        case "help-shortcuts-slide-5":
+            return "Hold Control/Shift + left/right arrows to adjust the start time, and Option/Alt + left/right arrows to adjust the end time."
+        case "help-shortcuts-slide-6":
+            return "Press Control + Delete on an external keyboard to delete the selected subtitle segment."
         case "help-shortcuts-slide-7":
             return "Without an external keyboard, swipe down with two fingers on the touch widget to split the subtitle at the playhead."
         // help-styling

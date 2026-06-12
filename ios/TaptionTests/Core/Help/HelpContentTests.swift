@@ -4,18 +4,18 @@ import Testing
 struct HelpContentTests {
     @Test func helpTopicsStayUniqueAndOrdered() async throws {
         let expectedTopics = [
-            "1. 파일 열기",
-            "2. 비디오 플레이어",
-            "3. 글로벌 캔버스",
-            "4. 줌 위젯",
-            "5. 플레이헤드 기능",
-            "6. 터치 위젯",
-            "7. 스페셜 버튼",
-            "8. 자막 에디터",
-            "9. 자막 세그먼트 조정",
-            "10. 단축키",
-            "11. 자막 스타일",
-            "12. 내보내기",
+            "1. 파일 열고 자동 연결하기",
+            "2. 재생하고 화면 확인하기",
+            "3. 전체 구간 훑고 바로 이동하기",
+            "4. 확대 축소와 화면 맞추기",
+            "5. 플레이헤드로 이동하고 자르기",
+            "6. 멀티터치로 빠르게 조작하기",
+            "7. 이전/다음 자막과 반복 재생",
+            "8. 자막 선택하고 텍스트 고치기",
+            "9. 길이와 경계 조절하기",
+            "10. 실행 취소와 단축 조작",
+            "11. 자막 스타일 바꾸기",
+            "12. 결과물 내보내기",
             "Privacy Policy",
             "Open Source Notices"
         ]
@@ -64,8 +64,8 @@ struct HelpContentTests {
 
     @Test func helpTouchWidgetMentionsPinchAndZoom() async throws {
         let text = topicText("help-touch-widget")
-        #expect(text.contains("트랙패드") || text.contains("스크러빙"))
-        #expect(text.contains("취소") || text.contains("실행"))
+        #expect(text.contains("핀치") || text.contains("파형") || text.contains("스크러빙"))
+        #expect(text.contains("길게") || text.contains("삭제") || text.contains("분할"))
     }
 
     @Test func helpZoomWidgetMentionsScaleAndTriangle() async throws {
@@ -92,6 +92,7 @@ struct HelpContentTests {
 
     @Test func helpShortcutsMentionsSpacebarAndF2() async throws {
         let text = topicText("help-shortcuts")
+        #expect(text.contains("실행 취소") || text.contains("다시 실행"))
         #expect(text.contains("스페이스바"))
         #expect(text.contains("f2"))
     }

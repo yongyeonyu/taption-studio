@@ -42,9 +42,9 @@
 - Taption AdMob 계정의 live ad unit을 사용하되, 계정 승인 / 앱 검토 완료 전까지 실제 광고 게재가 제한될 수 있음을 전제로 검증한다.
 - SDK 도입 시 `Info.plist`, SKAdNetwork, App Privacy, ATT 여부를 같은 배치에서 업데이트한다.
 - 기본 방향은 non-personalized/contextual 광고 우선이다.
-- ATT 결정은 `Docs/ATT_DECISION.md`를 따른다. v1은 ATT를 요청하지 않고,
+- ATT 결정은 archived `docs/old/ATT_DECISION.md`의 결론을 참고하되, 이 문서는 마지막 순위 historical draft로만 본다. v1은 ATT를 요청하지 않고,
   IDFA 접근과 `NSUserTrackingUsageDescription` 추가를 금지한다.
-- App Privacy 초안은 `Docs/APP_PRIVACY_DRAFT.md`를 기준으로 관리한다. 현재 repo build는 real AdMob/UMP batch로 넘어왔으므로 placeholder-only 답변을 그대로 사용하면 안 된다.
+- App Privacy 초안은 archived `docs/old/APP_PRIVACY_DRAFT.md`에 보관한다. 현재 repo build는 real AdMob/UMP batch로 넘어왔으므로 archived draft를 live source of truth처럼 사용하면 안 된다.
 
 ## StoreKit 정책
 - 앱 안 기능 해제와 광고 제거는 StoreKit 기반 In-App Purchase로 구현한다.
@@ -60,8 +60,9 @@
 - Help 첫 화면에는 현재 가능한 기능과 제한사항을 짧게 보여준다.
 - Help에는 광고 표시 시점과 `Remove Ads`의 효과를 명확히 설명한다.
 - Export Help는 SRT save, future video/subtitle-video export, 30초 rewarded gate, cancel/retry 상태, 실패/취소 파일 미노출 조건을 설명한다.
-- App Store 공개 설명은 `Docs/APP_STORE_COPY_DRAFT.md`를 기준으로 하며, 현재 shipping 상태를 과장하지 않기 위해 user-visible SRT 편집/저장 중심으로 작성한다.
+- App Store 공개 설명 초안은 archived `docs/old/APP_STORE_COPY_DRAFT.md`에 보관한다. 실제 현재 shipping copy 판단은 active release note와 현재 기능 상태를 우선한다.
 - Help 기본 콘텐츠는 데스크탑 Help처럼 주제별 요약, 사용 방법, 예시, 참고사항으로 나누어 관리한다.
+- Notion DB 기반 live Help 반영은 각 페이지의 `public_url`이 실제로 생성된 경우에만 동작한다. DB 업데이트 후 앱 반영이 필요하면 페이지를 웹에 게시한 뒤 `python3 Scripts/sync_notion_help.py --import`로 공개 URL을 다시 흡수한다.
 - 기능 추가/삭제/유료 정책 변경 시 Help 업데이트가 없으면 해당 작업은 미완료로 본다.
 
 ## 자동 테스트 기준
