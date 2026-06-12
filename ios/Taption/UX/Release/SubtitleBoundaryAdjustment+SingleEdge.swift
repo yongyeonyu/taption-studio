@@ -165,16 +165,20 @@ extension SubtitleBoundaryAdjustment {
         case .start:
             var lowerFrame = 0
             if index > 0, let previousRange = ranges[rows[index - 1].id], previousRange.endFrame < currentStartFrame {
-                let minimumGapFrame = min(currentStartFrame, previousRange.endFrame + 1)
-                lowerFrame = gapClosingAttachmentAllowed(
-                    requestedFrame: targetFrame,
-                    attachmentFrame: previousRange.endFrame,
-                    enableMagnetSnapping: enableMagnetSnapping,
-                    magnetSnappingStrengthStep: magnetSnappingStrengthStep,
-                    allowExactAttachmentWithoutMagnet: allowExactGapAttachmentWithoutMagnet
-                )
-                    ? previousRange.endFrame
-                    : minimumGapFrame
+                if targetFrame < previousRange.endFrame {
+                    lowerFrame = 0
+                } else {
+                    let minimumGapFrame = min(currentStartFrame, previousRange.endFrame + 1)
+                    lowerFrame = gapClosingAttachmentAllowed(
+                        requestedFrame: targetFrame,
+                        attachmentFrame: previousRange.endFrame,
+                        enableMagnetSnapping: enableMagnetSnapping,
+                        magnetSnappingStrengthStep: magnetSnappingStrengthStep,
+                        allowExactAttachmentWithoutMagnet: allowExactGapAttachmentWithoutMagnet
+                    )
+                        ? previousRange.endFrame
+                        : minimumGapFrame
+                }
             }
             let upperFrame = currentEndFrame - minimumFrames
             guard upperFrame >= 0 else {
@@ -207,16 +211,20 @@ extension SubtitleBoundaryAdjustment {
             let lowerFrame = currentStartFrame + minimumFrames
             var upperFrame = resolvedTotalFrames
             if index + 1 < rows.count, let nextRange = ranges[rows[index + 1].id], nextRange.startFrame > currentEndFrame {
-                let maximumGapFrame = max(currentEndFrame, nextRange.startFrame - 1)
-                upperFrame = gapClosingAttachmentAllowed(
-                    requestedFrame: targetFrame,
-                    attachmentFrame: nextRange.startFrame,
-                    enableMagnetSnapping: enableMagnetSnapping,
-                    magnetSnappingStrengthStep: magnetSnappingStrengthStep,
-                    allowExactAttachmentWithoutMagnet: allowExactGapAttachmentWithoutMagnet
-                )
-                    ? nextRange.startFrame
-                    : maximumGapFrame
+                if targetFrame > nextRange.startFrame {
+                    upperFrame = resolvedTotalFrames
+                } else {
+                    let maximumGapFrame = max(currentEndFrame, nextRange.startFrame - 1)
+                    upperFrame = gapClosingAttachmentAllowed(
+                        requestedFrame: targetFrame,
+                        attachmentFrame: nextRange.startFrame,
+                        enableMagnetSnapping: enableMagnetSnapping,
+                        magnetSnappingStrengthStep: magnetSnappingStrengthStep,
+                        allowExactAttachmentWithoutMagnet: allowExactGapAttachmentWithoutMagnet
+                    )
+                        ? nextRange.startFrame
+                        : maximumGapFrame
+                }
             }
             guard upperFrame >= lowerFrame else {
                 return ResolvedFrameAdjustment(rows: rows, ranges: ranges, didAdjust: false)

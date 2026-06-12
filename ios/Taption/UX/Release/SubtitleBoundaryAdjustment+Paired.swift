@@ -92,7 +92,8 @@ extension SubtitleBoundaryAdjustment {
                 totalFrames: totalFrames,
                 playheadFrame: playheadFrame,
                 enableMagnetSnapping: enableMagnetSnapping,
-                magnetSnappingStrengthStep: magnetSnappingStrengthStep
+                magnetSnappingStrengthStep: magnetSnappingStrengthStep,
+                allowExactGapAttachmentWithoutMagnet: (behavior == .singleEdge)
             )
         }
         let currentStartFrame = currentRange.startFrame

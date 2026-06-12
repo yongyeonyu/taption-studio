@@ -119,16 +119,10 @@ enum SubtitleBoundaryAdjustment {
         var keys: Set<SubtitleBoundaryHandleKey> = []
         for index in rows.indices {
             let segmentID = rows[index].id
-            if !rows[index].isGap,
-               index > 0,
-               !rows[index - 1].isGap,
-               isBoundaryAttached(rows: rows, ranges: ranges, index: index, edge: .start) {
+            if isBoundaryAttached(rows: rows, ranges: ranges, index: index, edge: .start) {
                 keys.insert(SubtitleBoundaryHandleKey(segmentID: segmentID, edge: .start))
             }
-            if !rows[index].isGap,
-               index + 1 < rows.count,
-               !rows[index + 1].isGap,
-               isBoundaryAttached(rows: rows, ranges: ranges, index: index, edge: .end) {
+            if isBoundaryAttached(rows: rows, ranges: ranges, index: index, edge: .end) {
                 keys.insert(SubtitleBoundaryHandleKey(segmentID: segmentID, edge: .end))
             }
         }

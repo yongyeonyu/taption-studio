@@ -296,9 +296,13 @@ extension SubtitleBoundaryAdjustment {
         edge: SubtitleBoundaryEdge,
         toleranceFrames: Int = 1
     ) -> Bool {
+        if rows[index].isGap {
+            return false
+        }
         switch edge {
         case .start:
             guard index > 0,
+                  !rows[index - 1].isGap,
                   let previousRange = ranges[rows[index - 1].id],
                   let currentRange = ranges[rows[index].id] else {
                 return false
@@ -306,6 +310,7 @@ extension SubtitleBoundaryAdjustment {
             return abs(previousRange.endFrame - currentRange.startFrame) <= toleranceFrames
         case .end:
             guard index + 1 < rows.count,
+                  !rows[index + 1].isGap,
                   let nextRange = ranges[rows[index + 1].id],
                   let currentRange = ranges[rows[index].id] else {
                 return false
