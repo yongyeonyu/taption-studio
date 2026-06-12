@@ -136,7 +136,9 @@ struct SubtitleSegmentMergeProposal: Identifiable, Equatable, Sendable {
         magnetSnappingStrengthStep: Int = EditorInterfaceSettings.defaultMagnetSnappingStrengthStep
     ) -> SubtitleSegmentMergeProposal? {
         switch behavior {
-        case .singleEdge, .singleEdgeMove:
+        case .singleEdgeMove:
+            return nil
+        case .singleEdge:
             let sourceRows = orderedRealSubtitleRows(from: subtitles)
             let previewRows = orderedRealSubtitleRows(
                 from: SubtitleBoundaryAdjustment.adjustedRows(

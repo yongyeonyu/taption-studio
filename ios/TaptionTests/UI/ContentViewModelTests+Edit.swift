@@ -1111,6 +1111,82 @@ extension ContentViewModelTests {
         #expect(model.subtitles[1].end == 5.0)
     }
 
+    @Test func overwriteSubtitleSelectionCanExpandAcrossOnlyVirtualGapWithoutOverlap() {
+        let model = ContentViewModel(previewMode: false)
+        let current = SubtitleSegment(index: 1, start: 0.0, end: 1.0, text: "Current")
+        let next = SubtitleSegment(index: 2, start: 2.0, end: 3.0, text: "Next")
+        model.videoState = VideoPresentationState(
+            currentTime: 0,
+            duration: 3,
+            currentFrame: 0,
+            totalFrames: 90,
+            fps: 30,
+            resolution: .zero,
+            sourceName: "sample.mp4"
+        )
+        model.subtitles = [current, next]
+        let gap = model.timelineSubtitles.first { $0.isGap && abs($0.start - 1.0) < 0.0001 && abs($0.end - 2.0) < 0.0001 }
+        #expect(gap != nil)
+
+        let selection = SubtitleSegmentSelectionActionState(
+            anchorSegmentID: current.id,
+            selectedSegmentIDs: [current.id, gap!.id],
+            targetSegmentID: gap!.id,
+            direction: .next,
+            startFrame: 0,
+            endFrame: 60
+        )
+
+        model.overwriteSubtitleSelection(selection)
+
+        #expect(model.subtitles.map(\.id) == [current.id, next.id])
+        #expect(abs(model.subtitles[0].start - 0.0) < 0.0001)
+        #expect(abs(model.subtitles[0].end - 2.0) < 0.0001)
+        #expect(abs(model.subtitles[1].start - 2.0) < 0.0001)
+        #expect(SubtitleTimelineRows.overlappingSegmentIDs(for: model.subtitles, fps: 30).isEmpty)
+    }
+
+    @Test func overwriteSubtitleProposalDropsVirtualGapPreviewRowsAndCoveredSubtitles() {
+        let model = ContentViewModel(previewMode: false)
+        let current = SubtitleSegment(index: 1, start: 0.0, end: 1.0, text: "Current")
+        let next = SubtitleSegment(index: 2, start: 2.0, end: 3.0, text: "Next")
+        model.videoState = VideoPresentationState(
+            currentTime: 0,
+            duration: 3,
+            currentFrame: 0,
+            totalFrames: 90,
+            fps: 30,
+            resolution: .zero,
+            sourceName: "sample.mp4"
+        )
+        model.subtitles = [current, next]
+        let virtualGap = SubtitleTimelineRows.silenceSegment(startFrame: 30, endFrame: 60, fps: 30, index: 2)
+        let proposal = SubtitleSegmentMergeProposal(
+            leftSegmentID: current.id,
+            rightSegmentID: next.id,
+            keepSegmentID: current.id,
+            coveredSegmentIDs: [virtualGap.id, next.id],
+            selectedSegmentIDs: [current.id, virtualGap.id, next.id],
+            draggedSegmentID: current.id,
+            target: .next,
+            proposedStartFrame: 0,
+            proposedEndFrame: 90,
+            previewSubtitles: [
+                SubtitleSegment(id: current.id, index: 1, start: 0.0, end: 3.0, text: "Current"),
+                virtualGap,
+                next
+            ]
+        )
+
+        model.deleteCoveredSubtitleSegment(proposal)
+
+        #expect(model.subtitles.count == 1)
+        #expect(model.subtitles[0].id == current.id)
+        #expect(abs(model.subtitles[0].start - 0.0) < 0.0001)
+        #expect(abs(model.subtitles[0].end - 3.0) < 0.0001)
+        #expect(SubtitleTimelineRows.overlappingSegmentIDs(for: model.subtitles, fps: 30).isEmpty)
+    }
+
     @Test func deleteSubtitleMergeProposalRemovesOnlyDeleteTargetSegment() {
         let model = ContentViewModel(previewMode: false)
         let first = SubtitleSegment(index: 1, start: 0.0, end: 1.0, text: "First")

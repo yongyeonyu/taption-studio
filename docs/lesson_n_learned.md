@@ -16,6 +16,15 @@
 - 무음 세그먼트 1개만 덮는 boundary drag release는 덮치기 popup을 띄우면 안 되고, gap만 삭제한 뒤 현재 자막이 그 길이만큼 늘어나서 인접 자막 경계에 붙는 것으로 끝나야 한다.
   - 이유: 타임라인 경계 드래그는 `timelineSubtitles` 기준으로 preview되고, release 직전에는 frame smoother가 직전에 잠깐 넘겼던 1프레임 overwrite 후보를 붙잡고 있을 수 있다. 이 상태에서 사용자가 손가락을 gap 끝으로 되돌린 뒤 뗐더라도 stale overwrite frame을 그대로 쓰면 “무음 1개만 덮음”이 실제 자막 overwrite로 오판되어 popup이 다시 열린다.
   - 원칙: release 시 최종 판정은 preview용 smoothed frame보다 사용자의 실제 손가락 마지막 frame을 우선해야 한다. raw release가 single-gap close라면 popup을 억제하고 gap 삭제 + 자막 확장만 커밋한다. popup은 실제 다음/이전 자막까지 겹친 경우에만 허용한다.
+- 자막세그먼트 편집모드의 keyboard lift는 panel 안쪽 padding이 아니라 `subtitleSegmentsWidgetFrame` 자체를 올리는 frame-level 이동이어야 한다.
+  - 이유: 고정 widget frame 안에 bottom padding만 넣으면 iPad 키보드가 올라와도 실제 자막세그먼트 패널 위치가 그대로 남아 키보드에 가려질 수 있다.
+  - 원칙: 편집 중 keyboard height가 잡히면 `KeyboardNavigationOverlayPolicy`에서 계산한 lifted frame을 subtitle segments widget 배치 단계에 적용한다.
+- 플로팅 키보드 버튼은 SwiftUI button gesture가 시작되기 전에 overlay window hit-test 단계에서 keyboard navigation retention을 먼저 켜야 한다.
+  - 이유: 버튼을 누르는 순간 다른 window touch로 `UITextView` resign이 먼저 발생하면, 실제 버튼 action이 실행되기 전에 편집모드가 종료된다.
+  - 원칙: floating overlay safe rect 또는 overlay rect에 들어온 touch는 즉시 `beginKeyboardNavigationInteraction`을 선점 호출하고, 버튼 hit area는 visual circle보다 넓은 rect로 잡는다.
+- AV1 입력 영상 preview/playback은 compatibility HEVC proxy로 교체하지 않고 원본 asset을 직접 플레이어에 연결한다. 다만 자막 입힘 export 출력은 계속 HEVC/H.265로 강제한다.
+  - 이유: proxy 준비 중 direct asset에서 proxy asset으로 바꿔치기하면 preview 소스와 export 소스가 엇갈리고, owner가 요구한 “AV1 직접 재생” 계약을 깨뜨린다.
+  - 원칙: `requiresCompatibilityProxy`는 AV1에서도 false로 유지하고, HEVC 강제는 export session policy에서만 처리한다.
 
 ### 2026-06-12
 - 자막 경계 화살표 드래그에서 무음 세그먼트 1개만 닫는 계약은 유지하되, long-press로 `singleEdge`에서 `singleEdgeMove`로 승격될 때 drag 원본(`originalSubtitles` / `dragContext`)을 현재 preview 상태로 다시 잡으면 안 된다.

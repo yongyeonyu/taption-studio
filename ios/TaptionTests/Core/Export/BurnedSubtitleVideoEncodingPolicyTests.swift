@@ -64,7 +64,7 @@ struct BurnedSubtitleVideoEncodingPolicyTests {
         #expect(policy.progressPollNanoseconds >= 140_000_000)
     }
 
-    @Test func av1SourceUsesCompatibilityProxyAndHevcOnlyExportPolicy() {
+    @Test func av1SourceUsesDirectPlaybackAndHevcOnlyExportPolicy() {
         let sourceProfile = BurnedSubtitleVideoSourceProfile(
             codec: "AV1",
             bitrate: 12_000_000,
@@ -92,7 +92,8 @@ struct BurnedSubtitleVideoEncodingPolicyTests {
         )
 
         #expect(sourceProfile.isAV1)
-        #expect(sourceProfile.requiresCompatibilityProxy)
+        #expect(!sourceProfile.requiresCompatibilityProxy)
+        #expect(sourceProfile.prefersHEVCPipeline)
         #expect(
             policy.presetCandidates
                 == BurnedSubtitleVideoEncodingPolicy.hevcPresetCandidates(

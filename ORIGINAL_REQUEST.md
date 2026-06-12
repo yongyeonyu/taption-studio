@@ -560,3 +560,19 @@ DEX_TASK_PACKET
 역할: 서린
 범위: timeline and subtitle-editor keyboard dismiss parity
 요청: ACK only after reading owner path. Review making timeline inline edit and subtitle-editor row edit share the same exit contract: iPad software keyboard hide closes mode, external keyboard Enter closes mode. Need file-scoped risk notes only, no patch.
+
+## Follow-up — 2026-06-12T19:02:39Z
+
+DEX_TASK_PACKET
+프로젝트: /Users/u_mo_c/Documents/taption
+역할: 한결
+범위: Taption hotfix: overwrite gap error, keyboard/floating focus, AV1 playback/export, arrow move preview
+요청: ACK first to root. Support review only, no patch. Find likely owner files and regression risks for: silence-including overwrite error subtitle, segment edit keyboard lift, subtitle-editor floating up/down ending edit mode, AV1 input black preview while HEVC export required, arrow long-press move-mode original-length preview. Return concise DEX_REVIEW_READY with files and must-run focused tests.
+
+## Follow-up — 2026-06-12T19:04:56Z
+
+DEX_TASK_PACKET
+프로젝트: /Users/u_mo_c/Documents/taption
+역할: 한결
+범위: Taption hotfix scope correction
+요청: ACK first to root. Scope update: AV1 preview/playback must use the original AV1 asset directly, no compatibility HEVC proxy replacement. Export/burned subtitles must still require HEVC/H.265 output. Support review only, no patch. Re-check owner files and regression tests under this corrected contract.

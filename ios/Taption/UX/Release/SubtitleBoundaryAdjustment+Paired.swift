@@ -30,58 +30,28 @@ extension SubtitleBoundaryAdjustment {
            !isBoundaryAttached(rows: rows, ranges: ranges, index: index, edge: edge) {
             return ResolvedFrameAdjustment(rows: rows, ranges: ranges, didAdjust: false)
         }
-        if behavior == .singleEdge || behavior == .singleEdgeMove {
-            if behavior == .singleEdgeMove {
-                let oppositeEdge: SubtitleBoundaryEdge = edge == .start ? .end : .start
-                let hasOppositeAttachedBoundary = isBoundaryAttached(
+        if behavior == .singleEdgeMove {
+            let durationFrames = max(1, currentRange.endFrame - currentRange.startFrame)
+            let targetStartFrame = edge == .start
+                ? targetFrame
+                : targetFrame - durationFrames
+            return resolvedFrameMove(
+                from: rows,
+                segmentID: segmentID,
+                targetStartFrame: targetStartFrame,
+                fps: normalizedFPS,
+                totalFrames: totalFrames,
+                context: SubtitleBoundaryDragContext(
                     rows: rows,
                     ranges: ranges,
-                    index: index,
-                    edge: oppositeEdge
-                )
-                if !hasOppositeAttachedBoundary {
-                    if let gapClosingShift = resolvedSingleEdgeGapClosingShiftAdjustment(
-                        rows: rows,
-                        ranges: ranges,
-                        index: index,
-                        edge: edge,
-                        targetFrame: targetFrame,
-                        normalizedFPS: normalizedFPS,
-                        totalFrames: totalFrames,
-                        playheadFrame: playheadFrame,
-                        enableMagnetSnapping: enableMagnetSnapping,
-                        magnetSnappingStrengthStep: magnetSnappingStrengthStep
-                    ) {
-                        return gapClosingShift
-                    } else {
-                        // Shift has gone past the gap. Carry over the closed-gap ranges to overwrite!
-                        switch edge {
-                        case .start:
-                            if index > 0,
-                               let previousRange = ranges[rows[index - 1].id],
-                               previousRange.endFrame < currentRange.startFrame,
-                               targetFrame < previousRange.endFrame {
-                                let shift = previousRange.endFrame - currentRange.startFrame
-                                ranges[current.id] = SubtitleBoundaryFrameRange(
-                                    startFrame: previousRange.endFrame,
-                                    endFrame: currentRange.endFrame + shift
-                                )
-                            }
-                        case .end:
-                            if index + 1 < rows.count,
-                               let nextRange = ranges[rows[index + 1].id],
-                               nextRange.startFrame > currentRange.endFrame,
-                               targetFrame > nextRange.startFrame {
-                                let shift = nextRange.startFrame - currentRange.endFrame
-                                ranges[current.id] = SubtitleBoundaryFrameRange(
-                                    startFrame: currentRange.startFrame + shift,
-                                    endFrame: nextRange.startFrame
-                                )
-                            }
-                        }
-                    }
-                }
-            }
+                    normalizedFPS: normalizedFPS,
+                    totalFrames: totalFrames
+                ),
+                enableMagnetSnapping: enableMagnetSnapping,
+                magnetSnappingStrengthStep: magnetSnappingStrengthStep
+            )
+        }
+        if behavior == .singleEdge {
             return resolvedSingleEdgeOverwriteAdjustment(
                 rows: rows,
                 ranges: ranges,

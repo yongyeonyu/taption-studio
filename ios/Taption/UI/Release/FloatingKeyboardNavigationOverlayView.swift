@@ -307,7 +307,7 @@ private struct DirectionalKeyboardNavigationButton: View {
                 }
                 .foregroundStyle(iconColor)
             )
-            .contentShape(Circle())
+            .contentShape(Rectangle())
             .gesture(
                 DragGesture(minimumDistance: 0)
                     .onChanged { _ in
@@ -326,6 +326,7 @@ private struct DirectionalKeyboardNavigationButton: View {
 class PassThroughWindow: UIWindow {
     var controlCenter: CGPoint = .zero
     var mode: KeyboardNavigationOverlayMode = .subtitleEditor
+    var onKeyboardNavigationHit: (() -> Void)?
     
     override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
         let size = KeyboardNavigationOverlayPolicy.overlaySize
@@ -341,9 +342,11 @@ class PassThroughWindow: UIWindow {
             overlaySize: size
         )
         if touchSafeRects.contains(where: { $0.contains(point) }) {
+            onKeyboardNavigationHit?()
             return super.hitTest(point, with: event) ?? rootViewController?.view
         }
         if rect.contains(point) {
+            onKeyboardNavigationHit?()
             return super.hitTest(point, with: event)
         }
         return nil
@@ -443,6 +446,7 @@ private struct WindowBridgeView: UIViewRepresentable {
             passThroughWindow.windowLevel = UIWindow.Level.alert + 1
             passThroughWindow.backgroundColor = .clear
             passThroughWindow.mode = parent.mode
+            passThroughWindow.onKeyboardNavigationHit = parent.onDirectionalControlTouchBegan
             
             let binding = Binding<CGPoint>(
                 get: { [weak self] in self?.parent.center ?? .zero },
@@ -490,6 +494,7 @@ private struct WindowBridgeView: UIViewRepresentable {
             }
             self.window?.controlCenter = center
             self.window?.mode = mode
+            self.window?.onKeyboardNavigationHit = onDirectionalControlTouchBegan
             
             let binding = Binding<CGPoint>(
                 get: { center },

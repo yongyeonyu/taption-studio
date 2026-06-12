@@ -136,11 +136,11 @@ struct KeyboardNavigationOverlayPolicyTests {
         let rects = KeyboardNavigationOverlayPolicy.touchSafeRects(for: .subtitleEditor, center: center)
 
         #expect(rects.count == 5)
-        #expect(rects[0].width == KeyboardNavigationOverlayPolicy.arrowDiameter)
-        #expect(rects[0].height == KeyboardNavigationOverlayPolicy.arrowDiameter)
+        #expect(rects[0].width == KeyboardNavigationOverlayPolicy.arrowDiameter + KeyboardNavigationOverlayPolicy.controlTouchSafeExpansion * 2)
+        #expect(rects[0].height == KeyboardNavigationOverlayPolicy.arrowDiameter + KeyboardNavigationOverlayPolicy.controlTouchSafeExpansion * 2)
         #expect(rects[0].contains(CGPoint(x: center.x, y: center.y - KeyboardNavigationOverlayPolicy.overlaySize.height / 2 + KeyboardNavigationOverlayPolicy.arrowDiameter / 2)))
-        #expect(rects[4].width == KeyboardNavigationOverlayPolicy.centerDiameter)
-        #expect(rects[4].height == KeyboardNavigationOverlayPolicy.centerDiameter)
+        #expect(rects[4].width == KeyboardNavigationOverlayPolicy.centerDiameter + KeyboardNavigationOverlayPolicy.controlTouchSafeExpansion * 2)
+        #expect(rects[4].height == KeyboardNavigationOverlayPolicy.centerDiameter + KeyboardNavigationOverlayPolicy.controlTouchSafeExpansion * 2)
         #expect(rects[4].contains(center))
     }
 
@@ -259,6 +259,39 @@ struct KeyboardNavigationOverlayPolicyTests {
                 editingTimelineSubtitleID: UUID()
             ) == 0
         )
+    }
+
+    @Test func subtitleSegmentsKeyboardLiftMovesWholePanelFrameAboveKeyboard() {
+        let frame = CGRect(x: 24, y: 520, width: 900, height: 210)
+        let lifted = KeyboardNavigationOverlayPolicy.subtitleSegmentsKeyboardLiftedFrame(
+            frame,
+            topReservedHeight: 72,
+            keyboardHeight: 320,
+            isSubtitleEditorTextFocused: false,
+            editingSubtitleEditorID: nil,
+            isTimelineSubtitleTextFocused: false,
+            editingTimelineSubtitleID: UUID()
+        )
+
+        #expect(lifted.minX == frame.minX)
+        #expect(lifted.width == frame.width)
+        #expect(lifted.height == frame.height)
+        #expect(lifted.minY == 200)
+    }
+
+    @Test func subtitleSegmentsKeyboardLiftClampsAtTopReservedHeight() {
+        let frame = CGRect(x: 24, y: 180, width: 900, height: 210)
+        let lifted = KeyboardNavigationOverlayPolicy.subtitleSegmentsKeyboardLiftedFrame(
+            frame,
+            topReservedHeight: 72,
+            keyboardHeight: 320,
+            isSubtitleEditorTextFocused: true,
+            editingSubtitleEditorID: nil,
+            isTimelineSubtitleTextFocused: false,
+            editingTimelineSubtitleID: nil
+        )
+
+        #expect(lifted.minY == 72)
     }
 
     @Test func softwareKeyboardHideDismissesOnlyActiveTextEditingSessions() {

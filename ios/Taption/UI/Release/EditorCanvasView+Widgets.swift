@@ -25,7 +25,17 @@ extension EditorCanvasView {
         from specs: [EditorWidgetSpec],
         topReservedHeight: CGFloat
     ) -> CGRect? {
-        widgetFrame(for: .subtitleSegments, from: specs, topReservedHeight: topReservedHeight)
+        widgetFrame(for: .subtitleSegments, from: specs, topReservedHeight: topReservedHeight).map { frame in
+            KeyboardNavigationOverlayPolicy.subtitleSegmentsKeyboardLiftedFrame(
+                frame,
+                topReservedHeight: topReservedHeight,
+                keyboardHeight: keyboardHeight,
+                isSubtitleEditorTextFocused: isSubtitleEditorTextFocused,
+                editingSubtitleEditorID: editingSubtitleEditorID,
+                isTimelineSubtitleTextFocused: isTimelineSubtitleTextFocused,
+                editingTimelineSubtitleID: editingTimelineSubtitleID
+            )
+        }
     }
 
     func waveformWidgetFrame(
@@ -397,16 +407,6 @@ extension EditorCanvasView {
                     onConfirmVoiceInputSpeechSession: onConfirmVoiceInputSpeechSession,
                     onCancelVoiceInputPanels: cancelVoiceInputPanels,
                     onPlayheadSnapChanged: onPlayheadSnapChanged
-                )
-            )
-            .padding(
-                .bottom,
-                KeyboardNavigationOverlayPolicy.subtitleSegmentsKeyboardLiftInset(
-                    keyboardHeight: keyboardHeight,
-                    isSubtitleEditorTextFocused: isSubtitleEditorTextFocused,
-                    editingSubtitleEditorID: editingSubtitleEditorID,
-                    isTimelineSubtitleTextFocused: isTimelineSubtitleTextFocused,
-                    editingTimelineSubtitleID: editingTimelineSubtitleID
                 )
             )
         case .bottomMenu:

@@ -169,7 +169,9 @@ extension ContentViewModel {
         let removedSegmentIDs: [UUID]
         if !proposal.previewSubtitles.isEmpty,
            proposal.previewSubtitles.contains(where: { $0.id == proposal.keepSegmentID && !$0.isGap }) {
-            subtitles = SubtitleTimelineRows.renumber(proposal.previewSubtitles)
+            subtitles = SubtitleTimelineRows.renumber(
+                normalizedOverwritePreviewSubtitles(for: proposal)
+            )
             removedSegmentIDs = proposal.coveredSegmentIDs.filter { $0 != proposal.keepSegmentID }
         } else {
             guard let keepIndex = subtitles.firstIndex(where: { $0.id == proposal.keepSegmentID && !$0.isGap }) else {
@@ -310,10 +312,10 @@ extension ContentViewModel {
 
     func overwriteSubtitleSelection(_ selection: SubtitleSegmentSelectionActionState) {
         let ordered = orderedRealSubtitleSelection(for: selection)
-        guard ordered.count >= 2 else { return }
         guard let anchor = ordered.first(where: { $0.id == selection.anchorSegmentID }) ?? ordered.first else {
             return
         }
+        guard ordered.count >= 2 || selection.selectionCount >= 2 else { return }
 
         let before = subtitles
         let fps = videoState.normalizedFPS
@@ -357,6 +359,32 @@ extension ContentViewModel {
                 "status": .string("ok")
             ]
         )
+    }
+
+    private func normalizedOverwritePreviewSubtitles(
+        for proposal: SubtitleSegmentMergeProposal
+    ) -> [SubtitleSegment] {
+        let coveredIDs = Set(proposal.coveredSegmentIDs)
+        let fps = videoState.normalizedFPS
+        let proposedStart = FrameClockSync.time(for: proposal.proposedStartFrame, fps: fps)
+        let proposedEnd = FrameClockSync.time(for: proposal.proposedEndFrame, fps: fps)
+        return proposal.previewSubtitles.compactMap { segment in
+            guard !segment.isGap else { return nil }
+            if segment.id == proposal.keepSegmentID {
+                return SubtitleSegment(
+                    id: segment.id,
+                    index: segment.index,
+                    start: min(proposedStart, proposedEnd),
+                    end: max(proposedStart, proposedEnd),
+                    text: segment.text,
+                    speaker: segment.speaker,
+                    speakerLineAssignments: segment.speakerLineAssignments,
+                    isGap: false,
+                    source: segment.source
+                )
+            }
+            return coveredIDs.contains(segment.id) ? nil : segment
+        }
     }
 
     func deleteSubtitleSelection(_ selection: SubtitleSegmentSelectionActionState) {

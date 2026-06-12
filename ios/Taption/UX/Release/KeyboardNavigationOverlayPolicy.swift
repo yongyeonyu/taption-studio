@@ -34,6 +34,7 @@ enum KeyboardNavigationOverlayPolicy {
     static let edgePadding: CGFloat = 18
     static let topPadding: CGFloat = 18
     static let bottomPadding: CGFloat = 20
+    static let controlTouchSafeExpansion: CGFloat = 10
     static let simulatedKeyboardHeight: CGFloat = 320
     static let moveArmLongPressDuration: TimeInterval = 0.3
     // Keep the floating handle effectively real-time while still filtering
@@ -190,14 +191,14 @@ enum KeyboardNavigationOverlayPolicy {
                 y: overlayOrigin.y + placement.center.y - arrowDiameter / 2,
                 width: arrowDiameter,
                 height: arrowDiameter
-            )
+            ).insetBy(dx: -controlTouchSafeExpansion, dy: -controlTouchSafeExpansion)
         }
         let centerRect = CGRect(
             x: overlayOrigin.x + overlaySize.width / 2 - centerDiameter / 2,
             y: overlayOrigin.y + overlaySize.height / 2 - centerDiameter / 2,
             width: centerDiameter,
             height: centerDiameter
-        )
+        ).insetBy(dx: -controlTouchSafeExpansion, dy: -controlTouchSafeExpansion)
         return controlRects + [centerRect]
     }
 
@@ -296,6 +297,28 @@ enum KeyboardNavigationOverlayPolicy {
             return 0
         }
         return keyboardHeight
+    }
+
+    static func subtitleSegmentsKeyboardLiftedFrame(
+        _ frame: CGRect,
+        topReservedHeight: CGFloat,
+        keyboardHeight: CGFloat,
+        isSubtitleEditorTextFocused: Bool,
+        editingSubtitleEditorID: UUID?,
+        isTimelineSubtitleTextFocused: Bool,
+        editingTimelineSubtitleID: UUID?
+    ) -> CGRect {
+        let lift = subtitleSegmentsKeyboardLiftInset(
+            keyboardHeight: keyboardHeight,
+            isSubtitleEditorTextFocused: isSubtitleEditorTextFocused,
+            editingSubtitleEditorID: editingSubtitleEditorID,
+            isTimelineSubtitleTextFocused: isTimelineSubtitleTextFocused,
+            editingTimelineSubtitleID: editingTimelineSubtitleID
+        )
+        guard lift > 0 else { return frame }
+        var lifted = frame
+        lifted.origin.y = max(topReservedHeight, frame.origin.y - lift)
+        return lifted
     }
 
     static func shouldDismissEditingOnSoftwareKeyboardHide(

@@ -96,6 +96,12 @@ extension SubtitleEditorRowView {
                             onReturnWithoutShift: {
                                 isTextFocused = false
                             },
+                            onMoveUp: {
+                                keyboardNavigationController.onMoveUp?()
+                            },
+                            onMoveDown: {
+                                keyboardNavigationController.onMoveDown?()
+                            },
                             onTabPressed: onTabPressed
                         )
                             .frame(
@@ -151,6 +157,12 @@ extension SubtitleEditorRowView {
                                     keyboardNavigationSegmentID: segment.id,
                                     onReturnWithoutShift: {
                                         isTextFocused = false
+                                    },
+                                    onMoveUp: {
+                                        keyboardNavigationController.onMoveUp?()
+                                    },
+                                    onMoveDown: {
+                                        keyboardNavigationController.onMoveDown?()
                                     },
                                     onTabPressed: onTabPressed
                                 )

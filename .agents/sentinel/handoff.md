@@ -1,27 +1,43 @@
-# Handoff Report — Sentinel (AdMob & Save-Ad Analysis)
+# Handoff Report — Sentinel (Taption Hotfixes Analysis)
 
 ## 1. Observation
-We have completed a static codebase analysis and review of:
-1. **AdMob Banner Ad Visibility**: Determining why banner ads might not display.
-2. **Save-Ad 20% Probability Gate**: Understanding how the SRT save-ad 20% probability gate is implemented and verified.
+We have completed a comprehensive static codebase analysis and review of the 5 hotfix items:
+1. **Silence-Including Overwrite Error Subtitle**: Overwriting/merging/deleting subtitles when silence (gap) segments are involved fails with errors.
+2. **Segment Edit Keyboard Lift**: The software keyboard obscures the text field in the `.subtitleEditor` panel during editing.
+3. **Subtitle-Editor Floating Up/Down Ending Edit Mode**: Under what conditions floating buttons (`<<`/`>>`) or playhead moves terminate editing mode.
+4. **AV1 Playback vs Export Parity**: Playing AV1 video assets directly for preview while maintaining HEVC/H.265 requirements on export.
+5. **Arrow Long-Press Move Original-Length Preview**: Displaying the segment's original length bounds visually during moves.
 
 ## 2. Logic Chain
-- For **AdMob Banner Ad Visibility**:
-  - Traced the view hierarchy from `HomeBannerAdSurfaceView` (in `AdMobHomeBannerView.swift`) which decides whether to instantiate `LiveHomeBannerAdView` depending on Google UMP SDK consent status (`consentManager.canRequestAds`).
-  - Verified the `HomeBannerAdPresentation` logic (in `AdMobAdapter.swift`) which determines visibility using `decision.shouldShowAd && decision.format == .banner && !adUnitID.isEmpty`.
-  - Identified common blockers on real devices such as UMP consent status (`canRequestAds == false`), root view controller availability, and AdMob account configuration.
-- For **Save-Ad 20% Probability Gate**:
-  - Located the definition of the 20% threshold (`static let srtSaveAdProbability: Double = 0.20`) and the implementation of `requestSRTSaveAdDecision()` in `ContentViewModel+Export.swift`.
-  - Traced how dependency injections `srtSaveAdGateOverride` and `srtSaveAdRandomValueProvider` in `ContentViewModel.swift` allow tests to force deterministic outcomes.
-  - Examined the test suite in `ContentViewModelTests+Monetization.swift` verifying all branches of the probability gate (hit, skip, overrides, and test default).
+- **Silence Overwrite**:
+  - The functions `deleteCoveredSubtitleSegment(_:)` (lines 175-181) and `deleteSubtitleMergeProposal(_:)` (line 230) in `ContentViewModel+SubtitleMerge.swift` contain guards requiring at least one non-gap segment in the deleted/covered collection (`!$0.isGap` filters).
+  - Similarly, `orderedRealSubtitleSegments(withIDs:)` in `ContentViewModel+Import.swift` filters out gaps, reducing the selected segment count to under 2 for gap-only operations.
+  - Snapping checks in `isBoundaryAttached(...)` in `SubtitleBoundaryAdjustment+Common.swift` explicitly reject gap boundaries.
+- **Keyboard Lift**:
+  - `ignoresKeyboard` is toggled to true during text focus (`KeyboardNavigationOverlayPolicy.swift`). This disables native safe area keyboard avoidance for the entire canvas.
+  - Manual bottom padding is applied via `subtitleSegmentsKeyboardLiftInset` in `EditorCanvasView+Widgets.swift` to the `.timeline` layout wrapper, but the `.subtitleEditor` (editor panel) layout wrapper has no padding adjustments, leaving it obscured.
+- **Floating Focus & Dismissal**:
+  - Floating buttons shift focus using focus transition routines in `EditorCanvasView+Keyboard.swift` (`moveToPreviousSegment()`/`moveToNextSegment()`).
+  - Keyboard dismissal during these rapid focus transfers is prevented by `isKeyboardRetentionActive` and a hidden `KeyboardRetentionUITextField` in `EditorTextInputNavigationController.swift`.
+  - Touches on the playhead and timeline do not dismiss editing because `shouldConsumeTouchForEditingDismiss` in `TimelineTrackpadGesturePolicy.swift` is set to `false`.
+- **AV1 Playback/Export**:
+  - AV1 files are intercepted in `VideoCompatibilityPlaybackPipeline.swift` and transcoded to HEVC compatibility proxies because `requiresCompatibilityProxy` returns `true` for AV1 in `BurnedSubtitleVideoEncodingPolicy.swift`.
+  - Setting `requiresCompatibilityProxy` to `false` for AV1 bypasses proxy transcoding and uses the original AV1 asset directly. Keep `prefersHEVCPipeline` set to `true` to guarantee HEVC output for burning subtitles and exporting.
+- **Arrow Move Preview**:
+  - Move-mode original length is maintained in `updateSegmentMove(...)` in `SubtitleFrameTrackGestureManager+Move.swift` by copying the segment's original boundary range back into `previewFrameRanges`.
+  - The actual move animation is rendered via translation offset (`bodyMoveVisualOffsetX` in `SegmentTimelineBlockView.swift`), leaving the layout width untouched.
 
 ## 3. Caveats
-- No code modifications were performed during this analysis.
-- Live Google Mobile Ads SDK behaviors on real devices are subject to AdMob console configuration, billing approvals, and real-time network conditions.
+- Bypassing gap filters in the merge/delete pipeline requires verification that renumbering and gap-merging do not introduce timeline overlaps.
+- AV1 playback capability depends on target iOS hardware decoding support; older chips will fall back to black preview, which is expected native behavior.
 
 ## 4. Conclusion
-The codebase is structured to correctly toggle ads based on subscription plans, UMP consent flags, and randomized probabilistic gates. Fallbacks exist to prevent blocking core user workflows if network issues occur.
+The codebase possesses the infrastructure to support all requested hotfix behaviors. Implementing them requires minor adjustments to segment filtering rules, adding keyboard lift insets to the editor panel wrapper, and decoupling proxy playback requirements from the export pipeline.
 
 ## 5. Verification Method
-- Static review of `AdMobHomeBannerView.swift`, `AdMobConsentManager.swift`, `ContentViewModel+Export.swift`, and `ContentViewModelTests+Monetization.swift`.
-- Inspection of the logged event signatures (e.g., `admob_home_banner_blocked`, `srt_export_requested`).
+- Static codebase review of the resolved files: `ContentViewModel+SubtitleMerge.swift`, `EditorCanvasView+Widgets.swift`, `BurnedSubtitleVideoEncodingPolicy.swift`, etc.
+- Run focused Xcode Unit Test suites:
+  - `SubtitleTimelineRowsTests`
+  - `ContentViewModelTests`
+  - `TimelineTrackpadGesturePolicyTests`
+  - `BurnedSubtitleVideoEncodingPolicyTests`

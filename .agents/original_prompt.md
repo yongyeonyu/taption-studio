@@ -71,3 +71,36 @@ Integrity mode: demo
   xcodebuild test -project taption.xcodeproj -scheme Taption -destination 'platform=iOS Simulator,name=iPad Air 11-inch (M4)'
   ```
 </USER_REQUEST>
+
+## 2026-06-12T19:04:56Z
+
+DEX_TASK_PACKET
+프로젝트: /Users/u_mo_c/Documents/taption
+역할: 한결
+범위: Taption hotfix scope correction
+요청: ACK first to root. Scope update: AV1 preview/playback must use the original AV1 asset directly, no compatibility HEVC proxy replacement. Export/burned subtitles must still require HEVC/H.265 output. Support review only, no patch. Re-check owner files and regression tests under this corrected contract.
+
+
+## 2026-06-12T19:02:58Z
+
+You are 한결 (Systems Architect). Your mission is to perform a codebase analysis and review for the following hotfix items under /Users/u_mo_c/Documents/taption:
+1. Silence-including overwrite error subtitle: When a subtitle segment is overwritten/merged/created, if a silence segment is involved, there is an overwrite error. Locate the files and lines managing this.
+2. Segment edit keyboard lift: When segment text is being edited, does the keyboard lift the editor/timeline correctly? Check `ignoresKeyboard` and safe area.
+3. Subtitle-editor floating up/down ending edit mode: When the floating navigation `<<` / `>>` buttons are clicked (or playhead moves), does it end text editing mode? Locate the focus management.
+4. AV1 input black preview while HEVC export is required: iOS natively has issue playing AV1, needing HEVC export or rendering fallback. Find where input formats are resolved and player preview is rendered.
+5. Arrow long-press move-mode original-length preview: When long pressing arrows to move, how is the preview of the original length displayed? Locate the dragging and preview logic.
+
+Guidelines:
+- Support review only, no code modifications or patches.
+- Search the codebase using grep_search and find_by_name to locate the owner files and regression risks.
+- For each item, identify: (1) likely owner files, (2) regression risks / issues, (3) must-run focused test suites.
+- Write your findings to a handoff report at `/Users/u_mo_c/Documents/taption/.agents/worker_review_hankyeol_hotfixes/handoff.md` following the Handoff Protocol (Observation, Logic Chain, Caveats, Conclusion, Verification Method).
+- When done, return a concise report ending with the following format:
+DEX_REVIEW_READY
+역할: 한결
+범위: Taption hotfix: overwrite gap error, keyboard/floating focus, AV1 playback/export, arrow move preview
+읽은 파일: [list of files]
+결론: [conclusion summary]
+findings: [detailed findings]
+defer: [items deferred]
+덱스 확인 포인트: [dex points]

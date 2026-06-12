@@ -9,6 +9,7 @@ extension ContentViewModel {
             let sourceName = url.lastPathComponent
             let directAsset = Self.previewAsset(for: url)
             mediaOpenPreparationTask?.cancel()
+            mediaOpenPreparationTask = nil
             openLoadedMedia(
                 using: makeLoadedMediaOpenContext(
                     sourceName: sourceName,
@@ -30,46 +31,11 @@ extension ContentViewModel {
                     statusMessage: AppUIStrings.videoLoadedMessage(sourceName)
                 )
             )
-            mediaOpenPreparationTask = Task { @MainActor [weak self] in
-                guard let self else { return }
-                defer { self.mediaOpenPreparationTask = nil }
-
-                do {
-                    let resolved = try await VideoCompatibilityPlaybackPipeline.resolveFileURL(
-                        url,
-                        sourceName: sourceName
-                    )
-                    guard !Task.isCancelled,
-                          resolved.runtimeOverrides != nil,
-                          self.selectedVideoURL == url,
-                          self.selectedPhotoLibraryVideoIdentifier == nil else { return }
-                    self.openLoadedMedia(
-                        using: self.makeLoadedMediaOpenContext(
-                            sourceName: sourceName,
-                            resolved: resolved,
-                            replaceSelection: { [weak self] in
-                                self?.replaceSelectedVideoURL(with: url)
-                            },
-                            playerLogContext: LoadedMediaPlayerLogContext(
-                                event: "video_loaded",
-                                filename: AutomationLogger.pathTail(url),
-                                playbackSource: resolved.playbackSource
-                            ),
-                            statusMessage: AppUIStrings.videoLoadedMessage(sourceName)
-                        )
-                    )
-                } catch is CancellationError {
-                    return
-                } catch {
-                    guard self.selectedVideoURL == url,
-                          self.selectedPhotoLibraryVideoIdentifier == nil else { return }
-                    self.statusMessage = AppUIStrings.fileOpenFailed(error.localizedDescription)
-                }
-            }
         }
     
         func loadPhotoLibraryVideo(_ video: PhotoLibraryVideoPlaybackAsset) {
             mediaOpenPreparationTask?.cancel()
+            mediaOpenPreparationTask = nil
             openLoadedMedia(
                 using: makeLoadedMediaOpenContext(
                     sourceName: video.displayName,
@@ -96,38 +62,6 @@ extension ContentViewModel {
                     statusMessage: AppUIStrings.photoVideoLoadedMessage(video.displayName)
                 )
             )
-            mediaOpenPreparationTask = Task { @MainActor [weak self] in
-                guard let self else { return }
-                defer { self.mediaOpenPreparationTask = nil }
-
-                do {
-                    let resolved = try await VideoCompatibilityPlaybackPipeline.resolvePhotoLibraryAsset(video)
-                    guard !Task.isCancelled,
-                          resolved.runtimeOverrides != nil,
-                          self.selectedPhotoLibraryVideoIdentifier == video.localIdentifier else { return }
-                    self.openLoadedMedia(
-                        using: self.makeLoadedMediaOpenContext(
-                            sourceName: video.displayName,
-                            resolved: resolved,
-                            replaceSelection: { [weak self] in
-                                self?.replaceSelectedPhotoLibraryVideo(with: video.localIdentifier)
-                            },
-                            playerLogContext: LoadedMediaPlayerLogContext(
-                                event: "photo_video_loaded",
-                                filename: video.displayName,
-                                playbackSource: resolved.playbackSource,
-                                source: "photo_library"
-                            ),
-                            statusMessage: AppUIStrings.photoVideoLoadedMessage(video.displayName)
-                        )
-                    )
-                } catch is CancellationError {
-                    return
-                } catch {
-                    guard self.selectedPhotoLibraryVideoIdentifier == video.localIdentifier else { return }
-                    self.statusMessage = AppUIStrings.photoVideoOpenFailed(error.localizedDescription)
-                }
-            }
         }
     
         func replaceSelectedVideoURL(with url: URL) {

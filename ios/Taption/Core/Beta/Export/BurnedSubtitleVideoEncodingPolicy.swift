@@ -37,7 +37,7 @@ struct BurnedSubtitleVideoSourceProfile: Equatable, Sendable {
     }
 
     nonisolated var requiresCompatibilityProxy: Bool {
-        isAV1
+        false
     }
 }
 

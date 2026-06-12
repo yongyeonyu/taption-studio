@@ -381,6 +381,24 @@ struct SubtitleTimelineRowsTests {
         #expect(proposal?.proposedEndFrame == 61)
     }
 
+    @Test func movingArrowDragDoesNotCreateOverwriteProposalPastGap() {
+        let current = SubtitleSegment(index: 1, start: 0.0, end: 1.0, text: "Current")
+        let next = SubtitleSegment(index: 2, start: 2.0, end: 3.0, text: "Next")
+
+        let proposal = SubtitleSegmentMergeProposal.resolve(
+            from: [current, next],
+            segmentID: current.id,
+            edge: .end,
+            behavior: .singleEdgeMove,
+            targetFrame: 61,
+            fps: 30,
+            totalFrames: 180,
+            enableMagnetSnapping: false
+        )
+
+        #expect(proposal == nil)
+    }
+
     @Test func subtitleMergeProposalAcrossGapCanGrowIntoMultipleCoveredNextSegments() {
         let current = SubtitleSegment(index: 1, start: 0.0, end: 1.0, text: "Current")
         let next = SubtitleSegment(index: 2, start: 2.0, end: 3.0, text: "Next")

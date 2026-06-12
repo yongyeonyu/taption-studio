@@ -393,6 +393,12 @@ struct SegmentTimelineBlockView: View {
                         keyboardNavigationSegmentID: segment.id,
                         onReturnWithoutShift: {
                             isTextFocused = false
+                        },
+                        onMoveUp: {
+                            keyboardNavigationController.onMoveUp?()
+                        },
+                        onMoveDown: {
+                            keyboardNavigationController.onMoveDown?()
                         }
                     )
                         .frame(
