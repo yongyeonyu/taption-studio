@@ -1,4 +1,4 @@
-# Feature Registry
+# Feature Registry (Archived)
 
 | Feature | Status | Owner files/directories | Validation | Notes |
 |---|---|---|---|---|

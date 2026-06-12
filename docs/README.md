@@ -2,18 +2,21 @@
 
 Welcome to the Taption Developer Documentation Hub. This folder contains all the architectural, operational, and verification guides for the Taption workspace.
 
+`docs/old/` 아래 문서는 historical archive다. active 구현/검증 판단에는 먼저 현재 문서를 보고, archived 문서는 정말 필요할 때만 마지막 순위로 참고한다.
+
 ---
 
 ## 1. Documentation Index
 
 Before writing code or starting a development sprint, review these files in order:
 
-1. **Bootstrap Guide**: [AGENTS.md](file:///Users/u_mo_c/Documents/taption/AGENTS.md) (Located at the project root - single source of truth for agent rules and bootstrap state)
-2. **Project Structure & Architecture**: [PROJECT_STRUCTURE.md](file:///Users/u_mo_c/Documents/taption/docs/PROJECT_STRUCTURE.md) (Repo structure, layer rules, and file split guidelines)
-3. **Active Backlog Queue**: [ACTION_ITEMS.md](file:///Users/u_mo_c/Documents/taption/docs/ACTION_ITEMS.md) (Current task list and priorities)
-4. **QA Policy & Test Plan**: [test_case.md](file:///Users/u_mo_c/Documents/taption/docs/test_case.md) (Test categories, local fixtures, and expected verification criteria)
-5. **Latest Test Results**: [test_result.md](file:///Users/u_mo_c/Documents/taption/docs/test_result.md) (Validation run logs and reports)
-6. **Release Checkpoints**: [docs/releases/](file:///Users/u_mo_c/Documents/taption/docs/releases/) (Chronological folder containing individual release notes)
+1. **Bootstrap Guide**: [AGENTS.md](../AGENTS.md) (Located at the project root - single source of truth for agent rules and bootstrap state)
+2. **Project Structure & Architecture**: [PROJECT_STRUCTURE.md](PROJECT_STRUCTURE.md) (Repo structure, layer rules, and file split guidelines)
+3. **Active Backlog Queue**: [ACTION_ITEMS.md](ACTION_ITEMS.md) (Current task list and priorities)
+4. **QA Policy & Test Plan**: [test_case.md](test_case.md) (Test categories, local fixtures, and expected verification criteria)
+5. **Latest Test Results**: [test_result.md](test_result.md) (Validation run logs and reports)
+6. **Handoff & Validation**: [HANDOFF.md](HANDOFF.md), [VALIDATION.md](VALIDATION.md) (Current handoff workflow and closeout checklist)
+7. **Release Checkpoints**: [releases/](releases/) (Chronological folder containing individual release notes)
 
 ---
 
@@ -21,11 +24,11 @@ Before writing code or starting a development sprint, review these files in orde
 
 For specific technical areas, refer to the following documents:
 
-* **UX & Interaction**: [UX_KEYBOARD_PENCIL_BEHAVIOR.md](file:///Users/u_mo_c/Documents/taption/docs/UX_KEYBOARD_PENCIL_BEHAVIOR.md)
-* **Monetization & Ads**: [MONETIZATION_AND_HELP_POLICY.md](file:///Users/u_mo_c/Documents/taption/docs/MONETIZATION_AND_HELP_POLICY.md)
-* **Local STT / LLM / VAD**: [LOCAL_LLM_WORKFLOW.md](file:///Users/u_mo_c/Documents/taption/docs/LOCAL_LLM_WORKFLOW.md), [VAD_LICENSE_REVIEW.md](file:///Users/u_mo_c/Documents/taption/docs/VAD_LICENSE_REVIEW.md), [VAD_WAVEFORM_RELEASE_BRIEF.md](file:///Users/u_mo_c/Documents/taption/docs/VAD_WAVEFORM_RELEASE_BRIEF.md)
-* **Backup & Sync**: [PROJECT_BACKUP_RECOVERY_POLICY.md](file:///Users/u_mo_c/Documents/taption/docs/PROJECT_BACKUP_RECOVERY_POLICY.md)
-* **Asset & Fixture Specs**: [LOCAL_TEST_FIXTURES.md](file:///Users/u_mo_c/Documents/taption/docs/LOCAL_TEST_FIXTURES.md)
+* **UX & Interaction**: [UX_KEYBOARD_PENCIL_BEHAVIOR.md](UX_KEYBOARD_PENCIL_BEHAVIOR.md)
+* **Monetization & Ads**: [MONETIZATION_AND_HELP_POLICY.md](MONETIZATION_AND_HELP_POLICY.md)
+* **Local STT / LLM / VAD**: [LOCAL_LLM_WORKFLOW.md](LOCAL_LLM_WORKFLOW.md), [VAD_LICENSE_REVIEW.md](VAD_LICENSE_REVIEW.md)
+* **Backup & Sync**: [PROJECT_BACKUP_RECOVERY_POLICY.md](PROJECT_BACKUP_RECOVERY_POLICY.md)
+* **Asset & Fixture Specs**: [LOCAL_TEST_FIXTURES.md](LOCAL_TEST_FIXTURES.md)
 
 ---
 
@@ -33,9 +36,11 @@ For specific technical areas, refer to the following documents:
 
 To avoid repeating past design failures or code regressions, consult:
 
-* **Learnings & Retrospectives**: [lesson_n_learned.md](file:///Users/u_mo_c/Documents/taption/docs/lesson_n_learned.md)
-* **Waste Bin (Failed Experiments)**: [waste_action_item.md](file:///Users/u_mo_c/Documents/taption/docs/waste_action_item.md)
-* **Complete Action History**: [complete_action_item.md](file:///Users/u_mo_c/Documents/taption/docs/complete_action_item.md)
+* **Learnings & Retrospectives**: [lesson_n_learned.md](lesson_n_learned.md)
+* **Waste Bin (Failed Experiments)**: [waste_action_item.md](waste_action_item.md)
+* **Complete Action History (Active)**: [complete_action_item.md](complete_action_item.md)
+* **Complete Action History (Archive)**: [complete_action_item_old.md](old/complete_action_item_old.md)
+* **Old / Inactive Documents Archive**: [old/README.md](old/README.md) (Legacy specs, drafts, templates, and archived stale docs. Read only as a last-priority historical reference.)
 
 ---
 

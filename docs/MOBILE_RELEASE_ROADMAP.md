@@ -19,7 +19,7 @@
 - Desktop 연동: `.aissproj`와 `final.srt` 호환성을 단계적으로 강화한다.
 - STT/자동자막: v1 편집기 안정화 후 Apple Speech 기반으로 별도 단계에서 붙인다.
 - VAD waveform overlay: 첫 공개 릴리즈 범위 안에서 `waveform speech region highlight after media load`를 넣는다. 데스크탑 benchmark를 먼저 확인하고, 후보 baseline은 `BSD WebRTC-family VAD`, 정확도 benchmark는 `Silero VAD`와 `pyannote.audio VAD`, heuristic fallback은 in-house rule-based path로 둔다.
-- VAD release brief: current source of truth는 `Docs/VAD_WAVEFORM_RELEASE_BRIEF.md`다. desktop parity 기준은 `새 waveform lane 추가`가 아니라 `기존 waveform lane 위 speech-range translucent overlay`이며, first prototype은 현재 repo의 `WebRTC VAD (BSD)` backend를 media-file path에 재사용하는 방향으로 시작한다.
+- VAD release brief: archived `docs/old/VAD_WAVEFORM_RELEASE_BRIEF.md`에는 초기 release wording이 남아 있다. 다만 current source of truth는 현재 코드, focused tests, active queue wording을 우선하고, 이 archived brief는 마지막 순위 historical context로만 본다.
 - 글로벌 수익화: 무료 버전은 광고 수익, 유료 버전은 광고 제거와 고급 기능으로 수익화한다.
 
 ### 1.1 First Release Cutline
@@ -233,7 +233,7 @@
 - Ads: Google AdMob iOS SDK를 우선 후보로 둔다.
 - IAP: StoreKit 2와 StoreKit Testing을 기본으로 둔다.
 - STT: Apple Speech를 기본 후보로 둔다.
-- VAD: `Docs/VAD_LICENSE_REVIEW.md` 기준으로 BSD 계열 standalone WebRTC-family VAD를 우선 후보로 둔다. full WebRTC stack 대신 최소 C subset vendoring과 `LICENSE`/`PATENTS` notice 보존을 기본 전제로 한다.
+- VAD: `docs/VAD_LICENSE_REVIEW.md` 기준으로 BSD 계열 standalone WebRTC-family VAD를 우선 후보로 둔다. full WebRTC stack 대신 최소 C subset vendoring과 `LICENSE`/`PATENTS` notice 보존을 기본 전제로 한다.
 
 ## 6. 수익화 전략
 - 기본 방향: `Remove Ads = 모든 유료 기능 해금` 구조를 버리고, `기능별 add-on` 중심으로 전환한다.
@@ -245,7 +245,7 @@
 - v1 광고 위치: Home/Editor 전역 상단 1줄 persistent banner, Help/Export 완료 화면 banner, SRT export 전 1회 interstitial 또는 rewarded ad.
 - Editor 광고 원칙: 편집 중 영상 재생, 세그먼트 드래그, Pencil 제스처에는 광고를 끼워 넣지 않는다.
 - 개인정보 원칙: 출시 전까지 테스트 광고 ID만 사용하고, 실제 광고 SDK 도입 시 App Privacy, ATT, SKAdNetwork를 함께 갱신한다.
-- ATT 원칙: v1은 `Docs/ATT_DECISION.md` 기준으로 ATT를 요청하지 않고 non-personalized/contextual 광고를 우선한다. IDFA 또는 Apple-defined tracking이 필요해지는 경우에만 별도 승인 배치로 재검토한다.
+- ATT 원칙: v1은 archived `docs/old/ATT_DECISION.md`의 결론을 이어받아 ATT를 요청하지 않고 non-personalized/contextual 광고를 우선한다. 다만 archived draft 자체는 마지막 순위 historical reference이며, 현재 릴리즈 판단은 active 정책/코드 기준으로 다시 확인한다.
 - 구매 원칙: 앱 안 기능 해제는 StoreKit In-App Purchase를 사용한다. 내부 구현은 `product -> entitlement -> feature` 3단 매핑을 기본으로 둔다.
 - 가격 원칙: 첫 출시 전 경쟁 앱 가격을 조사하고, add-on은 기능 가치 기준으로 나누며, 사용자가 add-on 하나를 사면 광고를 더 보지 않게 한다.
 
@@ -493,7 +493,7 @@
 ## 9. 단계별 실행 계획
 
 ### Phase 0: 운영 기반
-- `AGENTS.md`, `ACTION_ITEMS.md`, `FILE_STRUCTURE.md`, `Docs/`를 최신화한다.
+- `AGENTS.md`, `docs/ACTION_ITEMS.md`, `docs/PROJECT_STRUCTURE.md`, `docs/`를 최신화한다.
 - 새벽/유휴시간 자동 실행이 상단 action item 1개만 처리하게 한다.
 - 자동 실행 후 `Reports/Morning/latest.md`에 결과를 남긴다.
 - 시뮬레이터 스냅샷 루프를 안정화한다.
@@ -576,20 +576,20 @@
 - `video`, `timeline`, `subtitles`, `asset_storage`, `editor_state`를 우선 지원한다.
 - `final.srt`는 수정 가능 트랙으로 본다.
 - `stt1.srt`, `stt2.srt`는 v1에서 참조 트랙으로 보존하고 임의 수정하지 않는다.
-- 모바일 저장 후 데스크탑 앱에서 다시 여는 테스트는 `Docs/AISSPROJ_DESKTOP_REOPEN_CHECKLIST.md` 기준으로 판단한다. `hydrate_text_assets=True` static reopen, lazy/hot-open cache check, STT hash 보존, desktop app manual reopen이 모두 통과해야 Phase 6 호환 완료로 본다.
+- 모바일 저장 후 데스크탑 앱에서 다시 여는 테스트는 `docs/AISSPROJ_DESKTOP_REOPEN_CHECKLIST.md` 기준으로 판단한다. `hydrate_text_assets=True` static reopen, lazy/hot-open cache check, STT hash 보존, desktop app manual reopen이 모두 통과해야 Phase 6 호환 완료로 본다.
 - 데스크탑의 recent folder UX는 모바일에서 `.aissproj` Recent Projects 목록으로 변환한다. Home에서 최근 프로젝트를 탭하면 바로 다시 열고, iOS가 더 이상 파일 접근을 허용하지 않으면 목록에서 제거한 뒤 `Open File` 재선택을 안내한다.
-- 모바일 v1 백업/복구는 `Docs/PROJECT_BACKUP_RECOVERY_POLICY.md`를 기준으로 한다. direct project save 전에는 editable `final.srt`만 `자막백업/`에 timestamp backup으로 보존하고, `.aissproj` JSON과 STT1/STT2 reference tracks는 쓰지 않는다. 백업/권한/쓰기 실패 시에는 direct project save를 중단하고 일반 SRT export로 fallback한다.
+- 모바일 v1 백업/복구는 `docs/PROJECT_BACKUP_RECOVERY_POLICY.md`를 기준으로 한다. direct project save 전에는 editable `final.srt`만 `자막백업/`에 timestamp backup으로 보존하고, `.aissproj` JSON과 STT1/STT2 reference tracks는 쓰지 않는다. 백업/권한/쓰기 실패 시에는 direct project save를 중단하고 일반 SRT export로 fallback한다.
 
 ### Phase 7: 출력 확장
 - SRT export 안정화 후 MOV burn-in export를 검토한다.
-- 현재 설계 기준은 `Docs/MOV_SUBTITLE_BURN_IN_EXPORT_DESIGN.md`를 따른다.
+- 현재 설계 기준은 `docs/MOV_SUBTITLE_BURN_IN_EXPORT_DESIGN.md`를 따른다.
 - 데스크탑의 안정 경로처럼 직접 텍스트 burn-in 필터에 의존하지 않고, 자막 overlay를 별도 렌더링 계층으로 만든 뒤 영상에 합성하는 구조를 우선한다.
 - 영상 인코딩은 Apple `AVAssetExportSession` 또는 `AVAssetWriter`를 우선 사용한다.
 - `AVAssetExportSession`은 `Core/Export/AVAssetExportSessionFeasibility.swift` 기준으로 compatible MP4 export와 subtitle overlay video-composition 구성까지 검증했다. 단, 시뮬레이터에서 CoreAnimation subtitle composition을 실제 burn-in export까지 결합하면 VideoToolbox process restart가 재현되어 실제 기기 검증 전 기본 경로로 확정하지 않는다.
 - `AVAssetReader` + `AVAssetWriter`는 `Core/Export/AVAssetWriterFeasibility.swift` 기준으로 프레임 단위 subtitle overlay 픽셀 합성과 MP4 writer 출력 가능성을 검증했다. 오디오 보존과 최종 cleanup은 후속 엔진 연결에서 확장한다.
 - `ExportStateModel`은 `Core/Export/ExportStateModel.swift` 기준으로 취소, 실패, 재시도 가능 상태, 광고 gate, 프레임 단위 진행률, 완료 출력명 노출 조건을 Core 모델로 고정했다.
 - export Help는 SRT save, future video/subtitle-video output, frame render, cancel/retry, failed-output no-advertise 기준을 설명한다.
-- App Store 공개 설명 초안은 `Docs/APP_STORE_COPY_DRAFT.md`와 `AppStoreProductPageCopy` 기준으로 관리하며, 현재 제품 상태를 과장하지 않도록 SRT-first editor로 작성한다.
+- App Store 공개 설명 초안의 historical draft는 `docs/old/APP_STORE_COPY_DRAFT.md`와 `AppStoreProductPageCopy` 기준으로 관리하며, 현재 제품 상태를 과장하지 않도록 SRT-first editor로 작성한다.
 - 무료/오픈소스 인코더를 추가할 경우 MIT/BSD/Apache-2.0만 허용한다.
 - GPL/AGPL/LGPL 기반 인코딩 라이브러리는 제외한다.
 - "maximum quality" 프리셋을 제공하되 무손실 가능 여부는 실제 코덱/소스별로 명확히 표시한다.
@@ -598,10 +598,10 @@
 ### Phase 8: 자동자막
 - Whisper 로컬 탑재는 v1 범위에서 제외한다.
 - Apple Speech를 기본 STT로 사용한다.
-- Apple Speech 권한 문구는 `Docs/SPEECH_PERMISSION_COPY.md` 기준으로 관리한다. Speech Recognition은 auto-caption/speech-to-text 시작 시점에만 요청하고, Microphone은 voice input/live dictation처럼 새 오디오를 녹음할 때만 요청한다.
+- Apple Speech 권한 문구의 historical draft는 `docs/old/SPEECH_PERMISSION_COPY.md` 기준으로 관리한다. Speech Recognition은 auto-caption/speech-to-text 시작 시점에만 요청하고, Microphone은 voice input/live dictation처럼 새 오디오를 녹음할 때만 요청한다.
 - iOS/iPadOS 26+ backend 우선순위는 `SpeechTranscriber -> DictationTranscriber`다. locale/device support가 비는 경우에만 다음 fallback으로 내려간다.
 - iOS/iPadOS 18~25는 `SFSpeechRecognizer` on-device mode를 fallback으로 둔다. server-backed recognition은 owner 승인과 privacy gate 없이는 기본 경로로 열지 않는다.
-- Speech backend 선택, fallback 조건, editor handoff는 `Docs/APPLE_SPEECH_AUTOCAPTION_PLAN.md` 기준으로 관리한다.
+- Speech backend 선택, fallback 조건, editor handoff는 `docs/old/APPLE_SPEECH_AUTOCAPTION_PLAN.md` 기준으로 관리한다.
 - STT 결과는 finalized phrase만 `SubtitleSegment` 배열로 변환한다. volatile/intermediate 결과는 future progress UI 용도로만 남긴다.
 - auto-caption 결과 주입은 `.srt` round-trip 없이 현재 editor session에 바로 적용하되, current video는 유지하고 file-backed subtitle state만 비운다.
 - 현재 빌드에서는 Apple Speech auto-caption beta를 Free와 `Remove Ads` 모두에 노출하지 않고, 이후 공개 시 separate future `Pro` feature로 분리한다.
@@ -613,7 +613,7 @@
 - 초기 boundary pass는 여전히 사용자가 버튼으로 임시 세그먼트 경계를 만드는 경로를 유지한다.
 - 선택된 placeholder에서 `Voice`를 다시 누르면 `Voice Input` speech panel을 열고, `Start Listening` 이후에는 해당 세그먼트 timing에 live speech-to-text 결과를 채운다.
 - Speech Recognition/Microphone permission은 이 live placeholder-fill 시작 시점에만 요청하고, 실패/취소 시 placeholder는 그대로 유지한다.
-- VAD candidate/license decision은 `Docs/VAD_LICENSE_REVIEW.md`를 source of truth로 두고, first pass는 standalone WebRTC-family BSD VAD의 최소 vendored C subset만 고려한다.
+- VAD candidate/license decision은 `docs/VAD_LICENSE_REVIEW.md`를 source of truth로 두고, first pass는 standalone WebRTC-family BSD VAD의 최소 vendored C subset만 고려한다.
 - `Core/Speech/VoiceInputVADSegmentMapper.swift`와 `ContentViewModel.applyVoiceInputVADTranscriptions`가 첫 VAD `segment -> STT -> SubtitleSegment` seam을 제공한다. finalized speech chunks를 VAD timing에 맞춘 non-overlapping subtitle rows로 정리하고, 현재 editor에는 overlap-safe gap rows만 삽입한다.
 - 현재 live microphone detector는 `Voice Capture` panel에서 시작되는 standalone `WebRTC VAD (BSD)` 경로로 연결되어 있고, `VoiceInputWebRTCVAD.swift` / `VoiceInputWebRTCVADBridge.c` / vendored `Core/Speech/ThirdParty/libfvad/`가 `mono int16 conversion -> VAD frame decisions -> speech segment assembly`를 담당한다.
 - `Voice Capture` panel은 더 이상 visible `Cancel` button을 두지 않고, outside tap dismiss로 같은 live-session cleanup/cancel path를 탄다.
@@ -622,7 +622,7 @@
 
 ### Phase 10: App Store 출시
 - 유료 Apple Developer Program 등록 후 App Store Connect 앱을 만든다.
-- current repo decision set은 `Taption`, bundle ID `com.taption.app`, SKU `taption-ios-001`, `Photo & Video`, `4+`, `Free`를 기준으로 유지한다. App Privacy label draft는 아직 `Data Not Collected` 메모를 들고 있지만, real AdMob/UMP shipping candidate 전에는 반드시 다시 검토해야 한다. `Docs/SUPPORT_MARKETING_URL_DRAFT.md`와 `Docs/PRIVACY_POLICY_DRAFT.md`가 page copy를 준비하고 있으며, 남은 owner work는 public host/domain, support contact, Apple account/provider 연결이다.
+- current repo decision set은 `Taption`, bundle ID `com.taption.app`, SKU `taption-ios-001`, `Photo & Video`, `4+`, `Free`를 기준으로 유지한다. App Privacy label draft는 아직 `Data Not Collected` 메모를 들고 있지만, real AdMob/UMP shipping candidate 전에는 반드시 다시 검토해야 한다. historical page-copy draft는 `docs/old/SUPPORT_MARKETING_URL_DRAFT.md`와 `docs/old/PRIVACY_POLICY_DRAFT.md`에 남아 있으며, 남은 owner work는 public host/domain, support contact, Apple account/provider 연결이다.
 - TestFlight 내부 테스트를 먼저 돌린다.
 - 대표님 iPad에서 실제 import/edit/export를 검증한다.
 - 첫 공개 릴리즈는 `iPad landscape only`로 제출한다.

@@ -4,7 +4,7 @@
 
 - 현재 상태 / 새 채팅 부트스트랩: `AGENTS.md`
 - 현재 queue: `ACTION_ITEMS.md`
-- 장기 출시 로드맵: `Docs/MOBILE_RELEASE_ROADMAP.md`
+- 장기 출시 로드맵: `docs/MOBILE_RELEASE_ROADMAP.md`
 
 ## 현재 방향
 - iPad 편집 UX 안정화가 TestFlight 준비보다 먼저다

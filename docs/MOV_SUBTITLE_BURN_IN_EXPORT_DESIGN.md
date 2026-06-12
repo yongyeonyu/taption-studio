@@ -109,7 +109,7 @@
 - Cancelled or failed exports do not advertise an output filename until a later successful `completed` state.
 
 ## Logging And Privacy
-- Logs should use event names already compatible with `Docs/AUTOMATION_LOGGING.md`.
+- Logs should use event names already compatible with `docs/AUTOMATION_LOGGING.md`.
 - Planned event names:
   - `video_export_requested`
   - `subtitle_video_export_requested`

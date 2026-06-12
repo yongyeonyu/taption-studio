@@ -13,9 +13,9 @@ session can restart safely without rediscovering the repo structure.
   - scheme: `Taption`
   - bundle id: `com.taption.app`
 - app version source-of-truth should be read from the live Xcode project and app-version files, not an old static note here
-- the execution queue lives in `ios/ACTION_ITEMS.md`
-- completed queue history lives in `ios/complete_action_item.md`
-- generated evidence lives under `ios/Reports/`
+- the execution queue lives in `docs/ACTION_ITEMS.md`
+- completed queue history lives in `docs/complete_action_item.md`
+- generated evidence lives under `Reports/`
 - repo-level AI router docs now live under `docs/`
 - the canonical branch is `main`
 - a Git remote is configured; push steps should still start by checking current branch and worktree cleanliness
@@ -43,9 +43,9 @@ Keep handoffs short, but include all of the following:
 
 ### Product or UX task
 
-- update the relevant product docs in `ios/`
+- update the relevant product docs in `docs/` or the owning in-app help/source files
 - update Help/test docs when behavior changed
-- update `ios/Reports/Morning/latest.md`
+- update `Reports/Morning/latest.md`
 - include snapshot evidence if UI changed
 - keep the final report aligned to the top unchecked action item rule
 
@@ -54,16 +54,16 @@ Keep handoffs short, but include all of the following:
 Use these existing repo surfaces instead of inventing new ones:
 
 - repo-level workflow: `docs/HANDOFF.md`
-- app-specific short report: `ios/Reports/Morning/latest.md`
-- longer queue/context: `ios/Reports/Morning/new_chat_handoff_2026-05-27.md`
-- validation evidence: `ios/Reports/Logs/` and `ios/Reports/Snapshots/`
+- app-specific short report: `Reports/Morning/latest.md`
+- longer queue/context: `Reports/Morning/new_chat_handoff_2026-05-27.md`
+- validation evidence: `Reports/Logs/` and `Reports/Snapshots/`
 
 ## Handoff checklist
 
 Before finishing a meaningful session:
 
-- re-open `ios/ACTION_ITEMS.md` and identify the next live item
-- confirm that any item completed in the current run was removed from `ios/ACTION_ITEMS.md` and archived in `ios/complete_action_item.md`
+- re-open `docs/ACTION_ITEMS.md` and identify the next live item
+- confirm that any item completed in the current run was removed from `docs/ACTION_ITEMS.md` and archived in `docs/complete_action_item.md`
 - confirm whether you changed docs only, or docs plus product behavior
 - verify that validation was appropriate for the scope
 - call out anything you intentionally did not validate
@@ -71,9 +71,13 @@ Before finishing a meaningful session:
 
 ## Latest repository note
 
+Older dated notes below are historical snapshots. Current version/build/path truth
+should be read from `docs/ACTION_ITEMS.md`, `AGENTS.md`, and the live Xcode
+project before acting on them.
+
 2026-06-06:
 
-- current live truth is now:
+- historical truth at 2026-06-06 was:
   - branch: `main`
   - project: `ios/taption.xcodeproj`
   - scheme: `Taption`
@@ -95,7 +99,7 @@ Before finishing a meaningful session:
 
 2026-06-05:
 
-- current live truth remains:
+- historical truth at 2026-06-05 was:
   - branch: `main`
   - project: `ios/taption.xcodeproj`
   - scheme: `Taption`
@@ -175,9 +179,9 @@ Before finishing a meaningful session:
   conversation even when Antigravity metadata still points at the historical
   `ipad Subtitle Editor` path
 - focused proof for that helper batch is `bash -n` on both scripts, successful
-  `Scripts/jammini_watchdog.sh --status` auto-discovery of conversation
+  `ios/Scripts/jammini_watchdog.sh --status` auto-discovery of conversation
   `f3ca16c8-34fc-4cc0-8715-d99b9e7a4f29`, and a no-`--conversation-id`
-  `Scripts/jammini_delegate.sh` transport check that sent to the same
+  `ios/Scripts/jammini_delegate.sh` transport check that sent to the same
   conversation
 - the current helper status view should now be read as:
   `canonical_conversation_id=f3ca...` for the project thread, plus optional

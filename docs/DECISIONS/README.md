@@ -20,6 +20,6 @@ Do not use this directory for:
 
 When a durable decision is added later, use a dated, descriptive markdown file
 name such as `2026-05-27-validation-policy.md` and link it from
-`docs/PROJECT_STATE.md` or `docs/HANDOFF.md` if it changes current practice.
+`docs/HANDOFF.md` or `docs/ACTION_ITEMS.md` if it changes current practice.
 
 No standalone decision records are stored here yet.

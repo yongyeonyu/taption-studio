@@ -14,13 +14,21 @@ Use these when Swift or Objective-C source changed:
 cd ios && Scripts/build_simulator.sh
 ```
 
+When the simulator run itself is the thing you need to prove, or when duplicate
+same-named devices / stale `xcodebuild` sessions have been causing noisy
+failures, use the explicit-UDID runner:
+
+```bash
+cd ios && Scripts/run_simulator_app.sh
+```
+
 Safe direct alternative:
 
 ```bash
 cd ios && xcodebuild build -project taption.xcodeproj -scheme Taption -destination 'platform=iOS Simulator,name=iPad Air 11-inch (M4)' -quiet
 ```
 
-`Scripts/build_simulator.sh`, `Scripts/run_ui_tests.sh`, `Scripts/install_connected_device.sh`, and snapshot/archive helpers now funnel `xcodebuild` through the shared quiet logger. Success paths stay short in the terminal; full raw logs still land under `ios/Reports/Logs/`, and failures tail only the last error-relevant lines.
+`Scripts/build_simulator.sh`, `Scripts/run_simulator_app.sh`, `Scripts/run_ui_tests.sh`, `Scripts/install_connected_device.sh`, and snapshot/archive helpers now funnel `xcodebuild` through the shared quiet logger. Success paths stay short in the terminal; full raw logs still land under `Reports/Logs/`, and failures tail only the last error-relevant lines.
 
 ## Import validation
 
@@ -85,7 +93,7 @@ cd ios && Scripts/check_local_fixtures.sh
 ```
 
 Fixture source files are configured through `ios/Config/` and reported in
-`ios/Reports/LocalFixtures/latest.md`.
+`Reports/LocalFixtures/latest.md`.
 
 ## Snapshot validation
 
@@ -95,7 +103,7 @@ When UI changed or when a visual proof is required:
 cd ios && Scripts/capture_simulator_snapshot.sh
 ```
 
-Snapshots land under `ios/Reports/Snapshots/`. If a session
+Snapshots land under `Reports/Snapshots/`. If a session
 creates one, it should be shown inline in the final report, not only linked.
 
 ## Version validation
@@ -115,7 +123,7 @@ and that the app workspace still points to them:
 
 ```bash
 find docs -maxdepth 2 -type f | sort
-rg -n "../docs/|repo root .*docs/|docs/" ios/AGENTS.md ios/ACTION_ITEMS.md
+rg -n "../docs/|repo root .*docs/|docs/" AGENTS.md docs/ACTION_ITEMS.md
 ```
 
 Also inspect the docs directly:
@@ -165,7 +173,7 @@ not as ad hoc root markdown files.
 Before ending a meaningful session, verify:
 
 - `docs/HANDOFF.md` reflects the current handoff workflow and latest baseline
-- `ios/Reports/Morning/latest.md` is updated when the work was
+- `Reports/Morning/latest.md` is updated when the work was
   more than trivial
 - any behavior change also updated the product docs that own it
 
@@ -173,7 +181,7 @@ Useful inspection commands:
 
 ```bash
 sed -n '1,260p' docs/HANDOFF.md
-sed -n '1,220p' ios/Reports/Morning/latest.md
+sed -n '1,220p' Reports/Morning/latest.md
 ```
 
 ## Minimum validation before claiming completion

@@ -1,4 +1,4 @@
-# Architecture
+# Architecture (Archived)
 
 ## Entry points
 

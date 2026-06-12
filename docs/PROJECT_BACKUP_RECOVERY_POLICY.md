@@ -79,7 +79,7 @@ After a mobile project save:
 
 - Desktop eager reopen must load the updated `final.srt`.
 - Desktop lazy/hot-open may warn if cached subtitle rows are stale, as documented
-  in `Docs/AISSPROJ_DESKTOP_REOPEN_CHECKLIST.md`.
+  in `docs/AISSPROJ_DESKTOP_REOPEN_CHECKLIST.md`.
 - STT reference track hashes must stay unchanged.
 - Project JSON must remain byte-for-byte unchanged in mobile v1 unless a later
   action item explicitly implements full project JSON save.

@@ -1,4 +1,4 @@
-# Project State
+# Project State (Archived)
 
 ## Current purpose
 

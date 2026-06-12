@@ -17,7 +17,7 @@
 - project: `ios/taption.xcodeproj`
 - scheme: `Taption`
 - bundle id: `com.taption.app`
-- current version: `01.00.00 (23)`
+- current version: `01.00.00 (24)`
 - first public release scope: `iPad landscape only`
 - next device roadmap: `iPad portrait` -> `iPhone support`
 
@@ -27,13 +27,13 @@
   - 목적:
     - long file / shared helper / state ownership / memory/perf red flag를 release 전에 정리한다.
     - Jammini 보고를 받아 Dex가 `채택 / 수정 채택 / 보류`로 판정하고 실제 적용 순서를 결정한다.
-    - `ACTION_ITEMS.md`, `Docs/MOBILE_RELEASE_ROADMAP.md`, `docs/HANDOFF.md`, `cooperation.md`의 truth를 계속 맞춘다.
+    - `docs/ACTION_ITEMS.md`, `docs/MOBILE_RELEASE_ROADMAP.md`, `docs/HANDOFF.md`, `docs/cooperation.md`의 truth를 계속 맞춘다.
   - 현재 상태:
     - Dex 쪽 non-UI refactor는 진행 중이다.
     - Jammini worker 회신 및 3대 대형 파일 리팩토링 검증이 최종 완료되어 `수정 채택` 완료됨.
-    - 리팩토링 과정에서의 findings 분류 문서(`Docs/RELEASE_CRITICAL_REFINDINGS.md`) 작성을 완료하여 MD 동기화 완료함.
+    - 리팩토링 과정에서의 findings 분류 문서(`docs/old/RELEASE_CRITICAL_REFINDINGS.md`) 작성을 완료하여 MD 동기화 완료함.
   - 남은 일:
-    1. [완료] findings를 `release-critical now / release-safe later / post-release` 문서 truth로 동기화 ([RELEASE_CRITICAL_REFINDINGS.md](file:///Users/u_mo_c/Documents/taption/ios/Docs/RELEASE_CRITICAL_REFINDINGS.md))
+    1. [완료] findings를 `release-critical now / release-safe later / post-release` 문서 truth로 동기화 (`docs/old/RELEASE_CRITICAL_REFINDINGS.md`, historical reference)
     2. 현재 long-file seam 정리를 계속 진행
     3. release closeout 직전 final code review를 다시 확인
   - owner focus:
@@ -45,7 +45,7 @@
 - `VAD waveform speech-region highlight`를 first release 범위로 완성
   - 목적:
     - media load 이후 waveform lane 위에 speech-region highlight가 안정적으로 보이게 한다.
-    - desktop benchmark와 현재 `Docs/VAD_WAVEFORM_RELEASE_BRIEF.md`를 source of truth로 유지한다.
+    - desktop benchmark와 현재 코드/테스트 evidence를 우선 truth로 유지하고, archived `docs/old/VAD_WAVEFORM_RELEASE_BRIEF.md`는 historical context로만 마지막 순위 참고한다.
   - 현재 상태:
     - speech-region extractor, async loader, cache, in-flight dedupe, overlay wiring까지 구현돼 있다.
     - `detectorSamples` 전체 PCM 누적은 제거됐고, energy refinement는 frame amplitude summary 기반으로 줄였다.
@@ -61,8 +61,8 @@
     - `Taption/Core/Release/Media/WaveformSpeechRegionAsyncLoader.swift`
     - `Taption/UI/Release/ContentViewModel.swift`
     - `Taption/UI/Release/VideoTimelinePanels.swift`
-    - `Docs/VAD_WAVEFORM_RELEASE_BRIEF.md`
-    - `Docs/VAD_LICENSE_REVIEW.md`
+    - `docs/old/VAD_WAVEFORM_RELEASE_BRIEF.md` (historical / last-priority reference)
+    - `docs/VAD_LICENSE_REVIEW.md`
 
 - `first-release feature gating / internal-vs-release surface`를 실제 출시 기준으로 확정
   - 목적:
@@ -103,7 +103,7 @@
   - 목적:
     - 첫 공개 릴리즈에 필요한 focused evidence, version truth, iPad-only truth, commit/push 상태를 묶는다.
   - 현재 상태:
-    - 앱은 `01.00.00 (23)`까지 올라와 있다.
+    - 앱은 `01.00.00 (24)`까지 올라와 있다.
     - `iPad landscape only` truth는 코드/문서에 반영돼 있다.
     - 남은 closeout risk는 `실기기 monetization evidence`와 `final handoff truth sync`다.
   - 남은 일:
@@ -114,7 +114,7 @@
     - `Taption/Core/Common/AppVersion.swift`
     - `ios/taption.xcodeproj/project.pbxproj`
     - `Taption/Info.plist`
-    - `Docs/TESTFLIGHT_SETUP.md`
+    - `docs/old/TESTFLIGHT_SETUP.md` (historical / last-priority reference)
     - `docs/HANDOFF.md`
 
 ### P1. Release-Adjacent But Not Launch Blockers

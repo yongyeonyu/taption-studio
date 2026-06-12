@@ -68,8 +68,8 @@ To maintain high maintainability and testability, code inside `ios/Taption/` is 
 ## 4. Documentation Mapping
 
 All developer documentation is centralized under the `docs/` folder:
-- **Active Task Queue**: [ACTION_ITEMS.md](file:///Users/u_mo_c/Documents/taption/docs/ACTION_ITEMS.md)
-- **QA & Test Plan**: [test_case.md](file:///Users/u_mo_c/Documents/taption/docs/test_case.md)
-- **Last Verification Run**: [test_result.md](file:///Users/u_mo_c/Documents/taption/docs/test_result.md)
-- **Korean Term Mapping**: [term_mapping.md](file:///Users/u_mo_c/Documents/taption/docs/term_mapping.md)
-- **Archived Decisions & Learnings**: [lesson_n_learned.md](file:///Users/u_mo_c/Documents/taption/docs/lesson_n_learned.md), [waste_action_item.md](file:///Users/u_mo_c/Documents/taption/docs/waste_action_item.md), [complete_action_item.md](file:///Users/u_mo_c/Documents/taption/docs/complete_action_item.md)
+- **Active Task Queue**: [ACTION_ITEMS.md](ACTION_ITEMS.md)
+- **QA & Test Plan**: [test_case.md](test_case.md)
+- **Last Verification Run**: [test_result.md](test_result.md)
+- **Korean Term Mapping**: [term_mapping.md](term_mapping.md)
+- **Archived Decisions & Learnings**: [lesson_n_learned.md](lesson_n_learned.md), [waste_action_item.md](waste_action_item.md), [complete_action_item.md](complete_action_item.md)
