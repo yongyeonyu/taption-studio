@@ -8,17 +8,15 @@ extension SubtitleBoundaryAdjustment {
         attachmentFrame: Int,
         enableMagnetSnapping: Bool,
         magnetSnappingStrengthStep: Int,
-        allowExactAttachmentWithoutMagnet: Bool = false
+        allowExactAttachment: Bool = false
     ) -> Bool {
-        (allowExactAttachmentWithoutMagnet && requestedFrame == attachmentFrame)
-            || (
-                enableMagnetSnapping
-                    && abs(requestedFrame - attachmentFrame)
-                        <= SubtitleBoundarySnapping.scaledThresholdFrames(
-                            baseFrames: gapAttachMagnetThresholdFrames,
-                            magnetSnappingStrengthStep: magnetSnappingStrengthStep
-                        )
-            )
+        guard enableMagnetSnapping else { return false }
+        return (allowExactAttachment && requestedFrame == attachmentFrame)
+            || abs(requestedFrame - attachmentFrame)
+                <= SubtitleBoundarySnapping.scaledThresholdFrames(
+                    baseFrames: gapAttachMagnetThresholdFrames,
+                    magnetSnappingStrengthStep: magnetSnappingStrengthStep
+                )
     }
 
     static func resolvedSingleEdgeGapClosingShiftAdjustment(
@@ -135,7 +133,7 @@ extension SubtitleBoundaryAdjustment {
         playheadFrame: Int? = nil,
         enableMagnetSnapping: Bool = true,
         magnetSnappingStrengthStep: Int = EditorInterfaceSettings.defaultMagnetSnappingStrengthStep,
-        allowExactGapAttachmentWithoutMagnet: Bool = false
+        allowExactGapAttachment: Bool = false
     ) -> ResolvedFrameAdjustment {
         var ranges = sourceRanges
         guard rows.indices.contains(index) else {
@@ -174,7 +172,7 @@ extension SubtitleBoundaryAdjustment {
                         attachmentFrame: previousRange.endFrame,
                         enableMagnetSnapping: enableMagnetSnapping,
                         magnetSnappingStrengthStep: magnetSnappingStrengthStep,
-                        allowExactAttachmentWithoutMagnet: allowExactGapAttachmentWithoutMagnet
+                        allowExactAttachment: allowExactGapAttachment
                     )
                         ? previousRange.endFrame
                         : minimumGapFrame
@@ -220,7 +218,7 @@ extension SubtitleBoundaryAdjustment {
                         attachmentFrame: nextRange.startFrame,
                         enableMagnetSnapping: enableMagnetSnapping,
                         magnetSnappingStrengthStep: magnetSnappingStrengthStep,
-                        allowExactAttachmentWithoutMagnet: allowExactGapAttachmentWithoutMagnet
+                        allowExactAttachment: allowExactGapAttachment
                     )
                         ? nextRange.startFrame
                         : maximumGapFrame

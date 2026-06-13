@@ -1,3 +1,96 @@
+# Sentinel Handoffs Index
+- **Latest Handoff**: [.agents/sentinel/handoffs/20260614-051121-whole-segment-move-cursor.md](file:///Users/u_mo_c/Documents/taption/.agents/sentinel/handoffs/20260614-051121-whole-segment-move-cursor.md) (2026-06-14 05:11 - Whole Segment Move Cursor Anchor Review)
+- **Previous Handoff**: [.agents/sentinel/handoffs/20260614-052200-tests-source-review.md](file:///Users/u_mo_c/Documents/taption/.agents/sentinel/handoffs/20260614-052200-tests-source-review.md) (2026-06-14 05:22 - All Tests Source Review)
+- **Previous Handoff**: [.agents/sentinel/handoffs/20260614-051800-ui-source-review.md](file:///Users/u_mo_c/Documents/taption/.agents/sentinel/handoffs/20260614-051800-ui-source-review.md) (2026-06-14 05:18 - All UI Source Review)
+- **Previous Handoff**: [.agents/sentinel/handoffs/20260614-051500-ux-source-review.md](file:///Users/u_mo_c/Documents/taption/.agents/sentinel/handoffs/20260614-051500-ux-source-review.md) (2026-06-14 05:15 - All UX Source Review)
+- **Previous Handoff**: [.agents/sentinel/handoffs/20260614-050600-core-audit.md](file:///Users/u_mo_c/Documents/taption/.agents/sentinel/handoffs/20260614-050600-core-audit.md) (2026-06-14 05:06 - All Core Source Review)
+- **Previous Handoff**: [.agents/sentinel/handoffs/20260614-051000-av1-first-load-thumbnail.md](file:///Users/u_mo_c/Documents/taption/.agents/sentinel/handoffs/20260614-051000-av1-first-load-thumbnail.md) (2026-06-14 05:10 - AV1 first-load thumbnail)
+- **Previous Handoff**: [.agents/sentinel/handoffs/20260614-0456-av1-first-load-thumbnail.md](file:///Users/u_mo_c/Documents/taption/.agents/sentinel/handoffs/20260614-0456-av1-first-load-thumbnail.md) (2026-06-14 04:56 - AV1 First Load Thumbnail Analysis)
+- **Previous Handoff**: [.agents/sentinel/handoffs/20260614-044311-watchdog-handoff-probe.md](file:///Users/u_mo_c/Documents/taption/.agents/sentinel/handoffs/20260614-044311-watchdog-handoff-probe.md) (2026-06-14 04:43 - Handoff Probe)
+- **Previous Handoff**: [.agents/sentinel/handoffs/20260614-044225-watchdog-handoff-probe.md](file:///Users/u_mo_c/Documents/taption/.agents/sentinel/handoffs/20260614-044225-watchdog-handoff-probe.md) (2026-06-14 04:42 - Handoff Probe)
+- **Previous Handoff**: [.agents/sentinel/handoffs/20260614-043531-file-handoff-contract-probe.md](file:///Users/u_mo_c/Documents/taption/.agents/sentinel/handoffs/20260614-043531-file-handoff-contract-probe.md) (2026-06-14 04:35 - Handoff Probe)
+- **Previous Handoff**: [.agents/sentinel/handoffs/20260614-0450-live-queue-refactor-sync.md](file:///Users/u_mo_c/Documents/taption/.agents/sentinel/handoffs/20260614-0450-live-queue-refactor-sync.md) (2026-06-14 04:50 - Live Queue Refactor Sync)
+- **Previous Handoff**: [.agents/sentinel/handoffs/20260614-0342-keyboard-dismiss.md](file:///Users/u_mo_c/Documents/taption/.agents/sentinel/handoffs/20260614-0342-keyboard-dismiss.md) (2026-06-14 03:42 - Keyboard Dismiss Race Fix)
+
+---
+
+# Handoff Report — All Core, UX, UI, and Tests Source Code Review
+
+## 1. Observation
+- Static analysis and codebase-wide code review was performed on all Core (`ios/Taption/Core`), UX (`ios/Taption/UX`), UI (`ios/Taption/UI`), and Tests (`ios/TaptionTests`) files.
+- The review focused on detecting P0/P1 vulnerabilities, reference cycle leaks, concurrency/data races, file coordination Sandbox issues, UX state machine regressions, and test suite gaps.
+
+## 2. Logic Chain
+- **Core Codebase (P0/P1)**:
+  - *In-Memory Zipping (LumaProjectExport.swift)*: Zipping large video project packages loads the entire file into RAM, risking OOM crashes. Needs streaming-based ZIP creation.
+  - *Double Continuation Resume (PhotoLibraryVideoPlaybackPipeline.swift)*: Resuming a continuation during an asset request's `isDegraded` pass, and then resuming it again for the high-quality pass crashes the app.
+  - *Unsynchronized Background Mutation (VoiceInputLiveVADCapture.swift)*: Mutating `@MainActor`-isolated VAD state variables directly inside a background audio thread tap callback causes data races.
+  - *Security Scoped URL Leak (ContentViewModel.swift)*: Not releasing security-scoped resource accesses in `deinit` leaks sandbox tokens.
+- **UX Codebase (P0/P1)**:
+  - *Focus Trapping on Hardware Keyboard (EditorTextInputNavigationController.swift)*: Disabling shortcut bars when using hardware keyboards prevents `keyboardDidHideNotification` from firing, trapping editor states in `.editingSubtitleEditor`.
+  - *Silence Segment Parity check (SubtitleBoundaryDragging.swift)*: `canEnterWholeSegmentMove` lacks neighbor checks. It enters whole-segment move even if both sides of the subtitle are gaps, violating the trim/grow requirement.
+  - *Exact Seek Overhead on AV1 (TimelineScrubSeekCoalescer.swift)*: exact seeks at 30 FPS clogs VLC rendering queue. Needs a lower seek FPS limit (e.g. 5-10 FPS) for AV1 videos.
+  - *Move Cursor Anchor Inversion (SubtitleFrameTrackGestureManager+Move.swift)*: Yellow insertion cursor is hardcoded to target start frame. Must align with left boundary on left-drag, and right boundary on right-drag.
+- **UI Codebase (P0/P1)**:
+  - *StateObject Closure Struct Capture (EditorCanvasView.swift)*: `@StateObject` closures strongly capture `self` (struct copy), creating strong reference cycles and leaking the canvas.
+  - *Background Task Cancellation Failure (ContentViewModel+ExportVideo.swift)*: Spawning a detached task (`Task.detached`) for sync video rendering fails to propagate cancellation, wasting CPU/GPU resources on cancelled exports.
+  - *Uncancelled Debounce Tasks (SubtitleEditorRowView.swift)*: Text commit tasks do not get cancelled on `onDisappear`, leading to late writes on dismissed states.
+- **Tests Codebase (P0/P1)**:
+  - *Parameter Invalidation in Tests (TimelineTrackpadGesturePolicyTests.swift)*: Ignores custom pinch/slice parameters in gesture decisions, creating false confidence since default tests pass but custom parameters are ignored.
+  - *Missing Keypress Simulation Tests (SubtitleMultilineTextInputViewTests.swift)*: Missing tests simulating keyboard navigation keys (Return, Escape, Arrows) in `pressesBegan`.
+
+## 3. Caveats
+- This was a support-review-only task. Absolutely no changes, commits, or patches have been applied to the code.
+- Verification assumes that the current code runs and tests pass under their existing configurations.
+
+## 4. Conclusion
+- A comprehensive set of P0/P1 issues was identified and documented across Core, UX, UI, and Tests.
+- Resolving these issues will secure the 01.00.02 release against crashes, memory/token leaks, and keyboard/VAD layout regressions.
+- Marked as `DEX_REVIEW_READY`.
+
+## 5. Verification Method
+- Clean build of the app:
+  ```bash
+  xcodebuild -project taption.xcodeproj -scheme Taption -destination 'generic/platform=iOS' build -quiet
+  ```
+- Run the unit test suite:
+  ```bash
+  xcodebuild test -project taption.xcodeproj -scheme Taption -destination 'platform=iOS Simulator,name=iPad Air 11-inch (M4)' -quiet
+  ```
+
+---
+
+# Handoff Report — AV1 First-Load Thumbnail/Frame Missing Before Playback
+
+
+## 1. Observation
+- When loading an AV1 video in the iOS Taption app, the video player canvas displays a black/blank screen initially if loaded in a paused state.
+- After playback starts once, the thumbnail and video frames render correctly.
+- This occurs specifically in the SwiftVLC/libVLC software playback path.
+
+## 2. Logic Chain
+- In `configureIfNeeded(...)` of `AV1SoftwarePlaybackController.swift`, `load(media)` is called, followed immediately by `seek` and `nextFrame()`.
+- Because SwiftVLC's media loading and demuxing happen asynchronously in a background thread, the player is still in the `.idle` or `.opening` state when those are called.
+- Therefore, seek/step commands are ignored by the player because the decoding pipeline is not active yet, resulting in a blank canvas.
+- Also, VLC's thumbnail generator fails or times out when requested at 0 ms before the file is fully parsed.
+
+## 3. Caveats
+- Since this is a review-only task, no changes have been applied to the codebase.
+- Warm-up sequence must ensure that internal playback is muted to avoid transient audio leakage.
+
+## 4. Conclusion
+- Implementing a decoder warm-up sequence: if the player is loaded in a paused state, start playing internally and subscribe to events. Once the player transitions to `.playing` (or receives a video output event), immediately pause the player, seek to `currentTime`, and call `nextFrame()`.
+- Defer `requestAV1SoftwarePreviewThumbnail` until the player state is ready, or implement a retry mechanism.
+
+## 5. Verification Method
+- Execute tests:
+  ```bash
+  xcodebuild test -project taption.xcodeproj -scheme Taption -destination 'platform=iOS Simulator,name=iPad Air 11-inch (M4)' -only-testing:TaptionTests/PlaybackSeekPolicyTests
+  ```
+- Manually load an AV1 video, confirm first frame is shown immediately, and seek when paused.
+
+---
+
 # Handoff Report — AV1 Playback Toggle/Pause Issue Analysis
 
 ## 1. Observation

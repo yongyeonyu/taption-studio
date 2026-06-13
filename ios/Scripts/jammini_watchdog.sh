@@ -6,12 +6,14 @@ usage() {
 Usage:
   Scripts/jammini_watchdog.sh --status [--conversation-id <id>]
   Scripts/jammini_watchdog.sh --ack-probe [--conversation-id <id>] [--timeout-seconds <n>]
+  Scripts/jammini_watchdog.sh --handoff-probe [--conversation-id <id>] [--timeout-seconds <n>]
   Scripts/jammini_watchdog.sh --once [--conversation-id <id>] [--idle-minutes <n>] [--cooldown-minutes <n>] [--dry-run]
   Scripts/jammini_watchdog.sh --watch [--conversation-id <id>] [--idle-minutes <n>] [--cooldown-minutes <n>] [--interval-seconds <n>] [--dry-run]
 
 Examples:
   Scripts/jammini_watchdog.sh --status
   Scripts/jammini_watchdog.sh --ack-probe
+  Scripts/jammini_watchdog.sh --handoff-probe
   Scripts/jammini_watchdog.sh --once --dry-run
   Scripts/jammini_watchdog.sh --watch --interval-seconds 900
 EOF
@@ -250,7 +252,7 @@ while time.time() <= deadline:
             and str(data.get("recipient") or "") == worker_id
             and "RESOURCE_EXHAUSTED" in str(data.get("content") or ""),
         )
-    if root_signal and (worker_id == canonical_id or worker_receipt or worker_delivery):
+    if root_ack and (worker_id == canonical_id or worker_receipt):
         break
     time.sleep(1)
 
@@ -263,6 +265,11 @@ print(f"root_ack_visible={'yes' if root_ack else 'no'}")
 if root_ack:
     print(f"root_ack_path={root_ack[1]}")
     print(f"root_ack_content={compact_content(root_ack[2])}")
+    print("root_ack_protocol=ok")
+elif root_signal:
+    print("root_ack_protocol=fail-non-ack-root-signal")
+else:
+    print("root_ack_protocol=missing")
 
 if worker_id == canonical_id:
     print("worker_chat_visible=same-conversation")
@@ -423,24 +430,31 @@ assign_task_once() {
 }
 
 run_ack_probe() {
-  local resolved_conversation_id canonical_conversation_id teamwork_conversation_id active_conversation_id resolution_reason
-  if [[ -n "$conversation_id" ]]; then
-    resolved_conversation_id="$conversation_id"
-  elif resolved_conversation_id="$(jammini_team_conversation_id)"; then
-    :
-  elif resolved_conversation_id="$(canonical_project_conversation_id)"; then
-    :
-  else
-    printf 'status=no-conversation\n'
-    return 0
-  fi
-
+  local resolved_conversation_id canonical_conversation_id teamwork_conversation_id active_conversation_id resolution_reason requested_conversation_id conversation_rebased
   canonical_conversation_id="$(canonical_project_conversation_id || true)"
   teamwork_conversation_id="$(jammini_team_conversation_id || true)"
   active_conversation_id="$(active_project_conversation_id || true)"
   resolution_reason="$(conversation_resolution_value resolution_reason || true)"
   if [[ -z "$canonical_conversation_id" ]]; then
     printf 'status=no-canonical-conversation\n'
+    return 0
+  fi
+
+  requested_conversation_id="$conversation_id"
+  conversation_rebased="no"
+  if [[ -n "$conversation_id" ]]; then
+    if [[ "$conversation_id" == "$canonical_conversation_id" && -n "$teamwork_conversation_id" && "$teamwork_conversation_id" != "$canonical_conversation_id" ]]; then
+      resolved_conversation_id="$teamwork_conversation_id"
+      conversation_rebased="canonical-to-teamwork"
+    else
+      resolved_conversation_id="$conversation_id"
+    fi
+  elif [[ -n "$teamwork_conversation_id" ]]; then
+    resolved_conversation_id="$teamwork_conversation_id"
+  elif [[ -n "$canonical_conversation_id" ]]; then
+    resolved_conversation_id="$canonical_conversation_id"
+  else
+    printf 'status=no-conversation\n'
     return 0
   fi
 
@@ -456,9 +470,103 @@ run_ack_probe() {
   printf 'canonical_conversation_id=%s\n' "$canonical_conversation_id"
   printf 'jammini_team_conversation_id=%s\n' "$teamwork_conversation_id"
   printf 'resolution_reason=%s\n' "$resolution_reason"
+  printf 'requested_conversation_id=%s\n' "$requested_conversation_id"
+  printf 'conversation_rebased=%s\n' "$conversation_rebased"
   printf 'conversation_id=%s\n' "$resolved_conversation_id"
   printf 'probe_start_epoch=%s\n' "$probe_start_epoch"
   wait_for_probe_receipts "$canonical_conversation_id" "$resolved_conversation_id" "$probe_start_epoch" "$timeout_seconds"
+}
+
+wait_for_handoff_probe() {
+  local handoff_path="$1"
+  local probe_id="$2"
+  local timeout="$3"
+  local deadline now handoff_file_visible handoff_index_visible handoff_first_line
+  deadline=$(( $(date +%s) + timeout ))
+  handoff_file_visible="no"
+  handoff_index_visible="no"
+  handoff_first_line=""
+
+  while true; do
+    if [[ -f "$handoff_path" ]] && grep -Fq "PROBE_ID=${probe_id}" "$handoff_path"; then
+      handoff_file_visible="yes"
+      handoff_first_line="$(sed -n '1p' "$handoff_path")"
+      if grep -Fq "$handoff_path" "$workspace_root/.agents/sentinel/handoff.md" \
+        || grep -Fq "${handoff_path#$workspace_root/}" "$workspace_root/.agents/sentinel/handoff.md"; then
+        handoff_index_visible="yes"
+      fi
+      if [[ "$handoff_index_visible" == "yes" ]]; then
+        printf 'handoff_file_visible=yes\n'
+        printf 'handoff_path=%s\n' "$handoff_path"
+        printf 'handoff_first_line=%s\n' "$handoff_first_line"
+        printf 'handoff_marker_visible=yes\n'
+        printf 'handoff_index_visible=yes\n'
+        return 0
+      fi
+    fi
+
+    now="$(date +%s)"
+    if (( now >= deadline )); then
+      printf 'handoff_file_visible=%s\n' "$handoff_file_visible"
+      printf 'handoff_path=%s\n' "$handoff_path"
+      [[ -n "$handoff_first_line" ]] && printf 'handoff_first_line=%s\n' "$handoff_first_line"
+      printf 'handoff_marker_visible=%s\n' "$handoff_file_visible"
+      printf 'handoff_index_visible=%s\n' "$handoff_index_visible"
+      return 0
+    fi
+    sleep 1
+  done
+}
+
+run_handoff_probe() {
+  local resolved_conversation_id canonical_conversation_id teamwork_conversation_id active_conversation_id resolution_reason requested_conversation_id conversation_rebased
+  canonical_conversation_id="$(canonical_project_conversation_id || true)"
+  teamwork_conversation_id="$(jammini_team_conversation_id || true)"
+  active_conversation_id="$(active_project_conversation_id || true)"
+  resolution_reason="$(conversation_resolution_value resolution_reason || true)"
+  if [[ -z "$canonical_conversation_id" ]]; then
+    printf 'status=no-canonical-conversation\n'
+    return 0
+  fi
+
+  requested_conversation_id="$conversation_id"
+  conversation_rebased="no"
+  if [[ -n "$conversation_id" ]]; then
+    if [[ "$conversation_id" == "$canonical_conversation_id" && -n "$teamwork_conversation_id" && "$teamwork_conversation_id" != "$canonical_conversation_id" ]]; then
+      resolved_conversation_id="$teamwork_conversation_id"
+      conversation_rebased="canonical-to-teamwork"
+    else
+      resolved_conversation_id="$conversation_id"
+    fi
+  elif [[ -n "$teamwork_conversation_id" ]]; then
+    resolved_conversation_id="$teamwork_conversation_id"
+  elif [[ -n "$canonical_conversation_id" ]]; then
+    resolved_conversation_id="$canonical_conversation_id"
+  else
+    printf 'status=no-conversation\n'
+    return 0
+  fi
+
+  local probe_id handoff_rel handoff_path
+  probe_id="$(date +%Y%m%d-%H%M%S)"
+  handoff_rel=".agents/sentinel/handoffs/${probe_id}-watchdog-handoff-probe.md"
+  handoff_path="$workspace_root/$handoff_rel"
+
+  "$delegate_script" \
+    --conversation-id "$resolved_conversation_id" \
+    --role "잼민이" \
+    --scope "handoff route probe ${probe_id}" \
+    --request "통신 확인용 파일 handoff probe입니다. 코드/앱 파일은 읽거나 수정하지 마세요. 반드시 ${handoff_rel} 파일을 새로 만들고, 첫 줄은 DEX_REVIEW_READY, 본문에는 PROBE_ID=${probe_id} 와 판정대기: 덱스 직접 회수 필요 를 포함하세요. .agents/sentinel/handoff.md는 기존 내용을 절대 덮어쓰지 말고 상단 index에 ${handoff_rel} 포인터 1줄만 prepend하세요. chat ACK/WORKING은 참고용이므로 실패해도 괜찮고, root conversation에 WORKING은 보내지 마세요. 완료 후 추가 작업 없이 멈추세요."
+
+  printf 'active_conversation_id=%s\n' "$active_conversation_id"
+  printf 'canonical_conversation_id=%s\n' "$canonical_conversation_id"
+  printf 'jammini_team_conversation_id=%s\n' "$teamwork_conversation_id"
+  printf 'resolution_reason=%s\n' "$resolution_reason"
+  printf 'requested_conversation_id=%s\n' "$requested_conversation_id"
+  printf 'conversation_rebased=%s\n' "$conversation_rebased"
+  printf 'conversation_id=%s\n' "$resolved_conversation_id"
+  printf 'probe_id=%s\n' "$probe_id"
+  wait_for_handoff_probe "$handoff_path" "$probe_id" "$timeout_seconds"
 }
 
 watchdog_cycle() {
@@ -546,6 +654,10 @@ while (( $# > 0 )); do
       mode="ack-probe"
       shift
       ;;
+    --handoff-probe)
+      mode="handoff-probe"
+      shift
+      ;;
     --once)
       mode="once"
       shift
@@ -594,6 +706,9 @@ done
 case "$mode" in
   ack-probe)
     run_ack_probe
+    ;;
+  handoff-probe)
+    run_handoff_probe
     ;;
   status)
     watchdog_cycle

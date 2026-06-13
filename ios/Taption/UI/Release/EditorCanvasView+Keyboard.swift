@@ -288,12 +288,15 @@ extension EditorCanvasView {
     }
 
     func moveKeyboardNavigationLeft() {
-        defer { textInputNavigationController.endKeyboardNavigationInteraction() }
+        // The floating button's touch lifecycle owns the matching end call.
+        // Ending here drops the UITextView resign shield before touch-ended,
+        // which can close edit mode when the cursor is already at the edge.
         _ = textInputNavigationController.moveCursorLeft()
     }
 
     func moveKeyboardNavigationRight() {
-        defer { textInputNavigationController.endKeyboardNavigationInteraction() }
+        // Keep retention active even when the cursor cannot move further.
+        // The button touch-ended callback releases it after UIKit settles.
         _ = textInputNavigationController.moveCursorRight()
     }
 

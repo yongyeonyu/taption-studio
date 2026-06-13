@@ -47,7 +47,7 @@ struct SegmentTimelineBlockView: View {
     @State var bodyDragTouchOffsetX: CGFloat?
     @State var longPressTouchOffsetX: CGFloat?
     @State var bodyMoveVisualOffsetX: CGFloat = 0
-    @State var bodyMoveFrameSmoother = SubtitleDragFrameSmoother.immediateResponse()
+    @State var bodyMoveFrameSmoother = SubtitleDragFrameSmoother.wholeSegmentMove()
     @State var isTextFocused = false
     @State var pendingTextCommitTask: Task<Void, Never>?
     @State var isLongPressMergeActive = false

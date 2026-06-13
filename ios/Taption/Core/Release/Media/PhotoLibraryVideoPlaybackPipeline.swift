@@ -118,8 +118,7 @@ enum PhotoLibraryVideoPlaybackPipeline {
         return try await withCheckedThrowingContinuation { continuation in
             PHImageManager.default().requestAVAsset(forVideo: asset, options: options) { avAsset, _, info in
                 if let isDegraded = info?[PHImageResultIsDegradedKey] as? Bool,
-                   isDegraded,
-                   avAsset == nil {
+                   isDegraded {
                     return
                 }
                 if let isCancelled = info?[PHImageCancelledKey] as? Bool, isCancelled {

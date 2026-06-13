@@ -12,6 +12,23 @@
 
 ## Lessons
 
+### 2026-06-14
+- 잼민이 협업 상태는 root `ACK`와 worker `WORKING`을 분리해서 확인해야 한다.
+  - 이유: worker/team 대화에 패킷이 배달되어도 root conversation에 `WORKING`만 올라오고 `ACK`가 없으면 사용자는 잼민이가 일감을 받은 사실을 명확히 볼 수 없다. 이 상태를 정상 협업으로 보고하면 “잼민이가 논다”는 오판과 실제 라우팅 장애가 섞인다.
+  - 원칙: `ios/Scripts/jammini_watchdog.sh --ack-probe`에서 `root_ack_protocol=ok`와 worker receipt가 같이 보여야 정상이다. root에 non-ACK signal만 있으면 broken route로 보고, 덱스는 파일 handoff를 직접 검토해 relay하되 live 협업이라고 주장하지 않는다.
+- 자석 off 상태에서는 single-gap-close 전용 강제 attach도 꺼야 한다.
+  - 이유: 일반 magnet snap만 끄고 `singleGapAttachmentFrameIfNearOneGapClose` / exact gap attachment를 계속 켜두면 사용자가 자막 길이를 늘릴 때 자석을 껐는데도 무음 1개 경계에 붙는 것처럼 보인다.
+  - 원칙: single-gap attachment는 magnet behavior로 취급한다. `enableMagnetSnapping == false`이면 gap 끝으로 강제 이동하지 않고, one-gap popup suppression은 exact/inside-gap close 판정과 overwrite/popup 판정으로 별도 유지한다.
+- floating `<-` / `->` 커서 버튼은 커서가 텍스트 처음/끝에 있어도 편집모드를 종료하면 안 된다.
+  - 이유: 좌/우 커서 이동은 버튼 touch lifecycle이 `begin/endKeyboardNavigationInteraction`을 소유한다. 액션 함수 안에서 즉시 `endKeyboardNavigationInteraction`을 호출하면, 커서가 더 이상 움직이지 않는 경계 상황에서 UIKit resign 방어막이 touch-ended 전에 풀려 자막세그먼트/자막에디터 편집모드가 `.normal`로 내려갈 수 있다.
+  - 원칙: left/right 액션은 커서 이동만 시도하고 interaction 종료는 floating button touch-ended callback에 맡긴다. `moveCursorLeft/Right == false`는 edit exit 신호가 아니다.
+- floating 위/아래 이동 직후 늦게 도착한 `keyboardWillHide`는 새 텍스트 focus가 살아 있으면 무시한다.
+  - 이유: 이전 row의 `resignFirstResponder`가 예약한 keyboard-hide notification이 새 row의 `becomeFirstResponder` 이후 뒤늦게 들어오면, pending transfer와 navigation source가 이미 비어 있어 software keyboard hide key처럼 오판될 수 있다.
+  - 원칙: `shouldDismissEditingOnSoftwareKeyboardHide`는 `isSubtitleEditorTextFocused` 또는 `isTimelineSubtitleTextFocused`가 true이면 false를 반환한다. 실제 키보드 숨기기 버튼으로 편집 종료하는 계약은 텍스트 focus가 사라진 상태에서만 허용한다.
+- 자막세그먼트 이동모드 커서는 드래그 방향의 segment edge를 기준으로 표시한다.
+  - 이유: 이동모드 자체가 안정화된 상태에서 커서를 항상 start frame에 두면 오른쪽 이동 시 사용자는 자막의 왼쪽 끝을 끌고 있는 것처럼 느낀다. 반대로 커서를 길이/재정렬 결과에 묶으면 긴 자막에서 이동 거리가 왜곡되어 보인다.
+  - 원칙: 왼쪽으로 이동할 때 커서는 이동 대상의 왼쪽 시작점, 오른쪽으로 이동할 때 커서는 이동 대상의 오른쪽 끝점에 둔다. 실제 reorder/snap/pause-lock 동작은 건드리지 말고 cursor frame 계산만 방향별 leading/trailing edge로 분리한다.
+
 ### 2026-06-13
 - 핫픽스로 들어간 외부 리소스 플레이어/타이머/장기 Task는 ViewModel/UI에 직접 누적하지 말고 lifecycle owner를 분리한다.
   - 이유: SwiftVLC/libVLC player, StoreKit transaction stream, CADisplayLink, Timer, AVAudioEngine 같은 리소스는 SwiftUI state와 달리 명시적 stop/cancel/invalidate가 필요하다. ViewModel extension에 임시로 붙이면 deinit에서 빠뜨리기 쉽고, helper가 자기 자신을 강하게 잡는 retain cycle도 생긴다.
@@ -35,9 +52,9 @@
 - AV1 preview/playback은 원본 asset을 유지하되 AVKit controller placeholder 경로로 바꾸지 않는다.
   - 이유: `AVPlayerViewController`를 패널 preview surface로 쓰면 AV1을 못 그리는 기기에서 QuickTime `Q` placeholder만 보일 수 있다. compatibility HEVC proxy로 교체하면 owner의 AV1 direct playback 계약도 깨진다.
   - 원칙: import/playback asset은 원본 AV1을 그대로 유지한다. AVPlayer는 타임라인/오디오 기준으로 유지하고, AV1 영상 표시만 SwiftVLC/libVLC `VideoView`로 우회한다. HEVC/H.265 강제는 burned subtitle export policy에서만 처리한다.
-- AV1 첫 프레임/스크럽 미리보기는 AVFoundation 썸네일 경로가 아니라 SwiftVLC/libVLC thumbnail 경로를 사용한다.
-  - 이유: AV1 재생 화면은 SwiftVLC로 보이더라도 초기 썸네일과 터치패드 드래그 프리뷰가 `AVAssetImageGenerator` 또는 AVPlayer layer에 남아 있으면 지원되지 않는 기기에서 다시 빈 화면이나 QuickTime `Q` placeholder가 나온다.
-  - 원칙: AV1 source preview는 재생, 초기 첫 프레임, paused scrub preview 모두 같은 libVLC decode family에 묶는다. 일반 영상의 AVFoundation 경로와 burned subtitle export HEVC/H.265 정책은 그대로 분리한다.
+- AV1 pause/scrub 미리보기는 generated thumbnail overlay가 아니라 SwiftVLC `VideoView` 자체를 single source로 둔다.
+  - 이유: libVLC thumbnail request도 AV1 소스에서는 요청 시각이 아니라 첫 프레임을 반환할 수 있다. 이 이미지를 paused/scrub overlay로 올리면 실제 SwiftVLC player가 올바른 시간으로 seek되어도 첫 프레임 이미지가 화면을 가린다.
+  - 원칙: AV1 초기 로드 fallback thumbnail은 허용하되, play/pause/seek/timeline drag가 시작되면 thumbnail task와 image를 즉시 비우고 SwiftVLC player surface만 보이게 한다. 일반 영상의 AVFoundation 경로와 burned subtitle export HEVC/H.265 정책은 그대로 분리한다.
 - SwiftVLC처럼 GitHub release binary target을 추가한 뒤 Xcode가 `Resolve Package Graph`에서 멈추면 keychain auth lookup을 먼저 의심한다.
   - 이유: SwiftPM의 기본 keychain authorization provider가 공개 GitHub artifact 다운로드 전 `SecItemCopyMatching`에서 블록될 수 있다.
   - 원칙: Taption Xcode wrapper는 기본으로 `-packageAuthorizationProvider netrc`를 붙여 keychain 조회를 피한다. 직접 xcodebuild를 실행할 때도 SwiftVLC package graph가 멈추면 같은 옵션을 먼저 붙인다.

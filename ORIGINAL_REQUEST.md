@@ -596,3 +596,174 @@ Rules:
 - Keep context light.
 - Output a detailed handoff.md in your working directory and report the findings back.
 - Be concise.
+
+## Follow-up — 2026-06-13T19:53:23Z
+
+DEX_TASK_PACKET
+프로젝트: /Users/u_mo_c/Documents/taption
+역할: 서린
+범위: AV1 first-load thumbnail missing before playback
+요청: Support review only, no edits. 증상: AV1 codec 영상은 재생 후 썸네일/프레임이 잘 나오지만 처음 불러온 직후에는 썸네일이 안 나온다. 원인 후보를 초기 warm-up/first frame/preview seek 경로 중심으로 찾아라. AVAssetImageGenerator로 우회하지 말고 SwiftVLC/libVLC software playback path 기준. owner 함수, smallest fix, focused test 후보를 .agents/sentinel/handoffs/ 새 timestamp 파일로 DEX_REVIEW_READY 형식 저장하고 index만 prepend. Chat ACK는 참고용.
+
+## Follow-up — 2026-06-13T20:02:32Z
+
+DEX_TASK_PACKET
+프로젝트: /Users/u_mo_c/Documents/taption
+역할: 한결
+범위: all Core source review
+요청: Support review only, no edits. 모든 Core 소스파일을 직접 산출해서 리뷰: find ios/Taption/Core -type f \( -name '*.swift' -o -name '*.m' -o -name '*.mm' -o -name '*.h' -o -name '*.metal' \) | sort. 범위는 Core/Common, Core/Release, Core/Beta 전체. 관점: architecture/state ownership/memory/resource lifetime/security-scope/export/media/monetization risk. P0/P1 actionable findings만 파일:라인 근거와 함께 작성. 단순 스타일/취향/이미 테스트 있는 내용 제외. 모든 파일을 다 읽었는지 coverage 요약 포함. 결과는 .agents/sentinel/handoffs/ 새 timestamp 파일에 DEX_REVIEW_READY 형식으로 저장하고 index만 prepend.
+
+## Follow-up — 2026-06-13T20:02:47Z
+
+DEX_TASK_PACKET
+프로젝트: /Users/u_mo_c/Documents/taption
+역할: 한결
+범위: all UX source review
+요청: Support review only, no edits. 모든 UX 소스파일을 직접 산출해서 리뷰: find ios/Taption/UX -type f \( -name '*.swift' -o -name '*.m' -o -name '*.mm' -o -name '*.h' -o -name '*.metal' \) | sort. 범위는 UX/Common, UX/Release, UX/Beta 전체. 관점: editor state machines, timeline drag sessions, snapping/overwrite contracts, keyboard/focus policies, gesture smoothing, undo/redo state. P0/P1 actionable findings만 파일:라인 근거와 함께 작성. 사용자가 반복 지적한 계약(키보드 숨기기, floating buttons, one-gap overwrite, whole-segment move, AV1 seek)은 반드시 회귀 위험 확인. 모든 파일 coverage 요약 포함. 결과는 .agents/sentinel/handoffs/ 새 timestamp 파일에 DEX_REVIEW_READY 형식으로 저장하고 index만 prepend.
+
+## Follow-up — 2026-06-13T20:02:59Z
+
+DEX_TASK_PACKET
+프로젝트: /Users/u_mo_c/Documents/taption
+역할: 유진
+범위: all UI source review
+요청: Support review only, no edits. 모든 UI 소스파일을 직접 산출해서 리뷰: find ios/Taption/UI ios/Taption/ContentView.swift ios/Taption/TaptionApp.swift -type f \( -name '*.swift' -o -name '*.m' -o -name '*.mm' -o -name '*.h' -o -name '*.metal' \) 2>/dev/null | sort. 범위는 UI/Common, UI/Release, UI/Beta 및 앱 진입 UI. 관점: SwiftUI lifecycle, hit testing, keyboard/layout, video panel AV1 overlay, timeline rendering, gesture conflicts, memory retention via Tasks/closures. P0/P1 actionable findings만 파일:라인 근거와 함께 작성. 반복 회귀 계약(자막세그먼트 키보드 위 lift, floating buttons not dismissing, move cursor, AV1 first thumbnail/scrub)을 반드시 확인. 모든 파일 coverage 요약 포함. 결과는 .agents/sentinel/handoffs/ 새 timestamp 파일에 DEX_REVIEW_READY 형식으로 저장하고 index만 prepend.
+
+## Follow-up — 2026-06-13T20:04:08Z
+
+DEX_TASK_PACKET
+프로젝트: /Users/u_mo_c/Documents/taption
+역할: 서린
+범위: all Tests source review
+요청: Support review only, no edits. 모든 테스트 소스파일을 직접 산출해서 리뷰: find ios/TaptionTests -type f \( -name '*.swift' -o -name '*.m' -o -name '*.mm' -o -name '*.h' -o -name '*.metal' \) | sort. 범위는 TaptionTests/Core, UX, UI 전체. 관점: critical regression coverage, false confidence, missing owner-path tests for dirty changes, brittle tests, AV1 first thumbnail/scrub, keyboard/floating-button retention, one-gap overwrite, whole-segment move cursor, monetization/ad contracts. P0/P1 actionable findings만 파일:라인 근거와 함께 작성. 모든 파일 coverage 요약 포함. 결과는 .agents/sentinel/handoffs/ 새 timestamp 파일에 DEX_REVIEW_READY 형식으로 저장하고 index만 prepend.
+
+## Follow-up — 2026-06-13T20:04:22Z
+
+You are 서린 (QA Specialist - All Tests Source Review). Your task is:
+1. Conduct a static analysis and code review of all Tests source files in the project.
+2. Scope: `ios/TaptionTests` (including Core, UX, UI subdirectories entirely).
+3. Identify files using:
+   find ios/TaptionTests -type f \( -name '*.swift' -o -name '*.m' -o -name '*.mm' -o -name '*.h' -o -name '*.metal' \) | sort
+4. View all files in the scope and perform static review.
+5. Focus areas: critical regression coverage, false confidence, missing owner-path tests for dirty changes, brittle tests, AV1 first thumbnail/scrub, keyboard/floating-button retention, one-gap overwrite, whole-segment move cursor, monetization/ad contracts.
+6. Write only P0/P1 actionable findings with exact file and line number references.
+7. Output findings to `.agents/sentinel/handoffs/` in a new timestamped file (e.g. `20260614-xxxxxx-tests-source-review.md`) in DEX_REVIEW_READY format, prepend the pointer to `.agents/sentinel/handoff.md`, and write a detailed analysis.md and handoff.md inside your working directory: `/Users/u_mo_c/Documents/taption/.agents/reviewer_seorin_tests_audit/`.
+8. Strictly support review only: no edits, no patches, no commits.
+9. When completed, send_message back to the parent agent (conversation ID: ed6791ce-fda5-451d-a55f-742eee0b4d2a).
+
+Your working directory is: /Users/u_mo_c/Documents/taption/.agents/reviewer_seorin_tests_audit/
+
+## Follow-up — 2026-06-13T20:10:40Z
+
+프로젝트: /Users/u_mo_c/Documents/taption
+역할: 유진
+범위: whole-segment move cursor anchor review
+요청: Support review only, no edits. 자막 전체 이동모드가 현재 잘 동작하므로 동작은 보존하고, 드래그 방향별 이동 커서 앵커만 확인하세요. 요구사항: 왼쪽으로 드래그하면 이동 커서는 자막의 왼쪽 시작점에서 시작, 오른쪽으로 드래그하면 자막의 오른쪽 끝점에서 시작. owner 파일은 SubtitleFrameTrackGestureManager+Move.swift, SubtitleFrameTrackView.swift, SubtitleSegmentDragPreviewPolicy.swift, 관련 tests로 한정. 현재 구현에서 cursor frame/x가 어디서 계산되는지, 최소 패치 지점과 필요한 focused test를 DEX_REVIEW_READY로 .agents/sentinel/handoffs/ 새 파일에 남기세요.
+
+HANDOFF_CONTRACT:
+1. Chat ACK/WORKING은 참고용이다. 최종 신뢰 기준은 물리 파일이다.
+2. review/draft 결과가 있으면 .agents/sentinel/handoffs/ 아래 새 timestamp 파일에 DEX_REVIEW_READY 형식으로 저장한다.
+3. .agents/sentinel/handoff.md는 기존 내용을 절대 overwrite하지 말고, 상단 index pointer만 prepend한다.
+4. root conversation에 WORKING을 보내지 않는다. 확실히 ACK를 보낼 수 없으면 chat signal을 생략하고 파일 handoff만 완료한다.
+
+대상 파일:
+(none)
+규칙:
+- 구현하지 말고 요청된 support/review/draft만 수행
+- 요청 범위를 넓히지 말 것
+- dirty worktree 보존
+- 사용자에게 보이는 앱 문구는 English 유지
+- root conversation id: aa4dc40d-4c66-45ce-ab51-5d55440a5ba6
+- HANDOFF_CONTRACT가 이 규칙 목록보다 우선한다
+- Simulator는 owner가 명시한 경우에만 기본 검증에 포함
+- release/commit/push/account/payment/ad-console decision은 하지 말 것
+- recurring timer, self-spawned heartbeat, idle nag task를 만들지 말 것
+- active 상태에서는 ACK, WORKING, DONE, BLOCKED만 짧게 출력할 것
+- 정말 idle이고 현재 bounded task가 없을 때만 10분 이상 간격으로 새 일감을 요청할 것
+- 최신 DEX control update가 오래된 규칙보다 우선이다
+
+반환 형식:
+DEX_REVIEW_READY
+역할:
+범위:
+읽은 파일:
+결론:
+findings:
+defer:
+덱스 확인 포인트:
+
+## Follow-up — 2026-06-14T05:10:51+09:00
+
+DEX_TASK_PACKET
+역할: 유진
+범위: whole-segment move cursor anchor review
+요청: Support review only, no edits. 자막 전체 이동모드가 현재 잘 동작하므로 동작은 보존하고, 드래그 방향별 이동 커서 앵커만 확인하세요.
+요구사항: 왼쪽으로 드래그하면 이동 커서는 자막의 왼쪽 시작점에서 시작, 오른쪽으로 드래그하면 자막의 오른쪽 끝점에서 시작.
+owner 파일:
+- Taption/UX/Release/SubtitleFrameTrackGestureManager+Move.swift
+- Taption/UI/Release/SubtitleFrameTrackView.swift
+- Taption/UX/Release/SubtitleSegmentDragPreviewPolicy.swift
+- 관련 tests
+
+태스크:
+1. 현재 구현에서 cursor frame/x가 어디서 어떻게 계산되는지 분석하십시오.
+2. 왼쪽/오른쪽 드래그 방향에 따라 이동 커서 앵커를 각각 시작점/끝점으로 설정하기 위한 최소 패치 지점과 코드 수정 가이드를 작성하십시오.
+3. 관련하여 추가/수정해야 할 focused test 후보들을 발굴하십시오.
+4. 분석 및 검토 결과를 `DEX_REVIEW_READY` 형식으로 작성하여 `.agents/sentinel/handoffs/` 디렉토리 아래 새 timestamp 파일(예: `20260614-xxxxxx-whole-segment-move-cursor.md`)에 저장하고, `.agents/sentinel/handoff.md` 상단 인덱스에 이 새 handoff 파일 경로를 prepend하십시오 (기존 handoff.md 내용을 지우거나 overwrite하지 말고 오직 상단 index pointer만 추가해야 합니다).
+5. 본인의 working directory인 `/Users/u_mo_c/Documents/taption/.agents/reviewer_yujin_whole_segment_move_cursor/` 아래에 detailed `handoff.md`와 `analysis.md`를 작성하십시오.
+6. 완료되면 parent agent (conversation ID: ed6791ce-fda5-451d-a55f-742eee0b4d2a)에게 결과를 보고하는 send_message를 호출하십시오.
+
+규칙:
+- 구현하지 말고 요청된 support/review/draft만 수행
+- 요청 범위를 넓히지 말 것
+- dirty worktree 보존
+- 사용자에게 보이는 앱 문구는 English 유지
+- Simulator는 owner가 명시한 경우에만 기본 검증에 포함
+- release/commit/push/account/payment/ad-console decision은 하지 말 것
+- recurring timer, self-spawned heartbeat, idle nag task를 만들지 말 것
+- active 상태에서는 ACK, WORKING, DONE, BLOCKED만 짧게 출력할 것
+- 최신 DEX control update가 오래된 규칙보다 우선이다
+
+Working directory: /Users/u_mo_c/Documents/taption/.agents/reviewer_yujin_whole_segment_move_cursor/
+
+## Follow-up — 2026-06-13T20:17:05Z
+
+Fixes and improvements to the subtitle segment editor mode in Taption, resolving UI/UX clipping, handle overlap, focus retention under keyboard, and arrow navigation bugs.
+
+Working directory: /Users/u_mo_c/Documents/taption
+Integrity mode: benchmark
+
+## Requirements
+
+### R1. Global Canvas Positioning and Visibility
+Move the global canvas timeline slightly upward so it is fully visible and not clipped. Currently, it is drawn in `EditorCanvasView+Widgets.swift` or `VideoTimelinePanels.swift`.
+
+### R2. Resize Handle Visibility
+Hide the L-shaped corner resize handle ("ㄴ"자 핸들) when the editor is in subtitle text editing mode (both subtitle editor panel and timeline segment editor). This handle is drawn by `EditorLayoutSplitHandleLayer` in `EditorWidgetLayoutHandleView.swift`. It should be hidden when `editorMode.isEditing` is true.
+
+### R3. Subtitle Editor Panel Frame Adjustments under Keyboard
+Modify the frame of the subtitle editor panel when keyboard text editing is active so that the active/selected row is not obscured by the keyboard.
+- Adjust the subtitle editor's widget frame height by subtracting the keyboard height during editing, keeping the overall safe area ignored to prevent other layouts from squishing.
+- Modify `subtitleEditorWidgetFrame(from:topReservedHeight:)` or the corresponding layout calculations to account for `keyboardHeight` when `isSubtitleEditorTextFocused` or `editingSubtitleEditorID != nil` is true.
+
+### R4. Arrow Navigation Dismiss Bug Fix
+Fix the bug where pressing hardware keyboard arrow keys in the subtitle editor row text field causes the editing mode to exit.
+- Inside `EditorCanvasView.swift`, the `onMoveUp` and `onMoveDown` callbacks of `GlobalKeyboardShortcutView` are currently bound to `selectAdjacentSubtitle(direction:)`, which terminates editing mode.
+- Update these callbacks so that if `editorMode.isEditing` is true, they route to `moveKeyboardNavigationUp()` and `moveKeyboardNavigationDown()` respectively, preserving the editing mode during focus transfer.
+
+## Acceptance Criteria
+
+### UI/UX Layout
+- [ ] Global canvas timeline is fully visible without clipping.
+- [ ] L-shaped handle is invisible when editing mode (`editorMode.isEditing`) is active.
+- [ ] Subtitle editor panel height is adjusted to fit above the keyboard during text editing.
+
+### Keyboard Navigation
+- [ ] Pressing Up/Down arrow keys on a hardware keyboard in subtitle editor editing mode successfully transfers focus to the adjacent row without exiting edit mode.
+
+## Verification Plan
+
+### Manual Verification
+- Deploy to a connected iPad device using `Scripts/install_connected_device.sh`.
+- Verify the global canvas positioning, resize handle visibility in editing mode, and subtitle editor frame height when editing with the software keyboard.
+- Verify that pressing Up/Down arrow keys on a hardware keyboard navigates rows while remaining in edit mode.

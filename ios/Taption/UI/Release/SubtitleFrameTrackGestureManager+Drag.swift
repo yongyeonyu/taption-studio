@@ -112,7 +112,8 @@ extension SubtitleFrameTrackGestureManager {
             segmentID: segmentID,
             edge: edge,
             requestedFrame: adjustedTargetFrame,
-            fps: videoState.normalizedFPS
+            fps: videoState.normalizedFPS,
+            enableMagnetSnapping: enableMagnetSnapping
         )
         let previewTargetFrame = singleGapAttachmentFrame ?? adjustedTargetFrame
         activeBoundaryDragFrame = previewTargetFrame
@@ -148,6 +149,28 @@ extension SubtitleFrameTrackGestureManager {
             from: source,
             fps: videoState.normalizedFPS
         )
+        if behavior == .singleEdgeMove {
+            let insertionCursorFrame = segmentMoveCursorFrame(
+                segmentID: segmentID,
+                source: source,
+                targetStartFrame: previewFrameRanges[segmentID]?.startFrame ?? previewTargetFrame,
+                videoState: videoState,
+                totalFrames: totalFrames
+            )
+            applySegmentMoveInsertionCursorFrame(
+                insertionCursorFrame
+            )
+            applySegmentMoveInsertionCursorRange(
+                segmentMoveInsertionCursorRange(
+                    segmentID: segmentID,
+                    source: source,
+                    targetStartFrame: previewFrameRanges[segmentID]?.startFrame ?? previewTargetFrame,
+                    totalFrames: totalFrames,
+                    targetCursorFrame: insertionCursorFrame,
+                    videoState: videoState
+                )
+            )
+        }
         updateBoundaryMergePreview(proposal)
         applyBoundarySnapFeedback(
             SubtitleBoundarySnapFeedback.resolve(
@@ -165,6 +188,7 @@ extension SubtitleFrameTrackGestureManager {
                 magnetSnappingStrengthStep: magnetSnappingStrengthStep
             )
         )
+        guard behavior != .singleEdgeMove else { return }
         guard previewFrameRanges != boundaryDragPreviewFrameRanges else { return }
         dragPreviewClock.scheduleBoundaryFrameRanges(previewFrameRanges)
     }
@@ -248,7 +272,8 @@ extension SubtitleFrameTrackGestureManager {
             segmentID: segmentID,
             edge: edge,
             requestedFrame: targetFrame,
-            fps: videoState.normalizedFPS
+            fps: videoState.normalizedFPS,
+            enableMagnetSnapping: enableMagnetSnapping
         ) ?? Self.correctedBoundaryDragFinishFrame(
             source: source,
             segmentID: segmentID,
@@ -295,6 +320,8 @@ extension SubtitleFrameTrackGestureManager {
             activeBoundaryDragFrame = nil
             boundaryDragOriginalSubtitles = nil
             boundaryDragPreviewFrameRanges = nil
+            segmentMoveInsertionCursorFrame = nil
+            segmentMoveInsertionCursorRange = nil
             boundaryMergePauseSignature = nil
             boundaryMergePauseFrame = nil
             boundaryMergePauseUntil = nil
@@ -375,8 +402,10 @@ extension SubtitleFrameTrackGestureManager {
         edge: SubtitleBoundaryEdge,
         requestedFrame: Int,
         fps: Double,
+        enableMagnetSnapping: Bool = true,
         snapDistance: Int = 4
     ) -> Int? {
+        guard enableMagnetSnapping else { return nil }
         let rows = SubtitleTimelineRows.renumber(source)
         let ranges = SubtitleBoundaryAdjustment.frameRangesByID(from: rows, fps: FrameClockSync.normalizeFPS(fps))
         guard let index = rows.firstIndex(where: { $0.id == segmentID && !$0.isGap }),
@@ -467,7 +496,8 @@ extension SubtitleFrameTrackGestureManager {
             segmentID: segmentID,
             edge: edge,
             requestedFrame: rawTargetFrame,
-            fps: fps
+            fps: fps,
+            enableMagnetSnapping: enableMagnetSnapping
         ) {
             return singleGapAttachmentFrame
         }

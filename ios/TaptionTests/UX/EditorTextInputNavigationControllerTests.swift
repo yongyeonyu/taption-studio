@@ -162,6 +162,31 @@ struct EditorTextInputNavigationControllerTests {
     }
 
     @MainActor
+    @Test func cursorEdgeAttemptKeepsNavigationResignShieldUntilTouchEnds() {
+        let controller = EditorTextInputNavigationController()
+        let segmentID = UUID()
+        let textView = SubtitleMultilineUITextView()
+        textView.text = "Edge"
+        textView.selectedRange = NSRange(location: 0, length: 0)
+
+        controller.register(
+            textView: textView,
+            mode: .subtitleEditor,
+            segmentID: segmentID
+        )
+        controller.beginKeyboardNavigationInteraction(from: segmentID)
+
+        #expect(!controller.moveCursorLeft())
+        #expect(controller.shouldBlockKeyboardResignDuringNavigation(for: segmentID))
+        #expect(controller.isKeyboardRetentionActive)
+
+        controller.endKeyboardNavigationInteraction()
+
+        #expect(!controller.shouldBlockKeyboardResignDuringNavigation(for: segmentID))
+        #expect(controller.isKeyboardRetentionActive)
+    }
+
+    @MainActor
     @Test func pendingTransferTargetBecomesImmediateKeyboardNavigationCurrentSegment() {
         let controller = EditorTextInputNavigationController()
         let currentID = UUID()

@@ -30,72 +30,28 @@ extension SubtitleBoundaryAdjustment {
            !isBoundaryAttached(rows: rows, ranges: ranges, index: index, edge: edge) {
             return ResolvedFrameAdjustment(rows: rows, ranges: ranges, didAdjust: false)
         }
-        if behavior == .singleEdge || behavior == .singleEdgeMove {
-            if behavior == .singleEdgeMove {
-                let hasAttachedBoundary = isBoundaryAttached(rows: rows, ranges: ranges, index: index, edge: .start)
-                    || isBoundaryAttached(rows: rows, ranges: ranges, index: index, edge: .end)
-                if hasAttachedBoundary {
-                    let targetStartFrame = edge == .start
-                        ? targetFrame
-                        : targetFrame - max(1, currentRange.endFrame - currentRange.startFrame)
-                    return resolvedFrameMove(
-                        from: rows,
-                        segmentID: segmentID,
-                        targetStartFrame: targetStartFrame,
-                        fps: normalizedFPS,
-                        totalFrames: totalFrames,
-                        context: SubtitleBoundaryDragContext(
-                            rows: rows,
-                            ranges: ranges,
-                            normalizedFPS: normalizedFPS,
-                            totalFrames: totalFrames
-                        ),
-                        enableMagnetSnapping: enableMagnetSnapping,
-                        magnetSnappingStrengthStep: magnetSnappingStrengthStep
-                    )
-                }
-                if !hasAttachedBoundary {
-                    if let gapClosingShift = resolvedSingleEdgeGapClosingShiftAdjustment(
-                        rows: rows,
-                        ranges: ranges,
-                        index: index,
-                        edge: edge,
-                        targetFrame: targetFrame,
-                        normalizedFPS: normalizedFPS,
-                        totalFrames: totalFrames,
-                        playheadFrame: playheadFrame,
-                        enableMagnetSnapping: enableMagnetSnapping,
-                        magnetSnappingStrengthStep: magnetSnappingStrengthStep
-                    ) {
-                        return gapClosingShift
-                    } else {
-                        switch edge {
-                        case .start:
-                            if index > 0,
-                               let previousRange = ranges[rows[index - 1].id],
-                               previousRange.endFrame < currentRange.startFrame,
-                               targetFrame < previousRange.endFrame {
-                                let shift = previousRange.endFrame - currentRange.startFrame
-                                ranges[current.id] = SubtitleBoundaryFrameRange(
-                                    startFrame: previousRange.endFrame,
-                                    endFrame: currentRange.endFrame + shift
-                                )
-                            }
-                        case .end:
-                            if index + 1 < rows.count,
-                               let nextRange = ranges[rows[index + 1].id],
-                               nextRange.startFrame > currentRange.endFrame,
-                               targetFrame > nextRange.startFrame {
-                                let shift = nextRange.startFrame - currentRange.endFrame
-                                ranges[current.id] = SubtitleBoundaryFrameRange(
-                                    startFrame: currentRange.startFrame + shift,
-                                    endFrame: nextRange.startFrame
-                                )
-                            }
-                        }
-                    }
-                }
-            }
+        if behavior == .singleEdgeMove {
+            let targetStartFrame = edge == .start
+                ? targetFrame
+                : targetFrame - max(1, currentRange.endFrame - currentRange.startFrame)
+            return resolvedFrameMove(
+                from: rows,
+                segmentID: segmentID,
+                targetStartFrame: targetStartFrame,
+                fps: normalizedFPS,
+                totalFrames: totalFrames,
+                playheadFrame: playheadFrame,
+                context: SubtitleBoundaryDragContext(
+                    rows: rows,
+                    ranges: ranges,
+                    normalizedFPS: normalizedFPS,
+                    totalFrames: totalFrames
+                ),
+                enableMagnetSnapping: enableMagnetSnapping,
+                magnetSnappingStrengthStep: magnetSnappingStrengthStep
+            )
+        }
+        if behavior == .singleEdge {
             return resolvedSingleEdgeOverwriteAdjustment(
                 rows: rows,
                 ranges: ranges,
@@ -107,7 +63,7 @@ extension SubtitleBoundaryAdjustment {
                 playheadFrame: playheadFrame,
                 enableMagnetSnapping: enableMagnetSnapping,
                 magnetSnappingStrengthStep: magnetSnappingStrengthStep,
-                allowExactGapAttachmentWithoutMagnet: (behavior == .singleEdge)
+                allowExactGapAttachment: (behavior == .singleEdge)
             )
         }
         let currentStartFrame = currentRange.startFrame
@@ -233,6 +189,7 @@ extension SubtitleBoundaryAdjustment {
         targetStartFrame: Int,
         fps: Double,
         totalFrames: Int,
+        playheadFrame: Int? = nil,
         context: SubtitleBoundaryDragContext? = nil,
         enableMagnetSnapping: Bool = true,
         magnetSnappingStrengthStep: Int = EditorInterfaceSettings.defaultMagnetSnappingStrengthStep
@@ -246,9 +203,9 @@ extension SubtitleBoundaryAdjustment {
         }
 
         let durationFrames = max(1, currentRange.endFrame - currentRange.startFrame)
-        let minimumFrames = max(1, FrameClockSync.frame(for: 0.1, fps: normalizedFPS, mode: .ceil))
         let inferredTotalFrames = maxEndFrame(ranges)
         let resolvedTotalFrames = max(totalFrames, inferredTotalFrames, currentRange.endFrame)
+        let requestedCursorFrame = max(0, targetStartFrame)
         let timelineClampedStart = max(
             0,
             min(max(0, resolvedTotalFrames - durationFrames), targetStartFrame)
@@ -257,8 +214,7 @@ extension SubtitleBoundaryAdjustment {
             rows: rows,
             ranges: ranges,
             movingIndex: index,
-            targetStartFrame: timelineClampedStart,
-            durationFrames: durationFrames
+            targetCursorFrame: requestedCursorFrame
         )
         if desiredInsertionIndex != index {
             return resolvedWholeSegmentReorder(
@@ -269,37 +225,44 @@ extension SubtitleBoundaryAdjustment {
             )
         }
 
-        let leadingCapacity = moveMinimumFrameCapacity(
-            rows: rows,
-            before: index,
-            minimumFrames: minimumFrames
+        let previousBoundaryFrame = rows[..<index]
+            .reversed()
+            .lazy
+            .compactMap { row -> Int? in
+                guard !row.isGap else { return nil }
+                return ranges[row.id]?.endFrame
+            }
+            .first
+        let nextBoundaryFrame = rows[(index + 1)...]
+            .lazy
+            .compactMap { row -> Int? in
+                guard !row.isGap else { return nil }
+                return ranges[row.id]?.startFrame
+            }
+            .first
+        let lowerFrame = max(0, previousBoundaryFrame ?? 0)
+        let upperFrame = min(
+            max(0, resolvedTotalFrames - durationFrames),
+            max(0, (nextBoundaryFrame ?? resolvedTotalFrames) - durationFrames)
         )
-        let trailingCapacity = moveMinimumFrameCapacity(
-            rows: rows,
-            after: index,
-            minimumFrames: minimumFrames
-        )
-        let upperFrame = max(
-            leadingCapacity,
-            resolvedTotalFrames - durationFrames - trailingCapacity
-        )
-        guard upperFrame >= leadingCapacity else {
+        guard upperFrame >= lowerFrame else {
             return ResolvedFrameAdjustment(rows: rows, ranges: ranges, didAdjust: false)
         }
 
-        let clampedStart = max(leadingCapacity, min(upperFrame, timelineClampedStart))
+        let clampedStart = max(lowerFrame, min(upperFrame, timelineClampedStart))
         let snapCandidates = snapCandidates(
             from: rows,
             ranges: ranges,
             totalFrames: resolvedTotalFrames,
-            excluding: segmentID
+            excluding: segmentID,
+            playheadFrame: playheadFrame
         )
         let excludedOriginalFrames = Set([currentRange.startFrame, currentRange.endFrame])
         let startSnapped = SubtitleBoundarySnapping.snapFrame(
             requestedFrame: clampedStart,
             candidates: snapCandidates,
             fps: normalizedFPS,
-            minimumFrame: leadingCapacity,
+            minimumFrame: lowerFrame,
             maximumFrame: upperFrame,
             excludedOriginalFrames: excludedOriginalFrames,
             enableMagnetSnapping: enableMagnetSnapping,
@@ -309,7 +272,7 @@ extension SubtitleBoundaryAdjustment {
             requestedFrame: clampedStart + durationFrames,
             candidates: snapCandidates,
             fps: normalizedFPS,
-            minimumFrame: leadingCapacity + durationFrames,
+            minimumFrame: lowerFrame + durationFrames,
             maximumFrame: upperFrame + durationFrames,
             excludedOriginalFrames: excludedOriginalFrames,
             enableMagnetSnapping: enableMagnetSnapping,
@@ -328,27 +291,13 @@ extension SubtitleBoundaryAdjustment {
         let movedStart = closestFrame(
             to: clampedStart,
             candidates: moveCandidates,
-            minimumFrame: leadingCapacity,
+            minimumFrame: lowerFrame,
             maximumFrame: upperFrame
         )
         let originalRanges = ranges
         ranges[segmentID] = SubtitleBoundaryFrameRange(
             startFrame: movedStart,
             endFrame: movedStart + durationFrames
-        )
-        pushLeft(
-            ranges: &ranges,
-            rows: rows,
-            from: index - 1,
-            boundaryFrame: movedStart,
-            minimumFrames: minimumFrames
-        )
-        pushRight(
-            ranges: &ranges,
-            rows: rows,
-            from: index + 1,
-            boundaryFrame: movedStart + durationFrames,
-            minimumFrames: minimumFrames
         )
 
         return ResolvedFrameAdjustment(
@@ -362,10 +311,9 @@ extension SubtitleBoundaryAdjustment {
         rows: [SubtitleSegment],
         ranges: [UUID: SubtitleBoundaryFrameRange],
         movingIndex: Int,
-        targetStartFrame: Int,
-        durationFrames: Int
+        targetCursorFrame: Int
     ) -> Int {
-        let targetCenterFrame = Double(targetStartFrame) + (Double(durationFrames) / 2.0)
+        let cursorFrame = Double(max(0, targetCursorFrame))
         var insertionIndex = 0
         for (index, segment) in rows.enumerated() {
             guard index != movingIndex,
@@ -373,7 +321,7 @@ extension SubtitleBoundaryAdjustment {
                 continue
             }
             let centerFrame = (Double(range.startFrame) + Double(range.endFrame)) / 2.0
-            if centerFrame < targetCenterFrame || (centerFrame == targetCenterFrame && index < movingIndex) {
+            if centerFrame <= cursorFrame {
                 insertionIndex += 1
             }
         }

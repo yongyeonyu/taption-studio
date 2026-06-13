@@ -5,8 +5,11 @@ typealias AV1SoftwarePlaybackLogHandler = (String, [String: AutomationLogValue])
 
 @MainActor
 final class AV1SoftwarePlaybackController {
+    private static let pausedFirstFrameWarmUpTimeoutNanoseconds: UInt64 = 800_000_000
+
     private(set) var player: SwiftVLC.Player?
     private(set) var sourceURL: URL?
+    private var pausedFirstFrameWarmUpTask: Task<Void, Never>?
 
     var isActive: Bool {
         player != nil && sourceURL != nil
@@ -18,7 +21,7 @@ final class AV1SoftwarePlaybackController {
         sourceName: String,
         currentTime: TimeInterval,
         isPlaying: Bool,
-        log: AV1SoftwarePlaybackLogHandler
+        log: @escaping AV1SoftwarePlaybackLogHandler
     ) -> SwiftVLC.Player? {
         guard VideoPlaybackCodecRegistration.isAV1CodecLabel(metadata.details.codec),
               let sourceURL else {
@@ -38,8 +41,17 @@ final class AV1SoftwarePlaybackController {
             try softwarePlayer.setAudioVolume(.muted)
             self.sourceURL = sourceURL
             player = softwarePlayer
-            seek(to: currentTime, exact: true, log: log)
-            _ = sync(playing: isPlaying, log: log)
+            seek(to: currentTime, exact: true, renderPausedFrame: !isPlaying, log: log)
+            if isPlaying {
+                _ = sync(playing: true, log: log)
+            } else {
+                startPausedFirstFrameWarmUp(
+                    player: softwarePlayer,
+                    sourceURL: sourceURL,
+                    targetTime: currentTime,
+                    log: log
+                )
+            }
             log(
                 "av1_software_playback_enabled",
                 [
@@ -67,6 +79,8 @@ final class AV1SoftwarePlaybackController {
 
     @discardableResult
     func clear() -> SwiftVLC.Player? {
+        pausedFirstFrameWarmUpTask?.cancel()
+        pausedFirstFrameWarmUpTask = nil
         player?.stop()
         player = nil
         sourceURL = nil
@@ -80,6 +94,10 @@ final class AV1SoftwarePlaybackController {
         guard let softwarePlayer = player else { return nil }
 
         do {
+            if playing {
+                pausedFirstFrameWarmUpTask?.cancel()
+                pausedFirstFrameWarmUpTask = nil
+            }
             try softwarePlayer.setAudioVolume(.muted)
             if playing {
                 if softwarePlayer.currentMedia == nil, let sourceURL {
@@ -103,9 +121,106 @@ final class AV1SoftwarePlaybackController {
         return player
     }
 
+    private func startPausedFirstFrameWarmUp(
+        player softwarePlayer: SwiftVLC.Player,
+        sourceURL: URL,
+        targetTime: TimeInterval,
+        log: @escaping AV1SoftwarePlaybackLogHandler
+    ) {
+        pausedFirstFrameWarmUpTask?.cancel()
+        let events = softwarePlayer.events(
+            policy: .newest(16),
+            filter: { event in
+                if let voutCount = event.voutChanged {
+                    return voutCount > 0
+                }
+                if let state = event.stateChanged {
+                    return state.isPlaying || state.isPaused || state == .error
+                }
+                return false
+            }
+        )
+        pausedFirstFrameWarmUpTask = Task { @MainActor [weak self] in
+            guard let self else { return }
+            do {
+                try softwarePlayer.setAudioVolume(.muted)
+                try softwarePlayer.play()
+            } catch {
+                guard !Task.isCancelled else { return }
+                self.pausedFirstFrameWarmUpTask = nil
+                log(
+                    "av1_software_playback_warmup_failed",
+                    [
+                        "target_sec": .double(targetTime),
+                        "reason": .string(String(describing: error))
+                    ]
+                )
+                return
+            }
+
+            let warmUpSignal = await Self.waitForPausedFirstFrameWarmUpSignal(
+                events: events,
+                timeoutNanoseconds: Self.pausedFirstFrameWarmUpTimeoutNanoseconds
+            )
+            guard !Task.isCancelled,
+                  self.sourceURL == sourceURL,
+                  self.player === softwarePlayer else {
+                return
+            }
+
+            softwarePlayer.pause()
+            self.seek(to: targetTime, exact: true, renderPausedFrame: true, log: log)
+            self.pausedFirstFrameWarmUpTask = nil
+            log(
+                "av1_software_playback_warmup_completed",
+                [
+                    "target_sec": .double(targetTime),
+                    "signal": .string(warmUpSignal),
+                    "vout_count": .int(softwarePlayer.activeVideoOutputs)
+                ]
+            )
+        }
+    }
+
+    private nonisolated static func waitForPausedFirstFrameWarmUpSignal(
+        events: AsyncStream<SwiftVLC.PlayerEvent>,
+        timeoutNanoseconds: UInt64
+    ) async -> String {
+        await withTaskGroup(of: String?.self) { group in
+            group.addTask {
+                for await event in events {
+                    if Task.isCancelled { return nil }
+                    if let voutCount = event.voutChanged, voutCount > 0 {
+                        return "vout"
+                    }
+                    if let state = event.stateChanged {
+                        if state.isPlaying {
+                            return "playing"
+                        }
+                        if state.isPaused {
+                            return "paused"
+                        }
+                        if state == .error {
+                            return "error"
+                        }
+                    }
+                }
+                return nil
+            }
+            group.addTask {
+                try? await Task.sleep(nanoseconds: timeoutNanoseconds)
+                return "timeout"
+            }
+            let signal = await group.next() ?? nil
+            group.cancelAll()
+            return signal ?? "cancelled"
+        }
+    }
+
     func seek(
         to time: TimeInterval,
         exact: Bool,
+        renderPausedFrame: Bool = false,
         log: AV1SoftwarePlaybackLogHandler
     ) {
         guard let softwarePlayer = player else { return }
@@ -130,6 +245,9 @@ final class AV1SoftwarePlaybackController {
         let milliseconds = Int64((max(0, time) * 1000).rounded())
         do {
             try softwarePlayer.seek(to: .milliseconds(milliseconds), fast: !exact)
+            if renderPausedFrame, !softwarePlayer.state.isPlaying {
+                softwarePlayer.nextFrame()
+            }
         } catch {
             log(
                 "av1_software_playback_seek_failed",

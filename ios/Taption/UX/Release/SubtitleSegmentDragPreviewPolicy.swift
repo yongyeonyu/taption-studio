@@ -4,8 +4,14 @@ import Foundation
 enum SubtitleSegmentDragPreviewPolicy {
     // Product contract: whole-segment move should stay controllable and must
     // ignore editor magnet settings while the user is repositioning a segment.
-    static let wholeSegmentMoveTranslationDamping: CGFloat = 0.42
+    static let wholeSegmentMoveTranslationDamping: CGFloat = 0.55
     static let wholeSegmentMoveEnableMagnetSnapping = false
+
+    enum MoveCursorDirection: Sendable {
+        case left
+        case right
+        case none
+    }
 
     static func targetStartFrame(
         contentLocationX: CGFloat,
@@ -23,20 +29,119 @@ enum SubtitleSegmentDragPreviewPolicy {
     }
 
     static func wholeSegmentMoveTargetStartFrame(
-        contentLocationX: CGFloat,
-        touchOffsetX: CGFloat,
-        originalContentStartX: CGFloat,
-        durationFrames: Int,
+        originalStartFrame: Int,
+        translationX: CGFloat,
         totalFrames: Int,
         contentWidth: CGFloat
     ) -> Int {
-        let rawTargetContentX = contentLocationX - touchOffsetX
-        let dampedTargetContentX = originalContentStartX
-            + (rawTargetContentX - originalContentStartX) * wholeSegmentMoveTranslationDamping
-        return targetStartFrame(
-            contentLocationX: dampedTargetContentX + touchOffsetX,
-            touchOffsetX: touchOffsetX,
-            durationFrames: durationFrames,
+        let frames = max(totalFrames, 1)
+        let rawDeltaFrames = translationX / max(contentWidth, 1) * CGFloat(frames)
+        let dampedDeltaFrames = rawDeltaFrames * wholeSegmentMoveTranslationDamping
+        return max(0, Int((CGFloat(originalStartFrame) + dampedDeltaFrames).rounded()))
+    }
+
+    static func wholeSegmentMoveInsertionCursorFrame(
+        originalStartFrame: Int,
+        durationFrames: Int,
+        targetStartFrame: Int,
+        totalFrames: Int
+    ) -> Int {
+        let duration = max(1, durationFrames)
+        let cursorFrame = targetStartFrame > originalStartFrame
+            ? targetStartFrame + duration
+            : targetStartFrame
+        return FrameClockSync.clampedFrame(cursorFrame, totalFrames: totalFrames)
+    }
+
+    static func constrainedMoveCursorFrame(
+        cursorFrame: Int,
+        direction: MoveCursorDirection,
+        source: [SubtitleSegment],
+        fps: Double,
+        totalFrames: Int,
+        excluding segmentIDs: Set<UUID> = []
+    ) -> Int {
+        let normalizedFPS = FrameClockSync.normalizeFPS(fps)
+        let rows = SubtitleTimelineRows.renumber(source)
+        let resolvedTotalFrames = max(1, totalFrames)
+        var boundaryFrames: Set<Int> = [0, resolvedTotalFrames]
+        for segment in rows where !segmentIDs.contains(segment.id) {
+            let range = FrameClockSync.segmentFrameRange(for: segment, fps: normalizedFPS)
+            boundaryFrames.insert(FrameClockSync.clampedFrame(range.lowerBound, totalFrames: resolvedTotalFrames))
+            boundaryFrames.insert(FrameClockSync.clampedFrame(range.upperBound, totalFrames: resolvedTotalFrames))
+        }
+
+        let sortedBoundaries = boundaryFrames.sorted()
+        guard !sortedBoundaries.isEmpty else {
+            return FrameClockSync.clampedFrame(cursorFrame, totalFrames: max(totalFrames, 1))
+        }
+
+        let clampedCursor = FrameClockSync.clampedFrame(cursorFrame, totalFrames: resolvedTotalFrames)
+
+        switch direction {
+        case .left:
+            return sortedBoundaries.last(where: { $0 <= clampedCursor })
+                ?? sortedBoundaries.first!
+        case .right:
+            return sortedBoundaries.first(where: { $0 >= clampedCursor })
+                ?? sortedBoundaries.last!
+        case .none:
+            var bestFrame = sortedBoundaries[0]
+            var bestDistance = Int.max
+            for boundaryFrame in sortedBoundaries {
+                let distance = abs(boundaryFrame - clampedCursor)
+                if distance < bestDistance {
+                    bestDistance = distance
+                    bestFrame = boundaryFrame
+                }
+            }
+            return bestFrame
+        }
+    }
+
+    static func wholeSegmentMoveInsertionCursorRange(
+        cursorFrame: Int,
+        direction: MoveCursorDirection,
+        durationFrames: Int,
+        totalFrames: Int
+    ) -> SubtitleBoundaryFrameRange {
+        let resolvedTotalFrames = max(1, totalFrames)
+        let clampedCursorFrame = FrameClockSync.clampedFrame(cursorFrame, totalFrames: resolvedTotalFrames)
+        let duration = max(1, durationFrames)
+
+        switch direction {
+        case .left:
+            return SubtitleBoundaryFrameRange(
+                startFrame: clampedCursorFrame,
+                endFrame: FrameClockSync.clampedFrame(clampedCursorFrame + duration, totalFrames: resolvedTotalFrames)
+            )
+        case .right:
+            return SubtitleBoundaryFrameRange(
+                startFrame: clampedCursorFrame - duration,
+                endFrame: clampedCursorFrame
+            )
+        case .none:
+            return SubtitleBoundaryFrameRange(
+                startFrame: clampedCursorFrame,
+                endFrame: FrameClockSync.clampedFrame(clampedCursorFrame + duration, totalFrames: resolvedTotalFrames)
+            )
+        }
+    }
+
+    static func wholeSegmentMoveTargetStartFrame(
+        contentLocationX: CGFloat,
+        touchOffsetX: CGFloat,
+        originalContentStartX: CGFloat,
+        durationFrames _: Int,
+        totalFrames: Int,
+        contentWidth: CGFloat
+    ) -> Int {
+        let frames = max(totalFrames, 1)
+        let originalStartFrame = Int((originalContentStartX / max(contentWidth, 1) * CGFloat(frames)).rounded())
+        let translationX = (contentLocationX - touchOffsetX) - originalContentStartX
+        return wholeSegmentMoveTargetStartFrame(
+            originalStartFrame: originalStartFrame,
+            translationX: translationX,
             totalFrames: totalFrames,
             contentWidth: contentWidth
         )

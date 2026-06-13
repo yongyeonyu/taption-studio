@@ -59,6 +59,20 @@ struct SubtitleMultilineTextInputViewTests {
     }
 
     @MainActor
+    @Test func cursorNavigationAtTextEdgesDoesNotChangeSelection() {
+        let textView = SubtitleMultilineUITextView(frame: CGRect(x: 0, y: 0, width: 320, height: 40))
+        textView.text = "Cursor"
+
+        textView.selectedRange = NSRange(location: 0, length: 0)
+        #expect(!textView.moveCursorLeft())
+        #expect(textView.selectedRange == NSRange(location: 0, length: 0))
+
+        textView.selectedRange = NSRange(location: 6, length: 0)
+        #expect(!textView.moveCursorRight())
+        #expect(textView.selectedRange == NSRange(location: 6, length: 0))
+    }
+
+    @MainActor
     @Test func typingOnNewSubtitlePlaceholderClearsItImmediately() {
         var textValue = AppUIStrings.newSubtitleText
         let bindingText = Binding<String>(

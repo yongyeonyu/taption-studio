@@ -36,14 +36,15 @@ final class SubtitleFrameTrackGestureManager: ObservableObject {
 
     // Segment Move
     @Published var activeSegmentMoveDragKey: String?
-    @Published var segmentMoveFrameSmoother = SubtitleDragFrameSmoother.immediateResponse()
+    @Published var segmentMoveFrameSmoother = SubtitleDragFrameSmoother.wholeSegmentMove()
     @Published var segmentMoveOriginalSubtitles: [SubtitleSegment]?
-    @Published var segmentMovePreviewFrameRanges: [UUID: SubtitleBoundaryFrameRange]?
+    @Published var segmentMoveInsertionCursorFrame: Int?
+    @Published var segmentMoveInsertionCursorRange: SubtitleBoundaryFrameRange?
     @Published var segmentMovePauseLock = SubtitleMagneticPauseLock()
 
     // Selection Move
     @Published var activeSelectionMoveDragKey: String?
-    @Published var selectionMoveFrameSmoother = SubtitleDragFrameSmoother.immediateResponse()
+    @Published var selectionMoveFrameSmoother = SubtitleDragFrameSmoother.wholeSegmentMove()
     @Published var selectionMoveOriginalSubtitles: [SubtitleSegment]?
 
     // Long Press & Drag Selection
@@ -79,9 +80,6 @@ final class SubtitleFrameTrackGestureManager: ObservableObject {
             displayFPS: PlaybackRefreshClock.supportedDisplayFPS(),
             onBoundaryFrameRanges: { [weak self] ranges in
                 self?.applyBoundaryPreviewFrameRanges(ranges)
-            },
-            onSegmentMoveFrameRanges: { [weak self] ranges in
-                self?.applySegmentMovePreviewFrameRanges(ranges)
             }
         )
     }
@@ -141,12 +139,21 @@ final class SubtitleFrameTrackGestureManager: ObservableObject {
         }
     }
 
-    func applySegmentMovePreviewFrameRanges(_ ranges: [UUID: SubtitleBoundaryFrameRange]) {
-        guard ranges != segmentMovePreviewFrameRanges else { return }
+    func applySegmentMoveInsertionCursorFrame(_ frame: Int?) {
+        guard frame != segmentMoveInsertionCursorFrame else { return }
         var transaction = Transaction(animation: nil)
         transaction.disablesAnimations = true
         withTransaction(transaction) {
-            self.segmentMovePreviewFrameRanges = ranges
+            self.segmentMoveInsertionCursorFrame = frame
+        }
+    }
+
+    func applySegmentMoveInsertionCursorRange(_ range: SubtitleBoundaryFrameRange?) {
+        guard range != segmentMoveInsertionCursorRange else { return }
+        var transaction = Transaction(animation: nil)
+        transaction.disablesAnimations = true
+        withTransaction(transaction) {
+            self.segmentMoveInsertionCursorRange = range
         }
     }
 
@@ -232,4 +239,3 @@ final class SubtitleFrameTrackGestureManager: ObservableObject {
         }
     }
 }
-

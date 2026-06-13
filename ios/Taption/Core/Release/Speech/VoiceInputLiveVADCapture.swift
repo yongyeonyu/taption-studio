@@ -342,7 +342,9 @@ final class LiveVoiceInputLiveVADCapturer: NSObject, VoiceInputLiveVADCapturing 
 
         inputNode.removeTap(onBus: 0)
         inputNode.installTap(onBus: 0, bufferSize: 1_024, format: format) { [weak self] buffer, _ in
-            self?.capture(buffer: buffer, format: format)
+            Task { @MainActor [weak self] in
+                self?.capture(buffer: buffer, format: format)
+            }
         }
 
         do {

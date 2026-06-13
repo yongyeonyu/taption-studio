@@ -125,6 +125,8 @@ while (( $# > 0 )); do
 done
 
 bootstrap_prompt() {
+  local root_conversation_id
+  root_conversation_id="$(canonical_project_conversation_id || true)"
   cat <<EOF
 이 프로젝트에서 Codex(덱스)와 협업합니다.
 
@@ -148,8 +150,10 @@ bootstrap_prompt() {
 - 구현하지 말라고 한 packet은 구현하지 말 것
 - dirty worktree 보존
 - 사용자에게 보이는 앱 문구는 English 유지
-- 새 일감을 받으면 이 root conversation에 사용자가 바로 알아볼 수 있게 ACK | 역할 | 범위 한 줄을 먼저 남길 것
-- root ACK 직후 현재 잼민이 worker conversation에도 WORKING | 역할 | packet received 한 줄을 남겨 worker chat에서 수신 사실이 바로 보이게 할 것
+- 물리 파일 handoff가 source of truth다:
+  1. 완료 산출물은 .agents/sentinel/handoffs/ 아래 개별 파일에 남길 것
+  2. .agents/sentinel/handoff.md는 기존 내용을 덮어쓰지 말고 상단 index pointer만 prepend할 것
+  3. chat ACK/WORKING은 참고용이다. root conversation에 WORKING을 보내지 말고, 확실하지 않으면 chat signal을 생략할 것
 - Simulator는 owner가 명시한 경우에만 기본 검증에 포함
 - release/commit/push/account/payment/ad-console decision은 owner나 덱스의 명시 승인 없이는 하지 말 것
 - 덱스와의 내부 통신은 compact protocol을 우선 사용하고, 사람 설명은 필요할 때만 최소화할 것
@@ -170,6 +174,8 @@ EOF
 
 delegate_prompt() {
   local file_list="(none)"
+  local root_conversation_id
+  root_conversation_id="$(canonical_project_conversation_id || true)"
   if (( ${#files[@]} > 0 )); then
     file_list=""
     local file
@@ -185,6 +191,12 @@ DEX_TASK_PACKET
 범위: ${scope:-bounded support slice}
 요청: ${request}
 
+HANDOFF_CONTRACT:
+1. Chat ACK/WORKING은 참고용이다. 최종 신뢰 기준은 물리 파일이다.
+2. review/draft 결과가 있으면 .agents/sentinel/handoffs/ 아래 새 timestamp 파일에 DEX_REVIEW_READY 형식으로 저장한다.
+3. .agents/sentinel/handoff.md는 기존 내용을 절대 overwrite하지 말고, 상단 index pointer만 prepend한다.
+4. root conversation에 WORKING을 보내지 않는다. 확실히 ACK를 보낼 수 없으면 chat signal을 생략하고 파일 handoff만 완료한다.
+
 대상 파일:
 ${file_list}
 규칙:
@@ -192,8 +204,8 @@ ${file_list}
 - 요청 범위를 넓히지 말 것
 - dirty worktree 보존
 - 사용자에게 보이는 앱 문구는 English 유지
-- 첫 응답은 반드시 이 active root conversation에 ACK | ${role} | ${scope:-bounded support slice} 한 줄만 남겨 사용자가 바로 알 수 있게 할 것
-- root ACK 직후 현재 worker conversation에는 WORKING | ${role} | packet received 한 줄을 남겨 Jammini chat 창에서도 수신 사실이 보이게 할 것
+- root conversation id: ${root_conversation_id:-unknown}
+- HANDOFF_CONTRACT가 이 규칙 목록보다 우선한다
 - Simulator는 owner가 명시한 경우에만 기본 검증에 포함
 - release/commit/push/account/payment/ad-console decision은 하지 말 것
 - recurring timer, self-spawned heartbeat, idle nag task를 만들지 말 것

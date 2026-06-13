@@ -612,10 +612,18 @@ struct EditorCanvasView: View {
                     }
                 },
                 onMoveUp: {
-                    selectAdjacentSubtitle(direction: .up)
+                    if editorMode.isEditing {
+                        moveKeyboardNavigationUp()
+                    } else {
+                        selectAdjacentSubtitle(direction: .up)
+                    }
                 },
                 onMoveDown: {
-                    selectAdjacentSubtitle(direction: .down)
+                    if editorMode.isEditing {
+                        moveKeyboardNavigationDown()
+                    } else {
+                        selectAdjacentSubtitle(direction: .down)
+                    }
                 },
                 onTabPressed: {
                     handleTabPressed()
@@ -656,6 +664,13 @@ struct EditorCanvasView: View {
         .onChange(of: isPremiumActive) { _, newValue in
             if newValue {
                 premiumFeaturePrompt = nil
+            }
+        }
+        .onChange(of: textInputNavigationController.isKeyboardRetentionActive) { oldValue, newValue in
+            if oldValue && !newValue {
+                if keyboardHeight <= 80 {
+                    finalizeKeyboardDismissIfNeeded()
+                }
             }
         }
         .onChange(of: selectedSubtitleID) { _, newValue in
@@ -724,6 +739,8 @@ struct EditorCanvasView: View {
             keyboardHeight: previousKeyboardHeight,
             isFloatingNavigationInteractionActive: textInputNavigationController.keyboardNavigationInteractionSourceID != nil,
             hasPendingSubtitleEditorTransfer: textInputNavigationController.pendingSubtitleEditorTransferTargetID != nil,
+            isSubtitleEditorTextFocused: isSubtitleEditorTextFocused,
+            isTimelineSubtitleTextFocused: isTimelineSubtitleTextFocused,
             editingSubtitleEditorID: editingSubtitleEditorID,
             editingTimelineSubtitleID: editingTimelineSubtitleID
         ) {
@@ -738,6 +755,15 @@ struct EditorCanvasView: View {
     }
 
     private func finalizeKeyboardDismissIfNeeded() {
+        if KeyboardNavigationOverlayPolicy.shouldFinalizeEditingOnSoftwareKeyboardDidHide(
+            isKeyboardRetentionActive: textInputNavigationController.isKeyboardRetentionActive,
+            hasPendingSubtitleEditorTransfer: textInputNavigationController.pendingSubtitleEditorTransferTargetID != nil,
+            editingSubtitleEditorID: editingSubtitleEditorID,
+            editingTimelineSubtitleID: editingTimelineSubtitleID
+        ) {
+            dismissActiveSubtitleEditor()
+            return
+        }
         guard !textInputNavigationController.isKeyboardRetentionActive,
               textInputNavigationController.pendingSubtitleEditorTransferTargetID == nil,
               !isSubtitleEditorTextFocused,

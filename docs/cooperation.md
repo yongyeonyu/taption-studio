@@ -179,8 +179,9 @@ defer:
 덱스 확인 포인트:
 ```
 
-- `ACK`와 `WORKING`은 사용자가 현재 잼민이가 실제로 일하는지 바로 알 수 있게 root conversation에 남기는 짧은 가시 신호다.
-- 새 packet을 받으면 root conversation의 `ACK | 역할 | 범위` 직후에 현재 Jammini worker conversation에도 `WORKING | 역할 | packet received` 한 줄을 남겨 worker chat 창에서도 수신 사실이 즉시 보이게 한다.
+- `ACK/WORKING` chat signal은 참고용이다. 현재 Antigravity worker가 root에 `WORKING`을 잘못 보내는 경우가 반복 확인되었으므로, 이를 source of truth로 쓰지 않는다.
+- 신뢰 기준은 `.agents/sentinel/handoffs/*.md` 개별 파일이다. 잼민이는 완료 산출물을 새 timestamp 파일로 저장하고, `.agents/sentinel/handoff.md`에는 기존 내용을 덮어쓰지 않고 상단 pointer만 prepend한다.
+- 덱스는 handoff 파일을 직접 읽어 `채택 / 수정채택 / 보류 / 폐기`로 판정한다. chat ACK가 없어도 파일 handoff가 통과하면 support delivery는 성립한다.
 
 ## Shell Helper
 
@@ -220,16 +221,19 @@ resolved Jammini Teamwork conversation, and a `worker_handoff_conversation_id`
 that prefers the latest ACK/WORKING sender but falls back to the active
 Teamwork thread when no recent receipt packet is present yet.
 
-As of `2026-06-12`, the practical ACK/route proof is:
+As of `2026-06-14`, the practical route proof is file handoff first:
 
 1. `ios/Scripts/jammini_watchdog.sh --status`
-2. `ios/Scripts/jammini_watchdog.sh --ack-probe`
+2. `ios/Scripts/jammini_watchdog.sh --handoff-probe`
 3. confirm both:
-   - a root reply such as `ACK | 잼민이 | ...`
-   - a worker-thread receipt such as `WORKING | 잼민이 | packet received`
+   - a new `.agents/sentinel/handoffs/*-watchdog-handoff-probe.md` file with `DEX_REVIEW_READY`
+   - a top index pointer in `.agents/sentinel/handoff.md` without overwriting previous content
 
 `--bootstrap --dry-run` is only a prompt rendering check. It is not sufficient
 proof that the worker route is alive.
+`--ack-probe` is now a legacy chat-signal diagnostic only. If it reports
+`root_ack_protocol=fail-non-ack-root-signal`, keep using file handoff as the
+reliable path rather than treating chat ACK as required proof.
 
 ## Bootstrap Prompt
 

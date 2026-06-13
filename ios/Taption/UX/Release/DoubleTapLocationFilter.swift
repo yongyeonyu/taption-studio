@@ -55,6 +55,7 @@ struct KeyedDoubleTapLocationFilterStore: Equatable, Sendable {
     }
 }
 
+@MainActor
 final class SharedDoubleTapLocationFilterStore {
     static let shared = SharedDoubleTapLocationFilterStore()
 

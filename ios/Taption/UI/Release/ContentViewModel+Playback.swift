@@ -350,10 +350,6 @@ extension ContentViewModel {
         setPlaybackActive(playbackController.isPlaying)
         _ = syncPlaybackActiveSubtitleIfNeeded(currentFrame: targetState.currentFrame)
         videoState = targetState
-        requestAV1SoftwarePreviewThumbnail(
-            at: targetState.currentTime,
-            reason: exact ? "exact_seek" : "seek"
-        )
     }
 
     func syncTimelineNavigationSelection(targetFrame: Int, allowEdgeFallback: Bool = true) {
@@ -382,13 +378,12 @@ extension ContentViewModel {
         )
     }
 
-    func setPlaybackActive(_ playing: Bool) {
+    func setPlaybackActive(_ playing: Bool, forceAV1Sync: Bool = false) {
         playbackController.syncPlaybackActive(playing)
-        guard isPlaying != playing else { return }
+        guard isPlaying != playing || forceAV1Sync else { return }
         let anchoredTime = videoState.currentTime
         if playing {
-            av1SoftwarePreviewTask?.cancel()
-            av1SoftwarePreviewImage = nil
+            clearAV1SoftwarePreviewThumbnail()
             if isUsingAV1SoftwarePlayback {
                 // AV1 software playback can keep advancing underneath the
                 // paused preview overlay, so every resume must re-anchor the
@@ -405,16 +400,10 @@ extension ContentViewModel {
             : playbackPerformanceMonitor.stop(now: now, context: context, resource: resource)
         isPlaying = playing
         if !playing, isUsingAV1SoftwarePlayback {
-            // AV1 pause requests can settle asynchronously inside libVLC.
-            // Re-anchor the player and force a fresh paused-frame thumbnail so
-            // the video visibly stops on the tapped frame even before libVLC
-            // finishes its internal pause transition.
+            // AV1 pause/drag preview must stay on the live SwiftVLC surface.
+            // Generated thumbnails can return the first frame for some AV1
+            // assets and would cover the actual paused/seeked video frame.
             seekAV1SoftwarePlayback(to: anchoredTime, exact: true)
-            requestAV1SoftwarePreviewThumbnail(
-                at: anchoredTime,
-                reason: "playback_paused",
-                force: true
-            )
         }
         logPlaybackPerformanceEvent(event)
     }

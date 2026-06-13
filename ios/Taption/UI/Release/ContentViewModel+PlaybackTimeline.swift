@@ -7,13 +7,14 @@ extension ContentViewModel {
         guard player != nil else { return }
         if isPlaying {
             playbackController.pause()
+            setPlaybackActive(false, forceAV1Sync: isUsingAV1SoftwarePlayback)
         } else {
             // A stale scrub preview frame can pin the timeline even after playback resumes.
             activeTimelineScrubPreviewFrame = nil
             selectedSubtitleID = nil
             playbackController.play()
+            setPlaybackActive(true, forceAV1Sync: isUsingAV1SoftwarePlayback)
         }
-        setPlaybackActive(playbackController.isPlaying)
         logAutomation("video_playback_toggled", fields: ["is_playing": .bool(isPlaying)])
     }
 
@@ -48,7 +49,7 @@ extension ContentViewModel {
         )
         activeTimelineScrubPreviewFrame = nil
         playbackController.play()
-        setPlaybackActive(playbackController.isPlaying)
+        setPlaybackActive(true, forceAV1Sync: isUsingAV1SoftwarePlayback)
         statusMessage = AppUIStrings.timelineTrackpadSegmentLoopStartedMessage
         logAutomation(
             "selected_subtitle_loop_toggled",
@@ -65,7 +66,7 @@ extension ContentViewModel {
     func pausePlaybackForTimelineInteraction() {
         guard isPlaying else { return }
         playbackController.pause()
-        setPlaybackActive(playbackController.isPlaying)
+        setPlaybackActive(false, forceAV1Sync: isUsingAV1SoftwarePlayback)
         logAutomation(
             "video_playback_paused_for_timeline_interaction",
             fields: ["display_fps": .int(PlaybackRefreshClock.supportedDisplayFPS())]
@@ -100,9 +101,15 @@ extension ContentViewModel {
         ) else {
             return
         }
-        // AV1 paused drag preview is rendered by the libVLC thumbnail overlay.
-        // Keep VLC player seeks fast while dragging, then exact-align on lift.
-        seek(toFrame: targetFrame, exact: finished)
+        // AV1 uses sparse-keyframe software playback on some iPads, so drag
+        // previews must stay precise instead of falling back to fast keyframes.
+        seek(
+            toFrame: targetFrame,
+            exact: PlaybackSeekPolicy.timelineScrubRequiresExactSeek(
+                finished: finished,
+                isUsingAV1SoftwarePlayback: isUsingAV1SoftwarePlayback
+            )
+        )
         if finished {
             logAutomation(
                 "timeline_waveform_scrubbed",
@@ -192,9 +199,16 @@ extension ContentViewModel {
             minimumPreviewInterval: interval
         )
         if shouldSeek {
-            // AV1 paused drag preview is rendered by the libVLC thumbnail overlay.
-            // Keep VLC player seeks fast while dragging, then exact-align on lift.
-            seek(toFrame: targetFrame, exact: finished, clearsSelection: false)
+            // AV1 uses sparse-keyframe software playback on some iPads, so drag
+            // previews must stay precise instead of falling back to fast keyframes.
+            seek(
+                toFrame: targetFrame,
+                exact: PlaybackSeekPolicy.timelineScrubRequiresExactSeek(
+                    finished: finished,
+                    isUsingAV1SoftwarePlayback: isUsingAV1SoftwarePlayback
+                ),
+                clearsSelection: false
+            )
         }
         syncTimelineNavigationSelection(
             targetFrame: targetFrame,

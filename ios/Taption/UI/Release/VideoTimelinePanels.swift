@@ -53,6 +53,7 @@ struct SubtitleSegmentsPanelView: View {
                         onScrubFrame: callbacks.onScrubToFrame
                     )
                     .frame(height: metrics.globalCanvasHeight)
+                    .padding(.top, -2)
                     .overlay {
                         if isSliceDraftPresented {
                             EditorTapDismissOverlay(onDismiss: cancelPendingSliceDraft)
@@ -527,11 +528,9 @@ private final class TimelineDragPreviewClockTargetProxy: NSObject {
 final class TimelineDragPreviewClock: ObservableObject {
     private var displayLink: CADisplayLink?
     private var pendingBoundaryFrameRanges: [UUID: SubtitleBoundaryFrameRange]?
-    private var pendingSegmentMoveFrameRanges: [UUID: SubtitleBoundaryFrameRange]?
     private var displayFPS = PlaybackRefreshClock.fallbackDisplayFPS
     private var isInteractionActive = false
     private var onBoundaryFrameRanges: (([UUID: SubtitleBoundaryFrameRange]) -> Void)?
-    private var onSegmentMoveFrameRanges: (([UUID: SubtitleBoundaryFrameRange]) -> Void)?
 
     deinit {
         displayLink?.invalidate()
@@ -539,12 +538,10 @@ final class TimelineDragPreviewClock: ObservableObject {
 
     func configure(
         displayFPS: Int,
-        onBoundaryFrameRanges: @escaping ([UUID: SubtitleBoundaryFrameRange]) -> Void,
-        onSegmentMoveFrameRanges: @escaping ([UUID: SubtitleBoundaryFrameRange]) -> Void
+        onBoundaryFrameRanges: @escaping ([UUID: SubtitleBoundaryFrameRange]) -> Void
     ) {
         self.displayFPS = PlaybackRefreshClock.normalizedDisplayFPS(displayFPS)
         self.onBoundaryFrameRanges = onBoundaryFrameRanges
-        self.onSegmentMoveFrameRanges = onSegmentMoveFrameRanges
         updateDisplayLinkFrameRate()
     }
 
@@ -564,19 +561,8 @@ final class TimelineDragPreviewClock: ObservableObject {
         startIfNeeded()
     }
 
-    func scheduleSegmentMoveFrameRanges(_ ranges: [UUID: SubtitleBoundaryFrameRange]) {
-        guard pendingSegmentMoveFrameRanges != ranges else { return }
-        pendingSegmentMoveFrameRanges = ranges
-        startIfNeeded()
-    }
-
     func clearBoundaryFrameRanges() {
         pendingBoundaryFrameRanges = nil
-        stopIfIdle()
-    }
-
-    func clearSegmentMoveFrameRanges() {
-        pendingSegmentMoveFrameRanges = nil
         stopIfIdle()
     }
 
@@ -584,7 +570,6 @@ final class TimelineDragPreviewClock: ObservableObject {
         displayLink?.invalidate()
         displayLink = nil
         pendingBoundaryFrameRanges = nil
-        pendingSegmentMoveFrameRanges = nil
         isInteractionActive = false
     }
 
@@ -616,8 +601,7 @@ final class TimelineDragPreviewClock: ObservableObject {
 
     private func stopIfIdle() {
         guard !isInteractionActive,
-              pendingBoundaryFrameRanges == nil,
-              pendingSegmentMoveFrameRanges == nil else { return }
+              pendingBoundaryFrameRanges == nil else { return }
         displayLink?.invalidate()
         displayLink = nil
     }
@@ -626,10 +610,6 @@ final class TimelineDragPreviewClock: ObservableObject {
         if let ranges = pendingBoundaryFrameRanges {
             pendingBoundaryFrameRanges = nil
             onBoundaryFrameRanges?(ranges)
-        }
-        if let ranges = pendingSegmentMoveFrameRanges {
-            pendingSegmentMoveFrameRanges = nil
-            onSegmentMoveFrameRanges?(ranges)
         }
         stopIfIdle()
     }

@@ -18,7 +18,13 @@ extension EditorCanvasView {
         from specs: [EditorWidgetSpec],
         topReservedHeight: CGFloat
     ) -> CGRect? {
-        widgetFrame(for: .subtitleEditor, from: specs, topReservedHeight: topReservedHeight)
+        guard var frame = widgetFrame(for: .subtitleEditor, from: specs, topReservedHeight: topReservedHeight) else {
+            return nil
+        }
+        if keyboardHeight > 80 && (isSubtitleEditorTextFocused || editingSubtitleEditorID != nil) {
+            frame.size.height = max(1, frame.height - keyboardHeight)
+        }
+        return frame
     }
 
     func subtitleSegmentsWidgetFrame(
@@ -46,23 +52,38 @@ extension EditorCanvasView {
         topReservedHeight: CGFloat,
         containerHeight: CGFloat
     ) -> [EditorWidgetSpec] {
-        guard let liftedFrame = subtitleSegmentsWidgetFrame(
+        let liftedSegmentsFrame = subtitleSegmentsWidgetFrame(
             from: specs,
             topReservedHeight: topReservedHeight,
             containerHeight: containerHeight
-        ) else {
-            return specs
-        }
-        let liftedHostFrame = liftedFrame.offsetBy(dx: 0, dy: -topReservedHeight)
+        )
+        let liftedEditorFrame = subtitleEditorWidgetFrame(
+            from: specs,
+            topReservedHeight: topReservedHeight
+        )
+
         return specs.map { spec in
-            guard spec.kind == .subtitleSegments else { return spec }
-            return EditorWidgetSpec(
-                kind: spec.kind,
-                frame: liftedHostFrame,
-                opacity: spec.opacity,
-                allowsHitTesting: spec.allowsHitTesting,
-                accessibilityHidden: spec.accessibilityHidden
-            )
+            if spec.kind == .subtitleSegments, let frame = liftedSegmentsFrame {
+                let liftedHostFrame = frame.offsetBy(dx: 0, dy: -topReservedHeight)
+                return EditorWidgetSpec(
+                    kind: spec.kind,
+                    frame: liftedHostFrame,
+                    opacity: spec.opacity,
+                    allowsHitTesting: spec.allowsHitTesting,
+                    accessibilityHidden: spec.accessibilityHidden
+                )
+            } else if spec.kind == .subtitleEditor, let frame = liftedEditorFrame {
+                let liftedHostFrame = frame.offsetBy(dx: 0, dy: -topReservedHeight)
+                return EditorWidgetSpec(
+                    kind: spec.kind,
+                    frame: liftedHostFrame,
+                    opacity: spec.opacity,
+                    allowsHitTesting: spec.allowsHitTesting,
+                    accessibilityHidden: spec.accessibilityHidden
+                )
+            } else {
+                return spec
+            }
         }
     }
 
@@ -215,6 +236,7 @@ extension EditorCanvasView {
                 EditorLayoutSplitHandleLayer(
                     layout: padLandscapeLayout,
                     topReservedHeight: topReservedHeight,
+                    isEditing: editorMode.isEditing,
                     onPreferenceChanged: { preference in
                         activeEditorLayoutPreference = preference
                     }

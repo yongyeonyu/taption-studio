@@ -7,14 +7,20 @@ struct SubtitleDragFrameSmoother: Equatable, Sendable {
     private var pendingReverseCount = 0
     let jitterFrames: Int
     let reverseConfirmations: Int
+    let minimumStepFrames: Int
 
-    init(jitterFrames: Int = 1, reverseConfirmations: Int = 2) {
+    init(jitterFrames: Int = 1, reverseConfirmations: Int = 2, minimumStepFrames: Int = 1) {
         self.jitterFrames = max(0, jitterFrames)
         self.reverseConfirmations = max(1, reverseConfirmations)
+        self.minimumStepFrames = max(1, minimumStepFrames)
     }
 
     static func immediateResponse() -> SubtitleDragFrameSmoother {
         SubtitleDragFrameSmoother(jitterFrames: 0, reverseConfirmations: 1)
+    }
+
+    static func wholeSegmentMove() -> SubtitleDragFrameSmoother {
+        SubtitleDragFrameSmoother(jitterFrames: 2, reverseConfirmations: 3, minimumStepFrames: 2)
     }
 
     mutating func reset(anchorFrame: Int? = nil) {
@@ -32,6 +38,11 @@ struct SubtitleDragFrameSmoother: Equatable, Sendable {
 
         let delta = requestedFrame - currentFrame
         guard delta != 0 else {
+            clearPendingReverse()
+            return currentFrame
+        }
+
+        guard abs(delta) >= minimumStepFrames else {
             clearPendingReverse()
             return currentFrame
         }

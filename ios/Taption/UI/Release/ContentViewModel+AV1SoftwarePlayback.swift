@@ -5,6 +5,7 @@ import UIKit
 // MARK: - AV1 Software Playback
 extension ContentViewModel {
     private static let av1SoftwarePreviewThumbnailWidth = 960
+    private static let av1SoftwarePreviewThumbnailFallbackMilliseconds: Int64 = 100
 
     var isUsingAV1SoftwarePlayback: Bool {
         av1SoftwarePlaybackController.isActive
@@ -14,6 +15,7 @@ extension ContentViewModel {
         metadata: VideoFileMetadata,
         sourceName: String
     ) {
+        clearAV1SoftwarePreviewThumbnail()
         av1SoftwarePlayer = av1SoftwarePlaybackController.configureIfNeeded(
             metadata: metadata,
             sourceURL: selectedVideoURL,
@@ -32,11 +34,7 @@ extension ContentViewModel {
     }
 
     func clearAV1SoftwarePlayback() {
-        av1SoftwarePreviewTask?.cancel()
-        av1SoftwarePreviewTask = nil
-        av1SoftwarePreviewRequestID = nil
-        av1SoftwarePreviewMilliseconds = nil
-        av1SoftwarePreviewImage = nil
+        clearAV1SoftwarePreviewThumbnail()
         av1SoftwarePlayer = av1SoftwarePlaybackController.clear()
     }
 
@@ -49,10 +47,16 @@ extension ContentViewModel {
         )
     }
 
-    func seekAV1SoftwarePlayback(to time: TimeInterval, exact: Bool) {
+    func seekAV1SoftwarePlayback(
+        to time: TimeInterval,
+        exact: Bool,
+        renderPausedFrame: Bool = false
+    ) {
+        clearAV1SoftwarePreviewThumbnail()
         av1SoftwarePlaybackController.seek(
             to: time,
             exact: exact,
+            renderPausedFrame: renderPausedFrame,
             log: { [weak self] event, fields in
                 self?.logAutomation(event, fields: fields)
             }
@@ -64,9 +68,22 @@ extension ContentViewModel {
         reason: String
     ) {
         guard isUsingAV1SoftwarePlayback else { return }
-        seekAV1SoftwarePlayback(to: time, exact: false)
-        guard !isPlaying else { return }
-        requestAV1SoftwarePreviewThumbnail(at: time, reason: reason)
+        seekAV1SoftwarePlayback(
+            to: time,
+            exact: true,
+            renderPausedFrame: PlaybackSeekPolicy.shouldRenderPausedAV1PreviewFrame(
+                isUsingAV1SoftwarePlayback: isUsingAV1SoftwarePlayback,
+                isPlaying: isPlaying
+            )
+        )
+    }
+
+    func clearAV1SoftwarePreviewThumbnail() {
+        av1SoftwarePreviewTask?.cancel()
+        av1SoftwarePreviewTask = nil
+        av1SoftwarePreviewRequestID = nil
+        av1SoftwarePreviewMilliseconds = nil
+        av1SoftwarePreviewImage = nil
     }
 
     func requestAV1SoftwarePreviewThumbnail(
@@ -81,6 +98,11 @@ extension ContentViewModel {
         }
 
         let milliseconds = Int64((max(0, time) * 1000).rounded())
+        let candidateMilliseconds = Self.av1SoftwarePreviewThumbnailCandidateMilliseconds(
+            requestedMilliseconds: milliseconds,
+            fps: videoState.normalizedFPS,
+            duration: videoState.durationFrameTime
+        )
         let thumbnailWidth = Self.av1SoftwarePreviewThumbnailWidth
         if !force,
            av1SoftwarePreviewImage != nil,
@@ -95,21 +117,17 @@ extension ContentViewModel {
 
         av1SoftwarePreviewTask = Task.detached(priority: .utility) { [weak self] in
             do {
-                let media = try SwiftVLC.Media(url: sourceURL)
-                let data = try await media.thumbnail(
-                    at: .milliseconds(milliseconds),
-                    width: thumbnailWidth,
-                    height: 0,
-                    crop: false,
-                    seekMode: .precise,
-                    timeout: .seconds(4)
+                let result = try await Self.makeAV1SoftwarePreviewThumbnail(
+                    sourceURL: sourceURL,
+                    candidateMilliseconds: candidateMilliseconds,
+                    width: thumbnailWidth
                 )
                 guard !Task.isCancelled else { return }
                 await MainActor.run { [weak self] in
                     guard let self,
                           self.av1SoftwarePreviewRequestID == requestID,
                           self.selectedVideoURL == sourceURL,
-                          let image = UIImage(data: data) else {
+                          let image = UIImage(data: result.data) else {
                         return
                     }
                     self.av1SoftwarePreviewImage = image
@@ -118,6 +136,7 @@ extension ContentViewModel {
                         "av1_software_preview_thumbnail_ready",
                         fields: [
                             "target_ms": .int(Int(milliseconds)),
+                            "rendered_ms": .int(Int(result.milliseconds)),
                             "reason": .string(reason)
                         ]
                     )
@@ -141,5 +160,58 @@ extension ContentViewModel {
                 }
             }
         }
+    }
+
+    static func av1SoftwarePreviewThumbnailCandidateMilliseconds(
+        requestedMilliseconds: Int64,
+        fps: Double,
+        duration: TimeInterval
+    ) -> [Int64] {
+        let durationMilliseconds = Int64((max(0, duration) * 1000).rounded())
+        let normalizedFPS = FrameClockSync.normalizeFPS(fps)
+        let firstFrameMilliseconds = max(1, Int64((1000.0 / normalizedFPS).rounded()))
+        var rawCandidates = [
+            max(0, requestedMilliseconds),
+            max(0, requestedMilliseconds + firstFrameMilliseconds)
+        ]
+        if requestedMilliseconds <= Self.av1SoftwarePreviewThumbnailFallbackMilliseconds {
+            rawCandidates.append(Self.av1SoftwarePreviewThumbnailFallbackMilliseconds)
+        }
+
+        var seen = Set<Int64>()
+        return rawCandidates.compactMap { candidate in
+            let clamped = durationMilliseconds > 0 ? min(candidate, durationMilliseconds) : candidate
+            guard seen.insert(clamped).inserted else { return nil }
+            return clamped
+        }
+    }
+
+    private static func makeAV1SoftwarePreviewThumbnail(
+        sourceURL: URL,
+        candidateMilliseconds: [Int64],
+        width: Int
+    ) async throws -> (data: Data, milliseconds: Int64) {
+        var lastError: Error?
+        for milliseconds in candidateMilliseconds {
+            do {
+                let media = try SwiftVLC.Media(url: sourceURL)
+                let data = try await media.thumbnail(
+                    at: .milliseconds(milliseconds),
+                    width: width,
+                    height: 0,
+                    crop: false,
+                    seekMode: .precise,
+                    timeout: .seconds(4)
+                )
+                return (data, milliseconds)
+            } catch {
+                lastError = error
+            }
+        }
+        throw lastError ?? NSError(
+            domain: "Taption.AV1SoftwarePreviewThumbnail",
+            code: -1,
+            userInfo: [NSLocalizedDescriptionKey: "No AV1 preview thumbnail candidates were available."]
+        )
     }
 }

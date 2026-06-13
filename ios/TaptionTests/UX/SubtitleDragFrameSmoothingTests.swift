@@ -53,4 +53,16 @@ struct SubtitleDragFrameSmoothingTests {
         #expect(smoother.filteredFrame(401) == 401)
         #expect(smoother.filteredFrame(400) == 400)
     }
+
+    @Test func wholeSegmentMoveProfileFiltersTinyStepsAndReverseJitter() {
+        var smoother = SubtitleDragFrameSmoother.wholeSegmentMove()
+        smoother.reset(anchorFrame: 100)
+
+        #expect(smoother.filteredFrame(101) == 100)
+        #expect(smoother.filteredFrame(102) == 102)
+        #expect(smoother.filteredFrame(101) == 102)
+        #expect(smoother.filteredFrame(100) == 102)
+        #expect(smoother.filteredFrame(100) == 102)
+        #expect(smoother.filteredFrame(100) == 100)
+    }
 }

@@ -1,6 +1,7 @@
 import AVFoundation
 import CoreGraphics
 import Foundation
+import UIKit
 import UniformTypeIdentifiers
 import Testing
 @testable import Taption
@@ -1629,6 +1630,40 @@ extension ContentViewModelTests {
         #expect(model.activeTimelineScrubPreviewFrame == nil)
         #expect(model.videoState.currentFrame == 60)
         #expect(abs(model.videoState.currentTime - 2.0) < 0.0001)
+    }
+
+    @Test func clearingAV1SoftwarePreviewThumbnailRemovesStalePausedOverlay() {
+        let model = ContentViewModel(previewMode: false)
+        model.av1SoftwarePreviewImage = UIImage()
+        model.av1SoftwarePreviewMilliseconds = 1_500
+        model.av1SoftwarePreviewRequestID = UUID()
+
+        model.clearAV1SoftwarePreviewThumbnail()
+
+        #expect(model.av1SoftwarePreviewImage == nil)
+        #expect(model.av1SoftwarePreviewMilliseconds == nil)
+        #expect(model.av1SoftwarePreviewRequestID == nil)
+        #expect(model.av1SoftwarePreviewTask == nil)
+    }
+
+    @Test func av1SoftwarePreviewThumbnailCandidatesFallbackFromZeroToFirstFrame() {
+        let candidates = ContentViewModel.av1SoftwarePreviewThumbnailCandidateMilliseconds(
+            requestedMilliseconds: 0,
+            fps: 30,
+            duration: 10
+        )
+
+        #expect(candidates == [0, 33, 100])
+    }
+
+    @Test func av1SoftwarePreviewThumbnailCandidatesClampToDuration() {
+        let candidates = ContentViewModel.av1SoftwarePreviewThumbnailCandidateMilliseconds(
+            requestedMilliseconds: 990,
+            fps: 30,
+            duration: 1.0
+        )
+
+        #expect(candidates == [990, 1_000])
     }
 
     @Test func editorSubtitlesShowSilenceRowsBetweenSubtitleRows() {

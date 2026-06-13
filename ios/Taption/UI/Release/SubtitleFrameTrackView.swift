@@ -54,9 +54,10 @@ struct SubtitleFrameTrackView: View {
                 magnetSnappingStrengthStep: editorInterfaceSettings.magnetSnappingStrengthStep
             )
         }
-        let displayFrameRanges = gestureManager.boundaryDragPreviewFrameRanges
-            ?? gestureManager.segmentMovePreviewFrameRanges
-            ?? forcedSelectionMovePreviewFrameRanges
+        let isBoundaryWholeMovePreview = gestureManager.activeBoundaryDragKey?.hasSuffix("singleEdgeMove") == true
+        let displayFrameRanges = isBoundaryWholeMovePreview
+            ? forcedSelectionMovePreviewFrameRanges
+            : (gestureManager.boundaryDragPreviewFrameRanges ?? forcedSelectionMovePreviewFrameRanges)
         let blockCollection = timelineBlocks(
             for: displaySubtitles,
             totalFrames: totalFrames,
@@ -171,8 +172,9 @@ struct SubtitleFrameTrackView: View {
             let forcedLongPressSelectionState = forceSegmentLongPressMergePreview
                 ? gestureManager.forcedSegmentSelectionAction(in: visibleRealBlocks, fps: fps, subtitles: context.subtitles)
                 : nil
-            let activeDragPreviewFrameRanges = gestureManager.boundaryDragPreviewFrameRanges
-                ?? gestureManager.segmentMovePreviewFrameRanges
+            let activeDragPreviewFrameRanges = isBoundaryWholeMovePreview
+                ? nil
+                : gestureManager.boundaryDragPreviewFrameRanges
             let sourceFrameRangesForPreviewComparison: [UUID: SubtitleBoundaryFrameRange] = {
                 guard activeDragPreviewFrameRanges != nil else { return [:] }
                 return SubtitleBoundaryAdjustment.frameRanges(
@@ -193,7 +195,6 @@ struct SubtitleFrameTrackView: View {
                 let shouldReuseBaseOverlaps =
                     context.splitPreview == nil &&
                     gestureManager.boundaryDragPreviewFrameRanges == nil &&
-                    gestureManager.segmentMovePreviewFrameRanges == nil &&
                     forcedSelectionMovePreviewFrameRanges == nil
                 if shouldReuseBaseOverlaps {
                     return context.overlappingSubtitleIDs.intersection(visibleRealIDs)
@@ -585,6 +586,25 @@ struct SubtitleFrameTrackView: View {
                         y: segmentCenterY
                     )
                 }
+                if let cursorRange = gestureManager.segmentMoveInsertionCursorRange {
+                    let startX = layout.xPosition(frame: cursorRange.startFrame, totalFrames: totalFrames)
+                    let endX = layout.xPosition(frame: cursorRange.endFrame, totalFrames: totalFrames)
+                    SubtitleSegmentMoveInsertionCursorView(
+                        startX: startX,
+                        endX: endX,
+                        topY: segmentCenterY - segmentBlockHeight / 2 - 8,
+                        bottomY: segmentCenterY + segmentBlockHeight / 2 + 8
+                    )
+                    .zIndex(15)
+                } else if let cursorFrame = gestureManager.segmentMoveInsertionCursorFrame {
+                    SubtitleSegmentMoveInsertionCursorView(
+                        startX: layout.xPosition(frame: cursorFrame, totalFrames: totalFrames),
+                        endX: layout.xPosition(frame: cursorFrame, totalFrames: totalFrames),
+                        topY: segmentCenterY - segmentBlockHeight / 2 - 8,
+                        bottomY: segmentCenterY + segmentBlockHeight / 2 + 8
+                    )
+                    .zIndex(15)
+                }
                 if let snapFeedbackFrame = renderedSnapFeedbackFrame {
                     SubtitleBoundarySnapFeedbackView(
                         xPosition: layout.xPosition(frame: snapFeedbackFrame, totalFrames: totalFrames),
@@ -920,6 +940,34 @@ struct SubtitleFrameTrackView: View {
             ids.formUnion(selection.selectedSegmentIDs)
         }
         return ids
+    }
+}
+
+struct SubtitleSegmentMoveInsertionCursorView: View {
+    let startX: CGFloat
+    let endX: CGFloat
+    let topY: CGFloat
+    let bottomY: CGFloat
+
+    var body: some View {
+        let height = max(1, bottomY - topY)
+        let leftX = min(startX, endX)
+        let rightX = max(startX, endX)
+        let width = max(2, rightX - leftX)
+
+        ZStack {
+            Rectangle()
+                .fill(Color.yellow.opacity(0.28))
+                .overlay(
+                    Rectangle()
+                        .stroke(Color.yellow.opacity(0.96), lineWidth: 2)
+                )
+                .frame(width: width, height: height)
+        }
+        .position(x: leftX + width / 2, y: topY + height / 2)
+        .shadow(color: Color.yellow.opacity(0.42), radius: 5, x: 0, y: 0)
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
     }
 }
 

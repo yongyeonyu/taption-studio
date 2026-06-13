@@ -1,3 +1,27 @@
+## 2026-06-14 delayed keyboard-hide focus retention hotfix
+
+1. Treat delayed `keyboardWillHide` notifications from a previously resigned subtitle text view as stale when either subtitle-editor or timeline text focus is already active again.
+2. Keep the software keyboard hide key as a real edit-exit path only when no text input focus, floating navigation interaction, or pending transfer is active.
+3. Prove the policy with `KeyboardNavigationOverlayPolicyTests` plus a quiet generic iOS build.
+
+## 2026-06-14 floating left-right cursor retention hotfix
+
+1. Keep floating keyboard left/right cursor buttons from ending the text navigation interaction before the touch-ended phase.
+2. Preserve both timeline subtitle-segment edit mode and subtitle-editor row edit mode when the cursor is already at the text start/end and cannot move further.
+3. Prove the fix with focused text-input navigation tests plus a quiet generic iOS build.
+
+## 2026-06-14 magnet-off single-gap attachment split hotfix
+
+1. Treat single-gap attachment as magnet behavior: when magnet snapping is disabled, boundary drags must not force the dragged edge onto the far subtitle boundary.
+2. Keep one-gap overwrite popup suppression separate from magnet attachment, so exact/inside-gap closes remain quiet while real subtitle overlap still routes through the overwrite/popup contract.
+3. Prove the split with focused boundary-adjustment and gesture-manager tests before any wider validation.
+
+## 2026-06-14 AV1 pause/scrub preview surface hotfix
+
+1. Treat SwiftVLC's video surface as the only live AV1 preview during pause, seek, and timeline drag; keep generated thumbnails out of those paths so a stale first-frame image cannot cover the player.
+2. Preserve the initial AV1 media-open thumbnail only as a load-state fallback, then clear it on any live AV1 seek or playback state change.
+3. Prove the change with a focused iOS build and the closest playback/timeline model tests available in this repo.
+
 ## 2026-06-14 Jammini active conversation auto-discovery hotfix
 
 1. Replace the duplicated Jammini conversation lookup in `ios/Scripts/jammini_delegate.sh` and `ios/Scripts/jammini_watchdog.sh` with one shared resolver that can detect the active Dex root conversation and the active/nearest Jammini Teamwork conversation for the current Taption workspace.

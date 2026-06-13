@@ -329,15 +329,31 @@ enum KeyboardNavigationOverlayPolicy {
         keyboardHeight: CGFloat,
         isFloatingNavigationInteractionActive: Bool,
         hasPendingSubtitleEditorTransfer: Bool,
+        isSubtitleEditorTextFocused: Bool,
+        isTimelineSubtitleTextFocused: Bool,
         editingSubtitleEditorID: UUID?,
         editingTimelineSubtitleID: UUID?
     ) -> Bool {
-        keyboardHeight > 80
+        if isSubtitleEditorTextFocused || isTimelineSubtitleTextFocused {
+            return false
+        }
+        return keyboardHeight > 80
             && (editingSubtitleEditorID != nil || editingTimelineSubtitleID != nil)
             // Floating arrow/control taps are the only allowed software-hide
             // suppression path. Do not broaden this back to stale retention,
             // or the iPad keyboard hide key will refocus the editor.
             && !isFloatingNavigationInteractionActive
             && !hasPendingSubtitleEditorTransfer
+    }
+
+    static func shouldFinalizeEditingOnSoftwareKeyboardDidHide(
+        isKeyboardRetentionActive: Bool,
+        hasPendingSubtitleEditorTransfer: Bool,
+        editingSubtitleEditorID: UUID?,
+        editingTimelineSubtitleID: UUID?
+    ) -> Bool {
+        !isKeyboardRetentionActive
+            && !hasPendingSubtitleEditorTransfer
+            && (editingSubtitleEditorID != nil || editingTimelineSubtitleID != nil)
     }
 }

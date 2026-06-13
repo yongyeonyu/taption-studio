@@ -3,6 +3,7 @@ import SwiftUI
 struct EditorLayoutSplitHandleLayer: View {
     let layout: EditorPadLandscapeLayout
     let topReservedHeight: CGFloat
+    let isEditing: Bool
     let onPreferenceChanged: (EditorWidgetLayoutPreference?) -> Void
 
     @State private var dragStartSubtitleWidth: CGFloat?
@@ -11,7 +12,9 @@ struct EditorLayoutSplitHandleLayer: View {
 
     var body: some View {
         ZStack(alignment: .topLeading) {
-            cornerHandleView
+            if !isEditing {
+                cornerHandleView
+            }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
     }

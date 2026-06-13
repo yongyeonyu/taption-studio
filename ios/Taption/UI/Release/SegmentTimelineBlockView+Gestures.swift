@@ -64,13 +64,13 @@ extension SegmentTimelineBlockView {
                 guard !isInteractionLocked, allowsLongPressMerge, !isTextEditing else { return }
                 switch value {
                 case .first(true):
-                     beginLongPressMergeIfNeeded()
+                    beginLongPressMergeIfNeeded()
                 case .second(true, let dragValue):
                     beginLongPressMergeIfNeeded(
                         touchLocationX: dragValue?.startLocation.x
                     )
                     guard let dragValue else { return }
-                    let targetFrame = longPressTargetStartFrame(for: dragValue)
+                    let targetFrame = filteredLongPressTargetStartFrame(for: dragValue)
                     guard shouldDispatchLongPressMergeUpdate(
                         translationX: dragValue.translation.width,
                         targetFrame: targetFrame
@@ -96,6 +96,7 @@ extension SegmentTimelineBlockView {
                 defer {
                     isLongPressMergeActive = false
                     resetLongPressMergeUpdateTracking()
+                    bodyMoveFrameSmoother.reset()
                     resetBodyMoveVisualOffset()
                 }
                 guard !isInteractionLocked, allowsLongPressMerge, !isTextEditing else {
@@ -105,7 +106,8 @@ extension SegmentTimelineBlockView {
                 switch value {
                 case .second(true, let dragValue):
                     if let dragValue {
-                        onFinishLongPressMerge(dragValue.translation.width, longPressTargetStartFrame(for: dragValue))
+                        let targetFrame = filteredLongPressTargetStartFrame(for: dragValue)
+                        onFinishLongPressMerge(dragValue.translation.width, targetFrame)
                     } else {
                         onCancelLongPressMerge()
                     }
@@ -122,6 +124,7 @@ extension SegmentTimelineBlockView {
         if let touchLocationX {
             longPressTouchOffsetX = touchLocationX - contentStartX
         }
+        bodyMoveFrameSmoother.reset(anchorFrame: block.startFrame)
         EditorHaptics.triggerMediumFeedback()
         onBeginLongPressMerge()
     }
@@ -138,44 +141,50 @@ extension SegmentTimelineBlockView {
     }
 
     func longPressTargetStartFrame(for value: DragGesture.Value) -> Int {
-        let touchOffset = longPressTouchOffsetX ?? (value.startLocation.x - contentStartX)
-        return longPressTargetStartFrame(
+        let durationFrames = max(1, block.endFrame - block.startFrame)
+        guard let touchOffsetX = longPressTouchOffsetX else {
+            return longPressTargetStartFrame(translationX: value.translation.width)
+        }
+        return SubtitleSegmentDragPreviewPolicy.targetStartFrame(
             contentLocationX: value.location.x,
-            touchOffsetX: touchOffset
-        )
-    }
-
-    func longPressTargetStartFrame(
-        contentLocationX: CGFloat,
-        touchOffsetX: CGFloat
-    ) -> Int {
-        SubtitleSegmentDragPreviewPolicy.wholeSegmentMoveTargetStartFrame(
-            contentLocationX: contentLocationX,
             touchOffsetX: touchOffsetX,
-            originalContentStartX: contentStartX,
-            durationFrames: blockDurationFrames,
+            durationFrames: durationFrames,
             totalFrames: totalFrames,
             contentWidth: contentWidth
         )
     }
 
+    func longPressTargetStartFrame(translationX: CGFloat) -> Int {
+        SubtitleSegmentDragPreviewPolicy.wholeSegmentMoveTargetStartFrame(
+            originalStartFrame: block.startFrame,
+            translationX: translationX,
+            totalFrames: totalFrames,
+            contentWidth: contentWidth
+        )
+    }
+
+    func filteredLongPressTargetStartFrame(for value: DragGesture.Value) -> Int {
+        bodyMoveFrameSmoother.filteredFrame(longPressTargetStartFrame(for: value))
+    }
+
+    func filteredLongPressTargetStartFrame(translationX: CGFloat) -> Int {
+        bodyMoveFrameSmoother.filteredFrame(longPressTargetStartFrame(translationX: translationX))
+    }
+
     func updateOverlayLongPressMove(startX: CGFloat, currentX: CGFloat) {
         let translationX = currentX - startX
-        let targetFrame = longPressTargetStartFrame(
-            contentLocationX: contentStartX + currentX,
-            touchOffsetX: startX
-        )
+        let filteredTargetFrame = filteredLongPressTargetStartFrame(translationX: translationX)
         guard shouldDispatchLongPressMergeUpdate(
             translationX: translationX,
-            targetFrame: targetFrame
+            targetFrame: filteredTargetFrame
         ) else {
             return
         }
         recordLongPressMergeUpdate(
             translationX: translationX,
-            targetFrame: targetFrame
+            targetFrame: filteredTargetFrame
         )
-        if let previewFrame = onUpdateLongPressMerge(translationX, targetFrame) {
+        if let previewFrame = onUpdateLongPressMerge(translationX, filteredTargetFrame) {
             if usesLiveMovePreview {
                 resetBodyMoveVisualOffset()
             } else {
@@ -186,10 +195,7 @@ extension SegmentTimelineBlockView {
 
     func finishOverlayLongPressMove(startX: CGFloat, currentX: CGFloat) {
         let translationX = currentX - startX
-        let targetFrame = longPressTargetStartFrame(
-            contentLocationX: contentStartX + currentX,
-            touchOffsetX: startX
-        )
+        let targetFrame = filteredLongPressTargetStartFrame(translationX: translationX)
         onFinishLongPressMerge(translationX, targetFrame)
     }
 
@@ -216,11 +222,19 @@ extension SegmentTimelineBlockView {
     }
 
     func targetStartFrame(for value: DragGesture.Value) -> Int {
-        SubtitleSegmentDragPreviewPolicy.wholeSegmentMoveTargetStartFrame(
+        let durationFrames = max(1, block.endFrame - block.startFrame)
+        guard let bodyDragTouchOffsetX else {
+            return SubtitleSegmentDragPreviewPolicy.wholeSegmentMoveTargetStartFrame(
+                originalStartFrame: block.startFrame,
+                translationX: value.translation.width,
+                totalFrames: totalFrames,
+                contentWidth: contentWidth
+            )
+        }
+        return SubtitleSegmentDragPreviewPolicy.targetStartFrame(
             contentLocationX: value.location.x,
-            touchOffsetX: bodyDragTouchOffsetX ?? (value.startLocation.x - contentStartX),
-            originalContentStartX: contentStartX,
-            durationFrames: blockDurationFrames,
+            touchOffsetX: bodyDragTouchOffsetX,
+            durationFrames: durationFrames,
             totalFrames: totalFrames,
             contentWidth: contentWidth
         )

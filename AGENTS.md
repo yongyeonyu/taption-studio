@@ -7,7 +7,7 @@
 ## 새 채팅 시작 규칙
 - 먼저 이 파일 기준으로 현재 상태를 복구한다.
 - 바로 `git status --short`로 워크트리와 미커밋 변경을 확인한다.
-- **덱스(Codex) 통신 및 라우팅 상태 점검**: 즉시 `ios/Scripts/jammini_watchdog.sh --status` 명령을 실행하여 덱스(Codex)와의 통신 ACK 라우팅 상태가 올바르게 작동하는지(`canonical_conversation_id` 및 `worker_handoff_conversation_id` 정상 출력 여부) 확인하고 검증한다.
+- **덱스(Codex) 통신 및 라우팅 상태 점검**: 즉시 `ios/Scripts/jammini_watchdog.sh --status` 명령을 실행하여 덱스(Codex)와의 통신 ACK 라우팅 상태가 올바르게 작동하는지(`canonical_conversation_id` 및 `worker_handoff_conversation_id` 정상 출력 여부) 확인하고 검증한다. **만약 `canonical_conversation_id`가 현재 활성화된 새 대화방 ID와 일치하지 않는다면, 즉시 `ios/Scripts/jammini_delegate.sh --bootstrap --conversation-id <현재대화방ID>`를 실행하여 active/canonical 채널 바인딩을 수동 갱신(Bootstrap)해야 한다. 이 점검 및 바인딩 갱신은 첫 번째 턴에서 절대 누락되어서는 안 된다.**
 - 사용자가 별도 범위를 주지 않았다면, 현재 활성 hotfix 배치와 가장 가까운 owner 파일부터 읽고 좁게 수정한다.
 - 관련 없는 dirty worktree는 절대 되돌리지 않는다.
 - 구현 후에는 가장 작은 proving test부터 돌린다.
@@ -61,15 +61,15 @@
 - 여러 planning/review/refactor 항목을 동시에 보낼 때는 잼민이에게 큐리스트를 한 번에 전달한다.
 - 잼민이는 놀리면 안 된다. 잼민이 대화가 idle 상태로 보이거나 현재 owner task가 비어 있으면, 덱스는 `ios/Scripts/jammini_watchdog.sh`로 상태를 확인하고 품질 개선 숙제를 계속 발급한다.
 - 잼민이(서브에이전트 포함)는 덱스(Codex)로부터 일감(Task)을 수신하거나 작업을 위임받으면, 해당 사실과 구체적인 일감 내용을 즉시 이 활성 루트 대화 세션에 기록(Log)하여 사용자에게 알려야 한다. (사용자가 협업 상황을 명확히 알 수 있도록 함)
-- **루트 대화 상태 출력**: 일감을 위임받아 시작할 때, 잼민이는 다른 작업에 앞서 즉시 이 활성 대화 세션에 한 줄 상태(`ACK | 역할 | 범위`) 및 진행 상태(`WORKING | 역할 | 세부상태`)를 출력해야 한다. 만약 서브에이전트(분기된 대화)에서 작업 중인 경우, `send_message`를 사용해 루트 대화로 이 한 줄 상태를 전송하고, 루트 대화를 맡은 에이전트(Codex)는 이를 수신하는 즉시 사용자 채팅창에 출력(Relay)하여 노출시켜야 한다.
+- **물리 파일 Handoff 우선**: 잼민이 산출물의 source of truth는 `.agents/sentinel/handoffs/*.md` 개별 파일이다. 대화창 `ACK/WORKING`은 참고용이며, 덱스는 파일을 직접 회수해 `채택 / 수정채택 / 보류 / 폐기`로 판정한다.
 - 잼민이는 active task가 있는 동안 recurring timer, self-spawned heartbeat job, 30초 idle ping을 만들면 안 된다.
 - 잼민이 진행 신호는 `ACK / WORKING / DONE / BLOCKED`만 짧게 남긴다. 정말 idle이고 bounded task가 하나도 없을 때만 10분 이상 간격으로 새 일감을 요청한다.
-- 첫 신호는 반드시 사용자가 바로 알아볼 수 있는 한 줄이어야 한다. 기본 형식은 `ACK | 역할 | 범위`다.
-- `2026-06-12` 기준 잼민이 통신 ACK 경로는 다시 확인되었다.
+- 첫 신호는 가능하면 사용자가 바로 알아볼 수 있는 한 줄이어야 한다. 기본 형식은 `ACK | 역할 | 범위`지만, 현재 자동 chat ACK는 참고용이다.
+- `2026-06-14` 기준 잼민이 chat ACK 경로는 불안정하고 파일 handoff 경로가 신뢰 기준이다.
   - root project conversation과 별도로 `Teamwork Multi-Agent Team` child conversation이 실제 Jammini packet 대상이어야 한다.
   - `ios/Scripts/jammini_watchdog.sh --status`에서 `canonical_conversation_id`는 root thread, `worker_handoff_conversation_id`는 최근 ACK/WORKING을 보낸 worker/team thread로 읽는다.
   - `ios/Scripts/jammini_delegate.sh --bootstrap --dry-run`은 prompt 출력 검증일 뿐, ACK route proof는 아니다.
-  - 새 채팅에서 잼민이 통신 이상이 의심되면 `--status` 확인 뒤 bounded ACK probe를 보내 root `ACK | 역할 | 범위`가 실제로 올라오는지 먼저 재확인한다.
+  - 새 채팅에서 잼민이 통신 이상이 의심되면 `--status` 확인 뒤 `ios/Scripts/jammini_watchdog.sh --handoff-probe`로 물리 파일 생성과 index 갱신을 먼저 검증한다.
 - 잼민이 watchdog이 발급한 숙제는 구현 지시가 아니라 support/review/draft packet이어야 한다. 덱스는 결과를 반드시 검사하고 `채택 / 수정 채택 / 보류 / 폐기`로 판정한다.
 - live queue가 비어 있어도 잼민이에게는 호환성, 성능, warning audit, test gap, localization QA, import/export regression audit 같은 품질 개선 숙제를 계속 준다.
 - 덱스가 직접 해야 하는 기본 영역은 최종 patch 적용, 최종 검증, 사용자 보고, release/commit/push, 계정/결제/법무/광고 콘솔 결정, 보안상 민감한 입력, 그리고 즉시 판단이 필요한 위험 변경이다.
