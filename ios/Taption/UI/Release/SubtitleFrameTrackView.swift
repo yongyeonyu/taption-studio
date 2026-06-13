@@ -369,8 +369,9 @@ struct SubtitleFrameTrackView: View {
                     let allowsBodyDrag = isSelectionMoveParticipant
                     let usesLiveMovePreview = isSelectionMoveParticipant
                     // Whole-segment move is a product contract: long-pressing a
-                    // subtitle body or arrow arms fixed-duration movement. If both
-                    // boundaries are attached, the segment is locked in place.
+                    // subtitle body or arrow arms fixed-duration movement when
+                    // at least one real subtitle boundary is attached. Segments
+                    // surrounded by silence/gap rows keep normal trim/grow UX.
                     let allowsWholeSegmentMove = SubtitleBoundaryAdjustment.canEnterWholeSegmentMove(
                         from: displaySubtitles,
                         segmentID: segmentID,

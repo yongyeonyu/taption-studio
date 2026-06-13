@@ -639,12 +639,20 @@ struct TimelineSegmentTapRecognizerOverlay: UIViewRepresentable {
     var gestureKey: String
     var onSingleTap: (CGFloat) -> Void
     var onDoubleTap: () -> Void
+    var onLongPressBegan: ((CGFloat) -> Void)? = nil
+    var onLongPressChanged: ((CGFloat, CGFloat) -> Void)? = nil
+    var onLongPressEnded: ((CGFloat, CGFloat) -> Void)? = nil
+    var onLongPressCancelled: (() -> Void)? = nil
 
     func makeCoordinator() -> Coordinator {
         Coordinator(
             gestureKey: gestureKey,
             onSingleTap: onSingleTap,
-            onDoubleTap: onDoubleTap
+            onDoubleTap: onDoubleTap,
+            onLongPressBegan: onLongPressBegan,
+            onLongPressChanged: onLongPressChanged,
+            onLongPressEnded: onLongPressEnded,
+            onLongPressCancelled: onLongPressCancelled
         )
     }
 
@@ -655,8 +663,13 @@ struct TimelineSegmentTapRecognizerOverlay: UIViewRepresentable {
 
         let singleTap = UITapGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.handleSingleTap(_:)))
         singleTap.numberOfTapsRequired = 1
+        let longPress = UILongPressGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.handleLongPress(_:)))
+        longPress.minimumPressDuration = SubtitleSegmentLongPressMergeGesturePolicy.activationDuration
+        longPress.allowableMovement = SubtitleSegmentLongPressMergeGesturePolicy.maximumTouchTravel
+        singleTap.require(toFail: longPress)
 
         view.addGestureRecognizer(singleTap)
+        view.addGestureRecognizer(longPress)
         return view
     }
 
@@ -664,21 +677,38 @@ struct TimelineSegmentTapRecognizerOverlay: UIViewRepresentable {
         context.coordinator.gestureKey = gestureKey
         context.coordinator.onSingleTap = onSingleTap
         context.coordinator.onDoubleTap = onDoubleTap
+        context.coordinator.onLongPressBegan = onLongPressBegan
+        context.coordinator.onLongPressChanged = onLongPressChanged
+        context.coordinator.onLongPressEnded = onLongPressEnded
+        context.coordinator.onLongPressCancelled = onLongPressCancelled
     }
 
     final class Coordinator: NSObject {
         var gestureKey: String
         var onSingleTap: (CGFloat) -> Void
         var onDoubleTap: () -> Void
+        var onLongPressBegan: ((CGFloat) -> Void)?
+        var onLongPressChanged: ((CGFloat, CGFloat) -> Void)?
+        var onLongPressEnded: ((CGFloat, CGFloat) -> Void)?
+        var onLongPressCancelled: (() -> Void)?
+        private var longPressStartX: CGFloat?
 
         init(
             gestureKey: String,
             onSingleTap: @escaping (CGFloat) -> Void,
-            onDoubleTap: @escaping () -> Void
+            onDoubleTap: @escaping () -> Void,
+            onLongPressBegan: ((CGFloat) -> Void)?,
+            onLongPressChanged: ((CGFloat, CGFloat) -> Void)?,
+            onLongPressEnded: ((CGFloat, CGFloat) -> Void)?,
+            onLongPressCancelled: (() -> Void)?
         ) {
             self.gestureKey = gestureKey
             self.onSingleTap = onSingleTap
             self.onDoubleTap = onDoubleTap
+            self.onLongPressBegan = onLongPressBegan
+            self.onLongPressChanged = onLongPressChanged
+            self.onLongPressEnded = onLongPressEnded
+            self.onLongPressCancelled = onLongPressCancelled
         }
 
         @objc func handleSingleTap(_ recognizer: UITapGestureRecognizer) {
@@ -693,6 +723,30 @@ struct TimelineSegmentTapRecognizerOverlay: UIViewRepresentable {
                 return
             }
             onSingleTap(location.x)
+        }
+
+        @objc func handleLongPress(_ recognizer: UILongPressGestureRecognizer) {
+            let location = recognizer.location(in: recognizer.view)
+            switch recognizer.state {
+            case .began:
+                longPressStartX = location.x
+                onLongPressBegan?(location.x)
+            case .changed:
+                guard let longPressStartX else { return }
+                onLongPressChanged?(longPressStartX, location.x)
+            case .ended:
+                guard let longPressStartX else {
+                    onLongPressCancelled?()
+                    return
+                }
+                onLongPressEnded?(longPressStartX, location.x)
+                self.longPressStartX = nil
+            case .cancelled, .failed:
+                longPressStartX = nil
+                onLongPressCancelled?()
+            default:
+                break
+            }
         }
     }
 }

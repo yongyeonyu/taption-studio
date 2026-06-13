@@ -100,7 +100,9 @@ extension ContentViewModel {
         ) else {
             return
         }
-        seek(toFrame: targetFrame, exact: finished)
+        // AV1 software playback needs exact seeks at the existing scrub cadence;
+        // VLC fast/keyframe seeks can leave the paused preview visually frozen.
+        seek(toFrame: targetFrame, exact: finished || isUsingAV1SoftwarePlayback)
         if finished {
             logAutomation(
                 "timeline_waveform_scrubbed",
@@ -190,7 +192,9 @@ extension ContentViewModel {
             minimumPreviewInterval: interval
         )
         if shouldSeek {
-            seek(toFrame: targetFrame, exact: finished, clearsSelection: false)
+            // AV1 software playback needs exact seeks at the existing scrub cadence;
+            // VLC fast/keyframe seeks can leave the paused preview visually frozen.
+            seek(toFrame: targetFrame, exact: finished || isUsingAV1SoftwarePlayback, clearsSelection: false)
         }
         syncTimelineNavigationSelection(
             targetFrame: targetFrame,

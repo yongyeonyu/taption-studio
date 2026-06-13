@@ -489,13 +489,15 @@ enum BurnedSubtitleVideoExportRenderer {
             if let cached = imageCache[cue.renderedCue.renderSignature] {
                 image = cached
             } else {
-                guard let rendered = try? SubtitleVideoExportRenderer.makeOverlayImage(
-                    cue: cue.renderedCue,
-                    width: plan.renderWidth,
-                    height: Int(overlayFrame.height.rounded()),
-                    settings: settings,
-                    referenceHeight: CGFloat(plan.renderHeight)
-                ) else {
+                guard let rendered = try? autoreleasepool(invoking: {
+                    try SubtitleVideoExportRenderer.makeOverlayImage(
+                        cue: cue.renderedCue,
+                        width: plan.renderWidth,
+                        height: Int(overlayFrame.height.rounded()),
+                        settings: settings,
+                        referenceHeight: CGFloat(plan.renderHeight)
+                    )
+                }) else {
                     continue
                 }
                 imageCache[cue.renderedCue.renderSignature] = rendered

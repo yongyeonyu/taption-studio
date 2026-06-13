@@ -422,48 +422,60 @@ extension EditorCanvasView {
     }
 
     func handleTimelineTextFocusChanged(segmentID: UUID, focused: Bool) {
+        handleTextFocusChanged(segmentID: segmentID, focused: focused, mode: .timeline)
+    }
+
+    func handleSubtitleEditorTextFocusChanged(segmentID: UUID, focused: Bool) {
+        handleTextFocusChanged(segmentID: segmentID, focused: focused, mode: .subtitleEditor)
+    }
+
+    private func handleTextFocusChanged(
+        segmentID: UUID,
+        focused: Bool,
+        mode: KeyboardNavigationOverlayMode
+    ) {
         if focused {
             cancelVoiceInputPanels()
-            editorMode = .editingTimeline(segmentID: segmentID)
+            editorMode = textEditingMode(mode, segmentID: segmentID)
             pendingSubtitleSelectionAction = nil
         } else if textInputNavigationController.pendingSubtitleEditorTransferTargetID != nil {
             // Prevent the editor mode from degrading to .normal while focus transfer is active
             return
+        } else if textInputNavigationController.isKeyboardRetentionActive {
+            return
         } else if textInputNavigationController.hasActiveTextInputRegistration(
-            mode: .timeline,
+            mode: mode,
             segmentID: segmentID
         ) {
             return
         } else if textInputNavigationController.shouldPreserveKeyboardDuringSubtitleEditorTransfer(
             from: segmentID
         ) {
-            editorMode = .editingTimeline(segmentID: activeTextEditingTransferTargetID(fallback: segmentID))
-        } else if editorMode.editingTimelineSubtitleID == segmentID {
+            editorMode = textEditingMode(
+                mode,
+                segmentID: activeTextEditingTransferTargetID(fallback: segmentID)
+            )
+        } else if isEditingTextInputMode(mode, segmentID: segmentID) {
             editorMode = .normal(selectedID: selectedSubtitleID)
             textInputNavigationController.cancelPendingSubtitleEditorTransfer()
         }
     }
 
-    func handleSubtitleEditorTextFocusChanged(segmentID: UUID, focused: Bool) {
-        if focused {
-            cancelVoiceInputPanels()
-            editorMode = .editingSubtitleEditor(segmentID: segmentID)
-            pendingSubtitleSelectionAction = nil
-        } else if textInputNavigationController.pendingSubtitleEditorTransferTargetID != nil {
-            // Prevent the editor mode from degrading to .normal while focus transfer is active
-            return
-        } else if textInputNavigationController.hasActiveTextInputRegistration(
-            mode: .subtitleEditor,
-            segmentID: segmentID
-        ) {
-            return
-        } else if textInputNavigationController.shouldPreserveKeyboardDuringSubtitleEditorTransfer(
-            from: segmentID
-        ) {
-            editorMode = .editingSubtitleEditor(segmentID: activeTextEditingTransferTargetID(fallback: segmentID))
-        } else if editorMode.editingSubtitleEditorID == segmentID {
-            editorMode = .normal(selectedID: selectedSubtitleID)
-            textInputNavigationController.cancelPendingSubtitleEditorTransfer()
+    private func textEditingMode(_ mode: KeyboardNavigationOverlayMode, segmentID: UUID) -> EditorMode {
+        switch mode {
+        case .subtitleEditor:
+            return .editingSubtitleEditor(segmentID: segmentID)
+        case .timeline:
+            return .editingTimeline(segmentID: segmentID)
+        }
+    }
+
+    private func isEditingTextInputMode(_ mode: KeyboardNavigationOverlayMode, segmentID: UUID) -> Bool {
+        switch mode {
+        case .subtitleEditor:
+            return editorMode.editingSubtitleEditorID == segmentID
+        case .timeline:
+            return editorMode.editingTimelineSubtitleID == segmentID
         }
     }
 

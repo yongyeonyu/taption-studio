@@ -776,7 +776,7 @@ struct SubtitleTimelineRowsTests {
         #expect(keys.isEmpty)
     }
 
-    @Test func wholeSegmentMoveEntryAllowsAnySubtitleSegment() {
+    @Test func wholeSegmentMoveEntryRequiresAtLeastOneAttachedSubtitleBoundary() {
         let previous = SubtitleSegment(index: 1, start: 0.0, end: 1.0, text: "Previous")
         let current = SubtitleSegment(index: 2, start: 1.0, end: 2.0, text: "Current")
         let detachedNext = SubtitleSegment(index: 3, start: 3.0, end: 4.0, text: "Next")
@@ -800,19 +800,38 @@ struct SubtitleTimelineRowsTests {
             )
         )
         #expect(
-            SubtitleBoundaryAdjustment.canEnterWholeSegmentMove(
+            !SubtitleBoundaryAdjustment.canEnterWholeSegmentMove(
                 from: [detachedPrevious, current, detachedNext],
                 segmentID: current.id,
                 fps: 30
             )
         )
         #expect(
-            SubtitleBoundaryAdjustment.canEnterWholeSegmentMove(
+            !SubtitleBoundaryAdjustment.canEnterWholeSegmentMove(
                 from: [leadingGap, current, trailingGap],
                 segmentID: current.id,
                 fps: 30
             )
         )
+    }
+
+    @Test func movingArrowKeepsDurationWhenPressedEdgeIsAttached() {
+        let previous = SubtitleSegment(index: 1, start: 0.0, end: 1.0, text: "Previous")
+        let current = SubtitleSegment(index: 2, start: 1.0, end: 2.0, text: "Current")
+        let next = SubtitleSegment(index: 3, start: 4.0, end: 5.0, text: "Next")
+
+        let previewRanges = SubtitleBoundaryAdjustment.adjustedFrameRanges(
+            from: [previous, current, next],
+            segmentID: current.id,
+            edge: .start,
+            targetFrame: 45,
+            fps: 30,
+            totalFrames: 180,
+            behavior: .singleEdgeMove
+        )
+
+        #expect(previewRanges[current.id]?.startFrame == 45)
+        #expect(previewRanges[current.id]?.endFrame == 75)
     }
 
     @Test func wholeSegmentMoveEntryRejectsGapRows() {

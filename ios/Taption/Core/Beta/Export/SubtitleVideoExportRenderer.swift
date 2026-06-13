@@ -2,6 +2,7 @@ import AVFoundation
 import CoreGraphics
 import CoreText
 import CoreVideo
+import Darwin
 import Foundation
 import ImageIO
 
@@ -406,12 +407,14 @@ enum SubtitleVideoExportRenderer {
             if activeCueIndex < cues.count, cues[activeCueIndex].contains(frame) {
                 let renderedCue = cues[activeCueIndex].renderedCue
                 if renderedCue.renderSignature != activeCueSignature {
-                    activeCueImage = try makeFrameImage(
-                        cue: renderedCue,
-                        width: plan.renderWidth,
-                        height: plan.renderHeight,
-                        style: renderStyle
-                    )
+                    activeCueImage = try autoreleasepool {
+                        try makeFrameImage(
+                            cue: renderedCue,
+                            width: plan.renderWidth,
+                            height: plan.renderHeight,
+                            style: renderStyle
+                        )
+                    }
                     activeCueSignature = renderedCue.renderSignature
                 }
             } else {
@@ -426,7 +429,7 @@ enum SubtitleVideoExportRenderer {
                 writer.cancelWriting()
                 throw SubtitleVideoExportRenderError.pixelBufferCreationFailed
             }
-            guard clearPixelBuffer(pixelBuffer, image: activeCueImage) else {
+            guard autoreleasepool(invoking: { clearPixelBuffer(pixelBuffer, image: activeCueImage) }) else {
                 writerInput.markAsFinished()
                 writer.cancelWriting()
                 throw SubtitleVideoExportRenderError.pixelBufferCreationFailed
@@ -1337,6 +1340,8 @@ enum SubtitleVideoExportRenderer {
         let width = CVPixelBufferGetWidth(pixelBuffer)
         let height = CVPixelBufferGetHeight(pixelBuffer)
         let bytesPerRow = CVPixelBufferGetBytesPerRow(pixelBuffer)
+        memset(baseAddress, 0, bytesPerRow * height)
+        guard let image else { return true }
         guard let context = CGContext(
             data: baseAddress,
             width: width,
@@ -1350,10 +1355,7 @@ enum SubtitleVideoExportRenderer {
             return false
         }
 
-        context.clear(CGRect(x: 0, y: 0, width: width, height: height))
-        if let image {
-            context.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
-        }
+        context.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
         return true
     }
 

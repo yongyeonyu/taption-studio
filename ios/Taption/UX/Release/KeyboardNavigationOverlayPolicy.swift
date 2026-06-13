@@ -319,7 +319,7 @@ enum KeyboardNavigationOverlayPolicy {
         // immediately above the iPad software keyboard. Subtitle-editor editing
         // deliberately does not move this panel; it only ignores safe-area push.
         let keyboardTopY = max(topReservedHeight, containerHeight - lift)
-        lifted.origin.y = max(topReservedHeight, min(frame.origin.y, keyboardTopY - frame.height))
+        lifted.origin.y = max(topReservedHeight, keyboardTopY - frame.height)
         return lifted
     }
 

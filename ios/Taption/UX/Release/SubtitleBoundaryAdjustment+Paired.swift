@@ -32,14 +32,9 @@ extension SubtitleBoundaryAdjustment {
         }
         if behavior == .singleEdge || behavior == .singleEdgeMove {
             if behavior == .singleEdgeMove {
-                let oppositeEdge: SubtitleBoundaryEdge = edge == .start ? .end : .start
-                let hasOppositeAttachedBoundary = isBoundaryAttached(
-                    rows: rows,
-                    ranges: ranges,
-                    index: index,
-                    edge: oppositeEdge
-                )
-                if hasOppositeAttachedBoundary {
+                let hasAttachedBoundary = isBoundaryAttached(rows: rows, ranges: ranges, index: index, edge: .start)
+                    || isBoundaryAttached(rows: rows, ranges: ranges, index: index, edge: .end)
+                if hasAttachedBoundary {
                     let targetStartFrame = edge == .start
                         ? targetFrame
                         : targetFrame - max(1, currentRange.endFrame - currentRange.startFrame)
@@ -59,7 +54,7 @@ extension SubtitleBoundaryAdjustment {
                         magnetSnappingStrengthStep: magnetSnappingStrengthStep
                     )
                 }
-                if !hasOppositeAttachedBoundary {
+                if !hasAttachedBoundary {
                     if let gapClosingShift = resolvedSingleEdgeGapClosingShiftAdjustment(
                         rows: rows,
                         ranges: ranges,

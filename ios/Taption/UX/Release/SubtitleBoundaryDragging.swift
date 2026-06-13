@@ -20,6 +20,27 @@ struct SubtitleSelectionMoveSession: Equatable, Sendable {
     let moveContext: SubtitleBoundaryDragContext
 }
 
+enum TimelineDragSession: Equatable, Sendable {
+    case boundary(SubtitleBoundaryDragSession)
+    case segmentMove(SubtitleSegmentMoveSession)
+    case selectionMove(SubtitleSelectionMoveSession)
+
+    var boundary: SubtitleBoundaryDragSession? {
+        guard case .boundary(let session) = self else { return nil }
+        return session
+    }
+
+    var segmentMove: SubtitleSegmentMoveSession? {
+        guard case .segmentMove(let session) = self else { return nil }
+        return session
+    }
+
+    var selectionMove: SubtitleSelectionMoveSession? {
+        guard case .selectionMove(let session) = self else { return nil }
+        return session
+    }
+}
+
 struct SubtitleBoundaryDragContext: Equatable, Sendable {
     let rows: [SubtitleSegment]
     let ranges: [UUID: SubtitleBoundaryFrameRange]
@@ -141,9 +162,15 @@ enum SubtitleBoundaryAdjustment {
               !rows[index].isGap else {
             return false
         }
-        // Whole-segment move is for subtitle rows from any pressed body/arrow
-        // area. Silence/gap rows stay out of move mode.
-        return true
+        let ranges = overrideFrameRanges ?? frameRangesByID(
+            from: rows,
+            fps: FrameClockSync.normalizeFPS(fps)
+        )
+        // Product contract: whole-segment move only arms when the subtitle is
+        // attached to at least one real subtitle. If both sides are silence/gap,
+        // long-press must stay out of move mode and arrows keep trim/grow UX.
+        return isBoundaryAttached(rows: rows, ranges: ranges, index: index, edge: .start)
+            || isBoundaryAttached(rows: rows, ranges: ranges, index: index, edge: .end)
     }
 
     static func frameRanges(

@@ -234,6 +234,31 @@ struct SegmentTimelineBlockView: View {
                                 // 삭제 금지: 더블클릭으로 텍스트 편집 진입
                                 dismissActiveEditingIfNeeded()
                                 onBeginTextEditing(segment.id)
+                            },
+                            onLongPressBegan: { startX in
+                                guard allowsLongPressMerge else { return }
+                                beginLongPressMergeIfNeeded(touchLocationX: contentStartX + startX)
+                            },
+                            onLongPressChanged: { startX, currentX in
+                                guard allowsLongPressMerge, isLongPressMergeActive else { return }
+                                updateOverlayLongPressMove(startX: startX, currentX: currentX)
+                            },
+                            onLongPressEnded: { startX, currentX in
+                                guard allowsLongPressMerge, isLongPressMergeActive else {
+                                    onCancelLongPressMerge()
+                                    return
+                                }
+                                finishOverlayLongPressMove(startX: startX, currentX: currentX)
+                                isLongPressMergeActive = false
+                                resetLongPressMergeUpdateTracking()
+                                resetBodyMoveVisualOffset()
+                            },
+                            onLongPressCancelled: {
+                                guard allowsLongPressMerge else { return }
+                                isLongPressMergeActive = false
+                                resetLongPressMergeUpdateTracking()
+                                resetBodyMoveVisualOffset()
+                                onCancelLongPressMerge()
                             }
                         )
                         .allowsHitTesting(true)

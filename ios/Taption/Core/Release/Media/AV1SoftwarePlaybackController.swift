@@ -108,8 +108,24 @@ final class AV1SoftwarePlaybackController {
         exact: Bool,
         log: AV1SoftwarePlaybackLogHandler
     ) {
-        guard let softwarePlayer = player,
-              softwarePlayer.currentMedia != nil else { return }
+        guard let softwarePlayer = player else { return }
+
+        if softwarePlayer.currentMedia == nil, let sourceURL {
+            do {
+                let media = try SwiftVLC.Media(url: sourceURL)
+                softwarePlayer.load(media)
+            } catch {
+                log(
+                    "av1_software_playback_seek_failed",
+                    [
+                        "target_sec": .double(time),
+                        "exact": .bool(exact),
+                        "reason": .string(String(describing: error))
+                    ]
+                )
+                return
+            }
+        }
 
         let milliseconds = Int64((max(0, time) * 1000).rounded())
         do {

@@ -1,3 +1,10 @@
+## 2026-06-13 phase-2 aggressive ownership refactor
+
+1. Replace the three timeline drag session optionals in `ContentViewModel` with one `TimelineDragSession` enum so boundary, segment move, and selection move cannot be active at the same time.
+2. Collapse timeline/subtitle-editor focus-loss handling in `EditorCanvasView+Keyboard.swift` into one shared text-focus handler while preserving keyboard-hide and hardware-Enter exit contracts.
+3. Reduce export-render loop memory pressure in `SubtitleVideoExportRenderer` / `BurnedSubtitleVideoExportRenderer` by scoping per-frame CoreGraphics/CoreImage objects and reusing stable renderer resources.
+4. Prove each behavior-preserving refactor with focused drag/keyboard/export tests plus a generic iOS build before any commit/push.
+
 ## 2026-06-13 repo-wide hotfix cleanup and state ownership refactor
 
 1. Re-audit the current clean `main` for hotfix-shaped code across structure, state ownership, algorithms, state machines, and memory/performance lifecycle before changing behavior.

@@ -282,9 +282,7 @@ final class ContentViewModel: ObservableObject {
     var fcpxmlExportPreparedSidecarURL: URL?
     var fcpxmlExportPreparedDirectoryURL: URL?
     var lumaPreparedDirectoryURL: URL?
-    var subtitleBoundaryDragSession: SubtitleBoundaryDragSession?
-    var subtitleSegmentMoveSession: SubtitleSegmentMoveSession?
-    var subtitleSelectionMoveSession: SubtitleSelectionMoveSession?
+    var timelineDragSession: TimelineDragSession?
     var lastPlaybackActiveSubtitleID: UUID?
     let playbackController = VideoPlaybackUXController()
     let waveformLoader: @MainActor @Sendable (WaveformAsyncLoadRequest) -> Task<WaveformAsyncLoadResult, Never>

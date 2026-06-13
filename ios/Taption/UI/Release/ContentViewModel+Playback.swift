@@ -146,9 +146,7 @@ extension ContentViewModel {
         pendingSRTSaveFormat = nil
         pendingSRTExportAdRequest = nil
         srtExportStatusBeforeRequest = nil
-        subtitleBoundaryDragSession = nil
-        subtitleSegmentMoveSession = nil
-        subtitleSelectionMoveSession = nil
+        timelineDragSession = nil
         setPlaybackActive(false)
         resetSubtitleEditHistory()
         resetSubtitleSaveBaseline()
@@ -215,7 +213,7 @@ extension ContentViewModel {
         guard editableTimelineTotalFrames > 0 else { return }
         let targetFrame = FrameClockSync.clampedFrame(frame, totalFrames: editableTimelineTotalFrames)
         guard targetFrame != videoState.currentFrame else { return }
-        seek(toFrame: targetFrame, exact: false, clearsSelection: false)
+        seek(toFrame: targetFrame, exact: isUsingAV1SoftwarePlayback, clearsSelection: false)
         logAutomation("video_frame_jump_previewed", fields: ["target_frame": .int(targetFrame)])
     }
 

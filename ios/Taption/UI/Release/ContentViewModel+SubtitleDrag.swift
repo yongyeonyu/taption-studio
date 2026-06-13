@@ -8,12 +8,10 @@ extension ContentViewModel {
         edge: SubtitleBoundaryEdge,
         behavior: SubtitleBoundaryDragBehavior = .pairedBoundary
     ) {
-        subtitleSegmentMoveSession = nil
-        subtitleSelectionMoveSession = nil
         selectedSubtitleID = segmentID
         let dragSource: [SubtitleSegment]
         let dragContext: SubtitleBoundaryDragContext
-        if let session = subtitleBoundaryDragSession,
+        if let session = timelineDragSession?.boundary,
            session.segmentID == segmentID,
            session.edge == edge {
             dragSource = session.originalSubtitles
@@ -26,13 +24,13 @@ extension ContentViewModel {
                 totalFrames: editableTimelineTotalFrames
             )
         }
-        subtitleBoundaryDragSession = SubtitleBoundaryDragSession(
+        timelineDragSession = .boundary(SubtitleBoundaryDragSession(
             segmentID: segmentID,
             edge: edge,
             behavior: behavior,
             originalSubtitles: dragSource,
             dragContext: dragContext
-        )
+        ))
         logAutomation(
             "subtitle_boundary_drag_started",
             fields: [
@@ -47,19 +45,17 @@ extension ContentViewModel {
 
     func beginSubtitleSegmentMove(segmentID: UUID) {
         guard subtitles.contains(where: { $0.id == segmentID && !$0.isGap }) else { return }
-        subtitleBoundaryDragSession = nil
-        subtitleSelectionMoveSession = nil
         selectedSubtitleID = segmentID
         let moveContext = SubtitleBoundaryAdjustment.dragContext(
             from: subtitles,
             fps: videoState.normalizedFPS,
             totalFrames: editableTimelineTotalFrames
         )
-        subtitleSegmentMoveSession = SubtitleSegmentMoveSession(
+        timelineDragSession = .segmentMove(SubtitleSegmentMoveSession(
             segmentID: segmentID,
             originalSubtitles: subtitles,
             moveContext: moveContext
-        )
+        ))
         logAutomation(
             "subtitle_segment_move_started",
             fields: [
@@ -89,8 +85,7 @@ extension ContentViewModel {
             segmentID: segmentID,
             targetStartFrame: targetStartFrame
         )
-        subtitleSegmentMoveSession = nil
-        subtitleSelectionMoveSession = nil
+        timelineDragSession = nil
         selectedSubtitleID = segmentID
         guard rows != before else {
             subtitles = before
@@ -115,19 +110,17 @@ extension ContentViewModel {
               subtitles.contains(where: { selectedIDs.contains($0.id) && !$0.isGap }) else {
             return
         }
-        subtitleBoundaryDragSession = nil
-        subtitleSegmentMoveSession = nil
         selectedSubtitleID = selection.anchorSegmentID
         let moveContext = SubtitleBoundaryAdjustment.dragContext(
             from: subtitles,
             fps: videoState.normalizedFPS,
             totalFrames: editableTimelineTotalFrames
         )
-        subtitleSelectionMoveSession = SubtitleSelectionMoveSession(
+        timelineDragSession = .selectionMove(SubtitleSelectionMoveSession(
             selection: selection,
             originalSubtitles: subtitles,
             moveContext: moveContext
-        )
+        ))
         logAutomation(
             "subtitle_selection_move_started",
             fields: [
@@ -158,7 +151,7 @@ extension ContentViewModel {
             selection: selection,
             targetStartFrame: targetStartFrame
         )
-        subtitleSelectionMoveSession = nil
+        timelineDragSession = nil
         selectedSubtitleID = selection.anchorSegmentID
         guard rows != before else {
             subtitles = before
@@ -211,7 +204,7 @@ extension ContentViewModel {
             behavior: behavior,
             targetFrame: targetFrame
         )
-        subtitleBoundaryDragSession = nil
+        timelineDragSession = nil
         selectedSubtitleID = segmentID
         guard rows != before else {
             subtitles = before
@@ -233,8 +226,7 @@ extension ContentViewModel {
     }
 
     func cancelSubtitleBoundaryDrag() {
-        subtitleBoundaryDragSession = nil
-        subtitleSelectionMoveSession = nil
+        timelineDragSession = nil
         logAutomation("subtitle_boundary_drag_cancelled", fields: ["status": .string("ok")])
     }
 
@@ -290,7 +282,7 @@ extension ContentViewModel {
             totalFrames: editableTimelineTotalFrames,
             playheadFrame: videoState.currentFrame,
             behavior: behavior,
-            context: subtitleBoundaryDragSession?.dragContext,
+            context: timelineDragSession?.boundary?.dragContext,
             enableMagnetSnapping: proposalUsesMagnetSnapping,
             magnetSnappingStrengthStep: editorInterfaceSettings.magnetSnappingStrengthStep
         )
@@ -320,7 +312,7 @@ extension ContentViewModel {
         edge: SubtitleBoundaryEdge,
         behavior: SubtitleBoundaryDragBehavior
     ) -> [SubtitleSegment] {
-        if let session = subtitleBoundaryDragSession,
+        if let session = timelineDragSession?.boundary,
            session.segmentID == segmentID,
            session.edge == edge {
             return session.originalSubtitles
@@ -331,13 +323,13 @@ extension ContentViewModel {
             fps: videoState.normalizedFPS,
             totalFrames: editableTimelineTotalFrames
         )
-        subtitleBoundaryDragSession = SubtitleBoundaryDragSession(
+        timelineDragSession = .boundary(SubtitleBoundaryDragSession(
             segmentID: segmentID,
             edge: edge,
             behavior: behavior,
             originalSubtitles: source,
             dragContext: dragContext
-        )
+        ))
         return source
     }
 
@@ -357,14 +349,14 @@ extension ContentViewModel {
             totalFrames: editableTimelineTotalFrames,
             playheadFrame: videoState.currentFrame,
             behavior: behavior,
-            context: subtitleBoundaryDragSession?.dragContext,
+            context: timelineDragSession?.boundary?.dragContext,
             enableMagnetSnapping: editorInterfaceSettings.enableMagnetSnapping,
             magnetSnappingStrengthStep: editorInterfaceSettings.magnetSnappingStrengthStep
         )
     }
 
     func subtitleSegmentMoveSource(segmentID: UUID) -> [SubtitleSegment] {
-        if let session = subtitleSegmentMoveSession,
+        if let session = timelineDragSession?.segmentMove,
            session.segmentID == segmentID {
             return session.originalSubtitles
         }
@@ -374,16 +366,16 @@ extension ContentViewModel {
             fps: videoState.normalizedFPS,
             totalFrames: editableTimelineTotalFrames
         )
-        subtitleSegmentMoveSession = SubtitleSegmentMoveSession(
+        timelineDragSession = .segmentMove(SubtitleSegmentMoveSession(
             segmentID: segmentID,
             originalSubtitles: source,
             moveContext: moveContext
-        )
+        ))
         return source
     }
 
     func subtitleSelectionMoveSource(_ selection: SubtitleSegmentSelectionActionState) -> [SubtitleSegment] {
-        if let session = subtitleSelectionMoveSession,
+        if let session = timelineDragSession?.selectionMove,
            session.selection.selectedSegmentIDs == selection.selectedSegmentIDs,
            session.selection.anchorSegmentID == selection.anchorSegmentID {
             return session.originalSubtitles
@@ -394,11 +386,11 @@ extension ContentViewModel {
             fps: videoState.normalizedFPS,
             totalFrames: editableTimelineTotalFrames
         )
-        subtitleSelectionMoveSession = SubtitleSelectionMoveSession(
+        timelineDragSession = .selectionMove(SubtitleSelectionMoveSession(
             selection: selection,
             originalSubtitles: source,
             moveContext: moveContext
-        )
+        ))
         return source
     }
 
@@ -413,7 +405,7 @@ extension ContentViewModel {
             targetStartFrame: targetStartFrame,
             fps: videoState.normalizedFPS,
             totalFrames: editableTimelineTotalFrames,
-            context: subtitleSegmentMoveSession?.moveContext,
+            context: timelineDragSession?.segmentMove?.moveContext,
             enableMagnetSnapping: editorInterfaceSettings.enableMagnetSnapping,
             magnetSnappingStrengthStep: editorInterfaceSettings.magnetSnappingStrengthStep
         )
@@ -430,7 +422,7 @@ extension ContentViewModel {
             targetStartFrame: targetStartFrame,
             fps: videoState.normalizedFPS,
             totalFrames: editableTimelineTotalFrames,
-            context: subtitleSelectionMoveSession?.moveContext,
+            context: timelineDragSession?.selectionMove?.moveContext,
             enableMagnetSnapping: editorInterfaceSettings.enableMagnetSnapping,
             magnetSnappingStrengthStep: editorInterfaceSettings.magnetSnappingStrengthStep
         )

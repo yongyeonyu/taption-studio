@@ -17,7 +17,7 @@
 - project: `ios/taption.xcodeproj`
 - scheme: `Taption`
 - bundle id: `com.taption.app`
-- current version: `01.00.01 (26)`
+- current version: `01.00.02 (27)`
 - first public release scope: `iPad landscape only`
 - next device roadmap: `iPad portrait` -> `iPhone support`
 
@@ -103,7 +103,7 @@
   - 목적:
     - 첫 공개 릴리즈에 필요한 focused evidence, version truth, iPad-only truth, commit/push 상태를 묶는다.
   - 현재 상태:
-    - 앱은 `01.00.01 (26)`까지 올라와 있다.
+    - 앱은 `01.00.02 (27)`까지 올라와 있다.
     - `iPad landscape only` truth는 코드/문서에 반영돼 있다.
     - 남은 closeout risk는 `실기기 monetization evidence`와 `final handoff truth sync`다.
   - 남은 일:

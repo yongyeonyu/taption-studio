@@ -140,13 +140,57 @@ extension SegmentTimelineBlockView {
 
     func longPressTargetStartFrame(for value: DragGesture.Value) -> Int {
         let touchOffset = longPressTouchOffsetX ?? (value.startLocation.x - contentStartX)
-        return SubtitleSegmentDragPreviewPolicy.targetStartFrame(
+        return longPressTargetStartFrame(
             contentLocationX: value.location.x,
-            touchOffsetX: touchOffset,
+            touchOffsetX: touchOffset
+        )
+    }
+
+    func longPressTargetStartFrame(
+        contentLocationX: CGFloat,
+        touchOffsetX: CGFloat
+    ) -> Int {
+        SubtitleSegmentDragPreviewPolicy.targetStartFrame(
+            contentLocationX: contentLocationX,
+            touchOffsetX: touchOffsetX,
             durationFrames: blockDurationFrames,
             totalFrames: totalFrames,
             contentWidth: contentWidth
         )
+    }
+
+    func updateOverlayLongPressMove(startX: CGFloat, currentX: CGFloat) {
+        let translationX = currentX - startX
+        let targetFrame = longPressTargetStartFrame(
+            contentLocationX: contentStartX + currentX,
+            touchOffsetX: startX
+        )
+        guard shouldDispatchLongPressMergeUpdate(
+            translationX: translationX,
+            targetFrame: targetFrame
+        ) else {
+            return
+        }
+        recordLongPressMergeUpdate(
+            translationX: translationX,
+            targetFrame: targetFrame
+        )
+        if let previewFrame = onUpdateLongPressMerge(translationX, targetFrame) {
+            if usesLiveMovePreview {
+                resetBodyMoveVisualOffset()
+            } else {
+                updateBodyMoveVisualOffset(targetStartFrame: previewFrame)
+            }
+        }
+    }
+
+    func finishOverlayLongPressMove(startX: CGFloat, currentX: CGFloat) {
+        let translationX = currentX - startX
+        let targetFrame = longPressTargetStartFrame(
+            contentLocationX: contentStartX + currentX,
+            touchOffsetX: startX
+        )
+        onFinishLongPressMerge(translationX, targetFrame)
     }
 
     func shouldDispatchLongPressMergeUpdate(
