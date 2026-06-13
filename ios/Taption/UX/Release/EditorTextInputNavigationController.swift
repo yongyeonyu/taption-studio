@@ -4,8 +4,11 @@ import UIKit
 
 @MainActor
 final class EditorTextInputNavigationController: ObservableObject {
+    static let keyboardRetentionReleaseDelayNanoseconds: UInt64 = 120_000_000
+
     private weak var activeTextView: SubtitleMultilineUITextView?
     private weak var keyboardRetentionTextField: KeyboardRetentionUITextField?
+    private var pendingKeyboardRetentionReleaseTask: Task<Void, Never>?
     private(set) var activeMode: KeyboardNavigationOverlayMode?
     private(set) var activeSegmentID: UUID?
     private(set) var pendingSubtitleEditorTransferTargetID: UUID?
@@ -42,10 +45,11 @@ final class EditorTextInputNavigationController: ObservableObject {
     }
 
     func clear() {
+        cancelPendingKeyboardRetentionRelease()
         clearActiveRegistration()
         pendingSubtitleEditorTransferTargetID = nil
         keyboardNavigationInteractionSourceID = nil
-        deactivateKeyboardRetention()
+        deactivateKeyboardRetentionImmediately()
     }
 
     private func clearActiveRegistration() {
@@ -67,7 +71,7 @@ final class EditorTextInputNavigationController: ObservableObject {
         guard pendingSubtitleEditorTransferTargetID == nil else {
             return
         }
-        deactivateKeyboardRetention()
+        scheduleKeyboardRetentionReleaseIfNeeded()
     }
 
     func prepareSubtitleEditorTransfer(to segmentID: UUID) {
@@ -146,6 +150,7 @@ final class EditorTextInputNavigationController: ObservableObject {
     }
 
     private func activateKeyboardRetention() {
+        cancelPendingKeyboardRetentionRelease()
         isKeyboardRetentionActive = true
         guard let keyboardRetentionTextField,
               keyboardRetentionTextField.window != nil,
@@ -155,7 +160,28 @@ final class EditorTextInputNavigationController: ObservableObject {
         keyboardRetentionTextField.becomeFirstResponder()
     }
 
-    private func deactivateKeyboardRetention() {
+    private func scheduleKeyboardRetentionReleaseIfNeeded() {
+        guard isKeyboardRetentionActive else { return }
+        cancelPendingKeyboardRetentionRelease()
+        pendingKeyboardRetentionReleaseTask = Task { @MainActor [weak self] in
+            try? await Task.sleep(nanoseconds: Self.keyboardRetentionReleaseDelayNanoseconds)
+            guard let self,
+                  self.keyboardNavigationInteractionSourceID == nil,
+                  self.pendingSubtitleEditorTransferTargetID == nil else {
+                return
+            }
+            self.deactivateKeyboardRetentionImmediately()
+            self.pendingKeyboardRetentionReleaseTask = nil
+        }
+    }
+
+    private func cancelPendingKeyboardRetentionRelease() {
+        pendingKeyboardRetentionReleaseTask?.cancel()
+        pendingKeyboardRetentionReleaseTask = nil
+    }
+
+    private func deactivateKeyboardRetentionImmediately() {
+        cancelPendingKeyboardRetentionRelease()
         isKeyboardRetentionActive = false
         guard let keyboardRetentionTextField,
               keyboardRetentionTextField.isFirstResponder else {

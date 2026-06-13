@@ -132,8 +132,7 @@ struct SubtitleBoundaryArrowHandleView: View {
                     let workItem = DispatchWorkItem {
                         guard allowsMovingMode else { return }
                         localIsMovingMode = true
-                        let generator = UIImpactFeedbackGenerator(style: .medium)
-                        generator.impactOccurred()
+                        EditorHaptics.triggerMediumFeedback()
                         onBeginDrag(.singleEdgeMove)
                     }
                     longPressWorkItem = workItem

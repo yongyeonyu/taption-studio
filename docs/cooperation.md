@@ -200,20 +200,25 @@ conversation is uncertain. If Antigravity cannot create a new project
 conversation from the CLI, open the Taption project conversation in Antigravity
 and pass its id with `--conversation-id`.
 
-For the renamed Taption repo, the helpers now try `workspaceUris` first and
-then fall back to the repo's Git remote identity. This lets Dex reattach to the
-existing Taption/iPad conversation even when Antigravity metadata still points
-at the historical `ipad Subtitle Editor` local path.
+For the renamed Taption repo, the helpers now resolve the active Taption thread
+from Antigravity's real `last` conversation first, then walk that conversation's
+parent chain to recover the active Dex root and nearest Jammini Teamwork thread.
+If that active path is unavailable, the helpers fall back to the workspace/repo
+conversation graph. This prevents an older Taption root conversation from
+stealing routing when the currently active worker tree belongs to a different
+root thread.
 
-The current helper contract is to auto-select Jammini's `Teamwork Multi-Agent Team`
-conversation first and fall back to the root project conversation only when no
-team conversation is visible. This avoids dropping `DEX_TASK_PACKET` messages
-into the owner root thread without waking a worker.
+The current helper contract is to auto-select the active/nearest Jammini
+`Teamwork Multi-Agent Team` conversation first and fall back to the active Dex
+root project conversation only when no teamwork thread is visible. This avoids
+dropping `DEX_TASK_PACKET` messages into the owner root thread without waking a
+worker.
 
-`ios/Scripts/jammini_watchdog.sh --status` is the routing truth. It now reports the
-`canonical_conversation_id` for the project thread and, when visible from
-inbound packets, a separate `worker_handoff_conversation_id` so Dex can tell
-the main project conversation apart from Jammini's worker session.
+`ios/Scripts/jammini_watchdog.sh --status` is the routing truth. It now reports
+the active Taption conversation, the canonical Dex root conversation, the
+resolved Jammini Teamwork conversation, and a `worker_handoff_conversation_id`
+that prefers the latest ACK/WORKING sender but falls back to the active
+Teamwork thread when no recent receipt packet is present yet.
 
 As of `2026-06-12`, the practical ACK/route proof is:
 

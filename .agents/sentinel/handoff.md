@@ -1,29 +1,38 @@
-# Handoff Report — Victory Confirmed
+# Handoff Report — AV1 Playback Toggle/Pause Issue Analysis
 
 ## 1. Observation
-- The independent Victory Auditor (`2c2f7039-0a6c-44d7-8f29-6fd0aaed5485`) has completed the final blocking audit and returned: **VERDICT: VICTORY CONFIRMED**.
-- All 1121 unit tests (including `ContentViewModelTests`, `SubtitleTimelineRowsTests`, `SubtitleTextSliceTests`, and `TimelineTrackpadEditTargetTests`) pass successfully (`** TEST SUCCEEDED **`).
-- Code changes were reviewed and found to be genuine, with no facade implementations or cheating mechanisms.
-- Key features implemented and verified:
-  - **Playhead Snapping**: The vertical snapping line color dynamically switches to neon red when `isPlayheadSnapped` is true and reverts to neon green when false, while keeping the marker/handle color unchanged.
-  - **Trackpad Inversion**: In fine-tuning mode, the horizontal drag translations respect the `invertsTrackpadDirection` setting.
-  - **Silence Parity**: Silence segments display borders (`gapStroke` / `selectedGapStroke`), support boundary resizing, are selectable in the timeline, and deleting them merges them with adjacent gap/silence segments.
+- When playing AV1 encoded videos in the iOS Taption app, toggling playback to start works correctly, but toggling to pause fails (the video continues playing or immediately resumes playback).
+- For regular videos using standard AVPlayer, both play and pause work correctly.
+- This issue is investigated by the subagent under role `한결`.
 
 ## 2. Logic Chain
-- All criteria of the user's request (R1, R2, and R3) have been fully implemented by the worker agents and verified by both the orchestrator's verification flow and the independent Victory Auditor.
-- The unit test regressions from the previous audit have been resolved:
-  - `SubtitleTextSliceTests`: Restored cursor index lower bound clamp of 0 to support leading splits.
-  - `TimelineTrackpadEditTargetTests`: Guarded target resolver to return `nil` when the active playhead segment is a gap segment.
-- The project has been fully audited with zero shared context from the implementation swarm and is verified as complete.
+- The core issue stems from a race condition in the periodic time observer defined in `ContentViewModel+MediaOpen.swift` (within `prepareLoadedMediaPlayer(for:)`):
+  ```swift
+  player = playbackController.preparePlayer(
+      for: asset,
+      ...,
+      onTimeUpdate: { [weak self] currentTime, playing in
+          Task { @MainActor in
+              guard let self else { return }
+              self.syncPlaybackState(currentTime: currentTime)
+              self.setPlaybackActive(playing)
+          }
+      },
+      ...
+  )
+  ```
+- When a time update triggers, it receives the captured state parameter `playing` (which is `true` during active playback) and spawns an unstructured `@MainActor` Task.
+- If the user taps pause, the pause action runs synchronously on the main thread, updates the VM, and pauses the media playback immediately (`setPlaybackActive(false)`).
+- Shortly after, the queued asynchronous Task executes and overrides the active state using the stale parameter `playing` (which was captured as `true`).
+- For AV1 videos, this calls `syncAV1SoftwarePlayback(playing: true)` on VLC, resuming the video playback. Normal AVPlayer videos are unaffected because `setPlaybackActive(true)` does not trigger a physical restart of AVPlayer, but AV1's software playback wrapper explicitly resumes VLC.
 
 ## 3. Caveats
-- None.
+- Since this is a review-only task, no changes have been applied to the codebase.
 
 ## 4. Conclusion
-- The project is complete. The implementation conforms to all specifications and maintains styling consistency.
+- The exact patch point is in `ios/Taption/UI/Release/ContentViewModel+MediaOpen.swift` at line 291:
+  Change `self.setPlaybackActive(playing)` to `self.setPlaybackActive(self.playbackController.isPlaying)`.
+- This ensures that the dynamic, real-time play state of `playbackController` is used when the asynchronous Task runs.
 
 ## 5. Verification Method
-- Build and run the unit test suite:
-  ```bash
-  xcodebuild test -project ios/taption.xcodeproj -scheme Taption -destination 'platform=iOS Simulator,name=iPad Air 11-inch (M4)'
-  ```
+- Open an AV1 video, toggle playback to play, then toggle it to pause, and ensure both audio and video pause synchronously and stay paused.

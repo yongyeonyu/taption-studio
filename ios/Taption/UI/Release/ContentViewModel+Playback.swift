@@ -385,9 +385,16 @@ extension ContentViewModel {
     func setPlaybackActive(_ playing: Bool) {
         playbackController.syncPlaybackActive(playing)
         guard isPlaying != playing else { return }
+        let anchoredTime = videoState.currentTime
         if playing {
             av1SoftwarePreviewTask?.cancel()
             av1SoftwarePreviewImage = nil
+            if isUsingAV1SoftwarePlayback {
+                // AV1 software playback can keep advancing underneath the
+                // paused preview overlay, so every resume must re-anchor the
+                // libVLC player to the model time before playback continues.
+                seekAV1SoftwarePlayback(to: anchoredTime, exact: true)
+            }
         }
         syncAV1SoftwarePlayback(playing: playing)
         let now = ProcessInfo.processInfo.systemUptime
@@ -397,6 +404,18 @@ extension ContentViewModel {
             ? playbackPerformanceMonitor.start(now: now, context: context, resource: resource)
             : playbackPerformanceMonitor.stop(now: now, context: context, resource: resource)
         isPlaying = playing
+        if !playing, isUsingAV1SoftwarePlayback {
+            // AV1 pause requests can settle asynchronously inside libVLC.
+            // Re-anchor the player and force a fresh paused-frame thumbnail so
+            // the video visibly stops on the tapped frame even before libVLC
+            // finishes its internal pause transition.
+            seekAV1SoftwarePlayback(to: anchoredTime, exact: true)
+            requestAV1SoftwarePreviewThumbnail(
+                at: anchoredTime,
+                reason: "playback_paused",
+                force: true
+            )
+        }
         logPlaybackPerformanceEvent(event)
     }
 

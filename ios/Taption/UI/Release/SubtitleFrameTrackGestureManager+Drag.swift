@@ -396,7 +396,8 @@ extension SubtitleFrameTrackGestureManager {
             let attachmentFrame = previousRange.endFrame
             let isInsideGap = requestedFrame >= attachmentFrame && requestedFrame <= currentRange.startFrame
             let isNearSubtitleBoundary = requestedFrame < attachmentFrame && requestedFrame >= attachmentFrame - snapDistance
-            return isInsideGap || isNearSubtitleBoundary ? attachmentFrame : nil
+            let isPartialOverlapBeforeFullCover = requestedFrame < attachmentFrame && requestedFrame > previousRange.startFrame
+            return isInsideGap || isNearSubtitleBoundary || isPartialOverlapBeforeFullCover ? attachmentFrame : nil
 
         case .end:
             guard let nextRealIndex = rows[(index + 1)...].firstIndex(where: { !$0.isGap }),
@@ -409,7 +410,8 @@ extension SubtitleFrameTrackGestureManager {
             let attachmentFrame = nextRange.startFrame
             let isInsideGap = requestedFrame >= currentRange.endFrame && requestedFrame <= attachmentFrame
             let isNearSubtitleBoundary = requestedFrame > attachmentFrame && requestedFrame <= attachmentFrame + snapDistance
-            return isInsideGap || isNearSubtitleBoundary ? attachmentFrame : nil
+            let isPartialOverlapBeforeFullCover = requestedFrame > attachmentFrame && requestedFrame < nextRange.endFrame
+            return isInsideGap || isNearSubtitleBoundary || isPartialOverlapBeforeFullCover ? attachmentFrame : nil
         }
     }
 

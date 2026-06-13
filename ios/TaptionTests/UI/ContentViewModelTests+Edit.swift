@@ -1407,7 +1407,8 @@ extension ContentViewModelTests {
     }
 
     @Test func undoSubtitleEditRestoresPreviousSubtitleState() {
-        let model = ContentViewModel(previewMode: true)
+        let hapticProvider = MockHapticFeedbackProvider()
+        let model = ContentViewModel(previewMode: true, subtitleEditHapticProvider: hapticProvider)
         let originalSubtitles = model.subtitles
         let segmentID = model.subtitles[0].id
 
@@ -1420,6 +1421,7 @@ extension ContentViewModelTests {
         #expect(model.canRedoSubtitleEdit == true)
         #expect(model.statusMessage == AppUIStrings.subtitleUndoAppliedMessage)
         #expect(model.unsavedSubtitleChanges.isEmpty)
+        #expect(hapticProvider.mediumFeedbackCount == 1)
     }
 
     @Test func undoSubtitleEditPublishesFocusTargetForChangedSegment() {
@@ -1437,7 +1439,8 @@ extension ContentViewModelTests {
     }
 
     @Test func redoSubtitleEditRestoresUndoneSubtitleState() {
-        let model = ContentViewModel(previewMode: true)
+        let hapticProvider = MockHapticFeedbackProvider()
+        let model = ContentViewModel(previewMode: true, subtitleEditHapticProvider: hapticProvider)
         let segmentID = model.subtitles[0].id
 
         model.updateSubtitleText(for: segmentID, to: "Redo target")
@@ -1450,6 +1453,7 @@ extension ContentViewModelTests {
         #expect(model.canRedoSubtitleEdit == false)
         #expect(model.statusMessage == AppUIStrings.subtitleRedoAppliedMessage)
         #expect(model.unsavedSubtitleChanges.hasTextChange(for: segmentID))
+        #expect(hapticProvider.mediumFeedbackCount == 2)
     }
 
     @Test func redoSubtitleEditPublishesFocusTargetForChangedSegment() {
@@ -1485,7 +1489,8 @@ extension ContentViewModelTests {
     }
 
     @Test func undoSubtitleEditReportsEmptyHistory() {
-        let model = ContentViewModel(previewMode: true)
+        let hapticProvider = MockHapticFeedbackProvider()
+        let model = ContentViewModel(previewMode: true, subtitleEditHapticProvider: hapticProvider)
 
         let didUndo = model.undoSubtitleEdit()
 
@@ -1493,10 +1498,12 @@ extension ContentViewModelTests {
         #expect(model.subtitles == SubtitleSegment.examples)
         #expect(model.canUndoSubtitleEdit == false)
         #expect(model.statusMessage == AppUIStrings.subtitleUndoUnavailableMessage)
+        #expect(hapticProvider.mediumFeedbackCount == 0)
     }
 
     @Test func redoSubtitleEditReportsEmptyHistory() {
-        let model = ContentViewModel(previewMode: true)
+        let hapticProvider = MockHapticFeedbackProvider()
+        let model = ContentViewModel(previewMode: true, subtitleEditHapticProvider: hapticProvider)
 
         let didRedo = model.redoSubtitleEdit()
 
@@ -1504,6 +1511,7 @@ extension ContentViewModelTests {
         #expect(model.subtitles == SubtitleSegment.examples)
         #expect(model.canRedoSubtitleEdit == false)
         #expect(model.statusMessage == AppUIStrings.subtitleRedoUnavailableMessage)
+        #expect(hapticProvider.mediumFeedbackCount == 0)
     }
 
     // MARK: - Edit Part 2 (originally lines 3544-3780)

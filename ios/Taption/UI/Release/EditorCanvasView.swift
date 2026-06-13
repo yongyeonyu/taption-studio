@@ -568,7 +568,8 @@ struct EditorCanvasView: View {
                 onUndo: onUndoSubtitleEdit,
                 onRedo: onRedoSubtitleEdit,
                 canUndo: canUndoSubtitleEdit,
-                canRedo: canRedoSubtitleEdit
+                canRedo: canRedoSubtitleEdit,
+                triggersActionHaptics: false
             )
             .frame(width: 1, height: 1)
             .allowsHitTesting(false)

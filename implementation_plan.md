@@ -1,3 +1,16 @@
+## 2026-06-14 Jammini active conversation auto-discovery hotfix
+
+1. Replace the duplicated Jammini conversation lookup in `ios/Scripts/jammini_delegate.sh` and `ios/Scripts/jammini_watchdog.sh` with one shared resolver that can detect the active Dex root conversation and the active/nearest Jammini Teamwork conversation for the current Taption workspace.
+2. Prefer Antigravity's real active-conversation signal first, then fall back to the workspace/repo conversation graph so older or off-screen project roots do not steal routing from the current active Taption thread.
+3. Re-run `jammini_watchdog.sh --status`, `jammini_delegate.sh --dry-run`, and an actual `jammini_watchdog.sh --ack-probe` check so both canonical root and worker handoff IDs are proven from the local Antigravity state.
+
+## 2026-06-14 undo-redo haptics + single-gap fast-flick overwrite threshold hotfix
+
+1. Trigger one consistent medium haptic on successful subtitle undo/redo across multi-finger, floating-button, and keyboard-driven edit-history paths without double-firing on the two-finger/three-finger gesture layer.
+2. Keep move-mode entry haptics explicit on both subtitle-body long-press and boundary-arrow long-press entry paths through the same shared medium-impact helper.
+3. When a boundary drag crosses exactly one silence gap, keep partial overlap with the neighboring subtitle attached as a plain snap; only allow overwrite/popup once the dragged edge reaches the far boundary of that neighboring subtitle.
+4. Prove the batch with focused edit-history and boundary-drag tests plus a quiet build.
+
 ## 2026-06-13 phase-2 aggressive ownership refactor
 
 1. Replace the three timeline drag session optionals in `ContentViewModel` with one `TimelineDragSession` enum so boundary, segment move, and selection move cannot be active at the same time.

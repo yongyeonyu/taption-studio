@@ -6,6 +6,14 @@ protocol HapticFeedbackProviding {
     func triggerMediumFeedback()
 }
 
+enum EditorHaptics {
+    private static let sharedProvider: HapticFeedbackProviding = DefaultHapticFeedbackProvider()
+
+    static func triggerMediumFeedback() {
+        sharedProvider.triggerMediumFeedback()
+    }
+}
+
 class DefaultHapticFeedbackProvider: HapticFeedbackProviding {
     private let lightGenerator = UIImpactFeedbackGenerator(style: .light)
     private let mediumGenerator = UIImpactFeedbackGenerator(style: .medium)
@@ -44,19 +52,22 @@ struct EditorMultiFingerUndoRedoGestureLayer: UIViewRepresentable {
     let canUndo: Bool
     let canRedo: Bool
     let hapticProvider: HapticFeedbackProviding
+    let triggersActionHaptics: Bool
 
     init(
         onUndo: @escaping () -> Bool,
         onRedo: @escaping () -> Bool,
         canUndo: Bool,
         canRedo: Bool,
-        hapticProvider: HapticFeedbackProviding = DefaultHapticFeedbackProvider()
+        hapticProvider: HapticFeedbackProviding = DefaultHapticFeedbackProvider(),
+        triggersActionHaptics: Bool = true
     ) {
         self.onUndo = onUndo
         self.onRedo = onRedo
         self.canUndo = canUndo
         self.canRedo = canRedo
         self.hapticProvider = hapticProvider
+        self.triggersActionHaptics = triggersActionHaptics
     }
 
     func makeCoordinator() -> Coordinator {
@@ -65,7 +76,8 @@ struct EditorMultiFingerUndoRedoGestureLayer: UIViewRepresentable {
             onRedo: onRedo,
             canUndo: canUndo,
             canRedo: canRedo,
-            hapticProvider: hapticProvider
+            hapticProvider: hapticProvider,
+            triggersActionHaptics: triggersActionHaptics
         )
     }
 
@@ -82,7 +94,8 @@ struct EditorMultiFingerUndoRedoGestureLayer: UIViewRepresentable {
             onRedo: onRedo,
             canUndo: canUndo,
             canRedo: canRedo,
-            hapticProvider: hapticProvider
+            hapticProvider: hapticProvider,
+            triggersActionHaptics: triggersActionHaptics
         )
         uiView.coordinator = context.coordinator
         context.coordinator.install(on: uiView.window)
@@ -108,6 +121,7 @@ struct EditorMultiFingerUndoRedoGestureLayer: UIViewRepresentable {
         private var canUndo: Bool
         private var canRedo: Bool
         private var hapticProvider: HapticFeedbackProviding
+        private var triggersActionHaptics: Bool
         private weak var installedWindow: UIWindow?
         private var undoTapRecognizer: UITapGestureRecognizer?
         private var redoTapRecognizer: UITapGestureRecognizer?
@@ -117,13 +131,15 @@ struct EditorMultiFingerUndoRedoGestureLayer: UIViewRepresentable {
             onRedo: @escaping () -> Bool,
             canUndo: Bool,
             canRedo: Bool,
-            hapticProvider: HapticFeedbackProviding
+            hapticProvider: HapticFeedbackProviding,
+            triggersActionHaptics: Bool
         ) {
             self.onUndo = onUndo
             self.onRedo = onRedo
             self.canUndo = canUndo
             self.canRedo = canRedo
             self.hapticProvider = hapticProvider
+            self.triggersActionHaptics = triggersActionHaptics
         }
 
         deinit {
@@ -135,13 +151,15 @@ struct EditorMultiFingerUndoRedoGestureLayer: UIViewRepresentable {
             onRedo: @escaping () -> Bool,
             canUndo: Bool,
             canRedo: Bool,
-            hapticProvider: HapticFeedbackProviding
+            hapticProvider: HapticFeedbackProviding,
+            triggersActionHaptics: Bool
         ) {
             self.onUndo = onUndo
             self.onRedo = onRedo
             self.canUndo = canUndo
             self.canRedo = canRedo
             self.hapticProvider = hapticProvider
+            self.triggersActionHaptics = triggersActionHaptics
         }
 
         func install(on window: UIWindow?) {
@@ -224,6 +242,7 @@ struct EditorMultiFingerUndoRedoGestureLayer: UIViewRepresentable {
                   ) == .undo,
                   canUndo else { return }
             guard onUndo() else { return }
+            guard triggersActionHaptics else { return }
             hapticProvider.triggerMediumFeedback()
         }
 
@@ -237,6 +256,7 @@ struct EditorMultiFingerUndoRedoGestureLayer: UIViewRepresentable {
                   ) == .redo,
                   canRedo else { return }
             guard onRedo() else { return }
+            guard triggersActionHaptics else { return }
             hapticProvider.triggerMediumFeedback()
         }
     }

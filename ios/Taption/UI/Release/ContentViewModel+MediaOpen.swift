@@ -284,11 +284,15 @@ extension ContentViewModel {
             player = playbackController.preparePlayer(
                 for: asset,
                 disablePlayer: ProcessInfo.processInfo.environment["AISS_DISABLE_PLAYER_FOR_UI_TESTS"] == "1",
-                onTimeUpdate: { [weak self] currentTime, playing in
+                onTimeUpdate: { [weak self] currentTime, _ in
                     Task { @MainActor in
                         guard let self else { return }
                         self.syncPlaybackState(currentTime: currentTime)
-                        self.setPlaybackActive(playing)
+                        // AV1 playback owns a separate SwiftVLC transport, so
+                        // delayed AVPlayer observer callbacks must never replay
+                        // a stale captured `playing` flag after the user has
+                        // already paused. Always read the live controller state.
+                        self.setPlaybackActive(self.playbackController.isPlaying)
                     }
                 },
                 onPlaybackEnded: { [weak self] in

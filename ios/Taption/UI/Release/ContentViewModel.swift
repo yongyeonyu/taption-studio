@@ -140,6 +140,7 @@ final class ContentViewModel: ObservableObject {
 
 
     let previewMode: Bool
+    let subtitleEditHapticProvider: HapticFeedbackProviding
 
     let av1SoftwarePlaybackController = AV1SoftwarePlaybackController()
 
@@ -417,7 +418,8 @@ final class ContentViewModel: ObservableObject {
         srtSaveAdIgnoreTestDefault: Bool = false,
         automationLogger: @escaping @MainActor (String, [String: AutomationLogValue]) -> Void = { event, fields in
             AutomationLogger.shared.log(event, fields: fields)
-        }
+        },
+        subtitleEditHapticProvider: HapticFeedbackProviding? = nil
     ) {
         let resolvedRecentProjectStore = recentProjectStore ?? RecentProjectStore()
         let resolvedCompanionFolderAccessStore = companionFolderAccessStore ?? CompanionFolderAccessStore()
@@ -449,7 +451,9 @@ final class ContentViewModel: ObservableObject {
             resolvedMonetizationManager.resetToChannelDefaults()
         }
         let resolvedMonetizationState = resolvedMonetizationManager.resolvedState(from: monetizationState)
+        let resolvedSubtitleEditHapticProvider = subtitleEditHapticProvider ?? DefaultHapticFeedbackProvider()
         self.previewMode = previewMode
+        self.subtitleEditHapticProvider = resolvedSubtitleEditHapticProvider
         self.subtitles = previewMode ? SubtitleSegment.examples : []
         self.unsavedSubtitleChanges = .empty
         self.savedSubtitleBaseline = SubtitleSavedChangeBaseline(previewMode ? SubtitleSegment.examples : [])

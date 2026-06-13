@@ -101,6 +101,7 @@ extension ContentViewModel {
         canRedoSubtitleEdit = subtitleEditHistory.canRedo
         subtitleEditHistoryFocusTarget = focusTarget
         refreshSubtitleUnsavedChanges()
+        subtitleEditHapticProvider.triggerMediumFeedback()
         statusMessage = AppUIStrings.subtitleUndoAppliedMessage
         logAutomation(
             "subtitle_edit_undone",
@@ -138,6 +139,7 @@ extension ContentViewModel {
         canRedoSubtitleEdit = subtitleEditHistory.canRedo
         subtitleEditHistoryFocusTarget = focusTarget
         refreshSubtitleUnsavedChanges()
+        subtitleEditHapticProvider.triggerMediumFeedback()
         statusMessage = AppUIStrings.subtitleRedoAppliedMessage
         logAutomation(
             "subtitle_edit_redone",

@@ -122,8 +122,7 @@ extension SegmentTimelineBlockView {
         if let touchLocationX {
             longPressTouchOffsetX = touchLocationX - contentStartX
         }
-        let generator = UIImpactFeedbackGenerator(style: .medium)
-        generator.impactOccurred()
+        EditorHaptics.triggerMediumFeedback()
         onBeginLongPressMerge()
     }
 

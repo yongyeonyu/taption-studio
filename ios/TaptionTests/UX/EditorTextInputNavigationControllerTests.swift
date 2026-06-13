@@ -4,8 +4,10 @@ import UIKit
 @testable import Taption
 
 struct EditorTextInputNavigationControllerTests {
+    private static let retentionReleaseWaitNanoseconds: UInt64 = 160_000_000
+
     @MainActor
-    @Test func subtitleEditorTransferPreservesKeyboardUntilTargetFocusArrives() {
+    @Test func subtitleEditorTransferPreservesKeyboardUntilTargetFocusArrives() async {
         let controller = EditorTextInputNavigationController()
         let currentID = UUID()
         let targetID = UUID()
@@ -20,6 +22,10 @@ struct EditorTextInputNavigationControllerTests {
 
         #expect(!controller.shouldPreserveKeyboardDuringSubtitleEditorTransfer(from: currentID))
         #expect(controller.pendingSubtitleEditorTransferTargetID == nil)
+        #expect(controller.isKeyboardRetentionActive)
+
+        try? await Task.sleep(nanoseconds: Self.retentionReleaseWaitNanoseconds)
+
         #expect(!controller.isKeyboardRetentionActive)
     }
 
@@ -112,7 +118,7 @@ struct EditorTextInputNavigationControllerTests {
     }
 
     @MainActor
-    @Test func endingKeyboardNavigationInteractionReleasesRetentionWithoutPendingTransfer() {
+    @Test func endingKeyboardNavigationInteractionReleasesRetentionWithoutPendingTransfer() async {
         let controller = EditorTextInputNavigationController()
         let segmentID = UUID()
 
@@ -126,11 +132,15 @@ struct EditorTextInputNavigationControllerTests {
 
         #expect(controller.keyboardNavigationCurrentSegmentID(fallback: nil) == nil)
         #expect(!controller.shouldBlockKeyboardResignDuringNavigation(for: segmentID))
+        #expect(controller.isKeyboardRetentionActive)
+
+        try? await Task.sleep(nanoseconds: Self.retentionReleaseWaitNanoseconds)
+
         #expect(!controller.isKeyboardRetentionActive)
     }
 
     @MainActor
-    @Test func endingKeyboardNavigationInteractionKeepsRetentionWhileTransferIsPending() {
+    @Test func endingKeyboardNavigationInteractionKeepsRetentionWhileTransferIsPending() async {
         let controller = EditorTextInputNavigationController()
         let currentID = UUID()
         let targetID = UUID()
@@ -143,6 +153,10 @@ struct EditorTextInputNavigationControllerTests {
         #expect(controller.isKeyboardRetentionActive)
 
         controller.completeSubtitleEditorTransferIfNeeded(focusedSegmentID: targetID)
+
+        #expect(controller.isKeyboardRetentionActive)
+
+        try? await Task.sleep(nanoseconds: Self.retentionReleaseWaitNanoseconds)
 
         #expect(!controller.isKeyboardRetentionActive)
     }
@@ -157,6 +171,22 @@ struct EditorTextInputNavigationControllerTests {
         controller.prepareSubtitleEditorTransfer(to: targetID)
 
         #expect(controller.keyboardNavigationCurrentSegmentID(fallback: currentID) == targetID)
+    }
+
+    @MainActor
+    @Test func pendingTransferCancelsDeferredRetentionRelease() async {
+        let controller = EditorTextInputNavigationController()
+        let currentID = UUID()
+        let targetID = UUID()
+
+        controller.beginKeyboardNavigationInteraction(from: currentID)
+        controller.endKeyboardNavigationInteraction()
+        controller.prepareSubtitleEditorTransfer(to: targetID)
+
+        try? await Task.sleep(nanoseconds: Self.retentionReleaseWaitNanoseconds)
+
+        #expect(controller.pendingSubtitleEditorTransferTargetID == targetID)
+        #expect(controller.isKeyboardRetentionActive)
     }
 
     @MainActor
