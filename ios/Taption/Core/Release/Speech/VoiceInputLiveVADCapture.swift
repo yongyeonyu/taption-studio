@@ -256,6 +256,20 @@ final class LiveVoiceInputLiveVADCapturer: NSObject, VoiceInputLiveVADCapturing 
         cancelActiveSession(shouldNotifyCancelled: true)
     }
 
+    deinit {
+        audioEngine?.stop()
+        audioEngine?.inputNode.removeTap(onBus: 0)
+        audioEngine = nil
+        recordingFile = nil
+        if let recordingURL {
+            try? FileManager.default.removeItem(at: recordingURL)
+        }
+        Task { @MainActor in
+            try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+            AudioSessionManager.activatePlaybackSession()
+        }
+    }
+
     private func startLiveCapture() async {
         guard await speechAuthorizationGranted() else {
             finish(with: .failed(.speechPermissionDenied), notify: true)

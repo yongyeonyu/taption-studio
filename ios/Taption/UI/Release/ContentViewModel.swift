@@ -138,10 +138,11 @@ final class ContentViewModel: ObservableObject {
 
     let previewMode: Bool
 
+    let av1SoftwarePlaybackController = AV1SoftwarePlaybackController()
+
     @Published var player: AVPlayer?
     @Published var av1SoftwarePlayer: SwiftVLC.Player?
     @Published var selectedVideoURL: URL?
-    @Published var av1SoftwarePlaybackURL: URL?
     @Published var selectedPhotoLibraryVideoIdentifier: String?
     @Published var selectedSrtURL: URL?
     @Published var subtitles: [SubtitleSegment] {
@@ -563,11 +564,22 @@ final class ContentViewModel: ObservableObject {
     }
 
     deinit {
+        mediaOpenPreparationTask?.cancel()
+        waveformLoadTask?.cancel()
+        deferredWaveformStartTask?.cancel()
+        metadataLoadTask?.cancel()
         subtitleAutosaveTask?.cancel()
+        subtitleVideoExportTask?.cancel()
         premiumProductLoadTask?.cancel()
+        removeAdsEntitlementRestoreTask?.cancel()
+        removeAdsTransactionUpdatesTask?.cancel()
         waveformSpeechRegionSession.loadTask?.cancel()
         waveformSpeechRegionSession.deferredStartTask?.cancel()
         launchInterstitialTask?.cancel()
+        let av1SoftwarePlaybackController = av1SoftwarePlaybackController
+        Task { @MainActor in
+            av1SoftwarePlaybackController.clear()
+        }
         if let progressObserver = progressObserver {
             NotificationCenter.default.removeObserver(progressObserver)
         }

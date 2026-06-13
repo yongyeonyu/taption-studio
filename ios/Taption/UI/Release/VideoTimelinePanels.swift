@@ -511,6 +511,19 @@ struct AccessibilitySentinel: View {
 
 
 @MainActor
+private final class TimelineDragPreviewClockTargetProxy: NSObject {
+    weak var target: TimelineDragPreviewClock?
+
+    init(target: TimelineDragPreviewClock) {
+        self.target = target
+    }
+
+    @objc func displayLinkDidTick() {
+        target?.displayLinkDidTick()
+    }
+}
+
+@MainActor
 final class TimelineDragPreviewClock: ObservableObject {
     private var displayLink: CADisplayLink?
     private var pendingBoundaryFrameRanges: [UUID: SubtitleBoundaryFrameRange]?
@@ -577,7 +590,10 @@ final class TimelineDragPreviewClock: ObservableObject {
 
     private func startIfNeeded() {
         guard displayLink == nil else { return }
-        let link = CADisplayLink(target: self, selector: #selector(displayLinkDidTick))
+        let link = CADisplayLink(
+            target: TimelineDragPreviewClockTargetProxy(target: self),
+            selector: #selector(TimelineDragPreviewClockTargetProxy.displayLinkDidTick)
+        )
         if #available(iOS 15.0, *) {
             let fps = Float(PlaybackRefreshClock.normalizedDisplayFPS(displayFPS))
             link.preferredFrameRateRange = CAFrameRateRange(minimum: 30, maximum: fps, preferred: fps)
@@ -606,7 +622,7 @@ final class TimelineDragPreviewClock: ObservableObject {
         displayLink = nil
     }
 
-    @objc private func displayLinkDidTick() {
+    fileprivate func displayLinkDidTick() {
         if let ranges = pendingBoundaryFrameRanges {
             pendingBoundaryFrameRanges = nil
             onBoundaryFrameRanges?(ranges)

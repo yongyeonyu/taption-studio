@@ -385,6 +385,20 @@ final class LiveVoiceSegmentSpeechTranscriber: NSObject, VoiceSegmentSpeechTrans
         return latestRecordingFileURL
     }
 
+    deinit {
+        stopFallbackTask?.cancel()
+        audioEngine?.stop()
+        audioEngine?.inputNode.removeTap(onBus: 0)
+        audioRecorder?.stop()
+        if let fileURL = activeRecordingFileURL {
+            try? FileManager.default.removeItem(at: fileURL)
+        }
+        #if canImport(Speech)
+        recognitionRequest?.endAudio()
+        recognitionTask?.cancel()
+        #endif
+    }
+
     #if canImport(Speech)
     private func startLiveSession() async {
         guard await speechAuthorizationGranted() else {

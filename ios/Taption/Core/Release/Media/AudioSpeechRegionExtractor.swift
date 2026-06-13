@@ -344,20 +344,22 @@ enum AudioSpeechRegionExtractor {
         var processedDuration: TimeInterval = 0
 
         while reader.status == .reading, !Task.isCancelled, let sampleBuffer = output.copyNextSampleBuffer() {
-            let prepared = try prepareDetectorSamples(
-                from: sampleBuffer,
-                existingDetector: detector,
-                sensitivitySettings: sensitivitySettings
-            )
-            detector = prepared.detector
-            if !prepared.samples.isEmpty {
-                detectorSampleRate = prepared.detector.sampleRate
-                energyFrameAccumulator.append(prepared.samples)
-                detectedSegments.append(contentsOf: try prepared.detector.consume(samples: prepared.samples))
-                let frameDuration = Double(prepared.samples.count) / Double(prepared.detector.sampleRate)
-                processedDuration += frameDuration
-                let progress = min(0.99, max(0.0, processedDuration / duration))
-                onProgress?(progress)
+            try autoreleasepool {
+                let prepared = try prepareDetectorSamples(
+                    from: sampleBuffer,
+                    existingDetector: detector,
+                    sensitivitySettings: sensitivitySettings
+                )
+                detector = prepared.detector
+                if !prepared.samples.isEmpty {
+                    detectorSampleRate = prepared.detector.sampleRate
+                    energyFrameAccumulator.append(prepared.samples)
+                    detectedSegments.append(contentsOf: try prepared.detector.consume(samples: prepared.samples))
+                    let frameDuration = Double(prepared.samples.count) / Double(prepared.detector.sampleRate)
+                    processedDuration += frameDuration
+                    let progress = min(0.99, max(0.0, processedDuration / duration))
+                    onProgress?(progress)
+                }
             }
         }
 

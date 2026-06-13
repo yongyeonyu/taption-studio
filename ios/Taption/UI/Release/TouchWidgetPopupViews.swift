@@ -654,6 +654,9 @@ private struct RepeatingStepperButton: View {
                         stopRepeating()
                     }
             )
+            .onDisappear {
+                stopRepeating()
+            }
     }
 
     private func startRepeating() {

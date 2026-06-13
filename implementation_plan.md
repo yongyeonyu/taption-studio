@@ -1,3 +1,10 @@
+## 2026-06-13 repo-wide hotfix cleanup and state ownership refactor
+
+1. Re-audit the current clean `main` for hotfix-shaped code across structure, state ownership, algorithms, state machines, and memory/performance lifecycle before changing behavior.
+2. Delegate bounded support reviews to Jammini roles (`한결`, `서린`, `유진`) and let Dex adopt only concrete, low-risk findings with focused proof.
+3. Start with behavior-preserving refactors that remove resource/state ownership from oversized ViewModel/UI seams; first target is AV1 SwiftVLC playback lifecycle extraction out of `ContentViewModel`.
+4. Keep UI/UX contracts unchanged unless the owner explicitly asks for a behavior rewrite, and prove each adopted refactor with focused tests plus generic iOS build.
+
 ## 2026-06-13 SwiftVLC AV1 software playback + subtitle interaction hotfix
 
 1. Route AV1 source preview through SwiftVLC/libVLC only when the loaded media codec is AV1, keeping ordinary AVFoundation playback unchanged and keeping burned-subtitle export output on HEVC/H.265.

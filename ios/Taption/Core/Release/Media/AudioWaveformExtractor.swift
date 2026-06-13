@@ -64,12 +64,14 @@ enum AudioWaveformExtractor {
         var sampleIndex = 0
 
         while reader.status == .reading, !Task.isCancelled, let sampleBuffer = output.copyNextSampleBuffer() {
-            appendPeaks(
-                from: sampleBuffer,
-                into: &peaks,
-                sampleIndex: &sampleIndex,
-                extractionPolicy: extractionPolicy
-            )
+            autoreleasepool {
+                appendPeaks(
+                    from: sampleBuffer,
+                    into: &peaks,
+                    sampleIndex: &sampleIndex,
+                    extractionPolicy: extractionPolicy
+                )
+            }
         }
         if Task.isCancelled {
             reader.cancelReading()

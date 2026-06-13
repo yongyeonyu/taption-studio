@@ -13,6 +13,9 @@
 ## Lessons
 
 ### 2026-06-13
+- 핫픽스로 들어간 외부 리소스 플레이어/타이머/장기 Task는 ViewModel/UI에 직접 누적하지 말고 lifecycle owner를 분리한다.
+  - 이유: SwiftVLC/libVLC player, StoreKit transaction stream, CADisplayLink, Timer, AVAudioEngine 같은 리소스는 SwiftUI state와 달리 명시적 stop/cancel/invalidate가 필요하다. ViewModel extension에 임시로 붙이면 deinit에서 빠뜨리기 쉽고, helper가 자기 자신을 강하게 잡는 retain cycle도 생긴다.
+  - 원칙: third-party player는 dedicated controller가 소유하고, `ContentViewModel.deinit`은 모든 long-running Task를 cancel한다. `CADisplayLink` target은 weak proxy를 사용하고, 반복 Timer는 `onDisappear`에서 반드시 invalidate한다. 긴 audio sample-buffer loop는 `autoreleasepool`로 frame/sample 단위 임시 객체를 배출한다.
 - Admin Mode 기본값은 앱 실행/새 모델 세션에서 항상 disabled이고, 내부 채널과 admin 활성 상태를 절대 동일시하지 않는다.
   - 이유: `channel == .internalBuild`를 admin fallback으로 쓰면 앱 실행 직후 설정 footer에 `Admin Mode` 메뉴가 노출되어 App Store/release surface와 내부 테스트 surface가 섞인다.
   - 원칙: `AppEnvironment.isInternalBuild`는 `channel == .internalBuild && adminModeOverride == true`일 때만 true다. `supportsInternalBuildControls`는 secret activation/내부 샘플 광고처럼 채널 특성이 필요한 곳에만 쓰고, Settings/Admin UI 노출에는 쓰지 않는다. release/App Store 채널은 override가 실수로 true가 되어도 admin surface가 열리면 안 된다.
