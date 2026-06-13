@@ -7,6 +7,7 @@ import Testing
 
 extension ContentViewModelTests {
     @Test func appLaunchAlwaysStartsWithAdminModeDisabledWithoutDroppingInternalChannel() {
+        defer { AppEnvironment.adminModeOverride = nil }
         AppEnvironment.adminModeOverride = true
 
         let model = ContentViewModel(
@@ -15,13 +16,32 @@ extension ContentViewModelTests {
         )
 
         #expect(AppEnvironment.adminModeOverride == nil)
-        #expect(model.appEnvironment.isInternalBuild)
-        #expect(model.internalBuildConfiguration != nil)
+        #expect(!model.appEnvironment.isInternalBuild)
+        #expect(model.appEnvironment.supportsInternalBuildControls)
+        #expect(model.internalBuildConfiguration == nil)
 
         model.toggleAdminMode()
         #expect(AppEnvironment.adminModeOverride == true)
         #expect(model.appEnvironment.isInternalBuild)
         #expect(model.internalBuildConfiguration != nil)
+    }
+
+    @Test func releaseChannelNeverEnablesAdminModeSurface() {
+        defer { AppEnvironment.adminModeOverride = nil }
+        AppEnvironment.adminModeOverride = true
+        let releaseEnvironment = AppEnvironment(environment: ["AISS_APP_CHANNEL": "release"])
+
+        #expect(!releaseEnvironment.isInternalBuild)
+        #expect(!releaseEnvironment.supportsInternalBuildControls)
+
+        let model = ContentViewModel(
+            previewMode: false,
+            appEnvironment: releaseEnvironment
+        )
+
+        model.toggleAdminMode()
+        #expect(!model.appEnvironment.isInternalBuild)
+        #expect(model.internalBuildConfiguration == nil)
     }
 
     @Test func requestSRTExportShowsFreeAdGateBeforeExportSheet() {

@@ -117,6 +117,7 @@ extension ContentViewModel {
         importAccessBridgeURLByFileKey = [:]
         selectedVideoURL?.stopAccessingSecurityScopedResource()
         selectedSrtURL?.stopAccessingSecurityScopedResource()
+        clearAV1SoftwarePlayback()
         selectedVideoURL = nil
         selectedPhotoLibraryVideoIdentifier = nil
         loadedMediaRuntimeOverrides = nil
@@ -347,6 +348,7 @@ extension ContentViewModel {
         let cmTime = FrameClockSync.cmTime(for: targetState.currentFrame, fps: targetState.fps)
         let tolerance = PlaybackSeekPolicy.tolerance(exact: exact, fps: videoState.fps)
         playbackController.seek(to: cmTime, tolerance: tolerance, cancelsPendingSeeks: true)
+        seekAV1SoftwarePlayback(to: targetState.currentTime, exact: exact)
         setPlaybackActive(playbackController.isPlaying)
         _ = syncPlaybackActiveSubtitleIfNeeded(currentFrame: targetState.currentFrame)
         videoState = targetState
@@ -374,6 +376,7 @@ extension ContentViewModel {
     func setPlaybackActive(_ playing: Bool) {
         playbackController.syncPlaybackActive(playing)
         guard isPlaying != playing else { return }
+        syncAV1SoftwarePlayback(playing: playing)
         let now = ProcessInfo.processInfo.systemUptime
         let context = playbackPerformanceContext(for: videoState)
         let resource = playbackResourceSampler()

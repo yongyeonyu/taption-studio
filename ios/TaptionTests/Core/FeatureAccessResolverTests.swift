@@ -15,10 +15,32 @@ struct FeatureAccessResolverTests {
         #expect(resolved == .hidden)
     }
 
+    @Test func internalSettingsRequiresExplicitAdminActivation() {
+        defer { AppEnvironment.adminModeOverride = nil }
+        AppEnvironment.adminModeOverride = nil
+        let internalEnv = AppEnvironment(environment: ["AISS_APP_CHANNEL": "internal"])
+        let internalProductManager = ProductManager(appEnvironment: internalEnv, defaults: UserDefaults.standard)
+
+        #expect(!internalEnv.isInternalBuild)
+        #expect(internalEnv.supportsInternalBuildControls)
+        #expect(!internalProductManager.isFeatureVisible(.internalSettings))
+
+        AppEnvironment.adminModeOverride = true
+        #expect(internalEnv.isInternalBuild)
+        #expect(internalProductManager.isFeatureVisible(.internalSettings))
+
+        let releaseEnv = AppEnvironment(environment: ["AISS_APP_CHANNEL": "release"])
+        let releaseProductManager = ProductManager(appEnvironment: releaseEnv, defaults: UserDefaults.standard)
+        #expect(!releaseEnv.isInternalBuild)
+        #expect(!releaseProductManager.isFeatureVisible(.internalSettings))
+    }
+
     @Test func whenFeatureIsVisibleAndAdsRemovedThenAccessStateIsEnabled() {
+        defer { AppEnvironment.adminModeOverride = nil }
+        AppEnvironment.adminModeOverride = true
         let appEnv = AppEnvironment(environment: ["AISS_APP_CHANNEL": "internal"])
         let productManager = ProductManager(appEnvironment: appEnv, defaults: UserDefaults.standard)
-        // Internal channel defaults to .beta, so voiceTools is visible.
+        // Admin mode must be explicitly activated before the internal beta surface is visible.
         
         let paidState = MonetizationState(removeAdsStatus: .active, source: .testOverride)
         let resolved = FeatureAccessResolver.resolve(.voiceTools, productManager: productManager, monetizationState: paidState)
@@ -27,6 +49,8 @@ struct FeatureAccessResolverTests {
     }
 
     @Test func whenFeatureIsVisibleAndAdsActiveThenAccessStateIsUpsell() {
+        defer { AppEnvironment.adminModeOverride = nil }
+        AppEnvironment.adminModeOverride = true
         let appEnv = AppEnvironment(environment: ["AISS_APP_CHANNEL": "internal"])
         let productManager = ProductManager(appEnvironment: appEnv, defaults: UserDefaults.standard)
         
@@ -37,6 +61,8 @@ struct FeatureAccessResolverTests {
     }
 
     @Test func snapshotCorrectlyBindsAllFeatures() {
+        defer { AppEnvironment.adminModeOverride = nil }
+        AppEnvironment.adminModeOverride = true
         let appEnv = AppEnvironment(environment: ["AISS_APP_CHANNEL": "internal"])
         let productManager = ProductManager(appEnvironment: appEnv, defaults: UserDefaults.standard)
         let freeState = MonetizationState(removeAdsStatus: .inactive, source: .testOverride)

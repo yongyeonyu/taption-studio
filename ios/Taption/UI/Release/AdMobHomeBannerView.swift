@@ -54,7 +54,7 @@ struct HomeBannerAdSurfaceView: View {
                 LiveHomeBannerAdView(
                     adUnitID: effectiveAdUnitID,
                     accessibilityValue: presentation.accessibilityValue,
-                    allowsInternalSampleFallback: AppEnvironment.current.isInternalBuild && !usesInternalSampleFallback,
+                    allowsInternalSampleFallback: AppEnvironment.current.supportsInternalBuildControls && !usesInternalSampleFallback,
                     onInternalSampleFallbackRequested: {
                         guard !usesInternalSampleFallback else { return }
                         usesInternalSampleFallback = true

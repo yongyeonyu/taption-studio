@@ -42,7 +42,12 @@ struct AppEnvironment: Equatable, Sendable {
 
 
     nonisolated var isInternalBuild: Bool {
-        return Self.adminModeOverride ?? (channel == .internalBuild)
+        // HARD RELEASE CONTRACT: admin mode is disabled by default on every app launch.
+        // Never use `channel == .internalBuild` as an admin fallback. The internal
+        // channel only permits the secret activation path; visible Admin Mode UI
+        // requires an explicit in-memory `adminModeOverride == true`. App Store /
+        // release builds must stay non-admin even if this override is set by mistake.
+        channel == .internalBuild && (Self.adminModeOverride ?? false)
     }
 
     nonisolated var supportsInternalBuildControls: Bool {

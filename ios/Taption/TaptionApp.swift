@@ -18,8 +18,9 @@ struct TaptionApp: App {
         #endif
         VideoPlaybackCodecRegistration.registerSupplementalDecodersForPlayback()
 
-        // Launch contract: admin mode must never persist across launches.
-        // Keep the override cleared so startup is always non-admin without forcing the build channel to release.
+        // HARD RELEASE CONTRACT: admin mode must never persist across launches.
+        // Keep this nil reset. Startup is always non-admin; internal channel
+        // eligibility only allows secret activation after launch, never default UI.
         AppEnvironment.adminModeOverride = nil
         let appEnvironment = AppEnvironment.current
         if NSClassFromString("XCTestCase") == nil && ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil {

@@ -1,5 +1,6 @@
 import AVKit
 import SwiftUI
+import SwiftVLC
 import UIKit
 
 struct EditorCanvasView: View {
@@ -43,6 +44,7 @@ struct EditorCanvasView: View {
     let canRedoSubtitleEdit: Bool
     let onRedoSubtitleEdit: () -> Bool
     let player: AVPlayer?
+    let av1SoftwarePlayer: SwiftVLC.Player?
     let videoState: VideoPresentationState
     let waveformCache: WaveformLowResolutionCache
     let waveformLoadState: WaveformLoadState

@@ -1,3 +1,9 @@
+## 2026-06-13 SwiftVLC AV1 software playback + subtitle interaction hotfix
+
+1. Route AV1 source preview through SwiftVLC/libVLC only when the loaded media codec is AV1, keeping ordinary AVFoundation playback unchanged and keeping burned-subtitle export output on HEVC/H.265.
+2. Broaden subtitle-segment long-press move entry so any non-gap subtitle segment can enter fixed-duration whole-segment move mode from body or arrows.
+3. Double the subtitle editor text-line spacing/margin from the current visual value and prove the behavior with focused policy/build tests.
+
 ## 2026-06-13 single-gap overwrite popup suppression hotfix
 
 1. Restore the boundary-drag contract so covering exactly one silence gap does not open the merge/overwrite popup and instead just deletes the gap and attaches the subtitle boundary.

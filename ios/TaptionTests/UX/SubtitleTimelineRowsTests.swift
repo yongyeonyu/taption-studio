@@ -776,12 +776,14 @@ struct SubtitleTimelineRowsTests {
         #expect(keys.isEmpty)
     }
 
-    @Test func wholeSegmentMoveEntryRequiresAtLeastOneAttachedSubtitleNeighbor() {
+    @Test func wholeSegmentMoveEntryAllowsAnySubtitleSegment() {
         let previous = SubtitleSegment(index: 1, start: 0.0, end: 1.0, text: "Previous")
         let current = SubtitleSegment(index: 2, start: 1.0, end: 2.0, text: "Current")
         let detachedNext = SubtitleSegment(index: 3, start: 3.0, end: 4.0, text: "Next")
         let attachedNext = SubtitleSegment(index: 3, start: 2.0, end: 3.0, text: "Next")
         let detachedPrevious = SubtitleSegment(index: 1, start: 0.0, end: 0.5, text: "Detached Previous")
+        let leadingGap = SubtitleTimelineRows.silenceSegment(startFrame: 0, endFrame: 30, fps: 30, index: 1)
+        let trailingGap = SubtitleTimelineRows.silenceSegment(startFrame: 60, endFrame: 90, fps: 30, index: 3)
 
         #expect(
             SubtitleBoundaryAdjustment.canEnterWholeSegmentMove(
@@ -798,21 +800,14 @@ struct SubtitleTimelineRowsTests {
             )
         )
         #expect(
-            !SubtitleBoundaryAdjustment.canEnterWholeSegmentMove(
+            SubtitleBoundaryAdjustment.canEnterWholeSegmentMove(
                 from: [detachedPrevious, current, detachedNext],
                 segmentID: current.id,
                 fps: 30
             )
         )
-    }
-
-    @Test func wholeSegmentMoveEntryRejectsSubtitleBetweenSilenceRows() {
-        let leadingGap = SubtitleTimelineRows.silenceSegment(startFrame: 0, endFrame: 30, fps: 30, index: 1)
-        let current = SubtitleSegment(index: 2, start: 1.0, end: 2.0, text: "Current")
-        let trailingGap = SubtitleTimelineRows.silenceSegment(startFrame: 60, endFrame: 90, fps: 30, index: 3)
-
         #expect(
-            !SubtitleBoundaryAdjustment.canEnterWholeSegmentMove(
+            SubtitleBoundaryAdjustment.canEnterWholeSegmentMove(
                 from: [leadingGap, current, trailingGap],
                 segmentID: current.id,
                 fps: 30

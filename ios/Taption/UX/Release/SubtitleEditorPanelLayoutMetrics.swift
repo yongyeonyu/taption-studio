@@ -20,6 +20,7 @@ enum SubtitleEditorPanelLayoutMetrics {
     static let selectionSafeVerticalInset: CGFloat = 3
     static let singleLineRowHeight: CGFloat = 32
     static let multilineRowHeight: CGFloat = 54
+    static let subtitleLineSpacing: CGFloat = 2
 
     static func rowHeight(
         for segment: SubtitleSegment,
@@ -46,6 +47,7 @@ enum SubtitleEditorPanelLayoutMetrics {
         let fontSize = EditorTextScaleMetrics.editorFontSize(for: settings)
         let stackedLineHeight = SubtitleEditorSpeakerLaneLayout.subtitleLineHeight(fontSize: fontSize)
             * CGFloat(resolvedLineCount)
+            + subtitleLineSpacing * CGFloat(resolvedLineCount - 1)
             + 10
         return max(
             EditorTextScaleMetrics.editorMultiLineRowHeight(for: settings),

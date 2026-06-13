@@ -366,6 +366,7 @@ struct ContentView: View {
                 model.redoSubtitleEdit()
             },
             player: model.player,
+            av1SoftwarePlayer: model.av1SoftwarePlayer,
             videoState: model.canvasVideoState,
             waveformCache: model.waveformCache,
             waveformLoadState: model.waveformLoadState,

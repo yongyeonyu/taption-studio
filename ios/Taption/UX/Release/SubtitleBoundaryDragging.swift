@@ -136,19 +136,14 @@ enum SubtitleBoundaryAdjustment {
         fps: Double,
         frameRanges overrideFrameRanges: [UUID: SubtitleBoundaryFrameRange]? = nil
     ) -> Bool {
-        let normalizedFPS = FrameClockSync.normalizeFPS(fps)
         let rows = SubtitleTimelineRows.renumber(subtitles)
-        let ranges = overrideFrameRanges ?? frameRangesByID(from: rows, fps: normalizedFPS)
         guard let index = rows.firstIndex(where: { $0.id == segmentID }),
               !rows[index].isGap else {
             return false
         }
-        let startAttached = isBoundaryAttached(rows: rows, ranges: ranges, index: index, edge: .start)
-        let endAttached = isBoundaryAttached(rows: rows, ranges: ranges, index: index, edge: .end)
-        // Whole-segment move is for subtitles attached to at least one real
-        // subtitle neighbor. A subtitle sitting between silence/gap rows stays
-        // in the normal boundary-edit path.
-        return startAttached || endAttached
+        // Whole-segment move is for subtitle rows from any pressed body/arrow
+        // area. Silence/gap rows stay out of move mode.
+        return true
     }
 
     static func frameRanges(

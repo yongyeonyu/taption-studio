@@ -17,7 +17,22 @@ run_xcodebuild_quiet() {
 
   mkdir -p "$(dirname "$log_path")"
 
-  if xcodebuild "$@" -quiet >"$log_path" 2>&1; then
+  local provider="${TAPTION_XCODEBUILD_PACKAGE_AUTH_PROVIDER-netrc}"
+  local default_package_auth_args=()
+  local arg
+  if [[ -n "$provider" ]]; then
+    for arg in "$@"; do
+      if [[ "$arg" == "-packageAuthorizationProvider" ]]; then
+        provider=""
+        break
+      fi
+    done
+  fi
+  if [[ -n "$provider" ]]; then
+    default_package_auth_args=(-packageAuthorizationProvider "$provider")
+  fi
+
+  if xcodebuild "${default_package_auth_args[@]}" "$@" -quiet >"$log_path" 2>&1; then
     echo "xcodebuild succeeded: $log_path"
     return 0
   fi
@@ -39,9 +54,24 @@ read_xcode_build_setting() {
 
   mkdir -p "$(dirname "$log_path")"
 
+  local provider="${TAPTION_XCODEBUILD_PACKAGE_AUTH_PROVIDER-netrc}"
+  local default_package_auth_args=()
+  local arg
+  if [[ -n "$provider" ]]; then
+    for arg in "$@"; do
+      if [[ "$arg" == "-packageAuthorizationProvider" ]]; then
+        provider=""
+        break
+      fi
+    done
+  fi
+  if [[ -n "$provider" ]]; then
+    default_package_auth_args=(-packageAuthorizationProvider "$provider")
+  fi
+
   local value
   value="$(
-    xcodebuild "$@" -showBuildSettings 2>"$log_path" |
+    xcodebuild "${default_package_auth_args[@]}" "$@" -showBuildSettings 2>"$log_path" |
       awk -F'= ' -v key="$setting" '$1 ~ "^[[:space:]]*" key "[[:space:]]*$" { print $2; exit }'
   )"
 

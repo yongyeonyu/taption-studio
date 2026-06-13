@@ -13,6 +13,9 @@
 ## Lessons
 
 ### 2026-06-13
+- Admin Mode 기본값은 앱 실행/새 모델 세션에서 항상 disabled이고, 내부 채널과 admin 활성 상태를 절대 동일시하지 않는다.
+  - 이유: `channel == .internalBuild`를 admin fallback으로 쓰면 앱 실행 직후 설정 footer에 `Admin Mode` 메뉴가 노출되어 App Store/release surface와 내부 테스트 surface가 섞인다.
+  - 원칙: `AppEnvironment.isInternalBuild`는 `channel == .internalBuild && adminModeOverride == true`일 때만 true다. `supportsInternalBuildControls`는 secret activation/내부 샘플 광고처럼 채널 특성이 필요한 곳에만 쓰고, Settings/Admin UI 노출에는 쓰지 않는다. release/App Store 채널은 override가 실수로 true가 되어도 admin surface가 열리면 안 된다.
 - 무음 세그먼트 1개만 덮는 boundary drag release는 덮치기 popup을 띄우면 안 되고, gap만 삭제한 뒤 현재 자막이 그 길이만큼 늘어나서 인접 자막 경계에 붙는 것으로 끝나야 한다.
   - 이유: 타임라인 경계 드래그는 `timelineSubtitles` 기준으로 preview되고, release 직전에는 frame smoother가 직전에 잠깐 넘겼던 1프레임 overwrite 후보를 붙잡고 있을 수 있다. 이 상태에서 사용자가 손가락을 gap 끝으로 되돌린 뒤 뗐더라도 stale overwrite frame을 그대로 쓰면 “무음 1개만 덮음”이 실제 자막 overwrite로 오판되어 popup이 다시 열린다.
   - 원칙: release 시 최종 판정은 preview용 smoothed frame보다 사용자의 실제 손가락 마지막 frame을 우선해야 한다. raw release가 single-gap close라면 popup을 억제하고 gap 삭제 + 자막 확장만 커밋한다. popup은 실제 다음/이전 자막까지 겹친 경우에만 허용한다.
@@ -24,10 +27,13 @@
   - 원칙: `shouldIgnoreKeyboardSafeAreaDuringTextEditing`은 두 편집모드 모두의 루트 화면 밀림 방지에 쓰되, `subtitleSegmentsKeyboardLiftInset` / `subtitleSegmentsKeyboardLiftedFrame`은 timeline subtitle editing(`isTimelineSubtitleTextFocused` 또는 `editingTimelineSubtitleID`)에서만 적용한다.
 - 자막세그먼트 전체 이동모드는 long-press body/arrow 공통 계약으로 유지한다.
   - 이유: 과거 long-press merge 실험을 막기 위해 `SubtitleSegmentLongPressMergeGesturePolicy.isEnabled = false`로 두면, body long-press 이동모드가 아예 진입하지 않는다. 또 preview frame ranges에서 현재 세그먼트만 원래 위치로 되돌리면 빨간 점선이 "움직이는 세그먼트"가 아니라 주변 압축 결과만 보여줘 사용자가 늘어나는 것처럼 느낀다.
-  - 원칙: body/arrow long-press는 같은 `canEnterWholeSegmentMove` 규칙을 공유한다. gap row 자체는 이동하지 않고, 실제 자막 이웃에 한쪽 또는 양쪽이 붙은 자막세그먼트는 이동모드에 진입할 수 있다. 단, 양옆이 무음/gap이라 실제 붙은 자막 이웃이 없는 세그먼트는 일반 boundary edit 경로로 둔다. segment move preview는 현재 세그먼트도 fixed-duration moved range로 그린다.
+  - 원칙: body/arrow long-press는 같은 `canEnterWholeSegmentMove` 규칙을 공유한다. gap row 자체는 이동하지 않지만, 텍스트 자막세그먼트는 양옆이 자막에 붙었는지와 무관하게 어디를 길게 눌러도 전체 이동모드에 진입할 수 있어야 한다. segment move preview는 현재 세그먼트도 fixed-duration moved range로 그린다.
 - AV1 preview/playback은 원본 asset을 유지하되 AVKit controller placeholder 경로로 바꾸지 않는다.
   - 이유: `AVPlayerViewController`를 패널 preview surface로 쓰면 AV1을 못 그리는 기기에서 QuickTime `Q` placeholder만 보일 수 있다. compatibility HEVC proxy로 교체하면 owner의 AV1 direct playback 계약도 깨진다.
-  - 원칙: import/playback asset은 원본 AV1을 그대로 `AVPlayerItem`에 연결하고, preview renderer는 Taption의 lightweight `AVPlayerLayer`를 유지한다. iOS 26.2+에서는 `VTRegisterSupplementalVideoDecoderIfAvailable(kCMVideoCodecType_AV1)`로 software/supplemental decoder opt-in을 먼저 수행한다. HEVC/H.265 강제는 burned subtitle export policy에서만 처리한다.
+  - 원칙: import/playback asset은 원본 AV1을 그대로 유지한다. AVPlayer는 타임라인/오디오 기준으로 유지하고, AV1 영상 표시만 SwiftVLC/libVLC `VideoView`로 우회한다. HEVC/H.265 강제는 burned subtitle export policy에서만 처리한다.
+- SwiftVLC처럼 GitHub release binary target을 추가한 뒤 Xcode가 `Resolve Package Graph`에서 멈추면 keychain auth lookup을 먼저 의심한다.
+  - 이유: SwiftPM의 기본 keychain authorization provider가 공개 GitHub artifact 다운로드 전 `SecItemCopyMatching`에서 블록될 수 있다.
+  - 원칙: Taption Xcode wrapper는 기본으로 `-packageAuthorizationProvider netrc`를 붙여 keychain 조회를 피한다. 직접 xcodebuild를 실행할 때도 SwiftVLC package graph가 멈추면 같은 옵션을 먼저 붙인다.
 - 플로팅 키보드 버튼은 SwiftUI button gesture가 시작되기 전에 overlay window hit-test 단계에서 keyboard navigation retention을 먼저 켜야 한다.
   - 이유: 버튼을 누르는 순간 다른 window touch로 `UITextView` resign이 먼저 발생하면, 실제 버튼 action이 실행되기 전에 편집모드가 종료된다.
   - 원칙: floating overlay safe rect 또는 overlay rect에 들어온 touch는 즉시 `beginKeyboardNavigationInteraction`을 선점 호출하고, 버튼 hit area는 visual circle보다 넓은 rect로 잡는다.

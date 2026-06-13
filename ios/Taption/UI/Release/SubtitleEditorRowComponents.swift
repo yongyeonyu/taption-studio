@@ -277,7 +277,7 @@ extension SubtitleEditorRowView {
     }
 
     var speakerIconLane: some View {
-        VStack(alignment: .center, spacing: 1) {
+        VStack(alignment: .center, spacing: SubtitleEditorPanelLayoutMetrics.subtitleLineSpacing) {
             ForEach(Array(currentSpeakerAssignments.enumerated()), id: \.offset) { index, speakerID in
                 SpeakerLineAssignmentIconView(
                     lineIndex: index,
@@ -311,7 +311,7 @@ extension SubtitleEditorRowView {
             for: draftText,
             maxLines: SubtitleEditorSpeakerLaneLayout.subtitleEditorDisplayMaxLineCount
         )
-        return VStack(alignment: .leading, spacing: 1) {
+        return VStack(alignment: .leading, spacing: SubtitleEditorPanelLayoutMetrics.subtitleLineSpacing) {
             ForEach(Array(displayLines.enumerated()), id: \.offset) { _, line in
                 Text(line.isEmpty ? " " : line)
                     .foregroundStyle(subtitleTextColor)

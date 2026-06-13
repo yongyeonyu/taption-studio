@@ -263,6 +263,7 @@ extension EditorCanvasView {
         case .videoPlayer:
             VideoPlayerPanelView(
                 player: player,
+                av1SoftwarePlayer: av1SoftwarePlayer,
                 videoState: videoState,
                 isVideoLoaded: isVideoLoaded,
                 isPlaying: isPlaying,

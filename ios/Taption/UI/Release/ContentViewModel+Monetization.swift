@@ -52,6 +52,7 @@ extension ContentViewModel {
         }
 
         func toggleAdminMode() {
+            guard appEnvironment.supportsInternalBuildControls else { return }
             let nextMode = !(AppEnvironment.adminModeOverride ?? false)
             AppEnvironment.adminModeOverride = nextMode
             if nextMode {

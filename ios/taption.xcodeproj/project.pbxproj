@@ -7,6 +7,7 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		B5E43A2D901A4B1F9C8E7D60 /* SwiftVLC in Frameworks */ = {isa = PBXBuildFile; productRef = B5E43A2D901A4B1F9C8E7D62 /* SwiftVLC */; };
 		C98CD83764001934E8D4F6CA /* GoogleUserMessagingPlatform in Frameworks */ = {isa = PBXBuildFile; productRef = 28F83EB6ACB5000111B4D2A8 /* GoogleUserMessagingPlatform */; };
 		FC75C505E7980AA10FD28034 /* GoogleMobileAds in Frameworks */ = {isa = PBXBuildFile; productRef = 2B07D81F4987117C0242D60A /* GoogleMobileAds */; };
 /* End PBXBuildFile section */
@@ -70,6 +71,7 @@
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				B5E43A2D901A4B1F9C8E7D60 /* SwiftVLC in Frameworks */,
 				FC75C505E7980AA10FD28034 /* GoogleMobileAds in Frameworks */,
 				C98CD83764001934E8D4F6CA /* GoogleUserMessagingPlatform in Frameworks */,
 			);
@@ -134,6 +136,7 @@
 			packageProductDependencies = (
 				2B07D81F4987117C0242D60A /* GoogleMobileAds */,
 				28F83EB6ACB5000111B4D2A8 /* GoogleUserMessagingPlatform */,
+				B5E43A2D901A4B1F9C8E7D62 /* SwiftVLC */,
 			);
 			productName = Taption;
 			productReference = 354C38762FB99B0D0027A7DE /* Taption.app */;
@@ -217,6 +220,7 @@
 			packageReferences = (
 				223D97F52FC2503B9AF05BBC /* XCRemoteSwiftPackageReference "swift-package-manager-google-mobile-ads" */,
 				FA54E927ED6F13BBFE4FCE39 /* XCRemoteSwiftPackageReference "swift-package-manager-google-user-messaging-platform" */,
+				B5E43A2D901A4B1F9C8E7D61 /* XCRemoteSwiftPackageReference "SwiftVLC" */,
 			);
 			preferredProjectObjectVersion = 77;
 			productRefGroup = 354C38772FB99B0D0027A7DE /* Products */;
@@ -615,6 +619,14 @@
 				minimumVersion = 3.1.0;
 			};
 		};
+		B5E43A2D901A4B1F9C8E7D61 /* XCRemoteSwiftPackageReference "SwiftVLC" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/harflabs/SwiftVLC.git";
+			requirement = {
+				kind = exactVersion;
+				version = 0.10.0;
+			};
+		};
 /* End XCRemoteSwiftPackageReference section */
 
 /* Begin XCSwiftPackageProductDependency section */
@@ -627,6 +639,11 @@
 			isa = XCSwiftPackageProductDependency;
 			package = 223D97F52FC2503B9AF05BBC /* XCRemoteSwiftPackageReference "swift-package-manager-google-mobile-ads" */;
 			productName = GoogleMobileAds;
+		};
+		B5E43A2D901A4B1F9C8E7D62 /* SwiftVLC */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = B5E43A2D901A4B1F9C8E7D61 /* XCRemoteSwiftPackageReference "SwiftVLC" */;
+			productName = SwiftVLC;
 		};
 /* End XCSwiftPackageProductDependency section */
 	};

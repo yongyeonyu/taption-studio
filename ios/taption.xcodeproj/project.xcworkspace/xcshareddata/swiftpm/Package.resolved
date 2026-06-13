@@ -1,5 +1,5 @@
 {
-  "originHash" : "5462ca6b176fc9611b99fbf0d9984055848db121fa11f11eb5dd93232720158d",
+  "originHash" : "d04765cc9e6e95a4f090d3cf879a6c4faadb2b7d34532322d91afce666761aaf",
   "pins" : [
     {
       "identity" : "swift-package-manager-google-mobile-ads",
@@ -17,6 +17,15 @@
       "state" : {
         "revision" : "13b248eaa73b7826f0efb1bcf455e251d65ecb1b",
         "version" : "3.1.0"
+      }
+    },
+    {
+      "identity" : "swiftvlc",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/harflabs/SwiftVLC.git",
+      "state" : {
+        "revision" : "9065ad6338ddd2d689bf6220b45e90ab4695b3a8",
+        "version" : "0.10.0"
       }
     }
   ],

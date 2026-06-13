@@ -130,6 +130,7 @@ extension ContentViewModel {
             applyFrameQuantizationOverlapCorrectionIfNeeded(context: "video_metadata")
             autoRepairImportedSubtitleErrorsIfNeeded(context: "video_metadata")
             createPreloadedVoiceInputPlaceholderIfNeeded()
+            configureAV1SoftwarePlaybackIfNeeded(metadata: metadata, sourceName: sourceName)
         }
     
         func applyProjectTimelineMetadata(_ mappedFields: AISSProjectMappedFields) {
@@ -244,6 +245,7 @@ extension ContentViewModel {
     
         func openLoadedMedia(using context: LoadedMediaOpenContext) {
             playbackController.clear()
+            clearAV1SoftwarePlayback()
             player = nil
             context.replaceSelection()
             loadedMediaRuntimeOverrides = context.runtimeOverrides

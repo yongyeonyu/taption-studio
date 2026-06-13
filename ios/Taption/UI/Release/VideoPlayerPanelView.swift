@@ -1,6 +1,7 @@
 import SwiftUI
 import AVFoundation
 import MediaPlayer
+import SwiftVLC
 import UIKit
 import os
 
@@ -8,6 +9,7 @@ fileprivate let videoPlayerPanelLogger = Logger(subsystem: "com.taption.app", ca
 
 struct VideoPlayerPanelView: View {
     let player: AVPlayer?
+    let av1SoftwarePlayer: SwiftVLC.Player?
     let videoState: VideoPresentationState
     let isVideoLoaded: Bool
     let isPlaying: Bool
@@ -55,7 +57,10 @@ struct VideoPlayerPanelView: View {
 
                     Rectangle()
                         .fill(chromeStyle.panelBackgroundAlt)
-                    if let player {
+                    if let av1SoftwarePlayer {
+                        AV1SoftwareVideoPlayerView(player: av1SoftwarePlayer)
+                            .clipped()
+                    } else if let player {
                         LightweightVideoPlayerView(player: player)
                             .clipped()
                     } else if isVideoLoaded {

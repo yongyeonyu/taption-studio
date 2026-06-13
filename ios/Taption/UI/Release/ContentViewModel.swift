@@ -3,6 +3,7 @@ import AVKit
 import Combine
 import Foundation
 import SwiftUI
+import SwiftVLC
 import UniformTypeIdentifiers
 
 @MainActor
@@ -138,7 +139,9 @@ final class ContentViewModel: ObservableObject {
     let previewMode: Bool
 
     @Published var player: AVPlayer?
+    @Published var av1SoftwarePlayer: SwiftVLC.Player?
     @Published var selectedVideoURL: URL?
+    @Published var av1SoftwarePlaybackURL: URL?
     @Published var selectedPhotoLibraryVideoIdentifier: String?
     @Published var selectedSrtURL: URL?
     @Published var subtitles: [SubtitleSegment] {
@@ -420,7 +423,9 @@ final class ContentViewModel: ObservableObject {
             shouldLoadFromStore: subtitleStyleUserSettingsStore != nil
                 || ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil
         )
-        // Keep model bootstrap aligned with app launch: a new session always starts with admin mode disabled.
+        // HARD RELEASE CONTRACT: mirror app launch. A new model session always
+        // starts with admin mode disabled, so Settings must not expose Admin Mode
+        // unless the in-memory secret activation explicitly enables it later.
         AppEnvironment.adminModeOverride = nil
         let resolvedProductManager = productManager ?? ProductManager(appEnvironment: appEnvironment)
         let resolvedMonetizationManager = monetizationManager ?? MonetizationManager(appEnvironment: appEnvironment)

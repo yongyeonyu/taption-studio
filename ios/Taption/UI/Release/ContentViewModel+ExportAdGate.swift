@@ -195,7 +195,7 @@ extension ContentViewModel {
         request: AdMobAdapterRequest,
         fallbackEventName: String = "export_ad_gate_internal_sample_fallback_requested"
     ) -> AdMobAdapterRequest? {
-        guard appEnvironment.isInternalBuild,
+        guard appEnvironment.supportsInternalBuildControls,
               (result.status == .unavailable || result.status == .failed),
               request.shouldShowAd,
               let adUnit = request.adUnit,
