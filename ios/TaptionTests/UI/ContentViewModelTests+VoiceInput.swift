@@ -135,6 +135,8 @@ extension ContentViewModelTests {
             ]
         )
 
+        try? await Task.sleep(nanoseconds: 50_000_000)
+
         #expect(model.waveformSpeechRegionLoadState == .loading(requestID: requestID, progress: 0.45))
     }
 

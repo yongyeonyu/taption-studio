@@ -1,3 +1,4 @@
+import CoreGraphics
 import Foundation
 import Testing
 @testable import Taption
@@ -776,7 +777,7 @@ struct SubtitleTimelineRowsTests {
         #expect(keys.isEmpty)
     }
 
-    @Test func wholeSegmentMoveEntryRequiresAtLeastOneAttachedSubtitleBoundary() {
+    @Test func wholeSegmentMoveEntryAllowsAnyRealSubtitleRow() {
         let previous = SubtitleSegment(index: 1, start: 0.0, end: 1.0, text: "Previous")
         let current = SubtitleSegment(index: 2, start: 1.0, end: 2.0, text: "Current")
         let detachedNext = SubtitleSegment(index: 3, start: 3.0, end: 4.0, text: "Next")
@@ -800,14 +801,14 @@ struct SubtitleTimelineRowsTests {
             )
         )
         #expect(
-            !SubtitleBoundaryAdjustment.canEnterWholeSegmentMove(
+            SubtitleBoundaryAdjustment.canEnterWholeSegmentMove(
                 from: [detachedPrevious, current, detachedNext],
                 segmentID: current.id,
                 fps: 30
             )
         )
         #expect(
-            !SubtitleBoundaryAdjustment.canEnterWholeSegmentMove(
+            SubtitleBoundaryAdjustment.canEnterWholeSegmentMove(
                 from: [leadingGap, current, trailingGap],
                 segmentID: current.id,
                 fps: 30
@@ -1314,6 +1315,60 @@ struct SubtitleTimelineRowsTests {
         #expect(previewRanges[current.id]?.endFrame == 60)
         #expect(FrameClockSync.segmentFrameRange(for: adjustedCurrent!, fps: 30).lowerBound == 30)
         #expect(FrameClockSync.segmentFrameRange(for: adjustedCurrent!, fps: 30).upperBound == 60)
+    }
+
+    @Test func wholeSegmentMoveIgnoresMagnetSnappingSetting() {
+        let previous = SubtitleSegment(index: 1, start: 0.0, end: 1.0, text: "Previous")
+        let current = SubtitleSegment(index: 2, start: 2.0, end: 3.0, text: "Current")
+        let next = SubtitleSegment(index: 3, start: 4.0, end: 5.0, text: "Next")
+
+        let snappedRanges = SubtitleBoundaryAdjustment.movedFrameRanges(
+            from: [previous, current, next],
+            segmentID: current.id,
+            targetStartFrame: 35,
+            fps: 30,
+            totalFrames: 180,
+            enableMagnetSnapping: true
+        )
+        let unsnappedRanges = SubtitleBoundaryAdjustment.movedFrameRanges(
+            from: [previous, current, next],
+            segmentID: current.id,
+            targetStartFrame: 35,
+            fps: 30,
+            totalFrames: 180,
+            enableMagnetSnapping: false
+        )
+
+        #expect(snappedRanges[current.id]?.startFrame == 30)
+        #expect(unsnappedRanges[current.id]?.startFrame == 35)
+        #expect(unsnappedRanges[current.id]?.endFrame == 65)
+    }
+
+    @Test func wholeSegmentMoveGestureDampsDragTranslation() {
+        let rawFrame = SubtitleSegmentDragPreviewPolicy.targetStartFrame(
+            contentLocationX: 200,
+            touchOffsetX: 20,
+            durationFrames: 30,
+            totalFrames: 300,
+            contentWidth: 300
+        )
+        let dampedFrame = SubtitleSegmentDragPreviewPolicy.wholeSegmentMoveTargetStartFrame(
+            contentLocationX: 200,
+            touchOffsetX: 20,
+            originalContentStartX: 60,
+            durationFrames: 30,
+            totalFrames: 300,
+            contentWidth: 300
+        )
+        let rawTargetContentX: CGFloat = 180
+        let expectedContentX = 60
+            + (rawTargetContentX - 60) * SubtitleSegmentDragPreviewPolicy.wholeSegmentMoveTranslationDamping
+        let expectedFrame = Int((expectedContentX / 300 * 300).rounded())
+
+        #expect(rawFrame == 180)
+        #expect(dampedFrame == expectedFrame)
+        #expect(dampedFrame > 60)
+        #expect(dampedFrame < rawFrame)
     }
 
     @Test func startArrowTrimsPreviousSegmentInsteadOfOverlapping() {

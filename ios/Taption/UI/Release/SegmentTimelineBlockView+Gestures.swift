@@ -150,9 +150,10 @@ extension SegmentTimelineBlockView {
         contentLocationX: CGFloat,
         touchOffsetX: CGFloat
     ) -> Int {
-        SubtitleSegmentDragPreviewPolicy.targetStartFrame(
+        SubtitleSegmentDragPreviewPolicy.wholeSegmentMoveTargetStartFrame(
             contentLocationX: contentLocationX,
             touchOffsetX: touchOffsetX,
+            originalContentStartX: contentStartX,
             durationFrames: blockDurationFrames,
             totalFrames: totalFrames,
             contentWidth: contentWidth
@@ -216,9 +217,10 @@ extension SegmentTimelineBlockView {
     }
 
     func targetStartFrame(for value: DragGesture.Value) -> Int {
-        SubtitleSegmentDragPreviewPolicy.targetStartFrame(
+        SubtitleSegmentDragPreviewPolicy.wholeSegmentMoveTargetStartFrame(
             contentLocationX: value.location.x,
             touchOffsetX: bodyDragTouchOffsetX ?? (value.startLocation.x - contentStartX),
+            originalContentStartX: contentStartX,
             durationFrames: blockDurationFrames,
             totalFrames: totalFrames,
             contentWidth: contentWidth

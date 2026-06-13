@@ -301,6 +301,7 @@ enum KeyboardNavigationOverlayPolicy {
         topReservedHeight: CGFloat,
         containerHeight: CGFloat,
         keyboardHeight: CGFloat,
+        focusedTrackHeight: CGFloat? = nil,
         isSubtitleEditorTextFocused: Bool,
         editingSubtitleEditorID: UUID?,
         isTimelineSubtitleTextFocused: Bool,
@@ -315,24 +316,28 @@ enum KeyboardNavigationOverlayPolicy {
         )
         guard lift > 0 else { return frame }
         var lifted = frame
-        // Contract: timeline subtitle-segment editing keeps the segment panel
-        // immediately above the iPad software keyboard. Subtitle-editor editing
-        // deliberately does not move this panel; it only ignores safe-area push.
+        // Contract: timeline subtitle-segment editing keeps the actual subtitle
+        // track immediately above the iPad software keyboard. The rest of the
+        // panel may sit behind the keyboard while inline text editing is active.
         let keyboardTopY = max(topReservedHeight, containerHeight - lift)
-        lifted.origin.y = max(topReservedHeight, keyboardTopY - frame.height)
+        let focusedHeight = max(1, min(frame.height, focusedTrackHeight ?? frame.height))
+        lifted.origin.y = max(topReservedHeight, keyboardTopY - focusedHeight)
         return lifted
     }
 
     static func shouldDismissEditingOnSoftwareKeyboardHide(
         keyboardHeight: CGFloat,
-        isKeyboardRetentionActive: Bool,
+        isFloatingNavigationInteractionActive: Bool,
         hasPendingSubtitleEditorTransfer: Bool,
         editingSubtitleEditorID: UUID?,
         editingTimelineSubtitleID: UUID?
     ) -> Bool {
         keyboardHeight > 80
             && (editingSubtitleEditorID != nil || editingTimelineSubtitleID != nil)
-            && !isKeyboardRetentionActive
+            // Floating arrow/control taps are the only allowed software-hide
+            // suppression path. Do not broaden this back to stale retention,
+            // or the iPad keyboard hide key will refocus the editor.
+            && !isFloatingNavigationInteractionActive
             && !hasPendingSubtitleEditorTransfer
     }
 }

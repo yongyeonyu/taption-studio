@@ -7,7 +7,11 @@ import Testing
 
 extension ContentViewModelTests {
     @Test func appLaunchAlwaysStartsWithAdminModeDisabledWithoutDroppingInternalChannel() {
-        defer { AppEnvironment.adminModeOverride = nil }
+        defer {
+            AppEnvironment.adminModeOverride = nil
+            ContentViewModel.adminModeOverrideResetEnabledInTests = false
+        }
+        ContentViewModel.adminModeOverrideResetEnabledInTests = true
         AppEnvironment.adminModeOverride = true
 
         let model = ContentViewModel(
@@ -94,6 +98,7 @@ extension ContentViewModelTests {
         let model = ContentViewModel(
             previewMode: false,
             srtSaveAdRandomValueProvider: { 0.19 },
+            srtSaveAdIgnoreTestDefault: true,
             automationLogger: { event, fields in
                 recorder.append(event, fields: fields)
             }
@@ -116,6 +121,7 @@ extension ContentViewModelTests {
         let model = ContentViewModel(
             previewMode: false,
             srtSaveAdRandomValueProvider: { 0.20 },
+            srtSaveAdIgnoreTestDefault: true,
             automationLogger: { event, fields in
                 recorder.append(event, fields: fields)
             }
@@ -127,7 +133,7 @@ extension ContentViewModelTests {
         #expect(model.srtExportAdGatePresentation == nil)
         #expect(model.isSRTExportPresented == true)
         #expect(model.pendingSRTExportAdRequest?.shouldShowAd == false)
-        #expect(model.pendingSRTExportAdRequest?.format == .none)
+        #expect(model.pendingSRTExportAdRequest?.format == MonetizationAdFormat.none)
         #expect(recorder.events.first?.1["decision_reason"] == .string("save_probability_skip_20_percent"))
     }
 
@@ -329,6 +335,8 @@ extension ContentViewModelTests {
     }
 
     @Test func freeFCPXMLExportStopsAtPremiumRequirement() {
+        defer { AppEnvironment.adminModeOverride = nil }
+        AppEnvironment.adminModeOverride = true
         let model = ContentViewModel(previewMode: true)
 
         model.requestFCPXMLExport()
@@ -339,6 +347,8 @@ extension ContentViewModelTests {
     }
 
     @Test func premiumFCPXMLExportAutoSavesSRTSidecarBeforeProjectExport() async throws {
+        defer { AppEnvironment.adminModeOverride = nil }
+        AppEnvironment.adminModeOverride = true
         let directory = FileManager.default.temporaryDirectory
             .appendingPathComponent(UUID().uuidString, isDirectory: true)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
@@ -378,6 +388,8 @@ extension ContentViewModelTests {
     }
 
     @Test func premiumFCPXMLIncludeVideoReportsInProgressStateBeforePickerPresentation() async throws {
+        defer { AppEnvironment.adminModeOverride = nil }
+        AppEnvironment.adminModeOverride = true
         let directory = FileManager.default.temporaryDirectory
             .appendingPathComponent(UUID().uuidString, isDirectory: true)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
@@ -421,6 +433,8 @@ extension ContentViewModelTests {
     }
 
     @Test func premiumFCPXMLExportExcludeVideoPreparesSubtitleOnlyProjectAutomatically() async throws {
+        defer { AppEnvironment.adminModeOverride = nil }
+        AppEnvironment.adminModeOverride = true
         let directory = FileManager.default.temporaryDirectory
             .appendingPathComponent(UUID().uuidString, isDirectory: true)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)

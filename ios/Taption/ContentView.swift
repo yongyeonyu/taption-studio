@@ -367,6 +367,7 @@ struct ContentView: View {
             },
             player: model.player,
             av1SoftwarePlayer: model.av1SoftwarePlayer,
+            av1SoftwarePreviewImage: model.av1SoftwarePreviewImage,
             videoState: model.canvasVideoState,
             waveformCache: model.waveformCache,
             waveformLoadState: model.waveformLoadState,

@@ -350,6 +350,10 @@ extension ContentViewModel {
         setPlaybackActive(playbackController.isPlaying)
         _ = syncPlaybackActiveSubtitleIfNeeded(currentFrame: targetState.currentFrame)
         videoState = targetState
+        requestAV1SoftwarePreviewThumbnail(
+            at: targetState.currentTime,
+            reason: exact ? "exact_seek" : "seek"
+        )
     }
 
     func syncTimelineNavigationSelection(targetFrame: Int, allowEdgeFallback: Bool = true) {
@@ -369,11 +373,22 @@ extension ContentViewModel {
         _ = syncPlaybackActiveSubtitleIfNeeded(currentFrame: targetState.currentFrame)
         guard targetState != videoState else { return }
         videoState = targetState
+        // AV1 drag preview must update even when the main seek coalescer skips
+        // a full seek tick. Playback works through SwiftVLC, so paused scrubs
+        // need both a fast software seek and a thumbnail refresh here.
+        previewAV1SoftwarePlaybackIfNeeded(
+            at: targetState.currentTime,
+            reason: "timeline_preview"
+        )
     }
 
     func setPlaybackActive(_ playing: Bool) {
         playbackController.syncPlaybackActive(playing)
         guard isPlaying != playing else { return }
+        if playing {
+            av1SoftwarePreviewTask?.cancel()
+            av1SoftwarePreviewImage = nil
+        }
         syncAV1SoftwarePlayback(playing: playing)
         let now = ProcessInfo.processInfo.systemUptime
         let context = playbackPerformanceContext(for: videoState)

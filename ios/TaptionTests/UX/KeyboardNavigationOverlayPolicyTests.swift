@@ -261,13 +261,15 @@ struct KeyboardNavigationOverlayPolicyTests {
         )
     }
 
-    @Test func subtitleSegmentsKeyboardLiftMovesWholePanelFrameAboveKeyboard() {
+    @Test func subtitleSegmentsKeyboardLiftMovesTrackFrameAboveKeyboard() {
         let frame = CGRect(x: 24, y: 520, width: 900, height: 210)
+        let trackHeight: CGFloat = 72
         let lifted = KeyboardNavigationOverlayPolicy.subtitleSegmentsKeyboardLiftedFrame(
             frame,
             topReservedHeight: 72,
             containerHeight: 800,
             keyboardHeight: 320,
+            focusedTrackHeight: trackHeight,
             isSubtitleEditorTextFocused: false,
             editingSubtitleEditorID: nil,
             isTimelineSubtitleTextFocused: false,
@@ -277,7 +279,8 @@ struct KeyboardNavigationOverlayPolicyTests {
         #expect(lifted.minX == frame.minX)
         #expect(lifted.width == frame.width)
         #expect(lifted.height == frame.height)
-        #expect(lifted.maxY == 480)
+        #expect(lifted.minY + trackHeight == 480)
+        #expect(lifted.maxY > 480)
     }
 
     @Test func subtitleSegmentsKeyboardLiftClampsAtTopReservedHeight() {
@@ -287,6 +290,7 @@ struct KeyboardNavigationOverlayPolicyTests {
             topReservedHeight: 72,
             containerHeight: 500,
             keyboardHeight: 320,
+            focusedTrackHeight: 120,
             isSubtitleEditorTextFocused: false,
             editingSubtitleEditorID: nil,
             isTimelineSubtitleTextFocused: true,
@@ -300,7 +304,7 @@ struct KeyboardNavigationOverlayPolicyTests {
         #expect(
             KeyboardNavigationOverlayPolicy.shouldDismissEditingOnSoftwareKeyboardHide(
                 keyboardHeight: 320,
-                isKeyboardRetentionActive: false,
+                isFloatingNavigationInteractionActive: false,
                 hasPendingSubtitleEditorTransfer: false,
                 editingSubtitleEditorID: UUID(),
                 editingTimelineSubtitleID: nil
@@ -309,7 +313,7 @@ struct KeyboardNavigationOverlayPolicyTests {
         #expect(
             KeyboardNavigationOverlayPolicy.shouldDismissEditingOnSoftwareKeyboardHide(
                 keyboardHeight: 320,
-                isKeyboardRetentionActive: false,
+                isFloatingNavigationInteractionActive: false,
                 hasPendingSubtitleEditorTransfer: false,
                 editingSubtitleEditorID: nil,
                 editingTimelineSubtitleID: UUID()
@@ -318,7 +322,7 @@ struct KeyboardNavigationOverlayPolicyTests {
         #expect(
             !KeyboardNavigationOverlayPolicy.shouldDismissEditingOnSoftwareKeyboardHide(
                 keyboardHeight: 0,
-                isKeyboardRetentionActive: false,
+                isFloatingNavigationInteractionActive: false,
                 hasPendingSubtitleEditorTransfer: false,
                 editingSubtitleEditorID: UUID(),
                 editingTimelineSubtitleID: nil
@@ -327,7 +331,7 @@ struct KeyboardNavigationOverlayPolicyTests {
         #expect(
             !KeyboardNavigationOverlayPolicy.shouldDismissEditingOnSoftwareKeyboardHide(
                 keyboardHeight: 320,
-                isKeyboardRetentionActive: true,
+                isFloatingNavigationInteractionActive: true,
                 hasPendingSubtitleEditorTransfer: false,
                 editingSubtitleEditorID: UUID(),
                 editingTimelineSubtitleID: nil
@@ -336,7 +340,7 @@ struct KeyboardNavigationOverlayPolicyTests {
         #expect(
             !KeyboardNavigationOverlayPolicy.shouldDismissEditingOnSoftwareKeyboardHide(
                 keyboardHeight: 320,
-                isKeyboardRetentionActive: false,
+                isFloatingNavigationInteractionActive: false,
                 hasPendingSubtitleEditorTransfer: true,
                 editingSubtitleEditorID: UUID(),
                 editingTimelineSubtitleID: nil
@@ -345,7 +349,7 @@ struct KeyboardNavigationOverlayPolicyTests {
         #expect(
             !KeyboardNavigationOverlayPolicy.shouldDismissEditingOnSoftwareKeyboardHide(
                 keyboardHeight: 320,
-                isKeyboardRetentionActive: false,
+                isFloatingNavigationInteractionActive: false,
                 hasPendingSubtitleEditorTransfer: false,
                 editingSubtitleEditorID: nil,
                 editingTimelineSubtitleID: nil

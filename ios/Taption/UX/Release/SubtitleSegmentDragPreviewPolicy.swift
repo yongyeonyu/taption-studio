@@ -2,6 +2,11 @@ import CoreGraphics
 import Foundation
 
 enum SubtitleSegmentDragPreviewPolicy {
+    // Product contract: whole-segment move should stay controllable and must
+    // ignore editor magnet settings while the user is repositioning a segment.
+    static let wholeSegmentMoveTranslationDamping: CGFloat = 0.42
+    static let wholeSegmentMoveEnableMagnetSnapping = false
+
     static func targetStartFrame(
         contentLocationX: CGFloat,
         touchOffsetX: CGFloat,
@@ -15,6 +20,26 @@ enum SubtitleSegmentDragPreviewPolicy {
         let targetContentX = max(0, min(contentWidth, contentLocationX - touchOffsetX))
         let frame = Int((targetContentX / max(contentWidth, 1) * CGFloat(frames)).rounded())
         return max(0, min(maximumStartFrame, frame))
+    }
+
+    static func wholeSegmentMoveTargetStartFrame(
+        contentLocationX: CGFloat,
+        touchOffsetX: CGFloat,
+        originalContentStartX: CGFloat,
+        durationFrames: Int,
+        totalFrames: Int,
+        contentWidth: CGFloat
+    ) -> Int {
+        let rawTargetContentX = contentLocationX - touchOffsetX
+        let dampedTargetContentX = originalContentStartX
+            + (rawTargetContentX - originalContentStartX) * wholeSegmentMoveTranslationDamping
+        return targetStartFrame(
+            contentLocationX: dampedTargetContentX + touchOffsetX,
+            touchOffsetX: touchOffsetX,
+            durationFrames: durationFrames,
+            totalFrames: totalFrames,
+            contentWidth: contentWidth
+        )
     }
 
     static func contentX(

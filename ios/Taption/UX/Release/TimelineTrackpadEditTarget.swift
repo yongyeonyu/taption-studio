@@ -16,10 +16,15 @@ enum TimelineTrackpadEditTarget {
            subtitles.contains(where: { $0.id == activeSubtitleID && !$0.isGap }) {
             return activeSubtitleID
         }
-        return PlaybackSubtitleSync.activeSubtitleID(
+        let fallbackID = PlaybackSubtitleSync.activeSubtitleID(
             in: subtitles,
             currentFrame: currentFrame,
             fps: fps
         )
+        if let fallbackID,
+           subtitles.contains(where: { $0.id == fallbackID && !$0.isGap }) {
+            return fallbackID
+        }
+        return nil
     }
 }

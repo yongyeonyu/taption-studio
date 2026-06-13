@@ -155,22 +155,16 @@ enum SubtitleBoundaryAdjustment {
         from subtitles: [SubtitleSegment],
         segmentID: UUID,
         fps: Double,
-        frameRanges overrideFrameRanges: [UUID: SubtitleBoundaryFrameRange]? = nil
+        frameRanges _: [UUID: SubtitleBoundaryFrameRange]? = nil
     ) -> Bool {
         let rows = SubtitleTimelineRows.renumber(subtitles)
         guard let index = rows.firstIndex(where: { $0.id == segmentID }),
               !rows[index].isGap else {
             return false
         }
-        let ranges = overrideFrameRanges ?? frameRangesByID(
-            from: rows,
-            fps: FrameClockSync.normalizeFPS(fps)
-        )
-        // Product contract: whole-segment move only arms when the subtitle is
-        // attached to at least one real subtitle. If both sides are silence/gap,
-        // long-press must stay out of move mode and arrows keep trim/grow UX.
-        return isBoundaryAttached(rows: rows, ranges: ranges, index: index, edge: .start)
-            || isBoundaryAttached(rows: rows, ranges: ranges, index: index, edge: .end)
+        // Product contract: long-pressing any real subtitle body or arrow
+        // enters fixed-duration whole-segment move. Gap rows stay excluded.
+        return true
     }
 
     static func frameRanges(

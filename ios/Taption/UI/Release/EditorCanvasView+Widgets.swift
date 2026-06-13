@@ -32,6 +32,7 @@ extension EditorCanvasView {
                 topReservedHeight: topReservedHeight,
                 containerHeight: containerHeight,
                 keyboardHeight: keyboardHeight,
+                focusedTrackHeight: subtitleSegmentTrackHeight(forPanelHeight: frame.height),
                 isSubtitleEditorTextFocused: isSubtitleEditorTextFocused,
                 editingSubtitleEditorID: editingSubtitleEditorID,
                 isTimelineSubtitleTextFocused: isTimelineSubtitleTextFocused,
@@ -63,6 +64,18 @@ extension EditorCanvasView {
                 accessibilityHidden: spec.accessibilityHidden
             )
         }
+    }
+
+    func subtitleSegmentTrackHeight(forPanelHeight panelHeight: CGFloat) -> CGFloat {
+        let segmentBlockHeight = EditorTextScaleMetrics.timelineSegmentBlockHeight(
+            for: editorInterfaceSettings
+        )
+        let metrics = SubtitleSegmentsPanelLayoutMetrics.resolve(
+            for: panelHeight,
+            trackHeightOverride: segmentBlockHeight + 6,
+            isPlaybackWidgetAtTop: editorInterfaceSettings.playbackWidgetPosition == .topOfTouchpad
+        )
+        return metrics.trackHeight
     }
 
     func waveformWidgetFrame(
@@ -264,6 +277,7 @@ extension EditorCanvasView {
             VideoPlayerPanelView(
                 player: player,
                 av1SoftwarePlayer: av1SoftwarePlayer,
+                av1SoftwarePreviewImage: av1SoftwarePreviewImage,
                 videoState: videoState,
                 isVideoLoaded: isVideoLoaded,
                 isPlaying: isPlaying,

@@ -6,6 +6,7 @@ struct FloatingKeyboardNavigationOverlayView: View {
     let mode: KeyboardNavigationOverlayMode
     let clampCenter: (CGPoint) -> CGPoint
     let onDirectionalControlTouchBegan: () -> Void
+    let onDirectionalControlTouchEnded: () -> Void
     let onMoveUp: () -> Void
     let onMoveDown: () -> Void
     let onMoveLeft: () -> Void
@@ -86,6 +87,7 @@ struct FloatingKeyboardNavigationOverlayView: View {
                     }
                 }
                 resetMoveState()
+                onDirectionalControlTouchEnded()
             }
     }
 
@@ -105,6 +107,7 @@ struct FloatingKeyboardNavigationOverlayView: View {
                     center = localCenter
                 }
                 resetMoveState()
+                onDirectionalControlTouchEnded()
             }
     }
 
@@ -198,6 +201,7 @@ struct FloatingKeyboardNavigationOverlayView: View {
             strokeColor: descriptor.isEnabled ? enabledArrowStrokeColor : disabledArrowStrokeColor,
             iconColor: descriptor.isEnabled ? enabledArrowIconColor : disabledArrowIconColor,
             onTouchBegan: onDirectionalControlTouchBegan,
+            onTouchEnded: onDirectionalControlTouchEnded,
             onActivate: descriptor.action
         )
         .accessibilityAddTraits(.isButton)
@@ -281,6 +285,7 @@ private struct DirectionalKeyboardNavigationButton: View {
     let strokeColor: Color
     let iconColor: Color
     let onTouchBegan: () -> Void
+    let onTouchEnded: () -> Void
     let onActivate: () -> Void
 
     @State private var didBeginTouch = false
@@ -313,10 +318,15 @@ private struct DirectionalKeyboardNavigationButton: View {
                     .onChanged { _ in
                         guard isEnabled, !didBeginTouch else { return }
                         didBeginTouch = true
+                        // Contract: keep this before onActivate. Fast floating-button taps
+                        // must not let UITextView blur close subtitle edit mode.
                         onTouchBegan()
                         onActivate()
                     }
                     .onEnded { _ in
+                        if didBeginTouch {
+                            onTouchEnded()
+                        }
                         didBeginTouch = false
                     }
             )
@@ -342,6 +352,8 @@ class PassThroughWindow: UIWindow {
             overlaySize: size
         )
         if touchSafeRects.contains(where: { $0.contains(point) }) {
+            // Do not remove this pre-arm. UIKit can blur the active UITextView
+            // before SwiftUI receives a fast floating-arrow tap.
             notifyKeyboardNavigationHitIfNeeded(for: event)
             return super.hitTest(point, with: event) ?? rootViewController?.view
         }
@@ -363,6 +375,7 @@ struct KeyboardNavigationWindowBridge: View {
     let mode: KeyboardNavigationOverlayMode
     let clampCenter: (CGPoint) -> CGPoint
     let onDirectionalControlTouchBegan: () -> Void
+    let onDirectionalControlTouchEnded: () -> Void
     let onMoveUp: () -> Void
     let onMoveDown: () -> Void
     let onMoveLeft: () -> Void
@@ -376,6 +389,7 @@ struct KeyboardNavigationWindowBridge: View {
             mode: mode,
             clampCenter: clampCenter,
             onDirectionalControlTouchBegan: onDirectionalControlTouchBegan,
+            onDirectionalControlTouchEnded: onDirectionalControlTouchEnded,
             onMoveUp: onMoveUp,
             onMoveDown: onMoveDown,
             onMoveLeft: onMoveLeft,
@@ -391,6 +405,7 @@ private struct WindowBridgeView: UIViewRepresentable {
     let mode: KeyboardNavigationOverlayMode
     let clampCenter: (CGPoint) -> CGPoint
     let onDirectionalControlTouchBegan: () -> Void
+    let onDirectionalControlTouchEnded: () -> Void
     let onMoveUp: () -> Void
     let onMoveDown: () -> Void
     let onMoveLeft: () -> Void
@@ -411,6 +426,7 @@ private struct WindowBridgeView: UIViewRepresentable {
             mode: mode,
             clampCenter: clampCenter,
             onDirectionalControlTouchBegan: onDirectionalControlTouchBegan,
+            onDirectionalControlTouchEnded: onDirectionalControlTouchEnded,
             onMoveUp: onMoveUp,
             onMoveDown: onMoveDown,
             onMoveLeft: onMoveLeft,
@@ -463,6 +479,7 @@ private struct WindowBridgeView: UIViewRepresentable {
                 mode: parent.mode,
                 clampCenter: parent.clampCenter,
                 onDirectionalControlTouchBegan: parent.onDirectionalControlTouchBegan,
+                onDirectionalControlTouchEnded: parent.onDirectionalControlTouchEnded,
                 onMoveUp: parent.onMoveUp,
                 onMoveDown: parent.onMoveDown,
                 onMoveLeft: parent.onMoveLeft,
@@ -487,6 +504,7 @@ private struct WindowBridgeView: UIViewRepresentable {
             mode: KeyboardNavigationOverlayMode,
             clampCenter: @escaping (CGPoint) -> CGPoint,
             onDirectionalControlTouchBegan: @escaping () -> Void,
+            onDirectionalControlTouchEnded: @escaping () -> Void,
             onMoveUp: @escaping () -> Void,
             onMoveDown: @escaping () -> Void,
             onMoveLeft: @escaping () -> Void,
@@ -511,6 +529,7 @@ private struct WindowBridgeView: UIViewRepresentable {
                 mode: mode,
                 clampCenter: clampCenter,
                 onDirectionalControlTouchBegan: onDirectionalControlTouchBegan,
+                onDirectionalControlTouchEnded: onDirectionalControlTouchEnded,
                 onMoveUp: onMoveUp,
                 onMoveDown: onMoveDown,
                 onMoveLeft: onMoveLeft,

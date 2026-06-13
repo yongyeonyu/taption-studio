@@ -359,7 +359,7 @@ extension ContentViewModel {
             if let srtSaveAdGateOverride {
                 shouldShowAd = srtSaveAdGateOverride
                 reason = shouldShowAd ? "save_probability_override_hit" : "save_probability_override_skip"
-            } else if ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil {
+            } else if ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil && !srtSaveAdIgnoreTestDefault {
                 shouldShowAd = true
                 reason = "save_probability_test_default"
             } else {

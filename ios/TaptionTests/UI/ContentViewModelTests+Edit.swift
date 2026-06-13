@@ -130,7 +130,7 @@ extension ContentViewModelTests {
         )
         model.subtitles = [first, second]
 
-        let expectedGapID = model.displayedSubtitles.first { segment in
+        let expectedGapID = model.timelineSubtitles.first { segment in
             segment.isGap && abs(segment.start - 1.0) < 0.0001 && abs(segment.end - 2.0) < 0.0001
         }?.id
 
@@ -183,7 +183,8 @@ extension ContentViewModelTests {
         model.selectSubtitle(selectedID)
         model.stepFrame(1)
 
-        #expect(model.selectedSubtitleID == model.subtitles.last?.id)
+        let expectedGapID = model.timelineSubtitles.last { $0.isGap }?.id
+        #expect(model.selectedSubtitleID == expectedGapID)
     }
 
     @Test func videoFrameJumpSeeksToClampedFrameAndUpdatesStatus() {
@@ -343,10 +344,14 @@ extension ContentViewModelTests {
         #expect(model.selectedSubtitleID == second.id)
         #expect(model.activeSubtitleID == second.id)
 
+        let expectedGapID = model.timelineSubtitles.first { segment in
+            segment.isGap && abs(segment.start - 1.0) < 0.0001 && abs(segment.end - 4.0) < 0.0001
+        }?.id
+
         model.scrubTimelineNavigation(toFrame: 45, finished: true)
 
         #expect(model.videoState.currentFrame == 45)
-        #expect(model.selectedSubtitleID == first.id)
+        #expect(model.selectedSubtitleID == expectedGapID)
     }
 
     @Test func trackpadViewportFocusMovesEditorSelectionAndSyncsPlayheadToSegmentStart() {
@@ -428,9 +433,12 @@ extension ContentViewModelTests {
         )
         model.subtitles = [first, second]
 
+        let leadingGapID = model.timelineSubtitles.first { $0.isGap }?.id
+        let trailingGapID = model.timelineSubtitles.last { $0.isGap }?.id
+
         model.scrubTimelineNavigation(toFrame: 0, finished: true, avoidEdgeSubtitleSelection: true)
         #expect(model.videoState.currentFrame == 0)
-        #expect(model.selectedSubtitleID == nil)
+        #expect(model.selectedSubtitleID == leadingGapID)
 
         model.scrubTimelineNavigation(toFrame: 45, finished: true, avoidEdgeSubtitleSelection: true)
         #expect(model.videoState.currentFrame == 45)
@@ -438,7 +446,7 @@ extension ContentViewModelTests {
 
         model.scrubTimelineNavigation(toFrame: 239, finished: true, avoidEdgeSubtitleSelection: true)
         #expect(model.videoState.currentFrame == 239)
-        #expect(model.selectedSubtitleID == nil)
+        #expect(model.selectedSubtitleID == trailingGapID)
     }
 
     @Test func playbackActiveSubtitleWinsOverSelectedRowWhilePlaying() {
@@ -500,13 +508,13 @@ extension ContentViewModelTests {
 
         model.adjustSubtitleBoundary(segmentID: first.id, edge: .end, targetFrame: 75)
         let adjustedFirst = model.subtitles.first(where: { $0.id == first.id })
-        #expect(adjustedFirst.map { FrameClockSync.segmentFrameRange(for: $0, fps: 30).upperBound } == 60)
+        #expect(adjustedFirst.map { FrameClockSync.segmentFrameRange(for: $0, fps: 30).upperBound } == 75)
 
         let subtitleCountBeforeGapAdd = model.subtitles.count
         let gap = model.timelineSubtitles.first { gapCandidate in
             guard gapCandidate.isGap else { return false }
             let range = FrameClockSync.segmentFrameRange(for: gapCandidate, fps: 30)
-            return range.lowerBound == 60 && range.upperBound == 120
+            return range.lowerBound == 75 && range.upperBound == 120
         }
         #expect(gap != nil)
         if let gap {

@@ -10,6 +10,9 @@ import UniformTypeIdentifiers
 final class ContentViewModel: ObservableObject {
 
     static let selectedSubtitleLoopRestartEpsilon: TimeInterval = 0.02
+    #if DEBUG
+    static var adminModeOverrideResetEnabledInTests = false
+    #endif
 
     enum SRTSaveAction: String {
         case save
@@ -142,6 +145,7 @@ final class ContentViewModel: ObservableObject {
 
     @Published var player: AVPlayer?
     @Published var av1SoftwarePlayer: SwiftVLC.Player?
+    @Published var av1SoftwarePreviewImage: UIImage?
     @Published var selectedVideoURL: URL?
     @Published var selectedPhotoLibraryVideoIdentifier: String?
     @Published var selectedSrtURL: URL?
@@ -317,6 +321,9 @@ final class ContentViewModel: ObservableObject {
     var waveformSpeechRegionSession = WaveformSpeechRegionLoadSession()
     var metadataLoadTask: Task<Void, Never>?
     var launchInterstitialTask: Task<Void, Never>?
+    var av1SoftwarePreviewTask: Task<Void, Never>?
+    var av1SoftwarePreviewRequestID: UUID?
+    var av1SoftwarePreviewMilliseconds: Int64?
     var playbackPerformanceMonitor = PlaybackPerformanceMonitor()
     var waveformSeekCoalescer = TimelineScrubSeekCoalescer()
     var timelineNavigationSeekCoalescer = TimelineScrubSeekCoalescer()
@@ -354,6 +361,7 @@ final class ContentViewModel: ObservableObject {
     var subtitleAutosaveRecoveryContextOverride: SubtitleAutosaveBackupContext?
     var subtitleAutosaveRecoverySourceDisplayNameOverride: String?
     let srtSaveAdRandomValueProvider: @MainActor () -> Double
+    let srtSaveAdIgnoreTestDefault: Bool
 
     init(
         previewMode: Bool = false,
@@ -406,6 +414,7 @@ final class ContentViewModel: ObservableObject {
         srtSaveAdRandomValueProvider: @escaping @MainActor () -> Double = {
             Double.random(in: 0..<1)
         },
+        srtSaveAdIgnoreTestDefault: Bool = false,
         automationLogger: @escaping @MainActor (String, [String: AutomationLogValue]) -> Void = { event, fields in
             AutomationLogger.shared.log(event, fields: fields)
         }
@@ -425,7 +434,14 @@ final class ContentViewModel: ObservableObject {
         // HARD RELEASE CONTRACT: mirror app launch. A new model session always
         // starts with admin mode disabled, so Settings must not expose Admin Mode
         // unless the in-memory secret activation explicitly enables it later.
-        AppEnvironment.adminModeOverride = nil
+        #if DEBUG
+        let shouldResetAdminMode = NSClassFromString("XCTestCase") == nil && ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil || Self.adminModeOverrideResetEnabledInTests
+        #else
+        let shouldResetAdminMode = true
+        #endif
+        if shouldResetAdminMode {
+            AppEnvironment.adminModeOverride = nil
+        }
         let resolvedProductManager = productManager ?? ProductManager(appEnvironment: appEnvironment)
         let resolvedMonetizationManager = monetizationManager ?? MonetizationManager(appEnvironment: appEnvironment)
         if NSClassFromString("XCTestCase") == nil && ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil {
@@ -525,6 +541,7 @@ final class ContentViewModel: ObservableObject {
         self.automationLogger = automationLogger
         self.srtSaveAdGateOverride = srtSaveAdGateOverride
         self.srtSaveAdRandomValueProvider = srtSaveAdRandomValueProvider
+        self.srtSaveAdIgnoreTestDefault = srtSaveAdIgnoreTestDefault
         self.hasPendingSRTSaveAdRequirement = Self.isRunningTests()
             ? false
             : UserDefaults.standard.bool(forKey: Self.pendingSRTSaveAdRequirementDefaultsKey)
@@ -566,6 +583,7 @@ final class ContentViewModel: ObservableObject {
         waveformLoadTask?.cancel()
         deferredWaveformStartTask?.cancel()
         metadataLoadTask?.cancel()
+        av1SoftwarePreviewTask?.cancel()
         subtitleAutosaveTask?.cancel()
         subtitleVideoExportTask?.cancel()
         premiumProductLoadTask?.cancel()

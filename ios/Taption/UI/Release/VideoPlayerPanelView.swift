@@ -10,6 +10,7 @@ fileprivate let videoPlayerPanelLogger = Logger(subsystem: "com.taption.app", ca
 struct VideoPlayerPanelView: View {
     let player: AVPlayer?
     let av1SoftwarePlayer: SwiftVLC.Player?
+    let av1SoftwarePreviewImage: UIImage?
     let videoState: VideoPresentationState
     let isVideoLoaded: Bool
     let isPlaying: Bool
@@ -43,6 +44,7 @@ struct VideoPlayerPanelView: View {
                     contentSize: videoState.resolution,
                     in: CGRect(origin: .zero, size: proxy.size)
                 )
+                let isAV1Source = VideoPlaybackCodecRegistration.isAV1CodecLabel(videoState.details.codec)
 
                 ZStack {
                     if shouldInterceptEditingDismiss {
@@ -60,7 +62,15 @@ struct VideoPlayerPanelView: View {
                     if let av1SoftwarePlayer {
                         AV1SoftwareVideoPlayerView(player: av1SoftwarePlayer)
                             .clipped()
-                    } else if let player {
+                        if !isPlaying, let av1SoftwarePreviewImage {
+                            Image(uiImage: av1SoftwarePreviewImage)
+                                .resizable()
+                                .scaledToFit()
+                                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                                .clipped()
+                                .allowsHitTesting(false)
+                        }
+                    } else if let player, !isAV1Source {
                         LightweightVideoPlayerView(player: player)
                             .clipped()
                     } else if isVideoLoaded {

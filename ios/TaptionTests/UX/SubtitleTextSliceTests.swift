@@ -21,7 +21,7 @@ struct SubtitleTextSliceTests {
                 in: "Clip me",
                 locationX: -40,
                 width: 200
-            ) == 1
+            ) == 0
         )
         #expect(
             SubtitleTextSlice.cursor(

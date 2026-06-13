@@ -107,25 +107,37 @@ extension SubtitleFrameTrackGestureManager {
             magnetSnappingStrengthStep: magnetSnappingStrengthStep
         )
         let adjustedTargetFrame = resolvedSnapFeedback?.snapFrame ?? effectiveTargetFrame
-        activeBoundaryDragFrame = adjustedTargetFrame
-        let proposal = SubtitleSegmentMergeProposal.resolveForDrag(
-            from: source,
+        let singleGapAttachmentFrame = Self.singleGapAttachmentFrameIfNearOneGapClose(
+            source: source,
             segmentID: segmentID,
             edge: edge,
-            behavior: behavior,
-            targetFrame: adjustedTargetFrame,
-            fps: videoState.normalizedFPS,
-            totalFrames: totalFrames,
-            enableMagnetSnapping: enableMagnetSnapping,
-            magnetSnappingStrengthStep: magnetSnappingStrengthStep
+            requestedFrame: adjustedTargetFrame,
+            fps: videoState.normalizedFPS
         )
+        let previewTargetFrame = singleGapAttachmentFrame ?? adjustedTargetFrame
+        activeBoundaryDragFrame = previewTargetFrame
+        // Deletion/overwrite popups are only for real overwritten subtitle
+        // segments. A single silence gap close must preview as a plain snap.
+        let proposal = singleGapAttachmentFrame == nil
+            ? SubtitleSegmentMergeProposal.resolveForDrag(
+                from: source,
+                segmentID: segmentID,
+                edge: edge,
+                behavior: behavior,
+                targetFrame: previewTargetFrame,
+                fps: videoState.normalizedFPS,
+                totalFrames: totalFrames,
+                enableMagnetSnapping: enableMagnetSnapping,
+                magnetSnappingStrengthStep: magnetSnappingStrengthStep
+            )
+            : nil
         let previewFrameRanges = SubtitleSegmentMergeProposal.previewFrameRangesRestoringCoveredSegment(
             proposal: proposal,
             previewFrameRanges: SubtitleBoundaryAdjustment.adjustedFrameRanges(
                 from: source,
                 segmentID: segmentID,
                 edge: edge,
-                targetFrame: adjustedTargetFrame,
+                targetFrame: previewTargetFrame,
                 fps: videoState.normalizedFPS,
                 totalFrames: totalFrames,
                 playheadFrame: playheadFrame,
@@ -143,7 +155,7 @@ extension SubtitleFrameTrackGestureManager {
                 segmentID: segmentID,
                 edge: edge,
                 behavior: behavior,
-                requestedFrame: adjustedTargetFrame,
+                requestedFrame: previewTargetFrame,
                 previewFrameRanges: previewFrameRanges,
                 fps: videoState.normalizedFPS,
                 totalFrames: totalFrames,
@@ -231,7 +243,13 @@ extension SubtitleFrameTrackGestureManager {
             magnetSnappingStrengthStep: magnetSnappingStrengthStep
         )
         let adjustedTargetFrame = resolvedSnapFeedback?.snapFrame ?? effectiveTargetFrame
-        let finalTargetFrame = Self.correctedBoundaryDragFinishFrame(
+        let finalTargetFrame = Self.singleGapAttachmentFrameIfNearOneGapClose(
+            source: source,
+            segmentID: segmentID,
+            edge: edge,
+            requestedFrame: targetFrame,
+            fps: videoState.normalizedFPS
+        ) ?? Self.correctedBoundaryDragFinishFrame(
             source: source,
             segmentID: segmentID,
             edge: edge,
@@ -351,6 +369,50 @@ extension SubtitleFrameTrackGestureManager {
         return "snap|\(segmentID.uuidString)|\(edge.rawValue)|\(snapFeedback.snapFrame)"
     }
 
+    static func singleGapAttachmentFrameIfNearOneGapClose(
+        source: [SubtitleSegment],
+        segmentID: UUID,
+        edge: SubtitleBoundaryEdge,
+        requestedFrame: Int,
+        fps: Double,
+        snapDistance: Int = 4
+    ) -> Int? {
+        let rows = SubtitleTimelineRows.renumber(source)
+        let ranges = SubtitleBoundaryAdjustment.frameRangesByID(from: rows, fps: FrameClockSync.normalizeFPS(fps))
+        guard let index = rows.firstIndex(where: { $0.id == segmentID && !$0.isGap }),
+              let currentRange = ranges[segmentID] else {
+            return nil
+        }
+
+        switch edge {
+        case .start:
+            guard let previousRealIndex = rows[..<index].lastIndex(where: { !$0.isGap }),
+                  let previousRange = ranges[rows[previousRealIndex].id],
+                  previousRange.endFrame < currentRange.startFrame else {
+                return nil
+            }
+            let gapRows = rows[(previousRealIndex + 1)..<index].filter(\.isGap)
+            guard gapRows.count <= 1 else { return nil }
+            let attachmentFrame = previousRange.endFrame
+            let isInsideGap = requestedFrame >= attachmentFrame && requestedFrame <= currentRange.startFrame
+            let isNearSubtitleBoundary = requestedFrame < attachmentFrame && requestedFrame >= attachmentFrame - snapDistance
+            return isInsideGap || isNearSubtitleBoundary ? attachmentFrame : nil
+
+        case .end:
+            guard let nextRealIndex = rows[(index + 1)...].firstIndex(where: { !$0.isGap }),
+                  let nextRange = ranges[rows[nextRealIndex].id],
+                  nextRange.startFrame > currentRange.endFrame else {
+                return nil
+            }
+            let gapRows = rows[(index + 1)..<nextRealIndex].filter(\.isGap)
+            guard gapRows.count <= 1 else { return nil }
+            let attachmentFrame = nextRange.startFrame
+            let isInsideGap = requestedFrame >= currentRange.endFrame && requestedFrame <= attachmentFrame
+            let isNearSubtitleBoundary = requestedFrame > attachmentFrame && requestedFrame <= attachmentFrame + snapDistance
+            return isInsideGap || isNearSubtitleBoundary ? attachmentFrame : nil
+        }
+    }
+
     func boundaryAnchorFrame(
         segmentID: UUID,
         edge: SubtitleBoundaryEdge,
@@ -396,6 +458,16 @@ extension SubtitleFrameTrackGestureManager {
                 magnetSnappingStrengthStep: magnetSnappingStrengthStep
               ) != nil else {
             return candidateTargetFrame
+        }
+
+        if let singleGapAttachmentFrame = singleGapAttachmentFrameIfNearOneGapClose(
+            source: source,
+            segmentID: segmentID,
+            edge: edge,
+            requestedFrame: rawTargetFrame,
+            fps: fps
+        ) {
+            return singleGapAttachmentFrame
         }
 
         let rawResolvedSnapFeedback = SubtitleBoundarySnapFeedback.resolve(

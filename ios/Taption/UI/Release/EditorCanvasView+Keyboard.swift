@@ -71,6 +71,7 @@ extension EditorCanvasView {
                         )
                     },
                     onDirectionalControlTouchBegan: beginKeyboardNavigationInteraction,
+                    onDirectionalControlTouchEnded: textInputNavigationController.endKeyboardNavigationInteraction,
                     onMoveUp: moveKeyboardNavigationUp,
                     onMoveDown: moveKeyboardNavigationDown,
                     onMoveLeft: moveKeyboardNavigationLeft,

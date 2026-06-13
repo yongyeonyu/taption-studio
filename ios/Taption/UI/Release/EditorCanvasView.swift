@@ -45,6 +45,7 @@ struct EditorCanvasView: View {
     let onRedoSubtitleEdit: () -> Bool
     let player: AVPlayer?
     let av1SoftwarePlayer: SwiftVLC.Player?
+    let av1SoftwarePreviewImage: UIImage?
     let videoState: VideoPresentationState
     let waveformCache: WaveformLowResolutionCache
     let waveformLoadState: WaveformLoadState
@@ -720,7 +721,7 @@ struct EditorCanvasView: View {
         keyboardHeight = 0
         if KeyboardNavigationOverlayPolicy.shouldDismissEditingOnSoftwareKeyboardHide(
             keyboardHeight: previousKeyboardHeight,
-            isKeyboardRetentionActive: textInputNavigationController.isKeyboardRetentionActive,
+            isFloatingNavigationInteractionActive: textInputNavigationController.keyboardNavigationInteractionSourceID != nil,
             hasPendingSubtitleEditorTransfer: textInputNavigationController.pendingSubtitleEditorTransferTargetID != nil,
             editingSubtitleEditorID: editingSubtitleEditorID,
             editingTimelineSubtitleID: editingTimelineSubtitleID

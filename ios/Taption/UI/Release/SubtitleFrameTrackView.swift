@@ -368,10 +368,9 @@ struct SubtitleFrameTrackView: View {
                     ) == true
                     let allowsBodyDrag = isSelectionMoveParticipant
                     let usesLiveMovePreview = isSelectionMoveParticipant
-                    // Whole-segment move is a product contract: long-pressing a
-                    // subtitle body or arrow arms fixed-duration movement when
-                    // at least one real subtitle boundary is attached. Segments
-                    // surrounded by silence/gap rows keep normal trim/grow UX.
+                    // Whole-segment move is a product contract: long-pressing
+                    // any real subtitle body or arrow arms fixed-duration
+                    // movement. Gap rows keep normal trim/grow/add UX.
                     let allowsWholeSegmentMove = SubtitleBoundaryAdjustment.canEnterWholeSegmentMove(
                         from: displaySubtitles,
                         segmentID: segmentID,
@@ -415,8 +414,8 @@ struct SubtitleFrameTrackView: View {
                             subtitles: context.subtitles,
                             videoState: context.videoState,
                             totalFrames: totalFrames,
-                            enableMagnetSnapping: editorInterfaceSettings.enableMagnetSnapping,
-                            magnetSnappingStrengthStep: editorInterfaceSettings.magnetSnappingStrengthStep
+                            enableMagnetSnapping: SubtitleSegmentDragPreviewPolicy.wholeSegmentMoveEnableMagnetSnapping,
+                            magnetSnappingStrengthStep: 0
                         ) else {
                             return nil
                         }
@@ -436,8 +435,8 @@ struct SubtitleFrameTrackView: View {
                             subtitles: context.subtitles,
                             videoState: context.videoState,
                             totalFrames: totalFrames,
-                            enableMagnetSnapping: editorInterfaceSettings.enableMagnetSnapping,
-                            magnetSnappingStrengthStep: editorInterfaceSettings.magnetSnappingStrengthStep
+                            enableMagnetSnapping: SubtitleSegmentDragPreviewPolicy.wholeSegmentMoveEnableMagnetSnapping,
+                            magnetSnappingStrengthStep: 0
                         )
                     }
                     let cancelLongPressMove = {
@@ -458,8 +457,8 @@ struct SubtitleFrameTrackView: View {
                                 subtitles: context.subtitles,
                                 videoState: context.videoState,
                                 totalFrames: totalFrames,
-                                enableMagnetSnapping: editorInterfaceSettings.enableMagnetSnapping,
-                                magnetSnappingStrengthStep: editorInterfaceSettings.magnetSnappingStrengthStep
+                                enableMagnetSnapping: SubtitleSegmentDragPreviewPolicy.wholeSegmentMoveEnableMagnetSnapping,
+                                magnetSnappingStrengthStep: 0
                             )
                             revealMovingSegment(
                                 targetStartFrame: previewStartFrame,
@@ -475,8 +474,8 @@ struct SubtitleFrameTrackView: View {
                             subtitles: context.subtitles,
                             videoState: context.videoState,
                             totalFrames: totalFrames,
-                            enableMagnetSnapping: editorInterfaceSettings.enableMagnetSnapping,
-                            magnetSnappingStrengthStep: editorInterfaceSettings.magnetSnappingStrengthStep
+                            enableMagnetSnapping: SubtitleSegmentDragPreviewPolicy.wholeSegmentMoveEnableMagnetSnapping,
+                            magnetSnappingStrengthStep: 0
                         )
                         revealMovingSegment(
                             targetStartFrame: previewStartFrame,
@@ -494,8 +493,8 @@ struct SubtitleFrameTrackView: View {
                                 subtitles: context.subtitles,
                                 videoState: context.videoState,
                                 totalFrames: totalFrames,
-                                enableMagnetSnapping: editorInterfaceSettings.enableMagnetSnapping,
-                                magnetSnappingStrengthStep: editorInterfaceSettings.magnetSnappingStrengthStep
+                                enableMagnetSnapping: SubtitleSegmentDragPreviewPolicy.wholeSegmentMoveEnableMagnetSnapping,
+                                magnetSnappingStrengthStep: 0
                             )
                         } else {
                             gestureManager.finishSegmentMove(
@@ -504,8 +503,8 @@ struct SubtitleFrameTrackView: View {
                                 subtitles: context.subtitles,
                                 videoState: context.videoState,
                                 totalFrames: totalFrames,
-                                enableMagnetSnapping: editorInterfaceSettings.enableMagnetSnapping,
-                                magnetSnappingStrengthStep: editorInterfaceSettings.magnetSnappingStrengthStep
+                                enableMagnetSnapping: SubtitleSegmentDragPreviewPolicy.wholeSegmentMoveEnableMagnetSnapping,
+                                magnetSnappingStrengthStep: 0
                             )
                         }
                     }
