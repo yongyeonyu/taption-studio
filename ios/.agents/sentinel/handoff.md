@@ -1,52 +1,44 @@
-# Handoff Report — 2026-06-13T03:54:00Z
+# Handoff Report — 2026-06-13T04:17:00Z
 
 ## Observation
-We reviewed the AV1 playback mechanisms and subtitle segment move-mode design/implementation contracts to identify potential risks and gaps.
-
-The review focused on:
-1. AV1 direct playback (audio-only, black screen issues) vs HEVC/H.265 export separation.
-2. Subtitle segment long-press move mode contract (arrows, bodies, attached sides, preview translation).
+We reviewed the regressions after Dex commit `97a5b012` related to:
+1. Subtitle segment move-mode gating rules when attached to other subtitle segments vs. silence/gap.
+2. AV1 video preview showing a 'Q' (question mark) placeholder in `SystemVideoPlayerView`.
 
 We identified key risks and formulated hypotheses for each.
 
 ## Logic Chain & Key Findings
 
-### 1. AV1 Direct Playback and HEVC/H.265 Export
-- **Mechanism & Root Cause**: AV1 hardware decoding on iOS 17+ requires Apple Silicon hardware decoders (M3/M4 or A17 Pro+). On older devices (M1/M2 or older iPads), direct playback of AV1 files inside `LightweightVideoPlayerView` using `AVPlayer` will silently fail to render the video track, playing only audio (black screen). Meanwhile, the export pipeline correctly chooses HEVC preset candidates because `prefersHEVCPipeline` returns `true` for AV1 files.
+### 1. Subtitle Attached Segment Move-Mode Gating
+- **Observation & Mechanism**: Commit `97a5b012` introduced `SubtitleBoundaryAdjustment.canEnterWholeSegmentMove` to restrict entry to move-mode. The logic blocked entry when a segment was attached on both sides, but allowed entry when surrounded by silence/gaps on both sides. This is the opposite of the desired behavior: attached segments should enter move-mode, while segments surrounded by gaps on both sides should be rejected.
 - **Owner Files**:
-  - `Taption/Core/Release/Media/VideoCompatibilityPlaybackPipeline.swift`
-  - `Taption/UI/Release/LightweightVideoPlayerView.swift`
-  - `Taption/UX/Release/VideoPlaybackUXController.swift`
-  - `Taption/UI/Release/ContentViewModel+MediaOpen.swift`
-  - `Taption/Core/Beta/Export/BurnedSubtitleVideoEncodingPolicy.swift`
-- **Safe Patch Points**:
-  - Modify `requiresCompatibilityProxy` in `BurnedSubtitleVideoSourceProfile` or `VideoCompatibilityPlaybackPipeline` to check if the current hardware profile supports AV1 hardware decoding. Fallback to an HEVC compatibility proxy if it is unsupported.
-
-### 2. Subtitle Segment Long-Press Move Mode Contract
-- **Gaps & Hypotheses**:
-  1. **Entry Trigger Block**: Double attached sides block entry. `allowsLongPressMove` in `SubtitleFrameTrackView.swift` should check if the segment is attached on both boundaries. If so, entry should be blocked.
-  2. **Diamond Handles Gesture Mapping**: The diamond handles (`DiamondHandleView` inside `TimelineDiamondHandleView.swift`) do not have long press gesture recognizers configured to trigger segment movement like `SubtitleBoundaryArrowHandleView`.
-  3. **Whole Segment Move (Translation vs Resizing)**: During `singleEdgeMove`, if the opposite edge is attached, the code currently falls back to `resolvedSingleEdgeOverwriteAdjustment` which resizes the segment. It should translate the segment (fixed duration) and detach the opposite side instead.
-  4. **Preview Dotted Border**: During segment move, only `segmentMovePreviewFrameRanges` is populated, not `boundaryDragPreviewFrameRanges`. The UI should include the moving segment ID in the red dashed preview.
-- **Owner Files**:
-  - `Taption/UI/Release/TimelineDiamondHandleView.swift`
-  - `Taption/UI/Release/SegmentTimelineBlockView+Gestures.swift`
+  - `Taption/UX/Release/SubtitleBoundaryDragging.swift`
   - `Taption/UI/Release/SubtitleFrameTrackView.swift`
-  - `Taption/UX/Release/SubtitleBoundaryAdjustment+Paired.swift`
+- **Safe Patch Point**:
+  - Simplify the check in `canEnterWholeSegmentMove` inside `SubtitleBoundaryDragging.swift` to return `startAttached || endAttached`. This correctly rejects entry when surrounded by gaps (since both sides evaluate to false) and allows entry when attached on one or both sides to actual subtitle segments.
+  - Update/replace the unit test `wholeSegmentMoveEntryAllowsOneAttachedSideButRejectsBothAttachedSides()` in `SubtitleTimelineRowsTests.swift` to assert that one-attached and both-attached enter move-mode, while neither-attached (gaps on both sides) is rejected.
+
+### 2. AV1 Video Preview Showing 'Q' Placeholder
+- **Observation & Mechanism**: Commit `97a5b012` changed the player view in `VideoPlayerPanelView.swift` to `SystemVideoPlayerView` (wrapping `AVPlayerViewController`). When AV1 video decode is not available through that surface, `AVPlayerViewController` can display a question mark/Q placeholder while audio continues. The final product target is direct original-asset AV1 playback through Taption's lightweight `AVPlayerLayer` surface plus VideoToolbox supplemental AV1 decoder registration when iPadOS exposes a software/supplemental decoder.
+- **Owner Files**:
+  - `Taption/UI/Release/VideoPlayerPanelView.swift`
+  - `Taption/UI/Release/LightweightVideoPlayerView.swift`
+- **Safe Patch Point**:
+  - Revert the player instantiation in `VideoPlayerPanelView.swift` to use `LightweightVideoPlayerView(player: player)` instead of `SystemVideoPlayerView(player: player)`. Register `VTRegisterSupplementalVideoDecoderIfAvailable(kCMVideoCodecType_AV1)` before playback asset/player-layer setup so non-hardware AV1 devices can use the platform supplemental/software decoder path when available. Export remains HEVC/H.265 only.
 
 ## Caveats
-- Direct AV1 playback without compatibility proxy means older device models will experience a black screen during preview. The solution is conditional compatibility proxy generation.
+- Direct AV1 playback still depends on the decoders exposed by the running iPadOS/device. The fallback is platform supplemental/software decoder opt-in, not a generated HEVC preview proxy.
 
 ## Conclusion
-The architectural review points to concrete gaps in the implementation of the long-press move mode and device capability checks for AV1 playback. These findings should be used by the implementation team to apply targeted patches.
+Revising the gating condition to `startAttached || endAttached`, restoring `LightweightVideoPlayerView`, and registering the supplemental AV1 decoder path resolves the move-mode regression, removes the AVKit Q placeholder path, and preserves direct AV1 preview plus HEVC export.
 
 ## Dex Resolution
-- Adopted: long-press body/arrow move entry now shares a `canEnterWholeSegmentMove` rule, blocks both-attached segments, and includes segment-move ranges in the red dashed preview.
-- Adopted: opposite-attached `singleEdgeMove` now routes through fixed-duration whole-segment movement instead of resize fallback.
-- Adopted with edits: AV1 playback keeps the original asset and swaps the preview renderer to an AVKit system surface. Conditional HEVC playback proxy was not adopted because the owner explicitly requested direct AV1 playback; HEVC remains export-only.
+- Adopted: `canEnterWholeSegmentMove` now requires at least one real attached subtitle neighbor, so both-attached subtitle segments can enter move-mode and both-sides-silence cases cannot.
+- Adopted with override: `SystemVideoPlayerView` is removed, `LightweightVideoPlayerView` is restored, and VideoToolbox supplemental AV1 decoder registration is added for software/supplemental decode on devices without AV1 hardware support.
 
 ## Verification Method
-Execute the focused tests for subtitle boundaries and gestures:
-```bash
-xcodebuild test -project taption.xcodeproj -scheme Taption -destination 'platform=iOS Simulator,name=iPad Air 11-inch (M4)' -only-testing TaptionTests/SubtitleTimelineRowsTests -only-testing TaptionTests/SubtitleSegmentLongPressMergeGesturePolicyTests -quiet
-```
+1. Run Xcode unit tests:
+   ```bash
+   xcodebuild test -project taption.xcodeproj -scheme Taption -destination 'platform=iOS Simulator,name=iPad Air 11-inch (M4)'
+   ```
+2. Verify AV1 preview playback on target hardware: video renders when the hardware or supplemental decoder is available, and the AVKit question mark/Q placeholder overlay is not used.

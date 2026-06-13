@@ -39,16 +39,7 @@ extension SubtitleBoundaryAdjustment {
                     index: index,
                     edge: oppositeEdge
                 )
-                let hasDraggedAttachedBoundary = isBoundaryAttached(
-                    rows: rows,
-                    ranges: ranges,
-                    index: index,
-                    edge: edge
-                )
                 if hasOppositeAttachedBoundary {
-                    if hasDraggedAttachedBoundary {
-                        return ResolvedFrameAdjustment(rows: rows, ranges: ranges, didAdjust: false)
-                    }
                     let targetStartFrame = edge == .start
                         ? targetFrame
                         : targetFrame - max(1, currentRange.endFrame - currentRange.startFrame)

@@ -145,7 +145,10 @@ enum SubtitleBoundaryAdjustment {
         }
         let startAttached = isBoundaryAttached(rows: rows, ranges: ranges, index: index, edge: .start)
         let endAttached = isBoundaryAttached(rows: rows, ranges: ranges, index: index, edge: .end)
-        return !(startAttached && endAttached)
+        // Whole-segment move is for subtitles attached to at least one real
+        // subtitle neighbor. A subtitle sitting between silence/gap rows stays
+        // in the normal boundary-edit path.
+        return startAttached || endAttached
     }
 
     static func frameRanges(

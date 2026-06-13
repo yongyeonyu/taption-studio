@@ -1,7 +1,7 @@
-# BRIEFING — 2026-06-13T03:54:00Z
+# BRIEFING — 2026-06-13T04:17:00Z
 
 ## Mission
-Verify AV1 playback and subtitle segment move-mode design/implementation contracts.
+Verify attached subtitle move-mode gating and AV1 preview renderer path regressions.
 
 ## 🔒 My Identity
 - Archetype: sentinel
@@ -16,9 +16,9 @@ Verify AV1 playback and subtitle segment move-mode design/implementation contrac
 - Integrity mode: development
 
 ## User Context
-- **Last user request**: Taption AV1 playback and subtitle segment move-mode owner review
+- **Last user request**: Taption attached subtitle move-mode and AV1 Q-only preview
 - **Pending clarifications**: none
-- **Delivered results**: Handoff report identifying owner files, root cause hypotheses, and safe patch points for AV1 playback and subtitle segment move-mode.
+- **Delivered results**: Handoff report identifying owner files, root cause hypotheses, and safe patch points for attached subtitle move-mode gating and AV1 preview renderer path regressions.
 
 ## Project Status
 - **Phase**: complete

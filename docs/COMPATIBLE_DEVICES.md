@@ -1,6 +1,6 @@
 # Compatible Devices
 
-Last updated: `2026-06-04`
+Last updated: `2026-06-13`
 
 ## Current app target
 - Platform target: `iOS / iPadOS 18.0`
@@ -13,6 +13,7 @@ Last updated: `2026-06-04`
 - Taption uses `DeviceResourceManager` to auto-tune preview resolution, waveform density, and deferred loading based on device memory, CPU, low-power mode, and thermal state.
 - The current public release intentionally targets only the iPad family and keeps landscape as the only supported orientation.
 - Older supported iPads may run with lower preview resolution or lighter waveform density, but they remain in the supported list.
+- AV1 source playback keeps the original media asset. Devices without AV1 hardware decode use the platform supplemental/software decoder path when iPadOS exposes it; burned-subtitle export remains HEVC/H.265.
 
 ## Deferred device families
 - iPhone is not part of the first public release.

@@ -372,7 +372,8 @@ extension ContentViewModel {
         }
     
         static func previewAsset(for url: URL) -> AVURLAsset {
-            AVURLAsset(
+            VideoPlaybackCodecRegistration.registerSupplementalDecodersForPlayback()
+            return AVURLAsset(
                 url: url,
                 options: [AVURLAssetPreferPreciseDurationAndTimingKey: false]
             )

@@ -24,16 +24,16 @@
   - 원칙: `shouldIgnoreKeyboardSafeAreaDuringTextEditing`은 두 편집모드 모두의 루트 화면 밀림 방지에 쓰되, `subtitleSegmentsKeyboardLiftInset` / `subtitleSegmentsKeyboardLiftedFrame`은 timeline subtitle editing(`isTimelineSubtitleTextFocused` 또는 `editingTimelineSubtitleID`)에서만 적용한다.
 - 자막세그먼트 전체 이동모드는 long-press body/arrow 공통 계약으로 유지한다.
   - 이유: 과거 long-press merge 실험을 막기 위해 `SubtitleSegmentLongPressMergeGesturePolicy.isEnabled = false`로 두면, body long-press 이동모드가 아예 진입하지 않는다. 또 preview frame ranges에서 현재 세그먼트만 원래 위치로 되돌리면 빨간 점선이 "움직이는 세그먼트"가 아니라 주변 압축 결과만 보여줘 사용자가 늘어나는 것처럼 느낀다.
-  - 원칙: body/arrow long-press는 같은 `canEnterWholeSegmentMove` 규칙을 공유한다. gap은 이동하지 않고, 한쪽만 붙은 세그먼트는 이동 시 떨어질 수 있으며, 양쪽 모두 붙은 세그먼트는 이동모드에 진입하지 않는다. segment move preview는 현재 세그먼트도 fixed-duration moved range로 그린다.
-- AV1 preview/playback은 원본 asset을 유지하되 렌더 표면은 AVKit 시스템 player surface를 우선한다.
-  - 이유: compatibility HEVC proxy로 교체하면 owner의 AV1 direct playback 계약을 깨지만, 커스텀 lightweight `AVPlayerLayer` 경로는 AV1 MP4에서 음성만 나오고 영상이 검게 보이는 재현 지점이 될 수 있다.
-  - 원칙: import/playback asset은 원본 AV1을 그대로 `AVPlayerItem`에 연결하고, preview renderer는 `AVPlayerViewController` 기반 surface를 사용한다. HEVC/H.265 강제는 burned subtitle export policy에서만 처리한다.
+  - 원칙: body/arrow long-press는 같은 `canEnterWholeSegmentMove` 규칙을 공유한다. gap row 자체는 이동하지 않고, 실제 자막 이웃에 한쪽 또는 양쪽이 붙은 자막세그먼트는 이동모드에 진입할 수 있다. 단, 양옆이 무음/gap이라 실제 붙은 자막 이웃이 없는 세그먼트는 일반 boundary edit 경로로 둔다. segment move preview는 현재 세그먼트도 fixed-duration moved range로 그린다.
+- AV1 preview/playback은 원본 asset을 유지하되 AVKit controller placeholder 경로로 바꾸지 않는다.
+  - 이유: `AVPlayerViewController`를 패널 preview surface로 쓰면 AV1을 못 그리는 기기에서 QuickTime `Q` placeholder만 보일 수 있다. compatibility HEVC proxy로 교체하면 owner의 AV1 direct playback 계약도 깨진다.
+  - 원칙: import/playback asset은 원본 AV1을 그대로 `AVPlayerItem`에 연결하고, preview renderer는 Taption의 lightweight `AVPlayerLayer`를 유지한다. iOS 26.2+에서는 `VTRegisterSupplementalVideoDecoderIfAvailable(kCMVideoCodecType_AV1)`로 software/supplemental decoder opt-in을 먼저 수행한다. HEVC/H.265 강제는 burned subtitle export policy에서만 처리한다.
 - 플로팅 키보드 버튼은 SwiftUI button gesture가 시작되기 전에 overlay window hit-test 단계에서 keyboard navigation retention을 먼저 켜야 한다.
   - 이유: 버튼을 누르는 순간 다른 window touch로 `UITextView` resign이 먼저 발생하면, 실제 버튼 action이 실행되기 전에 편집모드가 종료된다.
   - 원칙: floating overlay safe rect 또는 overlay rect에 들어온 touch는 즉시 `beginKeyboardNavigationInteraction`을 선점 호출하고, 버튼 hit area는 visual circle보다 넓은 rect로 잡는다.
 - AV1 입력 영상 preview/playback은 compatibility HEVC proxy로 교체하지 않고 원본 asset을 직접 플레이어에 연결한다. 다만 자막 입힘 export 출력은 계속 HEVC/H.265로 강제한다.
   - 이유: proxy 준비 중 direct asset에서 proxy asset으로 바꿔치기하면 preview 소스와 export 소스가 엇갈리고, owner가 요구한 “AV1 직접 재생” 계약을 깨뜨린다.
-  - 원칙: `requiresCompatibilityProxy`는 AV1에서도 false로 유지하고, HEVC 강제는 export session policy에서만 처리한다.
+  - 원칙: `requiresCompatibilityProxy`는 AV1에서도 false로 유지하고, HEVC 강제는 export session policy에서만 처리한다. hardware AV1 decoder가 없는 기기는 VideoToolbox supplemental/software decoder opt-in을 먼저 수행하며, 이 경로를 AVKit placeholder workaround로 대체하지 않는다.
 - `singleEdgeMove` 화살표 이동을 일반 body move로 단순 우회하면 안 된다.
   - 이유: 화살표 이동은 길이 유지처럼 보이더라도 기존 `resolvedSingleEdgeGapClosingShiftAdjustment`와 overwrite carry-over 경로를 통해 gap 닫기, 이웃 edge 밀기, magnet snapping 계약을 함께 보존한다. 이 경로를 body move로 바꾸면 `SubtitleTimelineRowsTests`의 gap-close/carry-over 기대값이 한꺼번에 무너진다.
   - 원칙: popup 생성은 `SubtitleSegmentMergeProposal`에서 `singleEdgeMove`를 nil 처리해 막고, frame 조정은 기존 single-edge gap-closing/carry-over path를 유지한다.

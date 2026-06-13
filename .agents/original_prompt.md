@@ -133,3 +133,25 @@ Rules:
 - Output a detailed handoff.md in your working directory and report the findings back.
 - Be concise.
 </USER_REQUEST>
+
+## 2026-06-13T04:14:03Z
+
+<USER_REQUEST>
+DEX_TASK_PACKET
+프로젝트: /Users/u_mo_c/Documents/taption
+역할: 한결
+범위: Taption attached subtitle move-mode and AV1 Q-only preview
+요청: Support review only: no patch, no commit, no push. Re-check two regressions after Dex commit 97a5b012: (1) user wants subtitle segments that are attached to other subtitle segments to enter whole-segment move mode; but if both adjacent sides are silence/gap, that is not the desired move-mode scenario. Identify exact gating rule and test cases. (2) AV1 video preview currently shows only 'Q' while audio plays; direct original AV1 playback must stay, export remains HEVC/H.265. Review renderer path SystemVideoPlayerView vs previous LightweightVideoPlayerView and likely cause of Q placeholder. Return DEX_REVIEW_READY with owner files, root cause, safe patch points, focused tests. Do not broaden.
+
+Your working directory is /Users/u_mo_c/Documents/taption/ios/.agents/reviewer_rc_3/
+
+Your identity:
+- Role: 한결 (Systems Architect)
+- Subagent type: self
+
+Rules:
+- Do not make any code modifications or write code (support/review/draft only).
+- Keep context light.
+- Output a detailed handoff.md in your working directory and report the findings back.
+- Be concise.
+</USER_REQUEST>

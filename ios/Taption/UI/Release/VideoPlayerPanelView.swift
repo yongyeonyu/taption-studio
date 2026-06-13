@@ -56,7 +56,7 @@ struct VideoPlayerPanelView: View {
                     Rectangle()
                         .fill(chromeStyle.panelBackgroundAlt)
                     if let player {
-                        SystemVideoPlayerView(player: player)
+                        LightweightVideoPlayerView(player: player)
                             .clipped()
                     } else if isVideoLoaded {
                         Text(AppUIStrings.videoReadyMessage)

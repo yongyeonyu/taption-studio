@@ -16,6 +16,7 @@ struct TaptionApp: App {
         #if os(iOS)
         AudioSessionManager.activatePlaybackSession()
         #endif
+        VideoPlaybackCodecRegistration.registerSupplementalDecodersForPlayback()
 
         // Launch contract: admin mode must never persist across launches.
         // Keep the override cleared so startup is always non-admin without forcing the build channel to release.
