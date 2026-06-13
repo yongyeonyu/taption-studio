@@ -1,6 +1,51 @@
 import AVFoundation
+import AVKit
 import SwiftUI
 import UIKit
+
+struct SystemVideoPlayerView: UIViewControllerRepresentable {
+    let player: AVPlayer
+
+    func makeUIViewController(context: Context) -> SystemVideoPlayerHostingController {
+        let controller = SystemVideoPlayerHostingController()
+        controller.configure(player: player)
+        return controller
+    }
+
+    func updateUIViewController(_ controller: SystemVideoPlayerHostingController, context: Context) {
+        if controller.player !== player {
+            controller.configure(player: player)
+        }
+    }
+
+    static func dismantleUIViewController(_ controller: SystemVideoPlayerHostingController, coordinator: ()) {
+        controller.player = nil
+    }
+}
+
+final class SystemVideoPlayerHostingController: AVPlayerViewController {
+    override func viewDidLoad() {
+        super.viewDidLoad()
+        applyTaptionConfiguration()
+    }
+
+    func configure(player: AVPlayer) {
+        self.player = player
+        applyTaptionConfiguration()
+    }
+
+    private func applyTaptionConfiguration() {
+        // AV1 direct playback stays on the original AVAsset, but rendering should
+        // use AVKit's system surface instead of Taption's lightweight layer path.
+        showsPlaybackControls = false
+        videoGravity = .resizeAspect
+        allowsPictureInPicturePlayback = false
+        canStartPictureInPictureAutomaticallyFromInline = false
+        view.backgroundColor = .black
+        view.isOpaque = true
+        view.isUserInteractionEnabled = false
+    }
+}
 
 struct LightweightVideoPlayerView: UIViewRepresentable {
     let player: AVPlayer

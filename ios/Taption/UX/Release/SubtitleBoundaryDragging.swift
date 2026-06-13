@@ -130,6 +130,24 @@ enum SubtitleBoundaryAdjustment {
         return keys
     }
 
+    static func canEnterWholeSegmentMove(
+        from subtitles: [SubtitleSegment],
+        segmentID: UUID,
+        fps: Double,
+        frameRanges overrideFrameRanges: [UUID: SubtitleBoundaryFrameRange]? = nil
+    ) -> Bool {
+        let normalizedFPS = FrameClockSync.normalizeFPS(fps)
+        let rows = SubtitleTimelineRows.renumber(subtitles)
+        let ranges = overrideFrameRanges ?? frameRangesByID(from: rows, fps: normalizedFPS)
+        guard let index = rows.firstIndex(where: { $0.id == segmentID }),
+              !rows[index].isGap else {
+            return false
+        }
+        let startAttached = isBoundaryAttached(rows: rows, ranges: ranges, index: index, edge: .start)
+        let endAttached = isBoundaryAttached(rows: rows, ranges: ranges, index: index, edge: .end)
+        return !(startAttached && endAttached)
+    }
+
     static func frameRanges(
         from subtitles: [SubtitleSegment],
         fps: Double

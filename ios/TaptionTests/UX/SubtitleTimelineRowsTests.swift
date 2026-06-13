@@ -776,6 +776,40 @@ struct SubtitleTimelineRowsTests {
         #expect(keys.isEmpty)
     }
 
+    @Test func wholeSegmentMoveEntryAllowsOneAttachedSideButRejectsBothAttachedSides() {
+        let previous = SubtitleSegment(index: 1, start: 0.0, end: 1.0, text: "Previous")
+        let current = SubtitleSegment(index: 2, start: 1.0, end: 2.0, text: "Current")
+        let detachedNext = SubtitleSegment(index: 3, start: 3.0, end: 4.0, text: "Next")
+        let attachedNext = SubtitleSegment(index: 3, start: 2.0, end: 3.0, text: "Next")
+
+        #expect(
+            SubtitleBoundaryAdjustment.canEnterWholeSegmentMove(
+                from: [previous, current, detachedNext],
+                segmentID: current.id,
+                fps: 30
+            )
+        )
+        #expect(
+            !SubtitleBoundaryAdjustment.canEnterWholeSegmentMove(
+                from: [previous, current, attachedNext],
+                segmentID: current.id,
+                fps: 30
+            )
+        )
+    }
+
+    @Test func wholeSegmentMoveEntryRejectsGapRows() {
+        let gap = SubtitleTimelineRows.silenceSegment(startFrame: 30, endFrame: 60, fps: 30, index: 1)
+
+        #expect(
+            !SubtitleBoundaryAdjustment.canEnterWholeSegmentMove(
+                from: [gap],
+                segmentID: gap.id,
+                fps: 30
+            )
+        )
+    }
+
     @Test func isAttachedBoundaryReturnsFalseWhenNeighborRowIsGap() {
         let first = SubtitleSegment(index: 1, start: 0.0, end: 1.0, text: "First")
         let gap = SubtitleTimelineRows.silenceSegment(startFrame: 30, endFrame: 60, fps: 30, index: 2)
@@ -1699,6 +1733,56 @@ struct SubtitleTimelineRowsTests {
         #expect(adjustedPreviousRange.upperBound == 30)
         #expect(adjustedCurrentRange.lowerBound == 30) // keep attached start fixed
         #expect(adjustedCurrentRange.upperBound > 60) // resize length instead of moving block
+        #expect(SubtitleTimelineRows.overlappingSegmentIDs(for: adjustedRows).isEmpty)
+    }
+
+    @Test func singleEdgeMoveStartDetachesAttachedEndAndKeepsDuration() {
+        let previous = SubtitleSegment(index: 1, start: 0.0, end: 1.0, text: "Previous")
+        let current = SubtitleSegment(index: 2, start: 2.0, end: 3.0, text: "Current")
+        let next = SubtitleSegment(index: 3, start: 3.0, end: 4.0, text: "Next")
+
+        let adjustedRows = SubtitleBoundaryAdjustment.adjustedRows(
+            from: [previous, current, next],
+            segmentID: current.id,
+            edge: .start,
+            targetFrame: 45,
+            fps: 30,
+            totalFrames: 180,
+            behavior: .singleEdgeMove
+        )
+        let adjustedCurrent = adjustedRows.first { $0.id == current.id }
+        let adjustedNext = adjustedRows.first { $0.id == next.id }
+        let adjustedCurrentRange = FrameClockSync.segmentFrameRange(for: adjustedCurrent!, fps: 30)
+        let adjustedNextRange = FrameClockSync.segmentFrameRange(for: adjustedNext!, fps: 30)
+
+        #expect(adjustedCurrentRange.lowerBound == 45)
+        #expect(adjustedCurrentRange.upperBound == 75)
+        #expect(adjustedNextRange.lowerBound == 90)
+        #expect(SubtitleTimelineRows.overlappingSegmentIDs(for: adjustedRows).isEmpty)
+    }
+
+    @Test func singleEdgeMoveEndDetachesAttachedStartAndKeepsDuration() {
+        let previous = SubtitleSegment(index: 1, start: 0.0, end: 1.0, text: "Previous")
+        let current = SubtitleSegment(index: 2, start: 1.0, end: 2.0, text: "Current")
+        let next = SubtitleSegment(index: 3, start: 3.0, end: 4.0, text: "Next")
+
+        let adjustedRows = SubtitleBoundaryAdjustment.adjustedRows(
+            from: [previous, current, next],
+            segmentID: current.id,
+            edge: .end,
+            targetFrame: 75,
+            fps: 30,
+            totalFrames: 180,
+            behavior: .singleEdgeMove
+        )
+        let adjustedPrevious = adjustedRows.first { $0.id == previous.id }
+        let adjustedCurrent = adjustedRows.first { $0.id == current.id }
+        let adjustedPreviousRange = FrameClockSync.segmentFrameRange(for: adjustedPrevious!, fps: 30)
+        let adjustedCurrentRange = FrameClockSync.segmentFrameRange(for: adjustedCurrent!, fps: 30)
+
+        #expect(adjustedPreviousRange.upperBound == 30)
+        #expect(adjustedCurrentRange.lowerBound == 45)
+        #expect(adjustedCurrentRange.upperBound == 75)
         #expect(SubtitleTimelineRows.overlappingSegmentIDs(for: adjustedRows).isEmpty)
     }
 

@@ -39,6 +39,7 @@ struct SubtitleBoundaryArrowHandleView: View {
     let isMergePreviewActive: Bool
     let isErrorSegment: Bool
     let isMovingMode: Bool
+    let allowsMovingMode: Bool
     let originX: CGFloat
     let contentWidth: CGFloat
     let totalFrames: Int
@@ -129,6 +130,7 @@ struct SubtitleBoundaryArrowHandleView: View {
                     onBeginDrag(localIsMovingMode ? .singleEdgeMove : .singleEdge)
                     
                     let workItem = DispatchWorkItem {
+                        guard allowsMovingMode else { return }
                         localIsMovingMode = true
                         let generator = UIImpactFeedbackGenerator(style: .medium)
                         generator.impactOccurred()

@@ -171,8 +171,10 @@ struct SubtitleFrameTrackView: View {
             let forcedLongPressSelectionState = forceSegmentLongPressMergePreview
                 ? gestureManager.forcedSegmentSelectionAction(in: visibleRealBlocks, fps: fps, subtitles: context.subtitles)
                 : nil
+            let activeDragPreviewFrameRanges = gestureManager.boundaryDragPreviewFrameRanges
+                ?? gestureManager.segmentMovePreviewFrameRanges
             let sourceFrameRangesForPreviewComparison: [UUID: SubtitleBoundaryFrameRange] = {
-                guard gestureManager.boundaryDragPreviewFrameRanges != nil else { return [:] }
+                guard activeDragPreviewFrameRanges != nil else { return [:] }
                 return SubtitleBoundaryAdjustment.frameRanges(
                     from: displaySubtitles,
                     fps: context.videoState.normalizedFPS
@@ -180,7 +182,7 @@ struct SubtitleFrameTrackView: View {
             }()
             let renderedBoundaryDragAdjustedSegmentIDs = changedSegmentIDs(
                 sourceFrameRanges: sourceFrameRangesForPreviewComparison,
-                previewFrameRanges: gestureManager.boundaryDragPreviewFrameRanges
+                previewFrameRanges: activeDragPreviewFrameRanges
             )
             let renderedOverlapSegmentIDs: Set<UUID> = {
                 var visibleRealIDs: Set<UUID> = []
@@ -202,7 +204,7 @@ struct SubtitleFrameTrackView: View {
                     constrainedTo: gestureManager.boundaryDragPreviewFrameRanges == nil ? nil : renderedBoundaryDragAdjustedSegmentIDs
                 )
             }()
-            let renderedBoundaryDragAdjustedSegmentIDsForDisplay = gestureManager.boundaryDragPreviewFrameRanges == nil
+            let renderedBoundaryDragAdjustedSegmentIDsForDisplay = activeDragPreviewFrameRanges == nil
                 ? Set<UUID>()
                 : renderedBoundaryDragAdjustedSegmentIDs
             let renderedLongPressSelectionIDs = resolvedLongPressSelectionIDs(
@@ -366,9 +368,18 @@ struct SubtitleFrameTrackView: View {
                     ) == true
                     let allowsBodyDrag = isSelectionMoveParticipant
                     let usesLiveMovePreview = isSelectionMoveParticipant
+                    // Whole-segment move is a product contract: long-pressing a
+                    // subtitle body or arrow arms fixed-duration movement. If both
+                    // boundaries are attached, the segment is locked in place.
+                    let allowsWholeSegmentMove = SubtitleBoundaryAdjustment.canEnterWholeSegmentMove(
+                        from: displaySubtitles,
+                        segmentID: segmentID,
+                        fps: fps,
+                        frameRanges: displayFrameRanges
+                    )
                     let allowsLongPressMove = SubtitleSegmentLongPressMergeGesturePolicy.isEnabled &&
                         context.subtitleSelectionMoveState == nil &&
-                        !block.segment.isGap
+                        allowsWholeSegmentMove
                     let blockDurationFrames = max(1, blockLayout.block.endFrame - blockLayout.block.startFrame)
                     let displayWidth = blockLayout.block.segment.isGap ? blockLayout.width : blockLayout.visualWidth
                     let contentStartX = blockLayout.block.segment.isGap ? blockLayout.startX : blockLayout.visualX
@@ -528,7 +539,7 @@ struct SubtitleFrameTrackView: View {
                         playheadContentX: layout.playheadContentX,
                         playheadVisualState: context.playheadVisualState,
                         allowsBodyDrag: allowsBodyDrag,
-                        usesLiveMovePreview: usesLiveMovePreview,
+                        usesLiveMovePreview: usesLiveMovePreview || allowsLongPressMove,
                         allowsLongPressMerge: allowsLongPressMove,
                         onBeginLongPressMerge: beginLongPressMove,
                         onUpdateLongPressMerge: updateLongPressMove,
@@ -584,6 +595,12 @@ struct SubtitleFrameTrackView: View {
                 }
                 ForEach(visibleRealBlockLayouts) { blockLayout in
                     let block = blockLayout.block
+                    let allowsWholeSegmentMove = SubtitleBoundaryAdjustment.canEnterWholeSegmentMove(
+                        from: displaySubtitles,
+                        segmentID: block.segment.id,
+                        fps: fps,
+                        frameRanges: displayFrameRanges
+                    )
                     let supportsDirectBoundaryEditing = SubtitleSegmentEditingPresentationPolicy.supportsDirectBoundaryEditing(
                         isGap: block.segment.isGap
                     )
@@ -720,6 +737,7 @@ struct SubtitleFrameTrackView: View {
                         isMergePreviewActive: gestureManager.isMergePreviewActive(segmentID: block.segment.id, edge: .start),
                         isErrorSegment: context.overlappingSubtitleIDs.contains(block.segment.id),
                         isMovingMode: gestureManager.isSegmentMovingAsWhole(block.segment.id),
+                        allowsMovingMode: allowsWholeSegmentMove,
                         originX: startSnapBoundaryX,
                         contentWidth: layout.contentWidth,
                         totalFrames: totalFrames,
@@ -807,6 +825,7 @@ struct SubtitleFrameTrackView: View {
                         isMergePreviewActive: gestureManager.isMergePreviewActive(segmentID: block.segment.id, edge: .end),
                         isErrorSegment: context.overlappingSubtitleIDs.contains(block.segment.id),
                         isMovingMode: gestureManager.isSegmentMovingAsWhole(block.segment.id),
+                        allowsMovingMode: allowsWholeSegmentMove,
                         originX: endSnapBoundaryX,
                         contentWidth: layout.contentWidth,
                         totalFrames: totalFrames,

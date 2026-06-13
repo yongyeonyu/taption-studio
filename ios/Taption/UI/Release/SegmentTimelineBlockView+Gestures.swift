@@ -82,7 +82,11 @@ extension SegmentTimelineBlockView {
                         targetFrame: targetFrame
                     )
                     if let previewFrame = onUpdateLongPressMerge(dragValue.translation.width, targetFrame) {
-                        updateBodyMoveVisualOffset(targetStartFrame: previewFrame)
+                        if usesLiveMovePreview {
+                            resetBodyMoveVisualOffset()
+                        } else {
+                            updateBodyMoveVisualOffset(targetStartFrame: previewFrame)
+                        }
                     }
                 default:
                     break

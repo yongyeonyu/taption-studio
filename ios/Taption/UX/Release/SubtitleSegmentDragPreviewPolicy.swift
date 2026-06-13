@@ -34,8 +34,7 @@ enum SubtitleSegmentDragPreviewPolicy {
         totalFrames: Int,
         magnetSnappingStrengthStep: Int = EditorInterfaceSettings.defaultMagnetSnappingStrengthStep
     ) -> [UUID: SubtitleBoundaryFrameRange] {
-        let originalRanges = SubtitleBoundaryAdjustment.frameRanges(from: subtitles, fps: fps)
-        var previewRanges = SubtitleBoundaryAdjustment.movedFrameRanges(
+        SubtitleBoundaryAdjustment.movedFrameRanges(
             from: subtitles,
             segmentID: segmentID,
             targetStartFrame: targetStartFrame,
@@ -43,10 +42,6 @@ enum SubtitleSegmentDragPreviewPolicy {
             totalFrames: totalFrames,
             magnetSnappingStrengthStep: magnetSnappingStrengthStep
         )
-        if let originalRange = originalRanges[segmentID] {
-            previewRanges[segmentID] = originalRange
-        }
-        return previewRanges
     }
 
     static func visualOffsetX(

@@ -483,11 +483,13 @@ struct EditorCanvasView: View {
             )
             let widgetSpecs = keyboardLiftedWidgetSpecs(
                 from: specs,
-                topReservedHeight: topReservedHeight
+                topReservedHeight: topReservedHeight,
+                containerHeight: proxy.size.height
             )
             let subtitleSegmentsWidgetFrame = subtitleSegmentsWidgetFrame(
                 from: specs,
-                topReservedHeight: topReservedHeight
+                topReservedHeight: topReservedHeight,
+                containerHeight: proxy.size.height
             )
             let waveformWidgetFrame = waveformWidgetFrame(
                 from: specs,
@@ -517,7 +519,8 @@ struct EditorCanvasView: View {
                             for: spec.kind,
                             padLandscapeLayout: padLandscapeLayout,
                             specs: specs,
-                            topReservedHeight: topReservedHeight
+                            topReservedHeight: topReservedHeight,
+                            containerHeight: proxy.size.height
                         )
                     )
                 }

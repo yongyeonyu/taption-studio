@@ -67,11 +67,7 @@ extension SubtitleFrameTrackGestureManager {
                 magnetSnappingStrengthStep: magnetSnappingStrengthStep
             )
         }
-        var previewFrameRanges = movedFrameRanges
-        let originalRange = (segmentMovePreviewFrameRanges ?? SubtitleBoundaryAdjustment.frameRanges(from: source, fps: videoState.normalizedFPS))[segmentID]
-        if let originalRange {
-            previewFrameRanges[segmentID] = originalRange
-        }
+        let previewFrameRanges = movedFrameRanges
         applyBoundarySnapFeedback(
             SubtitleBoundarySnapFeedback.resolveSegmentMove(
                 from: source,

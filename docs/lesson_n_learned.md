@@ -19,6 +19,15 @@
 - 자막세그먼트 편집모드의 keyboard lift는 panel 안쪽 padding이 아니라 `subtitleSegmentsWidgetFrame` 자체를 올리는 frame-level 이동이어야 한다.
   - 이유: 고정 widget frame 안에 bottom padding만 넣으면 iPad 키보드가 올라와도 실제 자막세그먼트 패널 위치가 그대로 남아 키보드에 가려질 수 있다.
   - 원칙: 편집 중 keyboard height가 잡히면 `KeyboardNavigationOverlayPolicy`에서 계산한 lifted frame을 subtitle segments widget 배치 단계에 적용한다.
+- 자막세그먼트 편집모드와 자막에디터 편집모드의 keyboard UX를 다시 섞지 않는다.
+  - 이유: timeline inline edit(자막세그먼트 편집모드)는 사용자가 수정 중인 세그먼트가 키보드 바로 위에 있어야 하고, subtitle editor row edit(자막에디터 편집모드)는 화면이동 없이 키보드만 떠야 한다. 둘 다 text focus라는 이유로 같은 lift 조건에 묶으면 한쪽 UX가 계속 깨진다.
+  - 원칙: `shouldIgnoreKeyboardSafeAreaDuringTextEditing`은 두 편집모드 모두의 루트 화면 밀림 방지에 쓰되, `subtitleSegmentsKeyboardLiftInset` / `subtitleSegmentsKeyboardLiftedFrame`은 timeline subtitle editing(`isTimelineSubtitleTextFocused` 또는 `editingTimelineSubtitleID`)에서만 적용한다.
+- 자막세그먼트 전체 이동모드는 long-press body/arrow 공통 계약으로 유지한다.
+  - 이유: 과거 long-press merge 실험을 막기 위해 `SubtitleSegmentLongPressMergeGesturePolicy.isEnabled = false`로 두면, body long-press 이동모드가 아예 진입하지 않는다. 또 preview frame ranges에서 현재 세그먼트만 원래 위치로 되돌리면 빨간 점선이 "움직이는 세그먼트"가 아니라 주변 압축 결과만 보여줘 사용자가 늘어나는 것처럼 느낀다.
+  - 원칙: body/arrow long-press는 같은 `canEnterWholeSegmentMove` 규칙을 공유한다. gap은 이동하지 않고, 한쪽만 붙은 세그먼트는 이동 시 떨어질 수 있으며, 양쪽 모두 붙은 세그먼트는 이동모드에 진입하지 않는다. segment move preview는 현재 세그먼트도 fixed-duration moved range로 그린다.
+- AV1 preview/playback은 원본 asset을 유지하되 렌더 표면은 AVKit 시스템 player surface를 우선한다.
+  - 이유: compatibility HEVC proxy로 교체하면 owner의 AV1 direct playback 계약을 깨지만, 커스텀 lightweight `AVPlayerLayer` 경로는 AV1 MP4에서 음성만 나오고 영상이 검게 보이는 재현 지점이 될 수 있다.
+  - 원칙: import/playback asset은 원본 AV1을 그대로 `AVPlayerItem`에 연결하고, preview renderer는 `AVPlayerViewController` 기반 surface를 사용한다. HEVC/H.265 강제는 burned subtitle export policy에서만 처리한다.
 - 플로팅 키보드 버튼은 SwiftUI button gesture가 시작되기 전에 overlay window hit-test 단계에서 keyboard navigation retention을 먼저 켜야 한다.
   - 이유: 버튼을 누르는 순간 다른 window touch로 `UITextView` resign이 먼저 발생하면, 실제 버튼 action이 실행되기 전에 편집모드가 종료된다.
   - 원칙: floating overlay safe rect 또는 overlay rect에 들어온 touch는 즉시 `beginKeyboardNavigationInteraction`을 선점 호출하고, 버튼 hit area는 visual circle보다 넓은 rect로 잡는다.

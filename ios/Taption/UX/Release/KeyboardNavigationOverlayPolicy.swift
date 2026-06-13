@@ -287,13 +287,10 @@ enum KeyboardNavigationOverlayPolicy {
         isTimelineSubtitleTextFocused: Bool,
         editingTimelineSubtitleID: UUID?
     ) -> CGFloat {
+        let _ = isSubtitleEditorTextFocused
+        let _ = editingSubtitleEditorID
         guard keyboardHeight > 80,
-              shouldIgnoreKeyboardSafeAreaDuringTextEditing(
-                isSubtitleEditorTextFocused: isSubtitleEditorTextFocused,
-                editingSubtitleEditorID: editingSubtitleEditorID,
-                isTimelineSubtitleTextFocused: isTimelineSubtitleTextFocused,
-                editingTimelineSubtitleID: editingTimelineSubtitleID
-              ) else {
+              isTimelineSubtitleTextFocused || editingTimelineSubtitleID != nil else {
             return 0
         }
         return keyboardHeight
@@ -302,6 +299,7 @@ enum KeyboardNavigationOverlayPolicy {
     static func subtitleSegmentsKeyboardLiftedFrame(
         _ frame: CGRect,
         topReservedHeight: CGFloat,
+        containerHeight: CGFloat,
         keyboardHeight: CGFloat,
         isSubtitleEditorTextFocused: Bool,
         editingSubtitleEditorID: UUID?,
@@ -317,7 +315,11 @@ enum KeyboardNavigationOverlayPolicy {
         )
         guard lift > 0 else { return frame }
         var lifted = frame
-        lifted.origin.y = max(topReservedHeight, frame.origin.y - lift)
+        // Contract: timeline subtitle-segment editing keeps the segment panel
+        // immediately above the iPad software keyboard. Subtitle-editor editing
+        // deliberately does not move this panel; it only ignores safe-area push.
+        let keyboardTopY = max(topReservedHeight, containerHeight - lift)
+        lifted.origin.y = max(topReservedHeight, min(frame.origin.y, keyboardTopY - frame.height))
         return lifted
     }
 

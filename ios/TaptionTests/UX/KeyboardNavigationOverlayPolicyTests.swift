@@ -222,7 +222,7 @@ struct KeyboardNavigationOverlayPolicyTests {
         )
     }
 
-    @Test func subtitleSegmentsKeyboardLiftFollowsTimelineAndSubtitleEditorEditing() {
+    @Test func subtitleSegmentsKeyboardLiftFollowsOnlyTimelineSubtitleEditing() {
         #expect(
             KeyboardNavigationOverlayPolicy.subtitleSegmentsKeyboardLiftInset(
                 keyboardHeight: 320,
@@ -248,7 +248,7 @@ struct KeyboardNavigationOverlayPolicyTests {
                 editingSubtitleEditorID: nil,
                 isTimelineSubtitleTextFocused: false,
                 editingTimelineSubtitleID: nil
-            ) == 320
+            ) == 0
         )
         #expect(
             KeyboardNavigationOverlayPolicy.subtitleSegmentsKeyboardLiftInset(
@@ -266,6 +266,7 @@ struct KeyboardNavigationOverlayPolicyTests {
         let lifted = KeyboardNavigationOverlayPolicy.subtitleSegmentsKeyboardLiftedFrame(
             frame,
             topReservedHeight: 72,
+            containerHeight: 800,
             keyboardHeight: 320,
             isSubtitleEditorTextFocused: false,
             editingSubtitleEditorID: nil,
@@ -276,7 +277,7 @@ struct KeyboardNavigationOverlayPolicyTests {
         #expect(lifted.minX == frame.minX)
         #expect(lifted.width == frame.width)
         #expect(lifted.height == frame.height)
-        #expect(lifted.minY == 200)
+        #expect(lifted.maxY == 480)
     }
 
     @Test func subtitleSegmentsKeyboardLiftClampsAtTopReservedHeight() {
@@ -284,10 +285,11 @@ struct KeyboardNavigationOverlayPolicyTests {
         let lifted = KeyboardNavigationOverlayPolicy.subtitleSegmentsKeyboardLiftedFrame(
             frame,
             topReservedHeight: 72,
+            containerHeight: 500,
             keyboardHeight: 320,
-            isSubtitleEditorTextFocused: true,
+            isSubtitleEditorTextFocused: false,
             editingSubtitleEditorID: nil,
-            isTimelineSubtitleTextFocused: false,
+            isTimelineSubtitleTextFocused: true,
             editingTimelineSubtitleID: nil
         )
 

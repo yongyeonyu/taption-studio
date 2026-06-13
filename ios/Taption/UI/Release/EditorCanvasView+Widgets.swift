@@ -23,12 +23,14 @@ extension EditorCanvasView {
 
     func subtitleSegmentsWidgetFrame(
         from specs: [EditorWidgetSpec],
-        topReservedHeight: CGFloat
+        topReservedHeight: CGFloat,
+        containerHeight: CGFloat
     ) -> CGRect? {
         widgetFrame(for: .subtitleSegments, from: specs, topReservedHeight: topReservedHeight).map { frame in
             KeyboardNavigationOverlayPolicy.subtitleSegmentsKeyboardLiftedFrame(
                 frame,
                 topReservedHeight: topReservedHeight,
+                containerHeight: containerHeight,
                 keyboardHeight: keyboardHeight,
                 isSubtitleEditorTextFocused: isSubtitleEditorTextFocused,
                 editingSubtitleEditorID: editingSubtitleEditorID,
@@ -40,11 +42,13 @@ extension EditorCanvasView {
 
     func keyboardLiftedWidgetSpecs(
         from specs: [EditorWidgetSpec],
-        topReservedHeight: CGFloat
+        topReservedHeight: CGFloat,
+        containerHeight: CGFloat
     ) -> [EditorWidgetSpec] {
         guard let liftedFrame = subtitleSegmentsWidgetFrame(
             from: specs,
-            topReservedHeight: topReservedHeight
+            topReservedHeight: topReservedHeight,
+            containerHeight: containerHeight
         ) else {
             return specs
         }
@@ -211,7 +215,8 @@ extension EditorCanvasView {
         for kind: EditorWidgetKind,
         padLandscapeLayout: EditorPadLandscapeLayout?,
         specs: [EditorWidgetSpec],
-        topReservedHeight: CGFloat
+        topReservedHeight: CGFloat,
+        containerHeight: CGFloat
     ) -> some View {
         Group {
             switch kind {
@@ -436,7 +441,8 @@ extension EditorCanvasView {
             let playbackTransportLiftAdjustment = transportLiftAdjustment(
                 subtitleSegmentsFrame: subtitleSegmentsWidgetFrame(
                     from: specs,
-                    topReservedHeight: topReservedHeight
+                    topReservedHeight: topReservedHeight,
+                    containerHeight: containerHeight
                 ),
                 bottomMenuFrame: bottomMenuWidgetFrame(
                     from: specs,

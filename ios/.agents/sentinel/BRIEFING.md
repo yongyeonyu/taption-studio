@@ -1,7 +1,7 @@
-# BRIEFING — 2026-06-12T19:46:00Z
+# BRIEFING — 2026-06-13T03:54:00Z
 
 ## Mission
-Verify release-blocking risks for main ahead 3 release candidate review before 01.00.01
+Verify AV1 playback and subtitle segment move-mode design/implementation contracts.
 
 ## 🔒 My Identity
 - Archetype: sentinel
@@ -16,9 +16,9 @@ Verify release-blocking risks for main ahead 3 release candidate review before 0
 - Integrity mode: development
 
 ## User Context
-- **Last user request**: main ahead 3 release candidate review before 01.00.01 (AV1 playback, single-gap overwrite popup, keyboard/floating editor, timeline regressions, version surfaces)
+- **Last user request**: Taption AV1 playback and subtitle segment move-mode owner review
 - **Pending clarifications**: none
-- **Delivered results**: Review report identifying 3 release blockers
+- **Delivered results**: Handoff report identifying owner files, root cause hypotheses, and safe patch points for AV1 playback and subtitle segment move-mode.
 
 ## Project Status
 - **Phase**: complete
