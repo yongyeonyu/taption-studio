@@ -257,8 +257,21 @@ extension ContentViewModel {
             preserveDetachedGapOverflowContract
                 ? false
                 : editorInterfaceSettings.enableMagnetSnapping
+        let singleGapAttachmentFrame = SubtitleFrameTrackGestureManager.singleGapAttachmentFrameIfNearOneGapClose(
+            source: source,
+            segmentID: segmentID,
+            edge: edge,
+            requestedFrame: targetFrame,
+            fps: fps,
+            enableMagnetSnapping: true
+        )
+        let adjustedTargetFrame = singleGapAttachmentFrame ?? targetFrame
+        let adjustmentUsesMagnetSnapping = singleGapAttachmentFrame == nil
+            ? proposalUsesMagnetSnapping
+            : true
 
-        if let proposal = SubtitleSegmentMergeProposal.resolveForDrag(
+        if singleGapAttachmentFrame == nil,
+           let proposal = SubtitleSegmentMergeProposal.resolveForDrag(
             from: source,
             segmentID: segmentID,
             edge: edge,
@@ -277,13 +290,13 @@ extension ContentViewModel {
             from: source,
             segmentID: segmentID,
             edge: edge,
-            targetFrame: targetFrame,
+            targetFrame: adjustedTargetFrame,
             fps: videoState.normalizedFPS,
             totalFrames: editableTimelineTotalFrames,
             playheadFrame: videoState.currentFrame,
             behavior: behavior,
             context: timelineDragSession?.boundary?.dragContext,
-            enableMagnetSnapping: proposalUsesMagnetSnapping,
+            enableMagnetSnapping: adjustmentUsesMagnetSnapping,
             magnetSnappingStrengthStep: editorInterfaceSettings.magnetSnappingStrengthStep
         )
         guard rows != before else { return nil }
@@ -296,7 +309,7 @@ extension ContentViewModel {
             fields: [
                 "segment_id": .string(segmentID.uuidString),
                 "edge": .string(edge.rawValue),
-                "target_frame": .int(targetFrame),
+                "target_frame": .int(adjustedTargetFrame),
                 "status": .string("ok")
             ]
         )
@@ -340,7 +353,13 @@ extension ContentViewModel {
         behavior: SubtitleBoundaryDragBehavior = .pairedBoundary,
         targetFrame: Int
     ) -> [SubtitleSegment] {
-        SubtitleBoundaryAdjustment.adjustedRows(
+        let usesBoundaryMoveMagnets = behavior == .singleEdgeMove
+            ? true
+            : editorInterfaceSettings.enableMagnetSnapping
+        let boundaryMoveMagnetStrengthStep = behavior == .singleEdgeMove
+            ? 0
+            : editorInterfaceSettings.magnetSnappingStrengthStep
+        return SubtitleBoundaryAdjustment.adjustedRows(
             from: source,
             segmentID: segmentID,
             edge: edge,
@@ -350,8 +369,8 @@ extension ContentViewModel {
             playheadFrame: videoState.currentFrame,
             behavior: behavior,
             context: timelineDragSession?.boundary?.dragContext,
-            enableMagnetSnapping: editorInterfaceSettings.enableMagnetSnapping,
-            magnetSnappingStrengthStep: editorInterfaceSettings.magnetSnappingStrengthStep
+            enableMagnetSnapping: usesBoundaryMoveMagnets,
+            magnetSnappingStrengthStep: boundaryMoveMagnetStrengthStep
         )
     }
 

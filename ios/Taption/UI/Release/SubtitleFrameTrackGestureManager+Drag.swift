@@ -155,32 +155,49 @@ extension SubtitleFrameTrackGestureManager {
                 previewRange: previewRange,
                 snappedFrame: resolvedSnapFeedback?.snapFrame,
                 fallbackFrame: previewTargetFrame,
+                dragFrame: effectiveTargetFrame,
                 edge: edge,
                 source: source,
                 segmentID: segmentID,
-                fps: videoState.normalizedFPS
+                fps: videoState.normalizedFPS,
+                totalFrames: totalFrames
             )
             activeBoundaryDragFrame = insertionCursorPreview.frame
             applySegmentMoveInsertionCursorFrame(insertionCursorPreview.frame)
             applySegmentMoveInsertionCursorRange(insertionCursorPreview.range)
         }
         updateBoundaryMergePreview(proposal)
-        applyBoundarySnapFeedback(
-            SubtitleBoundarySnapFeedback.resolve(
-                from: source,
-                segmentID: segmentID,
-                edge: edge,
-                behavior: behavior,
-                requestedFrame: previewTargetFrame,
-                previewFrameRanges: previewFrameRanges,
-                fps: videoState.normalizedFPS,
-                totalFrames: totalFrames,
-                playheadFrame: playheadFrame,
-                speechRanges: speechRanges,
-                enableMagnetSnapping: enableMagnetSnapping,
-                magnetSnappingStrengthStep: magnetSnappingStrengthStep
-            )
+        let displaySnapFeedback = SubtitleBoundarySnapFeedback.resolve(
+            from: source,
+            segmentID: segmentID,
+            edge: edge,
+            behavior: behavior,
+            requestedFrame: previewTargetFrame,
+            previewFrameRanges: previewFrameRanges,
+            fps: videoState.normalizedFPS,
+            totalFrames: totalFrames,
+            playheadFrame: playheadFrame,
+            speechRanges: speechRanges,
+            enableMagnetSnapping: enableMagnetSnapping,
+            magnetSnappingStrengthStep: magnetSnappingStrengthStep
         )
+        if behavior == .singleEdgeMove,
+           enableMagnetSnapping,
+           let insertionCursorFrame = segmentMoveInsertionCursorFrame {
+            let feedbackEdge: SubtitleBoundaryEdge =
+                segmentMoveInsertionCursorRange?.startFrame == insertionCursorFrame ? .start : .end
+            applyBoundarySnapFeedback(
+                SubtitleBoundarySnapFeedback(
+                    segmentID: segmentID,
+                    edge: feedbackEdge,
+                    behavior: behavior,
+                    snapFrame: insertionCursorFrame,
+                    candidateKind: displaySnapFeedback?.candidateKind ?? "subtitle"
+                )
+            )
+        } else {
+            applyBoundarySnapFeedback(displaySnapFeedback)
+        }
         guard behavior != .singleEdgeMove else { return }
         guard previewFrameRanges != boundaryDragPreviewFrameRanges else { return }
         dragPreviewClock.scheduleBoundaryFrameRanges(previewFrameRanges)
@@ -328,10 +345,12 @@ extension SubtitleFrameTrackGestureManager {
         previewRange: SubtitleBoundaryFrameRange?,
         snappedFrame: Int?,
         fallbackFrame: Int,
+        dragFrame: Int,
         edge: SubtitleBoundaryEdge,
         source: [SubtitleSegment],
         segmentID: UUID,
-        fps: Double
+        fps: Double,
+        totalFrames: Int
     ) -> (frame: Int, range: SubtitleBoundaryFrameRange?) {
         guard let segment = source.first(where: { $0.id == segmentID }) else {
             let anchorFrame = snappedFrame ?? fallbackFrame
@@ -358,21 +377,39 @@ extension SubtitleFrameTrackGestureManager {
                 return previewRange?.endFrame ?? fallbackFrame
             }
         }()
+        let sourceRows = SubtitleTimelineRows.renumber(source)
+        let sourceFrameRanges = SubtitleBoundaryAdjustment.frameRangesByID(
+            from: sourceRows,
+            fps: fps
+        )
+        let resolvedAnchorFrame = {
+            if let coveredRowEndFrame = coveredSegmentMoveRowEndFrame(
+                    cursorFrame: dragFrame,
+                    sourceRows: sourceRows,
+                    sourceFrameRanges: sourceFrameRanges,
+                    totalFrames: totalFrames,
+                    excluding: segmentID,
+                    minimumFramesAfterStart: direction == .right ? 2 : 0
+            ) {
+                return coveredRowEndFrame
+            }
+            return anchorFrame
+        }()
         let range: SubtitleBoundaryFrameRange = {
             switch direction {
             case .left:
                 return SubtitleBoundaryFrameRange(
-                    startFrame: anchorFrame,
-                    endFrame: anchorFrame + durationFrames
+                    startFrame: resolvedAnchorFrame,
+                    endFrame: resolvedAnchorFrame + durationFrames
                 )
             case .right:
                 return SubtitleBoundaryFrameRange(
-                    startFrame: anchorFrame - durationFrames,
-                    endFrame: anchorFrame
+                    startFrame: resolvedAnchorFrame - durationFrames,
+                    endFrame: resolvedAnchorFrame
                 )
             }
         }()
-        return (anchorFrame, range)
+        return (resolvedAnchorFrame, range)
     }
 
     func wholeSegmentMoveDirection(
@@ -490,10 +527,8 @@ extension SubtitleFrameTrackGestureManager {
             let gapRows = rows[(previousRealIndex + 1)..<index].filter(\.isGap)
             guard gapRows.count <= 1 else { return nil }
             let attachmentFrame = previousRange.endFrame
-            let isInsideGap = requestedFrame >= attachmentFrame && requestedFrame <= currentRange.startFrame
-            let isNearSubtitleBoundary = requestedFrame < attachmentFrame && requestedFrame >= attachmentFrame - snapDistance
-            let isPartialOverlapBeforeFullCover = requestedFrame < attachmentFrame && requestedFrame > previousRange.startFrame
-            return isInsideGap || isNearSubtitleBoundary || isPartialOverlapBeforeFullCover ? attachmentFrame : nil
+            let isNearAttachmentBoundary = abs(requestedFrame - attachmentFrame) <= snapDistance
+            return isNearAttachmentBoundary ? attachmentFrame : nil
 
         case .end:
             guard let nextRealIndex = rows[(index + 1)...].firstIndex(where: { !$0.isGap }),
@@ -504,10 +539,8 @@ extension SubtitleFrameTrackGestureManager {
             let gapRows = rows[(index + 1)..<nextRealIndex].filter(\.isGap)
             guard gapRows.count <= 1 else { return nil }
             let attachmentFrame = nextRange.startFrame
-            let isInsideGap = requestedFrame >= currentRange.endFrame && requestedFrame <= attachmentFrame
-            let isNearSubtitleBoundary = requestedFrame > attachmentFrame && requestedFrame <= attachmentFrame + snapDistance
-            let isPartialOverlapBeforeFullCover = requestedFrame > attachmentFrame && requestedFrame < nextRange.endFrame
-            return isInsideGap || isNearSubtitleBoundary || isPartialOverlapBeforeFullCover ? attachmentFrame : nil
+            let isNearAttachmentBoundary = abs(requestedFrame - attachmentFrame) <= snapDistance
+            return isNearAttachmentBoundary ? attachmentFrame : nil
         }
     }
 

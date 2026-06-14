@@ -98,6 +98,7 @@ enum SubtitleSegmentIndexing {
         movingIndex: Int,
         cursorFrame: Int,
         direction: SubtitleSegmentDragPreviewPolicy.MoveCursorDirection,
+        countsRightMoveByEndFrame: Bool = true,
         rangeForSegment: (SubtitleSegment) -> (startFrame: Int, endFrame: Int)?
     ) -> Int {
         guard rows.indices.contains(movingIndex) else {
@@ -110,7 +111,7 @@ enum SubtitleSegmentIndexing {
             frame: cursorFrame,
             direction: direction,
             includesGapRows: true,
-            countsRightMoveByEndFrame: true,
+            countsRightMoveByEndFrame: countsRightMoveByEndFrame,
             rangeForSegment: rangeForSegment
         )
     }

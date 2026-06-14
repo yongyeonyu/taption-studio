@@ -2470,12 +2470,7 @@ extension ContentViewModelTests {
         #expect(model.subtitles.first(where: { $0.id == first.id })?.end == 2.0)
 
         let proposal3 = model.adjustSubtitleBoundary(segmentID: first.id, edge: .end, targetFrame: 61)
-        #expect(proposal3 != nil)
-        #expect(proposal3?.leftSegmentID == first.id)
-        #expect(proposal3?.rightSegmentID == second.id)
-        #expect(proposal3?.coveredSegmentIDs == [second.id])
-
-        // Subtitles should remain unchanged by the popup-producing overflow drag.
+        #expect(proposal3 == nil)
         #expect(model.subtitles.first(where: { $0.id == first.id })?.end == 2.0)
     }
 

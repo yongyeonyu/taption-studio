@@ -1,3 +1,10 @@
+## 2026-06-14 move guide and gap overwrite regression restore
+
+1. Fix arrow-driven rightward segment move so the red guide resolves to the covered row boundary instead of staying inside the next subtitle.
+2. Restore the lesson-learned contract for single silence-gap close: no overwrite action, no merge/overwrite popup, just attach to the gap boundary.
+3. Add focused regression coverage for the screenshot-shaped rightward `singleEdgeMove` path and direct boundary adjustment across one gap.
+4. Re-run the move/index/content-model focused suites, quiet generic iOS build, and connected-iPad install/launch.
+
 ## 2026-06-14 subtitle move right covered-row guide parity
 
 1. Keep the leftward move UX as the source of truth: when the move cursor is over a timeline row, the red dotted guide must resolve to that row's insertion boundary instead of the nearest unrelated boundary.

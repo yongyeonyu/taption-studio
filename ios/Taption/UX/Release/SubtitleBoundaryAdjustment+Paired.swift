@@ -49,7 +49,7 @@ extension SubtitleBoundaryAdjustment {
                 ),
                 enableMagnetSnapping: enableMagnetSnapping,
                 magnetSnappingStrengthStep: magnetSnappingStrengthStep,
-                usesGapInclusiveMoveIndex: false
+                rightMoveInsertionCountsByEndFrame: false
             )
         }
         if behavior == .singleEdge {
@@ -194,7 +194,8 @@ extension SubtitleBoundaryAdjustment {
         context: SubtitleBoundaryDragContext? = nil,
         enableMagnetSnapping: Bool = true,
         magnetSnappingStrengthStep: Int = EditorInterfaceSettings.defaultMagnetSnappingStrengthStep,
-        usesGapInclusiveMoveIndex: Bool = true
+        usesGapInclusiveMoveIndex: Bool = true,
+        rightMoveInsertionCountsByEndFrame: Bool = true
     ) -> ResolvedFrameAdjustment {
         let normalizedFPS = context?.normalizedFPS ?? FrameClockSync.normalizeFPS(fps)
         let rows = context?.rows ?? SubtitleTimelineRows.renumber(subtitles)
@@ -240,21 +241,55 @@ extension SubtitleBoundaryAdjustment {
                 totalFrames: resolvedTotalFrames,
                 excluding: [segmentID]
             )
-        let desiredInsertionIndex = wholeSegmentMoveInsertionIndex(
+        let desiredInsertionIndex: Int
+        let usesCoveredRowInsertionIndex: Bool
+        if usesGapInclusiveMoveIndex,
+           !rightMoveInsertionCountsByEndFrame,
+           moveDirection == .right,
+           let coveredRowInsertionIndex = rightMoveCoveredRowInsertionIndex(
             rows: rows,
             ranges: ranges,
             movingIndex: index,
-            targetCursorFrame: resolvedInsertionCursorFrame,
-            includesGapRows: usesGapInclusiveMoveIndex
-        )
+            cursorFrame: requestedWholeMoveCursorFrame
+           ) {
+            desiredInsertionIndex = coveredRowInsertionIndex
+            usesCoveredRowInsertionIndex = true
+        } else {
+            let insertionFrame = usesGapInclusiveMoveIndex
+                && !rightMoveInsertionCountsByEndFrame
+                && moveDirection == .right
+                ? targetStartFrame
+                : resolvedInsertionCursorFrame
+            desiredInsertionIndex = wholeSegmentMoveInsertionIndex(
+                rows: rows,
+                ranges: ranges,
+                movingIndex: index,
+                targetCursorFrame: insertionFrame,
+                includesGapRows: usesGapInclusiveMoveIndex,
+                rightMoveInsertionCountsByEndFrame: rightMoveInsertionCountsByEndFrame
+            )
+            usesCoveredRowInsertionIndex = false
+        }
         if desiredInsertionIndex != index {
-            if !usesGapInclusiveMoveIndex {
+            let usesExactTargetBoundary = rows
+                .filter { $0.id != segmentID }
+                .compactMap { ranges[$0.id] }
+                .contains { range in
+                    range.startFrame == targetStartFrame || range.endFrame == targetStartFrame
+                }
+            if !usesGapInclusiveMoveIndex
+                || (
+                    !rightMoveInsertionCountsByEndFrame
+                    && moveDirection == .right
+                    && !usesCoveredRowInsertionIndex
+                    && usesExactTargetBoundary
+                ) {
                 return resolvedWholeSegmentReorderFromTargetBoundary(
                     rows: rows,
                     ranges: ranges,
                     movingIndex: index,
                     destinationIndex: desiredInsertionIndex,
-                    targetStartFrame: resolvedInsertionCursorFrame
+                    targetStartFrame: targetStartFrame
                 )
             }
             return resolvedWholeSegmentReorder(
@@ -355,7 +390,8 @@ extension SubtitleBoundaryAdjustment {
         ranges: [UUID: SubtitleBoundaryFrameRange],
         movingIndex: Int,
         targetCursorFrame: Int,
-        includesGapRows: Bool = true
+        includesGapRows: Bool = true,
+        rightMoveInsertionCountsByEndFrame: Bool = true
     ) -> Int {
         guard rows.indices.contains(movingIndex) else {
             return movingIndex
@@ -375,10 +411,44 @@ extension SubtitleBoundaryAdjustment {
         return SubtitleSegmentIndexing.gapInclusiveMoveInsertionIndex(
             rows: rows,
             movingIndex: movingIndex,
-            cursorFrame: targetCursorFrame
+            cursorFrame: targetCursorFrame,
+            direction: ranges[rows[movingIndex].id].map { movingRange in
+                targetCursorFrame < movingRange.startFrame
+                    ? .left
+                    : (targetCursorFrame > movingRange.startFrame ? .right : .none)
+            } ?? .none,
+            countsRightMoveByEndFrame: rightMoveInsertionCountsByEndFrame
         ) { row in
             ranges[row.id].map { (startFrame: $0.startFrame, endFrame: $0.endFrame) }
         }
+    }
+
+    static func rightMoveCoveredRowInsertionIndex(
+        rows: [SubtitleSegment],
+        ranges: [UUID: SubtitleBoundaryFrameRange],
+        movingIndex: Int,
+        cursorFrame: Int
+    ) -> Int? {
+        guard rows.indices.contains(movingIndex) else {
+            return nil
+        }
+        guard let coveredOffset = rows.indices.first(where: { offset in
+            guard offset > movingIndex,
+                  let range = ranges[rows[offset].id] else {
+                return false
+            }
+            return range.startFrame <= cursorFrame && cursorFrame <= range.endFrame
+        }) else {
+            return nil
+        }
+        var insertionIndex = 0
+        for offset in rows.indices where offset != movingIndex {
+            insertionIndex += 1
+            if offset == coveredOffset {
+                break
+            }
+        }
+        return min(max(insertionIndex, 0), max(0, rows.count - 1))
     }
 
     static func finishedWholeSegmentMoveRows(
