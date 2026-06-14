@@ -37,7 +37,7 @@ struct TimelineTrackpadEditTargetTests {
             fps: 30
         )
 
-        #expect(resolvedID == activeID)
+        #expect(resolvedID == selectedGapID)
     }
 
     @Test func currentPlayheadSubtitleBecomesFallbackWhenSelectionAndActiveAreUnavailable() {
@@ -58,14 +58,9 @@ struct TimelineTrackpadEditTargetTests {
         #expect(resolvedID == timelineID)
     }
 
-    @Test func resolverReturnsNilWhenThereIsNoEditableSubtitle() {
-        let subtitles = [
-            SubtitleSegment(index: 1, start: 0, end: 1, text: "", isGap: true),
-            SubtitleSegment(index: 2, start: 1, end: 2, text: "", isGap: true)
-        ]
-
+    @Test func resolverReturnsNilWhenSubtitlesIsEmpty() {
         let resolvedID = TimelineTrackpadEditTarget.segmentID(
-            in: subtitles,
+            in: [],
             selectedSubtitleID: nil,
             activeSubtitleID: nil,
             currentFrame: 10,

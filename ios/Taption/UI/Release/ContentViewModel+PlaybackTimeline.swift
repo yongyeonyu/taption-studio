@@ -7,13 +7,13 @@ extension ContentViewModel {
         guard player != nil else { return }
         if isPlaying {
             playbackController.pause()
-            setPlaybackActive(false, forceAV1Sync: isUsingAV1SoftwarePlayback)
+            setPlaybackActive(false)
         } else {
             // A stale scrub preview frame can pin the timeline even after playback resumes.
             activeTimelineScrubPreviewFrame = nil
             selectedSubtitleID = nil
             playbackController.play()
-            setPlaybackActive(true, forceAV1Sync: isUsingAV1SoftwarePlayback)
+            setPlaybackActive(true)
         }
         logAutomation("video_playback_toggled", fields: ["is_playing": .bool(isPlaying)])
     }
@@ -49,7 +49,7 @@ extension ContentViewModel {
         )
         activeTimelineScrubPreviewFrame = nil
         playbackController.play()
-        setPlaybackActive(true, forceAV1Sync: isUsingAV1SoftwarePlayback)
+        setPlaybackActive(true)
         statusMessage = AppUIStrings.timelineTrackpadSegmentLoopStartedMessage
         logAutomation(
             "selected_subtitle_loop_toggled",
@@ -66,7 +66,7 @@ extension ContentViewModel {
     func pausePlaybackForTimelineInteraction() {
         guard isPlaying else { return }
         playbackController.pause()
-        setPlaybackActive(false, forceAV1Sync: isUsingAV1SoftwarePlayback)
+        setPlaybackActive(false)
         logAutomation(
             "video_playback_paused_for_timeline_interaction",
             fields: ["display_fps": .int(PlaybackRefreshClock.supportedDisplayFPS())]
@@ -101,14 +101,9 @@ extension ContentViewModel {
         ) else {
             return
         }
-        // AV1 uses sparse-keyframe software playback on some iPads, so drag
-        // previews must stay precise instead of falling back to fast keyframes.
         seek(
             toFrame: targetFrame,
-            exact: PlaybackSeekPolicy.timelineScrubRequiresExactSeek(
-                finished: finished,
-                isUsingAV1SoftwarePlayback: isUsingAV1SoftwarePlayback
-            )
+            exact: PlaybackSeekPolicy.timelineScrubRequiresExactSeek(finished: finished)
         )
         if finished {
             logAutomation(
@@ -199,14 +194,9 @@ extension ContentViewModel {
             minimumPreviewInterval: interval
         )
         if shouldSeek {
-            // AV1 uses sparse-keyframe software playback on some iPads, so drag
-            // previews must stay precise instead of falling back to fast keyframes.
             seek(
                 toFrame: targetFrame,
-                exact: PlaybackSeekPolicy.timelineScrubRequiresExactSeek(
-                    finished: finished,
-                    isUsingAV1SoftwarePlayback: isUsingAV1SoftwarePlayback
-                ),
+                exact: PlaybackSeekPolicy.timelineScrubRequiresExactSeek(finished: finished),
                 clearsSelection: false
             )
         }

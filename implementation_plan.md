@@ -1,3 +1,112 @@
+# 2026-06-15 AV1 import transcode prompt + software playback removal
+
+We will stop routing AV1 media through the SwiftVLC software playback path. Instead, AV1 imports will be intercepted before the editor opens, the user will be prompted to transcode to H.265 (HEVC), and the transcode session will preserve source orientation, resolution, and frame rate while using the highest compatible HEVC export preset.
+
+## Proposed Changes
+
+### 1. Prompt before opening AV1 media
+
+#### [MODIFY] [ContentViewModel+MediaOpen.swift](file:///Users/u_mo_c/Documents/taption/ios/Taption/UI/Release/ContentViewModel+MediaOpen.swift)
+- Detect AV1 during file/photo import before calling `openLoadedMedia`.
+- Show the existing AV1 transcode popup instead of opening the source directly.
+- Keep XCTest/preview bootstrap on the immediate path so existing fake-file tests remain deterministic.
+
+#### [MODIFY] [AV1TranscodingAlertPromptState.swift](file:///Users/u_mo_c/Documents/taption/ios/Taption/UX/Release/AV1TranscodingAlertPromptState.swift)
+- Carry the source display name so the transcoded HEVC load can preserve the original title in the editor.
+
+### 2. Preserve source geometry/fps during HEVC transcode
+
+#### [MODIFY] [ContentViewModel+AV1Transcoding.swift](file:///Users/u_mo_c/Documents/taption/ios/Taption/UI/Release/ContentViewModel+AV1Transcoding.swift)
+- Build the HEVC export session from the best compatible HEVC preset for the source size.
+- Apply a video composition that preserves the source transform, render size, and nominal frame rate.
+- Stop clearing the current loaded session when the user cancels the prompt or cancels an active transcode.
+
+#### [MODIFY] [SharedEditorPopupViews.swift](file:///Users/u_mo_c/Documents/taption/ios/Taption/UI/Common/SharedEditorPopupViews.swift)
+- Align the popup copy with the real contract: same resolution, same frame rate, highest available HEVC quality.
+
+### 3. Remove the AV1 software playback runtime path
+
+#### [MODIFY] [VideoPlaybackCodecRegistration.swift](file:///Users/u_mo_c/Documents/taption/ios/Taption/Core/Release/Media/VideoPlaybackCodecRegistration.swift)
+- Make supplemental AV1 decoder registration a no-op because AV1 now always routes through transcode instead of direct playback.
+
+#### [MODIFY] [ContentViewModel+AV1SoftwarePlayback.swift](file:///Users/u_mo_c/Documents/taption/ios/Taption/UI/Release/ContentViewModel+AV1SoftwarePlayback.swift)
+- Make the AV1 software playback hooks inert and keep only cleanup behavior.
+
+#### [MODIFY] [VideoPlayerPanelView.swift](file:///Users/u_mo_c/Documents/taption/ios/Taption/UI/Release/VideoPlayerPanelView.swift)
+- Remove the active SwiftVLC AV1 rendering branch so the video panel only renders the standard player path.
+
+## Verification Plan
+
+### Automated Tests
+- Run codec/seek policy smoke tests and generic iOS build:
+  ```bash
+  xcodebuild test -project ios/taption.xcodeproj -scheme Taption -destination 'platform=iOS Simulator,name=iPad Air 11-inch (M4)' -only-testing:TaptionTests/VideoPlaybackCodecRegistrationTests -only-testing:TaptionTests/PlaybackSeekPolicyTests -quiet
+  xcodebuild -project ios/taption.xcodeproj -scheme Taption -destination 'generic/platform=iOS' build -quiet
+  ```
+
+### Manual Verification
+- Import an AV1 file and confirm the editor does not open it directly.
+- Confirm the popup appears immediately and explains HEVC conversion.
+- Transcode the file and verify the loaded result keeps the original resolution/orientation/frame rate.
+- Cancel the prompt and confirm the current session is preserved.
+
+---
+
+# 2026-06-15 subtitle segment editor unification + 4-way floating navigation
+
+We will finish the editor-mode unification by making the subtitle side panel enter the same timeline subtitle-segment edit mode, collapse the floating keyboard controls into one shared `up/down/left/right` pad, and treat silence gaps as first-class neighbors in the segment editor chain without destroying the existing idle gap-row UI.
+
+## Proposed Changes
+
+### 1. One edit-mode path only
+
+#### [MODIFY] [EditorCanvasView+Widgets.swift](file:///Users/u_mo_c/Documents/taption/ios/Taption/UI/Release/EditorCanvasView+Widgets.swift)
+- Route subtitle-panel text editing through `beginTimelineSubtitleTextEditing` / `handleTimelineTextFocusChanged`.
+- Stop feeding the panel the legacy subtitle-editor focus ID and use the timeline edit ID as the single source of truth.
+
+#### [MODIFY] [EditorCanvasView+SubtitleEditorEditMode.swift](file:///Users/u_mo_c/Documents/taption/ios/Taption/UI/Release/EditorCanvasView+SubtitleEditorEditMode.swift)
+- Keep the legacy bridge function names alive for compatibility, but have focus handling resolve as `.timeline` so panel and segment editing share the same keyboard-navigation state.
+
+### 2. One floating pad only
+
+#### [MODIFY] [KeyboardNavigationOverlayPolicy.swift](file:///Users/u_mo_c/Documents/taption/ios/Taption/UX/Release/KeyboardNavigationOverlayPolicy.swift)
+- Make timeline edit mode use the same four-way diamond layout as the old subtitle-editor overlay.
+- Enable vertical navigation for the unified timeline edit path.
+
+### 3. Gap rows join the edit chain without losing their idle controls
+
+#### [MODIFY] [SubtitleEditorRowView.swift](file:///Users/u_mo_c/Documents/taption/ios/Taption/UI/Release/SubtitleEditorRowView.swift)
+- Preserve the existing `silenceRow` layout while idle.
+- When a gap row is the active/focused edit target, render the normal subtitle text row instead so it behaves like a connected subtitle in the segment editor.
+- Remove gap-only focus guards so transfer, keyboard retention, and selection callbacks stay symmetrical.
+
+#### [MODIFY] [SubtitleEditorRowComponents.swift](file:///Users/u_mo_c/Documents/taption/ios/Taption/UI/Release/SubtitleEditorRowComponents.swift)
+- Register text inputs as `.timeline` navigation participants.
+
+#### [MODIFY] [SubtitleEditorTapGesturePolicy.swift](file:///Users/u_mo_c/Documents/taption/ios/Taption/UX/Release/SubtitleEditorTapGesturePolicy.swift)
+- Allow gap rows to use the same double-tap text-entry contract as ordinary subtitle rows.
+
+#### [MODIFY] [ContentViewModel+SubtitleSegmentEdit.swift](file:///Users/u_mo_c/Documents/taption/ios/Taption/UI/Release/ContentViewModel+SubtitleSegmentEdit.swift)
+- Keep the existing “gap becomes manual subtitle when text is entered” behavior.
+- Prevent blank commits from converting an empty gap into an empty subtitle row.
+
+## Verification Plan
+
+### Automated Tests
+- Run the focused edit/navigation tests and a generic iOS build:
+  ```bash
+  xcodebuild test -project ios/taption.xcodeproj -scheme Taption -destination 'platform=iOS Simulator,name=iPad Air 11-inch (M4)' -only-testing:TaptionTests/KeyboardNavigationOverlayPolicyTests -only-testing:TaptionTests/SubtitleEditorTapGesturePolicyTests -only-testing:TaptionTests/ContentViewModelTests -quiet
+  xcodebuild -project ios/taption.xcodeproj -scheme Taption -destination 'generic/platform=iOS' build -quiet
+  ```
+
+### Manual Verification
+- Enter editing from the subtitle panel and confirm the floating pad is always a single `up/down/left/right` cluster.
+- Move up/down through neighboring subtitles and silence gaps and confirm the selection/edit chain stays alive.
+- Double-tap a silence gap row, type text, and confirm it turns into a real subtitle.
+- Enter and exit a gap row without typing and confirm no empty subtitle is created.
+
+---
+
 # 2026-06-15 AV1 Deactivation, Keyboard Dismiss Hardening & Gap Text Editor Unification
 
 We will resolve the AV1 playback freeze/blockages on the iPad by copying the imported AV1 video file into a local app container temp directory (`TaptionTemporaryWorkspace/VideoCompatibility`) before passing it to libVLC (SwiftVLC), which bypasses sandbox/security scoping limitations of libVLC's helper threads. We will also unify silence segments (gaps) to render text inputs, accept text focusing, and convert to real subtitle segments when edited, preventing the keyboard from resigning.

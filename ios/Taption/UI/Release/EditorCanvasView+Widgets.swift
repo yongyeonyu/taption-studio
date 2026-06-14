@@ -240,7 +240,7 @@ extension EditorCanvasView {
                 onDeleteSilenceSegment: onDeleteSilenceSegment,
                 onSplitSilenceSegment: onSplitSilenceSegment,
                 onAddSubtitleFromSilenceSegment: onAddSubtitleFromSilenceSegment,
-                focusedSubtitleEditorID: editingSubtitleEditorID,
+                focusedSubtitleEditorID: editingTimelineSubtitleID,
                 allowsActiveAutoScroll: subtitleListAllowsActiveAutoScroll,
                 scrollFollowSource: subtitleEditorScrollFollowSource,
                 keyboardNavigationController: textInputNavigationController,
@@ -249,8 +249,8 @@ extension EditorCanvasView {
                     activeEditorLayoutPreference = preference
                 },
                 onDismissEditingTouch: dismissActiveSubtitleEditor,
-                onBeginTextEditing: beginSubtitleEditorTextEditing,
-                onTextFocusChanged: handleSubtitleEditorTextFocusChanged
+                onBeginTextEditing: beginTimelineSubtitleTextEditing,
+                onTextFocusChanged: handleTimelineTextFocusChanged
             )
             .overlay {
                 if isPendingSliceDraftInteractionPresented {
@@ -260,8 +260,6 @@ extension EditorCanvasView {
         case .videoPlayer:
             VideoPlayerPanelView(
                 player: player,
-                av1SoftwarePlayer: av1SoftwarePlayer,
-                av1SoftwarePreviewImage: av1SoftwarePreviewImage,
                 videoState: videoState,
                 isVideoLoaded: isVideoLoaded,
                 isPlaying: isPlaying,
@@ -277,7 +275,6 @@ extension EditorCanvasView {
                 onDismissEditingTouch: {
                     _ = endSubtitleEditorTextEditingForVideoWidgetTouch()
                 },
-                onRefreshPausedAV1Frame: onRefreshPausedAV1Frame,
                 onTogglePlayback: onTogglePlayback,
                 onSeekZero: onSeekZero,
                 onRequestFrameJump: requestVideoFrameJump,

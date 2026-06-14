@@ -9,6 +9,7 @@
 - UI runner 실패와 앱 회귀를 같은 것으로 취급하지 않는다
 - keyboard layout flag만 켠 스냅샷을 실제 키보드 증거로 보고하지 않는다
 - 앱 시작 시 admin mode는 항상 비활성화 상태로 시작해야 하며, 이 launch reset 계약을 바꾸지 않는다
+- 비디오 플레이어의 볼륨 조절 위젯(VerticalVolumeSlider 및 VolumeSliderWindowOverlayManager)은 임의로 삭제하거나 비활성화하지 않는다 (SwiftUI 제스처 차단 회피를 위해 key window에 직접 주입하는 UI 구조를 보존해야 한다)
 
 ## Lessons
 
@@ -53,9 +54,9 @@
 - 잼민이 협업 상태는 root `ACK`와 worker `WORKING`을 분리해서 확인해야 한다.
   - 이유: worker/team 대화에 패킷이 배달되어도 root conversation에 `WORKING`만 올라오고 `ACK`가 없으면 사용자는 잼민이가 일감을 받은 사실을 명확히 볼 수 없다. 이 상태를 정상 협업으로 보고하면 “잼민이가 논다”는 오판과 실제 라우팅 장애가 섞인다.
   - 원칙: `ios/Scripts/jammini_watchdog.sh --ack-probe`에서 `root_ack_protocol=ok`와 worker receipt가 같이 보여야 정상이다. root에 non-ACK signal만 있으면 broken route로 보고, 덱스는 파일 handoff를 직접 검토해 relay하되 live 협업이라고 주장하지 않는다.
-- 자석 off 상태에서는 single-gap-close 전용 강제 attach도 꺼야 한다.
-  - 이유: 일반 magnet snap만 끄고 `singleGapAttachmentFrameIfNearOneGapClose` / exact gap attachment를 계속 켜두면 사용자가 자막 길이를 늘릴 때 자석을 껐는데도 무음 1개 경계에 붙는 것처럼 보인다.
-  - 원칙: single-gap attachment는 magnet behavior로 취급한다. `enableMagnetSnapping == false`이면 gap 끝으로 강제 이동하지 않고, one-gap popup suppression은 exact/inside-gap close 판정과 overwrite/popup 판정으로 별도 유지한다.
+- 자석 off여도 무음 세그먼트 1개를 닫아 자막 경계에 붙이는 attach는 유지해야 한다.
+  - 이유: 사용자가 일반 magnet snap은 끄더라도 `[자막][무음][자막]` 구조에서 gap을 정확히 닫거나 gap을 넘겨 붙이는 의도 자체는 여전히 유효하다. 이 attach까지 같이 꺼버리면 1프레임 gap이 남거나, 무음 경계를 넘긴 뒤에도 자막이 경계에 붙지 않아 기대한 “붙이기” 동작이 깨진다.
+  - 원칙: 일반 magnet snap과 single-gap-close attach를 분리한다. `enableMagnetSnapping == false`여도 `singleGapAttachmentFrameIfNearOneGapClose`와 exact gap attachment는 유지하고, 대신 일반 subtitle/playhead/VAD magnet snap만 비활성화한다. 무음 1개를 닫는 경우 popup suppression은 그대로 유지한다.
 - floating `<-` / `->` 커서 버튼은 커서가 텍스트 처음/끝에 있어도 편집모드를 종료하면 안 된다.
   - 이유: 좌/우 커서 이동은 버튼 touch lifecycle이 `begin/endKeyboardNavigationInteraction`을 소유한다. 액션 함수 안에서 즉시 `endKeyboardNavigationInteraction`을 호출하면, 커서가 더 이상 움직이지 않는 경계 상황에서 UIKit resign 방어막이 touch-ended 전에 풀려 자막세그먼트/자막에디터 편집모드가 `.normal`로 내려갈 수 있다.
   - 원칙: left/right 액션은 커서 이동만 시도하고 interaction 종료는 floating button touch-ended callback에 맡긴다. `moveCursorLeft/Right == false`는 edit exit 신호가 아니다.

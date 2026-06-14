@@ -388,8 +388,8 @@ struct SubtitleFrameTrackView: View {
                     // Temporary product reset: whole-segment move stays
                     // available only through the boundary-arrow hold path
                     // until the broader body-drag/body-hold UX is rebuilt.
-                    let allowsBodyDrag = false
-                    let usesLiveMovePreview = false
+                    let allowsBodyDrag = context.editingSubtitleID == segmentID
+                    let usesLiveMovePreview = allowsBodyDrag
                     let allowsLongPressMove = false
                     let blockDurationFrames = max(1, blockLayout.block.endFrame - blockLayout.block.startFrame)
                     let displayWidth = blockLayout.block.segment.isGap ? blockLayout.width : blockLayout.visualWidth
@@ -524,7 +524,7 @@ struct SubtitleFrameTrackView: View {
                         block: block,
                         isActive: segmentID == context.activeSubtitleID || segmentID == context.selectedSubtitleID,
                         isSelected: segmentID == context.selectedSubtitleID,
-                        isTextEditing: segmentID == context.editingSubtitleID,
+                        isTextEditing: false,
                         isSliceDeleteActive: isSliceDeleteActive,
                         hasUnsavedTextChange: context.unsavedSubtitleChanges.hasTextChange(for: segmentID),
                         isLongPressSelected: renderedLongPressSelectionIDs.contains(segmentID),

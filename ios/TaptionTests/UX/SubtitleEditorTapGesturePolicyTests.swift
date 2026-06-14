@@ -46,7 +46,7 @@ struct SubtitleEditorTapGesturePolicyTests {
         #expect(intent == .beginTextEditing)
     }
 
-    @Test func gapOrAlreadyEditingRowsIgnoreDisplayTapPolicy() {
+    @Test func gapRowsCanAlsoEnterTextEditingWhileEditingRowsStillIgnoreTaps() {
         let gapIntent = SubtitleEditorTapGesturePolicy.intent(
             target: .subtitleText,
             tapCount: 2,
@@ -60,7 +60,7 @@ struct SubtitleEditorTapGesturePolicyTests {
             isTextEditing: true
         )
 
-        #expect(gapIntent == .none)
+        #expect(gapIntent == .beginTextEditing)
         #expect(editingIntent == .none)
     }
 }

@@ -6,6 +6,9 @@ extension ContentViewModel {
         guard let current = subtitle(for: segmentID) else { return }
 
         if current.isGap {
+            guard !newText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+                return
+            }
             let before = subtitles
             let newSegment = SubtitleSegment(
                 id: segmentID,

@@ -378,8 +378,6 @@ struct ContentView: View {
                 model.redoSubtitleEdit()
             },
             player: model.player,
-            av1SoftwarePlayer: model.av1SoftwarePlayer,
-            av1SoftwarePreviewImage: model.av1SoftwarePreviewImage,
             videoState: model.canvasVideoState,
             waveformCache: model.waveformCache,
             waveformLoadState: model.waveformLoadState,
@@ -412,7 +410,6 @@ struct ContentView: View {
             isPlaying: model.isPlaying,
             isSelectedSubtitleLoopPlaybackActive: model.isSelectedSubtitleLoopPlaybackActive,
             activeSubtitleText: model.activeSubtitleText,
-            onRefreshPausedAV1Frame: { model.refreshPausedAV1FrameAfterLayoutChange() },
             onOpenFiles: { model.presentFilePicker() },
             onOpenVideo: {
                 Task { @MainActor in

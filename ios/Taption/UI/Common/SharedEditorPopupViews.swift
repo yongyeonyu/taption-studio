@@ -530,7 +530,7 @@ struct AV1TranscodingPromptPopupView: View {
                     Text("AV1 Video Detected")
                         .font(.system(size: 18, weight: .bold))
                         .foregroundStyle(Color.white)
-                    Text("This video is encoded in AV1. In order to play and edit it properly, it needs to be transcoded to H.265 (HEVC). Quality, framerate, and resolution will be preserved.")
+                    Text("This video is encoded in AV1. To open it in Taption, it will be transcoded to H.265 (HEVC) with the same resolution and frame rate, using the highest available HEVC quality preset.")
                         .font(.system(size: 12, weight: .medium))
                         .foregroundStyle(Color.white.opacity(0.68))
                         .fixedSize(horizontal: false, vertical: true)

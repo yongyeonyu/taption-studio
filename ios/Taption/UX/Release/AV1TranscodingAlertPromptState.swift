@@ -3,9 +3,11 @@ import Foundation
 struct AV1TranscodingAlertPromptState: Equatable {
     let sourceURL: URL?
     let photoAsset: PhotoLibraryVideoPlaybackAsset?
+    let displayName: String
 
     static func == (lhs: AV1TranscodingAlertPromptState, rhs: AV1TranscodingAlertPromptState) -> Bool {
         return lhs.sourceURL == rhs.sourceURL &&
-            lhs.photoAsset?.localIdentifier == rhs.photoAsset?.localIdentifier
+            lhs.photoAsset?.localIdentifier == rhs.photoAsset?.localIdentifier &&
+            lhs.displayName == rhs.displayName
     }
 }

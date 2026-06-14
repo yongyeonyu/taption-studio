@@ -51,20 +51,15 @@ extension ContentViewModel {
             let localDirectory = TaptionTemporaryWorkspace.videoCompatibilityDirectory()
             do {
                 try TaptionTemporaryWorkspace.ensureDirectory(localDirectory)
-                let outputURL = localDirectory.appendingPathComponent("transcoded_\(UUID().uuidString).mp4")
-
-                guard let exportSession = AVAssetExportSession(
-                    asset: asset,
-                    presetName: AVAssetExportPresetHEVCHighestQuality
-                ) else {
-                    throw NSError(domain: "AV1Transcoder", code: -1, userInfo: [NSLocalizedDescriptionKey: "Failed to create HEVC export session."])
-                }
-
-                exportSession.outputURL = outputURL
-                exportSession.outputFileType = .mp4
-                exportSession.shouldOptimizeForNetworkUse = true
+                let exportConfiguration = try await makeAV1HEVCExportSession(
+                    for: asset,
+                    outputDirectory: localDirectory
+                )
+                let exportSession = exportConfiguration.session
+                let outputURL = exportConfiguration.outputURL
 
                 self.activeAV1TranscodeSession = exportSession
+                self.activeAV1TranscodeOutputURL = outputURL
 
                 let progressTask = Task { [weak self] in
                     while !Task.isCancelled {
@@ -90,24 +85,28 @@ extension ContentViewModel {
 
                 self.isAV1TranscodingInProgress = false
                 self.activeAV1TranscodeSession = nil
+                self.activeAV1TranscodeOutputURL = nil
                 self.av1TranscodingProgress = 1.0
 
-                // Load the newly transcoded local file
-                self.loadVideo(from: outputURL)
+                self.loadVideoDirectlyIfAllowed(
+                    from: outputURL,
+                    displayName: prompt.displayName,
+                    skipAV1Prompt: true
+                )
             } catch {
                 self.isAV1TranscodingInProgress = false
                 self.activeAV1TranscodeSession = nil
-                self.statusMessage = "Conversion failed: \(error.localizedDescription)"
-                self.selectedVideoURL = nil
-                self.selectedPhotoLibraryVideoIdentifier = nil
+                if let outputURL = self.activeAV1TranscodeOutputURL {
+                    try? FileManager.default.removeItem(at: outputURL)
+                }
+                self.activeAV1TranscodeOutputURL = nil
+                self.statusMessage = "H.265 conversion failed: \(error.localizedDescription)"
             }
         }
     }
 
     func cancelAV1Transcoding() {
         av1TranscodingPrompt = nil
-        selectedVideoURL = nil
-        selectedPhotoLibraryVideoIdentifier = nil
     }
 
     func cancelAV1TranscodingActive() {
@@ -115,7 +114,129 @@ extension ContentViewModel {
         isAV1TranscodingInProgress = false
         activeAV1TranscodeSession = nil
         av1TranscodingProgress = 0.0
-        selectedVideoURL = nil
-        selectedPhotoLibraryVideoIdentifier = nil
+        if let outputURL = activeAV1TranscodeOutputURL {
+            try? FileManager.default.removeItem(at: outputURL)
+        }
+        activeAV1TranscodeOutputURL = nil
+        statusMessage = "H.265 conversion cancelled."
     }
+
+    private func makeAV1HEVCExportSession(
+        for asset: AVAsset,
+        outputDirectory: URL
+    ) async throws -> AV1HEVCExportSessionConfiguration {
+        let profile = try await av1TranscodeVideoProfile(for: asset)
+        let presetCandidates = BurnedSubtitleVideoEncodingPolicy.hevcPresetCandidates(
+            renderWidth: profile.renderWidth,
+            renderHeight: profile.renderHeight
+        )
+        let compatiblePresets = AVAssetExportSession.exportPresets(compatibleWith: asset)
+        guard let presetName = presetCandidates.first(where: { compatiblePresets.contains($0) }),
+              let exportSession = AVAssetExportSession(asset: asset, presetName: presetName) else {
+            throw NSError(
+                domain: "AV1Transcoder",
+                code: -1,
+                userInfo: [NSLocalizedDescriptionKey: "Failed to create a compatible HEVC export session."]
+            )
+        }
+
+        let outputFileType = exportSession.supportedFileTypes.contains(.mp4)
+            ? .mp4
+            : (exportSession.supportedFileTypes.first ?? .mov)
+        let outputURL = outputDirectory
+            .appendingPathComponent("transcoded_\(UUID().uuidString)")
+            .appendingPathExtension(preferredPathExtension(for: outputFileType))
+        exportSession.outputURL = outputURL
+        exportSession.outputFileType = outputFileType
+        exportSession.shouldOptimizeForNetworkUse = true
+        exportSession.videoComposition = profile.makeVideoComposition(for: asset)
+        return AV1HEVCExportSessionConfiguration(
+            session: exportSession,
+            outputURL: outputURL
+        )
+    }
+
+    private func preferredPathExtension(for fileType: AVFileType) -> String {
+        switch fileType {
+        case .mp4:
+            return "mp4"
+        case .m4v:
+            return "m4v"
+        case .mov:
+            return "mov"
+        default:
+            return "mov"
+        }
+    }
+
+    private func av1TranscodeVideoProfile(for asset: AVAsset) async throws -> AV1TranscodeVideoProfile {
+        guard let videoTrack = try await asset.loadTracks(withMediaType: .video).first else {
+            throw NSError(
+                domain: "AV1Transcoder",
+                code: -3,
+                userInfo: [NSLocalizedDescriptionKey: "The source video track is missing."]
+            )
+        }
+
+        let naturalSize = try await videoTrack.load(.naturalSize)
+        let preferredTransform = try await videoTrack.load(.preferredTransform)
+        let nominalFrameRate = Double(try await videoTrack.load(.nominalFrameRate))
+        let duration = try await asset.load(.duration)
+        let transformedRect = CGRect(origin: .zero, size: naturalSize).applying(preferredTransform)
+        let renderSize = CGSize(
+            width: abs(transformedRect.width),
+            height: abs(transformedRect.height)
+        )
+        let fps = max(1, nominalFrameRate > 0 ? nominalFrameRate : 30)
+
+        return AV1TranscodeVideoProfile(
+            videoTrack: videoTrack,
+            preferredTransform: preferredTransform,
+            renderSize: renderSize,
+            duration: duration,
+            frameDuration: CMTime(
+                seconds: 1.0 / fps,
+                preferredTimescale: 600
+            )
+        )
+    }
+}
+
+private struct AV1TranscodeVideoProfile {
+    let videoTrack: AVAssetTrack
+    let preferredTransform: CGAffineTransform
+    let renderSize: CGSize
+    let duration: CMTime
+    let frameDuration: CMTime
+
+    var renderWidth: Int {
+        max(2, Int(renderSize.width.rounded()))
+    }
+
+    var renderHeight: Int {
+        max(2, Int(renderSize.height.rounded()))
+    }
+
+    func makeVideoComposition(for asset: AVAsset) -> AVMutableVideoComposition {
+        let composition = AVMutableVideoComposition()
+        composition.renderSize = CGSize(
+            width: CGFloat(renderWidth),
+            height: CGFloat(renderHeight)
+        )
+        composition.frameDuration = frameDuration
+
+        let instruction = AVMutableVideoCompositionInstruction()
+        instruction.timeRange = CMTimeRange(start: .zero, duration: duration)
+
+        let layerInstruction = AVMutableVideoCompositionLayerInstruction(assetTrack: videoTrack)
+        layerInstruction.setTransform(preferredTransform, at: .zero)
+        instruction.layerInstructions = [layerInstruction]
+        composition.instructions = [instruction]
+        return composition
+    }
+}
+
+private struct AV1HEVCExportSessionConfiguration {
+    let session: AVAssetExportSession
+    let outputURL: URL
 }

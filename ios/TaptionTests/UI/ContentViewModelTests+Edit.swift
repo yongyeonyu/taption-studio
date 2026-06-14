@@ -540,6 +540,30 @@ extension ContentViewModelTests {
         #expect(!model.unsavedSubtitleChanges.hasTextChange(for: segmentID))
     }
 
+    @Test func updateSubtitleTextOnGapConvertsItIntoManualSubtitleOnlyWhenTextIsNonBlank() {
+        let model = ContentViewModel(previewMode: false)
+        let first = SubtitleSegment(index: 1, start: 0.0, end: 1.0, text: "First")
+        let second = SubtitleSegment(index: 2, start: 2.0, end: 3.0, text: "Second")
+        model.subtitles = [first, second]
+
+        guard let gap = model.timelineSubtitles.first(where: { $0.isGap }) else {
+            Issue.record("Expected a generated silence gap between subtitles.")
+            return
+        }
+
+        model.updateSubtitleText(for: gap.id, to: "   ")
+        #expect(model.subtitles.count == 2)
+        #expect(model.subtitles.contains(where: { $0.id == gap.id }) == false)
+
+        model.updateSubtitleText(for: gap.id, to: "Inserted from gap")
+
+        let inserted = model.subtitles.first(where: { $0.id == gap.id })
+        #expect(inserted?.isGap == false)
+        #expect(inserted?.text == "Inserted from gap")
+        #expect(inserted?.source == SubtitleSegment.manualAddRowSource)
+        #expect(model.selectedSubtitleID == gap.id)
+    }
+
     @Test func updateSubtitleTimingRejectsInvalidInput() {
         let model = ContentViewModel(previewMode: true)
         let segmentID = model.subtitles[0].id
@@ -600,7 +624,7 @@ extension ContentViewModelTests {
         #expect(model.canUndoSubtitleEdit)
     }
 
-    @Test func deleteSubtitleRowOnIsolatedSilenceSegmentAbsorbsGapIntoNeighborSubtitles() {
+    @Test func deleteSubtitleRowOnGeneratedSilenceSegmentAbsorbsGapIntoNeighborSubtitles() {
         let model = ContentViewModel(previewMode: false)
         let first = SubtitleSegment(index: 1, start: 0.0, end: 1.0, text: "First")
         let second = SubtitleSegment(index: 2, start: 3.0, end: 4.0, text: "Second")
@@ -1632,40 +1656,6 @@ extension ContentViewModelTests {
         #expect(abs(model.videoState.currentTime - 2.0) < 0.0001)
     }
 
-    @Test func clearingAV1SoftwarePreviewThumbnailRemovesStalePausedOverlay() {
-        let model = ContentViewModel(previewMode: false)
-        model.av1SoftwarePreviewImage = UIImage()
-        model.av1SoftwarePreviewMilliseconds = 1_500
-        model.av1SoftwarePreviewRequestID = UUID()
-
-        model.clearAV1SoftwarePreviewThumbnail()
-
-        #expect(model.av1SoftwarePreviewImage == nil)
-        #expect(model.av1SoftwarePreviewMilliseconds == nil)
-        #expect(model.av1SoftwarePreviewRequestID == nil)
-        #expect(model.av1SoftwarePreviewTask == nil)
-    }
-
-    @Test func av1SoftwarePreviewThumbnailCandidatesFallbackFromZeroToFirstFrame() {
-        let candidates = ContentViewModel.av1SoftwarePreviewThumbnailCandidateMilliseconds(
-            requestedMilliseconds: 0,
-            fps: 30,
-            duration: 10
-        )
-
-        #expect(candidates == [0, 33, 100])
-    }
-
-    @Test func av1SoftwarePreviewThumbnailCandidatesClampToDuration() {
-        let candidates = ContentViewModel.av1SoftwarePreviewThumbnailCandidateMilliseconds(
-            requestedMilliseconds: 990,
-            fps: 30,
-            duration: 1.0
-        )
-
-        #expect(candidates == [990, 1_000])
-    }
-
     @Test func editorSubtitlesShowSilenceRowsBetweenSubtitleRows() {
         let model = ContentViewModel(previewMode: false)
         model.subtitles = [
@@ -1970,7 +1960,7 @@ extension ContentViewModelTests {
         #expect(model.statusMessage == AppUIStrings.segmentBoundaryAdjustedMessage)
     }
 
-    @Test func diamondBoundaryAdjustmentDoesNothingAcrossDetachedGap() {
+    @Test func boundaryAdjustmentAcrossDetachedGapClosesGapInsteadOfIgnoringIt() {
         let model = ContentViewModel(previewMode: false)
         let current = SubtitleSegment(index: 1, start: 0.0, end: 1.0, text: "Current")
         let next = SubtitleSegment(index: 2, start: 1.5, end: 2.0, text: "Next")
@@ -1978,8 +1968,9 @@ extension ContentViewModelTests {
 
         model.adjustSubtitleBoundary(segmentID: current.id, edge: .end, targetFrame: 60)
 
-        #expect(model.subtitles == [current, next])
-        #expect(model.statusMessage != AppUIStrings.segmentBoundaryAdjustedMessage)
+        #expect(abs(model.subtitles[0].end - 1.5) < 0.0001)
+        #expect(abs(model.subtitles[1].start - 1.5) < 0.0001)
+        #expect(model.statusMessage == AppUIStrings.segmentBoundaryAdjustedMessage)
     }
 
     @Test func liveDiamondBoundaryDragCommitsSingleUndoStepOnRelease() {
@@ -2346,7 +2337,7 @@ extension ContentViewModelTests {
         #expect(model.subtitles == [current, next])
     }
 
-    @Test func segmentArrowDragOverwritesDetachedCoveredNextSubtitle() {
+    @Test func segmentArrowDragClosesSingleGapWithoutOverwritingDetachedNextSubtitle() {
         let model = ContentViewModel(previewMode: false)
         let current = SubtitleSegment(index: 1, start: 0.0, end: 1.0, text: "Current")
         let next = SubtitleSegment(index: 2, start: 1.5, end: 2.0, text: "Next")
@@ -2355,9 +2346,10 @@ extension ContentViewModelTests {
         model.beginSubtitleBoundaryDrag(segmentID: current.id, edge: .end, behavior: .singleEdge)
         model.updateSubtitleBoundaryDrag(segmentID: current.id, edge: .end, behavior: .singleEdge, targetFrame: 75)
 
-        #expect(model.subtitles.map(\.id) == [current.id])
+        #expect(model.subtitles.map(\.id) == [current.id, next.id])
         #expect(abs(model.subtitles[0].start - 0.0) < 0.0001)
-        #expect(abs(model.subtitles[0].end - 2.5) < 0.0001)
+        #expect(abs(model.subtitles[0].end - 1.5) < 0.0001)
+        #expect(abs(model.subtitles[1].start - 1.5) < 0.0001)
         #expect(model.canUndoSubtitleEdit == false)
 
         model.finishSubtitleBoundaryDrag(segmentID: current.id, edge: .end, behavior: .singleEdge, targetFrame: 75)

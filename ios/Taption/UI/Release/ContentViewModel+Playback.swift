@@ -117,7 +117,6 @@ extension ContentViewModel {
         importAccessBridgeURLByFileKey = [:]
         selectedVideoURL?.stopAccessingSecurityScopedResource()
         selectedSrtURL?.stopAccessingSecurityScopedResource()
-        clearAV1SoftwarePlayback()
         selectedVideoURL = nil
         selectedPhotoLibraryVideoIdentifier = nil
         loadedMediaRuntimeOverrides = nil
@@ -213,7 +212,7 @@ extension ContentViewModel {
         guard editableTimelineTotalFrames > 0 else { return }
         let targetFrame = FrameClockSync.clampedFrame(frame, totalFrames: editableTimelineTotalFrames)
         guard targetFrame != videoState.currentFrame else { return }
-        seek(toFrame: targetFrame, exact: isUsingAV1SoftwarePlayback, clearsSelection: false)
+        seek(toFrame: targetFrame, clearsSelection: false)
         logAutomation("video_frame_jump_previewed", fields: ["target_frame": .int(targetFrame)])
     }
 
@@ -346,7 +345,6 @@ extension ContentViewModel {
         let cmTime = FrameClockSync.cmTime(for: targetState.currentFrame, fps: targetState.fps)
         let tolerance = PlaybackSeekPolicy.tolerance(exact: exact, fps: videoState.fps)
         playbackController.seek(to: cmTime, tolerance: tolerance, cancelsPendingSeeks: true)
-        seekAV1SoftwarePlayback(to: targetState.currentTime, exact: exact)
         setPlaybackActive(playbackController.isPlaying)
         _ = syncPlaybackActiveSubtitleIfNeeded(currentFrame: targetState.currentFrame)
         videoState = targetState
@@ -369,29 +367,11 @@ extension ContentViewModel {
         _ = syncPlaybackActiveSubtitleIfNeeded(currentFrame: targetState.currentFrame)
         guard targetState != videoState else { return }
         videoState = targetState
-        // AV1 drag preview must update even when the main seek coalescer skips
-        // a full seek tick. Playback works through SwiftVLC, so paused scrubs
-        // need both a fast software seek and a thumbnail refresh here.
-        previewAV1SoftwarePlaybackIfNeeded(
-            at: targetState.currentTime,
-            reason: "timeline_preview"
-        )
     }
 
-    func setPlaybackActive(_ playing: Bool, forceAV1Sync: Bool = false) {
+    func setPlaybackActive(_ playing: Bool) {
         playbackController.syncPlaybackActive(playing)
-        guard isPlaying != playing || forceAV1Sync else { return }
-        let anchoredTime = videoState.currentTime
-        if playing {
-            clearAV1SoftwarePreviewThumbnail()
-            if isUsingAV1SoftwarePlayback {
-                // AV1 software playback can keep advancing underneath the
-                // paused preview overlay, so every resume must re-anchor the
-                // libVLC player to the model time before playback continues.
-                seekAV1SoftwarePlayback(to: anchoredTime, exact: true)
-            }
-        }
-        syncAV1SoftwarePlayback(playing: playing)
+        guard isPlaying != playing else { return }
         let now = ProcessInfo.processInfo.systemUptime
         let context = playbackPerformanceContext(for: videoState)
         let resource = playbackResourceSampler()
@@ -399,10 +379,6 @@ extension ContentViewModel {
             ? playbackPerformanceMonitor.start(now: now, context: context, resource: resource)
             : playbackPerformanceMonitor.stop(now: now, context: context, resource: resource)
         isPlaying = playing
-        if !playing, isUsingAV1SoftwarePlayback {
-            seekAV1SoftwarePlayback(to: anchoredTime, exact: true)
-            requestAV1SoftwarePreviewThumbnail(at: anchoredTime, reason: "pause")
-        }
         logPlaybackPerformanceEvent(event)
     }
 

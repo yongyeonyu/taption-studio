@@ -91,7 +91,7 @@ struct SubtitleEditorRowView: View {
 
     var body: some View {
         Group {
-            if segment.isGap {
+            if showsIdleSilenceRow {
                 silenceRow
             } else {
                 subtitleRow
@@ -166,7 +166,6 @@ struct SubtitleEditorRowView: View {
             flushPendingTextCommit()
         }
         .onChange(of: isTextFocused) { _, focused in
-            guard !segment.isGap else { return }
             if !focused {
                 flushPendingTextCommit()
             }
@@ -176,7 +175,6 @@ struct SubtitleEditorRowView: View {
             onTextFocusChanged(segment.id, focused)
         }
         .onChange(of: forceTextFocus) { _, shouldFocus in
-            guard !segment.isGap else { return }
             if shouldFocus {
                 requestTextFocus()
             } else if isTextFocused,
@@ -185,7 +183,7 @@ struct SubtitleEditorRowView: View {
             }
         }
         .onAppear {
-            guard forceTextFocus, !segment.isGap else { return }
+            guard forceTextFocus else { return }
             requestTextFocus()
         }
         .onChange(of: segment.text) { _, newValue in
@@ -219,6 +217,10 @@ struct SubtitleEditorRowView: View {
 
     var isEditingText: Bool {
         forceTextFocus || isTextFocused
+    }
+
+    var showsIdleSilenceRow: Bool {
+        segment.isGap && !isEditingText && activeEditingSubtitleEditorID != segment.id
     }
 
     func selectRowIfDisplayMode() {

@@ -1,18 +1,13 @@
 import SwiftUI
 import AVFoundation
 import MediaPlayer
-import SwiftVLC
 import UIKit
 import os
 
 fileprivate let videoPlayerPanelLogger = Logger(subsystem: "com.taption.app", category: "VideoPlayerPanel")
 
 struct VideoPlayerPanelView: View {
-    private static let av1PausedLayoutRefreshDebounceNanoseconds: UInt64 = 120_000_000
-
     let player: AVPlayer?
-    let av1SoftwarePlayer: SwiftVLC.Player?
-    let av1SoftwarePreviewImage: UIImage?
     let videoState: VideoPresentationState
     let isVideoLoaded: Bool
     let isPlaying: Bool
@@ -24,7 +19,6 @@ struct VideoPlayerPanelView: View {
     let keyboardHeight: CGFloat
     let shouldInterceptEditingDismiss: Bool
     let onDismissEditingTouch: () -> Void
-    let onRefreshPausedAV1Frame: () -> Void
     let onTogglePlayback: () -> Void
     let onSeekZero: () -> Void
     let onRequestFrameJump: () -> Void
@@ -36,8 +30,6 @@ struct VideoPlayerPanelView: View {
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
     @State private var volume: Float = 1.0
     @State private var isVolumeInteracting = false
-    @State private var lastAV1DrawableSize: CGSize = .zero
-    @State private var pendingAV1LayoutRefreshTask: Task<Void, Never>?
     private let volumeSliderInteractionWidth: CGFloat = 132
 
     var body: some View {
@@ -51,7 +43,6 @@ struct VideoPlayerPanelView: View {
                     contentSize: videoState.resolution,
                     in: CGRect(origin: .zero, size: proxy.size)
                 )
-                let isAV1Source = VideoPlaybackCodecRegistration.isAV1CodecLabel(videoState.details.codec)
 
                 ZStack {
                     VideoWidgetEditingDismissOverlay(
@@ -66,14 +57,7 @@ struct VideoPlayerPanelView: View {
 
                     Rectangle()
                         .fill(chromeStyle.panelBackgroundAlt)
-                    if let av1SoftwarePlayer {
-                        AV1SoftwareVideoPlayerView(player: av1SoftwarePlayer)
-                            // SwiftVLC drawable ownership must not follow edit/keyboard layout.
-                            // Recreating it during keyboard animation can block the main thread.
-                            .id(ObjectIdentifier(av1SoftwarePlayer))
-                            .clipped()
-
-                    } else if let player, !isAV1Source {
+                    if let player {
                         LightweightVideoPlayerView(player: player)
                             .clipped()
                     } else if isVideoLoaded {
@@ -119,20 +103,6 @@ struct VideoPlayerPanelView: View {
                         .allowsHitTesting(false)
                     }
 
-
-                }
-                .onAppear {
-                    lastAV1DrawableSize = videoContentRect.size
-                }
-                .onChange(of: videoContentRect.size) { previousSize, nextSize in
-                    handleAV1DrawableSizeChanged(
-                        previousSize: previousSize,
-                        nextSize: nextSize
-                    )
-                }
-                .onDisappear {
-                    pendingAV1LayoutRefreshTask?.cancel()
-                    pendingAV1LayoutRefreshTask = nil
                 }
                 .onChange(of: volume) { _, newValue in
                     let clamped = min(1, max(0, newValue))
@@ -263,34 +233,6 @@ struct VideoPlayerPanelView: View {
                 .accessibilityElement(children: .contain)
                 .accessibilityIdentifier("panel.video_player")
             }
-        }
-    }
-
-    private func handleAV1DrawableSizeChanged(
-        previousSize: CGSize,
-        nextSize: CGSize
-    ) {
-        lastAV1DrawableSize = nextSize
-        guard VideoPlayerPanelLayoutRefreshPolicy.shouldRefreshPausedAV1Frame(
-            previousSize: previousSize,
-            nextSize: nextSize,
-            hasAV1SoftwarePlayer: av1SoftwarePlayer != nil,
-            isPlaying: isPlaying
-        ) else {
-            return
-        }
-
-        pendingAV1LayoutRefreshTask?.cancel()
-        pendingAV1LayoutRefreshTask = Task { @MainActor in
-            do {
-                try await Task.sleep(nanoseconds: Self.av1PausedLayoutRefreshDebounceNanoseconds)
-            } catch {
-                return
-            }
-            guard nextSize == lastAV1DrawableSize else {
-                return
-            }
-            onRefreshPausedAV1Frame()
         }
     }
 
@@ -756,6 +698,46 @@ struct VerticalVolumeSlider: View {
                 .fill(Color.black.opacity(0.3))
         )
         .opacity(isInteracting ? 1.0 : 0.3)
+        .background(
+            GeometryReader { geo in
+                Color.clear
+                    .onAppear {
+                        let globalFrame = geo.frame(in: .global)
+                        VolumeSliderWindowOverlayManager.shared.install(
+                            frame: globalFrame,
+                            trackHeight: volumeTrackHeight,
+                            verticalPadding: volumeSliderTrackVerticalPadding,
+                            currentVolume: volume
+                        )
+                        VolumeSliderWindowOverlayManager.shared.onDragBegan = {
+                            applyVolumeInteractionStart()
+                        }
+                        VolumeSliderWindowOverlayManager.shared.onVolumeChanged = { newVolume in
+                            applyVolume(newVolume)
+                        }
+                        VolumeSliderWindowOverlayManager.shared.onDragEnded = { finalVolume in
+                            applyVolume(finalVolume)
+                            finalizeDragDirect()
+                        }
+                    }
+                    .onChange(of: geo.frame(in: .global)) { _, newFrame in
+                        if VolumeSliderWindowOverlayManager.shared.isInstalled {
+                            VolumeSliderWindowOverlayManager.shared.install(
+                                frame: newFrame,
+                                trackHeight: volumeTrackHeight,
+                                verticalPadding: volumeSliderTrackVerticalPadding,
+                                currentVolume: volume
+                            )
+                        }
+                    }
+            }
+        )
+        .onDisappear {
+            VolumeSliderWindowOverlayManager.shared.uninstall()
+        }
+        .onChange(of: volume) { _, newValue in
+            VolumeSliderWindowOverlayManager.shared.setVolume(newValue)
+        }
 
 
 

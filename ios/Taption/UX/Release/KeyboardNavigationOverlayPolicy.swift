@@ -18,7 +18,7 @@ enum KeyboardNavigationOverlayMode: String, Equatable, Sendable {
     }
 
     var supportsVerticalNavigation: Bool {
-        self == .subtitleEditor
+        true
     }
 }
 
@@ -149,29 +149,23 @@ enum KeyboardNavigationOverlayPolicy {
         overlaySize: CGSize = overlaySize
     ) -> [ControlPlacement] {
         let horizontalY = overlaySize.height / 2
+        let topY = arrowDiameter / 2
         let bottomY = overlaySize.height - arrowDiameter / 2
-        let segmentOffset = centerDiameter / 2 + buttonGap + arrowDiameter / 2
 
         switch mode {
         case .subtitleEditor:
             return [
-                ControlPlacement(kind: .up, center: CGPoint(x: overlaySize.width / 2, y: arrowDiameter / 2)),
-                ControlPlacement(kind: .down, center: CGPoint(x: overlaySize.width / 2, y: overlaySize.height - arrowDiameter / 2)),
+                ControlPlacement(kind: .up, center: CGPoint(x: overlaySize.width / 2, y: topY)),
+                ControlPlacement(kind: .down, center: CGPoint(x: overlaySize.width / 2, y: bottomY)),
                 ControlPlacement(kind: .left, center: CGPoint(x: arrowDiameter / 2, y: horizontalY)),
                 ControlPlacement(kind: .right, center: CGPoint(x: overlaySize.width - arrowDiameter / 2, y: horizontalY))
             ]
         case .timeline:
             return [
-                ControlPlacement(
-                    kind: .previousSegment,
-                    center: CGPoint(x: overlaySize.width / 2 - segmentOffset, y: horizontalY)
-                ),
-                ControlPlacement(
-                    kind: .nextSegment,
-                    center: CGPoint(x: overlaySize.width / 2 + segmentOffset, y: horizontalY)
-                ),
-                ControlPlacement(kind: .left, center: CGPoint(x: arrowDiameter / 2, y: bottomY)),
-                ControlPlacement(kind: .right, center: CGPoint(x: overlaySize.width - arrowDiameter / 2, y: bottomY))
+                ControlPlacement(kind: .up, center: CGPoint(x: overlaySize.width / 2, y: topY)),
+                ControlPlacement(kind: .down, center: CGPoint(x: overlaySize.width / 2, y: bottomY)),
+                ControlPlacement(kind: .left, center: CGPoint(x: arrowDiameter / 2, y: horizontalY)),
+                ControlPlacement(kind: .right, center: CGPoint(x: overlaySize.width - arrowDiameter / 2, y: horizontalY))
             ]
         }
     }

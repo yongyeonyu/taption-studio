@@ -521,7 +521,7 @@ extension SubtitleFrameTrackGestureManager {
         enableMagnetSnapping: Bool = true,
         snapDistance: Int = 4
     ) -> Int? {
-        guard enableMagnetSnapping else { return nil }
+        let _ = enableMagnetSnapping
         let rows = SubtitleTimelineRows.renumber(source)
         let ranges = SubtitleBoundaryAdjustment.frameRangesByID(from: rows, fps: FrameClockSync.normalizeFPS(fps))
         guard let index = rows.firstIndex(where: { $0.id == segmentID && !$0.isGap }),

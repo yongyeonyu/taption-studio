@@ -3,7 +3,6 @@ import AVKit
 import Combine
 import Foundation
 import SwiftUI
-import SwiftVLC
 import UniformTypeIdentifiers
 
 @MainActor
@@ -142,12 +141,7 @@ final class ContentViewModel: ObservableObject {
     let previewMode: Bool
     let subtitleEditHapticProvider: HapticFeedbackProviding
 
-    let av1SoftwarePlaybackController = AV1SoftwarePlaybackController()
-
     @Published var player: AVPlayer?
-    @Published var av1SoftwarePlayer: SwiftVLC.Player?
-    @Published var av1SoftwarePreviewImage: UIImage?
-    var av1SoftwarePreviewMedia: SwiftVLC.Media?
     @Published var selectedVideoURL: URL?
     @Published var selectedPhotoLibraryVideoIdentifier: String?
     @Published var selectedSrtURL: URL?
@@ -243,6 +237,7 @@ final class ContentViewModel: ObservableObject {
     @Published var isAV1TranscodingInProgress = false
     @Published var av1TranscodingProgress: Double = 0.0
     var activeAV1TranscodeSession: AVAssetExportSession? = nil
+    var activeAV1TranscodeOutputURL: URL? = nil
     var loadedMediaRuntimeOverrides: LoadedMediaRuntimeOverrides?
     var mediaOpenPreparationTask: Task<Void, Never>?
     private var progressObserver: Any?
@@ -328,9 +323,6 @@ final class ContentViewModel: ObservableObject {
     var waveformSpeechRegionSession = WaveformSpeechRegionLoadSession()
     var metadataLoadTask: Task<Void, Never>?
     var launchInterstitialTask: Task<Void, Never>?
-    var av1SoftwarePreviewTask: Task<Void, Never>?
-    var av1SoftwarePreviewRequestID: UUID?
-    var av1SoftwarePreviewMilliseconds: Int64?
     var playbackPerformanceMonitor = PlaybackPerformanceMonitor()
     var waveformSeekCoalescer = TimelineScrubSeekCoalescer()
     var timelineNavigationSeekCoalescer = TimelineScrubSeekCoalescer()
@@ -593,7 +585,6 @@ final class ContentViewModel: ObservableObject {
         waveformLoadTask?.cancel()
         deferredWaveformStartTask?.cancel()
         metadataLoadTask?.cancel()
-        av1SoftwarePreviewTask?.cancel()
         subtitleAutosaveTask?.cancel()
         subtitleVideoExportTask?.cancel()
         premiumProductLoadTask?.cancel()
@@ -602,10 +593,6 @@ final class ContentViewModel: ObservableObject {
         waveformSpeechRegionSession.loadTask?.cancel()
         waveformSpeechRegionSession.deferredStartTask?.cancel()
         launchInterstitialTask?.cancel()
-        let av1SoftwarePlaybackController = av1SoftwarePlaybackController
-        Task { @MainActor in
-            av1SoftwarePlaybackController.clear()
-        }
         if let progressObserver = progressObserver {
             NotificationCenter.default.removeObserver(progressObserver)
         }

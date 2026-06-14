@@ -142,10 +142,10 @@ extension EditorCanvasView {
                 currentID: currentID,
                 direction: .up
             ) else {
-                editorMode = .editingSubtitleEditor(segmentID: currentID)
+                editorMode = .editingTimeline(segmentID: currentID)
                 return
             }
-            beginSubtitleEditorTextEditing(
+            beginTimelineSubtitleTextEditing(
                 targetID,
                 syncPlayback: false,
                 recenterSelection: true
@@ -184,10 +184,10 @@ extension EditorCanvasView {
                 currentID: currentID,
                 direction: .down
             ) else {
-                editorMode = .editingSubtitleEditor(segmentID: currentID)
+                editorMode = .editingTimeline(segmentID: currentID)
                 return
             }
-            beginSubtitleEditorTextEditing(
+            beginTimelineSubtitleTextEditing(
                 targetID,
                 syncPlayback: false,
                 recenterSelection: true
@@ -359,21 +359,11 @@ extension EditorCanvasView {
     }
 
     private func textEditingMode(_ mode: KeyboardNavigationOverlayMode, segmentID: UUID) -> EditorMode {
-        switch mode {
-        case .subtitleEditor:
-            return .editingSubtitleEditor(segmentID: segmentID)
-        case .timeline:
-            return .editingTimeline(segmentID: segmentID)
-        }
+        return .editingTimeline(segmentID: segmentID)
     }
 
     private func isEditingTextInputMode(_ mode: KeyboardNavigationOverlayMode, segmentID: UUID) -> Bool {
-        switch mode {
-        case .subtitleEditor:
-            return editorMode.editingSubtitleEditorID == segmentID
-        case .timeline:
-            return editorMode.editingTimelineSubtitleID == segmentID
-        }
+        return editorMode.editingTimelineSubtitleID == segmentID
     }
 
 }

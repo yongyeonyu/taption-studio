@@ -104,6 +104,7 @@ struct SubtitleEditorPanelView: View {
                                         .coordinateSpace(name: SubtitleEditorScrollCoordinateSpace.name)
                                         .scrollIndicators(.hidden)
                                         .scrollPosition($scrollPosition)
+                                        .scrollDismissesKeyboard(.never)
                                         .background(
                                             SubtitleEditorScrollViewResolver(
                                                 scrollDriver: scrollDriver,

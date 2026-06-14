@@ -82,7 +82,7 @@ extension SubtitleEditorRowView {
                             ),
                             accessibilityIdentifier: "field.subtitle_segment_text.\(segment.index)",
                             keyboardNavigationController: keyboardNavigationController,
-                            keyboardNavigationMode: .subtitleEditor,
+                            keyboardNavigationMode: .timeline,
                             keyboardNavigationSegmentID: segment.id,
                             onReturnWithoutShift: {
                                 isTextFocused = false

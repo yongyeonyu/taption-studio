@@ -25,7 +25,7 @@ enum SubtitleEditorTapGesturePolicy {
             return .select
         }
 
-        if !isGap && tapCount >= 2 && (target == .rowChrome || target == .subtitleText) {
+        if tapCount >= 2 && (target == .rowChrome || target == .subtitleText) {
             return .beginTextEditing
         }
 

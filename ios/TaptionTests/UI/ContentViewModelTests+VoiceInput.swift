@@ -430,7 +430,7 @@ extension ContentViewModelTests {
         #expect(transcriber.startCallCount == 0)
     }
 
-    @Test func releaseSurfaceAdjacentSubtitleSelectionCentersPlayheadOnTargetSegment() {
+    @Test func releaseSurfaceAdjacentSubtitleSelectionCentersPlayheadOnNextEditableRowIncludingGap() {
         let appEnvironment = AppEnvironment(
             environment: [
                 "AISS_APP_CHANNEL": "internal",
@@ -452,10 +452,24 @@ extension ContentViewModelTests {
         )
         model.selectedSubtitleID = first.id
 
+        let expectedGap = model.timelineSubtitles.first { segment in
+            segment.isGap && abs(segment.start - 0.2) < 0.0001 && abs(segment.end - 1.0) < 0.0001
+        }
+        #expect(expectedGap != nil)
+
+        let gapRange = expectedGap.map { FrameClockSync.segmentFrameRange(for: $0, fps: 30) }
+        let expectedFrame = gapRange.map { range in
+            let upperPlayableFrame = max(range.lowerBound, range.upperBound - 1)
+            return min(
+                upperPlayableFrame,
+                range.lowerBound + max(0, (upperPlayableFrame - range.lowerBound) / 2)
+            )
+        }
+
         model.selectAdjacentSubtitleSegment(direction: 1)
 
-        #expect(model.selectedSubtitleID == second.id)
-        #expect(model.videoState.currentFrame == 44)
+        #expect(model.selectedSubtitleID == expectedGap?.id)
+        #expect(model.videoState.currentFrame == expectedFrame)
     }
 
     @Test func voiceScriptNavigationAutomaticallyStartsNewSpeechSession() async throws {

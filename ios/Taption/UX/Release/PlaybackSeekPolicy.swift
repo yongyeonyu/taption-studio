@@ -25,19 +25,7 @@ enum PlaybackSeekPolicy {
         return min(maximumPreviewToleranceSeconds, max(videoFrameDuration, displayFrameDuration))
     }
 
-    static func timelineScrubRequiresExactSeek(
-        finished: Bool,
-        isUsingAV1SoftwarePlayback: Bool
-    ) -> Bool {
-        // AV1 software preview must not use fast/keyframe seeks while dragging;
-        // sparse keyframes make the video look frozen until release.
-        finished || isUsingAV1SoftwarePlayback
-    }
-
-    static func shouldRenderPausedAV1PreviewFrame(
-        isUsingAV1SoftwarePlayback: Bool,
-        isPlaying: Bool
-    ) -> Bool {
-        isUsingAV1SoftwarePlayback && !isPlaying
+    static func timelineScrubRequiresExactSeek(finished: Bool) -> Bool {
+        finished
     }
 }

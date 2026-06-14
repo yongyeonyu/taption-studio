@@ -1,6 +1,5 @@
 import AVKit
 import SwiftUI
-import SwiftVLC
 import UIKit
 
 struct EditorCanvasView: View {
@@ -50,8 +49,6 @@ struct EditorCanvasView: View {
     let canRedoSubtitleEdit: Bool
     let onRedoSubtitleEdit: () -> Bool
     let player: AVPlayer?
-    let av1SoftwarePlayer: SwiftVLC.Player?
-    let av1SoftwarePreviewImage: UIImage?
     let videoState: VideoPresentationState
     let waveformCache: WaveformLowResolutionCache
     let waveformLoadState: WaveformLoadState
@@ -78,7 +75,6 @@ struct EditorCanvasView: View {
     let isPlaying: Bool
     let isSelectedSubtitleLoopPlaybackActive: Bool
     let activeSubtitleText: String
-    let onRefreshPausedAV1Frame: () -> Void
     let onOpenFiles: () -> Void
     let onOpenVideo: () -> Void
     let onOpenRecentProject: (RecentProjectEntry) -> Void
@@ -692,11 +688,7 @@ struct EditorCanvasView: View {
                 if let id = newValue {
                     prepareTextEditingTransferIfNeeded(to: id)
                 }
-                if case .editingSubtitleEditor = editorMode {
-                    if let id = newValue {
-                        editorMode = .editingSubtitleEditor(segmentID: id)
-                    }
-                } else if case .editingTimeline = editorMode {
+                if case .editingTimeline = editorMode {
                     if let id = newValue {
                         editorMode = .editingTimeline(segmentID: id)
                     }

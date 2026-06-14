@@ -10,6 +10,9 @@ extension SubtitleBoundaryAdjustment {
         magnetSnappingStrengthStep: Int,
         allowExactAttachment: Bool = false
     ) -> Bool {
+        if requestedFrame == attachmentFrame {
+            return true
+        }
         guard enableMagnetSnapping else { return false }
         return (allowExactAttachment && requestedFrame == attachmentFrame)
             || abs(requestedFrame - attachmentFrame)

@@ -6,21 +6,31 @@ import Photos
 // MARK: - Extension
 extension ContentViewModel {
         func loadVideo(from url: URL) {
-            let sourceName = url.lastPathComponent
-            let directAsset = Self.previewAsset(for: url)
-            
-            Task {
-                let isAV1 = await detectAV1Codec(in: directAsset)
-                if isAV1 {
-                    av1TranscodingPrompt = AV1TranscodingAlertPromptState(sourceURL: url, photoAsset: nil)
-                    return
-                }
-                
-                self.mediaOpenPreparationTask?.cancel()
-                self.mediaOpenPreparationTask = nil
+            loadVideoDirectlyIfAllowed(
+                from: url,
+                displayName: url.lastPathComponent,
+                skipAV1Prompt: false
+            )
+        }
+
+        func loadPhotoLibraryVideo(_ video: PhotoLibraryVideoPlaybackAsset) {
+            openPhotoLibraryVideoDirectlyIfAllowed(
+                video,
+                skipAV1Prompt: false
+            )
+        }
+
+        func loadVideoDirectlyIfAllowed(
+            from url: URL,
+            displayName: String,
+            skipAV1Prompt: Bool
+        ) {
+            let openDirectVideo = { [weak self] in
+                guard let self else { return }
+                let directAsset = Self.previewAsset(for: url)
                 self.openLoadedMedia(
                     using: self.makeLoadedMediaOpenContext(
-                        sourceName: sourceName,
+                        sourceName: displayName,
                         resolved: ResolvedVideoPlaybackAsset(
                             playbackAsset: directAsset,
                             metadataAsset: directAsset,
@@ -36,22 +46,49 @@ extension ContentViewModel {
                             filename: AutomationLogger.pathTail(url),
                             playbackSource: "file_direct"
                         ),
-                        statusMessage: AppUIStrings.videoLoadedMessage(sourceName)
+                        statusMessage: AppUIStrings.videoLoadedMessage(displayName)
                     )
                 )
             }
-        }
-    
-        func loadPhotoLibraryVideo(_ video: PhotoLibraryVideoPlaybackAsset) {
-            Task {
-                let isAV1 = await detectAV1Codec(in: video.asset)
-                if isAV1 {
-                    av1TranscodingPrompt = AV1TranscodingAlertPromptState(sourceURL: nil, photoAsset: video)
-                    return
+
+            self.mediaOpenPreparationTask?.cancel()
+            self.mediaOpenPreparationTask = nil
+
+            guard !skipAV1Prompt, !previewMode, !Self.isRunningTests() else {
+                openDirectVideo()
+                return
+            }
+
+            let detectionTask = Task { [weak self] in
+                guard let self else { return }
+                let isAccessing = url.startAccessingSecurityScopedResource()
+                defer {
+                    if isAccessing {
+                        url.stopAccessingSecurityScopedResource()
+                    }
                 }
-                
-                self.mediaOpenPreparationTask?.cancel()
-                self.mediaOpenPreparationTask = nil
+                let isAV1 = await self.detectAV1Codec(in: Self.previewAsset(for: url))
+                guard !Task.isCancelled else { return }
+                if isAV1 {
+                    self.av1TranscodingPrompt = AV1TranscodingAlertPromptState(
+                        sourceURL: url,
+                        photoAsset: nil,
+                        displayName: displayName
+                    )
+                    self.statusMessage = "AV1 video detected. Transcode required before editing."
+                } else {
+                    openDirectVideo()
+                }
+            }
+            self.mediaOpenPreparationTask = detectionTask
+        }
+
+        func openPhotoLibraryVideoDirectlyIfAllowed(
+            _ video: PhotoLibraryVideoPlaybackAsset,
+            skipAV1Prompt: Bool
+        ) {
+            let openDirectVideo = { [weak self] in
+                guard let self else { return }
                 self.openLoadedMedia(
                     using: self.makeLoadedMediaOpenContext(
                         sourceName: video.displayName,
@@ -79,6 +116,31 @@ extension ContentViewModel {
                     )
                 )
             }
+
+            self.mediaOpenPreparationTask?.cancel()
+            self.mediaOpenPreparationTask = nil
+
+            guard !skipAV1Prompt, !previewMode, !Self.isRunningTests() else {
+                openDirectVideo()
+                return
+            }
+
+            let detectionTask = Task { [weak self] in
+                guard let self else { return }
+                let isAV1 = await self.detectAV1Codec(in: video.asset)
+                guard !Task.isCancelled else { return }
+                if isAV1 {
+                    self.av1TranscodingPrompt = AV1TranscodingAlertPromptState(
+                        sourceURL: nil,
+                        photoAsset: video,
+                        displayName: video.displayName
+                    )
+                    self.statusMessage = "AV1 video detected. Transcode required before editing."
+                } else {
+                    openDirectVideo()
+                }
+            }
+            self.mediaOpenPreparationTask = detectionTask
         }
     
         func replaceSelectedVideoURL(with url: URL) {
@@ -147,7 +209,6 @@ extension ContentViewModel {
             applyFrameQuantizationOverlapCorrectionIfNeeded(context: "video_metadata")
             autoRepairImportedSubtitleErrorsIfNeeded(context: "video_metadata")
             createPreloadedVoiceInputPlaceholderIfNeeded()
-            configureAV1SoftwarePlaybackIfNeeded(metadata: metadata, sourceName: sourceName)
         }
     
         func applyProjectTimelineMetadata(_ mappedFields: AISSProjectMappedFields) {
@@ -262,7 +323,6 @@ extension ContentViewModel {
     
         func openLoadedMedia(using context: LoadedMediaOpenContext) {
             playbackController.clear()
-            clearAV1SoftwarePlayback()
             player = nil
             context.replaceSelection()
             loadedMediaRuntimeOverrides = context.runtimeOverrides
@@ -305,10 +365,6 @@ extension ContentViewModel {
                     Task { @MainActor in
                         guard let self else { return }
                         self.syncPlaybackState(currentTime: currentTime)
-                        // AV1 playback owns a separate SwiftVLC transport, so
-                        // delayed AVPlayer observer callbacks must never replay
-                        // a stale captured `playing` flag after the user has
-                        // already paused. Always read the live controller state.
                         self.setPlaybackActive(self.playbackController.isPlaying)
                     }
                 },
