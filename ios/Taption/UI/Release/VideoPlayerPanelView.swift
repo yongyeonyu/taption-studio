@@ -63,16 +63,9 @@ struct VideoPlayerPanelView: View {
                         .fill(chromeStyle.panelBackgroundAlt)
                     if let av1SoftwarePlayer {
                         AV1SoftwareVideoPlayerView(player: av1SoftwarePlayer)
-                            // SwiftVLC's drawable can stay visually stale after the
-                            // keyboard-driven subtitle edit layout toggles. Rebuild
-                            // the surface when the edit-dismiss interception state flips or keyboard state updates.
-                            .id(
-                                AV1VideoSurfaceResetToken(
-                                    playerID: ObjectIdentifier(av1SoftwarePlayer),
-                                    editingActive: isEditing || shouldInterceptEditingDismiss,
-                                    isKeyboardVisible: keyboardHeight > 80
-                                )
-                            )
+                            // SwiftVLC drawable ownership must not follow edit/keyboard layout.
+                            // Recreating it during keyboard animation can block the main thread.
+                            .id(ObjectIdentifier(av1SoftwarePlayer))
                             .clipped()
                         if !isPlaying, let av1SoftwarePreviewImage {
                             Image(uiImage: av1SoftwarePreviewImage)
@@ -325,13 +318,6 @@ struct VideoPlayerPanelView: View {
     }
 
 }
-
-private struct AV1VideoSurfaceResetToken: Hashable {
-    let playerID: ObjectIdentifier
-    let editingActive: Bool
-    let isKeyboardVisible: Bool
-}
-
 private final class SystemVolumeBridge {
     static let shared = SystemVolumeBridge()
 

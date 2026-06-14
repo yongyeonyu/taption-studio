@@ -164,6 +164,7 @@ struct EditorCanvasView: View {
     @State var isPlayheadMovementVisualActive = false
     @State var isPlayheadSliceDragActive = false
     @State var trackpadSliceVisualOffsetY: CGFloat = 0
+    @State var keyboardHideBeganWithActiveTextInput = false
     @State var activeEditorLayoutPreference: EditorWidgetLayoutPreference?
     @State var liveSubtitleStyleSettings: SubtitleStyleSettings?
     @State var didRequestForcedSubtitleSplitPopup = false
@@ -734,6 +735,10 @@ struct EditorCanvasView: View {
 
     private func handleKeyboardWillHide() {
         let previousKeyboardHeight = keyboardHeight
+        keyboardHideBeganWithActiveTextInput = textInputNavigationController.hasAnyActiveTextInputRegistration
+            && textInputNavigationController.pendingSubtitleEditorTransferTargetID == nil
+            && textInputNavigationController.focusAcquisitionShieldSegmentID == nil
+            && !textInputNavigationController.isKeyboardRetentionActive
         keyboardHeight = 0
         if KeyboardNavigationOverlayPolicy.shouldDismissEditingOnSoftwareKeyboardHide(
             keyboardHeight: previousKeyboardHeight,
@@ -756,14 +761,17 @@ struct EditorCanvasView: View {
     }
 
     private func finalizeKeyboardDismissIfNeeded() {
-        if KeyboardNavigationOverlayPolicy.shouldFinalizeEditingOnSoftwareKeyboardDidHide(
+        let shouldFinalizeEditing = KeyboardNavigationOverlayPolicy.shouldFinalizeEditingOnSoftwareKeyboardDidHide(
             isKeyboardRetentionActive: textInputNavigationController.isKeyboardRetentionActive,
             hasPendingSubtitleEditorTransfer: textInputNavigationController.pendingSubtitleEditorTransferTargetID != nil,
             hasPendingSubtitleEditorFocusAcquisition: textInputNavigationController.focusAcquisitionShieldSegmentID != nil,
             hasActiveTextInputRegistration: textInputNavigationController.hasAnyActiveTextInputRegistration,
+            keyboardHideBeganWithActiveTextInput: keyboardHideBeganWithActiveTextInput,
             editingSubtitleEditorID: editingSubtitleEditorID,
             editingTimelineSubtitleID: editingTimelineSubtitleID
-        ) {
+        )
+        keyboardHideBeganWithActiveTextInput = false
+        if shouldFinalizeEditing {
             dismissActiveSubtitleEditor()
             return
         }

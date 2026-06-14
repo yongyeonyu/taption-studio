@@ -129,37 +129,6 @@ extension SubtitleEditorRowView {
                                 .allowsHitTesting(true)
                             }
 
-                            if isSelected {
-                                SubtitleMultilineTextInputView(
-                                    text: $draftText,
-                                    isFocused: $isTextFocused,
-                                    font: .systemFont(
-                                        ofSize: EditorTextScaleMetrics.editorFontSize(for: editorInterfaceSettings),
-                                        weight: .regular
-                                    ),
-                                    textColor: subtitleTextColor,
-                                    textAlignment: SubtitleSegmentEditingPresentationPolicy.editorTextAlignment(
-                                        isEditing: isEditingText
-                                    ),
-                                    accessibilityIdentifier: "field.subtitle_segment_text.preload.\(segment.index)",
-                                    keyboardNavigationController: keyboardNavigationController,
-                                    keyboardNavigationMode: .subtitleEditor,
-                                    keyboardNavigationSegmentID: segment.id,
-                                    onReturnWithoutShift: {
-                                        isTextFocused = false
-                                    },
-                                    onMoveUp: {
-                                        keyboardNavigationController.onMoveUp?()
-                                    },
-                                    onMoveDown: {
-                                        keyboardNavigationController.onMoveDown?()
-                                    },
-                                    onTabPressed: onTabPressed
-                                )
-                                .frame(width: 1, height: 1)
-                                .opacity(0.001)
-                                .allowsHitTesting(false)
-                            }
                         }
                     }
                 }

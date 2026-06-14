@@ -257,12 +257,12 @@ enum KeyboardNavigationOverlayPolicy {
             return .subtitleEditor
         }
 
-        guard keyboardHeight > 80 else {
-            return .none
-        }
-
         if isTimelineSubtitleTextFocused || editingTimelineSubtitleID != nil {
             return .timeline
+        }
+
+        guard keyboardHeight > 80 else {
+            return .none
         }
 
         return .none
@@ -353,6 +353,7 @@ enum KeyboardNavigationOverlayPolicy {
         hasPendingSubtitleEditorTransfer: Bool,
         hasPendingSubtitleEditorFocusAcquisition: Bool,
         hasActiveTextInputRegistration: Bool,
+        keyboardHideBeganWithActiveTextInput: Bool,
         editingSubtitleEditorID: UUID?,
         editingTimelineSubtitleID: UUID?
     ) -> Bool {
@@ -360,6 +361,7 @@ enum KeyboardNavigationOverlayPolicy {
             && !hasPendingSubtitleEditorTransfer
             && !hasPendingSubtitleEditorFocusAcquisition
             && !hasActiveTextInputRegistration
+            && keyboardHideBeganWithActiveTextInput
             && (editingSubtitleEditorID != nil || editingTimelineSubtitleID != nil)
     }
 }

@@ -1,3 +1,10 @@
+## 2026-06-14 AV1 edit-entry freeze + keyboard-hide cancel rewrite
+
+1. Keep the AV1 SwiftVLC drawable stable across subtitle edit/keyboard layout changes by keying the player view only to the actual SwiftVLC player identity.
+2. Replace keyboard-did-hide finalization with an explicit "hide began from active text input" guard so transient keyboard hide notifications during first focus acquisition cannot cancel edit mode.
+3. Remove the hidden subtitle-editor preload text input so selected display rows do not create a competing UIKit text view before real edit entry.
+4. Prove with focused keyboard/focus tests, generic iOS build, connected iPad install/launch, then commit/push clean.
+
 ## 2026-06-14 move-mode destination rewrite + double-tap focus hardening
 
 1. Replace split segment-move preview/finish math with one resolved destination model so the red dotted guide, yellow move box, and committed reorder all share the same cursor-derived frame.

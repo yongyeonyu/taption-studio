@@ -195,6 +195,21 @@ struct KeyboardNavigationOverlayPolicyTests {
         #expect(context == .timeline)
     }
 
+    @Test func resolvedFocusContextKeepsTimelineEditingBeforeKeyboardFrameArrives() {
+        let context = KeyboardNavigationOverlayPolicy.resolvedFocusContext(
+            forcedMode: nil,
+            activeRegisteredMode: nil,
+            forceKeyboardLayout: false,
+            isSubtitleEditorTextFocused: false,
+            editingSubtitleEditorID: nil,
+            isTimelineSubtitleTextFocused: false,
+            editingTimelineSubtitleID: UUID(),
+            keyboardHeight: 0
+        )
+
+        #expect(context == .timeline)
+    }
+
     @Test func keyboardSafeAreaIgnoreRuleAlsoCoversTimelineSubtitleEditing() {
         #expect(
             KeyboardNavigationOverlayPolicy.shouldIgnoreKeyboardSafeAreaDuringTextEditing(
@@ -418,6 +433,7 @@ struct KeyboardNavigationOverlayPolicyTests {
                 hasPendingSubtitleEditorTransfer: false,
                 hasPendingSubtitleEditorFocusAcquisition: false,
                 hasActiveTextInputRegistration: false,
+                keyboardHideBeganWithActiveTextInput: true,
                 editingSubtitleEditorID: UUID(),
                 editingTimelineSubtitleID: nil
             )
@@ -428,8 +444,20 @@ struct KeyboardNavigationOverlayPolicyTests {
                 hasPendingSubtitleEditorTransfer: false,
                 hasPendingSubtitleEditorFocusAcquisition: false,
                 hasActiveTextInputRegistration: false,
+                keyboardHideBeganWithActiveTextInput: true,
                 editingSubtitleEditorID: nil,
                 editingTimelineSubtitleID: UUID()
+            )
+        )
+        #expect(
+            !KeyboardNavigationOverlayPolicy.shouldFinalizeEditingOnSoftwareKeyboardDidHide(
+                isKeyboardRetentionActive: false,
+                hasPendingSubtitleEditorTransfer: false,
+                hasPendingSubtitleEditorFocusAcquisition: false,
+                hasActiveTextInputRegistration: false,
+                keyboardHideBeganWithActiveTextInput: false,
+                editingSubtitleEditorID: UUID(),
+                editingTimelineSubtitleID: nil
             )
         )
         #expect(
@@ -438,6 +466,7 @@ struct KeyboardNavigationOverlayPolicyTests {
                 hasPendingSubtitleEditorTransfer: false,
                 hasPendingSubtitleEditorFocusAcquisition: false,
                 hasActiveTextInputRegistration: false,
+                keyboardHideBeganWithActiveTextInput: true,
                 editingSubtitleEditorID: UUID(),
                 editingTimelineSubtitleID: nil
             )
@@ -448,6 +477,7 @@ struct KeyboardNavigationOverlayPolicyTests {
                 hasPendingSubtitleEditorTransfer: true,
                 hasPendingSubtitleEditorFocusAcquisition: false,
                 hasActiveTextInputRegistration: false,
+                keyboardHideBeganWithActiveTextInput: true,
                 editingSubtitleEditorID: UUID(),
                 editingTimelineSubtitleID: nil
             )
@@ -458,6 +488,7 @@ struct KeyboardNavigationOverlayPolicyTests {
                 hasPendingSubtitleEditorTransfer: false,
                 hasPendingSubtitleEditorFocusAcquisition: false,
                 hasActiveTextInputRegistration: false,
+                keyboardHideBeganWithActiveTextInput: true,
                 editingSubtitleEditorID: nil,
                 editingTimelineSubtitleID: nil
             )
@@ -468,6 +499,7 @@ struct KeyboardNavigationOverlayPolicyTests {
                 hasPendingSubtitleEditorTransfer: false,
                 hasPendingSubtitleEditorFocusAcquisition: true,
                 hasActiveTextInputRegistration: false,
+                keyboardHideBeganWithActiveTextInput: true,
                 editingSubtitleEditorID: UUID(),
                 editingTimelineSubtitleID: nil
             )
@@ -478,6 +510,7 @@ struct KeyboardNavigationOverlayPolicyTests {
                 hasPendingSubtitleEditorTransfer: false,
                 hasPendingSubtitleEditorFocusAcquisition: false,
                 hasActiveTextInputRegistration: true,
+                keyboardHideBeganWithActiveTextInput: true,
                 editingSubtitleEditorID: UUID(),
                 editingTimelineSubtitleID: nil
             )
