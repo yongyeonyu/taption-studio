@@ -335,6 +335,38 @@ struct SubtitleFrameTrackGestureManagerTests {
         #expect(manager.activeBoundarySnapFeedback?.candidateKind == "subtitle")
     }
 
+    @Test func segmentMoveLeftGuideUsesCoveredRowEndInsteadOfNearestStartBoundary() {
+        let manager = SubtitleFrameTrackGestureManager()
+        let okay = SubtitleSegment(index: 1, start: 0.43, end: 1.50, text: "Okay")
+        let here78 = SubtitleSegment(index: 2, start: 1.50, end: 2.77, text: "Here 78")
+        let seventyEight = SubtitleSegment(index: 3, start: 2.77, end: 4.27, text: "78")
+        let moving = SubtitleSegment(index: 4, start: 4.27, end: 6.71, text: "Moving")
+        let subtitles = [okay, here78, seventyEight, moving]
+        let videoState = VideoPresentationState(
+            currentTime: 0,
+            duration: 9,
+            currentFrame: 0,
+            totalFrames: 900,
+            fps: 100,
+            resolution: .zero,
+            sourceName: "short.mp4"
+        )
+
+        manager.beginSegmentMove(segmentID: moving.id, subtitles: subtitles, videoState: videoState)
+        _ = manager.updateSegmentMove(
+            segmentID: moving.id,
+            targetStartFrame: 200,
+            subtitles: subtitles,
+            videoState: videoState,
+            totalFrames: 900,
+            enableMagnetSnapping: true
+        )
+
+        #expect(manager.segmentMoveInsertionCursorFrame == 277)
+        #expect(manager.segmentMoveInsertionCursorRange?.startFrame == 277)
+        #expect(manager.activeBoundarySnapFeedback?.snapFrame == 277)
+    }
+
     @Test func segmentMoveRightFinishCommitsDisplayedCursorStart() {
         let manager = SubtitleFrameTrackGestureManager()
         let moving = SubtitleSegment(index: 1, start: 0.0, end: 1.0, text: "Moving")

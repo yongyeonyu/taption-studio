@@ -1,3 +1,10 @@
+## 2026-06-14 subtitle move left covered-row guide hotfix
+
+1. Stop left-move cursor snapping from choosing the nearest boundary when the cursor is already over a subtitle or silence row.
+2. Snap covered-row moves to that row's end boundary so dragging over "Here 78" shows the red guide at the white-circled boundary before "78".
+3. Add policy and gesture-manager tests for the screenshot frame layout.
+4. Re-run focused move tests, generic iOS build, and connected-iPad install/launch.
+
 ## 2026-06-14 subtitle move guide source-of-truth follow-up
 
 1. Restore whole-segment move finish semantics so `targetStartFrame` means the moved segment's destination start, not the red cursor frame.

@@ -201,6 +201,16 @@ extension SubtitleFrameTrackGestureManager {
         suppressGapCandidateAttachment: Bool
     ) -> Int {
         guard suppressGapCandidateAttachment else {
+            if direction == .left,
+               let coveredRowEndFrame = coveredSegmentMoveRowEndFrame(
+                   cursorFrame: rawCursorFrame,
+                   sourceRows: sourceRows,
+                   sourceFrameRanges: sourceFrameRanges,
+                   totalFrames: totalFrames,
+                   excluding: segmentID
+               ) {
+                return coveredRowEndFrame
+            }
             return SubtitleSegmentDragPreviewPolicy.constrainedMoveCursorFrame(
                 cursorFrame: rawCursorFrame,
                 direction: direction,
@@ -235,6 +245,31 @@ extension SubtitleFrameTrackGestureManager {
             return clampedCursor
         }
         return nearestSubtitleBoundary
+    }
+
+    func coveredSegmentMoveRowEndFrame(
+        cursorFrame: Int,
+        sourceRows: [SubtitleSegment],
+        sourceFrameRanges: [UUID: SubtitleBoundaryFrameRange],
+        totalFrames: Int,
+        excluding segmentID: UUID
+    ) -> Int? {
+        let clampedCursor = FrameClockSync.clampedFrame(cursorFrame, totalFrames: max(1, totalFrames))
+        return sourceRows
+            .filter { $0.id != segmentID }
+            .compactMap { row -> SubtitleBoundaryFrameRange? in
+                sourceFrameRanges[row.id]
+            }
+            .sorted {
+                if $0.startFrame == $1.startFrame {
+                    return $0.endFrame < $1.endFrame
+                }
+                return $0.startFrame < $1.startFrame
+            }
+            .first { range in
+                range.startFrame <= clampedCursor && clampedCursor <= range.endFrame
+            }
+            .map(\.endFrame)
     }
 
     func segmentMoveDirection(
