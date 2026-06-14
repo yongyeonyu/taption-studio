@@ -699,6 +699,9 @@ struct EditorCanvasView: View {
         .onChange(of: currentKeyboardFocusContext) { _, newValue in
             if newValue == .none {
                 floatingKeyboardNavigationCenter = nil
+                guard !textInputNavigationController.shouldPreserveFocusTransitionState else {
+                    return
+                }
                 textInputNavigationController.clear()
             }
         }
@@ -754,7 +757,8 @@ struct EditorCanvasView: View {
             return
         }
         guard !textInputNavigationController.isKeyboardRetentionActive,
-              textInputNavigationController.pendingSubtitleEditorTransferTargetID == nil else {
+              textInputNavigationController.pendingSubtitleEditorTransferTargetID == nil,
+              textInputNavigationController.focusAcquisitionShieldSegmentID == nil else {
             return
         }
         floatingKeyboardNavigationCenter = nil

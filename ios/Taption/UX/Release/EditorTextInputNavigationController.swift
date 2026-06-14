@@ -5,7 +5,7 @@ import UIKit
 @MainActor
 final class EditorTextInputNavigationController: ObservableObject {
     static let keyboardRetentionReleaseDelayNanoseconds: UInt64 = 120_000_000
-    static let focusAcquisitionShieldReleaseDelayNanoseconds: UInt64 = 180_000_000
+    static let focusAcquisitionShieldReleaseDelayNanoseconds: UInt64 = 520_000_000
 
     private weak var activeTextView: SubtitleMultilineUITextView?
     private weak var keyboardRetentionTextField: KeyboardRetentionUITextField?
@@ -160,6 +160,13 @@ final class EditorTextInputNavigationController: ObservableObject {
 
     var hasAnyActiveTextInputRegistration: Bool {
         activeMode != nil && activeSegmentID != nil && activeTextView != nil
+    }
+
+    var shouldPreserveFocusTransitionState: Bool {
+        pendingSubtitleEditorTransferTargetID != nil
+            || focusAcquisitionShieldSegmentID != nil
+            || isKeyboardRetentionActive
+            || hasAnyActiveTextInputRegistration
     }
 
     func shouldIgnoreFocusLossDuringSubtitleEditorAcquisition(for segmentID: UUID) -> Bool {

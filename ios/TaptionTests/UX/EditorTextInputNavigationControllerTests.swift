@@ -5,7 +5,7 @@ import UIKit
 
 struct EditorTextInputNavigationControllerTests {
     private static let retentionReleaseWaitNanoseconds: UInt64 = 300_000_000
-    private static let focusAcquisitionReleaseWaitNanoseconds: UInt64 = 220_000_000
+    private static let focusAcquisitionReleaseWaitNanoseconds: UInt64 = 620_000_000
 
     @MainActor
     @Test func subtitleEditorTransferPreservesKeyboardUntilTargetFocusArrives() async {
@@ -211,6 +211,22 @@ struct EditorTextInputNavigationControllerTests {
         try? await Task.sleep(nanoseconds: Self.focusAcquisitionReleaseWaitNanoseconds)
 
         #expect(!controller.shouldIgnoreFocusLossDuringSubtitleEditorAcquisition(for: segmentID))
+    }
+
+    @MainActor
+    @Test func focusAcquisitionTransitionStatePreventsPrematureControllerClear() async {
+        let controller = EditorTextInputNavigationController()
+        let segmentID = UUID()
+
+        controller.prepareSubtitleEditorTransfer(to: segmentID, preserveKeyboard: false)
+        #expect(controller.shouldPreserveFocusTransitionState)
+
+        controller.completeSubtitleEditorTransferIfNeeded(focusedSegmentID: segmentID)
+        #expect(controller.shouldPreserveFocusTransitionState)
+
+        try? await Task.sleep(nanoseconds: Self.focusAcquisitionReleaseWaitNanoseconds)
+
+        #expect(!controller.shouldPreserveFocusTransitionState)
     }
 
     @MainActor
