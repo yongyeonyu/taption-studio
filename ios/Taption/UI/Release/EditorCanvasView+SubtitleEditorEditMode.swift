@@ -1,0 +1,97 @@
+import CoreGraphics
+import SwiftUI
+import UIKit
+
+extension EditorCanvasView {
+    func beginSubtitleEditorTextEditing(_ segmentID: UUID) {
+        beginSubtitleEditorTextEditing(
+            segmentID,
+            syncPlayback: true,
+            recenterSelection: true
+        )
+    }
+
+    func beginSubtitleEditorTextEditing(
+        _ segmentID: UUID,
+        syncPlayback: Bool,
+        recenterSelection: Bool
+    ) {
+        beginSubtitleTextEditingCommon(
+            segmentID,
+            syncPlayback: syncPlayback,
+            recenterSelection: recenterSelection,
+            focusTokenPrefix: "editor-edit",
+            mode: .editingSubtitleEditor(segmentID: segmentID),
+            onPrepare: {
+                self.onPausePlaybackForTimelineInteraction()
+            }
+        )
+    }
+
+    func handleSubtitleEditorTextFocusChanged(segmentID: UUID, focused: Bool) {
+        handleTextFocusChanged(segmentID: segmentID, focused: focused, mode: .subtitleEditor)
+    }
+
+    func endSubtitleEditorTextEditingForVideoWidgetTouch() -> Bool {
+        TimelineTrackpadGesturePolicy.shouldConsumeVideoWidgetTouchForSubtitleEditorDismiss(
+            isSubtitleEditorTextFocused: isSubtitleEditorTextFocused,
+            editingSubtitleEditorID: editingSubtitleEditorID,
+            isTimelineSubtitleTextFocused: isTimelineSubtitleTextFocused,
+            editingTimelineSubtitleID: editingTimelineSubtitleID
+        )
+    }
+
+    var shouldCaptureVideoWidgetTouchForEditingDismiss: Bool {
+        TimelineTrackpadGesturePolicy.shouldConsumeVideoWidgetTouchForSubtitleEditorDismiss(
+            isSubtitleEditorTextFocused: isSubtitleEditorTextFocused,
+            editingSubtitleEditorID: editingSubtitleEditorID,
+            isTimelineSubtitleTextFocused: isTimelineSubtitleTextFocused,
+            editingTimelineSubtitleID: editingTimelineSubtitleID
+        )
+    }
+
+    func dismissActiveSubtitleEditor() {
+        textInputNavigationController.clear()
+        editorMode = .normal(selectedID: selectedSubtitleID)
+        UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
+    }
+
+    func subtitleEditorWidgetFrame(
+        from specs: [EditorWidgetSpec],
+        topReservedHeight: CGFloat,
+        containerHeight: CGFloat,
+        liftedSegmentsFrame: CGRect?
+    ) -> CGRect? {
+        guard var frame = widgetFrame(for: .subtitleEditor, from: specs, topReservedHeight: topReservedHeight) else {
+            return nil
+        }
+        if keyboardHeight > 80 {
+            if isSubtitleEditorTextFocused || editingSubtitleEditorID != nil {
+                frame = subtitleEditorKeyboardClampedFrame(
+                    frame,
+                    topReservedHeight: topReservedHeight,
+                    containerHeight: containerHeight
+                )
+            } else if editingTimelineSubtitleID != nil, let segmentsFrame = liftedSegmentsFrame {
+                let maxAllowedHeight = segmentsFrame.origin.y - frame.origin.y - 8
+                if maxAllowedHeight > 0 {
+                    frame.size.height = min(frame.height, maxAllowedHeight)
+                }
+            }
+        }
+        return frame
+    }
+
+    func subtitleEditorKeyboardClampedFrame(
+        _ frame: CGRect,
+        topReservedHeight: CGFloat,
+        containerHeight: CGFloat
+    ) -> CGRect {
+        KeyboardNavigationOverlayPolicy.subtitleEditorKeyboardClampedFrame(
+            frame,
+            topReservedHeight: topReservedHeight,
+            containerHeight: containerHeight,
+            keyboardHeight: keyboardHeight
+        )
+    }
+}

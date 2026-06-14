@@ -14,47 +14,6 @@ extension EditorCanvasView {
         }
     }
 
-    func subtitleEditorWidgetFrame(
-        from specs: [EditorWidgetSpec],
-        topReservedHeight: CGFloat,
-        liftedSegmentsFrame: CGRect?
-    ) -> CGRect? {
-        guard var frame = widgetFrame(for: .subtitleEditor, from: specs, topReservedHeight: topReservedHeight) else {
-            return nil
-        }
-        if keyboardHeight > 80 {
-            if isSubtitleEditorTextFocused || editingSubtitleEditorID != nil {
-                frame.size.height = max(1, frame.height - keyboardHeight)
-            } else if editingTimelineSubtitleID != nil, let segmentsFrame = liftedSegmentsFrame {
-                let maxAllowedHeight = segmentsFrame.origin.y - frame.origin.y - 8
-                if maxAllowedHeight > 0 {
-                    frame.size.height = min(frame.height, maxAllowedHeight)
-                }
-            }
-        }
-        return frame
-    }
-
-    func subtitleSegmentsWidgetFrame(
-        from specs: [EditorWidgetSpec],
-        topReservedHeight: CGFloat,
-        containerHeight: CGFloat
-    ) -> CGRect? {
-        widgetFrame(for: .subtitleSegments, from: specs, topReservedHeight: topReservedHeight).map { frame in
-            KeyboardNavigationOverlayPolicy.subtitleSegmentsKeyboardLiftedFrame(
-                frame,
-                topReservedHeight: topReservedHeight,
-                containerHeight: containerHeight,
-                keyboardHeight: keyboardHeight,
-                focusedVisibleHeight: subtitleSegmentKeyboardLiftVisibleHeight(forPanelHeight: frame.height),
-                isSubtitleEditorTextFocused: isSubtitleEditorTextFocused,
-                editingSubtitleEditorID: editingSubtitleEditorID,
-                isTimelineSubtitleTextFocused: isTimelineSubtitleTextFocused,
-                editingTimelineSubtitleID: editingTimelineSubtitleID
-            )
-        }
-    }
-
     func keyboardLiftedWidgetSpecs(
         from specs: [EditorWidgetSpec],
         topReservedHeight: CGFloat,
@@ -68,6 +27,7 @@ extension EditorCanvasView {
         let liftedEditorFrame = subtitleEditorWidgetFrame(
             from: specs,
             topReservedHeight: topReservedHeight,
+            containerHeight: containerHeight,
             liftedSegmentsFrame: liftedSegmentsFrame
         )
 
@@ -94,18 +54,6 @@ extension EditorCanvasView {
                 return spec
             }
         }
-    }
-
-    func subtitleSegmentKeyboardLiftVisibleHeight(forPanelHeight panelHeight: CGFloat) -> CGFloat {
-        let segmentBlockHeight = EditorTextScaleMetrics.timelineSegmentBlockHeight(
-            for: editorInterfaceSettings
-        )
-        let metrics = SubtitleSegmentsPanelLayoutMetrics.resolve(
-            for: panelHeight,
-            trackHeightOverride: segmentBlockHeight + 6,
-            isPlaybackWidgetAtTop: editorInterfaceSettings.playbackWidgetPosition == .topOfTouchpad
-        )
-        return metrics.keyboardLiftVisibleHeight
     }
 
     func waveformWidgetFrame(

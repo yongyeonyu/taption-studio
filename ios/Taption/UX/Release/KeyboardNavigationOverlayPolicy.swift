@@ -324,6 +324,24 @@ enum KeyboardNavigationOverlayPolicy {
         return lifted
     }
 
+    static func subtitleEditorKeyboardClampedFrame(
+        _ frame: CGRect,
+        topReservedHeight: CGFloat,
+        containerHeight: CGFloat,
+        keyboardHeight: CGFloat,
+        keyboardClearance: CGFloat = 8
+    ) -> CGRect {
+        guard keyboardHeight > 80 else { return frame }
+        let keyboardTopY = max(topReservedHeight, containerHeight - keyboardHeight)
+        let visibleBottomY = keyboardTopY - keyboardClearance
+        guard frame.maxY > visibleBottomY else {
+            return frame
+        }
+        var clamped = frame
+        clamped.size.height = max(1, visibleBottomY - frame.minY)
+        return clamped
+    }
+
     static func shouldDismissEditingOnSoftwareKeyboardHide(
         keyboardHeight: CGFloat,
         isFloatingNavigationInteractionActive: Bool,

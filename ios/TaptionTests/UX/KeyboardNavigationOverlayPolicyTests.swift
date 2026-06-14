@@ -315,6 +315,32 @@ struct KeyboardNavigationOverlayPolicyTests {
         #expect(lifted.minY == 72)
     }
 
+    @Test func subtitleEditorKeyboardClampKeepsTopPanelWhenItDoesNotIntersectKeyboard() {
+        let frame = CGRect(x: 0, y: 150, width: 980, height: 520)
+        let clamped = KeyboardNavigationOverlayPolicy.subtitleEditorKeyboardClampedFrame(
+            frame,
+            topReservedHeight: 120,
+            containerHeight: 1366,
+            keyboardHeight: 620
+        )
+
+        #expect(clamped == frame)
+    }
+
+    @Test func subtitleEditorKeyboardClampShrinksOnlyWhenPanelIntersectsKeyboard() {
+        let frame = CGRect(x: 0, y: 500, width: 980, height: 400)
+        let clamped = KeyboardNavigationOverlayPolicy.subtitleEditorKeyboardClampedFrame(
+            frame,
+            topReservedHeight: 80,
+            containerHeight: 1000,
+            keyboardHeight: 360
+        )
+
+        #expect(clamped.minY == frame.minY)
+        #expect(clamped.height == 132)
+        #expect(clamped.maxY == 632)
+    }
+
     @Test func softwareKeyboardHideDismissesOnlyActiveTextEditingSessions() {
         #expect(
             KeyboardNavigationOverlayPolicy.shouldDismissEditingOnSoftwareKeyboardHide(

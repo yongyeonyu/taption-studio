@@ -1,3 +1,10 @@
+## 2026-06-14 subtitle editor edit visibility + mode split refactor
+
+1. Stop subtracting the full software-keyboard height from the top subtitle-editor panel; clamp it only when the panel actually intersects the keyboard.
+2. Split subtitle-editor edit-mode entry/layout ownership and subtitle-segment edit-mode entry/layout ownership into separate `EditorCanvasView` extension files.
+3. Keep shared focus-transfer/keyboard-navigation policy in the common keyboard file so existing focus-retention fixes remain authoritative.
+4. Prove with focused widget-layout/keyboard tests, a quiet generic iOS build, and connected-iPad install/launch.
+
 ## 2026-06-14 subtitle move index rewrite
 
 1. Add a dedicated subtitle index policy that separates gap-inclusive display/move indices from gap-excluding export cue indices.
