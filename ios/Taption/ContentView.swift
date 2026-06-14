@@ -312,6 +312,18 @@ struct ContentView: View {
             subtitleAutosaveRecoveryPrompt: model.subtitleAutosaveRecoveryPrompt,
             subtitleImportRepairPrompt: model.subtitleImportRepairPrompt,
             subtitleSpeakerSavePrompt: model.subtitleSpeakerSavePrompt,
+            av1TranscodingPrompt: model.av1TranscodingPrompt,
+            isAV1TranscodingInProgress: model.isAV1TranscodingInProgress,
+            av1TranscodingProgress: model.av1TranscodingProgress,
+            onConfirmAV1Transcoding: {
+                model.confirmAV1Transcoding()
+            },
+            onCancelAV1Transcoding: {
+                model.cancelAV1Transcoding()
+            },
+            onCancelAV1TranscodingActive: {
+                model.cancelAV1TranscodingActive()
+            },
             voiceInputSpeechSessionState: model.voiceInputSpeechSessionState,
             voiceInputLiveVADSessionState: model.voiceInputLiveVADSessionState,
             voiceScriptState: model.voiceScriptState,

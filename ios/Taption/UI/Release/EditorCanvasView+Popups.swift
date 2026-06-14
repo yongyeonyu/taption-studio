@@ -722,6 +722,51 @@ extension EditorCanvasView {
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
+            if av1TranscodingPrompt != nil {
+                ZStack {
+                    Color.black.opacity(0.58)
+                        .contentShape(Rectangle())
+                        .onTapGesture(perform: onCancelAV1Transcoding)
+
+                    AV1TranscodingPromptPopupView(
+                        onConfirm: onConfirmAV1Transcoding,
+                        onCancel: onCancelAV1Transcoding
+                    )
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 8)
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
+            if isAV1TranscodingInProgress {
+                ZStack {
+                    Color.black.opacity(0.65)
+                        .contentShape(Rectangle())
+
+                    VStack(spacing: 20) {
+                        ProgressView()
+                            .progressViewStyle(CircularProgressViewStyle(tint: .white))
+                            .scaleEffect(1.5)
+
+                        Text(String(format: "Converting video to H.265 (HEVC)... %d%%", Int(av1TranscodingProgress * 100)))
+                            .font(.system(size: 16, weight: .bold))
+                            .foregroundColor(.white)
+
+                        Button(action: onCancelAV1TranscodingActive) {
+                            Text("Cancel")
+                                .font(.system(size: 14, weight: .semibold))
+                                .foregroundColor(.red)
+                                .padding(.horizontal, 20)
+                                .padding(.vertical, 10)
+                                .background(RoundedRectangle(cornerRadius: 8).fill(Color.white.opacity(0.15)))
+                        }
+                        .buttonStyle(.plain)
+                    }
+                    .padding(30)
+                    .background(RoundedRectangle(cornerRadius: 16).fill(Color(white: 0.12)))
+                    .overlay(RoundedRectangle(cornerRadius: 16).stroke(Color.white.opacity(0.15), lineWidth: 1))
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
         }
     }
 }

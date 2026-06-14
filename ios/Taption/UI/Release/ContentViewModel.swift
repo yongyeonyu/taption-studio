@@ -147,6 +147,7 @@ final class ContentViewModel: ObservableObject {
     @Published var player: AVPlayer?
     @Published var av1SoftwarePlayer: SwiftVLC.Player?
     @Published var av1SoftwarePreviewImage: UIImage?
+    var av1SoftwarePreviewMedia: SwiftVLC.Media?
     @Published var selectedVideoURL: URL?
     @Published var selectedPhotoLibraryVideoIdentifier: String?
     @Published var selectedSrtURL: URL?
@@ -238,6 +239,10 @@ final class ContentViewModel: ObservableObject {
     @Published var subtitleImportRepairPrompt: SubtitleImportRepairPromptState?
     @Published var subtitleSpeakerSavePrompt: SubtitleSpeakerSavePromptState?
     @Published var temporaryWorkspaceUsage: TaptionTemporaryWorkspaceUsage
+    @Published var av1TranscodingPrompt: AV1TranscodingAlertPromptState? = nil
+    @Published var isAV1TranscodingInProgress = false
+    @Published var av1TranscodingProgress: Double = 0.0
+    var activeAV1TranscodeSession: AVAssetExportSession? = nil
     var loadedMediaRuntimeOverrides: LoadedMediaRuntimeOverrides?
     var mediaOpenPreparationTask: Task<Void, Never>?
     private var progressObserver: Any?

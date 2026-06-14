@@ -72,6 +72,7 @@ struct VideoPlayerPanelView: View {
                             // Recreating it during keyboard animation can block the main thread.
                             .id(ObjectIdentifier(av1SoftwarePlayer))
                             .clipped()
+
                     } else if let player, !isAV1Source {
                         LightweightVideoPlayerView(player: player)
                             .clipped()

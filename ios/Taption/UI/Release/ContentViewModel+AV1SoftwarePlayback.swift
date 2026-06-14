@@ -33,6 +33,9 @@ extension ContentViewModel {
             isPlaying: isPlaying,
             log: av1SoftwarePlaybackLogger()
         )
+        if !isPlaying, let url = av1SoftwarePlaybackController.localSourceURL ?? selectedVideoURL {
+            av1SoftwarePreviewMedia = try? SwiftVLC.Media(url: url)
+        }
         requestAV1SoftwarePreviewThumbnail(
             at: videoState.currentTime,
             reason: "media_open",
@@ -42,10 +45,15 @@ extension ContentViewModel {
 
     func clearAV1SoftwarePlayback() {
         clearAV1SoftwarePreviewThumbnail()
+        av1SoftwarePreviewMedia = nil
         av1SoftwarePlayer = av1SoftwarePlaybackController.clear()
     }
 
     func syncAV1SoftwarePlayback(playing: Bool) {
+        if playing {
+            clearAV1SoftwarePreviewThumbnail()
+            av1SoftwarePreviewMedia = nil
+        }
         av1SoftwarePlayer = av1SoftwarePlaybackController.sync(
             playing: playing,
             log: av1SoftwarePlaybackLogger()
@@ -108,7 +116,87 @@ extension ContentViewModel {
         reason: String,
         force: Bool = false
     ) {
-        return // Discarded as requested to trust native SwiftVLC frame stepping
+        guard isUsingAV1SoftwarePlayback,
+              !isPlaying,
+              let sourceURL = selectedVideoURL else {
+            clearAV1SoftwarePreviewThumbnail()
+            av1SoftwarePreviewMedia = nil
+            return
+        }
+
+        let milliseconds = Int64((max(0, time) * 1000).rounded())
+        let candidateMilliseconds = Self.av1SoftwarePreviewThumbnailCandidateMilliseconds(
+            requestedMilliseconds: milliseconds,
+            fps: videoState.normalizedFPS,
+            duration: videoState.durationFrameTime
+        )
+        let thumbnailWidth = Self.av1SoftwarePreviewThumbnailWidth
+        if !force,
+           av1SoftwarePreviewImage != nil,
+           av1SoftwarePreviewMilliseconds == milliseconds {
+            return
+        }
+
+        if av1SoftwarePreviewMedia == nil {
+            let mediaURL = av1SoftwarePlaybackController.localSourceURL ?? sourceURL
+            av1SoftwarePreviewMedia = try? SwiftVLC.Media(url: mediaURL)
+        }
+
+        av1SoftwarePreviewTask?.cancel()
+        let requestID = UUID()
+        av1SoftwarePreviewRequestID = requestID
+        av1SoftwarePreviewMilliseconds = milliseconds
+
+        let previewMedia = av1SoftwarePreviewMedia
+        av1SoftwarePreviewTask = Task.detached(priority: .utility) { [weak self] in
+            do {
+                guard let previewMedia else {
+                    throw NSError(domain: "Taption.AV1SoftwarePreviewThumbnail", code: -2, userInfo: [NSLocalizedDescriptionKey: "No cached AV1 media available."])
+                }
+                let result = try await Self.makeAV1SoftwarePreviewThumbnail(
+                    media: previewMedia,
+                    candidateMilliseconds: candidateMilliseconds,
+                    width: thumbnailWidth
+                )
+                guard !Task.isCancelled else { return }
+                await MainActor.run { [weak self] in
+                    guard let self,
+                          self.av1SoftwarePreviewRequestID == requestID,
+                          self.selectedVideoURL == sourceURL,
+                          let image = UIImage(data: result.data) else {
+                        return
+                    }
+                    self.av1SoftwarePreviewImage = image
+                    self.av1SoftwarePreviewTask = nil
+                    self.logAutomation(
+                        "av1_software_preview_thumbnail_ready",
+                        fields: [
+                            "target_ms": .int(Int(milliseconds)),
+                            "rendered_ms": .int(Int(result.milliseconds)),
+                            "reason": .string(reason)
+                        ]
+                    )
+                }
+            } catch {
+                guard !Task.isCancelled else { return }
+                await MainActor.run { [weak self] in
+                    guard let self,
+                          self.av1SoftwarePreviewRequestID == requestID else {
+                        return
+                    }
+                    self.av1SoftwarePreviewImage = nil // 실패했을 경우 오버레이를 지워 플레이어 캔버스를 보게 함
+                    self.av1SoftwarePreviewTask = nil
+                    self.logAutomation(
+                        "av1_software_preview_thumbnail_failed",
+                        fields: [
+                            "target_ms": .int(Int(milliseconds)),
+                            "reason": .string(reason),
+                            "error": .string(String(describing: error))
+                        ]
+                    )
+                }
+            }
+        }
     }
 
 
@@ -138,14 +226,13 @@ extension ContentViewModel {
     }
 
     private static func makeAV1SoftwarePreviewThumbnail(
-        sourceURL: URL,
+        media: SwiftVLC.Media,
         candidateMilliseconds: [Int64],
         width: Int
     ) async throws -> (data: Data, milliseconds: Int64) {
         var lastError: Error?
         for milliseconds in candidateMilliseconds {
             do {
-                let media = try SwiftVLC.Media(url: sourceURL)
                 let data = try await media.thumbnail(
                     at: .milliseconds(milliseconds),
                     width: width,

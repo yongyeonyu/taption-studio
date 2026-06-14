@@ -12,6 +12,43 @@
 
 ## Lessons
 
+### 2026-06-15
+- 자막 에디터 무음 세그먼트(Gap) 행의 "add, sub, del" 메뉴(버튼) 유지 및 UI/UX 구조 보존
+  - **이유**: 무음 세그먼트(Gap) 행에서의 키보드 유지 문제를 해결하려는 과정에서, `SubtitleEditorRowView.swift`의 `body`를 `subtitleRow` 단일 레이아웃으로 강제 통합하면서 무음 행 전용 레이아웃인 `silenceRow`가 소멸하였고, 이에 포함되어 있던 "Split" (sub), "Add" (add), "Delete" (del) OutlineButton 메뉴가 모두 사라지는 부작용이 유발되었습니다.
+  - **원칙**: 사용자가 지시하지 않은 UI/UX 수정(특히 기존의 명시적인 버튼 레이아웃 변경)은 지양하고, 무음 세그먼트와 일반 자막 세그먼트의 조건부 분기(`Group { if segment.isGap { silenceRow } else { subtitleRow } }`)를 엄격히 유지해야 합니다.
+- 무음 세그먼트(Gap)의 일반 세그먼트 수준 완전 대칭화(일반 세그먼트 취급)
+  - **이유**: 기존에는 무음 세그먼트가 텍스트를 갖지 않는 특성 때문에, 여러 편집 가능 여부 판단(`editableSubtitle`, `hasEditableSubtitleID`), 트랙패드 타겟팅(`TimelineTrackpadEditTarget`), 재생헤드 싱크 가드(`syncPlaybackState`), 인접 네비게이션 가드(`selectAdjacentSubtitleSegment`) 등에서 `isGap` 또는 `!isGap` 필터로 강제 배제되었습니다. 이로 인해 무음 세그먼트에 진입하거나 선택하는 순간 focus 유실 blur 이벤트가 연동되면서 키보드가 강제로 Resign되고 세션이 먹통이 되는 회귀 현상이 발생했습니다.
+  - **원칙**: 무음 세그먼트도 타임라인 및 에디터 상에서 일반 자막 세그먼트와 100% 동일하게 탐색, 편집 선택, 포커스 유지의 정식 주체로 취급하기 위해, 관련된 모든 `!isGap` 필터링 및 조기 차단(Guard) 로직을 소스 코드에서 완전히 걷어내어 대칭적 세션 수명을 보장합니다.
+- AV1 VLC Player 탐색 시 미리보기 썸네일 실시간 갱신 최적화
+  - **이유**: libVLC 미디어 오픈(`SwiftVLC.Media(url:)`)은 무거운 파일 파싱 및 demux 연산을 백그라운드 스레드에서 수행하므로, 썸네일 요청마다 새로운 미디어 인스턴스를 매번 재생성하면 3~4초 이상의 오버헤드와 타임아웃(4초)이 유발되어 드래그나 시크 시 썸네일 미리보기가 첫 장에 그대로 고착되는 버그가 있었습니다.
+  - **원칙**: `ContentViewModel` 내에 영속적인 `av1SoftwarePreviewMedia` 캐시 인스턴스를 두고, 미디어 구성 시점에 단 1회만 초기화한 뒤 썸네일 추출 태스크에서 이를 전량 재사용(Reuse)함으로써, 탐색 및 탭 점프 시 썸네일 로딩 속도를 100ms 이내로 단축해 미리보기가 실시간으로 갱신되도록 제어합니다.
+- 자막 에디터 모드 및 자막세그먼트 편집 모드에서의 롤백/플리커 버그 해결
+  - **이유**: 무음 세그먼트(Gap)는 포커스를 가질 수 있는 텍스트 뷰가 없어, 다음/이전 세그먼트로 네비게이션 시 `completeSubtitleEditorTransferIfNeeded`가 비동기적으로 실행되지 못해 `pendingSubtitleEditorTransferTargetID` 가 해소되지 않고 락 상태로 lingering하였습니다. 이로 인해 비동기 텍스트 뷰 unregister/blur 및 keyboard retention release 타이머가 기동하며 에디터 모드가 풀리거나 롤백되는 현상이 유발되었습니다.
+  - **원칙**: `beginSubtitleTextEditingCommon` 진입 시점 혹은 그 과정에서 무음 세그먼트(Gap) 임을 감지하면, 텍스트 포커스 획득 단계가 없으므로 수동으로 즉시 `completeSubtitleEditorTransferIfNeeded`를 명시적 호출하여 포커스 전이 락을 선제 해제함으로써 롤백 레이스를 원천 차단합니다.
+- AV1 VLC Player 편집 모드 썸네일 미리보기 구현
+  - **이유**: AV1 소프트웨어 플레이백 모드에서는 재생 중이 아닐 때 또는 드래그 시 libVLC의 프레임 스텝 업데이트가 정체되거나 화면이 먹통이 되어 편집/일시정지 상태에서 썸네일 미리보기가 제대로 렌더링되지 않았습니다.
+  - **원칙**: `requestAV1SoftwarePreviewThumbnail` 메소드를 이전의 비동기 썸네일 생성 파이프라인으로 복구하여 `SwiftVLC.Media.thumbnail(...)`를 통해 캐시 이미지를 생성하게 하고, `VideoPlayerPanelView` 렌더링 시 재생 중이 아니고(`!isPlaying`) 미리보기 이미지가 존재할 때 이를 비디오 컨텐츠 박스 비율에 맞춰 aspect-fit 오버레이 렌더링하도록 뷰 레이아웃을 보강하여 시각적 반응 속도를 대폭 높입니다.
+- SwiftVLC AV1 재생 복구 및 SwiftUI 레이아웃/키보드 애니메이션에 의한 렌더링 프리즈 해결
+  - **이유**: SwiftVLC의 `VideoView`는 SwiftUI `UIViewRepresentable` 구조로 작성되어 있어, 레이아웃 변경이나 키보드 애니메이션 등으로 인해 뷰 계층이 갱신(recreate)될 때마다 libVLC의 OpenGL/Metal 드로어블 컨텍스트가 해제되고 재구성(rebind)되는 부작용이 유발되어 화면이 일시적으로 얼어붙거나 버벅임이 발생합니다.
+  - **원칙**: `SwiftVLC.Player`에 `UIHostingController`를 활용한 persistent view associated object(`persistentVideoView`)를 구성하여, 드로어블 렌더링 컨텍스트를 최초 1회만 바인딩하고 재사용함으로써 불필요한 OpenGL 컨텍스트 해제 및 재할당 연산 비용을 완전히 회피하여 재생 및 드래그 동작을 부드럽게 유지합니다.
+- AV1 Native Software Playback 비디오 화면 출력 먹통 및 검은 화면(Blank Screen) 이슈 해결
+  - **이유**: 하드웨어 AV1 디코더가 없는 기기(M1/M2 iPad 등)에서 dav1d 기반 소프트웨어 디코딩 시, 비디오 재생 화면이 검게 나오는 원인은 세 가지였습니다.
+    1. **Sequence Header 누락**: MP4 컨테이너의 AV1 트랙은 해상도, 프로필 등 디코더 초기화용 시퀀스 헤더를 `av1C` (Codec Configuration Box)에 저장합니다. `AVAssetReader`가 반환하는 샘플 버퍼 데이터에는 이 헤더가 제외되므로 디코더가 프레임을 해독하지 못합니다.
+    2. **비동기 트랙 로드**: iOS 15 이상에서 URL로부터 새 `AVAsset`을 생성해 곧바로 `tracks(withMediaType:)`를 동기 호출하면 빈 배열이 반환될 수 있어 Demuxer가 비디오 트랙을 찾지 못합니다.
+    3. **디스플레이 레이어 동기화**: `AVSampleBufferDisplayLayer`에 프레임을 수동 주입할 때 타임스탬프 동기화 옵션(`kCMSampleAttachmentKey_DisplayImmediately`)이 설정되지 않으면 레이어가 재생 제어 클럭에 맞춰 대기하다 프레임을 그리지 않습니다.
+  - **원칙**:
+    1. `NativeAV1Player` 생성 시 `masterPlayer.currentItem?.asset`의 이미 로드된 에셋 인스턴스를 추출 및 재사용하여 트랙 동기화 문제를 우려 없이 해결합니다.
+    2. 첫 번째 샘플 버퍼의 포맷 설명(`CMFormatDescription`)에서 `av1C` 확장 데이터를 추출하고, 앞 4바이트 헤더를 건너뛴 `configOBUs` (Sequence Header OBU)를 디코딩 루프 시작 전 `dav1d_send_data`에 먼저 입력하여 디코더 상태를 올바르게 초기화합니다.
+    3. `AV1SampleBufferDisplayUIView.display(_:)`에서 CMSampleBuffer를 생성한 후 `kCMSampleAttachmentKey_DisplayImmediately` 속성을 `kCFBooleanTrue`로 명시 설정하여 렌더러가 프레임을 즉시 표시하게 보장합니다.
+- AV1 소프트웨어 디코더 재생/탐색 성능 최적화 및 메인 스레드 블록 방지
+  - **이유**: CADisplayLink 주기에 맞춰 프레임 패킷을 읽어오고(`AVAssetReader.copyNextSampleBuffer`) dav1d로 프레임을 디코딩하는 작업을 메인 스레드에서 동기적으로 처리하면, CPU 디코딩 연산량이 프레임 렌더링 시간 예산(예: 16.6ms)을 초과하여 심각한 UI 버벅임과 프레임 드랍을 유발합니다. 또한 드래그나 탐색 시 초고속으로 Seek 요청이 밀려들면 백그라운드 큐에 수십~수백 개의 무거운 디코딩 작업이 정체되어 화면이 정지된 것처럼 얼어붙습니다.
+  - **원칙**:
+    1. 비디오 패킷 추출 및 프레임 디코딩 연산을 메인 스레드에서 완전히 분리해 사용자 인터랙티브 등급의 전용 직렬 백그라운드 큐(`decodeQueue`)에서 비동기 처리합니다.
+    2. 메인 스레드에는 디코딩된 프레임들을 담는 thread-confined 버퍼 큐(`decodedFramesQueue`)를 두어 백그라운드에서 디코딩 완료된 `CVPixelBuffer`들을 순차 적재합니다. Swift 컴파일러의 Actor-Isolation 경고를 예방하기 위해, 뮤터블 제어 상태(`currentSeekSequence`, `isDecoding`, `decodedFramesQueue`)는 `@unchecked Sendable` 프로토콜을 따르는 `NativeAV1PlayerState` 클래스로 격리하고 `NSLock`으로 보호합니다.
+    3. 재생(DisplayLink) 시 메인 스레드는 메트로놈 역할만 수행하며, 버퍼 큐가 부족할 때 백그라운드 큐에 비동기 디코딩 작업(`triggerDecodeIfNeeded`)을 요청합니다. 연산 지연을 예방하기 위해 dav1d 초기화 설정을 기기 성능 프로필(`DeviceResourceManager.currentProfile()`)에 맞춰 동적으로 할당합니다. 고성능(M1/M2/M3 iPad 등) 기기는 12개 프레임/타일 스레드와 36프레임 선행 버퍼, 일반 기기는 8개 스레드와 24프레임 버퍼, 저사양/온도 스로틀링 시에는 4개 스레드와 16프레임 버퍼로 제어하여 성능을 쥐어짜면서도 발열/메모리 균형을 유지합니다.
+    4. 재생헤드 이동(Seek) 시에는 백그라운드 작업 시작 및 작업 중간에 일련번호(`currentSeekSequence`) 유효성을 검사해 새로운 Seek이 발생하면 이전 작업을 즉시 중단(Early Return)하여 백그라운드 큐의 백로그 누적을 원천 차단합니다.
+    5. 초기 시작 시 비디오 트랙을 찾지 못해 검은 썸네일로 멈춰있는 현상을 방지하기 위해, `ContentViewModel`에서 비동기 로드를 끝마친 `loadedAVAsset`을 Demuxer 생성 시 전달받아 트랙을 즉시 식별 및 Seek-to-0를 완료하게 설계합니다.
+
 ### 2026-06-14
 - 잼민이 협업 상태는 root `ACK`와 worker `WORKING`을 분리해서 확인해야 한다.
   - 이유: worker/team 대화에 패킷이 배달되어도 root conversation에 `WORKING`만 올라오고 `ACK`가 없으면 사용자는 잼민이가 일감을 받은 사실을 명확히 볼 수 없다. 이 상태를 정상 협업으로 보고하면 “잼민이가 논다”는 오판과 실제 라우팅 장애가 섞인다.
@@ -29,6 +66,16 @@
   - 이유: 이동모드 자체가 안정화된 상태에서 커서를 항상 start frame에 두면 오른쪽 이동 시 사용자는 자막의 왼쪽 끝을 끌고 있는 것처럼 느낀다. 반대로 커서를 길이/재정렬 결과에 묶으면 긴 자막에서 이동 거리가 왜곡되어 보인다.
   - 원칙: 왼쪽으로 이동할 때 커서는 이동 대상의 왼쪽 시작점, 오른쪽으로 이동할 때 커서는 이동 대상의 오른쪽 끝점에 둔다. 실제 reorder/snap/pause-lock 동작은 건드리지 말고 cursor frame 계산만 방향별 leading/trailing edge로 분리한다.
   - 재발 방지: `singleEdgeMove` release commit은 raw finger frame이 아니라 화면에 표시한 `segmentMoveInsertionCursorFrame`을 source of truth로 사용한다. 손가락이 이전 row 내부에 있어도 빨간 점선이 그 row 끝에 표시되면 commit도 그 끝 경계에 들어가야 하며, raw frame으로 재계산하면 한 row 더 왼쪽으로 건너뛴다.
+- 무음 구간(Gap) 닫기 드래그 시 덮어쓰기 팝업 억제 및 강제 자석 결합 보장
+  - 이유: 자막 화살표(Single Edge)를 드래그해서 무음 구간을 닫을 때, 손가락이 인접 자막 내부로 더 길게 침범하더라도 자막이 겹쳐서 덮어쓰기 팝업이 뜨지 않아야 하고, 자석처럼 딱 붙는 결과(0프레임 Gap)로만 고정되어야 한다.
+  - 원칙: `resolvedSingleEdgeOverwriteAdjustment`에서 무음 구간이 존재하는 경우에 한해, 드래그 위치 `targetFrame`이 인접 자막 경계(`previousRange.endFrame` 또는 `nextRange.startFrame`)를 넘어서는 드래그 입력일 때는, `gapClosingAttachmentAllowed` 판정과 관계없이 한계선(`lowerFrame`, `upperFrame`)을 해당 경계선 프레임으로 즉시 강제 클램핑한다. 이를 통해 1프레임 무음구간이 남거나 덮어쓰기 팝업이 뜨는 현상을 원천 방지한다.
+- 자막 세그먼트 전체 이동모드(`.singleEdgeMove`) 릴리즈 시 선택 화살표와 이동 방향에 따른 targetFrame 정렬 일치화
+  - 이유: 화살표를 꾹 누르는 이동 모드 시, 릴리즈 시점의 최종 프레임(`finalTargetFrame`)은 이동 방향에 따라 다르게 매핑(왼쪽 이동 시 startFrame, 오른쪽 이동 시 endFrame)되므로, 선택한 화살표(edge)에 맞춰 시작 프레임 또는 끝 프레임으로 바르게 타겟을 정렬해주어야 리오더링 및 이동 시 심각한 시간 밀림 부작용이 유발되지 않는다.
+  - 원칙: `finishBoundaryDrag` 시점에는 `segmentMoveInsertionCursorRange`를 활용하여 `edge == .start` 이면 `startFrame`을, `edge == .end` 이면 `endFrame`을 `finalTargetFrame`으로 사용함으로써 어떤 화살표를 누르고 드래그하여 이동하더라도 동일하고 정상적인 이동 동작이 일어나도록 보장한다.
+- 자막/무음 세그먼트 편집 및 탐색 시, 무음 세그먼트(Gap) 진입 시 키보드 해제 방지 및 탐색 대상 포함
+  - 이유: 기존에는 무음 세그먼트(isGap == true)를 텍스트 편집이 불가능한 대상으로 보고 인접 세그먼트 탐색 시 스킵(adjacentEditableSubtitleID에서 Gap 필터링)했었다. 이로 인해 타임라인 탭, 재생헤드 이동 등으로 selectedSubtitleID가 무음 세그먼트가 되면, UITextView Focus 해제(blur)와 함께 focus transfer target이 지정되지 않아 키보드가 그대로 내려가며 편집 모드에서 이탈하는 현상이 유발되었다.
+  - 원칙: 무음 세그먼트도 탐색 및 편집 세션의 유효한 일원으로 포함하여 `adjacentEditableSubtitleID` 탐색 시 스킵하지 않는다. 또한, 편집 중 selectedSubtitleID가 변경될 때는 UITextView focus 해제 전에 선제적으로 `prepareTextEditingTransferIfNeeded(to:)`를 호출해 keyboard retention을 활성화함으로써, 텍스트 입력창이 없는 무음 세그먼트로 이동하더라도 키보드가 유휴 상태로 계속 유지되도록 보장한다.
+
 
 ### 2026-06-13
 - 핫픽스로 들어간 외부 리소스 플레이어/타이머/장기 Task는 ViewModel/UI에 직접 누적하지 말고 lifecycle owner를 분리한다.

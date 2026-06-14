@@ -7,6 +7,13 @@
 
 ---
 
+## 🔍 8. 자막 이동 후 롤백 버그 수정 및 AV1 VLC Player 편집 모드 썸네일 구현 (2026-06-15)
+- **내용**: (1) 자막 이동 후 무음 세그먼트(Gap) 네비게이션 시 롤백/플리커 현상을 수정하고, (2) AV1 VLC Player 편집모드(일시정지/탐색) 시 썸네일 미리보기를 구현했습니다.
+- **조치 결과**:
+  - **롤백 버그**: `beginSubtitleTextEditingCommon` 메소드 내에서 target `segmentID`가 Gap (무음) 세그먼트일 때 즉시 `completeSubtitleEditorTransferIfNeeded(focusedSegmentID:)`를 직접 호출하여 락을 조기 해제하여 비동기 unregister/blur 혼선에 의한 롤백 레이스를 해결했습니다.
+  - **AV1 VLC 썸네일**: `requestAV1SoftwarePreviewThumbnail` 의 비동기 썸네일 생성 파이프라인을 복구하고, `VideoPlayerPanelView` 에 `isPlaying == false`일 때 `av1SoftwarePreviewImage` 를 Aspect Fit 형태로 오버레이하여 편집 시 썸네일 미리보기가 즉시 나오도록 구현했습니다.
+  - 상세 내용은 `.agents/sentinel/handoffs/` 아래 물리 파일로 저장했습니다.
+
 ## 🔍 7. 자막 이동 가이드 및 무음 Overwrite 팝업 회귀 리뷰 (2026-06-14)
 - **내용**: (1) 자막 오른쪽 이동 시 빨간 점선이 다음 세그먼트 내부에 침투하는 스냅 버그와 (2) 무음 세그먼트 1개 닫기 시 Overwrite 팝업이 다시 노출되는 회귀 현상을 분석했습니다.
 - **분석 결과**:

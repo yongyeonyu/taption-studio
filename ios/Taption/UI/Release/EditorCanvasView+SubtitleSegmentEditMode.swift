@@ -79,7 +79,7 @@ extension EditorCanvasView {
     }
 
     func selectAdjacentSubtitle(direction: KeyboardNavigationOverlayVerticalDirection) {
-        guard let currentID = selectedSubtitleID ?? activeSubtitleID ?? editorSubtitles.first(where: { !$0.isGap })?.id else {
+        guard let currentID = selectedSubtitleID ?? activeSubtitleID ?? editorSubtitles.first?.id else {
             return
         }
         if let targetID = KeyboardNavigationOverlayPolicy.adjacentEditableSubtitleID(

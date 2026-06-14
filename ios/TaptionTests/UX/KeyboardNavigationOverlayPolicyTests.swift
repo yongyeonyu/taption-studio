@@ -28,7 +28,7 @@ struct KeyboardNavigationOverlayPolicyTests {
         )
     }
 
-    @Test func adjacentEditableSubtitleSkipsGapRows() {
+    @Test func adjacentEditableSubtitleIncludesGapRows() {
         let subtitles = [
             SubtitleSegment(index: 1, start: 0, end: 1, text: "One"),
             SubtitleSegment(index: 2, start: 1, end: 2, text: "", isGap: true),
@@ -41,14 +41,14 @@ struct KeyboardNavigationOverlayPolicyTests {
                 in: subtitles,
                 currentID: subtitles[0].id,
                 direction: .down
-            ) == subtitles[2].id
+            ) == subtitles[1].id
         )
         #expect(
             KeyboardNavigationOverlayPolicy.adjacentEditableSubtitleID(
                 in: subtitles,
-                currentID: subtitles[3].id,
+                currentID: subtitles[2].id,
                 direction: .up
-            ) == subtitles[2].id
+            ) == subtitles[1].id
         )
     }
 

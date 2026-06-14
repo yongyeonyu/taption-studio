@@ -153,7 +153,6 @@ extension ContentViewModel {
         let normalizedFPS = FrameClockSync.normalizeFPS(fps)
 
         if videoState.totalFrames == 0 {
-            // Keep raw unquantized times when no video is loaded, avoiding early quantization to 30fps fallback
             let sorted = segments
                 .filter { !$0.isGap }
                 .sorted { lhs, rhs in
@@ -161,79 +160,9 @@ extension ContentViewModel {
                     if lhs.end != rhs.end { return lhs.end < rhs.end }
                     return lhs.index < rhs.index
                 }
-            guard sorted.count > 1 else { return sorted }
-            var normalized = sorted
-            var shortGapCount = 0
-            for index in 0..<(normalized.count - 1) {
-                let current = normalized[index]
-                let next = normalized[index + 1]
-                let currentEndFrame = FrameClockSync.frame(for: current.end, fps: normalizedFPS, mode: .nearest)
-                let nextStartFrame = FrameClockSync.frame(for: next.start, fps: normalizedFPS, mode: .nearest)
-                let gapFrames = nextStartFrame - currentEndFrame
-
-                // 삭제 금지: imported 1/2/3-frame silence gaps are treated as accidental.
-                // On initial load they must collapse into the previous subtitle segment.
-                guard gapFrames > 0, gapFrames <= 3 else { continue }
-                shortGapCount += 1
-                normalized[index] = SubtitleSegment(
-                    id: current.id,
-                    index: current.index,
-                    start: current.start,
-                    end: next.start,
-                    text: current.text,
-                    speaker: current.speaker,
-                    speakerLineAssignments: current.speakerLineAssignments,
-                    isGap: current.isGap,
-                    source: current.source
-                )
-            }
-            if shortGapCount > 0 {
-                logAutomation(
-                    "subtitle_import_short_silence_absorbed",
-                    fields: [
-                        "gap_count": .int(shortGapCount),
-                        "threshold_frames": .int(3),
-                        "fps": .double(normalizedFPS),
-                        "status": .string("ok")
-                    ]
-                )
-            }
-            return SubtitleTimelineRows.renumber(normalized)
+            return SubtitleTimelineRows.renumber(sorted)
         } else {
-            // Standard frame-aligned quantization and gap absorption when video is loaded
-            var normalized = importedSubtitleFrameSegments(from: segments, fps: normalizedFPS)
-            guard normalized.count > 1 else {
-                return SubtitleTimelineRows.renumber(
-                    subtitleSegments(from: normalized, fps: normalizedFPS)
-                )
-            }
-
-            var shortGapCount = 0
-
-            for index in 0..<(normalized.count - 1) {
-                let nextStartFrame = normalized[index + 1].startFrame
-                let gapFrames = nextStartFrame - normalized[index].endFrame
-
-                // 삭제 금지: imported 1/2/3-frame silence gaps are treated as accidental.
-                // On initial load they must collapse into the previous subtitle segment.
-                guard gapFrames > 0, gapFrames <= 3 else { continue }
-
-                shortGapCount += 1
-                normalized[index].endFrame = nextStartFrame
-            }
-
-            if shortGapCount > 0 {
-                logAutomation(
-                    "subtitle_import_short_silence_absorbed",
-                    fields: [
-                        "gap_count": .int(shortGapCount),
-                        "threshold_frames": .int(3),
-                        "fps": .double(normalizedFPS),
-                        "status": .string("ok")
-                    ]
-                )
-            }
-
+            let normalized = importedSubtitleFrameSegments(from: segments, fps: normalizedFPS)
             return SubtitleTimelineRows.renumber(
                 subtitleSegments(from: normalized, fps: normalizedFPS)
             )

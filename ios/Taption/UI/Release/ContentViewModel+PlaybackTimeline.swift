@@ -130,7 +130,7 @@ extension ContentViewModel {
             return
         }
 
-        guard let focusedSubtitle = subtitles.first(where: { $0.id == focusedSubtitleID && !$0.isGap }) else {
+        guard let focusedSubtitle = subtitles.first(where: { $0.id == focusedSubtitleID }) else {
             selectedSubtitleID = focusedSubtitleID
             return
         }

@@ -513,3 +513,59 @@ struct KeyboardAccessibilitySentinel: View {
             .accessibilityIdentifier(identifier)
     }
 }
+
+struct AV1TranscodingPromptPopupView: View {
+    let onConfirm: () -> Void
+    let onCancel: () -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            HStack(spacing: 12) {
+                Image(systemName: "video.badge.plus")
+                    .font(.system(size: 22, weight: .semibold))
+                    .foregroundStyle(Color.cyan.opacity(0.95))
+                    .frame(width: 32, height: 32)
+
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("AV1 Video Detected")
+                        .font(.system(size: 18, weight: .bold))
+                        .foregroundStyle(Color.white)
+                    Text("This video is encoded in AV1. In order to play and edit it properly, it needs to be transcoded to H.265 (HEVC). Quality, framerate, and resolution will be preserved.")
+                        .font(.system(size: 12, weight: .medium))
+                        .foregroundStyle(Color.white.opacity(0.68))
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+
+            HStack(spacing: 10) {
+                Spacer(minLength: 0)
+
+                Button("Cancel", action: onCancel)
+                    .buttonStyle(.plain)
+                    .font(.system(size: 15, weight: .bold))
+                    .foregroundStyle(Color.white.opacity(0.88))
+                    .frame(height: 40)
+                    .padding(.horizontal, 20)
+                    .overlay(Rectangle().stroke(Color.white.opacity(0.22), lineWidth: 1))
+                    .accessibilityIdentifier("button.av1_transcode.cancel")
+
+                Button("Transcode", action: onConfirm)
+                    .buttonStyle(.plain)
+                    .font(.system(size: 15, weight: .bold))
+                    .foregroundStyle(Color.black)
+                    .frame(height: 40)
+                    .padding(.horizontal, 24)
+                    .background(Color.cyan.opacity(0.95))
+                    .accessibilityIdentifier("button.av1_transcode.confirm")
+            }
+        }
+        .padding(18)
+        .frame(maxWidth: 450)
+        .background(Color(red: 0.035, green: 0.038, blue: 0.042))
+        .overlay(Rectangle().stroke(Color.cyan.opacity(0.74), lineWidth: 1))
+        .shadow(color: Color.black.opacity(0.52), radius: 30, x: 0, y: 18)
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("AV1 Video Transcode Prompt")
+        .accessibilityIdentifier("popup.av1_transcode")
+    }
+}

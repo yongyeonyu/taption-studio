@@ -207,17 +207,16 @@ enum KeyboardNavigationOverlayPolicy {
         currentID: UUID,
         direction: KeyboardNavigationOverlayVerticalDirection
     ) -> UUID? {
-        let editableSubtitles = subtitles.filter { !$0.isGap }
-        guard let currentIndex = editableSubtitles.firstIndex(where: { $0.id == currentID }) else {
+        guard let currentIndex = subtitles.firstIndex(where: { $0.id == currentID }) else {
             return nil
         }
         switch direction {
         case .up:
-            let targetIndex = editableSubtitles.index(before: currentIndex)
-            return editableSubtitles.indices.contains(targetIndex) ? editableSubtitles[targetIndex].id : nil
+            let targetIndex = subtitles.index(before: currentIndex)
+            return subtitles.indices.contains(targetIndex) ? subtitles[targetIndex].id : nil
         case .down:
-            let targetIndex = editableSubtitles.index(after: currentIndex)
-            return editableSubtitles.indices.contains(targetIndex) ? editableSubtitles[targetIndex].id : nil
+            let targetIndex = subtitles.index(after: currentIndex)
+            return subtitles.indices.contains(targetIndex) ? subtitles[targetIndex].id : nil
         }
     }
 

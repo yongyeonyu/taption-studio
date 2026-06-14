@@ -1,3 +1,75 @@
+# 2026-06-15 AV1 Deactivation, Keyboard Dismiss Hardening & Gap Text Editor Unification
+
+We will resolve the AV1 playback freeze/blockages on the iPad by copying the imported AV1 video file into a local app container temp directory (`TaptionTemporaryWorkspace/VideoCompatibility`) before passing it to libVLC (SwiftVLC), which bypasses sandbox/security scoping limitations of libVLC's helper threads. We will also unify silence segments (gaps) to render text inputs, accept text focusing, and convert to real subtitle segments when edited, preventing the keyboard from resigning.
+
+## Proposed Changes
+
+### 1. AV1 Codec Deactivation (Giving up AV1 Custom Playback)
+
+#### [MODIFY] [VideoPlaybackCodecRegistration.swift](file:///Users/u_mo_c/Documents/taption/ios/Taption/Core/Release/Media/VideoPlaybackCodecRegistration.swift)
+- Change `isAV1CodecLabel` to always return `false` so the app bypasses SwiftVLC-based software playback entirely and falls back to standard `AVPlayer` (`LightweightVideoPlayerView`) for all video files.
+
+#### [MODIFY] [VideoPlayerPanelView.swift](file:///Users/u_mo_c/Documents/taption/ios/Taption/UI/Release/VideoPlayerPanelView.swift)
+- Revert the custom ID reset `.id("\(ObjectIdentifier(av1SoftwarePlayer))_\(isEditing)")` to `.id(ObjectIdentifier(av1SoftwarePlayer))` since AV1 software player will be inactive, and delete any leftover static overlay references.
+
+### 2. Unconditional Edit Mode Exit on Keyboard Dismissal
+
+#### [MODIFY] [EditorCanvasView.swift](file:///Users/u_mo_c/Documents/taption/ios/Taption/UI/Release/EditorCanvasView.swift)
+- In `handleKeyboardWillHide()`, if `pendingSubtitleEditorTransferTargetID` is `nil` (meaning no focus transfer is in progress), unconditionally call `dismissActiveSubtitleEditor()` to exit edit mode and restore the default normal layout in sync with keyboard slide down.
+- In `finalizeKeyboardDismissIfNeeded()`, if `pendingSubtitleEditorTransferTargetID` is `nil`, unconditionally call `dismissActiveSubtitleEditor()` to ensure edit mode is terminated when keyboard did hide.
+
+### 2. Gap Text Editor Unification & Keyboard Retention
+
+#### [MODIFY] [SubtitleEditorRowView.swift](file:///Users/u_mo_c/Documents/taption/ios/Taption/UI/Release/SubtitleEditorRowView.swift)
+- In `body`, always render `subtitleRow` instead of branching to `silenceRow` on `segment.isGap`.
+- Remove `guard !segment.isGap else { return }` checks in `onChange(of: isTextFocused)`, `onChange(of: forceTextFocus)`, and `onAppear` so gaps can accept text focusing.
+
+#### [MODIFY] [ContentViewModel+SubtitleSegmentEdit.swift](file:///Users/u_mo_c/Documents/taption/ios/Taption/UI/Release/ContentViewModel+SubtitleSegmentEdit.swift)
+- In `updateSubtitleText(for:to:)`, if the segment is a gap, convert it to a real non-gap subtitle segment and insert it into the `subtitles` array.
+- In `updateSubtitleTiming(for:startText:endText:)`, if the segment is a gap, convert it to a real non-gap subtitle segment and insert it into the `subtitles` array.
+
+#### [MODIFY] [EditorCanvasView+Keyboard.swift](file:///Users/u_mo_c/Documents/taption/ios/Taption/UI/Release/EditorCanvasView+Keyboard.swift)
+- In `selectionCenterFrame(for:)`, remove the `!segment.isGap` guard so gaps can be recentered during focus/navigation.
+
+#### [MODIFY] [EditorCanvasView+SubtitleSegmentEditMode.swift](file:///Users/u_mo_c/Documents/taption/ios/Taption/UI/Release/EditorCanvasView+SubtitleSegmentEditMode.swift)
+- In `selectAdjacentSubtitle(direction:)`, allow the initial fallback `currentID` to resolve to gap rows.
+
+### 3. Silence Segment/Gap Absorption Removal
+
+#### [MODIFY] [ContentViewModel+SilenceSegmentEdit.swift](file:///Users/u_mo_c/Documents/taption/ios/Taption/UI/Release/ContentViewModel+SilenceSegmentEdit.swift)
+- In `deleteSilenceSegment(_:)`, comment out/disable the `deleteSilenceSegmentByAbsorbingSubtitleNeighbors` call so deleting a gap row does not absorb it into adjacent subtitle segments.
+
+#### [MODIFY] [ContentViewModel+ImportCorrection.swift](file:///Users/u_mo_c/Documents/taption/ios/Taption/UI/Release/ContentViewModel+ImportCorrection.swift)
+- In `absorbingShortImportedSilenceGaps(in:fps:)`, remove the loop that collapses 1/2/3-frame silence gaps into the previous subtitle segment, returning the segments directly.
+
+## Verification Plan
+
+### Automated Tests
+- Run unit tests and verify build success:
+  ```bash
+  xcodebuild -project ios/taption.xcodeproj -scheme Taption -destination 'generic/platform=iOS' build -quiet
+  ```
+
+### Manual Verification
+- Deploy to the connected iPad Pro using `ios/Scripts/install_connected_device.sh`.
+- Verify AV1 video plays smoothly when clicking Play.
+- Verify AV1 video scrubs while paused and updates the preview immediately.
+- Select a gap row, verify it shows a text field, cursor gains focus, and the keyboard stays up.
+- Type text into a gap row and confirm it converts to a normal subtitle.
+- Delete a gap row and verify it does not extend/absorb neighbors.
+
+---
+
+## 2026-06-14 subtitle move opposite direction edge alignment fix
+
+1. Fix the `finalTargetFrame` calculation in `SubtitleFrameTrackGestureManager+Drag.swift`'s `finishBoundaryDrag` for `behavior == .singleEdgeMove`.
+2. Map the target frame to the edge expected by the ViewModel (`resolvedFrameAdjustment`):
+   - If `edge == .start`, use the `startFrame` of `segmentMoveInsertionCursorRange`.
+   - If `edge == .end`, use the `endFrame` of `segmentMoveInsertionCursorRange`.
+3. Use the already computed `segmentMoveInsertionCursorRange` (with `segmentMoveInsertionCursorFrame` as a fallback) to respect snapped positions and avoid raw finger frames.
+4. Add focused unit test coverage in `ContentViewModelTests+Edit.swift` verifying dragging in the opposite direction of the selected arrow (left arrow dragged right, right arrow dragged left).
+5. Verify build correctness, run unit tests, and deploy to the connected iPad for manual confirmation.
+
 ## 2026-06-14 explicit-gap close popup suppression
 
 1. Make an explicit `[subtitle][gap][subtitle]` boundary drag snap to the far gap boundary across the entire immediate-neighbor band instead of opening a merge/overwrite popup.

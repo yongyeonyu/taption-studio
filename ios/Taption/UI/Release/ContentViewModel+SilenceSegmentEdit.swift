@@ -168,9 +168,12 @@ extension ContentViewModel {
 
     func deleteSilenceSegment(_ silence: SubtitleSegment) {
         guard silence.isGap else { return }
+        // Disable neighboring subtitle absorption on deleting a gap row
+        /*
         if deleteSilenceSegmentByAbsorbingSubtitleNeighbors(silence) {
             return
         }
+        */
         guard let index = subtitles.firstIndex(where: { $0.id == silence.id }) else { return }
 
         let precedingGap = (index > 0 && subtitles[index - 1].isGap) ? subtitles[index - 1] : nil

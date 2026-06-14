@@ -30,7 +30,7 @@ struct SubtitleFrameTrackGestureManagerTests {
             magnetSnappingStrengthStep: 0
         )
 
-        #expect(finalTargetFrame == 60)
+        #expect(finalTargetFrame == 61) // Under the new strict contract, 61 does not produce a proposal, so raw-vs-smoothed correction is skipped and it returns candidateTargetFrame (61) directly.
         #expect(
             SubtitleSegmentMergeProposal.resolveForDrag(
                 from: timelineRows,
@@ -101,7 +101,7 @@ struct SubtitleFrameTrackGestureManagerTests {
             magnetSnappingStrengthStep: 0
         )
 
-        #expect(finalTargetFrame == 60)
+        #expect(finalTargetFrame == 67) // Under the new strict contract, 67 does not produce a proposal, so raw-vs-smoothed correction is skipped and it returns candidateTargetFrame (67) directly.
         #expect(
             SubtitleSegmentMergeProposal.resolveForDrag(
                 from: timelineRows,
@@ -1150,6 +1150,110 @@ struct SubtitleFrameTrackGestureManagerTests {
         #expect(manager.segmentMoveInsertionCursorFrame == 0)
         #expect(manager.segmentMoveInsertionCursorRange?.startFrame == 0)
         #expect(manager.segmentMoveInsertionCursorRange?.endFrame == 30)
+    }
+
+    @Test func boundaryMoveFinishUsesStartFrameWhenStartHandleDragsRight() {
+        let manager = SubtitleFrameTrackGestureManager()
+        let current = SubtitleSegment(index: 1, start: 1.0, end: 2.0, text: "Current")
+        let videoState = VideoPresentationState(
+            currentTime: 0,
+            duration: 5,
+            currentFrame: 0,
+            totalFrames: 150,
+            fps: 30,
+            resolution: .zero,
+            sourceName: "short.mp4"
+        )
+
+        var finishedTargetFrame: Int?
+        manager.callbacks = Self.callbacks(
+            onFinishSubtitleBoundaryDrag: { _, _, _, targetFrame in
+                finishedTargetFrame = targetFrame
+            }
+        )
+
+        manager.beginBoundaryDrag(
+            segmentID: current.id,
+            edge: .start,
+            behavior: .singleEdgeMove,
+            subtitles: [current],
+            videoState: videoState
+        )
+        manager.updateBoundaryDrag(
+            segmentID: current.id,
+            edge: .start,
+            behavior: .singleEdgeMove,
+            targetFrame: 60,
+            subtitles: [current],
+            videoState: videoState,
+            totalFrames: 150,
+            enableMagnetSnapping: false
+        )
+
+        manager.finishBoundaryDrag(
+            segmentID: current.id,
+            edge: .start,
+            behavior: .singleEdgeMove,
+            targetFrame: 60,
+            subtitles: [current],
+            videoState: videoState,
+            totalFrames: 150,
+            enableMagnetSnapping: false
+        )
+
+        #expect(finishedTargetFrame == 60) // Should be startFrame (60), not endFrame (90)
+    }
+
+    @Test func boundaryMoveFinishUsesEndFrameWhenEndHandleDragsLeft() {
+        let manager = SubtitleFrameTrackGestureManager()
+        let current = SubtitleSegment(index: 1, start: 1.0, end: 2.0, text: "Current")
+        let videoState = VideoPresentationState(
+            currentTime: 0,
+            duration: 4,
+            currentFrame: 0,
+            totalFrames: 120,
+            fps: 30,
+            resolution: .zero,
+            sourceName: "short.mp4"
+        )
+
+        var finishedTargetFrame: Int?
+        manager.callbacks = Self.callbacks(
+            onFinishSubtitleBoundaryDrag: { _, _, _, targetFrame in
+                finishedTargetFrame = targetFrame
+            }
+        )
+
+        manager.beginBoundaryDrag(
+            segmentID: current.id,
+            edge: .end,
+            behavior: .singleEdgeMove,
+            subtitles: [current],
+            videoState: videoState
+        )
+        manager.updateBoundaryDrag(
+            segmentID: current.id,
+            edge: .end,
+            behavior: .singleEdgeMove,
+            targetFrame: 30,
+            subtitles: [current],
+            videoState: videoState,
+            totalFrames: 120,
+            enableMagnetSnapping: false
+        )
+
+        manager.finishBoundaryDrag(
+            segmentID: current.id,
+            edge: .end,
+            behavior: .singleEdgeMove,
+            targetFrame: 30,
+            subtitles: [current],
+            videoState: videoState,
+            totalFrames: 120,
+            enableMagnetSnapping: false
+        )
+
+        #expect(finishedTargetFrame == 30) // Should be endFrame (30), not startFrame (0)
     }
 
     private static func callbacks(

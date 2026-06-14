@@ -26,8 +26,7 @@ extension EditorCanvasView {
 
     func selectionCenterFrame(for segmentID: UUID) -> Int? {
         let subtitles = timelineSubtitles.isEmpty ? editorSubtitles : timelineSubtitles
-        guard let segment = subtitles.first(where: { $0.id == segmentID }),
-              !segment.isGap else {
+        guard let segment = subtitles.first(where: { $0.id == segmentID }) else {
             return nil
         }
         let frameRange = FrameClockSync.segmentFrameRange(for: segment, fps: videoState.normalizedFPS)
@@ -124,6 +123,11 @@ extension EditorCanvasView {
         pendingSubtitleSelectionAction = nil
         activeSubtitleSelectionMove = nil
         editorMode = mode
+        
+        let isGap = editorSubtitles.first(where: { $0.id == segmentID })?.isGap == true
+        if isGap {
+            textInputNavigationController.completeSubtitleEditorTransferIfNeeded(focusedSegmentID: segmentID)
+        }
     }
 
     func moveKeyboardNavigationUp() {

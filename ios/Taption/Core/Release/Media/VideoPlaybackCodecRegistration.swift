@@ -17,9 +17,7 @@ enum VideoPlaybackCodecRegistration {
     }
 
     static func isAV1CodecLabel(_ codec: String?) -> Bool {
-        guard let codec else { return false }
-        let lowered = codec.lowercased()
-        return lowered.contains("av1") || lowered.contains("av01")
+        return false
     }
 
     static func supportsHardwareAV1Decode() -> Bool {

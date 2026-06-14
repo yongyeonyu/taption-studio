@@ -23,6 +23,12 @@ struct EditorCanvasView: View {
     let subtitleAutosaveRecoveryPrompt: SubtitleAutosaveRecoveryPromptState?
     let subtitleImportRepairPrompt: SubtitleImportRepairPromptState?
     let subtitleSpeakerSavePrompt: SubtitleSpeakerSavePromptState?
+    let av1TranscodingPrompt: AV1TranscodingAlertPromptState?
+    let isAV1TranscodingInProgress: Bool
+    let av1TranscodingProgress: Double
+    let onConfirmAV1Transcoding: () -> Void
+    let onCancelAV1Transcoding: () -> Void
+    let onCancelAV1TranscodingActive: () -> Void
     let voiceInputSpeechSessionState: VoiceSegmentSpeechInputSessionState?
     let voiceInputLiveVADSessionState: VoiceInputLiveVADSessionState?
     let voiceScriptState: VoiceScriptAuthoringState
@@ -683,6 +689,9 @@ struct EditorCanvasView: View {
             if !editorMode.isEditing {
                 editorMode = .normal(selectedID: newValue)
             } else {
+                if let id = newValue {
+                    prepareTextEditingTransferIfNeeded(to: id)
+                }
                 if case .editingSubtitleEditor = editorMode {
                     if let id = newValue {
                         editorMode = .editingSubtitleEditor(segmentID: id)
@@ -738,59 +747,25 @@ struct EditorCanvasView: View {
     }
 
     private func handleKeyboardWillHide() {
-        let previousKeyboardHeight = keyboardHeight
         keyboardHideBeganWithActiveTextInput = textInputNavigationController.hasAnyActiveTextInputRegistration
             && textInputNavigationController.pendingSubtitleEditorTransferTargetID == nil
             && textInputNavigationController.focusAcquisitionShieldSegmentID == nil
             && !textInputNavigationController.isKeyboardRetentionActive
         keyboardHeight = 0
-        if KeyboardNavigationOverlayPolicy.shouldDismissEditingOnSoftwareKeyboardHide(
-            keyboardHeight: previousKeyboardHeight,
-            isFloatingNavigationInteractionActive: textInputNavigationController.keyboardNavigationInteractionSourceID != nil,
-            hasPendingSubtitleEditorTransfer: textInputNavigationController.pendingSubtitleEditorTransferTargetID != nil,
-            hasPendingSubtitleEditorFocusAcquisition: textInputNavigationController.focusAcquisitionShieldSegmentID != nil,
-            isSubtitleEditorTextFocused: isSubtitleEditorTextFocused,
-            isTimelineSubtitleTextFocused: isTimelineSubtitleTextFocused,
-            editingSubtitleEditorID: editingSubtitleEditorID,
-            editingTimelineSubtitleID: editingTimelineSubtitleID
-        ) {
-            dismissActiveSubtitleEditor()
+        guard textInputNavigationController.pendingSubtitleEditorTransferTargetID == nil else {
             return
         }
-        guard !textInputNavigationController.isKeyboardRetentionActive,
-              textInputNavigationController.pendingSubtitleEditorTransferTargetID == nil,
-              textInputNavigationController.focusAcquisitionShieldSegmentID == nil else {
-            return
-        }
+        dismissActiveSubtitleEditor()
         floatingKeyboardNavigationCenter = nil
     }
 
     private func finalizeKeyboardDismissIfNeeded() {
-        let shouldFinalizeEditing = KeyboardNavigationOverlayPolicy.shouldFinalizeEditingOnSoftwareKeyboardDidHide(
-            isKeyboardRetentionActive: textInputNavigationController.isKeyboardRetentionActive,
-            hasPendingSubtitleEditorTransfer: textInputNavigationController.pendingSubtitleEditorTransferTargetID != nil,
-            hasPendingSubtitleEditorFocusAcquisition: textInputNavigationController.focusAcquisitionShieldSegmentID != nil,
-            hasActiveTextInputRegistration: textInputNavigationController.hasAnyActiveTextInputRegistration,
-            keyboardHideBeganWithActiveTextInput: keyboardHideBeganWithActiveTextInput,
-            editingSubtitleEditorID: editingSubtitleEditorID,
-            editingTimelineSubtitleID: editingTimelineSubtitleID
-        )
         keyboardHideBeganWithActiveTextInput = false
-        if shouldFinalizeEditing {
-            dismissActiveSubtitleEditor()
+        guard textInputNavigationController.pendingSubtitleEditorTransferTargetID == nil else {
             return
         }
-        guard !textInputNavigationController.isKeyboardRetentionActive,
-              textInputNavigationController.pendingSubtitleEditorTransferTargetID == nil,
-              !isSubtitleEditorTextFocused,
-              !isTimelineSubtitleTextFocused,
-              editingSubtitleEditorID == nil,
-              editingTimelineSubtitleID == nil else {
-            return
-        }
-        editorMode = .normal(selectedID: selectedSubtitleID)
+        dismissActiveSubtitleEditor()
         floatingKeyboardNavigationCenter = nil
-        textInputNavigationController.clear()
     }
 
     private func adjustSegmentStart(segmentID: UUID, push: Bool) {

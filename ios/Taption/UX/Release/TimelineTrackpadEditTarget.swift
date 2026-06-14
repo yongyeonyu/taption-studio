@@ -9,11 +9,11 @@ enum TimelineTrackpadEditTarget {
         fps: Double
     ) -> UUID? {
         if let selectedSubtitleID,
-           subtitles.contains(where: { $0.id == selectedSubtitleID && !$0.isGap }) {
+           subtitles.contains(where: { $0.id == selectedSubtitleID }) {
             return selectedSubtitleID
         }
         if let activeSubtitleID,
-           subtitles.contains(where: { $0.id == activeSubtitleID && !$0.isGap }) {
+           subtitles.contains(where: { $0.id == activeSubtitleID }) {
             return activeSubtitleID
         }
         let fallbackID = PlaybackSubtitleSync.activeSubtitleID(
@@ -22,7 +22,7 @@ enum TimelineTrackpadEditTarget {
             fps: fps
         )
         if let fallbackID,
-           subtitles.contains(where: { $0.id == fallbackID && !$0.isGap }) {
+           subtitles.contains(where: { $0.id == fallbackID }) {
             return fallbackID
         }
         return nil

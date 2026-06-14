@@ -261,7 +261,7 @@ extension ContentViewModel {
             selectAdjacentVoiceScriptSegment(direction: direction)
             return
         }
-        let candidates = editorSubtitles.filter { !$0.isGap }
+        let candidates = editorSubtitles
         guard !candidates.isEmpty else { return }
         let activeID = selectedSubtitleID
         let activeIndex = activeID.flatMap { id in

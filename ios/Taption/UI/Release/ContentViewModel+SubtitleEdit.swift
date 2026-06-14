@@ -32,13 +32,11 @@ extension ContentViewModel {
     }
 
     func editableSubtitle(for segmentID: UUID) -> SubtitleSegment? {
-        guard let segment = subtitle(for: segmentID) else { return nil }
-        return segment.isGap ? nil : segment
+        return subtitle(for: segmentID)
     }
 
     func hasEditableSubtitleID(_ segmentID: UUID) -> Bool {
-        guard let segment = subtitle(for: segmentID) else { return false }
-        return !segment.isGap
+        return subtitle(for: segmentID) != nil
     }
 
     func hasAnyEditableSegmentID(in segmentIDs: Set<UUID>) -> Bool {

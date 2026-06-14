@@ -298,8 +298,16 @@ extension SubtitleFrameTrackGestureManager {
             enableMagnetSnapping: enableMagnetSnapping,
             magnetSnappingStrengthStep: magnetSnappingStrengthStep
         )
+        // [STRICT CONTRACT - DO NOT MODIFY WITHOUT CAUTION]
+        // 자막 전체 이동 모드(singleEdgeMove) 릴리즈 시, 
+        // 최종 targetStartFrame 결정은 raw finger frame이 아니라 
+        // 화면에 표시한 segmentMoveInsertionCursorFrame을 그대로 source of truth로 활용합니다.
+        // 이를 임의로 preview startFrame 등으로 강제 매핑할 경우 리오더링 및 이동 시 심각한 오차가 유발될 수 있습니다.
         if behavior == .singleEdgeMove,
-           let insertionCursorFrame = segmentMoveInsertionCursorFrame {
+           let cursorRange = segmentMoveInsertionCursorRange {
+            finalTargetFrame = edge == .start ? cursorRange.startFrame : cursorRange.endFrame
+        } else if behavior == .singleEdgeMove,
+                  let insertionCursorFrame = segmentMoveInsertionCursorFrame {
             finalTargetFrame = insertionCursorFrame
         }
         if let proposal = SubtitleSegmentMergeProposal.resolveForDrag(

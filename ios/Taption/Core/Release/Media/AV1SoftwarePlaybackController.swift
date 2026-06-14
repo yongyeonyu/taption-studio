@@ -1,5 +1,8 @@
 import Foundation
 import SwiftVLC
+import UIKit
+import SwiftUI
+import ObjectiveC
 
 typealias AV1SoftwarePlaybackLogHandler = @Sendable (String, [String: AutomationLogValue]) -> Void
 
@@ -9,6 +12,7 @@ final class AV1SoftwarePlaybackController {
 
     private(set) var player: SwiftVLC.Player?
     private(set) var sourceURL: URL?
+    private(set) var localSourceURL: URL?
     private var pausedFirstFrameWarmUpTask: Task<Void, Never>?
     private var pendingSeekTask: Task<Void, Never>?
     private var isPerformingSeek = false
@@ -37,9 +41,41 @@ final class AV1SoftwarePlaybackController {
 
         clear()
 
-        let softwarePlayer = SwiftVLC.Player()
+        // Copy sourceURL to a local container temp directory so SwiftVLC (libVLC C thread) can read it directly under sandbox
+        let fileManager = FileManager.default
+        let localDirectory = TaptionTemporaryWorkspace.videoCompatibilityDirectory()
+        let localURL: URL
         do {
-            let media = try SwiftVLC.Media(url: sourceURL)
+            try TaptionTemporaryWorkspace.ensureDirectory(localDirectory)
+            let tempFileName = "av1_playback_\(UUID().uuidString).mp4"
+            localURL = localDirectory.appendingPathComponent(tempFileName)
+            
+            let isAccessing = sourceURL.startAccessingSecurityScopedResource()
+            if fileManager.fileExists(atPath: localURL.path) {
+                try? fileManager.removeItem(at: localURL)
+            }
+            try fileManager.copyItem(at: sourceURL, to: localURL)
+            if isAccessing {
+                sourceURL.stopAccessingSecurityScopedResource()
+            }
+            self.localSourceURL = localURL
+        } catch {
+            log(
+                "av1_software_playback_enabled",
+                [
+                    "codec": .string(metadata.details.codec ?? "unknown"),
+                    "filename": .string(sourceName),
+                    "reason": .string("Copy failed: \(error)"),
+                    "status": .string("failed")
+                ]
+            )
+            return clear()
+        }
+
+        let softwarePlayer = SwiftVLC.Player()
+        _ = softwarePlayer.persistentVideoView // Pre-warm the persistent view hierarchy
+        do {
+            let media = try SwiftVLC.Media(url: localURL)
             softwarePlayer.load(media)
             try softwarePlayer.setAudioVolume(.muted)
             self.sourceURL = sourceURL
@@ -50,7 +86,7 @@ final class AV1SoftwarePlaybackController {
             } else {
                 startPausedFirstFrameWarmUp(
                     player: softwarePlayer,
-                    sourceURL: sourceURL,
+                    sourceURL: localURL,
                     targetTime: currentTime,
                     log: log
                 )
@@ -91,6 +127,12 @@ final class AV1SoftwarePlaybackController {
         player?.stop()
         player = nil
         sourceURL = nil
+        
+        if let localURL = localSourceURL {
+            try? FileManager.default.removeItem(at: localURL)
+            localSourceURL = nil
+        }
+        
         return nil
     }
 
@@ -107,8 +149,8 @@ final class AV1SoftwarePlaybackController {
             }
             try softwarePlayer.setAudioVolume(.muted)
             if playing {
-                if softwarePlayer.currentMedia == nil, let sourceURL {
-                    try softwarePlayer.play(url: sourceURL)
+                if softwarePlayer.currentMedia == nil, let localURL = localSourceURL ?? sourceURL {
+                    try softwarePlayer.play(url: localURL)
                 } else {
                     try softwarePlayer.play()
                 }
@@ -275,7 +317,7 @@ final class AV1SoftwarePlaybackController {
 
         isPerformingSeek = true
         let player = softwarePlayer
-        let capturedSourceURL = sourceURL
+        let capturedSourceURL = localSourceURL ?? sourceURL
 
         Task { [weak self] in
             let task = Task.detached(priority: .userInitiated) {
@@ -349,3 +391,20 @@ final class AV1SoftwarePlaybackController {
         }
     }
 }
+
+private var hostingControllerKey: UInt8 = 0
+
+extension SwiftVLC.Player {
+    @MainActor
+    var persistentVideoView: UIView {
+        if let vc = objc_getAssociatedObject(self, &hostingControllerKey) as? UIViewController {
+            return vc.view
+        }
+        let videoView = SwiftVLC.VideoView(self)
+        let vc = UIHostingController(rootView: videoView)
+        vc.view.backgroundColor = .black
+        objc_setAssociatedObject(self, &hostingControllerKey, vc, .OBJC_ASSOCIATION_RETAIN_NONATOMIC)
+        return vc.view
+    }
+}
+

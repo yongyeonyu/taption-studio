@@ -8,60 +8,77 @@ extension ContentViewModel {
         func loadVideo(from url: URL) {
             let sourceName = url.lastPathComponent
             let directAsset = Self.previewAsset(for: url)
-            mediaOpenPreparationTask?.cancel()
-            mediaOpenPreparationTask = nil
-            openLoadedMedia(
-                using: makeLoadedMediaOpenContext(
-                    sourceName: sourceName,
-                    resolved: ResolvedVideoPlaybackAsset(
-                        playbackAsset: directAsset,
-                        metadataAsset: directAsset,
-                        playbackSource: "file_direct",
-                        runtimeOverrides: nil,
-                        waveformSource: .url(url)
-                    ),
-                    replaceSelection: { [weak self] in
-                        self?.replaceSelectedVideoURL(with: url)
-                    },
-                    playerLogContext: LoadedMediaPlayerLogContext(
-                        event: "video_loaded",
-                        filename: AutomationLogger.pathTail(url),
-                        playbackSource: "file_direct"
-                    ),
-                    statusMessage: AppUIStrings.videoLoadedMessage(sourceName)
+            
+            Task {
+                let isAV1 = await detectAV1Codec(in: directAsset)
+                if isAV1 {
+                    av1TranscodingPrompt = AV1TranscodingAlertPromptState(sourceURL: url, photoAsset: nil)
+                    return
+                }
+                
+                self.mediaOpenPreparationTask?.cancel()
+                self.mediaOpenPreparationTask = nil
+                self.openLoadedMedia(
+                    using: self.makeLoadedMediaOpenContext(
+                        sourceName: sourceName,
+                        resolved: ResolvedVideoPlaybackAsset(
+                            playbackAsset: directAsset,
+                            metadataAsset: directAsset,
+                            playbackSource: "file_direct",
+                            runtimeOverrides: nil,
+                            waveformSource: .url(url)
+                        ),
+                        replaceSelection: { [weak self] in
+                            self?.replaceSelectedVideoURL(with: url)
+                        },
+                        playerLogContext: LoadedMediaPlayerLogContext(
+                            event: "video_loaded",
+                            filename: AutomationLogger.pathTail(url),
+                            playbackSource: "file_direct"
+                        ),
+                        statusMessage: AppUIStrings.videoLoadedMessage(sourceName)
+                    )
                 )
-            )
+            }
         }
     
         func loadPhotoLibraryVideo(_ video: PhotoLibraryVideoPlaybackAsset) {
-            mediaOpenPreparationTask?.cancel()
-            mediaOpenPreparationTask = nil
-            openLoadedMedia(
-                using: makeLoadedMediaOpenContext(
-                    sourceName: video.displayName,
-                    resolved: ResolvedVideoPlaybackAsset(
-                        playbackAsset: video.asset,
-                        metadataAsset: video.asset,
-                        playbackSource: "photos_direct",
-                        runtimeOverrides: nil,
-                        waveformSource: .asset(
-                            video.asset,
-                            sourceID: video.displayName,
-                            cacheKey: "photo-library:\(video.localIdentifier)"
-                        )
-                    ),
-                    replaceSelection: { [weak self] in
-                        self?.replaceSelectedPhotoLibraryVideo(with: video.localIdentifier)
-                    },
-                    playerLogContext: LoadedMediaPlayerLogContext(
-                        event: "photo_video_loaded",
-                        filename: video.displayName,
-                        playbackSource: "photos_direct",
-                        source: "photo_library"
-                    ),
-                    statusMessage: AppUIStrings.photoVideoLoadedMessage(video.displayName)
+            Task {
+                let isAV1 = await detectAV1Codec(in: video.asset)
+                if isAV1 {
+                    av1TranscodingPrompt = AV1TranscodingAlertPromptState(sourceURL: nil, photoAsset: video)
+                    return
+                }
+                
+                self.mediaOpenPreparationTask?.cancel()
+                self.mediaOpenPreparationTask = nil
+                self.openLoadedMedia(
+                    using: self.makeLoadedMediaOpenContext(
+                        sourceName: video.displayName,
+                        resolved: ResolvedVideoPlaybackAsset(
+                            playbackAsset: video.asset,
+                            metadataAsset: video.asset,
+                            playbackSource: "photos_direct",
+                            runtimeOverrides: nil,
+                            waveformSource: .asset(
+                                video.asset,
+                                sourceID: video.displayName,
+                                cacheKey: "photo-library:\(video.localIdentifier)"
+                            )
+                        ),
+                        replaceSelection: { [weak self] in
+                            self?.replaceSelectedPhotoLibraryVideo(with: video.localIdentifier)
+                        },
+                        playerLogContext: LoadedMediaPlayerLogContext(
+                            event: "photo_video_loaded",
+                            filename: video.displayName,
+                            playbackSource: "photos_direct",
+                            source: "photo_library"
+                        ),
+                        statusMessage: AppUIStrings.photoVideoLoadedMessage(video.displayName)
+                    )
                 )
-            )
+            }
         }
     
         func replaceSelectedVideoURL(with url: URL) {

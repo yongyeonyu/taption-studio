@@ -3,9 +3,37 @@ import Foundation
 // MARK: - Subtitle Segment Edit Extension
 extension ContentViewModel {
     func updateSubtitleText(for segmentID: UUID, to newText: String) {
-        guard let index = subtitleIndex(for: segmentID),
-              let current = subtitle(for: segmentID),
-              !current.isGap else { return }
+        guard let current = subtitle(for: segmentID) else { return }
+
+        if current.isGap {
+            let before = subtitles
+            let newSegment = SubtitleSegment(
+                id: segmentID,
+                index: 0,
+                start: current.start,
+                end: current.end,
+                text: newText,
+                source: SubtitleSegment.manualAddRowSource
+            )
+            let insertionIndex = subtitles.firstIndex(where: { $0.start >= current.end }) ?? subtitles.count
+            subtitles.insert(newSegment, at: insertionIndex)
+            subtitles = renumberSubtitleSegments(subtitles)
+            selectedSubtitleID = segmentID
+            registerSubtitleEdit(before: before)
+            statusMessage = AppUIStrings.subtitleTextEditedMessage
+            logAutomation(
+                "subtitle_text_edited",
+                fields: [
+                    "segment_id": .string(segmentID.uuidString),
+                    "index": .int(newSegment.index),
+                    "text_length": .int(newText.count),
+                    "status": .string("ok")
+                ]
+            )
+            return
+        }
+
+        guard let index = subtitleIndex(for: segmentID) else { return }
         guard current.text != newText else { return }
 
         let before = subtitles
@@ -25,9 +53,7 @@ extension ContentViewModel {
     }
 
     func updateSubtitleTiming(for segmentID: UUID, startText: String, endText: String) {
-        guard let index = subtitleIndex(for: segmentID),
-              let current = subtitle(for: segmentID),
-              !current.isGap else { return }
+        guard let current = subtitle(for: segmentID) else { return }
         guard let newStart = SubtitleTimeEditing.parse(startText),
               let newEnd = SubtitleTimeEditing.parse(endText) else {
             statusMessage = AppUIStrings.subtitleTimingUpdateFailedMessage
@@ -41,6 +67,36 @@ extension ContentViewModel {
             return
         }
 
+        if current.isGap {
+            let before = subtitles
+            let newSegment = SubtitleSegment(
+                id: segmentID,
+                index: 0,
+                start: newStart,
+                end: newEnd,
+                text: "",
+                source: SubtitleSegment.manualAddRowSource
+            )
+            let insertionIndex = subtitles.firstIndex(where: { $0.start >= current.end }) ?? subtitles.count
+            subtitles.insert(newSegment, at: insertionIndex)
+            subtitles = renumberSubtitleSegments(subtitles)
+            selectedSubtitleID = segmentID
+            registerSubtitleEdit(before: before)
+            statusMessage = AppUIStrings.subtitleTimingEditedMessage
+            logAutomation(
+                "subtitle_timing_edited",
+                fields: [
+                    "segment_id": .string(segmentID.uuidString),
+                    "index": .int(newSegment.index),
+                    "start_sec": .double(newSegment.start),
+                    "end_sec": .double(newSegment.end),
+                    "status": .string("ok")
+                ]
+            )
+            return
+        }
+
+        guard let index = subtitleIndex(for: segmentID) else { return }
         let currentSubtitle = subtitles[index]
         let updated = currentSubtitle.updatingTiming(start: newStart, end: newEnd)
         guard updated != currentSubtitle else { return }

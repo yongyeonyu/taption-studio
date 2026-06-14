@@ -162,20 +162,33 @@ extension SubtitleBoundaryAdjustment {
         switch edge {
         case .start:
             var lowerFrame = 0
-            if index > 0, let previousRange = ranges[rows[index - 1].id], previousRange.endFrame < currentStartFrame {
-                if targetFrame < previousRange.endFrame {
-                    lowerFrame = 0
+            if index > 0, let previousRange = ranges[rows[index - 1].id] {
+                let hasGap = previousRange.endFrame < currentStartFrame
+                if hasGap {
+                    // [STRICT CONTRACT - DO NOT MODIFY]
+                    // 무음 구간이 있을 때는 드래그 포인터가 이전 자막 경계를 넘어가더라도
+                    // 이전 자막을 침범하여 덮어쓰지 않고, 경계선에서 딱 멈추며(Lower limit = endFrame)
+                    // 덮어쓰기 팝업 또한 노출되지 않고 자석 스냅이 강제 결합되도록 제한합니다.
+                    if targetFrame <= previousRange.endFrame {
+                        lowerFrame = previousRange.endFrame
+                    } else {
+                        let minimumGapFrame = min(currentStartFrame, previousRange.endFrame + 1)
+                        lowerFrame = gapClosingAttachmentAllowed(
+                            requestedFrame: targetFrame,
+                            attachmentFrame: previousRange.endFrame,
+                            enableMagnetSnapping: enableMagnetSnapping,
+                            magnetSnappingStrengthStep: magnetSnappingStrengthStep,
+                            allowExactAttachment: allowExactGapAttachment
+                        )
+                            ? previousRange.endFrame
+                            : minimumGapFrame
+                    }
                 } else {
-                    let minimumGapFrame = min(currentStartFrame, previousRange.endFrame + 1)
-                    lowerFrame = gapClosingAttachmentAllowed(
-                        requestedFrame: targetFrame,
-                        attachmentFrame: previousRange.endFrame,
-                        enableMagnetSnapping: enableMagnetSnapping,
-                        magnetSnappingStrengthStep: magnetSnappingStrengthStep,
-                        allowExactAttachment: allowExactGapAttachment
-                    )
-                        ? previousRange.endFrame
-                        : minimumGapFrame
+                    if targetFrame < previousRange.endFrame {
+                        lowerFrame = 0
+                    } else {
+                        lowerFrame = previousRange.endFrame
+                    }
                 }
             }
             let upperFrame = currentEndFrame - minimumFrames
@@ -208,20 +221,33 @@ extension SubtitleBoundaryAdjustment {
         case .end:
             let lowerFrame = currentStartFrame + minimumFrames
             var upperFrame = resolvedTotalFrames
-            if index + 1 < rows.count, let nextRange = ranges[rows[index + 1].id], nextRange.startFrame > currentEndFrame {
-                if targetFrame > nextRange.startFrame {
-                    upperFrame = resolvedTotalFrames
+            if index + 1 < rows.count, let nextRange = ranges[rows[index + 1].id] {
+                let hasGap = nextRange.startFrame > currentEndFrame
+                if hasGap {
+                    // [STRICT CONTRACT - DO NOT MODIFY]
+                    // 무음 구간이 있을 때는 드래그 포인터가 다음 자막 경계를 넘어가더라도
+                    // 다음 자막을 침범하여 덮어쓰지 않고, 경계선에서 딱 멈추며(Upper limit = startFrame)
+                    // 덮어쓰기 팝업 또한 노출되지 않고 자석 스냅이 강제 결합되도록 제한합니다.
+                    if targetFrame >= nextRange.startFrame {
+                        upperFrame = nextRange.startFrame
+                    } else {
+                        let maximumGapFrame = max(currentEndFrame, nextRange.startFrame - 1)
+                        upperFrame = gapClosingAttachmentAllowed(
+                            requestedFrame: targetFrame,
+                            attachmentFrame: nextRange.startFrame,
+                            enableMagnetSnapping: enableMagnetSnapping,
+                            magnetSnappingStrengthStep: magnetSnappingStrengthStep,
+                            allowExactAttachment: allowExactGapAttachment
+                        )
+                            ? nextRange.startFrame
+                            : maximumGapFrame
+                    }
                 } else {
-                    let maximumGapFrame = max(currentEndFrame, nextRange.startFrame - 1)
-                    upperFrame = gapClosingAttachmentAllowed(
-                        requestedFrame: targetFrame,
-                        attachmentFrame: nextRange.startFrame,
-                        enableMagnetSnapping: enableMagnetSnapping,
-                        magnetSnappingStrengthStep: magnetSnappingStrengthStep,
-                        allowExactAttachment: allowExactGapAttachment
-                    )
-                        ? nextRange.startFrame
-                        : maximumGapFrame
+                    if targetFrame > nextRange.startFrame {
+                        upperFrame = resolvedTotalFrames
+                    } else {
+                        upperFrame = nextRange.startFrame
+                    }
                 }
             }
             guard upperFrame >= lowerFrame else {
