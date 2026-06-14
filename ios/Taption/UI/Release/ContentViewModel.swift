@@ -256,6 +256,7 @@ final class ContentViewModel: ObservableObject {
         let timelineDurationFrameTime: TimeInterval
         let editorSubtitles: [SubtitleSegment]
         let timelineSubtitles: [SubtitleSegment]
+        let subtitleIndexSnapshot: SubtitleSegmentIndexSnapshot
         let overlappingSubtitleIDs: Set<UUID>
     }
 
@@ -706,6 +707,10 @@ final class ContentViewModel: ObservableObject {
             timelineDurationFrameTime: timelineDurationFrameTime,
             editorSubtitles: rows,
             timelineSubtitles: correctedSubtitles.isEmpty ? [] : rows,
+            subtitleIndexSnapshot: SubtitleSegmentIndexSnapshot(
+                displayRows: correctedSubtitles.isEmpty ? [] : rows,
+                exportRows: correctedSubtitles
+            ),
             overlappingSubtitleIDs: overlappingIDs
         )
 
@@ -738,6 +743,10 @@ final class ContentViewModel: ObservableObject {
 
     var timelineSubtitles: [SubtitleSegment] {
         return timelineDerivedState().timelineSubtitles
+    }
+
+    var subtitleIndexSnapshot: SubtitleSegmentIndexSnapshot {
+        return timelineDerivedState().subtitleIndexSnapshot
     }
 
     var overlappingSubtitleIDs: Set<UUID> {

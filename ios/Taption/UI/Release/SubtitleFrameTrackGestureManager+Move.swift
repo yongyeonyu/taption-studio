@@ -139,18 +139,7 @@ extension SubtitleFrameTrackGestureManager {
             targetStartFrame: targetStartFrame,
             totalFrames: totalFrames
         )
-        let rawCursorRange = segmentMoveInsertionCursorRange(
-            direction: direction,
-            targetCursorFrame: rawCursorFrame,
-            durationFrames: durationFrames,
-            totalFrames: totalFrames
-        )
-        let rawSuppressesGapCandidateAttachment = SubtitleBoundaryAdjustment.shouldSuppressGapCandidateSnap(
-            from: sourceRows,
-            ranges: sourceFrameRanges,
-            segmentID: segmentID,
-            targetStartFrame: rawCursorRange.startFrame
-        )
+        let rawSuppressesGapCandidateAttachment = false
         let cursorFrame = enableMagnetSnapping
             ? constrainedSegmentMoveCursorFrame(
                 rawCursorFrame: rawCursorFrame,
@@ -170,12 +159,7 @@ extension SubtitleFrameTrackGestureManager {
             totalFrames: totalFrames
         )
         let commitTargetStartFrame = cursorRange.startFrame
-        let suppressesGapCandidateAttachment = SubtitleBoundaryAdjustment.shouldSuppressGapCandidateSnap(
-            from: sourceRows,
-            ranges: sourceFrameRanges,
-            segmentID: segmentID,
-            targetStartFrame: commitTargetStartFrame
-        )
+        let suppressesGapCandidateAttachment = false
         let movedFrameRanges = SubtitleBoundaryAdjustment.movedFrameRanges(
             from: source,
             segmentID: segmentID,

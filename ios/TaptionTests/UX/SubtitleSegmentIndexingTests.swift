@@ -1,0 +1,40 @@
+import Testing
+@testable import Taption
+
+struct SubtitleSegmentIndexingTests {
+    @Test func indexSnapshotSeparatesMoveDisplayRowsFromExportCues() {
+        let first = SubtitleSegment(index: 1, start: 0.0, end: 1.0, text: "A")
+        let gap = SubtitleTimelineRows.silenceSegment(startFrame: 30, endFrame: 60, fps: 30, index: 2)
+        let second = SubtitleSegment(index: 3, start: 2.0, end: 3.0, text: "B")
+        let snapshot = SubtitleSegmentIndexSnapshot(
+            displayRows: [first, gap, second],
+            exportRows: [first, gap, second]
+        )
+
+        #expect(snapshot.displayIndexByID[first.id] == 1)
+        #expect(snapshot.displayIndexByID[gap.id] == 2)
+        #expect(snapshot.displayIndexByID[second.id] == 3)
+        #expect(snapshot.displayOffsetByID[gap.id] == 1)
+        #expect(snapshot.exportCueIndexByID[first.id] == 1)
+        #expect(snapshot.exportCueIndexByID[gap.id] == nil)
+        #expect(snapshot.exportCueIndexByID[second.id] == 2)
+    }
+
+    @Test func moveInsertionIndexCountsGapRowsAsOrdinaryRows() {
+        let moving = SubtitleSegment(index: 1, start: 0.0, end: 1.0, text: "Moving")
+        let gap = SubtitleTimelineRows.silenceSegment(startFrame: 30, endFrame: 60, fps: 30, index: 2)
+        let trailing = SubtitleSegment(index: 3, start: 2.0, end: 3.0, text: "Trailing")
+        let rows = [moving, gap, trailing]
+        let ranges = SubtitleBoundaryAdjustment.frameRangesByID(from: rows, fps: 30)
+
+        let insertionIndex = SubtitleSegmentIndexing.gapInclusiveMoveInsertionIndex(
+            rows: rows,
+            movingIndex: 0,
+            targetStartFrame: 30
+        ) { row in
+            ranges[row.id].map { (startFrame: $0.startFrame, endFrame: $0.endFrame) }
+        }
+
+        #expect(insertionIndex == 1)
+    }
+}

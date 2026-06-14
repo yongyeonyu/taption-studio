@@ -1392,6 +1392,72 @@ struct SubtitleTimelineRowsTests {
         #expect(FrameClockSync.segmentFrameRange(for: adjustedTail!, fps: 30).lowerBound == 60)
     }
 
+    @Test func segmentMoveLeftInsertsAtDisplayedCursorWithoutGap() {
+        let previous = SubtitleSegment(index: 1, start: 0.0, end: 1.0, text: "A")
+        let next = SubtitleSegment(index: 2, start: 1.0, end: 2.0, text: "B")
+        let moving = SubtitleSegment(index: 3, start: 2.0, end: 3.0, text: "Moving")
+
+        let adjustedRows = SubtitleBoundaryAdjustment.finishedWholeSegmentMoveRows(
+            from: [previous, next, moving],
+            segmentID: moving.id,
+            targetStartFrame: 30,
+            fps: 30,
+            totalFrames: 120
+        )
+
+        #expect(adjustedRows.map(\.id) == [previous.id, moving.id, next.id])
+    }
+
+    @Test func segmentMoveLeftTreatsGapAsDisplayedRow() {
+        let previous = SubtitleSegment(index: 1, start: 0.0, end: 1.0, text: "A")
+        let gap = SubtitleTimelineRows.silenceSegment(startFrame: 30, endFrame: 60, fps: 30, index: 2)
+        let moving = SubtitleSegment(index: 3, start: 2.0, end: 3.0, text: "Moving")
+
+        let adjustedRows = SubtitleBoundaryAdjustment.finishedWholeSegmentMoveRows(
+            from: [previous, gap, moving],
+            segmentID: moving.id,
+            targetStartFrame: 30,
+            fps: 30,
+            totalFrames: 120
+        )
+
+        #expect(adjustedRows.map(\.id) == [previous.id, moving.id, gap.id])
+        #expect(adjustedRows[2].isGap)
+    }
+
+    @Test func segmentMoveRightInsertsAtDisplayedCursorWithoutGap() {
+        let moving = SubtitleSegment(index: 1, start: 0.0, end: 1.0, text: "Moving")
+        let previous = SubtitleSegment(index: 2, start: 1.0, end: 2.0, text: "A")
+        let next = SubtitleSegment(index: 3, start: 2.0, end: 3.0, text: "B")
+
+        let adjustedRows = SubtitleBoundaryAdjustment.finishedWholeSegmentMoveRows(
+            from: [moving, previous, next],
+            segmentID: moving.id,
+            targetStartFrame: 30,
+            fps: 30,
+            totalFrames: 120
+        )
+
+        #expect(adjustedRows.map(\.id) == [previous.id, moving.id, next.id])
+    }
+
+    @Test func segmentMoveRightTreatsGapAsDisplayedRow() {
+        let moving = SubtitleSegment(index: 1, start: 0.0, end: 1.0, text: "Moving")
+        let gap = SubtitleTimelineRows.silenceSegment(startFrame: 30, endFrame: 60, fps: 30, index: 2)
+        let next = SubtitleSegment(index: 3, start: 2.0, end: 3.0, text: "A")
+
+        let adjustedRows = SubtitleBoundaryAdjustment.finishedWholeSegmentMoveRows(
+            from: [moving, gap, next],
+            segmentID: moving.id,
+            targetStartFrame: 30,
+            fps: 30,
+            totalFrames: 120
+        )
+
+        #expect(adjustedRows.map(\.id) == [gap.id, moving.id, next.id])
+        #expect(adjustedRows[0].isGap)
+    }
+
     @Test func segmentMoveReorderUsesCursorFrameNotMovingSegmentDuration() {
         let previous = SubtitleSegment(index: 1, start: 0.0, end: 2.0, text: "Previous")
         let longCurrent = SubtitleSegment(index: 2, start: 3.0, end: 10.0, text: "Long Current")

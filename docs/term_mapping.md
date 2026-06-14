@@ -43,6 +43,8 @@
 | **덮치기 팝업 / 자막 병합 및 덮치기 팝업** | `SubtitleMergeProposalPopupView` / `SubtitleSelectionActionPopupView` / [TouchWidgetPopupViews.swift](file:///Users/u_mo_c/Documents/taption/ios/Taption/UI/Release/TouchWidgetPopupViews.swift) | 자막의 경계(화살표 핸들)를 드래그하여 인접 자막 영역을 완전히 덮쳤을 때, 터치 위젯 위에 나타나는 2x2 형태의 선택 팝업 메뉴. 노란색 배경의 **'Overwrite' (덮치기)** 버튼을 비롯해 병합(Merge 1줄/2줄), 삭제(Delete) 버튼이 제공됩니다. |
 | **자막 경계 / 세그먼트 경계** | `SubtitleBoundaryEdge` (`.start` / `.end`) / `SubtitleBoundaryFrameRange` | 타임라인 상에서 자막 세그먼트(블록)의 시작 시점과 종료 시점을 나타내는 경계선. 이전/이후 자막과 붙어있는지에 따라 다이아몬드 핸들 또는 화살표 핸들이 표시되어 경계 조절이 가능합니다. |
 | **밀기 / 밀기 동작 (밀려나는 동작)** | - (기획/설계 개념) | 자막의 경계를 조절할 때, 인접한 자막들이 지워지거나 덮어쓰이지 않고 시간축 상에서 뒤로 밀려나는 동작 (Ripple Edit 형태) |
+| **무음 포함 index / 이동 모드 index** | `SubtitleSegmentIndexing.displayIndexByID` / `gapInclusiveMoveInsertionIndex` | 자막 전체 이동 모드에서 빨간 점선 insertion cursor와 reorder commit이 사용하는 index. 무음 세그먼트(Gap)를 일반 row처럼 포함하여 계산합니다. |
+| **무음 제외 index / SRT index / export cue index** | `SubtitleSegmentIndexing.exportCueIndexByID` / `SRTFormatter.format` | SRT 저장/내보내기에서 사용하는 cue 번호. 무음 세그먼트(Gap)는 건너뛰고 실제 export 가능한 자막만 1부터 다시 번호를 매깁니다. |
 
 
 ---
@@ -53,7 +55,7 @@
 | :--- | :--- | :--- |
 | **메인 메뉴 / 하단 메뉴 바** | [BottomMenuBarView.swift](file:///Users/u_mo_c/Documents/taption/ios/Taption/UI/Common/SharedEditorBottomMenuViews.swift) | 에디터 화면 가장 하단에 배치된 메뉴 막대. 파일/비디오 열기, 음성인식, 재생 제어, 스타일 편집, 자막 저장 및 내보내기 버튼 제공. |
 | **ㄴ 핸들 / 레이아웃 조절 핸들 / 코너 핸들** | `LShapeHandle` / [EditorWidgetLayoutHandleView.swift](file:///Users/u_mo_c/Documents/taption/ios/Taption/UI/Release/EditorWidgetLayoutHandleView.swift) | 비디오 플레이어 좌측 하단 모서리에 배치되는 `ㄴ` 자 모양의 핸들. 드래그하여 자막 패널 너비와 비디오 영역의 높이를 동시에 유연하게 조절함. |
-| **자막 슬라이드 모드 / 자막 이동 모드 / 자막세그먼트 전체 이동** | `isMovingMode` / `singleEdgeMove` / `SubtitleSegmentLongPressMergeGesturePolicy` / [TimelineDiamondHandleView.swift](file:///Users/u_mo_c/Documents/taption/ios/Taption/UI/Release/TimelineDiamondHandleView.swift) | 텍스트 자막세그먼트의 body 또는 화살표를 길게 눌러 진입하는 fixed-duration whole-segment 이동 UX. Gap row는 제외하지만, 텍스트 자막은 양옆이 자막에 붙었는지/무음인지와 무관하게 long-press 진입 대상입니다. |
+| **자막 슬라이드 모드 / 자막 이동 모드 / 자막세그먼트 전체 이동** | `isMovingMode` / `singleEdgeMove` / `SubtitleSegmentLongPressMergeGesturePolicy` / [TimelineDiamondHandleView.swift](file:///Users/u_mo_c/Documents/taption/ios/Taption/UI/Release/TimelineDiamondHandleView.swift) | 텍스트 자막세그먼트의 body 또는 화살표를 길게 눌러 진입하는 fixed-duration whole-segment 이동 UX. Gap row 자체는 이동 진입 대상에서 제외하지만, 빨간 점선 insertion cursor와 reorder index 계산에서는 Gap row를 일반 row처럼 포함합니다. |
 | **자석 기능 / 스냅 (플레이헤드 자석 vs 경계 자석)** | `magnetSnapping` / [SubtitleBoundarySnapping.swift](file:///Users/u_mo_c/Documents/taption/ios/Taption/UX/Release/SubtitleBoundarySnapping.swift) | 1) 플레이헤드 스크러빙 시 VAD 음성 경계에 붙는 동작과, 2) 자막 경계 드래그 시 플레이헤드/타 자막 경계/VAD 경계에 찰칵 붙는 기능 전체를 뜻함. |
 | **글로벌 캔버스 보라색 영역 vs 파란색 영역** | `silenceBgColor` / [SubtitleGlobalCanvasView.swift](file:///Users/u_mo_c/Documents/taption/ios/Taption/UI/Release/SubtitleGlobalCanvasView.swift) | 최상단 글로벌 미니맵에서 보라색은 무음 구간(Gap)을, 파란색은 자막이 존재하는 구간을 시각적으로 나타냅니다. |
 | **세모 / 네모 (줌 Preset 버튼)** | `segmentToolButtons` / [VideoTimelinePanels.swift](file:///Users/u_mo_c/Documents/taption/ios/Taption/UI/Release/VideoTimelinePanels.swift) | 타임라인 줌 위젯의 특수 프리셋 버튼. **세모**는 '8초 구간 줌Preset'을, **네모**는 '전체 타임라인 화면 맞춤 줌Preset' 및 현재 줌 백분율(%) 표시기를 가리킵니다. |

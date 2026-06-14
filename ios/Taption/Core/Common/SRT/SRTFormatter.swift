@@ -10,10 +10,13 @@ enum SRTFormatter {
 
         var blocks: [String] = []
         blocks.reserveCapacity(segments.count)
-        var cueIndex = 1
+        let exportCueIndexByID = SubtitleSegmentIndexing.exportCueIndexByID(
+            for: segments,
+            shouldInclude: shouldFormat
+        )
 
         for segment in segments {
-            guard shouldFormat(segment) else { continue }
+            guard let cueIndex = exportCueIndexByID[segment.id] else { continue }
             blocks.append(
                 formatCue(
                     index: cueIndex,
@@ -22,7 +25,6 @@ enum SRTFormatter {
                     styleSettings: styleSettings
                 )
             )
-            cueIndex += 1
         }
 
         return blocks.joined(separator: "\n\n")

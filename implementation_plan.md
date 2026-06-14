@@ -1,3 +1,10 @@
+## 2026-06-14 subtitle move index rewrite
+
+1. Add a dedicated subtitle index policy that separates gap-inclusive display/move indices from gap-excluding export cue indices.
+2. Store the index snapshot in `ContentViewModel.TimelineCache` so subtitle load/update keeps both index maps resident with the derived timeline rows.
+3. Rewrite whole-segment move insertion/reorder math to use gap-inclusive row order for cursor, preview, and commit.
+4. Keep SRT export numbering gap-free through the same index policy and prove the four left/right gap/no-gap move examples with focused tests.
+
 ## 2026-06-14 AV1 edit-entry freeze + keyboard-hide cancel rewrite
 
 1. Keep the AV1 SwiftVLC drawable stable across subtitle edit/keyboard layout changes by keying the player view only to the actual SwiftVLC player identity.
