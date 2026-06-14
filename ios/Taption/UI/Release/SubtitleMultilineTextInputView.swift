@@ -121,8 +121,20 @@ struct SubtitleMultilineTextInputView: UIViewRepresentable {
         }
     }
 
+    static func dismantleUIView(_ uiView: SubtitleMultilineUITextView, coordinator: Coordinator) {
+        coordinator.isDismantled = true
+        if let keyboardNavigationController = coordinator.parent.keyboardNavigationController,
+           let segmentID = coordinator.parent.keyboardNavigationSegmentID {
+            keyboardNavigationController.unregisterDismantledTextView(
+                uiView,
+                segmentID: segmentID
+            )
+        }
+    }
+
     final class Coordinator: NSObject, UITextViewDelegate {
         var parent: SubtitleMultilineTextInputView
+        var isDismantled = false
 
         init(parent: SubtitleMultilineTextInputView) {
             self.parent = parent
@@ -146,6 +158,9 @@ struct SubtitleMultilineTextInputView: UIViewRepresentable {
         }
 
         func textViewDidEndEditing(_ textView: UITextView) {
+            if isDismantled {
+                return
+            }
             let shouldIgnoreFocusLossDuringAcquisition: Bool
             if let textView = textView as? SubtitleMultilineUITextView,
                let keyboardNavigationController = parent.keyboardNavigationController,
@@ -154,10 +169,13 @@ struct SubtitleMultilineTextInputView: UIViewRepresentable {
                     keyboardNavigationController.shouldIgnoreFocusLossDuringSubtitleEditorAcquisition(
                         for: keyboardNavigationSegmentID
                     )
-                keyboardNavigationController.unregister(
+                let endedActiveRegistration = keyboardNavigationController.unregister(
                     textView: textView,
                     segmentID: keyboardNavigationSegmentID
                 )
+                if !endedActiveRegistration {
+                    return
+                }
             } else {
                 shouldIgnoreFocusLossDuringAcquisition = false
             }

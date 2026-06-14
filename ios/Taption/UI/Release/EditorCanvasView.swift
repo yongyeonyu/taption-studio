@@ -760,6 +760,7 @@ struct EditorCanvasView: View {
             isKeyboardRetentionActive: textInputNavigationController.isKeyboardRetentionActive,
             hasPendingSubtitleEditorTransfer: textInputNavigationController.pendingSubtitleEditorTransferTargetID != nil,
             hasPendingSubtitleEditorFocusAcquisition: textInputNavigationController.focusAcquisitionShieldSegmentID != nil,
+            hasActiveTextInputRegistration: textInputNavigationController.hasAnyActiveTextInputRegistration,
             editingSubtitleEditorID: editingSubtitleEditorID,
             editingTimelineSubtitleID: editingTimelineSubtitleID
         ) {

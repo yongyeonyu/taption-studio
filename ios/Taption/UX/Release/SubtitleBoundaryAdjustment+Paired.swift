@@ -206,6 +206,12 @@ extension SubtitleBoundaryAdjustment {
         let inferredTotalFrames = maxEndFrame(ranges)
         let resolvedTotalFrames = max(totalFrames, inferredTotalFrames, currentRange.endFrame)
         let requestedCursorFrame = max(0, targetStartFrame)
+        let suppressGapCandidateSnap = shouldSuppressGapCandidateSnap(
+            from: rows,
+            ranges: ranges,
+            segmentID: segmentID,
+            targetStartFrame: requestedCursorFrame
+        )
         let timelineClampedStart = max(
             0,
             min(max(0, resolvedTotalFrames - durationFrames), targetStartFrame)
@@ -250,13 +256,16 @@ extension SubtitleBoundaryAdjustment {
         }
 
         let clampedStart = max(lowerFrame, min(upperFrame, timelineClampedStart))
-        let snapCandidates = snapCandidates(
+        let baseSnapCandidates = snapCandidates(
             from: rows,
             ranges: ranges,
             totalFrames: resolvedTotalFrames,
             excluding: segmentID,
             playheadFrame: playheadFrame
         )
+        let snapCandidates = suppressGapCandidateSnap
+            ? baseSnapCandidates.filter { $0.kind != "gap" }
+            : baseSnapCandidates
         let excludedOriginalFrames = Set([currentRange.startFrame, currentRange.endFrame])
         let startSnapped = SubtitleBoundarySnapping.snapFrame(
             requestedFrame: clampedStart,
@@ -313,18 +322,53 @@ extension SubtitleBoundaryAdjustment {
         movingIndex: Int,
         targetCursorFrame: Int
     ) -> Int {
-        let cursorFrame = Double(max(0, targetCursorFrame))
-        var insertionIndex = 0
-        for (index, segment) in rows.enumerated() {
-            guard index != movingIndex,
-                  let range = ranges[segment.id] else {
-                continue
-            }
-            let centerFrame = (Double(range.startFrame) + Double(range.endFrame)) / 2.0
-            if centerFrame <= cursorFrame {
-                insertionIndex += 1
+        guard rows.indices.contains(movingIndex) else {
+            return movingIndex
+        }
+
+        let movingRange = ranges[rows[movingIndex].id] ?? SubtitleBoundaryFrameRange(startFrame: 0, endFrame: 0)
+        let durationFrames = max(1, movingRange.endFrame - movingRange.startFrame)
+        let direction: SubtitleSegmentDragPreviewPolicy.MoveCursorDirection =
+            targetCursorFrame < movingRange.startFrame
+            ? .left
+            : (targetCursorFrame > movingRange.startFrame ? .right : .none)
+
+        let cursorFrame = switch direction {
+        case .left:
+            targetCursorFrame
+        case .right:
+            targetCursorFrame + durationFrames
+        case .none:
+            movingRange.startFrame
+        }
+        let otherRealRows = rows.enumerated().filter {
+            $0.offset != movingIndex && !rows[$0.offset].isGap
+        }
+
+        let insertionIndex: Int = if cursorFrame == movingRange.startFrame {
+            movingIndex
+        } else {
+            otherRealRows.reduce(0) { currentCount, entry in
+                guard let range = ranges[entry.element.id] else {
+                    return currentCount
+                }
+
+                let isAheadOfCursor: Bool = switch direction {
+                case .right:
+                    range.startFrame <= cursorFrame
+                case .left:
+                    range.endFrame <= cursorFrame
+                case .none:
+                    false
+                }
+
+                guard isAheadOfCursor else {
+                    return currentCount
+                }
+                return min(currentCount + 1, max(0, rows.count - 1))
             }
         }
+
         return min(max(insertionIndex, 0), max(0, rows.count - 1))
     }
 
@@ -371,5 +415,39 @@ extension SubtitleBoundaryAdjustment {
             ranges: updatedRanges,
             didAdjust: didAdjust
         )
+    }
+
+    static func shouldSuppressGapCandidateSnap(
+        from rows: [SubtitleSegment],
+        ranges: [UUID: SubtitleBoundaryFrameRange],
+        segmentID: UUID,
+        targetStartFrame: Int
+    ) -> Bool {
+        guard let index = rows.firstIndex(where: { $0.id == segmentID }),
+              let currentRange = ranges[segmentID] else {
+            return false
+        }
+
+        let isMovingLeft = targetStartFrame < currentRange.startFrame
+        let isMovingRight = targetStartFrame > currentRange.startFrame
+
+        if isMovingLeft {
+            if let previousRealIndex = rows[..<index].lastIndex(where: { !$0.isGap }) {
+                return rows[(previousRealIndex + 1)..<index].contains(where: { $0.isGap })
+            }
+            return rows[..<index].contains(where: { $0.isGap })
+        }
+
+        if isMovingRight {
+            guard index + 1 < rows.count else {
+                return false
+            }
+            if let nextRealIndex = rows[(index + 1)...].firstIndex(where: { !$0.isGap }) {
+                return rows[(index + 1)..<nextRealIndex].contains(where: { $0.isGap })
+            }
+            return rows[(index + 1)...].contains(where: { $0.isGap })
+        }
+
+        return false
     }
 }

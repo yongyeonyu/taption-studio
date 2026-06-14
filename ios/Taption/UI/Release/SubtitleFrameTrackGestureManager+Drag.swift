@@ -150,26 +150,19 @@ extension SubtitleFrameTrackGestureManager {
             fps: videoState.normalizedFPS
         )
         if behavior == .singleEdgeMove {
-            let insertionCursorFrame = segmentMoveCursorFrame(
-                segmentID: segmentID,
+            let previewRange = previewFrameRanges[segmentID]
+            let insertionCursorPreview = wholeSegmentInsertionCursorPreview(
+                previewRange: previewRange,
+                snappedFrame: resolvedSnapFeedback?.snapFrame,
+                fallbackFrame: previewTargetFrame,
+                edge: edge,
                 source: source,
-                targetStartFrame: previewFrameRanges[segmentID]?.startFrame ?? previewTargetFrame,
-                videoState: videoState,
-                totalFrames: totalFrames
+                segmentID: segmentID,
+                fps: videoState.normalizedFPS
             )
-            applySegmentMoveInsertionCursorFrame(
-                insertionCursorFrame
-            )
-            applySegmentMoveInsertionCursorRange(
-                segmentMoveInsertionCursorRange(
-                    segmentID: segmentID,
-                    source: source,
-                    targetStartFrame: previewFrameRanges[segmentID]?.startFrame ?? previewTargetFrame,
-                    totalFrames: totalFrames,
-                    targetCursorFrame: insertionCursorFrame,
-                    videoState: videoState
-                )
-            )
+            activeBoundaryDragFrame = insertionCursorPreview.frame
+            applySegmentMoveInsertionCursorFrame(insertionCursorPreview.frame)
+            applySegmentMoveInsertionCursorRange(insertionCursorPreview.range)
         }
         updateBoundaryMergePreview(proposal)
         applyBoundarySnapFeedback(
@@ -329,6 +322,80 @@ extension SubtitleFrameTrackGestureManager {
         dragPreviewClock.clearBoundaryFrameRanges()
         dragPreviewClock.endInteraction()
         boundaryDragFrameSmoother.reset()
+    }
+
+    func wholeSegmentInsertionCursorPreview(
+        previewRange: SubtitleBoundaryFrameRange?,
+        snappedFrame: Int?,
+        fallbackFrame: Int,
+        edge: SubtitleBoundaryEdge,
+        source: [SubtitleSegment],
+        segmentID: UUID,
+        fps: Double
+    ) -> (frame: Int, range: SubtitleBoundaryFrameRange?) {
+        guard let segment = source.first(where: { $0.id == segmentID }) else {
+            let anchorFrame = snappedFrame ?? fallbackFrame
+            return (
+                anchorFrame,
+                previewRange
+            )
+        }
+
+        let originalRange = FrameClockSync.segmentFrameRange(for: segment, fps: fps)
+        let durationFrames = previewRange.map { max(1, $0.endFrame - $0.startFrame) }
+            ?? max(1, originalRange.upperBound - originalRange.lowerBound)
+        let direction = wholeSegmentMoveDirection(
+            previewRange: previewRange,
+            originalRange: originalRange,
+            fallbackFrame: snappedFrame ?? fallbackFrame,
+            edge: edge
+        )
+        let anchorFrame = snappedFrame ?? {
+            switch direction {
+            case .left:
+                return previewRange?.startFrame ?? fallbackFrame
+            case .right:
+                return previewRange?.endFrame ?? fallbackFrame
+            }
+        }()
+        let range: SubtitleBoundaryFrameRange = {
+            switch direction {
+            case .left:
+                return SubtitleBoundaryFrameRange(
+                    startFrame: anchorFrame,
+                    endFrame: anchorFrame + durationFrames
+                )
+            case .right:
+                return SubtitleBoundaryFrameRange(
+                    startFrame: anchorFrame - durationFrames,
+                    endFrame: anchorFrame
+                )
+            }
+        }()
+        return (anchorFrame, range)
+    }
+
+    func wholeSegmentMoveDirection(
+        previewRange: SubtitleBoundaryFrameRange?,
+        originalRange: ClosedRange<Int>,
+        fallbackFrame: Int,
+        edge: SubtitleBoundaryEdge
+    ) -> WholeSegmentMoveDirection {
+        if let previewRange {
+            if previewRange.startFrame < originalRange.lowerBound {
+                return .left
+            }
+            if previewRange.startFrame > originalRange.lowerBound {
+                return .right
+            }
+        }
+        if fallbackFrame <= originalRange.lowerBound {
+            return .left
+        }
+        if fallbackFrame >= originalRange.upperBound {
+            return .right
+        }
+        return edge == .start ? .left : .right
     }
 
     func cancelBoundaryDrag() {
@@ -532,4 +599,9 @@ extension SubtitleFrameTrackGestureManager {
         // the user's actual release point only closes a single gap.
         return rawProposal == nil ? rawAdjustedTargetFrame : candidateTargetFrame
     }
+}
+
+enum WholeSegmentMoveDirection {
+    case left
+    case right
 }

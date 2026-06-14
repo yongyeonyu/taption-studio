@@ -71,7 +71,8 @@ struct SubtitleBoundarySnapFeedback: Equatable, Sendable {
                 segmentID: segmentID,
                 edge: edge,
                 behavior: behavior,
-                previewFrameRanges: previewFrameRanges
+                previewFrameRanges: previewFrameRanges,
+                suppressGapCandidateAttachment: false
             )
         }
         return SubtitleBoundarySnapFeedback(
@@ -87,22 +88,30 @@ struct SubtitleBoundarySnapFeedback: Equatable, Sendable {
         from subtitles: [SubtitleSegment],
         segmentID: UUID,
         previewFrameRanges: [UUID: SubtitleBoundaryFrameRange],
-        enableMagnetSnapping: Bool = true
+        direction: SubtitleSegmentDragPreviewPolicy.MoveCursorDirection = .none,
+        enableMagnetSnapping: Bool = true,
+        suppressGapCandidateAttachment: Bool = false
     ) -> SubtitleBoundarySnapFeedback? {
         guard enableMagnetSnapping else { return nil }
-        return resolvePreviewAttachment(
-            from: subtitles,
-            segmentID: segmentID,
-            edge: .start,
-            behavior: .pairedBoundary,
-            previewFrameRanges: previewFrameRanges
-        ) ?? resolvePreviewAttachment(
-            from: subtitles,
-            segmentID: segmentID,
-            edge: .end,
-            behavior: .pairedBoundary,
-            previewFrameRanges: previewFrameRanges
-        )
+        let prioritizedEdges: [SubtitleBoundaryEdge] = switch direction {
+        case .right:
+            [.end, .start]
+        case .left, .none:
+            [.start, .end]
+        }
+        for edge in prioritizedEdges {
+            if let feedback = resolvePreviewAttachment(
+                from: subtitles,
+                segmentID: segmentID,
+                edge: edge,
+                behavior: .pairedBoundary,
+                previewFrameRanges: previewFrameRanges,
+                suppressGapCandidateAttachment: suppressGapCandidateAttachment
+            ) {
+                return feedback
+            }
+        }
+        return nil
     }
 
     static func resolveSelectionMove(
@@ -183,7 +192,8 @@ struct SubtitleBoundarySnapFeedback: Equatable, Sendable {
         segmentID: UUID,
         edge: SubtitleBoundaryEdge,
         behavior: SubtitleBoundaryDragBehavior,
-        previewFrameRanges: [UUID: SubtitleBoundaryFrameRange]?
+        previewFrameRanges: [UUID: SubtitleBoundaryFrameRange]?,
+        suppressGapCandidateAttachment: Bool
     ) -> SubtitleBoundarySnapFeedback? {
         guard let previewFrameRanges,
               let currentRange = previewFrameRanges[segmentID],
@@ -191,7 +201,8 @@ struct SubtitleBoundarySnapFeedback: Equatable, Sendable {
                 from: subtitles,
                 segmentID: segmentID,
                 frame: edge == .start ? currentRange.startFrame : currentRange.endFrame,
-                previewFrameRanges: previewFrameRanges
+                previewFrameRanges: previewFrameRanges,
+                suppressGapCandidateAttachment: suppressGapCandidateAttachment
               ) else {
             return nil
         }
@@ -237,13 +248,15 @@ struct SubtitleBoundarySnapFeedback: Equatable, Sendable {
         from subtitles: [SubtitleSegment],
         segmentID: UUID,
         frame: Int,
-        previewFrameRanges: [UUID: SubtitleBoundaryFrameRange]
+        previewFrameRanges: [UUID: SubtitleBoundaryFrameRange],
+        suppressGapCandidateAttachment: Bool = false
     ) -> String? {
         return attachedCandidateKind(
             from: subtitles,
             excluding: Set([segmentID]),
             frame: frame,
-            previewFrameRanges: previewFrameRanges
+            previewFrameRanges: previewFrameRanges,
+            suppressGapCandidateAttachment: suppressGapCandidateAttachment
         )
     }
 
@@ -251,7 +264,8 @@ struct SubtitleBoundarySnapFeedback: Equatable, Sendable {
         from subtitles: [SubtitleSegment],
         excluding excludedIDs: Set<UUID>,
         frame: Int,
-        previewFrameRanges: [UUID: SubtitleBoundaryFrameRange]
+        previewFrameRanges: [UUID: SubtitleBoundaryFrameRange],
+        suppressGapCandidateAttachment: Bool = false
     ) -> String? {
         var bestKind: String?
         var bestPriority = Int.min
@@ -259,6 +273,9 @@ struct SubtitleBoundarySnapFeedback: Equatable, Sendable {
             guard let range = previewFrameRanges[segment.id] else { continue }
             let isAttached = abs(range.startFrame - frame) <= 1 || abs(range.endFrame - frame) <= 1
             guard isAttached else { continue }
+            if suppressGapCandidateAttachment && segment.isGap {
+                continue
+            }
             let kind = segment.isGap ? "gap" : "subtitle"
             let priority = candidatePriority(kind)
             if priority > bestPriority {
@@ -292,17 +309,18 @@ struct SubtitleBoundarySnapFeedbackView: View {
 
     var body: some View {
         let height = max(1, bottomY - topY)
-        let accent = Color.red.opacity(0.5)
+        let accent = Color(red: 1.0, green: 0.08, blue: 0.12).opacity(0.94)
         Path { path in
             path.move(to: CGPoint(x: 0.4, y: 0))
             path.addLine(to: CGPoint(x: 0.4, y: height))
         }
         .stroke(
             accent,
-            style: StrokeStyle(lineWidth: 1.2, lineCap: .round, dash: [4, 5])
+            style: StrokeStyle(lineWidth: 2.2, lineCap: .round, dash: [5, 4])
         )
-        .frame(width: 1, height: height)
+        .frame(width: 2, height: height)
         .position(x: xPosition, y: topY + height / 2)
+        .shadow(color: accent.opacity(0.45), radius: 1.5, x: 0, y: 0)
         .allowsHitTesting(false)
         .accessibilityHidden(true)
     }

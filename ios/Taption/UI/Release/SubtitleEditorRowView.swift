@@ -164,9 +164,6 @@ struct SubtitleEditorRowView: View {
         )
         .onDisappear {
             flushPendingTextCommit()
-            if isTextFocused {
-                onTextFocusChanged(segment.id, false)
-            }
         }
         .onChange(of: isTextFocused) { _, focused in
             guard !segment.isGap else { return }
@@ -254,7 +251,6 @@ struct SubtitleEditorRowView: View {
             dismissActiveEditingIfNeeded()
             onSelectRow(segment.id)
         case .beginTextEditing:
-            dismissActiveEditingIfNeeded()
             onBeginTextEditing(segment.id)
         }
     }

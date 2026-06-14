@@ -1,5 +1,33 @@
 import SwiftUI
 
+enum SubtitleTrackSnapGuideFramePolicy {
+    static func resolvedFrame(
+        isGapCandidateInSegmentMove: Bool,
+        isSingleSegmentMoveActive: Bool,
+        snapFeedback: SubtitleBoundarySnapFeedback?,
+        activeBoundaryDragFrame: Int?,
+        sourceFrameRanges: [UUID: SubtitleBoundaryFrameRange],
+        previewFrameRanges: [UUID: SubtitleBoundaryFrameRange]?
+    ) -> Int? {
+        guard !isGapCandidateInSegmentMove else {
+            return nil
+        }
+        if isSingleSegmentMoveActive,
+           let snapFeedback,
+           let previewFrameRanges,
+           let previewRange = previewFrameRanges[snapFeedback.segmentID],
+           let sourceRange = sourceFrameRanges[snapFeedback.segmentID] {
+            if previewRange.startFrame < sourceRange.startFrame {
+                return previewRange.startFrame
+            }
+            if previewRange.startFrame > sourceRange.startFrame {
+                return previewRange.endFrame
+            }
+        }
+        return snapFeedback?.snapFrame ?? activeBoundaryDragFrame
+    }
+}
+
 extension SubtitleFrameTrackView {
     func inferredTotalFrames(for subtitles: [SubtitleSegment], fps: Double) -> Int {
         FrameClockSync.maxUpperFrame(for: subtitles, fps: fps)
@@ -155,7 +183,9 @@ extension SubtitleFrameTrackView {
         )
     }
 
-    func pinnedSegmentIDs() -> Set<UUID> {
+    func pinnedSegmentIDs(
+        extraPinnedSegmentIDs: Set<UUID> = []
+    ) -> Set<UUID> {
         var ids = Set([context.activeSubtitleID, context.selectedSubtitleID, context.editingSubtitleID].compactMap { $0 })
         if let id = dragSegmentID(from: gestureManager.activeBoundaryDragKey) {
             ids.insert(id)
@@ -169,6 +199,7 @@ extension SubtitleFrameTrackView {
         if let subtitleSelectionMoveState = context.subtitleSelectionMoveState {
             ids.formUnion(subtitleSelectionMoveState.selectedSegmentIDs)
         }
+        ids.formUnion(extraPinnedSegmentIDs)
         return ids
     }
 
@@ -336,20 +367,30 @@ extension SubtitleFrameTrackView {
         targetStartFrame: Int,
         durationFrames: Int,
         totalFrames: Int,
-        layout: TimelineViewportLayout
+        layout: TimelineViewportLayout,
+        requestedStartFrame: Int? = nil
     ) {
         guard !context.zoomState.wrappedValue.isFitToView else { return }
         let safeTotalFrames = max(totalFrames, 1)
         let safeDurationFrames = max(1, durationFrames)
-        let previewCenterFrame = FrameClockSync.clampedFrame(
-            targetStartFrame + safeDurationFrames / 2,
-            totalFrames: safeTotalFrames
-        )
-        context.viewportState.wrappedValue.centerOnFrame(
-            previewCenterFrame,
+        let previewStartFrame = requestedStartFrame ?? targetStartFrame
+        let previewEndFrame = previewStartFrame + safeDurationFrames
+        let previewStartContentX = SubtitleSegmentDragPreviewPolicy.unclampedContentX(
+            frame: previewStartFrame,
             totalFrames: safeTotalFrames,
-            viewportWidth: layout.viewportWidth,
             contentWidth: layout.contentWidth
+        )
+        let previewEndContentX = SubtitleSegmentDragPreviewPolicy.unclampedContentX(
+            frame: previewEndFrame,
+            totalFrames: safeTotalFrames,
+            contentWidth: layout.contentWidth
+        )
+        context.viewportState.wrappedValue.revealContentRange(
+            viewportWidth: layout.viewportWidth,
+            contentWidth: layout.contentWidth,
+            startContentX: previewStartContentX,
+            endContentX: previewEndContentX,
+            edgeInset: 120
         )
     }
 

@@ -18,6 +18,8 @@ struct VideoPlayerPanelView: View {
     let subtitleStyleSettings: SubtitleStyleSettings
     var activeSubtitleSegment: SubtitleSegment? = nil
     var isPremiumActive: Bool = false
+    let isEditing: Bool
+    let keyboardHeight: CGFloat
     let shouldInterceptEditingDismiss: Bool
     let onDismissEditingTouch: () -> Void
     let onTogglePlayback: () -> Void
@@ -63,11 +65,12 @@ struct VideoPlayerPanelView: View {
                         AV1SoftwareVideoPlayerView(player: av1SoftwarePlayer)
                             // SwiftVLC's drawable can stay visually stale after the
                             // keyboard-driven subtitle edit layout toggles. Rebuild
-                            // the surface when the edit-dismiss interception state flips.
+                            // the surface when the edit-dismiss interception state flips or keyboard state updates.
                             .id(
                                 AV1VideoSurfaceResetToken(
                                     playerID: ObjectIdentifier(av1SoftwarePlayer),
-                                    editingDismissInterceptionActive: shouldInterceptEditingDismiss
+                                    editingActive: isEditing || shouldInterceptEditingDismiss,
+                                    isKeyboardVisible: keyboardHeight > 80
                                 )
                             )
                             .clipped()
@@ -325,7 +328,8 @@ struct VideoPlayerPanelView: View {
 
 private struct AV1VideoSurfaceResetToken: Hashable {
     let playerID: ObjectIdentifier
-    let editingDismissInterceptionActive: Bool
+    let editingActive: Bool
+    let isKeyboardVisible: Bool
 }
 
 private final class SystemVolumeBridge {

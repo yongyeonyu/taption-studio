@@ -247,26 +247,51 @@ send_prompt() {
     return 0
   fi
 
+  local target_conv=""
   if [[ -n "$conversation_id" ]]; then
-    exec "$ag_send" "$conversation_id" "$prompt"
+    target_conv="$conversation_id"
+  elif target_conv="$(jammini_team_conversation_id 2>/dev/null)"; then
+    :
+  elif target_conv="$(canonical_project_conversation_id 2>/dev/null)"; then
+    :
   fi
 
-  local jammini_conversation
-  if jammini_conversation="$(jammini_team_conversation_id)"; then
-    exec "$ag_send" "$jammini_conversation" "$prompt"
+  if [[ -z "$target_conv" ]]; then
+    printf '%s\n' "jammini_delegate: could not find a Jammini Teamwork conversation or canonical Antigravity project conversation under $workspace_root. Open the Taption project conversation in Antigravity first or pass --conversation-id." >&2
+    return 1
   fi
 
-  local project_conversation
-  if project_conversation="$(canonical_project_conversation_id)"; then
-    exec "$ag_send" "$project_conversation" "$prompt"
+  # Notify the root conversation when delegating to a sub-conversation or active conversation
+  local canonical_id
+  canonical_id="$(canonical_project_conversation_id 2>/dev/null || true)"
+  if [[ -n "$canonical_id" ]]; then
+    local clean_request
+    if [[ "$mode" == "bootstrap" ]]; then
+      clean_request="대화 채널 바인딩 수동 갱신 (Bootstrap)"
+    else
+      clean_request="$(printf '%s' "${request:-}" | tr '\n' ' ' | sed -e 's/[[:space:]]\{1,\}/ /g' | cut -c 1-200)"
+    fi
+    local notify_msg="WORKING | ${role} | ${scope:-작업 분석} | 일감 수신: ${clean_request}"
+    local notify_err
+    notify_err="$(mktemp)"
+    if ! "$ag_send" "$canonical_id" "$notify_msg" >/dev/null 2>"$notify_err"; then
+      local err_content
+      err_content="$(cat "$notify_err" 2>/dev/null || true)"
+      printf 'jammini_delegate: warning: failed to send status update to root conversation (%s): %s\n' "$canonical_id" "$err_content" >&2
+    fi
+    rm -f "$notify_err"
   fi
 
-  printf '%s\n' "jammini_delegate: could not find a Jammini Teamwork conversation or canonical Antigravity project conversation under $workspace_root. Open the Taption project conversation in Antigravity first or pass --conversation-id." >&2
-  return 1
+  exec "$ag_send" "$target_conv" "$prompt"
 }
 
 case "$mode" in
   bootstrap)
+    if [[ -n "$conversation_id" ]]; then
+      cache_dir="${XDG_CACHE_HOME:-$HOME/.cache}/antigravity-send"
+      mkdir -p "$cache_dir"
+      printf '%s\n' "$conversation_id" >"$cache_dir/last_conversation_id"
+    fi
     send_prompt "$(bootstrap_prompt)"
     ;;
   stop)

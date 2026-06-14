@@ -233,12 +233,33 @@ class Resolver:
         teamwork_id = ""
         reason = "unresolved"
 
-        active_id = self.last_conversation_id()
-        active_node = self.node(active_id) if active_id else None
+        original_active_id = self.last_conversation_id()
+        
+        # Find the most recently modified conversation that matches this project
+        most_recent_project_id = ""
+        for conversation_id in self.recent_ids():
+            node = self.node(conversation_id)
+            if node is not None and node.matches_project:
+                most_recent_project_id = conversation_id
+                break
+
+        # If we have a matching recent conversation, and it is newer than the cached active id
+        # (or the cached active id is empty or doesn't match project), use the most recent one.
+        resolved_active_id = original_active_id
+        if most_recent_project_id:
+            if not resolved_active_id:
+                resolved_active_id = most_recent_project_id
+            else:
+                cached_mtime = self.file_mtimes.get(resolved_active_id, 0)
+                recent_mtime = self.file_mtimes.get(most_recent_project_id, 0)
+                if recent_mtime > cached_mtime:
+                    resolved_active_id = most_recent_project_id
+
+        active_node = self.node(resolved_active_id) if resolved_active_id else None
         if active_node is not None and active_node.matches_project:
-            active_project_id = active_id
-            canonical_id = self.root_ancestor(active_id)
-            teamwork_id = self.nearest_teamwork_ancestor(active_id)
+            active_project_id = resolved_active_id
+            canonical_id = self.root_ancestor(resolved_active_id)
+            teamwork_id = self.nearest_teamwork_ancestor(resolved_active_id)
             if teamwork_id:
                 reason = "active_chain"
             elif canonical_id:
@@ -266,6 +287,18 @@ class Resolver:
             if teamwork_id and reason in {"unresolved", "recent_root"}:
                 reason = "canonical_teamwork"
 
+        # Restore the resolved active conversation ID to prevent metadata queries
+        # from corrupting the user's last conversation state.
+        if resolved_active_id:
+            try:
+                cache_dir = os.path.join(os.environ.get("XDG_CACHE_HOME") or os.path.expanduser("~/.cache"), "antigravity-send")
+                last_file = os.path.join(cache_dir, "last_conversation_id")
+                os.makedirs(cache_dir, exist_ok=True)
+                with open(last_file, "w", encoding="utf-8") as f:
+                    f.write(resolved_active_id + "\n")
+            except Exception:
+                pass
+
         return {
             "active_conversation_id": active_project_id,
             "canonical_conversation_id": canonical_id,
@@ -279,7 +312,7 @@ def main() -> int:
     parser.add_argument("--workspace-root", required=True)
     parser.add_argument("--conversation-dir", required=True)
     parser.add_argument("--ag-path", required=True)
-    parser.add_argument("--limit", type=int, default=40)
+    parser.add_argument("--limit", type=int, default=15)
     args = parser.parse_args()
 
     resolver = Resolver(

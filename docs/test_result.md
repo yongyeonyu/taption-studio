@@ -31,13 +31,14 @@
 
 ## Device / Runtime Notes
 - connected iPad install 및 launch는 `2026-06-13` 기준으로 성공적으로 완료되었습니다. 최신 장치 identity는 `소설가유모씨의 iPad` / `4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E`입니다.
-- **[2026-06-13 P0/P1 패치 반영]** 
+- **[2026-06-13 P0/P1 및 사용자 패치 반영]**
   - `PhotoLibraryVideoPlaybackPipeline.swift`에서 사진첩 비디오 에셋 로드 시 비동기 `continuation`이 `isDegraded == true` 상태에서 중복 호출되어 `fatalError` 크래시를 유발할 수 있는 결함을 수정하였습니다.
   - `EditorCanvasView.swift`에서 하드웨어 키보드 연결 시 소프트웨어 키보드 비노출로 인해 `keyboardDidHideNotification`이 수신되지 않아 자막 에디터가 편집 모드에 갇히는(Focus Trap) 문제를 해결하기 위해 `isKeyboardRetentionActive` 해제 시 `keyboardHeight <= 80`이면 직접 `finalizeKeyboardDismissIfNeeded()`를 호출하도록 수정하였습니다.
+  - **[사용자 반영]** `EditorCanvasView.swift`에서 텍스트 편집 중(`editorMode.isEditing == true`)에 `onMoveUp` 및 `onMoveDown` 액션 시 단순 이전/다음 자막 선택이 아닌 `moveKeyboardNavigationUp()` 및 `moveKeyboardNavigationDown()`을 호출하여 활성 키보드 포커스 네비게이션이 동작하도록 교정하였습니다.
   - `DoubleTapLocationFilter.swift`의 `SharedDoubleTapLocationFilterStore`에 `@MainActor` 격리 조치를 완료하였습니다.
   - `VoiceInputLiveVADCapture.swift`에서 AVAudioEngine 백그라운드 오디오 스레드 탭 콜백의 `capture` 호출을 `Task { @MainActor in ... }`으로 안전하게 래핑하여 데이터 레이스 위험을 방지하였습니다.
   - `SubtitleFrameTrackGestureManager+Drag.swift`에서 단일 경계 화살표 기반의 전체 이동(`.singleEdgeMove`) 모드 시 옐로우 삽입 커서(`segmentMoveInsertionCursorFrame`) 계산에 드래그 방향 판단을 추가하여, 왼쪽 드래그 시 왼쪽 시작점, 오른쪽 드래그 시 오른쪽 끝점에 커서 앵커가 올바르게 맞춰지도록 수정하였습니다.
-  - 위 수정 사항들을 실기기(소설가유모씨의 iPad)에 다시 배포하여 정상 빌드 및 설치/자동 실행을 확인하였습니다.
+  - 위 수정 사항 및 유저 수정 사항들을 실기기(소설가유모씨의 iPad)에 다시 배포하여 정상 빌드 및 설치/자동 실행을 확인하였습니다.
 - connected iPad에서 `TimelineViewportStateTests`만 직접 실행하려 하면 현재 `com.taption.appUITests.xctrunner` provisioning 부재 때문에 스킴 빌드 단계에서 중단됩니다.
 - `TaptionTests` 타깃 단독 build failure note is historical reference only and should be rechecked live before acting on it.
 - `2026-06-13` batch는 실기기 설치 및 실행 검증을 포함하여 성공적으로 확인되었습니다.

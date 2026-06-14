@@ -400,10 +400,8 @@ extension ContentViewModel {
             : playbackPerformanceMonitor.stop(now: now, context: context, resource: resource)
         isPlaying = playing
         if !playing, isUsingAV1SoftwarePlayback {
-            // AV1 pause/drag preview must stay on the live SwiftVLC surface.
-            // Generated thumbnails can return the first frame for some AV1
-            // assets and would cover the actual paused/seeked video frame.
             seekAV1SoftwarePlayback(to: anchoredTime, exact: true)
+            requestAV1SoftwarePreviewThumbnail(at: anchoredTime, reason: "pause")
         }
         logPlaybackPerformanceEvent(event)
     }

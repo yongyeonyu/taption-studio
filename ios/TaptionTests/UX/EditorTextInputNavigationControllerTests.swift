@@ -108,14 +108,40 @@ struct EditorTextInputNavigationControllerTests {
             segmentID: segmentID
         )
 
-        controller.unregister(
+        let didEndActiveRegistration = controller.unregister(
             textView: oldTextView,
             segmentID: segmentID
         )
 
+        #expect(!didEndActiveRegistration)
         #expect(controller.activeSegmentID == segmentID)
         #expect(controller.activeMode == .subtitleEditor)
         #expect(controller.hasActiveTextInputRegistration(mode: .subtitleEditor, segmentID: segmentID))
+    }
+
+    @MainActor
+    @Test func dismantledTextViewClearsOnlyRegistrationWithoutEndingFocusAcquisition() {
+        let controller = EditorTextInputNavigationController()
+        let segmentID = UUID()
+        let textView = SubtitleMultilineUITextView()
+
+        controller.prepareSubtitleEditorTransfer(to: segmentID)
+        controller.register(
+            textView: textView,
+            mode: .timeline,
+            segmentID: segmentID
+        )
+
+        let didRemoveRegistration = controller.unregisterDismantledTextView(
+            textView,
+            segmentID: segmentID
+        )
+
+        #expect(didRemoveRegistration)
+        #expect(controller.activeSegmentID == nil)
+        #expect(controller.pendingSubtitleEditorTransferTargetID == segmentID)
+        #expect(controller.shouldIgnoreFocusLossDuringSubtitleEditorAcquisition(for: segmentID))
+        #expect(controller.isKeyboardRetentionActive)
     }
 
     @MainActor

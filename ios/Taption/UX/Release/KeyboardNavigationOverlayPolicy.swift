@@ -352,12 +352,14 @@ enum KeyboardNavigationOverlayPolicy {
         isKeyboardRetentionActive: Bool,
         hasPendingSubtitleEditorTransfer: Bool,
         hasPendingSubtitleEditorFocusAcquisition: Bool,
+        hasActiveTextInputRegistration: Bool,
         editingSubtitleEditorID: UUID?,
         editingTimelineSubtitleID: UUID?
     ) -> Bool {
         !isKeyboardRetentionActive
             && !hasPendingSubtitleEditorTransfer
             && !hasPendingSubtitleEditorFocusAcquisition
+            && !hasActiveTextInputRegistration
             && (editingSubtitleEditorID != nil || editingTimelineSubtitleID != nil)
     }
 }

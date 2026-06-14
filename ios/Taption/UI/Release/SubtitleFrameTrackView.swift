@@ -114,11 +114,26 @@ struct SubtitleFrameTrackView: View {
                 height: BoundaryHandleInteractionTuning.arrowVisibleHeight
             )
             let diamondSize: CGFloat = 18
-            let pinnedIDs = pinnedSegmentIDs()
+            let activeDragPreviewFrameRanges = isBoundaryWholeMovePreview
+                ? nil
+                : gestureManager.boundaryDragPreviewFrameRanges
+            let sourceFrameRangesForPreviewComparison: [UUID: SubtitleBoundaryFrameRange] = {
+                guard activeDragPreviewFrameRanges != nil else { return [:] }
+                return SubtitleBoundaryAdjustment.frameRanges(
+                    from: displaySubtitles,
+                    fps: context.videoState.normalizedFPS
+                )
+            }()
+            let renderedBoundaryDragAdjustedSegmentIDs = changedSegmentIDs(
+                sourceFrameRanges: sourceFrameRangesForPreviewComparison,
+                previewFrameRanges: activeDragPreviewFrameRanges
+            )
             let visibleBlocks = visibleTimelineBlocks(
                 blocks,
                 blockLookup: blockCollection.blocksByID,
-                pinnedIDs: pinnedIDs,
+                pinnedIDs: pinnedSegmentIDs(
+                    extraPinnedSegmentIDs: renderedBoundaryDragAdjustedSegmentIDs
+                ),
                 layout: layout,
                 totalFrames: totalFrames
             )
@@ -172,20 +187,6 @@ struct SubtitleFrameTrackView: View {
             let forcedLongPressSelectionState = forceSegmentLongPressMergePreview
                 ? gestureManager.forcedSegmentSelectionAction(in: visibleRealBlocks, fps: fps, subtitles: context.subtitles)
                 : nil
-            let activeDragPreviewFrameRanges = isBoundaryWholeMovePreview
-                ? nil
-                : gestureManager.boundaryDragPreviewFrameRanges
-            let sourceFrameRangesForPreviewComparison: [UUID: SubtitleBoundaryFrameRange] = {
-                guard activeDragPreviewFrameRanges != nil else { return [:] }
-                return SubtitleBoundaryAdjustment.frameRanges(
-                    from: displaySubtitles,
-                    fps: context.videoState.normalizedFPS
-                )
-            }()
-            let renderedBoundaryDragAdjustedSegmentIDs = changedSegmentIDs(
-                sourceFrameRanges: sourceFrameRangesForPreviewComparison,
-                previewFrameRanges: activeDragPreviewFrameRanges
-            )
             let renderedOverlapSegmentIDs: Set<UUID> = {
                 var visibleRealIDs: Set<UUID> = []
                 visibleRealIDs.reserveCapacity(visibleRealBlocks.count)
@@ -205,7 +206,10 @@ struct SubtitleFrameTrackView: View {
                     constrainedTo: gestureManager.boundaryDragPreviewFrameRanges == nil ? nil : renderedBoundaryDragAdjustedSegmentIDs
                 )
             }()
-            let renderedBoundaryDragAdjustedSegmentIDsForDisplay = activeDragPreviewFrameRanges == nil
+            let isSegmentMoveActive = gestureManager.activeSegmentMoveDragKey != nil
+                || context.subtitleSelectionMoveState != nil
+            let hidesBoundaryAdjustedPreview = isSegmentMoveActive || isBoundaryWholeMovePreview
+            let renderedBoundaryDragAdjustedSegmentIDsForDisplay = (activeDragPreviewFrameRanges == nil || hidesBoundaryAdjustedPreview)
                 ? Set<UUID>()
                 : renderedBoundaryDragAdjustedSegmentIDs
             let renderedLongPressSelectionIDs = resolvedLongPressSelectionIDs(
@@ -218,9 +222,18 @@ struct SubtitleFrameTrackView: View {
                 (gestureManager.activeBoundaryMergePreview?.coveredSegmentIDs ?? []) +
                 (context.subtitleMergeProposal?.coveredSegmentIDs ?? [])
             )
-            let renderedSnapFeedbackFrame: Int? = {
-                return renderedSnapFeedback?.snapFrame ?? gestureManager.activeBoundaryDragFrame
-            }()
+            let isSingleSegmentMoveActive = gestureManager.activeSegmentMoveDragKey != nil
+            let isGapCandidateInSegmentMove = isSingleSegmentMoveActive
+                && gestureManager.segmentMoveSuppressesGapCandidateAttachment
+                && renderedSnapFeedback?.candidateKind != "subtitle"
+            let renderedSnapFeedbackFrame = SubtitleTrackSnapGuideFramePolicy.resolvedFrame(
+                isGapCandidateInSegmentMove: isGapCandidateInSegmentMove,
+                isSingleSegmentMoveActive: isSingleSegmentMoveActive,
+                snapFeedback: renderedSnapFeedback,
+                activeBoundaryDragFrame: gestureManager.activeBoundaryDragFrame,
+                sourceFrameRanges: sourceFrameRangesForPreviewComparison,
+                previewFrameRanges: activeDragPreviewFrameRanges
+            )
             let selectionResolutionContext = gestureManager.cachedSelectionResolutionContext
                 ?? SubtitleSegmentSelectionActionState.ResolutionContext(
                     from: context.subtitles,
@@ -367,20 +380,12 @@ struct SubtitleFrameTrackView: View {
                     let isLongPressSelectionMoveParticipant = gestureManager.activeSegmentLongPressSelectionAction?.selectedSegmentIDs.contains(
                         block.segment.id
                     ) == true
-                    let allowsBodyDrag = isSelectionMoveParticipant
-                    let usesLiveMovePreview = isSelectionMoveParticipant
-                    // Whole-segment move is a product contract: long-pressing
-                    // any real subtitle body or arrow arms fixed-duration
-                    // movement. Gap rows keep normal trim/grow/add UX.
-                    let allowsWholeSegmentMove = SubtitleBoundaryAdjustment.canEnterWholeSegmentMove(
-                        from: displaySubtitles,
-                        segmentID: segmentID,
-                        fps: fps,
-                        frameRanges: displayFrameRanges
-                    )
-                    let allowsLongPressMove = SubtitleSegmentLongPressMergeGesturePolicy.isEnabled &&
-                        context.subtitleSelectionMoveState == nil &&
-                        allowsWholeSegmentMove
+                    // Temporary product reset: whole-segment move stays
+                    // available only through the boundary-arrow hold path
+                    // until the broader body-drag/body-hold UX is rebuilt.
+                    let allowsBodyDrag = false
+                    let usesLiveMovePreview = false
+                    let allowsLongPressMove = false
                     let blockDurationFrames = max(1, blockLayout.block.endFrame - blockLayout.block.startFrame)
                     let displayWidth = blockLayout.block.segment.isGap ? blockLayout.width : blockLayout.visualWidth
                     let contentStartX = blockLayout.block.segment.isGap ? blockLayout.startX : blockLayout.visualX
@@ -415,7 +420,7 @@ struct SubtitleFrameTrackView: View {
                             subtitles: context.subtitles,
                             videoState: context.videoState,
                             totalFrames: totalFrames,
-                            enableMagnetSnapping: SubtitleSegmentDragPreviewPolicy.wholeSegmentMoveEnableMagnetSnapping,
+                            enableMagnetSnapping: editorInterfaceSettings.enableMagnetSnapping,
                             magnetSnappingStrengthStep: 0
                         ) else {
                             return nil
@@ -436,7 +441,7 @@ struct SubtitleFrameTrackView: View {
                             subtitles: context.subtitles,
                             videoState: context.videoState,
                             totalFrames: totalFrames,
-                            enableMagnetSnapping: SubtitleSegmentDragPreviewPolicy.wholeSegmentMoveEnableMagnetSnapping,
+                            enableMagnetSnapping: editorInterfaceSettings.enableMagnetSnapping,
                             magnetSnappingStrengthStep: 0
                         )
                     }
@@ -450,7 +455,7 @@ struct SubtitleFrameTrackView: View {
                             gestureManager.beginSegmentMove(segmentID: segmentID, subtitles: context.subtitles, videoState: context.videoState)
                         }
                     }
-                    let updateBodySegmentMove: (Int) -> Int = { targetStartFrame in
+                    let updateBodySegmentMove: (Int, Int) -> Int = { targetStartFrame, _ in
                         if let selection = context.subtitleSelectionMoveState, isSelectionMoveParticipant {
                             let previewStartFrame = gestureManager.updateSelectionMove(
                                 selection,
@@ -458,7 +463,7 @@ struct SubtitleFrameTrackView: View {
                                 subtitles: context.subtitles,
                                 videoState: context.videoState,
                                 totalFrames: totalFrames,
-                                enableMagnetSnapping: SubtitleSegmentDragPreviewPolicy.wholeSegmentMoveEnableMagnetSnapping,
+                                enableMagnetSnapping: editorInterfaceSettings.enableMagnetSnapping,
                                 magnetSnappingStrengthStep: 0
                             )
                             revealMovingSegment(
@@ -475,7 +480,7 @@ struct SubtitleFrameTrackView: View {
                             subtitles: context.subtitles,
                             videoState: context.videoState,
                             totalFrames: totalFrames,
-                            enableMagnetSnapping: SubtitleSegmentDragPreviewPolicy.wholeSegmentMoveEnableMagnetSnapping,
+                            enableMagnetSnapping: editorInterfaceSettings.enableMagnetSnapping,
                             magnetSnappingStrengthStep: 0
                         )
                         revealMovingSegment(
@@ -494,7 +499,7 @@ struct SubtitleFrameTrackView: View {
                                 subtitles: context.subtitles,
                                 videoState: context.videoState,
                                 totalFrames: totalFrames,
-                                enableMagnetSnapping: SubtitleSegmentDragPreviewPolicy.wholeSegmentMoveEnableMagnetSnapping,
+                                enableMagnetSnapping: editorInterfaceSettings.enableMagnetSnapping,
                                 magnetSnappingStrengthStep: 0
                             )
                         } else {
@@ -504,7 +509,7 @@ struct SubtitleFrameTrackView: View {
                                 subtitles: context.subtitles,
                                 videoState: context.videoState,
                                 totalFrames: totalFrames,
-                                enableMagnetSnapping: SubtitleSegmentDragPreviewPolicy.wholeSegmentMoveEnableMagnetSnapping,
+                                enableMagnetSnapping: editorInterfaceSettings.enableMagnetSnapping,
                                 magnetSnappingStrengthStep: 0
                             )
                         }
@@ -586,25 +591,8 @@ struct SubtitleFrameTrackView: View {
                         y: segmentCenterY
                     )
                 }
-                if let cursorRange = gestureManager.segmentMoveInsertionCursorRange {
-                    let startX = layout.xPosition(frame: cursorRange.startFrame, totalFrames: totalFrames)
-                    let endX = layout.xPosition(frame: cursorRange.endFrame, totalFrames: totalFrames)
-                    SubtitleSegmentMoveInsertionCursorView(
-                        startX: startX,
-                        endX: endX,
-                        topY: segmentCenterY - segmentBlockHeight / 2 - 8,
-                        bottomY: segmentCenterY + segmentBlockHeight / 2 + 8
-                    )
-                    .zIndex(15)
-                } else if let cursorFrame = gestureManager.segmentMoveInsertionCursorFrame {
-                    SubtitleSegmentMoveInsertionCursorView(
-                        startX: layout.xPosition(frame: cursorFrame, totalFrames: totalFrames),
-                        endX: layout.xPosition(frame: cursorFrame, totalFrames: totalFrames),
-                        topY: segmentCenterY - segmentBlockHeight / 2 - 8,
-                        bottomY: segmentCenterY + segmentBlockHeight / 2 + 8
-                    )
-                    .zIndex(15)
-                }
+                // Temporarily hide the yellow move preview box until the move-mode
+                // preview contract is redesigned and re-enabled.
                 if let snapFeedbackFrame = renderedSnapFeedbackFrame {
                     SubtitleBoundarySnapFeedbackView(
                         xPosition: layout.xPosition(frame: snapFeedbackFrame, totalFrames: totalFrames),

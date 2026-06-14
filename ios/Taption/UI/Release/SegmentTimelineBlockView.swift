@@ -38,17 +38,17 @@ struct SegmentTimelineBlockView: View {
     let onFinishLongPressMerge: (CGFloat, Int?) -> Void
     let onCancelLongPressMerge: () -> Void
     let onBeginSegmentMove: () -> Void
-    let onUpdateSegmentMove: (Int) -> Int
+    let onUpdateSegmentMove: (Int, Int) -> Int
     let onFinishSegmentMove: (Int) -> Void
     let onAssignNextSpeaker: () -> Void
     @State private var draftText: String
     @State var bodyDragMode: SegmentBodyDragMode?
     @State var lastBodyMoveFrame: Int?
-    @State var bodyDragTouchOffsetX: CGFloat?
-    @State var longPressTouchOffsetX: CGFloat?
     @State var bodyMoveVisualOffsetX: CGFloat = 0
-    @State var bodyMoveFrameSmoother = SubtitleDragFrameSmoother.wholeSegmentMove()
-    @State var isTextFocused = false
+    @State var bodyMoveAnchorStartFrame: Int?
+    @State var longPressMoveAnchorStartFrame: Int?
+    @State var bodyMoveFrameSmoother = SubtitleDragFrameSmoother.immediateResponse()
+    @State var isTextFocused: Bool
     @State var pendingTextCommitTask: Task<Void, Never>?
     @State var isLongPressMergeActive = false
     @State var lastLongPressUpdateFrame: Int?
@@ -94,7 +94,7 @@ struct SegmentTimelineBlockView: View {
         onFinishLongPressMerge: @escaping (CGFloat, Int?) -> Void = { _, _ in },
         onCancelLongPressMerge: @escaping () -> Void = {},
         onBeginSegmentMove: @escaping () -> Void,
-        onUpdateSegmentMove: @escaping (Int) -> Int,
+        onUpdateSegmentMove: @escaping (Int, Int) -> Int,
         onFinishSegmentMove: @escaping (Int) -> Void,
         onAssignNextSpeaker: @escaping () -> Void
     ) {
@@ -138,12 +138,14 @@ struct SegmentTimelineBlockView: View {
         self.onFinishSegmentMove = onFinishSegmentMove
         self.onAssignNextSpeaker = onAssignNextSpeaker
         _draftText = State(initialValue: block.segment.text)
+        _isTextFocused = State(initialValue: isTextEditing)
     }
 
     var body: some View {
         Group {
             if block.segment.isGap {
                 let segment = block.segment
+                let silenceAccessibilityIdentifier = "tile.silence_segment.\(segment.index)"
                 ZStack {
                     if drawsCanvasChrome {
                         (isActive ? editorInterfaceSettings.palette.selectedGapFill : editorInterfaceSettings.palette.panelBackgroundAlt.opacity(0.56))
@@ -155,9 +157,9 @@ struct SegmentTimelineBlockView: View {
                         onAddSubtitleFromSilenceSegment(block.segment)
                     } label: {
                         Text("+")
-                            .font(.system(size: 28, weight: .light))
-                            .foregroundStyle(editorInterfaceSettings.palette.primaryText.opacity(0.86))
-                            .frame(maxWidth: .infinity, maxHeight: .infinity)
+                             .font(.system(size: 28, weight: .light))
+                             .foregroundStyle(editorInterfaceSettings.palette.primaryText.opacity(0.86))
+                             .frame(maxWidth: .infinity, maxHeight: .infinity)
                     }
                     .buttonStyle(.plain)
 
@@ -172,28 +174,9 @@ struct SegmentTimelineBlockView: View {
                 .contentShape(Rectangle())
                 .accessibilityElement(children: .contain)
                 .accessibilityLabel("Silence segment")
-                .accessibilityIdentifier("tile.silence_segment.\(segment.index)")
+                .accessibilityIdentifier(silenceAccessibilityIdentifier)
                 .simultaneousGesture(segmentTouchSelectionGesture, including: isTextEditing ? .none : .all)
-                .overlay {
-                    if !isInteractionLocked && !isTextEditing {
-                        TimelineSegmentTapRecognizerOverlay(
-                            gestureKey: "timeline-\(segment.id.uuidString)",
-                            onSingleTap: { xLocation in
-                                if TimelineSubtitleSegmentTouchSelectionPolicy.shouldTreatGapTapAsAddSubtitle(
-                                    locationX: xLocation,
-                                    blockWidth: blockDisplayWidth
-                                ) {
-                                    onAddSubtitleFromSilenceSegment(segment)
-                                } else {
-                                    dismissActiveEditingIfNeeded()
-                                    onSelectSegment(segment.id, tapFrame(locationX: xLocation, width: blockDisplayWidth))
-                                }
-                            },
-                            onDoubleTap: {}
-                        )
-                        .allowsHitTesting(true)
-                    }
-                }
+                .overlay(gapTapRecognizerOverlay)
                 .offset(x: bodyMoveVisualOffsetX)
                 .compositingGroup()
             } else {
@@ -224,7 +207,6 @@ struct SegmentTimelineBlockView: View {
                 .overlay {
                     if !isInteractionLocked && !isTextEditing {
                         TimelineSegmentTapRecognizerOverlay(
-                            gestureKey: "timeline-\(segment.id.uuidString)",
                             onSingleTap: { xLocation in
                                 // 삭제 금지: 더블클릭과 싱글클릭 간섭 방지를 위해 UIKit recognizer 사용
                                 dismissActiveEditingIfNeeded()
@@ -232,12 +214,11 @@ struct SegmentTimelineBlockView: View {
                             },
                             onDoubleTap: {
                                 // 삭제 금지: 더블클릭으로 텍스트 편집 진입
-                                dismissActiveEditingIfNeeded()
                                 onBeginTextEditing(segment.id)
                             },
                             onLongPressBegan: { startX in
                                 guard allowsLongPressMerge else { return }
-                                beginLongPressMergeIfNeeded(touchLocationX: contentStartX + startX)
+                                beginLongPressMergeIfNeeded()
                             },
                             onLongPressChanged: { startX, currentX in
                                 guard allowsLongPressMerge, isLongPressMergeActive else { return }
@@ -361,7 +342,18 @@ struct SegmentTimelineBlockView: View {
         }
     }
 
-    private var blockDisplayWidth: CGFloat {
+    @ViewBuilder
+    var gapTapRecognizerOverlay: some View {
+        if !isInteractionLocked && !isTextEditing {
+            TimelineSegmentTapRecognizerOverlay(
+                onSingleTap: handleGapSingleTap,
+                onDoubleTap: {}
+            )
+            .allowsHitTesting(true)
+        }
+    }
+
+    var blockDisplayWidth: CGFloat {
         max(1, CGFloat(blockDurationFrames) / CGFloat(max(totalFrames, 1)) * contentWidth)
     }
 
@@ -385,13 +377,28 @@ struct SegmentTimelineBlockView: View {
         )
     }
 
-    private func tapFrame(locationX: CGFloat, width: CGFloat) -> Int {
+    func tapFrame(locationX: CGFloat, width: CGFloat) -> Int {
         let boundedX = min(max(locationX, 0), max(width, 1))
         let frameSpan = max(1, block.endFrame - block.startFrame)
         let offsetFrame = Int((boundedX / max(width, 1) * CGFloat(frameSpan)).rounded())
         let frame = block.startFrame + offsetFrame
         let upperPlayableFrame = max(block.startFrame, block.endFrame - 1)
         return min(max(frame, block.startFrame), upperPlayableFrame)
+    }
+
+    func handleGapSingleTap(_ xLocation: CGFloat) {
+        if TimelineSubtitleSegmentTouchSelectionPolicy.shouldTreatGapTapAsAddSubtitle(
+            locationX: xLocation,
+            blockWidth: blockDisplayWidth
+        ) {
+            onAddSubtitleFromSilenceSegment(block.segment)
+        } else {
+            dismissActiveEditingIfNeeded()
+            onSelectSegment(
+                block.segment.id,
+                tapFrame(locationX: xLocation, width: blockDisplayWidth)
+            )
+        }
     }
 
     @ViewBuilder
@@ -518,7 +525,7 @@ struct SegmentTimelineBlockView: View {
         )
     }
 
-    private func dismissActiveEditingIfNeeded() {
+    func dismissActiveEditingIfNeeded() {
         guard let activeEditingSegmentID,
               activeEditingSegmentID != block.segment.id else {
             return

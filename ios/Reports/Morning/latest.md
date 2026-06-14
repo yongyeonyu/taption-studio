@@ -1,8 +1,8 @@
 # 아침 보고서
 
 ## 요약
-- 작업: Fixed double continuation resume crash, hardware keyboard focus trap, VAD background tap data races, and direction-aware segment move cursor anchor. Redeployed to iPad.
-- 결과: Fixed PhotoLibraryVideoPlaybackPipeline.swift P0, EditorCanvasView.swift P0 hardware keyboard focus trap, VoiceInputLiveVADCapture.swift P1, DoubleTapLocationFilter.swift P1, and SubtitleFrameTrackGestureManager+Drag.swift P1 direction-aware cursor anchor. Build, install, and launch succeeded on device 4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E.
+- 작업: Compiled and deployed User's keyboard navigation changes in EditorCanvasView.swift to iPad.
+- 결과: User manual change for up/down navigation during active editing mode has been verified, built, and installed on the connected physical device (4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E).
 - 대표님 확인 필요: None
 
 ## 검증
@@ -16,4 +16,4 @@
 - 광고/유료 영향: Not changed
 
 ## 다음 추천 작업 1개
-- Review other P0/P1 items mentioned in sentinel handoff
+- Review and apply Eugene's suggestions on subtitle segment move drag-and-drop UX

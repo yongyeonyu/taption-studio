@@ -399,14 +399,15 @@ extension ContentViewModel {
         segmentID: UUID,
         targetStartFrame: Int
     ) -> [SubtitleSegment] {
-        SubtitleBoundaryAdjustment.movedRows(
+        let useWholeSegmentMoveMagnets = editorInterfaceSettings.enableMagnetSnapping
+        return SubtitleBoundaryAdjustment.movedRows(
             from: source,
             segmentID: segmentID,
             targetStartFrame: targetStartFrame,
             fps: videoState.normalizedFPS,
             totalFrames: editableTimelineTotalFrames,
             context: timelineDragSession?.segmentMove?.moveContext,
-            enableMagnetSnapping: editorInterfaceSettings.enableMagnetSnapping,
+            enableMagnetSnapping: useWholeSegmentMoveMagnets,
             magnetSnappingStrengthStep: editorInterfaceSettings.magnetSnappingStrengthStep
         )
     }
@@ -416,14 +417,15 @@ extension ContentViewModel {
         selection: SubtitleSegmentSelectionActionState,
         targetStartFrame: Int
     ) -> [SubtitleSegment] {
-        SubtitleBoundaryAdjustment.movedSelectionRows(
+        let useWholeSegmentMoveMagnets = editorInterfaceSettings.enableMagnetSnapping
+        return SubtitleBoundaryAdjustment.movedSelectionRows(
             from: source,
             selection: selection,
             targetStartFrame: targetStartFrame,
             fps: videoState.normalizedFPS,
             totalFrames: editableTimelineTotalFrames,
             context: timelineDragSession?.selectionMove?.moveContext,
-            enableMagnetSnapping: editorInterfaceSettings.enableMagnetSnapping,
+            enableMagnetSnapping: useWholeSegmentMoveMagnets,
             magnetSnappingStrengthStep: editorInterfaceSettings.magnetSnappingStrengthStep
         )
     }

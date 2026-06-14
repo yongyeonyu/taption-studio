@@ -1,3 +1,9 @@
+## 2026-06-14 01.00.04 release closeout
+
+1. Sync the shipping version surfaces to `01.00.04 (29)` across `AppVersion`, Xcode project settings, release tests, and current-truth docs.
+2. Keep the current dirty worktree intact, verify the touched editor/move/focus/routing batch with the smallest focused proof set, and record the exact results.
+3. Commit the full intended dirty batch, push `main`, reinstall on the connected iPad, and finish with a clean worktree plus updated closeout notes.
+
 ## 2026-06-14 subtitle editor double-tap focus-acquisition rewrite
 
 1. Replace the fragile "pending transfer only" protection with an explicit subtitle-editor focus-acquisition shield that stays alive from double-tap entry until the new text view claims first responder and stale blur/hide notifications have safely drained.

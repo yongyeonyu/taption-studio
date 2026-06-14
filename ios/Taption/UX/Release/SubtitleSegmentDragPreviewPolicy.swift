@@ -2,9 +2,9 @@ import CoreGraphics
 import Foundation
 
 enum SubtitleSegmentDragPreviewPolicy {
-    // Product contract: whole-segment move should stay controllable and must
-    // ignore editor magnet settings while the user is repositioning a segment.
-    static let wholeSegmentMoveTranslationDamping: CGFloat = 0.55
+    // Product contract: whole-segment move should map drag distance directly to preview movement.
+    // Keep 1:1 response for better preview responsiveness.
+    static let wholeSegmentMoveTranslationDamping: CGFloat = 1.0
     static let wholeSegmentMoveEnableMagnetSnapping = false
 
     enum MoveCursorDirection: Sendable {
@@ -23,7 +23,7 @@ enum SubtitleSegmentDragPreviewPolicy {
         let frames = max(totalFrames, 1)
         let duration = max(1, durationFrames)
         let maximumStartFrame = max(0, frames - duration)
-        let targetContentX = max(0, min(contentWidth, contentLocationX - touchOffsetX))
+        let targetContentX = contentLocationX - touchOffsetX
         let frame = Int((targetContentX / max(contentWidth, 1) * CGFloat(frames)).rounded())
         return max(0, min(maximumStartFrame, frame))
     }
@@ -34,10 +34,24 @@ enum SubtitleSegmentDragPreviewPolicy {
         totalFrames: Int,
         contentWidth: CGFloat
     ) -> Int {
+        return max(0, wholeSegmentMoveUnclampedTargetStartFrame(
+            originalStartFrame: originalStartFrame,
+            translationX: translationX,
+            totalFrames: totalFrames,
+            contentWidth: contentWidth
+        ))
+    }
+
+    static func wholeSegmentMoveUnclampedTargetStartFrame(
+        originalStartFrame: Int,
+        translationX: CGFloat,
+        totalFrames: Int,
+        contentWidth: CGFloat
+    ) -> Int {
         let frames = max(totalFrames, 1)
         let rawDeltaFrames = translationX / max(contentWidth, 1) * CGFloat(frames)
         let dampedDeltaFrames = rawDeltaFrames * wholeSegmentMoveTranslationDamping
-        return max(0, Int((CGFloat(originalStartFrame) + dampedDeltaFrames).rounded()))
+        return Int((CGFloat(originalStartFrame) + dampedDeltaFrames).rounded())
     }
 
     static func wholeSegmentMoveInsertionCursorFrame(
@@ -108,7 +122,6 @@ enum SubtitleSegmentDragPreviewPolicy {
         let resolvedTotalFrames = max(1, totalFrames)
         let clampedCursorFrame = FrameClockSync.clampedFrame(cursorFrame, totalFrames: resolvedTotalFrames)
         let duration = max(1, durationFrames)
-
         switch direction {
         case .left:
             return SubtitleBoundaryFrameRange(
@@ -117,7 +130,7 @@ enum SubtitleSegmentDragPreviewPolicy {
             )
         case .right:
             return SubtitleBoundaryFrameRange(
-                startFrame: clampedCursorFrame - duration,
+                startFrame: FrameClockSync.clampedFrame(clampedCursorFrame - duration, totalFrames: resolvedTotalFrames),
                 endFrame: clampedCursorFrame
             )
         case .none:
@@ -154,6 +167,15 @@ enum SubtitleSegmentDragPreviewPolicy {
     ) -> CGFloat {
         let frames = max(totalFrames, 1)
         return max(0, min(contentWidth, CGFloat(FrameClockSync.clampedFrame(frame, totalFrames: frames)) / CGFloat(frames) * contentWidth))
+    }
+
+    static func unclampedContentX(
+        frame: Int,
+        totalFrames: Int,
+        contentWidth: CGFloat
+    ) -> CGFloat {
+        let frames = max(totalFrames, 1)
+        return CGFloat(frame) / CGFloat(frames) * contentWidth
     }
 
     static func parentFrameRangesForBodyMovePreview(

@@ -31,21 +31,37 @@ final class EditorTextInputNavigationController: ObservableObject {
         activeSegmentID = segmentID
     }
 
+    @discardableResult
     func unregister(
         textView: SubtitleMultilineUITextView,
         segmentID: UUID
-    ) {
+    ) -> Bool {
         let isMatchingActiveTextView = activeTextView === textView
         let isLingeringRegistrationForSegment = activeTextView == nil && activeSegmentID == segmentID
         guard isMatchingActiveTextView || isLingeringRegistrationForSegment else {
-            return
+            return false
         }
         if shouldPreserveKeyboardDuringSubtitleEditorTransfer(from: segmentID)
             || shouldIgnoreFocusLossDuringSubtitleEditorAcquisition(for: segmentID) {
             clearActiveRegistration()
-            return
+            return true
         }
         clear()
+        return true
+    }
+
+    @discardableResult
+    func unregisterDismantledTextView(
+        _ textView: SubtitleMultilineUITextView,
+        segmentID: UUID
+    ) -> Bool {
+        let isMatchingActiveTextView = activeTextView === textView
+        let isLingeringRegistrationForSegment = activeTextView == nil && activeSegmentID == segmentID
+        guard isMatchingActiveTextView || isLingeringRegistrationForSegment else {
+            return false
+        }
+        clearActiveRegistration()
+        return true
     }
 
     func clear() {
@@ -138,6 +154,10 @@ final class EditorTextInputNavigationController: ObservableObject {
         segmentID: UUID
     ) -> Bool {
         activeMode == mode && activeSegmentID == segmentID && activeTextView != nil
+    }
+
+    var hasAnyActiveTextInputRegistration: Bool {
+        activeMode != nil && activeSegmentID != nil && activeTextView != nil
     }
 
     func shouldIgnoreFocusLossDuringSubtitleEditorAcquisition(for segmentID: UUID) -> Bool {

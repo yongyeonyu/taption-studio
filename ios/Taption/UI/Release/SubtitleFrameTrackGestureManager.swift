@@ -36,11 +36,12 @@ final class SubtitleFrameTrackGestureManager: ObservableObject {
 
     // Segment Move
     @Published var activeSegmentMoveDragKey: String?
-    @Published var segmentMoveFrameSmoother = SubtitleDragFrameSmoother.wholeSegmentMove()
+    @Published var segmentMoveFrameSmoother = SubtitleDragFrameSmoother.immediateResponse()
     @Published var segmentMoveOriginalSubtitles: [SubtitleSegment]?
     @Published var segmentMoveInsertionCursorFrame: Int?
     @Published var segmentMoveInsertionCursorRange: SubtitleBoundaryFrameRange?
     @Published var segmentMovePauseLock = SubtitleMagneticPauseLock()
+    @Published var segmentMoveSuppressesGapCandidateAttachment = false
 
     // Selection Move
     @Published var activeSelectionMoveDragKey: String?

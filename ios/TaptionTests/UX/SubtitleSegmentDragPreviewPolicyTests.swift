@@ -3,7 +3,7 @@ import Testing
 @testable import Taption
 
 struct SubtitleSegmentDragPreviewPolicyTests {
-    @Test func bodyMovePreviewClampsAtNextBoundaryWithoutResizingNeighbor() {
+    @Test func bodyMovePreviewReordersNeighborBeforeCommit() {
         let previous = SubtitleSegment(index: 1, start: 0.0, end: 1.0, text: "Previous")
         let current = SubtitleSegment(index: 2, start: 2.0, end: 3.0, text: "Current")
         let next = SubtitleSegment(index: 3, start: 3.0, end: 4.0, text: "Next")
@@ -18,8 +18,8 @@ struct SubtitleSegmentDragPreviewPolicyTests {
 
         #expect(previewRanges[current.id]?.startFrame == 60)
         #expect(previewRanges[current.id]?.endFrame == 90)
-        #expect(previewRanges[next.id]?.startFrame == 90)
-        #expect(previewRanges[next.id]?.endFrame == 120)
+        #expect(previewRanges[next.id]?.startFrame == 30)
+        #expect(previewRanges[next.id]?.endFrame == 60)
     }
 
     @Test func visualOffsetUsesIntegerFrameDeltaAndContentWidth() {
@@ -83,7 +83,7 @@ struct SubtitleSegmentDragPreviewPolicyTests {
 
         #expect(shortFrame == longFrame)
         #expect(longFrame == directFrame)
-        #expect(longFrame == 88)
+        #expect(longFrame == 110)
     }
 
     @Test func wholeSegmentMoveCursorUsesDirectionalSegmentEdge() {

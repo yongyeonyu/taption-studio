@@ -16,13 +16,21 @@ extension EditorCanvasView {
 
     func subtitleEditorWidgetFrame(
         from specs: [EditorWidgetSpec],
-        topReservedHeight: CGFloat
+        topReservedHeight: CGFloat,
+        liftedSegmentsFrame: CGRect?
     ) -> CGRect? {
         guard var frame = widgetFrame(for: .subtitleEditor, from: specs, topReservedHeight: topReservedHeight) else {
             return nil
         }
-        if keyboardHeight > 80 && (isSubtitleEditorTextFocused || editingSubtitleEditorID != nil) {
-            frame.size.height = max(1, frame.height - keyboardHeight)
+        if keyboardHeight > 80 {
+            if isSubtitleEditorTextFocused || editingSubtitleEditorID != nil {
+                frame.size.height = max(1, frame.height - keyboardHeight)
+            } else if editingTimelineSubtitleID != nil, let segmentsFrame = liftedSegmentsFrame {
+                let maxAllowedHeight = segmentsFrame.origin.y - frame.origin.y - 8
+                if maxAllowedHeight > 0 {
+                    frame.size.height = min(frame.height, maxAllowedHeight)
+                }
+            }
         }
         return frame
     }
@@ -59,7 +67,8 @@ extension EditorCanvasView {
         )
         let liftedEditorFrame = subtitleEditorWidgetFrame(
             from: specs,
-            topReservedHeight: topReservedHeight
+            topReservedHeight: topReservedHeight,
+            liftedSegmentsFrame: liftedSegmentsFrame
         )
 
         return specs.map { spec in
@@ -314,6 +323,8 @@ extension EditorCanvasView {
                     editorSubtitles.first(where: { $0.id == id })
                 },
                 isPremiumActive: isPremiumActive,
+                isEditing: editorMode.isEditing,
+                keyboardHeight: keyboardHeight,
                 shouldInterceptEditingDismiss: shouldCaptureVideoWidgetTouchForEditingDismiss,
                 onDismissEditingTouch: {
                     _ = endSubtitleEditorTextEditingForVideoWidgetTouch()
