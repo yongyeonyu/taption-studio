@@ -277,6 +277,7 @@ extension EditorCanvasView {
                 onDismissEditingTouch: {
                     _ = endSubtitleEditorTextEditingForVideoWidgetTouch()
                 },
+                onRefreshPausedAV1Frame: onRefreshPausedAV1Frame,
                 onTogglePlayback: onTogglePlayback,
                 onSeekZero: onSeekZero,
                 onRequestFrameJump: requestVideoFrameJump,

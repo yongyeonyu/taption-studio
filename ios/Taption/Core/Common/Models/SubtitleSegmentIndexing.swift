@@ -55,19 +55,17 @@ enum SubtitleSegmentIndexing {
               let movingRange = rangeForSegment(rows[movingIndex]) else {
             return movingIndex
         }
-
-        let durationFrames = max(1, movingRange.endFrame - movingRange.startFrame)
-        let cursorFrame = targetStartFrame > movingRange.startFrame
-            ? targetStartFrame + durationFrames
-            : targetStartFrame
-        if cursorFrame == movingRange.startFrame {
-            return movingIndex
-        }
-
-        return gapInclusiveMoveInsertionIndex(
+        let direction: SubtitleSegmentDragPreviewPolicy.MoveCursorDirection =
+            targetStartFrame < movingRange.startFrame
+            ? .left
+            : (targetStartFrame > movingRange.startFrame ? .right : .none)
+        return moveInsertionIndex(
             rows: rows,
             movingIndex: movingIndex,
-            cursorFrame: cursorFrame,
+            frame: targetStartFrame,
+            direction: direction,
+            includesGapRows: true,
+            countsRightMoveByEndFrame: false,
             rangeForSegment: rangeForSegment
         )
     }
@@ -78,17 +76,148 @@ enum SubtitleSegmentIndexing {
         cursorFrame: Int,
         rangeForSegment: (SubtitleSegment) -> (startFrame: Int, endFrame: Int)?
     ) -> Int {
+        guard rows.indices.contains(movingIndex),
+              let movingRange = rangeForSegment(rows[movingIndex]) else {
+            return movingIndex
+        }
+        let direction: SubtitleSegmentDragPreviewPolicy.MoveCursorDirection =
+            cursorFrame < movingRange.startFrame
+            ? .left
+            : (cursorFrame > movingRange.startFrame ? .right : .none)
+        return gapInclusiveMoveInsertionIndex(
+            rows: rows,
+            movingIndex: movingIndex,
+            cursorFrame: cursorFrame,
+            direction: direction,
+            rangeForSegment: rangeForSegment
+        )
+    }
+
+    nonisolated static func gapInclusiveMoveInsertionIndex(
+        rows: [SubtitleSegment],
+        movingIndex: Int,
+        cursorFrame: Int,
+        direction: SubtitleSegmentDragPreviewPolicy.MoveCursorDirection,
+        rangeForSegment: (SubtitleSegment) -> (startFrame: Int, endFrame: Int)?
+    ) -> Int {
         guard rows.indices.contains(movingIndex) else {
             return movingIndex
         }
 
-        let clampedCursorFrame = max(0, cursorFrame)
+        return moveInsertionIndex(
+            rows: rows,
+            movingIndex: movingIndex,
+            frame: cursorFrame,
+            direction: direction,
+            includesGapRows: true,
+            countsRightMoveByEndFrame: true,
+            rangeForSegment: rangeForSegment
+        )
+    }
+
+    nonisolated static func subtitleOnlyMoveInsertionIndex(
+        rows: [SubtitleSegment],
+        movingIndex: Int,
+        targetStartFrame: Int,
+        rangeForSegment: (SubtitleSegment) -> (startFrame: Int, endFrame: Int)?
+    ) -> Int {
+        guard rows.indices.contains(movingIndex),
+              let movingRange = rangeForSegment(rows[movingIndex]) else {
+            return movingIndex
+        }
+        let direction: SubtitleSegmentDragPreviewPolicy.MoveCursorDirection =
+            targetStartFrame < movingRange.startFrame
+            ? .left
+            : (targetStartFrame > movingRange.startFrame ? .right : .none)
+        return moveInsertionIndex(
+            rows: rows,
+            movingIndex: movingIndex,
+            frame: targetStartFrame,
+            direction: direction,
+            includesGapRows: false,
+            countsRightMoveByEndFrame: false,
+            rangeForSegment: rangeForSegment
+        )
+    }
+
+    nonisolated static func subtitleOnlyMoveInsertionIndex(
+        rows: [SubtitleSegment],
+        movingIndex: Int,
+        cursorFrame: Int,
+        rangeForSegment: (SubtitleSegment) -> (startFrame: Int, endFrame: Int)?
+    ) -> Int {
+        guard rows.indices.contains(movingIndex),
+              let movingRange = rangeForSegment(rows[movingIndex]) else {
+            return movingIndex
+        }
+        let direction: SubtitleSegmentDragPreviewPolicy.MoveCursorDirection =
+            cursorFrame < movingRange.startFrame
+            ? .left
+            : (cursorFrame > movingRange.startFrame ? .right : .none)
+        return subtitleOnlyMoveInsertionIndex(
+            rows: rows,
+            movingIndex: movingIndex,
+            cursorFrame: cursorFrame,
+            direction: direction,
+            rangeForSegment: rangeForSegment
+        )
+    }
+
+    nonisolated static func subtitleOnlyMoveInsertionIndex(
+        rows: [SubtitleSegment],
+        movingIndex: Int,
+        cursorFrame: Int,
+        direction: SubtitleSegmentDragPreviewPolicy.MoveCursorDirection,
+        rangeForSegment: (SubtitleSegment) -> (startFrame: Int, endFrame: Int)?
+    ) -> Int {
+        guard rows.indices.contains(movingIndex) else {
+            return movingIndex
+        }
+
+        return moveInsertionIndex(
+            rows: rows,
+            movingIndex: movingIndex,
+            frame: cursorFrame,
+            direction: direction,
+            includesGapRows: false,
+            countsRightMoveByEndFrame: true,
+            rangeForSegment: rangeForSegment
+        )
+    }
+
+    private nonisolated static func moveInsertionIndex(
+        rows: [SubtitleSegment],
+        movingIndex: Int,
+        frame: Int,
+        direction: SubtitleSegmentDragPreviewPolicy.MoveCursorDirection,
+        includesGapRows: Bool,
+        countsRightMoveByEndFrame: Bool,
+        rangeForSegment: (SubtitleSegment) -> (startFrame: Int, endFrame: Int)?
+    ) -> Int {
+        let clampedFrame = max(0, frame)
         var insertionIndex = 0
         for (offset, row) in rows.enumerated() where offset != movingIndex {
-            guard let range = rangeForSegment(row),
-                  range.endFrame <= clampedCursorFrame else {
+            guard includesGapRows || !row.isGap else {
                 continue
             }
+            guard let range = rangeForSegment(row) else {
+                continue
+            }
+            let isAheadOfCursor = switch direction {
+            case .right:
+                if countsRightMoveByEndFrame {
+                    range.endFrame <= clampedFrame
+                } else if offset == movingIndex + 1 {
+                    range.startFrame <= clampedFrame
+                } else {
+                    range.startFrame < clampedFrame
+                }
+            case .left:
+                range.endFrame <= clampedFrame
+            case .none:
+                false
+            }
+            guard isAheadOfCursor else { continue }
             insertionIndex += 1
         }
         return min(max(insertionIndex, 0), max(0, rows.count - 1))

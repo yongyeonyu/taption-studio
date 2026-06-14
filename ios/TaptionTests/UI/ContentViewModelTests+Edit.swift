@@ -2232,6 +2232,40 @@ extension ContentViewModelTests {
         #expect(model.canUndoSubtitleEdit == true)
     }
 
+    @Test func segmentArrowMoveCommitsBeforeRightSubtitleAtExactGuideBoundary() {
+        let model = ContentViewModel(previewMode: false)
+        let previous = SubtitleSegment(index: 1, start: 0.43, end: 2.00, text: "Here 78")
+        let moving = SubtitleSegment(index: 2, start: 2.00, end: 3.64, text: "Moving")
+        let okay = SubtitleSegment(index: 3, start: 3.64, end: 4.30, text: "Okay")
+        let trailing = SubtitleSegment(index: 4, start: 4.30, end: 5.91, text: "78")
+        model.videoState = VideoPresentationState(
+            currentTime: 0,
+            duration: 8,
+            currentFrame: 0,
+            totalFrames: 800,
+            fps: 100,
+            resolution: .zero,
+            sourceName: "short.mp4"
+        )
+        model.subtitles = [previous, moving, okay, trailing]
+
+        model.beginSubtitleBoundaryDrag(segmentID: moving.id, edge: .end, behavior: .singleEdgeMove)
+        model.updateSubtitleBoundaryDrag(segmentID: moving.id, edge: .end, behavior: .singleEdgeMove, targetFrame: 594)
+
+        #expect(model.subtitles.map(\.text) == ["Here 78", "Okay", "Moving", "78"])
+        #expect(abs(model.subtitles[2].start - 4.30) < 0.0001)
+        #expect(abs(model.subtitles[2].end - 5.94) < 0.0001)
+        #expect(abs(model.subtitles[3].start - 5.94) < 0.0001)
+
+        model.finishSubtitleBoundaryDrag(segmentID: moving.id, edge: .end, behavior: .singleEdgeMove, targetFrame: 594)
+
+        #expect(model.subtitles.map(\.text) == ["Here 78", "Okay", "Moving", "78"])
+        #expect(abs(model.subtitles[2].start - 4.30) < 0.0001)
+        #expect(abs(model.subtitles[2].end - 5.94) < 0.0001)
+        #expect(abs(model.subtitles[3].start - 5.94) < 0.0001)
+        #expect(model.canUndoSubtitleEdit == true)
+    }
+
     @Test func segmentArrowDragModePromotionKeepsOriginalGapSourceWhenSwitchingToMovingBehavior() {
         let model = ContentViewModel(previewMode: false)
         let current = SubtitleSegment(index: 1, start: 0.0, end: 1.0, text: "Current")

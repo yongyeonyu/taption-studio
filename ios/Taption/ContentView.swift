@@ -400,6 +400,7 @@ struct ContentView: View {
             isPlaying: model.isPlaying,
             isSelectedSubtitleLoopPlaybackActive: model.isSelectedSubtitleLoopPlaybackActive,
             activeSubtitleText: model.activeSubtitleText,
+            onRefreshPausedAV1Frame: { model.refreshPausedAV1FrameAfterLayoutChange() },
             onOpenFiles: { model.presentFilePicker() },
             onOpenVideo: {
                 Task { @MainActor in

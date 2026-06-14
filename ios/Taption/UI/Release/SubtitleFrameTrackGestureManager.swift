@@ -42,6 +42,7 @@ final class SubtitleFrameTrackGestureManager: ObservableObject {
     @Published var segmentMoveInsertionCursorRange: SubtitleBoundaryFrameRange?
     @Published var segmentMovePauseLock = SubtitleMagneticPauseLock()
     @Published var segmentMoveSuppressesGapCandidateAttachment = false
+    var lastSegmentMoveResolution: (segmentID: UUID, resolution: SubtitleSegmentMoveResolution)?
 
     // Selection Move
     @Published var activeSelectionMoveDragKey: String?

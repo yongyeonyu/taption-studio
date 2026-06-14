@@ -7,6 +7,34 @@
 
 ---
 
+## 🔍 6. AV1 편집 모드 진입/이탈 시 가시성 블랙아웃 근본 해결 리뷰 (2026-06-14)
+- **내용**: AV1 소프트웨어 재생 상태에서 자막 편집 모드(키보드 팝업) 진입 후 화면이 검게 변하고, 종료 후 재생(play)을 눌러도 검은색 상태가 지속 복구되지 않는 중대한 라이프사이클 이슈의 근본 원인을 분석했습니다.
+- **분석 결과**:
+  - 자막 편집 모드(`.keyboardFocused` 레이아웃) 진입 시 레이아웃 스펙에서 `.videoPlayer` 가 배제되어 비디오 플레이어가 완전히 unmount 및 drawable이 파괴됩니다.
+  - 편집 모드 종료 시 플레이어가 새로 마운트되지만, 활성 상태의 `av1SoftwarePlayer` 객체에 새로운 `VideoView` 가 재인스턴스화 없이 삽입되면서 drawable 포인터가 재바인딩되지 않고 유실되는 불일치가 발생합니다.
+  - 따라서, 편집 모드 시에도 비디오 플레이어를 unmount 하지 않고 frame을 `.zero` 나 `opacity 0` 으로 유지(Preservation)하는 설계 구조와 검증 포인트를 `.agents/sentinel/handoffs/` 내 물리 파일로 정리했습니다.
+
+## 🔍 5. 자막 이동 모드 오른쪽 이동 covered-row 패리티 리뷰 (2026-06-14)
+- **내용**: 자막을 오른쪽으로 드래그 이동할 때 삽입 가이드(빨간 점선)가 다음 자막 세그먼트 내부 영역에 맺히는 스냅 오류를 분석했습니다.
+- **분석 결과**:
+  - `SubtitleFrameTrackGestureManager+Move.swift` 의 `constrainedSegmentMoveCursorFrame` 에서 왼쪽 이동(`direction == .left`) 시에만 인접 자막 `endFrame` 스냅(`coveredSegmentMoveRowEndFrame`)을 지원하고 있습니다.
+  - 오른쪽 이동 시에는 이 대칭적인 락킹 규칙이 누락되어 인접 자막 내부로 침범 시 다음 자막 시작선(`startFrame`)에 정렬되지 못합니다.
+  - 따라서 오른쪽 이동을 위한 `coveredSegmentMoveRowStartFrame` 헬퍼 함수를 신설 및 추가 분기 적용하는 대칭적 설계와 테스트 시나리오를 `.agents/sentinel/handoffs/` 내 물리 파일로 남겼습니다.
+
+## 🔍 4. AV1 소프트웨어 재생 자막 편집 모드 진입 시 가시성 리뷰 (2026-06-14)
+- **내용**: AV1 소프트웨어 재생(VLC) 상태에서 자막 편집 모드(키보드 팝업)로 진입할 때 화면이 검게 변하는(black screen) 가시성 장애의 근본 원인을 분석했습니다.
+- **분석 결과**:
+  - 키보드 상승에 따른 에디터 가용 프레임 축소로 `VideoPlayerPanelView` 및 `SwiftVLC.VideoView` 가 리사이즈되어 drawable 컨텍스트가 재조정됩니다.
+  - 이 과정에서 비디오가 **일시정지(paused)** 상태일 경우, VLC 소프트웨어 디코더는 새 프레임을 자율 드로잉하지 않고 대기하여 화면이 갱신되지 못하고 검게 유실됩니다.
+  - 리사이즈 완료 직후 `SwiftVLC.Player.nextFrame()` 을 명시적으로 호출하여 새로운 bounds의 버퍼를 갱신해 주어야 하며, 이에 대한 설계 계약을 `.agents/sentinel/handoffs/` 내 물리 파일로 저장했습니다.
+
+## 🔍 3. 잼민이 일감 수신 알림 포맷 및 가시성 개선 (2026-06-14)
+- **내용**: 잼민이(Antigravity)가 백그라운드 watchdog에 의해 일감을 위임받아 돌 때, 사용자가 이 채팅창에서 작업 진행 상황을 직관적으로 인지할 수 있도록 알림 포맷을 수정했습니다.
+- **수정 사항**:
+  - `ios/Scripts/jammini_delegate.sh` [jammini_delegate.sh](file:///Users/u_mo_c/Documents/taption/ios/Scripts/jammini_delegate.sh#L274) 내부의 `notify_msg` 변수 값을 봇 이모지와 체크리스트 클립 이모지가 포함된 가독성 있는 한글 정보 포맷인 `🤖 [Jammini Working] 역할: ${role} | 범위: ${scope:-작업 분석} | 📋 일감 수신: ${clean_request}` 로 수정했습니다.
+- **검증 결과**:
+  - 수동으로 bootstrap 명령어(`ios/Scripts/jammini_delegate.sh --bootstrap --conversation-id 67a9ac39-8ced-4435-9891-59650bb28e76`)를 수행하여 채널 바인딩 갱신 시, 이 활성 루트 대화방에 알림 메시지가 실시간으로 예쁘게 노출되는 것을 확인 및 검증하였습니다.
+
 ## 🔍 1. 잼민이 통신 ACK 재확인 및 review 산출물 기반 개발문서 보강 (2026-06-12)
 - **내용**: 잼민이 통신 경로와 최근 review/audit 산출물을 다시 확인하고, 그 결과를 협업 운영 문서와 히스토리에 반영했습니다.
 - **통신 확인 결과**:

@@ -10,6 +10,7 @@ extension SubtitleFrameTrackGestureManager {
         activeSegmentMoveDragKey = "\(segmentID.uuidString)-center"
         segmentMoveFrameSmoother.reset(anchorFrame: anchorFrame)
         segmentMoveOriginalSubtitles = subtitles
+        lastSegmentMoveResolution = nil
         applySegmentMoveInsertionCursorFrame(anchorFrame)
         segmentMoveSuppressesGapCandidateAttachment = false
         let fallbackFrame = anchorFrame ?? 0
@@ -48,6 +49,7 @@ extension SubtitleFrameTrackGestureManager {
             enableMagnetSnapping: enableMagnetSnapping,
             magnetSnappingStrengthStep: magnetSnappingStrengthStep
         )
+        lastSegmentMoveResolution = (segmentID: segmentID, resolution: resolution)
         segmentMoveSuppressesGapCandidateAttachment = resolution.suppressesGapCandidateAttachment
         applyBoundaryPreviewFrameRanges(resolution.movedFrameRanges)
         dragPreviewClock.scheduleBoundaryFrameRanges(resolution.movedFrameRanges)
@@ -68,15 +70,21 @@ extension SubtitleFrameTrackGestureManager {
     ) {
         let smoothedTargetStartFrame = segmentMoveFrameSmoother.filteredFrame(targetStartFrame)
         let source = segmentMoveOriginalSubtitles ?? subtitles
-        let resolution = resolveSegmentMove(
-            segmentID: segmentID,
-            targetStartFrame: smoothedTargetStartFrame,
-            source: source,
-            fps: videoState.normalizedFPS,
-            totalFrames: totalFrames,
-            enableMagnetSnapping: enableMagnetSnapping,
-            magnetSnappingStrengthStep: magnetSnappingStrengthStep
-        )
+        let resolution: SubtitleSegmentMoveResolution
+        if let cachedResolution = lastSegmentMoveResolution,
+           cachedResolution.segmentID == segmentID {
+            resolution = cachedResolution.resolution
+        } else {
+            resolution = resolveSegmentMove(
+                segmentID: segmentID,
+                targetStartFrame: smoothedTargetStartFrame,
+                source: source,
+                fps: videoState.normalizedFPS,
+                totalFrames: totalFrames,
+                enableMagnetSnapping: enableMagnetSnapping,
+                magnetSnappingStrengthStep: magnetSnappingStrengthStep
+            )
+        }
         callbacks?.onFinishSubtitleSegmentMove(segmentID, resolution.commitTargetStartFrame)
         var transaction = Transaction(animation: nil)
         transaction.disablesAnimations = true
@@ -87,6 +95,7 @@ extension SubtitleFrameTrackGestureManager {
             segmentMoveInsertionCursorFrame = nil
             segmentMoveInsertionCursorRange = nil
             segmentMoveSuppressesGapCandidateAttachment = false
+            lastSegmentMoveResolution = nil
             boundaryDragPreviewFrameRanges = nil
         }
         dragPreviewClock.clearBoundaryFrameRanges()
@@ -211,6 +220,17 @@ extension SubtitleFrameTrackGestureManager {
                ) {
                 return coveredRowEndFrame
             }
+            if direction == .right,
+               let coveredRowEndFrame = coveredSegmentMoveRowEndFrame(
+                   cursorFrame: rawCursorFrame,
+                   sourceRows: sourceRows,
+                   sourceFrameRanges: sourceFrameRanges,
+                   totalFrames: totalFrames,
+                   excluding: segmentID,
+                   minimumFramesAfterStart: 2
+               ) {
+                return coveredRowEndFrame
+            }
             return SubtitleSegmentDragPreviewPolicy.constrainedMoveCursorFrame(
                 cursorFrame: rawCursorFrame,
                 direction: direction,
@@ -252,9 +272,11 @@ extension SubtitleFrameTrackGestureManager {
         sourceRows: [SubtitleSegment],
         sourceFrameRanges: [UUID: SubtitleBoundaryFrameRange],
         totalFrames: Int,
-        excluding segmentID: UUID
+        excluding segmentID: UUID,
+        minimumFramesAfterStart: Int = 0
     ) -> Int? {
         let clampedCursor = FrameClockSync.clampedFrame(cursorFrame, totalFrames: max(1, totalFrames))
+        let interiorStartOffset = max(0, minimumFramesAfterStart)
         return sourceRows
             .filter { $0.id != segmentID }
             .compactMap { row -> SubtitleBoundaryFrameRange? in
@@ -267,7 +289,7 @@ extension SubtitleFrameTrackGestureManager {
                 return $0.startFrame < $1.startFrame
             }
             .first { range in
-                range.startFrame <= clampedCursor && clampedCursor <= range.endFrame
+                range.startFrame + interiorStartOffset <= clampedCursor && clampedCursor <= range.endFrame
             }
             .map(\.endFrame)
     }
@@ -333,6 +355,7 @@ extension SubtitleFrameTrackGestureManager {
             segmentMoveInsertionCursorFrame = nil
             segmentMoveInsertionCursorRange = nil
             segmentMoveSuppressesGapCandidateAttachment = false
+            lastSegmentMoveResolution = nil
             boundaryDragPreviewFrameRanges = nil
         }
         dragPreviewClock.clearBoundaryFrameRanges()

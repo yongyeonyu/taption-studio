@@ -207,27 +207,56 @@ extension SubtitleBoundaryAdjustment {
         let durationFrames = max(1, currentRange.endFrame - currentRange.startFrame)
         let inferredTotalFrames = maxEndFrame(ranges)
         let resolvedTotalFrames = max(totalFrames, inferredTotalFrames, currentRange.endFrame)
-        let requestedCursorFrame = max(0, targetStartFrame)
+        let requestedStartFrame = FrameClockSync.clampedFrame(targetStartFrame, totalFrames: resolvedTotalFrames)
+        let requestedWholeMoveCursorFrame = SubtitleSegmentDragPreviewPolicy.wholeSegmentMoveInsertionCursorFrame(
+            originalStartFrame: currentRange.startFrame,
+            durationFrames: durationFrames,
+            targetStartFrame: requestedStartFrame,
+            totalFrames: resolvedTotalFrames
+        )
+        let moveDirection: SubtitleSegmentDragPreviewPolicy.MoveCursorDirection =
+            requestedStartFrame < currentRange.startFrame
+            ? .left
+            : (requestedStartFrame > currentRange.startFrame ? .right : .none)
         let suppressGapCandidateSnap = usesGapInclusiveMoveIndex
             ? false
             : shouldSuppressGapCandidateSnap(
                 from: rows,
                 ranges: ranges,
                 segmentID: segmentID,
-                targetStartFrame: requestedCursorFrame
+                targetStartFrame: requestedStartFrame
             )
         let timelineClampedStart = max(
             0,
             min(max(0, resolvedTotalFrames - durationFrames), targetStartFrame)
         )
+        let resolvedInsertionCursorFrame = usesGapInclusiveMoveIndex
+            ? requestedWholeMoveCursorFrame
+            : SubtitleSegmentDragPreviewPolicy.constrainedMoveCursorFrame(
+                cursorFrame: requestedStartFrame,
+                direction: moveDirection,
+                source: rows.filter { !$0.isGap || $0.id == segmentID },
+                fps: normalizedFPS,
+                totalFrames: resolvedTotalFrames,
+                excluding: [segmentID]
+            )
         let desiredInsertionIndex = wholeSegmentMoveInsertionIndex(
             rows: rows,
             ranges: ranges,
             movingIndex: index,
-            targetCursorFrame: requestedCursorFrame,
+            targetCursorFrame: resolvedInsertionCursorFrame,
             includesGapRows: usesGapInclusiveMoveIndex
         )
         if desiredInsertionIndex != index {
+            if !usesGapInclusiveMoveIndex {
+                return resolvedWholeSegmentReorderFromTargetBoundary(
+                    rows: rows,
+                    ranges: ranges,
+                    movingIndex: index,
+                    destinationIndex: desiredInsertionIndex,
+                    targetStartFrame: resolvedInsertionCursorFrame
+                )
+            }
             return resolvedWholeSegmentReorder(
                 rows: rows,
                 ranges: ranges,
@@ -333,71 +362,23 @@ extension SubtitleBoundaryAdjustment {
         }
 
         guard includesGapRows else {
-            return realSubtitleMoveInsertionIndex(
+            return SubtitleSegmentIndexing.subtitleOnlyMoveInsertionIndex(
                 rows: rows,
-                ranges: ranges,
                 movingIndex: movingIndex,
-                targetStartFrame: targetCursorFrame
+                cursorFrame: targetCursorFrame,
+                rangeForSegment: { row in
+                    ranges[row.id].map { (startFrame: $0.startFrame, endFrame: $0.endFrame) }
+                }
             )
         }
 
         return SubtitleSegmentIndexing.gapInclusiveMoveInsertionIndex(
             rows: rows,
             movingIndex: movingIndex,
-            targetStartFrame: targetCursorFrame
+            cursorFrame: targetCursorFrame
         ) { row in
             ranges[row.id].map { (startFrame: $0.startFrame, endFrame: $0.endFrame) }
         }
-    }
-
-    private static func realSubtitleMoveInsertionIndex(
-        rows: [SubtitleSegment],
-        ranges: [UUID: SubtitleBoundaryFrameRange],
-        movingIndex: Int,
-        targetStartFrame: Int
-    ) -> Int {
-        guard rows.indices.contains(movingIndex),
-              let movingRange = ranges[rows[movingIndex].id] else {
-            return movingIndex
-        }
-
-        let durationFrames = max(1, movingRange.endFrame - movingRange.startFrame)
-        let direction: SubtitleSegmentDragPreviewPolicy.MoveCursorDirection =
-            targetStartFrame < movingRange.startFrame
-            ? .left
-            : (targetStartFrame > movingRange.startFrame ? .right : .none)
-        let cursorFrame = switch direction {
-        case .left:
-            targetStartFrame
-        case .right:
-            targetStartFrame + durationFrames
-        case .none:
-            movingRange.startFrame
-        }
-        guard direction != .none else {
-            return movingIndex
-        }
-
-        let insertionIndex = rows.enumerated().reduce(0) { currentCount, entry in
-            guard entry.offset != movingIndex,
-                  !entry.element.isGap,
-                  let range = ranges[entry.element.id] else {
-                return currentCount
-            }
-            let isAheadOfCursor: Bool = switch direction {
-            case .right:
-                range.startFrame <= cursorFrame
-            case .left:
-                range.endFrame <= cursorFrame
-            case .none:
-                false
-            }
-            guard isAheadOfCursor else {
-                return currentCount
-            }
-            return min(currentCount + 1, max(0, rows.count - 1))
-        }
-        return min(max(insertionIndex, 0), max(0, rows.count - 1))
     }
 
     static func finishedWholeSegmentMoveRows(
@@ -533,6 +514,77 @@ extension SubtitleBoundaryAdjustment {
         for segment in affectedRows {
             guard let originalRange = ranges[segment.id] else { continue }
             let durationFrames = max(1, originalRange.endFrame - originalRange.startFrame)
+            updatedRanges[segment.id] = SubtitleBoundaryFrameRange(
+                startFrame: cursor,
+                endFrame: cursor + durationFrames
+            )
+            cursor += durationFrames
+        }
+
+        let didAdjust = updatedRanges != ranges || reorderedRows.map(\.id) != rows.map(\.id)
+        return ResolvedFrameAdjustment(
+            rows: reorderedRows,
+            ranges: updatedRanges,
+            didAdjust: didAdjust
+        )
+    }
+
+    static func resolvedWholeSegmentReorderFromTargetBoundary(
+        rows: [SubtitleSegment],
+        ranges: [UUID: SubtitleBoundaryFrameRange],
+        movingIndex: Int,
+        destinationIndex: Int,
+        targetStartFrame: Int
+    ) -> ResolvedFrameAdjustment {
+        guard rows.indices.contains(movingIndex) else {
+            return ResolvedFrameAdjustment(rows: rows, ranges: ranges, didAdjust: false)
+        }
+        var reorderedRows = rows
+        let movingSegment = reorderedRows.remove(at: movingIndex)
+        let insertionIndex = min(max(destinationIndex, 0), reorderedRows.count)
+        reorderedRows.insert(movingSegment, at: insertionIndex)
+
+        var updatedRanges = ranges
+        var cursor = targetStartFrame
+        if movingIndex < insertionIndex, let _ = ranges[movingSegment.id]?.startFrame {
+            // Rightward move: we need to pack the segments before the insertionIndex (which were shifted left)
+            // so that the last one ends at targetStartFrame.
+            var rightCursor = targetStartFrame
+            for offset in (movingIndex..<insertionIndex).reversed() {
+                let segment = reorderedRows[offset]
+                guard let originalRange = ranges[segment.id] else { continue }
+                let durationFrames = max(1, originalRange.endFrame - originalRange.startFrame)
+                updatedRanges[segment.id] = SubtitleBoundaryFrameRange(
+                    startFrame: rightCursor - durationFrames,
+                    endFrame: rightCursor
+                )
+                rightCursor -= durationFrames
+            }
+
+            // Push left any segments before movingIndex if they overlap
+            var leftPushCursor = rightCursor
+            for offset in (0..<movingIndex).reversed() {
+                let segment = reorderedRows[offset]
+                guard let originalRange = ranges[segment.id] else { continue }
+                if originalRange.endFrame <= leftPushCursor {
+                    break // No overlap
+                }
+                let durationFrames = max(1, originalRange.endFrame - originalRange.startFrame)
+                updatedRanges[segment.id] = SubtitleBoundaryFrameRange(
+                    startFrame: leftPushCursor - durationFrames,
+                    endFrame: leftPushCursor
+                )
+                leftPushCursor -= durationFrames
+            }
+        }
+
+        for offset in insertionIndex..<reorderedRows.count {
+            let segment = reorderedRows[offset]
+            guard let originalRange = ranges[segment.id] else { continue }
+            let durationFrames = max(1, originalRange.endFrame - originalRange.startFrame)
+            if offset != insertionIndex, cursor <= originalRange.startFrame {
+                break
+            }
             updatedRanges[segment.id] = SubtitleBoundaryFrameRange(
                 startFrame: cursor,
                 endFrame: cursor + durationFrames

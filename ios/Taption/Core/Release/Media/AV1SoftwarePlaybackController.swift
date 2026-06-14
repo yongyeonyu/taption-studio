@@ -1,7 +1,7 @@
 import Foundation
 import SwiftVLC
 
-typealias AV1SoftwarePlaybackLogHandler = (String, [String: AutomationLogValue]) -> Void
+typealias AV1SoftwarePlaybackLogHandler = @Sendable (String, [String: AutomationLogValue]) -> Void
 
 @MainActor
 final class AV1SoftwarePlaybackController {
@@ -10,6 +10,9 @@ final class AV1SoftwarePlaybackController {
     private(set) var player: SwiftVLC.Player?
     private(set) var sourceURL: URL?
     private var pausedFirstFrameWarmUpTask: Task<Void, Never>?
+    private var pendingSeekTask: Task<Void, Never>?
+    private var isPerformingSeek = false
+    private var pendingSeekTarget: (time: TimeInterval, exact: Bool, renderPausedFrame: Bool, log: AV1SoftwarePlaybackLogHandler)?
 
     var isActive: Bool {
         player != nil && sourceURL != nil
@@ -41,7 +44,7 @@ final class AV1SoftwarePlaybackController {
             try softwarePlayer.setAudioVolume(.muted)
             self.sourceURL = sourceURL
             player = softwarePlayer
-            seek(to: currentTime, exact: true, renderPausedFrame: !isPlaying, log: log)
+            seek(to: currentTime, exact: true, renderPausedFrame: !isPlaying, debounce: false, log: log)
             if isPlaying {
                 _ = sync(playing: true, log: log)
             } else {
@@ -81,6 +84,10 @@ final class AV1SoftwarePlaybackController {
     func clear() -> SwiftVLC.Player? {
         pausedFirstFrameWarmUpTask?.cancel()
         pausedFirstFrameWarmUpTask = nil
+        pendingSeekTask?.cancel()
+        pendingSeekTask = nil
+        isPerformingSeek = false
+        pendingSeekTarget = nil
         player?.stop()
         player = nil
         sourceURL = nil
@@ -169,7 +176,7 @@ final class AV1SoftwarePlaybackController {
             }
 
             softwarePlayer.pause()
-            self.seek(to: targetTime, exact: true, renderPausedFrame: true, log: log)
+            self.seek(to: targetTime, exact: true, renderPausedFrame: true, debounce: false, log: log)
             self.pausedFirstFrameWarmUpTask = nil
             log(
                 "av1_software_playback_warmup_completed",
@@ -221,14 +228,96 @@ final class AV1SoftwarePlaybackController {
         to time: TimeInterval,
         exact: Bool,
         renderPausedFrame: Bool = false,
-        log: AV1SoftwarePlaybackLogHandler
+        log: @escaping AV1SoftwarePlaybackLogHandler
+    ) {
+        seek(to: time, exact: exact, renderPausedFrame: renderPausedFrame, debounce: true, log: log)
+    }
+
+    func seek(
+        to time: TimeInterval,
+        exact: Bool,
+        renderPausedFrame: Bool = false,
+        debounce: Bool,
+        log: @escaping AV1SoftwarePlaybackLogHandler
+    ) {
+        guard player != nil else { return }
+
+        pendingSeekTask?.cancel()
+        pendingSeekTask = nil
+
+        if debounce {
+            pendingSeekTask = Task { @MainActor [weak self] in
+                guard let self else { return }
+                do {
+                    try await Task.sleep(nanoseconds: 60_000_000) // 60ms debounce to prevent seek queue clogging
+                } catch {
+                    return // Cancelled
+                }
+                self.queueActualSeek(to: time, exact: exact, renderPausedFrame: renderPausedFrame, log: log)
+            }
+        } else {
+            queueActualSeek(to: time, exact: exact, renderPausedFrame: renderPausedFrame, log: log)
+        }
+    }
+
+    private func queueActualSeek(
+        to time: TimeInterval,
+        exact: Bool,
+        renderPausedFrame: Bool,
+        log: @escaping AV1SoftwarePlaybackLogHandler
     ) {
         guard let softwarePlayer = player else { return }
 
-        if softwarePlayer.currentMedia == nil, let sourceURL {
+        if isPerformingSeek {
+            pendingSeekTarget = (time, exact, renderPausedFrame, log)
+            return
+        }
+
+        isPerformingSeek = true
+        let player = softwarePlayer
+        let capturedSourceURL = sourceURL
+
+        Task { [weak self] in
+            let task = Task.detached(priority: .userInitiated) {
+                await Self.performActualSeekOnMainActor(
+                    player: player,
+                    sourceURL: capturedSourceURL,
+                    to: time,
+                    exact: exact,
+                    renderPausedFrame: renderPausedFrame,
+                    log: log
+                )
+            }
+            _ = await task.result
+
+            guard let self else { return }
+            self.isPerformingSeek = false
+
+            if let pending = self.pendingSeekTarget {
+                self.pendingSeekTarget = nil
+                self.queueActualSeek(
+                    to: pending.time,
+                    exact: pending.exact,
+                    renderPausedFrame: pending.renderPausedFrame,
+                    log: pending.log
+                )
+            }
+        }
+    }
+
+    @MainActor
+    private static func performActualSeekOnMainActor(
+        player: SwiftVLC.Player,
+        sourceURL: URL?,
+        to time: TimeInterval,
+        exact: Bool,
+        renderPausedFrame: Bool,
+        log: @escaping AV1SoftwarePlaybackLogHandler
+    ) {
+        if player.currentMedia == nil, let sourceURL {
             do {
                 let media = try SwiftVLC.Media(url: sourceURL)
-                softwarePlayer.load(media)
+                player.load(media)
             } catch {
                 log(
                     "av1_software_playback_seek_failed",
@@ -244,9 +333,9 @@ final class AV1SoftwarePlaybackController {
 
         let milliseconds = Int64((max(0, time) * 1000).rounded())
         do {
-            try softwarePlayer.seek(to: .milliseconds(milliseconds), fast: !exact)
-            if renderPausedFrame, !softwarePlayer.state.isPlaying {
-                softwarePlayer.nextFrame()
+            try player.seek(to: .milliseconds(milliseconds), fast: !exact)
+            if renderPausedFrame, !player.state.isPlaying {
+                player.nextFrame()
             }
         } catch {
             log(

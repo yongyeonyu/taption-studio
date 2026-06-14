@@ -1,3 +1,31 @@
+## 2026-06-14 subtitle move right covered-row guide parity
+
+1. Keep the leftward move UX as the source of truth: when the move cursor is over a timeline row, the red dotted guide must resolve to that row's insertion boundary instead of the nearest unrelated boundary.
+2. Route rightward whole-segment moves through the same covered-row boundary path before falling back to generic nearest-boundary snapping.
+3. Add a focused regression test where the rightward cursor is inside the next subtitle but closer to its start, proving the guide still snaps to the next subtitle's trailing boundary.
+4. Re-run the focused move-manager tests and a quiet iOS build.
+
+## 2026-06-14 subtitle rightward move insertion index fix
+
+1. Modify `gapInclusiveMoveInsertionIndex` and `subtitleOnlyMoveInsertionIndex` in `SubtitleSegmentIndexing.swift` to resolve the rightward move insertion index based on `targetStartFrame` (which represents the segment's resolved start position) instead of the edge-shifted `cursorFrame`.
+2. Ensure leftward move calculation is completely untouched (preserving its original and correct behavior).
+3. Update `SubtitleSegmentIndexingTests.swift` to align the test expectations with the corrected start-frame threshold logic.
+4. Re-run focused indexing unit tests, verify build correctness, and deploy to the connected iPad.
+
+## 2026-06-14 subtitle move finish-preview lockstep hotfix
+
+1. Make whole-segment move finish commit the exact last previewed move resolution instead of recomputing from the release frame.
+2. Preserve the red dotted guide as the source of truth for final reorder so release-time smoothing cannot jump one subtitle farther.
+3. Add a focused gesture-manager regression test using the owner screenshot timing pattern where preview sits on one boundary but release drifts past the snap midpoint.
+4. Re-run the smallest move tests that cover gesture finish + reorder semantics.
+
+## 2026-06-14 boundary-cursor whole-segment move rewrite
+
+1. Stop whole-segment arrow move from deciding reorder position off the raw dragged start frame before boundary snapping has resolved the visible move cursor.
+2. Move subtitle-only reorder index math into `SubtitleSegmentIndexing` and make it count the resolved boundary cursor symmetrically for both left and right move mode.
+3. Add focused proof for the latest owner screenshots: left move should snap to the circled boundary instead of one subtitle earlier, and right move should commit before the subtitle to the right of the red guide.
+4. Re-run focused move/index tests, quiet generic iOS build, and connected-iPad install/launch.
+
 ## 2026-06-14 subtitle move left covered-row guide hotfix
 
 1. Stop left-move cursor snapping from choosing the nearest boundary when the cursor is already over a subtitle or silence row.

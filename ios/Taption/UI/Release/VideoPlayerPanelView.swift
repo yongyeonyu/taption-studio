@@ -8,6 +8,8 @@ import os
 fileprivate let videoPlayerPanelLogger = Logger(subsystem: "com.taption.app", category: "VideoPlayerPanel")
 
 struct VideoPlayerPanelView: View {
+    private static let av1PausedLayoutRefreshDebounceNanoseconds: UInt64 = 120_000_000
+
     let player: AVPlayer?
     let av1SoftwarePlayer: SwiftVLC.Player?
     let av1SoftwarePreviewImage: UIImage?
@@ -22,6 +24,7 @@ struct VideoPlayerPanelView: View {
     let keyboardHeight: CGFloat
     let shouldInterceptEditingDismiss: Bool
     let onDismissEditingTouch: () -> Void
+    let onRefreshPausedAV1Frame: () -> Void
     let onTogglePlayback: () -> Void
     let onSeekZero: () -> Void
     let onRequestFrameJump: () -> Void
@@ -33,6 +36,8 @@ struct VideoPlayerPanelView: View {
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
     @State private var volume: Float = 1.0
     @State private var isVolumeInteracting = false
+    @State private var lastAV1DrawableSize: CGSize = .zero
+    @State private var pendingAV1LayoutRefreshTask: Task<Void, Never>?
     private let volumeSliderInteractionWidth: CGFloat = 132
 
     var body: some View {
@@ -49,15 +54,15 @@ struct VideoPlayerPanelView: View {
                 let isAV1Source = VideoPlaybackCodecRegistration.isAV1CodecLabel(videoState.details.codec)
 
                 ZStack {
-                    if shouldInterceptEditingDismiss {
-                        VideoWidgetEditingDismissOverlay(
-                            isActive: true,
-                            onDismiss: onDismissEditingTouch
-                        )
-                        .frame(width: max(0, proxy.size.width - dismissExclusionWidth), height: proxy.size.height)
-                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
-                        .zIndex(0)
-                    }
+                    VideoWidgetEditingDismissOverlay(
+                        isActive: shouldInterceptEditingDismiss,
+                        onDismiss: onDismissEditingTouch
+                    )
+                    .frame(width: max(0, proxy.size.width - dismissExclusionWidth), height: proxy.size.height)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+                    .opacity(shouldInterceptEditingDismiss ? 1.0 : 0.0)
+                    .allowsHitTesting(shouldInterceptEditingDismiss)
+                    .zIndex(0)
 
                     Rectangle()
                         .fill(chromeStyle.panelBackgroundAlt)
@@ -67,14 +72,6 @@ struct VideoPlayerPanelView: View {
                             // Recreating it during keyboard animation can block the main thread.
                             .id(ObjectIdentifier(av1SoftwarePlayer))
                             .clipped()
-                        if !isPlaying, let av1SoftwarePreviewImage {
-                            Image(uiImage: av1SoftwarePreviewImage)
-                                .resizable()
-                                .scaledToFit()
-                                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                                .clipped()
-                                .allowsHitTesting(false)
-                        }
                     } else if let player, !isAV1Source {
                         LightweightVideoPlayerView(player: player)
                             .clipped()
@@ -122,6 +119,19 @@ struct VideoPlayerPanelView: View {
                     }
 
 
+                }
+                .onAppear {
+                    lastAV1DrawableSize = videoContentRect.size
+                }
+                .onChange(of: videoContentRect.size) { previousSize, nextSize in
+                    handleAV1DrawableSizeChanged(
+                        previousSize: previousSize,
+                        nextSize: nextSize
+                    )
+                }
+                .onDisappear {
+                    pendingAV1LayoutRefreshTask?.cancel()
+                    pendingAV1LayoutRefreshTask = nil
                 }
                 .onChange(of: volume) { _, newValue in
                     let clamped = min(1, max(0, newValue))
@@ -252,6 +262,34 @@ struct VideoPlayerPanelView: View {
                 .accessibilityElement(children: .contain)
                 .accessibilityIdentifier("panel.video_player")
             }
+        }
+    }
+
+    private func handleAV1DrawableSizeChanged(
+        previousSize: CGSize,
+        nextSize: CGSize
+    ) {
+        lastAV1DrawableSize = nextSize
+        guard VideoPlayerPanelLayoutRefreshPolicy.shouldRefreshPausedAV1Frame(
+            previousSize: previousSize,
+            nextSize: nextSize,
+            hasAV1SoftwarePlayer: av1SoftwarePlayer != nil,
+            isPlaying: isPlaying
+        ) else {
+            return
+        }
+
+        pendingAV1LayoutRefreshTask?.cancel()
+        pendingAV1LayoutRefreshTask = Task { @MainActor in
+            do {
+                try await Task.sleep(nanoseconds: Self.av1PausedLayoutRefreshDebounceNanoseconds)
+            } catch {
+                return
+            }
+            guard nextSize == lastAV1DrawableSize else {
+                return
+            }
+            onRefreshPausedAV1Frame()
         }
     }
 

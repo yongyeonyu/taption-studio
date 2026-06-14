@@ -11,6 +11,15 @@ extension ContentViewModel {
         av1SoftwarePlaybackController.isActive
     }
 
+    private func av1SoftwarePlaybackLogger() -> AV1SoftwarePlaybackLogHandler {
+        let automationLogger = self.automationLogger
+        return { event, fields in
+            Task { @MainActor in
+                automationLogger(event, fields)
+            }
+        }
+    }
+
     func configureAV1SoftwarePlaybackIfNeeded(
         metadata: VideoFileMetadata,
         sourceName: String
@@ -22,9 +31,7 @@ extension ContentViewModel {
             sourceName: sourceName,
             currentTime: videoState.currentTime,
             isPlaying: isPlaying,
-            log: { [weak self] event, fields in
-                self?.logAutomation(event, fields: fields)
-            }
+            log: av1SoftwarePlaybackLogger()
         )
         requestAV1SoftwarePreviewThumbnail(
             at: videoState.currentTime,
@@ -41,9 +48,7 @@ extension ContentViewModel {
     func syncAV1SoftwarePlayback(playing: Bool) {
         av1SoftwarePlayer = av1SoftwarePlaybackController.sync(
             playing: playing,
-            log: { [weak self] event, fields in
-                self?.logAutomation(event, fields: fields)
-            }
+            log: av1SoftwarePlaybackLogger()
         )
     }
 
@@ -57,10 +62,11 @@ extension ContentViewModel {
             to: time,
             exact: exact,
             renderPausedFrame: renderPausedFrame,
-            log: { [weak self] event, fields in
-                self?.logAutomation(event, fields: fields)
-            }
+            log: av1SoftwarePlaybackLogger()
         )
+        if !isPlaying {
+            requestAV1SoftwarePreviewThumbnail(at: time, reason: "seek_paused")
+        }
     }
 
     func previewAV1SoftwarePlaybackIfNeeded(
@@ -78,6 +84,17 @@ extension ContentViewModel {
         )
     }
 
+    func refreshPausedAV1FrameAfterLayoutChange() {
+        guard isUsingAV1SoftwarePlayback, !isPlaying else { return }
+        av1SoftwarePlaybackController.seek(
+            to: videoState.currentTime,
+            exact: true,
+            renderPausedFrame: true,
+            debounce: false,
+            log: av1SoftwarePlaybackLogger()
+        )
+    }
+
     func clearAV1SoftwarePreviewThumbnail() {
         av1SoftwarePreviewTask?.cancel()
         av1SoftwarePreviewTask = nil
@@ -91,76 +108,10 @@ extension ContentViewModel {
         reason: String,
         force: Bool = false
     ) {
-        guard isUsingAV1SoftwarePlayback,
-              !isPlaying,
-              let sourceURL = selectedVideoURL else {
-            return
-        }
-
-        let milliseconds = Int64((max(0, time) * 1000).rounded())
-        let candidateMilliseconds = Self.av1SoftwarePreviewThumbnailCandidateMilliseconds(
-            requestedMilliseconds: milliseconds,
-            fps: videoState.normalizedFPS,
-            duration: videoState.durationFrameTime
-        )
-        let thumbnailWidth = Self.av1SoftwarePreviewThumbnailWidth
-        if !force,
-           av1SoftwarePreviewImage != nil,
-           av1SoftwarePreviewMilliseconds == milliseconds {
-            return
-        }
-
-        av1SoftwarePreviewTask?.cancel()
-        let requestID = UUID()
-        av1SoftwarePreviewRequestID = requestID
-        av1SoftwarePreviewMilliseconds = milliseconds
-
-        av1SoftwarePreviewTask = Task.detached(priority: .utility) { [weak self] in
-            do {
-                let result = try await Self.makeAV1SoftwarePreviewThumbnail(
-                    sourceURL: sourceURL,
-                    candidateMilliseconds: candidateMilliseconds,
-                    width: thumbnailWidth
-                )
-                guard !Task.isCancelled else { return }
-                await MainActor.run { [weak self] in
-                    guard let self,
-                          self.av1SoftwarePreviewRequestID == requestID,
-                          self.selectedVideoURL == sourceURL,
-                          let image = UIImage(data: result.data) else {
-                        return
-                    }
-                    self.av1SoftwarePreviewImage = image
-                    self.av1SoftwarePreviewTask = nil
-                    self.logAutomation(
-                        "av1_software_preview_thumbnail_ready",
-                        fields: [
-                            "target_ms": .int(Int(milliseconds)),
-                            "rendered_ms": .int(Int(result.milliseconds)),
-                            "reason": .string(reason)
-                        ]
-                    )
-                }
-            } catch {
-                guard !Task.isCancelled else { return }
-                await MainActor.run { [weak self] in
-                    guard let self,
-                          self.av1SoftwarePreviewRequestID == requestID else {
-                        return
-                    }
-                    self.av1SoftwarePreviewTask = nil
-                    self.logAutomation(
-                        "av1_software_preview_thumbnail_failed",
-                        fields: [
-                            "target_ms": .int(Int(milliseconds)),
-                            "reason": .string(reason),
-                            "error": .string(String(describing: error))
-                        ]
-                    )
-                }
-            }
-        }
+        return // Discarded as requested to trust native SwiftVLC frame stepping
     }
+
+
 
     static func av1SoftwarePreviewThumbnailCandidateMilliseconds(
         requestedMilliseconds: Int64,
