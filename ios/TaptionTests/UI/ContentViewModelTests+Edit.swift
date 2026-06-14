@@ -2020,6 +2020,38 @@ extension ContentViewModelTests {
         #expect(model.canUndoSubtitleEdit == false)
     }
 
+    @Test func liveSingleGapCloseOvershootSnapsWithoutOverwritingNextSubtitle() {
+        let model = ContentViewModel(previewMode: false)
+        let current = SubtitleSegment(index: 1, start: 0.0, end: 1.0, text: "Current")
+        let next = SubtitleSegment(index: 2, start: 2.0, end: 3.0, text: "Next")
+        model.videoState = VideoPresentationState(
+            currentTime: 0,
+            duration: 3,
+            currentFrame: 0,
+            totalFrames: 90,
+            fps: 30,
+            resolution: .zero,
+            sourceName: "single-gap-close.mp4"
+        )
+        model.editorInterfaceSettings.enableMagnetSnapping = true
+        model.subtitles = [current, next]
+
+        model.beginSubtitleBoundaryDrag(segmentID: current.id, edge: .end, behavior: .singleEdge)
+        model.updateSubtitleBoundaryDrag(segmentID: current.id, edge: .end, behavior: .singleEdge, targetFrame: 61)
+
+        #expect(model.subtitles.first(where: { $0.id == current.id })?.end == 2.0)
+        #expect(model.subtitles.first(where: { $0.id == next.id })?.start == 2.0)
+        #expect(model.canUndoSubtitleEdit == false)
+
+        model.finishSubtitleBoundaryDrag(segmentID: current.id, edge: .end, behavior: .singleEdge, targetFrame: 61)
+
+        #expect(model.subtitles.count == 2)
+        #expect(model.subtitles.first(where: { $0.id == current.id })?.end == 2.0)
+        #expect(model.subtitles.first(where: { $0.id == next.id })?.start == 2.0)
+        #expect(SubtitleTimelineRows.overlappingSegmentIDs(for: model.subtitles).isEmpty)
+        #expect(model.canUndoSubtitleEdit == true)
+    }
+
     @Test func liveSubtitleSegmentMoveCommitsSingleUndoStepOnRelease() {
         let model = ContentViewModel(previewMode: false)
         let previous = SubtitleSegment(index: 1, start: 0.0, end: 1.0, text: "Previous")

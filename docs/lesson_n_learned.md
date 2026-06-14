@@ -28,6 +28,7 @@
 - 자막세그먼트 이동모드 커서는 드래그 방향의 segment edge를 기준으로 표시한다.
   - 이유: 이동모드 자체가 안정화된 상태에서 커서를 항상 start frame에 두면 오른쪽 이동 시 사용자는 자막의 왼쪽 끝을 끌고 있는 것처럼 느낀다. 반대로 커서를 길이/재정렬 결과에 묶으면 긴 자막에서 이동 거리가 왜곡되어 보인다.
   - 원칙: 왼쪽으로 이동할 때 커서는 이동 대상의 왼쪽 시작점, 오른쪽으로 이동할 때 커서는 이동 대상의 오른쪽 끝점에 둔다. 실제 reorder/snap/pause-lock 동작은 건드리지 말고 cursor frame 계산만 방향별 leading/trailing edge로 분리한다.
+  - 재발 방지: `singleEdgeMove` release commit은 raw finger frame이 아니라 화면에 표시한 `segmentMoveInsertionCursorFrame`을 source of truth로 사용한다. 손가락이 이전 row 내부에 있어도 빨간 점선이 그 row 끝에 표시되면 commit도 그 끝 경계에 들어가야 하며, raw frame으로 재계산하면 한 row 더 왼쪽으로 건너뛴다.
 
 ### 2026-06-13
 - 핫픽스로 들어간 외부 리소스 플레이어/타이머/장기 Task는 ViewModel/UI에 직접 누적하지 말고 lifecycle owner를 분리한다.
@@ -39,6 +40,8 @@
 - 무음 세그먼트 1개만 덮는 boundary drag release는 덮치기 popup을 띄우면 안 되고, gap만 삭제한 뒤 현재 자막이 그 길이만큼 늘어나서 인접 자막 경계에 붙는 것으로 끝나야 한다.
   - 이유: 타임라인 경계 드래그는 `timelineSubtitles` 기준으로 preview되고, release 직전에는 frame smoother가 직전에 잠깐 넘겼던 1프레임 overwrite 후보를 붙잡고 있을 수 있다. 이 상태에서 사용자가 손가락을 gap 끝으로 되돌린 뒤 뗐더라도 stale overwrite frame을 그대로 쓰면 “무음 1개만 덮음”이 실제 자막 overwrite로 오판되어 popup이 다시 열린다.
   - 원칙: release 시 최종 판정은 preview용 smoothed frame보다 사용자의 실제 손가락 마지막 frame을 우선해야 한다. raw release가 single-gap close이거나 gap 경계에서 1-4프레임 정도 흔들린 near-boundary close라면 popup을 억제하고 gap 삭제 + 자막 확장만 커밋한다. popup은 실제 다음/이전 자막까지 명확히 깊게 겹친 경우에만 허용한다.
+  - 재발 방지: popup 판단뿐 아니라 `finishSubtitleBoundaryDrag` / `updateSubtitleBoundaryDrag` / direct ViewModel adjust 경로도 같은 single-gap-close target 보정을 통과해야 한다. UI track이 gap row를 보고 있어도 ViewModel source가 real subtitle 배열만 들고 있으면 near-boundary frame이 다음 자막 trim/overwrite로 새어 나간다.
+  - 재발 방지: UI track에 explicit gap row가 있는 `[자막][무음][자막]` 케이스는 merge proposal resolver가 gap row를 제거하기 전에 차단해야 한다. 드래그 frame이 즉시 이웃 자막 내부까지 들어와도 gap 반대편 경계로 magnet snap만 하고 popup 후보를 만들지 않는다.
 - 자막세그먼트 편집모드의 keyboard lift는 panel 안쪽 padding이 아니라 `subtitleSegmentsWidgetFrame` 자체를 올리는 frame-level 이동이어야 한다.
   - 이유: 고정 widget frame 안에 bottom padding만 넣으면 iPad 키보드가 올라와도 실제 자막세그먼트 패널 위치가 그대로 남아 키보드에 가려질 수 있다.
   - 원칙: 편집 중 keyboard height가 잡히면 `KeyboardNavigationOverlayPolicy`에서 계산한 lifted frame을 subtitle segments widget 배치 단계에 적용한다.

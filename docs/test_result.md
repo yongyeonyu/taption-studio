@@ -3,10 +3,10 @@
 이 문서는 **최신 useful verification snapshot만** 남긴다. 오래된 상세 이력은 `Reports/Logs/`, `Reports/Snapshots/`, git history에 맡긴다.
 
 ## Current Verification Snapshot
-- date: `2026-06-04`
+- date: `2026-06-14`
 - branch: `main`
-- release target: `Taption identity cleanup + code-review fix batch`
-- workspace: live `Taption` rename follow-through, helper script/doc truth repair, test target rename cleanup, waveform/app-environment warning reduction; generated `build/` output remains excluded
+- release target: `01.00.05 subtitle move / single-gap close hardening`
+- workspace: subtitle movement release commit lockstep, explicit silence-gap boundary snap popup suppression, release metadata version sync to `01.00.05 (30)`
 
 ## Focused Proof Already Collected
 - voice retry suppression
@@ -22,6 +22,13 @@
   - release 직전 connected iPad install succeeded; launch retry was blocked because the physical device was locked
 - split subtitle preview parity + boundary/playhead snap
   - `SubtitleTimelineRowsTests` 67 passed
+- subtitle move / single-gap close hardening
+  - `SubtitleFrameTrackGestureManagerTests` passed
+  - `ContentViewModelTests` passed
+  - `SubtitleTimelineRowsTests` passed
+  - `Scripts/validate_version.sh` passed for `01.00.05 (30)`
+  - generic iOS build passed with `xcodebuild -project taption.xcodeproj -scheme Taption -destination 'generic/platform=iOS' build -quiet`
+  - connected iPad build/install/launch passed via `DEVICE_ID=4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E ios/Scripts/install_connected_device.sh`
 - undo / redo focus-to-change
   - `ContentViewModelTests` + `SubtitleEditHistoryFocusResolverTests` 150 passed
 - current identity/build proof
@@ -30,7 +37,7 @@
   - `2026-06-04` test target filenames/classes realigned to `TaptionTests` / `TaptionUITests`
 
 ## Device / Runtime Notes
-- connected iPad install 및 launch는 `2026-06-13` 기준으로 성공적으로 완료되었습니다. 최신 장치 identity는 `소설가유모씨의 iPad` / `4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E`입니다.
+- connected iPad install 및 launch는 `2026-06-14` 기준으로 성공적으로 완료되었습니다. 최신 장치 identity는 `소설가유모씨의 iPad` / `4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E`입니다.
 - **[2026-06-13 P0/P1 및 사용자 패치 반영]**
   - `PhotoLibraryVideoPlaybackPipeline.swift`에서 사진첩 비디오 에셋 로드 시 비동기 `continuation`이 `isDegraded == true` 상태에서 중복 호출되어 `fatalError` 크래시를 유발할 수 있는 결함을 수정하였습니다.
   - `EditorCanvasView.swift`에서 하드웨어 키보드 연결 시 소프트웨어 키보드 비노출로 인해 `keyboardDidHideNotification`이 수신되지 않아 자막 에디터가 편집 모드에 갇히는(Focus Trap) 문제를 해결하기 위해 `isKeyboardRetentionActive` 해제 시 `keyboardHeight <= 80`이면 직접 `finalizeKeyboardDismissIfNeeded()`를 호출하도록 수정하였습니다.

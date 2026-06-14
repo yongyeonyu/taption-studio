@@ -1,3 +1,24 @@
+## 2026-06-14 explicit-gap close popup suppression
+
+1. Make an explicit `[subtitle][gap][subtitle]` boundary drag snap to the far gap boundary across the entire immediate-neighbor band instead of opening a merge/overwrite popup.
+2. Keep magnet-off behavior unchanged: single-gap close remains a magnet behavior, so no forced attach when the user disabled snapping.
+3. Add gesture-manager regression coverage for dragging the end arrow through the gap and into the next subtitle: preview and finish must both attach to next start and never request a proposal.
+4. Re-run focused gesture/timeline/content tests plus generic iOS build.
+
+## 2026-06-14 left move preview-cursor commit lockstep
+
+1. Preserve the working left-move UX: when the red guide is shown at the covered row's trailing boundary, release must commit to that same cursor, not the raw finger frame inside that row.
+2. Make `singleEdgeMove` finish hand off `segmentMoveInsertionCursorFrame` to the ViewModel when available.
+3. Add a gesture-manager regression where the finger is inside `78` but the preview cursor is at `78`'s end, proving release target uses the preview cursor.
+4. Re-run focused move gesture/timeline tests and keep the existing single-gap-close changes intact.
+
+## 2026-06-14 single-gap boundary close no-overwrite follow-up
+
+1. Treat `[subtitle][silence gap][subtitle]` boundary-close as a snap-only contract across live drag preview, release commit, and direct ViewModel adjustment paths.
+2. Reuse one target-frame normalization before `adjustedRows` so near-boundary release jitter cannot trim/overwrite the neighboring real subtitle.
+3. Add focused regressions for live `finishSubtitleBoundaryDrag` and update/finish sessions receiving a one-frame overshoot at the next subtitle start.
+4. Re-run focused ContentViewModel and timeline-row tests, then build/install only if the user asks for device proof.
+
 ## 2026-06-14 move guide and gap overwrite regression restore
 
 1. Fix arrow-driven rightward segment move so the red guide resolves to the covered row boundary instead of staying inside the next subtitle.

@@ -178,12 +178,19 @@ extension ContentViewModel {
         targetFrame: Int
     ) {
         let source = subtitleBoundaryDragSource(segmentID: segmentID, edge: edge, behavior: behavior)
-        let rows = adjustedSubtitleRows(
+        let adjustedTargetFrame = singleGapCloseAdjustedTargetFrame(
             from: source,
             segmentID: segmentID,
             edge: edge,
             behavior: behavior,
             targetFrame: targetFrame
+        )
+        let rows = adjustedSubtitleRows(
+            from: source,
+            segmentID: segmentID,
+            edge: edge,
+            behavior: behavior,
+            targetFrame: adjustedTargetFrame
         )
         guard rows != subtitles else { return }
         subtitles = rows
@@ -197,12 +204,19 @@ extension ContentViewModel {
         targetFrame: Int
     ) {
         let before = subtitleBoundaryDragSource(segmentID: segmentID, edge: edge, behavior: behavior)
-        let rows = adjustedSubtitleRows(
+        let adjustedTargetFrame = singleGapCloseAdjustedTargetFrame(
             from: before,
             segmentID: segmentID,
             edge: edge,
             behavior: behavior,
             targetFrame: targetFrame
+        )
+        let rows = adjustedSubtitleRows(
+            from: before,
+            segmentID: segmentID,
+            edge: edge,
+            behavior: behavior,
+            targetFrame: adjustedTargetFrame
         )
         timelineDragSession = nil
         selectedSubtitleID = segmentID
@@ -346,6 +360,24 @@ extension ContentViewModel {
         return source
     }
 
+    func singleGapCloseAdjustedTargetFrame(
+        from source: [SubtitleSegment],
+        segmentID: UUID,
+        edge: SubtitleBoundaryEdge,
+        behavior: SubtitleBoundaryDragBehavior,
+        targetFrame: Int
+    ) -> Int {
+        guard behavior == .singleEdge else { return targetFrame }
+        return SubtitleFrameTrackGestureManager.singleGapAttachmentFrameIfNearOneGapClose(
+            source: source,
+            segmentID: segmentID,
+            edge: edge,
+            requestedFrame: targetFrame,
+            fps: videoState.normalizedFPS,
+            enableMagnetSnapping: editorInterfaceSettings.enableMagnetSnapping
+        ) ?? targetFrame
+    }
+
     func adjustedSubtitleRows(
         from source: [SubtitleSegment],
         segmentID: UUID,
@@ -474,12 +506,19 @@ extension ContentViewModel {
         targetFrame: Int
     ) {
         let before = subtitles
-        let rows = adjustedSubtitleRows(
+        let adjustedTargetFrame = singleGapCloseAdjustedTargetFrame(
             from: before,
             segmentID: segmentID,
             edge: edge,
             behavior: behavior,
             targetFrame: targetFrame
+        )
+        let rows = adjustedSubtitleRows(
+            from: before,
+            segmentID: segmentID,
+            edge: edge,
+            behavior: behavior,
+            targetFrame: adjustedTargetFrame
         )
         guard rows != before else { return }
         subtitles = rows

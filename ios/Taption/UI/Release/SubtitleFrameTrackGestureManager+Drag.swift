@@ -277,7 +277,7 @@ extension SubtitleFrameTrackGestureManager {
             magnetSnappingStrengthStep: magnetSnappingStrengthStep
         )
         let adjustedTargetFrame = resolvedSnapFeedback?.snapFrame ?? effectiveTargetFrame
-        let finalTargetFrame = Self.singleGapAttachmentFrameIfNearOneGapClose(
+        var finalTargetFrame = Self.singleGapAttachmentFrameIfNearOneGapClose(
             source: source,
             segmentID: segmentID,
             edge: edge,
@@ -298,6 +298,10 @@ extension SubtitleFrameTrackGestureManager {
             enableMagnetSnapping: enableMagnetSnapping,
             magnetSnappingStrengthStep: magnetSnappingStrengthStep
         )
+        if behavior == .singleEdgeMove,
+           let insertionCursorFrame = segmentMoveInsertionCursorFrame {
+            finalTargetFrame = insertionCursorFrame
+        }
         if let proposal = SubtitleSegmentMergeProposal.resolveForDrag(
             from: source,
             segmentID: segmentID,
@@ -527,8 +531,11 @@ extension SubtitleFrameTrackGestureManager {
             let gapRows = rows[(previousRealIndex + 1)..<index].filter(\.isGap)
             guard gapRows.count <= 1 else { return nil }
             let attachmentFrame = previousRange.endFrame
+            let closesExplicitGap = gapRows.count == 1
+                && previousRange.startFrame <= requestedFrame
+                && requestedFrame <= currentRange.startFrame
             let isNearAttachmentBoundary = abs(requestedFrame - attachmentFrame) <= snapDistance
-            return isNearAttachmentBoundary ? attachmentFrame : nil
+            return (closesExplicitGap || isNearAttachmentBoundary) ? attachmentFrame : nil
 
         case .end:
             guard let nextRealIndex = rows[(index + 1)...].firstIndex(where: { !$0.isGap }),
@@ -539,8 +546,11 @@ extension SubtitleFrameTrackGestureManager {
             let gapRows = rows[(index + 1)..<nextRealIndex].filter(\.isGap)
             guard gapRows.count <= 1 else { return nil }
             let attachmentFrame = nextRange.startFrame
+            let closesExplicitGap = gapRows.count == 1
+                && currentRange.endFrame <= requestedFrame
+                && requestedFrame <= nextRange.endFrame
             let isNearAttachmentBoundary = abs(requestedFrame - attachmentFrame) <= snapDistance
-            return isNearAttachmentBoundary ? attachmentFrame : nil
+            return (closesExplicitGap || isNearAttachmentBoundary) ? attachmentFrame : nil
         }
     }
 
