@@ -1,8 +1,48 @@
+## 2026-06-14 subtitle editor double-tap focus-acquisition rewrite
+
+1. Replace the fragile "pending transfer only" protection with an explicit subtitle-editor focus-acquisition shield that stays alive from double-tap entry until the new text view claims first responder and stale blur/hide notifications have safely drained.
+2. Route subtitle-editor blur handling, keyboard-hide dismissal policy, and transfer cleanup through that shared shield so double-tap entry cannot collapse back to `.normal` during the async `becomeFirstResponder` gap.
+3. Prove the rewrite with focused `EditorTextInputNavigationControllerTests` and `KeyboardNavigationOverlayPolicyTests`, then rebuild and reinstall on the connected iPad for real software-keyboard validation.
+
+## 2026-06-14 subtitle editor visible-target + AV1 edit-mode resume hotfix
+
+1. Give the subtitle editor panel an explicit visible-target subtitle ID so entering timeline segment edit mode always scrolls the matching row into view even when selection state itself does not change.
+2. Keep that visible-target priority aligned with the current editing mode by preferring timeline-edit ID, then subtitle-editor ID, then selected/active subtitle fallback.
+3. Recreate the SwiftVLC AV1 video surface when subtitle edit-mode dismissal interception toggles so the software video view does not stay visually frozen after keyboard-driven edit entry/exit layout changes.
+4. Prove the behavior with focused `SubtitleEditorScrollFollowPolicyTests`, a quiet generic iOS build, and then reinstall on the connected iPad because the owner already asked for device download/install.
+
+## 2026-06-14 arrow-only whole-segment move simplification hotfix
+
+1. Temporarily disable subtitle-body drag and subtitle-body long-press whole-segment move entry so the only remaining move-mode path is the boundary-arrow yellow-hold flow the owner approved.
+2. Make the arrow-driven whole-segment preview box anchor to the same red dashed guide frame that the move preview uses, with leftward moves treating the red guide as the box start and rightward moves treating the red guide as the box end.
+3. Hide boundary-adjusted neighbor chrome during that arrow-only move preview so only the approved red guide line plus the yellow box remain visible.
+4. Prove the narrowed contract with focused `SubtitleFrameTrackGestureManagerTests` coverage and a quiet iOS build.
+
+## 2026-06-14 subtitle segment editor visibility + double-click hotfix
+
+1. Lift the subtitle-segment editing viewport high enough to keep both the segment track and the global canvas visible above the iPad software keyboard, using the same panel metrics that drive the live layout.
+2. Keep subtitle-editor double-click entry reliable by switching the display-text overlay from the fragile manual second-tap filter to explicit UIKit single/double tap recognizers.
+3. Re-run the narrow keyboard-lift policy tests and a quiet iOS build so the hotfix is proven without expanding into broad simulator coverage.
+
 ## 2026-06-14 delayed keyboard-hide focus retention hotfix
 
 1. Treat delayed `keyboardWillHide` notifications from a previously resigned subtitle text view as stale when either subtitle-editor or timeline text focus is already active again.
 2. Keep the software keyboard hide key as a real edit-exit path only when no text input focus, floating navigation interaction, or pending transfer is active.
 3. Prove the policy with `KeyboardNavigationOverlayPolicyTests` plus a quiet generic iOS build.
+
+## 2026-06-14 segment drag-and-drop viewport hotfix
+
+1. Make subtitle body drag movement map to raw drag translation for fixed-length segment moves so crossing gaps/segments and reordering is consistent regardless of finger contact point.
+2. Keep silent-gap traversal behavior tied to the global magnet toggle: when magnet snapping is disabled, gap attachment/snap previews must stay off and only move-range preview should remain.
+3. Reveal the moving segment range directly from timeline content coordinates during drag so dragging beyond the current viewport keeps the box visible like a drag-and-drop interaction.
+4. Validate with focused move-manager tests for snap-off behavior, neighbor reordering preview, and then a quiet target build.
+
+## 2026-06-14 segment-move gap-only movement preview alignment hotfix
+
+1. Make segment-move gap-direction drag explicitly suppress gap-attachment snap feedback, so the dragged segment keeps moving as a fixed-length yellow box while traversing silence.
+2. Preserve existing subtitle-boundary red-line preview for subtitle-side snaps even when gap suppression is active, so only gap-only movement mode switches to box-only preview.
+3. Align segment move commit behavior with the move-preview magnet policy (including gap-suppression expectations) so preview and finish results match by default.
+4. Verify with focused `SubtitleFrameTrackGestureManagerTests` and `ContentViewModel` behavior-focused checks for segment move near silence before wider release verification.
 
 ## 2026-06-14 floating left-right cursor retention hotfix
 

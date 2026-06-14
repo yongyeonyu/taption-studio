@@ -471,6 +471,10 @@ struct SubtitleSegmentsPanelLayoutMetrics: Equatable {
     let globalCanvasHeight: CGFloat
     let trackpadHeight: CGFloat
 
+    var keyboardLiftVisibleHeight: CGFloat {
+        trackHeight + globalCanvasHeight
+    }
+
     static func resolve(
         for height: CGFloat,
         trackHeightOverride: CGFloat? = nil,
@@ -616,7 +620,6 @@ final class TimelineDragPreviewClock: ObservableObject {
 }
 
 struct TimelineSegmentTapRecognizerOverlay: UIViewRepresentable {
-    var gestureKey: String
     var onSingleTap: (CGFloat) -> Void
     var onDoubleTap: () -> Void
     var onLongPressBegan: ((CGFloat) -> Void)? = nil
@@ -626,7 +629,6 @@ struct TimelineSegmentTapRecognizerOverlay: UIViewRepresentable {
 
     func makeCoordinator() -> Coordinator {
         Coordinator(
-            gestureKey: gestureKey,
             onSingleTap: onSingleTap,
             onDoubleTap: onDoubleTap,
             onLongPressBegan: onLongPressBegan,
@@ -643,18 +645,21 @@ struct TimelineSegmentTapRecognizerOverlay: UIViewRepresentable {
 
         let singleTap = UITapGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.handleSingleTap(_:)))
         singleTap.numberOfTapsRequired = 1
+        let doubleTap = UITapGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.handleDoubleTap(_:)))
+        doubleTap.numberOfTapsRequired = 2
         let longPress = UILongPressGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.handleLongPress(_:)))
         longPress.minimumPressDuration = SubtitleSegmentLongPressMergeGesturePolicy.activationDuration
         longPress.allowableMovement = SubtitleSegmentLongPressMergeGesturePolicy.maximumTouchTravel
+        singleTap.require(toFail: doubleTap)
         singleTap.require(toFail: longPress)
 
         view.addGestureRecognizer(singleTap)
+        view.addGestureRecognizer(doubleTap)
         view.addGestureRecognizer(longPress)
         return view
     }
 
     func updateUIView(_ uiView: UIView, context: Context) {
-        context.coordinator.gestureKey = gestureKey
         context.coordinator.onSingleTap = onSingleTap
         context.coordinator.onDoubleTap = onDoubleTap
         context.coordinator.onLongPressBegan = onLongPressBegan
@@ -664,7 +669,6 @@ struct TimelineSegmentTapRecognizerOverlay: UIViewRepresentable {
     }
 
     final class Coordinator: NSObject {
-        var gestureKey: String
         var onSingleTap: (CGFloat) -> Void
         var onDoubleTap: () -> Void
         var onLongPressBegan: ((CGFloat) -> Void)?
@@ -674,7 +678,6 @@ struct TimelineSegmentTapRecognizerOverlay: UIViewRepresentable {
         private var longPressStartX: CGFloat?
 
         init(
-            gestureKey: String,
             onSingleTap: @escaping (CGFloat) -> Void,
             onDoubleTap: @escaping () -> Void,
             onLongPressBegan: ((CGFloat) -> Void)?,
@@ -682,7 +685,6 @@ struct TimelineSegmentTapRecognizerOverlay: UIViewRepresentable {
             onLongPressEnded: ((CGFloat, CGFloat) -> Void)?,
             onLongPressCancelled: (() -> Void)?
         ) {
-            self.gestureKey = gestureKey
             self.onSingleTap = onSingleTap
             self.onDoubleTap = onDoubleTap
             self.onLongPressBegan = onLongPressBegan
@@ -693,16 +695,11 @@ struct TimelineSegmentTapRecognizerOverlay: UIViewRepresentable {
 
         @objc func handleSingleTap(_ recognizer: UITapGestureRecognizer) {
             let location = recognizer.location(in: recognizer.view)
-            let timestamp = CACurrentMediaTime()
-            if SharedDoubleTapLocationFilterStore.shared.shouldTreatTapAsDoubleTap(
-                key: gestureKey,
-                location: location,
-                timestamp: timestamp
-            ) {
-                onDoubleTap()
-                return
-            }
             onSingleTap(location.x)
+        }
+
+        @objc func handleDoubleTap(_ recognizer: UITapGestureRecognizer) {
+            onDoubleTap()
         }
 
         @objc func handleLongPress(_ recognizer: UILongPressGestureRecognizer) {

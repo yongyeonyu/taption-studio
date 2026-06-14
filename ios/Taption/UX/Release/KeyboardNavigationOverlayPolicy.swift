@@ -301,7 +301,7 @@ enum KeyboardNavigationOverlayPolicy {
         topReservedHeight: CGFloat,
         containerHeight: CGFloat,
         keyboardHeight: CGFloat,
-        focusedTrackHeight: CGFloat? = nil,
+        focusedVisibleHeight: CGFloat? = nil,
         isSubtitleEditorTextFocused: Bool,
         editingSubtitleEditorID: UUID?,
         isTimelineSubtitleTextFocused: Bool,
@@ -316,11 +316,10 @@ enum KeyboardNavigationOverlayPolicy {
         )
         guard lift > 0 else { return frame }
         var lifted = frame
-        // Contract: timeline subtitle-segment editing keeps the actual subtitle
-        // track immediately above the iPad software keyboard. The rest of the
-        // panel may sit behind the keyboard while inline text editing is active.
+        // Contract: timeline subtitle-segment editing keeps the subtitle track
+        // plus the attached global canvas visible above the iPad keyboard.
         let keyboardTopY = max(topReservedHeight, containerHeight - lift)
-        let focusedHeight = max(1, min(frame.height, focusedTrackHeight ?? frame.height))
+        let focusedHeight = max(1, min(frame.height, focusedVisibleHeight ?? frame.height))
         lifted.origin.y = max(topReservedHeight, keyboardTopY - focusedHeight)
         return lifted
     }
@@ -329,12 +328,15 @@ enum KeyboardNavigationOverlayPolicy {
         keyboardHeight: CGFloat,
         isFloatingNavigationInteractionActive: Bool,
         hasPendingSubtitleEditorTransfer: Bool,
+        hasPendingSubtitleEditorFocusAcquisition: Bool,
         isSubtitleEditorTextFocused: Bool,
         isTimelineSubtitleTextFocused: Bool,
         editingSubtitleEditorID: UUID?,
         editingTimelineSubtitleID: UUID?
     ) -> Bool {
-        if isSubtitleEditorTextFocused || isTimelineSubtitleTextFocused {
+        if isSubtitleEditorTextFocused
+            || isTimelineSubtitleTextFocused
+            || hasPendingSubtitleEditorFocusAcquisition {
             return false
         }
         return keyboardHeight > 80
@@ -349,11 +351,13 @@ enum KeyboardNavigationOverlayPolicy {
     static func shouldFinalizeEditingOnSoftwareKeyboardDidHide(
         isKeyboardRetentionActive: Bool,
         hasPendingSubtitleEditorTransfer: Bool,
+        hasPendingSubtitleEditorFocusAcquisition: Bool,
         editingSubtitleEditorID: UUID?,
         editingTimelineSubtitleID: UUID?
     ) -> Bool {
         !isKeyboardRetentionActive
             && !hasPendingSubtitleEditorTransfer
+            && !hasPendingSubtitleEditorFocusAcquisition
             && (editingSubtitleEditorID != nil || editingTimelineSubtitleID != nil)
     }
 }

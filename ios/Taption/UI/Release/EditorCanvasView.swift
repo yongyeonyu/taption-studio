@@ -739,6 +739,7 @@ struct EditorCanvasView: View {
             keyboardHeight: previousKeyboardHeight,
             isFloatingNavigationInteractionActive: textInputNavigationController.keyboardNavigationInteractionSourceID != nil,
             hasPendingSubtitleEditorTransfer: textInputNavigationController.pendingSubtitleEditorTransferTargetID != nil,
+            hasPendingSubtitleEditorFocusAcquisition: textInputNavigationController.focusAcquisitionShieldSegmentID != nil,
             isSubtitleEditorTextFocused: isSubtitleEditorTextFocused,
             isTimelineSubtitleTextFocused: isTimelineSubtitleTextFocused,
             editingSubtitleEditorID: editingSubtitleEditorID,
@@ -758,6 +759,7 @@ struct EditorCanvasView: View {
         if KeyboardNavigationOverlayPolicy.shouldFinalizeEditingOnSoftwareKeyboardDidHide(
             isKeyboardRetentionActive: textInputNavigationController.isKeyboardRetentionActive,
             hasPendingSubtitleEditorTransfer: textInputNavigationController.pendingSubtitleEditorTransferTargetID != nil,
+            hasPendingSubtitleEditorFocusAcquisition: textInputNavigationController.focusAcquisitionShieldSegmentID != nil,
             editingSubtitleEditorID: editingSubtitleEditorID,
             editingTimelineSubtitleID: editingTimelineSubtitleID
         ) {

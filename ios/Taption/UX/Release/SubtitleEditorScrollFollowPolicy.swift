@@ -14,8 +14,48 @@ enum SubtitleEditorScrollFollowSource: Equatable, Sendable {
     case editorSelection
 }
 
+struct SubtitleEditorVisibleTargetRequest: Equatable, Sendable {
+    enum Reason: Equatable, Sendable {
+        case editingTimeline
+        case editingSubtitleEditor
+        case selected
+    }
+
+    let id: UUID
+    let reason: Reason
+}
+
 enum SubtitleEditorScrollFollowPolicy {
     static let trackpadKeepVisiblePadding: CGFloat = 18
+
+    static func visibleTarget(
+        editingTimelineSubtitleID: UUID?,
+        editingSubtitleEditorID: UUID?,
+        selectedSubtitleID: UUID?
+    ) -> SubtitleEditorVisibleTargetRequest? {
+        if let editingTimelineSubtitleID {
+            return SubtitleEditorVisibleTargetRequest(
+                id: editingTimelineSubtitleID,
+                reason: .editingTimeline
+            )
+        }
+
+        if let editingSubtitleEditorID {
+            return SubtitleEditorVisibleTargetRequest(
+                id: editingSubtitleEditorID,
+                reason: .editingSubtitleEditor
+            )
+        }
+
+        if let selectedSubtitleID {
+            return SubtitleEditorVisibleTargetRequest(
+                id: selectedSubtitleID,
+                reason: .selected
+            )
+        }
+
+        return nil
+    }
 
     static func shouldFollowNavigationFrame(
         selectedSubtitleID: UUID?,

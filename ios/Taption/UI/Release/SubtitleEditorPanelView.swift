@@ -6,6 +6,7 @@ struct SubtitleEditorPanelView: View {
     let subtitles: [SubtitleSegment]
     let activeSubtitleID: UUID?
     let selectedSubtitleID: UUID?
+    let visibleTarget: SubtitleEditorVisibleTargetRequest?
     let navigationFocusFrame: Int?
     let overlappingSubtitleIDs: Set<UUID>
     let unsavedSubtitleChanges: SubtitleUnsavedChangeSet
@@ -124,15 +125,15 @@ struct SubtitleEditorPanelView: View {
                                         }
                                         .onAppear {
                                             scrollViewportHeight = geometry.size.height
-                                            scrollToSelectionOrActive(animated: false, proxy: proxy)
+                                            scrollToVisibleTarget(animated: false, proxy: proxy)
                                         }
                                         .onChange(of: geometry.size.height) { _, height in
                                             scrollViewportHeight = height
                                         }
-                                        .onChange(of: selectedSubtitleID) { _, newValue in
-                                            guard let newValue else { return }
+                                        .onChange(of: visibleTarget) { _, newValue in
+                                            guard let targetID = newValue?.id else { return }
                                             scrollTo(
-                                                id: newValue,
+                                                id: targetID,
                                                 animated: SubtitleEditorScrollFollowPolicy.shouldAnimateSelectionFollow(
                                                     source: scrollFollowSource
                                                 ),
@@ -149,7 +150,7 @@ struct SubtitleEditorPanelView: View {
                                             ) else {
                                                 return
                                             }
-                                            scrollToSelectionOrActive(animated: false, proxy: proxy)
+                                            scrollToVisibleTarget(animated: false, proxy: proxy)
                                         }
                                         .onChange(of: activeSubtitleID) { previousValue, newValue in
                                             guard selectedSubtitleID == nil else {
@@ -197,7 +198,7 @@ struct SubtitleEditorPanelView: View {
                                             guard !scrollDriver.isManualScrollActive else {
                                                 return
                                             }
-                                            scrollToSelectionOrActive(animated: false, proxy: proxy)
+                                            scrollToVisibleTarget(animated: false, proxy: proxy)
                                         }
 
                                         SubtitleEditorScrollbarView(
@@ -229,11 +230,11 @@ struct SubtitleEditorPanelView: View {
         .accessibilityIdentifier("panel.subtitle_editor")
     }
 
-    private func scrollToSelectionOrActive(
+    private func scrollToVisibleTarget(
         animated: Bool,
         proxy: ScrollViewProxy
     ) {
-        guard let targetID = selectedSubtitleID ?? activeSubtitleID else {
+        guard let targetID = visibleTarget?.id ?? selectedSubtitleID ?? activeSubtitleID else {
             return
         }
         scrollTo(

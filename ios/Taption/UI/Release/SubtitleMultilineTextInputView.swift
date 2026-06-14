@@ -146,13 +146,24 @@ struct SubtitleMultilineTextInputView: UIViewRepresentable {
         }
 
         func textViewDidEndEditing(_ textView: UITextView) {
+            let shouldIgnoreFocusLossDuringAcquisition: Bool
             if let textView = textView as? SubtitleMultilineUITextView,
                let keyboardNavigationController = parent.keyboardNavigationController,
                let keyboardNavigationSegmentID = parent.keyboardNavigationSegmentID {
+                shouldIgnoreFocusLossDuringAcquisition =
+                    keyboardNavigationController.shouldIgnoreFocusLossDuringSubtitleEditorAcquisition(
+                        for: keyboardNavigationSegmentID
+                    )
                 keyboardNavigationController.unregister(
                     textView: textView,
                     segmentID: keyboardNavigationSegmentID
                 )
+            } else {
+                shouldIgnoreFocusLossDuringAcquisition = false
+            }
+
+            if shouldIgnoreFocusLossDuringAcquisition {
+                return
             }
             parent.isFocused = false
         }

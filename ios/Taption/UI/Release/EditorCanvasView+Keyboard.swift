@@ -445,6 +445,13 @@ extension EditorCanvasView {
         } else if textInputNavigationController.pendingSubtitleEditorTransferTargetID != nil {
             // Prevent the editor mode from degrading to .normal while focus transfer is active
             return
+        } else if textInputNavigationController.shouldIgnoreFocusLossDuringSubtitleEditorAcquisition(
+            for: segmentID
+        ) {
+            // The new text view may still be claiming first responder while a stale blur
+            // from the previous instance arrives. Keep the edit session alive until the
+            // acquisition shield drains.
+            return
         } else if textInputNavigationController.isKeyboardRetentionActive {
             return
         } else if textInputNavigationController.hasActiveTextInputRegistration(

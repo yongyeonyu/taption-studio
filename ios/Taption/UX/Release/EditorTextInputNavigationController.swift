@@ -5,14 +5,17 @@ import UIKit
 @MainActor
 final class EditorTextInputNavigationController: ObservableObject {
     static let keyboardRetentionReleaseDelayNanoseconds: UInt64 = 120_000_000
+    static let focusAcquisitionShieldReleaseDelayNanoseconds: UInt64 = 180_000_000
 
     private weak var activeTextView: SubtitleMultilineUITextView?
     private weak var keyboardRetentionTextField: KeyboardRetentionUITextField?
     private var pendingKeyboardRetentionReleaseTask: Task<Void, Never>?
+    private var pendingFocusAcquisitionShieldReleaseTask: Task<Void, Never>?
     private(set) var activeMode: KeyboardNavigationOverlayMode?
     private(set) var activeSegmentID: UUID?
     private(set) var pendingSubtitleEditorTransferTargetID: UUID?
     private(set) var keyboardNavigationInteractionSourceID: UUID?
+    private(set) var focusAcquisitionShieldSegmentID: UUID?
     @Published private(set) var isKeyboardRetentionActive = false
 
     var onMoveUp: (() -> Void)?
@@ -37,7 +40,8 @@ final class EditorTextInputNavigationController: ObservableObject {
         guard isMatchingActiveTextView || isLingeringRegistrationForSegment else {
             return
         }
-        if shouldPreserveKeyboardDuringSubtitleEditorTransfer(from: segmentID) {
+        if shouldPreserveKeyboardDuringSubtitleEditorTransfer(from: segmentID)
+            || shouldIgnoreFocusLossDuringSubtitleEditorAcquisition(for: segmentID) {
             clearActiveRegistration()
             return
         }
@@ -46,9 +50,11 @@ final class EditorTextInputNavigationController: ObservableObject {
 
     func clear() {
         cancelPendingKeyboardRetentionRelease()
+        cancelPendingFocusAcquisitionShieldRelease()
         clearActiveRegistration()
         pendingSubtitleEditorTransferTargetID = nil
         keyboardNavigationInteractionSourceID = nil
+        focusAcquisitionShieldSegmentID = nil
         deactivateKeyboardRetentionImmediately()
     }
 
@@ -75,7 +81,9 @@ final class EditorTextInputNavigationController: ObservableObject {
     }
 
     func prepareSubtitleEditorTransfer(to segmentID: UUID) {
+        cancelPendingFocusAcquisitionShieldRelease()
         pendingSubtitleEditorTransferTargetID = segmentID
+        focusAcquisitionShieldSegmentID = segmentID
         activateKeyboardRetention()
     }
 
@@ -90,15 +98,19 @@ final class EditorTextInputNavigationController: ObservableObject {
     }
 
     func completeSubtitleEditorTransferIfNeeded(focusedSegmentID: UUID) {
-        guard pendingSubtitleEditorTransferTargetID == focusedSegmentID else {
+        guard pendingSubtitleEditorTransferTargetID == focusedSegmentID
+            || focusAcquisitionShieldSegmentID == focusedSegmentID else {
             return
         }
         pendingSubtitleEditorTransferTargetID = nil
+        scheduleFocusAcquisitionShieldReleaseIfNeeded(for: focusedSegmentID)
         endKeyboardNavigationInteraction()
     }
 
     func cancelPendingSubtitleEditorTransfer() {
         pendingSubtitleEditorTransferTargetID = nil
+        cancelPendingFocusAcquisitionShieldRelease()
+        focusAcquisitionShieldSegmentID = nil
         endKeyboardNavigationInteraction()
     }
 
@@ -126,6 +138,10 @@ final class EditorTextInputNavigationController: ObservableObject {
         segmentID: UUID
     ) -> Bool {
         activeMode == mode && activeSegmentID == segmentID && activeTextView != nil
+    }
+
+    func shouldIgnoreFocusLossDuringSubtitleEditorAcquisition(for segmentID: UUID) -> Bool {
+        focusAcquisitionShieldSegmentID == segmentID
     }
 
     @discardableResult
@@ -178,6 +194,27 @@ final class EditorTextInputNavigationController: ObservableObject {
     private func cancelPendingKeyboardRetentionRelease() {
         pendingKeyboardRetentionReleaseTask?.cancel()
         pendingKeyboardRetentionReleaseTask = nil
+    }
+
+    private func scheduleFocusAcquisitionShieldReleaseIfNeeded(for segmentID: UUID) {
+        guard focusAcquisitionShieldSegmentID == segmentID else {
+            return
+        }
+        cancelPendingFocusAcquisitionShieldRelease()
+        pendingFocusAcquisitionShieldReleaseTask = Task { @MainActor [weak self] in
+            try? await Task.sleep(nanoseconds: Self.focusAcquisitionShieldReleaseDelayNanoseconds)
+            guard let self,
+                  self.focusAcquisitionShieldSegmentID == segmentID else {
+                return
+            }
+            self.focusAcquisitionShieldSegmentID = nil
+            self.pendingFocusAcquisitionShieldReleaseTask = nil
+        }
+    }
+
+    private func cancelPendingFocusAcquisitionShieldRelease() {
+        pendingFocusAcquisitionShieldReleaseTask?.cancel()
+        pendingFocusAcquisitionShieldReleaseTask = nil
     }
 
     private func deactivateKeyboardRetentionImmediately() {

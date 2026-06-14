@@ -5,6 +5,7 @@ import UIKit
 
 struct EditorTextInputNavigationControllerTests {
     private static let retentionReleaseWaitNanoseconds: UInt64 = 160_000_000
+    private static let focusAcquisitionReleaseWaitNanoseconds: UInt64 = 220_000_000
 
     @MainActor
     @Test func subtitleEditorTransferPreservesKeyboardUntilTargetFocusArrives() async {
@@ -159,6 +160,52 @@ struct EditorTextInputNavigationControllerTests {
         try? await Task.sleep(nanoseconds: Self.retentionReleaseWaitNanoseconds)
 
         #expect(!controller.isKeyboardRetentionActive)
+    }
+
+    @MainActor
+    @Test func focusAcquisitionShieldSurvivesImmediateBlurAfterTransferCompletion() async {
+        let controller = EditorTextInputNavigationController()
+        let segmentID = UUID()
+
+        controller.prepareSubtitleEditorTransfer(to: segmentID)
+        controller.completeSubtitleEditorTransferIfNeeded(focusedSegmentID: segmentID)
+
+        #expect(controller.pendingSubtitleEditorTransferTargetID == nil)
+        #expect(controller.shouldIgnoreFocusLossDuringSubtitleEditorAcquisition(for: segmentID))
+
+        try? await Task.sleep(
+            nanoseconds: EditorTextInputNavigationController.focusAcquisitionShieldReleaseDelayNanoseconds / 2
+        )
+
+        #expect(controller.shouldIgnoreFocusLossDuringSubtitleEditorAcquisition(for: segmentID))
+
+        try? await Task.sleep(nanoseconds: Self.focusAcquisitionReleaseWaitNanoseconds)
+
+        #expect(!controller.shouldIgnoreFocusLossDuringSubtitleEditorAcquisition(for: segmentID))
+    }
+
+    @MainActor
+    @Test func unregisterDuringFocusAcquisitionGraceKeepsShieldAlive() {
+        let controller = EditorTextInputNavigationController()
+        let segmentID = UUID()
+        let textView = SubtitleMultilineUITextView()
+
+        controller.register(
+            textView: textView,
+            mode: .subtitleEditor,
+            segmentID: segmentID
+        )
+        controller.prepareSubtitleEditorTransfer(to: segmentID)
+        controller.completeSubtitleEditorTransferIfNeeded(focusedSegmentID: segmentID)
+
+        controller.unregister(
+            textView: textView,
+            segmentID: segmentID
+        )
+
+        #expect(controller.activeSegmentID == nil)
+        #expect(controller.shouldIgnoreFocusLossDuringSubtitleEditorAcquisition(for: segmentID))
+        #expect(controller.isKeyboardRetentionActive)
     }
 
     @MainActor

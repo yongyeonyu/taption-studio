@@ -38,7 +38,7 @@ extension EditorCanvasView {
                 topReservedHeight: topReservedHeight,
                 containerHeight: containerHeight,
                 keyboardHeight: keyboardHeight,
-                focusedTrackHeight: subtitleSegmentTrackHeight(forPanelHeight: frame.height),
+                focusedVisibleHeight: subtitleSegmentKeyboardLiftVisibleHeight(forPanelHeight: frame.height),
                 isSubtitleEditorTextFocused: isSubtitleEditorTextFocused,
                 editingSubtitleEditorID: editingSubtitleEditorID,
                 isTimelineSubtitleTextFocused: isTimelineSubtitleTextFocused,
@@ -87,7 +87,7 @@ extension EditorCanvasView {
         }
     }
 
-    func subtitleSegmentTrackHeight(forPanelHeight panelHeight: CGFloat) -> CGFloat {
+    func subtitleSegmentKeyboardLiftVisibleHeight(forPanelHeight panelHeight: CGFloat) -> CGFloat {
         let segmentBlockHeight = EditorTextScaleMetrics.timelineSegmentBlockHeight(
             for: editorInterfaceSettings
         )
@@ -96,7 +96,7 @@ extension EditorCanvasView {
             trackHeightOverride: segmentBlockHeight + 6,
             isPlaybackWidgetAtTop: editorInterfaceSettings.playbackWidgetPosition == .topOfTouchpad
         )
-        return metrics.trackHeight
+        return metrics.keyboardLiftVisibleHeight
     }
 
     func waveformWidgetFrame(
@@ -260,6 +260,11 @@ extension EditorCanvasView {
                 subtitles: editorPanelSubtitles,
                 activeSubtitleID: activeSubtitleID,
                 selectedSubtitleID: selectedSubtitleID,
+                visibleTarget: SubtitleEditorScrollFollowPolicy.visibleTarget(
+                    editingTimelineSubtitleID: editingTimelineSubtitleID,
+                    editingSubtitleEditorID: editingSubtitleEditorID,
+                    selectedSubtitleID: selectedSubtitleID
+                ),
                 navigationFocusFrame: timelineNavigationFocusFrame,
                 overlappingSubtitleIDs: overlappingSubtitleIDs,
                 unsavedSubtitleChanges: unsavedSubtitleChanges,

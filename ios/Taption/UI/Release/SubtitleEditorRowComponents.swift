@@ -1,15 +1,12 @@
 import SwiftUI
-import QuartzCore
 import UIKit
 
 struct SubtitleEditorTextTapRecognizerOverlay: UIViewRepresentable {
-    var gestureKey: String
     var onSingleTap: () -> Void
     var onDoubleTap: () -> Void
 
     func makeCoordinator() -> Coordinator {
         Coordinator(
-            gestureKey: gestureKey,
             onSingleTap: onSingleTap,
             onDoubleTap: onDoubleTap
         )
@@ -22,44 +19,38 @@ struct SubtitleEditorTextTapRecognizerOverlay: UIViewRepresentable {
 
         let singleTap = UITapGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.handleSingleTap(_:)))
         singleTap.numberOfTapsRequired = 1
+        let doubleTap = UITapGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.handleDoubleTap(_:)))
+        doubleTap.numberOfTapsRequired = 2
+        singleTap.require(toFail: doubleTap)
 
         view.addGestureRecognizer(singleTap)
+        view.addGestureRecognizer(doubleTap)
         return view
     }
 
     func updateUIView(_ uiView: UIView, context: Context) {
-        context.coordinator.gestureKey = gestureKey
         context.coordinator.onSingleTap = onSingleTap
         context.coordinator.onDoubleTap = onDoubleTap
     }
 
     final class Coordinator: NSObject {
-        var gestureKey: String
         var onSingleTap: () -> Void
         var onDoubleTap: () -> Void
 
         init(
-            gestureKey: String,
             onSingleTap: @escaping () -> Void,
             onDoubleTap: @escaping () -> Void
         ) {
-            self.gestureKey = gestureKey
             self.onSingleTap = onSingleTap
             self.onDoubleTap = onDoubleTap
         }
 
         @objc func handleSingleTap(_ recognizer: UITapGestureRecognizer) {
-            let location = recognizer.location(in: recognizer.view)
-            let timestamp = CACurrentMediaTime()
-            if SharedDoubleTapLocationFilterStore.shared.shouldTreatTapAsDoubleTap(
-                key: gestureKey,
-                location: location,
-                timestamp: timestamp
-            ) {
-                onDoubleTap()
-                return
-            }
             onSingleTap()
+        }
+
+        @objc func handleDoubleTap(_ recognizer: UITapGestureRecognizer) {
+            onDoubleTap()
         }
     }
 }
@@ -127,7 +118,6 @@ extension SubtitleEditorRowView {
                             .contentShape(Rectangle())
                             .overlay {
                                 SubtitleEditorTextTapRecognizerOverlay(
-                                    gestureKey: "subtitle-editor-\(segment.id.uuidString)",
                                     onSingleTap: {
                                         handleSubtitleTextTap(count: 1)
                                     },

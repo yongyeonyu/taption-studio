@@ -325,6 +325,7 @@ struct EditorWidgetLayoutTests {
         let metrics = SubtitleSegmentsPanelLayoutMetrics.resolve(for: 240)
 
         #expect(metrics.globalCanvasHeight <= 44)
+        #expect(metrics.keyboardLiftVisibleHeight == metrics.trackHeight + metrics.globalCanvasHeight)
         #expect(metrics.trackpadHeight >= 120)
         #expect(SubtitleSegmentsPanelLayoutMetrics.trackpadToolTopInset == 5)
         #expect(metrics.trackHeight + metrics.globalCanvasHeight + metrics.trackpadHeight == 240)

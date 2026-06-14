@@ -269,7 +269,7 @@ struct KeyboardNavigationOverlayPolicyTests {
             topReservedHeight: 72,
             containerHeight: 800,
             keyboardHeight: 320,
-            focusedTrackHeight: trackHeight,
+            focusedVisibleHeight: trackHeight,
             isSubtitleEditorTextFocused: false,
             editingSubtitleEditorID: nil,
             isTimelineSubtitleTextFocused: false,
@@ -290,7 +290,7 @@ struct KeyboardNavigationOverlayPolicyTests {
             topReservedHeight: 72,
             containerHeight: 500,
             keyboardHeight: 320,
-            focusedTrackHeight: 120,
+            focusedVisibleHeight: 120,
             isSubtitleEditorTextFocused: false,
             editingSubtitleEditorID: nil,
             isTimelineSubtitleTextFocused: true,
@@ -306,6 +306,7 @@ struct KeyboardNavigationOverlayPolicyTests {
                 keyboardHeight: 320,
                 isFloatingNavigationInteractionActive: false,
                 hasPendingSubtitleEditorTransfer: false,
+                hasPendingSubtitleEditorFocusAcquisition: false,
                 isSubtitleEditorTextFocused: false,
                 isTimelineSubtitleTextFocused: false,
                 editingSubtitleEditorID: UUID(),
@@ -317,6 +318,7 @@ struct KeyboardNavigationOverlayPolicyTests {
                 keyboardHeight: 320,
                 isFloatingNavigationInteractionActive: false,
                 hasPendingSubtitleEditorTransfer: false,
+                hasPendingSubtitleEditorFocusAcquisition: false,
                 isSubtitleEditorTextFocused: false,
                 isTimelineSubtitleTextFocused: false,
                 editingSubtitleEditorID: nil,
@@ -328,6 +330,7 @@ struct KeyboardNavigationOverlayPolicyTests {
                 keyboardHeight: 0,
                 isFloatingNavigationInteractionActive: false,
                 hasPendingSubtitleEditorTransfer: false,
+                hasPendingSubtitleEditorFocusAcquisition: false,
                 isSubtitleEditorTextFocused: false,
                 isTimelineSubtitleTextFocused: false,
                 editingSubtitleEditorID: UUID(),
@@ -339,6 +342,7 @@ struct KeyboardNavigationOverlayPolicyTests {
                 keyboardHeight: 320,
                 isFloatingNavigationInteractionActive: true,
                 hasPendingSubtitleEditorTransfer: false,
+                hasPendingSubtitleEditorFocusAcquisition: false,
                 isSubtitleEditorTextFocused: false,
                 isTimelineSubtitleTextFocused: false,
                 editingSubtitleEditorID: UUID(),
@@ -350,6 +354,7 @@ struct KeyboardNavigationOverlayPolicyTests {
                 keyboardHeight: 320,
                 isFloatingNavigationInteractionActive: false,
                 hasPendingSubtitleEditorTransfer: true,
+                hasPendingSubtitleEditorFocusAcquisition: false,
                 isSubtitleEditorTextFocused: false,
                 isTimelineSubtitleTextFocused: false,
                 editingSubtitleEditorID: UUID(),
@@ -361,6 +366,7 @@ struct KeyboardNavigationOverlayPolicyTests {
                 keyboardHeight: 320,
                 isFloatingNavigationInteractionActive: false,
                 hasPendingSubtitleEditorTransfer: false,
+                hasPendingSubtitleEditorFocusAcquisition: false,
                 isSubtitleEditorTextFocused: false,
                 isTimelineSubtitleTextFocused: false,
                 editingSubtitleEditorID: nil,
@@ -372,6 +378,7 @@ struct KeyboardNavigationOverlayPolicyTests {
                 keyboardHeight: 320,
                 isFloatingNavigationInteractionActive: false,
                 hasPendingSubtitleEditorTransfer: false,
+                hasPendingSubtitleEditorFocusAcquisition: false,
                 isSubtitleEditorTextFocused: true,
                 isTimelineSubtitleTextFocused: false,
                 editingSubtitleEditorID: UUID(),
@@ -383,10 +390,23 @@ struct KeyboardNavigationOverlayPolicyTests {
                 keyboardHeight: 320,
                 isFloatingNavigationInteractionActive: false,
                 hasPendingSubtitleEditorTransfer: false,
+                hasPendingSubtitleEditorFocusAcquisition: false,
                 isSubtitleEditorTextFocused: false,
                 isTimelineSubtitleTextFocused: true,
                 editingSubtitleEditorID: nil,
                 editingTimelineSubtitleID: UUID()
+            )
+        )
+        #expect(
+            !KeyboardNavigationOverlayPolicy.shouldDismissEditingOnSoftwareKeyboardHide(
+                keyboardHeight: 320,
+                isFloatingNavigationInteractionActive: false,
+                hasPendingSubtitleEditorTransfer: false,
+                hasPendingSubtitleEditorFocusAcquisition: true,
+                isSubtitleEditorTextFocused: false,
+                isTimelineSubtitleTextFocused: false,
+                editingSubtitleEditorID: UUID(),
+                editingTimelineSubtitleID: nil
             )
         )
     }
@@ -396,6 +416,7 @@ struct KeyboardNavigationOverlayPolicyTests {
             KeyboardNavigationOverlayPolicy.shouldFinalizeEditingOnSoftwareKeyboardDidHide(
                 isKeyboardRetentionActive: false,
                 hasPendingSubtitleEditorTransfer: false,
+                hasPendingSubtitleEditorFocusAcquisition: false,
                 editingSubtitleEditorID: UUID(),
                 editingTimelineSubtitleID: nil
             )
@@ -404,6 +425,7 @@ struct KeyboardNavigationOverlayPolicyTests {
             KeyboardNavigationOverlayPolicy.shouldFinalizeEditingOnSoftwareKeyboardDidHide(
                 isKeyboardRetentionActive: false,
                 hasPendingSubtitleEditorTransfer: false,
+                hasPendingSubtitleEditorFocusAcquisition: false,
                 editingSubtitleEditorID: nil,
                 editingTimelineSubtitleID: UUID()
             )
@@ -412,6 +434,7 @@ struct KeyboardNavigationOverlayPolicyTests {
             !KeyboardNavigationOverlayPolicy.shouldFinalizeEditingOnSoftwareKeyboardDidHide(
                 isKeyboardRetentionActive: true,
                 hasPendingSubtitleEditorTransfer: false,
+                hasPendingSubtitleEditorFocusAcquisition: false,
                 editingSubtitleEditorID: UUID(),
                 editingTimelineSubtitleID: nil
             )
@@ -420,6 +443,7 @@ struct KeyboardNavigationOverlayPolicyTests {
             !KeyboardNavigationOverlayPolicy.shouldFinalizeEditingOnSoftwareKeyboardDidHide(
                 isKeyboardRetentionActive: false,
                 hasPendingSubtitleEditorTransfer: true,
+                hasPendingSubtitleEditorFocusAcquisition: false,
                 editingSubtitleEditorID: UUID(),
                 editingTimelineSubtitleID: nil
             )
@@ -428,7 +452,17 @@ struct KeyboardNavigationOverlayPolicyTests {
             !KeyboardNavigationOverlayPolicy.shouldFinalizeEditingOnSoftwareKeyboardDidHide(
                 isKeyboardRetentionActive: false,
                 hasPendingSubtitleEditorTransfer: false,
+                hasPendingSubtitleEditorFocusAcquisition: false,
                 editingSubtitleEditorID: nil,
+                editingTimelineSubtitleID: nil
+            )
+        )
+        #expect(
+            !KeyboardNavigationOverlayPolicy.shouldFinalizeEditingOnSoftwareKeyboardDidHide(
+                isKeyboardRetentionActive: false,
+                hasPendingSubtitleEditorTransfer: false,
+                hasPendingSubtitleEditorFocusAcquisition: true,
+                editingSubtitleEditorID: UUID(),
                 editingTimelineSubtitleID: nil
             )
         )

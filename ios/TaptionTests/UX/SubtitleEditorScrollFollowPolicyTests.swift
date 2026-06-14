@@ -4,6 +4,70 @@ import Testing
 @testable import Taption
 
 struct SubtitleEditorScrollFollowPolicyTests {
+    @Test func visibleTargetPrefersCurrentEditingModeBeforeSelectionFallback() {
+        let timelineID = UUID()
+        let editorID = UUID()
+        let selectedID = UUID()
+
+        let timelineTarget = SubtitleEditorScrollFollowPolicy.visibleTarget(
+                editingTimelineSubtitleID: timelineID,
+                editingSubtitleEditorID: editorID,
+                selectedSubtitleID: selectedID
+            )
+        #expect(timelineTarget?.id == timelineID)
+        #expect(timelineTarget?.reason == .editingTimeline)
+
+        let editorTarget = SubtitleEditorScrollFollowPolicy.visibleTarget(
+            editingTimelineSubtitleID: nil,
+            editingSubtitleEditorID: editorID,
+            selectedSubtitleID: selectedID
+        )
+        #expect(editorTarget?.id == editorID)
+        #expect(editorTarget?.reason == .editingSubtitleEditor)
+    }
+
+    @Test func visibleTargetModeChangeStillProducesNewRequestForSameSubtitleID() {
+        let sharedID = UUID()
+
+        let selectionTarget = SubtitleEditorScrollFollowPolicy.visibleTarget(
+            editingTimelineSubtitleID: nil,
+            editingSubtitleEditorID: nil,
+            selectedSubtitleID: sharedID
+        )
+
+        let timelineEditingTarget = SubtitleEditorScrollFollowPolicy.visibleTarget(
+            editingTimelineSubtitleID: sharedID,
+            editingSubtitleEditorID: nil,
+            selectedSubtitleID: sharedID
+        )
+
+        #expect(selectionTarget?.id == sharedID)
+        #expect(selectionTarget?.reason == .selected)
+        #expect(timelineEditingTarget?.id == sharedID)
+        #expect(timelineEditingTarget?.reason == .editingTimeline)
+        #expect(selectionTarget != timelineEditingTarget)
+    }
+
+    @Test func visibleTargetFallsBackToSelectionOnlyWhenNotEditing() {
+        let selectedID = UUID()
+
+        #expect(
+            SubtitleEditorScrollFollowPolicy.visibleTarget(
+                editingTimelineSubtitleID: nil,
+                editingSubtitleEditorID: nil,
+                selectedSubtitleID: selectedID
+            )?.id == selectedID
+        )
+
+        #expect(
+            SubtitleEditorScrollFollowPolicy.visibleTarget(
+                editingTimelineSubtitleID: nil,
+                editingSubtitleEditorID: nil,
+                selectedSubtitleID: nil
+            ) == nil
+        )
+    }
+
     @Test func globalCanvasNavigationOverridesManualScrollGuard() {
         #expect(
             SubtitleEditorScrollFollowPolicy.shouldFollowNavigationFrame(
