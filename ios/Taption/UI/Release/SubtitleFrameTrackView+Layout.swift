@@ -1,6 +1,16 @@
 import SwiftUI
 
 enum SubtitleTrackSnapGuideFramePolicy {
+    static func segmentMoveGuideFrame(
+        isGapCandidateInSegmentMove: Bool,
+        insertionCursorFrame: Int?
+    ) -> Int? {
+        guard !isGapCandidateInSegmentMove else {
+            return nil
+        }
+        return insertionCursorFrame
+    }
+
     static func resolvedFrame(
         isGapCandidateInSegmentMove: Bool,
         isSingleSegmentMoveActive: Bool,

@@ -38,7 +38,26 @@ struct SubtitleSegmentIndexingTests {
         #expect(insertionIndex == 1)
     }
 
-    @Test func cursorInsertionIndexDoesNotAddMovingDurationAgain() {
+    @Test func targetStartFrameInsertionIndexAddsDurationOnceForRightMove() {
+        let previous = SubtitleSegment(index: 1, start: 0.43, end: 2.00, text: "Here 78")
+        let moving = SubtitleSegment(index: 2, start: 2.00, end: 3.64, text: "Moving")
+        let intendedPrevious = SubtitleSegment(index: 3, start: 3.64, end: 4.30, text: "Okay")
+        let shouldStayAfterMoving = SubtitleSegment(index: 4, start: 4.30, end: 5.91, text: "78")
+        let rows = [previous, moving, intendedPrevious, shouldStayAfterMoving]
+        let ranges = SubtitleBoundaryAdjustment.frameRangesByID(from: rows, fps: 100)
+
+        let insertionIndex = SubtitleSegmentIndexing.gapInclusiveMoveInsertionIndex(
+            rows: rows,
+            movingIndex: 1,
+            targetStartFrame: 266
+        ) { row in
+            ranges[row.id].map { (startFrame: $0.startFrame, endFrame: $0.endFrame) }
+        }
+
+        #expect(insertionIndex == 2)
+    }
+
+    @Test func cursorFrameInsertionIndexDoesNotAddMovingDurationAgain() {
         let previous = SubtitleSegment(index: 1, start: 0.43, end: 2.00, text: "Here 78")
         let moving = SubtitleSegment(index: 2, start: 2.00, end: 3.64, text: "Moving")
         let intendedPrevious = SubtitleSegment(index: 3, start: 3.64, end: 4.30, text: "Okay")

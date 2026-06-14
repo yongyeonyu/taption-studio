@@ -226,17 +226,19 @@ struct SubtitleFrameTrackView: View {
             let isGapCandidateInSegmentMove = isSingleSegmentMoveActive
                 && gestureManager.segmentMoveSuppressesGapCandidateAttachment
                 && renderedSnapFeedback?.candidateKind != "subtitle"
-            let renderedGuideFallbackFrame = isSingleSegmentMoveActive
-                ? gestureManager.segmentMoveInsertionCursorFrame
-                : gestureManager.activeBoundaryDragFrame
-            let renderedSnapFeedbackFrame = SubtitleTrackSnapGuideFramePolicy.resolvedFrame(
-                isGapCandidateInSegmentMove: isGapCandidateInSegmentMove,
-                isSingleSegmentMoveActive: isSingleSegmentMoveActive,
-                snapFeedback: renderedSnapFeedback,
-                activeBoundaryDragFrame: renderedGuideFallbackFrame,
-                sourceFrameRanges: sourceFrameRangesForPreviewComparison,
-                previewFrameRanges: activeDragPreviewFrameRanges
-            )
+            let renderedSnapFeedbackFrame = isSingleSegmentMoveActive
+                ? SubtitleTrackSnapGuideFramePolicy.segmentMoveGuideFrame(
+                    isGapCandidateInSegmentMove: isGapCandidateInSegmentMove,
+                    insertionCursorFrame: gestureManager.segmentMoveInsertionCursorFrame
+                )
+                : SubtitleTrackSnapGuideFramePolicy.resolvedFrame(
+                    isGapCandidateInSegmentMove: isGapCandidateInSegmentMove,
+                    isSingleSegmentMoveActive: isSingleSegmentMoveActive,
+                    snapFeedback: renderedSnapFeedback,
+                    activeBoundaryDragFrame: gestureManager.activeBoundaryDragFrame,
+                    sourceFrameRanges: sourceFrameRangesForPreviewComparison,
+                    previewFrameRanges: activeDragPreviewFrameRanges
+                )
             let selectionResolutionContext = gestureManager.cachedSelectionResolutionContext
                 ?? SubtitleSegmentSelectionActionState.ResolutionContext(
                     from: context.subtitles,

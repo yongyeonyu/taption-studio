@@ -497,7 +497,7 @@ extension SubtitleBoundaryAdjustment {
         return SubtitleSegmentIndexing.gapInclusiveMoveInsertionIndex(
             rows: rows,
             movingIndex: movingIndex,
-            cursorFrame: targetStartFrame
+            targetStartFrame: targetStartFrame
         ) { row in
             ranges[row.id].map { (startFrame: $0.startFrame, endFrame: $0.endFrame) }
         }

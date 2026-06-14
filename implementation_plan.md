@@ -1,3 +1,10 @@
+## 2026-06-14 subtitle move guide source-of-truth follow-up
+
+1. Restore whole-segment move finish semantics so `targetStartFrame` means the moved segment's destination start, not the red cursor frame.
+2. Render the move-mode red dotted guide directly from `segmentMoveInsertionCursorFrame` so the visible guide is the same insertion boundary used by the live move resolution.
+3. Update focused index/reorder/snap-guide tests to cover the user scenario with start-frame commit input and cursor-frame display output.
+4. Re-run the focused move tests, generic iOS build, and connected-iPad install/launch.
+
 ## 2026-06-14 subtitle move commit cursor-index hotfix
 
 1. Make whole-segment move commit use the same gap-inclusive cursor frame that draws the red dotted insertion guide.

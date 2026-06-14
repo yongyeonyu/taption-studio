@@ -368,6 +368,7 @@ struct SubtitleFrameTrackGestureManagerTests {
             totalFrames: 150,
             enableMagnetSnapping: true
         )
+        #expect(manager.segmentMoveInsertionCursorFrame == 60)
         manager.finishSegmentMove(
             segmentID: moving.id,
             targetStartFrame: 31,
