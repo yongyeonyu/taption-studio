@@ -1370,6 +1370,28 @@ struct SubtitleTimelineRowsTests {
         #expect(FrameClockSync.segmentFrameRange(for: adjustedCurrent!, fps: 30).upperBound == 60)
     }
 
+    @Test func segmentMoveCommitDoesNotSkipOneSubtitleWhenMovingRight() {
+        let moving = SubtitleSegment(index: 1, start: 0.0, end: 1.0, text: "Moving")
+        let next = SubtitleSegment(index: 2, start: 1.0, end: 2.0, text: "Next")
+        let tail = SubtitleSegment(index: 3, start: 2.0, end: 3.0, text: "Tail")
+
+        let adjustedRows = SubtitleBoundaryAdjustment.finishedWholeSegmentMoveRows(
+            from: [moving, next, tail],
+            segmentID: moving.id,
+            targetStartFrame: 30,
+            fps: 30,
+            totalFrames: 150
+        )
+        let adjustedMoving = adjustedRows.first { $0.id == moving.id }
+        let adjustedNext = adjustedRows.first { $0.id == next.id }
+        let adjustedTail = adjustedRows.first { $0.id == tail.id }
+
+        #expect(adjustedRows.map(\.id) == [next.id, moving.id, tail.id])
+        #expect(FrameClockSync.segmentFrameRange(for: adjustedNext!, fps: 30).lowerBound == 0)
+        #expect(FrameClockSync.segmentFrameRange(for: adjustedMoving!, fps: 30).lowerBound == 30)
+        #expect(FrameClockSync.segmentFrameRange(for: adjustedTail!, fps: 30).lowerBound == 60)
+    }
+
     @Test func segmentMoveReorderUsesCursorFrameNotMovingSegmentDuration() {
         let previous = SubtitleSegment(index: 1, start: 0.0, end: 2.0, text: "Previous")
         let longCurrent = SubtitleSegment(index: 2, start: 3.0, end: 10.0, text: "Long Current")

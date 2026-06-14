@@ -1,3 +1,10 @@
+## 2026-06-14 move-mode destination rewrite + double-tap focus hardening
+
+1. Replace split segment-move preview/finish math with one resolved destination model so the red dotted guide, yellow move box, and committed reorder all share the same cursor-derived frame.
+2. Change whole-segment cursor snapping to the nearest real subtitle boundary, then make the final commit use that same cursor range instead of recomputing a direction-biased insertion.
+3. Keep first double-tap subtitle edit entry out of the hidden keyboard-retention responder path while preserving the focus-acquisition shield for stale blur protection.
+4. Prove the rewrite with focused move/focus tests, a quiet generic iOS build, and a clean commit.
+
 ## 2026-06-14 01.00.04 release closeout
 
 1. Sync the shipping version surfaces to `01.00.04 (29)` across `AppVersion`, Xcode project settings, release tests, and current-truth docs.

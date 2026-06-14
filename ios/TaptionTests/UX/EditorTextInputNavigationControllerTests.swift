@@ -4,7 +4,7 @@ import UIKit
 @testable import Taption
 
 struct EditorTextInputNavigationControllerTests {
-    private static let retentionReleaseWaitNanoseconds: UInt64 = 160_000_000
+    private static let retentionReleaseWaitNanoseconds: UInt64 = 300_000_000
     private static let focusAcquisitionReleaseWaitNanoseconds: UInt64 = 220_000_000
 
     @MainActor
@@ -42,7 +42,7 @@ struct EditorTextInputNavigationControllerTests {
             )
         )
 
-        controller.prepareSubtitleEditorTransfer(to: targetID)
+        controller.prepareSubtitleEditorTransfer(to: targetID, preserveKeyboard: false)
 
         #expect(
             !controller.shouldPrepareSubtitleEditorFocusAcquisition(
@@ -50,6 +50,9 @@ struct EditorTextInputNavigationControllerTests {
                 targetSegmentID: targetID
             )
         )
+        #expect(controller.pendingSubtitleEditorTransferTargetID == targetID)
+        #expect(controller.shouldIgnoreFocusLossDuringSubtitleEditorAcquisition(for: targetID))
+        #expect(!controller.isKeyboardRetentionActive)
     }
 
     @MainActor

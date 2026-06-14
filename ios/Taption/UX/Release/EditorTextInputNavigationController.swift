@@ -96,11 +96,13 @@ final class EditorTextInputNavigationController: ObservableObject {
         scheduleKeyboardRetentionReleaseIfNeeded()
     }
 
-    func prepareSubtitleEditorTransfer(to segmentID: UUID) {
+    func prepareSubtitleEditorTransfer(to segmentID: UUID, preserveKeyboard: Bool = true) {
         cancelPendingFocusAcquisitionShieldRelease()
         pendingSubtitleEditorTransferTargetID = segmentID
         focusAcquisitionShieldSegmentID = segmentID
-        activateKeyboardRetention()
+        if preserveKeyboard {
+            activateKeyboardRetention()
+        }
     }
 
     func shouldPrepareSubtitleEditorFocusAcquisition(

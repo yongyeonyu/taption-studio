@@ -9,10 +9,15 @@ extension EditorCanvasView {
         ) else {
             return
         }
-        // Protect the first focus acquisition as well as cross-row transfers.
-        // Without this lock, a stray blur/keyboard-hide can collapse edit mode
-        // before the target text view actually becomes first responder.
-        textInputNavigationController.prepareSubtitleEditorTransfer(to: segmentID)
+        // First double-tap entry needs the blur shield, but not the hidden
+        // keyboard-retention responder. Retention is only for real transfers.
+        let shouldPreserveKeyboard = currentEditingID != nil
+            || textInputNavigationController.hasAnyActiveTextInputRegistration
+            || textInputNavigationController.keyboardNavigationInteractionSourceID != nil
+        textInputNavigationController.prepareSubtitleEditorTransfer(
+            to: segmentID,
+            preserveKeyboard: shouldPreserveKeyboard
+        )
     }
 
     func activeTextEditingTransferTargetID(fallback segmentID: UUID) -> UUID {

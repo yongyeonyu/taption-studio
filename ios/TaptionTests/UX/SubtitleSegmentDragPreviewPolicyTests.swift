@@ -151,6 +151,24 @@ struct SubtitleSegmentDragPreviewPolicyTests {
         #expect(constrainedLeftCursor == 30)
     }
 
+    @Test func constrainedMoveCursorUsesNearestBoundaryWhenDraggingLeft() {
+        let first = SubtitleSegment(index: 1, start: 0.0, end: 1.0, text: "First")
+        let second = SubtitleSegment(index: 2, start: 1.0, end: 2.0, text: "Second")
+        let third = SubtitleSegment(index: 3, start: 2.0, end: 3.0, text: "Third")
+        let moving = SubtitleSegment(index: 4, start: 3.0, end: 4.0, text: "Moving")
+
+        let constrainedCursor = SubtitleSegmentDragPreviewPolicy.constrainedMoveCursorFrame(
+            cursorFrame: 59,
+            direction: .left,
+            source: [first, second, third, moving],
+            fps: 30.0,
+            totalFrames: 180,
+            excluding: [moving.id]
+        )
+
+        #expect(constrainedCursor == 60)
+    }
+
     @Test func insertionCursorRangeMatchesSubtitleDuration() {
         let rangeLeft = SubtitleSegmentDragPreviewPolicy.wholeSegmentMoveInsertionCursorRange(
             cursorFrame: 40,

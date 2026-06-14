@@ -80,7 +80,7 @@ extension ContentViewModel {
 
     func finishSubtitleSegmentMove(segmentID: UUID, targetStartFrame: Int) {
         let before = subtitleSegmentMoveSource(segmentID: segmentID)
-        let rows = movedSubtitleRows(
+        let rows = finishedSubtitleSegmentMoveRows(
             from: before,
             segmentID: segmentID,
             targetStartFrame: targetStartFrame
@@ -401,6 +401,24 @@ extension ContentViewModel {
     ) -> [SubtitleSegment] {
         let useWholeSegmentMoveMagnets = editorInterfaceSettings.enableMagnetSnapping
         return SubtitleBoundaryAdjustment.movedRows(
+            from: source,
+            segmentID: segmentID,
+            targetStartFrame: targetStartFrame,
+            fps: videoState.normalizedFPS,
+            totalFrames: editableTimelineTotalFrames,
+            context: timelineDragSession?.segmentMove?.moveContext,
+            enableMagnetSnapping: useWholeSegmentMoveMagnets,
+            magnetSnappingStrengthStep: editorInterfaceSettings.magnetSnappingStrengthStep
+        )
+    }
+
+    func finishedSubtitleSegmentMoveRows(
+        from source: [SubtitleSegment],
+        segmentID: UUID,
+        targetStartFrame: Int
+    ) -> [SubtitleSegment] {
+        let useWholeSegmentMoveMagnets = editorInterfaceSettings.enableMagnetSnapping
+        return SubtitleBoundaryAdjustment.finishedWholeSegmentMoveRows(
             from: source,
             segmentID: segmentID,
             targetStartFrame: targetStartFrame,

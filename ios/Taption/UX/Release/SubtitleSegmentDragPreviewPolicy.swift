@@ -69,7 +69,7 @@ enum SubtitleSegmentDragPreviewPolicy {
 
     static func constrainedMoveCursorFrame(
         cursorFrame: Int,
-        direction: MoveCursorDirection,
+        direction _: MoveCursorDirection,
         source: [SubtitleSegment],
         fps: Double,
         totalFrames: Int,
@@ -92,25 +92,16 @@ enum SubtitleSegmentDragPreviewPolicy {
 
         let clampedCursor = FrameClockSync.clampedFrame(cursorFrame, totalFrames: resolvedTotalFrames)
 
-        switch direction {
-        case .left:
-            return sortedBoundaries.last(where: { $0 <= clampedCursor })
-                ?? sortedBoundaries.first!
-        case .right:
-            return sortedBoundaries.first(where: { $0 >= clampedCursor })
-                ?? sortedBoundaries.last!
-        case .none:
-            var bestFrame = sortedBoundaries[0]
-            var bestDistance = Int.max
-            for boundaryFrame in sortedBoundaries {
-                let distance = abs(boundaryFrame - clampedCursor)
-                if distance < bestDistance {
-                    bestDistance = distance
-                    bestFrame = boundaryFrame
-                }
+        var bestFrame = sortedBoundaries[0]
+        var bestDistance = Int.max
+        for boundaryFrame in sortedBoundaries {
+            let distance = abs(boundaryFrame - clampedCursor)
+            if distance < bestDistance {
+                bestDistance = distance
+                bestFrame = boundaryFrame
             }
-            return bestFrame
         }
+        return bestFrame
     }
 
     static func wholeSegmentMoveInsertionCursorRange(
