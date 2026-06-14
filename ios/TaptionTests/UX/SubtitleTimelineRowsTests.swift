@@ -1433,7 +1433,7 @@ struct SubtitleTimelineRowsTests {
         let adjustedRows = SubtitleBoundaryAdjustment.finishedWholeSegmentMoveRows(
             from: [moving, previous, next],
             segmentID: moving.id,
-            targetStartFrame: 30,
+            targetStartFrame: 60,
             fps: 30,
             totalFrames: 120
         )
@@ -1449,13 +1449,35 @@ struct SubtitleTimelineRowsTests {
         let adjustedRows = SubtitleBoundaryAdjustment.finishedWholeSegmentMoveRows(
             from: [moving, gap, next],
             segmentID: moving.id,
-            targetStartFrame: 30,
+            targetStartFrame: 60,
             fps: 30,
             totalFrames: 120
         )
 
         #expect(adjustedRows.map(\.id) == [gap.id, moving.id, next.id])
         #expect(adjustedRows[0].isGap)
+    }
+
+    @Test func segmentMoveRightCommitUsesDisplayedCursorBeforeNextSubtitle() {
+        let previous = SubtitleSegment(index: 1, start: 0.43, end: 2.00, text: "Here 78")
+        let moving = SubtitleSegment(index: 2, start: 2.00, end: 3.64, text: "Moving")
+        let intendedPrevious = SubtitleSegment(index: 3, start: 3.64, end: 4.30, text: "Okay")
+        let shouldStayAfterMoving = SubtitleSegment(index: 4, start: 4.30, end: 5.91, text: "78")
+
+        let adjustedRows = SubtitleBoundaryAdjustment.finishedWholeSegmentMoveRows(
+            from: [previous, moving, intendedPrevious, shouldStayAfterMoving],
+            segmentID: moving.id,
+            targetStartFrame: 430,
+            fps: 100,
+            totalFrames: 900
+        )
+
+        #expect(adjustedRows.map(\.id) == [
+            previous.id,
+            intendedPrevious.id,
+            moving.id,
+            shouldStayAfterMoving.id
+        ])
     }
 
     @Test func segmentMoveReorderUsesCursorFrameNotMovingSegmentDuration() {

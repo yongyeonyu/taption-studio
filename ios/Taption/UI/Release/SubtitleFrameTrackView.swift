@@ -226,11 +226,14 @@ struct SubtitleFrameTrackView: View {
             let isGapCandidateInSegmentMove = isSingleSegmentMoveActive
                 && gestureManager.segmentMoveSuppressesGapCandidateAttachment
                 && renderedSnapFeedback?.candidateKind != "subtitle"
+            let renderedGuideFallbackFrame = isSingleSegmentMoveActive
+                ? gestureManager.segmentMoveInsertionCursorFrame
+                : gestureManager.activeBoundaryDragFrame
             let renderedSnapFeedbackFrame = SubtitleTrackSnapGuideFramePolicy.resolvedFrame(
                 isGapCandidateInSegmentMove: isGapCandidateInSegmentMove,
                 isSingleSegmentMoveActive: isSingleSegmentMoveActive,
                 snapFeedback: renderedSnapFeedback,
-                activeBoundaryDragFrame: gestureManager.activeBoundaryDragFrame,
+                activeBoundaryDragFrame: renderedGuideFallbackFrame,
                 sourceFrameRanges: sourceFrameRangesForPreviewComparison,
                 previewFrameRanges: activeDragPreviewFrameRanges
             )

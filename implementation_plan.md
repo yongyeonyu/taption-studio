@@ -1,3 +1,10 @@
+## 2026-06-14 subtitle move commit cursor-index hotfix
+
+1. Make whole-segment move commit use the same gap-inclusive cursor frame that draws the red dotted insertion guide.
+2. Stop rightward commits from adding the moved segment duration a second time when resolving destination index.
+3. Add focused tests proving a right move inserts before the subtitle to the right of the red guide, and that leftward moves keep a visible cursor range.
+4. Verify with move/index tests, generic iOS build, and connected-iPad install if the patch lands.
+
 ## 2026-06-14 subtitle editor edit visibility + mode split refactor
 
 1. Stop subtracting the full software-keyboard height from the top subtitle-editor panel; clamp it only when the panel actually intersects the keyboard.

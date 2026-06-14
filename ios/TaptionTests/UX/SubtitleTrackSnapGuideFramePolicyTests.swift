@@ -98,4 +98,17 @@ struct SubtitleTrackSnapGuideFramePolicyTests {
         #expect(snapFrame == 42)
         #expect(dragFrame == 17)
     }
+
+    @Test func singleSegmentMoveFallsBackToInsertionCursorWhenSnapFeedbackIsMissing() {
+        let frame = SubtitleTrackSnapGuideFramePolicy.resolvedFrame(
+            isGapCandidateInSegmentMove: false,
+            isSingleSegmentMoveActive: true,
+            snapFeedback: nil,
+            activeBoundaryDragFrame: 45,
+            sourceFrameRanges: [:],
+            previewFrameRanges: nil
+        )
+
+        #expect(frame == 45)
+    }
 }
