@@ -234,15 +234,10 @@ enum SpeechPermissionService {
                 return current
             }
 
+            // Taption's public target is iOS/iPadOS 18+, so keep microphone permission on AVAudioApplication.
             let permission = await withCheckedContinuation { continuation in
-                if #available(iOS 17.0, *) {
-                    AVAudioApplication.requestRecordPermission { granted in
-                        continuation.resume(returning: granted)
-                    }
-                } else {
-                    AVAudioSession.sharedInstance().requestRecordPermission { granted in
-                        continuation.resume(returning: granted)
-                    }
+                AVAudioApplication.requestRecordPermission { granted in
+                    continuation.resume(returning: granted)
                 }
             }
             microphonePermissionGranted = permission
@@ -254,20 +249,7 @@ enum SpeechPermissionService {
 
         #if canImport(AVFoundation)
         private func currentMicrophonePermission() -> Bool? {
-            if #available(iOS 17.0, *) {
-                switch AVAudioApplication.shared.recordPermission {
-                case .granted:
-                    return true
-                case .denied:
-                    return false
-                case .undetermined:
-                    return nil
-                @unknown default:
-                    return nil
-                }
-            }
-
-            switch AVAudioSession.sharedInstance().recordPermission {
+            switch AVAudioApplication.shared.recordPermission {
             case .granted:
                 return true
             case .denied:
