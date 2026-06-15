@@ -1,13 +1,13 @@
 import CoreGraphics
 import Foundation
 
-struct SubtitleTextSliceParts: Equatable, Sendable {
+nonisolated struct SubtitleTextSliceParts: Equatable, Sendable {
     let left: String
     let right: String
 }
 
-enum SubtitleTextSlice {
-    static func cursor(in text: String, locationX: CGFloat, width: CGFloat) -> Int {
+nonisolated enum SubtitleTextSlice {
+    nonisolated static func cursor(in text: String, locationX: CGFloat, width: CGFloat) -> Int {
         let characters = Array(text)
         guard !characters.isEmpty else { return 0 }
 
@@ -16,11 +16,11 @@ enum SubtitleTextSlice {
         return characterSplitIndex(in: text, near: requestedIndex)
     }
 
-    static func nearestSplitIndex(in text: String, near requestedIndex: Int) -> Int {
+    nonisolated static func nearestSplitIndex(in text: String, near requestedIndex: Int) -> Int {
         characterSplitIndex(in: text, near: requestedIndex)
     }
 
-    static func characterSplitIndex(in text: String, near requestedIndex: Int) -> Int {
+    nonisolated static func characterSplitIndex(in text: String, near requestedIndex: Int) -> Int {
         let characters = Array(text)
         guard !characters.isEmpty else { return 0 }
 
@@ -30,7 +30,7 @@ enum SubtitleTextSlice {
         return max(0, min(characters.count, requestedIndex))
     }
 
-    static func parts(in text: String, at cursor: Int) -> SubtitleTextSliceParts {
+    nonisolated static func parts(in text: String, at cursor: Int) -> SubtitleTextSliceParts {
         let characters = Array(text)
         let clamped = max(0, min(characters.count, cursor))
         return SubtitleTextSliceParts(
@@ -39,7 +39,7 @@ enum SubtitleTextSlice {
         )
     }
 
-    static func separatorRatio(cursor: Int, textLength: Int) -> CGFloat {
+    nonisolated static func separatorRatio(cursor: Int, textLength: Int) -> CGFloat {
         guard textLength > 0 else { return 0.5 }
         return max(0, min(1, CGFloat(cursor) / CGFloat(textLength)))
     }

@@ -1,12 +1,12 @@
 import Foundation
 import CoreGraphics
 
-enum SubtitleEditorSelectionFollowBehavior: Equatable, Sendable {
+nonisolated enum SubtitleEditorSelectionFollowBehavior: Equatable, Sendable {
     case center
     case keepVisible(padding: CGFloat)
 }
 
-enum SubtitleEditorScrollFollowSource: Equatable, Sendable {
+nonisolated enum SubtitleEditorScrollFollowSource: Equatable, Sendable {
     case none
     case globalCanvas
     case timelineTrackpad
@@ -15,8 +15,8 @@ enum SubtitleEditorScrollFollowSource: Equatable, Sendable {
     case keyboardNavigation
 }
 
-struct SubtitleEditorVisibleTargetRequest: Equatable, Sendable {
-    enum Reason: Equatable, Sendable {
+nonisolated struct SubtitleEditorVisibleTargetRequest: Equatable, Sendable {
+    nonisolated enum Reason: Equatable, Sendable {
         case editingTimeline
         case editingSubtitleEditor
         case selected
@@ -26,10 +26,10 @@ struct SubtitleEditorVisibleTargetRequest: Equatable, Sendable {
     let reason: Reason
 }
 
-enum SubtitleEditorScrollFollowPolicy {
-    static let trackpadKeepVisiblePadding: CGFloat = 18
+nonisolated enum SubtitleEditorScrollFollowPolicy {
+    nonisolated static let trackpadKeepVisiblePadding: CGFloat = 18
 
-    static func visibleTarget(
+    nonisolated static func visibleTarget(
         editingTimelineSubtitleID: UUID?,
         editingSubtitleEditorID: UUID?,
         selectedSubtitleID: UUID?
@@ -58,7 +58,7 @@ enum SubtitleEditorScrollFollowPolicy {
         return nil
     }
 
-    static func shouldFollowNavigationFrame(
+    nonisolated static func shouldFollowNavigationFrame(
         selectedSubtitleID: UUID?,
         activeSubtitleID: UUID?,
         isManualScrollActive: Bool,
@@ -73,7 +73,7 @@ enum SubtitleEditorScrollFollowPolicy {
         return !isManualScrollActive
     }
 
-    static func selectionFollowBehavior(
+    nonisolated static func selectionFollowBehavior(
         source: SubtitleEditorScrollFollowSource
     ) -> SubtitleEditorSelectionFollowBehavior {
         switch source {
@@ -84,7 +84,7 @@ enum SubtitleEditorScrollFollowPolicy {
         }
     }
 
-    static func shouldAnimateSelectionFollow(
+    nonisolated static func shouldAnimateSelectionFollow(
         source: SubtitleEditorScrollFollowSource
     ) -> Bool {
         switch source {
@@ -95,7 +95,7 @@ enum SubtitleEditorScrollFollowPolicy {
         }
     }
 
-    static func keepVisibleTargetOffset(
+    nonisolated static func keepVisibleTargetOffset(
         rowMinY: CGFloat,
         rowMaxY: CGFloat,
         currentOffsetY: CGFloat,
