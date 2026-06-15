@@ -5,6 +5,7 @@ extension EditorCanvasView {
         cancelVoiceInputPanels()
         timelineNavigationFocusFrame = nil
         subtitleEditorScrollFollowSource = .editorSelection
+        timelineSelectionFollowBehavior = .center
         timelineSelectionFocusToken = "editor-select:\(segmentID.uuidString):\(UUID().uuidString)"
         onSelectSubtitleWithPlayhead(segmentID, nil)
     }
@@ -41,6 +42,7 @@ extension EditorCanvasView {
 
     func handleTimelineUserNavigationStarted() {
         timelineSelectionFocusToken = nil
+        timelineSelectionFollowBehavior = .center
         timelineNavigationFocusFrame = nil
         subtitleEditorScrollFollowSource = .none
         onPausePlaybackForTimelineInteraction()

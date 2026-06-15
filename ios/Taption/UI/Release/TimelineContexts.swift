@@ -37,6 +37,9 @@ struct TimelinePresentationContext {
     /// Token representing the current selection focus source/mode
     let selectionFocusToken: String?
 
+    /// How the viewport should respond when a selection focus token changes
+    let selectionFollowBehavior: TimelineSelectionFollowBehavior
+
     /// Frame number to focus navigation on, if specified
     let navigationFocusFrame: Int?
 

@@ -131,6 +131,7 @@ struct TimelineViewportCanvas<Content: View>: View {
     let scrubGesturePriority: TimelineViewportScrubPriority
     let selectionFocusFrame: Int?
     let selectionFocusToken: String?
+    let selectionFollowBehavior: TimelineSelectionFollowBehavior
     let onUserNavigationStarted: () -> Void
     let onScrubFrame: ((Int, Bool) -> Void)?
     let onScrubFrameWithLayout: ((TimelineViewportLayout, Int, Bool) -> Void)?
@@ -159,6 +160,7 @@ struct TimelineViewportCanvas<Content: View>: View {
         scrubGesturePriority: TimelineViewportScrubPriority = .simultaneous,
         selectionFocusFrame: Int? = nil,
         selectionFocusToken: String? = nil,
+        selectionFollowBehavior: TimelineSelectionFollowBehavior = .center,
         onUserNavigationStarted: @escaping () -> Void = {},
         onScrubFrame: ((Int, Bool) -> Void)? = nil,
         onScrubFrameWithLayout: ((TimelineViewportLayout, Int, Bool) -> Void)? = nil,
@@ -183,6 +185,7 @@ struct TimelineViewportCanvas<Content: View>: View {
         self.scrubGesturePriority = scrubGesturePriority
         self.selectionFocusFrame = selectionFocusFrame
         self.selectionFocusToken = selectionFocusToken
+        self.selectionFollowBehavior = selectionFollowBehavior
         self.onUserNavigationStarted = onUserNavigationStarted
         self.onScrubFrame = onScrubFrame
         self.onScrubFrameWithLayout = onScrubFrameWithLayout
@@ -256,27 +259,27 @@ struct TimelineViewportCanvas<Content: View>: View {
                 syncPlaybackCenterIfNeeded(layout)
             }
             .onChange(of: followsPlaybackCentered) { _, _ in
-                if !syncSelectionCenterIfNeeded(layout) {
+                if !syncSelectionFocusIfNeeded(layout) {
                     syncPlaybackCenterIfNeeded(layout)
                 }
             }
             .onChange(of: selectionFocusToken) { _, _ in
-                syncSelectionCenterIfNeeded(layout)
+                syncSelectionFocusIfNeeded(layout)
             }
             .onChange(of: selectionFocusFrame) { _, _ in
-                syncSelectionCenterIfNeeded(layout)
+                syncSelectionFocusIfNeeded(layout)
             }
             .onChange(of: zoomState.scale) { _, _ in
                 if zoomState.isFitToView {
                     viewportState.resetToFit()
-                } else if syncSelectionCenterIfNeeded(layout) {
+                } else if syncSelectionFocusIfNeeded(layout) {
                     return
                 } else {
                     syncPlaybackCenterIfNeeded(layout)
                 }
             }
             .onAppear {
-                if !syncSelectionCenterIfNeeded(layout) && !syncPlaybackCenterIfNeeded(layout) {
+                if !syncSelectionFocusIfNeeded(layout) && !syncPlaybackCenterIfNeeded(layout) {
                     if videoState.totalFrames > 0 {
                         viewportState.centerOnFrame(
                             videoState.currentFrame,
@@ -305,18 +308,30 @@ struct TimelineViewportCanvas<Content: View>: View {
     }
 
     @discardableResult
-    private func syncSelectionCenterIfNeeded(_ layout: TimelineViewportLayout) -> Bool {
+    private func syncSelectionFocusIfNeeded(_ layout: TimelineViewportLayout) -> Bool {
         guard let selectionFocusFrame,
               selectionFocusToken != nil,
               !followsPlaybackCentered,
               !zoomState.isFitToView else {
             return false
         }
-        viewportState.centerOnContentX(
-            viewportWidth: layout.viewportWidth,
-            contentWidth: layout.contentWidth,
-            contentX: layout.xPosition(frame: selectionFocusFrame, totalFrames: totalFrames)
-        )
+        let contentX = layout.xPosition(frame: selectionFocusFrame, totalFrames: totalFrames)
+        switch selectionFollowBehavior {
+        case .center:
+            viewportState.centerOnContentX(
+                viewportWidth: layout.viewportWidth,
+                contentWidth: layout.contentWidth,
+                contentX: contentX
+            )
+        case let .keepVisible(edgeInset):
+            viewportState.revealContentRange(
+                viewportWidth: layout.viewportWidth,
+                contentWidth: layout.contentWidth,
+                startContentX: contentX,
+                endContentX: contentX,
+                edgeInset: edgeInset
+            )
+        }
         return true
     }
 

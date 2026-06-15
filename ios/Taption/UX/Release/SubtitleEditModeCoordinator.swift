@@ -167,11 +167,12 @@ extension EditorCanvasView {
             requestImmediateSubtitleEditTextFocus(to: targetID)
         }
         cancelVoiceInputPanels()
-        subtitleEditorScrollFollowSource = .editorSelection
+        subtitleEditorScrollFollowSource = .keyboardNavigation
         timelineNavigationFocusFrame = index.centerFrame(for: targetID)
             ?? selectionCenterFrame(for: targetID)
         onSelectSubtitle(targetID)
-        timelineSelectionFocusToken = "subtitle-edit-fast-nav:\(targetID.uuidString):\(UUID().uuidString)"
+        timelineSelectionFollowBehavior = .keepVisible(edgeInset: 120)
+        timelineSelectionFocusToken = "subtitle-edit-vertical-nav:\(targetID.uuidString):\(UUID().uuidString)"
         pendingSubtitleSplitDraft = nil
         pendingSilencePlayheadAddDraft = nil
         pendingSubtitleMergeProposal = nil

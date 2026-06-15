@@ -12,6 +12,7 @@ enum SubtitleEditorScrollFollowSource: Equatable, Sendable {
     case timelineTrackpad
     case historyEdit
     case editorSelection
+    case keyboardNavigation
 }
 
 struct SubtitleEditorVisibleTargetRequest: Equatable, Sendable {
@@ -76,7 +77,7 @@ enum SubtitleEditorScrollFollowPolicy {
         source: SubtitleEditorScrollFollowSource
     ) -> SubtitleEditorSelectionFollowBehavior {
         switch source {
-        case .timelineTrackpad:
+        case .timelineTrackpad, .keyboardNavigation:
             .keepVisible(padding: trackpadKeepVisiblePadding)
         case .none, .globalCanvas, .historyEdit, .editorSelection:
             .center
@@ -87,7 +88,7 @@ enum SubtitleEditorScrollFollowPolicy {
         source: SubtitleEditorScrollFollowSource
     ) -> Bool {
         switch source {
-        case .globalCanvas, .timelineTrackpad:
+        case .globalCanvas, .timelineTrackpad, .keyboardNavigation:
             false
         case .none, .historyEdit, .editorSelection:
             true

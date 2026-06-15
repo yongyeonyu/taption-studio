@@ -121,6 +121,11 @@ struct SubtitleEditorScrollFollowPolicyTests {
             )
         )
         #expect(
+            !SubtitleEditorScrollFollowPolicy.shouldAnimateSelectionFollow(
+                source: .keyboardNavigation
+            )
+        )
+        #expect(
             SubtitleEditorScrollFollowPolicy.shouldAnimateSelectionFollow(
                 source: .editorSelection
             )
@@ -141,6 +146,17 @@ struct SubtitleEditorScrollFollowPolicyTests {
                 source: .editorSelection
             ) == .center
         )
+    }
+
+    @Test func keyboardNavigationSelectionFollowUsesKeepVisibleViewportRule() {
+        guard case let .keepVisible(padding) = SubtitleEditorScrollFollowPolicy.selectionFollowBehavior(
+            source: .keyboardNavigation
+        ) else {
+            Issue.record("Keyboard navigation should keep the row visible instead of recentering it.")
+            return
+        }
+
+        #expect(padding > 0)
     }
 
     @Test func keepVisibleOffsetOnlyMovesWhenRowLeavesViewportPadding() {

@@ -1,6 +1,11 @@
 import CoreGraphics
 import Foundation
 
+enum TimelineSelectionFollowBehavior: Equatable, Sendable {
+    case center
+    case keepVisible(edgeInset: CGFloat)
+}
+
 struct TimelineViewportState: Equatable, Sendable {
     private(set) var contentOffsetX: CGFloat
     var panStartContentOffsetX: CGFloat

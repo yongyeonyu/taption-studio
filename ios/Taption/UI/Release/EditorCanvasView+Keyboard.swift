@@ -139,6 +139,7 @@ extension EditorCanvasView {
         guard let target else { return }
         timelineNavigationFocusFrame = target.frame
         subtitleEditorScrollFollowSource = .historyEdit
+        timelineSelectionFollowBehavior = .center
         timelineSelectionFocusToken = "history-edit:\(target.token.uuidString)"
     }
 
@@ -165,6 +166,7 @@ extension EditorCanvasView {
         } else {
             onSelectSubtitle(segmentID)
         }
+        timelineSelectionFollowBehavior = .center
         timelineSelectionFocusToken = recenterSelection
             ? "\(focusTokenPrefix):\(segmentID.uuidString):\(UUID().uuidString)"
             : nil

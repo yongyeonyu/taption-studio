@@ -393,6 +393,7 @@ extension EditorCanvasView {
                     overlappingSubtitleIDs: overlappingSubtitleIDs,
                     unsavedSubtitleChanges: unsavedSubtitleChanges,
                     selectionFocusToken: timelineSelectionFocusToken,
+                    selectionFollowBehavior: timelineSelectionFollowBehavior,
                     navigationFocusFrame: timelineNavigationFocusFrame,
                     isPlaying: isPlaying,
                     isSelectedSubtitleLoopPlaybackActive: isSelectedSubtitleLoopPlaybackActive,

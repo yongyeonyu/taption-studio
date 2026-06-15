@@ -498,6 +498,26 @@ struct TimelineViewportStateTests {
         #expect(state.contentOffsetX == -1_520)
     }
 
+    @Test func selectionRevealKeepsVisibleTargetWithoutRecentering() {
+        var state = TimelineViewportState(contentOffsetX: -500)
+
+        state.revealContentRange(
+            viewportWidth: 1_000,
+            contentWidth: 4_000,
+            startContentX: 1_520,
+            endContentX: 1_520,
+            edgeInset: 120
+        )
+
+        #expect(state.contentOffsetX == -640)
+        #expect(CGFloat(1_520) + state.contentOffsetX == 880)
+        #expect(state.contentOffsetX != TimelineViewportState.centeredContentOffset(
+            viewportWidth: 1_000,
+            contentWidth: 4_000,
+            contentX: 1_520
+        ))
+    }
+
     @Test func naturalPlaybackKeepsVisibleReleasedPlayheadFromJumpingToCenter() {
         let offset = TimelineViewportState.naturalPlaybackContentOffset(
             viewportWidth: 1_000,

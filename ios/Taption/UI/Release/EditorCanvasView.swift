@@ -147,6 +147,7 @@ struct EditorCanvasView: View {
         editorMode.editingSubtitleEditorID
     }
     @State var timelineSelectionFocusToken: String?
+    @State var timelineSelectionFollowBehavior: TimelineSelectionFollowBehavior = .center
     @State var timelineNavigationFocusFrame: Int?
     @State var subtitleEditorScrollFollowSource: SubtitleEditorScrollFollowSource = .none
     @State var timelineZoomState = TimelineZoomState()
@@ -687,6 +688,7 @@ struct EditorCanvasView: View {
         .onChange(of: selectedSubtitleID) { _, newValue in
             requestForcedVoiceInputSpeechPanelIfNeeded()
             if voiceScriptState.isActive, let newValue {
+                timelineSelectionFollowBehavior = .center
                 timelineSelectionFocusToken = "voice-script-select:\(newValue.uuidString):\(UUID().uuidString)"
             }
             if !editorMode.isEditing {
