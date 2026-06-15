@@ -426,6 +426,7 @@ extension EditorCanvasView {
                     isSelectedSubtitleLoopPlaybackActive: isSelectedSubtitleLoopPlaybackActive,
                     editingSubtitleID: editingTimelineSubtitleID,
                     keepsTouchWidgetVisibleDuringEditing: isPortraitIntegratedEditMode,
+                    isSoftwareKeyboardVisibleDuringEditing: keyboardHeight > 80 && editingTimelineSubtitleID != nil,
                     keyboardNavigationMode: editingTimelineSubtitleID != nil ? activeKeyboardNavigationMode : nil,
                     splitPreview: pendingSubtitleSplitDraft?.preview,
                     subtitleSplitDraft: pendingSubtitleSplitDraft,

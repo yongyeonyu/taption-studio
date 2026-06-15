@@ -55,6 +55,9 @@ struct TimelinePresentationContext {
     /// Portrait integrated edit mode keeps the touch widget visible beside the software keyboard.
     let keepsTouchWidgetVisibleDuringEditing: Bool
 
+    /// Whether the software keyboard is currently visible for timeline text editing.
+    let isSoftwareKeyboardVisibleDuringEditing: Bool
+
     /// Keyboard navigation mode to render as a fixed touch-widget control in portrait editing.
     let keyboardNavigationMode: KeyboardNavigationOverlayMode?
 

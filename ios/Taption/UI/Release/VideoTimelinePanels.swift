@@ -30,8 +30,11 @@ struct SubtitleSegmentsPanelView: View {
                 let showsTouchWidgetArea = metrics.trackpadHeight > 0
                 let putsTouchWidgetAboveTimeline = context.keepsTouchWidgetVisibleDuringEditing
                     && editorInterfaceSettings.portraitKeyboardPosition == .aboveTrackpad
-                let usesLandscapeEditingControlColumn = context.editingSubtitleID != nil
-                    && !context.keepsTouchWidgetVisibleDuringEditing
+                let usesLandscapeEditingControlColumn = SubtitleSegmentsPanelLayoutMetrics.usesLandscapeEditingControlColumn(
+                    isEditingSubtitle: context.editingSubtitleID != nil,
+                    keepsTouchWidgetVisibleDuringEditing: context.keepsTouchWidgetVisibleDuringEditing,
+                    isSoftwareKeyboardVisibleDuringEditing: context.isSoftwareKeyboardVisibleDuringEditing
+                )
                 let showsControlColumnOnLeft = TimelineTrackpadControlColumnPolicy.showsControlColumnOnLeft(
                     toolColumnSide: editorInterfaceSettings.trackpadToolColumnSide
                 )
@@ -666,6 +669,16 @@ struct SubtitleSegmentsPanelLayoutMetrics: Equatable {
 
     var landscapeEditingControlColumnHeight: CGFloat {
         trackHeight + globalCanvasHeight + trackpadHeight
+    }
+
+    static func usesLandscapeEditingControlColumn(
+        isEditingSubtitle: Bool,
+        keepsTouchWidgetVisibleDuringEditing: Bool,
+        isSoftwareKeyboardVisibleDuringEditing: Bool
+    ) -> Bool {
+        isEditingSubtitle
+            && !keepsTouchWidgetVisibleDuringEditing
+            && isSoftwareKeyboardVisibleDuringEditing
     }
 
     static func resolve(

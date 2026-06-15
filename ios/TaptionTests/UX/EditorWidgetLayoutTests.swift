@@ -442,6 +442,24 @@ struct EditorWidgetLayoutTests {
         #expect(metrics.trackHeight + metrics.globalCanvasHeight + metrics.trackpadHeight == 520)
     }
 
+    @Test func subtitleSegmentPanelUsesExtendedSpecialColumnOnlyWhenKeyboardIsVisible() {
+        #expect(SubtitleSegmentsPanelLayoutMetrics.usesLandscapeEditingControlColumn(
+            isEditingSubtitle: true,
+            keepsTouchWidgetVisibleDuringEditing: false,
+            isSoftwareKeyboardVisibleDuringEditing: true
+        ))
+        #expect(!SubtitleSegmentsPanelLayoutMetrics.usesLandscapeEditingControlColumn(
+            isEditingSubtitle: true,
+            keepsTouchWidgetVisibleDuringEditing: false,
+            isSoftwareKeyboardVisibleDuringEditing: false
+        ))
+        #expect(!SubtitleSegmentsPanelLayoutMetrics.usesLandscapeEditingControlColumn(
+            isEditingSubtitle: true,
+            keepsTouchWidgetVisibleDuringEditing: true,
+            isSoftwareKeyboardVisibleDuringEditing: true
+        ))
+    }
+
     @Test func subtitleSegmentPanelMetricsWithPlaybackWidgetAtTopIdenticalToBottom() {
         let metrics = SubtitleSegmentsPanelLayoutMetrics.resolve(for: 240, isPlaybackWidgetAtTop: true)
         let normalMetrics = SubtitleSegmentsPanelLayoutMetrics.resolve(for: 240, isPlaybackWidgetAtTop: false)
