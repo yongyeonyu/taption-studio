@@ -117,7 +117,39 @@ struct SubtitleFrameTrackGestureManagerTests {
         )
     }
 
-    @Test func explicitGapEndDragIntoNextSubtitleSnapsWithoutMergePopup() {
+    @Test func singleGapAttachmentIgnoresFarGapInterior() {
+        let previous = SubtitleSegment(index: 1, start: 0.0, end: 1.0, text: "Previous")
+        let current = SubtitleSegment(index: 2, start: 2.0, end: 3.0, text: "Current")
+        let timelineRows = SubtitleTimelineRows.rows(
+            for: [previous, current],
+            duration: 4,
+            fps: 30,
+            includeLeading: false,
+            includeTrailing: false
+        )
+
+        let farAttachment = SubtitleFrameTrackGestureManager.singleGapAttachmentFrameIfNearOneGapClose(
+            source: timelineRows,
+            segmentID: current.id,
+            edge: .start,
+            requestedFrame: 45,
+            fps: 30,
+            enableMagnetSnapping: true
+        )
+        let nearAttachment = SubtitleFrameTrackGestureManager.singleGapAttachmentFrameIfNearOneGapClose(
+            source: timelineRows,
+            segmentID: current.id,
+            edge: .start,
+            requestedFrame: 33,
+            fps: 30,
+            enableMagnetSnapping: true
+        )
+
+        #expect(farAttachment == nil)
+        #expect(nearAttachment == 30)
+    }
+
+    @Test func explicitGapEndDragFarFromBoundaryDoesNotSnapWithoutMergePopup() {
         var finishedTargetFrame: Int?
         var didRequestMergeProposal = false
         let manager = SubtitleFrameTrackGestureManager()
@@ -167,7 +199,7 @@ struct SubtitleFrameTrackGestureManagerTests {
         )
 
         #expect(manager.activeBoundaryMergePreview == nil)
-        #expect(manager.activeBoundaryDragFrame == 2057)
+        #expect(manager.activeBoundaryDragFrame == 2100)
 
         manager.finishBoundaryDrag(
             segmentID: current.id,
@@ -181,7 +213,7 @@ struct SubtitleFrameTrackGestureManagerTests {
         )
 
         #expect(didRequestMergeProposal == false)
-        #expect(finishedTargetFrame == 2057)
+        #expect(finishedTargetFrame == 2100)
     }
 
     @Test func finishBoundaryDragDoesNotSnapOneFrameOvershootWhenMagnetSnappingIsDisabled() {
@@ -602,7 +634,7 @@ struct SubtitleFrameTrackGestureManagerTests {
         #expect(finishedTargetStartFrame == 277)
     }
 
-    @Test func segmentMoveUsesGapBoundarySnapAndPreviewsDisplayedReorder() {
+    @Test func segmentMoveSuppressesGapBoundarySnapAndKeepsDraggedPreview() {
         let manager = SubtitleFrameTrackGestureManager()
         let moving = SubtitleSegment(index: 1, start: 2.0, end: 3.0, text: "Moving")
         let gap = SubtitleTimelineRows.silenceSegment(
@@ -631,14 +663,15 @@ struct SubtitleFrameTrackGestureManagerTests {
             enableMagnetSnapping: true
         )
 
-        #expect(previewStart == 120)
-        #expect(manager.activeBoundarySnapFeedback?.candidateKind == "gap")
-        #expect(manager.segmentMoveInsertionCursorFrame == 150)
-        #expect(manager.segmentMoveInsertionCursorRange?.startFrame == 120)
-        #expect(manager.segmentMoveInsertionCursorRange?.endFrame == 150)
+        #expect(previewStart == 91)
+        #expect(manager.activeBoundarySnapFeedback == nil)
+        #expect(manager.segmentMoveSuppressesGapCandidateAttachment)
+        #expect(manager.segmentMoveInsertionCursorFrame == 121)
+        #expect(manager.segmentMoveInsertionCursorRange?.startFrame == 91)
+        #expect(manager.segmentMoveInsertionCursorRange?.endFrame == 121)
     }
 
-    @Test func segmentMoveUsesRightSideGapAsOrdinaryInsertionRow() {
+    @Test func segmentMoveKeepsRightSideGapOutOfInsertionCursor() {
         let manager = SubtitleFrameTrackGestureManager()
         let leadingSubtitle = SubtitleSegment(index: 1, start: 1.0, end: 2.0, text: "Leading")
         let moving = SubtitleSegment(index: 2, start: 2.0, end: 3.0, text: "Moving")
@@ -673,12 +706,13 @@ struct SubtitleFrameTrackGestureManagerTests {
         )
 
         let previewRanges = manager.boundaryDragPreviewFrameRanges ?? [:]
-        #expect(previewRanges[gap.id]?.startFrame == 60)
-        #expect(previewRanges[moving.id]?.startFrame == 120)
-        #expect(manager.segmentMoveInsertionCursorFrame == 150)
-        #expect(manager.segmentMoveInsertionCursorRange?.startFrame == 120)
-        #expect(manager.segmentMoveInsertionCursorRange?.endFrame == 150)
-        #expect(manager.activeBoundarySnapFeedback?.candidateKind == "gap")
+        #expect(previewRanges[gap.id]?.startFrame == 90)
+        #expect(previewRanges[moving.id]?.startFrame == 91)
+        #expect(manager.segmentMoveSuppressesGapCandidateAttachment)
+        #expect(manager.segmentMoveInsertionCursorFrame == 121)
+        #expect(manager.segmentMoveInsertionCursorRange?.startFrame == 91)
+        #expect(manager.segmentMoveInsertionCursorRange?.endFrame == 121)
+        #expect(manager.activeBoundarySnapFeedback == nil)
     }
 
     @Test func segmentMoveKeepsSubtitleBoundarySnapWhenSubtitleExistsBeyondGap() {
@@ -724,7 +758,7 @@ struct SubtitleFrameTrackGestureManagerTests {
         #expect(manager.segmentMoveInsertionCursorRange?.endFrame == 150)
     }
 
-    @Test func segmentMoveWithMagnetDisabledStillKeepsGapCandidateAvailable() {
+    @Test func segmentMoveWithMagnetDisabledStillSuppressesGapCandidate() {
         let manager = SubtitleFrameTrackGestureManager()
         let moving = SubtitleSegment(index: 1, start: 2.0, end: 3.0, text: "Moving")
         let gap = SubtitleTimelineRows.silenceSegment(
@@ -754,7 +788,7 @@ struct SubtitleFrameTrackGestureManagerTests {
         )
 
         #expect(manager.activeBoundarySnapFeedback == nil)
-        #expect(manager.segmentMoveSuppressesGapCandidateAttachment == false)
+        #expect(manager.segmentMoveSuppressesGapCandidateAttachment)
     }
 
     @Test func segmentMoveWithMagnetDisabledKeepsPreviewBeforeGapUntilCursorCrossesGap() {
@@ -786,8 +820,9 @@ struct SubtitleFrameTrackGestureManagerTests {
             enableMagnetSnapping: false
         )
 
-        #expect(previewStart == 60)
+        #expect(previewStart == 91)
         #expect(manager.activeBoundarySnapFeedback == nil)
+        #expect(manager.segmentMoveSuppressesGapCandidateAttachment)
         #expect(manager.segmentMoveInsertionCursorRange?.startFrame == 91)
         #expect(manager.segmentMoveInsertionCursorRange?.endFrame == 121)
     }

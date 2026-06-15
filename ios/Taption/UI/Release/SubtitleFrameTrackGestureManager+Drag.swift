@@ -424,6 +424,7 @@ extension SubtitleFrameTrackGestureManager {
                     sourceFrameRanges: sourceFrameRanges,
                     totalFrames: totalFrames,
                     excluding: segmentID,
+                    includingGapRows: false,
                     minimumFramesAfterStart: direction == .right ? 2 : 0
             ) {
                 return coveredRowEndFrame
@@ -562,11 +563,8 @@ extension SubtitleFrameTrackGestureManager {
             let gapRows = rows[(previousRealIndex + 1)..<index].filter(\.isGap)
             guard gapRows.count <= 1 else { return nil }
             let attachmentFrame = previousRange.endFrame
-            let closesExplicitGap = gapRows.count == 1
-                && previousRange.startFrame <= requestedFrame
-                && requestedFrame <= currentRange.startFrame
             let isNearAttachmentBoundary = abs(requestedFrame - attachmentFrame) <= snapDistance
-            return (closesExplicitGap || isNearAttachmentBoundary) ? attachmentFrame : nil
+            return isNearAttachmentBoundary ? attachmentFrame : nil
 
         case .end:
             guard let nextRealIndex = rows[(index + 1)...].firstIndex(where: { !$0.isGap }),
@@ -577,11 +575,8 @@ extension SubtitleFrameTrackGestureManager {
             let gapRows = rows[(index + 1)..<nextRealIndex].filter(\.isGap)
             guard gapRows.count <= 1 else { return nil }
             let attachmentFrame = nextRange.startFrame
-            let closesExplicitGap = gapRows.count == 1
-                && currentRange.endFrame <= requestedFrame
-                && requestedFrame <= nextRange.endFrame
             let isNearAttachmentBoundary = abs(requestedFrame - attachmentFrame) <= snapDistance
-            return (closesExplicitGap || isNearAttachmentBoundary) ? attachmentFrame : nil
+            return isNearAttachmentBoundary ? attachmentFrame : nil
         }
     }
 

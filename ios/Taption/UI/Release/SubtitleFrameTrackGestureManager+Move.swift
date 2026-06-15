@@ -148,7 +148,13 @@ extension SubtitleFrameTrackGestureManager {
             targetStartFrame: targetStartFrame,
             totalFrames: totalFrames
         )
-        let rawSuppressesGapCandidateAttachment = false
+        let suppressesGapCandidateAttachment = SubtitleBoundaryAdjustment.shouldSuppressGapCandidateSnap(
+            from: sourceRows,
+            ranges: sourceFrameRanges,
+            segmentID: segmentID,
+            targetStartFrame: targetStartFrame
+        )
+        let rawSuppressesGapCandidateAttachment = suppressesGapCandidateAttachment
         let cursorFrame = enableMagnetSnapping
             ? constrainedSegmentMoveCursorFrame(
                 rawCursorFrame: rawCursorFrame,
@@ -168,8 +174,7 @@ extension SubtitleFrameTrackGestureManager {
             totalFrames: totalFrames
         )
         let commitTargetStartFrame = cursorRange.startFrame
-        let suppressesGapCandidateAttachment = false
-        let movedFrameRanges = SubtitleBoundaryAdjustment.movedFrameRanges(
+        var movedFrameRanges = SubtitleBoundaryAdjustment.movedFrameRanges(
             from: source,
             segmentID: segmentID,
             targetStartFrame: commitTargetStartFrame,
@@ -178,6 +183,9 @@ extension SubtitleFrameTrackGestureManager {
             enableMagnetSnapping: false,
             magnetSnappingStrengthStep: magnetSnappingStrengthStep
         )
+        if suppressesGapCandidateAttachment {
+            movedFrameRanges[segmentID] = cursorRange
+        }
         let snapFeedback = segmentMoveCursorSnapFeedback(
             segmentID: segmentID,
             sourceRows: sourceRows,
@@ -216,7 +224,8 @@ extension SubtitleFrameTrackGestureManager {
                    sourceRows: sourceRows,
                    sourceFrameRanges: sourceFrameRanges,
                    totalFrames: totalFrames,
-                   excluding: segmentID
+                   excluding: segmentID,
+                   includingGapRows: false
                ) {
                 return coveredRowEndFrame
             }
@@ -227,6 +236,7 @@ extension SubtitleFrameTrackGestureManager {
                    sourceFrameRanges: sourceFrameRanges,
                    totalFrames: totalFrames,
                    excluding: segmentID,
+                   includingGapRows: false,
                    minimumFramesAfterStart: 2
                ) {
                 return coveredRowEndFrame
@@ -273,12 +283,13 @@ extension SubtitleFrameTrackGestureManager {
         sourceFrameRanges: [UUID: SubtitleBoundaryFrameRange],
         totalFrames: Int,
         excluding segmentID: UUID,
+        includingGapRows: Bool = true,
         minimumFramesAfterStart: Int = 0
     ) -> Int? {
         let clampedCursor = FrameClockSync.clampedFrame(cursorFrame, totalFrames: max(1, totalFrames))
         let interiorStartOffset = max(0, minimumFramesAfterStart)
         return sourceRows
-            .filter { $0.id != segmentID }
+            .filter { $0.id != segmentID && (includingGapRows || !$0.isGap) }
             .compactMap { row -> SubtitleBoundaryFrameRange? in
                 sourceFrameRanges[row.id]
             }
@@ -559,7 +570,7 @@ extension SubtitleFrameTrackGestureManager {
             direction: targetStartFrame < originalRange.lowerBound
                 ? .left
                 : (targetStartFrame > originalRange.lowerBound ? .right : .none),
-            source: source,
+            source: source.filter { !$0.isGap || $0.id == segmentID },
             fps: videoState.normalizedFPS,
             totalFrames: totalFrames,
             excluding: [segmentID]
