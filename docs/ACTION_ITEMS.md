@@ -32,6 +32,9 @@
     - Dex 쪽 non-UI refactor는 진행 중이다.
     - Jammini worker 회신 및 3대 대형 파일 리팩토링 검증이 최종 완료되어 `수정 채택` 완료됨.
     - 리팩토링 과정에서의 findings 분류 문서(`docs/old/RELEASE_CRITICAL_REFINDINGS.md`) 작성을 완료하여 MD 동기화 완료함.
+    - 2026-06-16 Dex pass에서 앱 소스 production `print` 호출을 제거하고 `OSLog.Logger`로 치환했다. `SubtitleVideoExportRenderer`의 렌더/AVAssetWriter back-pressure loop는 stdout 대신 `.debug` 로거를 사용한다.
+    - `SubtitleVideoExportRenderer` / `SpeakerDecoratedTextLayout` / `SubtitleLineDisplayPolicy` / `SubtitleMultilineTextPolicy` / `PrivacyPermissionCopy`의 pure DTO/accessor 경로에 `nonisolated`를 명시해 Swift 6 actor-isolation 경고를 줄였다.
+    - `docs/LONG_FILE_OWNERSHIP_MAP.md`를 현재 줄 수 기준으로 갱신했으며, 다음 큰 release owner는 `AV1HEVCTranscodingService.swift`의 transcode state machine / temp lifecycle / cancellation seam이다.
   - 남은 일:
     1. [완료] findings를 `release-critical now / release-safe later / post-release` 문서 truth로 동기화 (`docs/old/RELEASE_CRITICAL_REFINDINGS.md`, historical reference)
     2. 현재 long-file seam 정리를 계속 진행

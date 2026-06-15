@@ -307,7 +307,7 @@ struct SubtitleStyleSettings: Equatable, Codable, Sendable {
         return "#\(raw)"
     }
 
-    func speakerPrefix(for index: Int) -> String {
+    nonisolated func speakerPrefix(for index: Int) -> String {
         switch index {
         case 0:
             return speakerS1Prefix
@@ -318,7 +318,7 @@ struct SubtitleStyleSettings: Equatable, Codable, Sendable {
         }
     }
 
-    func speakerImage(for index: Int) -> String {
+    nonisolated func speakerImage(for index: Int) -> String {
         switch index {
         case 0:
             return speakerS1Image
@@ -361,7 +361,7 @@ struct SubtitleStyleSettings: Equatable, Codable, Sendable {
         return values
     }
 
-    func speakerAvatarCropMode(for index: Int) -> SpeakerAvatarCropMode {
+    nonisolated func speakerAvatarCropMode(for index: Int) -> SpeakerAvatarCropMode {
         switch index {
         case 0:
             return speakerS1AvatarCropMode
@@ -416,7 +416,7 @@ struct SubtitleStyleSettings: Equatable, Codable, Sendable {
         }
     }
 
-    func speakerAvatarShowsBorder(for index: Int) -> Bool {
+    nonisolated func speakerAvatarShowsBorder(for index: Int) -> Bool {
         switch index {
         case 0:
             return speakerS1AvatarShowsBorder

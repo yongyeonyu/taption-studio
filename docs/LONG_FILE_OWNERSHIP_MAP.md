@@ -4,21 +4,22 @@
 
 ## Current Long Owners
 
-측정일: `2026-06-06`
+측정일: `2026-06-16`
 
 | File | Lines | Note |
 | --- | ---: | --- |
-| `Taption/Core/Common/Utilities/AppUIStrings.swift` | 1,926 | 다국어화 문자열 리소스 단일 집중. 도메인별 분할 권장 |
+| `Taption/Core/Release/Media/AV1HEVCTranscodingService.swift` | 2,066 | AV1 -> HEVC compatibility transcode owner. 가장 큰 release media 파일이라 lifecycle / cancellation / temp-file cleanup seam 우선 점검 |
 | `Taption/Core/Beta/Export/LumaProjectExport.swift` | 1,447 | 루마 프로젝트 XML 익스포터 |
-| `Taption/Core/Beta/Export/SubtitleVideoExportRenderer.swift` | 1,369 | 자막 비디오 렌더러 로직 |
-| `Taption/UX/Release/SubtitleBoundaryDragging.swift` | 1,343 | 자막 경계 스냅 및 드래그 제어 로직 |
-| `Taption/UI/Release/SubtitleEditorPanelView.swift` | 1,328 | 자막 편집 그리드 패널 UI |
-| `Taption/UI/Release/SegmentTimelineBlockView.swift` | 1,309 | 세그먼트 타임라인 렌더링 블록 |
-| `Taption/UI/Release/ContentViewModel+Import.swift` | 1,272 | 자막 파일 임포트 VM |
-| `Taption/UI/Common/SharedEditorViews.swift` | 1,247 | 에디터 화면 공용 서브뷰들 |
-| `Taption/UI/Release/VideoTimelinePanels.swift` | 1,034 | (1,034줄로 축소 완료) 기존 5,603줄에서 모듈화 분할 이관 |
-| `Taption/UI/Release/ContentViewModel.swift` | 986 | (986줄로 축소 완료) 기존 5,062줄에서 재생/광고/임포트/익스포트 등 모듈화 분할 이관 |
-| `Taption/UI/Release/EditorCanvasView.swift` | 1,182 | (1,182줄 현재 truth) 팝업/키보드/위젯 확장 분리 후에도 여전히 owner가 큰 편이라 추가 seam 점검 필요 |
+| `Taption/Core/Beta/Export/SubtitleVideoExportRenderer.swift` | 1,415 | 자막 비디오 렌더러 로직. 2026-06-16 stdout `print`를 OSLog로 치환하고 pure render DTO/accessor actor-isolation 경고를 정리 |
+| `Taption/UI/Release/ContentViewModel.swift` | 1,091 | release ViewModel facade. 기존 5,062줄에서 분할됐지만 상태 ownership seam 계속 점검 |
+| `Taption/Core/Common/Utilities/AppUIStrings.swift` | 949 | 다국어화 문자열 리소스. 이전 1,926줄에서 축소됐으나 domain split 여지는 유지 |
+| `Taption/UI/Release/VideoTimelinePanels.swift` | 935 | 기존 5,603줄에서 모듈화 분할 이관. touch/keyboard responsiveness owner 계속 점검 |
+| `Taption/UI/Release/ContentViewModel+VoiceInput.swift` | 908 | voice input VM extension |
+| `Taption/UI/Release/ContentViewModel+Import.swift` | 901 | 자막 파일 임포트 VM |
+| `Taption/UI/Beta/ContentViewModel+ExportThirdParty.swift` | 886 | beta third-party export owner |
+| `Taption/Core/Release/Media/VideoFileMetadata.swift` | 880 | video metadata / capability owner |
+| `Taption/UI/Release/VideoPlayerPanelView.swift` | 879 | video playback surface and volume bridge |
+| `Taption/UI/Release/EditorCanvasView.swift` | 848 | 팝업/키보드/위젯 확장 분리 후에도 interaction container owner라 추가 seam 점검 필요 |
 | `Taption/UI/Release/SettingsRelease/EditorSettingsPopupView.swift` | 277 | (277줄 current truth) release settings owner. 세부 섹션은 같은 Release 폴더 하위 확장으로 분리 |
 | `TaptionTests/UI/ContentViewModelTests.swift` | 44 | (44줄 current truth) 본체는 smoke만 남고 Import/Edit/Monetization/VoiceInput/Mocks는 분리 파일로 이관 |
 
@@ -33,6 +34,10 @@
   - 에디터 UI Strings
   - 광고 및 상품 안내 Strings
   - 일반 설정 및 도움말 Strings
+- `AV1HEVCTranscodingService.swift`
+  - transcode session state machine
+  - temp workspace / sibling copy lifecycle
+  - cancellation and progress reporting
 - `EditorCanvasView.swift`
   - 팝업/시트 모달 컨테이너 분리
   - 상단 툴바 및 네비게이션 헤더 분리

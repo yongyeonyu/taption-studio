@@ -9,6 +9,26 @@ struct SpeakerDecoratedTextLine: Equatable, Sendable {
     let avatarToken: String?
     let avatarCropMode: SpeakerAvatarCropMode?
     let avatarShowsBorder: Bool?
+
+    nonisolated init(
+        index: Int,
+        text: String,
+        speakerID: String?,
+        speakerSlot: SpeakerSlot?,
+        prefixText: String?,
+        avatarToken: String?,
+        avatarCropMode: SpeakerAvatarCropMode?,
+        avatarShowsBorder: Bool?
+    ) {
+        self.index = index
+        self.text = text
+        self.speakerID = speakerID
+        self.speakerSlot = speakerSlot
+        self.prefixText = prefixText
+        self.avatarToken = avatarToken
+        self.avatarCropMode = avatarCropMode
+        self.avatarShowsBorder = avatarShowsBorder
+    }
 }
 
 enum SubtitleLongestLineAlignmentPolicy {
@@ -21,7 +41,7 @@ enum SubtitleLongestLineAlignmentPolicy {
 }
 
 enum SpeakerDecoratedTextLayout {
-    static func lines(
+    nonisolated static func lines(
         for segment: SubtitleSegment,
         settings: SubtitleStyleSettings,
         isPremiumActive: Bool,
@@ -37,7 +57,7 @@ enum SpeakerDecoratedTextLayout {
         )
     }
 
-    static func lines(
+    nonisolated static func lines(
         text: String,
         speakerLineAssignments: [String?]?,
         fallbackSpeaker: String?,
@@ -71,7 +91,7 @@ enum SpeakerDecoratedTextLayout {
         }
     }
 
-    private static func prefix(
+    private nonisolated static func prefix(
         for speakerID: String?,
         settings: SubtitleStyleSettings,
         isPremiumActive: Bool
@@ -91,7 +111,7 @@ enum SpeakerDecoratedTextLayout {
         return prefix.isEmpty ? nil : prefix
     }
 
-    private static func avatar(
+    private nonisolated static func avatar(
         for speakerID: String?,
         settings: SubtitleStyleSettings,
         isPremiumActive: Bool
@@ -111,7 +131,7 @@ enum SpeakerDecoratedTextLayout {
         return avatar.isEmpty ? nil : avatar
     }
 
-    private static func avatarCropMode(
+    private nonisolated static func avatarCropMode(
         for speakerID: String?,
         settings: SubtitleStyleSettings,
         isPremiumActive: Bool
@@ -129,7 +149,7 @@ enum SpeakerDecoratedTextLayout {
         }
     }
 
-    private static func avatarShowsBorder(
+    private nonisolated static func avatarShowsBorder(
         for speakerID: String?,
         settings: SubtitleStyleSettings,
         isPremiumActive: Bool
@@ -149,7 +169,7 @@ enum SpeakerDecoratedTextLayout {
 }
 
 private extension Array {
-    subscript(safe index: Int) -> Element? {
+    nonisolated subscript(safe index: Int) -> Element? {
         guard indices.contains(index) else { return nil }
         return self[index]
     }

@@ -126,6 +126,8 @@ project before acting on them.
   - `ContentViewModel` file/photo-library media-open paths now also share `finalizeLoadedMediaOpen(...)`, so `status message + metadata load + waveform/speech-region start` post-open choreography is no longer duplicated across the two entry paths
   - `ContentViewModel` file/photo-library media-open paths now also share `openLoadedMedia(...)`, so `selection reset + playback reset + session begin + player wiring + post-open kickoff` entry choreography is no longer duplicated across the two entry paths
   - file/photo-library media-open 차이는 now `LoadedMediaOpenContext` descriptor로 먼저 모이고, actual open choreography는 `openLoadedMedia(using:)` 한 경로를 탄다
+  - app-source production `print` diagnostics were removed from `AutomationLogger`, `AppUILocalization`, and beta `SubtitleVideoExportRenderer`; long-running render/writer back-pressure diagnostics now use `OSLog.Logger` instead of stdout
+  - pure subtitle export text-layout DTO/accessor paths now declare `nonisolated`, reducing Swift 6 actor-isolation warnings in `SubtitleVideoExportRenderer`, `SpeakerDecoratedTextLayout`, text policy, and privacy copy surfaces
   - `handleImportedFiles(_:)`의 status/count reporting은 now `ImportedFileBatchSummary` helper로 분리되어 file classification/loading과 reporting choreography가 같은 본문에 덜 얽혀 있다
   - `handleImportedFiles(_:)`의 project/video/srt/text 분류와 paired/standalone split은 now `ImportedFileBatch` / `ImportedVideoSubtitlePair` helper로 분리되어, import classification과 actual load/report choreography의 owner boundary가 더 선명해졌다
   - `handleImportedFiles(_:)`의 actual paired/standalone load execution과 summary assembly는 now `applyImportedFileBatch(...)` helper로 분리되어, batch classification과 status/log reporting 사이의 execution seam도 독립 owner로 읽히게 됐다

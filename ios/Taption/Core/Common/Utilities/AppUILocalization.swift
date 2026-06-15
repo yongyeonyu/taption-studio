@@ -1,5 +1,13 @@
 import Foundation
+import OSLog
 import SwiftUI
+
+#if DEBUG
+private let appUILocalizationLogger = Logger(
+    subsystem: "com.taption.app",
+    category: "AppUILocalization"
+)
+#endif
 
 struct AppUILocalization: Equatable, Sendable {
     let language: HelpLanguage
@@ -178,7 +186,9 @@ private enum AppUILocalizationCache {
                 return plist
             }
         } catch {
-            print("Failed to load strings file for language \(langID): \(error)")
+            appUILocalizationLogger.error(
+                "Failed to load strings file for language \(langID, privacy: .public): \(error.localizedDescription, privacy: .public)"
+            )
         }
         return nil
     }

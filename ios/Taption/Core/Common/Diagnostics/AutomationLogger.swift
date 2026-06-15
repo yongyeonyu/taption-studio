@@ -1,4 +1,10 @@
 import Foundation
+import OSLog
+
+private let automationLoggerDiagnostics = Logger(
+    subsystem: "com.taption.app",
+    category: "AutomationLogger"
+)
 
 enum AutomationLogValue: Equatable, Sendable {
     case string(String)
@@ -107,7 +113,7 @@ final class AutomationLogger: @unchecked Sendable {
             }
         } catch {
             #if DEBUG
-            print("AutomationLogger failed: \(error.localizedDescription)")
+            automationLoggerDiagnostics.error("AutomationLogger failed: \(error.localizedDescription, privacy: .public)")
             #endif
         }
     }

@@ -1,20 +1,20 @@
 import UIKit
 
 enum SubtitleMultilineTextPolicy {
-    static let maxExplicitLineCount = 20
+    nonisolated static let maxExplicitLineCount = 20
 
-    static func normalizedLineBreaks(_ text: String) -> String {
+    nonisolated static func normalizedLineBreaks(_ text: String) -> String {
         text
             .replacingOccurrences(of: "\r\n", with: "\n")
             .replacingOccurrences(of: "\r", with: "\n")
             .replacingOccurrences(of: "\u{2028}", with: "\n")
     }
 
-    static func explicitLineCount(for text: String) -> Int {
+    nonisolated static func explicitLineCount(for text: String) -> Int {
         max(1, normalizedLineBreaks(text).components(separatedBy: "\n").count)
     }
 
-    static func clamped(_ text: String, maxLines: Int = maxExplicitLineCount) -> String {
+    nonisolated static func clamped(_ text: String, maxLines: Int = maxExplicitLineCount) -> String {
         let resolvedMaxLines = max(1, maxLines)
         let normalized = normalizedLineBreaks(text)
         let parts = normalized.components(separatedBy: "\n")
@@ -29,11 +29,11 @@ enum SubtitleMultilineTextPolicy {
         return resolved.joined(separator: "\n")
     }
 
-    static func clampedToMaxLines(_ text: String) -> String {
+    nonisolated static func clampedToMaxLines(_ text: String) -> String {
         clamped(text, maxLines: maxExplicitLineCount)
     }
 
-    static func displayLines(for text: String, maxLines: Int = maxExplicitLineCount) -> [String] {
+    nonisolated static func displayLines(for text: String, maxLines: Int = maxExplicitLineCount) -> [String] {
         let resolvedMaxLines = max(1, maxLines)
         let normalized = clamped(text, maxLines: resolvedMaxLines)
         let parts = normalized.components(separatedBy: "\n")
@@ -41,7 +41,7 @@ enum SubtitleMultilineTextPolicy {
         return Array(parts.prefix(resolvedMaxLines))
     }
 
-    static func candidateText(
+    nonisolated static func candidateText(
         replacing range: NSRange,
         in text: String,
         with replacement: String
@@ -56,7 +56,7 @@ enum SubtitleMultilineTextPolicy {
         return normalizedLineBreaks(nsText.replacingCharacters(in: range, with: replacement))
     }
 
-    static func canReplace(
+    nonisolated static func canReplace(
         range: NSRange,
         in text: String,
         with replacement: String

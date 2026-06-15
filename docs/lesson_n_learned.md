@@ -13,6 +13,14 @@
 
 ## Lessons
 
+### 2026-06-16
+- 장시간 렌더링/진단 루프에서는 `print`를 남기지 않는다.
+  - 이유: subtitle video export처럼 frame loop와 writer back-pressure wait loop를 타는 경로에서 stdout `print`가 남아 있으면 릴리즈 콘솔 노이즈가 커지고, 반복 대기 상황에서는 성능/원인 분석 신호도 흐려진다.
+  - 원칙: 앱 소스의 production diagnostics는 `OSLog.Logger`로 구조화하고, 반복 루프 로그는 `.debug` 레벨로 낮춘다. 정리 후에는 `rg -n "print\\(" ios/Taption`으로 실제 앱 소스 stdout 호출이 남지 않았는지 확인한다.
+- 순수 DTO / text policy / privacy copy accessor는 actor 상태를 소유하지 않는다는 사실을 `nonisolated`로 명시한다.
+  - 이유: Swift 6 모드로 갈수록 순수 계산 helper도 표시가 없으면 macro test 또는 background render path에서 main actor-isolation 경고가 커진다. 경고가 많아지면 진짜 UI state race와 단순 accessor 경고를 구분하기 어려워진다.
+  - 원칙: mutable UI state는 격리하되, `Sendable` 값 타입의 읽기 accessor와 renderer DTO initializer처럼 actor state가 없는 경로는 `nonisolated`를 붙여 경계가 보이게 한다.
+
 ### 2026-06-15
 - 자막편집모드의 위/아래 플로팅 내비게이션은 매 탭마다 실제 `UITextView` 포커스를 즉시 갈아끼우면 안 된다.
   - **이유**: 빠른 연타 중 이전 row의 `resign/unregister/blur`와 새 row의 `becomeFirstResponder`가 SwiftUI row 재생성과 겹치면, focus-retention shield가 비는 짧은 구간에 편집모드가 `.normal`로 내려가거나 키보드만 사라진 dead-touch 상태가 된다.

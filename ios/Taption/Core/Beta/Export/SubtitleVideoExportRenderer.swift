@@ -5,6 +5,7 @@ import CoreVideo
 import Darwin
 import Foundation
 import ImageIO
+import OSLog
 
 struct SubtitleVideoExportRenderedLine: Equatable, Sendable {
     let text: String
@@ -12,6 +13,20 @@ struct SubtitleVideoExportRenderedLine: Equatable, Sendable {
     let avatarCropMode: SpeakerAvatarCropMode?
     let avatarShowsBorder: Bool
     let speakerColorHex: String?
+
+    nonisolated init(
+        text: String,
+        avatarToken: String?,
+        avatarCropMode: SpeakerAvatarCropMode?,
+        avatarShowsBorder: Bool,
+        speakerColorHex: String?
+    ) {
+        self.text = text
+        self.avatarToken = avatarToken
+        self.avatarCropMode = avatarCropMode
+        self.avatarShowsBorder = avatarShowsBorder
+        self.speakerColorHex = speakerColorHex
+    }
 }
 
 struct SubtitleVideoExportRenderedCue: Equatable, Sendable {
@@ -22,7 +37,7 @@ struct SubtitleVideoExportRenderedCue: Equatable, Sendable {
     let speakerColorHex: String?
     let lines: [SubtitleVideoExportRenderedLine]
 
-    init(
+    nonisolated init(
         text: String,
         avatarToken: String?,
         avatarCropMode: SpeakerAvatarCropMode?,
@@ -124,6 +139,11 @@ enum SubtitleVideoExportRenderError: LocalizedError, Equatable, Sendable {
 }
 
 enum SubtitleVideoExportRenderer {
+    private nonisolated static let logger = Logger(
+        subsystem: "com.taption.app",
+        category: "SubtitleVideoExportRenderer"
+    )
+
     nonisolated static let freeRenderWidthLimit = 1920
 
     nonisolated static func overlayRenderHeight(
@@ -207,12 +227,12 @@ enum SubtitleVideoExportRenderer {
         settings: SubtitleStyleSettings,
         reportProgress: @escaping @Sendable (Double) async -> Void = { _ in }
     ) async throws -> URL {
-        print("--- RENDERSYNC ENTRY ---")
+        logger.debug("renderSync entry")
         let tempDirectoryURL = try TaptionTemporaryWorkspace.makeScopedDirectory(
             in: TaptionTemporaryWorkspace.exportDirectory(),
             prefix: "subtitle-video-export"
         )
-        print("--- SCOPED DIRECTORY CREATED ---")
+        logger.debug("scoped export directory created")
         let outputURL = tempDirectoryURL.appendingPathComponent(plan.outputFilename)
         try? FileManager.default.removeItem(at: outputURL)
 
@@ -223,7 +243,7 @@ enum SubtitleVideoExportRenderer {
         }
 
         let cues = makeCues(from: subtitles, settings: settings, fps: plan.fps)
-        print("--- CUES CREATED --- count: \(cues.count)")
+        logger.debug("cues created count=\(cues.count)")
         do {
             try await render(
                 plan: plan,
@@ -291,22 +311,22 @@ enum SubtitleVideoExportRenderer {
 
     private struct RenderedLineLayout {
         let line: SubtitleVideoExportRenderedLine
-        let strokeString: NSAttributedString
-        let shadowString: NSAttributedString?
+        nonisolated(unsafe) let strokeString: NSAttributedString
+        nonisolated(unsafe) let shadowString: NSAttributedString?
         let textSize: CGSize
         let avatarImage: CGImage?
         let avatarSize: CGFloat
         let avatarGap: CGFloat
 
-        var avatarBlockWidth: CGFloat {
+        nonisolated var avatarBlockWidth: CGFloat {
             avatarImage == nil ? 0 : avatarSize + avatarGap
         }
 
-        var rowWidth: CGFloat {
+        nonisolated var rowWidth: CGFloat {
             avatarBlockWidth + textSize.width
         }
 
-        var rowHeight: CGFloat {
+        nonisolated var rowHeight: CGFloat {
             max(textSize.height, avatarSize)
         }
     }
@@ -344,7 +364,7 @@ enum SubtitleVideoExportRenderer {
         outputSettings: [String: Any],
         reportProgress: @escaping @Sendable (Double) async -> Void
     ) async throws {
-        print("--- RENDER ENTRY ---")
+        logger.debug("render entry")
         try? FileManager.default.removeItem(at: outputURL)
         guard let writer = try? AVAssetWriter(outputURL: outputURL, fileType: fileType) else {
             throw SubtitleVideoExportRenderError.writerUnavailable
@@ -470,7 +490,11 @@ enum SubtitleVideoExportRenderer {
         while !writerInput.isReadyForMoreMediaData {
             loopCount += 1
             if loopCount % 500 == 0 {
-                print("--- WAIT FOR READY --- status: \(writer.status.rawValue), error: \(String(describing: writer.error)), isReady: \(writerInput.isReadyForMoreMediaData)")
+                // Keep back-pressure diagnostics out of stdout; this loop can run often on long renders.
+                let writerError = writer.error?.localizedDescription ?? "none"
+                logger.debug(
+                    "wait for ready status=\(writer.status.rawValue) error=\(writerError, privacy: .public) isReady=\(writerInput.isReadyForMoreMediaData)"
+                )
             }
             if Task.isCancelled {
                 throw SubtitleVideoExportRenderError.cancelled
