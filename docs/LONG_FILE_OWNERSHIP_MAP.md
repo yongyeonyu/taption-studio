@@ -9,7 +9,7 @@
 | File | Lines | Note |
 | --- | ---: | --- |
 | `Taption/Core/Release/Media/AV1HEVCTranscodingService.swift` | 2,168 | AV1 -> HEVC compatibility transcode owner. 2026-06-16 active export/output state scope, fallback cancellation propagation, fallback failure context, `videoOnlyOutputURL` cleanup, VLC progress throttle, iOS 18 AVFoundation async export/image generation migration 정리 |
-| `Taption/Core/Beta/Export/LumaProjectExport.swift` | 1,447 | 루마 프로젝트 XML 익스포터 |
+| `Taption/Core/Beta/Export/LumaProjectExport.swift` | 1,603 | 루마 프로젝트 XML 익스포터. 2026-06-16 `.lfpackage` 생성 시 비디오 원본/ZIP 전체를 중복 `Data`로 보관하던 경로를 스트리밍 store ZIP writer로 교체 |
 | `Taption/Core/Beta/Export/SubtitleVideoExportRenderer.swift` | 1,415 | 자막 비디오 렌더러 로직. 2026-06-16 stdout `print`를 OSLog로 치환하고 pure render DTO/accessor actor-isolation 경고를 정리 |
 | `Taption/UI/Release/ContentViewModel.swift` | 1,091 | release ViewModel facade. 기존 5,062줄에서 분할됐지만 상태 ownership seam 계속 점검 |
 | `Taption/Core/Common/Utilities/AppUIStrings.swift` | 949 | 다국어화 문자열 리소스. 이전 1,926줄에서 축소됐으나 domain split 여지는 유지 |
@@ -38,7 +38,7 @@
   - temp workspace / sibling copy lifecycle final release proof
   - AVFoundation direct export modern API regression proof 확대
 - `LumaProjectExport.swift`
-  - beta export memory-risk review
+  - `.lfpackage` streaming writer proof 유지
   - release1 excluded/gated boundary 재확인
 - `EditorCanvasView.swift`
   - 팝업/시트 모달 컨테이너 분리

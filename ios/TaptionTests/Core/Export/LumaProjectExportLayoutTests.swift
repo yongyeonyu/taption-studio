@@ -1,8 +1,13 @@
 import CoreGraphics
+import Foundation
 import Testing
 @testable import Taption
 
 struct LumaProjectExportLayoutTests {
+    private enum StoreZipParseError: Error {
+        case invalidArchive
+    }
+
     @Test func runtimeTitleSnapshotKeepsBackgroundPaddingInManualMode() async throws {
         let snapshot = LumaProjectExport.runtimeTitleLayoutSnapshot(
             text: "Taption",
@@ -49,5 +54,95 @@ struct LumaProjectExportLayoutTests {
         )
 
         #expect(snapshot.textRunBackgroundColor == "0.000000 0.000000 0.000000 0.000000")
+    }
+
+    @Test func newProjectPackageStreamsVideoIntoReadableStoreZip() async throws {
+        let fileManager = FileManager.default
+        let directory = fileManager.temporaryDirectory
+            .appendingPathComponent("LumaProjectExportLayoutTests-\(UUID().uuidString)", isDirectory: true)
+        try fileManager.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? fileManager.removeItem(at: directory) }
+
+        let videoURL = directory.appendingPathComponent("fixture clip.mov")
+        let videoData = Data((0..<8192).map { UInt8($0 % 251) })
+        try videoData.write(to: videoURL)
+
+        let video = FinalCutProjectExportVideo(
+            fileURL: videoURL,
+            displayName: "fixture clip.mov",
+            duration: 2,
+            fps: 30,
+            width: 720,
+            height: 1280
+        )
+        let subtitles = [
+            SubtitleSegment(index: 1, start: 0, end: 1.4, text: "Hello Luma"),
+            SubtitleSegment(index: 2, start: 1.5, end: 2, text: "Second line")
+        ]
+
+        let packageURLs = try LumaProjectExport.createNewProjectPackage(
+            video: video,
+            subtitles: subtitles,
+            styleSettings: SubtitleStyleSettings(),
+            outputDirectoryURL: directory
+        )
+
+        let packageURL = try #require(packageURLs.first)
+        #expect(packageURL.pathExtension == "lfpackage")
+        let entries = try Self.storeZipEntries(in: Data(contentsOf: packageURL))
+        #expect(entries["fixture clip.mov"] == videoData)
+
+        let archiveData = try #require(entries["fixture clip.lfarchive"])
+        let archive = try #require(JSONSerialization.jsonObject(with: archiveData) as? [String: Any])
+        #expect(archive["title"] as? String == "fixture clip")
+    }
+
+    private static func storeZipEntries(in data: Data) throws -> [String: Data] {
+        var entries: [String: Data] = [:]
+        var offset = 0
+        while offset + 4 <= data.count {
+            let signature = try readUInt32(data, at: offset)
+            if signature == 0x02014B50 || signature == 0x06054B50 {
+                break
+            }
+            guard signature == 0x04034B50 else {
+                throw StoreZipParseError.invalidArchive
+            }
+
+            let method = try readUInt16(data, at: offset + 8)
+            let compressedSize = Int(try readUInt32(data, at: offset + 18))
+            let nameLength = Int(try readUInt16(data, at: offset + 26))
+            let extraLength = Int(try readUInt16(data, at: offset + 28))
+            let nameStart = offset + 30
+            let nameEnd = nameStart + nameLength
+            let payloadStart = nameEnd + extraLength
+            let payloadEnd = payloadStart + compressedSize
+            guard method == 0,
+                  nameEnd <= data.count,
+                  payloadEnd <= data.count,
+                  let name = String(data: data[nameStart..<nameEnd], encoding: .utf8) else {
+                throw StoreZipParseError.invalidArchive
+            }
+            entries[name] = Data(data[payloadStart..<payloadEnd])
+            offset = payloadEnd
+        }
+        return entries
+    }
+
+    private static func readUInt16(_ data: Data, at offset: Int) throws -> UInt16 {
+        guard offset + 2 <= data.count else {
+            throw StoreZipParseError.invalidArchive
+        }
+        return UInt16(data[offset]) | (UInt16(data[offset + 1]) << 8)
+    }
+
+    private static func readUInt32(_ data: Data, at offset: Int) throws -> UInt32 {
+        guard offset + 4 <= data.count else {
+            throw StoreZipParseError.invalidArchive
+        }
+        return UInt32(data[offset])
+            | (UInt32(data[offset + 1]) << 8)
+            | (UInt32(data[offset + 2]) << 16)
+            | (UInt32(data[offset + 3]) << 24)
     }
 }
