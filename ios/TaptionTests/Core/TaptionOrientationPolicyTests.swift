@@ -28,4 +28,15 @@ final class TaptionOrientationPolicyTests: XCTestCase {
         XCTAssertFalse(mask.contains(.portrait))
         XCTAssertFalse(mask.contains(.portraitUpsideDown))
     }
+
+    func testBundledIPadOrientationMetadataAllowsPortraitStartup() throws {
+        let orientations = try XCTUnwrap(
+            Bundle.main.object(forInfoDictionaryKey: "UISupportedInterfaceOrientations~ipad") as? [String]
+        )
+
+        XCTAssertTrue(orientations.contains("UIInterfaceOrientationLandscapeLeft"))
+        XCTAssertTrue(orientations.contains("UIInterfaceOrientationLandscapeRight"))
+        XCTAssertTrue(orientations.contains("UIInterfaceOrientationPortrait"))
+        XCTAssertFalse(orientations.contains("UIInterfaceOrientationPortraitUpsideDown"))
+    }
 }
