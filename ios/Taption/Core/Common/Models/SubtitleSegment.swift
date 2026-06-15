@@ -1,6 +1,6 @@
 import Foundation
 
-struct SubtitleSegment: Identifiable, Equatable, Codable, Sendable {
+nonisolated struct SubtitleSegment: Identifiable, Equatable, Codable, Sendable {
     static let manualAddRowSource = "manual_add_row"
 
     let id: UUID

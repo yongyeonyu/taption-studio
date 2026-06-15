@@ -49,6 +49,7 @@
     - 2026-06-16 Dex keyboard overlay cleanup에서 현재 `keyboardNavigationOverlay`가 `EmptyView`로 빠져 있는 release UX에 맞춰 미사용 `FloatingKeyboardNavigationOverlayView` / `KeyboardNavigationWindowBridge` / `PassThroughWindow` 830줄을 제거했다. 커서 이동은 현행 특수 버튼과 text input navigation controller 경로로만 유지한다.
     - 2026-06-16 Dex input/layout isolation pass에서 `KeyboardNavigationOverlayPolicy`, `EditorWidgetLayout`, `EditorCanvasDebugOverrides`, `HomeBannerAdStandardSize`의 순수 값 타입/정책 namespace를 `nonisolated`로 명시해 Swift 6 test macro가 키보드/레이아웃 비교를 main actor conformance warning으로 만들지 않도록 경계를 정리했다.
     - 2026-06-16 Dex export/logging isolation pass에서 `AutomationLogValue`, `ExportStateModel` 계열 DTO, `AdMobAdapterRequest` 계열 광고 adapter value, `VideoSourceTimecode`, FCPXML export value, Luma layout snapshot 계열 pure metadata/value를 `nonisolated`로 명시해 export state / automation log / timecode/export tests의 Swift 6 actor-isolation warning source를 줄였다.
+    - 2026-06-16 Dex subtitle model isolation pass에서 `SubtitleSegment`와 `SubtitleSegmentIndexing` 계열 core model value를 `nonisolated`로 명시해 SRT/parser/formatter/indexing tests의 Swift 6 actor-isolation warning source를 줄였다.
   - 남은 일:
     1. [완료] findings를 `release-critical now / release-safe later / post-release` 문서 truth로 동기화 (`docs/old/RELEASE_CRITICAL_REFINDINGS.md`, historical reference)
     2. [완료] 현재 long-file seam 정리 1차 진행 (`AV1HEVCTranscodingService` lifecycle/failure context + `LumaProjectExport.swift` streaming package writer)

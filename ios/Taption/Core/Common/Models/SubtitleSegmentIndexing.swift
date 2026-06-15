@@ -1,6 +1,6 @@
 import Foundation
 
-struct SubtitleSegmentIndexSnapshot: Equatable, Sendable {
+nonisolated struct SubtitleSegmentIndexSnapshot: Equatable, Sendable {
     let displayIndexByID: [UUID: Int]
     let displayOffsetByID: [UUID: Int]
     let exportCueIndexByID: [UUID: Int]
@@ -12,7 +12,7 @@ struct SubtitleSegmentIndexSnapshot: Equatable, Sendable {
     }
 }
 
-enum SubtitleSegmentIndexing {
+nonisolated enum SubtitleSegmentIndexing {
     nonisolated static func displayIndexByID(for rows: [SubtitleSegment]) -> [UUID: Int] {
         var result: [UUID: Int] = [:]
         result.reserveCapacity(rows.count)
