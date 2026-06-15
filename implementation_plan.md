@@ -1,3 +1,36 @@
+# 2026-06-15 FableCodex clean-room workflow adoption
+
+We will adopt a few useful operating habits from the public FableCodex workflow into Taption's local agent docs without importing AGPL code, scripts, or long-form prompts. This batch is docs-only and keeps the existing Dex/Jammini ownership model intact.
+
+## Proposed Changes
+
+### 1. Tighten `AGENTS.md` operating rules
+
+#### [MODIFY] [AGENTS.md](file:///Users/u_mo_c/Documents/taption/AGENTS.md)
+- Add a clean-room rule for borrowing only workflow ideas from external agent repos.
+- Add `smallest discipline first` routing so narrow asks do not trigger oversized process.
+- Add an unknown-cause debugging contract: reproduce first, keep multiple hypotheses, and use the cheapest discriminating check.
+- Add an evidence checkpoint / final verification gate rule for multi-track or long autonomous work.
+- Add a conclusion-first closeout rule so in-scope work is not deferred into a vague “next step”.
+
+### 2. Mirror the same rules in collaboration docs
+
+#### [MODIFY] [docs/cooperation.md](file:///Users/u_mo_c/Documents/taption/docs/cooperation.md)
+- Define shared routing discipline for Dex/Jammini packets.
+- Add a debugging protocol for ambiguous regressions.
+- Add a closeout contract that treats `done` as verified done.
+
+### 3. Surface the workflow in the docs hub
+
+#### [MODIFY] [docs/README.md](file:///Users/u_mo_c/Documents/taption/docs/README.md)
+- Promote `docs/cooperation.md` into the main reading order and describe its routing/debugging/evidence role.
+
+## Verification Plan
+
+### Documentation Review
+- Review the diff for scope, wording, and consistency with the current delegate-first contract.
+- No build or tests are required because this batch is documentation-only.
+
 # 2026-06-15 AV1 import transcode prompt + software playback removal
 
 We will stop routing AV1 media through the SwiftVLC software playback path. Instead, AV1 imports will be intercepted before the editor opens, the user will be prompted to transcode to H.265 (HEVC), and the transcode session will preserve source orientation, resolution, and frame rate while using the highest compatible HEVC export preset.

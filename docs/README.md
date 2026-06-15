@@ -13,10 +13,11 @@ Before writing code or starting a development sprint, review these files in orde
 1. **Bootstrap Guide**: [AGENTS.md](../AGENTS.md) (Located at the project root - single source of truth for agent rules and bootstrap state)
 2. **Project Structure & Architecture**: [PROJECT_STRUCTURE.md](PROJECT_STRUCTURE.md) (Repo structure, layer rules, and file split guidelines)
 3. **Active Backlog Queue**: [ACTION_ITEMS.md](ACTION_ITEMS.md) (Current task list and priorities)
-4. **QA Policy & Test Plan**: [test_case.md](test_case.md) (Test categories, local fixtures, and expected verification criteria)
-5. **Latest Test Results**: [test_result.md](test_result.md) (Validation run logs and reports)
-6. **Handoff & Validation**: [HANDOFF.md](HANDOFF.md), [VALIDATION.md](VALIDATION.md) (Current handoff workflow and closeout checklist)
-7. **Release Checkpoints**: [releases/](releases/) (Chronological folder containing individual release notes)
+4. **Collaboration Contract**: [cooperation.md](cooperation.md) (Dex/Jammini delegation rules, debugging discipline, and evidence checkpoints)
+5. **QA Policy & Test Plan**: [test_case.md](test_case.md) (Test categories, local fixtures, and expected verification criteria)
+6. **Latest Test Results**: [test_result.md](test_result.md) (Validation run logs and reports)
+7. **Handoff & Validation**: [HANDOFF.md](HANDOFF.md), [VALIDATION.md](VALIDATION.md) (Current handoff workflow and closeout checklist)
+8. **Release Checkpoints**: [releases/](releases/) (Chronological folder containing individual release notes)
 
 ---
 

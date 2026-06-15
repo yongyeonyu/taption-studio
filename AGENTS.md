@@ -58,6 +58,7 @@
   - `유진`: editor workflow / interaction clarity
 - non-trivial 작업에서는 덱스가 안전한 support slice를 찾아 잼민이에게 위임할 수 있다.
 - 기본 운영은 `delegate-first`다. 사용자가 지시하는 거의 모든 비자명 작업은 먼저 잼민이에게 좁고 검토 가능한 slice로 맡기고, 덱스는 직접 해야 한다고 판단한 부분만 직접 수행한다.
+- 외부 agent 레포나 프롬프트를 참고할 때는 코드, 스크립트, 긴 프롬프트를 그대로 들여오지 않는다. 필요한 운영 원칙만 clean-room으로 요약해 로컬 문서와 로컬 구현에 반영한다.
 - 여러 planning/review/refactor 항목을 동시에 보낼 때는 잼민이에게 큐리스트를 한 번에 전달한다.
 - 잼민이는 놀리면 안 된다. 잼민이 대화가 idle 상태로 보이거나 현재 owner task가 비어 있으면, 덱스는 `ios/Scripts/jammini_watchdog.sh`로 상태를 확인하고 품질 개선 숙제를 계속 발급한다.
 - 잼민이(서브에이전트 포함)는 덱스(Codex)로부터 일감(Task)을 수신하거나 작업을 위임받으면, 해당 사실과 구체적인 일감 내용을 즉시 이 활성 루트 대화 세션에 기록(Log)하여 사용자에게 알려야 한다. (사용자가 협업 상황을 명확히 알 수 있도록 함)
@@ -174,11 +175,14 @@ ios/Scripts/jammini_watchdog.sh --watch --interval-seconds 30
 - 기능 변화가 있으면 Help, 테스트, 필요한 경우 보고 문서도 같은 배치에서 갱신한다.
 - 검색은 `rg`, 편집은 `apply_patch`를 기본으로 한다.
 - non-trivial 작업은 기본적으로 잼민이에게 안전한 support slice를 먼저 위임한다. 덱스는 직접 해야 할 이유가 명확한 부분만 직접 맡는다.
+- 요청을 받으면 먼저 작업 크기에 맞는 최소 규율을 고른다. 단건 수정은 좁은 구현 루프, 원인 미상 버그는 `재현 -> 3가설 -> 가장 싼 구분 실험`, 다중트랙 작업은 `implementation_plan.md` 또는 handoff 기준의 증거 게이트를 사용한다.
 - 추측보다 증거를 우선한다.
   - gesture / timeline / touch 문제는 스냅샷만으로 끝내지 않는다.
   - 기본 검증은 수정 owner와 인접 영향 경로의 unit/build/log 증거까지만 잡고, broad simulator regression은 사용자 요청 시에만 확장한다.
   - 가능한 한 unit/build/log/local fixture 증거를 먼저 쌓고, 실기기 미연결일 때만 simulator를 사용한다.
   - 연결된 iPad 증거는 사용자가 요청했거나 실제 기기 검증이 작업 범위일 때만 쓴다.
+- UI, interaction, artifact 계열 수정은 패치 후 실제 관찰 경로에서 한 번 더 본다. screenshot, simulator, connected iPad 중 작업 범위에 맞는 가장 좁은 환경으로 다시 확인한다.
+- closeout은 결론 우선으로 작성한다. 요청 범위 안에 남은 필수 작업이 있으면 끝내기 전에 수행하고, 정말 남겨야 할 경우에는 왜 이번 턴에서 닫지 않았는지 근거를 적는다.
 
 ## 빠른 owner 지도
 - 앱 진입
@@ -312,6 +316,14 @@ Scripts/write_morning_report.sh
    - 툴이 실행하는 커밋, 푸쉬, 빌드, 테스트 명령들의 상세 출력을 최소화하십시오. (예: `vite build` 시 `--logLevel error` 추가, Xcode 빌드/테스트는 `Scripts/lib/xcode_logging.sh` 기반 wrapper 또는 `-quiet`를 기본으로 쓰고 성공 시 전체 로그를 흘리지 않는다). LLM 컨텍스트 토큰 소모를 방지하여 토큰 예산을 절약해야 합니다.
 5. **둠 루프 방지 (Revert & Reset)**:
    - 에러 해결에 실패하는 챗 사이클이 3번 이상 반복되면("둠 루프"), 강제로 마지막 정상 커밋/상태로 롤백하고 에러 상태를 객관적으로 분석하여 접근 방식을 전환하십시오.
+6. **작업 크기별 최소 규율 선택 (Smallest Discipline First)**:
+   - 모든 요청에 같은 무게의 절차를 적용하지 마십시오. file-scoped review면 file-scoped review만, 단건 수정이면 단건 수정 루프만, 원인 미상 버그면 디버깅 루프만 적용하십시오.
+7. **원인 미상 버그는 가설 경쟁으로 푼다 (Hypothesis-Driven Debugging)**:
+   - 재현 전에 수정하지 마십시오. 최소 세 가지 경쟁 가설을 적고, 각 가설을 가장 싸게 구분할 수 있는 측정부터 실행하십시오. 맞는 단서뿐 아니라 틀린 단서도 남겨 전체 인과 사슬을 설명해야 합니다.
+8. **장시간 / 다중트랙 작업은 증거 게이트를 둔다 (Evidence Checkpoints)**:
+   - planning/review/refactor가 두 갈래 이상으로 병렬 진행되거나 owner가 장시간 자율 수행을 기대하는 작업은 `implementation_plan.md` 또는 active handoff 파일에 현재 증거, 남은 리스크, 다음 검증 게이트를 짧게 유지하십시오.
+9. **완료 보고는 결론 우선 (Conclusion First Closeout)**:
+   - owner 질문에 대한 결론이나 완료 상태를 먼저 말하십시오. 아직 요청 범위 안에 남아 있는 일을 막연한 “다음에 할 것”으로 미루지 마십시오. 검증을 생략했다면 무엇을 왜 생략했는지 명시하십시오.
 
 ---
 
@@ -345,6 +357,7 @@ Scripts/write_morning_report.sh
 ## 새 채팅에서 이렇게 행동하면 된다
 - 이 파일만 보고 현재 브랜치와 dirty worktree를 확인한다.
 - 협업이 필요한 비자명 작업이면 `docs/cooperation.md`를 읽고 잼민이 support slice를 정한다.
+- 요청 종류에 맞는 최소 규율을 먼저 정한다. 원인 미상 버그는 재현과 경쟁 가설부터, 단건 구현은 좁은 루프부터, 장시간/다중트랙 작업은 `implementation_plan.md` 증거 게이트부터 시작한다.
 - 그다음 `docs/ACTION_ITEMS.md` 최상단 item의 `Dex 확인`과 `Jammini 승인 필요`를 먼저 읽고 실행 범위를 고정한다.
 - 상세 구조와 디렉토리 지도는 `docs/PROJECT_STRUCTURE.md`와 `docs/README.md`를 참고한다.
 - 사용자가 말하는 일상 용어와 코드 간의 정확한 매칭을 위해 항상 `docs/term_mapping.md`를 먼저 참고한다.

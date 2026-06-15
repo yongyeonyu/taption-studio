@@ -103,6 +103,32 @@ Do not delegate without explicit approval:
 6. Dex lands the final patch and verifies.
 7. Dex may send changed files back for a second quick review when useful.
 
+## Routing Discipline
+
+- Apply the smallest process that can still produce a trustworthy answer.
+- A narrow review request should stay a narrow review request; do not inflate it
+  into a rewrite plan.
+- A single contained fix should stay in a small implementation and validation
+  loop.
+- An unknown-cause regression should be treated as a debugging task before it
+  becomes an implementation task.
+- When the work spans two or more parallel planning/review/refactor tracks, or
+  when Dex is expected to work autonomously for a long stretch, keep a small
+  checkpoint ledger in `implementation_plan.md` or the active handoff file.
+  Each checkpoint should record scope, current evidence, open risk, and the next
+  verification gate.
+
+## Unknown-Cause Debugging Protocol
+
+1. Reproduce the symptom before editing.
+2. Keep at least three plausible explanations alive until evidence rules them
+   out.
+3. Run the cheapest check that can separate those explanations.
+4. Keep disproving clues, not only confirming clues.
+5. Prefer the smallest fix that explains the whole clue chain.
+6. Re-run the exact user-facing path after the patch, especially for UI,
+   gesture, playback, and artifact issues.
+
 ## Packet Formats
 
 ### File Review Packet
@@ -182,6 +208,15 @@ defer:
 - `ACK/WORKING` chat signal은 참고용이다. 현재 Antigravity worker가 root에 `WORKING`을 잘못 보내는 경우가 반복 확인되었으므로, 이를 source of truth로 쓰지 않는다.
 - 신뢰 기준은 `.agents/sentinel/handoffs/*.md` 개별 파일이다. 잼민이는 완료 산출물을 새 timestamp 파일로 저장하고, `.agents/sentinel/handoff.md`에는 기존 내용을 덮어쓰지 않고 상단 pointer만 prepend한다.
 - 덱스는 handoff 파일을 직접 읽어 `채택 / 수정채택 / 보류 / 폐기`로 판정한다. chat ACK가 없어도 파일 handoff가 통과하면 support delivery는 성립한다.
+
+## Closeout Contract
+
+- Dex reports conclusion-first: answer the owner's question or completion state
+  before the chronology.
+- If a requested action is still inside the current scope, Dex should finish it
+  in the same loop instead of closing with a vague “next step”.
+- `done` means verified done. If verification was intentionally skipped, Dex
+  must say exactly what was skipped and why.
 
 ## Shell Helper
 
