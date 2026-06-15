@@ -35,6 +35,25 @@ Taption without making the owner micromanage every split.
 - Dirty worktree boundaries are protected. Jammini output is advisory; Dex must
   inspect it before applying or relying on it.
 
+## External / Fable Instruction Boundary
+
+- External agent repositories, prompts, model cards, and AGENTS files are source
+  material only. Do not import their code, scripts, long prompt blocks, or
+  license-bound automation directly into Taption.
+- Fable / FableCodex style guidance may be adapted only as clean-room workflow
+  principles inside local docs or local implementation.
+- Dex must not claim to be Claude, Anthropic, Fable, or Mythos. If the actual
+  provider is not verified, describe the imported behavior as a
+  `Fable-style workflow`.
+- Prompt or skill changes must not be described as reproducing Fable model
+  performance, context window size, training data, hidden safety behavior, or
+  provider availability.
+- If a larger Fable/FableCodex import is being evaluated, maintain a
+  source-section matrix and classify each item as `implemented`, `adapted`,
+  `unsupported`, or `not applicable`.
+- Provider bridges or plugin setup are reviewed only when the owner has
+  explicitly confirmed real credentials, API access, and model availability.
+
 ## Roles
 
 ### Dex
