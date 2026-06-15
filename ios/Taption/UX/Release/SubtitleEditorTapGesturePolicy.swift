@@ -1,23 +1,23 @@
 import Foundation
 
-enum SubtitleEditorTapTarget: Equatable, Sendable {
+nonisolated enum SubtitleEditorTapTarget: Equatable, Sendable {
     case rowChrome
     case timeTag
     case subtitleText
 }
 
-enum SubtitleEditorTapIntent: Equatable, Sendable {
+nonisolated enum SubtitleEditorTapIntent: Equatable, Sendable {
     case none
     case select
     case beginTextEditing
 }
 
-enum SubtitleEditorAccessoryIntent: Equatable, Sendable {
+nonisolated enum SubtitleEditorAccessoryIntent: Equatable, Sendable {
     case requestTimeTagEdit
     case beginTextEditing
 }
 
-enum SubtitleEditorTapGesturePolicy {
+nonisolated enum SubtitleEditorTapGesturePolicy {
     static func intent(
         target: SubtitleEditorTapTarget,
         tapCount: Int,

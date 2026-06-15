@@ -1,6 +1,6 @@
 import CoreGraphics
 
-struct TimelineTrackpadSurfaceLayout: Equatable {
+nonisolated struct TimelineTrackpadSurfaceLayout: Equatable {
     static let specialAreaStrokeOpacity: CGFloat = 0.88
     static let toolButtonSize: CGFloat = 28
     static let toolButtonSpacing: CGFloat = 10
@@ -74,7 +74,7 @@ struct TimelineTrackpadSurfaceLayout: Equatable {
     }
 }
 
-struct TrackpadZoomToolGlyphRGB: Equatable, Sendable {
+nonisolated struct TrackpadZoomToolGlyphRGB: Equatable, Sendable {
     let red: Double
     let green: Double
     let blue: Double

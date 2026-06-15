@@ -1,12 +1,12 @@
 import CoreGraphics
 import Foundation
 
-enum SubtitleSegmentBodyDragIntent: Equatable, Sendable {
+nonisolated enum SubtitleSegmentBodyDragIntent: Equatable, Sendable {
     case none
     case move
 }
 
-enum SubtitleSegmentSliceGesture {
+nonisolated enum SubtitleSegmentSliceGesture {
     static let defaultSegmentHeight: CGFloat = 70
 
     static func intentForChanged(translation: CGSize) -> SubtitleSegmentBodyDragIntent {

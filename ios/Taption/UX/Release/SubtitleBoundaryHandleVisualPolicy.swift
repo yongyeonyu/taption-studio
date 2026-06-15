@@ -1,12 +1,12 @@
 import CoreGraphics
 import Foundation
 
-enum SubtitleBoundaryHandleKind: Sendable {
+nonisolated enum SubtitleBoundaryHandleKind: Sendable {
     case arrow
     case diamond
 }
 
-enum SubtitleBoundaryArrowMetrics {
+nonisolated enum SubtitleBoundaryArrowMetrics {
     static let legacyVisibleSize: CGFloat = 24
     static let visibleSize: CGFloat = 24
     static let visibleWidth: CGFloat = visibleSize
@@ -22,7 +22,7 @@ enum SubtitleBoundaryArrowMetrics {
     static let bodyHeightRatio: CGFloat = shaftHalfHeightRatio * 2
 }
 
-struct SubtitleBoundaryHandleRGB: Equatable, Sendable {
+nonisolated struct SubtitleBoundaryHandleRGB: Equatable, Sendable {
     let red: Double
     let green: Double
     let blue: Double
@@ -64,7 +64,7 @@ struct SubtitleBoundaryHandleRGB: Equatable, Sendable {
     )
 }
 
-struct SubtitleBoundaryHandleVisualState: Equatable, Sendable {
+nonisolated struct SubtitleBoundaryHandleVisualState: Equatable, Sendable {
     let fill: SubtitleBoundaryHandleRGB
     let scale: Double
     let isHighlighted: Bool

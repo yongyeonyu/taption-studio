@@ -1,25 +1,25 @@
 import Foundation
 import CoreGraphics
 
-enum TimelineTrackpadSingleFingerGestureDecision: Equatable {
+nonisolated enum TimelineTrackpadSingleFingerGestureDecision: Equatable {
     case pending
     case playheadDrag
     case pan
 }
 
-enum TimelineTrackpadTwoFingerGestureDecision: Equatable {
+nonisolated enum TimelineTrackpadTwoFingerGestureDecision: Equatable {
     case pending
     case slice
     case pinch
 }
 
-enum PlayheadHandleDragIntentDecision: Equatable {
+nonisolated enum PlayheadHandleDragIntentDecision: Equatable {
     case pending
     case playheadDrag
     case slice
 }
 
-enum TimelineTrackpadGesturePolicy {
+nonisolated enum TimelineTrackpadGesturePolicy {
     static let singleFingerPlayheadHoldDelay: TimeInterval = 0.20
     static let singleFingerPanTranslationThreshold: CGFloat = 4.5
     static let twoFingerPinchScaleThreshold: CGFloat = 0.025
@@ -208,7 +208,7 @@ struct PlayheadDragFrameJitterFilter: Equatable, Sendable {
 }
 
 private extension CGPoint {
-    func distance(to other: CGPoint) -> CGFloat {
+    nonisolated func distance(to other: CGPoint) -> CGFloat {
         hypot(x - other.x, y - other.y)
     }
 }
