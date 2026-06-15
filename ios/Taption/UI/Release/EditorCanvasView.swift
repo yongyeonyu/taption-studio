@@ -498,10 +498,10 @@ struct EditorCanvasView: View {
                 topReservedHeight: topReservedHeight,
                 containerHeight: proxy.size.height
             )
-            let subtitleSegmentsWidgetFrame = subtitleSegmentsWidgetFrame(
-                from: specs,
-                topReservedHeight: topReservedHeight,
-                containerHeight: proxy.size.height
+            let subtitleSegmentsWidgetFrame = widgetFrame(
+                for: .subtitleSegments,
+                from: widgetSpecs,
+                topReservedHeight: topReservedHeight
             )
             let waveformWidgetFrame = waveformWidgetFrame(
                 from: specs,
@@ -531,6 +531,7 @@ struct EditorCanvasView: View {
                             for: spec.kind,
                             padLandscapeLayout: padLandscapeLayout,
                             specs: specs,
+                            renderedSpecs: widgetSpecs,
                             topReservedHeight: topReservedHeight,
                             containerHeight: proxy.size.height
                         )

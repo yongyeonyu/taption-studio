@@ -262,6 +262,7 @@ extension EditorCanvasView {
         for kind: EditorWidgetKind,
         padLandscapeLayout: EditorPadLandscapeLayout?,
         specs: [EditorWidgetSpec],
+        renderedSpecs: [EditorWidgetSpec],
         topReservedHeight: CGFloat,
         containerHeight: CGFloat
     ) -> some View {
@@ -399,7 +400,7 @@ extension EditorCanvasView {
                     isSelectedSubtitleLoopPlaybackActive: isSelectedSubtitleLoopPlaybackActive,
                     editingSubtitleID: editingTimelineSubtitleID,
                     keepsTouchWidgetVisibleDuringEditing: isPortraitIntegratedEditMode,
-                    keyboardNavigationMode: isPortraitIntegratedEditMode ? activeKeyboardNavigationMode : nil,
+                    keyboardNavigationMode: editingTimelineSubtitleID != nil ? activeKeyboardNavigationMode : nil,
                     splitPreview: pendingSubtitleSplitDraft?.preview,
                     subtitleSplitDraft: pendingSubtitleSplitDraft,
                     silencePlayheadAddDraft: pendingSilencePlayheadAddDraft,
@@ -491,6 +492,7 @@ extension EditorCanvasView {
                     onUserNavigationStarted: handleTimelineUserNavigationStarted,
                     onKeyboardNavigationTouchBegan: beginKeyboardNavigationInteraction,
                     onKeyboardNavigationTouchEnded: textInputNavigationController.endKeyboardNavigationInteraction,
+                    onKeyboardNavigationEnter: pressKeyboardNavigationEnter,
                     onKeyboardNavigationMoveUp: moveKeyboardNavigationUp,
                     onKeyboardNavigationMoveDown: moveKeyboardNavigationDown,
                     onKeyboardNavigationMoveLeft: moveKeyboardNavigationLeft,
@@ -517,13 +519,14 @@ extension EditorCanvasView {
             )
         case .bottomMenu:
             let playbackTransportLiftAdjustment = transportLiftAdjustment(
-                subtitleSegmentsFrame: subtitleSegmentsWidgetFrame(
-                    from: specs,
-                    topReservedHeight: topReservedHeight,
-                    containerHeight: containerHeight
+                subtitleSegmentsFrame: widgetFrame(
+                    for: .subtitleSegments,
+                    from: renderedSpecs,
+                    topReservedHeight: topReservedHeight
                 ),
-                bottomMenuFrame: bottomMenuWidgetFrame(
-                    from: specs,
+                bottomMenuFrame: widgetFrame(
+                    for: .bottomMenu,
+                    from: renderedSpecs,
                     topReservedHeight: topReservedHeight
                 )
             )

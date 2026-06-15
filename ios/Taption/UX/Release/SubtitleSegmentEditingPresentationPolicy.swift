@@ -10,15 +10,24 @@ enum SubtitleSegmentEditingPresentationPolicy {
         isEditing ? .center : .leading
     }
 
-    static func supportsDirectBoundaryEditing(isGap: Bool) -> Bool {
-        !isGap
+    static func supportsDirectBoundaryEditing(
+        isGap: Bool,
+        isEditing: Bool = false,
+        allowsEditingBoundaryControls: Bool = false
+    ) -> Bool {
+        !isGap && (!isEditing || allowsEditingBoundaryControls)
     }
 
     static func showsBoundaryArrows(
         arrowsVisible: Bool,
         isEditing: Bool,
-        isGap: Bool
+        isGap: Bool,
+        allowsEditingBoundaryControls: Bool = false
     ) -> Bool {
-        supportsDirectBoundaryEditing(isGap: isGap) && arrowsVisible && !isEditing
+        supportsDirectBoundaryEditing(
+            isGap: isGap,
+            isEditing: isEditing,
+            allowsEditingBoundaryControls: allowsEditingBoundaryControls
+        ) && arrowsVisible
     }
 }

@@ -9,6 +9,7 @@ struct SubtitleGlobalCanvasView: View {
     let zoomState: TimelineZoomState
     @Binding var viewportState: TimelineViewportState
     let followsPlaybackCentered: Bool
+    var showsPlayheadIndicator = true
     let onUserNavigationStarted: () -> Void
     let onScrubFrame: (Int, Bool) -> Void
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
@@ -181,11 +182,13 @@ struct SubtitleGlobalCanvasView: View {
             with: .color(editorInterfaceSettings.palette.accentPrimaryStroke),
             lineWidth: 2
         )
-        drawPlayheadIndicator(
-            snapshot: snapshot,
-            viewportRect: viewportRect,
-            context: context
-        )
+        if showsPlayheadIndicator {
+            drawPlayheadIndicator(
+                snapshot: snapshot,
+                viewportRect: viewportRect,
+                context: context
+            )
+        }
     }
 
     private func drawDivider(y: CGFloat, in rect: CGRect, strokeColor: Color, context: GraphicsContext) {

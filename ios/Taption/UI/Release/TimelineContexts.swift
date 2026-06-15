@@ -181,6 +181,7 @@ struct TimelineInteractionCallbacks {
     let onUserNavigationStarted: () -> Void
     let onKeyboardNavigationTouchBegan: () -> Void
     let onKeyboardNavigationTouchEnded: () -> Void
+    let onKeyboardNavigationEnter: () -> Void
     let onKeyboardNavigationMoveUp: () -> Void
     let onKeyboardNavigationMoveDown: () -> Void
     let onKeyboardNavigationMoveLeft: () -> Void

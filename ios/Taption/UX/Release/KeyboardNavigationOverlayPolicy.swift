@@ -40,7 +40,7 @@ enum KeyboardNavigationOverlayPolicy {
     static let moveArmLongPressDuration: TimeInterval = 0.3
     static let fixedWidgetVerticalPadding: CGFloat = 20
     static let fixedWidgetMinimumSide: CGFloat = 78
-    static let fixedWidgetMaximumSide: CGFloat = 190
+    static let fixedWidgetMaximumSide: CGFloat = 240
     // Keep the floating handle effectively real-time while still filtering
     // sub-pixel noise that can trigger unnecessary state churn.
     static let dragUpdateMinimumDelta: CGFloat = 0.01
@@ -55,9 +55,7 @@ enum KeyboardNavigationOverlayPolicy {
         keyboardHeight: CGFloat,
         isTimelineEditing: Bool
     ) -> Bool {
-        containerSize.height > containerSize.width
-            && keyboardHeight > 80
-            && isTimelineEditing
+        isTimelineEditing
     }
 
     static func fixedTouchWidgetSide(availableHeight: CGFloat) -> CGFloat {

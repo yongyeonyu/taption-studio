@@ -635,8 +635,10 @@ struct SubtitleFrameTrackView: View {
                         fps: fps,
                         frameRanges: displayFrameRanges
                     )
-                    let supportsDirectBoundaryEditing = context.editingSubtitleID == nil && SubtitleSegmentEditingPresentationPolicy.supportsDirectBoundaryEditing(
-                        isGap: block.segment.isGap
+                    let supportsDirectBoundaryEditing = SubtitleSegmentEditingPresentationPolicy.supportsDirectBoundaryEditing(
+                        isGap: block.segment.isGap,
+                        isEditing: context.editingSubtitleID != nil,
+                        allowsEditingBoundaryControls: context.editingSubtitleID != nil
                     )
                     let isStartPlayheadSnap = AttachedBoundaryPlayheadSnapPolicy.shouldUsePlayheadSnap(
                         feedback: renderedSnapFeedback,
@@ -760,11 +762,12 @@ struct SubtitleFrameTrackView: View {
                         }
                     }
 
-                    if (context.editingSubtitleID == nil && SubtitleSegmentEditingPresentationPolicy.showsBoundaryArrows(
+                    if SubtitleSegmentEditingPresentationPolicy.showsBoundaryArrows(
                         arrowsVisible: showsSegmentBoundaryArrows,
-                        isEditing: block.segment.id == context.editingSubtitleID,
-                        isGap: block.segment.isGap
-                    )) || gestureManager.isSegmentMovingAsWhole(block.segment.id) {
+                        isEditing: context.editingSubtitleID != nil,
+                        isGap: block.segment.isGap,
+                        allowsEditingBoundaryControls: context.editingSubtitleID != nil
+                    ) || gestureManager.isSegmentMovingAsWhole(block.segment.id) {
                     SubtitleBoundaryArrowHandleView(
                         segmentID: block.segment.id,
                         edge: .start,
@@ -848,11 +851,12 @@ struct SubtitleFrameTrackView: View {
                             .zIndex(block.segment.id == context.selectedSubtitleID ? 27 : 26)
                         }
                     }
-                    if (context.editingSubtitleID == nil && SubtitleSegmentEditingPresentationPolicy.showsBoundaryArrows(
+                    if SubtitleSegmentEditingPresentationPolicy.showsBoundaryArrows(
                         arrowsVisible: showsSegmentBoundaryArrows,
-                        isEditing: block.segment.id == context.editingSubtitleID,
-                        isGap: block.segment.isGap
-                    )) || gestureManager.isSegmentMovingAsWhole(block.segment.id) {
+                        isEditing: context.editingSubtitleID != nil,
+                        isGap: block.segment.isGap,
+                        allowsEditingBoundaryControls: context.editingSubtitleID != nil
+                    ) || gestureManager.isSegmentMovingAsWhole(block.segment.id) {
                     SubtitleBoundaryArrowHandleView(
                         segmentID: block.segment.id,
                         edge: .end,

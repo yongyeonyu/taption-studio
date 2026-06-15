@@ -308,6 +308,14 @@ extension EditorCanvasView {
         }
     }
 
+    func pressKeyboardNavigationEnter() {
+        guard activeKeyboardNavigationMode != nil else {
+            textInputNavigationController.endKeyboardNavigationInteraction()
+            return
+        }
+        dismissActiveSubtitleEditor()
+    }
+
     private func requestVerticalKeyboardNavigation(
         _ direction: KeyboardNavigationOverlayVerticalDirection
     ) {

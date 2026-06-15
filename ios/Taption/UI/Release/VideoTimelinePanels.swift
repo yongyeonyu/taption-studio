@@ -27,8 +27,7 @@ struct SubtitleSegmentsPanelView: View {
                     trackHeightOverride: segmentBlockHeight + 6,
                     isPlaybackWidgetAtTop: isPlaybackWidgetAtTop
                 )
-                let showsTouchWidgetArea = (context.editingSubtitleID == nil || context.keepsTouchWidgetVisibleDuringEditing)
-                    && metrics.trackpadHeight > 0
+                let showsTouchWidgetArea = metrics.trackpadHeight > 0
                 let putsTouchWidgetAboveTimeline = context.keepsTouchWidgetVisibleDuringEditing
                     && editorInterfaceSettings.portraitKeyboardPosition == .aboveTrackpad
                 VStack(spacing: 0) {
@@ -60,6 +59,7 @@ struct SubtitleSegmentsPanelView: View {
                         zoomState: context.zoomState.wrappedValue,
                         viewportState: context.viewportState,
                         followsPlaybackCentered: context.isPlaying,
+                        showsPlayheadIndicator: !context.keepsTouchWidgetVisibleDuringEditing,
                         onUserNavigationStarted: callbacks.onUserNavigationStarted,
                         onScrubFrame: callbacks.onScrubToFrame
                     )
@@ -254,7 +254,7 @@ struct SubtitleSegmentsPanelView: View {
         let showsControlColumnOnLeft = TimelineTrackpadControlColumnPolicy.showsControlColumnOnLeft(
             toolColumnSide: editorInterfaceSettings.trackpadToolColumnSide
         )
-        let navigationWidgetAlignment: Alignment = showsControlColumnOnLeft ? .topTrailing : .topLeading
+        let navigationWidgetAlignment: Alignment = showsControlColumnOnLeft ? .topLeading : .topTrailing
 
         let trackpadMainArea = ZStack(alignment: navigationWidgetAlignment) {
             TimelineTrackpadView(
@@ -315,8 +315,7 @@ struct SubtitleSegmentsPanelView: View {
                 .padding(.trailing, 4)
             }
 
-            if context.keepsTouchWidgetVisibleDuringEditing,
-               let keyboardNavigationMode = context.keyboardNavigationMode {
+            if let keyboardNavigationMode = context.keyboardNavigationMode {
                 KeyboardNavigationFixedWidgetView(
                     mode: keyboardNavigationMode,
                     sideLength: KeyboardNavigationOverlayPolicy.fixedTouchWidgetSide(
@@ -324,13 +323,14 @@ struct SubtitleSegmentsPanelView: View {
                     ),
                     onDirectionalControlTouchBegan: callbacks.onKeyboardNavigationTouchBegan,
                     onDirectionalControlTouchEnded: callbacks.onKeyboardNavigationTouchEnded,
+                    onEnter: callbacks.onKeyboardNavigationEnter,
                     onMoveUp: callbacks.onKeyboardNavigationMoveUp,
                     onMoveDown: callbacks.onKeyboardNavigationMoveDown,
                     onMoveLeft: callbacks.onKeyboardNavigationMoveLeft,
                     onMoveRight: callbacks.onKeyboardNavigationMoveRight
                 )
                 .padding(.top, 10)
-                .padding(showsControlColumnOnLeft ? .trailing : .leading, 12)
+                .padding(showsControlColumnOnLeft ? .leading : .trailing, 12)
             }
         }
         .frame(width: layout.mainTrackpadSize.width, height: trackpadHeight)
@@ -464,9 +464,8 @@ struct SubtitleSegmentsPanelView: View {
     }
 
     private func dismissPortraitEditingForTouchpadInput() {
-        guard context.keepsTouchWidgetVisibleDuringEditing,
-              context.editingSubtitleID != nil else { return }
-        callbacks.onDismissEditingTouch()
+        // Portrait integrated editing is keyboard-always-on: touchpad, zoom,
+        // playback, and special controls must not end text editing.
     }
 
     private func cancelPendingSliceDraft() {

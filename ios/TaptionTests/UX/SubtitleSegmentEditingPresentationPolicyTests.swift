@@ -30,6 +30,14 @@ struct SubtitleSegmentEditingPresentationPolicyTests {
         )
         #expect(
             SubtitleSegmentEditingPresentationPolicy.showsBoundaryArrows(
+                arrowsVisible: true,
+                isEditing: true,
+                isGap: false,
+                allowsEditingBoundaryControls: true
+            )
+        )
+        #expect(
+            SubtitleSegmentEditingPresentationPolicy.showsBoundaryArrows(
                 arrowsVisible: false,
                 isEditing: false,
                 isGap: false
@@ -43,6 +51,13 @@ struct SubtitleSegmentEditingPresentationPolicyTests {
         )
         #expect(
             SubtitleSegmentEditingPresentationPolicy.supportsDirectBoundaryEditing(isGap: true) == false
+        )
+        #expect(
+            SubtitleSegmentEditingPresentationPolicy.supportsDirectBoundaryEditing(
+                isGap: true,
+                isEditing: true,
+                allowsEditingBoundaryControls: true
+            ) == false
         )
         #expect(
             SubtitleSegmentEditingPresentationPolicy.showsBoundaryArrows(

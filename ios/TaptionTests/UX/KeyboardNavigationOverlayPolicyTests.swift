@@ -96,7 +96,7 @@ struct KeyboardNavigationOverlayPolicyTests {
         #expect(moved != nil)
     }
 
-    @Test func portraitTimelineEditingUsesFixedTouchWidgetNavigationInsteadOfFloatingWindow() {
+    @Test func timelineEditingUsesFixedTouchWidgetNavigationInsteadOfFloatingWindow() {
         let portrait = CGSize(width: 1024, height: 1366)
         let landscape = CGSize(width: 1366, height: 1024)
 
@@ -108,14 +108,14 @@ struct KeyboardNavigationOverlayPolicyTests {
             )
         )
         #expect(
-            !KeyboardNavigationOverlayPolicy.usesFixedTouchWidgetNavigation(
+            KeyboardNavigationOverlayPolicy.usesFixedTouchWidgetNavigation(
                 containerSize: landscape,
                 keyboardHeight: 420,
                 isTimelineEditing: true
             )
         )
         #expect(
-            !KeyboardNavigationOverlayPolicy.usesFixedTouchWidgetNavigation(
+            KeyboardNavigationOverlayPolicy.usesFixedTouchWidgetNavigation(
                 containerSize: portrait,
                 keyboardHeight: 0,
                 isTimelineEditing: true

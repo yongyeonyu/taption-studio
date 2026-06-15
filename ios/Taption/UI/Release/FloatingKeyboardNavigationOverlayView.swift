@@ -281,6 +281,7 @@ struct KeyboardNavigationFixedWidgetView: View {
     let sideLength: CGFloat
     let onDirectionalControlTouchBegan: () -> Void
     let onDirectionalControlTouchEnded: () -> Void
+    let onEnter: () -> Void
     let onMoveUp: () -> Void
     let onMoveDown: () -> Void
     let onMoveLeft: () -> Void
@@ -297,17 +298,21 @@ struct KeyboardNavigationFixedWidgetView: View {
                         .stroke(editorInterfaceSettings.palette.touchWidgetBorder.opacity(0.72), lineWidth: 1)
                 )
 
-            Circle()
-                .fill(centerFillColor)
-                .overlay(Circle().stroke(centerStrokeColor, lineWidth: 1.5))
-                .frame(width: centerDiameter, height: centerDiameter)
-                .overlay(
-                    Image(systemName: "circle.grid.2x2.fill")
-                        .font(.system(size: max(12, centerDiameter * 0.35), weight: .medium))
-                        .foregroundStyle(centerIconColor)
-                )
+            FixedKeyboardNavigationButton(
+                content: .system("return"),
+                isEnabled: true,
+                diameter: centerDiameter,
+                fillColor: centerFillColor,
+                strokeColor: centerStrokeColor,
+                iconColor: centerIconColor,
+                onTouchBegan: onDirectionalControlTouchBegan,
+                onTouchEnded: onDirectionalControlTouchEnded,
+                onActivate: onEnter
+            )
                 .position(x: sideLength / 2, y: sideLength / 2)
-                .accessibilityHidden(true)
+                .accessibilityAddTraits(.isButton)
+                .accessibilityLabel(AppUIStrings.keyboardNavigationEnterTitle)
+                .accessibilityIdentifier("button.keyboard_navigation.enter")
 
             ForEach(controlPlacements, id: \.kind) { placement in
                 controlButton(for: placement.kind)
