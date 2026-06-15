@@ -51,6 +51,5 @@ final class TaptionAppDelegate: NSObject, UIApplicationDelegate {
             .forEach { window in
                 window.rootViewController?.setNeedsUpdateOfSupportedInterfaceOrientations()
             }
-        UIViewController.attemptRotationToDeviceOrientation()
     }
 }

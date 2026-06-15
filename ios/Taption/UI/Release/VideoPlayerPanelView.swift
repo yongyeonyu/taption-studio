@@ -314,7 +314,6 @@ private final class SystemVolumeBridge {
     private init() {
         volumeView.alpha = 0.0001
         volumeView.showsVolumeSlider = true
-        volumeView.showsRouteButton = false
         volumeView.isAccessibilityElement = false
         if let window = Self.keyWindow() {
             window.addSubview(volumeView)
