@@ -399,6 +399,7 @@ enum KeyboardNavigationOverlayPolicy {
         let keyboardTopY = max(topReservedHeight, containerHeight - lift)
         let focusedHeight = max(1, min(frame.height, focusedVisibleHeight ?? frame.height))
         lifted.origin.y = max(topReservedHeight, keyboardTopY - focusedHeight)
+        lifted.size.height = focusedHeight
         return lifted
     }
 
@@ -423,6 +424,7 @@ enum KeyboardNavigationOverlayPolicy {
     static func shouldDismissEditingOnSoftwareKeyboardHide(
         keyboardHeight: CGFloat,
         isFloatingNavigationInteractionActive: Bool,
+        isKeyboardRetentionActive: Bool,
         hasPendingSubtitleEditorTransfer: Bool,
         hasPendingSubtitleEditorFocusAcquisition: Bool,
         isSubtitleEditorTextFocused: Bool,
@@ -430,13 +432,11 @@ enum KeyboardNavigationOverlayPolicy {
         editingSubtitleEditorID: UUID?,
         editingTimelineSubtitleID: UUID?
     ) -> Bool {
-        if isSubtitleEditorTextFocused
-            || isTimelineSubtitleTextFocused
-            || hasPendingSubtitleEditorFocusAcquisition {
+        let isNavigationFocusAcquisition = hasPendingSubtitleEditorFocusAcquisition && isKeyboardRetentionActive
+        if isNavigationFocusAcquisition {
             return false
         }
-        return keyboardHeight > 80
-            && (editingSubtitleEditorID != nil || editingTimelineSubtitleID != nil)
+        return (editingSubtitleEditorID != nil || editingTimelineSubtitleID != nil)
             // Floating arrow/control taps are the only allowed software-hide
             // suppression path. Do not broaden this back to stale retention,
             // or the iPad keyboard hide key will refocus the editor.

@@ -109,6 +109,29 @@ extension EditorSettingsPopupView {
         )
     }
 
+    var portraitKeyboardPositionRow: some View {
+        segmentedSettingRow(
+            title: uiText(AppUIStrings.settingsPortraitKeyboardPositionTitle),
+            detail: uiText(AppUIStrings.settingsPortraitKeyboardPositionDetail),
+            selection: Binding(
+                get: { settings.portraitKeyboardPosition },
+                set: { onChange(settings.updatingPortraitKeyboardPosition($0)) }
+            ),
+            options: [
+                SettingsSegmentedOption(
+                    value: .belowTrackpad,
+                    title: uiText(AppUIStrings.settingsPortraitKeyboardBottomTitle)
+                ),
+                SettingsSegmentedOption(
+                    value: .aboveTrackpad,
+                    title: uiText(AppUIStrings.settingsPortraitKeyboardTopTitle)
+                )
+            ],
+            accessibilityID: "picker.settings.portrait_keyboard_position",
+            maxControlWidth: 260
+        )
+    }
+
     var timeFrameWidgetToggle: some View {
         settingToggleRow(
             title: uiText(AppUIStrings.settingsTimeFrameWidgetTitle),
@@ -474,6 +497,7 @@ extension EditorSettingsPopupView {
     var displayCategoryContent: some View {
         VStack(alignment: .leading, spacing: Metrics.rowSpacing) {
             playbackWidgetPositionRow
+            portraitKeyboardPositionRow
             timeFrameWidgetToggle
             subtitlePreviewWidgetToggle
             textSizeRow

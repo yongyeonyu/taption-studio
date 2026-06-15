@@ -185,6 +185,8 @@ struct EditorCanvasView: View {
     @State var floatingKeyboardNavigationCenter: CGPoint?
     @State var subtitleEditTextFocusTargetID: UUID?
     @State var pendingSubtitleEditTextFocusTask: Task<Void, Never>?
+    @State var didRequestForcedTimelineInlineEdit = false
+    @State var didRequestForcedSubtitleEditorInlineEdit = false
     @StateObject var textInputNavigationController = EditorTextInputNavigationController()
     @Environment(\.appUILocalization) var appUILocalization
 
@@ -760,6 +762,7 @@ struct EditorCanvasView: View {
         let shouldDismissEditing = KeyboardNavigationOverlayPolicy.shouldDismissEditingOnSoftwareKeyboardHide(
             keyboardHeight: keyboardHeight,
             isFloatingNavigationInteractionActive: textInputNavigationController.isKeyboardNavigationInteractionActive,
+            isKeyboardRetentionActive: textInputNavigationController.isKeyboardRetentionActive,
             hasPendingSubtitleEditorTransfer: textInputNavigationController.pendingSubtitleEditorTransferTargetID != nil,
             hasPendingSubtitleEditorFocusAcquisition: textInputNavigationController.hasPendingSubtitleEditorFocusAcquisition,
             isSubtitleEditorTextFocused: isSubtitleEditorTextFocused,

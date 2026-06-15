@@ -105,4 +105,40 @@ struct SubtitleMultilineTextInputViewTests {
         #expect(textView.text == "A")
         #expect(textValue == "A")
     }
+
+    @MainActor
+    @Test func lockedInputBlocksTextMutationWhileKeepingViewFocused() {
+        var textValue = "hello"
+        let bindingText = Binding<String>(
+            get: { textValue },
+            set: { textValue = $0 }
+        )
+        var focusedValue = true
+        let bindingFocused = Binding<Bool>(
+            get: { focusedValue },
+            set: { focusedValue = $0 }
+        )
+        let view = SubtitleMultilineTextInputView(
+            text: bindingText,
+            isFocused: bindingFocused,
+            font: .systemFont(ofSize: 16),
+            textColor: .white,
+            accessibilityIdentifier: "test",
+            isInputLocked: true
+        )
+        let coordinator = view.makeCoordinator()
+        let textView = UITextView()
+        textView.text = "hello"
+
+        let shouldChange = coordinator.textView(
+            textView,
+            shouldChangeTextIn: NSRange(location: 5, length: 0),
+            replacementText: "!"
+        )
+
+        #expect(shouldChange == false)
+        #expect(textView.text == "hello")
+        #expect(textValue == "hello")
+        #expect(focusedValue)
+    }
 }

@@ -2,17 +2,26 @@ import XCTest
 @testable import Taption
 
 final class TaptionOrientationPolicyTests: XCTestCase {
-    func testPhoneFallbackUsesLandscapeOnlyMask() {
-        let mask = TaptionOrientationPolicy.supportedMask(for: .phone)
+    func testPhoneFallbackUsesCurrentIPadOnlyReleaseMask() {
+        let mask = TaptionOrientationPolicy.supportedMask(for: .phone, hasHardwareKeyboard: false)
 
         XCTAssertTrue(mask.contains(.landscapeLeft))
         XCTAssertTrue(mask.contains(.landscapeRight))
-        XCTAssertFalse(mask.contains(.portrait))
+        XCTAssertTrue(mask.contains(.portrait))
         XCTAssertFalse(mask.contains(.portraitUpsideDown))
     }
 
-    func testPadUsesLandscapeOnlyMask() {
-        let mask = TaptionOrientationPolicy.supportedMask(for: .pad)
+    func testPadAllowsLandscapeAndPortraitIntegratedMode() {
+        let mask = TaptionOrientationPolicy.supportedMask(for: .pad, hasHardwareKeyboard: false)
+
+        XCTAssertTrue(mask.contains(.landscapeLeft))
+        XCTAssertTrue(mask.contains(.landscapeRight))
+        XCTAssertTrue(mask.contains(.portrait))
+        XCTAssertFalse(mask.contains(.portraitUpsideDown))
+    }
+
+    func testPadWithHardwareKeyboardStaysLandscapeOnly() {
+        let mask = TaptionOrientationPolicy.supportedMask(for: .pad, hasHardwareKeyboard: true)
 
         XCTAssertTrue(mask.contains(.landscapeLeft))
         XCTAssertTrue(mask.contains(.landscapeRight))

@@ -27,7 +27,18 @@ struct SubtitleSegmentsPanelView: View {
                     trackHeightOverride: segmentBlockHeight + 6,
                     isPlaybackWidgetAtTop: isPlaybackWidgetAtTop
                 )
+                let showsTouchWidgetArea = (context.editingSubtitleID == nil || context.keepsTouchWidgetVisibleDuringEditing)
+                    && metrics.trackpadHeight > 0
+                let putsTouchWidgetAboveTimeline = context.keepsTouchWidgetVisibleDuringEditing
+                    && editorInterfaceSettings.portraitKeyboardPosition == .aboveTrackpad
                 VStack(spacing: 0) {
+                    if showsTouchWidgetArea, putsTouchWidgetAboveTimeline {
+                        touchWidgetArea(
+                            trackpadHeight: metrics.trackpadHeight,
+                            totalWidth: proxy.size.width
+                        )
+                    }
+
                     SubtitleFrameTrackView(
                         context: context,
                         callbacks: callbacks,
@@ -67,10 +78,12 @@ struct SubtitleSegmentsPanelView: View {
                         )
                     }
 
-                    touchWidgetArea(
-                        trackpadHeight: metrics.trackpadHeight,
-                        totalWidth: proxy.size.width
-                    )
+                    if showsTouchWidgetArea, !putsTouchWidgetAboveTimeline {
+                        touchWidgetArea(
+                            trackpadHeight: metrics.trackpadHeight,
+                            totalWidth: proxy.size.width
+                        )
+                    }
                 }
             }
         }
@@ -118,6 +131,7 @@ struct SubtitleSegmentsPanelView: View {
                 accessibilityID: "button.trackpad.zoom_in",
                 accessibilityLabel: "Zoom subtitle segments in"
             ) {
+                dismissPortraitEditingForTouchpadInput()
                 updateZoom(viewportWidth: viewportWidth, tool: "zoom_in") {
                     context.zoomState.wrappedValue.zoomIn()
                 }
@@ -127,6 +141,7 @@ struct SubtitleSegmentsPanelView: View {
                 accessibilityID: "button.trackpad.zoom_out",
                 accessibilityLabel: "Zoom subtitle segments out"
             ) {
+                dismissPortraitEditingForTouchpadInput()
                 updateZoom(viewportWidth: viewportWidth, tool: "zoom_out") {
                     context.zoomState.wrappedValue.zoomOut()
                 }
@@ -137,6 +152,7 @@ struct SubtitleSegmentsPanelView: View {
                 accessibilityLabel: "Show 8 seconds zoom scale",
                 iconAccentColor: zoomToolIconColor(for: .oneFrameScale)
             ) {
+                dismissPortraitEditingForTouchpadInput()
                 updateZoom(viewportWidth: viewportWidth, tool: "one_frame_scale", forceCenterPlayhead: true) {
                     let totalDuration = context.videoState.duration > 0
                         ? context.videoState.duration
@@ -153,6 +169,7 @@ struct SubtitleSegmentsPanelView: View {
                     iconSizeOverride: 24,
                     fontWeightOverride: .light
                 ) {
+                    dismissPortraitEditingForTouchpadInput()
                     callbacks.onUserNavigationStarted()
                     context.zoomState.wrappedValue.fitToView()
                     context.viewportState.wrappedValue.resetToFit()
@@ -250,13 +267,31 @@ struct SubtitleSegmentsPanelView: View {
                 interactionState: touchWidgetPopupInteractionState,
                 forcePlayheadMovementMode: context.forceTrackpadPlayheadMovementMode,
                 onTouchShouldDismissEditing: callbacks.onTrackpadTouchShouldDismissEditing,
-                onTrackpadFocusFrameChanged: callbacks.onFocusViewportCenterFrame,
-                onTrackpadDoubleTap: callbacks.onTrackpadDoubleTap,
-                onTwoFingerSliceTriggered: callbacks.onTrackpadTwoFingerSliceTriggered,
-                onTwoFingerSliceVisualOffsetChanged: callbacks.onTrackpadTwoFingerSliceVisualOffsetChanged,
-                onPlayheadDragFrame: callbacks.onTrackpadPlayheadScrubToFrame,
+                onTrackpadFocusFrameChanged: { frame, finished in
+                    dismissPortraitEditingForTouchpadInput()
+                    callbacks.onFocusViewportCenterFrame(frame, finished)
+                },
+                onTrackpadDoubleTap: { frame in
+                    dismissPortraitEditingForTouchpadInput()
+                    callbacks.onTrackpadDoubleTap(frame)
+                },
+                onTwoFingerSliceTriggered: {
+                    dismissPortraitEditingForTouchpadInput()
+                    callbacks.onTrackpadTwoFingerSliceTriggered()
+                },
+                onTwoFingerSliceVisualOffsetChanged: { offset in
+                    dismissPortraitEditingForTouchpadInput()
+                    callbacks.onTrackpadTwoFingerSliceVisualOffsetChanged(offset)
+                },
+                onPlayheadDragFrame: { frame, finished in
+                    dismissPortraitEditingForTouchpadInput()
+                    callbacks.onTrackpadPlayheadScrubToFrame(frame, finished)
+                },
                 onPlayheadMovementModeChanged: callbacks.onTrackpadPlayheadMovementModeChanged,
-                onUserNavigationStarted: callbacks.onUserNavigationStarted
+                onUserNavigationStarted: {
+                    dismissPortraitEditingForTouchpadInput()
+                    callbacks.onUserNavigationStarted()
+                }
             )
 
             if voiceSurfaceState.showsSpeechPanel, let voiceInputSpeechSessionState = context.voiceInputSpeechSessionState {
@@ -297,18 +332,22 @@ struct SubtitleSegmentsPanelView: View {
                     onTogglePlayback: togglePlaybackFromSpecialArea,
                     onToggleSelectedSubtitleLoopPlayback: toggleSelectedSubtitleLoopPlaybackFromSpecialArea,
                     onScriptPrevious: {
+                        dismissPortraitEditingForTouchpadInput()
                         callbacks.onSelectPreviousVoiceScriptSegment()
                         logTrackpadSpecialAction("script_previous")
                     },
                     onScriptNext: {
+                        dismissPortraitEditingForTouchpadInput()
                         callbacks.onSelectNextVoiceScriptSegment()
                         logTrackpadSpecialAction("script_next")
                     },
                     onScriptRestart: {
+                        dismissPortraitEditingForTouchpadInput()
                         callbacks.onRestartVoiceScriptRecording()
                         logTrackpadSpecialAction("script_restart")
                     },
                     onScriptRecordToggle: {
+                        dismissPortraitEditingForTouchpadInput()
                         callbacks.onToggleVoiceScriptRecording()
                         logTrackpadSpecialAction("script_record_toggle")
                     }
@@ -358,6 +397,12 @@ struct SubtitleSegmentsPanelView: View {
                 onConfirmSubtitleSelectionOverwrite: callbacks.onConfirmSubtitleSelectionOverwrite,
                 onConfirmDeleteSubtitleSelection: callbacks.onConfirmDeleteSubtitleSelection
             )
+
+            if context.keepsTouchWidgetVisibleDuringEditing {
+                portraitTouchpadMenu
+                    .padding(.top, 8)
+                    .padding(.leading, 8)
+            }
         }
         .frame(height: trackpadHeight)
         .overlay(alignment: .topLeading) {
@@ -366,6 +411,43 @@ struct SubtitleSegmentsPanelView: View {
                 .frame(width: totalWidth, height: trackpadHeight - 1)
                 .allowsHitTesting(false)
         }
+    }
+
+    private var portraitTouchpadMenu: some View {
+        Menu {
+            Button {
+                callbacks.onTogglePortraitKeyboardPosition()
+            } label: {
+                Label(AppUIStrings.portraitTouchpadSwapKeyboardPositionTitle, systemImage: "arrow.up.arrow.down")
+            }
+
+            Button {
+                callbacks.onTogglePortraitKeyboardLock()
+            } label: {
+                Label(
+                    editorInterfaceSettings.portraitKeyboardLocked
+                        ? AppUIStrings.portraitTouchpadUnlockKeyboardTitle
+                        : AppUIStrings.portraitTouchpadLockKeyboardTitle,
+                    systemImage: editorInterfaceSettings.portraitKeyboardLocked ? "keyboard" : "keyboard.badge.ellipsis"
+                )
+            }
+        } label: {
+            Image(systemName: "ellipsis.circle.fill")
+                .font(.system(size: 20, weight: .bold))
+                .foregroundStyle(editorInterfaceSettings.palette.accentPrimaryStroke)
+                .frame(width: 34, height: 34)
+                .background(editorInterfaceSettings.palette.panelBackground.opacity(0.86))
+                .clipShape(Rectangle())
+                .overlay(Rectangle().stroke(editorInterfaceSettings.palette.touchWidgetBorder, lineWidth: 1))
+        }
+        .accessibilityLabel(AppUIStrings.portraitTouchpadMenuTitle)
+        .accessibilityIdentifier("menu.portrait_touchpad")
+    }
+
+    private func dismissPortraitEditingForTouchpadInput() {
+        guard context.keepsTouchWidgetVisibleDuringEditing,
+              context.editingSubtitleID != nil else { return }
+        callbacks.onDismissEditingTouch()
     }
 
     private func cancelPendingSliceDraft() {
@@ -436,12 +518,14 @@ struct SubtitleSegmentsPanelView: View {
     }
 
     private func togglePlaybackFromSpecialArea() {
+        dismissPortraitEditingForTouchpadInput()
         let action = context.isPlaying ? "pause" : "play"
         callbacks.onTogglePlayback()
         logTrackpadSpecialAction(action)
     }
 
     private func toggleSelectedSubtitleLoopPlaybackFromSpecialArea() {
+        dismissPortraitEditingForTouchpadInput()
         callbacks.onToggleSelectedSubtitleLoopPlayback()
         logTrackpadSpecialAction(
             context.isSelectedSubtitleLoopPlaybackActive

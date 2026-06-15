@@ -223,9 +223,14 @@ struct SegmentTimelineBlockView: View {
                 .accessibilityLabel("Subtitle segment")
                 .accessibilityValue(segmentAccessibilityValue)
                 .accessibilityIdentifier("tile.subtitle_segment.\(segment.index)")
+                .accessibilityAction {
+                    guard !isInteractionLocked, !isTextEditing else { return }
+                    onBeginTextEditing(segment.id)
+                }
                 .simultaneousGesture(segmentTouchSelectionGesture, including: isTextEditing ? .none : .all)
+                .simultaneousGesture(segmentDoubleTapEditingGesture, including: isTextEditing ? .none : .all)
                 .overlay {
-                    if !isInteractionLocked && !isTextEditing && !allowsBodyDrag {
+                    if !isInteractionLocked && !isTextEditing {
                         TimelineSegmentTapRecognizerOverlay(
                             onSingleTap: { xLocation in
                                 // 삭제 금지: 더블클릭과 싱글클릭 간섭 방지를 위해 UIKit recognizer 사용
@@ -459,7 +464,9 @@ struct SegmentTimelineBlockView: View {
                         },
                         onMoveDown: {
                             keyboardNavigationController.onMoveDown?()
-                        }
+                        },
+                        onEscape: onDismissEditingTouch,
+                        isInputLocked: editorInterfaceSettings.portraitKeyboardLocked
                     )
                         .frame(
                             minHeight: 22,

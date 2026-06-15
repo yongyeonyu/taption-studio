@@ -20,7 +20,7 @@
 
 ## 프로젝트 요약
 - 제품명: `Taption`
-- 성격: 터치 기반 자막 편집기. 첫 공개 릴리즈는 `iPad landscape only`다.
+- 성격: 터치 기반 자막 편집기. 첫 공개 릴리즈는 `iPad landscape + iPad portrait integrated edit mode`다.
 - 기준 레포: 데스크탑 AI Subtitle Studio
   - `/Users/u_mo_c/Downloads/ai_subtitle_studio`
 - 현재 레포:
@@ -29,7 +29,7 @@
   - 앱에 보이는 문구는 영어
   - 데스크탑과 같은 기능은 먼저 데스크탑 동작을 확인
   - 모바일 이유로 다르게 구현하면 이유를 문서에 남김
-  - 첫 공개 릴리즈는 `iPad landscape only`로 본다. 다음 device roadmap은 `iPad portrait -> iPhone support`다. 성능/해상도/메모리 정책은 `DeviceResourceManager`에 먼저 반영하고, 지원 기기 문서는 `docs/COMPATIBLE_DEVICES.md`를 source of truth로 유지한다.
+  - 첫 공개 릴리즈는 `iPad landscape + iPad portrait integrated edit mode`로 본다. 다음 device roadmap은 `iPhone support`다. 성능/해상도/메모리 정책은 `DeviceResourceManager`에 먼저 반영하고, 지원 기기 문서는 `docs/COMPATIBLE_DEVICES.md`를 source of truth로 유지한다.
 
 ## 현재 작업 스냅샷
 - 기준 날짜: `2026-06-15`

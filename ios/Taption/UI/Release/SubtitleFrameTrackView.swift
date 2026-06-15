@@ -528,7 +528,7 @@ struct SubtitleFrameTrackView: View {
                         block: block,
                         isActive: segmentID == context.activeSubtitleID || segmentID == context.selectedSubtitleID,
                         isSelected: segmentID == context.selectedSubtitleID,
-                        isTextEditing: false,
+                        isTextEditing: context.editingSubtitleID == segmentID,
                         isSliceDeleteActive: isSliceDeleteActive,
                         hasUnsavedTextChange: context.unsavedSubtitleChanges.hasTextChange(for: segmentID),
                         isLongPressSelected: renderedLongPressSelectionIDs.contains(segmentID),

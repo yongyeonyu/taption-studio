@@ -87,7 +87,7 @@ struct TimelineTrackpadTouchSurface: UIViewRepresentable {
     let onPanBegan: (CGPoint) -> Void
     let onPanChanged: (CGFloat, CGPoint) -> Void
     let onPanEnded: (CGFloat, CGPoint) -> Void
-    let onDoubleTap: () -> Void
+    let onDoubleTap: (CGPoint) -> Void
     let onTwoFingerSliceTriggered: () -> Void
     let onTwoFingerSliceVisualOffsetChanged: (CGFloat) -> Void
     let onPinchBegan: () -> Void
@@ -164,7 +164,7 @@ final class TimelineTrackpadUIView: UIView {
     var onPanBegan: (CGPoint) -> Void = { _ in }
     var onPanChanged: (CGFloat, CGPoint) -> Void = { _, _ in }
     var onPanEnded: (CGFloat, CGPoint) -> Void = { _, _ in }
-    var onDoubleTap: () -> Void = {}
+    var onDoubleTap: (CGPoint) -> Void = { _ in }
     var onTwoFingerSliceTriggered: () -> Void = {}
     var onTwoFingerSliceVisualOffsetChanged: (CGFloat) -> Void = { _ in }
     var onPinchBegan: () -> Void = {}
@@ -499,7 +499,7 @@ final class TimelineTrackpadUIView: UIView {
             finishCurrentMode()
             lastSingleTapTimestamp = 0
             lastSingleTapLocation = .zero
-            onDoubleTap()
+            onDoubleTap(location)
         }
         return isDoubleTap
     }
@@ -536,6 +536,7 @@ final class TimelineTrackpadUIView: UIView {
             return false
         }
 
+        let location = touch.location(in: self)
         for touch in touches {
             activeTouches.removeValue(forKey: touch)
             startTouchPoints.removeValue(forKey: touch)
@@ -549,7 +550,7 @@ final class TimelineTrackpadUIView: UIView {
         lastSingleTapTimestamp = 0
         lastSingleTapLocation = .zero
         setPlayheadMovementModeActive(false)
-        onDoubleTap()
+        onDoubleTap(location)
         return true
     }
 

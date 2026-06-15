@@ -19,6 +19,7 @@ struct KeyboardRetentionResponderView: UIViewRepresentable {
         if controller.isKeyboardRetentionActive {
             DispatchQueue.main.async {
                 guard controller.isKeyboardRetentionActive,
+                      !controller.hasAnyActiveTextInputRegistration,
                       !uiView.isFirstResponder,
                       uiView.window != nil else { return }
                 uiView.becomeFirstResponder()

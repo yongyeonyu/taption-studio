@@ -49,6 +49,9 @@ struct TimelinePresentationContext {
     /// The UUID of the subtitle segment currently being text-edited on the timeline
     let editingSubtitleID: UUID?
 
+    /// Portrait integrated edit mode keeps the touch widget visible beside the software keyboard.
+    let keepsTouchWidgetVisibleDuringEditing: Bool
+
     /// Visual preview helper for split operations
     let splitPreview: SubtitleSegmentSplitPreview?
 
@@ -164,12 +167,14 @@ struct TimelineInteractionCallbacks {
     let onToggleVoiceScriptRecording: () -> Void
     let onFocusViewportCenterFrame: (Int, Bool) -> Void
     let onTrackpadTouchShouldDismissEditing: () -> Bool
-    let onTrackpadDoubleTap: () -> Void
+    let onTrackpadDoubleTap: (Int) -> Void
     let onTrackpadTwoFingerSliceTriggered: () -> Void
     let onTrackpadTwoFingerSliceVisualOffsetChanged: (CGFloat) -> Void
     let onTrackpadPlayheadScrubToFrame: (Int, Bool) -> Void
     let onTrackpadPlayheadMovementModeChanged: (Bool) -> Void
     let onUserNavigationStarted: () -> Void
+    let onTogglePortraitKeyboardPosition: () -> Void
+    let onTogglePortraitKeyboardLock: () -> Void
     let onOpenVideoFromVoicePanel: () -> Void
     let onMarkVoiceInputBoundaryStart: () -> Void
     let onStartVoiceInputLiveVADPanel: () -> Void

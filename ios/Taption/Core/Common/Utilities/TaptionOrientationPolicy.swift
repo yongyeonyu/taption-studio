@@ -1,25 +1,56 @@
+import GameController
 import UIKit
 
 enum TaptionOrientationPolicy {
-    static let releaseMask: UIInterfaceOrientationMask = [.landscapeLeft, .landscapeRight]
+    static let releaseSoftwareKeyboardMask: UIInterfaceOrientationMask = [.landscapeLeft, .landscapeRight, .portrait]
+    static let releaseHardwareKeyboardMask: UIInterfaceOrientationMask = [.landscapeLeft, .landscapeRight]
 
-    static func supportedMask(for idiom: UIUserInterfaceIdiom) -> UIInterfaceOrientationMask {
+    static func supportedMask(
+        for idiom: UIUserInterfaceIdiom,
+        hasHardwareKeyboard: Bool = GCKeyboard.coalesced != nil
+    ) -> UIInterfaceOrientationMask {
         switch idiom {
         case .pad:
-            return releaseMask
+            return hasHardwareKeyboard ? releaseHardwareKeyboardMask : releaseSoftwareKeyboardMask
         default:
             // Keep every fallback aligned with the current public-release contract:
-            // this app is iPad-only and landscape-only for now.
-            return releaseMask
+            // this app is iPad-only, and hardware keyboards stay landscape-only.
+            return hasHardwareKeyboard ? releaseHardwareKeyboardMask : releaseSoftwareKeyboardMask
         }
     }
 }
 
 final class TaptionAppDelegate: NSObject, UIApplicationDelegate {
+    override init() {
+        super.init()
+        NotificationCenter.default.addObserver(
+            self,
+            selector: #selector(handleHardwareKeyboardConnectionChanged),
+            name: NSNotification.Name.GCKeyboardDidConnect,
+            object: nil
+        )
+        NotificationCenter.default.addObserver(
+            self,
+            selector: #selector(handleHardwareKeyboardConnectionChanged),
+            name: NSNotification.Name.GCKeyboardDidDisconnect,
+            object: nil
+        )
+    }
+
     func application(
         _ application: UIApplication,
         supportedInterfaceOrientationsFor window: UIWindow?
     ) -> UIInterfaceOrientationMask {
         TaptionOrientationPolicy.supportedMask(for: UIDevice.current.userInterfaceIdiom)
+    }
+
+    @objc private func handleHardwareKeyboardConnectionChanged() {
+        UIApplication.shared.connectedScenes
+            .compactMap { $0 as? UIWindowScene }
+            .flatMap(\.windows)
+            .forEach { window in
+                window.rootViewController?.setNeedsUpdateOfSupportedInterfaceOrientations()
+            }
+        UIViewController.attemptRotationToDeviceOrientation()
     }
 }

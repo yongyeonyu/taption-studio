@@ -37,10 +37,33 @@ extension EditorCanvasView {
     func updateKeyboardHeight(from notification: Notification) {
         guard let keyboardFrame = notification.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect else {
             keyboardHeight = 0
+            dismissEditingForKeyboardFrameHideIfNeeded()
             return
         }
         let height = keyboardFrame.height
         keyboardHeight = height
+        if height <= 80 {
+            dismissEditingForKeyboardFrameHideIfNeeded()
+        }
+    }
+
+    func dismissEditingForKeyboardFrameHideIfNeeded() {
+        let shouldDismissEditing = KeyboardNavigationOverlayPolicy.shouldDismissEditingOnSoftwareKeyboardHide(
+            keyboardHeight: keyboardHeight,
+            isFloatingNavigationInteractionActive: textInputNavigationController.isKeyboardNavigationInteractionActive,
+            isKeyboardRetentionActive: textInputNavigationController.isKeyboardRetentionActive,
+            hasPendingSubtitleEditorTransfer: textInputNavigationController.pendingSubtitleEditorTransferTargetID != nil,
+            hasPendingSubtitleEditorFocusAcquisition: textInputNavigationController.hasPendingSubtitleEditorFocusAcquisition,
+            isSubtitleEditorTextFocused: isSubtitleEditorTextFocused,
+            isTimelineSubtitleTextFocused: isTimelineSubtitleTextFocused,
+            editingSubtitleEditorID: editingSubtitleEditorID,
+            editingTimelineSubtitleID: editingTimelineSubtitleID
+        )
+        guard shouldDismissEditing else {
+            return
+        }
+        dismissActiveSubtitleEditor()
+        floatingKeyboardNavigationCenter = nil
     }
 
     @ViewBuilder

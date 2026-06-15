@@ -4,7 +4,7 @@ import UIKit
 @testable import Taption
 
 struct EditorTextInputNavigationControllerTests {
-    private static let retentionReleaseWaitNanoseconds: UInt64 = 700_000_000
+    private static let retentionReleaseWaitNanoseconds: UInt64 = 900_000_000
     private static let focusAcquisitionReleaseWaitNanoseconds: UInt64 = 1_400_000_000
 
     @MainActor

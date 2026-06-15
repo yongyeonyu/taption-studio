@@ -4,7 +4,7 @@ import UIKit
 
 @MainActor
 final class EditorTextInputNavigationController: ObservableObject {
-    static let keyboardRetentionReleaseDelayNanoseconds: UInt64 = 120_000_000
+    static let keyboardRetentionReleaseDelayNanoseconds: UInt64 = 600_000_000
     static let focusAcquisitionShieldReleaseDelayNanoseconds: UInt64 = 520_000_000
 
     private weak var activeTextView: SubtitleMultilineUITextView?
@@ -16,6 +16,7 @@ final class EditorTextInputNavigationController: ObservableObject {
     private(set) var pendingSubtitleEditorTransferTargetID: UUID?
     private(set) var queuedVerticalNavigationTargetID: UUID?
     private(set) var keyboardNavigationInteractionSourceID: UUID?
+    private(set) var keyboardNavigationResignShieldSegmentID: UUID?
     private(set) var keyboardRetentionInputSegmentID: UUID?
     private(set) var focusAcquisitionShieldSegmentID: UUID?
     @Published private(set) var isKeyboardRetentionActive = false
@@ -75,6 +76,7 @@ final class EditorTextInputNavigationController: ObservableObject {
         pendingSubtitleEditorTransferTargetID = nil
         queuedVerticalNavigationTargetID = nil
         keyboardNavigationInteractionSourceID = nil
+        keyboardNavigationResignShieldSegmentID = nil
         keyboardRetentionInputSegmentID = nil
         focusAcquisitionShieldSegmentID = nil
         deactivateKeyboardRetentionImmediately()
@@ -112,11 +114,12 @@ final class EditorTextInputNavigationController: ObservableObject {
         }
     }
 
-    func beginFastVerticalNavigation(to segmentID: UUID) {
+    func beginFastVerticalNavigation(to segmentID: UUID, from sourceSegmentID: UUID? = nil) {
         cancelPendingFocusAcquisitionShieldRelease()
         pendingSubtitleEditorTransferTargetID = nil
         queuedVerticalNavigationTargetID = nil
         keyboardRetentionInputSegmentID = nil
+        keyboardNavigationResignShieldSegmentID = sourceSegmentID ?? activeSegmentID
         keyboardNavigationInteractionSourceID = segmentID
         focusAcquisitionShieldSegmentID = segmentID
         activateKeyboardRetention()
@@ -147,6 +150,7 @@ final class EditorTextInputNavigationController: ObservableObject {
             return
         }
         pendingSubtitleEditorTransferTargetID = nil
+        keyboardNavigationResignShieldSegmentID = nil
         if keyboardRetentionInputSegmentID == focusedSegmentID {
             keyboardRetentionInputSegmentID = nil
         }
@@ -168,6 +172,7 @@ final class EditorTextInputNavigationController: ObservableObject {
         pendingSubtitleEditorTransferTargetID = nil
         queuedVerticalNavigationTargetID = nil
         keyboardRetentionInputSegmentID = nil
+        keyboardNavigationResignShieldSegmentID = nil
         cancelPendingFocusAcquisitionShieldRelease()
         focusAcquisitionShieldSegmentID = nil
         endKeyboardNavigationInteraction()
@@ -215,7 +220,10 @@ final class EditorTextInputNavigationController: ObservableObject {
 
     func shouldBlockKeyboardResignDuringNavigation(for segmentID: UUID) -> Bool {
         pendingSubtitleEditorTransferTargetID == nil
-            && keyboardNavigationInteractionSourceID == segmentID
+            && (
+                keyboardNavigationInteractionSourceID == segmentID
+                || keyboardNavigationResignShieldSegmentID == segmentID
+            )
     }
 
     func hasActiveTextInputRegistration(
@@ -301,6 +309,7 @@ final class EditorTextInputNavigationController: ObservableObject {
                 return
             }
             self.deactivateKeyboardRetentionImmediately()
+            self.keyboardNavigationResignShieldSegmentID = nil
             self.pendingKeyboardRetentionReleaseTask = nil
         }
     }

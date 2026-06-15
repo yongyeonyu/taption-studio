@@ -73,6 +73,22 @@ final class TaptionUITests: XCTestCase {
         XCTAssertTrue(app.descendants(matching: .any)["screen.help"].waitForExistence(timeout: 5), "Missing Help screen")
     }
 
+    private func keyboardNavigationDebugSummary(_ app: XCUIApplication) -> String {
+        let textInputs = app.textViews.allElementsBoundByIndex.prefix(6).map { element in
+            "\(element.identifier):exists=\(element.exists),hittable=\(element.isHittable)"
+        }.joined(separator: ";")
+        let upButton = app.buttons["button.keyboard_navigation.up"]
+        let downButton = app.buttons["button.keyboard_navigation.down"]
+        let editorValue = app.descendants(matching: .any)["screen.editor"].value as? String ?? "nil"
+        return [
+            "keyboard=\(app.keyboards.firstMatch.exists)",
+            "up=\(upButton.exists)/\(upButton.isHittable)",
+            "down=\(downButton.exists)/\(downButton.isHittable)",
+            "editorValue=\(editorValue)",
+            "textInputs=[\(textInputs)]"
+        ].joined(separator: " ")
+    }
+
     private func assertHelpTextContains(_ app: XCUIApplication, _ text: String, timeout: TimeInterval = 5) {
         let predicate = NSPredicate(format: "label CONTAINS %@ OR value CONTAINS %@", text, text)
         let element = app.descendants(matching: .any).matching(predicate).firstMatch
@@ -167,6 +183,24 @@ final class TaptionUITests: XCTestCase {
         let selectedPredicate = NSPredicate(format: "value CONTAINS %@", "selected yes")
         expectation(for: selectedPredicate, evaluatedWith: secondSegmentTile)
         waitForExpectations(timeout: 5)
+    }
+
+    @MainActor
+    func testTimelineInlineEditShowsSegmentTextInput() throws {
+        let app = launchAppWithLocalFixture(
+            extraEnvironment: [
+                "AISS_FORCE_TIMELINE_INLINE_EDIT": "1",
+                "AISS_DISABLE_PLAYER_FOR_UI_TESTS": "0"
+            ]
+        )
+
+        let timelineTextInput = app.textViews
+            .matching(NSPredicate(format: "identifier BEGINSWITH %@", "field.subtitle_timeline_text."))
+            .firstMatch
+        XCTAssertTrue(
+            timelineTextInput.waitForExistence(timeout: 8),
+            "Timeline inline edit should show a timeline subtitle text input: \(keyboardNavigationDebugSummary(app))"
+        )
     }
 
     @MainActor
@@ -267,7 +301,6 @@ final class TaptionUITests: XCTestCase {
         let app = launchAppWithLocalFixture(
             extraEnvironment: [
                 "AISS_FORCE_SUBTITLE_EDITOR_INLINE_EDIT": "1",
-                "AISS_FORCE_KEYBOARD_NAVIGATION_OVERLAY_MODE": "subtitleEditor",
                 "AISS_DISABLE_PLAYER_FOR_UI_TESTS": "0"
             ]
         )
@@ -284,7 +317,6 @@ final class TaptionUITests: XCTestCase {
         let app = launchAppWithLocalFixture(
             extraEnvironment: [
                 "AISS_FORCE_SUBTITLE_EDITOR_INLINE_EDIT": "1",
-                "AISS_FORCE_KEYBOARD_NAVIGATION_OVERLAY_MODE": "subtitleEditor",
                 "AISS_DISABLE_PLAYER_FOR_UI_TESTS": "0"
             ]
         )
@@ -295,18 +327,75 @@ final class TaptionUITests: XCTestCase {
         app.buttons["button.keyboard_navigation.down"].tap()
         XCTAssertTrue(
             app.keyboards.firstMatch.waitForExistence(timeout: 2),
-            "Moving to the next subtitle row should keep the keyboard visible"
+            "Moving to the next subtitle row should keep the keyboard visible: \(keyboardNavigationDebugSummary(app))"
         )
 
         app.buttons["button.keyboard_navigation.up"].tap()
         XCTAssertTrue(
             app.keyboards.firstMatch.waitForExistence(timeout: 2),
-            "Moving back to the previous subtitle row should keep the keyboard visible"
+            "Moving back to the previous subtitle row should keep the keyboard visible: \(keyboardNavigationDebugSummary(app))"
         )
     }
 
     @MainActor
-    func testFloatingKeyboardNavigationOverlayShowsSegmentJumpsForTimelineEdit() throws {
+    func testSubtitleEditorKeyboardHideDismissesEditMode() throws {
+        let app = launchAppWithLocalFixture(
+            extraEnvironment: [
+                "AISS_FORCE_SUBTITLE_EDITOR_INLINE_EDIT": "1",
+                "AISS_DISABLE_PLAYER_FOR_UI_TESTS": "0"
+            ]
+        )
+
+        XCTAssertTrue(app.buttons["button.keyboard_navigation.down"].waitForExistence(timeout: 8), "Missing floating keyboard navigation overlay")
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 8), "Missing software keyboard for subtitle editor edit")
+
+        let hideButton = app.keyboards.firstMatch.buttons
+            .matching(NSPredicate(format: "label CONTAINS[c] %@ OR identifier CONTAINS[c] %@", "hide", "hide"))
+            .firstMatch
+        XCTAssertTrue(hideButton.waitForExistence(timeout: 5), "Missing software keyboard hide button")
+
+        hideButton.tap()
+
+        XCTAssertFalse(app.keyboards.firstMatch.waitForExistence(timeout: 1.5), "Keyboard hide should dismiss the software keyboard")
+        XCTAssertFalse(app.buttons["button.keyboard_navigation.down"].waitForExistence(timeout: 1.5), "Keyboard hide should leave subtitle edit mode")
+    }
+
+    @MainActor
+    func testSubtitleEditorEscapeDismissesEditMode() throws {
+        let app = launchAppWithLocalFixture(
+            extraEnvironment: [
+                "AISS_FORCE_SUBTITLE_EDITOR_INLINE_EDIT": "1",
+                "AISS_DISABLE_PLAYER_FOR_UI_TESTS": "0"
+            ]
+        )
+
+        XCTAssertTrue(app.buttons["button.keyboard_navigation.down"].waitForExistence(timeout: 8), "Missing floating keyboard navigation overlay")
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 8), "Missing software keyboard for subtitle editor edit")
+
+        app.typeKey(.escape, modifierFlags: [])
+
+        XCTAssertFalse(app.buttons["button.keyboard_navigation.down"].waitForExistence(timeout: 1.5), "Escape should leave subtitle edit mode")
+    }
+
+    @MainActor
+    func testSubtitleEditorReturnEndsTextInput() throws {
+        let app = launchAppWithLocalFixture(
+            extraEnvironment: [
+                "AISS_FORCE_SUBTITLE_EDITOR_INLINE_EDIT": "1",
+                "AISS_DISABLE_PLAYER_FOR_UI_TESTS": "0"
+            ]
+        )
+
+        XCTAssertTrue(app.buttons["button.keyboard_navigation.down"].waitForExistence(timeout: 8), "Missing floating keyboard navigation overlay")
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 8), "Missing software keyboard for subtitle editor edit")
+
+        app.typeKey(.return, modifierFlags: [])
+
+        XCTAssertFalse(app.buttons["button.keyboard_navigation.down"].waitForExistence(timeout: 1.5), "Return should end subtitle text input")
+    }
+
+    @MainActor
+    func testFloatingKeyboardNavigationOverlayShowsControlsForTimelineEdit() throws {
         let app = launchAppWithLocalFixture(
             extraEnvironment: [
                 "AISS_FORCE_TIMELINE_INLINE_EDIT": "1",
@@ -315,8 +404,8 @@ final class TaptionUITests: XCTestCase {
         )
 
         XCTAssertTrue(app.buttons["button.keyboard_navigation.left"].waitForExistence(timeout: 8), "Missing floating keyboard navigation overlay")
-        XCTAssertTrue(app.buttons["button.keyboard_navigation.previous_segment"].isEnabled, "Timeline mode should enable the Previous Segment button")
-        XCTAssertTrue(app.buttons["button.keyboard_navigation.next_segment"].isEnabled, "Timeline mode should enable the Next Segment button")
+        XCTAssertTrue(app.buttons["button.keyboard_navigation.up"].isEnabled, "Timeline mode should keep the Up arrow active")
+        XCTAssertTrue(app.buttons["button.keyboard_navigation.down"].isEnabled, "Timeline mode should keep the Down arrow active")
         XCTAssertTrue(app.buttons["button.keyboard_navigation.left"].isEnabled, "Timeline mode should keep the Left arrow active")
         XCTAssertTrue(app.buttons["button.keyboard_navigation.right"].isEnabled, "Timeline mode should keep the Right arrow active")
     }

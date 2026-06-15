@@ -63,6 +63,10 @@ struct EditorInterfaceSettingsTests {
         #expect(fasterTrackpad.trackpadHorizontalSensitivityStep == 0.5)
         #expect(base.updatingTrackpadToolColumnSide(.left).trackpadToolColumnSide == .left)
         #expect(base.updatingPlaybackWidgetPosition(.topOfTouchpad).playbackWidgetPosition == .topOfTouchpad)
+        #expect(base.updatingPortraitKeyboardPosition(.aboveTrackpad).portraitKeyboardPosition == .aboveTrackpad)
+        #expect(base.toggledPortraitKeyboardPosition().portraitKeyboardPosition == .aboveTrackpad)
+        #expect(base.updatingPortraitKeyboardLocked(true).portraitKeyboardLocked)
+        #expect(base.toggledPortraitKeyboardLocked().portraitKeyboardLocked)
         #expect(!base.whiteModeEnabled)
         #expect(base.updatingDiamondHandlePosition(.below).diamondHandlePosition == .below)
         #expect(base.updatingDiamondHandlePosition(.both).diamondHandlePosition == .both)
@@ -159,6 +163,28 @@ struct EditorInterfaceSettingsTests {
         #expect(bottom.playbackWidgetPosition == .bottomOfTouchpad)
         #expect(bottomDecoded.playbackWidgetPosition == .bottomOfTouchpad)
         #expect(legacyDecoded.playbackWidgetPosition == .topOfTouchpad)
+    }
+
+    @Test func portraitKeyboardPositionAndLockDefaultPersistAndToggle() throws {
+        let customized = EditorInterfaceSettings(
+            portraitKeyboardPosition: .aboveTrackpad,
+            portraitKeyboardLocked: true
+        )
+        let data = try JSONEncoder().encode(customized)
+        let decoded = try JSONDecoder().decode(EditorInterfaceSettings.self, from: data)
+        let legacyDecoded = try JSONDecoder().decode(
+            EditorInterfaceSettings.self,
+            from: try #require(#"{"textSizeStep":-2}"#.data(using: .utf8))
+        )
+
+        #expect(EditorInterfaceSettings().portraitKeyboardPosition == .belowTrackpad)
+        #expect(!EditorInterfaceSettings().portraitKeyboardLocked)
+        #expect(customized.toggledPortraitKeyboardPosition().portraitKeyboardPosition == .belowTrackpad)
+        #expect(!customized.toggledPortraitKeyboardLocked().portraitKeyboardLocked)
+        #expect(decoded.portraitKeyboardPosition == .aboveTrackpad)
+        #expect(decoded.portraitKeyboardLocked)
+        #expect(legacyDecoded.portraitKeyboardPosition == .belowTrackpad)
+        #expect(!legacyDecoded.portraitKeyboardLocked)
     }
 
     @Test func trackpadHorizontalSensitivityClampsPersistsAndKeepsZeroOneToOne() throws {

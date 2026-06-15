@@ -121,10 +121,12 @@ extension EditorCanvasView {
 
     func requestForcedTimelineInlineEditIfNeeded() {
         guard KeyboardConfig.shared.forceTimelineInlineEdit,
+              !didRequestForcedTimelineInlineEdit,
               editingTimelineSubtitleID == nil,
               let segmentID = timelineSubtitles.first(where: { !$0.isGap })?.id else {
             return
         }
+        didRequestForcedTimelineInlineEdit = true
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) {
             beginTimelineSubtitleTextEditing(segmentID)
         }
@@ -132,10 +134,12 @@ extension EditorCanvasView {
 
     func requestForcedSubtitleEditorInlineEditIfNeeded() {
         guard KeyboardConfig.shared.forceSubtitleEditorInlineEdit,
-              editingSubtitleEditorID == nil,
+              !didRequestForcedSubtitleEditorInlineEdit,
+              editingTimelineSubtitleID == nil,
               let segmentID = editorSubtitles.first(where: { !$0.isGap })?.id else {
             return
         }
+        didRequestForcedSubtitleEditorInlineEdit = true
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) {
             beginSubtitleEditorTextEditing(segmentID)
         }

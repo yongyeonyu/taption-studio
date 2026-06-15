@@ -19,7 +19,7 @@ struct TimelineTrackpadView: View {
     let forcePlayheadMovementMode: Bool
     let onTouchShouldDismissEditing: () -> Bool
     let onTrackpadFocusFrameChanged: (Int, Bool) -> Void
-    let onTrackpadDoubleTap: () -> Void
+    let onTrackpadDoubleTap: (Int) -> Void
     let onTwoFingerSliceTriggered: () -> Void
     let onTwoFingerSliceVisualOffsetChanged: (CGFloat) -> Void
     let onPlayheadDragFrame: (Int, Bool) -> Void
@@ -80,8 +80,16 @@ struct TimelineTrackpadView: View {
                             layout: layout
                         )
                     },
-                    onDoubleTap: {
-                        onTrackpadDoubleTap()
+                    onDoubleTap: { location in
+                        let viewportX = TimelineTrackpadPanDirection.viewportX(
+                            forTouchX: location.x,
+                            touchWidth: touchSurfaceWidth,
+                            viewportWidth: layout.viewportWidth,
+                            isInverted: editorInterfaceSettings.invertsTrackpadDirection
+                        )
+                        onTrackpadDoubleTap(
+                            layout.frame(atViewportX: viewportX, totalFrames: totalFrames)
+                        )
                     },
                     onTwoFingerSliceTriggered: {
                         onUserNavigationStarted()

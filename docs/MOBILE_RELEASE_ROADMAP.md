@@ -11,11 +11,11 @@
 
 ## 1. 제품 범위
 - Public v1.0 목표: SRT 자막 파일을 영상과 함께 열고, 타임코드/텍스트/세그먼트를 편집하고, 최종 SRT를 저장/공유한다.
-- Public v1 device scope: 첫 공개 릴리즈는 `iPad landscape only`로 출시한다.
-- iPad 우선: iPad는 가로 모드 고정으로 데스크탑 빨간 박스 내부 UI를 이식한다.
-- Next device roadmap: 첫 릴리즈 다음은 `iPad portrait`, 그다음은 `iPhone support` 순서로 진행한다.
-- iPhone 후순위: iPhone은 iPad portrait가 닫힌 뒤 세로 모드 전용으로 같은 Core/UX를 재배치한다.
-- portrait architecture baseline: 다음 배치는 `shared portrait widget/frame system`을 먼저 설계하고, iPad portrait를 첫 적용 surface로 사용한 뒤 같은 spec을 iPhone portrait에 재배치한다.
+- Public v1 device scope: 첫 공개 릴리즈는 `iPad landscape + iPad portrait integrated edit mode`로 출시한다.
+- iPad 우선: iPad landscape는 데스크탑 빨간 박스 내부 UI를 이식하고, iPad portrait는 키보드/터치패드 중심의 통합 편집모드로 제공한다.
+- Next device roadmap: 첫 릴리즈 다음은 `iPhone support` 순서로 진행한다.
+- iPhone 후순위: iPhone은 iPad portrait 통합모드 proof가 닫힌 뒤 세로 모드 전용으로 같은 Core/UX를 재배치한다.
+- portrait architecture baseline: iPad portrait integrated edit mode를 첫 portrait surface로 사용하고, 이후 같은 spec을 iPhone portrait에 재배치한다.
 - Desktop 연동: `.aissproj`와 `final.srt` 호환성을 단계적으로 강화한다.
 - STT/자동자막: v1 편집기 안정화 후 Apple Speech 기반으로 별도 단계에서 붙인다.
 - VAD waveform overlay: 첫 공개 릴리즈 범위 안에서 `waveform speech region highlight after media load`를 넣는다. 데스크탑 benchmark를 먼저 확인하고, 후보 baseline은 `BSD WebRTC-family VAD`, 정확도 benchmark는 `Silero VAD`와 `pyannote.audio VAD`, heuristic fallback은 in-house rule-based path로 둔다.
@@ -64,9 +64,9 @@
 ### 1.2 First Release Device Scope
 
 - 첫 공개 릴리즈는 `iPad only`다.
-- 첫 공개 릴리즈 orientation 정책은 `landscape only`다.
-- TestFlight/App Store screenshot, review note, support copy, marketing copy는 모두 iPad landscape-only 범위를 기준으로 맞춘다.
-- iPad portrait는 첫 공개 릴리즈 직후 다음 device-surface batch다.
+- 첫 공개 릴리즈 orientation 정책은 `landscape + portrait integrated edit mode`다.
+- TestFlight/App Store screenshot, review note, support copy, marketing copy는 모두 iPad landscape와 iPad portrait integrated edit mode 범위를 기준으로 맞춘다.
+- iPad portrait는 첫 공개 릴리즈에 통합 편집모드로 포함한다.
 - iPhone support는 iPad portrait가 닫힌 뒤 다음 단계다.
 - 단, architecture discussion은 `shared portrait surface` 기준으로 먼저 진행해서 iPad portrait와 iPhone portrait가 같은 widget/frame system을 공유할 수 있게 한다.
 - current planning split:
@@ -86,31 +86,30 @@
   - device/orientation gate:
     - `Taption/Core/Utilities/TaptionOrientationPolicy.swift`
     - `Taption/Core/Utilities/DeviceResourceManager.swift`
-- provisional rollout order:
-  1. define shared portrait widget spec without changing release-landscape behavior
-  2. assemble iPad portrait as the first consuming surface
-  3. reuse the same widget spec for iPhone portrait with tighter safe-area and keyboard rules
+- current rollout order:
+  1. keep release-landscape behavior as the full editing surface
+  2. ship iPad portrait as the first integrated edit mode surface
+  3. reuse the same portrait frame system for iPhone portrait with tighter safe-area and keyboard rules
   4. prove focused regressions on import, playback, timeline drag, subtitle edit, bottom-menu reachability, and keyboard flow
-- provisional implementation split:
-  1. widget/frame contract draft
+- current implementation split:
+  1. widget/frame contract
      - owners: `EditorWidgetLayout`, `EditorCanvasView`
-     - purpose: lock editor/player/waveform/subtitle-track/bottom-menu minimum frame contracts before any portrait-specific assembly
-  2. surface assembly draft
+     - purpose: lock editor/player/waveform/subtitle-track/bottom-menu minimum frame contracts for portrait integrated edit mode
+  2. iPad portrait integrated edit mode assembly
      - owners: `ContentView`, `SharedEditorViews`
-     - purpose: keep iPad portrait as first consuming surface while preserving iPhone portrait reuse path
+     - purpose: keep iPad portrait as first portrait surface while preserving iPhone portrait reuse path
   3. bottom-menu safe-area split
      - owners: `PadBottomMenuBarView`, `PhoneBottomMenuBarView`
      - purpose: isolate portrait bottom-safe-area and keyboard overlap rules from current landscape layout
-  4. device/orientation gate draft
+  4. device/orientation gate
      - owners: `TaptionOrientationPolicy`, `DeviceResourceManager`
-     - purpose: preserve release `iPad landscape only` while making post-release portrait routing explicit
+     - purpose: preserve full release iPad landscape while making iPad portrait integrated edit mode routing explicit
   5. gesture/regression proof map
      - owners: `TimelineViewportCanvas`, `VideoTimelinePanels`
-     - purpose: identify portrait-specific hit-area and reachability risks before any implementation batch
-- decision gate before implementation:
-  - wait for Jammini seam/risk/IA review before any portrait code edit
+     - purpose: identify portrait-specific hit-area and reachability risks before widening beyond integrated edit mode
+- current proof gate:
   - keep current default as `same core, different frame assembly`
-  - do not widen regression scope beyond import, playback, timeline drag, subtitle edit, bottom-menu reachability, and keyboard flow until the review comes back
+  - do not widen regression scope beyond import, playback, timeline drag, subtitle edit, bottom-menu reachability, and keyboard flow without a separate owner request
 
 ## 2. 핵심 사용자 흐름
 1. Home에서 `Open File`을 누른다.
@@ -481,9 +480,9 @@
 - `00.04.xx`: 광고/유료 제거/Help/App Privacy 준비.
 - `00.05.xx`: `.aissproj` 호환성 강화, 최근 프로젝트, 복구.
 - `00.06.xx`: TestFlight RC, 앱 이름/아이콘/스크린샷/메타데이터.
-- `01.00.00`: App Store v1.0 공개 출시 후보 (`iPad landscape only`).
-- `01.01.xx`: iPad portrait support follow-up.
-- `01.02.xx`: iPhone support baseline.
+- `01.00.00`: App Store v1.0 공개 출시 후보 (`iPad landscape + iPad portrait integrated edit mode`).
+- `01.01.xx`: iPhone support baseline.
+- `01.02.xx`: portrait shared-surface refinement.
 - `01.03.00`: Script authoring mode (text-file-to-subtitle seeds + per-segment voice recording workflow).
 - `01.04.00`: MOV subtitle burn-in export.
 - `01.05.00`: Apple Speech auto-caption beta.
@@ -626,8 +625,8 @@
 - current repo decision set은 `Taption`, bundle ID `com.taption.app`, SKU `taption-ios-001`, `Photo & Video`, `4+`, `Free`를 기준으로 유지한다. App Privacy label draft는 아직 `Data Not Collected` 메모를 들고 있지만, real AdMob/UMP shipping candidate 전에는 반드시 다시 검토해야 한다. historical page-copy draft는 `docs/old/SUPPORT_MARKETING_URL_DRAFT.md`와 `docs/old/PRIVACY_POLICY_DRAFT.md`에 남아 있으며, 남은 owner work는 public host/domain, support contact, Apple account/provider 연결이다.
 - TestFlight 내부 테스트를 먼저 돌린다.
 - 대표님 iPad에서 실제 import/edit/export를 검증한다.
-- 첫 공개 릴리즈는 `iPad landscape only`로 제출한다.
-- 제출 직후 다음 device roadmap은 `iPad portrait -> iPhone support` 순서로 이어간다.
+- 첫 공개 릴리즈는 `iPad landscape + iPad portrait integrated edit mode`로 제출한다.
+- 제출 직후 다음 device roadmap은 `iPhone support` 순서로 이어간다.
 - 스크린샷과 앱 설명은 영어로 작성한다.
 - 심사 노트에는 파일 기반 편집 앱이라는 점, 광고/유료 제거, 권한 사용 이유를 명확히 적는다.
 

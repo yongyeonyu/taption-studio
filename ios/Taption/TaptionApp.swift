@@ -42,7 +42,7 @@ struct TaptionApp: App {
                 ),
                 "preferred_waveform_resolution": .string(resourceProfile.preferredWaveformResolution.rawValue),
                 "low_power_mode": .bool(resourceProfile.lowPowerModeEnabled),
-                "orientation_policy": .string("landscape_only")
+                "orientation_policy": .string("landscape_plus_portrait_integrated")
             ]
         )
     }

@@ -22,6 +22,27 @@ struct SubtitleEditModeCoordinatorTests {
         #expect(!index.isGap(second))
     }
 
+    @Test func navigationIndexCanSkipGapsForTextEditingFocus() {
+        let first = UUID()
+        let gap = UUID()
+        let second = UUID()
+        let subtitles = [
+            SubtitleSegment(id: first, index: 1, start: 0, end: 1, text: "A"),
+            SubtitleSegment(id: gap, index: 2, start: 1, end: 2, text: "", isGap: true),
+            SubtitleSegment(id: second, index: 3, start: 2, end: 3, text: "B")
+        ]
+        let index = SubtitleEditModeCoordinator.navigationIndex(
+            subtitles: subtitles,
+            fps: 30,
+            includesGaps: false
+        )
+
+        #expect(index.adjacentID(from: first, direction: .down) == second)
+        #expect(index.adjacentID(from: second, direction: .up) == first)
+        #expect(index.adjacentID(from: gap, direction: .down) == nil)
+        #expect(index.isGap(gap))
+    }
+
     @Test func navigationIndexCachesCenterFrameForSelectionFocus() {
         let id = UUID()
         let subtitles = [

@@ -30,18 +30,16 @@ extension EditorCanvasView {
             containerHeight: containerHeight,
             liftedSegmentsFrame: liftedSegmentsFrame
         )
+        let keyboardEditingFrames = keyboardEditingWidgetFrames(
+            from: specs,
+            topReservedHeight: topReservedHeight,
+            containerHeight: containerHeight,
+            liftedSegmentsFrame: liftedSegmentsFrame,
+            liftedEditorFrame: liftedEditorFrame
+        )
 
         return specs.map { spec in
-            if spec.kind == .subtitleSegments, let frame = liftedSegmentsFrame {
-                let liftedHostFrame = frame.offsetBy(dx: 0, dy: -topReservedHeight)
-                return EditorWidgetSpec(
-                    kind: spec.kind,
-                    frame: liftedHostFrame,
-                    opacity: spec.opacity,
-                    allowsHitTesting: spec.allowsHitTesting,
-                    accessibilityHidden: spec.accessibilityHidden
-                )
-            } else if spec.kind == .subtitleEditor, let frame = liftedEditorFrame {
+            if let frame = keyboardEditingFrames[spec.kind] {
                 let liftedHostFrame = frame.offsetBy(dx: 0, dy: -topReservedHeight)
                 return EditorWidgetSpec(
                     kind: spec.kind,
@@ -54,6 +52,63 @@ extension EditorCanvasView {
                 return spec
             }
         }
+    }
+
+    func keyboardEditingWidgetFrames(
+        from specs: [EditorWidgetSpec],
+        topReservedHeight: CGFloat,
+        containerHeight: CGFloat,
+        liftedSegmentsFrame: CGRect?,
+        liftedEditorFrame: CGRect?
+    ) -> [EditorWidgetKind: CGRect] {
+        var frames: [EditorWidgetKind: CGRect] = [:]
+        if let liftedSegmentsFrame {
+            frames[.subtitleSegments] = liftedSegmentsFrame
+        }
+        if let liftedEditorFrame {
+            frames[.subtitleEditor] = liftedEditorFrame
+        }
+
+        guard keyboardHeight > 80,
+              editingTimelineSubtitleID != nil,
+              let liftedSegmentsFrame,
+              let subtitleEditorFrame = widgetFrame(
+                for: .subtitleEditor,
+                from: specs,
+                topReservedHeight: topReservedHeight
+              ),
+              let videoPlayerFrame = widgetFrame(
+                for: .videoPlayer,
+                from: specs,
+                topReservedHeight: topReservedHeight
+              ),
+              let waveformFrame = widgetFrame(
+                for: .waveform,
+                from: specs,
+                topReservedHeight: topReservedHeight
+              ),
+              let bottomMenuFrame = widgetFrame(
+                for: .bottomMenu,
+                from: specs,
+                topReservedHeight: topReservedHeight
+              ) else {
+            return frames
+        }
+
+        frames.merge(
+            EditorWidgetLayoutBuilder.keyboardEditingFrames(
+                containerHeight: containerHeight,
+                keyboardHeight: keyboardHeight,
+                topReservedHeight: topReservedHeight,
+                liftedSegmentsFrame: liftedSegmentsFrame,
+                subtitleEditorFrame: subtitleEditorFrame,
+                videoPlayerFrame: videoPlayerFrame,
+                waveformFrame: waveformFrame,
+                bottomMenuFrame: bottomMenuFrame
+            )
+        ) { _, new in new }
+
+        return frames
     }
 
     func waveformWidgetFrame(
@@ -319,6 +374,12 @@ extension EditorCanvasView {
             }
         case .subtitleSegments:
             let surfaceMode = internalBuildConfiguration?.productSurfaceMode ?? .release
+            let isPortraitIntegratedEditMode = containerHeight > (bottomMenuWidgetFrame(
+                from: specs,
+                topReservedHeight: topReservedHeight
+            )?.width ?? .greatestFiniteMagnitude)
+                && keyboardHeight > 80
+                && editingTimelineSubtitleID != nil
             SubtitleSegmentsPanelView(
                 context: TimelinePresentationContext(
                     subtitles: timelineSubtitles,
@@ -336,6 +397,7 @@ extension EditorCanvasView {
                     isPlaying: isPlaying,
                     isSelectedSubtitleLoopPlaybackActive: isSelectedSubtitleLoopPlaybackActive,
                     editingSubtitleID: editingTimelineSubtitleID,
+                    keepsTouchWidgetVisibleDuringEditing: isPortraitIntegratedEditMode,
                     splitPreview: pendingSubtitleSplitDraft?.preview,
                     subtitleSplitDraft: pendingSubtitleSplitDraft,
                     silencePlayheadAddDraft: pendingSilencePlayheadAddDraft,
@@ -417,12 +479,20 @@ extension EditorCanvasView {
                     },
                     onFocusViewportCenterFrame: scrubGlobalCanvasTimelineNavigation,
                     onTrackpadTouchShouldDismissEditing: endInlineTextEditingForTouchWidgetTouch,
-                    onTrackpadDoubleTap: beginTrackpadSubtitleTextEditing,
+                    onTrackpadDoubleTap: { frame in
+                        beginTrackpadSubtitleTextEditing(at: frame)
+                    },
                     onTrackpadTwoFingerSliceTriggered: requestTrackpadTwoFingerSlice,
                     onTrackpadTwoFingerSliceVisualOffsetChanged: updateTrackpadSliceVisualOffset,
                     onTrackpadPlayheadScrubToFrame: scrubTrackpadPlayheadTimelineNavigation,
                     onTrackpadPlayheadMovementModeChanged: { isPlayheadMovementVisualActive = $0 },
                     onUserNavigationStarted: handleTimelineUserNavigationStarted,
+                    onTogglePortraitKeyboardPosition: {
+                        onApplyEditorInterfaceSettings(editorInterfaceSettings.toggledPortraitKeyboardPosition())
+                    },
+                    onTogglePortraitKeyboardLock: {
+                        onApplyEditorInterfaceSettings(editorInterfaceSettings.toggledPortraitKeyboardLocked())
+                    },
                     onOpenVideoFromVoicePanel: openVideoFromVoicePanel,
                     onMarkVoiceInputBoundaryStart: markVoiceInputBoundaryStart,
                     onStartVoiceInputLiveVADPanel: presentVoiceInputLiveVADPanel,

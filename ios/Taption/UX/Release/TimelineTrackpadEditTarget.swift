@@ -6,8 +6,17 @@ enum TimelineTrackpadEditTarget {
         selectedSubtitleID: UUID?,
         activeSubtitleID: UUID?,
         currentFrame: Int,
-        fps: Double
+        fps: Double,
+        preferredFrame: Int? = nil
     ) -> UUID? {
+        if let preferredFrame {
+            let preferredTime = FrameClockSync.time(for: preferredFrame, fps: fps)
+            if let touchedSubtitle = subtitles.first(where: { segment in
+                !segment.isGap && preferredTime >= segment.start && preferredTime < segment.end
+            }) {
+                return touchedSubtitle.id
+            }
+        }
         if let selectedSubtitleID,
            subtitles.contains(where: { $0.id == selectedSubtitleID }) {
             return selectedSubtitleID

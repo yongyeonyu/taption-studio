@@ -1,3 +1,33 @@
+# 2026-06-15 portrait integrated edit mode
+
+We will add public iPad portrait support as a dedicated integrated edit-mode surface based on the user-provided reference image. Landscape behavior remains intact, while portrait edit mode stacks the editor/video/timeline area and the input area at roughly 50/50 height.
+
+## Proposed Changes
+
+### 1. Public orientation scope
+- Update `TaptionOrientationPolicy` and compatible-device docs from `iPad landscape only` to `iPad landscape + portrait integrated edit mode`.
+- Keep iPhone out of scope.
+- If an external hardware keyboard is detected, preserve the existing landscape-only editing path.
+
+### 2. Portrait integrated edit layout
+- Add a portrait-specific keyboard/edit layout path in `EditorWidgetLayoutBuilder` and `EditorCanvasView+Widgets`.
+- Keep video, subtitle editor, waveform, timeline, playback, zoom, trackpad, and special buttons available.
+- Use a 50/50 reference split; only adjust within safe-area/keyboard constraints.
+
+### 3. Portrait input controls
+- Persist a setting for portrait keyboard/touchpad order.
+- Add a portrait-only touchpad menu at the top-left with:
+  - keyboard position swap
+  - keyboard lock
+- Keyboard lock blocks text mutation only; navigation/playback/trackpad/special controls keep working.
+- Any portrait touchpad/special/playback input exits text editing.
+
+## Verification Plan
+
+- Add focused unit tests for portrait orientation policy/settings/layout.
+- Add focused UI or layout tests for portrait integrated edit input order and lock/menu visibility where feasible.
+- Run focused tests plus generic iOS build.
+
 # 2026-06-15 AV1 HEVC extractor-friendly refactor
 
 We will keep Taption's current AV1 -> H.265 behavior intact while moving the real transcode pipeline out of `ContentViewModel` and into a Core media service. The goal is to make later extraction into a standalone converter app mostly a packaging problem instead of a UI/state untangling problem.

@@ -7,8 +7,17 @@ extension SegmentTimelineBlockView {
                 guard !isInteractionLocked, !isTextEditing else { return }
                 primeTouchSelectionIfNeeded()
             }
-            .onEnded { _ in
+            .onEnded { value in
+                handleTouchSelectionEnded(value)
                 didPrimeTouchSelection = false
+            }
+    }
+
+    var segmentDoubleTapEditingGesture: some Gesture {
+        TapGesture(count: 2)
+            .onEnded {
+                guard !isInteractionLocked, !isTextEditing, !block.segment.isGap else { return }
+                onBeginTextEditing(block.segment.id)
             }
     }
 
@@ -159,6 +168,18 @@ extension SegmentTimelineBlockView {
         ) else { return }
         didPrimeTouchSelection = true
         onTouchSelectSegment(block.segment.id)
+    }
+
+    func handleTouchSelectionEnded(_ value: DragGesture.Value) {
+        guard !isInteractionLocked, !isTextEditing, !block.segment.isGap else { return }
+        guard abs(value.translation.width) < 8, abs(value.translation.height) < 8 else { return }
+        let isDoubleTap = SharedDoubleTapLocationFilterStore.shared.shouldTreatTapAsDoubleTap(
+            key: "timeline-subtitle:\(block.segment.id.uuidString)",
+            location: value.location,
+            timestamp: value.time.timeIntervalSinceReferenceDate
+        )
+        guard isDoubleTap else { return }
+        onBeginTextEditing(block.segment.id)
     }
 
     func longPressTargetStartFrame(for value: DragGesture.Value) -> Int {

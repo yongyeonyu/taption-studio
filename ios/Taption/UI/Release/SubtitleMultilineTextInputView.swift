@@ -17,6 +17,7 @@ struct SubtitleMultilineTextInputView: UIViewRepresentable {
     var onMoveDown: (() -> Void)?
     var onEscape: (() -> Void)?
     var onTabPressed: (() -> Void)? = nil
+    var isInputLocked = false
 
     func makeCoordinator() -> Coordinator {
         Coordinator(parent: self)
@@ -204,6 +205,9 @@ struct SubtitleMultilineTextInputView: UIViewRepresentable {
             shouldChangeTextIn range: NSRange,
             replacementText replacement: String
         ) -> Bool {
+            guard !parent.isInputLocked else {
+                return false
+            }
             if textView.text == AppUIStrings.newSubtitleText {
                 textView.text = replacement
                 textView.selectedRange = NSRange(location: (replacement as NSString).length, length: 0)

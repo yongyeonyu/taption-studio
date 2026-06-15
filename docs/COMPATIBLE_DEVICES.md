@@ -1,23 +1,24 @@
 # Compatible Devices
 
-Last updated: `2026-06-13`
+Last updated: `2026-06-15`
 
 ## Current app target
 - Platform target: `iOS / iPadOS 18.0`
 - Device families: `iPad`
-- Public release scope: `iPad landscape only`
-- Next device roadmap: `iPad portrait support -> iPhone support`
+- Public release scope: `iPad landscape + iPad portrait integrated edit mode`
+- Next device roadmap: `iPhone support`
 - Current rule: if a future feature or SDK change removes support for any device below, update this file and mention the drop in the release summary before shipping.
 
 ## Runtime resource policy
 - Taption uses `DeviceResourceManager` to auto-tune preview resolution, waveform density, and deferred loading based on device memory, CPU, low-power mode, and thermal state.
-- The current public release intentionally targets only the iPad family and keeps landscape as the only supported orientation.
+- The current public release intentionally targets only the iPad family. Landscape remains the full editing surface, while portrait is limited to the integrated edit mode with software keyboard and touchpad.
+- External hardware keyboard sessions stay landscape-only.
 - Older supported iPads may run with lower preview resolution or lighter waveform density, but they remain in the supported list.
 - AV1 source playback keeps the original media asset. Devices without AV1 hardware decode use the platform supplemental/software decoder path when iPadOS exposes it; burned-subtitle export remains HEVC/H.265.
 
 ## Deferred device families
 - iPhone is not part of the first public release.
-- The next device-surface roadmap is `iPad portrait` first, then `iPhone support`.
+- The next device-surface roadmap is `iPhone support`.
 
 ## Supported iPad models
 - iPad Pro (M4)

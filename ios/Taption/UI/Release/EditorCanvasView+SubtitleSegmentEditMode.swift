@@ -27,8 +27,9 @@ extension EditorCanvasView {
         )
     }
 
-    func beginTrackpadSubtitleTextEditing() {
-        guard let segmentID = trackpadEditableSubtitleID else { return }
+    func beginTrackpadSubtitleTextEditing(at frame: Int? = nil) {
+        let segmentID = trackpadEditableSubtitleID(at: frame)
+        guard let segmentID else { return }
         beginTimelineSubtitleTextEditing(segmentID)
     }
 
@@ -65,12 +66,18 @@ extension EditorCanvasView {
     }
 
     var trackpadEditableSubtitleID: UUID? {
-        TimelineTrackpadEditTarget.segmentID(
-            in: timelineSubtitles,
+        trackpadEditableSubtitleID(at: nil)
+    }
+
+    func trackpadEditableSubtitleID(at frame: Int?) -> UUID? {
+        let subtitles = timelineSubtitles.isEmpty ? editorSubtitles : timelineSubtitles
+        return TimelineTrackpadEditTarget.segmentID(
+            in: subtitles,
             selectedSubtitleID: selectedSubtitleID,
             activeSubtitleID: activeSubtitleID,
-            currentFrame: videoState.currentFrame,
-            fps: videoState.normalizedFPS
+            currentFrame: frame ?? videoState.currentFrame,
+            fps: videoState.normalizedFPS,
+            preferredFrame: frame
         )
     }
 

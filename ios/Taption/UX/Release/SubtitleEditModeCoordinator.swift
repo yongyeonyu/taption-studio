@@ -10,12 +10,13 @@ struct SubtitleEditModeNavigationIndex: Equatable {
 
     init() {}
 
-    init(subtitles: [SubtitleSegment], fps: Double) {
-        orderedIDs = subtitles.map(\.id)
+    init(subtitles: [SubtitleSegment], fps: Double, includesGaps: Bool = true) {
+        let navigableSubtitles = includesGaps ? subtitles : subtitles.filter { !$0.isGap }
+        orderedIDs = navigableSubtitles.map(\.id)
         indexByID = Dictionary(uniqueKeysWithValues: orderedIDs.enumerated().map { index, id in
             (id, index)
         })
-        centerFrameByID = Dictionary(uniqueKeysWithValues: subtitles.map { segment in
+        centerFrameByID = Dictionary(uniqueKeysWithValues: navigableSubtitles.map { segment in
             let range = FrameClockSync.segmentFrameRange(for: segment, fps: fps)
             let duration = max(0, range.upperBound - range.lowerBound)
             return (segment.id, range.lowerBound + duration / 2)
@@ -65,9 +66,14 @@ enum SubtitleEditModeCoordinator {
 
     static func navigationIndex(
         subtitles: [SubtitleSegment],
-        fps: Double
+        fps: Double,
+        includesGaps: Bool = true
     ) -> SubtitleEditModeNavigationIndex {
-        SubtitleEditModeNavigationIndex(subtitles: subtitles, fps: fps)
+        SubtitleEditModeNavigationIndex(
+            subtitles: subtitles,
+            fps: fps,
+            includesGaps: includesGaps
+        )
     }
 }
 
@@ -137,7 +143,8 @@ extension EditorCanvasView {
         let subtitles = subtitleEditModeNavigationSubtitles
         let index = SubtitleEditModeCoordinator.navigationIndex(
             subtitles: subtitles,
-            fps: videoState.normalizedFPS
+            fps: videoState.normalizedFPS,
+            includesGaps: false
         )
         guard let currentID = textInputNavigationController.keyboardNavigationCurrentSegmentID(
             fallback: editingTimelineSubtitleID ?? editingSubtitleEditorID ?? selectedSubtitleID ?? activeSubtitleID
@@ -147,9 +154,18 @@ extension EditorCanvasView {
             return false
         }
 
-        textInputNavigationController.beginFastVerticalNavigation(to: targetID)
+        textInputNavigationController.beginFastVerticalNavigation(
+            to: targetID,
+            from: currentID
+        )
         cancelDeferredSubtitleEditTextFocus()
         subtitleEditTextFocusTargetID = nil
+        editorMode = .editingTimeline(segmentID: targetID)
+        if index.isGap(targetID) {
+            textInputNavigationController.armKeyboardRetentionInput(for: targetID)
+        } else {
+            requestImmediateSubtitleEditTextFocus(to: targetID)
+        }
         cancelVoiceInputPanels()
         subtitleEditorScrollFollowSource = .editorSelection
         timelineNavigationFocusFrame = index.centerFrame(for: targetID)
@@ -161,18 +177,17 @@ extension EditorCanvasView {
         pendingSubtitleMergeProposal = nil
         pendingSubtitleSelectionAction = nil
         activeSubtitleSelectionMove = nil
-        editorMode = .editingTimeline(segmentID: targetID)
-
-        if index.isGap(targetID) {
-            textInputNavigationController.armKeyboardRetentionInput(for: targetID)
-        } else {
-            scheduleDeferredSubtitleEditTextFocus(to: targetID)
-        }
         return true
     }
 
     private var subtitleEditModeNavigationSubtitles: [SubtitleSegment] {
-        timelineSubtitles.isEmpty ? editorSubtitles : timelineSubtitles
+        editorSubtitles.isEmpty ? timelineSubtitles : editorSubtitles
+    }
+
+    private func requestImmediateSubtitleEditTextFocus(to segmentID: UUID) {
+        textInputNavigationController.prepareFastNavigationFocusAcquisition(to: segmentID)
+        subtitleEditTextFocusTargetID = segmentID
+        scheduleDeferredSubtitleEditTextFocus(to: segmentID)
     }
 
     private func scheduleDeferredSubtitleEditTextFocus(to segmentID: UUID) {
@@ -183,7 +198,20 @@ extension EditorCanvasView {
                   editingTimelineSubtitleID == segmentID else {
                 return
             }
+            guard !textInputNavigationController.hasActiveTextInputRegistration(
+                mode: .timeline,
+                segmentID: segmentID
+            ) else {
+                pendingSubtitleEditTextFocusTask = nil
+                return
+            }
             textInputNavigationController.prepareFastNavigationFocusAcquisition(to: segmentID)
+            subtitleEditTextFocusTargetID = nil
+            await Task.yield()
+            guard !Task.isCancelled,
+                  editingTimelineSubtitleID == segmentID else {
+                return
+            }
             subtitleEditTextFocusTargetID = segmentID
             pendingSubtitleEditTextFocusTask = nil
         }

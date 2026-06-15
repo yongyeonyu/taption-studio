@@ -312,9 +312,9 @@ struct KeyboardNavigationOverlayPolicyTests {
 
         #expect(lifted.minX == frame.minX)
         #expect(lifted.width == frame.width)
-        #expect(lifted.height == frame.height)
+        #expect(lifted.height == trackHeight)
         #expect(lifted.minY + trackHeight == 480)
-        #expect(lifted.maxY > 480)
+        #expect(lifted.maxY == 480)
     }
 
     @Test func subtitleSegmentsKeyboardLiftClampsAtTopReservedHeight() {
@@ -365,6 +365,7 @@ struct KeyboardNavigationOverlayPolicyTests {
             KeyboardNavigationOverlayPolicy.shouldDismissEditingOnSoftwareKeyboardHide(
                 keyboardHeight: 320,
                 isFloatingNavigationInteractionActive: false,
+                isKeyboardRetentionActive: false,
                 hasPendingSubtitleEditorTransfer: false,
                 hasPendingSubtitleEditorFocusAcquisition: false,
                 isSubtitleEditorTextFocused: false,
@@ -377,6 +378,7 @@ struct KeyboardNavigationOverlayPolicyTests {
             KeyboardNavigationOverlayPolicy.shouldDismissEditingOnSoftwareKeyboardHide(
                 keyboardHeight: 320,
                 isFloatingNavigationInteractionActive: false,
+                isKeyboardRetentionActive: false,
                 hasPendingSubtitleEditorTransfer: false,
                 hasPendingSubtitleEditorFocusAcquisition: false,
                 isSubtitleEditorTextFocused: false,
@@ -386,9 +388,10 @@ struct KeyboardNavigationOverlayPolicyTests {
             )
         )
         #expect(
-            !KeyboardNavigationOverlayPolicy.shouldDismissEditingOnSoftwareKeyboardHide(
+            KeyboardNavigationOverlayPolicy.shouldDismissEditingOnSoftwareKeyboardHide(
                 keyboardHeight: 0,
                 isFloatingNavigationInteractionActive: false,
+                isKeyboardRetentionActive: false,
                 hasPendingSubtitleEditorTransfer: false,
                 hasPendingSubtitleEditorFocusAcquisition: false,
                 isSubtitleEditorTextFocused: false,
@@ -401,6 +404,7 @@ struct KeyboardNavigationOverlayPolicyTests {
             !KeyboardNavigationOverlayPolicy.shouldDismissEditingOnSoftwareKeyboardHide(
                 keyboardHeight: 320,
                 isFloatingNavigationInteractionActive: true,
+                isKeyboardRetentionActive: false,
                 hasPendingSubtitleEditorTransfer: false,
                 hasPendingSubtitleEditorFocusAcquisition: false,
                 isSubtitleEditorTextFocused: false,
@@ -413,6 +417,7 @@ struct KeyboardNavigationOverlayPolicyTests {
             !KeyboardNavigationOverlayPolicy.shouldDismissEditingOnSoftwareKeyboardHide(
                 keyboardHeight: 320,
                 isFloatingNavigationInteractionActive: false,
+                isKeyboardRetentionActive: false,
                 hasPendingSubtitleEditorTransfer: true,
                 hasPendingSubtitleEditorFocusAcquisition: false,
                 isSubtitleEditorTextFocused: false,
@@ -425,6 +430,7 @@ struct KeyboardNavigationOverlayPolicyTests {
             !KeyboardNavigationOverlayPolicy.shouldDismissEditingOnSoftwareKeyboardHide(
                 keyboardHeight: 320,
                 isFloatingNavigationInteractionActive: false,
+                isKeyboardRetentionActive: false,
                 hasPendingSubtitleEditorTransfer: false,
                 hasPendingSubtitleEditorFocusAcquisition: false,
                 isSubtitleEditorTextFocused: false,
@@ -434,9 +440,10 @@ struct KeyboardNavigationOverlayPolicyTests {
             )
         )
         #expect(
-            !KeyboardNavigationOverlayPolicy.shouldDismissEditingOnSoftwareKeyboardHide(
+            KeyboardNavigationOverlayPolicy.shouldDismissEditingOnSoftwareKeyboardHide(
                 keyboardHeight: 320,
                 isFloatingNavigationInteractionActive: false,
+                isKeyboardRetentionActive: false,
                 hasPendingSubtitleEditorTransfer: false,
                 hasPendingSubtitleEditorFocusAcquisition: false,
                 isSubtitleEditorTextFocused: true,
@@ -446,9 +453,10 @@ struct KeyboardNavigationOverlayPolicyTests {
             )
         )
         #expect(
-            !KeyboardNavigationOverlayPolicy.shouldDismissEditingOnSoftwareKeyboardHide(
+            KeyboardNavigationOverlayPolicy.shouldDismissEditingOnSoftwareKeyboardHide(
                 keyboardHeight: 320,
                 isFloatingNavigationInteractionActive: false,
+                isKeyboardRetentionActive: false,
                 hasPendingSubtitleEditorTransfer: false,
                 hasPendingSubtitleEditorFocusAcquisition: false,
                 isSubtitleEditorTextFocused: false,
@@ -458,9 +466,23 @@ struct KeyboardNavigationOverlayPolicyTests {
             )
         )
         #expect(
+            KeyboardNavigationOverlayPolicy.shouldDismissEditingOnSoftwareKeyboardHide(
+                keyboardHeight: 320,
+                isFloatingNavigationInteractionActive: false,
+                isKeyboardRetentionActive: false,
+                hasPendingSubtitleEditorTransfer: false,
+                hasPendingSubtitleEditorFocusAcquisition: true,
+                isSubtitleEditorTextFocused: false,
+                isTimelineSubtitleTextFocused: false,
+                editingSubtitleEditorID: UUID(),
+                editingTimelineSubtitleID: nil
+            )
+        )
+        #expect(
             !KeyboardNavigationOverlayPolicy.shouldDismissEditingOnSoftwareKeyboardHide(
                 keyboardHeight: 320,
                 isFloatingNavigationInteractionActive: false,
+                isKeyboardRetentionActive: true,
                 hasPendingSubtitleEditorTransfer: false,
                 hasPendingSubtitleEditorFocusAcquisition: true,
                 isSubtitleEditorTextFocused: false,

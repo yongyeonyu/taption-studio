@@ -17,9 +17,9 @@
 - project: `ios/taption.xcodeproj`
 - scheme: `Taption`
 - bundle id: `com.taption.app`
-- current version: `01.00.04 (29)`
-- first public release scope: `iPad landscape only`
-- next device roadmap: `iPad portrait` -> `iPhone support`
+- current version: `01.00.07 (33)`
+- first public release scope: `iPad landscape + iPad portrait integrated edit mode`
+- next device roadmap: `iPhone support`
 
 ### P0. First Release Ship Blockers
 
@@ -104,7 +104,7 @@
     - 첫 공개 릴리즈에 필요한 focused evidence, version truth, iPad-only truth, commit/push 상태를 묶는다.
   - 현재 상태:
     - 앱은 `01.00.04 (29)`까지 올라와 있다.
-    - `iPad landscape only` truth는 코드/문서에 반영돼 있다.
+    - `iPad landscape + iPad portrait integrated edit mode` truth는 코드/문서에 반영돼 있다.
     - 남은 closeout risk는 `실기기 monetization evidence`와 `final handoff truth sync`다.
   - 남은 일:
     1. 변경 owner 중심 focused proof 다시 정리
@@ -148,18 +148,18 @@
     - `Taption/UI/Release/SubtitleStylePanelView.swift`
     - `Taption/UI/Release/ContentViewModel.swift`
 
-- `shared portrait strategy`를 다음 배치의 최우선 후속으로 유지
+- `shared portrait/iPhone strategy`를 다음 배치의 최우선 후속으로 유지
   - roadmap priority:
-    1. `iPad portrait`
+    1. `iPad portrait integrated edit mode refinement`
     2. `iPhone support`
   - 기본 원칙:
     - `same core, different frame assembly`
-    - `shared portrait widget/frame system`을 먼저 정의하고 iPad portrait를 첫 적용 surface로 사용
+    - `iPad portrait integrated edit mode`를 첫 적용 surface로 사용하고, 같은 frame system을 iPhone portrait에 재사용
   - 남은 일:
-    1. Jammini review를 받아 owner seam / risk / IA 판정
-    2. shared widget spec 확정
-    3. iPad portrait first assembly
-    4. iPhone portrait reuse
+    1. iPad portrait integrated edit mode 실기기/스크린샷 proof
+    2. shared widget spec 보강
+    3. iPhone portrait reuse
+    4. portrait bottom-safe-area / keyboard flow refinement
   - owner focus:
     - `Taption/UX/Common/EditorWidgetLayout.swift`
     - `Taption/UI/Release/EditorCanvasView.swift`
@@ -178,7 +178,7 @@
 - 로드맵 기준 2순위:
   - `release surface`와 `internal surface`의 gating 안정화
 - 로드맵 기준 3순위:
-  - `iPad portrait` 준비를 위한 shared portrait architecture
+  - `iPad portrait integrated edit mode` proof와 shared portrait architecture refinement
 - 로드맵 기준 4순위:
   - `iPhone support`
 - 로드맵 기준 5순위:

@@ -2,6 +2,26 @@ import Testing
 @testable import Taption
 
 struct TimelineTrackpadEditTargetTests {
+    @Test func preferredFrameSubtitleWinsOverSelection() {
+        let selectedID = UUID()
+        let touchedID = UUID()
+        let subtitles = [
+            SubtitleSegment(id: selectedID, index: 1, start: 0, end: 1, text: "One"),
+            SubtitleSegment(id: touchedID, index: 2, start: 1, end: 2, text: "Two")
+        ]
+
+        let resolvedID = TimelineTrackpadEditTarget.segmentID(
+            in: subtitles,
+            selectedSubtitleID: selectedID,
+            activeSubtitleID: nil,
+            currentFrame: 0,
+            fps: 30,
+            preferredFrame: 45
+        )
+
+        #expect(resolvedID == touchedID)
+    }
+
     @Test func selectedSubtitleWinsWhenItIsEditable() {
         let selectedID = UUID()
         let activeID = UUID()

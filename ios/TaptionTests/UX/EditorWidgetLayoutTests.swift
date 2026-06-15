@@ -88,6 +88,46 @@ struct EditorWidgetLayoutTests {
         ])
     }
 
+    @Test func padPortraitIntegratedLayoutUsesScreenshotLikeTopAndInputSplit() throws {
+        let size = CGSize(width: 768, height: 1024)
+        let layout = try #require(EditorWidgetLayoutBuilder.padPortraitIntegratedLayout(for: size))
+        let specs = layout.specs
+        let subtitleEditorFrame = try #require(specs.first(where: { $0.kind == .subtitleEditor })?.frame)
+        let videoPlayerFrame = try #require(specs.first(where: { $0.kind == .videoPlayer })?.frame)
+        let segmentsFrame = try #require(specs.first(where: { $0.kind == .subtitleSegments })?.frame)
+
+        #expect(EditorWidgetLayoutBuilder.mode(for: size, keyboardFocused: false) == .padPortraitIntegrated)
+        #expect(specs.map(\.kind) == [
+            .subtitleEditor,
+            .videoPlayer,
+            .waveform,
+            .subtitleSegments,
+            .bottomMenu
+        ])
+        #expect(subtitleEditorFrame.width > videoPlayerFrame.width)
+        #expect(abs((subtitleEditorFrame.width / size.width) - 0.58) < 0.001)
+        #expect(segmentsFrame.height >= size.height * 0.45)
+        #expect(specs.allSatisfy { $0.frame.maxY <= size.height })
+    }
+
+    @Test func timelineKeyboardFocusKeepsStablePadPortraitIntegratedLayoutForEditorCanvas() {
+        let size = CGSize(width: 768, height: 1024)
+        let layoutFocus = EditorWidgetLayoutBuilder.layoutFocusContextForEditorCanvas(
+            keyboardFocus: .timeline,
+            size: size
+        )
+        let specs = EditorWidgetLayoutBuilder.specs(for: size, keyboardFocus: layoutFocus)
+
+        #expect(layoutFocus == .none)
+        #expect(specs.map(\.kind) == [
+            .subtitleEditor,
+            .videoPlayer,
+            .waveform,
+            .subtitleSegments,
+            .bottomMenu
+        ])
+    }
+
     @Test func keyboardFocusedLayoutKeepsEditingWidgetsAboveKeyboardBar() {
         let size = CGSize(width: 1200, height: 800)
         let specs = EditorWidgetLayoutBuilder.specs(for: size, keyboardFocused: true)
@@ -138,6 +178,65 @@ struct EditorWidgetLayoutTests {
             .subtitleSegments,
             .bottomMenu
         ])
+    }
+
+    @Test func keyboardEditingFramesShrinkTopPanelsAndKeepWaveformAttachedToSegments() throws {
+        let subtitleEditorFrame = CGRect(x: 0, y: 0, width: 720, height: 344)
+        let videoPlayerFrame = CGRect(x: 722, y: 0, width: 478, height: 344)
+        let waveformFrame = CGRect(x: 0, y: 344, width: 1200, height: 96)
+        let liftedSegmentsFrame = CGRect(x: 0, y: 390, width: 1200, height: 90)
+        let bottomMenuFrame = CGRect(x: 0, y: 756, width: 1200, height: 44)
+
+        let frames = EditorWidgetLayoutBuilder.keyboardEditingFrames(
+            containerHeight: 800,
+            keyboardHeight: 300,
+            topReservedHeight: 0,
+            liftedSegmentsFrame: liftedSegmentsFrame,
+            subtitleEditorFrame: subtitleEditorFrame,
+            videoPlayerFrame: videoPlayerFrame,
+            waveformFrame: waveformFrame,
+            bottomMenuFrame: bottomMenuFrame
+        )
+        let adjustedEditor = try #require(frames[.subtitleEditor])
+        let adjustedVideo = try #require(frames[.videoPlayer])
+        let adjustedWaveform = try #require(frames[.waveform])
+
+        #expect(adjustedEditor.height == adjustedVideo.height)
+        #expect(adjustedEditor.height < subtitleEditorFrame.height)
+        #expect(adjustedVideo.height < videoPlayerFrame.height)
+        #expect(adjustedWaveform.height == waveformFrame.height)
+        #expect(
+            adjustedWaveform.maxY + EditorWaveformLayoutMetrics.subtitleSegmentsTopSpacing
+                == liftedSegmentsFrame.minY
+        )
+    }
+
+    @Test func padPortraitKeyboardEditingFramesKeepIntegratedSurfaceAboveSoftwareKeyboard() throws {
+        let subtitleEditorFrame = CGRect(x: 0, y: 0, width: 445.44, height: 348.16)
+        let videoPlayerFrame = CGRect(x: 447.44, y: 0, width: 320.56, height: 348.16)
+        let waveformFrame = CGRect(x: 0, y: 348.16, width: 768, height: 72)
+        let liftedSegmentsFrame = CGRect(x: 0, y: 428.16, width: 768, height: 551.84)
+        let bottomMenuFrame = CGRect(x: 0, y: 991.232, width: 768, height: 32.768)
+
+        let frames = EditorWidgetLayoutBuilder.keyboardEditingFrames(
+            containerHeight: 1024,
+            keyboardHeight: 360,
+            topReservedHeight: 0,
+            liftedSegmentsFrame: liftedSegmentsFrame,
+            subtitleEditorFrame: subtitleEditorFrame,
+            videoPlayerFrame: videoPlayerFrame,
+            waveformFrame: waveformFrame,
+            bottomMenuFrame: bottomMenuFrame
+        )
+        let adjustedEditor = try #require(frames[.subtitleEditor])
+        let adjustedVideo = try #require(frames[.videoPlayer])
+        let adjustedSegments = try #require(frames[.subtitleSegments])
+        let adjustedBottomMenu = try #require(frames[.bottomMenu])
+
+        #expect(adjustedEditor.height == adjustedVideo.height)
+        #expect(adjustedEditor.maxY < adjustedSegments.minY)
+        #expect(adjustedBottomMenu.maxY == 664)
+        #expect(adjustedSegments.maxY <= adjustedBottomMenu.minY)
     }
 
     @Test func timelineKeyboardFocusKeepsKeyboardFocusedLayoutOnPhone() {
