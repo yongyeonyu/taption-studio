@@ -70,6 +70,10 @@ extension ContentViewModel {
                     self.activeAV1TranscodeSession = nil
                     self.activeAV1TranscodeOutputURL = nil
                     self.av1TranscodingProgress = 1.0
+                    let siblingOutputURL = self.copyAV1TranscodeOutputNextToSourceIfPossible(
+                        prompt: prompt,
+                        transcodedURL: outputURL
+                    )
                     let copiedOutputURL = self.copyForcedAV1TranscodeOutputIfNeeded(sourceURL: outputURL)
                     self.logAutomation(
                         "av1_transcode_completed",
@@ -78,6 +82,7 @@ extension ContentViewModel {
                             "filename": .string(prompt.displayName),
                             "strategy": .string(transcodeResult.strategy.rawValue),
                             "output_filename": .string(AutomationLogger.pathTail(outputURL)),
+                            "sibling_output_filename": .string(siblingOutputURL.map(AutomationLogger.pathTail) ?? ""),
                             "copied_output_filename": .string(copiedOutputURL.map(AutomationLogger.pathTail) ?? "")
                         ]
                     )
@@ -913,6 +918,62 @@ extension ContentViewModel {
             )
             return nil
         }
+    }
+
+    private func copyAV1TranscodeOutputNextToSourceIfPossible(
+        prompt: AV1TranscodingAlertPromptState,
+        transcodedURL: URL
+    ) -> URL? {
+        guard let sourceURL = prompt.sourceURL,
+              sourceURL.isFileURL else {
+            return nil
+        }
+
+        let destinationURL = av1SiblingHEVCOutputURL(
+            for: sourceURL,
+            transcodedURL: transcodedURL
+        )
+        do {
+            try FileManager.default.copyItem(at: transcodedURL, to: destinationURL)
+            logAutomation(
+                "av1_transcode_sibling_output_copied",
+                fields: [
+                    "status": .string("ok"),
+                    "filename": .string(destinationURL.lastPathComponent)
+                ]
+            )
+            return destinationURL
+        } catch {
+            logAutomation(
+                "av1_transcode_sibling_output_copied",
+                fields: [
+                    "status": .string("error"),
+                    "filename": .string(destinationURL.lastPathComponent),
+                    "reason": .string(error.localizedDescription)
+                ]
+            )
+            return nil
+        }
+    }
+
+    private func av1SiblingHEVCOutputURL(
+        for sourceURL: URL,
+        transcodedURL: URL
+    ) -> URL {
+        let directoryURL = sourceURL.deletingLastPathComponent()
+        let fileExtension = transcodedURL.pathExtension.isEmpty ? "mp4" : transcodedURL.pathExtension
+        let baseName = sourceURL.deletingPathExtension().lastPathComponent + "_HEVC"
+        var candidateURL = directoryURL
+            .appendingPathComponent(baseName)
+            .appendingPathExtension(fileExtension)
+        var duplicateIndex = 1
+        while FileManager.default.fileExists(atPath: candidateURL.path) {
+            candidateURL = directoryURL
+                .appendingPathComponent("\(baseName)_\(duplicateIndex)")
+                .appendingPathExtension(fileExtension)
+            duplicateIndex += 1
+        }
+        return candidateURL
     }
 
     private func av1TranscodeVideoProfile(for asset: AVAsset) async throws -> AV1TranscodeVideoProfile {

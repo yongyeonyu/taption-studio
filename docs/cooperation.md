@@ -112,6 +112,9 @@ Do not delegate without explicit approval:
   loop.
 - An unknown-cause regression should be treated as a debugging task before it
   becomes an implementation task.
+- Validation gates should open cheapest-first: diff/static checks first, then
+  focused tests, then broader build or device proof only when the prior gate is
+  insufficient.
 - When the work spans two or more parallel planning/review/refactor tracks, or
   when Dex is expected to work autonomously for a long stretch, keep a small
   checkpoint ledger in `implementation_plan.md` or the active handoff file.

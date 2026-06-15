@@ -14,6 +14,7 @@ final class EditorTextInputNavigationController: ObservableObject {
     private(set) var activeMode: KeyboardNavigationOverlayMode?
     private(set) var activeSegmentID: UUID?
     private(set) var pendingSubtitleEditorTransferTargetID: UUID?
+    private(set) var queuedVerticalNavigationTargetID: UUID?
     private(set) var keyboardNavigationInteractionSourceID: UUID?
     private(set) var keyboardRetentionInputSegmentID: UUID?
     private(set) var focusAcquisitionShieldSegmentID: UUID?
@@ -22,6 +23,7 @@ final class EditorTextInputNavigationController: ObservableObject {
     var onMoveUp: (() -> Void)?
     var onMoveDown: (() -> Void)?
     var onKeyboardRetentionTextInput: ((UUID, String) -> Void)?
+    var onCommitQueuedVerticalNavigation: ((UUID) -> Void)?
 
     func register(
         textView: SubtitleMultilineUITextView,
@@ -71,6 +73,7 @@ final class EditorTextInputNavigationController: ObservableObject {
         cancelPendingFocusAcquisitionShieldRelease()
         clearActiveRegistration()
         pendingSubtitleEditorTransferTargetID = nil
+        queuedVerticalNavigationTargetID = nil
         keyboardNavigationInteractionSourceID = nil
         keyboardRetentionInputSegmentID = nil
         focusAcquisitionShieldSegmentID = nil
@@ -128,12 +131,23 @@ final class EditorTextInputNavigationController: ObservableObject {
         if keyboardRetentionInputSegmentID == focusedSegmentID {
             keyboardRetentionInputSegmentID = nil
         }
+        let queuedTargetID = queuedVerticalNavigationTargetID
+        queuedVerticalNavigationTargetID = nil
         scheduleFocusAcquisitionShieldReleaseIfNeeded(for: focusedSegmentID)
         endKeyboardNavigationInteraction()
+        guard let queuedTargetID,
+              queuedTargetID != focusedSegmentID else {
+            return
+        }
+        Task { @MainActor [weak self] in
+            guard let self else { return }
+            self.onCommitQueuedVerticalNavigation?(queuedTargetID)
+        }
     }
 
     func cancelPendingSubtitleEditorTransfer() {
         pendingSubtitleEditorTransferTargetID = nil
+        queuedVerticalNavigationTargetID = nil
         keyboardRetentionInputSegmentID = nil
         cancelPendingFocusAcquisitionShieldRelease()
         focusAcquisitionShieldSegmentID = nil
@@ -151,6 +165,17 @@ final class EditorTextInputNavigationController: ObservableObject {
             return
         }
         onKeyboardRetentionTextInput?(segmentID, text)
+    }
+
+    @discardableResult
+    func requestCoalescedVerticalNavigation(to segmentID: UUID) -> Bool {
+        activateKeyboardRetention()
+        if pendingSubtitleEditorTransferTargetID != nil || focusAcquisitionShieldSegmentID != nil {
+            queuedVerticalNavigationTargetID = segmentID
+            return false
+        }
+        queuedVerticalNavigationTargetID = nil
+        return true
     }
 
     func shouldPreserveKeyboardDuringSubtitleEditorTransfer(from segmentID: UUID) -> Bool {
@@ -186,10 +211,19 @@ final class EditorTextInputNavigationController: ObservableObject {
 
     var shouldPreserveFocusTransitionState: Bool {
         pendingSubtitleEditorTransferTargetID != nil
+            || queuedVerticalNavigationTargetID != nil
             || keyboardRetentionInputSegmentID != nil
             || focusAcquisitionShieldSegmentID != nil
             || isKeyboardRetentionActive
             || hasAnyActiveTextInputRegistration
+    }
+
+    var hasPendingSubtitleEditorFocusAcquisition: Bool {
+        focusAcquisitionShieldSegmentID != nil || queuedVerticalNavigationTargetID != nil
+    }
+
+    var isKeyboardNavigationInteractionActive: Bool {
+        keyboardNavigationInteractionSourceID != nil
     }
 
     func shouldIgnoreFocusLossDuringSubtitleEditorAcquisition(for segmentID: UUID) -> Bool {

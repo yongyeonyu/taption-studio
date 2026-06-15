@@ -34,6 +34,7 @@ enum KeyboardNavigationOverlayPolicy {
     static let edgePadding: CGFloat = 18
     static let topPadding: CGFloat = 18
     static let bottomPadding: CGFloat = 20
+    static let excludedRectPadding: CGFloat = 12
     static let controlTouchSafeExpansion: CGFloat = 10
     static let simulatedKeyboardHeight: CGFloat = 320
     static let moveArmLongPressDuration: TimeInterval = 0.3
@@ -64,13 +65,15 @@ enum KeyboardNavigationOverlayPolicy {
         preferred: CGPoint?,
         in containerSize: CGSize,
         keyboardHeight: CGFloat,
-        overlaySize: CGSize = overlaySize
+        overlaySize: CGSize = overlaySize,
+        avoiding excludedRect: CGRect? = nil
     ) -> CGPoint {
         clampedCenter(
             preferred ?? defaultCenter(in: containerSize, keyboardHeight: keyboardHeight, overlaySize: overlaySize),
             in: containerSize,
             keyboardHeight: keyboardHeight,
-            overlaySize: overlaySize
+            overlaySize: overlaySize,
+            avoiding: excludedRect
         )
     }
 
@@ -94,7 +97,8 @@ enum KeyboardNavigationOverlayPolicy {
         _ center: CGPoint,
         in containerSize: CGSize,
         keyboardHeight: CGFloat,
-        overlaySize: CGSize = overlaySize
+        overlaySize: CGSize = overlaySize,
+        avoiding excludedRect: CGRect? = nil
     ) -> CGPoint {
         let keyboardInset = max(0, keyboardHeight)
         let halfWidth = overlaySize.width / 2
@@ -111,9 +115,19 @@ enum KeyboardNavigationOverlayPolicy {
             minY,
             containerSize.height - keyboardInset - keyboardDragHandleHalfHeight - bottomPadding
         )
-        return CGPoint(
+        let baseCenter = CGPoint(
             x: min(max(center.x, minX), maxX),
             y: min(max(center.y, minY), maxY)
+        )
+        guard let excludedRect else {
+            return baseCenter
+        }
+        return avoidedCenter(
+            from: baseCenter,
+            excludedRect: excludedRect,
+            in: containerSize,
+            keyboardHeight: keyboardHeight,
+            overlaySize: overlaySize
         )
     }
 
@@ -123,7 +137,8 @@ enum KeyboardNavigationOverlayPolicy {
         in containerSize: CGSize,
         keyboardHeight: CGFloat,
         overlaySize: CGSize = overlaySize,
-        minimumDelta: CGFloat = dragUpdateMinimumDelta
+        minimumDelta: CGFloat = dragUpdateMinimumDelta,
+        avoiding excludedRect: CGRect? = nil
     ) -> CGPoint? {
         let target = clampedCenter(
             CGPoint(
@@ -132,7 +147,8 @@ enum KeyboardNavigationOverlayPolicy {
             ),
             in: containerSize,
             keyboardHeight: keyboardHeight,
-            overlaySize: overlaySize
+            overlaySize: overlaySize,
+            avoiding: excludedRect
         )
         guard abs(target.x - origin.x) >= minimumDelta || abs(target.y - origin.y) >= minimumDelta else {
             return nil
@@ -142,6 +158,75 @@ enum KeyboardNavigationOverlayPolicy {
 
     static func isMoveDragArmed(pressDuration: TimeInterval) -> Bool {
         pressDuration >= moveArmLongPressDuration
+    }
+
+    private static func avoidedCenter(
+        from center: CGPoint,
+        excludedRect: CGRect,
+        in containerSize: CGSize,
+        keyboardHeight: CGFloat,
+        overlaySize: CGSize
+    ) -> CGPoint {
+        let expandedExcludedRect = excludedRect.insetBy(
+            dx: -excludedRectPadding,
+            dy: -excludedRectPadding
+        )
+        guard overlayRect(for: center, overlaySize: overlaySize).intersects(expandedExcludedRect) else {
+            return center
+        }
+
+        let candidateCenters = [
+            CGPoint(
+                x: center.x,
+                y: expandedExcludedRect.minY - overlaySize.height / 2 - bottomPadding
+            ),
+            CGPoint(
+                x: expandedExcludedRect.minX - overlaySize.width / 2 - edgePadding,
+                y: center.y
+            ),
+            CGPoint(
+                x: expandedExcludedRect.maxX + overlaySize.width / 2 + edgePadding,
+                y: center.y
+            ),
+            CGPoint(
+                x: center.x,
+                y: expandedExcludedRect.maxY + overlaySize.height / 2 + topPadding
+            )
+        ]
+
+        let safeCandidates = candidateCenters.compactMap { candidate -> CGPoint? in
+            let clampedCandidate = clampedCenter(
+                candidate,
+                in: containerSize,
+                keyboardHeight: keyboardHeight,
+                overlaySize: overlaySize,
+                avoiding: nil
+            )
+            let candidateRect = overlayRect(for: clampedCandidate, overlaySize: overlaySize)
+            guard !candidateRect.intersects(expandedExcludedRect) else {
+                return nil
+            }
+            return clampedCandidate
+        }
+
+        guard let resolvedCandidate = safeCandidates.min(by: {
+            hypot($0.x - center.x, $0.y - center.y) < hypot($1.x - center.x, $1.y - center.y)
+        }) else {
+            return center
+        }
+        return resolvedCandidate
+    }
+
+    private static func overlayRect(
+        for center: CGPoint,
+        overlaySize: CGSize
+    ) -> CGRect {
+        CGRect(
+            x: center.x - overlaySize.width / 2,
+            y: center.y - overlaySize.height / 2,
+            width: overlaySize.width,
+            height: overlaySize.height
+        )
     }
 
     static func controlPlacements(

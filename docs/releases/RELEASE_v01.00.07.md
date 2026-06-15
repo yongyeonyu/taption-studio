@@ -10,14 +10,15 @@ TestFlight build number: `34`
 
 ## Summary
 
-v01.00.07 hardens the iPad subtitle editor around three seams that were still
-too fragile for release: AV1 import handling, unified subtitle/gap editing, and
-single-gap boundary behavior. AV1 inputs now route through an explicit HEVC
-transcode prompt instead of the removed software-playback path. The subtitle
-side panel and segment editor now share one edit-mode flow with one four-way
-floating pad, and gap rows stay in the same navigation chain as ordinary
-subtitles. Single-gap close behavior was also tightened so silence-boundary
-attachment remains reliable even when general magnet snapping is off.
+v01.00.07 hardens the iPad subtitle editor around four seams that were still
+too fragile for release: AV1 import handling, unified subtitle/gap editing,
+single-gap boundary behavior, and rapid subtitle-editor focus movement. AV1
+inputs now route through an explicit HEVC transcode prompt instead of the
+removed software-playback path, and successful conversions can best-effort save
+an `_HEVC` sibling file next to the original source. The subtitle side panel
+and segment editor now share one edit-mode flow with one four-way floating pad,
+gap rows stay in the same navigation chain as ordinary subtitles, and repeated
+up/down navigation no longer stacks overlapping focus transfers.
 
 ## Highlights
 
@@ -33,6 +34,19 @@ attachment remains reliable even when general magnet snapping is off.
   - Kept gap rows in the edit/focus chain so silence rows behave like ordinary
     editable neighbors.
 
+- **Subtitle editor navigation hardening**:
+  - Coalesced rapid `up/down` focus moves so only the newest destination is
+    committed after the current first-responder transfer finishes.
+  - Prevented keyboard-hide races from demoting edit mode during legitimate
+    focus transfer.
+  - Kept the floating pad off the subtitle-segment surface so timeline touches
+    remain reachable during editing.
+
+- **AV1 conversion result retention**:
+  - Kept the editor loading the temp compatibility HEVC asset after conversion.
+  - Added a best-effort same-folder `_HEVC` sibling copy with numbered collision
+    fallback and non-fatal failure logging.
+
 - **Silence-gap movement hardening**:
   - Preserved single-gap boundary attachment even when general magnet snapping
     is disabled.
@@ -45,6 +59,5 @@ attachment remains reliable even when general magnet snapping is off.
 ## Verification
 
 - `Scripts/validate_version.sh`
-- `xcodebuild test -project taption.xcodeproj -scheme Taption -destination 'platform=iOS Simulator,name=iPad Air 11-inch (M4)' -only-testing:TaptionTests/ContentViewModelTests -parallel-testing-enabled NO -quiet`
-- `xcodebuild test -project taption.xcodeproj -scheme Taption -destination 'platform=iOS Simulator,name=iPad Air 11-inch (M4)' -only-testing:TaptionTests/SubtitleTimelineRowsTests -only-testing:TaptionTests/SubtitleFrameTrackGestureManagerTests -only-testing:TaptionTests/KeyboardNavigationOverlayPolicyTests -only-testing:TaptionTests/SubtitleEditorTapGesturePolicyTests -only-testing:TaptionTests/TimelineTrackpadEditTargetTests -only-testing:TaptionTests/ContentViewModelTests -parallel-testing-enabled NO -quiet`
-- `xcodebuild -project taption.xcodeproj -scheme Taption -destination 'generic/platform=iOS' build -quiet`
+- `xcodebuild test -project ios/taption.xcodeproj -scheme Taption -destination 'platform=iOS Simulator,name=iPad Air 11-inch (M4)' -only-testing:TaptionTests/EditorTextInputNavigationControllerTests -only-testing:TaptionTests/KeyboardNavigationOverlayPolicyTests -quiet`
+- `xcodebuild -project ios/taption.xcodeproj -scheme Taption -destination 'generic/platform=iOS' build -quiet`

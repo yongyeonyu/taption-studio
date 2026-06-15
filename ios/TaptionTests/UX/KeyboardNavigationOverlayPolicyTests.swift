@@ -96,6 +96,25 @@ struct KeyboardNavigationOverlayPolicyTests {
         #expect(moved != nil)
     }
 
+    @Test func resolvedCenterAvoidsSubtitleSegmentSurfaceWhenPreferredCenterIntersectsIt() {
+        let container = CGSize(width: 1194, height: 834)
+        let subtitleSegmentsFrame = CGRect(x: 180, y: 520, width: 760, height: 180)
+        let center = KeyboardNavigationOverlayPolicy.resolvedCenter(
+            preferred: CGPoint(x: 860, y: 610),
+            in: container,
+            keyboardHeight: 0,
+            avoiding: subtitleSegmentsFrame
+        )
+        let overlayRect = CGRect(
+            x: center.x - KeyboardNavigationOverlayPolicy.overlaySize.width / 2,
+            y: center.y - KeyboardNavigationOverlayPolicy.overlaySize.height / 2,
+            width: KeyboardNavigationOverlayPolicy.overlaySize.width,
+            height: KeyboardNavigationOverlayPolicy.overlaySize.height
+        )
+
+        #expect(!overlayRect.intersects(subtitleSegmentsFrame))
+    }
+
     @Test func moveDragArmsOnlyAfterHalfSecondLongPress() {
         #expect(KeyboardNavigationOverlayPolicy.moveArmLongPressDuration == 0.3)
         #expect(!KeyboardNavigationOverlayPolicy.isMoveDragArmed(pressDuration: 0.29))

@@ -1,3 +1,58 @@
+# 2026-06-15 subtitle editor mode restructuring + AV1 sibling output contract
+
+We will rebuild the subtitle editor mode navigation path so repeated `up/down` movement no longer churns UIKit first-responder state on every tap, and we will keep the floating pad outside the subtitle-segment/global-canvas surface while preserving timeline touch interactivity during editing. In the same batch, AV1 transcode success will keep loading the temp-compatible HEVC asset for editing, but it will also best-effort copy a renamed HEVC sibling file next to the original source and record that runtime rule in `lesson_n_learned`.
+
+## Proposed Changes
+
+### 1. Coalesce vertical text-focus transfers instead of stacking them
+
+#### [MODIFY] [EditorTextInputNavigationController.swift](file:///Users/u_mo_c/Documents/taption/ios/Taption/UX/Release/EditorTextInputNavigationController.swift)
+- Add a queued/coalesced vertical-navigation target so rapid `up/down` taps collapse into the newest destination instead of opening overlapping focus transfers.
+- Keep keyboard retention alive while a queued destination exists, then commit the deferred focus jump only after the current target has actually become first responder.
+
+#### [MODIFY] [EditorCanvasView+Keyboard.swift](file:///Users/u_mo_c/Documents/taption/ios/Taption/UI/Release/EditorCanvasView+Keyboard.swift)
+- Route subtitle editor `up/down` through one unified timeline-edit path and let the controller serialize the actual focus handoff.
+- Use the same live subtitle array for panel/timeline editing so segment rows and global canvas stay touchable while the text session remains alive.
+
+### 2. Harden keyboard hide / edit-mode teardown
+
+#### [MODIFY] [EditorCanvasView.swift](file:///Users/u_mo_c/Documents/taption/ios/Taption/UI/Release/EditorCanvasView.swift)
+- Replace eager `keyboardWillHide` / `keyboardDidHide` teardown with `KeyboardNavigationOverlayPolicy` gates so first-entry focus acquisition and queued vertical transfers do not get mistaken for a real editor dismiss.
+- Clear stale `keyboardHideBeganWithActiveTextInput` when a new text view successfully regains focus.
+
+### 3. Keep the floating pad away from the subtitle segment surface
+
+#### [MODIFY] [KeyboardNavigationOverlayPolicy.swift](file:///Users/u_mo_c/Documents/taption/ios/Taption/UX/Release/KeyboardNavigationOverlayPolicy.swift)
+- Add an avoidance clamp for the lifted `subtitleSegmentsWidgetFrame` so the floating pad never parks on top of subtitle segments/global canvas.
+- Prefer above/side relocation candidates before falling back to the raw keyboard-only clamp.
+
+#### [MODIFY] [EditorCanvasView+Keyboard.swift](file:///Users/u_mo_c/Documents/taption/ios/Taption/UI/Release/EditorCanvasView+Keyboard.swift)
+- Feed the lifted subtitle-segment frame into the floating-pad clamp so edit-mode touch surfaces remain reachable.
+
+### 4. Save a renamed HEVC sibling after AV1 transcode success
+
+#### [MODIFY] [ContentViewModel+AV1Transcoding.swift](file:///Users/u_mo_c/Documents/taption/ios/Taption/UI/Release/ContentViewModel+AV1Transcoding.swift)
+- Keep the editor session loading the temp HEVC output.
+- After success, best-effort copy `{OriginalName}_HEVC(.ext)` into the original folder, using numeric suffixes on collision and logging copy success/failure without breaking the edit session.
+
+#### [MODIFY] [docs/lesson_n_learned.md](file:///Users/u_mo_c/Documents/taption/docs/lesson_n_learned.md)
+- Record the AV1 contract: transcode inside the app temp compatibility directory first, then optionally copy a renamed sibling next to the source instead of targeting external folders directly during export.
+
+## Verification Plan
+
+### Automated Tests
+- Run focused navigation/policy tests and a generic iOS build:
+  ```bash
+  xcodebuild test -project ios/taption.xcodeproj -scheme Taption -destination 'platform=iOS Simulator,name=iPad Air 11-inch (M4)' -only-testing:TaptionTests/UX/EditorTextInputNavigationControllerTests -only-testing:TaptionTests/UX/KeyboardNavigationOverlayPolicyTests -quiet
+  xcodebuild -project ios/taption.xcodeproj -scheme Taption -destination 'generic/platform=iOS' build -quiet
+  ```
+
+### Manual Verification
+- Enter subtitle edit mode repeatedly and confirm it no longer exits immediately.
+- Hammer the floating `up/down` controls and confirm focus advances without keyboard-only freezes.
+- Confirm subtitle segments/global canvas remain touchable during subtitle editing and the floating pad does not cover the segment surface.
+- Transcode an AV1 file and confirm the editor opens the converted asset while a renamed HEVC sibling file is created next to the original source when folder write access is available.
+
 # 2026-06-15 FableCodex clean-room workflow adoption
 
 We will adopt a few useful operating habits from the public FableCodex workflow into Taption's local agent docs without importing AGPL code, scripts, or long-form prompts. This batch is docs-only and keeps the existing Dex/Jammini ownership model intact.

@@ -44,7 +44,10 @@ extension EditorCanvasView {
     }
 
     @ViewBuilder
-    func keyboardNavigationOverlay(containerSize: CGSize) -> some View {
+    func keyboardNavigationOverlay(
+        containerSize: CGSize,
+        subtitleSegmentsWidgetFrame: CGRect?
+    ) -> some View {
         Group {
             if let activeKeyboardNavigationMode {
                 let centerBinding = Binding<CGPoint>(
@@ -52,14 +55,16 @@ extension EditorCanvasView {
                         KeyboardNavigationOverlayPolicy.resolvedCenter(
                             preferred: floatingKeyboardNavigationCenter,
                             in: containerSize,
-                            keyboardHeight: effectiveKeyboardNavigationHeight
+                            keyboardHeight: effectiveKeyboardNavigationHeight,
+                            avoiding: subtitleSegmentsWidgetFrame
                         )
                     },
                     set: { newValue in
                         floatingKeyboardNavigationCenter = KeyboardNavigationOverlayPolicy.clampedCenter(
                             newValue,
                             in: containerSize,
-                            keyboardHeight: effectiveKeyboardNavigationHeight
+                            keyboardHeight: effectiveKeyboardNavigationHeight,
+                            avoiding: subtitleSegmentsWidgetFrame
                         )
                     }
                 )
@@ -71,7 +76,8 @@ extension EditorCanvasView {
                         KeyboardNavigationOverlayPolicy.clampedCenter(
                             candidate,
                             in: containerSize,
-                            keyboardHeight: effectiveKeyboardNavigationHeight
+                            keyboardHeight: effectiveKeyboardNavigationHeight,
+                            avoiding: subtitleSegmentsWidgetFrame
                         )
                     },
                     onDirectionalControlTouchBegan: beginKeyboardNavigationInteraction,
@@ -132,87 +138,19 @@ extension EditorCanvasView {
     }
 
     func moveKeyboardNavigationUp() {
-        if activeKeyboardNavigationMode == .subtitleEditor {
-            guard let currentID = textInputNavigationController.keyboardNavigationCurrentSegmentID(
-                fallback: editingSubtitleEditorID
-            ) else {
-                return
-            }
-            guard let targetID = KeyboardNavigationOverlayPolicy.adjacentEditableSubtitleID(
-                in: editorSubtitles,
-                currentID: currentID,
-                direction: .up
-            ) else {
-                editorMode = .editingTimeline(segmentID: currentID)
-                return
-            }
-            beginTimelineSubtitleTextEditing(
-                targetID,
-                syncPlayback: false,
-                recenterSelection: true
-            )
-        } else if activeKeyboardNavigationMode == .timeline {
-            guard let currentID = textInputNavigationController.keyboardNavigationCurrentSegmentID(
-                    fallback: editingTimelineSubtitleID
-                  ),
-                  let targetID = KeyboardNavigationOverlayPolicy.adjacentEditableSubtitleID(
-                    in: timelineSubtitles,
-                    currentID: currentID,
-                    direction: .up
-                  ) else {
-                textInputNavigationController.endKeyboardNavigationInteraction()
-                return
-            }
-            beginTimelineSubtitleTextEditing(
-                targetID,
-                syncPlayback: false,
-                recenterSelection: true
-            )
-        } else {
+        guard activeKeyboardNavigationMode != nil else {
             textInputNavigationController.endKeyboardNavigationInteraction()
+            return
         }
+        requestVerticalKeyboardNavigation(.up)
     }
 
     func moveKeyboardNavigationDown() {
-        if activeKeyboardNavigationMode == .subtitleEditor {
-            guard let currentID = textInputNavigationController.keyboardNavigationCurrentSegmentID(
-                fallback: editingSubtitleEditorID
-            ) else {
-                return
-            }
-            guard let targetID = KeyboardNavigationOverlayPolicy.adjacentEditableSubtitleID(
-                in: editorSubtitles,
-                currentID: currentID,
-                direction: .down
-            ) else {
-                editorMode = .editingTimeline(segmentID: currentID)
-                return
-            }
-            beginTimelineSubtitleTextEditing(
-                targetID,
-                syncPlayback: false,
-                recenterSelection: true
-            )
-        } else if activeKeyboardNavigationMode == .timeline {
-            guard let currentID = textInputNavigationController.keyboardNavigationCurrentSegmentID(
-                    fallback: editingTimelineSubtitleID
-                  ),
-                  let targetID = KeyboardNavigationOverlayPolicy.adjacentEditableSubtitleID(
-                    in: timelineSubtitles,
-                    currentID: currentID,
-                    direction: .down
-                  ) else {
-                textInputNavigationController.endKeyboardNavigationInteraction()
-                return
-            }
-            beginTimelineSubtitleTextEditing(
-                targetID,
-                syncPlayback: false,
-                recenterSelection: true
-            )
-        } else {
+        guard activeKeyboardNavigationMode != nil else {
             textInputNavigationController.endKeyboardNavigationInteraction()
+            return
         }
+        requestVerticalKeyboardNavigation(.down)
     }
 
     func moveKeyboardNavigationLeft() {
@@ -320,6 +258,39 @@ extension EditorCanvasView {
         }
     }
 
+    private func requestVerticalKeyboardNavigation(
+        _ direction: KeyboardNavigationOverlayVerticalDirection
+    ) {
+        beginKeyboardNavigationInteraction()
+        guard let currentID = textInputNavigationController.keyboardNavigationCurrentSegmentID(
+                fallback: editingTimelineSubtitleID ?? editingSubtitleEditorID ?? selectedSubtitleID ?? activeSubtitleID
+              ) else {
+            textInputNavigationController.endKeyboardNavigationInteraction()
+            return
+        }
+        let subtitles = keyboardNavigationSubtitles
+        guard let targetID = KeyboardNavigationOverlayPolicy.adjacentEditableSubtitleID(
+            in: subtitles,
+            currentID: currentID,
+            direction: direction
+        ) else {
+            textInputNavigationController.endKeyboardNavigationInteraction()
+            return
+        }
+        guard textInputNavigationController.requestCoalescedVerticalNavigation(to: targetID) else {
+            return
+        }
+        beginTimelineSubtitleTextEditing(
+            targetID,
+            syncPlayback: false,
+            recenterSelection: true
+        )
+    }
+
+    private var keyboardNavigationSubtitles: [SubtitleSegment] {
+        timelineSubtitles.isEmpty ? editorSubtitles : timelineSubtitles
+    }
+
     func handleTextFocusChanged(
         segmentID: UUID,
         focused: Bool,
@@ -327,6 +298,7 @@ extension EditorCanvasView {
     ) {
         if focused {
             cancelVoiceInputPanels()
+            keyboardHideBeganWithActiveTextInput = false
             editorMode = textEditingMode(mode, segmentID: segmentID)
             pendingSubtitleSelectionAction = nil
         } else if textInputNavigationController.pendingSubtitleEditorTransferTargetID != nil {

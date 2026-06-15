@@ -291,6 +291,30 @@ struct EditorTextInputNavigationControllerTests {
     }
 
     @MainActor
+    @Test func queuedVerticalNavigationCommitsLatestTargetAfterCurrentFocusArrives() async {
+        let controller = EditorTextInputNavigationController()
+        let firstTargetID = UUID()
+        let finalTargetID = UUID()
+        var committedTargets: [UUID] = []
+
+        controller.onCommitQueuedVerticalNavigation = { targetID in
+            committedTargets.append(targetID)
+        }
+
+        controller.prepareSubtitleEditorTransfer(to: firstTargetID)
+
+        #expect(!controller.requestCoalescedVerticalNavigation(to: finalTargetID))
+        #expect(controller.queuedVerticalNavigationTargetID == finalTargetID)
+        #expect(controller.hasPendingSubtitleEditorFocusAcquisition)
+
+        controller.completeSubtitleEditorTransferIfNeeded(focusedSegmentID: firstTargetID)
+        await Task.yield()
+
+        #expect(committedTargets == [finalTargetID])
+        #expect(controller.queuedVerticalNavigationTargetID == nil)
+    }
+
+    @MainActor
     @Test func pendingTransferCancelsDeferredRetentionRelease() async {
         let controller = EditorTextInputNavigationController()
         let currentID = UUID()

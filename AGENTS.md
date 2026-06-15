@@ -178,6 +178,7 @@ ios/Scripts/jammini_watchdog.sh --watch --interval-seconds 30
 - 요청을 받으면 먼저 작업 크기에 맞는 최소 규율을 고른다. 단건 수정은 좁은 구현 루프, 원인 미상 버그는 `재현 -> 3가설 -> 가장 싼 구분 실험`, 다중트랙 작업은 `implementation_plan.md` 또는 handoff 기준의 증거 게이트를 사용한다.
 - 추측보다 증거를 우선한다.
   - gesture / timeline / touch 문제는 스냅샷만으로 끝내지 않는다.
+  - 검증 게이트는 cheapest-first로 연다. diff 확인, 정적 점검, focused test, build, device proof 순으로 필요한 단계까지만 확장한다.
   - 기본 검증은 수정 owner와 인접 영향 경로의 unit/build/log 증거까지만 잡고, broad simulator regression은 사용자 요청 시에만 확장한다.
   - 가능한 한 unit/build/log/local fixture 증거를 먼저 쌓고, 실기기 미연결일 때만 simulator를 사용한다.
   - 연결된 iPad 증거는 사용자가 요청했거나 실제 기기 검증이 작업 범위일 때만 쓴다.

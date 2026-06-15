@@ -14,6 +14,9 @@
 ## Lessons
 
 ### 2026-06-15
+- AV1 HEVC 변환 결과는 외부 폴더를 직접 export target으로 삼지 말고, app temp compatibility 폴더에서 먼저 완성한 뒤 원본 옆 `_HEVC` sibling 파일로 best-effort 복사한다.
+  - **이유**: security-scoped file import는 보통 source file 읽기 권한만 안정적으로 보장하므로, 처음부터 원본 폴더를 export destination으로 잡으면 AVAssetExportSession / reader-writer transcode 전체가 권한 에러로 실패할 수 있다. 반면 temp 폴더에서 변환을 마치고 나면 편집 세션은 그 결과를 바로 열 수 있고, 원본 옆 저장은 후속 copy 단계에서 실패해도 편집 흐름을 깨지 않는다.
+  - **원칙**: AV1 계약은 항상 `temp export -> editor load -> optional same-folder _HEVC copy` 순서로 유지한다. sibling copy는 충돌 시 `_HEVC_1`, `_HEVC_2` 식으로 넘버링하고, 복사 실패는 로그로만 남기며 edit session 자체는 성공으로 유지한다.
 - 자막 에디터 무음 세그먼트(Gap) 행의 "add, sub, del" 메뉴(버튼) 유지 및 UI/UX 구조 보존
   - **이유**: 무음 세그먼트(Gap) 행에서의 키보드 유지 문제를 해결하려는 과정에서, `SubtitleEditorRowView.swift`의 `body`를 `subtitleRow` 단일 레이아웃으로 강제 통합하면서 무음 행 전용 레이아웃인 `silenceRow`가 소멸하였고, 이에 포함되어 있던 "Split" (sub), "Add" (add), "Delete" (del) OutlineButton 메뉴가 모두 사라지는 부작용이 유발되었습니다.
   - **원칙**: 사용자가 지시하지 않은 UI/UX 수정(특히 기존의 명시적인 버튼 레이아웃 변경)은 지양하고, 무음 세그먼트와 일반 자막 세그먼트의 조건부 분기(`Group { if segment.isGap { silenceRow } else { subtitleRow } }`)를 엄격히 유지해야 합니다.
