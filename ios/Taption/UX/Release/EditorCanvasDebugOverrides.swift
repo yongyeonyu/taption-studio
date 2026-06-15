@@ -1,6 +1,6 @@
 import Foundation
 
-struct EditorCanvasDebugOverrides: Equatable, Sendable {
+nonisolated struct EditorCanvasDebugOverrides: Equatable, Sendable {
     let forceKeyboardLayout: Bool
     let forceTimelineInlineEdit: Bool
     let forceSubtitleEditorInlineEdit: Bool

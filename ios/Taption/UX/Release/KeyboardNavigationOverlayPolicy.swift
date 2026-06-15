@@ -1,7 +1,7 @@
 import CoreGraphics
 import Foundation
 
-enum KeyboardNavigationOverlayMode: String, Equatable, Sendable {
+nonisolated enum KeyboardNavigationOverlayMode: String, Equatable, Sendable {
     case subtitleEditor = "subtitle_editor"
     case timeline = "timeline"
 
@@ -22,12 +22,12 @@ enum KeyboardNavigationOverlayMode: String, Equatable, Sendable {
     }
 }
 
-enum KeyboardNavigationOverlayVerticalDirection: Sendable {
+nonisolated enum KeyboardNavigationOverlayVerticalDirection: Sendable {
     case up
     case down
 }
 
-enum KeyboardNavigationOverlayPolicy {
+nonisolated enum KeyboardNavigationOverlayPolicy {
     static let arrowDiameter: CGFloat = 68
     static let centerDiameter: CGFloat = 62
     static let buttonGap: CGFloat = 14
@@ -71,7 +71,7 @@ enum KeyboardNavigationOverlayPolicy {
         min(54, max(28, side * 0.28))
     }
 
-    enum ControlKind: Equatable, Sendable {
+    nonisolated enum ControlKind: Equatable, Sendable {
         case up
         case down
         case left
@@ -80,12 +80,12 @@ enum KeyboardNavigationOverlayPolicy {
         case nextSegment
     }
 
-    struct ControlPlacement: Equatable, Sendable {
+    nonisolated struct ControlPlacement: Equatable, Sendable {
         let kind: ControlKind
         let center: CGPoint
     }
 
-    enum HorizontalAnchor: Equatable, Sendable {
+    nonisolated enum HorizontalAnchor: Equatable, Sendable {
         case left
         case right
     }

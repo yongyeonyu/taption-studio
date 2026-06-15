@@ -3,7 +3,7 @@ import SwiftUI
 import GoogleMobileAds
 #endif
 
-enum HomeBannerAdStandardSize: Equatable, Sendable {
+nonisolated enum HomeBannerAdStandardSize: Equatable, Sendable {
     case leaderboard
     case fullBanner
     case banner

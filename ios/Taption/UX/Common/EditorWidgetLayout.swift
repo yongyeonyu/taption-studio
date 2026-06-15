@@ -1,29 +1,29 @@
 import CoreGraphics
 import Foundation
 
-enum EditorLayoutSplitHandleMetrics {
+nonisolated enum EditorLayoutSplitHandleMetrics {
     static let thickness: CGFloat = 2
     static let verticalHandleLength: CGFloat = 92
     static let horizontalHandleLength: CGFloat = 92 * 0.7
 }
 
-enum EditorWaveformLayoutMetrics {
+nonisolated enum EditorWaveformLayoutMetrics {
     static let subtitleSegmentsTopSpacing: CGFloat = 8
 }
 
-enum EditorBottomMenuLayoutMetrics {
+nonisolated enum EditorBottomMenuLayoutMetrics {
     static let verticalLift: CGFloat = 0
     static let minimumPadHeight: CGFloat = 44
     static let minimumPhoneHeight: CGFloat = 42
 }
 
-enum EditorWidgetLayoutFrameMapper {
+nonisolated enum EditorWidgetLayoutFrameMapper {
     static func canvasFrame(fromHostFrame frame: CGRect, topReservedHeight: CGFloat) -> CGRect {
         frame.offsetBy(dx: 0, dy: max(0, topReservedHeight))
     }
 }
 
-enum EditorWidgetKind: String, CaseIterable, Identifiable {
+nonisolated enum EditorWidgetKind: String, CaseIterable, Identifiable {
     case subtitleEditor
     case videoPlayer
     case waveform
@@ -34,7 +34,7 @@ enum EditorWidgetKind: String, CaseIterable, Identifiable {
     var id: String { rawValue }
 }
 
-struct EditorWidgetSpec: Identifiable, Equatable {
+nonisolated struct EditorWidgetSpec: Identifiable, Equatable {
     let kind: EditorWidgetKind
     let frame: CGRect
     var opacity: CGFloat = 1
@@ -44,7 +44,7 @@ struct EditorWidgetSpec: Identifiable, Equatable {
     var id: EditorWidgetKind { kind }
 }
 
-struct EditorWidgetLayoutPreference: Codable, Equatable, Sendable {
+nonisolated struct EditorWidgetLayoutPreference: Codable, Equatable, Sendable {
     let subtitleWidthFraction: Double
     let topHeightFraction: Double
 
@@ -54,7 +54,7 @@ struct EditorWidgetLayoutPreference: Codable, Equatable, Sendable {
     }
 }
 
-struct EditorPadLandscapeLayout: Equatable {
+nonisolated struct EditorPadLandscapeLayout: Equatable {
     let canvasSize: CGSize
     let hasTopBanner: Bool
     let topHorizontalInset: CGFloat
@@ -172,7 +172,7 @@ struct EditorPadLandscapeLayout: Equatable {
     }
 }
 
-struct EditorPhonePortraitLayout: Equatable {
+nonisolated struct EditorPhonePortraitLayout: Equatable {
     let canvasSize: CGSize
     let bottomHeight: CGFloat
     let videoHeight: CGFloat
@@ -225,7 +225,7 @@ struct EditorPhonePortraitLayout: Equatable {
     }
 }
 
-struct EditorPadPortraitIntegratedLayout: Equatable {
+nonisolated struct EditorPadPortraitIntegratedLayout: Equatable {
     let canvasSize: CGSize
     let topHeight: CGFloat
     let subtitleWidth: CGFloat
@@ -272,20 +272,20 @@ struct EditorPadPortraitIntegratedLayout: Equatable {
     }
 }
 
-enum EditorWidgetLayoutMode: Equatable {
+nonisolated enum EditorWidgetLayoutMode: Equatable {
     case padLandscape
     case padPortraitIntegrated
     case phonePortrait
     case keyboardFocused
 }
 
-enum EditorKeyboardFocusContext: Equatable {
+nonisolated enum EditorKeyboardFocusContext: Equatable {
     case none
     case subtitleEditor
     case timeline
 }
 
-enum EditorTopBannerLayout {
+nonisolated enum EditorTopBannerLayout {
     static let minimumLargeAdaptiveHeight: CGFloat = 64
     static let maximumLargeAdaptiveHeight: CGFloat = 90
     static let preferredHeightRatio: CGFloat = 0.09
@@ -303,7 +303,7 @@ enum EditorTopBannerLayout {
     }
 }
 
-enum EditorWidgetLayoutBuilder {
+nonisolated enum EditorWidgetLayoutBuilder {
     static func availableSize(for size: CGSize, topReservedHeight: CGFloat = 0) -> CGSize {
         CGSize(
             width: max(1, size.width),
