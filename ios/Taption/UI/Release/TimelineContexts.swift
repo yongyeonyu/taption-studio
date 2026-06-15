@@ -55,6 +55,9 @@ struct TimelinePresentationContext {
     /// Portrait integrated edit mode keeps the touch widget visible beside the software keyboard.
     let keepsTouchWidgetVisibleDuringEditing: Bool
 
+    /// Keyboard navigation mode to render as a fixed touch-widget control in portrait editing.
+    let keyboardNavigationMode: KeyboardNavigationOverlayMode?
+
     /// Visual preview helper for split operations
     let splitPreview: SubtitleSegmentSplitPreview?
 
@@ -176,6 +179,12 @@ struct TimelineInteractionCallbacks {
     let onTrackpadPlayheadScrubToFrame: (Int, Bool) -> Void
     let onTrackpadPlayheadMovementModeChanged: (Bool) -> Void
     let onUserNavigationStarted: () -> Void
+    let onKeyboardNavigationTouchBegan: () -> Void
+    let onKeyboardNavigationTouchEnded: () -> Void
+    let onKeyboardNavigationMoveUp: () -> Void
+    let onKeyboardNavigationMoveDown: () -> Void
+    let onKeyboardNavigationMoveLeft: () -> Void
+    let onKeyboardNavigationMoveRight: () -> Void
     let onTogglePortraitKeyboardPosition: () -> Void
     let onTogglePortraitKeyboardLock: () -> Void
     let onOpenVideoFromVoicePanel: () -> Void

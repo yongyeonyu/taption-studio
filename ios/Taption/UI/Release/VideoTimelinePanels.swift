@@ -254,8 +254,9 @@ struct SubtitleSegmentsPanelView: View {
         let showsControlColumnOnLeft = TimelineTrackpadControlColumnPolicy.showsControlColumnOnLeft(
             toolColumnSide: editorInterfaceSettings.trackpadToolColumnSide
         )
+        let navigationWidgetAlignment: Alignment = showsControlColumnOnLeft ? .topTrailing : .topLeading
 
-        let trackpadMainArea = ZStack(alignment: .topTrailing) {
+        let trackpadMainArea = ZStack(alignment: navigationWidgetAlignment) {
             TimelineTrackpadView(
                 videoState: context.videoState,
                 totalFrames: context.timelineTotalFrames,
@@ -312,6 +313,24 @@ struct SubtitleSegmentsPanelView: View {
                 .clipped()
                 .padding(.vertical, 1)
                 .padding(.trailing, 4)
+            }
+
+            if context.keepsTouchWidgetVisibleDuringEditing,
+               let keyboardNavigationMode = context.keyboardNavigationMode {
+                KeyboardNavigationFixedWidgetView(
+                    mode: keyboardNavigationMode,
+                    sideLength: KeyboardNavigationOverlayPolicy.fixedTouchWidgetSide(
+                        availableHeight: trackpadHeight
+                    ),
+                    onDirectionalControlTouchBegan: callbacks.onKeyboardNavigationTouchBegan,
+                    onDirectionalControlTouchEnded: callbacks.onKeyboardNavigationTouchEnded,
+                    onMoveUp: callbacks.onKeyboardNavigationMoveUp,
+                    onMoveDown: callbacks.onKeyboardNavigationMoveDown,
+                    onMoveLeft: callbacks.onKeyboardNavigationMoveLeft,
+                    onMoveRight: callbacks.onKeyboardNavigationMoveRight
+                )
+                .padding(.top, 10)
+                .padding(showsControlColumnOnLeft ? .trailing : .leading, 12)
             }
         }
         .frame(width: layout.mainTrackpadSize.width, height: trackpadHeight)

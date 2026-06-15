@@ -276,12 +276,254 @@ struct FloatingKeyboardNavigationOverlayView: View {
     }
 }
 
+struct KeyboardNavigationFixedWidgetView: View {
+    let mode: KeyboardNavigationOverlayMode
+    let sideLength: CGFloat
+    let onDirectionalControlTouchBegan: () -> Void
+    let onDirectionalControlTouchEnded: () -> Void
+    let onMoveUp: () -> Void
+    let onMoveDown: () -> Void
+    let onMoveLeft: () -> Void
+    let onMoveRight: () -> Void
+
+    @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
+
+    var body: some View {
+        ZStack {
+            RoundedRectangle(cornerRadius: 0)
+                .fill(editorInterfaceSettings.palette.touchWidgetBase.opacity(0.92))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 0)
+                        .stroke(editorInterfaceSettings.palette.touchWidgetBorder.opacity(0.72), lineWidth: 1)
+                )
+
+            Circle()
+                .fill(centerFillColor)
+                .overlay(Circle().stroke(centerStrokeColor, lineWidth: 1.5))
+                .frame(width: centerDiameter, height: centerDiameter)
+                .overlay(
+                    Image(systemName: "circle.grid.2x2.fill")
+                        .font(.system(size: max(12, centerDiameter * 0.35), weight: .medium))
+                        .foregroundStyle(centerIconColor)
+                )
+                .position(x: sideLength / 2, y: sideLength / 2)
+                .accessibilityHidden(true)
+
+            ForEach(controlPlacements, id: \.kind) { placement in
+                controlButton(for: placement.kind)
+                    .position(placement.center)
+            }
+        }
+        .frame(width: sideLength, height: sideLength)
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(AppUIStrings.keyboardNavigationPanelTitle)
+        .accessibilityIdentifier("widget.keyboard_navigation.fixed")
+    }
+
+    private var arrowDiameter: CGFloat {
+        KeyboardNavigationOverlayPolicy.fixedTouchWidgetArrowDiameter(side: sideLength)
+    }
+
+    private var centerDiameter: CGFloat {
+        KeyboardNavigationOverlayPolicy.fixedTouchWidgetCenterDiameter(side: sideLength)
+    }
+
+    private var centerFillColor: Color {
+        editorInterfaceSettings.palette.keyboardOverlayCenterFill
+    }
+
+    private var centerStrokeColor: Color {
+        editorInterfaceSettings.palette.keyboardOverlayCenterStroke
+    }
+
+    private var centerIconColor: Color {
+        editorInterfaceSettings.palette.keyboardOverlayMoveArmedCenterIcon
+    }
+
+    private var enabledArrowFillColor: Color {
+        editorInterfaceSettings.palette.keyboardOverlayEnabledFill
+    }
+
+    private var enabledArrowStrokeColor: Color {
+        editorInterfaceSettings.palette.keyboardOverlayEnabledStroke
+    }
+
+    private var enabledArrowIconColor: Color {
+        editorInterfaceSettings.palette.keyboardOverlayEnabledIcon
+    }
+
+    private var disabledArrowFillColor: Color {
+        editorInterfaceSettings.palette.keyboardOverlayDisabledFill
+    }
+
+    private var disabledArrowStrokeColor: Color {
+        editorInterfaceSettings.palette.keyboardOverlayDisabledStroke
+    }
+
+    private var disabledArrowIconColor: Color {
+        editorInterfaceSettings.palette.keyboardOverlayDisabledIcon
+    }
+
+    private var controlPlacements: [KeyboardNavigationOverlayPolicy.ControlPlacement] {
+        let horizontalY = sideLength / 2
+        let topY = arrowDiameter / 2
+        let bottomY = sideLength - arrowDiameter / 2
+        return [
+            KeyboardNavigationOverlayPolicy.ControlPlacement(kind: .up, center: CGPoint(x: sideLength / 2, y: topY)),
+            KeyboardNavigationOverlayPolicy.ControlPlacement(kind: .down, center: CGPoint(x: sideLength / 2, y: bottomY)),
+            KeyboardNavigationOverlayPolicy.ControlPlacement(kind: .left, center: CGPoint(x: arrowDiameter / 2, y: horizontalY)),
+            KeyboardNavigationOverlayPolicy.ControlPlacement(kind: .right, center: CGPoint(x: sideLength - arrowDiameter / 2, y: horizontalY))
+        ]
+    }
+
+    @ViewBuilder
+    private func controlButton(for kind: KeyboardNavigationOverlayPolicy.ControlKind) -> some View {
+        let descriptor = controlDescriptor(for: kind)
+        FixedKeyboardNavigationButton(
+            content: descriptor.content,
+            isEnabled: descriptor.isEnabled,
+            diameter: arrowDiameter,
+            fillColor: descriptor.isEnabled ? enabledArrowFillColor : disabledArrowFillColor,
+            strokeColor: descriptor.isEnabled ? enabledArrowStrokeColor : disabledArrowStrokeColor,
+            iconColor: descriptor.isEnabled ? enabledArrowIconColor : disabledArrowIconColor,
+            onTouchBegan: onDirectionalControlTouchBegan,
+            onTouchEnded: onDirectionalControlTouchEnded,
+            onActivate: descriptor.action
+        )
+        .accessibilityAddTraits(.isButton)
+        .accessibilityLabel(descriptor.accessibilityLabel)
+        .accessibilityIdentifier(descriptor.accessibilityIdentifier)
+    }
+
+    private func controlDescriptor(
+        for kind: KeyboardNavigationOverlayPolicy.ControlKind
+    ) -> KeyboardNavigationControlDescriptor {
+        switch kind {
+        case .up:
+            return KeyboardNavigationControlDescriptor(
+                content: .system("arrow.up"),
+                accessibilityIdentifier: "button.keyboard_navigation.up",
+                accessibilityLabel: AppUIStrings.keyboardNavigationUpTitle,
+                isEnabled: mode.supportsVerticalNavigation,
+                action: onMoveUp
+            )
+        case .down:
+            return KeyboardNavigationControlDescriptor(
+                content: .system("arrow.down"),
+                accessibilityIdentifier: "button.keyboard_navigation.down",
+                accessibilityLabel: AppUIStrings.keyboardNavigationDownTitle,
+                isEnabled: mode.supportsVerticalNavigation,
+                action: onMoveDown
+            )
+        case .left:
+            return KeyboardNavigationControlDescriptor(
+                content: .system("arrow.left"),
+                accessibilityIdentifier: "button.keyboard_navigation.left",
+                accessibilityLabel: AppUIStrings.keyboardNavigationLeftTitle,
+                isEnabled: true,
+                action: onMoveLeft
+            )
+        case .right:
+            return KeyboardNavigationControlDescriptor(
+                content: .system("arrow.right"),
+                accessibilityIdentifier: "button.keyboard_navigation.right",
+                accessibilityLabel: AppUIStrings.keyboardNavigationRightTitle,
+                isEnabled: true,
+                action: onMoveRight
+            )
+        case .previousSegment:
+            return KeyboardNavigationControlDescriptor(
+                content: .text("<<"),
+                accessibilityIdentifier: "button.keyboard_navigation.previous_segment",
+                accessibilityLabel: AppUIStrings.keyboardNavigationPreviousSegmentTitle,
+                isEnabled: false,
+                action: {}
+            )
+        case .nextSegment:
+            return KeyboardNavigationControlDescriptor(
+                content: .text(">>"),
+                accessibilityIdentifier: "button.keyboard_navigation.next_segment",
+                accessibilityLabel: AppUIStrings.keyboardNavigationNextSegmentTitle,
+                isEnabled: false,
+                action: {}
+            )
+        }
+    }
+}
+
 private struct KeyboardNavigationControlDescriptor {
     let content: DirectionalKeyboardNavigationButton.Content
     let accessibilityIdentifier: String
     let accessibilityLabel: String
     let isEnabled: Bool
     let action: () -> Void
+}
+
+private struct FixedKeyboardNavigationButton: View {
+    let content: DirectionalKeyboardNavigationButton.Content
+    let isEnabled: Bool
+    let diameter: CGFloat
+    let fillColor: Color
+    let strokeColor: Color
+    let iconColor: Color
+    let onTouchBegan: () -> Void
+    let onTouchEnded: () -> Void
+    let onActivate: () -> Void
+
+    @State private var didBeginTouch = false
+    @State private var isPressed = false
+
+    var body: some View {
+        Circle()
+            .fill(isPressed ? fillColor.opacity(0.78) : fillColor)
+            .overlay(
+                Circle()
+                    .stroke(strokeColor.opacity(isPressed ? 1.0 : 0.86), lineWidth: isPressed ? 2 : 1.2)
+            )
+            .frame(width: diameter, height: diameter)
+            .overlay(
+                Group {
+                    switch content {
+                    case .system(let systemName):
+                        Image(systemName: systemName)
+                            .font(.system(size: max(14, diameter * 0.40), weight: .semibold))
+                    case .text(let text):
+                        Text(text)
+                            .font(.system(size: max(12, diameter * 0.35), weight: .black, design: .rounded))
+                            .monospacedDigit()
+                    }
+                }
+                .foregroundStyle(iconColor)
+                .scaleEffect(isPressed ? 0.92 : 1.0)
+            )
+            .scaleEffect(isPressed ? 0.91 : 1.0)
+            .contentShape(Rectangle())
+            .gesture(
+                DragGesture(minimumDistance: 0)
+                    .onChanged { _ in
+                        guard isEnabled else { return }
+                        isPressed = true
+                        guard !didBeginTouch else { return }
+                        didBeginTouch = true
+                        onTouchBegan()
+                        EditorHaptics.triggerLightFeedback()
+                        onActivate()
+                    }
+                    .onEnded { _ in
+                        if didBeginTouch {
+                            onTouchEnded()
+                        }
+                        didBeginTouch = false
+                        isPressed = false
+                    }
+            )
+            .onChange(of: isEnabled) { _, enabled in
+                if !enabled {
+                    didBeginTouch = false
+                    isPressed = false
+                }
+            }
+    }
 }
 
 private struct DirectionalKeyboardNavigationButton: View {

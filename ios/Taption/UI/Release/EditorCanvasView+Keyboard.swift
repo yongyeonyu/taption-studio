@@ -72,7 +72,12 @@ extension EditorCanvasView {
         subtitleSegmentsWidgetFrame: CGRect?
     ) -> some View {
         Group {
-            if let activeKeyboardNavigationMode {
+            if let activeKeyboardNavigationMode,
+               !KeyboardNavigationOverlayPolicy.usesFixedTouchWidgetNavigation(
+                    containerSize: containerSize,
+                    keyboardHeight: keyboardHeight,
+                    isTimelineEditing: editingTimelineSubtitleID != nil
+               ) {
                 let fixedHorizontalAnchor = KeyboardNavigationOverlayPolicy.fixedHorizontalAnchor(
                     in: containerSize,
                     trackpadToolColumnSide: editorInterfaceSettings.trackpadToolColumnSide

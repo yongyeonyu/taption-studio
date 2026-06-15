@@ -399,6 +399,7 @@ extension EditorCanvasView {
                     isSelectedSubtitleLoopPlaybackActive: isSelectedSubtitleLoopPlaybackActive,
                     editingSubtitleID: editingTimelineSubtitleID,
                     keepsTouchWidgetVisibleDuringEditing: isPortraitIntegratedEditMode,
+                    keyboardNavigationMode: isPortraitIntegratedEditMode ? activeKeyboardNavigationMode : nil,
                     splitPreview: pendingSubtitleSplitDraft?.preview,
                     subtitleSplitDraft: pendingSubtitleSplitDraft,
                     silencePlayheadAddDraft: pendingSilencePlayheadAddDraft,
@@ -488,6 +489,12 @@ extension EditorCanvasView {
                     onTrackpadPlayheadScrubToFrame: scrubTrackpadPlayheadTimelineNavigation,
                     onTrackpadPlayheadMovementModeChanged: { isPlayheadMovementVisualActive = $0 },
                     onUserNavigationStarted: handleTimelineUserNavigationStarted,
+                    onKeyboardNavigationTouchBegan: beginKeyboardNavigationInteraction,
+                    onKeyboardNavigationTouchEnded: textInputNavigationController.endKeyboardNavigationInteraction,
+                    onKeyboardNavigationMoveUp: moveKeyboardNavigationUp,
+                    onKeyboardNavigationMoveDown: moveKeyboardNavigationDown,
+                    onKeyboardNavigationMoveLeft: moveKeyboardNavigationLeft,
+                    onKeyboardNavigationMoveRight: moveKeyboardNavigationRight,
                     onTogglePortraitKeyboardPosition: {
                         onApplyEditorInterfaceSettings(editorInterfaceSettings.toggledPortraitKeyboardPosition())
                     },

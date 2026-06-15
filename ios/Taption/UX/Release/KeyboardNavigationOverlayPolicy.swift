@@ -38,6 +38,9 @@ enum KeyboardNavigationOverlayPolicy {
     static let controlTouchSafeExpansion: CGFloat = 10
     static let simulatedKeyboardHeight: CGFloat = 320
     static let moveArmLongPressDuration: TimeInterval = 0.3
+    static let fixedWidgetVerticalPadding: CGFloat = 20
+    static let fixedWidgetMinimumSide: CGFloat = 78
+    static let fixedWidgetMaximumSide: CGFloat = 190
     // Keep the floating handle effectively real-time while still filtering
     // sub-pixel noise that can trigger unnecessary state churn.
     static let dragUpdateMinimumDelta: CGFloat = 0.01
@@ -46,6 +49,29 @@ enum KeyboardNavigationOverlayPolicy {
         width: arrowDiameter * 2 + centerDiameter + buttonGap * 2,
         height: arrowDiameter * 2 + centerDiameter + buttonGap * 2
     )
+
+    static func usesFixedTouchWidgetNavigation(
+        containerSize: CGSize,
+        keyboardHeight: CGFloat,
+        isTimelineEditing: Bool
+    ) -> Bool {
+        containerSize.height > containerSize.width
+            && keyboardHeight > 80
+            && isTimelineEditing
+    }
+
+    static func fixedTouchWidgetSide(availableHeight: CGFloat) -> CGFloat {
+        let availableSide = max(1, availableHeight - fixedWidgetVerticalPadding)
+        return min(fixedWidgetMaximumSide, max(fixedWidgetMinimumSide, availableSide))
+    }
+
+    static func fixedTouchWidgetArrowDiameter(side: CGFloat) -> CGFloat {
+        min(58, max(30, side * 0.31))
+    }
+
+    static func fixedTouchWidgetCenterDiameter(side: CGFloat) -> CGFloat {
+        min(54, max(28, side * 0.28))
+    }
 
     enum ControlKind: Equatable, Sendable {
         case up

@@ -96,7 +96,57 @@ struct KeyboardNavigationOverlayPolicyTests {
         #expect(moved != nil)
     }
 
-    @Test func portraitFixedAnchorKeepsFloatingButtonsOppositeTrackpadToolColumn() {
+    @Test func portraitTimelineEditingUsesFixedTouchWidgetNavigationInsteadOfFloatingWindow() {
+        let portrait = CGSize(width: 1024, height: 1366)
+        let landscape = CGSize(width: 1366, height: 1024)
+
+        #expect(
+            KeyboardNavigationOverlayPolicy.usesFixedTouchWidgetNavigation(
+                containerSize: portrait,
+                keyboardHeight: 420,
+                isTimelineEditing: true
+            )
+        )
+        #expect(
+            !KeyboardNavigationOverlayPolicy.usesFixedTouchWidgetNavigation(
+                containerSize: landscape,
+                keyboardHeight: 420,
+                isTimelineEditing: true
+            )
+        )
+        #expect(
+            !KeyboardNavigationOverlayPolicy.usesFixedTouchWidgetNavigation(
+                containerSize: portrait,
+                keyboardHeight: 0,
+                isTimelineEditing: true
+            )
+        )
+        #expect(
+            !KeyboardNavigationOverlayPolicy.usesFixedTouchWidgetNavigation(
+                containerSize: portrait,
+                keyboardHeight: 420,
+                isTimelineEditing: false
+            )
+        )
+    }
+
+    @Test func fixedTouchWidgetSideClampsToTrackpadHeight() {
+        let compact = KeyboardNavigationOverlayPolicy.fixedTouchWidgetSide(availableHeight: 120)
+        let roomy = KeyboardNavigationOverlayPolicy.fixedTouchWidgetSide(availableHeight: 280)
+        let tiny = KeyboardNavigationOverlayPolicy.fixedTouchWidgetSide(availableHeight: 60)
+
+        #expect(compact == 100)
+        #expect(roomy == KeyboardNavigationOverlayPolicy.fixedWidgetMaximumSide)
+        #expect(tiny == KeyboardNavigationOverlayPolicy.fixedWidgetMinimumSide)
+        #expect(
+            KeyboardNavigationOverlayPolicy.fixedTouchWidgetArrowDiameter(side: compact) < compact / 2
+        )
+        #expect(
+            KeyboardNavigationOverlayPolicy.fixedTouchWidgetCenterDiameter(side: compact) < compact / 2
+        )
+    }
+
+    @Test func portraitFixedAnchorKeepsLegacyFloatingFallbackOppositeTrackpadToolColumn() {
         let container = CGSize(width: 1024, height: 1366)
         let keyboardHeight: CGFloat = 420
         let leftAnchor = KeyboardNavigationOverlayPolicy.fixedHorizontalAnchor(
