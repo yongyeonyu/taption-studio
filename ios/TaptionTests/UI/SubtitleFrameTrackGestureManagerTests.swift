@@ -1256,6 +1256,71 @@ struct SubtitleFrameTrackGestureManagerTests {
         #expect(finishedTargetFrame == 30) // Should be endFrame (30), not startFrame (0)
     }
 
+    @Test func boundaryMoveDoesNotAttachAcrossSingleGapWhenMagnetSnappingIsDisabled() {
+        let manager = SubtitleFrameTrackGestureManager()
+        let current = SubtitleSegment(index: 1, start: 0.0, end: 1.0, text: "Current")
+        let next = SubtitleSegment(index: 2, start: 2.0, end: 3.0, text: "Next")
+        let timelineRows = SubtitleTimelineRows.rows(
+            for: [current, next],
+            duration: 3.0,
+            fps: 30,
+            includeLeading: false,
+            includeTrailing: false
+        )
+        let videoState = VideoPresentationState(
+            currentTime: 0,
+            duration: 3,
+            currentFrame: 0,
+            totalFrames: 90,
+            fps: 30,
+            resolution: .zero,
+            sourceName: "short.mp4"
+        )
+        var finishedTargetFrame: Int?
+        manager.callbacks = Self.callbacks(
+            onFinishSubtitleBoundaryDrag: { _, _, _, targetFrame in
+                finishedTargetFrame = targetFrame
+            }
+        )
+
+        manager.beginBoundaryDrag(
+            segmentID: current.id,
+            edge: .end,
+            behavior: .singleEdgeMove,
+            subtitles: timelineRows,
+            videoState: videoState
+        )
+        manager.updateBoundaryDrag(
+            segmentID: current.id,
+            edge: .end,
+            behavior: .singleEdgeMove,
+            targetFrame: 45,
+            subtitles: timelineRows,
+            videoState: videoState,
+            totalFrames: 90,
+            enableMagnetSnapping: false
+        )
+
+        #expect(manager.activeBoundaryDragFrame == 45)
+        #expect(manager.segmentMoveInsertionCursorFrame == 45)
+        #expect(manager.segmentMoveInsertionCursorRange?.startFrame == 15)
+        #expect(manager.segmentMoveInsertionCursorRange?.endFrame == 45)
+        #expect(manager.activeBoundarySnapFeedback == nil)
+
+        manager.finishBoundaryDrag(
+            segmentID: current.id,
+            edge: .end,
+            behavior: .singleEdgeMove,
+            targetFrame: 45,
+            subtitles: timelineRows,
+            videoState: videoState,
+            totalFrames: 90,
+            enableMagnetSnapping: false
+        )
+
+        #expect(finishedTargetFrame == 45)
+    }
+
     private static func callbacks(
         onFinishSubtitleBoundaryDrag: @escaping (UUID, SubtitleBoundaryEdge, SubtitleBoundaryDragBehavior, Int) -> Void = { _, _, _, _ in },
         onRequestSubtitleMergeProposal: @escaping (SubtitleSegmentMergeProposal) -> Void = { _ in },

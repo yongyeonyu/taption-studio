@@ -160,7 +160,8 @@ extension SubtitleFrameTrackGestureManager {
                 source: source,
                 segmentID: segmentID,
                 fps: videoState.normalizedFPS,
-                totalFrames: totalFrames
+                totalFrames: totalFrames,
+                enableMagnetSnapping: enableMagnetSnapping
             )
             activeBoundaryDragFrame = insertionCursorPreview.frame
             applySegmentMoveInsertionCursorFrame(insertionCursorPreview.frame)
@@ -362,7 +363,8 @@ extension SubtitleFrameTrackGestureManager {
         source: [SubtitleSegment],
         segmentID: UUID,
         fps: Double,
-        totalFrames: Int
+        totalFrames: Int,
+        enableMagnetSnapping: Bool
     ) -> (frame: Int, range: SubtitleBoundaryFrameRange?) {
         guard let segment = source.first(where: { $0.id == segmentID }) else {
             let anchorFrame = snappedFrame ?? fallbackFrame
@@ -375,6 +377,26 @@ extension SubtitleFrameTrackGestureManager {
         let originalRange = FrameClockSync.segmentFrameRange(for: segment, fps: fps)
         let durationFrames = previewRange.map { max(1, $0.endFrame - $0.startFrame) }
             ?? max(1, originalRange.upperBound - originalRange.lowerBound)
+        if !enableMagnetSnapping {
+            let targetStartFrame = edge == .start
+                ? dragFrame
+                : dragFrame - durationFrames
+            let cursorFrame = SubtitleSegmentDragPreviewPolicy.wholeSegmentMoveInsertionCursorFrame(
+                originalStartFrame: originalRange.lowerBound,
+                durationFrames: durationFrames,
+                targetStartFrame: targetStartFrame,
+                totalFrames: totalFrames
+            )
+            let range = SubtitleSegmentDragPreviewPolicy.wholeSegmentMoveInsertionCursorRange(
+                cursorFrame: cursorFrame,
+                direction: targetStartFrame < originalRange.lowerBound
+                    ? .left
+                    : (targetStartFrame > originalRange.lowerBound ? .right : .none),
+                durationFrames: durationFrames,
+                totalFrames: totalFrames
+            )
+            return (cursorFrame, range)
+        }
         let direction = wholeSegmentMoveDirection(
             previewRange: previewRange,
             originalRange: originalRange,
@@ -395,7 +417,8 @@ extension SubtitleFrameTrackGestureManager {
             fps: fps
         )
         let resolvedAnchorFrame = {
-            if let coveredRowEndFrame = coveredSegmentMoveRowEndFrame(
+            if enableMagnetSnapping,
+               let coveredRowEndFrame = coveredSegmentMoveRowEndFrame(
                     cursorFrame: dragFrame,
                     sourceRows: sourceRows,
                     sourceFrameRanges: sourceFrameRanges,
@@ -521,7 +544,7 @@ extension SubtitleFrameTrackGestureManager {
         enableMagnetSnapping: Bool = true,
         snapDistance: Int = 4
     ) -> Int? {
-        let _ = enableMagnetSnapping
+        guard enableMagnetSnapping else { return nil }
         let rows = SubtitleTimelineRows.renumber(source)
         let ranges = SubtitleBoundaryAdjustment.frameRangesByID(from: rows, fps: FrameClockSync.normalizeFPS(fps))
         guard let index = rows.firstIndex(where: { $0.id == segmentID && !$0.isGap }),

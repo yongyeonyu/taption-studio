@@ -99,22 +99,22 @@ struct SubtitleTrackSnapGuideFramePolicyTests {
         #expect(dragFrame == 17)
     }
 
-    @Test func singleSegmentMoveFallsBackToInsertionCursorWhenSnapFeedbackIsMissing() {
+    @Test func singleSegmentMoveDoesNotRenderInternalInsertionCursor() {
         let frame = SubtitleTrackSnapGuideFramePolicy.segmentMoveGuideFrame(
             isGapCandidateInSegmentMove: false,
             insertionCursorFrame: 45
         )
 
-        #expect(frame == 45)
+        #expect(frame == nil)
     }
 
-    @Test func singleSegmentMoveGuideUsesInsertionCursorInsteadOfSnapPreviewFrame() {
+    @Test func singleSegmentMoveGuideKeepsInsertionCursorHidden() {
         let frame = SubtitleTrackSnapGuideFramePolicy.segmentMoveGuideFrame(
             isGapCandidateInSegmentMove: false,
             insertionCursorFrame: 430
         )
 
-        #expect(frame == 430)
+        #expect(frame == nil)
     }
 
     @Test func singleSegmentMoveGuideStillHidesSuppressedGapCandidate() {
