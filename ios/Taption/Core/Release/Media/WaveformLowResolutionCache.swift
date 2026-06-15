@@ -1,6 +1,6 @@
 import Foundation
 
-struct WaveformCacheDescriptor: Equatable, Sendable {
+nonisolated struct WaveformCacheDescriptor: Equatable, Sendable {
     nonisolated static let schema = "taption.waveform.low_resolution_cache.v1"
 
     let sourceID: String
@@ -10,36 +10,36 @@ struct WaveformCacheDescriptor: Equatable, Sendable {
     let sourcePointsPerSecond: Double
 }
 
-struct WaveformCacheLevel: Equatable, Sendable {
+nonisolated struct WaveformCacheLevel: Equatable, Sendable {
     let decimation: Int
     let peaks: [Float]
 
-    var peakCount: Int {
+    nonisolated var peakCount: Int {
         peaks.count
     }
 }
 
-struct WaveformSpeechRange: Equatable, Sendable {
+nonisolated struct WaveformSpeechRange: Equatable, Sendable {
     let start: TimeInterval
     let end: TimeInterval
 
-    init(start: TimeInterval, end: TimeInterval) {
+    nonisolated init(start: TimeInterval, end: TimeInterval) {
         self.start = min(start, end)
         self.end = max(start, end)
     }
 
-    func contains(_ time: TimeInterval) -> Bool {
+    nonisolated func contains(_ time: TimeInterval) -> Bool {
         time >= start && time < end
     }
 }
 
-struct WaveformCacheColumn: Equatable, Sendable {
+nonisolated struct WaveformCacheColumn: Equatable, Sendable {
     let peak: Float
     let height: Int
     let isSpeech: Bool
 }
 
-struct WaveformLowResolutionCache: Equatable, Sendable {
+nonisolated struct WaveformLowResolutionCache: Equatable, Sendable {
     nonisolated static let maxLevels = 8
     nonisolated static let targetSamplesPerPixel = 2.0
 
@@ -57,11 +57,11 @@ struct WaveformLowResolutionCache: Equatable, Sendable {
         levels: []
     )
 
-    var isEmpty: Bool {
+    nonisolated var isEmpty: Bool {
         levels.allSatisfy { $0.peaks.isEmpty }
     }
 
-    func updatingDescriptor(
+    nonisolated func updatingDescriptor(
         duration: TimeInterval? = nil,
         fps: Double? = nil,
         sourceID: String? = nil

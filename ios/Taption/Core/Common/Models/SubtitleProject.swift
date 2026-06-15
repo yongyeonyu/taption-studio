@@ -1,7 +1,7 @@
 import CoreGraphics
 import Foundation
 
-struct SubtitleProject: Identifiable, Equatable, Codable, Sendable {
+nonisolated struct SubtitleProject: Identifiable, Equatable, Codable, Sendable {
     let id: UUID
     var title: String
     var mediaAsset: MediaAsset?
@@ -33,7 +33,7 @@ struct SubtitleProject: Identifiable, Equatable, Codable, Sendable {
     }
 }
 
-struct MediaAsset: Identifiable, Equatable, Codable, Sendable {
+nonisolated struct MediaAsset: Identifiable, Equatable, Codable, Sendable {
     let id: UUID
     var kind: MediaAssetKind
     var url: URL
@@ -77,14 +77,14 @@ struct MediaAsset: Identifiable, Equatable, Codable, Sendable {
     }
 }
 
-enum MediaAssetKind: String, Codable, Sendable {
+nonisolated enum MediaAssetKind: String, Codable, Sendable {
     case video
     case audio
     case subtitle
     case unknown
 }
 
-struct TimelineState: Equatable, Codable, Sendable {
+nonisolated struct TimelineState: Equatable, Codable, Sendable {
     var playheadTime: TimeInterval
     var visibleStartTime: TimeInterval
     var visibleDuration: TimeInterval

@@ -2,7 +2,7 @@ import AVFoundation
 import CoreMedia
 import Foundation
 
-struct AudioSpeechRegionExtractionResult: Equatable, Sendable {
+nonisolated struct AudioSpeechRegionExtractionResult: Equatable, Sendable {
     let speechRanges: [WaveformSpeechRange]
     let duration: TimeInterval
     let detectorLabel: String

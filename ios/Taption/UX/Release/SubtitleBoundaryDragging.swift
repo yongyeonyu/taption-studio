@@ -48,18 +48,18 @@ struct SubtitleBoundaryDragContext: Equatable, Sendable {
     let totalFrames: Int
 }
 
-struct SubtitleBoundaryFrameRange: Equatable, Sendable {
+nonisolated struct SubtitleBoundaryFrameRange: Equatable, Sendable {
     let startFrame: Int
     let endFrame: Int
 
-    init(startFrame: Int, endFrame: Int, allowsZeroDuration: Bool = false) {
+    nonisolated init(startFrame: Int, endFrame: Int, allowsZeroDuration: Bool = false) {
         self.startFrame = max(0, startFrame)
         let minimumEndFrame = allowsZeroDuration ? self.startFrame : self.startFrame + 1
         self.endFrame = max(minimumEndFrame, endFrame)
     }
 }
 
-struct SubtitleBoundaryHandleKey: Hashable, Sendable {
+nonisolated struct SubtitleBoundaryHandleKey: Hashable, Sendable {
     let segmentID: UUID
     let edge: SubtitleBoundaryEdge
 }
@@ -167,7 +167,7 @@ enum SubtitleBoundaryAdjustment {
         return true
     }
 
-    static func frameRanges(
+    nonisolated static func frameRanges(
         from subtitles: [SubtitleSegment],
         fps: Double
     ) -> [UUID: SubtitleBoundaryFrameRange] {

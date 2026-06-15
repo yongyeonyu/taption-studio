@@ -1,10 +1,10 @@
 import Foundation
 
-struct DiamondHandlePresentationPolicy: Equatable, Sendable {
+nonisolated struct DiamondHandlePresentationPolicy: Equatable, Sendable {
     let showsAbove: Bool
     let showsBelow: Bool
 
-    static func resolve(
+    nonisolated static func resolve(
         position: EditorInterfaceSettings.DiamondHandlePosition
     ) -> DiamondHandlePresentationPolicy {
         switch position {

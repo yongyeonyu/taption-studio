@@ -128,7 +128,7 @@ struct WaveformSpeechRegionAssetLoadRequest: @unchecked Sendable {
     }
 }
 
-struct WaveformSpeechRegionLoadResult: Equatable, Sendable {
+nonisolated struct WaveformSpeechRegionLoadResult: Equatable, Sendable {
     let requestID: UUID
     let extraction: AudioSpeechRegionExtractionResult
     let elapsedMilliseconds: Int

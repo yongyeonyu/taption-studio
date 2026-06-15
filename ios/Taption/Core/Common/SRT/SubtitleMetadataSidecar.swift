@@ -1,13 +1,13 @@
 import Foundation
 
-struct SubtitleMetadataApplicationResult: Equatable, Sendable {
+nonisolated struct SubtitleMetadataApplicationResult: Equatable, Sendable {
     let subtitles: [SubtitleSegment]
     let styleSettings: SubtitleStyleSettings
     let didApplySegmentMetadata: Bool
 }
 
-struct SubtitleMetadataSidecar: Codable, Equatable, Sendable {
-    struct StoredSegmentMetadata: Codable, Equatable, Sendable {
+nonisolated struct SubtitleMetadataSidecar: Codable, Equatable, Sendable {
+    nonisolated struct StoredSegmentMetadata: Codable, Equatable, Sendable {
         let cueIndex: Int
         let startMilliseconds: Int
         let endMilliseconds: Int
@@ -15,7 +15,7 @@ struct SubtitleMetadataSidecar: Codable, Equatable, Sendable {
         let speaker: String?
         let speakerLineAssignments: [String?]?
 
-        init(cueIndex: Int, segment: SubtitleSegment) {
+        nonisolated init(cueIndex: Int, segment: SubtitleSegment) {
             self.cueIndex = cueIndex
             self.startMilliseconds = Self.milliseconds(for: segment.start)
             self.endMilliseconds = Self.milliseconds(for: segment.end)
@@ -24,21 +24,21 @@ struct SubtitleMetadataSidecar: Codable, Equatable, Sendable {
             self.speakerLineAssignments = segment.speakerLineAssignments
         }
 
-        var hasSpeakerMetadata: Bool {
+        nonisolated var hasSpeakerMetadata: Bool {
             if speaker != nil {
                 return true
             }
             return speakerLineAssignments?.contains(where: { $0 != nil }) == true
         }
 
-        func matches(_ segment: SubtitleSegment, cueIndex: Int) -> Bool {
+        nonisolated func matches(_ segment: SubtitleSegment, cueIndex: Int) -> Bool {
             self.cueIndex == cueIndex &&
                 startMilliseconds == Self.milliseconds(for: segment.start) &&
                 endMilliseconds == Self.milliseconds(for: segment.end) &&
                 normalizedText == SubtitleTextPolicy.normalizeImportedText(segment.text)
         }
 
-        func applying(to segment: SubtitleSegment) -> SubtitleSegment {
+        nonisolated func applying(to segment: SubtitleSegment) -> SubtitleSegment {
             SubtitleSegment(
                 id: segment.id,
                 index: segment.index,
@@ -52,7 +52,7 @@ struct SubtitleMetadataSidecar: Codable, Equatable, Sendable {
             )
         }
 
-        private static func milliseconds(for time: TimeInterval) -> Int {
+        private nonisolated static func milliseconds(for time: TimeInterval) -> Int {
             Int((max(0, time.isFinite ? time : 0) * 1000).rounded())
         }
     }

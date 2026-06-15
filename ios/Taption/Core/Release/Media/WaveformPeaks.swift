@@ -1,6 +1,6 @@
 import Foundation
 
-struct WaveformPeakResult: Equatable, Sendable {
+nonisolated struct WaveformPeakResult: Equatable, Sendable {
     let waveform: [Float]
     let duration: TimeInterval
 }

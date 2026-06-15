@@ -1,7 +1,7 @@
 import Foundation
 
 extension SubtitleBoundaryAdjustment {
-    static func frameRangesByID(
+    nonisolated static func frameRangesByID(
         from rows: [SubtitleSegment],
         fps: Double
     ) -> [UUID: SubtitleBoundaryFrameRange] {

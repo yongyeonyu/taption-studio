@@ -2,13 +2,13 @@ import CoreGraphics
 import Foundation
 
 struct SubtitleSegmentSelectionActionState: Identifiable, Equatable, Sendable {
-    struct ResolutionContext: Sendable {
+    nonisolated struct ResolutionContext: Sendable {
         let rows: [SubtitleSegment]
         let frameRanges: [UUID: SubtitleBoundaryFrameRange]
         let rowIndexByID: [UUID: Int]
         let orderedStartFrames: [Int]
 
-        init(
+        nonisolated init(
             rows: [SubtitleSegment],
             frameRanges: [UUID: SubtitleBoundaryFrameRange]
         ) {
@@ -26,7 +26,7 @@ struct SubtitleSegmentSelectionActionState: Identifiable, Equatable, Sendable {
             orderedStartFrames = starts
         }
 
-        init(from subtitles: [SubtitleSegment], fps: Double) {
+        nonisolated init(from subtitles: [SubtitleSegment], fps: Double) {
             let prepared = TimelineSubtitleSegmentTouchSelectionPolicy.prepareSelectionResolution(
                 for: subtitles,
                 fps: fps
@@ -34,7 +34,7 @@ struct SubtitleSegmentSelectionActionState: Identifiable, Equatable, Sendable {
             self = prepared.context
         }
 
-        func lastIndex(startFrameLessThanOrEqualTo targetFrame: Int) -> Int? {
+        nonisolated func lastIndex(startFrameLessThanOrEqualTo targetFrame: Int) -> Int? {
             guard !orderedStartFrames.isEmpty else { return nil }
             var low = 0
             var high = orderedStartFrames.count

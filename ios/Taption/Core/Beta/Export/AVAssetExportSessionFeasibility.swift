@@ -3,7 +3,7 @@ import CoreGraphics
 import Foundation
 import QuartzCore
 
-struct AVAssetExportSessionFeasibilityReport: Equatable, Sendable {
+nonisolated struct AVAssetExportSessionFeasibilityReport: Equatable, Sendable {
     var isFeasible: Bool
     var selectedPreset: String?
     var outputFileType: String
@@ -16,7 +16,7 @@ struct AVAssetExportSessionFeasibilityReport: Equatable, Sendable {
     var failureReason: AVAssetExportSessionFeasibilityFailure?
 }
 
-enum AVAssetExportSessionFeasibilityFailure: String, Equatable, Sendable {
+nonisolated enum AVAssetExportSessionFeasibilityFailure: String, Equatable, Sendable {
     case missingVideoTrack
     case exportSessionUnavailable
     case unsupportedFileType
@@ -336,7 +336,7 @@ enum AVAssetExportSessionFeasibility {
     }
 }
 
-private struct MediaMetadata: Sendable {
+private nonisolated struct MediaMetadata: Sendable {
     var videoTrackCount: Int
     var audioTrackCount: Int
     var naturalSize: CGSize

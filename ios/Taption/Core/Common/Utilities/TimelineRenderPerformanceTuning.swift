@@ -1,22 +1,22 @@
 import Foundation
 
-enum TimelineRenderPerformanceTuning {
-    enum WaveformColumnMode: String {
+nonisolated enum TimelineRenderPerformanceTuning {
+    nonisolated enum WaveformColumnMode: String {
         case baseline
         case optimizedLegacy = "optimized_legacy"
         case optimized
     }
 
-    static let defaultUsesSubtitleSegmentDrawingGroup = false
+    nonisolated static let defaultUsesSubtitleSegmentDrawingGroup = false
 
-    static var usesSubtitleSegmentDrawingGroup: Bool {
+    nonisolated static var usesSubtitleSegmentDrawingGroup: Bool {
         boolValue(
             name: "AISS_SUBTITLE_SEGMENT_DRAWING_GROUP",
             defaultValue: defaultUsesSubtitleSegmentDrawingGroup
         )
     }
 
-    static var subtitleRenderWindowMarginFactor: Double {
+    nonisolated static var subtitleRenderWindowMarginFactor: Double {
         doubleValue(
             name: "AISS_SUBTITLE_RENDER_MARGIN_FACTOR",
             defaultValue: 0.28,
@@ -24,7 +24,7 @@ enum TimelineRenderPerformanceTuning {
         )
     }
 
-    static var waveformColumnMode: WaveformColumnMode {
+    nonisolated static var waveformColumnMode: WaveformColumnMode {
         guard let rawValue = environmentValue("AISS_WAVEFORM_COLUMNS_MODE"),
               let mode = WaveformColumnMode(rawValue: rawValue) else {
             return .optimized
@@ -32,7 +32,7 @@ enum TimelineRenderPerformanceTuning {
         return mode
     }
 
-    private static func boolValue(name: String, defaultValue: Bool) -> Bool {
+    private nonisolated static func boolValue(name: String, defaultValue: Bool) -> Bool {
         guard let rawValue = environmentValue(name) else {
             return defaultValue
         }
@@ -46,7 +46,7 @@ enum TimelineRenderPerformanceTuning {
         }
     }
 
-    private static func doubleValue(
+    private nonisolated static func doubleValue(
         name: String,
         defaultValue: Double,
         range: ClosedRange<Double>
@@ -59,7 +59,7 @@ enum TimelineRenderPerformanceTuning {
         return min(range.upperBound, max(range.lowerBound, value))
     }
 
-    private static func environmentValue(_ name: String) -> String? {
+    private nonisolated static func environmentValue(_ name: String) -> String? {
         guard let value = getenv(name) else { return nil }
         return String(cString: value)
     }

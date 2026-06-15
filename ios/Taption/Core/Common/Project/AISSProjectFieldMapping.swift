@@ -1,12 +1,12 @@
 import CoreGraphics
 import Foundation
 
-enum AISSProjectTextTrackRole: String, Equatable, Sendable {
+nonisolated enum AISSProjectTextTrackRole: String, Equatable, Sendable {
     case editable
     case reference
 }
 
-struct AISSProjectResolvedTextTrack: Equatable, Sendable {
+nonisolated struct AISSProjectResolvedTextTrack: Equatable, Sendable {
     let key: String
     let source: String
     let role: AISSProjectTextTrackRole
@@ -17,7 +17,7 @@ struct AISSProjectResolvedTextTrack: Equatable, Sendable {
     let signature: String
 }
 
-struct AISSProjectMappedClip: Equatable, Sendable {
+nonisolated struct AISSProjectMappedClip: Equatable, Sendable {
     let id: String
     let order: Int
     let kind: MediaAssetKind
@@ -33,7 +33,7 @@ struct AISSProjectMappedClip: Equatable, Sendable {
     let sourceSize: CGSize?
 }
 
-struct AISSProjectMappedFields: Equatable, Sendable {
+nonisolated struct AISSProjectMappedFields: Equatable, Sendable {
     let sourceURL: URL?
     let title: String
     let storageSchema: String
@@ -54,7 +54,7 @@ struct AISSProjectMappedFields: Equatable, Sendable {
     let editorMediaURLs: [URL]
     let lastPlayheadFrame: Int
 
-    var subtitleProjectShell: SubtitleProject {
+    nonisolated var subtitleProjectShell: SubtitleProject {
         SubtitleProject(
             title: title,
             mediaAsset: mediaAsset,
@@ -65,12 +65,12 @@ struct AISSProjectMappedFields: Equatable, Sendable {
 }
 
 extension AISSProjectDocument {
-    func mappedFields() -> AISSProjectMappedFields {
+    nonisolated func mappedFields() -> AISSProjectMappedFields {
         AISSProjectFieldMapper.map(self)
     }
 }
 
-private enum AISSProjectFieldMapper {
+private nonisolated enum AISSProjectFieldMapper {
     static func map(_ document: AISSProjectDocument) -> AISSProjectMappedFields {
         let fps = primaryFPS(in: document)
         let rawDuration = firstPositive(

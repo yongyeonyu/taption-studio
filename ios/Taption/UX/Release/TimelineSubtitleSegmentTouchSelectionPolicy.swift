@@ -1,17 +1,17 @@
 import Foundation
 import CoreGraphics
 
-enum TimelineSubtitleSegmentTouchSelectionPolicy {
-    static let gapAddTapMinimumWidth: CGFloat = 88
-    static let gapAddTapRelativeWidth: CGFloat = 0.32
+nonisolated enum TimelineSubtitleSegmentTouchSelectionPolicy {
+    nonisolated static let gapAddTapMinimumWidth: CGFloat = 88
+    nonisolated static let gapAddTapRelativeWidth: CGFloat = 0.32
 
-    struct SelectionResolutionPreparation: Sendable {
+    nonisolated struct SelectionResolutionPreparation: Sendable {
         let signature: ResolutionInvalidationSignature
         let context: SubtitleSegmentSelectionActionState.ResolutionContext
     }
 
-    struct ResolutionInvalidationSignature: Equatable, Sendable {
-        struct Entry: Equatable, Sendable {
+    nonisolated struct ResolutionInvalidationSignature: Equatable, Sendable {
+        nonisolated struct Entry: Equatable, Sendable {
             let id: UUID
             let index: Int
             let start: TimeInterval
@@ -22,29 +22,29 @@ enum TimelineSubtitleSegmentTouchSelectionPolicy {
         let entries: [Entry]
     }
 
-    struct ResolutionRefreshToken: Equatable, Sendable {
+    nonisolated struct ResolutionRefreshToken: Equatable, Sendable {
         let normalizedFPSMilliframe: Int
         let subtitleCount: Int
         let structuralHash: Int
     }
 
-    struct FrameBlock: Equatable, Sendable {
+    nonisolated struct FrameBlock: Equatable, Sendable {
         let id: UUID
         let startFrame: Int
         let endFrame: Int
 
-        init(id: UUID, startFrame: Int, endFrame: Int) {
+        nonisolated init(id: UUID, startFrame: Int, endFrame: Int) {
             self.id = id
             self.startFrame = startFrame
             self.endFrame = max(startFrame + 1, endFrame)
         }
 
-        var centerFrame: Int {
+        nonisolated var centerFrame: Int {
             startFrame + max(0, endFrame - startFrame) / 2
         }
     }
 
-    static func shouldPrimeSelection(
+    nonisolated static func shouldPrimeSelection(
         isGap: Bool,
         isTextEditing: Bool,
         isSelected: Bool,
@@ -53,14 +53,14 @@ enum TimelineSubtitleSegmentTouchSelectionPolicy {
         !isTextEditing && !isSelected && !didPrimeCurrentTouch
     }
 
-    static func accessibilityValue(isSelected: Bool, text: String) -> String {
+    nonisolated static func accessibilityValue(isSelected: Bool, text: String) -> String {
         let selectionValue = isSelected ? "selected yes" : "selected no"
         let textValue = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !textValue.isEmpty else { return selectionValue }
         return "\(selectionValue) | \(textValue)"
     }
 
-    static func shouldTreatGapTapAsAddSubtitle(
+    nonisolated static func shouldTreatGapTapAsAddSubtitle(
         locationX: CGFloat,
         blockWidth: CGFloat
     ) -> Bool {
@@ -74,7 +74,7 @@ enum TimelineSubtitleSegmentTouchSelectionPolicy {
         return abs(locationX - centerX) <= activationWidth / 2
     }
 
-    static func segmentIDForFrame(
+    nonisolated static func segmentIDForFrame(
         _ targetFrame: Int,
         blocks: [FrameBlock]
     ) -> UUID? {
@@ -88,7 +88,7 @@ enum TimelineSubtitleSegmentTouchSelectionPolicy {
         )
     }
 
-    static func segmentIndexForFrame(
+    nonisolated static func segmentIndexForFrame(
         _ targetFrame: Int,
         blocks: [FrameBlock]
     ) -> (index: Int, isInside: Bool)? {
@@ -103,14 +103,14 @@ enum TimelineSubtitleSegmentTouchSelectionPolicy {
         )
     }
 
-    static func resolutionInvalidationSignature(
+    nonisolated static func resolutionInvalidationSignature(
         for subtitles: [SubtitleSegment],
         fps: Double
     ) -> ResolutionInvalidationSignature {
         prepareSelectionResolution(for: subtitles, fps: fps).signature
     }
 
-    static func resolutionRefreshToken(
+    nonisolated static func resolutionRefreshToken(
         for subtitles: [SubtitleSegment],
         fps: Double
     ) -> ResolutionRefreshToken {
@@ -132,7 +132,7 @@ enum TimelineSubtitleSegmentTouchSelectionPolicy {
         )
     }
 
-    static func prepareSelectionResolution(
+    nonisolated static func prepareSelectionResolution(
         for subtitles: [SubtitleSegment],
         fps: Double
     ) -> SelectionResolutionPreparation {
@@ -160,7 +160,7 @@ enum TimelineSubtitleSegmentTouchSelectionPolicy {
         )
     }
 
-    static func segmentIDForFrame(
+    nonisolated static func segmentIDForFrame(
         _ targetFrame: Int,
         blockCount: Int,
         startFrameAt: (Int) -> Int,
@@ -218,7 +218,7 @@ enum TimelineSubtitleSegmentTouchSelectionPolicy {
             : idAt(rightIndex)
     }
 
-    static func segmentIndexForFrame(
+    nonisolated static func segmentIndexForFrame(
         _ targetFrame: Int,
         blockCount: Int,
         startFrameAt: (Int) -> Int,
@@ -275,7 +275,7 @@ enum TimelineSubtitleSegmentTouchSelectionPolicy {
         return (startFrameAt(leftIndex) <= startFrameAt(rightIndex) ? leftIndex : rightIndex, false)
     }
 
-    private static func canonicalNonGapRows(from subtitles: [SubtitleSegment]) -> [SubtitleSegment] {
+    private nonisolated static func canonicalNonGapRows(from subtitles: [SubtitleSegment]) -> [SubtitleSegment] {
         let rows = SubtitleTimelineRows.renumber(subtitles)
         guard rows.count > 1 else { return rows }
         let isSorted = rows.indices.dropFirst().allSatisfy { index in

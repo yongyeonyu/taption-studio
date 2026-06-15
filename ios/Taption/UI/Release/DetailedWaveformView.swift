@@ -155,13 +155,13 @@ struct DetailedWaveformView: View {
     }
 }
 
-struct WaveformSpeechOverlaySlice: Equatable {
+nonisolated struct WaveformSpeechOverlaySlice: Equatable, Sendable {
     let leadingFraction: Double
     let widthFraction: Double
 }
 
-enum WaveformSpeechOverlayLayout {
-    static func slices(
+nonisolated enum WaveformSpeechOverlayLayout {
+    nonisolated static func slices(
         speechRanges: [WaveformSpeechRange],
         visibleStart: TimeInterval,
         visibleEnd: TimeInterval

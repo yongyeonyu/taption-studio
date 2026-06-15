@@ -4,7 +4,7 @@ import CoreText
 import CoreVideo
 import Foundation
 
-struct AVAssetWriterSubtitleCue: Equatable, Sendable {
+nonisolated struct AVAssetWriterSubtitleCue: Equatable, Sendable {
     var startFrame: Int
     var endFrame: Int
     var text: String
@@ -20,7 +20,7 @@ struct AVAssetWriterSubtitleCue: Equatable, Sendable {
     }
 }
 
-struct AVAssetWriterFeasibilityReport: Equatable, Sendable {
+nonisolated struct AVAssetWriterFeasibilityReport: Equatable, Sendable {
     var isFeasible: Bool
     var outputFileType: String
     var videoTrackCount: Int
@@ -33,7 +33,7 @@ struct AVAssetWriterFeasibilityReport: Equatable, Sendable {
     var failureReason: AVAssetWriterFeasibilityFailure?
 }
 
-enum AVAssetWriterFeasibilityFailure: String, Equatable, Sendable {
+nonisolated enum AVAssetWriterFeasibilityFailure: String, Equatable, Sendable {
     case missingVideoTrack
     case readerUnavailable
     case readerOutputUnavailable
@@ -423,7 +423,7 @@ enum AVAssetWriterFeasibility {
     }
 }
 
-private struct AVAssetWriterMediaMetadata: Sendable {
+private nonisolated struct AVAssetWriterMediaMetadata: Sendable {
     var videoTrackCount: Int
     var audioTrackCount: Int
     var naturalSize: CGSize

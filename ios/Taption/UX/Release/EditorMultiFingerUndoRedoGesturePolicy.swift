@@ -1,13 +1,13 @@
 import Foundation
 import QuartzCore
 
-enum EditorMultiFingerUndoRedoGestureAction: Equatable, Sendable {
+nonisolated enum EditorMultiFingerUndoRedoGestureAction: Equatable, Sendable {
     case undo
     case redo
 }
 
 enum EditorMultiFingerUndoRedoGesturePolicy {
-    static func action(forTapTouchCount touchCount: Int) -> EditorMultiFingerUndoRedoGestureAction? {
+    nonisolated static func action(forTapTouchCount touchCount: Int) -> EditorMultiFingerUndoRedoGestureAction? {
         switch touchCount {
         case 2:
             return .undo

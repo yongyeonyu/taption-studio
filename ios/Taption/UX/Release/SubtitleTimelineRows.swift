@@ -87,7 +87,7 @@ enum SubtitleTimelineRows {
         )
     }
 
-    static func renumber(_ segments: [SubtitleSegment]) -> [SubtitleSegment] {
+    nonisolated static func renumber(_ segments: [SubtitleSegment]) -> [SubtitleSegment] {
         sortedSubtitleSegments(segments)
             .enumerated()
             .map { offset, segment in
@@ -211,11 +211,11 @@ enum SubtitleTimelineRows {
         return overlappingIDs
     }
 
-    private static func sortedSubtitleSegments(_ segments: [SubtitleSegment]) -> [SubtitleSegment] {
+    private nonisolated static func sortedSubtitleSegments(_ segments: [SubtitleSegment]) -> [SubtitleSegment] {
         segments.sorted(by: sortedSubtitleSegmentsComparator)
     }
 
-    private static let sortedSubtitleSegmentsComparator: (SubtitleSegment, SubtitleSegment) -> Bool = {
+    private nonisolated static let sortedSubtitleSegmentsComparator: (SubtitleSegment, SubtitleSegment) -> Bool = {
         lhs, rhs in
         if lhs.start == rhs.start {
             if lhs.end == rhs.end {

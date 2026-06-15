@@ -1,11 +1,11 @@
 import Foundation
 
-enum AISSProjectReaderError: Error, Equatable {
+nonisolated enum AISSProjectReaderError: Error, Equatable {
     case invalidJSON
     case rootIsNotObject
 }
 
-struct AISSProjectDocument: Equatable, Sendable {
+nonisolated struct AISSProjectDocument: Equatable, Sendable {
     let sourceURL: URL?
     let app: String
     let version: String
@@ -19,11 +19,11 @@ struct AISSProjectDocument: Equatable, Sendable {
     let assetStorage: AISSProjectAssetStorage?
     let editorState: AISSProjectEditorState
 
-    var usesExternalSubtitleStorage: Bool {
+    nonisolated var usesExternalSubtitleStorage: Bool {
         subtitles.storage == "external_srt" || assetStorage?.mode == "external_srt"
     }
 
-    var editableFinalTrack: AISSProjectTextTrack? {
+    nonisolated var editableFinalTrack: AISSProjectTextTrack? {
         if let final = subtitles.externalTracks["final"] {
             return final
         }
@@ -42,7 +42,7 @@ struct AISSProjectDocument: Equatable, Sendable {
         )
     }
 
-    func resolvedURL(for projectRelativePath: String) -> URL? {
+    nonisolated func resolvedURL(for projectRelativePath: String) -> URL? {
         let trimmed = projectRelativePath.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return nil }
         if trimmed.hasPrefix("/") {
@@ -53,7 +53,7 @@ struct AISSProjectDocument: Equatable, Sendable {
     }
 }
 
-struct AISSProjectVideoHeader: Equatable, Sendable {
+nonisolated struct AISSProjectVideoHeader: Equatable, Sendable {
     let primaryPath: String
     let mediaKind: String
     let duration: TimeInterval
@@ -66,14 +66,14 @@ struct AISSProjectVideoHeader: Equatable, Sendable {
     let clipCount: Int
 }
 
-struct AISSProjectTimeline: Equatable, Sendable {
+nonisolated struct AISSProjectTimeline: Equatable, Sendable {
     let totalDuration: TimeInterval
     let primaryFPS: Double
     let totalFrames: Int
     let clips: [AISSProjectClip]
 }
 
-struct AISSProjectClip: Equatable, Sendable {
+nonisolated struct AISSProjectClip: Equatable, Sendable {
     let id: String
     let order: Int
     let type: String
@@ -89,7 +89,7 @@ struct AISSProjectClip: Equatable, Sendable {
     let sourceFrameCount: Int
 }
 
-struct AISSProjectSubtitles: Equatable, Sendable {
+nonisolated struct AISSProjectSubtitles: Equatable, Sendable {
     let srtPath: String
     let storage: String
     let segmentCount: Int
@@ -97,14 +97,14 @@ struct AISSProjectSubtitles: Equatable, Sendable {
     let externalTracks: [String: AISSProjectTextTrack]
 }
 
-struct AISSProjectAssetStorage: Equatable, Sendable {
+nonisolated struct AISSProjectAssetStorage: Equatable, Sendable {
     let mode: String
     let baseDir: String
     let primaryFPS: Double
     let tracks: [String: AISSProjectTextTrack]
 }
 
-struct AISSProjectTextTrack: Equatable, Sendable {
+nonisolated struct AISSProjectTextTrack: Equatable, Sendable {
     let key: String
     let path: String
     let format: String
@@ -113,7 +113,7 @@ struct AISSProjectTextTrack: Equatable, Sendable {
     let signature: String
 }
 
-struct AISSProjectEditorState: Equatable, Sendable {
+nonisolated struct AISSProjectEditorState: Equatable, Sendable {
     let schema: String
     let mode: String
     let mediaFiles: [String]

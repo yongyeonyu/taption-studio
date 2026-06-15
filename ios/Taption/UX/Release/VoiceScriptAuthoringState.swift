@@ -1,13 +1,13 @@
 import AVFoundation
 import Foundation
 
-enum VoiceScriptSegmentRecordingState: String, Equatable, Sendable {
+nonisolated enum VoiceScriptSegmentRecordingState: String, Equatable, Sendable {
     case idle
     case recording
     case recorded
 }
 
-struct VoiceScriptRecordingExportItem: Equatable, Sendable {
+nonisolated struct VoiceScriptRecordingExportItem: Equatable, Sendable {
     let segmentID: UUID
     let segmentIndex: Int
     let sourceURL: URL
@@ -15,7 +15,7 @@ struct VoiceScriptRecordingExportItem: Equatable, Sendable {
     let formatRawValue: String
 }
 
-struct VoiceScriptRecordingExportedFile: Equatable, Sendable {
+nonisolated struct VoiceScriptRecordingExportedFile: Equatable, Sendable {
     let segmentID: UUID
     let segmentIndex: Int
     let sourceURL: URL
@@ -23,7 +23,7 @@ struct VoiceScriptRecordingExportedFile: Equatable, Sendable {
     let formatRawValue: String
 }
 
-struct VoiceScriptRecordingExportResult: Equatable, Sendable {
+nonisolated struct VoiceScriptRecordingExportResult: Equatable, Sendable {
     let outputDirectoryURL: URL
     let files: [VoiceScriptRecordingExportedFile]
     let skippedMissingFileCount: Int
@@ -37,12 +37,12 @@ private enum VoiceScriptRecordingExportFailure: Error {
     case unsupportedDestinationFormat
 }
 
-enum VoiceScriptRecordingExportError: Error {
+nonisolated enum VoiceScriptRecordingExportError: Error {
     case noRecordings
     case emptyExport
 }
 
-struct VoiceScriptRecordingArtifact: Equatable, Sendable {
+nonisolated struct VoiceScriptRecordingArtifact: Equatable, Sendable {
     var temporaryFileURL: URL?
     var transcript: String
     var recordedDuration: TimeInterval

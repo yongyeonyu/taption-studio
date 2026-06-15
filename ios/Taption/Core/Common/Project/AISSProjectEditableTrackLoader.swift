@@ -17,7 +17,7 @@ enum AISSProjectEditableTrackLoadError: Error, Equatable, LocalizedError {
     }
 }
 
-struct AISSProjectEditableTrackLoadResult: Equatable, Sendable {
+nonisolated struct AISSProjectEditableTrackLoadResult: Equatable, Sendable {
     let document: AISSProjectDocument
     let mappedFields: AISSProjectMappedFields
     let track: AISSProjectResolvedTextTrack
@@ -26,22 +26,22 @@ struct AISSProjectEditableTrackLoadResult: Equatable, Sendable {
     let referenceTracks: [AISSProjectReferenceTrackSnapshot]
 }
 
-struct AISSProjectReferenceTrackSnapshot: Equatable, Sendable {
+nonisolated struct AISSProjectReferenceTrackSnapshot: Equatable, Sendable {
     let track: AISSProjectResolvedTextTrack
     let trackURL: URL?
     let rawContent: String?
     let subtitles: [SubtitleSegment]
     let readFailureDescription: String?
 
-    var source: String {
+    nonisolated var source: String {
         track.source
     }
 
-    var isReadable: Bool {
+    nonisolated var isReadable: Bool {
         rawContent != nil
     }
 
-    var preservedSegmentCount: Int {
+    nonisolated var preservedSegmentCount: Int {
         rawContent == nil ? track.segmentCount : subtitles.count
     }
 }

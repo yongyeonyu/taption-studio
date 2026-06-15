@@ -134,7 +134,7 @@ struct WaveformAsyncAssetLoadRequest: @unchecked Sendable {
     }
 }
 
-struct WaveformAsyncLoadResult: Equatable, Sendable {
+nonisolated struct WaveformAsyncLoadResult: Equatable, Sendable {
     let requestID: UUID
     let waveform: WaveformPeakResult
     let cache: WaveformLowResolutionCache

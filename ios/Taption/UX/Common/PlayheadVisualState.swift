@@ -1,7 +1,7 @@
 import CoreGraphics
 import Foundation
 
-enum PlayheadVisualState: Sendable {
+nonisolated enum PlayheadVisualState: Sendable {
     case normal
     case selected
     case moving
@@ -234,8 +234,8 @@ enum TimelineWaveformPlayheadMetrics {
     }
 }
 
-struct TimelinePlayheadBadgePlacement: Equatable, Sendable {
-    enum Side: Equatable, Sendable {
+nonisolated struct TimelinePlayheadBadgePlacement: Equatable, Sendable {
+    nonisolated enum Side: Equatable, Sendable {
         case right
         case left
     }
@@ -247,11 +247,11 @@ struct TimelinePlayheadBadgePlacement: Equatable, Sendable {
     static let sideInset: CGFloat = 4
     static let horizontalGap: CGFloat = 0
 
-    func contentOriginX(contentOffsetX: CGFloat) -> CGFloat {
+    nonisolated func contentOriginX(contentOffsetX: CGFloat) -> CGFloat {
         originX - contentOffsetX
     }
 
-    static func resolve(
+    nonisolated static func resolve(
         playheadScreenX: CGFloat,
         badgeWidth: CGFloat,
         viewportWidth: CGFloat
@@ -410,8 +410,8 @@ struct PlayheadInteractiveSliceLayout: Equatable, Sendable {
     }
 }
 
-struct TimelineCollapsedSubtitlePopupPlacement: Equatable, Sendable {
-    enum Side: Equatable, Sendable {
+nonisolated struct TimelineCollapsedSubtitlePopupPlacement: Equatable, Sendable {
+    nonisolated enum Side: Equatable, Sendable {
         case right
         case left
     }
@@ -425,7 +425,7 @@ struct TimelineCollapsedSubtitlePopupPlacement: Equatable, Sendable {
     static let popupHeight: CGFloat = 64
     static let verticalGap: CGFloat = 4
 
-    static func resolve(
+    nonisolated static func resolve(
         playheadScreenX: CGFloat,
         popupWidth: CGFloat = preferredWidth,
         viewportWidth: CGFloat,

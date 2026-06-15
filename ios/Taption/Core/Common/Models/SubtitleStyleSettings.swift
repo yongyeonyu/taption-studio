@@ -1,7 +1,7 @@
 import CoreGraphics
 import Foundation
 
-enum SubtitleStyleAlignment: String, CaseIterable, Equatable, Codable, Sendable {
+nonisolated enum SubtitleStyleAlignment: String, CaseIterable, Equatable, Codable, Sendable {
     case center
     case left
     case right
@@ -18,7 +18,7 @@ enum SubtitleStyleAlignment: String, CaseIterable, Equatable, Codable, Sendable 
     }
 }
 
-enum SubtitleIconAlignmentMode: String, CaseIterable, Equatable, Codable, Sendable {
+nonisolated enum SubtitleIconAlignmentMode: String, CaseIterable, Equatable, Codable, Sendable {
     case off
     case longestLine = "longest_line"
 
@@ -32,7 +32,7 @@ enum SubtitleIconAlignmentMode: String, CaseIterable, Equatable, Codable, Sendab
     }
 }
 
-enum SubtitleStyleFontCatalog: Sendable {
+nonisolated enum SubtitleStyleFontCatalog: Sendable {
     nonisolated static let defaultFontFamily = "Apple SD Gothic Neo"
     nonisolated static let families = [
         "Apple SD Gothic Neo",
@@ -72,12 +72,12 @@ enum SubtitleStyleFontCatalog: Sendable {
     }
 }
 
-enum SubtitleBackgroundWidthMode: String, CaseIterable, Equatable, Codable, Sendable {
+nonisolated enum SubtitleBackgroundWidthMode: String, CaseIterable, Equatable, Codable, Sendable {
     case manual
     case fit
 }
 
-enum SubtitleBackgroundFitPreset: Int, CaseIterable, Equatable, Codable, Sendable {
+nonisolated enum SubtitleBackgroundFitPreset: Int, CaseIterable, Equatable, Codable, Sendable {
     case fit50 = 50
     case fit60 = 60
     case fit70 = 70
@@ -90,7 +90,7 @@ enum SubtitleBackgroundFitPreset: Int, CaseIterable, Equatable, Codable, Sendabl
     }
 }
 
-struct SubtitleStyleSettings: Equatable, Codable, Sendable {
+nonisolated struct SubtitleStyleSettings: Equatable, Codable, Sendable {
     private enum CodingKeys: String, CodingKey {
         case fontFamily
         case fontSize

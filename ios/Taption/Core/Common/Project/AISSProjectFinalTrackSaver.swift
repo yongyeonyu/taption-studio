@@ -14,7 +14,7 @@ enum AISSProjectFinalTrackSaveError: Error, Equatable, LocalizedError {
     }
 }
 
-struct AISSProjectFinalTrackSaveResult: Equatable, Sendable {
+nonisolated struct AISSProjectFinalTrackSaveResult: Equatable, Sendable {
     let trackURL: URL
     let subtitleCount: Int
     let referenceTrackCount: Int
