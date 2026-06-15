@@ -12,16 +12,26 @@ enum SubtitleEditorTapIntent: Equatable, Sendable {
     case beginTextEditing
 }
 
+enum SubtitleEditorAccessoryIntent: Equatable, Sendable {
+    case requestTimeTagEdit
+    case beginTextEditing
+}
+
 enum SubtitleEditorTapGesturePolicy {
     static func intent(
         target: SubtitleEditorTapTarget,
         tapCount: Int,
         isGap: Bool,
-        isTextEditing: Bool
+        isTextEditing: Bool,
+        hasActiveEditingSession: Bool
     ) -> SubtitleEditorTapIntent {
         guard !isTextEditing else { return .none }
 
         if tapCount == 1 {
+            if hasActiveEditingSession,
+               target == .rowChrome || target == .subtitleText {
+                return .beginTextEditing
+            }
             return .select
         }
 
@@ -30,5 +40,9 @@ enum SubtitleEditorTapGesturePolicy {
         }
 
         return .none
+    }
+
+    static func timeTagIntent(hasActiveEditingSession: Bool) -> SubtitleEditorAccessoryIntent {
+        hasActiveEditingSession ? .beginTextEditing : .requestTimeTagEdit
     }
 }

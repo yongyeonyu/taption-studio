@@ -236,6 +236,7 @@ final class ContentViewModel: ObservableObject {
     @Published var av1TranscodingPrompt: AV1TranscodingAlertPromptState? = nil
     @Published var isAV1TranscodingInProgress = false
     @Published var av1TranscodingProgress: Double = 0.0
+    var activeAV1TranscodeTask: Task<Void, Never>? = nil
     var activeAV1TranscodeSession: AVAssetExportSession? = nil
     var activeAV1TranscodeOutputURL: URL? = nil
     var loadedMediaRuntimeOverrides: LoadedMediaRuntimeOverrides?

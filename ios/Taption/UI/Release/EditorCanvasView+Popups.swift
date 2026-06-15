@@ -738,16 +738,18 @@ extension EditorCanvasView {
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
             if isAV1TranscodingInProgress {
+                let visibleProgress = min(max(av1TranscodingProgress, 0.0), 1.0)
                 ZStack {
                     Color.black.opacity(0.65)
                         .contentShape(Rectangle())
 
                     VStack(spacing: 20) {
-                        ProgressView()
-                            .progressViewStyle(CircularProgressViewStyle(tint: .white))
-                            .scaleEffect(1.5)
+                        ProgressView(value: visibleProgress, total: 1.0)
+                            .progressViewStyle(.linear)
+                            .tint(Color.cyan)
+                            .frame(width: 260)
 
-                        Text(String(format: "Converting video to H.265 (HEVC)... %d%%", Int(av1TranscodingProgress * 100)))
+                        Text(String(format: "Converting video to H.265 (HEVC)... %d%%", Int(visibleProgress * 100)))
                             .font(.system(size: 16, weight: .bold))
                             .foregroundColor(.white)
 

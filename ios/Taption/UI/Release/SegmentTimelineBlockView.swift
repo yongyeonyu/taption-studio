@@ -209,8 +209,12 @@ struct SegmentTimelineBlockView: View {
                         TimelineSegmentTapRecognizerOverlay(
                             onSingleTap: { xLocation in
                                 // 삭제 금지: 더블클릭과 싱글클릭 간섭 방지를 위해 UIKit recognizer 사용
-                                dismissActiveEditingIfNeeded()
-                                onSelectSegment(segment.id, tapFrame(locationX: xLocation, width: blockDisplayWidth))
+                                if shouldTransferEditingSessionOnSingleTap {
+                                    onBeginTextEditing(segment.id)
+                                } else {
+                                    dismissActiveEditingIfNeeded()
+                                    onSelectSegment(segment.id, tapFrame(locationX: xLocation, width: blockDisplayWidth))
+                                }
                             },
                             onDoubleTap: {
                                 // 삭제 금지: 더블클릭으로 텍스트 편집 진입
@@ -387,6 +391,10 @@ struct SegmentTimelineBlockView: View {
     }
 
     func handleGapSingleTap(_ xLocation: CGFloat) {
+        if shouldTransferEditingSessionOnSingleTap {
+            onBeginTextEditing(block.segment.id)
+            return
+        }
         if TimelineSubtitleSegmentTouchSelectionPolicy.shouldTreatGapTapAsAddSubtitle(
             locationX: xLocation,
             blockWidth: blockDisplayWidth
@@ -531,6 +539,11 @@ struct SegmentTimelineBlockView: View {
             return
         }
         onDismissEditingTouch()
+    }
+
+    var shouldTransferEditingSessionOnSingleTap: Bool {
+        guard let activeEditingSegmentID else { return false }
+        return activeEditingSegmentID != block.segment.id
     }
 
 }

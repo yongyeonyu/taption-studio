@@ -4,8 +4,8 @@ import UIKit
 @testable import Taption
 
 struct EditorTextInputNavigationControllerTests {
-    private static let retentionReleaseWaitNanoseconds: UInt64 = 300_000_000
-    private static let focusAcquisitionReleaseWaitNanoseconds: UInt64 = 620_000_000
+    private static let retentionReleaseWaitNanoseconds: UInt64 = 700_000_000
+    private static let focusAcquisitionReleaseWaitNanoseconds: UInt64 = 1_400_000_000
 
     @MainActor
     @Test func subtitleEditorTransferPreservesKeyboardUntilTargetFocusArrives() async {
@@ -321,5 +321,52 @@ struct EditorTextInputNavigationControllerTests {
         #expect(controller.keyboardNavigationCurrentSegmentID(fallback: nil) == nil)
         #expect(!controller.shouldBlockKeyboardResignDuringNavigation(for: currentID))
         #expect(!controller.isKeyboardRetentionActive)
+    }
+
+    @MainActor
+    @Test func gapKeyboardRetentionInputKeepsKeyboardAliveUntilRealTextFocusStarts() async {
+        let controller = EditorTextInputNavigationController()
+        let gapID = UUID()
+
+        controller.armKeyboardRetentionInput(for: gapID)
+        controller.endKeyboardNavigationInteraction()
+
+        #expect(controller.keyboardNavigationCurrentSegmentID(fallback: nil) == gapID)
+        #expect(controller.isKeyboardRetentionActive)
+
+        try? await Task.sleep(nanoseconds: Self.retentionReleaseWaitNanoseconds)
+
+        #expect(controller.isKeyboardRetentionActive)
+
+        controller.prepareSubtitleEditorTransfer(to: gapID)
+        controller.completeSubtitleEditorTransferIfNeeded(focusedSegmentID: gapID)
+
+        try? await Task.sleep(nanoseconds: Self.retentionReleaseWaitNanoseconds)
+
+        #expect(!controller.isKeyboardRetentionActive)
+    }
+
+    @MainActor
+    @Test func keyboardRetentionInputRoutesTypedTextToArmedGapSegment() {
+        let controller = EditorTextInputNavigationController()
+        let gapID = UUID()
+        var capturedSegmentID: UUID?
+        var capturedText = ""
+
+        controller.onKeyboardRetentionTextInput = { segmentID, text in
+            capturedSegmentID = segmentID
+            capturedText = text
+        }
+
+        controller.armKeyboardRetentionInput(for: gapID)
+        controller.handleKeyboardRetentionTextInput("가")
+
+        #expect(capturedSegmentID == gapID)
+        #expect(capturedText == "가")
+
+        controller.prepareSubtitleEditorTransfer(to: gapID)
+
+        #expect(controller.keyboardRetentionInputSegmentID == nil)
+        #expect(controller.pendingSubtitleEditorTransferTargetID == gapID)
     }
 }

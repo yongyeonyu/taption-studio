@@ -168,8 +168,7 @@ extension SubtitleEditorRowView {
         HStack(alignment: .center, spacing: 8) {
             HStack(alignment: .center, spacing: timeTagCellSpacing) {
                 Button {
-                    onSelectRow(segment.id)
-                    onRequestTimeTagEdit(segment)
+                    handleTimeTagTap()
                 } label: {
                     timeTagTextCell(startTimeTagText)
                 }
@@ -178,8 +177,7 @@ extension SubtitleEditorRowView {
                 .accessibilityIdentifier("button.subtitle_gap_start_select.\(segment.index)")
 
                 Button {
-                    onSelectRow(segment.id)
-                    onRequestTimeTagEdit(segment)
+                    handleTimeTagTap()
                 } label: {
                     HStack(alignment: .center, spacing: timeTagCellSpacing) {
                         timeTagDivider
@@ -223,8 +221,7 @@ extension SubtitleEditorRowView {
 
     var subtitleTimeTagButton: some View {
         Button {
-            onSelectRow(segment.id)
-            onRequestTimeTagEdit(segment)
+            handleTimeTagTap()
         } label: {
             timeTagPairView(startText: startTimeTagText, endText: endTimeTagText)
                 .frame(width: timeTagColumnWidth, alignment: .leading)
@@ -245,7 +242,7 @@ extension SubtitleEditorRowView {
                     iconWidth: speakerIconWidth,
                     lineHeight: subtitleDisplayLineHeight,
                     action: {
-                        onSelectRow(segment.id)
+                        selectRowPreservingEditingIfNeeded()
                         onAssignNextSpeaker(segment.id, index, currentSpeakerAssignments.count)
                     }
                 )

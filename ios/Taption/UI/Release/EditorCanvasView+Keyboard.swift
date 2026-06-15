@@ -124,9 +124,10 @@ extension EditorCanvasView {
         activeSubtitleSelectionMove = nil
         editorMode = mode
         
-        let isGap = editorSubtitles.first(where: { $0.id == segmentID })?.isGap == true
+        let subtitles = timelineSubtitles.isEmpty ? editorSubtitles : timelineSubtitles
+        let isGap = subtitles.first(where: { $0.id == segmentID })?.isGap == true
         if isGap {
-            textInputNavigationController.completeSubtitleEditorTransferIfNeeded(focusedSegmentID: segmentID)
+            textInputNavigationController.armKeyboardRetentionInput(for: segmentID)
         }
     }
 
@@ -352,6 +353,14 @@ extension EditorCanvasView {
                 mode,
                 segmentID: activeTextEditingTransferTargetID(fallback: segmentID)
             )
+        } else if let preservedSegmentID = textInputNavigationController.keyboardNavigationCurrentSegmentID(
+            fallback: selectedSubtitleID
+        ),
+        preservedSegmentID != segmentID,
+        (timelineSubtitles.isEmpty ? editorSubtitles : timelineSubtitles).contains(where: { $0.id == preservedSegmentID }) {
+            // Keep gap and post-gap selections alive even if UIKit delivers a stale blur
+            // before the next editor field finishes claiming first responder.
+            editorMode = textEditingMode(mode, segmentID: preservedSegmentID)
         } else if isEditingTextInputMode(mode, segmentID: segmentID) {
             editorMode = .normal(selectedID: selectedSubtitleID)
             textInputNavigationController.cancelPendingSubtitleEditorTransfer()
@@ -364,6 +373,30 @@ extension EditorCanvasView {
 
     private func isEditingTextInputMode(_ mode: KeyboardNavigationOverlayMode, segmentID: UUID) -> Bool {
         return editorMode.editingTimelineSubtitleID == segmentID
+    }
+
+    func handleKeyboardRetentionTextInput(segmentID: UUID, text: String) {
+        let subtitles = timelineSubtitles.isEmpty ? editorSubtitles : timelineSubtitles
+        guard let segment = subtitles.first(where: { $0.id == segmentID }),
+              segment.isGap else {
+            return
+        }
+
+        let seedText = sanitizedGapKeyboardSeed(from: text)
+        guard !seedText.isEmpty else {
+            return
+        }
+
+        textInputNavigationController.prepareSubtitleEditorTransfer(to: segmentID, preserveKeyboard: true)
+        onEditSubtitleText(segmentID, seedText)
+    }
+
+    private func sanitizedGapKeyboardSeed(from rawText: String) -> String {
+        let filteredScalars = rawText.unicodeScalars.filter { scalar in
+            !CharacterSet.newlines.contains(scalar) &&
+            !CharacterSet.controlCharacters.contains(scalar)
+        }
+        return String(String.UnicodeScalarView(filteredScalars))
     }
 
 }

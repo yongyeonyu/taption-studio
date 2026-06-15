@@ -109,15 +109,16 @@ struct SubtitleEditorRowView: View {
         )
         .simultaneousGesture(
             TapGesture(count: 2).onEnded {
-                applyTapIntent(
-                    SubtitleEditorTapGesturePolicy.intent(
-                        target: .rowChrome,
-                        tapCount: 2,
-                        isGap: segment.isGap,
-                        isTextEditing: isEditingText
+                    applyTapIntent(
+                        SubtitleEditorTapGesturePolicy.intent(
+                            target: .rowChrome,
+                            tapCount: 2,
+                            isGap: segment.isGap,
+                            isTextEditing: isEditingText,
+                            hasActiveEditingSession: hasActiveEditingSessionOnAnotherRow
+                        )
                     )
-                )
-            },
+                },
             including: isEditingText ? .none : .all
         )
         .background {
@@ -223,13 +224,34 @@ struct SubtitleEditorRowView: View {
         segment.isGap && !isEditingText && activeEditingSubtitleEditorID != segment.id
     }
 
+    func selectRowPreservingEditingIfNeeded() {
+        if hasActiveEditingSessionOnAnotherRow {
+            onBeginTextEditing(segment.id)
+        } else {
+            onSelectRow(segment.id)
+        }
+    }
+
+    func handleTimeTagTap() {
+        switch SubtitleEditorTapGesturePolicy.timeTagIntent(
+            hasActiveEditingSession: hasAnyActiveEditingSession
+        ) {
+        case .beginTextEditing:
+            onBeginTextEditing(segment.id)
+        case .requestTimeTagEdit:
+            onSelectRow(segment.id)
+            onRequestTimeTagEdit(segment)
+        }
+    }
+
     func selectRowIfDisplayMode() {
         applyTapIntent(
             SubtitleEditorTapGesturePolicy.intent(
                 target: .rowChrome,
                 tapCount: 1,
                 isGap: segment.isGap,
-                isTextEditing: isEditingText
+                isTextEditing: isEditingText,
+                hasActiveEditingSession: hasActiveEditingSessionOnAnotherRow
             )
         )
     }
@@ -240,7 +262,8 @@ struct SubtitleEditorRowView: View {
                 target: .subtitleText,
                 tapCount: count,
                 isGap: segment.isGap,
-                isTextEditing: isEditingText
+                isTextEditing: isEditingText,
+                hasActiveEditingSession: hasActiveEditingSessionOnAnotherRow
             )
         )
     }
@@ -263,5 +286,14 @@ struct SubtitleEditorRowView: View {
             return
         }
         onDismissEditingTouch()
+    }
+
+    var hasActiveEditingSessionOnAnotherRow: Bool {
+        guard let activeEditingSubtitleEditorID else { return false }
+        return activeEditingSubtitleEditorID != segment.id
+    }
+
+    var hasAnyActiveEditingSession: Bool {
+        activeEditingSubtitleEditorID != nil
     }
 }

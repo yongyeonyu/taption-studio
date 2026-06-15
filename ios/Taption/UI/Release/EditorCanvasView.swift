@@ -736,15 +736,20 @@ struct EditorCanvasView: View {
         textInputNavigationController.onMoveDown = {
             self.moveKeyboardNavigationDown()
         }
+        textInputNavigationController.onKeyboardRetentionTextInput = { segmentID, text in
+            self.handleKeyboardRetentionTextInput(segmentID: segmentID, text: text)
+        }
     }
 
     private func handleKeyboardWillHide() {
         keyboardHideBeganWithActiveTextInput = textInputNavigationController.hasAnyActiveTextInputRegistration
             && textInputNavigationController.pendingSubtitleEditorTransferTargetID == nil
+            && textInputNavigationController.keyboardRetentionInputSegmentID == nil
             && textInputNavigationController.focusAcquisitionShieldSegmentID == nil
             && !textInputNavigationController.isKeyboardRetentionActive
         keyboardHeight = 0
-        guard textInputNavigationController.pendingSubtitleEditorTransferTargetID == nil else {
+        guard textInputNavigationController.pendingSubtitleEditorTransferTargetID == nil,
+              textInputNavigationController.keyboardRetentionInputSegmentID == nil else {
             return
         }
         dismissActiveSubtitleEditor()
@@ -753,7 +758,8 @@ struct EditorCanvasView: View {
 
     private func finalizeKeyboardDismissIfNeeded() {
         keyboardHideBeganWithActiveTextInput = false
-        guard textInputNavigationController.pendingSubtitleEditorTransferTargetID == nil else {
+        guard textInputNavigationController.pendingSubtitleEditorTransferTargetID == nil,
+              textInputNavigationController.keyboardRetentionInputSegmentID == nil else {
             return
         }
         dismissActiveSubtitleEditor()

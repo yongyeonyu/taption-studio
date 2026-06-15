@@ -12,6 +12,9 @@ struct KeyboardRetentionResponderView: UIViewRepresentable {
 
     func updateUIView(_ uiView: KeyboardRetentionUITextField, context: Context) {
         controller.registerKeyboardRetentionTextField(uiView)
+        uiView.onInsertedText = { [weak controller] text in
+            controller?.handleKeyboardRetentionTextInput(text)
+        }
 
         if controller.isKeyboardRetentionActive {
             DispatchQueue.main.async {
@@ -35,6 +38,8 @@ struct KeyboardRetentionResponderView: UIViewRepresentable {
 }
 
 final class KeyboardRetentionUITextField: UITextField {
+    var onInsertedText: ((String) -> Void)?
+
     override init(frame: CGRect) {
         super.init(frame: frame)
         autocorrectionType = .no
@@ -54,5 +59,13 @@ final class KeyboardRetentionUITextField: UITextField {
 
     required init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
+    }
+
+    override func insertText(_ text: String) {
+        onInsertedText?(text)
+    }
+
+    override func deleteBackward() {
+        text = nil
     }
 }
