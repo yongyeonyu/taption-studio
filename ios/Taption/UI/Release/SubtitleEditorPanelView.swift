@@ -23,6 +23,7 @@ struct SubtitleEditorPanelView: View {
     let onDeleteSilenceSegment: (SubtitleSegment) -> Void
     let onSplitSilenceSegment: (SubtitleSegment) -> Void
     let onAddSubtitleFromSilenceSegment: (SubtitleSegment) -> Void
+    let activeEditingSubtitleEditorID: UUID?
     let focusedSubtitleEditorID: UUID?
     let allowsActiveAutoScroll: Bool
     let scrollFollowSource: SubtitleEditorScrollFollowSource
@@ -87,7 +88,7 @@ struct SubtitleEditorPanelView: View {
                                                         onDeleteSilenceSegment: onDeleteSilenceSegment,
                                                         onSplitSilenceSegment: onSplitSilenceSegment,
                                                         onAddSubtitleFromSilenceSegment: onAddSubtitleFromSilenceSegment,
-                                                        activeEditingSubtitleEditorID: focusedSubtitleEditorID,
+                                                        activeEditingSubtitleEditorID: activeEditingSubtitleEditorID,
                                                         forceTextFocus: segment.id == focusedSubtitleEditorID,
                                                         keyboardNavigationController: keyboardNavigationController,
                                                         onDismissEditingTouch: onDismissEditingTouch,

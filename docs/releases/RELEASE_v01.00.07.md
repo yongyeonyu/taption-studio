@@ -6,7 +6,7 @@ Base branch: `main`
 Immediately previous release: `v01.00.06`
 Release app version: `01.00.07`
 Document version: `01.00.07-ios`
-TestFlight build number: `36`
+TestFlight build number: `37`
 
 ## Summary
 
@@ -67,9 +67,22 @@ up/down navigation no longer stacks overlapping focus transfers.
   - Raised global-canvas drag priority so timeline scrubbing stays reachable
     while subtitle text editing is active.
 
+- **Build 37 subtitle edit-mode coordinator rewrite**:
+  - Replaced repeated physical text-focus transfers during floating-pad
+    `up/down` navigation with a gap-inclusive subtitle index cache and deferred
+    final text focus acquisition.
+  - Split active edit-row ownership from forced `UITextView` focus so rapid
+    navigation cannot let stale blur/unregister events demote edit mode.
+  - Made subtitle-track body dragging during edit mode a viewport pan only;
+    direct boundary handles, diamonds, and whole-segment body move gestures stay
+    disabled while text edit mode is active.
+  - Added visible pressed-state feedback and light haptics to floating
+    directional buttons.
+
 ## Verification
 
 - `Scripts/validate_version.sh`
+- `xcodebuild test -project ios/taption.xcodeproj -scheme Taption -destination 'platform=iOS Simulator,name=iPad Air 11-inch (M4)' -only-testing:TaptionTests/EditorTextInputNavigationControllerTests -only-testing:TaptionTests/SubtitleEditModeCoordinatorTests -quiet`
 - `xcodebuild test -project ios/taption.xcodeproj -scheme Taption -destination 'platform=iOS Simulator,name=iPad Air 11-inch (M4)' -only-testing:TaptionTests/EditorTextInputNavigationControllerTests -only-testing:TaptionTests/KeyboardNavigationOverlayPolicyTests -quiet`
 - `xcodebuild -project ios/taption.xcodeproj -scheme Taption -destination 'generic/platform=iOS' build -quiet`
 - `xcodebuild test -project ios/taption.xcodeproj -scheme Taption -destination 'platform=iOS Simulator,name=iPad Air 11-inch (M4)' -only-testing:TaptionTests/UX/EditorTextInputNavigationControllerTests -only-testing:TaptionTests/UX/TimelineTrackpadGesturePolicyTests -only-testing:TaptionTests/UX/TouchWidgetPopupRoutingTests -quiet`

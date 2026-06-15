@@ -289,13 +289,14 @@ private struct DirectionalKeyboardNavigationButton: View {
     let onActivate: () -> Void
 
     @State private var didBeginTouch = false
+    @State private var isPressed = false
 
     var body: some View {
         Circle()
-            .fill(fillColor)
+            .fill(isPressed ? fillColor.opacity(0.78) : fillColor)
             .overlay(
                 Circle()
-                    .stroke(strokeColor, lineWidth: 1.5)
+                    .stroke(strokeColor.opacity(isPressed ? 1.0 : 0.86), lineWidth: isPressed ? 2.5 : 1.5)
             )
             .frame(width: KeyboardNavigationOverlayPolicy.arrowDiameter, height: KeyboardNavigationOverlayPolicy.arrowDiameter)
             .overlay(
@@ -311,16 +312,23 @@ private struct DirectionalKeyboardNavigationButton: View {
                     }
                 }
                 .foregroundStyle(iconColor)
+                .scaleEffect(isPressed ? 0.92 : 1.0)
             )
+            .scaleEffect(isPressed ? 0.91 : 1.0)
+            .shadow(color: strokeColor.opacity(isPressed ? 0.45 : 0.0), radius: isPressed ? 8 : 0, x: 0, y: 0)
+            .animation(.easeOut(duration: 0.08), value: isPressed)
             .contentShape(Rectangle())
             .gesture(
                 DragGesture(minimumDistance: 0)
                     .onChanged { _ in
-                        guard isEnabled, !didBeginTouch else { return }
+                        guard isEnabled else { return }
+                        isPressed = true
+                        guard !didBeginTouch else { return }
                         didBeginTouch = true
                         // Contract: keep this before onActivate. Fast floating-button taps
                         // must not let UITextView blur close subtitle edit mode.
                         onTouchBegan()
+                        EditorHaptics.triggerLightFeedback()
                         onActivate()
                     }
                     .onEnded { _ in
@@ -328,8 +336,15 @@ private struct DirectionalKeyboardNavigationButton: View {
                             onTouchEnded()
                         }
                         didBeginTouch = false
+                        isPressed = false
                     }
             )
+            .onChange(of: isEnabled) { _, enabled in
+                if !enabled {
+                    didBeginTouch = false
+                    isPressed = false
+                }
+            }
     }
 }
 

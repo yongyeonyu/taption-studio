@@ -46,6 +46,8 @@ extension EditorCanvasView {
     }
 
     func dismissActiveSubtitleEditor() {
+        cancelDeferredSubtitleEditTextFocus()
+        subtitleEditTextFocusTargetID = nil
         textInputNavigationController.clear()
         editorMode = .normal(selectedID: selectedSubtitleID)
         UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)

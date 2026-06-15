@@ -108,6 +108,9 @@ extension EditorCanvasView {
         mode: EditorMode,
         onPrepare: () -> Void
     ) {
+        let subtitles = timelineSubtitles.isEmpty ? editorSubtitles : timelineSubtitles
+        let isGap = subtitles.first(where: { $0.id == segmentID })?.isGap == true
+        beginNormalSubtitleEditTextFocus(to: segmentID, isGap: isGap)
         prepareTextEditingTransferIfNeeded(to: segmentID)
         onPrepare()
         cancelVoiceInputPanels()
@@ -129,9 +132,7 @@ extension EditorCanvasView {
         pendingSubtitleSelectionAction = nil
         activeSubtitleSelectionMove = nil
         editorMode = mode
-        
-        let subtitles = timelineSubtitles.isEmpty ? editorSubtitles : timelineSubtitles
-        let isGap = subtitles.first(where: { $0.id == segmentID })?.isGap == true
+
         if isGap {
             textInputNavigationController.armKeyboardRetentionInput(for: segmentID)
         }
@@ -261,30 +262,7 @@ extension EditorCanvasView {
     private func requestVerticalKeyboardNavigation(
         _ direction: KeyboardNavigationOverlayVerticalDirection
     ) {
-        beginKeyboardNavigationInteraction()
-        guard let currentID = textInputNavigationController.keyboardNavigationCurrentSegmentID(
-                fallback: editingTimelineSubtitleID ?? editingSubtitleEditorID ?? selectedSubtitleID ?? activeSubtitleID
-              ) else {
-            textInputNavigationController.endKeyboardNavigationInteraction()
-            return
-        }
-        let subtitles = keyboardNavigationSubtitles
-        guard let targetID = KeyboardNavigationOverlayPolicy.adjacentEditableSubtitleID(
-            in: subtitles,
-            currentID: currentID,
-            direction: direction
-        ) else {
-            textInputNavigationController.endKeyboardNavigationInteraction()
-            return
-        }
-        guard textInputNavigationController.requestCoalescedVerticalNavigation(to: targetID) else {
-            return
-        }
-        beginTimelineSubtitleTextEditing(
-            targetID,
-            syncPlayback: false,
-            recenterSelection: true
-        )
+        applySubtitleEditModeVerticalNavigation(direction)
     }
 
     private var keyboardNavigationSubtitles: [SubtitleSegment] {

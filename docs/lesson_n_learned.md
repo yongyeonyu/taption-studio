@@ -14,6 +14,12 @@
 ## Lessons
 
 ### 2026-06-15
+- 자막편집모드의 위/아래 플로팅 내비게이션은 매 탭마다 실제 `UITextView` 포커스를 즉시 갈아끼우면 안 된다.
+  - **이유**: 빠른 연타 중 이전 row의 `resign/unregister/blur`와 새 row의 `becomeFirstResponder`가 SwiftUI row 재생성과 겹치면, focus-retention shield가 비는 짧은 구간에 편집모드가 `.normal`로 내려가거나 키보드만 사라진 dead-touch 상태가 된다.
+  - **원칙**: 내비게이션은 무음 세그먼트를 포함한 gap-inclusive index cache로 즉시 선택/편집 owner만 바꾸고, 실제 텍스트 포커스 획득은 마지막 target에만 짧게 지연 적용한다. active edit row와 forced text focus target은 별도 상태로 유지한다.
+- 자막편집모드에서 하단 자막세그먼트 본문을 드래그하면 길이 조정/다이아몬드/전체 이동이 아니라 viewport pan만 해야 한다.
+  - **이유**: 편집모드에서 세그먼트 본문이 기존 body move 또는 boundary handle gesture와 동시에 살아 있으면, 사용자는 터치패드처럼 좌우로 탐색하려는 입력을 했는데 자막 길이나 이동 preview가 개입해 편집 세션이 흔들린다.
+  - **원칙**: `editingSubtitleID != nil` 동안 subtitle-track segment surface drag는 touchpad/global-canvas pan과 같은 경로로만 보낸다. 이 상태에서는 direct boundary editing, diamond handles, whole-segment body move gesture를 비활성화하고 기존 global canvas drag는 별도 owner로 유지한다.
 - AV1 HEVC 변환 결과는 외부 폴더를 직접 export target으로 삼지 말고, app temp compatibility 폴더에서 먼저 완성한 뒤 원본 옆 `_HEVC` sibling 파일로 best-effort 복사한다.
   - **이유**: security-scoped file import는 보통 source file 읽기 권한만 안정적으로 보장하므로, 처음부터 원본 폴더를 export destination으로 잡으면 AVAssetExportSession / reader-writer transcode 전체가 권한 에러로 실패할 수 있다. 반면 temp 폴더에서 변환을 마치고 나면 편집 세션은 그 결과를 바로 열 수 있고, 원본 옆 저장은 후속 copy 단계에서 실패해도 편집 흐름을 깨지 않는다.
   - **원칙**: AV1 계약은 항상 `temp export -> editor load -> optional same-folder _HEVC copy` 순서로 유지한다. sibling copy는 충돌 시 `_HEVC_1`, `_HEVC_2` 식으로 넘버링하고, 복사 실패는 로그로만 남기며 edit session 자체는 성공으로 유지한다.

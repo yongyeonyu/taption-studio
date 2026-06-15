@@ -31,6 +31,7 @@ struct SegmentTimelineBlockView: View {
     let playheadContentX: CGFloat?
     let playheadVisualState: PlayheadVisualState
     let allowsBodyDrag: Bool
+    let allowsSurfacePan: Bool
     let usesLiveMovePreview: Bool
     let allowsLongPressMerge: Bool
     let onBeginLongPressMerge: () -> Void
@@ -40,12 +41,15 @@ struct SegmentTimelineBlockView: View {
     let onBeginSegmentMove: () -> Void
     let onUpdateSegmentMove: (Int, Int) -> Int
     let onFinishSegmentMove: (Int) -> Void
+    let onBeginSurfacePan: (CGPoint) -> Void
+    let onUpdateSurfacePan: (CGPoint, Bool) -> Void
     let onAssignNextSpeaker: () -> Void
     @State private var draftText: String
     @State var bodyDragMode: SegmentBodyDragMode?
     @State var lastBodyMoveFrame: Int?
     @State var bodyMoveVisualOffsetX: CGFloat = 0
     @State var bodyMoveAnchorStartFrame: Int?
+    @State var isSurfacePanning = false
     @State var longPressMoveAnchorStartFrame: Int?
     @State var bodyMoveFrameSmoother = SubtitleDragFrameSmoother.immediateResponse()
     @State var isTextFocused: Bool
@@ -87,6 +91,7 @@ struct SegmentTimelineBlockView: View {
         playheadContentX: CGFloat? = nil,
         playheadVisualState: PlayheadVisualState = .normal,
         allowsBodyDrag: Bool = true,
+        allowsSurfacePan: Bool = false,
         usesLiveMovePreview: Bool = false,
         allowsLongPressMerge: Bool = false,
         onBeginLongPressMerge: @escaping () -> Void = {},
@@ -96,6 +101,8 @@ struct SegmentTimelineBlockView: View {
         onBeginSegmentMove: @escaping () -> Void,
         onUpdateSegmentMove: @escaping (Int, Int) -> Int,
         onFinishSegmentMove: @escaping (Int) -> Void,
+        onBeginSurfacePan: @escaping (CGPoint) -> Void = { _ in },
+        onUpdateSurfacePan: @escaping (CGPoint, Bool) -> Void = { _, _ in },
         onAssignNextSpeaker: @escaping () -> Void
     ) {
         self.block = block
@@ -127,6 +134,7 @@ struct SegmentTimelineBlockView: View {
         self.playheadContentX = playheadContentX
         self.playheadVisualState = playheadVisualState
         self.allowsBodyDrag = allowsBodyDrag
+        self.allowsSurfacePan = allowsSurfacePan
         self.usesLiveMovePreview = usesLiveMovePreview
         self.allowsLongPressMerge = allowsLongPressMerge
         self.onBeginLongPressMerge = onBeginLongPressMerge
@@ -136,6 +144,8 @@ struct SegmentTimelineBlockView: View {
         self.onBeginSegmentMove = onBeginSegmentMove
         self.onUpdateSegmentMove = onUpdateSegmentMove
         self.onFinishSegmentMove = onFinishSegmentMove
+        self.onBeginSurfacePan = onBeginSurfacePan
+        self.onUpdateSurfacePan = onUpdateSurfacePan
         self.onAssignNextSpeaker = onAssignNextSpeaker
         _draftText = State(initialValue: block.segment.text)
         _isTextFocused = State(initialValue: isTextEditing)
@@ -173,6 +183,7 @@ struct SegmentTimelineBlockView: View {
 
                     timelinePlayheadTailOverlay
                 }
+                .highPriorityGesture(segmentSurfacePanGesture, including: allowsSurfacePan && !isTextEditing ? .all : .none)
                 .simultaneousGesture(segmentBodyGesture, including: isTextEditing ? .none : .all)
                 .simultaneousGesture(
                     segmentLongPressMergeGesture,
@@ -200,6 +211,7 @@ struct SegmentTimelineBlockView: View {
 
                     timelineTextBody(segment: segment, edgeInset: blockEdgeInset)
                 }
+                .highPriorityGesture(segmentSurfacePanGesture, including: allowsSurfacePan && !isTextEditing ? .all : .none)
                 .simultaneousGesture(segmentBodyGesture, including: isTextEditing ? .none : .all)
                 .simultaneousGesture(
                     segmentLongPressMergeGesture,

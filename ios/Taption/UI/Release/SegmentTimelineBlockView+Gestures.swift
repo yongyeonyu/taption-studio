@@ -16,6 +16,7 @@ extension SegmentTimelineBlockView {
         DragGesture(minimumDistance: 10, coordinateSpace: .named(TimelineBoundaryDragCoordinateSpace.name))
             .onChanged { value in
                 guard !isInteractionLocked, !isTextEditing else { return }
+                guard !allowsSurfacePan else { return }
                 if bodyDragMode == nil {
                     guard allowsBodyDrag, !isLongPressMergeActive else { return }
                     let intent = SubtitleSegmentSliceGesture.intentForChanged(
@@ -51,8 +52,29 @@ extension SegmentTimelineBlockView {
                     resetBodyMoveVisualOffset()
                 }
                 guard !isInteractionLocked, !isTextEditing else { return }
+                guard !allowsSurfacePan else { return }
                 guard bodyDragMode == .move else { return }
                 onFinishSegmentMove(unclampedTargetStartFrame(for: value))
+            }
+    }
+
+    var segmentSurfacePanGesture: some Gesture {
+        DragGesture(minimumDistance: 10, coordinateSpace: .named(TimelineBoundaryDragCoordinateSpace.name))
+            .onChanged { value in
+                guard !isInteractionLocked, !isTextEditing, allowsSurfacePan else { return }
+                if !isSurfacePanning {
+                    isSurfacePanning = true
+                    onBeginSurfacePan(value.startLocation)
+                }
+                onUpdateSurfacePan(value.location, false)
+            }
+            .onEnded { value in
+                defer { isSurfacePanning = false }
+                guard !isInteractionLocked, !isTextEditing, allowsSurfacePan else { return }
+                if !isSurfacePanning {
+                    onBeginSurfacePan(value.startLocation)
+                }
+                onUpdateSurfacePan(value.location, true)
             }
     }
 

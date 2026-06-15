@@ -341,6 +341,38 @@ struct EditorTextInputNavigationControllerTests {
     }
 
     @MainActor
+    @Test func fastVerticalNavigationUsesTargetWithoutPendingTransfer() {
+        let controller = EditorTextInputNavigationController()
+        let targetID = UUID()
+
+        controller.beginFastVerticalNavigation(to: targetID)
+
+        #expect(controller.pendingSubtitleEditorTransferTargetID == nil)
+        #expect(controller.queuedVerticalNavigationTargetID == nil)
+        #expect(controller.keyboardNavigationCurrentSegmentID(fallback: nil) == targetID)
+        #expect(controller.shouldIgnoreFocusLossDuringSubtitleEditorAcquisition(for: targetID))
+        #expect(controller.isFastNavigationFocusTarget(targetID))
+        #expect(controller.isKeyboardRetentionActive)
+    }
+
+    @MainActor
+    @Test func fastNavigationFocusAcquisitionKeepsTransferQueueClear() {
+        let controller = EditorTextInputNavigationController()
+        let firstTargetID = UUID()
+        let finalTargetID = UUID()
+
+        controller.prepareSubtitleEditorTransfer(to: firstTargetID)
+        controller.requestCoalescedVerticalNavigation(to: finalTargetID)
+
+        controller.prepareFastNavigationFocusAcquisition(to: finalTargetID)
+
+        #expect(controller.pendingSubtitleEditorTransferTargetID == nil)
+        #expect(controller.queuedVerticalNavigationTargetID == nil)
+        #expect(controller.shouldIgnoreFocusLossDuringSubtitleEditorAcquisition(for: finalTargetID))
+        #expect(controller.isFastNavigationFocusTarget(finalTargetID))
+    }
+
+    @MainActor
     @Test func pendingTransferCancelsDeferredRetentionRelease() async {
         let controller = EditorTextInputNavigationController()
         let currentID = UUID()

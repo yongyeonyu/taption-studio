@@ -183,6 +183,8 @@ struct EditorCanvasView: View {
     @State var didRequestForcedVideoFrameJumpPopup = false
     @State var didRequestForcedVideoInfoPopup = false
     @State var floatingKeyboardNavigationCenter: CGPoint?
+    @State var subtitleEditTextFocusTargetID: UUID?
+    @State var pendingSubtitleEditTextFocusTask: Task<Void, Never>?
     @StateObject var textInputNavigationController = EditorTextInputNavigationController()
     @Environment(\.appUILocalization) var appUILocalization
 
@@ -689,7 +691,9 @@ struct EditorCanvasView: View {
                 editorMode = .normal(selectedID: newValue)
             } else {
                 if let id = newValue {
-                    prepareTextEditingTransferIfNeeded(to: id)
+                    if !textInputNavigationController.isFastNavigationFocusTarget(id) {
+                        prepareTextEditingTransferIfNeeded(to: id)
+                    }
                 }
                 if case .editingTimeline = editorMode {
                     if let id = newValue {

@@ -112,6 +112,25 @@ final class EditorTextInputNavigationController: ObservableObject {
         }
     }
 
+    func beginFastVerticalNavigation(to segmentID: UUID) {
+        cancelPendingFocusAcquisitionShieldRelease()
+        pendingSubtitleEditorTransferTargetID = nil
+        queuedVerticalNavigationTargetID = nil
+        keyboardRetentionInputSegmentID = nil
+        keyboardNavigationInteractionSourceID = segmentID
+        focusAcquisitionShieldSegmentID = segmentID
+        activateKeyboardRetention()
+    }
+
+    func prepareFastNavigationFocusAcquisition(to segmentID: UUID) {
+        cancelPendingFocusAcquisitionShieldRelease()
+        pendingSubtitleEditorTransferTargetID = nil
+        queuedVerticalNavigationTargetID = nil
+        keyboardRetentionInputSegmentID = nil
+        focusAcquisitionShieldSegmentID = segmentID
+        activateKeyboardRetention()
+    }
+
     func shouldPrepareSubtitleEditorFocusAcquisition(
         currentEditingSegmentID: UUID?,
         targetSegmentID: UUID
@@ -229,6 +248,13 @@ final class EditorTextInputNavigationController: ObservableObject {
 
     func shouldIgnoreFocusLossDuringSubtitleEditorAcquisition(for segmentID: UUID) -> Bool {
         focusAcquisitionShieldSegmentID == segmentID
+    }
+
+    func isFastNavigationFocusTarget(_ segmentID: UUID) -> Bool {
+        pendingSubtitleEditorTransferTargetID == nil
+            && queuedVerticalNavigationTargetID == nil
+            && focusAcquisitionShieldSegmentID == segmentID
+            && isKeyboardRetentionActive
     }
 
     @discardableResult

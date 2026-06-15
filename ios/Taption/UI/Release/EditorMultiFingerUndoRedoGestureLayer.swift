@@ -9,6 +9,10 @@ protocol HapticFeedbackProviding {
 enum EditorHaptics {
     private static let sharedProvider: HapticFeedbackProviding = DefaultHapticFeedbackProvider()
 
+    static func triggerLightFeedback() {
+        sharedProvider.triggerLightFeedback()
+    }
+
     static func triggerMediumFeedback() {
         sharedProvider.triggerMediumFeedback()
     }

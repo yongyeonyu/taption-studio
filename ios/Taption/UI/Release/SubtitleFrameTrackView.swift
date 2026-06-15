@@ -6,10 +6,12 @@ struct SubtitleFrameTrackView: View {
     let callbacks: TimelineInteractionCallbacks
     let trackHeight: CGFloat
 
-    @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
+    @Environment(\.editorInterfaceSettings) var editorInterfaceSettings
     
     @StateObject var gestureManager = SubtitleFrameTrackGestureManager()
     @State private var isSweepGestureAllowed = true
+    @State var editModeSegmentPanAnchor: SubtitleEditModeSegmentPan.Anchor?
+    @State var editModeSegmentPanLastFrame: Int?
 
     struct VisibleBlockLayout: Identifiable {
         let id: UUID
@@ -388,7 +390,9 @@ struct SubtitleFrameTrackView: View {
                     // Temporary product reset: whole-segment move stays
                     // available only through the boundary-arrow hold path
                     // until the broader body-drag/body-hold UX is rebuilt.
-                    let allowsBodyDrag = context.editingSubtitleID == segmentID
+                    let isSubtitleEditModeActive = context.editingSubtitleID != nil
+                    let allowsBodyDrag = false
+                    let allowsSurfacePan = isSubtitleEditModeActive
                     let usesLiveMovePreview = allowsBodyDrag
                     let allowsLongPressMove = false
                     let blockDurationFrames = max(1, blockLayout.block.endFrame - blockLayout.block.startFrame)
@@ -550,6 +554,7 @@ struct SubtitleFrameTrackView: View {
                         playheadContentX: layout.playheadContentX,
                         playheadVisualState: context.playheadVisualState,
                         allowsBodyDrag: allowsBodyDrag,
+                        allowsSurfacePan: allowsSurfacePan,
                         usesLiveMovePreview: usesLiveMovePreview || allowsLongPressMove,
                         allowsLongPressMerge: allowsLongPressMove,
                         onBeginLongPressMerge: beginLongPressMove,
@@ -559,6 +564,21 @@ struct SubtitleFrameTrackView: View {
                         onBeginSegmentMove: beginBodySegmentMove,
                         onUpdateSegmentMove: updateBodySegmentMove,
                         onFinishSegmentMove: finishBodySegmentMove,
+                        onBeginSurfacePan: { location in
+                            beginSubtitleEditModeSegmentPan(
+                                at: location,
+                                layout: layout,
+                                totalFrames: totalFrames
+                            )
+                        },
+                        onUpdateSurfacePan: { location, finished in
+                            updateSubtitleEditModeSegmentPan(
+                                at: location,
+                                finished: finished,
+                                layout: layout,
+                                totalFrames: totalFrames
+                            )
+                        },
                         onAssignNextSpeaker: {
                             callbacks.onAssignNextSpeaker(segmentID)
                         }
@@ -614,7 +634,7 @@ struct SubtitleFrameTrackView: View {
                         fps: fps,
                         frameRanges: displayFrameRanges
                     )
-                    let supportsDirectBoundaryEditing = SubtitleSegmentEditingPresentationPolicy.supportsDirectBoundaryEditing(
+                    let supportsDirectBoundaryEditing = context.editingSubtitleID == nil && SubtitleSegmentEditingPresentationPolicy.supportsDirectBoundaryEditing(
                         isGap: block.segment.isGap
                     )
                     let isStartPlayheadSnap = AttachedBoundaryPlayheadSnapPolicy.shouldUsePlayheadSnap(
@@ -739,11 +759,11 @@ struct SubtitleFrameTrackView: View {
                         }
                     }
 
-                    if SubtitleSegmentEditingPresentationPolicy.showsBoundaryArrows(
+                    if (context.editingSubtitleID == nil && SubtitleSegmentEditingPresentationPolicy.showsBoundaryArrows(
                         arrowsVisible: showsSegmentBoundaryArrows,
                         isEditing: block.segment.id == context.editingSubtitleID,
                         isGap: block.segment.isGap
-                    ) || gestureManager.isSegmentMovingAsWhole(block.segment.id) {
+                    )) || gestureManager.isSegmentMovingAsWhole(block.segment.id) {
                     SubtitleBoundaryArrowHandleView(
                         segmentID: block.segment.id,
                         edge: .start,
@@ -827,11 +847,11 @@ struct SubtitleFrameTrackView: View {
                             .zIndex(block.segment.id == context.selectedSubtitleID ? 27 : 26)
                         }
                     }
-                    if SubtitleSegmentEditingPresentationPolicy.showsBoundaryArrows(
+                    if (context.editingSubtitleID == nil && SubtitleSegmentEditingPresentationPolicy.showsBoundaryArrows(
                         arrowsVisible: showsSegmentBoundaryArrows,
                         isEditing: block.segment.id == context.editingSubtitleID,
                         isGap: block.segment.isGap
-                    ) || gestureManager.isSegmentMovingAsWhole(block.segment.id) {
+                    )) || gestureManager.isSegmentMovingAsWhole(block.segment.id) {
                     SubtitleBoundaryArrowHandleView(
                         segmentID: block.segment.id,
                         edge: .end,
