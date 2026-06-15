@@ -40,10 +40,11 @@
     - 2026-06-16 Dex Luma pass에서 `.lfpackage` 생성 시 원본 비디오와 최종 ZIP을 모두 `Data`로 중복 보관하던 경로를 파일 스트리밍 ZIP writer로 교체했다. 실패 시 partial package를 제거하고, 더미 비디오 기반 package 구조 검증 테스트를 추가했다.
     - 2026-06-16 Dex voice script pass에서 녹음 mixdown export의 deprecated `exportAsynchronously` / `status` / 동기 `asset.duration` 접근을 iOS 18 async export 및 `asset.load(.duration)`로 교체했고, export 실패/cancellation 시 output directory 또는 partial mixdown 파일을 정리하도록 했다.
     - 2026-06-16 Dex video metadata pass에서 `VideoFileMetadata`의 deprecated `asset.metadata(forFormat:)`와 `AVMetadataItem` 동기 value 접근을 async `loadMetadata(for:)` / `AVMetadataItem.load(...)` 경로로 교체했다. 카메라/위치/녹화일/timecode 추출은 기존 태그 필터 뒤에 값 로드를 수행해 import responsiveness를 유지한다.
+    - 2026-06-16 Dex burned subtitle export pass에서 `BurnedSubtitleVideoExportRenderer`의 deprecated track/asset sync property 접근과 callback export wrapper를 `AVAssetTrack.load(...)`, `AVAsset.load(.duration)`, `AVAssetExportSession.states(updateInterval:)`, `export(to:as:)`로 교체했다.
   - 남은 일:
     1. [완료] findings를 `release-critical now / release-safe later / post-release` 문서 truth로 동기화 (`docs/old/RELEASE_CRITICAL_REFINDINGS.md`, historical reference)
     2. [완료] 현재 long-file seam 정리 1차 진행 (`AV1HEVCTranscodingService` lifecycle/failure context + `LumaProjectExport.swift` streaming package writer)
-    3. generic build의 남은 deprecated AVFoundation warning owner들, 특히 `Core/Beta/Export/BurnedSubtitleVideoExportRenderer.swift`를 release 영향도 순서로 계속 정리
+    3. generic build의 남은 deprecated AVFoundation warning owner들, 특히 `Core/Beta/Export/AVAssetExportSessionFeasibility.swift`와 `Core/Beta/Export/AVAssetWriterFeasibility.swift`를 release 영향도 순서로 계속 정리
     4. release closeout 직전 final code review를 다시 확인
   - owner focus:
     - `Taption/UI/Release/ContentViewModel.swift`

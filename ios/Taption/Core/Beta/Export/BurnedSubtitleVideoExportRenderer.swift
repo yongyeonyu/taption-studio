@@ -170,13 +170,14 @@ enum BurnedSubtitleVideoExportRenderer {
             throw BurnedSubtitleVideoExportValidationError.missingVideoTrack
         }
 
-        let renderSize = normalizedRenderSize(for: videoTrack)
+        let renderSize = await normalizedRenderSize(for: videoTrack)
         guard renderSize.width > 0, renderSize.height > 0 else {
             throw BurnedSubtitleVideoExportValidationError.missingVideoTrack
         }
 
+        let trackFrameRate = (try? await videoTrack.load(.nominalFrameRate)) ?? 0
         let normalizedFPS = FrameClockSync.normalizeFPS(
-            fps > 0 ? fps : Double(videoTrack.nominalFrameRate)
+            fps > 0 ? fps : Double(trackFrameRate)
         )
         let durationValue = (try? await asset.load(.duration)) ?? .zero
         let duration = validDuration(durationValue).seconds
@@ -224,7 +225,7 @@ enum BurnedSubtitleVideoExportRenderer {
         guard let videoTrack = tracks?.first(where: { $0.mediaType == .video }) else {
             throw BurnedSubtitleVideoExportRenderError.missingVideoTrack
         }
-        guard let videoComposition = makeVideoComposition(
+        guard let videoComposition = await makeVideoComposition(
             asset: exportAsset,
             videoTrack: videoTrack,
             plan: plan,
@@ -258,17 +259,18 @@ enum BurnedSubtitleVideoExportRenderer {
         session.metadata = await copiedMetadata(from: asset)
 
         await reportProgress(0)
+        // Use the async state stream instead of deprecated status polling while export(to:as:) runs.
         let progressTask = Task {
             var lastReportedProgress = 0.0
             var lastReportedPercent = 0
-            while !Task.isCancelled {
-                let status = session.status
+            for await state in session.states(updateInterval: max(0.05, Double(plan.progressPollNanoseconds) / 1_000_000_000)) {
+                guard !Task.isCancelled else { break }
+                guard case .exporting(let exportProgress) = state else {
+                    continue
+                }
                 let progress = max(
                     lastReportedProgress,
-                    polledProgressValue(
-                        rawProgress: Double(session.progress),
-                        status: status
-                    )
+                    streamedProgressValue(rawProgress: exportProgress.fractionCompleted)
                 )
                 let percent = Int((progress * 100).rounded(.down))
                 if percent != lastReportedPercent {
@@ -276,34 +278,25 @@ enum BurnedSubtitleVideoExportRenderer {
                     lastReportedProgress = progress
                     await reportProgress(progress)
                 }
-                if !shouldContinuePolling(status: status) {
-                    break
-                }
-                try? await Task.sleep(nanoseconds: plan.progressPollNanoseconds)
             }
         }
 
-        await withCheckedContinuation { continuation in
-            session.exportAsynchronously {
-                continuation.resume()
-            }
+        do {
+            try await session.export(to: outputURL, as: outputFileType)
+        } catch is CancellationError {
+            progressTask.cancel()
+            _ = await progressTask.result
+            throw BurnedSubtitleVideoExportRenderError.cancelled
+        } catch {
+            progressTask.cancel()
+            _ = await progressTask.result
+            throw BurnedSubtitleVideoExportRenderError.exportFailed(error.localizedDescription)
         }
         progressTask.cancel()
         _ = await progressTask.result
 
-        if session.status == .cancelled {
-            throw BurnedSubtitleVideoExportRenderError.cancelled
-        }
-
-        guard session.status == .completed,
-              outputFileIsUsable(outputURL) else {
-            let reason: String
-            if let exportError = session.error?.localizedDescription, !exportError.isEmpty {
-                reason = exportError
-            } else {
-                reason = unavailableReason
-            }
-            throw BurnedSubtitleVideoExportRenderError.exportFailed(reason)
+        guard outputFileIsUsable(outputURL) else {
+            throw BurnedSubtitleVideoExportRenderError.exportFailed(unavailableReason)
         }
 
         await reportProgress(1)
@@ -446,24 +439,28 @@ enum BurnedSubtitleVideoExportRenderer {
         plan: BurnedSubtitleVideoExportPlan,
         cues: [Cue],
         settings: SubtitleStyleSettings
-    ) -> AVMutableVideoComposition? {
+    ) async -> AVMutableVideoComposition? {
         let renderSize = CGSize(width: plan.renderWidth, height: plan.renderHeight)
+        let trackLoaded = try? await videoTrack.load(.naturalSize, .preferredTransform, .nominalFrameRate)
+        let naturalSize = trackLoaded?.0 ?? .zero
+        let preferredTransform = trackLoaded?.1 ?? .identity
+        let nominalFrameRate = trackLoaded?.2 ?? 0
         let composition = AVMutableVideoComposition()
         composition.renderSize = renderSize
         composition.frameDuration = frameDuration(
             requestedFPS: plan.fps,
-            trackFPS: Double(videoTrack.nominalFrameRate)
+            trackFPS: Double(nominalFrameRate)
         )
 
-        let duration = validDuration(asset.duration)
+        let duration = validDuration((try? await asset.load(.duration)) ?? .zero)
         let instruction = AVMutableVideoCompositionInstruction()
         instruction.timeRange = CMTimeRange(start: .zero, duration: duration)
 
         let layerInstruction = AVMutableVideoCompositionLayerInstruction(assetTrack: videoTrack)
         layerInstruction.setTransform(
             normalizedVideoTransform(
-                naturalSize: videoTrack.naturalSize,
-                preferredTransform: videoTrack.preferredTransform
+                naturalSize: naturalSize,
+                preferredTransform: preferredTransform
             ),
             at: .zero
         )
@@ -559,34 +556,9 @@ enum BurnedSubtitleVideoExportRenderer {
         )
     }
 
-    nonisolated static func polledProgressValue(
-        rawProgress: Double,
-        status: AVAssetExportSession.Status
-    ) -> Double {
+    nonisolated static func streamedProgressValue(rawProgress: Double) -> Double {
         let clampedProgress = max(0, min(1, rawProgress.isFinite ? rawProgress : 0))
-        switch status {
-        case .exporting:
-            return min(0.98, max(0.01, clampedProgress))
-        case .waiting:
-            return min(0.98, clampedProgress)
-        case .unknown:
-            return 0
-        case .completed, .failed, .cancelled:
-            return min(0.98, clampedProgress)
-        @unknown default:
-            return min(0.98, clampedProgress)
-        }
-    }
-
-    nonisolated static func shouldContinuePolling(status: AVAssetExportSession.Status) -> Bool {
-        switch status {
-        case .unknown, .waiting, .exporting:
-            return true
-        case .completed, .failed, .cancelled:
-            return false
-        @unknown default:
-            return false
-        }
+        return min(0.98, max(0.01, clampedProgress))
     }
 
     nonisolated static func outputFileIsUsable(_ url: URL) -> Bool {
@@ -686,10 +658,11 @@ enum BurnedSubtitleVideoExportRenderer {
         )
     }
 
-    private nonisolated static func normalizedRenderSize(for track: AVAssetTrack) -> CGSize {
-        normalizedRenderSize(
-            naturalSize: track.naturalSize,
-            preferredTransform: track.preferredTransform
+    private nonisolated static func normalizedRenderSize(for track: AVAssetTrack) async -> CGSize {
+        let trackLoaded = try? await track.load(.naturalSize, .preferredTransform)
+        return normalizedRenderSize(
+            naturalSize: trackLoaded?.0 ?? .zero,
+            preferredTransform: trackLoaded?.1 ?? .identity
         )
     }
 

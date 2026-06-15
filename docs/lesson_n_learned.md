@@ -46,6 +46,9 @@
 - 비디오 import metadata 추출은 동기 `AVMetadataItem` value 프로퍼티로 되돌리지 않는다.
   - **이유**: `metadata(forFormat:)`, `stringValue`, `numberValue`, `dateValue`, `dataValue`, `value` 동기 접근은 최신 SDK에서 deprecated warning을 만들고, 큰 카메라 파일 import 중 메타데이터 로드 시점이 UI 반응성과 섞이기 쉽다.
   - **원칙**: format metadata는 `asset.loadMetadata(for:)`로 수집하고, 카메라/위치/녹화일/timecode 값은 기존 태그 필터를 먼저 통과한 아이템에 대해서만 `AVMetadataItem.load(...)`로 읽는다. raw `value` fallback은 correctness 보존용 최후 단계로만 둔다.
+- burned subtitle beta export도 AVFoundation 콜백 export/status polling으로 되돌리지 않는다.
+  - **이유**: `exportAsynchronously`, `status`, `error` 직접 접근은 callback lifecycle과 progress task cleanup을 분리해 cancellation/failure reason을 흩뜨리고 최신 SDK warning을 다시 만든다.
+  - **원칙**: export는 `export(to:as:)`로 await하고 progress는 `states(updateInterval:)` stream을 별도 task로 소비한 뒤 export 종료 시 반드시 cancel/join한다. video track geometry와 duration은 composition 생성 전에 `load(...)`로 가져온다.
 - 자막 에디터 무음 세그먼트(Gap) 행의 "add, sub, del" 메뉴(버튼) 유지 및 UI/UX 구조 보존
   - **이유**: 무음 세그먼트(Gap) 행에서의 키보드 유지 문제를 해결하려는 과정에서, `SubtitleEditorRowView.swift`의 `body`를 `subtitleRow` 단일 레이아웃으로 강제 통합하면서 무음 행 전용 레이아웃인 `silenceRow`가 소멸하였고, 이에 포함되어 있던 "Split" (sub), "Add" (add), "Delete" (del) OutlineButton 메뉴가 모두 사라지는 부작용이 유발되었습니다.
   - **원칙**: 사용자가 지시하지 않은 UI/UX 수정(특히 기존의 명시적인 버튼 레이아웃 변경)은 지양하고, 무음 세그먼트와 일반 자막 세그먼트의 조건부 분기(`Group { if segment.isGap { silenceRow } else { subtitleRow } }`)를 엄격히 유지해야 합니다.

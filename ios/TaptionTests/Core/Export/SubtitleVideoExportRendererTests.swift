@@ -313,27 +313,15 @@ struct SubtitleVideoExportRendererTests {
         #expect(abs(transformedRect.height - naturalSize.height) <= 0.001)
     }
 
-    @Test func burnedExportProgressPollingWaitsThroughUnknownAndLeavesCompletionHeadroom() {
-        #expect(BurnedSubtitleVideoExportRenderer.shouldContinuePolling(status: .unknown))
-        #expect(BurnedSubtitleVideoExportRenderer.shouldContinuePolling(status: .exporting))
-        #expect(!BurnedSubtitleVideoExportRenderer.shouldContinuePolling(status: .completed))
+    @Test func burnedExportProgressStreamKeepsVisibleProgressWithinCompletionHeadroom() {
         #expect(
-            BurnedSubtitleVideoExportRenderer.polledProgressValue(
-                rawProgress: 0,
-                status: .unknown
-            ) == 0
+            BurnedSubtitleVideoExportRenderer.streamedProgressValue(rawProgress: 0) == 0.01
         )
         #expect(
-            BurnedSubtitleVideoExportRenderer.polledProgressValue(
-                rawProgress: 0,
-                status: .exporting
-            ) == 0.01
+            BurnedSubtitleVideoExportRenderer.streamedProgressValue(rawProgress: 0.5) == 0.5
         )
         #expect(
-            BurnedSubtitleVideoExportRenderer.polledProgressValue(
-                rawProgress: 1,
-                status: .exporting
-            ) == 0.98
+            BurnedSubtitleVideoExportRenderer.streamedProgressValue(rawProgress: 1) == 0.98
         )
     }
 
