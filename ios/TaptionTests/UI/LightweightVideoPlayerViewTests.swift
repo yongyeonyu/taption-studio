@@ -9,7 +9,8 @@ struct LightweightVideoPlayerViewTests {
         let view = LightweightPlayerLayerView()
 
         #expect(view.isOpaque)
-        #expect(view.playerLayer is AVPlayerLayer)
+        #expect(ObjectIdentifier(type(of: view.layer)) == ObjectIdentifier(AVPlayerLayer.self))
+        #expect(view.layer === view.playerLayer)
         #expect(view.playerLayer.videoGravity == .resizeAspect)
         #expect(view.playerLayer.needsDisplayOnBoundsChange == false)
         #expect(view.playerLayer.drawsAsynchronously)

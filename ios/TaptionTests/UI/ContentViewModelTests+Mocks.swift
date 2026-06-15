@@ -126,30 +126,30 @@ final class SuspendedAdMobAdServingProbe: AdMobAdServing, @unchecked Sendable {
 
     nonisolated func showAd(_ request: AdMobAdapterRequest) async -> AdMobAdapterResult {
         await withCheckedContinuation { continuation in
-            lock.lock()
-            showCount += 1
-            pendingRequest = request
-            self.continuation = continuation
-            lock.unlock()
+            lock.withLock {
+                showCount += 1
+                pendingRequest = request
+                self.continuation = continuation
+            }
         }
     }
 
     nonisolated func completeShow() {
-        lock.lock()
-        let continuation = continuation
-        let request = pendingRequest
-        self.continuation = nil
-        pendingRequest = nil
-        lock.unlock()
+        var continuationToResume: CheckedContinuation<AdMobAdapterResult, Never>?
+        var requestToComplete: AdMobAdapterRequest?
+        lock.withLock {
+            continuationToResume = continuation
+            requestToComplete = pendingRequest
+            self.continuation = nil
+            pendingRequest = nil
+        }
 
-        guard let continuation, let request else { return }
+        guard let continuation = continuationToResume, let request = requestToComplete else { return }
         continuation.resume(returning: PlaceholderAdMobAdapter.immediateShowResult(for: request))
     }
 
     nonisolated var showCallCount: Int {
-        lock.lock()
-        defer { lock.unlock() }
-        return showCount
+        lock.withLock { showCount }
     }
 }
 
@@ -260,10 +260,10 @@ final class SequencedAdMobAdServingProbe: AdMobAdServing, @unchecked Sendable {
                 request.requiredWatchSeconds
             )
         }
-        lock.lock()
-        shownRequests.append(request)
-        let status = remainingStatuses.isEmpty ? .completed : remainingStatuses.removeFirst()
-        lock.unlock()
+        let status = lock.withLock {
+            shownRequests.append(request)
+            return remainingStatuses.isEmpty ? .completed : remainingStatuses.removeFirst()
+        }
         return AdMobAdapterResult(
             status: status,
             provider: snapshot.0,
@@ -276,9 +276,7 @@ final class SequencedAdMobAdServingProbe: AdMobAdServing, @unchecked Sendable {
     }
 
     var requests: [AdMobAdapterRequest] {
-        lock.lock()
-        defer { lock.unlock() }
-        return shownRequests
+        lock.withLock { shownRequests }
     }
 }
 

@@ -20,6 +20,12 @@
 - 순수 DTO / text policy / privacy copy accessor는 actor 상태를 소유하지 않는다는 사실을 `nonisolated`로 명시한다.
   - 이유: Swift 6 모드로 갈수록 순수 계산 helper도 표시가 없으면 macro test 또는 background render path에서 main actor-isolation 경고가 커진다. 경고가 많아지면 진짜 UI state race와 단순 accessor 경고를 구분하기 어려워진다.
   - 원칙: mutable UI state는 격리하되, `Sendable` 값 타입의 읽기 accessor와 renderer DTO initializer처럼 actor state가 없는 경로는 `nonisolated`를 붙여 경계가 보이게 한다.
+- async test mock에서 `NSLock.lock/unlock`을 직접 호출하지 않는다.
+  - 이유: Swift 6 경고 모드에서는 async 함수 내부의 직접 lock/unlock이 "unavailable from asynchronous contexts" 경고를 만들고, optional tuple을 `lock.withLock`에서 바로 반환하면 Swift frontend diagnostic bug까지 밟을 수 있다.
+  - 원칙: async mock의 mutable state는 `lock.withLock { ... }` scoped locking으로 감싸되, optional tuple 반환 대신 명시적인 local 변수에 담아 추론 부담을 낮춘다.
+- typed accessor를 다시 타입 검사하지 않는다.
+  - 이유: `playerLayer`처럼 이미 `AVPlayerLayer` 타입을 반환하는 accessor에 `is AVPlayerLayer`를 쓰면 항상 참인 테스트가 되어 경고만 남고 실제 backing layer 계약을 검증하지 못한다.
+  - 원칙: UIKit backing layer 계약은 `view.layer`의 concrete type과 accessor identity를 검증한다.
 
 ### 2026-06-15
 - 자막편집모드의 위/아래 플로팅 내비게이션은 매 탭마다 실제 `UITextView` 포커스를 즉시 갈아끼우면 안 된다.
