@@ -4,7 +4,7 @@ import CoreMedia
 import CoreVideo
 import Foundation
 
-struct VideoFileExtendedMetadata: Equatable {
+nonisolated struct VideoFileExtendedMetadata: Equatable {
     var fileSizeBytes: Int64?
     var container: String?
     var codec: String?
@@ -31,12 +31,12 @@ struct VideoFileExtendedMetadata: Equatable {
     static let empty = VideoFileExtendedMetadata()
 }
 
-enum VideoSourceTimecodeFormat: String, Equatable, Sendable {
+nonisolated enum VideoSourceTimecodeFormat: String, Equatable, Sendable {
     case nonDropFrame = "NDF"
     case dropFrame = "DF"
 }
 
-struct VideoSourceTimecode: Equatable, Sendable {
+nonisolated struct VideoSourceTimecode: Equatable, Sendable {
     let startFrame: Int
     let format: VideoSourceTimecodeFormat
 

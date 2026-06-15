@@ -1,6 +1,6 @@
 import Foundation
 
-struct FinalCutProjectExportVideo: Equatable, Sendable {
+nonisolated struct FinalCutProjectExportVideo: Equatable, Sendable {
     let fileURL: URL?
     let displayName: String
     let duration: TimeInterval
@@ -47,7 +47,7 @@ struct FinalCutProjectExportVideo: Equatable, Sendable {
     }
 }
 
-enum FinalCutProjectExportVideoMode: String, CaseIterable, Equatable, Sendable {
+nonisolated enum FinalCutProjectExportVideoMode: String, CaseIterable, Equatable, Sendable {
     case ipad
     case macbook
     case excludeVideo
@@ -57,7 +57,7 @@ enum FinalCutProjectExportVideoMode: String, CaseIterable, Equatable, Sendable {
     }
 }
 
-enum FinalCutProjectExportMediaReferenceMode: Equatable, Sendable {
+nonisolated enum FinalCutProjectExportMediaReferenceMode: Equatable, Sendable {
     case absolute
     case relativeToFCPXML
 }
@@ -79,7 +79,7 @@ enum FinalCutProjectExportError: LocalizedError, Equatable {
     }
 }
 
-enum FinalCutProjectExport {
+nonisolated enum FinalCutProjectExport {
     nonisolated static let fileExtension = "fcpxml"
 
     nonisolated static func resolvedVideo(

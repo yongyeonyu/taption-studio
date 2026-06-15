@@ -6,7 +6,7 @@ private let automationLoggerDiagnostics = Logger(
     category: "AutomationLogger"
 )
 
-enum AutomationLogValue: Equatable, Sendable {
+nonisolated enum AutomationLogValue: Equatable, Sendable {
     case string(String)
     case int(Int)
     case double(Double)
@@ -29,7 +29,7 @@ extension AutomationLogValue: Encodable {
     }
 }
 
-struct AutomationLogRecord: Encodable, Sendable {
+nonisolated struct AutomationLogRecord: Encodable, Sendable {
     let event: String
     let timestamp: String
     let fields: [String: AutomationLogValue]

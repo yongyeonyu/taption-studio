@@ -762,7 +762,7 @@ enum LumaProjectExport {
         ]
     }
 
-    struct RuntimeTitleLayoutSnapshot: Equatable, Sendable {
+    nonisolated struct RuntimeTitleLayoutSnapshot: Equatable, Sendable {
         let backgroundRect: CGRect
         let contentRect: CGRect
         let backgroundAutoSizeForText: Bool

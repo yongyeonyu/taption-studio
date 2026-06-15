@@ -19,7 +19,7 @@
   - 원칙: 앱 소스의 production diagnostics는 `OSLog.Logger`로 구조화하고, 반복 루프 로그는 `.debug` 레벨로 낮춘다. 정리 후에는 `rg -n "print\\(" ios/Taption`으로 실제 앱 소스 stdout 호출이 남지 않았는지 확인한다.
 - 순수 DTO / text policy / privacy copy accessor는 actor 상태를 소유하지 않는다는 사실을 `nonisolated`로 명시한다.
   - 이유: Swift 6 모드로 갈수록 순수 계산 helper도 표시가 없으면 macro test 또는 background render path에서 main actor-isolation 경고가 커진다. 경고가 많아지면 진짜 UI state race와 단순 accessor 경고를 구분하기 어려워진다.
-  - 원칙: mutable UI state는 격리하되, `Sendable` 값 타입의 읽기 accessor, renderer DTO initializer, keyboard/layout policy namespace처럼 actor state가 없는 경로는 `nonisolated`를 붙여 경계가 보이게 한다.
+  - 원칙: mutable UI state는 격리하되, `Sendable` 값 타입의 읽기 accessor, renderer DTO initializer, keyboard/layout policy namespace, export/logging DTO처럼 actor state가 없는 경로는 `nonisolated`를 붙여 경계가 보이게 한다.
 - async test mock에서 `NSLock.lock/unlock`을 직접 호출하지 않는다.
   - 이유: Swift 6 경고 모드에서는 async 함수 내부의 직접 lock/unlock이 "unavailable from asynchronous contexts" 경고를 만들고, optional tuple을 `lock.withLock`에서 바로 반환하면 Swift frontend diagnostic bug까지 밟을 수 있다.
   - 원칙: async mock의 mutable state는 `lock.withLock { ... }` scoped locking으로 감싸되, optional tuple 반환 대신 명시적인 local 변수에 담아 추론 부담을 낮춘다.

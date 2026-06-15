@@ -1,6 +1,6 @@
 import Foundation
 
-enum ExportRunState: String, Codable, CaseIterable, Sendable {
+nonisolated enum ExportRunState: String, Codable, CaseIterable, Sendable {
     case idle
     case preparing
     case adGate = "ad_gate"
@@ -11,7 +11,7 @@ enum ExportRunState: String, Codable, CaseIterable, Sendable {
     case retryReady = "retry_ready"
 }
 
-enum ExportFailureCategory: String, Codable, CaseIterable, Sendable {
+nonisolated enum ExportFailureCategory: String, Codable, CaseIterable, Sendable {
     case validation
     case adUnavailable = "ad_unavailable"
     case rendererUnavailable = "renderer_unavailable"
@@ -20,13 +20,13 @@ enum ExportFailureCategory: String, Codable, CaseIterable, Sendable {
     case cancelled
 }
 
-struct ExportFailure: Equatable, Codable, Sendable {
+nonisolated struct ExportFailure: Equatable, Codable, Sendable {
     let category: ExportFailureCategory
     let message: String
     let isRetryable: Bool
 }
 
-struct ExportProgress: Equatable, Codable, Sendable {
+nonisolated struct ExportProgress: Equatable, Codable, Sendable {
     let currentFrame: Int
     let totalFrames: Int
 
@@ -50,7 +50,7 @@ struct ExportProgress: Equatable, Codable, Sendable {
     }
 }
 
-struct ExportSessionRequest: Equatable, Codable, Sendable {
+nonisolated struct ExportSessionRequest: Equatable, Codable, Sendable {
     let id: UUID
     let output: ExportOutputKind
     let totalFrames: Int
@@ -72,12 +72,12 @@ struct ExportSessionRequest: Equatable, Codable, Sendable {
     }
 }
 
-struct ExportAutomationEvent: Equatable, Sendable {
+nonisolated struct ExportAutomationEvent: Equatable, Sendable {
     let name: String
     let fields: [String: AutomationLogValue]
 }
 
-struct ExportStateSnapshot: Equatable, Sendable {
+nonisolated struct ExportStateSnapshot: Equatable, Sendable {
     let request: ExportSessionRequest?
     let state: ExportRunState
     let attempt: Int

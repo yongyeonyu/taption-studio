@@ -1,11 +1,11 @@
 import Foundation
 
-enum AdMobAdapterProvider: String, Codable, CaseIterable, Sendable {
+nonisolated enum AdMobAdapterProvider: String, Codable, CaseIterable, Sendable {
     case placeholder
     case admob
 }
 
-enum AdMobAdapterResultStatus: String, Codable, CaseIterable, Sendable {
+nonisolated enum AdMobAdapterResultStatus: String, Codable, CaseIterable, Sendable {
     case skipped
     case ready
     case completed
@@ -13,7 +13,7 @@ enum AdMobAdapterResultStatus: String, Codable, CaseIterable, Sendable {
     case failed
 }
 
-struct AdMobAdapterAdUnit: Equatable, Codable, Sendable {
+nonisolated struct AdMobAdapterAdUnit: Equatable, Codable, Sendable {
     let placement: MonetizationAdPlacement
     let format: MonetizationAdFormat
     let adUnitID: String
@@ -21,7 +21,7 @@ struct AdMobAdapterAdUnit: Equatable, Codable, Sendable {
     let isTestUnit: Bool
 }
 
-struct AdMobAdapterRequest: Equatable, Codable, Sendable {
+nonisolated struct AdMobAdapterRequest: Equatable, Codable, Sendable {
     let placement: MonetizationAdPlacement
     let purchaseState: String
     let format: MonetizationAdFormat
@@ -45,7 +45,7 @@ struct AdMobAdapterRequest: Equatable, Codable, Sendable {
     }
 }
 
-struct AdMobAdapterResult: Equatable, Codable, Sendable {
+nonisolated struct AdMobAdapterResult: Equatable, Codable, Sendable {
     let status: AdMobAdapterResultStatus
     let provider: AdMobAdapterProvider
     let placement: MonetizationAdPlacement
