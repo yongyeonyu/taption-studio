@@ -237,8 +237,7 @@ final class ContentViewModel: ObservableObject {
     @Published var isAV1TranscodingInProgress = false
     @Published var av1TranscodingProgress: Double = 0.0
     var activeAV1TranscodeTask: Task<Void, Never>? = nil
-    var activeAV1TranscodeSession: AVAssetExportSession? = nil
-    var activeAV1TranscodeOutputURL: URL? = nil
+    var activeAV1TranscodeService: AV1HEVCTranscodingService? = nil
     var loadedMediaRuntimeOverrides: LoadedMediaRuntimeOverrides?
     var mediaOpenPreparationTask: Task<Void, Never>?
     private var progressObserver: Any?

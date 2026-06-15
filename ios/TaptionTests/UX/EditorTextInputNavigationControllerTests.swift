@@ -315,6 +315,32 @@ struct EditorTextInputNavigationControllerTests {
     }
 
     @MainActor
+    @Test func queuedVerticalNavigationTargetBecomesCurrentForRapidRepeatedMoves() {
+        let controller = EditorTextInputNavigationController()
+        let firstTargetID = UUID()
+        let secondTargetID = UUID()
+
+        controller.prepareSubtitleEditorTransfer(to: firstTargetID)
+
+        #expect(!controller.requestCoalescedVerticalNavigation(to: secondTargetID))
+        #expect(controller.keyboardNavigationCurrentSegmentID(fallback: nil) == secondTargetID)
+    }
+
+    @MainActor
+    @Test func focusAcquisitionShieldDoesNotDelayNextVerticalNavigation() {
+        let controller = EditorTextInputNavigationController()
+        let firstTargetID = UUID()
+        let secondTargetID = UUID()
+
+        controller.prepareSubtitleEditorTransfer(to: firstTargetID)
+        controller.completeSubtitleEditorTransferIfNeeded(focusedSegmentID: firstTargetID)
+
+        #expect(controller.shouldIgnoreFocusLossDuringSubtitleEditorAcquisition(for: firstTargetID))
+        #expect(controller.requestCoalescedVerticalNavigation(to: secondTargetID))
+        #expect(controller.queuedVerticalNavigationTargetID == nil)
+    }
+
+    @MainActor
     @Test func pendingTransferCancelsDeferredRetentionRelease() async {
         let controller = EditorTextInputNavigationController()
         let currentID = UUID()

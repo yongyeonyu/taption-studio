@@ -6,7 +6,7 @@ Base branch: `main`
 Immediately previous release: `v01.00.06`
 Release app version: `01.00.07`
 Document version: `01.00.07-ios`
-TestFlight build number: `35`
+TestFlight build number: `36`
 
 ## Summary
 
@@ -46,6 +46,9 @@ up/down navigation no longer stacks overlapping focus transfers.
   - Kept the editor loading the temp compatibility HEVC asset after conversion.
   - Added a best-effort same-folder `_HEVC` sibling copy with numbered collision
     fallback and non-fatal failure logging.
+  - Moved the AV1 -> H.265 pipeline behind a Core service boundary so a future
+    standalone converter app can reuse the conversion engine without editor UI
+    state.
 
 - **Silence-gap movement hardening**:
   - Preserved single-gap boundary attachment even when general magnet snapping
@@ -56,8 +59,17 @@ up/down navigation no longer stacks overlapping focus transfers.
     row resolves through neighboring subtitles instead of silently doing
     nothing.
 
+- **Build 36 editor responsiveness update**:
+  - Let rapid floating-pad `up/down` taps advance from the queued destination
+    instead of waiting for the previous focus shield to drain.
+  - Let the currently edited subtitle segment receive body-drag gestures by
+    keeping its tap/add overlays out of the drag path.
+  - Raised global-canvas drag priority so timeline scrubbing stays reachable
+    while subtitle text editing is active.
+
 ## Verification
 
 - `Scripts/validate_version.sh`
 - `xcodebuild test -project ios/taption.xcodeproj -scheme Taption -destination 'platform=iOS Simulator,name=iPad Air 11-inch (M4)' -only-testing:TaptionTests/EditorTextInputNavigationControllerTests -only-testing:TaptionTests/KeyboardNavigationOverlayPolicyTests -quiet`
 - `xcodebuild -project ios/taption.xcodeproj -scheme Taption -destination 'generic/platform=iOS' build -quiet`
+- `xcodebuild test -project ios/taption.xcodeproj -scheme Taption -destination 'platform=iOS Simulator,name=iPad Air 11-inch (M4)' -only-testing:TaptionTests/UX/EditorTextInputNavigationControllerTests -only-testing:TaptionTests/UX/TimelineTrackpadGesturePolicyTests -only-testing:TaptionTests/UX/TouchWidgetPopupRoutingTests -quiet`

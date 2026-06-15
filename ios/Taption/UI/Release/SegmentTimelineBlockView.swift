@@ -153,15 +153,23 @@ struct SegmentTimelineBlockView: View {
                         Color.clear
                     }
 
-                    Button {
-                        onAddSubtitleFromSilenceSegment(block.segment)
-                    } label: {
+                    if allowsBodyDrag {
                         Text("+")
-                             .font(.system(size: 28, weight: .light))
-                             .foregroundStyle(editorInterfaceSettings.palette.primaryText.opacity(0.86))
-                             .frame(maxWidth: .infinity, maxHeight: .infinity)
+                            .font(.system(size: 28, weight: .light))
+                            .foregroundStyle(editorInterfaceSettings.palette.primaryText.opacity(0.86))
+                            .frame(maxWidth: .infinity, maxHeight: .infinity)
+                            .allowsHitTesting(false)
+                    } else {
+                        Button {
+                            onAddSubtitleFromSilenceSegment(block.segment)
+                        } label: {
+                            Text("+")
+                                .font(.system(size: 28, weight: .light))
+                                .foregroundStyle(editorInterfaceSettings.palette.primaryText.opacity(0.86))
+                                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        }
+                        .buttonStyle(.plain)
                     }
-                    .buttonStyle(.plain)
 
                     timelinePlayheadTailOverlay
                 }
@@ -205,7 +213,7 @@ struct SegmentTimelineBlockView: View {
                 .accessibilityIdentifier("tile.subtitle_segment.\(segment.index)")
                 .simultaneousGesture(segmentTouchSelectionGesture, including: isTextEditing ? .none : .all)
                 .overlay {
-                    if !isInteractionLocked && !isTextEditing {
+                    if !isInteractionLocked && !isTextEditing && !allowsBodyDrag {
                         TimelineSegmentTapRecognizerOverlay(
                             onSingleTap: { xLocation in
                                 // 삭제 금지: 더블클릭과 싱글클릭 간섭 방지를 위해 UIKit recognizer 사용
@@ -348,7 +356,7 @@ struct SegmentTimelineBlockView: View {
 
     @ViewBuilder
     var gapTapRecognizerOverlay: some View {
-        if !isInteractionLocked && !isTextEditing {
+        if !isInteractionLocked && !isTextEditing && !allowsBodyDrag {
             TimelineSegmentTapRecognizerOverlay(
                 onSingleTap: handleGapSingleTap,
                 onDoubleTap: {}

@@ -1,3 +1,33 @@
+# 2026-06-15 AV1 HEVC extractor-friendly refactor
+
+We will keep Taption's current AV1 -> H.265 behavior intact while moving the real transcode pipeline out of `ContentViewModel` and into a Core media service. The goal is to make later extraction into a standalone converter app mostly a packaging problem instead of a UI/state untangling problem.
+
+## Proposed Changes
+
+### 1. Move the transcode engine into Core
+
+#### [ADD] [AV1HEVCTranscodingService.swift](file:///Users/u_mo_c/Documents/taption/ios/Taption/Core/Release/Media/AV1HEVCTranscodingService.swift)
+- Introduce a Core-owned `AV1HEVCTranscodingService` that accepts a source + output directory request and emits progress/session lifecycle events.
+- Keep AVFoundation export, reader/writer fallback, frame-generator fallback, and libVLC fallback inside the service boundary so they can be moved later without dragging `ContentViewModel` state with them.
+
+### 2. Leave only UI orchestration in `ContentViewModel`
+
+#### [MODIFY] [ContentViewModel+AV1Transcoding.swift](file:///Users/u_mo_c/Documents/taption/ios/Taption/UI/Release/ContentViewModel+AV1Transcoding.swift)
+- Convert the view-model extension into a thin wrapper that owns prompt dismissal, progress/state updates, automation logging, cancel handling, and post-success editor loading.
+- Keep sibling-copy behavior in the wrapper because it belongs to Taption's current editor import contract rather than the pure transcode engine.
+
+#### [MODIFY] [ContentViewModel.swift](file:///Users/u_mo_c/Documents/taption/ios/Taption/UI/Release/ContentViewModel.swift)
+- Replace direct export-session/output URL state with one active service reference so the UI no longer reaches into the engine internals.
+
+## Verification Plan
+
+### Automated Verification
+- Run AV1-adjacent focused tests and a generic iOS build:
+  ```bash
+  xcodebuild test -project ios/taption.xcodeproj -scheme Taption -destination 'platform=iOS Simulator,name=iPad Air 11-inch (M4)' -only-testing:TaptionTests/VideoPlaybackCodecRegistrationTests -only-testing:TaptionTests/BurnedSubtitleVideoEncodingPolicyTests -quiet
+  xcodebuild -project ios/taption.xcodeproj -scheme Taption -destination 'generic/platform=iOS' build -quiet
+  ```
+
 # 2026-06-15 subtitle editor mode restructuring + AV1 sibling output contract
 
 We will rebuild the subtitle editor mode navigation path so repeated `up/down` movement no longer churns UIKit first-responder state on every tap, and we will keep the floating pad outside the subtitle-segment/global-canvas surface while preserving timeline touch interactivity during editing. In the same batch, AV1 transcode success will keep loading the temp-compatible HEVC asset for editing, but it will also best-effort copy a renamed HEVC sibling file next to the original source and record that runtime rule in `lesson_n_learned`.

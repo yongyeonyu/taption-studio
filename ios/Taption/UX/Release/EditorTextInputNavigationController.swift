@@ -170,7 +170,7 @@ final class EditorTextInputNavigationController: ObservableObject {
     @discardableResult
     func requestCoalescedVerticalNavigation(to segmentID: UUID) -> Bool {
         activateKeyboardRetention()
-        if pendingSubtitleEditorTransferTargetID != nil || focusAcquisitionShieldSegmentID != nil {
+        if pendingSubtitleEditorTransferTargetID != nil {
             queuedVerticalNavigationTargetID = segmentID
             return false
         }
@@ -186,7 +186,8 @@ final class EditorTextInputNavigationController: ObservableObject {
     }
 
     func keyboardNavigationCurrentSegmentID(fallback: UUID?) -> UUID? {
-        pendingSubtitleEditorTransferTargetID
+        queuedVerticalNavigationTargetID
+            ?? pendingSubtitleEditorTransferTargetID
             ?? keyboardNavigationInteractionSourceID
             ?? keyboardRetentionInputSegmentID
             ?? fallback

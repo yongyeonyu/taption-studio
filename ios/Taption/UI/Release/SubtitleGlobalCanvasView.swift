@@ -35,7 +35,7 @@ struct SubtitleGlobalCanvasView: View {
                 draw(snapshot: snapshot, in: CGRect(origin: .zero, size: canvasSize), context: context)
             }
             .contentShape(Rectangle())
-            .gesture(scrubGesture(snapshot: snapshot, width: size.width))
+            .highPriorityGesture(scrubGesture(snapshot: snapshot, width: size.width))
             .accessibilityElement(children: .ignore)
             .accessibilityLabel("Global canvas")
             .accessibilityValue(accessibilityValue(snapshot))
