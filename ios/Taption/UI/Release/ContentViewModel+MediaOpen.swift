@@ -54,7 +54,7 @@ extension ContentViewModel {
             self.mediaOpenPreparationTask?.cancel()
             self.mediaOpenPreparationTask = nil
 
-            guard !skipAV1Prompt, !previewMode, !Self.isRunningTests() else {
+            guard !skipAV1Prompt, !previewMode, !Self.shouldBypassAV1Prompt() else {
                 openDirectVideo()
                 return
             }
@@ -70,12 +70,12 @@ extension ContentViewModel {
                 let isAV1 = await self.detectAV1Codec(in: Self.previewAsset(for: url))
                 guard !Task.isCancelled else { return }
                 if isAV1 {
-                    self.av1TranscodingPrompt = AV1TranscodingAlertPromptState(
+                    self.presentAV1TranscodingPrompt(
                         sourceURL: url,
                         photoAsset: nil,
-                        displayName: displayName
+                        displayName: displayName,
+                        source: "file_direct"
                     )
-                    self.statusMessage = "AV1 video detected. Transcode required before editing."
                 } else {
                     openDirectVideo()
                 }
@@ -120,7 +120,7 @@ extension ContentViewModel {
             self.mediaOpenPreparationTask?.cancel()
             self.mediaOpenPreparationTask = nil
 
-            guard !skipAV1Prompt, !previewMode, !Self.isRunningTests() else {
+            guard !skipAV1Prompt, !previewMode, !Self.shouldBypassAV1Prompt() else {
                 openDirectVideo()
                 return
             }
@@ -130,17 +130,38 @@ extension ContentViewModel {
                 let isAV1 = await self.detectAV1Codec(in: video.asset)
                 guard !Task.isCancelled else { return }
                 if isAV1 {
-                    self.av1TranscodingPrompt = AV1TranscodingAlertPromptState(
+                    self.presentAV1TranscodingPrompt(
                         sourceURL: nil,
                         photoAsset: video,
-                        displayName: video.displayName
+                        displayName: video.displayName,
+                        source: "photo_library"
                     )
-                    self.statusMessage = "AV1 video detected. Transcode required before editing."
                 } else {
                     openDirectVideo()
                 }
             }
             self.mediaOpenPreparationTask = detectionTask
+        }
+
+        private func presentAV1TranscodingPrompt(
+            sourceURL: URL?,
+            photoAsset: PhotoLibraryVideoPlaybackAsset?,
+            displayName: String,
+            source: String
+        ) {
+            av1TranscodingPrompt = AV1TranscodingAlertPromptState(
+                sourceURL: sourceURL,
+                photoAsset: photoAsset,
+                displayName: displayName
+            )
+            statusMessage = "AV1 video detected. Transcode required before editing."
+            logAutomation(
+                "av1_transcode_prompt_presented",
+                fields: [
+                    "source": .string(source),
+                    "filename": .string(displayName)
+                ]
+            )
         }
     
         func replaceSelectedVideoURL(with url: URL) {

@@ -46,6 +46,12 @@ extension ContentViewModel {
         isAV1TranscodingInProgress = true
         av1TranscodingProgress = 0.0
         av1TranscodingPrompt = nil
+        logAutomation(
+            "av1_transcode_started",
+            fields: [
+                "filename": .string(prompt.displayName)
+            ]
+        )
 
         Task {
             let localDirectory = TaptionTemporaryWorkspace.videoCompatibilityDirectory()
@@ -60,6 +66,14 @@ extension ContentViewModel {
 
                 self.activeAV1TranscodeSession = exportSession
                 self.activeAV1TranscodeOutputURL = outputURL
+                self.logAutomation(
+                    "av1_transcode_session_prepared",
+                    fields: [
+                        "filename": .string(prompt.displayName),
+                        "preset": .string(exportSession.presetName),
+                        "output_type": .string(exportSession.outputFileType?.rawValue ?? "")
+                    ]
+                )
 
                 let progressTask = Task { [weak self] in
                     while !Task.isCancelled {
@@ -79,6 +93,10 @@ extension ContentViewModel {
                 await exportSession.export()
                 progressTask.cancel()
 
+                if exportSession.status == .cancelled {
+                    return
+                }
+
                 guard exportSession.status == .completed else {
                     throw exportSession.error ?? NSError(domain: "AV1Transcoder", code: -2, userInfo: [NSLocalizedDescriptionKey: "Export not completed (Status: \(exportSession.status.rawValue))."])
                 }
@@ -87,6 +105,16 @@ extension ContentViewModel {
                 self.activeAV1TranscodeSession = nil
                 self.activeAV1TranscodeOutputURL = nil
                 self.av1TranscodingProgress = 1.0
+                let copiedOutputURL = self.copyForcedAV1TranscodeOutputIfNeeded(sourceURL: outputURL)
+                self.logAutomation(
+                    "av1_transcode_completed",
+                    fields: [
+                        "status": .string("ok"),
+                        "filename": .string(prompt.displayName),
+                        "output_filename": .string(AutomationLogger.pathTail(outputURL)),
+                        "copied_output_filename": .string(copiedOutputURL.map(AutomationLogger.pathTail) ?? "")
+                    ]
+                )
 
                 self.loadVideoDirectlyIfAllowed(
                     from: outputURL,
@@ -94,6 +122,8 @@ extension ContentViewModel {
                     skipAV1Prompt: true
                 )
             } catch {
+                let exportError = self.activeAV1TranscodeSession?.error as NSError?
+                let statusRaw = self.activeAV1TranscodeSession?.status.rawValue ?? -1
                 self.isAV1TranscodingInProgress = false
                 self.activeAV1TranscodeSession = nil
                 if let outputURL = self.activeAV1TranscodeOutputURL {
@@ -101,11 +131,31 @@ extension ContentViewModel {
                 }
                 self.activeAV1TranscodeOutputURL = nil
                 self.statusMessage = "H.265 conversion failed: \(error.localizedDescription)"
+                self.logAutomation(
+                    "av1_transcode_completed",
+                    fields: [
+                        "status": .string("error"),
+                        "filename": .string(prompt.displayName),
+                        "reason": .string(exportError?.localizedDescription ?? error.localizedDescription),
+                        "status_raw": .int(statusRaw),
+                        "error_domain": .string(exportError?.domain ?? ""),
+                        "error_code": .int(exportError?.code ?? 0)
+                    ]
+                )
             }
         }
     }
 
     func cancelAV1Transcoding() {
+        if let prompt = av1TranscodingPrompt {
+            logAutomation(
+                "av1_transcode_prompt_dismissed",
+                fields: [
+                    "status": .string("cancelled"),
+                    "filename": .string(prompt.displayName)
+                ]
+            )
+        }
         av1TranscodingPrompt = nil
     }
 
@@ -119,6 +169,12 @@ extension ContentViewModel {
         }
         activeAV1TranscodeOutputURL = nil
         statusMessage = "H.265 conversion cancelled."
+        logAutomation(
+            "av1_transcode_completed",
+            fields: [
+                "status": .string("cancelled")
+            ]
+        )
     }
 
     private func makeAV1HEVCExportSession(
@@ -166,6 +222,41 @@ extension ContentViewModel {
             return "mov"
         default:
             return "mov"
+        }
+    }
+
+    private func copyForcedAV1TranscodeOutputIfNeeded(sourceURL: URL) -> URL? {
+        guard let rawPath = ProcessInfo.processInfo.environment["AISS_FORCE_AV1_TRANSCODE_OUTPUT_PATH"],
+              !rawPath.isEmpty else {
+            return nil
+        }
+
+        let destinationURL = URL(fileURLWithPath: rawPath)
+        do {
+            let parentURL = destinationURL.deletingLastPathComponent()
+            try FileManager.default.createDirectory(at: parentURL, withIntermediateDirectories: true)
+            if FileManager.default.fileExists(atPath: destinationURL.path) {
+                try FileManager.default.removeItem(at: destinationURL)
+            }
+            try FileManager.default.copyItem(at: sourceURL, to: destinationURL)
+            logAutomation(
+                "av1_transcode_output_copied",
+                fields: [
+                    "status": .string("ok"),
+                    "filename": .string(destinationURL.lastPathComponent)
+                ]
+            )
+            return destinationURL
+        } catch {
+            logAutomation(
+                "av1_transcode_output_copied",
+                fields: [
+                    "status": .string("error"),
+                    "filename": .string(destinationURL.lastPathComponent),
+                    "reason": .string(error.localizedDescription)
+                ]
+            )
+            return nil
         }
     }
 

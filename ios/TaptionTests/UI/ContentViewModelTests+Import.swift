@@ -34,6 +34,29 @@ extension ContentViewModelTests {
         model.exitEditorSession()
     }
 
+    @Test func av1PromptBypassDoesNotTreatFixturePreloadAsImplicitSkip() {
+        #expect(
+            ContentViewModel.shouldBypassAV1Prompt(
+                environment: ["AISS_PRELOAD_LOCAL_FIXTURE": "1"]
+            ) == false
+        )
+        #expect(
+            ContentViewModel.shouldBypassAV1Prompt(
+                environment: ["XCTestConfigurationFilePath": "/tmp/test.xctestconfiguration"]
+            ) == true
+        )
+        #expect(
+            ContentViewModel.shouldBypassAV1Prompt(
+                environment: ["AISS_DISABLE_PLAYER_FOR_UI_TESTS": "1"]
+            ) == true
+        )
+        #expect(
+            ContentViewModel.shouldBypassAV1Prompt(
+                environment: ["AISS_SKIP_AV1_TRANSCODE_PROMPT": "1"]
+            ) == true
+        )
+    }
+
     @Test func missingPhotoLibraryIdentifierReportsOpenFailureWithoutImportingFile() async {
         let recorder = AutomationEventRecorder()
         let model = ContentViewModel(previewMode: false, automationLogger: { event, fields in

@@ -27,8 +27,46 @@ extension ContentViewModel {
         applyForcedUnsavedChangeMarkersForSnapshotIfNeeded()
         createPreloadedVoiceInputPlaceholderIfNeeded()
         requestForcedSeekToFirstSubtitleIfNeeded()
+        requestForcedAV1TranscodeConfirmationIfNeeded()
         requestForcedVideoWithSubtitlesExportIfNeeded()
         requestForcedFCPXMLExportIfNeeded()
+    }
+
+    private func requestForcedAV1TranscodeConfirmationIfNeeded(attempt: Int = 0) {
+        let env = ProcessInfo.processInfo.environment
+        guard env["AISS_FORCE_AV1_TRANSCODE_CONFIRM"] == "1",
+              !didForceAV1TranscodeConfirmation else {
+            return
+        }
+
+        guard av1TranscodingPrompt != nil else {
+            guard attempt < 40 else {
+                logAutomation(
+                    "av1_transcode_forced_confirmation",
+                    fields: [
+                        "status": .string("timeout"),
+                        "attempt": .int(attempt)
+                    ]
+                )
+                return
+            }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { [weak self] in
+                self?.requestForcedAV1TranscodeConfirmationIfNeeded(attempt: attempt + 1)
+            }
+            return
+        }
+
+        didForceAV1TranscodeConfirmation = true
+        logAutomation(
+            "av1_transcode_forced_confirmation",
+            fields: [
+                "status": .string("triggered"),
+                "attempt": .int(attempt)
+            ]
+        )
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { [weak self] in
+            self?.confirmAV1Transcoding()
+        }
     }
 
     func requestForcedSRTExportAdGateIfNeeded() {

@@ -30,6 +30,12 @@ extension ContentViewModel {
                env["AISS_DISABLE_PLAYER_FOR_UI_TESTS"] != nil
     }
 
+    static func shouldBypassAV1Prompt(environment: [String: String] = ProcessInfo.processInfo.environment) -> Bool {
+        environment["XCTestConfigurationFilePath"] != nil ||
+        environment["AISS_DISABLE_PLAYER_FOR_UI_TESTS"] != nil ||
+        environment["AISS_SKIP_AV1_TRANSCODE_PROMPT"] == "1"
+    }
+
     static func isKoreanLocaleForTest() -> Bool {
         let args = ProcessInfo.processInfo.arguments
         if let idx = args.firstIndex(of: "-AppleLanguages"), idx + 1 < args.count {

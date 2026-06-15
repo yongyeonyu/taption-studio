@@ -346,6 +346,7 @@ final class ContentViewModel: ObservableObject {
     var didForceVideoWithSubtitlesExport = false
     var didForceFCPXMLExport = false
     var didForceSeekToFirstSubtitle = false
+    var didForceAV1TranscodeConfirmation = false
     var voiceInputSpeechSessionStartUptime: TimeInterval?
     var voiceInputSpeechLastMeterUpdateUptime: TimeInterval?
     var selectedSubtitleLoopSegmentID: UUID?
