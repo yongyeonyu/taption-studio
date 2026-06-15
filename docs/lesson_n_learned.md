@@ -34,6 +34,9 @@
 - AV1 HEVC 변환의 active state와 fallback 임시 파일은 caller가 아니라 각 transcode run이 소유해야 한다.
   - **이유**: `activeExportSession` / `activeOutputURL`이 성공 뒤에도 남거나, AVFoundation 실패 후 fallback 준비 중 partial output cleanup이 분기별로 흩어지면 이후 cancel, failure logging, temp cleanup이 stale state를 기준으로 동작한다. 또한 VLC/ImageGenerator fallback을 `Task.detached`로 실행하면 부모 task cancellation이 내부 `Task.isCancelled` 체크에 전달되지 않아 사용자가 취소해도 인코딩 루프가 계속 돌 수 있다.
   - **원칙**: transcode 시작/종료에서 active state를 스코프하고, fallback 전 partial output 삭제는 공통 helper로 처리한다. software fallback은 부모 task context 안에서 실행하며, audio finalize가 끝나지 못하면 `videoOnlyOutputURL`을 즉시 삭제한다. progress polling task는 cancel만 하지 말고 종료까지 join한다. iOS 18 이상에서는 `AVAssetExportSession.export(to:as:)`, `states(updateInterval:)`, `AVAssetImageGenerator.image(at:)`를 우선 사용한다.
+- AV1 HEVC 변환 최종 실패 로그는 마지막 fallback 실패 원인을 source of truth로 삼아야 한다.
+  - **이유**: Direct/Composition 실패 뒤 ReaderWriter, ImageGenerator, VLC fallback까지 진행한 경우 `lastFailureContext`가 이전 AVFoundation 실패로 남으면 최종 `av1_transcode_completed` 로그가 실제 마지막 실패 원인을 숨긴다.
+  - **원칙**: retry event를 emit하는 모든 fallback catch와 최종 VLC catch는 일반 `Error`를 `AV1HEVCTranscodeFailureContext`로 기록한 뒤 다음 단계로 넘어가거나 throw한다.
 - 자막 에디터 무음 세그먼트(Gap) 행의 "add, sub, del" 메뉴(버튼) 유지 및 UI/UX 구조 보존
   - **이유**: 무음 세그먼트(Gap) 행에서의 키보드 유지 문제를 해결하려는 과정에서, `SubtitleEditorRowView.swift`의 `body`를 `subtitleRow` 단일 레이아웃으로 강제 통합하면서 무음 행 전용 레이아웃인 `silenceRow`가 소멸하였고, 이에 포함되어 있던 "Split" (sub), "Add" (add), "Delete" (del) OutlineButton 메뉴가 모두 사라지는 부작용이 유발되었습니다.
   - **원칙**: 사용자가 지시하지 않은 UI/UX 수정(특히 기존의 명시적인 버튼 레이아웃 변경)은 지양하고, 무음 세그먼트와 일반 자막 세그먼트의 조건부 분기(`Group { if segment.isGap { silenceRow } else { subtitleRow } }`)를 엄격히 유지해야 합니다.

@@ -83,7 +83,9 @@ project before acting on them.
   cleaned abandoned `videoOnlyOutputURL` files when VLC/ImageGenerator finalize
   does not complete. The same pass migrated AVFoundation export/image generation
   calls to iOS 18 async APIs and rechecked generic iOS build with warning-free
-  output.
+  output. A follow-up fixed stale final failure logging so ReaderWriter,
+  ImageGenerator, and VLC fallback errors replace prior AVFoundation failure
+  context before `ContentViewModel` logs `av1_transcode_completed`.
 
 2026-06-06:
 

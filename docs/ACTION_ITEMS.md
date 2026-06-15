@@ -36,9 +36,10 @@
     - `SubtitleVideoExportRenderer` / `SpeakerDecoratedTextLayout` / `SubtitleLineDisplayPolicy` / `SubtitleMultilineTextPolicy` / `PrivacyPermissionCopy`의 pure DTO/accessor 경로에 `nonisolated`를 명시해 Swift 6 actor-isolation 경고를 줄였다.
     - `docs/LONG_FILE_OWNERSHIP_MAP.md`를 현재 줄 수 기준으로 갱신했으며, 다음 큰 release owner는 `AV1HEVCTranscodingService.swift`의 transcode state machine / temp lifecycle / cancellation seam이다.
     - 2026-06-16 Dex AV1 pass에서 `AV1HEVCTranscodingService`의 active export/output state를 transcode 시작/종료에 스코프하고, fallback 전 partial output 제거를 helper로 통합했다. VLC/ImageGenerator fallback의 `Task.detached`를 제거해 부모 cancellation이 전달되도록 했고, finalize 실패 시 `videoOnlyOutputURL` 고아 파일을 즉시 삭제한다. AVFoundation export/image-generator deprecated API도 iOS 18 async API로 전환해 generic iOS build warning 0을 확인했다.
+    - 2026-06-16 Dex AV1 follow-up에서 assetReaderWriter / imageGenerator / vlcFrameStream 실패가 `ContentViewModel` 최종 failure log에 stale AVFoundation error로 남지 않도록 `lastFailureContext`를 실제 fallback error로 갱신했다.
   - 남은 일:
     1. [완료] findings를 `release-critical now / release-safe later / post-release` 문서 truth로 동기화 (`docs/old/RELEASE_CRITICAL_REFINDINGS.md`, historical reference)
-    2. 현재 long-file seam 정리를 계속 진행
+    2. 현재 long-file seam 정리를 계속 진행 (`AV1HEVCTranscodingService` fixture proof 확대 후 `LumaProjectExport.swift` memory-risk review)
     3. release closeout 직전 final code review를 다시 확인
   - owner focus:
     - `Taption/UI/Release/ContentViewModel.swift`
