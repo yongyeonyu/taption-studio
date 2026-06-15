@@ -26,6 +26,9 @@
 - typed accessor를 다시 타입 검사하지 않는다.
   - 이유: `playerLayer`처럼 이미 `AVPlayerLayer` 타입을 반환하는 accessor에 `is AVPlayerLayer`를 쓰면 항상 참인 테스트가 되어 경고만 남고 실제 backing layer 계약을 검증하지 못한다.
   - 원칙: UIKit backing layer 계약은 `view.layer`의 concrete type과 accessor identity를 검증한다.
+- 비활성 gesture 경로의 무거운 callback closure를 세그먼트마다 만들지 않는다.
+  - 이유: 자막 세그먼트 트랙처럼 화면에 많은 block을 그리는 View에서 현재 release UX상 꺼진 body-drag/long-press move callback을 매 block마다 조립하면 터치 반응 owner의 body가 불필요하게 커지고, 이후 실제 활성 경로와 죽은 경로를 구분하기 어려워진다.
+  - 원칙: 꺼진 gesture는 child view 기본 no-op callback으로 흡수하고, 실제 move owner는 boundary-arrow hold처럼 현재 살아 있는 입력 경로에만 남긴다.
 
 ### 2026-06-15
 - 자막편집모드의 위/아래 플로팅 내비게이션은 매 탭마다 실제 `UITextView` 포커스를 즉시 갈아끼우면 안 된다.
