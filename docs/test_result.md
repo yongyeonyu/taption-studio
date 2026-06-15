@@ -6,7 +6,7 @@
 - date: `2026-06-15`
 - branch: `main`
 - release target: `01.00.07 AV1 transcode import + unified gap editor + release hardening`
-- workspace: AV1 import transcode prompt, subtitle-panel/segment-editor unification, silence-gap boundary attach hardening, AV1 preload prompt/transcode automation seam, and release metadata version sync to `01.00.07 (33)`
+- workspace: AV1 import transcode prompt, subtitle-panel/segment-editor unification, silence-gap boundary attach hardening, AV1 preload prompt/transcode automation seam, and release metadata version sync to `01.00.07 (34)`
 
 ## Focused Proof Already Collected
 - voice retry suppression
@@ -37,7 +37,7 @@
   - `SubtitleEditorTapGesturePolicyTests` passed
   - `TimelineTrackpadEditTargetTests` passed
   - `ContentViewModelTests+Import` AV1 preload/prompt bypass regression covered
-  - `Scripts/validate_version.sh` passed for `01.00.07 (33)` before archive/upload
+  - `Scripts/validate_version.sh` passed for `01.00.07 (34)` before archive/upload
 - undo / redo focus-to-change
   - `ContentViewModelTests` + `SubtitleEditHistoryFocusResolverTests` 150 passed
 - current identity/build proof
