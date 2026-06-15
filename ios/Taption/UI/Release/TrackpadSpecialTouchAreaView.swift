@@ -381,13 +381,13 @@ struct TrackpadScriptKeyDescriptor: Identifiable, Equatable {
     }
 }
 
-enum TrackpadSpecialTouchMode: Equatable {
+nonisolated enum TrackpadSpecialTouchMode: Equatable, Sendable {
     case playback
     case script(isRecording: Bool)
 }
 
-struct TimelineTrackpadVoiceSurfacePolicy {
-    static func isSpecialAreaPopupVisible(
+nonisolated struct TimelineTrackpadVoiceSurfacePolicy {
+    nonisolated static func isSpecialAreaPopupVisible(
         voiceScriptIsActive: Bool,
         hasVoiceSpeechSession: Bool,
         isVoiceInputPanelVisible: Bool
@@ -395,14 +395,14 @@ struct TimelineTrackpadVoiceSurfacePolicy {
         voiceScriptIsActive || hasVoiceSpeechSession || isVoiceInputPanelVisible
     }
 
-    static func specialAreaRemainsEnabled(
+    nonisolated static func specialAreaRemainsEnabled(
         isTouchWidgetPopupPresented: Bool,
         isSpecialAreaPopupVisible: Bool
     ) -> Bool {
         !isTouchWidgetPopupPresented || isSpecialAreaPopupVisible
     }
 
-    static func isVoiceSessionRecording(
+    nonisolated static func isVoiceSessionRecording(
         speechSessionPhase: VoiceSegmentSpeechInputPhase?,
         hasVoiceScriptRecordingSegment: Bool
     ) -> Bool {
@@ -417,19 +417,19 @@ struct TimelineTrackpadVoiceSurfacePolicy {
         return hasVoiceScriptRecordingSegment
     }
 
-    static func showsSpeechPanel(hasVoiceSpeechSession: Bool) -> Bool {
+    nonisolated static func showsSpeechPanel(hasVoiceSpeechSession: Bool) -> Bool {
         hasVoiceSpeechSession
     }
 }
 
-struct TimelineTrackpadVoiceSurfaceState: Equatable {
+nonisolated struct TimelineTrackpadVoiceSurfaceState: Equatable, Sendable {
     let isSpecialAreaPopupVisible: Bool
     let specialAreaRemainsEnabled: Bool
     let isVoiceSessionRecording: Bool
     let showsSpeechPanel: Bool
     let specialMode: TrackpadSpecialTouchMode
 
-    static func resolve(
+    nonisolated static func resolve(
         voiceScriptIsActive: Bool,
         hasVoiceScriptRecordingSegment: Bool,
         speechSessionPhase: VoiceSegmentSpeechInputPhase?,
@@ -467,18 +467,18 @@ struct TimelineTrackpadVoiceSurfaceState: Equatable {
     }
 }
 
-enum TouchWidgetDraftDismissTarget: Equatable {
+nonisolated enum TouchWidgetDraftDismissTarget: Equatable, Sendable {
     case silenceDraft
     case subtitleSplitDraft
     case none
 }
 
-struct TouchWidgetDraftDismissPolicy {
-    static func showsSilenceDraftDismissOverlay(hasSilencePlayheadAddDraft: Bool) -> Bool {
+nonisolated struct TouchWidgetDraftDismissPolicy {
+    nonisolated static func showsSilenceDraftDismissOverlay(hasSilencePlayheadAddDraft: Bool) -> Bool {
         hasSilencePlayheadAddDraft
     }
 
-    static func dismissTarget(
+    nonisolated static func dismissTarget(
         hasSilencePlayheadAddDraft: Bool,
         hasSubtitleSplitDraft: Bool
     ) -> TouchWidgetDraftDismissTarget {
@@ -492,8 +492,8 @@ struct TouchWidgetDraftDismissPolicy {
     }
 }
 
-struct TimelineTrackpadControlColumnPolicy {
-    static func speechPanelWidth(
+nonisolated struct TimelineTrackpadControlColumnPolicy {
+    nonisolated static func speechPanelWidth(
         specialAreaWidth: CGFloat,
         mainTrackpadWidth: CGFloat
     ) -> CGFloat {
@@ -503,7 +503,7 @@ struct TimelineTrackpadControlColumnPolicy {
         )
     }
 
-    static func specialMode(
+    nonisolated static func specialMode(
         isVoiceScriptStyleMode: Bool,
         isVoiceSessionRecording: Bool
     ) -> TrackpadSpecialTouchMode {
@@ -512,7 +512,7 @@ struct TimelineTrackpadControlColumnPolicy {
             : .playback
     }
 
-    static func showsControlColumnOnLeft(
+    nonisolated static func showsControlColumnOnLeft(
         toolColumnSide: EditorInterfaceSettings.TrackpadToolColumnSide
     ) -> Bool {
         toolColumnSide == .left

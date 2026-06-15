@@ -201,7 +201,7 @@ struct VoiceInputMenuContext: Equatable, Sendable {
     let overlapsExistingSubtitle: Bool
 }
 
-enum VoiceInputEntryAction: Equatable, Sendable {
+nonisolated enum VoiceInputEntryAction: Equatable, Sendable {
     case exitCurrentMode
     case presentPremiumPrompt
     case startDirectInput(targetSegmentID: UUID)
