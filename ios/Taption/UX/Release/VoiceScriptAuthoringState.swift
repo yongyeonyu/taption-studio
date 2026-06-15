@@ -229,50 +229,62 @@ struct VoiceScriptAuthoringState: Equatable, Sendable {
             withIntermediateDirectories: true
         )
 
-        var exportedFiles: [VoiceScriptRecordingExportedFile] = []
-        exportedFiles.reserveCapacity(items.count)
-        var missingCount = 0
+        do {
+            var exportedFiles: [VoiceScriptRecordingExportedFile] = []
+            exportedFiles.reserveCapacity(items.count)
+            var missingCount = 0
 
-        for item in items {
-            guard fileManager.fileExists(atPath: item.sourceURL.path) else {
-                missingCount += 1
-                continue
+            for item in items {
+                guard fileManager.fileExists(atPath: item.sourceURL.path) else {
+                    missingCount += 1
+                    continue
+                }
+
+                let outputURL = uniqueOutputFileURL(
+                    in: outputDirectory,
+                    desiredFilename: item.outputFileName,
+                    fileManager: fileManager
+                )
+                try fileManager.copyItem(at: item.sourceURL, to: outputURL)
+                exportedFiles.append(
+                    VoiceScriptRecordingExportedFile(
+                        segmentID: item.segmentID,
+                        segmentIndex: item.segmentIndex,
+                        sourceURL: item.sourceURL,
+                        outputURL: outputURL,
+                        formatRawValue: item.formatRawValue
+                    )
+                )
             }
 
-            let outputURL = uniqueOutputFileURL(
-                in: outputDirectory,
-                desiredFilename: item.outputFileName,
-                fileManager: fileManager
-            )
-            try fileManager.copyItem(at: item.sourceURL, to: outputURL)
-            exportedFiles.append(
-                VoiceScriptRecordingExportedFile(
-                    segmentID: item.segmentID,
-                    segmentIndex: item.segmentIndex,
-                    sourceURL: item.sourceURL,
-                    outputURL: outputURL,
-                    formatRawValue: item.formatRawValue
+            guard !exportedFiles.isEmpty else {
+                throw VoiceScriptRecordingExportError.emptyExport
+            }
+
+            let mixdownOutputURL: URL?
+            do {
+                mixdownOutputURL = try await exportMixdown(
+                    using: exportedFiles,
+                    baseName: resolvedBaseName,
+                    in: outputDirectory,
+                    fileManager: fileManager
                 )
+            } catch is CancellationError {
+                throw CancellationError()
+            } catch {
+                mixdownOutputURL = nil
+            }
+
+            return VoiceScriptRecordingExportResult(
+                outputDirectoryURL: outputDirectory,
+                files: exportedFiles,
+                skippedMissingFileCount: missingCount,
+                mixdownOutputURL: mixdownOutputURL
             )
+        } catch {
+            try? fileManager.removeItem(at: outputDirectory)
+            throw error
         }
-
-        guard !exportedFiles.isEmpty else {
-            throw VoiceScriptRecordingExportError.emptyExport
-        }
-
-        let mixdownOutputURL = try? await exportMixdown(
-            using: exportedFiles,
-            baseName: resolvedBaseName,
-            in: outputDirectory,
-            fileManager: fileManager
-        )
-
-        return VoiceScriptRecordingExportResult(
-            outputDirectoryURL: outputDirectory,
-            files: exportedFiles,
-            skippedMissingFileCount: missingCount,
-            mixdownOutputURL: mixdownOutputURL
-        )
     }
 
     private func exportMixdown(
@@ -311,7 +323,10 @@ struct VoiceScriptAuthoringState: Equatable, Sendable {
             guard let assetAudioTrack = tracks?.first(where: { $0.mediaType == .audio }) else {
                 continue
             }
-            let audioDuration = max(asset.duration, .zero)
+            guard let loadedDuration = try? await asset.load(.duration) else {
+                continue
+            }
+            let audioDuration = max(loadedDuration, .zero)
             guard audioDuration.seconds.isFinite, audioDuration.seconds > 0 else {
                 continue
             }
@@ -380,18 +395,17 @@ struct VoiceScriptAuthoringState: Equatable, Sendable {
         exportSession.outputFileType = fileType
         exportSession.shouldOptimizeForNetworkUse = true
 
-        try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
-            exportSession.exportAsynchronously {
-            guard exportSession.status == .completed,
-                  fileManager.fileExists(atPath: outputURL.path) else {
-                    continuation.resume(throwing: VoiceScriptRecordingExportFailure.mixdownExportFailed)
-                    return
-                }
-                continuation.resume(returning: ())
-            }
+        do {
+            try await exportSession.export(to: outputURL, as: fileType)
+        } catch is CancellationError {
+            try? fileManager.removeItem(at: outputURL)
+            throw CancellationError()
+        } catch {
+            try? fileManager.removeItem(at: outputURL)
+            throw VoiceScriptRecordingExportFailure.mixdownExportFailed
         }
 
-        if exportSession.status != .completed || !FileManager.default.fileExists(atPath: outputURL.path) {
+        if !fileManager.fileExists(atPath: outputURL.path) {
             throw VoiceScriptRecordingExportFailure.mixdownExportFailed
         }
 

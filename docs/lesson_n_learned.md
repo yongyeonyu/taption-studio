@@ -40,6 +40,9 @@
 - Luma `.lfpackage`처럼 원본 미디어를 포함하는 패키지는 전체 비디오와 전체 ZIP을 동시에 `Data`로 만들지 않는다.
   - **이유**: `Data(contentsOf:)`로 비디오를 통째로 읽은 뒤 다시 ZIP 전체를 `Data`로 조립하면 대용량 DJI/ProRes/AV1 원본에서 원본 크기 이상의 allocation spike가 즉시 발생하고, iPadOS가 편집 세션을 OOM으로 종료할 수 있다.
   - **원칙**: 작은 archive JSON만 메모리에 두고, 미디어 payload는 CRC/size 계산과 파일 쓰기를 chunk 단위로 수행한다. 실패하면 partial package를 즉시 삭제하고, package 포맷은 더미 비디오 기반 focused test로 검증한다.
+- 음성 스크립트 녹음 export/mixdown은 AVFoundation 콜백 API를 새로 감싸지 않는다.
+  - **이유**: `exportAsynchronously`를 `withCheckedThrowingContinuation`으로 감싸면 deprecated API warning뿐 아니라 non-Sendable `AVAssetExportSession` / `FileManager` 캡처 경고가 생기고, cancellation과 partial output cleanup이 분기 밖으로 새기 쉽다.
+  - **원칙**: mixdown은 `asset.load(.duration)`과 `exportSession.export(to:as:)` async API를 사용한다. copy/export 실패 또는 cancellation은 생성한 export directory와 partial mixdown 파일을 정리하고, 단순 mixdown 실패만 기존처럼 개별 녹음 파일 export 성공으로 남긴다.
 - 자막 에디터 무음 세그먼트(Gap) 행의 "add, sub, del" 메뉴(버튼) 유지 및 UI/UX 구조 보존
   - **이유**: 무음 세그먼트(Gap) 행에서의 키보드 유지 문제를 해결하려는 과정에서, `SubtitleEditorRowView.swift`의 `body`를 `subtitleRow` 단일 레이아웃으로 강제 통합하면서 무음 행 전용 레이아웃인 `silenceRow`가 소멸하였고, 이에 포함되어 있던 "Split" (sub), "Add" (add), "Delete" (del) OutlineButton 메뉴가 모두 사라지는 부작용이 유발되었습니다.
   - **원칙**: 사용자가 지시하지 않은 UI/UX 수정(특히 기존의 명시적인 버튼 레이아웃 변경)은 지양하고, 무음 세그먼트와 일반 자막 세그먼트의 조건부 분기(`Group { if segment.isGap { silenceRow } else { subtitleRow } }`)를 엄격히 유지해야 합니다.

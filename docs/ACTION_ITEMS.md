@@ -38,10 +38,12 @@
     - 2026-06-16 Dex AV1 pass에서 `AV1HEVCTranscodingService`의 active export/output state를 transcode 시작/종료에 스코프하고, fallback 전 partial output 제거를 helper로 통합했다. VLC/ImageGenerator fallback의 `Task.detached`를 제거해 부모 cancellation이 전달되도록 했고, finalize 실패 시 `videoOnlyOutputURL` 고아 파일을 즉시 삭제한다. AVFoundation export/image-generator deprecated API도 iOS 18 async API로 전환해 generic iOS build warning 0을 확인했다.
     - 2026-06-16 Dex AV1 follow-up에서 assetReaderWriter / imageGenerator / vlcFrameStream 실패가 `ContentViewModel` 최종 failure log에 stale AVFoundation error로 남지 않도록 `lastFailureContext`를 실제 fallback error로 갱신했다.
     - 2026-06-16 Dex Luma pass에서 `.lfpackage` 생성 시 원본 비디오와 최종 ZIP을 모두 `Data`로 중복 보관하던 경로를 파일 스트리밍 ZIP writer로 교체했다. 실패 시 partial package를 제거하고, 더미 비디오 기반 package 구조 검증 테스트를 추가했다.
+    - 2026-06-16 Dex voice script pass에서 녹음 mixdown export의 deprecated `exportAsynchronously` / `status` / 동기 `asset.duration` 접근을 iOS 18 async export 및 `asset.load(.duration)`로 교체했고, export 실패/cancellation 시 output directory 또는 partial mixdown 파일을 정리하도록 했다.
   - 남은 일:
     1. [완료] findings를 `release-critical now / release-safe later / post-release` 문서 truth로 동기화 (`docs/old/RELEASE_CRITICAL_REFINDINGS.md`, historical reference)
     2. [완료] 현재 long-file seam 정리 1차 진행 (`AV1HEVCTranscodingService` lifecycle/failure context + `LumaProjectExport.swift` streaming package writer)
-    3. release closeout 직전 final code review를 다시 확인
+    3. generic build의 남은 deprecated AVFoundation warning owner들을 release 영향도 순서로 계속 정리
+    4. release closeout 직전 final code review를 다시 확인
   - owner focus:
     - `Taption/UI/Release/ContentViewModel.swift`
     - `Taption/UI/Release/VideoTimelinePanels.swift`
