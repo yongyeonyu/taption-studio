@@ -96,6 +96,46 @@ struct KeyboardNavigationOverlayPolicyTests {
         #expect(moved != nil)
     }
 
+    @Test func portraitFixedAnchorKeepsFloatingButtonsOppositeTrackpadToolColumn() {
+        let container = CGSize(width: 1024, height: 1366)
+        let keyboardHeight: CGFloat = 420
+        let leftAnchor = KeyboardNavigationOverlayPolicy.fixedHorizontalAnchor(
+            in: container,
+            trackpadToolColumnSide: .right
+        )
+        let rightAnchor = KeyboardNavigationOverlayPolicy.fixedHorizontalAnchor(
+            in: container,
+            trackpadToolColumnSide: .left
+        )
+
+        let leftCenter = KeyboardNavigationOverlayPolicy.resolvedCenter(
+            preferred: CGPoint(x: container.width - 1, y: 100),
+            in: container,
+            keyboardHeight: keyboardHeight,
+            fixedHorizontalAnchor: leftAnchor
+        )
+        let rightCenter = KeyboardNavigationOverlayPolicy.resolvedCenter(
+            preferred: CGPoint(x: 1, y: 100),
+            in: container,
+            keyboardHeight: keyboardHeight,
+            fixedHorizontalAnchor: rightAnchor
+        )
+
+        #expect(leftCenter.x == KeyboardNavigationOverlayPolicy.overlaySize.width / 2 + KeyboardNavigationOverlayPolicy.edgePadding)
+        #expect(rightCenter.x == container.width - KeyboardNavigationOverlayPolicy.overlaySize.width / 2 - KeyboardNavigationOverlayPolicy.edgePadding)
+    }
+
+    @Test func landscapeFloatingButtonsKeepMovableDefaultSide() {
+        let container = CGSize(width: 1366, height: 1024)
+
+        #expect(
+            KeyboardNavigationOverlayPolicy.fixedHorizontalAnchor(
+                in: container,
+                trackpadToolColumnSide: .right
+            ) == nil
+        )
+    }
+
     @Test func resolvedCenterAvoidsSubtitleSegmentSurfaceWhenPreferredCenterIntersectsIt() {
         let container = CGSize(width: 1194, height: 834)
         let subtitleSegmentsFrame = CGRect(x: 180, y: 520, width: 760, height: 180)

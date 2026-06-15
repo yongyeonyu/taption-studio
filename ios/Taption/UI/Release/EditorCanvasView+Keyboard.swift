@@ -73,16 +73,25 @@ extension EditorCanvasView {
     ) -> some View {
         Group {
             if let activeKeyboardNavigationMode {
+                let fixedHorizontalAnchor = KeyboardNavigationOverlayPolicy.fixedHorizontalAnchor(
+                    in: containerSize,
+                    trackpadToolColumnSide: editorInterfaceSettings.trackpadToolColumnSide
+                )
                 let centerBinding = Binding<CGPoint>(
                     get: {
                         KeyboardNavigationOverlayPolicy.resolvedCenter(
                             preferred: floatingKeyboardNavigationCenter,
                             in: containerSize,
                             keyboardHeight: effectiveKeyboardNavigationHeight,
+                            fixedHorizontalAnchor: fixedHorizontalAnchor,
                             avoiding: subtitleSegmentsWidgetFrame
                         )
                     },
                     set: { newValue in
+                        guard fixedHorizontalAnchor == nil else {
+                            floatingKeyboardNavigationCenter = nil
+                            return
+                        }
                         floatingKeyboardNavigationCenter = KeyboardNavigationOverlayPolicy.clampedCenter(
                             newValue,
                             in: containerSize,
@@ -96,7 +105,16 @@ extension EditorCanvasView {
                     center: centerBinding,
                     mode: activeKeyboardNavigationMode,
                     clampCenter: { candidate in
-                        KeyboardNavigationOverlayPolicy.clampedCenter(
+                        if let fixedHorizontalAnchor {
+                            return KeyboardNavigationOverlayPolicy.resolvedCenter(
+                                preferred: nil,
+                                in: containerSize,
+                                keyboardHeight: effectiveKeyboardNavigationHeight,
+                                fixedHorizontalAnchor: fixedHorizontalAnchor,
+                                avoiding: subtitleSegmentsWidgetFrame
+                            )
+                        }
+                        return KeyboardNavigationOverlayPolicy.clampedCenter(
                             candidate,
                             in: containerSize,
                             keyboardHeight: effectiveKeyboardNavigationHeight,
@@ -105,6 +123,7 @@ extension EditorCanvasView {
                     },
                     onDirectionalControlTouchBegan: beginKeyboardNavigationInteraction,
                     onDirectionalControlTouchEnded: textInputNavigationController.endKeyboardNavigationInteraction,
+                    allowsPositionDrag: fixedHorizontalAnchor == nil,
                     onMoveUp: moveKeyboardNavigationUp,
                     onMoveDown: moveKeyboardNavigationDown,
                     onMoveLeft: moveKeyboardNavigationLeft,

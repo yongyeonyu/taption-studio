@@ -7,6 +7,7 @@ struct FloatingKeyboardNavigationOverlayView: View {
     let clampCenter: (CGPoint) -> CGPoint
     let onDirectionalControlTouchBegan: () -> Void
     let onDirectionalControlTouchEnded: () -> Void
+    let allowsPositionDrag: Bool
     let onMoveUp: () -> Void
     let onMoveDown: () -> Void
     let onMoveLeft: () -> Void
@@ -69,7 +70,7 @@ struct FloatingKeyboardNavigationOverlayView: View {
     private var centerGesture: some Gesture {
         DragGesture(minimumDistance: 0, coordinateSpace: .global)
             .onChanged { value in
-                if isLocked { return }
+                if isLocked || !allowsPositionDrag { return }
                 if dragOrigin == nil {
                     dragOrigin = localCenter
                     isMoveArmed = true
@@ -77,6 +78,11 @@ struct FloatingKeyboardNavigationOverlayView: View {
                 updateMove(translation: value.translation)
             }
             .onEnded { value in
+                guard allowsPositionDrag else {
+                    resetMoveState()
+                    onDirectionalControlTouchEnded()
+                    return
+                }
                 let magnitude = sqrt(value.translation.width * value.translation.width + value.translation.height * value.translation.height)
                 if magnitude < 5 {
                     isLocked.toggle()
@@ -94,7 +100,7 @@ struct FloatingKeyboardNavigationOverlayView: View {
     private var backgroundGesture: some Gesture {
         DragGesture(minimumDistance: 0, coordinateSpace: .global)
             .onChanged { value in
-                if isLocked { return }
+                if isLocked || !allowsPositionDrag { return }
                 if dragOrigin == nil {
                     dragOrigin = localCenter
                     isMoveArmed = true
@@ -102,6 +108,11 @@ struct FloatingKeyboardNavigationOverlayView: View {
                 updateMove(translation: value.translation)
             }
             .onEnded { value in
+                guard allowsPositionDrag else {
+                    resetMoveState()
+                    onDirectionalControlTouchEnded()
+                    return
+                }
                 if !isLocked && dragOrigin != nil {
                     updateMove(translation: value.translation)
                     center = localCenter
@@ -182,7 +193,7 @@ struct FloatingKeyboardNavigationOverlayView: View {
     }
 
     private var centerIconColor: Color {
-        isLocked
+        isLocked || !allowsPositionDrag
             ? editorInterfaceSettings.palette.keyboardOverlayMoveArmedCenterIcon
             : editorInterfaceSettings.palette.keyboardOverlayCenterIcon
     }
@@ -391,6 +402,7 @@ struct KeyboardNavigationWindowBridge: View {
     let clampCenter: (CGPoint) -> CGPoint
     let onDirectionalControlTouchBegan: () -> Void
     let onDirectionalControlTouchEnded: () -> Void
+    let allowsPositionDrag: Bool
     let onMoveUp: () -> Void
     let onMoveDown: () -> Void
     let onMoveLeft: () -> Void
@@ -405,6 +417,7 @@ struct KeyboardNavigationWindowBridge: View {
             clampCenter: clampCenter,
             onDirectionalControlTouchBegan: onDirectionalControlTouchBegan,
             onDirectionalControlTouchEnded: onDirectionalControlTouchEnded,
+            allowsPositionDrag: allowsPositionDrag,
             onMoveUp: onMoveUp,
             onMoveDown: onMoveDown,
             onMoveLeft: onMoveLeft,
@@ -421,6 +434,7 @@ private struct WindowBridgeView: UIViewRepresentable {
     let clampCenter: (CGPoint) -> CGPoint
     let onDirectionalControlTouchBegan: () -> Void
     let onDirectionalControlTouchEnded: () -> Void
+    let allowsPositionDrag: Bool
     let onMoveUp: () -> Void
     let onMoveDown: () -> Void
     let onMoveLeft: () -> Void
@@ -442,6 +456,7 @@ private struct WindowBridgeView: UIViewRepresentable {
             clampCenter: clampCenter,
             onDirectionalControlTouchBegan: onDirectionalControlTouchBegan,
             onDirectionalControlTouchEnded: onDirectionalControlTouchEnded,
+            allowsPositionDrag: allowsPositionDrag,
             onMoveUp: onMoveUp,
             onMoveDown: onMoveDown,
             onMoveLeft: onMoveLeft,
@@ -495,6 +510,7 @@ private struct WindowBridgeView: UIViewRepresentable {
                 clampCenter: parent.clampCenter,
                 onDirectionalControlTouchBegan: parent.onDirectionalControlTouchBegan,
                 onDirectionalControlTouchEnded: parent.onDirectionalControlTouchEnded,
+                allowsPositionDrag: parent.allowsPositionDrag,
                 onMoveUp: parent.onMoveUp,
                 onMoveDown: parent.onMoveDown,
                 onMoveLeft: parent.onMoveLeft,
@@ -520,6 +536,7 @@ private struct WindowBridgeView: UIViewRepresentable {
             clampCenter: @escaping (CGPoint) -> CGPoint,
             onDirectionalControlTouchBegan: @escaping () -> Void,
             onDirectionalControlTouchEnded: @escaping () -> Void,
+            allowsPositionDrag: Bool,
             onMoveUp: @escaping () -> Void,
             onMoveDown: @escaping () -> Void,
             onMoveLeft: @escaping () -> Void,
@@ -545,6 +562,7 @@ private struct WindowBridgeView: UIViewRepresentable {
                 clampCenter: clampCenter,
                 onDirectionalControlTouchBegan: onDirectionalControlTouchBegan,
                 onDirectionalControlTouchEnded: onDirectionalControlTouchEnded,
+                allowsPositionDrag: allowsPositionDrag,
                 onMoveUp: onMoveUp,
                 onMoveDown: onMoveDown,
                 onMoveLeft: onMoveLeft,

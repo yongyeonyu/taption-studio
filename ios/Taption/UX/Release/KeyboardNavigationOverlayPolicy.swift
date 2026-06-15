@@ -61,15 +61,43 @@ enum KeyboardNavigationOverlayPolicy {
         let center: CGPoint
     }
 
+    enum HorizontalAnchor: Equatable, Sendable {
+        case left
+        case right
+    }
+
+    static func fixedHorizontalAnchor(
+        in containerSize: CGSize,
+        trackpadToolColumnSide: EditorInterfaceSettings.TrackpadToolColumnSide
+    ) -> HorizontalAnchor? {
+        guard containerSize.height > containerSize.width else {
+            return nil
+        }
+        return trackpadToolColumnSide == .left ? .right : .left
+    }
+
     static func resolvedCenter(
         preferred: CGPoint?,
         in containerSize: CGSize,
         keyboardHeight: CGFloat,
         overlaySize: CGSize = overlaySize,
+        fixedHorizontalAnchor: HorizontalAnchor? = nil,
         avoiding excludedRect: CGRect? = nil
     ) -> CGPoint {
-        clampedCenter(
-            preferred ?? defaultCenter(in: containerSize, keyboardHeight: keyboardHeight, overlaySize: overlaySize),
+        let baseCenter = fixedHorizontalAnchor.map {
+            defaultCenter(
+                in: containerSize,
+                keyboardHeight: keyboardHeight,
+                overlaySize: overlaySize,
+                horizontalAnchor: $0
+            )
+        } ?? preferred ?? defaultCenter(
+            in: containerSize,
+            keyboardHeight: keyboardHeight,
+            overlaySize: overlaySize
+        )
+        return clampedCenter(
+            baseCenter,
             in: containerSize,
             keyboardHeight: keyboardHeight,
             overlaySize: overlaySize,
@@ -80,11 +108,19 @@ enum KeyboardNavigationOverlayPolicy {
     static func defaultCenter(
         in containerSize: CGSize,
         keyboardHeight: CGFloat,
-        overlaySize: CGSize = overlaySize
+        overlaySize: CGSize = overlaySize,
+        horizontalAnchor: HorizontalAnchor = .right
     ) -> CGPoint {
-        clampedCenter(
+        let centerX: CGFloat
+        switch horizontalAnchor {
+        case .left:
+            centerX = overlaySize.width / 2 + edgePadding
+        case .right:
+            centerX = containerSize.width - overlaySize.width / 2 - edgePadding
+        }
+        return clampedCenter(
             CGPoint(
-                x: containerSize.width - overlaySize.width / 2 - edgePadding,
+                x: centerX,
                 y: containerSize.height - keyboardHeight - overlaySize.height / 2 - bottomPadding
             ),
             in: containerSize,
