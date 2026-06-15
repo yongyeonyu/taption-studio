@@ -438,7 +438,7 @@ struct SubtitleSegmentsPanelView: View {
             )
 
             if context.editingSubtitleID != nil {
-                touchpadMenu
+                touchpadLockControl
                     .padding(.top, 8)
                     .padding(showsControlColumnOnLeft ? .trailing : .leading, 8)
                     .frame(
@@ -532,35 +532,22 @@ struct SubtitleSegmentsPanelView: View {
         .background(editorInterfaceSettings.palette.touchWidgetBase)
     }
 
-    private var touchpadMenu: some View {
-        Menu {
-            if context.keepsTouchWidgetVisibleDuringEditing {
-                Button {
-                    callbacks.onTogglePortraitKeyboardPosition()
-                } label: {
-                    Label(AppUIStrings.portraitTouchpadSwapKeyboardPositionTitle, systemImage: "arrow.up.arrow.down")
-                }
-            }
-
-            Button {
-                callbacks.onTogglePortraitKeyboardLock()
-            } label: {
-                Label(
-                    AppUIStrings.portraitTouchpadLockKeyboardTitle,
-                    systemImage: editorInterfaceSettings.portraitKeyboardLocked ? "checkmark.square.fill" : "square"
-                )
-            }
+    private var touchpadLockControl: some View {
+        Button {
+            callbacks.onTogglePortraitKeyboardLock()
         } label: {
-            Image(systemName: "ellipsis.circle.fill")
-                .font(.system(size: 20, weight: .bold))
-                .foregroundStyle(editorInterfaceSettings.palette.accentPrimaryStroke)
-                .frame(width: 34, height: 34)
+            Text(editorInterfaceSettings.portraitKeyboardLocked ? "☑ LOCK" : "□ LOCK")
+                .font(.system(size: 15, weight: .semibold))
+                .foregroundStyle(Color.white.opacity(0.92))
+                .frame(height: 34)
+                .padding(.horizontal, 12)
                 .background(editorInterfaceSettings.palette.panelBackground.opacity(0.86))
                 .clipShape(Rectangle())
                 .overlay(Rectangle().stroke(editorInterfaceSettings.palette.touchWidgetBorder, lineWidth: 1))
         }
-        .accessibilityLabel(AppUIStrings.portraitTouchpadMenuTitle)
-        .accessibilityIdentifier("menu.portrait_touchpad")
+        .buttonStyle(.plain)
+        .accessibilityLabel(AppUIStrings.portraitTouchpadLockKeyboardTitle)
+        .accessibilityIdentifier("button.touchpad_keyboard_lock")
     }
 
     private func dismissPortraitEditingForTouchpadInput() {
