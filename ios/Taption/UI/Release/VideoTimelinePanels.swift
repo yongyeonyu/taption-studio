@@ -95,7 +95,7 @@ struct SubtitleSegmentsPanelView: View {
                     }
 
                     if usesLandscapeEditingControlColumn {
-                        let columnHeight = metrics.trackHeight + metrics.globalCanvasHeight
+                        let columnHeight = metrics.landscapeEditingControlColumnHeight
                         trackpadControlColumn(
                             trackpadHeight: columnHeight,
                             totalWidth: proxy.size.width
@@ -675,6 +675,10 @@ struct SubtitleSegmentsPanelLayoutMetrics: Equatable {
 
     var keyboardLiftVisibleHeight: CGFloat {
         trackHeight + globalCanvasHeight
+    }
+
+    var landscapeEditingControlColumnHeight: CGFloat {
+        trackHeight + globalCanvasHeight + trackpadHeight
     }
 
     static func resolve(

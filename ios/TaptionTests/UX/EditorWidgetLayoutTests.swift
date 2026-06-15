@@ -425,6 +425,7 @@ struct EditorWidgetLayoutTests {
 
         #expect(metrics.globalCanvasHeight <= 44)
         #expect(metrics.keyboardLiftVisibleHeight == metrics.trackHeight + metrics.globalCanvasHeight)
+        #expect(metrics.landscapeEditingControlColumnHeight == 240)
         #expect(metrics.trackpadHeight >= 120)
         #expect(SubtitleSegmentsPanelLayoutMetrics.trackpadToolTopInset == 5)
         #expect(metrics.trackHeight + metrics.globalCanvasHeight + metrics.trackpadHeight == 240)
@@ -437,6 +438,7 @@ struct EditorWidgetLayoutTests {
         #expect(metrics.trackHeight < metrics.trackpadHeight)
         #expect(metrics.trackpadHeight >= 340)
         #expect(metrics.globalCanvasHeight <= 44)
+        #expect(metrics.landscapeEditingControlColumnHeight == 520)
         #expect(metrics.trackHeight + metrics.globalCanvasHeight + metrics.trackpadHeight == 520)
     }
 
