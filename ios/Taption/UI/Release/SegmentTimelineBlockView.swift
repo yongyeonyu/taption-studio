@@ -466,7 +466,7 @@ struct SegmentTimelineBlockView: View {
                             keyboardNavigationController.onMoveDown?()
                         },
                         onEscape: onDismissEditingTouch,
-                        isInputLocked: editorInterfaceSettings.portraitKeyboardLocked
+                        keepsKeyboardLocked: editorInterfaceSettings.portraitKeyboardLocked
                     )
                         .frame(
                             minHeight: 22,

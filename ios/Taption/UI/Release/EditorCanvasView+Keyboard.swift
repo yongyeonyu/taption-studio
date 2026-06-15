@@ -36,11 +36,19 @@ extension EditorCanvasView {
 
     func updateKeyboardHeight(from notification: Notification) {
         guard let keyboardFrame = notification.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect else {
+            if preserveKeyboardForLockedEditingIfNeeded() {
+                keyboardHeight = max(keyboardHeight, KeyboardNavigationOverlayPolicy.simulatedKeyboardHeight)
+                return
+            }
             keyboardHeight = 0
             dismissEditingForKeyboardFrameHideIfNeeded()
             return
         }
         let height = keyboardFrame.height
+        if height <= 80, preserveKeyboardForLockedEditingIfNeeded() {
+            keyboardHeight = max(keyboardHeight, KeyboardNavigationOverlayPolicy.simulatedKeyboardHeight)
+            return
+        }
         keyboardHeight = height
         if height <= 80 {
             dismissEditingForKeyboardFrameHideIfNeeded()
@@ -52,6 +60,7 @@ extension EditorCanvasView {
             keyboardHeight: keyboardHeight,
             isFloatingNavigationInteractionActive: textInputNavigationController.isKeyboardNavigationInteractionActive,
             isKeyboardRetentionActive: textInputNavigationController.isKeyboardRetentionActive,
+            isKeyboardPersistenceLocked: keepsKeyboardLockedDuringTextEditing,
             hasPendingSubtitleEditorTransfer: textInputNavigationController.pendingSubtitleEditorTransferTargetID != nil,
             hasPendingSubtitleEditorFocusAcquisition: textInputNavigationController.hasPendingSubtitleEditorFocusAcquisition,
             isSubtitleEditorTextFocused: isSubtitleEditorTextFocused,
@@ -71,73 +80,7 @@ extension EditorCanvasView {
         containerSize: CGSize,
         subtitleSegmentsWidgetFrame: CGRect?
     ) -> some View {
-        Group {
-            if let activeKeyboardNavigationMode,
-               !KeyboardNavigationOverlayPolicy.usesFixedTouchWidgetNavigation(
-                    containerSize: containerSize,
-                    keyboardHeight: keyboardHeight,
-                    isTimelineEditing: editingTimelineSubtitleID != nil
-               ) {
-                let fixedHorizontalAnchor = KeyboardNavigationOverlayPolicy.fixedHorizontalAnchor(
-                    in: containerSize,
-                    trackpadToolColumnSide: editorInterfaceSettings.trackpadToolColumnSide
-                )
-                let centerBinding = Binding<CGPoint>(
-                    get: {
-                        KeyboardNavigationOverlayPolicy.resolvedCenter(
-                            preferred: floatingKeyboardNavigationCenter,
-                            in: containerSize,
-                            keyboardHeight: effectiveKeyboardNavigationHeight,
-                            fixedHorizontalAnchor: fixedHorizontalAnchor,
-                            avoiding: subtitleSegmentsWidgetFrame
-                        )
-                    },
-                    set: { newValue in
-                        guard fixedHorizontalAnchor == nil else {
-                            floatingKeyboardNavigationCenter = nil
-                            return
-                        }
-                        floatingKeyboardNavigationCenter = KeyboardNavigationOverlayPolicy.clampedCenter(
-                            newValue,
-                            in: containerSize,
-                            keyboardHeight: effectiveKeyboardNavigationHeight,
-                            avoiding: subtitleSegmentsWidgetFrame
-                        )
-                    }
-                )
-
-                KeyboardNavigationWindowBridge(
-                    center: centerBinding,
-                    mode: activeKeyboardNavigationMode,
-                    clampCenter: { candidate in
-                        if let fixedHorizontalAnchor {
-                            return KeyboardNavigationOverlayPolicy.resolvedCenter(
-                                preferred: nil,
-                                in: containerSize,
-                                keyboardHeight: effectiveKeyboardNavigationHeight,
-                                fixedHorizontalAnchor: fixedHorizontalAnchor,
-                                avoiding: subtitleSegmentsWidgetFrame
-                            )
-                        }
-                        return KeyboardNavigationOverlayPolicy.clampedCenter(
-                            candidate,
-                            in: containerSize,
-                            keyboardHeight: effectiveKeyboardNavigationHeight,
-                            avoiding: subtitleSegmentsWidgetFrame
-                        )
-                    },
-                    onDirectionalControlTouchBegan: beginKeyboardNavigationInteraction,
-                    onDirectionalControlTouchEnded: textInputNavigationController.endKeyboardNavigationInteraction,
-                    allowsPositionDrag: fixedHorizontalAnchor == nil,
-                    onMoveUp: moveKeyboardNavigationUp,
-                    onMoveDown: moveKeyboardNavigationDown,
-                    onMoveLeft: moveKeyboardNavigationLeft,
-                    onMoveRight: moveKeyboardNavigationRight,
-                    onMoveToPreviousSegment: moveToPreviousSegment,
-                    onMoveToNextSegment: moveToNextSegment
-                )
-            }
-        }
+        EmptyView()
     }
 
     func applySubtitleEditHistoryFocusTarget(_ target: SubtitleEditHistoryFocusTarget?) {
@@ -313,6 +256,11 @@ extension EditorCanvasView {
             textInputNavigationController.endKeyboardNavigationInteraction()
             return
         }
+        guard !keepsKeyboardLockedDuringTextEditing else {
+            textInputNavigationController.endKeyboardNavigationInteraction()
+            preserveKeyboardForLockedEditingIfNeeded()
+            return
+        }
         dismissActiveSubtitleEditor()
     }
 
@@ -348,6 +296,10 @@ extension EditorCanvasView {
             return
         } else if textInputNavigationController.isKeyboardRetentionActive {
             return
+        } else if keepsKeyboardLockedDuringTextEditing, isEditingTextInputMode(mode, segmentID: segmentID) {
+            subtitleEditTextFocusTargetID = segmentID
+            preserveKeyboardForLockedEditingIfNeeded()
+            return
         } else if textInputNavigationController.hasActiveTextInputRegistration(
             mode: mode,
             segmentID: segmentID
@@ -380,6 +332,20 @@ extension EditorCanvasView {
 
     private func isEditingTextInputMode(_ mode: KeyboardNavigationOverlayMode, segmentID: UUID) -> Bool {
         return editorMode.editingTimelineSubtitleID == segmentID
+    }
+
+    var keepsKeyboardLockedDuringTextEditing: Bool {
+        editorInterfaceSettings.portraitKeyboardLocked
+            && (editingSubtitleEditorID != nil || editingTimelineSubtitleID != nil)
+    }
+
+    @discardableResult
+    func preserveKeyboardForLockedEditingIfNeeded() -> Bool {
+        guard keepsKeyboardLockedDuringTextEditing else {
+            return false
+        }
+        textInputNavigationController.keepKeyboardRetentionActive()
+        return true
     }
 
     func handleKeyboardRetentionTextInput(segmentID: UUID, text: String) {

@@ -544,7 +544,8 @@ struct EditorCanvasView: View {
                     waveformWidgetFrame: waveformWidgetFrame,
                     subtitleSegmentsWidgetFrame: subtitleSegmentsWidgetFrame,
                     padLandscapeLayout: padLandscapeLayout,
-                    topReservedHeight: topReservedHeight
+                    topReservedHeight: topReservedHeight,
+                    containerHeight: proxy.size.height
                 )
             }
             .frame(width: proxy.size.width, height: proxy.size.height, alignment: .top)
@@ -681,9 +682,17 @@ struct EditorCanvasView: View {
         }
         .onChange(of: textInputNavigationController.isKeyboardRetentionActive) { oldValue, newValue in
             if oldValue && !newValue {
+                if preserveKeyboardForLockedEditingIfNeeded() {
+                    return
+                }
                 if keyboardHeight <= 80 {
                     finalizeKeyboardDismissIfNeeded()
                 }
+            }
+        }
+        .onChange(of: editorInterfaceSettings.portraitKeyboardLocked) { _, newValue in
+            if newValue {
+                preserveKeyboardForLockedEditingIfNeeded()
             }
         }
         .onChange(of: selectedSubtitleID) { _, newValue in
@@ -761,11 +770,17 @@ struct EditorCanvasView: View {
     }
 
     private func handleKeyboardWillHide() {
+        if preserveKeyboardForLockedEditingIfNeeded() {
+            keyboardHeight = max(keyboardHeight, KeyboardNavigationOverlayPolicy.simulatedKeyboardHeight)
+            keyboardHideBeganWithActiveTextInput = false
+            return
+        }
         let hasEditingSession = editingSubtitleEditorID != nil || editingTimelineSubtitleID != nil
         let shouldDismissEditing = KeyboardNavigationOverlayPolicy.shouldDismissEditingOnSoftwareKeyboardHide(
             keyboardHeight: keyboardHeight,
             isFloatingNavigationInteractionActive: textInputNavigationController.isKeyboardNavigationInteractionActive,
             isKeyboardRetentionActive: textInputNavigationController.isKeyboardRetentionActive,
+            isKeyboardPersistenceLocked: keepsKeyboardLockedDuringTextEditing,
             hasPendingSubtitleEditorTransfer: textInputNavigationController.pendingSubtitleEditorTransferTargetID != nil,
             hasPendingSubtitleEditorFocusAcquisition: textInputNavigationController.hasPendingSubtitleEditorFocusAcquisition,
             isSubtitleEditorTextFocused: isSubtitleEditorTextFocused,
@@ -791,6 +806,7 @@ struct EditorCanvasView: View {
         defer { keyboardHideBeganWithActiveTextInput = false }
         guard KeyboardNavigationOverlayPolicy.shouldFinalizeEditingOnSoftwareKeyboardDidHide(
             isKeyboardRetentionActive: textInputNavigationController.isKeyboardRetentionActive,
+            isKeyboardPersistenceLocked: keepsKeyboardLockedDuringTextEditing,
             hasPendingSubtitleEditorTransfer: textInputNavigationController.pendingSubtitleEditorTransferTargetID != nil,
             hasPendingSubtitleEditorFocusAcquisition: textInputNavigationController.hasPendingSubtitleEditorFocusAcquisition,
             hasActiveTextInputRegistration: textInputNavigationController.hasAnyActiveTextInputRegistration,

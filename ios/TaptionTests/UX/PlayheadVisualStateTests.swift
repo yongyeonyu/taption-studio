@@ -274,6 +274,20 @@ struct PlayheadVisualStateTests {
         #expect(gripY == centerY)
     }
 
+    @Test func compactWaveformScaleHalvesRulerAndKeepsHandleInsideWaveformArea() {
+        #expect(TimelineWaveformPlayheadMetrics.scaledRulerHeight(verticalScale: 0.5) == 23)
+        #expect(TimelineWaveformPlayheadMetrics.waveformAreaTopY(verticalScale: 0.5) == 24)
+
+        let handleCenterY = TimelineWaveformPlayheadMetrics.resolvedWaveformHandleCenterY(
+            waveformWidgetHeight: 48,
+            lineEndY: nil,
+            verticalScale: 0.5
+        )
+
+        #expect(handleCenterY > TimelineWaveformPlayheadMetrics.waveformAreaTopY(verticalScale: 0.5))
+        #expect(handleCenterY < 48)
+    }
+
     @Test func interactiveSliceLayoutUsesSameWaveformAndSegmentCentersAsSharedResolver() {
         var settings = EditorInterfaceSettings()
         settings.playbackWidgetPosition = .bottomOfTouchpad

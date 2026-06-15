@@ -485,6 +485,7 @@ enum KeyboardNavigationOverlayPolicy {
         keyboardHeight: CGFloat,
         isFloatingNavigationInteractionActive: Bool,
         isKeyboardRetentionActive: Bool,
+        isKeyboardPersistenceLocked: Bool,
         hasPendingSubtitleEditorTransfer: Bool,
         hasPendingSubtitleEditorFocusAcquisition: Bool,
         isSubtitleEditorTextFocused: Bool,
@@ -492,6 +493,9 @@ enum KeyboardNavigationOverlayPolicy {
         editingSubtitleEditorID: UUID?,
         editingTimelineSubtitleID: UUID?
     ) -> Bool {
+        if isKeyboardPersistenceLocked {
+            return false
+        }
         let isNavigationFocusAcquisition = hasPendingSubtitleEditorFocusAcquisition && isKeyboardRetentionActive
         if isNavigationFocusAcquisition {
             return false
@@ -506,6 +510,7 @@ enum KeyboardNavigationOverlayPolicy {
 
     static func shouldFinalizeEditingOnSoftwareKeyboardDidHide(
         isKeyboardRetentionActive: Bool,
+        isKeyboardPersistenceLocked: Bool,
         hasPendingSubtitleEditorTransfer: Bool,
         hasPendingSubtitleEditorFocusAcquisition: Bool,
         hasActiveTextInputRegistration: Bool,
@@ -513,7 +518,8 @@ enum KeyboardNavigationOverlayPolicy {
         editingSubtitleEditorID: UUID?,
         editingTimelineSubtitleID: UUID?
     ) -> Bool {
-        !isKeyboardRetentionActive
+        !isKeyboardPersistenceLocked
+            && !isKeyboardRetentionActive
             && !hasPendingSubtitleEditorTransfer
             && !hasPendingSubtitleEditorFocusAcquisition
             && !hasActiveTextInputRegistration

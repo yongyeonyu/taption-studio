@@ -107,6 +107,7 @@ struct TimelinePlayheadOverlayView: View {
     let requestSubtitleDelete: (UUID) -> Void
     let onSliceDragOffsetChanged: (CGFloat) -> Void
     let onRequestFrameJump: () -> Void
+    var waveformVerticalScale: CGFloat = 1
 
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
 
@@ -127,7 +128,9 @@ struct TimelinePlayheadOverlayView: View {
                         activeSubtitleText: activeSubtitleText,
                         clampedXPosition: playheadBridge.xPosition,
                         viewportWidth: proxy.size.width,
-                        rulerHeight: 46,
+                        rulerHeight: TimelineWaveformPlayheadMetrics.scaledRulerHeight(
+                            verticalScale: waveformVerticalScale
+                        ),
                         onTapTimeFrame: onRequestFrameJump
                     )
                     .offset(x: 0, y: waveformWidgetFrame.minY)
@@ -191,7 +194,8 @@ struct TimelinePlayheadOverlayView: View {
         PlayheadInteractiveSliceLayout.resolve(
             waveformWidgetFrame: waveformWidgetFrame,
             subtitleSegmentsWidgetFrame: subtitleSegmentsWidgetFrame,
-            editorInterfaceSettings: editorInterfaceSettings
+            editorInterfaceSettings: editorInterfaceSettings,
+            waveformVerticalScale: waveformVerticalScale
         )
     }
 

@@ -91,10 +91,13 @@ struct TrackpadSpecialTouchAreaView: View {
     let mode: TrackpadSpecialTouchMode
     let showsRecordPremiumBadge: Bool
     let isEnabled: Bool
+    let isEditingText: Bool
     let onTogglePlayback: () -> Void
     let onToggleSelectedSubtitleLoopPlayback: () -> Void
     let onScriptPrevious: () -> Void
     let onScriptNext: () -> Void
+    let onCursorLeft: () -> Void
+    let onCursorRight: () -> Void
     let onScriptRestart: () -> Void
     let onScriptRecordToggle: () -> Void
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
@@ -147,20 +150,20 @@ struct TrackpadSpecialTouchAreaView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
-    private func scriptKeyRows(isRecording: Bool) -> [[TrackpadScriptKeyDescriptor]] {
-        if isBetaMode {
+    private func scriptKeyRows(isRecording _: Bool) -> [[TrackpadScriptKeyDescriptor]] {
+        if isEditingText {
             return [
                 [
                     TrackpadScriptKeyDescriptor(
                         id: "previous",
-                        systemName: "arrow.left",
+                        text: "<<",
                         accessibilityID: "button.trackpad.special.previous",
                         accessibilityLabel: AppUIStrings.timelineTrackpadSpecialScriptPreviousTitle,
                         action: .previous
                     ),
                     TrackpadScriptKeyDescriptor(
                         id: "next",
-                        systemName: "arrow.right",
+                        text: ">>",
                         accessibilityID: "button.trackpad.special.next",
                         accessibilityLabel: AppUIStrings.timelineTrackpadSpecialScriptNextTitle,
                         action: .next
@@ -168,36 +171,18 @@ struct TrackpadSpecialTouchAreaView: View {
                 ],
                 [
                     TrackpadScriptKeyDescriptor(
-                        id: "playback",
-                        systemName: isPlaying ? "pause.fill" : "play.fill",
-                        accessibilityID: "button.trackpad.special.playback",
-                        accessibilityLabel: AppUIStrings.timelineTrackpadSpecialPlaybackTitle,
-                        action: .playback
+                        id: "cursor_left",
+                        text: "<-",
+                        accessibilityID: "button.trackpad.special.cursor_left",
+                        accessibilityLabel: AppUIStrings.keyboardNavigationLeftTitle,
+                        action: .cursorLeft
                     ),
                     TrackpadScriptKeyDescriptor(
-                        id: "repeat",
-                        systemName: isSelectedSubtitleLoopPlaybackActive ? "repeat.circle.fill" : "repeat",
-                        accessibilityID: "button.trackpad.special.repeat",
-                        accessibilityLabel: AppUIStrings.timelineTrackpadSpecialRepeatTitle,
-                        action: .repeatPlayback
-                    )
-                ],
-                [
-                    TrackpadScriptKeyDescriptor(
-                        id: "record",
-                        systemName: isRecording ? "stop.circle.fill" : "record.circle",
-                        accessibilityID: "button.trackpad.special.record",
-                        accessibilityLabel: isRecording
-                            ? AppUIStrings.timelineTrackpadSpecialScriptStopTitle
-                            : AppUIStrings.timelineTrackpadSpecialScriptRecordTitle,
-                        action: .recordToggle
-                    ),
-                    TrackpadScriptKeyDescriptor(
-                        id: "restart",
-                        systemName: "arrow.counterclockwise",
-                        accessibilityID: "button.trackpad.special.restart",
-                        accessibilityLabel: AppUIStrings.timelineTrackpadSpecialScriptRestartTitle,
-                        action: .restart
+                        id: "cursor_right",
+                        text: "->",
+                        accessibilityID: "button.trackpad.special.cursor_right",
+                        accessibilityLabel: AppUIStrings.keyboardNavigationRightTitle,
+                        action: .cursorRight
                     )
                 ]
             ]
@@ -207,14 +192,14 @@ struct TrackpadSpecialTouchAreaView: View {
             [
                 TrackpadScriptKeyDescriptor(
                     id: "previous",
-                    systemName: "arrow.left",
+                    text: "<<",
                     accessibilityID: "button.trackpad.special.previous",
                     accessibilityLabel: AppUIStrings.timelineTrackpadSpecialScriptPreviousTitle,
                     action: .previous
                 ),
                 TrackpadScriptKeyDescriptor(
                     id: "next",
-                    systemName: "arrow.right",
+                    text: ">>",
                     accessibilityID: "button.trackpad.special.next",
                     accessibilityLabel: AppUIStrings.timelineTrackpadSpecialScriptNextTitle,
                     action: .next
@@ -295,14 +280,21 @@ struct SpecialTouchAreaButtonStyle: ButtonStyle {
         return Button {
             handleScriptAction(descriptor.action)
         } label: {
-            Image(systemName: descriptor.systemName)
-                .font(.system(size: 12, weight: .semibold))
-                .overlay(alignment: .topLeading) {
-                    if descriptor.id == "record", showsRecordPremiumBadge {
-                        PremiumCrownBadgeView(compact: true)
-                            .offset(x: -6, y: -6)
-                    }
+            Group {
+                if let text = descriptor.text {
+                    Text(text)
+                        .font(.system(size: 15, weight: .black, design: .monospaced))
+                } else if let systemName = descriptor.systemName {
+                    Image(systemName: systemName)
+                        .font(.system(size: 12, weight: .semibold))
                 }
+            }
+            .overlay(alignment: .topLeading) {
+                if descriptor.id == "record", showsRecordPremiumBadge {
+                    PremiumCrownBadgeView(compact: true)
+                        .offset(x: -6, y: -6)
+                }
+            }
         }
         .buttonStyle(SpecialTouchAreaButtonStyle(
             enabled: enabled,
@@ -323,6 +315,10 @@ struct SpecialTouchAreaButtonStyle: ButtonStyle {
             onScriptPrevious()
         case .next:
             onScriptNext()
+        case .cursorLeft:
+            onCursorLeft()
+        case .cursorRight:
+            onCursorRight()
         case .playback:
             onTogglePlayback()
         case .repeatPlayback:
@@ -338,6 +334,8 @@ struct SpecialTouchAreaButtonStyle: ButtonStyle {
 enum TrackpadScriptAction: Equatable {
     case previous
     case next
+    case cursorLeft
+    case cursorRight
     case playback
     case repeatPlayback
     case restart
@@ -346,10 +344,41 @@ enum TrackpadScriptAction: Equatable {
 
 struct TrackpadScriptKeyDescriptor: Identifiable, Equatable {
     let id: String
-    let systemName: String
+    let systemName: String?
+    let text: String?
     let accessibilityID: String
     let accessibilityLabel: String
     let action: TrackpadScriptAction
+
+    init(
+        id: String,
+        systemName: String,
+        accessibilityID: String,
+        accessibilityLabel: String,
+        action: TrackpadScriptAction
+    ) {
+        self.id = id
+        self.systemName = systemName
+        self.text = nil
+        self.accessibilityID = accessibilityID
+        self.accessibilityLabel = accessibilityLabel
+        self.action = action
+    }
+
+    init(
+        id: String,
+        text: String,
+        accessibilityID: String,
+        accessibilityLabel: String,
+        action: TrackpadScriptAction
+    ) {
+        self.id = id
+        self.systemName = nil
+        self.text = text
+        self.accessibilityID = accessibilityID
+        self.accessibilityLabel = accessibilityLabel
+        self.action = action
+    }
 }
 
 enum TrackpadSpecialTouchMode: Equatable {

@@ -183,6 +183,10 @@ final class EditorTextInputNavigationController: ObservableObject {
         activateKeyboardRetention()
     }
 
+    func keepKeyboardRetentionActive() {
+        activateKeyboardRetention()
+    }
+
     func handleKeyboardRetentionTextInput(_ text: String) {
         guard let segmentID = keyboardRetentionInputSegmentID,
               !text.isEmpty else {

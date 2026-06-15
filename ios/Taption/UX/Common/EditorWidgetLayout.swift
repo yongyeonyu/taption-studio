@@ -590,7 +590,13 @@ enum EditorWidgetLayoutBuilder {
                 - EditorWaveformLayoutMetrics.subtitleSegmentsTopSpacing
                 - topReservedHeight
         )
-        let waveformHeight = min(waveformFrame.height, max(1, availableTopHeight - 1))
+        let isLandscapeKeyboardEditing = keyboardHeight > 80
+            && containerHeight <= bottomMenuFrame.width
+        let maximumWaveformHeight = max(1, availableTopHeight - 1)
+        let desiredWaveformHeight = isLandscapeKeyboardEditing
+            ? waveformFrame.height * 0.5
+            : waveformFrame.height
+        let waveformHeight = min(desiredWaveformHeight, maximumWaveformHeight)
         let topPanelHeight = max(1, availableTopHeight - waveformHeight)
         let topPanelY = topReservedHeight
         let waveformY = topPanelY + topPanelHeight

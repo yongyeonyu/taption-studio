@@ -18,6 +18,7 @@ struct SubtitleMultilineTextInputView: UIViewRepresentable {
     var onEscape: (() -> Void)?
     var onTabPressed: (() -> Void)? = nil
     var isInputLocked = false
+    var keepsKeyboardLocked = false
 
     func makeCoordinator() -> Coordinator {
         Coordinator(parent: self)
@@ -83,15 +84,18 @@ struct SubtitleMultilineTextInputView: UIViewRepresentable {
         uiView.onTabPressed = {
             context.coordinator.parent.onTabPressed?()
         }
-        if let keyboardNavigationController = keyboardNavigationController,
-           let keyboardNavigationSegmentID = keyboardNavigationSegmentID {
-            uiView.shouldBlockResignFirstResponder = {
-                keyboardNavigationController.shouldBlockKeyboardResignDuringNavigation(
-                    for: keyboardNavigationSegmentID
-                )
+        uiView.shouldBlockResignFirstResponder = {
+            let parent = context.coordinator.parent
+            if parent.keepsKeyboardLocked {
+                return true
             }
-        } else {
-            uiView.shouldBlockResignFirstResponder = nil
+            guard let keyboardNavigationController = parent.keyboardNavigationController,
+                  let keyboardNavigationSegmentID = parent.keyboardNavigationSegmentID else {
+                return false
+            }
+            return keyboardNavigationController.shouldBlockKeyboardResignDuringNavigation(
+                for: keyboardNavigationSegmentID
+            )
         }
 
         let clampedText = SubtitleMultilineTextPolicy.clampedToMaxLines(text)

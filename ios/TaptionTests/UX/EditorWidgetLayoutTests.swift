@@ -204,7 +204,7 @@ struct EditorWidgetLayoutTests {
         #expect(adjustedEditor.height == adjustedVideo.height)
         #expect(adjustedEditor.height < subtitleEditorFrame.height)
         #expect(adjustedVideo.height < videoPlayerFrame.height)
-        #expect(adjustedWaveform.height == waveformFrame.height)
+        #expect(adjustedWaveform.height == waveformFrame.height * 0.5)
         #expect(
             adjustedWaveform.maxY + EditorWaveformLayoutMetrics.subtitleSegmentsTopSpacing
                 == liftedSegmentsFrame.minY

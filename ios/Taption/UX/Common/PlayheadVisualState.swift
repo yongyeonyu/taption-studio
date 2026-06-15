@@ -112,74 +112,123 @@ enum TimelineWaveformPlayheadMetrics {
         rulerHeight + rulerDividerHeight
     }
 
+    static func scaledRulerHeight(verticalScale: CGFloat = 1) -> CGFloat {
+        max(1, rulerHeight * max(0.25, min(1, verticalScale)))
+    }
+
+    static func waveformAreaTopY(verticalScale: CGFloat = 1) -> CGFloat {
+        scaledRulerHeight(verticalScale: verticalScale) + rulerDividerHeight
+    }
+
     static func clampedLineEndY(canvasHeight: CGFloat, lineEndY: CGFloat?) -> CGFloat {
         max(1, min(canvasHeight, lineEndY ?? max(1, canvasHeight)))
     }
 
-    static func waveformAreaHeight(canvasHeight: CGFloat, lineEndY: CGFloat?) -> CGFloat {
+    static func waveformAreaHeight(
+        canvasHeight: CGFloat,
+        lineEndY: CGFloat?,
+        verticalScale: CGFloat = 1
+    ) -> CGFloat {
         let lineEnd = clampedLineEndY(canvasHeight: canvasHeight, lineEndY: lineEndY)
-        return max(0, lineEnd - waveformAreaTopY)
+        return max(0, lineEnd - waveformAreaTopY(verticalScale: verticalScale))
     }
 
     static func waveformHandleHeight(
         canvasHeight: CGFloat,
-        lineEndY: CGFloat?
+        lineEndY: CGFloat?,
+        verticalScale: CGFloat = 1
     ) -> CGFloat {
-        waveformAreaHeight(canvasHeight: canvasHeight, lineEndY: lineEndY)
+        waveformAreaHeight(
+            canvasHeight: canvasHeight,
+            lineEndY: lineEndY,
+            verticalScale: verticalScale
+        )
             * CGFloat(PlayheadVisualState.waveformHandleVisibleHeightScale)
     }
 
     static func waveformLineTopY(
         canvasHeight: CGFloat,
-        lineEndY: CGFloat?
+        lineEndY: CGFloat?,
+        verticalScale: CGFloat = 1
     ) -> CGFloat {
-        let waveformLineHeight = waveformAreaHeight(canvasHeight: canvasHeight, lineEndY: lineEndY)
+        let waveformLineHeight = waveformAreaHeight(
+            canvasHeight: canvasHeight,
+            lineEndY: lineEndY,
+            verticalScale: verticalScale
+        )
         let handleHeight = waveformHandleHeight(
             canvasHeight: canvasHeight,
-            lineEndY: lineEndY
+            lineEndY: lineEndY,
+            verticalScale: verticalScale
         )
         let areaClearance = max(0, waveformLineHeight - handleHeight)
-        return waveformAreaTopY + areaClearance / 2
+        return waveformAreaTopY(verticalScale: verticalScale) + areaClearance / 2
     }
 
     static func waveformHandleTopY(
         canvasHeight: CGFloat,
-        lineEndY: CGFloat?
+        lineEndY: CGFloat?,
+        verticalScale: CGFloat = 1
     ) -> CGFloat {
-        waveformLineTopY(canvasHeight: canvasHeight, lineEndY: lineEndY)
+        waveformLineTopY(
+            canvasHeight: canvasHeight,
+            lineEndY: lineEndY,
+            verticalScale: verticalScale
+        )
     }
 
     static func waveformHandleCenterY(
         canvasHeight: CGFloat,
-        lineEndY: CGFloat?
+        lineEndY: CGFloat?,
+        verticalScale: CGFloat = 1
     ) -> CGFloat {
-        let handleTopY = waveformHandleTopY(canvasHeight: canvasHeight, lineEndY: lineEndY)
-        return handleTopY + waveformHandleHeight(canvasHeight: canvasHeight, lineEndY: lineEndY) / 2
+        let handleTopY = waveformHandleTopY(
+            canvasHeight: canvasHeight,
+            lineEndY: lineEndY,
+            verticalScale: verticalScale
+        )
+        return handleTopY + waveformHandleHeight(
+            canvasHeight: canvasHeight,
+            lineEndY: lineEndY,
+            verticalScale: verticalScale
+        ) / 2
     }
 
     static func resolvedWaveformHandleCenterY(
         waveformWidgetHeight: CGFloat,
-        lineEndY: CGFloat? = nil
+        lineEndY: CGFloat? = nil,
+        verticalScale: CGFloat = 1
     ) -> CGFloat {
         let safeHeight = max(1, waveformWidgetHeight)
-        return waveformHandleCenterY(canvasHeight: safeHeight, lineEndY: lineEndY)
+        return waveformHandleCenterY(
+            canvasHeight: safeHeight,
+            lineEndY: lineEndY,
+            verticalScale: verticalScale
+        )
     }
 
     static func resolvedWaveformHandleHeight(
         waveformWidgetHeight: CGFloat,
-        lineEndY: CGFloat? = nil
+        lineEndY: CGFloat? = nil,
+        verticalScale: CGFloat = 1
     ) -> CGFloat {
         let safeHeight = max(1, waveformWidgetHeight)
-        return waveformHandleHeight(canvasHeight: safeHeight, lineEndY: lineEndY)
+        return waveformHandleHeight(
+            canvasHeight: safeHeight,
+            lineEndY: lineEndY,
+            verticalScale: verticalScale
+        )
     }
 
     static func resolvedSliceGripCenterY(
         waveformWidgetHeight: CGFloat,
-        lineEndY: CGFloat? = nil
+        lineEndY: CGFloat? = nil,
+        verticalScale: CGFloat = 1
     ) -> CGFloat {
         let actualHandleCenterY = waveformHandleCenterY(
             canvasHeight: max(1, waveformWidgetHeight),
-            lineEndY: lineEndY
+            lineEndY: lineEndY,
+            verticalScale: verticalScale
         )
         return actualHandleCenterY + CGFloat(PlayheadVisualState.waveformSliceGripCenterYOffset)
     }
@@ -325,7 +374,8 @@ struct PlayheadInteractiveSliceLayout: Equatable, Sendable {
     static func resolve(
         waveformWidgetFrame: CGRect,
         subtitleSegmentsWidgetFrame: CGRect,
-        editorInterfaceSettings: EditorInterfaceSettings
+        editorInterfaceSettings: EditorInterfaceSettings,
+        waveformVerticalScale: CGFloat = 1
     ) -> PlayheadInteractiveSliceLayout {
         let trackGeometry = TimelineSubtitleTrackGeometry.resolve(
             subtitleSegmentsFrame: subtitleSegmentsWidgetFrame,
@@ -333,18 +383,21 @@ struct PlayheadInteractiveSliceLayout: Equatable, Sendable {
         )
         let ovalHandleCenterY = waveformWidgetFrame.minY + TimelineWaveformPlayheadMetrics.waveformHandleCenterY(
             canvasHeight: waveformWidgetFrame.height,
-            lineEndY: nil
+            lineEndY: nil,
+            verticalScale: waveformVerticalScale
         )
         let ovalHandleHeight = max(
             CGFloat(PlayheadVisualState.subtitleTrackHandleTouchTargetSize),
             TimelineWaveformPlayheadMetrics.waveformAreaHeight(
                 canvasHeight: waveformWidgetFrame.height,
-                lineEndY: nil
+                lineEndY: nil,
+                verticalScale: waveformVerticalScale
             )
         )
         let gripRestingCenterY = waveformWidgetFrame.minY + TimelineWaveformPlayheadMetrics.resolvedSliceGripCenterY(
             waveformWidgetHeight: waveformWidgetFrame.height,
-            lineEndY: nil
+            lineEndY: nil,
+            verticalScale: waveformVerticalScale
         )
         return PlayheadInteractiveSliceLayout(
             ovalHandleCenterY: ovalHandleCenterY,

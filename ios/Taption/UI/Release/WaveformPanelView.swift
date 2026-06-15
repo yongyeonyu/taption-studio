@@ -18,6 +18,7 @@ struct WaveformPanelView: View {
     let onPlayheadScrubActivityChanged: (Bool) -> Void
     let onScrubToFrame: ((Int, Bool) -> Void)?
     let activeSubtitleText: String
+    var verticalScale: CGFloat = 1
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
 
     var body: some View {
@@ -26,7 +27,8 @@ struct WaveformPanelView: View {
                 let totalFrames = max(timelineTotalFrames, 1)
                 let waveformPlayheadCenterY = TimelineWaveformPlayheadMetrics.waveformHandleCenterY(
                     canvasHeight: max(1, proxy.size.height),
-                    lineEndY: nil
+                    lineEndY: nil,
+                    verticalScale: verticalScale
                 )
 
                 ZStack(alignment: .topLeading) {
@@ -48,7 +50,7 @@ struct WaveformPanelView: View {
                         onPlayheadLongPress: onRequestFrameJump,
                         activeSubtitleText: activeSubtitleText
                     ) { layout, size in
-                        let rulerHeight = TimelineWaveformPlayheadMetrics.rulerHeight
+                        let rulerHeight = TimelineWaveformPlayheadMetrics.scaledRulerHeight(verticalScale: verticalScale)
                         let rulerDividerHeight = TimelineWaveformPlayheadMetrics.rulerDividerHeight
                         let waveformHeight = max(1, size.height - rulerHeight - rulerDividerHeight)
                         VStack(alignment: .leading, spacing: 0) {
@@ -127,4 +129,3 @@ struct WaveformPanelView: View {
     }
 
 }
-

@@ -104,12 +104,17 @@ extension EditorCanvasView {
         containerHeight: CGFloat
     ) -> CGRect? {
         widgetFrame(for: .subtitleSegments, from: specs, topReservedHeight: topReservedHeight).map { frame in
-            KeyboardNavigationOverlayPolicy.subtitleSegmentsKeyboardLiftedFrame(
+            let waveformFrame = widgetFrame(for: .waveform, from: specs, topReservedHeight: topReservedHeight)
+            return KeyboardNavigationOverlayPolicy.subtitleSegmentsKeyboardLiftedFrame(
                 frame,
                 topReservedHeight: topReservedHeight,
                 containerHeight: containerHeight,
                 keyboardHeight: keyboardHeight,
-                focusedVisibleHeight: subtitleSegmentKeyboardLiftVisibleHeight(forPanelHeight: frame.height),
+                focusedVisibleHeight: subtitleSegmentKeyboardLiftVisibleHeight(
+                    forPanelHeight: frame.height,
+                    waveformHeight: waveformFrame?.height ?? 0,
+                    isLandscape: frame.width > containerHeight
+                ),
                 isSubtitleEditorTextFocused: isSubtitleEditorTextFocused,
                 editingSubtitleEditorID: editingSubtitleEditorID,
                 isTimelineSubtitleTextFocused: isTimelineSubtitleTextFocused,
@@ -118,7 +123,11 @@ extension EditorCanvasView {
         }
     }
 
-    func subtitleSegmentKeyboardLiftVisibleHeight(forPanelHeight panelHeight: CGFloat) -> CGFloat {
+    func subtitleSegmentKeyboardLiftVisibleHeight(
+        forPanelHeight panelHeight: CGFloat,
+        waveformHeight: CGFloat = 0,
+        isLandscape: Bool = false
+    ) -> CGFloat {
         let segmentBlockHeight = EditorTextScaleMetrics.timelineSegmentBlockHeight(
             for: editorInterfaceSettings
         )
@@ -127,6 +136,14 @@ extension EditorCanvasView {
             trackHeightOverride: segmentBlockHeight + 6,
             isPlaybackWidgetAtTop: editorInterfaceSettings.playbackWidgetPosition == .topOfTouchpad
         )
-        return metrics.keyboardLiftVisibleHeight
+        guard isLandscape,
+              keyboardHeight > 80,
+              editingTimelineSubtitleID != nil else {
+            return metrics.keyboardLiftVisibleHeight
+        }
+        let editorRowReduction = SubtitleEditorPanelLayoutMetrics.singleLineRowHeight
+        let waveformReduction = max(0, waveformHeight * 0.5)
+        let extraTrackpadHeight = min(metrics.trackpadHeight, editorRowReduction + waveformReduction)
+        return metrics.keyboardLiftVisibleHeight + extraTrackpadHeight
     }
 }

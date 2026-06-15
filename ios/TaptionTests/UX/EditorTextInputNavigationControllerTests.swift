@@ -56,6 +56,17 @@ struct EditorTextInputNavigationControllerTests {
     }
 
     @MainActor
+    @Test func keyboardLockCanKeepRetentionActiveWithoutTransferState() {
+        let controller = EditorTextInputNavigationController()
+
+        controller.keepKeyboardRetentionActive()
+
+        #expect(controller.isKeyboardRetentionActive)
+        #expect(controller.pendingSubtitleEditorTransferTargetID == nil)
+        #expect(controller.keyboardRetentionInputSegmentID == nil)
+    }
+
+    @MainActor
     @Test func focusAcquisitionSkipsAlreadyEditingTargetSegment() {
         let controller = EditorTextInputNavigationController()
         let currentID = UUID()
