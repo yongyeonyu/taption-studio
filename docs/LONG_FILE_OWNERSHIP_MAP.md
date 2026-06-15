@@ -8,7 +8,7 @@
 
 | File | Lines | Note |
 | --- | ---: | --- |
-| `Taption/Core/Release/Media/AV1HEVCTranscodingService.swift` | 2,066 | AV1 -> HEVC compatibility transcode owner. 가장 큰 release media 파일이라 lifecycle / cancellation / temp-file cleanup seam 우선 점검 |
+| `Taption/Core/Release/Media/AV1HEVCTranscodingService.swift` | 2,168 | AV1 -> HEVC compatibility transcode owner. 2026-06-16 active export/output state scope, fallback cancellation propagation, `videoOnlyOutputURL` cleanup, VLC progress throttle, iOS 18 AVFoundation async export/image generation migration 정리 |
 | `Taption/Core/Beta/Export/LumaProjectExport.swift` | 1,447 | 루마 프로젝트 XML 익스포터 |
 | `Taption/Core/Beta/Export/SubtitleVideoExportRenderer.swift` | 1,415 | 자막 비디오 렌더러 로직. 2026-06-16 stdout `print`를 OSLog로 치환하고 pure render DTO/accessor actor-isolation 경고를 정리 |
 | `Taption/UI/Release/ContentViewModel.swift` | 1,091 | release ViewModel facade. 기존 5,062줄에서 분할됐지만 상태 ownership seam 계속 점검 |
@@ -35,9 +35,9 @@
   - 광고 및 상품 안내 Strings
   - 일반 설정 및 도움말 Strings
 - `AV1HEVCTranscodingService.swift`
-  - transcode session state machine
-  - temp workspace / sibling copy lifecycle
-  - cancellation and progress reporting
+  - software fallback reader/writer failure context detail 보강
+  - temp workspace / sibling copy lifecycle final release proof
+  - AVFoundation direct export modern API regression proof 확대
 - `EditorCanvasView.swift`
   - 팝업/시트 모달 컨테이너 분리
   - 상단 툴바 및 네비게이션 헤더 분리

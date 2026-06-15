@@ -109,6 +109,10 @@ final class AV1HEVCTranscodingService {
         onEvent: AV1HEVCTranscodeEventHandler? = nil
     ) async throws -> AV1HEVCTranscodeResult {
         lastFailureContext = nil
+        clearActiveTranscodeState()
+        defer {
+            clearActiveTranscodeState()
+        }
         try TaptionTemporaryWorkspace.ensureDirectory(request.outputDirectory)
         return try await withAV1TranscodeSourceAsset(request.source) { asset in
             try await transcodeAV1ToHEVC(
@@ -165,15 +169,12 @@ final class AV1HEVCTranscodingService {
                 ),
                 to: onEvent
             )
+            discardActiveOutputFile()
+            clearActiveTranscodeState()
             guard let exportComposition = await AVAssetExportSessionFeasibility.makeExportComposition(from: asset) else {
                 throw error
             }
 
-            if let failedOutputURL = activeOutputURL {
-                try? FileManager.default.removeItem(at: failedOutputURL)
-            }
-            activeExportSession = nil
-            activeOutputURL = nil
             await emit(.progress(0.01), to: onEvent)
             await emit(.statusMessage("Retrying H.265 conversion..."), to: onEvent)
             do {
@@ -204,11 +205,8 @@ final class AV1HEVCTranscodingService {
                     ),
                     to: onEvent
                 )
-                if let failedOutputURL = activeOutputURL {
-                    try? FileManager.default.removeItem(at: failedOutputURL)
-                }
-                activeExportSession = nil
-                activeOutputURL = nil
+                discardActiveOutputFile()
+                clearActiveTranscodeState()
                 await emit(.progress(0.02), to: onEvent)
                 await emit(.statusMessage("Switching to software H.265 conversion..."), to: onEvent)
                 do {
@@ -225,11 +223,8 @@ final class AV1HEVCTranscodingService {
                 } catch is AV1HEVCTranscodeCancellationError {
                     throw AV1HEVCTranscodeCancellationError()
                 } catch {
-                    if let failedOutputURL = activeOutputURL {
-                        try? FileManager.default.removeItem(at: failedOutputURL)
-                    }
-                    activeExportSession = nil
-                    activeOutputURL = nil
+                    discardActiveOutputFile()
+                    clearActiveTranscodeState()
                     await emit(
                         .retrying(
                             AV1HEVCTranscodeRetryContext(
@@ -259,11 +254,8 @@ final class AV1HEVCTranscodingService {
                     } catch is AV1HEVCTranscodeCancellationError {
                         throw AV1HEVCTranscodeCancellationError()
                     } catch {
-                        if let failedOutputURL = activeOutputURL {
-                            try? FileManager.default.removeItem(at: failedOutputURL)
-                        }
-                        activeExportSession = nil
-                        activeOutputURL = nil
+                        discardActiveOutputFile()
+                        clearActiveTranscodeState()
                         await emit(
                             .retrying(
                                 AV1HEVCTranscodeRetryContext(
@@ -309,16 +301,16 @@ final class AV1HEVCTranscodingService {
         )
         let exportSession = exportConfiguration.session
         let outputURL = exportConfiguration.outputURL
+        let outputFileType = exportConfiguration.outputFileType
 
-        activeExportSession = exportSession
-        activeOutputURL = outputURL
+        setActiveTranscodeState(outputURL: outputURL, exportSession: exportSession)
         await emit(.statusMessage(strategy.initialStatusMessage), to: onEvent)
         await emit(
             .sessionPrepared(
                 AV1HEVCTranscodePreparedSession(
                     strategy: strategy,
                     preset: exportSession.presetName,
-                    outputType: exportSession.outputFileType?.rawValue ?? "",
+                    outputType: outputFileType.rawValue,
                     usesVideoComposition: applyVideoComposition,
                     includesAudio: nil,
                     targetWidth: nil,
@@ -329,35 +321,68 @@ final class AV1HEVCTranscodingService {
             to: onEvent
         )
 
-        let progressTask = Task { [weak self] in
-            while !Task.isCancelled {
-                let status = exportSession.status
-                if status == .exporting || status == .waiting {
-                    let progress = max(0.02, Double(exportSession.progress))
-                    await self?.emit(.progress(min(progress, 0.99)), to: onEvent)
-                } else if status == .completed || status == .failed || status == .cancelled {
-                    break
-                }
-                try? await Task.sleep(nanoseconds: 100_000_000)
-            }
+        let progressTask = monitorExportProgress(exportSession) { [weak self] progress in
+            await self?.emit(.progress(min(max(progress, 0.02), 0.99)), to: onEvent)
         }
-
-        await exportSession.export()
+        do {
+            try await runExportSession(
+                exportSession,
+                outputURL: outputURL,
+                outputFileType: outputFileType
+            )
+        } catch {
+            progressTask.cancel()
+            await progressTask.value
+            throw error
+        }
         progressTask.cancel()
+        await progressTask.value
 
-        if exportSession.status == .cancelled {
-            throw AV1HEVCTranscodeCancellationError()
-        }
-
-        guard exportSession.status == .completed else {
-            throw exportSession.error ?? NSError(
+        guard FileManager.default.fileExists(atPath: outputURL.path) else {
+            let error = NSError(
                 domain: "AV1Transcoder",
                 code: -2,
-                userInfo: [NSLocalizedDescriptionKey: "Export not completed (Status: \(exportSession.status.rawValue))."]
+                userInfo: [NSLocalizedDescriptionKey: "Export completed without a finalized output file."]
             )
+            recordFailureContext(error: error)
+            throw error
         }
 
         return outputURL
+    }
+
+    private func monitorExportProgress(
+        _ exportSession: AVAssetExportSession,
+        onProgress: @escaping @Sendable (Double) async -> Void
+    ) -> Task<Void, Never> {
+        Task {
+            for await state in exportSession.states(updateInterval: 0.1) {
+                guard !Task.isCancelled else { break }
+                guard case .exporting(let progress) = state else {
+                    continue
+                }
+                let fraction = progress.fractionCompleted
+                guard fraction.isFinite else {
+                    continue
+                }
+                await onProgress(min(max(fraction, 0), 1))
+            }
+        }
+    }
+
+    private func runExportSession(
+        _ exportSession: AVAssetExportSession,
+        outputURL: URL,
+        outputFileType: AVFileType
+    ) async throws {
+        do {
+            try await exportSession.export(to: outputURL, as: outputFileType)
+        } catch is CancellationError {
+            throw AV1HEVCTranscodeCancellationError()
+        } catch {
+            recordFailureContext(error: error)
+            throw error
+        }
     }
 
     private func performAV1HEVCReaderWriterExport(
@@ -371,8 +396,7 @@ final class AV1HEVCTranscodingService {
             outputDirectory: outputDirectory
         )
 
-        activeExportSession = nil
-        activeOutputURL = configuration.outputURL
+        setActiveTranscodeState(outputURL: configuration.outputURL)
         await emit(.progress(0.02), to: onEvent)
         await emit(.statusMessage(strategy.initialStatusMessage), to: onEvent)
         await emit(
@@ -414,8 +438,7 @@ final class AV1HEVCTranscodingService {
             outputDirectory: outputDirectory
         )
 
-        activeExportSession = nil
-        activeOutputURL = configuration.outputURL
+        setActiveTranscodeState(outputURL: configuration.outputURL)
         await emit(.progress(0.03), to: onEvent)
         await emit(.statusMessage(strategy.initialStatusMessage), to: onEvent)
         await emit(
@@ -439,14 +462,19 @@ final class AV1HEVCTranscodingService {
             asset: asset,
             outputDirectory: outputDirectory
         ) { sourceURL in
-            try await Task.detached(priority: .userInitiated) {
-                try await AV1VLCVideoOnlyHEVCTranscoder.transcode(
-                    sourceURL: sourceURL,
-                    configuration: configuration
-                ) { progress in
-                    await Self.emitEvent(.progress(min(max(0.03 + (progress * 0.92), 0.03), 0.95)), to: onEvent)
+            var didFinalizeOutput = false
+            defer {
+                if !didFinalizeOutput {
+                    try? FileManager.default.removeItem(at: configuration.videoOnlyOutputURL)
                 }
-            }.value
+            }
+
+            try await AV1VLCVideoOnlyHEVCTranscoder.transcode(
+                sourceURL: sourceURL,
+                configuration: configuration
+            ) { progress in
+                await Self.emitEvent(.progress(min(max(0.03 + (progress * 0.92), 0.03), 0.95)), to: onEvent)
+            }
 
             await self.emit(.progress(0.95), to: onEvent)
             await self.emit(
@@ -464,6 +492,7 @@ final class AV1HEVCTranscodingService {
             ) { progress in
                 await self.emit(.progress(min(max(0.95 + (progress * 0.04), 0.95), 0.99)), to: onEvent)
             }
+            didFinalizeOutput = true
             await self.emit(.progress(0.99), to: onEvent)
             return finalURL
         }
@@ -481,8 +510,7 @@ final class AV1HEVCTranscodingService {
             outputDirectory: outputDirectory
         )
 
-        activeExportSession = nil
-        activeOutputURL = configuration.outputURL
+        setActiveTranscodeState(outputURL: configuration.outputURL)
         await emit(.progress(0.03), to: onEvent)
         await emit(.statusMessage(strategy.initialStatusMessage), to: onEvent)
         await emit(
@@ -506,14 +534,19 @@ final class AV1HEVCTranscodingService {
             asset: asset,
             outputDirectory: outputDirectory
         ) { sourceURL in
-            try await Task.detached(priority: .userInitiated) {
-                try await AV1ImageGeneratorHEVCTranscoder.transcode(
-                    sourceURL: sourceURL,
-                    configuration: configuration
-                ) { progress in
-                    await Self.emitEvent(.progress(min(max(0.03 + (progress * 0.92), 0.03), 0.95)), to: onEvent)
+            var didFinalizeOutput = false
+            defer {
+                if !didFinalizeOutput {
+                    try? FileManager.default.removeItem(at: configuration.videoOnlyOutputURL)
                 }
-            }.value
+            }
+
+            try await AV1ImageGeneratorHEVCTranscoder.transcode(
+                sourceURL: sourceURL,
+                configuration: configuration
+            ) { progress in
+                await Self.emitEvent(.progress(min(max(0.03 + (progress * 0.92), 0.03), 0.95)), to: onEvent)
+            }
 
             await self.emit(.progress(0.95), to: onEvent)
             await self.emit(
@@ -531,6 +564,7 @@ final class AV1HEVCTranscodingService {
             ) { progress in
                 await self.emit(.progress(min(max(0.95 + (progress * 0.04), 0.95), 0.99)), to: onEvent)
             }
+            didFinalizeOutput = true
             await self.emit(.progress(0.99), to: onEvent)
             return finalURL
         }
@@ -546,9 +580,11 @@ final class AV1HEVCTranscodingService {
             renderWidth: profile.renderWidth,
             renderHeight: profile.renderHeight
         )
-        let compatiblePresets = AVAssetExportSession.exportPresets(compatibleWith: asset)
-        guard let presetName = presetCandidates.first(where: { compatiblePresets.contains($0) }),
-              let exportSession = AVAssetExportSession(asset: asset, presetName: presetName) else {
+        guard let presetName = await firstCompatibleExportPreset(
+            from: presetCandidates,
+            for: asset
+        ),
+        let exportSession = AVAssetExportSession(asset: asset, presetName: presetName) else {
             throw NSError(
                 domain: "AV1Transcoder",
                 code: -1,
@@ -570,7 +606,8 @@ final class AV1HEVCTranscodingService {
         }
         return AV1HEVCExportSessionConfiguration(
             session: exportSession,
-            outputURL: outputURL
+            outputURL: outputURL,
+            outputFileType: outputFileType
         )
     }
 
@@ -714,18 +751,24 @@ final class AV1HEVCTranscodingService {
         exportSession.outputURL = outputURL
         exportSession.outputFileType = outputFileType
         exportSession.shouldOptimizeForNetworkUse = false
-        await exportSession.export()
-
-        if exportSession.status == .cancelled {
-            throw AV1HEVCTranscodeCancellationError()
+        do {
+            try await runExportSession(
+                exportSession,
+                outputURL: outputURL,
+                outputFileType: outputFileType
+            )
+        } catch {
+            try? FileManager.default.removeItem(at: outputURL)
+            throw error
         }
-        guard exportSession.status == .completed,
-              FileManager.default.fileExists(atPath: outputURL.path) else {
-            throw exportSession.error ?? NSError(
+        guard FileManager.default.fileExists(atPath: outputURL.path) else {
+            let error = NSError(
                 domain: "AV1Transcoder",
                 code: -52,
                 userInfo: [NSLocalizedDescriptionKey: "Failed to stage the AV1 source for software conversion."]
             )
+            recordFailureContext(error: error)
+            throw error
         }
         return outputURL
     }
@@ -733,7 +776,7 @@ final class AV1HEVCTranscodingService {
     private func finalizeAV1VideoOnlyOutputIfNeeded(
         configuration: AV1HEVCVLCConfiguration,
         originalAsset: AVAsset,
-        progressHandler: @escaping (Double) async -> Void
+        progressHandler: @escaping @Sendable (Double) async -> Void
     ) async throws -> URL {
         guard configuration.includesAudio else {
             try? FileManager.default.removeItem(at: configuration.outputURL)
@@ -784,10 +827,13 @@ final class AV1HEVCTranscodingService {
             )
         }
 
-        let compatiblePresets = AVAssetExportSession.exportPresets(compatibleWith: composition)
-        let presetName = compatiblePresets.contains(AVAssetExportPresetPassthrough)
-            ? AVAssetExportPresetPassthrough
-            : AVAssetExportPresetHighestQuality
+        let presetName = await firstCompatibleExportPreset(
+            from: [
+                AVAssetExportPresetPassthrough,
+                AVAssetExportPresetHighestQuality
+            ],
+            for: composition
+        ) ?? AVAssetExportPresetHighestQuality
         guard let exportSession = AVAssetExportSession(asset: composition, presetName: presetName) else {
             throw NSError(
                 domain: "AV1Transcoder",
@@ -797,37 +843,36 @@ final class AV1HEVCTranscodingService {
         }
 
         try? FileManager.default.removeItem(at: configuration.outputURL)
-        exportSession.outputURL = configuration.outputURL
-        exportSession.outputFileType = exportSession.supportedFileTypes.contains(configuration.outputFileType)
+        let outputFileType = exportSession.supportedFileTypes.contains(configuration.outputFileType)
             ? configuration.outputFileType
             : (exportSession.supportedFileTypes.first ?? .mov)
+        exportSession.outputURL = configuration.outputURL
+        exportSession.outputFileType = outputFileType
         exportSession.shouldOptimizeForNetworkUse = true
 
-        let progressTask = Task {
-            while !Task.isCancelled {
-                let status = exportSession.status
-                if status == .exporting || status == .waiting {
-                    await progressHandler(Double(exportSession.progress))
-                } else if status == .completed || status == .failed || status == .cancelled {
-                    break
-                }
-                try? await Task.sleep(nanoseconds: 100_000_000)
-            }
+        let progressTask = monitorExportProgress(exportSession, onProgress: progressHandler)
+        do {
+            try await runExportSession(
+                exportSession,
+                outputURL: configuration.outputURL,
+                outputFileType: outputFileType
+            )
+        } catch {
+            progressTask.cancel()
+            await progressTask.value
+            throw error
         }
-
-        await exportSession.export()
         progressTask.cancel()
+        await progressTask.value
 
-        if exportSession.status == .cancelled {
-            throw AV1HEVCTranscodeCancellationError()
-        }
-        guard exportSession.status == .completed,
-              FileManager.default.fileExists(atPath: configuration.outputURL.path) else {
-            throw exportSession.error ?? NSError(
+        guard FileManager.default.fileExists(atPath: configuration.outputURL.path) else {
+            let error = NSError(
                 domain: "AV1Transcoder",
                 code: -55,
                 userInfo: [NSLocalizedDescriptionKey: "Failed to finalize the H.265 audio mix."]
             )
+            recordFailureContext(error: error)
+            throw error
         }
 
         try? FileManager.default.removeItem(at: configuration.videoOnlyOutputURL)
@@ -913,12 +958,57 @@ final class AV1HEVCTranscodingService {
 
     @discardableResult
     private func captureFailureContext() -> AV1HEVCTranscodeFailureContext {
+        let context = lastFailureContext ?? AV1HEVCTranscodeFailureContext(statusRaw: -1, error: nil)
+        lastFailureContext = context
+        return context
+    }
+
+    @discardableResult
+    private func recordFailureContext(
+        statusRaw: Int = -1,
+        error: Error?
+    ) -> AV1HEVCTranscodeFailureContext {
         let context = AV1HEVCTranscodeFailureContext(
-            statusRaw: activeExportSession?.status.rawValue ?? -1,
-            error: activeExportSession?.error as NSError?
+            statusRaw: statusRaw,
+            error: error.map { $0 as NSError }
         )
         lastFailureContext = context
         return context
+    }
+
+    private func firstCompatibleExportPreset(
+        from presets: [String],
+        for asset: AVAsset,
+        outputFileType: AVFileType? = nil
+    ) async -> String? {
+        for preset in presets {
+            if await AVAssetExportSession.compatibility(
+                ofExportPreset: preset,
+                with: asset,
+                outputFileType: outputFileType
+            ) {
+                return preset
+            }
+        }
+        return nil
+    }
+
+    private func setActiveTranscodeState(
+        outputURL: URL,
+        exportSession: AVAssetExportSession? = nil
+    ) {
+        activeExportSession = exportSession
+        activeOutputURL = outputURL
+    }
+
+    private func clearActiveTranscodeState() {
+        activeExportSession = nil
+        activeOutputURL = nil
+    }
+
+    private func discardActiveOutputFile() {
+        guard let activeOutputURL else { return }
+        try? FileManager.default.removeItem(at: activeOutputURL)
     }
 
     private func emit(
@@ -976,6 +1066,7 @@ private struct AV1TranscodeVideoProfile {
 private struct AV1HEVCExportSessionConfiguration {
     let session: AVAssetExportSession
     let outputURL: URL
+    let outputFileType: AVFileType
 }
 
 private struct AV1HEVCReaderWriterConfiguration {
@@ -1703,9 +1794,7 @@ private enum AV1ImageGeneratorHEVCTranscoder {
                     break
                 }
 
-                let cgImage = try autoreleasepool {
-                    try generator.copyCGImage(at: presentationTime, actualTime: nil)
-                }
+                let cgImage = try await generator.image(at: presentationTime).image
 
                 var pixelBuffer: CVPixelBuffer?
                 guard CVPixelBufferPoolCreatePixelBuffer(
@@ -1781,12 +1870,14 @@ private final class AV1VLCFrameWriterContext: @unchecked Sendable {
     private let targetSize: CGSize
     private let frameDuration: CMTime
     private let expectedFrameCount: Int
+    private let progressFrameInterval: Int
     nonisolated(unsafe) private let progressHandler: (Double) async -> Void
     private let stateLock = NSLock()
     private let writerQueue = DispatchQueue(label: "com.taption.av1.vlc.writer")
 
     nonisolated(unsafe) private var decodePool: CVPixelBufferPool?
     nonisolated(unsafe) private var currentFrameCountStorage = 0
+    nonisolated(unsafe) private var lastProgressFrameStorage = 0
     nonisolated(unsafe) private var didWriteAnyFrame = false
     nonisolated(unsafe) private var pendingError: Error?
     nonisolated(unsafe) private var cancellationRequested = false
@@ -1806,6 +1897,7 @@ private final class AV1VLCFrameWriterContext: @unchecked Sendable {
         self.targetSize = targetSize
         self.frameDuration = frameDuration
         self.expectedFrameCount = expectedFrameCount
+        self.progressFrameInterval = max(1, expectedFrameCount / 100)
         self.progressHandler = progressHandler
     }
 
@@ -1933,10 +2025,20 @@ private final class AV1VLCFrameWriterContext: @unchecked Sendable {
             stateLock.lock()
             currentFrameCountStorage += 1
             didWriteAnyFrame = true
-            let progress = Double(currentFrameCountStorage) / Double(max(expectedFrameCount, 1))
+            let currentFrameCount = currentFrameCountStorage
+            let shouldReportProgress = currentFrameCount >= expectedFrameCount
+                || currentFrameCount - lastProgressFrameStorage >= progressFrameInterval
+            if shouldReportProgress {
+                lastProgressFrameStorage = currentFrameCount
+            }
+            let progress = shouldReportProgress
+                ? Double(currentFrameCount) / Double(max(expectedFrameCount, 1))
+                : nil
             stateLock.unlock()
-            Task {
-                await progressHandler(min(max(progress, 0), 1))
+            if let progress {
+                Task {
+                    await progressHandler(min(max(progress, 0), 1))
+                }
             }
         }
     }

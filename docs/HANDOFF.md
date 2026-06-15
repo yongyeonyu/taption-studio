@@ -75,6 +75,16 @@ Older dated notes below are historical snapshots. Current version/build/path tru
 should be read from `docs/ACTION_ITEMS.md`, `AGENTS.md`, and the live Xcode
 project before acting on them.
 
+2026-06-16:
+
+- AV1 -> HEVC release-media refactor pass scoped `AV1HEVCTranscodingService`
+  active export/output state to each transcode run, removed software fallback
+  `Task.detached` cancellation breaks, joined export progress polling tasks, and
+  cleaned abandoned `videoOnlyOutputURL` files when VLC/ImageGenerator finalize
+  does not complete. The same pass migrated AVFoundation export/image generation
+  calls to iOS 18 async APIs and rechecked generic iOS build with warning-free
+  output.
+
 2026-06-06:
 
 - historical truth at 2026-06-06 was:
