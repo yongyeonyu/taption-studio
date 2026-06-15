@@ -17,7 +17,7 @@
 | `Taption/UI/Release/ContentViewModel+VoiceInput.swift` | 908 | voice input VM extension |
 | `Taption/UI/Release/ContentViewModel+Import.swift` | 901 | 자막 파일 임포트 VM |
 | `Taption/UI/Beta/ContentViewModel+ExportThirdParty.swift` | 886 | beta third-party export owner |
-| `Taption/Core/Release/Media/VideoFileMetadata.swift` | 880 | video metadata / capability owner |
+| `Taption/Core/Release/Media/VideoFileMetadata.swift` | 890 | video metadata / capability owner. 2026-06-16 async AVFoundation metadata load path로 deprecated sync metadata 접근 제거 |
 | `Taption/UI/Release/VideoPlayerPanelView.swift` | 879 | video playback surface and volume bridge |
 | `Taption/UI/Release/EditorCanvasView.swift` | 848 | 팝업/키보드/위젯 확장 분리 후에도 interaction container owner라 추가 seam 점검 필요 |
 | `Taption/UI/Release/SettingsRelease/EditorSettingsPopupView.swift` | 277 | (277줄 current truth) release settings owner. 세부 섹션은 같은 Release 폴더 하위 확장으로 분리 |

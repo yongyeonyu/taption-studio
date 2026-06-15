@@ -163,7 +163,8 @@ struct VideoFileMetadata: Equatable {
         let duration = max(durationValue.seconds.isFinite ? durationValue.seconds : 0, 0)
         let commonMetadata = loaded?.1 ?? []
         let availableMetadataFormats = loaded?.2 ?? []
-        let assetMetadata = commonMetadata + availableMetadataFormats.flatMap { asset.metadata(forFormat: $0) }
+        let formatMetadata = await metadataItems(for: availableMetadataFormats, in: asset)
+        let assetMetadata = commonMetadata + formatMetadata
         let assetTracks = loaded?.3 ?? []
         let videoTracks = assetTracks.filter { $0.mediaType == .video }
         let audioTracks = assetTracks.filter { $0.mediaType == .audio }
@@ -192,7 +193,7 @@ struct VideoFileMetadata: Equatable {
         let transformedSize = naturalSize.applying(preferredTransform)
         let width = abs(transformedSize.width)
         let height = abs(transformedSize.height)
-        let metadataSourceTimecode = sourceTimecode(from: assetMetadata, fps: fps)
+        let metadataSourceTimecode = await sourceTimecode(from: assetMetadata, fps: fps)
         let trackSourceTimecode: VideoSourceTimecode?
         if metadataSourceTimecode == nil {
             trackSourceTimecode = await sourceTimecode(
@@ -228,14 +229,14 @@ struct VideoFileMetadata: Equatable {
         details.audioBitDepth = audioDetails.bitDepth
         details.audioChannels = audioDetails.channels
         details.audioBitrate = audioDetails.bitrate
-        details.recordedDate = recordedDateLabel(from: assetMetadata)
+        details.recordedDate = await recordedDateLabel(from: assetMetadata)
         let fileDates = fileTimestampDetails(for: sourceURL)
         details.fileSizeBytes = fileDates.fileSizeBytes
         details.modifiedDate = fileDates.modified
         details.createdDate = fileDates.created
         details.importedDate = fileDates.imported
-        details.cameraSummary = cameraSummary(from: assetMetadata)
-        details.locationSummary = locationSummary(from: assetMetadata)
+        details.cameraSummary = await cameraSummary(from: assetMetadata)
+        details.locationSummary = await locationSummary(from: assetMetadata)
 
         guard let videoTrack else {
             return details
@@ -378,19 +379,29 @@ struct VideoFileMetadata: Equatable {
         )
     }
 
-    private static func recordedDateLabel(from metadataItems: [AVMetadataItem]) -> String? {
+    // Keep format reads async; value readers below stay tag-filtered for responsive imports.
+    private static func metadataItems(for formats: [AVMetadataFormat], in asset: AVAsset) async -> [AVMetadataItem] {
+        var items: [AVMetadataItem] = []
+        for format in formats {
+            let formatItems = (try? await asset.loadMetadata(for: format)) ?? []
+            items.append(contentsOf: formatItems)
+        }
+        return items
+    }
+
+    private static func recordedDateLabel(from metadataItems: [AVMetadataItem]) async -> String? {
         for item in metadataItems where matchesMetadataTag(item, kind: .creationDate) {
-            if let date = item.dateValue {
+            if let date = try? await item.load(.dateValue) {
                 return metadataDateFormatter.string(from: date)
             }
-            if let text = metadataTextValue(from: item) {
+            if let text = await metadataTextValue(from: item) {
                 return normalizedMetadataText(text)
             }
         }
         return nil
     }
 
-    private static func cameraSummary(from metadataItems: [AVMetadataItem]) -> String? {
+    private static func cameraSummary(from metadataItems: [AVMetadataItem]) async -> String? {
         var make: String?
         var model: String?
         var software: String?
@@ -398,16 +409,16 @@ struct VideoFileMetadata: Equatable {
 
         for item in metadataItems {
             if make == nil, matchesMetadataTag(item, kind: .make) {
-                make = metadataTextValue(from: item)
+                make = await metadataTextValue(from: item)
             }
             if model == nil, matchesMetadataTag(item, kind: .model) {
-                model = metadataTextValue(from: item)
+                model = await metadataTextValue(from: item)
             }
             if software == nil, matchesMetadataTag(item, kind: .software) {
-                software = metadataTextValue(from: item)
+                software = await metadataTextValue(from: item)
             }
             if lens == nil, matchesMetadataTag(item, kind: .lensModel) {
-                lens = metadataTextValue(from: item)
+                lens = await metadataTextValue(from: item)
             }
         }
 
@@ -421,9 +432,9 @@ struct VideoFileMetadata: Equatable {
         return parts.isEmpty ? nil : parts.joined(separator: " | ")
     }
 
-    private static func locationSummary(from metadataItems: [AVMetadataItem]) -> String? {
+    private static func locationSummary(from metadataItems: [AVMetadataItem]) async -> String? {
         for item in metadataItems where matchesMetadataTag(item, kind: .location) {
-            if let text = metadataTextValue(from: item) {
+            if let text = await metadataTextValue(from: item) {
                 return formattedLocationText(text)
             }
         }
@@ -433,17 +444,16 @@ struct VideoFileMetadata: Equatable {
     private static func sourceTimecode(
         from metadataItems: [AVMetadataItem],
         fps: Double
-    ) -> VideoSourceTimecode? {
-        for item in metadataItems {
-            guard let text = metadataTextValue(from: item) else { continue }
-            if matchesMetadataTag(item, kind: .timecode),
+    ) async -> VideoSourceTimecode? {
+        for item in metadataItems where matchesMetadataTag(item, kind: .timecode) {
+            if let text = await metadataTextValue(from: item),
                let parsed = VideoSourceTimecode.parse(text, fps: fps) {
                 return parsed
             }
         }
 
         for item in metadataItems {
-            guard let text = metadataTextValue(from: item),
+            guard let text = await metadataTextValue(from: item),
                   let parsed = VideoSourceTimecode.parse(text, fps: fps) else {
                 continue
             }
@@ -720,21 +730,21 @@ struct VideoFileMetadata: Equatable {
             .lowercased() ?? ""
     }
 
-    private static func metadataTextValue(from item: AVMetadataItem) -> String? {
-        if let string = item.stringValue {
+    private static func metadataTextValue(from item: AVMetadataItem) async -> String? {
+        if let string = try? await item.load(.stringValue) {
             return normalizedMetadataText(string)
         }
-        if let number = item.numberValue {
+        if let number = try? await item.load(.numberValue) {
             return number.stringValue
         }
-        if let date = item.dateValue {
+        if let date = try? await item.load(.dateValue) {
             return metadataDateFormatter.string(from: date)
         }
-        if let data = item.dataValue,
+        if let data = try? await item.load(.dataValue),
            let decoded = String(data: data, encoding: .utf8) {
             return normalizedMetadataText(decoded)
         }
-        if let string = item.value as? String {
+        if let string = (try? await item.load(.value)) as? String {
             return normalizedMetadataText(string)
         }
         return nil
