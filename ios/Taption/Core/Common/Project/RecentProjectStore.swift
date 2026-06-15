@@ -1,6 +1,6 @@
 import Foundation
 
-struct RecentProjectEntry: Identifiable, Codable, Equatable, Sendable {
+nonisolated struct RecentProjectEntry: Identifiable, Codable, Equatable, Sendable {
     let id: String
     let displayName: String
     let path: String

@@ -53,6 +53,7 @@
     - 2026-06-16 Dex touch/keyboard UX policy isolation pass에서 trackpad gesture, subtitle tap/slice, boundary handle visual, trackpad surface layout 계열 pure policy/value를 `nonisolated`로 명시해 터치/키 입력 정책 테스트의 Swift 6 actor-isolation warning source를 줄였다.
     - 2026-06-16 Dex report/result DTO isolation pass에서 voice script export, beta export feasibility, project SRT sidecar/save/load, waveform async result 및 의존 schema/placement/waveform overlay/touch selection/boundary key/perf config value 계열 pure report/result/metadata value를 `nonisolated`로 명시해 background export / waveform / project IO / playhead placement / touch-selection tests의 Swift 6 actor-isolation warning source를 줄였다.
     - 2026-06-16 Dex touchpad/voice menu warning pass에서 `TrackpadSpecialTouchMode`, `TouchWidgetDraftDismissTarget`, `VoiceInputEntryAction` 및 관련 pure resolver state를 `nonisolated`로 명시해 special touch area / voice input menu tests의 Swift 6 actor-isolation warning source를 줄였다.
+    - 2026-06-16 Dex recent project DTO warning pass에서 `RecentProjectEntry`를 `nonisolated` value로 명시하고 `RecentProjectStore`의 `UserDefaults` owner는 그대로 유지해 recent-project tests의 Swift 6 actor-isolation warning source를 줄였다.
   - 남은 일:
     1. [완료] findings를 `release-critical now / release-safe later / post-release` 문서 truth로 동기화 (`docs/old/RELEASE_CRITICAL_REFINDINGS.md`, historical reference)
     2. [완료] 현재 long-file seam 정리 1차 진행 (`AV1HEVCTranscodingService` lifecycle/failure context + `LumaProjectExport.swift` streaming package writer)
