@@ -88,76 +88,63 @@ final class AVAssetExportSessionFeasibilityTests: XCTestCase {
         )
         try? FileManager.default.removeItem(at: url)
 
-        let writer = try AVAssetWriter(outputURL: url, fileType: .mp4)
-        let input = AVAssetWriterInput(
-            mediaType: .video,
-            outputSettings: [
-                AVVideoCodecKey: AVVideoCodecType.h264,
-                AVVideoWidthKey: width,
-                AVVideoHeightKey: height
-            ]
-        )
-        input.expectsMediaDataInRealTime = false
-
-        let adaptor = AVAssetWriterInputPixelBufferAdaptor(
-            assetWriterInput: input,
-            sourcePixelBufferAttributes: [
-                kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA,
-                kCVPixelBufferWidthKey as String: width,
-                kCVPixelBufferHeightKey as String: height
-            ]
+        let videoWriter = try TinyVideoFixtureWriter(
+            outputURL: url,
+            width: width,
+            height: height
         )
 
-        XCTAssertTrue(writer.canAdd(input))
-        writer.add(input)
-        XCTAssertTrue(writer.startWriting())
-        writer.startSession(atSourceTime: .zero)
+        XCTAssertTrue(videoWriter.canAddInput)
+        videoWriter.addInput()
+        XCTAssertTrue(videoWriter.startWriting())
+        videoWriter.startSession()
 
         try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
             let queue = DispatchQueue(label: "AVAssetExportSessionFeasibilityTests.writer")
-            var frame = 0
-            var didFinish = false
 
-            input.requestMediaDataWhenReady(on: queue) {
-                guard !didFinish else {
+            videoWriter.requestMediaDataWhenReady(on: queue) {
+                guard !videoWriter.hasFinished else {
                     return
                 }
 
-                while input.isReadyForMoreMediaData, frame < frameCount {
+                while videoWriter.canAppendMoreFrames(until: frameCount) {
                     do {
-                        let pixelBuffer = try self.makePixelBuffer(width: width, height: height, frame: frame)
-                        let time = CMTime(value: CMTimeValue(frame), timescale: frameRate)
-                        guard adaptor.append(pixelBuffer, withPresentationTime: time) else {
-                            throw writer.error ?? TestVideoError.appendFailed
-                        }
-                        frame += 1
+                        let currentFrame = videoWriter.currentFrame
+                        let pixelBuffer = try Self.makePixelBuffer(width: width, height: height, frame: currentFrame)
+                        try videoWriter.append(
+                            pixelBuffer,
+                            frame: currentFrame,
+                            frameRate: frameRate,
+                            appendFailure: TestVideoError.appendFailed
+                        )
+                        videoWriter.advanceFrame()
                     } catch {
-                        didFinish = true
-                        input.markAsFinished()
-                        writer.cancelWriting()
+                        videoWriter.markDidFinish()
+                        videoWriter.markAsFinished()
+                        videoWriter.cancelWriting()
                         continuation.resume(throwing: error)
                         return
                     }
                 }
 
-                guard frame >= frameCount else {
+                guard videoWriter.hasWrittenAllFrames(frameCount) else {
                     return
                 }
 
-                didFinish = true
-                input.markAsFinished()
-                writer.finishWriting {
-                    if writer.status == .completed {
+                videoWriter.markDidFinish()
+                videoWriter.markAsFinished()
+                videoWriter.finishWriting {
+                    if videoWriter.status == .completed {
                         continuation.resume()
                     } else {
-                        continuation.resume(throwing: writer.error ?? TestVideoError.finishFailed)
+                        continuation.resume(throwing: videoWriter.error ?? TestVideoError.finishFailed)
                     }
                 }
             }
         }
     }
 
-    private func makePixelBuffer(width: Int, height: Int, frame: Int) throws -> CVPixelBuffer {
+    private static func makePixelBuffer(width: Int, height: Int, frame: Int) throws -> CVPixelBuffer {
         var pixelBuffer: CVPixelBuffer?
         let status = CVPixelBufferCreate(
             kCFAllocatorDefault,
@@ -196,6 +183,110 @@ final class AVAssetExportSessionFeasibilityTests: XCTestCase {
         }
 
         return pixelBuffer
+    }
+}
+
+final class TinyVideoFixtureWriter: @unchecked Sendable {
+    let writer: AVAssetWriter
+    let input: AVAssetWriterInput
+    let adaptor: AVAssetWriterInputPixelBufferAdaptor
+    private var frame = 0
+    private var didFinish = false
+
+    init(outputURL: URL, width: Int, height: Int) throws {
+        writer = try AVAssetWriter(outputURL: outputURL, fileType: .mp4)
+        input = AVAssetWriterInput(
+            mediaType: .video,
+            outputSettings: [
+                AVVideoCodecKey: AVVideoCodecType.h264,
+                AVVideoWidthKey: width,
+                AVVideoHeightKey: height
+            ]
+        )
+        input.expectsMediaDataInRealTime = false
+        adaptor = AVAssetWriterInputPixelBufferAdaptor(
+            assetWriterInput: input,
+            sourcePixelBufferAttributes: [
+                kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA,
+                kCVPixelBufferWidthKey as String: width,
+                kCVPixelBufferHeightKey as String: height
+            ]
+        )
+    }
+
+    var canAddInput: Bool {
+        writer.canAdd(input)
+    }
+
+    var isReadyForMoreMediaData: Bool {
+        input.isReadyForMoreMediaData
+    }
+
+    var hasFinished: Bool {
+        didFinish
+    }
+
+    var currentFrame: Int {
+        frame
+    }
+
+    var status: AVAssetWriter.Status {
+        writer.status
+    }
+
+    var error: Error? {
+        writer.error
+    }
+
+    func addInput() {
+        writer.add(input)
+    }
+
+    func startWriting() -> Bool {
+        writer.startWriting()
+    }
+
+    func startSession() {
+        writer.startSession(atSourceTime: .zero)
+    }
+
+    func requestMediaDataWhenReady(on queue: DispatchQueue, using block: @escaping @Sendable () -> Void) {
+        input.requestMediaDataWhenReady(on: queue, using: block)
+    }
+
+    func canAppendMoreFrames(until frameLimit: Int) -> Bool {
+        input.isReadyForMoreMediaData && frame < frameLimit
+    }
+
+    func hasWrittenAllFrames(_ frameLimit: Int) -> Bool {
+        frame >= frameLimit
+    }
+
+    func append(_ pixelBuffer: CVPixelBuffer, frame: Int, frameRate: Int32, appendFailure: Error) throws {
+        let time = CMTime(value: CMTimeValue(frame), timescale: frameRate)
+        guard adaptor.append(pixelBuffer, withPresentationTime: time) else {
+            throw writer.error ?? appendFailure
+        }
+    }
+
+    func advanceFrame() {
+        frame += 1
+    }
+
+    func markDidFinish() {
+        didFinish = true
+    }
+
+    func markAsFinished() {
+        input.markAsFinished()
+    }
+
+    func cancelWriting() {
+        writer.cancelWriting()
+    }
+
+    func finishWriting(completionHandler: @escaping @Sendable () -> Void) {
+        writer.finishWriting(completionHandler: completionHandler)
     }
 }
 

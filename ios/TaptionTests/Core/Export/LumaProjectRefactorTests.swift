@@ -53,11 +53,10 @@ struct LumaProjectRefactorTests {
         // 1. Load video metadata
         let metadata = await VideoFileMetadata.load(from: videoURL)
         
-        // Under Swift 6 / concurrency, struct properties on non-Sendable or actor-isolated contexts may be async
-        let resolvedDuration = await metadata.duration
-        let resolvedFPS = await metadata.fps
-        let resolvedResolution = await metadata.resolution
-        let resolvedTimecode = await metadata.sourceTimecode
+        let resolvedDuration = metadata.duration
+        let resolvedFPS = metadata.fps
+        let resolvedResolution = metadata.resolution
+        let resolvedTimecode = metadata.sourceTimecode
         
         let video = FinalCutProjectExportVideo(
             fileURL: videoURL,

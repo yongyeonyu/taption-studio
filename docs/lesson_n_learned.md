@@ -64,6 +64,9 @@
 - feasibility probe는 raw async export error를 밖으로 던지지 않는다.
   - **이유**: `AVAssetExportSessionFeasibility.exportCompatibilityProof`처럼 capability report를 반환하는 owner는 async `export(to:as:)`의 throw를 그대로 올리면 기존 `.exportFailed` report 계약이 깨진다.
   - **원칙**: probe export는 `do/catch`로 감싸 실패를 `.exportFailed` report로 접고, export session / writer feasibility의 geometry metadata는 probe/composition 진입 시 `AVAssetTrack.load(...)`로 한 번에 가져와 중복 sync 접근을 남기지 않는다.
+- AVFoundation test fixture의 writer state는 `@Sendable` 콜백 로컬 var로 두지 않는다.
+  - **이유**: `requestMediaDataWhenReady` 테스트 fixture에서 `AVAssetWriter`, `AVAssetWriterInput`, pixel buffer adaptor뿐 아니라 `frame` / `didFinish` 같은 진행 상태를 클로저 로컬 캡처로 두면 Swift 6 concurrency 경고가 반복되고, 실제 writer queue가 상태 owner라는 사실도 코드에 드러나지 않는다.
+  - **원칙**: tiny video fixture는 serial writer queue에서만 접근되는 `@unchecked Sendable` context가 writer/input/adaptor와 frame 진행 상태를 함께 소유하게 하고, 테스트 본문은 pixel buffer 생성과 report assertion에 집중시킨다.
 - microphone permission은 iOS 18 target에서 `AVAudioSession` fallback을 되살리지 않는다.
   - **이유**: Taption의 current public target은 iOS/iPadOS 18.0이라, iOS 17 미만 fallback은 지원 범위를 넓히지 않으면서 deprecated `recordPermission/requestRecordPermission` warning만 되살린다.
   - **원칙**: speech permission owner는 `AVAudioApplication.shared.recordPermission`과 `AVAudioApplication.requestRecordPermission`만 사용하고, 하위 OS fallback이 필요해지는 제품 결정은 `docs/COMPATIBLE_DEVICES.md` 변경과 함께 별도 승인받는다.
