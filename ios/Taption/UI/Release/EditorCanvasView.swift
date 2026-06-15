@@ -183,7 +183,6 @@ struct EditorCanvasView: View {
     @State var didRequestForcedVoiceInputLiveVADPanel = false
     @State var didRequestForcedVideoFrameJumpPopup = false
     @State var didRequestForcedVideoInfoPopup = false
-    @State var floatingKeyboardNavigationCenter: CGPoint?
     @State var subtitleEditTextFocusTargetID: UUID?
     @State var pendingSubtitleEditTextFocusTask: Task<Void, Never>?
     @State var didRequestForcedTimelineInlineEdit = false
@@ -568,12 +567,6 @@ struct EditorCanvasView: View {
                     .frame(maxWidth: min(390, proxy.size.width * 0.46), alignment: .leading)
                 }
             }
-            .overlay(alignment: .topLeading) {
-                keyboardNavigationOverlay(
-                    containerSize: proxy.size,
-                    subtitleSegmentsWidgetFrame: subtitleSegmentsWidgetFrame
-                )
-            }
         }
         .background(editorInterfaceSettings.palette.appBackground)
         .environment(\.editorInterfaceSettings, editorInterfaceSettings)
@@ -721,7 +714,6 @@ struct EditorCanvasView: View {
         }
         .onChange(of: currentKeyboardFocusContext) { _, newValue in
             if newValue == .none {
-                floatingKeyboardNavigationCenter = nil
                 guard !textInputNavigationController.shouldPreserveFocusTransitionState else {
                     return
                 }
@@ -799,7 +791,6 @@ struct EditorCanvasView: View {
             return
         }
         dismissActiveSubtitleEditor()
-        floatingKeyboardNavigationCenter = nil
     }
 
     private func finalizeKeyboardDismissIfNeeded() {
@@ -817,7 +808,6 @@ struct EditorCanvasView: View {
             return
         }
         dismissActiveSubtitleEditor()
-        floatingKeyboardNavigationCenter = nil
     }
 
     private func adjustSegmentStart(segmentID: UUID, push: Bool) {

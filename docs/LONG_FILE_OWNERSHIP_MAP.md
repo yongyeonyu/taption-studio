@@ -12,7 +12,7 @@
 | `Taption/Core/Beta/Export/LumaProjectExport.swift` | 1,603 | 루마 프로젝트 XML 익스포터. 2026-06-16 `.lfpackage` 생성 시 비디오 원본/ZIP 전체를 중복 `Data`로 보관하던 경로를 스트리밍 store ZIP writer로 교체 |
 | `Taption/Core/Beta/Export/SubtitleVideoExportRenderer.swift` | 1,415 | 자막 비디오 렌더러 로직. 2026-06-16 stdout `print`를 OSLog로 치환하고 pure render DTO/accessor actor-isolation 경고를 정리 |
 | `Taption/UI/Release/ContentViewModel.swift` | 1,091 | release ViewModel facade. 기존 5,062줄에서 분할됐지만 상태 ownership seam 계속 점검 |
-| `Taption/Core/Common/Utilities/AppUIStrings.swift` | 949 | 다국어화 문자열 리소스. 이전 1,926줄에서 축소됐으나 domain split 여지는 유지 |
+| `Taption/Core/Common/Utilities/AppUIStrings.swift` | 942 | 다국어화 문자열 리소스. 이전 1,926줄에서 축소됐으나 domain split 여지는 유지 |
 | `Taption/UI/Release/VideoTimelinePanels.swift` | 935 | 기존 5,603줄에서 모듈화 분할 이관. touch/keyboard responsiveness owner 계속 점검 |
 | `Taption/UI/Release/ContentViewModel+VoiceInput.swift` | 908 | voice input VM extension |
 | `Taption/UI/Release/ContentViewModel+Import.swift` | 901 | 자막 파일 임포트 VM |
@@ -20,7 +20,7 @@
 | `Taption/UI/Beta/ContentViewModel+ExportThirdParty.swift` | 886 | beta third-party export owner |
 | `Taption/UI/Release/VideoPlayerPanelView.swift` | 879 | video playback surface and volume bridge |
 | `Taption/UI/Release/SubtitleFrameTrackView.swift` | 868 | 자막 세그먼트 트랙 View. 2026-06-16 비활성 body-drag/long-press move callback 조립 제거, boundary-arrow hold move owner 보존 |
-| `Taption/UI/Release/EditorCanvasView.swift` | 848 | 팝업/키보드/위젯 확장 분리 후에도 interaction container owner라 추가 seam 점검 필요 |
+| `Taption/UI/Release/EditorCanvasView.swift` | 838 | 팝업/키보드/위젯 확장 분리 후에도 interaction container owner라 추가 seam 점검 필요 |
 | `Taption/UI/Release/SettingsRelease/EditorSettingsPopupView.swift` | 277 | (277줄 current truth) release settings owner. 세부 섹션은 같은 Release 폴더 하위 확장으로 분리 |
 | `TaptionTests/UI/ContentViewModelTests.swift` | 44 | (44줄 current truth) 본체는 smoke만 남고 Import/Edit/Monetization/VoiceInput/Mocks는 분리 파일로 이관 |
 

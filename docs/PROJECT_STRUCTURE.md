@@ -242,7 +242,6 @@ taption/
 │   │   │       ├── VolumeSliderTrackView.swift
 │   │   │       ├── VolumeSliderWindowOverlayManager.swift
 │   │   │       ├── # Keyboard / Navigation
-│   │   │       ├── FloatingKeyboardNavigationOverlayView.swift
 │   │   │       ├── GlobalKeyboardShortcutView.swift
 │   │   │       ├── KeyboardConfig.swift
 │   │   │       ├── KeyboardRetentionResponderView.swift

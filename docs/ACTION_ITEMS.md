@@ -46,6 +46,7 @@
     - 2026-06-16 Dex UI deprecation pass에서 hidden `MPVolumeView` bridge의 deprecated `showsRouteButton` 설정과 orientation policy의 deprecated `attemptRotationToDeviceOrientation()` fallback을 제거했다. current generic build 기준 app-source warnings는 보이지 않고, residual warning owner는 GoogleMobileAds framework umbrella header 쪽이다.
     - 2026-06-16 Dex test-warning pass에서 async AdMob test probes의 직접 `NSLock.lock/unlock`을 scoped locking으로 바꾸고, `LightweightPlayerLayerView` 테스트의 항상 참인 layer type assertion을 실제 backing layer 검증으로 교체했다. focused test warning slice는 통과했고, changed test files의 warning/error는 없다.
     - 2026-06-16 Dex subtitle frame track pass에서 body-drag/long-press move가 비활성화된 현재 release UX에 맞춰 `SubtitleFrameTrackView`가 세그먼트마다 불필요한 move callback closure를 조립하지 않도록 정리했다. whole-segment move owner는 boundary-arrow hold 경로로 유지하고, edit-mode segment surface pan은 그대로 보존했다.
+    - 2026-06-16 Dex keyboard overlay cleanup에서 현재 `keyboardNavigationOverlay`가 `EmptyView`로 빠져 있는 release UX에 맞춰 미사용 `FloatingKeyboardNavigationOverlayView` / `KeyboardNavigationWindowBridge` / `PassThroughWindow` 830줄을 제거했다. 커서 이동은 현행 특수 버튼과 text input navigation controller 경로로만 유지한다.
   - 남은 일:
     1. [완료] findings를 `release-critical now / release-safe later / post-release` 문서 truth로 동기화 (`docs/old/RELEASE_CRITICAL_REFINDINGS.md`, historical reference)
     2. [완료] 현재 long-file seam 정리 1차 진행 (`AV1HEVCTranscodingService` lifecycle/failure context + `LumaProjectExport.swift` streaming package writer)

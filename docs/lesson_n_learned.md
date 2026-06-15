@@ -29,6 +29,9 @@
 - 비활성 gesture 경로의 무거운 callback closure를 세그먼트마다 만들지 않는다.
   - 이유: 자막 세그먼트 트랙처럼 화면에 많은 block을 그리는 View에서 현재 release UX상 꺼진 body-drag/long-press move callback을 매 block마다 조립하면 터치 반응 owner의 body가 불필요하게 커지고, 이후 실제 활성 경로와 죽은 경로를 구분하기 어려워진다.
   - 원칙: 꺼진 gesture는 child view 기본 no-op callback으로 흡수하고, 실제 move owner는 boundary-arrow hold처럼 현재 살아 있는 입력 경로에만 남긴다.
+- 화면에서 제거된 overlay/window 코드는 no-op 렌더 함수 뒤에 남기지 않는다.
+  - 이유: `keyboardNavigationOverlay`처럼 실제 body가 `EmptyView`가 된 뒤에도 별도 `UIWindow`/hit-test bridge와 버튼 View가 남아 있으면, 향후 터치 선점 버그를 재도입하기 쉽고 현재 특수 버튼 owner와 책임이 겹친다.
+  - 원칙: release UX에서 제거된 플로팅 overlay는 파일 단위로 삭제하고, 남은 커서/row navigation은 현재 활성 text input navigation controller와 특수 버튼 경로만 소유한다.
 
 ### 2026-06-15
 - 자막편집모드의 위/아래 플로팅 내비게이션은 매 탭마다 실제 `UITextView` 포커스를 즉시 갈아끼우면 안 된다.

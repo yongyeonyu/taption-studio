@@ -72,15 +72,6 @@ extension EditorCanvasView {
             return
         }
         dismissActiveSubtitleEditor()
-        floatingKeyboardNavigationCenter = nil
-    }
-
-    @ViewBuilder
-    func keyboardNavigationOverlay(
-        containerSize: CGSize,
-        subtitleSegmentsWidgetFrame: CGRect?
-    ) -> some View {
-        EmptyView()
     }
 
     func applySubtitleEditHistoryFocusTarget(_ target: SubtitleEditHistoryFocusTarget?) {

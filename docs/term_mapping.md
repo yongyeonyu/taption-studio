@@ -14,7 +14,7 @@
 | **자막 세그먼트 / 타임라인 블록** | [SegmentTimelineBlockView.swift](file:///Users/u_mo_c/Documents/taption/ios/Taption/UI/Release/SegmentTimelineBlockView.swift) | 우측 타임라인 영역 위에 표시되는 자막 블록(막대기) |
 | **자막 에디터 편집 모드** | `EditorMode.editingSubtitleEditor` | 자막 텍스트 행을 더블 클릭하여 자막의 텍스트 포커스를 획득한 입력 모드 |
 | **자막 세그먼트 편집 모드** | `EditorMode.editingTimeline` | 타임라인 상의 자막 블록을 더블 클릭하여 타임라인 상에서 텍스트 입력을 수행하는 모드 |
-| **플로팅 키보드 / 플로팅 키보드 네비게이션** | [FloatingKeyboardNavigationOverlayView.swift](file:///Users/u_mo_c/Documents/taption/ios/Taption/UI/Release/FloatingKeyboardNavigationOverlayView.swift) | 가상 키보드 위에 표시되는 컨트롤러. **자막 에디터 모드 전용**(`subtitleEditor` - 상/하 행 이동 & 좌/우 커서 이동)과 **타임라인 모드 전용**(`timeline` - 이전/다음 세그먼트 이동 & 좌/우 프레임 이동) 2가지 형태로 구분됨. |
+| **플로팅 키보드 / 플로팅 키보드 네비게이션** | [TrackpadSpecialTouchAreaView.swift](file:///Users/u_mo_c/Documents/taption/ios/Taption/UI/Release/TrackpadSpecialTouchAreaView.swift), [EditorTextInputNavigationController.swift](file:///Users/u_mo_c/Documents/taption/ios/Taption/UX/Release/EditorTextInputNavigationController.swift) | 과거 플로팅 오버레이 명칭. 현재 release UI에서는 별도 floating window를 쓰지 않고, 특수 버튼 위젯의 커서 이동 버튼과 text input navigation controller가 편집 중 커서/row 이동 retention을 소유한다. |
 | **일반 모드 / 선택 모드** | `EditorMode.normal` | 편집을 멈추고 자막을 단순히 선택만 한 비편집 상태 |
 
 ---

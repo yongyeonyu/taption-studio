@@ -457,7 +457,7 @@ enum HelpLanguage: String, CaseIterable, Identifiable, Equatable {
         case "help-subtitle-editor-slide-3":
             return "Tap the timestamp of a subtitle card to edit start/end times, or double-tap the text area to edit contents."
         case "help-subtitle-editor-slide-4":
-            return "Press and hold the move button at the center of the floating keyboard to drag it to any position."
+            return "Enable LOCK beside the touch widget when you want the keyboard to stay open for continuous subtitle editing."
         // help-segment-adjustment
         case "help-segment-adjustment-slide-1":
             return "Drag the arrow handles on either side of the segment to change the subtitle duration."
