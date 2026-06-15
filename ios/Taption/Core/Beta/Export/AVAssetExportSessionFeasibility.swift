@@ -128,14 +128,13 @@ enum AVAssetExportSessionFeasibility {
         session.outputFileType = outputFileType
         session.shouldOptimizeForNetworkUse = true
 
-        await withCheckedContinuation { continuation in
-            session.exportAsynchronously {
-                continuation.resume()
-            }
+        do {
+            try await session.export(to: outputURL, as: outputFileType)
+        } catch {
+            return feasibility.replacing(isFeasible: false, failureReason: .exportFailed)
         }
 
-        guard session.status == .completed,
-              FileManager.default.fileExists(atPath: outputURL.path) else {
+        guard FileManager.default.fileExists(atPath: outputURL.path) else {
             return feasibility.replacing(isFeasible: false, failureReason: .exportFailed)
         }
         return feasibility
@@ -157,9 +156,10 @@ enum AVAssetExportSessionFeasibility {
 
         let duration = (try? await asset.load(.duration)) ?? .zero
         let timeRange = CMTimeRange(start: .zero, duration: validDuration(duration))
+        let preferredTransform = (try? await sourceVideoTrack.load(.preferredTransform)) ?? .identity
         do {
             try videoTrack.insertTimeRange(timeRange, of: sourceVideoTrack, at: .zero)
-            videoTrack.preferredTransform = sourceVideoTrack.preferredTransform
+            videoTrack.preferredTransform = preferredTransform
         } catch {
             return nil
         }
@@ -188,7 +188,14 @@ enum AVAssetExportSessionFeasibility {
             return nil
         }
 
-        let renderSize = normalizedRenderSize(for: videoTrack)
+        let trackLoaded = try? await videoTrack.load(.naturalSize, .preferredTransform, .nominalFrameRate)
+        let naturalSize = trackLoaded?.0 ?? .zero
+        let preferredTransform = trackLoaded?.1 ?? .identity
+        let nominalFrameRate = trackLoaded?.2 ?? 0
+        let renderSize = BurnedSubtitleVideoExportRenderer.normalizedRenderSize(
+            naturalSize: naturalSize,
+            preferredTransform: preferredTransform
+        )
         guard renderSize.width > 0, renderSize.height > 0 else {
             return nil
         }
@@ -197,7 +204,7 @@ enum AVAssetExportSessionFeasibility {
         composition.renderSize = renderSize
         composition.frameDuration = frameDuration(
             requestedFPS: fps,
-            trackFPS: Double(videoTrack.nominalFrameRate)
+            trackFPS: Double(nominalFrameRate)
         )
 
         let duration = (try? await asset.load(.duration)) ?? .zero
@@ -208,8 +215,8 @@ enum AVAssetExportSessionFeasibility {
         let layerInstruction = AVMutableVideoCompositionLayerInstruction(assetTrack: videoTrack)
         layerInstruction.setTransform(
             BurnedSubtitleVideoExportRenderer.normalizedVideoTransform(
-                naturalSize: videoTrack.naturalSize,
-                preferredTransform: videoTrack.preferredTransform
+                naturalSize: naturalSize,
+                preferredTransform: preferredTransform
             ),
             at: .zero
         )
@@ -239,11 +246,15 @@ enum AVAssetExportSessionFeasibility {
         let audioTracks = tracks.filter { $0.mediaType == .audio }
         let videoTrack = videoTracks.first
         let duration = (try? await asset.load(.duration)) ?? .zero
+        let videoTrackLoaded = try? await videoTrack?.load(.naturalSize, .preferredTransform, .nominalFrameRate)
         return MediaMetadata(
             videoTrackCount: videoTracks.count,
             audioTrackCount: audioTracks.count,
-            naturalSize: videoTrack.map(normalizedRenderSize(for:)) ?? .zero,
-            nominalFrameRate: videoTrack.map { Double($0.nominalFrameRate) } ?? 0,
+            naturalSize: normalizedRenderSize(
+                naturalSize: videoTrackLoaded?.0 ?? .zero,
+                preferredTransform: videoTrackLoaded?.1 ?? .identity
+            ),
+            nominalFrameRate: Double(videoTrackLoaded?.2 ?? 0),
             durationSeconds: validDuration(duration).seconds
         )
     }
@@ -270,10 +281,13 @@ enum AVAssetExportSessionFeasibility {
         )
     }
 
-    private nonisolated static func normalizedRenderSize(for track: AVAssetTrack) -> CGSize {
+    private nonisolated static func normalizedRenderSize(
+        naturalSize: CGSize,
+        preferredTransform: CGAffineTransform
+    ) -> CGSize {
         BurnedSubtitleVideoExportRenderer.normalizedRenderSize(
-            naturalSize: track.naturalSize,
-            preferredTransform: track.preferredTransform
+            naturalSize: naturalSize,
+            preferredTransform: preferredTransform
         )
     }
 

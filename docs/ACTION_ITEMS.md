@@ -41,10 +41,11 @@
     - 2026-06-16 Dex voice script pass에서 녹음 mixdown export의 deprecated `exportAsynchronously` / `status` / 동기 `asset.duration` 접근을 iOS 18 async export 및 `asset.load(.duration)`로 교체했고, export 실패/cancellation 시 output directory 또는 partial mixdown 파일을 정리하도록 했다.
     - 2026-06-16 Dex video metadata pass에서 `VideoFileMetadata`의 deprecated `asset.metadata(forFormat:)`와 `AVMetadataItem` 동기 value 접근을 async `loadMetadata(for:)` / `AVMetadataItem.load(...)` 경로로 교체했다. 카메라/위치/녹화일/timecode 추출은 기존 태그 필터 뒤에 값 로드를 수행해 import responsiveness를 유지한다.
     - 2026-06-16 Dex burned subtitle export pass에서 `BurnedSubtitleVideoExportRenderer`의 deprecated track/asset sync property 접근과 callback export wrapper를 `AVAssetTrack.load(...)`, `AVAsset.load(.duration)`, `AVAssetExportSession.states(updateInterval:)`, `export(to:as:)`로 교체했다.
+    - 2026-06-16 Dex export feasibility pass에서 `AVAssetExportSessionFeasibility`와 `AVAssetWriterFeasibility`의 probe export wrapper / track geometry sync 접근을 async API로 교체했고, `exportCompatibilityProof`의 non-throwing report 계약은 `do/catch`로 보존했다. beta export AVFoundation deprecation warning은 source-level로 제거했다.
   - 남은 일:
     1. [완료] findings를 `release-critical now / release-safe later / post-release` 문서 truth로 동기화 (`docs/old/RELEASE_CRITICAL_REFINDINGS.md`, historical reference)
     2. [완료] 현재 long-file seam 정리 1차 진행 (`AV1HEVCTranscodingService` lifecycle/failure context + `LumaProjectExport.swift` streaming package writer)
-    3. generic build의 남은 deprecated AVFoundation warning owner들, 특히 `Core/Beta/Export/AVAssetExportSessionFeasibility.swift`와 `Core/Beta/Export/AVAssetWriterFeasibility.swift`를 release 영향도 순서로 계속 정리
+    3. clean build residual warning owner를 `AppleSpeechAutoCaptionPlan.recordPermission`, `VideoPlayerPanelView.showsRouteButton`, `TaptionOrientationPolicy.attemptRotationToDeviceOrientation`, 그리고 GoogleMobileAds umbrella header warning 순서로 분리해 계속 정리
     4. release closeout 직전 final code review를 다시 확인
   - owner focus:
     - `Taption/UI/Release/ContentViewModel.swift`

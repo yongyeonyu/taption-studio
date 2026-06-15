@@ -49,6 +49,9 @@
 - burned subtitle beta export도 AVFoundation 콜백 export/status polling으로 되돌리지 않는다.
   - **이유**: `exportAsynchronously`, `status`, `error` 직접 접근은 callback lifecycle과 progress task cleanup을 분리해 cancellation/failure reason을 흩뜨리고 최신 SDK warning을 다시 만든다.
   - **원칙**: export는 `export(to:as:)`로 await하고 progress는 `states(updateInterval:)` stream을 별도 task로 소비한 뒤 export 종료 시 반드시 cancel/join한다. video track geometry와 duration은 composition 생성 전에 `load(...)`로 가져온다.
+- feasibility probe는 raw async export error를 밖으로 던지지 않는다.
+  - **이유**: `AVAssetExportSessionFeasibility.exportCompatibilityProof`처럼 capability report를 반환하는 owner는 async `export(to:as:)`의 throw를 그대로 올리면 기존 `.exportFailed` report 계약이 깨진다.
+  - **원칙**: probe export는 `do/catch`로 감싸 실패를 `.exportFailed` report로 접고, export session / writer feasibility의 geometry metadata는 probe/composition 진입 시 `AVAssetTrack.load(...)`로 한 번에 가져와 중복 sync 접근을 남기지 않는다.
 - 자막 에디터 무음 세그먼트(Gap) 행의 "add, sub, del" 메뉴(버튼) 유지 및 UI/UX 구조 보존
   - **이유**: 무음 세그먼트(Gap) 행에서의 키보드 유지 문제를 해결하려는 과정에서, `SubtitleEditorRowView.swift`의 `body`를 `subtitleRow` 단일 레이아웃으로 강제 통합하면서 무음 행 전용 레이아웃인 `silenceRow`가 소멸하였고, 이에 포함되어 있던 "Split" (sub), "Add" (add), "Delete" (del) OutlineButton 메뉴가 모두 사라지는 부작용이 유발되었습니다.
   - **원칙**: 사용자가 지시하지 않은 UI/UX 수정(특히 기존의 명시적인 버튼 레이아웃 변경)은 지양하고, 무음 세그먼트와 일반 자막 세그먼트의 조건부 분기(`Group { if segment.isGap { silenceRow } else { subtitleRow } }`)를 엄격히 유지해야 합니다.

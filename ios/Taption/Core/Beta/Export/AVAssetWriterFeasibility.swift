@@ -366,19 +366,26 @@ enum AVAssetWriterFeasibility {
         let audioTracks = tracks.filter { $0.mediaType == .audio }
         let videoTrack = videoTracks.first
         let durationValue = (try? await asset.load(.duration)) ?? .zero
+        let videoTrackLoaded = try? await videoTrack?.load(.naturalSize, .preferredTransform, .nominalFrameRate)
         return AVAssetWriterMediaMetadata(
             videoTrackCount: videoTracks.count,
             audioTrackCount: audioTracks.count,
-            naturalSize: videoTrack.map(normalizedRenderSize(for:)) ?? .zero,
-            nominalFrameRate: videoTrack.map { Double($0.nominalFrameRate) } ?? 0,
+            naturalSize: normalizedRenderSize(
+                naturalSize: videoTrackLoaded?.0 ?? .zero,
+                preferredTransform: videoTrackLoaded?.1 ?? .identity
+            ),
+            nominalFrameRate: Double(videoTrackLoaded?.2 ?? 0),
             durationSeconds: validDuration(durationValue).seconds
         )
     }
 
-    private nonisolated static func normalizedRenderSize(for track: AVAssetTrack) -> CGSize {
+    private nonisolated static func normalizedRenderSize(
+        naturalSize: CGSize,
+        preferredTransform: CGAffineTransform
+    ) -> CGSize {
         BurnedSubtitleVideoExportRenderer.normalizedRenderSize(
-            naturalSize: track.naturalSize,
-            preferredTransform: track.preferredTransform
+            naturalSize: naturalSize,
+            preferredTransform: preferredTransform
         )
     }
 
