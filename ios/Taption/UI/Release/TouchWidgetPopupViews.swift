@@ -238,7 +238,7 @@ struct SubtitleMergeProposalPopupView: View {
                     background: Color.cyan.opacity(0.95),
                     enabled: menuState.mergeEnabled,
                     accessibilityID: "button.subtitle_merge.merge2",
-                    action: { onMerge(.doubleLine) }
+                    action: { onMerge(.multiLine) }
                 )
                 SubtitleActionGridButton(
                     title: appUILocalization.text(AppUIStrings.segmentSelectionActionDeleteTitle),
@@ -313,7 +313,7 @@ struct SubtitleSelectionActionPopupView: View {
                     background: Color.cyan.opacity(0.95),
                     enabled: menuState.mergeEnabled,
                     accessibilityID: "button.subtitle_selection_action.merge2",
-                    action: { onMerge(.doubleLine) }
+                    action: { onMerge(.multiLine) }
                 )
                 SubtitleActionGridButton(
                     title: appUILocalization.text(AppUIStrings.segmentSelectionActionDeleteTitle),

@@ -311,7 +311,7 @@ enum AppUIStrings {
     static let mergeProposalMessage = "Choose how to handle the covered subtitle."
     static let mergeProposalMergeTitle = "Merge"
     static let mergeProposalMerge1Title = "Merge 1"
-    static let mergeProposalMerge2Title = "Merge 2"
+    static let mergeProposalMerge2Title = "Merge N"
     static let mergeProposalDeleteTitle = "Delete Covered"
     static let mergeProposalCancelTitle = "Cancel"
     static let segmentLongPressMergeOverwriteTitle = "over write"

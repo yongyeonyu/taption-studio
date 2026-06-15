@@ -12,7 +12,7 @@ extension ContentViewModel {
         )
     }
 
-    private func normalizedDoubleLineMergeText(_ texts: [String]) -> String {
+    private func normalizedMultiLineMergeText(_ texts: [String]) -> String {
         texts
             .map { normalizedMergeText([$0]) }
             .filter { !$0.isEmpty }
@@ -28,7 +28,7 @@ extension ContentViewModel {
         let secondary = ordered.first(where: { $0.id != primary.id })
         let mergedText = mergeStyle == .singleLine
             ? normalizedMergeText(ordered.map { $0.text })
-            : normalizedDoubleLineMergeText(ordered.map { $0.text })
+            : normalizedMultiLineMergeText(ordered.map { $0.text })
         let removedSegmentIDs = ordered
             .map { $0.id }
             .filter { $0 != primary.id }
@@ -117,7 +117,7 @@ extension ContentViewModel {
         let mergedEnd = max(left.end, right.end)
         let mergedText = mergeStyle == .singleLine
             ? normalizedMergeText([left.text, right.text])
-            : normalizedDoubleLineMergeText([left.text, right.text])
+            : normalizedMultiLineMergeText([left.text, right.text])
         let merged = SubtitleSegment(
             id: primary.id,
             index: primary.index,
@@ -269,7 +269,7 @@ extension ContentViewModel {
         let fps = videoState.normalizedFPS
         let mergedText = mergeStyle == .singleLine
             ? normalizedMergeText(ordered.map(\.text))
-            : normalizedDoubleLineMergeText(ordered.map(\.text))
+            : normalizedMultiLineMergeText(ordered.map(\.text))
         let merged = SubtitleSegment(
             id: anchor.id,
             index: anchor.index,

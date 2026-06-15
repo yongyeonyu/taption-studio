@@ -2,7 +2,7 @@ import Foundation
 
 enum SubtitleMergeStyle: String, Sendable {
     case singleLine
-    case doubleLine
+    case multiLine
 }
 
 struct SubtitleSegmentMergeProposal: Identifiable, Equatable, Sendable {

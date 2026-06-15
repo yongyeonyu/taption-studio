@@ -1016,6 +1016,43 @@ extension ContentViewModelTests {
         #expect(model.subtitles[0].speaker == "S3")
     }
 
+    @Test func mergeSubtitleProposalMultiLineKeepsOneLinePerMergedSubtitle() {
+        let model = ContentViewModel(previewMode: false)
+        let first = SubtitleSegment(index: 1, start: 0.0, end: 1.0, text: "Subtitle 1")
+        let second = SubtitleSegment(index: 2, start: 1.0, end: 2.0, text: "Subtitle\n2")
+        let current = SubtitleSegment(index: 3, start: 3.0, end: 4.0, text: "Subtitle 3")
+        model.videoState = VideoPresentationState(
+            currentTime: 0,
+            duration: 5,
+            currentFrame: 0,
+            totalFrames: 150,
+            fps: 30,
+            resolution: .zero,
+            sourceName: "sample.mp4"
+        )
+        model.subtitles = [first, second, current]
+        let proposal = SubtitleSegmentMergeProposal(
+            leftSegmentID: first.id,
+            rightSegmentID: current.id,
+            keepSegmentID: current.id,
+            coveredSegmentIDs: [first.id, second.id],
+            selectedSegmentIDs: [first.id, second.id, current.id],
+            draggedSegmentID: current.id,
+            target: .previous,
+            proposedStartFrame: 0,
+            proposedEndFrame: 120,
+            previewSubtitles: [
+                SubtitleSegment(id: current.id, index: 1, start: 0.0, end: 4.0, text: current.text)
+            ]
+        )
+
+        model.mergeSubtitleSegments(proposal, mergeStyle: .multiLine)
+
+        #expect(model.subtitles.count == 1)
+        #expect(model.subtitles[0].id == current.id)
+        #expect(model.subtitles[0].text == "Subtitle 1\nSubtitle 2\nSubtitle 3")
+    }
+
     @Test func mergeSubtitleProposalForBlankManualAddRowStillMergesButOverwriteDoesNothing() {
         let model = ContentViewModel(previewMode: false)
         let previous = SubtitleSegment(index: 1, start: 0.0, end: 1.0, text: "Previous")
@@ -1336,6 +1373,37 @@ extension ContentViewModelTests {
         #expect(recorder.events.last?.1["anchor_segment_id"] == .string(second.id.uuidString))
         #expect(recorder.events.last?.1["selection_count"] == .int(3))
         #expect(recorder.events.last?.1["presentation"] == .string("segmentLongPressSelection"))
+    }
+
+    @Test func mergeSubtitleSelectionMultiLineKeepsOneLinePerSelectedSubtitle() {
+        let model = ContentViewModel(previewMode: false)
+        let first = SubtitleSegment(index: 1, start: 0.0, end: 1.0, text: "Subtitle 1")
+        let second = SubtitleSegment(index: 2, start: 1.0, end: 2.0, text: "Subtitle\n2")
+        let third = SubtitleSegment(index: 3, start: 2.0, end: 3.0, text: "Subtitle 3")
+        model.videoState = VideoPresentationState(
+            currentTime: 0,
+            duration: 4,
+            currentFrame: 0,
+            totalFrames: 120,
+            fps: 30,
+            resolution: .zero,
+            sourceName: "sample.mp4"
+        )
+        model.subtitles = [first, second, third]
+        let selection = SubtitleSegmentSelectionActionState(
+            anchorSegmentID: second.id,
+            selectedSegmentIDs: [first.id, second.id, third.id],
+            targetSegmentID: third.id,
+            direction: .next,
+            startFrame: 0,
+            endFrame: 90
+        )
+
+        model.mergeSubtitleSelection(selection, mergeStyle: .multiLine)
+
+        #expect(model.subtitles.count == 1)
+        #expect(model.subtitles[0].id == second.id)
+        #expect(model.subtitles[0].text == "Subtitle 1\nSubtitle 2\nSubtitle 3")
     }
 
     @Test func overwriteSubtitleSelectionKeepsAnchorTextAndDeletesTheRest() {
