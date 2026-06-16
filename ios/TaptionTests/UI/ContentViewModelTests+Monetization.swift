@@ -823,9 +823,7 @@ extension ContentViewModelTests {
             adProbe.requests.first(where: { $0.placement == .appLaunchInterstitial }) != nil
         })
 
-        let launchRequest = try? #require(
-            adProbe.requests.first(where: { $0.placement == .appLaunchInterstitial })
-        )
+        let launchRequest = adProbe.requests.first(where: { $0.placement == .appLaunchInterstitial })
         #expect(launchRequest?.adUnit?.adUnitID == AdMobRuntimeConfiguration.current().saveInterstitialAdUnitID)
         #expect(!recorder.events.contains { entry in
             entry.0 == "launch_interstitial_skipped"

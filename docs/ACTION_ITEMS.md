@@ -56,6 +56,8 @@
     - 2026-06-16 Dex recent project DTO warning pass에서 `RecentProjectEntry`를 `nonisolated` value로 명시하고 `RecentProjectStore`의 `UserDefaults` owner는 그대로 유지해 recent-project tests의 Swift 6 actor-isolation warning source를 줄였다.
     - 2026-06-16 Dex subtitle editor scroll/slice policy warning pass에서 `SubtitleEditorVisibleTargetRequest`, `SubtitleEditorSelectionFollowBehavior`, `SubtitleTextSliceParts` 및 순수 follow/slice resolver를 `nonisolated`로 명시해 editor scroll-follow / split-slice tests의 Swift 6 actor-isolation warning source를 줄였다.
     - 2026-06-16 Dex export fixture warning pass에서 AVFoundation tiny-video writer/input/adaptor를 `@Sendable` 테스트 클로저에서 직접 캡처하지 않도록 writer context로 감싸고 Luma project test의 불필요한 `await`를 제거해 export feasibility test warning source를 줄였다.
+    - 2026-06-16 Dex waveform low-res benchmark warning pass에서 Void 반환 benchmark mode wrapper 호출의 불필요한 `_ =`를 제거해 `WaveformLowResolutionCacheTests` warning source를 줄였다.
+    - 2026-06-16 Dex voice/monetization test warning pass에서 `VoiceScriptAuthoringState`를 pure `nonisolated` value로 명시하고, launch-ad probe 및 voice recording export tests의 redundant/unused-result assertions를 정리했다.
   - 남은 일:
     1. [완료] findings를 `release-critical now / release-safe later / post-release` 문서 truth로 동기화 (`docs/old/RELEASE_CRITICAL_REFINDINGS.md`, historical reference)
     2. [완료] 현재 long-file seam 정리 1차 진행 (`AV1HEVCTranscodingService` lifecycle/failure context + `LumaProjectExport.swift` streaming package writer)

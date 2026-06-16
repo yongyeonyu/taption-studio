@@ -183,7 +183,7 @@ final class WaveformLowResolutionCacheTests: XCTestCase {
         let width = 2_048
         let iterations = 120
         let baselineMS = benchmarkMilliseconds {
-            _ = withWaveformColumnMode("baseline") {
+            withWaveformColumnMode("baseline") {
                 for offset in 0..<iterations {
                     _ = cache.columns(
                         width: width,
@@ -195,7 +195,7 @@ final class WaveformLowResolutionCacheTests: XCTestCase {
             }
         }
         let optimizedMS = benchmarkMilliseconds {
-            _ = withWaveformColumnMode("optimized") {
+            withWaveformColumnMode("optimized") {
                 for offset in 0..<iterations {
                     _ = cache.columns(
                         width: width,
@@ -233,7 +233,7 @@ final class WaveformLowResolutionCacheTests: XCTestCase {
         let width = 2_048
         let iterations = 120
         let legacyMS = benchmarkMilliseconds {
-            _ = withWaveformColumnMode("optimized_legacy") {
+            withWaveformColumnMode("optimized_legacy") {
                 for offset in 0..<iterations {
                     _ = cache.columns(
                         width: width,
@@ -246,7 +246,7 @@ final class WaveformLowResolutionCacheTests: XCTestCase {
             }
         }
         let optimizedMS = benchmarkMilliseconds {
-            _ = withWaveformColumnMode("optimized") {
+            withWaveformColumnMode("optimized") {
                 for offset in 0..<iterations {
                     _ = cache.columns(
                         width: width,

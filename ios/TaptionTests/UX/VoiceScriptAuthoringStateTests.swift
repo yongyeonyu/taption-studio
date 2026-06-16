@@ -231,7 +231,7 @@ struct VoiceScriptAuthoringStateTests {
             .appendingPathComponent(UUID().uuidString, isDirectory: true)
 
         do {
-            try await state.exportRecordings(
+            _ = try await state.exportRecordings(
                 for: subtitles,
                 baseName: "video",
                 to: rootDirectory

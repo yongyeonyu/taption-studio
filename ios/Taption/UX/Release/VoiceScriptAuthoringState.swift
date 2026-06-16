@@ -50,7 +50,7 @@ nonisolated struct VoiceScriptRecordingArtifact: Equatable, Sendable {
     var recordedAt: Date
 }
 
-struct VoiceScriptAuthoringState: Equatable, Sendable {
+nonisolated struct VoiceScriptAuthoringState: Equatable, Sendable {
     var isActive = false
     var selectedSegmentID: UUID?
     var recordingSegmentID: UUID?
