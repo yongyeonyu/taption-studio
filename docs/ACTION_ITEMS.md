@@ -40,6 +40,7 @@
     - 2026-06-16 Dex AV1 state-machine cleanup pass에서 fallback retry마다 반복되던 failure context capture/record, retry event emit, partial output 삭제, active state reset을 `prepareRetry` helper로 중앙화했다. AVFoundation direct/composition은 최신 recorded failure를 보존하고, readerWriter/image fallback은 현재 fallback error를 새 context로 기록하는 기존 계약을 enum으로 명시했다.
     - 2026-06-16 Dex AV1 engine split pass에서 profile/config DTO를 `AV1HEVCTranscodeConfigurations.swift`로, asset reader/writer software fallback engine을 `AV1ReaderWriterHEVCTranscoder.swift`로 분리했다. `AV1HEVCTranscodingService.swift`는 2,179줄에서 1,786줄로 감소했으며, VLC C callback과 ImageGenerator/VLC engine은 pointer lifecycle 안정성을 위해 다음 분리 후보로 유지했다.
     - 2026-06-16 Dex AV1 software engine split follow-up에서 ImageGenerator fallback을 `AV1ImageGeneratorHEVCTranscoder.swift`로, VLC frame-stream engine과 C callback/frame-writer context를 `AV1VLCVideoOnlyHEVCTranscoder.swift`로 분리했다. VLC pointer lifecycle은 한 파일에 묶어 유지했고, `AV1HEVCTranscodingService.swift`는 1,036줄로 감소했다.
+    - 2026-06-16 Dex AV1 AVFoundation support split에서 export configuration / progress monitor / export runner / preset compatibility / file extension policy를 `AV1HEVCAVFoundationExportSupport.swift`로 분리했다. `activeExportSession`, `activeOutputURL`, `lastFailureContext`, retry cleanup ownership은 service에 남겨 cancellation/failure/temp-output 계약을 유지했고, `AV1HEVCTranscodingService.swift`는 964줄로 감소했다.
     - 2026-06-16 Dex Luma pass에서 `.lfpackage` 생성 시 원본 비디오와 최종 ZIP을 모두 `Data`로 중복 보관하던 경로를 파일 스트리밍 ZIP writer로 교체했다. 실패 시 partial package를 제거하고, 더미 비디오 기반 package 구조 검증 테스트를 추가했다.
     - 2026-06-16 Dex voice script pass에서 녹음 mixdown export의 deprecated `exportAsynchronously` / `status` / 동기 `asset.duration` 접근을 iOS 18 async export 및 `asset.load(.duration)`로 교체했고, export 실패/cancellation 시 output directory 또는 partial mixdown 파일을 정리하도록 했다.
     - 2026-06-16 Dex video metadata pass에서 `VideoFileMetadata`의 deprecated `asset.metadata(forFormat:)`와 `AVMetadataItem` 동기 value 접근을 async `loadMetadata(for:)` / `AVMetadataItem.load(...)` 경로로 교체했다. 카메라/위치/녹화일/timecode 추출은 기존 태그 필터 뒤에 값 로드를 수행해 import responsiveness를 유지한다.
@@ -74,7 +75,7 @@
     1. [완료] findings를 `release-critical now / release-safe later / post-release` 문서 truth로 동기화 (`docs/old/RELEASE_CRITICAL_REFINDINGS.md`, historical reference)
     2. [완료] 현재 long-file seam 정리 1차 진행 (`AV1HEVCTranscodingService` lifecycle/failure context + `LumaProjectExport.swift` streaming package writer)
     3. [분리 완료] clean build residual warning owner는 GoogleMobileAds framework umbrella header warning으로 확인했다. 앱 소스 suppress 대신 SDK 업데이트 추적 대상으로 유지한다.
-    4. [완료] `AV1HEVCTranscodingService.swift`에서 ImageGenerator / VLC engine과 C callback context 분리 완료
+    4. [완료] `AV1HEVCTranscodingService.swift`에서 ImageGenerator / VLC engine과 C callback context, AVFoundation export support 분리 완료
     5. release closeout 직전 final code review를 다시 확인
   - owner focus:
     - `Taption/UI/Release/ContentViewModel.swift`

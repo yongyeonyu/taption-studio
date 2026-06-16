@@ -290,7 +290,7 @@ final class AV1HEVCTranscodingService {
             to: onEvent
         )
 
-        let progressTask = monitorExportProgress(exportSession) { [weak self] progress in
+        let progressTask = AV1HEVCAVFoundationExportSupport.monitorProgress(exportSession) { [weak self] progress in
             await self?.emit(.progress(min(max(progress, 0.02), 0.99)), to: onEvent)
         }
         do {
@@ -320,35 +320,21 @@ final class AV1HEVCTranscodingService {
         return outputURL
     }
 
-    private func monitorExportProgress(
-        _ exportSession: AVAssetExportSession,
-        onProgress: @escaping @Sendable (Double) async -> Void
-    ) -> Task<Void, Never> {
-        Task {
-            for await state in exportSession.states(updateInterval: 0.1) {
-                guard !Task.isCancelled else { break }
-                guard case .exporting(let progress) = state else {
-                    continue
-                }
-                let fraction = progress.fractionCompleted
-                guard fraction.isFinite else {
-                    continue
-                }
-                await onProgress(min(max(fraction, 0), 1))
-            }
-        }
-    }
-
     private func runExportSession(
         _ exportSession: AVAssetExportSession,
         outputURL: URL,
         outputFileType: AVFileType
     ) async throws {
         do {
-            try await exportSession.export(to: outputURL, as: outputFileType)
-        } catch is CancellationError {
+            try await AV1HEVCAVFoundationExportSupport.runExportSession(
+                exportSession,
+                outputURL: outputURL,
+                outputFileType: outputFileType
+            )
+        } catch is AV1HEVCTranscodeCancellationError {
             throw AV1HEVCTranscodeCancellationError()
         } catch {
+            // Keep failure ownership in the service so retry telemetry and temp cleanup stay synchronized.
             recordFailureContext(error: error)
             throw error
         }
@@ -545,38 +531,11 @@ final class AV1HEVCTranscodingService {
         applyVideoComposition: Bool
     ) async throws -> AV1HEVCExportSessionConfiguration {
         let profile = try await av1TranscodeVideoProfile(for: asset)
-        let presetCandidates = BurnedSubtitleVideoEncodingPolicy.hevcPresetCandidates(
-            renderWidth: profile.renderWidth,
-            renderHeight: profile.renderHeight
-        )
-        guard let presetName = await firstCompatibleExportPreset(
-            from: presetCandidates,
-            for: asset
-        ),
-        let exportSession = AVAssetExportSession(asset: asset, presetName: presetName) else {
-            throw NSError(
-                domain: "AV1Transcoder",
-                code: -1,
-                userInfo: [NSLocalizedDescriptionKey: "Failed to create a compatible HEVC export session."]
-            )
-        }
-
-        let outputFileType = exportSession.supportedFileTypes.contains(.mp4)
-            ? .mp4
-            : (exportSession.supportedFileTypes.first ?? .mov)
-        let outputURL = outputDirectory
-            .appendingPathComponent("transcoded_\(UUID().uuidString)")
-            .appendingPathExtension(preferredPathExtension(for: outputFileType))
-        exportSession.outputURL = outputURL
-        exportSession.outputFileType = outputFileType
-        exportSession.shouldOptimizeForNetworkUse = true
-        if applyVideoComposition {
-            exportSession.videoComposition = profile.makeVideoComposition(for: asset)
-        }
-        return AV1HEVCExportSessionConfiguration(
-            session: exportSession,
-            outputURL: outputURL,
-            outputFileType: outputFileType
+        return try await AV1HEVCAVFoundationExportSupport.makeExportConfiguration(
+            asset: asset,
+            outputDirectory: outputDirectory,
+            profile: profile,
+            applyVideoComposition: applyVideoComposition
         )
     }
 
@@ -590,7 +549,7 @@ final class AV1HEVCTranscodingService {
         let outputFileType: AVFileType = .mp4
         let outputURL = outputDirectory
             .appendingPathComponent("transcoded_\(UUID().uuidString)")
-            .appendingPathExtension(preferredPathExtension(for: outputFileType))
+            .appendingPathExtension(AV1HEVCAVFoundationExportSupport.preferredPathExtension(for: outputFileType))
         return AV1HEVCReaderWriterConfiguration(
             asset: asset,
             videoTrack: profile.videoTrack,
@@ -614,10 +573,10 @@ final class AV1HEVCTranscodingService {
         let outputFileType: AVFileType = .mp4
         let outputURL = outputDirectory
             .appendingPathComponent("transcoded_\(UUID().uuidString)")
-            .appendingPathExtension(preferredPathExtension(for: outputFileType))
+            .appendingPathExtension(AV1HEVCAVFoundationExportSupport.preferredPathExtension(for: outputFileType))
         let videoOnlyOutputURL = outputDirectory
             .appendingPathComponent("transcoded_video_only_\(UUID().uuidString)")
-            .appendingPathExtension(preferredPathExtension(for: outputFileType))
+            .appendingPathExtension(AV1HEVCAVFoundationExportSupport.preferredPathExtension(for: outputFileType))
         let targetSize = CGSize(
             width: CGFloat(profile.renderWidth),
             height: CGFloat(profile.renderHeight)
@@ -714,7 +673,7 @@ final class AV1HEVCTranscodingService {
             : (exportSession.supportedFileTypes.first ?? .mov)
         let outputURL = outputDirectory
             .appendingPathComponent("av1_source_\(UUID().uuidString)")
-            .appendingPathExtension(preferredPathExtension(for: outputFileType))
+            .appendingPathExtension(AV1HEVCAVFoundationExportSupport.preferredPathExtension(for: outputFileType))
         try? FileManager.default.removeItem(at: outputURL)
 
         exportSession.outputURL = outputURL
@@ -796,7 +755,7 @@ final class AV1HEVCTranscodingService {
             )
         }
 
-        let presetName = await firstCompatibleExportPreset(
+        let presetName = await AV1HEVCAVFoundationExportSupport.firstCompatibleExportPreset(
             from: [
                 AVAssetExportPresetPassthrough,
                 AVAssetExportPresetHighestQuality
@@ -819,7 +778,7 @@ final class AV1HEVCTranscodingService {
         exportSession.outputFileType = outputFileType
         exportSession.shouldOptimizeForNetworkUse = true
 
-        let progressTask = monitorExportProgress(exportSession, onProgress: progressHandler)
+        let progressTask = AV1HEVCAVFoundationExportSupport.monitorProgress(exportSession, onProgress: progressHandler)
         do {
             try await runExportSession(
                 exportSession,
@@ -863,19 +822,6 @@ final class AV1HEVCTranscodingService {
             return try await operation(Self.previewAsset(for: sourceURL))
         case .asset(let asset):
             return try await operation(asset)
-        }
-    }
-
-    private func preferredPathExtension(for fileType: AVFileType) -> String {
-        switch fileType {
-        case .mp4:
-            return "mp4"
-        case .m4v:
-            return "m4v"
-        case .mov:
-            return "mov"
-        default:
-            return "mov"
         }
     }
 
@@ -943,23 +889,6 @@ final class AV1HEVCTranscodingService {
         )
         lastFailureContext = context
         return context
-    }
-
-    private func firstCompatibleExportPreset(
-        from presets: [String],
-        for asset: AVAsset,
-        outputFileType: AVFileType? = nil
-    ) async -> String? {
-        for preset in presets {
-            if await AVAssetExportSession.compatibility(
-                ofExportPreset: preset,
-                with: asset,
-                outputFileType: outputFileType
-            ) {
-                return preset
-            }
-        }
-        return nil
     }
 
     private func setActiveTranscodeState(
