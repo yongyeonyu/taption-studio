@@ -204,7 +204,7 @@ struct EditorWidgetLayoutTests {
         #expect(adjustedEditor.height == adjustedVideo.height)
         #expect(adjustedEditor.height < subtitleEditorFrame.height)
         #expect(adjustedVideo.height < videoPlayerFrame.height)
-        #expect(adjustedWaveform.height == waveformFrame.height * 0.5)
+        #expect(adjustedWaveform.height == waveformFrame.height)
         #expect(
             adjustedWaveform.maxY + EditorWaveformLayoutMetrics.subtitleSegmentsTopSpacing
                 == liftedSegmentsFrame.minY
@@ -230,10 +230,12 @@ struct EditorWidgetLayoutTests {
         )
         let adjustedEditor = try #require(frames[.subtitleEditor])
         let adjustedVideo = try #require(frames[.videoPlayer])
+        let adjustedWaveform = try #require(frames[.waveform])
         let adjustedSegments = try #require(frames[.subtitleSegments])
         let adjustedBottomMenu = try #require(frames[.bottomMenu])
 
         #expect(adjustedEditor.height == adjustedVideo.height)
+        #expect(adjustedWaveform.height == waveformFrame.height)
         #expect(adjustedEditor.maxY < adjustedSegments.minY)
         #expect(adjustedBottomMenu.maxY == 664)
         #expect(adjustedSegments.maxY <= adjustedBottomMenu.minY)

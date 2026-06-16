@@ -142,8 +142,7 @@ extension EditorCanvasView {
             return metrics.keyboardLiftVisibleHeight
         }
         let editorRowReduction = SubtitleEditorPanelLayoutMetrics.singleLineRowHeight
-        let waveformReduction = max(0, waveformHeight * 0.5)
-        let extraTrackpadHeight = min(metrics.trackpadHeight, editorRowReduction + waveformReduction)
+        let extraTrackpadHeight = min(metrics.trackpadHeight, editorRowReduction)
         return metrics.keyboardLiftVisibleHeight + extraTrackpadHeight
     }
 }

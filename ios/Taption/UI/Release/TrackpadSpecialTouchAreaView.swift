@@ -109,10 +109,16 @@ struct TrackpadSpecialTouchAreaView: View {
         )
     }
 
+    private var specialBackgroundFill: Color {
+        isEditingText
+            ? Color.black.opacity(0.70)
+            : editorInterfaceSettings.palette.touchWidgetBase
+    }
+
     var body: some View {
         ZStack {
             Rectangle()
-                .fill(editorInterfaceSettings.palette.touchWidgetBase)
+                .fill(specialBackgroundFill)
 
             switch mode {
             case .playback:
@@ -229,6 +235,7 @@ struct SpecialTouchAreaButtonStyle: ButtonStyle {
     let editorInterfaceSettings: EditorInterfaceSettings
     let accentColor: Color
     let iconColorOverride: Color?
+    let backgroundFill: Color
 
     func makeBody(configuration: Configuration) -> some View {
         let isPressed = configuration.isPressed
@@ -248,7 +255,7 @@ struct SpecialTouchAreaButtonStyle: ButtonStyle {
         configuration.label
             .foregroundStyle(iconColor)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .background(editorInterfaceSettings.palette.touchWidgetBase)
+            .background(backgroundFill)
             .overlay(
                 Rectangle()
                     .stroke(
@@ -300,7 +307,8 @@ struct SpecialTouchAreaButtonStyle: ButtonStyle {
             enabled: enabled,
             editorInterfaceSettings: editorInterfaceSettings,
             accentColor: accentColor,
-            iconColorOverride: buttonIconColor
+            iconColorOverride: buttonIconColor,
+            backgroundFill: specialBackgroundFill
         ))
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .disabled(!enabled)

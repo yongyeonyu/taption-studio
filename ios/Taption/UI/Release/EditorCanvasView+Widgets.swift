@@ -125,19 +125,6 @@ extension EditorCanvasView {
         widgetFrame(for: .bottomMenu, from: specs, topReservedHeight: topReservedHeight)
     }
 
-    func waveformVerticalScale(
-        for waveformFrame: CGRect?,
-        containerHeight: CGFloat
-    ) -> CGFloat {
-        guard keyboardHeight > 80,
-              editingTimelineSubtitleID != nil,
-              let waveformFrame,
-              waveformFrame.width > containerHeight else {
-            return 1
-        }
-        return 0.5
-    }
-
     func transportLiftAdjustment(
         subtitleSegmentsFrame: CGRect?,
         bottomMenuFrame: CGRect?
@@ -254,10 +241,7 @@ extension EditorCanvasView {
                         updateTrackpadSliceVisualOffset(offset)
                     },
                     onRequestFrameJump: requestVideoFrameJump,
-                    waveformVerticalScale: waveformVerticalScale(
-                        for: waveformWidgetFrame,
-                        containerHeight: containerHeight
-                    )
+                    waveformVerticalScale: 1
                 )
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
                 .zIndex(80)
@@ -385,14 +369,7 @@ extension EditorCanvasView {
                     )
                 },
                 activeSubtitleText: activeSubtitleText,
-                verticalScale: waveformVerticalScale(
-                    for: widgetFrame(
-                        for: .waveform,
-                        from: renderedSpecs,
-                        topReservedHeight: topReservedHeight
-                    ),
-                    containerHeight: containerHeight
-                )
+                verticalScale: 1
             )
             .overlay {
                 if isPendingSliceDraftInteractionPresented {

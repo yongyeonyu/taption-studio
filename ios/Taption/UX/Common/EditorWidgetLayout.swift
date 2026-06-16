@@ -546,8 +546,30 @@ nonisolated enum EditorWidgetLayoutBuilder {
             let visibleBottom = max(topReservedHeight + 1, containerHeight - keyboardHeight)
             let availableHeight = max(1, visibleBottom - topReservedHeight)
             let bottomHeight = min(bottomMenuFrame.height, max(36, availableHeight * 0.06))
-            let topHeight = max(180, availableHeight * 0.45)
-            let waveformHeight = min(waveformFrame.height, max(54, availableHeight * 0.08))
+            let compressedWaveformHeight = min(waveformFrame.height, max(54, availableHeight * 0.08))
+            let waveformHeight = min(
+                waveformFrame.height,
+                max(
+                    1,
+                    availableHeight
+                        - bottomHeight
+                        - EditorWaveformLayoutMetrics.subtitleSegmentsTopSpacing
+                        - 130
+                        - 1
+                )
+            )
+            let waveformRestoration = max(0, waveformHeight - compressedWaveformHeight)
+            let preferredTopHeight = max(180, availableHeight * 0.45)
+            let maximumTopHeight = max(
+                1,
+                visibleBottom
+                    - topReservedHeight
+                    - bottomHeight
+                    - waveformHeight
+                    - EditorWaveformLayoutMetrics.subtitleSegmentsTopSpacing
+                    - 130
+            )
+            let topHeight = min(max(1, preferredTopHeight - waveformRestoration), maximumTopHeight)
             let segmentsY = topReservedHeight + topHeight + waveformHeight + EditorWaveformLayoutMetrics.subtitleSegmentsTopSpacing
             let segmentsHeight = max(130, visibleBottom - bottomHeight - segmentsY)
             return [
@@ -590,13 +612,8 @@ nonisolated enum EditorWidgetLayoutBuilder {
                 - EditorWaveformLayoutMetrics.subtitleSegmentsTopSpacing
                 - topReservedHeight
         )
-        let isLandscapeKeyboardEditing = keyboardHeight > 80
-            && containerHeight <= bottomMenuFrame.width
         let maximumWaveformHeight = max(1, availableTopHeight - 1)
-        let desiredWaveformHeight = isLandscapeKeyboardEditing
-            ? waveformFrame.height * 0.5
-            : waveformFrame.height
-        let waveformHeight = min(desiredWaveformHeight, maximumWaveformHeight)
+        let waveformHeight = min(waveformFrame.height, maximumWaveformHeight)
         let topPanelHeight = max(1, availableTopHeight - waveformHeight)
         let topPanelY = topReservedHeight
         let waveformY = topPanelY + topPanelHeight
