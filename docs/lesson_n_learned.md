@@ -35,6 +35,9 @@
 - delayed retry / observer / deferred focus owner는 deinit 또는 onDisappear에서 명시적으로 닫는다.
   - 이유: 배너 rootViewController retry, orientation observer, subtitle editor deferred text-focus처럼 정상 경로에서 대부분 회수되는 예약 작업도 owner가 사라질 때 해제 경계가 없으면 프리뷰/테스트 재생성이나 빠른 화면 전환에서 stale callback이 남을 수 있다.
   - 원칙: 이미 cancel/remove/clear helper가 있는 owner는 새 상태를 만들지 말고 deinit/onDisappear에서 같은 helper를 호출해 수명 계약을 코드에 드러낸다.
+- AV1 transcode engine을 분리할 때는 visibility를 `public`으로 넓히지 않는다.
+  - 이유: ReaderWriter/ImageGenerator/VLC fallback은 서비스 facade의 내부 구현 세부사항이고, config DTO와 C callback pointer lifecycle을 외부 API처럼 열면 cancel/failure-context 계약과 retain/release 소유권이 퍼진다.
+  - 원칙: 파일은 나누되 module-internal 경계에 머물게 한다. 특히 CLibVLC callback과 `Unmanaged` pointer context는 별도 분리 시에도 retain/release와 `Task.isCancelled` polling 경로를 같이 검증한다.
 
 ### 2026-06-15
 - 자막편집모드의 위/아래 플로팅 내비게이션은 매 탭마다 실제 `UITextView` 포커스를 즉시 갈아끼우면 안 된다.

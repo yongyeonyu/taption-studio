@@ -50,6 +50,17 @@
     `ContentViewModelTests`
   - generic iOS build passed:
     `xcodebuild -project taption.xcodeproj -scheme Taption -destination 'generic/platform=iOS' build -quiet`
+- AV1 engine split follow-up
+  - profile/config DTO moved to `AV1HEVCTranscodeConfigurations.swift`
+  - ReaderWriter fallback moved to `AV1ReaderWriterHEVCTranscoder.swift`
+  - `AV1HEVCTranscodingService.swift` reduced from 2,179 to 1,786 lines
+  - `git diff --check` passed
+  - focused AV1-adjacent slice passed:
+    `VideoPlaybackCodecRegistrationTests`,
+    `BurnedSubtitleVideoEncodingPolicyTests`,
+    `ContentViewModelTests`
+  - generic iOS build passed:
+    `xcodebuild -project taption.xcodeproj -scheme Taption -destination 'generic/platform=iOS' build -quiet`
 - undo / redo focus-to-change
   - `ContentViewModelTests` + `SubtitleEditHistoryFocusResolverTests` 150 passed
 - current identity/build proof
