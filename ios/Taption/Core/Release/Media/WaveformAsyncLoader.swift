@@ -5,9 +5,22 @@ private actor WaveformAsyncPeakMemoizer {
     static let shared = WaveformAsyncPeakMemoizer()
     private static let maxEntries = 8
 
+    struct SharedTask: Sendable {
+        let key: String
+        let extractionID: UUID
+        let waiterID: UUID
+        let task: Task<WaveformPeakResult, Never>
+    }
+
+    private struct InFlightExtraction {
+        let id: UUID
+        let task: Task<WaveformPeakResult, Never>
+        var waiterIDs: Set<UUID>
+    }
+
     private var storage: [String: WaveformPeakResult] = [:]
     private var accessOrder: [String] = []
-    private var inFlight: [String: Task<WaveformPeakResult, Never>] = [:]
+    private var inFlight: [String: InFlightExtraction] = [:]
 
     func result(for key: String) -> WaveformPeakResult? {
         guard let result = storage[key] else {
@@ -29,19 +42,54 @@ private actor WaveformAsyncPeakMemoizer {
     func extractionTask(
         for key: String,
         create: @escaping @Sendable () async -> WaveformPeakResult
-    ) -> (task: Task<WaveformPeakResult, Never>, isNew: Bool) {
-        if let existing = inFlight[key] {
-            return (existing, false)
+    ) -> SharedTask {
+        let waiterID = UUID()
+        if var existing = inFlight[key] {
+            existing.waiterIDs.insert(waiterID)
+            inFlight[key] = existing
+            return SharedTask(
+                key: key,
+                extractionID: existing.id,
+                waiterID: waiterID,
+                task: existing.task
+            )
         }
+        let extractionID = UUID()
         let task = Task(priority: .userInitiated) {
             await create()
         }
-        inFlight[key] = task
-        return (task, true)
+        inFlight[key] = InFlightExtraction(
+            id: extractionID,
+            task: task,
+            waiterIDs: [waiterID]
+        )
+        return SharedTask(
+            key: key,
+            extractionID: extractionID,
+            waiterID: waiterID,
+            task: task
+        )
     }
 
-    func clearInFlight(for key: String) {
-        inFlight.removeValue(forKey: key)
+    func cancelWaiter(for sharedTask: SharedTask) {
+        guard var existing = inFlight[sharedTask.key], existing.id == sharedTask.extractionID else {
+            return
+        }
+        existing.waiterIDs.remove(sharedTask.waiterID)
+        guard existing.waiterIDs.isEmpty else {
+            inFlight[sharedTask.key] = existing
+            return
+        }
+        inFlight.removeValue(forKey: sharedTask.key)
+        existing.task.cancel()
+    }
+
+    func storeCompletedResult(_ result: WaveformPeakResult, for sharedTask: SharedTask) {
+        guard let existing = inFlight[sharedTask.key], existing.id == sharedTask.extractionID else {
+            return
+        }
+        store(result, for: sharedTask.key)
+        inFlight.removeValue(forKey: sharedTask.key)
     }
 
     private func touch(_ key: String) {
@@ -193,18 +241,16 @@ enum WaveformAsyncLoader {
             let sharedTask = await WaveformAsyncPeakMemoizer.shared.extractionTask(for: cacheKey) {
                 await AudioWaveformExtractor.load(from: request.asset)
             }
-            let waveform = await sharedTask.task.value
-            if sharedTask.isNew {
-                await WaveformAsyncPeakMemoizer.shared.store(waveform, for: cacheKey)
-                await WaveformAsyncPeakMemoizer.shared.clearInFlight(for: cacheKey)
-            }
+            let waveform = await awaitSharedWaveform(sharedTask)
             if Task.isCancelled {
+                await WaveformAsyncPeakMemoizer.shared.cancelWaiter(for: sharedTask)
                 return cancelledResult(
                     requestID: request.requestID,
                     durationHint: request.durationHint,
                     startedAt: start
                 )
             }
+            await WaveformAsyncPeakMemoizer.shared.storeCompletedResult(waveform, for: sharedTask)
             return makeResult(
                 requestID: request.requestID,
                 sourceID: request.sourceID,
@@ -249,14 +295,12 @@ enum WaveformAsyncLoader {
             let sharedTask = await WaveformAsyncPeakMemoizer.shared.extractionTask(for: cacheKey) {
                 await extractor(request.url)
             }
-            let waveform = await sharedTask.task.value
-            if sharedTask.isNew {
-                await WaveformAsyncPeakMemoizer.shared.store(waveform, for: cacheKey)
-                await WaveformAsyncPeakMemoizer.shared.clearInFlight(for: cacheKey)
-            }
+            let waveform = await awaitSharedWaveform(sharedTask)
             if Task.isCancelled {
+                await WaveformAsyncPeakMemoizer.shared.cancelWaiter(for: sharedTask)
                 return cancelledResult(for: request, startedAt: start)
             }
+            await WaveformAsyncPeakMemoizer.shared.storeCompletedResult(waveform, for: sharedTask)
             return makeResult(
                 for: request,
                 waveform: waveform,
@@ -328,6 +372,19 @@ enum WaveformAsyncLoader {
 
     private nonisolated static func elapsedMilliseconds(since start: Date) -> Int {
         max(0, Int(Date().timeIntervalSince(start) * 1000))
+    }
+
+    private nonisolated static func awaitSharedWaveform(
+        _ sharedTask: WaveformAsyncPeakMemoizer.SharedTask
+    ) async -> WaveformPeakResult {
+        // A cancelled waiter must detach before its shared extraction can populate the cache.
+        await withTaskCancellationHandler {
+            await sharedTask.task.value
+        } onCancel: {
+            Task {
+                await WaveformAsyncPeakMemoizer.shared.cancelWaiter(for: sharedTask)
+            }
+        }
     }
 
     private nonisolated static func cachedWaveform(

@@ -149,6 +149,48 @@ final class WaveformAsyncLoaderTests: XCTestCase {
         XCTAssertEqual(second.cache.descriptor.sourceID, tempURL.lastPathComponent)
     }
 
+    func testCancelledSharedInflightWaveformDoesNotPopulateCache() async throws {
+        let tempURL = FileManager.default.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString)
+            .appendingPathExtension("mp4")
+        try Data("waveform-cancelled-inflight".utf8).write(to: tempURL)
+        defer {
+            try? FileManager.default.removeItem(at: tempURL)
+        }
+
+        let counter = InvocationCounter()
+        let request = WaveformAsyncLoadRequest(
+            requestID: UUID(),
+            url: tempURL,
+            sourceID: tempURL.lastPathComponent,
+            durationHint: 4,
+            fps: 30
+        )
+
+        let cancelledTask = WaveformAsyncLoader.load(request: request) { _ in
+            await counter.increment()
+            try? await Task.sleep(nanoseconds: 50_000_000)
+            return WaveformPeakResult(waveform: [0.9, 0.9, 0.9], duration: 4)
+        }
+        while await counter.currentValue() < 1 {
+            await Task.yield()
+        }
+
+        cancelledTask.cancel()
+        let cancelled = await cancelledTask.value
+        XCTAssertTrue(cancelled.isCancelled)
+
+        let retry = await WaveformAsyncLoader.load(request: request) { _ in
+            await counter.increment()
+            return WaveformPeakResult(waveform: [0.1, 0.7, 0.3], duration: 4)
+        }.value
+
+        XCTAssertFalse(retry.isCancelled)
+        let invocationCount = await counter.currentValue()
+        XCTAssertEqual(invocationCount, 2)
+        XCTAssertEqual(retry.waveform.waveform, [0.1, 0.7, 0.3])
+    }
+
     func testCacheDescriptorCanUpdateMetadataWithoutRebuildingLevels() {
         let cache = WaveformLowResolutionCache.build(
             peaks: [0, 0.5, 1, 0.25],

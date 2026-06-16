@@ -175,6 +175,59 @@ final class WaveformSpeechRegionAsyncLoaderTests: XCTestCase {
         )
     }
 
+    func testCancelledSharedInflightSpeechExtractionDoesNotPopulateCache() async throws {
+        let cancelledRange = WaveformSpeechRange(start: 9, end: 10)
+        let retryRange = WaveformSpeechRange(start: 0.4, end: 0.9)
+        let tempURL = FileManager.default.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString)
+            .appendingPathExtension("mp4")
+        try Data("speech-cancelled-inflight".utf8).write(to: tempURL)
+        defer {
+            try? FileManager.default.removeItem(at: tempURL)
+        }
+
+        let counter = SpeechRegionInvocationCounter()
+        let request = WaveformSpeechRegionLoadRequest(
+            requestID: UUID(),
+            url: tempURL,
+            sourceID: tempURL.lastPathComponent,
+            durationHint: 5
+        )
+
+        let cancelledTask = WaveformSpeechRegionAsyncLoader.load(request: request) { _ in
+            await counter.increment()
+            try? await Task.sleep(nanoseconds: 50_000_000)
+            return AudioSpeechRegionExtractionResult(
+                speechRanges: [cancelledRange],
+                duration: 5,
+                detectorLabel: "WebRTC VAD",
+                detectorSource: "libfvad"
+            )
+        }
+        while await counter.currentValue() < 1 {
+            await Task.yield()
+        }
+
+        cancelledTask.cancel()
+        let cancelled = await cancelledTask.value
+        XCTAssertTrue(cancelled.isCancelled)
+
+        let retry = await WaveformSpeechRegionAsyncLoader.load(request: request) { _ in
+            await counter.increment()
+            return AudioSpeechRegionExtractionResult(
+                speechRanges: [retryRange],
+                duration: 5,
+                detectorLabel: "WebRTC VAD",
+                detectorSource: "libfvad"
+            )
+        }.value
+
+        XCTAssertFalse(retry.isCancelled)
+        let invocationCount = await counter.currentValue()
+        XCTAssertEqual(invocationCount, 2)
+        XCTAssertEqual(retry.extraction.speechRanges, [retryRange])
+    }
+
     func testMemoizerKeepsRecentlyReusedEntryHotAcrossEviction() async throws {
         let tempDirectory = FileManager.default.temporaryDirectory
             .appendingPathComponent(UUID().uuidString, isDirectory: true)

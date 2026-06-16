@@ -80,6 +80,14 @@
   - `git diff --check` passed
   - focused subtitle video export slice passed:
     `SubtitleVideoExportRendererTests`
+- Waveform shared extraction cancellation follow-up
+  - waveform peak and speech-region memoizers now release cancelled waiters before shared extraction results can populate cache
+  - cancelled in-flight retry cache-pollution coverage added for waveform and VAD speech regions
+  - focused waveform slice passed:
+    `WaveformAsyncLoaderTests`,
+    `WaveformSpeechRegionAsyncLoaderTests`
+  - generic iOS build passed:
+    `xcodebuild -project taption.xcodeproj -scheme Taption -destination 'generic/platform=iOS' build -quiet`
 - undo / redo focus-to-change
   - `ContentViewModelTests` + `SubtitleEditHistoryFocusResolverTests` 150 passed
 - current identity/build proof

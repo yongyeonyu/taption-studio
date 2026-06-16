@@ -58,6 +58,9 @@
 - Luma `.lfpackage`처럼 원본 미디어를 포함하는 패키지는 전체 비디오와 전체 ZIP을 동시에 `Data`로 만들지 않는다.
   - **이유**: `Data(contentsOf:)`로 비디오를 통째로 읽은 뒤 다시 ZIP 전체를 `Data`로 조립하면 대용량 DJI/ProRes/AV1 원본에서 원본 크기 이상의 allocation spike가 즉시 발생하고, iPadOS가 편집 세션을 OOM으로 종료할 수 있다.
   - **원칙**: 작은 archive JSON만 메모리에 두고, 미디어 payload는 CRC/size 계산과 파일 쓰기를 chunk 단위로 수행한다. 실패하면 partial package를 즉시 삭제하고, package 포맷은 더미 비디오 기반 focused test로 검증한다.
+- Waveform/VAD shared extraction은 외부 loader task 취소와 in-flight memoizer task 취소를 분리해서 생각하지 않는다.
+  - **이유**: 사용자가 파일을 빠르게 바꾸거나 화면을 떠난 뒤 외부 loader task만 취소되면, memoizer 안의 shared extraction task가 계속 돌아 CPU를 점유하거나 취소된 결과가 cache에 저장될 수 있다.
+  - **원칙**: memoizer는 shared extraction마다 waiter token을 갖고, 취소된 waiter를 즉시 해제한다. 마지막 waiter가 사라지면 shared task를 cancel하고, cancel된 waiter가 받은 결과는 cache에 저장하지 않는다.
 - 음성 스크립트 녹음 export/mixdown은 AVFoundation 콜백 API를 새로 감싸지 않는다.
   - **이유**: `exportAsynchronously`를 `withCheckedThrowingContinuation`으로 감싸면 deprecated API warning뿐 아니라 non-Sendable `AVAssetExportSession` / `FileManager` 캡처 경고가 생기고, cancellation과 partial output cleanup이 분기 밖으로 새기 쉽다.
   - **원칙**: mixdown은 `asset.load(.duration)`과 `exportSession.export(to:as:)` async API를 사용한다. copy/export 실패 또는 cancellation은 생성한 export directory와 partial mixdown 파일을 정리하고, 단순 mixdown 실패만 기존처럼 개별 녹음 파일 export 성공으로 남긴다.
