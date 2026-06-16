@@ -449,6 +449,11 @@ private struct TimelineViewportScrubTouchOverlay: UIViewRepresentable {
         uiView.backgroundColor = .clear
     }
 
+    static func dismantleUIView(_ uiView: TouchView, coordinator: Coordinator) {
+        coordinator.tearDown()
+        uiView.onTouchPhaseChanged = nil
+    }
+
     final class Coordinator {
         private static let playheadLongPressDuration: TimeInterval = 0.5
         private static let playheadLongPressXTolerance: CGFloat = 26
@@ -477,6 +482,25 @@ private struct TimelineViewportScrubTouchOverlay: UIViewRepresentable {
         private var longPressWorkItem: DispatchWorkItem?
         private var isAwaitingAxisArbitration = false
         private var arbitrationStartPoint: CGPoint?
+
+        func tearDown() {
+            if hasActiveTouch {
+                onScrubSelectionChanged(false)
+            }
+            cancelPendingPlayheadLongPress()
+            hasActiveTouch = false
+            isScrubbing = false
+            awaitingPlayheadLongPress = false
+            didTriggerPlayheadLongPress = false
+            longPressOrigin = nil
+            isAwaitingAxisArbitration = false
+            arbitrationStartPoint = nil
+            onUserNavigationStarted = {}
+            onScrubFrame = nil
+            onScrubFrameWithLayout = nil
+            onScrubSelectionChanged = { _ in }
+            onPlayheadLongPress = nil
+        }
 
         func handleTouch(phase: TouchView.TouchPhase, location: CGPoint) {
             guard onScrubFrame != nil || onScrubFrameWithLayout != nil else {
@@ -669,6 +693,13 @@ private struct TimelineViewportScrubTouchOverlay: UIViewRepresentable {
         override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent?) {
             let point = touches.first?.location(in: self) ?? .zero
             onTouchPhaseChanged?(.cancelled, point)
+        }
+
+        override func didMoveToWindow() {
+            super.didMoveToWindow()
+            if window == nil {
+                onTouchPhaseChanged?(.cancelled, .zero)
+            }
         }
     }
 }

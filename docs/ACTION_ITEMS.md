@@ -66,6 +66,7 @@
     - 2026-06-16 Dex touch widget repeat lifecycle pass에서 `RepeatingStepperButton`의 repeat-start delay를 cancellable `DispatchWorkItem`으로 바꿔 popup dismiss/손떼기 이후 지연 예약이 action closure나 timer를 붙잡지 않게 했다.
     - 2026-06-16 Dex subtitle text input lifecycle pass에서 `SubtitleMultilineTextInputView`의 focus retry를 coordinator-owned cancellable work item으로 바꾸고, dismantle 시 `SubtitleMultilineUITextView` keyboard callbacks를 제거해 stale text view가 새 편집 세션을 건드리지 않게 했다.
     - 2026-06-16 Dex boundary handle lifecycle pass에서 `TimelineDiamondHandleView`의 arrow/diamond handle이 disappear될 때 long-press work item, release-grace token, local touch state를 닫아 사라진 handle의 stale touch feedback이나 moving-mode callback이 남지 않게 했다.
+    - 2026-06-16 Dex viewport scrub lifecycle pass에서 `TimelineViewportScrubTouchOverlay` dismantle/window detach 시 active touch, playhead long-press work item, scrub callbacks를 정리해 사라진 viewport host가 stale scrub/long-press callback을 남기지 않게 했다.
   - 남은 일:
     1. [완료] findings를 `release-critical now / release-safe later / post-release` 문서 truth로 동기화 (`docs/old/RELEASE_CRITICAL_REFINDINGS.md`, historical reference)
     2. [완료] 현재 long-file seam 정리 1차 진행 (`AV1HEVCTranscodingService` lifecycle/failure context + `LumaProjectExport.swift` streaming package writer)
