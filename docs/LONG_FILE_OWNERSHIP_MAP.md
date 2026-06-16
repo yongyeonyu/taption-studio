@@ -12,7 +12,7 @@
 | `Taption/Core/Beta/Export/LumaProjectExport.swift` | 1,333 | 루마 프로젝트 XML 익스포터. 2026-06-16 `.lfpackage` 생성 시 비디오 원본/ZIP 전체를 중복 `Data`로 보관하던 경로를 스트리밍 store ZIP writer로 교체하고 `LumaStoreZipWriter.swift`로 분리 |
 | `Taption/Core/Beta/Export/SubtitleVideoExportRenderer.swift` | 1,355 | 자막 비디오 렌더러 로직. 2026-06-16 stdout `print`를 OSLog로 치환하고 pure render DTO/accessor actor-isolation 경고를 정리. CVPixelBuffer/bitmap context helper는 `SubtitleVideoExportRenderBuffers.swift`로 분리 |
 | `Taption/UI/Release/ContentViewModel.swift` | 1,091 | release ViewModel facade. 기존 5,062줄에서 분할됐지만 상태 ownership seam 계속 점검 |
-| `Taption/Core/Common/Utilities/AppUIStrings.swift` | 942 | 다국어화 문자열 리소스. 이전 1,926줄에서 축소됐으나 domain split 여지는 유지 |
+| `Taption/Core/Common/Utilities/AppUIStrings.swift` | 832 | 다국어화 문자열 리소스. 2026-06-16 help/internal settings/luma/timeline trackpad/video info를 확장 파일로 분리해 common strings owner를 줄였고, 남은 본체는 editor/public strings 중심으로 유지 |
 | `Taption/UI/Release/VideoTimelinePanels.swift` | 935 | 기존 5,603줄에서 모듈화 분할 이관. touch/keyboard responsiveness owner 계속 점검 |
 | `Taption/UI/Release/ContentViewModel+VoiceInput.swift` | 908 | voice input VM extension |
 | `Taption/UI/Release/ContentViewModel+Import.swift` | 901 | 자막 파일 임포트 VM |
@@ -34,7 +34,13 @@
 - `AppUIStrings.swift`
   - 에디터 UI Strings
   - 광고 및 상품 안내 Strings
-  - 일반 설정 및 도움말 Strings
+  - 남은 공용 copy 중 beta/internal copy가 다시 섞이지 않게 유지
+- `EditorMode.swift`
+  - `EditorEditingSession`이 선택/타겟/focus/keyboard retention source of truth를 계속 소유
+  - 편집 surface 추가 시 scattered boolean 대신 session value 확장 우선
+- `ProductSurfaceGatingPolicy.swift`
+  - release/beta 노출 분기 추가는 여기로 모은다
+  - internal settings와 beta tools visibility를 분리 유지
 - `AV1HEVCTranscodingService.swift`
   - fallback orchestration / retry policy만 service에 남기는 방향 유지
   - active export session / failure context / temp output lifecycle은 service-owned contract로 유지

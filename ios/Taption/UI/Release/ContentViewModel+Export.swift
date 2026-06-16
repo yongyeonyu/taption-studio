@@ -566,7 +566,7 @@ extension ContentViewModel {
             let logger = automationLogger
 
             voiceScriptRecordingExportTask?.cancel()
-            voiceScriptRecordingExportTask = Task.detached(priority: .utility) {
+            voiceScriptRecordingExportTask = Task(priority: .utility) {
                 do {
                     let result = try await state.exportRecordings(
                         for: currentSubtitles,

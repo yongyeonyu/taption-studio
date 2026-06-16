@@ -303,9 +303,10 @@ Code inside `ios/Taption/` is split into three strictly layered groups:
 
 ### Sub-layer split: `Common` / `Release` / `Beta`
 
-- **`Common`** — Shared between Release and Beta (language-agnostic, device-agnostic)
-- **`Release`** — Production public code only
-- **`Beta`** — Internal/admin-only code, gated behind `adminModeOverride`
+- **`Common`** — Shared pure owners only: models, policies, DTOs, localization/help models, parsing/formatting, layout math, and device-agnostic utilities
+- **`Release`** — Public iPad editing product only: playback, waveform/VAD, subtitle editing, public monetization/help/import flows, and release-compatible media handling
+- **`Beta`** — Internal/admin-only or post-release surfaces: third-party export/productization, hidden tooling, experimental integrations, and anything not exposed in the first public release
+- **Cutline rule**: feature visibility must be decided through gating policy owners such as `ProductSurfaceGatingPolicy`, not ad hoc `surfaceMode == .beta` checks spread through views
 
 ---
 

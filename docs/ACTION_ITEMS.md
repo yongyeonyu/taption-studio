@@ -17,7 +17,7 @@
 - project: `ios/taption.xcodeproj`
 - scheme: `Taption`
 - bundle id: `com.taption.app`
-- current version: `01.00.08 (41)`
+- current version: `01.00.09 (42)`
 - first public release scope: `iPad landscape + iPad portrait integrated edit mode`
 - next device roadmap: `iPhone support`
 
@@ -31,6 +31,11 @@
   - 현재 상태:
     - Dex 쪽 non-UI refactor는 진행 중이다.
     - Jammini worker 회신 및 3대 대형 파일 리팩토링 검증이 최종 완료되어 `수정 채택` 완료됨.
+    - 2026-06-16 Dex `01.00.09` pass에서 편집 상태를 `EditorMode.editing(EditorEditingSession)` 단일 source of truth로 재정의했다. 선택 세그먼트, 실제 편집 타겟, focus acquisition/transfer, keyboard-navigation retention을 하나의 세션 값으로 묶고 `EditorCanvasView`/`EditorCanvasView+Keyboard`가 그 상태만 갱신하도록 정리했다.
+    - 같은 pass에서 `ProductSurfaceGatingPolicy`를 도입해 `Common / Release / Beta` cutline 판단을 `surfaceMode == .beta` 분기 대신 공용 gating policy로 모았다. voice-script special navigation, speaker settings visibility, UHD controls, internal settings 노출이 이 policy를 경유한다.
+    - public path에 남아 있던 `Task.detached`를 waveform loader, speech-region loader, voice-script recording export 경로에서 제거해 부모 cancellation과 teardown owner가 끊기지 않도록 정리했다.
+    - `AppUIStrings.swift`를 help/internal settings/luma/timeline trackpad/video info 도메인 파일로 분리해 common strings owner를 줄였다. file split은 `Common` boundary 안에서만 수행하고 beta/release surface는 섞지 않았다.
+    - 이번 batch의 release-now 분류는 `editing session state`, `feature gating policy`, `public-path task ownership`, `AppUIStrings seam split` 네 묶음으로 고정한다. deeper `ContentViewModel` session-object 물리 분해와 추가 beta/export 대수술은 release-safe-later로 유지한다.
     - 리팩토링 과정에서의 findings 분류 문서(`docs/old/RELEASE_CRITICAL_REFINDINGS.md`) 작성을 완료하여 MD 동기화 완료함.
     - 2026-06-16 Dex pass에서 앱 소스 production `print` 호출을 제거하고 `OSLog.Logger`로 치환했다. `SubtitleVideoExportRenderer`의 렌더/AVAssetWriter back-pressure loop는 stdout 대신 `.debug` 로거를 사용한다.
     - `SubtitleVideoExportRenderer` / `SpeakerDecoratedTextLayout` / `SubtitleLineDisplayPolicy` / `SubtitleMultilineTextPolicy` / `PrivacyPermissionCopy`의 pure DTO/accessor 경로에 `nonisolated`를 명시해 Swift 6 actor-isolation 경고를 줄였다.
@@ -85,6 +90,7 @@
     3. [분리 완료] clean build residual warning owner는 GoogleMobileAds framework umbrella header warning으로 확인했다. 앱 소스 suppress 대신 SDK 업데이트 추적 대상으로 유지한다.
     4. [완료] `AV1HEVCTranscodingService.swift`에서 ImageGenerator / VLC engine과 C callback context, AVFoundation export support 분리 완료
     5. release closeout 직전 final code review를 다시 확인
+    6. connected iPad proof / TestFlight upload evidence를 `01.00.09 (42)` 기준으로 다시 묶기
   - owner focus:
     - `Taption/UI/Release/ContentViewModel.swift`
     - `Taption/UI/Release/VideoTimelinePanels.swift`
@@ -152,7 +158,7 @@
   - 목적:
     - 첫 공개 릴리즈에 필요한 focused evidence, version truth, iPad-only truth, commit/push 상태를 묶는다.
   - 현재 상태:
-    - 앱은 `01.00.04 (29)`까지 올라와 있다.
+    - 앱 version/build truth는 `01.00.09 (42)` 기준으로 다시 동기화됐다.
     - `iPad landscape + iPad portrait integrated edit mode` truth는 코드/문서에 반영돼 있다.
     - 남은 closeout risk는 `실기기 monetization evidence`와 `final handoff truth sync`다.
   - 남은 일:

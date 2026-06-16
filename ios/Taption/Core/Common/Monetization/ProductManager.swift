@@ -63,20 +63,15 @@ final class ProductManager {
     private let defaults: UserDefaults
 
     var surfaceMode: ProductSurfaceMode {
-        guard appEnvironment.isInternalBuild else {
-            return .release
-        }
-        if let forced = appEnvironment.launchArguments.forcedProductSurfaceMode {
-            return forced
-        }
-        if let stored = defaults.string(forKey: StorageKey.surfaceMode),
-           let restored = ProductSurfaceMode(rawValue: stored) {
-            return restored
-        }
-        if NSClassFromString("XCTestCase") != nil || ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil {
-            return .beta
-        }
-        return .release
+        let storedSurfaceMode = defaults.string(forKey: StorageKey.surfaceMode)
+            .flatMap(ProductSurfaceMode.init(rawValue:))
+        let isRunningTests = NSClassFromString("XCTestCase") != nil
+            || ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil
+        return ProductSurfaceGatingPolicy.resolvedSurfaceMode(
+            appEnvironment: appEnvironment,
+            storedSurfaceMode: storedSurfaceMode,
+            isRunningTests: isRunningTests
+        )
     }
 
     init(
@@ -114,19 +109,10 @@ final class ProductManager {
     }
 
     func isFeatureVisible(_ feature: ProductFeature) -> Bool {
-        switch feature {
-        case .internalSettings:
-            return appEnvironment.isInternalBuild
-        case .voiceTools,
-             .finalCutProjectExport,
-             .lumaTools,
-             .videoWithSubtitlesExport,
-             .customFontImport,
-             .speakerSettings,
-             .iconAlignment,
-             .speechRecognition,
-             .subtitleVideoExport:
-            return surfaceMode == .beta
-        }
+        ProductSurfaceGatingPolicy.shouldShowFeature(
+            feature,
+            surfaceMode: surfaceMode,
+            isInternalBuild: appEnvironment.isInternalBuild
+        )
     }
 }

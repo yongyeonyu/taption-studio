@@ -703,11 +703,14 @@ struct EditorCanvasView: View {
                     if !textInputNavigationController.isFastNavigationFocusTarget(id) {
                         prepareTextEditingTransferIfNeeded(to: id)
                     }
-                }
-                if case .editingTimeline = editorMode {
-                    if let id = newValue {
-                        editorMode = .editingTimeline(segmentID: id)
-                    }
+                    editorMode = editorMode
+                        .updatingSelectedSubtitleID(id)
+                        .updatingEditingTarget(
+                            id,
+                            focusState: textInputNavigationController.isFastNavigationFocusTarget(id)
+                                ? .pendingAcquisition
+                                : .transferring
+                        )
                 }
             }
         }

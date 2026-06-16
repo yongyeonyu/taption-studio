@@ -706,3 +706,30 @@ We will resolve the AV1 playback freeze/blockages on the iPad by copying the imp
 4. Defer whole-segment subtitle-body long-press move until a later UX redesign reintroduces it with stable preview anchoring, correct touch targeting, and reorder proof.
 5. Increase multi-finger undo/redo haptic visibility and update the magnet-strength scale owners/tests once the requested `-10 ... 10` mapping is locked.
 6. Prove the batch with focused timeline/editor unit tests instead of broad simulator coverage.
+# 2026-06-16 Taption 01.00.09 aggressive refactor + review + release
+
+We will execute `01.00.09` as a focused release-hardening batch, not a public-scope expansion. The public scope stays `iPad landscape + iPad portrait integrated edit mode`, while `Common / Release / Beta` ownership, edit-session state, and public-path lifetime rules are tightened before ship.
+
+## Ordered Passes
+
+### 1. Findings freeze and cutline audit
+- Re-scan release owners for dead code, stale async owners, gating drift, and long-file split seams.
+- Classify findings into `release-now`, `release-safe-later`, and `post-release`.
+- Sync the current cutline truth into active docs before further file movement.
+
+### 2. Edit-session and gating consolidation
+- Replace thin parallel edit flags with one `EditorEditingSession` source of truth under `EditorMode`.
+- Move `Common / Release / Beta` visibility decisions into a testable gating policy owner instead of scattered `surfaceMode == .beta` checks.
+
+### 3. Public-path lifetime cleanup
+- Remove remaining public-path `Task.detached` usage where parent cancellation/teardown must be preserved.
+- Keep waveform, speech-region, and voice-recording export work explicitly owned and cancellable.
+
+### 4. File-boundary restructuring
+- Split long files by ownership seam, starting with `AppUIStrings` and touched edit/gating owners.
+- Avoid cross-boundary merges between `Common`, `Release`, and `Beta`.
+
+### 5. Release closeout
+- Run focused edit/gating validation and generic build.
+- Sync docs, version/build truth, release note, and handoff surfaces.
+- Leave deeper `ContentViewModel` physical session-object breakup as `release-safe-later` unless a focused gate fails.

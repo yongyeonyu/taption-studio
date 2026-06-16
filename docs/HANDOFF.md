@@ -77,6 +77,17 @@ project before acting on them.
 
 2026-06-16:
 
+- `01.00.09` aggressive refactor/review batch introduced a single
+  `EditorEditingSession` truth inside `EditorMode`, so selection, editing
+  target, focus acquisition/transfer, and keyboard-navigation retention no
+  longer drift across separate booleans/IDs. The same batch added
+  `ProductSurfaceGatingPolicy` as the runtime cutline owner for
+  `Common/Release/Beta` feature visibility, removed public-path
+  `Task.detached` from waveform/speech-region/voice-recording-export work, and
+  split `AppUIStrings` into smaller domain files without crossing the
+  `Common/Release/Beta` boundary. Focused proof should at minimum include the
+  edit-mode/gating test slice plus a generic iOS build before ship closeout.
+
 - AV1 -> HEVC release-media refactor pass scoped `AV1HEVCTranscodingService`
   active export/output state to each transcode run, removed software fallback
   `Task.detached` cancellation breaks, joined export progress polling tasks, and

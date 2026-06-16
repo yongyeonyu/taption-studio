@@ -529,7 +529,10 @@ extension EditorCanvasView {
                     subtitleVideoExportOperation: subtitleVideoExportOperation,
                     showsUHD: {
                         let surfaceMode = internalBuildConfiguration?.productSurfaceMode ?? .release
-                        return surfaceMode == .beta || isPremiumActive
+                        return ProductSurfaceGatingPolicy.showsUHDControls(
+                            surfaceMode: surfaceMode,
+                            isPremiumActive: isPremiumActive
+                        )
                     }(),
                     onPurchase: onPurchasePremium,
                     onRestore: onRestorePremium,

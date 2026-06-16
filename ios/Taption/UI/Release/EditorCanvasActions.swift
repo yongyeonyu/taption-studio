@@ -130,14 +130,14 @@ struct EditorCanvasActions {
                 router.stopVoiceScriptAuthoring()
             },
             onSelectPreviousVoiceScriptSegment: {
-                if router.surfaceMode == .beta {
+                if ProductSurfaceGatingPolicy.voiceScriptNavigationTarget(for: router.surfaceMode) == .voiceScriptSegments {
                     router.selectAdjacentVoiceScriptSegment(direction: -1)
                 } else {
                     router.selectAdjacentSubtitleSegment(direction: -1)
                 }
             },
             onSelectNextVoiceScriptSegment: {
-                if router.surfaceMode == .beta {
+                if ProductSurfaceGatingPolicy.voiceScriptNavigationTarget(for: router.surfaceMode) == .voiceScriptSegments {
                     router.selectAdjacentVoiceScriptSegment(direction: 1)
                 } else {
                     router.selectAdjacentSubtitleSegment(direction: 1)

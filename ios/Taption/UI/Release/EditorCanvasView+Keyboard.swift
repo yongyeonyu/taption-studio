@@ -119,6 +119,9 @@ extension EditorCanvasView {
         pendingSubtitleSelectionAction = nil
         activeSubtitleSelectionMove = nil
         editorMode = mode
+            .updatingSelectedSubtitleID(selectedSubtitleID ?? segmentID)
+            .updatingFocusState(isGap ? .keyboardRetained : .pendingAcquisition)
+            .updatingKeyboardNavigation(active: textInputNavigationController.isKeyboardNavigationInteractionActive)
 
         if isGap {
             textInputNavigationController.armKeyboardRetentionInput(for: segmentID)
@@ -244,12 +247,14 @@ extension EditorCanvasView {
                 from: editingTimelineSubtitleID
             )
         }
+        editorMode = editorMode.updatingKeyboardNavigation(active: true)
     }
 
     func endKeyboardNavigationInteraction() {
         textInputNavigationController.endKeyboardNavigationInteraction(
             preserveRetention: keepsKeyboardLockedDuringTextEditing
         )
+        editorMode = editorMode.updatingKeyboardNavigation(active: false)
         if keepsKeyboardLockedDuringTextEditing {
             preserveKeyboardForLockedEditingIfNeeded()
         }
@@ -287,21 +292,28 @@ extension EditorCanvasView {
             cancelVoiceInputPanels()
             keyboardHideBeganWithActiveTextInput = false
             editorMode = textEditingMode(mode, segmentID: segmentID)
+                .updatingSelectedSubtitleID(selectedSubtitleID ?? segmentID)
+                .updatingFocusState(.focused)
+                .updatingKeyboardNavigation(active: textInputNavigationController.isKeyboardNavigationInteractionActive)
             pendingSubtitleSelectionAction = nil
         } else if textInputNavigationController.pendingSubtitleEditorTransferTargetID != nil {
+            editorMode = editorMode.updatingFocusState(.transferring)
             // Prevent the editor mode from degrading to .normal while focus transfer is active
             return
         } else if textInputNavigationController.shouldIgnoreFocusLossDuringSubtitleEditorAcquisition(
             for: segmentID
         ) {
+            editorMode = editorMode.updatingFocusState(.pendingAcquisition)
             // The new text view may still be claiming first responder while a stale blur
             // from the previous instance arrives. Keep the edit session alive until the
             // acquisition shield drains.
             return
         } else if textInputNavigationController.isKeyboardRetentionActive {
+            editorMode = editorMode.updatingFocusState(.keyboardRetained)
             return
         } else if keepsKeyboardLockedDuringTextEditing, isEditingTextInputMode(mode, segmentID: segmentID) {
             subtitleEditTextFocusTargetID = segmentID
+            editorMode = editorMode.updatingFocusState(.keyboardRetained)
             preserveKeyboardForLockedEditingIfNeeded()
             return
         } else if textInputNavigationController.hasActiveTextInputRegistration(
@@ -316,6 +328,9 @@ extension EditorCanvasView {
                 mode,
                 segmentID: activeTextEditingTransferTargetID(fallback: segmentID)
             )
+            .updatingSelectedSubtitleID(selectedSubtitleID ?? activeTextEditingTransferTargetID(fallback: segmentID))
+            .updatingFocusState(.transferring)
+            .updatingKeyboardNavigation(active: textInputNavigationController.isKeyboardNavigationInteractionActive)
         } else if let preservedSegmentID = textInputNavigationController.keyboardNavigationCurrentSegmentID(
             fallback: selectedSubtitleID
         ),
@@ -324,6 +339,9 @@ extension EditorCanvasView {
             // Keep gap and post-gap selections alive even if UIKit delivers a stale blur
             // before the next editor field finishes claiming first responder.
             editorMode = textEditingMode(mode, segmentID: preservedSegmentID)
+                .updatingSelectedSubtitleID(selectedSubtitleID ?? preservedSegmentID)
+                .updatingFocusState(.transferring)
+                .updatingKeyboardNavigation(active: textInputNavigationController.isKeyboardNavigationInteractionActive)
         } else if isEditingTextInputMode(mode, segmentID: segmentID) {
             editorMode = .normal(selectedID: selectedSubtitleID)
             textInputNavigationController.cancelPendingSubtitleEditorTransfer()
@@ -331,11 +349,21 @@ extension EditorCanvasView {
     }
 
     private func textEditingMode(_ mode: KeyboardNavigationOverlayMode, segmentID: UUID) -> EditorMode {
-        return .editingTimeline(segmentID: segmentID)
+        switch mode {
+        case .subtitleEditor:
+            return .editingSubtitleEditor(segmentID: segmentID)
+        case .timeline:
+            return .editingTimeline(segmentID: segmentID)
+        }
     }
 
     private func isEditingTextInputMode(_ mode: KeyboardNavigationOverlayMode, segmentID: UUID) -> Bool {
-        return editorMode.editingTimelineSubtitleID == segmentID
+        switch mode {
+        case .subtitleEditor:
+            return editorMode.editingSubtitleEditorID == segmentID
+        case .timeline:
+            return editorMode.editingTimelineSubtitleID == segmentID
+        }
     }
 
     var keepsKeyboardLockedDuringTextEditing: Bool {

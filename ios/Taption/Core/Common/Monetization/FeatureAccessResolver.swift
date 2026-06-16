@@ -58,7 +58,9 @@ enum FeatureAccessResolver {
              .subtitleVideoExport:
             return monetizationState.removesAds ? .enabled : .upsell
         case .speakerSettings:
-            return productManager.surfaceMode == .beta ? .enabled : (monetizationState.removesAds ? .enabled : .upsell)
+            return ProductSurfaceGatingPolicy.exposesBetaTools(productManager.surfaceMode)
+                ? .enabled
+                : (monetizationState.removesAds ? .enabled : .upsell)
         case .iconAlignment:
             return .enabled
         }

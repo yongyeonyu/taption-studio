@@ -391,7 +391,7 @@ extension EditorCanvasView {
                     timelineTotalFrames: timelineTotalFrames,
                     isVideoLoaded: isVideoLoaded,
                     isPremiumActive: isPremiumActive,
-                    isBetaMode: surfaceMode == .beta,
+                    isBetaMode: ProductSurfaceGatingPolicy.exposesBetaTools(surfaceMode),
                     activeSubtitleID: activeSubtitleID,
                     selectedSubtitleID: selectedSubtitleID,
                     overlappingSubtitleIDs: overlappingSubtitleIDs,

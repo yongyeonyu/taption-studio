@@ -198,7 +198,7 @@ enum WaveformAsyncLoader {
     }
 
     nonisolated static func load(request: WaveformAsyncAssetLoadRequest) -> Task<WaveformAsyncLoadResult, Never> {
-        Task.detached(priority: .userInitiated) {
+        Task(priority: .userInitiated) {
             let start = Date()
             if Task.isCancelled {
                 return cancelledResult(
@@ -266,7 +266,7 @@ enum WaveformAsyncLoader {
         request: WaveformAsyncLoadRequest,
         extractor: @escaping @Sendable (URL) async -> WaveformPeakResult
     ) -> Task<WaveformAsyncLoadResult, Never> {
-        Task.detached(priority: .userInitiated) {
+        Task(priority: .userInitiated) {
             let start = Date()
             if Task.isCancelled {
                 return cancelledResult(for: request, startedAt: start)

@@ -14,6 +14,12 @@
 ## Lessons
 
 ### 2026-06-16
+- 편집 세션 truth를 여러 boolean/ID/task로 다시 흩뜨리지 않는다.
+  - 이유: subtitle editor, timeline inline edit, fast row navigation, keyboard retention, pending focus transfer가 각각 별도 flag로 흩어지면 blur/hide/select 순서가 엇갈릴 때 어떤 상태가 실제 owner인지 즉시 읽을 수 없고, stale blur가 새 편집 세션을 끊는 회귀가 반복된다.
+  - 원칙: 선택 세그먼트, 실제 편집 타겟, focus acquisition 상태, keyboard navigation retention은 `EditorMode`의 단일 `EditorEditingSession` 값이 source of truth가 되어야 한다. 새 편집 상태가 필요하면 boolean을 더 만들기보다 session value를 확장한다.
+- release/beta 노출 분기는 view에서 직접 `surfaceMode == .beta`로 늘리지 않는다.
+  - 이유: public release scope를 유지한 채 internal/admin surface만 숨겨야 하는데, view/popup/action마다 제각각 beta 조건을 넣으면 internal settings, voice tools, export tools, special navigation 같은 cutline이 엇갈린다.
+  - 원칙: feature visibility와 surface-specific navigation은 `ProductSurfaceGatingPolicy` 같은 공용 policy owner를 통과시킨다. `supportsInternalBuildControls`와 beta-tool visibility는 같은 뜻이 아니다.
 - 장시간 렌더링/진단 루프에서는 `print`를 남기지 않는다.
   - 이유: subtitle video export처럼 frame loop와 writer back-pressure wait loop를 타는 경로에서 stdout `print`가 남아 있으면 릴리즈 콘솔 노이즈가 커지고, 반복 대기 상황에서는 성능/원인 분석 신호도 흐려진다.
   - 원칙: 앱 소스의 production diagnostics는 `OSLog.Logger`로 구조화하고, 반복 루프 로그는 `.debug` 레벨로 낮춘다. 정리 후에는 `rg -n "print\\(" ios/Taption`으로 실제 앱 소스 stdout 호출이 남지 않았는지 확인한다.

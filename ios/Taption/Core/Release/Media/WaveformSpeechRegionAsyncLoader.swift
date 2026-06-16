@@ -216,7 +216,7 @@ enum WaveformSpeechRegionAsyncLoader {
     nonisolated static func load(
         request: WaveformSpeechRegionAssetLoadRequest
     ) -> Task<WaveformSpeechRegionLoadResult, Never> {
-        Task.detached(priority: .userInitiated) {
+        Task(priority: .userInitiated) {
             let start = Date()
             if Task.isCancelled {
                 return cancelledResult(
@@ -307,7 +307,7 @@ enum WaveformSpeechRegionAsyncLoader {
         request: WaveformSpeechRegionLoadRequest,
         extractor: @escaping @Sendable (URL) async -> AudioSpeechRegionExtractionResult
     ) -> Task<WaveformSpeechRegionLoadResult, Never> {
-        Task.detached(priority: .userInitiated) {
+        Task(priority: .userInitiated) {
             let start = Date()
             if Task.isCancelled {
                 return cancelledResult(
