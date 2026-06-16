@@ -659,6 +659,12 @@ struct EditorCanvasView: View {
             editorMode = .normal(selectedID: selectedSubtitleID)
             timelineZoomState.zoomToScale(timelineZoomScale)
         }
+        .onDisappear {
+            cancelDeferredSubtitleEditTextFocus()
+            subtitleEditTextFocusTargetID = nil
+            keyboardHideBeganWithActiveTextInput = false
+            textInputNavigationController.clear()
+        }
         .onChange(of: timelineSubtitles.count) { _, _ in
             requestForcedPopupFixturesIfNeeded()
         }
