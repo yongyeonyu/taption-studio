@@ -588,6 +588,16 @@ final class ContentViewModel: ObservableObject {
         metadataLoadTask?.cancel()
         subtitleAutosaveTask?.cancel()
         subtitleVideoExportTask?.cancel()
+        let transcodeService = activeAV1TranscodeService
+        activeAV1TranscodeTask?.cancel()
+        activeAV1TranscodeTask = nil
+        activeAV1TranscodeService = nil
+        Task { @MainActor [transcodeService] in
+            transcodeService?.cancel()
+            if let outputURL = transcodeService?.activeOutputURL {
+                try? FileManager.default.removeItem(at: outputURL)
+            }
+        }
         premiumProductLoadTask?.cancel()
         removeAdsEntitlementRestoreTask?.cancel()
         removeAdsTransactionUpdatesTask?.cancel()

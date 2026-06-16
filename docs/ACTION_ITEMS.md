@@ -60,6 +60,7 @@
     - 2026-06-16 Dex voice/monetization test warning pass에서 `VoiceScriptAuthoringState`를 pure `nonisolated` value로 명시하고, launch-ad probe 및 voice recording export tests의 redundant/unused-result assertions를 정리했다.
     - 2026-06-16 Dex orientation policy lifetime pass에서 `TaptionOrientationPolicy`를 pure `nonisolated` policy namespace로 명시하고, hardware-keyboard orientation observer 해제 경로를 `TaptionAppDelegate.deinit`에 추가했다.
     - 2026-06-16 Dex home banner lifetime pass에서 `HomeBannerAdSizing`을 pure `nonisolated` sizing policy로 명시하고, rootViewController retry work item을 `LiveAdaptiveBannerContainerView.Coordinator.deinit`에서 해제하도록 수명 경계를 닫았다.
+    - 2026-06-16 Dex AV1 ViewModel lifetime pass에서 `ContentViewModel.deinit`이 active AV1 transcode task/service 및 partial output까지 직접 닫도록 수명 누락을 보강했다.
   - 남은 일:
     1. [완료] findings를 `release-critical now / release-safe later / post-release` 문서 truth로 동기화 (`docs/old/RELEASE_CRITICAL_REFINDINGS.md`, historical reference)
     2. [완료] 현재 long-file seam 정리 1차 진행 (`AV1HEVCTranscodingService` lifecycle/failure context + `LumaProjectExport.swift` streaming package writer)
