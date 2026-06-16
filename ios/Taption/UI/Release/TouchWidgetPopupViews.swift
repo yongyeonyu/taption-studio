@@ -629,6 +629,7 @@ private struct RepeatingStepperButton: View {
     let action: () -> Void
 
     @State private var timer: Timer?
+    @State private var repeatStartWorkItem: DispatchWorkItem?
     @State private var isPressed = false
 
     var body: some View {
@@ -661,21 +662,27 @@ private struct RepeatingStepperButton: View {
 
     private func startRepeating() {
         timer?.invalidate()
+        repeatStartWorkItem?.cancel()
         let newTimer = Timer(timeInterval: 0.08, repeats: true) { _ in
             action()
         }
         self.timer = newTimer
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) {
+        let workItem = DispatchWorkItem {
             guard isPressed else {
                 newTimer.invalidate()
                 return
             }
             RunLoop.main.add(newTimer, forMode: .common)
+            repeatStartWorkItem = nil
         }
+        repeatStartWorkItem = workItem
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.4, execute: workItem)
     }
 
     private func stopRepeating() {
         isPressed = false
+        repeatStartWorkItem?.cancel()
+        repeatStartWorkItem = nil
         timer?.invalidate()
         timer = nil
     }
