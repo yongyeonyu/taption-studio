@@ -20,7 +20,7 @@ nonisolated enum HomeBannerAdStandardSize: Equatable, Sendable {
     }
 }
 
-enum HomeBannerAdSizing {
+nonisolated enum HomeBannerAdSizing {
     static func standardSize(for availableSize: CGSize) -> HomeBannerAdStandardSize {
         let availableWidth = availableSize.width.rounded(.down)
         let availableHeight = availableSize.height.rounded(.down)
@@ -198,6 +198,10 @@ private struct LiveAdaptiveBannerContainerView: UIViewRepresentable {
 
         init(onInternalSampleFallbackRequested: @escaping () -> Void) {
             self.onInternalSampleFallbackRequested = onInternalSampleFallbackRequested
+        }
+
+        deinit {
+            cancelRootViewControllerRetry()
         }
 
         func updateContext(
