@@ -73,6 +73,13 @@
     `LumaProjectExportLayoutTests`
   - generic iOS build passed:
     `xcodebuild -project taption.xcodeproj -scheme Taption -destination 'generic/platform=iOS' build -quiet`
+- Subtitle video export render buffer split follow-up
+  - CVPixelBuffer attribute / clear / bitmap context ownership moved to `SubtitleVideoExportRenderBuffers.swift`
+  - `SubtitleVideoExportRenderer.swift` reduced from 1,415 to 1,355 lines
+  - buffer helper direct coverage and opt-in one-frame actual encoder path coverage added
+  - `git diff --check` passed
+  - focused subtitle video export slice passed:
+    `SubtitleVideoExportRendererTests`
 - undo / redo focus-to-change
   - `ContentViewModelTests` + `SubtitleEditHistoryFocusResolverTests` 150 passed
 - current identity/build proof

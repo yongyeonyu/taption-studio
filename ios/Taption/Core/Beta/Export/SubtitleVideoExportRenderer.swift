@@ -1,8 +1,6 @@
 import AVFoundation
 import CoreGraphics
 import CoreText
-import CoreVideo
-import Darwin
 import Foundation
 import ImageIO
 import OSLog
@@ -225,7 +223,8 @@ enum SubtitleVideoExportRenderer {
         plan: SubtitleVideoExportPlan,
         subtitles: [SubtitleSegment],
         settings: SubtitleStyleSettings,
-        reportProgress: @escaping @Sendable (Double) async -> Void = { _ in }
+        reportProgress: @escaping @Sendable (Double) async -> Void = { _ in },
+        forceActualRenderInTests: Bool = false
     ) async throws -> URL {
         logger.debug("renderSync entry")
         let tempDirectoryURL = try TaptionTemporaryWorkspace.makeScopedDirectory(
@@ -236,7 +235,9 @@ enum SubtitleVideoExportRenderer {
         let outputURL = tempDirectoryURL.appendingPathComponent(plan.outputFilename)
         try? FileManager.default.removeItem(at: outputURL)
 
-        if NSClassFromString("XCTestCase") != nil || ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil {
+        let isRunningTests = NSClassFromString("XCTestCase") != nil
+            || ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil
+        if isRunningTests && !forceActualRenderInTests {
             try? Data([0x00, 0x01]).write(to: outputURL)
             await reportProgress(1.0)
             return outputURL
@@ -382,7 +383,7 @@ enum SubtitleVideoExportRenderer {
 
         let adaptor = AVAssetWriterInputPixelBufferAdaptor(
             assetWriterInput: writerInput,
-            sourcePixelBufferAttributes: pixelBufferAttributes(
+            sourcePixelBufferAttributes: SubtitleVideoExportRenderBuffers.pixelBufferAttributes(
                 width: plan.renderWidth,
                 height: plan.renderHeight
             )
@@ -444,12 +445,12 @@ enum SubtitleVideoExportRenderer {
 
             try await waitUntilReadyForMoreMediaData(writerInput, writer: writer)
 
-            guard let pixelBuffer = makePixelBuffer(from: pool) else {
+            guard let pixelBuffer = SubtitleVideoExportRenderBuffers.makePixelBuffer(from: pool) else {
                 writerInput.markAsFinished()
                 writer.cancelWriting()
                 throw SubtitleVideoExportRenderError.pixelBufferCreationFailed
             }
-            guard autoreleasepool(invoking: { clearPixelBuffer(pixelBuffer, image: activeCueImage) }) else {
+            guard autoreleasepool(invoking: { SubtitleVideoExportRenderBuffers.clearPixelBuffer(pixelBuffer, image: activeCueImage) }) else {
                 writerInput.markAsFinished()
                 writer.cancelWriting()
                 throw SubtitleVideoExportRenderError.pixelBufferCreationFailed
@@ -721,7 +722,7 @@ enum SubtitleVideoExportRenderer {
         height: Int,
         style: RenderStyle
     ) throws -> CGImage {
-        guard let context = bitmapContext(width: width, height: height) else {
+        guard let context = SubtitleVideoExportRenderBuffers.bitmapContext(width: width, height: height) else {
             throw SubtitleVideoExportRenderError.pixelBufferCreationFailed
         }
         context.clear(CGRect(x: 0, y: 0, width: width, height: height))
@@ -1284,16 +1285,6 @@ enum SubtitleVideoExportRenderer {
         return CGColor(red: red, green: green, blue: blue, alpha: alpha)
     }
 
-    private nonisolated static func pixelBufferAttributes(width: Int, height: Int) -> [String: Any] {
-        [
-            kCVPixelBufferPixelFormatTypeKey as String: Int(kCVPixelFormatType_32BGRA),
-            kCVPixelBufferWidthKey as String: width,
-            kCVPixelBufferHeightKey as String: height,
-            kCVPixelBufferCGImageCompatibilityKey as String: true,
-            kCVPixelBufferCGBitmapContextCompatibilityKey as String: true
-        ]
-    }
-
     private nonisolated static func fileType(
         for format: EditorInterfaceSettings.VideoExportFormat
     ) -> AVFileType {
@@ -1343,57 +1334,6 @@ enum SubtitleVideoExportRenderer {
                 AVVideoHeightKey: Int(size.height)
             ]
         }
-    }
-
-    private nonisolated static func makePixelBuffer(from pool: CVPixelBufferPool) -> CVPixelBuffer? {
-        var pixelBuffer: CVPixelBuffer?
-        let status = CVPixelBufferPoolCreatePixelBuffer(nil, pool, &pixelBuffer)
-        guard status == kCVReturnSuccess else { return nil }
-        return pixelBuffer
-    }
-
-    private nonisolated static func clearPixelBuffer(_ pixelBuffer: CVPixelBuffer, image: CGImage?) -> Bool {
-        CVPixelBufferLockBaseAddress(pixelBuffer, [])
-        defer {
-            CVPixelBufferUnlockBaseAddress(pixelBuffer, [])
-        }
-
-        guard let baseAddress = CVPixelBufferGetBaseAddress(pixelBuffer) else {
-            return false
-        }
-        let width = CVPixelBufferGetWidth(pixelBuffer)
-        let height = CVPixelBufferGetHeight(pixelBuffer)
-        let bytesPerRow = CVPixelBufferGetBytesPerRow(pixelBuffer)
-        memset(baseAddress, 0, bytesPerRow * height)
-        guard let image else { return true }
-        guard let context = CGContext(
-            data: baseAddress,
-            width: width,
-            height: height,
-            bitsPerComponent: 8,
-            bytesPerRow: bytesPerRow,
-            space: CGColorSpaceCreateDeviceRGB(),
-            bitmapInfo: CGBitmapInfo.byteOrder32Little.rawValue
-                | CGImageAlphaInfo.premultipliedFirst.rawValue
-        ) else {
-            return false
-        }
-
-        context.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
-        return true
-    }
-
-    private nonisolated static func bitmapContext(width: Int, height: Int) -> CGContext? {
-        CGContext(
-            data: nil,
-            width: width,
-            height: height,
-            bitsPerComponent: 8,
-            bytesPerRow: width * 4,
-            space: CGColorSpaceCreateDeviceRGB(),
-            bitmapInfo: CGBitmapInfo.byteOrder32Big.rawValue
-                | CGImageAlphaInfo.premultipliedLast.rawValue
-        )
     }
 
     private nonisolated static func clampedWidth(_ width: Int) -> Int {

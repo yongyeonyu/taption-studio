@@ -10,7 +10,7 @@
 | --- | ---: | --- |
 | `Taption/Core/Release/Media/AV1HEVCTranscodingService.swift` | 964 | AV1 -> HEVC compatibility transcode facade. 2026-06-16 active export/output state scope, fallback cancellation propagation, fallback failure context, retry cleanup centralization, `videoOnlyOutputURL` cleanup, iOS 18 AVFoundation async export/image generation migration 정리. Profile/config DTO, ReaderWriter engine, ImageGenerator fallback, VLC frame-stream/C callback owner, and AVFoundation export support moved out |
 | `Taption/Core/Beta/Export/LumaProjectExport.swift` | 1,333 | 루마 프로젝트 XML 익스포터. 2026-06-16 `.lfpackage` 생성 시 비디오 원본/ZIP 전체를 중복 `Data`로 보관하던 경로를 스트리밍 store ZIP writer로 교체하고 `LumaStoreZipWriter.swift`로 분리 |
-| `Taption/Core/Beta/Export/SubtitleVideoExportRenderer.swift` | 1,415 | 자막 비디오 렌더러 로직. 2026-06-16 stdout `print`를 OSLog로 치환하고 pure render DTO/accessor actor-isolation 경고를 정리 |
+| `Taption/Core/Beta/Export/SubtitleVideoExportRenderer.swift` | 1,355 | 자막 비디오 렌더러 로직. 2026-06-16 stdout `print`를 OSLog로 치환하고 pure render DTO/accessor actor-isolation 경고를 정리. CVPixelBuffer/bitmap context helper는 `SubtitleVideoExportRenderBuffers.swift`로 분리 |
 | `Taption/UI/Release/ContentViewModel.swift` | 1,091 | release ViewModel facade. 기존 5,062줄에서 분할됐지만 상태 ownership seam 계속 점검 |
 | `Taption/Core/Common/Utilities/AppUIStrings.swift` | 942 | 다국어화 문자열 리소스. 이전 1,926줄에서 축소됐으나 domain split 여지는 유지 |
 | `Taption/UI/Release/VideoTimelinePanels.swift` | 935 | 기존 5,603줄에서 모듈화 분할 이관. touch/keyboard responsiveness owner 계속 점검 |

@@ -1,4 +1,6 @@
 import AVFoundation
+import CoreGraphics
+import CoreVideo
 import Foundation
 import Testing
 @testable import Taption
@@ -435,5 +437,56 @@ struct SubtitleVideoExportRendererTests {
         #expect(!BurnedSubtitleVideoExportRenderer.outputFileIsUsable(missingURL))
         #expect(!BurnedSubtitleVideoExportRenderer.outputFileIsUsable(emptyURL))
         #expect(BurnedSubtitleVideoExportRenderer.outputFileIsUsable(videoURL))
+    }
+
+    @Test func subtitleExportRenderBuffersCreateAndClearPixelBuffers() throws {
+        let attributes = SubtitleVideoExportRenderBuffers.pixelBufferAttributes(width: 4, height: 4)
+        var pool: CVPixelBufferPool?
+        let status = CVPixelBufferPoolCreate(nil, nil, attributes as CFDictionary, &pool)
+        #expect(status == kCVReturnSuccess)
+
+        let resolvedPool = try #require(pool)
+        let pixelBuffer = try #require(SubtitleVideoExportRenderBuffers.makePixelBuffer(from: resolvedPool))
+        #expect(SubtitleVideoExportRenderBuffers.clearPixelBuffer(pixelBuffer, image: nil))
+
+        let context = try #require(SubtitleVideoExportRenderBuffers.bitmapContext(width: 4, height: 4))
+        context.setFillColor(CGColor(red: 1, green: 0, blue: 0, alpha: 1))
+        context.fill(CGRect(x: 0, y: 0, width: 4, height: 4))
+        let image = try #require(context.makeImage())
+
+        #expect(SubtitleVideoExportRenderBuffers.clearPixelBuffer(pixelBuffer, image: image))
+    }
+
+    @Test func renderSyncCanExerciseActualOneFrameEncoderPathWhenRequested() async throws {
+        let settings = SubtitleStyleSettings.desktopDefault
+        let renderWidth = 320
+        let renderHeight = SubtitleVideoExportRenderer.overlayRenderHeight(
+            settings: settings,
+            width: renderWidth
+        )
+        let plan = SubtitleVideoExportPlan(
+            widthMode: .custom,
+            outputFormat: .mp4,
+            renderWidth: renderWidth,
+            renderHeight: renderHeight,
+            fps: 1,
+            duration: 1,
+            totalFrames: 1,
+            outputFilename: "actual-render-test.mp4"
+        )
+
+        let outputURL = try await SubtitleVideoExportRenderer.renderSync(
+            plan: plan,
+            subtitles: [
+                SubtitleSegment(index: 1, start: 0, end: 1, text: "Actual render")
+            ],
+            settings: settings,
+            forceActualRenderInTests: true
+        )
+        defer { try? FileManager.default.removeItem(at: outputURL.deletingLastPathComponent()) }
+
+        let attributes = try FileManager.default.attributesOfItem(atPath: outputURL.path)
+        let size = try #require(attributes[.size] as? NSNumber)
+        #expect(size.intValue > 2)
     }
 }
