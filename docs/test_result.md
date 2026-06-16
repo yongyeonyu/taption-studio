@@ -53,7 +53,9 @@
 - AV1 engine split follow-up
   - profile/config DTO moved to `AV1HEVCTranscodeConfigurations.swift`
   - ReaderWriter fallback moved to `AV1ReaderWriterHEVCTranscoder.swift`
-  - `AV1HEVCTranscodingService.swift` reduced from 2,179 to 1,786 lines
+  - ImageGenerator fallback moved to `AV1ImageGeneratorHEVCTranscoder.swift`
+  - VLC frame-stream engine and C callback/frame-writer context moved to `AV1VLCVideoOnlyHEVCTranscoder.swift`
+  - `AV1HEVCTranscodingService.swift` reduced from 2,179 to 1,036 lines
   - `git diff --check` passed
   - focused AV1-adjacent slice passed:
     `VideoPlaybackCodecRegistrationTests`,

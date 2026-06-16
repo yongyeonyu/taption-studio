@@ -8,7 +8,7 @@
 
 | File | Lines | Note |
 | --- | ---: | --- |
-| `Taption/Core/Release/Media/AV1HEVCTranscodingService.swift` | 1,786 | AV1 -> HEVC compatibility transcode facade. 2026-06-16 active export/output state scope, fallback cancellation propagation, fallback failure context, retry cleanup centralization, `videoOnlyOutputURL` cleanup, iOS 18 AVFoundation async export/image generation migration 정리. Profile/config DTO and ReaderWriter engine moved out |
+| `Taption/Core/Release/Media/AV1HEVCTranscodingService.swift` | 1,036 | AV1 -> HEVC compatibility transcode facade. 2026-06-16 active export/output state scope, fallback cancellation propagation, fallback failure context, retry cleanup centralization, `videoOnlyOutputURL` cleanup, iOS 18 AVFoundation async export/image generation migration 정리. Profile/config DTO, ReaderWriter engine, ImageGenerator fallback, and VLC frame-stream/C callback owner moved out |
 | `Taption/Core/Beta/Export/LumaProjectExport.swift` | 1,603 | 루마 프로젝트 XML 익스포터. 2026-06-16 `.lfpackage` 생성 시 비디오 원본/ZIP 전체를 중복 `Data`로 보관하던 경로를 스트리밍 store ZIP writer로 교체 |
 | `Taption/Core/Beta/Export/SubtitleVideoExportRenderer.swift` | 1,415 | 자막 비디오 렌더러 로직. 2026-06-16 stdout `print`를 OSLog로 치환하고 pure render DTO/accessor actor-isolation 경고를 정리 |
 | `Taption/UI/Release/ContentViewModel.swift` | 1,091 | release ViewModel facade. 기존 5,062줄에서 분할됐지만 상태 ownership seam 계속 점검 |
@@ -36,8 +36,7 @@
   - 광고 및 상품 안내 Strings
   - 일반 설정 및 도움말 Strings
 - `AV1HEVCTranscodingService.swift`
-  - ImageGenerator / VLC transcode engines 파일 분리
-  - VLC C callback context 분리 가능성 검토
+  - fallback orchestration / retry policy만 service에 남기는 방향 유지
   - temp workspace / sibling copy lifecycle final release proof
   - AVFoundation direct export modern API regression proof 확대
 - `LumaProjectExport.swift`
