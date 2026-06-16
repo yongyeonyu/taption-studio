@@ -64,6 +64,7 @@
     - 2026-06-16 Dex editor canvas input lifetime pass에서 `EditorCanvasView` disappear 시 deferred subtitle text-focus task, forced focus target, keyboard-hide pending bit, text input navigation controller state/callbacks를 함께 닫아 화면 재생성/전환 뒤 stale focus callback이 남지 않도록 했다.
     - 2026-06-16 Dex global keyboard shortcut lifetime pass에서 `GlobalKeyboardShortcutResponder`가 window에서 빠지거나 SwiftUI dismantle될 때 arrow-key repeat timer와 shortcut callbacks를 닫도록 해 외부 키보드 반복 입력이 stale view/callback으로 흘러가지 않게 했다.
     - 2026-06-16 Dex touch widget repeat lifecycle pass에서 `RepeatingStepperButton`의 repeat-start delay를 cancellable `DispatchWorkItem`으로 바꿔 popup dismiss/손떼기 이후 지연 예약이 action closure나 timer를 붙잡지 않게 했다.
+    - 2026-06-16 Dex subtitle text input lifecycle pass에서 `SubtitleMultilineTextInputView`의 focus retry를 coordinator-owned cancellable work item으로 바꾸고, dismantle 시 `SubtitleMultilineUITextView` keyboard callbacks를 제거해 stale text view가 새 편집 세션을 건드리지 않게 했다.
   - 남은 일:
     1. [완료] findings를 `release-critical now / release-safe later / post-release` 문서 truth로 동기화 (`docs/old/RELEASE_CRITICAL_REFINDINGS.md`, historical reference)
     2. [완료] 현재 long-file seam 정리 1차 진행 (`AV1HEVCTranscodingService` lifecycle/failure context + `LumaProjectExport.swift` streaming package writer)

@@ -141,4 +141,43 @@ struct SubtitleMultilineTextInputViewTests {
         #expect(textValue == "hello")
         #expect(focusedValue)
     }
+
+    @MainActor
+    @Test func dismantleClearsKeyboardCallbacksFromTextView() {
+        var textValue = "hello"
+        let bindingText = Binding<String>(
+            get: { textValue },
+            set: { textValue = $0 }
+        )
+        var focusedValue = true
+        let bindingFocused = Binding<Bool>(
+            get: { focusedValue },
+            set: { focusedValue = $0 }
+        )
+        let view = SubtitleMultilineTextInputView(
+            text: bindingText,
+            isFocused: bindingFocused,
+            font: .systemFont(ofSize: 16),
+            textColor: .white,
+            accessibilityIdentifier: "test"
+        )
+        let coordinator = view.makeCoordinator()
+        let textView = SubtitleMultilineUITextView()
+        textView.onReturnWithoutShift = {}
+        textView.shouldBlockResignFirstResponder = { true }
+        textView.onMoveUp = {}
+        textView.onMoveDown = {}
+        textView.onEscape = {}
+        textView.onTabPressed = {}
+
+        SubtitleMultilineTextInputView.dismantleUIView(textView, coordinator: coordinator)
+
+        #expect(coordinator.isDismantled)
+        #expect(textView.onReturnWithoutShift == nil)
+        #expect(textView.shouldBlockResignFirstResponder == nil)
+        #expect(textView.onMoveUp == nil)
+        #expect(textView.onMoveDown == nil)
+        #expect(textView.onEscape == nil)
+        #expect(textView.onTabPressed == nil)
+    }
 }

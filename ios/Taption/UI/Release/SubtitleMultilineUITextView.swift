@@ -215,6 +215,15 @@ final class SubtitleMultilineUITextView: UITextView {
         return super.resignFirstResponder()
     }
 
+    func clearKeyboardCallbacks() {
+        onReturnWithoutShift = nil
+        shouldBlockResignFirstResponder = nil
+        onMoveUp = nil
+        onMoveDown = nil
+        onEscape = nil
+        onTabPressed = nil
+    }
+
     private func insertSoftBreakAtSelection() {
         let currentText = text ?? ""
         let range = selectedRange

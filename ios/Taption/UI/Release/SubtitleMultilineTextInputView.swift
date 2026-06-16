@@ -109,25 +109,19 @@ struct SubtitleMultilineTextInputView: UIViewRepresentable {
         }
 
         if isFocused, !uiView.isFirstResponder {
-            DispatchQueue.main.async {
-                guard context.coordinator.parent.isFocused else { return }
-                if uiView.window != nil, uiView.becomeFirstResponder() {
-                    return
-                }
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) {
-                    guard context.coordinator.parent.isFocused,
-                          !uiView.isFirstResponder,
-                          uiView.window != nil else { return }
-                    uiView.becomeFirstResponder()
-                }
-            }
+            context.coordinator.requestFocus(for: uiView)
         } else if !isFocused, uiView.isFirstResponder {
+            context.coordinator.cancelPendingFocusRetry()
             _ = uiView.resignFirstResponder()
+        } else {
+            context.coordinator.cancelPendingFocusRetry()
         }
     }
 
     static func dismantleUIView(_ uiView: SubtitleMultilineUITextView, coordinator: Coordinator) {
         coordinator.isDismantled = true
+        coordinator.cancelPendingFocusRetry()
+        uiView.clearKeyboardCallbacks()
         if let keyboardNavigationController = coordinator.parent.keyboardNavigationController,
            let segmentID = coordinator.parent.keyboardNavigationSegmentID {
             keyboardNavigationController.unregisterDismantledTextView(
@@ -140,9 +134,51 @@ struct SubtitleMultilineTextInputView: UIViewRepresentable {
     final class Coordinator: NSObject, UITextViewDelegate {
         var parent: SubtitleMultilineTextInputView
         var isDismantled = false
+        private var pendingFocusRetryWorkItem: DispatchWorkItem?
 
         init(parent: SubtitleMultilineTextInputView) {
             self.parent = parent
+        }
+
+        func requestFocus(for textView: SubtitleMultilineUITextView) {
+            cancelPendingFocusRetry()
+            DispatchQueue.main.async { [weak self, weak textView] in
+                guard let self,
+                      let textView,
+                      self.parent.isFocused,
+                      !self.isDismantled else {
+                    return
+                }
+                if textView.window != nil, textView.becomeFirstResponder() {
+                    return
+                }
+                self.scheduleFocusRetry(for: textView)
+            }
+        }
+
+        func cancelPendingFocusRetry() {
+            pendingFocusRetryWorkItem?.cancel()
+            pendingFocusRetryWorkItem = nil
+        }
+
+        private func scheduleFocusRetry(for textView: SubtitleMultilineUITextView) {
+            cancelPendingFocusRetry()
+            let workItem = DispatchWorkItem { [weak self, weak textView] in
+                guard let self else {
+                    return
+                }
+                defer { self.pendingFocusRetryWorkItem = nil }
+                guard let textView,
+                      self.parent.isFocused,
+                      !self.isDismantled,
+                      !textView.isFirstResponder,
+                      textView.window != nil else {
+                    return
+                }
+                textView.becomeFirstResponder()
+            }
+            pendingFocusRetryWorkItem = workItem
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.05, execute: workItem)
         }
 
         func textViewDidBeginEditing(_ textView: UITextView) {
