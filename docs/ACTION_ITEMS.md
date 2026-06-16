@@ -17,7 +17,7 @@
 - project: `ios/taption.xcodeproj`
 - scheme: `Taption`
 - bundle id: `com.taption.app`
-- current version: `01.00.07 (33)`
+- current version: `01.00.08 (38)`
 - first public release scope: `iPad landscape + iPad portrait integrated edit mode`
 - next device roadmap: `iPhone support`
 

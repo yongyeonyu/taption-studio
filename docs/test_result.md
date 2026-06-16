@@ -3,10 +3,10 @@
 이 문서는 **최신 useful verification snapshot만** 남긴다. 오래된 상세 이력은 `Reports/Logs/`, `Reports/Snapshots/`, git history에 맡긴다.
 
 ## Current Verification Snapshot
-- date: `2026-06-15`
+- date: `2026-06-16`
 - branch: `main`
-- release target: `01.00.07 AV1 transcode import + unified gap editor + release hardening`
-- workspace: AV1 import transcode prompt, subtitle-panel/segment-editor unification, silence-gap boundary attach hardening, AV1 preload prompt/transcode automation seam, and release metadata version sync to `01.00.07 (34)`
+- release target: `01.00.08 release-critical code cleanup + lifecycle hardening`
+- workspace: release-critical refactor cleanup, Swift 6 warning isolation, AVFoundation async modernization, touch/input lifecycle teardown hardening, and release metadata version sync to `01.00.08 (38)`
 
 ## Focused Proof Already Collected
 - voice retry suppression
@@ -29,15 +29,16 @@
   - `Scripts/validate_version.sh` passed for `01.00.05 (30)`
   - generic iOS build passed with `xcodebuild -project taption.xcodeproj -scheme Taption -destination 'generic/platform=iOS' build -quiet`
   - connected iPad build/install/launch passed via `DEVICE_ID=4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E ios/Scripts/install_connected_device.sh`
-- 01.00.07 release hardening
-  - `ContentViewModelTests` passed
-  - `SubtitleTimelineRowsTests` passed
-  - `SubtitleFrameTrackGestureManagerTests` passed
-  - `KeyboardNavigationOverlayPolicyTests` passed
-  - `SubtitleEditorTapGesturePolicyTests` passed
-  - `TimelineTrackpadEditTargetTests` passed
-  - `ContentViewModelTests+Import` AV1 preload/prompt bypass regression covered
-  - `Scripts/validate_version.sh` passed for `01.00.07 (34)` before archive/upload
+- 01.00.08 release closeout
+  - `Scripts/validate_version.sh` passed for `01.00.08 (38)` before archive/upload
+  - `git diff --check` passed
+  - focused release/lifecycle slice passed:
+    `TaptionTests`, `SubtitleMultilineTextInputViewTests`,
+    `EditorTextInputNavigationControllerTests`,
+    `SubtitleBoundaryHandleVisualPolicyTests`,
+    `TimelineViewportLayoutTests`
+  - generic iOS build passed:
+    `xcodebuild -project taption.xcodeproj -scheme Taption -destination 'generic/platform=iOS' build -quiet`
 - undo / redo focus-to-change
   - `ContentViewModelTests` + `SubtitleEditHistoryFocusResolverTests` 150 passed
 - current identity/build proof
