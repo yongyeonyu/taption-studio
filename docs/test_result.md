@@ -42,8 +42,8 @@
     `TimelineViewportLayoutTests`
   - generic iOS build passed:
     `xcodebuild -project taption.xcodeproj -scheme Taption -destination 'generic/platform=iOS' build -quiet`
-  - Previous TestFlight upload succeeded for `01.00.08 (38)`:
-    delivery UUID `62030933-2328-428e-a53b-fa2cd5b77540`,
+  - TestFlight upload succeeded for `01.00.08 (40)`:
+    delivery UUID `96ce3554-f22e-43a4-aeff-5e285f8c5c5a`,
     build status `VALID`, import status `VALID`, audience `INTERNAL_ONLY`
 - AV1 retry cleanup follow-up
   - `git diff --check` passed

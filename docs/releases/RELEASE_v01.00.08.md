@@ -63,3 +63,6 @@ edit-mode special control background is dimmed for clearer touch separation.
 - `xcodebuild test -project taption.xcodeproj -scheme Taption -destination 'platform=iOS Simulator,name=iPad Air 11-inch (M4)' -only-testing:TaptionTests/TaptionTests -only-testing:TaptionTests/SubtitleMultilineTextInputViewTests -only-testing:TaptionTests/EditorTextInputNavigationControllerTests -only-testing:TaptionTests/SubtitleBoundaryHandleVisualPolicyTests -only-testing:TaptionTests/TimelineViewportLayoutTests -quiet`
 - `xcodebuild -project taption.xcodeproj -scheme Taption -destination 'generic/platform=iOS' build -quiet`
 - `git diff --check`
+- TestFlight upload succeeded for `01.00.08 (40)`:
+  delivery UUID `96ce3554-f22e-43a4-aeff-5e285f8c5c5a`, build status `VALID`,
+  import status `VALID`, audience `INTERNAL_ONLY`
