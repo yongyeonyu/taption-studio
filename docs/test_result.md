@@ -42,6 +42,14 @@
   - TestFlight upload succeeded for `01.00.08 (38)`:
     delivery UUID `62030933-2328-428e-a53b-fa2cd5b77540`,
     build status `VALID`, import status `VALID`, audience `INTERNAL_ONLY`
+- AV1 retry cleanup follow-up
+  - `git diff --check` passed
+  - focused AV1-adjacent slice passed:
+    `VideoPlaybackCodecRegistrationTests`,
+    `BurnedSubtitleVideoEncodingPolicyTests`,
+    `ContentViewModelTests`
+  - generic iOS build passed:
+    `xcodebuild -project taption.xcodeproj -scheme Taption -destination 'generic/platform=iOS' build -quiet`
 - undo / redo focus-to-change
   - `ContentViewModelTests` + `SubtitleEditHistoryFocusResolverTests` 150 passed
 - current identity/build proof

@@ -156,21 +156,12 @@ final class AV1HEVCTranscodingService {
         } catch is AV1HEVCTranscodeCancellationError {
             throw AV1HEVCTranscodeCancellationError()
         } catch {
-            let failureContext = captureFailureContext(defaultingTo: error)
-            await emit(
-                .retrying(
-                    AV1HEVCTranscodeRetryContext(
-                        strategy: .avFoundationDirect,
-                        reason: failureContext.error?.localizedDescription ?? error.localizedDescription,
-                        statusRaw: failureContext.statusRaw,
-                        errorDomain: failureContext.error?.domain ?? "",
-                        errorCode: failureContext.error?.code ?? 0
-                    )
-                ),
-                to: onEvent
+            await prepareRetry(
+                strategy: .avFoundationDirect,
+                error: error,
+                failureContextSource: .latestRecorded,
+                onEvent: onEvent
             )
-            discardActiveOutputFile()
-            clearActiveTranscodeState()
             guard let exportComposition = await AVAssetExportSessionFeasibility.makeExportComposition(from: asset) else {
                 throw error
             }
@@ -192,21 +183,12 @@ final class AV1HEVCTranscodingService {
             } catch is AV1HEVCTranscodeCancellationError {
                 throw AV1HEVCTranscodeCancellationError()
             } catch {
-                let retryFailureContext = captureFailureContext(defaultingTo: error)
-                await emit(
-                    .retrying(
-                        AV1HEVCTranscodeRetryContext(
-                            strategy: .avFoundationComposition,
-                            reason: retryFailureContext.error?.localizedDescription ?? error.localizedDescription,
-                            statusRaw: retryFailureContext.statusRaw,
-                            errorDomain: retryFailureContext.error?.domain ?? "",
-                            errorCode: retryFailureContext.error?.code ?? 0
-                        )
-                    ),
-                    to: onEvent
+                await prepareRetry(
+                    strategy: .avFoundationComposition,
+                    error: error,
+                    failureContextSource: .latestRecorded,
+                    onEvent: onEvent
                 )
-                discardActiveOutputFile()
-                clearActiveTranscodeState()
                 await emit(.progress(0.02), to: onEvent)
                 await emit(.statusMessage("Switching to software H.265 conversion..."), to: onEvent)
                 do {
@@ -223,20 +205,11 @@ final class AV1HEVCTranscodingService {
                 } catch is AV1HEVCTranscodeCancellationError {
                     throw AV1HEVCTranscodeCancellationError()
                 } catch {
-                    let readerWriterFailureContext = recordFailureContext(error: error)
-                    discardActiveOutputFile()
-                    clearActiveTranscodeState()
-                    await emit(
-                        .retrying(
-                            AV1HEVCTranscodeRetryContext(
-                                strategy: .assetReaderWriter,
-                                reason: readerWriterFailureContext.error?.localizedDescription ?? error.localizedDescription,
-                                statusRaw: readerWriterFailureContext.statusRaw,
-                                errorDomain: readerWriterFailureContext.error?.domain ?? "",
-                                errorCode: readerWriterFailureContext.error?.code ?? 0
-                            )
-                        ),
-                        to: onEvent
+                    await prepareRetry(
+                        strategy: .assetReaderWriter,
+                        error: error,
+                        failureContextSource: .currentError,
+                        onEvent: onEvent
                     )
                     await emit(.progress(0.03), to: onEvent)
                     await emit(.statusMessage("Switching to frame-based H.265 conversion..."), to: onEvent)
@@ -255,20 +228,11 @@ final class AV1HEVCTranscodingService {
                     } catch is AV1HEVCTranscodeCancellationError {
                         throw AV1HEVCTranscodeCancellationError()
                     } catch {
-                        let imageGeneratorFailureContext = recordFailureContext(error: error)
-                        discardActiveOutputFile()
-                        clearActiveTranscodeState()
-                        await emit(
-                            .retrying(
-                                AV1HEVCTranscodeRetryContext(
-                                    strategy: .imageGenerator,
-                                    reason: imageGeneratorFailureContext.error?.localizedDescription ?? error.localizedDescription,
-                                    statusRaw: imageGeneratorFailureContext.statusRaw,
-                                    errorDomain: imageGeneratorFailureContext.error?.domain ?? "",
-                                    errorCode: imageGeneratorFailureContext.error?.code ?? 0
-                                )
-                            ),
-                            to: onEvent
+                        await prepareRetry(
+                            strategy: .imageGenerator,
+                            error: error,
+                            failureContextSource: .currentError,
+                            onEvent: onEvent
                         )
                         await emit(.progress(0.04), to: onEvent)
                         await emit(.statusMessage("Switching to libVLC software H.265 conversion..."), to: onEvent)
@@ -1018,6 +982,44 @@ final class AV1HEVCTranscodingService {
     private func discardActiveOutputFile() {
         guard let activeOutputURL else { return }
         try? FileManager.default.removeItem(at: activeOutputURL)
+    }
+
+    private enum RetryFailureContextSource {
+        case latestRecorded
+        case currentError
+    }
+
+    @discardableResult
+    private func prepareRetry(
+        strategy: AV1HEVCTranscodeStrategy,
+        error: Error,
+        failureContextSource: RetryFailureContextSource,
+        onEvent: AV1HEVCTranscodeEventHandler?
+    ) async -> AV1HEVCTranscodeFailureContext {
+        // Keep retry cleanup centralized so stale output/failure context cannot
+        // drift between AVFoundation, reader/writer, image, and VLC fallbacks.
+        let failureContext: AV1HEVCTranscodeFailureContext
+        switch failureContextSource {
+        case .latestRecorded:
+            failureContext = captureFailureContext(defaultingTo: error)
+        case .currentError:
+            failureContext = recordFailureContext(error: error)
+        }
+        discardActiveOutputFile()
+        clearActiveTranscodeState()
+        await emit(
+            .retrying(
+                AV1HEVCTranscodeRetryContext(
+                    strategy: strategy,
+                    reason: failureContext.error?.localizedDescription ?? error.localizedDescription,
+                    statusRaw: failureContext.statusRaw,
+                    errorDomain: failureContext.error?.domain ?? "",
+                    errorCode: failureContext.error?.code ?? 0
+                )
+            ),
+            to: onEvent
+        )
+        return failureContext
     }
 
     private func emit(
