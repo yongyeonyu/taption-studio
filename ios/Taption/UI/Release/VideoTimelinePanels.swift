@@ -373,16 +373,12 @@ struct SubtitleSegmentsPanelView: View {
                     },
                     onCursorLeft: {
                         dismissPortraitEditingForTouchpadInput()
-                        callbacks.onKeyboardNavigationTouchBegan()
                         callbacks.onKeyboardNavigationMoveLeft()
-                        callbacks.onKeyboardNavigationTouchEnded()
                         logTrackpadSpecialAction("cursor_left")
                     },
                     onCursorRight: {
                         dismissPortraitEditingForTouchpadInput()
-                        callbacks.onKeyboardNavigationTouchBegan()
                         callbacks.onKeyboardNavigationMoveRight()
-                        callbacks.onKeyboardNavigationTouchEnded()
                         logTrackpadSpecialAction("cursor_right")
                     },
                     onScriptRestart: {
@@ -504,16 +500,12 @@ struct SubtitleSegmentsPanelView: View {
             },
             onCursorLeft: {
                 dismissPortraitEditingForTouchpadInput()
-                callbacks.onKeyboardNavigationTouchBegan()
                 callbacks.onKeyboardNavigationMoveLeft()
-                callbacks.onKeyboardNavigationTouchEnded()
                 logTrackpadSpecialAction("cursor_left")
             },
             onCursorRight: {
                 dismissPortraitEditingForTouchpadInput()
-                callbacks.onKeyboardNavigationTouchBegan()
                 callbacks.onKeyboardNavigationMoveRight()
-                callbacks.onKeyboardNavigationTouchEnded()
                 logTrackpadSpecialAction("cursor_right")
             },
             onScriptRestart: {

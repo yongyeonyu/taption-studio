@@ -6,7 +6,7 @@
 - date: `2026-06-16`
 - branch: `main`
 - release target: `01.00.08 release-critical code cleanup + lifecycle hardening`
-- workspace: release-critical refactor cleanup, Swift 6 warning isolation, AVFoundation async modernization, touch/input lifecycle teardown hardening, and release metadata version sync to `01.00.08 (38)`
+- workspace: release-critical refactor cleanup, Swift 6 warning isolation, AVFoundation async modernization, touch/input lifecycle teardown hardening, and release metadata version sync to `01.00.08 (40)`
 
 ## Focused Proof Already Collected
 - voice retry suppression
@@ -30,8 +30,11 @@
   - generic iOS build passed with `xcodebuild -project taption.xcodeproj -scheme Taption -destination 'generic/platform=iOS' build -quiet`
   - connected iPad build/install/launch passed via `DEVICE_ID=4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E ios/Scripts/install_connected_device.sh`
 - 01.00.08 release closeout
-  - `Scripts/validate_version.sh` passed for `01.00.08 (38)` before archive/upload
+  - `Scripts/validate_version.sh` passed for `01.00.08 (40)` before archive/upload
   - `git diff --check` passed
+  - build 40 focused keyboard/lock regression slice passed:
+    `EditorTextInputNavigationControllerTests`,
+    `KeyboardNavigationOverlayPolicyTests`
   - focused release/lifecycle slice passed:
     `TaptionTests`, `SubtitleMultilineTextInputViewTests`,
     `EditorTextInputNavigationControllerTests`,
@@ -39,7 +42,7 @@
     `TimelineViewportLayoutTests`
   - generic iOS build passed:
     `xcodebuild -project taption.xcodeproj -scheme Taption -destination 'generic/platform=iOS' build -quiet`
-  - TestFlight upload succeeded for `01.00.08 (38)`:
+  - Previous TestFlight upload succeeded for `01.00.08 (38)`:
     delivery UUID `62030933-2328-428e-a53b-fa2cd5b77540`,
     build status `VALID`, import status `VALID`, audience `INTERNAL_ONLY`
 - AV1 retry cleanup follow-up

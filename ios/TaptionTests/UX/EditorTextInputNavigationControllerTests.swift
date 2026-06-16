@@ -198,6 +198,35 @@ struct EditorTextInputNavigationControllerTests {
     }
 
     @MainActor
+    @Test func keyboardRetentionDoesNotStealFirstResponderFromFocusedTextInput() async {
+        let controller = EditorTextInputNavigationController()
+        let segmentID = UUID()
+        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 320, height: 240))
+        let rootViewController = UIViewController()
+        let textView = SubtitleMultilineUITextView(frame: CGRect(x: 0, y: 0, width: 240, height: 80))
+        let retentionField = KeyboardRetentionUITextField(frame: CGRect(x: 0, y: 100, width: 20, height: 20))
+
+        window.rootViewController = rootViewController
+        rootViewController.view.addSubview(textView)
+        rootViewController.view.addSubview(retentionField)
+        window.makeKeyAndVisible()
+        defer { window.isHidden = true }
+
+        controller.registerKeyboardRetentionTextField(retentionField)
+        controller.register(textView: textView, mode: .timeline, segmentID: segmentID)
+        textView.becomeFirstResponder()
+
+        #expect(textView.isFirstResponder)
+
+        controller.beginKeyboardNavigationInteraction(from: segmentID)
+        await Task.yield()
+
+        #expect(controller.isKeyboardRetentionActive)
+        #expect(textView.isFirstResponder)
+        #expect(!retentionField.isFirstResponder)
+    }
+
+    @MainActor
     @Test func endingKeyboardNavigationInteractionKeepsRetentionWhileTransferIsPending() async {
         let controller = EditorTextInputNavigationController()
         let currentID = UUID()

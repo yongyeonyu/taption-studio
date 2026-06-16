@@ -253,6 +253,10 @@ final class EditorTextInputNavigationController: ObservableObject {
         activeMode != nil && activeSegmentID != nil && activeTextView != nil
     }
 
+    var hasFocusedTextInputRegistration: Bool {
+        activeTextView?.isFirstResponder == true
+    }
+
     var shouldPreserveFocusTransitionState: Bool {
         pendingSubtitleEditorTransferTargetID != nil
             || queuedVerticalNavigationTargetID != nil
@@ -305,6 +309,9 @@ final class EditorTextInputNavigationController: ObservableObject {
     private func activateKeyboardRetention() {
         cancelPendingKeyboardRetentionRelease()
         isKeyboardRetentionActive = true
+        guard !hasFocusedTextInputRegistration else {
+            return
+        }
         guard let keyboardRetentionTextField,
               keyboardRetentionTextField.window != nil,
               !keyboardRetentionTextField.isFirstResponder else {

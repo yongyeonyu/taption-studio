@@ -13,6 +13,20 @@ struct SubtitleFrameTrackView: View {
     @State var editModeSegmentPanAnchor: SubtitleEditModeSegmentPan.Anchor?
     @State var editModeSegmentPanLastFrame: Int?
 
+    private var keepsKeyboardLockedForBoundaryDrag: Bool {
+        context.editingSubtitleID != nil && editorInterfaceSettings.portraitKeyboardLocked
+    }
+
+    private func beginLockedBoundaryDragRetentionIfNeeded() {
+        guard keepsKeyboardLockedForBoundaryDrag else { return }
+        callbacks.onKeyboardNavigationTouchBegan()
+    }
+
+    private func endLockedBoundaryDragRetentionIfNeeded() {
+        guard keepsKeyboardLockedForBoundaryDrag else { return }
+        callbacks.onKeyboardNavigationTouchEnded()
+    }
+
     struct VisibleBlockLayout: Identifiable {
         let id: UUID
         let block: SegmentTimelineBlock
@@ -597,6 +611,7 @@ struct SubtitleFrameTrackView: View {
                                 contentWidth: layout.contentWidth,
                                 totalFrames: totalFrames,
                                 onBeginDrag: {
+                                    beginLockedBoundaryDragRetentionIfNeeded()
                                     gestureManager.beginBoundaryDrag(segmentID: block.segment.id, edge: .start, behavior: .pairedBoundary, subtitles: context.subtitles, videoState: context.videoState)
                                 },
                                 onDragChanged: { targetFrame in
@@ -604,6 +619,7 @@ struct SubtitleFrameTrackView: View {
                                 },
                                 onDragEnded: { targetFrame in
                                     gestureManager.finishBoundaryDrag(segmentID: block.segment.id, edge: .start, behavior: .pairedBoundary, targetFrame: targetFrame, subtitles: context.subtitles, videoState: context.videoState, totalFrames: totalFrames, speechRanges: context.speechRanges, enableMagnetSnapping: editorInterfaceSettings.enableMagnetSnapping, magnetSnappingStrengthStep: editorInterfaceSettings.magnetSnappingStrengthStep)
+                                    endLockedBoundaryDragRetentionIfNeeded()
                                 }
                              )
                             .position(x: startDiamondCenterX, y: segmentTopY)
@@ -622,6 +638,7 @@ struct SubtitleFrameTrackView: View {
                                 contentWidth: layout.contentWidth,
                                 totalFrames: totalFrames,
                                 onBeginDrag: {
+                                    beginLockedBoundaryDragRetentionIfNeeded()
                                     gestureManager.beginBoundaryDrag(segmentID: block.segment.id, edge: .start, behavior: .pairedBoundary, subtitles: context.subtitles, videoState: context.videoState)
                                 },
                                 onDragChanged: { targetFrame in
@@ -629,6 +646,7 @@ struct SubtitleFrameTrackView: View {
                                 },
                                 onDragEnded: { targetFrame in
                                     gestureManager.finishBoundaryDrag(segmentID: block.segment.id, edge: .start, behavior: .pairedBoundary, targetFrame: targetFrame, subtitles: context.subtitles, videoState: context.videoState, totalFrames: totalFrames, speechRanges: context.speechRanges, enableMagnetSnapping: editorInterfaceSettings.enableMagnetSnapping, magnetSnappingStrengthStep: editorInterfaceSettings.magnetSnappingStrengthStep)
+                                    endLockedBoundaryDragRetentionIfNeeded()
                                 }
                             )
                             .position(x: startDiamondCenterX, y: segmentBottomY)
@@ -655,6 +673,7 @@ struct SubtitleFrameTrackView: View {
                         touchTargetHeight: startArrowTouchLayout.touchTargetHeight,
                         visualOffsetY: startArrowTouchLayout.visualOffsetY,
                         onBeginDrag: { behavior in
+                            beginLockedBoundaryDragRetentionIfNeeded()
                             gestureManager.beginBoundaryDrag(segmentID: block.segment.id, edge: .start, behavior: behavior, subtitles: context.subtitles, videoState: context.videoState)
                         },
                         onSelectSegment: {
@@ -665,6 +684,7 @@ struct SubtitleFrameTrackView: View {
                         },
                         onDragEnded: { targetFrame, behavior in
                             gestureManager.finishBoundaryDrag(segmentID: block.segment.id, edge: .start, behavior: behavior, targetFrame: targetFrame, subtitles: context.subtitles, videoState: context.videoState, totalFrames: totalFrames, speechRanges: context.speechRanges, enableMagnetSnapping: editorInterfaceSettings.enableMagnetSnapping, magnetSnappingStrengthStep: editorInterfaceSettings.magnetSnappingStrengthStep)
+                            endLockedBoundaryDragRetentionIfNeeded()
                         }
                     )
                         .position(
@@ -687,6 +707,7 @@ struct SubtitleFrameTrackView: View {
                                 contentWidth: layout.contentWidth,
                                 totalFrames: totalFrames,
                                 onBeginDrag: {
+                                    beginLockedBoundaryDragRetentionIfNeeded()
                                     gestureManager.beginBoundaryDrag(segmentID: block.segment.id, edge: .end, behavior: .pairedBoundary, subtitles: context.subtitles, videoState: context.videoState)
                                 },
                                 onDragChanged: { targetFrame in
@@ -694,6 +715,7 @@ struct SubtitleFrameTrackView: View {
                                 },
                                 onDragEnded: { targetFrame in
                                     gestureManager.finishBoundaryDrag(segmentID: block.segment.id, edge: .end, behavior: .pairedBoundary, targetFrame: targetFrame, subtitles: context.subtitles, videoState: context.videoState, totalFrames: totalFrames, speechRanges: context.speechRanges, enableMagnetSnapping: editorInterfaceSettings.enableMagnetSnapping, magnetSnappingStrengthStep: editorInterfaceSettings.magnetSnappingStrengthStep)
+                                    endLockedBoundaryDragRetentionIfNeeded()
                                 }
                             )
                             .position(x: endDiamondCenterX, y: segmentTopY)
@@ -712,6 +734,7 @@ struct SubtitleFrameTrackView: View {
                                 contentWidth: layout.contentWidth,
                                 totalFrames: totalFrames,
                                 onBeginDrag: {
+                                    beginLockedBoundaryDragRetentionIfNeeded()
                                     gestureManager.beginBoundaryDrag(segmentID: block.segment.id, edge: .end, behavior: .pairedBoundary, subtitles: context.subtitles, videoState: context.videoState)
                                 },
                                 onDragChanged: { targetFrame in
@@ -719,6 +742,7 @@ struct SubtitleFrameTrackView: View {
                                 },
                                 onDragEnded: { targetFrame in
                                     gestureManager.finishBoundaryDrag(segmentID: block.segment.id, edge: .end, behavior: .pairedBoundary, targetFrame: targetFrame, subtitles: context.subtitles, videoState: context.videoState, totalFrames: totalFrames, speechRanges: context.speechRanges, enableMagnetSnapping: editorInterfaceSettings.enableMagnetSnapping, magnetSnappingStrengthStep: editorInterfaceSettings.magnetSnappingStrengthStep)
+                                    endLockedBoundaryDragRetentionIfNeeded()
                                 }
                             )
                             .position(x: endDiamondCenterX, y: segmentBottomY)
@@ -744,6 +768,7 @@ struct SubtitleFrameTrackView: View {
                         touchTargetHeight: endArrowTouchLayout.touchTargetHeight,
                         visualOffsetY: endArrowTouchLayout.visualOffsetY,
                         onBeginDrag: { behavior in
+                            beginLockedBoundaryDragRetentionIfNeeded()
                             gestureManager.beginBoundaryDrag(segmentID: block.segment.id, edge: .end, behavior: behavior, subtitles: context.subtitles, videoState: context.videoState)
                         },
                         onSelectSegment: {
@@ -754,6 +779,7 @@ struct SubtitleFrameTrackView: View {
                         },
                         onDragEnded: { targetFrame, behavior in
                             gestureManager.finishBoundaryDrag(segmentID: block.segment.id, edge: .end, behavior: behavior, targetFrame: targetFrame, subtitles: context.subtitles, videoState: context.videoState, totalFrames: totalFrames, speechRanges: context.speechRanges, enableMagnetSnapping: editorInterfaceSettings.enableMagnetSnapping, magnetSnappingStrengthStep: editorInterfaceSettings.magnetSnappingStrengthStep)
+                            endLockedBoundaryDragRetentionIfNeeded()
                         }
                     )
                         .position(
