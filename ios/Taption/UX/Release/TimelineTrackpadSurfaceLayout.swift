@@ -74,6 +74,21 @@ nonisolated struct TimelineTrackpadSurfaceLayout: Equatable {
     }
 }
 
+nonisolated enum TimelineSpecialControlColumnExtensionPolicy {
+    static func bottomExtensionToKeyboardTop(
+        isPortraitIntegratedEditMode: Bool,
+        subtitleSegmentsFrame: CGRect?,
+        bottomMenuFrame: CGRect?
+    ) -> CGFloat {
+        guard isPortraitIntegratedEditMode,
+              let subtitleSegmentsFrame,
+              let bottomMenuFrame else {
+            return 0
+        }
+        return max(0, bottomMenuFrame.maxY - subtitleSegmentsFrame.maxY)
+    }
+}
+
 nonisolated struct TrackpadZoomToolGlyphRGB: Equatable, Sendable {
     let red: Double
     let green: Double

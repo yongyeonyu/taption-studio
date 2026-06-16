@@ -79,6 +79,12 @@ final class AutomationLogger: @unchecked Sendable {
         try Data().write(to: outputURL, options: .atomic)
     }
 
+    func resetSilently() {
+        lock.lock()
+        defer { lock.unlock() }
+        try? FileManager.default.removeItem(at: outputURL)
+    }
+
     static func defaultOutputURL() -> URL {
         if let override = ProcessInfo.processInfo.environment["AISS_AUTOMATION_LOG_PATH"],
            !override.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
@@ -126,10 +132,119 @@ final class AutomationLogger: @unchecked Sendable {
         )
     }
 
-    private static func timestampString(from date: Date) -> String {
+    static func timestampString(from date: Date) -> String {
         let formatter = ISO8601DateFormatter()
         formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
         return formatter.string(from: date)
+    }
+}
+
+extension AutomationLogger {
+    static func idList(_ ids: [UUID]) -> String {
+        ids.map(\.uuidString).joined(separator: ",")
+    }
+
+    static func rangeFields(
+        prefix: String,
+        range: SubtitleBoundaryFrameRange?
+    ) -> [String: AutomationLogValue] {
+        guard let range else {
+            return ["\(prefix)_present": .bool(false)]
+        }
+        return [
+            "\(prefix)_present": .bool(true),
+            "\(prefix)_start_frame": .int(range.startFrame),
+            "\(prefix)_end_frame": .int(range.endFrame),
+            "\(prefix)_duration_frames": .int(max(0, range.endFrame - range.startFrame))
+        ]
+    }
+
+    static func segmentFields(
+        prefix: String,
+        segment: SubtitleSegment?,
+        fps: Double
+    ) -> [String: AutomationLogValue] {
+        guard let segment else {
+            return ["\(prefix)_present": .bool(false)]
+        }
+        let range = FrameClockSync.segmentFrameRange(for: segment, fps: fps)
+        return [
+            "\(prefix)_present": .bool(true),
+            "\(prefix)_id": .string(segment.id.uuidString),
+            "\(prefix)_index": .int(segment.index),
+            "\(prefix)_is_gap": .bool(segment.isGap),
+            "\(prefix)_source": .string(segment.source ?? ""),
+            "\(prefix)_text_length": .int(segment.text.count),
+            "\(prefix)_line_count": .int(segment.text.split(whereSeparator: \.isNewline).count),
+            "\(prefix)_start_sec": .double(segment.start),
+            "\(prefix)_end_sec": .double(segment.end),
+            "\(prefix)_start_frame": .int(range.lowerBound),
+            "\(prefix)_end_frame": .int(range.upperBound),
+            "\(prefix)_duration_frames": .int(max(0, range.upperBound - range.lowerBound))
+        ]
+    }
+
+    static func snapFields(
+        prefix: String,
+        feedback: SubtitleBoundarySnapFeedback?
+    ) -> [String: AutomationLogValue] {
+        guard let feedback else {
+            return ["\(prefix)_present": .bool(false)]
+        }
+        return [
+            "\(prefix)_present": .bool(true),
+            "\(prefix)_segment_id": .string(feedback.segmentID.uuidString),
+            "\(prefix)_edge": .string(feedback.edge.rawValue),
+            "\(prefix)_behavior": .string(feedback.behavior.rawValue),
+            "\(prefix)_frame": .int(feedback.snapFrame),
+            "\(prefix)_candidate_kind": .string(feedback.candidateKind)
+        ]
+    }
+
+    static func proposalFields(
+        prefix: String,
+        proposal: SubtitleSegmentMergeProposal?
+    ) -> [String: AutomationLogValue] {
+        guard let proposal else {
+            return ["\(prefix)_present": .bool(false)]
+        }
+        return [
+            "\(prefix)_present": .bool(true),
+            "\(prefix)_id": .string(proposal.id.uuidString),
+            "\(prefix)_left_segment_id": .string(proposal.leftSegmentID.uuidString),
+            "\(prefix)_right_segment_id": .string(proposal.rightSegmentID.uuidString),
+            "\(prefix)_keep_segment_id": .string(proposal.keepSegmentID.uuidString),
+            "\(prefix)_dragged_segment_id": .string(proposal.draggedSegmentID.uuidString),
+            "\(prefix)_covered_segment_ids": .string(idList(proposal.coveredSegmentIDs)),
+            "\(prefix)_covered_segment_count": .int(proposal.coveredSegmentIDs.count),
+            "\(prefix)_selected_segment_ids": .string(idList(proposal.selectedSegmentIDs)),
+            "\(prefix)_selection_count": .int(proposal.selectionCount),
+            "\(prefix)_delete_segment_id": .string(proposal.deleteSegmentID.uuidString),
+            "\(prefix)_target": .string(proposal.target.rawValue),
+            "\(prefix)_presentation": .string(proposal.presentation.rawValue),
+            "\(prefix)_is_merge_only": .bool(proposal.isMergeOnly),
+            "\(prefix)_allows_overwrite": .bool(proposal.allowsOverwrite),
+            "\(prefix)_allows_delete": .bool(proposal.allowsDelete),
+            "\(prefix)_start_frame": .int(proposal.proposedStartFrame),
+            "\(prefix)_end_frame": .int(proposal.proposedEndFrame),
+            "\(prefix)_preview_subtitle_count": .int(proposal.previewSubtitles.count)
+        ]
+    }
+
+    static func selectionFields(
+        prefix: String,
+        selection: SubtitleSegmentSelectionActionState
+    ) -> [String: AutomationLogValue] {
+        [
+            "\(prefix)_id": .string(selection.id.uuidString),
+            "\(prefix)_anchor_segment_id": .string(selection.anchorSegmentID.uuidString),
+            "\(prefix)_selected_segment_ids": .string(idList(selection.selectedSegmentIDs)),
+            "\(prefix)_selection_count": .int(selection.selectionCount),
+            "\(prefix)_target_segment_id": .string(selection.targetSegmentID?.uuidString ?? ""),
+            "\(prefix)_direction": .string(selection.direction?.rawValue ?? ""),
+            "\(prefix)_start_frame": .int(selection.startFrame),
+            "\(prefix)_end_frame": .int(selection.endFrame)
+        ]
     }
 }
 

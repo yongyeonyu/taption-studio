@@ -6,7 +6,10 @@ BUNDLE_ID="${BUNDLE_ID:-com.taption.app}"
 OUTPUT_DIR="${OUTPUT_DIR:-$ROOT_DIR/Reports/Automation}"
 REMOTE_AUTOMATION_DIR="${REMOTE_AUTOMATION_DIR:-tmp/TaptionTemporaryWorkspace/Diagnostics/Automation}"
 REMOTE_LOG_PATH="${REMOTE_LOG_PATH:-$REMOTE_AUTOMATION_DIR/latest.jsonl}"
+REMOTE_INPUT_LOG_PATH="${REMOTE_INPUT_LOG_PATH:-$REMOTE_AUTOMATION_DIR/input.jsonl}"
 DEVICE_LABEL="${DEVICE_LABEL:-${DEVICE_ID:-device}}"
+COPY_TIMEOUT_SECONDS="${COPY_TIMEOUT_SECONDS:-60}"
+COPY_RETRIES="${COPY_RETRIES:-3}"
 
 mkdir -p "$OUTPUT_DIR"
 
@@ -24,6 +27,7 @@ base_path="$OUTPUT_DIR/${timestamp}-${safe_label}"
 echo "Collecting automation evidence from device: $DEVICE_ID"
 echo "Bundle ID: $BUNDLE_ID"
 echo "Remote log: $REMOTE_LOG_PATH"
+echo "Remote input log: $REMOTE_INPUT_LOG_PATH"
 echo "Output prefix: $base_path"
 
 xcrun devicectl device info apps \
@@ -45,13 +49,58 @@ if ! xcrun devicectl device info files \
   exit 3
 fi
 
-xcrun devicectl device copy from \
-  --device "$DEVICE_ID" \
-  --domain-type appDataContainer \
-  --domain-identifier "$BUNDLE_ID" \
-  --source "$REMOTE_LOG_PATH" \
-  --destination "$base_path-latest.jsonl" \
-  --json-output "$base_path-copy.json" \
-  --log-output "$base_path-copy.log"
+copy_device_file() {
+  local label="$1"
+  local source_path="$2"
+  local destination_path="$3"
+  local json_path="$4"
+  local log_path="$5"
+  local attempt=1
 
-echo "Automation log copied to: $base_path-latest.jsonl"
+  while (( attempt <= COPY_RETRIES )); do
+    if xcrun devicectl device copy from \
+        --device "$DEVICE_ID" \
+        --domain-type appDataContainer \
+        --domain-identifier "$BUNDLE_ID" \
+        --source "$source_path" \
+        --destination "$destination_path" \
+        --timeout "$COPY_TIMEOUT_SECONDS" \
+        --json-output "$json_path" \
+        --log-output "$log_path"; then
+      echo "$label copied to: $destination_path"
+      return 0
+    fi
+    echo "$label copy attempt $attempt/$COPY_RETRIES failed: $source_path" >&2
+    attempt=$((attempt + 1))
+    sleep 1
+  done
+
+  echo "$label could not be copied after $COPY_RETRIES attempts: $source_path" >&2
+  return 1
+}
+
+input_copied=0
+latest_copied=0
+
+if copy_device_file \
+    "Interaction input log" \
+    "$REMOTE_INPUT_LOG_PATH" \
+    "$base_path-input.jsonl" \
+    "$base_path-input-copy.json" \
+    "$base_path-input-copy.log"; then
+  input_copied=1
+fi
+
+if copy_device_file \
+    "Automation log" \
+    "$REMOTE_LOG_PATH" \
+    "$base_path-latest.jsonl" \
+    "$base_path-copy.json" \
+    "$base_path-copy.log"; then
+  latest_copied=1
+fi
+
+if (( input_copied == 0 && latest_copied == 0 )); then
+  echo "No automation logs could be copied. App/file metadata was saved with prefix: $base_path" >&2
+  exit 4
+fi

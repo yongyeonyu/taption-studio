@@ -119,6 +119,35 @@ struct TimelineTrackpadGesturePolicyTests {
         #expect(decision == .slice)
     }
 
+    @Test func twoFingerVerticalDragStaysPendingWhenSliceIsDisabled() {
+        let decision = TimelineTrackpadGesturePolicy.twoFingerDecision(
+            startCentroid: CGPoint(x: 120, y: 40),
+            currentCentroid: CGPoint(x: 123, y: 58),
+            startDistance: 96,
+            currentDistance: 101,
+            allowsSlice: false
+        )
+
+        #expect(decision == .pending)
+    }
+
+    @Test func twoFingerSliceCallbacksAreBlockedDuringSubtitleEditing() {
+        #expect(!TimelineTrackpadGesturePolicy.shouldRouteTwoFingerSliceCallbacks(isEditingSubtitle: true))
+        #expect(TimelineTrackpadGesturePolicy.shouldRouteTwoFingerSliceCallbacks(isEditingSubtitle: false))
+    }
+
+    @Test func twoFingerPinchStillWorksWhenSliceIsDisabled() {
+        let decision = TimelineTrackpadGesturePolicy.twoFingerDecision(
+            startCentroid: CGPoint(x: 120, y: 40),
+            currentCentroid: CGPoint(x: 123, y: 58),
+            startDistance: 96,
+            currentDistance: 126,
+            allowsSlice: false
+        )
+
+        #expect(decision == .pinch)
+    }
+
     @Test func strongScaleChangeStillKeepsPinchIntent() {
         let decision = TimelineTrackpadGesturePolicy.twoFingerDecision(
             startCentroid: CGPoint(x: 120, y: 40),

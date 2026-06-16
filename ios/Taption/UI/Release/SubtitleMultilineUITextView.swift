@@ -69,12 +69,15 @@ enum SubtitleMultilineTextPolicy {
 }
 
 final class SubtitleMultilineUITextView: UITextView {
+    private static let escapeResignSuppressionWindow: CFTimeInterval = 0.35
+
     var onReturnWithoutShift: (() -> Void)?
     var shouldBlockResignFirstResponder: (() -> Bool)?
     var onMoveUp: (() -> Void)?
     var onMoveDown: (() -> Void)?
-    var onEscape: (() -> Void)?
+    var onEscapePressed: (() -> Void)?
     var onTabPressed: (() -> Void)?
+    private var suppressEscapeResignUntil: CFTimeInterval = 0
 
     override init(frame: CGRect, textContainer: NSTextContainer?) {
         super.init(frame: frame, textContainer: textContainer)
@@ -86,10 +89,23 @@ final class SubtitleMultilineUITextView: UITextView {
         setupDefaultAttributes()
     }
 
+    override var keyCommands: [UIKeyCommand]? {
+        let escapeCommand = UIKeyCommand(
+            input: UIKeyCommand.inputEscape,
+            modifierFlags: [],
+            action: #selector(handleEscapeKeyCommand)
+        )
+        return (super.keyCommands ?? []) + [escapeCommand]
+    }
+
     private func setupDefaultAttributes() {
         isEditable = true
         isSelectable = true
         isUserInteractionEnabled = true
+    }
+
+    @objc func handleEscapeKeyCommand() {
+        handleEscapePress()
     }
 
     @discardableResult
@@ -137,7 +153,7 @@ final class SubtitleMultilineUITextView: UITextView {
         }
 
         if key.keyCode == .keyboardEscape {
-            onEscape?()
+            handleEscapePress()
             return
         }
 
@@ -209,10 +225,19 @@ final class SubtitleMultilineUITextView: UITextView {
     }
 
     override func resignFirstResponder() -> Bool {
+        if CACurrentMediaTime() < suppressEscapeResignUntil {
+            return false
+        }
         if shouldBlockResignFirstResponder?() == true {
             return false
         }
         return super.resignFirstResponder()
+    }
+
+    private func handleEscapePress() {
+        // Escape must not become another edit-dismiss path; see docs/lesson_n_learned.md.
+        suppressEscapeResignUntil = CACurrentMediaTime() + Self.escapeResignSuppressionWindow
+        onEscapePressed?()
     }
 
     func clearKeyboardCallbacks() {
@@ -220,8 +245,9 @@ final class SubtitleMultilineUITextView: UITextView {
         shouldBlockResignFirstResponder = nil
         onMoveUp = nil
         onMoveDown = nil
-        onEscape = nil
+        onEscapePressed = nil
         onTabPressed = nil
+        suppressEscapeResignUntil = 0
     }
 
     private func insertSoftBreakAtSelection() {

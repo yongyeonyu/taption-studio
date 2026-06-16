@@ -265,6 +265,7 @@ struct ContentView: View {
                 }
                 .onChange(of: scenePhase) { _, nextPhase in
                     guard nextPhase == .background else { return }
+                    InteractionDiagnosticsLogger.shared.flush()
                     model.prepareForBackgroundEnergySaving()
                 }
                 .onDisappear {
@@ -520,6 +521,9 @@ struct ContentView: View {
             },
             onClearTemporaryWorkspace: {
                 model.clearTemporaryWorkspace()
+            },
+            onPrepareDiagnosticsLogPackage: {
+                try model.exportDiagnosticsLogPackageToICloud().destinationURL
             },
             onOpenAdPrivacyOptions: {
                 adConsentManager.presentPrivacyOptionsForm()

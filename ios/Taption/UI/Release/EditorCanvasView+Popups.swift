@@ -86,6 +86,10 @@ extension EditorCanvasView {
         pendingSubtitleMergeProposal = proposal
         pendingSubtitleSelectionAction = nil
         activeSubtitleSelectionMove = nil
+        AutomationLogger.shared.log(
+            "subtitle_merge_proposal_popup_presented",
+            fields: AutomationLogger.proposalFields(prefix: "proposal", proposal: proposal)
+        )
     }
 
     func requestSubtitleSelectionAction(_ selection: SubtitleSegmentSelectionActionState) {
@@ -101,6 +105,10 @@ extension EditorCanvasView {
         editorMode = .normal(selectedID: selection.anchorSegmentID)
         pendingSubtitleSelectionAction = selection
         activeSubtitleSelectionMove = nil
+        AutomationLogger.shared.log(
+            "subtitle_selection_action_popup_presented",
+            fields: AutomationLogger.selectionFields(prefix: "selection", selection: selection)
+        )
     }
 
     func requestSilencePlayheadAdd(silence: SubtitleSegment, playheadFrame: Int) {
@@ -407,50 +415,88 @@ extension EditorCanvasView {
     }
 
     func cancelSubtitleMergeProposalPopup() {
+        if let proposal = pendingSubtitleMergeProposal {
+            AutomationLogger.shared.log(
+                "subtitle_merge_proposal_popup_cancelled",
+                fields: AutomationLogger.proposalFields(prefix: "proposal", proposal: proposal)
+            )
+        }
         pendingSubtitleMergeProposal = nil
     }
 
     func confirmSubtitleMergeProposal(mergeStyle: SubtitleMergeStyle) {
         guard let proposal = pendingSubtitleMergeProposal else { return }
+        var fields = AutomationLogger.proposalFields(prefix: "proposal", proposal: proposal)
+        fields["action"] = .string("merge")
+        fields["merge_style"] = .string(mergeStyle.rawValue)
+        AutomationLogger.shared.log("subtitle_merge_proposal_popup_confirmed", fields: fields)
         onMergeSubtitleSegments(proposal, mergeStyle)
         pendingSubtitleMergeProposal = nil
     }
 
     func confirmSubtitleOverwriteProposal() {
         guard let proposal = pendingSubtitleMergeProposal else { return }
+        var fields = AutomationLogger.proposalFields(prefix: "proposal", proposal: proposal)
+        fields["action"] = .string("overwrite")
+        AutomationLogger.shared.log("subtitle_merge_proposal_popup_confirmed", fields: fields)
         onOverwriteSubtitleMergeProposal(proposal)
         pendingSubtitleMergeProposal = nil
     }
 
     func confirmDeleteSubtitleMergeProposal() {
         guard let proposal = pendingSubtitleMergeProposal else { return }
+        var fields = AutomationLogger.proposalFields(prefix: "proposal", proposal: proposal)
+        fields["action"] = .string("delete")
+        AutomationLogger.shared.log("subtitle_merge_proposal_popup_confirmed", fields: fields)
         onDeleteSubtitleMergeProposal(proposal)
         pendingSubtitleMergeProposal = nil
     }
 
     func cancelSubtitleSelectionActionPopup() {
+        if let selection = pendingSubtitleSelectionAction {
+            AutomationLogger.shared.log(
+                "subtitle_selection_action_popup_cancelled",
+                fields: AutomationLogger.selectionFields(prefix: "selection", selection: selection)
+            )
+        }
         pendingSubtitleSelectionAction = nil
     }
 
     func confirmSubtitleSelectionMerge(mergeStyle: SubtitleMergeStyle) {
         guard let selection = pendingSubtitleSelectionAction else { return }
+        var fields = AutomationLogger.selectionFields(prefix: "selection", selection: selection)
+        fields["action"] = .string("merge")
+        fields["merge_style"] = .string(mergeStyle.rawValue)
+        AutomationLogger.shared.log("subtitle_selection_action_popup_confirmed", fields: fields)
         onMergeSubtitleSelection(selection, mergeStyle)
         pendingSubtitleSelectionAction = nil
     }
 
     func confirmSubtitleSelectionOverwrite() {
         guard let selection = pendingSubtitleSelectionAction else { return }
+        var fields = AutomationLogger.selectionFields(prefix: "selection", selection: selection)
+        fields["action"] = .string("overwrite")
+        AutomationLogger.shared.log("subtitle_selection_action_popup_confirmed", fields: fields)
         onOverwriteSubtitleSelection(selection)
         pendingSubtitleSelectionAction = nil
     }
 
     func confirmDeleteSubtitleSelection() {
         guard let selection = pendingSubtitleSelectionAction else { return }
+        var fields = AutomationLogger.selectionFields(prefix: "selection", selection: selection)
+        fields["action"] = .string("delete")
+        AutomationLogger.shared.log("subtitle_selection_action_popup_confirmed", fields: fields)
         onDeleteSubtitleSelection(selection)
         pendingSubtitleSelectionAction = nil
     }
 
     func cancelSubtitleSelectionMove() {
+        if let selection = activeSubtitleSelectionMove {
+            AutomationLogger.shared.log(
+                "subtitle_selection_move_cancelled",
+                fields: AutomationLogger.selectionFields(prefix: "selection", selection: selection)
+            )
+        }
         activeSubtitleSelectionMove = nil
     }
 
@@ -481,6 +527,23 @@ extension EditorCanvasView {
         pendingSubtitleTimeEditDraft = nil
     }
 
+    func prepareDiagnosticsLogPackageForSharing() {
+        do {
+            _ = try onPrepareDiagnosticsLogPackage()
+        } catch {
+            let reason = error.localizedDescription
+            diagnosticsLogExportErrorMessage = AppUIStrings.diagnosticsLogPackageFailed(reason)
+            isDiagnosticsLogExportErrorPresented = true
+            AutomationLogger.shared.log(
+                "diagnostics_log_package_failed",
+                fields: [
+                    "reason": .string(reason),
+                    "status": .string("failed")
+                ]
+            )
+        }
+    }
+
     @ViewBuilder
     func popupOverlays() -> some View {
         Group {
@@ -492,6 +555,7 @@ extension EditorCanvasView {
                     showsSpeakerSettings: featureAccessSnapshot.speakerSettings.isVisible,
                     internalBuildConfiguration: internalBuildConfiguration,
                     showsAdPrivacyOptions: isAdPrivacyOptionsRequired,
+                    showsDiagnosticsLogExport: AppEnvironment.adminModeOverride == true,
                     temporaryWorkspaceUsage: temporaryWorkspaceUsage,
                     waveformSpeechRegionLoadState: waveformSpeechRegionLoadState,
                     onChange: onApplyEditorInterfaceSettings,
@@ -506,6 +570,9 @@ extension EditorCanvasView {
                     },
                     onRefreshTemporaryWorkspaceUsage: onRefreshTemporaryWorkspaceUsage,
                     onClearTemporaryWorkspace: onClearTemporaryWorkspace,
+                    onPrepareDiagnosticsLogPackage: {
+                        prepareDiagnosticsLogPackageForSharing()
+                    },
                     onOpenAdPrivacyOptions: {
                         isEditorSettingsPopupPresented = false
                         onOpenAdPrivacyOptions()

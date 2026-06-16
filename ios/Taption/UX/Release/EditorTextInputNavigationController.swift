@@ -4,8 +4,8 @@ import UIKit
 
 @MainActor
 final class EditorTextInputNavigationController: ObservableObject {
-    static let keyboardRetentionReleaseDelayNanoseconds: UInt64 = 600_000_000
-    static let focusAcquisitionShieldReleaseDelayNanoseconds: UInt64 = 520_000_000
+    static let keyboardRetentionReleaseDelayNanoseconds: UInt64 = 1_350_000_000
+    static let focusAcquisitionShieldReleaseDelayNanoseconds: UInt64 = 1_150_000_000
 
     private weak var activeTextView: SubtitleMultilineUITextView?
     private weak var keyboardRetentionTextField: KeyboardRetentionUITextField?
@@ -34,6 +34,14 @@ final class EditorTextInputNavigationController: ObservableObject {
         activeTextView = textView
         activeMode = mode
         activeSegmentID = segmentID
+        logLifecycle(
+            phase: "text_view_registered",
+            fields: [
+                "mode": .string("\(mode)"),
+                "segment_id": .string(segmentID.uuidString),
+                "is_first_responder": .bool(textView.isFirstResponder)
+            ]
+        )
     }
 
     @discardableResult
@@ -49,9 +57,26 @@ final class EditorTextInputNavigationController: ObservableObject {
         if shouldPreserveKeyboardDuringSubtitleEditorTransfer(from: segmentID)
             || shouldIgnoreFocusLossDuringSubtitleEditorAcquisition(for: segmentID) {
             clearActiveRegistration()
+            activateKeyboardRetention()
+            logLifecycle(
+                phase: "text_view_unregistered_preserved",
+                fields: [
+                    "segment_id": .string(segmentID.uuidString),
+                    "is_dismantled": .bool(false)
+                ],
+                flush: true
+            )
             return true
         }
         clear()
+        logLifecycle(
+            phase: "text_view_unregistered_cleared",
+            fields: [
+                "segment_id": .string(segmentID.uuidString),
+                "is_dismantled": .bool(false)
+            ],
+            flush: true
+        )
         return true
     }
 
@@ -66,6 +91,31 @@ final class EditorTextInputNavigationController: ObservableObject {
             return false
         }
         clearActiveRegistration()
+        if shouldPreserveKeyboardDuringSubtitleEditorTransfer(from: segmentID)
+            || shouldIgnoreFocusLossDuringSubtitleEditorAcquisition(for: segmentID) {
+            // Lesson: when SwiftUI replaces the active editor UITextView, the
+            // hidden retention field must claim first responder before UIKit
+            // emits a keyboard hide. Otherwise << / >> navigation visibly
+            // drops and recreates the iPad/iPhone keyboard.
+            activateKeyboardRetention()
+            logLifecycle(
+                phase: "text_view_dismantled_preserved",
+                fields: [
+                    "segment_id": .string(segmentID.uuidString),
+                    "is_dismantled": .bool(true)
+                ],
+                flush: true
+            )
+        } else {
+            logLifecycle(
+                phase: "text_view_dismantled_unregistered",
+                fields: [
+                    "segment_id": .string(segmentID.uuidString),
+                    "is_dismantled": .bool(true)
+                ],
+                flush: true
+            )
+        }
         return true
     }
 
@@ -98,9 +148,16 @@ final class EditorTextInputNavigationController: ObservableObject {
     func beginKeyboardNavigationInteraction(from segmentID: UUID?) {
         keyboardNavigationInteractionSourceID = segmentID ?? activeSegmentID
         guard keyboardNavigationInteractionSourceID != nil else {
+            logLifecycle(phase: "keyboard_navigation_interaction_ignored_no_source", flush: true)
             return
         }
         activateKeyboardRetention()
+        logLifecycle(
+            phase: "keyboard_navigation_interaction_began",
+            fields: [
+                "source_segment_id": .string(keyboardNavigationInteractionSourceID?.uuidString ?? "")
+            ]
+        )
     }
 
     func endKeyboardNavigationInteraction(preserveRetention: Bool = false) {
@@ -109,11 +166,22 @@ final class EditorTextInputNavigationController: ObservableObject {
             return
         }
         if preserveRetention {
-            keyboardNavigationResignShieldSegmentID = nil
+            if focusAcquisitionShieldSegmentID == nil && queuedVerticalNavigationTargetID == nil {
+                keyboardNavigationResignShieldSegmentID = nil
+            }
             activateKeyboardRetention()
+            logLifecycle(
+                phase: "keyboard_navigation_interaction_ended_preserved",
+                fields: ["preserve_retention": .bool(true)],
+                flush: true
+            )
             return
         }
         scheduleKeyboardRetentionReleaseIfNeeded()
+        logLifecycle(
+            phase: "keyboard_navigation_interaction_ended",
+            fields: ["preserve_retention": .bool(false)]
+        )
     }
 
     func prepareSubtitleEditorTransfer(to segmentID: UUID, preserveKeyboard: Bool = true) {
@@ -124,6 +192,14 @@ final class EditorTextInputNavigationController: ObservableObject {
         if preserveKeyboard {
             activateKeyboardRetention()
         }
+        logLifecycle(
+            phase: "focus_transfer_prepared",
+            fields: [
+                "target_segment_id": .string(segmentID.uuidString),
+                "preserve_keyboard": .bool(preserveKeyboard)
+            ],
+            flush: true
+        )
     }
 
     func beginFastVerticalNavigation(to segmentID: UUID, from sourceSegmentID: UUID? = nil) {
@@ -135,6 +211,14 @@ final class EditorTextInputNavigationController: ObservableObject {
         keyboardNavigationInteractionSourceID = segmentID
         focusAcquisitionShieldSegmentID = segmentID
         activateKeyboardRetention()
+        logLifecycle(
+            phase: "fast_vertical_navigation_began",
+            fields: [
+                "target_segment_id": .string(segmentID.uuidString),
+                "source_segment_id": .string((sourceSegmentID ?? activeSegmentID)?.uuidString ?? "")
+            ],
+            flush: true
+        )
     }
 
     func prepareFastNavigationFocusAcquisition(to segmentID: UUID) {
@@ -144,6 +228,11 @@ final class EditorTextInputNavigationController: ObservableObject {
         keyboardRetentionInputSegmentID = nil
         focusAcquisitionShieldSegmentID = segmentID
         activateKeyboardRetention()
+        logLifecycle(
+            phase: "fast_focus_acquisition_prepared",
+            fields: ["target_segment_id": .string(segmentID.uuidString)],
+            flush: true
+        )
     }
 
     func shouldPrepareSubtitleEditorFocusAcquisition(
@@ -170,6 +259,14 @@ final class EditorTextInputNavigationController: ObservableObject {
         queuedVerticalNavigationTargetID = nil
         scheduleFocusAcquisitionShieldReleaseIfNeeded(for: focusedSegmentID)
         endKeyboardNavigationInteraction()
+        logLifecycle(
+            phase: "focus_transfer_completed",
+            fields: [
+                "focused_segment_id": .string(focusedSegmentID.uuidString),
+                "queued_target_id": .string(queuedTargetID?.uuidString ?? "")
+            ],
+            flush: true
+        )
         guard let queuedTargetID,
               queuedTargetID != focusedSegmentID else {
             return
@@ -188,15 +285,22 @@ final class EditorTextInputNavigationController: ObservableObject {
         cancelPendingFocusAcquisitionShieldRelease()
         focusAcquisitionShieldSegmentID = nil
         endKeyboardNavigationInteraction()
+        logLifecycle(phase: "focus_transfer_cancelled", flush: true)
     }
 
     func armKeyboardRetentionInput(for segmentID: UUID) {
         keyboardRetentionInputSegmentID = segmentID
         activateKeyboardRetention()
+        logLifecycle(
+            phase: "keyboard_retention_input_armed",
+            fields: ["segment_id": .string(segmentID.uuidString)],
+            flush: true
+        )
     }
 
     func keepKeyboardRetentionActive() {
         activateKeyboardRetention()
+        logLifecycle(phase: "keyboard_retention_kept_active")
     }
 
     func handleKeyboardRetentionTextInput(_ text: String) {
@@ -204,6 +308,14 @@ final class EditorTextInputNavigationController: ObservableObject {
               !text.isEmpty else {
             return
         }
+        logLifecycle(
+            phase: "keyboard_retention_text_input",
+            fields: [
+                "segment_id": .string(segmentID.uuidString),
+                "text_length": .int(text.count)
+            ],
+            flush: true
+        )
         onKeyboardRetentionTextInput?(segmentID, text)
     }
 
@@ -223,6 +335,7 @@ final class EditorTextInputNavigationController: ObservableObject {
             return pendingSubtitleEditorTransferTargetID != segmentID
         }
         return keyboardNavigationInteractionSourceID == segmentID
+            || keyboardNavigationResignShieldSegmentID == segmentID
     }
 
     func keyboardNavigationCurrentSegmentID(fallback: UUID?) -> UUID? {
@@ -260,6 +373,19 @@ final class EditorTextInputNavigationController: ObservableObject {
     var shouldPreserveFocusTransitionState: Bool {
         pendingSubtitleEditorTransferTargetID != nil
             || queuedVerticalNavigationTargetID != nil
+            || keyboardNavigationInteractionSourceID != nil
+            || keyboardNavigationResignShieldSegmentID != nil
+            || keyboardRetentionInputSegmentID != nil
+            || focusAcquisitionShieldSegmentID != nil
+            || isKeyboardRetentionActive
+            || hasAnyActiveTextInputRegistration
+    }
+
+    var shouldRouteSpecialNavigationToTextEditing: Bool {
+        pendingSubtitleEditorTransferTargetID != nil
+            || queuedVerticalNavigationTargetID != nil
+            || keyboardNavigationInteractionSourceID != nil
+            || keyboardNavigationResignShieldSegmentID != nil
             || keyboardRetentionInputSegmentID != nil
             || focusAcquisitionShieldSegmentID != nil
             || isKeyboardRetentionActive
@@ -307,8 +433,12 @@ final class EditorTextInputNavigationController: ObservableObject {
     }
 
     private func activateKeyboardRetention() {
+        let wasActive = isKeyboardRetentionActive
         cancelPendingKeyboardRetentionRelease()
         isKeyboardRetentionActive = true
+        if !wasActive {
+            logLifecycle(phase: "keyboard_retention_activated", flush: true)
+        }
         guard !hasFocusedTextInputRegistration else {
             return
         }
@@ -318,6 +448,7 @@ final class EditorTextInputNavigationController: ObservableObject {
             return
         }
         keyboardRetentionTextField.becomeFirstResponder()
+        logLifecycle(phase: "keyboard_retention_first_responder_claimed", flush: true)
     }
 
     private func scheduleKeyboardRetentionReleaseIfNeeded() {
@@ -334,6 +465,7 @@ final class EditorTextInputNavigationController: ObservableObject {
             self.deactivateKeyboardRetentionImmediately()
             self.keyboardNavigationResignShieldSegmentID = nil
             self.pendingKeyboardRetentionReleaseTask = nil
+            self.logLifecycle(phase: "keyboard_retention_release_completed", flush: true)
         }
     }
 
@@ -371,5 +503,36 @@ final class EditorTextInputNavigationController: ObservableObject {
             return
         }
         _ = keyboardRetentionTextField.resignFirstResponder()
+        logLifecycle(phase: "keyboard_retention_deactivated", flush: true)
+    }
+
+    private func logLifecycle(
+        phase: String,
+        fields additionalFields: [String: AutomationLogValue] = [:],
+        flush: Bool = false
+    ) {
+        var fields: [String: AutomationLogValue] = [
+            "trace_schema_version": .int(1),
+            "input_kind": .string("text_input_navigation_lifecycle"),
+            "screen": .string("editor"),
+            "phase": .string(phase),
+            "active_mode": .string(activeMode.map { "\($0)" } ?? ""),
+            "active_segment_id": .string(activeSegmentID?.uuidString ?? ""),
+            "pending_transfer_id": .string(pendingSubtitleEditorTransferTargetID?.uuidString ?? ""),
+            "queued_vertical_target_id": .string(queuedVerticalNavigationTargetID?.uuidString ?? ""),
+            "keyboard_navigation_interaction_source_id": .string(keyboardNavigationInteractionSourceID?.uuidString ?? ""),
+            "keyboard_resign_shield_id": .string(keyboardNavigationResignShieldSegmentID?.uuidString ?? ""),
+            "keyboard_retention_input_id": .string(keyboardRetentionInputSegmentID?.uuidString ?? ""),
+            "focus_acquisition_shield_id": .string(focusAcquisitionShieldSegmentID?.uuidString ?? ""),
+            "is_keyboard_retention_active": .bool(isKeyboardRetentionActive),
+            "has_active_text_input_registration": .bool(hasAnyActiveTextInputRegistration),
+            "has_focused_text_input_registration": .bool(hasFocusedTextInputRegistration)
+        ]
+        fields.merge(additionalFields, uniquingKeysWith: { _, new in new })
+        InteractionDiagnosticsLogger.shared.log(
+            "input_text_navigation_lifecycle",
+            fields: fields,
+            flush: flush
+        )
     }
 }

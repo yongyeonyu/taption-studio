@@ -73,6 +73,22 @@ struct SubtitleMultilineTextInputViewTests {
     }
 
     @MainActor
+    @Test func escapeKeyCommandSignalsSuppressionWithoutReturnDismiss() {
+        let textView = SubtitleMultilineUITextView(frame: CGRect(x: 0, y: 0, width: 320, height: 40))
+        var escapeCount = 0
+        var returnCount = 0
+        textView.onEscapePressed = { escapeCount += 1 }
+        textView.onReturnWithoutShift = { returnCount += 1 }
+
+        #expect(textView.keyCommands?.contains(where: { $0.input == UIKeyCommand.inputEscape }) == true)
+
+        textView.handleEscapeKeyCommand()
+
+        #expect(escapeCount == 1)
+        #expect(returnCount == 0)
+    }
+
+    @MainActor
     @Test func typingOnNewSubtitlePlaceholderClearsItImmediately() {
         var textValue = AppUIStrings.newSubtitleText
         let bindingText = Binding<String>(
@@ -167,7 +183,6 @@ struct SubtitleMultilineTextInputViewTests {
         textView.shouldBlockResignFirstResponder = { true }
         textView.onMoveUp = {}
         textView.onMoveDown = {}
-        textView.onEscape = {}
         textView.onTabPressed = {}
 
         SubtitleMultilineTextInputView.dismantleUIView(textView, coordinator: coordinator)
@@ -177,7 +192,43 @@ struct SubtitleMultilineTextInputViewTests {
         #expect(textView.shouldBlockResignFirstResponder == nil)
         #expect(textView.onMoveUp == nil)
         #expect(textView.onMoveDown == nil)
-        #expect(textView.onEscape == nil)
         #expect(textView.onTabPressed == nil)
+    }
+
+    @MainActor
+    @Test func focusRetryClaimsFirstResponderAfterDelayedWindowAttachment() async {
+        var textValue = "hello"
+        let bindingText = Binding<String>(
+            get: { textValue },
+            set: { textValue = $0 }
+        )
+        var focusedValue = true
+        let bindingFocused = Binding<Bool>(
+            get: { focusedValue },
+            set: { focusedValue = $0 }
+        )
+        let view = SubtitleMultilineTextInputView(
+            text: bindingText,
+            isFocused: bindingFocused,
+            font: .systemFont(ofSize: 16),
+            textColor: .white,
+            accessibilityIdentifier: "test.focus.retry"
+        )
+        let coordinator = view.makeCoordinator()
+        let textView = SubtitleMultilineUITextView(frame: CGRect(x: 0, y: 0, width: 240, height: 80))
+
+        coordinator.requestFocus(for: textView)
+        try? await Task.sleep(nanoseconds: 180_000_000)
+
+        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 320, height: 240))
+        let rootViewController = UIViewController()
+        window.rootViewController = rootViewController
+        rootViewController.view.addSubview(textView)
+        window.makeKeyAndVisible()
+        defer { window.isHidden = true }
+
+        try? await Task.sleep(nanoseconds: 450_000_000)
+
+        #expect(textView.isFirstResponder)
     }
 }

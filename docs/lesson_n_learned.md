@@ -13,6 +13,19 @@
 
 ## Lessons
 
+### 2026-06-17
+- iPad 키보드 사라짐 버그는 지금까지의 focus/retention/UI 패치를 해결 완료로 취급하지 않는다.
+  - 실패 기록: `editingTimelineSubtitleID`가 잠깐 nil이어도 special next/prev를 edit navigation으로 유지하는 패치, keyboard retention lock, pending focus transfer 보강, stale blur guard, `UITextView` unregister/dismantle 방어, special button 검정 배경/세로 높이 조정, 상세 로그 추가, connected iPad install/launch proof 모두 실제 사용자 재현에서 키보드 사라짐을 막지 못했다.
+  - 이유: 이 패치들은 증상 주변의 flag와 UI를 보강했지만, 실제 iPad에서 어떤 owner가 `UITextView` first responder를 잃게 만드는지, `keyboardWillHide`가 원인인지 결과인지, SwiftUI row remount와 focus callback 순서가 어떻게 엇갈리는지까지 닫지 못했다.
+  - 원칙: 다음 키보드 패치는 수정 전 먼저 real-device 재현 로그 타임라인을 확보해야 한다. 최소 로그에는 user action, `textViewDidBeginEditing`/`textViewDidEndEditing`, first responder target, `keyboardWillHide`/`keyboardDidHide`, `editingTimelineSubtitleID`, `selectedSubtitleID`, pending transfer target, keyboard retention state, row mount/unmount가 같은 sequence id로 묶여야 한다.
+- focused unit test와 iPad install/launch 성공을 키보드 버그 해결 증거로 보고하지 않는다.
+  - 실패 기록: 최근 키보드 관련 테스트와 실기기 설치/실행은 통과했지만, 사용자가 같은 iPad UX에서 즉시 재현했다.
+  - 이유: build/install/launch는 앱이 뜨는 증거일 뿐, 한글 소프트웨어 키보드가 열린 상태에서 special 버튼, row 이동, gap 진입, 비디오/터치패드 터치가 섞이는 실제 입력 순서를 검증하지 않는다.
+  - 원칙: keyboard bug closeout은 `통과한 테스트`보다 `연결된 iPad에서 사용자가 실패시킨 동일 시나리오가 더 이상 실패하지 않는다`가 기준이다. 그 전까지는 "가설 패치" 또는 "관측성 패치"로만 보고한다.
+- 스페셜 버튼 UI 변경은 keyboard teardown 수정과 분리해서 기록한다.
+  - 실패 기록: 스페셜 버튼 배경을 검정으로 칠하거나 세로 패널을 키보드 위까지 늘리는 변경은 사용성/시각 영역의 수정이며, 키보드가 사라지는 원인 제거가 아니다.
+  - 원칙: UI 배치 변경을 한 턴에서 같이 하더라도 keyboard disappearance root cause 해결로 묶지 않는다. 키보드 상태 변경 owner를 건드린 경우에만 keyboard fix로 분류한다.
+
 ### 2026-06-16
 - 편집 세션 truth를 여러 boolean/ID/task로 다시 흩뜨리지 않는다.
   - 이유: subtitle editor, timeline inline edit, fast row navigation, keyboard retention, pending focus transfer가 각각 별도 flag로 흩어지면 blur/hide/select 순서가 엇갈릴 때 어떤 상태가 실제 owner인지 즉시 읽을 수 없고, stale blur가 새 편집 세션을 끊는 회귀가 반복된다.

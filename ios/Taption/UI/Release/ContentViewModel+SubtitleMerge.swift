@@ -85,6 +85,8 @@ extension ContentViewModel {
         fields["proposed_start_frame"] = .int(proposal.proposedStartFrame)
         fields["proposed_end_frame"] = .int(proposal.proposedEndFrame)
         fields["presentation"] = .string(proposal.presentation.rawValue)
+        fields["merge_style"] = .string(mergeStyle.rawValue)
+        fields.merge(AutomationLogger.proposalFields(prefix: "proposal", proposal: proposal), uniquingKeysWith: { _, new in new })
         logAutomation(
             "subtitle_segments_merged",
             fields: fields
@@ -156,6 +158,8 @@ extension ContentViewModel {
             fields["proposed_start_frame"] = .int(proposal.proposedStartFrame)
             fields["proposed_end_frame"] = .int(proposal.proposedEndFrame)
             fields["presentation"] = .string(proposal.presentation.rawValue)
+            fields["merge_style"] = .string(mergeStyle.rawValue)
+            fields.merge(AutomationLogger.proposalFields(prefix: "proposal", proposal: proposal), uniquingKeysWith: { _, new in new })
         }
         logAutomation(
             "subtitle_segments_merged",
@@ -211,17 +215,22 @@ extension ContentViewModel {
         }
         registerSubtitleEdit(before: before)
         statusMessage = AppUIStrings.subtitleSegmentOverwriteAppliedMessage
+        var fields = AutomationLogger.proposalFields(prefix: "proposal", proposal: proposal)
+        fields["keep_segment_id"] = .string(proposal.keepSegmentID.uuidString)
+        fields["deleted_segment_id"] = .string(proposal.deleteSegmentID.uuidString)
+        fields["deleted_segment_ids"] = .string(AutomationLogger.idList(removedSegmentIDs))
+        fields["overwritten_segment_ids"] = .string(AutomationLogger.idList(proposal.coveredSegmentIDs))
+        fields["deleted_segment_count"] = .int(proposal.coveredSegmentIDs.count)
+        fields["selection_count"] = .int(proposal.selectionCount)
+        fields["target"] = .string(proposal.target.rawValue)
+        fields["presentation"] = .string(proposal.presentation.rawValue)
+        fields["used_preview_subtitles"] = .bool(!proposal.previewSubtitles.isEmpty)
+        fields["before_count"] = .int(before.count)
+        fields["after_count"] = .int(subtitles.count)
+        fields["status"] = .string("ok")
         logAutomation(
             "subtitle_segment_overwrite_applied",
-            fields: [
-                "keep_segment_id": .string(proposal.keepSegmentID.uuidString),
-                "deleted_segment_id": .string(proposal.deleteSegmentID.uuidString),
-                "deleted_segment_count": .int(proposal.coveredSegmentIDs.count),
-                "selection_count": .int(proposal.selectionCount),
-                "target": .string(proposal.target.rawValue),
-                "presentation": .string(proposal.presentation.rawValue),
-                "status": .string("ok")
-            ]
+            fields: fields
         )
     }
 
@@ -243,16 +252,20 @@ extension ContentViewModel {
         )
         registerSubtitleEdit(before: before)
         statusMessage = AppUIStrings.subtitleSelectionDeletedMessage
+        var fields = AutomationLogger.proposalFields(prefix: "proposal", proposal: proposal)
+        fields["deleted_segment_id"] = .string(proposal.deleteSegmentID.uuidString)
+        fields["deleted_segment_ids"] = .string(AutomationLogger.idList(targetIDs))
+        fields["overwritten_segment_ids"] = .string(AutomationLogger.idList(targetIDs))
+        fields["deleted_segment_count"] = .int(targetIDs.count)
+        fields["selection_count"] = .int(proposal.selectionCount)
+        fields["target"] = .string(proposal.target.rawValue)
+        fields["presentation"] = .string(proposal.presentation.rawValue)
+        fields["before_count"] = .int(before.count)
+        fields["after_count"] = .int(subtitles.count)
+        fields["status"] = .string("ok")
         logAutomation(
             "subtitle_merge_proposal_deleted",
-            fields: [
-                "deleted_segment_id": .string(proposal.deleteSegmentID.uuidString),
-                "deleted_segment_count": .int(targetIDs.count),
-                "selection_count": .int(proposal.selectionCount),
-                "target": .string(proposal.target.rawValue),
-                "presentation": .string(proposal.presentation.rawValue),
-                "status": .string("ok")
-            ]
+            fields: fields
         )
     }
 
@@ -297,17 +310,18 @@ extension ContentViewModel {
         }
         registerSubtitleEdit(before: before)
         statusMessage = AppUIStrings.subtitleSegmentsMergedMessage
-        logAutomation(
-            "subtitle_segments_merged",
-            fields: [
-                "merged_segment_id": .string(merged.id.uuidString),
-                "anchor_segment_id": .string(selection.anchorSegmentID.uuidString),
-                "selection_count": .int(selection.selectionCount),
-                "target_segment_id": .string(selection.targetSegmentID?.uuidString ?? ""),
-                "presentation": .string("segmentLongPressSelection"),
-                "status": .string("ok")
-            ]
-        )
+        var fields = AutomationLogger.selectionFields(prefix: "selection", selection: selection)
+        fields["merged_segment_id"] = .string(merged.id.uuidString)
+        fields["anchor_segment_id"] = .string(selection.anchorSegmentID.uuidString)
+        fields["selection_count"] = .int(selection.selectionCount)
+        fields["target_segment_id"] = .string(selection.targetSegmentID?.uuidString ?? "")
+        fields["presentation"] = .string("segmentLongPressSelection")
+        fields["merge_style"] = .string(mergeStyle.rawValue)
+        fields["removed_segment_ids"] = .string(AutomationLogger.idList(removedSegmentIDs))
+        fields["before_count"] = .int(before.count)
+        fields["after_count"] = .int(subtitles.count)
+        fields["status"] = .string("ok")
+        logAutomation("subtitle_segments_merged", fields: fields)
     }
 
     func overwriteSubtitleSelection(_ selection: SubtitleSegmentSelectionActionState) {
@@ -349,16 +363,17 @@ extension ContentViewModel {
         }
         registerSubtitleEdit(before: before)
         statusMessage = AppUIStrings.subtitleSegmentOverwriteAppliedMessage
-        logAutomation(
-            "subtitle_segment_overwrite_applied",
-            fields: [
-                "keep_segment_id": .string(selection.anchorSegmentID.uuidString),
-                "deleted_segment_count": .int(max(0, selection.selectionCount - 1)),
-                "selection_count": .int(selection.selectionCount),
-                "presentation": .string("segmentLongPressSelection"),
-                "status": .string("ok")
-            ]
-        )
+        var fields = AutomationLogger.selectionFields(prefix: "selection", selection: selection)
+        fields["keep_segment_id"] = .string(selection.anchorSegmentID.uuidString)
+        fields["deleted_segment_ids"] = .string(AutomationLogger.idList(removedSegmentIDs))
+        fields["overwritten_segment_ids"] = .string(AutomationLogger.idList(removedSegmentIDs))
+        fields["deleted_segment_count"] = .int(max(0, selection.selectionCount - 1))
+        fields["selection_count"] = .int(selection.selectionCount)
+        fields["presentation"] = .string("segmentLongPressSelection")
+        fields["before_count"] = .int(before.count)
+        fields["after_count"] = .int(subtitles.count)
+        fields["status"] = .string("ok")
+        logAutomation("subtitle_segment_overwrite_applied", fields: fields)
     }
 
     private func normalizedOverwritePreviewSubtitles(
@@ -405,12 +420,13 @@ extension ContentViewModel {
         }
         registerSubtitleEdit(before: before)
         statusMessage = AppUIStrings.subtitleSelectionDeletedMessage
-        logAutomation(
-            "subtitle_selection_deleted",
-            fields: [
-                "selection_count": .int(realSelectionCount),
-                "status": .string("ok")
-            ]
-        )
+        var fields = AutomationLogger.selectionFields(prefix: "selection", selection: selection)
+        fields["deleted_segment_ids"] = .string(AutomationLogger.idList(Array(selectedIDs)))
+        fields["real_selection_count"] = .int(realSelectionCount)
+        fields["selection_count"] = .int(selection.selectionCount)
+        fields["before_count"] = .int(before.count)
+        fields["after_count"] = .int(subtitles.count)
+        fields["status"] = .string("ok")
+        logAutomation("subtitle_selection_deleted", fields: fields)
     }
 }

@@ -4,8 +4,8 @@ import UIKit
 @testable import Taption
 
 struct EditorTextInputNavigationControllerTests {
-    private static let retentionReleaseWaitNanoseconds: UInt64 = 900_000_000
-    private static let focusAcquisitionReleaseWaitNanoseconds: UInt64 = 1_400_000_000
+    private static let retentionReleaseWaitNanoseconds: UInt64 = 1_700_000_000
+    private static let focusAcquisitionReleaseWaitNanoseconds: UInt64 = 1_600_000_000
 
     @MainActor
     @Test func subtitleEditorTransferPreservesKeyboardUntilTargetFocusArrives() async {
@@ -62,8 +62,29 @@ struct EditorTextInputNavigationControllerTests {
         controller.keepKeyboardRetentionActive()
 
         #expect(controller.isKeyboardRetentionActive)
+        #expect(controller.shouldRouteSpecialNavigationToTextEditing)
         #expect(controller.pendingSubtitleEditorTransferTargetID == nil)
         #expect(controller.keyboardRetentionInputSegmentID == nil)
+    }
+
+    @MainActor
+    @Test func specialNavigationRouteSurvivesTransientMissingEditingIDDuringRetention() async {
+        let controller = EditorTextInputNavigationController()
+        let segmentID = UUID()
+
+        #expect(!controller.shouldRouteSpecialNavigationToTextEditing)
+
+        controller.beginKeyboardNavigationInteraction(from: segmentID)
+        controller.endKeyboardNavigationInteraction()
+
+        #expect(controller.keyboardNavigationCurrentSegmentID(fallback: nil) == nil)
+        #expect(controller.isKeyboardRetentionActive)
+        #expect(controller.shouldRouteSpecialNavigationToTextEditing)
+
+        try? await Task.sleep(nanoseconds: Self.retentionReleaseWaitNanoseconds)
+
+        #expect(!controller.isKeyboardRetentionActive)
+        #expect(!controller.shouldRouteSpecialNavigationToTextEditing)
     }
 
     @MainActor
@@ -159,6 +180,38 @@ struct EditorTextInputNavigationControllerTests {
     }
 
     @MainActor
+    @Test func dismantledSourceTextViewHandsFirstResponderToRetentionFieldDuringNavigation() async {
+        let controller = EditorTextInputNavigationController()
+        let currentID = UUID()
+        let targetID = UUID()
+        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 320, height: 240))
+        let rootViewController = UIViewController()
+        let textView = SubtitleMultilineUITextView(frame: CGRect(x: 0, y: 0, width: 240, height: 80))
+        let retentionField = KeyboardRetentionUITextField(frame: CGRect(x: 0, y: 100, width: 20, height: 20))
+
+        window.rootViewController = rootViewController
+        rootViewController.view.addSubview(textView)
+        rootViewController.view.addSubview(retentionField)
+        window.makeKeyAndVisible()
+        defer { window.isHidden = true }
+
+        controller.registerKeyboardRetentionTextField(retentionField)
+        controller.register(textView: textView, mode: .timeline, segmentID: currentID)
+        textView.becomeFirstResponder()
+        controller.beginFastVerticalNavigation(to: targetID, from: currentID)
+
+        let didRemoveRegistration = controller.unregisterDismantledTextView(
+            textView,
+            segmentID: currentID
+        )
+        await Task.yield()
+
+        #expect(didRemoveRegistration)
+        #expect(controller.isKeyboardRetentionActive)
+        #expect(retentionField.isFirstResponder)
+    }
+
+    @MainActor
     @Test func endingKeyboardNavigationInteractionReleasesRetentionWithoutPendingTransfer() async {
         let controller = EditorTextInputNavigationController()
         let segmentID = UUID()
@@ -194,6 +247,21 @@ struct EditorTextInputNavigationControllerTests {
 
         try? await Task.sleep(nanoseconds: Self.retentionReleaseWaitNanoseconds)
 
+        #expect(controller.isKeyboardRetentionActive)
+    }
+
+    @MainActor
+    @Test func preservingKeyboardLockKeepsSourceResignShieldDuringFastFocusAcquisition() {
+        let controller = EditorTextInputNavigationController()
+        let currentID = UUID()
+        let targetID = UUID()
+
+        controller.register(textView: SubtitleMultilineUITextView(), mode: .timeline, segmentID: currentID)
+        controller.beginFastVerticalNavigation(to: targetID, from: currentID)
+        controller.endKeyboardNavigationInteraction(preserveRetention: true)
+
+        #expect(controller.shouldPreserveKeyboardDuringSubtitleEditorTransfer(from: currentID))
+        #expect(controller.shouldBlockKeyboardResignDuringNavigation(for: currentID))
         #expect(controller.isKeyboardRetentionActive)
     }
 
@@ -410,6 +478,7 @@ struct EditorTextInputNavigationControllerTests {
         #expect(controller.shouldIgnoreFocusLossDuringSubtitleEditorAcquisition(for: targetID))
         #expect(controller.isFastNavigationFocusTarget(targetID))
         #expect(controller.isKeyboardRetentionActive)
+        #expect(controller.shouldRouteSpecialNavigationToTextEditing)
     }
 
     @MainActor
@@ -460,6 +529,7 @@ struct EditorTextInputNavigationControllerTests {
         #expect(controller.keyboardNavigationCurrentSegmentID(fallback: nil) == nil)
         #expect(!controller.shouldBlockKeyboardResignDuringNavigation(for: currentID))
         #expect(!controller.isKeyboardRetentionActive)
+        #expect(!controller.shouldRouteSpecialNavigationToTextEditing)
     }
 
     @MainActor

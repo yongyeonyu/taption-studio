@@ -19,6 +19,9 @@ struct VideoPlayerPanelView: View {
     let keyboardHeight: CGFloat
     let shouldInterceptEditingDismiss: Bool
     let onDismissEditingTouch: () -> Void
+    let preservesKeyboardOnTouch: Bool
+    let onKeyboardPreservingTouchBegan: () -> Void
+    let onKeyboardPreservingTouchEnded: () -> Void
     let onTogglePlayback: () -> Void
     let onSeekZero: () -> Void
     let onRequestFrameJump: () -> Void
@@ -30,6 +33,7 @@ struct VideoPlayerPanelView: View {
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
     @State private var volume: Float = 1.0
     @State private var isVolumeInteracting = false
+    @State private var isKeyboardPreservingTouchActive = false
     private let volumeSliderInteractionWidth: CGFloat = 132
 
     var body: some View {
@@ -172,6 +176,7 @@ struct VideoPlayerPanelView: View {
                                 .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
+                        .simultaneousGesture(keyboardPreservingTouchGesture)
                         .disabled(!isVideoLoaded)
                         .accessibilityLabel(AppUIStrings.videoCenterPlaybackToggleTitle)
                         .accessibilityIdentifier("button.video.center_toggle")
@@ -230,14 +235,36 @@ struct VideoPlayerPanelView: View {
                             .padding(.trailing, volumeSliderTrailingPadding)
                     }
                 }
+                .overlay(alignment: .leading) {
+                    VideoWidgetKeyboardPreservingTouchOverlay(
+                        isActive: preservesKeyboardOnTouch,
+                        onTouchBegan: beginKeyboardPreservingTouchIfNeeded,
+                        onTouchEnded: endKeyboardPreservingTouchIfNeeded
+                    )
+                    .frame(width: max(0, proxy.size.width - dismissExclusionWidth), height: proxy.size.height)
+                }
+                .simultaneousGesture(keyboardPreservingTouchGesture)
                 .accessibilityElement(children: .contain)
                 .accessibilityIdentifier("panel.video_player")
+                .onDisappear {
+                    endKeyboardPreservingTouchIfNeeded()
+                }
             }
         }
     }
 
     private var compactOverlay: Bool {
         UIScreen.main.bounds.width < 760
+    }
+
+    private var keyboardPreservingTouchGesture: some Gesture {
+        DragGesture(minimumDistance: 0)
+            .onChanged { _ in
+                beginKeyboardPreservingTouchIfNeeded()
+            }
+            .onEnded { _ in
+                endKeyboardPreservingTouchIfNeeded()
+            }
     }
 
     private var forcedCenterOverlaySymbolName: String? {
@@ -267,6 +294,18 @@ struct VideoPlayerPanelView: View {
         guard isVideoLoaded else { return }
         showCenterPlaybackOverlay(symbolName: isPlaying ? "pause.fill" : "play.fill")
         onTogglePlayback()
+    }
+
+    private func beginKeyboardPreservingTouchIfNeeded() {
+        guard preservesKeyboardOnTouch, !isKeyboardPreservingTouchActive else { return }
+        isKeyboardPreservingTouchActive = true
+        onKeyboardPreservingTouchBegan()
+    }
+
+    private func endKeyboardPreservingTouchIfNeeded() {
+        guard isKeyboardPreservingTouchActive else { return }
+        isKeyboardPreservingTouchActive = false
+        onKeyboardPreservingTouchEnded()
     }
 
     private func showCenterPlaybackOverlay(symbolName: String) {
@@ -514,6 +553,65 @@ struct VideoWidgetEditingDismissOverlay: View {
             )
             .allowsHitTesting(isActive)
             .accessibilityHidden(true)
+    }
+}
+
+struct VideoWidgetKeyboardPreservingTouchOverlay: UIViewRepresentable {
+    let isActive: Bool
+    let onTouchBegan: () -> Void
+    let onTouchEnded: () -> Void
+
+    func makeUIView(context: Context) -> TouchView {
+        let view = TouchView()
+        view.backgroundColor = .clear
+        view.isOpaque = false
+        view.isAccessibilityElement = false
+        updateUIView(view, context: context)
+        return view
+    }
+
+    func updateUIView(_ uiView: TouchView, context: Context) {
+        uiView.isUserInteractionEnabled = isActive
+        uiView.onTouchBegan = onTouchBegan
+        uiView.onTouchEnded = onTouchEnded
+    }
+
+    final class TouchView: UIView {
+        var onTouchBegan: () -> Void = {}
+        var onTouchEnded: () -> Void = {}
+        private var isTouchActive = false
+
+        override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {
+            super.touchesBegan(touches, with: event)
+            beginTouchIfNeeded()
+        }
+
+        override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent?) {
+            super.touchesEnded(touches, with: event)
+            endTouchIfNeeded()
+        }
+
+        override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent?) {
+            super.touchesCancelled(touches, with: event)
+            endTouchIfNeeded()
+        }
+
+        override func removeFromSuperview() {
+            endTouchIfNeeded()
+            super.removeFromSuperview()
+        }
+
+        private func beginTouchIfNeeded() {
+            guard !isTouchActive else { return }
+            isTouchActive = true
+            onTouchBegan()
+        }
+
+        private func endTouchIfNeeded() {
+            guard isTouchActive else { return }
+            isTouchActive = false
+            onTouchEnded()
+        }
     }
 }
 

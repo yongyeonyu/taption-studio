@@ -20,6 +20,7 @@ struct SegmentTimelineBlockView: View {
     let onBeginTextEditing: (UUID) -> Void
     let onEditText: (UUID, String) -> Void
     let onTextFocusChanged: (UUID, Bool) -> Void
+    let onKeyboardEscapePressed: () -> Void
     let displayWidth: CGFloat
     let contentWidth: CGFloat
     let contentStartX: CGFloat
@@ -80,6 +81,7 @@ struct SegmentTimelineBlockView: View {
         onBeginTextEditing: @escaping (UUID) -> Void,
         onEditText: @escaping (UUID, String) -> Void,
         onTextFocusChanged: @escaping (UUID, Bool) -> Void,
+        onKeyboardEscapePressed: @escaping () -> Void = {},
         displayWidth: CGFloat,
         contentWidth: CGFloat,
         contentStartX: CGFloat,
@@ -123,6 +125,7 @@ struct SegmentTimelineBlockView: View {
         self.onBeginTextEditing = onBeginTextEditing
         self.onEditText = onEditText
         self.onTextFocusChanged = onTextFocusChanged
+        self.onKeyboardEscapePressed = onKeyboardEscapePressed
         self.displayWidth = displayWidth
         self.contentWidth = contentWidth
         self.contentStartX = contentStartX
@@ -465,7 +468,7 @@ struct SegmentTimelineBlockView: View {
                         onMoveDown: {
                             keyboardNavigationController.onMoveDown?()
                         },
-                        onEscape: onDismissEditingTouch,
+                        onEscapePressed: onKeyboardEscapePressed,
                         keepsKeyboardLocked: false
                     )
                         .frame(

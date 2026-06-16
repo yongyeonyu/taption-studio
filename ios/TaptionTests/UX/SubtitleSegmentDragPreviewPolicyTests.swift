@@ -11,7 +11,7 @@ struct SubtitleSegmentDragPreviewPolicyTests {
         let previewRanges = SubtitleSegmentDragPreviewPolicy.parentFrameRangesForBodyMovePreview(
             from: [previous, current, next],
             segmentID: current.id,
-            targetStartFrame: 75,
+            targetStartFrame: 95,
             fps: 30,
             totalFrames: 180
         )

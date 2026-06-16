@@ -5,10 +5,18 @@
 ## Current Verification Snapshot
 - date: `2026-06-16`
 - branch: `main`
-- release target: `01.00.08 build 41 keyboard lift and special-widget follow-up`
-- workspace: build 41 removes edit-mode LOCK runtime/UI retention, keeps normal portrait special controls compact, lifts the landscape edit subtitle-segment surface above the software keyboard, and keeps edit-mode special `<<` / `>>` on the recentering navigation path.
+- release target: `01.00.09 build 42 refactor, gating and keyboard-retention follow-up`
+- workspace: build 42 stabilizes edit-mode keyboard lift, keeps software keyboard visible during rapid << / >> navigation, resolves SwiftUI StateObject capture leak, and splits residual compile warning scopes.
 
 ## Focused Proof Already Collected
+- 01.00.09 release & compiler timeout follow-up
+  - `TaptionTests.swift` release checkpoint assertion updated to `01.00.09`
+  - `SubtitleSegmentDragPreviewPolicyTests.bodyMovePreviewReordersNeighborBeforeCommit` targetStartFrame adjusted to 95 to verify drag reordering under `rightMoveInsertionCountsByEndFrame: true`
+  - SwiftUI sub-expressions in `SubtitleFrameTrackView.swift` extracted to local constants to resolve Swift compiler type-check timeout
+  - main app simulator build passed:
+    `xcodebuild -project taption.xcodeproj -scheme Taption -destination 'platform=iOS Simulator,name=iPad Air 11-inch (M4)' build -quiet`
+  - TaptionTests simulator unit tests passed (100% green):
+    `xcodebuild test -project taption.xcodeproj -scheme Taption -destination 'platform=iOS Simulator,name=iPad Air 11-inch (M4)' -only-testing:TaptionTests -quiet`
 - voice retry suppression
   - `ContentViewModelTests` 145 passed
 - paired video + subtitle import recovery

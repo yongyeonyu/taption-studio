@@ -17,6 +17,8 @@ struct TimelineTrackpadView: View {
     @Binding var viewportState: TimelineViewportState
     let interactionState: TouchWidgetPopupInteractionState
     let forcePlayheadMovementMode: Bool
+    let allowsTwoFingerSlice: Bool
+    let preservesKeyboardOnTouch: Bool
     let onTouchShouldDismissEditing: () -> Bool
     let onTrackpadFocusFrameChanged: (Int, Bool) -> Void
     let onTrackpadDoubleTap: (Int) -> Void
@@ -25,6 +27,8 @@ struct TimelineTrackpadView: View {
     let onPlayheadDragFrame: (Int, Bool) -> Void
     let onPlayheadMovementModeChanged: (Bool) -> Void
     let onUserNavigationStarted: () -> Void
+    let onKeyboardNavigationTouchBegan: () -> Void
+    let onKeyboardNavigationTouchEnded: () -> Void
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
 
     @State private var touchPoints: [TimelineTrackpadTouchPoint] = []
@@ -58,6 +62,9 @@ struct TimelineTrackpadView: View {
                         baseHint: trackpadAccessibilityHint
                     ),
                     editorInterfaceSettings: editorInterfaceSettings,
+                    preservesKeyboardOnTouch: preservesKeyboardOnTouch,
+                    onKeyboardPreservingTouchBegan: onKeyboardNavigationTouchBegan,
+                    onKeyboardPreservingTouchEnded: onKeyboardNavigationTouchEnded,
                     onTouchShouldDismissEditing: onTouchShouldDismissEditing,
                     onPanBegan: { location in
                         beginPan(
@@ -91,6 +98,7 @@ struct TimelineTrackpadView: View {
                             layout.frame(atViewportX: viewportX, totalFrames: totalFrames)
                         )
                     },
+                    allowsTwoFingerSlice: allowsTwoFingerSlice,
                     onTwoFingerSliceTriggered: {
                         onUserNavigationStarted()
                         onTwoFingerSliceTriggered()

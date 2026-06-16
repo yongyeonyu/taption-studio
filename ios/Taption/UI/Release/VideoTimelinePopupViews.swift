@@ -90,21 +90,35 @@ struct VideoInfoDetailPopupView: View {
 
 
     private func videoInfoCell(_ row: VideoInfoDetailRow) -> some View {
-        VStack(alignment: .leading, spacing: 3) {
-            Text(uiText(row.title))
-                .font(.system(size: 11, weight: .semibold))
-                .foregroundStyle(editorInterfaceSettings.palette.mutedText)
-                .lineLimit(1)
+        HStack(alignment: .top, spacing: 6) {
+            if let iconName = leadingIconName(for: row) {
+                Image(systemName: iconName)
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(editorInterfaceSettings.palette.accentPrimaryStroke)
+                    .frame(width: 14, height: 14, alignment: .center)
+                    .accessibilityHidden(true)
+            }
 
-            Text(uiText(row.value))
-                .font(.system(size: 12, weight: .bold, design: valueFontDesign(for: row)))
-                .foregroundStyle(editorInterfaceSettings.palette.primaryText.opacity(0.92))
-                .lineLimit(allowsWrappedValue(for: row) ? 2 : 1)
-                .minimumScaleFactor(0.72)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .accessibilityIdentifier("label.video.info.\(row.id)")
+            VStack(alignment: .leading, spacing: 3) {
+                Text(uiText(row.title))
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(editorInterfaceSettings.palette.mutedText)
+                    .lineLimit(1)
+
+                Text(uiText(row.value))
+                    .font(.system(size: 12, weight: .bold, design: valueFontDesign(for: row)))
+                    .foregroundStyle(editorInterfaceSettings.palette.primaryText.opacity(0.92))
+                    .lineLimit(allowsWrappedValue(for: row) ? 2 : 1)
+                    .minimumScaleFactor(0.72)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .accessibilityIdentifier("label.video.info.\(row.id)")
+            }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private func leadingIconName(for row: VideoInfoDetailRow) -> String? {
+        row.id == "codec" ? "video.fill" : nil
     }
 
     private func valueFontDesign(for row: VideoInfoDetailRow) -> Font.Design {

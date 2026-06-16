@@ -282,6 +282,35 @@ extension EditorSettingsPopupView {
         }
     }
 
+    var diagnosticsLogExportRow: some View {
+        Group {
+            if showsDiagnosticsLogExport {
+                menuSettingRow(
+                    title: uiText(AppUIStrings.settingsDiagnosticsLogExportTitle),
+                    detail: uiText(AppUIStrings.settingsDiagnosticsLogExportDetail)
+                ) {
+                    Button(action: onPrepareDiagnosticsLogPackage) {
+                        HStack(spacing: 10) {
+                            Image(systemName: "square.and.arrow.up")
+                                .font(.system(size: 16, weight: .semibold))
+                                .foregroundStyle(editorInterfaceSettings.palette.accentPrimaryStroke)
+
+                            Text(uiText(AppUIStrings.settingsDiagnosticsLogExportActionTitle))
+                                .font(.system(size: 14, weight: .bold))
+                                .foregroundStyle(editorInterfaceSettings.palette.primaryText)
+                        }
+                        .padding(.horizontal, 10)
+                        .frame(height: 32)
+                        .background(editorInterfaceSettings.palette.subtleControlFill)
+                        .overlay(RoundedRectangle(cornerRadius: 0).stroke(editorInterfaceSettings.palette.border, lineWidth: 1))
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityIdentifier("button.settings.send_logs")
+                }
+            }
+        }
+    }
+
     var waveformFloorRow: some View {
         let floorBinding = Binding<Double>(
             get: { settings.waveformFloor },
@@ -519,13 +548,14 @@ extension EditorSettingsPopupView {
         }
      }
 
-     var systemCategoryContent: some View {
-         VStack(alignment: .leading, spacing: Metrics.rowSpacing) {
-             voiceInputLocaleRow
-             temporaryStorageRow
-             adPrivacyOptionsRow
-             speakerSettingsSection
-             videoExportSettingsSection
-         }
-     }
+    var systemCategoryContent: some View {
+        VStack(alignment: .leading, spacing: Metrics.rowSpacing) {
+            voiceInputLocaleRow
+            temporaryStorageRow
+            diagnosticsLogExportRow
+            adPrivacyOptionsRow
+            speakerSettingsSection
+            videoExportSettingsSection
+        }
+    }
 }

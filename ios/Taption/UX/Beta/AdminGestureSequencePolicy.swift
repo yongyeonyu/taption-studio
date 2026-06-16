@@ -1,7 +1,7 @@
 import Foundation
 
 public struct AdminGestureSequencePolicy {
-    private static let targetSequence = [1, 4, 4, 3, 2, 4, 1, 2, 2]
+    private static let targetSequence = [1, 4, 4, 3, 2, 4, 1, 2, 1]
 
     public static func nextSequence(
         currentSequence: [Int],

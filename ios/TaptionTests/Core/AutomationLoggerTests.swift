@@ -51,12 +51,106 @@ struct AutomationLoggerTests {
         #expect(AutomationLogger.pathTail(url) == "movie.srt")
     }
 
-    private func temporaryLogURL() -> URL {
+    @Test func interactionDiagnosticsBuffersUntilFlush() throws {
+        let url = temporaryLogURL(filename: "input.jsonl")
+        let logger = InteractionDiagnosticsLogger(
+            outputURL: url,
+            clock: { Date(timeIntervalSince1970: 1_800_000_100) }
+        )
+
+        logger.log(
+            "input_keyboard",
+            fields: [
+                "input_kind": .string("keyboard"),
+                "screen_mode": .string("editor_text_editing")
+            ]
+        )
+
+        #expect(!FileManager.default.fileExists(atPath: url.path))
+        logger.flush()
+
+        let records = try readRecords(from: url)
+        #expect(records.count == 1)
+        #expect(records[0]["event"] as? String == "input_keyboard")
+        #expect(records[0]["input_kind"] as? String == "keyboard")
+        #expect(records[0]["screen_mode"] as? String == "editor_text_editing")
+    }
+
+    @Test func interactionDiagnosticsFlushesAtThreshold() throws {
+        let url = temporaryLogURL(filename: "input.jsonl")
+        let logger = InteractionDiagnosticsLogger(outputURL: url)
+
+        for index in 0..<8 {
+            logger.log(
+                "input_touch_trackpad",
+                fields: ["index": .int(index)]
+            )
+        }
+
+        let records = try readRecords(from: url)
+        #expect(records.count == 8)
+    }
+
+    @MainActor
+    @Test func diagnosticsLogPackageIncludesAutomationAndInteractionLogs() throws {
+        let baseDirectory = FileManager.default.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString, isDirectory: true)
+        let automationURL = baseDirectory
+            .appendingPathComponent("Automation", isDirectory: true)
+            .appendingPathComponent("latest.jsonl")
+        let interactionURL = baseDirectory
+            .appendingPathComponent("Automation", isDirectory: true)
+            .appendingPathComponent("input.jsonl")
+        try TaptionTemporaryWorkspace.ensureDirectory(automationURL.deletingLastPathComponent())
+        try Data(#"{"event":"sample_automation"}\#n"#.utf8).write(to: automationURL)
+        try Data(#"{"event":"sample_interaction"}\#n"#.utf8).write(to: interactionURL)
+
+        let packageURL = try TaptionDiagnosticsLogPackageBuilder.makePackage(
+            baseDirectoryURL: baseDirectory,
+            now: Date(timeIntervalSince1970: 1_800_000_200),
+            automationLogURL: automationURL,
+            interactionLogURL: interactionURL
+        )
+
+        let contents = try String(contentsOf: packageURL, encoding: .utf8)
+        #expect(packageURL.lastPathComponent.hasPrefix("TaptionLogs-"))
+        #expect(contents.contains("# Taption Diagnostics Log Package"))
+        #expect(contents.contains("## automation_latest_jsonl"))
+        #expect(contents.contains(#""event":"sample_automation""#))
+        #expect(contents.contains("## interaction_input_jsonl"))
+        #expect(contents.contains(#""event":"sample_interaction""#))
+    }
+
+    @Test func diagnosticsLogICloudExportCopiesPackageIntoTaptionLogsFolder() throws {
+        let baseDirectory = FileManager.default.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString, isDirectory: true)
+        let containerURL = baseDirectory
+            .appendingPathComponent("iCloud.com.taption.app", isDirectory: true)
+        let packageURL = baseDirectory
+            .appendingPathComponent("TaptionLogs-20260617-010203.txt")
+        try FileManager.default.createDirectory(
+            at: baseDirectory,
+            withIntermediateDirectories: true
+        )
+        try Data("sample log".utf8).write(to: packageURL)
+
+        let result = try TaptionDiagnosticsLogICloudExporter.export(
+            packageURL: packageURL,
+            ubiquityContainerURL: containerURL
+        )
+
+        #expect(result.folderURL.lastPathComponent == "TaptionLogs")
+        #expect(result.destinationURL.lastPathComponent == packageURL.lastPathComponent)
+        #expect(FileManager.default.fileExists(atPath: result.destinationURL.path))
+        #expect(try String(contentsOf: result.destinationURL, encoding: .utf8) == "sample log")
+    }
+
+    private func temporaryLogURL(filename: String = "latest.jsonl") -> URL {
         FileManager.default.temporaryDirectory
             .appendingPathComponent(UUID().uuidString, isDirectory: true)
             .appendingPathComponent("Reports", isDirectory: true)
             .appendingPathComponent("Automation", isDirectory: true)
-            .appendingPathComponent("latest.jsonl")
+            .appendingPathComponent(filename)
     }
 
     private func readRecords(from url: URL) throws -> [[String: Any]] {

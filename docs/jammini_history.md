@@ -7,6 +7,14 @@
 
 ---
 
+## 🔍 9. 01.00.09 릴리즈 단위 테스트 및 빌드 무결성 복구 (2026-06-16)
+- **내용**: 01.00.09 빌드 스냅샷 변경에 따른 유닛 테스트 실패들을 해결하고, 시뮬레이터 빌드 시 발생한 `SubtitleFrameTrackView` 컴파일러 타입 체크 타임아웃 오류를 해소했습니다.
+- **조치 결과**:
+  - **버전 체크포인트 테스트**: `TaptionTests.swift` 내 하드코딩된 릴리즈 체크포인트 기대 버전을 현행 `01.00.09` 기준으로 업데이트하여 `versionMatchesCurrentReleaseCheckpoint` 테스트 실패를 교정했습니다.
+  - **드래그 프리뷰 테스트**: `rightMoveInsertionCountsByEndFrame: true` 정책(오른쪽 드래그 시 end-frame 추월 판정) 적용에 맞추어 `bodyMovePreviewReordersNeighborBeforeCommit` 테스트의 `targetStartFrame`을 `75`에서 `95`로 변경, 이웃 재배열(reorder) 동작이 정상 유발되어 올바르게 검증되도록 교정했습니다.
+  - **컴파일러 타임아웃**: `SubtitleFrameTrackView.swift` 내 `SegmentTimelineBlockView` 이니셜라이저 호출부에 인자로 들어가는 복잡한 서브 표현식들을 로컬 상수들로 각각 분해 정의하여, SwiftUI 타입 유추 복잡도로 인한 Swift 컴파일러 타임아웃 빌드 오류를 차단했습니다.
+  - **최종 검증**: Main Target 빌드 성공 및 `TaptionTests` 전체 단위 테스트(150여 개)가 최종 100% 무결하게 통과(`TEST SUCCEEDED`)함을 입증했습니다.
+
 ## 🔍 8. 자막 이동 후 롤백 버그 수정 및 AV1 VLC Player 편집 모드 썸네일 구현 (2026-06-15)
 - **내용**: (1) 자막 이동 후 무음 세그먼트(Gap) 네비게이션 시 롤백/플리커 현상을 수정하고, (2) AV1 VLC Player 편집모드(일시정지/탐색) 시 썸네일 미리보기를 구현했습니다.
 - **조치 결과**:

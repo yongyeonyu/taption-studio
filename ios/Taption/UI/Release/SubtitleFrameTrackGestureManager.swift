@@ -33,6 +33,7 @@ final class SubtitleFrameTrackGestureManager: ObservableObject {
     @Published var boundaryMergePauseSignature: String?
     @Published var boundaryMergePauseFrame: Int?
     @Published var boundaryMergePauseUntil: Date?
+    var lastBoundaryDragDiagnosticSignature: String?
 
     // Segment Move
     @Published var activeSegmentMoveDragKey: String?
@@ -43,11 +44,13 @@ final class SubtitleFrameTrackGestureManager: ObservableObject {
     @Published var segmentMovePauseLock = SubtitleMagneticPauseLock()
     @Published var segmentMoveSuppressesGapCandidateAttachment = false
     var lastSegmentMoveResolution: (segmentID: UUID, resolution: SubtitleSegmentMoveResolution)?
+    var lastSegmentMoveDiagnosticSignature: String?
 
     // Selection Move
     @Published var activeSelectionMoveDragKey: String?
     @Published var selectionMoveFrameSmoother = SubtitleDragFrameSmoother.wholeSegmentMove()
     @Published var selectionMoveOriginalSubtitles: [SubtitleSegment]?
+    var lastSelectionMoveDiagnosticSignature: String?
 
     // Long Press & Drag Selection
     @Published var activeSegmentLongPressSelectionAction: SubtitleSegmentSelectionActionState?

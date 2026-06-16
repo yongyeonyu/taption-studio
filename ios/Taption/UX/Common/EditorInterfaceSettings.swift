@@ -70,7 +70,6 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
         case trackpadToolColumnSide
         case playbackWidgetPosition
         case portraitKeyboardPosition
-        case portraitKeyboardLocked
         case subtitleSaveFormat
         case showsTimeFrameWidget
         case showsSubtitlePreviewWidget
@@ -134,7 +133,6 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
     var trackpadToolColumnSide: TrackpadToolColumnSide = .right
     var playbackWidgetPosition: PlaybackWidgetPosition = .topOfTouchpad
     var portraitKeyboardPosition: PortraitKeyboardPosition = .belowTrackpad
-    var portraitKeyboardLocked = false
     var subtitleSaveFormat: SubtitleSaveFormat = .plain
     var showsTimeFrameWidget = true
     var showsSubtitlePreviewWidget = true
@@ -162,7 +160,6 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
         rawTrackpadToolColumnSide: TrackpadToolColumnSide,
         rawPlaybackWidgetPosition: PlaybackWidgetPosition,
         rawPortraitKeyboardPosition: PortraitKeyboardPosition,
-        rawPortraitKeyboardLocked: Bool,
         rawSubtitleSaveFormat: SubtitleSaveFormat,
         rawShowsTimeFrameWidget: Bool,
         rawShowsSubtitlePreviewWidget: Bool,
@@ -189,7 +186,6 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
         trackpadToolColumnSide = rawTrackpadToolColumnSide
         playbackWidgetPosition = rawPlaybackWidgetPosition
         portraitKeyboardPosition = rawPortraitKeyboardPosition
-        portraitKeyboardLocked = rawPortraitKeyboardLocked
         subtitleSaveFormat = rawSubtitleSaveFormat
         showsTimeFrameWidget = rawShowsTimeFrameWidget
         showsSubtitlePreviewWidget = rawShowsSubtitlePreviewWidget
@@ -218,7 +214,6 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
         trackpadToolColumnSide: TrackpadToolColumnSide = .right,
         playbackWidgetPosition: PlaybackWidgetPosition = .topOfTouchpad,
         portraitKeyboardPosition: PortraitKeyboardPosition = .belowTrackpad,
-        portraitKeyboardLocked: Bool = false,
         subtitleSaveFormat: SubtitleSaveFormat = .plain,
         showsTimeFrameWidget: Bool = true,
         showsSubtitlePreviewWidget: Bool = true,
@@ -246,7 +241,6 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
             rawTrackpadToolColumnSide: trackpadToolColumnSide,
             rawPlaybackWidgetPosition: playbackWidgetPosition,
             rawPortraitKeyboardPosition: portraitKeyboardPosition,
-            rawPortraitKeyboardLocked: portraitKeyboardLocked,
             rawSubtitleSaveFormat: subtitleSaveFormat,
             rawShowsTimeFrameWidget: showsTimeFrameWidget,
             rawShowsSubtitlePreviewWidget: showsSubtitlePreviewWidget,
@@ -277,7 +271,6 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
             rawTrackpadToolColumnSide: trackpadToolColumnSide,
             rawPlaybackWidgetPosition: playbackWidgetPosition,
             rawPortraitKeyboardPosition: portraitKeyboardPosition,
-            rawPortraitKeyboardLocked: portraitKeyboardLocked,
             rawSubtitleSaveFormat: subtitleSaveFormat,
             rawShowsTimeFrameWidget: showsTimeFrameWidget,
             rawShowsSubtitlePreviewWidget: showsSubtitlePreviewWidget,
@@ -469,16 +462,6 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
         updatingPortraitKeyboardPosition(portraitKeyboardPosition == .belowTrackpad ? .aboveTrackpad : .belowTrackpad)
     }
 
-    func updatingPortraitKeyboardLocked(_ locked: Bool) -> EditorInterfaceSettings {
-        var copy = self
-        copy.portraitKeyboardLocked = locked
-        return copy.normalized
-    }
-
-    func toggledPortraitKeyboardLocked() -> EditorInterfaceSettings {
-        updatingPortraitKeyboardLocked(!portraitKeyboardLocked)
-    }
-
     func updatingSubtitleSaveFormat(_ format: SubtitleSaveFormat) -> EditorInterfaceSettings {
         var copy = self
         copy.subtitleSaveFormat = format
@@ -587,7 +570,6 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
         let trackpadToolColumnSide = try container.decodeIfPresent(TrackpadToolColumnSide.self, forKey: .trackpadToolColumnSide) ?? .right
         let playbackWidgetPosition = try container.decodeIfPresent(PlaybackWidgetPosition.self, forKey: .playbackWidgetPosition) ?? .topOfTouchpad
         let portraitKeyboardPosition = try container.decodeIfPresent(PortraitKeyboardPosition.self, forKey: .portraitKeyboardPosition) ?? .belowTrackpad
-        let portraitKeyboardLocked = try container.decodeIfPresent(Bool.self, forKey: .portraitKeyboardLocked) ?? false
         let subtitleSaveFormat = try container.decodeIfPresent(SubtitleSaveFormat.self, forKey: .subtitleSaveFormat) ?? .plain
         let showsTimeFrameWidget = try container.decodeIfPresent(Bool.self, forKey: .showsTimeFrameWidget) ?? true
         let showsSubtitlePreviewWidget = try container.decodeIfPresent(Bool.self, forKey: .showsSubtitlePreviewWidget) ?? true
@@ -615,7 +597,6 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
             rawTrackpadToolColumnSide: trackpadToolColumnSide,
             rawPlaybackWidgetPosition: playbackWidgetPosition,
             rawPortraitKeyboardPosition: portraitKeyboardPosition,
-            rawPortraitKeyboardLocked: portraitKeyboardLocked,
             rawSubtitleSaveFormat: subtitleSaveFormat,
             rawShowsTimeFrameWidget: showsTimeFrameWidget,
             rawShowsSubtitlePreviewWidget: showsSubtitlePreviewWidget,
@@ -647,7 +628,6 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
         try container.encode(normalized.trackpadToolColumnSide, forKey: .trackpadToolColumnSide)
         try container.encode(normalized.playbackWidgetPosition, forKey: .playbackWidgetPosition)
         try container.encode(normalized.portraitKeyboardPosition, forKey: .portraitKeyboardPosition)
-        try container.encode(normalized.portraitKeyboardLocked, forKey: .portraitKeyboardLocked)
         try container.encode(normalized.subtitleSaveFormat, forKey: .subtitleSaveFormat)
         try container.encode(normalized.showsTimeFrameWidget, forKey: .showsTimeFrameWidget)
         try container.encode(normalized.showsSubtitlePreviewWidget, forKey: .showsSubtitlePreviewWidget)
@@ -770,5 +750,4 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
         }
     }
 }
-
 

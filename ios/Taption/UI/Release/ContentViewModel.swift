@@ -1037,6 +1037,8 @@ final class ContentViewModel: ObservableObject {
     }
 
     func clearTemporaryWorkspace() {
+        AutomationLogger.shared.resetSilently()
+        InteractionDiagnosticsLogger.shared.discardBufferedRecords()
         let removedUsage = (try? TaptionTemporaryWorkspace.clear()) ?? .empty
         temporaryWorkspaceUsage = TaptionTemporaryWorkspace.usage()
         statusMessage = AppUIStrings.temporaryStorageClearedMessage(
@@ -1046,14 +1048,32 @@ final class ContentViewModel: ObservableObject {
             ),
             fileCount: removedUsage.fileCount
         )
-        logAutomation(
-            "temporary_workspace_cleared",
+    }
+
+    func prepareDiagnosticsLogPackage() throws -> URL {
+        let packageURL = try TaptionDiagnosticsLogPackageBuilder.makePackage()
+        temporaryWorkspaceUsage = TaptionTemporaryWorkspace.usage()
+        statusMessage = AppUIStrings.diagnosticsLogPackagePreparedMessage
+        return packageURL
+    }
+
+    func exportDiagnosticsLogPackageToICloud() throws -> TaptionDiagnosticsLogICloudExporter.ExportResult {
+        let packageURL = try TaptionDiagnosticsLogPackageBuilder.makePackage()
+        let result = try TaptionDiagnosticsLogICloudExporter.export(packageURL: packageURL)
+        temporaryWorkspaceUsage = TaptionTemporaryWorkspace.usage()
+        statusMessage = AppUIStrings.diagnosticsLogICloudExportedMessage(
+            filename: result.destinationURL.lastPathComponent
+        )
+        AutomationLogger.shared.log(
+            "diagnostics_log_icloud_exported",
             fields: [
-                "removed_byte_count": .int(Int(removedUsage.byteCount)),
-                "removed_file_count": .int(removedUsage.fileCount),
+                "filename": .string(result.destinationURL.lastPathComponent),
+                "folder": .string(TaptionDiagnosticsLogICloudExporter.folderName),
+                "container": .string(TaptionDiagnosticsLogICloudExporter.containerIdentifier),
                 "status": .string("ok")
             ]
         )
+        return result
     }
 
     func flushAutosaveBackupIfNeeded(reason: String = SubtitleAutosaveTrigger.background.rawValue) {

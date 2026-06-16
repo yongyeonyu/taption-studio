@@ -295,8 +295,8 @@ struct EditorWidgetLayoutTests {
         #expect(adjustedWaveform.height == waveformFrame.height)
     }
 
-    @Test func specialTouchAreaEditingBackgroundUsesSeventyPercentDimming() {
-        #expect(TrackpadSpecialTouchAreaStyle.editingBackgroundDimmingOpacity == 0.70)
+    @Test func specialTouchAreaUsesSolidBlackBackground() {
+        #expect(TrackpadSpecialTouchAreaStyle.solidBlackBackgroundOpacity == 1.0)
     }
 
     @Test func timelineKeyboardFocusKeepsKeyboardFocusedLayoutOnPhone() {

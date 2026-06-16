@@ -83,11 +83,15 @@ struct TimelineTrackpadTouchSurface: UIViewRepresentable {
     let accessibilityLabel: String
     let accessibilityValue: String
     let editorInterfaceSettings: EditorInterfaceSettings
+    let preservesKeyboardOnTouch: Bool
+    let onKeyboardPreservingTouchBegan: () -> Void
+    let onKeyboardPreservingTouchEnded: () -> Void
     let onTouchShouldDismissEditing: () -> Bool
     let onPanBegan: (CGPoint) -> Void
     let onPanChanged: (CGFloat, CGPoint) -> Void
     let onPanEnded: (CGFloat, CGPoint) -> Void
     let onDoubleTap: (CGPoint) -> Void
+    let allowsTwoFingerSlice: Bool
     let onTwoFingerSliceTriggered: () -> Void
     let onTwoFingerSliceVisualOffsetChanged: (CGFloat) -> Void
     let onPinchBegan: () -> Void
@@ -115,11 +119,15 @@ struct TimelineTrackpadTouchSurface: UIViewRepresentable {
         view.onTouchPointsChanged = { points in
             touchPoints = points
         }
+        view.preservesKeyboardOnTouch = preservesKeyboardOnTouch
+        view.onKeyboardPreservingTouchBegan = onKeyboardPreservingTouchBegan
+        view.onKeyboardPreservingTouchEnded = onKeyboardPreservingTouchEnded
         view.onTouchShouldDismissEditing = onTouchShouldDismissEditing
         view.onPanBegan = onPanBegan
         view.onPanChanged = onPanChanged
         view.onPanEnded = onPanEnded
         view.onDoubleTap = onDoubleTap
+        view.allowsTwoFingerSlice = allowsTwoFingerSlice
         view.onTwoFingerSliceTriggered = onTwoFingerSliceTriggered
         view.onTwoFingerSliceVisualOffsetChanged = onTwoFingerSliceVisualOffsetChanged
         view.onPinchBegan = onPinchBegan
@@ -160,11 +168,15 @@ final class TimelineTrackpadUIView: UIView {
     }
 
     var onTouchPointsChanged: ([TimelineTrackpadTouchPoint]) -> Void = { _ in }
+    var preservesKeyboardOnTouch = false
+    var onKeyboardPreservingTouchBegan: () -> Void = {}
+    var onKeyboardPreservingTouchEnded: () -> Void = {}
     var onTouchShouldDismissEditing: () -> Bool = { false }
     var onPanBegan: (CGPoint) -> Void = { _ in }
     var onPanChanged: (CGFloat, CGPoint) -> Void = { _, _ in }
     var onPanEnded: (CGFloat, CGPoint) -> Void = { _, _ in }
     var onDoubleTap: (CGPoint) -> Void = { _ in }
+    var allowsTwoFingerSlice = true
     var onTwoFingerSliceTriggered: () -> Void = {}
     var onTwoFingerSliceVisualOffsetChanged: (CGFloat) -> Void = { _ in }
     var onPinchBegan: () -> Void = {}
@@ -194,6 +206,7 @@ final class TimelineTrackpadUIView: UIView {
     private var lastSingleTapLocation: CGPoint = .zero
     private var lastMultiTouchInteractionTimestamp: CFTimeInterval?
     private var suppressedTouchSequence: SuppressedTouchSequence = .none
+    private var isKeyboardPreservingTouchActive = false
 
     override init(frame: CGRect) {
         super.init(frame: frame)
@@ -222,6 +235,8 @@ final class TimelineTrackpadUIView: UIView {
             activeTouches[touch] = point
             startTouchPoints[touch] = point
         }
+        logTouchInput(phase: "began", changedTouchCount: touches.count)
+        beginKeyboardPreservingTouchIfNeeded()
         refreshTouchPoints()
         guard suppressedTouchSequence == .none else {
             return
@@ -250,11 +265,11 @@ final class TimelineTrackpadUIView: UIView {
     }
 
     override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent?) {
-        finishEndedTouches(touches)
+        finishEndedTouches(touches, phase: "ended")
     }
 
     override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent?) {
-        finishEndedTouches(touches)
+        finishEndedTouches(touches, phase: "cancelled")
     }
 
     private func beginModeIfNeeded() {
@@ -277,6 +292,7 @@ final class TimelineTrackpadUIView: UIView {
         panTranslationCarryoverX = 0
         lastPlayheadDragLocation = currentSingleTouchPoint() ?? .zero
         didEmitPlayheadDragChange = false
+        logTouchMode("single_finger_pending")
         scheduleSingleFingerPlayheadHoldLock()
     }
 
@@ -289,6 +305,7 @@ final class TimelineTrackpadUIView: UIView {
         lastPanTranslationX = 0
         lastPanLocation = currentSingleTouchPoint() ?? .zero
         panTranslationCarryoverX = 0
+        logTouchMode("pan")
         onPanBegan(currentSingleTouchPoint() ?? lastPanLocation)
     }
 
@@ -302,6 +319,7 @@ final class TimelineTrackpadUIView: UIView {
         resetStartPoints()
         pinchStartDistance = max(1, currentTouchDistance())
         lastPinchMagnification = 1
+        logTouchMode("pinch")
         onPinchBegan()
     }
 
@@ -317,6 +335,7 @@ final class TimelineTrackpadUIView: UIView {
         resetTwoFingerSliceVisualOffset()
         lastPinchMagnification = 1
         didEmitPlayheadDragChange = false
+        logTouchMode("two_finger_pending")
     }
 
     private func beginTwoFingerSliceFromPending() {
@@ -324,6 +343,7 @@ final class TimelineTrackpadUIView: UIView {
         finishCurrentMode()
         mode = .twoFingerSlice
         setPlayheadMovementModeActive(false)
+        logTouchMode("two_finger_slice", flush: true)
         emitTwoFingerSliceVisualOffset()
     }
 
@@ -335,6 +355,7 @@ final class TimelineTrackpadUIView: UIView {
         mode = .pinch
         EditorMultiFingerUndoRedoGestureSuppression.suppressUndoForCurrentPinchSession()
         lastPinchMagnification = currentPinchMagnification()
+        logTouchMode("pinch")
         onPinchBegan()
         onPinchChanged(lastPinchMagnification)
     }
@@ -354,6 +375,7 @@ final class TimelineTrackpadUIView: UIView {
         resetStartPoints()
         lastPanTranslationX = resolvedPanTranslationX()
         lastPanLocation = currentSingleTouchPoint() ?? lastPanLocation
+        logTouchMode("pan")
         onPanBegan(lastPanLocation)
         onPanChanged(lastPanTranslationX, lastPanLocation)
     }
@@ -365,6 +387,7 @@ final class TimelineTrackpadUIView: UIView {
         lastPlayheadDragLocation = point
         didEmitPlayheadDragChange = false
         setPlayheadMovementModeActive(true)
+        logTouchMode("playhead_drag", flush: true)
         onPlayheadDragBegan(point)
         if emitCurrentLocation {
             didEmitPlayheadDragChange = true
@@ -423,7 +446,8 @@ final class TimelineTrackpadUIView: UIView {
                 startCentroid: twoFingerStartCentroid,
                 currentCentroid: twoFingerLatestCentroid,
                 startDistance: pinchStartDistance,
-                currentDistance: currentTouchDistance()
+                currentDistance: currentTouchDistance(),
+                allowsSlice: allowsTwoFingerSlice
             )
             switch decision {
             case .pending:
@@ -440,14 +464,16 @@ final class TimelineTrackpadUIView: UIView {
         }
     }
 
-    private func finishEndedTouches(_ touches: Set<UITouch>) {
+    private func finishEndedTouches(_ touches: Set<UITouch>, phase: String) {
         let now = CACurrentMediaTime()
         markMultiTouchInteractionTimestampIfNeeded(now: now)
         if handleSystemDoubleTap(touches, currentTime: now) {
+            logTouchInput(phase: phase, changedTouchCount: touches.count, flush: true)
             return
         }
         if suppressedTouchSequence != .none {
             finishSuppressedTap(touches)
+            logTouchInput(phase: phase, changedTouchCount: touches.count, flush: true)
             return
         }
         updateSingleTapCandidateIfNeeded()
@@ -457,7 +483,9 @@ final class TimelineTrackpadUIView: UIView {
             startTouchPoints.removeValue(forKey: touch)
         }
         refreshTouchPoints()
+        logTouchInput(phase: phase, changedTouchCount: touches.count, flush: activeTouches.isEmpty)
         if activeTouches.isEmpty {
+            endKeyboardPreservingTouchIfNeeded()
             mode = .none
             lastPanTranslationX = 0
             lastPinchMagnification = 1
@@ -500,6 +528,7 @@ final class TimelineTrackpadUIView: UIView {
             lastSingleTapTimestamp = 0
             lastSingleTapLocation = .zero
             onDoubleTap(location)
+            logTouchMode("double_tap", flush: true)
         }
         return isDoubleTap
     }
@@ -510,6 +539,9 @@ final class TimelineTrackpadUIView: UIView {
             startTouchPoints.removeValue(forKey: touch)
         }
         refreshTouchPoints()
+        if activeTouches.isEmpty {
+            endKeyboardPreservingTouchIfNeeded()
+        }
         cancelSingleFingerPlayheadHoldLock()
         suppressedTouchSequence = .none
         mode = .none
@@ -710,6 +742,70 @@ final class TimelineTrackpadUIView: UIView {
         }
         .sorted { $0.id < $1.id }
         onTouchPointsChanged(points)
+    }
+
+    private func logTouchInput(phase: String, changedTouchCount: Int, flush: Bool = false) {
+        let location = diagnosticTouchLocation()
+        InteractionDiagnosticsLogger.shared.log(
+            "input_touch_trackpad",
+            fields: [
+                "phase": .string(phase),
+                "screen": .string("editor"),
+                "screen_mode": .string(preservesKeyboardOnTouch ? "editor_text_editing" : "editor"),
+                "input_kind": .string(activeTouches.count >= 2 ? "multi_touch" : "touch"),
+                "touch_count": .int(activeTouches.count),
+                "changed_touch_count": .int(changedTouchCount),
+                "mode": .string(String(describing: mode)),
+                "x": .double(Double(location.x)),
+                "y": .double(Double(location.y)),
+                "allows_two_finger_slice": .bool(allowsTwoFingerSlice),
+                "is_text_editing": .bool(preservesKeyboardOnTouch),
+                "preserves_keyboard": .bool(preservesKeyboardOnTouch)
+            ],
+            flush: flush
+        )
+    }
+
+    private func logTouchMode(_ modeName: String, flush: Bool = false) {
+        let location = diagnosticTouchLocation()
+        InteractionDiagnosticsLogger.shared.log(
+            "input_touch_trackpad_mode",
+            fields: [
+                "screen": .string("editor"),
+                "screen_mode": .string(preservesKeyboardOnTouch ? "editor_text_editing" : "editor"),
+                "input_kind": .string(activeTouches.count >= 2 ? "multi_touch" : "touch"),
+                "touch_count": .int(activeTouches.count),
+                "mode": .string(modeName),
+                "x": .double(Double(location.x)),
+                "y": .double(Double(location.y)),
+                "allows_two_finger_slice": .bool(allowsTwoFingerSlice),
+                "is_text_editing": .bool(preservesKeyboardOnTouch),
+                "preserves_keyboard": .bool(preservesKeyboardOnTouch)
+            ],
+            flush: flush
+        )
+    }
+
+    private func diagnosticTouchLocation() -> CGPoint {
+        if activeTouches.count == 1, let point = currentSingleTouchPoint() {
+            return point
+        }
+        if activeTouches.count >= 2 {
+            return currentTouchCentroid()
+        }
+        return .zero
+    }
+
+    private func beginKeyboardPreservingTouchIfNeeded() {
+        guard preservesKeyboardOnTouch, !isKeyboardPreservingTouchActive else { return }
+        isKeyboardPreservingTouchActive = true
+        onKeyboardPreservingTouchBegan()
+    }
+
+    private func endKeyboardPreservingTouchIfNeeded() {
+        guard isKeyboardPreservingTouchActive else { return }
+        isKeyboardPreservingTouchActive = false
+        onKeyboardPreservingTouchEnded()
     }
 }
 

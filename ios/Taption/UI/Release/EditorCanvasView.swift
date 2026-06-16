@@ -123,6 +123,7 @@ struct EditorCanvasView: View {
     let temporaryWorkspaceUsage: TaptionTemporaryWorkspaceUsage
     let onRefreshTemporaryWorkspaceUsage: () -> Void
     let onClearTemporaryWorkspace: () -> Void
+    let onPrepareDiagnosticsLogPackage: () throws -> URL
     let onOpenAdPrivacyOptions: () -> Void
     let onHelp: () -> Void
     let onExit: () -> Void
@@ -169,6 +170,9 @@ struct EditorCanvasView: View {
     @State var isPlayheadSliceDragActive = false
     @State var trackpadSliceVisualOffsetY: CGFloat = 0
     @State var keyboardHideBeganWithActiveTextInput = false
+    @State var keyboardHideEventCount = 0
+    @State var keyboardHideSuppressedByEscapeUntil: TimeInterval = 0
+    @State var suppressTextEditingTransferForTimelineNavigationUntil: TimeInterval = 0
     @State var activeEditorLayoutPreference: EditorWidgetLayoutPreference?
     @State var liveSubtitleStyleSettings: SubtitleStyleSettings?
     @State var didRequestForcedSubtitleSplitPopup = false
@@ -187,6 +191,9 @@ struct EditorCanvasView: View {
     @State var pendingSubtitleEditTextFocusTask: Task<Void, Never>?
     @State var didRequestForcedTimelineInlineEdit = false
     @State var didRequestForcedSubtitleEditorInlineEdit = false
+    @State var diagnosticsLogPackageShareItem: DiagnosticsLogPackageShareItem?
+    @State var diagnosticsLogExportErrorMessage: String?
+    @State var isDiagnosticsLogExportErrorPresented = false
     @StateObject var textInputNavigationController = EditorTextInputNavigationController()
     @Environment(\.appUILocalization) var appUILocalization
 
@@ -690,7 +697,17 @@ struct EditorCanvasView: View {
                 }
             }
         }
-        .onChange(of: selectedSubtitleID) { _, newValue in
+        .onChange(of: selectedSubtitleID) { oldValue, newValue in
+            logEditorInteractionTrace(
+                action: "selected_subtitle_change",
+                phase: "observed",
+                source: "model",
+                fields: [
+                    "old_selected_subtitle_id": .string(oldValue?.uuidString ?? ""),
+                    "new_selected_subtitle_id": .string(newValue?.uuidString ?? "")
+                ],
+                flush: true
+            )
             requestForcedVoiceInputSpeechPanelIfNeeded()
             if voiceScriptState.isActive, let newValue {
                 timelineSelectionFollowBehavior = .center
@@ -700,6 +717,22 @@ struct EditorCanvasView: View {
                 editorMode = .normal(selectedID: newValue)
             } else {
                 if let id = newValue {
+                    let isTimelineNavigationSelection = ProcessInfo.processInfo.systemUptime
+                        < suppressTextEditingTransferForTimelineNavigationUntil
+                    guard !isTimelineNavigationSelection else {
+                        editorMode = editorMode.updatingSelectedSubtitleID(id)
+                        logEditorInteractionTrace(
+                            action: "selected_subtitle_change",
+                            phase: "applied_without_text_transfer",
+                            source: "model",
+                            fields: [
+                                "new_selected_subtitle_id": .string(id.uuidString),
+                                "suppressed_text_transfer": .bool(true)
+                            ],
+                            flush: true
+                        )
+                        return
+                    }
                     if !textInputNavigationController.isFastNavigationFocusTarget(id) {
                         prepareTextEditingTransferIfNeeded(to: id)
                     }
@@ -711,6 +744,16 @@ struct EditorCanvasView: View {
                                 ? .pendingAcquisition
                                 : .transferring
                         )
+                    logEditorInteractionTrace(
+                        action: "selected_subtitle_change",
+                        phase: "applied_text_transfer",
+                        source: "model",
+                        fields: [
+                            "new_selected_subtitle_id": .string(id.uuidString),
+                            "is_fast_navigation_focus_target": .bool(textInputNavigationController.isFastNavigationFocusTarget(id))
+                        ],
+                        flush: true
+                    )
                 }
             }
         }
@@ -720,9 +763,21 @@ struct EditorCanvasView: View {
         .onChange(of: currentKeyboardFocusContext) { _, newValue in
             if newValue == .none {
                 guard !textInputNavigationController.shouldPreserveFocusTransitionState else {
+                    logEditorInteractionTrace(
+                        action: "keyboard_focus_context",
+                        phase: "none_preserved_transition_state",
+                        source: "keyboard",
+                        flush: true
+                    )
                     return
                 }
                 textInputNavigationController.clear()
+                logEditorInteractionTrace(
+                    action: "keyboard_focus_context",
+                    phase: "none_cleared_navigation_controller",
+                    source: "keyboard",
+                    flush: true
+                )
             }
         }
         .onChange(of: timelineZoomState) { _, newValue in
@@ -735,16 +790,24 @@ struct EditorCanvasView: View {
                 timelineZoomState.zoomToScale(newValue)
             }
         }
+        .diagnosticsLogSharePresentation(
+            shareItem: $diagnosticsLogPackageShareItem,
+            errorMessage: $diagnosticsLogExportErrorMessage,
+            isErrorPresented: $isDiagnosticsLogExportErrorPresented
+        )
         .accessibilityElement(children: .contain)
         .accessibilityValue(editorAccessibilityValue)
         .accessibilityIdentifier("screen.editor")
     }
 
     private var editorAccessibilityValue: String {
-        if overlappingSubtitleIDs.isEmpty {
-            return "overlap 0"
+        let overlapValue = overlappingSubtitleIDs.isEmpty
+            ? "overlap 0"
+            : "overlap \(overlappingSubtitleIDs.count)"
+        guard ProcessInfo.processInfo.environment["AISS_ENABLE_KEYBOARD_HIDE_DEBUG"] == "1" else {
+            return overlapValue
         }
-        return "overlap \(overlappingSubtitleIDs.count)"
+        return "\(overlapValue) | keyboardHide \(keyboardHideEventCount)"
     }
 
     private func updateTextInputNavigationClosures() {
@@ -767,6 +830,17 @@ struct EditorCanvasView: View {
     }
 
     private func handleKeyboardWillHide() {
+        if suppressKeyboardHideForEscapeIfNeeded() {
+            return
+        }
+        keyboardHideEventCount += 1
+        logEditorInteractionTrace(
+            action: "keyboard_hide",
+            phase: "will_hide",
+            source: "keyboard_notification",
+            fields: ["keyboard_hide_event_count": .int(keyboardHideEventCount)],
+            flush: true
+        )
         if preserveKeyboardForLockedEditingIfNeeded() {
             keyboardHeight = max(keyboardHeight, KeyboardNavigationOverlayPolicy.simulatedKeyboardHeight)
             keyboardHideBeganWithActiveTextInput = false
@@ -792,6 +866,17 @@ struct EditorCanvasView: View {
             && !textInputNavigationController.hasPendingSubtitleEditorFocusAcquisition
             && !textInputNavigationController.isKeyboardRetentionActive
         keyboardHeight = 0
+        logEditorInteractionTrace(
+            action: "keyboard_hide",
+            phase: shouldDismissEditing ? "will_hide_dismiss_editing" : "will_hide_preserved",
+            source: "keyboard_notification",
+            fields: [
+                "has_editing_session": .bool(hasEditingSession),
+                "keyboard_hide_began_with_active_text_input": .bool(keyboardHideBeganWithActiveTextInput),
+                "should_dismiss_editing": .bool(shouldDismissEditing)
+            ],
+            flush: true
+        )
         guard shouldDismissEditing else {
             return
         }
@@ -800,7 +885,10 @@ struct EditorCanvasView: View {
 
     private func finalizeKeyboardDismissIfNeeded() {
         defer { keyboardHideBeganWithActiveTextInput = false }
-        guard KeyboardNavigationOverlayPolicy.shouldFinalizeEditingOnSoftwareKeyboardDidHide(
+        guard !suppressKeyboardHideForEscapeIfNeeded() else {
+            return
+        }
+        let shouldFinalize = KeyboardNavigationOverlayPolicy.shouldFinalizeEditingOnSoftwareKeyboardDidHide(
             isKeyboardRetentionActive: textInputNavigationController.isKeyboardRetentionActive,
             isKeyboardPersistenceLocked: keepsKeyboardLockedDuringTextEditing,
             hasPendingSubtitleEditorTransfer: textInputNavigationController.pendingSubtitleEditorTransferTargetID != nil,
@@ -809,7 +897,18 @@ struct EditorCanvasView: View {
             keyboardHideBeganWithActiveTextInput: keyboardHideBeganWithActiveTextInput,
             editingSubtitleEditorID: editingSubtitleEditorID,
             editingTimelineSubtitleID: editingTimelineSubtitleID
-        ) else {
+        )
+        logEditorInteractionTrace(
+            action: "keyboard_hide",
+            phase: shouldFinalize ? "did_hide_finalize_editing" : "did_hide_preserved",
+            source: "keyboard_notification",
+            fields: [
+                "keyboard_hide_began_with_active_text_input": .bool(keyboardHideBeganWithActiveTextInput),
+                "should_finalize_editing": .bool(shouldFinalize)
+            ],
+            flush: true
+        )
+        guard shouldFinalize else {
             return
         }
         dismissActiveSubtitleEditor()

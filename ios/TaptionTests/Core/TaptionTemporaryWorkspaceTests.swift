@@ -11,14 +11,15 @@ struct TaptionTemporaryWorkspaceTests {
         let logDirectory = TaptionTemporaryWorkspace.automationLogDirectory(baseDirectoryURL: baseDirectory)
         try TaptionTemporaryWorkspace.ensureDirectory(logDirectory)
         try Data("abc".utf8).write(to: logDirectory.appendingPathComponent("latest.jsonl"))
+        try Data("defg".utf8).write(to: logDirectory.appendingPathComponent("input.jsonl"))
         let exportDirectory = TaptionTemporaryWorkspace.exportDirectory(baseDirectoryURL: baseDirectory)
         try TaptionTemporaryWorkspace.ensureDirectory(exportDirectory)
         try Data(repeating: 0x01, count: 7).write(to: exportDirectory.appendingPathComponent("sample.mov"))
 
         let usage = TaptionTemporaryWorkspace.usage(baseDirectoryURL: baseDirectory)
 
-        #expect(usage.fileCount == 2)
-        #expect(usage.byteCount == 10)
+        #expect(usage.fileCount == 3)
+        #expect(usage.byteCount == 14)
     }
 
     @Test func clearRemovesWorkspaceAndReturnsRemovedUsage() throws {

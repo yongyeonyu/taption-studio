@@ -57,6 +57,11 @@ nonisolated enum TimelineTrackpadGesturePolicy {
         false
     }
 
+    static func shouldRouteTwoFingerSliceCallbacks(isEditingSubtitle: Bool) -> Bool {
+        // Editing sessions own keyboard/focus; two-finger vertical slice/delete stays muted until edit exits.
+        !isEditingSubtitle
+    }
+
     static func singleFingerDecision(
         startPoint: CGPoint,
         currentPoint: CGPoint,
@@ -92,6 +97,7 @@ nonisolated enum TimelineTrackpadGesturePolicy {
         currentCentroid: CGPoint,
         startDistance: CGFloat,
         currentDistance: CGFloat,
+        allowsSlice: Bool = true,
         pinchScaleThreshold: CGFloat = Self.twoFingerPinchScaleThreshold,
         pinchDominanceRatio: CGFloat = Self.twoFingerPinchDominanceRatio,
         sliceTranslationThreshold: CGFloat = Self.twoFingerSliceTranslationThreshold,
@@ -107,7 +113,8 @@ nonisolated enum TimelineTrackpadGesturePolicy {
         let scaleDelta = abs(safeCurrentDistance / safeStartDistance - 1)
 
         // 1. Slice (Vertical Swipe): Dominant vertical translation with minimal scale/pinch change
-        if abs(translationY) >= sliceTranslationThreshold,
+        if allowsSlice,
+           abs(translationY) >= sliceTranslationThreshold,
            abs(translationY) > abs(translationX) * 1.8,
            abs(translationY) > distanceDelta * 1.8,
            scaleDelta <= 0.06 {

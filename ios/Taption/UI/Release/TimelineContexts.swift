@@ -61,6 +61,9 @@ struct TimelinePresentationContext {
     /// Keyboard navigation mode to render as a fixed touch-widget control in portrait editing.
     let keyboardNavigationMode: KeyboardNavigationOverlayMode?
 
+    /// Extra vertical reach for the portrait special control column so it can end just above the software keyboard.
+    let portraitSpecialControlColumnBottomExtension: CGFloat
+
     /// Visual preview helper for split operations
     let splitPreview: SubtitleSegmentSplitPreview?
 
@@ -120,6 +123,12 @@ struct TimelinePresentationContext {
 
     /// Text input navigation coordinator
     let keyboardNavigationController: EditorTextInputNavigationController
+
+    /// True while timeline text editing is active or UIKit is between text fields.
+    var isTimelineTextEditingOrPreservingKeyboard: Bool {
+        editingSubtitleID != nil
+            || keyboardNavigationController.shouldRouteSpecialNavigationToTextEditing
+    }
 
     // Bindings passed through context
 
@@ -189,6 +198,7 @@ struct TimelineInteractionCallbacks {
     let onKeyboardNavigationMoveDown: () -> Void
     let onKeyboardNavigationMoveLeft: () -> Void
     let onKeyboardNavigationMoveRight: () -> Void
+    let onKeyboardEscapePressed: () -> Void
     let onTogglePortraitKeyboardPosition: () -> Void
     let onOpenVideoFromVoicePanel: () -> Void
     let onMarkVoiceInputBoundaryStart: () -> Void

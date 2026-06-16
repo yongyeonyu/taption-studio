@@ -44,6 +44,26 @@ struct TimelineTrackpadSurfaceLayoutTests {
         #expect(compactLayout.specialAreaFrame.height < stretchedLayout.specialAreaFrame.height)
     }
 
+    @Test func portraitSpecialControlColumnExtendsToKeyboardTop() {
+        let subtitleSegmentsFrame = CGRect(x: 0, y: 260, width: 768, height: 368)
+        let bottomMenuFrame = CGRect(x: 0, y: 628, width: 768, height: 36)
+
+        #expect(
+            TimelineSpecialControlColumnExtensionPolicy.bottomExtensionToKeyboardTop(
+                isPortraitIntegratedEditMode: true,
+                subtitleSegmentsFrame: subtitleSegmentsFrame,
+                bottomMenuFrame: bottomMenuFrame
+            ) == 36
+        )
+        #expect(
+            TimelineSpecialControlColumnExtensionPolicy.bottomExtensionToKeyboardTop(
+                isPortraitIntegratedEditMode: false,
+                subtitleSegmentsFrame: subtitleSegmentsFrame,
+                bottomMenuFrame: bottomMenuFrame
+            ) == 0
+        )
+    }
+
     @Test func topPlaybackModeExtendsTrackpadBorderAndTransportLiftTogether() {
         #expect(
             TimelineTrackpadSurfaceLayout.bottomBorderExtension(

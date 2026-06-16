@@ -25,6 +25,7 @@ struct SubtitleEditorRowView: View {
     let onDismissEditingTouch: () -> Void
     let onBeginTextEditing: (UUID) -> Void
     let onTextFocusChanged: (UUID, Bool) -> Void
+    let onKeyboardEscapePressed: () -> Void
     let onTabPressed: (() -> Void)?
 
     @State var draftText: String
@@ -59,6 +60,7 @@ struct SubtitleEditorRowView: View {
         onDismissEditingTouch: @escaping () -> Void,
         onBeginTextEditing: @escaping (UUID) -> Void,
         onTextFocusChanged: @escaping (UUID, Bool) -> Void,
+        onKeyboardEscapePressed: @escaping () -> Void = {},
         onTabPressed: (() -> Void)? = nil
     ) {
         self.segment = segment
@@ -85,6 +87,7 @@ struct SubtitleEditorRowView: View {
         self.onDismissEditingTouch = onDismissEditingTouch
         self.onBeginTextEditing = onBeginTextEditing
         self.onTextFocusChanged = onTextFocusChanged
+        self.onKeyboardEscapePressed = onKeyboardEscapePressed
         self.onTabPressed = onTabPressed
         _draftText = State(initialValue: segment.text)
     }

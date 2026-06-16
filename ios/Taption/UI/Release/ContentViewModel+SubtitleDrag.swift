@@ -31,12 +31,19 @@ extension ContentViewModel {
             originalSubtitles: dragSource,
             dragContext: dragContext
         ))
+        let segment = dragSource.first(where: { $0.id == segmentID })
         logAutomation(
             "subtitle_boundary_drag_started",
             fields: [
                 "segment_id": .string(segmentID.uuidString),
                 "edge": .string(edge.rawValue),
                 "behavior": .string(behavior.rawValue),
+                "source_count": .int(dragSource.count),
+                "source_real_count": .int(dragSource.filter { !$0.isGap }.count),
+                "source_gap_count": .int(dragSource.filter(\.isGap).count),
+                "segment_index": .int(segment?.index ?? -1),
+                "segment_start_frame": .int(segment.map { FrameClockSync.segmentFrameRange(for: $0, fps: videoState.normalizedFPS).lowerBound } ?? -1),
+                "segment_end_frame": .int(segment.map { FrameClockSync.segmentFrameRange(for: $0, fps: videoState.normalizedFPS).upperBound } ?? -1),
                 "display_fps": .int(PlaybackRefreshClock.supportedDisplayFPS()),
                 "status": .string("ok")
             ]
@@ -56,10 +63,17 @@ extension ContentViewModel {
             originalSubtitles: subtitles,
             moveContext: moveContext
         ))
+        let segment = subtitles.first(where: { $0.id == segmentID })
         logAutomation(
             "subtitle_segment_move_started",
             fields: [
                 "segment_id": .string(segmentID.uuidString),
+                "source_count": .int(subtitles.count),
+                "source_real_count": .int(subtitles.filter { !$0.isGap }.count),
+                "source_gap_count": .int(subtitles.filter(\.isGap).count),
+                "segment_index": .int(segment?.index ?? -1),
+                "segment_start_frame": .int(segment.map { FrameClockSync.segmentFrameRange(for: $0, fps: videoState.normalizedFPS).lowerBound } ?? -1),
+                "segment_end_frame": .int(segment.map { FrameClockSync.segmentFrameRange(for: $0, fps: videoState.normalizedFPS).upperBound } ?? -1),
                 "display_fps": .int(PlaybackRefreshClock.supportedDisplayFPS()),
                 "status": .string("ok")
             ]
@@ -76,6 +90,21 @@ extension ContentViewModel {
         guard rows != subtitles else { return }
         subtitles = rows
         selectedSubtitleID = segmentID
+        let moved = rows.first(where: { $0.id == segmentID })
+        logAutomation(
+            "subtitle_segment_move_model_preview_applied",
+            fields: [
+                "segment_id": .string(segmentID.uuidString),
+                "target_start_frame": .int(targetStartFrame),
+                "result_index": .int(moved?.index ?? -1),
+                "reordered_index": .int(moved?.index ?? -1),
+                "moving_segment_count": .int(1),
+                "result_start_frame": .int(moved.map { FrameClockSync.segmentFrameRange(for: $0, fps: videoState.normalizedFPS).lowerBound } ?? -1),
+                "result_end_frame": .int(moved.map { FrameClockSync.segmentFrameRange(for: $0, fps: videoState.normalizedFPS).upperBound } ?? -1),
+                "row_count": .int(rows.count),
+                "status": .string("ok")
+            ]
+        )
     }
 
     func finishSubtitleSegmentMove(segmentID: UUID, targetStartFrame: Int) {
@@ -94,11 +123,21 @@ extension ContentViewModel {
         subtitles = rows
         registerSubtitleEdit(before: before)
         statusMessage = AppUIStrings.subtitleSegmentMovedMessage
+        let moved = rows.first(where: { $0.id == segmentID })
         logAutomation(
             "subtitle_segment_moved",
             fields: [
                 "segment_id": .string(segmentID.uuidString),
                 "target_start_frame": .int(targetStartFrame),
+                "before_index": .int(before.first(where: { $0.id == segmentID })?.index ?? -1),
+                "original_index": .int(before.first(where: { $0.id == segmentID })?.index ?? -1),
+                "result_index": .int(moved?.index ?? -1),
+                "reordered_index": .int(moved?.index ?? -1),
+                "moving_segment_count": .int(1),
+                "result_start_frame": .int(moved.map { FrameClockSync.segmentFrameRange(for: $0, fps: videoState.normalizedFPS).lowerBound } ?? -1),
+                "result_end_frame": .int(moved.map { FrameClockSync.segmentFrameRange(for: $0, fps: videoState.normalizedFPS).upperBound } ?? -1),
+                "before_count": .int(before.count),
+                "after_count": .int(rows.count),
                 "status": .string("ok")
             ]
         )
@@ -125,6 +164,11 @@ extension ContentViewModel {
             "subtitle_selection_move_started",
             fields: [
                 "anchor_segment_id": .string(selection.anchorSegmentID.uuidString),
+                "selected_segment_ids": .string(AutomationLogger.idList(selection.selectedSegmentIDs)),
+                "target_segment_id": .string(selection.targetSegmentID?.uuidString ?? ""),
+                "direction": .string(selection.direction?.rawValue ?? ""),
+                "selection_start_frame": .int(selection.startFrame),
+                "selection_end_frame": .int(selection.endFrame),
                 "selection_count": .int(selection.selectionCount),
                 "display_fps": .int(PlaybackRefreshClock.supportedDisplayFPS()),
                 "status": .string("ok")
@@ -142,6 +186,18 @@ extension ContentViewModel {
         guard rows != subtitles else { return }
         subtitles = rows
         selectedSubtitleID = selection.anchorSegmentID
+        logAutomation(
+            "subtitle_selection_move_model_preview_applied",
+            fields: [
+                "anchor_segment_id": .string(selection.anchorSegmentID.uuidString),
+                "selected_segment_ids": .string(AutomationLogger.idList(selection.selectedSegmentIDs)),
+                "selection_count": .int(selection.selectionCount),
+                "moving_segment_count": .int(selection.selectionCount),
+                "target_start_frame": .int(targetStartFrame),
+                "row_count": .int(rows.count),
+                "status": .string("ok")
+            ]
+        )
     }
 
     func finishSubtitleSelectionMove(_ selection: SubtitleSegmentSelectionActionState, targetStartFrame: Int) {
@@ -164,8 +220,16 @@ extension ContentViewModel {
             "subtitle_selection_moved",
             fields: [
                 "anchor_segment_id": .string(selection.anchorSegmentID.uuidString),
+                "selected_segment_ids": .string(AutomationLogger.idList(selection.selectedSegmentIDs)),
+                "target_segment_id": .string(selection.targetSegmentID?.uuidString ?? ""),
+                "direction": .string(selection.direction?.rawValue ?? ""),
+                "selection_start_frame": .int(selection.startFrame),
+                "selection_end_frame": .int(selection.endFrame),
                 "selection_count": .int(selection.selectionCount),
+                "moving_segment_count": .int(selection.selectionCount),
                 "target_start_frame": .int(targetStartFrame),
+                "before_count": .int(before.count),
+                "after_count": .int(rows.count),
                 "status": .string("ok")
             ]
         )
@@ -234,6 +298,13 @@ extension ContentViewModel {
                 "edge": .string(edge.rawValue),
                 "behavior": .string(behavior.rawValue),
                 "target_frame": .int(targetFrame),
+                "adjusted_target_frame": .int(adjustedTargetFrame),
+                "is_overwrite_triggered": .bool(false),
+                "overwritten_segment_ids": .string(""),
+                "before_count": .int(before.count),
+                "after_count": .int(rows.count),
+                "result_start_frame": .int(rows.first(where: { $0.id == segmentID }).map { FrameClockSync.segmentFrameRange(for: $0, fps: videoState.normalizedFPS).lowerBound } ?? -1),
+                "result_end_frame": .int(rows.first(where: { $0.id == segmentID }).map { FrameClockSync.segmentFrameRange(for: $0, fps: videoState.normalizedFPS).upperBound } ?? -1),
                 "status": .string("ok")
             ]
         )
@@ -296,6 +367,17 @@ extension ContentViewModel {
             enableMagnetSnapping: proposalUsesMagnetSnapping,
             magnetSnappingStrengthStep: editorInterfaceSettings.magnetSnappingStrengthStep
         ) {
+            var fields = AutomationLogger.proposalFields(prefix: "proposal", proposal: proposal)
+            fields["segment_id"] = .string(segmentID.uuidString)
+            fields["edge"] = .string(edge.rawValue)
+            fields["behavior"] = .string(behavior.rawValue)
+            fields["target_frame"] = .int(targetFrame)
+            fields["current_is_attached"] = .bool(currentIsAttached)
+            fields["source_is_attached"] = .bool(sourceIsAttached)
+            fields["proposal_uses_magnet_snapping"] = .bool(proposalUsesMagnetSnapping)
+            fields["is_overwrite_triggered"] = .bool(proposal.allowsOverwrite)
+            fields["overwritten_segment_ids"] = .string(AutomationLogger.idList(proposal.coveredSegmentIDs))
+            logAutomation("subtitle_boundary_adjustment_requested_merge_popup", fields: fields)
             return proposal
         }
 
@@ -324,6 +406,15 @@ extension ContentViewModel {
                 "segment_id": .string(segmentID.uuidString),
                 "edge": .string(edge.rawValue),
                 "target_frame": .int(adjustedTargetFrame),
+                "raw_target_frame": .int(targetFrame),
+                "single_gap_attachment_frame": .int(singleGapAttachmentFrame ?? -1),
+                "is_overwrite_triggered": .bool(false),
+                "overwritten_segment_ids": .string(""),
+                "current_is_attached": .bool(currentIsAttached),
+                "source_is_attached": .bool(sourceIsAttached),
+                "adjustment_uses_magnet_snapping": .bool(adjustmentUsesMagnetSnapping),
+                "before_count": .int(before.count),
+                "after_count": .int(rows.count),
                 "status": .string("ok")
             ]
         )
@@ -532,6 +623,13 @@ extension ContentViewModel {
                 "edge": .string(edge.rawValue),
                 "behavior": .string(behavior.rawValue),
                 "target_frame": .int(targetFrame),
+                "adjusted_target_frame": .int(adjustedTargetFrame),
+                "is_overwrite_triggered": .bool(false),
+                "overwritten_segment_ids": .string(""),
+                "before_count": .int(before.count),
+                "after_count": .int(rows.count),
+                "result_start_frame": .int(rows.first(where: { $0.id == segmentID }).map { FrameClockSync.segmentFrameRange(for: $0, fps: videoState.normalizedFPS).lowerBound } ?? -1),
+                "result_end_frame": .int(rows.first(where: { $0.id == segmentID }).map { FrameClockSync.segmentFrameRange(for: $0, fps: videoState.normalizedFPS).upperBound } ?? -1),
                 "status": .string("ok")
             ]
         )

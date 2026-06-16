@@ -7,6 +7,15 @@ extension EditorCanvasView {
             currentEditingSegmentID: currentEditingID,
             targetSegmentID: segmentID
         ) else {
+            logEditorInteractionTrace(
+                action: "text_focus_transfer",
+                phase: "skipped_same_target",
+                source: "text_editor",
+                fields: [
+                    "target_segment_id": .string(segmentID.uuidString),
+                    "current_editing_id": .string(currentEditingID?.uuidString ?? "")
+                ]
+            )
             return
         }
         // First double-tap entry needs the blur shield, but not the hidden
@@ -17,6 +26,17 @@ extension EditorCanvasView {
         textInputNavigationController.prepareSubtitleEditorTransfer(
             to: segmentID,
             preserveKeyboard: shouldPreserveKeyboard
+        )
+        logEditorInteractionTrace(
+            action: "text_focus_transfer",
+            phase: "prepared",
+            source: "text_editor",
+            fields: [
+                "target_segment_id": .string(segmentID.uuidString),
+                "current_editing_id": .string(currentEditingID?.uuidString ?? ""),
+                "preserve_keyboard": .bool(shouldPreserveKeyboard)
+            ],
+            flush: true
         )
     }
 
@@ -36,6 +56,15 @@ extension EditorCanvasView {
 
     func updateKeyboardHeight(from notification: Notification) {
         guard let keyboardFrame = notification.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect else {
+            logEditorInteractionTrace(
+                action: "keyboard_frame",
+                phase: "missing_frame",
+                source: "keyboard_notification",
+                flush: true
+            )
+            if suppressKeyboardHideForEscapeIfNeeded() {
+                return
+            }
             if preserveKeyboardForLockedEditingIfNeeded() {
                 keyboardHeight = max(keyboardHeight, KeyboardNavigationOverlayPolicy.simulatedKeyboardHeight)
                 return
@@ -45,8 +74,25 @@ extension EditorCanvasView {
             return
         }
         let height = keyboardFrame.height
+        if height <= 80, suppressKeyboardHideForEscapeIfNeeded() {
+            logEditorInteractionTrace(
+                action: "keyboard_frame",
+                phase: "suppressed_escape",
+                source: "keyboard_notification",
+                fields: ["notification_keyboard_height": .double(Double(height))],
+                flush: true
+            )
+            return
+        }
         if height <= 80, preserveKeyboardForLockedEditingIfNeeded() {
             keyboardHeight = max(keyboardHeight, KeyboardNavigationOverlayPolicy.simulatedKeyboardHeight)
+            logEditorInteractionTrace(
+                action: "keyboard_frame",
+                phase: "preserved_locked_editing",
+                source: "keyboard_notification",
+                fields: ["notification_keyboard_height": .double(Double(height))],
+                flush: true
+            )
             return
         }
         if height > 80, editingTimelineSubtitleID != nil {
@@ -54,6 +100,16 @@ extension EditorCanvasView {
         } else {
             keyboardHeight = height
         }
+        logEditorInteractionTrace(
+            action: "keyboard_frame",
+            phase: height > 80 ? "shown_or_changed" : "hidden_or_collapsed",
+            source: "keyboard_notification",
+            fields: [
+                "notification_keyboard_height": .double(Double(height)),
+                "applied_keyboard_height": .double(Double(keyboardHeight))
+            ],
+            flush: height <= 80
+        )
         if height <= 80 {
             dismissEditingForKeyboardFrameHideIfNeeded()
         }
@@ -71,6 +127,13 @@ extension EditorCanvasView {
             isTimelineSubtitleTextFocused: isTimelineSubtitleTextFocused,
             editingSubtitleEditorID: editingSubtitleEditorID,
             editingTimelineSubtitleID: editingTimelineSubtitleID
+        )
+        logEditorInteractionTrace(
+            action: "keyboard_frame_hide_dismiss_check",
+            phase: shouldDismissEditing ? "will_dismiss" : "preserved",
+            source: "keyboard_notification",
+            fields: ["should_dismiss_editing": .bool(shouldDismissEditing)],
+            flush: true
         )
         guard shouldDismissEditing else {
             return
@@ -96,6 +159,18 @@ extension EditorCanvasView {
     ) {
         let subtitles = timelineSubtitles.isEmpty ? editorSubtitles : timelineSubtitles
         let isGap = subtitles.first(where: { $0.id == segmentID })?.isGap == true
+        logEditorInteractionTrace(
+            action: "text_editing",
+            phase: "begin_requested",
+            source: focusTokenPrefix,
+            fields: [
+                "target_segment_id": .string(segmentID.uuidString),
+                "is_gap": .bool(isGap),
+                "sync_playback": .bool(syncPlayback),
+                "recenter_selection": .bool(recenterSelection)
+            ],
+            flush: true
+        )
         beginNormalSubtitleEditTextFocus(to: segmentID, isGap: isGap)
         prepareTextEditingTransferIfNeeded(to: segmentID)
         onPrepare()
@@ -126,21 +201,53 @@ extension EditorCanvasView {
         if isGap {
             textInputNavigationController.armKeyboardRetentionInput(for: segmentID)
         }
+        logEditorInteractionTrace(
+            action: "text_editing",
+            phase: "begin_committed",
+            source: focusTokenPrefix,
+            fields: [
+                "target_segment_id": .string(segmentID.uuidString),
+                "is_gap": .bool(isGap)
+            ],
+            flush: true
+        )
     }
 
     func moveKeyboardNavigationUp() {
         guard activeKeyboardNavigationMode != nil else {
+            logEditorInteractionTrace(
+                action: "keyboard_navigation",
+                phase: "move_up_no_mode",
+                source: "keyboard_navigation",
+                flush: true
+            )
             textInputNavigationController.endKeyboardNavigationInteraction()
             return
         }
+        logEditorInteractionTrace(
+            action: "keyboard_navigation",
+            phase: "move_up_requested",
+            source: "keyboard_navigation"
+        )
         requestVerticalKeyboardNavigation(.up)
     }
 
     func moveKeyboardNavigationDown() {
         guard activeKeyboardNavigationMode != nil else {
+            logEditorInteractionTrace(
+                action: "keyboard_navigation",
+                phase: "move_down_no_mode",
+                source: "keyboard_navigation",
+                flush: true
+            )
             textInputNavigationController.endKeyboardNavigationInteraction()
             return
         }
+        logEditorInteractionTrace(
+            action: "keyboard_navigation",
+            phase: "move_down_requested",
+            source: "keyboard_navigation"
+        )
         requestVerticalKeyboardNavigation(.down)
     }
 
@@ -148,16 +255,35 @@ extension EditorCanvasView {
         // The floating button's touch lifecycle owns the matching end call.
         // Ending here drops the UITextView resign shield before touch-ended,
         // which can close edit mode when the cursor is already at the edge.
-        _ = textInputNavigationController.moveCursorLeft()
+        let didMove = textInputNavigationController.moveCursorLeft()
+        logEditorInteractionTrace(
+            action: "keyboard_navigation",
+            phase: "cursor_left",
+            source: "keyboard_navigation",
+            fields: ["cursor_moved": .bool(didMove)],
+            flush: !didMove
+        )
     }
 
     func moveKeyboardNavigationRight() {
         // Keep retention active even when the cursor cannot move further.
         // The button touch-ended callback releases it after UIKit settles.
-        _ = textInputNavigationController.moveCursorRight()
+        let didMove = textInputNavigationController.moveCursorRight()
+        logEditorInteractionTrace(
+            action: "keyboard_navigation",
+            phase: "cursor_right",
+            source: "keyboard_navigation",
+            fields: ["cursor_moved": .bool(didMove)],
+            flush: !didMove
+        )
     }
 
     func moveToPreviousSegment() {
+        logEditorInteractionTrace(
+            action: "keyboard_navigation",
+            phase: "previous_segment_requested",
+            source: "keyboard_navigation"
+        )
         if activeKeyboardNavigationMode == .subtitleEditor {
             guard let currentID = textInputNavigationController.keyboardNavigationCurrentSegmentID(
                     fallback: editingSubtitleEditorID
@@ -167,9 +293,24 @@ extension EditorCanvasView {
                     currentID: currentID,
                     direction: .up
                   ) else {
-                textInputNavigationController.endKeyboardNavigationInteraction()
+                logEditorInteractionTrace(
+                    action: "keyboard_navigation",
+                    phase: "previous_segment_no_target",
+                    source: "keyboard_navigation",
+                    flush: true
+                )
+                textInputNavigationController.endKeyboardNavigationInteraction(preserveRetention: true)
                 return
             }
+            logEditorInteractionTrace(
+                action: "keyboard_navigation",
+                phase: "previous_segment_resolved",
+                source: "keyboard_navigation",
+                fields: [
+                    "current_segment_id": .string(currentID.uuidString),
+                    "target_segment_id": .string(targetID.uuidString)
+                ]
+            )
             beginSubtitleEditorTextEditing(
                 targetID,
                 syncPlayback: true,
@@ -184,20 +325,46 @@ extension EditorCanvasView {
                     currentID: currentID,
                     direction: .up
                   ) else {
-                textInputNavigationController.endKeyboardNavigationInteraction()
+                logEditorInteractionTrace(
+                    action: "keyboard_navigation",
+                    phase: "previous_segment_no_target",
+                    source: "keyboard_navigation",
+                    flush: true
+                )
+                textInputNavigationController.endKeyboardNavigationInteraction(preserveRetention: true)
                 return
             }
+            logEditorInteractionTrace(
+                action: "keyboard_navigation",
+                phase: "previous_segment_resolved",
+                source: "keyboard_navigation",
+                fields: [
+                    "current_segment_id": .string(currentID.uuidString),
+                    "target_segment_id": .string(targetID.uuidString)
+                ]
+            )
             beginTimelineSubtitleTextEditing(
                 targetID,
                 syncPlayback: true,
                 recenterSelection: true
             )
         } else {
+            logEditorInteractionTrace(
+                action: "keyboard_navigation",
+                phase: "previous_segment_no_mode",
+                source: "keyboard_navigation",
+                flush: true
+            )
             textInputNavigationController.endKeyboardNavigationInteraction()
         }
     }
 
     func moveToNextSegment() {
+        logEditorInteractionTrace(
+            action: "keyboard_navigation",
+            phase: "next_segment_requested",
+            source: "keyboard_navigation"
+        )
         if activeKeyboardNavigationMode == .subtitleEditor {
             guard let currentID = textInputNavigationController.keyboardNavigationCurrentSegmentID(
                     fallback: editingSubtitleEditorID
@@ -207,9 +374,24 @@ extension EditorCanvasView {
                     currentID: currentID,
                     direction: .down
                   ) else {
-                textInputNavigationController.endKeyboardNavigationInteraction()
+                logEditorInteractionTrace(
+                    action: "keyboard_navigation",
+                    phase: "next_segment_no_target",
+                    source: "keyboard_navigation",
+                    flush: true
+                )
+                textInputNavigationController.endKeyboardNavigationInteraction(preserveRetention: true)
                 return
             }
+            logEditorInteractionTrace(
+                action: "keyboard_navigation",
+                phase: "next_segment_resolved",
+                source: "keyboard_navigation",
+                fields: [
+                    "current_segment_id": .string(currentID.uuidString),
+                    "target_segment_id": .string(targetID.uuidString)
+                ]
+            )
             beginSubtitleEditorTextEditing(
                 targetID,
                 syncPlayback: true,
@@ -224,20 +406,46 @@ extension EditorCanvasView {
                     currentID: currentID,
                     direction: .down
                   ) else {
-                textInputNavigationController.endKeyboardNavigationInteraction()
+                logEditorInteractionTrace(
+                    action: "keyboard_navigation",
+                    phase: "next_segment_no_target",
+                    source: "keyboard_navigation",
+                    flush: true
+                )
+                textInputNavigationController.endKeyboardNavigationInteraction(preserveRetention: true)
                 return
             }
+            logEditorInteractionTrace(
+                action: "keyboard_navigation",
+                phase: "next_segment_resolved",
+                source: "keyboard_navigation",
+                fields: [
+                    "current_segment_id": .string(currentID.uuidString),
+                    "target_segment_id": .string(targetID.uuidString)
+                ]
+            )
             beginTimelineSubtitleTextEditing(
                 targetID,
                 syncPlayback: true,
                 recenterSelection: true
             )
         } else {
+            logEditorInteractionTrace(
+                action: "keyboard_navigation",
+                phase: "next_segment_no_mode",
+                source: "keyboard_navigation",
+                flush: true
+            )
             textInputNavigationController.endKeyboardNavigationInteraction()
         }
     }
 
     func beginKeyboardNavigationInteraction() {
+        logEditorInteractionTrace(
+            action: "keyboard_navigation_touch",
+            phase: "began",
+            source: "keyboard_navigation"
+        )
         if activeKeyboardNavigationMode == .subtitleEditor {
             textInputNavigationController.beginKeyboardNavigationInteraction(
                 from: editingSubtitleEditorID
@@ -258,18 +466,43 @@ extension EditorCanvasView {
         if keepsKeyboardLockedDuringTextEditing {
             preserveKeyboardForLockedEditingIfNeeded()
         }
+        logEditorInteractionTrace(
+            action: "keyboard_navigation_touch",
+            phase: "ended",
+            source: "keyboard_navigation",
+            fields: ["preserve_retention": .bool(keepsKeyboardLockedDuringTextEditing)],
+            flush: true
+        )
     }
 
     func pressKeyboardNavigationEnter() {
         guard activeKeyboardNavigationMode != nil else {
+            logEditorInteractionTrace(
+                action: "keyboard_navigation",
+                phase: "enter_no_mode",
+                source: "keyboard_navigation",
+                flush: true
+            )
             textInputNavigationController.endKeyboardNavigationInteraction()
             return
         }
         guard !keepsKeyboardLockedDuringTextEditing else {
+            logEditorInteractionTrace(
+                action: "keyboard_navigation",
+                phase: "enter_preserved_locked_editing",
+                source: "keyboard_navigation",
+                flush: true
+            )
             textInputNavigationController.endKeyboardNavigationInteraction()
             preserveKeyboardForLockedEditingIfNeeded()
             return
         }
+        logEditorInteractionTrace(
+            action: "keyboard_navigation",
+            phase: "enter_dismiss",
+            source: "keyboard_navigation",
+            flush: true
+        )
         dismissActiveSubtitleEditor()
     }
 
@@ -288,6 +521,13 @@ extension EditorCanvasView {
         focused: Bool,
         mode: KeyboardNavigationOverlayMode
     ) {
+        logEditorInteractionTrace(
+            action: "text_focus",
+            phase: focused ? "focused_event" : "blurred_event",
+            source: "\(mode)",
+            fields: ["target_segment_id": .string(segmentID.uuidString)],
+            flush: true
+        )
         if focused {
             cancelVoiceInputPanels()
             keyboardHideBeganWithActiveTextInput = false
@@ -296,30 +536,72 @@ extension EditorCanvasView {
                 .updatingFocusState(.focused)
                 .updatingKeyboardNavigation(active: textInputNavigationController.isKeyboardNavigationInteractionActive)
             pendingSubtitleSelectionAction = nil
+            logEditorInteractionTrace(
+                action: "text_focus",
+                phase: "focused_committed",
+                source: "\(mode)",
+                fields: ["target_segment_id": .string(segmentID.uuidString)],
+                flush: true
+            )
         } else if textInputNavigationController.pendingSubtitleEditorTransferTargetID != nil {
             editorMode = editorMode.updatingFocusState(.transferring)
+            logEditorInteractionTrace(
+                action: "text_focus",
+                phase: "blur_preserved_pending_transfer",
+                source: "\(mode)",
+                fields: ["target_segment_id": .string(segmentID.uuidString)],
+                flush: true
+            )
             // Prevent the editor mode from degrading to .normal while focus transfer is active
             return
         } else if textInputNavigationController.shouldIgnoreFocusLossDuringSubtitleEditorAcquisition(
             for: segmentID
         ) {
             editorMode = editorMode.updatingFocusState(.pendingAcquisition)
+            logEditorInteractionTrace(
+                action: "text_focus",
+                phase: "blur_preserved_acquisition_shield",
+                source: "\(mode)",
+                fields: ["target_segment_id": .string(segmentID.uuidString)],
+                flush: true
+            )
             // The new text view may still be claiming first responder while a stale blur
             // from the previous instance arrives. Keep the edit session alive until the
             // acquisition shield drains.
             return
         } else if textInputNavigationController.isKeyboardRetentionActive {
             editorMode = editorMode.updatingFocusState(.keyboardRetained)
+            logEditorInteractionTrace(
+                action: "text_focus",
+                phase: "blur_preserved_keyboard_retention",
+                source: "\(mode)",
+                fields: ["target_segment_id": .string(segmentID.uuidString)],
+                flush: true
+            )
             return
         } else if keepsKeyboardLockedDuringTextEditing, isEditingTextInputMode(mode, segmentID: segmentID) {
             subtitleEditTextFocusTargetID = segmentID
             editorMode = editorMode.updatingFocusState(.keyboardRetained)
             preserveKeyboardForLockedEditingIfNeeded()
+            logEditorInteractionTrace(
+                action: "text_focus",
+                phase: "blur_preserved_locked_editing",
+                source: "\(mode)",
+                fields: ["target_segment_id": .string(segmentID.uuidString)],
+                flush: true
+            )
             return
         } else if textInputNavigationController.hasActiveTextInputRegistration(
             mode: mode,
             segmentID: segmentID
         ) {
+            logEditorInteractionTrace(
+                action: "text_focus",
+                phase: "blur_ignored_active_registration",
+                source: "\(mode)",
+                fields: ["target_segment_id": .string(segmentID.uuidString)],
+                flush: true
+            )
             return
         } else if textInputNavigationController.shouldPreserveKeyboardDuringSubtitleEditorTransfer(
             from: segmentID
@@ -331,6 +613,13 @@ extension EditorCanvasView {
             .updatingSelectedSubtitleID(selectedSubtitleID ?? activeTextEditingTransferTargetID(fallback: segmentID))
             .updatingFocusState(.transferring)
             .updatingKeyboardNavigation(active: textInputNavigationController.isKeyboardNavigationInteractionActive)
+            logEditorInteractionTrace(
+                action: "text_focus",
+                phase: "blur_preserved_transfer_source",
+                source: "\(mode)",
+                fields: ["target_segment_id": .string(segmentID.uuidString)],
+                flush: true
+            )
         } else if let preservedSegmentID = textInputNavigationController.keyboardNavigationCurrentSegmentID(
             fallback: selectedSubtitleID
         ),
@@ -342,9 +631,26 @@ extension EditorCanvasView {
                 .updatingSelectedSubtitleID(selectedSubtitleID ?? preservedSegmentID)
                 .updatingFocusState(.transferring)
                 .updatingKeyboardNavigation(active: textInputNavigationController.isKeyboardNavigationInteractionActive)
+            logEditorInteractionTrace(
+                action: "text_focus",
+                phase: "blur_preserved_navigation_id",
+                source: "\(mode)",
+                fields: [
+                    "target_segment_id": .string(segmentID.uuidString),
+                    "preserved_segment_id": .string(preservedSegmentID.uuidString)
+                ],
+                flush: true
+            )
         } else if isEditingTextInputMode(mode, segmentID: segmentID) {
             editorMode = .normal(selectedID: selectedSubtitleID)
             textInputNavigationController.cancelPendingSubtitleEditorTransfer()
+            logEditorInteractionTrace(
+                action: "text_focus",
+                phase: "blur_dropped_to_normal",
+                source: "\(mode)",
+                fields: ["target_segment_id": .string(segmentID.uuidString)],
+                flush: true
+            )
         }
     }
 
@@ -370,12 +676,45 @@ extension EditorCanvasView {
         false
     }
 
+    func handleKeyboardEscapePressed() {
+        keyboardHideSuppressedByEscapeUntil = ProcessInfo.processInfo.systemUptime + 1.0
+        textInputNavigationController.keepKeyboardRetentionActive()
+        logEditorInteractionTrace(
+            action: "keyboard_escape",
+            phase: "pressed",
+            source: "keyboard",
+            flush: true
+        )
+    }
+
+    func suppressKeyboardHideForEscapeIfNeeded() -> Bool {
+        guard ProcessInfo.processInfo.systemUptime <= keyboardHideSuppressedByEscapeUntil else {
+            return false
+        }
+        keyboardHeight = max(keyboardHeight, KeyboardNavigationOverlayPolicy.simulatedKeyboardHeight)
+        keyboardHideBeganWithActiveTextInput = false
+        textInputNavigationController.keepKeyboardRetentionActive()
+        logEditorInteractionTrace(
+            action: "keyboard_hide",
+            phase: "suppressed_escape",
+            source: "keyboard",
+            flush: true
+        )
+        return true
+    }
+
     @discardableResult
     func preserveKeyboardForLockedEditingIfNeeded() -> Bool {
         guard keepsKeyboardLockedDuringTextEditing else {
             return false
         }
         textInputNavigationController.keepKeyboardRetentionActive()
+        logEditorInteractionTrace(
+            action: "keyboard_retention",
+            phase: "preserved_locked_editing",
+            source: "keyboard",
+            flush: true
+        )
         return true
     }
 
@@ -391,6 +730,16 @@ extension EditorCanvasView {
             return
         }
 
+        logEditorInteractionTrace(
+            action: "keyboard_retention_text_input",
+            phase: "routed_to_gap",
+            source: "keyboard",
+            fields: [
+                "target_segment_id": .string(segmentID.uuidString),
+                "text_length": .int(seedText.count)
+            ],
+            flush: true
+        )
         textInputNavigationController.prepareSubtitleEditorTransfer(to: segmentID, preserveKeyboard: true)
         onEditSubtitleText(segmentID, seedText)
     }

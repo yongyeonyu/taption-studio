@@ -54,6 +54,7 @@ struct EditorSettingsPopupView: View {
     let showsSpeakerSettings: Bool
     let internalBuildConfiguration: InternalBuildConfiguration?
     let showsAdPrivacyOptions: Bool
+    let showsDiagnosticsLogExport: Bool
     let temporaryWorkspaceUsage: TaptionTemporaryWorkspaceUsage
     let waveformSpeechRegionLoadState: WaveformSpeechRegionLoadState
     let onChange: (EditorInterfaceSettings) -> Void
@@ -66,6 +67,7 @@ struct EditorSettingsPopupView: View {
     let onRequestPremiumFeature: (PremiumFeature) -> Void
     let onRefreshTemporaryWorkspaceUsage: () -> Void
     let onClearTemporaryWorkspace: () -> Void
+    let onPrepareDiagnosticsLogPackage: () -> Void
     let onOpenAdPrivacyOptions: () -> Void
     let onDismiss: () -> Void
 

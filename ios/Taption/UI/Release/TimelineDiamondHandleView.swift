@@ -45,6 +45,9 @@ struct SubtitleBoundaryArrowHandleView: View {
     let totalFrames: Int
     let touchTargetHeight: CGFloat
     let visualOffsetY: CGFloat
+    let preservesKeyboardOnTouch: Bool
+    let onTouchBegan: () -> Void
+    let onTouchEnded: () -> Void
     let onBeginDrag: (SubtitleBoundaryDragBehavior) -> Void
     let onSelectSegment: () -> Void
     let onDragChanged: (Int, SubtitleBoundaryDragBehavior) -> Void
@@ -57,6 +60,7 @@ struct SubtitleBoundaryArrowHandleView: View {
     @State private var didSelectByTouch = false
     @State private var localIsMovingMode = false
     @State private var longPressWorkItem: DispatchWorkItem? = nil
+    @State private var didBeginKeyboardPreservingTouch = false
 
     var body: some View {
         let originalWidth = BoundaryHandleInteractionTuning.touchTargetSize
@@ -89,9 +93,11 @@ struct SubtitleBoundaryArrowHandleView: View {
             isHovered = hovering
         }
         .highPriorityGesture(dragGesture)
+        .simultaneousGesture(keyboardPreservingTouchGesture)
         .simultaneousGesture(
             TapGesture().onEnded {
                 guard !isInteractionActive else { return }
+                logHandleInteraction(phase: "tap_select", behavior: nil, targetFrame: nil, flush: true)
                 onSelectSegment()
             }
         )
@@ -123,6 +129,8 @@ struct SubtitleBoundaryArrowHandleView: View {
             coordinateSpace: .named(TimelineBoundaryDragCoordinateSpace.name)
         )
             .onChanged { value in
+                beginKeyboardPreservingTouchIfNeeded()
+                let wasFirstDragChange = dragTouchOffsetX == nil
                 if !didSelectByTouch {
                     didSelectByTouch = true
                     onSelectSegment()
@@ -136,6 +144,11 @@ struct SubtitleBoundaryArrowHandleView: View {
                         guard allowsMovingMode else { return }
                         localIsMovingMode = true
                         EditorHaptics.triggerMediumFeedback()
+                        logHandleInteraction(
+                            phase: "move_mode_activated",
+                            behavior: .singleEdgeMove,
+                            targetFrame: nil
+                        )
                         onBeginDrag(.singleEdgeMove)
                     }
                     longPressWorkItem = workItem
@@ -150,17 +163,45 @@ struct SubtitleBoundaryArrowHandleView: View {
                     }
                 }
                 
-                onDragChanged(targetFrame(locationX: value.location.x), localIsMovingMode ? .singleEdgeMove : .singleEdge)
+                let behavior: SubtitleBoundaryDragBehavior = localIsMovingMode ? .singleEdgeMove : .singleEdge
+                let targetFrame = targetFrame(locationX: value.location.x)
+                logHandleInteraction(
+                    phase: wasFirstDragChange ? "drag_begin" : "drag_changed",
+                    behavior: behavior,
+                    targetFrame: targetFrame,
+                    value: value
+                )
+                onDragChanged(targetFrame, behavior)
             }
             .onEnded { value in
                 longPressWorkItem?.cancel()
                 longPressWorkItem = nil
                 
-                onDragEnded(targetFrame(locationX: value.location.x), localIsMovingMode ? .singleEdgeMove : .singleEdge)
+                let behavior: SubtitleBoundaryDragBehavior = localIsMovingMode ? .singleEdgeMove : .singleEdge
+                let targetFrame = targetFrame(locationX: value.location.x)
+                logHandleInteraction(
+                    phase: "drag_ended",
+                    behavior: behavior,
+                    targetFrame: targetFrame,
+                    value: value,
+                    flush: true
+                )
+                onDragEnded(targetFrame, behavior)
                 dragTouchOffsetX = nil
                 endTouchFeedbackWithGrace()
                 didSelectByTouch = false
                 localIsMovingMode = false
+                endKeyboardPreservingTouchIfNeeded()
+            }
+    }
+
+    private var keyboardPreservingTouchGesture: some Gesture {
+        DragGesture(minimumDistance: 0)
+            .onChanged { _ in
+                beginKeyboardPreservingTouchIfNeeded()
+            }
+            .onEnded { _ in
+                endKeyboardPreservingTouchIfNeeded()
             }
     }
 
@@ -174,6 +215,69 @@ struct SubtitleBoundaryArrowHandleView: View {
         isHovered = false
         didSelectByTouch = false
         localIsMovingMode = false
+        logHandleInteraction(phase: "reset", behavior: nil, targetFrame: nil, flush: true)
+        endKeyboardPreservingTouchIfNeeded()
+    }
+
+    private func beginKeyboardPreservingTouchIfNeeded() {
+        guard preservesKeyboardOnTouch, !didBeginKeyboardPreservingTouch else { return }
+        didBeginKeyboardPreservingTouch = true
+        logHandleInteraction(phase: "keyboard_preserve_began", behavior: nil, targetFrame: nil)
+        onTouchBegan()
+    }
+
+    private func endKeyboardPreservingTouchIfNeeded() {
+        guard didBeginKeyboardPreservingTouch else { return }
+        didBeginKeyboardPreservingTouch = false
+        logHandleInteraction(phase: "keyboard_preserve_ended", behavior: nil, targetFrame: nil, flush: true)
+        onTouchEnded()
+    }
+
+    private func logHandleInteraction(
+        phase: String,
+        behavior: SubtitleBoundaryDragBehavior?,
+        targetFrame: Int?,
+        value: DragGesture.Value? = nil,
+        flush: Bool = false
+    ) {
+        var fields: [String: AutomationLogValue] = [
+            "screen": .string("editor"),
+            "input_kind": .string("touch"),
+            "handle_kind": .string("arrow"),
+            "phase": .string(phase),
+            "segment_id": .string(segmentID.uuidString),
+            "edge": .string(edge.rawValue),
+            "preserves_keyboard": .bool(preservesKeyboardOnTouch),
+            "is_moving_mode": .bool(localIsMovingMode),
+            "is_long_press_activated": .bool(localIsMovingMode),
+            "allows_moving_mode": .bool(allowsMovingMode),
+            "is_merge_preview_active": .bool(isMergePreviewActive),
+            "is_error_segment": .bool(isErrorSegment),
+            "is_touch_active": .bool(isTouchActive),
+            "is_release_grace_active": .bool(isReleaseGraceActive),
+            "original_edge_frame": .int(self.targetFrame(locationX: originX + (dragTouchOffsetX ?? 0)))
+        ]
+        if let behavior {
+            fields["behavior"] = .string(behavior.rawValue)
+        }
+        if let targetFrame {
+            fields["target_frame"] = .int(targetFrame)
+        }
+        if let value {
+            fields["start_location_x"] = .double(Double(value.startLocation.x))
+            fields["location_x"] = .double(Double(value.location.x))
+            fields["location_y"] = .double(Double(value.location.y))
+            fields["translation_x"] = .double(Double(value.translation.width))
+            fields["translation_y"] = .double(Double(value.translation.height))
+        }
+        if let dragTouchOffsetX {
+            fields["drag_touch_offset_x"] = .double(Double(dragTouchOffsetX))
+        }
+        InteractionDiagnosticsLogger.shared.log(
+            "input_subtitle_boundary_handle",
+            fields: fields,
+            flush: flush
+        )
     }
 
     private func beginTouchFeedback() {
@@ -248,6 +352,9 @@ struct DiamondHandleView: View {
     let originX: CGFloat
     let contentWidth: CGFloat
     let totalFrames: Int
+    let preservesKeyboardOnTouch: Bool
+    let onTouchBegan: () -> Void
+    let onTouchEnded: () -> Void
     let onBeginDrag: () -> Void
     let onDragChanged: (Int) -> Void
     let onDragEnded: (Int) -> Void
@@ -256,6 +363,7 @@ struct DiamondHandleView: View {
     @State private var isReleaseGraceActive = false
     @State private var releaseGraceToken = UUID()
     @State private var isHovered = false
+    @State private var didBeginKeyboardPreservingTouch = false
 
     var body: some View {
         DesktopLikeDiamondView(visualState: diamondVisualState)
@@ -274,6 +382,7 @@ struct DiamondHandleView: View {
                 isHovered = hovering
             }
             .highPriorityGesture(dragGesture)
+            .simultaneousGesture(keyboardPreservingTouchGesture)
             .accessibilityLabel(edge == .start ? "Start diamond handle" : "End diamond handle")
             .accessibilityValue(diamondVisualState.accessibilityValue)
             .accessibilityIdentifier(edge == .start ? "handle.diamond.start" : "handle.diamond.end")
@@ -314,17 +423,43 @@ struct DiamondHandleView: View {
             coordinateSpace: .named(TimelineBoundaryDragCoordinateSpace.name)
         )
             .onChanged { value in
+                beginKeyboardPreservingTouchIfNeeded()
+                let wasFirstDragChange = dragTouchOffsetX == nil
                 if dragTouchOffsetX == nil {
                     dragTouchOffsetX = value.startLocation.x - originX
                     beginTouchFeedback()
                     onBeginDrag()
                 }
-                onDragChanged(targetFrame(locationX: value.location.x))
+                let targetFrame = targetFrame(locationX: value.location.x)
+                logHandleInteraction(
+                    phase: wasFirstDragChange ? "drag_begin" : "drag_changed",
+                    targetFrame: targetFrame,
+                    value: value
+                )
+                onDragChanged(targetFrame)
             }
             .onEnded { value in
-                onDragEnded(targetFrame(locationX: value.location.x))
+                let targetFrame = targetFrame(locationX: value.location.x)
+                logHandleInteraction(
+                    phase: "drag_ended",
+                    targetFrame: targetFrame,
+                    value: value,
+                    flush: true
+                )
+                onDragEnded(targetFrame)
                 dragTouchOffsetX = nil
                 endTouchFeedbackWithGrace()
+                endKeyboardPreservingTouchIfNeeded()
+            }
+    }
+
+    private var keyboardPreservingTouchGesture: some Gesture {
+        DragGesture(minimumDistance: 0)
+            .onChanged { _ in
+                beginKeyboardPreservingTouchIfNeeded()
+            }
+            .onEnded { _ in
+                endKeyboardPreservingTouchIfNeeded()
             }
     }
 
@@ -334,6 +469,63 @@ struct DiamondHandleView: View {
         isReleaseGraceActive = false
         releaseGraceToken = UUID()
         isHovered = false
+        logHandleInteraction(phase: "reset", targetFrame: nil, flush: true)
+        endKeyboardPreservingTouchIfNeeded()
+    }
+
+    private func beginKeyboardPreservingTouchIfNeeded() {
+        guard preservesKeyboardOnTouch, !didBeginKeyboardPreservingTouch else { return }
+        didBeginKeyboardPreservingTouch = true
+        logHandleInteraction(phase: "keyboard_preserve_began", targetFrame: nil)
+        onTouchBegan()
+    }
+
+    private func endKeyboardPreservingTouchIfNeeded() {
+        guard didBeginKeyboardPreservingTouch else { return }
+        didBeginKeyboardPreservingTouch = false
+        logHandleInteraction(phase: "keyboard_preserve_ended", targetFrame: nil, flush: true)
+        onTouchEnded()
+    }
+
+    private func logHandleInteraction(
+        phase: String,
+        targetFrame: Int?,
+        value: DragGesture.Value? = nil,
+        flush: Bool = false
+    ) {
+        var fields: [String: AutomationLogValue] = [
+            "screen": .string("editor"),
+            "input_kind": .string("touch"),
+            "handle_kind": .string("diamond"),
+            "phase": .string(phase),
+            "segment_id": .string(segmentID.uuidString),
+            "edge": .string(edge.rawValue),
+            "behavior": .string(SubtitleBoundaryDragBehavior.pairedBoundary.rawValue),
+            "preserves_keyboard": .bool(preservesKeyboardOnTouch),
+            "is_selected_segment": .bool(isSelectedSegment),
+            "is_merge_preview_active": .bool(isMergePreviewActive),
+            "is_touch_active": .bool(isTouchActive),
+            "is_release_grace_active": .bool(isReleaseGraceActive),
+            "original_edge_frame": .int(self.targetFrame(locationX: originX + (dragTouchOffsetX ?? 0)))
+        ]
+        if let targetFrame {
+            fields["target_frame"] = .int(targetFrame)
+        }
+        if let value {
+            fields["start_location_x"] = .double(Double(value.startLocation.x))
+            fields["location_x"] = .double(Double(value.location.x))
+            fields["location_y"] = .double(Double(value.location.y))
+            fields["translation_x"] = .double(Double(value.translation.width))
+            fields["translation_y"] = .double(Double(value.translation.height))
+        }
+        if let dragTouchOffsetX {
+            fields["drag_touch_offset_x"] = .double(Double(dragTouchOffsetX))
+        }
+        InteractionDiagnosticsLogger.shared.log(
+            "input_subtitle_boundary_handle",
+            fields: fields,
+            flush: flush
+        )
     }
 
     private func beginTouchFeedback() {

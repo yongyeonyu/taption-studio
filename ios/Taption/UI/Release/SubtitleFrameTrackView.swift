@@ -76,6 +76,7 @@ struct SubtitleFrameTrackView: View {
             in: blockCollection.blocksByID,
             totalFrames: totalFrames
         )
+        let preservesKeyboardOnTouch = context.isTimelineTextEditingOrPreservingKeyboard
 
         let segmentBlockHeight = EditorTextScaleMetrics.timelineSegmentBlockHeight(for: editorInterfaceSettings)
         let segmentTopY = (trackHeight / 2) - (segmentBlockHeight / 2)
@@ -389,7 +390,7 @@ struct SubtitleFrameTrackView: View {
                         block.segment.id
                     ) == true
                     // Whole-segment move is owned by boundary-arrow hold; body drag remains reserved for edit-mode surface pan.
-                    let isSubtitleEditModeActive = context.editingSubtitleID != nil
+                    let isSubtitleEditModeActive = preservesKeyboardOnTouch
                     let allowsSurfacePan = isSubtitleEditModeActive
                     let displayWidth = blockLayout.block.segment.isGap ? blockLayout.width : blockLayout.visualWidth
                     let contentStartX = blockLayout.block.segment.isGap ? blockLayout.startX : blockLayout.visualX
@@ -409,16 +410,28 @@ struct SubtitleFrameTrackView: View {
                         callbacks.onSelectSubtitleSegment(selectedSegmentID, preferredFrame)
                     }
 
+                    let isActiveBlock = segmentID == context.activeSubtitleID || segmentID == context.selectedSubtitleID
+                    let isSelectedBlock = segmentID == context.selectedSubtitleID
+                    let isTextEditingBlock = context.editingSubtitleID == segmentID
+                    let hasUnsavedTextChangeBlock = context.unsavedSubtitleChanges.hasTextChange(for: segmentID)
+                    let isLongPressSelectedBlock = renderedLongPressSelectionIDs.contains(segmentID)
+                    let isOverlappingSegmentBlock = renderedOverlapSegmentIDs.contains(segmentID)
+                    let isBoundaryDragAdjustedSegmentBlock = renderedBoundaryDragAdjustedSegmentIDsForDisplay.contains(segmentID)
+                    let isInteractionLockedBlock = !subtitleTrackInteractionState.allowsSubtitleTrackGestures
+                    let showsPlayheadTailBlock = context.showsPlayheadLine
+                    let playheadContentXBlock = layout.playheadContentX
+                    let playheadVisualStateBlock = context.playheadVisualState
+
                     SegmentTimelineBlockView(
                         block: block,
-                        isActive: segmentID == context.activeSubtitleID || segmentID == context.selectedSubtitleID,
-                        isSelected: segmentID == context.selectedSubtitleID,
-                        isTextEditing: context.editingSubtitleID == segmentID,
+                        isActive: isActiveBlock,
+                        isSelected: isSelectedBlock,
+                        isTextEditing: isTextEditingBlock,
                         isSliceDeleteActive: isSliceDeleteActive,
-                        hasUnsavedTextChange: context.unsavedSubtitleChanges.hasTextChange(for: segmentID),
-                        isLongPressSelected: renderedLongPressSelectionIDs.contains(segmentID),
-                        isOverlappingSegment: renderedOverlapSegmentIDs.contains(segmentID),
-                        isBoundaryDragAdjustedSegment: renderedBoundaryDragAdjustedSegmentIDsForDisplay.contains(segmentID),
+                        hasUnsavedTextChange: hasUnsavedTextChangeBlock,
+                        isLongPressSelected: isLongPressSelectedBlock,
+                        isOverlappingSegment: isOverlappingSegmentBlock,
+                        isBoundaryDragAdjustedSegment: isBoundaryDragAdjustedSegmentBlock,
                         onTouchSelectSegment: callbacks.onTouchSelectSubtitleSegment,
                         onSelectSegment: handleSelectSegment,
                         onAddSubtitleFromSilenceSegment: callbacks.onAddSubtitleFromSilenceSegment,
@@ -428,16 +441,17 @@ struct SubtitleFrameTrackView: View {
                         onBeginTextEditing: callbacks.onBeginSubtitleTextEditing,
                         onEditText: callbacks.onEditSubtitleText,
                         onTextFocusChanged: callbacks.onTimelineTextFocusChanged,
+                        onKeyboardEscapePressed: callbacks.onKeyboardEscapePressed,
                         displayWidth: displayWidth,
                         contentWidth: layout.contentWidth,
                         contentStartX: contentStartX,
                         contentTopY: segmentCenterY - segmentBlockHeight / 2,
                         totalFrames: totalFrames,
                         drawsCanvasChrome: false,
-                        isInteractionLocked: !subtitleTrackInteractionState.allowsSubtitleTrackGestures,
-                        showsPlayheadTail: context.showsPlayheadLine,
-                        playheadContentX: layout.playheadContentX,
-                        playheadVisualState: context.playheadVisualState,
+                        isInteractionLocked: isInteractionLockedBlock,
+                        showsPlayheadTail: showsPlayheadTailBlock,
+                        playheadContentX: playheadContentXBlock,
+                        playheadVisualState: playheadVisualStateBlock,
                         allowsSurfacePan: allowsSurfacePan,
                         onBeginSurfacePan: { location in
                             beginSubtitleEditModeSegmentPan(
@@ -511,8 +525,8 @@ struct SubtitleFrameTrackView: View {
                     )
                     let supportsDirectBoundaryEditing = SubtitleSegmentEditingPresentationPolicy.supportsDirectBoundaryEditing(
                         isGap: block.segment.isGap,
-                        isEditing: context.editingSubtitleID != nil,
-                        allowsEditingBoundaryControls: context.editingSubtitleID != nil
+                        isEditing: preservesKeyboardOnTouch,
+                        allowsEditingBoundaryControls: preservesKeyboardOnTouch
                     )
                     let isStartPlayheadSnap = AttachedBoundaryPlayheadSnapPolicy.shouldUsePlayheadSnap(
                         feedback: renderedSnapFeedback,
@@ -596,6 +610,9 @@ struct SubtitleFrameTrackView: View {
                                 originX: startSnapBoundaryX,
                                 contentWidth: layout.contentWidth,
                                 totalFrames: totalFrames,
+                                preservesKeyboardOnTouch: preservesKeyboardOnTouch,
+                                onTouchBegan: callbacks.onKeyboardNavigationTouchBegan,
+                                onTouchEnded: callbacks.onKeyboardNavigationTouchEnded,
                                 onBeginDrag: {
                                     gestureManager.beginBoundaryDrag(segmentID: block.segment.id, edge: .start, behavior: .pairedBoundary, subtitles: context.subtitles, videoState: context.videoState)
                                 },
@@ -621,6 +638,9 @@ struct SubtitleFrameTrackView: View {
                                 originX: startSnapBoundaryX,
                                 contentWidth: layout.contentWidth,
                                 totalFrames: totalFrames,
+                                preservesKeyboardOnTouch: preservesKeyboardOnTouch,
+                                onTouchBegan: callbacks.onKeyboardNavigationTouchBegan,
+                                onTouchEnded: callbacks.onKeyboardNavigationTouchEnded,
                                 onBeginDrag: {
                                     gestureManager.beginBoundaryDrag(segmentID: block.segment.id, edge: .start, behavior: .pairedBoundary, subtitles: context.subtitles, videoState: context.videoState)
                                 },
@@ -638,9 +658,9 @@ struct SubtitleFrameTrackView: View {
 
                     if SubtitleSegmentEditingPresentationPolicy.showsBoundaryArrows(
                         arrowsVisible: showsSegmentBoundaryArrows,
-                        isEditing: context.editingSubtitleID != nil,
+                        isEditing: preservesKeyboardOnTouch,
                         isGap: block.segment.isGap,
-                        allowsEditingBoundaryControls: context.editingSubtitleID != nil
+                        allowsEditingBoundaryControls: preservesKeyboardOnTouch
                     ) || gestureManager.isSegmentMovingAsWhole(block.segment.id) {
                     SubtitleBoundaryArrowHandleView(
                         segmentID: block.segment.id,
@@ -654,6 +674,9 @@ struct SubtitleFrameTrackView: View {
                         totalFrames: totalFrames,
                         touchTargetHeight: startArrowTouchLayout.touchTargetHeight,
                         visualOffsetY: startArrowTouchLayout.visualOffsetY,
+                        preservesKeyboardOnTouch: preservesKeyboardOnTouch,
+                        onTouchBegan: callbacks.onKeyboardNavigationTouchBegan,
+                        onTouchEnded: callbacks.onKeyboardNavigationTouchEnded,
                         onBeginDrag: { behavior in
                             gestureManager.beginBoundaryDrag(segmentID: block.segment.id, edge: .start, behavior: behavior, subtitles: context.subtitles, videoState: context.videoState)
                         },
@@ -686,6 +709,9 @@ struct SubtitleFrameTrackView: View {
                                 originX: endSnapBoundaryX,
                                 contentWidth: layout.contentWidth,
                                 totalFrames: totalFrames,
+                                preservesKeyboardOnTouch: preservesKeyboardOnTouch,
+                                onTouchBegan: callbacks.onKeyboardNavigationTouchBegan,
+                                onTouchEnded: callbacks.onKeyboardNavigationTouchEnded,
                                 onBeginDrag: {
                                     gestureManager.beginBoundaryDrag(segmentID: block.segment.id, edge: .end, behavior: .pairedBoundary, subtitles: context.subtitles, videoState: context.videoState)
                                 },
@@ -711,6 +737,9 @@ struct SubtitleFrameTrackView: View {
                                 originX: endSnapBoundaryX,
                                 contentWidth: layout.contentWidth,
                                 totalFrames: totalFrames,
+                                preservesKeyboardOnTouch: preservesKeyboardOnTouch,
+                                onTouchBegan: callbacks.onKeyboardNavigationTouchBegan,
+                                onTouchEnded: callbacks.onKeyboardNavigationTouchEnded,
                                 onBeginDrag: {
                                     gestureManager.beginBoundaryDrag(segmentID: block.segment.id, edge: .end, behavior: .pairedBoundary, subtitles: context.subtitles, videoState: context.videoState)
                                 },
@@ -727,9 +756,9 @@ struct SubtitleFrameTrackView: View {
                     }
                     if SubtitleSegmentEditingPresentationPolicy.showsBoundaryArrows(
                         arrowsVisible: showsSegmentBoundaryArrows,
-                        isEditing: context.editingSubtitleID != nil,
+                        isEditing: preservesKeyboardOnTouch,
                         isGap: block.segment.isGap,
-                        allowsEditingBoundaryControls: context.editingSubtitleID != nil
+                        allowsEditingBoundaryControls: preservesKeyboardOnTouch
                     ) || gestureManager.isSegmentMovingAsWhole(block.segment.id) {
                     SubtitleBoundaryArrowHandleView(
                         segmentID: block.segment.id,
@@ -743,6 +772,9 @@ struct SubtitleFrameTrackView: View {
                         totalFrames: totalFrames,
                         touchTargetHeight: endArrowTouchLayout.touchTargetHeight,
                         visualOffsetY: endArrowTouchLayout.visualOffsetY,
+                        preservesKeyboardOnTouch: preservesKeyboardOnTouch,
+                        onTouchBegan: callbacks.onKeyboardNavigationTouchBegan,
+                        onTouchEnded: callbacks.onKeyboardNavigationTouchEnded,
                         onBeginDrag: { behavior in
                             gestureManager.beginBoundaryDrag(segmentID: block.segment.id, edge: .end, behavior: behavior, subtitles: context.subtitles, videoState: context.videoState)
                         },

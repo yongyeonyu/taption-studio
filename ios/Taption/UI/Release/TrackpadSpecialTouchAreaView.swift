@@ -2,7 +2,7 @@ import SwiftUI
 import Combine
 
 nonisolated enum TrackpadSpecialTouchAreaStyle {
-    static let editingBackgroundDimmingOpacity: Double = 0.70
+    static let solidBlackBackgroundOpacity: Double = 1.0
 }
 
 struct SegmentToolButtonStyle: ButtonStyle {
@@ -102,6 +102,8 @@ struct TrackpadSpecialTouchAreaView: View {
     let onScriptNext: () -> Void
     let onCursorLeft: () -> Void
     let onCursorRight: () -> Void
+    let onEditingNavigationTouchBegan: () -> Void
+    let onEditingNavigationTouchEnded: () -> Void
     let onScriptRestart: () -> Void
     let onScriptRecordToggle: () -> Void
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
@@ -114,9 +116,7 @@ struct TrackpadSpecialTouchAreaView: View {
     }
 
     private var specialBackgroundFill: Color {
-        isEditingText
-            ? Color.black.opacity(TrackpadSpecialTouchAreaStyle.editingBackgroundDimmingOpacity)
-            : editorInterfaceSettings.palette.touchWidgetBase
+        Color.black.opacity(TrackpadSpecialTouchAreaStyle.solidBlackBackgroundOpacity)
     }
 
     var body: some View {
@@ -233,6 +233,7 @@ struct TrackpadSpecialTouchAreaView: View {
             ]
         ]
     }
+}
 
 struct SpecialTouchAreaButtonStyle: ButtonStyle {
     let enabled: Bool
@@ -274,10 +275,199 @@ struct SpecialTouchAreaButtonStyle: ButtonStyle {
     }
 }
 
+private struct SpecialTouchAreaKeyboardPreservingButton<Label: View>: View {
+    let enabled: Bool
+    let preservesKeyboardOnTouch: Bool
+    let endsPreservationOnTouchUp: Bool
+    let firesActionOnTouchDown: Bool
+    let editorInterfaceSettings: EditorInterfaceSettings
+    let accentColor: Color
+    let iconColorOverride: Color?
+    let backgroundFill: Color
+    let accessibilityID: String
+    let accessibilityLabel: String
+    let diagnosticsAction: String
+    let onPressBegan: () -> Void
+    let onPressEnded: () -> Void
+    let action: () -> Void
+    @ViewBuilder let label: () -> Label
+
+    @State private var isPressActive = false
+
+    @ViewBuilder
+    var body: some View {
+        if firesActionOnTouchDown {
+            immediateTouchButton
+        } else {
+            deferredButton
+        }
+    }
+
+    private var deferredButton: some View {
+        Button {
+            beginKeyboardPreservingPressIfNeeded()
+            action()
+            endKeyboardPreservingPressIfNeeded()
+        } label: {
+            label()
+        }
+        .buttonStyle(SpecialTouchAreaButtonStyle(
+            enabled: enabled,
+            editorInterfaceSettings: editorInterfaceSettings,
+            accentColor: accentColor,
+            iconColorOverride: iconColorOverride,
+            backgroundFill: backgroundFill
+        ))
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .disabled(!enabled)
+        .simultaneousGesture(
+            DragGesture(minimumDistance: 0)
+                .onChanged { _ in
+                    beginKeyboardPreservingPressIfNeeded()
+                }
+                .onEnded { _ in
+                    endKeyboardPreservingPressIfNeeded()
+                }
+        )
+        .onDisappear {
+            cancelKeyboardPreservingPressForDisappear()
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(accessibilityLabel)
+        .accessibilityIdentifier(accessibilityID)
+    }
+
+    private var immediateTouchButton: some View {
+        label()
+            .foregroundStyle(immediateIconColor)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background(backgroundFill)
+            .overlay(
+                Rectangle()
+                    .stroke(
+                        isPressActive
+                            ? accentColor
+                            : editorInterfaceSettings.palette.divider.opacity(0.32),
+                        lineWidth: isPressActive ? 1.5 : 0.5
+                    )
+            )
+            .shadow(color: isPressActive ? accentColor.opacity(0.6) : Color.clear, radius: isPressActive ? 3 : 0)
+            .contentShape(Rectangle())
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .gesture(
+                DragGesture(minimumDistance: 0)
+                    .onChanged { _ in
+                        fireTouchDownActionIfNeeded()
+                    }
+                    .onEnded { _ in
+                        endTouchDownActionIfNeeded()
+                    }
+            )
+            .onDisappear {
+                cancelKeyboardPreservingPressForDisappear()
+            }
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(accessibilityLabel)
+            .accessibilityIdentifier(accessibilityID)
+            .accessibilityAddTraits(.isButton)
+            .accessibilityAction {
+                guard enabled else { return }
+                logInteraction(phase: "accessibility")
+                if preservesKeyboardOnTouch {
+                    onPressBegan()
+                }
+                action()
+                if preservesKeyboardOnTouch, endsPreservationOnTouchUp {
+                    onPressEnded()
+                }
+            }
+    }
+
+    private var immediateIconColor: Color {
+        if !enabled {
+            return editorInterfaceSettings.palette.mutedText.opacity(0.42)
+        }
+        if isPressActive {
+            return accentColor
+        }
+        return iconColorOverride ?? Color.white
+    }
+
+    private func fireTouchDownActionIfNeeded() {
+        guard enabled, !isPressActive else { return }
+        isPressActive = true
+        logInteraction(phase: "began")
+        if preservesKeyboardOnTouch {
+            onPressBegan()
+        }
+        DispatchQueue.main.async {
+            action()
+        }
+    }
+
+    private func endTouchDownActionIfNeeded() {
+        guard isPressActive else { return }
+        isPressActive = false
+        logInteraction(phase: "ended", flush: true)
+        guard preservesKeyboardOnTouch, endsPreservationOnTouchUp else { return }
+        onPressEnded()
+    }
+
+    private func beginKeyboardPreservingPressIfNeeded() {
+        guard preservesKeyboardOnTouch, !isPressActive else { return }
+        isPressActive = true
+        logInteraction(phase: "began")
+        onPressBegan()
+    }
+
+    private func endKeyboardPreservingPressIfNeeded() {
+        guard preservesKeyboardOnTouch, isPressActive else { return }
+        isPressActive = false
+        logInteraction(phase: "ended", flush: true)
+        guard endsPreservationOnTouchUp else { return }
+        onPressEnded()
+    }
+
+    private func cancelKeyboardPreservingPressForDisappear() {
+        guard isPressActive else { return }
+        logInteraction(phase: "cancelled", flush: true)
+        guard preservesKeyboardOnTouch, endsPreservationOnTouchUp else { return }
+        onPressEnded()
+    }
+
+    private func logInteraction(phase: String, flush: Bool = false) {
+        InteractionDiagnosticsLogger.shared.log(
+            "input_touch_special_button",
+            fields: [
+                "action": .string(diagnosticsAction),
+                "phase": .string(phase),
+                "screen": .string("editor"),
+                "screen_mode": .string(preservesKeyboardOnTouch ? "editor_text_editing" : "editor"),
+                "input_kind": .string("touch"),
+                "touch_count": .int(1),
+                "is_text_editing": .bool(preservesKeyboardOnTouch),
+                "preserves_keyboard": .bool(preservesKeyboardOnTouch),
+                "fires_on_touch_down": .bool(firesActionOnTouchDown),
+                "ends_preservation_on_touch_up": .bool(endsPreservationOnTouchUp)
+            ],
+            flush: flush
+        )
+    }
+}
+
+private extension TrackpadSpecialTouchAreaView {
     private func scriptButton(
         descriptor: TrackpadScriptKeyDescriptor,
         enabled: Bool
     ) -> some View {
+        let shouldPreserveEditingKeyboardOnPress = isEditingText && {
+            switch descriptor.action {
+            case .previous, .next, .cursorLeft, .cursorRight:
+                return true
+            case .playback, .repeatPlayback, .restart, .recordToggle:
+                return false
+            }
+        }()
         let buttonIconColor: Color? = {
             if descriptor.id == "playback" {
                 return accentColor
@@ -287,38 +477,55 @@ struct SpecialTouchAreaButtonStyle: ButtonStyle {
             }
             return nil
         }()
+        let isInteractionEnabled = enabled || shouldPreserveEditingKeyboardOnPress
+        let isVerticalKeyboardTransfer: Bool = {
+            switch descriptor.action {
+            case .previous, .next:
+                return true
+            case .cursorLeft, .cursorRight, .playback, .repeatPlayback, .restart, .recordToggle:
+                return false
+            }
+        }()
 
-        return Button {
-            handleScriptAction(descriptor.action)
-        } label: {
-            Group {
-                if let text = descriptor.text {
-                    Text(text)
-                        .font(.system(size: 15, weight: .black, design: .monospaced))
-                } else if let systemName = descriptor.systemName {
-                    Image(systemName: systemName)
-                        .font(.system(size: 12, weight: .semibold))
-                }
-            }
-            .overlay(alignment: .topLeading) {
-                if descriptor.id == "record", showsRecordPremiumBadge {
-                    PremiumCrownBadgeView(compact: true)
-                        .offset(x: -6, y: -6)
-                }
-            }
-        }
-        .buttonStyle(SpecialTouchAreaButtonStyle(
-            enabled: enabled,
+        return SpecialTouchAreaKeyboardPreservingButton(
+            enabled: isInteractionEnabled,
+            preservesKeyboardOnTouch: shouldPreserveEditingKeyboardOnPress,
+            endsPreservationOnTouchUp: !isVerticalKeyboardTransfer,
+            firesActionOnTouchDown: isVerticalKeyboardTransfer,
             editorInterfaceSettings: editorInterfaceSettings,
             accentColor: accentColor,
             iconColorOverride: buttonIconColor,
-            backgroundFill: specialBackgroundFill
-        ))
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .disabled(!enabled)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(descriptor.accessibilityLabel)
-        .accessibilityIdentifier(descriptor.accessibilityID)
+            backgroundFill: specialBackgroundFill,
+            accessibilityID: descriptor.accessibilityID,
+            accessibilityLabel: descriptor.accessibilityLabel,
+            diagnosticsAction: descriptor.id,
+            onPressBegan: onEditingNavigationTouchBegan,
+            onPressEnded: onEditingNavigationTouchEnded,
+            action: {
+                handleScriptAction(descriptor.action)
+            }
+        ) {
+            scriptButtonLabel(for: descriptor)
+        }
+    }
+
+    @ViewBuilder
+    private func scriptButtonLabel(for descriptor: TrackpadScriptKeyDescriptor) -> some View {
+        Group {
+            if let text = descriptor.text {
+                Text(text)
+                    .font(.system(size: 15, weight: .black, design: .monospaced))
+            } else if let systemName = descriptor.systemName {
+                Image(systemName: systemName)
+                    .font(.system(size: 12, weight: .semibold))
+            }
+        }
+        .overlay(alignment: .topLeading) {
+            if descriptor.id == "record", showsRecordPremiumBadge {
+                PremiumCrownBadgeView(compact: true)
+                    .offset(x: -6, y: -6)
+            }
+        }
     }
 
     private func handleScriptAction(_ action: TrackpadScriptAction) {

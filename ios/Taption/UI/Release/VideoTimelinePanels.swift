@@ -31,7 +31,7 @@ struct SubtitleSegmentsPanelView: View {
                 let putsTouchWidgetAboveTimeline = context.keepsTouchWidgetVisibleDuringEditing
                     && editorInterfaceSettings.portraitKeyboardPosition == .aboveTrackpad
                 let usesLandscapeEditingControlColumn = SubtitleSegmentsPanelLayoutMetrics.usesLandscapeEditingControlColumn(
-                    isEditingSubtitle: context.editingSubtitleID != nil,
+                    isEditingSubtitle: context.isTimelineTextEditingOrPreservingKeyboard,
                     keepsTouchWidgetVisibleDuringEditing: context.keepsTouchWidgetVisibleDuringEditing,
                     isSoftwareKeyboardVisibleDuringEditing: context.isSoftwareKeyboardVisibleDuringEditing
                 )
@@ -262,6 +262,14 @@ struct SubtitleSegmentsPanelView: View {
             totalSize: CGSize(width: totalWidth, height: trackpadHeight),
             stretchesSpecialArea: false
         )
+        let specialColumnBottomExtension = showsControlColumn
+            ? context.portraitSpecialControlColumnBottomExtension
+            : 0
+        let specialColumnHeight = trackpadHeight + specialColumnBottomExtension
+        let specialColumnLayout = TimelineTrackpadSurfaceLayout(
+            totalSize: CGSize(width: totalWidth, height: specialColumnHeight),
+            stretchesSpecialArea: specialColumnBottomExtension > 0
+        )
         let voiceSurfaceState = TimelineTrackpadVoiceSurfaceState.resolve(
             voiceScriptIsActive: context.voiceScriptState.isActive,
             hasVoiceScriptRecordingSegment: context.voiceScriptState.recordingSegmentID != nil,
@@ -291,6 +299,8 @@ struct SubtitleSegmentsPanelView: View {
                 viewportState: context.viewportState,
                 interactionState: touchWidgetPopupInteractionState,
                 forcePlayheadMovementMode: context.forceTrackpadPlayheadMovementMode,
+                allowsTwoFingerSlice: !context.isTimelineTextEditingOrPreservingKeyboard,
+                preservesKeyboardOnTouch: context.isTimelineTextEditingOrPreservingKeyboard,
                 onTouchShouldDismissEditing: callbacks.onTrackpadTouchShouldDismissEditing,
                 onTrackpadFocusFrameChanged: { frame, finished in
                     dismissPortraitEditingForTouchpadInput()
@@ -301,10 +311,20 @@ struct SubtitleSegmentsPanelView: View {
                     callbacks.onTrackpadDoubleTap(frame)
                 },
                 onTwoFingerSliceTriggered: {
+                    guard TimelineTrackpadGesturePolicy.shouldRouteTwoFingerSliceCallbacks(
+                        isEditingSubtitle: context.isTimelineTextEditingOrPreservingKeyboard
+                    ) else {
+                        return
+                    }
                     dismissPortraitEditingForTouchpadInput()
                     callbacks.onTrackpadTwoFingerSliceTriggered()
                 },
                 onTwoFingerSliceVisualOffsetChanged: { offset in
+                    guard TimelineTrackpadGesturePolicy.shouldRouteTwoFingerSliceCallbacks(
+                        isEditingSubtitle: context.isTimelineTextEditingOrPreservingKeyboard
+                    ) else {
+                        return
+                    }
                     dismissPortraitEditingForTouchpadInput()
                     callbacks.onTrackpadTwoFingerSliceVisualOffsetChanged(offset)
                 },
@@ -316,7 +336,9 @@ struct SubtitleSegmentsPanelView: View {
                 onUserNavigationStarted: {
                     dismissPortraitEditingForTouchpadInput()
                     callbacks.onUserNavigationStarted()
-                }
+                },
+                onKeyboardNavigationTouchBegan: callbacks.onKeyboardNavigationTouchBegan,
+                onKeyboardNavigationTouchEnded: callbacks.onKeyboardNavigationTouchEnded
             )
 
             if voiceSurfaceState.showsSpeechPanel, let voiceInputSpeechSessionState = context.voiceInputSpeechSessionState {
@@ -343,8 +365,9 @@ struct SubtitleSegmentsPanelView: View {
         .frame(width: mainTrackpadWidth, height: trackpadHeight)
 
         let trackpadZoomToolbar = segmentToolButtons(viewportWidth: totalWidth)
-            .frame(width: layout.zoomToolbarFrame.width, alignment: .trailing)
+            .frame(width: specialColumnLayout.zoomToolbarFrame.width, alignment: .trailing)
             .allowsHitTesting(!isTouchWidgetPopupPresented)
+        let routesSpecialNavigationToTextEditing = shouldRouteSpecialPreviousNextToTextEditing
         let trackpadSpecialArea =
             ZStack(alignment: .topLeading) {
                 TrackpadSpecialTouchAreaView(
@@ -354,8 +377,8 @@ struct SubtitleSegmentsPanelView: View {
                     isBetaMode: context.isBetaMode,
                     mode: voiceSurfaceState.specialMode,
                     showsRecordPremiumBadge: !context.isPremiumActive,
-                    isEnabled: voiceSurfaceState.specialAreaRemainsEnabled,
-                    isEditingText: context.editingSubtitleID != nil,
+                    isEnabled: routesSpecialNavigationToTextEditing || voiceSurfaceState.specialAreaRemainsEnabled,
+                    isEditingText: routesSpecialNavigationToTextEditing,
                     onTogglePlayback: togglePlaybackFromSpecialArea,
                     onToggleSelectedSubtitleLoopPlayback: toggleSelectedSubtitleLoopPlaybackFromSpecialArea,
                     onScriptPrevious: {
@@ -374,6 +397,8 @@ struct SubtitleSegmentsPanelView: View {
                         callbacks.onKeyboardNavigationMoveRight()
                         logTrackpadSpecialAction("cursor_right")
                     },
+                    onEditingNavigationTouchBegan: callbacks.onKeyboardNavigationTouchBegan,
+                    onEditingNavigationTouchEnded: callbacks.onKeyboardNavigationTouchEnded,
                     onScriptRestart: {
                         dismissPortraitEditingForTouchpadInput()
                         callbacks.onRestartVoiceScriptRecording()
@@ -386,7 +411,7 @@ struct SubtitleSegmentsPanelView: View {
                     }
                 )
             }
-            .frame(width: layout.specialAreaFrame.width, height: layout.specialAreaFrame.height)
+            .frame(width: specialColumnLayout.specialAreaFrame.width, height: specialColumnLayout.specialAreaFrame.height)
 
         let trackpadControlColumn = VStack(alignment: .trailing, spacing: TimelineTrackpadSurfaceLayout.controlColumnSpacing) {
             trackpadZoomToolbar
@@ -394,8 +419,8 @@ struct SubtitleSegmentsPanelView: View {
             Spacer(minLength: 0)
         }
         .padding(.top, TimelineTrackpadSurfaceLayout.controlColumnTopInset)
-        .frame(width: layout.controlColumnFrame.width, height: trackpadHeight, alignment: .top)
-        .background(editorInterfaceSettings.palette.touchWidgetBase)
+        .frame(width: specialColumnLayout.controlColumnFrame.width, height: specialColumnHeight, alignment: .top)
+        .background(Color.black)
 
         return ZStack(alignment: .topLeading) {
             HStack(spacing: 0) {
@@ -461,6 +486,7 @@ struct SubtitleSegmentsPanelView: View {
         let trackpadZoomToolbar = segmentToolButtons(viewportWidth: totalWidth)
             .frame(width: layout.zoomToolbarFrame.width, alignment: .trailing)
             .allowsHitTesting(!isTouchWidgetPopupPresented)
+        let routesSpecialNavigationToTextEditing = shouldRouteSpecialPreviousNextToTextEditing
         let trackpadSpecialArea = TrackpadSpecialTouchAreaView(
             isVideoLoaded: context.isVideoLoaded,
             isPlaying: context.isPlaying,
@@ -468,8 +494,8 @@ struct SubtitleSegmentsPanelView: View {
             isBetaMode: context.isBetaMode,
             mode: voiceSurfaceState.specialMode,
             showsRecordPremiumBadge: !context.isPremiumActive,
-            isEnabled: voiceSurfaceState.specialAreaRemainsEnabled,
-            isEditingText: context.editingSubtitleID != nil,
+            isEnabled: routesSpecialNavigationToTextEditing || voiceSurfaceState.specialAreaRemainsEnabled,
+            isEditingText: routesSpecialNavigationToTextEditing,
             onTogglePlayback: togglePlaybackFromSpecialArea,
             onToggleSelectedSubtitleLoopPlayback: toggleSelectedSubtitleLoopPlaybackFromSpecialArea,
             onScriptPrevious: {
@@ -488,6 +514,8 @@ struct SubtitleSegmentsPanelView: View {
                 callbacks.onKeyboardNavigationMoveRight()
                 logTrackpadSpecialAction("cursor_right")
             },
+            onEditingNavigationTouchBegan: callbacks.onKeyboardNavigationTouchBegan,
+            onEditingNavigationTouchEnded: callbacks.onKeyboardNavigationTouchEnded,
             onScriptRestart: {
                 dismissPortraitEditingForTouchpadInput()
                 callbacks.onRestartVoiceScriptRecording()
@@ -508,12 +536,12 @@ struct SubtitleSegmentsPanelView: View {
         }
         .padding(.top, TimelineTrackpadSurfaceLayout.controlColumnTopInset)
         .frame(width: layout.controlColumnFrame.width, height: trackpadHeight, alignment: .top)
-        .background(editorInterfaceSettings.palette.touchWidgetBase)
+        .background(Color.black)
     }
 
     private func triggerSpecialPrevious() {
         dismissPortraitEditingForTouchpadInput()
-        if context.editingSubtitleID != nil {
+        if shouldRouteSpecialPreviousNextToTextEditing {
             callbacks.onKeyboardNavigationMoveUp()
             logTrackpadSpecialAction("edit_previous")
         } else {
@@ -524,13 +552,17 @@ struct SubtitleSegmentsPanelView: View {
 
     private func triggerSpecialNext() {
         dismissPortraitEditingForTouchpadInput()
-        if context.editingSubtitleID != nil {
+        if shouldRouteSpecialPreviousNextToTextEditing {
             callbacks.onKeyboardNavigationMoveDown()
             logTrackpadSpecialAction("edit_next")
         } else {
             callbacks.onSelectNextVoiceScriptSegment()
             logTrackpadSpecialAction("script_next")
         }
+    }
+
+    private var shouldRouteSpecialPreviousNextToTextEditing: Bool {
+        context.isTimelineTextEditingOrPreservingKeyboard
     }
 
     private func dismissPortraitEditingForTouchpadInput() {
@@ -623,14 +655,50 @@ struct SubtitleSegmentsPanelView: View {
     }
 
     private func logTrackpadSpecialAction(_ action: String) {
-        let control = action.hasPrefix("script_") ? "script_controls" : "playback_toggle"
-        AutomationLogger.shared.log(
-            "trackpad_special_action_used",
-            fields: [
+        let control: String
+        if action.hasPrefix("script_") {
+            control = "script_controls"
+        } else if action.hasPrefix("edit_") || action.hasPrefix("cursor_") {
+            control = "edit_navigation"
+        } else {
+            control = "playback_toggle"
+        }
+        var fields: [String: AutomationLogValue] = [
                 "action": .string(action),
                 "control": .string(control),
+                "routes_special_navigation_to_text_editing": .bool(shouldRouteSpecialPreviousNextToTextEditing),
+                "has_text_navigation_context": .bool(context.keyboardNavigationController.shouldRouteSpecialNavigationToTextEditing),
+                "editing_subtitle_id": .string(context.editingSubtitleID?.uuidString ?? ""),
+                "selected_subtitle_id": .string(context.selectedSubtitleID?.uuidString ?? ""),
+                "active_subtitle_id": .string(context.activeSubtitleID?.uuidString ?? ""),
+                "keyboard_navigation_mode": .string(context.keyboardNavigationMode.map { "\($0)" } ?? ""),
+                "is_keyboard_visible_during_editing": .bool(context.isSoftwareKeyboardVisibleDuringEditing),
+                "keeps_touch_widget_visible_during_editing": .bool(context.keepsTouchWidgetVisibleDuringEditing),
+                "voice_script_active": .bool(context.voiceScriptState.isActive),
+                "is_playing": .bool(context.isPlaying),
+                "video_current_frame": .int(context.videoState.currentFrame),
+                "video_total_frames": .int(context.videoState.totalFrames),
+                "video_current_time": .double(context.videoState.currentTime),
+                "video_duration": .double(context.videoState.duration),
+                "keyboard_retention_active": .bool(context.keyboardNavigationController.isKeyboardRetentionActive),
+                "keyboard_pending_transfer_id": .string(context.keyboardNavigationController.pendingSubtitleEditorTransferTargetID?.uuidString ?? ""),
+                "keyboard_current_navigation_id": .string(context.keyboardNavigationController.keyboardNavigationCurrentSegmentID(fallback: context.selectedSubtitleID ?? context.activeSubtitleID)?.uuidString ?? ""),
+                "timeline_zoom_scale": .double(context.zoomState.wrappedValue.scale),
+                "timeline_zoom_fit_to_view": .bool(context.zoomState.wrappedValue.isFitToView),
+                "timeline_viewport_offset_x": .double(Double(context.viewportState.wrappedValue.contentOffsetX)),
                 "status": .string("ok")
-            ]
+        ]
+        AutomationLogger.shared.log(
+            "trackpad_special_action_used",
+            fields: fields
+        )
+        fields["input_kind"] = .string("trackpad_special")
+        fields["screen"] = .string("editor")
+        fields["screen_mode"] = .string(context.isTimelineTextEditingOrPreservingKeyboard ? "editor_text_editing" : "editor")
+        InteractionDiagnosticsLogger.shared.log(
+            "input_trackpad_special_action",
+            fields: fields,
+            flush: true
         )
     }
 }

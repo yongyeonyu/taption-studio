@@ -21,6 +21,7 @@ struct GlobalKeyboardShortcutView: UIViewRepresentable {
     }
 
     func updateUIView(_ uiView: GlobalKeyboardShortcutResponder, context: Context) {
+        uiView.isEditingText = isEditing
         uiView.onPlayPause = onPlayPause
         uiView.onDeleteSelected = onDeleteSelected
         uiView.onEditSelected = onEditSelected
@@ -61,6 +62,7 @@ final class GlobalKeyboardShortcutResponder: UIView {
     var onMoveUp: (() -> Void)?
     var onMoveDown: (() -> Void)?
     var onTabPressed: (() -> Void)?
+    var isEditingText = false
 
     private var activeArrowKey: UIKeyboardHIDUsage?
     private var repeatTimer: Timer?
@@ -76,6 +78,7 @@ final class GlobalKeyboardShortcutResponder: UIView {
     }
 
     @objc private func spacebarPressed() {
+        logKeyboardInput(keyName: "space", keyCode: nil, modifiers: [], phase: "pressed")
         onPlayPause?()
     }
 
@@ -142,6 +145,12 @@ final class GlobalKeyboardShortcutResponder: UIView {
 
         let keyCode = key.keyCode
         let modifiers = key.modifierFlags
+        logKeyboardInput(
+            keyName: Self.keyName(for: key),
+            keyCode: keyCode,
+            modifiers: modifiers,
+            phase: "began"
+        )
 
         // Spacebar is handled via keyCommands to avoid getting swallowed by system views.
 
@@ -180,6 +189,7 @@ final class GlobalKeyboardShortcutResponder: UIView {
             } else if hasNoRelevantModifiers {
                 if activeArrowKey != .keyboardLeftArrow {
                     activeArrowKey = .keyboardLeftArrow
+                    logKeyboardInput(keyName: "left_arrow", keyCode: keyCode, modifiers: modifiers, phase: "repeat_started")
                     onStepFrame?(-1)
                     startRepeatTimer(for: .keyboardLeftArrow) { [weak self] in
                         self?.onStepFrame?(-1)
@@ -205,6 +215,7 @@ final class GlobalKeyboardShortcutResponder: UIView {
             } else if hasNoRelevantModifiers {
                 if activeArrowKey != .keyboardRightArrow {
                     activeArrowKey = .keyboardRightArrow
+                    logKeyboardInput(keyName: "right_arrow", keyCode: keyCode, modifiers: modifiers, phase: "repeat_started")
                     onStepFrame?(1)
                     startRepeatTimer(for: .keyboardRightArrow) { [weak self] in
                         self?.onStepFrame?(1)
@@ -218,6 +229,7 @@ final class GlobalKeyboardShortcutResponder: UIView {
             if hasNoRelevantModifiers {
                 if activeArrowKey != .keyboardUpArrow {
                     activeArrowKey = .keyboardUpArrow
+                    logKeyboardInput(keyName: "up_arrow", keyCode: keyCode, modifiers: modifiers, phase: "repeat_started")
                     onMoveUp?()
                     startRepeatTimer(for: .keyboardUpArrow) { [weak self] in
                         self?.onMoveUp?()
@@ -231,6 +243,7 @@ final class GlobalKeyboardShortcutResponder: UIView {
             if hasNoRelevantModifiers {
                 if activeArrowKey != .keyboardDownArrow {
                     activeArrowKey = .keyboardDownArrow
+                    logKeyboardInput(keyName: "down_arrow", keyCode: keyCode, modifiers: modifiers, phase: "repeat_started")
                     onMoveDown?()
                     startRepeatTimer(for: .keyboardDownArrow) { [weak self] in
                         self?.onMoveDown?()
@@ -247,6 +260,13 @@ final class GlobalKeyboardShortcutResponder: UIView {
         for press in presses {
             if let key = press.key {
                 let keyCode = key.keyCode
+                logKeyboardInput(
+                    keyName: Self.keyName(for: key),
+                    keyCode: keyCode,
+                    modifiers: key.modifierFlags,
+                    phase: "ended",
+                    flush: true
+                )
                 if keyCode == activeArrowKey {
                     stopRepeat()
                 }
@@ -259,11 +279,60 @@ final class GlobalKeyboardShortcutResponder: UIView {
         for press in presses {
             if let key = press.key {
                 let keyCode = key.keyCode
+                logKeyboardInput(
+                    keyName: Self.keyName(for: key),
+                    keyCode: keyCode,
+                    modifiers: key.modifierFlags,
+                    phase: "cancelled",
+                    flush: true
+                )
                 if keyCode == activeArrowKey {
                     stopRepeat()
                 }
             }
         }
         super.pressesCancelled(presses, with: event)
+    }
+
+    private func logKeyboardInput(
+        keyName: String,
+        keyCode: UIKeyboardHIDUsage?,
+        modifiers: UIKeyModifierFlags,
+        phase: String,
+        flush: Bool = false
+    ) {
+        var fields: [String: AutomationLogValue] = [
+            "phase": .string(phase),
+            "screen": .string("editor"),
+            "screen_mode": .string(isEditingText ? "editor_text_editing" : "editor"),
+            "input_kind": .string("keyboard"),
+            "key": .string(keyName),
+            "modifiers": .string(Self.modifierDescription(modifiers)),
+            "is_text_editing": .bool(isEditingText)
+        ]
+        if let keyCode {
+            fields["key_code"] = .int(Int(keyCode.rawValue))
+        }
+        InteractionDiagnosticsLogger.shared.log(
+            "input_keyboard",
+            fields: fields,
+            flush: flush
+        )
+    }
+
+    private static func modifierDescription(_ modifiers: UIKeyModifierFlags) -> String {
+        var names: [String] = []
+        if modifiers.contains(.shift) { names.append("shift") }
+        if modifiers.contains(.control) { names.append("control") }
+        if modifiers.contains(.alternate) { names.append("alternate") }
+        if modifiers.contains(.command) { names.append("command") }
+        return names.isEmpty ? "none" : names.joined(separator: ",")
+    }
+
+    private static func keyName(for key: UIKey) -> String {
+        let name = key.charactersIgnoringModifiers.isEmpty
+            ? key.characters
+            : key.charactersIgnoringModifiers
+        return name.isEmpty ? "unknown" : name
     }
 }

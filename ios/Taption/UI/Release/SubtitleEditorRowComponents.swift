@@ -93,7 +93,7 @@ extension SubtitleEditorRowView {
                             onMoveDown: {
                                 keyboardNavigationController.onMoveDown?()
                             },
-                            onEscape: onDismissEditingTouch,
+                            onEscapePressed: onKeyboardEscapePressed,
                             onTabPressed: onTabPressed,
                             keepsKeyboardLocked: false
                         )

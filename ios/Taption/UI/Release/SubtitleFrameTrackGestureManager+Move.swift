@@ -11,6 +11,7 @@ extension SubtitleFrameTrackGestureManager {
         segmentMoveFrameSmoother.reset(anchorFrame: anchorFrame)
         segmentMoveOriginalSubtitles = subtitles
         lastSegmentMoveResolution = nil
+        lastSegmentMoveDiagnosticSignature = nil
         applySegmentMoveInsertionCursorFrame(anchorFrame)
         segmentMoveSuppressesGapCandidateAttachment = false
         let fallbackFrame = anchorFrame ?? 0
@@ -26,6 +27,17 @@ extension SubtitleFrameTrackGestureManager {
         dragPreviewClock.beginInteraction()
         callbacks?.onUserNavigationStarted()
         callbacks?.onBeginSubtitleSegmentMove(segmentID)
+        var fields = segmentMoveFields(
+            segmentID: segmentID,
+            source: subtitles,
+            videoState: videoState,
+            totalFrames: videoState.totalFrames
+        )
+        fields["anchor_frame"] = .int(anchorFrame ?? -1)
+        fields["active_segment_move_key"] = .string(activeSegmentMoveDragKey ?? "")
+        fields["initial_cursor_frame"] = .int(segmentMoveInsertionCursorFrame ?? -1)
+        fields.merge(AutomationLogger.rangeFields(prefix: "initial_cursor_range", range: segmentMoveInsertionCursorRange), uniquingKeysWith: { _, new in new })
+        AutomationLogger.shared.log("subtitle_segment_move_session_began", fields: fields)
     }
 
     @discardableResult
@@ -56,6 +68,38 @@ extension SubtitleFrameTrackGestureManager {
         applySegmentMoveInsertionCursorFrame(resolution.cursorFrame)
         applySegmentMoveInsertionCursorRange(resolution.cursorRange)
         applyBoundarySnapFeedback(resolution.snapFeedback)
+        var fields = segmentMoveFields(
+            segmentID: segmentID,
+            source: source,
+            videoState: videoState,
+            totalFrames: totalFrames
+        )
+        fields["raw_target_start_frame"] = .int(targetStartFrame)
+        fields["smoothed_target_start_frame"] = .int(smoothedTargetStartFrame)
+        fields["preview_start_frame"] = .int(resolution.previewStartFrame)
+        fields["commit_target_start_frame"] = .int(resolution.commitTargetStartFrame)
+        fields["cursor_frame"] = .int(resolution.cursorFrame)
+        fields["direction"] = .string(Self.moveDirectionName(resolution.direction))
+        fields["moved_range_count"] = .int(resolution.movedFrameRanges.count)
+        fields["suppresses_gap_candidate_attachment"] = .bool(resolution.suppressesGapCandidateAttachment)
+        fields["enable_magnet_snapping"] = .bool(enableMagnetSnapping)
+        fields["magnet_snapping_strength_step"] = .int(magnetSnappingStrengthStep)
+        fields.merge(AutomationLogger.rangeFields(prefix: "cursor_range", range: resolution.cursorRange), uniquingKeysWith: { _, new in new })
+        fields.merge(AutomationLogger.rangeFields(prefix: "moved_segment_range", range: resolution.movedFrameRanges[segmentID]), uniquingKeysWith: { _, new in new })
+        fields.merge(AutomationLogger.snapFields(prefix: "snap", feedback: resolution.snapFeedback), uniquingKeysWith: { _, new in new })
+        let signature = [
+            String(Self.diagnosticFrameBucket(smoothedTargetStartFrame)),
+            String(resolution.cursorFrame),
+            String(resolution.commitTargetStartFrame),
+            Self.moveDirectionName(resolution.direction),
+            String(resolution.suppressesGapCandidateAttachment),
+            resolution.snapFeedback?.candidateKind ?? "",
+            String(resolution.snapFeedback?.snapFrame ?? -1)
+        ].joined(separator: "|")
+        if signature != lastSegmentMoveDiagnosticSignature {
+            lastSegmentMoveDiagnosticSignature = signature
+            AutomationLogger.shared.log("subtitle_segment_move_preview_updated", fields: fields)
+        }
         return resolution.previewStartFrame
     }
 
@@ -85,6 +129,27 @@ extension SubtitleFrameTrackGestureManager {
                 magnetSnappingStrengthStep: magnetSnappingStrengthStep
             )
         }
+        var fields = segmentMoveFields(
+            segmentID: segmentID,
+            source: source,
+            videoState: videoState,
+            totalFrames: totalFrames
+        )
+        fields["raw_target_start_frame"] = .int(targetStartFrame)
+        fields["smoothed_target_start_frame"] = .int(smoothedTargetStartFrame)
+        fields["preview_start_frame"] = .int(resolution.previewStartFrame)
+        fields["commit_target_start_frame"] = .int(resolution.commitTargetStartFrame)
+        fields["cursor_frame"] = .int(resolution.cursorFrame)
+        fields["direction"] = .string(Self.moveDirectionName(resolution.direction))
+        fields["used_cached_resolution"] = .bool(lastSegmentMoveResolution?.segmentID == segmentID)
+        fields["moved_range_count"] = .int(resolution.movedFrameRanges.count)
+        fields["suppresses_gap_candidate_attachment"] = .bool(resolution.suppressesGapCandidateAttachment)
+        fields["enable_magnet_snapping"] = .bool(enableMagnetSnapping)
+        fields["magnet_snapping_strength_step"] = .int(magnetSnappingStrengthStep)
+        fields.merge(AutomationLogger.rangeFields(prefix: "cursor_range", range: resolution.cursorRange), uniquingKeysWith: { _, new in new })
+        fields.merge(AutomationLogger.rangeFields(prefix: "moved_segment_range", range: resolution.movedFrameRanges[segmentID]), uniquingKeysWith: { _, new in new })
+        fields.merge(AutomationLogger.snapFields(prefix: "snap", feedback: resolution.snapFeedback), uniquingKeysWith: { _, new in new })
+        AutomationLogger.shared.log("subtitle_segment_move_release_resolved", fields: fields)
         callbacks?.onFinishSubtitleSegmentMove(segmentID, resolution.commitTargetStartFrame)
         var transaction = Transaction(animation: nil)
         transaction.disablesAnimations = true
@@ -96,6 +161,7 @@ extension SubtitleFrameTrackGestureManager {
             segmentMoveInsertionCursorRange = nil
             segmentMoveSuppressesGapCandidateAttachment = false
             lastSegmentMoveResolution = nil
+            lastSegmentMoveDiagnosticSignature = nil
             boundaryDragPreviewFrameRanges = nil
         }
         dragPreviewClock.clearBoundaryFrameRanges()
@@ -357,6 +423,14 @@ extension SubtitleFrameTrackGestureManager {
     }
 
     func cancelSegmentMove() {
+        AutomationLogger.shared.log(
+            "subtitle_segment_move_session_cancelled",
+            fields: [
+                "active_segment_move_key": .string(activeSegmentMoveDragKey ?? ""),
+                "segment_move_cursor_frame": .int(segmentMoveInsertionCursorFrame ?? -1),
+                "status": .string("ok")
+            ]
+        )
         var transaction = Transaction(animation: nil)
         transaction.disablesAnimations = true
         withTransaction(transaction) {
@@ -367,6 +441,7 @@ extension SubtitleFrameTrackGestureManager {
             segmentMoveInsertionCursorRange = nil
             segmentMoveSuppressesGapCandidateAttachment = false
             lastSegmentMoveResolution = nil
+            lastSegmentMoveDiagnosticSignature = nil
             boundaryDragPreviewFrameRanges = nil
         }
         dragPreviewClock.clearBoundaryFrameRanges()
@@ -383,6 +458,7 @@ extension SubtitleFrameTrackGestureManager {
         activeSelectionMoveDragKey = "\(selection.anchorSegmentID.uuidString)-selection"
         selectionMoveFrameSmoother.reset(anchorFrame: selection.startFrame)
         selectionMoveOriginalSubtitles = subtitles
+        lastSelectionMoveDiagnosticSignature = nil
         segmentMovePauseLock.reset()
         dragPreviewClock.beginInteraction()
         callbacks?.onUserNavigationStarted()
@@ -396,6 +472,16 @@ extension SubtitleFrameTrackGestureManager {
             targetCursorFrame: initialCursorFrame,
             videoState: videoState
         ))
+        var fields = AutomationLogger.selectionFields(prefix: "selection", selection: selection)
+        fields["source_count"] = .int(subtitles.count)
+        fields["source_real_count"] = .int(subtitles.filter { !$0.isGap }.count)
+        fields["source_gap_count"] = .int(subtitles.filter(\.isGap).count)
+        fields["fps"] = .double(videoState.normalizedFPS)
+        fields["total_frames"] = .int(videoState.totalFrames)
+        fields["active_selection_move_key"] = .string(activeSelectionMoveDragKey ?? "")
+        fields["initial_cursor_frame"] = .int(initialCursorFrame)
+        fields.merge(AutomationLogger.rangeFields(prefix: "initial_cursor_range", range: segmentMoveInsertionCursorRange), uniquingKeysWith: { _, new in new })
+        AutomationLogger.shared.log("subtitle_selection_move_session_began", fields: fields)
     }
 
     @discardableResult
@@ -474,6 +560,29 @@ extension SubtitleFrameTrackGestureManager {
         let selectionMaxEnd = movedFrameRanges.values.map(\.endFrame).max()
             ?? (effectiveTargetStartFrame + fallbackSelectionDurationFrames)
         applySegmentMoveInsertionCursorRange(SubtitleBoundaryFrameRange(startFrame: selectionMinStart, endFrame: selectionMaxEnd))
+        var fields = AutomationLogger.selectionFields(prefix: "selection", selection: selection)
+        fields["raw_target_start_frame"] = .int(targetStartFrame)
+        fields["smoothed_target_start_frame"] = .int(smoothedTargetStartFrame)
+        fields["effective_target_start_frame"] = .int(effectiveTargetStartFrame)
+        fields["insertion_cursor_frame"] = .int(insertionCursorFrame)
+        fields["moved_range_count"] = .int(movedFrameRanges.count)
+        fields["enable_magnet_snapping"] = .bool(enableMagnetSnapping)
+        fields["magnet_snapping_strength_step"] = .int(magnetSnappingStrengthStep)
+        fields.merge(AutomationLogger.snapFields(prefix: "requested_snap", feedback: requestedSnapFeedback), uniquingKeysWith: { _, new in new })
+        fields.merge(AutomationLogger.snapFields(prefix: "active_snap", feedback: activeBoundarySnapFeedback), uniquingKeysWith: { _, new in new })
+        fields.merge(AutomationLogger.rangeFields(prefix: "cursor_range", range: segmentMoveInsertionCursorRange), uniquingKeysWith: { _, new in new })
+        let signature = [
+            String(Self.diagnosticFrameBucket(smoothedTargetStartFrame)),
+            String(Self.diagnosticFrameBucket(effectiveTargetStartFrame)),
+            String(insertionCursorFrame),
+            requestedSnapFeedback?.candidateKind ?? "",
+            String(requestedSnapFeedback?.snapFrame ?? -1),
+            "\(segmentMoveInsertionCursorRange?.startFrame ?? -1)-\(segmentMoveInsertionCursorRange?.endFrame ?? -1)"
+        ].joined(separator: "|")
+        if signature != lastSelectionMoveDiagnosticSignature {
+            lastSelectionMoveDiagnosticSignature = signature
+            AutomationLogger.shared.log("subtitle_selection_move_preview_updated", fields: fields)
+        }
         return minimumStartFrame(in: movedFrameRanges) ?? effectiveTargetStartFrame
     }
 
@@ -513,6 +622,15 @@ extension SubtitleFrameTrackGestureManager {
             pauseDuration: BoundaryHandleInteractionTuning.mergeProposalPauseDuration,
             snapDistance: BoundaryHandleInteractionTuning.mergeProposalPauseSnapDistance
         )
+        var fields = AutomationLogger.selectionFields(prefix: "selection", selection: selection)
+        fields["raw_target_start_frame"] = .int(targetStartFrame)
+        fields["smoothed_target_start_frame"] = .int(smoothedTargetStartFrame)
+        fields["effective_target_start_frame"] = .int(effectiveTargetStartFrame)
+        fields["requested_moved_range_count"] = .int(requestedMovedFrameRanges.count)
+        fields["enable_magnet_snapping"] = .bool(enableMagnetSnapping)
+        fields["magnet_snapping_strength_step"] = .int(magnetSnappingStrengthStep)
+        fields.merge(AutomationLogger.snapFields(prefix: "requested_snap", feedback: requestedSnapFeedback), uniquingKeysWith: { _, new in new })
+        AutomationLogger.shared.log("subtitle_selection_move_release_resolved", fields: fields)
         callbacks?.onFinishSubtitleSelectionMove(selection, effectiveTargetStartFrame)
         callbacks?.onCancelSubtitleSelectionMove()
         var transaction = Transaction(animation: nil)
@@ -523,6 +641,7 @@ extension SubtitleFrameTrackGestureManager {
             selectionMoveOriginalSubtitles = nil
             segmentMoveInsertionCursorFrame = nil
             segmentMoveInsertionCursorRange = nil
+            lastSelectionMoveDiagnosticSignature = nil
             boundaryDragPreviewFrameRanges = nil
         }
         dragPreviewClock.clearBoundaryFrameRanges()
@@ -753,6 +872,45 @@ extension SubtitleFrameTrackGestureManager {
         }
         _ = updateSelectionMove(selection, targetStartFrame: targetStartFrame, subtitles: subtitles, videoState: videoState, totalFrames: totalFrames)
         return selection
+    }
+}
+
+private extension SubtitleFrameTrackGestureManager {
+    static func moveDirectionName(_ direction: SubtitleSegmentDragPreviewPolicy.MoveCursorDirection) -> String {
+        switch direction {
+        case .left:
+            return "left"
+        case .right:
+            return "right"
+        case .none:
+            return "none"
+        }
+    }
+
+    func segmentMoveFields(
+        segmentID: UUID,
+        source: [SubtitleSegment],
+        videoState: VideoPresentationState,
+        totalFrames: Int
+    ) -> [String: AutomationLogValue] {
+        let segment = source.first(where: { $0.id == segmentID })
+        var fields: [String: AutomationLogValue] = [
+            "segment_id": .string(segmentID.uuidString),
+            "source_count": .int(source.count),
+            "source_real_count": .int(source.filter { !$0.isGap }.count),
+            "source_gap_count": .int(source.filter(\.isGap).count),
+            "fps": .double(videoState.normalizedFPS),
+            "total_frames": .int(totalFrames)
+        ]
+        fields.merge(
+            AutomationLogger.segmentFields(prefix: "segment", segment: segment, fps: videoState.normalizedFPS),
+            uniquingKeysWith: { _, new in new }
+        )
+        return fields
+    }
+
+    static func diagnosticFrameBucket(_ frame: Int) -> Int {
+        frame / 5
     }
 }
 

@@ -44,7 +44,6 @@ enum AppUIStrings {
     static let settingsPortraitKeyboardPositionDetail = "Swap the portrait edit touchpad between the area above or below the keyboard."
     static let settingsPortraitKeyboardBottomTitle = "Keyboard Bottom"
     static let settingsPortraitKeyboardTopTitle = "Keyboard Top"
-    static let portraitTouchpadLockKeyboardTitle = "LOCK"
     static let settingsTimeFrameWidgetTitle = "Time/Frame Widget"
     static let settingsTimeFrameWidgetDetail = "Show or hide the playhead's current frame and time indicator on the timeline."
     static let settingsSubtitlePreviewWidgetTitle = "Subtitle Preview Widget"
@@ -110,6 +109,9 @@ enum AppUIStrings {
     static let settingsTemporaryStorageDetail = "Show the app-owned temporary logs, export files, and voice capture files stored in the system temporary folder. Clear removes them all."
     static let settingsTemporaryStorageRefreshTitle = "Refresh"
     static let settingsTemporaryStorageFilesTemplate = "{count} files"
+    static let settingsDiagnosticsLogExportTitle = "Send Logs"
+    static let settingsDiagnosticsLogExportDetail = "Save current automation and interaction logs to iCloud Drive > TaptionLogs."
+    static let settingsDiagnosticsLogExportActionTitle = "Upload"
     static let settingsSilenceRemovalThresholdTitle = "Silence Removal"
     static let settingsSilenceRemovalThresholdDetail = "Auto-trim only silence gaps longer than this threshold."
     static let settingsRecordingQualityLowTitle = "Low"
@@ -438,6 +440,16 @@ enum AppUIStrings {
     static let srtExportAdGateCancelledMessage = "Subtitle save cancelled."
     static let srtExportAdGateUnavailableMessage = "Subtitle save ad unavailable."
     static let temporaryStorageClearedTemplate = "Temporary files cleared: {bytes} across {count} files."
+    static let diagnosticsLogPackagePreparedMessage = "Log package ready."
+    static let diagnosticsLogICloudExportedTemplate = "Log uploaded to iCloud Drive/TaptionLogs: {filename}"
+    static func diagnosticsLogICloudExportedMessage(filename: String) -> String {
+        diagnosticsLogICloudExportedTemplate.replacingOccurrences(of: "{filename}", with: filename)
+    }
+    static let diagnosticsLogPackageFailedTitle = "Log Export Failed"
+    static let diagnosticsLogPackageFailedTemplate = "Log export failed: {reason}"
+    static func diagnosticsLogPackageFailed(_ reason: String) -> String {
+        diagnosticsLogPackageFailedTemplate.replacingOccurrences(of: "{reason}", with: reason)
+    }
     static let purchaseStateFreeTitle = "Free"
     static let purchaseStateRemoveAdsTitle = "Premium"
     static let premiumFeatureBadgeTitle = "Premium Feature"

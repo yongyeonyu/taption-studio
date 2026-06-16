@@ -13,13 +13,14 @@ final class TaptionUITests: XCTestCase {
     private let longScrollbarSrtPath = "/Users/u_mo_c/Documents/taption/ios/Reports/Fixtures/subtitle_editor_scrollbar_long.srt"
     private let firstSubtitleText = "감사합니다"
     private let openFileTitle = "File"
-    private let voiceTitle = "Voice"
+    private let videoTitle = "Video"
     private let voiceLiveVADTitle = "Live VAD"
     private let voiceMarkStartTitle = "Mark Start"
     private let saveTitle = "Save"
     private let settingsTitle = "Settings"
     private let addRowTitle = "Row"
     private let addSubTitle = "Cap"
+    private let captionTitle = "Caption"
     private let helpTitle = "Help"
     private let exitTitle = "Exit"
     private let seekZeroTitle = "Zero"
@@ -53,6 +54,7 @@ final class TaptionUITests: XCTestCase {
         app.launchEnvironment["AISS_SUPPRESS_STARTUP_FOLDER_ACCESS_PROMPT"] = "1"
         app.launchEnvironment["AISS_APP_CHANNEL"] = "internal"
         app.launchEnvironment["AISS_PRODUCT_SURFACE"] = "beta"
+        app.launchEnvironment["AISS_ENABLE_KEYBOARD_HIDE_DEBUG"] = "1"
         for (key, value) in extraEnvironment {
             app.launchEnvironment[key] = value
         }
@@ -77,16 +79,65 @@ final class TaptionUITests: XCTestCase {
         let textInputs = app.textViews.allElementsBoundByIndex.prefix(6).map { element in
             "\(element.identifier):exists=\(element.exists),hittable=\(element.isHittable)"
         }.joined(separator: ";")
-        let upButton = app.buttons["button.keyboard_navigation.up"]
-        let downButton = app.buttons["button.keyboard_navigation.down"]
+        let previousButton = specialElement(app, id: "button.trackpad.special.previous")
+        let nextButton = specialElement(app, id: "button.trackpad.special.next")
+        let cursorLeftButton = specialElement(app, id: "button.trackpad.special.cursor_left")
+        let cursorRightButton = specialElement(app, id: "button.trackpad.special.cursor_right")
         let editorValue = app.descendants(matching: .any)["screen.editor"].value as? String ?? "nil"
         return [
             "keyboard=\(app.keyboards.firstMatch.exists)",
-            "up=\(upButton.exists)/\(upButton.isHittable)",
-            "down=\(downButton.exists)/\(downButton.isHittable)",
+            "previous=\(previousButton.exists)/\(previousButton.isHittable)",
+            "next=\(nextButton.exists)/\(nextButton.isHittable)",
+            "cursorLeft=\(cursorLeftButton.exists)/\(cursorLeftButton.isHittable)",
+            "cursorRight=\(cursorRightButton.exists)/\(cursorRightButton.isHittable)",
             "editorValue=\(editorValue)",
             "textInputs=[\(textInputs)]"
         ].joined(separator: " ")
+    }
+
+    private func specialElement(_ app: XCUIApplication, id: String) -> XCUIElement {
+        app.descendants(matching: .any)[id]
+    }
+
+    private func keyboardHideCount(_ app: XCUIApplication) -> Int {
+        let editorValue = app.descendants(matching: .any)["screen.editor"].value as? String ?? ""
+        let pattern = #"keyboardHide\s+(\d+)"#
+        guard let regex = try? NSRegularExpression(pattern: pattern),
+              let match = regex.firstMatch(in: editorValue, range: NSRange(editorValue.startIndex..., in: editorValue)),
+              let range = Range(match.range(at: 1), in: editorValue),
+              let count = Int(editorValue[range]) else {
+            return 0
+        }
+        return count
+    }
+
+    private func attachKeyboardAuditSnapshot(_ app: XCUIApplication, name: String) {
+        let screenshot = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        screenshot.name = name
+        screenshot.lifetime = .keepAlways
+        add(screenshot)
+
+        let summary = XCTAttachment(string: keyboardNavigationDebugSummary(app))
+        summary.name = "\(name)-debug"
+        summary.lifetime = .keepAlways
+        add(summary)
+    }
+
+    private func assertKeyboardRemainsVisibleWithoutHideEvent(
+        _ app: XCUIApplication,
+        initialHideCount: Int,
+        step: String
+    ) {
+        XCTAssertTrue(
+            app.keyboards.firstMatch.waitForExistence(timeout: 2),
+            "\(step) should keep the keyboard visible: \(keyboardNavigationDebugSummary(app))"
+        )
+        XCTAssertEqual(
+            keyboardHideCount(app),
+            initialHideCount,
+            "\(step) must not trigger keyboard hide/recreate: \(keyboardNavigationDebugSummary(app))"
+        )
+        attachKeyboardAuditSnapshot(app, name: step)
     }
 
     private func assertHelpTextContains(_ app: XCUIApplication, _ text: String, timeout: TimeInterval = 5) {
@@ -102,11 +153,10 @@ final class TaptionUITests: XCTestCase {
         XCTAssertTrue(app.descendants(matching: .any)["screen.editor"].waitForExistence(timeout: 5), "Missing screen.editor")
 
         XCTAssertTrue(app.buttons[openFileTitle].waitForExistence(timeout: 5), "Missing Open File button")
-        XCTAssertTrue(app.buttons[voiceTitle].waitForExistence(timeout: 5), "Missing Voice button")
+        XCTAssertTrue(app.buttons[videoTitle].waitForExistence(timeout: 5), "Missing Video button")
         XCTAssertTrue(app.buttons[settingsTitle].waitForExistence(timeout: 5), "Missing Settings button")
         XCTAssertTrue(app.buttons[saveTitle].waitForExistence(timeout: 5), "Missing Save button")
-        XCTAssertTrue(app.buttons[addRowTitle].waitForExistence(timeout: 5), "Missing Add Row button")
-        XCTAssertTrue(app.buttons[addSubTitle].waitForExistence(timeout: 5), "Missing Add Sub button")
+        XCTAssertTrue(app.buttons[captionTitle].waitForExistence(timeout: 5), "Missing Caption button")
         XCTAssertFalse(app.buttons["button.subtitle_undo"].exists, "Undo bottom-menu button should be removed")
         XCTAssertFalse(app.buttons["button.subtitle_redo"].exists, "Redo bottom-menu button should be removed")
         XCTAssertTrue(app.buttons[helpTitle].waitForExistence(timeout: 5), "Missing Help button")
@@ -114,7 +164,7 @@ final class TaptionUITests: XCTestCase {
 
         XCTAssertTrue(app.buttons["button.video.playPause"].firstMatch.waitForExistence(timeout: 5), "Missing play button")
         XCTAssertTrue(app.buttons[seekZeroTitle].waitForExistence(timeout: 5), "Missing seek-zero button")
-        XCTAssertTrue(app.staticTexts["subtitle_bench_60s_1080p.mp4"].waitForExistence(timeout: 15), "Missing video filename")
+        XCTAssertTrue(app.descendants(matching: .any)["label.video.filename"].waitForExistence(timeout: 15), "Missing video filename")
         XCTAssertTrue(app.descendants(matching: .any)["button.trackpad.zoom_in"].waitForExistence(timeout: 5), "Missing trackpad zoom-in button")
         XCTAssertTrue(app.descendants(matching: .any)["button.trackpad.special.playback"].waitForExistence(timeout: 5), "Missing trackpad special play/pause button")
         XCTAssertTrue(app.buttons["Del"].waitForExistence(timeout: 5), "Missing silence-row delete button")
@@ -305,11 +355,15 @@ final class TaptionUITests: XCTestCase {
             ]
         )
 
-        XCTAssertTrue(app.buttons["button.keyboard_navigation.left"].waitForExistence(timeout: 8), "Missing floating keyboard navigation overlay")
-        XCTAssertTrue(app.buttons["button.keyboard_navigation.up"].isEnabled, "Subtitle editor mode should enable the Up arrow")
-        XCTAssertTrue(app.buttons["button.keyboard_navigation.down"].isEnabled, "Subtitle editor mode should enable the Down arrow")
-        XCTAssertTrue(app.buttons["button.keyboard_navigation.left"].isEnabled, "Subtitle editor mode should enable the Left arrow")
-        XCTAssertTrue(app.buttons["button.keyboard_navigation.right"].isEnabled, "Subtitle editor mode should enable the Right arrow")
+        let previousButton = specialElement(app, id: "button.trackpad.special.previous")
+        let nextButton = specialElement(app, id: "button.trackpad.special.next")
+        let cursorLeftButton = specialElement(app, id: "button.trackpad.special.cursor_left")
+        let cursorRightButton = specialElement(app, id: "button.trackpad.special.cursor_right")
+
+        XCTAssertTrue(previousButton.waitForExistence(timeout: 8), "Missing edit-mode special widget")
+        XCTAssertTrue(nextButton.isEnabled, "Subtitle editor mode should enable the row-next button")
+        XCTAssertTrue(cursorLeftButton.isEnabled, "Subtitle editor mode should enable the cursor-left button")
+        XCTAssertTrue(cursorRightButton.isEnabled, "Subtitle editor mode should enable the cursor-right button")
     }
 
     @MainActor
@@ -321,19 +375,105 @@ final class TaptionUITests: XCTestCase {
             ]
         )
 
-        XCTAssertTrue(app.buttons["button.keyboard_navigation.down"].waitForExistence(timeout: 8), "Missing floating keyboard navigation overlay")
+        let nextButton = specialElement(app, id: "button.trackpad.special.next")
+        let previousButton = specialElement(app, id: "button.trackpad.special.previous")
+        let cursorLeftButton = specialElement(app, id: "button.trackpad.special.cursor_left")
+        let cursorRightButton = specialElement(app, id: "button.trackpad.special.cursor_right")
+
+        XCTAssertTrue(nextButton.waitForExistence(timeout: 8), "Missing edit-mode special widget")
+        XCTAssertTrue(cursorLeftButton.exists, "Missing edit-mode cursor-left button")
+        XCTAssertTrue(cursorRightButton.exists, "Missing edit-mode cursor-right button")
         XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 8), "Missing software keyboard for subtitle editor edit")
 
-        app.buttons["button.keyboard_navigation.down"].tap()
+        let initialHideCount = keyboardHideCount(app)
+        nextButton.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
         XCTAssertTrue(
             app.keyboards.firstMatch.waitForExistence(timeout: 2),
             "Moving to the next subtitle row should keep the keyboard visible: \(keyboardNavigationDebugSummary(app))"
         )
+        XCTAssertEqual(
+            keyboardHideCount(app),
+            initialHideCount,
+            "Moving to the next subtitle row must not trigger keyboard hide/recreate: \(keyboardNavigationDebugSummary(app))"
+        )
 
-        app.buttons["button.keyboard_navigation.up"].tap()
+        previousButton.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
         XCTAssertTrue(
             app.keyboards.firstMatch.waitForExistence(timeout: 2),
             "Moving back to the previous subtitle row should keep the keyboard visible: \(keyboardNavigationDebugSummary(app))"
+        )
+        XCTAssertEqual(
+            keyboardHideCount(app),
+            initialHideCount,
+            "Moving back to the previous subtitle row must not trigger keyboard hide/recreate: \(keyboardNavigationDebugSummary(app))"
+        )
+
+        cursorLeftButton.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        XCTAssertTrue(
+            app.keyboards.firstMatch.waitForExistence(timeout: 2),
+            "Cursor-left special button should keep the keyboard visible: \(keyboardNavigationDebugSummary(app))"
+        )
+        XCTAssertEqual(
+            keyboardHideCount(app),
+            initialHideCount,
+            "Cursor-left special button must not trigger keyboard hide/recreate: \(keyboardNavigationDebugSummary(app))"
+        )
+
+        cursorLeftButton.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        cursorRightButton.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        XCTAssertTrue(
+            app.keyboards.firstMatch.waitForExistence(timeout: 2),
+            "Cursor-right special button should keep the keyboard visible: \(keyboardNavigationDebugSummary(app))"
+        )
+        XCTAssertEqual(
+            keyboardHideCount(app),
+            initialHideCount,
+            "Cursor-right special button must not trigger keyboard hide/recreate: \(keyboardNavigationDebugSummary(app))"
+        )
+    }
+
+    @MainActor
+    func testLandscapeEditModeKeyboardAuditKeepsKeyboardForSpecialButtonsAndTrackpad() throws {
+        let app = launchAppWithLocalFixture(
+            extraEnvironment: [
+                "AISS_FORCE_SUBTITLE_EDITOR_INLINE_EDIT": "1",
+                "AISS_DISABLE_PLAYER_FOR_UI_TESTS": "0"
+            ]
+        )
+
+        let nextButton = specialElement(app, id: "button.trackpad.special.next")
+        let previousButton = specialElement(app, id: "button.trackpad.special.previous")
+        let trackpad = app.descendants(matching: .any)["trackpad.timeline"]
+
+        XCTAssertTrue(nextButton.waitForExistence(timeout: 8), "Missing landscape edit-mode next button")
+        XCTAssertTrue(previousButton.waitForExistence(timeout: 8), "Missing landscape edit-mode previous button")
+        XCTAssertTrue(trackpad.waitForExistence(timeout: 8), "Missing landscape trackpad")
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 8), "Missing landscape software keyboard")
+
+        let initialHideCount = keyboardHideCount(app)
+        attachKeyboardAuditSnapshot(app, name: "landscape-edit-initial")
+
+        nextButton.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        assertKeyboardRemainsVisibleWithoutHideEvent(
+            app,
+            initialHideCount: initialHideCount,
+            step: "landscape-after-next"
+        )
+
+        previousButton.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        assertKeyboardRemainsVisibleWithoutHideEvent(
+            app,
+            initialHideCount: initialHideCount,
+            step: "landscape-after-previous"
+        )
+
+        let trackpadStart = trackpad.coordinate(withNormalizedOffset: CGVector(dx: 0.45, dy: 0.50))
+        let trackpadEnd = trackpad.coordinate(withNormalizedOffset: CGVector(dx: 0.62, dy: 0.50))
+        trackpadStart.press(forDuration: 0.05, thenDragTo: trackpadEnd)
+        assertKeyboardRemainsVisibleWithoutHideEvent(
+            app,
+            initialHideCount: initialHideCount,
+            step: "landscape-after-trackpad-drag"
         )
     }
 
@@ -346,7 +486,8 @@ final class TaptionUITests: XCTestCase {
             ]
         )
 
-        XCTAssertTrue(app.buttons["button.keyboard_navigation.down"].waitForExistence(timeout: 8), "Missing floating keyboard navigation overlay")
+        let cursorLeftButton = specialElement(app, id: "button.trackpad.special.cursor_left")
+        XCTAssertTrue(cursorLeftButton.waitForExistence(timeout: 8), "Missing edit-mode special widget")
         XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 8), "Missing software keyboard for subtitle editor edit")
 
         let hideButton = app.keyboards.firstMatch.buttons
@@ -357,24 +498,7 @@ final class TaptionUITests: XCTestCase {
         hideButton.tap()
 
         XCTAssertFalse(app.keyboards.firstMatch.waitForExistence(timeout: 1.5), "Keyboard hide should dismiss the software keyboard")
-        XCTAssertFalse(app.buttons["button.keyboard_navigation.down"].waitForExistence(timeout: 1.5), "Keyboard hide should leave subtitle edit mode")
-    }
-
-    @MainActor
-    func testSubtitleEditorEscapeDismissesEditMode() throws {
-        let app = launchAppWithLocalFixture(
-            extraEnvironment: [
-                "AISS_FORCE_SUBTITLE_EDITOR_INLINE_EDIT": "1",
-                "AISS_DISABLE_PLAYER_FOR_UI_TESTS": "0"
-            ]
-        )
-
-        XCTAssertTrue(app.buttons["button.keyboard_navigation.down"].waitForExistence(timeout: 8), "Missing floating keyboard navigation overlay")
-        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 8), "Missing software keyboard for subtitle editor edit")
-
-        app.typeKey(.escape, modifierFlags: [])
-
-        XCTAssertFalse(app.buttons["button.keyboard_navigation.down"].waitForExistence(timeout: 1.5), "Escape should leave subtitle edit mode")
+        XCTAssertFalse(cursorLeftButton.waitForExistence(timeout: 1.5), "Keyboard hide should leave subtitle edit mode")
     }
 
     @MainActor
@@ -386,12 +510,13 @@ final class TaptionUITests: XCTestCase {
             ]
         )
 
-        XCTAssertTrue(app.buttons["button.keyboard_navigation.down"].waitForExistence(timeout: 8), "Missing floating keyboard navigation overlay")
+        let cursorLeftButton = specialElement(app, id: "button.trackpad.special.cursor_left")
+        XCTAssertTrue(cursorLeftButton.waitForExistence(timeout: 8), "Missing edit-mode special widget")
         XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 8), "Missing software keyboard for subtitle editor edit")
 
         app.typeKey(.return, modifierFlags: [])
 
-        XCTAssertFalse(app.buttons["button.keyboard_navigation.down"].waitForExistence(timeout: 1.5), "Return should end subtitle text input")
+        XCTAssertFalse(cursorLeftButton.waitForExistence(timeout: 1.5), "Return should end subtitle text input")
     }
 
     @MainActor
@@ -403,15 +528,152 @@ final class TaptionUITests: XCTestCase {
             ]
         )
 
-        XCTAssertTrue(app.buttons["button.keyboard_navigation.left"].waitForExistence(timeout: 8), "Missing floating keyboard navigation overlay")
-        XCTAssertTrue(app.buttons["button.keyboard_navigation.up"].isEnabled, "Timeline mode should keep the Up arrow active")
-        XCTAssertTrue(app.buttons["button.keyboard_navigation.down"].isEnabled, "Timeline mode should keep the Down arrow active")
-        XCTAssertTrue(app.buttons["button.keyboard_navigation.left"].isEnabled, "Timeline mode should keep the Left arrow active")
-        XCTAssertTrue(app.buttons["button.keyboard_navigation.right"].isEnabled, "Timeline mode should keep the Right arrow active")
+        let previousButton = specialElement(app, id: "button.trackpad.special.previous")
+        let nextButton = specialElement(app, id: "button.trackpad.special.next")
+        let cursorLeftButton = specialElement(app, id: "button.trackpad.special.cursor_left")
+        let cursorRightButton = specialElement(app, id: "button.trackpad.special.cursor_right")
+
+        XCTAssertTrue(previousButton.waitForExistence(timeout: 8), "Missing timeline edit special widget")
+        XCTAssertTrue(nextButton.isEnabled, "Timeline mode should keep the row-next button active")
+        XCTAssertTrue(cursorLeftButton.isEnabled, "Timeline mode should keep the cursor-left button active")
+        XCTAssertTrue(cursorRightButton.isEnabled, "Timeline mode should keep the cursor-right button active")
     }
 
     @MainActor
-    func testVideoWidgetFirstTapDismissesSubtitleEditorBeforeFrameJumpOpens() throws {
+    func testPortraitEditorAutomationIdentifiersExist() throws {
+        XCUIDevice.shared.orientation = .portrait
+        let app = launchAppWithLocalFixture()
+
+        XCTAssertTrue(app.descendants(matching: .any)["screen.editor"].waitForExistence(timeout: 8), "Missing screen.editor in portrait")
+        XCTAssertTrue(app.buttons[openFileTitle].waitForExistence(timeout: 5), "Missing Open File button in portrait")
+        XCTAssertTrue(app.buttons[videoTitle].waitForExistence(timeout: 5), "Missing Video button in portrait")
+        XCTAssertTrue(app.buttons[saveTitle].waitForExistence(timeout: 5), "Missing Save button in portrait")
+        XCTAssertTrue(app.buttons[captionTitle].waitForExistence(timeout: 5), "Missing Caption button in portrait")
+        XCTAssertTrue(app.buttons[settingsTitle].waitForExistence(timeout: 5), "Missing Settings button in portrait")
+        XCTAssertTrue(app.buttons[helpTitle].waitForExistence(timeout: 5), "Missing Help button in portrait")
+        XCTAssertTrue(app.buttons[exitTitle].waitForExistence(timeout: 5), "Missing Exit button in portrait")
+        XCTAssertTrue(specialElement(app, id: "button.trackpad.special.previous").waitForExistence(timeout: 5), "Missing portrait special previous button")
+        XCTAssertTrue(specialElement(app, id: "button.trackpad.special.next").exists, "Missing portrait special next button")
+        XCTAssertTrue(specialElement(app, id: "button.trackpad.special.playback").exists, "Missing portrait playback button")
+        XCTAssertTrue(specialElement(app, id: "button.trackpad.special.repeat").exists, "Missing portrait repeat button")
+        XCTAssertFalse(app.keyboards.firstMatch.exists, "Portrait normal mode should not auto-open the keyboard")
+    }
+
+    @MainActor
+    func testPortraitSubtitleEditorSpecialButtonsKeepKeyboardVisibleAcrossRows() throws {
+        XCUIDevice.shared.orientation = .portrait
+        let app = launchAppWithLocalFixture(
+            extraEnvironment: [
+                "AISS_FORCE_SUBTITLE_EDITOR_INLINE_EDIT": "1",
+                "AISS_DISABLE_PLAYER_FOR_UI_TESTS": "0"
+            ]
+        )
+
+        let nextButton = specialElement(app, id: "button.trackpad.special.next")
+        let previousButton = specialElement(app, id: "button.trackpad.special.previous")
+        let cursorLeftButton = specialElement(app, id: "button.trackpad.special.cursor_left")
+        let cursorRightButton = specialElement(app, id: "button.trackpad.special.cursor_right")
+
+        XCTAssertTrue(nextButton.waitForExistence(timeout: 8), "Missing portrait edit-mode special widget")
+        XCTAssertTrue(cursorLeftButton.waitForExistence(timeout: 8), "Missing portrait cursor-left button")
+        XCTAssertTrue(cursorRightButton.waitForExistence(timeout: 8), "Missing portrait cursor-right button")
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 8), "Missing software keyboard for portrait subtitle editor edit")
+
+        let initialHideCount = keyboardHideCount(app)
+        nextButton.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        XCTAssertTrue(
+            app.keyboards.firstMatch.waitForExistence(timeout: 2),
+            "Portrait next-row navigation should keep the keyboard visible: \(keyboardNavigationDebugSummary(app))"
+        )
+        XCTAssertEqual(
+            keyboardHideCount(app),
+            initialHideCount,
+            "Portrait next-row navigation must not trigger keyboard hide/recreate: \(keyboardNavigationDebugSummary(app))"
+        )
+
+        previousButton.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        XCTAssertTrue(
+            app.keyboards.firstMatch.waitForExistence(timeout: 2),
+            "Portrait previous-row navigation should keep the keyboard visible: \(keyboardNavigationDebugSummary(app))"
+        )
+        XCTAssertEqual(
+            keyboardHideCount(app),
+            initialHideCount,
+            "Portrait previous-row navigation must not trigger keyboard hide/recreate: \(keyboardNavigationDebugSummary(app))"
+        )
+
+        cursorLeftButton.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        XCTAssertTrue(
+            app.keyboards.firstMatch.waitForExistence(timeout: 2),
+            "Portrait cursor-left special button should keep the keyboard visible: \(keyboardNavigationDebugSummary(app))"
+        )
+        XCTAssertEqual(
+            keyboardHideCount(app),
+            initialHideCount,
+            "Portrait cursor-left special button must not trigger keyboard hide/recreate: \(keyboardNavigationDebugSummary(app))"
+        )
+
+        cursorLeftButton.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        cursorRightButton.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        XCTAssertTrue(
+            app.keyboards.firstMatch.waitForExistence(timeout: 2),
+            "Portrait cursor-right special button should keep the keyboard visible: \(keyboardNavigationDebugSummary(app))"
+        )
+        XCTAssertEqual(
+            keyboardHideCount(app),
+            initialHideCount,
+            "Portrait cursor-right special button must not trigger keyboard hide/recreate: \(keyboardNavigationDebugSummary(app))"
+        )
+    }
+
+    @MainActor
+    func testPortraitEditModeKeyboardAuditKeepsKeyboardForSpecialButtonsAndTrackpad() throws {
+        XCUIDevice.shared.orientation = .portrait
+        let app = launchAppWithLocalFixture(
+            extraEnvironment: [
+                "AISS_FORCE_SUBTITLE_EDITOR_INLINE_EDIT": "1",
+                "AISS_DISABLE_PLAYER_FOR_UI_TESTS": "0"
+            ]
+        )
+
+        let nextButton = specialElement(app, id: "button.trackpad.special.next")
+        let previousButton = specialElement(app, id: "button.trackpad.special.previous")
+        let trackpad = app.descendants(matching: .any)["trackpad.timeline"]
+
+        XCTAssertTrue(nextButton.waitForExistence(timeout: 8), "Missing portrait edit-mode next button")
+        XCTAssertTrue(previousButton.waitForExistence(timeout: 8), "Missing portrait edit-mode previous button")
+        XCTAssertTrue(trackpad.waitForExistence(timeout: 8), "Missing portrait trackpad")
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 8), "Missing portrait software keyboard")
+
+        let initialHideCount = keyboardHideCount(app)
+        attachKeyboardAuditSnapshot(app, name: "portrait-edit-initial")
+
+        nextButton.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        assertKeyboardRemainsVisibleWithoutHideEvent(
+            app,
+            initialHideCount: initialHideCount,
+            step: "portrait-after-next"
+        )
+
+        previousButton.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        assertKeyboardRemainsVisibleWithoutHideEvent(
+            app,
+            initialHideCount: initialHideCount,
+            step: "portrait-after-previous"
+        )
+
+        let trackpadStart = trackpad.coordinate(withNormalizedOffset: CGVector(dx: 0.45, dy: 0.50))
+        let trackpadEnd = trackpad.coordinate(withNormalizedOffset: CGVector(dx: 0.62, dy: 0.50))
+        trackpadStart.press(forDuration: 0.05, thenDragTo: trackpadEnd)
+        assertKeyboardRemainsVisibleWithoutHideEvent(
+            app,
+            initialHideCount: initialHideCount,
+            step: "portrait-after-trackpad-drag"
+        )
+    }
+
+    @MainActor
+    func testVideoWidgetTapKeepsSubtitleEditorKeyboardVisible() throws {
         let app = launchAppWithLocalFixture(
             extraEnvironment: [
                 "AISS_FORCE_SUBTITLE_EDITOR_INLINE_EDIT": "1",
@@ -422,25 +684,19 @@ final class TaptionUITests: XCTestCase {
 
         XCTAssertTrue(app.descendants(matching: .any)["screen.editor"].waitForExistence(timeout: 8), "Missing editor screen")
         XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 8), "Missing software keyboard for subtitle-editor edit")
+        let videoPanel = app.descendants(matching: .any)["panel.video_player"]
+        XCTAssertTrue(videoPanel.waitForExistence(timeout: 8), "Missing video panel")
         let playPauseButton = app.buttons["button.video.playPause"].firstMatch
         XCTAssertTrue(playPauseButton.waitForExistence(timeout: 8), "Missing footer play button")
+        let initialHideCount = keyboardHideCount(app)
 
-        let playerCenterCoordinate = app.coordinate(withNormalizedOffset: CGVector(dx: 0.75, dy: 0.30))
-
-        playerCenterCoordinate.tap()
-        XCTAssertFalse(
-            app.keyboards.firstMatch.waitForExistence(timeout: 1.0),
-            "The first video-widget tap should dismiss the keyboard"
+        videoPanel.coordinate(withNormalizedOffset: CGVector(dx: 0.50, dy: 0.50)).tap()
+        assertKeyboardRemainsVisibleWithoutHideEvent(
+            app,
+            initialHideCount: initialHideCount,
+            step: "landscape-after-video-widget-tap"
         )
-        XCTAssertTrue(playPauseButton.exists, "The play button should exist")
-        XCTAssertEqual(playPauseButton.label, "▶", "The first video-widget tap should not toggle playback")
-
-        playerCenterCoordinate.tap()
-        XCTAssertTrue(
-            playPauseButton.waitForExistence(timeout: 5),
-            "The second video-widget tap should resume normal player interaction after the dismiss-only touch"
-        )
-        XCTAssertEqual(playPauseButton.label, "||", "The second video-widget tap should toggle playback to playing")
+        XCTAssertTrue(playPauseButton.exists, "The play button should remain available")
     }
 
     /*
@@ -833,12 +1089,13 @@ final class TaptionUITests: XCTestCase {
             extraEnvironment: ["AISS_DISABLE_PLAYER_FOR_UI_TESTS": "0"]
         )
 
-        let zoomInButton = app.descendants(matching: .any)["button.trackpad.zoom_in"]
-        XCTAssertTrue(zoomInButton.waitForExistence(timeout: 5), "Missing trackpad zoom-in button")
-        let specialAreaLeftTap = zoomInButton.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 2.0))
-        specialAreaLeftTap.tap()
+        let playbackButton = specialElement(app, id: "button.trackpad.special.playback")
+        XCTAssertTrue(playbackButton.waitForExistence(timeout: 5), "Missing special playback button")
+        playbackButton.tap()
 
-        XCTAssertTrue(app.buttons["||"].waitForExistence(timeout: 5), "Footer play button did not switch to pause after tapping the whole trackpad special area")
+        let footerPlayButton = app.buttons["button.video.playPause"].firstMatch
+        XCTAssertTrue(footerPlayButton.waitForExistence(timeout: 5), "Missing footer play button")
+        XCTAssertEqual(footerPlayButton.label, "Pause", "Footer play button did not switch to pause after tapping the special playback button")
     }
 
     @MainActor

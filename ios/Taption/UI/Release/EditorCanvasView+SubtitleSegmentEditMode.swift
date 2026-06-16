@@ -22,7 +22,7 @@ extension EditorCanvasView {
             focusTokenPrefix: "timeline-edit",
             mode: .editingTimeline(segmentID: segmentID),
             onPrepare: {
-                self.handleTimelineUserNavigationStarted()
+                self.handleTimelineUserNavigationStarted(cancelsPendingTextEditingTransfer: false)
             }
         )
     }

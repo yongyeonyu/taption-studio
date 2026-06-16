@@ -28,6 +28,18 @@
 		<string>Select and play videos from your photo library for subtitle editing.</string>
 		<key>NSSpeechRecognitionUsageDescription</key>
 		<string>taption uses Apple Speech to turn selected audio into editable subtitle text.</string>
+		<key>NSUbiquitousContainers</key>
+		<dict>
+			<key>iCloud.com.taption.app</key>
+			<dict>
+				<key>NSUbiquitousContainerIsDocumentScopePublic</key>
+				<true/>
+				<key>NSUbiquitousContainerName</key>
+				<string>Taption</string>
+				<key>NSUbiquitousContainerSupportedFolderLevels</key>
+				<string>Any</string>
+			</dict>
+		</dict>
 		<key>SKAdNetworkItems</key>
 		<array>
 			<dict>

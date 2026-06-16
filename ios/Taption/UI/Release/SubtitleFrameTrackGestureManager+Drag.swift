@@ -28,9 +28,22 @@ extension SubtitleFrameTrackGestureManager {
         boundaryDragFrameSmoother.reset(anchorFrame: boundaryAnchorFrame(segmentID: segmentID, edge: edge, subtitles: subtitles, videoState: videoState))
         boundaryDragOriginalSubtitles = originalSubtitles
         boundaryDragPreviewFrameRanges = previewFrameRanges
+        lastBoundaryDragDiagnosticSignature = nil
         dragPreviewClock.beginInteraction()
         callbacks?.onUserNavigationStarted()
         callbacks?.onBeginSubtitleBoundaryDrag(segmentID, edge, behavior)
+        var fields = baseBoundaryDragFields(
+            segmentID: segmentID,
+            edge: edge,
+            behavior: behavior,
+            source: originalSubtitles,
+            fps: videoState.normalizedFPS,
+            totalFrames: videoState.totalFrames
+        )
+        fields["is_continuing_same_drag"] = .bool(isContinuingSameBoundaryDrag)
+        fields["anchor_frame"] = .int(activeBoundaryDragFrame ?? -1)
+        fields["active_drag_key"] = .string(activeBoundaryDragKey ?? "")
+        AutomationLogger.shared.log("subtitle_boundary_drag_session_began", fields: fields)
     }
 
     func updateBoundaryDrag(
@@ -55,6 +68,20 @@ extension SubtitleFrameTrackGestureManager {
                 edge: edge,
                 fps: videoState.normalizedFPS
            ) {
+            logBoundaryDragDecision(
+                "subtitle_boundary_drag_preview_rejected",
+                segmentID: segmentID,
+                edge: edge,
+                behavior: behavior,
+                source: source,
+                videoState: videoState,
+                totalFrames: totalFrames,
+                extra: [
+                    "reason": .string("paired_boundary_detached"),
+                    "raw_target_frame": .int(targetFrame),
+                    "smoothed_target_frame": .int(smoothedTargetFrame)
+                ]
+            )
             updateBoundaryMergePreview(nil)
             applyBoundarySnapFeedback(nil)
             return
@@ -199,6 +226,46 @@ extension SubtitleFrameTrackGestureManager {
         } else {
             applyBoundarySnapFeedback(displaySnapFeedback)
         }
+        var fields = baseBoundaryDragFields(
+            segmentID: segmentID,
+            edge: edge,
+            behavior: behavior,
+            source: source,
+            fps: videoState.normalizedFPS,
+            totalFrames: totalFrames
+        )
+        fields["raw_target_frame"] = .int(targetFrame)
+        fields["smoothed_target_frame"] = .int(smoothedTargetFrame)
+        fields["effective_target_frame"] = .int(effectiveTargetFrame)
+        fields["adjusted_target_frame"] = .int(adjustedTargetFrame)
+        fields["preview_target_frame"] = .int(previewTargetFrame)
+        fields["playhead_frame"] = .int(playheadFrame)
+        fields["single_gap_attachment_frame"] = .int(singleGapAttachmentFrame ?? -1)
+        fields["enable_magnet_snapping"] = .bool(enableMagnetSnapping)
+        fields["magnet_snapping_strength_step"] = .int(magnetSnappingStrengthStep)
+        fields["active_boundary_drag_frame"] = .int(activeBoundaryDragFrame ?? -1)
+        fields["segment_move_cursor_frame"] = .int(segmentMoveInsertionCursorFrame ?? -1)
+        fields.merge(AutomationLogger.rangeFields(prefix: "segment_move_cursor_range", range: segmentMoveInsertionCursorRange), uniquingKeysWith: { _, new in new })
+        fields.merge(AutomationLogger.rangeFields(prefix: "preview_range", range: previewFrameRanges[segmentID]), uniquingKeysWith: { _, new in new })
+        fields.merge(AutomationLogger.snapFields(prefix: "resolved_snap", feedback: resolvedSnapFeedback), uniquingKeysWith: { _, new in new })
+        fields.merge(AutomationLogger.snapFields(prefix: "display_snap", feedback: displaySnapFeedback), uniquingKeysWith: { _, new in new })
+        fields.merge(AutomationLogger.proposalFields(prefix: "requested_proposal", proposal: requestedProposal), uniquingKeysWith: { _, new in new })
+        fields.merge(AutomationLogger.proposalFields(prefix: "proposal", proposal: proposal), uniquingKeysWith: { _, new in new })
+        let signature = [
+            behavior.rawValue,
+            String(Self.diagnosticFrameBucket(smoothedTargetFrame)),
+            String(Self.diagnosticFrameBucket(previewTargetFrame)),
+            String(singleGapAttachmentFrame ?? -1),
+            String(segmentMoveInsertionCursorFrame ?? -1),
+            "\(segmentMoveInsertionCursorRange?.startFrame ?? -1)-\(segmentMoveInsertionCursorRange?.endFrame ?? -1)",
+            displaySnapFeedback?.candidateKind ?? "",
+            String(displaySnapFeedback?.snapFrame ?? -1),
+            proposal.map { "\($0.target.rawValue)|\(AutomationLogger.idList($0.coveredSegmentIDs))" } ?? "none"
+        ].joined(separator: "|")
+        if signature != lastBoundaryDragDiagnosticSignature {
+            lastBoundaryDragDiagnosticSignature = signature
+            AutomationLogger.shared.log("subtitle_boundary_drag_preview_updated", fields: fields)
+        }
         guard behavior != .singleEdgeMove else { return }
         guard previewFrameRanges != boundaryDragPreviewFrameRanges else { return }
         dragPreviewClock.scheduleBoundaryFrameRanges(previewFrameRanges)
@@ -226,6 +293,20 @@ extension SubtitleFrameTrackGestureManager {
                 edge: edge,
                 fps: videoState.normalizedFPS
            ) {
+            logBoundaryDragDecision(
+                "subtitle_boundary_drag_release_rejected",
+                segmentID: segmentID,
+                edge: edge,
+                behavior: behavior,
+                source: source,
+                videoState: videoState,
+                totalFrames: totalFrames,
+                extra: [
+                    "reason": .string("paired_boundary_detached"),
+                    "raw_target_frame": .int(targetFrame),
+                    "smoothed_target_frame": .int(smoothedTargetFrame)
+                ]
+            )
             callbacks?.onCancelSubtitleBoundaryDrag()
             clearBoundaryDragPreview()
             return
@@ -278,14 +359,15 @@ extension SubtitleFrameTrackGestureManager {
             magnetSnappingStrengthStep: magnetSnappingStrengthStep
         )
         let adjustedTargetFrame = resolvedSnapFeedback?.snapFrame ?? effectiveTargetFrame
-        var finalTargetFrame = Self.singleGapAttachmentFrameIfNearOneGapClose(
+        let singleGapAttachmentFrame = Self.singleGapAttachmentFrameIfNearOneGapClose(
             source: source,
             segmentID: segmentID,
             edge: edge,
             requestedFrame: targetFrame,
             fps: videoState.normalizedFPS,
             enableMagnetSnapping: enableMagnetSnapping
-        ) ?? Self.correctedBoundaryDragFinishFrame(
+        )
+        let correctedTargetFrame = Self.correctedBoundaryDragFinishFrame(
             source: source,
             segmentID: segmentID,
             edge: edge,
@@ -299,6 +381,8 @@ extension SubtitleFrameTrackGestureManager {
             enableMagnetSnapping: enableMagnetSnapping,
             magnetSnappingStrengthStep: magnetSnappingStrengthStep
         )
+        var finalTargetFrame = singleGapAttachmentFrame ?? correctedTargetFrame
+        var finalTargetSource = singleGapAttachmentFrame == nil ? "corrected" : "single_gap_attachment"
         // [STRICT CONTRACT - DO NOT MODIFY WITHOUT CAUTION]
         // 자막 전체 이동 모드(singleEdgeMove) 릴리즈 시, 
         // 최종 targetStartFrame 결정은 raw finger frame이 아니라 
@@ -307,11 +391,13 @@ extension SubtitleFrameTrackGestureManager {
         if behavior == .singleEdgeMove,
            let cursorRange = segmentMoveInsertionCursorRange {
             finalTargetFrame = edge == .start ? cursorRange.startFrame : cursorRange.endFrame
+            finalTargetSource = "segment_move_cursor_range"
         } else if behavior == .singleEdgeMove,
                   let insertionCursorFrame = segmentMoveInsertionCursorFrame {
             finalTargetFrame = insertionCursorFrame
+            finalTargetSource = "segment_move_cursor_frame"
         }
-        if let proposal = SubtitleSegmentMergeProposal.resolveForDrag(
+        let releaseProposal = SubtitleSegmentMergeProposal.resolveForDrag(
             from: source,
             segmentID: segmentID,
             edge: edge,
@@ -321,7 +407,36 @@ extension SubtitleFrameTrackGestureManager {
             totalFrames: totalFrames,
             enableMagnetSnapping: enableMagnetSnapping,
             magnetSnappingStrengthStep: magnetSnappingStrengthStep
-        ) {
+        )
+        var fields = baseBoundaryDragFields(
+            segmentID: segmentID,
+            edge: edge,
+            behavior: behavior,
+            source: source,
+            fps: videoState.normalizedFPS,
+            totalFrames: totalFrames
+        )
+        fields["raw_target_frame"] = .int(targetFrame)
+        fields["smoothed_target_frame"] = .int(smoothedTargetFrame)
+        fields["effective_target_frame"] = .int(effectiveTargetFrame)
+        fields["adjusted_target_frame"] = .int(adjustedTargetFrame)
+        fields["corrected_target_frame"] = .int(correctedTargetFrame)
+        fields["final_target_frame"] = .int(finalTargetFrame)
+        fields["final_target_source"] = .string(finalTargetSource)
+        fields["playhead_frame"] = .int(playheadFrame)
+        fields["single_gap_attachment_frame"] = .int(singleGapAttachmentFrame ?? -1)
+        fields["enable_magnet_snapping"] = .bool(enableMagnetSnapping)
+        fields["magnet_snapping_strength_step"] = .int(magnetSnappingStrengthStep)
+        fields["segment_move_cursor_frame"] = .int(segmentMoveInsertionCursorFrame ?? -1)
+        fields.merge(AutomationLogger.rangeFields(prefix: "segment_move_cursor_range", range: segmentMoveInsertionCursorRange), uniquingKeysWith: { _, new in new })
+        fields.merge(AutomationLogger.snapFields(prefix: "resolved_snap", feedback: resolvedSnapFeedback), uniquingKeysWith: { _, new in new })
+        fields.merge(AutomationLogger.proposalFields(prefix: "requested_proposal", proposal: requestedProposal), uniquingKeysWith: { _, new in new })
+        fields.merge(AutomationLogger.proposalFields(prefix: "release_proposal", proposal: releaseProposal), uniquingKeysWith: { _, new in new })
+        fields["is_overwrite_triggered"] = .bool(releaseProposal?.allowsOverwrite ?? false)
+        fields["overwritten_segment_ids"] = .string(AutomationLogger.idList(releaseProposal?.coveredSegmentIDs ?? []))
+        fields["result"] = .string(releaseProposal == nil ? "finish_requested" : "merge_popup_requested")
+        AutomationLogger.shared.log("subtitle_boundary_drag_release_resolved", fields: fields)
+        if let proposal = releaseProposal {
             callbacks?.onCancelSubtitleBoundaryDrag()
             activeBoundaryDragFrame = nil
             clearBoundaryDragPreview()
@@ -334,6 +449,16 @@ extension SubtitleFrameTrackGestureManager {
     }
 
     func clearBoundaryDragPreview() {
+        let previousDragKey = activeBoundaryDragKey
+        let previousSegmentMoveKey = activeSegmentMoveDragKey
+        let previousSelectionMoveKey = activeSelectionMoveDragKey
+        let hadPreviewState = activeBoundaryDragKey != nil
+            || activeBoundaryMergePreview != nil
+            || activeBoundarySnapFeedback != nil
+            || activeBoundaryDragFrame != nil
+            || boundaryDragPreviewFrameRanges != nil
+            || segmentMoveInsertionCursorFrame != nil
+            || segmentMoveInsertionCursorRange != nil
         var transaction = Transaction(animation: nil)
         transaction.disablesAnimations = true
         withTransaction(transaction) {
@@ -345,6 +470,7 @@ extension SubtitleFrameTrackGestureManager {
             boundaryDragPreviewFrameRanges = nil
             segmentMoveInsertionCursorFrame = nil
             segmentMoveInsertionCursorRange = nil
+            lastBoundaryDragDiagnosticSignature = nil
             boundaryMergePauseSignature = nil
             boundaryMergePauseFrame = nil
             boundaryMergePauseUntil = nil
@@ -352,6 +478,16 @@ extension SubtitleFrameTrackGestureManager {
         dragPreviewClock.clearBoundaryFrameRanges()
         dragPreviewClock.endInteraction()
         boundaryDragFrameSmoother.reset()
+        guard hadPreviewState else { return }
+        AutomationLogger.shared.log(
+            "subtitle_boundary_drag_preview_cleared",
+            fields: [
+                "previous_boundary_drag_key": .string(previousDragKey ?? ""),
+                "previous_segment_move_key": .string(previousSegmentMoveKey ?? ""),
+                "previous_selection_move_key": .string(previousSelectionMoveKey ?? ""),
+                "status": .string("ok")
+            ]
+        )
     }
 
     func wholeSegmentInsertionCursorPreview(
@@ -472,6 +608,15 @@ extension SubtitleFrameTrackGestureManager {
     }
 
     func cancelBoundaryDrag() {
+        AutomationLogger.shared.log(
+            "subtitle_boundary_drag_session_cancelled",
+            fields: [
+                "active_boundary_drag_key": .string(activeBoundaryDragKey ?? ""),
+                "active_segment_move_key": .string(activeSegmentMoveDragKey ?? ""),
+                "active_selection_move_key": .string(activeSelectionMoveDragKey ?? ""),
+                "status": .string("ok")
+            ]
+        )
         callbacks?.onCancelSubtitleBoundaryDrag()
         activeBoundaryDragFrame = nil
         clearBoundaryDragPreview()
@@ -667,6 +812,73 @@ extension SubtitleFrameTrackGestureManager {
         // Do not let drag smoothing keep a stale overwrite proposal alive when
         // the user's actual release point only closes a single gap.
         return rawProposal == nil ? rawAdjustedTargetFrame : candidateTargetFrame
+    }
+}
+
+private extension SubtitleFrameTrackGestureManager {
+    func baseBoundaryDragFields(
+        segmentID: UUID,
+        edge: SubtitleBoundaryEdge,
+        behavior: SubtitleBoundaryDragBehavior,
+        source: [SubtitleSegment],
+        fps: Double,
+        totalFrames: Int
+    ) -> [String: AutomationLogValue] {
+        let segment = source.first(where: { $0.id == segmentID })
+        let rows = SubtitleTimelineRows.renumber(source)
+        let ranges = SubtitleBoundaryAdjustment.frameRangesByID(from: rows, fps: fps)
+        var fields: [String: AutomationLogValue] = [
+            "segment_id": .string(segmentID.uuidString),
+            "edge": .string(edge.rawValue),
+            "behavior": .string(behavior.rawValue),
+            "source_count": .int(source.count),
+            "source_real_count": .int(source.filter { !$0.isGap }.count),
+            "source_gap_count": .int(source.filter(\.isGap).count),
+            "fps": .double(fps),
+            "total_frames": .int(totalFrames),
+            "is_attached_boundary": .bool(SubtitleBoundaryAdjustment.isAttachedBoundary(
+                from: rows,
+                segmentID: segmentID,
+                edge: edge,
+                fps: fps,
+                frameRanges: ranges
+            ))
+        ]
+        fields.merge(
+            AutomationLogger.segmentFields(prefix: "segment", segment: segment, fps: fps),
+            uniquingKeysWith: { _, new in new }
+        )
+        fields.merge(
+            AutomationLogger.rangeFields(prefix: "source_range", range: ranges[segmentID]),
+            uniquingKeysWith: { _, new in new }
+        )
+        return fields
+    }
+
+    func logBoundaryDragDecision(
+        _ event: String,
+        segmentID: UUID,
+        edge: SubtitleBoundaryEdge,
+        behavior: SubtitleBoundaryDragBehavior,
+        source: [SubtitleSegment],
+        videoState: VideoPresentationState,
+        totalFrames: Int,
+        extra: [String: AutomationLogValue]
+    ) {
+        var fields = baseBoundaryDragFields(
+            segmentID: segmentID,
+            edge: edge,
+            behavior: behavior,
+            source: source,
+            fps: videoState.normalizedFPS,
+            totalFrames: totalFrames
+        )
+        fields.merge(extra, uniquingKeysWith: { _, new in new })
+        AutomationLogger.shared.log(event, fields: fields)
+    }
+
+    static func diagnosticFrameBucket(_ frame: Int) -> Int {
+        frame / 5
     }
 }
 
