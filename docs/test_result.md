@@ -64,6 +64,15 @@
     `ContentViewModelTests`
   - generic iOS build passed:
     `xcodebuild -project taption.xcodeproj -scheme Taption -destination 'generic/platform=iOS' build -quiet`
+- Luma package writer split follow-up
+  - streaming ZIP writer moved to `LumaStoreZipWriter.swift`
+  - `LumaProjectExport.swift` reduced from 1,603 to 1,333 lines
+  - zero-byte and Unicode ZIP entry byte-integrity coverage added
+  - `git diff --check` passed
+  - focused Luma slice passed:
+    `LumaProjectExportLayoutTests`
+  - generic iOS build passed:
+    `xcodebuild -project taption.xcodeproj -scheme Taption -destination 'generic/platform=iOS' build -quiet`
 - undo / redo focus-to-change
   - `ContentViewModelTests` + `SubtitleEditHistoryFocusResolverTests` 150 passed
 - current identity/build proof

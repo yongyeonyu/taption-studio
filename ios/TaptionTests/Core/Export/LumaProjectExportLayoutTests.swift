@@ -97,6 +97,29 @@ struct LumaProjectExportLayoutTests {
         #expect(archive["title"] as? String == "fixture clip")
     }
 
+    @Test func storeZipCreatorPreservesZeroByteAndUnicodeEntries() throws {
+        let fileManager = FileManager.default
+        let directory = fileManager.temporaryDirectory
+            .appendingPathComponent("LumaStoreZipWriterTests-\(UUID().uuidString)", isDirectory: true)
+        try fileManager.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? fileManager.removeItem(at: directory) }
+
+        let zeroByteURL = directory.appendingPathComponent("빈 파일.txt")
+        try Data().write(to: zeroByteURL)
+        let payload = Data("hello zip".utf8)
+        let zipURL = directory.appendingPathComponent("unicode entries.zip")
+
+        let entries = [
+            try LumaStoreZipEntry(name: "폴더/빈 파일.txt", fileURL: zeroByteURL),
+            try LumaStoreZipEntry(name: "emoji-🎬.txt", data: payload)
+        ]
+        try LumaStoreZipCreator.writeZip(entries: entries, to: zipURL)
+
+        let parsedEntries = try Self.storeZipEntries(in: Data(contentsOf: zipURL))
+        #expect(parsedEntries["폴더/빈 파일.txt"] == Data())
+        #expect(parsedEntries["emoji-🎬.txt"] == payload)
+    }
+
     private static func storeZipEntries(in data: Data) throws -> [String: Data] {
         var entries: [String: Data] = [:]
         var offset = 0
