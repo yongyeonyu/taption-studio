@@ -412,30 +412,6 @@ enum WaveformSpeechRegionAsyncLoader {
         return await WaveformAsyncSpeechRegionMemoizer.shared.result(for: cacheKey)
     }
 
-    private nonisolated static func storeCachedSpeechRegions(
-        _ extraction: AudioSpeechRegionExtractionResult,
-        for request: WaveformSpeechRegionLoadRequest
-    ) async {
-        guard let cacheKey = cacheKey(
-            for: request.url,
-            durationHint: request.durationHint,
-            sensitivitySettings: request.sensitivitySettings
-        ) else {
-            return
-        }
-        await WaveformAsyncSpeechRegionMemoizer.shared.store(extraction, for: cacheKey)
-    }
-
-    private nonisolated static func storeCachedSpeechRegions(
-        _ extraction: AudioSpeechRegionExtractionResult,
-        for request: WaveformSpeechRegionAssetLoadRequest
-    ) async {
-        guard let cacheKey = resolvedCacheKey(for: request) else {
-            return
-        }
-        await WaveformAsyncSpeechRegionMemoizer.shared.store(extraction, for: cacheKey)
-    }
-
     private nonisolated static func resolvedCacheKey(
         for request: WaveformSpeechRegionAssetLoadRequest
     ) -> String? {

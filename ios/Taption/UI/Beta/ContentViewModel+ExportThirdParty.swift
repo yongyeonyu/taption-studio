@@ -556,36 +556,16 @@ extension ContentViewModel {
                             let progressRelay = SubtitleVideoExportProgressRelay { [weak self] progress in
                                 self?.subtitleVideoExportProgress = progress
                             }
-                            let packagedExport = try await Task.detached(priority: .userInitiated) {
-                                let packagedVideoURL = try await FinalCutProjectExport.copyVideoForRelativeExport(
-                                    from: sourceVideoURL,
-                                    to: directoryURL,
-                                    reportProgress: { progress in
-                                        await progressRelay.report(progress * 0.94)
-                                    }
-                                )
-                                await progressRelay.report(0.97)
-                                let exportVideo = FinalCutProjectExportVideo(
-                                    fileURL: packagedVideoURL,
-                                    displayName: resolvedVideo.displayName,
-                                    duration: resolvedVideo.duration,
-                                    fps: resolvedVideo.fps,
-                                    width: resolvedVideo.width,
-                                    height: resolvedVideo.height,
-                                    sourceTimecode: resolvedVideo.sourceTimecode
-                                )
-                                let outputURL = try FinalCutProjectExport.writeTemporaryXML(
-                                    video: exportVideo,
-                                    subtitles: resolvedExportSubtitles,
-                                    srtSidecarURL: srtURL,
-                                    outputDirectoryURL: directoryURL,
-                                    videoMode: videoMode,
-                                    mediaReferenceMode: .relativeToFCPXML,
-                                    styleSettings: capturedStyleSettings
-                                )
-                                await progressRelay.report(1)
-                                return (outputURL, packagedVideoURL)
-                             }.value
+                            let packagedExport = try await Self.prepareRelativeFCPXMLExport(
+                                sourceVideoURL: sourceVideoURL,
+                                destinationDirectoryURL: directoryURL,
+                                resolvedVideo: resolvedVideo,
+                                subtitles: resolvedExportSubtitles,
+                                srtSidecarURL: srtURL,
+                                videoMode: videoMode,
+                                styleSettings: capturedStyleSettings,
+                                progressRelay: progressRelay
+                            )
 
                             await MainActor.run {
                                 guard let self else { return }
@@ -848,6 +828,50 @@ extension ContentViewModel {
                 "fps": .double(video.fps)
             ]
         )
+    }
+
+    private nonisolated static func prepareRelativeFCPXMLExport(
+        sourceVideoURL: URL,
+        destinationDirectoryURL: URL,
+        resolvedVideo: FinalCutProjectExportVideo,
+        subtitles: [SubtitleSegment],
+        srtSidecarURL: URL,
+        videoMode: FinalCutProjectExportVideoMode,
+        styleSettings: SubtitleStyleSettings,
+        progressRelay: SubtitleVideoExportProgressRelay
+    ) async throws -> (outputURL: URL, packagedVideoURL: URL) {
+        try Task.checkCancellation()
+        let packagedVideoURL = try await FinalCutProjectExport.copyVideoForRelativeExport(
+            from: sourceVideoURL,
+            to: destinationDirectoryURL,
+            reportProgress: { progress in
+                await progressRelay.report(progress * 0.94)
+            }
+        )
+        try Task.checkCancellation()
+        await progressRelay.report(0.97)
+
+        let exportVideo = FinalCutProjectExportVideo(
+            fileURL: packagedVideoURL,
+            displayName: resolvedVideo.displayName,
+            duration: resolvedVideo.duration,
+            fps: resolvedVideo.fps,
+            width: resolvedVideo.width,
+            height: resolvedVideo.height,
+            sourceTimecode: resolvedVideo.sourceTimecode
+        )
+        let outputURL = try FinalCutProjectExport.writeTemporaryXML(
+            video: exportVideo,
+            subtitles: subtitles,
+            srtSidecarURL: srtSidecarURL,
+            outputDirectoryURL: destinationDirectoryURL,
+            videoMode: videoMode,
+            mediaReferenceMode: .relativeToFCPXML,
+            styleSettings: styleSettings
+        )
+        try Task.checkCancellation()
+        await progressRelay.report(1)
+        return (outputURL, packagedVideoURL)
     }
 
     private func failPreparedFCPXMLExport(

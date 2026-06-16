@@ -83,11 +83,22 @@
 - Waveform shared extraction cancellation follow-up
   - waveform peak and speech-region memoizers now release cancelled waiters before shared extraction results can populate cache
   - cancelled in-flight retry cache-pollution coverage added for waveform and VAD speech regions
+  - removed unused cache-store helpers left over after waiter-token memoizer ownership moved into the shared loaders
   - focused waveform slice passed:
     `WaveformAsyncLoaderTests`,
     `WaveformSpeechRegionAsyncLoaderTests`
   - generic iOS build passed:
     `xcodebuild -project taption.xcodeproj -scheme Taption -destination 'generic/platform=iOS' build -quiet`
+- FCPXML include-video packaging cancellation cleanup
+  - moved relative-video copy/XML packaging out of nested `Task.detached` and into a `nonisolated` helper so file work stays off MainActor while parent export task cancellation remains structured
+  - focused FCPXML slice passed:
+    `FinalCutProjectExportTests`,
+    `ContentViewModelTests/premiumFCPXMLIncludeVideoReportsInProgressStateBeforePickerPresentation`,
+    `ContentViewModelTests/premiumFCPXMLExportExcludeVideoPreparesSubtitleOnlyProjectAutomatically`
+  - generic iOS build passed:
+    `xcodebuild -project taption.xcodeproj -scheme Taption -destination 'generic/platform=iOS' build -quiet`
+  - version validation passed:
+    `ios/Scripts/validate_version.sh`
 - Test stdout cleanup follow-up
   - assertion-free localization bundle debug print test removed
   - optional Luma manual-config test no longer prints skipped/config/generated path logs

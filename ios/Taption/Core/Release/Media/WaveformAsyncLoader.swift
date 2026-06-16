@@ -405,26 +405,6 @@ enum WaveformAsyncLoader {
         return await WaveformAsyncPeakMemoizer.shared.result(for: cacheKey)
     }
 
-    private nonisolated static func storeCachedWaveform(
-        _ waveform: WaveformPeakResult,
-        for request: WaveformAsyncLoadRequest
-    ) async {
-        guard let cacheKey = cacheKey(for: request.url) else {
-            return
-        }
-        await WaveformAsyncPeakMemoizer.shared.store(waveform, for: cacheKey)
-    }
-
-    private nonisolated static func storeCachedWaveform(
-        _ waveform: WaveformPeakResult,
-        for request: WaveformAsyncAssetLoadRequest
-    ) async {
-        guard let resolvedCacheKey = resolvedCacheKey(for: request) else {
-            return
-        }
-        await WaveformAsyncPeakMemoizer.shared.store(waveform, for: resolvedCacheKey)
-    }
-
     private nonisolated static func resolvedCacheKey(
         for request: WaveformAsyncAssetLoadRequest
     ) -> String? {
