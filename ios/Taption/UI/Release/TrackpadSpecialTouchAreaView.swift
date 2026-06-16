@@ -1,6 +1,10 @@
 import SwiftUI
 import Combine
 
+nonisolated enum TrackpadSpecialTouchAreaStyle {
+    static let editingBackgroundDimmingOpacity: Double = 0.70
+}
+
 struct SegmentToolButtonStyle: ButtonStyle {
     let editorInterfaceSettings: EditorInterfaceSettings
     let accentColor: Color
@@ -111,7 +115,7 @@ struct TrackpadSpecialTouchAreaView: View {
 
     private var specialBackgroundFill: Color {
         isEditingText
-            ? Color.black.opacity(0.70)
+            ? Color.black.opacity(TrackpadSpecialTouchAreaStyle.editingBackgroundDimmingOpacity)
             : editorInterfaceSettings.palette.touchWidgetBase
     }
 

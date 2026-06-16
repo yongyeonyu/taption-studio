@@ -211,6 +211,33 @@ struct EditorWidgetLayoutTests {
         )
     }
 
+    @Test func landscapeKeyboardEditingFramesNeverCompressWaveformWhenKeyboardCrowdsTopPanels() throws {
+        let subtitleEditorFrame = CGRect(x: 0, y: 0, width: 720, height: 344)
+        let videoPlayerFrame = CGRect(x: 722, y: 0, width: 478, height: 344)
+        let waveformFrame = CGRect(x: 0, y: 344, width: 1200, height: 96)
+        let liftedSegmentsFrame = CGRect(x: 0, y: 72, width: 1200, height: 90)
+        let bottomMenuFrame = CGRect(x: 0, y: 756, width: 1200, height: 44)
+
+        let frames = EditorWidgetLayoutBuilder.keyboardEditingFrames(
+            containerHeight: 800,
+            keyboardHeight: 720,
+            topReservedHeight: 0,
+            liftedSegmentsFrame: liftedSegmentsFrame,
+            subtitleEditorFrame: subtitleEditorFrame,
+            videoPlayerFrame: videoPlayerFrame,
+            waveformFrame: waveformFrame,
+            bottomMenuFrame: bottomMenuFrame
+        )
+        let adjustedEditor = try #require(frames[.subtitleEditor])
+        let adjustedVideo = try #require(frames[.videoPlayer])
+        let adjustedWaveform = try #require(frames[.waveform])
+
+        #expect(adjustedEditor.height == adjustedVideo.height)
+        #expect(adjustedEditor.height < subtitleEditorFrame.height)
+        #expect(adjustedVideo.height < videoPlayerFrame.height)
+        #expect(adjustedWaveform.height == waveformFrame.height)
+    }
+
     @Test func padPortraitKeyboardEditingFramesKeepIntegratedSurfaceAboveSoftwareKeyboard() throws {
         let subtitleEditorFrame = CGRect(x: 0, y: 0, width: 445.44, height: 348.16)
         let videoPlayerFrame = CGRect(x: 447.44, y: 0, width: 320.56, height: 348.16)
@@ -239,6 +266,37 @@ struct EditorWidgetLayoutTests {
         #expect(adjustedEditor.maxY < adjustedSegments.minY)
         #expect(adjustedBottomMenu.maxY == 664)
         #expect(adjustedSegments.maxY <= adjustedBottomMenu.minY)
+    }
+
+    @Test func padPortraitKeyboardEditingFramesPreserveWaveformBeforeShrinkingSegments() throws {
+        let subtitleEditorFrame = CGRect(x: 0, y: 0, width: 445.44, height: 348.16)
+        let videoPlayerFrame = CGRect(x: 447.44, y: 0, width: 320.56, height: 348.16)
+        let waveformFrame = CGRect(x: 0, y: 348.16, width: 768, height: 72)
+        let liftedSegmentsFrame = CGRect(x: 0, y: 428.16, width: 768, height: 551.84)
+        let bottomMenuFrame = CGRect(x: 0, y: 991.232, width: 768, height: 32.768)
+
+        let frames = EditorWidgetLayoutBuilder.keyboardEditingFrames(
+            containerHeight: 1024,
+            keyboardHeight: 800,
+            topReservedHeight: 0,
+            liftedSegmentsFrame: liftedSegmentsFrame,
+            subtitleEditorFrame: subtitleEditorFrame,
+            videoPlayerFrame: videoPlayerFrame,
+            waveformFrame: waveformFrame,
+            bottomMenuFrame: bottomMenuFrame
+        )
+        let adjustedEditor = try #require(frames[.subtitleEditor])
+        let adjustedVideo = try #require(frames[.videoPlayer])
+        let adjustedWaveform = try #require(frames[.waveform])
+
+        #expect(adjustedEditor.height == adjustedVideo.height)
+        #expect(adjustedEditor.height < subtitleEditorFrame.height)
+        #expect(adjustedVideo.height < videoPlayerFrame.height)
+        #expect(adjustedWaveform.height == waveformFrame.height)
+    }
+
+    @Test func specialTouchAreaEditingBackgroundUsesSeventyPercentDimming() {
+        #expect(TrackpadSpecialTouchAreaStyle.editingBackgroundDimmingOpacity == 0.70)
     }
 
     @Test func timelineKeyboardFocusKeepsKeyboardFocusedLayoutOnPhone() {

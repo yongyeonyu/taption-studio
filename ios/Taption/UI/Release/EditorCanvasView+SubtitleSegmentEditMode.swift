@@ -51,7 +51,11 @@ extension EditorCanvasView {
         pendingSubtitleMergeProposal = nil
         pendingSubtitleSelectionAction = nil
         activeSubtitleSelectionMove = nil
-        editorMode = .normal(selectedID: selectedSubtitleID)
+        if keepsKeyboardLockedDuringTextEditing {
+            preserveKeyboardForLockedEditingIfNeeded()
+        } else {
+            editorMode = .normal(selectedID: selectedSubtitleID)
+        }
         pendingVideoFrameJumpDraft = nil
     }
 
@@ -105,6 +109,10 @@ extension EditorCanvasView {
     ) -> CGRect? {
         widgetFrame(for: .subtitleSegments, from: specs, topReservedHeight: topReservedHeight).map { frame in
             let waveformFrame = widgetFrame(for: .waveform, from: specs, topReservedHeight: topReservedHeight)
+            let isLandscape = frame.width > containerHeight
+            guard !isLandscape else {
+                return frame
+            }
             return KeyboardNavigationOverlayPolicy.subtitleSegmentsKeyboardLiftedFrame(
                 frame,
                 topReservedHeight: topReservedHeight,

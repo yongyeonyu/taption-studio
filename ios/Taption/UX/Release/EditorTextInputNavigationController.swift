@@ -103,9 +103,14 @@ final class EditorTextInputNavigationController: ObservableObject {
         activateKeyboardRetention()
     }
 
-    func endKeyboardNavigationInteraction() {
+    func endKeyboardNavigationInteraction(preserveRetention: Bool = false) {
         keyboardNavigationInteractionSourceID = nil
         guard pendingSubtitleEditorTransferTargetID == nil else {
+            return
+        }
+        if preserveRetention {
+            keyboardNavigationResignShieldSegmentID = nil
+            activateKeyboardRetention()
             return
         }
         scheduleKeyboardRetentionReleaseIfNeeded()

@@ -181,6 +181,23 @@ struct EditorTextInputNavigationControllerTests {
     }
 
     @MainActor
+    @Test func endingKeyboardNavigationInteractionCanPreserveRetentionForKeyboardLock() async {
+        let controller = EditorTextInputNavigationController()
+        let segmentID = UUID()
+
+        controller.beginKeyboardNavigationInteraction(from: segmentID)
+        controller.endKeyboardNavigationInteraction(preserveRetention: true)
+
+        #expect(controller.keyboardNavigationCurrentSegmentID(fallback: nil) == nil)
+        #expect(!controller.shouldBlockKeyboardResignDuringNavigation(for: segmentID))
+        #expect(controller.isKeyboardRetentionActive)
+
+        try? await Task.sleep(nanoseconds: Self.retentionReleaseWaitNanoseconds)
+
+        #expect(controller.isKeyboardRetentionActive)
+    }
+
+    @MainActor
     @Test func endingKeyboardNavigationInteractionKeepsRetentionWhileTransferIsPending() async {
         let controller = EditorTextInputNavigationController()
         let currentID = UUID()

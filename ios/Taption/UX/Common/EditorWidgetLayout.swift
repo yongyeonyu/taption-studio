@@ -546,19 +546,8 @@ nonisolated enum EditorWidgetLayoutBuilder {
             let visibleBottom = max(topReservedHeight + 1, containerHeight - keyboardHeight)
             let availableHeight = max(1, visibleBottom - topReservedHeight)
             let bottomHeight = min(bottomMenuFrame.height, max(36, availableHeight * 0.06))
-            let compressedWaveformHeight = min(waveformFrame.height, max(54, availableHeight * 0.08))
-            let waveformHeight = min(
-                waveformFrame.height,
-                max(
-                    1,
-                    availableHeight
-                        - bottomHeight
-                        - EditorWaveformLayoutMetrics.subtitleSegmentsTopSpacing
-                        - 130
-                        - 1
-                )
-            )
-            let waveformRestoration = max(0, waveformHeight - compressedWaveformHeight)
+            let waveformHeight = waveformFrame.height
+            let minimumSegmentsHeight: CGFloat = 130
             let preferredTopHeight = max(180, availableHeight * 0.45)
             let maximumTopHeight = max(
                 1,
@@ -567,11 +556,11 @@ nonisolated enum EditorWidgetLayoutBuilder {
                     - bottomHeight
                     - waveformHeight
                     - EditorWaveformLayoutMetrics.subtitleSegmentsTopSpacing
-                    - 130
+                    - minimumSegmentsHeight
             )
-            let topHeight = min(max(1, preferredTopHeight - waveformRestoration), maximumTopHeight)
+            let topHeight = min(max(1, preferredTopHeight), maximumTopHeight)
             let segmentsY = topReservedHeight + topHeight + waveformHeight + EditorWaveformLayoutMetrics.subtitleSegmentsTopSpacing
-            let segmentsHeight = max(130, visibleBottom - bottomHeight - segmentsY)
+            let segmentsHeight = max(1, visibleBottom - bottomHeight - segmentsY)
             return [
                 .subtitleEditor: CGRect(
                     x: subtitleEditorFrame.minX,
@@ -612,8 +601,7 @@ nonisolated enum EditorWidgetLayoutBuilder {
                 - EditorWaveformLayoutMetrics.subtitleSegmentsTopSpacing
                 - topReservedHeight
         )
-        let maximumWaveformHeight = max(1, availableTopHeight - 1)
-        let waveformHeight = min(waveformFrame.height, maximumWaveformHeight)
+        let waveformHeight = waveformFrame.height
         let topPanelHeight = max(1, availableTopHeight - waveformHeight)
         let topPanelY = topReservedHeight
         let waveformY = topPanelY + topPanelHeight

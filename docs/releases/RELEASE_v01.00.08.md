@@ -6,7 +6,7 @@ Base branch: `main`
 Immediately previous release: `v01.00.07`
 Release app version: `01.00.08`
 Document version: `01.00.08-ios`
-TestFlight build number: `38`
+TestFlight build number: `39`
 
 ## Summary
 
@@ -15,6 +15,11 @@ unified iPad editor work. The main focus is not a new visible workflow: it
 hardens lifecycle ownership, removes stale callback paths, modernizes remaining
 AVFoundation export/import seams, and keeps the current touch/keyboard editor
 surface responsive under rapid focus changes, teardown, and device rotation.
+
+Build 39 adds a focused editor stability follow-up: locked software-keyboard
+editing now keeps retention active during special-button cursor moves and
+trackpad drags, landscape edit entry avoids keyboard-height bounce, and the
+edit-mode special control background is dimmed for clearer touch separation.
 
 ## Highlights
 
@@ -53,6 +58,7 @@ surface responsive under rapid focus changes, teardown, and device rotation.
 ## Verification
 
 - `Scripts/validate_version.sh`
+- `xcodebuild test -project taption.xcodeproj -scheme Taption -destination 'platform=iOS Simulator,name=iPad Air 11-inch (M4)' -only-testing:TaptionTests/EditorTextInputNavigationControllerTests -only-testing:TaptionTests/EditorWidgetLayoutTests -quiet`
 - `xcodebuild test -project taption.xcodeproj -scheme Taption -destination 'platform=iOS Simulator,name=iPad Air 11-inch (M4)' -only-testing:TaptionTests/TaptionTests -only-testing:TaptionTests/SubtitleMultilineTextInputViewTests -only-testing:TaptionTests/EditorTextInputNavigationControllerTests -only-testing:TaptionTests/SubtitleBoundaryHandleVisualPolicyTests -only-testing:TaptionTests/TimelineViewportLayoutTests -quiet`
 - `xcodebuild -project taption.xcodeproj -scheme Taption -destination 'generic/platform=iOS' build -quiet`
 - `git diff --check`

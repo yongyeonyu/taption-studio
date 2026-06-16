@@ -292,8 +292,10 @@ struct SubtitleSegmentsPanelView: View {
                 forcePlayheadMovementMode: context.forceTrackpadPlayheadMovementMode,
                 onTouchShouldDismissEditing: callbacks.onTrackpadTouchShouldDismissEditing,
                 onTrackpadFocusFrameChanged: { frame, finished in
+                    beginLockedTouchpadRetentionIfNeeded()
                     dismissPortraitEditingForTouchpadInput()
                     callbacks.onFocusViewportCenterFrame(frame, finished)
+                    endLockedTouchpadRetentionIfNeeded(finished: finished)
                 },
                 onTrackpadDoubleTap: { frame in
                     dismissPortraitEditingForTouchpadInput()
@@ -308,8 +310,10 @@ struct SubtitleSegmentsPanelView: View {
                     callbacks.onTrackpadTwoFingerSliceVisualOffsetChanged(offset)
                 },
                 onPlayheadDragFrame: { frame, finished in
+                    beginLockedTouchpadRetentionIfNeeded()
                     dismissPortraitEditingForTouchpadInput()
                     callbacks.onTrackpadPlayheadScrubToFrame(frame, finished)
+                    endLockedTouchpadRetentionIfNeeded(finished: finished)
                 },
                 onPlayheadMovementModeChanged: callbacks.onTrackpadPlayheadMovementModeChanged,
                 onUserNavigationStarted: {
@@ -551,6 +555,20 @@ struct SubtitleSegmentsPanelView: View {
         .buttonStyle(.plain)
         .accessibilityLabel(AppUIStrings.portraitTouchpadLockKeyboardTitle)
         .accessibilityIdentifier("button.touchpad_keyboard_lock")
+    }
+
+    private var keepsKeyboardLockedForTouchpadEditing: Bool {
+        context.editingSubtitleID != nil && editorInterfaceSettings.portraitKeyboardLocked
+    }
+
+    private func beginLockedTouchpadRetentionIfNeeded() {
+        guard keepsKeyboardLockedForTouchpadEditing else { return }
+        callbacks.onKeyboardNavigationTouchBegan()
+    }
+
+    private func endLockedTouchpadRetentionIfNeeded(finished: Bool) {
+        guard finished, keepsKeyboardLockedForTouchpadEditing else { return }
+        callbacks.onKeyboardNavigationTouchEnded()
     }
 
     private func dismissPortraitEditingForTouchpadInput() {

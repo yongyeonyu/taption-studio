@@ -49,7 +49,11 @@ extension EditorCanvasView {
             keyboardHeight = max(keyboardHeight, KeyboardNavigationOverlayPolicy.simulatedKeyboardHeight)
             return
         }
-        keyboardHeight = height
+        if height > 80, editingTimelineSubtitleID != nil {
+            keyboardHeight = max(keyboardHeight, height)
+        } else {
+            keyboardHeight = height
+        }
         if height <= 80 {
             dismissEditingForKeyboardFrameHideIfNeeded()
         }
@@ -239,6 +243,15 @@ extension EditorCanvasView {
             textInputNavigationController.beginKeyboardNavigationInteraction(
                 from: editingTimelineSubtitleID
             )
+        }
+    }
+
+    func endKeyboardNavigationInteraction() {
+        textInputNavigationController.endKeyboardNavigationInteraction(
+            preserveRetention: keepsKeyboardLockedDuringTextEditing
+        )
+        if keepsKeyboardLockedDuringTextEditing {
+            preserveKeyboardForLockedEditingIfNeeded()
         }
     }
 

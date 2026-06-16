@@ -495,7 +495,7 @@ extension EditorCanvasView {
                     onTrackpadPlayheadMovementModeChanged: { isPlayheadMovementVisualActive = $0 },
                     onUserNavigationStarted: handleTimelineUserNavigationStarted,
                     onKeyboardNavigationTouchBegan: beginKeyboardNavigationInteraction,
-                    onKeyboardNavigationTouchEnded: textInputNavigationController.endKeyboardNavigationInteraction,
+                    onKeyboardNavigationTouchEnded: endKeyboardNavigationInteraction,
                     onKeyboardNavigationEnter: pressKeyboardNavigationEnter,
                     onKeyboardNavigationMoveUp: moveKeyboardNavigationUp,
                     onKeyboardNavigationMoveDown: moveKeyboardNavigationDown,
