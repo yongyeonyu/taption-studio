@@ -45,6 +45,10 @@ struct GlobalKeyboardShortcutView: UIViewRepresentable {
             }
         }
     }
+
+    static func dismantleUIView(_ uiView: GlobalKeyboardShortcutResponder, coordinator: ()) {
+        uiView.tearDownForDismantle()
+    }
 }
 
 final class GlobalKeyboardShortcutResponder: UIView {
@@ -76,13 +80,15 @@ final class GlobalKeyboardShortcutResponder: UIView {
     }
 
     deinit {
-        repeatTimer?.invalidate()
+        tearDownForDismantle()
     }
 
     override func didMoveToWindow() {
         super.didMoveToWindow()
         if window != nil {
             becomeFirstResponder()
+        } else {
+            stopRepeat()
         }
     }
 
@@ -95,6 +101,23 @@ final class GlobalKeyboardShortcutResponder: UIView {
         activeArrowKey = nil
         repeatTimer?.invalidate()
         repeatTimer = nil
+    }
+
+    func tearDownForDismantle() {
+        stopRepeat()
+        clearCallbacks()
+    }
+
+    private func clearCallbacks() {
+        onPlayPause = nil
+        onDeleteSelected = nil
+        onEditSelected = nil
+        onAdjustStart = nil
+        onAdjustEnd = nil
+        onStepFrame = nil
+        onMoveUp = nil
+        onMoveDown = nil
+        onTabPressed = nil
     }
 
     private func startRepeatTimer(for keyCode: UIKeyboardHIDUsage, action: @escaping () -> Void) {
