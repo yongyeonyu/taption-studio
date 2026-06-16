@@ -98,6 +98,9 @@ struct SubtitleBoundaryArrowHandleView: View {
         .accessibilityLabel(edge == .start ? "Start segment arrow handle" : "End segment arrow handle")
         .accessibilityValue(arrowVisualState.accessibilityValue)
         .accessibilityIdentifier(edge == .start ? "handle.subtitle_arrow.start" : "handle.subtitle_arrow.end")
+        .onDisappear {
+            resetInteractionState()
+        }
     }
 
     private var isInteractionActive: Bool {
@@ -159,6 +162,18 @@ struct SubtitleBoundaryArrowHandleView: View {
                 didSelectByTouch = false
                 localIsMovingMode = false
             }
+    }
+
+    private func resetInteractionState() {
+        longPressWorkItem?.cancel()
+        longPressWorkItem = nil
+        dragTouchOffsetX = nil
+        isTouchActive = false
+        isReleaseGraceActive = false
+        releaseGraceToken = UUID()
+        isHovered = false
+        didSelectByTouch = false
+        localIsMovingMode = false
     }
 
     private func beginTouchFeedback() {
@@ -262,6 +277,9 @@ struct DiamondHandleView: View {
             .accessibilityLabel(edge == .start ? "Start diamond handle" : "End diamond handle")
             .accessibilityValue(diamondVisualState.accessibilityValue)
             .accessibilityIdentifier(edge == .start ? "handle.diamond.start" : "handle.diamond.end")
+            .onDisappear {
+                resetInteractionState()
+            }
     }
 
     private var isInteractionActive: Bool {
@@ -308,6 +326,14 @@ struct DiamondHandleView: View {
                 dragTouchOffsetX = nil
                 endTouchFeedbackWithGrace()
             }
+    }
+
+    private func resetInteractionState() {
+        dragTouchOffsetX = nil
+        isTouchActive = false
+        isReleaseGraceActive = false
+        releaseGraceToken = UUID()
+        isHovered = false
     }
 
     private func beginTouchFeedback() {
