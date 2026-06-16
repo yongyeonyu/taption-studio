@@ -162,16 +162,14 @@ extension ContentViewModel {
                 let progressRelay = SubtitleVideoExportProgressRelay { [weak self] progress in
                     self?.subtitleVideoExportProgress = progress
                 }
-                let outputURL = try await Task.detached(priority: .userInitiated) {
-                    return try await SubtitleVideoExportRenderer.renderSync(
-                        plan: plan,
-                        subtitles: exportSubtitles,
-                        settings: normalizedSettings,
-                        reportProgress: { progress in
-                            await progressRelay.report(progress)
-                        }
-                    )
-                }.value
+                let outputURL = try await SubtitleVideoExportRenderer.renderSync(
+                    plan: plan,
+                    subtitles: exportSubtitles,
+                    settings: normalizedSettings,
+                    reportProgress: { progress in
+                        await progressRelay.report(progress)
+                    }
+                )
 
                 await MainActor.run {
                     guard let self else { return }
@@ -319,19 +317,17 @@ extension ContentViewModel {
                 let progressRelay = SubtitleVideoExportProgressRelay { [weak self] progress in
                     self?.subtitleVideoExportProgress = progress
                 }
-                let exportResult = try await Task.detached(priority: .userInitiated) {
-                    try await BurnedSubtitleVideoExportRenderer.prepareAndRender(
-                        source: exportSource,
-                        subtitles: exportSubtitles,
-                        settings: normalizedSettings,
-                        outputFormat: outputFormat,
-                        fallbackBaseName: fallbackBaseName,
-                        fps: normalizedFPS,
-                        reportProgress: { progress in
-                            await progressRelay.report(progress)
-                        }
-                    )
-                }.value
+                let exportResult = try await BurnedSubtitleVideoExportRenderer.prepareAndRender(
+                    source: exportSource,
+                    subtitles: exportSubtitles,
+                    settings: normalizedSettings,
+                    outputFormat: outputFormat,
+                    fallbackBaseName: fallbackBaseName,
+                    fps: normalizedFPS,
+                    reportProgress: { progress in
+                        await progressRelay.report(progress)
+                    }
+                )
 
                 await MainActor.run {
                     guard let self else { return }

@@ -94,6 +94,12 @@
   - focused test-log cleanup slice passed:
     `AppUILocalizationTests`,
     `LumaProjectRefactorTests`
+- Subtitle video export task cancellation cleanup
+  - removed nested `Task.detached` wrappers around nonisolated async subtitle-video render calls
+  - focused export slice passed:
+    `SubtitleVideoExportRendererTests`,
+    `BurnedSubtitleVideoEncodingPolicyTests`,
+    `ExportStateModelTests`
 - undo / redo focus-to-change
   - `ContentViewModelTests` + `SubtitleEditHistoryFocusResolverTests` 150 passed
 - current identity/build proof
