@@ -503,7 +503,7 @@ struct EditorCanvasView: View {
                 topReservedHeight: topReservedHeight
             )
             let waveformWidgetFrame = waveformWidgetFrame(
-                from: specs,
+                from: widgetSpecs,
                 topReservedHeight: topReservedHeight
             )
             let padLandscapeLayout = EditorWidgetLayoutBuilder.padLandscapeLayout(
@@ -688,11 +688,6 @@ struct EditorCanvasView: View {
                 if keyboardHeight <= 80 {
                     finalizeKeyboardDismissIfNeeded()
                 }
-            }
-        }
-        .onChange(of: editorInterfaceSettings.portraitKeyboardLocked) { _, newValue in
-            if newValue {
-                preserveKeyboardForLockedEditingIfNeeded()
             }
         }
         .onChange(of: selectedSubtitleID) { _, newValue in

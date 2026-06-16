@@ -190,7 +190,6 @@ struct TimelineInteractionCallbacks {
     let onKeyboardNavigationMoveLeft: () -> Void
     let onKeyboardNavigationMoveRight: () -> Void
     let onTogglePortraitKeyboardPosition: () -> Void
-    let onTogglePortraitKeyboardLock: () -> Void
     let onOpenVideoFromVoicePanel: () -> Void
     let onMarkVoiceInputBoundaryStart: () -> Void
     let onStartVoiceInputLiveVADPanel: () -> Void

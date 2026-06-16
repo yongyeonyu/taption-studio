@@ -9,6 +9,7 @@ nonisolated struct TimelineTrackpadSurfaceLayout: Equatable {
     static let controlColumnSpacing: CGFloat = 8
     static let specialAreaBottomInset: CGFloat = 5
     static let specialAreaRowCount = 2
+    static let compactSpecialAreaHeight: CGFloat = 112
     static let playPauseIconSize: CGFloat = 16
     static let minimumMainTrackpadWidth: CGFloat = 72
     static let topPlaybackBorderBottomExtension: CGFloat = 10
@@ -27,7 +28,7 @@ nonisolated struct TimelineTrackpadSurfaceLayout: Equatable {
     let specialAreaFrame: CGRect
     let dividerFrame: CGRect
 
-    init(totalSize: CGSize) {
+    init(totalSize: CGSize, stretchesSpecialArea: Bool = true) {
         let width = max(1, totalSize.width)
         let height = max(0, totalSize.height)
         let controlWidth = min(Self.controlColumnWidth, max(0, width - Self.minimumMainTrackpadWidth))
@@ -36,7 +37,7 @@ nonisolated struct TimelineTrackpadSurfaceLayout: Equatable {
         let specialAreaY = Self.controlColumnTopInset + toolbarHeight + Self.controlColumnSpacing
         let maxSpecialAreaHeight = max(0, height - specialAreaY)
         let specialAreaHeight = min(
-            Self.specialAreaHeight(for: height),
+            Self.specialAreaHeight(for: height, stretches: stretchesSpecialArea),
             maxSpecialAreaHeight
         )
 
@@ -59,10 +60,9 @@ nonisolated struct TimelineTrackpadSurfaceLayout: Equatable {
         self.dividerFrame = .zero
     }
 
-    static func specialAreaHeight(for totalHeight: CGFloat) -> CGFloat {
-        // 삭제 금지: the special button area must use the full remaining column height
-        // so the 2x2 grid does not look clipped on iPad.
-        max(0, totalHeight - controlColumnTopInset - toolButtonSize - controlColumnSpacing - specialAreaBottomInset)
+    static func specialAreaHeight(for totalHeight: CGFloat, stretches: Bool = true) -> CGFloat {
+        let availableHeight = max(0, totalHeight - controlColumnTopInset - toolButtonSize - controlColumnSpacing - specialAreaBottomInset)
+        return stretches ? availableHeight : min(compactSpecialAreaHeight, availableHeight)
     }
 
     static func bottomBorderExtension(isPlaybackWidgetAtTop: Bool) -> CGFloat {

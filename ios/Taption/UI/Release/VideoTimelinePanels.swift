@@ -259,7 +259,8 @@ struct SubtitleSegmentsPanelView: View {
         showsControlColumn: Bool = true
     ) -> some View {
         let layout = TimelineTrackpadSurfaceLayout(
-            totalSize: CGSize(width: totalWidth, height: trackpadHeight)
+            totalSize: CGSize(width: totalWidth, height: trackpadHeight),
+            stretchesSpecialArea: false
         )
         let voiceSurfaceState = TimelineTrackpadVoiceSurfaceState.resolve(
             voiceScriptIsActive: context.voiceScriptState.isActive,
@@ -292,10 +293,8 @@ struct SubtitleSegmentsPanelView: View {
                 forcePlayheadMovementMode: context.forceTrackpadPlayheadMovementMode,
                 onTouchShouldDismissEditing: callbacks.onTrackpadTouchShouldDismissEditing,
                 onTrackpadFocusFrameChanged: { frame, finished in
-                    beginLockedTouchpadRetentionIfNeeded()
                     dismissPortraitEditingForTouchpadInput()
                     callbacks.onFocusViewportCenterFrame(frame, finished)
-                    endLockedTouchpadRetentionIfNeeded(finished: finished)
                 },
                 onTrackpadDoubleTap: { frame in
                     dismissPortraitEditingForTouchpadInput()
@@ -310,10 +309,8 @@ struct SubtitleSegmentsPanelView: View {
                     callbacks.onTrackpadTwoFingerSliceVisualOffsetChanged(offset)
                 },
                 onPlayheadDragFrame: { frame, finished in
-                    beginLockedTouchpadRetentionIfNeeded()
                     dismissPortraitEditingForTouchpadInput()
                     callbacks.onTrackpadPlayheadScrubToFrame(frame, finished)
-                    endLockedTouchpadRetentionIfNeeded(finished: finished)
                 },
                 onPlayheadMovementModeChanged: callbacks.onTrackpadPlayheadMovementModeChanged,
                 onUserNavigationStarted: {
@@ -362,14 +359,10 @@ struct SubtitleSegmentsPanelView: View {
                     onTogglePlayback: togglePlaybackFromSpecialArea,
                     onToggleSelectedSubtitleLoopPlayback: toggleSelectedSubtitleLoopPlaybackFromSpecialArea,
                     onScriptPrevious: {
-                        dismissPortraitEditingForTouchpadInput()
-                        callbacks.onSelectPreviousVoiceScriptSegment()
-                        logTrackpadSpecialAction("script_previous")
+                        triggerSpecialPrevious()
                     },
                     onScriptNext: {
-                        dismissPortraitEditingForTouchpadInput()
-                        callbacks.onSelectNextVoiceScriptSegment()
-                        logTrackpadSpecialAction("script_next")
+                        triggerSpecialNext()
                     },
                     onCursorLeft: {
                         dismissPortraitEditingForTouchpadInput()
@@ -440,15 +433,6 @@ struct SubtitleSegmentsPanelView: View {
                 onConfirmDeleteSubtitleSelection: callbacks.onConfirmDeleteSubtitleSelection
             )
 
-            if context.editingSubtitleID != nil {
-                touchpadLockControl
-                    .padding(.top, 8)
-                    .padding(showsControlColumnOnLeft ? .trailing : .leading, 8)
-                    .frame(
-                        width: totalWidth,
-                        alignment: showsControlColumnOnLeft ? .topTrailing : .topLeading
-                    )
-            }
         }
         .frame(height: trackpadHeight)
         .overlay(alignment: .topLeading) {
@@ -489,14 +473,10 @@ struct SubtitleSegmentsPanelView: View {
             onTogglePlayback: togglePlaybackFromSpecialArea,
             onToggleSelectedSubtitleLoopPlayback: toggleSelectedSubtitleLoopPlaybackFromSpecialArea,
             onScriptPrevious: {
-                dismissPortraitEditingForTouchpadInput()
-                callbacks.onSelectPreviousVoiceScriptSegment()
-                logTrackpadSpecialAction("script_previous")
+                triggerSpecialPrevious()
             },
             onScriptNext: {
-                dismissPortraitEditingForTouchpadInput()
-                callbacks.onSelectNextVoiceScriptSegment()
-                logTrackpadSpecialAction("script_next")
+                triggerSpecialNext()
             },
             onCursorLeft: {
                 dismissPortraitEditingForTouchpadInput()
@@ -531,36 +511,26 @@ struct SubtitleSegmentsPanelView: View {
         .background(editorInterfaceSettings.palette.touchWidgetBase)
     }
 
-    private var touchpadLockControl: some View {
-        Button {
-            callbacks.onTogglePortraitKeyboardLock()
-        } label: {
-            Text(editorInterfaceSettings.portraitKeyboardLocked ? "☑ LOCK" : "□ LOCK")
-                .font(.system(size: 15, weight: .semibold))
-                .foregroundStyle(Color.white.opacity(0.92))
-                .frame(height: 34)
-                .padding(.horizontal, 12)
-                .background(editorInterfaceSettings.palette.panelBackground.opacity(0.86))
-                .clipShape(Rectangle())
-                .overlay(Rectangle().stroke(editorInterfaceSettings.palette.touchWidgetBorder, lineWidth: 1))
+    private func triggerSpecialPrevious() {
+        dismissPortraitEditingForTouchpadInput()
+        if context.editingSubtitleID != nil {
+            callbacks.onKeyboardNavigationMoveUp()
+            logTrackpadSpecialAction("edit_previous")
+        } else {
+            callbacks.onSelectPreviousVoiceScriptSegment()
+            logTrackpadSpecialAction("script_previous")
         }
-        .buttonStyle(.plain)
-        .accessibilityLabel(AppUIStrings.portraitTouchpadLockKeyboardTitle)
-        .accessibilityIdentifier("button.touchpad_keyboard_lock")
     }
 
-    private var keepsKeyboardLockedForTouchpadEditing: Bool {
-        context.editingSubtitleID != nil && editorInterfaceSettings.portraitKeyboardLocked
-    }
-
-    private func beginLockedTouchpadRetentionIfNeeded() {
-        guard keepsKeyboardLockedForTouchpadEditing else { return }
-        callbacks.onKeyboardNavigationTouchBegan()
-    }
-
-    private func endLockedTouchpadRetentionIfNeeded(finished: Bool) {
-        guard finished, keepsKeyboardLockedForTouchpadEditing else { return }
-        callbacks.onKeyboardNavigationTouchEnded()
+    private func triggerSpecialNext() {
+        dismissPortraitEditingForTouchpadInput()
+        if context.editingSubtitleID != nil {
+            callbacks.onKeyboardNavigationMoveDown()
+            logTrackpadSpecialAction("edit_next")
+        } else {
+            callbacks.onSelectNextVoiceScriptSegment()
+            logTrackpadSpecialAction("script_next")
+        }
     }
 
     private func dismissPortraitEditingForTouchpadInput() {

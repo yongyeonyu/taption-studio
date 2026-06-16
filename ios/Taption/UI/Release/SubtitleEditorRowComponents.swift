@@ -95,7 +95,7 @@ extension SubtitleEditorRowView {
                             },
                             onEscape: onDismissEditingTouch,
                             onTabPressed: onTabPressed,
-                            keepsKeyboardLocked: editorInterfaceSettings.portraitKeyboardLocked
+                            keepsKeyboardLocked: false
                         )
                             .frame(
                                 maxWidth: .infinity,

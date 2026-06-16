@@ -339,8 +339,7 @@ extension EditorCanvasView {
     }
 
     var keepsKeyboardLockedDuringTextEditing: Bool {
-        editorInterfaceSettings.portraitKeyboardLocked
-            && (editingSubtitleEditorID != nil || editingTimelineSubtitleID != nil)
+        false
     }
 
     @discardableResult

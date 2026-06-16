@@ -5,8 +5,8 @@
 ## Current Verification Snapshot
 - date: `2026-06-16`
 - branch: `main`
-- release target: `01.00.08 release-critical code cleanup + lifecycle hardening`
-- workspace: release-critical refactor cleanup, Swift 6 warning isolation, AVFoundation async modernization, touch/input lifecycle teardown hardening, and release metadata version sync to `01.00.08 (40)`
+- release target: `01.00.08 build 41 keyboard lift and special-widget follow-up`
+- workspace: build 41 removes edit-mode LOCK runtime/UI retention, keeps normal portrait special controls compact, lifts the landscape edit subtitle-segment surface above the software keyboard, and keeps edit-mode special `<<` / `>>` on the recentering navigation path.
 
 ## Focused Proof Already Collected
 - voice retry suppression
@@ -45,6 +45,12 @@
   - TestFlight upload succeeded for `01.00.08 (40)`:
     delivery UUID `96ce3554-f22e-43a4-aeff-5e285f8c5c5a`,
     build status `VALID`, import status `VALID`, audience `INTERNAL_ONLY`
+- 01.00.08 build 41 keyboard/layout follow-up
+  - focused keyboard/layout slice passed:
+    `TimelineTrackpadSurfaceLayoutTests`,
+    `EditorWidgetLayoutTests`
+  - generic iOS build passed:
+    `xcodebuild -project taption.xcodeproj -scheme Taption -destination 'generic/platform=iOS' build -quiet`
 - AV1 retry cleanup follow-up
   - `git diff --check` passed
   - focused AV1-adjacent slice passed:

@@ -6,7 +6,7 @@ Base branch: `main`
 Immediately previous release: `v01.00.07`
 Release app version: `01.00.08`
 Document version: `01.00.08-ios`
-TestFlight build number: `40`
+TestFlight build number: `41`
 
 ## Summary
 
@@ -16,10 +16,11 @@ hardens lifecycle ownership, removes stale callback paths, modernizes remaining
 AVFoundation export/import seams, and keeps the current touch/keyboard editor
 surface responsive under rapid focus changes, teardown, and device rotation.
 
-Build 40 adds a focused editor stability follow-up: locked software-keyboard
-editing now keeps retention active during special-button cursor moves and
-trackpad drags, landscape edit entry avoids keyboard-height bounce, and the
-edit-mode special control background is dimmed for clearer touch separation.
+Build 41 replaces the temporary LOCK retention path with a simpler edit-mode
+keyboard contract: the landscape subtitle-segment surface now lifts above the
+software keyboard, normal portrait special controls stay compact instead of
+stretching, and edit-mode `<<` / `>>` now reuse the centered recentering path
+instead of a separate floating-retention workaround.
 
 ## Highlights
 

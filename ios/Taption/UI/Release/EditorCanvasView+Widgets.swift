@@ -504,9 +504,6 @@ extension EditorCanvasView {
                     onTogglePortraitKeyboardPosition: {
                         onApplyEditorInterfaceSettings(editorInterfaceSettings.toggledPortraitKeyboardPosition())
                     },
-                    onTogglePortraitKeyboardLock: {
-                        onApplyEditorInterfaceSettings(editorInterfaceSettings.toggledPortraitKeyboardLocked())
-                    },
                     onOpenVideoFromVoicePanel: openVideoFromVoicePanel,
                     onMarkVoiceInputBoundaryStart: markVoiceInputBoundaryStart,
                     onStartVoiceInputLiveVADPanel: presentVoiceInputLiveVADPanel,

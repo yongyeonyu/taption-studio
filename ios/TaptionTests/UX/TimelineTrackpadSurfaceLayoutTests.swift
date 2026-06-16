@@ -30,6 +30,20 @@ struct TimelineTrackpadSurfaceLayoutTests {
         #expect(layout.mainTrackpadSize.width >= TimelineTrackpadSurfaceLayout.minimumMainTrackpadWidth)
     }
 
+    @Test func compactSpecialAreaDoesNotStretchInNormalTouchWidgetMode() {
+        let stretchedLayout = TimelineTrackpadSurfaceLayout(totalSize: CGSize(width: 360, height: 240))
+        let compactLayout = TimelineTrackpadSurfaceLayout(
+            totalSize: CGSize(width: 360, height: 240),
+            stretchesSpecialArea: false
+        )
+
+        #expect(
+            compactLayout.specialAreaFrame.height
+                == TimelineTrackpadSurfaceLayout.compactSpecialAreaHeight
+        )
+        #expect(compactLayout.specialAreaFrame.height < stretchedLayout.specialAreaFrame.height)
+    }
+
     @Test func topPlaybackModeExtendsTrackpadBorderAndTransportLiftTogether() {
         #expect(
             TimelineTrackpadSurfaceLayout.bottomBorderExtension(
