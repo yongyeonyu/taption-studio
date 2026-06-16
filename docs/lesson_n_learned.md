@@ -51,7 +51,7 @@
   - **원칙**: AV1 계약은 항상 `temp export -> editor load -> optional same-folder _HEVC copy` 순서로 유지한다. sibling copy는 충돌 시 `_HEVC_1`, `_HEVC_2` 식으로 넘버링하고, 복사 실패는 로그로만 남기며 edit session 자체는 성공으로 유지한다.
 - AV1 HEVC 변환의 active state와 fallback 임시 파일은 caller가 아니라 각 transcode run이 소유해야 한다.
   - **이유**: `activeExportSession` / `activeOutputURL`이 성공 뒤에도 남거나, AVFoundation 실패 후 fallback 준비 중 partial output cleanup이 분기별로 흩어지면 이후 cancel, failure logging, temp cleanup이 stale state를 기준으로 동작한다. 또한 VLC/ImageGenerator fallback을 `Task.detached`로 실행하면 부모 task cancellation이 내부 `Task.isCancelled` 체크에 전달되지 않아 사용자가 취소해도 인코딩 루프가 계속 돌 수 있다.
-  - **원칙**: transcode 시작/종료에서 active state를 스코프하고, fallback 전 partial output 삭제는 공통 helper로 처리한다. software fallback은 부모 task context 안에서 실행하며, audio finalize가 끝나지 못하면 `videoOnlyOutputURL`을 즉시 삭제한다. progress polling task는 cancel만 하지 말고 종료까지 join한다. iOS 18 이상에서는 `AVAssetExportSession.export(to:as:)`, `states(updateInterval:)`, `AVAssetImageGenerator.image(at:)`를 우선 사용한다.
+  - **원칙**: transcode 시작/종료에서 active state를 스코프하고, fallback 전 partial output 삭제는 공통 helper로 처리한다. 최상위 transcode가 성공하지 못하면 현재 active output 파일도 버린다. software fallback은 부모 task context 안에서 실행하며, audio finalize가 끝나지 못하면 `videoOnlyOutputURL`을 즉시 삭제한다. progress polling task는 cancel만 하지 말고 종료까지 join한다. iOS 18 이상에서는 `AVAssetExportSession.export(to:as:)`, `states(updateInterval:)`, `AVAssetImageGenerator.image(at:)`를 우선 사용한다.
 - AV1 HEVC 변환 최종 실패 로그는 마지막 fallback 실패 원인을 source of truth로 삼아야 한다.
   - **이유**: Direct/Composition 실패 뒤 ReaderWriter, ImageGenerator, VLC fallback까지 진행한 경우 `lastFailureContext`가 이전 AVFoundation 실패로 남으면 최종 `av1_transcode_completed` 로그가 실제 마지막 실패 원인을 숨긴다.
   - **원칙**: retry event를 emit하는 모든 fallback catch와 최종 VLC catch는 일반 `Error`를 `AV1HEVCTranscodeFailureContext`로 기록한 뒤 다음 단계로 넘어가거나 throw한다.
@@ -67,6 +67,9 @@
 - 음성 스크립트 녹음 export/mixdown은 AVFoundation 콜백 API를 새로 감싸지 않는다.
   - **이유**: `exportAsynchronously`를 `withCheckedThrowingContinuation`으로 감싸면 deprecated API warning뿐 아니라 non-Sendable `AVAssetExportSession` / `FileManager` 캡처 경고가 생기고, cancellation과 partial output cleanup이 분기 밖으로 새기 쉽다.
   - **원칙**: mixdown은 `asset.load(.duration)`과 `exportSession.export(to:as:)` async API를 사용한다. copy/export 실패 또는 cancellation은 생성한 export directory와 partial mixdown 파일을 정리하고, 단순 mixdown 실패만 기존처럼 개별 녹음 파일 export 성공으로 남긴다.
+- 음성 스크립트 녹음 export는 fire-and-forget `Task.detached`로 방치하지 않는다.
+  - **이유**: SRT 저장 직후 녹음 파일 복사/mixdown을 task handle 없이 시작하면 모델 deinit, 새 저장, 화면 전환에서 취소할 owner가 없고 automation logger closure가 필요 이상으로 오래 살아남을 수 있다.
+  - **원칙**: `ContentViewModel`이 background export task handle을 소유하고, 새 save/export 또는 deinit에서 이전 task를 cancel한다. 취소된 background file work는 실패 로그로 남기지 않는다.
 - 비디오 import metadata 추출은 동기 `AVMetadataItem` value 프로퍼티로 되돌리지 않는다.
   - **이유**: `metadata(forFormat:)`, `stringValue`, `numberValue`, `dateValue`, `dataValue`, `value` 동기 접근은 최신 SDK에서 deprecated warning을 만들고, 큰 카메라 파일 import 중 메타데이터 로드 시점이 UI 반응성과 섞이기 쉽다.
   - **원칙**: format metadata는 `asset.loadMetadata(for:)`로 수집하고, 카메라/위치/녹화일/timecode 값은 기존 태그 필터를 먼저 통과한 아이템에 대해서만 `AVMetadataItem.load(...)`로 읽는다. raw `value` fallback은 correctness 보존용 최후 단계로만 둔다.

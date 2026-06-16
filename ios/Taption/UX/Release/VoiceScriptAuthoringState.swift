@@ -230,11 +230,13 @@ nonisolated struct VoiceScriptAuthoringState: Equatable, Sendable {
         )
 
         do {
+            try Task.checkCancellation()
             var exportedFiles: [VoiceScriptRecordingExportedFile] = []
             exportedFiles.reserveCapacity(items.count)
             var missingCount = 0
 
             for item in items {
+                try Task.checkCancellation()
                 guard fileManager.fileExists(atPath: item.sourceURL.path) else {
                     missingCount += 1
                     continue
@@ -246,6 +248,7 @@ nonisolated struct VoiceScriptAuthoringState: Equatable, Sendable {
                     fileManager: fileManager
                 )
                 try fileManager.copyItem(at: item.sourceURL, to: outputURL)
+                try Task.checkCancellation()
                 exportedFiles.append(
                     VoiceScriptRecordingExportedFile(
                         segmentID: item.segmentID,

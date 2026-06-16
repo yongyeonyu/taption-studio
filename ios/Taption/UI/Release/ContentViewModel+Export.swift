@@ -565,7 +565,8 @@ extension ContentViewModel {
             let shouldLog = !previewMode
             let logger = automationLogger
 
-            Task.detached(priority: .utility) {
+            voiceScriptRecordingExportTask?.cancel()
+            voiceScriptRecordingExportTask = Task.detached(priority: .utility) {
                 do {
                     let result = try await state.exportRecordings(
                         for: currentSubtitles,
@@ -591,6 +592,9 @@ extension ContentViewModel {
                             )
                         }
                     }
+                } catch is CancellationError {
+                    // A newer save or model teardown owns cancellation. Do not log a
+                    // failed export for intentionally abandoned background file work.
                 } catch VoiceScriptRecordingExportError.noRecordings {
                     await MainActor.run {
                         if shouldLog {

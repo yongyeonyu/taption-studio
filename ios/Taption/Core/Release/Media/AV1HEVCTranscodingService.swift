@@ -106,11 +106,15 @@ final class AV1HEVCTranscodingService {
     ) async throws -> AV1HEVCTranscodeResult {
         lastFailureContext = nil
         clearActiveTranscodeState()
+        var didCompleteTranscode = false
         defer {
+            if !didCompleteTranscode {
+                discardActiveOutputFile()
+            }
             clearActiveTranscodeState()
         }
         try TaptionTemporaryWorkspace.ensureDirectory(request.outputDirectory)
-        return try await withAV1TranscodeSourceAsset(request.source) { asset in
+        let result = try await withAV1TranscodeSourceAsset(request.source) { asset in
             try await transcodeAV1ToHEVC(
                 source: request.source,
                 asset: asset,
@@ -118,6 +122,8 @@ final class AV1HEVCTranscodingService {
                 onEvent: onEvent
             )
         }
+        didCompleteTranscode = true
+        return result
     }
 
     private static func fourCharacterCode(_ code: FourCharCode) -> String {

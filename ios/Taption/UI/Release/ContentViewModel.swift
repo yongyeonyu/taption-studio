@@ -323,6 +323,7 @@ final class ContentViewModel: ObservableObject {
     var waveformLoadTask: Task<WaveformAsyncLoadResult, Never>?
     var deferredWaveformStartTask: Task<Void, Never>?
     var waveformSpeechRegionSession = WaveformSpeechRegionLoadSession()
+    var voiceScriptRecordingExportTask: Task<Void, Never>?
     var metadataLoadTask: Task<Void, Never>?
     var launchInterstitialTask: Task<Void, Never>?
     var playbackPerformanceMonitor = PlaybackPerformanceMonitor()
@@ -603,6 +604,7 @@ final class ContentViewModel: ObservableObject {
         premiumProductLoadTask?.cancel()
         removeAdsEntitlementRestoreTask?.cancel()
         removeAdsTransactionUpdatesTask?.cancel()
+        voiceScriptRecordingExportTask?.cancel()
         waveformSpeechRegionSession.loadTask?.cancel()
         waveformSpeechRegionSession.deferredStartTask?.cancel()
         launchInterstitialTask?.cancel()
