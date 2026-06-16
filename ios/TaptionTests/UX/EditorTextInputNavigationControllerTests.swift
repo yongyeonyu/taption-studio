@@ -462,4 +462,34 @@ struct EditorTextInputNavigationControllerTests {
         #expect(controller.keyboardRetentionInputSegmentID == nil)
         #expect(controller.pendingSubtitleEditorTransferTargetID == gapID)
     }
+
+    @MainActor
+    @Test func lifecycleCallbackCleanupStopsStaleRouteInvocations() async {
+        let controller = EditorTextInputNavigationController()
+        let activeID = UUID()
+        let queuedID = UUID()
+        let gapID = UUID()
+        var committedTargets: [UUID] = []
+        var retainedInputs: [(UUID, String)] = []
+
+        controller.onCommitQueuedVerticalNavigation = { targetID in
+            committedTargets.append(targetID)
+        }
+        controller.onKeyboardRetentionTextInput = { segmentID, text in
+            retainedInputs.append((segmentID, text))
+        }
+
+        controller.prepareSubtitleEditorTransfer(to: activeID)
+        #expect(!controller.requestCoalescedVerticalNavigation(to: queuedID))
+        controller.armKeyboardRetentionInput(for: gapID)
+        controller.clearLifecycleCallbacks()
+
+        controller.handleKeyboardRetentionTextInput("가")
+        controller.completeSubtitleEditorTransferIfNeeded(focusedSegmentID: activeID)
+        await Task.yield()
+
+        #expect(committedTargets.isEmpty)
+        #expect(retainedInputs.isEmpty)
+        #expect(controller.queuedVerticalNavigationTargetID == nil)
+    }
 }

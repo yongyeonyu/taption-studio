@@ -664,6 +664,7 @@ struct EditorCanvasView: View {
             subtitleEditTextFocusTargetID = nil
             keyboardHideBeganWithActiveTextInput = false
             textInputNavigationController.clear()
+            textInputNavigationController.clearLifecycleCallbacks()
         }
         .onChange(of: timelineSubtitles.count) { _, _ in
             requestForcedPopupFixturesIfNeeded()

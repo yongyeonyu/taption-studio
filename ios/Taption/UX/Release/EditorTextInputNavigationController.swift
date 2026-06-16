@@ -82,6 +82,13 @@ final class EditorTextInputNavigationController: ObservableObject {
         deactivateKeyboardRetentionImmediately()
     }
 
+    func clearLifecycleCallbacks() {
+        onMoveUp = nil
+        onMoveDown = nil
+        onKeyboardRetentionTextInput = nil
+        onCommitQueuedVerticalNavigation = nil
+    }
+
     private func clearActiveRegistration() {
         activeTextView = nil
         activeMode = nil
