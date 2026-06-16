@@ -1,7 +1,7 @@
 import GameController
 import UIKit
 
-enum TaptionOrientationPolicy {
+nonisolated enum TaptionOrientationPolicy {
     static let releaseSoftwareKeyboardMask: UIInterfaceOrientationMask = [.landscapeLeft, .landscapeRight, .portrait]
     static let releaseHardwareKeyboardMask: UIInterfaceOrientationMask = [.landscapeLeft, .landscapeRight]
 
@@ -35,6 +35,10 @@ final class TaptionAppDelegate: NSObject, UIApplicationDelegate {
             name: NSNotification.Name.GCKeyboardDidDisconnect,
             object: nil
         )
+    }
+
+    deinit {
+        NotificationCenter.default.removeObserver(self)
     }
 
     func application(
