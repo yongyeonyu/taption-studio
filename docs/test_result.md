@@ -39,6 +39,9 @@
     `TimelineViewportLayoutTests`
   - generic iOS build passed:
     `xcodebuild -project taption.xcodeproj -scheme Taption -destination 'generic/platform=iOS' build -quiet`
+  - TestFlight upload succeeded for `01.00.08 (38)`:
+    delivery UUID `62030933-2328-428e-a53b-fa2cd5b77540`,
+    build status `VALID`, import status `VALID`, audience `INTERNAL_ONLY`
 - undo / redo focus-to-change
   - `ContentViewModelTests` + `SubtitleEditHistoryFocusResolverTests` 150 passed
 - current identity/build proof
