@@ -25,7 +25,6 @@ struct LumaProjectRefactorTests {
             let data = try Data(contentsOf: url)
             return try JSONDecoder().decode(LumaProjectRefactorConfig.self, from: data)
         } catch {
-            print("Failed to load Luma config from \(url.path): \(error)")
             return nil
         }
     }
@@ -37,18 +36,12 @@ struct LumaProjectRefactorTests {
               let videoPath = config.videoPath, !videoPath.isEmpty,
               let srtPath = config.srtPath, !srtPath.isEmpty,
               let outputDir = config.outputDir, !outputDir.isEmpty else {
-            print("Create Luma project skipped. No valid config found at \(Self.configURL.path).")
             return
         }
         
         let videoURL = URL(fileURLWithPath: videoPath)
         let srtURL = URL(fileURLWithPath: srtPath)
         let outputDirURL = URL(fileURLWithPath: outputDir)
-        
-        print("Starting LumaFusion new project generation:")
-        print("  - Video:        \(videoURL.path)")
-        print("  - Subtitles:    \(srtURL.path)")
-        print("  - Output Dir:   \(outputDirURL.path)")
         
         // 1. Load video metadata
         let metadata = await VideoFileMetadata.load(from: videoURL)
@@ -88,9 +81,7 @@ struct LumaProjectRefactorTests {
         )
         
         #expect(!generatedURLs.isEmpty, "Generated URLs must not be empty.")
-        print("LumaFusion project generated successfully!")
         for url in generatedURLs {
-            print("  - Generated file: \(url.path)")
             #expect(fileManager.fileExists(atPath: url.path), "Generated file at \(url.path) does not exist.")
         }
     }

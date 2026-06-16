@@ -88,6 +88,12 @@
     `WaveformSpeechRegionAsyncLoaderTests`
   - generic iOS build passed:
     `xcodebuild -project taption.xcodeproj -scheme Taption -destination 'generic/platform=iOS' build -quiet`
+- Test stdout cleanup follow-up
+  - assertion-free localization bundle debug print test removed
+  - optional Luma manual-config test no longer prints skipped/config/generated path logs
+  - focused test-log cleanup slice passed:
+    `AppUILocalizationTests`,
+    `LumaProjectRefactorTests`
 - undo / redo focus-to-change
   - `ContentViewModelTests` + `SubtitleEditHistoryFocusResolverTests` 150 passed
 - current identity/build proof
