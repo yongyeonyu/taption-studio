@@ -113,9 +113,24 @@ extension ContentViewModel {
         mediaOpenPreparationTask = nil
         subtitleVideoExportTask?.cancel()
         subtitleVideoExportTask = nil
+        lumaProjectPreparationTask?.cancel()
+        lumaProjectPreparationTask = nil
+        lumaProjectPreparationID = nil
         metadataLoadTask?.cancel()
         metadataLoadTask = nil
         clearPreparedSubtitleVideoExport(removeFile: true)
+        if let lumaPreparedDirectoryURL {
+            try? FileManager.default.removeItem(at: lumaPreparedDirectoryURL)
+        }
+        if let lumaPreparedPrimaryURL,
+           lumaPreparedDirectoryURL == nil || !lumaPreparedPrimaryURL.path.hasPrefix(lumaPreparedDirectoryURL!.path) {
+            try? FileManager.default.removeItem(at: lumaPreparedPrimaryURL)
+        }
+        lumaPreparedPrimaryURL = nil
+        lumaPreparedExportURLs = []
+        lumaPreparedDirectoryURL = nil
+        lumaTrackPrompt = nil
+        isLumaExportPickerPresented = false
         cancelWaveformLoad(resetState: true)
         playbackController.clear()
         clearActiveImportSecurityScopes()

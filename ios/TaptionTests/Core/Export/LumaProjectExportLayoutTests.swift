@@ -120,6 +120,35 @@ struct LumaProjectExportLayoutTests {
         #expect(parsedEntries["emoji-🎬.txt"] == payload)
     }
 
+    @Test func storeZipCreatorHonorsCancelledTaskBeforeWriting() async throws {
+        let fileManager = FileManager.default
+        let directory = fileManager.temporaryDirectory
+            .appendingPathComponent("LumaStoreZipWriterCancellationTests-\(UUID().uuidString)", isDirectory: true)
+        try fileManager.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? fileManager.removeItem(at: directory) }
+
+        let zipURL = directory.appendingPathComponent("cancelled.zip")
+        let entries = [
+            try LumaStoreZipEntry(name: "caption.txt", data: Data("cancel me".utf8))
+        ]
+        let task = Task {
+            while !Task.isCancelled {
+                await Task.yield()
+            }
+            try LumaStoreZipCreator.writeZip(entries: entries, to: zipURL)
+        }
+        task.cancel()
+
+        do {
+            try await task.value
+            #expect(Bool(false), "Cancelled writer should throw before creating the package.")
+        } catch is CancellationError {
+            #expect(fileManager.fileExists(atPath: zipURL.path) == false)
+        } catch {
+            #expect(Bool(false), "Expected CancellationError, got \(error).")
+        }
+    }
+
     private static func storeZipEntries(in data: Data) throws -> [String: Data] {
         var entries: [String: Data] = [:]
         var offset = 0

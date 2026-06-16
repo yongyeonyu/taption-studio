@@ -54,6 +54,7 @@ struct LumaStoreZipEntry: Sendable {
         var crcValue: UInt32 = 0
         var totalSize: UInt64 = 0
         while true {
+            try Task.checkCancellation()
             let chunk = try handle.read(upToCount: LumaStoreZipCreator.chunkSize) ?? Data()
             if chunk.isEmpty {
                 break
@@ -104,6 +105,7 @@ struct LumaStoreZipCreator {
     }
 
     nonisolated static func writeZip(entries: [LumaStoreZipEntry], to url: URL) throws {
+        try Task.checkCancellation()
         guard entries.count <= Int(UInt16.max) else {
             throw LumaProjectExportError.writeFailed("Luma package contains too many entries.")
         }
@@ -117,6 +119,7 @@ struct LumaStoreZipCreator {
         var currentOffset: UInt64 = 0
         var centralEntries: [CentralDirectoryEntry] = []
         for entry in entries {
+            try Task.checkCancellation()
             guard currentOffset <= UInt64(UInt32.max) else {
                 throw LumaProjectExportError.writeFailed("Luma package is too large for the current ZIP writer.")
             }
@@ -139,6 +142,7 @@ struct LumaStoreZipCreator {
         }
         let centralDirectoryOffset = UInt32(currentOffset)
         for centralEntry in centralEntries {
+            try Task.checkCancellation()
             try writeCentralDirectoryHeader(centralEntry, to: handle, currentOffset: &currentOffset)
         }
 
@@ -226,12 +230,14 @@ struct LumaStoreZipCreator {
         var writtenSize: UInt64 = 0
         switch payload {
         case .data(let data):
+            try Task.checkCancellation()
             try write(data, to: handle, currentOffset: &currentOffset)
             writtenSize += UInt64(data.count)
         case .file(let url):
             let input = try FileHandle(forReadingFrom: url)
             defer { try? input.close() }
             while true {
+                try Task.checkCancellation()
                 let chunk = try input.read(upToCount: chunkSize) ?? Data()
                 if chunk.isEmpty {
                     break

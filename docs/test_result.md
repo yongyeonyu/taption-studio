@@ -99,6 +99,18 @@
     `xcodebuild -project taption.xcodeproj -scheme Taption -destination 'generic/platform=iOS' build -quiet`
   - version validation passed:
     `ios/Scripts/validate_version.sh`
+- Luma project IO actor-boundary cleanup
+  - moved existing-project inspect/inject and new `.lfpackage` creation out of the view-model actor via `nonisolated` helpers
+  - added a tracked Luma preparation task owner, editor-exit cleanup, and ZIP writer cancellation checkpoints before write, central directory, CRC, and payload chunk loops
+  - focused Luma slice passed:
+    `ContentViewModelTests/premiumLumaNewProjectPreparesPackageAutomatically`,
+    `ContentViewModelTests/exitEditorSessionClearsLoadedWorkspaceState`,
+    `LumaProjectExportLayoutTests`,
+    `LumaProjectRefactorTests`
+  - generic iOS build passed:
+    `xcodebuild -project taption.xcodeproj -scheme Taption -destination 'generic/platform=iOS' build -quiet`
+  - version validation passed:
+    `ios/Scripts/validate_version.sh`
 - Test stdout cleanup follow-up
   - assertion-free localization bundle debug print test removed
   - optional Luma manual-config test no longer prints skipped/config/generated path logs

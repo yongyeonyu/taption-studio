@@ -287,6 +287,8 @@ final class ContentViewModel: ObservableObject {
     var pendingSubtitleVideoExportAdGate: PendingSubtitleVideoExportAdGate?
     var fcpxmlExportPreparedSidecarURL: URL?
     var fcpxmlExportPreparedDirectoryURL: URL?
+    var lumaProjectPreparationTask: Task<Void, Never>?
+    var lumaProjectPreparationID: UUID?
     var lumaPreparedDirectoryURL: URL?
     var timelineDragSession: TimelineDragSession?
     var lastPlaybackActiveSubtitleID: UUID?

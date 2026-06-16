@@ -215,44 +215,48 @@ extension ContentViewModel {
                 statusMessage = AppUIStrings.lumaProjectUnsupportedMessage
                 return
             }
-            do {
-                let workingDirectoryURL = try LumaProjectExport.makeTemporaryExportDirectory()
-                let workingProjectURL = try LumaProjectExport.duplicateSelectedProject(
-                    from: selectedURL,
-                    into: workingDirectoryURL
-                )
-                let summary = try LumaProjectExport.inspectProject(at: workingProjectURL)
-                lumaPreparedDirectoryURL = workingDirectoryURL
-                let prompt = makeLumaTrackPrompt(
-                    summary: summary,
-                    workingProjectURL: workingProjectURL,
-                    workingDirectoryURL: workingDirectoryURL
-                )
-                if prompt.options.count == 1, let onlyOption = prompt.options.first, !onlyOption.createsNewTrack {
-                    try applyLumaTrackPrompt(prompt, option: onlyOption)
-                } else {
-                    lumaTrackPrompt = prompt
-                    statusMessage = AppUIStrings.lumaProjectPreparingMessage
+            statusMessage = AppUIStrings.lumaProjectPreparingMessage
+            let preparationID = beginLumaProjectPreparation()
+            lumaProjectPreparationTask = Task { [weak self] in
+                guard let self else { return }
+                do {
+                    let inspectedProject = try await Self.inspectSelectedLumaProject(selectedURL)
+                    guard self.lumaProjectPreparationID == preparationID else { return }
+                    self.lumaPreparedDirectoryURL = inspectedProject.workingDirectoryURL
+                    let prompt = self.makeLumaTrackPrompt(
+                        summary: inspectedProject.summary,
+                        workingProjectURL: inspectedProject.workingProjectURL,
+                        workingDirectoryURL: inspectedProject.workingDirectoryURL
+                    )
+                    self.logAutomation(
+                        "luma_project_inspected",
+                        fields: [
+                            "status": .string("ok"),
+                            "project_title": .string(inspectedProject.summary.projectTitle),
+                            "empty_overlay_count": .int(inspectedProject.summary.emptyOverlayTrackOffsets.count),
+                            "occupied_overlay_count": .int(inspectedProject.summary.occupiedOverlayTrackOffsets.count)
+                        ]
+                    )
+                    if prompt.options.count == 1, let onlyOption = prompt.options.first, !onlyOption.createsNewTrack {
+                        await self.applyLumaTrackPrompt(prompt, option: onlyOption)
+                        self.finishLumaProjectPreparation(preparationID)
+                    } else {
+                        self.lumaTrackPrompt = prompt
+                        self.statusMessage = AppUIStrings.lumaProjectPreparingMessage
+                        self.finishLumaProjectPreparation(preparationID)
+                    }
+                } catch {
+                    guard self.lumaProjectPreparationID == preparationID else { return }
+                    self.clearPreparedLumaExport(removeFiles: true)
+                    self.statusMessage = (error as? LocalizedError)?.errorDescription ?? AppUIStrings.lumaProjectFailed(error.localizedDescription)
+                    self.logAutomation(
+                        "luma_project_inspected",
+                        fields: [
+                            "status": .string("error"),
+                            "reason": .string(error.localizedDescription)
+                        ]
+                    )
                 }
-                logAutomation(
-                    "luma_project_inspected",
-                    fields: [
-                        "status": .string("ok"),
-                        "project_title": .string(summary.projectTitle),
-                        "empty_overlay_count": .int(summary.emptyOverlayTrackOffsets.count),
-                        "occupied_overlay_count": .int(summary.occupiedOverlayTrackOffsets.count)
-                    ]
-                )
-            } catch {
-                clearPreparedLumaExport(removeFiles: true)
-                statusMessage = (error as? LocalizedError)?.errorDescription ?? AppUIStrings.lumaProjectFailed(error.localizedDescription)
-                logAutomation(
-                    "luma_project_inspected",
-                    fields: [
-                        "status": .string("error"),
-                        "reason": .string(error.localizedDescription)
-                    ]
-                )
             }
         case .failure(let error):
             clearPreparedLumaExport(removeFiles: true)
@@ -277,8 +281,42 @@ extension ContentViewModel {
             return
         }
         lumaTrackPrompt = nil
+        let preparationID = beginLumaProjectPreparation()
+        lumaProjectPreparationTask = Task { [weak self] in
+            guard let self else { return }
+            await self.applyLumaTrackPrompt(prompt, option: option)
+            self.finishLumaProjectPreparation(preparationID)
+        }
+    }
+
+    private func applyLumaTrackPrompt(
+        _ prompt: LumaProjectTrackPromptState,
+        option: LumaProjectTrackOption
+    ) async {
+        let exportSubtitles = correctedSubtitlesForCurrentFPS()
+        let styleSettings = subtitleStyleSettings
         do {
-            try applyLumaTrackPrompt(prompt, option: option)
+            try await Self.injectLumaSubtitles(
+                prompt: prompt,
+                option: option,
+                subtitles: exportSubtitles,
+                styleSettings: styleSettings
+            )
+            completePreparedLumaExport(
+                primaryURL: prompt.workingProjectURL,
+                exportURLs: [prompt.workingProjectURL]
+            )
+            statusMessage = AppUIStrings.lumaProjectInjectedMessage
+            logAutomation(
+                "luma_project_injected",
+                fields: [
+                    "status": .string("ok"),
+                    "project_title": .string(prompt.projectTitle),
+                    "target_track_offset": .int(option.targetTrackOffset ?? -1),
+                    "created_track": .bool(option.createsNewTrack),
+                    "cue_count": .int(prompt.cueCount)
+                ]
+            )
         } catch {
             clearPreparedLumaExport(removeFiles: true)
             statusMessage = (error as? LocalizedError)?.errorDescription ?? AppUIStrings.lumaProjectFailed(error.localizedDescription)
@@ -290,35 +328,6 @@ extension ContentViewModel {
                 ]
             )
         }
-    }
-
-    private func applyLumaTrackPrompt(
-        _ prompt: LumaProjectTrackPromptState,
-        option: LumaProjectTrackOption
-    ) throws {
-        let exportSubtitles = correctedSubtitlesForCurrentFPS()
-        try LumaProjectExport.injectSubtitles(
-            into: prompt.workingProjectURL,
-            targetTrackOffset: option.targetTrackOffset,
-            createNewTrackIfNeeded: option.createsNewTrack,
-            subtitles: exportSubtitles,
-            styleSettings: subtitleStyleSettings
-        )
-        completePreparedLumaExport(
-            primaryURL: prompt.workingProjectURL,
-            exportURLs: [prompt.workingProjectURL]
-        )
-        statusMessage = AppUIStrings.lumaProjectInjectedMessage
-        logAutomation(
-            "luma_project_injected",
-            fields: [
-                "status": .string("ok"),
-                "project_title": .string(prompt.projectTitle),
-                "target_track_offset": .int(option.targetTrackOffset ?? -1),
-                "created_track": .bool(option.createsNewTrack),
-                "cue_count": .int(prompt.cueCount)
-            ]
-        )
     }
 
     func handleLumaExportPickerCompletion(_ result: Result<[URL], Error>) {
@@ -653,8 +662,10 @@ extension ContentViewModel {
         }
 
         let didAccess = sourceVideoURL.startAccessingSecurityScopedResource()
+        let styleSettings = subtitleStyleSettings
         statusMessage = AppUIStrings.lumaProjectPreparingMessage
-        Task { [weak self] in
+        let preparationID = beginLumaProjectPreparation()
+        lumaProjectPreparationTask = Task { [weak self] in
             defer {
                 if didAccess {
                     sourceVideoURL.stopAccessingSecurityScopedResource()
@@ -662,18 +673,17 @@ extension ContentViewModel {
             }
             guard let self else { return }
             do {
-                let directoryURL = try LumaProjectExport.makeTemporaryExportDirectory()
-                let exportURLs = try LumaProjectExport.createNewProjectPackage(
+                let preparedPackage = try await Self.prepareNewLumaProjectPackage(
                     video: video,
                     subtitles: subtitles,
-                    styleSettings: self.subtitleStyleSettings,
-                    outputDirectoryURL: directoryURL
+                    styleSettings: styleSettings
                 )
                 await MainActor.run {
-                    self.lumaPreparedDirectoryURL = directoryURL
+                    guard self.lumaProjectPreparationID == preparationID else { return }
+                    self.lumaPreparedDirectoryURL = preparedPackage.directoryURL
                     self.completePreparedLumaExport(
-                        primaryURL: exportURLs.first,
-                        exportURLs: exportURLs
+                        primaryURL: preparedPackage.exportURLs.first,
+                        exportURLs: preparedPackage.exportURLs
                     )
                     self.statusMessage = AppUIStrings.lumaProjectReadyMessage
                     self.logAutomation(
@@ -681,13 +691,15 @@ extension ContentViewModel {
                         fields: [
                             "status": .string("ok"),
                             "action": .string(LumaProjectAction.newProject.rawValue),
-                            "export_file_count": .int(exportURLs.count),
-                            "output_filenames": .string(exportURLs.map { AutomationLogger.pathTail($0) }.joined(separator: ","))
+                            "export_file_count": .int(preparedPackage.exportURLs.count),
+                            "output_filenames": .string(preparedPackage.exportURLs.map { AutomationLogger.pathTail($0) }.joined(separator: ","))
                         ]
                     )
+                    self.finishLumaProjectPreparation(preparationID)
                 }
             } catch {
                 await MainActor.run {
+                    guard self.lumaProjectPreparationID == preparationID else { return }
                     self.clearPreparedLumaExport(removeFiles: true)
                     self.statusMessage = (error as? LocalizedError)?.errorDescription ?? AppUIStrings.lumaProjectFailed(error.localizedDescription)
                     self.logAutomation(
@@ -701,6 +713,73 @@ extension ContentViewModel {
                 }
             }
         }
+    }
+
+    private func beginLumaProjectPreparation() -> UUID {
+        lumaProjectPreparationTask?.cancel()
+        let preparationID = UUID()
+        lumaProjectPreparationID = preparationID
+        return preparationID
+    }
+
+    private func finishLumaProjectPreparation(_ preparationID: UUID) {
+        guard lumaProjectPreparationID == preparationID else { return }
+        lumaProjectPreparationTask = nil
+        lumaProjectPreparationID = nil
+    }
+
+    // Luma package IO can stream large media payloads, so keep it off the view-model actor.
+    private nonisolated static func inspectSelectedLumaProject(
+        _ selectedURL: URL
+    ) async throws -> (
+        workingDirectoryURL: URL,
+        workingProjectURL: URL,
+        summary: LumaProjectInspectionSummary
+    ) {
+        try Task.checkCancellation()
+        let workingDirectoryURL = try LumaProjectExport.makeTemporaryExportDirectory()
+        let workingProjectURL = try LumaProjectExport.duplicateSelectedProject(
+            from: selectedURL,
+            into: workingDirectoryURL
+        )
+        try Task.checkCancellation()
+        let summary = try LumaProjectExport.inspectProject(at: workingProjectURL)
+        try Task.checkCancellation()
+        return (workingDirectoryURL, workingProjectURL, summary)
+    }
+
+    private nonisolated static func injectLumaSubtitles(
+        prompt: LumaProjectTrackPromptState,
+        option: LumaProjectTrackOption,
+        subtitles: [SubtitleSegment],
+        styleSettings: SubtitleStyleSettings
+    ) async throws {
+        try Task.checkCancellation()
+        try LumaProjectExport.injectSubtitles(
+            into: prompt.workingProjectURL,
+            targetTrackOffset: option.targetTrackOffset,
+            createNewTrackIfNeeded: option.createsNewTrack,
+            subtitles: subtitles,
+            styleSettings: styleSettings
+        )
+        try Task.checkCancellation()
+    }
+
+    private nonisolated static func prepareNewLumaProjectPackage(
+        video: FinalCutProjectExportVideo,
+        subtitles: [SubtitleSegment],
+        styleSettings: SubtitleStyleSettings
+    ) async throws -> (directoryURL: URL, exportURLs: [URL]) {
+        try Task.checkCancellation()
+        let directoryURL = try LumaProjectExport.makeTemporaryExportDirectory()
+        let exportURLs = try LumaProjectExport.createNewProjectPackage(
+            video: video,
+            subtitles: subtitles,
+            styleSettings: styleSettings,
+            outputDirectoryURL: directoryURL
+        )
+        try Task.checkCancellation()
+        return (directoryURL, exportURLs)
     }
 
     private func makeLumaTrackPrompt(
@@ -759,6 +838,9 @@ extension ContentViewModel {
     }
 
     private func clearPreparedLumaExport(removeFiles: Bool) {
+        lumaProjectPreparationTask?.cancel()
+        lumaProjectPreparationTask = nil
+        lumaProjectPreparationID = nil
         lumaTrackPrompt = nil
         if removeFiles {
             if let lumaPreparedDirectoryURL {

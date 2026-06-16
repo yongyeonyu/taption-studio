@@ -463,6 +463,40 @@ extension ContentViewModelTests {
         model.handleFCPXMLExportPickerCompletion(.success(exportURLs))
     }
 
+    @Test func premiumLumaNewProjectPreparesPackageAutomatically() async throws {
+        defer { AppEnvironment.adminModeOverride = nil }
+        AppEnvironment.adminModeOverride = true
+        let directory = FileManager.default.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString, isDirectory: true)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+
+        let videoURL = directory.appendingPathComponent("Luma Clip.mov")
+        try Data((0..<8192).map { UInt8($0 % 251) }).write(to: videoURL)
+        let model = ContentViewModel(previewMode: true, monetizationState: .removeAdsActive)
+        model.selectedVideoURL = videoURL
+        model.subtitles = [
+            SubtitleSegment(index: 1, start: 0, end: 1, text: "Hello Luma"),
+            SubtitleSegment(index: 2, start: 1.2, end: 2, text: "Second")
+        ]
+
+        model.requestLumaExport(action: .newProject)
+        await waitForViewModelTasks(until: { model.lumaPreparedPrimaryURL != nil })
+
+        let packageURL = try #require(model.lumaPreparedPrimaryURL)
+        let exportURLs = model.lumaPreparedExportURLs
+        let preparedDirectoryURL = try #require(model.lumaPreparedDirectoryURL)
+        #expect(model.isLumaExportPickerPresented == true)
+        #expect(model.statusMessage == AppUIStrings.lumaProjectReadyMessage)
+        #expect(packageURL.pathExtension == "lfpackage")
+        #expect(exportURLs == [packageURL])
+        #expect(packageURL.deletingLastPathComponent() == preparedDirectoryURL)
+        #expect(FileManager.default.fileExists(atPath: packageURL.path))
+
+        model.handleLumaExportPickerCompletion(.success(exportURLs))
+        #expect(FileManager.default.fileExists(atPath: packageURL.path) == false)
+    }
+
     @Test func freeSRTExportSkipsSpeakerColorSavePromptAndExportsPlainSRT() async {
         let model = ContentViewModel(previewMode: false)
         model.subtitles = [
@@ -1456,6 +1490,28 @@ extension ContentViewModelTests {
         model.videoState = .preview
         model.isPlaying = true
         model.isSRTExportPresented = true
+        let lumaDirectoryURL = FileManager.default.temporaryDirectory
+            .appendingPathComponent("LumaExitCleanup-\(UUID().uuidString)", isDirectory: true)
+        let lumaPackageURL = lumaDirectoryURL.appendingPathComponent("Exit.lfpackage")
+        try? FileManager.default.createDirectory(at: lumaDirectoryURL, withIntermediateDirectories: true)
+        try? Data("luma".utf8).write(to: lumaPackageURL)
+        model.lumaPreparedDirectoryURL = lumaDirectoryURL
+        model.lumaPreparedPrimaryURL = lumaPackageURL
+        model.lumaPreparedExportURLs = [lumaPackageURL]
+        model.isLumaExportPickerPresented = true
+        model.lumaTrackPrompt = LumaProjectTrackPromptState(
+            projectTitle: "Exit",
+            workingProjectURL: lumaPackageURL,
+            workingDirectoryURL: lumaDirectoryURL,
+            fileKind: .lfarchive,
+            cueCount: 1,
+            options: [],
+            suggestedOptionID: nil
+        )
+        model.lumaProjectPreparationID = UUID()
+        model.lumaProjectPreparationTask = Task {
+            try? await Task.sleep(nanoseconds: 60_000_000_000)
+        }
         model.updateSubtitleText(for: SubtitleSegment.examples[0].id, to: "Exit undo source")
         model.undoSubtitleEdit()
 
@@ -1474,6 +1530,14 @@ extension ContentViewModelTests {
         #expect(model.videoState == .empty)
         #expect(model.isPlaying == false)
         #expect(model.isSRTExportPresented == false)
+        #expect(model.lumaPreparedPrimaryURL == nil)
+        #expect(model.lumaPreparedExportURLs.isEmpty)
+        #expect(model.lumaPreparedDirectoryURL == nil)
+        #expect(model.lumaTrackPrompt == nil)
+        #expect(model.lumaProjectPreparationTask == nil)
+        #expect(model.lumaProjectPreparationID == nil)
+        #expect(model.isLumaExportPickerPresented == false)
+        #expect(FileManager.default.fileExists(atPath: lumaPackageURL.path) == false)
         #expect(model.canUndoSubtitleEdit == false)
         #expect(model.canRedoSubtitleEdit == false)
         #expect(model.statusMessage == AppUIStrings.editorExitedMessage)

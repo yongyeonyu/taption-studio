@@ -58,6 +58,9 @@
 - Luma `.lfpackage`처럼 원본 미디어를 포함하는 패키지는 전체 비디오와 전체 ZIP을 동시에 `Data`로 만들지 않는다.
   - **이유**: `Data(contentsOf:)`로 비디오를 통째로 읽은 뒤 다시 ZIP 전체를 `Data`로 조립하면 대용량 DJI/ProRes/AV1 원본에서 원본 크기 이상의 allocation spike가 즉시 발생하고, iPadOS가 편집 세션을 OOM으로 종료할 수 있다.
   - **원칙**: 작은 archive JSON만 메모리에 두고, 미디어 payload는 CRC/size 계산과 파일 쓰기를 chunk 단위로 수행한다. 실패하면 partial package를 즉시 삭제하고, package 포맷은 더미 비디오 기반 focused test로 검증한다.
+- Luma 프로젝트 파일 IO는 `ContentViewModel` actor에서 직접 실행하지 않는다.
+  - **이유**: 기존 프로젝트 복제/검사/자막 주입과 `.lfpackage` ZIP 패키징은 동기 파일 IO와 CRC 계산을 포함하므로, MainActor를 상속한 `Task` 안에서 직접 실행하면 편집 화면 터치/키 입력이 멈출 수 있다.
+  - **원칙**: 뷰모델은 입력값 캡처와 UI 상태/로그 갱신만 맡고, Luma 파일 작업은 `nonisolated` helper로 분리한다. Luma preparation task는 뷰모델이 소유/취소하고, ZIP writer는 시작 전과 chunk loop마다 cancellation을 확인해 취소된 작업이 대용량 파일을 끝까지 쓰지 않게 한다.
 - Waveform/VAD shared extraction은 외부 loader task 취소와 in-flight memoizer task 취소를 분리해서 생각하지 않는다.
   - **이유**: 사용자가 파일을 빠르게 바꾸거나 화면을 떠난 뒤 외부 loader task만 취소되면, memoizer 안의 shared extraction task가 계속 돌아 CPU를 점유하거나 취소된 결과가 cache에 저장될 수 있다.
   - **원칙**: memoizer는 shared extraction마다 waiter token을 갖고, 취소된 waiter를 즉시 해제한다. 마지막 waiter가 사라지면 shared task를 cancel하고, cancel된 waiter가 받은 결과는 cache에 저장하지 않는다.
