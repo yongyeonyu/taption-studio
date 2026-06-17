@@ -1,3 +1,60 @@
+# 2026-06-18 iPad keyboard hide recurrence from latest device logs
+
+We will keep this fix limited to keyboard-hide classification during timeline text editing.
+
+## Proposed Changes
+
+### 1. Preserve navigation-driven keyboard hides
+- Treat a software keyboard hide as navigation-preserving when a recent keyboard-preserving special/cursor interaction is still within the focus-acquisition window.
+- Do not queue `explicit_keyboard_hide` or suppress same-segment refocus for that path.
+
+### 2. Keep true keyboard-hide exits intact
+- Leave settled focused sessions without recent navigation as explicit hides so the iPad keyboard hide key still exits editing.
+
+## Verification Plan
+
+- Add focused policy coverage for recent navigation focus acquisition.
+- Run the keyboard navigation policy test slice and `git diff --check`.
+
+# 2026-06-18 landscape edit-mode density trim
+
+We will tighten only the iPad landscape timeline text-editing layout so the keyboard-side controls have more usable room.
+
+## Proposed Changes
+
+### 1. Shrink the waveform/ruler surface in landscape text editing
+- Keep the subtitle-segment row and global canvas sizing unchanged.
+- Reduce the waveform widget height by 10% only for landscape keyboard editing.
+- Render the waveform ruler at 90% vertical scale in the same mode.
+
+### 2. Keep playback available while hiding the main menu strip
+- In the same landscape keyboard-editing mode, hide the main bottom menu buttons.
+- Keep the playback transport visible above the keyboard and display it at 90% scale.
+
+## Verification Plan
+
+- Extend focused layout tests for the landscape keyboard-editing density mode.
+- Run the focused layout tests and a generic iOS build.
+
+# 2026-06-18 landscape special controls + portrait navigation regression
+
+We will fix the reported editor-control regression without broad UI redesign. The bug surface is limited to the timeline subtitle-segment panel while text editing is active.
+
+## Proposed Changes
+
+### 1. Keep the landscape touch-widget surface visible during keyboard editing
+- Update the landscape keyboard-lift visible height so the subtitle segment panel keeps enough vertical space for the touchpad, special buttons, and cursor/navigation controls above the software keyboard.
+- Preserve the existing portrait integrated path and normal non-editing layout.
+
+### 2. Keep special navigation routed through the text-input controller during transient focus states
+- Resolve the keyboard navigation mode from the active focus mode, the registered text-input mode, or the current editing IDs before rendering the special controls.
+- Let `VideoTimelinePanels` treat the controller's preserved navigation state as a valid text-editing route so portrait cursor controls do not fall back to non-text controls while UIKit is between text views.
+
+## Verification Plan
+
+- Add focused layout/policy tests for the landscape keyboard-editing surface and the transient text-navigation route.
+- Run the focused test slices for `EditorWidgetLayoutTests`, `TimelineTrackpadSurfaceLayoutTests`, and `KeyboardNavigationOverlayPolicyTests` if the patch touches those contracts.
+
 # 2026-06-15 portrait integrated edit mode
 
 We will add public iPad portrait support as a dedicated integrated edit-mode surface based on the user-provided reference image. Landscape behavior remains intact, while portrait edit mode stacks the editor/video/timeline area and the input area at roughly 50/50 height.
