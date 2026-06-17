@@ -124,6 +124,7 @@ extension EditorCanvasView {
             isKeyboardPersistenceLocked: keepsKeyboardLockedDuringTextEditing,
             hasPendingSubtitleEditorTransfer: textInputNavigationController.pendingSubtitleEditorTransferTargetID != nil,
             isBlockingFocusAcquisitionForKeyboardHide: textInputNavigationController.isBlockingFocusAcquisitionForKeyboardHide,
+            hasRecentKeyboardPreservingTouch: textInputNavigationController.hasRecentKeyboardPreservingTouch(),
             hasPendingExplicitKeyboardHide: textInputNavigationController.hasPendingExplicitKeyboardHide,
             isSubtitleEditorTextFocused: isSubtitleEditorTextFocused,
             isTimelineSubtitleTextFocused: isTimelineSubtitleTextFocused,

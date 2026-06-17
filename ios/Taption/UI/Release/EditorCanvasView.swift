@@ -920,6 +920,14 @@ struct EditorCanvasView: View {
             textInputNavigationController.hasPendingExplicitKeyboardHide
         let hasPendingSubtitleEditorTransfer =
             textInputNavigationController.pendingSubtitleEditorTransferTargetID != nil
+        let hasRecentKeyboardPreservingTouch =
+            textInputNavigationController.hasRecentKeyboardPreservingTouch(maximumAge: 0.8)
+        let preservesKeyboardForNavigationHide =
+            KeyboardNavigationOverlayPolicy.shouldPreserveKeyboardHideForNavigationFocus(
+                isKeyboardRetentionActive: textInputNavigationController.isKeyboardRetentionActive,
+                isBlockingFocusAcquisitionForKeyboardHide: isBlockingFocusAcquisition,
+                hasRecentKeyboardPreservingTouch: hasRecentKeyboardPreservingTouch
+            )
         let hasFocusPreservationBlocker =
             hasPendingSubtitleEditorTransfer
             || isBlockingFocusAcquisition
@@ -932,6 +940,7 @@ struct EditorCanvasView: View {
             isKeyboardPersistenceLocked: keepsKeyboardLockedDuringTextEditing,
             hasPendingSubtitleEditorTransfer: hasPendingSubtitleEditorTransfer,
             isBlockingFocusAcquisitionForKeyboardHide: isBlockingFocusAcquisition,
+            hasRecentKeyboardPreservingTouch: hasRecentKeyboardPreservingTouch,
             hasPendingExplicitKeyboardHide: hasPendingExplicitKeyboardHide,
             isSubtitleEditorTextFocused: isSubtitleEditorTextFocused,
             isTimelineSubtitleTextFocused: isTimelineSubtitleTextFocused,
@@ -944,12 +953,14 @@ struct EditorCanvasView: View {
             && !textInputNavigationController.isKeyboardNavigationInteractionActive
             && !hasPendingSubtitleEditorTransfer
             && !isBlockingFocusAcquisition
+            && !preservesKeyboardForNavigationHide
         let shouldQueueExplicitKeyboardHide =
             hasEditingSession
             && !shouldDismissEditing
             && !focusedHideTreatedAsExplicit
             && !textInputNavigationController.isKeyboardNavigationInteractionActive
             && hasFocusPreservationBlocker
+            && !preservesKeyboardForNavigationHide
         keyboardHideBeganWithActiveTextInput = hasEditingSession
             && !hasFocusedTextInput
             && !textInputNavigationController.isKeyboardNavigationInteractionActive
@@ -957,7 +968,8 @@ struct EditorCanvasView: View {
             && textInputNavigationController.keyboardRetentionInputSegmentID == nil
             && !isBlockingFocusAcquisition
             && !textInputNavigationController.isKeyboardRetentionActive
-        keyboardHeight = 0
+        let preservedKeyboardHeight = max(keyboardHeight, KeyboardNavigationOverlayPolicy.simulatedKeyboardHeight)
+        keyboardHeight = preservesKeyboardForNavigationHide ? preservedKeyboardHeight : 0
         if shouldQueueExplicitKeyboardHide {
             keyboardHideBeganWithActiveTextInput = true
             textInputNavigationController.beginExplicitKeyboardHideRequest(
@@ -1001,6 +1013,8 @@ struct EditorCanvasView: View {
                 "should_dismiss_editing": .bool(shouldDismissEditing || focusedHideTreatedAsExplicit),
                 "focused_hide_treated_as_explicit": .bool(focusedHideTreatedAsExplicit),
                 "blocking_focus_acquisition_for_keyboard_hide": .bool(isBlockingFocusAcquisition),
+                "recent_keyboard_preserving_touch": .bool(hasRecentKeyboardPreservingTouch),
+                "preserves_keyboard_for_navigation_hide": .bool(preservesKeyboardForNavigationHide),
                 "settled_focus_segment_for_keyboard_hide": .bool(
                     textInputNavigationController.isSettledFocusedSegmentForKeyboardHide
                 )

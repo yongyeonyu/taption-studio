@@ -546,6 +546,7 @@ nonisolated enum KeyboardNavigationOverlayPolicy {
         isKeyboardPersistenceLocked: Bool,
         hasPendingSubtitleEditorTransfer: Bool,
         isBlockingFocusAcquisitionForKeyboardHide: Bool,
+        hasRecentKeyboardPreservingTouch: Bool = false,
         hasPendingExplicitKeyboardHide: Bool = false,
         isSubtitleEditorTextFocused: Bool,
         isTimelineSubtitleTextFocused: Bool,
@@ -561,7 +562,11 @@ nonisolated enum KeyboardNavigationOverlayPolicy {
         if hasPendingExplicitKeyboardHide {
             return editingSubtitleEditorID != nil || editingTimelineSubtitleID != nil
         }
-        let isNavigationFocusAcquisition = isBlockingFocusAcquisitionForKeyboardHide && isKeyboardRetentionActive
+        let isNavigationFocusAcquisition = shouldPreserveKeyboardHideForNavigationFocus(
+            isKeyboardRetentionActive: isKeyboardRetentionActive,
+            isBlockingFocusAcquisitionForKeyboardHide: isBlockingFocusAcquisitionForKeyboardHide,
+            hasRecentKeyboardPreservingTouch: hasRecentKeyboardPreservingTouch
+        )
         if isNavigationFocusAcquisition {
             return false
         }
@@ -571,6 +576,17 @@ nonisolated enum KeyboardNavigationOverlayPolicy {
             // or the iPad keyboard hide key will refocus the editor.
             && !isFloatingNavigationInteractionActive
             && !hasPendingSubtitleEditorTransfer
+    }
+
+    static func shouldPreserveKeyboardHideForNavigationFocus(
+        isKeyboardRetentionActive: Bool,
+        isBlockingFocusAcquisitionForKeyboardHide: Bool,
+        hasRecentKeyboardPreservingTouch: Bool
+    ) -> Bool {
+        guard isBlockingFocusAcquisitionForKeyboardHide else {
+            return false
+        }
+        return isKeyboardRetentionActive || hasRecentKeyboardPreservingTouch
     }
 
     static func shouldFinalizeEditingOnSoftwareKeyboardDidHide(
