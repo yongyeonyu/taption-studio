@@ -6,7 +6,7 @@ Base branch: `main`
 Immediately previous release: `v01.00.08`
 Release app version: `01.00.09`
 Document version: `01.00.09-ios`
-TestFlight build number: `42`
+TestFlight build number: `43`
 
 ## Summary
 

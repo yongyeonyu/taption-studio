@@ -3,10 +3,10 @@
 이 문서는 **최신 useful verification snapshot만** 남긴다. 오래된 상세 이력은 `Reports/Logs/`, `Reports/Snapshots/`, git history에 맡긴다.
 
 ## Current Verification Snapshot
-- date: `2026-06-16`
+- date: `2026-06-17`
 - branch: `main`
-- release target: `01.00.09 build 42 refactor, gating and keyboard-retention follow-up`
-- workspace: build 42 stabilizes edit-mode keyboard lift, keeps software keyboard visible during rapid << / >> navigation, resolves SwiftUI StateObject capture leak, and splits residual compile warning scopes.
+- release target: `01.00.09 build 43 refactor, gating and keyboard-retention follow-up`
+- workspace: build 43 keeps the `01.00.09` refactor lane intact, preserves edit-mode keyboard navigation, and adds the non-recentering segment-surface-pan viewport fix plus duplicate-build recovery for the next TestFlight upload.
 
 ## Focused Proof Already Collected
 - 01.00.09 release & compiler timeout follow-up
@@ -17,6 +17,9 @@
     `xcodebuild -project taption.xcodeproj -scheme Taption -destination 'platform=iOS Simulator,name=iPad Air 11-inch (M4)' build -quiet`
   - TaptionTests simulator unit tests passed (100% green):
     `xcodebuild test -project taption.xcodeproj -scheme Taption -destination 'platform=iOS Simulator,name=iPad Air 11-inch (M4)' -only-testing:TaptionTests -quiet`
+  - edit-mode segment surface pan no longer force-recenters the global canvas while inline editing another subtitle segment
+  - focused UI proof passed:
+    `xcodebuild test -project taption.xcodeproj -scheme Taption -destination 'platform=iOS Simulator,id=60F69E19-0AAF-47A5-A631-F77444374402' -only-testing:TaptionUITests/TaptionUITests/testTimelineEditModeSegmentSurfacePanKeepsViewportOffCenter -parallel-testing-enabled NO -quiet`
 - voice retry suppression
   - `ContentViewModelTests` 145 passed
 - paired video + subtitle import recovery
