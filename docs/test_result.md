@@ -28,6 +28,11 @@
     `xcodebuild test -project taption.xcodeproj -scheme Taption -destination 'platform=iOS Simulator,name=iPad Air 11-inch (M4)' -packageAuthorizationProvider netrc -only-testing:TaptionUITests/TaptionUITests/testTimelineEditModeKeyboardAuditKeepsKeyboardAfterNextBurstThenGlobalCanvasScrub -parallel-testing-enabled NO -quiet`
   - generic iOS build passed:
     `xcodebuild -project taption.xcodeproj -scheme Taption -destination 'generic/platform=iOS' -packageAuthorizationProvider netrc build -quiet`
+  - TestFlight build 44 archive/export/upload passed:
+    `ARCHIVE_PATH="$PWD/Reports/Archives/Taption-01.00.09-44.xcarchive" ALLOW_PROVISIONING_UPDATES=1 Scripts/archive_testflight.sh`,
+    `ARCHIVE_PATH="$PWD/Reports/Archives/Taption-01.00.09-44.xcarchive" EXPORT_PATH="$PWD/Reports/TestFlightExport/01.00.09-44" ALLOW_PROVISIONING_UPDATES=1 Scripts/export_testflight_ipa.sh`,
+    `IPA_PATH="$PWD/Reports/TestFlightExport/01.00.09-44/Taption.ipa" Scripts/upload_testflight.sh`
+  - App Store Connect result: `BUILD-STATUS: VALID`, `IMPORT-STATUS: VALID`, `BUNDLE-VERSION: 44`, `BUILD-AUDIENCE-TYPE: INTERNAL_ONLY`, delivery UUID `37d276c8-a6b1-4c35-8bbd-8dea095135a4`
 - voice retry suppression
   - `ContentViewModelTests` 145 passed
 - paired video + subtitle import recovery

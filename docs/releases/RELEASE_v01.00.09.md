@@ -77,8 +77,13 @@ touch and keyboard interaction stay responsive under focus transfer and teardown
 - `xcodebuild test -project taption.xcodeproj -scheme Taption -destination 'platform=iOS Simulator,name=iPad Air 11-inch (M4)' -packageAuthorizationProvider netrc -only-testing:TaptionUITests/TaptionUITests/testTimelineEditModeLandscapeKeepsZoomWidgetOnRight -parallel-testing-enabled NO -quiet`
 - `xcodebuild test -project taption.xcodeproj -scheme Taption -destination 'platform=iOS Simulator,name=iPad Air 11-inch (M4)' -packageAuthorizationProvider netrc -only-testing:TaptionUITests/TaptionUITests/testTimelineEditModeKeyboardAuditKeepsKeyboardAfterNextBurstThenGlobalCanvasScrub -parallel-testing-enabled NO -quiet`
 - `xcodebuild -project taption.xcodeproj -scheme Taption -destination 'generic/platform=iOS' -packageAuthorizationProvider netrc build -quiet`
+- `ARCHIVE_PATH="$PWD/Reports/Archives/Taption-01.00.09-44.xcarchive" ALLOW_PROVISIONING_UPDATES=1 Scripts/archive_testflight.sh`
+- `ARCHIVE_PATH="$PWD/Reports/Archives/Taption-01.00.09-44.xcarchive" EXPORT_PATH="$PWD/Reports/TestFlightExport/01.00.09-44" ALLOW_PROVISIONING_UPDATES=1 Scripts/export_testflight_ipa.sh`
+- `IPA_PATH="$PWD/Reports/TestFlightExport/01.00.09-44/Taption.ipa" Scripts/upload_testflight.sh`
 
 ## Notes
 
 - Public release scope remains `iPad landscape + iPad portrait integrated edit mode`.
 - Beta/internal features remain gated for this release.
+- App Store Connect accepted build `44` as `VALID` / `INTERNAL_ONLY`
+  with delivery UUID `37d276c8-a6b1-4c35-8bbd-8dea095135a4`.

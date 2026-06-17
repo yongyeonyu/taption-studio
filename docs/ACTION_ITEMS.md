@@ -90,7 +90,7 @@
     3. [분리 완료] clean build residual warning owner는 GoogleMobileAds framework umbrella header warning으로 확인했다. 앱 소스 suppress 대신 SDK 업데이트 추적 대상으로 유지한다.
     4. [완료] `AV1HEVCTranscodingService.swift`에서 ImageGenerator / VLC engine과 C callback context, AVFoundation export support 분리 완료
     5. release closeout 직전 final code review를 다시 확인
-    6. connected iPad proof / TestFlight upload evidence를 `01.00.09 (44)` 기준으로 다시 묶기
+    6. [부분 완료] TestFlight upload evidence는 `01.00.09 (44)` 기준 `VALID`로 묶음. connected iPad proof는 현재 physical devices unavailable 상태라 별도 확인 필요.
   - owner focus:
     - `Taption/UI/Release/ContentViewModel.swift`
     - `Taption/UI/Release/VideoTimelinePanels.swift`
@@ -158,7 +158,7 @@
   - 목적:
     - 첫 공개 릴리즈에 필요한 focused evidence, version truth, iPad-only truth, commit/push 상태를 묶는다.
   - 현재 상태:
-    - 앱 version/build truth는 `01.00.09 (44)` 기준으로 다시 동기화됐다.
+    - 앱 version/build truth는 `01.00.09 (44)` 기준으로 다시 동기화됐고, TestFlight build 44는 App Store Connect에서 `VALID` / `INTERNAL_ONLY`로 확인됐다.
     - `iPad landscape + iPad portrait integrated edit mode` truth는 코드/문서에 반영돼 있다.
     - 남은 closeout risk는 `실기기 monetization evidence`와 `final handoff truth sync`다.
   - 남은 일:
