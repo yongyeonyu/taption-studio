@@ -2736,12 +2736,30 @@ final class TaptionUITests: XCTestCase {
         let initialHideCount = keyboardHideCount(app)
 
         videoPanel.coordinate(withNormalizedOffset: CGVector(dx: 0.50, dy: 0.50)).tap()
+        expectation(
+            for: NSPredicate(format: "label == %@", "Pause"),
+            evaluatedWith: playPauseButton
+        )
+        waitForExpectations(timeout: 5)
         assertKeyboardRemainsVisibleWithoutHideEvent(
             app,
             initialHideCount: initialHideCount,
-            step: "landscape-after-video-widget-tap"
+            step: "landscape-after-video-widget-play-tap"
         )
         XCTAssertTrue(playPauseButton.exists, "The play button should remain available")
+
+        let hideCountAfterPlayTap = keyboardHideCount(app)
+        videoPanel.coordinate(withNormalizedOffset: CGVector(dx: 0.50, dy: 0.50)).tap()
+        expectation(
+            for: NSPredicate(format: "label == %@", "Play"),
+            evaluatedWith: playPauseButton
+        )
+        waitForExpectations(timeout: 5)
+        assertKeyboardRemainsVisibleWithoutHideEvent(
+            app,
+            initialHideCount: hideCountAfterPlayTap,
+            step: "landscape-after-video-widget-pause-tap"
+        )
     }
 
     /*

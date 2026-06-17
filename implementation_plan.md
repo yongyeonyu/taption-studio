@@ -1,3 +1,19 @@
+# 2026-06-18 edit-mode video tap playback toggle
+
+We will lock the existing edit-mode video tap path with a focused UI assertion.
+
+## Proposed Changes
+
+### 1. Verify center video taps toggle playback while editing
+- Keep the existing video-panel hit-test and keyboard-preserving touch path.
+- Extend the edit-mode video tap UI test to assert the footer playback state changes from play to pause, then back to play.
+- Keep the software keyboard visible after both taps.
+
+## Verification Plan
+
+- Run the focused UI test for edit-mode video-panel tapping.
+- Install the verified build to the connected iPad as requested.
+
 # 2026-06-18 iPad keyboard hide recurrence from latest device logs
 
 We will keep this fix limited to keyboard-hide classification during timeline text editing.
