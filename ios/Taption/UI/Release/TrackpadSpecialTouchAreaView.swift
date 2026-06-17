@@ -855,9 +855,21 @@ nonisolated struct TimelineTrackpadControlColumnPolicy {
     }
 
     nonisolated static func showsControlColumnOnLeft(
-        toolColumnSide: EditorInterfaceSettings.TrackpadToolColumnSide
+        toolColumnSide: EditorInterfaceSettings.TrackpadToolColumnSide,
+        forceRightForLandscapeTextEditing: Bool = false
     ) -> Bool {
-        toolColumnSide == .left
+        if forceRightForLandscapeTextEditing {
+            return false
+        }
+        return toolColumnSide == .left
+    }
+
+    nonisolated static func usesFloatingTextNavigationWidget(
+        routesSpecialNavigationToTextEditing _: Bool,
+        showsControlColumn _: Bool,
+        keepsTouchWidgetVisibleDuringEditing _: Bool
+    ) -> Bool {
+        false
     }
 }
 

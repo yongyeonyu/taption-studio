@@ -757,15 +757,17 @@ extension EditorCanvasView {
                 textInputNavigationController.hasRecentKeyboardPreservingTouch(
                     maximumAge: 0.5
                 )
+            let isEditingTimelineSegment = isEditingTextInputMode(mode, segmentID: segmentID)
             guard KeyboardNavigationOverlayPolicy.shouldPreserveTimelineBlurForSameSegmentRefocus(
                 selectedSubtitleID: selectedSubtitleID,
                 blurredSegmentID: segmentID,
                 keyboardHeight: keyboardHeight,
                 keyboardHideBeganWithActiveTextInput: keyboardHideBeganWithActiveTextInput,
                 hadRecentTargetKeyboardPreservingTouch: hadRecentTargetKeyboardPreservingTouch,
-                hadAnyRecentKeyboardPreservingTouch: hadAnyRecentKeyboardPreservingTouch
+                hadAnyRecentKeyboardPreservingTouch: hadAnyRecentKeyboardPreservingTouch,
+                isEditingTimelineSegment: isEditingTimelineSegment
             ) else {
-                if isEditingTextInputMode(mode, segmentID: segmentID) {
+                if isEditingTimelineSegment {
                     editorMode = .normal(selectedID: selectedSubtitleID)
                     textInputNavigationController.cancelPendingSubtitleEditorTransfer()
                     logEditorInteractionTrace(
@@ -784,7 +786,8 @@ extension EditorCanvasView {
                             ),
                             "had_any_recent_keyboard_preserving_touch": .bool(
                                 hadAnyRecentKeyboardPreservingTouch
-                            )
+                            ),
+                            "is_editing_timeline_segment": .bool(isEditingTimelineSegment)
                         ],
                         flush: true
                     )
@@ -807,7 +810,8 @@ extension EditorCanvasView {
                     ),
                     "had_any_recent_keyboard_preserving_touch": .bool(
                         hadAnyRecentKeyboardPreservingTouch
-                    )
+                    ),
+                    "is_editing_timeline_segment": .bool(isEditingTimelineSegment)
                 ],
                 flush: true
             )

@@ -175,7 +175,7 @@ extension EditorCanvasView {
         // the selected segment so follow-up scrubs do not start from stale
         // player time.
         onSelectSubtitleWithPlayhead(targetID, nil)
-        timelineSelectionFollowBehavior = .keepVisible(edgeInset: 120)
+        timelineSelectionFollowBehavior = .center
         timelineSelectionFocusToken = "subtitle-edit-vertical-nav:\(targetID.uuidString):\(UUID().uuidString)"
         pendingSubtitleSplitDraft = nil
         pendingSilencePlayheadAddDraft = nil
@@ -267,15 +267,11 @@ extension SubtitleFrameTrackView {
             sensitivity: TimelineTrackpadView.globalCanvasPanSensitivity,
             horizontalMultiplier: editorInterfaceSettings.trackpadHorizontalSensitivityMultiplier
         )
-        let targetContentX = layout.contentWidth
-            * CGFloat(targetFrame)
-            / CGFloat(resolvedTotalFrames)
-        context.viewportState.wrappedValue.revealContentRange(
+        context.viewportState.wrappedValue.centerOnFrame(
+            targetFrame,
+            totalFrames: resolvedTotalFrames,
             viewportWidth: layout.viewportWidth,
-            contentWidth: layout.contentWidth,
-            startContentX: targetContentX,
-            endContentX: targetContentX,
-            edgeInset: 120
+            contentWidth: layout.contentWidth
         )
 
         if finished || editModeSegmentPanLastFrame != targetFrame {

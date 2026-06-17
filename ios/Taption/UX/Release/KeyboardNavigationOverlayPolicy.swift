@@ -58,12 +58,47 @@ nonisolated enum KeyboardNavigationOverlayPolicy {
         keyboardHeight: CGFloat,
         keyboardHideBeganWithActiveTextInput: Bool,
         hadRecentTargetKeyboardPreservingTouch: Bool,
-        hadAnyRecentKeyboardPreservingTouch: Bool
+        hadAnyRecentKeyboardPreservingTouch: Bool,
+        isEditingTimelineSegment: Bool
     ) -> Bool {
-        selectedSubtitleID == blurredSegmentID
+        guard selectedSubtitleID == blurredSegmentID,
+              !keyboardHideBeganWithActiveTextInput else {
+            return false
+        }
+
+        if keyboardHeight > 80,
+           hadRecentTargetKeyboardPreservingTouch || hadAnyRecentKeyboardPreservingTouch {
+            return true
+        }
+
+        return isEditingTimelineSegment
+    }
+
+    static func shouldUsePortraitIntegratedTouchWidget(
+        padLandscapeLayoutIsActive: Bool,
+        containerHeight: CGFloat,
+        subtitleSegmentsSurfaceWidth: CGFloat,
+        keyboardHeight: CGFloat,
+        preservesTimelineTextEditing: Bool,
+        forcesPortraitIntegratedMode: Bool = forcePortraitIntegratedTouchWidgetForAutomation
+    ) -> Bool {
+        if forcesPortraitIntegratedMode {
+            return keyboardHeight > 80
+                && preservesTimelineTextEditing
+        }
+
+        return !padLandscapeLayoutIsActive
+            && containerHeight > subtitleSegmentsSurfaceWidth
             && keyboardHeight > 80
-            && !keyboardHideBeganWithActiveTextInput
-            && (hadRecentTargetKeyboardPreservingTouch || hadAnyRecentKeyboardPreservingTouch)
+            && preservesTimelineTextEditing
+    }
+
+    private static var forcePortraitIntegratedTouchWidgetForAutomation: Bool {
+        #if DEBUG
+        ProcessInfo.processInfo.environment["AISS_FORCE_PORTRAIT_INTEGRATED_TOUCH_WIDGET"] == "1"
+        #else
+        false
+        #endif
     }
 
     static let overlaySize = CGSize(

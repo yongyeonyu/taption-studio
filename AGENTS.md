@@ -16,6 +16,7 @@
 - 사용자가 명시적으로 지시하지 않은 UI / UX 수정은 하지 않는다. UI / UX 변경은 owner가 queue나 채팅에서 직접 적은 항목만 수행한다.
 - 시뮬레이터 실행은 실기기 미연결 시에만 기본적으로 사용한다. 실기기가 연결된 상태에서는 실기기 검증이 우선이며, 사용자 요청이 있을 경우에만 보조로 사용한다.
 - 연결된 iPad 설치/실행은 사용자가 요청했거나 작업 범위가 기기 검증까지 포함할 때만 진행한다.
+- 실기기 iPad/iPhone이 연결되어 있거나, 사용자가 `로그 확인`, `방금 테스트한 로그`, `아이클라우드 로그`처럼 로그 기반 진단을 요청하면 시뮬레이터 로그보다 **최신 iCloud 업로드 로그**를 먼저 확인한다. 기본 조회 명령은 공백 경로를 보존하도록 `find "$HOME/Library/Mobile Documents" -path '*TaptionLogs/TaptionLogs-*.txt' -type f -print0 2>/dev/null | xargs -0 ls -t | head -1`를 사용하고, 선택한 `TaptionLogs-YYYYMMDD-HHMMSS.txt` 경로와 해당 시간대 이벤트를 근거로 원인을 좁힌다.
 - 새 기능이나 SDK 변경이 들어가면 `docs/COMPATIBLE_DEVICES.md`와 `DeviceResourceManager` 기준으로 current public-release 지원 범위와 future iPad/iPhone 계획을 다시 확인하고, 기존 지원 기기 탈락이 생기면 사용자에게 먼저 알린다.
 
 ## 프로젝트 요약
@@ -39,7 +40,7 @@
   - scheme: `Taption`
   - bundle id: `com.taption.app`
   - VAD 경계 1프레임 정밀 정렬 및 무음 세그먼트(Gap)의 에디터 선택/활성화 오류 수정을 마쳤으며, 앱 구동 시 `adminModeOverride = false`로 인해 internal 채널 빌드의 fallback sample ad 로드 매커니즘이 무력화되던 버그를 `nil` 초기화로 수정하여 시작 광고가 올바르게 작동하도록 조치했습니다. 추가로, 무료 모드(Free Mode)에서 상단 배너 광고가 표시되지 않던 오류를 SDK 미임포트 분기 동의 상태 폴백 수정 및 가시적인 프리미엄 플레이스홀더 UI 구현을 통해 완전히 해결했습니다. 추가적으로, 자막 세그먼트 에디터 모드 내 플로팅 네비게이션 `<<` / `>>` 버튼 클릭 시 플레이헤드 싱크 및 글로벌 캔버스 중앙 정렬이 동시 수행되도록 구현하였으며, 포커스 프리캐싱 기술 적용으로 빠른 포커스 이동 시의 딜레이를 없애고, 포커스 전이 시 비동기 블러 이벤트에 의한 편집모드 강제 해제를 방지하는 포커스 잠금(Lock) 처리를 완료했습니다. 또한 플레이헤드가 무음 세그먼트 위에 있을 때 핸들을 위로 스와이프하여 무음 세그먼트를 즉각 삭제(에디터 del과 동일 UX)할 수 있도록 구현했으며, 슬라이스 팝업 내 문자 분할 하한을 0으로 완화하고 left/right 텍스트 모두 비어있는 예외 조건 외에는 split을 승인할 수 있도록 처리하여 왼쪽 끝 드래그 시 2분할 형태(왼쪽 무음, 오른쪽 텍스트)의 leading split 동작을 완전 지원 완료했습니다. 추가로, 트랙패드에서 두 손가락 위로 스와이프 시 플레이헤드 아래 of 자막/무음 세그먼트를 즉각 삭제하도록 연동하였으며, 두 손가락 핀치 줌(확대/축소)과 세로 스와이프(쪼개기/삭제) 동작의 혼선을 완벽히 방지하는 1.8배 우세 비율 및 스케일 델타 제한을 반영한 제스처 구분 알고리즘을 도입했습니다. 또한 미사용 변수 및 동시성 관련 컴파일러 경고들도 해결했습니다. 추가적으로, 자막 에디터 및 타임라인 편집 모드의 시작 동작을 `beginSubtitleTextEditingCommon` 공통 헬퍼로 통합하여 코드 중복을 제거하였고, 기존 `widgets.swift` 내 인라인 포커스 처리기를 `handleSubtitleEditorTextFocusChanged` 함수로 명시적으로 분리하여 대칭성을 강화했습니다. 또한 clean build 시 중복 컴파일 에러를 유발하던 `EditorInterfaceSettings.swift` 내의 중복 선언(palette, metrics, voice catalog 등)들을 완전히 제거하여 빌드를 정상화했으며, 사용자와의 용어 소통 혼선을 방지하기 위해 한-영 용어 매핑 사전(`docs/term_mapping.md`)을 새롭게 작성 및 적용했습니다.
-  - 현재 릴리즈 체크포인트는 `01.00.09 (43)`이며, 정확한 dirty 상태와 최신 커밋은 항상 이 문서보다 `git status --short --branch`, `git log -1 --oneline`을 우선한다.
+  - 현재 릴리즈 체크포인트는 `01.00.09 (44)`이며, 정확한 dirty 상태와 최신 커밋은 항상 이 문서보다 `git status --short --branch`, `git log -1 --oneline`을 우선한다.
   - 구현 우선순위는 여전히 `docs/ACTION_ITEMS.md`가 source of truth다.
 
 ## Codex x Antigravity 협업 체계

@@ -441,6 +441,7 @@ enum AppUIStrings {
     static let srtExportAdGateUnavailableMessage = "Subtitle save ad unavailable."
     static let temporaryStorageClearedTemplate = "Temporary files cleared: {bytes} across {count} files."
     static let diagnosticsLogPackagePreparedMessage = "Log package ready."
+    static let diagnosticsLogPackageCompletedTitle = "Log Uploaded"
     static let diagnosticsLogICloudExportedTemplate = "Log uploaded to iCloud Drive/TaptionLogs: {filename}"
     static func diagnosticsLogICloudExportedMessage(filename: String) -> String {
         diagnosticsLogICloudExportedTemplate.replacingOccurrences(of: "{filename}", with: filename)

@@ -400,9 +400,13 @@ extension EditorCanvasView {
                 from: renderedSpecs,
                 topReservedHeight: topReservedHeight
             )?.width ?? .greatestFiniteMagnitude
-            let isPortraitIntegratedEditMode = containerHeight > subtitleSegmentsSurfaceWidth
-                && keyboardHeight > 80
-                && preservesTimelineTextEditing
+            let isPortraitIntegratedEditMode = KeyboardNavigationOverlayPolicy.shouldUsePortraitIntegratedTouchWidget(
+                padLandscapeLayoutIsActive: padLandscapeLayout != nil,
+                containerHeight: containerHeight,
+                subtitleSegmentsSurfaceWidth: subtitleSegmentsSurfaceWidth,
+                keyboardHeight: keyboardHeight,
+                preservesTimelineTextEditing: preservesTimelineTextEditing
+            )
             let portraitSpecialControlColumnBottomExtension = TimelineSpecialControlColumnExtensionPolicy.bottomExtensionToKeyboardTop(
                 isPortraitIntegratedEditMode: isPortraitIntegratedEditMode,
                 subtitleSegmentsFrame: widgetFrame(

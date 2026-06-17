@@ -7,8 +7,13 @@ nonisolated enum TaptionOrientationPolicy {
 
     static func supportedMask(
         for idiom: UIUserInterfaceIdiom,
-        hasHardwareKeyboard: Bool = GCKeyboard.coalesced != nil
+        hasHardwareKeyboard: Bool = GCKeyboard.coalesced != nil,
+        forcesSoftwareKeyboardOrientation: Bool = forceSoftwareKeyboardOrientationForAutomation
     ) -> UIInterfaceOrientationMask {
+        if forcesSoftwareKeyboardOrientation {
+            return releaseSoftwareKeyboardMask
+        }
+
         switch idiom {
         case .pad:
             return hasHardwareKeyboard ? releaseHardwareKeyboardMask : releaseSoftwareKeyboardMask
@@ -17,6 +22,14 @@ nonisolated enum TaptionOrientationPolicy {
             // this app is iPad-only, and hardware keyboards stay landscape-only.
             return hasHardwareKeyboard ? releaseHardwareKeyboardMask : releaseSoftwareKeyboardMask
         }
+    }
+
+    private static var forceSoftwareKeyboardOrientationForAutomation: Bool {
+        #if DEBUG
+        ProcessInfo.processInfo.environment["AISS_FORCE_SOFTWARE_KEYBOARD_ORIENTATION"] == "1"
+        #else
+        false
+        #endif
     }
 }
 

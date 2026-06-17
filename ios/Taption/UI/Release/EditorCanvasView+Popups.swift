@@ -529,7 +529,11 @@ extension EditorCanvasView {
 
     func prepareDiagnosticsLogPackageForSharing() {
         do {
-            _ = try onPrepareDiagnosticsLogPackage()
+            let logPackageURL = try onPrepareDiagnosticsLogPackage()
+            diagnosticsLogExportSuccessMessage = AppUIStrings.diagnosticsLogICloudExportedMessage(
+                filename: logPackageURL.lastPathComponent
+            )
+            isDiagnosticsLogExportSuccessPresented = true
         } catch {
             let reason = error.localizedDescription
             diagnosticsLogExportErrorMessage = AppUIStrings.diagnosticsLogPackageFailed(reason)

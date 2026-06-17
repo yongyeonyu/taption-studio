@@ -44,6 +44,19 @@ struct TimelineTrackpadSurfaceLayoutTests {
         #expect(compactLayout.specialAreaFrame.height < stretchedLayout.specialAreaFrame.height)
     }
 
+    @Test func compactControlColumnHeightFitsZoomToolbarAndNormalSpecialArea() {
+        let layout = TimelineTrackpadSurfaceLayout(
+            totalSize: CGSize(
+                width: 360,
+                height: TimelineTrackpadSurfaceLayout.compactControlColumnHeight
+            ),
+            stretchesSpecialArea: false
+        )
+
+        #expect(layout.specialAreaFrame.height == TimelineTrackpadSurfaceLayout.compactSpecialAreaHeight)
+        #expect(layout.specialAreaFrame.minY == layout.zoomToolbarFrame.maxY + TimelineTrackpadSurfaceLayout.controlColumnSpacing)
+    }
+
     @Test func portraitSpecialControlColumnExtendsToKeyboardTop() {
         let subtitleSegmentsFrame = CGRect(x: 0, y: 260, width: 768, height: 368)
         let bottomMenuFrame = CGRect(x: 0, y: 628, width: 768, height: 36)
@@ -131,6 +144,38 @@ struct TimelineTrackpadSurfaceLayoutTests {
         #expect(
             !TimelineTrackpadControlColumnPolicy.showsControlColumnOnLeft(
                 toolColumnSide: .right
+            )
+        )
+    }
+
+    @Test func trackpadControlColumnSidePolicyForcesRightDuringLandscapeTextEditing() {
+        #expect(
+            !TimelineTrackpadControlColumnPolicy.showsControlColumnOnLeft(
+                toolColumnSide: .left,
+                forceRightForLandscapeTextEditing: true
+            )
+        )
+        #expect(
+            !TimelineTrackpadControlColumnPolicy.showsControlColumnOnLeft(
+                toolColumnSide: .right,
+                forceRightForLandscapeTextEditing: true
+            )
+        )
+    }
+
+    @Test func textNavigationUsesNormalControlColumnGeometry() {
+        #expect(
+            !TimelineTrackpadControlColumnPolicy.usesFloatingTextNavigationWidget(
+                routesSpecialNavigationToTextEditing: true,
+                showsControlColumn: true,
+                keepsTouchWidgetVisibleDuringEditing: true
+            )
+        )
+        #expect(
+            !TimelineTrackpadControlColumnPolicy.usesFloatingTextNavigationWidget(
+                routesSpecialNavigationToTextEditing: true,
+                showsControlColumn: true,
+                keepsTouchWidgetVisibleDuringEditing: false
             )
         )
     }

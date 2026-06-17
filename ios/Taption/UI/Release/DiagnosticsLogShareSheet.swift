@@ -18,6 +18,8 @@ struct DiagnosticsLogShareSheet: UIViewControllerRepresentable {
 
 struct DiagnosticsLogSharePresentationModifier: ViewModifier {
     @Binding var shareItem: DiagnosticsLogPackageShareItem?
+    @Binding var successMessage: String?
+    @Binding var isSuccessPresented: Bool
     @Binding var errorMessage: String?
     @Binding var isErrorPresented: Bool
 
@@ -25,6 +27,17 @@ struct DiagnosticsLogSharePresentationModifier: ViewModifier {
         content
             .sheet(item: $shareItem) { item in
                 DiagnosticsLogShareSheet(fileURL: item.fileURL)
+            }
+            .alert(
+                AppUIStrings.diagnosticsLogPackageCompletedTitle,
+                isPresented: $isSuccessPresented
+            ) {
+                Button(AppUIStrings.subtitleImportRepairOKTitle, role: .cancel) {
+                    successMessage = nil
+                    isSuccessPresented = false
+                }
+            } message: {
+                Text(successMessage ?? "")
             }
             .alert(
                 AppUIStrings.diagnosticsLogPackageFailedTitle,
@@ -43,12 +56,16 @@ struct DiagnosticsLogSharePresentationModifier: ViewModifier {
 extension View {
     func diagnosticsLogSharePresentation(
         shareItem: Binding<DiagnosticsLogPackageShareItem?>,
+        successMessage: Binding<String?>,
+        isSuccessPresented: Binding<Bool>,
         errorMessage: Binding<String?>,
         isErrorPresented: Binding<Bool>
     ) -> some View {
         modifier(
             DiagnosticsLogSharePresentationModifier(
                 shareItem: shareItem,
+                successMessage: successMessage,
+                isSuccessPresented: isSuccessPresented,
                 errorMessage: errorMessage,
                 isErrorPresented: isErrorPresented
             )

@@ -20,6 +20,14 @@ nonisolated struct TimelineTrackpadSurfaceLayout: Equatable {
             + (CGFloat(max(0, toolButtonCount - 1)) * toolButtonSpacing)
     }
 
+    static var compactControlColumnHeight: CGFloat {
+        controlColumnTopInset
+            + toolButtonSize
+            + controlColumnSpacing
+            + compactSpecialAreaHeight
+            + specialAreaBottomInset
+    }
+
     let totalSize: CGSize
     let mainTrackpadFrame: CGRect
     let mainTrackpadSize: CGSize

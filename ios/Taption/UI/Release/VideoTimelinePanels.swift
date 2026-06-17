@@ -17,6 +17,12 @@ struct SubtitleSegmentsPanelView: View {
         self.callbacks = callbacks
     }
 
+    private var forceRightControlColumnForLandscapeTextEditing: Bool {
+        context.isTimelineTextEditingOrPreservingKeyboard
+            && context.isSoftwareKeyboardVisibleDuringEditing
+            && !context.keepsTouchWidgetVisibleDuringEditing
+    }
+
     var body: some View {
         BorderPanel(title: AppUIStrings.subtitleSegmentsPanelTitle, showsTitle: false) {
             GeometryReader { proxy in
@@ -36,7 +42,8 @@ struct SubtitleSegmentsPanelView: View {
                     isSoftwareKeyboardVisibleDuringEditing: context.isSoftwareKeyboardVisibleDuringEditing
                 )
                 let showsControlColumnOnLeft = TimelineTrackpadControlColumnPolicy.showsControlColumnOnLeft(
-                    toolColumnSide: editorInterfaceSettings.trackpadToolColumnSide
+                    toolColumnSide: editorInterfaceSettings.trackpadToolColumnSide,
+                    forceRightForLandscapeTextEditing: forceRightControlColumnForLandscapeTextEditing
                 )
                 ZStack(alignment: .topLeading) {
                     VStack(spacing: 0) {
@@ -269,10 +276,14 @@ struct SubtitleSegmentsPanelView: View {
             totalSize: CGSize(width: totalWidth, height: trackpadHeight),
             stretchesSpecialArea: false
         )
+        let routesSpecialNavigationToTextEditing = shouldRouteSpecialPreviousNextToTextEditing
         let specialColumnBottomExtension = showsControlColumn
             ? context.portraitSpecialControlColumnBottomExtension
             : 0
-        let specialColumnHeight = trackpadHeight + specialColumnBottomExtension
+        let requestedSpecialColumnHeight = trackpadHeight + specialColumnBottomExtension
+        let specialColumnHeight = routesSpecialNavigationToTextEditing
+            ? max(requestedSpecialColumnHeight, TimelineTrackpadSurfaceLayout.compactControlColumnHeight)
+            : requestedSpecialColumnHeight
         let touchWidgetVisibleHeight = max(trackpadHeight, specialColumnHeight)
         let specialColumnLayout = TimelineTrackpadSurfaceLayout(
             totalSize: CGSize(width: totalWidth, height: specialColumnHeight),
@@ -291,7 +302,8 @@ struct SubtitleSegmentsPanelView: View {
             mainTrackpadWidth: layout.mainTrackpadSize.width
         )
         let showsControlColumnOnLeft = TimelineTrackpadControlColumnPolicy.showsControlColumnOnLeft(
-            toolColumnSide: editorInterfaceSettings.trackpadToolColumnSide
+            toolColumnSide: editorInterfaceSettings.trackpadToolColumnSide,
+            forceRightForLandscapeTextEditing: forceRightControlColumnForLandscapeTextEditing
         )
         let navigationWidgetAlignment: Alignment = showsControlColumnOnLeft ? .topLeading : .topTrailing
         let usesFloatingPortraitControlColumn = showsControlColumn && context.keepsTouchWidgetVisibleDuringEditing
@@ -299,8 +311,11 @@ struct SubtitleSegmentsPanelView: View {
             showsControlColumn && !usesFloatingPortraitControlColumn
             ? layout.mainTrackpadSize.width
             : totalWidth
-        let routesSpecialNavigationToTextEditing = shouldRouteSpecialPreviousNextToTextEditing
-        let usesFloatingTextNavigationWidget = routesSpecialNavigationToTextEditing && showsControlColumn
+        let usesFloatingTextNavigationWidget = TimelineTrackpadControlColumnPolicy.usesFloatingTextNavigationWidget(
+            routesSpecialNavigationToTextEditing: routesSpecialNavigationToTextEditing,
+            showsControlColumn: showsControlColumn,
+            keepsTouchWidgetVisibleDuringEditing: context.keepsTouchWidgetVisibleDuringEditing
+        )
         let specialAreaHeight = specialColumnBottomExtension > 0 && routesSpecialNavigationToTextEditing
             ? specialColumnLayout.specialAreaFrame.height
             : layout.specialAreaFrame.height
@@ -457,6 +472,18 @@ struct SubtitleSegmentsPanelView: View {
         // taps do not get rerouted into the selected segment's drag affordances.
         .zIndex(routesSpecialNavigationToTextEditing ? 80 : 0)
 
+        let layoutDiagnosticsSignature = [
+            "touch_widget_area",
+            "\(Int(totalWidth.rounded()))",
+            "\(Int(trackpadHeight.rounded()))",
+            "\(Int(specialColumnHeight.rounded()))",
+            showsControlColumnOnLeft ? "left" : "right",
+            usesFloatingPortraitControlColumn ? "portrait_floating" : "inline",
+            usesFloatingTextNavigationWidget ? "floating_text_nav" : "column_text_nav",
+            routesSpecialNavigationToTextEditing ? "text_nav" : "normal",
+            context.isSoftwareKeyboardVisibleDuringEditing ? "keyboard" : "no_keyboard"
+        ].joined(separator: "|")
+
         return ZStack(alignment: .topLeading) {
             if usesFloatingPortraitControlColumn {
                 trackpadMainArea
@@ -541,14 +568,50 @@ struct SubtitleSegmentsPanelView: View {
                 .frame(width: totalWidth, height: trackpadHeight - 1)
                 .allowsHitTesting(false)
         }
+        .onAppear {
+            logTrackpadControlLayout(
+                source: "touch_widget_area",
+                reason: "appear",
+                trackpadHeight: trackpadHeight,
+                totalWidth: totalWidth,
+                touchWidgetVisibleHeight: touchWidgetVisibleHeight,
+                controlColumnFrame: specialColumnLayout.controlColumnFrame,
+                zoomToolbarFrame: specialColumnLayout.zoomToolbarFrame,
+                specialAreaFrame: specialColumnLayout.specialAreaFrame,
+                showsControlColumnOnLeft: showsControlColumnOnLeft,
+                usesFloatingPortraitControlColumn: usesFloatingPortraitControlColumn,
+                usesFloatingTextNavigationWidget: usesFloatingTextNavigationWidget,
+                routesSpecialNavigationToTextEditing: routesSpecialNavigationToTextEditing
+            )
+        }
+        .onChange(of: layoutDiagnosticsSignature) { _, _ in
+            logTrackpadControlLayout(
+                source: "touch_widget_area",
+                reason: "changed",
+                trackpadHeight: trackpadHeight,
+                totalWidth: totalWidth,
+                touchWidgetVisibleHeight: touchWidgetVisibleHeight,
+                controlColumnFrame: specialColumnLayout.controlColumnFrame,
+                zoomToolbarFrame: specialColumnLayout.zoomToolbarFrame,
+                specialAreaFrame: specialColumnLayout.specialAreaFrame,
+                showsControlColumnOnLeft: showsControlColumnOnLeft,
+                usesFloatingPortraitControlColumn: usesFloatingPortraitControlColumn,
+                usesFloatingTextNavigationWidget: usesFloatingTextNavigationWidget,
+                routesSpecialNavigationToTextEditing: routesSpecialNavigationToTextEditing
+            )
+        }
     }
 
     private func trackpadControlColumn(
         trackpadHeight: CGFloat,
         totalWidth: CGFloat
     ) -> some View {
+        let routesSpecialNavigationToTextEditing = shouldRouteSpecialPreviousNextToTextEditing
+        let effectiveTrackpadHeight = routesSpecialNavigationToTextEditing
+            ? max(trackpadHeight, TimelineTrackpadSurfaceLayout.compactControlColumnHeight)
+            : trackpadHeight
         let layout = TimelineTrackpadSurfaceLayout(
-            totalSize: CGSize(width: totalWidth, height: trackpadHeight)
+            totalSize: CGSize(width: totalWidth, height: effectiveTrackpadHeight)
         )
         let voiceSurfaceState = TimelineTrackpadVoiceSurfaceState.resolve(
             voiceScriptIsActive: context.voiceScriptState.isActive,
@@ -559,12 +622,17 @@ struct SubtitleSegmentsPanelView: View {
             isTouchWidgetPopupPresented: isTouchWidgetPopupPresented
         )
         let showsControlColumnOnLeft = TimelineTrackpadControlColumnPolicy.showsControlColumnOnLeft(
-            toolColumnSide: editorInterfaceSettings.trackpadToolColumnSide
+            toolColumnSide: editorInterfaceSettings.trackpadToolColumnSide,
+            forceRightForLandscapeTextEditing: forceRightControlColumnForLandscapeTextEditing
         )
         let trackpadZoomToolbar = segmentToolButtons(viewportWidth: totalWidth)
             .frame(width: layout.zoomToolbarFrame.width, alignment: .trailing)
             .allowsHitTesting(!isTouchWidgetPopupPresented)
-        let usesFloatingTextNavigationWidget = shouldRouteSpecialPreviousNextToTextEditing
+        let usesFloatingTextNavigationWidget = TimelineTrackpadControlColumnPolicy.usesFloatingTextNavigationWidget(
+            routesSpecialNavigationToTextEditing: routesSpecialNavigationToTextEditing,
+            showsControlColumn: true,
+            keepsTouchWidgetVisibleDuringEditing: false
+        )
         let floatingNavigationSideLength = min(
             TimelineTrackpadSurfaceLayout.compactSpecialAreaHeight,
             KeyboardNavigationOverlayPolicy.fixedTouchWidgetSide(availableHeight: trackpadHeight)
@@ -577,7 +645,6 @@ struct SubtitleSegmentsPanelView: View {
             0,
             (layout.controlColumnFrame.width - floatingNavigationSideLength) / 2
         )
-        let routesSpecialNavigationToTextEditing = shouldRouteSpecialPreviousNextToTextEditing
         let trackpadSpecialArea = TrackpadSpecialTouchAreaView(
             isVideoLoaded: context.isVideoLoaded,
             isPlaying: context.isPlaying,
@@ -620,7 +687,17 @@ struct SubtitleSegmentsPanelView: View {
         )
         .frame(width: layout.specialAreaFrame.width, height: layout.specialAreaFrame.height)
 
-        return ZStack(alignment: .topLeading) {
+        let layoutDiagnosticsSignature = [
+            "landscape_control_column",
+            "\(Int(totalWidth.rounded()))",
+            "\(Int(effectiveTrackpadHeight.rounded()))",
+            showsControlColumnOnLeft ? "left" : "right",
+            usesFloatingTextNavigationWidget ? "floating_text_nav" : "column_text_nav",
+            routesSpecialNavigationToTextEditing ? "text_nav" : "normal",
+            context.isSoftwareKeyboardVisibleDuringEditing ? "keyboard" : "no_keyboard"
+        ].joined(separator: "|")
+
+        return ZStack(alignment: showsControlColumnOnLeft ? .topLeading : .topTrailing) {
             VStack(alignment: .trailing, spacing: TimelineTrackpadSurfaceLayout.controlColumnSpacing) {
                 trackpadZoomToolbar
                 if !usesFloatingTextNavigationWidget {
@@ -629,7 +706,7 @@ struct SubtitleSegmentsPanelView: View {
                 Spacer(minLength: 0)
             }
             .padding(.top, TimelineTrackpadSurfaceLayout.controlColumnTopInset)
-            .frame(width: layout.controlColumnFrame.width, height: trackpadHeight, alignment: .top)
+            .frame(width: layout.controlColumnFrame.width, height: effectiveTrackpadHeight, alignment: .top)
             .background(Color.black)
 
             if usesFloatingTextNavigationWidget {
@@ -654,6 +731,38 @@ struct SubtitleSegmentsPanelView: View {
                 )
                 .zIndex(120)
             }
+        }
+        .onAppear {
+            logTrackpadControlLayout(
+                source: "landscape_control_column",
+                reason: "appear",
+                trackpadHeight: effectiveTrackpadHeight,
+                totalWidth: totalWidth,
+                touchWidgetVisibleHeight: effectiveTrackpadHeight,
+                controlColumnFrame: layout.controlColumnFrame,
+                zoomToolbarFrame: layout.zoomToolbarFrame,
+                specialAreaFrame: layout.specialAreaFrame,
+                showsControlColumnOnLeft: showsControlColumnOnLeft,
+                usesFloatingPortraitControlColumn: false,
+                usesFloatingTextNavigationWidget: usesFloatingTextNavigationWidget,
+                routesSpecialNavigationToTextEditing: routesSpecialNavigationToTextEditing
+            )
+        }
+        .onChange(of: layoutDiagnosticsSignature) { _, _ in
+            logTrackpadControlLayout(
+                source: "landscape_control_column",
+                reason: "changed",
+                trackpadHeight: effectiveTrackpadHeight,
+                totalWidth: totalWidth,
+                touchWidgetVisibleHeight: effectiveTrackpadHeight,
+                controlColumnFrame: layout.controlColumnFrame,
+                zoomToolbarFrame: layout.zoomToolbarFrame,
+                specialAreaFrame: layout.specialAreaFrame,
+                showsControlColumnOnLeft: showsControlColumnOnLeft,
+                usesFloatingPortraitControlColumn: false,
+                usesFloatingTextNavigationWidget: usesFloatingTextNavigationWidget,
+                routesSpecialNavigationToTextEditing: routesSpecialNavigationToTextEditing
+            )
         }
     }
 
@@ -781,6 +890,10 @@ struct SubtitleSegmentsPanelView: View {
                 "tool": .string(tool),
                 "scale": .double(context.zoomState.wrappedValue.scale),
                 "fit_to_view": .bool(context.zoomState.wrappedValue.isFitToView),
+                "screen": .string("editor"),
+                "screen_mode": .string(trackpadScreenMode),
+                "layout_mode": .string(trackpadLayoutMode),
+                "special_area_source": .string(specialAreaSourceForCurrentContext),
                 "status": .string("ok")
             ]
         )
@@ -838,6 +951,11 @@ struct SubtitleSegmentsPanelView: View {
             "timeline_zoom_scale": .double(context.zoomState.wrappedValue.scale),
             "timeline_zoom_fit_to_view": .bool(context.zoomState.wrappedValue.isFitToView),
             "timeline_viewport_offset_x": .double(Double(context.viewportState.wrappedValue.contentOffsetX)),
+            "layout_mode": .string(trackpadLayoutMode),
+            "screen": .string("editor"),
+            "screen_mode": .string(trackpadScreenMode),
+            "special_area_source": .string(specialAreaSourceForCurrentContext),
+            "control_column_side": .string(effectiveControlColumnSide),
             "status": .string("ok")
         ]
         AutomationLogger.shared.log(
@@ -846,12 +964,105 @@ struct SubtitleSegmentsPanelView: View {
         )
         fields["input_kind"] = .string("trackpad_special")
         fields["screen"] = .string("editor")
-        fields["screen_mode"] = .string(shouldRouteSpecialPreviousNextToTextEditing ? "editor_text_editing" : "editor")
+        fields["screen_mode"] = .string(trackpadScreenMode)
         InteractionDiagnosticsLogger.shared.log(
             "input_trackpad_special_action",
             fields: fields,
             flush: true
         )
+    }
+
+    private var trackpadScreenMode: String {
+        shouldRouteSpecialPreviousNextToTextEditing ? "editor_text_editing" : "editor"
+    }
+
+    private var trackpadLayoutMode: String {
+        if context.keepsTouchWidgetVisibleDuringEditing {
+            return "portrait_integrated"
+        }
+        if forceRightControlColumnForLandscapeTextEditing {
+            return "landscape_keyboard_editing"
+        }
+        return "normal"
+    }
+
+    private var effectiveControlColumnSide: String {
+        TimelineTrackpadControlColumnPolicy.showsControlColumnOnLeft(
+            toolColumnSide: editorInterfaceSettings.trackpadToolColumnSide,
+            forceRightForLandscapeTextEditing: forceRightControlColumnForLandscapeTextEditing
+        ) ? "left" : "right"
+    }
+
+    private var specialAreaSourceForCurrentContext: String {
+        let usesFloating = TimelineTrackpadControlColumnPolicy.usesFloatingTextNavigationWidget(
+            routesSpecialNavigationToTextEditing: shouldRouteSpecialPreviousNextToTextEditing,
+            showsControlColumn: true,
+            keepsTouchWidgetVisibleDuringEditing: context.keepsTouchWidgetVisibleDuringEditing
+        )
+        return usesFloating ? "floating_overlay" : "control_column"
+    }
+
+    private func logTrackpadControlLayout(
+        source: String,
+        reason: String,
+        trackpadHeight: CGFloat,
+        totalWidth: CGFloat,
+        touchWidgetVisibleHeight: CGFloat,
+        controlColumnFrame: CGRect,
+        zoomToolbarFrame: CGRect,
+        specialAreaFrame: CGRect,
+        showsControlColumnOnLeft: Bool,
+        usesFloatingPortraitControlColumn: Bool,
+        usesFloatingTextNavigationWidget: Bool,
+        routesSpecialNavigationToTextEditing: Bool
+    ) {
+        var fields: [String: AutomationLogValue] = [
+            "source": .string(source),
+            "reason": .string(reason),
+            "screen": .string("editor"),
+            "screen_mode": .string(trackpadScreenMode),
+            "layout_mode": .string(trackpadLayoutMode),
+            "special_area_source": .string(usesFloatingTextNavigationWidget ? "floating_overlay" : "control_column"),
+            "control_column_side": .string(showsControlColumnOnLeft ? "left" : "right"),
+            "routes_special_navigation_to_text_editing": .bool(routesSpecialNavigationToTextEditing),
+            "has_text_navigation_context": .bool(shouldRouteSpecialPreviousNextToTextEditing),
+            "is_keyboard_visible_during_editing": .bool(context.isSoftwareKeyboardVisibleDuringEditing),
+            "keeps_touch_widget_visible_during_editing": .bool(context.keepsTouchWidgetVisibleDuringEditing),
+            "uses_floating_portrait_control_column": .bool(usesFloatingPortraitControlColumn),
+            "uses_floating_text_navigation_widget": .bool(usesFloatingTextNavigationWidget),
+            "editing_subtitle_id": .string(context.editingSubtitleID?.uuidString ?? ""),
+            "selected_subtitle_id": .string(context.selectedSubtitleID?.uuidString ?? ""),
+            "active_subtitle_id": .string(context.activeSubtitleID?.uuidString ?? ""),
+            "keyboard_navigation_mode": .string(context.keyboardNavigationMode.map { "\($0)" } ?? ""),
+            "trackpad_height": .double(Double(trackpadHeight)),
+            "total_width": .double(Double(totalWidth)),
+            "touch_widget_visible_height": .double(Double(touchWidgetVisibleHeight)),
+            "timeline_zoom_scale": .double(context.zoomState.wrappedValue.scale),
+            "timeline_zoom_fit_to_view": .bool(context.zoomState.wrappedValue.isFitToView),
+            "timeline_viewport_offset_x": .double(Double(context.viewportState.wrappedValue.contentOffsetX)),
+            "status": .string("ok")
+        ]
+        fields.merge(rectFields(prefix: "control_column", rect: controlColumnFrame), uniquingKeysWith: { _, new in new })
+        fields.merge(rectFields(prefix: "zoom_toolbar", rect: zoomToolbarFrame), uniquingKeysWith: { _, new in new })
+        fields.merge(rectFields(prefix: "special_area", rect: specialAreaFrame), uniquingKeysWith: { _, new in new })
+
+        AutomationLogger.shared.log("trackpad_control_layout", fields: fields)
+        var interactionFields = fields
+        interactionFields["input_kind"] = .string("ui_layout")
+        InteractionDiagnosticsLogger.shared.log(
+            "input_trackpad_control_layout",
+            fields: interactionFields,
+            flush: true
+        )
+    }
+
+    private func rectFields(prefix: String, rect: CGRect) -> [String: AutomationLogValue] {
+        [
+            "\(prefix)_x": .double(Double(rect.origin.x)),
+            "\(prefix)_y": .double(Double(rect.origin.y)),
+            "\(prefix)_width": .double(Double(rect.size.width)),
+            "\(prefix)_height": .double(Double(rect.size.height))
+        ]
     }
 }
 

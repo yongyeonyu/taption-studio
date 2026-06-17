@@ -29,6 +29,19 @@ final class TaptionOrientationPolicyTests: XCTestCase {
         XCTAssertFalse(mask.contains(.portraitUpsideDown))
     }
 
+    func testAutomationCanForceSoftwareKeyboardOrientationMask() {
+        let mask = TaptionOrientationPolicy.supportedMask(
+            for: .pad,
+            hasHardwareKeyboard: true,
+            forcesSoftwareKeyboardOrientation: true
+        )
+
+        XCTAssertTrue(mask.contains(.landscapeLeft))
+        XCTAssertTrue(mask.contains(.landscapeRight))
+        XCTAssertTrue(mask.contains(.portrait))
+        XCTAssertFalse(mask.contains(.portraitUpsideDown))
+    }
+
     func testBundledIPadOrientationMetadataAllowsPortraitStartup() throws {
         let orientations = try XCTUnwrap(
             Bundle.main.object(forInfoDictionaryKey: "UISupportedInterfaceOrientations~ipad") as? [String]

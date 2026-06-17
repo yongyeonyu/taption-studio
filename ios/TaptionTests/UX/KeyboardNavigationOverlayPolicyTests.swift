@@ -44,12 +44,29 @@ struct KeyboardNavigationOverlayPolicyTests {
                 keyboardHeight: 403,
                 keyboardHideBeganWithActiveTextInput: false,
                 hadRecentTargetKeyboardPreservingTouch: false,
-                hadAnyRecentKeyboardPreservingTouch: true
+                hadAnyRecentKeyboardPreservingTouch: true,
+                isEditingTimelineSegment: true
             )
         )
     }
 
-    @Test func sameSegmentTimelineBlurNotPreservedWithoutRecentKeyboardTouch() {
+    @Test func sameSegmentTimelineBlurPreservedForDelayedActiveTimelineEditingBlur() {
+        let selectedID = UUID()
+
+        #expect(
+            KeyboardNavigationOverlayPolicy.shouldPreserveTimelineBlurForSameSegmentRefocus(
+                selectedSubtitleID: selectedID,
+                blurredSegmentID: selectedID,
+                keyboardHeight: 0,
+                keyboardHideBeganWithActiveTextInput: false,
+                hadRecentTargetKeyboardPreservingTouch: false,
+                hadAnyRecentKeyboardPreservingTouch: false,
+                isEditingTimelineSegment: true
+            )
+        )
+    }
+
+    @Test func sameSegmentTimelineBlurNotPreservedWithoutRecentKeyboardTouchOrActiveSession() {
         let selectedID = UUID()
 
         #expect(
@@ -59,7 +76,8 @@ struct KeyboardNavigationOverlayPolicyTests {
                 keyboardHeight: 403,
                 keyboardHideBeganWithActiveTextInput: false,
                 hadRecentTargetKeyboardPreservingTouch: false,
-                hadAnyRecentKeyboardPreservingTouch: false
+                hadAnyRecentKeyboardPreservingTouch: false,
+                isEditingTimelineSegment: false
             )
         )
     }
@@ -74,7 +92,77 @@ struct KeyboardNavigationOverlayPolicyTests {
                 keyboardHeight: 403,
                 keyboardHideBeganWithActiveTextInput: true,
                 hadRecentTargetKeyboardPreservingTouch: true,
-                hadAnyRecentKeyboardPreservingTouch: true
+                hadAnyRecentKeyboardPreservingTouch: true,
+                isEditingTimelineSegment: true
+            )
+        )
+    }
+
+    @Test func portraitIntegratedTouchWidgetRejectedWhenLandscapeLayoutIsActive() {
+        #expect(
+            !KeyboardNavigationOverlayPolicy.shouldUsePortraitIntegratedTouchWidget(
+                padLandscapeLayoutIsActive: true,
+                containerHeight: 834,
+                subtitleSegmentsSurfaceWidth: 760,
+                keyboardHeight: 403,
+                preservesTimelineTextEditing: true
+            )
+        )
+    }
+
+    @Test func portraitIntegratedTouchWidgetAcceptedOnlyForPortraitEditing() {
+        #expect(
+            KeyboardNavigationOverlayPolicy.shouldUsePortraitIntegratedTouchWidget(
+                padLandscapeLayoutIsActive: false,
+                containerHeight: 1366,
+                subtitleSegmentsSurfaceWidth: 1024,
+                keyboardHeight: 420,
+                preservesTimelineTextEditing: true
+            )
+        )
+
+        #expect(
+            !KeyboardNavigationOverlayPolicy.shouldUsePortraitIntegratedTouchWidget(
+                padLandscapeLayoutIsActive: false,
+                containerHeight: 1366,
+                subtitleSegmentsSurfaceWidth: 1024,
+                keyboardHeight: 0,
+                preservesTimelineTextEditing: true
+            )
+        )
+    }
+
+    @Test func portraitIntegratedAutomationOverrideStillRequiresKeyboardEditing() {
+        #expect(
+            KeyboardNavigationOverlayPolicy.shouldUsePortraitIntegratedTouchWidget(
+                padLandscapeLayoutIsActive: true,
+                containerHeight: 820,
+                subtitleSegmentsSurfaceWidth: 1180,
+                keyboardHeight: 403,
+                preservesTimelineTextEditing: true,
+                forcesPortraitIntegratedMode: true
+            )
+        )
+
+        #expect(
+            !KeyboardNavigationOverlayPolicy.shouldUsePortraitIntegratedTouchWidget(
+                padLandscapeLayoutIsActive: true,
+                containerHeight: 820,
+                subtitleSegmentsSurfaceWidth: 1180,
+                keyboardHeight: 0,
+                preservesTimelineTextEditing: true,
+                forcesPortraitIntegratedMode: true
+            )
+        )
+
+        #expect(
+            !KeyboardNavigationOverlayPolicy.shouldUsePortraitIntegratedTouchWidget(
+                padLandscapeLayoutIsActive: true,
+                containerHeight: 820,
+                subtitleSegmentsSurfaceWidth: 1180,
+                keyboardHeight: 403,
+                preservesTimelineTextEditing: false,
+                forcesPortraitIntegratedMode: true
             )
         )
     }

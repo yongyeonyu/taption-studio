@@ -818,6 +818,17 @@ final class TaptionUITests: XCTestCase {
         return tile
     }
 
+    private func assertFrameAlmostEqual(
+        _ lhs: CGFloat,
+        _ rhs: CGFloat,
+        accuracy: CGFloat,
+        _ message: @autoclosure () -> String,
+        file: StaticString = #filePath,
+        line: UInt = #line
+    ) {
+        XCTAssertLessThanOrEqual(abs(lhs - rhs), accuracy, message(), file: file, line: line)
+    }
+
     private func assertHelpTextContains(_ app: XCUIApplication, _ text: String, timeout: TimeInterval = 5) {
         let predicate = NSPredicate(format: "label CONTAINS %@ OR value CONTAINS %@", text, text)
         let element = app.descendants(matching: .any).matching(predicate).firstMatch
@@ -1294,7 +1305,7 @@ final class TaptionUITests: XCTestCase {
     }
 
     @MainActor
-    func testTimelineEditModeSegmentSurfacePanKeepsViewportOffCenter() throws {
+    func testTimelineEditModeLandscapeKeepsZoomWidgetOnRight() throws {
         let app = launchAppWithLocalFixture(
             maxPreloadSegments: "120",
             extraEnvironment: [
@@ -1310,40 +1321,90 @@ final class TaptionUITests: XCTestCase {
         XCTAssertTrue(zoomInButton.waitForExistence(timeout: 8), "Missing zoom-in button for timeline surface-pan viewport audit")
         XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 8), "Missing timeline software keyboard")
 
-        for _ in 0..<3 {
-            zoomInButton.tap()
-            RunLoop.current.run(until: Date().addingTimeInterval(0.1))
+        XCTAssertGreaterThanOrEqual(
+            zoomInButton.frame.midX,
+            app.frame.midX,
+            "Landscape timeline editing should keep the zoom widget on the right control column: zoomFrame=\(zoomInButton.frame) appFrame=\(app.frame) | \(keyboardNavigationDebugSummary(app))"
+        )
+    }
+
+    @MainActor
+    func testPortraitTimelineEditModeMatchesNormalSpecialWidgetGeometryAndLogsLayout() throws {
+        XCUIDevice.shared.orientation = .portrait
+        let normalApp = launchAppWithLocalFixture(
+            maxPreloadSegments: "20",
+            extraEnvironment: [
+                "AISS_FORCE_SOFTWARE_KEYBOARD_ORIENTATION": "1"
+            ]
+        )
+
+        let normalZoomIn = normalApp.descendants(matching: .any)["button.trackpad.zoom_in"]
+        let normalPrevious = specialElement(normalApp, id: "button.trackpad.special.previous")
+        let normalNext = specialElement(normalApp, id: "button.trackpad.special.next")
+
+        XCTAssertTrue(normalZoomIn.waitForExistence(timeout: 8), "Missing normal portrait zoom-in button")
+        XCTAssertTrue(normalPrevious.waitForExistence(timeout: 8), "Missing normal portrait previous button")
+        XCTAssertTrue(normalNext.waitForExistence(timeout: 8), "Missing normal portrait next button")
+
+        let normalZoomFrame = normalZoomIn.frame
+        let normalPreviousFrame = normalPrevious.frame
+        let normalNextFrame = normalNext.frame
+        let normalSpecialGap = normalPreviousFrame.minY - normalZoomFrame.maxY
+
+        normalApp.terminate()
+        RunLoop.current.run(until: Date().addingTimeInterval(0.5))
+
+        XCUIDevice.shared.orientation = .portrait
+        let editingApp = launchAppWithLocalFixture(
+            maxPreloadSegments: "20",
+            extraEnvironment: [
+                "AISS_FORCE_TIMELINE_INLINE_EDIT": "1",
+                "AISS_FORCE_KEYBOARD_NAVIGATION_OVERLAY_MODE": "timeline",
+                "AISS_FORCE_SOFTWARE_KEYBOARD_ORIENTATION": "1",
+                "AISS_FORCE_PORTRAIT_INTEGRATED_TOUCH_WIDGET": "1",
+                "AISS_DISABLE_PLAYER_FOR_UI_TESTS": "0"
+            ]
+        )
+
+        let editZoomIn = editingApp.descendants(matching: .any)["button.trackpad.zoom_in"]
+        let editPrevious = specialElement(editingApp, id: "button.trackpad.special.previous")
+        let editNext = specialElement(editingApp, id: "button.trackpad.special.next")
+
+        XCTAssertTrue(editZoomIn.waitForExistence(timeout: 8), "Missing edit portrait zoom-in button")
+        XCTAssertTrue(editPrevious.waitForExistence(timeout: 8), "Missing edit portrait previous button")
+        XCTAssertTrue(editNext.waitForExistence(timeout: 8), "Missing edit portrait next button")
+        XCTAssertTrue(editingApp.keyboards.firstMatch.waitForExistence(timeout: 8), "Missing portrait software keyboard")
+
+        let editZoomFrame = editZoomIn.frame
+        let editPreviousFrame = editPrevious.frame
+        let editNextFrame = editNext.frame
+        let editSpecialGap = editPreviousFrame.minY - editZoomFrame.maxY
+        let geometryMessage = "normal zoom=\(normalZoomFrame) previous=\(normalPreviousFrame) next=\(normalNextFrame); edit zoom=\(editZoomFrame) previous=\(editPreviousFrame) next=\(editNextFrame) | \(keyboardNavigationDebugSummary(editingApp))"
+
+        assertFrameAlmostEqual(editZoomFrame.midX, normalZoomFrame.midX, accuracy: 4, geometryMessage)
+        assertFrameAlmostEqual(editPreviousFrame.minX, normalPreviousFrame.minX, accuracy: 4, geometryMessage)
+        assertFrameAlmostEqual(editNextFrame.maxX, normalNextFrame.maxX, accuracy: 4, geometryMessage)
+        assertFrameAlmostEqual(editPreviousFrame.width, normalPreviousFrame.width, accuracy: 3, geometryMessage)
+        assertFrameAlmostEqual(editPreviousFrame.height, normalPreviousFrame.height, accuracy: 3, geometryMessage)
+        assertFrameAlmostEqual(editNextFrame.width, normalNextFrame.width, accuracy: 3, geometryMessage)
+        assertFrameAlmostEqual(editNextFrame.height, normalNextFrame.height, accuracy: 3, geometryMessage)
+        assertFrameAlmostEqual(editSpecialGap, normalSpecialGap, accuracy: 4, geometryMessage)
+
+        let layoutEntries = inputDiagnosticsEntries(timeout: 3).filter {
+            ($0["event"] as? String) == "input_trackpad_control_layout"
+                && ($0["layout_mode"] as? String) == "portrait_integrated"
         }
-
-        let editingIndex = activeTimelineTextInputIndex(app, timeout: 8)
-        let segmentTile = nonEditingVisibleTimelineSegmentTile(
-            app,
-            excludingIndex: editingIndex,
-            timeout: 8
-        )
-        let initialViewportRange = globalCanvasViewportPercentRange(app)
-        XCTAssertLessThan(
-            initialViewportRange.upperBound - initialViewportRange.lowerBound,
-            100,
-            "Timeline surface-pan audit needs a zoomed viewport instead of fit-to-view: \(globalCanvasDebugValue(app)) | \(keyboardNavigationDebugSummary(app))"
-        )
-
-        let dragStart = segmentTile.coordinate(withNormalizedOffset: CGVector(dx: 0.35, dy: 0.50))
-        let dragEnd = segmentTile.coordinate(withNormalizedOffset: CGVector(dx: 0.46, dy: 0.50))
-        dragStart.press(forDuration: 0.05, thenDragTo: dragEnd)
-        RunLoop.current.run(until: Date().addingTimeInterval(0.2))
-
-        let finalViewportRange = globalCanvasViewportPercentRange(app)
-        XCTAssertLessThanOrEqual(
-            abs(finalViewportRange.lowerBound - initialViewportRange.lowerBound),
-            1,
-            "Timeline segment surface pan should keep the viewport off-center instead of recentering to the middle: before=\(initialViewportRange) after=\(finalViewportRange) | \(globalCanvasDebugValue(app)) | \(keyboardNavigationDebugSummary(app))"
-        )
-        XCTAssertLessThanOrEqual(
-            abs(finalViewportRange.upperBound - initialViewportRange.upperBound),
-            1,
-            "Timeline segment surface pan should keep the viewport span anchored instead of forcing a centered focus: before=\(initialViewportRange) after=\(finalViewportRange) | \(globalCanvasDebugValue(app)) | \(keyboardNavigationDebugSummary(app))"
-        )
+        guard let layoutEntry = layoutEntries.last else {
+            XCTFail("Missing portrait integrated trackpad layout diagnostics: \(keyboardNavigationDebugSummary(editingApp))")
+            return
+        }
+        XCTAssertEqual(layoutEntry["screen"] as? String, "editor")
+        XCTAssertEqual(layoutEntry["screen_mode"] as? String, "editor_text_editing")
+        XCTAssertEqual(layoutEntry["special_area_source"] as? String, "control_column")
+        XCTAssertEqual(layoutEntry["uses_floating_text_navigation_widget"] as? Bool, false)
+        XCTAssertEqual(layoutEntry["keeps_touch_widget_visible_during_editing"] as? Bool, true)
+        XCTAssertEqual(layoutEntry["is_keyboard_visible_during_editing"] as? Bool, true)
+        XCTAssertEqual(layoutEntry["input_kind"] as? String, "ui_layout")
     }
 
     @MainActor

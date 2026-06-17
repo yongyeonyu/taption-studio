@@ -6,7 +6,7 @@ Base branch: `main`
 Immediately previous release: `v01.00.08`
 Release app version: `01.00.09`
 Document version: `01.00.09-ios`
-TestFlight build number: `43`
+TestFlight build number: `44`
 
 ## Summary
 
@@ -39,10 +39,14 @@ touch and keyboard interaction stay responsive under focus transfer and teardown
     follows the real owner task.
   - Preserved the shortest owner path for edit-mode focus/keyboard interaction
     while keeping heavy async media work off the main actor.
-  - Kept edit-mode segment surface pan from force-recentering the global
-    timeline viewport; dragging another subtitle segment while inline editing
-    now preserves the current zoomed viewport unless the target frame actually
-    needs a keep-visible reveal.
+  - Re-centered edit-mode timeline navigation on the selected subtitle segment,
+    preserved delayed same-segment keyboard blur from the June 17 iPad log, and
+    kept the landscape zoom widget on the right-side navigation column.
+  - Matched portrait-integrated zoom and special-button control-column geometry
+    to the normal no-keyboard control column, and added `input.jsonl` UI layout
+    diagnostics that identify screen, mode, control side, source, and frames.
+  - Added a completion alert after diagnostics logs are uploaded to iCloud
+    Drive/TaptionLogs.
 
 - **File-boundary restructuring**:
   - Split `AppUIStrings.swift` into smaller domain files for help, internal
@@ -68,7 +72,10 @@ touch and keyboard interaction stay responsive under focus transfer and teardown
 
 - `Scripts/validate_version.sh`
 - `xcodebuild test -project taption.xcodeproj -scheme Taption -destination 'platform=iOS Simulator,name=iPad Air 11-inch (M4)' -packageAuthorizationProvider netrc -only-testing:TaptionTests/EditorModeTests -only-testing:TaptionTests/FeatureAccessResolverTests -only-testing:TaptionTests/EditorCanvasActionsTests -only-testing:TaptionTests/EditorTextInputNavigationControllerTests -only-testing:TaptionTests/SubtitleEditModeCoordinatorTests -quiet`
-- `xcodebuild test -project taption.xcodeproj -scheme Taption -destination 'platform=iOS Simulator,id=60F69E19-0AAF-47A5-A631-F77444374402' -only-testing:TaptionUITests/TaptionUITests/testTimelineEditModeSegmentSurfacePanKeepsViewportOffCenter -parallel-testing-enabled NO -quiet`
+- `xcodebuild test -project taption.xcodeproj -scheme Taption -destination 'platform=iOS Simulator,name=iPad Air 11-inch (M4)' -packageAuthorizationProvider netrc -only-testing:TaptionTests/TimelineTrackpadSurfaceLayoutTests -only-testing:TaptionTests/TaptionOrientationPolicyTests -only-testing:TaptionTests/KeyboardNavigationOverlayPolicyTests -quiet`
+- `xcodebuild test -project taption.xcodeproj -scheme Taption -destination 'platform=iOS Simulator,name=iPad Air 11-inch (M4)' -packageAuthorizationProvider netrc -only-testing:TaptionUITests/TaptionUITests/testPortraitTimelineEditModeMatchesNormalSpecialWidgetGeometryAndLogsLayout -parallel-testing-enabled NO -quiet`
+- `xcodebuild test -project taption.xcodeproj -scheme Taption -destination 'platform=iOS Simulator,name=iPad Air 11-inch (M4)' -packageAuthorizationProvider netrc -only-testing:TaptionUITests/TaptionUITests/testTimelineEditModeLandscapeKeepsZoomWidgetOnRight -parallel-testing-enabled NO -quiet`
+- `xcodebuild test -project taption.xcodeproj -scheme Taption -destination 'platform=iOS Simulator,name=iPad Air 11-inch (M4)' -packageAuthorizationProvider netrc -only-testing:TaptionUITests/TaptionUITests/testTimelineEditModeKeyboardAuditKeepsKeyboardAfterNextBurstThenGlobalCanvasScrub -parallel-testing-enabled NO -quiet`
 - `xcodebuild -project taption.xcodeproj -scheme Taption -destination 'generic/platform=iOS' -packageAuthorizationProvider netrc build -quiet`
 
 ## Notes
