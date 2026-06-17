@@ -95,6 +95,10 @@ extension EditorCanvasView {
             return frames
         }
 
+        let usesLandscapeEditingDensity = usesLandscapeKeyboardEditingDensity(
+            bottomMenuFrame: bottomMenuFrame,
+            containerHeight: containerHeight
+        )
         frames.merge(
             EditorWidgetLayoutBuilder.keyboardEditingFrames(
                 containerHeight: containerHeight,
@@ -104,11 +108,34 @@ extension EditorCanvasView {
                 subtitleEditorFrame: subtitleEditorFrame,
                 videoPlayerFrame: videoPlayerFrame,
                 waveformFrame: waveformFrame,
-                bottomMenuFrame: bottomMenuFrame
+                bottomMenuFrame: bottomMenuFrame,
+                usesLandscapeEditingDensity: usesLandscapeEditingDensity
             )
         ) { _, new in new }
 
         return frames
+    }
+
+    func usesLandscapeKeyboardEditingDensity(
+        bottomMenuFrame: CGRect?,
+        containerHeight: CGFloat
+    ) -> Bool {
+        keyboardHeight > 80
+            && editingTimelineSubtitleID != nil
+            && (bottomMenuFrame?.width ?? 0) > containerHeight
+    }
+
+    func waveformVerticalScale(
+        waveformFrame: CGRect?,
+        bottomMenuFrame: CGRect?,
+        containerHeight: CGFloat
+    ) -> CGFloat {
+        usesLandscapeKeyboardEditingDensity(
+            bottomMenuFrame: bottomMenuFrame,
+            containerHeight: containerHeight
+        ) && (waveformFrame?.width ?? 0) > containerHeight
+            ? EditorWaveformLayoutMetrics.landscapeKeyboardEditingWaveformHeightScale
+            : 1
     }
 
     func waveformWidgetFrame(
@@ -190,6 +217,12 @@ extension EditorCanvasView {
                 waveformFrame: waveformWidgetFrame,
                 subtitleSegmentsFrame: subtitleSegmentsWidgetFrame
             ) {
+                let waveformOverlayVerticalScale =
+                    keyboardHeight > 80
+                    && editingTimelineSubtitleID != nil
+                    && waveformWidgetFrame.width > containerHeight
+                    ? EditorWaveformLayoutMetrics.landscapeKeyboardEditingWaveformHeightScale
+                    : 1
                 let playheadScrubLayout = TimelineViewportLayout.make(
                     viewportWidth: waveformWidgetFrame.width,
                     currentFrame: videoState.currentFrame,
@@ -241,7 +274,7 @@ extension EditorCanvasView {
                         updateTrackpadSliceVisualOffset(offset)
                     },
                     onRequestFrameJump: requestVideoFrameJump,
-                    waveformVerticalScale: 1
+                    waveformVerticalScale: waveformOverlayVerticalScale
                 )
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
                 .zIndex(80)
@@ -360,6 +393,21 @@ extension EditorCanvasView {
                 }
             }
         case .waveform:
+            let bottomMenuCanvasFrame = widgetFrame(
+                for: .bottomMenu,
+                from: renderedSpecs,
+                topReservedHeight: topReservedHeight
+            )
+            let currentWaveformFrame = widgetFrame(
+                for: .waveform,
+                from: renderedSpecs,
+                topReservedHeight: topReservedHeight
+            )
+            let verticalScale = waveformVerticalScale(
+                waveformFrame: currentWaveformFrame,
+                bottomMenuFrame: bottomMenuCanvasFrame,
+                containerHeight: containerHeight
+            )
             WaveformPanelView(
                 cache: waveformCache,
                 loadState: waveformLoadState,
@@ -383,7 +431,7 @@ extension EditorCanvasView {
                     )
                 },
                 activeSubtitleText: activeSubtitleText,
-                verticalScale: 1
+                verticalScale: verticalScale
             )
             .overlay {
                 if isPendingSliceDraftInteractionPresented {
@@ -392,7 +440,11 @@ extension EditorCanvasView {
             }
         case .subtitleSegments:
             let preservesTimelineTextEditing = editingTimelineSubtitleID != nil
-            let hasKeyboardNavigationContext = activeKeyboardNavigationMode != nil
+            let resolvedKeyboardNavigationMode = activeKeyboardNavigationMode
+                ?? textInputNavigationController.activeMode
+                ?? (editingTimelineSubtitleID != nil ? .timeline : nil)
+                ?? (editingSubtitleEditorID != nil ? .subtitleEditor : nil)
+            let hasKeyboardNavigationContext = resolvedKeyboardNavigationMode != nil
                 || textInputNavigationController.shouldRouteSpecialNavigationToTextEditing
             let surfaceMode = internalBuildConfiguration?.productSurfaceMode ?? .release
             let subtitleSegmentsSurfaceWidth = widgetFrame(
@@ -440,7 +492,7 @@ extension EditorCanvasView {
                     editingSubtitleID: editingTimelineSubtitleID,
                     keepsTouchWidgetVisibleDuringEditing: isPortraitIntegratedEditMode,
                     isSoftwareKeyboardVisibleDuringEditing: keyboardHeight > 80 && hasKeyboardNavigationContext,
-                    keyboardNavigationMode: hasKeyboardNavigationContext ? activeKeyboardNavigationMode : nil,
+                    keyboardNavigationMode: hasKeyboardNavigationContext ? resolvedKeyboardNavigationMode : nil,
                     portraitSpecialControlColumnBottomExtension: portraitSpecialControlColumnBottomExtension,
                     splitPreview: pendingSubtitleSplitDraft?.preview,
                     subtitleSplitDraft: pendingSubtitleSplitDraft,

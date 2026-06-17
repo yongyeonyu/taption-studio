@@ -9,6 +9,8 @@ nonisolated enum EditorLayoutSplitHandleMetrics {
 
 nonisolated enum EditorWaveformLayoutMetrics {
     static let subtitleSegmentsTopSpacing: CGFloat = 8
+    static let landscapeKeyboardEditingWaveformHeightScale: CGFloat = 0.9
+    static let landscapeKeyboardEditingBottomMenuHeight: CGFloat = 1
 }
 
 nonisolated enum EditorBottomMenuLayoutMetrics {
@@ -539,7 +541,8 @@ nonisolated enum EditorWidgetLayoutBuilder {
         subtitleEditorFrame: CGRect,
         videoPlayerFrame: CGRect,
         waveformFrame: CGRect,
-        bottomMenuFrame: CGRect
+        bottomMenuFrame: CGRect,
+        usesLandscapeEditingDensity: Bool = false
     ) -> [EditorWidgetKind: CGRect] {
         if containerHeight > bottomMenuFrame.width,
            keyboardHeight > 80 {
@@ -602,11 +605,14 @@ nonisolated enum EditorWidgetLayoutBuilder {
                 - topReservedHeight
         )
         let waveformHeight = waveformFrame.height
+            * (usesLandscapeEditingDensity ? EditorWaveformLayoutMetrics.landscapeKeyboardEditingWaveformHeightScale : 1)
         let topPanelHeight = max(1, availableTopHeight - waveformHeight)
         let topPanelY = topReservedHeight
         let waveformY = topPanelY + topPanelHeight
         let visibleBottom = max(topReservedHeight + 1, containerHeight - max(0, keyboardHeight))
-        let bottomHeight = min(bottomMenuFrame.height, max(36, visibleBottom - topReservedHeight))
+        let bottomHeight = usesLandscapeEditingDensity
+            ? EditorWaveformLayoutMetrics.landscapeKeyboardEditingBottomMenuHeight
+            : min(bottomMenuFrame.height, max(36, visibleBottom - topReservedHeight))
         let bottomMenuY = max(topReservedHeight, visibleBottom - bottomHeight)
         let subtitleSegmentsY = min(
             liftedSegmentsFrame.minY,

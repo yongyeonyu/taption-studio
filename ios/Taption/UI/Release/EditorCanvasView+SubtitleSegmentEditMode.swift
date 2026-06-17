@@ -145,8 +145,6 @@ extension EditorCanvasView {
               editingTimelineSubtitleID != nil else {
             return metrics.keyboardLiftVisibleHeight
         }
-        let editorRowReduction = SubtitleEditorPanelLayoutMetrics.singleLineRowHeight
-        let extraTrackpadHeight = min(metrics.trackpadHeight, editorRowReduction)
-        return metrics.keyboardLiftVisibleHeight + extraTrackpadHeight
+        return metrics.landscapeKeyboardLiftVisibleHeight
     }
 }

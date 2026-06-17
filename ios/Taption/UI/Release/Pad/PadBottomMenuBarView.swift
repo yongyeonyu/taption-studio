@@ -50,6 +50,7 @@ struct PadBottomMenuBarView: View {
     private let transportReservedWidth: CGFloat = 362 * 0.7
     private let transportVerticalLift: CGFloat = 12 * 0.7 + 12
     private let transportHorizontalSpacing: CGFloat = 6 * 0.7
+    private let landscapeKeyboardEditingTransportScale: CGFloat = 0.9
     private let menuVerticalPadding: CGFloat = 2
     private let menuBottomPadding: CGFloat = 4 + 12
 
@@ -68,6 +69,9 @@ struct PadBottomMenuBarView: View {
                 }
                 return transportVerticalLift + max(0, safeBottomInset - 2)
             }()
+            let transportScale = locksPlaybackTransportToKeyboardEdge
+                ? landscapeKeyboardEditingTransportScale
+                : 1
             let chromeStyle = editorInterfaceSettings.palette
 
             ZStack {
@@ -78,15 +82,17 @@ struct PadBottomMenuBarView: View {
                     .opacity(0)
                     .accessibilityIdentifier("label.status")
 
-                HStack(alignment: .bottom, spacing: 18) {
-                    leftMenuGroup
-                    Spacer(minLength: 20)
-                    rightMenuGroup
+                if !locksPlaybackTransportToKeyboardEdge {
+                    HStack(alignment: .bottom, spacing: 18) {
+                        leftMenuGroup
+                        Spacer(minLength: 20)
+                        rightMenuGroup
+                    }
+                    .padding(.horizontal, 24)
+                    .padding(.top, menuVerticalPadding)
+                    .padding(.bottom, menuBottomPadding)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
                 }
-                .padding(.horizontal, 24)
-                .padding(.top, menuVerticalPadding)
-                .padding(.bottom, menuBottomPadding)
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
 
                 FooterVideoTransportControlsView(
                     isVideoLoaded: isVideoLoaded,
@@ -101,7 +107,8 @@ struct PadBottomMenuBarView: View {
                     onStepForwardFrame: onStepForwardFrame,
                     onJumpForward: onJumpForward
                 )
-                .frame(width: transportReservedWidth, alignment: .center)
+                .scaleEffect(transportScale)
+                .frame(width: transportReservedWidth * transportScale, alignment: .center)
                 .offset(y: -transportLift)
             }
             .padding(.horizontal, 18)

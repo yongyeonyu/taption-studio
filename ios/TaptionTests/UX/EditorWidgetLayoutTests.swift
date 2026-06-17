@@ -247,6 +247,37 @@ struct EditorWidgetLayoutTests {
         #expect(adjustedSegments.maxY <= adjustedBottomMenu.minY)
     }
 
+    @Test func landscapeKeyboardEditingFramesKeepTouchWidgetSpaceWhenSegmentsLiftAsWholePanel() throws {
+        let subtitleEditorFrame = CGRect(x: 0, y: 0, width: 720, height: 344)
+        let videoPlayerFrame = CGRect(x: 722, y: 0, width: 478, height: 344)
+        let waveformFrame = CGRect(x: 0, y: 344, width: 1200, height: 96)
+        let liftedSegmentsFrame = CGRect(x: 0, y: 192, width: 1200, height: 308)
+        let bottomMenuFrame = CGRect(x: 0, y: 756, width: 1200, height: 44)
+
+        let frames = EditorWidgetLayoutBuilder.keyboardEditingFrames(
+            containerHeight: 800,
+            keyboardHeight: 300,
+            topReservedHeight: 0,
+            liftedSegmentsFrame: liftedSegmentsFrame,
+            subtitleEditorFrame: subtitleEditorFrame,
+            videoPlayerFrame: videoPlayerFrame,
+            waveformFrame: waveformFrame,
+            bottomMenuFrame: bottomMenuFrame,
+            usesLandscapeEditingDensity: true
+        )
+        let adjustedWaveform = try #require(frames[.waveform])
+        let adjustedSegments = try #require(frames[.subtitleSegments])
+        let adjustedBottomMenu = try #require(frames[.bottomMenu])
+        let metrics = SubtitleSegmentsPanelLayoutMetrics.resolve(for: adjustedSegments.height)
+
+        #expect(adjustedWaveform.height == waveformFrame.height * EditorWaveformLayoutMetrics.landscapeKeyboardEditingWaveformHeightScale)
+        #expect(adjustedBottomMenu.height == EditorWaveformLayoutMetrics.landscapeKeyboardEditingBottomMenuHeight)
+        #expect(adjustedSegments.maxY <= adjustedBottomMenu.minY)
+        #expect(liftedSegmentsFrame.height - adjustedSegments.height <= 1)
+        #expect(adjustedSegments.height >= TimelineTrackpadSurfaceLayout.compactControlColumnHeight)
+        #expect(metrics.trackpadHeight > 0)
+    }
+
     @Test func padPortraitKeyboardEditingFramesKeepIntegratedSurfaceAboveSoftwareKeyboard() throws {
         let subtitleEditorFrame = CGRect(x: 0, y: 0, width: 445.44, height: 348.16)
         let videoPlayerFrame = CGRect(x: 447.44, y: 0, width: 320.56, height: 348.16)
@@ -494,6 +525,8 @@ struct EditorWidgetLayoutTests {
 
         #expect(metrics.globalCanvasHeight <= 44)
         #expect(metrics.keyboardLiftVisibleHeight == metrics.trackHeight + metrics.globalCanvasHeight)
+        #expect(metrics.landscapeKeyboardLiftVisibleHeight == metrics.landscapeEditingControlColumnHeight)
+        #expect(metrics.landscapeKeyboardLiftVisibleHeight - metrics.keyboardLiftVisibleHeight == metrics.trackpadHeight)
         #expect(metrics.landscapeEditingControlColumnHeight == 240)
         #expect(metrics.trackpadHeight >= 120)
         #expect(SubtitleSegmentsPanelLayoutMetrics.trackpadToolTopInset == 5)

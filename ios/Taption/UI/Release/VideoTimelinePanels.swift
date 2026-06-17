@@ -820,6 +820,7 @@ struct SubtitleSegmentsPanelView: View {
 
     private var shouldRouteSpecialPreviousNextToTextEditing: Bool {
         context.keyboardNavigationMode != nil
+            || context.keyboardNavigationController.shouldRouteSpecialNavigationToTextEditing
     }
 
     private func beginZoomToolInteractionIfNeeded() {
@@ -1086,6 +1087,10 @@ struct SubtitleSegmentsPanelLayoutMetrics: Equatable {
 
     var landscapeEditingControlColumnHeight: CGFloat {
         trackHeight + globalCanvasHeight + trackpadHeight
+    }
+
+    var landscapeKeyboardLiftVisibleHeight: CGFloat {
+        landscapeEditingControlColumnHeight
     }
 
     static func usesLandscapeEditingControlColumn(
