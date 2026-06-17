@@ -177,6 +177,10 @@ struct VideoPlayerPanelView: View {
                             .buttonStyle(.plain)
                             .simultaneousGesture(keyboardPreservingTouchGesture)
                             .disabled(!isVideoLoaded)
+                            // When the UIKit keyboard-preserving overlay (route B) is active it
+                            // handles the tap exclusively. Disable SwiftUI hit-testing for route A
+                            // so a single tap cannot fire handleCenterPlaybackToggle twice.
+                            .allowsHitTesting(!preservesKeyboardOnTouch)
                             .accessibilityLabel(AppUIStrings.videoCenterPlaybackToggleTitle)
                             .accessibilityIdentifier("button.video.center_toggle")
                         }
