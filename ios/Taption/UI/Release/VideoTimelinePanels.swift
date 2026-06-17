@@ -331,6 +331,7 @@ struct SubtitleSegmentsPanelView: View {
             0,
             (specialColumnLayout.controlColumnFrame.width - floatingNavigationSideLength) / 2
         )
+        let shouldHideLandscapeEditingBoundary = forceRightControlColumnForLandscapeTextEditing
 
         let trackpadMainArea = ZStack(alignment: navigationWidgetAlignment) {
             TimelineTrackpadView(
@@ -345,6 +346,9 @@ struct SubtitleSegmentsPanelView: View {
                 forcePlayheadMovementMode: context.forceTrackpadPlayheadMovementMode,
                 allowsTwoFingerSlice: !context.isTimelineTextEditingOrPreservingKeyboard,
                 preservesKeyboardOnTouch: context.isTimelineTextEditingOrPreservingKeyboard,
+                touchPointEdgeInset: shouldHideLandscapeEditingBoundary
+                    ? 0
+                    : TimelineTrackpadDotPattern.edgeInset,
                 onTouchShouldDismissEditing: callbacks.onTrackpadTouchShouldDismissEditing,
                 onTrackpadFocusFrameChanged: { frame, finished in
                     dismissPortraitEditingForTouchpadInput()
@@ -563,10 +567,12 @@ struct SubtitleSegmentsPanelView: View {
         }
         .frame(height: touchWidgetVisibleHeight, alignment: .top)
         .overlay(alignment: .topLeading) {
-            Rectangle()
-                .strokeBorder(editorInterfaceSettings.palette.touchWidgetBorder, lineWidth: 1)
-                .frame(width: totalWidth, height: trackpadHeight - 1)
-                .allowsHitTesting(false)
+            if !shouldHideLandscapeEditingBoundary {
+                Rectangle()
+                    .strokeBorder(editorInterfaceSettings.palette.touchWidgetBorder, lineWidth: 1)
+                    .frame(width: totalWidth, height: trackpadHeight - 1)
+                    .allowsHitTesting(false)
+            }
         }
         .onAppear {
             logTrackpadControlLayout(

@@ -123,7 +123,8 @@ extension EditorCanvasView {
             isKeyboardRetentionActive: textInputNavigationController.isKeyboardRetentionActive,
             isKeyboardPersistenceLocked: keepsKeyboardLockedDuringTextEditing,
             hasPendingSubtitleEditorTransfer: textInputNavigationController.pendingSubtitleEditorTransferTargetID != nil,
-            hasPendingSubtitleEditorFocusAcquisition: textInputNavigationController.hasPendingSubtitleEditorFocusAcquisition,
+            isBlockingFocusAcquisitionForKeyboardHide: textInputNavigationController.isBlockingFocusAcquisitionForKeyboardHide,
+            hasPendingExplicitKeyboardHide: textInputNavigationController.hasPendingExplicitKeyboardHide,
             isSubtitleEditorTextFocused: isSubtitleEditorTextFocused,
             isTimelineSubtitleTextFocused: isTimelineSubtitleTextFocused,
             editingSubtitleEditorID: editingSubtitleEditorID,
@@ -448,7 +449,10 @@ extension EditorCanvasView {
                 )
             )
             || textInputNavigationController.keyboardNavigationResignShieldSegmentID != nil
-            || textInputNavigationController.hasPendingSubtitleEditorFocusAcquisition
+            || (
+                textInputNavigationController.hasPendingSubtitleEditorFocusAcquisition
+                && !textInputNavigationController.hasPendingExplicitKeyboardHide
+            )
         let shouldRestoreTimelineInlineFocusAcquisition =
             suppressTimelineInlineTextFocusDuringUserNavigation
             && (
@@ -596,6 +600,36 @@ extension EditorCanvasView {
                 fields: ["target_segment_id": .string(segmentID.uuidString)],
                 flush: true
             )
+            if textInputNavigationController.consumeExplicitKeyboardHideIfReady(
+                focusedSegmentID: segmentID
+            ) {
+                cancelDeferredSubtitleEditTextFocusForExplicitKeyboardHide()
+                logEditorInteractionTrace(
+                    action: "keyboard_hide",
+                    phase: "explicit_keyboard_hide_consumed_after_transition",
+                    source: "text_focus",
+                    fields: ["target_segment_id": .string(segmentID.uuidString)],
+                    flush: true
+                )
+                dismissActiveSubtitleEditor()
+                return
+            }
+        } else if textInputNavigationController.hasPendingExplicitKeyboardHide {
+            cancelDeferredSubtitleEditTextFocusForExplicitKeyboardHide()
+            if isEditingTextInputMode(mode, segmentID: segmentID) {
+                editorMode = .normal(selectedID: selectedSubtitleID)
+            }
+            logEditorInteractionTrace(
+                action: "text_focus",
+                phase: "suppressed_refocus_for_explicit_hide",
+                source: "\(mode)",
+                fields: [
+                    "target_segment_id": .string(segmentID.uuidString),
+                    "blocked_same_segment_refocus_for_keyboard_hide": .bool(true)
+                ],
+                flush: true
+            )
+            return
         } else if textInputNavigationController.pendingSubtitleEditorTransferTargetID != nil {
             let preservedSegmentID = activeTextEditingTransferTargetID(fallback: segmentID)
             editorMode = textEditingMode(mode, segmentID: preservedSegmentID)
@@ -700,6 +734,7 @@ extension EditorCanvasView {
                 mode == .timeline
                 && !textInputNavigationController.hasPendingSubtitleEditorFocusAcquisition
                 && !textInputNavigationController.isKeyboardRetentionActive
+                && !textInputNavigationController.hasPendingExplicitKeyboardHide
             if rearmedPreservedFocusAcquisition {
                 textInputNavigationController.prepareFastNavigationFocusAcquisition(
                     to: preservedSegmentID
@@ -765,7 +800,8 @@ extension EditorCanvasView {
                 keyboardHideBeganWithActiveTextInput: keyboardHideBeganWithActiveTextInput,
                 hadRecentTargetKeyboardPreservingTouch: hadRecentTargetKeyboardPreservingTouch,
                 hadAnyRecentKeyboardPreservingTouch: hadAnyRecentKeyboardPreservingTouch,
-                isEditingTimelineSegment: isEditingTimelineSegment
+                isEditingTimelineSegment: isEditingTimelineSegment,
+                hasPendingExplicitKeyboardHide: textInputNavigationController.hasPendingExplicitKeyboardHide
             ) else {
                 if isEditingTimelineSegment {
                     editorMode = .normal(selectedID: selectedSubtitleID)

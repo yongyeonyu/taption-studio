@@ -677,6 +677,49 @@ struct EditorTextInputNavigationControllerTests {
     }
 
     @MainActor
+    @Test func explicitKeyboardHideIntentSuppressesFastRefocusUntilConsumed() {
+        let controller = EditorTextInputNavigationController()
+        let segmentID = UUID()
+
+        controller.prepareFastNavigationFocusAcquisition(to: segmentID)
+
+        #expect(controller.isBlockingFocusAcquisitionForKeyboardHide)
+        #expect(controller.shouldIgnoreFocusLossDuringSubtitleEditorAcquisition(for: segmentID))
+        #expect(controller.isKeyboardRetentionActive)
+
+        controller.beginExplicitKeyboardHideRequest(for: segmentID)
+
+        #expect(controller.hasPendingExplicitKeyboardHide)
+        #expect(controller.shouldSuppressRefocusAfterExplicitHide(for: segmentID))
+        #expect(!controller.shouldIgnoreFocusLossDuringSubtitleEditorAcquisition(for: segmentID))
+        #expect(!controller.isKeyboardRetentionActive)
+
+        controller.prepareFastNavigationFocusAcquisition(to: segmentID)
+
+        #expect(!controller.shouldIgnoreFocusLossDuringSubtitleEditorAcquisition(for: segmentID))
+        #expect(!controller.isKeyboardRetentionActive)
+        #expect(controller.consumeExplicitKeyboardHideIfReady(focusedSegmentID: segmentID))
+        #expect(!controller.hasPendingExplicitKeyboardHide)
+    }
+
+    @MainActor
+    @Test func explicitKeyboardHideIntentKeepsPendingTransferButSuppressesRefocus() {
+        let controller = EditorTextInputNavigationController()
+        let targetID = UUID()
+
+        controller.prepareSubtitleEditorTransfer(to: targetID)
+        controller.requestCoalescedVerticalNavigation(to: UUID())
+
+        controller.beginExplicitKeyboardHideRequest(for: targetID)
+
+        #expect(controller.pendingSubtitleEditorTransferTargetID == targetID)
+        #expect(controller.queuedVerticalNavigationTargetID == nil)
+        #expect(controller.keyboardRetentionInputSegmentID == nil)
+        #expect(controller.isBlockingFocusAcquisitionForKeyboardHide)
+        #expect(controller.shouldSuppressRefocusAfterExplicitHide(for: targetID))
+    }
+
+    @MainActor
     @Test func lifecycleCallbackCleanupStopsStaleRouteInvocations() async {
         let controller = EditorTextInputNavigationController()
         let activeID = UUID()

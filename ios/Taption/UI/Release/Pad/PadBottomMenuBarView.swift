@@ -35,6 +35,7 @@ struct PadBottomMenuBarView: View {
     let onStyle: () -> Void
     let isPremiumActive: Bool
     let transportLiftAdjustment: CGFloat
+    let locksPlaybackTransportToKeyboardEdge: Bool
     var selectedMenuID: BottomMenuItemID?
     let onHelp: () -> Void
     let onExit: () -> Void
@@ -55,10 +56,18 @@ struct PadBottomMenuBarView: View {
     var body: some View {
         GeometryReader { proxy in
             let safeBottomInset = max(0, proxy.safeAreaInsets.bottom)
-            let isAtTop = editorInterfaceSettings.playbackWidgetPosition == .topOfTouchpad
-            let transportLift: CGFloat = isAtTop
-                ? (transportLiftAdjustment - 6)
-                : (transportVerticalLift + max(0, safeBottomInset - 2))
+            let isAtTop =
+                editorInterfaceSettings.playbackWidgetPosition == .topOfTouchpad
+                && !locksPlaybackTransportToKeyboardEdge
+            let transportLift: CGFloat = {
+                if locksPlaybackTransportToKeyboardEdge {
+                    return transportVerticalLift + max(0, safeBottomInset - 2)
+                }
+                if isAtTop {
+                    return transportLiftAdjustment - 6
+                }
+                return transportVerticalLift + max(0, safeBottomInset - 2)
+            }()
             let chromeStyle = editorInterfaceSettings.palette
 
             ZStack {

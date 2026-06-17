@@ -559,17 +559,22 @@ extension EditorCanvasView {
             )
             .zIndex(isPortraitIntegratedEditMode ? 2 : 0)
         case .bottomMenu:
+            let bottomMenuCanvasFrame = widgetFrame(
+                for: .bottomMenu,
+                from: renderedSpecs,
+                topReservedHeight: topReservedHeight
+            )
+            let locksPlaybackTransportToKeyboardEdge =
+                keyboardHeight > 80
+                && editingTimelineSubtitleID != nil
+                && (bottomMenuCanvasFrame?.width ?? 0) > containerHeight
             let playbackTransportLiftAdjustment = transportLiftAdjustment(
                 subtitleSegmentsFrame: widgetFrame(
                     for: .subtitleSegments,
                     from: renderedSpecs,
                     topReservedHeight: topReservedHeight
                 ),
-                bottomMenuFrame: widgetFrame(
-                    for: .bottomMenu,
-                    from: renderedSpecs,
-                    topReservedHeight: topReservedHeight
-                )
+                bottomMenuFrame: bottomMenuCanvasFrame
             )
             BottomMenuBarView(
                 statusMessage: statusMessage,
@@ -671,6 +676,7 @@ extension EditorCanvasView {
                 },
                 isPremiumActive: isPremiumActive,
                 transportLiftAdjustment: playbackTransportLiftAdjustment,
+                locksPlaybackTransportToKeyboardEdge: locksPlaybackTransportToKeyboardEdge,
                 selectedMenuID: bottomMenuSelectionID,
                 onHelp: {
                     cancelVoiceInputPanels()

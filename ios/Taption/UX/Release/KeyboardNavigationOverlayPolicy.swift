@@ -59,10 +59,12 @@ nonisolated enum KeyboardNavigationOverlayPolicy {
         keyboardHideBeganWithActiveTextInput: Bool,
         hadRecentTargetKeyboardPreservingTouch: Bool,
         hadAnyRecentKeyboardPreservingTouch: Bool,
-        isEditingTimelineSegment: Bool
+        isEditingTimelineSegment: Bool,
+        hasPendingExplicitKeyboardHide: Bool = false
     ) -> Bool {
         guard selectedSubtitleID == blurredSegmentID,
-              !keyboardHideBeganWithActiveTextInput else {
+              !keyboardHideBeganWithActiveTextInput,
+              !hasPendingExplicitKeyboardHide else {
             return false
         }
 
@@ -543,7 +545,8 @@ nonisolated enum KeyboardNavigationOverlayPolicy {
         isKeyboardRetentionActive: Bool,
         isKeyboardPersistenceLocked: Bool,
         hasPendingSubtitleEditorTransfer: Bool,
-        hasPendingSubtitleEditorFocusAcquisition: Bool,
+        isBlockingFocusAcquisitionForKeyboardHide: Bool,
+        hasPendingExplicitKeyboardHide: Bool = false,
         isSubtitleEditorTextFocused: Bool,
         isTimelineSubtitleTextFocused: Bool,
         editingSubtitleEditorID: UUID?,
@@ -555,7 +558,10 @@ nonisolated enum KeyboardNavigationOverlayPolicy {
         if isSubtitleEditorTextFocused || isTimelineSubtitleTextFocused {
             return false
         }
-        let isNavigationFocusAcquisition = hasPendingSubtitleEditorFocusAcquisition && isKeyboardRetentionActive
+        if hasPendingExplicitKeyboardHide {
+            return editingSubtitleEditorID != nil || editingTimelineSubtitleID != nil
+        }
+        let isNavigationFocusAcquisition = isBlockingFocusAcquisitionForKeyboardHide && isKeyboardRetentionActive
         if isNavigationFocusAcquisition {
             return false
         }
@@ -571,7 +577,8 @@ nonisolated enum KeyboardNavigationOverlayPolicy {
         isKeyboardRetentionActive: Bool,
         isKeyboardPersistenceLocked: Bool,
         hasPendingSubtitleEditorTransfer: Bool,
-        hasPendingSubtitleEditorFocusAcquisition: Bool,
+        isBlockingFocusAcquisitionForKeyboardHide: Bool,
+        hasPendingExplicitKeyboardHide: Bool = false,
         hasActiveTextInputRegistration: Bool,
         keyboardHideBeganWithActiveTextInput: Bool,
         editingSubtitleEditorID: UUID?,
@@ -580,9 +587,9 @@ nonisolated enum KeyboardNavigationOverlayPolicy {
         !isKeyboardPersistenceLocked
             && !isKeyboardRetentionActive
             && !hasPendingSubtitleEditorTransfer
-            && !hasPendingSubtitleEditorFocusAcquisition
-            && !hasActiveTextInputRegistration
-            && keyboardHideBeganWithActiveTextInput
+            && (!isBlockingFocusAcquisitionForKeyboardHide || hasPendingExplicitKeyboardHide)
+            && (!hasActiveTextInputRegistration || hasPendingExplicitKeyboardHide)
+            && (keyboardHideBeganWithActiveTextInput || hasPendingExplicitKeyboardHide)
             && (editingSubtitleEditorID != nil || editingTimelineSubtitleID != nil)
     }
 }

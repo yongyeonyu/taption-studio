@@ -166,20 +166,20 @@ struct VideoPlayerPanelView: View {
                 }
                 .overlay {
                     ZStack {
-                        Button(action: handleCenterPlaybackToggle) {
-                            Rectangle()
-                                .fill(Color.white.opacity(0.001))
-                                .frame(
-                                    width: min(proxy.size.width * 0.56, compact ? 176 : 250),
-                                    height: min(proxy.size.height * 0.52, compact ? 108 : 168)
-                                )
-                                .contentShape(Rectangle())
+                        if isVideoLoaded && videoContentRect.width > 0 && videoContentRect.height > 0 {
+                            Button(action: handleCenterPlaybackToggle) {
+                                Rectangle()
+                                    .fill(Color.white.opacity(0.001))
+                                    .frame(width: videoContentRect.width, height: videoContentRect.height)
+                                    .position(x: videoContentRect.midX, y: videoContentRect.midY)
+                                    .contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain)
+                            .simultaneousGesture(keyboardPreservingTouchGesture)
+                            .disabled(!isVideoLoaded)
+                            .accessibilityLabel(AppUIStrings.videoCenterPlaybackToggleTitle)
+                            .accessibilityIdentifier("button.video.center_toggle")
                         }
-                        .buttonStyle(.plain)
-                        .simultaneousGesture(keyboardPreservingTouchGesture)
-                        .disabled(!isVideoLoaded)
-                        .accessibilityLabel(AppUIStrings.videoCenterPlaybackToggleTitle)
-                        .accessibilityIdentifier("button.video.center_toggle")
 
                         if let symbolName = effectiveCenterOverlaySymbolName {
                             CenterPlaybackOverlayView(systemName: symbolName, compact: compact)
@@ -242,13 +242,17 @@ struct VideoPlayerPanelView: View {
                             .padding(.trailing, volumeSliderTrailingPadding)
                     }
                 }
-                .overlay(alignment: .leading) {
-                    VideoWidgetKeyboardPreservingTouchOverlay(
-                        isActive: preservesKeyboardOnTouch,
-                        onTouchBegan: beginKeyboardPreservingTouchIfNeeded,
-                        onTouchEnded: endKeyboardPreservingTouchIfNeeded
-                    )
-                    .frame(width: max(0, proxy.size.width - dismissExclusionWidth), height: proxy.size.height)
+                .overlay {
+                    if isVideoLoaded && videoContentRect.width > 0 && videoContentRect.height > 0 {
+                        VideoWidgetKeyboardPreservingTouchOverlay(
+                            isActive: preservesKeyboardOnTouch,
+                            onTouchBegan: beginKeyboardPreservingTouchIfNeeded,
+                            onTouchEnded: endKeyboardPreservingTouchIfNeeded,
+                            onTap: handleCenterPlaybackToggle
+                        )
+                        .frame(width: videoContentRect.width, height: videoContentRect.height)
+                        .position(x: videoContentRect.midX, y: videoContentRect.midY)
+                    }
                 }
                 .simultaneousGesture(keyboardPreservingTouchGesture)
                 .accessibilityElement(children: .contain)
@@ -583,6 +587,7 @@ struct VideoWidgetKeyboardPreservingTouchOverlay: UIViewRepresentable {
     let isActive: Bool
     let onTouchBegan: () -> Void
     let onTouchEnded: () -> Void
+    let onTap: () -> Void
 
     func makeUIView(context: Context) -> TouchView {
         let view = TouchView()
@@ -597,20 +602,46 @@ struct VideoWidgetKeyboardPreservingTouchOverlay: UIViewRepresentable {
         uiView.isUserInteractionEnabled = isActive
         uiView.onTouchBegan = onTouchBegan
         uiView.onTouchEnded = onTouchEnded
+        uiView.onTap = onTap
     }
 
     final class TouchView: UIView {
+        private static let tapMovementTolerance: CGFloat = 12
+
         var onTouchBegan: () -> Void = {}
         var onTouchEnded: () -> Void = {}
+        var onTap: () -> Void = {}
         private var isTouchActive = false
+        private var initialTouchPoint: CGPoint?
+        private var didExceedTapMovementTolerance = false
 
         override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {
             super.touchesBegan(touches, with: event)
+            initialTouchPoint = touches.first?.location(in: self)
+            didExceedTapMovementTolerance = false
             beginTouchIfNeeded()
+        }
+
+        override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent?) {
+            super.touchesMoved(touches, with: event)
+            guard let initialTouchPoint,
+                  let currentPoint = touches.first?.location(in: self) else {
+                return
+            }
+            let distance = hypot(
+                currentPoint.x - initialTouchPoint.x,
+                currentPoint.y - initialTouchPoint.y
+            )
+            if distance > Self.tapMovementTolerance {
+                didExceedTapMovementTolerance = true
+            }
         }
 
         override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent?) {
             super.touchesEnded(touches, with: event)
+            if !didExceedTapMovementTolerance {
+                onTap()
+            }
             endTouchIfNeeded()
         }
 
@@ -633,6 +664,8 @@ struct VideoWidgetKeyboardPreservingTouchOverlay: UIViewRepresentable {
         private func endTouchIfNeeded() {
             guard isTouchActive else { return }
             isTouchActive = false
+            initialTouchPoint = nil
+            didExceedTapMovementTolerance = false
             onTouchEnded()
         }
     }

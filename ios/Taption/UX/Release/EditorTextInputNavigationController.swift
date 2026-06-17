@@ -6,6 +6,7 @@ import UIKit
 final class EditorTextInputNavigationController: ObservableObject {
     static let keyboardRetentionReleaseDelayNanoseconds: UInt64 = 1_350_000_000
     static let focusAcquisitionShieldReleaseDelayNanoseconds: UInt64 = 1_150_000_000
+    static let explicitKeyboardHideIntentLifetime: TimeInterval = 2.0
 
     private weak var activeTextView: SubtitleMultilineUITextView?
     private weak var keyboardRetentionTextField: KeyboardRetentionUITextField?
@@ -21,6 +22,8 @@ final class EditorTextInputNavigationController: ObservableObject {
     private(set) var focusAcquisitionShieldSegmentID: UUID?
     private(set) var lastKeyboardPreservingTouchSegmentID: UUID?
     private(set) var lastKeyboardPreservingTouchUptime: TimeInterval = 0
+    private(set) var pendingExplicitKeyboardHideSegmentID: UUID?
+    private(set) var pendingExplicitKeyboardHideUptime: TimeInterval = 0
     @Published private(set) var isKeyboardRetentionActive = false
 
     var onMoveUp: (() -> Void)?
@@ -55,6 +58,18 @@ final class EditorTextInputNavigationController: ObservableObject {
         let isLingeringRegistrationForSegment = activeTextView == nil && activeSegmentID == segmentID
         guard isMatchingActiveTextView || isLingeringRegistrationForSegment else {
             return false
+        }
+        if hasPendingExplicitKeyboardHide {
+            clearActiveRegistration()
+            logLifecycle(
+                phase: "text_view_unregistered_for_explicit_hide",
+                fields: [
+                    "segment_id": .string(segmentID.uuidString),
+                    "is_dismantled": .bool(false)
+                ],
+                flush: true
+            )
+            return true
         }
         if shouldPreserveKeyboardDuringSubtitleEditorTransfer(from: segmentID)
             || shouldIgnoreFocusLossDuringSubtitleEditorAcquisition(for: segmentID) {
@@ -119,7 +134,16 @@ final class EditorTextInputNavigationController: ObservableObject {
             return false
         }
         clearActiveRegistration()
-        if shouldPreserveKeyboardDuringSubtitleEditorTransfer(from: segmentID)
+        if hasPendingExplicitKeyboardHide {
+            logLifecycle(
+                phase: "text_view_dismantled_for_explicit_hide",
+                fields: [
+                    "segment_id": .string(segmentID.uuidString),
+                    "is_dismantled": .bool(true)
+                ],
+                flush: true
+            )
+        } else if shouldPreserveKeyboardDuringSubtitleEditorTransfer(from: segmentID)
             || shouldIgnoreFocusLossDuringSubtitleEditorAcquisition(for: segmentID) {
             // Lesson: when SwiftUI replaces the active editor UITextView, the
             // hidden retention field must claim first responder before UIKit
@@ -167,7 +191,7 @@ final class EditorTextInputNavigationController: ObservableObject {
         return true
     }
 
-    func clear() {
+    func clear(preservingExplicitKeyboardHide: Bool = false) {
         cancelPendingKeyboardRetentionRelease()
         cancelPendingFocusAcquisitionShieldRelease()
         clearActiveRegistration()
@@ -177,6 +201,9 @@ final class EditorTextInputNavigationController: ObservableObject {
         keyboardNavigationResignShieldSegmentID = nil
         keyboardRetentionInputSegmentID = nil
         focusAcquisitionShieldSegmentID = nil
+        if !preservingExplicitKeyboardHide {
+            clearExplicitKeyboardHideRequest()
+        }
         deactivateKeyboardRetentionImmediately()
     }
 
@@ -290,6 +317,14 @@ final class EditorTextInputNavigationController: ObservableObject {
     }
 
     func prepareFastNavigationFocusAcquisition(to segmentID: UUID) {
+        guard !shouldSuppressRefocusAfterExplicitHide(for: segmentID) else {
+            logLifecycle(
+                phase: "suppressed_focus_acquisition_for_explicit_hide",
+                fields: ["target_segment_id": .string(segmentID.uuidString)],
+                flush: true
+            )
+            return
+        }
         cancelPendingFocusAcquisitionShieldRelease()
         pendingSubtitleEditorTransferTargetID = nil
         queuedVerticalNavigationTargetID = nil
@@ -496,8 +531,98 @@ final class EditorTextInputNavigationController: ObservableObject {
         focusAcquisitionShieldSegmentID != nil || queuedVerticalNavigationTargetID != nil
     }
 
+    var hasPendingExplicitKeyboardHide: Bool {
+        guard pendingExplicitKeyboardHideSegmentID != nil else {
+            return false
+        }
+        return (ProcessInfo.processInfo.systemUptime - pendingExplicitKeyboardHideUptime)
+            <= Self.explicitKeyboardHideIntentLifetime
+    }
+
+    var isSettledFocusedSegmentForKeyboardHide: Bool {
+        guard hasFocusedTextInputRegistration,
+              let activeSegmentID else {
+            return false
+        }
+        if let focusAcquisitionShieldSegmentID {
+            return focusAcquisitionShieldSegmentID == activeSegmentID
+        }
+        return true
+    }
+
+    var isBlockingFocusAcquisitionForKeyboardHide: Bool {
+        guard !isSettledFocusedSegmentForKeyboardHide else {
+            return false
+        }
+        return pendingSubtitleEditorTransferTargetID != nil
+            || queuedVerticalNavigationTargetID != nil
+            || focusAcquisitionShieldSegmentID != nil
+    }
+
     var isKeyboardNavigationInteractionActive: Bool {
         keyboardNavigationInteractionSourceID != nil
+    }
+
+    func beginExplicitKeyboardHideRequest(for segmentID: UUID?) {
+        pendingExplicitKeyboardHideSegmentID = segmentID ?? activeSegmentID
+        pendingExplicitKeyboardHideUptime = ProcessInfo.processInfo.systemUptime
+        let wasBlockingFocusAcquisition = isBlockingFocusAcquisitionForKeyboardHide
+        let wasSettledFocusedSegment = isSettledFocusedSegmentForKeyboardHide
+        cancelPendingKeyboardRetentionRelease()
+        cancelPendingFocusAcquisitionShieldRelease()
+        keyboardRetentionInputSegmentID = nil
+        keyboardNavigationResignShieldSegmentID = nil
+        focusAcquisitionShieldSegmentID = nil
+        queuedVerticalNavigationTargetID = nil
+        deactivateKeyboardRetentionImmediately()
+        logLifecycle(
+            phase: "explicit_keyboard_hide_queued",
+            fields: [
+                "segment_id": .string(pendingExplicitKeyboardHideSegmentID?.uuidString ?? ""),
+                "blocking_focus_acquisition_for_keyboard_hide": .bool(wasBlockingFocusAcquisition),
+                "settled_focus_segment_for_keyboard_hide": .bool(wasSettledFocusedSegment)
+            ],
+            flush: true
+        )
+    }
+
+    func shouldSuppressRefocusAfterExplicitHide(for segmentID: UUID) -> Bool {
+        guard hasPendingExplicitKeyboardHide else {
+            return false
+        }
+        guard let pendingExplicitKeyboardHideSegmentID else {
+            return true
+        }
+        return pendingExplicitKeyboardHideSegmentID == segmentID
+            || activeSegmentID == segmentID
+    }
+
+    @discardableResult
+    func consumeExplicitKeyboardHideIfReady(focusedSegmentID: UUID? = nil) -> Bool {
+        guard hasPendingExplicitKeyboardHide else {
+            clearExplicitKeyboardHideRequest()
+            return false
+        }
+        if let focusedSegmentID,
+           let pendingExplicitKeyboardHideSegmentID,
+           focusedSegmentID != pendingExplicitKeyboardHideSegmentID {
+            return false
+        }
+        logLifecycle(
+            phase: "explicit_keyboard_hide_consumed_after_transition",
+            fields: [
+                "focused_segment_id": .string(focusedSegmentID?.uuidString ?? ""),
+                "segment_id": .string(pendingExplicitKeyboardHideSegmentID?.uuidString ?? "")
+            ],
+            flush: true
+        )
+        clearExplicitKeyboardHideRequest()
+        return true
+    }
+
+    func clearExplicitKeyboardHideRequest() {
+        pendingExplicitKeyboardHideSegmentID = nil
+        pendingExplicitKeyboardHideUptime = 0
     }
 
     func hadRecentKeyboardPreservingTouch(
@@ -646,6 +771,10 @@ final class EditorTextInputNavigationController: ObservableObject {
             "keyboard_resign_shield_id": .string(keyboardNavigationResignShieldSegmentID?.uuidString ?? ""),
             "keyboard_retention_input_id": .string(keyboardRetentionInputSegmentID?.uuidString ?? ""),
             "focus_acquisition_shield_id": .string(focusAcquisitionShieldSegmentID?.uuidString ?? ""),
+            "pending_explicit_keyboard_hide_id": .string(pendingExplicitKeyboardHideSegmentID?.uuidString ?? ""),
+            "has_pending_explicit_keyboard_hide": .bool(hasPendingExplicitKeyboardHide),
+            "blocking_focus_acquisition_for_keyboard_hide": .bool(isBlockingFocusAcquisitionForKeyboardHide),
+            "settled_focus_segment_for_keyboard_hide": .bool(isSettledFocusedSegmentForKeyboardHide),
             "is_keyboard_retention_active": .bool(isKeyboardRetentionActive),
             "has_active_text_input_registration": .bool(hasAnyActiveTextInputRegistration),
             "has_focused_text_input_registration": .bool(hasFocusedTextInputRegistration)

@@ -35,6 +35,7 @@ struct PhoneBottomMenuBarView: View {
     let onStyle: () -> Void
     let isPremiumActive: Bool
     let transportLiftAdjustment: CGFloat
+    let locksPlaybackTransportToKeyboardEdge: Bool
     var selectedMenuID: BottomMenuItemID?
     let onHelp: () -> Void
     let onExit: () -> Void
@@ -73,7 +74,7 @@ struct PhoneBottomMenuBarView: View {
             let menuBottomPadding: CGFloat = compact ? compactMenuBottomPadding : expandedMenuBottomPadding
             let safeBottomInset = max(0, proxy.safeAreaInsets.bottom)
             let transportVerticalLift = (compact ? compactTransportVerticalLift : expandedTransportVerticalLift)
-                + transportLiftAdjustment
+                + (locksPlaybackTransportToKeyboardEdge ? 0 : transportLiftAdjustment)
                 + max(0, safeBottomInset - 2)
             let chromeStyle = editorInterfaceSettings.palette
 

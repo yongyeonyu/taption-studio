@@ -19,6 +19,7 @@ struct TimelineTrackpadView: View {
     let forcePlayheadMovementMode: Bool
     let allowsTwoFingerSlice: Bool
     let preservesKeyboardOnTouch: Bool
+    let touchPointEdgeInset: CGFloat
     let onTouchShouldDismissEditing: () -> Bool
     let onTrackpadFocusFrameChanged: (Int, Bool) -> Void
     let onTrackpadDoubleTap: (Int) -> Void
@@ -54,7 +55,7 @@ struct TimelineTrackpadView: View {
             ZStack(alignment: .topLeading) {
                 Rectangle()
                     .fill(editorInterfaceSettings.palette.touchWidgetBase)
-                TimelineTrackpadDotPatternView()
+                TimelineTrackpadDotPatternView(touchPointEdgeInset: touchPointEdgeInset)
                 TimelineTrackpadTouchSurface(
                     touchPoints: $touchPoints,
                     accessibilityLabel: AppUIStrings.timelineTrackpadTitle,
@@ -430,6 +431,7 @@ struct TimelineTrackpadView: View {
 }
 
 private struct TimelineTrackpadDotPatternView: View {
+    let touchPointEdgeInset: CGFloat
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
 
     var body: some View {
@@ -440,7 +442,8 @@ private struct TimelineTrackpadDotPatternView: View {
                 let dotColor = editorInterfaceSettings.palette.trackpadDot
                 let dotPath = TimelineTrackpadDotPattern.dotPath(
                     in: size,
-                    excludedRects: excludedRects
+                    excludedRects: excludedRects,
+                    dotEdgeInset: touchPointEdgeInset
                 )
                 context.fill(Path(dotPath), with: .color(dotColor))
             }

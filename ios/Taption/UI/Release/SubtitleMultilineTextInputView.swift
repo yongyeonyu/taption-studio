@@ -148,6 +148,16 @@ struct SubtitleMultilineTextInputView: UIViewRepresentable {
 
         func requestFocus(for textView: SubtitleMultilineUITextView) {
             cancelPendingFocusRetry()
+            guard !shouldSuppressFocusForExplicitKeyboardHide(textView: textView) else {
+                parent.isFocused = false
+                logTextFocusEvent(
+                    phase: "suppressed_recent_touch_refocus_for_explicit_hide",
+                    textView: textView,
+                    fields: ["request_stage": .string("request_focus")],
+                    flush: true
+                )
+                return
+            }
             logTextFocusEvent(
                 phase: "focus_requested",
                 textView: textView,
@@ -182,6 +192,16 @@ struct SubtitleMultilineTextInputView: UIViewRepresentable {
                       !textView.isFirstResponder else {
                     return
                 }
+                guard !self.shouldSuppressFocusForExplicitKeyboardHide(textView: textView) else {
+                    self.parent.isFocused = false
+                    self.logTextFocusEvent(
+                        phase: "suppressed_recent_touch_refocus_for_explicit_hide",
+                        textView: textView,
+                        fields: ["request_stage": .string("retry")],
+                        flush: true
+                    )
+                    return
+                }
                 if textView.window != nil, textView.becomeFirstResponder() {
                     self.logTextFocusEvent(
                         phase: "focus_acquired",
@@ -214,6 +234,18 @@ struct SubtitleMultilineTextInputView: UIViewRepresentable {
             }
             pendingFocusRetryWorkItem = workItem
             DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: workItem)
+        }
+
+        private func shouldSuppressFocusForExplicitKeyboardHide(
+            textView: SubtitleMultilineUITextView
+        ) -> Bool {
+            guard let keyboardNavigationController = parent.keyboardNavigationController,
+                  let keyboardNavigationSegmentID = parent.keyboardNavigationSegmentID else {
+                return false
+            }
+            return keyboardNavigationController.shouldSuppressRefocusAfterExplicitHide(
+                for: keyboardNavigationSegmentID
+            )
         }
 
         private func logTextFocusEvent(
@@ -288,9 +320,35 @@ struct SubtitleMultilineTextInputView: UIViewRepresentable {
                     segmentID: keyboardNavigationSegmentID
                 )
                 if !endedActiveRegistration {
+                    if keyboardNavigationController.shouldSuppressRefocusAfterExplicitHide(
+                        for: keyboardNavigationSegmentID
+                    ) {
+                        cancelPendingFocusRetry()
+                        parent.isFocused = false
+                        logTextFocusEvent(
+                            phase: "suppressed_recent_touch_refocus_for_explicit_hide",
+                            textView: textView,
+                            fields: ["request_stage": .string("did_end_stale_registration")],
+                            flush: true
+                        )
+                        return
+                    }
                     logTextFocusEvent(
                         phase: "did_end_ignored_stale_registration",
                         textView: textView,
+                        flush: true
+                    )
+                    return
+                }
+                if keyboardNavigationController.shouldSuppressRefocusAfterExplicitHide(
+                    for: keyboardNavigationSegmentID
+                ) {
+                    cancelPendingFocusRetry()
+                    parent.isFocused = false
+                    logTextFocusEvent(
+                        phase: "suppressed_recent_touch_refocus_for_explicit_hide",
+                        textView: textView,
+                        fields: ["request_stage": .string("did_end")],
                         flush: true
                     )
                     return

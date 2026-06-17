@@ -911,39 +911,103 @@ struct EditorCanvasView: View {
             isSubtitleEditorTextFocused
             || isTimelineSubtitleTextFocused
             || textInputNavigationController.hasFocusedTextInputRegistration
+        let currentEditingSegmentID = editingTimelineSubtitleID
+            ?? editingSubtitleEditorID
+            ?? selectedSubtitleID
+        let isBlockingFocusAcquisition =
+            textInputNavigationController.isBlockingFocusAcquisitionForKeyboardHide
+        let hasPendingExplicitKeyboardHide =
+            textInputNavigationController.hasPendingExplicitKeyboardHide
+        let hasPendingSubtitleEditorTransfer =
+            textInputNavigationController.pendingSubtitleEditorTransferTargetID != nil
+        let hasFocusPreservationBlocker =
+            hasPendingSubtitleEditorTransfer
+            || isBlockingFocusAcquisition
+            || textInputNavigationController.keyboardRetentionInputSegmentID != nil
+            || textInputNavigationController.isKeyboardRetentionActive
         let shouldDismissEditing = KeyboardNavigationOverlayPolicy.shouldDismissEditingOnSoftwareKeyboardHide(
             keyboardHeight: keyboardHeight,
             isFloatingNavigationInteractionActive: textInputNavigationController.isKeyboardNavigationInteractionActive,
             isKeyboardRetentionActive: textInputNavigationController.isKeyboardRetentionActive,
             isKeyboardPersistenceLocked: keepsKeyboardLockedDuringTextEditing,
-            hasPendingSubtitleEditorTransfer: textInputNavigationController.pendingSubtitleEditorTransferTargetID != nil,
-            hasPendingSubtitleEditorFocusAcquisition: textInputNavigationController.hasPendingSubtitleEditorFocusAcquisition,
+            hasPendingSubtitleEditorTransfer: hasPendingSubtitleEditorTransfer,
+            isBlockingFocusAcquisitionForKeyboardHide: isBlockingFocusAcquisition,
+            hasPendingExplicitKeyboardHide: hasPendingExplicitKeyboardHide,
             isSubtitleEditorTextFocused: isSubtitleEditorTextFocused,
             isTimelineSubtitleTextFocused: isTimelineSubtitleTextFocused,
             editingSubtitleEditorID: editingSubtitleEditorID,
             editingTimelineSubtitleID: editingTimelineSubtitleID
         )
+        let focusedHideTreatedAsExplicit =
+            hasEditingSession
+            && hasFocusedTextInput
+            && !textInputNavigationController.isKeyboardNavigationInteractionActive
+            && !hasPendingSubtitleEditorTransfer
+            && !isBlockingFocusAcquisition
+        let shouldQueueExplicitKeyboardHide =
+            hasEditingSession
+            && !shouldDismissEditing
+            && !focusedHideTreatedAsExplicit
+            && !textInputNavigationController.isKeyboardNavigationInteractionActive
+            && hasFocusPreservationBlocker
         keyboardHideBeganWithActiveTextInput = hasEditingSession
             && !hasFocusedTextInput
             && !textInputNavigationController.isKeyboardNavigationInteractionActive
-            && textInputNavigationController.pendingSubtitleEditorTransferTargetID == nil
+            && !hasPendingSubtitleEditorTransfer
             && textInputNavigationController.keyboardRetentionInputSegmentID == nil
-            && !textInputNavigationController.hasPendingSubtitleEditorFocusAcquisition
+            && !isBlockingFocusAcquisition
             && !textInputNavigationController.isKeyboardRetentionActive
         keyboardHeight = 0
+        if shouldQueueExplicitKeyboardHide {
+            keyboardHideBeganWithActiveTextInput = true
+            textInputNavigationController.beginExplicitKeyboardHideRequest(
+                for: currentEditingSegmentID
+            )
+            cancelDeferredSubtitleEditTextFocusForExplicitKeyboardHide()
+            logEditorInteractionTrace(
+                action: "keyboard_hide",
+                phase: "explicit_keyboard_hide_queued",
+                source: "keyboard_notification",
+                fields: [
+                    "has_editing_session": .bool(hasEditingSession),
+                    "has_focused_text_input": .bool(hasFocusedTextInput),
+                    "blocking_focus_acquisition_for_keyboard_hide": .bool(isBlockingFocusAcquisition),
+                    "settled_focus_segment_for_keyboard_hide": .bool(
+                        textInputNavigationController.isSettledFocusedSegmentForKeyboardHide
+                    ),
+                    "has_pending_subtitle_editor_transfer": .bool(hasPendingSubtitleEditorTransfer),
+                    "has_keyboard_retention_blocker": .bool(textInputNavigationController.isKeyboardRetentionActive)
+                ],
+                flush: true
+            )
+            return
+        }
+        if shouldDismissEditing || focusedHideTreatedAsExplicit {
+            textInputNavigationController.beginExplicitKeyboardHideRequest(
+                for: currentEditingSegmentID
+            )
+            cancelDeferredSubtitleEditTextFocusForExplicitKeyboardHide()
+        }
         logEditorInteractionTrace(
             action: "keyboard_hide",
-            phase: shouldDismissEditing ? "will_hide_dismiss_editing" : "will_hide_preserved",
+            phase: shouldDismissEditing || focusedHideTreatedAsExplicit
+                ? "will_hide_dismiss_editing"
+                : "will_hide_preserved",
             source: "keyboard_notification",
             fields: [
                 "has_editing_session": .bool(hasEditingSession),
                 "has_focused_text_input": .bool(hasFocusedTextInput),
                 "keyboard_hide_began_with_active_text_input": .bool(keyboardHideBeganWithActiveTextInput),
-                "should_dismiss_editing": .bool(shouldDismissEditing)
+                "should_dismiss_editing": .bool(shouldDismissEditing || focusedHideTreatedAsExplicit),
+                "focused_hide_treated_as_explicit": .bool(focusedHideTreatedAsExplicit),
+                "blocking_focus_acquisition_for_keyboard_hide": .bool(isBlockingFocusAcquisition),
+                "settled_focus_segment_for_keyboard_hide": .bool(
+                    textInputNavigationController.isSettledFocusedSegmentForKeyboardHide
+                )
             ],
             flush: true
         )
-        guard shouldDismissEditing else {
+        guard shouldDismissEditing || focusedHideTreatedAsExplicit else {
             return
         }
         dismissActiveSubtitleEditor()
@@ -954,11 +1018,34 @@ struct EditorCanvasView: View {
         guard !suppressKeyboardHideForEscapeIfNeeded() else {
             return
         }
+        if textInputNavigationController.hasPendingExplicitKeyboardHide,
+           editingSubtitleEditorID != nil || editingTimelineSubtitleID != nil,
+           !textInputNavigationController.isKeyboardNavigationInteractionActive {
+            textInputNavigationController.consumeExplicitKeyboardHideIfReady(
+                focusedSegmentID: editingTimelineSubtitleID ?? editingSubtitleEditorID
+            )
+            cancelDeferredSubtitleEditTextFocusForExplicitKeyboardHide()
+            logEditorInteractionTrace(
+                action: "keyboard_hide",
+                phase: "explicit_keyboard_hide_consumed_after_transition",
+                source: "keyboard_notification",
+                fields: [
+                    "keyboard_hide_began_with_active_text_input": .bool(keyboardHideBeganWithActiveTextInput),
+                    "blocking_focus_acquisition_for_keyboard_hide": .bool(
+                        textInputNavigationController.isBlockingFocusAcquisitionForKeyboardHide
+                    )
+                ],
+                flush: true
+            )
+            dismissActiveSubtitleEditor()
+            return
+        }
         let shouldFinalize = KeyboardNavigationOverlayPolicy.shouldFinalizeEditingOnSoftwareKeyboardDidHide(
             isKeyboardRetentionActive: textInputNavigationController.isKeyboardRetentionActive,
             isKeyboardPersistenceLocked: keepsKeyboardLockedDuringTextEditing,
             hasPendingSubtitleEditorTransfer: textInputNavigationController.pendingSubtitleEditorTransferTargetID != nil,
-            hasPendingSubtitleEditorFocusAcquisition: textInputNavigationController.hasPendingSubtitleEditorFocusAcquisition,
+            isBlockingFocusAcquisitionForKeyboardHide: textInputNavigationController.isBlockingFocusAcquisitionForKeyboardHide,
+            hasPendingExplicitKeyboardHide: textInputNavigationController.hasPendingExplicitKeyboardHide,
             hasActiveTextInputRegistration: textInputNavigationController.hasAnyActiveTextInputRegistration,
             keyboardHideBeganWithActiveTextInput: keyboardHideBeganWithActiveTextInput,
             editingSubtitleEditorID: editingSubtitleEditorID,

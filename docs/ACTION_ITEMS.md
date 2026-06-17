@@ -17,7 +17,7 @@
 - project: `ios/taption.xcodeproj`
 - scheme: `Taption`
 - bundle id: `com.taption.app`
-- current version: `01.00.09 (44)`
+- current version: `01.00.10 (45)`
 - first public release scope: `iPad landscape + iPad portrait integrated edit mode`
 - next device roadmap: `iPhone support`
 
@@ -84,13 +84,14 @@
     - 2026-06-16 Dex subtitle text input lifecycle pass에서 `SubtitleMultilineTextInputView`의 focus retry를 coordinator-owned cancellable work item으로 바꾸고, dismantle 시 `SubtitleMultilineUITextView` keyboard callbacks를 제거해 stale text view가 새 편집 세션을 건드리지 않게 했다.
     - 2026-06-16 Dex boundary handle lifecycle pass에서 `TimelineDiamondHandleView`의 arrow/diamond handle이 disappear될 때 long-press work item, release-grace token, local touch state를 닫아 사라진 handle의 stale touch feedback이나 moving-mode callback이 남지 않게 했다.
     - 2026-06-16 Dex viewport scrub lifecycle pass에서 `TimelineViewportScrubTouchOverlay` dismantle/window detach 시 active touch, playhead long-press work item, scrub callbacks를 정리해 사라진 viewport host가 stale scrub/long-press callback을 남기지 않게 했다.
+    - 2026-06-18 Dex `01.00.10` pass에서 iPad 실기 로그 기반 keyboard hide 재등장 문제를 explicit hide intent / queued consume / refocus suppression 경로로 정리했다. 편집 모드 메인 플레이 위젯을 유지하고, 가로 키보드 편집 모드에서는 playback transport를 키보드 바로 위에 고정했으며, 비디오 탭 재생/정지를 edit mode에서도 유지하도록 수정했다.
   - 남은 일:
     1. [완료] findings를 `release-critical now / release-safe later / post-release` 문서 truth로 동기화 (`docs/old/RELEASE_CRITICAL_REFINDINGS.md`, historical reference)
     2. [완료] 현재 long-file seam 정리 1차 진행 (`AV1HEVCTranscodingService` lifecycle/failure context + `LumaProjectExport.swift` streaming package writer split)
     3. [분리 완료] clean build residual warning owner는 GoogleMobileAds framework umbrella header warning으로 확인했다. 앱 소스 suppress 대신 SDK 업데이트 추적 대상으로 유지한다.
     4. [완료] `AV1HEVCTranscodingService.swift`에서 ImageGenerator / VLC engine과 C callback context, AVFoundation export support 분리 완료
-    5. release closeout 직전 final code review를 다시 확인
-    6. [부분 완료] TestFlight upload evidence는 `01.00.09 (44)` 기준 `VALID`로 묶음. connected iPad proof는 현재 physical devices unavailable 상태라 별도 확인 필요.
+    5. [완료] `01.00.10 (45)` release closeout final code review / focused proof / TestFlight evidence를 묶음
+    6. [완료] TestFlight upload evidence는 `01.00.10 (45)` 기준 `VALID` / `INTERNAL_ONLY`, delivery UUID `1e2f9233-0180-4972-8aeb-eb2a9afefb32`로 갱신함.
   - owner focus:
     - `Taption/UI/Release/ContentViewModel.swift`
     - `Taption/UI/Release/VideoTimelinePanels.swift`
@@ -158,7 +159,7 @@
   - 목적:
     - 첫 공개 릴리즈에 필요한 focused evidence, version truth, iPad-only truth, commit/push 상태를 묶는다.
   - 현재 상태:
-    - 앱 version/build truth는 `01.00.09 (44)` 기준으로 다시 동기화됐고, TestFlight build 44는 App Store Connect에서 `VALID` / `INTERNAL_ONLY`로 확인됐다.
+    - 앱 version/build truth는 `01.00.10 (45)` 기준으로 동기화됐고, TestFlight build 45는 App Store Connect에서 `VALID` / `INTERNAL_ONLY`로 확인됐다.
     - `iPad landscape + iPad portrait integrated edit mode` truth는 코드/문서에 반영돼 있다.
     - 남은 closeout risk는 `실기기 monetization evidence`와 `final handoff truth sync`다.
   - 남은 일:

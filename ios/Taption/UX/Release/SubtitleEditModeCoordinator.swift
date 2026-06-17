@@ -135,6 +135,28 @@ extension EditorCanvasView {
         pendingSubtitleEditTextFocusTask = nil
     }
 
+    func cancelDeferredSubtitleEditTextFocusForExplicitKeyboardHide() {
+        let hadDeferredFocus =
+            pendingSubtitleEditTextFocusTask != nil || subtitleEditTextFocusTargetID != nil
+        pendingSubtitleEditTextFocusTask?.cancel()
+        pendingSubtitleEditTextFocusTask = nil
+        subtitleEditTextFocusTargetID = nil
+        guard hadDeferredFocus else {
+            return
+        }
+        logEditorInteractionTrace(
+            action: "text_focus",
+            phase: "cancelled_deferred_focus_for_explicit_hide",
+            source: "timeline",
+            fields: [
+                "has_pending_explicit_keyboard_hide": .bool(
+                    textInputNavigationController.hasPendingExplicitKeyboardHide
+                )
+            ],
+            flush: true
+        )
+    }
+
     @discardableResult
     func applySubtitleEditModeVerticalNavigation(
         _ direction: KeyboardNavigationOverlayVerticalDirection
@@ -190,6 +212,19 @@ extension EditorCanvasView {
     }
 
     private func requestImmediateSubtitleEditTextFocus(to segmentID: UUID) {
+        guard !textInputNavigationController.hasPendingExplicitKeyboardHide else {
+            logEditorInteractionTrace(
+                action: "text_focus",
+                phase: "cancelled_deferred_focus_for_explicit_hide",
+                source: "timeline",
+                fields: [
+                    "target_segment_id": .string(segmentID.uuidString),
+                    "request_stage": .string("immediate")
+                ],
+                flush: true
+            )
+            return
+        }
         textInputNavigationController.prepareFastNavigationFocusAcquisition(to: segmentID)
         subtitleEditTextFocusTargetID = segmentID
         scheduleDeferredSubtitleEditTextFocus(to: segmentID)
@@ -200,7 +235,21 @@ extension EditorCanvasView {
         pendingSubtitleEditTextFocusTask = Task { @MainActor in
             try? await Task.sleep(nanoseconds: SubtitleEditModeCoordinator.deferredFocusDelayNanoseconds)
             guard !Task.isCancelled,
-                  editingTimelineSubtitleID == segmentID else {
+                  editingTimelineSubtitleID == segmentID,
+                  !textInputNavigationController.hasPendingExplicitKeyboardHide else {
+                if textInputNavigationController.hasPendingExplicitKeyboardHide {
+                    subtitleEditTextFocusTargetID = nil
+                    logEditorInteractionTrace(
+                        action: "text_focus",
+                        phase: "cancelled_deferred_focus_for_explicit_hide",
+                        source: "timeline",
+                        fields: [
+                            "target_segment_id": .string(segmentID.uuidString),
+                            "request_stage": .string("before_rearm")
+                        ],
+                        flush: true
+                    )
+                }
                 return
             }
             guard !textInputNavigationController.hasActiveTextInputRegistration(
@@ -214,7 +263,21 @@ extension EditorCanvasView {
             subtitleEditTextFocusTargetID = nil
             await Task.yield()
             guard !Task.isCancelled,
-                  editingTimelineSubtitleID == segmentID else {
+                  editingTimelineSubtitleID == segmentID,
+                  !textInputNavigationController.hasPendingExplicitKeyboardHide else {
+                if textInputNavigationController.hasPendingExplicitKeyboardHide {
+                    subtitleEditTextFocusTargetID = nil
+                    logEditorInteractionTrace(
+                        action: "text_focus",
+                        phase: "cancelled_deferred_focus_for_explicit_hide",
+                        source: "timeline",
+                        fields: [
+                            "target_segment_id": .string(segmentID.uuidString),
+                            "request_stage": .string("after_yield")
+                        ],
+                        flush: true
+                    )
+                }
                 return
             }
             subtitleEditTextFocusTargetID = segmentID

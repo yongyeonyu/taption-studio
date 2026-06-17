@@ -25,6 +25,7 @@ struct BottomMenuBarView: View {
     let onStyle: () -> Void
     let isPremiumActive: Bool
     let transportLiftAdjustment: CGFloat
+    let locksPlaybackTransportToKeyboardEdge: Bool
     var selectedMenuID: BottomMenuItemID?
     let onHelp: () -> Void
     let onExit: () -> Void
@@ -76,6 +77,7 @@ struct BottomMenuBarView: View {
                     onStyle: onStyle,
                     isPremiumActive: isPremiumActive,
                     transportLiftAdjustment: transportLiftAdjustment,
+                    locksPlaybackTransportToKeyboardEdge: locksPlaybackTransportToKeyboardEdge,
                     selectedMenuID: selectedMenuID,
                     onHelp: onHelp,
                     onExit: onExit
@@ -106,6 +108,7 @@ struct BottomMenuBarView: View {
                     onStyle: onStyle,
                     isPremiumActive: isPremiumActive,
                     transportLiftAdjustment: transportLiftAdjustment,
+                    locksPlaybackTransportToKeyboardEdge: locksPlaybackTransportToKeyboardEdge,
                     selectedMenuID: selectedMenuID,
                     onHelp: onHelp,
                     onExit: onExit

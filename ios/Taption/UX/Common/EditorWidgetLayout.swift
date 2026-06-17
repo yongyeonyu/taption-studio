@@ -605,6 +605,17 @@ nonisolated enum EditorWidgetLayoutBuilder {
         let topPanelHeight = max(1, availableTopHeight - waveformHeight)
         let topPanelY = topReservedHeight
         let waveformY = topPanelY + topPanelHeight
+        let visibleBottom = max(topReservedHeight + 1, containerHeight - max(0, keyboardHeight))
+        let bottomHeight = min(bottomMenuFrame.height, max(36, visibleBottom - topReservedHeight))
+        let bottomMenuY = max(topReservedHeight, visibleBottom - bottomHeight)
+        let subtitleSegmentsY = min(
+            liftedSegmentsFrame.minY,
+            max(topReservedHeight, bottomMenuY - 1)
+        )
+        let subtitleSegmentsHeight = max(
+            1,
+            min(liftedSegmentsFrame.height, bottomMenuY - subtitleSegmentsY)
+        )
 
         return [
             .subtitleEditor: CGRect(
@@ -624,6 +635,18 @@ nonisolated enum EditorWidgetLayoutBuilder {
                 y: waveformY,
                 width: waveformFrame.width,
                 height: waveformHeight
+            ),
+            .subtitleSegments: CGRect(
+                x: liftedSegmentsFrame.minX,
+                y: subtitleSegmentsY,
+                width: liftedSegmentsFrame.width,
+                height: subtitleSegmentsHeight
+            ),
+            .bottomMenu: CGRect(
+                x: bottomMenuFrame.minX,
+                y: bottomMenuY,
+                width: bottomMenuFrame.width,
+                height: bottomHeight
             )
         ]
     }

@@ -75,6 +75,21 @@ Older dated notes below are historical snapshots. Current version/build/path tru
 should be read from `docs/ACTION_ITEMS.md`, `AGENTS.md`, and the live Xcode
 project before acting on them.
 
+2026-06-18:
+
+- `01.00.10` iPad editor hardening release promotes build `45`. The batch
+  fixes keyboard-hide reappearance by treating software keyboard hide as an
+  explicit queued/consumable edit-exit intent, suppressing stale refocus owners,
+  and ignoring orphan keyboard frames after dismissal. It also keeps the main
+  playback transport visible in edit mode, locks landscape playback controls
+  directly above the keyboard, and preserves video tap-to-play/pause inside edit
+  mode while keeping keyboard-preserving touch interception inside the real
+  video rect. Focused proof should include keyboard policy/controller tests,
+  `EditorWidgetLayoutTests`, version validation, generic iOS build, and
+  TestFlight archive/export/upload evidence for `01.00.10 (45)`. App Store
+  Connect accepted build `45` as `VALID` / `INTERNAL_ONLY` with delivery UUID
+  `1e2f9233-0180-4972-8aeb-eb2a9afefb32`.
+
 2026-06-16:
 
 - `01.00.09` aggressive refactor/review batch introduced a single

@@ -14,28 +14,42 @@ enum TimelineTrackpadDotPattern {
 
     static func dotCenters(
         in size: CGSize,
-        excludedRects: [CGRect] = []
+        excludedRects: [CGRect] = [],
+        dotEdgeInset: CGFloat = edgeInset
     ) -> [CGPoint] {
-        let cacheKey = DotPatternCacheKey(size: size, excludedRects: excludedRects)
+        let cacheKey = DotPatternCacheKey(
+            size: size,
+            excludedRects: excludedRects,
+            dotEdgeInset: dotEdgeInset
+        )
         if let cached = DotPatternCache.shared.centers(forKey: cacheKey) {
             return cached
         }
 
-        let computed = uncachedDotCenters(in: size, excludedRects: excludedRects)
+        let computed = uncachedDotCenters(
+            in: size,
+            excludedRects: excludedRects,
+            dotEdgeInset: dotEdgeInset
+        )
         DotPatternCache.shared.setCenters(computed, forKey: cacheKey)
         return computed
     }
 
     static func dotPath(
         in size: CGSize,
-        excludedRects: [CGRect] = []
+        excludedRects: [CGRect] = [],
+        dotEdgeInset: CGFloat = edgeInset
     ) -> CGPath {
-        let cacheKey = DotPatternCacheKey(size: size, excludedRects: excludedRects)
+        let cacheKey = DotPatternCacheKey(
+            size: size,
+            excludedRects: excludedRects,
+            dotEdgeInset: dotEdgeInset
+        )
         if let cached = DotPatternCache.shared.path(forKey: cacheKey) {
             return cached
         }
 
-        let centers = dotCenters(in: size, excludedRects: excludedRects)
+        let centers = dotCenters(in: size, excludedRects: excludedRects, dotEdgeInset: dotEdgeInset)
         let radius = dotDiameter / 2
         let path = CGMutablePath()
         for center in centers {
@@ -55,24 +69,26 @@ enum TimelineTrackpadDotPattern {
 
     private static func uncachedDotCenters(
         in size: CGSize,
-        excludedRects: [CGRect] = []
+        excludedRects: [CGRect] = [],
+        dotEdgeInset: CGFloat = edgeInset
     ) -> [CGPoint] {
-        guard size.width > edgeInset * 2, size.height > edgeInset * 2 else {
+        let resolvedEdgeInset = max(0, dotEdgeInset)
+        guard size.width > resolvedEdgeInset * 2, size.height > resolvedEdgeInset * 2 else {
             return []
         }
 
-        let maxX = size.width - edgeInset
-        let maxY = size.height - edgeInset
+        let maxX = size.width - resolvedEdgeInset
+        let maxY = size.height - resolvedEdgeInset
         let radius = dotDiameter / 2
         let expandedExclusions = excludedRects.map { $0.insetBy(dx: -radius, dy: -radius) }
 
         var centers: [CGPoint] = []
         var rowIndex = 0
-        var y = edgeInset
+        var y = resolvedEdgeInset
 
         while y <= maxY {
             let rowOffset = rowIndex.isMultiple(of: 2) ? 0 : staggerOffset
-            var x = edgeInset + rowOffset
+            var x = resolvedEdgeInset + rowOffset
 
             while x <= maxX {
                 let center = CGPoint(x: x, y: y)
@@ -94,11 +110,13 @@ enum TimelineTrackpadDotPattern {
 private struct DotPatternCacheKey: Hashable {
     let width: Int
     let height: Int
+    let dotEdgeInset: Int
     let excludedRects: [DotPatternRectKey]
 
-    init(size: CGSize, excludedRects: [CGRect]) {
+    init(size: CGSize, excludedRects: [CGRect], dotEdgeInset: CGFloat) {
         width = Int(size.width.rounded())
         height = Int(size.height.rounded())
+        self.dotEdgeInset = Int(max(0, dotEdgeInset).rounded())
         self.excludedRects = excludedRects.map { DotPatternRectKey(rect: $0) }
     }
 }

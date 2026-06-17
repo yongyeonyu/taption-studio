@@ -3,12 +3,27 @@
 이 문서는 **최신 useful verification snapshot만** 남긴다. 오래된 상세 이력은 `Reports/Logs/`, `Reports/Snapshots/`, git history에 맡긴다.
 
 ## Current Verification Snapshot
-- date: `2026-06-17`
+- date: `2026-06-18`
 - branch: `main`
-- release target: `01.00.09 build 44 refactor, gating and keyboard-retention follow-up`
-- workspace: latest iCloud log package `TaptionLogs-20260617-191148.txt` showed delayed same-segment timeline blur dropping edit mode before the preserved keyboard hide. The current workspace preserves that blur, recenters edit-mode timeline navigation/segment focus, keeps landscape and portrait-integrated trackpad controls aligned to the normal control-column geometry, writes UI layout/action diagnostics into `input.jsonl`, and shows a completion alert after diagnostics log upload.
+- release target: `01.00.10 build 45 iPad editor keyboard/playback/layout hardening`
+- workspace: latest iPad log-driven fixes treat software keyboard hide as an explicit editing-exit intent, suppress stale same-segment refocus after hide, keep fast subtitle navigation keyboard-safe, keep the main playback widget visible in edit mode, lock the landscape transport above the keyboard, and preserve video tap-to-play/pause inside edit mode.
 
 ## Focused Proof Already Collected
+- 01.00.10 keyboard/playback/layout release closeout
+  - `TaptionTests.swift` release checkpoint assertion updated to `01.00.10`
+  - focused keyboard hide and navigation policy slices passed:
+    `xcodebuild test -project taption.xcodeproj -scheme Taption -destination 'platform=iOS Simulator,name=iPad Air 11-inch (M4)' -packageAuthorizationProvider netrc -only-testing:TaptionTests/EditorTextInputNavigationControllerTests -only-testing:TaptionTests/KeyboardNavigationOverlayPolicyTests -only-testing:TaptionTests/SubtitleEditModeCoordinatorTests -quiet`
+  - focused edit-mode playback/widget layout slice passed:
+    `xcodebuild test -project taption.xcodeproj -scheme Taption -destination 'platform=iOS Simulator,name=iPad Air 11-inch (M4)' -packageAuthorizationProvider netrc -only-testing:TaptionTests/EditorWidgetLayoutTests -quiet`
+  - version validation passed:
+    `Scripts/validate_version.sh`
+  - generic iOS build passed:
+    `xcodebuild -project taption.xcodeproj -scheme Taption -destination 'generic/platform=iOS' -packageAuthorizationProvider netrc build -quiet`
+  - TestFlight build 45 archive/export/upload passed:
+    `ARCHIVE_PATH="$PWD/Reports/Archives/Taption-01.00.10-45.xcarchive" ALLOW_PROVISIONING_UPDATES=1 Scripts/archive_testflight.sh`,
+    `ARCHIVE_PATH="$PWD/Reports/Archives/Taption-01.00.10-45.xcarchive" EXPORT_PATH="$PWD/Reports/TestFlightExport/01.00.10-45" ALLOW_PROVISIONING_UPDATES=1 Scripts/export_testflight_ipa.sh`,
+    `IPA_PATH="$PWD/Reports/TestFlightExport/01.00.10-45/Taption.ipa" Scripts/upload_testflight.sh`
+  - App Store Connect result: `BUILD-STATUS: VALID`, `IMPORT-STATUS: VALID`, `BUNDLE-VERSION: 45`, `BUILD-AUDIENCE-TYPE: INTERNAL_ONLY`, delivery UUID `1e2f9233-0180-4972-8aeb-eb2a9afefb32`
 - 01.00.09 release & compiler timeout follow-up
   - `TaptionTests.swift` release checkpoint assertion updated to `01.00.09`
   - `SubtitleSegmentDragPreviewPolicyTests.bodyMovePreviewReordersNeighborBeforeCommit` targetStartFrame adjusted to 95 to verify drag reordering under `rightMoveInsertionCountsByEndFrame: true`

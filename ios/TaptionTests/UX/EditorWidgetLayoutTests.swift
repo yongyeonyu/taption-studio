@@ -200,6 +200,8 @@ struct EditorWidgetLayoutTests {
         let adjustedEditor = try #require(frames[.subtitleEditor])
         let adjustedVideo = try #require(frames[.videoPlayer])
         let adjustedWaveform = try #require(frames[.waveform])
+        let adjustedSegments = try #require(frames[.subtitleSegments])
+        let adjustedBottomMenu = try #require(frames[.bottomMenu])
 
         #expect(adjustedEditor.height == adjustedVideo.height)
         #expect(adjustedEditor.height < subtitleEditorFrame.height)
@@ -209,6 +211,8 @@ struct EditorWidgetLayoutTests {
             adjustedWaveform.maxY + EditorWaveformLayoutMetrics.subtitleSegmentsTopSpacing
                 == liftedSegmentsFrame.minY
         )
+        #expect(adjustedBottomMenu.maxY == 500)
+        #expect(adjustedSegments.maxY <= adjustedBottomMenu.minY)
     }
 
     @Test func landscapeKeyboardEditingFramesNeverCompressWaveformWhenKeyboardCrowdsTopPanels() throws {
@@ -231,11 +235,16 @@ struct EditorWidgetLayoutTests {
         let adjustedEditor = try #require(frames[.subtitleEditor])
         let adjustedVideo = try #require(frames[.videoPlayer])
         let adjustedWaveform = try #require(frames[.waveform])
+        let adjustedSegments = try #require(frames[.subtitleSegments])
+        let adjustedBottomMenu = try #require(frames[.bottomMenu])
 
         #expect(adjustedEditor.height == adjustedVideo.height)
         #expect(adjustedEditor.height < subtitleEditorFrame.height)
         #expect(adjustedVideo.height < videoPlayerFrame.height)
         #expect(adjustedWaveform.height == waveformFrame.height)
+        #expect(adjustedBottomMenu.maxY == 80)
+        #expect(adjustedSegments.height >= 1)
+        #expect(adjustedSegments.maxY <= adjustedBottomMenu.minY)
     }
 
     @Test func padPortraitKeyboardEditingFramesKeepIntegratedSurfaceAboveSoftwareKeyboard() throws {

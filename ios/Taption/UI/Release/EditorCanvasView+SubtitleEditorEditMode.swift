@@ -49,7 +49,9 @@ extension EditorCanvasView {
         cancelDeferredSubtitleEditTextFocus()
         suppressTimelineInlineTextFocusDuringUserNavigation = false
         subtitleEditTextFocusTargetID = nil
-        textInputNavigationController.clear()
+        textInputNavigationController.clear(
+            preservingExplicitKeyboardHide: textInputNavigationController.hasPendingExplicitKeyboardHide
+        )
         editorMode = .normal(selectedID: selectedSubtitleID)
         UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
     }
