@@ -45,6 +45,27 @@ nonisolated enum KeyboardNavigationOverlayPolicy {
     // sub-pixel noise that can trigger unnecessary state churn.
     static let dragUpdateMinimumDelta: CGFloat = 0.01
 
+    static func shouldPreserveKeyboardForTextEditingTransfer(
+        hasCurrentEditingTarget: Bool,
+        controllerRoutesSpecialNavigationToTextEditing: Bool
+    ) -> Bool {
+        hasCurrentEditingTarget || controllerRoutesSpecialNavigationToTextEditing
+    }
+
+    static func shouldPreserveTimelineBlurForSameSegmentRefocus(
+        selectedSubtitleID: UUID?,
+        blurredSegmentID: UUID,
+        keyboardHeight: CGFloat,
+        keyboardHideBeganWithActiveTextInput: Bool,
+        hadRecentTargetKeyboardPreservingTouch: Bool,
+        hadAnyRecentKeyboardPreservingTouch: Bool
+    ) -> Bool {
+        selectedSubtitleID == blurredSegmentID
+            && keyboardHeight > 80
+            && !keyboardHideBeganWithActiveTextInput
+            && (hadRecentTargetKeyboardPreservingTouch || hadAnyRecentKeyboardPreservingTouch)
+    }
+
     static let overlaySize = CGSize(
         width: arrowDiameter * 2 + centerDiameter + buttonGap * 2,
         height: arrowDiameter * 2 + centerDiameter + buttonGap * 2
@@ -494,6 +515,9 @@ nonisolated enum KeyboardNavigationOverlayPolicy {
         editingTimelineSubtitleID: UUID?
     ) -> Bool {
         if isKeyboardPersistenceLocked {
+            return false
+        }
+        if isSubtitleEditorTextFocused || isTimelineSubtitleTextFocused {
             return false
         }
         let isNavigationFocusAcquisition = hasPendingSubtitleEditorFocusAcquisition && isKeyboardRetentionActive

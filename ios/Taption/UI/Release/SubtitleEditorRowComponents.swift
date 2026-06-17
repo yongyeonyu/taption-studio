@@ -68,7 +68,7 @@ extension SubtitleEditorRowView {
                 }
 
                 Group {
-                    if forceTextFocus || isTextFocused {
+                    if isEditingText {
                         SubtitleMultilineTextInputView(
                             text: $draftText,
                             isFocused: $isTextFocused,
@@ -95,6 +95,7 @@ extension SubtitleEditorRowView {
                             },
                             onEscapePressed: onKeyboardEscapePressed,
                             onTabPressed: onTabPressed,
+                            allowsFocusAcquisition: forceTextFocus && !shouldSuppressTextFocus,
                             keepsKeyboardLocked: false
                         )
                             .frame(

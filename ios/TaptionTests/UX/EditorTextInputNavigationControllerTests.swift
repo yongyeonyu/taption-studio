@@ -126,6 +126,57 @@ struct EditorTextInputNavigationControllerTests {
     }
 
     @MainActor
+    @Test func unregisterPreservesStaleSourceWhileFocusAcquisitionTargetsDifferentSegment() {
+        let controller = EditorTextInputNavigationController()
+        let sourceID = UUID()
+        let targetID = UUID()
+        let textView = SubtitleMultilineUITextView()
+
+        controller.register(
+            textView: textView,
+            mode: .timeline,
+            segmentID: sourceID
+        )
+        controller.prepareFastNavigationFocusAcquisition(to: targetID)
+
+        let didRemoveRegistration = controller.unregister(
+            textView: textView,
+            segmentID: sourceID
+        )
+
+        #expect(didRemoveRegistration)
+        #expect(controller.activeSegmentID == nil)
+        #expect(controller.focusAcquisitionShieldSegmentID == targetID)
+        #expect(controller.isKeyboardRetentionActive)
+        #expect(controller.shouldIgnoreFocusLossDuringSubtitleEditorAcquisition(for: targetID))
+    }
+
+    @MainActor
+    @Test func unregisterPreservesSameSegmentAfterRearmedFastFocusAcquisition() {
+        let controller = EditorTextInputNavigationController()
+        let segmentID = UUID()
+        let textView = SubtitleMultilineUITextView()
+
+        controller.register(
+            textView: textView,
+            mode: .timeline,
+            segmentID: segmentID
+        )
+        controller.prepareFastNavigationFocusAcquisition(to: segmentID)
+
+        let didRemoveRegistration = controller.unregister(
+            textView: textView,
+            segmentID: segmentID
+        )
+
+        #expect(didRemoveRegistration)
+        #expect(controller.activeSegmentID == nil)
+        #expect(controller.focusAcquisitionShieldSegmentID == segmentID)
+        #expect(controller.isKeyboardRetentionActive)
+        #expect(controller.shouldIgnoreFocusLossDuringSubtitleEditorAcquisition(for: segmentID))
+    }
+
+    @MainActor
     @Test func unregisterIgnoresStaleTextViewWhenNewTextViewForSameSegmentIsActive() {
         let controller = EditorTextInputNavigationController()
         let segmentID = UUID()
@@ -177,6 +228,32 @@ struct EditorTextInputNavigationControllerTests {
         #expect(controller.pendingSubtitleEditorTransferTargetID == segmentID)
         #expect(controller.shouldIgnoreFocusLossDuringSubtitleEditorAcquisition(for: segmentID))
         #expect(controller.isKeyboardRetentionActive)
+    }
+
+    @MainActor
+    @Test func dismantledTextViewPreservesStaleSourceWhileFocusAcquisitionTargetsDifferentSegment() {
+        let controller = EditorTextInputNavigationController()
+        let sourceID = UUID()
+        let targetID = UUID()
+        let textView = SubtitleMultilineUITextView()
+
+        controller.register(
+            textView: textView,
+            mode: .timeline,
+            segmentID: sourceID
+        )
+        controller.prepareFastNavigationFocusAcquisition(to: targetID)
+
+        let didRemoveRegistration = controller.unregisterDismantledTextView(
+            textView,
+            segmentID: sourceID
+        )
+
+        #expect(didRemoveRegistration)
+        #expect(controller.activeSegmentID == nil)
+        #expect(controller.focusAcquisitionShieldSegmentID == targetID)
+        #expect(controller.isKeyboardRetentionActive)
+        #expect(controller.shouldIgnoreFocusLossDuringSubtitleEditorAcquisition(for: targetID))
     }
 
     @MainActor
@@ -496,6 +573,26 @@ struct EditorTextInputNavigationControllerTests {
         #expect(controller.queuedVerticalNavigationTargetID == nil)
         #expect(controller.shouldIgnoreFocusLossDuringSubtitleEditorAcquisition(for: finalTargetID))
         #expect(controller.isFastNavigationFocusTarget(finalTargetID))
+    }
+
+    @MainActor
+    @Test func preservingTransferMarksTargetAsRecentKeyboardTouch() {
+        let controller = EditorTextInputNavigationController()
+        let targetID = UUID()
+
+        controller.prepareSubtitleEditorTransfer(to: targetID, preserveKeyboard: true)
+
+        #expect(controller.hadRecentKeyboardPreservingTouch(for: targetID))
+    }
+
+    @MainActor
+    @Test func fastNavigationFocusAcquisitionMarksTargetAsRecentKeyboardTouch() {
+        let controller = EditorTextInputNavigationController()
+        let targetID = UUID()
+
+        controller.prepareFastNavigationFocusAcquisition(to: targetID)
+
+        #expect(controller.hadRecentKeyboardPreservingTouch(for: targetID))
     }
 
     @MainActor

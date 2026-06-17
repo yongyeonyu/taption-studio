@@ -539,7 +539,12 @@ final class ContentViewModel: ObservableObject {
         self.editorInterfaceUserSettingsStore = resolvedEditorInterfaceUserSettingsStore
         self.subtitleStyleUserSettingsStore = resolvedSubtitleStyleUserSettingsStore
         self.subtitleAutosaveBackupStore = subtitleAutosaveBackupStore
-        self.subtitleAutosaveDebounceInterval = max(0, subtitleAutosaveDebounceInterval)
+        let subtitleAutosaveDebounceOverride = ProcessInfo.processInfo.environment["AISS_FORCE_SUBTITLE_AUTOSAVE_DEBOUNCE_INTERVAL"]
+            .flatMap(TimeInterval.init)
+        self.subtitleAutosaveDebounceInterval = max(
+            0,
+            subtitleAutosaveDebounceOverride ?? subtitleAutosaveDebounceInterval
+        )
         self.subtitleAutosaveRecoveryEnabled = subtitleAutosaveRecoveryEnabled
             ?? (ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil)
         self.voiceSegmentSpeechTranscriber = voiceSegmentSpeechTranscriber ?? VoiceSegmentSpeechTranscriberFactory.makeFromEnvironment()

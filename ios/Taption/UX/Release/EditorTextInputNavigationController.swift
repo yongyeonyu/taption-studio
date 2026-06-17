@@ -19,6 +19,8 @@ final class EditorTextInputNavigationController: ObservableObject {
     private(set) var keyboardNavigationResignShieldSegmentID: UUID?
     private(set) var keyboardRetentionInputSegmentID: UUID?
     private(set) var focusAcquisitionShieldSegmentID: UUID?
+    private(set) var lastKeyboardPreservingTouchSegmentID: UUID?
+    private(set) var lastKeyboardPreservingTouchUptime: TimeInterval = 0
     @Published private(set) var isKeyboardRetentionActive = false
 
     var onMoveUp: (() -> Void)?
@@ -68,6 +70,32 @@ final class EditorTextInputNavigationController: ObservableObject {
             )
             return true
         }
+        if shouldPreserveStateForStaleUnregister(segmentID: segmentID) {
+            clearActiveRegistration()
+            activateKeyboardRetention()
+            logLifecycle(
+                phase: "text_view_unregistered_stale_preserved",
+                fields: [
+                    "segment_id": .string(segmentID.uuidString),
+                    "is_dismantled": .bool(false)
+                ],
+                flush: true
+            )
+            return true
+        }
+        if hasRecentKeyboardPreservingTouch() {
+            clearActiveRegistration()
+            activateKeyboardRetention()
+            logLifecycle(
+                phase: "text_view_unregistered_recent_touch_preserved",
+                fields: [
+                    "segment_id": .string(segmentID.uuidString),
+                    "is_dismantled": .bool(false)
+                ],
+                flush: true
+            )
+            return true
+        }
         clear()
         logLifecycle(
             phase: "text_view_unregistered_cleared",
@@ -100,6 +128,26 @@ final class EditorTextInputNavigationController: ObservableObject {
             activateKeyboardRetention()
             logLifecycle(
                 phase: "text_view_dismantled_preserved",
+                fields: [
+                    "segment_id": .string(segmentID.uuidString),
+                    "is_dismantled": .bool(true)
+                ],
+                flush: true
+            )
+        } else if shouldPreserveStateForStaleUnregister(segmentID: segmentID) {
+            activateKeyboardRetention()
+            logLifecycle(
+                phase: "text_view_dismantled_stale_preserved",
+                fields: [
+                    "segment_id": .string(segmentID.uuidString),
+                    "is_dismantled": .bool(true)
+                ],
+                flush: true
+            )
+        } else if hasRecentKeyboardPreservingTouch() {
+            activateKeyboardRetention()
+            logLifecycle(
+                phase: "text_view_dismantled_recent_touch_preserved",
                 fields: [
                     "segment_id": .string(segmentID.uuidString),
                     "is_dismantled": .bool(true)
@@ -145,12 +193,29 @@ final class EditorTextInputNavigationController: ObservableObject {
         activeSegmentID = nil
     }
 
+    private func shouldPreserveStateForStaleUnregister(segmentID: UUID) -> Bool {
+        let transitionIDs = [
+            pendingSubtitleEditorTransferTargetID,
+            queuedVerticalNavigationTargetID,
+            keyboardNavigationInteractionSourceID,
+            keyboardNavigationResignShieldSegmentID,
+            keyboardRetentionInputSegmentID,
+            focusAcquisitionShieldSegmentID
+        ].compactMap { $0 }
+        guard !transitionIDs.isEmpty else {
+            return false
+        }
+        return !transitionIDs.contains(segmentID)
+    }
+
     func beginKeyboardNavigationInteraction(from segmentID: UUID?) {
         keyboardNavigationInteractionSourceID = segmentID ?? activeSegmentID
         guard keyboardNavigationInteractionSourceID != nil else {
             logLifecycle(phase: "keyboard_navigation_interaction_ignored_no_source", flush: true)
             return
         }
+        lastKeyboardPreservingTouchSegmentID = keyboardNavigationInteractionSourceID
+        lastKeyboardPreservingTouchUptime = ProcessInfo.processInfo.systemUptime
         activateKeyboardRetention()
         logLifecycle(
             phase: "keyboard_navigation_interaction_began",
@@ -188,6 +253,9 @@ final class EditorTextInputNavigationController: ObservableObject {
         cancelPendingFocusAcquisitionShieldRelease()
         keyboardRetentionInputSegmentID = nil
         pendingSubtitleEditorTransferTargetID = segmentID
+        if preserveKeyboard {
+            markRecentKeyboardPreservingTarget(segmentID)
+        }
         focusAcquisitionShieldSegmentID = segmentID
         if preserveKeyboard {
             activateKeyboardRetention()
@@ -226,11 +294,29 @@ final class EditorTextInputNavigationController: ObservableObject {
         pendingSubtitleEditorTransferTargetID = nil
         queuedVerticalNavigationTargetID = nil
         keyboardRetentionInputSegmentID = nil
+        markRecentKeyboardPreservingTarget(segmentID)
         focusAcquisitionShieldSegmentID = segmentID
         activateKeyboardRetention()
         logLifecycle(
             phase: "fast_focus_acquisition_prepared",
             fields: ["target_segment_id": .string(segmentID.uuidString)],
+            flush: true
+        )
+    }
+
+    func prepareSyntheticLateSameSegmentBlurState(for segmentID: UUID) {
+        clearActiveRegistration()
+        pendingSubtitleEditorTransferTargetID = nil
+        queuedVerticalNavigationTargetID = nil
+        keyboardNavigationInteractionSourceID = nil
+        keyboardNavigationResignShieldSegmentID = nil
+        keyboardRetentionInputSegmentID = nil
+        focusAcquisitionShieldSegmentID = nil
+        deactivateKeyboardRetentionImmediately()
+        markRecentKeyboardPreservingTarget(segmentID)
+        logLifecycle(
+            phase: "synthetic_same_segment_blur_state_prepared",
+            fields: ["segment_id": .string(segmentID.uuidString)],
             flush: true
         )
     }
@@ -277,12 +363,26 @@ final class EditorTextInputNavigationController: ObservableObject {
         }
     }
 
-    func cancelPendingSubtitleEditorTransfer() {
+    func cancelPendingSubtitleEditorTransfer(preservingKeyboardFor segmentID: UUID? = nil) {
         pendingSubtitleEditorTransferTargetID = nil
         queuedVerticalNavigationTargetID = nil
         keyboardRetentionInputSegmentID = nil
-        keyboardNavigationResignShieldSegmentID = nil
         cancelPendingFocusAcquisitionShieldRelease()
+        if let segmentID {
+            keyboardNavigationInteractionSourceID = nil
+            keyboardNavigationResignShieldSegmentID = segmentID
+            focusAcquisitionShieldSegmentID = segmentID
+            activateKeyboardRetention()
+            logLifecycle(
+                phase: "focus_transfer_cancelled_preserved",
+                fields: [
+                    "preserved_segment_id": .string(segmentID.uuidString)
+                ],
+                flush: true
+            )
+            return
+        }
+        keyboardNavigationResignShieldSegmentID = nil
         focusAcquisitionShieldSegmentID = nil
         endKeyboardNavigationInteraction()
         logLifecycle(phase: "focus_transfer_cancelled", flush: true)
@@ -398,6 +498,28 @@ final class EditorTextInputNavigationController: ObservableObject {
 
     var isKeyboardNavigationInteractionActive: Bool {
         keyboardNavigationInteractionSourceID != nil
+    }
+
+    func hadRecentKeyboardPreservingTouch(
+        for segmentID: UUID,
+        maximumAge: TimeInterval = 0.35
+    ) -> Bool {
+        guard lastKeyboardPreservingTouchSegmentID == segmentID else {
+            return false
+        }
+        return (ProcessInfo.processInfo.systemUptime - lastKeyboardPreservingTouchUptime) <= maximumAge
+    }
+
+    func hasRecentKeyboardPreservingTouch(
+        maximumAge: TimeInterval = 0.35
+    ) -> Bool {
+        lastKeyboardPreservingTouchSegmentID != nil
+            && (ProcessInfo.processInfo.systemUptime - lastKeyboardPreservingTouchUptime) <= maximumAge
+    }
+
+    private func markRecentKeyboardPreservingTarget(_ segmentID: UUID) {
+        lastKeyboardPreservingTouchSegmentID = segmentID
+        lastKeyboardPreservingTouchUptime = ProcessInfo.processInfo.systemUptime
     }
 
     func shouldIgnoreFocusLossDuringSubtitleEditorAcquisition(for segmentID: UUID) -> Bool {

@@ -21,6 +21,7 @@ struct KeyboardConfig {
     let forceVideoFrameJumpPopup: Bool
     let forceVideoInfoPopup: Bool
     let forcePlayheadMovementLock: Bool
+    let forceSyntheticTimelineSameSegmentBlur: Bool
     let forcedKeyboardNavigationOverlayMode: KeyboardNavigationOverlayMode?
     let forcedEditorLayoutPreference: EditorWidgetLayoutPreference?
 
@@ -42,6 +43,7 @@ struct KeyboardConfig {
         self.forceVideoFrameJumpPopup = KeyboardConfig.boolFlag("AISS_FORCE_VIDEO_FRAME_JUMP_POPUP", in: env)
         self.forceVideoInfoPopup = KeyboardConfig.boolFlag("AISS_FORCE_VIDEO_INFO_POPUP", in: env)
         self.forcePlayheadMovementLock = KeyboardConfig.boolFlag("AISS_FORCE_PLAYHEAD_MOVEMENT_LOCK", in: env)
+        self.forceSyntheticTimelineSameSegmentBlur = KeyboardConfig.boolFlag("AISS_FORCE_SYNTHETIC_TIMELINE_SAME_SEGMENT_BLUR", in: env)
         self.forcedKeyboardNavigationOverlayMode = KeyboardNavigationOverlayMode(forcedEnvironmentValue: env["AISS_FORCE_KEYBOARD_NAVIGATION_OVERLAY_MODE"])
         self.forcedEditorLayoutPreference = KeyboardConfig.layoutPreference(json: env["AISS_FORCE_EDITOR_LAYOUT_PREFERENCE_JSON"])
     }

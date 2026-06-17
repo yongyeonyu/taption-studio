@@ -173,6 +173,7 @@ struct EditorCanvasView: View {
     @State var keyboardHideEventCount = 0
     @State var keyboardHideSuppressedByEscapeUntil: TimeInterval = 0
     @State var suppressTextEditingTransferForTimelineNavigationUntil: TimeInterval = 0
+    @State var suppressTimelineInlineTextFocusDuringUserNavigation = false
     @State var activeEditorLayoutPreference: EditorWidgetLayoutPreference?
     @State var liveSubtitleStyleSettings: SubtitleStyleSettings?
     @State var didRequestForcedSubtitleSplitPopup = false
@@ -189,6 +190,8 @@ struct EditorCanvasView: View {
     @State var didRequestForcedVideoInfoPopup = false
     @State var subtitleEditTextFocusTargetID: UUID?
     @State var pendingSubtitleEditTextFocusTask: Task<Void, Never>?
+    @State var pendingSyntheticTimelineSameSegmentBlurTask: Task<Void, Never>?
+    @State var shouldInjectSyntheticTimelineSameSegmentBlur = false
     @State var didRequestForcedTimelineInlineEdit = false
     @State var didRequestForcedSubtitleEditorInlineEdit = false
     @State var diagnosticsLogPackageShareItem: DiagnosticsLogPackageShareItem?
@@ -717,8 +720,13 @@ struct EditorCanvasView: View {
                 editorMode = .normal(selectedID: newValue)
             } else {
                 if let id = newValue {
-                    let isTimelineNavigationSelection = ProcessInfo.processInfo.systemUptime
-                        < suppressTextEditingTransferForTimelineNavigationUntil
+                    let isTimelineNavigationSelectionSource =
+                        subtitleEditorScrollFollowSource == .globalCanvas
+                        || subtitleEditorScrollFollowSource == .timelineTrackpad
+                    let isTimelineNavigationSelection =
+                        isTimelineNavigationSelectionSource
+                        && ProcessInfo.processInfo.systemUptime
+                            < suppressTextEditingTransferForTimelineNavigationUntil
                     guard !isTimelineNavigationSelection else {
                         editorMode = editorMode.updatingSelectedSubtitleID(id)
                         logEditorInteractionTrace(
@@ -727,30 +735,55 @@ struct EditorCanvasView: View {
                             source: "model",
                             fields: [
                                 "new_selected_subtitle_id": .string(id.uuidString),
-                                "suppressed_text_transfer": .bool(true)
+                                "suppressed_text_transfer": .bool(true),
+                                "suppression_source": .string(String(describing: subtitleEditorScrollFollowSource))
                             ],
                             flush: true
                         )
                         return
                     }
-                    if !textInputNavigationController.isFastNavigationFocusTarget(id) {
+                    let currentEditingID = editingSubtitleEditorID ?? editingTimelineSubtitleID
+                    let isFastNavigationFocusTarget = textInputNavigationController.isFastNavigationFocusTarget(id)
+                    let isExistingEditingTarget = currentEditingID == id
+                    let stalePendingTransferID = textInputNavigationController.pendingSubtitleEditorTransferTargetID
+                    let clearedStalePendingTransfer =
+                        isExistingEditingTarget
+                        && stalePendingTransferID != nil
+                        && stalePendingTransferID != id
+
+                    if clearedStalePendingTransfer {
+                        textInputNavigationController.cancelPendingSubtitleEditorTransfer(
+                            preservingKeyboardFor: id
+                        )
+                    }
+
+                    if !isFastNavigationFocusTarget && !isExistingEditingTarget {
                         prepareTextEditingTransferIfNeeded(to: id)
                     }
-                    editorMode = editorMode
-                        .updatingSelectedSubtitleID(id)
-                        .updatingEditingTarget(
+                    editorMode = editorMode.updatingSelectedSubtitleID(id)
+                    if isFastNavigationFocusTarget {
+                        editorMode = editorMode.updatingEditingTarget(
                             id,
-                            focusState: textInputNavigationController.isFastNavigationFocusTarget(id)
-                                ? .pendingAcquisition
-                                : .transferring
+                            focusState: .pendingAcquisition
                         )
+                    } else if !isExistingEditingTarget {
+                        editorMode = editorMode.updatingEditingTarget(
+                            id,
+                            focusState: .transferring
+                        )
+                    }
                     logEditorInteractionTrace(
                         action: "selected_subtitle_change",
-                        phase: "applied_text_transfer",
+                        phase: isExistingEditingTarget
+                            ? "applied_existing_editing_target"
+                            : "applied_text_transfer",
                         source: "model",
                         fields: [
                             "new_selected_subtitle_id": .string(id.uuidString),
-                            "is_fast_navigation_focus_target": .bool(textInputNavigationController.isFastNavigationFocusTarget(id))
+                            "is_fast_navigation_focus_target": .bool(isFastNavigationFocusTarget),
+                            "is_existing_editing_target": .bool(isExistingEditingTarget),
+                            "cleared_stale_pending_transfer": .bool(clearedStalePendingTransfer),
+                            "stale_pending_transfer_id": .string(stalePendingTransferID?.uuidString ?? "")
                         ],
                         flush: true
                     )
@@ -807,7 +840,30 @@ struct EditorCanvasView: View {
         guard ProcessInfo.processInfo.environment["AISS_ENABLE_KEYBOARD_HIDE_DEBUG"] == "1" else {
             return overlapValue
         }
-        return "\(overlapValue) | keyboardHide \(keyboardHideEventCount)"
+        let subtitles = timelineSubtitles.isEmpty ? editorSubtitles : timelineSubtitles
+        let selectedIndex = selectedSubtitleID.flatMap { id in
+            subtitles.first(where: { $0.id == id })?.index
+        } ?? -1
+        let editingTimelineIndex = editingTimelineSubtitleID.flatMap { id in
+            subtitles.first(where: { $0.id == id })?.index
+        } ?? -1
+        let routesSpecialNavigationToTextEditing =
+            editingTimelineSubtitleID != nil
+            || textInputNavigationController.shouldRouteSpecialNavigationToTextEditing
+        return [
+            overlapValue,
+            "keyboardHide \(keyboardHideEventCount)",
+            "route \(routesSpecialNavigationToTextEditing ? 1 : 0)",
+            "controllerRoute \(textInputNavigationController.shouldRouteSpecialNavigationToTextEditing ? 1 : 0)",
+            "retain \(textInputNavigationController.isKeyboardRetentionActive ? 1 : 0)",
+            "activeReg \(textInputNavigationController.hasAnyActiveTextInputRegistration ? 1 : 0)",
+            "focusedReg \(textInputNavigationController.hasFocusedTextInputRegistration ? 1 : 0)",
+            "pending \(textInputNavigationController.pendingSubtitleEditorTransferTargetID != nil ? 1 : 0)",
+            "acquire \(textInputNavigationController.hasPendingSubtitleEditorFocusAcquisition ? 1 : 0)",
+            "selectedIndex \(selectedIndex)",
+            "editingTimelineIndex \(editingTimelineIndex)",
+            "editingTimeline \(editingTimelineSubtitleID != nil ? 1 : 0)"
+        ].joined(separator: " | ")
     }
 
     private func updateTextInputNavigationClosures() {
@@ -847,6 +903,10 @@ struct EditorCanvasView: View {
             return
         }
         let hasEditingSession = editingSubtitleEditorID != nil || editingTimelineSubtitleID != nil
+        let hasFocusedTextInput =
+            isSubtitleEditorTextFocused
+            || isTimelineSubtitleTextFocused
+            || textInputNavigationController.hasFocusedTextInputRegistration
         let shouldDismissEditing = KeyboardNavigationOverlayPolicy.shouldDismissEditingOnSoftwareKeyboardHide(
             keyboardHeight: keyboardHeight,
             isFloatingNavigationInteractionActive: textInputNavigationController.isKeyboardNavigationInteractionActive,
@@ -860,6 +920,7 @@ struct EditorCanvasView: View {
             editingTimelineSubtitleID: editingTimelineSubtitleID
         )
         keyboardHideBeganWithActiveTextInput = hasEditingSession
+            && !hasFocusedTextInput
             && !textInputNavigationController.isKeyboardNavigationInteractionActive
             && textInputNavigationController.pendingSubtitleEditorTransferTargetID == nil
             && textInputNavigationController.keyboardRetentionInputSegmentID == nil
@@ -872,6 +933,7 @@ struct EditorCanvasView: View {
             source: "keyboard_notification",
             fields: [
                 "has_editing_session": .bool(hasEditingSession),
+                "has_focused_text_input": .bool(hasFocusedTextInput),
                 "keyboard_hide_began_with_active_text_input": .bool(keyboardHideBeganWithActiveTextInput),
                 "should_dismiss_editing": .bool(shouldDismissEditing)
             ],

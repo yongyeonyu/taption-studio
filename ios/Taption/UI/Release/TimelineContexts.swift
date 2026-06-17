@@ -124,10 +124,17 @@ struct TimelinePresentationContext {
     /// Text input navigation coordinator
     let keyboardNavigationController: EditorTextInputNavigationController
 
-    /// True while timeline text editing is active or UIKit is between text fields.
+    /// True while scrub/touch navigation should keep the keyboard alive without
+    /// letting freshly mounted inline text views repeatedly steal focus.
+    let suppressesInlineTextFocusAcquisition: Bool
+
+    /// True while timeline text editing is active, the editing surface is still
+    /// mounted, or UIKit is between text fields during a preserved transition.
     var isTimelineTextEditingOrPreservingKeyboard: Bool {
         editingSubtitleID != nil
+            || keyboardNavigationMode != nil
             || keyboardNavigationController.shouldRouteSpecialNavigationToTextEditing
+            || suppressesInlineTextFocusAcquisition
     }
 
     // Bindings passed through context

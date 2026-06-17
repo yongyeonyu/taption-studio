@@ -147,17 +147,24 @@ struct TrackpadSpecialTouchAreaView: View {
     @ViewBuilder
     private func specialGrid(isRecording: Bool) -> some View {
         let rows = scriptKeyRows(isRecording: isRecording)
-        VStack(spacing: 0) {
-            ForEach(Array(rows.enumerated()), id: \.offset) { _, row in
-                HStack(spacing: 0) {
-                    ForEach(row) { descriptor in
-                        scriptButton(descriptor: descriptor, enabled: isEnabled)
+        GeometryReader { proxy in
+            let rowCount = max(rows.count, 1)
+            let rowHeight = proxy.size.height / CGFloat(rowCount)
+            VStack(spacing: 0) {
+                ForEach(Array(rows.enumerated()), id: \.offset) { _, row in
+                    let columnCount = max(row.count, 1)
+                    let columnWidth = proxy.size.width / CGFloat(columnCount)
+                    HStack(spacing: 0) {
+                        ForEach(row) { descriptor in
+                            scriptButton(descriptor: descriptor, enabled: isEnabled)
+                                .frame(width: columnWidth, height: rowHeight)
+                        }
                     }
+                    .frame(height: rowHeight)
                 }
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
+            .frame(width: proxy.size.width, height: proxy.size.height, alignment: .topLeading)
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
     private func scriptKeyRows(isRecording _: Bool) -> [[TrackpadScriptKeyDescriptor]] {
@@ -235,6 +242,120 @@ struct TrackpadSpecialTouchAreaView: View {
     }
 }
 
+struct TrackpadFloatingTextNavigationWidgetView: View {
+    let sideLength: CGFloat
+    let onPrevious: () -> Void
+    let onNext: () -> Void
+    let onCursorLeft: () -> Void
+    let onCursorRight: () -> Void
+    let onTouchBegan: () -> Void
+    let onTouchEnded: () -> Void
+
+    @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
+
+    private var accentColor: Color {
+        Color.playheadAccent(
+            for: .moving,
+            whiteModeEnabled: editorInterfaceSettings.whiteModeEnabled
+        )
+    }
+
+    private var backgroundFill: Color {
+        Color.black.opacity(TrackpadSpecialTouchAreaStyle.solidBlackBackgroundOpacity)
+    }
+
+    private var buttonFontSize: CGFloat {
+        max(13, min(18, sideLength * 0.17))
+    }
+
+    var body: some View {
+        ZStack {
+            Rectangle()
+                .fill(backgroundFill)
+
+            VStack(spacing: 0) {
+                HStack(spacing: 0) {
+                    navigationButton(
+                        title: "<<",
+                        accessibilityID: "button.trackpad.special.previous",
+                        accessibilityLabel: AppUIStrings.timelineTrackpadSpecialScriptPreviousTitle,
+                        diagnosticsAction: "previous",
+                        firesActionOnTouchDown: true,
+                        action: onPrevious
+                    )
+                    navigationButton(
+                        title: ">>",
+                        accessibilityID: "button.trackpad.special.next",
+                        accessibilityLabel: AppUIStrings.timelineTrackpadSpecialScriptNextTitle,
+                        diagnosticsAction: "next",
+                        firesActionOnTouchDown: true,
+                        action: onNext
+                    )
+                }
+
+                HStack(spacing: 0) {
+                    navigationButton(
+                        title: "<-",
+                        accessibilityID: "button.trackpad.special.cursor_left",
+                        accessibilityLabel: AppUIStrings.keyboardNavigationLeftTitle,
+                        diagnosticsAction: "cursor_left",
+                        firesActionOnTouchDown: false,
+                        action: onCursorLeft
+                    )
+                    navigationButton(
+                        title: "->",
+                        accessibilityID: "button.trackpad.special.cursor_right",
+                        accessibilityLabel: AppUIStrings.keyboardNavigationRightTitle,
+                        diagnosticsAction: "cursor_right",
+                        firesActionOnTouchDown: false,
+                        action: onCursorRight
+                    )
+                }
+            }
+        }
+        .frame(width: sideLength, height: sideLength)
+        .overlay(
+            Rectangle()
+                .stroke(
+                    editorInterfaceSettings.palette.divider.opacity(TimelineTrackpadSurfaceLayout.specialAreaStrokeOpacity),
+                    lineWidth: 1
+                )
+        )
+        .shadow(color: Color.black.opacity(0.22), radius: 6, y: 2)
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("widget.trackpad.floating_text_navigation")
+    }
+
+    private func navigationButton(
+        title: String,
+        accessibilityID: String,
+        accessibilityLabel: String,
+        diagnosticsAction: String,
+        firesActionOnTouchDown: Bool,
+        action: @escaping () -> Void
+    ) -> some View {
+        SpecialTouchAreaKeyboardPreservingButton(
+            enabled: true,
+            preservesKeyboardOnTouch: true,
+            endsPreservationOnTouchUp: !firesActionOnTouchDown,
+            firesActionOnTouchDown: firesActionOnTouchDown,
+            editorInterfaceSettings: editorInterfaceSettings,
+            accentColor: accentColor,
+            iconColorOverride: nil,
+            backgroundFill: backgroundFill,
+            accessibilityID: accessibilityID,
+            accessibilityLabel: accessibilityLabel,
+            diagnosticsAction: diagnosticsAction,
+            onPressBegan: onTouchBegan,
+            onPressEnded: onTouchEnded,
+            action: action
+        ) {
+            Text(title)
+                .font(.system(size: buttonFontSize, weight: .black, design: .monospaced))
+        }
+    }
+}
+
 struct SpecialTouchAreaButtonStyle: ButtonStyle {
     let enabled: Bool
     let editorInterfaceSettings: EditorInterfaceSettings
@@ -293,7 +414,6 @@ private struct SpecialTouchAreaKeyboardPreservingButton<Label: View>: View {
     @ViewBuilder let label: () -> Label
 
     @State private var isPressActive = false
-
     @ViewBuilder
     var body: some View {
         if firesActionOnTouchDown {
@@ -320,7 +440,7 @@ private struct SpecialTouchAreaKeyboardPreservingButton<Label: View>: View {
         ))
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .disabled(!enabled)
-        .simultaneousGesture(
+        .highPriorityGesture(
             DragGesture(minimumDistance: 0)
                 .onChanged { _ in
                     beginKeyboardPreservingPressIfNeeded()
@@ -332,9 +452,12 @@ private struct SpecialTouchAreaKeyboardPreservingButton<Label: View>: View {
         .onDisappear {
             cancelKeyboardPreservingPressForDisappear()
         }
+        .contentShape(Rectangle())
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(accessibilityLabel)
         .accessibilityIdentifier(accessibilityID)
+        .accessibilityAddTraits(.isButton)
     }
 
     private var immediateTouchButton: some View {
@@ -400,9 +523,7 @@ private struct SpecialTouchAreaKeyboardPreservingButton<Label: View>: View {
         if preservesKeyboardOnTouch {
             onPressBegan()
         }
-        DispatchQueue.main.async {
-            action()
-        }
+        action()
     }
 
     private func endTouchDownActionIfNeeded() {
@@ -429,7 +550,9 @@ private struct SpecialTouchAreaKeyboardPreservingButton<Label: View>: View {
     }
 
     private func cancelKeyboardPreservingPressForDisappear() {
-        guard isPressActive else { return }
+        let wasPressActive = isPressActive
+        isPressActive = false
+        guard wasPressActive else { return }
         logInteraction(phase: "cancelled", flush: true)
         guard preservesKeyboardOnTouch, endsPreservationOnTouchUp else { return }
         onPressEnded()

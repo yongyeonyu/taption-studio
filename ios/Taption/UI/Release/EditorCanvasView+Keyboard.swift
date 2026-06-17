@@ -20,9 +20,10 @@ extension EditorCanvasView {
         }
         // First double-tap entry needs the blur shield, but not the hidden
         // keyboard-retention responder. Retention is only for real transfers.
-        let shouldPreserveKeyboard = currentEditingID != nil
-            || textInputNavigationController.hasAnyActiveTextInputRegistration
-            || textInputNavigationController.keyboardNavigationInteractionSourceID != nil
+        let shouldPreserveKeyboard = KeyboardNavigationOverlayPolicy.shouldPreserveKeyboardForTextEditingTransfer(
+            hasCurrentEditingTarget: currentEditingID != nil,
+            controllerRoutesSpecialNavigationToTextEditing: textInputNavigationController.shouldRouteSpecialNavigationToTextEditing
+        )
         textInputNavigationController.prepareSubtitleEditorTransfer(
             to: segmentID,
             preserveKeyboard: shouldPreserveKeyboard
@@ -159,6 +160,7 @@ extension EditorCanvasView {
     ) {
         let subtitles = timelineSubtitles.isEmpty ? editorSubtitles : timelineSubtitles
         let isGap = subtitles.first(where: { $0.id == segmentID })?.isGap == true
+        suppressTimelineInlineTextFocusDuringUserNavigation = false
         logEditorInteractionTrace(
             action: "text_editing",
             phase: "begin_requested",
@@ -288,7 +290,7 @@ extension EditorCanvasView {
             guard let currentID = textInputNavigationController.keyboardNavigationCurrentSegmentID(
                     fallback: editingSubtitleEditorID
                   ),
-                  let targetID = KeyboardNavigationOverlayPolicy.adjacentEditableSubtitleID(
+                  let targetID = adjacentKeyboardNavigationTargetID(
                     in: editorSubtitles,
                     currentID: currentID,
                     direction: .up
@@ -317,14 +319,7 @@ extension EditorCanvasView {
                 recenterSelection: true
             )
         } else if activeKeyboardNavigationMode == .timeline {
-            guard let currentID = textInputNavigationController.keyboardNavigationCurrentSegmentID(
-                    fallback: editingTimelineSubtitleID
-                  ),
-                  let targetID = KeyboardNavigationOverlayPolicy.adjacentEditableSubtitleID(
-                    in: timelineSubtitles,
-                    currentID: currentID,
-                    direction: .up
-                  ) else {
+            guard applySubtitleEditModeVerticalNavigation(.up) else {
                 logEditorInteractionTrace(
                     action: "keyboard_navigation",
                     phase: "previous_segment_no_target",
@@ -336,17 +331,9 @@ extension EditorCanvasView {
             }
             logEditorInteractionTrace(
                 action: "keyboard_navigation",
-                phase: "previous_segment_resolved",
+                phase: "previous_segment_fast_vertical_navigation",
                 source: "keyboard_navigation",
-                fields: [
-                    "current_segment_id": .string(currentID.uuidString),
-                    "target_segment_id": .string(targetID.uuidString)
-                ]
-            )
-            beginTimelineSubtitleTextEditing(
-                targetID,
-                syncPlayback: true,
-                recenterSelection: true
+                flush: true
             )
         } else {
             logEditorInteractionTrace(
@@ -369,7 +356,7 @@ extension EditorCanvasView {
             guard let currentID = textInputNavigationController.keyboardNavigationCurrentSegmentID(
                     fallback: editingSubtitleEditorID
                   ),
-                  let targetID = KeyboardNavigationOverlayPolicy.adjacentEditableSubtitleID(
+                  let targetID = adjacentKeyboardNavigationTargetID(
                     in: editorSubtitles,
                     currentID: currentID,
                     direction: .down
@@ -398,14 +385,7 @@ extension EditorCanvasView {
                 recenterSelection: true
             )
         } else if activeKeyboardNavigationMode == .timeline {
-            guard let currentID = textInputNavigationController.keyboardNavigationCurrentSegmentID(
-                    fallback: editingTimelineSubtitleID
-                  ),
-                  let targetID = KeyboardNavigationOverlayPolicy.adjacentEditableSubtitleID(
-                    in: timelineSubtitles,
-                    currentID: currentID,
-                    direction: .down
-                  ) else {
+            guard applySubtitleEditModeVerticalNavigation(.down) else {
                 logEditorInteractionTrace(
                     action: "keyboard_navigation",
                     phase: "next_segment_no_target",
@@ -417,17 +397,9 @@ extension EditorCanvasView {
             }
             logEditorInteractionTrace(
                 action: "keyboard_navigation",
-                phase: "next_segment_resolved",
+                phase: "next_segment_fast_vertical_navigation",
                 source: "keyboard_navigation",
-                fields: [
-                    "current_segment_id": .string(currentID.uuidString),
-                    "target_segment_id": .string(targetID.uuidString)
-                ]
-            )
-            beginTimelineSubtitleTextEditing(
-                targetID,
-                syncPlayback: true,
-                recenterSelection: true
+                flush: true
             )
         } else {
             logEditorInteractionTrace(
@@ -446,6 +418,8 @@ extension EditorCanvasView {
             phase: "began",
             source: "keyboard_navigation"
         )
+        pendingSyntheticTimelineSameSegmentBlurTask?.cancel()
+        pendingSyntheticTimelineSameSegmentBlurTask = nil
         if activeKeyboardNavigationMode == .subtitleEditor {
             textInputNavigationController.beginKeyboardNavigationInteraction(
                 from: editingSubtitleEditorID
@@ -454,23 +428,82 @@ extension EditorCanvasView {
             textInputNavigationController.beginKeyboardNavigationInteraction(
                 from: editingTimelineSubtitleID
             )
+            if KeyboardConfig.shared.forceSyntheticTimelineSameSegmentBlur,
+               editingTimelineSubtitleID != nil {
+                shouldInjectSyntheticTimelineSameSegmentBlur = true
+            }
         }
         editorMode = editorMode.updatingKeyboardNavigation(active: true)
     }
 
     func endKeyboardNavigationInteraction() {
+        let shouldPreserveRetention =
+            keepsKeyboardLockedDuringTextEditing
+            || textInputNavigationController.hasAnyActiveTextInputRegistration
+            || (
+                suppressTimelineInlineTextFocusDuringUserNavigation
+                && (
+                    editingTimelineSubtitleID != nil
+                    || textInputNavigationController.shouldRouteSpecialNavigationToTextEditing
+                )
+            )
+            || textInputNavigationController.keyboardNavigationResignShieldSegmentID != nil
+            || textInputNavigationController.hasPendingSubtitleEditorFocusAcquisition
+        let shouldRestoreTimelineInlineFocusAcquisition =
+            suppressTimelineInlineTextFocusDuringUserNavigation
+            && (
+                editingTimelineSubtitleID != nil
+                || textInputNavigationController.shouldRouteSpecialNavigationToTextEditing
+                || textInputNavigationController.keyboardNavigationResignShieldSegmentID != nil
+            )
+        let syntheticSameSegmentBlurTargetID =
+            shouldPreserveRetention
+            && shouldInjectSyntheticTimelineSameSegmentBlur
+            && KeyboardConfig.shared.forceSyntheticTimelineSameSegmentBlur
+            ? editingTimelineSubtitleID
+            : nil
         textInputNavigationController.endKeyboardNavigationInteraction(
-            preserveRetention: keepsKeyboardLockedDuringTextEditing
+            preserveRetention: shouldPreserveRetention
         )
         editorMode = editorMode.updatingKeyboardNavigation(active: false)
-        if keepsKeyboardLockedDuringTextEditing {
+        if shouldPreserveRetention {
             preserveKeyboardForLockedEditingIfNeeded()
+        }
+        if let syntheticSameSegmentBlurTargetID {
+            shouldInjectSyntheticTimelineSameSegmentBlur = false
+            pendingSyntheticTimelineSameSegmentBlurTask?.cancel()
+            pendingSyntheticTimelineSameSegmentBlurTask = Task { @MainActor in
+                try? await Task.sleep(nanoseconds: 120_000_000)
+                guard !Task.isCancelled else { return }
+                textInputNavigationController.prepareSyntheticLateSameSegmentBlurState(
+                    for: syntheticSameSegmentBlurTargetID
+                )
+                logEditorInteractionTrace(
+                    action: "text_focus",
+                    phase: "synthetic_same_segment_blur_injected",
+                    source: "timeline",
+                    fields: ["target_segment_id": .string(syntheticSameSegmentBlurTargetID.uuidString)],
+                    flush: true
+                )
+                handleTextFocusChanged(
+                    segmentID: syntheticSameSegmentBlurTargetID,
+                    focused: false,
+                    mode: .timeline
+                )
+                pendingSyntheticTimelineSameSegmentBlurTask = nil
+            }
+        }
+        if shouldRestoreTimelineInlineFocusAcquisition {
+            suppressTimelineInlineTextFocusDuringUserNavigation = false
         }
         logEditorInteractionTrace(
             action: "keyboard_navigation_touch",
             phase: "ended",
             source: "keyboard_navigation",
-            fields: ["preserve_retention": .bool(keepsKeyboardLockedDuringTextEditing)],
+            fields: [
+                "preserve_retention": .bool(shouldPreserveRetention),
+                "restored_inline_focus_acquisition": .bool(shouldRestoreTimelineInlineFocusAcquisition)
+            ],
             flush: true
         )
     }
@@ -516,6 +549,26 @@ extension EditorCanvasView {
         timelineSubtitles.isEmpty ? editorSubtitles : timelineSubtitles
     }
 
+    private func adjacentKeyboardNavigationTargetID(
+        in subtitles: [SubtitleSegment],
+        currentID: UUID,
+        direction: KeyboardNavigationOverlayVerticalDirection
+    ) -> UUID? {
+        guard let currentIndex = subtitles.firstIndex(where: { $0.id == currentID }) else {
+            return nil
+        }
+        let step = direction == .up ? -1 : 1
+        var nextIndex = currentIndex + step
+        while subtitles.indices.contains(nextIndex) {
+            let candidate = subtitles[nextIndex]
+            if !candidate.isGap {
+                return candidate.id
+            }
+            nextIndex += step
+        }
+        return nil
+    }
+
     func handleTextFocusChanged(
         segmentID: UUID,
         focused: Bool,
@@ -544,7 +597,11 @@ extension EditorCanvasView {
                 flush: true
             )
         } else if textInputNavigationController.pendingSubtitleEditorTransferTargetID != nil {
-            editorMode = editorMode.updatingFocusState(.transferring)
+            let preservedSegmentID = activeTextEditingTransferTargetID(fallback: segmentID)
+            editorMode = textEditingMode(mode, segmentID: preservedSegmentID)
+                .updatingSelectedSubtitleID(selectedSubtitleID ?? preservedSegmentID)
+                .updatingFocusState(.transferring)
+                .updatingKeyboardNavigation(active: textInputNavigationController.isKeyboardNavigationInteractionActive)
             logEditorInteractionTrace(
                 action: "text_focus",
                 phase: "blur_preserved_pending_transfer",
@@ -557,7 +614,13 @@ extension EditorCanvasView {
         } else if textInputNavigationController.shouldIgnoreFocusLossDuringSubtitleEditorAcquisition(
             for: segmentID
         ) {
-            editorMode = editorMode.updatingFocusState(.pendingAcquisition)
+            let preservedSegmentID = textInputNavigationController.keyboardNavigationCurrentSegmentID(
+                fallback: selectedSubtitleID ?? segmentID
+            ) ?? segmentID
+            editorMode = textEditingMode(mode, segmentID: preservedSegmentID)
+                .updatingSelectedSubtitleID(selectedSubtitleID ?? preservedSegmentID)
+                .updatingFocusState(.pendingAcquisition)
+                .updatingKeyboardNavigation(active: textInputNavigationController.isKeyboardNavigationInteractionActive)
             logEditorInteractionTrace(
                 action: "text_focus",
                 phase: "blur_preserved_acquisition_shield",
@@ -570,7 +633,13 @@ extension EditorCanvasView {
             // acquisition shield drains.
             return
         } else if textInputNavigationController.isKeyboardRetentionActive {
-            editorMode = editorMode.updatingFocusState(.keyboardRetained)
+            let preservedSegmentID = textInputNavigationController.keyboardNavigationCurrentSegmentID(
+                fallback: selectedSubtitleID ?? segmentID
+            ) ?? segmentID
+            editorMode = textEditingMode(mode, segmentID: preservedSegmentID)
+                .updatingSelectedSubtitleID(selectedSubtitleID ?? preservedSegmentID)
+                .updatingFocusState(.keyboardRetained)
+                .updatingKeyboardNavigation(active: textInputNavigationController.isKeyboardNavigationInteractionActive)
             logEditorInteractionTrace(
                 action: "text_focus",
                 phase: "blur_preserved_keyboard_retention",
@@ -627,9 +696,20 @@ extension EditorCanvasView {
         (timelineSubtitles.isEmpty ? editorSubtitles : timelineSubtitles).contains(where: { $0.id == preservedSegmentID }) {
             // Keep gap and post-gap selections alive even if UIKit delivers a stale blur
             // before the next editor field finishes claiming first responder.
+            let rearmedPreservedFocusAcquisition =
+                mode == .timeline
+                && !textInputNavigationController.hasPendingSubtitleEditorFocusAcquisition
+                && !textInputNavigationController.isKeyboardRetentionActive
+            if rearmedPreservedFocusAcquisition {
+                textInputNavigationController.prepareFastNavigationFocusAcquisition(
+                    to: preservedSegmentID
+                )
+            }
             editorMode = textEditingMode(mode, segmentID: preservedSegmentID)
                 .updatingSelectedSubtitleID(selectedSubtitleID ?? preservedSegmentID)
-                .updatingFocusState(.transferring)
+                .updatingFocusState(
+                    rearmedPreservedFocusAcquisition ? .pendingAcquisition : .transferring
+                )
                 .updatingKeyboardNavigation(active: textInputNavigationController.isKeyboardNavigationInteractionActive)
             logEditorInteractionTrace(
                 action: "text_focus",
@@ -637,10 +717,101 @@ extension EditorCanvasView {
                 source: "\(mode)",
                 fields: [
                     "target_segment_id": .string(segmentID.uuidString),
+                    "preserved_segment_id": .string(preservedSegmentID.uuidString),
+                    "rearmed_focus_acquisition": .bool(rearmedPreservedFocusAcquisition)
+                ],
+                flush: true
+            )
+        } else if mode == .timeline,
+                  suppressTimelineInlineTextFocusDuringUserNavigation,
+                  let preservedSegmentID = textInputNavigationController.keyboardNavigationCurrentSegmentID(
+                    fallback: selectedSubtitleID ?? segmentID
+                  ),
+                  (timelineSubtitles.isEmpty ? editorSubtitles : timelineSubtitles).contains(where: { $0.id == preservedSegmentID }) {
+            editorMode = textEditingMode(mode, segmentID: preservedSegmentID)
+                .updatingSelectedSubtitleID(selectedSubtitleID ?? preservedSegmentID)
+                .updatingFocusState(.transferring)
+                .updatingKeyboardNavigation(active: textInputNavigationController.isKeyboardNavigationInteractionActive)
+            logEditorInteractionTrace(
+                action: "text_focus",
+                phase: "blur_preserved_user_navigation_suppression",
+                source: "\(mode)",
+                fields: [
+                    "target_segment_id": .string(segmentID.uuidString),
                     "preserved_segment_id": .string(preservedSegmentID.uuidString)
                 ],
                 flush: true
             )
+        } else if mode == .timeline {
+            // A same-segment tap can briefly blur the inline UITextView before UIKit
+            // immediately re-focuses it. On the iPad, the final blur can also land a
+            // beat after the fast-navigation handoff target was recorded, so keep
+            // the same-segment edit session alive when any recent keyboard-
+            // preserving interaction is still within a tight window.
+            let hadRecentTargetKeyboardPreservingTouch =
+                textInputNavigationController.hadRecentKeyboardPreservingTouch(
+                    for: segmentID,
+                    maximumAge: 0.5
+                )
+            let hadAnyRecentKeyboardPreservingTouch =
+                textInputNavigationController.hasRecentKeyboardPreservingTouch(
+                    maximumAge: 0.5
+                )
+            guard KeyboardNavigationOverlayPolicy.shouldPreserveTimelineBlurForSameSegmentRefocus(
+                selectedSubtitleID: selectedSubtitleID,
+                blurredSegmentID: segmentID,
+                keyboardHeight: keyboardHeight,
+                keyboardHideBeganWithActiveTextInput: keyboardHideBeganWithActiveTextInput,
+                hadRecentTargetKeyboardPreservingTouch: hadRecentTargetKeyboardPreservingTouch,
+                hadAnyRecentKeyboardPreservingTouch: hadAnyRecentKeyboardPreservingTouch
+            ) else {
+                if isEditingTextInputMode(mode, segmentID: segmentID) {
+                    editorMode = .normal(selectedID: selectedSubtitleID)
+                    textInputNavigationController.cancelPendingSubtitleEditorTransfer()
+                    logEditorInteractionTrace(
+                        action: "text_focus",
+                        phase: "blur_dropped_to_normal",
+                        source: "\(mode)",
+                        fields: [
+                            "target_segment_id": .string(segmentID.uuidString),
+                            "drop_reason": .string("same_segment_guard_failed"),
+                            "selected_matches_blurred_segment": .bool(selectedSubtitleID == segmentID),
+                            "keyboard_hide_began_with_active_text_input": .bool(
+                                keyboardHideBeganWithActiveTextInput
+                            ),
+                            "had_recent_target_keyboard_preserving_touch": .bool(
+                                hadRecentTargetKeyboardPreservingTouch
+                            ),
+                            "had_any_recent_keyboard_preserving_touch": .bool(
+                                hadAnyRecentKeyboardPreservingTouch
+                            )
+                        ],
+                        flush: true
+                    )
+                }
+                return
+            }
+            textInputNavigationController.prepareFastNavigationFocusAcquisition(to: segmentID)
+            editorMode = textEditingMode(mode, segmentID: segmentID)
+                .updatingSelectedSubtitleID(selectedSubtitleID ?? segmentID)
+                .updatingFocusState(.pendingAcquisition)
+                .updatingKeyboardNavigation(active: textInputNavigationController.isKeyboardNavigationInteractionActive)
+            logEditorInteractionTrace(
+                action: "text_focus",
+                phase: "blur_preserved_same_segment_refocus",
+                source: "\(mode)",
+                fields: [
+                    "target_segment_id": .string(segmentID.uuidString),
+                    "had_recent_target_keyboard_preserving_touch": .bool(
+                        hadRecentTargetKeyboardPreservingTouch
+                    ),
+                    "had_any_recent_keyboard_preserving_touch": .bool(
+                        hadAnyRecentKeyboardPreservingTouch
+                    )
+                ],
+                flush: true
+            )
+            return
         } else if isEditingTextInputMode(mode, segmentID: segmentID) {
             editorMode = .normal(selectedID: selectedSubtitleID)
             textInputNavigationController.cancelPendingSubtitleEditorTransfer()

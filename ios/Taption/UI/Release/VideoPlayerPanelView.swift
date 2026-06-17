@@ -231,7 +231,14 @@ struct VideoPlayerPanelView: View {
                 }
                 .overlay(alignment: .trailing) {
                     if isVideoLoaded {
-                        VerticalVolumeSlider(player: player, volume: $volume, isInteracting: $isVolumeInteracting)
+                        VerticalVolumeSlider(
+                            player: player,
+                            volume: $volume,
+                            isInteracting: $isVolumeInteracting,
+                            preservesKeyboardOnTouch: preservesKeyboardOnTouch,
+                            onKeyboardPreservingTouchBegan: onKeyboardPreservingTouchBegan,
+                            onKeyboardPreservingTouchEnded: onKeyboardPreservingTouchEnded
+                        )
                             .padding(.trailing, volumeSliderTrailingPadding)
                     }
                 }
@@ -340,6 +347,7 @@ struct VideoPlayerPanelView: View {
 }
 private final class SystemVolumeBridge {
     static let shared = SystemVolumeBridge()
+    private static let disabledEnvironmentKey = "AISS_DISABLE_SYSTEM_VOLUME_BRIDGE"
 
     private let volumeView = MPVolumeView(
         frame: CGRect(x: -2000, y: -2000, width: 64, height: 44)
@@ -362,6 +370,16 @@ private final class SystemVolumeBridge {
     @MainActor
     func setSystemVolume(_ volume: Float) {
         let clamped = min(1, max(0, volume))
+        guard !Self.isDisabledForCurrentProcess else {
+            AutomationLogger.shared.log(
+                "system_volume_bridge_set_skipped",
+                fields: [
+                    "requested_volume": .double(Double(clamped)),
+                    "reason": .string("disabled_by_environment")
+                ]
+            )
+            return
+        }
         let requestID = UUID().uuidString
         queuedVolumeSetRequests.append((id: requestID, volume: clamped))
         AutomationLogger.shared.log(
@@ -377,7 +395,12 @@ private final class SystemVolumeBridge {
 
     @MainActor
     func warmupIfNeeded() {
+        guard !Self.isDisabledForCurrentProcess else { return }
         _ = ensureVolumeSlider()
+    }
+
+    private static var isDisabledForCurrentProcess: Bool {
+        ProcessInfo.processInfo.environment[disabledEnvironmentKey] == "1"
     }
 
     @MainActor
@@ -737,6 +760,9 @@ struct VerticalVolumeSlider: View {
     let player: AVPlayer?
     @Binding var volume: Float
     @Binding var isInteracting: Bool
+    let preservesKeyboardOnTouch: Bool
+    let onKeyboardPreservingTouchBegan: () -> Void
+    let onKeyboardPreservingTouchEnded: () -> Void
     private let volumeTrackHeight: CGFloat = 180
     private let volumeTrackWidth: CGFloat = 36
     private let volumeTrackSideInset: CGFloat = 10
@@ -748,6 +774,7 @@ struct VerticalVolumeSlider: View {
     private let volumeSliderTrackTopPadding: CGFloat = 6
 
     @State private var isDraggingVolume = false
+    @State private var isKeyboardPreservingTouchActive = false
 
     private var volumeSliderInteractionHeight: CGFloat {
         volumeTrackHeight + volumeSliderTrackVerticalPadding * 2
@@ -771,6 +798,7 @@ struct VerticalVolumeSlider: View {
                 .clipShape(Circle())
                 .contentShape(Rectangle())
                 .onTapGesture {
+                    beginKeyboardPreservingTouchIfNeeded()
                     AutomationLogger.shared.log(
                         "video_panel_volume_slider_tapped",
                         fields: [
@@ -830,6 +858,7 @@ struct VerticalVolumeSlider: View {
             }
         )
         .onDisappear {
+            endKeyboardPreservingTouchIfNeeded()
             VolumeSliderWindowOverlayManager.shared.uninstall()
         }
         .onChange(of: volume) { _, newValue in
@@ -944,6 +973,7 @@ struct VerticalVolumeSlider: View {
 
     /// UIKit 제스처 시작 시 호출 — isInteracting 활성화
     private func applyVolumeInteractionStart() {
+        beginKeyboardPreservingTouchIfNeeded()
         if !isInteracting {
             withAnimation(.easeInOut(duration: 0.2)) {
                 isInteracting = true
@@ -971,6 +1001,19 @@ struct VerticalVolumeSlider: View {
             withAnimation(.easeInOut(duration: 0.2)) {
                 isInteracting = false
             }
+            endKeyboardPreservingTouchIfNeeded()
         }
+    }
+
+    private func beginKeyboardPreservingTouchIfNeeded() {
+        guard preservesKeyboardOnTouch, !isKeyboardPreservingTouchActive else { return }
+        isKeyboardPreservingTouchActive = true
+        onKeyboardPreservingTouchBegan()
+    }
+
+    private func endKeyboardPreservingTouchIfNeeded() {
+        guard isKeyboardPreservingTouchActive else { return }
+        isKeyboardPreservingTouchActive = false
+        onKeyboardPreservingTouchEnded()
     }
 }

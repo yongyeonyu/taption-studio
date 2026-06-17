@@ -47,6 +47,7 @@ extension EditorCanvasView {
 
     func dismissActiveSubtitleEditor() {
         cancelDeferredSubtitleEditTextFocus()
+        suppressTimelineInlineTextFocusDuringUserNavigation = false
         subtitleEditTextFocusTargetID = nil
         textInputNavigationController.clear()
         editorMode = .normal(selectedID: selectedSubtitleID)

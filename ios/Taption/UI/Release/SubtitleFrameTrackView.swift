@@ -437,6 +437,7 @@ struct SubtitleFrameTrackView: View {
                         onAddSubtitleFromSilenceSegment: callbacks.onAddSubtitleFromSilenceSegment,
                         activeEditingSegmentID: context.editingSubtitleID,
                         keyboardNavigationController: context.keyboardNavigationController,
+                        suppressesTextFocusAcquisition: context.suppressesInlineTextFocusAcquisition,
                         onDismissEditingTouch: callbacks.onDismissEditingTouch,
                         onBeginTextEditing: callbacks.onBeginSubtitleTextEditing,
                         onEditText: callbacks.onEditSubtitleText,

@@ -10,9 +10,11 @@ struct SubtitleGlobalCanvasView: View {
     @Binding var viewportState: TimelineViewportState
     let followsPlaybackCentered: Bool
     var showsPlayheadIndicator = true
+    var prefersHighPriorityScrubGesture = true
     let onUserNavigationStarted: () -> Void
     let onScrubFrame: (Int, Bool) -> Void
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
+    @State private var isScrubGestureActive = false
 
     var body: some View {
         GeometryReader { proxy in
@@ -35,8 +37,12 @@ struct SubtitleGlobalCanvasView: View {
             Canvas(rendersAsynchronously: true) { context, canvasSize in
                 draw(snapshot: snapshot, in: CGRect(origin: .zero, size: canvasSize), context: context)
             }
-            .contentShape(Rectangle())
-            .highPriorityGesture(scrubGesture(snapshot: snapshot, width: size.width))
+            .modifier(
+                GlobalCanvasScrubGestureModifier(
+                    scrubGesture: scrubGesture(snapshot: snapshot, width: size.width),
+                    prefersHighPriorityGesture: prefersHighPriorityScrubGesture
+                )
+            )
             .accessibilityElement(children: .ignore)
             .accessibilityLabel("Global canvas")
             .accessibilityValue(accessibilityValue(snapshot))
@@ -55,12 +61,19 @@ struct SubtitleGlobalCanvasView: View {
             }
         }
         .frame(minHeight: 28)
+        .onDisappear {
+            isScrubGestureActive = false
+        }
     }
 
-    private func scrubGesture(snapshot: SubtitleGlobalCanvasSnapshot, width: CGFloat) -> some Gesture {
-        DragGesture(minimumDistance: 0, coordinateSpace: .local)
+    private func scrubGesture(snapshot: SubtitleGlobalCanvasSnapshot, width: CGFloat) -> AnyGesture<DragGesture.Value> {
+        AnyGesture(
+            DragGesture(minimumDistance: 0, coordinateSpace: .local)
             .onChanged { value in
-                onUserNavigationStarted()
+                if !isScrubGestureActive {
+                    isScrubGestureActive = true
+                    onUserNavigationStarted()
+                }
                 navigate(
                     toViewportX: value.location.x,
                     snapshot: snapshot,
@@ -69,13 +82,18 @@ struct SubtitleGlobalCanvasView: View {
                 )
             }
             .onEnded { value in
+                if !isScrubGestureActive {
+                    onUserNavigationStarted()
+                }
                 navigate(
                     toViewportX: value.location.x,
                     snapshot: snapshot,
                     width: width,
                     finished: true
                 )
+                isScrubGestureActive = false
             }
+        )
     }
 
     private func navigate(
@@ -257,5 +275,22 @@ struct SubtitleGlobalCanvasView: View {
         )
         let relative = (snapshot.playheadFraction - snapshot.viewportStartFraction) / viewportSpan
         return max(0, min(1, CGFloat(relative)))
+    }
+}
+
+private struct GlobalCanvasScrubGestureModifier: ViewModifier {
+    let scrubGesture: AnyGesture<DragGesture.Value>
+    let prefersHighPriorityGesture: Bool
+
+    func body(content: Content) -> some View {
+        if prefersHighPriorityGesture {
+            content
+                .contentShape(Rectangle())
+                .highPriorityGesture(scrubGesture)
+        } else {
+            content
+                .contentShape(Rectangle())
+                .gesture(scrubGesture)
+        }
     }
 }

@@ -18,6 +18,7 @@ struct SubtitleMultilineTextInputView: UIViewRepresentable {
     var onEscapePressed: (() -> Void)?
     var onTabPressed: (() -> Void)? = nil
     var isInputLocked = false
+    var allowsFocusAcquisition = true
     var keepsKeyboardLocked = false
 
     func makeCoordinator() -> Coordinator {
@@ -108,7 +109,9 @@ struct SubtitleMultilineTextInputView: UIViewRepresentable {
             }
         }
 
-        if isFocused, !uiView.isFirstResponder {
+        if !allowsFocusAcquisition {
+            context.coordinator.cancelPendingFocusRetry()
+        } else if isFocused, !uiView.isFirstResponder {
             context.coordinator.requestFocus(for: uiView)
         } else if !isFocused, uiView.isFirstResponder {
             context.coordinator.cancelPendingFocusRetry()
@@ -287,6 +290,22 @@ struct SubtitleMultilineTextInputView: UIViewRepresentable {
                 if !endedActiveRegistration {
                     logTextFocusEvent(
                         phase: "did_end_ignored_stale_registration",
+                        textView: textView,
+                        flush: true
+                    )
+                    return
+                }
+                if parent.keyboardNavigationMode == .timeline,
+                   keyboardNavigationController.hadRecentKeyboardPreservingTouch(
+                    for: keyboardNavigationSegmentID
+                   ) {
+                    parent.isFocused = true
+                    keyboardNavigationController.prepareFastNavigationFocusAcquisition(
+                        to: keyboardNavigationSegmentID
+                    )
+                    requestFocus(for: textView)
+                    logTextFocusEvent(
+                        phase: "did_end_ignored_recent_keyboard_preserving_touch",
                         textView: textView,
                         flush: true
                     )

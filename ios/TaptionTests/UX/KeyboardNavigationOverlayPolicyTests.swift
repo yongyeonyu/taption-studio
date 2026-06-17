@@ -10,6 +10,75 @@ struct KeyboardNavigationOverlayPolicyTests {
         #expect(KeyboardNavigationOverlayMode(forcedEnvironmentValue: "unknown") == nil)
     }
 
+    @Test func textEditingTransferPreservesKeyboardForExistingEditingTarget() {
+        #expect(
+            KeyboardNavigationOverlayPolicy.shouldPreserveKeyboardForTextEditingTransfer(
+                hasCurrentEditingTarget: true,
+                controllerRoutesSpecialNavigationToTextEditing: false
+            )
+        )
+    }
+
+    @Test func textEditingTransferPreservesKeyboardForSpecialNavigationRouteWithoutEditingID() {
+        #expect(
+            KeyboardNavigationOverlayPolicy.shouldPreserveKeyboardForTextEditingTransfer(
+                hasCurrentEditingTarget: false,
+                controllerRoutesSpecialNavigationToTextEditing: true
+            )
+        )
+        #expect(
+            !KeyboardNavigationOverlayPolicy.shouldPreserveKeyboardForTextEditingTransfer(
+                hasCurrentEditingTarget: false,
+                controllerRoutesSpecialNavigationToTextEditing: false
+            )
+        )
+    }
+
+    @Test func sameSegmentTimelineBlurPreservedForRecentKeyboardTouchFromIpadLogShape() {
+        let selectedID = UUID()
+
+        #expect(
+            KeyboardNavigationOverlayPolicy.shouldPreserveTimelineBlurForSameSegmentRefocus(
+                selectedSubtitleID: selectedID,
+                blurredSegmentID: selectedID,
+                keyboardHeight: 403,
+                keyboardHideBeganWithActiveTextInput: false,
+                hadRecentTargetKeyboardPreservingTouch: false,
+                hadAnyRecentKeyboardPreservingTouch: true
+            )
+        )
+    }
+
+    @Test func sameSegmentTimelineBlurNotPreservedWithoutRecentKeyboardTouch() {
+        let selectedID = UUID()
+
+        #expect(
+            !KeyboardNavigationOverlayPolicy.shouldPreserveTimelineBlurForSameSegmentRefocus(
+                selectedSubtitleID: selectedID,
+                blurredSegmentID: selectedID,
+                keyboardHeight: 403,
+                keyboardHideBeganWithActiveTextInput: false,
+                hadRecentTargetKeyboardPreservingTouch: false,
+                hadAnyRecentKeyboardPreservingTouch: false
+            )
+        )
+    }
+
+    @Test func sameSegmentTimelineBlurNotPreservedAfterKeyboardHideBegins() {
+        let selectedID = UUID()
+
+        #expect(
+            !KeyboardNavigationOverlayPolicy.shouldPreserveTimelineBlurForSameSegmentRefocus(
+                selectedSubtitleID: selectedID,
+                blurredSegmentID: selectedID,
+                keyboardHeight: 403,
+                keyboardHideBeganWithActiveTextInput: true,
+                hadRecentTargetKeyboardPreservingTouch: true,
+                hadAnyRecentKeyboardPreservingTouch: true
+            )
+        )
+    }
+
     @Test func resolvedCenterKeepsMoveHandleAboveKeyboardBounds() {
         let container = CGSize(width: 1194, height: 834)
         let keyboardHeight: CGFloat = 320
@@ -536,7 +605,7 @@ struct KeyboardNavigationOverlayPolicyTests {
             )
         )
         #expect(
-            KeyboardNavigationOverlayPolicy.shouldDismissEditingOnSoftwareKeyboardHide(
+            !KeyboardNavigationOverlayPolicy.shouldDismissEditingOnSoftwareKeyboardHide(
                 keyboardHeight: 320,
                 isFloatingNavigationInteractionActive: false,
                 isKeyboardRetentionActive: false,
@@ -550,7 +619,7 @@ struct KeyboardNavigationOverlayPolicyTests {
             )
         )
         #expect(
-            KeyboardNavigationOverlayPolicy.shouldDismissEditingOnSoftwareKeyboardHide(
+            !KeyboardNavigationOverlayPolicy.shouldDismissEditingOnSoftwareKeyboardHide(
                 keyboardHeight: 320,
                 isFloatingNavigationInteractionActive: false,
                 isKeyboardRetentionActive: false,

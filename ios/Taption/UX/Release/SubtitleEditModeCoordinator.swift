@@ -170,7 +170,11 @@ extension EditorCanvasView {
         subtitleEditorScrollFollowSource = .keyboardNavigation
         timelineNavigationFocusFrame = index.centerFrame(for: targetID)
             ?? selectionCenterFrame(for: targetID)
-        onSelectSubtitle(targetID)
+        // Keep fast vertical navigation aligned with the older inline-edit
+        // contract: special next/previous should move the playback anchor with
+        // the selected segment so follow-up scrubs do not start from stale
+        // player time.
+        onSelectSubtitleWithPlayhead(targetID, nil)
         timelineSelectionFollowBehavior = .keepVisible(edgeInset: 120)
         timelineSelectionFocusToken = "subtitle-edit-vertical-nav:\(targetID.uuidString):\(UUID().uuidString)"
         pendingSubtitleSplitDraft = nil
@@ -182,7 +186,7 @@ extension EditorCanvasView {
     }
 
     private var subtitleEditModeNavigationSubtitles: [SubtitleSegment] {
-        editorSubtitles.isEmpty ? timelineSubtitles : editorSubtitles
+        timelineSubtitles.isEmpty ? editorSubtitles : timelineSubtitles
     }
 
     private func requestImmediateSubtitleEditTextFocus(to segmentID: UUID) {
@@ -263,11 +267,15 @@ extension SubtitleFrameTrackView {
             sensitivity: TimelineTrackpadView.globalCanvasPanSensitivity,
             horizontalMultiplier: editorInterfaceSettings.trackpadHorizontalSensitivityMultiplier
         )
-        context.viewportState.wrappedValue.centerOnFrame(
-            targetFrame,
-            totalFrames: resolvedTotalFrames,
+        let targetContentX = layout.contentWidth
+            * CGFloat(targetFrame)
+            / CGFloat(resolvedTotalFrames)
+        context.viewportState.wrappedValue.revealContentRange(
             viewportWidth: layout.viewportWidth,
-            contentWidth: layout.contentWidth
+            contentWidth: layout.contentWidth,
+            startContentX: targetContentX,
+            endContentX: targetContentX,
+            edgeInset: 120
         )
 
         if finished || editModeSegmentPanLastFrame != targetFrame {

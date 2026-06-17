@@ -5,12 +5,17 @@
 //  Created by 소설가유모씨 on 5/17/26.
 //
 
+import Foundation
 import XCTest
 
 final class TaptionUITests: XCTestCase {
     private let localVideoPath = "/Users/u_mo_c/Downloads/ai_subtitle_studio/.codex_work/bench/subtitle_bench_60s_1080p.mp4"
     private let localSrtPath = "/Users/u_mo_c/Downloads/ai_subtitle_studio/.codex_work/bench/subtitle_bench_60s_1080p.srt"
     private let longScrollbarSrtPath = "/Users/u_mo_c/Documents/taption/ios/Reports/Fixtures/subtitle_editor_scrollbar_long.srt"
+    private let ipadBurstReproBenchVideoPath = "/Users/u_mo_c/Downloads/ai_subtitle_studio/.codex_work/bench/subtitle_bench_60s_1080p.mp4"
+    private let ipadBurstReproSrtPath = "/Users/u_mo_c/Documents/taption/ios/Reports/Fixtures/ipad_keyboard_burst_repro.srt"
+    private let longReproVideoPath = "/Users/u_mo_c/Library/Application Support/AI Subtitle Studio/dataset/video_preview_cache/X5_시승기_후반_b412cadc4a33d21adff5_preview_720p_hevc.mp4"
+    private let longReproSrtPath = "/Users/u_mo_c/Library/Application Support/AI Subtitle Studio/projects/X5_시승기_후반.assets/subtitles/final.srt"
     private let firstSubtitleText = "감사합니다"
     private let openFileTitle = "File"
     private let videoTitle = "Video"
@@ -24,6 +29,8 @@ final class TaptionUITests: XCTestCase {
     private let helpTitle = "Help"
     private let exitTitle = "Exit"
     private let seekZeroTitle = "Zero"
+    private var currentDiagnosticsStartDate: Date?
+    private var currentDiagnosticsRootURL: URL?
 
     override func setUpWithError() throws {
         // Put setup code here. This method is called before the invocation of each test method in the class.
@@ -46,6 +53,19 @@ final class TaptionUITests: XCTestCase {
         extraEnvironment: [String: String] = [:]
     ) -> XCUIApplication {
         let app = XCUIApplication()
+        let diagnosticsRoot: URL = ProcessInfo.processInfo.environment["TAPTION_UI_TEST_LOG_ROOT"].map { containerPath in
+            URL(fileURLWithPath: containerPath, isDirectory: true)
+                .appendingPathComponent("tmp/TaptionTemporaryWorkspace/Diagnostics/Automation/uitest", isDirectory: true)
+                .appendingPathComponent(UUID().uuidString, isDirectory: true)
+        } ?? FileManager.default.temporaryDirectory
+            .appendingPathComponent("TaptionUITestDiagnostics", isDirectory: true)
+            .appendingPathComponent(UUID().uuidString, isDirectory: true)
+        currentDiagnosticsRootURL = diagnosticsRoot
+        try? FileManager.default.removeItem(at: diagnosticsRoot)
+        try? FileManager.default.createDirectory(
+            at: diagnosticsRoot,
+            withIntermediateDirectories: true
+        )
         app.launchEnvironment["AISS_PRELOAD_LOCAL_FIXTURE"] = "1"
         app.launchEnvironment["AISS_DISABLE_PLAYER_FOR_UI_TESTS"] = "1"
         app.launchEnvironment["AISS_MAX_PRELOAD_SEGMENTS"] = maxPreloadSegments
@@ -55,6 +75,12 @@ final class TaptionUITests: XCTestCase {
         app.launchEnvironment["AISS_APP_CHANNEL"] = "internal"
         app.launchEnvironment["AISS_PRODUCT_SURFACE"] = "beta"
         app.launchEnvironment["AISS_ENABLE_KEYBOARD_HIDE_DEBUG"] = "1"
+        app.launchEnvironment["AISS_AUTOMATION_LOG_PATH"] = diagnosticsRoot
+            .appendingPathComponent("latest.jsonl", isDirectory: false)
+            .path
+        app.launchEnvironment["AISS_INTERACTION_LOG_PATH"] = diagnosticsRoot
+            .appendingPathComponent("input.jsonl", isDirectory: false)
+            .path
         for (key, value) in extraEnvironment {
             app.launchEnvironment[key] = value
         }
@@ -65,8 +91,497 @@ final class TaptionUITests: XCTestCase {
             app.launchEnvironment["AISS_FORCE_HELP_SCREEN"] = "1"
         }
         app.launchArguments.append(contentsOf: ["-AppleLanguages", "(en)", "-AppleLocale", "en_US"])
+        currentDiagnosticsStartDate = Date().addingTimeInterval(-0.25)
         app.launch()
         return app
+    }
+
+    private func diagnosticsLogURL(fileName: String) throws -> URL {
+        guard let currentDiagnosticsRootURL else {
+            throw NSError(
+                domain: "TaptionUITests.Diagnostics",
+                code: 1,
+                userInfo: [NSLocalizedDescriptionKey: "missing current diagnostics root"]
+            )
+        }
+        return currentDiagnosticsRootURL
+            .appendingPathComponent(fileName, isDirectory: false)
+    }
+
+    private func diagnosticsTimestamp(_ value: Any?) -> Date? {
+        guard let timestamp = value as? String else { return nil }
+        let formatter = ISO8601DateFormatter()
+        formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        return formatter.date(from: timestamp)
+    }
+
+    private func currentDiagnosticsEntriesSnapshot(fileName: String) throws -> [[String: Any]] {
+        let url = try diagnosticsLogURL(fileName: fileName)
+        let contents = try String(contentsOf: url, encoding: .utf8)
+        let lines = contents.split(whereSeparator: \.isNewline)
+        let startDate = currentDiagnosticsStartDate ?? .distantPast
+        return lines.compactMap { line -> [String: Any]? in
+            guard let data = line.data(using: .utf8),
+                  let object = try? JSONSerialization.jsonObject(with: data),
+                  let dictionary = object as? [String: Any] else {
+                return nil
+            }
+            guard let timestamp = diagnosticsTimestamp(dictionary["timestamp"]) else {
+                return nil
+            }
+            return timestamp >= startDate ? dictionary : nil
+        }
+    }
+
+    private func readDiagnosticsEntries(
+        fileName: String,
+        timeout: TimeInterval = 2
+    ) -> [[String: Any]] {
+        let deadline = Date().addingTimeInterval(timeout)
+        var lastErrorDescription = "missing \(fileName)"
+
+        while Date() < deadline {
+            do {
+                let entries = try currentDiagnosticsEntriesSnapshot(fileName: fileName)
+                if !entries.isEmpty {
+                    return entries
+                }
+                lastErrorDescription = "no current-run entries in \(fileName)"
+            } catch {
+                lastErrorDescription = error.localizedDescription
+            }
+            RunLoop.current.run(until: Date().addingTimeInterval(0.05))
+        }
+
+        XCTFail("Failed to load current-run diagnostics from \(fileName): \(lastErrorDescription)")
+        return []
+    }
+
+    private func inputDiagnosticsEntries(timeout: TimeInterval = 2) -> [[String: Any]] {
+        readDiagnosticsEntries(fileName: "input.jsonl", timeout: timeout)
+    }
+
+    private func latestDiagnosticsEntries(timeout: TimeInterval = 2) -> [[String: Any]] {
+        readDiagnosticsEntries(fileName: "latest.jsonl", timeout: timeout)
+    }
+
+    private func assertRecentNextTouchUsesTouchDownOrdering(step: String) {
+        let inputEntries = inputDiagnosticsEntries(timeout: 3)
+
+        guard let beganIndex = inputEntries.lastIndex(where: {
+            ($0["event"] as? String) == "input_touch_special_button"
+                && ($0["action"] as? String) == "next"
+                && ($0["phase"] as? String) == "began"
+        }) else {
+            XCTFail("\(step) missing next-button touch-began diagnostics")
+            return
+        }
+
+        let beganEntry = inputEntries[beganIndex]
+        let subsequentEntries = inputEntries.suffix(from: beganIndex + 1)
+
+        guard let actionEntry = subsequentEntries.first(where: {
+            ($0["event"] as? String) == "input_trackpad_special_action"
+                && ($0["action"] as? String) == "edit_next"
+        }) else {
+            XCTFail("\(step) missing edit_next diagnostics after touch-began")
+            return
+        }
+
+        guard let endedEntry = subsequentEntries.first(where: {
+            ($0["event"] as? String) == "input_touch_special_button"
+                && ($0["action"] as? String) == "next"
+                && ($0["phase"] as? String) == "ended"
+        }) else {
+            XCTFail("\(step) missing next-button touch-ended diagnostics")
+            return
+        }
+
+        guard let beganDate = diagnosticsTimestamp(beganEntry["timestamp"]),
+              let actionDate = diagnosticsTimestamp(actionEntry["timestamp"]),
+              let endedDate = diagnosticsTimestamp(endedEntry["timestamp"]) else {
+            XCTFail("\(step) missing readable touch-order timestamps")
+            return
+        }
+
+        XCTAssertLessThan(
+            beganDate,
+            actionDate,
+            "\(step) should start next-button interaction on touch-down before edit_next fires"
+        )
+        XCTAssertLessThan(
+            actionDate,
+            endedDate,
+            "\(step) should keep the touch active until after edit_next fires"
+        )
+        XCTAssertGreaterThan(
+            endedDate.timeIntervalSince(beganDate),
+            0.03,
+            "\(step) should keep a real touch-down window instead of a tap-up-only immediate action"
+        )
+    }
+
+    private func assertCurrentRunDiagnosticsHaveNoKeyboardDropSignals(step: String) {
+        let inputEntries = inputDiagnosticsEntries(timeout: 3)
+        let latestEntries = latestDiagnosticsEntries(timeout: 3)
+
+        let inputFailures = inputEntries.filter {
+            ($0["event"] as? String) == "input_text_focus"
+                && ($0["phase"] as? String) == "focus_retry_exhausted"
+        }
+        XCTAssertTrue(
+            inputFailures.isEmpty,
+            "\(step) should not emit focus_retry_exhausted in the current run"
+        )
+
+        let keyboardHideDismissals = inputEntries.filter {
+            ($0["event"] as? String) == "input_editor_trace"
+                && ($0["action"] as? String) == "keyboard_hide"
+        }
+        XCTAssertTrue(
+            keyboardHideDismissals.isEmpty,
+            "\(step) should not emit keyboard-hide diagnostics in the current run"
+        )
+
+        let focusDropsToNormal = inputEntries.filter {
+            ($0["event"] as? String) == "input_editor_trace"
+                && ($0["action"] as? String) == "text_focus"
+                && ($0["phase"] as? String) == "blur_dropped_to_normal"
+        }
+        XCTAssertTrue(
+            focusDropsToNormal.isEmpty,
+            "\(step) should not drop the inline editor to normal from a blur event in the current run"
+        )
+
+        let editorSessionExits = latestEntries.filter {
+            ($0["event"] as? String) == "editor_session_exited"
+        }
+        XCTAssertTrue(
+            editorSessionExits.isEmpty,
+            "\(step) should not emit editor_session_exited in the current run"
+        )
+    }
+
+    private func assertCurrentRunDiagnosticsSuppressScrubTransfer(step: String) {
+        let deadline = Date().addingTimeInterval(3)
+        var lastFailureDescription = "missing scrub-transfer diagnostics"
+
+        while Date() < deadline {
+            do {
+                let inputEntries = try currentDiagnosticsEntriesSnapshot(fileName: "input.jsonl")
+
+                guard let suppressedEntry = inputEntries.last(where: {
+                    ($0["event"] as? String) == "input_editor_trace"
+                        && ($0["action"] as? String) == "selected_subtitle_change"
+                        && ($0["phase"] as? String) == "applied_without_text_transfer"
+                        && ($0["suppressed_text_transfer"] as? Bool) == true
+                }) else {
+                    lastFailureDescription = "missing scrub-driven selected_subtitle_change suppression diagnostics"
+                    RunLoop.current.run(until: Date().addingTimeInterval(0.05))
+                    continue
+                }
+
+                guard let suppressedDate = diagnosticsTimestamp(suppressedEntry["timestamp"]) else {
+                    lastFailureDescription = "missing readable suppression timestamp"
+                    RunLoop.current.run(until: Date().addingTimeInterval(0.05))
+                    continue
+                }
+
+                guard let scrubBeginEntry = inputEntries.last(where: {
+                    guard ($0["event"] as? String) == "input_editor_trace",
+                          ($0["action"] as? String) == "timeline_user_navigation",
+                          ($0["phase"] as? String) == "began",
+                          ($0["cancels_pending_text_editing_transfer"] as? Bool) == true,
+                          let timestamp = diagnosticsTimestamp($0["timestamp"]) else {
+                        return false
+                    }
+                    return timestamp <= suppressedDate
+                }) else {
+                    lastFailureDescription = "missing timeline scrub begin diagnostics with transfer cancellation before suppression"
+                    RunLoop.current.run(until: Date().addingTimeInterval(0.05))
+                    continue
+                }
+
+                let scrubBeginDate = diagnosticsTimestamp(scrubBeginEntry["timestamp"]) ?? suppressedDate
+
+                guard let cancelledEntry = inputEntries.last(where: {
+                    guard ($0["event"] as? String) == "input_text_navigation_lifecycle",
+                          ($0["phase"] as? String) == "focus_transfer_cancelled_preserved",
+                          let timestamp = diagnosticsTimestamp($0["timestamp"]) else {
+                        return false
+                    }
+                    return timestamp >= scrubBeginDate && timestamp <= suppressedDate
+                }) else {
+                    lastFailureDescription = "missing focus_transfer_cancelled_preserved between scrub begin and suppression"
+                    RunLoop.current.run(until: Date().addingTimeInterval(0.05))
+                    continue
+                }
+
+                XCTAssertEqual(
+                    cancelledEntry["pending_transfer_id"] as? String ?? "",
+                    "",
+                    "\(step) should clear the pending transfer when scrub begins"
+                )
+
+                let suppressionSource = suppressedEntry["suppression_source"] as? String ?? ""
+                XCTAssertTrue(
+                    suppressionSource == "globalCanvas" || suppressionSource == "timelineTrackpad",
+                    "\(step) should suppress transfer only for scrub-driven selection changes, got \(suppressionSource)"
+                )
+                XCTAssertEqual(
+                    suppressedEntry["keyboard_pending_transfer_id"] as? String ?? "",
+                    "",
+                    "\(step) should not leave a pending transfer after scrub-driven selection change"
+                )
+                return
+            } catch {
+                lastFailureDescription = error.localizedDescription
+            }
+            RunLoop.current.run(until: Date().addingTimeInterval(0.05))
+        }
+
+        XCTFail("\(step) \(lastFailureDescription)")
+    }
+
+    private func assertCurrentRunDiagnosticsResumeNextWithoutStaleTransfer(step: String) {
+        let deadline = Date().addingTimeInterval(3)
+        var lastFailureDescription = "missing resumed-next diagnostics"
+
+        while Date() < deadline {
+            do {
+                let inputEntries = try currentDiagnosticsEntriesSnapshot(fileName: "input.jsonl")
+
+                guard let resumedNextTouchBegan = inputEntries.last(where: {
+                    ($0["event"] as? String) == "input_touch_special_button"
+                        && ($0["action"] as? String) == "next"
+                        && ($0["phase"] as? String) == "began"
+                }) else {
+                    lastFailureDescription = "missing resumed-next touch-began diagnostics"
+                    RunLoop.current.run(until: Date().addingTimeInterval(0.05))
+                    continue
+                }
+
+                guard let resumedNextDate = diagnosticsTimestamp(resumedNextTouchBegan["timestamp"]) else {
+                    lastFailureDescription = "missing readable resumed-next timestamp"
+                    RunLoop.current.run(until: Date().addingTimeInterval(0.05))
+                    continue
+                }
+
+                guard let existingTargetEntry = inputEntries.first(where: {
+                    guard ($0["event"] as? String) == "input_editor_trace",
+                          ($0["action"] as? String) == "selected_subtitle_change",
+                          ($0["phase"] as? String) == "applied_existing_editing_target",
+                          ($0["is_existing_editing_target"] as? Bool) == true,
+                          let timestamp = diagnosticsTimestamp($0["timestamp"]) else {
+                        return false
+                    }
+                    return timestamp >= resumedNextDate
+                }) else {
+                    lastFailureDescription = "missing applied_existing_editing_target after resumed next"
+                    RunLoop.current.run(until: Date().addingTimeInterval(0.05))
+                    continue
+                }
+
+                XCTAssertEqual(
+                    existingTargetEntry["keyboard_pending_transfer_id"] as? String ?? "",
+                    "",
+                    "\(step) should not leave a pending transfer after resumed next"
+                )
+                XCTAssertEqual(
+                    existingTargetEntry["stale_pending_transfer_id"] as? String ?? "",
+                    "",
+                    "\(step) should not carry a stale transfer id when the existing editing target is reused"
+                )
+                XCTAssertEqual(
+                    existingTargetEntry["selected_segment_is_gap"] as? Bool ?? true,
+                    false,
+                    "\(step) should resume inline editing on a non-gap subtitle after next"
+                )
+                XCTAssertEqual(
+                    existingTargetEntry["video_current_frame"] as? Int,
+                    existingTargetEntry["selected_segment_start_frame"] as? Int,
+                    "\(step) should sync playback to the resumed target segment start frame"
+                )
+                return
+            } catch {
+                lastFailureDescription = error.localizedDescription
+            }
+            RunLoop.current.run(until: Date().addingTimeInterval(0.05))
+        }
+
+        XCTFail("\(step) \(lastFailureDescription)")
+    }
+
+    private func assertCurrentRunDiagnosticsRecentNextSyncsPlayback(step: String) {
+        let deadline = Date().addingTimeInterval(3)
+        var lastFailureDescription = "missing next-playback sync diagnostics"
+
+        while Date() < deadline {
+            do {
+                let inputEntries = try currentDiagnosticsEntriesSnapshot(fileName: "input.jsonl")
+
+                guard let nextTouchBegan = inputEntries.last(where: {
+                    ($0["event"] as? String) == "input_touch_special_button"
+                        && ($0["action"] as? String) == "next"
+                        && ($0["phase"] as? String) == "began"
+                }) else {
+                    lastFailureDescription = "missing recent next touch-began diagnostics"
+                    RunLoop.current.run(until: Date().addingTimeInterval(0.05))
+                    continue
+                }
+
+                guard let nextDate = diagnosticsTimestamp(nextTouchBegan["timestamp"]) else {
+                    lastFailureDescription = "missing readable next touch timestamp"
+                    RunLoop.current.run(until: Date().addingTimeInterval(0.05))
+                    continue
+                }
+
+                guard let syncEntry = inputEntries.first(where: {
+                    guard ($0["event"] as? String) == "input_editor_trace",
+                          ($0["action"] as? String) == "selected_subtitle_change",
+                          let phase = $0["phase"] as? String,
+                          (phase == "applied_text_transfer" || phase == "applied_existing_editing_target"),
+                          let timestamp = diagnosticsTimestamp($0["timestamp"]) else {
+                        return false
+                    }
+                    return timestamp >= nextDate
+                }) else {
+                    lastFailureDescription = "missing selected_subtitle_change sync entry after next"
+                    RunLoop.current.run(until: Date().addingTimeInterval(0.05))
+                    continue
+                }
+
+                XCTAssertEqual(
+                    syncEntry["selected_segment_is_gap"] as? Bool ?? true,
+                    false,
+                    "\(step) should keep next-row playback sync on a non-gap subtitle"
+                )
+                XCTAssertEqual(
+                    syncEntry["video_current_frame"] as? Int,
+                    syncEntry["selected_segment_start_frame"] as? Int,
+                    "\(step) should sync playback to the target segment start frame after next"
+                )
+                return
+            } catch {
+                lastFailureDescription = error.localizedDescription
+            }
+            RunLoop.current.run(until: Date().addingTimeInterval(0.05))
+        }
+
+        XCTFail("\(step) \(lastFailureDescription)")
+    }
+
+    private func assertCurrentRunDiagnosticsRecordKeyboardPreservingTouch(step: String) {
+        let deadline = Date().addingTimeInterval(3)
+        var lastFailureDescription = "missing keyboard-preserving touch diagnostics"
+
+        while Date() < deadline {
+            do {
+                let inputEntries = try currentDiagnosticsEntriesSnapshot(fileName: "input.jsonl")
+
+                guard let beganEntry = inputEntries.last(where: {
+                    ($0["event"] as? String) == "input_text_navigation_lifecycle"
+                        && ($0["phase"] as? String) == "keyboard_navigation_interaction_began"
+                }) else {
+                    lastFailureDescription = "missing keyboard_navigation_interaction_began"
+                    RunLoop.current.run(until: Date().addingTimeInterval(0.05))
+                    continue
+                }
+
+                let beganDate = diagnosticsTimestamp(beganEntry["timestamp"]) ?? .distantPast
+                guard let endedEntry = inputEntries.first(where: {
+                    guard ($0["event"] as? String) == "input_text_navigation_lifecycle",
+                          ($0["phase"] as? String) == "keyboard_navigation_interaction_ended_preserved",
+                          let timestamp = diagnosticsTimestamp($0["timestamp"]) else {
+                        return false
+                    }
+                    return timestamp >= beganDate
+                }) else {
+                    lastFailureDescription = "missing keyboard_navigation_interaction_ended_preserved"
+                    RunLoop.current.run(until: Date().addingTimeInterval(0.05))
+                    continue
+                }
+
+                XCTAssertEqual(
+                    endedEntry["preserve_retention"] as? Bool ?? false,
+                    true,
+                    "\(step) should preserve keyboard retention when the recent touch ends"
+                )
+                return
+            } catch {
+                lastFailureDescription = error.localizedDescription
+            }
+            RunLoop.current.run(until: Date().addingTimeInterval(0.05))
+        }
+
+        XCTFail("\(step) \(lastFailureDescription)")
+    }
+
+    private func assertCurrentRunDiagnosticsPreserveSameSegmentBlur(step: String) {
+        let deadline = Date().addingTimeInterval(3)
+        var lastFailureDescription = "missing same-segment blur preservation diagnostics"
+
+        while Date() < deadline {
+            do {
+                let inputEntries = try currentDiagnosticsEntriesSnapshot(fileName: "input.jsonl")
+
+                guard let injectedEntry = inputEntries.last(where: {
+                    ($0["event"] as? String) == "input_editor_trace"
+                        && ($0["action"] as? String) == "text_focus"
+                        && ($0["phase"] as? String) == "synthetic_same_segment_blur_injected"
+                }) else {
+                    lastFailureDescription = "missing synthetic_same_segment_blur_injected"
+                    RunLoop.current.run(until: Date().addingTimeInterval(0.05))
+                    continue
+                }
+
+                let injectedDate = diagnosticsTimestamp(injectedEntry["timestamp"]) ?? .distantPast
+                guard let preservedEntry = inputEntries.first(where: {
+                    guard ($0["event"] as? String) == "input_editor_trace",
+                          ($0["action"] as? String) == "text_focus",
+                          ($0["phase"] as? String) == "blur_preserved_same_segment_refocus",
+                          let timestamp = diagnosticsTimestamp($0["timestamp"]) else {
+                        return false
+                    }
+                    return timestamp >= injectedDate
+                }) else {
+                    lastFailureDescription = "missing blur_preserved_same_segment_refocus after synthetic injection"
+                    RunLoop.current.run(until: Date().addingTimeInterval(0.05))
+                    continue
+                }
+
+                XCTAssertEqual(
+                    preservedEntry["target_segment_id"] as? String ?? "",
+                    preservedEntry["selected_segment_id"] as? String ?? "",
+                    "\(step) should preserve a blur that lands on the still-selected segment"
+                )
+                XCTAssertEqual(
+                    preservedEntry["had_any_recent_keyboard_preserving_touch"] as? Bool ?? false,
+                    true,
+                    "\(step) should preserve the same-segment blur only when a recent keyboard-preserving touch is still active"
+                )
+                return
+            } catch {
+                lastFailureDescription = error.localizedDescription
+            }
+            RunLoop.current.run(until: Date().addingTimeInterval(0.05))
+        }
+
+        XCTFail("\(step) \(lastFailureDescription)")
+    }
+
+    private func isolatedFixtureVideoPath(sourcePath: String, linkName: String) -> String {
+        let fileManager = FileManager.default
+        let directoryURL = fileManager.temporaryDirectory
+            .appendingPathComponent("taption-uitest-fixtures", isDirectory: true)
+        let linkURL = directoryURL.appendingPathComponent(linkName, isDirectory: false)
+        try? fileManager.createDirectory(at: directoryURL, withIntermediateDirectories: true)
+        try? fileManager.removeItem(at: linkURL)
+        try? fileManager.createSymbolicLink(
+            at: linkURL,
+            withDestinationURL: URL(fileURLWithPath: sourcePath)
+        )
+        return linkURL.path
     }
 
     private func openHelpScreen(in app: XCUIApplication) {
@@ -83,11 +598,13 @@ final class TaptionUITests: XCTestCase {
         let nextButton = specialElement(app, id: "button.trackpad.special.next")
         let cursorLeftButton = specialElement(app, id: "button.trackpad.special.cursor_left")
         let cursorRightButton = specialElement(app, id: "button.trackpad.special.cursor_right")
+        let previousCount = app.buttons.matching(identifier: "button.trackpad.special.previous").count
+        let nextCount = app.buttons.matching(identifier: "button.trackpad.special.next").count
         let editorValue = app.descendants(matching: .any)["screen.editor"].value as? String ?? "nil"
         return [
             "keyboard=\(app.keyboards.firstMatch.exists)",
-            "previous=\(previousButton.exists)/\(previousButton.isHittable)",
-            "next=\(nextButton.exists)/\(nextButton.isHittable)",
+            "previous=\(previousButton.exists)/\(previousButton.isHittable)/count=\(previousCount)/frame=\(NSCoder.string(for: previousButton.frame))",
+            "next=\(nextButton.exists)/\(nextButton.isHittable)/count=\(nextCount)/frame=\(NSCoder.string(for: nextButton.frame))",
             "cursorLeft=\(cursorLeftButton.exists)/\(cursorLeftButton.isHittable)",
             "cursorRight=\(cursorRightButton.exists)/\(cursorRightButton.isHittable)",
             "editorValue=\(editorValue)",
@@ -96,7 +613,16 @@ final class TaptionUITests: XCTestCase {
     }
 
     private func specialElement(_ app: XCUIApplication, id: String) -> XCUIElement {
-        app.descendants(matching: .any)[id]
+        app.buttons[id].firstMatch
+    }
+
+    private func tapSpecialElement(_ element: XCUIElement, failureMessage: String) {
+        XCTAssertTrue(element.waitForExistence(timeout: 2), failureMessage)
+        if element.isHittable {
+            element.tap()
+        } else {
+            element.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        }
     }
 
     private func keyboardHideCount(_ app: XCUIApplication) -> Int {
@@ -109,6 +635,49 @@ final class TaptionUITests: XCTestCase {
             return 0
         }
         return count
+    }
+
+    private func editorDebugMetric(_ app: XCUIApplication, key: String) -> Int? {
+        let editorValue = app.descendants(matching: .any)["screen.editor"].value as? String ?? ""
+        let pattern = #"\#(key)\s+(-?\d+)"#
+        guard let regex = try? NSRegularExpression(pattern: pattern),
+              let match = regex.firstMatch(in: editorValue, range: NSRange(editorValue.startIndex..., in: editorValue)),
+              let range = Range(match.range(at: 1), in: editorValue),
+              let value = Int(editorValue[range]) else {
+            return nil
+        }
+        return value
+    }
+
+    private func waitForEditorDebugMetric(
+        _ app: XCUIApplication,
+        key: String,
+        equals expectedValue: Int,
+        timeout: TimeInterval = 4
+    ) {
+        let deadline = Date().addingTimeInterval(timeout)
+        while Date() < deadline {
+            if editorDebugMetric(app, key: key) == expectedValue {
+                return
+            }
+            RunLoop.current.run(until: Date().addingTimeInterval(0.05))
+        }
+        XCTAssertEqual(
+            editorDebugMetric(app, key: key),
+            expectedValue,
+            "Missing stable editor metric \(key)=\(expectedValue): \(keyboardNavigationDebugSummary(app))"
+        )
+    }
+
+    private func assertTimelineNavigationContextRemainsRouted(
+        _ app: XCUIApplication,
+        step: String
+    ) {
+        XCTAssertEqual(
+            editorDebugMetric(app, key: "route"),
+            1,
+            "\(step) should keep special-arrow navigation routed to text editing: \(keyboardNavigationDebugSummary(app))"
+        )
     }
 
     private func attachKeyboardAuditSnapshot(_ app: XCUIApplication, name: String) {
@@ -138,6 +707,115 @@ final class TaptionUITests: XCTestCase {
             "\(step) must not trigger keyboard hide/recreate: \(keyboardNavigationDebugSummary(app))"
         )
         attachKeyboardAuditSnapshot(app, name: step)
+    }
+
+    private func activeTimelineTextInputIdentifier(
+        _ app: XCUIApplication,
+        timeout: TimeInterval = 2
+    ) -> String {
+        let timelineTextInput = app.textViews
+            .matching(NSPredicate(format: "identifier BEGINSWITH %@", "field.subtitle_timeline_text."))
+            .firstMatch
+        XCTAssertTrue(
+            timelineTextInput.waitForExistence(timeout: timeout),
+            "Missing active timeline text input: \(keyboardNavigationDebugSummary(app))"
+        )
+        return timelineTextInput.identifier
+    }
+
+    private func globalCanvasDebugValue(
+        _ app: XCUIApplication,
+        timeout: TimeInterval = 2
+    ) -> String {
+        let elements = app.descendants(matching: .any)
+            .matching(identifier: "panel.global_canvas")
+        let firstElement = elements.firstMatch
+        XCTAssertTrue(
+            firstElement.waitForExistence(timeout: timeout),
+            "Missing global canvas accessibility element: \(keyboardNavigationDebugSummary(app))"
+        )
+        let value = elements.allElementsBoundByIndex
+            .compactMap { $0.value as? String }
+            .first { $0.contains("frame ") }
+        XCTAssertNotNil(
+            value,
+            "Missing readable global-canvas frame value: \(keyboardNavigationDebugSummary(app))"
+        )
+        return value ?? "nil"
+    }
+
+    private func globalCanvasPlayheadFrame(_ app: XCUIApplication) -> Int? {
+        let canvasValue = globalCanvasDebugValue(app)
+        let pattern = #"frame\s+(\d+)\s*/"#
+        guard let regex = try? NSRegularExpression(pattern: pattern),
+              let match = regex.firstMatch(in: canvasValue, range: NSRange(canvasValue.startIndex..., in: canvasValue)),
+              let range = Range(match.range(at: 1), in: canvasValue) else {
+            return nil
+        }
+        return Int(canvasValue[range])
+    }
+
+    private func globalCanvasViewportPercentRange(_ app: XCUIApplication) -> ClosedRange<Int> {
+        let canvasValue = globalCanvasDebugValue(app)
+        let pattern = #"viewport\s+(\d+)-(\d+)\s+percent"#
+        guard let regex = try? NSRegularExpression(pattern: pattern),
+              let match = regex.firstMatch(in: canvasValue, range: NSRange(canvasValue.startIndex..., in: canvasValue)),
+              let lowerRange = Range(match.range(at: 1), in: canvasValue),
+              let upperRange = Range(match.range(at: 2), in: canvasValue),
+              let lower = Int(canvasValue[lowerRange]),
+              let upper = Int(canvasValue[upperRange]) else {
+            XCTFail("Missing readable global-canvas viewport value: \(canvasValue) | \(keyboardNavigationDebugSummary(app))")
+            return 0...0
+        }
+        return lower...upper
+    }
+
+    private func activeTimelineTextInputIndex(
+        _ app: XCUIApplication,
+        timeout: TimeInterval = 2
+    ) -> Int {
+        let identifier = activeTimelineTextInputIdentifier(app, timeout: timeout)
+        guard let index = Int(identifier.split(separator: ".").last ?? "") else {
+            XCTFail("Missing readable timeline text input index for \(identifier): \(keyboardNavigationDebugSummary(app))")
+            return -1
+        }
+        return index
+    }
+
+    private func nonEditingVisibleTimelineSegmentTile(
+        _ app: XCUIApplication,
+        excludingIndex editingIndex: Int,
+        timeout: TimeInterval = 2
+    ) -> XCUIElement {
+        let query = app.descendants(matching: .any)
+            .matching(NSPredicate(format: "identifier BEGINSWITH %@", "tile.subtitle_segment."))
+        let firstTile = query.firstMatch
+        XCTAssertTrue(
+            firstTile.waitForExistence(timeout: timeout),
+            "Missing timeline subtitle segment tiles: \(keyboardNavigationDebugSummary(app))"
+        )
+        let centerX = app.frame.midX
+        let safeMinX = app.frame.minX + 150
+        let safeMaxX = app.frame.maxX - 150
+        let visibleTiles = query.allElementsBoundByIndex.filter { element in
+            guard element.exists, element.frame.width > 0 else { return false }
+            guard let index = Int(element.identifier.split(separator: ".").last ?? "") else { return false }
+            return index != editingIndex
+        }
+        let preferredTiles = visibleTiles.filter { element in
+            let midX = element.frame.midX
+            return midX >= safeMinX
+                && midX <= safeMaxX
+                && abs(midX - centerX) >= 80
+        }
+        let candidatePool = preferredTiles.isEmpty ? visibleTiles : preferredTiles
+        guard let tile = candidatePool.max(by: {
+            abs($0.frame.midX - centerX) < abs($1.frame.midX - centerX)
+        }) else {
+            XCTFail("Missing non-editing visible subtitle segment tile: \(keyboardNavigationDebugSummary(app))")
+            return firstTile
+        }
+        return tile
     }
 
     private func assertHelpTextContains(_ app: XCUIApplication, _ text: String, timeout: TimeInterval = 5) {
@@ -478,6 +1156,82 @@ final class TaptionUITests: XCTestCase {
     }
 
     @MainActor
+    func testLandscapeEditModeKeyboardAuditKeepsKeyboardAfterRowNavigationThenGlobalCanvasScrub() throws {
+        let app = launchAppWithLocalFixture(
+            extraEnvironment: [
+                "AISS_FORCE_SUBTITLE_EDITOR_INLINE_EDIT": "1",
+                "AISS_DISABLE_PLAYER_FOR_UI_TESTS": "0"
+            ]
+        )
+
+        let globalCanvas = app.descendants(matching: .any)
+            .matching(identifier: "panel.global_canvas")
+            .firstMatch
+
+        XCTAssertTrue(specialElement(app, id: "button.trackpad.special.next").waitForExistence(timeout: 8), "Missing landscape edit-mode next button")
+        XCTAssertTrue(globalCanvas.waitForExistence(timeout: 8), "Missing global canvas")
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 8), "Missing landscape software keyboard")
+
+        let initialHideCount = keyboardHideCount(app)
+        attachKeyboardAuditSnapshot(app, name: "landscape-global-scrub-initial")
+
+        for _ in 0..<6 {
+            let nextButton = specialElement(app, id: "button.trackpad.special.next")
+            XCTAssertTrue(nextButton.waitForExistence(timeout: 2), "Missing next button during next burst")
+            nextButton.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        }
+        assertKeyboardRemainsVisibleWithoutHideEvent(
+            app,
+            initialHideCount: initialHideCount,
+            step: "landscape-after-next-burst"
+        )
+
+        let scrubStart = globalCanvas.coordinate(withNormalizedOffset: CGVector(dx: 0.30, dy: 0.50))
+        let scrubEnd = globalCanvas.coordinate(withNormalizedOffset: CGVector(dx: 0.93, dy: 0.50))
+        scrubStart.press(forDuration: 0.05, thenDragTo: scrubEnd)
+        assertKeyboardRemainsVisibleWithoutHideEvent(
+            app,
+            initialHideCount: initialHideCount,
+            step: "landscape-after-global-canvas-scrub"
+        )
+    }
+
+    @MainActor
+    func testLandscapeEditModeKeyboardAuditRowTapKeepsKeyboardVisible() throws {
+        let app = launchAppWithLocalFixture(
+            extraEnvironment: [
+                "AISS_FORCE_SUBTITLE_EDITOR_INLINE_EDIT": "1",
+                "AISS_DISABLE_PLAYER_FOR_UI_TESTS": "0"
+            ]
+        )
+
+        let secondRow = app.otherElements["row.subtitle_segment.2"]
+
+        XCTAssertTrue(secondRow.waitForExistence(timeout: 8), "Missing second subtitle-editor row")
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 8), "Missing landscape software keyboard")
+
+        let initialHideCount = keyboardHideCount(app)
+        let initialTextInputID = activeTimelineTextInputIdentifier(app, timeout: 8)
+        attachKeyboardAuditSnapshot(app, name: "landscape-row-tap-initial")
+
+        secondRow.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        RunLoop.current.run(until: Date().addingTimeInterval(0.25))
+
+        assertKeyboardRemainsVisibleWithoutHideEvent(
+            app,
+            initialHideCount: initialHideCount,
+            step: "landscape-row-tap-after-second-row"
+        )
+
+        let updatedTextInputID = activeTimelineTextInputIdentifier(app)
+        XCTAssertNotEqual(
+            updatedTextInputID,
+            initialTextInputID,
+            "Tapping a different subtitle-editor row during editing should move the active text input: \(keyboardNavigationDebugSummary(app))"
+        )
+    }
+
+    @MainActor
     func testSubtitleEditorKeyboardHideDismissesEditMode() throws {
         let app = launchAppWithLocalFixture(
             extraEnvironment: [
@@ -537,6 +1291,1080 @@ final class TaptionUITests: XCTestCase {
         XCTAssertTrue(nextButton.isEnabled, "Timeline mode should keep the row-next button active")
         XCTAssertTrue(cursorLeftButton.isEnabled, "Timeline mode should keep the cursor-left button active")
         XCTAssertTrue(cursorRightButton.isEnabled, "Timeline mode should keep the cursor-right button active")
+    }
+
+    @MainActor
+    func testTimelineEditModeSegmentSurfacePanKeepsViewportOffCenter() throws {
+        let app = launchAppWithLocalFixture(
+            maxPreloadSegments: "120",
+            extraEnvironment: [
+                "AISS_FORCE_TIMELINE_INLINE_EDIT": "1",
+                "AISS_FORCE_KEYBOARD_NAVIGATION_OVERLAY_MODE": "timeline",
+                "AISS_DISABLE_PLAYER_FOR_UI_TESTS": "0",
+                "AISS_PRELOAD_VIDEO_PATH": longReproVideoPath,
+                "AISS_PRELOAD_SRT_PATH": longReproSrtPath
+            ]
+        )
+
+        let zoomInButton = app.descendants(matching: .any)["button.trackpad.zoom_in"]
+        XCTAssertTrue(zoomInButton.waitForExistence(timeout: 8), "Missing zoom-in button for timeline surface-pan viewport audit")
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 8), "Missing timeline software keyboard")
+
+        for _ in 0..<3 {
+            zoomInButton.tap()
+            RunLoop.current.run(until: Date().addingTimeInterval(0.1))
+        }
+
+        let editingIndex = activeTimelineTextInputIndex(app, timeout: 8)
+        let segmentTile = nonEditingVisibleTimelineSegmentTile(
+            app,
+            excludingIndex: editingIndex,
+            timeout: 8
+        )
+        let initialViewportRange = globalCanvasViewportPercentRange(app)
+        XCTAssertLessThan(
+            initialViewportRange.upperBound - initialViewportRange.lowerBound,
+            100,
+            "Timeline surface-pan audit needs a zoomed viewport instead of fit-to-view: \(globalCanvasDebugValue(app)) | \(keyboardNavigationDebugSummary(app))"
+        )
+
+        let dragStart = segmentTile.coordinate(withNormalizedOffset: CGVector(dx: 0.35, dy: 0.50))
+        let dragEnd = segmentTile.coordinate(withNormalizedOffset: CGVector(dx: 0.46, dy: 0.50))
+        dragStart.press(forDuration: 0.05, thenDragTo: dragEnd)
+        RunLoop.current.run(until: Date().addingTimeInterval(0.2))
+
+        let finalViewportRange = globalCanvasViewportPercentRange(app)
+        XCTAssertLessThanOrEqual(
+            abs(finalViewportRange.lowerBound - initialViewportRange.lowerBound),
+            1,
+            "Timeline segment surface pan should keep the viewport off-center instead of recentering to the middle: before=\(initialViewportRange) after=\(finalViewportRange) | \(globalCanvasDebugValue(app)) | \(keyboardNavigationDebugSummary(app))"
+        )
+        XCTAssertLessThanOrEqual(
+            abs(finalViewportRange.upperBound - initialViewportRange.upperBound),
+            1,
+            "Timeline segment surface pan should keep the viewport span anchored instead of forcing a centered focus: before=\(initialViewportRange) after=\(finalViewportRange) | \(globalCanvasDebugValue(app)) | \(keyboardNavigationDebugSummary(app))"
+        )
+    }
+
+    @MainActor
+    func testTimelineEditModeKeyboardAuditKeepsKeyboardAfterNextBurstThenGlobalCanvasScrub() throws {
+        let app = launchAppWithLocalFixture(
+            extraEnvironment: [
+                "AISS_FORCE_TIMELINE_INLINE_EDIT": "1",
+                "AISS_FORCE_KEYBOARD_NAVIGATION_OVERLAY_MODE": "timeline",
+                "AISS_DISABLE_PLAYER_FOR_UI_TESTS": "0"
+            ]
+        )
+
+        let nextButton = specialElement(app, id: "button.trackpad.special.next")
+        let globalCanvas = app.descendants(matching: .any)
+            .matching(identifier: "panel.global_canvas")
+            .firstMatch
+
+        XCTAssertTrue(nextButton.waitForExistence(timeout: 8), "Missing timeline edit next button")
+        XCTAssertTrue(globalCanvas.waitForExistence(timeout: 8), "Missing timeline global canvas")
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 8), "Missing timeline software keyboard")
+
+        let initialHideCount = keyboardHideCount(app)
+        attachKeyboardAuditSnapshot(app, name: "timeline-global-scrub-initial")
+
+        for _ in 0..<8 {
+            let refreshedNextButton = specialElement(app, id: "button.trackpad.special.next")
+            XCTAssertTrue(refreshedNextButton.waitForExistence(timeout: 2), "Missing next button during timeline next burst")
+            refreshedNextButton.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        }
+        assertKeyboardRemainsVisibleWithoutHideEvent(
+            app,
+            initialHideCount: initialHideCount,
+            step: "timeline-after-next-burst"
+        )
+
+        let scrubStart = globalCanvas.coordinate(withNormalizedOffset: CGVector(dx: 0.30, dy: 0.50))
+        let scrubEnd = globalCanvas.coordinate(withNormalizedOffset: CGVector(dx: 0.93, dy: 0.50))
+        scrubStart.press(forDuration: 0.05, thenDragTo: scrubEnd)
+        assertKeyboardRemainsVisibleWithoutHideEvent(
+            app,
+            initialHideCount: initialHideCount,
+            step: "timeline-after-global-canvas-scrub"
+        )
+    }
+
+    @MainActor
+    func testTimelineEditModeKeyboardAuditKeepsNavigationContextAfterGlobalCanvasScrubThenNext() throws {
+        let app = launchAppWithLocalFixture(
+            extraEnvironment: [
+                "AISS_FORCE_TIMELINE_INLINE_EDIT": "1",
+                "AISS_FORCE_KEYBOARD_NAVIGATION_OVERLAY_MODE": "timeline",
+                "AISS_DISABLE_SYSTEM_VOLUME_BRIDGE": "1",
+                "AISS_DISABLE_PLAYER_FOR_UI_TESTS": "0",
+                "AISS_PRELOAD_SRT_PATH": longScrollbarSrtPath
+            ]
+        )
+
+        let nextButton = specialElement(app, id: "button.trackpad.special.next")
+        let globalCanvas = app.descendants(matching: .any)
+            .matching(identifier: "panel.global_canvas")
+            .firstMatch
+
+        XCTAssertTrue(nextButton.waitForExistence(timeout: 8), "Missing timeline edit next button")
+        XCTAssertTrue(globalCanvas.waitForExistence(timeout: 8), "Missing timeline global canvas")
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 8), "Missing timeline software keyboard")
+
+        let initialHideCount = keyboardHideCount(app)
+        let initialTextInputID = activeTimelineTextInputIdentifier(app, timeout: 8)
+        attachKeyboardAuditSnapshot(app, name: "timeline-global-scrub-next-initial")
+
+        for _ in 0..<5 {
+            let refreshedNextButton = specialElement(app, id: "button.trackpad.special.next")
+            XCTAssertTrue(refreshedNextButton.waitForExistence(timeout: 2), "Missing next button during timeline burst")
+            refreshedNextButton.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        }
+
+        assertKeyboardRemainsVisibleWithoutHideEvent(
+            app,
+            initialHideCount: initialHideCount,
+            step: "timeline-global-scrub-next-after-burst"
+        )
+        assertTimelineNavigationContextRemainsRouted(
+            app,
+            step: "timeline-global-scrub-next-after-burst"
+        )
+        assertRecentNextTouchUsesTouchDownOrdering(
+            step: "timeline-global-scrub-next-after-burst"
+        )
+        assertCurrentRunDiagnosticsHaveNoKeyboardDropSignals(
+            step: "timeline-global-scrub-next-after-burst"
+        )
+
+        let scrubStart = globalCanvas.coordinate(withNormalizedOffset: CGVector(dx: 0.35, dy: 0.50))
+        let scrubEnd = globalCanvas.coordinate(withNormalizedOffset: CGVector(dx: 0.92, dy: 0.50))
+        scrubStart.press(forDuration: 0.05, thenDragTo: scrubEnd)
+
+        assertKeyboardRemainsVisibleWithoutHideEvent(
+            app,
+            initialHideCount: initialHideCount,
+            step: "timeline-global-scrub-next-after-scrub"
+        )
+        assertTimelineNavigationContextRemainsRouted(
+            app,
+            step: "timeline-global-scrub-next-after-scrub"
+        )
+        assertCurrentRunDiagnosticsHaveNoKeyboardDropSignals(
+            step: "timeline-global-scrub-next-after-scrub"
+        )
+        assertCurrentRunDiagnosticsSuppressScrubTransfer(
+            step: "timeline-global-scrub-next-after-scrub"
+        )
+
+        let delayedNextButton = specialElement(app, id: "button.trackpad.special.next")
+        XCTAssertTrue(delayedNextButton.waitForExistence(timeout: 2), "Missing next button after global canvas scrub")
+        delayedNextButton.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+
+        assertKeyboardRemainsVisibleWithoutHideEvent(
+            app,
+            initialHideCount: initialHideCount,
+            step: "timeline-global-scrub-next-after-scrub-next"
+        )
+        assertTimelineNavigationContextRemainsRouted(
+            app,
+            step: "timeline-global-scrub-next-after-scrub-next"
+        )
+        assertRecentNextTouchUsesTouchDownOrdering(
+            step: "timeline-global-scrub-next-after-scrub-next"
+        )
+        assertCurrentRunDiagnosticsHaveNoKeyboardDropSignals(
+            step: "timeline-global-scrub-next-after-scrub-next"
+        )
+
+        let resumedTextInputID = activeTimelineTextInputIdentifier(app, timeout: 4)
+        XCTAssertNotEqual(
+            resumedTextInputID,
+            initialTextInputID,
+            "Timeline next after global canvas scrub should resume inline text editing on a new segment: \(keyboardNavigationDebugSummary(app))"
+        )
+    }
+
+    @MainActor
+    func testTimelineEditModeKeyboardAuditKeepsNavigationContextAfterBurstPauseAndExtraNext() throws {
+        let app = launchAppWithLocalFixture(
+            extraEnvironment: [
+                "AISS_FORCE_TIMELINE_INLINE_EDIT": "1",
+                "AISS_FORCE_KEYBOARD_NAVIGATION_OVERLAY_MODE": "timeline",
+                "AISS_DISABLE_SYSTEM_VOLUME_BRIDGE": "1",
+                "AISS_DISABLE_PLAYER_FOR_UI_TESTS": "0",
+                "AISS_PRELOAD_SRT_PATH": longScrollbarSrtPath
+            ]
+        )
+
+        let nextButton = specialElement(app, id: "button.trackpad.special.next")
+        let globalCanvas = app.descendants(matching: .any)
+            .matching(identifier: "panel.global_canvas")
+            .firstMatch
+
+        XCTAssertTrue(nextButton.waitForExistence(timeout: 8), "Missing timeline edit next button")
+        XCTAssertTrue(globalCanvas.waitForExistence(timeout: 8), "Missing timeline global canvas")
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 8), "Missing timeline software keyboard")
+
+        let initialHideCount = keyboardHideCount(app)
+        let initialTextInputID = activeTimelineTextInputIdentifier(app, timeout: 8)
+        attachKeyboardAuditSnapshot(app, name: "timeline-burst-pause-initial")
+
+        for _ in 0..<5 {
+            let refreshedNextButton = specialElement(app, id: "button.trackpad.special.next")
+            XCTAssertTrue(refreshedNextButton.waitForExistence(timeout: 2), "Missing next button during timeline burst")
+            refreshedNextButton.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        }
+
+        assertKeyboardRemainsVisibleWithoutHideEvent(
+            app,
+            initialHideCount: initialHideCount,
+            step: "timeline-burst-pause-after-next-burst"
+        )
+        assertTimelineNavigationContextRemainsRouted(
+            app,
+            step: "timeline-burst-pause-after-next-burst"
+        )
+
+        let burstTextInputID = activeTimelineTextInputIdentifier(app)
+        XCTAssertNotEqual(
+            burstTextInputID,
+            initialTextInputID,
+            "Timeline next burst should advance the active inline editor: \(keyboardNavigationDebugSummary(app))"
+        )
+
+        // Cover the keyboard-retention release window that showed up in stale iPad logs.
+        Thread.sleep(forTimeInterval: 1.7)
+
+        let delayedNextButton = specialElement(app, id: "button.trackpad.special.next")
+        XCTAssertTrue(delayedNextButton.waitForExistence(timeout: 2), "Missing delayed next button")
+        delayedNextButton.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+
+        assertKeyboardRemainsVisibleWithoutHideEvent(
+            app,
+            initialHideCount: initialHideCount,
+            step: "timeline-burst-pause-after-delayed-next"
+        )
+        assertTimelineNavigationContextRemainsRouted(
+            app,
+            step: "timeline-burst-pause-after-delayed-next"
+        )
+
+        let delayedTextInputID = activeTimelineTextInputIdentifier(app)
+        XCTAssertNotEqual(
+            delayedTextInputID,
+            burstTextInputID,
+            "Timeline delayed next should preserve edit-navigation context and advance again: \(keyboardNavigationDebugSummary(app))"
+        )
+
+        let scrubStart = globalCanvas.coordinate(withNormalizedOffset: CGVector(dx: 0.35, dy: 0.50))
+        let scrubEnd = globalCanvas.coordinate(withNormalizedOffset: CGVector(dx: 0.92, dy: 0.50))
+        scrubStart.press(forDuration: 0.05, thenDragTo: scrubEnd)
+
+        assertKeyboardRemainsVisibleWithoutHideEvent(
+            app,
+            initialHideCount: initialHideCount,
+            step: "timeline-burst-pause-after-global-canvas-scrub"
+        )
+        assertTimelineNavigationContextRemainsRouted(
+            app,
+            step: "timeline-burst-pause-after-global-canvas-scrub"
+        )
+    }
+
+    @MainActor
+    func testTimelineEditModeKeyboardAuditAfterVolumeSliderOverlayKeepsNavigationContext() throws {
+        let app = launchAppWithLocalFixture(
+            extraEnvironment: [
+                "AISS_FORCE_TIMELINE_INLINE_EDIT": "1",
+                "AISS_FORCE_KEYBOARD_NAVIGATION_OVERLAY_MODE": "timeline",
+                "AISS_DISABLE_PLAYER_FOR_UI_TESTS": "0",
+                "AISS_PRELOAD_SRT_PATH": longScrollbarSrtPath
+            ]
+        )
+
+        let nextButton = specialElement(app, id: "button.trackpad.special.next")
+        let slider = app.descendants(matching: .any)["slider.video_panel.volume"]
+
+        XCTAssertTrue(nextButton.waitForExistence(timeout: 8), "Missing timeline edit next button")
+        XCTAssertTrue(slider.waitForExistence(timeout: 10), "Missing volume slider during timeline edit")
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 8), "Missing timeline software keyboard")
+
+        let initialHideCount = keyboardHideCount(app)
+        let initialTextInputID = activeTimelineTextInputIdentifier(app, timeout: 8)
+        attachKeyboardAuditSnapshot(app, name: "timeline-volume-overlay-initial")
+
+        let sliderTop = slider.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.15))
+        let sliderBottom = slider.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.85))
+        sliderTop.press(forDuration: 0.05, thenDragTo: sliderBottom)
+        RunLoop.current.run(until: Date().addingTimeInterval(0.6))
+
+        assertKeyboardRemainsVisibleWithoutHideEvent(
+            app,
+            initialHideCount: initialHideCount,
+            step: "timeline-volume-overlay-after-slider-drag"
+        )
+        assertTimelineNavigationContextRemainsRouted(
+            app,
+            step: "timeline-volume-overlay-after-slider-drag"
+        )
+
+        let refreshedNextButton = specialElement(app, id: "button.trackpad.special.next")
+        XCTAssertTrue(refreshedNextButton.waitForExistence(timeout: 2), "Missing next button after volume slider drag")
+        refreshedNextButton.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+
+        assertKeyboardRemainsVisibleWithoutHideEvent(
+            app,
+            initialHideCount: initialHideCount,
+            step: "timeline-volume-overlay-after-next"
+        )
+        assertTimelineNavigationContextRemainsRouted(
+            app,
+            step: "timeline-volume-overlay-after-next"
+        )
+
+        let nextTextInputID = activeTimelineTextInputIdentifier(app)
+        XCTAssertNotEqual(
+            nextTextInputID,
+            initialTextInputID,
+            "Timeline next after volume slider overlay should still advance the active inline editor: \(keyboardNavigationDebugSummary(app))"
+        )
+    }
+
+    @MainActor
+    func testTimelineEditModeKeyboardAuditImmediatelyAfterVolumeSliderOverlayKeepsNavigationContext() throws {
+        let app = launchAppWithLocalFixture(
+            extraEnvironment: [
+                "AISS_FORCE_TIMELINE_INLINE_EDIT": "1",
+                "AISS_FORCE_KEYBOARD_NAVIGATION_OVERLAY_MODE": "timeline",
+                "AISS_DISABLE_PLAYER_FOR_UI_TESTS": "0",
+                "AISS_PRELOAD_SRT_PATH": longScrollbarSrtPath
+            ]
+        )
+
+        let nextButton = specialElement(app, id: "button.trackpad.special.next")
+        let slider = app.descendants(matching: .any)["slider.video_panel.volume"]
+
+        XCTAssertTrue(nextButton.waitForExistence(timeout: 8), "Missing timeline edit next button")
+        XCTAssertTrue(slider.waitForExistence(timeout: 10), "Missing volume slider during timeline edit")
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 8), "Missing timeline software keyboard")
+
+        let initialHideCount = keyboardHideCount(app)
+        let initialTextInputID = activeTimelineTextInputIdentifier(app, timeout: 8)
+        attachKeyboardAuditSnapshot(app, name: "timeline-volume-overlay-immediate-initial")
+
+        let sliderTop = slider.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.15))
+        let sliderBottom = slider.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.85))
+        sliderTop.press(forDuration: 0.05, thenDragTo: sliderBottom)
+
+        let refreshedNextButton = specialElement(app, id: "button.trackpad.special.next")
+        XCTAssertTrue(refreshedNextButton.waitForExistence(timeout: 0.5), "Missing next button immediately after volume slider drag")
+        refreshedNextButton.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+
+        assertKeyboardRemainsVisibleWithoutHideEvent(
+            app,
+            initialHideCount: initialHideCount,
+            step: "timeline-volume-overlay-immediate-after-next"
+        )
+        assertTimelineNavigationContextRemainsRouted(
+            app,
+            step: "timeline-volume-overlay-immediate-after-next"
+        )
+
+        let nextTextInputID = activeTimelineTextInputIdentifier(app)
+        XCTAssertNotEqual(
+            nextTextInputID,
+            initialTextInputID,
+            "Timeline next immediately after volume slider overlay should still advance the active inline editor: \(keyboardNavigationDebugSummary(app))"
+        )
+    }
+
+    @MainActor
+    func testTimelineEditModeKeyboardAuditRapidNextBurstOnIpadDerivedFixture() throws {
+        XCUIDevice.shared.orientation = .portrait
+        let isolatedVideoPath = isolatedFixtureVideoPath(
+            sourcePath: ipadBurstReproBenchVideoPath,
+            linkName: "ipad-keyboard-burst-bench.mp4"
+        )
+        let app = launchAppWithLocalFixture(
+            maxPreloadSegments: "20",
+            extraEnvironment: [
+                "AISS_FORCE_TIMELINE_INLINE_EDIT": "1",
+                "AISS_FORCE_KEYBOARD_NAVIGATION_OVERLAY_MODE": "timeline",
+                "AISS_DISABLE_PLAYER_FOR_UI_TESTS": "0",
+                // Keep the iPad-derived subtitle timing, but avoid both the Finder container
+                // source that stalls fixture preload and the bench clip's sibling SRT.
+                "AISS_PRELOAD_VIDEO_PATH": isolatedVideoPath,
+                "AISS_PRELOAD_SRT_PATH": ipadBurstReproSrtPath
+            ]
+        )
+
+        let initialNextButton = specialElement(app, id: "button.trackpad.special.next")
+        let zoomInButton = app.descendants(matching: .any)["button.trackpad.zoom_in"]
+        XCTAssertTrue(initialNextButton.waitForExistence(timeout: 8), "Missing next button on iPad-derived burst fixture")
+        XCTAssertTrue(zoomInButton.waitForExistence(timeout: 8), "Missing zoom-in button on iPad-derived burst fixture")
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 8), "Missing keyboard on iPad-derived burst fixture")
+
+        for _ in 0..<3 {
+            zoomInButton.tap()
+            RunLoop.current.run(until: Date().addingTimeInterval(0.1))
+        }
+
+        let initialHideCount = keyboardHideCount(app)
+        let initialTextInputID = activeTimelineTextInputIdentifier(app, timeout: 8)
+        attachKeyboardAuditSnapshot(app, name: "timeline-ipad-derived-burst-initial")
+
+        // Walk into the same early-segment zone as the connected-iPad trace
+        // before issuing the rapid next burst.
+        for _ in 0..<3 {
+            tapSpecialElement(
+                specialElement(app, id: "button.trackpad.special.next"),
+                failureMessage: "Missing staged next button before rapid burst"
+            )
+            RunLoop.current.run(until: Date().addingTimeInterval(0.15))
+        }
+
+        let preBurstTextInputID = activeTimelineTextInputIdentifier(app, timeout: 4)
+        XCTAssertNotEqual(
+            preBurstTextInputID,
+            initialTextInputID,
+            "Staged next taps should advance into the iPad-derived early segment range: \(keyboardNavigationDebugSummary(app))"
+        )
+
+        for _ in 0..<3 {
+            let burstNextButton = specialElement(app, id: "button.trackpad.special.next")
+            XCTAssertTrue(burstNextButton.waitForExistence(timeout: 1.5), "Missing rapid-burst next button")
+            burstNextButton.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        }
+
+        RunLoop.current.run(until: Date().addingTimeInterval(0.6))
+
+        assertKeyboardRemainsVisibleWithoutHideEvent(
+            app,
+            initialHideCount: initialHideCount,
+            step: "timeline-ipad-derived-after-rapid-next-burst"
+        )
+        assertTimelineNavigationContextRemainsRouted(
+            app,
+            step: "timeline-ipad-derived-after-rapid-next-burst"
+        )
+        assertCurrentRunDiagnosticsRecentNextSyncsPlayback(
+            step: "timeline-ipad-derived-after-rapid-next-burst"
+        )
+
+        let postBurstTextInputID = activeTimelineTextInputIdentifier(app, timeout: 4)
+        XCTAssertNotEqual(
+            postBurstTextInputID,
+            preBurstTextInputID,
+            "Rapid next burst on the iPad-derived fixture should keep advancing the inline editor instead of dropping keyboard state: \(keyboardNavigationDebugSummary(app))"
+        )
+    }
+
+    @MainActor
+    func testTimelineEditModeKeyboardAuditIpadDerivedBurstThenDelayedGlobalCanvasScrub() throws {
+        XCUIDevice.shared.orientation = .portrait
+        let isolatedVideoPath = isolatedFixtureVideoPath(
+            sourcePath: ipadBurstReproBenchVideoPath,
+            linkName: "ipad-keyboard-burst-bench-scrub.mp4"
+        )
+        let app = launchAppWithLocalFixture(
+            maxPreloadSegments: "20",
+            extraEnvironment: [
+                "AISS_FORCE_TIMELINE_INLINE_EDIT": "1",
+                "AISS_FORCE_KEYBOARD_NAVIGATION_OVERLAY_MODE": "timeline",
+                "AISS_DISABLE_SYSTEM_VOLUME_BRIDGE": "1",
+                "AISS_DISABLE_PLAYER_FOR_UI_TESTS": "0",
+                // Keep the connected-iPad timing shape while using the fast local
+                // bench clip symlink to avoid Finder-container preload stalls.
+                "AISS_PRELOAD_VIDEO_PATH": isolatedVideoPath,
+                "AISS_PRELOAD_SRT_PATH": ipadBurstReproSrtPath
+            ]
+        )
+
+        let nextButton = specialElement(app, id: "button.trackpad.special.next")
+        let zoomInButton = app.descendants(matching: .any)["button.trackpad.zoom_in"]
+        let slider = app.descendants(matching: .any)["slider.video_panel.volume"]
+        let globalCanvas = app.descendants(matching: .any)
+            .matching(identifier: "panel.global_canvas")
+            .firstMatch
+
+        XCTAssertTrue(nextButton.waitForExistence(timeout: 8), "Missing next button on iPad-derived scrub fixture")
+        XCTAssertTrue(zoomInButton.waitForExistence(timeout: 8), "Missing zoom-in button on iPad-derived scrub fixture")
+        XCTAssertTrue(slider.waitForExistence(timeout: 10), "Missing volume slider on iPad-derived scrub fixture")
+        XCTAssertTrue(globalCanvas.waitForExistence(timeout: 8), "Missing global canvas on iPad-derived scrub fixture")
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 8), "Missing keyboard on iPad-derived scrub fixture")
+
+        for _ in 0..<3 {
+            zoomInButton.tap()
+            RunLoop.current.run(until: Date().addingTimeInterval(0.1))
+        }
+
+        let initialHideCount = keyboardHideCount(app)
+        let initialTextInputID = activeTimelineTextInputIdentifier(app, timeout: 8)
+        attachKeyboardAuditSnapshot(app, name: "timeline-ipad-derived-burst-scrub-initial")
+
+        for _ in 0..<3 {
+            tapSpecialElement(
+                specialElement(app, id: "button.trackpad.special.next"),
+                failureMessage: "Missing staged next button before iPad-derived scrub burst"
+            )
+            RunLoop.current.run(until: Date().addingTimeInterval(0.15))
+        }
+
+        let preBurstTextInputID = activeTimelineTextInputIdentifier(app, timeout: 4)
+        XCTAssertNotEqual(
+            preBurstTextInputID,
+            initialTextInputID,
+            "Staged next taps should advance into the iPad-derived early segment zone before scrub: \(keyboardNavigationDebugSummary(app))"
+        )
+
+        for _ in 0..<3 {
+            let burstNextButton = specialElement(app, id: "button.trackpad.special.next")
+            XCTAssertTrue(burstNextButton.waitForExistence(timeout: 1.5), "Missing rapid-burst next button before iPad-derived scrub")
+            burstNextButton.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        }
+
+        RunLoop.current.run(until: Date().addingTimeInterval(0.6))
+
+        assertKeyboardRemainsVisibleWithoutHideEvent(
+            app,
+            initialHideCount: initialHideCount,
+            step: "timeline-ipad-derived-burst-scrub-after-next-burst"
+        )
+        assertTimelineNavigationContextRemainsRouted(
+            app,
+            step: "timeline-ipad-derived-burst-scrub-after-next-burst"
+        )
+        assertCurrentRunDiagnosticsHaveNoKeyboardDropSignals(
+            step: "timeline-ipad-derived-burst-scrub-after-next-burst"
+        )
+        assertCurrentRunDiagnosticsRecentNextSyncsPlayback(
+            step: "timeline-ipad-derived-burst-scrub-after-next-burst"
+        )
+
+        let postBurstTextInputID = activeTimelineTextInputIdentifier(app, timeout: 4)
+        XCTAssertNotEqual(
+            postBurstTextInputID,
+            preBurstTextInputID,
+            "Rapid next burst should keep advancing the inline editor before the delayed scrub path: \(keyboardNavigationDebugSummary(app))"
+        )
+
+        let sliderTop = slider.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.15))
+        let sliderBottom = slider.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.85))
+        sliderTop.press(forDuration: 0.05, thenDragTo: sliderBottom)
+
+        assertKeyboardRemainsVisibleWithoutHideEvent(
+            app,
+            initialHideCount: initialHideCount,
+            step: "timeline-ipad-derived-burst-scrub-after-slider-drag"
+        )
+        assertTimelineNavigationContextRemainsRouted(
+            app,
+            step: "timeline-ipad-derived-burst-scrub-after-slider-drag"
+        )
+
+        let preScrubFrame = globalCanvasPlayheadFrame(app)
+        let scrubStart = globalCanvas.coordinate(withNormalizedOffset: CGVector(dx: 0.30, dy: 0.50))
+        let scrubEnd = globalCanvas.coordinate(withNormalizedOffset: CGVector(dx: 0.93, dy: 0.50))
+        scrubStart.press(forDuration: 0.05, thenDragTo: scrubEnd)
+
+        let postScrubFrame = globalCanvasPlayheadFrame(app)
+        XCTAssertNotEqual(
+            postScrubFrame,
+            preScrubFrame,
+            "The iPad-derived delayed scrub path should move the global-canvas playhead: \(globalCanvasDebugValue(app)) | \(keyboardNavigationDebugSummary(app))"
+        )
+
+        RunLoop.current.run(until: Date().addingTimeInterval(1.8))
+
+        assertKeyboardRemainsVisibleWithoutHideEvent(
+            app,
+            initialHideCount: initialHideCount,
+            step: "timeline-ipad-derived-burst-scrub-after-delayed-scrub-settle"
+        )
+        assertTimelineNavigationContextRemainsRouted(
+            app,
+            step: "timeline-ipad-derived-burst-scrub-after-delayed-scrub-settle"
+        )
+        assertCurrentRunDiagnosticsHaveNoKeyboardDropSignals(
+            step: "timeline-ipad-derived-burst-scrub-after-delayed-scrub-settle"
+        )
+        assertCurrentRunDiagnosticsSuppressScrubTransfer(
+            step: "timeline-ipad-derived-burst-scrub-after-delayed-scrub-settle"
+        )
+
+        let resumedNextButton = specialElement(app, id: "button.trackpad.special.next")
+        XCTAssertTrue(resumedNextButton.waitForExistence(timeout: 2), "Missing next button after iPad-derived delayed scrub settle")
+        resumedNextButton.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+
+        assertKeyboardRemainsVisibleWithoutHideEvent(
+            app,
+            initialHideCount: initialHideCount,
+            step: "timeline-ipad-derived-burst-scrub-after-resumed-next"
+        )
+        assertTimelineNavigationContextRemainsRouted(
+            app,
+            step: "timeline-ipad-derived-burst-scrub-after-resumed-next"
+        )
+        assertCurrentRunDiagnosticsHaveNoKeyboardDropSignals(
+            step: "timeline-ipad-derived-burst-scrub-after-resumed-next"
+        )
+        assertCurrentRunDiagnosticsResumeNextWithoutStaleTransfer(
+            step: "timeline-ipad-derived-burst-scrub-after-resumed-next"
+        )
+
+        let resumedTextInputID = activeTimelineTextInputIdentifier(app, timeout: 4)
+        XCTAssertNotEqual(
+            resumedTextInputID,
+            postBurstTextInputID,
+            "The iPad-derived delayed scrub path should still resume inline text editing on a new segment after next: \(keyboardNavigationDebugSummary(app))"
+        )
+    }
+
+    @MainActor
+    func testTimelineEditModeKeyboardAuditAfterNextBurstVolumeOverlayAndDelayedGlobalCanvasScrub() throws {
+        let app = launchAppWithLocalFixture(
+            maxPreloadSegments: "120",
+            extraEnvironment: [
+                "AISS_FORCE_TIMELINE_INLINE_EDIT": "1",
+                "AISS_FORCE_KEYBOARD_NAVIGATION_OVERLAY_MODE": "timeline",
+                "AISS_DISABLE_SYSTEM_VOLUME_BRIDGE": "1",
+                "AISS_DISABLE_PLAYER_FOR_UI_TESTS": "0",
+                "AISS_PRELOAD_VIDEO_PATH": longReproVideoPath,
+                "AISS_PRELOAD_SRT_PATH": longReproSrtPath
+            ]
+        )
+
+        let nextButton = specialElement(app, id: "button.trackpad.special.next")
+        let slider = app.descendants(matching: .any)["slider.video_panel.volume"]
+        let globalCanvas = app.descendants(matching: .any)
+            .matching(identifier: "panel.global_canvas")
+            .firstMatch
+
+        XCTAssertTrue(nextButton.waitForExistence(timeout: 8), "Missing timeline edit next button")
+        XCTAssertTrue(slider.waitForExistence(timeout: 10), "Missing volume slider during timeline edit")
+        XCTAssertTrue(globalCanvas.waitForExistence(timeout: 8), "Missing timeline global canvas")
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 8), "Missing timeline software keyboard")
+
+        let initialHideCount = keyboardHideCount(app)
+        let initialTextInputID = activeTimelineTextInputIdentifier(app, timeout: 8)
+        attachKeyboardAuditSnapshot(app, name: "timeline-next-volume-scrub-initial")
+
+        for _ in 0..<3 {
+            let refreshedNextButton = specialElement(app, id: "button.trackpad.special.next")
+            XCTAssertTrue(refreshedNextButton.waitForExistence(timeout: 2), "Missing next button during timeline next burst")
+            refreshedNextButton.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        }
+
+        assertKeyboardRemainsVisibleWithoutHideEvent(
+            app,
+            initialHideCount: initialHideCount,
+            step: "timeline-next-volume-scrub-after-next-burst"
+        )
+        assertTimelineNavigationContextRemainsRouted(
+            app,
+            step: "timeline-next-volume-scrub-after-next-burst"
+        )
+        assertRecentNextTouchUsesTouchDownOrdering(
+            step: "timeline-next-volume-scrub-after-next-burst"
+        )
+        assertCurrentRunDiagnosticsHaveNoKeyboardDropSignals(
+            step: "timeline-next-volume-scrub-after-next-burst"
+        )
+
+        let sliderTop = slider.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.15))
+        let sliderBottom = slider.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.85))
+        sliderTop.press(forDuration: 0.05, thenDragTo: sliderBottom)
+
+        assertKeyboardRemainsVisibleWithoutHideEvent(
+            app,
+            initialHideCount: initialHideCount,
+            step: "timeline-next-volume-scrub-after-slider-drag"
+        )
+        assertTimelineNavigationContextRemainsRouted(
+            app,
+            step: "timeline-next-volume-scrub-after-slider-drag"
+        )
+
+        let preScrubFrame = globalCanvasPlayheadFrame(app)
+        let scrubStart = globalCanvas.coordinate(withNormalizedOffset: CGVector(dx: 0.30, dy: 0.50))
+        let scrubEnd = globalCanvas.coordinate(withNormalizedOffset: CGVector(dx: 0.93, dy: 0.50))
+        scrubStart.press(forDuration: 0.05, thenDragTo: scrubEnd)
+
+        let postScrubFrame = globalCanvasPlayheadFrame(app)
+        XCTAssertNotEqual(
+            postScrubFrame,
+            preScrubFrame,
+            "Combined repro scrub should move the global-canvas playhead: \(globalCanvasDebugValue(app)) | \(keyboardNavigationDebugSummary(app))"
+        )
+
+        // The connected-iPad trace dropped out of edit mode about 1.4s after the
+        // scrub, not immediately on touch end. Hold past that window before the
+        // retention assertions so the simulator path exercises the same delay.
+        RunLoop.current.run(until: Date().addingTimeInterval(1.8))
+
+        assertKeyboardRemainsVisibleWithoutHideEvent(
+            app,
+            initialHideCount: initialHideCount,
+            step: "timeline-next-volume-scrub-after-delayed-scrub-settle"
+        )
+        assertTimelineNavigationContextRemainsRouted(
+            app,
+            step: "timeline-next-volume-scrub-after-delayed-scrub-settle"
+        )
+        assertCurrentRunDiagnosticsHaveNoKeyboardDropSignals(
+            step: "timeline-next-volume-scrub-after-delayed-scrub-settle"
+        )
+        assertCurrentRunDiagnosticsSuppressScrubTransfer(
+            step: "timeline-next-volume-scrub-after-delayed-scrub-settle"
+        )
+
+        let resumedNextButton = specialElement(app, id: "button.trackpad.special.next")
+        XCTAssertTrue(resumedNextButton.waitForExistence(timeout: 2), "Missing next button after delayed scrub settle")
+        resumedNextButton.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+
+        assertKeyboardRemainsVisibleWithoutHideEvent(
+            app,
+            initialHideCount: initialHideCount,
+            step: "timeline-next-volume-scrub-after-resumed-next"
+        )
+        assertTimelineNavigationContextRemainsRouted(
+            app,
+            step: "timeline-next-volume-scrub-after-resumed-next"
+        )
+        assertRecentNextTouchUsesTouchDownOrdering(
+            step: "timeline-next-volume-scrub-after-resumed-next"
+        )
+        assertCurrentRunDiagnosticsHaveNoKeyboardDropSignals(
+            step: "timeline-next-volume-scrub-after-resumed-next"
+        )
+        assertCurrentRunDiagnosticsResumeNextWithoutStaleTransfer(
+            step: "timeline-next-volume-scrub-after-resumed-next"
+        )
+
+        let resumedTextInputID = activeTimelineTextInputIdentifier(app, timeout: 4)
+        XCTAssertNotEqual(
+            resumedTextInputID,
+            initialTextInputID,
+            "Timeline next after the combined volume-overlay and delayed scrub path should still resume inline text editing on a new segment: \(keyboardNavigationDebugSummary(app))"
+        )
+    }
+
+    @MainActor
+    func testTimelineEditModeKeyboardAuditAfterNextBurstVolumeOverlayAndDelayedTrackpadScrub() throws {
+        let app = launchAppWithLocalFixture(
+            maxPreloadSegments: "120",
+            extraEnvironment: [
+                "AISS_FORCE_TIMELINE_INLINE_EDIT": "1",
+                "AISS_FORCE_KEYBOARD_NAVIGATION_OVERLAY_MODE": "timeline",
+                "AISS_DISABLE_SYSTEM_VOLUME_BRIDGE": "1",
+                "AISS_DISABLE_PLAYER_FOR_UI_TESTS": "0",
+                "AISS_PRELOAD_VIDEO_PATH": longReproVideoPath,
+                "AISS_PRELOAD_SRT_PATH": longReproSrtPath
+            ]
+        )
+
+        let nextButton = specialElement(app, id: "button.trackpad.special.next")
+        let slider = app.descendants(matching: .any)["slider.video_panel.volume"]
+        let trackpad = app.descendants(matching: .any)["trackpad.timeline"]
+        let timeLabel = app.descendants(matching: .any)["label.video.time"]
+
+        XCTAssertTrue(nextButton.waitForExistence(timeout: 8), "Missing timeline edit next button")
+        XCTAssertTrue(slider.waitForExistence(timeout: 10), "Missing volume slider during timeline edit")
+        XCTAssertTrue(trackpad.waitForExistence(timeout: 8), "Missing timeline trackpad")
+        XCTAssertTrue(timeLabel.waitForExistence(timeout: 8), "Missing video time label during trackpad scrub repro")
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 8), "Missing timeline software keyboard")
+
+        let initialHideCount = keyboardHideCount(app)
+        let initialTextInputID = activeTimelineTextInputIdentifier(app, timeout: 8)
+        attachKeyboardAuditSnapshot(app, name: "timeline-next-volume-trackpad-initial")
+
+        for _ in 0..<3 {
+            let refreshedNextButton = specialElement(app, id: "button.trackpad.special.next")
+            XCTAssertTrue(refreshedNextButton.waitForExistence(timeout: 2), "Missing next button during timeline next burst")
+            refreshedNextButton.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        }
+
+        assertKeyboardRemainsVisibleWithoutHideEvent(
+            app,
+            initialHideCount: initialHideCount,
+            step: "timeline-next-volume-trackpad-after-next-burst"
+        )
+        assertTimelineNavigationContextRemainsRouted(
+            app,
+            step: "timeline-next-volume-trackpad-after-next-burst"
+        )
+        assertRecentNextTouchUsesTouchDownOrdering(
+            step: "timeline-next-volume-trackpad-after-next-burst"
+        )
+        assertCurrentRunDiagnosticsHaveNoKeyboardDropSignals(
+            step: "timeline-next-volume-trackpad-after-next-burst"
+        )
+
+        let sliderTop = slider.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.15))
+        let sliderBottom = slider.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.85))
+        sliderTop.press(forDuration: 0.05, thenDragTo: sliderBottom)
+
+        assertKeyboardRemainsVisibleWithoutHideEvent(
+            app,
+            initialHideCount: initialHideCount,
+            step: "timeline-next-volume-trackpad-after-slider-drag"
+        )
+        assertTimelineNavigationContextRemainsRouted(
+            app,
+            step: "timeline-next-volume-trackpad-after-slider-drag"
+        )
+
+        let startTimeValue = timeLabel.label
+        let trackpadStart = trackpad.coordinate(withNormalizedOffset: CGVector(dx: 0.15, dy: 0.50))
+        let trackpadEnd = trackpad.coordinate(withNormalizedOffset: CGVector(dx: 0.92, dy: 0.50))
+        trackpadStart.press(forDuration: 0.05, thenDragTo: trackpadEnd)
+
+        let movedPredicate = NSPredicate(format: "label != %@", startTimeValue)
+        expectation(for: movedPredicate, evaluatedWith: timeLabel)
+        waitForExpectations(timeout: 5)
+
+        RunLoop.current.run(until: Date().addingTimeInterval(1.8))
+
+        assertKeyboardRemainsVisibleWithoutHideEvent(
+            app,
+            initialHideCount: initialHideCount,
+            step: "timeline-next-volume-trackpad-after-delayed-trackpad-settle"
+        )
+        assertTimelineNavigationContextRemainsRouted(
+            app,
+            step: "timeline-next-volume-trackpad-after-delayed-trackpad-settle"
+        )
+        assertCurrentRunDiagnosticsHaveNoKeyboardDropSignals(
+            step: "timeline-next-volume-trackpad-after-delayed-trackpad-settle"
+        )
+        assertCurrentRunDiagnosticsSuppressScrubTransfer(
+            step: "timeline-next-volume-trackpad-after-delayed-trackpad-settle"
+        )
+
+        let resumedNextButton = specialElement(app, id: "button.trackpad.special.next")
+        XCTAssertTrue(resumedNextButton.waitForExistence(timeout: 2), "Missing next button after delayed trackpad settle")
+        resumedNextButton.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+
+        assertKeyboardRemainsVisibleWithoutHideEvent(
+            app,
+            initialHideCount: initialHideCount,
+            step: "timeline-next-volume-trackpad-after-resumed-next"
+        )
+        assertTimelineNavigationContextRemainsRouted(
+            app,
+            step: "timeline-next-volume-trackpad-after-resumed-next"
+        )
+        assertRecentNextTouchUsesTouchDownOrdering(
+            step: "timeline-next-volume-trackpad-after-resumed-next"
+        )
+        assertCurrentRunDiagnosticsHaveNoKeyboardDropSignals(
+            step: "timeline-next-volume-trackpad-after-resumed-next"
+        )
+        assertCurrentRunDiagnosticsResumeNextWithoutStaleTransfer(
+            step: "timeline-next-volume-trackpad-after-resumed-next"
+        )
+
+        let resumedTextInputID = activeTimelineTextInputIdentifier(app, timeout: 4)
+        XCTAssertNotEqual(
+            resumedTextInputID,
+            initialTextInputID,
+            "Timeline next after the combined volume-overlay and delayed trackpad scrub path should still resume inline text editing on a new segment: \(keyboardNavigationDebugSummary(app))"
+        )
+    }
+
+    @MainActor
+    func testTimelineEditModeKeyboardAuditAfterAutosaveDebounceKeepsNavigationContext() throws {
+        let app = launchAppWithLocalFixture(
+            extraEnvironment: [
+                "AISS_FORCE_TIMELINE_INLINE_EDIT": "1",
+                "AISS_FORCE_KEYBOARD_NAVIGATION_OVERLAY_MODE": "timeline",
+                "AISS_DISABLE_PLAYER_FOR_UI_TESTS": "0",
+                "AISS_PRELOAD_SRT_PATH": longScrollbarSrtPath,
+                "AISS_FORCE_SUBTITLE_AUTOSAVE_DEBOUNCE_INTERVAL": "1.0"
+            ]
+        )
+
+        let nextButton = specialElement(app, id: "button.trackpad.special.next")
+
+        XCTAssertTrue(nextButton.waitForExistence(timeout: 8), "Missing timeline edit next button")
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 8), "Missing timeline software keyboard")
+
+        let initialHideCount = keyboardHideCount(app)
+        let initialTextInputID = activeTimelineTextInputIdentifier(app, timeout: 8)
+        let activeTimelineTextInput = app.textViews[initialTextInputID]
+        XCTAssertTrue(activeTimelineTextInput.waitForExistence(timeout: 2), "Missing active timeline text input")
+        attachKeyboardAuditSnapshot(app, name: "timeline-autosave-debounce-initial")
+
+        app.typeText(" a")
+        RunLoop.current.run(until: Date().addingTimeInterval(1.4))
+
+        assertKeyboardRemainsVisibleWithoutHideEvent(
+            app,
+            initialHideCount: initialHideCount,
+            step: "timeline-autosave-debounce-after-typing"
+        )
+        assertTimelineNavigationContextRemainsRouted(
+            app,
+            step: "timeline-autosave-debounce-after-typing"
+        )
+
+        let refreshedNextButton = specialElement(app, id: "button.trackpad.special.next")
+        XCTAssertTrue(refreshedNextButton.waitForExistence(timeout: 2), "Missing next button after autosave debounce")
+        refreshedNextButton.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+
+        assertKeyboardRemainsVisibleWithoutHideEvent(
+            app,
+            initialHideCount: initialHideCount,
+            step: "timeline-autosave-debounce-after-next"
+        )
+        assertTimelineNavigationContextRemainsRouted(
+            app,
+            step: "timeline-autosave-debounce-after-next"
+        )
+
+        let nextTextInputID = activeTimelineTextInputIdentifier(app)
+        XCTAssertNotEqual(
+            nextTextInputID,
+            initialTextInputID,
+            "Timeline next after autosave debounce should still advance the active inline editor: \(keyboardNavigationDebugSummary(app))"
+        )
+    }
+
+    @MainActor
+    func testTimelineEditModeKeyboardAuditTextTapKeepsNavigationContext() throws {
+        let app = launchAppWithLocalFixture(
+            extraEnvironment: [
+                "AISS_FORCE_TIMELINE_INLINE_EDIT": "1",
+                "AISS_FORCE_KEYBOARD_NAVIGATION_OVERLAY_MODE": "timeline",
+                "AISS_DISABLE_PLAYER_FOR_UI_TESTS": "0",
+                "AISS_PRELOAD_SRT_PATH": longScrollbarSrtPath
+            ]
+        )
+
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 8), "Missing timeline software keyboard")
+
+        let initialHideCount = keyboardHideCount(app)
+        let initialTextInputID = activeTimelineTextInputIdentifier(app, timeout: 8)
+        let activeTimelineTextInput = app.textViews[initialTextInputID]
+        XCTAssertTrue(activeTimelineTextInput.waitForExistence(timeout: 2), "Missing active timeline text input")
+        let initialGlobalCanvasFrame = globalCanvasPlayheadFrame(app)
+        XCTAssertNotNil(initialGlobalCanvasFrame, "Initial global-canvas frame should be readable")
+        attachKeyboardAuditSnapshot(app, name: "timeline-text-tap-initial")
+
+        activeTimelineTextInput.tap()
+        RunLoop.current.run(until: Date().addingTimeInterval(0.2))
+
+        assertKeyboardRemainsVisibleWithoutHideEvent(
+            app,
+            initialHideCount: initialHideCount,
+            step: "timeline-text-tap-after-tap"
+        )
+        assertCurrentRunDiagnosticsHaveNoKeyboardDropSignals(
+            step: "timeline-text-tap-after-tap"
+        )
+        assertTimelineNavigationContextRemainsRouted(
+            app,
+            step: "timeline-text-tap-after-tap"
+        )
+        XCTAssertEqual(
+            globalCanvasPlayheadFrame(app),
+            initialGlobalCanvasFrame,
+            "Timeline text tap should not be rerouted into global-canvas scrub: \(globalCanvasDebugValue(app)) | \(keyboardNavigationDebugSummary(app))"
+        )
+    }
+
+    @MainActor
+    func testTimelineEditModeKeyboardAuditKeepsKeyboardAfterSliderTouchThenSameTimelineFieldTap() throws {
+        let app = launchAppWithLocalFixture(
+            extraEnvironment: [
+                "AISS_FORCE_TIMELINE_INLINE_EDIT": "1",
+                "AISS_FORCE_KEYBOARD_NAVIGATION_OVERLAY_MODE": "timeline",
+                "AISS_DISABLE_SYSTEM_VOLUME_BRIDGE": "1",
+                "AISS_DISABLE_PLAYER_FOR_UI_TESTS": "0",
+                "AISS_PRELOAD_SRT_PATH": longScrollbarSrtPath
+            ]
+        )
+
+        let slider = app.descendants(matching: .any)["slider.video_panel.volume"]
+
+        XCTAssertTrue(slider.waitForExistence(timeout: 8), "Missing video-panel volume slider")
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 8), "Missing timeline software keyboard")
+
+        let initialHideCount = keyboardHideCount(app)
+        let activeTimelineTextInputID = activeTimelineTextInputIdentifier(app, timeout: 8)
+        let sameSegmentTimelineTextInput = app.textViews[activeTimelineTextInputID]
+        XCTAssertTrue(
+            sameSegmentTimelineTextInput.waitForExistence(timeout: 4),
+            "Missing same-segment timeline text input for \(activeTimelineTextInputID)"
+        )
+        attachKeyboardAuditSnapshot(app, name: "timeline-same-segment-preserve-initial")
+
+        let sliderTop = slider.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.15))
+        let sliderBottom = slider.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.85))
+        sliderTop.press(forDuration: 0.05, thenDragTo: sliderBottom)
+
+        assertKeyboardRemainsVisibleWithoutHideEvent(
+            app,
+            initialHideCount: initialHideCount,
+            step: "timeline-same-segment-preserve-after-slider"
+        )
+        assertCurrentRunDiagnosticsRecordKeyboardPreservingTouch(
+            step: "timeline-same-segment-preserve-after-slider"
+        )
+
+        sameSegmentTimelineTextInput.tap()
+        RunLoop.current.run(until: Date().addingTimeInterval(0.35))
+
+        assertKeyboardRemainsVisibleWithoutHideEvent(
+            app,
+            initialHideCount: initialHideCount,
+            step: "timeline-same-segment-preserve-after-same-timeline-field-tap"
+        )
+        assertCurrentRunDiagnosticsHaveNoKeyboardDropSignals(
+            step: "timeline-same-segment-preserve-after-same-timeline-field-tap"
+        )
+    }
+
+    @MainActor
+    func testTimelineEditModeKeyboardAuditSyntheticSameSegmentBlurAfterSliderTouchPreservesRefocus() throws {
+        let app = launchAppWithLocalFixture(
+            extraEnvironment: [
+                "AISS_FORCE_TIMELINE_INLINE_EDIT": "1",
+                "AISS_FORCE_KEYBOARD_NAVIGATION_OVERLAY_MODE": "timeline",
+                "AISS_DISABLE_SYSTEM_VOLUME_BRIDGE": "1",
+                "AISS_DISABLE_PLAYER_FOR_UI_TESTS": "0",
+                "AISS_FORCE_SYNTHETIC_TIMELINE_SAME_SEGMENT_BLUR": "1",
+                "AISS_PRELOAD_SRT_PATH": longScrollbarSrtPath
+            ]
+        )
+
+        let slider = app.descendants(matching: .any)["slider.video_panel.volume"]
+
+        XCTAssertTrue(slider.waitForExistence(timeout: 8), "Missing video-panel volume slider")
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 8), "Missing timeline software keyboard")
+
+        let initialHideCount = keyboardHideCount(app)
+        attachKeyboardAuditSnapshot(app, name: "timeline-synthetic-same-segment-blur-initial")
+
+        let sliderTop = slider.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.15))
+        let sliderBottom = slider.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.85))
+        sliderTop.press(forDuration: 0.05, thenDragTo: sliderBottom)
+        RunLoop.current.run(until: Date().addingTimeInterval(0.45))
+
+        assertKeyboardRemainsVisibleWithoutHideEvent(
+            app,
+            initialHideCount: initialHideCount,
+            step: "timeline-synthetic-same-segment-blur-after-slider"
+        )
+        assertCurrentRunDiagnosticsRecordKeyboardPreservingTouch(
+            step: "timeline-synthetic-same-segment-blur-after-slider"
+        )
+        assertCurrentRunDiagnosticsHaveNoKeyboardDropSignals(
+            step: "timeline-synthetic-same-segment-blur-after-slider"
+        )
+        assertCurrentRunDiagnosticsPreserveSameSegmentBlur(
+            step: "timeline-synthetic-same-segment-blur-after-slider"
+        )
     }
 
     @MainActor
@@ -669,6 +2497,162 @@ final class TaptionUITests: XCTestCase {
             app,
             initialHideCount: initialHideCount,
             step: "portrait-after-trackpad-drag"
+        )
+    }
+
+    @MainActor
+    func testPortraitTimelineEditModeSpecialNextAdvancesInlineEditorBeforeZoomOrScrub() throws {
+        XCUIDevice.shared.orientation = .portrait
+        let app = launchAppWithLocalFixture(
+            extraEnvironment: [
+                "AISS_FORCE_TIMELINE_INLINE_EDIT": "1",
+                "AISS_FORCE_KEYBOARD_NAVIGATION_OVERLAY_MODE": "timeline",
+                "AISS_DISABLE_PLAYER_FOR_UI_TESTS": "0",
+                "AISS_PRELOAD_SRT_PATH": longScrollbarSrtPath
+            ]
+        )
+
+        let nextButton = specialElement(app, id: "button.trackpad.special.next")
+
+        XCTAssertTrue(nextButton.waitForExistence(timeout: 8), "Missing portrait timeline next button")
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 8), "Missing portrait timeline software keyboard")
+
+        let initialHideCount = keyboardHideCount(app)
+        let initialTextInputID = activeTimelineTextInputIdentifier(app, timeout: 8)
+        waitForEditorDebugMetric(app, key: "activeReg", equals: 1)
+        waitForEditorDebugMetric(app, key: "focusedReg", equals: 1)
+        attachKeyboardAuditSnapshot(app, name: "portrait-timeline-next-initial")
+
+        tapSpecialElement(
+            nextButton,
+            failureMessage: "Missing portrait timeline next button before zoom or scrub"
+        )
+
+        assertKeyboardRemainsVisibleWithoutHideEvent(
+            app,
+            initialHideCount: initialHideCount,
+            step: "portrait-timeline-after-single-next"
+        )
+        assertTimelineNavigationContextRemainsRouted(
+            app,
+            step: "portrait-timeline-after-single-next"
+        )
+        assertCurrentRunDiagnosticsRecentNextSyncsPlayback(
+            step: "portrait-timeline-after-single-next"
+        )
+
+        let nextTextInputID = activeTimelineTextInputIdentifier(app, timeout: 4)
+        XCTAssertNotEqual(
+            nextTextInputID,
+            initialTextInputID,
+            "Portrait timeline next before zoom or scrub should advance the active inline editor: \(keyboardNavigationDebugSummary(app))"
+        )
+    }
+
+    @MainActor
+    func testPortraitTimelineEditModeKeyboardAuditKeepsNavigationContextAfterZoomAndScrub() throws {
+        XCUIDevice.shared.orientation = .portrait
+        let app = launchAppWithLocalFixture(
+            extraEnvironment: [
+                "AISS_FORCE_TIMELINE_INLINE_EDIT": "1",
+                "AISS_FORCE_KEYBOARD_NAVIGATION_OVERLAY_MODE": "timeline",
+                "AISS_DISABLE_PLAYER_FOR_UI_TESTS": "0",
+                "AISS_PRELOAD_SRT_PATH": longScrollbarSrtPath
+            ]
+        )
+
+        let nextButton = specialElement(app, id: "button.trackpad.special.next")
+        let oneFrameScaleButton = app.descendants(matching: .any)["button.trackpad.one_frame_scale"]
+        let fitTimelineButton = app.descendants(matching: .any)["button.trackpad.fit_timeline"]
+        let globalCanvas = app.descendants(matching: .any)
+            .matching(identifier: "panel.global_canvas")
+            .firstMatch
+
+        XCTAssertTrue(nextButton.waitForExistence(timeout: 8), "Missing portrait timeline next button")
+        XCTAssertTrue(oneFrameScaleButton.waitForExistence(timeout: 8), "Missing portrait one-frame-scale button")
+        XCTAssertTrue(fitTimelineButton.waitForExistence(timeout: 8), "Missing portrait fit-timeline button")
+        XCTAssertTrue(globalCanvas.waitForExistence(timeout: 8), "Missing portrait timeline global canvas")
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 8), "Missing portrait timeline software keyboard")
+
+        let initialHideCount = keyboardHideCount(app)
+        let initialTextInputID = activeTimelineTextInputIdentifier(app, timeout: 8)
+        attachKeyboardAuditSnapshot(app, name: "portrait-timeline-zoom-scrub-initial")
+
+        fitTimelineButton.tap()
+        assertKeyboardRemainsVisibleWithoutHideEvent(
+            app,
+            initialHideCount: initialHideCount,
+            step: "portrait-timeline-after-fit"
+        )
+        assertTimelineNavigationContextRemainsRouted(
+            app,
+            step: "portrait-timeline-after-fit"
+        )
+
+        oneFrameScaleButton.tap()
+        assertKeyboardRemainsVisibleWithoutHideEvent(
+            app,
+            initialHideCount: initialHideCount,
+            step: "portrait-timeline-after-one-frame-scale"
+        )
+        assertTimelineNavigationContextRemainsRouted(
+            app,
+            step: "portrait-timeline-after-one-frame-scale"
+        )
+
+        for _ in 0..<5 {
+            let refreshedNextButton = specialElement(app, id: "button.trackpad.special.next")
+            tapSpecialElement(
+                refreshedNextButton,
+                failureMessage: "Missing portrait next button during zoomed burst"
+            )
+        }
+
+        assertKeyboardRemainsVisibleWithoutHideEvent(
+            app,
+            initialHideCount: initialHideCount,
+            step: "portrait-timeline-after-next-burst"
+        )
+        assertTimelineNavigationContextRemainsRouted(
+            app,
+            step: "portrait-timeline-after-next-burst"
+        )
+
+        let scrubStart = globalCanvas.coordinate(withNormalizedOffset: CGVector(dx: 0.30, dy: 0.50))
+        let scrubEnd = globalCanvas.coordinate(withNormalizedOffset: CGVector(dx: 0.93, dy: 0.50))
+        scrubStart.press(forDuration: 0.05, thenDragTo: scrubEnd)
+
+        assertKeyboardRemainsVisibleWithoutHideEvent(
+            app,
+            initialHideCount: initialHideCount,
+            step: "portrait-timeline-after-global-canvas-scrub"
+        )
+        assertTimelineNavigationContextRemainsRouted(
+            app,
+            step: "portrait-timeline-after-global-canvas-scrub"
+        )
+
+        let resumedNextButton = specialElement(app, id: "button.trackpad.special.next")
+        tapSpecialElement(
+            resumedNextButton,
+            failureMessage: "Missing portrait next button after global canvas scrub"
+        )
+
+        assertKeyboardRemainsVisibleWithoutHideEvent(
+            app,
+            initialHideCount: initialHideCount,
+            step: "portrait-timeline-after-scrub-next"
+        )
+        assertTimelineNavigationContextRemainsRouted(
+            app,
+            step: "portrait-timeline-after-scrub-next"
+        )
+
+        let resumedTextInputID = activeTimelineTextInputIdentifier(app, timeout: 4)
+        XCTAssertNotEqual(
+            resumedTextInputID,
+            initialTextInputID,
+            "Portrait timeline next after zoom and scrub should resume inline text editing on a new segment: \(keyboardNavigationDebugSummary(app))"
         )
     }
 

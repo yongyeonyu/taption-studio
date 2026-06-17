@@ -271,6 +271,9 @@ extension EditorCanvasView {
         Group {
             switch kind {
         case .subtitleEditor:
+            let suppressSubtitleEditorRowTextFocus = editingTimelineSubtitleID != nil
+                || isTimelineSubtitleTextFocused
+                || textInputNavigationController.shouldRouteSpecialNavigationToTextEditing
             SubtitleEditorPanelView(
                 subtitles: editorPanelSubtitles,
                 activeSubtitleID: activeSubtitleID,
@@ -299,7 +302,10 @@ extension EditorCanvasView {
                 onSplitSilenceSegment: onSplitSilenceSegment,
                 onAddSubtitleFromSilenceSegment: onAddSubtitleFromSilenceSegment,
                 activeEditingSubtitleEditorID: editingTimelineSubtitleID,
-                focusedSubtitleEditorID: subtitleEditTextFocusTargetID,
+                focusedSubtitleEditorID: suppressSubtitleEditorRowTextFocus
+                    ? nil
+                    : (editingSubtitleEditorID != nil ? subtitleEditTextFocusTargetID : nil),
+                suppressRowTextFocus: suppressSubtitleEditorRowTextFocus,
                 allowsActiveAutoScroll: subtitleListAllowsActiveAutoScroll,
                 scrollFollowSource: subtitleEditorScrollFollowSource,
                 keyboardNavigationController: textInputNavigationController,
@@ -386,12 +392,15 @@ extension EditorCanvasView {
             }
         case .subtitleSegments:
             let preservesTimelineTextEditing = editingTimelineSubtitleID != nil
+            let hasKeyboardNavigationContext = activeKeyboardNavigationMode != nil
                 || textInputNavigationController.shouldRouteSpecialNavigationToTextEditing
             let surfaceMode = internalBuildConfiguration?.productSurfaceMode ?? .release
-            let isPortraitIntegratedEditMode = containerHeight > (bottomMenuWidgetFrame(
-                from: specs,
+            let subtitleSegmentsSurfaceWidth = widgetFrame(
+                for: .subtitleSegments,
+                from: renderedSpecs,
                 topReservedHeight: topReservedHeight
-            )?.width ?? .greatestFiniteMagnitude)
+            )?.width ?? .greatestFiniteMagnitude
+            let isPortraitIntegratedEditMode = containerHeight > subtitleSegmentsSurfaceWidth
                 && keyboardHeight > 80
                 && preservesTimelineTextEditing
             let portraitSpecialControlColumnBottomExtension = TimelineSpecialControlColumnExtensionPolicy.bottomExtensionToKeyboardTop(
@@ -426,8 +435,8 @@ extension EditorCanvasView {
                     isSelectedSubtitleLoopPlaybackActive: isSelectedSubtitleLoopPlaybackActive,
                     editingSubtitleID: editingTimelineSubtitleID,
                     keepsTouchWidgetVisibleDuringEditing: isPortraitIntegratedEditMode,
-                    isSoftwareKeyboardVisibleDuringEditing: keyboardHeight > 80 && preservesTimelineTextEditing,
-                    keyboardNavigationMode: preservesTimelineTextEditing ? activeKeyboardNavigationMode : nil,
+                    isSoftwareKeyboardVisibleDuringEditing: keyboardHeight > 80 && hasKeyboardNavigationContext,
+                    keyboardNavigationMode: hasKeyboardNavigationContext ? activeKeyboardNavigationMode : nil,
                     portraitSpecialControlColumnBottomExtension: portraitSpecialControlColumnBottomExtension,
                     splitPreview: pendingSubtitleSplitDraft?.preview,
                     subtitleSplitDraft: pendingSubtitleSplitDraft,
@@ -449,6 +458,7 @@ extension EditorCanvasView {
                     voiceInputLiveVADSessionState: voiceInputLiveVADSessionState,
                     voiceInputSpeechSessionState: voiceInputSpeechSessionState,
                     keyboardNavigationController: textInputNavigationController,
+                    suppressesInlineTextFocusAcquisition: suppressTimelineInlineTextFocusDuringUserNavigation,
                     zoomState: $timelineZoomState,
                     viewportState: $timelineViewportState
                 ),
@@ -543,7 +553,7 @@ extension EditorCanvasView {
                     onPlayheadSnapChanged: onPlayheadSnapChanged
                 )
             )
-            .zIndex(portraitSpecialControlColumnBottomExtension > 0 ? 2 : 0)
+            .zIndex(isPortraitIntegratedEditMode ? 2 : 0)
         case .bottomMenu:
             let playbackTransportLiftAdjustment = transportLiftAdjustment(
                 subtitleSegmentsFrame: widgetFrame(

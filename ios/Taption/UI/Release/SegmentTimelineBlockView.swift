@@ -16,6 +16,7 @@ struct SegmentTimelineBlockView: View {
     let onAddSubtitleFromSilenceSegment: (SubtitleSegment) -> Void
     let activeEditingSegmentID: UUID?
     let keyboardNavigationController: EditorTextInputNavigationController
+    let suppressesTextFocusAcquisition: Bool
     let onDismissEditingTouch: () -> Void
     let onBeginTextEditing: (UUID) -> Void
     let onEditText: (UUID, String) -> Void
@@ -77,6 +78,7 @@ struct SegmentTimelineBlockView: View {
         onAddSubtitleFromSilenceSegment: @escaping (SubtitleSegment) -> Void,
         activeEditingSegmentID: UUID?,
         keyboardNavigationController: EditorTextInputNavigationController,
+        suppressesTextFocusAcquisition: Bool = false,
         onDismissEditingTouch: @escaping () -> Void,
         onBeginTextEditing: @escaping (UUID) -> Void,
         onEditText: @escaping (UUID, String) -> Void,
@@ -121,6 +123,7 @@ struct SegmentTimelineBlockView: View {
         self.onAddSubtitleFromSilenceSegment = onAddSubtitleFromSilenceSegment
         self.activeEditingSegmentID = activeEditingSegmentID
         self.keyboardNavigationController = keyboardNavigationController
+        self.suppressesTextFocusAcquisition = suppressesTextFocusAcquisition
         self.onDismissEditingTouch = onDismissEditingTouch
         self.onBeginTextEditing = onBeginTextEditing
         self.onEditText = onEditText
@@ -166,22 +169,26 @@ struct SegmentTimelineBlockView: View {
                         Color.clear
                     }
 
-                    if allowsBodyDrag {
-                        Text("+")
-                            .font(.system(size: 28, weight: .light))
-                            .foregroundStyle(editorInterfaceSettings.palette.primaryText.opacity(0.86))
-                            .frame(maxWidth: .infinity, maxHeight: .infinity)
-                            .allowsHitTesting(false)
+                    if isTextEditing {
+                        timelineTextBody(segment: segment, edgeInset: blockEdgeInset)
                     } else {
-                        Button {
-                            onAddSubtitleFromSilenceSegment(block.segment)
-                        } label: {
+                        if allowsBodyDrag {
                             Text("+")
                                 .font(.system(size: 28, weight: .light))
                                 .foregroundStyle(editorInterfaceSettings.palette.primaryText.opacity(0.86))
                                 .frame(maxWidth: .infinity, maxHeight: .infinity)
+                                .allowsHitTesting(false)
+                        } else {
+                            Button {
+                                onAddSubtitleFromSilenceSegment(block.segment)
+                            } label: {
+                                Text("+")
+                                    .font(.system(size: 28, weight: .light))
+                                    .foregroundStyle(editorInterfaceSettings.palette.primaryText.opacity(0.86))
+                                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                            }
+                            .buttonStyle(.plain)
                         }
-                        .buttonStyle(.plain)
                     }
 
                     timelinePlayheadTailOverlay
@@ -289,6 +296,9 @@ struct SegmentTimelineBlockView: View {
         .onChange(of: isTextEditing) { _, editing in
             if editing {
                 draftText = block.segment.text
+                guard !suppressesTextFocusAcquisition else {
+                    return
+                }
                 DispatchQueue.main.async {
                     isTextFocused = true
                 }
@@ -303,15 +313,24 @@ struct SegmentTimelineBlockView: View {
             }
         }
         .onChange(of: isTextFocused) { _, focused in
-            guard !block.segment.isGap else { return }
             if !focused {
                 flushPendingTextCommit()
             }
             onTextFocusChanged(block.segment.id, focused)
         }
         .onAppear {
-            guard isTextEditing, !block.segment.isGap else { return }
+            guard isTextEditing else { return }
             draftText = block.segment.text
+            guard !suppressesTextFocusAcquisition else { return }
+            DispatchQueue.main.async {
+                isTextFocused = true
+            }
+        }
+        .onChange(of: suppressesTextFocusAcquisition) { _, suppresses in
+            guard !suppresses,
+                  isTextEditing else {
+                return
+            }
             DispatchQueue.main.async {
                 isTextFocused = true
             }
@@ -469,6 +488,7 @@ struct SegmentTimelineBlockView: View {
                             keyboardNavigationController.onMoveDown?()
                         },
                         onEscapePressed: onKeyboardEscapePressed,
+                        allowsFocusAcquisition: !suppressesTextFocusAcquisition,
                         keepsKeyboardLocked: false
                     )
                         .frame(

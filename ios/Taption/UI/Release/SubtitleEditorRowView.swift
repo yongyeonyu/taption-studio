@@ -21,6 +21,7 @@ struct SubtitleEditorRowView: View {
     let onAddSubtitleFromSilenceSegment: (SubtitleSegment) -> Void
     let activeEditingSubtitleEditorID: UUID?
     let forceTextFocus: Bool
+    let suppressTextFocus: Bool
     let keyboardNavigationController: EditorTextInputNavigationController
     let onDismissEditingTouch: () -> Void
     let onBeginTextEditing: (UUID) -> Void
@@ -56,6 +57,7 @@ struct SubtitleEditorRowView: View {
         onAddSubtitleFromSilenceSegment: @escaping (SubtitleSegment) -> Void,
         activeEditingSubtitleEditorID: UUID?,
         forceTextFocus: Bool,
+        suppressTextFocus: Bool,
         keyboardNavigationController: EditorTextInputNavigationController,
         onDismissEditingTouch: @escaping () -> Void,
         onBeginTextEditing: @escaping (UUID) -> Void,
@@ -83,6 +85,7 @@ struct SubtitleEditorRowView: View {
         self.onAddSubtitleFromSilenceSegment = onAddSubtitleFromSilenceSegment
         self.activeEditingSubtitleEditorID = activeEditingSubtitleEditorID
         self.forceTextFocus = forceTextFocus
+        self.suppressTextFocus = suppressTextFocus
         self.keyboardNavigationController = keyboardNavigationController
         self.onDismissEditingTouch = onDismissEditingTouch
         self.onBeginTextEditing = onBeginTextEditing
@@ -173,7 +176,7 @@ struct SubtitleEditorRowView: View {
             if !focused {
                 flushPendingTextCommit()
             }
-            if focused {
+            if focused && !shouldSuppressTextFocus {
                 onSelectRow(segment.id)
             }
             onTextFocusChanged(segment.id, focused)
@@ -181,12 +184,32 @@ struct SubtitleEditorRowView: View {
         .onChange(of: forceTextFocus) { _, shouldFocus in
             if shouldFocus {
                 requestTextFocus()
-            } else if isTextFocused,
-                      !keyboardNavigationController.shouldPreserveKeyboardDuringSubtitleEditorTransfer(from: segment.id) {
-                isTextFocused = false
+            } else if isTextFocused {
+                if shouldSuppressTextFocus
+                    || activeEditingSubtitleEditorID != nil
+                    || !keyboardNavigationController.shouldPreserveKeyboardDuringSubtitleEditorTransfer(from: segment.id) {
+                    isTextFocused = false
+                }
             }
         }
+        .onChange(of: suppressTextFocus) { _, suppresses in
+            guard suppresses, !forceTextFocus, isTextFocused else {
+                return
+            }
+            isTextFocused = false
+        }
+        .onChange(of: activeEditingSubtitleEditorID) { _, activeTimelineEditingID in
+            guard activeTimelineEditingID != nil,
+                  !forceTextFocus,
+                  isTextFocused else {
+                return
+            }
+            isTextFocused = false
+        }
         .onAppear {
+            if shouldSuppressTextFocus || (activeEditingSubtitleEditorID != nil && !forceTextFocus && isTextFocused) {
+                isTextFocused = false
+            }
             guard forceTextFocus else { return }
             requestTextFocus()
         }
@@ -198,6 +221,9 @@ struct SubtitleEditorRowView: View {
     }
 
     func requestTextFocus() {
+        guard !shouldSuppressTextFocus || forceTextFocus else {
+            return
+        }
         DispatchQueue.main.async {
             isTextFocused = true
         }
@@ -220,7 +246,11 @@ struct SubtitleEditorRowView: View {
     }
 
     var isEditingText: Bool {
-        forceTextFocus || isTextFocused
+        forceTextFocus || (isTextFocused && !shouldSuppressTextFocus && activeEditingSubtitleEditorID == nil)
+    }
+
+    var shouldSuppressTextFocus: Bool {
+        suppressTextFocus && !forceTextFocus
     }
 
     var showsIdleSilenceRow: Bool {

@@ -39,6 +39,10 @@ touch and keyboard interaction stay responsive under focus transfer and teardown
     follows the real owner task.
   - Preserved the shortest owner path for edit-mode focus/keyboard interaction
     while keeping heavy async media work off the main actor.
+  - Kept edit-mode segment surface pan from force-recentering the global
+    timeline viewport; dragging another subtitle segment while inline editing
+    now preserves the current zoomed viewport unless the target frame actually
+    needs a keep-visible reveal.
 
 - **File-boundary restructuring**:
   - Split `AppUIStrings.swift` into smaller domain files for help, internal
@@ -64,6 +68,7 @@ touch and keyboard interaction stay responsive under focus transfer and teardown
 
 - `Scripts/validate_version.sh`
 - `xcodebuild test -project taption.xcodeproj -scheme Taption -destination 'platform=iOS Simulator,name=iPad Air 11-inch (M4)' -packageAuthorizationProvider netrc -only-testing:TaptionTests/EditorModeTests -only-testing:TaptionTests/FeatureAccessResolverTests -only-testing:TaptionTests/EditorCanvasActionsTests -only-testing:TaptionTests/EditorTextInputNavigationControllerTests -only-testing:TaptionTests/SubtitleEditModeCoordinatorTests -quiet`
+- `xcodebuild test -project taption.xcodeproj -scheme Taption -destination 'platform=iOS Simulator,id=60F69E19-0AAF-47A5-A631-F77444374402' -only-testing:TaptionUITests/TaptionUITests/testTimelineEditModeSegmentSurfacePanKeepsViewportOffCenter -parallel-testing-enabled NO -quiet`
 - `xcodebuild -project taption.xcodeproj -scheme Taption -destination 'generic/platform=iOS' -packageAuthorizationProvider netrc build -quiet`
 
 ## Notes

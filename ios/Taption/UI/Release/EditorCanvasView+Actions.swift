@@ -119,6 +119,9 @@ extension EditorCanvasView {
     }
 
     func scrubGlobalCanvasTimelineNavigation(toFrame frame: Int, finished: Bool) {
+        if editingTimelineSubtitleID != nil || isTimelineSubtitleTextFocused {
+            suppressTimelineInlineTextFocusDuringUserNavigation = !finished
+        }
         logEditorInteractionTrace(
             action: "timeline_scrub",
             phase: finished ? "ended" : "changed",
@@ -143,6 +146,11 @@ extension EditorCanvasView {
             false,
             false
         )
+        if finished {
+            DispatchQueue.main.async {
+                self.suppressTimelineInlineTextFocusDuringUserNavigation = false
+            }
+        }
     }
 
     func scrubTrackpadPlayheadTimelineNavigation(toFrame frame: Int, finished: Bool) {
@@ -176,6 +184,31 @@ extension EditorCanvasView {
 
     func handleTimelineUserNavigationStarted(cancelsPendingTextEditingTransfer: Bool) {
         let pendingTransferID = textInputNavigationController.pendingSubtitleEditorTransferTargetID
+        let timelineEditingSegmentID = editingTimelineSubtitleID
+            ?? textInputNavigationController.keyboardNavigationCurrentSegmentID(fallback: selectedSubtitleID)
+        let shouldPreserveTimelineInlineEditing: Bool
+        if let timelineEditingSegmentID {
+            let currentNavigationSegmentID = textInputNavigationController.keyboardNavigationCurrentSegmentID(
+                fallback: selectedSubtitleID
+            )
+            shouldPreserveTimelineInlineEditing =
+                editingTimelineSubtitleID == timelineEditingSegmentID
+                || isTimelineSubtitleTextFocused
+                || textInputNavigationController.hasActiveTextInputRegistration(
+                    mode: .timeline,
+                    segmentID: timelineEditingSegmentID
+                )
+                || textInputNavigationController.keyboardNavigationResignShieldSegmentID == timelineEditingSegmentID
+                || (
+                    currentNavigationSegmentID == timelineEditingSegmentID
+                    && (
+                        textInputNavigationController.isKeyboardRetentionActive
+                        || textInputNavigationController.shouldRouteSpecialNavigationToTextEditing
+                    )
+                )
+        } else {
+            shouldPreserveTimelineInlineEditing = false
+        }
         logEditorInteractionTrace(
             action: "timeline_user_navigation",
             phase: "began",
@@ -185,14 +218,21 @@ extension EditorCanvasView {
                 "cancelled_pending_transfer_id": .string(pendingTransferID?.uuidString ?? "")
             ]
         )
-        timelineSelectionFocusToken = nil
-        timelineSelectionFollowBehavior = .center
-        timelineNavigationFocusFrame = nil
-        subtitleEditorScrollFollowSource = .none
+        if !shouldPreserveTimelineInlineEditing {
+            timelineSelectionFocusToken = nil
+            timelineSelectionFollowBehavior = .center
+            timelineNavigationFocusFrame = nil
+            subtitleEditorScrollFollowSource = .none
+        }
         if cancelsPendingTextEditingTransfer {
             suppressTextEditingTransferForTimelineNavigationUntil = ProcessInfo.processInfo.systemUptime + 0.9
             cancelDeferredSubtitleEditTextFocus()
-            textInputNavigationController.cancelPendingSubtitleEditorTransfer()
+            if shouldPreserveTimelineInlineEditing {
+                suppressTimelineInlineTextFocusDuringUserNavigation = true
+            }
+            textInputNavigationController.cancelPendingSubtitleEditorTransfer(
+                preservingKeyboardFor: shouldPreserveTimelineInlineEditing ? timelineEditingSegmentID : nil
+            )
         }
         onPausePlaybackForTimelineInteraction()
     }
