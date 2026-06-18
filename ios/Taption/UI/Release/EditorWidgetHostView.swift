@@ -21,7 +21,23 @@ struct EditorWidgetHostView<Content: View>: View {
                     .opacity(spec.opacity)
                     .allowsHitTesting(spec.allowsHitTesting)
                     .accessibilityHidden(spec.accessibilityHidden)
+                    .zIndex(zIndex(for: spec.kind))
             }
+        }
+    }
+
+    private func zIndex(for kind: EditorWidgetKind) -> Double {
+        switch kind {
+        case .keyboardEditBar:
+            50
+        case .bottomMenu:
+            40
+        case .subtitleEditor, .videoPlayer:
+            30
+        case .waveform:
+            20
+        case .subtitleSegments:
+            10
         }
     }
 }

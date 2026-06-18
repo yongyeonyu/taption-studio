@@ -4,8 +4,11 @@ We will lock the existing edit-mode video tap path with a focused UI assertion.
 
 ## Proposed Changes
 
-### 1. Verify center video taps toggle playback while editing
-- Keep the existing video-panel hit-test and keyboard-preserving touch path.
+### 1. Repair and verify center video taps while editing
+- Route edit-mode center video taps through the center playback tap target while explicitly bracketing the tap with keyboard-preserving touch state.
+- Stop using the video widget tap as an edit-dismiss capture surface so playback taps are not intercepted before they reach the video tap target.
+- Keep the landscape keyboard-editing top panel at a tappable minimum height so the video tap target is not clipped to 1pt.
+- Keep the top video/subtitle widgets above waveform and segment widgets when compact keyboard-editing frames overlap.
 - Extend the edit-mode video tap UI test to assert the footer playback state changes from play to pause, then back to play.
 - Keep the software keyboard visible after both taps.
 

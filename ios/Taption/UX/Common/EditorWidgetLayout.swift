@@ -606,7 +606,8 @@ nonisolated enum EditorWidgetLayoutBuilder {
         )
         let waveformHeight = waveformFrame.height
             * (usesLandscapeEditingDensity ? EditorWaveformLayoutMetrics.landscapeKeyboardEditingWaveformHeightScale : 1)
-        let topPanelHeight = max(1, availableTopHeight - waveformHeight)
+        let minimumTopPanelHeight: CGFloat = usesLandscapeEditingDensity ? 44 : 1
+        let topPanelHeight = max(minimumTopPanelHeight, availableTopHeight - waveformHeight)
         let topPanelY = topReservedHeight
         let waveformY = topPanelY + topPanelHeight
         let visibleBottom = max(topReservedHeight + 1, containerHeight - max(0, keyboardHeight))
