@@ -165,6 +165,40 @@ final class TaptionUITests: XCTestCase {
         readDiagnosticsEntries(fileName: "latest.jsonl", timeout: timeout)
     }
 
+    private func playbackToggleEntries() -> [[String: Any]] {
+        ((try? currentDiagnosticsEntriesSnapshot(fileName: "latest.jsonl")) ?? [])
+            .filter { ($0["event"] as? String) == "video_playback_toggled" }
+    }
+
+    private func waitForPlaybackToggle(
+        after initialCount: Int,
+        isPlaying expectedIsPlaying: Bool,
+        step: String,
+        file: StaticString = #filePath,
+        line: UInt = #line
+    ) -> Int {
+        let deadline = Date().addingTimeInterval(5)
+        var latestEntries = playbackToggleEntries()
+
+        while Date() < deadline {
+            latestEntries = playbackToggleEntries()
+            if latestEntries.count > initialCount,
+               let latest = latestEntries.last,
+               (latest["is_playing"] as? Bool) == expectedIsPlaying {
+                return latestEntries.count
+            }
+            RunLoop.current.run(until: Date().addingTimeInterval(0.05))
+        }
+
+        let recentEntries = ((try? currentDiagnosticsEntriesSnapshot(fileName: "latest.jsonl")) ?? []).suffix(20)
+        XCTFail(
+            "\(step) missing video_playback_toggled is_playing=\(expectedIsPlaying); entries=\(latestEntries); recent=\(Array(recentEntries))",
+            file: file,
+            line: line
+        )
+        return latestEntries.count
+    }
+
     private func assertRecentNextTouchUsesTouchDownOrdering(step: String) {
         let inputEntries = inputDiagnosticsEntries(timeout: 3)
 
@@ -2727,20 +2761,28 @@ final class TaptionUITests: XCTestCase {
             ]
         )
 
-        XCTAssertTrue(app.descendants(matching: .any)["screen.editor"].waitForExistence(timeout: 8), "Missing editor screen")
-        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 8), "Missing software keyboard for subtitle-editor edit")
-        let videoPanel = app.descendants(matching: .any)["panel.video_player"]
-        XCTAssertTrue(videoPanel.waitForExistence(timeout: 8), "Missing video panel")
-        let playPauseButton = app.buttons["button.video.playPause"].firstMatch
-        XCTAssertTrue(playPauseButton.waitForExistence(timeout: 8), "Missing footer play button")
+        XCTAssertTrue(app.descendants(matching: .any)[\"screen.editor\"].waitForExistence(timeout: 8), \"Missing editor screen\")
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 8), \"Missing software keyboard for subtitle-editor edit\")
+        // Wait for AVPlayer to be ready before tapping; without this, togglePlayback() may
+        // return early (player == nil) and waitForPlaybackToggle would time out (F4 risk).
+        XCTAssertTrue(app.descendants(matching: .any)[\"label.video.filename\"].waitForExistence(timeout: 15), \"Missing video filename — player not ready\")
+        let videoPanel = app.descendants(matching: .any)[\"panel.video_player\"]
+        XCTAssertTrue(videoPanel.waitForExistence(timeout: 8), \"Missing video panel\")
+        let centerPlaybackButton = app.buttons[\"button.video.center_toggle\"].firstMatch
+        XCTAssertTrue(centerPlaybackButton.waitForExistence(timeout: 8), \"Missing center video playback tap target\")
+        XCTAssertTrue(centerPlaybackButton.isHittable, \"Center video playback tap target is not hittable: \\(centerPlaybackButton.frame)\")
+        XCTAssertTrue(centerPlaybackButton.isEnabled, \"Center video playback tap target is disabled\")
+        let playPauseButton = app.buttons[\"button.video.playPause\"].firstMatch
+        XCTAssertTrue(playPauseButton.waitForExistence(timeout: 8), \"Missing footer play button\")
         let initialHideCount = keyboardHideCount(app)
+        let initialPlaybackToggleCount = playbackToggleEntries().count
 
-        videoPanel.coordinate(withNormalizedOffset: CGVector(dx: 0.50, dy: 0.50)).tap()
-        expectation(
-            for: NSPredicate(format: "label == %@", "Pause"),
-            evaluatedWith: playPauseButton
+        centerPlaybackButton.coordinate(withNormalizedOffset: CGVector(dx: 0.50, dy: 0.50)).tap()
+        let playbackToggleCountAfterPlayTap = waitForPlaybackToggle(
+            after: initialPlaybackToggleCount,
+            isPlaying: true,
+            step: "landscape-after-video-widget-play-tap frame=\(centerPlaybackButton.frame)"
         )
-        waitForExpectations(timeout: 5)
         assertKeyboardRemainsVisibleWithoutHideEvent(
             app,
             initialHideCount: initialHideCount,
@@ -2749,12 +2791,12 @@ final class TaptionUITests: XCTestCase {
         XCTAssertTrue(playPauseButton.exists, "The play button should remain available")
 
         let hideCountAfterPlayTap = keyboardHideCount(app)
-        videoPanel.coordinate(withNormalizedOffset: CGVector(dx: 0.50, dy: 0.50)).tap()
-        expectation(
-            for: NSPredicate(format: "label == %@", "Play"),
-            evaluatedWith: playPauseButton
+        centerPlaybackButton.coordinate(withNormalizedOffset: CGVector(dx: 0.50, dy: 0.50)).tap()
+        _ = waitForPlaybackToggle(
+            after: playbackToggleCountAfterPlayTap,
+            isPlaying: false,
+            step: "landscape-after-video-widget-pause-tap"
         )
-        waitForExpectations(timeout: 5)
         assertKeyboardRemainsVisibleWithoutHideEvent(
             app,
             initialHideCount: hideCountAfterPlayTap,

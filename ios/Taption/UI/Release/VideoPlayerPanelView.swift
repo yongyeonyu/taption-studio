@@ -167,6 +167,15 @@ struct VideoPlayerPanelView: View {
                 .overlay {
                     ZStack {
                         if isVideoLoaded && videoContentRect.width > 0 && videoContentRect.height > 0 {
+                            // Route A (SwiftUI Button): active when preservesKeyboardOnTouch == false
+                            // (i.e. no text editing session is live). When route B (UIKit overlay
+                            // below) takes over, allowsHitTesting(false) disables this button so
+                            // handleCenterPlaybackToggle cannot fire twice from a single tap.
+                            // Note: .allowsHitTesting(false) also suppresses simultaneousGesture,
+                            // so keyboardPreservingTouchGesture is only active via route A in
+                            // non-editing mode; in editing mode route B owns all touch events.
+                            // Tap path evidence: AutomationLogger "video_center_playback_button_tapped"
+                            // includes preserves_keyboard_on_touch field for real-device log verification.
                             Button(action: handleCenterPlaybackToggle) {
                                 Rectangle()
                                     .fill(Color.white.opacity(0.001))
@@ -177,12 +186,9 @@ struct VideoPlayerPanelView: View {
                             .buttonStyle(.plain)
                             .simultaneousGesture(keyboardPreservingTouchGesture)
                             .disabled(!isVideoLoaded)
-                            // When the UIKit keyboard-preserving overlay (route B) is active it
-                            // handles the tap exclusively. Disable SwiftUI hit-testing for route A
-                            // so a single tap cannot fire handleCenterPlaybackToggle twice.
                             .allowsHitTesting(!preservesKeyboardOnTouch)
                             .accessibilityLabel(AppUIStrings.videoCenterPlaybackToggleTitle)
-                            .accessibilityIdentifier("button.video.center_toggle")
+                            .accessibilityIdentifier("button.video.center_toggle_panel")
                         }
 
                         if let symbolName = effectiveCenterOverlaySymbolName {
@@ -248,6 +254,12 @@ struct VideoPlayerPanelView: View {
                 }
                 .overlay {
                     if isVideoLoaded && videoContentRect.width > 0 && videoContentRect.height > 0 {
+                        // Route B (UIKit overlay): active when preservesKeyboardOnTouch == true
+                        // (text editing session live). isActive=false sets isUserInteractionEnabled=false
+                        // so this overlay is completely inert in non-editing mode and route A owns the tap.
+                        // This overlay has no accessibility identifier because XCTest cannot directly
+                        // target UIKit views; use the AutomationLogger "video_center_playback_button_tapped"
+                        // event with preserves_keyboard_on_touch=true to verify delivery on real device.
                         VideoWidgetKeyboardPreservingTouchOverlay(
                             isActive: preservesKeyboardOnTouch,
                             onTouchBegan: beginKeyboardPreservingTouchIfNeeded,
