@@ -1,3 +1,53 @@
+# 2026-06-18 edit-mode interaction smoke proof
+
+We will add a narrow UI smoke test for the requested editor interactions and keep any app-side fix limited to invisible interaction/observability plumbing.
+
+## Proposed Changes
+
+### 1. Cover the live interaction path directly
+- Reuse the existing UI-test diagnostics helpers for keyboard hide counting.
+- Verify timeline edit-mode cursor buttons, diamond boundary dragging, rapid next navigation, and silence-segment edge selection.
+- Expose the same `selected yes/no` accessibility value on silence timeline tiles so the selection proof is observable.
+- Route silence edge taps through a location-aware gap tap gesture so edge selection does not depend on the large gap frame or UIKit overlay timing.
+- Keep the visible UI unchanged while adding only the observability needed for the proof.
+
+## Verification Plan
+
+- Run the new focused UI test slice.
+- Keep the already-passing iPad-derived rapid next burst proof as supporting evidence.
+
+# 2026-06-18 landscape subtitle-edit zoom and move controls visibility
+
+We will make the landscape subtitle-edit control stack visibly show the subtitle navigation buttons and the zoom toolbar above them.
+
+## Proposed Changes
+
+### 1. Keep the keyboard-side control column visually complete
+- Verify the current simulator layout against `trackpad_control_layout` diagnostics.
+- Adjust only the landscape keyboard-editing control column if the zoom toolbar is present in metrics but not visible in screenshots.
+- Preserve portrait integrated edit behavior and the keyboard-attached playback transport.
+
+## Verification Plan
+
+- Run focused layout/UI checks for the trackpad control column.
+- Relaunch the iPad simulator with the local fixture and capture a fresh landscape subtitle-edit screenshot.
+
+# 2026-06-18 landscape subtitle-edit surface height trim
+
+We will reduce only the iPad landscape timeline text-editing surfaces by 10%.
+
+## Proposed Changes
+
+### 1. Apply one landscape text-editing height scale
+- Reuse a single 90% height scale for the waveform/ruler surface, subtitle segment panel, and global canvas target height.
+- Keep portrait text editing, non-editing layout, subtitle row block height, and normal global canvas layout unchanged.
+- Leave the keyboard-attached playback transport behavior from the previous patch intact.
+
+## Verification Plan
+
+- Extend focused layout tests for landscape text-editing segment height and global canvas scaling.
+- Run focused layout tests, the edit-mode video tap UI test, `git diff --check`, and a generic iOS build.
+
 # 2026-06-18 edit-mode video tap playback toggle
 
 We will lock the existing edit-mode video tap path with a focused UI assertion.
@@ -16,6 +66,21 @@ We will lock the existing edit-mode video tap path with a focused UI assertion.
 
 - Run the focused UI test for edit-mode video-panel tapping.
 - Install the verified build to the connected iPad as requested.
+
+# 2026-06-18 edit-mode playback widget keyboard edge
+
+We will keep the main playback widget attached to the software keyboard edge whenever timeline text editing is active.
+
+## Proposed Changes
+
+### 1. Lock playback transport to keyboard during text editing
+- Remove the landscape-width heuristic from the keyboard-edge lock condition.
+- Keep the existing 90% scaled playback transport and hidden main menu behavior.
+
+## Verification Plan
+
+- Rebuild/install to the iPad simulator.
+- Capture a fresh edit-mode screenshot and verify the playback transport sits directly above the software keyboard.
 
 # 2026-06-18 iPad keyboard hide recurrence from latest device logs
 

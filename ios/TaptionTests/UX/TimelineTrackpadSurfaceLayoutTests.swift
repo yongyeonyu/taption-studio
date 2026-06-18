@@ -163,7 +163,7 @@ struct TimelineTrackpadSurfaceLayoutTests {
         )
     }
 
-    @Test func textNavigationUsesNormalControlColumnGeometry() {
+    @Test func textNavigationFloatsOnlyOutsidePortraitIntegratedEditing() {
         #expect(
             !TimelineTrackpadControlColumnPolicy.usesFloatingTextNavigationWidget(
                 routesSpecialNavigationToTextEditing: true,
@@ -172,9 +172,16 @@ struct TimelineTrackpadSurfaceLayoutTests {
             )
         )
         #expect(
-            !TimelineTrackpadControlColumnPolicy.usesFloatingTextNavigationWidget(
+            TimelineTrackpadControlColumnPolicy.usesFloatingTextNavigationWidget(
                 routesSpecialNavigationToTextEditing: true,
                 showsControlColumn: true,
+                keepsTouchWidgetVisibleDuringEditing: false
+            )
+        )
+        #expect(
+            !TimelineTrackpadControlColumnPolicy.usesFloatingTextNavigationWidget(
+                routesSpecialNavigationToTextEditing: true,
+                showsControlColumn: false,
                 keepsTouchWidgetVisibleDuringEditing: false
             )
         )

@@ -9,7 +9,8 @@ nonisolated enum EditorLayoutSplitHandleMetrics {
 
 nonisolated enum EditorWaveformLayoutMetrics {
     static let subtitleSegmentsTopSpacing: CGFloat = 8
-    static let landscapeKeyboardEditingWaveformHeightScale: CGFloat = 0.9
+    static let landscapeKeyboardEditingSurfaceHeightScale: CGFloat = 0.9
+    static let landscapeKeyboardEditingWaveformHeightScale: CGFloat = landscapeKeyboardEditingSurfaceHeightScale
     static let landscapeKeyboardEditingBottomMenuHeight: CGFloat = 1
 }
 
@@ -619,9 +620,14 @@ nonisolated enum EditorWidgetLayoutBuilder {
             liftedSegmentsFrame.minY,
             max(topReservedHeight, bottomMenuY - 1)
         )
-        let subtitleSegmentsHeight = max(
+        let subtitleSegmentsBaseHeight = max(
             1,
             min(liftedSegmentsFrame.height, bottomMenuY - subtitleSegmentsY)
+        )
+        let subtitleSegmentsHeight = max(
+            1,
+            subtitleSegmentsBaseHeight
+                * (usesLandscapeEditingDensity ? EditorWaveformLayoutMetrics.landscapeKeyboardEditingSurfaceHeightScale : 1)
         )
 
         return [

@@ -268,12 +268,21 @@ struct EditorWidgetLayoutTests {
         let adjustedWaveform = try #require(frames[.waveform])
         let adjustedSegments = try #require(frames[.subtitleSegments])
         let adjustedBottomMenu = try #require(frames[.bottomMenu])
-        let metrics = SubtitleSegmentsPanelLayoutMetrics.resolve(for: adjustedSegments.height)
+        let metrics = SubtitleSegmentsPanelLayoutMetrics.resolve(
+            for: adjustedSegments.height,
+            globalCanvasHeightScale: EditorWaveformLayoutMetrics.landscapeKeyboardEditingSurfaceHeightScale
+        )
+        let expectedSegmentsBaseHeight = min(
+            liftedSegmentsFrame.height,
+            adjustedBottomMenu.minY - adjustedSegments.minY
+        )
+        let expectedSegmentsHeight = expectedSegmentsBaseHeight
+            * EditorWaveformLayoutMetrics.landscapeKeyboardEditingSurfaceHeightScale
 
         #expect(adjustedWaveform.height == waveformFrame.height * EditorWaveformLayoutMetrics.landscapeKeyboardEditingWaveformHeightScale)
         #expect(adjustedBottomMenu.height == EditorWaveformLayoutMetrics.landscapeKeyboardEditingBottomMenuHeight)
         #expect(adjustedSegments.maxY <= adjustedBottomMenu.minY)
-        #expect(liftedSegmentsFrame.height - adjustedSegments.height <= 1)
+        #expect(abs(adjustedSegments.height - expectedSegmentsHeight) < 0.001)
         #expect(adjustedSegments.height >= TimelineTrackpadSurfaceLayout.compactControlColumnHeight)
         #expect(metrics.trackpadHeight > 0)
     }
@@ -302,10 +311,60 @@ struct EditorWidgetLayoutTests {
         let adjustedBottomMenu = try #require(frames[.bottomMenu])
 
         #expect(adjustedEditor.height == adjustedVideo.height)
-        #expect(adjustedWaveform.height == waveformFrame.height)
+        // T1: portrait mode must not apply the landscape density waveform scale;
+        // usesLandscapeEditingDensity defaults to false, so scale must remain 1.0.
+        #expect(adjustedWaveform.height == waveformFrame.height, "Portrait waveform height must not be scaled (landscape density must not activate)")
         #expect(adjustedEditor.maxY < adjustedSegments.minY)
         #expect(adjustedBottomMenu.maxY == 664)
         #expect(adjustedSegments.maxY <= adjustedBottomMenu.minY)
+    }
+
+    @Test func landscapeKeyboardDensityWithBannerKeepsSubtitleEditorVisible() throws {
+        // T2: topReservedHeight > 0 (ad banner ~84pt) + landscape density mode.
+        // The subtitle editor panel must remain at least 44pt tall so it is usable.
+        let subtitleEditorFrame = CGRect(x: 0, y: 84, width: 720, height: 260)
+        let videoPlayerFrame = CGRect(x: 722, y: 84, width: 478, height: 260)
+        let waveformFrame = CGRect(x: 0, y: 344, width: 1200, height: 96)
+        let liftedSegmentsFrame = CGRect(x: 0, y: 192, width: 1200, height: 308)
+        let bottomMenuFrame = CGRect(x: 0, y: 756, width: 1200, height: 44)
+
+        let frames = EditorWidgetLayoutBuilder.keyboardEditingFrames(
+            containerHeight: 800,
+            keyboardHeight: 300,
+            topReservedHeight: 84,
+            liftedSegmentsFrame: liftedSegmentsFrame,
+            subtitleEditorFrame: subtitleEditorFrame,
+            videoPlayerFrame: videoPlayerFrame,
+            waveformFrame: waveformFrame,
+            bottomMenuFrame: bottomMenuFrame,
+            usesLandscapeEditingDensity: true
+        )
+        let adjustedEditor = try #require(frames[.subtitleEditor])
+        #expect(adjustedEditor.height >= 44, "SubtitleEditor must stay visible (>=44pt) even with banner reserved height in landscape density mode")
+    }
+
+    @Test func landscapeKeyboardDensityWithVerySmallSegmentsDoesNotProduceNegativeTrackpadHeight() throws {
+        // T3: liftedSegmentsFrame.height=100pt (extremely small) — trackpadHeight must not go negative.
+        let subtitleEditorFrame = CGRect(x: 0, y: 0, width: 720, height: 344)
+        let videoPlayerFrame = CGRect(x: 722, y: 0, width: 478, height: 344)
+        let waveformFrame = CGRect(x: 0, y: 344, width: 1200, height: 96)
+        let liftedSegmentsFrame = CGRect(x: 0, y: 350, width: 1200, height: 100)
+        let bottomMenuFrame = CGRect(x: 0, y: 756, width: 1200, height: 44)
+
+        let frames = EditorWidgetLayoutBuilder.keyboardEditingFrames(
+            containerHeight: 800,
+            keyboardHeight: 300,
+            topReservedHeight: 0,
+            liftedSegmentsFrame: liftedSegmentsFrame,
+            subtitleEditorFrame: subtitleEditorFrame,
+            videoPlayerFrame: videoPlayerFrame,
+            waveformFrame: waveformFrame,
+            bottomMenuFrame: bottomMenuFrame,
+            usesLandscapeEditingDensity: true
+        )
+        let adjustedSegments = try #require(frames[.subtitleSegments])
+        let metrics = SubtitleSegmentsPanelLayoutMetrics.resolve(for: adjustedSegments.height)
+        #expect(metrics.trackpadHeight >= 0, "trackpadHeight must never be negative even for very small segment panels")
     }
 
     @Test func padPortraitKeyboardEditingFramesPreserveWaveformBeforeShrinkingSegments() throws {
@@ -542,6 +601,25 @@ struct EditorWidgetLayoutTests {
         #expect(metrics.globalCanvasHeight <= 44)
         #expect(metrics.landscapeEditingControlColumnHeight == 520)
         #expect(metrics.trackHeight + metrics.globalCanvasHeight + metrics.trackpadHeight == 520)
+    }
+
+    @Test func subtitleSegmentPanelLandscapeEditingScalesGlobalCanvasWithoutShrinkingRows() {
+        let regularMetrics = SubtitleSegmentsPanelLayoutMetrics.resolve(for: 240, trackHeightOverride: 96)
+        let landscapeMetrics = SubtitleSegmentsPanelLayoutMetrics.resolve(
+            for: 240,
+            trackHeightOverride: 96,
+            globalCanvasHeightScale: EditorWaveformLayoutMetrics.landscapeKeyboardEditingSurfaceHeightScale
+        )
+
+        #expect(landscapeMetrics.trackHeight == regularMetrics.trackHeight)
+        #expect(
+            abs(
+                landscapeMetrics.globalCanvasHeight
+                    - regularMetrics.globalCanvasHeight * EditorWaveformLayoutMetrics.landscapeKeyboardEditingSurfaceHeightScale
+            ) < 0.001
+        )
+        #expect(landscapeMetrics.trackpadHeight > regularMetrics.trackpadHeight)
+        #expect(landscapeMetrics.trackHeight + landscapeMetrics.globalCanvasHeight + landscapeMetrics.trackpadHeight == 240)
     }
 
     @Test func subtitleSegmentPanelUsesExtendedSpecialColumnOnlyWhenKeyboardIsVisible() {

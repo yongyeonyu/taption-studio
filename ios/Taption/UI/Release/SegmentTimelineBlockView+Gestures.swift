@@ -13,6 +13,14 @@ extension SegmentTimelineBlockView {
             }
     }
 
+    var gapSingleTapGesture: some Gesture {
+        SpatialTapGesture(coordinateSpace: .local)
+            .onEnded { value in
+                guard !isInteractionLocked, !isTextEditing, block.segment.isGap else { return }
+                handleGapSingleTap(value.location.x)
+            }
+    }
+
     var segmentDoubleTapEditingGesture: some Gesture {
         TapGesture(count: 2)
             .onEnded {

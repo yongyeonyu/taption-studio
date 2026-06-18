@@ -959,6 +959,50 @@ final class TaptionUITests: XCTestCase {
     }
 
     @MainActor
+    func testTouchingTimelineSilenceSegmentEdgeSelectsIt() throws {
+        let app = launchAppWithLocalFixture()
+
+        let silenceSegmentQuery = app.descendants(matching: .any)
+            .matching(NSPredicate(format: "identifier BEGINSWITH %@", "tile.silence_segment."))
+        XCTAssertTrue(silenceSegmentQuery.firstMatch.waitForExistence(timeout: 8), "Missing timeline silence segment tile")
+
+        let preferredSilenceSegment = app.descendants(matching: .any)["tile.silence_segment.4"].firstMatch
+        let silenceSegmentTile = preferredSilenceSegment.waitForExistence(timeout: 2)
+            ? preferredSilenceSegment
+            : silenceSegmentQuery.firstMatch
+        XCTAssertTrue(silenceSegmentTile.exists, "Missing visible timeline silence segment tile")
+
+        func selectedSubtitleChangeEntries() -> [[String: Any]] {
+            ((try? currentDiagnosticsEntriesSnapshot(fileName: "input.jsonl")) ?? [])
+                .filter {
+                    ($0["event"] as? String) == "input_editor_trace"
+                        && ($0["action"] as? String) == "selected_subtitle_change"
+                }
+        }
+
+        let initialSelectionChangeCount = selectedSubtitleChangeEntries().count
+        let edgeTap = silenceSegmentTile
+            .coordinate(withNormalizedOffset: CGVector(dx: 0, dy: 0.5))
+            .withOffset(CGVector(dx: 12, dy: 0))
+        edgeTap.tap()
+
+        let deadline = Date().addingTimeInterval(5)
+        var selectionChangeEntries = selectedSubtitleChangeEntries()
+        while Date() < deadline {
+            selectionChangeEntries = selectedSubtitleChangeEntries()
+            if selectionChangeEntries.count > initialSelectionChangeCount {
+                break
+            }
+            RunLoop.current.run(until: Date().addingTimeInterval(0.05))
+        }
+        XCTAssertGreaterThan(
+            selectionChangeEntries.count,
+            initialSelectionChangeCount,
+            "Silence timeline segment edge tap should select a silence segment; recent entries=\(inputDiagnosticsEntries(timeout: 1).suffix(12))"
+        )
+    }
+
+    @MainActor
     func testTimelineInlineEditShowsSegmentTextInput() throws {
         let app = launchAppWithLocalFixture(
             extraEnvironment: [
@@ -1153,6 +1197,118 @@ final class TaptionUITests: XCTestCase {
             initialHideCount,
             "Cursor-right special button must not trigger keyboard hide/recreate: \(keyboardNavigationDebugSummary(app))"
         )
+    }
+
+    @MainActor
+    func testLandscapeTimelineEditInteractionSmokeKeepsKeyboardForCursorDiamondAndRapidNext() throws {
+        let isolatedVideoPath = isolatedFixtureVideoPath(
+            sourcePath: ipadBurstReproBenchVideoPath,
+            linkName: "ipad-edit-interaction-smoke.mp4"
+        )
+        let app = launchAppWithLocalFixture(
+            maxPreloadSegments: "8",
+            extraEnvironment: [
+                "AISS_FORCE_TIMELINE_INLINE_EDIT": "1",
+                "AISS_FORCE_KEYBOARD_NAVIGATION_OVERLAY_MODE": "timeline",
+                "AISS_DISABLE_PLAYER_FOR_UI_TESTS": "0",
+                "AISS_PRELOAD_VIDEO_PATH": isolatedVideoPath,
+                "AISS_PRELOAD_SRT_PATH": ipadBurstReproSrtPath
+            ]
+        )
+
+        let nextButton = specialElement(app, id: "button.trackpad.special.next")
+        let cursorLeftButton = specialElement(app, id: "button.trackpad.special.cursor_left")
+        let cursorRightButton = specialElement(app, id: "button.trackpad.special.cursor_right")
+        let endDiamondHandle = app.descendants(matching: .any)
+            .matching(identifier: "handle.diamond.end")
+            .firstMatch
+        let endArrowHandle = app.descendants(matching: .any)
+            .matching(identifier: "handle.subtitle_arrow.end")
+            .firstMatch
+
+        XCTAssertTrue(nextButton.waitForExistence(timeout: 8), "Missing edit-mode next button")
+        XCTAssertTrue(cursorLeftButton.waitForExistence(timeout: 8), "Missing edit-mode cursor-left button")
+        XCTAssertTrue(cursorRightButton.waitForExistence(timeout: 8), "Missing edit-mode cursor-right button")
+        let endBoundaryHandle: XCUIElement
+        if endDiamondHandle.waitForExistence(timeout: 3) {
+            endBoundaryHandle = endDiamondHandle
+        } else {
+            XCTAssertTrue(endArrowHandle.waitForExistence(timeout: 5), "Missing edit-mode end boundary handle")
+            endBoundaryHandle = endArrowHandle
+        }
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 8), "Missing software keyboard for timeline edit")
+
+        let initialHideCount = keyboardHideCount(app)
+        let initialTextInputID = activeTimelineTextInputIdentifier(app, timeout: 8)
+
+        tapSpecialElement(cursorLeftButton, failureMessage: "Missing cursor-left special button")
+        tapSpecialElement(cursorRightButton, failureMessage: "Missing cursor-right special button")
+        assertKeyboardRemainsVisibleWithoutHideEvent(
+            app,
+            initialHideCount: initialHideCount,
+            step: "timeline-interaction-smoke-after-cursor"
+        )
+
+        let handleOffsetX: CGFloat = endBoundaryHandle.frame.midX < app.frame.midX ? 36 : -36
+        let handleStart = endBoundaryHandle.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+        handleStart.press(
+            forDuration: 0.12,
+            thenDragTo: handleStart.withOffset(CGVector(dx: handleOffsetX, dy: 0))
+        )
+        RunLoop.current.run(until: Date().addingTimeInterval(0.2))
+        assertKeyboardRemainsVisibleWithoutHideEvent(
+            app,
+            initialHideCount: initialHideCount,
+            step: "timeline-interaction-smoke-after-diamond-drag"
+        )
+
+        var visitedTextInputIDs: Set<String> = [initialTextInputID]
+        var reachedTerminalNext = false
+        for _ in 0..<16 {
+            let beforeID = activeTimelineTextInputIdentifier(app, timeout: 2)
+            let burstNextButton = specialElement(app, id: "button.trackpad.special.next")
+            XCTAssertTrue(burstNextButton.waitForExistence(timeout: 2), "Missing next button during rapid next smoke")
+            if !burstNextButton.isEnabled {
+                reachedTerminalNext = true
+                break
+            }
+
+            tapSpecialElement(burstNextButton, failureMessage: "Missing rapid next button")
+            RunLoop.current.run(until: Date().addingTimeInterval(0.12))
+
+            XCTAssertTrue(
+                app.keyboards.firstMatch.waitForExistence(timeout: 2),
+                "Rapid next should keep keyboard visible: \(keyboardNavigationDebugSummary(app))"
+            )
+            XCTAssertEqual(
+                keyboardHideCount(app),
+                initialHideCount,
+                "Rapid next must not trigger keyboard hide/recreate: \(keyboardNavigationDebugSummary(app))"
+            )
+
+            let afterID = activeTimelineTextInputIdentifier(app, timeout: 2)
+            if afterID == beforeID {
+                reachedTerminalNext = true
+                break
+            }
+            visitedTextInputIDs.insert(afterID)
+        }
+
+        XCTAssertGreaterThanOrEqual(
+            visitedTextInputIDs.count,
+            4,
+            "Rapid next should advance across multiple subtitle inputs: \(keyboardNavigationDebugSummary(app))"
+        )
+        XCTAssertTrue(
+            reachedTerminalNext || visitedTextInputIDs.count >= 6,
+            "Rapid next should either reach the end guard or traverse most of the preloaded fixture: \(keyboardNavigationDebugSummary(app))"
+        )
+        assertTimelineNavigationContextRemainsRouted(
+            app,
+            step: "timeline-interaction-smoke-after-rapid-next"
+        )
+        assertRecentNextTouchUsesTouchDownOrdering(step: "timeline-interaction-smoke-after-rapid-next")
+        attachKeyboardAuditSnapshot(app, name: "timeline-interaction-smoke-final")
     }
 
     @MainActor
@@ -2761,19 +2917,19 @@ final class TaptionUITests: XCTestCase {
             ]
         )
 
-        XCTAssertTrue(app.descendants(matching: .any)[\"screen.editor\"].waitForExistence(timeout: 8), \"Missing editor screen\")
-        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 8), \"Missing software keyboard for subtitle-editor edit\")
+        XCTAssertTrue(app.descendants(matching: .any)["screen.editor"].waitForExistence(timeout: 8), "Missing editor screen")
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 8), "Missing software keyboard for subtitle-editor edit")
         // Wait for AVPlayer to be ready before tapping; without this, togglePlayback() may
         // return early (player == nil) and waitForPlaybackToggle would time out (F4 risk).
-        XCTAssertTrue(app.descendants(matching: .any)[\"label.video.filename\"].waitForExistence(timeout: 15), \"Missing video filename — player not ready\")
-        let videoPanel = app.descendants(matching: .any)[\"panel.video_player\"]
-        XCTAssertTrue(videoPanel.waitForExistence(timeout: 8), \"Missing video panel\")
-        let centerPlaybackButton = app.buttons[\"button.video.center_toggle\"].firstMatch
-        XCTAssertTrue(centerPlaybackButton.waitForExistence(timeout: 8), \"Missing center video playback tap target\")
-        XCTAssertTrue(centerPlaybackButton.isHittable, \"Center video playback tap target is not hittable: \\(centerPlaybackButton.frame)\")
-        XCTAssertTrue(centerPlaybackButton.isEnabled, \"Center video playback tap target is disabled\")
-        let playPauseButton = app.buttons[\"button.video.playPause\"].firstMatch
-        XCTAssertTrue(playPauseButton.waitForExistence(timeout: 8), \"Missing footer play button\")
+        XCTAssertTrue(app.descendants(matching: .any)["label.video.filename"].waitForExistence(timeout: 15), "Missing video filename - player not ready")
+        let videoPanel = app.descendants(matching: .any)["panel.video_player"]
+        XCTAssertTrue(videoPanel.waitForExistence(timeout: 8), "Missing video panel")
+        let centerPlaybackButton = app.buttons["button.video.center_toggle"].firstMatch
+        XCTAssertTrue(centerPlaybackButton.waitForExistence(timeout: 8), "Missing center video playback tap target")
+        XCTAssertTrue(centerPlaybackButton.isHittable, "Center video playback tap target is not hittable: \(centerPlaybackButton.frame)")
+        XCTAssertTrue(centerPlaybackButton.isEnabled, "Center video playback tap target is disabled")
+        let playPauseButton = app.buttons["button.video.playPause"].firstMatch
+        XCTAssertTrue(playPauseButton.waitForExistence(timeout: 8), "Missing footer play button")
         let initialHideCount = keyboardHideCount(app)
         let initialPlaybackToggleCount = playbackToggleEntries().count
 

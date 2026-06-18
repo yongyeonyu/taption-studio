@@ -865,11 +865,13 @@ nonisolated struct TimelineTrackpadControlColumnPolicy {
     }
 
     nonisolated static func usesFloatingTextNavigationWidget(
-        routesSpecialNavigationToTextEditing _: Bool,
-        showsControlColumn _: Bool,
-        keepsTouchWidgetVisibleDuringEditing _: Bool
+        routesSpecialNavigationToTextEditing: Bool,
+        showsControlColumn: Bool,
+        keepsTouchWidgetVisibleDuringEditing: Bool
     ) -> Bool {
-        false
+        routesSpecialNavigationToTextEditing
+            && showsControlColumn
+            && !keepsTouchWidgetVisibleDuringEditing
     }
 }
 

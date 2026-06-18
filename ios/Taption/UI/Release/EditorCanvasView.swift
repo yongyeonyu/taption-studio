@@ -518,6 +518,10 @@ struct EditorCanvasView: View {
                 from: widgetSpecs,
                 topReservedHeight: topReservedHeight
             )
+            let bottomMenuWidgetFrame = bottomMenuWidgetFrame(
+                from: widgetSpecs,
+                topReservedHeight: topReservedHeight
+            )
             let padLandscapeLayout = EditorWidgetLayoutBuilder.padLandscapeLayout(
                 for: proxy.size,
                 topReservedHeight: topReservedHeight,
@@ -554,6 +558,7 @@ struct EditorCanvasView: View {
                 editorWidgetOverlay(
                     waveformWidgetFrame: waveformWidgetFrame,
                     subtitleSegmentsWidgetFrame: subtitleSegmentsWidgetFrame,
+                    bottomMenuWidgetFrame: bottomMenuWidgetFrame,
                     padLandscapeLayout: padLandscapeLayout,
                     topReservedHeight: topReservedHeight,
                     containerHeight: proxy.size.height

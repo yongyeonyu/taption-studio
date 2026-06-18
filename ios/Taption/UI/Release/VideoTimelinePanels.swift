@@ -28,19 +28,23 @@ struct SubtitleSegmentsPanelView: View {
             GeometryReader { proxy in
                 let segmentBlockHeight = EditorTextScaleMetrics.timelineSegmentBlockHeight(for: editorInterfaceSettings)
                 let isPlaybackWidgetAtTop = editorInterfaceSettings.playbackWidgetPosition == .topOfTouchpad
-                let metrics = SubtitleSegmentsPanelLayoutMetrics.resolve(
-                    for: proxy.size.height,
-                    trackHeightOverride: segmentBlockHeight + 6,
-                    isPlaybackWidgetAtTop: isPlaybackWidgetAtTop
-                )
-                let showsTouchWidgetArea = metrics.trackpadHeight > 0
-                let putsTouchWidgetAboveTimeline = context.keepsTouchWidgetVisibleDuringEditing
-                    && editorInterfaceSettings.portraitKeyboardPosition == .aboveTrackpad
                 let usesLandscapeEditingControlColumn = SubtitleSegmentsPanelLayoutMetrics.usesLandscapeEditingControlColumn(
                     isEditingSubtitle: context.isTimelineTextEditingOrPreservingKeyboard,
                     keepsTouchWidgetVisibleDuringEditing: context.keepsTouchWidgetVisibleDuringEditing,
                     isSoftwareKeyboardVisibleDuringEditing: context.isSoftwareKeyboardVisibleDuringEditing
                 )
+                let globalCanvasHeightScale = usesLandscapeEditingControlColumn
+                    ? EditorWaveformLayoutMetrics.landscapeKeyboardEditingSurfaceHeightScale
+                    : 1
+                let metrics = SubtitleSegmentsPanelLayoutMetrics.resolve(
+                    for: proxy.size.height,
+                    trackHeightOverride: segmentBlockHeight + 6,
+                    isPlaybackWidgetAtTop: isPlaybackWidgetAtTop,
+                    globalCanvasHeightScale: globalCanvasHeightScale
+                )
+                let showsTouchWidgetArea = metrics.trackpadHeight > 0
+                let putsTouchWidgetAboveTimeline = context.keepsTouchWidgetVisibleDuringEditing
+                    && editorInterfaceSettings.portraitKeyboardPosition == .aboveTrackpad
                 let showsControlColumnOnLeft = TimelineTrackpadControlColumnPolicy.showsControlColumnOnLeft(
                     toolColumnSide: editorInterfaceSettings.trackpadToolColumnSide,
                     forceRightForLandscapeTextEditing: forceRightControlColumnForLandscapeTextEditing
@@ -643,13 +647,16 @@ struct SubtitleSegmentsPanelView: View {
             TimelineTrackpadSurfaceLayout.compactSpecialAreaHeight,
             KeyboardNavigationOverlayPolicy.fixedTouchWidgetSide(availableHeight: trackpadHeight)
         )
-        let floatingNavigationTopInset =
-            TimelineTrackpadSurfaceLayout.controlColumnTopInset
-            + TimelineTrackpadSurfaceLayout.toolButtonSize
-            + TimelineTrackpadSurfaceLayout.controlColumnSpacing
         let floatingNavigationHorizontalInset = max(
             0,
             (layout.controlColumnFrame.width - floatingNavigationSideLength) / 2
+        )
+        let floatingNavigationStackSpacing: CGFloat = 4
+        let compactFloatingNavigationSideLength = max(
+            72,
+            floatingNavigationSideLength
+                - TimelineTrackpadSurfaceLayout.toolButtonSize
+                - floatingNavigationStackSpacing
         )
         let trackpadSpecialArea = TrackpadSpecialTouchAreaView(
             isVideoLoaded: context.isVideoLoaded,
@@ -705,8 +712,8 @@ struct SubtitleSegmentsPanelView: View {
 
         return ZStack(alignment: showsControlColumnOnLeft ? .topLeading : .topTrailing) {
             VStack(alignment: .trailing, spacing: TimelineTrackpadSurfaceLayout.controlColumnSpacing) {
-                trackpadZoomToolbar
                 if !usesFloatingTextNavigationWidget {
+                    trackpadZoomToolbar
                     trackpadSpecialArea
                 }
                 Spacer(minLength: 0)
@@ -716,21 +723,36 @@ struct SubtitleSegmentsPanelView: View {
             .background(Color.black)
 
             if usesFloatingTextNavigationWidget {
-                TrackpadFloatingTextNavigationWidgetView(
-                    sideLength: floatingNavigationSideLength,
-                    onPrevious: moveKeyboardNavigationUpFromControlColumn,
-                    onNext: moveKeyboardNavigationDownFromControlColumn,
-                    onCursorLeft: moveKeyboardNavigationLeftFromControlColumn,
-                    onCursorRight: moveKeyboardNavigationRightFromControlColumn,
-                    onTouchBegan: callbacks.onKeyboardNavigationTouchBegan,
-                    onTouchEnded: callbacks.onKeyboardNavigationTouchEnded
+                VStack(alignment: .trailing, spacing: floatingNavigationStackSpacing) {
+                    segmentToolButtons(viewportWidth: totalWidth)
+                        .frame(
+                            width: layout.controlColumnFrame.width,
+                            height: TimelineTrackpadSurfaceLayout.toolButtonSize,
+                            alignment: .trailing
+                        )
+                        .allowsHitTesting(!isTouchWidgetPopupPresented)
+                    TrackpadFloatingTextNavigationWidgetView(
+                        sideLength: compactFloatingNavigationSideLength,
+                        onPrevious: moveKeyboardNavigationUpFromControlColumn,
+                        onNext: moveKeyboardNavigationDownFromControlColumn,
+                        onCursorLeft: moveKeyboardNavigationLeftFromControlColumn,
+                        onCursorRight: moveKeyboardNavigationRightFromControlColumn,
+                        onTouchBegan: callbacks.onKeyboardNavigationTouchBegan,
+                        onTouchEnded: callbacks.onKeyboardNavigationTouchEnded
+                    )
+                }
+                .frame(
+                    width: layout.controlColumnFrame.width,
+                    height: floatingNavigationSideLength,
+                    alignment: .topTrailing
                 )
+                .background(Color.black)
                 .frame(
                     maxWidth: .infinity,
                     maxHeight: .infinity,
-                    alignment: showsControlColumnOnLeft ? .topLeading : .topTrailing
+                    alignment: showsControlColumnOnLeft ? .bottomLeading : .bottomTrailing
                 )
-                .padding(.top, floatingNavigationTopInset)
+                .padding(.bottom, TimelineTrackpadSurfaceLayout.specialAreaBottomInset)
                 .padding(
                     showsControlColumnOnLeft ? .leading : .trailing,
                     floatingNavigationHorizontalInset
@@ -1106,10 +1128,13 @@ struct SubtitleSegmentsPanelLayoutMetrics: Equatable {
     static func resolve(
         for height: CGFloat,
         trackHeightOverride: CGFloat? = nil,
-        isPlaybackWidgetAtTop: Bool = false
+        isPlaybackWidgetAtTop: Bool = false,
+        globalCanvasHeightScale: CGFloat = 1
     ) -> SubtitleSegmentsPanelLayoutMetrics {
         let panelHeight = height
+        let resolvedGlobalCanvasHeightScale = max(0.1, globalCanvasHeightScale)
         let desiredGlobalHeight = min(44, max(30, panelHeight * 0.10))
+            * resolvedGlobalCanvasHeightScale
         let trackHeight = trackHeightOverride ?? min(max(82, panelHeight * 0.25), max(1, panelHeight - desiredGlobalHeight))
         let globalCanvasHeight = min(desiredGlobalHeight, max(1, panelHeight - trackHeight))
         let trackpadHeight = max(0, panelHeight - trackHeight - globalCanvasHeight)

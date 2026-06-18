@@ -206,6 +206,7 @@ extension EditorCanvasView {
     func editorWidgetOverlay(
         waveformWidgetFrame: CGRect?,
         subtitleSegmentsWidgetFrame: CGRect?,
+        bottomMenuWidgetFrame: CGRect?,
         padLandscapeLayout: EditorPadLandscapeLayout?,
         topReservedHeight: CGFloat,
         containerHeight: CGFloat
@@ -217,12 +218,15 @@ extension EditorCanvasView {
                 waveformFrame: waveformWidgetFrame,
                 subtitleSegmentsFrame: subtitleSegmentsWidgetFrame
             ) {
-                let waveformOverlayVerticalScale =
-                    keyboardHeight > 80
-                    && editingTimelineSubtitleID != nil
-                    && waveformWidgetFrame.width > containerHeight
-                    ? EditorWaveformLayoutMetrics.landscapeKeyboardEditingWaveformHeightScale
-                    : 1
+                // Use the shared waveformVerticalScale helper so the overlay scale
+                // and the WaveformPanelView scale always share the same condition
+                // (including the bottomMenuFrame.width guard that distinguishes
+                // landscape from wide-portrait layouts).
+                let waveformOverlayVerticalScale = waveformVerticalScale(
+                    waveformFrame: waveformWidgetFrame,
+                    bottomMenuFrame: bottomMenuWidgetFrame,
+                    containerHeight: containerHeight
+                )
                 let playheadScrubLayout = TimelineViewportLayout.make(
                     viewportWidth: waveformWidgetFrame.width,
                     currentFrame: videoState.currentFrame,
@@ -657,7 +661,6 @@ extension EditorCanvasView {
             let locksPlaybackTransportToKeyboardEdge =
                 keyboardHeight > 80
                 && editingTimelineSubtitleID != nil
-                && (bottomMenuCanvasFrame?.width ?? 0) > containerHeight
             let playbackTransportLiftAdjustment = transportLiftAdjustment(
                 subtitleSegmentsFrame: widgetFrame(
                     for: .subtitleSegments,
