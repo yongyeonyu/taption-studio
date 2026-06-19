@@ -52,6 +52,9 @@ struct TimelinePresentationContext {
     /// The UUID of the subtitle segment currently being text-edited on the timeline
     let editingSubtitleID: UUID?
 
+    /// Resolved iPad UI mode. Nil means the phone/fallback layout path is active.
+    let editorUIMode: EditorUIMode?
+
     /// Portrait integrated edit mode keeps the touch widget visible beside the software keyboard.
     let keepsTouchWidgetVisibleDuringEditing: Bool
 
@@ -63,6 +66,9 @@ struct TimelinePresentationContext {
 
     /// Extra vertical reach for the portrait special control column so it can end just above the software keyboard.
     let portraitSpecialControlColumnBottomExtension: CGFloat
+
+    /// Whether the timeline panel owns its touchpad, zoom, and special controls inline.
+    let showsEmbeddedTouchControls: Bool
 
     /// Visual preview helper for split operations
     let splitPreview: SubtitleSegmentSplitPreview?

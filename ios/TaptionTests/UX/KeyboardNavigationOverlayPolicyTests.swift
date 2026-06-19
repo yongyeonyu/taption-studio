@@ -922,4 +922,118 @@ struct KeyboardNavigationOverlayPolicyTests {
             )
         )
     }
+
+    @Test func softwareKeyboardDidHideFinalizesVisibleEditingSessionWithoutWillHideIntent() {
+        #expect(
+            KeyboardNavigationOverlayPolicy.shouldFinalizeEditingOnSoftwareKeyboardDidHide(
+                isKeyboardRetentionActive: false,
+                isKeyboardPersistenceLocked: false,
+                hasPendingSubtitleEditorTransfer: false,
+                isBlockingFocusAcquisitionForKeyboardHide: false,
+                hasActiveTextInputRegistration: false,
+                keyboardHideBeganWithActiveTextInput: false,
+                keyboardWasVisibleDuringTextEditingSession: true,
+                editingSubtitleEditorID: nil,
+                editingTimelineSubtitleID: UUID()
+            )
+        )
+
+        #expect(
+            !KeyboardNavigationOverlayPolicy.shouldFinalizeEditingOnSoftwareKeyboardDidHide(
+                isKeyboardRetentionActive: false,
+                isKeyboardPersistenceLocked: false,
+                hasPendingSubtitleEditorTransfer: false,
+                isBlockingFocusAcquisitionForKeyboardHide: false,
+                hasActiveTextInputRegistration: true,
+                keyboardHideBeganWithActiveTextInput: false,
+                keyboardWasVisibleDuringTextEditingSession: true,
+                editingSubtitleEditorID: nil,
+                editingTimelineSubtitleID: UUID()
+            )
+        )
+    }
+
+    @Test func landscapeNormalRecoveryAfterKeyboardDismissalPrefersLiveTextStateOverTransientFocus() {
+        #expect(
+            KeyboardNavigationOverlayPolicy.shouldUseLandscapeNormalAfterKeyboardDismissal(
+                baseMode: .padLandscape,
+                hasEditingSession: true,
+                routesTextNavigation: false,
+                hasActiveTextInputRegistration: false,
+                hasPendingExplicitKeyboardHide: false,
+                isKeyboardRetentionActive: false,
+                isSubtitleEditorTextFocused: false,
+                isTimelineSubtitleTextFocused: false,
+                keyboardHeight: 0
+            )
+        )
+        #expect(
+            !KeyboardNavigationOverlayPolicy.shouldUseLandscapeNormalAfterKeyboardDismissal(
+                baseMode: .padLandscape,
+                hasEditingSession: true,
+                routesTextNavigation: true,
+                hasActiveTextInputRegistration: true,
+                hasPendingExplicitKeyboardHide: false,
+                isKeyboardRetentionActive: false,
+                isSubtitleEditorTextFocused: false,
+                isTimelineSubtitleTextFocused: false,
+                keyboardHeight: 0
+            )
+        )
+        #expect(
+            !KeyboardNavigationOverlayPolicy.shouldUseLandscapeNormalAfterKeyboardDismissal(
+                baseMode: .padLandscape,
+                hasEditingSession: true,
+                routesTextNavigation: false,
+                hasActiveTextInputRegistration: false,
+                hasPendingExplicitKeyboardHide: false,
+                isKeyboardRetentionActive: false,
+                isSubtitleEditorTextFocused: false,
+                isTimelineSubtitleTextFocused: false,
+                keyboardHeight: 320
+            )
+        )
+        #expect(
+            !KeyboardNavigationOverlayPolicy.shouldUseLandscapeNormalAfterKeyboardDismissal(
+                baseMode: .padPortraitIntegrated,
+                hasEditingSession: true,
+                routesTextNavigation: false,
+                hasActiveTextInputRegistration: false,
+                hasPendingExplicitKeyboardHide: false,
+                isKeyboardRetentionActive: false,
+                isSubtitleEditorTextFocused: false,
+                isTimelineSubtitleTextFocused: false,
+                keyboardHeight: 0
+            )
+        )
+    }
+
+    @Test func landscapeNormalRecoveryAfterExplicitKeyboardHideAllowsResidualFocusDriftOnlyWhenRetentionIsGone() {
+        #expect(
+            KeyboardNavigationOverlayPolicy.shouldUseLandscapeNormalAfterKeyboardDismissal(
+                baseMode: .padLandscape,
+                hasEditingSession: true,
+                routesTextNavigation: true,
+                hasActiveTextInputRegistration: true,
+                hasPendingExplicitKeyboardHide: true,
+                isKeyboardRetentionActive: false,
+                isSubtitleEditorTextFocused: true,
+                isTimelineSubtitleTextFocused: true,
+                keyboardHeight: 0
+            )
+        )
+        #expect(
+            !KeyboardNavigationOverlayPolicy.shouldUseLandscapeNormalAfterKeyboardDismissal(
+                baseMode: .padLandscape,
+                hasEditingSession: true,
+                routesTextNavigation: true,
+                hasActiveTextInputRegistration: true,
+                hasPendingExplicitKeyboardHide: true,
+                isKeyboardRetentionActive: true,
+                isSubtitleEditorTextFocused: true,
+                isTimelineSubtitleTextFocused: true,
+                keyboardHeight: 0
+            )
+        )
+    }
 }

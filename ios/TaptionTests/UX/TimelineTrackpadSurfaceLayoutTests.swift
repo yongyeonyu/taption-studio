@@ -163,6 +163,37 @@ struct TimelineTrackpadSurfaceLayoutTests {
         )
     }
 
+    @Test func modePresentationSeparatesLandscapeAndPortraitEditingControlColumns() {
+        #expect(
+            VideoTimelineModePresentationPolicy.usesLandscapeEditingControlColumn(
+                editorUIMode: .landscapeEditing,
+                isTimelineTextEditingOrPreservingKeyboard: false,
+                keepsTouchWidgetVisibleDuringEditing: true,
+                isSoftwareKeyboardVisibleDuringEditing: false
+            )
+        )
+        #expect(
+            !VideoTimelineModePresentationPolicy.usesLandscapeEditingControlColumn(
+                editorUIMode: .portraitEditing,
+                isTimelineTextEditingOrPreservingKeyboard: true,
+                keepsTouchWidgetVisibleDuringEditing: false,
+                isSoftwareKeyboardVisibleDuringEditing: true
+            )
+        )
+        #expect(
+            VideoTimelineModePresentationPolicy.usesLandscapeEditingControlColumn(
+                editorUIMode: nil,
+                isTimelineTextEditingOrPreservingKeyboard: true,
+                keepsTouchWidgetVisibleDuringEditing: false,
+                isSoftwareKeyboardVisibleDuringEditing: true
+            )
+        )
+        #expect(VideoTimelineModePresentationPolicy.layoutLogValue(editorUIMode: .landscapeEditing, fallback: "normal") == "landscape_keyboard_editing")
+        #expect(VideoTimelineModePresentationPolicy.layoutLogValue(editorUIMode: .portraitEditing, fallback: "normal") == "portrait_integrated")
+        #expect(VideoTimelineModePresentationPolicy.uiModeLogValue(.portraitEditing) == "portrait_editing")
+        #expect(VideoTimelineModePresentationPolicy.uiModeLogValue(nil) == "fallback")
+    }
+
     @Test func textNavigationFloatsOnlyOutsidePortraitIntegratedEditing() {
         #expect(
             !TimelineTrackpadControlColumnPolicy.usesFloatingTextNavigationWidget(

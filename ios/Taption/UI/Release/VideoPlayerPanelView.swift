@@ -15,8 +15,6 @@ struct VideoPlayerPanelView: View {
     let subtitleStyleSettings: SubtitleStyleSettings
     var activeSubtitleSegment: SubtitleSegment? = nil
     var isPremiumActive: Bool = false
-    let isEditing: Bool
-    let keyboardHeight: CGFloat
     let shouldInterceptEditingDismiss: Bool
     let onDismissEditingTouch: () -> Void
     let preservesKeyboardOnTouch: Bool

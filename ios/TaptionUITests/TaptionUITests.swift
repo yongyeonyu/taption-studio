@@ -852,6 +852,35 @@ final class TaptionUITests: XCTestCase {
         return tile
     }
 
+    private func preferredVisibleElement(
+        _ app: XCUIApplication,
+        identifier: String,
+        intersecting targetFrame: CGRect,
+        timeout: TimeInterval = 2
+    ) -> XCUIElement? {
+        let query = app.descendants(matching: .any).matching(identifier: identifier)
+        let firstElement = query.firstMatch
+        XCTAssertTrue(
+            firstElement.waitForExistence(timeout: timeout),
+            "Missing element \(identifier): \(keyboardNavigationDebugSummary(app))"
+        )
+
+        let candidates = query.allElementsBoundByIndex.filter { element in
+            guard element.exists else { return false }
+            let frame = element.frame
+            guard frame.width > 1, frame.height > 1 else { return false }
+            return frame.intersects(targetFrame)
+        }
+
+        if let preferred = candidates.max(by: { lhs, rhs in
+            (lhs.frame.width * lhs.frame.height) < (rhs.frame.width * rhs.frame.height)
+        }) {
+            return preferred
+        }
+
+        return query.allElementsBoundByIndex.first(where: { $0.exists })
+    }
+
     private func assertFrameAlmostEqual(
         _ lhs: CGFloat,
         _ rhs: CGFloat,
@@ -1475,6 +1504,33 @@ final class TaptionUITests: XCTestCase {
     }
 
     @MainActor
+    func testTimelineEditModeLandscapeKeyboardHideDismissesEditMode() throws {
+        let app = launchAppWithLocalFixture(
+            extraEnvironment: [
+                "AISS_FORCE_TIMELINE_INLINE_EDIT": "1",
+                "AISS_FORCE_KEYBOARD_NAVIGATION_OVERLAY_MODE": "timeline",
+                "AISS_DISABLE_PLAYER_FOR_UI_TESTS": "0"
+            ]
+        )
+
+        let previousButton = specialElement(app, id: "button.trackpad.special.previous")
+        XCTAssertTrue(previousButton.waitForExistence(timeout: 8), "Missing landscape timeline special widget")
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 8), "Missing software keyboard for timeline edit")
+
+        let hideButton = app.keyboards.firstMatch.buttons
+            .matching(NSPredicate(format: "label CONTAINS[c] %@ OR identifier CONTAINS[c] %@", "hide", "hide"))
+            .firstMatch
+        XCTAssertTrue(hideButton.waitForExistence(timeout: 5), "Missing software keyboard hide button in timeline edit")
+
+        hideButton.tap()
+
+        XCTAssertFalse(app.keyboards.firstMatch.waitForExistence(timeout: 1.5), "Timeline keyboard hide should dismiss the software keyboard")
+        waitForEditorDebugMetric(app, key: "editingTimeline", equals: 0)
+        waitForEditorDebugMetric(app, key: "route", equals: 0)
+        XCTAssertTrue(previousButton.waitForExistence(timeout: 1.5), "Landscape special controls should still exist after leaving edit mode")
+    }
+
+    @MainActor
     func testFloatingKeyboardNavigationOverlayShowsControlsForTimelineEdit() throws {
         let app = launchAppWithLocalFixture(
             extraEnvironment: [
@@ -1495,7 +1551,7 @@ final class TaptionUITests: XCTestCase {
     }
 
     @MainActor
-    func testTimelineEditModeLandscapeKeepsZoomWidgetOnRight() throws {
+    func testTimelineEditModeLandscapeKeepsZoomWidgetBesideVideoRail() throws {
         let app = launchAppWithLocalFixture(
             maxPreloadSegments: "120",
             extraEnvironment: [
@@ -1507,14 +1563,165 @@ final class TaptionUITests: XCTestCase {
             ]
         )
 
+        let activeTextInputID = activeTimelineTextInputIdentifier(app, timeout: 8)
+        let activeTextInput = app.textViews[activeTextInputID]
         let zoomInButton = app.descendants(matching: .any)["button.trackpad.zoom_in"]
+        let previousButton = specialElement(app, id: "button.trackpad.special.previous")
+        let nextButton = specialElement(app, id: "button.trackpad.special.next")
+        let cursorLeftButton = specialElement(app, id: "button.trackpad.special.cursor_left")
+        let cursorRightButton = specialElement(app, id: "button.trackpad.special.cursor_right")
+        let videoPanel = app.descendants(matching: .any)["panel.video_player"]
+        let playbackTransport = app.descendants(matching: .any)["group.video.transport"]
+        let globalCanvas = app.descendants(matching: .any)["panel.global_canvas"].firstMatch
+        let touchpadFrame = app.descendants(matching: .any)["frame.landscape.touchpad"].firstMatch
+        let timelineFrame = app.descendants(matching: .any)["frame.landscape.timeline_stack"].firstMatch
+        let subtitleEditorFrame = app.descendants(matching: .any)["frame.landscape.subtitle_editor"].firstMatch
+        let mainPlaybackFrame = app.descendants(matching: .any)["frame.landscape.main_playback"].firstMatch
+        let videoPlayerFrame = app.descendants(matching: .any)["frame.landscape.video_player"].firstMatch
+        let specialButtonsFrame = app.descendants(matching: .any)["frame.landscape.special_buttons"].firstMatch
+        let zoomWidgetFrame = app.descendants(matching: .any)["frame.landscape.zoom_widget"].firstMatch
+        let resizeHandle = app.descendants(matching: .any)["handle.video.bottom_left_resize"].firstMatch
+        let legacyEditingHandle = app.descendants(matching: .any)["handle.editor_layout.editing_bottom_left"].firstMatch
+        let keyboard = app.keyboards.firstMatch
+        XCTAssertTrue(activeTextInput.waitForExistence(timeout: 2), "Missing active timeline text input")
         XCTAssertTrue(zoomInButton.waitForExistence(timeout: 8), "Missing zoom-in button for timeline surface-pan viewport audit")
-        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 8), "Missing timeline software keyboard")
+        XCTAssertTrue(previousButton.waitForExistence(timeout: 8), "Missing special previous button for landscape video-rail audit")
+        XCTAssertTrue(nextButton.waitForExistence(timeout: 8), "Missing special next button for landscape video-rail audit")
+        XCTAssertTrue(cursorLeftButton.waitForExistence(timeout: 8), "Missing special cursor-left button for landscape video-rail audit")
+        XCTAssertTrue(cursorRightButton.waitForExistence(timeout: 8), "Missing special cursor-right button for landscape video-rail audit")
+        XCTAssertTrue(videoPanel.waitForExistence(timeout: 8), "Missing video panel for landscape video-rail audit")
+        XCTAssertTrue(globalCanvas.waitForExistence(timeout: 8), "Missing global canvas for landscape video-rail audit")
+        XCTAssertTrue(playbackTransport.waitForExistence(timeout: 8), "Missing playback transport for keyboard-edge audit")
+        XCTAssertTrue(touchpadFrame.waitForExistence(timeout: 8), "Missing landscape touchpad frame")
+        XCTAssertTrue(timelineFrame.exists, "Missing landscape timeline stack frame")
+        XCTAssertTrue(subtitleEditorFrame.exists, "Missing landscape subtitle editor frame")
+        XCTAssertTrue(mainPlaybackFrame.exists, "Missing landscape main playback frame")
+        XCTAssertTrue(videoPlayerFrame.exists, "Missing landscape video player frame")
+        XCTAssertTrue(specialButtonsFrame.exists, "Missing landscape special buttons frame")
+        XCTAssertTrue(zoomWidgetFrame.exists, "Missing landscape zoom widget frame")
+        XCTAssertTrue(resizeHandle.waitForExistence(timeout: 8), "Missing landscape edit bottom-left handle")
+        XCTAssertFalse(legacyEditingHandle.exists, "Landscape edit mode should not keep the legacy editing handle alive")
+        XCTAssertTrue(keyboard.waitForExistence(timeout: 8), "Missing timeline software keyboard")
+        attachKeyboardAuditSnapshot(app, name: "landscape-video-rail")
 
+        assertFrameAlmostEqual(timelineFrame.frame.maxX, specialButtonsFrame.frame.minX, accuracy: 2, "Timeline stack should expand to the fixed control rail")
+        assertFrameAlmostEqual(touchpadFrame.frame.maxX, timelineFrame.frame.maxX, accuracy: 2, "Touchpad should follow the expanded timeline edge")
+        assertFrameAlmostEqual(subtitleEditorFrame.frame.maxX, videoPlayerFrame.frame.minX, accuracy: 2, "Subtitle editor should extend to the video player edge")
+        assertFrameAlmostEqual(videoPlayerFrame.frame.minX, specialButtonsFrame.frame.maxX, accuracy: 2, "Video player should start after the special frame")
+        assertFrameAlmostEqual(videoPlayerFrame.frame.minX, zoomWidgetFrame.frame.maxX, accuracy: 2, "Video player should start after the zoom frame")
+        assertFrameAlmostEqual(specialButtonsFrame.frame.width, zoomWidgetFrame.frame.width, accuracy: 2, "Zoom and special control rail width should stay fixed together")
+        assertFrameAlmostEqual(subtitleEditorFrame.frame.maxY, timelineFrame.frame.minY, accuracy: 2, "Subtitle editor should sit above the timeline stack")
+        assertFrameAlmostEqual(timelineFrame.frame.maxY, touchpadFrame.frame.minY, accuracy: 2, "Timeline stack should sit above the touchpad")
+        assertFrameAlmostEqual(zoomWidgetFrame.frame.minY, subtitleEditorFrame.frame.maxY, accuracy: 2, "Zoom frame should sit directly under the subtitle editor lane")
+        assertFrameAlmostEqual(zoomWidgetFrame.frame.maxY, specialButtonsFrame.frame.minY, accuracy: 2, "Zoom frame should sit above the special frame")
+        assertFrameAlmostEqual(specialButtonsFrame.frame.maxY, keyboard.frame.minY, accuracy: 2, "Special frame should extend down to the keyboard origin")
+        XCTAssertTrue(mainPlaybackFrame.frame.insetBy(dx: 1, dy: 1).intersects(touchpadFrame.frame.insetBy(dx: 1, dy: 1)), "Main playback may overlap the touchpad around the center origin")
+        XCTAssertFalse(timelineFrame.frame.insetBy(dx: 1, dy: 1).intersects(videoPlayerFrame.frame.insetBy(dx: 1, dy: 1)), "Timeline and video frames must not overlap")
+        XCTAssertFalse(specialButtonsFrame.frame.insetBy(dx: 1, dy: 1).intersects(videoPlayerFrame.frame.insetBy(dx: 1, dy: 1)), "Special and video frames must not overlap")
+        XCTAssertFalse(mainPlaybackFrame.frame.insetBy(dx: 1, dy: 1).intersects(videoPlayerFrame.frame.insetBy(dx: 1, dy: 1)), "Main playback should not overlap the video frame")
+        XCTAssertFalse(mainPlaybackFrame.frame.insetBy(dx: 1, dy: 1).intersects(specialButtonsFrame.frame.insetBy(dx: 1, dy: 1)), "Main playback should not overlap the special frame")
+        XCTAssertFalse(zoomWidgetFrame.frame.insetBy(dx: 1, dy: 1).intersects(subtitleEditorFrame.frame.insetBy(dx: 1, dy: 1)), "Zoom and subtitle editor frames must touch but not overlap")
+        XCTAssertTrue(zoomWidgetFrame.frame.contains(zoomInButton.frame), "Zoom button should stay inside the pink zoom frame: zoom=\(zoomInButton.frame) frame=\(zoomWidgetFrame.frame)")
+        XCTAssertTrue(specialButtonsFrame.frame.contains(previousButton.frame), "Previous button should stay inside the special frame")
+        XCTAssertTrue(specialButtonsFrame.frame.contains(nextButton.frame), "Next button should stay inside the special frame")
+        XCTAssertTrue(specialButtonsFrame.frame.contains(cursorLeftButton.frame), "Cursor-left button should stay inside the special frame")
+        XCTAssertTrue(specialButtonsFrame.frame.contains(cursorRightButton.frame), "Cursor-right button should stay inside the special frame")
+        XCTAssertTrue(videoPlayerFrame.frame.contains(videoPanel.frame), "Video panel should stay inside the video player frame")
+        XCTAssertLessThanOrEqual(
+            videoPlayerFrame.frame.maxY,
+            keyboard.frame.minY + 1,
+            "Video player frame should stop at the keyboard edge without hiding behind it: videoFrame=\(videoPlayerFrame.frame) keyboardFrame=\(keyboard.frame)"
+        )
+        XCTAssertTrue(mainPlaybackFrame.frame.contains(playbackTransport.frame), "Playback transport should stay inside the main playback frame")
+        XCTAssertLessThanOrEqual(
+            abs(keyboard.frame.minY - playbackTransport.frame.maxY),
+            14,
+            "Landscape timeline editing should pin the main playback widget to the keyboard edge: transportFrame=\(playbackTransport.frame) keyboardFrame=\(keyboard.frame) | \(keyboardNavigationDebugSummary(app))"
+        )
+
+        let initialVideoMinX = videoPlayerFrame.frame.minX
+        let initialVideoMinY = videoPlayerFrame.frame.minY
+        let visibleVideoBottom = min(videoPanel.frame.maxY, keyboard.frame.minY)
+        XCTAssertLessThanOrEqual(
+            resizeHandle.frame.maxX,
+            initialVideoMinX + 2,
+            "Landscape edit resize handle should sit outside the video rail's lower-left corner: handleFrame=\(resizeHandle.frame) videoFrame=\(videoPanel.frame) | \(keyboardNavigationDebugSummary(app))"
+        )
         XCTAssertGreaterThanOrEqual(
-            zoomInButton.frame.midX,
-            app.frame.midX,
-            "Landscape timeline editing should keep the zoom widget on the right control column: zoomFrame=\(zoomInButton.frame) appFrame=\(app.frame) | \(keyboardNavigationDebugSummary(app))"
+            resizeHandle.frame.maxX,
+            initialVideoMinX - 16,
+            "Landscape edit resize handle should remain attached just outside the video rail's left edge: handleFrame=\(resizeHandle.frame) videoFrame=\(videoPanel.frame) beforeY=\(initialVideoMinY) | \(keyboardNavigationDebugSummary(app))"
+        )
+        XCTAssertLessThanOrEqual(
+            resizeHandle.frame.minY,
+            visibleVideoBottom + 6,
+            "Landscape edit resize handle should attach just below the video rail bottom edge: handleFrame=\(resizeHandle.frame) videoFrame=\(videoPanel.frame) keyboardFrame=\(keyboard.frame) | \(keyboardNavigationDebugSummary(app))"
+        )
+        XCTAssertGreaterThanOrEqual(
+            resizeHandle.frame.minY,
+            visibleVideoBottom - 6,
+            "Landscape edit resize handle should stay outside the video rail bottom edge instead of floating inside the player: handleFrame=\(resizeHandle.frame) videoFrame=\(videoPanel.frame) keyboardFrame=\(keyboard.frame) beforeY=\(initialVideoMinY) | \(keyboardNavigationDebugSummary(app))"
+        )
+    }
+
+    @MainActor
+    func testLandscapeTimelineSpecialNextRecentersActiveInputInTimelineFrame() throws {
+        let app = launchAppWithLocalFixture(
+            maxPreloadSegments: "120",
+            extraEnvironment: [
+                "AISS_FORCE_TIMELINE_INLINE_EDIT": "1",
+                "AISS_FORCE_KEYBOARD_NAVIGATION_OVERLAY_MODE": "timeline",
+                "AISS_DISABLE_PLAYER_FOR_UI_TESTS": "0",
+                "AISS_PRELOAD_VIDEO_PATH": longReproVideoPath,
+                "AISS_PRELOAD_SRT_PATH": longReproSrtPath
+            ]
+        )
+
+        let nextButton = specialElement(app, id: "button.trackpad.special.next")
+        let timelineFrame = app.descendants(matching: .any)["frame.landscape.timeline_stack"].firstMatch
+        XCTAssertTrue(nextButton.waitForExistence(timeout: 8), "Missing landscape next button for recenter audit")
+        XCTAssertTrue(timelineFrame.waitForExistence(timeout: 8), "Missing landscape timeline stack frame for recenter audit")
+
+        let initialTextInputID = activeTimelineTextInputIdentifier(app, timeout: 8)
+        var nextTextInputID = initialTextInputID
+        for _ in 0..<3 {
+            nextButton.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+            let deadline = Date().addingTimeInterval(1.2)
+            while Date() < deadline {
+                let candidate = activeTimelineTextInputIdentifier(app, timeout: 0.2)
+                if candidate != initialTextInputID {
+                    nextTextInputID = candidate
+                    break
+                }
+                RunLoop.current.run(until: Date().addingTimeInterval(0.05))
+            }
+            if nextTextInputID != initialTextInputID {
+                break
+            }
+        }
+
+        XCTAssertNotEqual(
+            nextTextInputID,
+            initialTextInputID,
+            "Landscape special next should move editing to a different subtitle before recentering: \(keyboardNavigationDebugSummary(app))"
+        )
+
+        let nextTextInput = app.textViews[nextTextInputID]
+        XCTAssertTrue(nextTextInput.waitForExistence(timeout: 2), "Missing recentered active timeline text input")
+        let nextIndex = Int(nextTextInputID.split(separator: ".").last ?? "") ?? -1
+        let nextSegmentTile = try XCTUnwrap(
+            preferredVisibleElement(
+                app,
+                identifier: "tile.subtitle_segment.\(nextIndex)",
+                intersecting: timelineFrame.frame
+            ),
+            "Missing active subtitle tile for recenter audit"
+        )
+        assertFrameAlmostEqual(
+            nextSegmentTile.frame.midX,
+            timelineFrame.frame.midX,
+            accuracy: 110,
+            "Landscape special next should keep the active subtitle near the timeline frame center: tileFrame=\(nextSegmentTile.frame) textFrame=\(nextTextInput.frame) timelineFrame=\(timelineFrame.frame) | \(keyboardNavigationDebugSummary(app))"
         )
     }
 
@@ -1590,6 +1797,7 @@ final class TaptionUITests: XCTestCase {
         }
         XCTAssertEqual(layoutEntry["screen"] as? String, "editor")
         XCTAssertEqual(layoutEntry["screen_mode"] as? String, "editor_text_editing")
+        XCTAssertEqual(layoutEntry["ui_mode"] as? String, "portrait_editing")
         XCTAssertEqual(layoutEntry["special_area_source"] as? String, "control_column")
         XCTAssertEqual(layoutEntry["uses_floating_text_navigation_widget"] as? Bool, false)
         XCTAssertEqual(layoutEntry["keeps_touch_widget_visible_during_editing"] as? Bool, true)

@@ -154,8 +154,15 @@ extension EditorCanvasView {
 
     func transportLiftAdjustment(
         subtitleSegmentsFrame: CGRect?,
-        bottomMenuFrame: CGRect?
+        bottomMenuFrame: CGRect?,
+        containerHeight: CGFloat
     ) -> CGFloat {
+        if usesLandscapeKeyboardEditingDensity(
+            bottomMenuFrame: bottomMenuFrame,
+            containerHeight: containerHeight
+        ) {
+            return 0
+        }
         guard editorInterfaceSettings.playbackWidgetPosition == .topOfTouchpad,
               let subtitleSegmentsFrame else {
             return 0
@@ -207,6 +214,7 @@ extension EditorCanvasView {
         waveformWidgetFrame: CGRect?,
         subtitleSegmentsWidgetFrame: CGRect?,
         bottomMenuWidgetFrame: CGRect?,
+        editorUIMode: EditorUIMode?,
         padLandscapeLayout: EditorPadLandscapeLayout?,
         topReservedHeight: CGFloat,
         containerHeight: CGFloat
@@ -299,6 +307,7 @@ extension EditorCanvasView {
     @ViewBuilder
     func widgetView(
         for kind: EditorWidgetKind,
+        editorUIMode: EditorUIMode?,
         padLandscapeLayout: EditorPadLandscapeLayout?,
         specs: [EditorWidgetSpec],
         renderedSpecs: [EditorWidgetSpec],
@@ -361,10 +370,7 @@ extension EditorCanvasView {
                 }
             }
         case .videoPlayer:
-            let preservesVideoKeyboardOnTouch = editorMode.isEditing
-                || isSubtitleEditorTextFocused
-                || isTimelineSubtitleTextFocused
-                || textInputNavigationController.shouldRouteSpecialNavigationToTextEditing
+            let preservesVideoKeyboardOnTouch = isEditingOrRetainingKeyboard(editorUIMode: editorUIMode)
             let handleVideoCenterPlaybackTap = {
                 AutomationLogger.shared.log(
                     "video_center_playback_button_tapped",
@@ -395,8 +401,6 @@ extension EditorCanvasView {
                     editorSubtitles.first(where: { $0.id == id })
                 },
                 isPremiumActive: isPremiumActive,
-                isEditing: editorMode.isEditing,
-                keyboardHeight: keyboardHeight,
                 shouldInterceptEditingDismiss: false,
                 onDismissEditingTouch: {
                     _ = endSubtitleEditorTextEditingForVideoWidgetTouch()
@@ -494,13 +498,15 @@ extension EditorCanvasView {
                 from: renderedSpecs,
                 topReservedHeight: topReservedHeight
             )?.width ?? .greatestFiniteMagnitude
-            let isPortraitIntegratedEditMode = KeyboardNavigationOverlayPolicy.shouldUsePortraitIntegratedTouchWidget(
+            let policyPortraitIntegratedEditMode = KeyboardNavigationOverlayPolicy.shouldUsePortraitIntegratedTouchWidget(
                 padLandscapeLayoutIsActive: padLandscapeLayout != nil,
                 containerHeight: containerHeight,
                 subtitleSegmentsSurfaceWidth: subtitleSegmentsSurfaceWidth,
                 keyboardHeight: keyboardHeight,
                 preservesTimelineTextEditing: preservesTimelineTextEditing
             )
+            let isPortraitIntegratedEditMode = editorUIMode == .portraitEditing
+                || (editorUIMode == nil && policyPortraitIntegratedEditMode)
             let portraitSpecialControlColumnBottomExtension = TimelineSpecialControlColumnExtensionPolicy.bottomExtensionToKeyboardTop(
                 isPortraitIntegratedEditMode: isPortraitIntegratedEditMode,
                 subtitleSegmentsFrame: widgetFrame(
@@ -532,10 +538,12 @@ extension EditorCanvasView {
                     isPlaying: isPlaying,
                     isSelectedSubtitleLoopPlaybackActive: isSelectedSubtitleLoopPlaybackActive,
                     editingSubtitleID: editingTimelineSubtitleID,
+                    editorUIMode: editorUIMode,
                     keepsTouchWidgetVisibleDuringEditing: isPortraitIntegratedEditMode,
                     isSoftwareKeyboardVisibleDuringEditing: keyboardHeight > 80 && hasKeyboardNavigationContext,
                     keyboardNavigationMode: hasKeyboardNavigationContext ? resolvedKeyboardNavigationMode : nil,
                     portraitSpecialControlColumnBottomExtension: portraitSpecialControlColumnBottomExtension,
+                    showsEmbeddedTouchControls: true,
                     splitPreview: pendingSubtitleSplitDraft?.preview,
                     subtitleSplitDraft: pendingSubtitleSplitDraft,
                     silencePlayheadAddDraft: pendingSilencePlayheadAddDraft,
@@ -667,7 +675,8 @@ extension EditorCanvasView {
                     from: renderedSpecs,
                     topReservedHeight: topReservedHeight
                 ),
-                bottomMenuFrame: bottomMenuCanvasFrame
+                bottomMenuFrame: bottomMenuCanvasFrame,
+                containerHeight: containerHeight
             )
             BottomMenuBarView(
                 statusMessage: statusMessage,

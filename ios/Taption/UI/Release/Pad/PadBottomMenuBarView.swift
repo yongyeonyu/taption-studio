@@ -72,6 +72,9 @@ struct PadBottomMenuBarView: View {
             let transportScale = locksPlaybackTransportToKeyboardEdge
                 ? landscapeKeyboardEditingTransportScale
                 : 1
+            let transportOffsetY = locksPlaybackTransportToKeyboardEdge
+                ? (transportButtonSize * transportScale) - menuBottomPadding - 2
+                : -transportLift
             let chromeStyle = editorInterfaceSettings.palette
 
             ZStack {
@@ -109,7 +112,7 @@ struct PadBottomMenuBarView: View {
                 )
                 .scaleEffect(transportScale)
                 .frame(width: transportReservedWidth * transportScale, alignment: .center)
-                .offset(y: -transportLift)
+                .offset(y: transportOffsetY)
             }
             .padding(.horizontal, 18)
             .padding(.top, menuVerticalPadding)

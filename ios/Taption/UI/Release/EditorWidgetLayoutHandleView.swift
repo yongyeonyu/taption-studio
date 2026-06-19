@@ -17,6 +17,7 @@ struct EditorLayoutSplitHandleLayer: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .zIndex(160)
     }
 
     private var cornerHandleView: some View {
@@ -85,6 +86,63 @@ struct EditorLayoutSplitHandleLayer: View {
                 dragStartSubtitleWidth = nil
                 dragStartTopHeight = nil
             }
+    }
+}
+
+struct EditorLayoutEditingBottomLeftHandleView: View {
+    let layout: EditorPadLandscapeLayout
+    let onPreferenceChanged: (EditorWidgetLayoutPreference?) -> Void
+
+    @State private var dragStartSubtitleWidth: CGFloat?
+    @State private var isDragActive = false
+
+    var body: some View {
+        LShapeHandle(isActive: isDragActive)
+            .shadow(color: Color.black.opacity(0.48), radius: 5, x: -1, y: 1)
+            .frame(
+                width: EditorLayoutSplitHandleMetrics.handleSize + 8,
+                height: EditorLayoutSplitHandleMetrics.handleSize + 8,
+                alignment: .topLeading
+            )
+            .contentShape(Rectangle())
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(AppUIStrings.editorLayoutVerticalResizeHandleTitle)
+            .accessibilityHint("Drag horizontally to resize the timeline and video panels")
+            .accessibilityIdentifier("handle.editor_layout.editing_bottom_left")
+            .gesture(cornerDragGesture)
+    }
+
+    private var cornerDragGesture: some Gesture {
+        DragGesture(minimumDistance: 8)
+            .onChanged { value in
+                if !isDragActive {
+                    var transaction = Transaction(animation: nil)
+                    transaction.disablesAnimations = true
+                    withTransaction(transaction) {
+                        isDragActive = true
+                    }
+                }
+                handleDragChanged(translationX: value.translation.width)
+            }
+            .onEnded { _ in
+                var transaction = Transaction(animation: nil)
+                transaction.disablesAnimations = true
+                withTransaction(transaction) {
+                    isDragActive = false
+                }
+                dragStartSubtitleWidth = nil
+            }
+    }
+
+    private func handleDragChanged(translationX: CGFloat) {
+        if dragStartSubtitleWidth == nil {
+            dragStartSubtitleWidth = layout.subtitleWidth
+        }
+        let preference = layout.preferenceForHorizontalWidthDrag(
+            startSubtitleWidth: dragStartSubtitleWidth ?? layout.subtitleWidth,
+            translationX: translationX
+        )
+        onPreferenceChanged(preference)
     }
 }
 

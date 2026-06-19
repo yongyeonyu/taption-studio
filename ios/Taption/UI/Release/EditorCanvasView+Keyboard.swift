@@ -1,6 +1,29 @@
 import SwiftUI
 
 extension EditorCanvasView {
+    private var effectiveKeyboardNavigationMode: KeyboardNavigationOverlayMode? {
+        if let activeKeyboardNavigationMode {
+            return activeKeyboardNavigationMode
+        }
+        if editingSubtitleEditorID != nil {
+            return .subtitleEditor
+        }
+        if editingTimelineSubtitleID != nil {
+            return .timeline
+        }
+        if let activeMode = textInputNavigationController.activeMode {
+            return activeMode
+        }
+        if isSubtitleEditorTextFocused {
+            return .subtitleEditor
+        }
+        if isTimelineSubtitleTextFocused
+            || textInputNavigationController.shouldRouteSpecialNavigationToTextEditing {
+            return .timeline
+        }
+        return nil
+    }
+
     func prepareTextEditingTransferIfNeeded(to segmentID: UUID) {
         let currentEditingID = editingSubtitleEditorID ?? editingTimelineSubtitleID
         guard textInputNavigationController.shouldPrepareSubtitleEditorFocusAcquisition(
@@ -101,6 +124,13 @@ extension EditorCanvasView {
         } else {
             keyboardHeight = height
         }
+        if height > 80,
+           editingSubtitleEditorID != nil
+            || editingTimelineSubtitleID != nil
+            || textInputNavigationController.hasAnyActiveTextInputRegistration
+            || textInputNavigationController.shouldRouteSpecialNavigationToTextEditing {
+            keyboardWasVisibleDuringTextEditingSession = true
+        }
         logEditorInteractionTrace(
             action: "keyboard_frame",
             phase: height > 80 ? "shown_or_changed" : "hidden_or_collapsed",
@@ -131,15 +161,34 @@ extension EditorCanvasView {
             editingSubtitleEditorID: editingSubtitleEditorID,
             editingTimelineSubtitleID: editingTimelineSubtitleID
         )
+        let hasEditingSession = editingSubtitleEditorID != nil || editingTimelineSubtitleID != nil
+        let shouldTreatFrameHideAsExplicit =
+            !shouldDismissEditing
+            && keyboardWasVisibleDuringTextEditingSession
+            && hasEditingSession
+            && !textInputNavigationController.isKeyboardNavigationInteractionActive
+            && !textInputNavigationController.isKeyboardRetentionActive
+            && textInputNavigationController.pendingSubtitleEditorTransferTargetID == nil
+            && !textInputNavigationController.isBlockingFocusAcquisitionForKeyboardHide
         logEditorInteractionTrace(
             action: "keyboard_frame_hide_dismiss_check",
-            phase: shouldDismissEditing ? "will_dismiss" : "preserved",
+            phase: shouldDismissEditing || shouldTreatFrameHideAsExplicit ? "will_dismiss" : "preserved",
             source: "keyboard_notification",
-            fields: ["should_dismiss_editing": .bool(shouldDismissEditing)],
+            fields: [
+                "should_dismiss_editing": .bool(shouldDismissEditing),
+                "frame_hide_treated_as_explicit": .bool(shouldTreatFrameHideAsExplicit),
+                "keyboard_was_visible_during_text_editing": .bool(keyboardWasVisibleDuringTextEditingSession)
+            ],
             flush: true
         )
-        guard shouldDismissEditing else {
+        guard shouldDismissEditing || shouldTreatFrameHideAsExplicit else {
             return
+        }
+        if shouldTreatFrameHideAsExplicit {
+            textInputNavigationController.beginExplicitKeyboardHideRequest(
+                for: editingTimelineSubtitleID ?? editingSubtitleEditorID ?? selectedSubtitleID
+            )
+            cancelDeferredSubtitleEditTextFocusForExplicitKeyboardHide()
         }
         dismissActiveSubtitleEditor()
     }
@@ -218,7 +267,7 @@ extension EditorCanvasView {
     }
 
     func moveKeyboardNavigationUp() {
-        guard activeKeyboardNavigationMode != nil else {
+        guard effectiveKeyboardNavigationMode != nil else {
             logEditorInteractionTrace(
                 action: "keyboard_navigation",
                 phase: "move_up_no_mode",
@@ -237,7 +286,7 @@ extension EditorCanvasView {
     }
 
     func moveKeyboardNavigationDown() {
-        guard activeKeyboardNavigationMode != nil else {
+        guard effectiveKeyboardNavigationMode != nil else {
             logEditorInteractionTrace(
                 action: "keyboard_navigation",
                 phase: "move_down_no_mode",
@@ -288,9 +337,10 @@ extension EditorCanvasView {
             phase: "previous_segment_requested",
             source: "keyboard_navigation"
         )
-        if activeKeyboardNavigationMode == .subtitleEditor {
+        let navigationMode = effectiveKeyboardNavigationMode
+        if navigationMode == .subtitleEditor {
             guard let currentID = textInputNavigationController.keyboardNavigationCurrentSegmentID(
-                    fallback: editingSubtitleEditorID
+                    fallback: editingSubtitleEditorID ?? selectedSubtitleID ?? activeSubtitleID
                   ),
                   let targetID = adjacentKeyboardNavigationTargetID(
                     in: editorSubtitles,
@@ -320,7 +370,7 @@ extension EditorCanvasView {
                 syncPlayback: true,
                 recenterSelection: true
             )
-        } else if activeKeyboardNavigationMode == .timeline {
+        } else if navigationMode == .timeline {
             guard applySubtitleEditModeVerticalNavigation(.up) else {
                 logEditorInteractionTrace(
                     action: "keyboard_navigation",
@@ -354,9 +404,10 @@ extension EditorCanvasView {
             phase: "next_segment_requested",
             source: "keyboard_navigation"
         )
-        if activeKeyboardNavigationMode == .subtitleEditor {
+        let navigationMode = effectiveKeyboardNavigationMode
+        if navigationMode == .subtitleEditor {
             guard let currentID = textInputNavigationController.keyboardNavigationCurrentSegmentID(
-                    fallback: editingSubtitleEditorID
+                    fallback: editingSubtitleEditorID ?? selectedSubtitleID ?? activeSubtitleID
                   ),
                   let targetID = adjacentKeyboardNavigationTargetID(
                     in: editorSubtitles,
@@ -386,7 +437,7 @@ extension EditorCanvasView {
                 syncPlayback: true,
                 recenterSelection: true
             )
-        } else if activeKeyboardNavigationMode == .timeline {
+        } else if navigationMode == .timeline {
             guard applySubtitleEditModeVerticalNavigation(.down) else {
                 logEditorInteractionTrace(
                     action: "keyboard_navigation",
@@ -422,13 +473,14 @@ extension EditorCanvasView {
         )
         pendingSyntheticTimelineSameSegmentBlurTask?.cancel()
         pendingSyntheticTimelineSameSegmentBlurTask = nil
-        if activeKeyboardNavigationMode == .subtitleEditor {
+        let navigationMode = effectiveKeyboardNavigationMode
+        if navigationMode == .subtitleEditor {
             textInputNavigationController.beginKeyboardNavigationInteraction(
-                from: editingSubtitleEditorID
+                from: editingSubtitleEditorID ?? selectedSubtitleID ?? activeSubtitleID
             )
-        } else if activeKeyboardNavigationMode == .timeline {
+        } else if navigationMode == .timeline {
             textInputNavigationController.beginKeyboardNavigationInteraction(
-                from: editingTimelineSubtitleID
+                from: editingTimelineSubtitleID ?? selectedSubtitleID ?? activeSubtitleID
             )
             if KeyboardConfig.shared.forceSyntheticTimelineSameSegmentBlur,
                editingTimelineSubtitleID != nil {
@@ -514,7 +566,7 @@ extension EditorCanvasView {
     }
 
     func pressKeyboardNavigationEnter() {
-        guard activeKeyboardNavigationMode != nil else {
+        guard effectiveKeyboardNavigationMode != nil else {
             logEditorInteractionTrace(
                 action: "keyboard_navigation",
                 phase: "enter_no_mode",

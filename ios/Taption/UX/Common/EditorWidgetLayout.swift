@@ -3,6 +3,7 @@ import Foundation
 
 nonisolated enum EditorLayoutSplitHandleMetrics {
     static let thickness: CGFloat = 2
+    static let handleSize: CGFloat = 30
     static let verticalHandleLength: CGFloat = 92
     static let horizontalHandleLength: CGFloat = 92 * 0.7
 }
@@ -100,9 +101,9 @@ nonisolated struct EditorPadLandscapeLayout: Equatable {
         let videoPlayerMaxY = topHeight
         return CGRect(
             x: videoPlayerMinX,
-            y: videoPlayerMaxY - 30,
-            width: 30,
-            height: 30
+            y: videoPlayerMaxY - EditorLayoutSplitHandleMetrics.handleSize,
+            width: EditorLayoutSplitHandleMetrics.handleSize,
+            height: EditorLayoutSplitHandleMetrics.handleSize
         )
     }
 
@@ -127,6 +128,18 @@ nonisolated struct EditorPadLandscapeLayout: Equatable {
             subtitleWidthFraction: Double(
                 (clampedX - topHorizontalInset - handleHalfWidth) / max(1, topContentWidth)
             ),
+            topHeightFraction: preference.topHeightFraction
+        )
+    }
+
+    func preferenceForHorizontalWidthDrag(
+        startSubtitleWidth: CGFloat,
+        translationX: CGFloat
+    ) -> EditorWidgetLayoutPreference {
+        let targetWidth = startSubtitleWidth + translationX
+        let clampedWidth = min(max(targetWidth, minSubtitleWidth), maxSubtitleWidth)
+        return EditorWidgetLayoutPreference(
+            subtitleWidthFraction: Double(clampedWidth / max(1, topContentWidth)),
             topHeightFraction: preference.topHeightFraction
         )
     }
@@ -409,258 +422,5 @@ nonisolated enum EditorWidgetLayoutBuilder {
             return nil
         }
         return makePadPortraitIntegratedLayout(for: canvas)
-    }
-
-    private static func padLandscapeSpecs(for size: CGSize, hasTopBanner: Bool) -> [EditorWidgetSpec] {
-        makePadLandscapeLayout(for: size, hasTopBanner: hasTopBanner, layoutPreference: nil).specs
-    }
-
-    private static func makePadLandscapeLayout(
-        for size: CGSize,
-        hasTopBanner: Bool,
-        layoutPreference: EditorWidgetLayoutPreference?
-    ) -> EditorPadLandscapeLayout {
-        let bottomHeight = max(
-            EditorBottomMenuLayoutMetrics.minimumPadHeight,
-            size.height * 0.035
-        )
-        let waveformHeight = size.height * 0.12
-        // Keep the subtitle editor flush with its frame even when the top banner is visible.
-        let topHorizontalInset: CGFloat = 0
-        let topContentWidth = max(1, size.width - topHorizontalInset)
-        let splitHandleReservedWidth = EditorLayoutSplitHandleMetrics.thickness
-        let minimumVideoWidth = min(
-            max(280, topContentWidth * 0.28),
-            max(1, topContentWidth - splitHandleReservedWidth - 240)
-        )
-        let minimumSubtitleWidth = min(
-            max(320, topContentWidth * 0.30),
-            max(1, topContentWidth - splitHandleReservedWidth - minimumVideoWidth)
-        )
-        let maximumSubtitleWidth = max(
-            minimumSubtitleWidth,
-            topContentWidth - splitHandleReservedWidth - minimumVideoWidth
-        )
-        let minimumSegmentsHeight = min(max(220, size.height * 0.28), max(1, size.height - bottomHeight - waveformHeight))
-        let maximumTopHeight = max(1, size.height - bottomHeight - waveformHeight - minimumSegmentsHeight)
-        let minimumTopHeight = min(max(220, size.height * 0.30), maximumTopHeight)
-        let defaultPreference = EditorWidgetLayoutPreference(
-            subtitleWidthFraction: 0.60,
-            topHeightFraction: 0.43
-        )
-        let resolvedPreference = layoutPreference ?? defaultPreference
-        let subtitleWidth = min(
-            max(topContentWidth * CGFloat(resolvedPreference.subtitleWidthFraction), minimumSubtitleWidth),
-            maximumSubtitleWidth
-        )
-        let topHeight = min(
-            max(size.height * CGFloat(resolvedPreference.topHeightFraction), minimumTopHeight),
-            maximumTopHeight
-        )
-
-        return EditorPadLandscapeLayout(
-            canvasSize: size,
-            hasTopBanner: hasTopBanner,
-            topHorizontalInset: topHorizontalInset,
-            topContentWidth: topContentWidth,
-            bottomHeight: bottomHeight,
-            waveformHeight: waveformHeight,
-            subtitleWidth: subtitleWidth,
-            topHeight: topHeight,
-            minSubtitleWidth: minimumSubtitleWidth,
-            maxSubtitleWidth: maximumSubtitleWidth,
-            minTopHeight: minimumTopHeight,
-            maxTopHeight: maximumTopHeight
-        )
-    }
-
-    private static func phonePortraitSpecs(for size: CGSize) -> [EditorWidgetSpec] {
-        makePhonePortraitLayout(for: size).specs
-    }
-
-    private static func padPortraitIntegratedSpecs(for size: CGSize) -> [EditorWidgetSpec] {
-        makePadPortraitIntegratedLayout(for: size).specs
-    }
-
-    private static func makePadPortraitIntegratedLayout(for size: CGSize) -> EditorPadPortraitIntegratedLayout {
-        let bottomHeight = max(EditorBottomMenuLayoutMetrics.minimumPadHeight, size.height * 0.032)
-        let topHeight = max(260, size.height * 0.34)
-        let waveformHeight = min(max(72, size.height * 0.07), 104)
-        let segmentsY = topHeight + waveformHeight + EditorWaveformLayoutMetrics.subtitleSegmentsTopSpacing
-        let segmentsHeight = max(220, size.height - bottomHeight - segmentsY)
-        return EditorPadPortraitIntegratedLayout(
-            canvasSize: size,
-            topHeight: topHeight,
-            subtitleWidth: size.width * 0.58,
-            waveformHeight: waveformHeight,
-            segmentsHeight: segmentsHeight,
-            bottomHeight: bottomHeight
-        )
-    }
-
-    private static func makePhonePortraitLayout(for size: CGSize) -> EditorPhonePortraitLayout {
-        let bottomHeight = EditorBottomMenuLayoutMetrics.minimumPhoneHeight
-        let videoHeight = max(210, size.height * 0.28)
-        let waveformHeight = min(max(96, size.height * 0.12), 120)
-        let segmentsHeight = min(max(150, size.height * 0.22), 230)
-        return EditorPhonePortraitLayout(
-            canvasSize: size,
-            bottomHeight: bottomHeight,
-            videoHeight: videoHeight,
-            waveformHeight: waveformHeight,
-            segmentsHeight: segmentsHeight
-        )
-    }
-
-    private static func keyboardFocusedSpecs(for size: CGSize) -> [EditorWidgetSpec] {
-        let editBarHeight: CGFloat = 54
-        let waveformHeight = min(max(102, size.height * 0.16), 136)
-        let segmentsY = waveformHeight + EditorWaveformLayoutMetrics.subtitleSegmentsTopSpacing
-        let segmentsHeight = max(1, size.height - editBarHeight - segmentsY)
-
-        return [
-            EditorWidgetSpec(
-                kind: .waveform,
-                frame: CGRect(x: 0, y: 0, width: size.width, height: waveformHeight)
-            ),
-            EditorWidgetSpec(
-                kind: .subtitleSegments,
-                frame: CGRect(x: 0, y: segmentsY, width: size.width, height: segmentsHeight)
-            ),
-            EditorWidgetSpec(
-                kind: .keyboardEditBar,
-                frame: CGRect(x: 0, y: size.height - editBarHeight, width: size.width, height: editBarHeight)
-            )
-        ]
-    }
-
-    static func keyboardEditingFrames(
-        containerHeight: CGFloat,
-        keyboardHeight: CGFloat,
-        topReservedHeight: CGFloat,
-        liftedSegmentsFrame: CGRect,
-        subtitleEditorFrame: CGRect,
-        videoPlayerFrame: CGRect,
-        waveformFrame: CGRect,
-        bottomMenuFrame: CGRect,
-        usesLandscapeEditingDensity: Bool = false
-    ) -> [EditorWidgetKind: CGRect] {
-        if containerHeight > bottomMenuFrame.width,
-           keyboardHeight > 80 {
-            let visibleBottom = max(topReservedHeight + 1, containerHeight - keyboardHeight)
-            let availableHeight = max(1, visibleBottom - topReservedHeight)
-            let bottomHeight = min(bottomMenuFrame.height, max(36, availableHeight * 0.06))
-            let waveformHeight = waveformFrame.height
-            let minimumSegmentsHeight: CGFloat = 130
-            let preferredTopHeight = max(180, availableHeight * 0.45)
-            let maximumTopHeight = max(
-                1,
-                visibleBottom
-                    - topReservedHeight
-                    - bottomHeight
-                    - waveformHeight
-                    - EditorWaveformLayoutMetrics.subtitleSegmentsTopSpacing
-                    - minimumSegmentsHeight
-            )
-            let topHeight = min(max(1, preferredTopHeight), maximumTopHeight)
-            let segmentsY = topReservedHeight + topHeight + waveformHeight + EditorWaveformLayoutMetrics.subtitleSegmentsTopSpacing
-            let segmentsHeight = max(1, visibleBottom - bottomHeight - segmentsY)
-            return [
-                .subtitleEditor: CGRect(
-                    x: subtitleEditorFrame.minX,
-                    y: topReservedHeight,
-                    width: subtitleEditorFrame.width,
-                    height: topHeight
-                ),
-                .videoPlayer: CGRect(
-                    x: videoPlayerFrame.minX,
-                    y: topReservedHeight,
-                    width: videoPlayerFrame.width,
-                    height: topHeight
-                ),
-                .waveform: CGRect(
-                    x: waveformFrame.minX,
-                    y: topReservedHeight + topHeight,
-                    width: waveformFrame.width,
-                    height: waveformHeight
-                ),
-                .subtitleSegments: CGRect(
-                    x: liftedSegmentsFrame.minX,
-                    y: segmentsY,
-                    width: liftedSegmentsFrame.width,
-                    height: segmentsHeight
-                ),
-                .bottomMenu: CGRect(
-                    x: bottomMenuFrame.minX,
-                    y: visibleBottom - bottomHeight,
-                    width: bottomMenuFrame.width,
-                    height: bottomHeight
-                )
-            ]
-        }
-
-        let availableTopHeight = max(
-            2,
-            liftedSegmentsFrame.minY
-                - EditorWaveformLayoutMetrics.subtitleSegmentsTopSpacing
-                - topReservedHeight
-        )
-        let waveformHeight = waveformFrame.height
-            * (usesLandscapeEditingDensity ? EditorWaveformLayoutMetrics.landscapeKeyboardEditingWaveformHeightScale : 1)
-        let minimumTopPanelHeight: CGFloat = usesLandscapeEditingDensity ? 44 : 1
-        let topPanelHeight = max(minimumTopPanelHeight, availableTopHeight - waveformHeight)
-        let topPanelY = topReservedHeight
-        let waveformY = topPanelY + topPanelHeight
-        let visibleBottom = max(topReservedHeight + 1, containerHeight - max(0, keyboardHeight))
-        let bottomHeight = usesLandscapeEditingDensity
-            ? EditorWaveformLayoutMetrics.landscapeKeyboardEditingBottomMenuHeight
-            : min(bottomMenuFrame.height, max(36, visibleBottom - topReservedHeight))
-        let bottomMenuY = max(topReservedHeight, visibleBottom - bottomHeight)
-        let subtitleSegmentsY = min(
-            liftedSegmentsFrame.minY,
-            max(topReservedHeight, bottomMenuY - 1)
-        )
-        let subtitleSegmentsBaseHeight = max(
-            1,
-            min(liftedSegmentsFrame.height, bottomMenuY - subtitleSegmentsY)
-        )
-        let subtitleSegmentsHeight = max(
-            1,
-            subtitleSegmentsBaseHeight
-                * (usesLandscapeEditingDensity ? EditorWaveformLayoutMetrics.landscapeKeyboardEditingSurfaceHeightScale : 1)
-        )
-
-        return [
-            .subtitleEditor: CGRect(
-                x: subtitleEditorFrame.minX,
-                y: topPanelY,
-                width: subtitleEditorFrame.width,
-                height: topPanelHeight
-            ),
-            .videoPlayer: CGRect(
-                x: videoPlayerFrame.minX,
-                y: topPanelY,
-                width: videoPlayerFrame.width,
-                height: topPanelHeight
-            ),
-            .waveform: CGRect(
-                x: waveformFrame.minX,
-                y: waveformY,
-                width: waveformFrame.width,
-                height: waveformHeight
-            ),
-            .subtitleSegments: CGRect(
-                x: liftedSegmentsFrame.minX,
-                y: subtitleSegmentsY,
-                width: liftedSegmentsFrame.width,
-                height: subtitleSegmentsHeight
-            ),
-            .bottomMenu: CGRect(
-                x: bottomMenuFrame.minX,
-                y: bottomMenuY,
-                width: bottomMenuFrame.width,
-                height: bottomHeight
-            )
-        ]
     }
 }

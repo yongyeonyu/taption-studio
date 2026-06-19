@@ -9,6 +9,11 @@
 - 2026-05-27 기준으로 기존 `ACTION_ITEMS.md`의 완료 항목을 이 파일로 이동했다.
 - 이후 완료되는 작업도 같은 방식으로 `ACTION_ITEMS.md`에서 제거한 뒤 여기에 누적한다.
 
+- [x] QUEUE-2026-06-19-46: `01.00.11 (46)` landscape-editing frame-lane / release closeout
+  - 현재 이슈: iPad landscape editing 리팩터 dirty worktree가 버전 truth, 릴리즈 문서, 검증 기록, TestFlight build 증거와 분리되어 있었고, `.landscapeEditing` 한정 frame-host lane 변경을 과장 없이 release closeout wording으로 묶을 필요가 있었다.
+  - 이번 배치: `AppVersion.swift`, `project.pbxproj`, `TaptionTests.swift`, `RELEASE_v01.00.11.md`를 같은 배치로 동기화했다. `.landscapeEditing` 전용 frame-host lane, `EditorUIMode` 순수 파생 정리, keyboard-dismiss recovery owner 복귀, single `ㄴ` handle owner, orange/purple/green 앱 아이콘 refresh를 current release truth로 정리했다. `AGENTS.md`, `ACTION_ITEMS.md`, `HANDOFF.md`, `test_result.md`, `jammini_history.md`, `implementation_plan.md`도 `01.00.11 (46)` 기준으로 맞췄다.
+  - 검증: `git diff --check`는 repo-generated prompt artifacts 때문에 즉시 green이 아니었고, release commit 전 해당 생성물을 정리하는 것으로 닫았다. `Scripts/validate_version.sh` 통과. focused simulator unit slice(`TaptionTests`, `EditorFrameLayoutTests`, `EditorUIModeTests`, `KeyboardNavigationOverlayPolicyTests`, `EditorWidgetLayoutTests`, `TimelineTrackpadSurfaceLayoutTests`) 통과. focused landscape UI smoke 2개 통과. generic iOS build 통과. connected iPad `4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E` install/launch 통과. TestFlight archive/export/upload 통과, App Store Connect 결과는 `VALID` / `INTERNAL_ONLY`, delivery UUID `d7e8cf10-eca6-49ea-bd48-516d48285787`.
+
 - [x] QUEUE-2026-06-02-45: FCPXML export should auto-save subtitle sidecar, offer include/exclude video, and import in Final Cut Pro
   - 현재 이슈: FCPXML export가 먼저 SRT 저장 위치를 사용자에게 묻고 있었고, FCPXML 메뉴는 video reference 포함 단일 모드였다. Final Cut Pro 실앱 import proof도 없었다.
   - 이번 배치: `FCPXML` 메뉴를 `Include Video` / `Exclude Video` 선택 메뉴로 바꾸고, 선택 즉시 plain SRT sidecar를 temp 파일로 자동 생성한 뒤 FCPXML picker를 준비하게 했다. Include 모드는 기존 `asset/media-rep/asset-clip` video reference를 유지하고, Exclude 모드는 media asset 없이 `gap` 안에 caption lane을 넣도록 분리했다. 자동 sidecar/FCPXML temp 파일은 picker 완료/취소 후 함께 정리된다.

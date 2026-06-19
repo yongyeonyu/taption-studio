@@ -1,0 +1,411 @@
+import SwiftUI
+
+extension EditorCanvasView {
+    func resolvedLandscapeEditingVideoStartX(
+        padLandscapeLayout: EditorPadLandscapeLayout?
+    ) -> CGFloat? {
+        if let activeLandscapeEditingVideoStartX {
+            return activeLandscapeEditingVideoStartX
+        }
+        guard let padLandscapeLayout else { return nil }
+        return EditorFrameLayout.landscapeEditingVideoStartX(from: padLandscapeLayout)
+    }
+
+    func syncPadLandscapePreferenceFromLandscapeEditingVideoStartX(
+        _ videoStartX: CGFloat?,
+        padLandscapeLayout: EditorPadLandscapeLayout?,
+        editorUIMode: EditorUIMode?
+    ) {
+        guard editorUIMode == .landscapeEditing,
+              KeyboardConfig.shared.forcedEditorLayoutPreference == nil,
+              let padLandscapeLayout else {
+            return
+        }
+        let resolvedVideoStartX = videoStartX
+            ?? EditorFrameLayout.landscapeEditingVideoStartX(from: padLandscapeLayout)
+        let mappedPreference = EditorFrameLayout.padLandscapePreference(
+            forLandscapeEditingVideoStartX: resolvedVideoStartX,
+            layout: padLandscapeLayout
+        )
+        let currentPreference = activeEditorLayoutPreference ?? padLandscapeLayout.preference
+        guard abs(currentPreference.subtitleWidthFraction - mappedPreference.subtitleWidthFraction) > 0.0005 else {
+            return
+        }
+        var transaction = Transaction(animation: nil)
+        transaction.disablesAnimations = true
+        withTransaction(transaction) {
+            activeEditorLayoutPreference = mappedPreference
+        }
+    }
+
+    func clearLandscapeEditingVideoStartXIfNeeded(
+        previousMode: EditorUIMode?,
+        currentMode: EditorUIMode?
+    ) {
+        guard previousMode == .landscapeEditing,
+              currentMode != .landscapeEditing,
+              activeLandscapeEditingVideoStartX != nil else {
+            return
+        }
+        var transaction = Transaction(animation: nil)
+        transaction.disablesAnimations = true
+        withTransaction(transaction) {
+            activeLandscapeEditingVideoStartX = nil
+        }
+    }
+
+    @ViewBuilder
+    func landscapeEditingFrameSurface(
+        layout: EditorFrameLayout,
+        specs: [EditorWidgetSpec],
+        containerHeight: CGFloat
+    ) -> some View {
+        let renderedSpecs = landscapeEditingRenderedSpecs(from: layout)
+        let timelineContext = timelinePresentationContext(
+            editorUIMode: .landscapeEditing,
+            padLandscapeLayout: nil,
+            renderedSpecs: renderedSpecs,
+            topReservedHeight: 0,
+            containerHeight: containerHeight,
+            showsEmbeddedTouchControls: false
+        )
+        let callbacks = timelineInteractionCallbacks()
+
+        ZStack(alignment: .topLeading) {
+            EditorFrameHostView(layout: layout) { slot in
+                AnyView(
+                    Group {
+                        switch slot.kind {
+                        case .touchpad:
+                            TimelineLandscapeEditingTouchpadFrameView(
+                                context: timelineContext,
+                                callbacks: callbacks
+                            )
+                        case .timelineStack:
+                            landscapeEditingTimelineStackFrameView(
+                                context: timelineContext,
+                                callbacks: callbacks
+                            )
+                        case .subtitleEditor:
+                            widgetView(
+                                for: .subtitleEditor,
+                                editorUIMode: .landscapeEditing,
+                                padLandscapeLayout: nil,
+                                specs: specs,
+                                renderedSpecs: renderedSpecs,
+                                topReservedHeight: 0,
+                                containerHeight: containerHeight
+                            )
+                        case .mainPlayback:
+                            landscapeEditingMainPlaybackFrameView(layout: layout)
+                        case .videoPlayer:
+                            widgetView(
+                                for: .videoPlayer,
+                                editorUIMode: .landscapeEditing,
+                                padLandscapeLayout: nil,
+                                specs: specs,
+                                renderedSpecs: renderedSpecs,
+                                topReservedHeight: 0,
+                                containerHeight: containerHeight
+                            )
+                        case .specialButtons:
+                            TimelineLandscapeEditingSpecialButtonsFrameView(
+                                context: timelineContext,
+                                callbacks: callbacks
+                            )
+                        case .zoomWidget:
+                            TimelineLandscapeEditingZoomWidgetFrameView(
+                                context: timelineContext,
+                                callbacks: callbacks
+                            )
+                        }
+                    }
+                )
+            }
+
+            landscapeEditingVideoResizeHandle(layout: layout)
+        }
+    }
+
+    private func landscapeEditingRenderedSpecs(from layout: EditorFrameLayout) -> [EditorWidgetSpec] {
+        let timelineFrame = layout.slot(for: .timelineStack)?.frame ?? .zero
+        let waveformHeight = landscapeEditingWaveformHeight(for: timelineFrame.height)
+        let waveformFrame = CGRect(
+            x: timelineFrame.minX,
+            y: timelineFrame.minY,
+            width: timelineFrame.width,
+            height: waveformHeight
+        )
+        let subtitleSegmentsFrame = CGRect(
+            x: timelineFrame.minX,
+            y: waveformFrame.maxY,
+            width: timelineFrame.width,
+            height: max(1, timelineFrame.height - waveformHeight)
+        )
+
+        return [
+            EditorWidgetSpec(kind: .subtitleEditor, frame: layout.slot(for: .subtitleEditor)?.frame ?? .zero),
+            EditorWidgetSpec(kind: .videoPlayer, frame: layout.slot(for: .videoPlayer)?.frame ?? .zero),
+            EditorWidgetSpec(kind: .waveform, frame: waveformFrame),
+            EditorWidgetSpec(kind: .subtitleSegments, frame: subtitleSegmentsFrame),
+            EditorWidgetSpec(kind: .bottomMenu, frame: layout.slot(for: .mainPlayback)?.frame ?? .zero)
+        ]
+    }
+
+    private func landscapeEditingWaveformHeight(for timelineStackHeight: CGFloat) -> CGFloat {
+        min(max(54, timelineStackHeight * 0.38), max(1, timelineStackHeight - 72))
+    }
+
+    @ViewBuilder
+    private func landscapeEditingTimelineStackFrameView(
+        context: TimelinePresentationContext,
+        callbacks: TimelineInteractionCallbacks
+    ) -> some View {
+        GeometryReader { proxy in
+            let waveformHeight = landscapeEditingWaveformHeight(for: proxy.size.height)
+            let subtitleSegmentsHeight = max(1, proxy.size.height - waveformHeight)
+
+            VStack(spacing: 0) {
+                WaveformPanelView(
+                    cache: waveformCache,
+                    loadState: waveformLoadState,
+                    speechRanges: waveformSpeechRanges,
+                    isPlayheadSnapped: isPlayheadSnapped,
+                    videoState: videoState,
+                    timelineTotalFrames: timelineTotalFrames,
+                    timelineDuration: timelineDuration,
+                    isPlaying: isPlaying,
+                    playheadVisualState: currentPlayheadVisualState,
+                    onRequestFrameJump: requestVideoFrameJump,
+                    zoomState: $timelineZoomState,
+                    viewportState: $timelineViewportState,
+                    onUserNavigationStarted: handleTimelineUserNavigationStarted,
+                    onPlayheadScrubActivityChanged: { isPlayheadMovementVisualActive = $0 },
+                    onScrubToFrame: { frame, finished in
+                        onScrubWaveformToFrame(
+                            frame,
+                            finished,
+                            !timelineZoomState.isFitToView
+                        )
+                    },
+                    activeSubtitleText: activeSubtitleText,
+                    verticalScale: 1
+                )
+                .frame(height: waveformHeight)
+
+                SubtitleSegmentsPanelView(
+                    context: context,
+                    callbacks: callbacks
+                )
+                .frame(height: subtitleSegmentsHeight)
+            }
+            .frame(width: proxy.size.width, height: proxy.size.height, alignment: .topLeading)
+            .clipped()
+        }
+    }
+
+    @ViewBuilder
+    private func landscapeEditingVideoResizeHandle(layout: EditorFrameLayout) -> some View {
+        if let videoSlot = layout.slot(for: .videoPlayer) {
+            let handleSize = LandscapeEditingVideoCornerHandleView.touchTargetSize
+            let handleX = max(0, videoSlot.frame.minX - handleSize)
+            let handleY = min(
+                layout.containerSize.height - handleSize,
+                videoSlot.frame.maxY
+            )
+            LandscapeEditingVideoCornerHandleView(
+                videoStartX: videoSlot.percentRect.minX,
+                frameWidth: layout.frameWidth,
+                onDragChanged: setLandscapeEditingVideoStartX
+            )
+            .allowsHitTesting(true)
+            .zIndex(10_000)
+            .position(
+                x: handleX + (handleSize / 2),
+                y: handleY + (handleSize / 2)
+            )
+        }
+    }
+
+    private func setLandscapeEditingVideoStartX(_ targetVideoStartX: CGFloat) {
+        let clampedVideoStartX = EditorFrameLayout
+            .clampedLandscapeEditingVideoStartX(targetVideoStartX)
+        if let activeLandscapeEditingVideoStartX,
+           abs(activeLandscapeEditingVideoStartX - clampedVideoStartX) <= 0.02 {
+            return
+        }
+        var transaction = Transaction(animation: nil)
+        transaction.disablesAnimations = true
+        withTransaction(transaction) {
+            activeLandscapeEditingVideoStartX = clampedVideoStartX
+        }
+    }
+
+    @ViewBuilder
+    private func landscapeEditingMainPlaybackFrameView(layout: EditorFrameLayout) -> some View {
+        GeometryReader { proxy in
+            let transportButtonSize: CGFloat = 62 * 0.7
+            let transportIconSize: CGFloat = 44 * 0.7
+            let transportReservedWidth: CGFloat = 362 * 0.7
+            let transportHorizontalSpacing: CGFloat = 6 * 0.7
+
+            FooterVideoTransportControlsView(
+                isVideoLoaded: isVideoLoaded,
+                isPlaying: isPlaying,
+                compact: false,
+                size: transportButtonSize,
+                iconFontSize: transportIconSize,
+                buttonSpacing: transportHorizontalSpacing,
+                onJumpBackward: {
+                    handleLandscapeEditingPlaybackBoundaryJump(
+                        direction: .backward,
+                        layout: layout,
+                        action: onJumpBackward
+                    )
+                },
+                onStepBackwardFrame: onStepBackwardFrame,
+                onTogglePlayback: onTogglePlayback,
+                onStepForwardFrame: onStepForwardFrame,
+                onJumpForward: {
+                    handleLandscapeEditingPlaybackBoundaryJump(
+                        direction: .forward,
+                        layout: layout,
+                        action: onJumpForward
+                    )
+                }
+            )
+            .frame(width: min(transportReservedWidth, max(1, proxy.size.width)), alignment: .center)
+            .frame(width: proxy.size.width, height: proxy.size.height, alignment: .center)
+            .clipped()
+        }
+    }
+
+    private enum LandscapeEditingPlaybackJumpDirection {
+        case backward
+        case forward
+    }
+
+    private func handleLandscapeEditingPlaybackBoundaryJump(
+        direction: LandscapeEditingPlaybackJumpDirection,
+        layout: EditorFrameLayout,
+        action: () -> Void
+    ) {
+        let targetFrame = landscapeEditingPlaybackBoundaryTargetFrame(direction: direction)
+        action()
+        centerLandscapeEditingTimeline(on: targetFrame, layout: layout, source: "landscape_playback_jump")
+    }
+
+    private func landscapeEditingPlaybackBoundaryTargetFrame(
+        direction: LandscapeEditingPlaybackJumpDirection
+    ) -> Int {
+        let fps = videoState.normalizedFPS
+        let subtitles = timelineSubtitles.isEmpty ? editorSubtitles : timelineSubtitles
+        let boundaries = subtitles
+            .map { FrameClockSync.frame(for: $0.start, fps: fps) }
+            .sorted()
+        switch direction {
+        case .backward:
+            let threshold = max(videoState.currentFrame - max(1, Int((fps * 0.15).rounded())), 0)
+            return boundaries.last(where: { $0 < threshold }) ?? 0
+        case .forward:
+            let threshold = videoState.currentFrame + max(1, Int((fps * 0.15).rounded()))
+            let fallback = FrameClockSync.clampedFrame(
+                videoState.currentFrame + Int((fps * 5).rounded()),
+                totalFrames: timelineTotalFrames
+            )
+            return boundaries.first(where: { $0 > threshold }) ?? fallback
+        }
+    }
+
+    private func centerLandscapeEditingTimeline(
+        on frame: Int,
+        layout: EditorFrameLayout,
+        source: String
+    ) {
+        guard let timelineSlot = layout.slot(for: .timelineStack) else { return }
+        let targetFrame = FrameClockSync.clampedFrame(frame, totalFrames: timelineTotalFrames)
+        var transaction = Transaction(animation: nil)
+        transaction.disablesAnimations = true
+        withTransaction(transaction) {
+            timelineNavigationFocusFrame = targetFrame
+            subtitleEditorScrollFollowSource = .timelineTrackpad
+            timelineSelectionFollowBehavior = .center
+            timelineSelectionFocusToken = "\(source):\(targetFrame):\(UUID().uuidString)"
+            timelineViewportState.centerOnFrame(
+                targetFrame,
+                totalFrames: timelineTotalFrames,
+                viewportWidth: timelineSlot.frame.width,
+                contentWidth: timelineZoomState.contentWidth(fitting: timelineSlot.frame.width)
+            )
+        }
+    }
+}
+
+private struct LandscapeEditingVideoCornerHandleView: View {
+    static let touchTargetSize: CGFloat = 96
+    private static let visibleCornerXInset: CGFloat = 6
+    private static let visibleCornerYInset: CGFloat = 24
+    private static let visibleHandleOffset = CGSize(
+        width: EditorLayoutSplitHandleMetrics.handleSize - visibleCornerXInset,
+        height: -visibleCornerYInset
+    )
+
+    let videoStartX: CGFloat
+    let frameWidth: CGFloat
+    let onDragChanged: (CGFloat) -> Void
+
+    @State private var isDragActive = false
+    @State private var dragStartVideoStartX: CGFloat?
+    @State private var dragStartLocationX: CGFloat?
+
+    private let dragSensitivity: CGFloat = 1.55
+
+    var body: some View {
+        ZStack(alignment: .topTrailing) {
+            LShapeHandle(isActive: isDragActive)
+                .shadow(color: Color.black.opacity(0.48), radius: 5, x: -1, y: 1)
+                // Keep the larger touch target where it is, but pin the visible elbow
+                // of the handle to the video frame's lower-left corner.
+                .offset(Self.visibleHandleOffset)
+        }
+        .frame(width: Self.touchTargetSize, height: Self.touchTargetSize, alignment: .topTrailing)
+        .background(Color.black.opacity(0.001))
+        .contentShape(Rectangle())
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(AppUIStrings.editorLayoutVerticalResizeHandleTitle)
+        .accessibilityHint("Drag horizontally to resize the video player")
+        .accessibilityIdentifier("handle.video.bottom_left_resize")
+        .highPriorityGesture(cornerDragGesture, including: .all)
+    }
+
+    private var cornerDragGesture: some Gesture {
+        DragGesture(minimumDistance: 1, coordinateSpace: .global)
+            .onChanged { value in
+                if !isDragActive {
+                    var transaction = Transaction(animation: nil)
+                    transaction.disablesAnimations = true
+                    withTransaction(transaction) {
+                        isDragActive = true
+                    }
+                }
+                if dragStartVideoStartX == nil {
+                    dragStartVideoStartX = videoStartX
+                    dragStartLocationX = value.startLocation.x
+                }
+
+                let translationX = value.location.x - (dragStartLocationX ?? value.startLocation.x)
+                let percentDelta = ((translationX * dragSensitivity) / max(1, frameWidth)) * 100
+                let targetVideoStartX = (dragStartVideoStartX ?? videoStartX) + percentDelta
+                onDragChanged(targetVideoStartX)
+            }
+            .onEnded { _ in
+                var transaction = Transaction(animation: nil)
+                transaction.disablesAnimations = true
+                withTransaction(transaction) {
+                    isDragActive = false
+                }
+                dragStartVideoStartX = nil
+                dragStartLocationX = nil
+            }
+    }
+}

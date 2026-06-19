@@ -47,6 +47,36 @@ struct EditorWidgetLayoutTests {
         )
     }
 
+    @Test func editorUIModeKeepsFourIPadLayoutsOnTheirBaseFrameContracts() throws {
+        let landscapeSize = CGSize(width: 1200, height: 800)
+        let portraitSize = CGSize(width: 768, height: 1024)
+        let landscapeLayout = try #require(EditorWidgetLayoutBuilder.padLandscapeLayout(for: landscapeSize))
+        let portraitLayout = try #require(EditorWidgetLayoutBuilder.padPortraitIntegratedLayout(for: portraitSize))
+
+        #expect(EditorUIMode.resolve(baseMode: .padLandscape, isEditingOrRetaining: false) == .landscapeNormal)
+        #expect(EditorUIMode.resolve(baseMode: .padLandscape, isEditingOrRetaining: true) == .landscapeEditing)
+        #expect(EditorUIMode.resolve(baseMode: .padPortraitIntegrated, isEditingOrRetaining: false) == .portraitNormal)
+        #expect(EditorUIMode.resolve(baseMode: .padPortraitIntegrated, isEditingOrRetaining: true) == .portraitEditing)
+
+        #expect(landscapeLayout.specs.map(\.kind) == [
+            .subtitleEditor,
+            .videoPlayer,
+            .waveform,
+            .subtitleSegments,
+            .bottomMenu
+        ])
+        #expect(landscapeLayout.videoWidth > 0)
+        #expect(landscapeLayout.segmentsHeight > 0)
+        #expect(portraitLayout.specs.map(\.kind) == [
+            .subtitleEditor,
+            .videoPlayer,
+            .waveform,
+            .subtitleSegments,
+            .bottomMenu
+        ])
+        #expect(portraitLayout.specs.allSatisfy { $0.frame.maxY <= portraitSize.height })
+    }
+
     @Test func phonePortraitLayoutStacksSameWidgetsForFutureReassembly() {
         let size = CGSize(width: 393, height: 852)
         let specs = EditorWidgetLayoutBuilder.specs(for: size, keyboardFocused: false)
@@ -265,6 +295,7 @@ struct EditorWidgetLayoutTests {
             bottomMenuFrame: bottomMenuFrame,
             usesLandscapeEditingDensity: true
         )
+        let adjustedVideo = try #require(frames[.videoPlayer])
         let adjustedWaveform = try #require(frames[.waveform])
         let adjustedSegments = try #require(frames[.subtitleSegments])
         let adjustedBottomMenu = try #require(frames[.bottomMenu])
@@ -278,8 +309,13 @@ struct EditorWidgetLayoutTests {
         )
         let expectedSegmentsHeight = expectedSegmentsBaseHeight
             * EditorWaveformLayoutMetrics.landscapeKeyboardEditingSurfaceHeightScale
+        let expectedControlColumnWidth = TimelineTrackpadSurfaceLayout.controlColumnWidth
 
         #expect(adjustedWaveform.height == waveformFrame.height * EditorWaveformLayoutMetrics.landscapeKeyboardEditingWaveformHeightScale)
+        #expect(adjustedWaveform.maxX + expectedControlColumnWidth == videoPlayerFrame.minX)
+        #expect(adjustedSegments.maxX == videoPlayerFrame.minX)
+        #expect(adjustedVideo.minX == videoPlayerFrame.minX)
+        #expect(adjustedVideo.maxY == adjustedBottomMenu.minY)
         #expect(adjustedBottomMenu.height == EditorWaveformLayoutMetrics.landscapeKeyboardEditingBottomMenuHeight)
         #expect(adjustedSegments.maxY <= adjustedBottomMenu.minY)
         #expect(abs(adjustedSegments.height - expectedSegmentsHeight) < 0.001)
@@ -544,6 +580,19 @@ struct EditorWidgetLayoutTests {
         #expect(preference.topHeightFraction == 0.43)
     }
 
+    @Test func padLandscapeEditingBottomLeftDragOnlyChangesHorizontalPreference() throws {
+        let size = CGSize(width: 1200, height: 800)
+        let layout = try #require(EditorWidgetLayoutBuilder.padLandscapeLayout(for: size))
+        let preference = layout.preferenceForHorizontalWidthDrag(
+            startSubtitleWidth: layout.subtitleWidth,
+            translationX: 80
+        )
+
+        let expectedWidthFraction = Double((layout.subtitleWidth + 80) / layout.topContentWidth)
+        #expect(abs(preference.subtitleWidthFraction - expectedWidthFraction) < 0.001)
+        #expect(preference.topHeightFraction == layout.preference.topHeightFraction)
+    }
+
     @Test func padLandscapeVerticalDragGeneratesClampedPreferenceWithinBounds() throws {
         let size = CGSize(width: 1200, height: 800)
         let layout = try #require(EditorWidgetLayoutBuilder.padLandscapeLayout(for: size))
@@ -620,24 +669,6 @@ struct EditorWidgetLayoutTests {
         )
         #expect(landscapeMetrics.trackpadHeight > regularMetrics.trackpadHeight)
         #expect(landscapeMetrics.trackHeight + landscapeMetrics.globalCanvasHeight + landscapeMetrics.trackpadHeight == 240)
-    }
-
-    @Test func subtitleSegmentPanelUsesExtendedSpecialColumnOnlyWhenKeyboardIsVisible() {
-        #expect(SubtitleSegmentsPanelLayoutMetrics.usesLandscapeEditingControlColumn(
-            isEditingSubtitle: true,
-            keepsTouchWidgetVisibleDuringEditing: false,
-            isSoftwareKeyboardVisibleDuringEditing: true
-        ))
-        #expect(!SubtitleSegmentsPanelLayoutMetrics.usesLandscapeEditingControlColumn(
-            isEditingSubtitle: true,
-            keepsTouchWidgetVisibleDuringEditing: false,
-            isSoftwareKeyboardVisibleDuringEditing: false
-        ))
-        #expect(!SubtitleSegmentsPanelLayoutMetrics.usesLandscapeEditingControlColumn(
-            isEditingSubtitle: true,
-            keepsTouchWidgetVisibleDuringEditing: true,
-            isSoftwareKeyboardVisibleDuringEditing: true
-        ))
     }
 
     @Test func subtitleSegmentPanelMetricsWithPlaybackWidgetAtTopIdenticalToBottom() {

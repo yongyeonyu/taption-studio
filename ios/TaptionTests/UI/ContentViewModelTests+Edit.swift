@@ -92,6 +92,33 @@ extension ContentViewModelTests {
         #expect(abs(model.videoState.currentTime - 2.5) < 0.0001)
     }
 
+    @Test func selectingSubtitleWithPlayheadSyncIgnoresStalePlaybackCallbackUntilTargetFrameArrives() {
+        let model = ContentViewModel(previewMode: false)
+        let first = SubtitleSegment(index: 1, start: 1.0, end: 2.0, text: "First")
+        let second = SubtitleSegment(index: 2, start: 4.0, end: 5.0, text: "Second")
+        model.videoState = VideoPresentationState(
+            currentTime: 0,
+            duration: 6,
+            currentFrame: 30,
+            totalFrames: 180,
+            fps: 30,
+            resolution: .zero,
+            sourceName: "select-sync.mp4"
+        )
+        model.subtitles = [first, second]
+
+        model.selectSubtitleAndSyncPlayback(second.id)
+        _ = model.syncPlaybackActiveSubtitleIfNeeded(currentFrame: 30)
+
+        #expect(model.selectedSubtitleID == second.id)
+
+        _ = model.syncPlaybackActiveSubtitleIfNeeded(currentFrame: 135)
+        #expect(model.selectedSubtitleID == second.id)
+
+        _ = model.syncPlaybackActiveSubtitleIfNeeded(currentFrame: 30)
+        #expect(model.selectedSubtitleID == first.id)
+    }
+
     @Test func timelineScrubSelectsSilentGapRow() {
         let model = ContentViewModel(previewMode: false)
         let first = SubtitleSegment(index: 1, start: 0.0, end: 1.0, text: "First")

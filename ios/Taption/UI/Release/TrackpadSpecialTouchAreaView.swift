@@ -424,40 +424,66 @@ private struct SpecialTouchAreaKeyboardPreservingButton<Label: View>: View {
     }
 
     private var deferredButton: some View {
-        Button {
-            beginKeyboardPreservingPressIfNeeded()
-            action()
+        label()
+            .foregroundStyle(deferredIconColor)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background(backgroundFill)
+            .overlay(
+                Rectangle()
+                    .stroke(
+                        isPressActive
+                            ? accentColor
+                            : editorInterfaceSettings.palette.divider.opacity(0.32),
+                        lineWidth: isPressActive ? 1.5 : 0.5
+                    )
+            )
+            .shadow(color: isPressActive ? accentColor.opacity(0.6) : Color.clear, radius: isPressActive ? 3 : 0)
+            .contentShape(Rectangle())
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .gesture(
+                DragGesture(minimumDistance: 0)
+                    .onChanged { _ in
+                        beginKeyboardPreservingPressIfNeeded()
+                    }
+                    .onEnded { _ in
+                        fireDeferredActionAndEndPress()
+                    }
+            )
+            .onDisappear {
+                cancelKeyboardPreservingPressForDisappear()
+            }
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(accessibilityLabel)
+            .accessibilityIdentifier(accessibilityID)
+            .accessibilityAddTraits(.isButton)
+            .accessibilityAction {
+                guard enabled else { return }
+                beginKeyboardPreservingPressIfNeeded()
+                action()
+                endKeyboardPreservingPressIfNeeded()
+            }
+    }
+
+    private var deferredIconColor: Color {
+        if !enabled {
+            return editorInterfaceSettings.palette.mutedText.opacity(0.42)
+        }
+        if isPressActive {
+            return accentColor
+        }
+        return iconColorOverride ?? Color.white
+    }
+
+    private func fireDeferredActionAndEndPress() {
+        guard enabled else {
             endKeyboardPreservingPressIfNeeded()
-        } label: {
-            label()
+            return
         }
-        .buttonStyle(SpecialTouchAreaButtonStyle(
-            enabled: enabled,
-            editorInterfaceSettings: editorInterfaceSettings,
-            accentColor: accentColor,
-            iconColorOverride: iconColorOverride,
-            backgroundFill: backgroundFill
-        ))
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .disabled(!enabled)
-        .highPriorityGesture(
-            DragGesture(minimumDistance: 0)
-                .onChanged { _ in
-                    beginKeyboardPreservingPressIfNeeded()
-                }
-                .onEnded { _ in
-                    endKeyboardPreservingPressIfNeeded()
-                }
-        )
-        .onDisappear {
-            cancelKeyboardPreservingPressForDisappear()
+        if preservesKeyboardOnTouch, !isPressActive {
+            beginKeyboardPreservingPressIfNeeded()
         }
-        .contentShape(Rectangle())
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(accessibilityLabel)
-        .accessibilityIdentifier(accessibilityID)
-        .accessibilityAddTraits(.isButton)
+        action()
+        endKeyboardPreservingPressIfNeeded()
     }
 
     private var immediateTouchButton: some View {

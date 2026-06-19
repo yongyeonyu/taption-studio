@@ -222,6 +222,10 @@ extension ContentViewModel {
         if voiceScriptState.isActive {
             voiceScriptState.selectedSegmentID = segmentID
         }
+        armPlaybackSelectionOverride(
+            for: segmentID,
+            expectedFrameRange: segmentRange.lowerBound...upperPlayableFrame
+        )
         seek(toFrame: targetFrame, exact: true, clearsSelection: false)
         selectedSubtitleID = segmentID
         if voiceScriptState.isActive {

@@ -7,6 +7,14 @@
 
 ---
 
+## 🔍 10. 01.00.11 릴리즈 소스오브트루스 / 문서 closeout 리뷰 (2026-06-19)
+- **내용**: `01.00.11 (46)` 버전업 직전, 잼민이 `서린` 관점으로 릴리즈 소스오브트루스와 문서 누락 위험을 좁게 재점검했습니다.
+- **조치 결과**:
+  - `AppVersion.swift`, `project.pbxproj`, `TaptionTests.swift`, `docs/releases/RELEASE_v01.00.11.md`를 같은 배치로 묶어야 한다는 closeout handoff를 회수했습니다.
+  - `validate_version.sh`만으로는 `TaptionTests.swift`의 stale release assertion을 잡지 못하므로, release checkpoint test 실행을 필수 검증으로 채택했습니다.
+  - App Store Connect duplicate build 방지를 위해 `CURRENT_PROJECT_VERSION`을 `46`으로 올리는 점, release note가 build/document/app version을 모두 포함해야 하는 점을 문서 truth에 반영했습니다.
+  - frame-system 적용 범위는 `.landscapeEditing`만으로 서술하고, 나머지 3모드에 대한 과장 표현은 쓰지 않는다는 wording gate를 유지했습니다.
+
 ## 🔍 9. 01.00.09 릴리즈 단위 테스트 및 빌드 무결성 복구 (2026-06-16)
 - **내용**: 01.00.09 빌드 스냅샷 변경에 따른 유닛 테스트 실패들을 해결하고, 시뮬레이터 빌드 시 발생한 `SubtitleFrameTrackView` 컴파일러 타입 체크 타임아웃 오류를 해소했습니다.
 - **조치 결과**:

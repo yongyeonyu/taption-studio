@@ -271,6 +271,16 @@ final class ContentViewModel: ObservableObject {
         let indexByID: [UUID: Int]
     }
 
+    struct PendingPlaybackSelectionOverride: Equatable {
+        let segmentID: UUID
+        let expectedFrameRange: ClosedRange<Int>
+        let expiresUptime: TimeInterval
+
+        func contains(frame: Int) -> Bool {
+            expectedFrameRange.contains(frame)
+        }
+    }
+
     var subtitleEditHistory = SubtitleEditHistory()
     var savedSubtitleBaseline: SubtitleSavedChangeBaseline
     var savedSubtitleStyleBaseline: SubtitleStyleSettings
@@ -292,6 +302,7 @@ final class ContentViewModel: ObservableObject {
     var lumaPreparedDirectoryURL: URL?
     var timelineDragSession: TimelineDragSession?
     var lastPlaybackActiveSubtitleID: UUID?
+    var pendingPlaybackSelectionOverride: PendingPlaybackSelectionOverride?
     let playbackController = VideoPlaybackUXController()
     let waveformLoader: @MainActor @Sendable (WaveformAsyncLoadRequest) -> Task<WaveformAsyncLoadResult, Never>
     let speechRegionLoader: @MainActor @Sendable (WaveformSpeechRegionLoadRequest) -> Task<WaveformSpeechRegionLoadResult, Never>

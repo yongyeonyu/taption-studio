@@ -327,8 +327,9 @@ extension ContentViewModel {
             currentFrame: currentFrame,
             fps: videoState.fps
         )
-        if selectedSubtitleID != nextID {
-            selectedSubtitleID = nextID
+        let selectionID = selectionIDForPlaybackSync(nextID: nextID, currentFrame: currentFrame)
+        if selectedSubtitleID != selectionID {
+            selectedSubtitleID = selectionID
         }
         guard nextID != lastPlaybackActiveSubtitleID else {
             return false
@@ -349,6 +350,43 @@ extension ContentViewModel {
         return true
     }
 
+    func armPlaybackSelectionOverride(
+        for segmentID: UUID,
+        expectedFrameRange: ClosedRange<Int>
+    ) {
+        pendingPlaybackSelectionOverride = PendingPlaybackSelectionOverride(
+            segmentID: segmentID,
+            expectedFrameRange: expectedFrameRange,
+            expiresUptime: ProcessInfo.processInfo.systemUptime + 0.9
+        )
+    }
+
+    private func selectionIDForPlaybackSync(
+        nextID: UUID?,
+        currentFrame: Int
+    ) -> UUID? {
+        guard let override = pendingPlaybackSelectionOverride else {
+            return nextID
+        }
+
+        let now = ProcessInfo.processInfo.systemUptime
+        let overrideExpired = now > override.expiresUptime
+        let playbackReachedOverride = nextID == override.segmentID && override.contains(frame: currentFrame)
+        let viewModelStateAlreadyReachedOverride = override.contains(frame: videoState.currentFrame)
+
+        if selectedSubtitleID != override.segmentID || overrideExpired {
+            pendingPlaybackSelectionOverride = nil
+            return nextID
+        }
+
+        if playbackReachedOverride && viewModelStateAlreadyReachedOverride {
+            pendingPlaybackSelectionOverride = nil
+            return nextID
+        }
+
+        return override.segmentID
+    }
+
     func seek(to time: TimeInterval, exact: Bool = false) {
         let targetFrame = FrameClockSync.frame(for: time, fps: videoState.fps)
         seek(toFrame: targetFrame, exact: exact)
@@ -357,6 +395,7 @@ extension ContentViewModel {
     func seek(toFrame frame: Int, exact: Bool = false, clearsSelection: Bool = true) {
         if clearsSelection {
             selectedSubtitleID = nil
+            pendingPlaybackSelectionOverride = nil
         }
         isPlayheadSnapped = false
         let targetState = TimelinePlayerSync.synchronizedTimelineState(

@@ -256,7 +256,9 @@ struct TimelineViewportCanvas<Content: View>: View {
                 onPlayheadScrubActivityChanged?(isActive)
             }
             .onChange(of: videoState.currentFrame) { _, _ in
-                syncPlaybackCenterIfNeeded(layout)
+                if !syncSelectionFocusIfNeeded(layout) {
+                    syncPlaybackCenterIfNeeded(layout)
+                }
             }
             .onChange(of: followsPlaybackCentered) { _, _ in
                 if !syncSelectionFocusIfNeeded(layout) {

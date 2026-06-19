@@ -75,6 +75,22 @@ Older dated notes below are historical snapshots. Current version/build/path tru
 should be read from `docs/ACTION_ITEMS.md`, `AGENTS.md`, and the live Xcode
 project before acting on them.
 
+2026-06-19:
+
+- `01.00.11` landscape-editing release follow-up promotes build `46`. The
+  batch keeps the new frame-host lane scoped to `.landscapeEditing`, restores
+  keyboard-hide recovery ownership to editor/keyboard policy seams, converges
+  the landscape video resize `ㄴ` handle to a single owner, and keeps timeline
+  expansion tied to video-width changes without widening the release claim to a
+  global 4-mode frame system. The same release also refreshes the app icon
+  assets while preserving the requested orange/purple/green palette. Focused
+  proof should include version validation, `TaptionTests` release assertions,
+  frame-layout and keyboard-policy slices, the landscape keyboard-hide / zoom
+  UI smokes, generic iOS build, and TestFlight archive/export/upload evidence
+  for `01.00.11 (46)`. Connected iPad install/launch succeeded, and App Store
+  Connect accepted build `46` as `VALID` / `INTERNAL_ONLY` with delivery UUID
+  `d7e8cf10-eca6-49ea-bd48-516d48285787`.
+
 2026-06-18:
 
 - `01.00.10` iPad editor hardening release promotes build `45`. The batch

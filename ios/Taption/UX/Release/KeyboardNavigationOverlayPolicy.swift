@@ -589,6 +589,36 @@ nonisolated enum KeyboardNavigationOverlayPolicy {
         return isKeyboardRetentionActive || hasRecentKeyboardPreservingTouch
     }
 
+    static func shouldUseLandscapeNormalAfterKeyboardDismissal(
+        baseMode: EditorWidgetLayoutMode,
+        hasEditingSession: Bool,
+        routesTextNavigation: Bool,
+        hasActiveTextInputRegistration: Bool,
+        hasPendingExplicitKeyboardHide: Bool,
+        isKeyboardRetentionActive: Bool,
+        isSubtitleEditorTextFocused: Bool,
+        isTimelineSubtitleTextFocused: Bool,
+        keyboardHeight: CGFloat
+    ) -> Bool {
+        guard baseMode == .padLandscape else {
+            return false
+        }
+        guard hasEditingSession else {
+            return false
+        }
+        guard keyboardHeight <= 80 else {
+            return false
+        }
+        if hasPendingExplicitKeyboardHide {
+            return !isKeyboardRetentionActive
+        }
+        return !routesTextNavigation
+            && !hasActiveTextInputRegistration
+            && !isKeyboardRetentionActive
+            && !isSubtitleEditorTextFocused
+            && !isTimelineSubtitleTextFocused
+    }
+
     static func shouldFinalizeEditingOnSoftwareKeyboardDidHide(
         isKeyboardRetentionActive: Bool,
         isKeyboardPersistenceLocked: Bool,
@@ -597,6 +627,7 @@ nonisolated enum KeyboardNavigationOverlayPolicy {
         hasPendingExplicitKeyboardHide: Bool = false,
         hasActiveTextInputRegistration: Bool,
         keyboardHideBeganWithActiveTextInput: Bool,
+        keyboardWasVisibleDuringTextEditingSession: Bool = false,
         editingSubtitleEditorID: UUID?,
         editingTimelineSubtitleID: UUID?
     ) -> Bool {
@@ -605,7 +636,11 @@ nonisolated enum KeyboardNavigationOverlayPolicy {
             && !hasPendingSubtitleEditorTransfer
             && (!isBlockingFocusAcquisitionForKeyboardHide || hasPendingExplicitKeyboardHide)
             && (!hasActiveTextInputRegistration || hasPendingExplicitKeyboardHide)
-            && (keyboardHideBeganWithActiveTextInput || hasPendingExplicitKeyboardHide)
+            && (
+                keyboardHideBeganWithActiveTextInput
+                || keyboardWasVisibleDuringTextEditingSession
+                || hasPendingExplicitKeyboardHide
+            )
             && (editingSubtitleEditorID != nil || editingTimelineSubtitleID != nil)
     }
 }

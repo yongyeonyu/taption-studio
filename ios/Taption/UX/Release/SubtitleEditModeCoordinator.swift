@@ -199,12 +199,21 @@ extension EditorCanvasView {
         onSelectSubtitleWithPlayhead(targetID, nil)
         timelineSelectionFollowBehavior = .center
         timelineSelectionFocusToken = "subtitle-edit-vertical-nav:\(targetID.uuidString):\(UUID().uuidString)"
+        ensureVisibleTimelineContextForVerticalSubtitleNavigation()
         pendingSubtitleSplitDraft = nil
         pendingSilencePlayheadAddDraft = nil
         pendingSubtitleMergeProposal = nil
         pendingSubtitleSelectionAction = nil
         activeSubtitleSelectionMove = nil
         return true
+    }
+
+    private func ensureVisibleTimelineContextForVerticalSubtitleNavigation() {
+        guard timelineZoomState.isFitToView else { return }
+        let fallbackDuration = Double(max(timelineTotalFrames, 1)) / max(videoState.normalizedFPS, 0.001)
+        let totalDuration = videoState.duration > 0 ? videoState.duration : fallbackDuration
+        guard totalDuration > 8 else { return }
+        timelineZoomState.setVisibleDuration(seconds: 8, totalDuration: totalDuration)
     }
 
     private var subtitleEditModeNavigationSubtitles: [SubtitleSegment] {

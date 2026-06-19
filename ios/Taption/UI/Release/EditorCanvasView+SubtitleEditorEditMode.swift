@@ -49,6 +49,7 @@ extension EditorCanvasView {
         cancelDeferredSubtitleEditTextFocus()
         suppressTimelineInlineTextFocusDuringUserNavigation = false
         subtitleEditTextFocusTargetID = nil
+        keyboardWasVisibleDuringTextEditingSession = false
         textInputNavigationController.clear(
             preservingExplicitKeyboardHide: textInputNavigationController.hasPendingExplicitKeyboardHide
         )

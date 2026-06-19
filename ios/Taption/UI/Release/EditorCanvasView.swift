@@ -170,11 +170,13 @@ struct EditorCanvasView: View {
     @State var isPlayheadSliceDragActive = false
     @State var trackpadSliceVisualOffsetY: CGFloat = 0
     @State var keyboardHideBeganWithActiveTextInput = false
+    @State var keyboardWasVisibleDuringTextEditingSession = false
     @State var keyboardHideEventCount = 0
     @State var keyboardHideSuppressedByEscapeUntil: TimeInterval = 0
     @State var suppressTextEditingTransferForTimelineNavigationUntil: TimeInterval = 0
     @State var suppressTimelineInlineTextFocusDuringUserNavigation = false
     @State var activeEditorLayoutPreference: EditorWidgetLayoutPreference?
+    @State var activeLandscapeEditingVideoStartX: CGFloat?
     @State var liveSubtitleStyleSettings: SubtitleStyleSettings?
     @State var didRequestForcedSubtitleSplitPopup = false
     @State var didRequestForcedSilencePlayheadAddPopup = false
@@ -494,6 +496,11 @@ struct EditorCanvasView: View {
                 size: proxy.size,
                 topReservedHeight: topReservedHeight
             )
+            let editorUIMode = editorUIMode(
+                for: proxy.size,
+                topReservedHeight: topReservedHeight,
+                keyboardFocus: keyboardFocus
+            )
             let layoutSize = EditorWidgetLayoutBuilder.availableSize(
                 for: proxy.size,
                 topReservedHeight: topReservedHeight
@@ -527,42 +534,83 @@ struct EditorCanvasView: View {
                 topReservedHeight: topReservedHeight,
                 layoutPreference: effectiveEditorLayoutPreference
             )
+            let resolvedLandscapeEditingVideoStartX = resolvedLandscapeEditingVideoStartX(
+                padLandscapeLayout: padLandscapeLayout
+            )
+            let landscapeEditingFrameLayout = editorUIMode == .landscapeEditing
+                ? EditorFrameLayout.landscapeEditing(
+                    containerSize: proxy.size,
+                    topReservedHeight: topReservedHeight,
+                    keyboardHeight: EditorFrameLayout.landscapeEditingVisibleKeyboardHeight(
+                        from: keyboardHeight
+                    ),
+                    videoStartX: resolvedLandscapeEditingVideoStartX
+                )
+                : nil
+            let activeSubtitleSegmentsWidgetFrame = landscapeEditingFrameLayout?
+                .slot(for: .timelineStack)?
+                .frame ?? subtitleSegmentsWidgetFrame
 
-            VStack(spacing: 0) {
-                if homeBannerAdPresentation.isVisible {
-                    HomeBannerAdSurfaceView(presentation: homeBannerAdPresentation)
-                        .padding(.horizontal, 0)
-                        .padding(.vertical, 6)
-                        .frame(height: topReservedHeight)
-                        .background(chromeStyle.panelBackground)
-                } else if topReservedHeight > 0 {
-                    Color.clear
-                        .frame(height: topReservedHeight)
-                }
+            ZStack(alignment: .topLeading) {
+                if let landscapeEditingFrameLayout {
+                    if homeBannerAdPresentation.isVisible {
+                        HomeBannerAdSurfaceView(presentation: homeBannerAdPresentation)
+                            .padding(.horizontal, 0)
+                            .padding(.vertical, 6)
+                            .frame(width: proxy.size.width, height: topReservedHeight)
+                            .background(chromeStyle.panelBackground)
+                    } else if topReservedHeight > 0 {
+                        Color.clear
+                            .frame(width: proxy.size.width, height: topReservedHeight)
+                    }
 
-                EditorWidgetHostView(specs: widgetSpecs) { spec in
-                    AnyView(
-                        widgetView(
-                            for: spec.kind,
-                            padLandscapeLayout: padLandscapeLayout,
-                            specs: specs,
-                            renderedSpecs: widgetSpecs,
-                            topReservedHeight: topReservedHeight,
-                            containerHeight: proxy.size.height
-                        )
+                    landscapeEditingFrameSurface(
+                        layout: landscapeEditingFrameLayout,
+                        specs: specs,
+                        containerHeight: proxy.size.height
                     )
+                } else {
+                    VStack(spacing: 0) {
+                        if homeBannerAdPresentation.isVisible {
+                            HomeBannerAdSurfaceView(presentation: homeBannerAdPresentation)
+                                .padding(.horizontal, 0)
+                                .padding(.vertical, 6)
+                                .frame(height: topReservedHeight)
+                                .background(chromeStyle.panelBackground)
+                        } else if topReservedHeight > 0 {
+                            Color.clear
+                                .frame(height: topReservedHeight)
+                        }
+
+                        EditorWidgetHostView(specs: widgetSpecs) { spec in
+                            AnyView(
+                                widgetView(
+                                    for: spec.kind,
+                                    editorUIMode: editorUIMode,
+                                    padLandscapeLayout: padLandscapeLayout,
+                                    specs: specs,
+                                    renderedSpecs: widgetSpecs,
+                                    topReservedHeight: topReservedHeight,
+                                    containerHeight: proxy.size.height
+                                )
+                            )
+                        }
+                        .frame(width: layoutSize.width, height: layoutSize.height)
+                    }
                 }
-                .frame(width: layoutSize.width, height: layoutSize.height)
             }
             .overlay(alignment: .topLeading) {
-                editorWidgetOverlay(
-                    waveformWidgetFrame: waveformWidgetFrame,
-                    subtitleSegmentsWidgetFrame: subtitleSegmentsWidgetFrame,
-                    bottomMenuWidgetFrame: bottomMenuWidgetFrame,
-                    padLandscapeLayout: padLandscapeLayout,
-                    topReservedHeight: topReservedHeight,
-                    containerHeight: proxy.size.height
-                )
+                if landscapeEditingFrameLayout == nil {
+                    editorWidgetOverlay(
+                        waveformWidgetFrame: waveformWidgetFrame,
+                        subtitleSegmentsWidgetFrame: subtitleSegmentsWidgetFrame,
+                        bottomMenuWidgetFrame: bottomMenuWidgetFrame,
+                        editorUIMode: editorUIMode,
+                        padLandscapeLayout: padLandscapeLayout,
+                        topReservedHeight: topReservedHeight,
+                        containerHeight: proxy.size.height
+                    )
+                }
             }
             .frame(width: proxy.size.width, height: proxy.size.height, alignment: .top)
             .background(chromeStyle.appBackground)
@@ -571,7 +619,7 @@ struct EditorCanvasView: View {
                 popupOverlays()
             }
             .overlay {
-                outsideEditorPanelDismissOverlay(subtitleSegmentsWidgetFrame: subtitleSegmentsWidgetFrame)
+                outsideEditorPanelDismissOverlay(subtitleSegmentsWidgetFrame: activeSubtitleSegmentsWidgetFrame)
             }
             .overlay(alignment: .topLeading) {
                 if isHomeScreen && !recentProjects.isEmpty {
@@ -583,6 +631,22 @@ struct EditorCanvasView: View {
                     .padding(.leading, 18)
                     .frame(maxWidth: min(390, proxy.size.width * 0.46), alignment: .leading)
                 }
+            }
+            .background {
+                Color.clear
+                    .onChange(of: editorUIMode) { oldValue, newValue in
+                        clearLandscapeEditingVideoStartXIfNeeded(
+                            previousMode: oldValue,
+                            currentMode: newValue
+                        )
+                    }
+                    .onChange(of: activeLandscapeEditingVideoStartX) { _, newValue in
+                        syncPadLandscapePreferenceFromLandscapeEditingVideoStartX(
+                            newValue,
+                            padLandscapeLayout: padLandscapeLayout,
+                            editorUIMode: editorUIMode
+                        )
+                    }
             }
         }
         .background(editorInterfaceSettings.palette.appBackground)
@@ -680,6 +744,7 @@ struct EditorCanvasView: View {
             cancelDeferredSubtitleEditTextFocus()
             subtitleEditTextFocusTargetID = nil
             keyboardHideBeganWithActiveTextInput = false
+            keyboardWasVisibleDuringTextEditingSession = false
             textInputNavigationController.clear()
             textInputNavigationController.clearLifecycleCallbacks()
         }
@@ -867,6 +932,7 @@ struct EditorCanvasView: View {
             "retain \(textInputNavigationController.isKeyboardRetentionActive ? 1 : 0)",
             "activeReg \(textInputNavigationController.hasAnyActiveTextInputRegistration ? 1 : 0)",
             "focusedReg \(textInputNavigationController.hasFocusedTextInputRegistration ? 1 : 0)",
+            "visibleSession \(keyboardWasVisibleDuringTextEditingSession ? 1 : 0)",
             "pending \(textInputNavigationController.pendingSubtitleEditorTransferTargetID != nil ? 1 : 0)",
             "acquire \(textInputNavigationController.hasPendingSubtitleEditorFocusAcquisition ? 1 : 0)",
             "selectedIndex \(selectedIndex)",
@@ -977,6 +1043,7 @@ struct EditorCanvasView: View {
         keyboardHeight = preservesKeyboardForNavigationHide ? preservedKeyboardHeight : 0
         if shouldQueueExplicitKeyboardHide {
             keyboardHideBeganWithActiveTextInput = true
+            keyboardWasVisibleDuringTextEditingSession = false
             textInputNavigationController.beginExplicitKeyboardHideRequest(
                 for: currentEditingSegmentID
             )
@@ -1004,6 +1071,7 @@ struct EditorCanvasView: View {
                 for: currentEditingSegmentID
             )
             cancelDeferredSubtitleEditTextFocusForExplicitKeyboardHide()
+            keyboardWasVisibleDuringTextEditingSession = false
         }
         logEditorInteractionTrace(
             action: "keyboard_hide",
@@ -1033,7 +1101,10 @@ struct EditorCanvasView: View {
     }
 
     private func finalizeKeyboardDismissIfNeeded() {
-        defer { keyboardHideBeganWithActiveTextInput = false }
+        defer {
+            keyboardHideBeganWithActiveTextInput = false
+            keyboardWasVisibleDuringTextEditingSession = false
+        }
         guard !suppressKeyboardHideForEscapeIfNeeded() else {
             return
         }
@@ -1050,6 +1121,7 @@ struct EditorCanvasView: View {
                 source: "keyboard_notification",
                 fields: [
                     "keyboard_hide_began_with_active_text_input": .bool(keyboardHideBeganWithActiveTextInput),
+                    "keyboard_was_visible_during_text_editing": .bool(keyboardWasVisibleDuringTextEditingSession),
                     "blocking_focus_acquisition_for_keyboard_hide": .bool(
                         textInputNavigationController.isBlockingFocusAcquisitionForKeyboardHide
                     )
@@ -1067,6 +1139,7 @@ struct EditorCanvasView: View {
             hasPendingExplicitKeyboardHide: textInputNavigationController.hasPendingExplicitKeyboardHide,
             hasActiveTextInputRegistration: textInputNavigationController.hasAnyActiveTextInputRegistration,
             keyboardHideBeganWithActiveTextInput: keyboardHideBeganWithActiveTextInput,
+            keyboardWasVisibleDuringTextEditingSession: keyboardWasVisibleDuringTextEditingSession,
             editingSubtitleEditorID: editingSubtitleEditorID,
             editingTimelineSubtitleID: editingTimelineSubtitleID
         )
@@ -1076,6 +1149,7 @@ struct EditorCanvasView: View {
             source: "keyboard_notification",
             fields: [
                 "keyboard_hide_began_with_active_text_input": .bool(keyboardHideBeganWithActiveTextInput),
+                "keyboard_was_visible_during_text_editing": .bool(keyboardWasVisibleDuringTextEditingSession),
                 "should_finalize_editing": .bool(shouldFinalize)
             ],
             flush: true

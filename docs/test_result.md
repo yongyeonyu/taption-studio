@@ -3,12 +3,31 @@
 이 문서는 **최신 useful verification snapshot만** 남긴다. 오래된 상세 이력은 `Reports/Logs/`, `Reports/Snapshots/`, git history에 맡긴다.
 
 ## Current Verification Snapshot
-- date: `2026-06-18`
+- date: `2026-06-19`
 - branch: `main`
-- release target: `01.00.10 build 45 iPad editor keyboard/playback/layout hardening`
-- workspace: latest iPad log-driven fixes treat software keyboard hide as an explicit editing-exit intent, suppress stale same-segment refocus after hide, keep fast subtitle navigation keyboard-safe, keep the main playback widget visible in edit mode, lock the landscape transport above the keyboard, and preserve video tap-to-play/pause inside edit mode.
+- release target: `01.00.11 build 46 iPad landscape-editing frame-lane and mode-policy closeout`
+- workspace: latest iPad editor pass keeps the frame-host lane scoped to `.landscapeEditing`, restores keyboard-dismiss recovery ownership to editor/keyboard seams, converges the landscape video resize handle to a single owner, preserves timeline/editor expansion when the video rail shrinks, and refreshes the app icon assets without changing the requested orange/purple/green palette.
 
 ## Focused Proof Already Collected
+- 01.00.11 landscape-editing frame-lane / mode-policy release closeout
+  - `TaptionTests.swift` release checkpoint assertion updated to `01.00.11`
+  - focused frame-layout and mode-policy slices passed:
+    `xcodebuild test -project taption.xcodeproj -scheme Taption -destination 'platform=iOS Simulator,name=iPad Air 11-inch (M4)' -only-testing:TaptionTests/TaptionTests -only-testing:TaptionTests/EditorFrameLayoutTests -only-testing:TaptionTests/EditorUIModeTests -only-testing:TaptionTests/KeyboardNavigationOverlayPolicyTests -quiet`
+  - focused layout regression slices passed:
+    `xcodebuild test -project taption.xcodeproj -scheme Taption -destination 'platform=iOS Simulator,name=iPad Air 11-inch (M4)' -only-testing:TaptionTests/EditorWidgetLayoutTests -only-testing:TaptionTests/TimelineTrackpadSurfaceLayoutTests -quiet`
+  - focused landscape UI smoke passed:
+    `xcodebuild test -project taption.xcodeproj -scheme Taption -destination 'platform=iOS Simulator,name=iPad Air 11-inch (M4)' -only-testing:TaptionUITests/TaptionUITests/testTimelineEditModeLandscapeKeyboardHideDismissesEditMode -only-testing:TaptionUITests/TaptionUITests/testTimelineEditModeLandscapeKeepsZoomWidgetBesideVideoRail -quiet`
+  - version validation passed:
+    `Scripts/validate_version.sh`
+  - generic iOS build passed:
+    `xcodebuild -project taption.xcodeproj -scheme Taption -destination 'generic/platform=iOS' build -quiet`
+  - connected iPad install/launch passed:
+    `DEVICE_ID=4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E Scripts/install_connected_device.sh`
+  - TestFlight build 46 archive/export/upload passed:
+    `ARCHIVE_PATH="$PWD/Reports/Archives/Taption-01.00.11-46.xcarchive" ALLOW_PROVISIONING_UPDATES=1 Scripts/archive_testflight.sh`,
+    `ARCHIVE_PATH="$PWD/Reports/Archives/Taption-01.00.11-46.xcarchive" EXPORT_PATH="$PWD/Reports/TestFlightExport/01.00.11-46" ALLOW_PROVISIONING_UPDATES=1 Scripts/export_testflight_ipa.sh`,
+    `IPA_PATH="$PWD/Reports/TestFlightExport/01.00.11-46/Taption.ipa" Scripts/upload_testflight.sh`
+  - App Store Connect result: `BUILD-STATUS: VALID`, `IMPORT-STATUS: VALID`, `BUNDLE-VERSION: 46`, `BUILD-AUDIENCE-TYPE: INTERNAL_ONLY`, delivery UUID `d7e8cf10-eca6-49ea-bd48-516d48285787`
 - 01.00.10 keyboard/playback/layout release closeout
   - `TaptionTests.swift` release checkpoint assertion updated to `01.00.10`
   - focused keyboard hide and navigation policy slices passed:

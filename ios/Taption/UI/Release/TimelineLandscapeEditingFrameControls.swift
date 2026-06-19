@@ -1,0 +1,355 @@
+import SwiftUI
+
+struct TimelineLandscapeEditingTouchpadFrameView: View {
+    let context: TimelinePresentationContext
+    let callbacks: TimelineInteractionCallbacks
+
+    @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
+
+    var body: some View {
+        GeometryReader { proxy in
+            ZStack(alignment: .topLeading) {
+                TimelineTrackpadView(
+                    videoState: context.videoState,
+                    totalFrames: context.timelineTotalFrames,
+                    followsPlaybackCentered: context.isPlaying,
+                    viewportWidthOverride: proxy.size.width,
+                    showsBorder: false,
+                    zoomState: context.zoomState,
+                    viewportState: context.viewportState,
+                    interactionState: touchWidgetPopupInteractionState,
+                    forcePlayheadMovementMode: context.forceTrackpadPlayheadMovementMode,
+                    allowsTwoFingerSlice: !context.isTimelineTextEditingOrPreservingKeyboard,
+                    preservesKeyboardOnTouch: context.isTimelineTextEditingOrPreservingKeyboard,
+                    touchPointEdgeInset: TimelineTrackpadDotPattern.edgeInset,
+                    onTouchShouldDismissEditing: callbacks.onTrackpadTouchShouldDismissEditing,
+                    onTrackpadFocusFrameChanged: callbacks.onFocusViewportCenterFrame,
+                    onTrackpadDoubleTap: callbacks.onTrackpadDoubleTap,
+                    onTwoFingerSliceTriggered: {
+                        guard TimelineTrackpadGesturePolicy.shouldRouteTwoFingerSliceCallbacks(
+                            isEditingSubtitle: context.isTimelineTextEditingOrPreservingKeyboard
+                        ) else {
+                            return
+                        }
+                        callbacks.onTrackpadTwoFingerSliceTriggered()
+                    },
+                    onTwoFingerSliceVisualOffsetChanged: { offset in
+                        guard TimelineTrackpadGesturePolicy.shouldRouteTwoFingerSliceCallbacks(
+                            isEditingSubtitle: context.isTimelineTextEditingOrPreservingKeyboard
+                        ) else {
+                            return
+                        }
+                        callbacks.onTrackpadTwoFingerSliceVisualOffsetChanged(offset)
+                    },
+                    onPlayheadDragFrame: callbacks.onTrackpadPlayheadScrubToFrame,
+                    onPlayheadMovementModeChanged: callbacks.onTrackpadPlayheadMovementModeChanged,
+                    onUserNavigationStarted: callbacks.onUserNavigationStarted,
+                    onKeyboardNavigationTouchBegan: callbacks.onKeyboardNavigationTouchBegan,
+                    onKeyboardNavigationTouchEnded: callbacks.onKeyboardNavigationTouchEnded
+                )
+
+                if TouchWidgetDraftDismissPolicy.showsSilenceDraftDismissOverlay(
+                    hasSilencePlayheadAddDraft: context.silencePlayheadAddDraft != nil
+                ) {
+                    EditorTapDismissOverlay(onDismiss: callbacks.onCancelSilencePlayheadAdd)
+                }
+
+                TouchWidgetEditPopupLayer(
+                    subtitleSplitDraft: context.subtitleSplitDraft,
+                    subtitleMergeProposal: context.subtitleMergeProposal,
+                    subtitleSelectionActionState: context.subtitleSelectionActionState,
+                    onCancelSubtitleSplit: callbacks.onCancelSubtitleSplit,
+                    onSubtitleSplitCursorChanged: callbacks.onSubtitleSplitCursorChanged,
+                    onConfirmSubtitleSplit: callbacks.onConfirmSubtitleSplit,
+                    onCancelSubtitleMergeProposal: callbacks.onCancelSubtitleMergeProposal,
+                    onConfirmSubtitleMerge: callbacks.onConfirmSubtitleMerge,
+                    onConfirmSubtitleOverwrite: callbacks.onConfirmSubtitleOverwrite,
+                    onConfirmDeleteSubtitleMergeProposal: callbacks.onConfirmDeleteSubtitleMergeProposal,
+                    onCancelSubtitleSelectionAction: callbacks.onCancelSubtitleSelectionAction,
+                    onConfirmSubtitleSelectionMerge: callbacks.onConfirmSubtitleSelectionMerge,
+                    onConfirmSubtitleSelectionOverwrite: callbacks.onConfirmSubtitleSelectionOverwrite,
+                    onConfirmDeleteSubtitleSelection: callbacks.onConfirmDeleteSubtitleSelection
+                )
+            }
+            .frame(width: proxy.size.width, height: proxy.size.height)
+            .overlay(
+                Rectangle()
+                    .strokeBorder(editorInterfaceSettings.palette.touchWidgetBorder, lineWidth: 1)
+                    .allowsHitTesting(false)
+            )
+            .accessibilityElement(children: .contain)
+            .accessibilityIdentifier("panel.touchpad.frame")
+        }
+    }
+
+    private var touchWidgetPopupInteractionState: TouchWidgetPopupInteractionState {
+        isTouchWidgetPopupPresented ? .popupPresented : .idle
+    }
+
+    private var isTouchWidgetPopupPresented: Bool {
+        context.subtitleSplitDraft != nil
+            || context.silencePlayheadAddDraft != nil
+            || context.subtitleMergeProposal != nil
+            || context.subtitleSelectionActionState != nil
+    }
+}
+
+struct TimelineLandscapeEditingZoomWidgetFrameView: View {
+    let context: TimelinePresentationContext
+    let callbacks: TimelineInteractionCallbacks
+
+    @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
+
+    var body: some View {
+        GeometryReader { proxy in
+            let horizontalPadding: CGFloat = 2
+            let buttonSpacing: CGFloat = 3
+            let buttonSize = min(
+                24,
+                max(14, min((proxy.size.width - (horizontalPadding * 2) - (buttonSpacing * 3)) / 4, proxy.size.height - 4))
+            )
+            let defaultIconSize = buttonSize * (15.0 / 28.0)
+            HStack(spacing: buttonSpacing) {
+                SegmentToolButton(
+                    systemName: "plus",
+                    accessibilityID: "button.trackpad.zoom_in",
+                    accessibilityLabel: "Zoom subtitle segments in",
+                    size: buttonSize,
+                    iconSizeOverride: defaultIconSize
+                ) {
+                    updateZoom(viewportWidth: proxy.size.width, tool: "zoom_in") {
+                        context.zoomState.wrappedValue.zoomIn()
+                    }
+                }
+                SegmentToolButton(
+                    systemName: "minus",
+                    accessibilityID: "button.trackpad.zoom_out",
+                    accessibilityLabel: "Zoom subtitle segments out",
+                    size: buttonSize,
+                    iconSizeOverride: defaultIconSize
+                ) {
+                    updateZoom(viewportWidth: proxy.size.width, tool: "zoom_out") {
+                        context.zoomState.wrappedValue.zoomOut()
+                    }
+                }
+                SegmentToolButton(
+                    systemName: "triangle",
+                    accessibilityID: "button.trackpad.one_frame_scale",
+                    accessibilityLabel: "Show 8 seconds zoom scale",
+                    iconAccentColor: zoomToolIconColor(for: .oneFrameScale),
+                    size: buttonSize,
+                    iconSizeOverride: defaultIconSize
+                ) {
+                    updateZoom(viewportWidth: proxy.size.width, tool: "one_frame_scale", forceCenterPlayhead: true) {
+                        let totalDuration = context.videoState.duration > 0
+                            ? context.videoState.duration
+                            : Double(context.timelineTotalFrames) / context.videoState.normalizedFPS
+                        context.zoomState.wrappedValue.setVisibleDuration(seconds: 8, totalDuration: totalDuration)
+                    }
+                }
+                ZStack {
+                    SegmentToolButton(
+                        systemName: "rectangle",
+                        accessibilityID: "button.trackpad.fit_timeline",
+                        accessibilityLabel: "Fit timeline",
+                        size: buttonSize,
+                        iconSizeOverride: buttonSize * 0.76,
+                        fontWeightOverride: .light
+                    ) {
+                        beginZoomToolInteractionIfNeeded()
+                        context.zoomState.wrappedValue.fitToView()
+                        context.viewportState.wrappedValue.resetToFit()
+                        logTrackpadToolInteraction("fit_timeline")
+                    }
+
+                    Text("\(zoomPercent)%")
+                        .font(.system(size: max(6, buttonSize * 0.28), weight: .heavy, design: .monospaced))
+                        .foregroundStyle(
+                            editorInterfaceSettings.whiteModeEnabled
+                                ? editorInterfaceSettings.palette.accentPrimary
+                                : Color(red: 0.0, green: 200.0 / 255.0, blue: 1.0)
+                        )
+                        .allowsHitTesting(false)
+                }
+            }
+            .padding(.horizontal, horizontalPadding)
+            .frame(width: proxy.size.width, height: proxy.size.height, alignment: .center)
+            .background(Color.black)
+            .accessibilityElement(children: .contain)
+            .accessibilityIdentifier("toolbar.trackpad.zoom")
+        }
+    }
+
+    private var zoomPercent: Int {
+        let minScale = TimelineZoomState.fitScale
+        let maxScale = TimelineZoomState.maximumScale
+        let currentScale = max(minScale, min(maxScale, context.zoomState.wrappedValue.scale))
+        let logMin = log(minScale)
+        let logMax = log(maxScale)
+        let logCurrent = log(currentScale)
+        let progress = logMax > logMin ? (logCurrent - logMin) / (logMax - logMin) : 0.0
+        return Int((progress * 100).rounded())
+    }
+
+    private func zoomToolIconColor(for tool: TrackpadZoomToolGlyphColorPolicy.Tool) -> Color? {
+        guard let rgb = TrackpadZoomToolGlyphColorPolicy.glyphRGB(for: tool) else { return nil }
+        return Color(red: rgb.red, green: rgb.green, blue: rgb.blue)
+    }
+
+    private func updateZoom(
+        viewportWidth: CGFloat,
+        tool: String,
+        forceCenterPlayhead: Bool = false,
+        update: () -> Void
+    ) {
+        beginZoomToolInteractionIfNeeded()
+        let oldViewport = TimelineViewportLayout.make(
+            viewportWidth: viewportWidth,
+            currentFrame: context.videoState.currentFrame,
+            totalFrames: context.timelineTotalFrames,
+            zoomState: context.zoomState.wrappedValue,
+            viewportState: context.viewportState.wrappedValue,
+            followsPlaybackCentered: false
+        )
+        update()
+        alignViewportToPlayhead(
+            viewportWidth: viewportWidth,
+            oldContentWidth: oldViewport.contentWidth,
+            oldPlayheadContentX: oldViewport.playheadContentX,
+            forceCenterPlayhead: forceCenterPlayhead
+        )
+        logTrackpadToolInteraction(tool)
+    }
+
+    private func alignViewportToPlayhead(
+        viewportWidth: CGFloat,
+        oldContentWidth: CGFloat,
+        oldPlayheadContentX: CGFloat,
+        forceCenterPlayhead: Bool = false
+    ) {
+        guard !context.zoomState.wrappedValue.isFitToView else {
+            context.viewportState.wrappedValue.resetToFit()
+            return
+        }
+
+        let targetScreenX: CGFloat
+        if forceCenterPlayhead {
+            targetScreenX = viewportWidth / 2
+        } else {
+            let minScale = TimelineZoomState.fitScale
+            let maxScale = TimelineZoomState.maximumScale
+            let currentScale = max(minScale, min(maxScale, context.zoomState.wrappedValue.scale))
+            let logMin = log(minScale)
+            let logMax = log(maxScale)
+            let logCurrent = log(currentScale)
+            let t = logMax > logMin ? (logCurrent - logMin) / (logMax - logMin) : 0.0
+
+            let total = max(1, context.timelineTotalFrames)
+            let current = max(0, min(total, context.videoState.currentFrame))
+            let fitPlayheadScreenX = viewportWidth * CGFloat(Double(current) / Double(total))
+            let centerPlayheadScreenX = viewportWidth / 2
+            targetScreenX = fitPlayheadScreenX + CGFloat(t) * (centerPlayheadScreenX - fitPlayheadScreenX)
+        }
+
+        context.viewportState.wrappedValue.centerOnScaledContentX(
+            viewportWidth: viewportWidth,
+            oldContentWidth: oldContentWidth,
+            newContentWidth: context.zoomState.wrappedValue.contentWidth(fitting: viewportWidth),
+            contentX: oldPlayheadContentX,
+            contentScreenX: targetScreenX
+        )
+    }
+
+    private func beginZoomToolInteractionIfNeeded() {
+        guard !context.isTimelineTextEditingOrPreservingKeyboard else {
+            return
+        }
+        callbacks.onUserNavigationStarted()
+    }
+
+    private func logTrackpadToolInteraction(_ tool: String) {
+        AutomationLogger.shared.log(
+            "trackpad_zoom_tool_used",
+            fields: [
+                "tool": .string(tool),
+                "scale": .double(context.zoomState.wrappedValue.scale),
+                "fit_to_view": .bool(context.zoomState.wrappedValue.isFitToView),
+                "screen": .string("editor"),
+                "screen_mode": .string("ipad_landscape"),
+                "ui_mode": .string(VideoTimelineModePresentationPolicy.uiModeLogValue(context.editorUIMode)),
+                "layout_mode": .string("landscape_frame"),
+                "special_area_source": .string("landscape_frame"),
+                "status": .string("ok")
+            ]
+        )
+    }
+}
+
+struct TimelineLandscapeEditingSpecialButtonsFrameView: View {
+    let context: TimelinePresentationContext
+    let callbacks: TimelineInteractionCallbacks
+
+    var body: some View {
+        TrackpadSpecialTouchAreaView(
+            isVideoLoaded: context.isVideoLoaded,
+            isPlaying: context.isPlaying,
+            isSelectedSubtitleLoopPlaybackActive: context.isSelectedSubtitleLoopPlaybackActive,
+            isBetaMode: context.isBetaMode,
+            mode: .playback,
+            showsRecordPremiumBadge: false,
+            isEnabled: true,
+            isEditingText: true,
+            onTogglePlayback: callbacks.onTogglePlayback,
+            onToggleSelectedSubtitleLoopPlayback: callbacks.onToggleSelectedSubtitleLoopPlayback,
+            onScriptPrevious: {
+                callbacks.onKeyboardNavigationMoveUp()
+                logSpecialAction("edit_previous")
+            },
+            onScriptNext: {
+                callbacks.onKeyboardNavigationMoveDown()
+                logSpecialAction("edit_next")
+            },
+            onCursorLeft: {
+                callbacks.onKeyboardNavigationMoveLeft()
+                logSpecialAction("cursor_left")
+            },
+            onCursorRight: {
+                callbacks.onKeyboardNavigationMoveRight()
+                logSpecialAction("cursor_right")
+            },
+            onEditingNavigationTouchBegan: callbacks.onKeyboardNavigationTouchBegan,
+            onEditingNavigationTouchEnded: callbacks.onKeyboardNavigationTouchEnded,
+            onScriptRestart: callbacks.onRestartVoiceScriptRecording,
+            onScriptRecordToggle: callbacks.onToggleVoiceScriptRecording
+        )
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("panel.trackpad.special.frame")
+    }
+
+    private func logSpecialAction(_ action: String) {
+        var fields: [String: AutomationLogValue] = [
+            "action": .string(action),
+            "screen": .string("editor"),
+            "screen_mode": .string("editor_text_editing"),
+            "ui_mode": .string(VideoTimelineModePresentationPolicy.uiModeLogValue(context.editorUIMode)),
+            "layout_mode": .string("landscape_frame"),
+            "special_area_source": .string("landscape_frame"),
+            "keyboard_visible": .bool(context.isSoftwareKeyboardVisibleDuringEditing),
+            "keyboard_navigation_mode": .string(context.keyboardNavigationMode.map { "\($0)" } ?? ""),
+            "routes_special_navigation_to_text_editing": .bool(
+                context.keyboardNavigationController.shouldRouteSpecialNavigationToTextEditing
+            ),
+            "status": .string("ok")
+        ]
+        AutomationLogger.shared.log(
+            "trackpad_special_action",
+            fields: fields
+        )
+        fields["input_kind"] = .string("trackpad_special")
+        InteractionDiagnosticsLogger.shared.log(
+            "input_trackpad_special_action",
+            fields: fields,
+            flush: true
+        )
+    }
+}

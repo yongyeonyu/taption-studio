@@ -1,3 +1,547 @@
+# 2026-06-19 code review / refactor discussion with Jammini
+
+## Release closeout update
+
+- Current ship target is `01.00.11 (46)`.
+- Adopted wording gate:
+  - frame-system claim stays scoped to `.landscapeEditing`
+  - `EditorUIMode` stays a derived presentation enum
+  - keyboard-dismiss recovery stays owned by editor/keyboard policy seams
+- Release closeout must keep version/doc/source-of-truth aligned across:
+  - `AppVersion.swift`
+  - `project.pbxproj`
+  - `TaptionTests.swift`
+  - `docs/releases/RELEASE_v01.00.11.md`
+- Final closeout proof for this batch:
+  - `Scripts/validate_version.sh`
+  - focused frame/layout/policy tests
+  - focused landscape UI smoke
+  - generic iOS build
+  - TestFlight archive/export/upload
+
+Current basis:
+- current dirty worktree under `/Users/u_mo_c/Documents/taption`
+- existing Jammini handoffs:
+  - `20260618-222443-hangyeol-editor-ui-mode-refactor-risk-review.md`
+  - `20260618-235018-hangyeol-editor-frame-layout-7frame-risk-review.md`
+  - `20260619-011807-yujin-landscape-3ui-overlap-review.md`
+  - `20260616-103500-seorin-release-critical-refactor-leak-gating-review.md`
+  - `20260616-102500-seorin-landscape-portrait-normal-edit-validation-matrix.md`
+  - `20260616-103400-hangyeol-state-ownership-lifecycle-rollback-risk-review.md`
+- new Jammini review packets have been dispatched for:
+  - current dirty editor refactor set (`한결`)
+  - false-confidence / regression gate review (`서린`)
+
+Note:
+- No new physical Jammini handoff file has landed yet from the latest dispatched packets.
+- Until a fresh handoff file arrives, the working verdict below is based on the existing handoff set plus the current dirty worktree.
+
+## Jammini route diagnosis
+
+Observed evidence on 2026-06-19:
+- `ios/Scripts/jammini_watchdog.sh --status` resolves:
+  - `canonical_conversation_id = bcfa77db-9bf8-4889-8c01-be7ed305ecad`
+  - `jammini_team_conversation_id = ""`
+  - `worker_handoff_conversation_id = 1ae2f8f1-ebfa-49d9-8284-eae8055f493a`
+  - `resolution_reason = active_root`
+- metadata inspection of current child reviewer conversations shows:
+  - `1ae2f8f1-ebfa-49d9-8284-eae8055f493a`
+  - `b686edfa-f2a8-4cf1-94a4-bfd086391afd`
+  - both are subagent children of the root conversation
+  - both expose read-only research tools only:
+    - `view_file`
+    - `grep_search`
+    - `list_dir`
+    - `search_web`
+- direct packet delivery succeeds to both:
+  - root conversation
+  - stale worker child conversation
+- but physical handoff generation still fails:
+  - `jammini_watchdog.sh --handoff-probe --conversation-id bcfa77db-... --timeout-seconds 8`
+  - result:
+    - `handoff_file_visible=no`
+    - `handoff_marker_visible=no`
+    - `handoff_index_visible=no`
+
+Working diagnosis:
+- the current Antigravity topology for this project has a root conversation plus several read-only reviewer subagent children
+- there is no detected `Teamwork Multi-Agent Team` conversation to receive writable file-handoff work
+- the stale `worker_handoff_conversation_id` points to a reviewer child that can read/search but does not appear able to create `.agents/sentinel/handoffs/*` artifacts
+- therefore, fresh Jammini discussion can currently proceed only by:
+  1. using the already existing physical handoff files as the source of truth, and
+  2. treating new packet delivery as non-authoritative until a writable Teamwork conversation exists or the routing helper is revised
+
+Update after wider metadata scan on 2026-06-19:
+- a historical writable Teamwork conversation was found:
+  - `ed6791ce-fda5-451d-a55f-742eee0b4d2a`
+  - role: `Teamwork Multi-Agent Team`
+  - parent: `aa4dc40d-4c66-45ce-ab51-5d55440a5ba6`
+- that historical Teamwork child exposes writable tools, including:
+  - `invoke_subagent`
+  - `manage_task`
+  - `replace_file_content`
+  - `write_to_file`
+  - `send_message`
+- a direct probe sent to that Teamwork conversation succeeded:
+  - created `.agents/sentinel/handoffs/20260619-181200-historic-teamwork-probe.md`
+- therefore the stronger diagnosis is:
+  - the current resolver misses the writable Teamwork route because it belongs to an older root conversation chain
+  - direct routing to the historical Teamwork child works for physical handoff creation
+  - automatic `active_root` fallback is the broken part, not the broader Teamwork mechanism itself
+
+Current practical route:
+- use `--conversation-id ed6791ce-fda5-451d-a55f-742eee0b4d2a` when fresh Jammini physical handoff delivery is required
+- do not rely on `jammini_watchdog.sh --status` / resolver auto-routing alone until the canonical/teamwork mapping is repaired
+
+Pending:
+- direct review packets for `한결` and `서린` were sent through the historical Teamwork route
+- as of the latest check in this session, the Teamwork conversation file mtimes are updating but the corresponding new review handoff files have not landed yet
+
+Update after first recovered Teamwork handoff:
+- `20260619-181230-seorin-editor-refactor-qe-review.md` landed through the historical Teamwork route
+- key accepted adjustments from that handoff:
+  1. do not call the current state a broad "4-mode frame-system transition"
+  2. treat hardware-keyboard landscape editing as a separate proof lane
+  3. add hit-test / touch interception risk explicitly to the gating checklist
+  4. connected iPad proof is mandatory for Magic/Smart Keyboard, finger touch radius, Pencil drag, and high-rate scrubbing claims
+
+Update after second recovered Teamwork handoff:
+- `20260619-181037-hangyeol-editor-refactor-review.md` landed through the same historical Teamwork route
+- current worktree spot checks confirm the main structural findings:
+  - `EditorUIMode.swift` still owns `shouldUseLandscapeNormalAfterKeyboardDismissal(...)`
+  - `VideoPlayerPanelView.swift` still renders a landscape-editing bottom-left resize handle overlay
+  - `EditorCanvasView+LandscapeEditingFrames.swift` also renders a landscape-editing resize handle
+  - `TrackpadSpecialTouchAreaView.swift` still uses `DragGesture(minimumDistance: 0)` inside `SpecialTouchAreaKeyboardPreservingButton`
+  - `VideoTimelinePanels.swift` still contains a duplicate `usesLandscapeEditingControlColumn` helper while `VideoTimelinePanels+ModePresentation.swift` also defines the policy
+- key accepted adjustments from that handoff:
+  1. move keyboard-dismiss recovery policy out of `EditorUIMode` and keep `EditorUIMode` closer to a pure presentation model
+  2. converge to one landscape-editing resize handle path only
+  3. explicitly defer the low-level `DragGesture(minimumDistance: 0)` button-capture path as a broader refactor target
+  4. avoid touching the remaining global `EditorWidgetLayoutBuilder.specs()` path or duplicate timeline mode helper seams before the narrower cleanup is done
+
+Actionable implication:
+- do not treat newly dispatched Jammini packets as completed review delivery unless a new physical handoff file appears
+- keep the verdict matrix based on existing handoffs for now
+- if more live Jammini discussion is required in this session, first restore a writable Teamwork conversation path rather than sending more reviewer packets into the current read-only child topology
+
+## Jammini verdict matrix
+
+### Accept now
+
+1. `EditorUIMode` stays derived only.
+   - keep it computed from `EditorMode`, `EditorKeyboardFocusContext`, and text-navigation retention
+   - do not store it in `ContentViewModel` or any parallel session object
+   - basis:
+     - `20260618-222443` F1/F4
+     - `20260616-103400` rollback warning around stale blur and early `.normal` transitions
+
+2. `EditorFrameLayout` stays a parallel landscape-editing path.
+   - keep `EditorWidgetLayoutBuilder.specs()` as the app-wide baseline contract
+   - let `EditorFrameLayout` / `EditorFrameHostView` adapt only the `.landscapeEditing` composition
+   - basis:
+     - `20260618-235018` R1/R6
+     - `20260618-222443` F2
+
+3. `EditorCanvasView` split is acceptable only as a composition split.
+   - `+Mode`, `+TimelineContextFactory`, `+LandscapeEditingFrames` may own translation/composition
+   - edit-session state ownership remains in `EditorCanvasView`
+   - basis:
+     - `20260618-222443` safe split order
+     - `20260616-103400` stale blur / rollback risk
+
+4. Mode-presentation branching may move out of `VideoTimelinePanels.swift`, but shared behavior stays owned there.
+   - mode branches and frame-local controls can live in helper files
+   - shared waveform/segment routing logic must not be duplicated
+   - basis:
+     - `20260618-222443` F5
+     - `20260618-235018` R3/R4
+
+5. Validation must stay four-mode aware even when only landscape editing changes.
+   - every refactor claim should still be checked against:
+     - landscape normal
+     - landscape editing
+     - portrait normal
+     - portrait editing
+   - basis:
+     - `20260616-102500` validation matrix
+
+### Accept with edits
+
+1. Keep `EditorUIMode` derived, but move detailed keyboard-dismiss recovery policy back out of the enum.
+   - `EditorUIMode` can stay the translation target
+   - `shouldUseLandscapeNormalAfterKeyboardDismissal(...)`-class policy belongs in mode or keyboard policy owners, not in the presentation enum itself
+   - basis:
+     - `20260619-181037` H1
+
+1. The 7-frame landscape system is acceptable only if percent-to-point conversion stays isolated.
+   - normalized frame space is fine as an internal `EditorFrameLayout` contract
+   - point conversion must happen before any existing host/view positioning path consumes frames
+   - do not mix normalized rects with existing point-based offsets or `position(...)`
+   - basis:
+     - `20260618-235018` R1/R5
+
+2. Keyboard-hide fallout may influence mode resolution, but the policy lane stays local.
+   - mode fallout handling can touch `EditorCanvasView+Mode.swift`
+   - hide intent / retention / focus shielding logic stays local to keyboard owner files
+   - do not explain broader layout regressions with keyboard-hide patches
+   - basis:
+     - `20260616-103400` rollback risk
+     - `20260616-102500` simulator false-confidence warning
+
+3. Control-column width or special-button expansion needs a companion hit-test and minimum-width review.
+   - if control-column sizing changes, review:
+     - `minimumMainTrackpadWidth`
+     - zoom toolbar sizing
+     - handle overlap / hit-test ordering
+   - basis:
+     - `20260619-011807` F2/F4
+
+4. Hardware-keyboard landscape editing is a distinct runtime lane and cannot be implied by soft-keyboard frame tests.
+   - current `.landscapeEditing` mode may remain active while frame layout falls back away from the soft-keyboard frame path
+   - this mismatch must be treated as an explicit design decision or a regression, not as covered-by-default behavior
+   - basis:
+     - `20260619-181230` F1/F4
+
+5. Landscape-editing resize ownership must converge to one handle path.
+   - the `VideoPlayerPanelView.swift` overlay handle and the `EditorCanvasView+LandscapeEditingFrames.swift` handle cannot both remain active owners
+   - the refactor should settle on one state source and one rendering path
+   - basis:
+     - `20260619-181037` H2
+
+6. Duplicate timeline mode helper seams should be cleaned only after ownership is fixed, not by broad global rewrites.
+   - `VideoTimelinePanels.swift` duplicate helper presence is real
+   - but the cleanup should remain local to the split and should not widen into global layout/spec refactors
+   - basis:
+     - `20260619-181037` H5
+
+### Defer after release-critical closeout
+
+1. Large `ContentViewModel` physical split
+2. `AppEnvironment` / admin override thread-safety redesign
+3. global transport ownership rewrite
+4. portrait/iPhone frame-system unification
+5. touch/gesture rewrites in trackpad/viewport/boundary owners unless a live regression forces them
+6. closure/delegate architecture cleanup for `textInputNavigationController` callbacks
+7. claims of general 4-mode stabilization beyond the actual applied frame path
+8. replacing standard button semantics with low-level `DragGesture(minimumDistance: 0)` capture as the durable control pattern
+
+### Reject in this batch
+
+1. `EditorUIMode` as stored state
+2. global replacement of `EditorWidgetLayoutBuilder.specs()`
+3. duplicating `shouldRouteSpecialPreviousNextToTextEditing`-class logic across split files
+4. partial copy of the landscape keyboard-edit density block
+5. a new tappable red-box overlay for active segment emphasis in the landscape frame lane
+6. wording that implies the frame-system refactor already governs portrait modes or landscape normal mode
+7. leaving two different landscape-editing resize-handle state owners active and calling the split "stabilized"
+
+## Execution order and proof gates
+
+1. Lock mode derivation and keyboard fallout seams.
+   - files:
+     - `ios/Taption/UX/Common/EditorUIMode.swift`
+     - `ios/Taption/UI/Release/EditorCanvasView+Mode.swift`
+     - keyboard owner files only as needed
+   - minimum proof:
+     - `git diff --check`
+     - `EditorUIModeTests`
+     - one explicit check that documents hardware-keyboard fallback behavior as either intentional or pending
+   - edit note:
+      - move detailed keyboard-dismiss recovery policy out of `EditorUIMode` before claiming this seam is cleanly separated
+
+2. Keep `EditorFrameLayout` as the parallel landscape-editing frame host.
+   - files:
+     - `EditorFrameLayout*`
+     - `EditorFrameHostView.swift`
+     - `EditorCanvasView+LandscapeEditingFrames.swift`
+      - `VideoPlayerPanelView.swift` only to remove conflicting landscape-editing handle ownership if that path is still active
+   - minimum proof:
+     - `EditorFrameLayoutTests`
+     - `EditorWidgetLayoutTests`
+     - a negative/edge proof for `keyboardHeight <= 80` behavior in the frame layout lane
+   - edit note:
+      - settle on one resize-handle owner before treating the landscape frame lane as stable
+
+3. Finish the `VideoTimelinePanels` mode-presentation split without duplicating routing logic.
+   - files:
+     - `VideoTimelinePanels.swift`
+     - `VideoTimelinePanels+ModePresentation.swift`
+     - `TimelineLandscapeEditingFrameControls.swift`
+   - minimum proof:
+     - `TimelineTrackpadSurfaceLayoutTests`
+     - one focused landscape editing UI smoke
+     - one touch pass-through / hit-test proof for segment selection or boundary drag under the split frame stack
+   - edit note:
+      - remove dead duplicate helpers only after confirming the surviving owner path
+
+4. Only after the three steps above, revisit control-column sizing or frame-density polish.
+   - requires:
+      - handle hit-test confirmation
+      - control-column width review
+      - connected iPad install / launch if composition changed visibly
+      - connected iPad proof if the claim touches Magic/Smart Keyboard, Pencil drag, finger hit radius, or scrubbing performance
+
+## First executable batch
+
+### Batch 1: mode-policy separation only
+
+Goal:
+- keep the current release-critical dirty behavior intact while removing one structural coupling:
+  - move detailed keyboard-dismiss recovery policy out of `EditorUIMode`
+- at the same time, make the hardware-keyboard fallback lane explicit in proof and wording
+
+Why this batch first:
+- it is the narrowest refactor seam with the lowest user-facing blast radius
+- it improves ownership clarity without yet touching:
+  - resize-handle hit-testing
+  - special-button `DragGesture(minimumDistance: 0)` behavior
+  - timeline touch pass-through
+  - global `EditorWidgetLayoutBuilder.specs()` behavior
+- it matches the current handoff consensus that:
+  - `EditorUIMode` should remain derived
+  - detailed hide/recovery policy should not live inside the presentation enum
+  - hardware-keyboard landscape editing must be treated as a separate runtime lane
+
+Included files (max 5):
+1. `ios/Taption/UX/Common/EditorUIMode.swift`
+2. `ios/Taption/UI/Release/EditorCanvasView+Mode.swift`
+3. `ios/Taption/UI/Release/EditorCanvasView+Keyboard.swift` if policy extraction needs the owner path
+4. `ios/TaptionTests/UX/EditorUIModeTests.swift`
+5. `ios/TaptionTests/UX/EditorWidgetLayoutTests.swift` only if fallback expectations must be clarified
+
+Explicitly exclude from Batch 1:
+- `ios/Taption/UI/Release/VideoPlayerPanelView.swift`
+- `ios/Taption/UI/Release/EditorCanvasView+LandscapeEditingFrames.swift`
+- `ios/Taption/UI/Release/TrackpadSpecialTouchAreaView.swift`
+- `ios/Taption/UI/Release/VideoTimelinePanels.swift`
+- `ios/Taption/UI/Release/VideoTimelinePanels+ModePresentation.swift`
+- any touch/gesture owner under trackpad/viewport/boundary files
+
+Batch 1 do-not-touch rules:
+- do not change the active landscape-editing resize handle owner yet
+- do not replace button semantics with new low-level gesture capture
+- do not widen the batch into timeline mode-presentation cleanup
+- do not change the effective hardware-keyboard fallback behavior unless the batch is upgraded from refactor to bug-fix lane
+
+Minimum proof for Batch 1:
+- `git diff --check`
+- `EditorUIModeTests`
+- one explicit test or assertion note that documents the `keyboardHeight <= 80` / hardware-keyboard fallback outcome as current behavior
+- no broad claim that the frame-system now governs all four modes
+
+Batch 1 exit criteria:
+- `EditorUIMode` is still derived-only
+- detailed keyboard-dismiss recovery policy no longer lives inside `EditorUIMode`
+- the hardware-keyboard fallback lane is explicitly described in tests and/or plan notes
+- no user-facing resize-handle, special-button, or timeline hit-test behavior changed in this batch
+
+### Likely Batch 2 after Batch 1
+
+Goal:
+- converge landscape-editing resize ownership to one active handle path
+
+Expected files:
+- `ios/Taption/UI/Release/VideoPlayerPanelView.swift`
+- `ios/Taption/UI/Release/EditorCanvasView+LandscapeEditingFrames.swift`
+- any directly adjacent handle owner file only if needed
+
+Required extra proof:
+- focused landscape editing UI smoke
+- touch/hit-test confirmation around the lower-left video corner
+- connected iPad proof if the handle path changed visually or interactively
+
+## Working conclusion
+
+The current release-critical editor refactor should be treated as four linked but separately shippable seams:
+
+1. `EditorUIMode` and keyboard-dismiss mode resolution
+2. `EditorFrameLayout` / `EditorFrameHostView` for landscape editing only
+3. `EditorCanvasView` composition split (`+Mode`, `+TimelineContextFactory`, `+LandscapeEditingFrames`)
+4. `VideoTimelinePanels` mode-presentation split (`+ModePresentation`, landscape frame controls)
+
+These seams should move together only where ownership is already shared. We should not widen the batch into a broader `ContentViewModel` split, transport ownership rewrite, or phone/portrait frame unification yet.
+
+## Adopt Now
+
+### A. Source-of-truth and mode derivation
+- Keep `EditorUIMode` derived only. Do not store it in `ContentViewModel` or parallel state.
+- Keep `EditorCanvasView.editorMode` as the primary edit-state owner.
+- Allow `EditorCanvasView+Mode.swift` to be the only place that translates:
+  - `EditorMode`
+  - `EditorKeyboardFocusContext`
+  - text-navigation retention
+  into iPad UI mode.
+
+Target files:
+- `ios/Taption/UI/Release/EditorCanvasView+Mode.swift`
+- `ios/Taption/UX/Common/EditorUIMode.swift`
+- focused tests in `ios/TaptionTests/UX/EditorUIModeTests.swift`
+
+### B. Landscape editing frame system as a parallel path
+- Keep `EditorFrameLayout` and `EditorFrameHostView` as a parallel, landscape-editing-only system.
+- Do not replace `EditorWidgetLayoutBuilder.specs()` as the primary app-wide contract in this batch.
+- Let `EditorCanvasView+LandscapeEditingFrames.swift` be the adapter from frame slots to existing widget rendering.
+
+Target files:
+- `ios/Taption/UX/Common/EditorFrameLayout.swift`
+- `ios/Taption/UX/Common/EditorFrameLayout+LandscapeEditing.swift`
+- `ios/Taption/UI/Release/EditorFrameHostView.swift`
+- `ios/Taption/UI/Release/EditorCanvasView+LandscapeEditingFrames.swift`
+- focused tests in `ios/TaptionTests/UX/EditorFrameLayoutTests.swift`
+
+### C. Mode-presentation split without changing owner logic
+- Keep `VideoTimelinePanels.swift` as the rendering owner for shared waveform/segment behavior.
+- Move only mode-branching and frame-local controls into helper files.
+- Avoid duplicating `shouldRouteSpecialPreviousNextToTextEditing`-class logic in multiple files.
+
+Target files:
+- `ios/Taption/UI/Release/VideoTimelinePanels+ModePresentation.swift`
+- `ios/Taption/UI/Release/TimelineLandscapeEditingFrameControls.swift`
+- existing rendering owner remains `ios/Taption/UI/Release/VideoTimelinePanels.swift`
+
+### D. Keyboard-hide regression handling stays in the same batch only when mode fallout is involved
+- Keep explicit keyboard hide / focus shield / retention fixes local to:
+  - `EditorCanvasView+Keyboard.swift`
+  - `EditorTextInputNavigationController.swift`
+  - `KeyboardNavigationOverlayPolicy.swift`
+  - `EditorCanvasView+Mode.swift`
+- Do not spread keyboard-hide policy into unrelated layout helpers.
+
+## Defer
+
+These are explicitly out of scope for the current refactor discussion batch:
+
+1. Replacing or retyping `EditorWidgetLayoutBuilder.specs()` globally
+2. Expanding `EditorWidgetKind` to represent every frame-only slot
+3. Reworking `BottomMenuBarView` / transport safe-area ownership beyond the current landscape frame adapter
+4. Folding portrait editing and iPhone fallback into the same frame-layout system
+5. Large `ContentViewModel` file split or session-object physical decomposition
+6. Rewriting touch/gesture logic inside:
+   - `TimelineTrackpadView`
+   - `TimelineViewportCanvas`
+   - `SubtitleBoundaryDragging`
+   unless a specific regression requires it
+
+## Regression Gates To Lock Before Broader Refactor
+
+Required minimum gates:
+- `git diff --check`
+- `EditorUIModeTests`
+- `EditorFrameLayoutTests`
+- `EditorWidgetLayoutTests`
+- `TimelineTrackpadSurfaceLayoutTests`
+- one focused landscape editing UI smoke
+- connected iPad install / launch when the batch changes user-visible editor composition
+
+Claims we should avoid until stronger proof exists:
+- “all four modes are fully stabilized”
+- “keyboard hide is fully resolved across all edit-entry paths”
+- “frame-system refactor is complete”
+- “VideoTimelinePanels split is behavior-neutral everywhere”
+
+## Current file grouping for review
+
+### Group 1: iPad mode and layout derivation
+- `ios/Taption/UI/Release/EditorCanvasView.swift`
+- `ios/Taption/UI/Release/EditorCanvasView+Mode.swift`
+- `ios/Taption/UI/Release/EditorCanvasView+Widgets.swift`
+- `ios/Taption/UX/Common/EditorUIMode.swift`
+- `ios/Taption/UX/Common/EditorWidgetLayout.swift`
+- `ios/Taption/UX/Common/EditorWidgetLayout+KeyboardEditing.swift`
+- `ios/Taption/UX/Common/EditorWidgetLayout+PadLandscape.swift`
+- `ios/Taption/UX/Common/EditorWidgetLayout+PadPortrait.swift`
+
+### Group 2: landscape editing frame path
+- `ios/Taption/UX/Common/EditorFrameLayout.swift`
+- `ios/Taption/UX/Common/EditorFrameLayout+LandscapeEditing.swift`
+- `ios/Taption/UI/Release/EditorFrameHostView.swift`
+- `ios/Taption/UI/Release/EditorCanvasView+LandscapeEditingFrames.swift`
+- `ios/Taption/UI/Release/EditorWidgetLayoutHandleView.swift`
+
+### Group 3: timeline mode presentation and controls
+- `ios/Taption/UI/Release/VideoTimelinePanels.swift`
+- `ios/Taption/UI/Release/VideoTimelinePanels+ModePresentation.swift`
+- `ios/Taption/UI/Release/TimelineLandscapeEditingFrameControls.swift`
+- `ios/Taption/UI/Release/TrackpadSpecialTouchAreaView.swift`
+- `ios/Taption/UI/Release/TimelineViewportCanvas.swift`
+- `ios/Taption/UI/Release/TimelineContexts.swift`
+
+### Group 4: keyboard-hide / edit-session seams
+- `ios/Taption/UI/Release/EditorCanvasView+Keyboard.swift`
+- `ios/Taption/UI/Release/EditorCanvasView+SubtitleEditorEditMode.swift`
+- `ios/Taption/UI/Release/ContentViewModel.swift`
+- `ios/Taption/UX/Release/KeyboardNavigationOverlayPolicy.swift`
+- `ios/Taption/UX/Release/SubtitleEditModeCoordinator.swift`
+
+## Next discussion checkpoint
+
+When new Jammini handoff files land, classify each item as:
+- `accept now`
+- `accept with edits`
+- `defer after release-critical closeout`
+- `reject`
+
+The next concrete planning task is to convert this grouping into a short execution order with owner-by-owner validation gates.
+
+# 2026-06-18 iPad UI/UX 4-mode refactor
+
+We will make iPad editor presentation resolve through one derived mode value while keeping existing iPhone fallback behavior.
+
+## Proposed Changes
+
+### 1. Add a derived iPad UI mode source of truth
+- Add `EditorUIMode` with landscape/portrait normal/editing cases.
+- Resolve editing from `EditorMode.isEditing`, active keyboard focus, or retained text-navigation routing.
+- Pass the resolved mode from `EditorCanvasView` into timeline/video/bottom widget composition without storing duplicate state.
+
+### 2. Split mode-specific presentation code
+- Keep shared `EditorWidgetLayout` entrypoints in the original file.
+- Move landscape, portrait/fallback, and keyboard-editing frame calculations into focused extension files.
+- Move timeline mode-presentation branching into a dedicated `VideoTimelinePanels+ModePresentation` helper.
+
+### 3. Preserve current landscape editing behavior
+- Keep the right video rail, zoom/special column, keyboard-attached playback, and bottom-left `ㄴ` width handle tied to `.landscapeEditing`.
+- Keep portrait integrated editing tied to `.portraitEditing`.
+- Keep phone/keyboard-focused fallback on the existing `EditorWidgetLayoutMode` path.
+
+## Verification Plan
+
+- Add `EditorUIModeTests`.
+- Extend `EditorWidgetLayoutTests` and `TimelineTrackpadSurfaceLayoutTests` for the four-mode contracts.
+- Run `git diff --check` and focused unit/UI smoke slices.
+
+# 2026-06-18 landscape edit bottom-left width handle
+
+We will add a landscape edit-mode-only bottom-left `ㄴ` handle for horizontal width resizing.
+
+## Proposed Changes
+
+### 1. Reuse the existing landscape split preference owner
+- Show a second L-shaped handle only while the landscape editor is in editing mode.
+- Position it at the lower-left corner of the right video/control rail, just above the keyboard-side surface.
+- Dragging this handle changes only the left/right width split; it must not change top panel height.
+
+## Verification Plan
+
+- Add focused layout tests for the edit-mode bottom-left handle frame and horizontal-only preference.
+- Run `EditorWidgetLayoutTests`, the focused landscape video-rail UI test, and `git diff --check`.
+
+# 2026-06-18 landscape subtitle-edit right video rail
+
+We will adjust only the iPad landscape subtitle text-editing layout so the right-side video widget becomes the visual endpoint for the timeline surfaces.
+
+## Proposed Changes
+
+### 1. Reserve a right video/control rail during landscape text editing
+- Expand the landscape keyboard-editing video widget down toward the keyboard edge.
+- Clamp waveform, subtitle segment, and global-canvas hosting surfaces before the right video rail.
+- Keep portrait editing and non-keyboard landscape layout unchanged.
+
+## Verification Plan
+
+- Add focused layout assertions for the landscape endpoint contract.
+- Run the focused layout test slice and a syntax/diff check.
+
 # 2026-06-18 edit-mode interaction smoke proof
 
 We will add a narrow UI smoke test for the requested editor interactions and keep any app-side fix limited to invisible interaction/observability plumbing.
