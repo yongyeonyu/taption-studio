@@ -50,4 +50,72 @@ struct EditorModeTests {
         #expect(mode.editingTimelineSubtitleID == nextID)
         #expect(mode.activeEditingSession?.focusState == .transferring)
     }
+
+    @Test func updatingEditingTargetKeepsGapRetentionSessionCoherent() {
+        let subtitleID = UUID()
+        let gapID = UUID()
+
+        let mode = EditorMode.editingTimeline(segmentID: subtitleID, focusState: .focused)
+            .updatingEditingTarget(gapID, focusState: .keyboardRetained)
+
+        #expect(mode.selectedSubtitleID == gapID)
+        #expect(mode.editingTimelineSubtitleID == gapID)
+        #expect(mode.activeEditingSession?.focusState == .keyboardRetained)
+        #expect(!mode.isTimelineSubtitleTextFocused)
+    }
+
+    @Test func timelineNavigationTextTransferPolicySuppressesDuringActiveScrub() {
+        #expect(
+            TimelineNavigationTextTransferPolicy.shouldSuppressTextTransfer(
+                isTimelineNavigationSelectionSource: true,
+                isTimedSuppressionActive: false,
+                isScrubActive: true
+            )
+        )
+        #expect(
+            TimelineNavigationTextTransferPolicy.shouldSuppressTextTransfer(
+                isTimelineNavigationSelectionSource: true,
+                isTimedSuppressionActive: true,
+                isScrubActive: false
+            )
+        )
+        #expect(
+            !TimelineNavigationTextTransferPolicy.shouldSuppressTextTransfer(
+                isTimelineNavigationSelectionSource: false,
+                isTimedSuppressionActive: true,
+                isScrubActive: true
+            )
+        )
+        #expect(
+            !TimelineNavigationTextTransferPolicy.shouldSuppressTextTransfer(
+                isTimelineNavigationSelectionSource: true,
+                isTimedSuppressionActive: false,
+                isScrubActive: false
+            )
+        )
+    }
+
+    @Test func timelineNavigationTextTransferPolicyAllowsTimelineEditingPlaybackTransferForSubtitles() {
+        #expect(
+            !TimelineNavigationTextTransferPolicy.shouldSuppressTextTransfer(
+                isTimelineNavigationSelectionSource: false,
+                isTimedSuppressionActive: false,
+                isScrubActive: false,
+                isPlaybackSelectionSource: true,
+                allowsPlaybackSelectionTransfer: true
+            )
+        )
+    }
+
+    @Test func timelineNavigationTextTransferPolicySuppressesPlaybackTransferWithoutInlineTimelineEditing() {
+        #expect(
+            TimelineNavigationTextTransferPolicy.shouldSuppressTextTransfer(
+                isTimelineNavigationSelectionSource: false,
+                isTimedSuppressionActive: false,
+                isScrubActive: false,
+                isPlaybackSelectionSource: true,
+                allowsPlaybackSelectionTransfer: false
+            )
+        )
+    }
 }

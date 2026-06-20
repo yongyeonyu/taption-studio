@@ -142,6 +142,7 @@ struct SubtitleSegmentsPanelView: View {
                         )
                         .frame(width: proxy.size.width, height: columnHeight, alignment: showsControlColumnOnLeft ? .topLeading : .topTrailing)
                     }
+
                 }
             }
         }
@@ -354,6 +355,10 @@ struct SubtitleSegmentsPanelView: View {
             0,
             (specialColumnLayout.controlColumnFrame.width - floatingNavigationSideLength) / 2
         )
+        let floatingNavigationCenterX = showsControlColumnOnLeft
+            ? floatingNavigationHorizontalInset + floatingNavigationSideLength / 2
+            : totalWidth - floatingNavigationHorizontalInset - floatingNavigationSideLength / 2
+        let floatingNavigationCenterY = floatingNavigationTopInset + floatingNavigationSideLength / 2
         let shouldHideLandscapeEditingBoundary = forceRightControlColumnForLandscapeTextEditing
 
         let trackpadMainArea = ZStack(alignment: navigationWidgetAlignment) {
@@ -551,16 +556,7 @@ struct SubtitleSegmentsPanelView: View {
                     onTouchBegan: callbacks.onKeyboardNavigationTouchBegan,
                     onTouchEnded: callbacks.onKeyboardNavigationTouchEnded
                 )
-                .frame(
-                    maxWidth: .infinity,
-                    maxHeight: .infinity,
-                    alignment: showsControlColumnOnLeft ? .topLeading : .topTrailing
-                )
-                .padding(.top, floatingNavigationTopInset)
-                .padding(
-                    showsControlColumnOnLeft ? .leading : .trailing,
-                    floatingNavigationHorizontalInset
-                )
+                .position(x: floatingNavigationCenterX, y: floatingNavigationCenterY)
                 .zIndex(120)
             }
 
@@ -572,11 +568,14 @@ struct SubtitleSegmentsPanelView: View {
 
             TouchWidgetEditPopupLayer(
                 subtitleSplitDraft: context.subtitleSplitDraft,
+                silencePlayheadAddDraft: context.silencePlayheadAddDraft,
                 subtitleMergeProposal: context.subtitleMergeProposal,
                 subtitleSelectionActionState: context.subtitleSelectionActionState,
                 onCancelSubtitleSplit: callbacks.onCancelSubtitleSplit,
                 onSubtitleSplitCursorChanged: callbacks.onSubtitleSplitCursorChanged,
                 onConfirmSubtitleSplit: callbacks.onConfirmSubtitleSplit,
+                onCancelSilencePlayheadAdd: callbacks.onCancelSilencePlayheadAdd,
+                onConfirmSilencePlayheadAdd: callbacks.onConfirmSilencePlayheadAdd,
                 onCancelSubtitleMergeProposal: callbacks.onCancelSubtitleMergeProposal,
                 onConfirmSubtitleMerge: callbacks.onConfirmSubtitleMerge,
                 onConfirmSubtitleOverwrite: callbacks.onConfirmSubtitleOverwrite,

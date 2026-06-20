@@ -45,16 +45,68 @@ extension EditorCanvasView {
         )
     }
 
-    func dismissActiveSubtitleEditor() {
+    func dismissActiveSubtitleEditor(clearSelection: Bool = false) {
+        let explicitHideSegmentID = editingTimelineSubtitleID
+            ?? editingSubtitleEditorID
+            ?? selectedSubtitleID
+        if clearSelection {
+            textInputNavigationController.beginExplicitKeyboardHideRequest(for: explicitHideSegmentID)
+        }
         cancelDeferredSubtitleEditTextFocus()
         suppressTimelineInlineTextFocusDuringUserNavigation = false
+        isTimelineNavigationScrubActive = false
+        preservesTextEditingDuringActiveTimelineNavigation = false
+        preservedTimelineEditingTargetDuringNavigation = nil
         subtitleEditTextFocusTargetID = nil
         keyboardWasVisibleDuringTextEditingSession = false
         textInputNavigationController.clear(
-            preservingExplicitKeyboardHide: textInputNavigationController.hasPendingExplicitKeyboardHide
+            preservingExplicitKeyboardHide: clearSelection
+                || textInputNavigationController.hasPendingExplicitKeyboardHide
         )
-        editorMode = .normal(selectedID: selectedSubtitleID)
+        editorMode = .normal(selectedID: clearSelection ? nil : selectedSubtitleID)
+        if clearSelection {
+            textInputNavigationController.markExplicitKeyboardHideDismissedEditingBeforeDidHide()
+            onClearSubtitleSelection()
+        } else {
+            onClearPlaybackSelectionPreservation()
+        }
         UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
+    }
+
+    func togglePlaybackUsingSharedFocusSync() {
+        if editorMode.isEditing {
+            let editingSegmentID = editingTimelineSubtitleID
+                ?? editingSubtitleEditorID
+                ?? selectedSubtitleID
+            textInputNavigationController.clearExplicitKeyboardHideForUserInitiatedEditing()
+            textInputNavigationController.keepKeyboardRetentionActive()
+            suppressTextEditingTransferForTimelineNavigationUntil = 0
+            suppressTimelineInlineTextFocusDuringUserNavigation = false
+            isTimelineNavigationScrubActive = false
+            preservesTextEditingDuringActiveTimelineNavigation = false
+            preservedTimelineEditingTargetDuringNavigation = nil
+            subtitleEditorScrollFollowSource = .editorSelection
+            keyboardHideBeganWithActiveTextInput = false
+            if keyboardHeight > 80 {
+                keyboardWasVisibleDuringTextEditingSession = true
+            }
+            logEditorInteractionTrace(
+                action: "video_playback_toggle",
+                phase: "preserved_editing_for_shared_focus_sync",
+                source: "editor",
+                fields: [
+                    "editing_segment_id": .string(editingSegmentID?.uuidString ?? ""),
+                    "keyboard_retention_active": .bool(textInputNavigationController.isKeyboardRetentionActive),
+                    "keyboard_visible": .bool(keyboardHeight > 80),
+                    "cleared_navigation_transfer_suppression": .bool(true),
+                    "keeps_timeline_editing": .bool(editingTimelineSubtitleID != nil),
+                    "keeps_subtitle_editor_editing": .bool(editingSubtitleEditorID != nil)
+                ],
+                flush: true
+            )
+        }
+        onClearPlaybackSelectionPreservation()
+        onTogglePlayback(false)
     }
 
     func subtitleEditorWidgetFrame(

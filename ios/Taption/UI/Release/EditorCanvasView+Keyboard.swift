@@ -190,7 +190,7 @@ extension EditorCanvasView {
             )
             cancelDeferredSubtitleEditTextFocusForExplicitKeyboardHide()
         }
-        dismissActiveSubtitleEditor()
+        dismissActiveSubtitleEditor(clearSelection: true)
     }
 
     func applySubtitleEditHistoryFocusTarget(_ target: SubtitleEditHistoryFocusTarget?) {
@@ -212,6 +212,7 @@ extension EditorCanvasView {
         let subtitles = timelineSubtitles.isEmpty ? editorSubtitles : timelineSubtitles
         let isGap = subtitles.first(where: { $0.id == segmentID })?.isGap == true
         suppressTimelineInlineTextFocusDuringUserNavigation = false
+        preservedTimelineEditingTargetDuringNavigation = nil
         logEditorInteractionTrace(
             action: "text_editing",
             phase: "begin_requested",
@@ -224,6 +225,7 @@ extension EditorCanvasView {
             ],
             flush: true
         )
+        textInputNavigationController.clearExplicitKeyboardHideForUserInitiatedEditing()
         beginNormalSubtitleEditTextFocus(to: segmentID, isGap: isGap)
         prepareTextEditingTransferIfNeeded(to: segmentID)
         onPrepare()
@@ -471,6 +473,7 @@ extension EditorCanvasView {
             phase: "began",
             source: "keyboard_navigation"
         )
+        preservedTimelineEditingTargetDuringNavigation = nil
         pendingSyntheticTimelineSameSegmentBlurTask?.cancel()
         pendingSyntheticTimelineSameSegmentBlurTask = nil
         let navigationMode = effectiveKeyboardNavigationMode
@@ -639,6 +642,69 @@ extension EditorCanvasView {
             flush: true
         )
         if focused {
+            guard textInputNavigationController.shouldAcceptFocusedTextInput(
+                segmentID: segmentID
+            ) else {
+                let expectedFocusedSegmentID = textInputNavigationController
+                    .focusedTextInputTransitionTargetID
+                logEditorInteractionTrace(
+                    action: "text_focus",
+                    phase: "focused_stale_ignored",
+                    source: "\(mode)",
+                    fields: [
+                        "target_segment_id": .string(segmentID.uuidString),
+                        "expected_focused_segment_id": .string(
+                            expectedFocusedSegmentID?.uuidString ?? ""
+                        ),
+                        "keyboard_pending_transfer_id": .string(
+                            textInputNavigationController
+                                .pendingSubtitleEditorTransferTargetID?.uuidString ?? ""
+                        ),
+                        "keyboard_queued_vertical_target_id": .string(
+                            textInputNavigationController
+                                .queuedVerticalNavigationTargetID?.uuidString ?? ""
+                        ),
+                        "keyboard_focus_acquisition_shield_id": .string(
+                            textInputNavigationController
+                                .focusAcquisitionShieldSegmentID?.uuidString ?? ""
+                        ),
+                        "keyboard_current_navigation_id": .string(
+                            textInputNavigationController.keyboardNavigationCurrentSegmentID(
+                                fallback: selectedSubtitleID
+                            )?.uuidString ?? ""
+                        )
+                    ],
+                    flush: true
+                )
+                return
+            }
+            if mode == .timeline,
+               let preservedSegmentID = timelineEditingTargetForNavigationPreservation(
+                fallback: editingTimelineSubtitleID
+               ),
+               preservedSegmentID != segmentID,
+               (
+                   subtitleEditorScrollFollowSource == .globalCanvas
+                       || subtitleEditorScrollFollowSource == .timelineTrackpad
+                       || suppressTimelineInlineTextFocusDuringUserNavigation
+                       || isTimelineNavigationScrubActive
+               ) {
+                onSelectSubtitle(preservedSegmentID)
+                textInputNavigationController.prepareFastNavigationFocusAcquisition(to: preservedSegmentID)
+                subtitleEditTextFocusTargetID = preservedSegmentID
+                logEditorInteractionTrace(
+                    action: "text_focus",
+                    phase: "focused_scrub_target_ignored",
+                    source: "\(mode)",
+                    fields: [
+                        "target_segment_id": .string(segmentID.uuidString),
+                        "preserved_segment_id": .string(preservedSegmentID.uuidString),
+                        "subtitle_editor_scroll_follow_source": .string("\(subtitleEditorScrollFollowSource)")
+                    ],
+                    flush: true
+                )
+                return
+            }
             cancelVoiceInputPanels()
             keyboardHideBeganWithActiveTextInput = false
             editorMode = textEditingMode(mode, segmentID: segmentID)
@@ -657,6 +723,7 @@ extension EditorCanvasView {
                 focusedSegmentID: segmentID
             ) {
                 cancelDeferredSubtitleEditTextFocusForExplicitKeyboardHide()
+                textInputNavigationController.markExplicitKeyboardHideDismissedEditingBeforeDidHide()
                 logEditorInteractionTrace(
                     action: "keyboard_hide",
                     phase: "explicit_keyboard_hide_consumed_after_transition",
@@ -664,7 +731,7 @@ extension EditorCanvasView {
                     fields: ["target_segment_id": .string(segmentID.uuidString)],
                     flush: true
                 )
-                dismissActiveSubtitleEditor()
+                dismissActiveSubtitleEditor(clearSelection: true)
                 return
             }
         } else if textInputNavigationController.hasPendingExplicitKeyboardHide {
@@ -698,11 +765,13 @@ extension EditorCanvasView {
             )
             // Prevent the editor mode from degrading to .normal while focus transfer is active
             return
-        } else if textInputNavigationController.shouldIgnoreFocusLossDuringSubtitleEditorAcquisition(
-            for: segmentID
-        ) {
-            let preservedSegmentID = textInputNavigationController.keyboardNavigationCurrentSegmentID(
-                fallback: selectedSubtitleID ?? segmentID
+            } else if textInputNavigationController.shouldIgnoreFocusLossDuringSubtitleEditorAcquisition(
+                for: segmentID
+            ) {
+            let preservedSegmentID = timelineEditingTargetForNavigationPreservation(
+                fallback: textInputNavigationController.keyboardNavigationCurrentSegmentID(
+                    fallback: selectedSubtitleID ?? segmentID
+                ) ?? segmentID
             ) ?? segmentID
             editorMode = textEditingMode(mode, segmentID: preservedSegmentID)
                 .updatingSelectedSubtitleID(selectedSubtitleID ?? preservedSegmentID)
@@ -720,8 +789,10 @@ extension EditorCanvasView {
             // acquisition shield drains.
             return
         } else if textInputNavigationController.isKeyboardRetentionActive {
-            let preservedSegmentID = textInputNavigationController.keyboardNavigationCurrentSegmentID(
-                fallback: selectedSubtitleID ?? segmentID
+            let preservedSegmentID = timelineEditingTargetForNavigationPreservation(
+                fallback: textInputNavigationController.keyboardNavigationCurrentSegmentID(
+                    fallback: selectedSubtitleID ?? segmentID
+                ) ?? segmentID
             ) ?? segmentID
             editorMode = textEditingMode(mode, segmentID: preservedSegmentID)
                 .updatingSelectedSubtitleID(selectedSubtitleID ?? preservedSegmentID)
@@ -776,8 +847,10 @@ extension EditorCanvasView {
                 fields: ["target_segment_id": .string(segmentID.uuidString)],
                 flush: true
             )
-        } else if let preservedSegmentID = textInputNavigationController.keyboardNavigationCurrentSegmentID(
-            fallback: selectedSubtitleID
+        } else if let preservedSegmentID = timelineEditingTargetForNavigationPreservation(
+            fallback: textInputNavigationController.keyboardNavigationCurrentSegmentID(
+                fallback: selectedSubtitleID
+            )
         ),
         preservedSegmentID != segmentID,
         (timelineSubtitles.isEmpty ? editorSubtitles : timelineSubtitles).contains(where: { $0.id == preservedSegmentID }) {
@@ -812,8 +885,10 @@ extension EditorCanvasView {
             )
         } else if mode == .timeline,
                   suppressTimelineInlineTextFocusDuringUserNavigation,
-                  let preservedSegmentID = textInputNavigationController.keyboardNavigationCurrentSegmentID(
-                    fallback: selectedSubtitleID ?? segmentID
+                  let preservedSegmentID = timelineEditingTargetForNavigationPreservation(
+                    fallback: textInputNavigationController.keyboardNavigationCurrentSegmentID(
+                        fallback: selectedSubtitleID ?? segmentID
+                    )
                   ),
                   (timelineSubtitles.isEmpty ? editorSubtitles : timelineSubtitles).contains(where: { $0.id == preservedSegmentID }) {
             editorMode = textEditingMode(mode, segmentID: preservedSegmentID)

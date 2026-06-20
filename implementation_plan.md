@@ -1,5 +1,220 @@
 # 2026-06-19 code review / refactor discussion with Jammini
 
+## 2026-06-20 11-inch landscape keyboard origin alignment
+
+- Owner path:
+  - `EditorFrameLayout+LandscapeEditing.swift`
+  - focused `EditorFrameLayoutTests`
+  - focused landscape keyboard-edge UI smoke
+- Intent:
+  - latest 11-inch simulator screenshot shows the landscape-edit frame origin is being resolved below the visible software keyboard edge, so `mainPlayback` drifts behind the keyboard chrome and the bottom edge of the special/video rail feels covered
+  - keep the `.landscapeEditing` origin at the horizontal center immediately above the full keyboard frame on both 11-inch simulator and connected-device runs
+- Validation gate:
+  - `git diff --check`
+  - focused `TaptionTests/EditorFrameLayoutTests`
+  - focused `TaptionUITests/testTimelineEditModeLandscapeKeepsZoomWidgetBesideVideoRail`
+
+## 2026-06-20 iPad keyboard hide button miss during refocus churn
+
+- Owner path:
+  - `EditorTextInputNavigationController.swift`
+  - `KeyboardRetentionResponderView.swift`
+  - focused `EditorTextInputNavigationControllerTests`
+- Intent:
+  - latest connected-iPad automation log `20260620-161934-ipad-keyboard-hide-latest-*` shows no `keyboard_hide` notification when the hide key misses, but repeated `text_view_unregistered_preserved -> keyboard_retention_activated` churn around the same timeline segment
+  - keep keyboard retention state for same-segment fast refocus, but stop the hidden retention text field from reclaiming first responder in that shield-only lane so the iPad software keyboard hide key can dismiss reliably
+- Validation gate:
+  - focused `TaptionTests/EditorTextInputNavigationControllerTests`
+  - connected iPad install/log recollect
+
+## 2026-06-20 edit-mode playback keeps keyboard alive
+
+- Owner path:
+  - `EditorCanvasView+SubtitleEditorEditMode.swift`
+  - `ContentViewModel+PlaybackTimeline.swift`
+  - focused `TaptionUITests` edit-mode playback coverage
+- Intent:
+  - pressing play in edit mode must keep the edit session and software keyboard alive instead of dismissing timeline editing
+  - playback toggle should stop using the shared-focus-sync dismiss path for edit mode and preserve playback selection state only as much as needed to keep the active text route stable
+- Validation gate:
+  - `git diff --check`
+  - focused `TaptionUITests` edit-mode playback keyboard scenarios
+
+## 2026-06-20 silence playhead add popup dead lane
+
+- Owner path:
+  - `EditorCanvasView+Popups.swift`
+  - `SegmentTimelineBlockView+Gestures.swift`
+  - focused `ContentViewModelTests+Edit` and `TaptionUITests`
+- Intent:
+  - latest full UX pass exposed that the dedicated silence playhead add popup path is effectively dead
+  - `requestSilencePlayheadAdd(...)` currently clears popup state and jumps straight to `onSplitSilenceSegmentAtFrame(...)`, so `pendingSilencePlayheadAddDraft` never becomes non-nil
+  - restore the shared popup lane by creating the draft state, then prove both forced-popup fixture rendering and confirm-to-add behavior
+- Validation gate:
+  - scoped `git diff --check`
+  - focused `TaptionTests/ContentViewModelTests`
+  - focused `TaptionUITests` silence-playhead popup smoke
+
+## 2026-06-20 full UX suite remaining failures
+
+- Owner path:
+  - `TrackpadSpecialTouchAreaView.swift`
+  - `EditorCanvasView+Actions.swift`
+  - `EditorCanvasView.swift` selected-subtitle bridge
+  - `SegmentTimelineBlockView+Gestures.swift`
+  - focused `TaptionUITests` failures from `/tmp/taption-full-ui-ux-suite-current-20260620092000.xcresult`
+- Intent:
+  - broad iPad UI suite is down to 5 failures: 4 missing normal special playback buttons and 1 stale pending transfer after delayed global-canvas scrub plus resumed next
+  - default special touch area should use the normal playback/repeat controls; voice/script restart/record belongs only to script-style surface
+  - restored timeline editing target after scrub must keep suppressing late selection bounces so they cannot become text focus transfers
+  - direct subtitle taps after scrub must clear navigation-preserve source so deliberate selection is not rolled back
+  - direct subtitle taps must not depend only on the overlay single-tap recognizer; direct touch-selection of another segment while editing should be promoted to `beginTimelineSubtitleTextEditing`
+- Validation gate:
+  - focused special playback UI tests
+  - focused delayed global-canvas scrub keyboard audit UI test
+  - focused direct subtitle tap after global-canvas scrub UI test
+  - `git diff --check`
+
+## 2026-06-20 edge-segment duplicate highlight during edit mode
+
+- Owner path:
+  - `ContentViewModel+SubtitleEdit.swift`
+  - `SegmentTimelineChromeStyleResolver.swift`
+  - `SubtitleEditorPanelView.swift`
+  - focused `ContentViewModelTests+Edit` and chrome policy tests
+- Intent:
+  - latest direct iPad screenshot/log at `2026-06-20 02:27 KST` shows first/last subtitle segments can remain highlighted together with the edited segment
+  - edge-frame timeline sync must not clear `selectedSubtitleID` during edit-mode subtitle selection / navigation seeks
+  - edit-mode list/timeline chrome should hide separate `activeSubtitleID` styling whenever it drifts away from the edited segment
+- Validation gate:
+  - scoped `git diff --check`
+  - focused `TaptionTests/ContentViewModelTests`
+  - focused `SegmentTimelineChromeStyleResolverTests`
+  - connected iPad log proof after the next repro
+
+## 2026-06-20 rapid edit-mode navigation stale focus rejection
+
+- Owner path:
+  - `EditorTextInputNavigationController.swift`
+  - `EditorCanvasView+Keyboard.swift` text focus bridge
+  - focused controller/keyboard/edit-mode tests
+- Intent:
+  - latest direct iPad log at `2026-06-20 02:14 KST` shows edit-mode scrub no longer applies text transfers, but rapid `next` navigation can still accept a late focused event from the previous segment
+  - keyboard navigation should accept focus only for the pending transfer/acquisition target while that transition is active
+  - stale focused events must not roll `editingTimelineSubtitleID` back or cause a follow-up `applied_text_transfer`
+- Validation gate:
+  - scoped `git diff --check`
+  - focused `EditorTextInputNavigationControllerTests`
+  - focused `EditorModeTests` and keyboard policy tests
+  - connected iPad install/log proof
+
+## 2026-06-20 edit-mode scrub focus-transfer suppression
+
+- Owner path:
+  - `ContentViewModel+PlaybackTimeline.swift`
+  - `EditorCanvasView+Actions.swift`
+  - `EditorCanvasView.swift` selected-subtitle and keyboard-hide bridge
+  - focused `ContentViewModelTests`, `EditorModeTests`, keyboard policy/controller tests
+- Intent:
+  - latest video/log at `2026-06-20 01:58 KST` shows continuous edit-mode scrub crossing subtitles promotes model selection changes into `applied_text_transfer`
+  - edit-mode scrub should move playhead/active subtitle only, not steal the text editing target
+  - keyboard hide after explicit dismiss should not be reported as preserved when editing was already dismissed
+- Validation gate:
+  - `git diff --check`
+  - focused `ContentViewModelTests`
+  - focused `EditorModeTests`
+  - focused keyboard controller/policy tests
+  - connected iPad install/log proof
+
+## 2026-06-20 explicit keyboard hide and playback chrome de-dup
+
+- Owner path:
+  - `EditorTextInputNavigationController.swift`
+  - `EditorCanvasView.swift` keyboard-hide bridge
+  - `SegmentTimelineChromeStyleResolver.swift`
+  - `SubtitleFrameTrackView.swift`
+  - focused controller/chrome/edit-mode tests
+- Intent:
+  - explicit keyboard hide must beat retention/focus-transfer cleanup so one hide request dismisses the editor path
+  - edit-mode playback should keep model selection stable, but timeline chrome should not active-style both the playback segment and edited segment
+  - pause-time residual playback sync should not move the edited selection immediately after edit-mode playback stops
+- Validation gate:
+  - `git diff --check`
+  - focused controller/chrome policy tests
+  - focused `ContentViewModelTests` and `EditorModeTests`
+  - connected iPad install/log proof when available
+
+## 2026-06-20 edit-mode focus split after playback/scrub
+
+- Owner path:
+  - `ContentViewModel+Playback.swift`
+  - `ContentViewModel+SubtitleEdit.swift`
+  - `EditorCanvasView.swift` selected-subtitle change bridge
+  - focused `ContentViewModelTests+Edit` coverage
+- Intent:
+  - latest direct iPad log at `2026-06-20 01:45 KST` shows `selectedSubtitleID` moving to playback/scrub segments while `editingTimelineSubtitleID` and `editingSessionTargetID` stay on the edited segment
+  - keep edit-mode playback/scrub sync from retargeting model selection until the edit selection is explicitly cleared
+  - keep suppressed timeline navigation from moving edit chrome to a non-gap segment while text transfer is intentionally blocked
+- Validation gate:
+  - `git diff --check`
+  - focused `TaptionTests/ContentViewModelTests`
+  - focused edit/keyboard/chrome policy tests
+  - connected iPad reinstall/log proof when available
+
+## 2026-06-20 edit-mode playback boundary stutter
+
+- Owner path:
+  - `ContentViewModel+PlaybackTimeline.swift`
+  - `ContentViewModel+Playback.swift`
+  - `EditorCanvasView.swift` playback toggle bridge
+  - focused `ContentViewModelTests+Edit` coverage
+- Intent:
+  - keep normal playback selection sync unchanged
+  - while a text-editing session starts playback, let playback-active subtitle follow the playhead without reassigning the edited/selected subtitle at every segment boundary
+- Validation gate:
+  - scoped `git diff --check`
+  - focused `TaptionTests/ContentViewModelTests`
+
+## 2026-06-20 edit-mode gap focus stale highlight
+
+- Owner path:
+  - `EditorCanvasView.swift` selected-subtitle change bridge
+  - focused edit-session state coverage
+- Intent:
+  - real-device log shows gap selection can leave the old subtitle as `editing_session_target_id`
+  - when timeline navigation selects a gap while text-transfer is suppressed, keep the edit session coherent by moving the editing target to the gap with keyboard-retention state
+- Validation gate:
+  - `git diff --check`
+  - focused `EditorModeTests`
+  - focused `ContentViewModelTests`
+
+## 2026-06-20 explicit keyboard hide clears segment focus
+
+- Owner path:
+  - `EditorCanvasView` keyboard-hide dismissal
+  - `ContentViewModel+SubtitleEdit` selection clearing helper
+  - focused `ContentViewModelTests+Edit` coverage
+- Intent:
+  - real-device log shows explicit keyboard hide clears editing target but leaves `selected_subtitle_id` set
+  - clear model subtitle selection only when text editing is dismissed by keyboard hide, so stale segment highlight does not remain
+- Validation gate:
+  - scoped `git diff --check`
+  - focused `ContentViewModelTests`
+
+## 2026-06-19 landscape `ㄴ` handle hit target and playback shift
+
+- Owner path stays scoped to `.landscapeEditing`:
+  - `EditorFrameLayout+LandscapeEditing.swift`
+  - `EditorCanvasView+LandscapeEditingFrames.swift`
+  - focused `EditorFrameLayoutTests` and landscape UI smoke
+- Intent:
+  - enlarge the video resize `ㄴ` handle touch target without moving the visible lower-left corner anchor
+  - keep the main playback widget centered by default, but shift it left when the video rail expands left enough to collide
+- Validation gate:
+  - `git diff --check`
+  - focused `EditorFrameLayoutTests`
+  - focused `TaptionUITests/testTimelineEditModeLandscapeKeepsZoomWidgetBesideVideoRail`
+
 ## Release closeout update
 
 - Current ship target is `01.00.11 (46)`.
@@ -1418,3 +1633,9 @@ We will execute `01.00.09` as a focused release-hardening batch, not a public-sc
 - Run focused edit/gating validation and generic build.
 - Sync docs, version/build truth, release note, and handoff surfaces.
 - Leave deeper `ContentViewModel` physical session-object breakup as `release-safe-later` unless a focused gate fails.
+
+## 2026-06-20 edit-mode playback cursor follow hotfix
+
+1. Keep the shared normal playback subtitle-focus sync, but let `.editingTimeline` consume playback-driven `selectedSubtitleID` changes as real text-transfer targets instead of suppressing them.
+2. Preserve the existing scrub/global-canvas suppression and keep playback gap selections from stealing the inline text cursor.
+3. Prove the patch with focused policy tests plus the existing landscape/portrait timeline playback UI coverage.

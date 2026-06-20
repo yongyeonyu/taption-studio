@@ -119,7 +119,11 @@ extension EditorCanvasView {
     }
 
     func scrubGlobalCanvasTimelineNavigation(toFrame frame: Int, finished: Bool) {
-        if editingTimelineSubtitleID != nil || isTimelineSubtitleTextFocused {
+        let preservesTextEditingDuringScrub = shouldPreserveTextEditingDuringTimelineScrub
+        if preservesTextEditingDuringScrub {
+            isTimelineNavigationScrubActive = true
+        }
+        if preservesTextEditingDuringScrub {
             suppressTimelineInlineTextFocusDuringUserNavigation = !finished
         }
         logEditorInteractionTrace(
@@ -144,16 +148,32 @@ extension EditorCanvasView {
             finished,
             !timelineZoomState.isFitToView,
             false,
-            false
+            false,
+            preservesTextEditingDuringScrub
         )
         if finished {
+            let preservedEditingTargetID = preservesTextEditingDuringScrub
+                ? preservedTimelineEditingTargetDuringNavigation
+                : nil
             DispatchQueue.main.async {
+                if let preservedEditingTargetID {
+                    self.restoreTimelineEditingTargetAfterPreservedNavigation(
+                        preservedEditingTargetID,
+                        source: "global_canvas"
+                    )
+                }
                 self.suppressTimelineInlineTextFocusDuringUserNavigation = false
+                self.isTimelineNavigationScrubActive = false
+                self.preservesTextEditingDuringActiveTimelineNavigation = false
             }
         }
     }
 
     func scrubTrackpadPlayheadTimelineNavigation(toFrame frame: Int, finished: Bool) {
+        let preservesTextEditingDuringScrub = shouldPreserveTextEditingDuringTimelineScrub
+        if preservesTextEditingDuringScrub {
+            isTimelineNavigationScrubActive = true
+        }
         logEditorInteractionTrace(
             action: "timeline_scrub",
             phase: finished ? "ended" : "changed",
@@ -174,8 +194,35 @@ extension EditorCanvasView {
             finished,
             !timelineZoomState.isFitToView,
             true,
-            true
+            true,
+            preservesTextEditingDuringScrub
         )
+        if finished {
+            let preservedEditingTargetID = preservesTextEditingDuringScrub
+                ? preservedTimelineEditingTargetDuringNavigation
+                : nil
+            DispatchQueue.main.async {
+                if let preservedEditingTargetID {
+                    self.restoreTimelineEditingTargetAfterPreservedNavigation(
+                        preservedEditingTargetID,
+                        source: "timeline_trackpad"
+                    )
+                }
+                self.isTimelineNavigationScrubActive = false
+                self.preservesTextEditingDuringActiveTimelineNavigation = false
+            }
+        }
+    }
+
+    var shouldPreserveTextEditingDuringTimelineScrub: Bool {
+        preservesTextEditingDuringActiveTimelineNavigation
+            || editorMode.isEditing
+            || editingTimelineSubtitleID != nil
+            || isTimelineSubtitleTextFocused
+            || keyboardHeight > 80
+            || keyboardWasVisibleDuringTextEditingSession
+            || textInputNavigationController.shouldRouteSpecialNavigationToTextEditing
+            || textInputNavigationController.hasAnyActiveTextInputRegistration
     }
 
     func handleTimelineUserNavigationStarted() {
@@ -224,6 +271,14 @@ extension EditorCanvasView {
             timelineNavigationFocusFrame = nil
             subtitleEditorScrollFollowSource = .none
         }
+        preservesTextEditingDuringActiveTimelineNavigation = shouldPreserveTimelineInlineEditing
+        if shouldPreserveTimelineInlineEditing, cancelsPendingTextEditingTransfer {
+            preservedTimelineEditingTargetDuringNavigation = validTimelineEditingSegmentID(
+                timelineEditingSegmentID
+            )
+        } else {
+            preservedTimelineEditingTargetDuringNavigation = nil
+        }
         if cancelsPendingTextEditingTransfer {
             suppressTextEditingTransferForTimelineNavigationUntil = ProcessInfo.processInfo.systemUptime + 0.9
             cancelDeferredSubtitleEditTextFocus()
@@ -235,6 +290,44 @@ extension EditorCanvasView {
             )
         }
         onPausePlaybackForTimelineInteraction()
+    }
+
+    func timelineEditingTargetForNavigationPreservation(fallback: UUID?) -> UUID? {
+        validTimelineEditingSegmentID(preservedTimelineEditingTargetDuringNavigation)
+            ?? validTimelineEditingSegmentID(fallback)
+    }
+
+    func validTimelineEditingSegmentID(_ segmentID: UUID?) -> UUID? {
+        guard let segmentID else { return nil }
+        let subtitles = timelineSubtitles.isEmpty ? editorSubtitles : timelineSubtitles
+        return subtitles.contains(where: { $0.id == segmentID }) ? segmentID : nil
+    }
+
+    func restoreTimelineEditingTargetAfterPreservedNavigation(_ segmentID: UUID, source: String) {
+        guard let segmentID = validTimelineEditingSegmentID(segmentID),
+              editingTimelineSubtitleID != nil else {
+            return
+        }
+        cancelDeferredSubtitleEditTextFocus()
+        suppressTextEditingTransferForTimelineNavigationUntil = ProcessInfo.processInfo.systemUptime + 0.9
+        textInputNavigationController.prepareFastNavigationFocusAcquisition(to: segmentID)
+        subtitleEditTextFocusTargetID = segmentID
+        editorMode = .editingTimeline(segmentID: segmentID)
+            .updatingSelectedSubtitleID(selectedSubtitleID ?? segmentID)
+            .updatingFocusState(.pendingAcquisition)
+            .updatingKeyboardNavigation(active: textInputNavigationController.isKeyboardNavigationInteractionActive)
+        logEditorInteractionTrace(
+            action: "timeline_user_navigation",
+            phase: "restored_preserved_editing_target",
+            source: source,
+            fields: [
+                "target_segment_id": .string(segmentID.uuidString),
+                "preserved_timeline_editing_target_id": .string(
+                    preservedTimelineEditingTargetDuringNavigation?.uuidString ?? ""
+                )
+            ],
+            flush: true
+        )
     }
 
     func updateTrackpadSliceVisualOffset(_ offsetY: CGFloat) {

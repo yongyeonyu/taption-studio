@@ -185,7 +185,8 @@ extension EditorCanvasView {
                         onScrubWaveformToFrame(
                             frame,
                             finished,
-                            !timelineZoomState.isFitToView
+                            !timelineZoomState.isFitToView,
+                            shouldPreserveTextEditingDuringTimelineScrub
                         )
                     },
                     activeSubtitleText: activeSubtitleText,
@@ -211,7 +212,7 @@ extension EditorCanvasView {
             let handleX = max(0, videoSlot.frame.minX - handleSize)
             let handleY = min(
                 layout.containerSize.height - handleSize,
-                videoSlot.frame.maxY
+                videoSlot.frame.maxY - LandscapeEditingVideoCornerHandleView.visibleCornerYInTouchTarget
             )
             LandscapeEditingVideoCornerHandleView(
                 videoStartX: videoSlot.percentRect.minX,
@@ -248,6 +249,11 @@ extension EditorCanvasView {
             let transportIconSize: CGFloat = 44 * 0.7
             let transportReservedWidth: CGFloat = 362 * 0.7
             let transportHorizontalSpacing: CGFloat = 6 * 0.7
+            let transportBaseHeight = transportButtonSize + 18
+            let transportScale = min(
+                1,
+                max(0.7, (max(1, proxy.size.height - 2)) / max(1, transportBaseHeight))
+            )
 
             FooterVideoTransportControlsView(
                 isVideoLoaded: isVideoLoaded,
@@ -264,7 +270,7 @@ extension EditorCanvasView {
                     )
                 },
                 onStepBackwardFrame: onStepBackwardFrame,
-                onTogglePlayback: onTogglePlayback,
+                onTogglePlayback: togglePlaybackUsingSharedFocusSync,
                 onStepForwardFrame: onStepForwardFrame,
                 onJumpForward: {
                     handleLandscapeEditingPlaybackBoundaryJump(
@@ -274,8 +280,12 @@ extension EditorCanvasView {
                     )
                 }
             )
-            .frame(width: min(transportReservedWidth, max(1, proxy.size.width)), alignment: .center)
-            .frame(width: proxy.size.width, height: proxy.size.height, alignment: .center)
+            .scaleEffect(transportScale, anchor: .bottom)
+            .frame(
+                width: min(transportReservedWidth * transportScale, max(1, proxy.size.width)),
+                alignment: .center
+            )
+            .frame(width: proxy.size.width, height: proxy.size.height, alignment: .bottom)
             .clipped()
         }
     }
@@ -342,12 +352,13 @@ extension EditorCanvasView {
 }
 
 private struct LandscapeEditingVideoCornerHandleView: View {
-    static let touchTargetSize: CGFloat = 96
+    static let touchTargetSize: CGFloat = 128
     private static let visibleCornerXInset: CGFloat = 6
     private static let visibleCornerYInset: CGFloat = 24
+    static let visibleCornerYInTouchTarget: CGFloat = 72
     private static let visibleHandleOffset = CGSize(
         width: EditorLayoutSplitHandleMetrics.handleSize - visibleCornerXInset,
-        height: -visibleCornerYInset
+        height: visibleCornerYInTouchTarget - visibleCornerYInset
     )
 
     let videoStartX: CGFloat
@@ -362,20 +373,23 @@ private struct LandscapeEditingVideoCornerHandleView: View {
 
     var body: some View {
         ZStack(alignment: .topTrailing) {
+            Color.black.opacity(0.01)
+                .contentShape(Rectangle())
+
             LShapeHandle(isActive: isDragActive)
                 .shadow(color: Color.black.opacity(0.48), radius: 5, x: -1, y: 1)
                 // Keep the larger touch target where it is, but pin the visible elbow
                 // of the handle to the video frame's lower-left corner.
                 .offset(Self.visibleHandleOffset)
+                .allowsHitTesting(false)
         }
         .frame(width: Self.touchTargetSize, height: Self.touchTargetSize, alignment: .topTrailing)
-        .background(Color.black.opacity(0.001))
         .contentShape(Rectangle())
+        .highPriorityGesture(cornerDragGesture, including: .all)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(AppUIStrings.editorLayoutVerticalResizeHandleTitle)
         .accessibilityHint("Drag horizontally to resize the video player")
         .accessibilityIdentifier("handle.video.bottom_left_resize")
-        .highPriorityGesture(cornerDragGesture, including: .all)
     }
 
     private var cornerDragGesture: some Gesture {

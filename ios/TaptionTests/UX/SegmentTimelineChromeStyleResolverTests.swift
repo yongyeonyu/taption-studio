@@ -5,6 +5,26 @@ import UIKit
 @testable import Taption
 
 struct SegmentTimelineChromeStyleResolverTests {
+    @Test func activeSegmentUsesSharedSelectedChrome() {
+        let segment = SubtitleSegment(index: 1, start: 0, end: 1, text: "Hello")
+        let palette = EditorInterfaceSettings().palette
+        let style = SegmentTimelineChromeStyleResolver.resolve(
+            segment: segment,
+            activeSubtitleID: segment.id,
+            selectedSubtitleID: nil,
+            editingSubtitleID: nil,
+            overlappingSubtitleIDs: [],
+            boundaryDragAdjustedSegmentIDs: [],
+            longPressSelectedSegmentIDs: [],
+            mergePreviewCandidateSegmentIDs: [],
+            palette: palette
+        )
+
+        #expect(rgba(style.fill) == rgba(palette.selectedSubtitleSegmentFill))
+        #expect(rgba(style.stroke) == rgba(palette.accentPrimaryStroke))
+        #expect(style.lineWidth == 2)
+    }
+
     @Test func selectedSegmentUsesHighContrastSelectedFill() {
         let segment = SubtitleSegment(index: 1, start: 0, end: 1, text: "Hello")
         let palette = EditorInterfaceSettings().palette

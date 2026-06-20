@@ -247,6 +247,66 @@ struct TimelineTrackpadGesturePolicyTests {
         #expect(decision == .slice)
     }
 
+    @Test func playheadHandleUpwardCommitDeletesOnlyWithDominantVerticalSwipe() {
+        #expect(
+            TimelineTrackpadGesturePolicy.isCommittedPlayheadDelete(
+                translation: CGSize(width: 2, height: -34)
+            )
+        )
+        #expect(
+            !TimelineTrackpadGesturePolicy.isCommittedPlayheadDelete(
+                translation: CGSize(width: 2, height: -33)
+            )
+        )
+        #expect(
+            !TimelineTrackpadGesturePolicy.isCommittedPlayheadDelete(
+                translation: CGSize(width: 40, height: -36)
+            )
+        )
+        #expect(
+            !TimelineTrackpadGesturePolicy.isCommittedPlayheadDelete(
+                translation: CGSize(width: 2, height: 36)
+            )
+        )
+    }
+
+    @Test func playheadSliceTargetsResolveSilenceGapForSwipeUpDelete() {
+        let first = SubtitleSegment(index: 1, start: 0, end: 1, text: "First")
+        let second = SubtitleSegment(index: 2, start: 3, end: 4, text: "Second")
+        let gap = SubtitleTimelineRows.rows(for: [first, second], duration: 4, fps: 30).first {
+            $0.isGap && abs($0.start - 1) < 0.0001 && abs($0.end - 3) < 0.0001
+        }
+
+        guard let gap else {
+            Issue.record("Missing expected gap row")
+            return
+        }
+
+        let targets = resolvePlayheadSliceTargets(
+            timelineSubtitles: [first, gap, second],
+            playheadFrame: 60,
+            fps: 30
+        )
+
+        #expect(targets?.slice == nil)
+        #expect(targets?.silence?.silenceSegment.id == gap.id)
+        #expect(targets?.silence?.playheadFrame == 60)
+    }
+
+    @Test func playheadSliceTargetsResolveSubtitleSplitAwayFromEdges() {
+        let first = SubtitleSegment(index: 1, start: 0, end: 2, text: "First")
+
+        let targets = resolvePlayheadSliceTargets(
+            timelineSubtitles: [first],
+            playheadFrame: 30,
+            fps: 30
+        )
+
+        #expect(targets?.slice?.segmentID == first.id)
+        #expect(targets?.slice?.splitFrame == 30)
+        #expect(targets?.silence == nil)
+    }
+
     @Test func playheadDragFrameFilterSuppressesSingleFrameReverseJitter() {
         var filter = PlayheadDragFrameJitterFilter()
         filter.reset(anchorFrame: 100)

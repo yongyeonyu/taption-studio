@@ -118,13 +118,6 @@ enum FrameClockSync {
             }
         }
 
-        if let first = firstSegment, normalizedCurrentFrame < first.lower {
-            return first.id
-        }
-        if let last = lastSegment, normalizedCurrentFrame >= last.upper {
-            return last.id
-        }
-
         return nil
     }
 

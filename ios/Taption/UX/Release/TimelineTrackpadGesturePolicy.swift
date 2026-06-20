@@ -32,6 +32,7 @@ nonisolated enum TimelineTrackpadGesturePolicy {
     static let singleFingerPlayheadHoldDeadZone: CGFloat = 12
     static let playheadHandleAxisTranslationThreshold: CGFloat = 8
     static let playheadHandleAxisDominanceRatio: CGFloat = 1.2
+    static let playheadHandleDeleteTranslationThreshold: CGFloat = 34
     static let playheadAxisArbitrationThreshold = playheadHandleAxisTranslationThreshold
     static let playheadAxisDominanceRatio = playheadHandleAxisDominanceRatio
     static let doubleTapInterval: TimeInterval = 0.35
@@ -178,6 +179,15 @@ nonisolated enum TimelineTrackpadGesturePolicy {
         }
 
         return .pending
+    }
+
+    static func isCommittedPlayheadDelete(
+        translation: CGSize,
+        deleteTranslationThreshold: CGFloat = Self.playheadHandleDeleteTranslationThreshold,
+        axisDominanceRatio: CGFloat = Self.playheadHandleAxisDominanceRatio
+    ) -> Bool {
+        translation.height <= -deleteTranslationThreshold
+            && abs(translation.height) > abs(translation.width) * axisDominanceRatio
     }
 
     static func allowsDoubleTap(

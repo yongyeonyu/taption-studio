@@ -68,7 +68,8 @@ struct SubtitleEditorPanelView: View {
 
                                             LazyVStack(alignment: .leading, spacing: 0) {
                                                 ForEach(subtitles) { segment in
-                                                    let isActive = segment.id == activeSubtitleID || segment.id == selectedSubtitleID
+                                                    let isActive = segment.id == activeSubtitleID
+                                                        || segment.id == selectedSubtitleID
                                                     let isSelected = segment.id == selectedSubtitleID
                                                     let isOverlapping = overlappingSubtitleIDs.contains(segment.id)
                                                     SubtitleEditorRowView(
@@ -165,15 +166,17 @@ struct SubtitleEditorPanelView: View {
                                             guard !scrollDriver.isManualScrollActive else {
                                                 return
                                             }
+                                            let previousVisibleActiveID = previousValue
+                                            let nextVisibleActiveID = newValue
                                             guard SubtitleListAutoHighlight.shouldAutoScroll(
-                                                previousActiveID: previousValue,
-                                                nextActiveID: newValue,
+                                                previousActiveID: previousVisibleActiveID,
+                                                nextActiveID: nextVisibleActiveID,
                                                 allowsFollow: allowsActiveAutoScroll
-                                            ), let newValue else {
+                                            ), let nextVisibleActiveID else {
                                                 return
                                             }
                                             scrollTo(
-                                                id: newValue,
+                                                id: nextVisibleActiveID,
                                                 animated: true,
                                                 source: scrollFollowSource,
                                                 proxy: proxy
@@ -186,15 +189,16 @@ struct SubtitleEditorPanelView: View {
                                             guard !scrollDriver.isManualScrollActive else {
                                                 return
                                             }
+                                            let currentVisibleActiveID = activeSubtitleID
                                             guard SubtitleListAutoHighlight.shouldAutoScroll(
                                                 previousActiveID: nil,
-                                                nextActiveID: activeSubtitleID,
+                                                nextActiveID: currentVisibleActiveID,
                                                 allowsFollow: allowsFollow
-                                            ), let activeSubtitleID else {
+                                            ), let currentVisibleActiveID else {
                                                 return
                                             }
                                             scrollTo(
-                                                id: activeSubtitleID,
+                                                id: currentVisibleActiveID,
                                                 animated: true,
                                                 source: scrollFollowSource,
                                                 proxy: proxy

@@ -331,6 +331,12 @@ struct ContentView: View {
             onSelectSubtitle: { segmentID in
                 model.selectSubtitle(segmentID)
             },
+            onClearSubtitleSelection: {
+                model.clearSubtitleSelection()
+            },
+            onClearPlaybackSelectionPreservation: {
+                model.clearPlaybackSelectionPreservation()
+            },
             onSelectSubtitleWithPlayhead: { segmentID, preferredFrame in
                 model.selectSubtitleAndSyncPlayback(segmentID, preferredFrame: preferredFrame)
             },
@@ -423,7 +429,9 @@ struct ContentView: View {
             },
             onJumpBackward: { model.jumpToPreviousBoundary() },
             onStepBackwardFrame: { model.stepFrame(-1) },
-            onTogglePlayback: { model.togglePlayback() },
+            onTogglePlayback: { _ in
+                model.togglePlayback()
+            },
             onToggleSelectedSubtitleLoopPlayback: { model.toggleSelectedSubtitleLoopPlayback() },
             onStepForwardFrame: { model.stepFrame(1) },
             onJumpForward: { model.jumpToNextBoundary() },
@@ -433,16 +441,22 @@ struct ContentView: View {
             onSeekToFrame: { frame in model.jumpToFrame(frame) },
             onOpenVideoInfo: { model.openVideoInfo() },
             onPausePlaybackForTimelineInteraction: { model.pausePlaybackForTimelineInteraction() },
-            onScrubWaveformToFrame: { frame, finished, timelineIsExpanded in
-                model.scrubWaveform(toFrame: frame, finished: finished, timelineIsExpanded: timelineIsExpanded)
+            onScrubWaveformToFrame: { frame, finished, timelineIsExpanded, preservesSubtitleSelection in
+                model.scrubWaveform(
+                    toFrame: frame,
+                    finished: finished,
+                    timelineIsExpanded: timelineIsExpanded,
+                    preservesSubtitleSelection: preservesSubtitleSelection
+                )
             },
-            onScrubTimelineNavigationToFrame: { frame, finished, timelineIsExpanded, avoidEdgeSubtitleSelection, isTrackpadPlayheadScrub in
+            onScrubTimelineNavigationToFrame: { frame, finished, timelineIsExpanded, avoidEdgeSubtitleSelection, isTrackpadPlayheadScrub, preservesSubtitleSelection in
                 model.scrubTimelineNavigation(
                     toFrame: frame,
                     finished: finished,
                     timelineIsExpanded: timelineIsExpanded,
                     avoidEdgeSubtitleSelection: avoidEdgeSubtitleSelection,
-                    isTrackpadPlayheadScrub: isTrackpadPlayheadScrub
+                    isTrackpadPlayheadScrub: isTrackpadPlayheadScrub,
+                    preservesSubtitleSelection: preservesSubtitleSelection
                 )
             },
             onSaveSRT: { model.requestSRTExport() },

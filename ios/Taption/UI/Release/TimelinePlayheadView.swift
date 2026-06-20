@@ -464,8 +464,9 @@ struct PlayheadInteractiveSliceOverlay: View {
                         }
                     }
 
-                    if value.translation.height <= -34,
-                       abs(value.translation.height) > abs(value.translation.width) * 1.2 {
+                    if TimelineTrackpadGesturePolicy.isCommittedPlayheadDelete(
+                        translation: value.translation
+                    ) {
                         if let targetSegmentID = target?.segmentID {
                             onCommitDelete(targetSegmentID)
                             return

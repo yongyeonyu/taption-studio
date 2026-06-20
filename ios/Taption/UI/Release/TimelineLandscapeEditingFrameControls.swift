@@ -56,11 +56,14 @@ struct TimelineLandscapeEditingTouchpadFrameView: View {
 
                 TouchWidgetEditPopupLayer(
                     subtitleSplitDraft: context.subtitleSplitDraft,
+                    silencePlayheadAddDraft: context.silencePlayheadAddDraft,
                     subtitleMergeProposal: context.subtitleMergeProposal,
                     subtitleSelectionActionState: context.subtitleSelectionActionState,
                     onCancelSubtitleSplit: callbacks.onCancelSubtitleSplit,
                     onSubtitleSplitCursorChanged: callbacks.onSubtitleSplitCursorChanged,
                     onConfirmSubtitleSplit: callbacks.onConfirmSubtitleSplit,
+                    onCancelSilencePlayheadAdd: callbacks.onCancelSilencePlayheadAdd,
+                    onConfirmSilencePlayheadAdd: callbacks.onConfirmSilencePlayheadAdd,
                     onCancelSubtitleMergeProposal: callbacks.onCancelSubtitleMergeProposal,
                     onConfirmSubtitleMerge: callbacks.onConfirmSubtitleMerge,
                     onConfirmSubtitleOverwrite: callbacks.onConfirmSubtitleOverwrite,

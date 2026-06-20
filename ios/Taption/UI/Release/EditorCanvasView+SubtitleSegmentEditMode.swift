@@ -45,6 +45,11 @@ extension EditorCanvasView {
     func prepareForTimelineSubtitleSelection() {
         handleTimelineUserNavigationStarted()
         cancelVoiceInputPanels()
+        subtitleEditorScrollFollowSource = .editorSelection
+        suppressTimelineInlineTextFocusDuringUserNavigation = false
+        isTimelineNavigationScrubActive = false
+        preservesTextEditingDuringActiveTimelineNavigation = false
+        preservedTimelineEditingTargetDuringNavigation = nil
         timelineSelectionFocusToken = nil
         pendingSubtitleSplitDraft = nil
         pendingSilencePlayheadAddDraft = nil
@@ -60,6 +65,18 @@ extension EditorCanvasView {
     }
 
     func touchSelectTimelineSubtitleSegment(_ segmentID: UUID) {
+        let currentEditingID = editingTimelineSubtitleID
+            ?? textInputNavigationController.keyboardNavigationCurrentSegmentID(fallback: selectedSubtitleID)
+        if let currentEditingID,
+           currentEditingID != segmentID,
+           editorMode.isEditing {
+            textInputNavigationController.prepareSubtitleEditorTransfer(
+                to: segmentID,
+                preserveKeyboard: true
+            )
+            beginTimelineSubtitleTextEditing(segmentID)
+            return
+        }
         prepareForTimelineSubtitleSelection()
         onSelectSubtitle(segmentID)
     }

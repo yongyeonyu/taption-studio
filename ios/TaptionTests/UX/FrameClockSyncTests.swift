@@ -13,9 +13,11 @@ struct FrameClockSyncTests {
         let segment = SubtitleSegment(index: 1, start: 1.0, end: 2.0, text: "Selected")
         let outside = SubtitleSegment(index: 2, start: 3.0, end: 4.0, text: "Next")
 
+        #expect(FrameClockSync.activeSegmentID(in: [segment, outside], currentFrame: 0, fps: 30) == nil)
         #expect(FrameClockSync.activeSegmentID(in: [segment, outside], currentFrame: 30, fps: 30) == segment.id)
         #expect(FrameClockSync.activeSegmentID(in: [segment, outside], currentFrame: 60, fps: 30) == nil)
         #expect(FrameClockSync.activeSegmentID(in: [segment, outside], currentFrame: 90, fps: 30) == outside.id)
+        #expect(FrameClockSync.activeSegmentID(in: [segment, outside], currentFrame: 130, fps: 30) == nil)
     }
 
     @Test func findsActiveSubtitleEvenWhenInputOrderIsUnsorted() {

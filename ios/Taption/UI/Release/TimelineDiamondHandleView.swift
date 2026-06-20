@@ -61,6 +61,8 @@ struct SubtitleBoundaryArrowHandleView: View {
     @State private var localIsMovingMode = false
     @State private var longPressWorkItem: DispatchWorkItem? = nil
     @State private var didBeginKeyboardPreservingTouch = false
+    private let hitTestingDisabledForUITests =
+        ProcessInfo.processInfo.environment["AISS_DISABLE_SUBTITLE_BOUNDARY_HANDLE_HIT_TESTING"] == "1"
 
     var body: some View {
         let originalWidth = BoundaryHandleInteractionTuning.touchTargetSize
@@ -104,6 +106,7 @@ struct SubtitleBoundaryArrowHandleView: View {
                 onSelectSegment()
             }
         )
+        .allowsHitTesting(!hitTestingDisabledForUITests)
         .accessibilityLabel(edge == .start ? "Start segment arrow handle" : "End segment arrow handle")
         .accessibilityValue(arrowVisualState.accessibilityValue)
         .accessibilityIdentifier(edge == .start ? "handle.subtitle_arrow.start" : "handle.subtitle_arrow.end")
@@ -367,6 +370,8 @@ struct DiamondHandleView: View {
     @State private var releaseGraceToken = UUID()
     @State private var isHovered = false
     @State private var didBeginKeyboardPreservingTouch = false
+    private let hitTestingDisabledForUITests =
+        ProcessInfo.processInfo.environment["AISS_DISABLE_SUBTITLE_BOUNDARY_HANDLE_HIT_TESTING"] == "1"
 
     var body: some View {
         DesktopLikeDiamondView(visualState: diamondVisualState)
@@ -386,6 +391,7 @@ struct DiamondHandleView: View {
             }
             .highPriorityGesture(dragGesture)
             .simultaneousGesture(keyboardPreservingTouchGesture)
+            .allowsHitTesting(!hitTestingDisabledForUITests)
             .accessibilityLabel(edge == .start ? "Start diamond handle" : "End diamond handle")
             .accessibilityValue(diamondVisualState.accessibilityValue)
             .accessibilityIdentifier(edge == .start ? "handle.diamond.start" : "handle.diamond.end")

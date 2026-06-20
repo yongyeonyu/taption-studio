@@ -181,6 +181,10 @@ extension SegmentTimelineBlockView {
     func handleTouchSelectionEnded(_ value: DragGesture.Value) {
         guard !isInteractionLocked, !isTextEditing, !block.segment.isGap else { return }
         guard abs(value.translation.width) < 8, abs(value.translation.height) < 8 else { return }
+        if shouldTransferEditingSessionOnSingleTap {
+            onBeginTextEditing(block.segment.id)
+            return
+        }
         let isDoubleTap = SharedDoubleTapLocationFilterStore.shared.shouldTreatTapAsDoubleTap(
             key: "timeline-subtitle:\(block.segment.id.uuidString)",
             location: value.location,

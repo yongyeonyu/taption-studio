@@ -796,6 +796,31 @@ struct KeyboardNavigationOverlayPolicyTests {
         )
     }
 
+    @Test func focusedTextInputHideBeatsNavigationPreserveState() {
+        #expect(
+            KeyboardNavigationOverlayPolicy.shouldTreatFocusedTextInputHideAsExplicit(
+                hasEditingSession: true,
+                hasFocusedTextInput: true,
+                isFloatingNavigationInteractionActive: false
+            )
+        )
+        #expect(
+            !KeyboardNavigationOverlayPolicy.shouldPreserveKeyboardHideForNavigationFocus(
+                isKeyboardRetentionActive: true,
+                isBlockingFocusAcquisitionForKeyboardHide: true,
+                hasRecentKeyboardPreservingTouch: true,
+                isExplicitFocusedTextInputHide: true
+            )
+        )
+        #expect(
+            KeyboardNavigationOverlayPolicy.shouldPreserveKeyboardHideForNavigationFocus(
+                isKeyboardRetentionActive: true,
+                isBlockingFocusAcquisitionForKeyboardHide: true,
+                hasRecentKeyboardPreservingTouch: false
+            )
+        )
+    }
+
     @Test func softwareKeyboardDidHideFinalizesEditingEvenIfFocusFlagHasNotBlurredYet() {
         #expect(
             KeyboardNavigationOverlayPolicy.shouldFinalizeEditingOnSoftwareKeyboardDidHide(

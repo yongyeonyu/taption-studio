@@ -369,13 +369,15 @@ struct SubtitleFrameTrackView: View {
                     )
                 )
             }
+            let chromeActiveSubtitleID = context.activeSubtitleID
+            let chromeEditingSubtitleID = context.isPlaying ? nil : context.editingSubtitleID
             ZStack(alignment: .topLeading) {
                 Rectangle().fill(Color.clear)
                 SubtitleSegmentTrackCanvasLayer(
                     renderBlocks: visibleRenderBlocks,
-                    activeSubtitleID: context.activeSubtitleID,
+                    activeSubtitleID: chromeActiveSubtitleID,
                     selectedSubtitleID: context.selectedSubtitleID,
-                    editingSubtitleID: context.editingSubtitleID,
+                    editingSubtitleID: chromeEditingSubtitleID,
                     overlappingSubtitleIDs: renderedOverlapSegmentIDs,
                     boundaryDragAdjustedSegmentIDs: renderedBoundaryDragAdjustedSegmentIDsForDisplay,
                     longPressSelectedSegmentIDs: renderedLongPressSelectionIDs,
@@ -410,7 +412,7 @@ struct SubtitleFrameTrackView: View {
                         callbacks.onSelectSubtitleSegment(selectedSegmentID, preferredFrame)
                     }
 
-                    let isActiveBlock = segmentID == context.activeSubtitleID || segmentID == context.selectedSubtitleID
+                    let isActiveBlock = segmentID == chromeActiveSubtitleID || segmentID == context.selectedSubtitleID
                     let isSelectedBlock = segmentID == context.selectedSubtitleID
                     let isTextEditingBlock = context.editingSubtitleID == segmentID
                     let hasUnsavedTextChangeBlock = context.unsavedSubtitleChanges.hasTextChange(for: segmentID)
@@ -487,9 +489,9 @@ struct SubtitleFrameTrackView: View {
                 ForEach(visibleBlockLayouts) { blockLayout in
                     SegmentTimelineChromeOverlayView(
                         segment: blockLayout.block.segment,
-                        activeSubtitleID: context.activeSubtitleID,
+                        activeSubtitleID: chromeActiveSubtitleID,
                         selectedSubtitleID: context.selectedSubtitleID,
-                        editingSubtitleID: context.editingSubtitleID,
+                        editingSubtitleID: chromeEditingSubtitleID,
                         overlappingSubtitleIDs: renderedOverlapSegmentIDs,
                         boundaryDragAdjustedSegmentIDs: renderedBoundaryDragAdjustedSegmentIDsForDisplay,
                         longPressSelectedSegmentIDs: renderedLongPressSelectionIDs,

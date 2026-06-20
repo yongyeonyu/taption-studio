@@ -38,6 +38,42 @@ struct PlaybackSubtitleSyncTests {
         )
     }
 
+    @Test func activeSubtitleResolvesToNilInSilenceGapInBothModes() {
+        let first = SubtitleSegment(index: 1, start: 1.0, end: 2.0, text: "First")
+        let second = SubtitleSegment(index: 2, start: 3.0, end: 4.0, text: "Second")
+        let subtitles = [first, second]
+
+        #expect(
+            PlaybackSubtitleSync.resolvedActiveSubtitleID(
+                in: subtitles,
+                currentFrame: 15,
+                fps: 30,
+                selectedSubtitleID: nil,
+                isPlaying: false
+            ) == nil
+        )
+
+        #expect(
+            PlaybackSubtitleSync.resolvedActiveSubtitleID(
+                in: subtitles,
+                currentFrame: 75,
+                fps: 30,
+                selectedSubtitleID: nil,
+                isPlaying: false
+            ) == nil
+        )
+
+        #expect(
+            PlaybackSubtitleSync.resolvedActiveSubtitleID(
+                in: subtitles,
+                currentFrame: 135,
+                fps: 30,
+                selectedSubtitleID: nil,
+                isPlaying: false
+            ) == nil
+        )
+    }
+
     @Test func activeSubtitleTextMatchesEditorDisplayText() {
         let subtitle = SubtitleSegment(index: 1, start: 0, end: 1, text: "Line", source: "detail")
         let gap = SubtitleSegment(index: 0, start: 1, end: 2, text: "", isGap: true)

@@ -71,6 +71,23 @@ struct EditorFrameLayoutTests {
         #expect(layout.slot(for: .specialButtons)?.frame.isAlmostEqual(to: CGRect(x: 740, y: 220, width: 100, height: 280)) == true)
     }
 
+    @Test func landscapeEditingVideoStartXShiftsPlaybackLeftBeforeRailOverlap() throws {
+        let layout = try #require(EditorFrameLayout.landscapeEditing(
+            containerSize: CGSize(width: 1000, height: 800),
+            topReservedHeight: 100,
+            keyboardHeight: 300,
+            videoStartX: 10
+        ))
+        let mainPlayback = try #require(layout.slot(for: .mainPlayback))
+        let specialButtons = try #require(layout.slot(for: .specialButtons))
+        let videoPlayer = try #require(layout.slot(for: .videoPlayer))
+
+        #expect(mainPlayback.percentRect == EditorFramePercentRect(minX: -24, maxX: 0, minY: 0, maxY: 18))
+        #expect(mainPlayback.frame.isAlmostEqual(to: CGRect(x: 260, y: 428, width: 240, height: 72)))
+        #expect(mainPlayback.frame.maxX <= specialButtons.frame.minX)
+        #expect(mainPlayback.frame.maxX <= videoPlayer.frame.minX)
+    }
+
     @Test func landscapeEditingVideoStartXClampsToUsableControlRail() {
         #expect(EditorFrameLayout.clampedLandscapeEditingVideoStartX(2) == 10)
         #expect(EditorFrameLayout.clampedLandscapeEditingVideoStartX(18) == 18)
@@ -108,6 +125,57 @@ struct EditorFrameLayoutTests {
 
         #expect(!layout.validatesNoOverlaps())
         #expect(layout.validatesNoOverlaps(allowingOverlapFor: [.mainPlayback]))
+    }
+
+    @Test func landscapeEditingSmallerAndLargerIPadsKeepKeyboardEdgeContracts() throws {
+        let air11Layout = try #require(EditorFrameLayout.landscapeEditing(
+            containerSize: CGSize(width: 1180, height: 820),
+            topReservedHeight: 102,
+            keyboardHeight: 383
+        ))
+        let proLayout = try #require(EditorFrameLayout.landscapeEditing(
+            containerSize: CGSize(width: 1366, height: 1024),
+            topReservedHeight: 102,
+            keyboardHeight: 383
+        ))
+
+        let airMainPlayback = try #require(air11Layout.slot(for: .mainPlayback))
+        let airSpecialButtons = try #require(air11Layout.slot(for: .specialButtons))
+        let proMainPlayback = try #require(proLayout.slot(for: .mainPlayback))
+        let proSpecialButtons = try #require(proLayout.slot(for: .specialButtons))
+
+        #expect(airMainPlayback.frame.maxY == air11Layout.keyboardTopY)
+        #expect(airSpecialButtons.frame.maxY == air11Layout.keyboardTopY)
+        #expect(proMainPlayback.frame.maxY == proLayout.keyboardTopY)
+        #expect(proSpecialButtons.frame.maxY == proLayout.keyboardTopY)
+
+        #expect(airMainPlayback.frame.height < proMainPlayback.frame.height)
+        #expect(airSpecialButtons.frame.height < proSpecialButtons.frame.height)
+        #expect(air11Layout.validatesNoOverlaps(allowingOverlapFor: [.mainPlayback]))
+        #expect(proLayout.validatesNoOverlaps(allowingOverlapFor: [.mainPlayback]))
+    }
+
+    @Test func landscapeEditingFullKeyboardFrameKeepsOriginAboveSimulatorKeyboardChrome() throws {
+        let layout = try #require(EditorFrameLayout.landscapeEditing(
+            containerSize: CGSize(width: 1180, height: 820),
+            topReservedHeight: 102,
+            keyboardHeight: EditorFrameLayout.landscapeEditingVisibleKeyboardHeight(from: 463)
+        ))
+        let mainPlayback = try #require(layout.slot(for: .mainPlayback))
+        let specialButtons = try #require(layout.slot(for: .specialButtons))
+        let videoPlayer = try #require(layout.slot(for: .videoPlayer))
+
+        #expect(layout.keyboardTopY == 357)
+        #expect(mainPlayback.frame.maxY == layout.keyboardTopY)
+        #expect(specialButtons.frame.maxY == layout.keyboardTopY)
+        #expect(videoPlayer.frame.maxY == layout.keyboardTopY)
+        #expect(mainPlayback.frame.midX == layout.frameWidth / 2)
+        #expect(layout.validatesNoOverlaps(allowingOverlapFor: [.mainPlayback]))
+    }
+
+    @Test func landscapeEditingVisibleKeyboardHeightKeepsFullKeyboardFrame() {
+        #expect(EditorFrameLayout.landscapeEditingVisibleKeyboardHeight(from: 383) == 383)
+        #expect(EditorFrameLayout.landscapeEditingVisibleKeyboardHeight(from: 463) == 463)
     }
 
     @Test func landscapeEditingRequiresVisibleKeyboardFrameSpace() {

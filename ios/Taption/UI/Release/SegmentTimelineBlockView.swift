@@ -62,6 +62,8 @@ struct SegmentTimelineBlockView: View {
     @State var didPrimeTouchSelection = false
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
     private let textCommitDebounceNanoseconds: UInt64 = 180_000_000
+    private let timelineBodyDoubleTapUITestOverlayEnabled =
+        ProcessInfo.processInfo.environment["AISS_ENABLE_TIMELINE_BODY_DOUBLE_TAP_OVERLAY"] == "1"
 
     init(
         block: SegmentTimelineBlock,
@@ -229,7 +231,9 @@ struct SegmentTimelineBlockView: View {
                 )
                 .overlay(segmentChromeOverlay)
                 .contentShape(Rectangle())
-                .accessibilityElement(children: .contain)
+                .accessibilityElement(
+                    children: (isTextEditing || timelineBodyDoubleTapUITestOverlayEnabled) ? .contain : .ignore
+                )
                 .accessibilityLabel("Subtitle segment")
                 .accessibilityValue(segmentAccessibilityValue)
                 .accessibilityIdentifier("tile.subtitle_segment.\(segment.index)")
@@ -281,6 +285,26 @@ struct SegmentTimelineBlockView: View {
                                 onCancelLongPressMerge()
                             }
                         )
+                        .allowsHitTesting(true)
+                    }
+                }
+                .overlay {
+                    if timelineBodyDoubleTapUITestOverlayEnabled && !isInteractionLocked && !isTextEditing {
+                        GeometryReader { geometry in
+                            let horizontalInset = max(blockEdgeInset + 28, 40)
+                            let bodyWidth = max(geometry.size.width - (horizontalInset * 2), 1)
+                            Color.white.opacity(0.001)
+                                .contentShape(Rectangle())
+                                .frame(width: bodyWidth, height: max(geometry.size.height - 8, 1))
+                                .position(x: geometry.size.width / 2, y: geometry.size.height / 2)
+                                .accessibilityElement(children: .ignore)
+                                .accessibilityLabel("Subtitle segment body")
+                                .accessibilityIdentifier("button.subtitle_timeline_body.\(segment.index)")
+                                .accessibilityAddTraits(.isButton)
+                                .onTapGesture(count: 2) {
+                                    onBeginTextEditing(segment.id)
+                                }
+                        }
                         .allowsHitTesting(true)
                     }
                 }

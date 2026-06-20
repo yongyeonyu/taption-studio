@@ -47,6 +47,13 @@ struct VideoPlayerPanelView: View {
                 )
 
                 ZStack {
+                    Rectangle()
+                        .fill(Color.white.opacity(0.001))
+                        .contentShape(Rectangle())
+                        .accessibilityElement()
+                        .accessibilityIdentifier("panel.video_player")
+                        .allowsHitTesting(false)
+
                     VideoWidgetEditingDismissOverlay(
                         isActive: shouldInterceptEditingDismiss,
                         onDismiss: onDismissEditingTouch
@@ -270,7 +277,6 @@ struct VideoPlayerPanelView: View {
                 }
                 .simultaneousGesture(keyboardPreservingTouchGesture)
                 .accessibilityElement(children: .contain)
-                .accessibilityIdentifier("panel.video_player")
                 .onDisappear {
                     endKeyboardPreservingTouchIfNeeded()
                 }
@@ -870,46 +876,8 @@ struct VerticalVolumeSlider: View {
                 .fill(Color.black.opacity(0.3))
         )
         .opacity(isInteracting ? 1.0 : 0.3)
-        .background(
-            GeometryReader { geo in
-                Color.clear
-                    .onAppear {
-                        let globalFrame = geo.frame(in: .global)
-                        VolumeSliderWindowOverlayManager.shared.install(
-                            frame: globalFrame,
-                            trackHeight: volumeTrackHeight,
-                            verticalPadding: volumeSliderTrackVerticalPadding,
-                            currentVolume: volume
-                        )
-                        VolumeSliderWindowOverlayManager.shared.onDragBegan = {
-                            applyVolumeInteractionStart()
-                        }
-                        VolumeSliderWindowOverlayManager.shared.onVolumeChanged = { newVolume in
-                            applyVolume(newVolume)
-                        }
-                        VolumeSliderWindowOverlayManager.shared.onDragEnded = { finalVolume in
-                            applyVolume(finalVolume)
-                            finalizeDragDirect()
-                        }
-                    }
-                    .onChange(of: geo.frame(in: .global)) { _, newFrame in
-                        if VolumeSliderWindowOverlayManager.shared.isInstalled {
-                            VolumeSliderWindowOverlayManager.shared.install(
-                                frame: newFrame,
-                                trackHeight: volumeTrackHeight,
-                                verticalPadding: volumeSliderTrackVerticalPadding,
-                                currentVolume: volume
-                            )
-                        }
-                    }
-            }
-        )
         .onDisappear {
             endKeyboardPreservingTouchIfNeeded()
-            VolumeSliderWindowOverlayManager.shared.uninstall()
-        }
-        .onChange(of: volume) { _, newValue in
-            VolumeSliderWindowOverlayManager.shared.setVolume(newValue)
         }
 
 

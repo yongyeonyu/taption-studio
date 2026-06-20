@@ -17,7 +17,6 @@ struct TimelineViewportGestureModifier: ViewModifier {
     func body(content: Content) -> some View {
         let base = content
             .contentShape(Rectangle())
-            .accessibilityValue("Timeline zoom \(Int((zoomState.scale * 100).rounded())) percent")
         if allowsPan, allowsPinch {
             base.simultaneousGesture(pinchGesture)
                 .gesture(panGesture)

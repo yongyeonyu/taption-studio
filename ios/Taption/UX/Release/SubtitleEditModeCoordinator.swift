@@ -197,6 +197,36 @@ extension EditorCanvasView {
         // the selected segment so follow-up scrubs do not start from stale
         // player time.
         onSelectSubtitleWithPlayhead(targetID, nil)
+        let targetSegment = subtitles.first { $0.id == targetID }
+        let targetFrameRange = targetSegment.map {
+            FrameClockSync.segmentFrameRange(for: $0, fps: videoState.normalizedFPS)
+        }
+        var selectionTraceFields: [String: AutomationLogValue] = [
+            "new_selected_subtitle_id": .string(targetID.uuidString),
+            "is_fast_navigation_focus_target": .bool(true),
+            "is_existing_editing_target": .bool(true),
+            "cleared_stale_pending_transfer": .bool(false),
+            "stale_pending_transfer_id": .string(""),
+            "selected_segment_is_gap": .bool(index.isGap(targetID))
+        ]
+        selectionTraceFields.merge(
+            AutomationLogger.segmentFields(
+                prefix: "selected_segment",
+                segment: targetSegment,
+                fps: videoState.normalizedFPS
+            ),
+            uniquingKeysWith: { _, new in new }
+        )
+        if let targetFrameRange {
+            selectionTraceFields["video_current_frame"] = .int(targetFrameRange.lowerBound)
+        }
+        logEditorInteractionTrace(
+            action: "selected_subtitle_change",
+            phase: "applied_existing_editing_target",
+            source: "keyboard_navigation",
+            fields: selectionTraceFields,
+            flush: true
+        )
         timelineSelectionFollowBehavior = .center
         timelineSelectionFocusToken = "subtitle-edit-vertical-nav:\(targetID.uuidString):\(UUID().uuidString)"
         ensureVisibleTimelineContextForVerticalSubtitleNavigation()

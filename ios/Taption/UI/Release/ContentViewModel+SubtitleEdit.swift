@@ -209,6 +209,18 @@ extension ContentViewModel {
         )
     }
 
+    func clearSubtitleSelection() {
+        selectedSubtitleID = nil
+        clearPlaybackSelectionPreservation()
+        if voiceScriptState.isActive {
+            voiceScriptState.selectedSegmentID = nil
+        }
+        logAutomation(
+            "subtitle_selection_cleared",
+            fields: ["status": .string("ok")]
+        )
+    }
+
     func selectSubtitleAndSyncPlayback(_ segmentID: UUID, preferredFrame: Int? = nil) {
         guard let segment = subtitle(for: segmentID) else { return }
         let fps = videoState.normalizedFPS
@@ -226,7 +238,7 @@ extension ContentViewModel {
             for: segmentID,
             expectedFrameRange: segmentRange.lowerBound...upperPlayableFrame
         )
-        seek(toFrame: targetFrame, exact: true, clearsSelection: false)
+        seek(toFrame: targetFrame, exact: true, clearsSelection: false, preservesSubtitleSelection: true)
         selectedSubtitleID = segmentID
         if voiceScriptState.isActive {
             voiceScriptState.selectedSegmentID = segmentID

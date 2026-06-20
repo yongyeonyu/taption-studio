@@ -270,7 +270,8 @@ extension EditorCanvasView {
                         onScrubWaveformToFrame(
                             frame,
                             finished,
-                            !timelineZoomState.isFitToView
+                            !timelineZoomState.isFitToView,
+                            shouldPreserveTextEditingDuringTimelineScrub
                         )
                     },
                     requestSubtitleSplit: { segmentID, splitFrame in
@@ -359,7 +360,7 @@ extension EditorCanvasView {
                 onEditorLayoutResizePreferenceChanged: { preference in
                     activeEditorLayoutPreference = preference
                 },
-                onDismissEditingTouch: dismissActiveSubtitleEditor,
+                onDismissEditingTouch: { dismissActiveSubtitleEditor() },
                 onBeginTextEditing: beginTimelineSubtitleTextEditing,
                 onTextFocusChanged: handleTimelineTextFocusChanged,
                 onKeyboardEscapePressed: handleKeyboardEscapePressed
@@ -383,7 +384,7 @@ extension EditorCanvasView {
                 if preservesVideoKeyboardOnTouch {
                     beginKeyboardNavigationInteraction()
                 }
-                onTogglePlayback()
+                togglePlaybackUsingSharedFocusSync()
                 if preservesVideoKeyboardOnTouch {
                     DispatchQueue.main.async {
                         endKeyboardNavigationInteraction()
@@ -408,7 +409,7 @@ extension EditorCanvasView {
                 preservesKeyboardOnTouch: preservesVideoKeyboardOnTouch,
                 onKeyboardPreservingTouchBegan: beginKeyboardNavigationInteraction,
                 onKeyboardPreservingTouchEnded: endKeyboardNavigationInteraction,
-                onTogglePlayback: onTogglePlayback,
+                onTogglePlayback: togglePlaybackUsingSharedFocusSync,
                 onSeekZero: onSeekZero,
                 onRequestFrameJump: requestVideoFrameJump,
                 onRequestVideoInfo: requestVideoInfo
@@ -473,7 +474,8 @@ extension EditorCanvasView {
                     onScrubWaveformToFrame(
                         frame,
                         finished,
-                        !timelineZoomState.isFitToView
+                        !timelineZoomState.isFitToView,
+                        shouldPreserveTextEditingDuringTimelineScrub
                     )
                 },
                 activeSubtitleText: activeSubtitleText,
@@ -571,7 +573,7 @@ extension EditorCanvasView {
                 callbacks: TimelineInteractionCallbacks(
                     onTouchSelectSubtitleSegment: touchSelectTimelineSubtitleSegment,
                     onSelectSubtitleSegment: selectTimelineSubtitleSegment,
-                    onDismissEditingTouch: dismissActiveSubtitleEditor,
+                    onDismissEditingTouch: { dismissActiveSubtitleEditor() },
                     onAddSubtitleFromSilenceSegment: onAddSubtitleFromSilenceSegment,
                     onRequestSilencePlayheadAdd: requestSilencePlayheadAdd,
                     onBeginSubtitleTextEditing: beginTimelineSubtitleTextEditing,
@@ -606,7 +608,7 @@ extension EditorCanvasView {
                         onAssignNextSpeaker(segmentID, nil, nil)
                     },
                     onScrubToFrame: scrubGlobalCanvasTimelineNavigation,
-                    onTogglePlayback: onTogglePlayback,
+                    onTogglePlayback: togglePlaybackUsingSharedFocusSync,
                     onToggleSelectedSubtitleLoopPlayback: onToggleSelectedSubtitleLoopPlayback,
                     onSelectPreviousVoiceScriptSegment: onSelectPreviousVoiceScriptSegment,
                     onSelectNextVoiceScriptSegment: onSelectNextVoiceScriptSegment,
@@ -737,7 +739,7 @@ extension EditorCanvasView {
                 isPlaying: isPlaying,
                 onJumpBackward: onJumpBackward,
                 onStepBackwardFrame: onStepBackwardFrame,
-                onTogglePlayback: onTogglePlayback,
+                onTogglePlayback: togglePlaybackUsingSharedFocusSync,
                 onStepForwardFrame: onStepForwardFrame,
                 onJumpForward: onJumpForward,
                 onSaveSRT: {

@@ -13,11 +13,14 @@ struct EditorTapDismissOverlay: View {
 
 struct TouchWidgetEditPopupLayer: View {
     let subtitleSplitDraft: SubtitleSplitDraftState?
+    let silencePlayheadAddDraft: SilencePlayheadAddDraftState?
     let subtitleMergeProposal: SubtitleSegmentMergeProposal?
     let subtitleSelectionActionState: SubtitleSegmentSelectionActionState?
     let onCancelSubtitleSplit: () -> Void
     let onSubtitleSplitCursorChanged: (Int) -> Void
     let onConfirmSubtitleSplit: (String, String) -> Void
+    let onCancelSilencePlayheadAdd: () -> Void
+    let onConfirmSilencePlayheadAdd: (SilencePlayheadAddDirection) -> Void
     let onCancelSubtitleMergeProposal: () -> Void
     let onConfirmSubtitleMerge: (SubtitleMergeStyle) -> Void
     let onConfirmSubtitleOverwrite: () -> Void
@@ -28,7 +31,10 @@ struct TouchWidgetEditPopupLayer: View {
     let onConfirmDeleteSubtitleSelection: () -> Void
 
     var isPresented: Bool {
-        subtitleSplitDraft != nil || subtitleMergeProposal != nil || subtitleSelectionActionState != nil
+        subtitleSplitDraft != nil
+            || silencePlayheadAddDraft != nil
+            || subtitleMergeProposal != nil
+            || subtitleSelectionActionState != nil
     }
 
     var body: some View {
@@ -38,6 +44,13 @@ struct TouchWidgetEditPopupLayer: View {
                     draft: draft,
                     onCursorChanged: onSubtitleSplitCursorChanged,
                     onSplit: onConfirmSubtitleSplit
+                )
+            }
+        } else if let draft = silencePlayheadAddDraft {
+            TouchWidgetPopupContainer(onCancel: onCancelSilencePlayheadAdd) {
+                SilencePlayheadAddPopupView(
+                    draft: draft,
+                    onAdd: onConfirmSilencePlayheadAdd
                 )
             }
         } else if let proposal = subtitleMergeProposal {
@@ -59,6 +72,62 @@ struct TouchWidgetEditPopupLayer: View {
                 )
             }
         }
+    }
+}
+
+struct SilencePlayheadAddPopupView: View {
+    let draft: SilencePlayheadAddDraftState
+    let onAdd: (SilencePlayheadAddDirection) -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text(AppUIStrings.silencePlayheadAddTitle)
+                .font(.system(size: 22, weight: .bold))
+                .foregroundStyle(Color.white)
+
+            HStack(spacing: 12) {
+                directionButton(
+                    direction: .previous,
+                    title: AppUIStrings.silencePlayheadPreviousTitle,
+                    accessibilityID: "button.silence_playhead_add.previous"
+                )
+                directionButton(
+                    direction: .next,
+                    title: AppUIStrings.silencePlayheadNextTitle,
+                    accessibilityID: "button.silence_playhead_add.next"
+                )
+            }
+        }
+        .padding(16)
+        .frame(maxWidth: 520, alignment: .leading)
+        .background(Color(red: 0.035, green: 0.038, blue: 0.042))
+        .overlay(RoundedRectangle(cornerRadius: 0).stroke(Color.cyan.opacity(0.74), lineWidth: 1))
+        .shadow(color: Color.black.opacity(0.5), radius: 18, x: 0, y: 10)
+        .contentShape(Rectangle())
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(AppUIStrings.silencePlayheadAddTitle)
+        .accessibilityIdentifier("popup.silence_playhead_add")
+    }
+
+    private func directionButton(
+        direction: SilencePlayheadAddDirection,
+        title: String,
+        accessibilityID: String
+    ) -> some View {
+        let isEnabled = draft.subtitleSegment(direction: direction) != nil
+
+        return Button(title) {
+            onAdd(direction)
+        }
+        .buttonStyle(.plain)
+        .font(.system(size: 18, weight: .bold))
+        .foregroundStyle(Color.black.opacity(isEnabled ? 1 : 0.5))
+        .frame(maxWidth: .infinity)
+        .frame(height: 44)
+        .background(Color.cyan.opacity(isEnabled ? 0.95 : 0.32))
+        .opacity(isEnabled ? 1 : 0.68)
+        .disabled(!isEnabled)
+        .accessibilityIdentifier(accessibilityID)
     }
 }
 

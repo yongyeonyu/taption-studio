@@ -3,19 +3,31 @@ import AVFoundation
 import UIKit
 
 extension ContentViewModel {
-    func togglePlayback() {
+    func togglePlayback(preservingSubtitleSelection: Bool = false) {
         guard player != nil else { return }
         if isPlaying {
+            preservesSelectedSubtitleDuringPlaybackSync = false
+            preservesSelectedSubtitleAfterPlaybackStopsUntil = 0
             playbackController.pause()
             setPlaybackActive(false)
         } else {
             // A stale scrub preview frame can pin the timeline even after playback resumes.
             activeTimelineScrubPreviewFrame = nil
+            preservesSelectedSubtitleDuringPlaybackSync = false
+            preservesSelectedSubtitleAfterPlaybackStopsUntil = 0
+            pendingPlaybackSelectionOverride = nil
             selectedSubtitleID = nil
             playbackController.play()
             setPlaybackActive(true)
         }
-        logAutomation("video_playback_toggled", fields: ["is_playing": .bool(isPlaying)])
+        logAutomation(
+            "video_playback_toggled",
+            fields: [
+                "is_playing": .bool(isPlaying),
+                "requested_preserves_selected_subtitle": .bool(preservingSubtitleSelection),
+                "preserves_selected_subtitle": .bool(preservesSelectedSubtitleDuringPlaybackSync)
+            ]
+        )
     }
 
     func toggleSelectedSubtitleLoopPlayback() {
@@ -78,14 +90,24 @@ extension ContentViewModel {
         logAutomation("video_seek_zero", fields: ["target_sec": .double(0)])
     }
 
-    func scrubWaveform(toFrame frame: Int, finished: Bool, timelineIsExpanded: Bool = false) {
+    func scrubWaveform(
+        toFrame frame: Int,
+        finished: Bool,
+        timelineIsExpanded: Bool = false,
+        preservesSubtitleSelection: Bool = false
+    ) {
         guard editableTimelineTotalFrames > 0 else { return }
         let rawFrame = FrameClockSync.clampedFrame(frame, totalFrames: editableTimelineTotalFrames)
         let targetFrame = snapPlayheadFrameToVAD(rawFrame, timelineIsExpanded: timelineIsExpanded)
         guard targetFrame != videoState.currentFrame || finished else { return }
         activeTimelineScrubPreviewFrame = finished ? nil : targetFrame
-        selectedSubtitleID = nil
-        previewTimelinePosition(toFrame: targetFrame)
+        if !preservesSubtitleSelection {
+            selectedSubtitleID = nil
+        }
+        previewTimelinePosition(
+            toFrame: targetFrame,
+            preservesSubtitleSelection: preservesSubtitleSelection
+        )
         let now = ProcessInfo.processInfo.systemUptime
         let interval = timelineIsExpanded
             ? TimelineScrubSeekPerformancePolicy.minimumPreviewInterval(
@@ -103,12 +125,17 @@ extension ContentViewModel {
         }
         seek(
             toFrame: targetFrame,
-            exact: PlaybackSeekPolicy.timelineScrubRequiresExactSeek(finished: finished)
+            exact: PlaybackSeekPolicy.timelineScrubRequiresExactSeek(finished: finished),
+            clearsSelection: !preservesSubtitleSelection,
+            preservesSubtitleSelection: preservesSubtitleSelection
         )
         if finished {
             logAutomation(
                 "timeline_waveform_scrubbed",
-                fields: ["target_frame": .int(targetFrame)]
+                fields: [
+                    "target_frame": .int(targetFrame),
+                    "preserves_subtitle_selection": .bool(preservesSubtitleSelection)
+                ]
             )
         }
     }
@@ -171,7 +198,8 @@ extension ContentViewModel {
         finished: Bool,
         timelineIsExpanded: Bool = false,
         avoidEdgeSubtitleSelection: Bool = false,
-        isTrackpadPlayheadScrub: Bool = false
+        isTrackpadPlayheadScrub: Bool = false,
+        preservesSubtitleSelection: Bool = false
     ) {
         guard editableTimelineTotalFrames > 0 else { return }
         let rawFrame = FrameClockSync.clampedFrame(frame, totalFrames: editableTimelineTotalFrames)
@@ -180,7 +208,10 @@ extension ContentViewModel {
         }
         let targetFrame = isTrackpadPlayheadScrub ? rawFrame : snapPlayheadFrameToVAD(rawFrame, timelineIsExpanded: timelineIsExpanded)
         activeTimelineScrubPreviewFrame = finished ? nil : targetFrame
-        previewTimelinePosition(toFrame: targetFrame)
+        previewTimelinePosition(
+            toFrame: targetFrame,
+            preservesSubtitleSelection: preservesSubtitleSelection
+        )
 
         let now = ProcessInfo.processInfo.systemUptime
         let interval = TimelineScrubSeekPerformancePolicy.minimumPreviewInterval(
@@ -197,17 +228,23 @@ extension ContentViewModel {
             seek(
                 toFrame: targetFrame,
                 exact: PlaybackSeekPolicy.timelineScrubRequiresExactSeek(finished: finished),
-                clearsSelection: false
+                clearsSelection: false,
+                preservesSubtitleSelection: preservesSubtitleSelection
             )
         }
-        syncTimelineNavigationSelection(
-            targetFrame: targetFrame,
-            allowEdgeFallback: !avoidEdgeSubtitleSelection
-        )
+        if !preservesSubtitleSelection {
+            syncTimelineNavigationSelection(
+                targetFrame: targetFrame,
+                allowEdgeFallback: !avoidEdgeSubtitleSelection
+            )
+        }
         if finished {
             logAutomation(
                 "timeline_navigation_scrubbed",
-                fields: ["target_frame": .int(targetFrame)]
+                fields: [
+                    "target_frame": .int(targetFrame),
+                    "preserves_subtitle_selection": .bool(preservesSubtitleSelection)
+                ]
             )
         }
     }

@@ -99,7 +99,7 @@ extension EditorCanvasView {
         TimelineInteractionCallbacks(
             onTouchSelectSubtitleSegment: touchSelectTimelineSubtitleSegment,
             onSelectSubtitleSegment: selectTimelineSubtitleSegment,
-            onDismissEditingTouch: dismissActiveSubtitleEditor,
+            onDismissEditingTouch: { dismissActiveSubtitleEditor() },
             onAddSubtitleFromSilenceSegment: onAddSubtitleFromSilenceSegment,
             onRequestSilencePlayheadAdd: requestSilencePlayheadAdd,
             onBeginSubtitleTextEditing: beginTimelineSubtitleTextEditing,
@@ -134,7 +134,7 @@ extension EditorCanvasView {
                 onAssignNextSpeaker(segmentID, nil, nil)
             },
             onScrubToFrame: scrubGlobalCanvasTimelineNavigation,
-            onTogglePlayback: onTogglePlayback,
+            onTogglePlayback: togglePlaybackUsingSharedFocusSync,
             onToggleSelectedSubtitleLoopPlayback: onToggleSelectedSubtitleLoopPlayback,
             onSelectPreviousVoiceScriptSegment: onSelectPreviousVoiceScriptSegment,
             onSelectNextVoiceScriptSegment: onSelectNextVoiceScriptSegment,

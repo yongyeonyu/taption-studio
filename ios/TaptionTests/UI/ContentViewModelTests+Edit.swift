@@ -46,6 +46,16 @@ extension ContentViewModelTests {
         #expect(model.activeSubtitleText == model.subtitles[0].text)
     }
 
+    @Test func clearingSubtitleSelectionRemovesSegmentFocus() {
+        let model = ContentViewModel(previewMode: true)
+        let selectedID = model.subtitles[0].id
+
+        model.selectSubtitle(selectedID)
+        model.clearSubtitleSelection()
+
+        #expect(model.selectedSubtitleID == nil)
+    }
+
     @Test func selectingSubtitleWithPlayheadSyncMovesToSegmentStartAndKeepsSelection() {
         let model = ContentViewModel(previewMode: false)
         let first = SubtitleSegment(index: 1, start: 1.0, end: 2.0, text: "First")
@@ -117,6 +127,39 @@ extension ContentViewModelTests {
 
         _ = model.syncPlaybackActiveSubtitleIfNeeded(currentFrame: 30)
         #expect(model.selectedSubtitleID == first.id)
+    }
+
+    @Test func selectingSubtitleWithPlayheadSyncAtBoundaryDefersGapSelectionUntilOverrideDisarms() {
+        let model = ContentViewModel(previewMode: false)
+        let first = SubtitleSegment(index: 1, start: 0.0, end: 2.0, text: "First")
+        let second = SubtitleSegment(index: 2, start: 2.0, end: 4.0, text: "Second")
+        model.videoState = VideoPresentationState(
+            currentTime: 2.0,
+            duration: 6,
+            currentFrame: 60,
+            totalFrames: 180,
+            fps: 30,
+            resolution: .zero,
+            sourceName: "boundary-sync.mp4"
+        )
+        model.subtitles = [first, second]
+        let expectedTrailingGapID = model.timelineSubtitles.first { segment in
+            segment.isGap && abs(segment.start - 4.0) < 0.0001
+        }?.id
+
+        model.selectSubtitleAndSyncPlayback(second.id)
+        #expect(model.pendingPlaybackSelectionOverride != nil)
+
+        _ = model.syncPlaybackActiveSubtitleIfNeeded(currentFrame: 120)
+        #expect(model.selectedSubtitleID == second.id)
+        #expect(model.pendingPlaybackSelectionOverride != nil)
+
+        _ = model.syncPlaybackActiveSubtitleIfNeeded(currentFrame: 90)
+        #expect(model.selectedSubtitleID == second.id)
+        #expect(model.pendingPlaybackSelectionOverride == nil)
+
+        _ = model.syncPlaybackActiveSubtitleIfNeeded(currentFrame: 120)
+        #expect(model.selectedSubtitleID == expectedTrailingGapID)
     }
 
     @Test func timelineScrubSelectsSilentGapRow() {
@@ -477,7 +520,7 @@ extension ContentViewModelTests {
         #expect(model.selectedSubtitleID == trailingGapID)
     }
 
-    @Test func playbackActiveSubtitleWinsOverSelectedRowWhilePlaying() {
+    @Test func playbackSyncMovesSelectionWithActiveSubtitleWhilePlaying() {
         let model = ContentViewModel(previewMode: false)
         let first = SubtitleSegment(index: 1, start: 0, end: 1, text: "First")
         let second = SubtitleSegment(index: 2, start: 2, end: 3, text: "Second")
@@ -496,9 +539,200 @@ extension ContentViewModelTests {
         #expect(model.activeSubtitleID == first.id)
 
         model.isPlaying = true
+        _ = model.syncPlaybackActiveSubtitleIfNeeded(currentFrame: 75)
 
         #expect(model.activeSubtitleID == second.id)
+        #expect(model.selectedSubtitleID == second.id)
+    }
+
+    @Test func togglePlaybackIgnoresRequestedSelectionPreservation() {
+        let model = ContentViewModel(previewMode: false)
+        let first = SubtitleSegment(index: 1, start: 0, end: 1, text: "First")
+        let asset = AVURLAsset(url: URL(fileURLWithPath: "/tmp/edit-playback-focus.mov"))
+        let video = PhotoLibraryVideoPlaybackAsset(
+            localIdentifier: "edit-playback-focus",
+            displayName: "Edit Playback Focus.mov",
+            asset: asset
+        )
+        model.loadPhotoLibraryVideo(video)
+        model.videoState = VideoPresentationState(
+            currentTime: 0,
+            duration: 4,
+            currentFrame: 0,
+            totalFrames: 120,
+            fps: 30,
+            resolution: .zero,
+            sourceName: "Edit Playback Focus.mov"
+        )
+        model.subtitles = [first]
+        model.selectedSubtitleID = first.id
+        model.preservesSelectedSubtitleDuringPlaybackSync = true
+        model.preservesSelectedSubtitleAfterPlaybackStopsUntil = .greatestFiniteMagnitude
+
+        model.togglePlayback(preservingSubtitleSelection: true)
+
+        #expect(model.player != nil)
+        #expect(model.isPlaying == true)
+        #expect(!model.preservesSelectedSubtitleDuringPlaybackSync)
+        #expect(model.preservesSelectedSubtitleAfterPlaybackStopsUntil == 0)
+        #expect(model.selectedSubtitleID == nil)
+    }
+
+    @Test func playbackSyncUsesSharedSelectionWhenPreservationIsCleared() {
+        let model = ContentViewModel(previewMode: false)
+        let first = SubtitleSegment(index: 1, start: 0, end: 1, text: "First")
+        let second = SubtitleSegment(index: 2, start: 2, end: 3, text: "Second")
+        model.videoState = VideoPresentationState(
+            currentTime: 2.5,
+            duration: 4,
+            currentFrame: 75,
+            totalFrames: 120,
+            fps: 30,
+            resolution: .zero,
+            sourceName: "sync.mp4"
+        )
+        model.subtitles = [first, second]
+        model.selectedSubtitleID = first.id
+        model.isPlaying = true
+        model.preservesSelectedSubtitleDuringPlaybackSync = true
+
+        model.clearPlaybackSelectionPreservation()
+        _ = model.syncPlaybackActiveSubtitleIfNeeded(currentFrame: 75)
+
+        #expect(!model.preservesSelectedSubtitleDuringPlaybackSync)
+        #expect(model.preservesSelectedSubtitleAfterPlaybackStopsUntil == 0)
+        #expect(model.selectedSubtitleID == second.id)
+        #expect(model.activeSubtitleID == second.id)
+    }
+
+    @Test func timelineScrubSelectionFollowsPlayheadWhenPreservationIsDisabled() {
+        let model = ContentViewModel(previewMode: false)
+        let first = SubtitleSegment(index: 1, start: 0, end: 1, text: "First")
+        let second = SubtitleSegment(index: 2, start: 2, end: 3, text: "Second")
+        model.videoState = VideoPresentationState(
+            currentTime: 0,
+            duration: 4,
+            currentFrame: 0,
+            totalFrames: 120,
+            fps: 30,
+            resolution: .zero,
+            sourceName: "scrub.mp4"
+        )
+        model.subtitles = [first, second]
+        model.selectedSubtitleID = first.id
+
+        model.scrubTimelineNavigation(
+            toFrame: 75,
+            finished: false
+        )
+
+        #expect(model.videoState.currentFrame == 75)
+        #expect(model.selectedSubtitleID == second.id)
+        #expect(model.lastPlaybackActiveSubtitleID == second.id)
+    }
+
+    @Test func timelineScrubPreservesSubtitleSelectionWhenRequested() {
+        let model = ContentViewModel(previewMode: false)
+        let first = SubtitleSegment(index: 1, start: 0, end: 1, text: "First")
+        let second = SubtitleSegment(index: 2, start: 2, end: 3, text: "Second")
+        model.videoState = VideoPresentationState(
+            currentTime: 0,
+            duration: 4,
+            currentFrame: 0,
+            totalFrames: 120,
+            fps: 30,
+            resolution: .zero,
+            sourceName: "scrub.mp4"
+        )
+        model.subtitles = [first, second]
+        model.selectedSubtitleID = first.id
+
+        model.scrubTimelineNavigation(
+            toFrame: 75,
+            finished: false,
+            preservesSubtitleSelection: true
+        )
+
+        #expect(model.videoState.currentFrame == 75)
         #expect(model.selectedSubtitleID == first.id)
+        #expect(model.lastPlaybackActiveSubtitleID == second.id)
+    }
+
+    @Test func waveformScrubPreservesSubtitleSelectionWhenRequested() {
+        let model = ContentViewModel(previewMode: false)
+        let first = SubtitleSegment(index: 1, start: 0, end: 1, text: "First")
+        let second = SubtitleSegment(index: 2, start: 2, end: 3, text: "Second")
+        model.videoState = VideoPresentationState(
+            currentTime: 0,
+            duration: 4,
+            currentFrame: 0,
+            totalFrames: 120,
+            fps: 30,
+            resolution: .zero,
+            sourceName: "scrub.mp4"
+        )
+        model.subtitles = [first, second]
+        model.selectedSubtitleID = first.id
+
+        model.scrubWaveform(
+            toFrame: 75,
+            finished: false,
+            preservesSubtitleSelection: true
+        )
+
+        #expect(model.videoState.currentFrame == 75)
+        #expect(model.selectedSubtitleID == first.id)
+        #expect(model.lastPlaybackActiveSubtitleID == second.id)
+    }
+
+    @Test func repeatedTimelineScrubSelectionFollowsPlayheadAcrossSegments() {
+        let model = ContentViewModel(previewMode: false)
+        let first = SubtitleSegment(index: 1, start: 0, end: 1, text: "First")
+        let second = SubtitleSegment(index: 2, start: 2, end: 3, text: "Second")
+        let third = SubtitleSegment(index: 3, start: 4, end: 5, text: "Third")
+        model.videoState = VideoPresentationState(
+            currentTime: 0,
+            duration: 6,
+            currentFrame: 0,
+            totalFrames: 180,
+            fps: 30,
+            resolution: .zero,
+            sourceName: "scrub.mp4"
+        )
+        model.subtitles = [first, second, third]
+        model.selectedSubtitleID = first.id
+
+        model.scrubTimelineNavigation(
+            toFrame: 75,
+            finished: false
+        )
+        model.scrubTimelineNavigation(
+            toFrame: 135,
+            finished: false
+        )
+        model.scrubTimelineNavigation(
+            toFrame: 145,
+            finished: true
+        )
+
+        #expect(model.videoState.currentFrame == 145)
+        #expect(model.selectedSubtitleID == third.id)
+        #expect(model.lastPlaybackActiveSubtitleID == third.id)
+    }
+
+    @Test func endingEditSessionClearsPlaybackSelectionPreservationWithoutDroppingSelection() {
+        let model = ContentViewModel(previewMode: false)
+        let first = SubtitleSegment(index: 1, start: 0, end: 1, text: "First")
+        model.subtitles = [first]
+        model.selectedSubtitleID = first.id
+        model.preservesSelectedSubtitleDuringPlaybackSync = true
+        model.preservesSelectedSubtitleAfterPlaybackStopsUntil = .greatestFiniteMagnitude
+
+        model.clearPlaybackSelectionPreservation()
+
+        #expect(model.selectedSubtitleID == first.id)
+        #expect(!model.preservesSelectedSubtitleDuringPlaybackSync)
+        #expect(model.preservesSelectedSubtitleAfterPlaybackStopsUntil == 0)
     }
 
     @Test func keyboardFreeEditingLoopCoversTouchFirstActions() {
@@ -649,6 +883,52 @@ extension ContentViewModelTests {
         #expect(splitGaps.contains(45...90))
         #expect(model.statusMessage == AppUIStrings.silenceSegmentSplitMessage)
         #expect(model.canUndoSubtitleEdit)
+    }
+
+    @Test func addSubtitleFromSyntheticSilencePieceInsertsRequestedRange() {
+        let model = ContentViewModel(previewMode: false)
+        let first = SubtitleSegment(index: 1, start: 0.0, end: 1.0, text: "First")
+        let second = SubtitleSegment(index: 2, start: 3.0, end: 4.0, text: "Second")
+        model.videoState = VideoPresentationState(
+            currentTime: 0,
+            duration: 5,
+            currentFrame: 0,
+            totalFrames: 150,
+            fps: 30,
+            resolution: .zero,
+            sourceName: "gap-add-popup.mp4"
+        )
+        model.subtitles = [first, second]
+
+        guard let gap = model.timelineSubtitles.first(where: {
+            $0.isGap && abs($0.start - 1.0) < 0.0001 && abs($0.end - 3.0) < 0.0001
+        }) else {
+            Issue.record("Expected a generated silence gap between the two subtitles.")
+            return
+        }
+
+        let draft = SilencePlayheadAddDraftState(
+            silenceSegment: gap,
+            playheadFrame: 45,
+            fps: 30
+        )
+        guard let previousPiece = draft.subtitleSegment(direction: .previous) else {
+            Issue.record("Expected previous silence piece to resolve from the draft.")
+            return
+        }
+
+        model.addSubtitleFromSilenceSegment(previousPiece)
+
+        let inserted = model.subtitles.first {
+            !$0.isGap && FrameClockSync.segmentFrameRange(for: $0, fps: 30) == 30...45
+        }
+        #expect(inserted?.isGap == false)
+        #expect(model.selectedSubtitleID == inserted?.id)
+        #expect(model.statusMessage == AppUIStrings.silenceSegmentAddedMessage)
+        #expect(model.subtitles.count == 3)
+        #expect(model.timelineSubtitles.contains {
+            $0.isGap && FrameClockSync.segmentFrameRange(for: $0, fps: 30) == 45...90
+        })
     }
 
     @Test func deleteSubtitleRowOnGeneratedSilenceSegmentAbsorbsGapIntoNeighborSubtitles() {

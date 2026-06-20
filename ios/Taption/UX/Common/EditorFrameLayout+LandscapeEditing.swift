@@ -1,13 +1,14 @@
 import CoreGraphics
 
 extension EditorFrameLayout {
-    nonisolated static let landscapeEditingKeyboardAccessoryHeight: CGFloat = 80
     nonisolated static let landscapeEditingControlRailWidth: CGFloat = 10
     nonisolated static let landscapeEditingDefaultVideoStartX: CGFloat = 22
     nonisolated static let landscapeEditingMinimumVideoStartX: CGFloat = 10
     nonisolated static let landscapeEditingMaximumVideoStartX: CGFloat = 44
     nonisolated static let landscapeEditingMainPlaybackHalfWidth: CGFloat = 12
     nonisolated static let landscapeEditingMainPlaybackMaxY: CGFloat = 18
+    nonisolated static let landscapeEditingMainPlaybackWidth: CGFloat =
+        landscapeEditingMainPlaybackHalfWidth * 2
 
     nonisolated static let landscapeEditingOrder: [EditorFrameKind] = [
         .touchpad,
@@ -52,13 +53,15 @@ extension EditorFrameLayout {
     ) -> [EditorFrameKind: EditorFramePercentRect] {
         let videoStartX = clampedLandscapeEditingVideoStartX(videoStartX)
         let controlMinX = videoStartX - landscapeEditingControlRailWidth
+        let mainPlaybackMaxX = min(landscapeEditingMainPlaybackHalfWidth, controlMinX)
+        let mainPlaybackMinX = mainPlaybackMaxX - landscapeEditingMainPlaybackWidth
         return [
             .touchpad: EditorFramePercentRect(minX: -50, maxX: controlMinX, minY: 0, maxY: 30),
             .timelineStack: EditorFramePercentRect(minX: -50, maxX: controlMinX, minY: 30, maxY: 80),
             .subtitleEditor: EditorFramePercentRect(minX: -50, maxX: videoStartX, minY: 80, maxY: 100),
             .mainPlayback: EditorFramePercentRect(
-                minX: -landscapeEditingMainPlaybackHalfWidth,
-                maxX: landscapeEditingMainPlaybackHalfWidth,
+                minX: mainPlaybackMinX,
+                maxX: mainPlaybackMaxX,
                 minY: 0,
                 maxY: landscapeEditingMainPlaybackMaxY
             ),
@@ -121,14 +124,7 @@ extension EditorFrameLayout {
     nonisolated static func landscapeEditingVisibleKeyboardHeight(
         from keyboardHeight: CGFloat
     ) -> CGFloat {
-        #if targetEnvironment(simulator)
-        guard keyboardHeight > 400 else {
-            return keyboardHeight
-        }
-        return max(81, keyboardHeight - landscapeEditingKeyboardAccessoryHeight)
-        #else
         return keyboardHeight
-        #endif
     }
 
     private nonisolated static func defaultPadLandscapeVideoPlayerMinX(

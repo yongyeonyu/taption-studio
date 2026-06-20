@@ -118,13 +118,12 @@ extension EditorCanvasView {
         onCancelSubtitleBoundaryDrag()
         timelineSelectionFocusToken = nil
         pendingSubtitleSplitDraft = nil
-        pendingSilencePlayheadAddDraft = nil
         pendingSubtitleMergeProposal = nil
         pendingSubtitleSelectionAction = nil
         activeSubtitleSelectionMove = nil
         pendingVideoFrameJumpDraft = nil
         editorMode = .normal(selectedID: selectedSubtitleID)
-        onSplitSilenceSegmentAtFrame(silence, playheadFrame)
+        presentSilencePlayheadAddDraft(silence: silence, playheadFrame: playheadFrame)
     }
 
     func requestForcedTimelineInlineEditIfNeeded() {
@@ -193,12 +192,19 @@ extension EditorCanvasView {
                 true,
                 !timelineZoomState.isFitToView,
                 false,
+                false,
                 false
             )
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) {
-                requestSilencePlayheadAdd(silence: silence, playheadFrame: playheadFrame)
-            }
+            presentSilencePlayheadAddDraft(silence: silence, playheadFrame: playheadFrame)
         }
+    }
+
+    private func presentSilencePlayheadAddDraft(silence: SubtitleSegment, playheadFrame: Int) {
+        pendingSilencePlayheadAddDraft = SilencePlayheadAddDraftState(
+            silenceSegment: silence,
+            playheadFrame: playheadFrame,
+            fps: videoState.normalizedFPS
+        )
     }
 
     func forcedSilencePlayheadAddDraftFallback(fps: Double) -> SubtitleSegment? {

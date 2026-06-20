@@ -177,6 +177,38 @@ struct EditorTextInputNavigationControllerTests {
     }
 
     @MainActor
+    @Test func sameSegmentFastFocusAcquisitionDoesNotHandFirstResponderToRetentionField() async {
+        let controller = EditorTextInputNavigationController()
+        let segmentID = UUID()
+        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 320, height: 240))
+        let rootViewController = UIViewController()
+        let textView = SubtitleMultilineUITextView(frame: CGRect(x: 0, y: 0, width: 240, height: 80))
+        let retentionField = KeyboardRetentionUITextField(frame: CGRect(x: 0, y: 100, width: 20, height: 20))
+
+        window.rootViewController = rootViewController
+        rootViewController.view.addSubview(textView)
+        rootViewController.view.addSubview(retentionField)
+        window.makeKeyAndVisible()
+        defer { window.isHidden = true }
+
+        controller.registerKeyboardRetentionTextField(retentionField)
+        controller.register(textView: textView, mode: .timeline, segmentID: segmentID)
+        textView.becomeFirstResponder()
+        controller.prepareFastNavigationFocusAcquisition(to: segmentID)
+
+        let didRemoveRegistration = controller.unregisterDismantledTextView(
+            textView,
+            segmentID: segmentID
+        )
+        await Task.yield()
+
+        #expect(didRemoveRegistration)
+        #expect(controller.isKeyboardRetentionActive)
+        #expect(!controller.shouldClaimKeyboardRetentionFirstResponder)
+        #expect(!retentionField.isFirstResponder)
+    }
+
+    @MainActor
     @Test func unregisterIgnoresStaleTextViewWhenNewTextViewForSameSegmentIsActive() {
         let controller = EditorTextInputNavigationController()
         let segmentID = UUID()
@@ -285,6 +317,39 @@ struct EditorTextInputNavigationControllerTests {
 
         #expect(didRemoveRegistration)
         #expect(controller.isKeyboardRetentionActive)
+        #expect(retentionField.isFirstResponder)
+    }
+
+    @MainActor
+    @Test func dismantledSourceTextViewStillHandsFirstResponderToRetentionFieldDuringCrossSegmentFastAcquisition() async {
+        let controller = EditorTextInputNavigationController()
+        let currentID = UUID()
+        let targetID = UUID()
+        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 320, height: 240))
+        let rootViewController = UIViewController()
+        let textView = SubtitleMultilineUITextView(frame: CGRect(x: 0, y: 0, width: 240, height: 80))
+        let retentionField = KeyboardRetentionUITextField(frame: CGRect(x: 0, y: 100, width: 20, height: 20))
+
+        window.rootViewController = rootViewController
+        rootViewController.view.addSubview(textView)
+        rootViewController.view.addSubview(retentionField)
+        window.makeKeyAndVisible()
+        defer { window.isHidden = true }
+
+        controller.registerKeyboardRetentionTextField(retentionField)
+        controller.register(textView: textView, mode: .timeline, segmentID: currentID)
+        textView.becomeFirstResponder()
+        controller.prepareFastNavigationFocusAcquisition(to: targetID)
+
+        let didRemoveRegistration = controller.unregisterDismantledTextView(
+            textView,
+            segmentID: currentID
+        )
+        await Task.yield()
+
+        #expect(didRemoveRegistration)
+        #expect(controller.isKeyboardRetentionActive)
+        #expect(controller.shouldClaimKeyboardRetentionFirstResponder)
         #expect(retentionField.isFirstResponder)
     }
 
@@ -559,6 +624,50 @@ struct EditorTextInputNavigationControllerTests {
     }
 
     @MainActor
+    @Test func pendingTransferAcceptsOnlyPendingFocusedTextInputBeforeQueuedTarget() {
+        let controller = EditorTextInputNavigationController()
+        let sourceID = UUID()
+        let firstTargetID = UUID()
+        let finalTargetID = UUID()
+
+        controller.prepareSubtitleEditorTransfer(to: firstTargetID)
+        #expect(!controller.requestCoalescedVerticalNavigation(to: finalTargetID))
+
+        #expect(controller.keyboardNavigationCurrentSegmentID(fallback: nil) == finalTargetID)
+        #expect(controller.focusedTextInputTransitionTargetID == firstTargetID)
+        #expect(controller.shouldAcceptFocusedTextInput(segmentID: firstTargetID))
+        #expect(!controller.shouldAcceptFocusedTextInput(segmentID: sourceID))
+        #expect(!controller.shouldAcceptFocusedTextInput(segmentID: finalTargetID))
+    }
+
+    @MainActor
+    @Test func fastNavigationFocusAcquisitionRejectsStaleFocusedTextInput() {
+        let controller = EditorTextInputNavigationController()
+        let staleID = UUID()
+        let targetID = UUID()
+
+        controller.prepareFastNavigationFocusAcquisition(to: targetID)
+
+        #expect(controller.focusedTextInputTransitionTargetID == targetID)
+        #expect(!controller.shouldAcceptFocusedTextInput(segmentID: staleID))
+        #expect(controller.shouldAcceptFocusedTextInput(segmentID: targetID))
+
+        controller.register(
+            textView: SubtitleMultilineUITextView(),
+            mode: .timeline,
+            segmentID: staleID
+        )
+        #expect(controller.activeSegmentID == nil)
+
+        controller.register(
+            textView: SubtitleMultilineUITextView(),
+            mode: .timeline,
+            segmentID: targetID
+        )
+        #expect(controller.activeSegmentID == targetID)
+    }
+
+    @MainActor
     @Test func fastNavigationFocusAcquisitionKeepsTransferQueueClear() {
         let controller = EditorTextInputNavigationController()
         let firstTargetID = UUID()
@@ -703,20 +812,62 @@ struct EditorTextInputNavigationControllerTests {
     }
 
     @MainActor
-    @Test func explicitKeyboardHideIntentKeepsPendingTransferButSuppressesRefocus() {
+    @Test func explicitKeyboardHideIntentClearsTransientTransferAndRetentionState() {
         let controller = EditorTextInputNavigationController()
         let targetID = UUID()
+        let gapID = UUID()
 
         controller.prepareSubtitleEditorTransfer(to: targetID)
         controller.requestCoalescedVerticalNavigation(to: UUID())
+        controller.armKeyboardRetentionInput(for: gapID)
 
         controller.beginExplicitKeyboardHideRequest(for: targetID)
 
-        #expect(controller.pendingSubtitleEditorTransferTargetID == targetID)
+        #expect(controller.pendingSubtitleEditorTransferTargetID == nil)
         #expect(controller.queuedVerticalNavigationTargetID == nil)
         #expect(controller.keyboardRetentionInputSegmentID == nil)
-        #expect(controller.isBlockingFocusAcquisitionForKeyboardHide)
+        #expect(controller.focusAcquisitionShieldSegmentID == nil)
+        #expect(!controller.isKeyboardRetentionActive)
+        #expect(!controller.isBlockingFocusAcquisitionForKeyboardHide)
         #expect(controller.shouldSuppressRefocusAfterExplicitHide(for: targetID))
+    }
+
+    @MainActor
+    @Test func explicitKeyboardHideDismissedEditingFlagSurvivesPreservedClear() {
+        let controller = EditorTextInputNavigationController()
+        let targetID = UUID()
+
+        controller.beginExplicitKeyboardHideRequest(for: targetID)
+        controller.markExplicitKeyboardHideDismissedEditingBeforeDidHide()
+
+        controller.clear(preservingExplicitKeyboardHide: true)
+
+        #expect(controller.hasPendingExplicitKeyboardHide)
+        #expect(controller.explicitKeyboardHideDismissedEditingBeforeDidHide)
+
+        controller.clear()
+
+        #expect(!controller.hasPendingExplicitKeyboardHide)
+        #expect(!controller.explicitKeyboardHideDismissedEditingBeforeDidHide)
+    }
+
+    @MainActor
+    @Test func userInitiatedEditingClearsExplicitKeyboardHideSuppression() {
+        let controller = EditorTextInputNavigationController()
+        let targetID = UUID()
+
+        controller.beginExplicitKeyboardHideRequest(for: targetID)
+        controller.markExplicitKeyboardHideDismissedEditingBeforeDidHide()
+
+        #expect(controller.hasPendingExplicitKeyboardHide)
+        #expect(controller.shouldSuppressRefocusAfterExplicitHide(for: targetID))
+        #expect(controller.explicitKeyboardHideDismissedEditingBeforeDidHide)
+
+        controller.clearExplicitKeyboardHideForUserInitiatedEditing()
+
+        #expect(!controller.hasPendingExplicitKeyboardHide)
+        #expect(!controller.shouldSuppressRefocusAfterExplicitHide(for: targetID))
+        #expect(!controller.explicitKeyboardHideDismissedEditingBeforeDidHide)
     }
 
     @MainActor

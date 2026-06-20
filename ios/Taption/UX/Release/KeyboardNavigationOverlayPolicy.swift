@@ -581,12 +581,26 @@ nonisolated enum KeyboardNavigationOverlayPolicy {
     static func shouldPreserveKeyboardHideForNavigationFocus(
         isKeyboardRetentionActive: Bool,
         isBlockingFocusAcquisitionForKeyboardHide: Bool,
-        hasRecentKeyboardPreservingTouch: Bool
+        hasRecentKeyboardPreservingTouch: Bool,
+        isExplicitFocusedTextInputHide: Bool = false
     ) -> Bool {
+        if isExplicitFocusedTextInputHide {
+            return false
+        }
         guard isBlockingFocusAcquisitionForKeyboardHide else {
             return false
         }
         return isKeyboardRetentionActive || hasRecentKeyboardPreservingTouch
+    }
+
+    static func shouldTreatFocusedTextInputHideAsExplicit(
+        hasEditingSession: Bool,
+        hasFocusedTextInput: Bool,
+        isFloatingNavigationInteractionActive: Bool
+    ) -> Bool {
+        hasEditingSession
+            && hasFocusedTextInput
+            && !isFloatingNavigationInteractionActive
     }
 
     static func shouldUseLandscapeNormalAfterKeyboardDismissal(

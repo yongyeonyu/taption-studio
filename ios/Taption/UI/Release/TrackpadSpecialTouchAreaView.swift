@@ -126,10 +126,10 @@ struct TrackpadSpecialTouchAreaView: View {
 
             switch mode {
             case .playback:
-                specialGrid(isRecording: false)
+                specialGrid(mode: .playback, isRecording: false)
 
             case let .script(isRecording):
-                specialGrid(isRecording: isRecording)
+                specialGrid(mode: .script(isRecording: isRecording), isRecording: isRecording)
             }
         }
         .overlay(
@@ -145,8 +145,8 @@ struct TrackpadSpecialTouchAreaView: View {
     }
 
     @ViewBuilder
-    private func specialGrid(isRecording: Bool) -> some View {
-        let rows = scriptKeyRows(isRecording: isRecording)
+    private func specialGrid(mode: TrackpadSpecialTouchMode, isRecording: Bool) -> some View {
+        let rows = scriptKeyRows(mode: mode, isRecording: isRecording)
         GeometryReader { proxy in
             let rowCount = max(rows.count, 1)
             let rowHeight = proxy.size.height / CGFloat(rowCount)
@@ -167,7 +167,7 @@ struct TrackpadSpecialTouchAreaView: View {
         }
     }
 
-    private func scriptKeyRows(isRecording _: Bool) -> [[TrackpadScriptKeyDescriptor]] {
+    private func scriptKeyRows(mode: TrackpadSpecialTouchMode, isRecording: Bool) -> [[TrackpadScriptKeyDescriptor]] {
         if isEditingText {
             return [
                 [
@@ -205,40 +205,83 @@ struct TrackpadSpecialTouchAreaView: View {
             ]
         }
 
-        return [
-            [
-                TrackpadScriptKeyDescriptor(
-                    id: "previous",
-                    text: "<<",
-                    accessibilityID: "button.trackpad.special.previous",
-                    accessibilityLabel: AppUIStrings.timelineTrackpadSpecialScriptPreviousTitle,
-                    action: .previous
-                ),
-                TrackpadScriptKeyDescriptor(
-                    id: "next",
-                    text: ">>",
-                    accessibilityID: "button.trackpad.special.next",
-                    accessibilityLabel: AppUIStrings.timelineTrackpadSpecialScriptNextTitle,
-                    action: .next
-                )
-            ],
-            [
-                TrackpadScriptKeyDescriptor(
-                    id: "playback",
-                    systemName: isPlaying ? "pause.fill" : "play.fill",
-                    accessibilityID: "button.trackpad.special.playback",
-                    accessibilityLabel: AppUIStrings.timelineTrackpadSpecialPlaybackTitle,
-                    action: .playback
-                ),
-                TrackpadScriptKeyDescriptor(
-                    id: "repeat",
-                    systemName: isSelectedSubtitleLoopPlaybackActive ? "repeat.circle.fill" : "repeat",
-                    accessibilityID: "button.trackpad.special.repeat",
-                    accessibilityLabel: AppUIStrings.timelineTrackpadSpecialRepeatTitle,
-                    action: .repeatPlayback
-                )
+        switch mode {
+        case .playback:
+            return [
+                [
+                    TrackpadScriptKeyDescriptor(
+                        id: "previous",
+                        text: "<<",
+                        accessibilityID: "button.trackpad.special.previous",
+                        accessibilityLabel: AppUIStrings.timelineTrackpadSpecialScriptPreviousTitle,
+                        action: .previous
+                    ),
+                    TrackpadScriptKeyDescriptor(
+                        id: "next",
+                        text: ">>",
+                        accessibilityID: "button.trackpad.special.next",
+                        accessibilityLabel: AppUIStrings.timelineTrackpadSpecialScriptNextTitle,
+                        action: .next
+                    )
+                ],
+                [
+                    TrackpadScriptKeyDescriptor(
+                        id: "playback",
+                        systemName: isPlaying ? "pause.fill" : "play.fill",
+                        accessibilityID: "button.trackpad.special.playback",
+                        accessibilityLabel: AppUIStrings.timelineTrackpadSpecialPlaybackTitle,
+                        action: .playback
+                    ),
+                    TrackpadScriptKeyDescriptor(
+                        id: "repeat",
+                        systemName: isSelectedSubtitleLoopPlaybackActive
+                            ? "repeat.circle.fill"
+                            : "repeat",
+                        accessibilityID: "button.trackpad.special.repeat",
+                        accessibilityLabel: AppUIStrings.timelineTrackpadSpecialRepeatTitle,
+                        action: .repeatPlayback
+                    )
+                ]
             ]
-        ]
+
+        case .script(isRecording: _):
+            return [
+                [
+                    TrackpadScriptKeyDescriptor(
+                        id: "previous",
+                        text: "<<",
+                        accessibilityID: "button.trackpad.special.previous",
+                        accessibilityLabel: AppUIStrings.timelineTrackpadSpecialScriptPreviousTitle,
+                        action: .previous
+                    ),
+                    TrackpadScriptKeyDescriptor(
+                        id: "next",
+                        text: ">>",
+                        accessibilityID: "button.trackpad.special.next",
+                        accessibilityLabel: AppUIStrings.timelineTrackpadSpecialScriptNextTitle,
+                        action: .next
+                    )
+                ],
+                [
+                    TrackpadScriptKeyDescriptor(
+                        id: "restart",
+                        systemName: "arrow.counterclockwise",
+                        accessibilityID: "button.trackpad.special.restart",
+                        accessibilityLabel: AppUIStrings.timelineTrackpadSpecialScriptRestartTitle,
+                        action: .restart
+                    ),
+                    TrackpadScriptKeyDescriptor(
+                        id: "record",
+                        systemName: isRecording ? "stop.fill" : "mic.fill",
+                        accessibilityID: "button.trackpad.special.record",
+                        accessibilityLabel: isRecording
+                            ? AppUIStrings.timelineTrackpadSpecialScriptStopTitle
+                            : AppUIStrings.timelineTrackpadSpecialScriptRecordTitle,
+                        action: .recordToggle
+                    )
+                ]
+            ]
+        }
     }
 }
 

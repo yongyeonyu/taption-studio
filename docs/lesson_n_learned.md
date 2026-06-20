@@ -13,6 +13,14 @@
 
 ## Lessons
 
+### 2026-06-20
+- 편집모드 playback의 자막 포커싱은 일반모드와 다른 상태 기계로 따로 보정하지 않는다.
+  - 이유: `selectedSubtitleID`는 playback sync로 정상 이동하는데, 편집모드만 `selected`를 고정하거나 active chrome만 따로 칠하면 `activeSubtitleID`, 실제 텍스트 커서, 하이라이트 owner가 서로 갈라진다. 그 결과 첫/마지막 세그먼트 중복 하이라이트, 재생 중 커서 정지, "선택은 넘어갔는데 편집은 이전 줄에 남는" 회귀가 반복된다.
+  - 원칙: 재생 중 자막 포커싱과 `selectedSubtitleID` 동기화는 일반모드 경로를 그대로 공유한다. 편집모드의 차이는 UI shell과 keyboard 유지 UX에만 두고, non-gap이며 `activeSubtitleID == selectedSubtitleID`인 playback-aligned selection은 실제 text transfer와 cursor move로 승격한다.
+- 편집모드에서 재생을 시작할 때는 stale timeline navigation/scrub suppression을 먼저 비워야 한다.
+  - 이유: 직전 scrub이나 navigation에서 남은 timed suppression, preserved target, inline focus shield가 playback 시작 뒤에도 살아 있으면 selection은 바뀌어도 `prepareTextEditingTransferIfNeeded`가 막혀 커서가 이전 세그먼트에 남는다.
+  - 원칙: edit-mode play 경로는 shared playback sync에 들어가기 전에 `globalCanvas`/scrub suppression과 preserved navigation target을 먼저 초기화한다. 검증은 `applied_text_transfer` 로그뿐 아니라 실제 inline cursor가 현재 playback-selected subtitle로 이동하는지까지 함께 본다.
+
 ### 2026-06-17
 - iPad 키보드 사라짐 버그는 지금까지의 focus/retention/UI 패치를 해결 완료로 취급하지 않는다.
   - 실패 기록: `editingTimelineSubtitleID`가 잠깐 nil이어도 special next/prev를 edit navigation으로 유지하는 패치, keyboard retention lock, pending focus transfer 보강, stale blur guard, `UITextView` unregister/dismantle 방어, special button 검정 배경/세로 높이 조정, 상세 로그 추가, connected iPad install/launch proof 모두 실제 사용자 재현에서 키보드 사라짐을 막지 못했다.

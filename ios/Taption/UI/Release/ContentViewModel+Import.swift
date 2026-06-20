@@ -422,12 +422,12 @@ extension ContentViewModel {
             guard realIndices.count >= 2 else { return }
     
             subtitles[realIndices[0]] = subtitles[realIndices[0]].updatingTiming(start: 23.0, end: 25.0)
-            subtitles[realIndices[1]] = subtitles[realIndices[1]].updatingTiming(start: 23.0, end: 34.0)
+            subtitles[realIndices[1]] = subtitles[realIndices[1]].updatingTiming(start: 24.0, end: 26.0)
             if realIndices.count >= 3 {
-                subtitles[realIndices[2]] = subtitles[realIndices[2]].updatingTiming(start: 25.0, end: 27.0)
+                subtitles[realIndices[2]] = subtitles[realIndices[2]].updatingTiming(start: 27.0, end: 29.0)
             }
             if realIndices.count >= 4 {
-                subtitles[realIndices[3]] = subtitles[realIndices[3]].updatingTiming(start: 27.0, end: 29.0)
+                subtitles[realIndices[3]] = subtitles[realIndices[3]].updatingTiming(start: 30.0, end: 32.0)
             }
         }
     

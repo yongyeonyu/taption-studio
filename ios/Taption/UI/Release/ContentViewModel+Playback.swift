@@ -320,16 +320,29 @@ extension ContentViewModel {
     }
 
     @discardableResult
-    func syncPlaybackActiveSubtitleIfNeeded(currentFrame: Int) -> Bool {
+    func syncPlaybackActiveSubtitleIfNeeded(
+        currentFrame: Int,
+        preservesSelectionOverride: Bool = false
+    ) -> Bool {
         let selectionRows = timelineSubtitles
         let nextID = PlaybackSubtitleSync.activeSubtitleID(
             in: selectionRows,
             currentFrame: currentFrame,
             fps: videoState.fps
         )
-        let selectionID = selectionIDForPlaybackSync(nextID: nextID, currentFrame: currentFrame)
-        if selectedSubtitleID != selectionID {
-            selectedSubtitleID = selectionID
+        let now = ProcessInfo.processInfo.systemUptime
+        let preservesStoppedSelection = now <= preservesSelectedSubtitleAfterPlaybackStopsUntil
+        if !preservesStoppedSelection {
+            preservesSelectedSubtitleAfterPlaybackStopsUntil = 0
+        }
+        let preservesSelection = preservesSelectionOverride
+            || preservesSelectedSubtitleDuringPlaybackSync
+            || preservesStoppedSelection
+        if !preservesSelection {
+            let selectionID = selectionIDForPlaybackSync(nextID: nextID, currentFrame: currentFrame)
+            if selectedSubtitleID != selectionID {
+                selectedSubtitleID = selectionID
+            }
         }
         guard nextID != lastPlaybackActiveSubtitleID else {
             return false
@@ -337,7 +350,8 @@ extension ContentViewModel {
         lastPlaybackActiveSubtitleID = nextID
         var fields: [String: AutomationLogValue] = [
             "current_frame": .int(currentFrame),
-            "status": .string(nextID == nil ? "none" : "ok")
+            "status": .string(nextID == nil ? "none" : "ok"),
+            "preserves_selected_subtitle": .bool(preservesSelection)
         ]
         if let nextID,
            let segment = selectionRows.first(where: { $0.id == nextID }) {
@@ -359,6 +373,11 @@ extension ContentViewModel {
             expectedFrameRange: expectedFrameRange,
             expiresUptime: ProcessInfo.processInfo.systemUptime + 0.9
         )
+    }
+
+    func clearPlaybackSelectionPreservation() {
+        preservesSelectedSubtitleDuringPlaybackSync = false
+        preservesSelectedSubtitleAfterPlaybackStopsUntil = 0
     }
 
     private func selectionIDForPlaybackSync(
@@ -392,7 +411,12 @@ extension ContentViewModel {
         seek(toFrame: targetFrame, exact: exact)
     }
 
-    func seek(toFrame frame: Int, exact: Bool = false, clearsSelection: Bool = true) {
+    func seek(
+        toFrame frame: Int,
+        exact: Bool = false,
+        clearsSelection: Bool = true,
+        preservesSubtitleSelection: Bool = false
+    ) {
         if clearsSelection {
             selectedSubtitleID = nil
             pendingPlaybackSelectionOverride = nil
@@ -406,7 +430,10 @@ extension ContentViewModel {
         let tolerance = PlaybackSeekPolicy.tolerance(exact: exact, fps: videoState.fps)
         playbackController.seek(to: cmTime, tolerance: tolerance, cancelsPendingSeeks: true)
         setPlaybackActive(playbackController.isPlaying)
-        _ = syncPlaybackActiveSubtitleIfNeeded(currentFrame: targetState.currentFrame)
+        _ = syncPlaybackActiveSubtitleIfNeeded(
+            currentFrame: targetState.currentFrame,
+            preservesSelectionOverride: preservesSubtitleSelection
+        )
         videoState = targetState
     }
 
@@ -419,20 +446,34 @@ extension ContentViewModel {
         )
     }
 
-    func previewTimelinePosition(toFrame frame: Int) {
+    func previewTimelinePosition(
+        toFrame frame: Int,
+        preservesSubtitleSelection: Bool = false
+    ) {
         let targetState = TimelinePlayerSync.synchronizedTimelineState(
             from: videoState,
             targetFrame: frame
         )
-        _ = syncPlaybackActiveSubtitleIfNeeded(currentFrame: targetState.currentFrame)
+        _ = syncPlaybackActiveSubtitleIfNeeded(
+            currentFrame: targetState.currentFrame,
+            preservesSelectionOverride: preservesSubtitleSelection
+        )
         guard targetState != videoState else { return }
         videoState = targetState
     }
 
     func setPlaybackActive(_ playing: Bool) {
         playbackController.syncPlaybackActive(playing)
-        guard isPlaying != playing else { return }
         let now = ProcessInfo.processInfo.systemUptime
+        if !playing {
+            if preservesSelectedSubtitleDuringPlaybackSync {
+                preservesSelectedSubtitleAfterPlaybackStopsUntil =
+                    now + Self.stoppedPlaybackSelectionPreservationInterval
+            }
+        } else {
+            preservesSelectedSubtitleAfterPlaybackStopsUntil = 0
+        }
+        guard isPlaying != playing else { return }
         let context = playbackPerformanceContext(for: videoState)
         let resource = playbackResourceSampler()
         let event = playing

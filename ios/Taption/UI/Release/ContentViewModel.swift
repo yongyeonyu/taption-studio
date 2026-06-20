@@ -9,6 +9,7 @@ import UniformTypeIdentifiers
 final class ContentViewModel: ObservableObject {
 
     static let selectedSubtitleLoopRestartEpsilon: TimeInterval = 0.02
+    static let stoppedPlaybackSelectionPreservationInterval: TimeInterval = 0.5
     #if DEBUG
     static var adminModeOverrideResetEnabledInTests = false
     #endif
@@ -303,6 +304,8 @@ final class ContentViewModel: ObservableObject {
     var timelineDragSession: TimelineDragSession?
     var lastPlaybackActiveSubtitleID: UUID?
     var pendingPlaybackSelectionOverride: PendingPlaybackSelectionOverride?
+    var preservesSelectedSubtitleDuringPlaybackSync = false
+    var preservesSelectedSubtitleAfterPlaybackStopsUntil: TimeInterval = 0
     let playbackController = VideoPlaybackUXController()
     let waveformLoader: @MainActor @Sendable (WaveformAsyncLoadRequest) -> Task<WaveformAsyncLoadResult, Never>
     let speechRegionLoader: @MainActor @Sendable (WaveformSpeechRegionLoadRequest) -> Task<WaveformSpeechRegionLoadResult, Never>
