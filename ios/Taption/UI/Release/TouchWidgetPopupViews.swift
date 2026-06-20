@@ -29,6 +29,7 @@ struct TouchWidgetEditPopupLayer: View {
     let onConfirmSubtitleSelectionMerge: (SubtitleMergeStyle) -> Void
     let onConfirmSubtitleSelectionOverwrite: () -> Void
     let onConfirmDeleteSubtitleSelection: () -> Void
+    var isTransparent: Bool = false
 
     var isPresented: Bool {
         subtitleSplitDraft != nil
@@ -39,7 +40,7 @@ struct TouchWidgetEditPopupLayer: View {
 
     var body: some View {
         if let draft = subtitleSplitDraft {
-            TouchWidgetPopupContainer(onCancel: onCancelSubtitleSplit) {
+            TouchWidgetPopupContainer(onCancel: onCancelSubtitleSplit, isTransparent: isTransparent) {
                 SubtitleSplitPopupView(
                     draft: draft,
                     onCursorChanged: onSubtitleSplitCursorChanged,
@@ -47,14 +48,14 @@ struct TouchWidgetEditPopupLayer: View {
                 )
             }
         } else if let draft = silencePlayheadAddDraft {
-            TouchWidgetPopupContainer(onCancel: onCancelSilencePlayheadAdd) {
+            TouchWidgetPopupContainer(onCancel: onCancelSilencePlayheadAdd, isTransparent: isTransparent) {
                 SilencePlayheadAddPopupView(
                     draft: draft,
                     onAdd: onConfirmSilencePlayheadAdd
                 )
             }
         } else if let proposal = subtitleMergeProposal {
-            TouchWidgetPopupContainer(onCancel: onCancelSubtitleMergeProposal) {
+            TouchWidgetPopupContainer(onCancel: onCancelSubtitleMergeProposal, isTransparent: isTransparent) {
                 SubtitleMergeProposalPopupView(
                     proposal: proposal,
                     onMerge: onConfirmSubtitleMerge,
@@ -63,7 +64,7 @@ struct TouchWidgetEditPopupLayer: View {
                 )
             }
         } else if let selection = subtitleSelectionActionState {
-            TouchWidgetPopupContainer(onCancel: onCancelSubtitleSelectionAction) {
+            TouchWidgetPopupContainer(onCancel: onCancelSubtitleSelectionAction, isTransparent: isTransparent) {
                 SubtitleSelectionActionPopupView(
                     selection: selection,
                     onMerge: onConfirmSubtitleSelectionMerge,
@@ -133,11 +134,12 @@ struct SilencePlayheadAddPopupView: View {
 
 private struct TouchWidgetPopupContainer<Content: View>: View {
     let onCancel: () -> Void
+    var isTransparent: Bool = false
     @ViewBuilder let content: () -> Content
 
     var body: some View {
         ZStack {
-            Color.black.opacity(0.58)
+            Color.black.opacity(isTransparent ? 0.001 : 0.58)
                 .contentShape(Rectangle())
                 .onTapGesture(perform: onCancel)
 

@@ -206,6 +206,7 @@ extension SubtitleFrameTrackGestureManager {
         transaction.disablesAnimations = true
         withTransaction(transaction) {
             activeSegmentLongPressSelectionAction = nil
+            isLongPressMergeActive = false
         }
     }
 

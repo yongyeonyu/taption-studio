@@ -98,6 +98,16 @@ extension EditorCanvasView {
             return
         }
         let height = keyboardFrame.height
+        let hasEditingSession = editingSubtitleEditorID != nil || editingTimelineSubtitleID != nil
+        let collapsedFrameTreatedAsExplicit =
+            height <= 80
+            && KeyboardNavigationOverlayPolicy.shouldTreatRetainedKeyboardHideAsExplicit(
+                hasEditingSession: hasEditingSession,
+                keyboardWasVisibleDuringTextEditingSession: keyboardWasVisibleDuringTextEditingSession,
+                isFloatingNavigationInteractionActive: textInputNavigationController.isKeyboardNavigationInteractionActive,
+                hasPendingSubtitleEditorTransfer: textInputNavigationController.pendingSubtitleEditorTransferTargetID != nil,
+                isBlockingFocusAcquisitionForKeyboardHide: textInputNavigationController.isBlockingFocusAcquisitionForKeyboardHide
+            )
         if height <= 80, suppressKeyboardHideForEscapeIfNeeded() {
             logEditorInteractionTrace(
                 action: "keyboard_frame",
@@ -108,7 +118,9 @@ extension EditorCanvasView {
             )
             return
         }
-        if height <= 80, preserveKeyboardForLockedEditingIfNeeded() {
+        if height <= 80,
+           !collapsedFrameTreatedAsExplicit,
+           preserveKeyboardForLockedEditingIfNeeded() {
             keyboardHeight = max(keyboardHeight, KeyboardNavigationOverlayPolicy.simulatedKeyboardHeight)
             logEditorInteractionTrace(
                 action: "keyboard_frame",
@@ -164,12 +176,13 @@ extension EditorCanvasView {
         let hasEditingSession = editingSubtitleEditorID != nil || editingTimelineSubtitleID != nil
         let shouldTreatFrameHideAsExplicit =
             !shouldDismissEditing
-            && keyboardWasVisibleDuringTextEditingSession
-            && hasEditingSession
-            && !textInputNavigationController.isKeyboardNavigationInteractionActive
-            && !textInputNavigationController.isKeyboardRetentionActive
-            && textInputNavigationController.pendingSubtitleEditorTransferTargetID == nil
-            && !textInputNavigationController.isBlockingFocusAcquisitionForKeyboardHide
+            && KeyboardNavigationOverlayPolicy.shouldTreatRetainedKeyboardHideAsExplicit(
+                hasEditingSession: hasEditingSession,
+                keyboardWasVisibleDuringTextEditingSession: keyboardWasVisibleDuringTextEditingSession,
+                isFloatingNavigationInteractionActive: textInputNavigationController.isKeyboardNavigationInteractionActive,
+                hasPendingSubtitleEditorTransfer: textInputNavigationController.pendingSubtitleEditorTransferTargetID != nil,
+                isBlockingFocusAcquisitionForKeyboardHide: textInputNavigationController.isBlockingFocusAcquisitionForKeyboardHide
+            )
         logEditorInteractionTrace(
             action: "keyboard_frame_hide_dismiss_check",
             phase: shouldDismissEditing || shouldTreatFrameHideAsExplicit ? "will_dismiss" : "preserved",
@@ -203,6 +216,7 @@ extension EditorCanvasView {
 
     func beginSubtitleTextEditingCommon(
         _ segmentID: UUID,
+        preferredFrame: Int? = nil,
         syncPlayback: Bool,
         recenterSelection: Bool,
         focusTokenPrefix: String,
@@ -235,7 +249,7 @@ extension EditorCanvasView {
             ? selectionCenterFrame(for: segmentID)
             : nil
         if syncPlayback {
-            onSelectSubtitleWithPlayhead(segmentID, nil)
+            onSelectSubtitleWithPlayhead(segmentID, preferredFrame)
         } else {
             onSelectSubtitle(segmentID)
         }
@@ -1012,7 +1026,7 @@ extension EditorCanvasView {
     }
 
     var keepsKeyboardLockedDuringTextEditing: Bool {
-        false
+        true
     }
 
     func handleKeyboardEscapePressed() {

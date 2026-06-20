@@ -105,8 +105,7 @@ extension EditorCanvasView {
                 flush: true
             )
         }
-        onClearPlaybackSelectionPreservation()
-        onTogglePlayback(false)
+        onTogglePlayback(editorMode.isEditing)
     }
 
     func subtitleEditorWidgetFrame(

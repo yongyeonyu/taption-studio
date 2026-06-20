@@ -1,15 +1,13 @@
-# BRIEFING — 2026-06-20T02:56:00Z
+# BRIEFING — 2026-06-20T19:45:00+09:00
 
 ## Mission
-Coordinate edit-mode edge duplicate highlight patch review (completed).
+Coordinate the unification of edit-mode and normal-mode subtitle segment UI/UX behavior (preserving keyboard retention) and ensure popups are placed above the keyboard (R4).
 
 ## 🔒 My Identity
 - Archetype: sentinel
 - Working directory: /Users/u_mo_c/Documents/taption/.agents/sentinel
-- Orchestrator: aa4dc40d-4c66-45ce-ab51-5d55440a5ba6
+- Orchestrator: e59e0848-d79d-4230-8e15-51b523df1124
 - Victory Auditor: to be spawned on victory claim
-- Highlight Auditor: 5fa0962d-5c65-4258-840a-df68370de0bb (retired)
-- Patch Reviewer: cb865e2b-df98-413a-882a-3c43095930eb (retired)
 
 ## 🔒 Key Constraints
 - No technical decisions — relay only
@@ -18,16 +16,12 @@ Coordinate edit-mode edge duplicate highlight patch review (completed).
 - Do not write code or make technical decisions
 
 ## User Context
-- **Last user request**: Review segment style resolver and editor panel files for residual duplicate-highlight risk at first/last subtitle edges.
+- **Last user request**: R4: Ensure popups (split, merge, add silence) are positioned above the keyboard when presented while the keyboard is up, without dismissing the keyboard.
 - **Pending clarifications**: none
-- **Delivered results**:
-  - Previous audits completed and indexed in `.agents/sentinel/handoff.md`.
-  - Log analysis report by 서린: `.agents/sentinel/handoffs/20260620-021800-seorin-log-analysis.md` (completed).
-  - Highlight audit report by 유진: `.agents/sentinel/handoffs/20260620-023500-yujin-highlight-audit.md` (completed).
-  - Edit-Mode Edge Duplicate Highlight Patch Review by 서린: `.agents/sentinel/handoffs/20260620-025500-seorin-highlight-patch-review.md` (completed).
+- **Delivered results**: none for current request
 
 ## Project Status
-- **Phase**: complete (patch review finished)
+- **Phase**: in progress
 
 ## Victory Audit Status
 - **Triggered**: no

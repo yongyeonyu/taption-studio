@@ -66,11 +66,8 @@ struct SubtitleBoundaryArrowHandleView: View {
 
     var body: some View {
         let originalWidth = BoundaryHandleInteractionTuning.touchTargetSize
-        let compactEditingWidth = BoundaryHandleInteractionTuning.arrowVisibleWidth + 4
-        let extraWidth: CGFloat = preservesKeyboardOnTouch ? 0 : 20
-        let expandedWidth = preservesKeyboardOnTouch
-            ? compactEditingWidth
-            : originalWidth + extraWidth
+        let extraWidth: CGFloat = 20
+        let expandedWidth = originalWidth + extraWidth
         let offsetX = edge == .start ? (extraWidth / 2) : -(extraWidth / 2)
         let arrowOffsetX = edge == .start ? -(extraWidth / 2) : (extraWidth / 2)
 

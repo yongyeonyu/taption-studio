@@ -102,7 +102,9 @@ extension EditorCanvasView {
             onDismissEditingTouch: { dismissActiveSubtitleEditor() },
             onAddSubtitleFromSilenceSegment: onAddSubtitleFromSilenceSegment,
             onRequestSilencePlayheadAdd: requestSilencePlayheadAdd,
-            onBeginSubtitleTextEditing: beginTimelineSubtitleTextEditing,
+            onBeginSubtitleTextEditing: { segmentID, _ in
+                beginTimelineSubtitleTextEditing(segmentID)
+            },
             onEditSubtitleText: onEditSubtitleText,
             onTimelineTextFocusChanged: handleTimelineTextFocusChanged,
             onRequestSubtitleSplit: requestSubtitleSplit,

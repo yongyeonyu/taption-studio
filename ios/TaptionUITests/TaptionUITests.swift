@@ -222,6 +222,115 @@ final class TaptionUITests: XCTestCase {
             .filter { ($0["event"] as? String) == "input_touch_trackpad_mode" }
     }
 
+    private func subtitleBoundaryHandleEntries() -> [[String: Any]] {
+        ((try? currentDiagnosticsEntriesSnapshot(fileName: "input.jsonl")) ?? [])
+            .filter { ($0["event"] as? String) == "input_subtitle_boundary_handle" }
+    }
+
+    private func waitForSubtitleBoundaryHandleEntry(
+        after initialCount: Int,
+        step: String,
+        matching predicate: ([String: Any]) -> Bool,
+        file: StaticString = #filePath,
+        line: UInt = #line
+    ) -> [String: Any] {
+        let deadline = Date().addingTimeInterval(5)
+        var latestEntries = subtitleBoundaryHandleEntries()
+
+        while Date() < deadline {
+            latestEntries = subtitleBoundaryHandleEntries()
+            if let latest = latestEntries.dropFirst(initialCount).last(where: predicate) {
+                return latest
+            }
+            RunLoop.current.run(until: Date().addingTimeInterval(0.05))
+        }
+
+        XCTFail(
+            "\(step) missing subtitle boundary handle diagnostics; recent=\(Array(latestEntries.suffix(20)))",
+            file: file,
+            line: line
+        )
+        return [:]
+    }
+
+    private func subtitleBoundaryHandleEntry(
+        after initialCount: Int,
+        timeout: TimeInterval,
+        matching predicate: ([String: Any]) -> Bool
+    ) -> [String: Any]? {
+        let deadline = Date().addingTimeInterval(timeout)
+        while Date() < deadline {
+            let latestEntries = subtitleBoundaryHandleEntries()
+            if let latest = latestEntries.dropFirst(initialCount).last(where: predicate) {
+                return latest
+            }
+            RunLoop.current.run(until: Date().addingTimeInterval(0.05))
+        }
+        return nil
+    }
+
+    private func performSubtitleArrowMoveProbe(
+        _ app: XCUIApplication,
+        after initialCount: Int,
+        step: String,
+        file: StaticString = #filePath,
+        line: UInt = #line
+    ) -> [String: Any] {
+        let arrowIdentifiers = [
+            "handle.subtitle_arrow.end",
+            "handle.subtitle_arrow.start"
+        ]
+        let candidateOffsets = [
+            CGVector(dx: 0.25, dy: 0.5),
+            CGVector(dx: 0.75, dy: 0.5),
+            CGVector(dx: 0.5, dy: 0.5)
+        ]
+        var baselineCount = initialCount
+
+        for identifier in arrowIdentifiers {
+            let candidates = app.descendants(matching: .any)
+                .matching(identifier: identifier)
+                .allElementsBoundByIndex
+                .filter { element in
+                    element.exists
+                        && element.frame.width > 1
+                        && element.frame.height > 1
+                        && element.frame.maxX > app.frame.minX
+                        && element.frame.minX < app.frame.maxX
+                        && element.frame.maxY > app.frame.minY
+                        && element.frame.minY < app.frame.maxY
+                }
+                .prefix(8)
+
+            for handle in candidates {
+                for offset in candidateOffsets {
+                    let dragX: CGFloat = handle.frame.midX < app.frame.midX ? 16 : -16
+                    let arrowStart = handle.coordinate(withNormalizedOffset: offset)
+                    arrowStart.press(
+                        forDuration: 0.55,
+                        thenDragTo: arrowStart.withOffset(CGVector(dx: dragX, dy: 0))
+                    )
+                    if let entry = subtitleBoundaryHandleEntry(
+                        after: baselineCount,
+                        timeout: 0.9,
+                        matching: { entry in
+                            (entry["phase"] as? String) == "drag_ended"
+                                && (entry["handle_kind"] as? String) == "arrow"
+                                && (entry["behavior"] as? String) == "singleEdgeMove"
+                        }
+                    ) {
+                        return entry
+                    }
+                    baselineCount = subtitleBoundaryHandleEntries().count
+                }
+            }
+        }
+
+        let recentEntries = Array(subtitleBoundaryHandleEntries().suffix(20))
+        XCTFail("\(step) missing subtitle arrow move diagnostics; recent=\(recentEntries)", file: file, line: line)
+        return [:]
+    }
+
     private func waitForTrackpadTouchEntry(
         after initialCount: Int,
         step: String,
@@ -468,10 +577,12 @@ final class TaptionUITests: XCTestCase {
                 let inputEntries = try currentDiagnosticsEntriesSnapshot(fileName: "input.jsonl")
 
                 guard let suppressedEntry = inputEntries.last(where: {
-                    ($0["event"] as? String) == "input_editor_trace"
+                    let suppressionSource = $0["suppression_source"] as? String ?? ""
+                    return ($0["event"] as? String) == "input_editor_trace"
                         && ($0["action"] as? String) == "selected_subtitle_change"
                         && ($0["phase"] as? String) == "applied_without_text_transfer"
                         && ($0["suppressed_text_transfer"] as? Bool) == true
+                        && (suppressionSource == "globalCanvas" || suppressionSource == "timelineTrackpad")
                 }) else {
                     lastFailureDescription = "missing scrub-driven selected_subtitle_change suppression diagnostics"
                     RunLoop.current.run(until: Date().addingTimeInterval(0.05))
@@ -549,10 +660,12 @@ final class TaptionUITests: XCTestCase {
                 let inputEntries = try currentDiagnosticsEntriesSnapshot(fileName: "input.jsonl")
 
                 guard let lastSuppressedScrubEntry = inputEntries.last(where: {
-                    ($0["event"] as? String) == "input_editor_trace"
+                    let suppressionSource = $0["suppression_source"] as? String ?? ""
+                    return ($0["event"] as? String) == "input_editor_trace"
                         && ($0["action"] as? String) == "selected_subtitle_change"
                         && ($0["phase"] as? String) == "applied_without_text_transfer"
                         && ($0["suppressed_text_transfer"] as? Bool) == true
+                        && (suppressionSource == "globalCanvas" || suppressionSource == "timelineTrackpad")
                 }) else {
                     lastFailureDescription = "missing scrub suppression before resumed next"
                     RunLoop.current.run(until: Date().addingTimeInterval(0.05))
@@ -806,8 +919,8 @@ final class TaptionUITests: XCTestCase {
         let textInputs = app.textViews.allElementsBoundByIndex.prefix(6).map { element in
             "\(element.identifier):exists=\(element.exists),hittable=\(element.isHittable),frame=\(NSCoder.string(for: element.frame))"
         }.joined(separator: ";")
-        let previousButton = specialElement(app, id: "button.trackpad.special.previous")
         let nextButton = specialElement(app, id: "button.trackpad.special.next")
+        let previousButton = specialElement(app, id: "button.trackpad.special.previous")
         let cursorLeftButton = specialElement(app, id: "button.trackpad.special.cursor_left")
         let cursorRightButton = specialElement(app, id: "button.trackpad.special.cursor_right")
         let previousCount = app.buttons.matching(identifier: "button.trackpad.special.previous").count
@@ -1705,7 +1818,7 @@ final class TaptionUITests: XCTestCase {
     }
 
     @MainActor
-    func testLandscapeTimelineEditInteractionSmokeKeepsKeyboardForCursorDiamondAndRapidNext() throws {
+    func testLandscapeTimelineEditInteractionSmokeKeepsKeyboardForCursorBoundaryMoveAndRapidNext() throws {
         let isolatedVideoPath = isolatedFixtureVideoPath(
             sourcePath: ipadBurstReproBenchVideoPath,
             linkName: "ipad-edit-interaction-smoke.mp4"
@@ -1722,6 +1835,7 @@ final class TaptionUITests: XCTestCase {
         )
 
         let nextButton = specialElement(app, id: "button.trackpad.special.next")
+        let previousButton = specialElement(app, id: "button.trackpad.special.previous")
         let cursorLeftButton = specialElement(app, id: "button.trackpad.special.cursor_left")
         let cursorRightButton = specialElement(app, id: "button.trackpad.special.cursor_right")
         let endDiamondHandle = app.descendants(matching: .any)
@@ -1732,6 +1846,7 @@ final class TaptionUITests: XCTestCase {
             .firstMatch
 
         XCTAssertTrue(nextButton.waitForExistence(timeout: 8), "Missing edit-mode next button")
+        XCTAssertTrue(previousButton.waitForExistence(timeout: 8), "Missing edit-mode previous button")
         XCTAssertTrue(cursorLeftButton.waitForExistence(timeout: 8), "Missing edit-mode cursor-left button")
         XCTAssertTrue(cursorRightButton.waitForExistence(timeout: 8), "Missing edit-mode cursor-right button")
         let endBoundaryHandle: XCUIElement
@@ -1741,10 +1856,11 @@ final class TaptionUITests: XCTestCase {
             XCTAssertTrue(endArrowHandle.waitForExistence(timeout: 5), "Missing edit-mode end boundary handle")
             endBoundaryHandle = endArrowHandle
         }
+        XCTAssertTrue(endArrowHandle.waitForExistence(timeout: 5), "Missing edit-mode end arrow handle for segment move")
         XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 8), "Missing software keyboard for timeline edit")
 
         let initialHideCount = keyboardHideCount(app)
-        let initialTextInputID = activeTimelineTextInputIdentifier(app, timeout: 8)
+        _ = activeTimelineTextInputIdentifier(app, timeout: 8)
 
         tapSpecialElement(cursorLeftButton, failureMessage: "Missing cursor-left special button")
         tapSpecialElement(cursorRightButton, failureMessage: "Missing cursor-right special button")
@@ -1754,11 +1870,25 @@ final class TaptionUITests: XCTestCase {
             step: "timeline-interaction-smoke-after-cursor"
         )
 
+        let initialBoundaryHandleCount = subtitleBoundaryHandleEntries().count
         let handleOffsetX: CGFloat = endBoundaryHandle.frame.midX < app.frame.midX ? 36 : -36
         let handleStart = endBoundaryHandle.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
         handleStart.press(
             forDuration: 0.12,
             thenDragTo: handleStart.withOffset(CGVector(dx: handleOffsetX, dy: 0))
+        )
+        let boundaryDragEntry = waitForSubtitleBoundaryHandleEntry(
+            after: initialBoundaryHandleCount,
+            step: "timeline-interaction-smoke-boundary-drag"
+        ) { entry in
+            (entry["phase"] as? String) == "drag_ended"
+                && (entry["handle_kind"] as? String) == "diamond"
+                && (entry["behavior"] as? String) == "pairedBoundary"
+        }
+        XCTAssertEqual(
+            boundaryDragEntry["preserves_keyboard"] as? Bool,
+            true,
+            "Edit-mode boundary length drag should use the shared keyboard-preserving diamond path: \(boundaryDragEntry)"
         )
         RunLoop.current.run(until: Date().addingTimeInterval(0.2))
         assertKeyboardRemainsVisibleWithoutHideEvent(
@@ -1767,7 +1897,39 @@ final class TaptionUITests: XCTestCase {
             step: "timeline-interaction-smoke-after-diamond-drag"
         )
 
-        var visitedTextInputIDs: Set<String> = [initialTextInputID]
+        let initialMoveHandleCount = subtitleBoundaryHandleEntries().count
+        let segmentMoveEntry = performSubtitleArrowMoveProbe(
+            app,
+            after: initialMoveHandleCount,
+            step: "timeline-interaction-smoke-segment-move"
+        )
+        XCTAssertEqual(
+            segmentMoveEntry["preserves_keyboard"] as? Bool,
+            true,
+            "Edit-mode whole-segment move should use the normal arrow move owner while preserving the keyboard: \(segmentMoveEntry)"
+        )
+        RunLoop.current.run(until: Date().addingTimeInterval(0.2))
+        assertKeyboardRemainsVisibleWithoutHideEvent(
+            app,
+            initialHideCount: initialHideCount,
+            step: "timeline-interaction-smoke-after-segment-move"
+        )
+
+        for _ in 0..<4 {
+            let resetPreviousButton = specialElement(app, id: "button.trackpad.special.previous")
+            guard resetPreviousButton.waitForExistence(timeout: 2),
+                  resetPreviousButton.isEnabled else { break }
+            tapSpecialElement(resetPreviousButton, failureMessage: "Missing previous button during rapid next setup")
+            RunLoop.current.run(until: Date().addingTimeInterval(0.12))
+            assertKeyboardRemainsVisibleWithoutHideEvent(
+                app,
+                initialHideCount: initialHideCount,
+                step: "timeline-interaction-smoke-reset-before-rapid-next"
+            )
+        }
+
+        let rapidStartTextInputID = activeTimelineTextInputIdentifier(app, timeout: 2)
+        var visitedTextInputIDs: Set<String> = [rapidStartTextInputID]
         var reachedTerminalNext = false
         for _ in 0..<16 {
             let beforeID = activeTimelineTextInputIdentifier(app, timeout: 2)
@@ -3476,7 +3638,7 @@ final class TaptionUITests: XCTestCase {
         XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 8), "Missing timeline software keyboard")
 
         let initialHideCount = keyboardHideCount(app)
-        let initialTextInputID = activeTimelineTextInputIdentifier(app, timeout: 8)
+        _ = activeTimelineTextInputIdentifier(app, timeout: 8)
         attachKeyboardAuditSnapshot(app, name: "timeline-next-volume-trackpad-initial")
 
         for _ in 0..<3 {
@@ -3528,6 +3690,7 @@ final class TaptionUITests: XCTestCase {
         let initialTrackpadTouchCount = trackpadTouchEntries().count
         let initialTrackpadModeCount = trackpadTouchModeEntries().count
         let preTrackpadFrame = globalCanvasPlayheadFrame(app)
+        let preTrackpadTextInputID = activeTimelineTextInputIdentifier(app, timeout: 2)
         let appOrigin = app.coordinate(withNormalizedOffset: CGVector(dx: 0, dy: 0))
         let trackpadStart = appOrigin.withOffset(CGVector(
             dx: trackpad.frame.minX + trackpad.frame.width * 0.15,
@@ -3590,8 +3753,11 @@ final class TaptionUITests: XCTestCase {
         assertCurrentRunDiagnosticsHaveNoKeyboardDropSignals(
             step: "timeline-next-volume-trackpad-after-delayed-trackpad-settle"
         )
-        assertCurrentRunDiagnosticsSuppressScrubTransfer(
-            step: "timeline-next-volume-trackpad-after-delayed-trackpad-settle"
+        let postTrackpadTextInputID = activeTimelineTextInputIdentifier(app, timeout: 4)
+        XCTAssertNotEqual(
+            postTrackpadTextInputID,
+            preTrackpadTextInputID,
+            "Timeline trackpad drag should transfer inline editing focus to the scrub-selected subtitle: \(keyboardNavigationDebugSummary(app))"
         )
 
         let resumedNextButton = specialElement(app, id: "button.trackpad.special.next")
@@ -3613,14 +3779,10 @@ final class TaptionUITests: XCTestCase {
         assertCurrentRunDiagnosticsHaveNoKeyboardDropSignals(
             step: "timeline-next-volume-trackpad-after-resumed-next"
         )
-        assertCurrentRunDiagnosticsResumeNextWithoutStaleTransfer(
-            step: "timeline-next-volume-trackpad-after-resumed-next"
-        )
-
         let resumedTextInputID = activeTimelineTextInputIdentifier(app, timeout: 4)
         XCTAssertNotEqual(
             resumedTextInputID,
-            initialTextInputID,
+            postTrackpadTextInputID,
             "Timeline next after the combined volume-overlay and delayed trackpad scrub path should still resume inline text editing on a new segment: \(keyboardNavigationDebugSummary(app))"
         )
     }
@@ -4967,7 +5129,7 @@ final class TaptionUITests: XCTestCase {
     }
 
     @MainActor
-    func testPortraitTimelineEditModeTrackpadDiagnosticsDisableTwoFingerSliceWhileEditing() throws {
+    func testPortraitTimelineEditModeTrackpadDiagnosticsAllowTwoFingerSliceWhileEditing() throws {
         XCUIDevice.shared.orientation = .portrait
         let app = launchAppWithLocalFixture(
             extraEnvironment: [
@@ -5032,8 +5194,6 @@ final class TaptionUITests: XCTestCase {
             step: "portrait-timeline-trackpad-mode",
             debugContext: debugContext
         )
-        let newModeEntries = Array(trackpadTouchModeEntries().dropFirst(initialTrackpadModeCount))
-
         XCTAssertEqual(
             touchEntry["screen_mode"] as? String,
             "editor_text_editing",
@@ -5046,13 +5206,13 @@ final class TaptionUITests: XCTestCase {
         )
         XCTAssertEqual(
             touchEntry["allows_two_finger_slice"] as? Bool,
-            false,
-            "Portrait timeline trackpad touch should advertise two-finger slice disabled while inline editing: \(touchEntry)"
+            true,
+            "Portrait timeline trackpad touch should advertise two-finger slice enabled while inline editing: \(touchEntry)"
         )
         XCTAssertEqual(
             modeEntry["allows_two_finger_slice"] as? Bool,
-            false,
-            "Portrait timeline trackpad mode should advertise two-finger slice disabled while inline editing: \(modeEntry)"
+            true,
+            "Portrait timeline trackpad mode should advertise two-finger slice enabled while inline editing: \(modeEntry)"
         )
         XCTAssertEqual(
             touchEntry["is_text_editing"] as? Bool,
@@ -5074,11 +5234,6 @@ final class TaptionUITests: XCTestCase {
             true,
             "Portrait timeline trackpad mode should preserve the keyboard while editing: \(modeEntry)"
         )
-        XCTAssertFalse(
-            newModeEntries.contains { ($0["mode"] as? String) == "two_finger_slice" },
-            "Portrait timeline trackpad drag should not emit any two-finger slice mode while inline editing: \(newModeEntries)"
-        )
-
         assertKeyboardRemainsVisibleWithoutHideEvent(
             app,
             initialHideCount: initialHideCount,

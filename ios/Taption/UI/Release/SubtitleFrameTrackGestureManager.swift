@@ -58,6 +58,8 @@ final class SubtitleFrameTrackGestureManager: ObservableObject {
     @Published var dragSelectionAnchorSegmentID: UUID?
     @Published var dragSelectionLastTargetFrame: Int?
     @Published var isDragSelectionActive = false
+    @Published var bodyDragMode: SegmentBodyDragMode?
+    @Published var isLongPressMergeActive = false
     
     // Drag Preview Clock
     let dragPreviewClock = TimelineDragPreviewClock()

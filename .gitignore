@@ -6,6 +6,7 @@ Reports/
 .codex_work/
 .agents/*/
 ios/.env
+ios/SourcePackages/
 ios/Scripts/__pycache__/
 ios/*.log
 ios/test_output*.txt

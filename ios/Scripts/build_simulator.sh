@@ -17,4 +17,5 @@ run_xcodebuild_quiet "$LOG_PATH" \
   -scheme "$SCHEME" \
   -configuration "$CONFIGURATION" \
   -destination "$DESTINATION" \
-  build
+  build \
+  "$@"

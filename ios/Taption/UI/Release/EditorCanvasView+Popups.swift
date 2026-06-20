@@ -81,7 +81,11 @@ extension EditorCanvasView {
         timelineSelectionFocusToken = nil
         pendingSubtitleSplitDraft = nil
         pendingSilencePlayheadAddDraft = nil
-        editorMode = .normal(selectedID: proposal.draggedSegmentID)
+        if !editorMode.isEditing {
+            editorMode = .normal(selectedID: proposal.draggedSegmentID)
+        } else {
+            editorMode = editorMode.updatingSelectedSubtitleID(proposal.draggedSegmentID)
+        }
         pendingVideoFrameJumpDraft = nil
         pendingSubtitleMergeProposal = proposal
         pendingSubtitleSelectionAction = nil
@@ -102,7 +106,11 @@ extension EditorCanvasView {
         pendingSilencePlayheadAddDraft = nil
         pendingSubtitleMergeProposal = nil
         pendingVideoFrameJumpDraft = nil
-        editorMode = .normal(selectedID: selection.anchorSegmentID)
+        if !editorMode.isEditing {
+            editorMode = .normal(selectedID: selection.anchorSegmentID)
+        } else {
+            editorMode = editorMode.updatingSelectedSubtitleID(selection.anchorSegmentID)
+        }
         pendingSubtitleSelectionAction = selection
         activeSubtitleSelectionMove = nil
         AutomationLogger.shared.log(
@@ -122,7 +130,9 @@ extension EditorCanvasView {
         pendingSubtitleSelectionAction = nil
         activeSubtitleSelectionMove = nil
         pendingVideoFrameJumpDraft = nil
-        editorMode = .normal(selectedID: selectedSubtitleID)
+        if !editorMode.isEditing {
+            editorMode = .normal(selectedID: selectedSubtitleID)
+        }
         presentSilencePlayheadAddDraft(silence: silence, playheadFrame: playheadFrame)
     }
 
@@ -515,7 +525,11 @@ extension EditorCanvasView {
         onPausePlaybackForTimelineInteraction()
         isSubtitleStylePopupPresented = false
         isEditorSettingsPopupPresented = false
-        editorMode = .normal(selectedID: selectedSubtitleID)
+        if !editorMode.isEditing {
+            editorMode = .normal(selectedID: selectedSubtitleID)
+        } else {
+            editorMode = editorMode.updatingSelectedSubtitleID(segment.id)
+        }
         isVideoInfoPopupPresented = false
         pendingVideoFrameJumpDraft = nil
         cancelVoiceInputPanels()
@@ -720,7 +734,7 @@ extension EditorCanvasView {
             }
             if let draft = pendingSubtitleTimeEditDraft {
                 ZStack {
-                    Color.black.opacity(0.58)
+                    Color.black.opacity(editorMode.isEditing ? 0.001 : 0.58)
                         .contentShape(Rectangle())
                         .onTapGesture(perform: cancelSubtitleTimeEditPopup)
 
@@ -756,7 +770,7 @@ extension EditorCanvasView {
             }
             if let speakerSavePrompt = subtitleSpeakerSavePrompt {
                 ZStack {
-                    Color.black.opacity(0.58)
+                    Color.black.opacity(editorMode.isEditing ? 0.001 : 0.58)
                         .contentShape(Rectangle())
                         .onTapGesture(perform: onCancelSpeakerTaggedSRTSave)
 
@@ -777,7 +791,7 @@ extension EditorCanvasView {
             }
             if let recoveryPrompt = subtitleAutosaveRecoveryPrompt {
                 ZStack {
-                    Color.black.opacity(0.58)
+                    Color.black.opacity(editorMode.isEditing ? 0.001 : 0.58)
                         .contentShape(Rectangle())
                         .onTapGesture(perform: onDismissSubtitleAutosaveRecovery)
 
@@ -793,7 +807,7 @@ extension EditorCanvasView {
             }
             if let repairPrompt = subtitleImportRepairPrompt {
                 ZStack {
-                    Color.black.opacity(0.58)
+                    Color.black.opacity(editorMode.isEditing ? 0.001 : 0.58)
                         .contentShape(Rectangle())
                         .onTapGesture(perform: onCancelSubtitleImportRepair)
 
@@ -808,7 +822,7 @@ extension EditorCanvasView {
             }
             if av1TranscodingPrompt != nil {
                 ZStack {
-                    Color.black.opacity(0.58)
+                    Color.black.opacity(editorMode.isEditing ? 0.001 : 0.58)
                         .contentShape(Rectangle())
                         .onTapGesture(perform: onCancelAV1Transcoding)
 
@@ -853,6 +867,26 @@ extension EditorCanvasView {
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
+            TouchWidgetEditPopupLayer(
+                subtitleSplitDraft: pendingSubtitleSplitDraft,
+                silencePlayheadAddDraft: pendingSilencePlayheadAddDraft,
+                subtitleMergeProposal: pendingSubtitleMergeProposal,
+                subtitleSelectionActionState: pendingSubtitleSelectionAction,
+                onCancelSubtitleSplit: cancelSubtitleSplitPopup,
+                onSubtitleSplitCursorChanged: updateSubtitleSplitCursor,
+                onConfirmSubtitleSplit: confirmSubtitleSplit,
+                onCancelSilencePlayheadAdd: cancelSilencePlayheadAddPopup,
+                onConfirmSilencePlayheadAdd: confirmSilencePlayheadAdd,
+                onCancelSubtitleMergeProposal: cancelSubtitleMergeProposalPopup,
+                onConfirmSubtitleMerge: confirmSubtitleMergeProposal,
+                onConfirmSubtitleOverwrite: confirmSubtitleOverwriteProposal,
+                onConfirmDeleteSubtitleMergeProposal: confirmDeleteSubtitleMergeProposal,
+                onCancelSubtitleSelectionAction: cancelSubtitleSelectionActionPopup,
+                onConfirmSubtitleSelectionMerge: confirmSubtitleSelectionMerge,
+                onConfirmSubtitleSelectionOverwrite: confirmSubtitleSelectionOverwrite,
+                onConfirmDeleteSubtitleSelection: confirmDeleteSubtitleSelection,
+                isTransparent: editorMode.isEditing
+            )
         }
     }
 }

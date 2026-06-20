@@ -4,7 +4,7 @@ extension SegmentTimelineBlockView {
     var segmentTouchSelectionGesture: some Gesture {
         DragGesture(minimumDistance: 0, coordinateSpace: .local)
             .onChanged { _ in
-                guard !isInteractionLocked, !isTextEditing else { return }
+                guard !isInteractionLocked else { return }
                 primeTouchSelectionIfNeeded()
             }
             .onEnded { value in
@@ -16,7 +16,7 @@ extension SegmentTimelineBlockView {
     var gapSingleTapGesture: some Gesture {
         SpatialTapGesture(coordinateSpace: .local)
             .onEnded { value in
-                guard !isInteractionLocked, !isTextEditing, block.segment.isGap else { return }
+                guard !isInteractionLocked, block.segment.isGap else { return }
                 handleGapSingleTap(value.location.x)
             }
     }
@@ -24,23 +24,24 @@ extension SegmentTimelineBlockView {
     var segmentDoubleTapEditingGesture: some Gesture {
         TapGesture(count: 2)
             .onEnded {
-                guard !isInteractionLocked, !isTextEditing, !block.segment.isGap else { return }
-                onBeginTextEditing(block.segment.id)
+                guard !isInteractionLocked, !block.segment.isGap else { return }
+                onBeginTextEditing(block.segment.id, nil)
             }
     }
 
     var segmentBodyGesture: some Gesture {
         DragGesture(minimumDistance: 10, coordinateSpace: .named(TimelineBoundaryDragCoordinateSpace.name))
             .onChanged { value in
-                guard !isInteractionLocked, !isTextEditing else { return }
+                guard !isInteractionLocked else { return }
                 guard !allowsSurfacePan else { return }
-                if bodyDragMode == nil {
-                    guard allowsBodyDrag, !isLongPressMergeActive else { return }
+                if gestureManager.bodyDragMode == nil {
+                    guard allowsBodyDrag, !gestureManager.isLongPressMergeActive else { return }
                     let intent = SubtitleSegmentSliceGesture.intentForChanged(
                         translation: value.translation
                     )
                     if intent == .move {
-                        bodyDragMode = .move
+                        onKeyboardNavigationTouchBegan()
+                        gestureManager.bodyDragMode = .move
                         bodyMoveFrameSmoother = .immediateResponse()
                         bodyMoveAnchorStartFrame = block.startFrame
                         lastBodyMoveFrame = nil
@@ -48,7 +49,7 @@ extension SegmentTimelineBlockView {
                         onBeginSegmentMove()
                     }
                 }
-                guard bodyDragMode == .move else { return }
+                guard gestureManager.bodyDragMode == .move else { return }
                 let requestedStartFrame = unclampedTargetStartFrame(for: value)
                 let frame = bodyMoveFrameSmoother.filteredFrame(requestedStartFrame)
                 guard frame != lastBodyMoveFrame else { return }
@@ -61,16 +62,28 @@ extension SegmentTimelineBlockView {
                 }
             }
             .onEnded { value in
+                let wasMoving = gestureManager.bodyDragMode == .move
                 defer {
-                    bodyDragMode = nil
+                    if wasMoving {
+                        onKeyboardNavigationTouchEnded()
+                        if isTextEditing {
+                            DispatchQueue.main.async {
+                                isTextFocused = false
+                                DispatchQueue.main.async {
+                                    isTextFocused = true
+                                }
+                            }
+                        }
+                    }
+                    gestureManager.bodyDragMode = nil
                     bodyMoveAnchorStartFrame = nil
                     lastBodyMoveFrame = nil
                     bodyMoveFrameSmoother.reset()
                     resetBodyMoveVisualOffset()
                 }
-                guard !isInteractionLocked, !isTextEditing else { return }
+                guard !isInteractionLocked else { return }
                 guard !allowsSurfacePan else { return }
-                guard bodyDragMode == .move else { return }
+                guard gestureManager.bodyDragMode == .move else { return }
                 onFinishSegmentMove(unclampedTargetStartFrame(for: value))
             }
     }
@@ -78,7 +91,7 @@ extension SegmentTimelineBlockView {
     var segmentSurfacePanGesture: some Gesture {
         DragGesture(minimumDistance: 10, coordinateSpace: .named(TimelineBoundaryDragCoordinateSpace.name))
             .onChanged { value in
-                guard !isInteractionLocked, !isTextEditing, allowsSurfacePan else { return }
+                guard !isInteractionLocked, allowsSurfacePan else { return }
                 if !isSurfacePanning {
                     isSurfacePanning = true
                     onBeginSurfacePan(value.startLocation)
@@ -87,7 +100,7 @@ extension SegmentTimelineBlockView {
             }
             .onEnded { value in
                 defer { isSurfacePanning = false }
-                guard !isInteractionLocked, !isTextEditing, allowsSurfacePan else { return }
+                guard !isInteractionLocked, allowsSurfacePan else { return }
                 if !isSurfacePanning {
                     onBeginSurfacePan(value.startLocation)
                 }
@@ -102,7 +115,7 @@ extension SegmentTimelineBlockView {
         )
             .sequenced(before: DragGesture(minimumDistance: 0, coordinateSpace: .named(TimelineBoundaryDragCoordinateSpace.name)))
             .onChanged { value in
-                guard !isInteractionLocked, allowsLongPressMerge, !isTextEditing else { return }
+                guard !isInteractionLocked, allowsLongPressMerge else { return }
                 switch value {
                 case .first(true):
                     beginLongPressMergeIfNeeded()
@@ -132,14 +145,26 @@ extension SegmentTimelineBlockView {
                 }
             }
             .onEnded { value in
+                let wasActive = gestureManager.isLongPressMergeActive
                 defer {
-                    isLongPressMergeActive = false
+                    if wasActive {
+                        onKeyboardNavigationTouchEnded()
+                        if isTextEditing {
+                            DispatchQueue.main.async {
+                                isTextFocused = false
+                                DispatchQueue.main.async {
+                                    isTextFocused = true
+                                }
+                            }
+                        }
+                    }
+                    gestureManager.isLongPressMergeActive = false
                     resetLongPressMergeUpdateTracking()
                     bodyMoveFrameSmoother.reset()
                     longPressMoveAnchorStartFrame = nil
                     resetBodyMoveVisualOffset()
                 }
-                guard !isInteractionLocked, allowsLongPressMerge, !isTextEditing else {
+                guard !isInteractionLocked, allowsLongPressMerge else {
                     onCancelLongPressMerge()
                     return
                 }
@@ -158,9 +183,10 @@ extension SegmentTimelineBlockView {
     }
 
     func beginLongPressMergeIfNeeded() {
-        guard !isLongPressMergeActive else { return }
+        guard !gestureManager.isLongPressMergeActive else { return }
+        onKeyboardNavigationTouchBegan()
         resetLongPressMergeUpdateTracking()
-        isLongPressMergeActive = true
+        gestureManager.isLongPressMergeActive = true
         longPressMoveAnchorStartFrame = block.startFrame
         bodyMoveFrameSmoother.reset(anchorFrame: block.startFrame)
         EditorHaptics.triggerMediumFeedback()
@@ -179,10 +205,10 @@ extension SegmentTimelineBlockView {
     }
 
     func handleTouchSelectionEnded(_ value: DragGesture.Value) {
-        guard !isInteractionLocked, !isTextEditing, !block.segment.isGap else { return }
+        guard !isInteractionLocked, !block.segment.isGap else { return }
         guard abs(value.translation.width) < 8, abs(value.translation.height) < 8 else { return }
         if shouldTransferEditingSessionOnSingleTap {
-            onBeginTextEditing(block.segment.id)
+            onBeginTextEditing(block.segment.id, nil)
             return
         }
         let isDoubleTap = SharedDoubleTapLocationFilterStore.shared.shouldTreatTapAsDoubleTap(
@@ -191,7 +217,7 @@ extension SegmentTimelineBlockView {
             timestamp: value.time.timeIntervalSinceReferenceDate
         )
         guard isDoubleTap else { return }
-        onBeginTextEditing(block.segment.id)
+        onBeginTextEditing(block.segment.id, nil)
     }
 
     func longPressTargetStartFrame(for value: DragGesture.Value) -> Int {
@@ -283,24 +309,11 @@ extension SegmentTimelineBlockView {
     }
 
     func updateBodyMoveVisualOffset(targetStartFrame: Int) {
-        var transaction = Transaction(animation: nil)
-        transaction.disablesAnimations = true
-        withTransaction(transaction) {
-            bodyMoveVisualOffsetX = SubtitleSegmentDragPreviewPolicy.visualOffsetX(
-                originalStartFrame: block.startFrame,
-                targetStartFrame: targetStartFrame,
-                totalFrames: totalFrames,
-                contentWidth: contentWidth
-            )
-        }
+        // No-op: bodyMoveVisualOffsetX is computed dynamically from the gesture manager preview state.
     }
 
     func resetBodyMoveVisualOffset() {
-        var transaction = Transaction(animation: nil)
-        transaction.disablesAnimations = true
-        withTransaction(transaction) {
-            bodyMoveVisualOffsetX = 0
-        }
+        // No-op: bodyMoveVisualOffsetX is computed dynamically from the gesture manager preview state.
     }
 }
 

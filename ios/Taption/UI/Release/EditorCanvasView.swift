@@ -641,6 +641,7 @@ struct EditorCanvasView: View {
             .animation(.easeOut(duration: 0.18), value: widgetSpecs)
             .overlay {
                 popupOverlays()
+                    .offset(y: (keyboardHeight > 80 && ignoresKeyboard) ? -keyboardHeight / 2 : 0)
             }
             .overlay {
                 outsideEditorPanelDismissOverlay(subtitleSegmentsWidgetFrame: activeSubtitleSegmentsWidgetFrame)
@@ -832,7 +833,7 @@ struct EditorCanvasView: View {
                         isTimelineNavigationSelectionSource && isTimelineNavigationScrubActive
                     let isPlaybackAlignedSelection = activeSubtitleID == id
                     let allowsPlaybackSelectionTransfer =
-                        editingTimelineSubtitleID != nil
+                        editorMode.isEditing
                         && !selectedSegmentIsGap
                         && isPlaybackAlignedSelection
                         && !isScrubTimelineNavigationSelectionSuppressed
@@ -1064,19 +1065,6 @@ struct EditorCanvasView: View {
         if suppressKeyboardHideForEscapeIfNeeded() {
             return
         }
-        keyboardHideEventCount += 1
-        logEditorInteractionTrace(
-            action: "keyboard_hide",
-            phase: "will_hide",
-            source: "keyboard_notification",
-            fields: ["keyboard_hide_event_count": .int(keyboardHideEventCount)],
-            flush: true
-        )
-        if preserveKeyboardForLockedEditingIfNeeded() {
-            keyboardHeight = max(keyboardHeight, KeyboardNavigationOverlayPolicy.simulatedKeyboardHeight)
-            keyboardHideBeganWithActiveTextInput = false
-            return
-        }
         let hasEditingSession = editingSubtitleEditorID != nil || editingTimelineSubtitleID != nil
         let hasFocusedTextInput =
             isSubtitleEditorTextFocused
@@ -1099,18 +1087,33 @@ struct EditorCanvasView: View {
                 hasFocusedTextInput: hasFocusedTextInput,
                 isFloatingNavigationInteractionActive: textInputNavigationController.isKeyboardNavigationInteractionActive
             )
+        let retainedHideTreatedAsExplicit =
+            KeyboardNavigationOverlayPolicy.shouldTreatRetainedKeyboardHideAsExplicit(
+                hasEditingSession: hasEditingSession,
+                keyboardWasVisibleDuringTextEditingSession: keyboardWasVisibleDuringTextEditingSession,
+                isFloatingNavigationInteractionActive: textInputNavigationController.isKeyboardNavigationInteractionActive,
+                hasPendingSubtitleEditorTransfer: hasPendingSubtitleEditorTransfer,
+                isBlockingFocusAcquisitionForKeyboardHide: isBlockingFocusAcquisition
+            )
+        let keyboardHideTreatedAsExplicit = focusedHideTreatedAsExplicit || retainedHideTreatedAsExplicit
         let preservesKeyboardForNavigationHide =
             KeyboardNavigationOverlayPolicy.shouldPreserveKeyboardHideForNavigationFocus(
                 isKeyboardRetentionActive: textInputNavigationController.isKeyboardRetentionActive,
                 isBlockingFocusAcquisitionForKeyboardHide: isBlockingFocusAcquisition,
                 hasRecentKeyboardPreservingTouch: hasRecentKeyboardPreservingTouch,
-                isExplicitFocusedTextInputHide: focusedHideTreatedAsExplicit
+                isExplicitFocusedTextInputHide: keyboardHideTreatedAsExplicit
             )
         let hasFocusPreservationBlocker =
             hasPendingSubtitleEditorTransfer
             || isBlockingFocusAcquisition
             || textInputNavigationController.keyboardRetentionInputSegmentID != nil
             || textInputNavigationController.isKeyboardRetentionActive
+        if !keyboardHideTreatedAsExplicit,
+           preserveKeyboardForLockedEditingIfNeeded() {
+            keyboardHeight = max(keyboardHeight, KeyboardNavigationOverlayPolicy.simulatedKeyboardHeight)
+            keyboardHideBeganWithActiveTextInput = false
+            return
+        }
         let shouldDismissEditing = KeyboardNavigationOverlayPolicy.shouldDismissEditingOnSoftwareKeyboardHide(
             keyboardHeight: keyboardHeight,
             isFloatingNavigationInteractionActive: textInputNavigationController.isKeyboardNavigationInteractionActive,
@@ -1128,20 +1131,24 @@ struct EditorCanvasView: View {
         let shouldQueueExplicitKeyboardHide =
             hasEditingSession
             && !shouldDismissEditing
-            && !focusedHideTreatedAsExplicit
+            && !keyboardHideTreatedAsExplicit
             && !textInputNavigationController.isKeyboardNavigationInteractionActive
             && hasFocusPreservationBlocker
             && !preservesKeyboardForNavigationHide
-        keyboardHideBeganWithActiveTextInput = hasEditingSession
-            && !hasFocusedTextInput
-            && !textInputNavigationController.isKeyboardNavigationInteractionActive
-            && !hasPendingSubtitleEditorTransfer
-            && textInputNavigationController.keyboardRetentionInputSegmentID == nil
-            && !isBlockingFocusAcquisition
-            && !textInputNavigationController.isKeyboardRetentionActive
+        keyboardHideBeganWithActiveTextInput = keyboardHideTreatedAsExplicit
+            || (
+                hasEditingSession
+                && !hasFocusedTextInput
+                && !textInputNavigationController.isKeyboardNavigationInteractionActive
+                && !hasPendingSubtitleEditorTransfer
+                && textInputNavigationController.keyboardRetentionInputSegmentID == nil
+                && !isBlockingFocusAcquisition
+                && !textInputNavigationController.isKeyboardRetentionActive
+            )
         let preservedKeyboardHeight = max(keyboardHeight, KeyboardNavigationOverlayPolicy.simulatedKeyboardHeight)
         keyboardHeight = preservesKeyboardForNavigationHide ? preservedKeyboardHeight : 0
         if shouldQueueExplicitKeyboardHide {
+            keyboardHideEventCount += 1
             keyboardHideBeganWithActiveTextInput = true
             keyboardWasVisibleDuringTextEditingSession = false
             textInputNavigationController.beginExplicitKeyboardHideRequest(
@@ -1160,13 +1167,15 @@ struct EditorCanvasView: View {
                         textInputNavigationController.isSettledFocusedSegmentForKeyboardHide
                     ),
                     "has_pending_subtitle_editor_transfer": .bool(hasPendingSubtitleEditorTransfer),
-                    "has_keyboard_retention_blocker": .bool(textInputNavigationController.isKeyboardRetentionActive)
+                    "has_keyboard_retention_blocker": .bool(textInputNavigationController.isKeyboardRetentionActive),
+                    "keyboard_hide_event_count": .int(keyboardHideEventCount)
                 ],
                 flush: true
             )
             return
         }
-        if shouldDismissEditing || focusedHideTreatedAsExplicit {
+        let shouldDismissKeyboardHide = shouldDismissEditing || keyboardHideTreatedAsExplicit
+        if shouldDismissKeyboardHide {
             textInputNavigationController.beginExplicitKeyboardHideRequest(
                 for: currentEditingSegmentID
             )
@@ -1174,28 +1183,34 @@ struct EditorCanvasView: View {
             keyboardWasVisibleDuringTextEditingSession = false
             textInputNavigationController.markExplicitKeyboardHideDismissedEditingBeforeDidHide()
         }
+        let shouldCountKeyboardHide = shouldDismissKeyboardHide || !preservesKeyboardForNavigationHide
+        if shouldCountKeyboardHide {
+            keyboardHideEventCount += 1
+        }
         logEditorInteractionTrace(
-            action: "keyboard_hide",
-            phase: shouldDismissEditing || focusedHideTreatedAsExplicit
+            action: shouldCountKeyboardHide ? "keyboard_hide" : "keyboard_retention",
+            phase: shouldDismissKeyboardHide
                 ? "will_hide_dismiss_editing"
-                : "will_hide_preserved",
+                : (shouldCountKeyboardHide ? "will_hide_preserved" : "will_hide_preserved_by_retention"),
             source: "keyboard_notification",
             fields: [
                 "has_editing_session": .bool(hasEditingSession),
                 "has_focused_text_input": .bool(hasFocusedTextInput),
                 "keyboard_hide_began_with_active_text_input": .bool(keyboardHideBeganWithActiveTextInput),
-                "should_dismiss_editing": .bool(shouldDismissEditing || focusedHideTreatedAsExplicit),
+                "should_dismiss_editing": .bool(shouldDismissKeyboardHide),
                 "focused_hide_treated_as_explicit": .bool(focusedHideTreatedAsExplicit),
+                "retained_hide_treated_as_explicit": .bool(retainedHideTreatedAsExplicit),
                 "blocking_focus_acquisition_for_keyboard_hide": .bool(isBlockingFocusAcquisition),
                 "recent_keyboard_preserving_touch": .bool(hasRecentKeyboardPreservingTouch),
                 "preserves_keyboard_for_navigation_hide": .bool(preservesKeyboardForNavigationHide),
+                "keyboard_hide_event_count": .int(keyboardHideEventCount),
                 "settled_focus_segment_for_keyboard_hide": .bool(
                     textInputNavigationController.isSettledFocusedSegmentForKeyboardHide
                 )
             ],
             flush: true
         )
-        guard shouldDismissEditing || focusedHideTreatedAsExplicit else {
+        guard shouldDismissKeyboardHide else {
             return
         }
         dismissActiveSubtitleEditor(clearSelection: true)
@@ -1264,8 +1279,8 @@ struct EditorCanvasView: View {
             editingTimelineSubtitleID: editingTimelineSubtitleID
         )
         logEditorInteractionTrace(
-            action: "keyboard_hide",
-            phase: shouldFinalize ? "did_hide_finalize_editing" : "did_hide_preserved",
+            action: shouldFinalize ? "keyboard_hide" : "keyboard_retention",
+            phase: shouldFinalize ? "did_hide_finalize_editing" : "did_hide_preserved_by_retention",
             source: "keyboard_notification",
             fields: [
                 "keyboard_hide_began_with_active_text_input": .bool(keyboardHideBeganWithActiveTextInput),

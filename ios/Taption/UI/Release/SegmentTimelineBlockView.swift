@@ -18,10 +18,12 @@ struct SegmentTimelineBlockView: View {
     let keyboardNavigationController: EditorTextInputNavigationController
     let suppressesTextFocusAcquisition: Bool
     let onDismissEditingTouch: () -> Void
-    let onBeginTextEditing: (UUID) -> Void
+    let onBeginTextEditing: (UUID, Int?) -> Void
     let onEditText: (UUID, String) -> Void
     let onTextFocusChanged: (UUID, Bool) -> Void
     let onKeyboardEscapePressed: () -> Void
+    let onKeyboardNavigationTouchBegan: () -> Void
+    let onKeyboardNavigationTouchEnded: () -> Void
     let displayWidth: CGFloat
     let contentWidth: CGFloat
     let contentStartX: CGFloat
@@ -46,17 +48,15 @@ struct SegmentTimelineBlockView: View {
     let onBeginSurfacePan: (CGPoint) -> Void
     let onUpdateSurfacePan: (CGPoint, Bool) -> Void
     let onAssignNextSpeaker: () -> Void
+    @ObservedObject var gestureManager: SubtitleFrameTrackGestureManager
     @State private var draftText: String
-    @State var bodyDragMode: SegmentBodyDragMode?
     @State var lastBodyMoveFrame: Int?
-    @State var bodyMoveVisualOffsetX: CGFloat = 0
     @State var bodyMoveAnchorStartFrame: Int?
     @State var isSurfacePanning = false
     @State var longPressMoveAnchorStartFrame: Int?
     @State var bodyMoveFrameSmoother = SubtitleDragFrameSmoother.immediateResponse()
     @State var isTextFocused: Bool
     @State var pendingTextCommitTask: Task<Void, Never>?
-    @State var isLongPressMergeActive = false
     @State var lastLongPressUpdateFrame: Int?
     @State var lastLongPressUpdateDirection: SubtitleSegmentSelectionActionState.Direction?
     @State var didPrimeTouchSelection = false
@@ -65,8 +65,25 @@ struct SegmentTimelineBlockView: View {
     private let timelineBodyDoubleTapUITestOverlayEnabled =
         ProcessInfo.processInfo.environment["AISS_ENABLE_TIMELINE_BODY_DOUBLE_TAP_OVERLAY"] == "1"
 
+    var bodyMoveVisualOffsetX: CGFloat {
+        if usesLiveMovePreview {
+            return 0
+        }
+        guard let previewRanges = gestureManager.boundaryDragPreviewFrameRanges,
+              let previewRange = previewRanges[block.segment.id] else {
+            return 0
+        }
+        return SubtitleSegmentDragPreviewPolicy.visualOffsetX(
+            originalStartFrame: block.startFrame,
+            targetStartFrame: previewRange.startFrame,
+            totalFrames: totalFrames,
+            contentWidth: contentWidth
+        )
+    }
+
     init(
         block: SegmentTimelineBlock,
+        gestureManager: SubtitleFrameTrackGestureManager,
         isActive: Bool,
         isSelected: Bool,
         isTextEditing: Bool,
@@ -82,10 +99,12 @@ struct SegmentTimelineBlockView: View {
         keyboardNavigationController: EditorTextInputNavigationController,
         suppressesTextFocusAcquisition: Bool = false,
         onDismissEditingTouch: @escaping () -> Void,
-        onBeginTextEditing: @escaping (UUID) -> Void,
+        onBeginTextEditing: @escaping (UUID, Int?) -> Void,
         onEditText: @escaping (UUID, String) -> Void,
         onTextFocusChanged: @escaping (UUID, Bool) -> Void,
         onKeyboardEscapePressed: @escaping () -> Void = {},
+        onKeyboardNavigationTouchBegan: @escaping () -> Void = {},
+        onKeyboardNavigationTouchEnded: @escaping () -> Void = {},
         displayWidth: CGFloat,
         contentWidth: CGFloat,
         contentStartX: CGFloat,
@@ -112,6 +131,7 @@ struct SegmentTimelineBlockView: View {
         onAssignNextSpeaker: @escaping () -> Void
     ) {
         self.block = block
+        self.gestureManager = gestureManager
         self.isActive = isActive
         self.isSelected = isSelected
         self.isTextEditing = isTextEditing
@@ -131,6 +151,8 @@ struct SegmentTimelineBlockView: View {
         self.onEditText = onEditText
         self.onTextFocusChanged = onTextFocusChanged
         self.onKeyboardEscapePressed = onKeyboardEscapePressed
+        self.onKeyboardNavigationTouchBegan = onKeyboardNavigationTouchBegan
+        self.onKeyboardNavigationTouchEnded = onKeyboardNavigationTouchEnded
         self.displayWidth = displayWidth
         self.contentWidth = contentWidth
         self.contentStartX = contentStartX
@@ -195,11 +217,11 @@ struct SegmentTimelineBlockView: View {
 
                     timelinePlayheadTailOverlay
                 }
-                .highPriorityGesture(segmentSurfacePanGesture, including: allowsSurfacePan && !isTextEditing ? .all : .none)
-                .simultaneousGesture(segmentBodyGesture, including: isTextEditing ? .none : .all)
+                .highPriorityGesture(segmentSurfacePanGesture, including: allowsSurfacePan ? .all : .none)
+                .simultaneousGesture(segmentBodyGesture, including: .all)
                 .simultaneousGesture(
                     segmentLongPressMergeGesture,
-                    including: SubtitleSegmentLongPressMergeGesturePolicy.isEnabled && allowsLongPressMerge && !isTextEditing ? .all : .none
+                    including: SubtitleSegmentLongPressMergeGesturePolicy.isEnabled && allowsLongPressMerge ? .all : .none
                 )
                 .overlay(segmentChromeOverlay)
                 .contentShape(Rectangle())
@@ -207,7 +229,7 @@ struct SegmentTimelineBlockView: View {
                 .accessibilityLabel("Silence segment")
                 .accessibilityValue(segmentAccessibilityValue)
                 .accessibilityIdentifier(silenceAccessibilityIdentifier)
-                .highPriorityGesture(gapSingleTapGesture, including: isTextEditing ? .none : .all)
+                .highPriorityGesture(gapSingleTapGesture, including: .all)
                 .offset(x: bodyMoveVisualOffsetX)
                 .compositingGroup()
             } else {
@@ -223,11 +245,11 @@ struct SegmentTimelineBlockView: View {
 
                     timelineTextBody(segment: segment, edgeInset: blockEdgeInset)
                 }
-                .highPriorityGesture(segmentSurfacePanGesture, including: allowsSurfacePan && !isTextEditing ? .all : .none)
-                .simultaneousGesture(segmentBodyGesture, including: isTextEditing ? .none : .all)
+                .highPriorityGesture(segmentSurfacePanGesture, including: allowsSurfacePan ? .all : .none)
+                .simultaneousGesture(segmentBodyGesture, including: .all)
                 .simultaneousGesture(
                     segmentLongPressMergeGesture,
-                    including: SubtitleSegmentLongPressMergeGesturePolicy.isEnabled && allowsLongPressMerge && !isTextEditing ? .all : .none
+                    including: SubtitleSegmentLongPressMergeGesturePolicy.isEnabled && allowsLongPressMerge ? .all : .none
                 )
                 .overlay(segmentChromeOverlay)
                 .contentShape(Rectangle())
@@ -238,62 +260,63 @@ struct SegmentTimelineBlockView: View {
                 .accessibilityValue(segmentAccessibilityValue)
                 .accessibilityIdentifier("tile.subtitle_segment.\(segment.index)")
                 .accessibilityAction {
-                    guard !isInteractionLocked, !isTextEditing else { return }
-                    onBeginTextEditing(segment.id)
+                    guard !isInteractionLocked else { return }
+                    onBeginTextEditing(segment.id, nil)
                 }
-                .simultaneousGesture(segmentTouchSelectionGesture, including: isTextEditing ? .none : .all)
-                .simultaneousGesture(segmentDoubleTapEditingGesture, including: isTextEditing ? .none : .all)
+                .simultaneousGesture(segmentTouchSelectionGesture, including: .all)
+                .simultaneousGesture(segmentDoubleTapEditingGesture, including: .all)
                 .overlay {
-                    if !isInteractionLocked && !isTextEditing {
+                    if !isInteractionLocked {
                         TimelineSegmentTapRecognizerOverlay(
                             onSingleTap: { xLocation in
                                 // 삭제 금지: 더블클릭과 싱글클릭 간섭 방지를 위해 UIKit recognizer 사용
-                                if shouldTransferEditingSessionOnSingleTap {
-                                    onBeginTextEditing(segment.id)
+                                if self.shouldTransferEditingSessionOnSingleTap {
+                                    self.onBeginTextEditing(segment.id, self.tapFrame(locationX: xLocation, width: self.blockDisplayWidth))
                                 } else {
-                                    dismissActiveEditingIfNeeded()
-                                    onSelectSegment(segment.id, tapFrame(locationX: xLocation, width: blockDisplayWidth))
+                                    self.dismissActiveEditingIfNeeded()
+                                    self.onSelectSegment(segment.id, self.tapFrame(locationX: xLocation, width: self.blockDisplayWidth))
                                 }
                             },
                             onDoubleTap: {
                                 // 삭제 금지: 더블클릭으로 텍스트 편집 진입
-                                onBeginTextEditing(segment.id)
+                                self.onBeginTextEditing(segment.id, nil)
                             },
                             onLongPressBegan: { startX in
-                                guard allowsLongPressMerge else { return }
-                                beginLongPressMergeIfNeeded()
+                                guard self.allowsLongPressMerge else { return }
+                                self.beginLongPressMergeIfNeeded()
                             },
                             onLongPressChanged: { startX, currentX in
-                                guard allowsLongPressMerge, isLongPressMergeActive else { return }
-                                updateOverlayLongPressMove(startX: startX, currentX: currentX)
+                                guard self.allowsLongPressMerge, self.gestureManager.isLongPressMergeActive else { return }
+                                self.updateOverlayLongPressMove(startX: startX, currentX: currentX)
                             },
                             onLongPressEnded: { startX, currentX in
-                                guard allowsLongPressMerge, isLongPressMergeActive else {
-                                    onCancelLongPressMerge()
+                                guard self.allowsLongPressMerge, self.gestureManager.isLongPressMergeActive else {
+                                    self.onCancelLongPressMerge()
                                     return
                                 }
-                                finishOverlayLongPressMove(startX: startX, currentX: currentX)
-                                isLongPressMergeActive = false
-                                resetLongPressMergeUpdateTracking()
-                                resetBodyMoveVisualOffset()
+                                self.finishOverlayLongPressMove(startX: startX, currentX: currentX)
+                                self.gestureManager.isLongPressMergeActive = false
+                                self.resetLongPressMergeUpdateTracking()
+                                self.resetBodyMoveVisualOffset()
                             },
                             onLongPressCancelled: {
-                                guard allowsLongPressMerge else { return }
-                                isLongPressMergeActive = false
-                                resetLongPressMergeUpdateTracking()
-                                resetBodyMoveVisualOffset()
-                                onCancelLongPressMerge()
+                                guard self.allowsLongPressMerge else { return }
+                                self.gestureManager.isLongPressMergeActive = false
+                                self.resetLongPressMergeUpdateTracking()
+                                self.resetBodyMoveVisualOffset()
+                                self.onCancelLongPressMerge()
                             }
                         )
                         .allowsHitTesting(true)
                     }
                 }
                 .overlay {
-                    if timelineBodyDoubleTapUITestOverlayEnabled && !isInteractionLocked && !isTextEditing {
+                    if timelineBodyDoubleTapUITestOverlayEnabled && !isInteractionLocked {
                         GeometryReader { geometry in
                             let horizontalInset = max(blockEdgeInset + 28, 40)
                             let bodyWidth = max(geometry.size.width - (horizontalInset * 2), 1)
-                            Color.white.opacity(0.001)
+                            let overlayColor = Color.white.opacity(0.001)
+                            overlayColor
                                 .contentShape(Rectangle())
                                 .frame(width: bodyWidth, height: max(geometry.size.height - 8, 1))
                                 .position(x: geometry.size.width / 2, y: geometry.size.height / 2)
@@ -302,7 +325,7 @@ struct SegmentTimelineBlockView: View {
                                 .accessibilityIdentifier("button.subtitle_timeline_body.\(segment.index)")
                                 .accessibilityAddTraits(.isButton)
                                 .onTapGesture(count: 2) {
-                                    onBeginTextEditing(segment.id)
+                                    onBeginTextEditing(segment.id, nil)
                                 }
                         }
                         .allowsHitTesting(true)
@@ -419,9 +442,9 @@ struct SegmentTimelineBlockView: View {
 
     @ViewBuilder
     var gapTapRecognizerOverlay: some View {
-        if !isInteractionLocked && !isTextEditing && !allowsBodyDrag {
+        if !isInteractionLocked && !allowsBodyDrag {
             TimelineSegmentTapRecognizerOverlay(
-                onSingleTap: handleGapSingleTap,
+                onSingleTap: { xLocation in self.handleGapSingleTap(xLocation) },
                 onDoubleTap: {}
             )
             .allowsHitTesting(true)
@@ -463,7 +486,7 @@ struct SegmentTimelineBlockView: View {
 
     func handleGapSingleTap(_ xLocation: CGFloat) {
         if shouldTransferEditingSessionOnSingleTap {
-            onBeginTextEditing(block.segment.id)
+            onBeginTextEditing(block.segment.id, tapFrame(locationX: xLocation, width: blockDisplayWidth))
             return
         }
         if TimelineSubtitleSegmentTouchSelectionPolicy.shouldTreatGapTapAsAddSubtitle(

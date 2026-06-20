@@ -821,6 +821,63 @@ struct KeyboardNavigationOverlayPolicyTests {
         )
     }
 
+    @Test func retainedKeyboardHideIsExplicitOnlyOutsideNavigationOrTransfer() {
+        #expect(
+            KeyboardNavigationOverlayPolicy.shouldTreatRetainedKeyboardHideAsExplicit(
+                hasEditingSession: true,
+                keyboardWasVisibleDuringTextEditingSession: true,
+                isFloatingNavigationInteractionActive: false,
+                hasPendingSubtitleEditorTransfer: false,
+                isBlockingFocusAcquisitionForKeyboardHide: false
+            )
+        )
+        #expect(
+            !KeyboardNavigationOverlayPolicy.shouldTreatRetainedKeyboardHideAsExplicit(
+                hasEditingSession: false,
+                keyboardWasVisibleDuringTextEditingSession: true,
+                isFloatingNavigationInteractionActive: false,
+                hasPendingSubtitleEditorTransfer: false,
+                isBlockingFocusAcquisitionForKeyboardHide: false
+            )
+        )
+        #expect(
+            !KeyboardNavigationOverlayPolicy.shouldTreatRetainedKeyboardHideAsExplicit(
+                hasEditingSession: true,
+                keyboardWasVisibleDuringTextEditingSession: false,
+                isFloatingNavigationInteractionActive: false,
+                hasPendingSubtitleEditorTransfer: false,
+                isBlockingFocusAcquisitionForKeyboardHide: false
+            )
+        )
+        #expect(
+            !KeyboardNavigationOverlayPolicy.shouldTreatRetainedKeyboardHideAsExplicit(
+                hasEditingSession: true,
+                keyboardWasVisibleDuringTextEditingSession: true,
+                isFloatingNavigationInteractionActive: true,
+                hasPendingSubtitleEditorTransfer: false,
+                isBlockingFocusAcquisitionForKeyboardHide: false
+            )
+        )
+        #expect(
+            !KeyboardNavigationOverlayPolicy.shouldTreatRetainedKeyboardHideAsExplicit(
+                hasEditingSession: true,
+                keyboardWasVisibleDuringTextEditingSession: true,
+                isFloatingNavigationInteractionActive: false,
+                hasPendingSubtitleEditorTransfer: true,
+                isBlockingFocusAcquisitionForKeyboardHide: false
+            )
+        )
+        #expect(
+            !KeyboardNavigationOverlayPolicy.shouldTreatRetainedKeyboardHideAsExplicit(
+                hasEditingSession: true,
+                keyboardWasVisibleDuringTextEditingSession: true,
+                isFloatingNavigationInteractionActive: false,
+                hasPendingSubtitleEditorTransfer: false,
+                isBlockingFocusAcquisitionForKeyboardHide: true
+            )
+        )
+    }
+
     @Test func softwareKeyboardDidHideFinalizesEditingEvenIfFocusFlagHasNotBlurredYet() {
         #expect(
             KeyboardNavigationOverlayPolicy.shouldFinalizeEditingOnSoftwareKeyboardDidHide(

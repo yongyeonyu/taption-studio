@@ -372,7 +372,7 @@ struct SubtitleSegmentsPanelView: View {
                 viewportState: context.viewportState,
                 interactionState: touchWidgetPopupInteractionState,
                 forcePlayheadMovementMode: context.forceTrackpadPlayheadMovementMode,
-                allowsTwoFingerSlice: !context.isTimelineTextEditingOrPreservingKeyboard,
+                allowsTwoFingerSlice: true,
                 preservesKeyboardOnTouch: context.isTimelineTextEditingOrPreservingKeyboard,
                 touchPointEdgeInset: shouldHideLandscapeEditingBoundary
                     ? 0
@@ -559,32 +559,6 @@ struct SubtitleSegmentsPanelView: View {
                 .position(x: floatingNavigationCenterX, y: floatingNavigationCenterY)
                 .zIndex(120)
             }
-
-            if TouchWidgetDraftDismissPolicy.showsSilenceDraftDismissOverlay(
-                hasSilencePlayheadAddDraft: context.silencePlayheadAddDraft != nil
-            ) {
-                EditorTapDismissOverlay(onDismiss: callbacks.onCancelSilencePlayheadAdd)
-            }
-
-            TouchWidgetEditPopupLayer(
-                subtitleSplitDraft: context.subtitleSplitDraft,
-                silencePlayheadAddDraft: context.silencePlayheadAddDraft,
-                subtitleMergeProposal: context.subtitleMergeProposal,
-                subtitleSelectionActionState: context.subtitleSelectionActionState,
-                onCancelSubtitleSplit: callbacks.onCancelSubtitleSplit,
-                onSubtitleSplitCursorChanged: callbacks.onSubtitleSplitCursorChanged,
-                onConfirmSubtitleSplit: callbacks.onConfirmSubtitleSplit,
-                onCancelSilencePlayheadAdd: callbacks.onCancelSilencePlayheadAdd,
-                onConfirmSilencePlayheadAdd: callbacks.onConfirmSilencePlayheadAdd,
-                onCancelSubtitleMergeProposal: callbacks.onCancelSubtitleMergeProposal,
-                onConfirmSubtitleMerge: callbacks.onConfirmSubtitleMerge,
-                onConfirmSubtitleOverwrite: callbacks.onConfirmSubtitleOverwrite,
-                onConfirmDeleteSubtitleMergeProposal: callbacks.onConfirmDeleteSubtitleMergeProposal,
-                onCancelSubtitleSelectionAction: callbacks.onCancelSubtitleSelectionAction,
-                onConfirmSubtitleSelectionMerge: callbacks.onConfirmSubtitleSelectionMerge,
-                onConfirmSubtitleSelectionOverwrite: callbacks.onConfirmSubtitleSelectionOverwrite,
-                onConfirmDeleteSubtitleSelection: callbacks.onConfirmDeleteSubtitleSelection
-            )
 
         }
         .frame(height: touchWidgetVisibleHeight, alignment: .top)

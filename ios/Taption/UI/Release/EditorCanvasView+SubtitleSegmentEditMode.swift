@@ -2,9 +2,10 @@ import CoreGraphics
 import SwiftUI
 
 extension EditorCanvasView {
-    func beginTimelineSubtitleTextEditing(_ segmentID: UUID) {
+    func beginTimelineSubtitleTextEditing(_ segmentID: UUID, preferredFrame: Int? = nil) {
         beginTimelineSubtitleTextEditing(
             segmentID,
+            preferredFrame: preferredFrame,
             syncPlayback: true,
             recenterSelection: true
         )
@@ -12,11 +13,13 @@ extension EditorCanvasView {
 
     func beginTimelineSubtitleTextEditing(
         _ segmentID: UUID,
+        preferredFrame: Int? = nil,
         syncPlayback: Bool,
         recenterSelection: Bool
     ) {
         beginSubtitleTextEditingCommon(
             segmentID,
+            preferredFrame: preferredFrame,
             syncPlayback: syncPlayback,
             recenterSelection: recenterSelection,
             focusTokenPrefix: "timeline-edit",

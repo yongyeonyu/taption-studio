@@ -58,9 +58,10 @@ nonisolated enum TimelineTrackpadGesturePolicy {
         false
     }
 
-    static func shouldRouteTwoFingerSliceCallbacks(isEditingSubtitle: Bool) -> Bool {
-        // Editing sessions own keyboard/focus; two-finger vertical slice/delete stays muted until edit exits.
-        !isEditingSubtitle
+    static func shouldRouteTwoFingerSliceCallbacks(isEditingSubtitle _: Bool) -> Bool {
+        // Timeline text editing keeps keyboard/focus ownership, but the segment
+        // track gestures remain identical to normal mode.
+        true
     }
 
     static func singleFingerDecision(

@@ -553,7 +553,7 @@ nonisolated enum KeyboardNavigationOverlayPolicy {
         editingSubtitleEditorID: UUID?,
         editingTimelineSubtitleID: UUID?
     ) -> Bool {
-        if isKeyboardPersistenceLocked {
+        if isKeyboardPersistenceLocked && keyboardHeight > 80 {
             return false
         }
         if isSubtitleEditorTextFocused || isTimelineSubtitleTextFocused {
@@ -603,6 +603,20 @@ nonisolated enum KeyboardNavigationOverlayPolicy {
             && !isFloatingNavigationInteractionActive
     }
 
+    static func shouldTreatRetainedKeyboardHideAsExplicit(
+        hasEditingSession: Bool,
+        keyboardWasVisibleDuringTextEditingSession: Bool,
+        isFloatingNavigationInteractionActive: Bool,
+        hasPendingSubtitleEditorTransfer: Bool,
+        isBlockingFocusAcquisitionForKeyboardHide: Bool
+    ) -> Bool {
+        hasEditingSession
+            && keyboardWasVisibleDuringTextEditingSession
+            && !isFloatingNavigationInteractionActive
+            && !hasPendingSubtitleEditorTransfer
+            && !isBlockingFocusAcquisitionForKeyboardHide
+    }
+
     static func shouldUseLandscapeNormalAfterKeyboardDismissal(
         baseMode: EditorWidgetLayoutMode,
         hasEditingSession: Bool,
@@ -645,7 +659,7 @@ nonisolated enum KeyboardNavigationOverlayPolicy {
         editingSubtitleEditorID: UUID?,
         editingTimelineSubtitleID: UUID?
     ) -> Bool {
-        !isKeyboardPersistenceLocked
+        (!isKeyboardPersistenceLocked || hasPendingExplicitKeyboardHide)
             && !isKeyboardRetentionActive
             && !hasPendingSubtitleEditorTransfer
             && (!isBlockingFocusAcquisitionForKeyboardHide || hasPendingExplicitKeyboardHide)

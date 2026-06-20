@@ -1,4 +1,3 @@
-import CoreGraphics
 import Testing
 import Foundation
 @testable import Taption
@@ -51,26 +50,5 @@ struct SubtitleEditModeCoordinatorTests {
         let index = SubtitleEditModeCoordinator.navigationIndex(subtitles: subtitles, fps: 30)
 
         #expect(index.centerFrame(for: id) == 60)
-    }
-
-    @Test func segmentSurfacePanUsesTrackpadDirectionAndSensitivity() {
-        let anchor = SubtitleEditModeSegmentPan.Anchor(frame: 100, x: 200)
-        let target = SubtitleEditModeSegmentPan.targetFrame(
-            anchor: anchor,
-            locationX: 300,
-            viewportWidth: 400,
-            zoomScale: Double(TimelineZoomState.fitScale),
-            totalFrames: 1_000,
-            sensitivity: TimelineTrackpadView.globalCanvasPanSensitivity,
-            horizontalMultiplier: 1
-        )
-        let expectedDelta = CGFloat(1_000) * TimelineTrackpadPanDirection.navigationFractionDelta(
-            forTouchTranslation: 100,
-            touchWidth: 400,
-            sensitivity: TimelineTrackpadView.globalCanvasPanSensitivity
-                * SubtitleEditModeSegmentPan.zoomSensitivityMultiplier(for: Double(TimelineZoomState.fitScale))
-        )
-
-        #expect(target == 100 + Int(expectedDelta.rounded()))
     }
 }

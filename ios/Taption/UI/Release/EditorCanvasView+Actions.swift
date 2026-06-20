@@ -119,12 +119,15 @@ extension EditorCanvasView {
     }
 
     func scrubGlobalCanvasTimelineNavigation(toFrame frame: Int, finished: Bool) {
-        let preservesTextEditingDuringScrub = shouldPreserveTextEditingDuringTimelineScrub
-        if preservesTextEditingDuringScrub {
-            isTimelineNavigationScrubActive = true
-        }
-        if preservesTextEditingDuringScrub {
-            suppressTimelineInlineTextFocusDuringUserNavigation = !finished
+        let shouldPreserveTextEditingDuringScrub = shouldPreserveTextEditingDuringTimelineScrub
+        let preservesTextEditingDuringActiveScrub = shouldPreserveTextEditingDuringScrub && !finished
+        if shouldPreserveTextEditingDuringScrub {
+            isTimelineNavigationScrubActive = preservesTextEditingDuringActiveScrub
+            suppressTimelineInlineTextFocusDuringUserNavigation = preservesTextEditingDuringActiveScrub
+            if finished {
+                preservesTextEditingDuringActiveTimelineNavigation = false
+                preservedTimelineEditingTargetDuringNavigation = nil
+            }
         }
         logEditorInteractionTrace(
             action: "timeline_scrub",
@@ -138,7 +141,9 @@ extension EditorCanvasView {
             flush: finished
         )
         timelineNavigationFocusFrame = frame
-        subtitleEditorScrollFollowSource = .globalCanvas
+        subtitleEditorScrollFollowSource = shouldPreserveTextEditingDuringScrub && finished
+            ? .editorSelection
+            : .globalCanvas
         // CORE UX: global canvas drag and touch-widget drag must stay on the same navigation path.
         // 삭제 금지 - touching on this surface should also keep playhead and selection synchronized,
         // with edge behavior matching touch-widget playhead scrubs.
@@ -149,30 +154,31 @@ extension EditorCanvasView {
             !timelineZoomState.isFitToView,
             false,
             false,
-            preservesTextEditingDuringScrub
+            preservesTextEditingDuringActiveScrub
         )
         if finished {
-            let preservedEditingTargetID = preservesTextEditingDuringScrub
-                ? preservedTimelineEditingTargetDuringNavigation
-                : nil
             DispatchQueue.main.async {
-                if let preservedEditingTargetID {
-                    self.restoreTimelineEditingTargetAfterPreservedNavigation(
-                        preservedEditingTargetID,
-                        source: "global_canvas"
-                    )
-                }
                 self.suppressTimelineInlineTextFocusDuringUserNavigation = false
                 self.isTimelineNavigationScrubActive = false
                 self.preservesTextEditingDuringActiveTimelineNavigation = false
+                self.preservedTimelineEditingTargetDuringNavigation = nil
+                if self.subtitleEditorScrollFollowSource == .globalCanvas {
+                    self.subtitleEditorScrollFollowSource = .editorSelection
+                }
             }
         }
     }
 
     func scrubTrackpadPlayheadTimelineNavigation(toFrame frame: Int, finished: Bool) {
-        let preservesTextEditingDuringScrub = shouldPreserveTextEditingDuringTimelineScrub
-        if preservesTextEditingDuringScrub {
-            isTimelineNavigationScrubActive = true
+        let shouldPreserveTextEditingDuringScrub = shouldPreserveTextEditingDuringTimelineScrub
+        let preservesTextEditingDuringActiveScrub = shouldPreserveTextEditingDuringScrub && !finished
+        if shouldPreserveTextEditingDuringScrub {
+            isTimelineNavigationScrubActive = preservesTextEditingDuringActiveScrub
+            suppressTimelineInlineTextFocusDuringUserNavigation = preservesTextEditingDuringActiveScrub
+            if finished {
+                preservesTextEditingDuringActiveTimelineNavigation = false
+                preservedTimelineEditingTargetDuringNavigation = nil
+            }
         }
         logEditorInteractionTrace(
             action: "timeline_scrub",
@@ -186,7 +192,9 @@ extension EditorCanvasView {
             flush: finished
         )
         timelineNavigationFocusFrame = frame
-        subtitleEditorScrollFollowSource = .timelineTrackpad
+        subtitleEditorScrollFollowSource = shouldPreserveTextEditingDuringScrub && finished
+            ? .editorSelection
+            : .timelineTrackpad
         // 삭제 금지: 현재 터치 위젯 드래그 시나리오는 이 경로가 정답이다.
         // 드래그 중에는 플레이헤드가 따라오고, 사용자가 기대하는 현재 iPad UX와 일치한다.
         onScrubTimelineNavigationToFrame(
@@ -195,21 +203,17 @@ extension EditorCanvasView {
             !timelineZoomState.isFitToView,
             true,
             true,
-            preservesTextEditingDuringScrub
+            preservesTextEditingDuringActiveScrub
         )
         if finished {
-            let preservedEditingTargetID = preservesTextEditingDuringScrub
-                ? preservedTimelineEditingTargetDuringNavigation
-                : nil
             DispatchQueue.main.async {
-                if let preservedEditingTargetID {
-                    self.restoreTimelineEditingTargetAfterPreservedNavigation(
-                        preservedEditingTargetID,
-                        source: "timeline_trackpad"
-                    )
-                }
+                self.suppressTimelineInlineTextFocusDuringUserNavigation = false
                 self.isTimelineNavigationScrubActive = false
                 self.preservesTextEditingDuringActiveTimelineNavigation = false
+                self.preservedTimelineEditingTargetDuringNavigation = nil
+                if self.subtitleEditorScrollFollowSource == .timelineTrackpad {
+                    self.subtitleEditorScrollFollowSource = .editorSelection
+                }
             }
         }
     }
@@ -424,7 +428,11 @@ extension EditorCanvasView {
         cancelVoiceInputPanels()
         onSelectSubtitle(segmentID)
         timelineSelectionFocusToken = nil
-        editorMode = .normal(selectedID: segmentID)
+        if !editorMode.isEditing {
+            editorMode = .normal(selectedID: segmentID)
+        } else {
+            editorMode = editorMode.updatingSelectedSubtitleID(segmentID)
+        }
         pendingVideoFrameJumpDraft = nil
         pendingSubtitleMergeProposal = nil
         pendingSubtitleSelectionAction = nil

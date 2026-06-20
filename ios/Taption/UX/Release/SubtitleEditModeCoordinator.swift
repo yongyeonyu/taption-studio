@@ -1,6 +1,4 @@
-import CoreGraphics
 import Foundation
-import SwiftUI
 
 struct SubtitleEditModeNavigationIndex: Equatable {
     private(set) var orderedIDs: [UUID] = []
@@ -74,53 +72,6 @@ enum SubtitleEditModeCoordinator {
             fps: fps,
             includesGaps: includesGaps
         )
-    }
-}
-
-struct SubtitleEditModeSegmentPan {
-    struct Anchor: Equatable {
-        let frame: Int
-        let x: CGFloat
-    }
-
-    static func targetFrame(
-        anchor: Anchor,
-        locationX: CGFloat,
-        viewportWidth: CGFloat,
-        zoomScale: Double,
-        totalFrames: Int,
-        sensitivity: CGFloat,
-        horizontalMultiplier: CGFloat
-    ) -> Int {
-        let resolvedTotalFrames = max(totalFrames, 1)
-        let dampenedScale = pow(max(CGFloat(zoomScale), TimelineZoomState.fitScale), 0.75)
-        let frameDelta = CGFloat(resolvedTotalFrames)
-            * TimelineTrackpadPanDirection.navigationFractionDelta(
-                forTouchTranslation: locationX - anchor.x,
-                touchWidth: max(1, viewportWidth) * dampenedScale,
-                sensitivity: sensitivity
-                    * horizontalMultiplier
-                    * zoomSensitivityMultiplier(for: zoomScale)
-            )
-        return FrameClockSync.clampedFrame(
-            anchor.frame + Int(frameDelta.rounded()),
-            totalFrames: resolvedTotalFrames
-        )
-    }
-
-    static func zoomSensitivityMultiplier(for zoomScale: Double) -> CGFloat {
-        let minScale = TimelineZoomState.fitScale
-        let maxScale = TimelineZoomState.maximumScale
-        let currentScale = max(minScale, min(maxScale, CGFloat(zoomScale)))
-
-        let logMin = log(minScale)
-        let logMax = log(maxScale)
-        let logCurrent = log(currentScale)
-        let progress = logMax > logMin ? (logCurrent - logMin) / (logMax - logMin) : 0.0
-
-        let maxFactor: CGFloat = 1.8
-        let minFactor: CGFloat = 1.0
-        return minFactor + (maxFactor - minFactor) * CGFloat(1.0 - progress)
     }
 }
 
@@ -321,68 +272,6 @@ extension EditorCanvasView {
             }
             subtitleEditTextFocusTargetID = segmentID
             pendingSubtitleEditTextFocusTask = nil
-        }
-    }
-}
-
-extension SubtitleFrameTrackView {
-    func beginSubtitleEditModeSegmentPan(
-        at location: CGPoint,
-        layout: TimelineViewportLayout,
-        totalFrames: Int
-    ) {
-        callbacks.onUserNavigationStarted()
-        context.viewportState.wrappedValue.releasePlaybackFollow()
-        editModeSegmentPanLastFrame = nil
-        editModeSegmentPanAnchor = SubtitleEditModeSegmentPan.Anchor(
-            frame: FrameClockSync.clampedFrame(
-                context.videoState.currentFrame,
-                totalFrames: max(totalFrames, 1)
-            ),
-            x: location.x
-        )
-    }
-
-    func updateSubtitleEditModeSegmentPan(
-        at location: CGPoint,
-        finished: Bool,
-        layout: TimelineViewportLayout,
-        totalFrames: Int
-    ) {
-        let resolvedTotalFrames = max(totalFrames, 1)
-        let anchor = editModeSegmentPanAnchor ?? SubtitleEditModeSegmentPan.Anchor(
-            frame: FrameClockSync.clampedFrame(
-                context.videoState.currentFrame,
-                totalFrames: resolvedTotalFrames
-            ),
-            x: location.x
-        )
-        if editModeSegmentPanAnchor == nil {
-            editModeSegmentPanAnchor = anchor
-        }
-        let targetFrame = SubtitleEditModeSegmentPan.targetFrame(
-            anchor: anchor,
-            locationX: location.x,
-            viewportWidth: layout.viewportWidth,
-            zoomScale: context.zoomState.wrappedValue.scale,
-            totalFrames: resolvedTotalFrames,
-            sensitivity: TimelineTrackpadView.globalCanvasPanSensitivity,
-            horizontalMultiplier: editorInterfaceSettings.trackpadHorizontalSensitivityMultiplier
-        )
-        context.viewportState.wrappedValue.centerOnFrame(
-            targetFrame,
-            totalFrames: resolvedTotalFrames,
-            viewportWidth: layout.viewportWidth,
-            contentWidth: layout.contentWidth
-        )
-
-        if finished || editModeSegmentPanLastFrame != targetFrame {
-            editModeSegmentPanLastFrame = targetFrame
-            callbacks.onFocusViewportCenterFrame(targetFrame, finished)
-        }
-        if finished {
-            editModeSegmentPanAnchor = nil
-            editModeSegmentPanLastFrame = nil
         }
     }
 }

@@ -53,3 +53,47 @@ DEX_REVIEW_READY
 findings:
 defer:
 덱스 확인 포인트:
+
+## Follow-up — 2026-06-20T19:20:06+09:00
+
+Make the subtitle segment UI and UX behavior (touch, drag, split, merge, etc.) identical in both edit mode and normal mode by sharing the same gesture managers and logic, while only preserving keyboard retention and inline editing cursor transfer as specific exceptions.
+
+Working directory: /Users/u_mo_c/Documents/taption/ios
+Integrity mode: development
+
+## Requirements
+
+### R1. Unify Gestures and Drag Logic
+Remove mode-based gesture branches in SubtitleFrameTrackView and SegmentTimelineBlockView. All drag, zoom, swipe, selection, and long-press interactions must run through the shared SubtitleFrameTrackGestureManager.
+
+### R2. Align Single-Tap and Double-Tap Interactions
+Unify tap gestures across normal and edit modes:
+- A single tap on a subtitle segment should always select it and move the playhead.
+- A double tap on a subtitle segment should initiate text editing (activating the editing session).
+- Single tap should only transition the active editing session when tapping a different segment when another segment is already in edit mode.
+
+### R3. Keyboard Retention and Focus Transfer
+Ensure that during dragging, editing session states are not lost, and that keyboard retention is correctly maintained. If a segment's frame changes during dragging, preserve the active keyboard session and transfer cursor focus.
+
+## Acceptance Criteria
+
+### Interaction and Layout
+- [ ] No gesture duplication or split branches for edit-mode/normal-mode in `SubtitleFrameTrackView` or `SegmentTimelineBlockView`.
+- [ ] Single tap on any segment selects the segment and updates the playhead position in both edit and normal modes.
+- [ ] Double tap on a segment starts editing in both modes.
+- [ ] Moving boundaries or segments preserves active keyboard input state without triggering focus blur.
+
+### Automated Tests
+- [ ] The existing UI tests run and pass without regression:
+  - `TaptionUITests.swift`: `testTimelineEditModeDirectSubtitleTapAfterGlobalCanvasScrubTransfersFocus`, `testLandscapeTimelineEditInteractionSmokeKeepsKeyboardForCursorDiamondAndRapidNext`, `testPortraitSubtitleEditorSpecialButtonsKeepKeyboardVisibleAcrossRows`, and `testTouchingTimelineSubtitleSegmentSelectsIt`
+
+## Follow-up — 2026-06-20T19:45:00+09:00
+
+ADDITIONAL_REQUIREMENT:
+R4. Popup Placement Above Keyboard:
+Popups (such as Split, Merge, Add Silence, etc.) must not be obscured by or hidden behind the keyboard.
+When a popup is presented while the keyboard is up:
+- Do not dismiss the keyboard (keep the keyboard up).
+- Position the popup in the visible area above the keyboard so it is fully visible and interactable.
+
+Please incorporate this requirement and ensure the orchestrator implements it and verifies it.

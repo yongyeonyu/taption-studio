@@ -13,7 +13,7 @@ struct SubtitleSegmentEditingPresentationPolicyTests {
         )
     }
 
-    @Test func boundaryArrowsHideOnlyWhileEditingForSubtitleSegments() {
+    @Test func boundaryArrowsStayVisibleWhileEditingForSubtitleSegments() {
         #expect(
             SubtitleSegmentEditingPresentationPolicy.showsBoundaryArrows(
                 arrowsVisible: true,
@@ -26,7 +26,7 @@ struct SubtitleSegmentEditingPresentationPolicyTests {
                 arrowsVisible: true,
                 isEditing: true,
                 isGap: false
-            ) == false
+            )
         )
         #expect(
             SubtitleSegmentEditingPresentationPolicy.showsBoundaryArrows(

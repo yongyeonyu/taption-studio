@@ -160,7 +160,7 @@ struct TimelineInteractionCallbacks {
     let onDismissEditingTouch: () -> Void
     let onAddSubtitleFromSilenceSegment: (SubtitleSegment) -> Void
     let onRequestSilencePlayheadAdd: (SubtitleSegment, Int) -> Void
-    let onBeginSubtitleTextEditing: (UUID) -> Void
+    let onBeginSubtitleTextEditing: (UUID, Int?) -> Void
     let onEditSubtitleText: (UUID, String) -> Void
     let onTimelineTextFocusChanged: (UUID, Bool) -> Void
     let onRequestSubtitleSplit: (UUID, Int) -> Void
