@@ -40,10 +40,11 @@
   - scheme: `Taption`
   - bundle id: `com.taption.app`
   - `2026-06-19`까지는 VAD 1프레임 정렬, 무음 세그먼트(Gap) 선택/활성화, launch/banner ad 복구, floating `<<` / `>>` focus transfer 안정화, leading split, two-finger delete/pinch arbitration, `beginSubtitleTextEditingCommon` 공용화, `EditorInterfaceSettings.swift` 중복 선언 제거, `.landscapeEditing` 전용 frame host/layout lane 정리, keyboard-dismiss recovery owner 재배치, 단일 `ㄴ` 핸들 owner, 앱 아이콘 orange/purple/green refresh까지 `01.00.11` release truth로 정리했다.
-  - `2026-06-20` dirty hotfix에서는 `.landscapeEditing` 11-inch keyboard-edge origin, `ㄴ` 핸들 128pt hit target, video 좌측 확장 시 `mainPlayback` 좌측 이동 collision 회피를 다듬었고, edit-mode playback은 일반모드의 playback subtitle sync를 공유하되 keyboard/edit session을 유지한 채 playback-selected subtitle로 실제 text transfer와 inline cursor가 따라가도록 정리했다.
-  - 현재 사용자가 마지막으로 확인한 desired scenario는 "편집모드 재생 중 키보드 유지 + 자막 세그먼트 포커싱 이동 시 편집 커서 동행 + landscape keyboard-edge origin이 키보드 바로 위 가로 중앙 유지"이며, 이 시나리오는 연결된 iPad에서 원하는 대로 동작한다고 보고되었다.
-  - 현재 dirty worktree는 `EditorCanvasView*`, `ContentViewModel+Playback*`, `EditorFrameLayout+LandscapeEditing.swift`, `EditorTextInputNavigationController.swift`, 관련 tests/docs에 걸쳐 있고, `.agents/original_prompt.md`, `.agents/sentinel/BRIEFING.md`, `ORIGINAL_REQUEST.md` 같은 unrelated dirty 파일은 보존 대상이다.
-  - 현재 릴리즈 체크포인트는 여전히 `01.00.11 (46)`이며, 지금 worktree는 그 위에 올라간 미커밋 hotfix layer다. 정확한 dirty 상태와 최신 커밋은 항상 이 문서보다 `git status --short --branch`, `git log -1 --oneline`을 우선한다.
+  - `2026-06-20` edit-mode subtitle interaction hotfix는 `d4849fd88 Stabilize edit mode subtitle interactions`로 커밋했다. 이 체크포인트는 `.landscapeEditing` 11-inch keyboard-edge origin, `ㄴ` 핸들 128pt hit target, video 좌측 확장 시 `mainPlayback` 좌측 이동 collision 회피, edit-mode playback subtitle sync 공유, keyboard/edit session 유지, subtitle segment gesture 공용화, popup above keyboard, 관련 policy/UI tests 정리를 포함한다.
+  - 사용자가 마지막으로 확인한 desired scenario는 "편집모드 재생 중 키보드 유지 + 자막 세그먼트 포커싱 이동 시 편집 커서 동행 + landscape keyboard-edge origin이 키보드 바로 위 가로 중앙 유지"이며, 이 시나리오는 연결된 iPad에서 원하는 대로 동작한다고 보고되었다.
+  - `d4849fd88` 설치 이후 사용자가 보고한 최신 watch item은 "편집모드에서 키보드 숨김 안됨"과 "편집모드 터치위젯 드래그 시 하이라이트는 되지만 커서가 따라오지 않고 2개가 하이라이트되며 반응이 느림"이다. 다음 수정자는 최신 iPad 로그를 먼저 확인하고, install/build 성공만으로 이 두 동작이 해결됐다고 보고하지 않는다.
+  - `2026-06-20` 기준 `main`은 `origin/main`보다 `d4849fd88` 1커밋 앞서 있으며, `AGENTS.md` 업데이트 전 worktree는 clean이었다. 정확한 dirty 상태와 최신 커밋은 항상 이 문서보다 `git status --short --branch`, `git log -1 --oneline`을 우선한다.
+  - 현재 릴리즈 체크포인트는 여전히 `01.00.11 (46)`이며, `d4849fd88`는 그 위에 올라간 local hotfix checkpoint다.
   - 구현 우선순위는 여전히 `docs/ACTION_ITEMS.md`가 source of truth다.
 
 ## Codex x Antigravity 협업 체계
@@ -159,7 +160,7 @@ ios/Scripts/jammini_watchdog.sh --watch --interval-seconds 30
 ## 현재 우선순위
 1. `docs/ACTION_ITEMS.md` 최상단 live queue부터 한 항목씩 처리한다.
 2. queue-only 요청이면 코드 구현으로 넘어가지 말고 문서만 갱신한다.
-3. 사용자가 요청한 경우 연결된 iPad 재설치/실행으로 현재 dirty worktree를 바로 실기기 proof 한다.
+3. 사용자가 요청한 경우 연결된 iPad 재설치/실행으로 현재 checkout을 바로 실기기 proof 한다.
 4. release/commit/push 직전에는 최소한 build/install 성공 여부와 dirty 범위를 다시 확인한다.
 
 ## 검증 상태 요약
@@ -169,17 +170,17 @@ ios/Scripts/jammini_watchdog.sh --watch --interval-seconds 30
   - trackpad completion / sensitivity / viewport behavior: `TimelineTrackpadCompletionPolicyTests` / `TimelineTrackpadGesturePolicyTests` / `TimelineViewportStateTests` 40 통과 + UI smoke `testTrackpadDragKeepsMovedFrameAfterRelease` 1 통과
   - split preview / boundary snap: `SubtitleTimelineRowsTests` 67 통과
   - undo/redo focus: `ContentViewModelTests` + `SubtitleEditHistoryFocusResolverTests` 150 통과
-  - `2026-06-20` landscape geometry/focus lane: focused `EditorFrameLayoutTests`, focused UI smoke `testTimelineEditModeLandscapeKeepsZoomWidgetBesideVideoRail`, focused `EditorModeTests`, focused `testTimelineEditModePlaybackUsesNormalSubtitleFocusSync`까지 최신 dirty worktree에서 다시 확인했다.
+  - `2026-06-20` landscape geometry/focus lane: focused `EditorFrameLayoutTests`, focused UI smoke `testTimelineEditModeLandscapeKeepsZoomWidgetBesideVideoRail`, focused `EditorModeTests`, focused `testTimelineEditModePlaybackUsesNormalSubtitleFocusSync`까지 해당 hotfix layer에서 다시 확인했다.
   - 일부 UITest 함수명에는 legacy naming(`*DismissesKeyboard*`)이 남아 있을 수 있다. 새 채팅에서는 함수명보다 assertion 본문과 automation log contract를 source of truth로 읽는다.
 - VAD 1프레임 스냅 & 무음 세그먼트 활성화:
   - 뷰 및 뷰 모델 레벨에서 VAD speech ranges의 FPS 기반 프레임 스냅/머지 정규화를 통과시킴.
   - `subtitle(for:)` 헬퍼의 `timelineSubtitles` 폴백 검색을 적용하여 무음 행 선택 및 에디터 버튼 기능 무결성 입증.
-- 연결된 iPad install / launch는 `2026-06-20` 현재 dirty worktree 기준으로 다시 성공했다.
+- 연결된 iPad install / launch는 `2026-06-20` `d4849fd88` 기준으로 다시 성공했다.
   - device: `소설가유모씨의 iPad`
   - id: `4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E`
-  - path: `Scripts/install_connected_device.sh`
+  - path: `DEVICE_ID=4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E Scripts/install_connected_device.sh`
   - logs: `ios/Reports/Logs/device-build.log`, `ios/Reports/Logs/device-install.log`, `ios/Reports/Logs/device-launch.log`
-  - 사용자는 같은 dirty worktree로 "편집모드 재생 중 키보드 유지 + 포커싱 이동 시 편집 커서 동행" 시나리오가 원하는 대로 동작한다고 확인했다.
+  - 이 증거는 build/install/launch proof이며, 최신 watch item인 keyboard hide button과 touch-widget cursor/double-highlight 동작의 행동 proof는 아직 별도로 필요하다.
 - `2026-06-11` VAD 정렬 및 무음 세그먼트 활성화 배치 테스트는 simulator unit tests(`WaveformAsyncLoaderTests`, `WaveformSpeechRegionAsyncLoaderTests` 등) 성공 및 실기기 배포로 확인했다.
 - 남은 큰 제품 결정은 웨이브폼 amplitude 표시 정책, preview/render parity contract, ad ordering, premium gating UX다.
 
