@@ -207,6 +207,57 @@ final class EditorTextInputNavigationController: ObservableObject {
         deactivateKeyboardRetentionImmediately()
     }
 
+    @discardableResult
+    func releaseTransientStateForNormalTimelineNavigation(reason: String) -> Bool {
+        let hadActiveRegistration = hasAnyActiveTextInputRegistration
+        let hadPendingTransfer = pendingSubtitleEditorTransferTargetID != nil
+        let hadQueuedVerticalTarget = queuedVerticalNavigationTargetID != nil
+        let hadKeyboardNavigationSource = keyboardNavigationInteractionSourceID != nil
+        let hadKeyboardResignShield = keyboardNavigationResignShieldSegmentID != nil
+        let hadRetentionInput = keyboardRetentionInputSegmentID != nil
+        let hadFocusAcquisitionShield = focusAcquisitionShieldSegmentID != nil
+        let hadKeyboardRetention = isKeyboardRetentionActive
+        let hadTransientState =
+            hadActiveRegistration
+            || hadPendingTransfer
+            || hadQueuedVerticalTarget
+            || hadKeyboardNavigationSource
+            || hadKeyboardResignShield
+            || hadRetentionInput
+            || hadFocusAcquisitionShield
+            || hadKeyboardRetention
+        guard hadTransientState else {
+            return false
+        }
+
+        cancelPendingKeyboardRetentionRelease()
+        cancelPendingFocusAcquisitionShieldRelease()
+        clearActiveRegistration()
+        pendingSubtitleEditorTransferTargetID = nil
+        queuedVerticalNavigationTargetID = nil
+        keyboardNavigationInteractionSourceID = nil
+        keyboardNavigationResignShieldSegmentID = nil
+        keyboardRetentionInputSegmentID = nil
+        focusAcquisitionShieldSegmentID = nil
+        deactivateKeyboardRetentionImmediately()
+        logLifecycle(
+            phase: "normal_timeline_navigation_state_released",
+            fields: [
+                "reason": .string(reason),
+                "had_active_registration": .bool(hadActiveRegistration),
+                "had_pending_transfer": .bool(hadPendingTransfer),
+                "had_queued_vertical_target": .bool(hadQueuedVerticalTarget),
+                "had_keyboard_navigation_source": .bool(hadKeyboardNavigationSource),
+                "had_keyboard_resign_shield": .bool(hadKeyboardResignShield),
+                "had_retention_input": .bool(hadRetentionInput),
+                "had_focus_acquisition_shield": .bool(hadFocusAcquisitionShield),
+                "had_keyboard_retention": .bool(hadKeyboardRetention)
+            ],
+            flush: true
+        )
+        return true
+    }
+
     func clearLifecycleCallbacks() {
         onMoveUp = nil
         onMoveDown = nil

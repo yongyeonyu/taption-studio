@@ -46,6 +46,11 @@ extension EditorCanvasView {
     }
 
     func togglePlaybackFromSubtitleEditingTimeline() {
+        let willStartPlayback = !isPlaying
+        clearTimelineNavigationFocusForPlaybackIfNeeded(
+            willStartPlayback: willStartPlayback,
+            source: "timeline"
+        )
         let shouldPreserveEditingContext =
             editingTimelineSubtitleID != nil
             || isTimelineSubtitleTextFocused
@@ -61,6 +66,7 @@ extension EditorCanvasView {
             fields: [
                 "will_preserve_editing_context": .bool(shouldPreserveEditingContext),
                 "will_open_keyboard_navigation_interaction": .bool(shouldOpenKeyboardNavigationInteraction),
+                "will_start_playback": .bool(willStartPlayback),
                 "interaction_mode": .string(TimelineInteractionMode.subtitleEditing.rawValue)
             ],
             flush: true

@@ -381,13 +381,9 @@ extension EditorCanvasView {
                     ]
                 )
                 if preservesVideoKeyboardOnTouch {
-                    beginKeyboardNavigationInteraction()
-                }
-                onTogglePlayback()
-                if preservesVideoKeyboardOnTouch {
-                    DispatchQueue.main.async {
-                        endKeyboardNavigationInteraction()
-                    }
+                    togglePlaybackFromSubtitleEditingTimeline()
+                } else {
+                    togglePlaybackFromNormalTimeline(source: "video_center")
                 }
             }
             VideoPlayerPanelView(
@@ -412,7 +408,7 @@ extension EditorCanvasView {
                     if isEditingOrRetainingKeyboard(editorUIMode: editorUIMode) {
                         togglePlaybackFromSubtitleEditingTimeline()
                     } else {
-                        onTogglePlayback()
+                        togglePlaybackFromNormalTimeline(source: "video_widget")
                     }
                 },
                 onSeekZero: onSeekZero,
@@ -598,9 +594,9 @@ extension EditorCanvasView {
                     onConfirmSubtitleSelectionOverwrite: confirmSubtitleSelectionOverwrite,
                     onConfirmDeleteSubtitleSelection: confirmDeleteSubtitleSelection,
                     onRequestSubtitleSelectionActionFromDrag: requestSubtitleSelectionAction,
-                    onBeginSubtitleBoundaryDrag: onBeginSubtitleBoundaryDrag,
-                    onFinishSubtitleBoundaryDrag: onFinishSubtitleBoundaryDrag,
-                    onCancelSubtitleBoundaryDrag: onCancelSubtitleBoundaryDrag,
+                    onBeginSubtitleBoundaryDrag: beginSubtitleBoundaryDragFromTimeline,
+                    onFinishSubtitleBoundaryDrag: finishSubtitleBoundaryDragFromTimeline,
+                    onCancelSubtitleBoundaryDrag: cancelSubtitleBoundaryDragFromTimeline,
                     onRequestSubtitleMergeProposal: requestSubtitleMergeProposal,
                     onCancelSubtitleSelectionMove: cancelSubtitleSelectionMove,
                     onBeginSubtitleSelectionMove: onBeginSubtitleSelectionMove,
@@ -612,7 +608,7 @@ extension EditorCanvasView {
                         onAssignNextSpeaker(segmentID, nil, nil)
                     },
                     onScrubToFrame: scrubGlobalCanvasTimelineNavigation,
-                    onTogglePlaybackNormal: onTogglePlayback,
+                    onTogglePlaybackNormal: { togglePlaybackFromNormalTimeline() },
                     onTogglePlaybackEditing: togglePlaybackFromSubtitleEditingTimeline,
                     onToggleSelectedSubtitleLoopPlayback: onToggleSelectedSubtitleLoopPlayback,
                     onSelectPreviousVoiceScriptSegment: onSelectPreviousVoiceScriptSegment,
@@ -748,7 +744,7 @@ extension EditorCanvasView {
                     if isEditingOrRetainingKeyboard(editorUIMode: editorUIMode) {
                         togglePlaybackFromSubtitleEditingTimeline()
                     } else {
-                        onTogglePlayback()
+                        togglePlaybackFromNormalTimeline(source: "video_widget")
                     }
                 },
                 onStepForwardFrame: onStepForwardFrame,

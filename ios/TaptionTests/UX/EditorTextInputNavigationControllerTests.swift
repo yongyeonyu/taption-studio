@@ -630,6 +630,43 @@ struct EditorTextInputNavigationControllerTests {
     }
 
     @MainActor
+    @Test func normalTimelineNavigationReleaseClearsTransientEditingStateImmediately() {
+        let controller = EditorTextInputNavigationController()
+        let currentID = UUID()
+        let targetID = UUID()
+        let textView = SubtitleMultilineUITextView()
+
+        controller.register(textView: textView, mode: .timeline, segmentID: currentID)
+        controller.beginKeyboardNavigationInteraction(from: currentID)
+        controller.prepareSubtitleEditorTransfer(to: targetID)
+
+        #expect(controller.hasAnyActiveTextInputRegistration)
+        #expect(controller.pendingSubtitleEditorTransferTargetID == targetID)
+        #expect(controller.hasPendingSubtitleEditorFocusAcquisition)
+        #expect(controller.isKeyboardRetentionActive)
+        #expect(controller.shouldRouteSpecialNavigationToTextEditing)
+
+        #expect(
+            controller.releaseTransientStateForNormalTimelineNavigation(
+                reason: "test_normal_timeline_navigation"
+            )
+        )
+
+        #expect(!controller.hasAnyActiveTextInputRegistration)
+        #expect(controller.pendingSubtitleEditorTransferTargetID == nil)
+        #expect(controller.queuedVerticalNavigationTargetID == nil)
+        #expect(controller.keyboardRetentionInputSegmentID == nil)
+        #expect(!controller.hasPendingSubtitleEditorFocusAcquisition)
+        #expect(!controller.isKeyboardRetentionActive)
+        #expect(!controller.shouldRouteSpecialNavigationToTextEditing)
+        #expect(
+            !controller.releaseTransientStateForNormalTimelineNavigation(
+                reason: "test_normal_timeline_navigation_noop"
+            )
+        )
+    }
+
+    @MainActor
     @Test func gapKeyboardRetentionInputKeepsKeyboardAliveUntilRealTextFocusStarts() async {
         let controller = EditorTextInputNavigationController()
         let gapID = UUID()

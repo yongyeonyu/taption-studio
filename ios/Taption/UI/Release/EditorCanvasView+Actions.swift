@@ -123,7 +123,93 @@ extension EditorCanvasView {
         onSelectSubtitleWithPlayhead(segmentID, nil)
     }
 
+    func releaseTransientEditingStateForNormalTimelineNavigationIfNeeded(
+        reason: String,
+        source: String
+    ) {
+        let hasFocusedTextInput =
+            isSubtitleEditorTextFocused
+            || isTimelineSubtitleTextFocused
+            || textInputNavigationController.hasFocusedTextInputRegistration
+        guard !editorMode.isEditing, !hasFocusedTextInput else {
+            return
+        }
+        let hadSuppressedInlineFocus = suppressTimelineInlineTextFocusDuringUserNavigation
+        let releasedControllerState =
+            textInputNavigationController.releaseTransientStateForNormalTimelineNavigation(
+                reason: reason
+            )
+        guard releasedControllerState || hadSuppressedInlineFocus else {
+            return
+        }
+        cancelDeferredSubtitleEditTextFocus()
+        suppressTimelineInlineTextFocusDuringUserNavigation = false
+        keyboardHideBeganWithActiveTextInput = false
+        keyboardWasVisibleDuringTextEditingSession = false
+        logEditorInteractionTrace(
+            action: "normal_timeline_navigation_state_reset",
+            phase: "released",
+            source: source,
+            fields: [
+                "reason": .string(reason),
+                "released_controller_state": .bool(releasedControllerState),
+                "had_suppressed_inline_focus": .bool(hadSuppressedInlineFocus)
+            ],
+            flush: true
+        )
+    }
+
+    func clearTimelineNavigationFocusForPlaybackIfNeeded(
+        willStartPlayback: Bool,
+        source: String
+    ) {
+        guard willStartPlayback,
+              let staleFocusFrame = timelineNavigationFocusFrame else {
+            return
+        }
+        timelineNavigationFocusFrame = nil
+        subtitleEditorScrollFollowSource = .none
+        timelineSelectionFocusToken = nil
+        logEditorInteractionTrace(
+            action: "timeline_navigation_focus",
+            phase: "cleared_for_playback",
+            source: source,
+            fields: [
+                "stale_focus_frame": .int(staleFocusFrame),
+                "current_frame": .int(videoState.currentFrame)
+            ],
+            flush: true
+        )
+    }
+
+    func togglePlaybackFromNormalTimeline(source: String = "timeline") {
+        let willStartPlayback = !isPlaying
+        releaseTransientEditingStateForNormalTimelineNavigationIfNeeded(
+            reason: "normal_playback_toggle",
+            source: source
+        )
+        clearTimelineNavigationFocusForPlaybackIfNeeded(
+            willStartPlayback: willStartPlayback,
+            source: source
+        )
+        logEditorInteractionTrace(
+            action: "timeline_playback_toggle",
+            phase: "normal_route",
+            source: source,
+            fields: [
+                "will_start_playback": .bool(willStartPlayback),
+                "interaction_mode": .string(TimelineInteractionMode.normal.rawValue)
+            ],
+            flush: true
+        )
+        onTogglePlayback()
+    }
+
     func scrubGlobalCanvasTimelineNavigation(toFrame frame: Int, finished: Bool) {
+        releaseTransientEditingStateForNormalTimelineNavigationIfNeeded(
+            reason: "global_canvas_scrub",
+            source: "global_canvas"
+        )
         if editingTimelineSubtitleID != nil || isTimelineSubtitleTextFocused {
             suppressTimelineInlineTextFocusDuringUserNavigation = !finished
         }
@@ -159,6 +245,10 @@ extension EditorCanvasView {
     }
 
     func scrubTrackpadPlayheadTimelineNavigation(toFrame frame: Int, finished: Bool) {
+        releaseTransientEditingStateForNormalTimelineNavigationIfNeeded(
+            reason: "trackpad_playhead_scrub",
+            source: "timeline_trackpad"
+        )
         logEditorInteractionTrace(
             action: "timeline_scrub",
             phase: finished ? "ended" : "changed",
@@ -234,12 +324,81 @@ extension EditorCanvasView {
             cancelDeferredSubtitleEditTextFocus()
             if shouldPreserveTimelineInlineEditing {
                 suppressTimelineInlineTextFocusDuringUserNavigation = true
+            } else {
+                releaseTransientEditingStateForNormalTimelineNavigationIfNeeded(
+                    reason: "timeline_user_navigation_started",
+                    source: "timeline"
+                )
             }
             textInputNavigationController.cancelPendingSubtitleEditorTransfer(
                 preservingKeyboardFor: shouldPreserveTimelineInlineEditing ? timelineEditingSegmentID : nil
             )
         }
         onPausePlaybackForTimelineInteraction()
+    }
+
+    func beginSubtitleBoundaryDragFromTimeline(
+        segmentID: UUID,
+        edge: SubtitleBoundaryEdge,
+        behavior: SubtitleBoundaryDragBehavior
+    ) {
+        let previousFocusFrame = timelineNavigationFocusFrame
+        timelineNavigationFocusFrame = nil
+        subtitleEditorScrollFollowSource = .none
+        releaseTransientEditingStateForNormalTimelineNavigationIfNeeded(
+            reason: "subtitle_boundary_drag_began",
+            source: "timeline_boundary_drag"
+        )
+        logEditorInteractionTrace(
+            action: "subtitle_boundary_drag",
+            phase: "began_state_isolated",
+            source: "timeline_boundary_drag",
+            fields: [
+                "target_segment_id": .string(segmentID.uuidString),
+                "edge": .string(edge.rawValue),
+                "behavior": .string(behavior.rawValue),
+                "previous_navigation_focus_frame": .int(previousFocusFrame ?? -1),
+                "current_frame": .int(videoState.currentFrame)
+            ],
+            flush: true
+        )
+        onBeginSubtitleBoundaryDrag(segmentID, edge, behavior)
+    }
+
+    func finishSubtitleBoundaryDragFromTimeline(
+        segmentID: UUID,
+        edge: SubtitleBoundaryEdge,
+        behavior: SubtitleBoundaryDragBehavior,
+        targetFrame: Int
+    ) {
+        timelineNavigationFocusFrame = nil
+        subtitleEditorScrollFollowSource = .none
+        logEditorInteractionTrace(
+            action: "subtitle_boundary_drag",
+            phase: "finished_state_isolated",
+            source: "timeline_boundary_drag",
+            fields: [
+                "target_segment_id": .string(segmentID.uuidString),
+                "edge": .string(edge.rawValue),
+                "behavior": .string(behavior.rawValue),
+                "target_frame": .int(targetFrame),
+                "current_frame": .int(videoState.currentFrame)
+            ],
+            flush: true
+        )
+        onFinishSubtitleBoundaryDrag(segmentID, edge, behavior, targetFrame)
+    }
+
+    func cancelSubtitleBoundaryDragFromTimeline() {
+        timelineNavigationFocusFrame = nil
+        subtitleEditorScrollFollowSource = .none
+        logEditorInteractionTrace(
+            action: "subtitle_boundary_drag",
+            phase: "cancelled_state_isolated",
+            source: "timeline_boundary_drag",
+            flush: true
+        )
+        onCancelSubtitleBoundaryDrag()
     }
 
     func updateTrackpadSliceVisualOffset(_ offsetY: CGFloat) {
