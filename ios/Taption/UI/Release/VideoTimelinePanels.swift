@@ -103,7 +103,7 @@ struct SubtitleSegmentsPanelView: View {
                             navigationFocusFrame: context.navigationFocusFrame,
                             zoomState: context.zoomState.wrappedValue,
                             viewportState: context.viewportState,
-                            followsPlaybackCentered: context.isPlaying,
+                            followsPlaybackCentered: context.followsPlaybackCentered,
                             showsPlayheadIndicator: !context.keepsTouchWidgetVisibleDuringEditing,
                             prefersHighPriorityScrubGesture: !context.isTimelineTextEditingOrPreservingKeyboard,
                             onUserNavigationStarted: callbacks.onUserNavigationStarted,
@@ -357,10 +357,10 @@ struct SubtitleSegmentsPanelView: View {
         let shouldHideLandscapeEditingBoundary = forceRightControlColumnForLandscapeTextEditing
 
         let trackpadMainArea = ZStack(alignment: navigationWidgetAlignment) {
-            TimelineTrackpadView(
-                videoState: context.videoState,
-                totalFrames: context.timelineTotalFrames,
-                followsPlaybackCentered: context.isPlaying,
+                TimelineTrackpadView(
+                    videoState: context.videoState,
+                    totalFrames: context.timelineTotalFrames,
+                    followsPlaybackCentered: context.followsPlaybackCentered,
                 viewportWidthOverride: totalWidth,
                 showsBorder: false,
                 zoomState: context.zoomState,

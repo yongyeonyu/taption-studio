@@ -14,6 +14,7 @@ extension ContentViewModel {
             if !editorInterfaceSettings.waveformVADEnabled {
                 waveformSpeechRegionSession.cancel(resetRequestID: true)
                 waveformSpeechRegionLoadState = .idle
+                resetWaveformSpeechRegionDisplayProgress()
                 return
             }
 
@@ -179,6 +180,7 @@ extension ContentViewModel {
                     ]
                 )
             }
+            startPendingWaveformSpeechRegionLoadAfterWaveform(requestID: result.requestID)
         }
 
         func startWaveformSpeechRegionLoad(from url: URL, requestID: UUID) {
@@ -253,6 +255,7 @@ extension ContentViewModel {
             }
             if result.isCancelled {
                 waveformSpeechRegionLoadState = .cancelled(requestID: result.requestID)
+                resetWaveformSpeechRegionDisplayProgress()
                 logAutomation(
                     "waveform_speech_region_load_cancelled",
                     fields: [
@@ -273,6 +276,7 @@ extension ContentViewModel {
                     rangeCount: waveformSpeechRanges.count,
                     detectorLabel: result.extraction.detectorLabel
                 )
+            finishWaveformSpeechRegionDisplayProgress(requestID: result.requestID)
             logAutomation(
                 "waveform_speech_region_loaded",
                 fields: [
@@ -291,9 +295,11 @@ extension ContentViewModel {
         func cancelWaveformLoad(resetState: Bool) {
             deferredWaveformStartTask?.cancel()
             deferredWaveformStartTask = nil
+            pendingWaveformSpeechRegionStart = nil
             waveformLoadTask?.cancel()
             waveformLoadTask = nil
             waveformSpeechRegionSession.cancel(resetRequestID: resetState)
+            resetWaveformSpeechRegionDisplayProgress()
             if resetState {
                 waveformLoadState = .idle
                 waveformSpeechRegionLoadState = .idle
@@ -316,13 +322,53 @@ extension ContentViewModel {
             waveformCache = .empty
             waveformLoadState = .loading(requestID: waveformRequestID)
             waveformSpeechRanges = []
-            waveformSpeechRegionLoadState = speechRegionRequestID.map { .loading(requestID: $0, progress: 0.0) } ?? .idle
+            waveformSpeechRegionLoadState = .idle
+            resetWaveformSpeechRegionDisplayProgress()
 
             return MediaLoadSessionContext(
                 metadataRequestID: metadataRequestID,
                 waveformRequestID: waveformRequestID,
                 speechRegionRequestID: speechRegionRequestID
             )
+        }
+
+        func deferWaveformSpeechRegionStartUntilWaveformVisible(
+            waveformRequestID: UUID,
+            speechRegionRequestID: UUID,
+            operation: @escaping @MainActor () -> Void
+        ) {
+            pendingWaveformSpeechRegionStart = PendingWaveformSpeechRegionStart(
+                waveformRequestID: waveformRequestID,
+                speechRegionRequestID: speechRegionRequestID,
+                operation: operation
+            )
+            logAutomation(
+                "waveform_speech_region_load_deferred",
+                fields: [
+                    "waveform_request_id": .string(waveformRequestID.uuidString),
+                    "speech_region_request_id": .string(speechRegionRequestID.uuidString),
+                    "status": .string("waiting_for_waveform")
+                ]
+            )
+        }
+
+        func startPendingWaveformSpeechRegionLoadAfterWaveform(requestID: UUID) {
+            guard let pending = pendingWaveformSpeechRegionStart,
+                  pending.waveformRequestID == requestID,
+                  waveformSpeechRegionSession.matches(pending.speechRegionRequestID) else {
+                return
+            }
+            pendingWaveformSpeechRegionStart = nil
+            logAutomation(
+                "waveform_speech_region_load_released",
+                fields: [
+                    "waveform_request_id": .string(requestID.uuidString),
+                    "speech_region_request_id": .string(pending.speechRegionRequestID.uuidString),
+                    "waveform_state": .string(waveformLoadState.accessibilityValue),
+                    "status": .string("starting_after_waveform")
+                ]
+            )
+            pending.operation()
         }
 
         func scheduleWaveformLoad(
@@ -348,6 +394,8 @@ extension ContentViewModel {
             requestID: UUID,
             reason: WaveformSpeechRegionReloadReason = .mediaOpen
         ) {
+            waveformSpeechRegionLoadState = .loading(requestID: requestID, progress: 0.0)
+            beginWaveformSpeechRegionDisplayProgress(requestID: requestID)
             scheduleDeferredWaveformSpeechRegionStart(requestID: requestID, reason: reason) { [weak self] in
                 self?.startWaveformSpeechRegionLoad(
                     from: asset,
@@ -388,6 +436,8 @@ extension ContentViewModel {
             requestID: UUID,
             reason: WaveformSpeechRegionReloadReason = .mediaOpen
         ) {
+            waveformSpeechRegionLoadState = .loading(requestID: requestID, progress: 0.0)
+            beginWaveformSpeechRegionDisplayProgress(requestID: requestID)
             scheduleDeferredWaveformSpeechRegionStart(requestID: requestID, reason: reason) { [weak self] in
                 self?.startWaveformSpeechRegionLoad(from: url, requestID: requestID)
             }
@@ -423,6 +473,52 @@ extension ContentViewModel {
             guard case .loading(let currentRequestID, _) = waveformSpeechRegionLoadState,
                   currentRequestID == requestID else { return }
             waveformSpeechRegionLoadState = .loading(requestID: requestID, progress: progress)
+        }
+
+        func beginWaveformSpeechRegionDisplayProgress(requestID: UUID) {
+            waveformSpeechRegionDisplayProgressTask?.cancel()
+            waveformSpeechRegionDisplayProgress = 0
+            waveformSpeechRegionDisplayProgressTask = Task { @MainActor [weak self] in
+                guard let self else { return }
+                var displayed = 0.0
+                while !Task.isCancelled {
+                    guard case .loading(let currentRequestID, let realProgress) = self.waveformSpeechRegionLoadState,
+                          currentRequestID == requestID else {
+                        return
+                    }
+                    let clampedRealProgress = min(0.95, max(0, realProgress))
+                    let syntheticProgress = min(0.95, displayed + 0.008)
+                    let targetProgress = max(0.02, clampedRealProgress, syntheticProgress)
+                    let easedProgress = displayed + max(0.003, (targetProgress - displayed) * 0.32)
+                    displayed = min(0.95, max(displayed, easedProgress))
+                    self.waveformSpeechRegionDisplayProgress = displayed
+                    try? await Task.sleep(nanoseconds: 80_000_000)
+                }
+            }
+        }
+
+        func finishWaveformSpeechRegionDisplayProgress(requestID: UUID) {
+            waveformSpeechRegionDisplayProgressTask?.cancel()
+            waveformSpeechRegionDisplayProgressTask = Task { @MainActor [weak self] in
+                guard let self else { return }
+                let startProgress = min(1, max(0, self.waveformSpeechRegionDisplayProgress))
+                for step in 1...6 {
+                    guard !Task.isCancelled else { return }
+                    let fraction = Double(step) / 6.0
+                    self.waveformSpeechRegionDisplayProgress = startProgress + ((1 - startProgress) * fraction)
+                    try? await Task.sleep(nanoseconds: 45_000_000)
+                }
+                try? await Task.sleep(nanoseconds: 250_000_000)
+                guard !Task.isCancelled else { return }
+                self.waveformSpeechRegionDisplayProgress = 0
+                self.waveformSpeechRegionDisplayProgressTask = nil
+            }
+        }
+
+        func resetWaveformSpeechRegionDisplayProgress() {
+            waveformSpeechRegionDisplayProgressTask?.cancel()
+            waveformSpeechRegionDisplayProgressTask = nil
+            waveformSpeechRegionDisplayProgress = 0
         }
 
         func snapAndMergeSpeechRanges(from rawRanges: [WaveformSpeechRange], fps: Double) -> [WaveformSpeechRange] {

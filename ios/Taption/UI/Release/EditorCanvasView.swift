@@ -53,6 +53,7 @@ struct EditorCanvasView: View {
     let waveformCache: WaveformLowResolutionCache
     let waveformLoadState: WaveformLoadState
     let waveformSpeechRegionLoadState: WaveformSpeechRegionLoadState
+    let waveformSpeechRegionDisplayProgress: Double
     let waveformSpeechRanges: [WaveformSpeechRange]
     let isPlayheadSnapped: Bool
     let subtitleStyleSettings: SubtitleStyleSettings

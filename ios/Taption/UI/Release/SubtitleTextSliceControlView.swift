@@ -40,7 +40,8 @@ struct SubtitleTextSliceControlView: View {
                         text: parts.left,
                         isActive: true,
                         hasUnsavedTextChange: false,
-                        edgeInset: segmentEdgeInset(for: leftTileWidth)
+                        edgeInset: segmentEdgeInset(for: leftTileWidth),
+                        softWrapLineLimit: 3
                     )
                     .frame(width: leftTileWidth, height: tileHeight, alignment: .leading)
 
@@ -51,7 +52,8 @@ struct SubtitleTextSliceControlView: View {
                         text: parts.right,
                         isActive: false,
                         hasUnsavedTextChange: false,
-                        edgeInset: segmentEdgeInset(for: rightTileWidth)
+                        edgeInset: segmentEdgeInset(for: rightTileWidth),
+                        softWrapLineLimit: 3
                     )
                     .frame(width: rightTileWidth, height: tileHeight, alignment: .leading)
                 }

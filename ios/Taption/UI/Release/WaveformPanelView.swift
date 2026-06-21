@@ -4,12 +4,15 @@ import Combine
 struct WaveformPanelView: View {
     let cache: WaveformLowResolutionCache
     let loadState: WaveformLoadState
+    let speechRegionLoadState: WaveformSpeechRegionLoadState
+    let speechRegionDisplayProgress: Double
     let speechRanges: [WaveformSpeechRange]
     let isPlayheadSnapped: Bool
     let videoState: VideoPresentationState
     let timelineTotalFrames: Int
     let timelineDuration: TimeInterval
     let isPlaying: Bool
+    let followsPlaybackCentered: Bool
     let playheadVisualState: PlayheadVisualState
     let onRequestFrameJump: () -> Void
     @Binding var zoomState: TimelineZoomState
@@ -37,7 +40,7 @@ struct WaveformPanelView: View {
                         totalFrames: totalFrames,
                         zoomState: $zoomState,
                         viewportState: $viewportState,
-                        followsPlaybackCentered: isPlaying,
+                        followsPlaybackCentered: followsPlaybackCentered,
                         circleY: waveformPlayheadCenterY,
                         allowsPan: false,
                         allowsPinch: false,
@@ -107,6 +110,7 @@ struct WaveformPanelView: View {
                                         .frame(width: layout.viewportWidth, height: waveformHeight)
                                         .offset(x: -layout.contentOffsetX)
                                 }
+                                speechRegionProgressBar
                             }
                         }
                         .contentShape(Rectangle())
@@ -125,6 +129,47 @@ struct WaveformPanelView: View {
             Rectangle()
                 .fill(editorInterfaceSettings.palette.panelBackground)
                 .frame(height: 1)
+        }
+    }
+
+    @ViewBuilder
+    private var speechRegionProgressBar: some View {
+        if case .loading(_, let progress) = speechRegionLoadState {
+            let resolvedProgress = max(progress, speechRegionDisplayProgress)
+            let clampedProgress = max(0, min(1, resolvedProgress))
+            let percent = Int((clampedProgress * 100).rounded())
+            VStack(alignment: .leading, spacing: 4) {
+                Text("\(AppUIStrings.settingsWaveformVADTitle) \(percent)%")
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(editorInterfaceSettings.palette.primaryText)
+                GeometryReader { proxy in
+                    ZStack(alignment: .leading) {
+                        RoundedRectangle(cornerRadius: 2)
+                            .fill(editorInterfaceSettings.palette.border.opacity(0.42))
+                        RoundedRectangle(cornerRadius: 2)
+                            .fill(editorInterfaceSettings.palette.accentPrimaryStroke)
+                            .frame(width: max(3, proxy.size.width * clampedProgress))
+                    }
+                }
+                .frame(height: 5)
+            }
+            .padding(.horizontal, 9)
+            .padding(.vertical, 6)
+            .frame(width: 178)
+            .background(
+                RoundedRectangle(cornerRadius: 4)
+                    .fill(editorInterfaceSettings.palette.panelBackground.opacity(0.9))
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: 4)
+                    .stroke(editorInterfaceSettings.palette.border.opacity(0.9), lineWidth: 1)
+            )
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
+            .padding(.trailing, 8)
+            .padding(.bottom, 8)
+            .animation(.linear(duration: 0.16), value: clampedProgress)
+            .accessibilityLabel("\(AppUIStrings.settingsWaveformVADTitle) loading")
+            .accessibilityValue("\(percent) percent")
         }
     }
 

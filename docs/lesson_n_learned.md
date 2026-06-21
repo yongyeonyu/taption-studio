@@ -13,6 +13,26 @@
 
 ## Lessons
 
+### 2026-06-22
+- 덮치기 / merge / delete action은 팝업 표시보다 commit 이후 edit-session 보존이 더 중요하다.
+  - 이유: popup rect를 키보드 위로 올려도 action path가 `.normal` teardown을 타면 키보드가 사라졌다 다시 올라오고, 자막 에디터 커서가 선택된 세그먼트에서 이탈한다.
+  - 원칙: overwrite/merge/delete confirm은 root overlay에서 처리하되, commit 이후 `EditorMode.editing` target을 selected/playhead subtitle과 reconciliation하고 텍스트 focus 복구는 drag/action end 이후 한 번만 예약한다.
+- 플레이헤드 이동은 highlight와 editing cursor를 같은 target으로 동기화해야 한다.
+  - 이유: selected subtitle, active playback subtitle, editingTimelineSubtitleID가 따로 움직이면 화면상 하이라이트는 따라오는데 실제 텍스트 커서가 예전 row에 남거나, 반대로 커서만 이동해 segment highlight가 두 개처럼 보인다.
+  - 원칙: playhead navigation 로그와 구현은 `selectedSubtitleID`, `activeSubtitleID`, `editingTimelineSubtitleID`, pending transfer target을 한 이벤트에서 보여야 한다. 편집모드에서는 일반모드 sync 알고리즘을 공유하고, 차이는 text focus/session 보존만 둔다.
+- 재생 중 inline text focus acquisition은 금지하고, 정지 시점에만 지연 복구한다.
+  - 이유: 재생 중 자막 경계 통과마다 text view focus를 다시 잡으려 하면 키보드가 접혔다 올라오거나 playback이 멈칫한다.
+  - 원칙: `isPlaying == true` 동안은 stale scrub preview 정리와 active subtitle sync만 수행한다. `isPlaying == false`가 된 뒤 deferred restoration으로 edit target의 커서를 복구한다.
+- 키보드 높이 보정은 이미 keyboard-reduced container인지 먼저 판정한다.
+  - 이유: iPad software keyboard가 화면 대부분을 차지할 때 container frame이 이미 축소되어 있는데 keyboard height를 한 번 더 빼면 popup available height가 1pt 수준으로 붕괴한다.
+  - 원칙: container 대비 keyboard 점유율이 큰 경우에는 container가 이미 keyboard-reduced라고 보고 sanitized keyboard height를 0으로 처리한다. 로그에는 raw/effective keyboard height와 `container_already_keyboard_reduced`를 함께 남긴다.
+- 릴리즈 증거는 archive/upload, install/launch, behavior proof를 분리해서 말한다.
+  - 이유: TestFlight `VALID`와 connected iPad launch 성공은 배포 가능성 증거이지, 사용자가 보고한 edit-mode UX가 실제로 사라졌다는 증거가 아니다.
+  - 원칙: release closeout에는 TestFlight delivery UUID와 install/launch를 남기되, keyboard/popup/playback 회귀는 최신 iPad automation/input 로그와 화면 기록이 있어야 해결 증거로 취급한다.
+- 앱 아이콘 후보와 live asset truth를 섞지 않는다.
+  - 이유: 후보 PNG/SVG가 여러 개 남아 있으면 다음 턴에서 어떤 아이콘이 실제 반영됐는지 착각하기 쉽다.
+  - 원칙: 후보는 `ios/Reports/Snapshots/Branding/`에 참고로 남기고, live truth는 `ios/Taption/Assets.xcassets/AppIcon.appiconset`와 `docs/TAPTION_BRANDING.md`의 Current asset-catalog decision만 본다.
+
 ### 2026-06-21
 - 편집모드 boundary drag는 keyboard preservation을 touch select / timeline navigation보다 먼저 켜야 한다.
   - 이유: `onTouchSelectSegment`나 normal timeline navigation release가 먼저 실행되면 timeline text input registration이 흔들리고, 이후 preservation이 켜져도 이미 `keyboardWillHide`가 예약될 수 있다.

@@ -1,4 +1,4 @@
-import AVFoundation
+@preconcurrency import AVFoundation
 import Foundation
 
 enum AudioWaveformExtractor {
@@ -23,12 +23,21 @@ enum AudioWaveformExtractor {
             guard let track = audioTracks.first, duration > 0 else {
                 return WaveformPeakResult(waveform: [], duration: duration)
             }
-            return try readPeaks(
-                from: asset,
-                track: track,
-                duration: duration,
-                extractionPolicy: extractionPolicy
-            )
+            return try await withCheckedThrowingContinuation { continuation in
+                DispatchQueue.global(qos: .userInitiated).async {
+                    do {
+                        let result = try readPeaks(
+                            from: asset,
+                            track: track,
+                            duration: duration,
+                            extractionPolicy: extractionPolicy
+                        )
+                        continuation.resume(returning: result)
+                    } catch {
+                        continuation.resume(throwing: error)
+                    }
+                }
+            }
         } catch {
             return WaveformPeakResult(waveform: [], duration: 0)
         }

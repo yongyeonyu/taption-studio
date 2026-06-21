@@ -9,6 +9,12 @@
 - 2026-05-27 기준으로 기존 `ACTION_ITEMS.md`의 완료 항목을 이 파일로 이동했다.
 - 이후 완료되는 작업도 같은 방식으로 `ACTION_ITEMS.md`에서 제거한 뒤 여기에 누적한다.
 
+- [x] QUEUE-2026-06-22-48: `01.00.13 (48)` edit-mode stabilization / TestFlight release / docs consolidation
+  - 현재 이슈: 6월 하순 iPad 실기기 디버깅에서 편집모드 keyboard retention, playhead-driven subtitle/editor cursor sync, overwrite popup placement, playback stop focus restoration, 앱 아이콘 리프레시가 여러 문서와 로그에 흩어져 있었다. `ACTION_ITEMS.md`, `HANDOFF.md`, `test_result.md`에는 여전히 `01.00.11 (46)` 기준 문구가 남아 있었다.
+  - 이번 배치: `01.00.13 (48)` release truth를 active 문서로 승격했다. 완료된 edit-mode stabilization과 TestFlight evidence는 `docs/releases/RELEASE_v01.00.13.md`, `docs/test_result.md`, 이 파일로 이관하고, active queue는 남은 monetization/App Store/device watchlist 중심으로 경량화했다. `docs/lesson_n_learned.md`에는 키보드/팝업/playhead/release evidence 교훈을 추가했고, `docs/AUTOMATION_LOGGING.md`에는 late-June edit-mode trace contract를 추가했다. 앱 아이콘 live truth는 `docs/TAPTION_BRANDING.md`의 current asset-catalog decision으로 통합했다.
+  - 검증: `git diff --check` 통과. `Scripts/validate_version.sh` 통과. focused simulator unit slice(`TaptionTests`, `EditorTextInputNavigationControllerTests`, `KeyboardNavigationOverlayPolicyTests`, `SubtitleMergeProposalActionMenuStateTests`) 통과. generic iOS build 통과. connected iPad `4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E` install/launch 통과. TestFlight archive/export/upload 통과, App Store Connect 결과는 `VALID` / `INTERNAL_ONLY`, delivery UUID `034eef49-6841-438d-812a-4cd3992e41b0`.
+  - Jammini review: 서린 changed-files review는 release-blocking issue 없음으로 승인했고, docs consolidation review는 완료 이력 이관, active docs 경량화, logging/branding truth 갱신을 제안했다. 덱스가 active 문서에 채택 반영했다.
+
 - [x] QUEUE-2026-06-19-46: `01.00.11 (46)` landscape-editing frame-lane / release closeout
   - 현재 이슈: iPad landscape editing 리팩터 dirty worktree가 버전 truth, 릴리즈 문서, 검증 기록, TestFlight build 증거와 분리되어 있었고, `.landscapeEditing` 한정 frame-host lane 변경을 과장 없이 release closeout wording으로 묶을 필요가 있었다.
   - 이번 배치: `AppVersion.swift`, `project.pbxproj`, `TaptionTests.swift`, `RELEASE_v01.00.11.md`를 같은 배치로 동기화했다. `.landscapeEditing` 전용 frame-host lane, `EditorUIMode` 순수 파생 정리, keyboard-dismiss recovery owner 복귀, single `ㄴ` handle owner, orange/purple/green 앱 아이콘 refresh를 current release truth로 정리했다. `AGENTS.md`, `ACTION_ITEMS.md`, `HANDOFF.md`, `test_result.md`, `jammini_history.md`, `implementation_plan.md`도 `01.00.11 (46)` 기준으로 맞췄다.

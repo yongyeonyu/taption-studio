@@ -383,6 +383,7 @@ struct ContentView: View {
             waveformCache: model.waveformCache,
             waveformLoadState: model.waveformLoadState,
             waveformSpeechRegionLoadState: model.waveformSpeechRegionLoadState,
+            waveformSpeechRegionDisplayProgress: model.waveformSpeechRegionDisplayProgress,
             waveformSpeechRanges: model.waveformSpeechRanges,
             isPlayheadSnapped: model.isPlayheadSnapped,
             subtitleStyleSettings: model.subtitleStyleSettings,

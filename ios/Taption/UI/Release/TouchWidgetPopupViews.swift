@@ -16,6 +16,7 @@ struct TouchWidgetPopupPlacementPolicy: Equatable, Sendable {
     static let horizontalInset: CGFloat = 16
     static let verticalInset: CGFloat = 8
     static let maximumContentWidth: CGFloat = 420
+    static let splitContentWidthRatio: CGFloat = 0.8
     static let keyboardReducedContainerRatio: CGFloat = 0.72
 
     let containerSize: CGSize
@@ -41,9 +42,16 @@ struct TouchWidgetPopupPlacementPolicy: Equatable, Sendable {
     }
 
     var contentMaxSize: CGSize {
+        contentMaxSize(for: "default")
+    }
+
+    func contentMaxSize(for kind: String) -> CGSize {
         let available = availableRect
+        let maximumWidth = kind == "split"
+            ? available.width * Self.splitContentWidthRatio
+            : Self.maximumContentWidth
         let width = min(
-            Self.maximumContentWidth,
+            maximumWidth,
             max(1, available.width - (Self.horizontalInset * 2))
         )
         let height = max(1, available.height - (Self.verticalInset * 2))
@@ -147,7 +155,7 @@ private struct TouchWidgetPopupContainer<Content: View>: View {
                 keyboardHeight: keyboardHeight
             )
             let availableRect = policy.availableRect
-            let contentMaxSize = policy.contentMaxSize
+            let contentMaxSize = policy.contentMaxSize(for: kind)
 
             ZStack(alignment: .top) {
                 Color.black.opacity(0.58)
@@ -267,7 +275,7 @@ struct SubtitleSplitPopupView: View {
             SubtitleTextSliceControlView(
                 originalText: draft.originalText,
                 cursor: $cursor,
-                controlHeight: 104
+                controlHeight: 132
             )
                 .disabled(draft.originalText.count <= 1)
 
@@ -308,7 +316,7 @@ struct SubtitleSplitPopupView: View {
             }
         }
         .padding(16)
-        .frame(maxWidth: 680)
+        .frame(maxWidth: .infinity, alignment: .leading)
         .background(Color(red: 0.035, green: 0.038, blue: 0.042))
         .overlay(RoundedRectangle(cornerRadius: 0).stroke(Color.cyan.opacity(0.74), lineWidth: 1))
         .shadow(color: Color.black.opacity(0.5), radius: 18, x: 0, y: 10)

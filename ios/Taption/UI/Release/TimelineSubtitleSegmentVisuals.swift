@@ -5,17 +5,25 @@ struct TimelineSubtitleSegmentTextContentView: View {
     let hasUnsavedTextChange: Bool
     let hasRecognizedVoiceInputText: Bool
     let edgeInset: CGFloat
+    var softWrapLineLimit: Int? = nil
 
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
 
     var body: some View {
         let displayLines = SubtitleLineDisplayPolicy.displayLines(for: text)
         VStack(alignment: .leading, spacing: 1) {
-            ForEach(Array(displayLines.enumerated()), id: \.offset) { _, line in
-                Text(line.isEmpty ? " " : line)
-                    .lineLimit(1)
+            if let softWrapLineLimit {
+                Text(displayLines.joined(separator: "\n"))
+                    .lineLimit(max(1, softWrapLineLimit))
                     .truncationMode(.tail)
                     .frame(maxWidth: .infinity, alignment: .leading)
+            } else {
+                ForEach(Array(displayLines.enumerated()), id: \.offset) { _, line in
+                    Text(line.isEmpty ? " " : line)
+                        .lineLimit(1)
+                        .truncationMode(.tail)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
             }
         }
         .font(.system(size: EditorTextScaleMetrics.timelineFontSize(for: editorInterfaceSettings), weight: .medium))
@@ -41,6 +49,7 @@ struct TimelineSubtitleSegmentStaticTileView: View {
     let isActive: Bool
     let hasUnsavedTextChange: Bool
     let edgeInset: CGFloat
+    var softWrapLineLimit: Int? = nil
 
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
 
@@ -62,7 +71,8 @@ struct TimelineSubtitleSegmentStaticTileView: View {
             text: text,
             hasUnsavedTextChange: hasUnsavedTextChange,
             hasRecognizedVoiceInputText: false,
-            edgeInset: edgeInset
+            edgeInset: edgeInset,
+            softWrapLineLimit: softWrapLineLimit
         )
         .background(style.fill)
         .overlay {

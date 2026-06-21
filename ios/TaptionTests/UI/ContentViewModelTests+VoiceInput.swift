@@ -46,7 +46,8 @@ extension ContentViewModelTests {
             previewMode: false,
             waveformLoader: { request in
                 Task.detached(priority: .utility) {
-                    WaveformAsyncLoader.makeResult(
+                    try? await Task.sleep(nanoseconds: 10_000_000)
+                    return WaveformAsyncLoader.makeResult(
                         for: request,
                         waveform: WaveformPeakResult(waveform: [0.1, 0.4], duration: 2),
                         elapsedMilliseconds: 2
@@ -74,10 +75,7 @@ extension ContentViewModelTests {
 
         model.loadVideo(from: URL(fileURLWithPath: "/tmp/async_speech_regions.mp4"))
 
-        guard case .loading = model.waveformSpeechRegionLoadState else {
-            Issue.record("Expected waveform speech-region state to enter loading immediately.")
-            return
-        }
+        #expect(model.waveformSpeechRegionLoadState == .idle)
         #expect(model.waveformSpeechRanges.isEmpty)
         #expect(model.statusMessage == AppUIStrings.videoLoadedMessage("async_speech_regions.mp4"))
 
@@ -138,6 +136,35 @@ extension ContentViewModelTests {
         try? await Task.sleep(nanoseconds: 50_000_000)
 
         #expect(model.waveformSpeechRegionLoadState == .loading(requestID: requestID, progress: 0.45))
+    }
+
+    @Test func waveformSpeechRegionDisplayProgressTicksAndCompletesVisibly() async {
+        let model = ContentViewModel(previewMode: false)
+        let requestID = UUID()
+
+        model.waveformSpeechRegionLoadState = .loading(requestID: requestID, progress: 0.0)
+        model.beginWaveformSpeechRegionDisplayProgress(requestID: requestID)
+
+        await waitForViewModelTasks {
+            model.waveformSpeechRegionDisplayProgress > 0
+        }
+
+        #expect(model.waveformSpeechRegionDisplayProgress > 0)
+        #expect(model.waveformSpeechRegionDisplayProgress <= 0.95)
+
+        model.finishWaveformSpeechRegionDisplayProgress(requestID: requestID)
+
+        await waitForViewModelTasks {
+            model.waveformSpeechRegionDisplayProgress >= 1.0
+        }
+
+        #expect(model.waveformSpeechRegionDisplayProgress >= 1.0)
+
+        await waitForViewModelTasks {
+            model.waveformSpeechRegionDisplayProgress == 0
+        }
+
+        #expect(model.waveformSpeechRegionDisplayProgress == 0)
     }
 
     @Test func emptyWaveformResultEnablesFallbackTimelineAndKeepsScrubAvailable() async {

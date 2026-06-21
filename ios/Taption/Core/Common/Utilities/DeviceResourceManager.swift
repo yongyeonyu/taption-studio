@@ -184,7 +184,7 @@ enum DeviceResourceManager {
     private static func preferredForwardBufferDuration(for tier: DevicePerformanceTier) -> TimeInterval {
         switch tier {
         case .high:
-            return 0.0
+            return 0.1
         case .medium:
             return 0.20
         case .low:
@@ -217,7 +217,7 @@ enum DeviceResourceManager {
     private static func waveformExtractionPointsPerSecond(for tier: DevicePerformanceTier) -> Int {
         switch tier {
         case .high:
-            return 120
+            return 96
         case .medium:
             return 72
         case .low:
@@ -228,7 +228,7 @@ enum DeviceResourceManager {
     private static func waveformExtractionFrameStride(for tier: DevicePerformanceTier) -> Int {
         switch tier {
         case .high:
-            return 1
+            return 2
         case .medium:
             return 2
         case .low:

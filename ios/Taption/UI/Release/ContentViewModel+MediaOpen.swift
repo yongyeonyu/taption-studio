@@ -362,6 +362,15 @@ extension ContentViewModel {
                 source: context.playerLogContext.source
             )
     
+            if let speechRegionRequestID = loadSession.speechRegionRequestID {
+                deferWaveformSpeechRegionStartUntilWaveformVisible(
+                    waveformRequestID: loadSession.waveformRequestID,
+                    speechRegionRequestID: speechRegionRequestID
+                ) {
+                    context.startSpeechRegions(speechRegionRequestID)
+                }
+            }
+
             finalizeLoadedMediaOpen(
                 statusMessage: context.statusMessage,
                 metadataAsset: context.metadataAsset,
@@ -369,11 +378,6 @@ extension ContentViewModel {
                 sourceName: context.sourceName,
                 startWaveform: {
                     context.startWaveform(loadSession.waveformRequestID)
-                },
-                startSpeechRegions: {
-                    if let speechRegionRequestID = loadSession.speechRegionRequestID {
-                        context.startSpeechRegions(speechRegionRequestID)
-                    }
                 }
             )
         }
@@ -445,8 +449,7 @@ extension ContentViewModel {
             metadataAsset: AVAsset,
             metadataRequestID: UUID,
             sourceName: String,
-            startWaveform: () -> Void,
-            startSpeechRegions: () -> Void
+            startWaveform: () -> Void
         ) {
             self.statusMessage = statusMessage
             startMetadataLoad(
@@ -455,7 +458,6 @@ extension ContentViewModel {
                 sourceName: sourceName
             )
             startWaveform()
-            startSpeechRegions()
         }
     
         func startMetadataLoad(from asset: AVAsset, requestID: UUID, sourceName: String) {

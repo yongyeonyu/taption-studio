@@ -7,6 +7,22 @@
 
 ---
 
+## 🔍 12. 01.00.13 개발문서 통합 리뷰 (2026-06-22)
+- **내용**: `01.00.13 (48)` release 이후, 잼민이 `서린` 관점으로 active 개발 문서에 남은 stale truth와 과도한 dated notes를 검토했습니다.
+- **조치 결과**:
+  - `ACTION_ITEMS.md`는 완료된 stabilization 이력을 제거하고 남은 live queue 중심으로 줄여야 한다는 제안을 채택했습니다.
+  - `test_result.md`는 최신 useful verification snapshot만 남기는 쪽으로 정리했습니다.
+  - `lesson_n_learned.md`, `AUTOMATION_LOGGING.md`, `TAPTION_BRANDING.md`는 late-June edit-mode debugging과 live app-icon truth를 반영하도록 갱신했습니다.
+  - 물리 산출물: `.agents/sentinel/handoffs/20260621-233000-seorin-release-01-00-13-docs-consolidation-review.md`
+
+## 🔍 11. 01.00.13 Build 48 changed-files 무결성 검증 (2026-06-21)
+- **내용**: `01.00.13 (48)` release 직전, 잼민이 `서린` 관점으로 변경 파일과 release proof false-confidence risk를 검토했습니다.
+- **조치 결과**:
+  - 버전 truth, popup height double-subtract 방지, keyboard preservation/focus restoration, playhead navigation sync, 앱 아이콘 asset refresh 범위를 확인했습니다.
+  - release-blocking issue 없음으로 `APPROVED` 판정을 받았습니다.
+  - 덱스는 최종 commit/push/tag/TestFlight upload/device install을 직접 수행했고, 상세 proof는 `docs/releases/RELEASE_v01.00.13.md`와 `docs/test_result.md`에 남겼습니다.
+  - 물리 산출물: `.agents/sentinel/handoffs/20260621-232000-seorin-release-01-00-13-changed-files-review.md`
+
 ## 🔍 10. 01.00.11 릴리즈 소스오브트루스 / 문서 closeout 리뷰 (2026-06-19)
 - **내용**: `01.00.11 (46)` 버전업 직전, 잼민이 `서린` 관점으로 릴리즈 소스오브트루스와 문서 누락 위험을 좁게 재점검했습니다.
 - **조치 결과**:

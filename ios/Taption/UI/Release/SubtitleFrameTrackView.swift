@@ -86,7 +86,7 @@ struct SubtitleFrameTrackView: View {
             totalFrames: totalFrames,
             zoomState: context.zoomState,
             viewportState: context.viewportState,
-            followsPlaybackCentered: context.isPlaying,
+            followsPlaybackCentered: context.followsPlaybackCentered,
             circleY: CGFloat(PlayheadVisualState.subtitleTrackRestingY),
             allowsPan: false,
             allowsPinch: false,

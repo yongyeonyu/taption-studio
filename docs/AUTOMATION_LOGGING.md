@@ -104,6 +104,41 @@
 - 광고 adapter result 상태 값은 `skipped`, `ready`, `completed`, `unavailable`, `failed` 중 하나를 쓴다.
 - Free 상태의 top banner live SDK path는 `admob_home_banner_blocked`, `admob_home_banner_request`, `admob_home_banner_loaded`, `admob_home_banner_failed`, `admob_home_banner_impression` 이벤트를 남긴다. 공통 필드는 `placement`, `provider`, `format`, `status`, `ad_unit_id`, `ad_width`, `ad_height`이고, blocked는 `reason=consent_not_ready|root_view_controller_missing`, failed는 `error_domain`, `error_code`, `message`를 함께 기록한다.
 
+## Late-June Edit-Mode Trace Contract
+
+이번 01.00.13 edit-mode stabilization 이후, 키보드/팝업/플레이헤드 회귀를 볼 때는 아래 이벤트와 필드를 우선 확인한다. 로그를 늘릴 때도 reset성 로그를 무작정 추가하지 말고, action 순서와 owner target이 보이도록 남긴다.
+
+- `keyboard_hide_request_context`
+  - 필수 필드: `editing_session_target_id`, `editing_timeline_subtitle_id`, `selected_subtitle_id`, `active_subtitle_id`, `pending_explicit_keyboard_hide`, `visible_text_input_available`, `has_active_text_input_registration`, `has_focused_text_input_registration`
+  - 목적: 화면 밖 row나 remount 상태에서도 explicit hide가 visible `UITextView`가 아니라 edit session target 기준으로 처리되는지 확인한다.
+- `cursor_visibility_context`
+  - 필수 필드: `editing_session_target_id`, `cursor_visible`, `row_visible`, `timeline_viewport_offset_x`, `scroll_offset_y`, `keyboard_height`
+  - 목적: 커서가 화면 밖으로 벗어난 뒤 좌/우 refresh가 있어야만 keyboard hide가 먹는지 구분한다.
+- `timeline_scrub_edit_cursor_sync`
+  - 필수 필드: `target_frame`, `selected_before`, `selected_after`, `active_before`, `active_after`, `editing_target_before`, `editing_target_after`, `sync_source`
+  - 목적: 플레이헤드 이동 시 subtitle segment highlight와 subtitle editor cursor가 같은 target으로 따라가는지 확인한다.
+- `timeline_user_navigation_boundary_guard`
+  - 필수 필드: `is_boundary_drag_keyboard_preservation_active`, `guarded_deferred_focus_cancel`, `guarded_transient_release`, `navigation_reason`
+  - 목적: boundary drag 중 normal navigation teardown이 edit-mode state를 떨어뜨리지 않는지 확인한다.
+- `keyboard_will_hide_context`
+  - 필수 필드: `active_text_view_is_first_responder`, `retention_text_field_is_first_responder`, `editing_session_target_id`, `preservation_elapsed_ms`, `is_playing`
+  - 목적: keyboard hide가 user intent인지, boundary/playback/focus-transfer 중 발생한 side effect인지 구분한다.
+- `touch_widget_popup_layout`
+  - 필수 필드: `popup_kind`, `keyboard_height`, `effective_keyboard_height`, `container_already_keyboard_reduced`, `available_rect`, `popup_rect`, `clamped_by_keyboard`
+  - 목적: overwrite/merge/delete popup이 root overlay 안에서 키보드 영역을 침범하지 않는지 확인한다.
+- `subtitle_merge_proposal_popup_confirmed`
+  - 필수 필드: `action`, `presentation`, `keep_segment_id`, `covered_segment_ids`, `editing_session_target_before`, `editing_session_target_after`
+  - 목적: `overwrite`, `merge`, `delete` commit 후 edit-mode session이 `.normal`로 내려가지 않는지 확인한다.
+- `playback_toggle_context`
+  - 필수 필드: `from_state`, `to_state`, `current_frame`, `selected_subtitle_id`, `active_subtitle_id`, `editing_session_target_id`, `preserved_editing_session`
+  - 목적: edit-mode playback이 일반모드 active subtitle sync를 공유하면서 text focus/session teardown을 유발하지 않는지 확인한다.
+
+성공 기준:
+
+- boundary drag 세션 중 `keyboardWillHide`가 증가하지 않는다.
+- overwrite/merge/delete popup rect가 keyboard rect와 겹치지 않는다.
+- playback start/stop 및 playhead navigation 후 `selected_subtitle_id`, `active_subtitle_id`, `editing_session_target_id`가 의도한 target으로 reconcile된다.
+
 ## 첫 기능 자동 검증 범위
 - 앱 시작 시 `app_launched` 이벤트가 남는다.
 - 에디터 화면 진입 시 `screen_viewed` 이벤트가 남는다.

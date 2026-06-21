@@ -126,6 +126,12 @@ final class ContentViewModel: ObservableObject {
         let speechRegionRequestID: UUID?
     }
 
+    struct PendingWaveformSpeechRegionStart {
+        let waveformRequestID: UUID
+        let speechRegionRequestID: UUID
+        let operation: @MainActor () -> Void
+    }
+
     struct LoadedMediaRuntimeOverrides {
         let exportSource: BurnedSubtitleVideoExportSource?
         let waveformSourceID: String?
@@ -179,6 +185,7 @@ final class ContentViewModel: ObservableObject {
     @Published var waveformLoadState: WaveformLoadState
     @Published var waveformSpeechRanges: [WaveformSpeechRange]
     @Published var waveformSpeechRegionLoadState: WaveformSpeechRegionLoadState
+    @Published var waveformSpeechRegionDisplayProgress: Double
     @Published var isPlayheadSnapped: Bool = false
     @Published var selectedSubtitleID: UUID? {
         didSet {
@@ -334,6 +341,8 @@ final class ContentViewModel: ObservableObject {
     var waveformLoadTask: Task<WaveformAsyncLoadResult, Never>?
     var deferredWaveformStartTask: Task<Void, Never>?
     var waveformSpeechRegionSession = WaveformSpeechRegionLoadSession()
+    var pendingWaveformSpeechRegionStart: PendingWaveformSpeechRegionStart?
+    var waveformSpeechRegionDisplayProgressTask: Task<Void, Never>?
     var voiceScriptRecordingExportTask: Task<Void, Never>?
     var metadataLoadTask: Task<Void, Never>?
     var launchInterstitialTask: Task<Void, Never>?
@@ -520,6 +529,7 @@ final class ContentViewModel: ObservableObject {
             : .idle
         self.waveformSpeechRanges = []
         self.waveformSpeechRegionLoadState = .idle
+        self.waveformSpeechRegionDisplayProgress = 0
         self.isPlayheadSnapped = false
         self.projectReferenceTracks = []
         self.loadedAISSProjectURL = nil
@@ -623,6 +633,7 @@ final class ContentViewModel: ObservableObject {
         voiceScriptRecordingExportTask?.cancel()
         waveformSpeechRegionSession.loadTask?.cancel()
         waveformSpeechRegionSession.deferredStartTask?.cancel()
+        waveformSpeechRegionDisplayProgressTask?.cancel()
         launchInterstitialTask?.cancel()
         if let progressObserver = progressObserver {
             NotificationCenter.default.removeObserver(progressObserver)

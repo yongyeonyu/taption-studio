@@ -111,6 +111,19 @@ struct SubtitleMergeProposalActionMenuStateTests {
         #expect(policy.contentMaxSize.width <= TouchWidgetPopupPlacementPolicy.maximumContentWidth)
     }
 
+    @Test func splitPopupPlacementCanUseEightyPercentOfAvailableWidth() {
+        let policy = TouchWidgetPopupPlacementPolicy(
+            containerSize: CGSize(width: 1366, height: 1024),
+            keyboardHeight: 0
+        )
+
+        let defaultSize = policy.contentMaxSize
+        let splitSize = policy.contentMaxSize(for: "split")
+
+        #expect(defaultSize.width == TouchWidgetPopupPlacementPolicy.maximumContentWidth)
+        #expect(abs(splitSize.width - (CGFloat(1366) * TouchWidgetPopupPlacementPolicy.splitContentWidthRatio)) < 0.001)
+    }
+
     @Test func popupPlacementDoesNotDoubleSubtractKeyboardReducedContainer() {
         let policy = TouchWidgetPopupPlacementPolicy(
             containerSize: CGSize(width: 1366, height: 494),

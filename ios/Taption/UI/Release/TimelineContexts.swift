@@ -144,15 +144,23 @@ struct TimelinePresentationContext {
 
     /// True while timeline text editing is active, the editing surface is still
     /// mounted, or UIKit is between text fields during a preserved transition.
-    var isTimelineTextEditingOrPreservingKeyboard: Bool {
+    var hasTimelineTextEditingOrKeyboardContext: Bool {
         editingSubtitleID != nil
             || keyboardNavigationMode != nil
             || keyboardNavigationController.shouldRouteSpecialNavigationToTextEditing
+    }
+
+    var isTimelineTextEditingOrPreservingKeyboard: Bool {
+        hasTimelineTextEditingOrKeyboardContext
             || suppressesInlineTextFocusAcquisition
     }
 
     var interactionMode: TimelineInteractionMode {
         isTimelineTextEditingOrPreservingKeyboard ? .subtitleEditing : .normal
+    }
+
+    var followsPlaybackCentered: Bool {
+        isPlaying
     }
 
     // Bindings passed through context

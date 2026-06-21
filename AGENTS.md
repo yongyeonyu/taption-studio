@@ -33,14 +33,20 @@
   - 첫 공개 릴리즈는 `iPad landscape + iPad portrait integrated edit mode`로 본다. 다음 device roadmap은 `iPhone support`다. 성능/해상도/메모리 정책은 `DeviceResourceManager`에 먼저 반영하고, 지원 기기 문서는 `docs/COMPATIBLE_DEVICES.md`를 source of truth로 유지한다.
 
 ## 현재 작업 스냅샷
-- 기준 날짜: `2026-06-19`
+- 기준 날짜: `2026-06-22`
 - canonical branch: `main`
+- current working branch는 항상 `git status --short --branch`로 확인한다.
 - canonical project identity:
-  - project: `taption.xcodeproj`
+  - project: `ios/taption.xcodeproj`
   - scheme: `Taption`
   - bundle id: `com.taption.app`
-  - VAD 경계 1프레임 정밀 정렬 및 무음 세그먼트(Gap)의 에디터 선택/활성화 오류 수정을 마쳤으며, 앱 구동 시 `adminModeOverride = false`로 인해 internal 채널 빌드의 fallback sample ad 로드 매커니즘이 무력화되던 버그를 `nil` 초기화로 수정하여 시작 광고가 올바르게 작동하도록 조치했습니다. 추가로, 무료 모드(Free Mode)에서 상단 배너 광고가 표시되지 않던 오류를 SDK 미임포트 분기 동의 상태 폴백 수정 및 가시적인 프리미엄 플레이스홀더 UI 구현을 통해 완전히 해결했습니다. 추가적으로, 자막 세그먼트 에디터 모드 내 플로팅 네비게이션 `<<` / `>>` 버튼 클릭 시 플레이헤드 싱크 및 글로벌 캔버스 중앙 정렬이 동시 수행되도록 구현하였으며, 포커스 프리캐싱 기술 적용으로 빠른 포커스 이동 시의 딜레이를 없애고, 포커스 전이 시 비동기 블러 이벤트에 의한 편집모드 강제 해제를 방지하는 포커스 잠금(Lock) 처리를 완료했습니다. 또한 플레이헤드가 무음 세그먼트 위에 있을 때 핸들을 위로 스와이프하여 무음 세그먼트를 즉각 삭제(에디터 del과 동일 UX)할 수 있도록 구현했으며, 슬라이스 팝업 내 문자 분할 하한을 0으로 완화하고 left/right 텍스트 모두 비어있는 예외 조건 외에는 split을 승인할 수 있도록 처리하여 왼쪽 끝 드래그 시 2분할 형태(왼쪽 무음, 오른쪽 텍스트)의 leading split 동작을 완전 지원 완료했습니다. 추가로, 트랙패드에서 두 손가락 위로 스와이프 시 플레이헤드 아래 of 자막/무음 세그먼트를 즉각 삭제하도록 연동하였으며, 두 손가락 핀치 줌(확대/축소)과 세로 스와이프(쪼개기/삭제) 동작의 혼선을 완벽히 방지하는 1.8배 우세 비율 및 스케일 델타 제한을 반영한 제스처 구분 알고리즘을 도입했습니다. 또한 미사용 변수 및 동시성 관련 컴파일러 경고들도 해결했습니다. 추가적으로, 자막 에디터 및 타임라인 편집 모드의 시작 동작을 `beginSubtitleTextEditingCommon` 공통 헬퍼로 통합하여 코드 중복을 제거하였고, 기존 `widgets.swift` 내 인라인 포커스 처리기를 `handleSubtitleEditorTextFocusChanged` 함수로 명시적으로 분리하여 대칭성을 강화했습니다. 또한 clean build 시 중복 컴파일 에러를 유발하던 `EditorInterfaceSettings.swift` 내의 중복 선언(palette, metrics, voice catalog 등)들을 완전히 제거하여 빌드를 정상화했으며, 사용자와의 용어 소통 혼선을 방지하기 위해 한-영 용어 매핑 사전(`docs/term_mapping.md`)을 새롭게 작성 및 적용했습니다. 이어서 `2026-06-19` pass에서는 `.landscapeEditing` 전용 frame host/layout lane, `EditorUIMode` 순수 파생 정리, keyboard-dismiss recovery owner 재배치, 단일 `ㄴ` 핸들 owner 및 앱 아이콘 orange/purple/green refresh를 `01.00.11` release truth로 정리했습니다.
-  - 현재 릴리즈 체크포인트는 `01.00.11 (46)`이며, 정확한 dirty 상태와 최신 커밋은 항상 이 문서보다 `git status --short --branch`, `git log -1 --oneline`을 우선한다.
+  - 현재 릴리즈 체크포인트는 `01.00.13 (48)`이다.
+  - latest release commit: `735c5198d Release 01.00.13 edit mode stabilization`
+  - latest release tag: `v01.00.13`
+  - TestFlight build `48`은 App Store Connect에서 `VALID` / `INTERNAL_ONLY`로 확인됐고, delivery UUID는 `034eef49-6841-438d-812a-4cd3992e41b0`이다.
+  - connected iPad `4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E` install / launch proof가 있다.
+  - 6월 하순 edit-mode stabilization은 keyboard/focus retention, playhead-driven subtitle/editor cursor sync, overwrite popup placement above keyboard, playback stop focus restoration, late-June trace logging, flat 2D capsule-stack app icon refresh를 포함한다.
+  - TestFlight `VALID`와 iPad install/launch는 배포/실행 증거일 뿐 behavior proof가 아니다. 새 keyboard/popup/playback 회귀는 최신 `ios/Reports/Automation/*-input.jsonl`과 사용자 artifact를 먼저 확인한다.
   - 구현 우선순위는 여전히 `docs/ACTION_ITEMS.md`가 source of truth다.
 
 ## Codex x Antigravity 협업 체계
@@ -159,21 +165,17 @@ ios/Scripts/jammini_watchdog.sh --watch --interval-seconds 30
 4. release/commit/push 직전에는 최소한 build/install 성공 여부와 dirty 범위를 다시 확인한다.
 
 ## 검증 상태 요약
-- focused proof는 충분히 쌓여 있다.
-  - voice retry suppression: `ContentViewModelTests` 145 통과
-  - paired import recovery: `PairedFileResolverTests` + `ContentViewModelTests` 163 통과
-  - trackpad completion / sensitivity / viewport behavior: `TimelineTrackpadCompletionPolicyTests` / `TimelineTrackpadGesturePolicyTests` / `TimelineViewportStateTests` 40 통과 + UI smoke `testTrackpadDragKeepsMovedFrameAfterRelease` 1 통과
-  - split preview / boundary snap: `SubtitleTimelineRowsTests` 67 통과
-  - undo/redo focus: `ContentViewModelTests` + `SubtitleEditHistoryFocusResolverTests` 150 통과
-- VAD 1프레임 스냅 & 무음 세그먼트 활성화:
-  - 뷰 및 뷰 모델 레벨에서 VAD speech ranges의 FPS 기반 프레임 스냅/머지 정규화를 통과시킴.
-  - `subtitle(for:)` 헬퍼의 `timelineSubtitles` 폴백 검색을 적용하여 무음 행 선택 및 에디터 버튼 기능 무결성 입증.
-- 연결된 iPad install / launch는 `2026-06-11` 현재 dirty worktree 기준으로 다시 성공했다.
-  - device: `소설가유모씨의 iPad`
-  - id: `4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E`
-  - path: `Scripts/install_connected_device.sh`
-- `2026-06-11` VAD 정렬 및 무음 세그먼트 활성화 배치 테스트는 simulator unit tests(`WaveformAsyncLoaderTests`, `WaveformSpeechRegionAsyncLoaderTests` 등) 성공 및 실기기 배포로 확인했다.
-- 남은 큰 제품 결정은 웨이브폼 amplitude 표시 정책, preview/render parity contract, ad ordering, premium gating UX다.
+- 최신 release proof는 `docs/test_result.md`와 `docs/releases/RELEASE_v01.00.13.md`를 source of truth로 본다.
+- `01.00.13 (48)` release에서 확인한 증거:
+  - `git diff --check`
+  - `cd ios && Scripts/validate_version.sh`
+  - focused simulator unit slice: `TaptionTests`, `EditorTextInputNavigationControllerTests`, `KeyboardNavigationOverlayPolicyTests`, `SubtitleMergeProposalActionMenuStateTests`
+  - generic iOS build
+  - connected iPad install / launch on `4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E`
+  - TestFlight archive / export / upload, App Store Connect `VALID` / `INTERNAL_ONLY`
+- 이전 01.00.11 build 46은 edit-mode 안정성 비교용 과거 reference로 유지한다. active release truth는 `01.00.13 (48)`이다.
+- build/install/upload proof와 실제 UX behavior proof는 분리한다. 사용자가 keyboard hide, overwrite popup, playback hitch, playhead/editor cursor sync 문제를 새로 보고하면 최신 direct iPad automation/input log와 artifact를 먼저 본다.
+- 남은 큰 제품 결정은 실기기 monetization evidence, App Store metadata/privacy/screenshot closeout, iPad portrait refinement, iPhone roadmap이다.
 
 ## 기본 작업 원칙
 - 사용자가 명시적으로 다른 지시를 하지 않는 한 한 번에 한 작업만 처리한다.
@@ -229,28 +231,28 @@ ios/Scripts/jammini_watchdog.sh --watch --interval-seconds 30
 ## 검증 기본 명령
 - 로컬 fixture 확인
 ```bash
-Scripts/check_local_fixtures.sh
+cd ios && Scripts/check_local_fixtures.sh
 ```
 - generic iOS build
 ```bash
-Scripts/build_simulator.sh
-xcodebuild -project taption.xcodeproj -scheme Taption -destination 'generic/platform=iOS' build -quiet
+cd ios && Scripts/build_simulator.sh
+cd ios && xcodebuild -project taption.xcodeproj -scheme Taption -destination 'generic/platform=iOS' build -quiet
 ```
 - 시뮬레이터 검증은 실기기가 없거나 실기기 검증이 불가한 경우에만 실행
 - 시뮬레이터 전체 기능 테스트는 사용자 요청이 있을 때만 실행
 - 평소에는 수정 범위와 직접 영향 경로를 겨냥한 최소 테스트만 실행
 ```bash
-xcodebuild test -project taption.xcodeproj -scheme Taption -destination 'platform=iOS Simulator,name=iPad Air 11-inch (M4)' -quiet
-Scripts/capture_simulator_snapshot.sh
+cd ios && xcodebuild test -project taption.xcodeproj -scheme Taption -destination 'platform=iOS Simulator,name=iPad Air 11-inch (M4)' -quiet
+cd ios && Scripts/capture_simulator_snapshot.sh
 ```
 - 연결된 iPad 설치
 ```bash
-Scripts/list_test_devices.sh
-Scripts/install_connected_device.sh
+cd ios && Scripts/list_test_devices.sh
+cd ios && Scripts/install_connected_device.sh
 ```
 - morning report 갱신
 ```bash
-Scripts/write_morning_report.sh
+cd ios && Scripts/write_morning_report.sh
 ```
 
 ## 산출물 경로

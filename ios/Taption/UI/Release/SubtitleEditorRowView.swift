@@ -186,7 +186,7 @@ struct SubtitleEditorRowView: View {
                 requestTextFocus()
             } else if isTextFocused {
                 if shouldSuppressTextFocus
-                    || activeEditingSubtitleEditorID != nil
+                    || activeEditingSubtitleEditorID == nil
                     || !keyboardNavigationController.shouldPreserveKeyboardDuringSubtitleEditorTransfer(from: segment.id) {
                     isTextFocused = false
                 }
@@ -199,15 +199,13 @@ struct SubtitleEditorRowView: View {
             isTextFocused = false
         }
         .onChange(of: activeEditingSubtitleEditorID) { _, activeTimelineEditingID in
-            guard activeTimelineEditingID != nil,
-                  !forceTextFocus,
-                  isTextFocused else {
-                return
+            guard !forceTextFocus else { return }
+            if activeTimelineEditingID != segment.id {
+                isTextFocused = false
             }
-            isTextFocused = false
         }
         .onAppear {
-            if shouldSuppressTextFocus || (activeEditingSubtitleEditorID != nil && !forceTextFocus && isTextFocused) {
+            if shouldSuppressTextFocus || (!forceTextFocus && isTextFocused) {
                 isTextFocused = false
             }
             guard forceTextFocus else { return }

@@ -670,12 +670,13 @@ extension EditorCanvasView {
             }
             if editorInterfaceSettings.waveformVADEnabled,
                case .loading(_, let progress) = waveformSpeechRegionLoadState {
+                let displayProgress = max(progress, waveformSpeechRegionDisplayProgress)
                 VStack(alignment: .leading, spacing: 8) {
                     Text(appUILocalization.text(AppUIStrings.settingsWaveformVADTitle))
                         .font(.system(size: 13, weight: .bold))
                         .foregroundStyle(Color.white)
 
-                    ProgressView(value: progress, total: 1.0)
+                    ProgressView(value: displayProgress, total: 1.0)
                         .progressViewStyle(.linear)
                         .tint(editorInterfaceSettings.palette.accentPrimaryStroke)
                         .frame(width: 220)
