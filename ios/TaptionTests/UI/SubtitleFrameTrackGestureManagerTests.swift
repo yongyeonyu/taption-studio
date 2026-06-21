@@ -715,6 +715,47 @@ struct SubtitleFrameTrackGestureManagerTests {
         #expect(manager.activeBoundarySnapFeedback == nil)
     }
 
+    @Test func beginBoundaryDragInvokesPreservationCallbackBeforeUserNavigation() {
+        var callbackOrder: [String] = []
+        let manager = SubtitleFrameTrackGestureManager()
+        manager.callbacks = Self.callbacks(
+            onBeginSubtitleBoundaryDrag: { _, _, _ in
+                callbackOrder.append("begin_boundary")
+            },
+            onUserNavigationStarted: {
+                callbackOrder.append("user_navigation")
+            }
+        )
+        let current = SubtitleSegment(index: 1, start: 0.0, end: 1.0, text: "Current")
+        let next = SubtitleSegment(index: 2, start: 1.0, end: 2.0, text: "Next")
+        let timelineRows = SubtitleTimelineRows.rows(
+            for: [current, next],
+            duration: 2.0,
+            fps: 30,
+            includeLeading: false,
+            includeTrailing: false
+        )
+        let videoState = VideoPresentationState(
+            currentTime: 0,
+            duration: 2,
+            currentFrame: 0,
+            totalFrames: 60,
+            fps: 30,
+            resolution: .zero,
+            sourceName: "boundary-order.mp4"
+        )
+
+        manager.beginBoundaryDrag(
+            segmentID: current.id,
+            edge: .end,
+            behavior: .singleEdge,
+            subtitles: timelineRows,
+            videoState: videoState
+        )
+
+        #expect(callbackOrder == ["begin_boundary", "user_navigation"])
+    }
+
     @Test func segmentMoveKeepsSubtitleBoundarySnapWhenSubtitleExistsBeyondGap() {
         let manager = SubtitleFrameTrackGestureManager()
         let moving = SubtitleSegment(index: 1, start: 2.0, end: 3.0, text: "Moving")
@@ -1357,13 +1398,15 @@ struct SubtitleFrameTrackGestureManagerTests {
     }
 
     private static func callbacks(
+        onBeginSubtitleBoundaryDrag: @escaping (UUID, SubtitleBoundaryEdge, SubtitleBoundaryDragBehavior) -> Void = { _, _, _ in },
         onFinishSubtitleBoundaryDrag: @escaping (UUID, SubtitleBoundaryEdge, SubtitleBoundaryDragBehavior, Int) -> Void = { _, _, _, _ in },
         onRequestSubtitleMergeProposal: @escaping (SubtitleSegmentMergeProposal) -> Void = { _ in },
-        onFinishSubtitleSegmentMove: @escaping (UUID, Int) -> Void = { _, _ in }
+        onFinishSubtitleSegmentMove: @escaping (UUID, Int) -> Void = { _, _ in },
+        onUserNavigationStarted: @escaping () -> Void = {}
     ) -> SubtitleFrameTrackGestureCallbacks {
         SubtitleFrameTrackGestureCallbacks(
             onCancelSubtitleSelectionMove: {},
-            onBeginSubtitleBoundaryDrag: { _, _, _ in },
+            onBeginSubtitleBoundaryDrag: onBeginSubtitleBoundaryDrag,
             onFinishSubtitleBoundaryDrag: onFinishSubtitleBoundaryDrag,
             onCancelSubtitleBoundaryDrag: {},
             onRequestSubtitleMergeProposal: onRequestSubtitleMergeProposal,
@@ -1374,7 +1417,7 @@ struct SubtitleFrameTrackGestureManagerTests {
             onFinishSubtitleSegmentMove: onFinishSubtitleSegmentMove,
             onTouchSelectSubtitleSegment: { _ in },
             onCancelSubtitleSelectionAction: {},
-            onUserNavigationStarted: {}
+            onUserNavigationStarted: onUserNavigationStarted
         )
     }
 }

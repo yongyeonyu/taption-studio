@@ -980,13 +980,51 @@ struct EditorCanvasView: View {
             return
         }
         keyboardHideEventCount += 1
+        let willHideBoundaryDragKeyboardPreservationActive =
+            textInputNavigationController.isBoundaryDragKeyboardPreservationActive
+        let keyboardWillHideContext: String
+        if willHideBoundaryDragKeyboardPreservationActive {
+            keyboardWillHideContext = "boundary_drag_active"
+        } else if textInputNavigationController.activeTextViewIsFirstResponderForDiagnostics {
+            keyboardWillHideContext = "active_text_view_first_responder"
+        } else if textInputNavigationController.keyboardRetentionTextFieldIsFirstResponderForDiagnostics {
+            keyboardWillHideContext = "keyboard_retention_text_field_first_responder"
+        } else if textInputNavigationController.hasAnyActiveTextInputRegistration {
+            keyboardWillHideContext = "active_text_view_registered_not_first_responder"
+        } else {
+            keyboardWillHideContext = "none"
+        }
         logEditorInteractionTrace(
             action: "keyboard_hide",
             phase: "will_hide",
             source: "keyboard_notification",
             fields: [
                 "keyboard_hide_event_count": .int(keyboardHideEventCount),
-                "keyboard_height_before_hide_decision": .double(Double(keyboardHeight))
+                "keyboard_height_before_hide_decision": .double(Double(keyboardHeight)),
+                "keyboard_will_hide_context": .string(keyboardWillHideContext),
+                "active_text_view_is_first_responder": .bool(
+                    textInputNavigationController.activeTextViewIsFirstResponderForDiagnostics
+                ),
+                "active_text_view_window_attached": .bool(
+                    textInputNavigationController.activeTextViewIsWindowAttachedForDiagnostics
+                ),
+                "keyboard_retention_text_field_is_first_responder": .bool(
+                    textInputNavigationController.keyboardRetentionTextFieldIsFirstResponderForDiagnostics
+                ),
+                "keyboard_retention_text_field_window_attached": .bool(
+                    textInputNavigationController.keyboardRetentionTextFieldIsWindowAttachedForDiagnostics
+                ),
+                "keyboard_retention_active": .bool(textInputNavigationController.isKeyboardRetentionActive),
+                "boundary_drag_keyboard_preservation_active": .bool(willHideBoundaryDragKeyboardPreservationActive),
+                "boundary_preservation_elapsed_ms": .int(
+                    textInputNavigationController.boundaryDragKeyboardPreservationElapsedMillisecondsForDiagnostics
+                ),
+                "has_active_text_input_registration": .bool(
+                    textInputNavigationController.hasAnyActiveTextInputRegistration
+                ),
+                "has_focused_text_input_registration": .bool(
+                    textInputNavigationController.hasFocusedTextInputRegistration
+                )
             ],
             flush: true
         )

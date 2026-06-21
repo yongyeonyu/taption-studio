@@ -220,6 +220,20 @@ final class EditorTextInputNavigationController: ObservableObject {
 
     @discardableResult
     func releaseTransientStateForNormalTimelineNavigation(reason: String) -> Bool {
+        if isBoundaryDragKeyboardPreservationActive {
+            logLifecycle(
+                phase: "normal_timeline_navigation_release_skipped_boundary_drag",
+                fields: [
+                    "reason": .string(reason),
+                    "boundary_drag_keyboard_preservation_active": .bool(true),
+                    "keyboard_retention_active": .bool(isKeyboardRetentionActive),
+                    "will_clear_boundary_preservation": .bool(false)
+                ],
+                flush: true
+            )
+            return false
+        }
+
         let hadActiveRegistration = hasAnyActiveTextInputRegistration
         let hadPendingTransfer = pendingSubtitleEditorTransferTargetID != nil
         let hadQueuedVerticalTarget = queuedVerticalNavigationTargetID != nil
@@ -586,6 +600,16 @@ final class EditorTextInputNavigationController: ObservableObject {
             )
             return
         }
+        if isBoundaryDragKeyboardPreservationActive {
+            markRecentKeyboardPreservingTarget(segmentID)
+            activateKeyboardRetention()
+            logLifecycle(
+                phase: "suppressed_focus_acquisition_for_boundary_drag",
+                fields: ["target_segment_id": .string(segmentID.uuidString)],
+                flush: true
+            )
+            return
+        }
         cancelPendingFocusAcquisitionShieldRelease()
         pendingSubtitleEditorTransferTargetID = nil
         queuedVerticalNavigationTargetID = nil
@@ -764,6 +788,31 @@ final class EditorTextInputNavigationController: ObservableObject {
 
     var hasFocusedTextInputRegistration: Bool {
         activeTextView?.isFirstResponder == true
+    }
+
+    var activeTextViewIsFirstResponderForDiagnostics: Bool {
+        activeTextView?.isFirstResponder == true
+    }
+
+    var activeTextViewIsWindowAttachedForDiagnostics: Bool {
+        activeTextView?.window != nil
+    }
+
+    var keyboardRetentionTextFieldIsFirstResponderForDiagnostics: Bool {
+        keyboardRetentionTextField?.isFirstResponder == true
+    }
+
+    var keyboardRetentionTextFieldIsWindowAttachedForDiagnostics: Bool {
+        keyboardRetentionTextField?.window != nil
+    }
+
+    var boundaryDragKeyboardPreservationElapsedMillisecondsForDiagnostics: Int {
+        guard isBoundaryDragKeyboardPreservationActive,
+              boundaryDragKeyboardPreservationStartedUptime > 0 else {
+            return -1
+        }
+        let elapsed = ProcessInfo.processInfo.systemUptime - boundaryDragKeyboardPreservationStartedUptime
+        return max(0, Int((elapsed * 1000).rounded()))
     }
 
     var shouldPreserveFocusTransitionState: Bool {
@@ -1042,6 +1091,21 @@ final class EditorTextInputNavigationController: ObservableObject {
         fields additionalFields: [String: AutomationLogValue] = [:],
         flush: Bool = false
     ) {
+        let activeTextViewIsFirstResponder = activeTextView?.isFirstResponder == true
+        let activeTextViewWindowAttached = activeTextView?.window != nil
+        let retentionTextFieldIsFirstResponder = keyboardRetentionTextField?.isFirstResponder == true
+        let retentionTextFieldWindowAttached = keyboardRetentionTextField?.window != nil
+        let textViewUnregisterContext: String
+        if phase.hasPrefix("text_view_") {
+            textViewUnregisterContext = [
+                "active_text_view_first_responder=\(activeTextViewIsFirstResponder ? 1 : 0)",
+                "active_text_view_window=\(activeTextViewWindowAttached ? 1 : 0)",
+                "retention_text_field_first_responder=\(retentionTextFieldIsFirstResponder ? 1 : 0)",
+                "boundary_elapsed_ms=\(boundaryDragKeyboardPreservationElapsedMillisecondsForDiagnostics)"
+            ].joined(separator: "|")
+        } else {
+            textViewUnregisterContext = ""
+        }
         var fields: [String: AutomationLogValue] = [
             "trace_schema_version": .int(1),
             "input_kind": .string("text_input_navigation_lifecycle"),
@@ -1072,7 +1136,15 @@ final class EditorTextInputNavigationController: ObservableObject {
             "settled_focus_segment_for_keyboard_hide": .bool(isSettledFocusedSegmentForKeyboardHide),
             "is_keyboard_retention_active": .bool(isKeyboardRetentionActive),
             "has_active_text_input_registration": .bool(hasAnyActiveTextInputRegistration),
-            "has_focused_text_input_registration": .bool(hasFocusedTextInputRegistration)
+            "has_focused_text_input_registration": .bool(hasFocusedTextInputRegistration),
+            "active_text_view_is_first_responder": .bool(activeTextViewIsFirstResponder),
+            "active_text_view_window_attached": .bool(activeTextViewWindowAttached),
+            "keyboard_retention_text_field_is_first_responder": .bool(retentionTextFieldIsFirstResponder),
+            "keyboard_retention_text_field_window_attached": .bool(retentionTextFieldWindowAttached),
+            "boundary_preservation_elapsed_ms": .int(
+                boundaryDragKeyboardPreservationElapsedMillisecondsForDiagnostics
+            ),
+            "text_view_unregister_context": .string(textViewUnregisterContext)
         ]
         fields.merge(additionalFields, uniquingKeysWith: { _, new in new })
         InteractionDiagnosticsLogger.shared.log(

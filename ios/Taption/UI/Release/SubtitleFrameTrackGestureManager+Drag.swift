@@ -30,8 +30,21 @@ extension SubtitleFrameTrackGestureManager {
         boundaryDragPreviewFrameRanges = previewFrameRanges
         lastBoundaryDragDiagnosticSignature = nil
         dragPreviewClock.beginInteraction()
-        callbacks?.onUserNavigationStarted()
+        var routeFields = baseBoundaryDragFields(
+            segmentID: segmentID,
+            edge: edge,
+            behavior: behavior,
+            source: originalSubtitles,
+            fps: videoState.normalizedFPS,
+            totalFrames: videoState.totalFrames
+        )
+        routeFields["phase"] = .string("begin_callbacks")
+        routeFields["is_continuing_same_drag"] = .bool(isContinuingSameBoundaryDrag)
+        routeFields["begin_callback_before_user_navigation"] = .bool(true)
+        routeFields["boundary_preservation_started_before_navigation"] = .bool(true)
+        AutomationLogger.shared.log("subtitle_boundary_drag_route_order", fields: routeFields)
         callbacks?.onBeginSubtitleBoundaryDrag(segmentID, edge, behavior)
+        callbacks?.onUserNavigationStarted()
         var fields = baseBoundaryDragFields(
             segmentID: segmentID,
             edge: edge,

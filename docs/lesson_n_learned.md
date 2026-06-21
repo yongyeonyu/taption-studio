@@ -13,6 +13,20 @@
 
 ## Lessons
 
+### 2026-06-21
+- 편집모드 boundary drag는 keyboard preservation을 touch select / timeline navigation보다 먼저 켜야 한다.
+  - 이유: `onTouchSelectSegment`나 normal timeline navigation release가 먼저 실행되면 timeline text input registration이 흔들리고, 이후 preservation이 켜져도 이미 `keyboardWillHide`가 예약될 수 있다.
+  - 원칙: 자막 길이 조정은 선택 전환이 아니라 편집 세션 안의 boundary 작업으로 취급한다. edit-mode handle drag는 boundary preservation begin -> drag begin -> user navigation guard 순서를 유지하고, 일반 선택 teardown을 타지 않게 한다.
+- 키보드 숨김 판정은 화면에 남아 있는 visible `UITextView`만 믿지 않는다.
+  - 이유: 자막 편집 커서가 화면 밖으로 밀리거나 row가 remount되면 active/focused registration이 잠깐 사라질 수 있고, 이때 키보드 숨김 버튼이 편집 세션이 없는 것처럼 처리되면 좌/우 이동 같은 refresh 입력 뒤에야 숨김이 되는 증상이 생긴다.
+  - 원칙: explicit keyboard hide는 visible text view 상태보다 `EditorMode.editing` session target, pending explicit hide, keyboard retention state를 우선 source of truth로 삼고 로그에도 cursor visibility와 session target을 함께 남긴다.
+- 덮치기 / merge / delete popup은 timeline frame 내부 UI가 아니라 editor root overlay로 취급한다.
+  - 이유: 키보드가 열린 상태에서 touch-widget frame 안에 popup을 띄우면 video chrome, open button, timeline controls와 겹치고 키보드 safe area를 침범해 전체 UI가 깨진다.
+  - 원칙: popup rect는 keyboard height를 제외한 editor root available rect 안에 clamp하고, popup 외부 탭은 cancel로 닫는다. 공간이 부족하면 popup 크기를 줄여도 키보드 영역은 침범하지 않는다.
+- 편집모드 재생은 일반모드 playback sync 알고리즘과 동일해야 하며 text focus/session teardown을 유발하지 않는다.
+  - 이유: 재생 시작이나 자막 경계 통과 때 selection/focus refresh가 끼면 플레이헤드가 멈칫하거나 편집 커서/키보드 상태가 흔들린다.
+  - 원칙: 재생 시작 시 stale scrub preview만 비우고, active subtitle sync는 일반 `PlaybackSubtitleSync` 경로를 공유한다. edit-mode playback 중에는 timeline user navigation, deferred focus cancel, normal transient release가 발생하지 않도록 별도 guard 로그를 남긴다.
+
 ### 2026-06-17
 - iPad 키보드 사라짐 버그는 지금까지의 focus/retention/UI 패치를 해결 완료로 취급하지 않는다.
   - 실패 기록: `editingTimelineSubtitleID`가 잠깐 nil이어도 special next/prev를 edit navigation으로 유지하는 패치, keyboard retention lock, pending focus transfer 보강, stale blur guard, `UITextView` unregister/dismantle 방어, special button 검정 배경/세로 높이 조정, 상세 로그 추가, connected iPad install/launch proof 모두 실제 사용자 재현에서 키보드 사라짐을 막지 못했다.

@@ -400,6 +400,34 @@ extension EditorCanvasView {
                 "cancelled_pending_transfer_id": .string(pendingTransferID?.uuidString ?? "")
             ]
         )
+        if textInputNavigationController.isBoundaryDragKeyboardPreservationActive {
+            timelineSelectionFocusToken = nil
+            timelineSelectionFollowBehavior = .center
+            timelineNavigationFocusFrame = nil
+            subtitleEditorScrollFollowSource = .none
+            if shouldPreserveTimelineInlineEditing {
+                suppressTimelineInlineTextFocusDuringUserNavigation = true
+            }
+            logEditorInteractionTrace(
+                action: "timeline_user_navigation",
+                phase: "timeline_user_navigation_boundary_guard",
+                source: "timeline",
+                fields: [
+                    "cancels_pending_text_editing_transfer": .bool(cancelsPendingTextEditingTransfer),
+                    "cancelled_pending_transfer_id": .string(pendingTransferID?.uuidString ?? ""),
+                    "timeline_editing_segment_id": .string(timelineEditingSegmentID?.uuidString ?? ""),
+                    "should_preserve_timeline_inline_editing": .bool(shouldPreserveTimelineInlineEditing),
+                    "boundary_drag_keyboard_preservation_active": .bool(true),
+                    "keyboard_retention_active": .bool(textInputNavigationController.isKeyboardRetentionActive),
+                    "will_cancel_deferred_focus": .bool(false),
+                    "will_release_transient_state": .bool(false),
+                    "will_cancel_pending_transfer": .bool(false)
+                ],
+                flush: true
+            )
+            onPausePlaybackForTimelineInteraction()
+            return
+        }
         if !shouldPreserveTimelineInlineEditing {
             timelineSelectionFocusToken = nil
             timelineSelectionFollowBehavior = .center
@@ -430,17 +458,21 @@ extension EditorCanvasView {
         behavior: SubtitleBoundaryDragBehavior
     ) {
         let previousFocusFrame = timelineNavigationFocusFrame
-        timelineNavigationFocusFrame = nil
-        subtitleEditorScrollFollowSource = .none
-        releaseTransientEditingStateForNormalTimelineNavigationIfNeeded(
-            reason: "subtitle_boundary_drag_began",
-            source: "timeline_boundary_drag"
-        )
+        let hadTimelineTextEditingOrFocus =
+            editingTimelineSubtitleID != nil
+            || isTimelineSubtitleTextFocused
+            || textInputNavigationController.hasActiveTextInputRegistration(
+                mode: .timeline,
+                segmentID: segmentID
+            )
+            || textInputNavigationController.hasAnyActiveTextInputRegistration
         textInputNavigationController.beginBoundaryDragKeyboardPreservation(
             segmentID: segmentID,
             edge: edge.rawValue,
             behavior: behavior.rawValue
         )
+        timelineNavigationFocusFrame = nil
+        subtitleEditorScrollFollowSource = .none
         logEditorInteractionTrace(
             action: "subtitle_boundary_drag",
             phase: "began_state_isolated",
@@ -451,6 +483,9 @@ extension EditorCanvasView {
                 "behavior": .string(behavior.rawValue),
                 "previous_navigation_focus_frame": .int(previousFocusFrame ?? -1),
                 "current_frame": .int(videoState.currentFrame),
+                "boundary_preservation_started_before_navigation": .bool(true),
+                "skipped_transient_release_for_boundary_drag": .bool(true),
+                "had_timeline_text_editing_or_focus": .bool(hadTimelineTextEditingOrFocus),
                 "boundary_drag_keyboard_preservation_active": .bool(
                     textInputNavigationController.isBoundaryDragKeyboardPreservationActive
                 ),

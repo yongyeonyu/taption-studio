@@ -135,7 +135,26 @@ struct SubtitleBoundaryArrowHandleView: View {
             .onChanged { value in
                 beginKeyboardPreservingTouchIfNeeded()
                 let wasFirstDragChange = dragTouchOffsetX == nil
-                if !didSelectByTouch {
+                let skipsTouchSelectForKeyboardPreservation = preservesKeyboardOnTouch
+                if wasFirstDragChange {
+                    logHandleInteraction(
+                        phase: "boundary_drag_route_order",
+                        behavior: localIsMovingMode ? .singleEdgeMove : .singleEdge,
+                        targetFrame: nil,
+                        value: value,
+                        extraFields: [
+                            "begin_drag_before_touch_select": .bool(skipsTouchSelectForKeyboardPreservation),
+                            "skipped_touch_select_for_keyboard_preservation": .bool(skipsTouchSelectForKeyboardPreservation),
+                            "touch_select_was_already_sent": .bool(didSelectByTouch),
+                            "route_order": .string(
+                                skipsTouchSelectForKeyboardPreservation
+                                    ? "begin_drag_before_touch_select"
+                                    : "touch_select_before_begin_drag"
+                            )
+                        ]
+                    )
+                }
+                if !skipsTouchSelectForKeyboardPreservation && !didSelectByTouch {
                     didSelectByTouch = true
                     onSelectSegment()
                 }
@@ -250,6 +269,7 @@ struct SubtitleBoundaryArrowHandleView: View {
         behavior: SubtitleBoundaryDragBehavior?,
         targetFrame: Int?,
         value: DragGesture.Value? = nil,
+        extraFields: [String: AutomationLogValue] = [:],
         flush: Bool = false
     ) {
         var fields: [String: AutomationLogValue] = [
@@ -300,6 +320,7 @@ struct SubtitleBoundaryArrowHandleView: View {
             fields["drag_touch_offset_x"] = .double(Double(dragTouchOffsetX))
             fields["drag_offset_reconstructed"] = .bool(dragTouchOffsetSource == "translation_reconstructed")
         }
+        fields.merge(extraFields, uniquingKeysWith: { _, new in new })
         InteractionDiagnosticsLogger.shared.log(
             "input_subtitle_boundary_handle",
             fields: fields,

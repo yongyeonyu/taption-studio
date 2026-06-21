@@ -333,11 +333,16 @@ extension EditorCanvasView {
         keyboardHideBeganWithActiveTextInput = false
         preservedPendingTimelineFocusSegmentID = targetSegmentID
         preservedPendingTimelineFocusUptime = ProcessInfo.processInfo.systemUptime
-        textInputNavigationController.prepareFastNavigationFocusAcquisition(to: targetSegmentID)
-        scheduleDeferredSubtitleEditTextFocus(to: targetSegmentID)
+        let shouldRearmFocus = !textInputNavigationController.isBoundaryDragKeyboardPreservationActive
+        if shouldRearmFocus {
+            textInputNavigationController.prepareFastNavigationFocusAcquisition(to: targetSegmentID)
+            scheduleDeferredSubtitleEditTextFocus(to: targetSegmentID)
+        }
         logEditorInteractionTrace(
             action: "keyboard_hide",
-            phase: "preserved_pending_timeline_focus_acquisition",
+            phase: shouldRearmFocus
+                ? "preserved_pending_timeline_focus_acquisition"
+                : "preserved_boundary_drag_without_focus_rearm",
             source: source,
             fields: [
                 "target_segment_id": .string(targetSegmentID.uuidString),
@@ -346,8 +351,17 @@ extension EditorCanvasView {
                 "editing_focus_state": .string("\(activeSession.focusState)"),
                 "keyboard_hide_prevented": .bool(true),
                 "keyboard_dismiss_prevented": .bool(true),
-                "keyboard_preservation_reason": .string("pending_timeline_focus_acquisition"),
-                "dismiss_prevention_reason": .string("pending_timeline_focus_acquisition")
+                "keyboard_preservation_reason": .string(
+                    shouldRearmFocus
+                        ? "pending_timeline_focus_acquisition"
+                        : "boundary_drag_active"
+                ),
+                "dismiss_prevention_reason": .string(
+                    shouldRearmFocus
+                        ? "pending_timeline_focus_acquisition"
+                        : "boundary_drag_active"
+                ),
+                "suppressed_focus_rearm_for_boundary_drag": .bool(!shouldRearmFocus)
             ],
             flush: true
         )
@@ -372,11 +386,16 @@ extension EditorCanvasView {
         }
         keyboardHeight = max(keyboardHeight, KeyboardNavigationOverlayPolicy.simulatedKeyboardHeight)
         keyboardHideBeganWithActiveTextInput = false
-        textInputNavigationController.prepareFastNavigationFocusAcquisition(to: segmentID)
-        scheduleDeferredSubtitleEditTextFocus(to: segmentID)
+        let shouldRearmFocus = !textInputNavigationController.isBoundaryDragKeyboardPreservationActive
+        if shouldRearmFocus {
+            textInputNavigationController.prepareFastNavigationFocusAcquisition(to: segmentID)
+            scheduleDeferredSubtitleEditTextFocus(to: segmentID)
+        }
         logEditorInteractionTrace(
             action: "keyboard_hide",
-            phase: "preserved_recent_timeline_focus_grace",
+            phase: shouldRearmFocus
+                ? "preserved_recent_timeline_focus_grace"
+                : "preserved_boundary_drag_recent_focus_without_rearm",
             source: source,
             fields: [
                 "target_segment_id": .string(segmentID.uuidString),
@@ -384,8 +403,17 @@ extension EditorCanvasView {
                 "keyboard_height_after_hide_decision": .double(Double(keyboardHeight)),
                 "keyboard_hide_prevented": .bool(true),
                 "keyboard_dismiss_prevented": .bool(true),
-                "keyboard_preservation_reason": .string("recent_timeline_focus_grace"),
-                "dismiss_prevention_reason": .string("recent_timeline_focus_grace")
+                "keyboard_preservation_reason": .string(
+                    shouldRearmFocus
+                        ? "recent_timeline_focus_grace"
+                        : "boundary_drag_active"
+                ),
+                "dismiss_prevention_reason": .string(
+                    shouldRearmFocus
+                        ? "recent_timeline_focus_grace"
+                        : "boundary_drag_active"
+                ),
+                "suppressed_focus_rearm_for_boundary_drag": .bool(!shouldRearmFocus)
             ],
             flush: true
         )

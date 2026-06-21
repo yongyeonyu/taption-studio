@@ -597,6 +597,50 @@ struct EditorTextInputNavigationControllerTests {
     }
 
     @MainActor
+    @Test func boundaryDragSuppressesFastFocusRearmWhileKeepingKeyboardRetention() {
+        let controller = EditorTextInputNavigationController()
+        let dragSegmentID = UUID()
+        let rearmTargetID = UUID()
+
+        controller.beginBoundaryDragKeyboardPreservation(
+            segmentID: dragSegmentID,
+            edge: "start",
+            behavior: "singleEdge"
+        )
+
+        controller.prepareFastNavigationFocusAcquisition(to: rearmTargetID)
+
+        #expect(controller.isBoundaryDragKeyboardPreservationActive)
+        #expect(controller.boundaryDragKeyboardPreservationSegmentID == dragSegmentID)
+        #expect(controller.focusAcquisitionShieldSegmentID == nil)
+        #expect(!controller.hasPendingSubtitleEditorFocusAcquisition)
+        #expect(controller.isKeyboardRetentionActive)
+        #expect(controller.hadRecentKeyboardPreservingTouch(for: rearmTargetID))
+    }
+
+    @MainActor
+    @Test func boundaryDragActiveSkipsNormalTimelineNavigationRelease() {
+        let controller = EditorTextInputNavigationController()
+        let dragSegmentID = UUID()
+
+        controller.beginBoundaryDragKeyboardPreservation(
+            segmentID: dragSegmentID,
+            edge: "end",
+            behavior: "singleEdge"
+        )
+
+        let didRelease = controller.releaseTransientStateForNormalTimelineNavigation(
+            reason: "timeline_user_navigation_started"
+        )
+
+        #expect(!didRelease)
+        #expect(controller.isBoundaryDragKeyboardPreservationActive)
+        #expect(controller.boundaryDragKeyboardPreservationSegmentID == dragSegmentID)
+        #expect(controller.isKeyboardRetentionActive)
+        #expect(controller.isBlockingFocusAcquisitionForKeyboardHide)
+    }
+
+    @MainActor
     @Test func boundaryDragKeyboardPreservationBlocksHideFinalizationUntilRelease() async {
         let controller = EditorTextInputNavigationController()
         let segmentID = UUID()
