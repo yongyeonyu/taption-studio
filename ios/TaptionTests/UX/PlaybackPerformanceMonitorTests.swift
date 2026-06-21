@@ -9,7 +9,8 @@ struct PlaybackPerformanceMonitorTests {
             currentFrame: 30,
             totalFrames: 300,
             fps: 30,
-            displayFPS: 120
+            displayFPS: 120,
+            observerFPS: 30
         )
         let resource = PlaybackResourceSample(
             memoryBytes: 8_000_000_000,
@@ -47,7 +48,8 @@ struct PlaybackPerformanceMonitorTests {
             currentFrame: 42,
             totalFrames: 240,
             fps: 29.97,
-            displayFPS: 60
+            displayFPS: 60,
+            observerFPS: 30
         )
         let resource = PlaybackResourceSample(
             memoryBytes: 10_000_000_000,
@@ -63,6 +65,7 @@ struct PlaybackPerformanceMonitorTests {
         #expect(fields["total_frames"] == .int(240))
         #expect(fields["fps"] == .double(29.97))
         #expect(fields["display_fps"] == .int(60))
+        #expect(fields["observer_fps"] == .int(30))
         #expect(fields["process_cpu_percent"] == .double(6.5))
         #expect(fields["memory_bytes"] == .int(10_000_000_000))
         #expect(fields["available_memory_bytes"] == .int(5_000_000_000))

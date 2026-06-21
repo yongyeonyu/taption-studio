@@ -158,7 +158,7 @@ enum DeviceResourceManager {
     ) -> CGSize {
         switch (tier, idiom) {
         case (.high, .pad):
-            return CGSize(width: 1920, height: 1080)
+            return .zero
         case (.medium, _), (.high, .phone):
             return CGSize(width: 1280, height: 720)
         case (.low, _):
@@ -184,11 +184,11 @@ enum DeviceResourceManager {
     private static func preferredForwardBufferDuration(for tier: DevicePerformanceTier) -> TimeInterval {
         switch tier {
         case .high:
-            return 0.1
+            return 0.45
         case .medium:
-            return 0.20
-        case .low:
             return 0.35
+        case .low:
+            return 0.45
         }
     }
 

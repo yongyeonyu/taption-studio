@@ -5,6 +5,7 @@ struct PlaybackPerformanceContext: Equatable, Sendable {
     let totalFrames: Int
     let fps: Double
     let displayFPS: Int
+    let observerFPS: Int
 }
 
 struct PlaybackPerformanceEvent: Equatable, Sendable {
@@ -27,6 +28,7 @@ struct PlaybackPerformanceEvent: Equatable, Sendable {
             "total_frames": .int(context.totalFrames),
             "fps": .double(round2(context.fps)),
             "display_fps": .int(context.displayFPS),
+            "observer_fps": .int(context.observerFPS),
             "process_cpu_percent": .double(round2(resource.processCPUPercent)),
             "memory_bytes": .int(resource.memoryBytes),
             "available_memory_bytes": .int(resource.availableMemoryBytes),

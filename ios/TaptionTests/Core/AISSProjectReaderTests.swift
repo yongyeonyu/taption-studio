@@ -206,6 +206,15 @@ struct AISSProjectReaderTests {
         #expect(document.timeline.totalFrames == 900)
     }
 
+    @Test func preservesPhotoLibraryPrimaryPathAsPHURL() throws {
+        let document = try AISSProjectReader.read(data: Data(photoLibraryProjectJSON.utf8))
+        let mapped = document.mappedFields()
+
+        #expect(document.video.primaryPath == "ph://C44AF739-127D-572D-AD83-417C7E879045/L0/001")
+        #expect(mapped.mediaAsset?.url.scheme == "ph")
+        #expect(mapped.mediaAsset?.url.absoluteString == "ph://C44AF739-127D-572D-AD83-417C7E879045/L0/001")
+    }
+
     @Test func rejectsInvalidProjectJSON() {
         #expect(throws: AISSProjectReaderError.invalidJSON) {
             _ = try AISSProjectReader.read(data: Data("{".utf8))
@@ -349,6 +358,41 @@ private let externalProjectJSON = """
     },
     "workspace": {
       "last_playhead": 12.5
+    }
+  }
+}
+"""
+
+private let photoLibraryProjectJSON = """
+{
+  "app": "AI Subtitle Studio",
+  "version": "04.00.15",
+  "project_name": "Photo Library Project",
+  "video": {
+    "primary_path": "ph://C44AF739-127D-572D-AD83-417C7E879045/L0/001",
+    "media_kind": "video",
+    "duration_sec": 10,
+    "primary_fps": 30,
+    "total_frames": 300,
+    "width": 1920,
+    "height": 1080
+  },
+  "timeline": {
+    "total_duration": 10,
+    "timebase": {
+      "primary_fps": 30,
+      "total_frames": 300
+    },
+    "tracks": []
+  },
+  "subtitles": {
+    "srt_path": "",
+    "storage": "external_srt",
+    "segment_count": 0
+  },
+  "editor_state": {
+    "workspace": {
+      "last_playhead": 0
     }
   }
 }

@@ -50,7 +50,33 @@ enum PlaybackRefreshClock {
     }
 
     static func observerInterval(forDisplayFPS displayFPS: Int = supportedDisplayFPS()) -> CMTime {
-        let fps = normalizedDisplayFPS(displayFPS)
+        let fps = observerFPS(forDisplayFPS: displayFPS)
         return CMTime(seconds: 1.0 / Double(fps), preferredTimescale: CMTimeScale(max(600, fps * 10)))
+    }
+
+    static func observerInterval(
+        forSourceFPS sourceFPS: Double?,
+        displayFPS: Int = supportedDisplayFPS()
+    ) -> CMTime {
+        let fps = observerFPS(forSourceFPS: sourceFPS, displayFPS: displayFPS)
+        return CMTime(seconds: 1.0 / Double(fps), preferredTimescale: CMTimeScale(max(600, fps * 10)))
+    }
+
+    static func observerFPS(forDisplayFPS displayFPS: Int = supportedDisplayFPS()) -> Int {
+        normalizedDisplayFPS(displayFPS)
+    }
+
+    static func observerFPS(
+        forSourceFPS sourceFPS: Double?,
+        displayFPS: Int = supportedDisplayFPS()
+    ) -> Int {
+        let displayFPS = normalizedDisplayFPS(displayFPS)
+        guard let sourceFPS,
+              sourceFPS.isFinite,
+              sourceFPS > 0 else {
+            return displayFPS
+        }
+        let sourceBound = normalizedDisplayFPS(Int(ceil(sourceFPS)))
+        return min(displayFPS, sourceBound)
     }
 }

@@ -1,11 +1,31 @@
 import AVFoundation
 import Foundation
 
+struct VideoPlaybackDiagnosticEvent: Equatable, Sendable {
+    let reason: String
+    let timeControlStatus: String
+    let reasonForWaitingToPlay: String
+    let isPlaybackBufferEmpty: Bool
+    let isPlaybackLikelyToKeepUp: Bool
+    let isPlaybackBufferFull: Bool
+    let sourceFPS: Double?
+    let observerFPS: Int
+    let droppedVideoFrames: Int?
+    let stallCount: Int?
+    let observedBitrate: Double?
+}
+
 final class VideoPlaybackUXController {
     private(set) var player: AVPlayer?
     private(set) var isPlaying = false
     private var timeObserverToken: Any?
     private var playbackEndObserver: NSObjectProtocol?
+    private var playbackStalledObserver: NSObjectProtocol?
+    private var playbackFailedObserver: NSObjectProtocol?
+    private var playbackAccessLogObserver: NSObjectProtocol?
+    private var sourceFPS: Double?
+    private var onTimeUpdate: ((TimeInterval, Bool) -> Void)?
+    private var onPlaybackDiagnostic: ((VideoPlaybackDiagnosticEvent) -> Void)?
 
     deinit {
         tearDownObservers()
@@ -14,7 +34,9 @@ final class VideoPlaybackUXController {
     func preparePlayer(
         for url: URL,
         disablePlayer: Bool,
+        sourceFPS: Double? = nil,
         onTimeUpdate: @escaping (TimeInterval, Bool) -> Void,
+        onPlaybackDiagnostic: @escaping (VideoPlaybackDiagnosticEvent) -> Void = { _ in },
         onPlaybackEnded: @escaping () -> Void
     ) -> AVPlayer? {
         let asset = AVURLAsset(
@@ -24,7 +46,9 @@ final class VideoPlaybackUXController {
         return preparePlayer(
             for: asset,
             disablePlayer: disablePlayer,
+            sourceFPS: sourceFPS,
             onTimeUpdate: onTimeUpdate,
+            onPlaybackDiagnostic: onPlaybackDiagnostic,
             onPlaybackEnded: onPlaybackEnded
         )
     }
@@ -32,7 +56,9 @@ final class VideoPlaybackUXController {
     func preparePlayer(
         for asset: AVAsset,
         disablePlayer: Bool,
+        sourceFPS: Double? = nil,
         onTimeUpdate: @escaping (TimeInterval, Bool) -> Void,
+        onPlaybackDiagnostic: @escaping (VideoPlaybackDiagnosticEvent) -> Void = { _ in },
         onPlaybackEnded: @escaping () -> Void
     ) -> AVPlayer? {
         clear()
@@ -42,11 +68,13 @@ final class VideoPlaybackUXController {
 
         activatePlaybackAudioSessionIfNeeded()
 
+        self.sourceFPS = sourceFPS
+        self.onTimeUpdate = onTimeUpdate
+        self.onPlaybackDiagnostic = onPlaybackDiagnostic
         let newPlayer = Self.makeLightweightPlayer(for: asset)
         player = newPlayer
         installObservers(
             for: newPlayer,
-            onTimeUpdate: onTimeUpdate,
             onPlaybackEnded: onPlaybackEnded
         )
         return newPlayer
@@ -66,6 +94,7 @@ final class VideoPlaybackUXController {
             player.play()
         }
         isPlaying = true
+        emitPlaybackDiagnostic(reason: "play_requested")
     }
 
     func pause() {
@@ -105,6 +134,18 @@ final class VideoPlaybackUXController {
             NotificationCenter.default.removeObserver(playbackEndObserver)
             self.playbackEndObserver = nil
         }
+        if let playbackStalledObserver {
+            NotificationCenter.default.removeObserver(playbackStalledObserver)
+            self.playbackStalledObserver = nil
+        }
+        if let playbackFailedObserver {
+            NotificationCenter.default.removeObserver(playbackFailedObserver)
+            self.playbackFailedObserver = nil
+        }
+        if let playbackAccessLogObserver {
+            NotificationCenter.default.removeObserver(playbackAccessLogObserver)
+            self.playbackAccessLogObserver = nil
+        }
     }
 
     func clear() {
@@ -112,18 +153,21 @@ final class VideoPlaybackUXController {
         tearDownObservers()
         player = nil
         isPlaying = false
+        sourceFPS = nil
+        onTimeUpdate = nil
+        onPlaybackDiagnostic = nil
+    }
+
+    func updateSourceFPS(_ fps: Double?) {
+        sourceFPS = fps
+        reinstallTimeObserver()
     }
 
     private func installObservers(
         for player: AVPlayer,
-        onTimeUpdate: @escaping (TimeInterval, Bool) -> Void,
         onPlaybackEnded: @escaping () -> Void
     ) {
-        let interval = PlaybackRefreshClock.observerInterval()
-        timeObserverToken = player.addPeriodicTimeObserver(forInterval: interval, queue: .main) { [weak self] time in
-            guard let self else { return }
-            onTimeUpdate(time.seconds, self.isPlaying)
-        }
+        reinstallTimeObserver()
 
         playbackEndObserver = NotificationCenter.default.addObserver(
             forName: .AVPlayerItemDidPlayToEndTime,
@@ -131,6 +175,27 @@ final class VideoPlaybackUXController {
             queue: .main
         ) { _ in
             onPlaybackEnded()
+        }
+        playbackStalledObserver = NotificationCenter.default.addObserver(
+            forName: .AVPlayerItemPlaybackStalled,
+            object: player.currentItem,
+            queue: .main
+        ) { [weak self] _ in
+            self?.emitPlaybackDiagnostic(reason: "playback_stalled")
+        }
+        playbackFailedObserver = NotificationCenter.default.addObserver(
+            forName: .AVPlayerItemFailedToPlayToEndTime,
+            object: player.currentItem,
+            queue: .main
+        ) { [weak self] _ in
+            self?.emitPlaybackDiagnostic(reason: "failed_to_play_to_end")
+        }
+        playbackAccessLogObserver = NotificationCenter.default.addObserver(
+            forName: .AVPlayerItemNewAccessLogEntry,
+            object: player.currentItem,
+            queue: .main
+        ) { [weak self] _ in
+            self?.emitPlaybackDiagnostic(reason: "access_log")
         }
     }
 
@@ -140,8 +205,56 @@ final class VideoPlaybackUXController {
         VideoPreviewPerformancePolicy.applyPreviewTuning(to: item)
         let newPlayer = AVPlayer(playerItem: item)
         newPlayer.actionAtItemEnd = .pause
-        newPlayer.automaticallyWaitsToMinimizeStalling = !VideoPreviewPerformancePolicy.minimizesStartupLatency
+        newPlayer.automaticallyWaitsToMinimizeStalling = VideoPreviewPerformancePolicy.waitsToMinimizeStalling
         return newPlayer
+    }
+
+    private func reinstallTimeObserver() {
+        guard let player,
+              let onTimeUpdate else { return }
+        if let timeObserverToken {
+            player.removeTimeObserver(timeObserverToken)
+            self.timeObserverToken = nil
+        }
+        let interval = PlaybackRefreshClock.observerInterval(forSourceFPS: sourceFPS)
+        timeObserverToken = player.addPeriodicTimeObserver(forInterval: interval, queue: .main) { [weak self] time in
+            guard let self else { return }
+            onTimeUpdate(time.seconds, self.isPlaying)
+        }
+    }
+
+    private func emitPlaybackDiagnostic(reason: String) {
+        guard let player,
+              let onPlaybackDiagnostic else { return }
+        let item = player.currentItem
+        let accessLogEvent = item?.accessLog()?.events.last
+        let event = VideoPlaybackDiagnosticEvent(
+            reason: reason,
+            timeControlStatus: Self.timeControlStatusDescription(player.timeControlStatus),
+            reasonForWaitingToPlay: player.reasonForWaitingToPlay?.rawValue ?? "none",
+            isPlaybackBufferEmpty: item?.isPlaybackBufferEmpty ?? false,
+            isPlaybackLikelyToKeepUp: item?.isPlaybackLikelyToKeepUp ?? false,
+            isPlaybackBufferFull: item?.isPlaybackBufferFull ?? false,
+            sourceFPS: sourceFPS,
+            observerFPS: PlaybackRefreshClock.observerFPS(forSourceFPS: sourceFPS),
+            droppedVideoFrames: accessLogEvent?.numberOfDroppedVideoFrames,
+            stallCount: accessLogEvent?.numberOfStalls,
+            observedBitrate: accessLogEvent?.observedBitrate
+        )
+        onPlaybackDiagnostic(event)
+    }
+
+    private static func timeControlStatusDescription(_ status: AVPlayer.TimeControlStatus) -> String {
+        switch status {
+        case .paused:
+            return "paused"
+        case .waitingToPlayAtSpecifiedRate:
+            return "waiting"
+        case .playing:
+            return "playing"
+        @unknown default:
+            return "unknown"
+        }
     }
 
     private func activatePlaybackAudioSessionIfNeeded() {

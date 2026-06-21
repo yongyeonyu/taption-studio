@@ -211,6 +211,7 @@ extension ContentViewModel {
                 details: metadata.details,
                 sourceTimecode: metadata.sourceTimecode
             )
+            playbackController.updateSourceFPS(fps)
             if initialFrame > 0 {
                 seek(toFrame: initialFrame, exact: true, clearsSelection: false)
             }
@@ -391,6 +392,11 @@ extension ContentViewModel {
                         guard let self else { return }
                         self.syncPlaybackState(currentTime: currentTime)
                         self.setPlaybackActive(self.playbackController.isPlaying)
+                    }
+                },
+                onPlaybackDiagnostic: { [weak self] event in
+                    Task { @MainActor in
+                        self?.logPlaybackDiagnosticEvent(event)
                     }
                 },
                 onPlaybackEnded: { [weak self] in

@@ -831,6 +831,10 @@ extension EditorCanvasView {
         )
         beginNormalSubtitleEditTextFocus(to: segmentID, isGap: isGap)
         prepareTextEditingTransferIfNeeded(to: segmentID)
+        textInputNavigationController.syncNavigationTargetForEditingEntry(
+            to: segmentID,
+            isGap: isGap
+        )
         onPrepare()
         cancelVoiceInputPanels()
         subtitleEditorScrollFollowSource = .editorSelection
@@ -852,7 +856,7 @@ extension EditorCanvasView {
         pendingSubtitleSelectionAction = nil
         activeSubtitleSelectionMove = nil
         editorMode = mode
-            .updatingSelectedSubtitleID(selectedSubtitleID ?? segmentID)
+            .updatingSelectedSubtitleID(segmentID)
             .updatingFocusState(isGap ? .keyboardRetained : .pendingAcquisition)
             .updatingKeyboardNavigation(active: textInputNavigationController.isKeyboardNavigationInteractionActive)
 
@@ -1284,7 +1288,7 @@ extension EditorCanvasView {
             cancelVoiceInputPanels()
             keyboardHideBeganWithActiveTextInput = false
             editorMode = textEditingMode(mode, segmentID: segmentID)
-                .updatingSelectedSubtitleID(selectedSubtitleID ?? segmentID)
+                .updatingSelectedSubtitleID(segmentID)
                 .updatingFocusState(.focused)
                 .updatingKeyboardNavigation(active: textInputNavigationController.isKeyboardNavigationInteractionActive)
             pendingSubtitleSelectionAction = nil
@@ -1337,7 +1341,7 @@ extension EditorCanvasView {
             subtitleEditTextFocusTargetID = segmentID
             scheduleDeferredSubtitleEditTextFocus(to: segmentID)
             editorMode = textEditingMode(mode, segmentID: segmentID)
-                .updatingSelectedSubtitleID(selectedSubtitleID ?? segmentID)
+                .updatingSelectedSubtitleID(segmentID)
                 .updatingFocusState(.pendingAcquisition)
                 .updatingKeyboardNavigation(active: textInputNavigationController.isKeyboardNavigationInteractionActive)
             logEditorInteractionTrace(
@@ -1358,7 +1362,7 @@ extension EditorCanvasView {
             let preservationTarget = timelineKeyboardPreservationTarget(fallback: segmentID)
             let preservedSegmentID = preservationTarget.id
             editorMode = textEditingMode(mode, segmentID: preservedSegmentID)
-                .updatingSelectedSubtitleID(selectedSubtitleID ?? preservedSegmentID)
+                .updatingSelectedSubtitleID(preservedSegmentID)
                 .updatingFocusState(.keyboardRetained)
                 .updatingKeyboardNavigation(active: textInputNavigationController.isKeyboardNavigationInteractionActive)
             logEditorInteractionTrace(
@@ -1383,7 +1387,7 @@ extension EditorCanvasView {
         } else if textInputNavigationController.pendingSubtitleEditorTransferTargetID != nil {
             let preservedSegmentID = activeTextEditingTransferTargetID(fallback: segmentID)
             editorMode = textEditingMode(mode, segmentID: preservedSegmentID)
-                .updatingSelectedSubtitleID(selectedSubtitleID ?? preservedSegmentID)
+                .updatingSelectedSubtitleID(preservedSegmentID)
                 .updatingFocusState(.transferring)
                 .updatingKeyboardNavigation(active: textInputNavigationController.isKeyboardNavigationInteractionActive)
             logEditorInteractionTrace(
@@ -1402,7 +1406,7 @@ extension EditorCanvasView {
                 fallback: selectedSubtitleID ?? segmentID
             ) ?? segmentID
             editorMode = textEditingMode(mode, segmentID: preservedSegmentID)
-                .updatingSelectedSubtitleID(selectedSubtitleID ?? preservedSegmentID)
+                .updatingSelectedSubtitleID(preservedSegmentID)
                 .updatingFocusState(.pendingAcquisition)
                 .updatingKeyboardNavigation(active: textInputNavigationController.isKeyboardNavigationInteractionActive)
             logEditorInteractionTrace(
@@ -1421,7 +1425,7 @@ extension EditorCanvasView {
                 fallback: selectedSubtitleID ?? segmentID
             ) ?? segmentID
             editorMode = textEditingMode(mode, segmentID: preservedSegmentID)
-                .updatingSelectedSubtitleID(selectedSubtitleID ?? preservedSegmentID)
+                .updatingSelectedSubtitleID(preservedSegmentID)
                 .updatingFocusState(.keyboardRetained)
                 .updatingKeyboardNavigation(active: textInputNavigationController.isKeyboardNavigationInteractionActive)
             logEditorInteractionTrace(
@@ -1459,11 +1463,12 @@ extension EditorCanvasView {
         } else if textInputNavigationController.shouldPreserveKeyboardDuringSubtitleEditorTransfer(
             from: segmentID
         ) {
+            let transferTargetID = activeTextEditingTransferTargetID(fallback: segmentID)
             editorMode = textEditingMode(
                 mode,
-                segmentID: activeTextEditingTransferTargetID(fallback: segmentID)
+                segmentID: transferTargetID
             )
-            .updatingSelectedSubtitleID(selectedSubtitleID ?? activeTextEditingTransferTargetID(fallback: segmentID))
+            .updatingSelectedSubtitleID(transferTargetID)
             .updatingFocusState(.transferring)
             .updatingKeyboardNavigation(active: textInputNavigationController.isKeyboardNavigationInteractionActive)
             logEditorInteractionTrace(
@@ -1491,7 +1496,7 @@ extension EditorCanvasView {
                 )
             }
             editorMode = textEditingMode(mode, segmentID: preservedSegmentID)
-                .updatingSelectedSubtitleID(selectedSubtitleID ?? preservedSegmentID)
+                .updatingSelectedSubtitleID(preservedSegmentID)
                 .updatingFocusState(
                     rearmedPreservedFocusAcquisition ? .pendingAcquisition : .transferring
                 )
@@ -1514,7 +1519,7 @@ extension EditorCanvasView {
                   ),
                   (timelineSubtitles.isEmpty ? editorSubtitles : timelineSubtitles).contains(where: { $0.id == preservedSegmentID }) {
             editorMode = textEditingMode(mode, segmentID: preservedSegmentID)
-                .updatingSelectedSubtitleID(selectedSubtitleID ?? preservedSegmentID)
+                .updatingSelectedSubtitleID(preservedSegmentID)
                 .updatingFocusState(.transferring)
                 .updatingKeyboardNavigation(active: textInputNavigationController.isKeyboardNavigationInteractionActive)
             logEditorInteractionTrace(
@@ -1586,7 +1591,7 @@ extension EditorCanvasView {
             }
             textInputNavigationController.prepareFastNavigationFocusAcquisition(to: segmentID)
             editorMode = textEditingMode(mode, segmentID: segmentID)
-                .updatingSelectedSubtitleID(selectedSubtitleID ?? segmentID)
+                .updatingSelectedSubtitleID(segmentID)
                 .updatingFocusState(.pendingAcquisition)
                 .updatingKeyboardNavigation(active: textInputNavigationController.isKeyboardNavigationInteractionActive)
             logEditorInteractionTrace(

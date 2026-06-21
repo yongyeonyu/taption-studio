@@ -67,7 +67,7 @@ struct PhotoLibraryVideoPlaybackPipelineTests {
             performanceTier: .high,
             preferredPreviewMaximumResolution: .zero,
             preferredWaveformResolution: .high,
-            preferredForwardBufferDuration: 0.25,
+            preferredForwardBufferDuration: 0.45,
             deferredMetadataLoadDelayNanoseconds: 80_000_000,
             deferredWaveformLoadDelayNanoseconds: 260_000_000,
             waveformExtractionPointsPerSecond: 96,

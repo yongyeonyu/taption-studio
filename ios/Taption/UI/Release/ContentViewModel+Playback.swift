@@ -522,12 +522,43 @@ extension ContentViewModel {
         logAutomation("playback_performance_sample", fields: event.fields)
     }
 
+    func logPlaybackDiagnosticEvent(_ event: VideoPlaybackDiagnosticEvent) {
+        var fields: [String: AutomationLogValue] = [
+            "reason": .string(event.reason),
+            "time_control_status": .string(event.timeControlStatus),
+            "reason_for_waiting": .string(event.reasonForWaitingToPlay),
+            "is_buffer_empty": .bool(event.isPlaybackBufferEmpty),
+            "is_likely_to_keep_up": .bool(event.isPlaybackLikelyToKeepUp),
+            "is_buffer_full": .bool(event.isPlaybackBufferFull),
+            "observer_fps": .int(event.observerFPS),
+            "display_fps": .int(PlaybackRefreshClock.supportedDisplayFPS()),
+            "status": .string("ok")
+        ]
+        if let sourceFPS = event.sourceFPS {
+            fields["source_fps"] = .double(sourceFPS)
+        }
+        if let droppedVideoFrames = event.droppedVideoFrames {
+            fields["dropped_video_frames"] = .int(droppedVideoFrames)
+        }
+        if let stallCount = event.stallCount {
+            fields["stall_count"] = .int(stallCount)
+        }
+        if let observedBitrate = event.observedBitrate {
+            fields["observed_bitrate"] = .double(observedBitrate)
+        }
+        logAutomation("video_playback_diagnostic", fields: fields)
+    }
+
     func playbackPerformanceContext(for state: VideoPresentationState) -> PlaybackPerformanceContext {
         PlaybackPerformanceContext(
             currentFrame: state.currentFrame,
             totalFrames: state.totalFrames,
             fps: state.normalizedFPS,
-            displayFPS: PlaybackRefreshClock.supportedDisplayFPS()
+            displayFPS: PlaybackRefreshClock.supportedDisplayFPS(),
+            observerFPS: PlaybackRefreshClock.observerFPS(
+                forSourceFPS: state.normalizedFPS,
+                displayFPS: PlaybackRefreshClock.supportedDisplayFPS()
+            )
         )
     }
 }

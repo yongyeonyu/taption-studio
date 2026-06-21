@@ -33,9 +33,10 @@ struct VideoPlaybackUXControllerTests {
 
         #expect(player != nil)
         #expect(controller.player === player)
-        #expect(player?.automaticallyWaitsToMinimizeStalling == false)
+        #expect(player?.automaticallyWaitsToMinimizeStalling == VideoPreviewPerformancePolicy.waitsToMinimizeStalling)
         #expect(player?.currentItem?.preferredForwardBufferDuration == VideoPreviewPerformancePolicy.preferredForwardBufferDuration)
         #expect(player?.currentItem?.preferredMaximumResolution == VideoPreviewPerformancePolicy.displayOnlyMaximumResolution)
+        #expect(player?.currentItem?.preferredPeakBitRate == 0)
         #expect(player?.actionAtItemEnd == .pause)
 
         controller.clear()
@@ -59,6 +60,7 @@ struct VideoPlaybackUXControllerTests {
         #expect(controller.player === player)
         #expect(player?.currentItem?.preferredForwardBufferDuration == VideoPreviewPerformancePolicy.preferredForwardBufferDuration)
         #expect(player?.currentItem?.preferredMaximumResolution == VideoPreviewPerformancePolicy.displayOnlyMaximumResolution)
+        #expect(player?.currentItem?.preferredPeakBitRate == 0)
     }
 
     @Test func seekPausesPlaybackAndKeepsFrameControlInUXLayer() {

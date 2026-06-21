@@ -27,12 +27,22 @@ enum VideoPreviewPerformancePolicy {
     }
 
     static var minimizesStartupLatency: Bool {
-        boolValue(name: "AISS_VIDEO_PREVIEW_FAST_STARTUP", defaultValue: true)
+        boolValue(name: "AISS_VIDEO_PREVIEW_FAST_STARTUP", defaultValue: false)
+    }
+
+    static var waitsToMinimizeStalling: Bool {
+        !minimizesStartupLatency
     }
 
     static func applyPreviewTuning(to item: AVPlayerItem) {
+        item.preferredPeakBitRate = 0
         guard usesDisplayOnly720pHint else { return }
-        item.preferredMaximumResolution = displayOnlyMaximumResolution
+        let maximumResolution = displayOnlyMaximumResolution
+        if maximumResolution == .zero {
+            item.preferredMaximumResolution = .zero
+        } else {
+            item.preferredMaximumResolution = maximumResolution
+        }
     }
 
     private static func boolValue(name: String, defaultValue: Bool) -> Bool {

@@ -76,7 +76,17 @@ extension ContentViewModel {
             )
 
             if let mediaURL = mapped.mediaAsset?.url,
-               FileManager.default.fileExists(atPath: mediaURL.path) {
+               mediaURL.scheme?.lowercased() == "ph",
+               let photoLibraryVideoIdentifier = Self.photoLibraryIdentifier(from: mediaURL) {
+                selectedVideoURL?.stopAccessingSecurityScopedResource()
+                selectedVideoURL = nil
+                selectedPhotoLibraryVideoIdentifier = photoLibraryVideoIdentifier
+                applyProjectTimelineMetadata(mapped)
+                Task { [weak self] in
+                    await self?.handlePhotoLibraryVideoSelection(localIdentifier: photoLibraryVideoIdentifier)
+                }
+            } else if let mediaURL = mapped.mediaAsset?.url,
+                      FileManager.default.fileExists(atPath: mediaURL.path) {
                 loadVideo(from: mediaURL)
             } else {
                 applyProjectTimelineMetadata(mapped)
@@ -136,6 +146,17 @@ extension ContentViewModel {
                 ]
             )
         }
+    }
+
+    static func photoLibraryIdentifier(from url: URL) -> String? {
+        guard url.scheme?.lowercased() == "ph" else { return nil }
+        let prefix = "ph://"
+        let raw = url.absoluteString.hasPrefix(prefix)
+            ? String(url.absoluteString.dropFirst(prefix.count))
+            : "\(url.host ?? "")\(url.path)"
+        let decoded = raw.removingPercentEncoding ?? raw
+        let trimmed = decoded.trimmingCharacters(in: .whitespacesAndNewlines)
+        return trimmed.isEmpty ? nil : trimmed
     }
 
     func openRecentProject(_ entry: RecentProjectEntry) {

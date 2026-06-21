@@ -45,6 +45,9 @@ nonisolated struct AISSProjectDocument: Equatable, Sendable {
     nonisolated func resolvedURL(for projectRelativePath: String) -> URL? {
         let trimmed = projectRelativePath.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return nil }
+        if trimmed.lowercased().hasPrefix("ph://") {
+            return URL(string: trimmed)
+        }
         if trimmed.hasPrefix("/") {
             return URL(fileURLWithPath: trimmed)
         }

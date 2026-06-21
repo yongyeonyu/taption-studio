@@ -67,6 +67,22 @@ struct TimelineViewportLayoutTests {
         #expect(layout.isPlayheadVisible)
     }
 
+    @Test func playbackFollowAcceptsFractionalRenderFrameForSmoothDisplayRefresh() {
+        let layout = TimelineViewportLayout.make(
+            viewportWidth: 1_000,
+            playheadFrame: 600.5,
+            totalFrames: 1_200,
+            zoomState: TimelineZoomState(scale: 4),
+            followsPlaybackCentered: true
+        )
+
+        #expect(layout.contentWidth == 4_000)
+        #expect(abs(layout.playheadContentX - 2_001.666_667) < 0.001)
+        #expect(abs(layout.contentOffsetX + 1_501.666_667) < 0.001)
+        #expect(layout.playheadScreenX == 500)
+        #expect(layout.isPlayheadVisible)
+    }
+
     @Test func playbackFollowKeepsPlayheadCenteredWhenCenterIsReachable() {
         let layout = TimelineViewportLayout.make(
             viewportWidth: 1_000,

@@ -1,5 +1,7 @@
+import Combine
 import SwiftUI
 import UIKit
+import QuartzCore
 
 struct TimelineViewportLayout: Equatable, Sendable {
     let viewportWidth: CGFloat
@@ -17,10 +19,29 @@ struct TimelineViewportLayout: Equatable, Sendable {
         viewportState: TimelineViewportState = TimelineViewportState(),
         followsPlaybackCentered: Bool = false
     ) -> TimelineViewportLayout {
+        make(
+            viewportWidth: viewportWidth,
+            playheadFrame: Double(currentFrame),
+            totalFrames: totalFrames,
+            zoomState: zoomState,
+            viewportState: viewportState,
+            followsPlaybackCentered: followsPlaybackCentered
+        )
+    }
+
+    static func make(
+        viewportWidth: CGFloat,
+        playheadFrame: Double,
+        totalFrames: Int,
+        zoomState: TimelineZoomState,
+        viewportState: TimelineViewportState = TimelineViewportState(),
+        followsPlaybackCentered: Bool = false
+    ) -> TimelineViewportLayout {
         let resolvedViewportWidth = max(1, viewportWidth)
         let resolvedTotalFrames = max(1, totalFrames)
         let contentWidth = zoomState.contentWidth(fitting: resolvedViewportWidth)
-        let clampedFrame = FrameClockSync.clampedFrame(currentFrame, totalFrames: resolvedTotalFrames)
+        let finiteFrame = playheadFrame.isFinite ? playheadFrame : 0
+        let clampedFrame = min(max(0, finiteFrame), Double(resolvedTotalFrames))
         let playheadContentX = contentWidth * CGFloat(clampedFrame) / CGFloat(resolvedTotalFrames)
 
         if zoomState.isFitToView {
@@ -114,6 +135,116 @@ enum TimelineViewportScrubPriority {
     case highPriority
 }
 
+@MainActor
+private final class TimelinePlaybackRenderClockTargetProxy: NSObject {
+    weak var target: TimelinePlaybackRenderClock?
+
+    init(target: TimelinePlaybackRenderClock) {
+        self.target = target
+    }
+
+    @objc func displayLinkDidTick(_ displayLink: CADisplayLink) {
+        target?.displayLinkDidTick(displayLink)
+    }
+}
+
+@MainActor
+private final class TimelinePlaybackRenderClock: ObservableObject {
+    @Published private var interpolatedTime: TimeInterval = 0
+
+    private var displayLink: CADisplayLink?
+    private var targetProxy: TimelinePlaybackRenderClockTargetProxy?
+    private var preferredDisplayFPS = PlaybackRefreshClock.fallbackDisplayFPS
+    private var anchorTime: TimeInterval = 0
+    private var anchorUptime: CFTimeInterval = 0
+    private var duration: TimeInterval = 0
+    private var fps: Double = 30
+    private var hasAnchor = false
+
+    func configure(displayFPS: Int) {
+        preferredDisplayFPS = PlaybackRefreshClock.normalizedDisplayFPS(displayFPS)
+        displayLink?.preferredFramesPerSecond = preferredDisplayFPS
+        if #available(iOS 15.0, *) {
+            displayLink?.preferredFrameRateRange = frameRateRange
+        }
+    }
+
+    func sync(videoState: VideoPresentationState, totalFrames: Int, isPlaying: Bool) {
+        fps = FrameClockSync.normalizeFPS(videoState.normalizedFPS)
+        let frameDuration = FrameClockSync.time(for: max(1, totalFrames), fps: fps)
+        duration = max(0, max(videoState.duration, frameDuration))
+        anchorTime = min(max(0, videoState.currentTime), duration)
+        anchorUptime = CACurrentMediaTime()
+        hasAnchor = true
+        updateInterpolatedTime(anchorTime)
+
+        if isPlaying, totalFrames > 0, duration > 0 {
+            start()
+        } else {
+            stopDisplayLink()
+        }
+    }
+
+    func stop() {
+        stopDisplayLink()
+        hasAnchor = false
+    }
+
+    func renderFrame(fallbackFrame: Int, totalFrames: Int, isPlaying: Bool) -> Double {
+        let resolvedTotalFrames = max(1, totalFrames)
+        guard isPlaying, hasAnchor else {
+            return Double(FrameClockSync.clampedFrame(fallbackFrame, totalFrames: resolvedTotalFrames))
+        }
+        let frame = interpolatedTime * fps
+        guard frame.isFinite else {
+            return Double(FrameClockSync.clampedFrame(fallbackFrame, totalFrames: resolvedTotalFrames))
+        }
+        return min(max(0, frame), Double(resolvedTotalFrames))
+    }
+
+    func displayLinkDidTick(_ displayLink: CADisplayLink) {
+        guard hasAnchor else { return }
+        let frameDuration = 1 / max(fps, 0.001)
+        let elapsed = max(0, displayLink.targetTimestamp - anchorUptime)
+        let boundedElapsed = min(elapsed, frameDuration)
+        let nextTime = min(duration, anchorTime + boundedElapsed)
+        updateInterpolatedTime(nextTime)
+    }
+
+    private var frameRateRange: CAFrameRateRange {
+        CAFrameRateRange(
+            minimum: Float(PlaybackRefreshClock.minimumDisplayFPS),
+            maximum: Float(preferredDisplayFPS),
+            preferred: Float(preferredDisplayFPS)
+        )
+    }
+
+    private func start() {
+        guard displayLink == nil else { return }
+        let proxy = TimelinePlaybackRenderClockTargetProxy(target: self)
+        let link = CADisplayLink(target: proxy, selector: #selector(TimelinePlaybackRenderClockTargetProxy.displayLinkDidTick(_:)))
+        link.preferredFramesPerSecond = preferredDisplayFPS
+        if #available(iOS 15.0, *) {
+            link.preferredFrameRateRange = frameRateRange
+        }
+        link.add(to: .main, forMode: .common)
+        targetProxy = proxy
+        displayLink = link
+    }
+
+    private func stopDisplayLink() {
+        displayLink?.invalidate()
+        displayLink = nil
+        targetProxy = nil
+    }
+
+    private func updateInterpolatedTime(_ time: TimeInterval) {
+        let clampedTime = min(max(0, time), duration)
+        guard abs(interpolatedTime - clampedTime) > 0.000_1 else { return }
+        interpolatedTime = clampedTime
+    }
+}
+
 struct TimelineViewportCanvas<Content: View>: View {
     let videoState: VideoPresentationState
     let totalFrames: Int
@@ -141,6 +272,7 @@ struct TimelineViewportCanvas<Content: View>: View {
     let content: (TimelineViewportLayout, CGSize) -> Content
 
     @State private var isPlayheadScrubbing = false
+    @StateObject private var playbackRenderClock = TimelinePlaybackRenderClock()
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
 
     init(
@@ -197,9 +329,15 @@ struct TimelineViewportCanvas<Content: View>: View {
 
     var body: some View {
         GeometryReader { proxy in
+            let isInterpolatingPlayback = followsPlaybackCentered && !isPlayheadScrubbing
+            let renderFrame = playbackRenderClock.renderFrame(
+                fallbackFrame: videoState.currentFrame,
+                totalFrames: totalFrames,
+                isPlaying: isInterpolatingPlayback
+            )
             let layout = TimelineViewportLayout.make(
                 viewportWidth: proxy.size.width,
-                currentFrame: videoState.currentFrame,
+                playheadFrame: renderFrame,
                 totalFrames: totalFrames,
                 zoomState: zoomState,
                 viewportState: viewportState,
@@ -254,13 +392,35 @@ struct TimelineViewportCanvas<Content: View>: View {
             )
             .onChange(of: isPlayheadScrubbing) { _, isActive in
                 onPlayheadScrubActivityChanged?(isActive)
+                playbackRenderClock.sync(
+                    videoState: videoState,
+                    totalFrames: totalFrames,
+                    isPlaying: followsPlaybackCentered && !isActive
+                )
+            }
+            .onChange(of: videoState.currentTime) { _, _ in
+                playbackRenderClock.sync(
+                    videoState: videoState,
+                    totalFrames: totalFrames,
+                    isPlaying: followsPlaybackCentered && !isPlayheadScrubbing
+                )
             }
             .onChange(of: videoState.currentFrame) { _, _ in
+                playbackRenderClock.sync(
+                    videoState: videoState,
+                    totalFrames: totalFrames,
+                    isPlaying: followsPlaybackCentered && !isPlayheadScrubbing
+                )
                 if !syncSelectionFocusIfNeeded(layout) {
                     syncPlaybackCenterIfNeeded(layout)
                 }
             }
             .onChange(of: followsPlaybackCentered) { _, _ in
+                playbackRenderClock.sync(
+                    videoState: videoState,
+                    totalFrames: totalFrames,
+                    isPlaying: followsPlaybackCentered && !isPlayheadScrubbing
+                )
                 if !syncSelectionFocusIfNeeded(layout) {
                     syncPlaybackCenterIfNeeded(layout)
                 }
@@ -281,6 +441,12 @@ struct TimelineViewportCanvas<Content: View>: View {
                 }
             }
             .onAppear {
+                playbackRenderClock.configure(displayFPS: PlaybackRefreshClock.supportedDisplayFPS())
+                playbackRenderClock.sync(
+                    videoState: videoState,
+                    totalFrames: totalFrames,
+                    isPlaying: followsPlaybackCentered && !isPlayheadScrubbing
+                )
                 if !syncSelectionFocusIfNeeded(layout) && !syncPlaybackCenterIfNeeded(layout) {
                     if videoState.totalFrames > 0 {
                         viewportState.centerOnFrame(
@@ -294,6 +460,11 @@ struct TimelineViewportCanvas<Content: View>: View {
             }
             .onChange(of: videoState.sourceName) { _, newName in
                 guard !newName.isEmpty else { return }
+                playbackRenderClock.sync(
+                    videoState: videoState,
+                    totalFrames: totalFrames,
+                    isPlaying: followsPlaybackCentered && !isPlayheadScrubbing
+                )
                 viewportState.centerOnFrame(
                     videoState.currentFrame,
                     totalFrames: totalFrames,
@@ -302,6 +473,7 @@ struct TimelineViewportCanvas<Content: View>: View {
                 )
             }
             .onDisappear {
+                playbackRenderClock.stop()
                 if isPlayheadScrubbing {
                     onPlayheadScrubActivityChanged?(false)
                 }

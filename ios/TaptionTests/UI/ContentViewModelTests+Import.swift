@@ -421,6 +421,12 @@ extension ContentViewModelTests {
         #expect(model.statusMessage == AppUIStrings.projectLoadedMessage("Project Fixture", subtitleCount: 2))
     }
 
+    @Test func photoLibraryProjectURLParsesBackToLocalIdentifier() throws {
+        let url = try #require(URL(string: "ph://C44AF739-127D-572D-AD83-417C7E879045/L0/001"))
+
+        #expect(ContentViewModel.photoLibraryIdentifier(from: url) == "C44AF739-127D-572D-AD83-417C7E879045/L0/001")
+    }
+
     @Test func importingAISSProjectAppliesFinalTrackSpeakerMetadataSidecar() throws {
         let model = ContentViewModel(previewMode: false)
         let fixture = try makeAISSProjectFixture()

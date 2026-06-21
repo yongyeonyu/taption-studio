@@ -767,6 +767,25 @@ final class EditorTextInputNavigationController: ObservableObject {
             ?? activeSegmentID
     }
 
+    func syncNavigationTargetForEditingEntry(to segmentID: UUID, isGap: Bool) {
+        queuedVerticalNavigationTargetID = nil
+        pendingSubtitleEditorTransferTargetID = nil
+        keyboardNavigationInteractionSourceID = segmentID
+        if isGap {
+            keyboardRetentionInputSegmentID = segmentID
+        } else if keyboardRetentionInputSegmentID != segmentID {
+            keyboardRetentionInputSegmentID = nil
+        }
+        logLifecycle(
+            phase: "navigation_target_synced_for_editing_entry",
+            fields: [
+                "segment_id": .string(segmentID.uuidString),
+                "is_gap": .bool(isGap)
+            ],
+            flush: true
+        )
+    }
+
     func shouldBlockKeyboardResignDuringNavigation(for segmentID: UUID) -> Bool {
         pendingSubtitleEditorTransferTargetID == nil
             && (

@@ -913,4 +913,22 @@ struct EditorTextInputNavigationControllerTests {
         #expect(retainedInputs.isEmpty)
         #expect(controller.queuedVerticalNavigationTargetID == nil)
     }
+
+    @MainActor
+    @Test func editingEntrySyncMakesSelectedSegmentCurrentNavigationTarget() {
+        let controller = EditorTextInputNavigationController()
+        let staleTransferID = UUID()
+        let staleQueuedID = UUID()
+        let selectedEntryID = UUID()
+
+        controller.prepareSubtitleEditorTransfer(to: staleTransferID)
+        #expect(!controller.requestCoalescedVerticalNavigation(to: staleQueuedID))
+
+        controller.syncNavigationTargetForEditingEntry(to: selectedEntryID, isGap: false)
+
+        #expect(controller.pendingSubtitleEditorTransferTargetID == nil)
+        #expect(controller.queuedVerticalNavigationTargetID == nil)
+        #expect(controller.keyboardNavigationCurrentSegmentID(fallback: nil) == selectedEntryID)
+        #expect(controller.keyboardRetentionInputSegmentID == nil)
+    }
 }
