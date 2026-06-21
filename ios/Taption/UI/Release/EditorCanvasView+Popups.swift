@@ -641,6 +641,25 @@ extension EditorCanvasView {
                     }
                 )
             }
+            TouchWidgetEditPopupLayer(
+                subtitleSplitDraft: pendingSubtitleSplitDraft,
+                subtitleMergeProposal: pendingSubtitleMergeProposal,
+                subtitleSelectionActionState: pendingSubtitleSelectionAction,
+                keyboardHeight: keyboardHeight,
+                placementSource: "editor_root",
+                logsLayout: true,
+                onCancelSubtitleSplit: cancelSubtitleSplitPopup,
+                onSubtitleSplitCursorChanged: updateSubtitleSplitCursor,
+                onConfirmSubtitleSplit: confirmSubtitleSplit,
+                onCancelSubtitleMergeProposal: cancelSubtitleMergeProposalPopup,
+                onConfirmSubtitleMerge: confirmSubtitleMergeProposal,
+                onConfirmSubtitleOverwrite: confirmSubtitleOverwriteProposal,
+                onConfirmDeleteSubtitleMergeProposal: confirmDeleteSubtitleMergeProposal,
+                onCancelSubtitleSelectionAction: cancelSubtitleSelectionActionPopup,
+                onConfirmSubtitleSelectionMerge: confirmSubtitleSelectionMerge,
+                onConfirmSubtitleSelectionOverwrite: confirmSubtitleSelectionOverwrite,
+                onConfirmDeleteSubtitleSelection: confirmDeleteSubtitleSelection
+            )
             if isSubtitleVideoExportInProgress {
                 SubtitleVideoExportProgressPopupView(
                     operation: subtitleVideoExportOperation ?? .subtitleOnly,

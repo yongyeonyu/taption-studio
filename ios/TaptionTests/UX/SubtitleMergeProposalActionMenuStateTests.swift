@@ -1,3 +1,4 @@
+import CoreGraphics
 import Foundation
 import Testing
 @testable import Taption
@@ -79,5 +80,34 @@ struct SubtitleMergeProposalActionMenuStateTests {
         #expect(state.mergeEnabled)
         #expect(state.overwriteEnabled)
         #expect(state.deleteEnabled)
+    }
+
+    @Test func popupPlacementKeepsContentAboveKeyboard() {
+        let policy = TouchWidgetPopupPlacementPolicy(
+            containerSize: CGSize(width: 1366, height: 1024),
+            keyboardHeight: 430
+        )
+
+        let contentSize = policy.contentMaxSize
+        let contentFrame = CGRect(
+            x: (policy.availableRect.width - contentSize.width) / 2,
+            y: (policy.availableRect.height - contentSize.height) / 2,
+            width: contentSize.width,
+            height: contentSize.height
+        )
+
+        #expect(policy.isClampedByKeyboard)
+        #expect(policy.availableRect.maxY < 1024 - 430)
+        #expect(policy.separatedFromKeyboard(contentFrame: contentFrame))
+    }
+
+    @Test func popupPlacementShrinksHeightWhenKeyboardConsumesSpace() {
+        let policy = TouchWidgetPopupPlacementPolicy(
+            containerSize: CGSize(width: 820, height: 520),
+            keyboardHeight: 360
+        )
+
+        #expect(policy.contentMaxSize.height <= policy.availableRect.height)
+        #expect(policy.contentMaxSize.width <= TouchWidgetPopupPlacementPolicy.maximumContentWidth)
     }
 }

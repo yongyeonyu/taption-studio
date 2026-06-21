@@ -54,22 +54,6 @@ struct TimelineLandscapeEditingTouchpadFrameView: View {
                     EditorTapDismissOverlay(onDismiss: callbacks.onCancelSilencePlayheadAdd)
                 }
 
-                TouchWidgetEditPopupLayer(
-                    subtitleSplitDraft: context.subtitleSplitDraft,
-                    subtitleMergeProposal: context.subtitleMergeProposal,
-                    subtitleSelectionActionState: context.subtitleSelectionActionState,
-                    onCancelSubtitleSplit: callbacks.onCancelSubtitleSplit,
-                    onSubtitleSplitCursorChanged: callbacks.onSubtitleSplitCursorChanged,
-                    onConfirmSubtitleSplit: callbacks.onConfirmSubtitleSplit,
-                    onCancelSubtitleMergeProposal: callbacks.onCancelSubtitleMergeProposal,
-                    onConfirmSubtitleMerge: callbacks.onConfirmSubtitleMerge,
-                    onConfirmSubtitleOverwrite: callbacks.onConfirmSubtitleOverwrite,
-                    onConfirmDeleteSubtitleMergeProposal: callbacks.onConfirmDeleteSubtitleMergeProposal,
-                    onCancelSubtitleSelectionAction: callbacks.onCancelSubtitleSelectionAction,
-                    onConfirmSubtitleSelectionMerge: callbacks.onConfirmSubtitleSelectionMerge,
-                    onConfirmSubtitleSelectionOverwrite: callbacks.onConfirmSubtitleSelectionOverwrite,
-                    onConfirmDeleteSubtitleSelection: callbacks.onConfirmDeleteSubtitleSelection
-                )
             }
             .frame(width: proxy.size.width, height: proxy.size.height)
             .overlay(

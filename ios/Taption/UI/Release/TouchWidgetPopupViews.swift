@@ -11,10 +11,52 @@ struct EditorTapDismissOverlay: View {
     }
 }
 
+struct TouchWidgetPopupPlacementPolicy: Equatable, Sendable {
+    static let keyboardGap: CGFloat = 8
+    static let horizontalInset: CGFloat = 16
+    static let verticalInset: CGFloat = 8
+    static let maximumContentWidth: CGFloat = 420
+
+    let containerSize: CGSize
+    let keyboardHeight: CGFloat
+
+    var sanitizedKeyboardHeight: CGFloat {
+        min(max(0, keyboardHeight), max(0, containerSize.height - Self.keyboardGap))
+    }
+
+    var availableRect: CGRect {
+        let width = max(1, containerSize.width)
+        let height = max(1, containerSize.height - sanitizedKeyboardHeight - Self.keyboardGap)
+        return CGRect(x: 0, y: 0, width: width, height: height)
+    }
+
+    var contentMaxSize: CGSize {
+        let available = availableRect
+        let width = min(
+            Self.maximumContentWidth,
+            max(1, available.width - (Self.horizontalInset * 2))
+        )
+        let height = max(1, available.height - (Self.verticalInset * 2))
+        return CGSize(width: width, height: height)
+    }
+
+    var isClampedByKeyboard: Bool {
+        sanitizedKeyboardHeight > 0
+    }
+
+    func separatedFromKeyboard(contentFrame: CGRect) -> Bool {
+        let keyboardTop = max(0, containerSize.height - sanitizedKeyboardHeight)
+        return contentFrame.maxY <= keyboardTop - Self.keyboardGap + 0.5
+    }
+}
+
 struct TouchWidgetEditPopupLayer: View {
     let subtitleSplitDraft: SubtitleSplitDraftState?
     let subtitleMergeProposal: SubtitleSegmentMergeProposal?
     let subtitleSelectionActionState: SubtitleSegmentSelectionActionState?
+    let keyboardHeight: CGFloat
+    let placementSource: String
+    let logsLayout: Bool
     let onCancelSubtitleSplit: () -> Void
     let onSubtitleSplitCursorChanged: (Int) -> Void
     let onConfirmSubtitleSplit: (String, String) -> Void
@@ -33,7 +75,13 @@ struct TouchWidgetEditPopupLayer: View {
 
     var body: some View {
         if let draft = subtitleSplitDraft {
-            TouchWidgetPopupContainer(onCancel: onCancelSubtitleSplit) {
+            TouchWidgetPopupContainer(
+                kind: "split",
+                keyboardHeight: keyboardHeight,
+                placementSource: placementSource,
+                logsLayout: logsLayout,
+                onCancel: onCancelSubtitleSplit
+            ) {
                 SubtitleSplitPopupView(
                     draft: draft,
                     onCursorChanged: onSubtitleSplitCursorChanged,
@@ -41,7 +89,13 @@ struct TouchWidgetEditPopupLayer: View {
                 )
             }
         } else if let proposal = subtitleMergeProposal {
-            TouchWidgetPopupContainer(onCancel: onCancelSubtitleMergeProposal) {
+            TouchWidgetPopupContainer(
+                kind: proposal.presentation == .segmentLongPress ? "selection_merge" : "merge",
+                keyboardHeight: keyboardHeight,
+                placementSource: placementSource,
+                logsLayout: logsLayout,
+                onCancel: onCancelSubtitleMergeProposal
+            ) {
                 SubtitleMergeProposalPopupView(
                     proposal: proposal,
                     onMerge: onConfirmSubtitleMerge,
@@ -50,7 +104,13 @@ struct TouchWidgetEditPopupLayer: View {
                 )
             }
         } else if let selection = subtitleSelectionActionState {
-            TouchWidgetPopupContainer(onCancel: onCancelSubtitleSelectionAction) {
+            TouchWidgetPopupContainer(
+                kind: "selection_action",
+                keyboardHeight: keyboardHeight,
+                placementSource: placementSource,
+                logsLayout: logsLayout,
+                onCancel: onCancelSubtitleSelectionAction
+            ) {
                 SubtitleSelectionActionPopupView(
                     selection: selection,
                     onMerge: onConfirmSubtitleSelectionMerge,
@@ -63,22 +123,103 @@ struct TouchWidgetEditPopupLayer: View {
 }
 
 private struct TouchWidgetPopupContainer<Content: View>: View {
+    let kind: String
+    let keyboardHeight: CGFloat
+    let placementSource: String
+    let logsLayout: Bool
     let onCancel: () -> Void
     @ViewBuilder let content: () -> Content
 
     var body: some View {
-        ZStack {
-            Color.black.opacity(0.58)
-                .contentShape(Rectangle())
-                .onTapGesture(perform: onCancel)
+        GeometryReader { proxy in
+            let policy = TouchWidgetPopupPlacementPolicy(
+                containerSize: proxy.size,
+                keyboardHeight: keyboardHeight
+            )
+            let availableRect = policy.availableRect
+            let contentMaxSize = policy.contentMaxSize
 
-            content()
-                .padding(.horizontal, 16)
-                .padding(.vertical, 8)
+            ZStack(alignment: .top) {
+                Color.black.opacity(0.58)
+                    .contentShape(Rectangle())
+                    .onTapGesture(perform: onCancel)
+
+                content()
+                    .padding(.horizontal, TouchWidgetPopupPlacementPolicy.horizontalInset)
+                    .padding(.vertical, TouchWidgetPopupPlacementPolicy.verticalInset)
+                    .frame(
+                        maxWidth: contentMaxSize.width,
+                        maxHeight: contentMaxSize.height
+                    )
+                    .clipped()
+                    .frame(
+                        width: availableRect.width,
+                        height: availableRect.height,
+                        alignment: .center
+                    )
+            }
+            .frame(width: proxy.size.width, height: proxy.size.height, alignment: .top)
+            .accessibilityElement(children: .contain)
+            .accessibilityIdentifier("panel.touch_widget_popup")
+            .onAppear {
+                logLayout(
+                    reason: "appear",
+                    policy: policy,
+                    contentMaxSize: contentMaxSize
+                )
+            }
+            .onChange(of: layoutSignature(policy: policy, contentMaxSize: contentMaxSize)) { _, _ in
+                logLayout(
+                    reason: "changed",
+                    policy: policy,
+                    contentMaxSize: contentMaxSize
+                )
+            }
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .accessibilityElement(children: .contain)
-        .accessibilityIdentifier("panel.touch_widget_popup")
+    }
+
+    private func layoutSignature(
+        policy: TouchWidgetPopupPlacementPolicy,
+        contentMaxSize: CGSize
+    ) -> String {
+        [
+            kind,
+            placementSource,
+            String(format: "%.1f", policy.containerSize.width),
+            String(format: "%.1f", policy.containerSize.height),
+            String(format: "%.1f", policy.keyboardHeight),
+            String(format: "%.1f", policy.availableRect.height),
+            String(format: "%.1f", contentMaxSize.width),
+            String(format: "%.1f", contentMaxSize.height)
+        ].joined(separator: "|")
+    }
+
+    private func logLayout(
+        reason: String,
+        policy: TouchWidgetPopupPlacementPolicy,
+        contentMaxSize: CGSize
+    ) {
+        guard logsLayout else { return }
+        AutomationLogger.shared.log(
+            "touch_widget_popup_layout",
+            fields: [
+                "reason": .string(reason),
+                "popup_kind": .string(kind),
+                "placement_source": .string(placementSource),
+                "keyboard_height": .double(Double(policy.keyboardHeight)),
+                "container_width": .double(Double(policy.containerSize.width)),
+                "container_height": .double(Double(policy.containerSize.height)),
+                "available_rect_x": .double(Double(policy.availableRect.origin.x)),
+                "available_rect_y": .double(Double(policy.availableRect.origin.y)),
+                "available_rect_width": .double(Double(policy.availableRect.size.width)),
+                "available_rect_height": .double(Double(policy.availableRect.size.height)),
+                "popup_rect_x": .double(Double(max(0, (policy.availableRect.width - contentMaxSize.width) / 2))),
+                "popup_rect_y": .double(Double(max(0, (policy.availableRect.height - contentMaxSize.height) / 2))),
+                "popup_rect_width": .double(Double(contentMaxSize.width)),
+                "popup_rect_height": .double(Double(contentMaxSize.height)),
+                "clamped_by_keyboard": .bool(policy.isClampedByKeyboard)
+            ]
+        )
     }
 }
 
