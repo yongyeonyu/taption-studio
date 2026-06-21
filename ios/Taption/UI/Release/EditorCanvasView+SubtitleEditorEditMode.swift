@@ -83,6 +83,28 @@ extension EditorCanvasView {
     }
 
     func dismissActiveSubtitleEditor() {
+        let previousSession = editorMode.activeEditingSession
+        logEditorInteractionTrace(
+            action: "editor_mode_transition",
+            phase: "dismiss_active_subtitle_editor_requested",
+            source: "subtitle_editor",
+            fields: [
+                "ui_mode_transition": .string("editing -> normal"),
+                "previous_editor_mode": .string(previousSession.map { "\($0.surface)" } ?? "normal"),
+                "new_editor_mode": .string("normal"),
+                "mode_transition_reason": .string("dismiss_active_subtitle_editor"),
+                "previous_editing_surface": .string(previousSession.map { "\($0.surface)" } ?? ""),
+                "previous_editing_focus_state": .string(previousSession.map { "\($0.focusState)" } ?? ""),
+                "previous_editing_target_id": .string(previousSession?.targetSegmentID.uuidString ?? ""),
+                "dismiss_preserves_explicit_keyboard_hide": .bool(
+                    textInputNavigationController.hasPendingExplicitKeyboardHide
+                ),
+                "dismiss_boundary_drag_active": .bool(
+                    textInputNavigationController.isBoundaryDragKeyboardPreservationActive
+                )
+            ],
+            flush: true
+        )
         cancelDeferredSubtitleEditTextFocus()
         suppressTimelineInlineTextFocusDuringUserNavigation = false
         subtitleEditTextFocusTargetID = nil
@@ -97,6 +119,23 @@ extension EditorCanvasView {
         editorMode = .normal(selectedID: selectedSubtitleID)
         timelineNavigationFocusFrame = nil
         timelineSelectionFocusToken = nil
+        logEditorInteractionTrace(
+            action: "editor_mode_transition",
+            phase: "dismiss_active_subtitle_editor_committed",
+            source: "subtitle_editor",
+            fields: [
+                "ui_mode_transition": .string("editing -> normal"),
+                "previous_editor_mode": .string(previousSession.map { "\($0.surface)" } ?? "normal"),
+                "new_editor_mode": .string("normal"),
+                "mode_transition_reason": .string("dismiss_active_subtitle_editor"),
+                "previous_editing_target_id": .string(previousSession?.targetSegmentID.uuidString ?? ""),
+                "selected_after_dismiss_id": .string(selectedSubtitleID?.uuidString ?? ""),
+                "dismiss_boundary_drag_active_after_clear": .bool(
+                    textInputNavigationController.isBoundaryDragKeyboardPreservationActive
+                )
+            ],
+            flush: true
+        )
         UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
     }
 

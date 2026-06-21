@@ -53,6 +53,7 @@ struct SubtitleBoundaryArrowHandleView: View {
     let onDragChanged: (Int, SubtitleBoundaryDragBehavior) -> Void
     let onDragEnded: (Int, SubtitleBoundaryDragBehavior) -> Void
     @State private var dragTouchOffsetX: CGFloat?
+    @State private var dragTouchOffsetSource = ""
     @State private var isTouchActive = false
     @State private var isReleaseGraceActive = false
     @State private var releaseGraceToken = UUID()
@@ -141,8 +142,10 @@ struct SubtitleBoundaryArrowHandleView: View {
                 if dragTouchOffsetX == nil {
                     if value.translation.width != 0 {
                         dragTouchOffsetX = value.location.x - (originX + value.translation.width)
+                        dragTouchOffsetSource = "translation_reconstructed"
                     } else {
                         dragTouchOffsetX = value.startLocation.x - originX
+                        dragTouchOffsetSource = "start_location"
                     }
                     beginTouchFeedback()
                     onBeginDrag(localIsMovingMode ? .singleEdgeMove : .singleEdge)
@@ -195,6 +198,7 @@ struct SubtitleBoundaryArrowHandleView: View {
                 )
                 onDragEnded(targetFrame, behavior)
                 dragTouchOffsetX = nil
+                dragTouchOffsetSource = ""
                 endTouchFeedbackWithGrace()
                 didSelectByTouch = false
                 localIsMovingMode = false
@@ -216,6 +220,7 @@ struct SubtitleBoundaryArrowHandleView: View {
         longPressWorkItem?.cancel()
         longPressWorkItem = nil
         dragTouchOffsetX = nil
+        dragTouchOffsetSource = ""
         isTouchActive = false
         isReleaseGraceActive = false
         releaseGraceToken = UUID()
@@ -251,9 +256,12 @@ struct SubtitleBoundaryArrowHandleView: View {
             "screen": .string("editor"),
             "input_kind": .string("touch"),
             "handle_kind": .string("arrow"),
+            "drag_handle_kind": .string("arrow"),
             "phase": .string(phase),
+            "drag_phase": .string(phase),
             "segment_id": .string(segmentID.uuidString),
             "edge": .string(edge.rawValue),
+            "drag_edge": .string(edge.rawValue),
             "preserves_keyboard": .bool(preservesKeyboardOnTouch),
             "is_moving_mode": .bool(localIsMovingMode),
             "is_long_press_activated": .bool(localIsMovingMode),
@@ -262,23 +270,35 @@ struct SubtitleBoundaryArrowHandleView: View {
             "is_error_segment": .bool(isErrorSegment),
             "is_touch_active": .bool(isTouchActive),
             "is_release_grace_active": .bool(isReleaseGraceActive),
-            "original_edge_frame": .int(self.targetFrame(locationX: originX + (dragTouchOffsetX ?? 0)))
+            "original_edge_frame": .int(self.targetFrame(locationX: originX + (dragTouchOffsetX ?? 0))),
+            "drag_touch_offset_initialized": .bool(dragTouchOffsetX != nil),
+            "drag_touch_offset_source": .string(dragTouchOffsetSource)
         ]
         if let behavior {
             fields["behavior"] = .string(behavior.rawValue)
         }
         if let targetFrame {
             fields["target_frame"] = .int(targetFrame)
+            fields["resolved_target_frame"] = .int(targetFrame)
+            let originalFrame = self.targetFrame(locationX: originX + (dragTouchOffsetX ?? 0))
+            fields["target_frame_delta_from_original"] = .int(targetFrame - originalFrame)
         }
         if let value {
             fields["start_location_x"] = .double(Double(value.startLocation.x))
+            fields["drag_start_location_x"] = .double(Double(value.startLocation.x))
             fields["location_x"] = .double(Double(value.location.x))
+            fields["drag_current_location_x"] = .double(Double(value.location.x))
             fields["location_y"] = .double(Double(value.location.y))
             fields["translation_x"] = .double(Double(value.translation.width))
+            fields["drag_translation_x"] = .double(Double(value.translation.width))
             fields["translation_y"] = .double(Double(value.translation.height))
+            let offset = dragTouchOffsetX ?? 0
+            let computedTargetX = max(0, min(contentWidth, value.location.x - offset))
+            fields["computed_target_x"] = .double(Double(computedTargetX))
         }
         if let dragTouchOffsetX {
             fields["drag_touch_offset_x"] = .double(Double(dragTouchOffsetX))
+            fields["drag_offset_reconstructed"] = .bool(dragTouchOffsetSource == "translation_reconstructed")
         }
         InteractionDiagnosticsLogger.shared.log(
             "input_subtitle_boundary_handle",
@@ -366,6 +386,7 @@ struct DiamondHandleView: View {
     let onDragChanged: (Int) -> Void
     let onDragEnded: (Int) -> Void
     @State private var dragTouchOffsetX: CGFloat?
+    @State private var dragTouchOffsetSource = ""
     @State private var isTouchActive = false
     @State private var isReleaseGraceActive = false
     @State private var releaseGraceToken = UUID()
@@ -435,8 +456,10 @@ struct DiamondHandleView: View {
                 if dragTouchOffsetX == nil {
                     if value.translation.width != 0 {
                         dragTouchOffsetX = value.location.x - (originX + value.translation.width)
+                        dragTouchOffsetSource = "translation_reconstructed"
                     } else {
                         dragTouchOffsetX = value.startLocation.x - originX
+                        dragTouchOffsetSource = "start_location"
                     }
                     beginTouchFeedback()
                     onBeginDrag()
@@ -459,6 +482,7 @@ struct DiamondHandleView: View {
                 )
                 onDragEnded(targetFrame)
                 dragTouchOffsetX = nil
+                dragTouchOffsetSource = ""
                 endTouchFeedbackWithGrace()
                 endKeyboardPreservingTouchIfNeeded()
             }
@@ -476,6 +500,7 @@ struct DiamondHandleView: View {
 
     private func resetInteractionState() {
         dragTouchOffsetX = nil
+        dragTouchOffsetSource = ""
         isTouchActive = false
         isReleaseGraceActive = false
         releaseGraceToken = UUID()
@@ -508,29 +533,44 @@ struct DiamondHandleView: View {
             "screen": .string("editor"),
             "input_kind": .string("touch"),
             "handle_kind": .string("diamond"),
+            "drag_handle_kind": .string("diamond"),
             "phase": .string(phase),
+            "drag_phase": .string(phase),
             "segment_id": .string(segmentID.uuidString),
             "edge": .string(edge.rawValue),
+            "drag_edge": .string(edge.rawValue),
             "behavior": .string(SubtitleBoundaryDragBehavior.pairedBoundary.rawValue),
             "preserves_keyboard": .bool(preservesKeyboardOnTouch),
             "is_selected_segment": .bool(isSelectedSegment),
             "is_merge_preview_active": .bool(isMergePreviewActive),
             "is_touch_active": .bool(isTouchActive),
             "is_release_grace_active": .bool(isReleaseGraceActive),
-            "original_edge_frame": .int(self.targetFrame(locationX: originX + (dragTouchOffsetX ?? 0)))
+            "original_edge_frame": .int(self.targetFrame(locationX: originX + (dragTouchOffsetX ?? 0))),
+            "drag_touch_offset_initialized": .bool(dragTouchOffsetX != nil),
+            "drag_touch_offset_source": .string(dragTouchOffsetSource)
         ]
         if let targetFrame {
             fields["target_frame"] = .int(targetFrame)
+            fields["resolved_target_frame"] = .int(targetFrame)
+            let originalFrame = self.targetFrame(locationX: originX + (dragTouchOffsetX ?? 0))
+            fields["target_frame_delta_from_original"] = .int(targetFrame - originalFrame)
         }
         if let value {
             fields["start_location_x"] = .double(Double(value.startLocation.x))
+            fields["drag_start_location_x"] = .double(Double(value.startLocation.x))
             fields["location_x"] = .double(Double(value.location.x))
+            fields["drag_current_location_x"] = .double(Double(value.location.x))
             fields["location_y"] = .double(Double(value.location.y))
             fields["translation_x"] = .double(Double(value.translation.width))
+            fields["drag_translation_x"] = .double(Double(value.translation.width))
             fields["translation_y"] = .double(Double(value.translation.height))
+            let offset = dragTouchOffsetX ?? 0
+            let computedTargetX = max(0, min(contentWidth, value.location.x - offset))
+            fields["computed_target_x"] = .double(Double(computedTargetX))
         }
         if let dragTouchOffsetX {
             fields["drag_touch_offset_x"] = .double(Double(dragTouchOffsetX))
+            fields["drag_offset_reconstructed"] = .bool(dragTouchOffsetSource == "translation_reconstructed")
         }
         InteractionDiagnosticsLogger.shared.log(
             "input_subtitle_boundary_handle",

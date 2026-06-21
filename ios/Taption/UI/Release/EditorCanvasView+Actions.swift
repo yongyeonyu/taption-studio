@@ -28,6 +28,7 @@ extension EditorCanvasView {
             "trace_schema_version": .int(1),
             "input_kind": .string("editor_trace"),
             "screen": .string("editor"),
+            "editor_mode_kind": .string(activeSession.map { "\($0.surface)" } ?? "normal"),
             "screen_mode": .string(editorMode.isEditing ? "editor_text_editing" : "editor"),
             "interaction_mode": .string(
                 editorMode.isEditing
@@ -46,10 +47,20 @@ extension EditorCanvasView {
             "editing_keyboard_navigation_active": .bool(activeSession?.isKeyboardNavigationActive ?? false),
             "keyboard_height": .double(Double(keyboardHeight)),
             "keyboard_visible": .bool(keyboardHeight > 80),
+            "keyboard_hide_event_count": .int(keyboardHideEventCount),
+            "keyboard_hide_began_with_active_text_input": .bool(keyboardHideBeganWithActiveTextInput),
+            "keyboard_was_visible_during_text_editing": .bool(keyboardWasVisibleDuringTextEditingSession),
             "keyboard_retention_active": .bool(textInputNavigationController.isKeyboardRetentionActive),
             "keyboard_navigation_interaction_active": .bool(textInputNavigationController.isKeyboardNavigationInteractionActive),
             "keyboard_route_special_to_text_editing": .bool(textInputNavigationController.shouldRouteSpecialNavigationToTextEditing),
             "keyboard_focus_transition_state": .bool(textInputNavigationController.shouldPreserveFocusTransitionState),
+            "keyboard_has_pending_explicit_hide": .bool(textInputNavigationController.hasPendingExplicitKeyboardHide),
+            "keyboard_blocking_focus_acquisition_for_hide": .bool(
+                textInputNavigationController.isBlockingFocusAcquisitionForKeyboardHide
+            ),
+            "keyboard_settled_focus_segment_for_hide": .bool(
+                textInputNavigationController.isSettledFocusedSegmentForKeyboardHide
+            ),
             "keyboard_pending_transfer_id": .string(textInputNavigationController.pendingSubtitleEditorTransferTargetID?.uuidString ?? ""),
             "keyboard_queued_vertical_target_id": .string(textInputNavigationController.queuedVerticalNavigationTargetID?.uuidString ?? ""),
             "keyboard_interaction_source_id": .string(textInputNavigationController.keyboardNavigationInteractionSourceID?.uuidString ?? ""),
@@ -59,6 +70,32 @@ extension EditorCanvasView {
             "keyboard_has_active_registration": .bool(textInputNavigationController.hasAnyActiveTextInputRegistration),
             "keyboard_has_focused_registration": .bool(textInputNavigationController.hasFocusedTextInputRegistration),
             "keyboard_current_navigation_id": .string(currentNavigationID?.uuidString ?? ""),
+            "boundary_drag_keyboard_preservation_id": .string(
+                textInputNavigationController.boundaryDragKeyboardPreservationSegmentID?.uuidString ?? ""
+            ),
+            "boundary_drag_keyboard_preservation_edge": .string(
+                textInputNavigationController.boundaryDragKeyboardPreservationEdge ?? ""
+            ),
+            "boundary_drag_keyboard_preservation_behavior": .string(
+                textInputNavigationController.boundaryDragKeyboardPreservationBehavior ?? ""
+            ),
+            "boundary_drag_keyboard_preservation_active": .bool(
+                textInputNavigationController.isBoundaryDragKeyboardPreservationActive
+            ),
+            "boundary_preservation_sequence": .int(
+                textInputNavigationController.boundaryDragKeyboardPreservationSequence
+            ),
+            "boundary_release_sequence": .int(
+                textInputNavigationController.boundaryDragKeyboardPreservationReleaseSequence
+            ),
+            "is_boundary_drag_active": .bool(
+                textInputNavigationController.isBoundaryDragKeyboardPreservationActive
+            ),
+            "keyboard_preservation_reason": .string(
+                textInputNavigationController.isBoundaryDragKeyboardPreservationActive
+                    ? "boundary_drag_active"
+                    : ""
+            ),
             "video_current_frame": .int(videoState.currentFrame),
             "video_total_frames": .int(videoState.totalFrames),
             "video_current_time": .double(videoState.currentTime),

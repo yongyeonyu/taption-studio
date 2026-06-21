@@ -25,6 +25,10 @@ final class EditorTextInputNavigationController: ObservableObject {
     private(set) var boundaryDragKeyboardPreservationSegmentID: UUID?
     private(set) var boundaryDragKeyboardPreservationEdge: String?
     private(set) var boundaryDragKeyboardPreservationBehavior: String?
+    private(set) var boundaryDragKeyboardPreservationSequence = 0
+    private(set) var boundaryDragKeyboardPreservationReleaseSequence = 0
+    private(set) var boundaryDragKeyboardPreservationStartedUptime: TimeInterval = 0
+    private(set) var boundaryDragKeyboardPreservationReleaseScheduledUptime: TimeInterval = 0
     private(set) var lastKeyboardPreservingTouchSegmentID: UUID?
     private(set) var lastKeyboardPreservingTouchUptime: TimeInterval = 0
     private(set) var pendingExplicitKeyboardHideSegmentID: UUID?
@@ -343,10 +347,15 @@ final class EditorTextInputNavigationController: ObservableObject {
         edge: String,
         behavior: String
     ) {
+        let previousSegmentID = boundaryDragKeyboardPreservationSegmentID
+        let previousSequence = boundaryDragKeyboardPreservationSequence
+        let hadPendingReleaseTask = pendingBoundaryDragKeyboardPreservationReleaseTask != nil
         cancelPendingBoundaryDragKeyboardPreservationRelease()
+        boundaryDragKeyboardPreservationSequence += 1
         boundaryDragKeyboardPreservationSegmentID = segmentID
         boundaryDragKeyboardPreservationEdge = edge
         boundaryDragKeyboardPreservationBehavior = behavior
+        boundaryDragKeyboardPreservationStartedUptime = ProcessInfo.processInfo.systemUptime
         lastKeyboardPreservingTouchSegmentID = segmentID
         lastKeyboardPreservingTouchUptime = ProcessInfo.processInfo.systemUptime
         activateKeyboardRetention()
@@ -355,7 +364,12 @@ final class EditorTextInputNavigationController: ObservableObject {
             fields: [
                 "segment_id": .string(segmentID.uuidString),
                 "boundary_edge": .string(edge),
-                "boundary_behavior": .string(behavior)
+                "boundary_behavior": .string(behavior),
+                "boundary_preservation_sequence": .int(boundaryDragKeyboardPreservationSequence),
+                "previous_boundary_preservation_sequence": .int(previousSequence),
+                "previous_boundary_segment_id": .string(previousSegmentID?.uuidString ?? ""),
+                "replaced_existing_boundary_preservation": .bool(previousSegmentID != nil),
+                "cancelled_pending_boundary_release_before_begin": .bool(hadPendingReleaseTask)
             ],
             flush: true
         )
@@ -374,19 +388,69 @@ final class EditorTextInputNavigationController: ObservableObject {
         }
         lastKeyboardPreservingTouchSegmentID = activeSegmentID
         lastKeyboardPreservingTouchUptime = ProcessInfo.processInfo.systemUptime
+        boundaryDragKeyboardPreservationReleaseSequence += 1
+        let releaseSequence = boundaryDragKeyboardPreservationReleaseSequence
+        let preservationSequence = boundaryDragKeyboardPreservationSequence
+        let scheduledUptime = ProcessInfo.processInfo.systemUptime
+        boundaryDragKeyboardPreservationReleaseScheduledUptime = scheduledUptime
         logLifecycle(
             phase: "boundary_drag_keyboard_preservation_end_scheduled",
             fields: [
                 "segment_id": .string(segmentID?.uuidString ?? ""),
-                "active_boundary_segment_id": .string(activeSegmentID.uuidString)
+                "active_boundary_segment_id": .string(activeSegmentID.uuidString),
+                "active_retention_segment_id": .string(activeSegmentID.uuidString),
+                "boundary_preservation_sequence": .int(preservationSequence),
+                "boundary_release_sequence": .int(releaseSequence),
+                "retention_release_scheduled": .bool(true),
+                "retention_release_status": .string("scheduled"),
+                "release_delay_ms": .int(Int(Self.boundaryDragKeyboardPreservationReleaseDelayNanoseconds / 1_000_000)),
+                "elapsed_since_boundary_begin_ms": .int(
+                    Int((scheduledUptime - boundaryDragKeyboardPreservationStartedUptime) * 1000)
+                )
             ],
             flush: true
         )
         cancelPendingBoundaryDragKeyboardPreservationRelease()
         pendingBoundaryDragKeyboardPreservationReleaseTask = Task { @MainActor [weak self] in
             try? await Task.sleep(nanoseconds: Self.boundaryDragKeyboardPreservationReleaseDelayNanoseconds)
-            guard let self,
-                  self.boundaryDragKeyboardPreservationSegmentID == activeSegmentID else {
+            guard let self else {
+                return
+            }
+            let taskWasCancelled = Task.isCancelled
+            let currentSegmentID = self.boundaryDragKeyboardPreservationSegmentID
+            let matchesActiveSegment = currentSegmentID == activeSegmentID
+            let matchesPreservationSequence =
+                self.boundaryDragKeyboardPreservationSequence == preservationSequence
+            let elapsedSinceScheduleMS = Int((ProcessInfo.processInfo.systemUptime - scheduledUptime) * 1000)
+            self.logLifecycle(
+                phase: "boundary_drag_keyboard_preservation_release_attempt",
+                fields: [
+                    "scheduled_boundary_segment_id": .string(activeSegmentID.uuidString),
+                    "current_boundary_segment_id": .string(currentSegmentID?.uuidString ?? ""),
+                    "boundary_preservation_sequence": .int(preservationSequence),
+                    "current_boundary_preservation_sequence": .int(self.boundaryDragKeyboardPreservationSequence),
+                    "boundary_release_sequence": .int(releaseSequence),
+                    "retention_release_status": .string("fired"),
+                    "task_cancelled": .bool(taskWasCancelled),
+                    "matches_active_segment": .bool(matchesActiveSegment),
+                    "matches_preservation_sequence": .bool(matchesPreservationSequence),
+                    "elapsed_since_schedule_ms": .int(elapsedSinceScheduleMS)
+                ],
+                flush: true
+            )
+            guard matchesActiveSegment else {
+                self.logLifecycle(
+                    phase: "boundary_drag_keyboard_preservation_release_skipped",
+                    fields: [
+                        "skip_reason": .string("segment_mismatch"),
+                        "scheduled_boundary_segment_id": .string(activeSegmentID.uuidString),
+                        "current_boundary_segment_id": .string(currentSegmentID?.uuidString ?? ""),
+                        "boundary_release_sequence": .int(releaseSequence),
+                        "retention_release_status": .string("skipped"),
+                        "task_cancelled": .bool(taskWasCancelled)
+                    ],
+                    flush: true
+                )
                 return
             }
             self.clearBoundaryDragKeyboardPreservation()
@@ -395,7 +459,13 @@ final class EditorTextInputNavigationController: ObservableObject {
             self.logLifecycle(
                 phase: "boundary_drag_keyboard_preservation_release_completed",
                 fields: [
-                    "active_boundary_segment_id": .string(activeSegmentID.uuidString)
+                    "active_boundary_segment_id": .string(activeSegmentID.uuidString),
+                    "active_retention_segment_id": .string(activeSegmentID.uuidString),
+                    "boundary_preservation_sequence": .int(preservationSequence),
+                    "boundary_release_sequence": .int(releaseSequence),
+                    "retention_release_status": .string("completed"),
+                    "task_cancelled": .bool(taskWasCancelled),
+                    "matches_preservation_sequence": .bool(matchesPreservationSequence)
                 ],
                 flush: true
             )
@@ -865,6 +935,8 @@ final class EditorTextInputNavigationController: ObservableObject {
         boundaryDragKeyboardPreservationSegmentID = nil
         boundaryDragKeyboardPreservationEdge = nil
         boundaryDragKeyboardPreservationBehavior = nil
+        boundaryDragKeyboardPreservationStartedUptime = 0
+        boundaryDragKeyboardPreservationReleaseScheduledUptime = 0
     }
 
     private func scheduleFocusAcquisitionShieldReleaseIfNeeded(for segmentID: UUID) {
@@ -921,6 +993,9 @@ final class EditorTextInputNavigationController: ObservableObject {
             "boundary_drag_keyboard_preservation_edge": .string(boundaryDragKeyboardPreservationEdge ?? ""),
             "boundary_drag_keyboard_preservation_behavior": .string(boundaryDragKeyboardPreservationBehavior ?? ""),
             "boundary_drag_keyboard_preservation_active": .bool(isBoundaryDragKeyboardPreservationActive),
+            "boundary_preservation_sequence": .int(boundaryDragKeyboardPreservationSequence),
+            "boundary_release_sequence": .int(boundaryDragKeyboardPreservationReleaseSequence),
+            "boundary_release_task_pending": .bool(pendingBoundaryDragKeyboardPreservationReleaseTask != nil),
             "is_boundary_drag_active": .bool(isBoundaryDragKeyboardPreservationActive),
             "keyboard_preservation_reason": .string(
                 isBoundaryDragKeyboardPreservationActive ? "boundary_drag_active" : ""

@@ -127,7 +127,13 @@ extension EditorCanvasView {
                             ? "boundary_drag_active"
                             : "locked_editing"
                     ),
+                    "dismiss_prevention_reason": .string(
+                        textInputNavigationController.isBoundaryDragKeyboardPreservationActive
+                            ? "boundary_drag_active"
+                            : "locked_editing"
+                    ),
                     "keyboard_hide_prevented": .bool(true),
+                    "keyboard_dismiss_prevented": .bool(true),
                     "blocking_focus_acquisition_for_keyboard_hide": .bool(
                         textInputNavigationController.isBlockingFocusAcquisitionForKeyboardHide
                     )
@@ -169,7 +175,13 @@ extension EditorCanvasView {
                         ? "boundary_drag_active"
                         : ""
                 ),
+                "dismiss_prevention_reason": .string(
+                    textInputNavigationController.isBoundaryDragKeyboardPreservationActive
+                        ? "boundary_drag_active"
+                        : ""
+                ),
                 "keyboard_hide_prevented": .bool(height <= 80),
+                "keyboard_dismiss_prevented": .bool(height <= 80),
                 "keyboard_retention_active": .bool(textInputNavigationController.isKeyboardRetentionActive)
             ],
             flush: height <= 80
@@ -225,7 +237,13 @@ extension EditorCanvasView {
                         ? "boundary_drag_active"
                         : ""
                 ),
+                "dismiss_prevention_reason": .string(
+                    textInputNavigationController.isBoundaryDragKeyboardPreservationActive
+                        ? "boundary_drag_active"
+                        : ""
+                ),
                 "keyboard_hide_prevented": .bool(!shouldDismissEditing && !shouldTreatFrameHideAsExplicit),
+                "keyboard_dismiss_prevented": .bool(!shouldDismissEditing && !shouldTreatFrameHideAsExplicit),
                 "keyboard_retention_active": .bool(textInputNavigationController.isKeyboardRetentionActive)
             ],
             flush: true
@@ -260,6 +278,7 @@ extension EditorCanvasView {
     ) {
         let subtitles = timelineSubtitles.isEmpty ? editorSubtitles : timelineSubtitles
         let isGap = subtitles.first(where: { $0.id == segmentID })?.isGap == true
+        let previousEditorMode = editorMode.activeEditingSession.map { "\($0.surface)" } ?? "normal"
         suppressTimelineInlineTextFocusDuringUserNavigation = false
         logEditorInteractionTrace(
             action: "text_editing",
@@ -267,6 +286,9 @@ extension EditorCanvasView {
             source: focusTokenPrefix,
             fields: [
                 "target_segment_id": .string(segmentID.uuidString),
+                "previous_editor_mode": .string(previousEditorMode),
+                "new_editor_mode": .string(mode.activeEditingSession.map { "\($0.surface)" } ?? "normal"),
+                "mode_transition_reason": .string(focusTokenPrefix),
                 "is_gap": .bool(isGap),
                 "sync_playback": .bool(syncPlayback),
                 "recenter_selection": .bool(recenterSelection)
@@ -309,6 +331,9 @@ extension EditorCanvasView {
             source: focusTokenPrefix,
             fields: [
                 "target_segment_id": .string(segmentID.uuidString),
+                "previous_editor_mode": .string(previousEditorMode),
+                "new_editor_mode": .string(editorMode.activeEditingSession.map { "\($0.surface)" } ?? "normal"),
+                "mode_transition_reason": .string(focusTokenPrefix),
                 "is_gap": .bool(isGap)
             ],
             flush: true
@@ -684,7 +709,37 @@ extension EditorCanvasView {
             action: "text_focus",
             phase: focused ? "focused_event" : "blurred_event",
             source: "\(mode)",
-            fields: ["target_segment_id": .string(segmentID.uuidString)],
+            fields: [
+                "target_segment_id": .string(segmentID.uuidString),
+                "text_focus_event_is_focused": .bool(focused),
+                "text_focus_event_mode": .string("\(mode)"),
+                "text_focus_boundary_drag_active": .bool(
+                    textInputNavigationController.isBoundaryDragKeyboardPreservationActive
+                ),
+                "text_focus_has_pending_transfer": .bool(
+                    textInputNavigationController.pendingSubtitleEditorTransferTargetID != nil
+                ),
+                "text_focus_has_pending_explicit_hide": .bool(
+                    textInputNavigationController.hasPendingExplicitKeyboardHide
+                ),
+                "text_focus_ignore_acquisition_for_target": .bool(
+                    textInputNavigationController.shouldIgnoreFocusLossDuringSubtitleEditorAcquisition(
+                        for: segmentID
+                    )
+                ),
+                "text_focus_keyboard_retention_active": .bool(
+                    textInputNavigationController.isKeyboardRetentionActive
+                ),
+                "text_focus_has_active_registration_for_target": .bool(
+                    textInputNavigationController.hasActiveTextInputRegistration(
+                        mode: mode,
+                        segmentID: segmentID
+                    )
+                ),
+                "text_focus_keyboard_hide_began_with_active_text_input": .bool(
+                    keyboardHideBeganWithActiveTextInput
+                )
+            ],
             flush: true
         )
         if focused {
