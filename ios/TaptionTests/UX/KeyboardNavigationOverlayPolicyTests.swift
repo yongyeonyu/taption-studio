@@ -682,6 +682,21 @@ struct KeyboardNavigationOverlayPolicyTests {
             )
         )
         #expect(
+            KeyboardNavigationOverlayPolicy.shouldDismissEditingOnSoftwareKeyboardHide(
+                keyboardHeight: 320,
+                isFloatingNavigationInteractionActive: false,
+                isKeyboardRetentionActive: false,
+                isKeyboardPersistenceLocked: false,
+                hasPendingSubtitleEditorTransfer: false,
+                isBlockingFocusAcquisitionForKeyboardHide: true,
+                hasPendingExplicitKeyboardHide: true,
+                isSubtitleEditorTextFocused: false,
+                isTimelineSubtitleTextFocused: false,
+                editingSubtitleEditorID: UUID(),
+                editingTimelineSubtitleID: nil
+            )
+        )
+        #expect(
             !KeyboardNavigationOverlayPolicy.shouldDismissEditingOnSoftwareKeyboardHide(
                 keyboardHeight: 320,
                 isFloatingNavigationInteractionActive: false,
@@ -738,7 +753,7 @@ struct KeyboardNavigationOverlayPolicyTests {
             )
         )
         #expect(
-            KeyboardNavigationOverlayPolicy.shouldDismissEditingOnSoftwareKeyboardHide(
+            !KeyboardNavigationOverlayPolicy.shouldDismissEditingOnSoftwareKeyboardHide(
                 keyboardHeight: 320,
                 isFloatingNavigationInteractionActive: false,
                 isKeyboardRetentionActive: false,

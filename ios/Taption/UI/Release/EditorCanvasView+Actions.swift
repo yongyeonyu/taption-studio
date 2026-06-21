@@ -12,6 +12,26 @@ extension EditorCanvasView {
         fields["action"] = .string(action)
         fields["phase"] = .string(phase)
         fields.merge(additionalFields, uniquingKeysWith: { _, new in new })
+        if ProcessInfo.processInfo.environment["AISS_ENABLE_KEYBOARD_HIDE_DEBUG"] == "1" {
+            let reason: String
+            if case .string(let value)? = additionalFields["mode_transition_reason"] {
+                reason = ":\(value)"
+            } else if case .string(let value)? = additionalFields["keyboard_hide_decision_reason"] {
+                reason = ":\(value)"
+            } else if case .string(let value)? = additionalFields["keyboard_finalize_decision_reason"] {
+                reason = ":\(value)"
+            } else if case .string(let value)? = additionalFields["drop_reason"] {
+                reason = ":\(value)"
+            } else {
+                reason = ""
+            }
+            let entry = "\(action):\(phase)\(reason)"
+            let previousEntries = editorInteractionDebugSummary
+                .split(separator: ">")
+                .suffix(7)
+                .map(String.init)
+            editorInteractionDebugSummary = (previousEntries + [entry]).joined(separator: ">")
+        }
         InteractionDiagnosticsLogger.shared.log(
             "input_editor_trace",
             fields: fields,

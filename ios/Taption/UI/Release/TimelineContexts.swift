@@ -57,6 +57,9 @@ struct TimelinePresentationContext {
     /// The UUID of the subtitle segment currently being text-edited on the timeline
     let editingSubtitleID: UUID?
 
+    /// The timeline subtitle segment that should actively reclaim text focus.
+    let focusedEditingSubtitleID: UUID?
+
     /// Resolved iPad UI mode. Nil means the phone/fallback layout path is active.
     let editorUIMode: EditorUIMode?
 

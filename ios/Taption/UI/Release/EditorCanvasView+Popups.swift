@@ -128,10 +128,11 @@ extension EditorCanvasView {
     }
 
     func requestForcedTimelineInlineEditIfNeeded() {
+        let subtitles = timelineSubtitles.isEmpty ? editorSubtitles : timelineSubtitles
         guard KeyboardConfig.shared.forceTimelineInlineEdit,
               !didRequestForcedTimelineInlineEdit,
               editingTimelineSubtitleID == nil,
-              let segmentID = timelineSubtitles.first(where: { !$0.isGap })?.id else {
+              let segmentID = subtitles.first(where: { !$0.isGap })?.id else {
             return
         }
         didRequestForcedTimelineInlineEdit = true

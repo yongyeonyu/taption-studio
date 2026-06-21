@@ -626,6 +626,38 @@ struct EditorTextInputNavigationControllerTests {
     }
 
     @MainActor
+    @Test func staleBoundaryDragReleaseDoesNotClearNewSameSegmentDrag() async {
+        let controller = EditorTextInputNavigationController()
+        let segmentID = UUID()
+
+        controller.beginBoundaryDragKeyboardPreservation(
+            segmentID: segmentID,
+            edge: "start",
+            behavior: "singleEdge"
+        )
+        controller.endBoundaryDragKeyboardPreservation(segmentID: segmentID)
+
+        controller.beginBoundaryDragKeyboardPreservation(
+            segmentID: segmentID,
+            edge: "end",
+            behavior: "singleEdge"
+        )
+
+        try? await Task.sleep(nanoseconds: Self.boundaryDragReleaseWaitNanoseconds)
+
+        #expect(controller.isBoundaryDragKeyboardPreservationActive)
+        #expect(controller.boundaryDragKeyboardPreservationSegmentID == segmentID)
+        #expect(controller.boundaryDragKeyboardPreservationEdge == "end")
+        #expect(controller.isBlockingFocusAcquisitionForKeyboardHide)
+
+        controller.endBoundaryDragKeyboardPreservation(segmentID: segmentID)
+        try? await Task.sleep(nanoseconds: Self.boundaryDragReleaseWaitNanoseconds)
+
+        #expect(!controller.isBoundaryDragKeyboardPreservationActive)
+        #expect(!controller.isBlockingFocusAcquisitionForKeyboardHide)
+    }
+
+    @MainActor
     @Test func explicitKeyboardHideClearsBoundaryDragPreservation() {
         let controller = EditorTextInputNavigationController()
         let segmentID = UUID()

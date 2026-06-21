@@ -108,6 +108,8 @@ extension EditorCanvasView {
         cancelDeferredSubtitleEditTextFocus()
         suppressTimelineInlineTextFocusDuringUserNavigation = false
         subtitleEditTextFocusTargetID = nil
+        preservedPendingTimelineFocusSegmentID = nil
+        preservedPendingTimelineFocusUptime = 0
         keyboardWasVisibleDuringTextEditingSession = false
         clearTimelineNavigationFocusForEditingExit(
             reason: "dismiss_active_subtitle_editor",

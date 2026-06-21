@@ -89,6 +89,12 @@ extension EditorCanvasView {
             if suppressKeyboardHideForEscapeIfNeeded() {
                 return
             }
+            if preservePendingTimelineFocusAcquisitionKeyboardCollapse(
+                source: "keyboard_frame_missing",
+                notificationHeight: nil
+            ) {
+                return
+            }
             if !textInputNavigationController.hasPendingExplicitKeyboardHide, preserveKeyboardForLockedEditingIfNeeded() {
                 keyboardHeight = max(keyboardHeight, KeyboardNavigationOverlayPolicy.simulatedKeyboardHeight)
                 return
@@ -106,6 +112,13 @@ extension EditorCanvasView {
                 fields: ["notification_keyboard_height": .double(Double(height))],
                 flush: true
             )
+            return
+        }
+        if height <= 80,
+           preservePendingTimelineFocusAcquisitionKeyboardCollapse(
+            source: "keyboard_frame",
+            notificationHeight: height
+           ) {
             return
         }
         if height <= 80, !textInputNavigationController.hasPendingExplicitKeyboardHide, preserveKeyboardForLockedEditingIfNeeded() {
@@ -192,6 +205,42 @@ extension EditorCanvasView {
     }
 
     func dismissEditingForKeyboardFrameHideIfNeeded() {
+        if let segmentID = editingTimelineSubtitleID ?? preservedPendingTimelineFocusSegmentID,
+           preserveRecentTimelineFocusGraceKeyboardCollapse(
+            segmentID: segmentID,
+            source: "keyboard_frame_hide_dismiss_check",
+            notificationHeight: keyboardHeight
+           ) {
+            return
+        }
+        guard !preservePendingTimelineFocusAcquisitionKeyboardCollapse(
+            source: "keyboard_frame_hide_dismiss_check",
+            notificationHeight: keyboardHeight
+        ) else {
+            return
+        }
+        let hasFocusedTextInput =
+            isSubtitleEditorTextFocused
+            || isTimelineSubtitleTextFocused
+            || textInputNavigationController.hasFocusedTextInputRegistration
+        if hasFocusedTextInput,
+           !textInputNavigationController.hasPendingExplicitKeyboardHide {
+            keyboardHeight = max(keyboardHeight, KeyboardNavigationOverlayPolicy.simulatedKeyboardHeight)
+            keyboardHideBeganWithActiveTextInput = false
+            logEditorInteractionTrace(
+                action: "keyboard_frame_hide_dismiss_check",
+                phase: "preserved_focused_text_input",
+                source: "keyboard_notification",
+                fields: [
+                    "keyboard_hide_prevented": .bool(true),
+                    "keyboard_dismiss_prevented": .bool(true),
+                    "keyboard_preservation_reason": .string("focused_text_input_waiting_for_hide_notification"),
+                    "dismiss_prevention_reason": .string("focused_text_input_waiting_for_hide_notification")
+                ],
+                flush: true
+            )
+            return
+        }
         let shouldDismissEditing = KeyboardNavigationOverlayPolicy.shouldDismissEditingOnSoftwareKeyboardHide(
             keyboardHeight: keyboardHeight,
             isFloatingNavigationInteractionActive: textInputNavigationController.isKeyboardNavigationInteractionActive,
@@ -260,6 +309,89 @@ extension EditorCanvasView {
         dismissActiveSubtitleEditor()
     }
 
+    func preservePendingTimelineFocusAcquisitionKeyboardCollapse(
+        source: String,
+        notificationHeight: CGFloat?
+    ) -> Bool {
+        guard !textInputNavigationController.hasPendingExplicitKeyboardHide,
+              let activeSession = editorMode.activeEditingSession,
+              activeSession.surface == .timeline,
+              !isTimelineSubtitleTextFocused,
+              !textInputNavigationController.hasFocusedTextInputRegistration else {
+            return false
+        }
+        let targetSegmentID = activeSession.targetSegmentID
+        let isPendingTimelineFocus =
+            activeSession.focusState == .pendingAcquisition
+            || subtitleEditTextFocusTargetID == targetSegmentID
+            || textInputNavigationController.hasPendingSubtitleEditorFocusAcquisition
+            || textInputNavigationController.pendingSubtitleEditorTransferTargetID == targetSegmentID
+        guard isPendingTimelineFocus else {
+            return false
+        }
+        keyboardHeight = max(keyboardHeight, KeyboardNavigationOverlayPolicy.simulatedKeyboardHeight)
+        keyboardHideBeganWithActiveTextInput = false
+        preservedPendingTimelineFocusSegmentID = targetSegmentID
+        preservedPendingTimelineFocusUptime = ProcessInfo.processInfo.systemUptime
+        textInputNavigationController.prepareFastNavigationFocusAcquisition(to: targetSegmentID)
+        scheduleDeferredSubtitleEditTextFocus(to: targetSegmentID)
+        logEditorInteractionTrace(
+            action: "keyboard_hide",
+            phase: "preserved_pending_timeline_focus_acquisition",
+            source: source,
+            fields: [
+                "target_segment_id": .string(targetSegmentID.uuidString),
+                "notification_keyboard_height": .double(Double(notificationHeight ?? -1)),
+                "keyboard_height_after_hide_decision": .double(Double(keyboardHeight)),
+                "editing_focus_state": .string("\(activeSession.focusState)"),
+                "keyboard_hide_prevented": .bool(true),
+                "keyboard_dismiss_prevented": .bool(true),
+                "keyboard_preservation_reason": .string("pending_timeline_focus_acquisition"),
+                "dismiss_prevention_reason": .string("pending_timeline_focus_acquisition")
+            ],
+            flush: true
+        )
+        return true
+    }
+
+    func shouldRestorePendingTimelineFocusAfterPreservedKeyboardHide(for segmentID: UUID) -> Bool {
+        guard !textInputNavigationController.hasPendingExplicitKeyboardHide,
+              preservedPendingTimelineFocusSegmentID == segmentID else {
+            return false
+        }
+        return ProcessInfo.processInfo.systemUptime - preservedPendingTimelineFocusUptime <= 1.5
+    }
+
+    func preserveRecentTimelineFocusGraceKeyboardCollapse(
+        segmentID: UUID,
+        source: String,
+        notificationHeight: CGFloat?
+    ) -> Bool {
+        guard shouldRestorePendingTimelineFocusAfterPreservedKeyboardHide(for: segmentID) else {
+            return false
+        }
+        keyboardHeight = max(keyboardHeight, KeyboardNavigationOverlayPolicy.simulatedKeyboardHeight)
+        keyboardHideBeganWithActiveTextInput = false
+        textInputNavigationController.prepareFastNavigationFocusAcquisition(to: segmentID)
+        scheduleDeferredSubtitleEditTextFocus(to: segmentID)
+        logEditorInteractionTrace(
+            action: "keyboard_hide",
+            phase: "preserved_recent_timeline_focus_grace",
+            source: source,
+            fields: [
+                "target_segment_id": .string(segmentID.uuidString),
+                "notification_keyboard_height": .double(Double(notificationHeight ?? -1)),
+                "keyboard_height_after_hide_decision": .double(Double(keyboardHeight)),
+                "keyboard_hide_prevented": .bool(true),
+                "keyboard_dismiss_prevented": .bool(true),
+                "keyboard_preservation_reason": .string("recent_timeline_focus_grace"),
+                "dismiss_prevention_reason": .string("recent_timeline_focus_grace")
+            ],
+            flush: true
+        )
+        return true
+    }
+
     func applySubtitleEditHistoryFocusTarget(_ target: SubtitleEditHistoryFocusTarget?) {
         guard let target else { return }
         timelineNavigationFocusFrame = target.frame
@@ -324,6 +456,10 @@ extension EditorCanvasView {
 
         if isGap {
             textInputNavigationController.armKeyboardRetentionInput(for: segmentID)
+        } else if mode.editingTimelineSubtitleID == segmentID {
+            preservedPendingTimelineFocusSegmentID = segmentID
+            preservedPendingTimelineFocusUptime = ProcessInfo.processInfo.systemUptime
+            scheduleDeferredSubtitleEditTextFocus(to: segmentID)
         }
         logEditorInteractionTrace(
             action: "text_editing",
@@ -772,6 +908,8 @@ extension EditorCanvasView {
                 return
             }
         } else if textInputNavigationController.hasPendingExplicitKeyboardHide {
+            preservedPendingTimelineFocusSegmentID = nil
+            preservedPendingTimelineFocusUptime = 0
             cancelDeferredSubtitleEditTextFocusForExplicitKeyboardHide()
             if isEditingTextInputMode(mode, segmentID: segmentID) {
                 editorMode = .normal(selectedID: selectedSubtitleID)
@@ -787,6 +925,27 @@ extension EditorCanvasView {
                 fields: [
                     "target_segment_id": .string(segmentID.uuidString),
                     "blocked_same_segment_refocus_for_keyboard_hide": .bool(true)
+                ],
+                flush: true
+            )
+            return
+        } else if mode == .timeline,
+                  shouldRestorePendingTimelineFocusAfterPreservedKeyboardHide(for: segmentID) {
+            textInputNavigationController.prepareFastNavigationFocusAcquisition(to: segmentID)
+            subtitleEditTextFocusTargetID = segmentID
+            scheduleDeferredSubtitleEditTextFocus(to: segmentID)
+            editorMode = textEditingMode(mode, segmentID: segmentID)
+                .updatingSelectedSubtitleID(selectedSubtitleID ?? segmentID)
+                .updatingFocusState(.pendingAcquisition)
+                .updatingKeyboardNavigation(active: textInputNavigationController.isKeyboardNavigationInteractionActive)
+            logEditorInteractionTrace(
+                action: "text_focus",
+                phase: "blur_restored_pending_timeline_focus_after_keyboard_hide",
+                source: "\(mode)",
+                fields: [
+                    "target_segment_id": .string(segmentID.uuidString),
+                    "keyboard_preservation_reason": .string("pending_timeline_focus_acquisition"),
+                    "dismiss_prevention_reason": .string("pending_timeline_focus_acquisition")
                 ],
                 flush: true
             )

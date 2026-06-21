@@ -15,6 +15,7 @@ struct SegmentTimelineBlockView: View {
     let onSelectSegment: (UUID, Int?) -> Void
     let onAddSubtitleFromSilenceSegment: (SubtitleSegment) -> Void
     let activeEditingSegmentID: UUID?
+    let focusedEditingSegmentID: UUID?
     let keyboardNavigationController: EditorTextInputNavigationController
     let suppressesTextFocusAcquisition: Bool
     let onDismissEditingTouch: () -> Void
@@ -77,6 +78,7 @@ struct SegmentTimelineBlockView: View {
         onSelectSegment: @escaping (UUID, Int?) -> Void,
         onAddSubtitleFromSilenceSegment: @escaping (SubtitleSegment) -> Void,
         activeEditingSegmentID: UUID?,
+        focusedEditingSegmentID: UUID? = nil,
         keyboardNavigationController: EditorTextInputNavigationController,
         suppressesTextFocusAcquisition: Bool = false,
         onDismissEditingTouch: @escaping () -> Void,
@@ -122,6 +124,7 @@ struct SegmentTimelineBlockView: View {
         self.onSelectSegment = onSelectSegment
         self.onAddSubtitleFromSilenceSegment = onAddSubtitleFromSilenceSegment
         self.activeEditingSegmentID = activeEditingSegmentID
+        self.focusedEditingSegmentID = focusedEditingSegmentID
         self.keyboardNavigationController = keyboardNavigationController
         self.suppressesTextFocusAcquisition = suppressesTextFocusAcquisition
         self.onDismissEditingTouch = onDismissEditingTouch
@@ -329,6 +332,16 @@ struct SegmentTimelineBlockView: View {
         .onChange(of: suppressesTextFocusAcquisition) { _, suppresses in
             guard !suppresses,
                   isTextEditing else {
+                return
+            }
+            DispatchQueue.main.async {
+                isTextFocused = true
+            }
+        }
+        .onChange(of: focusedEditingSegmentID) { _, focusedID in
+            guard focusedID == block.segment.id,
+                  isTextEditing,
+                  !suppressesTextFocusAcquisition else {
                 return
             }
             DispatchQueue.main.async {

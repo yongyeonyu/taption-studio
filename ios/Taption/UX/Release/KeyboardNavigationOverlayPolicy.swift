@@ -586,7 +586,7 @@ nonisolated enum KeyboardNavigationOverlayPolicy {
         guard isBlockingFocusAcquisitionForKeyboardHide else {
             return false
         }
-        return isKeyboardRetentionActive || hasRecentKeyboardPreservingTouch
+        return true
     }
 
     static func shouldUseLandscapeNormalAfterKeyboardDismissal(

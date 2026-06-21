@@ -63,6 +63,7 @@ extension EditorCanvasView {
             isPlaying: isPlaying,
             isSelectedSubtitleLoopPlaybackActive: isSelectedSubtitleLoopPlaybackActive,
             editingSubtitleID: editingTimelineSubtitleID,
+            focusedEditingSubtitleID: subtitleEditTextFocusTargetID,
             editorUIMode: editorUIMode,
             keepsTouchWidgetVisibleDuringEditing: isPortraitIntegratedEditMode,
             isSoftwareKeyboardVisibleDuringEditing: keyboardHeight > 80 && hasKeyboardNavigationContext,

@@ -173,6 +173,9 @@ struct EditorCanvasView: View {
     @State var keyboardWasVisibleDuringTextEditingSession = false
     @State var keyboardHideEventCount = 0
     @State var keyboardHideSuppressedByEscapeUntil: TimeInterval = 0
+    @State var editorInteractionDebugSummary = ""
+    @State var preservedPendingTimelineFocusSegmentID: UUID?
+    @State var preservedPendingTimelineFocusUptime: TimeInterval = 0
     @State var suppressTextEditingTransferForTimelineNavigationUntil: TimeInterval = 0
     @State var suppressTimelineInlineTextFocusDuringUserNavigation = false
     @State var activeEditorLayoutPreference: EditorWidgetLayoutPreference?
@@ -737,18 +740,25 @@ struct EditorCanvasView: View {
         }
         .onAppear {
             requestForcedPopupFixturesIfNeeded()
-            editorMode = .normal(selectedID: selectedSubtitleID)
+            if !editorMode.isEditing {
+                editorMode = .normal(selectedID: selectedSubtitleID)
+            }
             timelineZoomState.zoomToScale(timelineZoomScale)
         }
         .onDisappear {
             cancelDeferredSubtitleEditTextFocus()
             subtitleEditTextFocusTargetID = nil
+            preservedPendingTimelineFocusSegmentID = nil
+            preservedPendingTimelineFocusUptime = 0
             keyboardHideBeganWithActiveTextInput = false
             keyboardWasVisibleDuringTextEditingSession = false
             textInputNavigationController.clear()
             textInputNavigationController.clearLifecycleCallbacks()
         }
         .onChange(of: timelineSubtitles.count) { _, _ in
+            requestForcedPopupFixturesIfNeeded()
+        }
+        .onChange(of: editorSubtitles.count) { _, _ in
             requestForcedPopupFixturesIfNeeded()
         }
         .onChange(of: videoState.totalFrames) { _, _ in
@@ -937,7 +947,12 @@ struct EditorCanvasView: View {
             "acquire \(textInputNavigationController.hasPendingSubtitleEditorFocusAcquisition ? 1 : 0)",
             "selectedIndex \(selectedIndex)",
             "editingTimelineIndex \(editingTimelineIndex)",
-            "editingTimeline \(editingTimelineSubtitleID != nil ? 1 : 0)"
+            "editingTimeline \(editingTimelineSubtitleID != nil ? 1 : 0)",
+            "forceTimeline \(KeyboardConfig.shared.forceTimelineInlineEdit ? 1 : 0)",
+            "didForceTimeline \(didRequestForcedTimelineInlineEdit ? 1 : 0)",
+            "editorCount \(editorSubtitles.count)",
+            "timelineCount \(timelineSubtitles.count)",
+            "lastTrace \(editorInteractionDebugSummary)"
         ].joined(separator: " | ")
     }
 
@@ -978,6 +993,20 @@ struct EditorCanvasView: View {
         if preserveKeyboardForLockedEditingIfNeeded() {
             keyboardHeight = max(keyboardHeight, KeyboardNavigationOverlayPolicy.simulatedKeyboardHeight)
             keyboardHideBeganWithActiveTextInput = false
+            return
+        }
+        if let segmentID = editingTimelineSubtitleID ?? preservedPendingTimelineFocusSegmentID,
+           preserveRecentTimelineFocusGraceKeyboardCollapse(
+            segmentID: segmentID,
+            source: "keyboard_notification",
+            notificationHeight: nil
+           ) {
+            return
+        }
+        if preservePendingTimelineFocusAcquisitionKeyboardCollapse(
+            source: "keyboard_notification",
+            notificationHeight: nil
+        ) {
             return
         }
         let hasEditingSession = editingSubtitleEditorID != nil || editingTimelineSubtitleID != nil
@@ -1023,6 +1052,33 @@ struct EditorCanvasView: View {
             editingSubtitleEditorID: editingSubtitleEditorID,
             editingTimelineSubtitleID: editingTimelineSubtitleID
         )
+        if shouldDismissEditing,
+           editingTimelineSubtitleID != nil,
+           !keyboardWasVisibleDuringTextEditingSession,
+           !hasPendingExplicitKeyboardHide {
+            keyboardHeight = max(keyboardHeight, KeyboardNavigationOverlayPolicy.simulatedKeyboardHeight)
+            keyboardHideBeganWithActiveTextInput = false
+            if let segmentID = editingTimelineSubtitleID {
+                preservedPendingTimelineFocusSegmentID = segmentID
+                preservedPendingTimelineFocusUptime = ProcessInfo.processInfo.systemUptime
+                textInputNavigationController.prepareFastNavigationFocusAcquisition(to: segmentID)
+                scheduleDeferredSubtitleEditTextFocus(to: segmentID)
+            }
+            logEditorInteractionTrace(
+                action: "keyboard_hide",
+                phase: "will_hide_preserved_never_visible_timeline_editing",
+                source: "keyboard_notification",
+                fields: [
+                    "keyboard_hide_prevented": .bool(true),
+                    "keyboard_dismiss_prevented": .bool(true),
+                    "keyboard_preservation_reason": .string("timeline_keyboard_never_visible"),
+                    "dismiss_prevention_reason": .string("timeline_keyboard_never_visible"),
+                    "keyboard_was_visible_during_text_editing": .bool(keyboardWasVisibleDuringTextEditingSession)
+                ],
+                flush: true
+            )
+            return
+        }
         let focusedHideTreatedAsExplicit =
             hasEditingSession
             && hasFocusedTextInput
@@ -1047,6 +1103,16 @@ struct EditorCanvasView: View {
             && !textInputNavigationController.isKeyboardRetentionActive
         let preservedKeyboardHeight = max(keyboardHeight, KeyboardNavigationOverlayPolicy.simulatedKeyboardHeight)
         keyboardHeight = preservesKeyboardForNavigationHide ? preservedKeyboardHeight : 0
+        if preservesKeyboardForNavigationHide,
+           !hasPendingExplicitKeyboardHide,
+           let preservedTimelineSegmentID = editingTimelineSubtitleID {
+            preservedPendingTimelineFocusSegmentID = preservedTimelineSegmentID
+            preservedPendingTimelineFocusUptime = ProcessInfo.processInfo.systemUptime
+            textInputNavigationController.prepareFastNavigationFocusAcquisition(
+                to: preservedTimelineSegmentID
+            )
+            scheduleDeferredSubtitleEditTextFocus(to: preservedTimelineSegmentID)
+        }
         if shouldQueueExplicitKeyboardHide {
             keyboardHideBeganWithActiveTextInput = true
             keyboardWasVisibleDuringTextEditingSession = false
@@ -1160,6 +1226,12 @@ struct EditorCanvasView: View {
             keyboardWasVisibleDuringTextEditingSession = false
         }
         guard !suppressKeyboardHideForEscapeIfNeeded() else {
+            return
+        }
+        if preservePendingTimelineFocusAcquisitionKeyboardCollapse(
+            source: "keyboard_did_hide",
+            notificationHeight: nil
+        ) {
             return
         }
         if textInputNavigationController.hasPendingExplicitKeyboardHide,

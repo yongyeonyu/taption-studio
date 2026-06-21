@@ -412,8 +412,54 @@ final class EditorTextInputNavigationController: ObservableObject {
         )
         cancelPendingBoundaryDragKeyboardPreservationRelease()
         pendingBoundaryDragKeyboardPreservationReleaseTask = Task { @MainActor [weak self] in
-            try? await Task.sleep(nanoseconds: Self.boundaryDragKeyboardPreservationReleaseDelayNanoseconds)
+            do {
+                try await Task.sleep(nanoseconds: Self.boundaryDragKeyboardPreservationReleaseDelayNanoseconds)
+            } catch {
+                guard let self else {
+                    return
+                }
+                self.logLifecycle(
+                    phase: "boundary_drag_keyboard_preservation_release_skipped",
+                    fields: [
+                        "skip_reason": .string("cancelled"),
+                        "scheduled_boundary_segment_id": .string(activeSegmentID.uuidString),
+                        "current_boundary_segment_id": .string(
+                            self.boundaryDragKeyboardPreservationSegmentID?.uuidString ?? ""
+                        ),
+                        "boundary_preservation_sequence": .int(preservationSequence),
+                        "current_boundary_preservation_sequence": .int(
+                            self.boundaryDragKeyboardPreservationSequence
+                        ),
+                        "boundary_release_sequence": .int(releaseSequence),
+                        "retention_release_status": .string("skipped"),
+                        "task_cancelled": .bool(true)
+                    ],
+                    flush: true
+                )
+                return
+            }
             guard let self else {
+                return
+            }
+            guard !Task.isCancelled else {
+                self.logLifecycle(
+                    phase: "boundary_drag_keyboard_preservation_release_skipped",
+                    fields: [
+                        "skip_reason": .string("cancelled"),
+                        "scheduled_boundary_segment_id": .string(activeSegmentID.uuidString),
+                        "current_boundary_segment_id": .string(
+                            self.boundaryDragKeyboardPreservationSegmentID?.uuidString ?? ""
+                        ),
+                        "boundary_preservation_sequence": .int(preservationSequence),
+                        "current_boundary_preservation_sequence": .int(
+                            self.boundaryDragKeyboardPreservationSequence
+                        ),
+                        "boundary_release_sequence": .int(releaseSequence),
+                        "retention_release_status": .string("skipped"),
+                        "task_cancelled": .bool(true)
+                    ],
+                    flush: true
+                )
                 return
             }
             let taskWasCancelled = Task.isCancelled
@@ -445,6 +491,25 @@ final class EditorTextInputNavigationController: ObservableObject {
                         "skip_reason": .string("segment_mismatch"),
                         "scheduled_boundary_segment_id": .string(activeSegmentID.uuidString),
                         "current_boundary_segment_id": .string(currentSegmentID?.uuidString ?? ""),
+                        "boundary_release_sequence": .int(releaseSequence),
+                        "retention_release_status": .string("skipped"),
+                        "task_cancelled": .bool(taskWasCancelled)
+                    ],
+                    flush: true
+                )
+                return
+            }
+            guard matchesPreservationSequence else {
+                self.logLifecycle(
+                    phase: "boundary_drag_keyboard_preservation_release_skipped",
+                    fields: [
+                        "skip_reason": .string("sequence_mismatch"),
+                        "scheduled_boundary_segment_id": .string(activeSegmentID.uuidString),
+                        "current_boundary_segment_id": .string(currentSegmentID?.uuidString ?? ""),
+                        "boundary_preservation_sequence": .int(preservationSequence),
+                        "current_boundary_preservation_sequence": .int(
+                            self.boundaryDragKeyboardPreservationSequence
+                        ),
                         "boundary_release_sequence": .int(releaseSequence),
                         "retention_release_status": .string("skipped"),
                         "task_cancelled": .bool(taskWasCancelled)
@@ -755,6 +820,7 @@ final class EditorTextInputNavigationController: ObservableObject {
         }
         return pendingSubtitleEditorTransferTargetID != nil
             || queuedVerticalNavigationTargetID != nil
+            || focusAcquisitionShieldSegmentID != nil
     }
 
     var isKeyboardNavigationInteractionActive: Bool {

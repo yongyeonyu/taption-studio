@@ -239,7 +239,7 @@ extension EditorCanvasView {
         scheduleDeferredSubtitleEditTextFocus(to: segmentID)
     }
 
-    private func scheduleDeferredSubtitleEditTextFocus(to segmentID: UUID) {
+    func scheduleDeferredSubtitleEditTextFocus(to segmentID: UUID) {
         pendingSubtitleEditTextFocusTask?.cancel()
         pendingSubtitleEditTextFocusTask = Task { @MainActor in
             try? await Task.sleep(nanoseconds: SubtitleEditModeCoordinator.deferredFocusDelayNanoseconds)
@@ -261,10 +261,12 @@ extension EditorCanvasView {
                 }
                 return
             }
-            guard !textInputNavigationController.hasActiveTextInputRegistration(
+            let hasActiveTimelineRegistration = textInputNavigationController.hasActiveTextInputRegistration(
                 mode: .timeline,
                 segmentID: segmentID
-            ) else {
+            )
+            if hasActiveTimelineRegistration,
+               textInputNavigationController.hasFocusedTextInputRegistration {
                 pendingSubtitleEditTextFocusTask = nil
                 return
             }
