@@ -891,7 +891,7 @@ struct SubtitleSegmentsPanelView: View {
     private func togglePlaybackFromSpecialArea() {
         dismissPortraitEditingForTouchpadInput()
         let action = context.isPlaying ? "pause" : "play"
-        callbacks.onTogglePlayback()
+        callbacks.togglePlayback(for: context.interactionMode)
         logTrackpadSpecialAction(action)
     }
 
@@ -919,6 +919,7 @@ struct SubtitleSegmentsPanelView: View {
         var fields: [String: AutomationLogValue] = [
             "action": .string(action),
             "control": .string(control),
+            "interaction_mode": .string(context.interactionMode.rawValue),
             "routes_special_navigation_to_text_editing": .bool(shouldRouteSpecialPreviousNextToTextEditing),
             "has_text_navigation_context": .bool(shouldRouteSpecialPreviousNextToTextEditing),
             "controller_has_text_navigation_context": .bool(controllerHasTextNavigationContext),

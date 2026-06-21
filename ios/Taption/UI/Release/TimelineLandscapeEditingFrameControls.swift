@@ -299,7 +299,9 @@ struct TimelineLandscapeEditingSpecialButtonsFrameView: View {
             showsRecordPremiumBadge: false,
             isEnabled: true,
             isEditingText: true,
-            onTogglePlayback: callbacks.onTogglePlayback,
+            onTogglePlayback: {
+                callbacks.togglePlayback(for: context.interactionMode)
+            },
             onToggleSelectedSubtitleLoopPlayback: callbacks.onToggleSelectedSubtitleLoopPlayback,
             onScriptPrevious: {
                 callbacks.onKeyboardNavigationMoveUp()

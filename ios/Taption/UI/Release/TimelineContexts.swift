@@ -1,5 +1,10 @@
 import SwiftUI
 
+enum TimelineInteractionMode: String, Equatable, Sendable {
+    case normal
+    case subtitleEditing = "subtitle_editing"
+}
+
 /// Consolidated read-only state and configuration context for timeline view components.
 /// This struct groups properties that were previously drilled down step-by-step
 /// from `EditorCanvasView` to `SubtitleSegmentsPanelView`, `SubtitleFrameTrackView`, and others.
@@ -143,6 +148,10 @@ struct TimelinePresentationContext {
             || suppressesInlineTextFocusAcquisition
     }
 
+    var interactionMode: TimelineInteractionMode {
+        isTimelineTextEditingOrPreservingKeyboard ? .subtitleEditing : .normal
+    }
+
     // Bindings passed through context
 
     /// Binding to the timeline's zoom status
@@ -190,7 +199,8 @@ struct TimelineInteractionCallbacks {
     let onFinishSubtitleSegmentMove: (UUID, Int) -> Void
     let onAssignNextSpeaker: (UUID) -> Void
     let onScrubToFrame: (Int, Bool) -> Void
-    let onTogglePlayback: () -> Void
+    let onTogglePlaybackNormal: () -> Void
+    let onTogglePlaybackEditing: () -> Void
     let onToggleSelectedSubtitleLoopPlayback: () -> Void
     let onSelectPreviousVoiceScriptSegment: () -> Void
     let onSelectNextVoiceScriptSegment: () -> Void
@@ -225,4 +235,13 @@ struct TimelineInteractionCallbacks {
     let onConfirmVoiceInputSpeechSession: () -> Void
     let onCancelVoiceInputPanels: () -> Void
     let onPlayheadSnapChanged: (Bool) -> Void
+
+    func togglePlayback(for mode: TimelineInteractionMode) {
+        switch mode {
+        case .normal:
+            onTogglePlaybackNormal()
+        case .subtitleEditing:
+            onTogglePlaybackEditing()
+        }
+    }
 }

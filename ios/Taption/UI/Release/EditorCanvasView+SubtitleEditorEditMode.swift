@@ -45,6 +45,37 @@ extension EditorCanvasView {
         )
     }
 
+    func togglePlaybackFromSubtitleEditingTimeline() {
+        let shouldPreserveEditingContext =
+            editingTimelineSubtitleID != nil
+            || isTimelineSubtitleTextFocused
+            || textInputNavigationController.shouldRouteSpecialNavigationToTextEditing
+            || textInputNavigationController.hasAnyActiveTextInputRegistration
+        let shouldOpenKeyboardNavigationInteraction =
+            shouldPreserveEditingContext
+            && !textInputNavigationController.isKeyboardNavigationInteractionActive
+        logEditorInteractionTrace(
+            action: "timeline_playback_toggle",
+            phase: shouldPreserveEditingContext ? "editing_route" : "normal_fallback",
+            source: "timeline",
+            fields: [
+                "will_preserve_editing_context": .bool(shouldPreserveEditingContext),
+                "will_open_keyboard_navigation_interaction": .bool(shouldOpenKeyboardNavigationInteraction),
+                "interaction_mode": .string(TimelineInteractionMode.subtitleEditing.rawValue)
+            ],
+            flush: true
+        )
+        if shouldOpenKeyboardNavigationInteraction {
+            beginKeyboardNavigationInteraction()
+        }
+        onTogglePlayback()
+        if shouldOpenKeyboardNavigationInteraction {
+            DispatchQueue.main.async {
+                endKeyboardNavigationInteraction()
+            }
+        }
+    }
+
     func dismissActiveSubtitleEditor() {
         cancelDeferredSubtitleEditTextFocus()
         suppressTimelineInlineTextFocusDuringUserNavigation = false

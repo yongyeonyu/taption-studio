@@ -29,6 +29,11 @@ extension EditorCanvasView {
             "input_kind": .string("editor_trace"),
             "screen": .string("editor"),
             "screen_mode": .string(editorMode.isEditing ? "editor_text_editing" : "editor"),
+            "interaction_mode": .string(
+                editorMode.isEditing
+                    ? TimelineInteractionMode.subtitleEditing.rawValue
+                    : TimelineInteractionMode.normal.rawValue
+            ),
             "source": .string(source),
             "selected_subtitle_id": .string(selectedSubtitleID?.uuidString ?? ""),
             "active_subtitle_id": .string(activeSubtitleID?.uuidString ?? ""),

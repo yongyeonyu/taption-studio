@@ -28,6 +28,18 @@ struct SubtitleGlobalCanvasSnapshot: Equatable, Sendable {
     let overlapCount: Int
     let segments: [SubtitleGlobalCanvasSegment]
 
+    static func previewFrame(
+        navigationFocusFrame: Int?,
+        currentFrame: Int,
+        totalFrames: Int,
+        followsPlaybackCentered: Bool
+    ) -> Int {
+        let frame = followsPlaybackCentered
+            ? currentFrame
+            : navigationFocusFrame ?? currentFrame
+        return FrameClockSync.clampedFrame(frame, totalFrames: max(totalFrames, 1))
+    }
+
     static func make(
         subtitles: [SubtitleSegment],
         currentFrame: Int,

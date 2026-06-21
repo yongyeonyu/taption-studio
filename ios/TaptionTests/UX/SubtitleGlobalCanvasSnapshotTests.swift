@@ -56,6 +56,35 @@ struct SubtitleGlobalCanvasSnapshotTests {
         #expect(snapshot.viewportEndFraction == 0.375)
     }
 
+    @Test func playbackPreviewFrameIgnoresStaleNavigationFocus() {
+        let frame = SubtitleGlobalCanvasSnapshot.previewFrame(
+            navigationFocusFrame: 45,
+            currentFrame: 90,
+            totalFrames: 180,
+            followsPlaybackCentered: true
+        )
+
+        #expect(frame == 90)
+    }
+
+    @Test func playbackViewportFractionsMoveWithCurrentFrame() {
+        let subtitle = SubtitleSegment(index: 1, start: 0, end: 6, text: "Wide")
+        let snapshot = SubtitleGlobalCanvasSnapshot.make(
+            subtitles: [subtitle],
+            currentFrame: 90,
+            totalFrames: 180,
+            fps: 30,
+            overlappingSubtitleIDs: [],
+            zoomState: TimelineZoomState(scale: 4),
+            viewportState: TimelineViewportState(contentOffsetX: -450),
+            viewportWidth: 900,
+            followsPlaybackCentered: true
+        )
+
+        #expect(snapshot.viewportStartFraction == 0.375)
+        #expect(snapshot.viewportEndFraction == 0.625)
+    }
+
     @Test func globalCanvasSeekMapsViewportXToFrame() {
         let snapshot = SubtitleGlobalCanvasSnapshot.make(
             subtitles: [],

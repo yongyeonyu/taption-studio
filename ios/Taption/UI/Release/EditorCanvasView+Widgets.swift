@@ -408,7 +408,13 @@ extension EditorCanvasView {
                 preservesKeyboardOnTouch: preservesVideoKeyboardOnTouch,
                 onKeyboardPreservingTouchBegan: beginKeyboardNavigationInteraction,
                 onKeyboardPreservingTouchEnded: endKeyboardNavigationInteraction,
-                onTogglePlayback: onTogglePlayback,
+                onTogglePlayback: {
+                    if isEditingOrRetainingKeyboard(editorUIMode: editorUIMode) {
+                        togglePlaybackFromSubtitleEditingTimeline()
+                    } else {
+                        onTogglePlayback()
+                    }
+                },
                 onSeekZero: onSeekZero,
                 onRequestFrameJump: requestVideoFrameJump,
                 onRequestVideoInfo: requestVideoInfo
@@ -606,7 +612,8 @@ extension EditorCanvasView {
                         onAssignNextSpeaker(segmentID, nil, nil)
                     },
                     onScrubToFrame: scrubGlobalCanvasTimelineNavigation,
-                    onTogglePlayback: onTogglePlayback,
+                    onTogglePlaybackNormal: onTogglePlayback,
+                    onTogglePlaybackEditing: togglePlaybackFromSubtitleEditingTimeline,
                     onToggleSelectedSubtitleLoopPlayback: onToggleSelectedSubtitleLoopPlayback,
                     onSelectPreviousVoiceScriptSegment: onSelectPreviousVoiceScriptSegment,
                     onSelectNextVoiceScriptSegment: onSelectNextVoiceScriptSegment,
@@ -737,7 +744,13 @@ extension EditorCanvasView {
                 isPlaying: isPlaying,
                 onJumpBackward: onJumpBackward,
                 onStepBackwardFrame: onStepBackwardFrame,
-                onTogglePlayback: onTogglePlayback,
+                onTogglePlayback: {
+                    if isEditingOrRetainingKeyboard(editorUIMode: editorUIMode) {
+                        togglePlaybackFromSubtitleEditingTimeline()
+                    } else {
+                        onTogglePlayback()
+                    }
+                },
                 onStepForwardFrame: onStepForwardFrame,
                 onJumpForward: onJumpForward,
                 onSaveSRT: {

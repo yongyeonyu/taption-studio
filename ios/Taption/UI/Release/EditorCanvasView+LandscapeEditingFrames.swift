@@ -264,7 +264,7 @@ extension EditorCanvasView {
                     )
                 },
                 onStepBackwardFrame: onStepBackwardFrame,
-                onTogglePlayback: onTogglePlayback,
+                onTogglePlayback: togglePlaybackFromSubtitleEditingTimeline,
                 onStepForwardFrame: onStepForwardFrame,
                 onJumpForward: {
                     handleLandscapeEditingPlaybackBoundaryJump(

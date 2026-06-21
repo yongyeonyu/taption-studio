@@ -134,7 +134,8 @@ extension EditorCanvasView {
                 onAssignNextSpeaker(segmentID, nil, nil)
             },
             onScrubToFrame: scrubGlobalCanvasTimelineNavigation,
-            onTogglePlayback: onTogglePlayback,
+            onTogglePlaybackNormal: onTogglePlayback,
+            onTogglePlaybackEditing: togglePlaybackFromSubtitleEditingTimeline,
             onToggleSelectedSubtitleLoopPlayback: onToggleSelectedSubtitleLoopPlayback,
             onSelectPreviousVoiceScriptSegment: onSelectPreviousVoiceScriptSegment,
             onSelectNextVoiceScriptSegment: onSelectNextVoiceScriptSegment,
