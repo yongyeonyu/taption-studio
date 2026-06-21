@@ -64,6 +64,122 @@ extension EditorCanvasView {
         )
     }
 
+    func handleSelectedSubtitleIDChange(oldValue: UUID?, newValue: UUID?) {
+        logEditorInteractionTrace(
+            action: "selected_subtitle_change",
+            phase: "observed",
+            source: "model",
+            fields: [
+                "old_selected_subtitle_id": .string(oldValue?.uuidString ?? ""),
+                "new_selected_subtitle_id": .string(newValue?.uuidString ?? "")
+            ],
+            flush: true
+        )
+        requestForcedVoiceInputSpeechPanelIfNeeded()
+        if voiceScriptState.isActive, let newValue {
+            timelineSelectionFollowBehavior = .center
+            timelineSelectionFocusToken = "voice-script-select:\(newValue.uuidString):\(UUID().uuidString)"
+        }
+        if suppressTextFocusTransferDuringPlaybackSelectionChange(newValue) {
+            return
+        }
+        if !editorMode.isEditing {
+            editorMode = .normal(selectedID: newValue)
+            return
+        }
+        guard let id = newValue else { return }
+
+        let isTimelineNavigationSelectionSource =
+            subtitleEditorScrollFollowSource == .globalCanvas
+            || subtitleEditorScrollFollowSource == .timelineTrackpad
+        let isTimelineNavigationSelection =
+            isTimelineNavigationSelectionSource
+            && ProcessInfo.processInfo.systemUptime
+                < suppressTextEditingTransferForTimelineNavigationUntil
+        guard !isTimelineNavigationSelection else {
+            editorMode = editorMode.updatingSelectedSubtitleID(id)
+            logEditorInteractionTrace(
+                action: "selected_subtitle_change",
+                phase: "applied_without_text_transfer",
+                source: "model",
+                fields: [
+                    "new_selected_subtitle_id": .string(id.uuidString),
+                    "suppressed_text_transfer": .bool(true),
+                    "suppression_source": .string(String(describing: subtitleEditorScrollFollowSource))
+                ],
+                flush: true
+            )
+            return
+        }
+
+        let currentEditingID = editingSubtitleEditorID ?? editingTimelineSubtitleID
+        let isFastNavigationFocusTarget = textInputNavigationController.isFastNavigationFocusTarget(id)
+        let isExistingEditingTarget = currentEditingID == id
+        let stalePendingTransferID = textInputNavigationController.pendingSubtitleEditorTransferTargetID
+        let clearedStalePendingTransfer =
+            isExistingEditingTarget
+            && stalePendingTransferID != nil
+            && stalePendingTransferID != id
+
+        if clearedStalePendingTransfer {
+            textInputNavigationController.cancelPendingSubtitleEditorTransfer(
+                preservingKeyboardFor: id
+            )
+        }
+
+        if !isFastNavigationFocusTarget && !isExistingEditingTarget {
+            prepareTextEditingTransferIfNeeded(to: id)
+        }
+        editorMode = editorMode.updatingSelectedSubtitleID(id)
+        if isFastNavigationFocusTarget {
+            editorMode = editorMode.updatingEditingTarget(
+                id,
+                focusState: .pendingAcquisition
+            )
+        } else if !isExistingEditingTarget {
+            editorMode = editorMode.updatingEditingTarget(
+                id,
+                focusState: .transferring
+            )
+        }
+        logEditorInteractionTrace(
+            action: "selected_subtitle_change",
+            phase: isExistingEditingTarget
+                ? "applied_existing_editing_target"
+                : "applied_text_transfer",
+            source: "model",
+            fields: [
+                "new_selected_subtitle_id": .string(id.uuidString),
+                "is_fast_navigation_focus_target": .bool(isFastNavigationFocusTarget),
+                "is_existing_editing_target": .bool(isExistingEditingTarget),
+                "cleared_stale_pending_transfer": .bool(clearedStalePendingTransfer),
+                "stale_pending_transfer_id": .string(stalePendingTransferID?.uuidString ?? "")
+            ],
+            flush: true
+        )
+    }
+
+    func suppressTextFocusTransferDuringPlaybackSelectionChange(_ newValue: UUID?) -> Bool {
+        guard editorMode.isEditing,
+              isPlaying,
+              let id = newValue else {
+            return false
+        }
+        editorMode = editorMode.updatingSelectedSubtitleID(id)
+        logEditorInteractionTrace(
+            action: "selected_subtitle_change",
+            phase: "focus_transfer_suppressed_during_playback",
+            source: "playback",
+            fields: [
+                "new_selected_subtitle_id": .string(id.uuidString),
+                "preserved_editing_session": .bool(true),
+                "active_subtitle_sync_source": .string("playback_active_subtitle_sync")
+            ],
+            flush: true
+        )
+        return true
+    }
+
     func activeTextEditingTransferTargetID(fallback segmentID: UUID) -> UUID {
         textInputNavigationController.pendingSubtitleEditorTransferTargetID ?? segmentID
     }
