@@ -449,12 +449,16 @@ extension ContentViewModel {
     
         func orderedRealSubtitleSegments(withIDs segmentIDs: [UUID]) -> [SubtitleSegment] {
             let selectedIDs = Set(segmentIDs)
-            return subtitles
-                .filter { selectedIDs.contains($0.id) && !$0.isGap }
-                .sorted { lhs, rhs in
-                    if lhs.start == rhs.start { return lhs.index < rhs.index }
-                    return lhs.start < rhs.start
-                }
+            var ordered: [SubtitleSegment] = []
+            ordered.reserveCapacity(min(subtitles.count, selectedIDs.count))
+            for segment in subtitles where selectedIDs.contains(segment.id) && !segment.isGap {
+                ordered.append(segment)
+            }
+            ordered.sort { lhs, rhs in
+                if lhs.start == rhs.start { return lhs.index < rhs.index }
+                return lhs.start < rhs.start
+            }
+            return ordered
         }
     
         func orderedRealSubtitleSelection(for selection: SubtitleSegmentSelectionActionState) -> [SubtitleSegment] {

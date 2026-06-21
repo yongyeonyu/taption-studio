@@ -19,6 +19,34 @@ extension ContentViewModel {
             .joined(separator: "\n")
     }
 
+    private func renumberedSubtitles(
+        replacing selectedIDs: Set<UUID>,
+        with merged: SubtitleSegment
+    ) -> [SubtitleSegment] {
+        guard !selectedIDs.isEmpty else {
+            return SubtitleTimelineRows.renumber(subtitles + [merged])
+        }
+        var updated: [SubtitleSegment] = []
+        updated.reserveCapacity(max(1, subtitles.count - selectedIDs.count + 1))
+        var didInsertMergedSegment = false
+
+        for segment in subtitles {
+            if selectedIDs.contains(segment.id) {
+                if !didInsertMergedSegment {
+                    updated.append(merged)
+                    didInsertMergedSegment = true
+                }
+            } else {
+                updated.append(segment)
+            }
+        }
+
+        if !didInsertMergedSegment {
+            updated.append(merged)
+        }
+        return SubtitleTimelineRows.renumber(updated)
+    }
+
     func mergeSubtitleSegments(_ proposal: SubtitleSegmentMergeProposal, mergeStyle: SubtitleMergeStyle = .singleLine) {
         let ordered = orderedRealSubtitleSegments(withIDs: proposal.selectedSegmentIDs)
         guard ordered.count >= 2 else { return }
@@ -136,9 +164,10 @@ extension ContentViewModel {
             replacing: primary.id,
             removing: removedSegmentIDs
         )
-        subtitles = subtitles.filter { $0.id != left.id && $0.id != right.id }
-        subtitles.append(merged)
-        subtitles = SubtitleTimelineRows.renumber(subtitles)
+        subtitles = renumberedSubtitles(
+            replacing: Set([left.id, right.id]),
+            with: merged
+        )
         selectedSubtitleID = merged.id
         if voiceScriptState.isActive {
             voiceScriptState.selectedSegmentID = merged.id
@@ -296,9 +325,10 @@ extension ContentViewModel {
         )
 
         let selectedIDs = Set(selection.selectedSegmentIDs)
-        subtitles = subtitles.filter { !selectedIDs.contains($0.id) }
-        subtitles.append(merged)
-        subtitles = SubtitleTimelineRows.renumber(subtitles)
+        subtitles = renumberedSubtitles(
+            replacing: selectedIDs,
+            with: merged
+        )
 
         syncVoiceScriptRecordingState(
             replacing: anchor.id,

@@ -352,17 +352,72 @@ struct SubtitleActionGridButton: View {
     let accessibilityID: String
     let action: () -> Void
 
+    @State private var isProcessing = false
+
     var body: some View {
-        Button(title, action: action)
-            .buttonStyle(.plain)
-            .font(.system(size: 15, weight: .bold))
-            .foregroundStyle(Color.black.opacity(enabled ? 1 : 0.5))
+        Button(action: performAction) {
+            ZStack {
+                Text(title)
+                    .font(.system(size: 15, weight: .bold))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.72)
+
+                if isProcessing {
+                    ProgressView()
+                        .controlSize(.small)
+                        .tint(.black)
+                        .scaleEffect(0.62)
+                        .frame(maxWidth: .infinity, alignment: .trailing)
+                        .padding(.trailing, 10)
+                        .allowsHitTesting(false)
+                }
+            }
             .frame(maxWidth: .infinity)
             .frame(height: 40)
-            .background(background.opacity(enabled ? 1 : 0.48))
-            .opacity(enabled ? 1 : 0.62)
-            .disabled(!enabled)
+        }
+            .buttonStyle(
+                SubtitleActionGridButtonStyle(
+                    background: background,
+                    enabled: enabled,
+                    isProcessing: isProcessing
+                )
+            )
+            .disabled(!enabled || isProcessing)
             .accessibilityIdentifier(accessibilityID)
+    }
+
+    private func performAction() {
+        guard enabled, !isProcessing else { return }
+        withAnimation(.easeOut(duration: 0.08)) {
+            isProcessing = true
+        }
+        Task { @MainActor in
+            try? await Task.sleep(nanoseconds: 45_000_000)
+            action()
+            try? await Task.sleep(nanoseconds: 120_000_000)
+            isProcessing = false
+        }
+    }
+}
+
+private struct SubtitleActionGridButtonStyle: ButtonStyle {
+    let background: Color
+    let enabled: Bool
+    let isProcessing: Bool
+
+    func makeBody(configuration: Configuration) -> some View {
+        let active = configuration.isPressed || isProcessing
+        configuration.label
+            .foregroundStyle(Color.black.opacity(enabled ? 1 : 0.5))
+            .background(background.opacity(enabled ? (active ? 0.78 : 1) : 0.48))
+            .overlay(
+                Rectangle()
+                    .stroke(Color.white.opacity(active ? 0.95 : 0), lineWidth: 2)
+            )
+            .scaleEffect(active ? 0.96 : 1)
+            .brightness(active ? -0.06 : 0)
+            .opacity(enabled ? 1 : 0.62)
+            .animation(.easeOut(duration: 0.08), value: active)
     }
 }
 

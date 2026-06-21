@@ -834,6 +834,30 @@ extension ContentViewModelTests {
         #expect(model.canUndoSubtitleEdit == true)
     }
 
+    @Test func mergeSubtitleSegmentsPreservesLargeTimelineOrderAndIndices() {
+        let model = ContentViewModel(previewMode: false)
+        model.subtitles = (0..<400).map { offset in
+            SubtitleSegment(
+                index: offset + 1,
+                start: Double(offset),
+                end: Double(offset) + 0.8,
+                text: "S\(offset)"
+            )
+        }
+        let left = model.subtitles[150]
+        let right = model.subtitles[151]
+
+        model.mergeSubtitleSegments(leftSegmentID: left.id, rightSegmentID: right.id)
+
+        #expect(model.subtitles.count == 399)
+        #expect(model.subtitles.map(\.index) == Array(1...399))
+        #expect(model.subtitles[150].id == left.id)
+        #expect(model.subtitles[150].start == left.start)
+        #expect(model.subtitles[150].end == right.end)
+        #expect(model.subtitles[150].text == "S150 S151")
+        #expect(model.subtitles[151].text == "S152")
+    }
+
     @Test func mergeSubtitleProposalKeepsDraggedCurrentWhileCombiningPreviousAndCurrentInTimelineOrder() {
         let recorder = AutomationEventRecorder()
         let model = ContentViewModel(previewMode: false, automationLogger: { event, fields in
