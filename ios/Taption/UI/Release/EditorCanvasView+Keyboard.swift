@@ -672,6 +672,10 @@ extension EditorCanvasView {
             if isEditingTextInputMode(mode, segmentID: segmentID) {
                 editorMode = .normal(selectedID: selectedSubtitleID)
             }
+            clearTimelineNavigationFocusForEditingExit(
+                reason: "explicit_keyboard_hide_suppressed_refocus",
+                source: "\(mode)"
+            )
             logEditorInteractionTrace(
                 action: "text_focus",
                 phase: "suppressed_refocus_for_explicit_hide",
@@ -859,6 +863,10 @@ extension EditorCanvasView {
                 if isEditingTimelineSegment {
                     editorMode = .normal(selectedID: selectedSubtitleID)
                     textInputNavigationController.cancelPendingSubtitleEditorTransfer()
+                    clearTimelineNavigationFocusForEditingExit(
+                        reason: "same_segment_guard_failed",
+                        source: "\(mode)"
+                    )
                     logEditorInteractionTrace(
                         action: "text_focus",
                         phase: "blur_dropped_to_normal",
@@ -908,6 +916,10 @@ extension EditorCanvasView {
         } else if isEditingTextInputMode(mode, segmentID: segmentID) {
             editorMode = .normal(selectedID: selectedSubtitleID)
             textInputNavigationController.cancelPendingSubtitleEditorTransfer()
+            clearTimelineNavigationFocusForEditingExit(
+                reason: "text_focus_blur_dropped_to_normal",
+                source: "\(mode)"
+            )
             logEditorInteractionTrace(
                 action: "text_focus",
                 phase: "blur_dropped_to_normal",

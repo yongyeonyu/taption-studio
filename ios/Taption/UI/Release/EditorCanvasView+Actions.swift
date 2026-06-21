@@ -182,6 +182,36 @@ extension EditorCanvasView {
         )
     }
 
+    func clearTimelineNavigationFocusForEditingExit(
+        reason: String,
+        source: String
+    ) {
+        let previousFocusFrame = timelineNavigationFocusFrame
+        let hadSelectionFocusToken = timelineSelectionFocusToken != nil
+        let previousScrollFollowSource = subtitleEditorScrollFollowSource
+        guard previousFocusFrame != nil
+            || hadSelectionFocusToken
+            || previousScrollFollowSource != .none else {
+            return
+        }
+        timelineNavigationFocusFrame = nil
+        timelineSelectionFocusToken = nil
+        subtitleEditorScrollFollowSource = .none
+        logEditorInteractionTrace(
+            action: "timeline_navigation_focus",
+            phase: "cleared_for_editing_exit",
+            source: source,
+            fields: [
+                "reason": .string(reason),
+                "stale_focus_frame": .int(previousFocusFrame ?? -1),
+                "had_selection_focus_token": .bool(hadSelectionFocusToken),
+                "previous_scroll_follow_source": .string("\(previousScrollFollowSource)"),
+                "current_frame": .int(videoState.currentFrame)
+            ],
+            flush: true
+        )
+    }
+
     func togglePlaybackFromNormalTimeline(source: String = "timeline") {
         let willStartPlayback = !isPlaying
         releaseTransientEditingStateForNormalTimelineNavigationIfNeeded(
