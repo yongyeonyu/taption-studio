@@ -310,12 +310,19 @@ extension ContentViewModel {
                 return override
             }
             let photoLibraryIdentity = selectedPhotoLibraryVideoIdentifier.map { "photo_library:\($0)" }
-            let rawIdentity = loadedAISSProjectURL?.standardizedFileURL.path
-                ?? projectEditableFinalTrackURL?.standardizedFileURL.path
+            let mediaIdentity = selectedVideoURL?.standardizedFileURL.path ?? photoLibraryIdentity
+            let subtitleIdentity = projectEditableFinalTrackURL?.standardizedFileURL.path
                 ?? selectedSrtURL?.standardizedFileURL.path
-                ?? selectedVideoURL?.standardizedFileURL.path
-                ?? photoLibraryIdentity
-                ?? "untitled"
+            let rawIdentity: String
+            if let projectPath = loadedAISSProjectURL?.standardizedFileURL.path {
+                rawIdentity = projectPath
+            } else if let subtitleIdentity, let mediaIdentity {
+                rawIdentity = "subtitle:\(subtitleIdentity)|media:\(mediaIdentity)"
+            } else {
+                rawIdentity = subtitleIdentity
+                    ?? mediaIdentity
+                    ?? "untitled"
+            }
             return SubtitleAutosaveBackupContext(
                 displayStem: subtitleAutosaveDisplayStem,
                 rawIdentity: rawIdentity

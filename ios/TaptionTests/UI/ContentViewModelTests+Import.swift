@@ -487,6 +487,128 @@ extension ContentViewModelTests {
         #expect(recorder.events.contains { $0.0 == "recent_project_opened" })
     }
 
+    @Test func loadingPhotoVideoThenSRTRecordsMixedMediaSessionAsRecent() throws {
+        let suiteName = "ContentViewModelTests.\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suiteName))
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+        let model = ContentViewModel(
+            previewMode: false,
+            recentProjectStore: RecentProjectStore(defaults: defaults)
+        )
+        let fixture = try makePairedFixture(stem: "photos_then_srt")
+        let video = PhotoLibraryVideoPlaybackAsset(
+            localIdentifier: "photos-first-id",
+            displayName: "Camera Roll.mov",
+            asset: AVURLAsset(url: URL(fileURLWithPath: "/tmp/photos-first.mov"))
+        )
+
+        model.loadPhotoLibraryVideo(video)
+        #expect(model.recentProjects.isEmpty)
+
+        #expect(model.loadSrt(from: fixture.srtURL))
+
+        let recent = try #require(model.recentProjects.first)
+        #expect(recent.sourceKind == .mediaSession)
+        #expect(recent.path == fixture.srtURL.standardizedFileURL.path)
+        #expect(recent.subtitlePath == fixture.srtURL.standardizedFileURL.path)
+        #expect(recent.photoLibraryVideoIdentifier == "photos-first-id")
+    }
+
+    @Test func loadingSRTThenPhotoVideoRecordsMixedMediaSessionAsRecent() throws {
+        let suiteName = "ContentViewModelTests.\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suiteName))
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+        let model = ContentViewModel(
+            previewMode: false,
+            recentProjectStore: RecentProjectStore(defaults: defaults)
+        )
+        let fixture = try makePairedFixture(stem: "srt_then_photos")
+        let video = PhotoLibraryVideoPlaybackAsset(
+            localIdentifier: "photos-second-id",
+            displayName: "Album Clip.mov",
+            asset: AVURLAsset(url: URL(fileURLWithPath: "/tmp/photos-second.mov"))
+        )
+
+        #expect(model.loadSrt(from: fixture.srtURL))
+        #expect(model.recentProjects.isEmpty)
+
+        model.loadPhotoLibraryVideo(video)
+
+        let recent = try #require(model.recentProjects.first)
+        #expect(recent.sourceKind == .mediaSession)
+        #expect(recent.subtitlePath == fixture.srtURL.standardizedFileURL.path)
+        #expect(recent.photoLibraryVideoIdentifier == "photos-second-id")
+    }
+
+    @Test func openingRecentMixedMediaSessionDoesNotFallbackToOlderAISSProject() throws {
+        let suiteName = "ContentViewModelTests.\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suiteName))
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+        let store = RecentProjectStore(defaults: defaults)
+        let oldProject = try makeAISSProjectFixture()
+        let mixedFixture = try makePairedFixture(stem: "mixed_recent")
+        _ = store.recordProject(
+            url: oldProject.projectURL,
+            now: Date(timeIntervalSince1970: 1)
+        )
+        _ = store.recordMediaSession(
+            subtitleURL: mixedFixture.srtURL,
+            videoURL: nil,
+            photoLibraryVideoIdentifier: "photos-recent-id",
+            displayName: "Mixed Recent",
+            autosaveContext: SubtitleAutosaveBackupContext(
+                displayStem: "Mixed Recent",
+                rawIdentity: "mixed-recent"
+            ),
+            now: Date(timeIntervalSince1970: 2)
+        )
+        let model = ContentViewModel(
+            previewMode: false,
+            recentProjectStore: store
+        )
+
+        let recent = try #require(model.recentProjects.first)
+        #expect(recent.sourceKind == .mediaSession)
+
+        model.openRecentProject(recent)
+
+        #expect(model.loadedAISSProjectURL == nil)
+        #expect(model.selectedSrtURL?.standardizedFileURL.path == mixedFixture.srtURL.standardizedFileURL.path)
+        #expect(model.selectedPhotoLibraryVideoIdentifier == "photos-recent-id")
+        #expect(model.subtitles.map(\.text) == ["Hello from SRT"])
+    }
+
+    @Test func autosaveRestorePreselectsPhotoVideoBeforeRestoringSRT() throws {
+        let suiteName = "ContentViewModelTests.\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suiteName))
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+        let model = ContentViewModel(
+            previewMode: false,
+            recentProjectStore: RecentProjectStore(defaults: defaults)
+        )
+        let fixture = try makePairedFixture(stem: "autosave_photos_srt")
+        let metadata = SubtitleAutosaveBackupMetadata(
+            savedAt: Date(timeIntervalSince1970: 0),
+            trigger: "test",
+            sourceDisplayName: fixture.srtURL.lastPathComponent,
+            subtitleCount: 1,
+            changedSegmentCount: 1,
+            projectPath: nil,
+            subtitlePath: fixture.srtURL.standardizedFileURL.path,
+            videoPath: nil,
+            photoLibraryVideoIdentifier: "photos-autosave-id",
+            subtitleMetadata: nil
+        )
+
+        #expect(model.restoreAutosaveLinkedSourceIfPossible(from: metadata))
+
+        #expect(model.selectedSrtURL?.standardizedFileURL.path == fixture.srtURL.standardizedFileURL.path)
+        #expect(model.selectedPhotoLibraryVideoIdentifier == "photos-autosave-id")
+        #expect(model.loadedAISSProjectURL == nil)
+        #expect(model.recentProjects.first?.sourceKind == .mediaSession)
+        #expect(model.recentProjects.first?.photoLibraryVideoIdentifier == "photos-autosave-id")
+    }
+
     @Test func missingRecentProjectIsRemovedAndReportsEnglishStatus() throws {
         let suiteName = "ContentViewModelTests.\(UUID().uuidString)"
         let defaults = try #require(UserDefaults(suiteName: suiteName))

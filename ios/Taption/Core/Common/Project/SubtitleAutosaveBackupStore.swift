@@ -1,6 +1,6 @@
 import Foundation
 
-struct SubtitleAutosaveBackupContext: Equatable, Sendable {
+nonisolated struct SubtitleAutosaveBackupContext: Codable, Equatable, Sendable {
     let displayStem: String
     let stableID: String
 

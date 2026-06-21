@@ -43,6 +43,7 @@ nonisolated struct AISSProjectMappedFields: Equatable, Sendable {
     let totalFrames: Int
     let totalDuration: TimeInterval
     let mediaAsset: MediaAsset?
+    let photoLibraryVideoIdentifier: String?
     let clips: [AISSProjectMappedClip]
     let timelineState: TimelineState
     let subtitleStorage: String
@@ -88,7 +89,11 @@ private nonisolated enum AISSProjectFieldMapper {
         let mappedClips = document.timeline.clips.enumerated().map { offset, clip in
             mappedClip(clip, orderFallback: offset, document: document, projectFPS: fps)
         }
-        let primaryMediaURL = resolvedPrimaryMediaURL(for: document)
+        let photoLibraryVideoIdentifier = photoLibraryIdentifier(for: document)
+        let primaryMediaURL = resolvedPrimaryMediaURL(
+            for: document,
+            photoLibraryVideoIdentifier: photoLibraryVideoIdentifier
+        )
         let mediaAsset = mediaAsset(for: document, primaryMediaURL: primaryMediaURL)
         let playheadFrame = clamped(
             frame(for: document.editorState.lastPlayhead ?? 0, fps: fps),
@@ -106,6 +111,7 @@ private nonisolated enum AISSProjectFieldMapper {
             totalFrames: totalFrames,
             totalDuration: totalDuration,
             mediaAsset: mediaAsset,
+            photoLibraryVideoIdentifier: photoLibraryVideoIdentifier,
             clips: mappedClips,
             timelineState: TimelineState(
                 playheadTime: time(for: playheadFrame, fps: fps),
@@ -210,13 +216,23 @@ private nonisolated enum AISSProjectFieldMapper {
         return MediaAsset(
             kind: mediaKind(from: document.video.mediaKind),
             url: url,
-            displayName: displayName(for: url, fallbackPath: document.video.primaryPath),
+            displayName: displayName(
+                for: url,
+                fallbackPath: document.video.displayName.nilIfEmpty ?? document.video.primaryPath
+            ),
             duration: document.video.duration > 0 ? document.video.duration : nil,
             sourceSize: sourceSize(width: document.video.width, height: document.video.height)
         )
     }
 
-    private static func resolvedPrimaryMediaURL(for document: AISSProjectDocument) -> URL? {
+    private static func resolvedPrimaryMediaURL(
+        for document: AISSProjectDocument,
+        photoLibraryVideoIdentifier: String?
+    ) -> URL? {
+        if let photoLibraryVideoIdentifier,
+           let url = photoLibraryURL(for: photoLibraryVideoIdentifier) {
+            return url
+        }
         if let url = resolvedURL(for: document.video.primaryPath, document: document) {
             return url
         }
@@ -224,6 +240,41 @@ private nonisolated enum AISSProjectFieldMapper {
             return resolvedURL(for: firstPath, document: document)
         }
         return document.editorState.mediaFiles.compactMap { resolvedURL(for: $0, document: document) }.first
+    }
+
+    private static func photoLibraryIdentifier(for document: AISSProjectDocument) -> String? {
+        let explicitSource = document.video.mediaSource
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+            .lowercased()
+        let explicitID = document.video.photoLibraryIdentifier
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+            .nilIfEmpty
+        if explicitSource == "photo_library", let explicitID {
+            return explicitID
+        }
+        if let explicitID {
+            return explicitID
+        }
+        if let url = resolvedURL(for: document.video.primaryPath, document: document),
+           url.scheme?.lowercased() == "ph" {
+            return photoLibraryIdentifier(from: url)
+        }
+        return nil
+    }
+
+    private static func photoLibraryURL(for identifier: String) -> URL? {
+        let encoded = identifier.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? identifier
+        return URL(string: "ph://\(encoded)")
+    }
+
+    private static func photoLibraryIdentifier(from url: URL) -> String? {
+        guard url.scheme?.lowercased() == "ph" else { return nil }
+        let prefix = "ph://"
+        let raw = url.absoluteString.hasPrefix(prefix)
+            ? String(url.absoluteString.dropFirst(prefix.count))
+            : "\(url.host ?? "")\(url.path)"
+        let decoded = raw.removingPercentEncoding ?? raw
+        return decoded.trimmingCharacters(in: .whitespacesAndNewlines).nilIfEmpty
     }
 
     private static func resolvedURL(for path: String, document: AISSProjectDocument) -> URL? {
@@ -293,10 +344,14 @@ private nonisolated enum AISSProjectFieldMapper {
     }
 
     private static func displayName(for url: URL?, fallbackPath: String) -> String {
+        let fallbackName = URL(fileURLWithPath: fallbackPath).lastPathComponent
+        if url?.scheme?.lowercased() == "ph", !fallbackName.isEmpty {
+            return fallbackName
+        }
         if let url, !url.lastPathComponent.isEmpty {
             return url.lastPathComponent
         }
-        return URL(fileURLWithPath: fallbackPath).lastPathComponent
+        return fallbackName
     }
 
     private static func isEditableFinalTrack(
@@ -367,5 +422,11 @@ private nonisolated enum AISSProjectFieldMapper {
 
     private static func clamped(_ value: Int, lower: Int, upper: Int) -> Int {
         min(max(value, lower), upper)
+    }
+}
+
+private extension String {
+    nonisolated var nilIfEmpty: String? {
+        isEmpty ? nil : self
     }
 }

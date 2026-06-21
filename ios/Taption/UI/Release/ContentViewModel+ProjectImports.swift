@@ -75,19 +75,20 @@ extension ContentViewModel {
                 context: "project_load"
             )
 
-            if let mediaURL = mapped.mediaAsset?.url,
-               mediaURL.scheme?.lowercased() == "ph",
-               let photoLibraryVideoIdentifier = Self.photoLibraryIdentifier(from: mediaURL) {
-                selectedVideoURL?.stopAccessingSecurityScopedResource()
-                selectedVideoURL = nil
-                selectedPhotoLibraryVideoIdentifier = photoLibraryVideoIdentifier
+            let mediaURL = mapped.mediaAsset?.url
+            let photoLibraryVideoIdentifier = mapped.photoLibraryVideoIdentifier
+                ?? mediaURL.flatMap(Self.photoLibraryIdentifier(from:))
+
+            if let mediaURL,
+               mediaURL.scheme?.lowercased() != "ph",
+               FileManager.default.fileExists(atPath: mediaURL.path) {
+                loadVideo(from: mediaURL)
+            } else if let photoLibraryVideoIdentifier {
+                replaceSelectedPhotoLibraryVideo(with: photoLibraryVideoIdentifier)
                 applyProjectTimelineMetadata(mapped)
                 Task { [weak self] in
                     await self?.handlePhotoLibraryVideoSelection(localIdentifier: photoLibraryVideoIdentifier)
                 }
-            } else if let mediaURL = mapped.mediaAsset?.url,
-                      FileManager.default.fileExists(atPath: mediaURL.path) {
-                loadVideo(from: mediaURL)
             } else {
                 applyProjectTimelineMetadata(mapped)
             }
@@ -159,7 +160,45 @@ extension ContentViewModel {
         return trimmed.isEmpty ? nil : trimmed
     }
 
+    func recordRecentMediaSessionIfPossible(reason: String) {
+        guard loadedAISSProjectURL == nil,
+              projectEditableFinalTrackURL == nil,
+              let subtitleURL = activeSRTSaveURL else {
+            return
+        }
+        let photoLibraryVideoIdentifier = selectedPhotoLibraryVideoIdentifier?
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+            .nilIfEmpty
+        guard selectedVideoURL != nil || photoLibraryVideoIdentifier != nil else {
+            return
+        }
+
+        recentProjects = recentProjectStore.recordMediaSession(
+            subtitleURL: subtitleURL,
+            videoURL: selectedVideoURL,
+            photoLibraryVideoIdentifier: photoLibraryVideoIdentifier,
+            displayName: subtitleAutosaveSourceDisplayName,
+            autosaveContext: subtitleAutosaveContext
+        )
+        logAutomation(
+            "recent_media_session_recorded",
+            fields: [
+                "reason": .string(reason),
+                "subtitle_filename": .string(AutomationLogger.pathTail(subtitleURL)),
+                "has_file_video": .bool(selectedVideoURL != nil),
+                "has_photo_video": .bool(photoLibraryVideoIdentifier != nil),
+                "recent_count": .int(recentProjects.count),
+                "status": .string("ok")
+            ]
+        )
+    }
+
     func openRecentProject(_ entry: RecentProjectEntry) {
+        if entry.sourceKind == .mediaSession {
+            openRecentMediaSession(entry)
+            return
+        }
+
         let access = recentProjectStore.resolvedAccess(for: entry)
         defer {
             access.stopAccessingIfNeeded()
@@ -187,5 +226,91 @@ extension ContentViewModel {
             ]
         )
         loadAISSProject(from: access.url)
+    }
+
+    private func openRecentMediaSession(_ entry: RecentProjectEntry) {
+        let access = recentProjectStore.resolvedAccess(for: entry)
+        defer {
+            access.stopAccessingIfNeeded()
+        }
+
+        guard FileManager.default.fileExists(atPath: access.url.path) else {
+            recentProjects = recentProjectStore.removeProject(id: entry.id)
+            statusMessage = AppUIStrings.recentProjectUnavailableMessage
+            logAutomation(
+                "recent_project_unavailable",
+                fields: [
+                    "filename": .string(entry.displayName),
+                    "source_kind": .string(entry.sourceKind.rawValue),
+                    "recent_count": .int(recentProjects.count),
+                    "status": .string("missing")
+                ]
+            )
+            return
+        }
+
+        logAutomation(
+            "recent_project_opened",
+            fields: [
+                "filename": .string(entry.displayName),
+                "source_kind": .string(entry.sourceKind.rawValue),
+                "status": .string("requested")
+            ]
+        )
+
+        selectedVideoURL?.stopAccessingSecurityScopedResource()
+        selectedVideoURL = nil
+        selectedPhotoLibraryVideoIdentifier = nil
+
+        guard loadSrt(from: access.url, allowCompanionFolderFallback: false) else {
+            return
+        }
+
+        let restoredVideoURL: URL?
+        if let videoPath = entry.videoPath?.trimmingCharacters(in: .whitespacesAndNewlines),
+           !videoPath.isEmpty {
+            let videoURL = URL(fileURLWithPath: videoPath)
+            if FileManager.default.fileExists(atPath: videoURL.path) {
+                restoredVideoURL = videoURL
+                loadVideo(from: videoURL)
+            } else {
+                restoredVideoURL = nil
+                logAutomation(
+                    "recent_media_session_video_unavailable",
+                    fields: [
+                        "filename": .string(entry.displayName),
+                        "video_path": .string(videoPath),
+                        "status": .string("missing")
+                    ]
+                )
+            }
+        } else {
+            restoredVideoURL = nil
+        }
+
+        let photoLibraryVideoIdentifier = entry.photoLibraryVideoIdentifier?
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+            .nilIfEmpty
+        if restoredVideoURL == nil,
+           let photoLibraryVideoIdentifier {
+            replaceSelectedPhotoLibraryVideo(with: photoLibraryVideoIdentifier)
+            Task { [weak self] in
+                await self?.handlePhotoLibraryVideoSelection(localIdentifier: photoLibraryVideoIdentifier)
+            }
+        }
+
+        recentProjects = recentProjectStore.recordMediaSession(
+            subtitleURL: access.url,
+            videoURL: restoredVideoURL,
+            photoLibraryVideoIdentifier: photoLibraryVideoIdentifier,
+            displayName: entry.displayName,
+            autosaveContext: entry.autosaveContext
+        )
+    }
+}
+
+private extension String {
+    nonisolated var nilIfEmpty: String? {
+        isEmpty ? nil : self
     }
 }

@@ -77,6 +77,7 @@ extension ContentViewModel {
                     "status": .string("ok")
                 ]
             )
+            recordRecentMediaSessionIfPossible(reason: "autosave_\(reason)")
         } catch {
             logAutomation(
                 "subtitle_autosave_backup_failed",
@@ -209,7 +210,7 @@ extension ContentViewModel {
                 "subtitle_count": .int(snapshot.metadata.subtitleCount),
                 "changed_segment_count": .int(snapshot.metadata.changedSegmentCount),
                 "restored_editable_source": .bool(restoredEditableSource),
-                "restored_video_context": .bool(selectedVideoURL != nil),
+                "restored_video_context": .bool(selectedVideoURL != nil || selectedPhotoLibraryVideoIdentifier != nil),
                 "status": .string("ok")
             ]
         )
@@ -273,6 +274,10 @@ extension ContentViewModel {
             restoredEditableSource = restoreAutosaveProjectIfPossible(projectPath)
         }
 
+        if !restoredEditableSource {
+            restoreAutosaveVideoContextIfPossible(from: metadata)
+        }
+
         if !restoredEditableSource,
            let subtitlePath = metadata.subtitlePath {
             let subtitleURL = URL(fileURLWithPath: subtitlePath)
@@ -284,20 +289,34 @@ extension ContentViewModel {
             }
         }
 
-        if selectedVideoURL == nil && selectedPhotoLibraryVideoIdentifier == nil {
-            if let videoPath = metadata.videoPath {
-                let videoURL = URL(fileURLWithPath: videoPath)
-                if FileManager.default.fileExists(atPath: videoURL.path) {
-                    loadVideo(from: videoURL)
-                }
-            } else if let photoLibraryVideoIdentifier = metadata.photoLibraryVideoIdentifier {
-                Task {
-                    await handlePhotoLibraryVideoSelection(localIdentifier: photoLibraryVideoIdentifier)
-                }
-            }
+        return restoredEditableSource
+    }
+
+    func restoreAutosaveVideoContextIfPossible(
+        from metadata: SubtitleAutosaveBackupMetadata
+    ) {
+        guard selectedVideoURL == nil,
+              selectedPhotoLibraryVideoIdentifier == nil else {
+            return
         }
 
-        return restoredEditableSource
+        if let photoLibraryVideoIdentifier = metadata.photoLibraryVideoIdentifier?
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+            .nilIfEmpty {
+            replaceSelectedPhotoLibraryVideo(with: photoLibraryVideoIdentifier)
+            Task {
+                await handlePhotoLibraryVideoSelection(localIdentifier: photoLibraryVideoIdentifier)
+            }
+            return
+        }
+
+        if let videoPath = metadata.videoPath?.trimmingCharacters(in: .whitespacesAndNewlines),
+           !videoPath.isEmpty {
+            let videoURL = URL(fileURLWithPath: videoPath)
+            if FileManager.default.fileExists(atPath: videoURL.path) {
+                loadVideo(from: videoURL)
+            }
+        }
     }
 
     func restoreAutosaveProjectIfPossible(_ projectPath: String) -> Bool {
@@ -333,5 +352,11 @@ extension ContentViewModel {
         formatter.timeZone = TimeZone.current
         formatter.dateFormat = "yyyy-MM-dd HH:mm:ss"
         return formatter.string(from: date)
+    }
+}
+
+private extension String {
+    nonisolated var nilIfEmpty: String? {
+        isEmpty ? nil : self
     }
 }

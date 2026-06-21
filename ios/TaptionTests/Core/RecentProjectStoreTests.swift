@@ -57,6 +57,60 @@ struct RecentProjectStoreTests {
         #expect(entry.folderDisplayName == directory.lastPathComponent)
     }
 
+    @Test func recordMediaSessionUsesSubtitleAndPhotoIdentifierIdentity() throws {
+        let suiteName = "RecentProjectStoreTests.\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suiteName))
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+        let store = RecentProjectStore(defaults: defaults)
+        let directory = FileManager.default.temporaryDirectory
+            .appending(path: UUID().uuidString, directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let subtitleURL = directory.appending(path: "Mixed Session.srt")
+        try "1\n00:00:00,000 --> 00:00:01,000\nHello\n".write(to: subtitleURL, atomically: true, encoding: .utf8)
+
+        _ = store.recordMediaSession(
+            subtitleURL: subtitleURL,
+            videoURL: nil,
+            photoLibraryVideoIdentifier: "photos-A",
+            displayName: "Mixed Session",
+            autosaveContext: SubtitleAutosaveBackupContext(displayStem: "Mixed Session", rawIdentity: "A"),
+            now: Date(timeIntervalSince1970: 1)
+        )
+        let entries = store.recordMediaSession(
+            subtitleURL: subtitleURL,
+            videoURL: nil,
+            photoLibraryVideoIdentifier: "photos-B",
+            displayName: "Mixed Session",
+            autosaveContext: SubtitleAutosaveBackupContext(displayStem: "Mixed Session", rawIdentity: "B"),
+            now: Date(timeIntervalSince1970: 2)
+        )
+
+        #expect(entries.count == 2)
+        #expect(entries.map(\.sourceKind) == [.mediaSession, .mediaSession])
+        #expect(entries.map(\.photoLibraryVideoIdentifier) == ["photos-B", "photos-A"])
+        #expect(Set(entries.map(\.id)).count == 2)
+        #expect(entries.allSatisfy { $0.path == subtitleURL.standardizedFileURL.path })
+    }
+
+    @Test func loadDefaultsLegacyEntriesToAISSProjectKind() throws {
+        let suiteName = "RecentProjectStoreTests.\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suiteName))
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+        let data = try JSONSerialization.data(withJSONObject: [[
+            "id": "/tmp/Legacy.aissproj",
+            "displayName": "Legacy",
+            "path": "/tmp/Legacy.aissproj",
+            "lastOpenedAt": 0
+        ]])
+        defaults.set(data, forKey: RecentProjectStore.defaultStorageKey)
+
+        let entries = RecentProjectStore(defaults: defaults).load()
+
+        #expect(entries.count == 1)
+        #expect(entries[0].sourceKind == .aissProject)
+        #expect(entries[0].subtitlePath == nil)
+    }
+
     @Test func resolvedURLPrefersBookmarkWhenStoredPathIsOutdated() throws {
         let suiteName = "RecentProjectStoreTests.\(UUID().uuidString)"
         let defaults = try #require(UserDefaults(suiteName: suiteName))

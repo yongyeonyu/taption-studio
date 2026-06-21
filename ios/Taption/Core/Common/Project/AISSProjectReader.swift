@@ -58,6 +58,9 @@ nonisolated struct AISSProjectDocument: Equatable, Sendable {
 
 nonisolated struct AISSProjectVideoHeader: Equatable, Sendable {
     let primaryPath: String
+    let mediaSource: String
+    let photoLibraryIdentifier: String
+    let displayName: String
     let mediaKind: String
     let duration: TimeInterval
     let primaryFPS: Double
@@ -176,6 +179,18 @@ enum AISSProjectReader {
         let primaryFPS = normalizedFPS(double(video["primary_fps"], default: 30))
         return AISSProjectVideoHeader(
             primaryPath: string(video["primary_path"]),
+            mediaSource: string(video["media_source"]),
+            photoLibraryIdentifier: firstNonEmptyString(
+                video["photo_library_identifier"],
+                video["local_identifier"],
+                dictionary(video["photo_library"])["local_identifier"],
+                dictionary(video["photo_library"])["identifier"]
+            ),
+            displayName: firstNonEmptyString(
+                video["display_name"],
+                dictionary(video["photo_library"])["display_name"],
+                dictionary(video["photo_library"])["filename"]
+            ),
             mediaKind: string(video["media_kind"], default: "video"),
             duration: double(video["duration_sec"]),
             primaryFPS: primaryFPS,
@@ -300,6 +315,16 @@ enum AISSProjectReader {
             return value.stringValue
         }
         return defaultValue
+    }
+
+    private static func firstNonEmptyString(_ values: Any?...) -> String {
+        for value in values {
+            let candidate = string(value).trimmingCharacters(in: .whitespacesAndNewlines)
+            if !candidate.isEmpty {
+                return candidate
+            }
+        }
+        return ""
     }
 
     private static func double(_ value: Any?, default defaultValue: Double = 0) -> Double {

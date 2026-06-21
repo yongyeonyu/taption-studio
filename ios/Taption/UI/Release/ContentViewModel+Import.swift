@@ -198,6 +198,7 @@ extension ContentViewModel {
                         "status": .string("ok")
                     ]
                 )
+                recordRecentMediaSessionIfPossible(reason: "srt_loaded")
                 return true
             } catch {
                 if allowCompanionFolderFallback,

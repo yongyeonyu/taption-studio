@@ -213,6 +213,18 @@ struct AISSProjectReaderTests {
         #expect(document.video.primaryPath == "ph://C44AF739-127D-572D-AD83-417C7E879045/L0/001")
         #expect(mapped.mediaAsset?.url.scheme == "ph")
         #expect(mapped.mediaAsset?.url.absoluteString == "ph://C44AF739-127D-572D-AD83-417C7E879045/L0/001")
+        #expect(mapped.photoLibraryVideoIdentifier == "C44AF739-127D-572D-AD83-417C7E879045/L0/001")
+    }
+
+    @Test func mapsExplicitPhotoLibraryVideoReferenceWithoutFilePath() throws {
+        let document = try AISSProjectReader.read(data: Data(explicitPhotoLibraryProjectJSON.utf8))
+        let mapped = document.mappedFields()
+
+        #expect(document.video.mediaSource == "photo_library")
+        #expect(document.video.photoLibraryIdentifier == "photos-explicit-id/L0/001")
+        #expect(mapped.photoLibraryVideoIdentifier == "photos-explicit-id/L0/001")
+        #expect(mapped.mediaAsset?.url.scheme == "ph")
+        #expect(mapped.mediaAsset?.displayName == "Album Clip.mov")
     }
 
     @Test func rejectsInvalidProjectJSON() {
@@ -370,6 +382,43 @@ private let photoLibraryProjectJSON = """
   "project_name": "Photo Library Project",
   "video": {
     "primary_path": "ph://C44AF739-127D-572D-AD83-417C7E879045/L0/001",
+    "media_kind": "video",
+    "duration_sec": 10,
+    "primary_fps": 30,
+    "total_frames": 300,
+    "width": 1920,
+    "height": 1080
+  },
+  "timeline": {
+    "total_duration": 10,
+    "timebase": {
+      "primary_fps": 30,
+      "total_frames": 300
+    },
+    "tracks": []
+  },
+  "subtitles": {
+    "srt_path": "",
+    "storage": "external_srt",
+    "segment_count": 0
+  },
+  "editor_state": {
+    "workspace": {
+      "last_playhead": 0
+    }
+  }
+}
+"""
+
+private let explicitPhotoLibraryProjectJSON = """
+{
+  "app": "AI Subtitle Studio",
+  "version": "04.00.15",
+  "project_name": "Explicit Photo Library Project",
+  "video": {
+    "media_source": "photo_library",
+    "photo_library_identifier": "photos-explicit-id/L0/001",
+    "display_name": "Album Clip.mov",
     "media_kind": "video",
     "duration_sec": 10,
     "primary_fps": 30,

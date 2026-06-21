@@ -381,6 +381,7 @@ extension ContentViewModel {
                     context.startWaveform(loadSession.waveformRequestID)
                 }
             )
+            recordRecentMediaSessionIfPossible(reason: context.playerLogContext.event)
         }
     
         func prepareLoadedMediaPlayer(for asset: AVAsset) {

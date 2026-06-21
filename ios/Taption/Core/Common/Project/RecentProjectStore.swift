@@ -1,11 +1,72 @@
 import Foundation
 
+nonisolated enum RecentProjectSourceKind: String, Codable, Equatable, Sendable {
+    case aissProject
+    case mediaSession
+}
+
 nonisolated struct RecentProjectEntry: Identifiable, Codable, Equatable, Sendable {
     let id: String
     let displayName: String
     let path: String
     let bookmarkData: Data?
     let lastOpenedAt: Date
+    let sourceKind: RecentProjectSourceKind
+    let autosaveContext: SubtitleAutosaveBackupContext?
+    let subtitlePath: String?
+    let videoPath: String?
+    let photoLibraryVideoIdentifier: String?
+
+    private enum CodingKeys: String, CodingKey {
+        case id
+        case displayName
+        case path
+        case bookmarkData
+        case lastOpenedAt
+        case sourceKind
+        case autosaveContext
+        case subtitlePath
+        case videoPath
+        case photoLibraryVideoIdentifier
+    }
+
+    init(
+        id: String,
+        displayName: String,
+        path: String,
+        bookmarkData: Data?,
+        lastOpenedAt: Date,
+        sourceKind: RecentProjectSourceKind = .aissProject,
+        autosaveContext: SubtitleAutosaveBackupContext? = nil,
+        subtitlePath: String? = nil,
+        videoPath: String? = nil,
+        photoLibraryVideoIdentifier: String? = nil
+    ) {
+        self.id = id
+        self.displayName = displayName
+        self.path = path
+        self.bookmarkData = bookmarkData
+        self.lastOpenedAt = lastOpenedAt
+        self.sourceKind = sourceKind
+        self.autosaveContext = autosaveContext
+        self.subtitlePath = subtitlePath
+        self.videoPath = videoPath
+        self.photoLibraryVideoIdentifier = photoLibraryVideoIdentifier
+    }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        id = try container.decode(String.self, forKey: .id)
+        displayName = try container.decode(String.self, forKey: .displayName)
+        path = try container.decode(String.self, forKey: .path)
+        bookmarkData = try container.decodeIfPresent(Data.self, forKey: .bookmarkData)
+        lastOpenedAt = try container.decode(Date.self, forKey: .lastOpenedAt)
+        sourceKind = try container.decodeIfPresent(RecentProjectSourceKind.self, forKey: .sourceKind) ?? .aissProject
+        autosaveContext = try container.decodeIfPresent(SubtitleAutosaveBackupContext.self, forKey: .autosaveContext)
+        subtitlePath = try container.decodeIfPresent(String.self, forKey: .subtitlePath)
+        videoPath = try container.decodeIfPresent(String.self, forKey: .videoPath)
+        photoLibraryVideoIdentifier = try container.decodeIfPresent(String.self, forKey: .photoLibraryVideoIdentifier)
+    }
 
     var folderDisplayName: String {
         let parent = URL(fileURLWithPath: path).deletingLastPathComponent().lastPathComponent
@@ -61,7 +122,50 @@ struct RecentProjectStore {
             displayName: url.deletingPathExtension().lastPathComponent,
             path: path,
             bookmarkData: makeBookmarkData(for: url),
-            lastOpenedAt: now
+            lastOpenedAt: now,
+            sourceKind: .aissProject
+        )
+        let updated = normalized([entry] + load().filter { $0.id != entry.id })
+        save(updated)
+        return updated
+    }
+
+    @discardableResult
+    func recordMediaSession(
+        subtitleURL: URL,
+        videoURL: URL?,
+        photoLibraryVideoIdentifier: String?,
+        displayName: String,
+        autosaveContext: SubtitleAutosaveBackupContext?,
+        now: Date = Date()
+    ) -> [RecentProjectEntry] {
+        let subtitlePath = normalizedPath(for: subtitleURL)
+        guard !subtitlePath.isEmpty else { return load() }
+        let videoPath = videoURL.map { normalizedPath(for: $0) }
+        let photoIdentifier = photoLibraryVideoIdentifier?
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+            .nilIfEmpty
+        guard videoPath?.isEmpty == false || photoIdentifier != nil else {
+            return load()
+        }
+
+        let identity = Self.mediaSessionIdentity(
+            subtitlePath: subtitlePath,
+            videoPath: videoPath,
+            photoLibraryVideoIdentifier: photoIdentifier
+        )
+        let entry = RecentProjectEntry(
+            id: identity,
+            displayName: displayName.trimmingCharacters(in: .whitespacesAndNewlines).nilIfEmpty
+                ?? subtitleURL.deletingPathExtension().lastPathComponent,
+            path: subtitlePath,
+            bookmarkData: makeBookmarkData(for: subtitleURL),
+            lastOpenedAt: now,
+            sourceKind: .mediaSession,
+            autosaveContext: autosaveContext,
+            subtitlePath: subtitlePath,
+            videoPath: videoPath,
+            photoLibraryVideoIdentifier: photoIdentifier
         )
         let updated = normalized([entry] + load().filter { $0.id != entry.id })
         save(updated)
@@ -123,6 +227,19 @@ struct RecentProjectStore {
         url.standardizedFileURL.path
     }
 
+    private static func mediaSessionIdentity(
+        subtitlePath: String,
+        videoPath: String?,
+        photoLibraryVideoIdentifier: String?
+    ) -> String {
+        [
+            "mediaSession",
+            "subtitle:\(subtitlePath)",
+            "video:\(videoPath ?? "")",
+            "photo:\(photoLibraryVideoIdentifier ?? "")"
+        ].joined(separator: "|")
+    }
+
     private func storedURL(for entry: RecentProjectEntry) -> URL {
         URL(fileURLWithPath: entry.path).standardizedFileURL
     }
@@ -147,4 +264,10 @@ struct RecentProjectStore {
 private struct ResolvedBookmark {
     let url: URL
     let isStale: Bool
+}
+
+private extension String {
+    nonisolated var nilIfEmpty: String? {
+        isEmpty ? nil : self
+    }
 }
