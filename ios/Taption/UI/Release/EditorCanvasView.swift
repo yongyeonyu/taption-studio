@@ -789,6 +789,17 @@ struct EditorCanvasView: View {
                 premiumFeaturePrompt = nil
             }
         }
+        .onChange(of: isPlaying) { oldValue, newValue in
+            if !newValue && editorMode.isEditing {
+                if let currentID = selectedSubtitleID {
+                    prepareTextEditingTransferIfNeeded(to: currentID)
+                    editorMode = editorMode.updatingEditingTarget(
+                        currentID,
+                        focusState: .transferring
+                    )
+                }
+            }
+        }
         .onChange(of: textInputNavigationController.isKeyboardRetentionActive) { oldValue, newValue in
             if oldValue && !newValue {
                 if preserveKeyboardForLockedEditingIfNeeded() {
@@ -819,6 +830,10 @@ struct EditorCanvasView: View {
                 editorMode = .normal(selectedID: newValue)
             } else {
                 if let id = newValue {
+                    if isPlaying {
+                        editorMode = editorMode.updatingSelectedSubtitleID(id)
+                        return
+                    }
                     let selectedSegment = (timelineSubtitles.isEmpty ? editorSubtitles : timelineSubtitles)
                         .first { $0.id == id }
                     let selectedSegmentIsGap = selectedSegment?.isGap == true

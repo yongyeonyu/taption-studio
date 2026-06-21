@@ -4,6 +4,7 @@ import UIKit
 
 struct SubtitleEditorPanelView: View {
     let subtitles: [SubtitleSegment]
+    let isPlaying: Bool
     let activeSubtitleID: UUID?
     let selectedSubtitleID: UUID?
     let visibleTarget: SubtitleEditorVisibleTargetRequest?
@@ -68,9 +69,8 @@ struct SubtitleEditorPanelView: View {
 
                                             LazyVStack(alignment: .leading, spacing: 0) {
                                                 ForEach(subtitles) { segment in
-                                                    let isActive = segment.id == activeSubtitleID
-                                                        || segment.id == selectedSubtitleID
-                                                    let isSelected = segment.id == selectedSubtitleID
+                                                    let isActive = isPlaying ? (segment.id == activeSubtitleID) : (segment.id == activeSubtitleID || segment.id == selectedSubtitleID)
+                                                    let isSelected = isPlaying ? false : (segment.id == selectedSubtitleID)
                                                     let isOverlapping = overlappingSubtitleIDs.contains(segment.id)
                                                     SubtitleEditorRowView(
                                                         segment: segment,
@@ -160,8 +160,10 @@ struct SubtitleEditorPanelView: View {
                                             scrollToVisibleTarget(animated: false, proxy: proxy)
                                         }
                                         .onChange(of: activeSubtitleID) { previousValue, newValue in
-                                            guard selectedSubtitleID == nil else {
-                                                return
+                                            if !isPlaying {
+                                                guard selectedSubtitleID == nil else {
+                                                    return
+                                                }
                                             }
                                             guard !scrollDriver.isManualScrollActive else {
                                                 return
@@ -244,7 +246,8 @@ struct SubtitleEditorPanelView: View {
         animated: Bool,
         proxy: ScrollViewProxy
     ) {
-        guard let targetID = visibleTarget?.id ?? selectedSubtitleID ?? activeSubtitleID else {
+        let fallbackTargetID = isPlaying ? (activeSubtitleID ?? selectedSubtitleID) : (selectedSubtitleID ?? activeSubtitleID)
+        guard let targetID = visibleTarget?.id ?? fallbackTargetID else {
             return
         }
         scrollTo(

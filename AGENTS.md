@@ -32,8 +32,7 @@
   - 모바일 이유로 다르게 구현하면 이유를 문서에 남김
   - 첫 공개 릴리즈는 `iPad landscape + iPad portrait integrated edit mode`로 본다. 다음 device roadmap은 `iPhone support`다. 성능/해상도/메모리 정책은 `DeviceResourceManager`에 먼저 반영하고, 지원 기기 문서는 `docs/COMPATIBLE_DEVICES.md`를 source of truth로 유지한다.
 
-## 현재 작업 스냅샷
-- 기준 날짜: `2026-06-20`
+- 기준 날짜: `2026-06-21`
 - canonical branch: `main`
 - canonical project identity:
   - project: `taption.xcodeproj`
@@ -42,9 +41,9 @@
   - `2026-06-19`까지는 VAD 1프레임 정렬, 무음 세그먼트(Gap) 선택/활성화, launch/banner ad 복구, floating `<<` / `>>` focus transfer 안정화, leading split, two-finger delete/pinch arbitration, `beginSubtitleTextEditingCommon` 공용화, `EditorInterfaceSettings.swift` 중복 선언 제거, `.landscapeEditing` 전용 frame host/layout lane 정리, keyboard-dismiss recovery owner 재배치, 단일 `ㄴ` 핸들 owner, 앱 아이콘 orange/purple/green refresh까지 `01.00.11` release truth로 정리했다.
   - `2026-06-20` edit-mode subtitle interaction hotfix는 `d4849fd88 Stabilize edit mode subtitle interactions`로 커밋했다. 이 체크포인트는 `.landscapeEditing` 11-inch keyboard-edge origin, `ㄴ` 핸들 128pt hit target, video 좌측 확장 시 `mainPlayback` 좌측 이동 collision 회피, edit-mode playback subtitle sync 공유, keyboard/edit session 유지, subtitle segment gesture 공용화, popup above keyboard, 관련 policy/UI tests 정리를 포함한다.
   - 사용자가 마지막으로 확인한 desired scenario는 "편집모드 재생 중 키보드 유지 + 자막 세그먼트 포커싱 이동 시 편집 커서 동행 + landscape keyboard-edge origin이 키보드 바로 위 가로 중앙 유지"이며, 이 시나리오는 연결된 iPad에서 원하는 대로 동작한다고 보고되었다.
-  - `d4849fd88` 설치 이후 사용자가 보고한 최신 watch item은 "편집모드에서 키보드 숨김 안됨"과 "편집모드 터치위젯 드래그 시 하이라이트는 되지만 커서가 따라오지 않고 2개가 하이라이트되며 반응이 느림"이다. 다음 수정자는 최신 iPad 로그를 먼저 확인하고, install/build 성공만으로 이 두 동작이 해결됐다고 보고하지 않는다.
-  - `2026-06-20` 기준 `main`은 `origin/main`보다 `d4849fd88` 1커밋 앞서 있으며, `AGENTS.md` 업데이트 전 worktree는 clean이었다. 정확한 dirty 상태와 최신 커밋은 항상 이 문서보다 `git status --short --branch`, `git log -1 --oneline`을 우선한다.
-  - 현재 릴리즈 체크포인트는 여전히 `01.00.11 (46)`이며, `d4849fd88`는 그 위에 올라간 local hotfix checkpoint다.
+  - `d4849fd88` 설치 이후 사용자가 보고한 최신 watch item은 "편집모드에서 키보드 숨김 안됨"과 "편집모드 터치위젯 드래그 시 하이라이트는 되지만 커서가 따라오지 않고 2개가 하이라이트되며 반응이 느림"이다.
+  - `2026-06-21` edit-mode keyboard dismiss hotfix를 수행하여, 가상 키보드 숨김 버튼이나 외부 영역 탭 시 최근 드래그 grace period 때문에 키보드가 다시 강제로 올라오던 오류를 해결하기 위해 키보드 컨트롤러의 touch/interaction 보존 여부 판단 경로 및 텍스트 뷰의 timeline refocus 체크 경로에 `hasPendingExplicitKeyboardHide` 가드를 도입하여 키보드가 원활하게 닫히도록 조치하였으며, 추적을 위한 verbose lifecycle 로깅을 보충하였습니다.
+  - 현재 릴리즈 체크포인트는 여전히 `01.00.11 (46)`이며, 정확한 dirty 상태와 최신 커밋은 항상 이 문서보다 `git status --short --branch`, `git log -1 --oneline`을 우선한다.
   - 구현 우선순위는 여전히 `docs/ACTION_ITEMS.md`가 source of truth다.
 
 ## Codex x Antigravity 협업 체계

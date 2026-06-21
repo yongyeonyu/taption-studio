@@ -354,6 +354,7 @@ struct SubtitleMultilineTextInputView: UIViewRepresentable {
                     return
                 }
                 if parent.keyboardNavigationMode == .timeline,
+                   !keyboardNavigationController.hasPendingExplicitKeyboardHide,
                    keyboardNavigationController.hadRecentKeyboardPreservingTouch(
                     for: keyboardNavigationSegmentID
                    ) {

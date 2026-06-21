@@ -323,6 +323,7 @@ extension EditorCanvasView {
                 || textInputNavigationController.shouldRouteSpecialNavigationToTextEditing
             SubtitleEditorPanelView(
                 subtitles: editorPanelSubtitles,
+                isPlaying: isPlaying,
                 activeSubtitleID: activeSubtitleID,
                 selectedSubtitleID: selectedSubtitleID,
                 visibleTarget: SubtitleEditorScrollFollowPolicy.visibleTarget(

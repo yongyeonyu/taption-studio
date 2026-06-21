@@ -19,7 +19,7 @@ struct SubtitleGlobalCanvasView: View {
     var body: some View {
         GeometryReader { proxy in
             let size = CGSize(width: max(1, proxy.size.width), height: max(1, proxy.size.height))
-            let previewFrame = navigationFocusFrame.map {
+            let previewFrame = (followsPlaybackCentered ? nil : navigationFocusFrame).map {
                 FrameClockSync.clampedFrame($0, totalFrames: max(totalFrames, 1))
             } ?? videoState.currentFrame
             let snapshot = SubtitleGlobalCanvasSnapshot.make(

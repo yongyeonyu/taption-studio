@@ -260,8 +260,15 @@ struct TimelineViewportCanvas<Content: View>: View {
                     syncPlaybackCenterIfNeeded(layout)
                 }
             }
-            .onChange(of: followsPlaybackCentered) { _, _ in
-                if !syncSelectionFocusIfNeeded(layout) {
+            .onChange(of: followsPlaybackCentered) { oldValue, newValue in
+                if oldValue && !newValue {
+                    viewportState.centerOnFrame(
+                        videoState.currentFrame,
+                        totalFrames: totalFrames,
+                        viewportWidth: layout.viewportWidth,
+                        contentWidth: layout.contentWidth
+                    )
+                } else if !syncSelectionFocusIfNeeded(layout) {
                     syncPlaybackCenterIfNeeded(layout)
                 }
             }

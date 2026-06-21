@@ -297,6 +297,10 @@ final class EditorTextInputNavigationController: ObservableObject {
     }
 
     func endKeyboardNavigationInteraction(preserveRetention: Bool = false) {
+        if let sourceID = keyboardNavigationInteractionSourceID {
+            lastKeyboardPreservingTouchSegmentID = sourceID
+            lastKeyboardPreservingTouchUptime = ProcessInfo.processInfo.systemUptime
+        }
         keyboardNavigationInteractionSourceID = nil
         guard pendingSubtitleEditorTransferTargetID == nil else {
             return
@@ -708,6 +712,12 @@ final class EditorTextInputNavigationController: ObservableObject {
         for segmentID: UUID,
         maximumAge: TimeInterval = 0.35
     ) -> Bool {
+        guard !hasPendingExplicitKeyboardHide else {
+            return false
+        }
+        if keyboardNavigationInteractionSourceID == segmentID {
+            return true
+        }
         guard lastKeyboardPreservingTouchSegmentID == segmentID else {
             return false
         }
@@ -717,7 +727,13 @@ final class EditorTextInputNavigationController: ObservableObject {
     func hasRecentKeyboardPreservingTouch(
         maximumAge: TimeInterval = 0.35
     ) -> Bool {
-        lastKeyboardPreservingTouchSegmentID != nil
+        guard !hasPendingExplicitKeyboardHide else {
+            return false
+        }
+        if keyboardNavigationInteractionSourceID != nil {
+            return true
+        }
+        return lastKeyboardPreservingTouchSegmentID != nil
             && (ProcessInfo.processInfo.systemUptime - lastKeyboardPreservingTouchUptime) <= maximumAge
     }
 
@@ -779,6 +795,14 @@ final class EditorTextInputNavigationController: ObservableObject {
         guard let keyboardRetentionTextField,
               keyboardRetentionTextField.window != nil,
               !keyboardRetentionTextField.isFirstResponder else {
+            logLifecycle(
+                phase: "keyboard_retention_first_responder_skipped",
+                fields: [
+                    "has_text_field": .bool(keyboardRetentionTextField != nil),
+                    "is_window_nil": .bool(keyboardRetentionTextField?.window == nil),
+                    "is_already_first_responder": .bool(keyboardRetentionTextField?.isFirstResponder == true)
+                ]
+            )
             return
         }
         keyboardRetentionTextField.becomeFirstResponder()
@@ -831,10 +855,14 @@ final class EditorTextInputNavigationController: ObservableObject {
 
     private func deactivateKeyboardRetentionImmediately() {
         cancelPendingKeyboardRetentionRelease()
+        let wasActive = isKeyboardRetentionActive
         isKeyboardRetentionActive = false
         shouldClaimKeyboardRetentionFirstResponder = true
         guard let keyboardRetentionTextField,
               keyboardRetentionTextField.isFirstResponder else {
+            if wasActive {
+                logLifecycle(phase: "keyboard_retention_deactivated_no_text_field_resign", flush: true)
+            }
             return
         }
         _ = keyboardRetentionTextField.resignFirstResponder()
