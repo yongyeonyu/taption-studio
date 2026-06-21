@@ -89,7 +89,7 @@ extension EditorCanvasView {
             if suppressKeyboardHideForEscapeIfNeeded() {
                 return
             }
-            if preserveKeyboardForLockedEditingIfNeeded() {
+            if !textInputNavigationController.hasPendingExplicitKeyboardHide, preserveKeyboardForLockedEditingIfNeeded() {
                 keyboardHeight = max(keyboardHeight, KeyboardNavigationOverlayPolicy.simulatedKeyboardHeight)
                 return
             }
@@ -108,7 +108,7 @@ extension EditorCanvasView {
             )
             return
         }
-        if height <= 80, preserveKeyboardForLockedEditingIfNeeded() {
+        if height <= 80, !textInputNavigationController.hasPendingExplicitKeyboardHide, preserveKeyboardForLockedEditingIfNeeded() {
             keyboardHeight = max(keyboardHeight, KeyboardNavigationOverlayPolicy.simulatedKeyboardHeight)
             logEditorInteractionTrace(
                 action: "keyboard_frame",

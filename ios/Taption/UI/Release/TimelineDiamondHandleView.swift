@@ -139,7 +139,11 @@ struct SubtitleBoundaryArrowHandleView: View {
                     onSelectSegment()
                 }
                 if dragTouchOffsetX == nil {
-                    dragTouchOffsetX = value.startLocation.x - originX
+                    if value.translation.width != 0 {
+                        dragTouchOffsetX = value.location.x - (originX + value.translation.width)
+                    } else {
+                        dragTouchOffsetX = value.startLocation.x - originX
+                    }
                     beginTouchFeedback()
                     onBeginDrag(localIsMovingMode ? .singleEdgeMove : .singleEdge)
                     
@@ -429,7 +433,11 @@ struct DiamondHandleView: View {
                 beginKeyboardPreservingTouchIfNeeded()
                 let wasFirstDragChange = dragTouchOffsetX == nil
                 if dragTouchOffsetX == nil {
-                    dragTouchOffsetX = value.startLocation.x - originX
+                    if value.translation.width != 0 {
+                        dragTouchOffsetX = value.location.x - (originX + value.translation.width)
+                    } else {
+                        dragTouchOffsetX = value.startLocation.x - originX
+                    }
                     beginTouchFeedback()
                     onBeginDrag()
                 }

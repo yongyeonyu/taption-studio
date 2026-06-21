@@ -95,6 +95,8 @@ extension EditorCanvasView {
             preservingExplicitKeyboardHide: textInputNavigationController.hasPendingExplicitKeyboardHide
         )
         editorMode = .normal(selectedID: selectedSubtitleID)
+        timelineNavigationFocusFrame = nil
+        timelineSelectionFocusToken = nil
         UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
     }
 

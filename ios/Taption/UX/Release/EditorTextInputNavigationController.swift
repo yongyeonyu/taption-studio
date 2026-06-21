@@ -607,7 +607,6 @@ final class EditorTextInputNavigationController: ObservableObject {
         }
         return pendingSubtitleEditorTransferTargetID != nil
             || queuedVerticalNavigationTargetID != nil
-            || focusAcquisitionShieldSegmentID != nil
     }
 
     var isKeyboardNavigationInteractionActive: Bool {
