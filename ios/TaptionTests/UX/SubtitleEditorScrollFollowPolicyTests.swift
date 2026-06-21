@@ -132,6 +132,63 @@ struct SubtitleEditorScrollFollowPolicyTests {
         )
     }
 
+    @Test func playheadNavigationSelectionDoesNotSuppressTextTransfer() {
+        #expect(
+            !SubtitleEditorScrollFollowPolicy.shouldSuppressTextTransferForTimelineSelection(
+                source: .globalCanvas,
+                hasNavigationFocusFrame: true,
+                isInlineFocusSuppressedDuringNavigation: false,
+                isWithinNavigationSuppressionWindow: true
+            )
+        )
+        #expect(
+            !SubtitleEditorScrollFollowPolicy.shouldSuppressTextTransferForTimelineSelection(
+                source: .timelineTrackpad,
+                hasNavigationFocusFrame: true,
+                isInlineFocusSuppressedDuringNavigation: false,
+                isWithinNavigationSuppressionWindow: true
+            )
+        )
+    }
+
+    @Test func activePlayheadDragCanDelayTextTransferUntilGestureEnds() {
+        #expect(
+            SubtitleEditorScrollFollowPolicy.shouldSuppressTextTransferForTimelineSelection(
+                source: .globalCanvas,
+                hasNavigationFocusFrame: true,
+                isInlineFocusSuppressedDuringNavigation: true,
+                isWithinNavigationSuppressionWindow: true
+            )
+        )
+    }
+
+    @Test func timelineNavigationWithoutPlayheadFrameStillSuppressesTextTransfer() {
+        #expect(
+            SubtitleEditorScrollFollowPolicy.shouldSuppressTextTransferForTimelineSelection(
+                source: .globalCanvas,
+                hasNavigationFocusFrame: false,
+                isInlineFocusSuppressedDuringNavigation: false,
+                isWithinNavigationSuppressionWindow: true
+            )
+        )
+        #expect(
+            SubtitleEditorScrollFollowPolicy.shouldSuppressTextTransferForTimelineSelection(
+                source: .timelineTrackpad,
+                hasNavigationFocusFrame: false,
+                isInlineFocusSuppressedDuringNavigation: false,
+                isWithinNavigationSuppressionWindow: true
+            )
+        )
+        #expect(
+            !SubtitleEditorScrollFollowPolicy.shouldSuppressTextTransferForTimelineSelection(
+                source: .keyboardNavigation,
+                hasNavigationFocusFrame: false,
+                isInlineFocusSuppressedDuringNavigation: false,
+                isWithinNavigationSuppressionWindow: true
+            )
+        )
+    }
+
     @Test func trackpadSelectionFollowUsesKeepVisibleViewportRule() {
         guard case let .keepVisible(padding) = SubtitleEditorScrollFollowPolicy.selectionFollowBehavior(
             source: .timelineTrackpad

@@ -325,8 +325,10 @@ extension EditorCanvasView {
             false
         )
         if finished {
+            suppressTextEditingTransferForTimelineNavigationUntil = 0
             DispatchQueue.main.async {
                 self.suppressTimelineInlineTextFocusDuringUserNavigation = false
+                self.synchronizeTimelineEditingTargetAfterPlayheadScrub(source: "global_canvas")
             }
         }
     }
@@ -358,6 +360,13 @@ extension EditorCanvasView {
             true,
             true
         )
+        if finished {
+            suppressTextEditingTransferForTimelineNavigationUntil = 0
+            DispatchQueue.main.async {
+                self.suppressTimelineInlineTextFocusDuringUserNavigation = false
+                self.synchronizeTimelineEditingTargetAfterPlayheadScrub(source: "timeline_trackpad")
+            }
+        }
     }
 
     func handleTimelineUserNavigationStarted() {

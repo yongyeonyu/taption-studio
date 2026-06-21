@@ -95,6 +95,26 @@ nonisolated enum SubtitleEditorScrollFollowPolicy {
         }
     }
 
+    nonisolated static func shouldSuppressTextTransferForTimelineSelection(
+        source: SubtitleEditorScrollFollowSource,
+        hasNavigationFocusFrame: Bool,
+        isInlineFocusSuppressedDuringNavigation: Bool,
+        isWithinNavigationSuppressionWindow: Bool
+    ) -> Bool {
+        guard isWithinNavigationSuppressionWindow else {
+            return false
+        }
+        if hasNavigationFocusFrame && !isInlineFocusSuppressedDuringNavigation {
+            return false
+        }
+        switch source {
+        case .globalCanvas, .timelineTrackpad:
+            return true
+        case .none, .historyEdit, .editorSelection, .keyboardNavigation:
+            return false
+        }
+    }
+
     nonisolated static func keepVisibleTargetOffset(
         rowMinY: CGFloat,
         rowMaxY: CGFloat,

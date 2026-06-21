@@ -89,13 +89,14 @@ extension EditorCanvasView {
         }
         guard let id = newValue else { return }
 
-        let isTimelineNavigationSelectionSource =
-            subtitleEditorScrollFollowSource == .globalCanvas
-            || subtitleEditorScrollFollowSource == .timelineTrackpad
         let isTimelineNavigationSelection =
-            isTimelineNavigationSelectionSource
-            && ProcessInfo.processInfo.systemUptime
-                < suppressTextEditingTransferForTimelineNavigationUntil
+            SubtitleEditorScrollFollowPolicy.shouldSuppressTextTransferForTimelineSelection(
+                source: subtitleEditorScrollFollowSource,
+                hasNavigationFocusFrame: timelineNavigationFocusFrame != nil,
+                isInlineFocusSuppressedDuringNavigation: suppressTimelineInlineTextFocusDuringUserNavigation,
+                isWithinNavigationSuppressionWindow: ProcessInfo.processInfo.systemUptime
+                    < suppressTextEditingTransferForTimelineNavigationUntil
+            )
         guard !isTimelineNavigationSelection else {
             editorMode = editorMode.updatingSelectedSubtitleID(id)
             logEditorInteractionTrace(
@@ -105,7 +106,8 @@ extension EditorCanvasView {
                 fields: [
                     "new_selected_subtitle_id": .string(id.uuidString),
                     "suppressed_text_transfer": .bool(true),
-                    "suppression_source": .string(String(describing: subtitleEditorScrollFollowSource))
+                    "suppression_source": .string(String(describing: subtitleEditorScrollFollowSource)),
+                    "timeline_navigation_focus_frame": .int(timelineNavigationFocusFrame ?? -1)
                 ],
                 flush: true
             )
@@ -178,6 +180,58 @@ extension EditorCanvasView {
             flush: true
         )
         return true
+    }
+
+    func synchronizeTimelineEditingTargetAfterPlayheadScrub(source: String) {
+        guard editorMode.isEditing else { return }
+        let subtitles = timelineSubtitles.isEmpty ? editorSubtitles : timelineSubtitles
+        guard let targetID = selectedSubtitleID ?? activeSubtitleID,
+              let targetSegment = subtitles.first(where: { $0.id == targetID }),
+              !targetSegment.isGap else {
+            logEditorInteractionTrace(
+                action: "timeline_scrub_edit_cursor_sync",
+                phase: "skipped_no_editable_target",
+                source: source,
+                fields: [
+                    "selected_subtitle_id": .string(selectedSubtitleID?.uuidString ?? ""),
+                    "active_subtitle_id": .string(activeSubtitleID?.uuidString ?? "")
+                ],
+                flush: true
+            )
+            return
+        }
+
+        let currentEditingID = editingTimelineSubtitleID ?? editingSubtitleEditorID
+        guard currentEditingID != targetID else {
+            editorMode = editorMode.updatingSelectedSubtitleID(targetID)
+            logEditorInteractionTrace(
+                action: "timeline_scrub_edit_cursor_sync",
+                phase: "skipped_existing_target",
+                source: source,
+                fields: [
+                    "target_segment_id": .string(targetID.uuidString),
+                    "current_editing_id": .string(currentEditingID?.uuidString ?? "")
+                ],
+                flush: true
+            )
+            return
+        }
+
+        prepareTextEditingTransferIfNeeded(to: targetID)
+        editorMode = editorMode
+            .updatingSelectedSubtitleID(targetID)
+            .updatingEditingTarget(targetID, focusState: .transferring)
+        logEditorInteractionTrace(
+            action: "timeline_scrub_edit_cursor_sync",
+            phase: "applied_text_transfer",
+            source: source,
+            fields: [
+                "target_segment_id": .string(targetID.uuidString),
+                "previous_editing_id": .string(currentEditingID?.uuidString ?? ""),
+                "timeline_navigation_focus_frame": .int(timelineNavigationFocusFrame ?? -1)
+            ],
+            flush: true
+        )
     }
 
     func activeTextEditingTransferTargetID(fallback segmentID: UUID) -> UUID {
