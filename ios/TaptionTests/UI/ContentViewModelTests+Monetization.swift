@@ -542,6 +542,42 @@ extension ContentViewModelTests {
         #expect(saveEvent?.1["save_mode"] == .string("direct"))
     }
 
+    @Test func directSaveAfterAdRefreshesPlaybackObservationBeforeNextPlay() async throws {
+        let recorder = AutomationEventRecorder()
+        let model = ContentViewModel(previewMode: false, automationLogger: { event, fields in
+            recorder.append(event, fields: fields)
+        })
+        let fixture = try makePairedFixture(stem: "direct_save_playback_recovery")
+        model.handleImportResult(.success([fixture.srtURL]))
+        let player = model.playbackController.preparePlayer(
+            for: URL(fileURLWithPath: "/tmp/missing-playback-fixture.mp4"),
+            disablePlayer: false,
+            onTimeUpdate: { _, _ in },
+            onPlaybackEnded: {}
+        )
+        model.player = player
+        model.playbackController.syncPlaybackActive(true)
+        model.setPlaybackActive(true)
+
+        let firstID = try #require(model.subtitles.first?.id)
+        model.updateSubtitleText(for: firstID, to: "Saved with playback recovery")
+
+        model.requestSRTExport()
+        model.continueSRTExportAfterAdGate()
+        await waitForViewModelTasks()
+
+        #expect(model.isPlaying == false)
+        #expect(model.playbackController.isPlaying == false)
+        #expect(recorder.events.contains { entry in
+            entry.0 == "playback_external_presentation_recovered"
+                && entry.1["reason"] == .string("srt_export_ad_gate_completed")
+        })
+        #expect(recorder.events.contains { entry in
+            entry.0 == "playback_external_presentation_recovered"
+                && entry.1["reason"] == .string("srt_save_success")
+        })
+    }
+
     @Test func directSaveWritesSubtitleMetadataSidecarAndReloadRestoresSpeakerAvatarState() async throws {
         let model = ContentViewModel(previewMode: false)
         let fixture = try makePairedFixture(stem: "direct_save_metadata")

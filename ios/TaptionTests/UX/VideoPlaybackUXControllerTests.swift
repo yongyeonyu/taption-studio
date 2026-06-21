@@ -79,6 +79,23 @@ struct VideoPlaybackUXControllerTests {
         #expect(controller.isPlaying == false)
     }
 
+    @Test func externalPresentationRecoveryRefreshesObserverAndClearsPausedPlaybackIntent() {
+        let controller = VideoPlaybackUXController()
+        let url = URL(fileURLWithPath: "/tmp/missing-fixture.mp4")
+        _ = controller.preparePlayer(
+            for: url,
+            disablePlayer: false,
+            onTimeUpdate: { _, _ in },
+            onPlaybackEnded: {}
+        )
+        controller.syncPlaybackActive(true)
+
+        let recoveredPlaying = controller.refreshPlaybackObservationAfterExternalPresentation()
+
+        #expect(recoveredPlaying == false)
+        #expect(controller.isPlaying == false)
+    }
+
     @Test func playRestoresPlaybackAudioSessionAfterVoiceCaptureCategory() throws {
         #if os(iOS)
         let controller = VideoPlaybackUXController()

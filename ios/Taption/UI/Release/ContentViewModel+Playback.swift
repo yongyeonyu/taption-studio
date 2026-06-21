@@ -442,6 +442,24 @@ extension ContentViewModel {
         logPlaybackPerformanceEvent(event)
     }
 
+    func refreshPlaybackAfterExternalPresentation(reason: String) {
+        guard player != nil || playbackController.player != nil else { return }
+        let scrubPreviewWasActive = activeTimelineScrubPreviewFrame != nil
+        activeTimelineScrubPreviewFrame = nil
+        let recoveredPlaying = playbackController.refreshPlaybackObservationAfterExternalPresentation()
+        setPlaybackActive(recoveredPlaying)
+        logAutomation(
+            "playback_external_presentation_recovered",
+            fields: [
+                "reason": .string(reason),
+                "is_playing": .bool(isPlaying),
+                "controller_is_playing": .bool(playbackController.isPlaying),
+                "cleared_stale_scrub_preview": .bool(scrubPreviewWasActive),
+                "display_fps": .int(PlaybackRefreshClock.supportedDisplayFPS())
+            ]
+        )
+    }
+
     var selectedSubtitleLoopTargetSegment: SubtitleSegment? {
         if let segmentID = selectedSubtitleID ?? voiceScriptState.selectedSegmentID,
            let segment = displayedSubtitles.first(where: { $0.id == segmentID }) {

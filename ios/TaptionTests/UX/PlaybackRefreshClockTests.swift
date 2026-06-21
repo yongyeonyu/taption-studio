@@ -18,9 +18,9 @@ struct PlaybackRefreshClockTests {
         #expect(abs(interval.seconds - (1.0 / 120.0)) < 0.000001)
     }
 
-    @Test func observerFPSDoesNotOutrunSourceFrameRate() {
-        #expect(PlaybackRefreshClock.observerFPS(forSourceFPS: 29.97, displayFPS: 120) == 30)
-        #expect(PlaybackRefreshClock.observerFPS(forSourceFPS: 60, displayFPS: 120) == 60)
+    @Test func observerFPSUsesDisplayRefreshCadenceForSmoothTimelineMotion() {
+        #expect(PlaybackRefreshClock.observerFPS(forSourceFPS: 29.97, displayFPS: 120) == 120)
+        #expect(PlaybackRefreshClock.observerFPS(forSourceFPS: 60, displayFPS: 120) == 120)
         #expect(PlaybackRefreshClock.observerFPS(forSourceFPS: 120, displayFPS: 120) == 120)
         #expect(PlaybackRefreshClock.observerFPS(forSourceFPS: nil, displayFPS: 120) == 120)
     }

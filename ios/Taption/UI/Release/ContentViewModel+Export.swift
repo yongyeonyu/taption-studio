@@ -453,6 +453,7 @@ extension ContentViewModel {
                 removeAutosaveBackupIfPossible(reason: .explicitSave)
                 clearSubtitleAutosaveRecoveryOverride()
                 resetSubtitleSaveBaseline()
+                refreshPlaybackAfterExternalPresentation(reason: "aiss_project_final_track_save_success")
                 statusMessage = AppUIStrings.projectFinalTrackSavedMessage(result.trackURL.lastPathComponent)
                 let saveAction = SRTSaveAction.save
                 logAutomation(
@@ -477,6 +478,7 @@ extension ContentViewModel {
                 pendingSRTSaveAction = nil
                 pendingSRTSaveFormat = nil
                 subtitleSpeakerSavePrompt = nil
+                refreshPlaybackAfterExternalPresentation(reason: "aiss_project_final_track_save_failed")
                 statusMessage = AppUIStrings.projectFinalTrackSaveFailed(error.localizedDescription)
                 logAutomation(
                     "aiss_project_final_srt_save_failed",
@@ -534,6 +536,7 @@ extension ContentViewModel {
             removeAutosaveBackupIfPossible(reason: .explicitSave)
             clearSubtitleAutosaveRecoveryOverride()
             resetSubtitleSaveBaseline()
+            refreshPlaybackAfterExternalPresentation(reason: "srt_save_success")
             logAutomation(
                 "srt_export_completed",
                 fields: [
@@ -661,6 +664,7 @@ extension ContentViewModel {
                 pendingSRTSaveAction = nil
                 pendingSRTSaveFormat = nil
                 subtitleSpeakerSavePrompt = nil
+                refreshPlaybackAfterExternalPresentation(reason: "srt_save_cancelled")
                 logAutomation(
                     "srt_export_cancelled",
                     fields: [
@@ -677,6 +681,7 @@ extension ContentViewModel {
             pendingSRTSaveAction = nil
             pendingSRTSaveFormat = nil
             subtitleSpeakerSavePrompt = nil
+            refreshPlaybackAfterExternalPresentation(reason: "srt_save_failed")
             statusMessage = AppUIStrings.srtExportFailed(error.localizedDescription)
             logAutomation(
                 "srt_export_failed",

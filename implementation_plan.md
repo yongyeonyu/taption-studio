@@ -1,3 +1,43 @@
+# 2026-06-22 playback smoothness / save-ad recovery plan
+
+## User-visible symptoms
+
+- Playback still feels stepped while dragging the timeline feels smooth.
+- After Save -> ad -> Save completes, pressing Play can leave waveform and subtitle segments visually stuck.
+
+## Jammini discussion packet
+
+- Dispatched to `한결` with scope `playback smooth drag parity and save-ad playback freeze`.
+- Requested file-scoped review only, no implementation:
+  - `TimelineViewportCanvas.swift`
+  - `TimelineDragPreviewClock` / timeline drag preview owners
+  - `PlaybackRefreshClock.swift`
+  - `VideoPlaybackUXController.swift`
+  - `ContentViewModel+Playback.swift`
+  - `ContentViewModel+Export*.swift`
+
+## Working diagnosis
+
+- Drag feels smoother because it is driven by touch/display cadence.
+- Playback was still effectively anchored to source FPS for observer cadence, so a 30fps video could make timeline visuals move in visible steps even on a 120Hz iPad.
+- The playback render clock also capped prediction to one source frame, which can create a small move/hold feel if observer ticks are late.
+- The SRT save/ad path finishes by cleaning pending save state, but it does not explicitly refresh playback observation or resync model playback state after the external ad/save presentation boundary.
+
+## Patch plan
+
+1. Let playback observers use the active display refresh cadence, with existing low-power / thermal / low-tier caps still applied by `PlaybackRefreshClock.supportedDisplayFPS()`.
+2. Let `TimelinePlaybackRenderClock` interpolate continuously from the last anchor using display-link time, instead of clamping elapsed interpolation to one source frame.
+3. Add an idempotent playback observation refresh API on `VideoPlaybackUXController`.
+4. Reactivate the playback audio session, refresh the observer, and sync `isPlaying` with the controller after ad/save presentation boundaries without auto-starting playback.
+5. Cover the cadence change and save/ad recovery boundary with focused tests.
+
+## Verification gate
+
+- `PlaybackRefreshClockTests`
+- `VideoPlaybackUXControllerTests`
+- focused `ContentViewModelTests+Monetization` save/ad tests
+- generic iOS build if focused tests pass
+
 # 2026-06-19 code review / refactor discussion with Jammini
 
 ## Release closeout update

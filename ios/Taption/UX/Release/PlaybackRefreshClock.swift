@@ -70,13 +70,6 @@ enum PlaybackRefreshClock {
         forSourceFPS sourceFPS: Double?,
         displayFPS: Int = supportedDisplayFPS()
     ) -> Int {
-        let displayFPS = normalizedDisplayFPS(displayFPS)
-        guard let sourceFPS,
-              sourceFPS.isFinite,
-              sourceFPS > 0 else {
-            return displayFPS
-        }
-        let sourceBound = normalizedDisplayFPS(Int(ceil(sourceFPS)))
-        return min(displayFPS, sourceBound)
+        normalizedDisplayFPS(displayFPS)
     }
 }

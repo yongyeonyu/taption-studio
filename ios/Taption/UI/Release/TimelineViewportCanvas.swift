@@ -160,6 +160,7 @@ private final class TimelinePlaybackRenderClock: ObservableObject {
     private var duration: TimeInterval = 0
     private var fps: Double = 30
     private var hasAnchor = false
+    private let maximumPredictionLead: TimeInterval = 0.25
 
     func configure(displayFPS: Int) {
         preferredDisplayFPS = PlaybackRefreshClock.normalizedDisplayFPS(displayFPS)
@@ -204,9 +205,8 @@ private final class TimelinePlaybackRenderClock: ObservableObject {
 
     func displayLinkDidTick(_ displayLink: CADisplayLink) {
         guard hasAnchor else { return }
-        let frameDuration = 1 / max(fps, 0.001)
         let elapsed = max(0, displayLink.targetTimestamp - anchorUptime)
-        let boundedElapsed = min(elapsed, frameDuration)
+        let boundedElapsed = min(elapsed, maximumPredictionLead)
         let nextTime = min(duration, anchorTime + boundedElapsed)
         updateInterpolatedTime(nextTime)
     }

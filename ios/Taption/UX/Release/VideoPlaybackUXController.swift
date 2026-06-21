@@ -163,6 +163,23 @@ final class VideoPlaybackUXController {
         reinstallTimeObserver()
     }
 
+    @discardableResult
+    func refreshPlaybackObservationAfterExternalPresentation() -> Bool {
+        guard let player else {
+            isPlaying = false
+            return false
+        }
+
+        activatePlaybackAudioSessionIfNeeded()
+        reinstallTimeObserver()
+        let remainsActivelyPlaying = player.rate > 0
+            || player.timeControlStatus == .playing
+            || (player.timeControlStatus == .waitingToPlayAtSpecifiedRate && isPlaying)
+        isPlaying = remainsActivelyPlaying
+        emitPlaybackDiagnostic(reason: "external_presentation_recovery")
+        return remainsActivelyPlaying
+    }
+
     private func installObservers(
         for player: AVPlayer,
         onPlaybackEnded: @escaping () -> Void

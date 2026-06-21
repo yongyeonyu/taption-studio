@@ -101,6 +101,7 @@ extension ContentViewModel {
             statusMessage = AppUIStrings.subtitleVideoExportAdGateUnavailableMessage
             pendingSubtitleVideoExportAdGate = nil
             subtitleVideoExportAdGatePresentation = nil
+            refreshPlaybackAfterExternalPresentation(reason: "subtitle_video_export_ad_gate_unavailable")
             return
         }
 
@@ -109,6 +110,7 @@ extension ContentViewModel {
         if result.adAllowedToContinue {
             statusMessage = AppUIStrings.subtitleVideoExportAdGateCompletedMessage
         }
+        refreshPlaybackAfterExternalPresentation(reason: "subtitle_video_export_ad_gate_completed")
         requestSubtitleVideoExport(
             styleSettings: pending.styleSettings,
             widthMode: pending.widthMode,
@@ -150,6 +152,7 @@ extension ContentViewModel {
             srtExportAdGatePresentation = nil
             srtExportStatusBeforeRequest = nil
             subtitleSpeakerSavePrompt = nil
+            refreshPlaybackAfterExternalPresentation(reason: "srt_export_ad_gate_unavailable")
             return
         }
 
@@ -159,6 +162,7 @@ extension ContentViewModel {
         setPendingSRTSaveAdRequirement(false)
         pendingSRTExportAdRequest = nil
         srtExportAdGatePresentation = nil
+        refreshPlaybackAfterExternalPresentation(reason: "srt_export_ad_gate_completed")
         routeConfirmedSRTSave(pendingSRTSaveAction ?? .save)
     }
 
