@@ -424,6 +424,9 @@ struct ContentView: View {
             onJumpBackward: { model.jumpToPreviousBoundary() },
             onStepBackwardFrame: { model.stepFrame(-1) },
             onTogglePlayback: { model.togglePlayback() },
+            onTogglePlaybackPreservingEditing: {
+                model.togglePlayback(preservingSelectionForEditing: true)
+            },
             onToggleSelectedSubtitleLoopPlayback: { model.toggleSelectedSubtitleLoopPlayback() },
             onStepForwardFrame: { model.stepFrame(1) },
             onJumpForward: { model.jumpToNextBoundary() },

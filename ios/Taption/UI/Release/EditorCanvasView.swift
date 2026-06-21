@@ -81,6 +81,7 @@ struct EditorCanvasView: View {
     let onJumpBackward: () -> Void
     let onStepBackwardFrame: () -> Void
     let onTogglePlayback: () -> Void
+    let onTogglePlaybackPreservingEditing: () -> Void
     let onToggleSelectedSubtitleLoopPlayback: () -> Void
     let onStepForwardFrame: () -> Void
     let onJumpForward: () -> Void

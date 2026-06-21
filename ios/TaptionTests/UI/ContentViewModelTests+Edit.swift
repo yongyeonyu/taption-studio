@@ -1751,6 +1751,37 @@ extension ContentViewModelTests {
         #expect(abs(model.videoState.currentTime - 2.0) < 0.0001)
     }
 
+    @Test func togglePlaybackCanPreserveSelectedSubtitleForEditingRoute() {
+        let model = ContentViewModel(previewMode: false)
+        let asset = AVURLAsset(url: URL(fileURLWithPath: "/tmp/playback-editing-preview.mov"))
+        let video = PhotoLibraryVideoPlaybackAsset(
+            localIdentifier: "playback-editing-preview",
+            displayName: "Playback Editing Preview.mov",
+            asset: asset
+        )
+        model.loadPhotoLibraryVideo(video)
+        let segment = SubtitleSegment(index: 1, start: 0, end: 1, text: "Edit")
+        model.subtitles = [segment]
+        model.selectedSubtitleID = segment.id
+        model.videoState = VideoPresentationState(
+            currentTime: 0,
+            duration: 10,
+            currentFrame: 0,
+            totalFrames: 300,
+            fps: 30,
+            resolution: .zero,
+            sourceName: "Playback Editing Preview.mov"
+        )
+        model.activeTimelineScrubPreviewFrame = 90
+
+        model.togglePlayback(preservingSelectionForEditing: true)
+
+        #expect(model.player != nil)
+        #expect(model.isPlaying == true)
+        #expect(model.activeTimelineScrubPreviewFrame == nil)
+        #expect(model.selectedSubtitleID == segment.id)
+    }
+
     @Test func editorSubtitlesShowSilenceRowsBetweenSubtitleRows() {
         let model = ContentViewModel(previewMode: false)
         model.subtitles = [

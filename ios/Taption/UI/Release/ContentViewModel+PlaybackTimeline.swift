@@ -3,19 +3,36 @@ import AVFoundation
 import UIKit
 
 extension ContentViewModel {
-    func togglePlayback() {
+    func togglePlayback(preservingSelectionForEditing: Bool = false) {
         guard player != nil else { return }
+        let selectedBeforeToggle = selectedSubtitleID
+        let scrubPreviewWasActive = activeTimelineScrubPreviewFrame != nil
         if isPlaying {
             playbackController.pause()
             setPlaybackActive(false)
         } else {
             // A stale scrub preview frame can pin the timeline even after playback resumes.
             activeTimelineScrubPreviewFrame = nil
-            selectedSubtitleID = nil
+            if !preservingSelectionForEditing {
+                selectedSubtitleID = nil
+            }
             playbackController.play()
             setPlaybackActive(true)
         }
-        logAutomation("video_playback_toggled", fields: ["is_playing": .bool(isPlaying)])
+        logAutomation(
+            "video_playback_toggled",
+            fields: [
+                "is_playing": .bool(isPlaying),
+                "playback_toggle_context": .string(
+                    preservingSelectionForEditing ? "subtitle_editing" : "normal"
+                ),
+                "preserved_editing_session": .bool(preservingSelectionForEditing),
+                "cleared_stale_scrub_preview": .bool(scrubPreviewWasActive),
+                "selected_before_toggle_id": .string(selectedBeforeToggle?.uuidString ?? ""),
+                "selected_after_toggle_id": .string(selectedSubtitleID?.uuidString ?? ""),
+                "active_subtitle_sync_source": .string("PlaybackSubtitleSync")
+            ]
+        )
     }
 
     func toggleSelectedSubtitleLoopPlayback() {

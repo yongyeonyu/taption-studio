@@ -67,14 +67,20 @@ extension EditorCanvasView {
                 "will_preserve_editing_context": .bool(shouldPreserveEditingContext),
                 "will_open_keyboard_navigation_interaction": .bool(shouldOpenKeyboardNavigationInteraction),
                 "will_start_playback": .bool(willStartPlayback),
-                "interaction_mode": .string(TimelineInteractionMode.subtitleEditing.rawValue)
+                "interaction_mode": .string(TimelineInteractionMode.subtitleEditing.rawValue),
+                "preserved_editing_session": .bool(shouldPreserveEditingContext),
+                "active_subtitle_sync_source": .string("PlaybackSubtitleSync")
             ],
             flush: true
         )
         if shouldOpenKeyboardNavigationInteraction {
             beginKeyboardNavigationInteraction()
         }
-        onTogglePlayback()
+        if shouldPreserveEditingContext {
+            onTogglePlaybackPreservingEditing()
+        } else {
+            onTogglePlayback()
+        }
         if shouldOpenKeyboardNavigationInteraction {
             DispatchQueue.main.async {
                 endKeyboardNavigationInteraction()
