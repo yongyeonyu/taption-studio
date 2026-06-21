@@ -75,6 +75,21 @@ Older dated notes below are historical snapshots. Current version/build/path tru
 should be read from `docs/ACTION_ITEMS.md`, `AGENTS.md`, and the live Xcode
 project before acting on them.
 
+2026-06-21:
+
+- `01.00.12` keyboard-hide stabilization promotes build `47`. The batch is a
+  narrow connected-iPad log follow-up for explicit software-keyboard hide in
+  edit mode: keyboard retention cannot re-arm while an explicit hide request is
+  pending, preserving-cancel paths cannot reintroduce focus shields during that
+  hide intent, and collapsed keyboard-frame dismissal ignores stale focused-text
+  flags. Focused proof should include version validation, `TaptionTests`
+  release assertions, `EditorTextInputNavigationControllerTests`,
+  `KeyboardNavigationOverlayPolicyTests`, generic iOS build, connected iPad
+  install/launch, and TestFlight archive/export/upload evidence for
+  `01.00.12 (47)`. App Store Connect accepted build `47` as `VALID` /
+  `INTERNAL_ONLY` with delivery UUID
+  `bd84107a-fd57-40da-bc25-ed33c6a199d2`.
+
 2026-06-19:
 
 - `01.00.11` landscape-editing release follow-up promotes build `46`. The

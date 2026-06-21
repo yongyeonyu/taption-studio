@@ -17,7 +17,7 @@
 - project: `ios/taption.xcodeproj`
 - scheme: `Taption`
 - bundle id: `com.taption.app`
-- current version: `01.00.11 (46)`
+- current version: `01.00.12 (47)`
 - first public release scope: `iPad landscape + iPad portrait integrated edit mode`
 - next device roadmap: `iPhone support`
 
@@ -162,13 +162,12 @@
   - 목적:
     - 첫 공개 릴리즈에 필요한 focused evidence, version truth, iPad-only truth, commit/push 상태를 묶는다.
   - 현재 상태:
-    - 앱 version/build truth는 `01.00.11 (46)` 기준으로 동기화됐고, TestFlight build 46은 App Store Connect에서 `VALID` / `INTERNAL_ONLY`로 확인됐다.
+    - 앱 version/build truth는 `01.00.12 (47)` 기준으로 동기화됐고, TestFlight build 47은 App Store Connect에서 `VALID` / `INTERNAL_ONLY`로 확인됐다.
     - `iPad landscape + iPad portrait integrated edit mode` truth는 코드/문서에 반영돼 있다.
     - 남은 closeout risk는 `실기기 monetization evidence`다.
   - 남은 일:
-    1. 변경 owner 중심 focused proof 다시 정리
-    2. release notes / TestFlight / App Store metadata current truth 점검
-    3. final code review 반영 후 release commit/push closeout
+    1. release notes / TestFlight / App Store metadata current truth 점검
+    2. final code review 반영 후 release commit/push closeout
   - owner focus:
     - `Taption/Core/Common/AppVersion.swift`
     - `ios/taption.xcodeproj/project.pbxproj`

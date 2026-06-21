@@ -9,6 +9,11 @@
 - 2026-05-27 기준으로 기존 `ACTION_ITEMS.md`의 완료 항목을 이 파일로 이동했다.
 - 이후 완료되는 작업도 같은 방식으로 `ACTION_ITEMS.md`에서 제거한 뒤 여기에 누적한다.
 
+- [x] QUEUE-2026-06-21-47: `01.00.12 (47)` keyboard-hide stabilization release closeout
+  - 현재 이슈: connected iPad 로그에서 명시적 software-keyboard hide 직후 선택 ID는 비었지만 keyboard retention과 active text input route가 다시 살아나는 UI/UX 붕괴가 확인됐다.
+  - 이번 배치: `AppVersion.swift`, `project.pbxproj`, `TaptionTests.swift`, `RELEASE_v01.00.12.md`를 `01.00.12 (47)` 기준으로 동기화했다. 명시적 keyboard hide pending 중 retention input arm/keep/activate와 preserving-cancel focus shield 재도입을 차단하고, collapsed keyboard-frame hide 판단이 stale focus flag에 막히지 않도록 policy를 정리했다.
+  - 검증: `Scripts/validate_version.sh` 통과. focused simulator slice(`TaptionTests`, `EditorTextInputNavigationControllerTests`, `KeyboardNavigationOverlayPolicyTests`) 통과. generic iOS build 통과. connected iPad `4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E` install/launch 통과. TestFlight archive/export/upload 통과, App Store Connect 결과는 `VALID` / `INTERNAL_ONLY`, delivery UUID `bd84107a-fd57-40da-bc25-ed33c6a199d2`.
+
 - [x] QUEUE-2026-06-19-46: `01.00.11 (46)` landscape-editing frame-lane / release closeout
   - 현재 이슈: iPad landscape editing 리팩터 dirty worktree가 버전 truth, 릴리즈 문서, 검증 기록, TestFlight build 증거와 분리되어 있었고, `.landscapeEditing` 한정 frame-host lane 변경을 과장 없이 release closeout wording으로 묶을 필요가 있었다.
   - 이번 배치: `AppVersion.swift`, `project.pbxproj`, `TaptionTests.swift`, `RELEASE_v01.00.11.md`를 같은 배치로 동기화했다. `.landscapeEditing` 전용 frame-host lane, `EditorUIMode` 순수 파생 정리, keyboard-dismiss recovery owner 복귀, single `ㄴ` handle owner, orange/purple/green 앱 아이콘 refresh를 current release truth로 정리했다. `AGENTS.md`, `ACTION_ITEMS.md`, `HANDOFF.md`, `test_result.md`, `jammini_history.md`, `implementation_plan.md`도 `01.00.11 (46)` 기준으로 맞췄다.

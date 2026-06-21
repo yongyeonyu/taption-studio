@@ -3,12 +3,27 @@
 이 문서는 **최신 useful verification snapshot만** 남긴다. 오래된 상세 이력은 `Reports/Logs/`, `Reports/Snapshots/`, git history에 맡긴다.
 
 ## Current Verification Snapshot
-- date: `2026-06-19`
+- date: `2026-06-21`
 - branch: `main`
-- release target: `01.00.11 build 46 iPad landscape-editing frame-lane and mode-policy closeout`
-- workspace: latest iPad editor pass keeps the frame-host lane scoped to `.landscapeEditing`, restores keyboard-dismiss recovery ownership to editor/keyboard seams, converges the landscape video resize handle to a single owner, preserves timeline/editor expansion when the video rail shrinks, and refreshes the app icon assets without changing the requested orange/purple/green palette.
+- release target: `01.00.12 build 47 iPad keyboard-hide stabilization`
+- workspace: latest connected-iPad log pass keeps keyboard-retention navigation behavior, but blocks stale retention, focus shields, and stale focused-text flags while an explicit software-keyboard hide is in progress.
 
 ## Focused Proof Already Collected
+- 01.00.12 keyboard-hide stabilization release closeout
+  - `TaptionTests.swift` release checkpoint assertion updated to `01.00.12`
+  - focused keyboard hide policy/controller slices passed:
+    `xcodebuild test -project taption.xcodeproj -scheme Taption -destination 'platform=iOS Simulator,name=iPad Air 11-inch (M4)' -only-testing:TaptionTests/TaptionTests -only-testing:TaptionTests/EditorTextInputNavigationControllerTests -only-testing:TaptionTests/KeyboardNavigationOverlayPolicyTests -quiet`
+  - version validation passed:
+    `Scripts/validate_version.sh`
+  - generic iOS build passed:
+    `xcodebuild -project taption.xcodeproj -scheme Taption -destination 'generic/platform=iOS' build -quiet`
+  - connected iPad install/launch passed:
+    `DEVICE_ID=4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E Scripts/install_connected_device.sh`
+  - TestFlight build 47 archive/export/upload passed:
+    `ARCHIVE_PATH="$PWD/Reports/Archives/Taption-01.00.12-47.xcarchive" ALLOW_PROVISIONING_UPDATES=1 Scripts/archive_testflight.sh`,
+    `ARCHIVE_PATH="$PWD/Reports/Archives/Taption-01.00.12-47.xcarchive" EXPORT_PATH="$PWD/Reports/TestFlightExport/01.00.12-47" ALLOW_PROVISIONING_UPDATES=1 Scripts/export_testflight_ipa.sh`,
+    `IPA_PATH="$PWD/Reports/TestFlightExport/01.00.12-47/Taption.ipa" Scripts/upload_testflight.sh`
+  - App Store Connect result: `BUILD-STATUS: VALID`, `IMPORT-STATUS: VALID`, `BUNDLE-VERSION: 47`, `BUILD-AUDIENCE-TYPE: INTERNAL_ONLY`, delivery UUID `bd84107a-fd57-40da-bc25-ed33c6a199d2`
 - 01.00.11 landscape-editing frame-lane / mode-policy release closeout
   - `TaptionTests.swift` release checkpoint assertion updated to `01.00.11`
   - focused frame-layout and mode-policy slices passed:

@@ -43,7 +43,7 @@
   - 사용자가 마지막으로 확인한 desired scenario는 "편집모드 재생 중 키보드 유지 + 자막 세그먼트 포커싱 이동 시 편집 커서 동행 + landscape keyboard-edge origin이 키보드 바로 위 가로 중앙 유지"이며, 이 시나리오는 연결된 iPad에서 원하는 대로 동작한다고 보고되었다.
   - `d4849fd88` 설치 이후 사용자가 보고한 최신 watch item은 "편집모드에서 키보드 숨김 안됨"과 "편집모드 터치위젯 드래그 시 하이라이트는 되지만 커서가 따라오지 않고 2개가 하이라이트되며 반응이 느림"이다.
   - `2026-06-21` edit-mode keyboard dismiss hotfix를 수행하여, 가상 키보드 숨김 버튼이나 외부 영역 탭 시 최근 드래그 grace period 때문에 키보드가 다시 강제로 올라오던 오류를 해결하기 위해 키보드 컨트롤러의 touch/interaction 보존 여부 판단 경로 및 텍스트 뷰의 timeline refocus 체크 경로에 `hasPendingExplicitKeyboardHide` 가드를 도입하여 키보드가 원활하게 닫히도록 조치하였으며, 추적을 위한 verbose lifecycle 로깅을 보충하였습니다.
-  - 현재 릴리즈 체크포인트는 여전히 `01.00.11 (46)`이며, 정확한 dirty 상태와 최신 커밋은 항상 이 문서보다 `git status --short --branch`, `git log -1 --oneline`을 우선한다.
+  - 현재 릴리즈 체크포인트는 `01.00.12 (47)`이며, 정확한 dirty 상태와 최신 커밋은 항상 이 문서보다 `git status --short --branch`, `git log -1 --oneline`을 우선한다.
   - 구현 우선순위는 여전히 `docs/ACTION_ITEMS.md`가 source of truth다.
 
 ## Codex x Antigravity 협업 체계
