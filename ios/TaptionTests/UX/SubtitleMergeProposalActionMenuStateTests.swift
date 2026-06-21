@@ -110,4 +110,16 @@ struct SubtitleMergeProposalActionMenuStateTests {
         #expect(policy.contentMaxSize.height <= policy.availableRect.height)
         #expect(policy.contentMaxSize.width <= TouchWidgetPopupPlacementPolicy.maximumContentWidth)
     }
+
+    @Test func popupPlacementDoesNotDoubleSubtractKeyboardReducedContainer() {
+        let policy = TouchWidgetPopupPlacementPolicy(
+            containerSize: CGSize(width: 1366, height: 494),
+            keyboardHeight: 498
+        )
+
+        #expect(policy.treatsContainerAsAlreadyKeyboardReduced)
+        #expect(policy.sanitizedKeyboardHeight == 0)
+        #expect(policy.availableRect.height > 400)
+        #expect(policy.contentMaxSize.height > 300)
+    }
 }

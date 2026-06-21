@@ -81,6 +81,9 @@ extension EditorCanvasView {
         } else {
             onTogglePlayback()
         }
+        if !willStartPlayback {
+            handlePlaybackStateChangedForTimelineTextFocus(isPlaying: false)
+        }
         if shouldOpenKeyboardNavigationInteraction {
             DispatchQueue.main.async {
                 endKeyboardNavigationInteraction()

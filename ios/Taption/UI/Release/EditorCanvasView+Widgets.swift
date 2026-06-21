@@ -567,7 +567,7 @@ extension EditorCanvasView {
                     voiceInputLiveVADSessionState: voiceInputLiveVADSessionState,
                     voiceInputSpeechSessionState: voiceInputSpeechSessionState,
                     keyboardNavigationController: textInputNavigationController,
-                    suppressesInlineTextFocusAcquisition: suppressTimelineInlineTextFocusDuringUserNavigation,
+                    suppressesInlineTextFocusAcquisition: suppressTimelineInlineTextFocusDuringUserNavigation || isPlaying,
                     zoomState: $timelineZoomState,
                     viewportState: $timelineViewportState
                 ),

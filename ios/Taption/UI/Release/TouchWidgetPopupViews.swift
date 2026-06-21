@@ -16,12 +16,22 @@ struct TouchWidgetPopupPlacementPolicy: Equatable, Sendable {
     static let horizontalInset: CGFloat = 16
     static let verticalInset: CGFloat = 8
     static let maximumContentWidth: CGFloat = 420
+    static let keyboardReducedContainerRatio: CGFloat = 0.72
 
     let containerSize: CGSize
     let keyboardHeight: CGFloat
 
+    var treatsContainerAsAlreadyKeyboardReduced: Bool {
+        let height = max(0, containerSize.height)
+        guard height > 0, keyboardHeight > 0 else { return false }
+        return keyboardHeight >= height * Self.keyboardReducedContainerRatio
+    }
+
     var sanitizedKeyboardHeight: CGFloat {
-        min(max(0, keyboardHeight), max(0, containerSize.height - Self.keyboardGap))
+        if treatsContainerAsAlreadyKeyboardReduced {
+            return 0
+        }
+        return min(max(0, keyboardHeight), max(0, containerSize.height - Self.keyboardGap))
     }
 
     var availableRect: CGRect {
@@ -207,6 +217,8 @@ private struct TouchWidgetPopupContainer<Content: View>: View {
                 "popup_kind": .string(kind),
                 "placement_source": .string(placementSource),
                 "keyboard_height": .double(Double(policy.keyboardHeight)),
+                "effective_keyboard_height": .double(Double(policy.sanitizedKeyboardHeight)),
+                "container_already_keyboard_reduced": .bool(policy.treatsContainerAsAlreadyKeyboardReduced),
                 "container_width": .double(Double(policy.containerSize.width)),
                 "container_height": .double(Double(policy.containerSize.height)),
                 "available_rect_x": .double(Double(policy.availableRect.origin.x)),
@@ -352,21 +364,19 @@ struct SubtitleMergeProposalPopupView: View {
     let onOverwrite: () -> Void
     let onDelete: () -> Void
 
-    @Environment(\.appUILocalization) private var appUILocalization
-
     var body: some View {
         let menuState = SubtitleMergeProposalActionMenuState.resolve(from: proposal)
         VStack(spacing: 8) {
             HStack(spacing: 8) {
                 SubtitleActionGridButton(
-                    title: appUILocalization.text(AppUIStrings.mergeProposalMerge1Title),
+                    title: AppUIStrings.mergeProposalMerge1Title,
                     background: Color.cyan.opacity(0.95),
                     enabled: menuState.mergeEnabled,
                     accessibilityID: "button.subtitle_merge.merge1",
                     action: { onMerge(.singleLine) }
                 )
                 SubtitleActionGridButton(
-                    title: appUILocalization.text(AppUIStrings.segmentSelectionActionOverwriteTitle),
+                    title: AppUIStrings.segmentSelectionActionOverwriteTitle,
                     background: Color(red: 1.0, green: 0.9, blue: 0.0).opacity(0.92),
                     enabled: menuState.overwriteEnabled,
                     accessibilityID: "button.subtitle_merge.overwrite",
@@ -375,14 +385,14 @@ struct SubtitleMergeProposalPopupView: View {
             }
             HStack(spacing: 8) {
                 SubtitleActionGridButton(
-                    title: appUILocalization.text(AppUIStrings.mergeProposalMerge2Title),
+                    title: AppUIStrings.mergeProposalMerge2Title,
                     background: Color.cyan.opacity(0.95),
                     enabled: menuState.mergeEnabled,
                     accessibilityID: "button.subtitle_merge.merge2",
                     action: { onMerge(.multiLine) }
                 )
                 SubtitleActionGridButton(
-                    title: appUILocalization.text(AppUIStrings.segmentSelectionActionDeleteTitle),
+                    title: AppUIStrings.segmentSelectionActionDeleteTitle,
                     background: Color(red: 1.0, green: 0.18, blue: 0.34).opacity(0.92),
                     enabled: menuState.deleteEnabled,
                     accessibilityID: "button.subtitle_merge.delete",
@@ -427,21 +437,19 @@ struct SubtitleSelectionActionPopupView: View {
     let onOverwrite: () -> Void
     let onDelete: () -> Void
 
-    @Environment(\.appUILocalization) private var appUILocalization
-
     var body: some View {
         let menuState = SubtitleSelectionActionMenuState.resolve(from: selection)
         VStack(spacing: 8) {
             HStack(spacing: 8) {
                 SubtitleActionGridButton(
-                    title: appUILocalization.text(AppUIStrings.mergeProposalMerge1Title),
+                    title: AppUIStrings.mergeProposalMerge1Title,
                     background: Color.cyan.opacity(0.95),
                     enabled: menuState.mergeEnabled,
                     accessibilityID: "button.subtitle_selection_action.merge1",
                     action: { onMerge(.singleLine) }
                 )
                 SubtitleActionGridButton(
-                    title: appUILocalization.text(AppUIStrings.segmentSelectionActionOverwriteTitle),
+                    title: AppUIStrings.segmentSelectionActionOverwriteTitle,
                     background: Color(red: 1.0, green: 0.9, blue: 0.0).opacity(0.92),
                     enabled: menuState.overwriteEnabled,
                     accessibilityID: "button.subtitle_selection_action.overwrite",
@@ -450,14 +458,14 @@ struct SubtitleSelectionActionPopupView: View {
             }
             HStack(spacing: 8) {
                 SubtitleActionGridButton(
-                    title: appUILocalization.text(AppUIStrings.mergeProposalMerge2Title),
+                    title: AppUIStrings.mergeProposalMerge2Title,
                     background: Color.cyan.opacity(0.95),
                     enabled: menuState.mergeEnabled,
                     accessibilityID: "button.subtitle_selection_action.merge2",
                     action: { onMerge(.multiLine) }
                 )
                 SubtitleActionGridButton(
-                    title: appUILocalization.text(AppUIStrings.segmentSelectionActionDeleteTitle),
+                    title: AppUIStrings.segmentSelectionActionDeleteTitle,
                     background: Color(red: 1.0, green: 0.24, blue: 0.32).opacity(0.92),
                     enabled: menuState.deleteEnabled,
                     accessibilityID: "button.subtitle_selection_action.delete",

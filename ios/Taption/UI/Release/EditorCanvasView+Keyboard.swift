@@ -98,14 +98,23 @@ extension EditorCanvasView {
                     < suppressTextEditingTransferForTimelineNavigationUntil
             )
         guard !isTimelineNavigationSelection else {
-            editorMode = editorMode.updatingSelectedSubtitleID(id)
+            let syncedEditingTarget = synchronizeTimelineEditingTargetDuringPlayheadNavigation(
+                to: id,
+                source: "model"
+            )
+            if !syncedEditingTarget {
+                editorMode = editorMode.updatingSelectedSubtitleID(id)
+            }
             logEditorInteractionTrace(
                 action: "selected_subtitle_change",
-                phase: "applied_without_text_transfer",
+                phase: syncedEditingTarget
+                    ? "timeline_navigation_editing_target_synced"
+                    : "applied_without_text_transfer",
                 source: "model",
                 fields: [
                     "new_selected_subtitle_id": .string(id.uuidString),
                     "suppressed_text_transfer": .bool(true),
+                    "synced_editing_target": .bool(syncedEditingTarget),
                     "suppression_source": .string(String(describing: subtitleEditorScrollFollowSource)),
                     "timeline_navigation_focus_frame": .int(timelineNavigationFocusFrame ?? -1)
                 ],
@@ -167,15 +176,99 @@ extension EditorCanvasView {
               let id = newValue else {
             return false
         }
-        editorMode = editorMode.updatingSelectedSubtitleID(id)
+        let previousEditingID = editingTimelineSubtitleID ?? editingSubtitleEditorID
+        let syncedEditingTarget = editableTimelineTextTargetID(id) != nil
+        let editingTargetAfter = syncedEditingTarget ? id : previousEditingID
+        if syncedEditingTarget {
+            if previousEditingID != id {
+                textInputNavigationController.prepareSubtitleEditorTransfer(
+                    to: id,
+                    preserveKeyboard: true
+                )
+            } else {
+                textInputNavigationController.keepKeyboardRetentionActive()
+            }
+            suppressTimelineInlineTextFocusDuringUserNavigation = true
+            editorMode = editorMode
+                .updatingSelectedSubtitleID(id)
+                .updatingEditingTarget(id, focusState: .keyboardRetained)
+                .updatingKeyboardNavigation(active: textInputNavigationController.isKeyboardNavigationInteractionActive)
+            preservedPendingTimelineFocusSegmentID = id
+            preservedPendingTimelineFocusUptime = ProcessInfo.processInfo.systemUptime
+        } else {
+            editorMode = editorMode.updatingSelectedSubtitleID(id)
+        }
         logEditorInteractionTrace(
             action: "selected_subtitle_change",
-            phase: "focus_transfer_suppressed_during_playback",
+            phase: syncedEditingTarget
+                ? "focus_transfer_suppressed_during_playback_target_synced"
+                : "focus_transfer_suppressed_during_playback_no_editable_target",
             source: "playback",
             fields: [
                 "new_selected_subtitle_id": .string(id.uuidString),
+                "previous_editing_id": .string(previousEditingID?.uuidString ?? ""),
+                "editing_target_before": .string(previousEditingID?.uuidString ?? ""),
+                "editing_target_after": .string(editingTargetAfter?.uuidString ?? ""),
+                "synced_editing_target": .bool(syncedEditingTarget),
+                "prepared_playback_transfer_preservation": .bool(syncedEditingTarget && previousEditingID != id),
+                "suppressed_inline_focus_during_playback": .bool(syncedEditingTarget),
                 "preserved_editing_session": .bool(true),
                 "active_subtitle_sync_source": .string("playback_active_subtitle_sync")
+            ],
+            flush: true
+        )
+        return true
+    }
+
+    @discardableResult
+    func synchronizeTimelineEditingTargetDuringPlayheadNavigation(
+        to targetID: UUID,
+        source: String
+    ) -> Bool {
+        guard editorMode.isEditing else { return false }
+        let subtitles = timelineSubtitles.isEmpty ? editorSubtitles : timelineSubtitles
+        let targetSegment = subtitles.first(where: { $0.id == targetID })
+        guard targetSegment != nil,
+              targetSegment?.isGap == false else {
+            let currentEditingID = editingTimelineSubtitleID ?? editingSubtitleEditorID
+            logEditorInteractionTrace(
+                action: "timeline_scrub_edit_cursor_sync",
+                phase: targetSegment?.isGap == true
+                    ? "gap_or_no_editable_target_preserved"
+                    : "skipped_no_editable_navigation_target",
+                source: source,
+                fields: [
+                    "target_segment_id": .string(targetID.uuidString),
+                    "selected_subtitle_id": .string(selectedSubtitleID?.uuidString ?? ""),
+                    "active_subtitle_id": .string(activeSubtitleID?.uuidString ?? ""),
+                    "target_segment_present": .bool(targetSegment != nil),
+                    "target_is_gap": .bool(targetSegment?.isGap == true),
+                    "preserved_existing_editing_target": .bool(currentEditingID != nil),
+                    "current_editing_id": .string(currentEditingID?.uuidString ?? "")
+                ],
+                flush: true
+            )
+            return false
+        }
+
+        let previousEditingID = editingTimelineSubtitleID ?? editingSubtitleEditorID
+        editorMode = editorMode
+            .updatingSelectedSubtitleID(targetID)
+            .updatingEditingTarget(targetID, focusState: .keyboardRetained)
+            .updatingKeyboardNavigation(active: textInputNavigationController.isKeyboardNavigationInteractionActive)
+        preservedPendingTimelineFocusSegmentID = targetID
+        preservedPendingTimelineFocusUptime = ProcessInfo.processInfo.systemUptime
+        logEditorInteractionTrace(
+            action: "timeline_scrub_edit_cursor_sync",
+            phase: previousEditingID == targetID
+                ? "navigation_target_already_synced"
+                : "navigation_target_synced_without_focus_transfer",
+            source: source,
+            fields: [
+                "target_segment_id": .string(targetID.uuidString),
+                "previous_editing_id": .string(previousEditingID?.uuidString ?? ""),
+                "timeline_navigation_focus_frame": .int(timelineNavigationFocusFrame ?? -1),
+                "suppressed_text_transfer": .bool(true)
             ],
             flush: true
         )
@@ -185,9 +278,7 @@ extension EditorCanvasView {
     func synchronizeTimelineEditingTargetAfterPlayheadScrub(source: String) {
         guard editorMode.isEditing else { return }
         let subtitles = timelineSubtitles.isEmpty ? editorSubtitles : timelineSubtitles
-        guard let targetID = selectedSubtitleID ?? activeSubtitleID,
-              let targetSegment = subtitles.first(where: { $0.id == targetID }),
-              !targetSegment.isGap else {
+        guard let targetID = selectedSubtitleID ?? activeSubtitleID else {
             logEditorInteractionTrace(
                 action: "timeline_scrub_edit_cursor_sync",
                 phase: "skipped_no_editable_target",
@@ -200,17 +291,58 @@ extension EditorCanvasView {
             )
             return
         }
-
-        let currentEditingID = editingTimelineSubtitleID ?? editingSubtitleEditorID
-        guard currentEditingID != targetID else {
-            editorMode = editorMode.updatingSelectedSubtitleID(targetID)
+        let targetSegment = subtitles.first(where: { $0.id == targetID })
+        guard targetSegment != nil,
+              targetSegment?.isGap == false else {
+            let currentEditingID = editingTimelineSubtitleID ?? editingSubtitleEditorID
             logEditorInteractionTrace(
                 action: "timeline_scrub_edit_cursor_sync",
-                phase: "skipped_existing_target",
+                phase: targetSegment?.isGap == true
+                    ? "gap_or_no_editable_target_preserved"
+                    : "skipped_no_editable_target",
                 source: source,
                 fields: [
                     "target_segment_id": .string(targetID.uuidString),
+                    "selected_subtitle_id": .string(selectedSubtitleID?.uuidString ?? ""),
+                    "active_subtitle_id": .string(activeSubtitleID?.uuidString ?? ""),
+                    "target_segment_present": .bool(targetSegment != nil),
+                    "target_is_gap": .bool(targetSegment?.isGap == true),
+                    "preserved_existing_editing_target": .bool(currentEditingID != nil),
                     "current_editing_id": .string(currentEditingID?.uuidString ?? "")
+                ],
+                flush: true
+            )
+            return
+        }
+
+        let currentEditingID = editingTimelineSubtitleID ?? editingSubtitleEditorID
+        guard currentEditingID != targetID else {
+            let targetHasFocusedRegistration =
+                textInputNavigationController.hasActiveTextInputRegistration(
+                    mode: .timeline,
+                    segmentID: targetID
+                )
+                && textInputNavigationController.hasFocusedTextInputRegistration
+            let needsFocusAcquisition = !targetHasFocusedRegistration
+            editorMode = editorMode.updatingSelectedSubtitleID(targetID)
+            if needsFocusAcquisition {
+                textInputNavigationController.prepareFastNavigationFocusAcquisition(to: targetID)
+                scheduleDeferredSubtitleEditTextFocus(to: targetID)
+                editorMode = editorMode
+                    .updatingEditingTarget(targetID, focusState: .pendingAcquisition)
+                    .updatingKeyboardNavigation(active: textInputNavigationController.isKeyboardNavigationInteractionActive)
+            }
+            logEditorInteractionTrace(
+                action: "timeline_scrub_edit_cursor_sync",
+                phase: needsFocusAcquisition
+                    ? "applied_text_transfer_existing_target"
+                    : "skipped_existing_target",
+                source: source,
+                fields: [
+                    "target_segment_id": .string(targetID.uuidString),
+                    "current_editing_id": .string(currentEditingID?.uuidString ?? ""),
+                    "target_has_focused_registration": .bool(targetHasFocusedRegistration),
+                    "needed_focus_acquisition": .bool(needsFocusAcquisition)
                 ],
                 flush: true
             )
@@ -234,8 +366,76 @@ extension EditorCanvasView {
         )
     }
 
+    func handlePlaybackStateChangedForTimelineTextFocus(isPlaying playing: Bool) {
+        guard !playing else { return }
+        let hadSuppressedInlineFocus = suppressTimelineInlineTextFocusDuringUserNavigation
+        suppressTimelineInlineTextFocusDuringUserNavigation = false
+        guard let targetID = editingTimelineSubtitleID,
+              !textInputNavigationController.hasPendingExplicitKeyboardHide else {
+            if hadSuppressedInlineFocus {
+                logEditorInteractionTrace(
+                    action: "playback_text_focus",
+                    phase: "inline_focus_suppression_cleared",
+                    source: "playback",
+                    fields: [
+                        "had_suppressed_inline_focus": .bool(hadSuppressedInlineFocus),
+                        "target_segment_id": .string(editingTimelineSubtitleID?.uuidString ?? ""),
+                        "has_pending_explicit_keyboard_hide": .bool(
+                            textInputNavigationController.hasPendingExplicitKeyboardHide
+                        )
+                    ],
+                    flush: true
+                )
+            }
+            return
+        }
+        textInputNavigationController.prepareFastNavigationFocusAcquisition(to: targetID)
+        scheduleDeferredSubtitleEditTextFocus(to: targetID)
+        logEditorInteractionTrace(
+            action: "playback_text_focus",
+            phase: "restored_after_playback",
+            source: "playback",
+            fields: [
+                "target_segment_id": .string(targetID.uuidString),
+                "had_suppressed_inline_focus": .bool(hadSuppressedInlineFocus),
+                "keyboard_retention_active": .bool(textInputNavigationController.isKeyboardRetentionActive)
+            ],
+            flush: true
+        )
+    }
+
     func activeTextEditingTransferTargetID(fallback segmentID: UUID) -> UUID {
         textInputNavigationController.pendingSubtitleEditorTransferTargetID ?? segmentID
+    }
+
+    func editableTimelineTextTargetID(_ candidate: UUID?) -> UUID? {
+        guard let candidate else { return nil }
+        let subtitles = timelineSubtitles.isEmpty ? editorSubtitles : timelineSubtitles
+        guard let segment = subtitles.first(where: { $0.id == candidate }),
+              !segment.isGap else {
+            return nil
+        }
+        return candidate
+    }
+
+    func timelineKeyboardPreservationTarget(fallback segmentID: UUID) -> (id: UUID, source: String) {
+        let navigationCurrentID = textInputNavigationController.keyboardNavigationCurrentSegmentID(
+            fallback: selectedSubtitleID ?? activeSubtitleID ?? segmentID
+        )
+        let candidates: [(UUID?, String)] = [
+            (textInputNavigationController.pendingSubtitleEditorTransferTargetID, "pending_transfer"),
+            (selectedSubtitleID, "selected_subtitle"),
+            (activeSubtitleID, "active_subtitle"),
+            (textInputNavigationController.boundaryDragKeyboardPreservationSegmentID, "boundary_preservation"),
+            (navigationCurrentID, "keyboard_navigation_current"),
+            (segmentID, "fallback_segment")
+        ]
+        for (candidate, source) in candidates {
+            if let id = editableTimelineTextTargetID(candidate) {
+                return (id, source)
+            }
+        }
+        return (segmentID, "fallback_noneditable")
     }
 
     func selectionCenterFrame(for segmentID: UUID) -> Int? {
@@ -564,7 +764,11 @@ extension EditorCanvasView {
         logEditorInteractionTrace(
             action: "keyboard_hide",
             phase: shouldRearmFocus
-                ? "preserved_recent_timeline_focus_grace"
+                ? (
+                    source == "keyboard_did_hide"
+                        ? "did_hide_preserved_pending_focus_reacquisition"
+                        : "preserved_recent_timeline_focus_grace"
+                )
                 : "preserved_boundary_drag_recent_focus_without_rearm",
             source: source,
             fields: [
@@ -1150,12 +1354,9 @@ extension EditorCanvasView {
             return
         } else if mode == .timeline,
                   textInputNavigationController.isBoundaryDragKeyboardPreservationActive {
-            let preservedSegmentID =
-                textInputNavigationController.boundaryDragKeyboardPreservationSegmentID
-                ?? textInputNavigationController.keyboardNavigationCurrentSegmentID(
-                    fallback: selectedSubtitleID ?? segmentID
-                )
-                ?? segmentID
+            let previousEditingID = editingTimelineSubtitleID ?? editingSubtitleEditorID
+            let preservationTarget = timelineKeyboardPreservationTarget(fallback: segmentID)
+            let preservedSegmentID = preservationTarget.id
             editorMode = textEditingMode(mode, segmentID: preservedSegmentID)
                 .updatingSelectedSubtitleID(selectedSubtitleID ?? preservedSegmentID)
                 .updatingFocusState(.keyboardRetained)
@@ -1167,6 +1368,11 @@ extension EditorCanvasView {
                 fields: [
                     "target_segment_id": .string(segmentID.uuidString),
                     "preserved_segment_id": .string(preservedSegmentID.uuidString),
+                    "previous_editing_id": .string(previousEditingID?.uuidString ?? ""),
+                    "selected_subtitle_id": .string(selectedSubtitleID?.uuidString ?? ""),
+                    "active_subtitle_id": .string(activeSubtitleID?.uuidString ?? ""),
+                    "preservation_target_source": .string(preservationTarget.source),
+                    "blur_preservation_target_reconciled": .bool(preservedSegmentID != segmentID),
                     "is_boundary_drag_active": .bool(true),
                     "keyboard_preservation_reason": .string("boundary_drag_active"),
                     "ui_mode_transition": .string("timeline_blur -> editingTimeline(keyboardRetained)")

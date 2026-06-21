@@ -1220,6 +1220,14 @@ struct EditorCanvasView: View {
         guard !suppressKeyboardHideForEscapeIfNeeded() else {
             return
         }
+        if let segmentID = editingTimelineSubtitleID ?? preservedPendingTimelineFocusSegmentID,
+           preserveRecentTimelineFocusGraceKeyboardCollapse(
+            segmentID: segmentID,
+            source: "keyboard_did_hide",
+            notificationHeight: nil
+           ) {
+            return
+        }
         if preservePendingTimelineFocusAcquisitionKeyboardCollapse(
             source: "keyboard_did_hide",
             notificationHeight: nil
