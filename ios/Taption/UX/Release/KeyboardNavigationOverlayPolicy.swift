@@ -556,7 +556,7 @@ nonisolated enum KeyboardNavigationOverlayPolicy {
         if isKeyboardPersistenceLocked && keyboardHeight > 80 {
             return false
         }
-        if isSubtitleEditorTextFocused || isTimelineSubtitleTextFocused {
+        if keyboardHeight > 80 && (isSubtitleEditorTextFocused || isTimelineSubtitleTextFocused) {
             return false
         }
         if hasPendingExplicitKeyboardHide {

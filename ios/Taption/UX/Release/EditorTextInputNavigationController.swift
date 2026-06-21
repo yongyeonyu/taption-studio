@@ -452,6 +452,19 @@ final class EditorTextInputNavigationController: ObservableObject {
         keyboardRetentionInputSegmentID = nil
         cancelPendingFocusAcquisitionShieldRelease()
         if let segmentID {
+            guard !hasPendingExplicitKeyboardHide else {
+                keyboardNavigationResignShieldSegmentID = nil
+                focusAcquisitionShieldSegmentID = nil
+                endKeyboardNavigationInteraction()
+                logLifecycle(
+                    phase: "focus_transfer_cancelled_preserve_skipped_explicit_hide",
+                    fields: [
+                        "preserved_segment_id": .string(segmentID.uuidString)
+                    ],
+                    flush: true
+                )
+                return
+            }
             keyboardNavigationInteractionSourceID = nil
             keyboardNavigationResignShieldSegmentID = segmentID
             focusAcquisitionShieldSegmentID = segmentID
@@ -472,6 +485,15 @@ final class EditorTextInputNavigationController: ObservableObject {
     }
 
     func armKeyboardRetentionInput(for segmentID: UUID) {
+        guard !hasPendingExplicitKeyboardHide else {
+            keyboardRetentionInputSegmentID = nil
+            logLifecycle(
+                phase: "keyboard_retention_input_arm_skipped_explicit_hide",
+                fields: ["segment_id": .string(segmentID.uuidString)],
+                flush: true
+            )
+            return
+        }
         keyboardRetentionInputSegmentID = segmentID
         activateKeyboardRetention()
         logLifecycle(
@@ -482,6 +504,13 @@ final class EditorTextInputNavigationController: ObservableObject {
     }
 
     func keepKeyboardRetentionActive() {
+        guard !hasPendingExplicitKeyboardHide else {
+            logLifecycle(
+                phase: "keyboard_retention_keep_skipped_explicit_hide",
+                flush: true
+            )
+            return
+        }
         activateKeyboardRetention()
         logLifecycle(phase: "keyboard_retention_kept_active")
     }
@@ -775,6 +804,16 @@ final class EditorTextInputNavigationController: ObservableObject {
     }
 
     private func activateKeyboardRetention(claimingFirstResponder: Bool = true) {
+        guard !hasPendingExplicitKeyboardHide else {
+            cancelPendingKeyboardRetentionRelease()
+            isKeyboardRetentionActive = false
+            shouldClaimKeyboardRetentionFirstResponder = false
+            logLifecycle(
+                phase: "keyboard_retention_activation_skipped_explicit_hide",
+                flush: true
+            )
+            return
+        }
         let wasActive = isKeyboardRetentionActive
         cancelPendingKeyboardRetentionRelease()
         isKeyboardRetentionActive = true

@@ -833,6 +833,43 @@ struct EditorTextInputNavigationControllerTests {
     }
 
     @MainActor
+    @Test func explicitKeyboardHideBlocksRetentionReactivationUntilConsumed() {
+        let controller = EditorTextInputNavigationController()
+        let targetID = UUID()
+        let gapID = UUID()
+
+        controller.beginExplicitKeyboardHideRequest(for: targetID)
+
+        #expect(controller.hasPendingExplicitKeyboardHide)
+
+        controller.armKeyboardRetentionInput(for: gapID)
+        controller.keepKeyboardRetentionActive()
+        _ = controller.requestCoalescedVerticalNavigation(to: gapID)
+
+        #expect(controller.keyboardRetentionInputSegmentID == nil)
+        #expect(!controller.isKeyboardRetentionActive)
+        #expect(controller.hasPendingExplicitKeyboardHide)
+    }
+
+    @MainActor
+    @Test func explicitKeyboardHideBlocksPreservingCancelFromReintroducingFocusShields() {
+        let controller = EditorTextInputNavigationController()
+        let targetID = UUID()
+        let preservedID = UUID()
+
+        controller.prepareSubtitleEditorTransfer(to: targetID)
+        controller.beginExplicitKeyboardHideRequest(for: targetID)
+
+        controller.cancelPendingSubtitleEditorTransfer(preservingKeyboardFor: preservedID)
+
+        #expect(controller.keyboardNavigationResignShieldSegmentID == nil)
+        #expect(controller.focusAcquisitionShieldSegmentID == nil)
+        #expect(!controller.isBlockingFocusAcquisitionForKeyboardHide)
+        #expect(!controller.isKeyboardRetentionActive)
+        #expect(controller.hasPendingExplicitKeyboardHide)
+    }
+
+    @MainActor
     @Test func explicitKeyboardHideDismissedEditingFlagSurvivesPreservedClear() {
         let controller = EditorTextInputNavigationController()
         let targetID = UUID()

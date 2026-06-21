@@ -1124,13 +1124,14 @@ struct EditorCanvasView: View {
             || textInputNavigationController.keyboardRetentionInputSegmentID != nil
             || textInputNavigationController.isKeyboardRetentionActive
         if !keyboardHideTreatedAsExplicit,
+           !hasPendingExplicitKeyboardHide,
            preserveKeyboardForLockedEditingIfNeeded() {
             keyboardHeight = max(keyboardHeight, KeyboardNavigationOverlayPolicy.simulatedKeyboardHeight)
             keyboardHideBeganWithActiveTextInput = false
             return
         }
         let shouldDismissEditing = KeyboardNavigationOverlayPolicy.shouldDismissEditingOnSoftwareKeyboardHide(
-            keyboardHeight: keyboardHeight,
+            keyboardHeight: 0,
             isFloatingNavigationInteractionActive: textInputNavigationController.isKeyboardNavigationInteractionActive,
             isKeyboardRetentionActive: textInputNavigationController.isKeyboardRetentionActive,
             isKeyboardPersistenceLocked: keepsKeyboardLockedDuringTextEditing,
