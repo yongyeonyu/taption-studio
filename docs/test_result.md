@@ -6,57 +6,54 @@
 ## Current Verification Snapshot
 
 - date: `2026-06-22`
-- branch: `codex/rollback-build46-20260621`
-- release target: `01.00.13 build 48 edit-mode stabilization`
-- release commit: `735c5198d Release 01.00.13 edit mode stabilization`
-- release tag: `v01.00.13`
-- TestFlight result: `BUILD-STATUS: VALID`, `IMPORT-STATUS: VALID`, `BUNDLE-VERSION: 48`, `BUILD-AUDIENCE-TYPE: INTERNAL_ONLY`
-- TestFlight delivery UUID: `034eef49-6841-438d-812a-4cd3992e41b0`
-- device proof: connected iPad `4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E` install / launch succeeded
+- branch: `codex/rollback-build46-20260621` before final `main` push
+- release target: `01.00.14 build 49 project-management closeout`
+- release commit: `Release 01.00.14 project management` (confirm hash with `git log -1`)
+- release tag: `v01.00.14`
+- TestFlight result: `BUILD-STATUS: VALID`, `IMPORT-STATUS: VALID`, `BUNDLE-VERSION: 49`, `BUILD-AUDIENCE-TYPE: INTERNAL_ONLY`
+- TestFlight delivery UUID: `f0c674e6-b0b7-4733-bf87-d178d81a5fe4`
 
-## Focused Proof Already Collected
+## Focused Proof For This Release
 
 - static diff check passed:
   `git diff --check`
 - version validation passed:
   `cd ios && Scripts/validate_version.sh`
 - focused simulator unit slice passed:
-  `cd ios && xcodebuild test -project taption.xcodeproj -scheme Taption -destination 'platform=iOS Simulator,name=iPad Air 11-inch (M4)' -only-testing:TaptionTests/TaptionTests -only-testing:TaptionTests/EditorTextInputNavigationControllerTests -only-testing:TaptionTests/KeyboardNavigationOverlayPolicyTests -only-testing:TaptionTests/SubtitleMergeProposalActionMenuStateTests -quiet`
+  `cd ios && xcodebuild test -project taption.xcodeproj -scheme Taption -destination 'platform=iOS Simulator,name=iPad Air 11-inch (M4)' -only-testing:TaptionTests/TaptionTests -only-testing:TaptionTests/LocalAISSProjectStoreTests -only-testing:TaptionTests/RecentProjectStoreTests -only-testing:TaptionTests/ContentViewModelTests/continuingSRTExportDirectlySavesLoadedSRTFile -only-testing:TaptionTests/ContentViewModelTests/saveWithoutLoadedSRTCreatesManagedProjectFile -only-testing:TaptionTests/ContentViewModelTests/savingImportedAISSProjectAfterAdGateUpdatesOnlyFinalTrack -only-testing:TaptionTests/ContentViewModelTests/localProjectFolderEntriesAppearInRecentProjectsOnLaunch -only-testing:TaptionTests/AppUIStringsTests -quiet`
 - generic iOS build passed:
   `cd ios && xcodebuild -project taption.xcodeproj -scheme Taption -destination 'generic/platform=iOS' build -quiet`
-- connected iPad install / launch passed:
-  `cd ios && DEVICE_ID=4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E Scripts/install_connected_device.sh`
 - TestFlight archive / export / upload passed:
-  `cd ios && ARCHIVE_PATH="$PWD/Reports/Archives/Taption-01.00.13-48.xcarchive" ALLOW_PROVISIONING_UPDATES=1 Scripts/archive_testflight.sh`
-  `cd ios && ARCHIVE_PATH="$PWD/Reports/Archives/Taption-01.00.13-48.xcarchive" EXPORT_PATH="$PWD/Reports/TestFlightExport/01.00.13-48" ALLOW_PROVISIONING_UPDATES=1 Scripts/export_testflight_ipa.sh`
-  `cd ios && IPA_PATH="$PWD/Reports/TestFlightExport/01.00.13-48/Taption.ipa" Scripts/upload_testflight.sh`
+  `cd ios && ARCHIVE_PATH="$PWD/Reports/Archives/Taption-01.00.14-49.xcarchive" ALLOW_PROVISIONING_UPDATES=1 Scripts/archive_testflight.sh`
+  `cd ios && ARCHIVE_PATH="$PWD/Reports/Archives/Taption-01.00.14-49.xcarchive" EXPORT_PATH="$PWD/Reports/TestFlightExport/01.00.14-49" ALLOW_PROVISIONING_UPDATES=1 Scripts/export_testflight_ipa.sh`
+  `cd ios && IPA_PATH="$PWD/Reports/TestFlightExport/01.00.14-49/Taption.ipa" Scripts/upload_testflight.sh`
 
 ## Behavior Coverage
 
-- edit-mode keyboard/focus retention:
-  - preserves timeline text-editing ownership while playhead-driven subtitle selection changes
-  - suppresses playback-driven inline text focus acquisition while video is playing
-  - restores edit focus after playback stops through the deferred restoration path
-- playhead and editor sync:
-  - playhead navigation reconciles selected subtitle, active subtitle, and editing target
-  - highlighted subtitle and editing cursor are expected to follow the playhead target together
-- overwrite / merge popup:
-  - popup placement stays in the root editor overlay and clamps above the software keyboard
-  - popup action paths preserve edit-mode session ownership instead of forcing `.normal`
-- app icon:
-  - live app-icon catalog uses the selected flat 2D capsule stack with dark blue-black background and solid capsule outlines
+- Project menu:
+  - `Project` appears beside File / Video entry points.
+  - project-only picker uses `.aissproj` file types.
+- Managed local project save:
+  - normal Save creates or updates a managed `.aissproj` under
+    `Documents/project/`.
+  - editable `final.srt` is stored under the matching project assets folder.
+  - managed project files are merged into Recent Projects on launch.
+- Mixed Files / Photos restore:
+  - Photos-backed media references preserve `photo_library_identifier` and
+    `ph://` metadata for project restore.
+- Save / playback recovery:
+  - save/ad completion refreshes playback observation without auto-starting
+    playback.
 
 ## Device / Runtime Notes
 
-- Build/install/launch proof is not behavior proof. Any new user repro for keyboard hide, overwrite popup, playback hitch, or playhead/editor sync must be checked against the latest direct iPad automation/input logs.
-- Source of truth for new iPad interaction bugs:
-  1. newest `ios/Reports/Automation/*-input.jsonl`
-  2. newest `ios/Reports/Automation/*-latest.jsonl`
-  3. attached screenshot or screen recording timestamp
-  4. only then simulator or unit-test reproduction
+- TestFlight `VALID` is upload/package proof, not behavior proof.
+- Any new project save/load, Photos restore, playback hitch, or editor sync
+  repro still needs direct app-session evidence: latest iPad automation/input
+  logs plus the user's artifact timestamp.
 
 ## Historical Pointers
 
-- Detailed `01.00.13` release note: `docs/releases/RELEASE_v01.00.13.md`
-- Previous stable reference: `01.00.11 (46)` / TestFlight build 46, archived in `docs/releases/RELEASE_v01.00.11.md` and git history.
-- Older focused proof is intentionally not repeated here to keep this file useful as a current verification snapshot.
+- Detailed `01.00.14` release note: `docs/releases/RELEASE_v01.00.14.md`
+- Previous edit-mode stabilization reference: `01.00.13 (48)`, archived in
+  `docs/releases/RELEASE_v01.00.13.md` and git history.

@@ -514,9 +514,15 @@ extension ContentViewModelTests {
 
     @Test func continuingSRTExportDirectlySavesLoadedSRTFile() async throws {
         let recorder = AutomationEventRecorder()
-        let model = ContentViewModel(previewMode: false, automationLogger: { event, fields in
-            recorder.append(event, fields: fields)
-        })
+        let localProject = makeLocalProjectStore()
+        defer { try? FileManager.default.removeItem(at: localProject.directory.deletingLastPathComponent()) }
+        let model = ContentViewModel(
+            previewMode: false,
+            localProjectStore: localProject.store,
+            automationLogger: { event, fields in
+                recorder.append(event, fields: fields)
+            }
+        )
         let fixture = try makePairedFixture(stem: "direct_save")
 
         model.handleImportResult(.success([fixture.srtURL]))
@@ -534,12 +540,72 @@ extension ContentViewModelTests {
         #expect(saved.contains("Saved over current file"))
         #expect(model.isSRTExportPresented == false)
         #expect(model.srtExportAdGatePresentation == nil)
-        #expect(model.statusMessage == AppUIStrings.srtExportCompletedMessage("direct_save.srt"))
+        let localProjectURL = try #require(model.loadedAISSProjectURL)
+        let localFinalURL = try #require(model.projectEditableFinalTrackURL)
+        #expect(localProjectURL.deletingLastPathComponent().standardizedFileURL.path == localProject.directory.standardizedFileURL.path)
+        #expect(localProjectURL.pathExtension == "aissproj")
+        #expect(localFinalURL.lastPathComponent == "final.srt")
+        #expect(model.selectedSrtURL?.standardizedFileURL.path == localFinalURL.standardizedFileURL.path)
+        #expect(model.recentProjects.first?.path == localProjectURL.standardizedFileURL.path)
+        #expect(model.statusMessage == AppUIStrings.localProjectSavedMessage(localProjectURL.lastPathComponent))
+        let savedLocalFinal = try String(contentsOf: localFinalURL, encoding: .utf8)
+        #expect(savedLocalFinal.contains("Saved over current file"))
+        let loadedLocalProject = try AISSProjectEditableTrackLoader.loadEditableFinalTrack(from: localProjectURL)
+        #expect(loadedLocalProject.subtitles.map(\.text) == ["Saved over current file"])
         #expect(model.unsavedSubtitleChanges.isEmpty)
         let saveEvent = recorder.events.first { $0.0 == "srt_export_completed" }
         #expect(saveEvent?.1["filename"] == .string("direct_save.srt"))
         #expect(saveEvent?.1["save_action"] == .string("save"))
         #expect(saveEvent?.1["save_mode"] == .string("direct"))
+        let localSaveEvent = recorder.events.first { $0.0 == "local_project_saved" }
+        #expect(localSaveEvent?.1["reason"] == .string("srt_save_success"))
+        #expect(localSaveEvent?.1["project_folder"] == .string("project"))
+    }
+
+    @Test func saveWithoutLoadedSRTCreatesManagedProjectFile() async throws {
+        let recorder = AutomationEventRecorder()
+        let localProject = makeLocalProjectStore()
+        defer { try? FileManager.default.removeItem(at: localProject.directory.deletingLastPathComponent()) }
+        let model = ContentViewModel(
+            previewMode: false,
+            localProjectStore: localProject.store,
+            srtSaveAdGateOverride: false,
+            automationLogger: { event, fields in
+                recorder.append(event, fields: fields)
+            }
+        )
+        model.videoState = VideoPresentationState(
+            currentTime: 0,
+            duration: 3,
+            currentFrame: 0,
+            totalFrames: 90,
+            fps: 30,
+            resolution: CGSize(width: 1920, height: 1080),
+            sourceName: "Album Video.mov"
+        )
+        model.subtitles = [
+            SubtitleSegment(index: 1, start: 0, end: 1.2, text: "New project line")
+        ]
+
+        model.requestSRTExport()
+        await waitForViewModelTasks()
+
+        let localProjectURL = try #require(model.loadedAISSProjectURL)
+        let localFinalURL = try #require(model.projectEditableFinalTrackURL)
+        #expect(model.isSRTExportPresented == false)
+        #expect(model.srtExportAdGatePresentation == nil)
+        #expect(localProjectURL.deletingLastPathComponent().standardizedFileURL.path == localProject.directory.standardizedFileURL.path)
+        #expect(localProjectURL.lastPathComponent == "Album Video.aissproj")
+        #expect(FileManager.default.fileExists(atPath: localProjectURL.path))
+        #expect(FileManager.default.fileExists(atPath: localFinalURL.path))
+        #expect(model.selectedSrtURL?.standardizedFileURL.path == localFinalURL.standardizedFileURL.path)
+        #expect(model.recentProjects.first?.path == localProjectURL.standardizedFileURL.path)
+        #expect(model.statusMessage == AppUIStrings.localProjectSavedMessage("Album Video.aissproj"))
+        let loadedLocalProject = try AISSProjectEditableTrackLoader.loadEditableFinalTrack(from: localProjectURL)
+        #expect(loadedLocalProject.document.video.displayName == "Album Video.mov")
+        #expect(loadedLocalProject.subtitles.map(\.text) == ["New project line"])
+        let localSaveEvent = recorder.events.first { $0.0 == "local_project_saved" }
+        #expect(localSaveEvent?.1["reason"] == .string("save_action"))
     }
 
     @Test func directSaveAfterAdRefreshesPlaybackObservationBeforeNextPlay() async throws {

@@ -78,6 +78,7 @@ struct EditorCanvasView: View {
     let activeSubtitleText: String
     let onOpenFiles: () -> Void
     let onOpenVideo: () -> Void
+    let onOpenProjectFile: () -> Void
     let onOpenRecentProject: (RecentProjectEntry) -> Void
     let onJumpBackward: () -> Void
     let onStepBackwardFrame: () -> Void

@@ -571,6 +571,13 @@ extension ContentViewModelTests {
             .appending(path: UUID().uuidString, directoryHint: .isDirectory)
     }
 
+    func makeLocalProjectStore() -> (directory: URL, store: LocalAISSProjectStore) {
+        let directory = FileManager.default.temporaryDirectory
+            .appending(path: UUID().uuidString, directoryHint: .isDirectory)
+            .appending(path: "project", directoryHint: .isDirectory)
+        return (directory, LocalAISSProjectStore(projectDirectoryURL: directory))
+    }
+
     func autosaveFiles(in directory: URL) -> (srtURL: URL?, metadataURL: URL?) {
         let urls = (try? FileManager.default.contentsOfDirectory(
             at: directory,

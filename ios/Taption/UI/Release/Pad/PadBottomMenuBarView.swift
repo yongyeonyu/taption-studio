@@ -4,6 +4,7 @@ struct PadBottomMenuBarView: View {
     private enum MainMenuTranslationKey {
         static let file = "menu.file"
         static let video = "menu.video"
+        static let project = "menu.project"
         static let save = "menu.save"
         static let caption = "menu.caption"
         static let settings = "menu.settings"
@@ -14,6 +15,7 @@ struct PadBottomMenuBarView: View {
     let statusMessage: String
     let onOpenFiles: () -> Void
     let onOpenVideo: () -> Void
+    let onOpenProjectFile: () -> Void
     let onVoice: () -> Void
     let onSettings: () -> Void
     let isVoiceEnabled: Bool
@@ -138,6 +140,7 @@ struct PadBottomMenuBarView: View {
         HStack(spacing: 14) {
             footerButton(.openFiles, AppUIStrings.openFilesMenuTitle, translationKey: MainMenuTranslationKey.file, action: onOpenFiles)
             footerButton(.openVideo, AppUIStrings.openVideoMenuTitle, translationKey: MainMenuTranslationKey.video, action: onOpenVideo)
+            footerButton(.openProject, AppUIStrings.openProjectMenuTitle, translationKey: MainMenuTranslationKey.project, action: onOpenProjectFile)
             footerButton(.save, AppUIStrings.saveMenuTitle, translationKey: MainMenuTranslationKey.save, action: onSaveSRT)
             if showsFCPXMLMenu {
                 fcpxmlMenu

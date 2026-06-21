@@ -7,7 +7,7 @@ enum AppUIStrings {
     static let defaultVideoName = "Sample Video.mp4"
     static let openFilesMenuTitle = "File"
     static let openVideoMenuTitle = "Video"
-    static let openProjectMenuTitle = "Open Project"
+    static let openProjectMenuTitle = "Project"
     static let addRowMenuTitle = "Cap"
     static let deleteRowButtonTitle = "Delete"
     static let settingsMenuTitle = "Settings"
@@ -711,6 +711,14 @@ enum AppUIStrings {
 
     static func projectFinalTrackSaveFailed(_ reason: String) -> String {
         "Project final.srt save failed: \(reason)"
+    }
+
+    static func localProjectSavedMessage(_ filename: String) -> String {
+        "Project saved: \(filename)"
+    }
+
+    static func localProjectSaveFailed(_ reason: String) -> String {
+        "Project save failed: \(reason)"
     }
 
     static let subtitleImportRepairDetailTemplate = "{count} subtitle timing errors were found and fixed automatically."

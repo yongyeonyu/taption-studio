@@ -45,6 +45,7 @@ struct ContentView: View {
                         isPhotoVideoPickerPresented = true
                     }
                 },
+                onOpenProjectFile: { model.presentProjectFilePicker() },
                 onHelp: { presentHelp() },
                 onOpenProject: { entry in
                     model.openRecentProject(entry)
@@ -419,6 +420,7 @@ struct ContentView: View {
                     isPhotoVideoPickerPresented = true
                 }
             },
+            onOpenProjectFile: { model.presentProjectFilePicker() },
             onOpenRecentProject: { entry in
                 model.openRecentProject(entry)
             },

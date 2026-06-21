@@ -113,6 +113,30 @@ struct RecentProjectStore {
     }
 
     @discardableResult
+    func mergeManagedProjects(_ projects: [LocalAISSProjectFile]) -> [RecentProjectEntry] {
+        guard !projects.isEmpty else { return load() }
+        let current = load()
+        let currentByID = Dictionary(current.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        let projectEntries = projects.compactMap { project -> RecentProjectEntry? in
+            let path = normalizedPath(for: project.url)
+            guard !path.isEmpty else { return nil }
+            let existing = currentByID[path]
+            return RecentProjectEntry(
+                id: path,
+                displayName: project.url.deletingPathExtension().lastPathComponent,
+                path: path,
+                bookmarkData: existing?.bookmarkData ?? makeBookmarkData(for: project.url),
+                lastOpenedAt: max(existing?.lastOpenedAt ?? project.modifiedAt, project.modifiedAt),
+                sourceKind: .aissProject
+            )
+        }
+        let projectIDs = Set(projectEntries.map(\.id))
+        let updated = normalized(projectEntries + current.filter { !projectIDs.contains($0.id) })
+        save(updated)
+        return updated
+    }
+
+    @discardableResult
     func recordProject(url: URL, now: Date = Date()) -> [RecentProjectEntry] {
         let path = normalizedPath(for: url)
         guard !path.isEmpty else { return load() }

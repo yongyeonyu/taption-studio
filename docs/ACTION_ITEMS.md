@@ -14,14 +14,14 @@
 
 현재 truth:
 - canonical branch: `main`
-- current working branch: `codex/rollback-build46-20260621`
+- current working branch: check live with `git status --short --branch`
 - project: `ios/taption.xcodeproj`
 - scheme: `Taption`
 - bundle id: `com.taption.app`
-- current release checkpoint: `01.00.13 (48)`
-- release tag: `v01.00.13`
-- latest release commit: `735c5198d Release 01.00.13 edit mode stabilization`
-- latest TestFlight result: build `48`, `VALID` / `INTERNAL_ONLY`, delivery UUID `034eef49-6841-438d-812a-4cd3992e41b0`
+- current release checkpoint: `01.00.14 (49)`
+- release tag: `v01.00.14`
+- latest release commit: `Release 01.00.14 project management` (confirm hash with `git log -1`)
+- latest TestFlight result: build `49`, `VALID` / `INTERNAL_ONLY`, delivery UUID `f0c674e6-b0b7-4733-bf87-d178d81a5fe4`
 - latest connected iPad proof: install / launch succeeded on `4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E`
 - first public release scope: `iPad landscape + iPad portrait integrated edit mode`
 - next device roadmap: `iPhone support`
@@ -65,9 +65,10 @@
 
 - `release closeout residual`
   - 목적:
-    - 01.00.13 이후 남은 App Store / TestFlight / device proof 상태를 분리해 관리한다.
+    - 01.00.14 이후 남은 App Store / TestFlight / device proof 상태를 분리해 관리한다.
   - 현재 상태:
-    - local version/build truth, release note, TestFlight upload, connected iPad install/launch는 01.00.13 (48) 기준으로 완료됐다.
+    - local version/build truth, release note, TestFlight upload는 01.00.14 (49) 기준으로 완료됐다.
+    - optional connected iPad behavior proof는 별도 증거로 분리한다.
     - App Store Connect의 심사 제출/메타데이터/monetization proof는 별도 owner gate다.
   - 남은 일:
     1. App Store metadata / screenshots / privacy / monetization evidence 최종 점검

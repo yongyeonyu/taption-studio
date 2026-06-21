@@ -7,6 +7,14 @@
 
 ---
 
+## 🔍 13. 01.00.14 프로젝트 저장 / 릴리즈 리뷰 (2026-06-22)
+- **내용**: `01.00.14 (49)` project-management closeout 직전, 잼민이 `한결` / `서린` 관점으로 local project save/load, Recent Projects 병합, Project 메뉴, 릴리즈 문서 누락, TestFlight false-confidence risk를 검토했습니다.
+- **조치 결과**:
+  - `RecentProjectStore.mergeManagedProjects`의 duplicate id 런타임 크래시 위험을 채택해 안전한 dictionary 병합으로 수정했습니다.
+  - Save가 managed local project snapshot을 만드는 동작은 이번 owner 요청의 핵심 명세로 유지했습니다.
+  - TestFlight `VALID`는 upload/package proof일 뿐 behavior proof가 아니라는 지적을 `implementation_plan.md`, `docs/test_result.md`, `docs/releases/RELEASE_v01.00.14.md`에 반영했습니다.
+  - 물리 산출물: `.agents/sentinel/handoffs/review_project_save_load_release_01_00_14_20260622.md`
+
 ## 🔍 12. 01.00.13 개발문서 통합 리뷰 (2026-06-22)
 - **내용**: `01.00.13 (48)` release 이후, 잼민이 `서린` 관점으로 active 개발 문서에 남은 stale truth와 과도한 dated notes를 검토했습니다.
 - **조치 결과**:

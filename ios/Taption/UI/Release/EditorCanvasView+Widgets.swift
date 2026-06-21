@@ -701,6 +701,13 @@ extension EditorCanvasView {
                     activeSubtitleSelectionMove = nil
                     onOpenVideo()
                 },
+                onOpenProjectFile: {
+                    cancelVoiceInputPanels()
+                    onStopVoiceScriptAuthoring()
+                    pendingSubtitleSelectionAction = nil
+                    activeSubtitleSelectionMove = nil
+                    onOpenProjectFile()
+                },
                 onVoice: {
                     switch VoiceInputMenuContextResolver.primaryToolbarButtonAction(
                         isPremiumActive: isPremiumActive,

@@ -9,6 +9,12 @@
 - 2026-05-27 기준으로 기존 `ACTION_ITEMS.md`의 완료 항목을 이 파일로 이동했다.
 - 이후 완료되는 작업도 같은 방식으로 `ACTION_ITEMS.md`에서 제거한 뒤 여기에 누적한다.
 
+- [x] QUEUE-2026-06-22-49: `01.00.14 (49)` project-management closeout / TestFlight release
+  - 현재 이슈: Save 이후 프로젝트 파일을 앱 내부 `project` 폴더에서 관리해야 했고, 파일 앱 SRT와 Photos 영상이 섞인 세션도 최근 프로젝트/프로젝트 파일을 통해 안정적으로 복원되어야 했다. 메인 메뉴에는 `.aissproj`를 직접 여는 Project entry가 필요했다.
+  - 이번 배치: `Project` 메뉴를 추가하고, normal Save가 `Documents/project/` 아래 managed `.aissproj`와 `final.srt` asset을 생성/갱신하도록 했다. 앱 시작 시 managed project folder를 스캔해 Recent Projects에 병합한다. Photos media reference는 `photo_library_identifier`와 `ph://` metadata로 보존한다. 잼민이 리뷰에서 지적한 duplicate recent id crash risk는 safe dictionary merge로 수정했다.
+  - 검증: `git diff --check` 통과. `Scripts/validate_version.sh` 통과. focused simulator unit slice(`TaptionTests`, `LocalAISSProjectStoreTests`, `RecentProjectStoreTests`, project/save/import `ContentViewModelTests`, `AppUIStringsTests`) 통과. generic iOS build 통과. TestFlight archive/export/upload 통과, App Store Connect 결과는 `VALID` / `INTERNAL_ONLY`, delivery UUID `f0c674e6-b0b7-4733-bf87-d178d81a5fe4`.
+  - Jammini review: 한결/서린 combined review에서 `mergeManagedProjects` duplicate id crash risk를 P0으로 지적했고 덱스가 채택 반영했다. Save가 managed project snapshot을 만드는 동작은 owner 요청의 명세로 유지했다.
+
 - [x] QUEUE-2026-06-22-48: `01.00.13 (48)` edit-mode stabilization / TestFlight release / docs consolidation
   - 현재 이슈: 6월 하순 iPad 실기기 디버깅에서 편집모드 keyboard retention, playhead-driven subtitle/editor cursor sync, overwrite popup placement, playback stop focus restoration, 앱 아이콘 리프레시가 여러 문서와 로그에 흩어져 있었다. `ACTION_ITEMS.md`, `HANDOFF.md`, `test_result.md`에는 여전히 `01.00.11 (46)` 기준 문구가 남아 있었다.
   - 이번 배치: `01.00.13 (48)` release truth를 active 문서로 승격했다. 완료된 edit-mode stabilization과 TestFlight evidence는 `docs/releases/RELEASE_v01.00.13.md`, `docs/test_result.md`, 이 파일로 이관하고, active queue는 남은 monetization/App Store/device watchlist 중심으로 경량화했다. `docs/lesson_n_learned.md`에는 키보드/팝업/playhead/release evidence 교훈을 추가했고, `docs/AUTOMATION_LOGGING.md`에는 late-June edit-mode trace contract를 추가했다. 앱 아이콘 live truth는 `docs/TAPTION_BRANDING.md`의 current asset-catalog decision으로 통합했다.

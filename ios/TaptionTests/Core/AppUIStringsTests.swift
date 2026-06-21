@@ -39,6 +39,8 @@ struct AppUIStringsTests {
             AppUIStrings.projectLoadFailed("missing final.srt"),
             AppUIStrings.projectFinalTrackSavedMessage("final.srt"),
             AppUIStrings.projectFinalTrackSaveFailed("permission denied"),
+            AppUIStrings.localProjectSavedMessage("Project.aissproj"),
+            AppUIStrings.localProjectSaveFailed("permission denied"),
             AppUIStrings.openRecentProjectAccessibility("sample.aissproj"),
             AppUIStrings.recentProjectsTitle,
             AppUIStrings.recentProjectUnavailableMessage,
@@ -205,7 +207,7 @@ struct AppUIStringsTests {
         #expect(AppUIStrings.homeMenuTitles == [
             "File",
             "Video",
-            "Open Project",
+            "Project",
             "Help",
             "Exit"
         ])

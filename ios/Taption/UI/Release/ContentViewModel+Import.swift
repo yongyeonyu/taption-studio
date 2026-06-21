@@ -11,11 +11,17 @@ extension ContentViewModel {
             switch activeMode {
             case .files:
                 handleImportResult(result)
+            case .project:
+                handleProjectImportPickerResult(result)
             case .companionFolder:
                 handleCompanionFolderImportResult(result)
             case .lumaProject:
                 handleLumaProjectPickerResult(result)
             }
+        }
+
+        func handleProjectImportPickerResult(_ result: Result<[URL], Error>) {
+            handleImportResult(result)
         }
     
         func handleImportResult(_ result: Result<[URL], Error>) {

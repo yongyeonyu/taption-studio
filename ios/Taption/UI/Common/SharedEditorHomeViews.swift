@@ -70,6 +70,7 @@ struct CompactPhoneHomeView: View {
     let recentProjects: [RecentProjectEntry]
     let onOpenFiles: () -> Void
     let onOpenVideo: () -> Void
+    let onOpenProjectFile: () -> Void
     let onHelp: () -> Void
     let onOpenProject: (RecentProjectEntry) -> Void
 
@@ -113,6 +114,13 @@ struct CompactPhoneHomeView: View {
                             systemImage: "photo.on.rectangle.angled",
                             accent: Color(red: 0.08, green: 0.76, blue: 0.47),
                             action: onOpenVideo
+                        )
+
+                        compactHomeActionButton(
+                            title: uiText(AppUIStrings.openProjectMenuTitle),
+                            systemImage: "doc.text.fill",
+                            accent: Color(red: 0.72, green: 0.46, blue: 0.95),
+                            action: onOpenProjectFile
                         )
 
                         compactHomeActionButton(

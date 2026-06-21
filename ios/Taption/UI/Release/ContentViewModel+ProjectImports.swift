@@ -1,6 +1,106 @@
 import Foundation
 
 extension ContentViewModel {
+    @discardableResult
+    func saveCurrentLocalProjectSnapshot(reason: String, updatesStatus: Bool) -> LocalAISSProjectSaveResult? {
+        guard canSaveLocalProjectSnapshot else { return nil }
+        do {
+            let result = try localProjectStore.save(
+                LocalAISSProjectSaveRequest(
+                    projectName: localProjectNameCandidate,
+                    subtitles: correctedSubtitlesForCurrentFPS(),
+                    referenceTracks: projectReferenceTracks,
+                    speakerColorMode: effectiveSRTSaveFormat,
+                    styleSettings: subtitleStyleSettings.normalized,
+                    videoState: videoState,
+                    selectedVideoURL: selectedVideoURL,
+                    selectedPhotoLibraryVideoIdentifier: selectedPhotoLibraryVideoIdentifier,
+                    selectedPhotoLibraryVideoDisplayName: videoState.sourceName,
+                    existingProjectURL: localProjectStore.isManagedProjectURL(loadedAISSProjectURL)
+                        ? loadedAISSProjectURL
+                        : nil
+                )
+            )
+            replaceSelectedSrtURL(with: result.finalSRTURL)
+            loadedAISSProjectURL = result.projectURL
+            projectEditableFinalTrackURL = result.finalSRTURL
+            syncSubtitleMetadataSidecarIfPossible(
+                to: result.finalSRTURL,
+                mode: "local_project"
+            )
+            recentProjects = recentProjectStore.recordProject(url: result.projectURL)
+            if updatesStatus {
+                statusMessage = AppUIStrings.localProjectSavedMessage(result.projectURL.lastPathComponent)
+            }
+            logAutomation(
+                "local_project_saved",
+                fields: [
+                    "reason": .string(reason),
+                    "project_filename": .string(AutomationLogger.pathTail(result.projectURL)),
+                    "project_folder": .string(AutomationLogger.pathTail(localProjectStore.projectDirectoryURL)),
+                    "final_srt": .string(AutomationLogger.pathTail(result.finalSRTURL)),
+                    "subtitle_count": .int(result.subtitleCount),
+                    "reference_track_count": .int(result.referenceTrackCount),
+                    "status": .string("ok")
+                ]
+            )
+            return result
+        } catch {
+            if updatesStatus {
+                statusMessage = AppUIStrings.localProjectSaveFailed(error.localizedDescription)
+            }
+            logAutomation(
+                "local_project_save_failed",
+                fields: [
+                    "reason": .string(reason),
+                    "project_folder": .string(AutomationLogger.pathTail(localProjectStore.projectDirectoryURL)),
+                    "status": .string("error"),
+                    "error": .string(error.localizedDescription)
+                ]
+            )
+            return nil
+        }
+    }
+
+    @discardableResult
+    func saveCurrentLocalProjectForSaveAction(reason: String) -> Bool {
+        guard saveCurrentLocalProjectSnapshot(reason: reason, updatesStatus: true) != nil else {
+            return false
+        }
+        isSRTExportPresented = false
+        srtExportStatusBeforeRequest = nil
+        pendingSRTSaveAction = nil
+        pendingSRTSaveFormat = nil
+        subtitleSpeakerSavePrompt = nil
+        removeAutosaveBackupIfPossible(reason: .explicitSave)
+        clearSubtitleAutosaveRecoveryOverride()
+        resetSubtitleSaveBaseline()
+        refreshPlaybackAfterExternalPresentation(reason: "local_project_save_success")
+        return true
+    }
+
+    var canSaveLocalProjectSnapshot: Bool {
+        !correctedSubtitlesForCurrentFPS().isEmpty
+            || selectedVideoURL != nil
+            || selectedPhotoLibraryVideoIdentifier?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false
+            || videoState.totalFrames > 0
+    }
+
+    var localProjectNameCandidate: String {
+        let candidates = [
+            loadedAISSProjectURL?.deletingPathExtension().lastPathComponent ?? "",
+            selectedSrtURL?.deletingPathExtension().lastPathComponent ?? "",
+            selectedVideoURL?.deletingPathExtension().lastPathComponent ?? "",
+            videoState.sourceName.isEmpty
+                ? ""
+                : URL(fileURLWithPath: videoState.sourceName).deletingPathExtension().lastPathComponent,
+            "Untitled Project"
+        ]
+        return candidates
+            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .first { !$0.isEmpty } ?? "Untitled Project"
+    }
+
     func handlePhotoLibraryVideoSelection(localIdentifier: String?) async {
         let requestID = UUID()
         photoLibraryVideoLoadRequestID = requestID

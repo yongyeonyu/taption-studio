@@ -4,6 +4,7 @@ struct BottomMenuBarView: View {
     let statusMessage: String
     let onOpenFiles: () -> Void
     let onOpenVideo: () -> Void
+    let onOpenProjectFile: () -> Void
     let onVoice: () -> Void
     let onSettings: () -> Void
     let isVoiceEnabled: Bool
@@ -56,6 +57,7 @@ struct BottomMenuBarView: View {
                     statusMessage: statusMessage,
                     onOpenFiles: onOpenFiles,
                     onOpenVideo: onOpenVideo,
+                    onOpenProjectFile: onOpenProjectFile,
                     onVoice: onVoice,
                     onSettings: onSettings,
                     isVoiceEnabled: isVoiceEnabled,
@@ -87,6 +89,7 @@ struct BottomMenuBarView: View {
                     statusMessage: statusMessage,
                     onOpenFiles: onOpenFiles,
                     onOpenVideo: onOpenVideo,
+                    onOpenProjectFile: onOpenProjectFile,
                     onVoice: onVoice,
                     onSettings: onSettings,
                     isVoiceEnabled: isVoiceEnabled,

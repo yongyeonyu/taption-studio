@@ -57,6 +57,77 @@ struct RecentProjectStoreTests {
         #expect(entry.folderDisplayName == directory.lastPathComponent)
     }
 
+    @Test func mergeManagedProjectsAddsProjectFolderFilesAndPreservesExistingRecency() throws {
+        let suiteName = "RecentProjectStoreTests.\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suiteName))
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+        let store = RecentProjectStore(defaults: defaults)
+        let directory = FileManager.default.temporaryDirectory
+            .appending(path: UUID().uuidString, directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+
+        let existingURL = directory.appending(path: "Existing.aissproj")
+        let folderURL = directory.appending(path: "Folder Managed.aissproj")
+        try "{}".write(to: existingURL, atomically: true, encoding: .utf8)
+        try "{}".write(to: folderURL, atomically: true, encoding: .utf8)
+        _ = store.recordProject(url: existingURL, now: Date(timeIntervalSince1970: 100))
+
+        let entries = store.mergeManagedProjects([
+            LocalAISSProjectFile(url: folderURL, modifiedAt: Date(timeIntervalSince1970: 50)),
+            LocalAISSProjectFile(url: existingURL, modifiedAt: Date(timeIntervalSince1970: 1))
+        ])
+
+        #expect(entries.map(\.displayName) == ["Existing", "Folder Managed"])
+        #expect(entries.map(\.sourceKind) == [.aissProject, .aissProject])
+        #expect(entries.map(\.path) == [
+            existingURL.standardizedFileURL.path,
+            folderURL.standardizedFileURL.path
+        ])
+        #expect(store.load() == entries)
+    }
+
+    @Test func mergeManagedProjectsToleratesDuplicateStoredIDs() throws {
+        let suiteName = "RecentProjectStoreTests.\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suiteName))
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+        let store = RecentProjectStore(defaults: defaults)
+        let directory = FileManager.default.temporaryDirectory
+            .appending(path: UUID().uuidString, directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+
+        let projectURL = directory.appending(path: "Duplicate Safe.aissproj")
+        try "{}".write(to: projectURL, atomically: true, encoding: .utf8)
+        let path = projectURL.standardizedFileURL.path
+        let duplicateEntries = [
+            RecentProjectEntry(
+                id: path,
+                displayName: "Duplicate Safe",
+                path: path,
+                bookmarkData: nil,
+                lastOpenedAt: Date(timeIntervalSince1970: 2)
+            ),
+            RecentProjectEntry(
+                id: path,
+                displayName: "Duplicate Safe",
+                path: path,
+                bookmarkData: nil,
+                lastOpenedAt: Date(timeIntervalSince1970: 1)
+            )
+        ]
+        let data = try JSONEncoder().encode(duplicateEntries)
+        defaults.set(data, forKey: RecentProjectStore.defaultStorageKey)
+
+        let entries = store.mergeManagedProjects([
+            LocalAISSProjectFile(url: projectURL, modifiedAt: Date(timeIntervalSince1970: 3))
+        ])
+
+        #expect(entries.count == 1)
+        #expect(entries.first?.path == path)
+        #expect(entries.first?.lastOpenedAt == Date(timeIntervalSince1970: 3))
+    }
+
     @Test func recordMediaSessionUsesSubtitleAndPhotoIdentifierIdentity() throws {
         let suiteName = "RecentProjectStoreTests.\(UUID().uuidString)"
         let defaults = try #require(UserDefaults(suiteName: suiteName))

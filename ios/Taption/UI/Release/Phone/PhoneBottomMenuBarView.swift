@@ -4,6 +4,7 @@ struct PhoneBottomMenuBarView: View {
     private enum MainMenuTranslationKey {
         static let file = "menu.file"
         static let video = "menu.video"
+        static let project = "menu.project"
         static let save = "menu.save"
         static let caption = "menu.caption"
         static let settings = "menu.settings"
@@ -14,6 +15,7 @@ struct PhoneBottomMenuBarView: View {
     let statusMessage: String
     let onOpenFiles: () -> Void
     let onOpenVideo: () -> Void
+    let onOpenProjectFile: () -> Void
     let onVoice: () -> Void
     let onSettings: () -> Void
     let isVoiceEnabled: Bool
@@ -174,6 +176,7 @@ struct PhoneBottomMenuBarView: View {
         Menu {
             Button(uiText(AppUIStrings.openFilesMenuTitle, key: MainMenuTranslationKey.file), action: onOpenFiles)
             Button(uiText(AppUIStrings.openVideoMenuTitle, key: MainMenuTranslationKey.video), action: onOpenVideo)
+            Button(uiText(AppUIStrings.openProjectMenuTitle, key: MainMenuTranslationKey.project), action: onOpenProjectFile)
             Button(uiText(AppUIStrings.saveMenuTitle, key: MainMenuTranslationKey.save), action: onSaveSRT)
             if showsFCPXMLMenu {
                 Menu(uiText(AppUIStrings.fcpxmlExportMenuTitle)) {

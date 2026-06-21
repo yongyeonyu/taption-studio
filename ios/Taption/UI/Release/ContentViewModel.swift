@@ -26,6 +26,7 @@ final class ContentViewModel: ObservableObject {
 
     enum ImportPickerMode {
         case files
+        case project
         case companionFolder
         case lumaProject
     }
@@ -323,6 +324,7 @@ final class ContentViewModel: ObservableObject {
     let adMobAdServing: any AdMobAdServing
     let launchInterstitialPresentationOverride: Bool?
     let recentProjectStore: RecentProjectStore
+    let localProjectStore: LocalAISSProjectStore
     let companionFolderAccessStore: CompanionFolderAccessStore
     let editorInterfaceSettingsStore: EditorInterfaceSettingsStore
     let editorInterfaceUserSettingsStore: EditorInterfaceUserSettingsStore
@@ -424,6 +426,7 @@ final class ContentViewModel: ObservableObject {
         adMobAdServing: any AdMobAdServing = ContentViewModel.defaultAdMobAdServing(),
         launchInterstitialPresentationOverride: Bool? = nil,
         recentProjectStore: RecentProjectStore? = nil,
+        localProjectStore: LocalAISSProjectStore? = nil,
         companionFolderAccessStore: CompanionFolderAccessStore? = nil,
         editorInterfaceSettingsStore: EditorInterfaceSettingsStore? = nil,
         editorInterfaceUserSettingsStore: EditorInterfaceUserSettingsStore? = nil,
@@ -444,6 +447,7 @@ final class ContentViewModel: ObservableObject {
         subtitleEditHapticProvider: HapticFeedbackProviding? = nil
     ) {
         let resolvedRecentProjectStore = recentProjectStore ?? RecentProjectStore()
+        let resolvedLocalProjectStore = localProjectStore ?? LocalAISSProjectStore()
         let resolvedCompanionFolderAccessStore = companionFolderAccessStore ?? CompanionFolderAccessStore()
         let resolvedEditorInterfaceSettingsStore = editorInterfaceSettingsStore ?? EditorInterfaceSettingsStore()
         let resolvedEditorInterfaceUserSettingsStore = editorInterfaceUserSettingsStore ?? EditorInterfaceUserSettingsStore()
@@ -542,7 +546,9 @@ final class ContentViewModel: ObservableObject {
         self.subtitleSpeakerSavePrompt = nil
         self.temporaryWorkspaceUsage = TaptionTemporaryWorkspace.usage()
         let forcedRecentProjects = Self.forcedRecentProjectsFromEnvironment()
-        self.recentProjects = forcedRecentProjects.isEmpty ? resolvedRecentProjectStore.load() : forcedRecentProjects
+        self.recentProjects = forcedRecentProjects.isEmpty
+            ? resolvedRecentProjectStore.mergeManagedProjects(resolvedLocalProjectStore.projectFiles())
+            : forcedRecentProjects
         self.waveformLoader = waveformLoader
         self.speechRegionLoader = speechRegionLoader
         self.speechRegionAssetLoader = speechRegionAssetLoader
@@ -555,6 +561,7 @@ final class ContentViewModel: ObservableObject {
         self.adMobAdServing = adMobAdServing
         self.launchInterstitialPresentationOverride = launchInterstitialPresentationOverride
         self.recentProjectStore = resolvedRecentProjectStore
+        self.localProjectStore = resolvedLocalProjectStore
         self.companionFolderAccessStore = resolvedCompanionFolderAccessStore
         self.editorInterfaceSettingsStore = resolvedEditorInterfaceSettingsStore
         self.editorInterfaceUserSettingsStore = resolvedEditorInterfaceUserSettingsStore
@@ -866,6 +873,13 @@ final class ContentViewModel: ObservableObject {
         return Array(Set(result)).sorted { $0.identifier < $1.identifier }
     }
 
+    var projectFileTypes: [UTType] {
+        guard let projectType = UTType(filenameExtension: "aissproj") else {
+            return [.item]
+        }
+        return [projectType]
+    }
+
     var companionAccessFileTypes: [UTType] {
         [.folder]
     }
@@ -959,6 +973,12 @@ final class ContentViewModel: ObservableObject {
 
     func presentFilePicker() {
         clearCompanionFolderImportState(resetImportPickerMode: true)
+        isImportPickerPresented = true
+    }
+
+    func presentProjectFilePicker() {
+        clearCompanionFolderImportState()
+        importPickerMode = .project
         isImportPickerPresented = true
     }
 

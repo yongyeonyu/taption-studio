@@ -4,6 +4,7 @@ import SwiftUI
 enum BottomMenuItemID: String, CaseIterable, Equatable {
     case openFiles
     case openVideo
+    case openProject
     case voice
     case style
     case settings

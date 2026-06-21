@@ -130,6 +130,9 @@ extension ContentViewModel {
             if saveSelectedSRTIfNeeded() {
                 return
             }
+            if saveCurrentLocalProjectForSaveAction(reason: "save_action") {
+                return
+            }
             presentSRTExporter(
                 defaultFilename: SRTExport.defaultFilename(for: activeSRTSaveURL),
                 action: action
@@ -400,6 +403,8 @@ extension ContentViewModel {
             switch importPickerMode {
             case .files:
                 return openFileTypes
+            case .project:
+                return projectFileTypes
             case .companionFolder:
                 return companionAccessFileTypes
             case .lumaProject:
@@ -455,6 +460,7 @@ extension ContentViewModel {
                 resetSubtitleSaveBaseline()
                 refreshPlaybackAfterExternalPresentation(reason: "aiss_project_final_track_save_success")
                 statusMessage = AppUIStrings.projectFinalTrackSavedMessage(result.trackURL.lastPathComponent)
+                _ = saveCurrentLocalProjectSnapshot(reason: "project_final_track_save", updatesStatus: true)
                 let saveAction = SRTSaveAction.save
                 logAutomation(
                     "aiss_project_final_srt_saved",
@@ -537,6 +543,10 @@ extension ContentViewModel {
             clearSubtitleAutosaveRecoveryOverride()
             resetSubtitleSaveBaseline()
             refreshPlaybackAfterExternalPresentation(reason: "srt_save_success")
+            _ = saveCurrentLocalProjectSnapshot(
+                reason: "srt_save_success",
+                updatesStatus: saveAction == .save
+            )
             logAutomation(
                 "srt_export_completed",
                 fields: [

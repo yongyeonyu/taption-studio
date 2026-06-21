@@ -89,6 +89,18 @@ extension ContentViewModelTests {
         }
     }
 
+    @Test func projectPickerUsesProjectOnlySingleSelectionMode() {
+        let model = ContentViewModel(previewMode: false)
+
+        model.presentProjectFilePicker()
+
+        #expect(model.isImportPickerPresented)
+        #expect(model.importPickerAllowsMultipleSelection == false)
+        if let projectType = UTType(filenameExtension: "aissproj") {
+            #expect(model.importPickerAllowedContentTypes == [projectType])
+        }
+    }
+
     @Test func importingPlainTextBuildsTwoSecondSubtitleSeedsAndSkipsBlankLines() throws {
         let model = ContentViewModel(previewMode: false)
         let fixture = try makeTextFixture(stem: "script_lines")
@@ -636,6 +648,30 @@ extension ContentViewModelTests {
         })
     }
 
+    @Test func localProjectFolderEntriesAppearInRecentProjectsOnLaunch() throws {
+        let suiteName = "ContentViewModelTests.\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suiteName))
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+        let localProject = makeLocalProjectStore()
+        defer { try? FileManager.default.removeItem(at: localProject.directory.deletingLastPathComponent()) }
+        try FileManager.default.createDirectory(at: localProject.directory, withIntermediateDirectories: true)
+        let projectURL = localProject.directory.appending(path: "Folder Managed.aissproj")
+        try "{}".write(to: projectURL, atomically: true, encoding: .utf8)
+
+        let store = RecentProjectStore(defaults: defaults)
+        let model = ContentViewModel(
+            previewMode: false,
+            recentProjectStore: store,
+            localProjectStore: localProject.store
+        )
+
+        let recent = try #require(model.recentProjects.first)
+        #expect(recent.displayName == "Folder Managed")
+        #expect(recent.path == projectURL.standardizedFileURL.path)
+        #expect(recent.sourceKind == .aissProject)
+        #expect(store.load().first == recent)
+    }
+
     @Test func openRecentProjectUsesBookmarkResolvedURLWhenStoredPathIsOutdated() throws {
         let suiteName = "ContentViewModelTests.\(UUID().uuidString)"
         let defaults = try #require(UserDefaults(suiteName: suiteName))
@@ -681,9 +717,15 @@ extension ContentViewModelTests {
 
     @Test func savingImportedAISSProjectAfterAdGateUpdatesOnlyFinalTrack() async throws {
         let recorder = AutomationEventRecorder()
-        let model = ContentViewModel(previewMode: false, automationLogger: { event, fields in
-            recorder.append(event, fields: fields)
-        })
+        let localProject = makeLocalProjectStore()
+        defer { try? FileManager.default.removeItem(at: localProject.directory.deletingLastPathComponent()) }
+        let model = ContentViewModel(
+            previewMode: false,
+            localProjectStore: localProject.store,
+            automationLogger: { event, fields in
+                recorder.append(event, fields: fields)
+            }
+        )
         let fixture = try makeAISSProjectFixture()
         let beforeSTT1 = try String(contentsOf: fixture.stt1URL, encoding: .utf8)
         let beforeSTT2 = try String(contentsOf: fixture.stt2URL, encoding: .utf8)
@@ -706,7 +748,17 @@ extension ContentViewModelTests {
         #expect(afterSTT2 == beforeSTT2)
         #expect(model.isSRTExportPresented == false)
         #expect(model.srtExportAdGatePresentation == nil)
-        #expect(model.statusMessage == AppUIStrings.projectFinalTrackSavedMessage("final.srt"))
+        let localProjectURL = try #require(model.loadedAISSProjectURL)
+        let localFinalURL = try #require(model.projectEditableFinalTrackURL)
+        #expect(localProjectURL.deletingLastPathComponent().standardizedFileURL.path == localProject.directory.standardizedFileURL.path)
+        #expect(localProjectURL.lastPathComponent == "Project Fixture.aissproj")
+        #expect(localFinalURL.lastPathComponent == "final.srt")
+        #expect(model.selectedSrtURL?.standardizedFileURL.path == localFinalURL.standardizedFileURL.path)
+        #expect(model.recentProjects.first?.path == localProjectURL.standardizedFileURL.path)
+        #expect(model.statusMessage == AppUIStrings.localProjectSavedMessage("Project Fixture.aissproj"))
+        let localLoaded = try AISSProjectEditableTrackLoader.loadEditableFinalTrack(from: localProjectURL)
+        #expect(localLoaded.subtitles.map(\.text) == ["Mobile final saved", "Project final two"])
+        #expect(localLoaded.referenceTracks.map(\.source) == ["STT1", "STT2"])
         #expect(model.unsavedSubtitleChanges.isEmpty)
         #expect(model.projectReferenceTracks.map(\.source) == ["STT1", "STT2"])
         let saveEvent = recorder.events.first { $0.0 == "aiss_project_final_srt_saved" }
@@ -714,5 +766,7 @@ extension ContentViewModelTests {
         #expect(saveEvent?.1["subtitle_count"] == .int(2))
         #expect(saveEvent?.1["reference_track_count"] == .int(2))
         #expect(saveEvent?.1["status"] == .string("ok"))
+        let localSaveEvent = recorder.events.first { $0.0 == "local_project_saved" }
+        #expect(localSaveEvent?.1["reason"] == .string("project_final_track_save"))
     }
 }
