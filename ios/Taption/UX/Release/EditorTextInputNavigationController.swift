@@ -5,12 +5,14 @@ import UIKit
 @MainActor
 final class EditorTextInputNavigationController: ObservableObject {
     static let keyboardRetentionReleaseDelayNanoseconds: UInt64 = 1_350_000_000
+    static let boundaryDragKeyboardPreservationReleaseDelayNanoseconds: UInt64 = 650_000_000
     static let focusAcquisitionShieldReleaseDelayNanoseconds: UInt64 = 1_150_000_000
     static let explicitKeyboardHideIntentLifetime: TimeInterval = 2.0
 
     private weak var activeTextView: SubtitleMultilineUITextView?
     private weak var keyboardRetentionTextField: KeyboardRetentionUITextField?
     private var pendingKeyboardRetentionReleaseTask: Task<Void, Never>?
+    private var pendingBoundaryDragKeyboardPreservationReleaseTask: Task<Void, Never>?
     private var pendingFocusAcquisitionShieldReleaseTask: Task<Void, Never>?
     private(set) var activeMode: KeyboardNavigationOverlayMode?
     private(set) var activeSegmentID: UUID?
@@ -20,6 +22,9 @@ final class EditorTextInputNavigationController: ObservableObject {
     private(set) var keyboardNavigationResignShieldSegmentID: UUID?
     private(set) var keyboardRetentionInputSegmentID: UUID?
     private(set) var focusAcquisitionShieldSegmentID: UUID?
+    private(set) var boundaryDragKeyboardPreservationSegmentID: UUID?
+    private(set) var boundaryDragKeyboardPreservationEdge: String?
+    private(set) var boundaryDragKeyboardPreservationBehavior: String?
     private(set) var lastKeyboardPreservingTouchSegmentID: UUID?
     private(set) var lastKeyboardPreservingTouchUptime: TimeInterval = 0
     private(set) var pendingExplicitKeyboardHideSegmentID: UUID?
@@ -193,6 +198,7 @@ final class EditorTextInputNavigationController: ObservableObject {
 
     func clear(preservingExplicitKeyboardHide: Bool = false) {
         cancelPendingKeyboardRetentionRelease()
+        cancelPendingBoundaryDragKeyboardPreservationRelease()
         cancelPendingFocusAcquisitionShieldRelease()
         clearActiveRegistration()
         pendingSubtitleEditorTransferTargetID = nil
@@ -201,6 +207,7 @@ final class EditorTextInputNavigationController: ObservableObject {
         keyboardNavigationResignShieldSegmentID = nil
         keyboardRetentionInputSegmentID = nil
         focusAcquisitionShieldSegmentID = nil
+        clearBoundaryDragKeyboardPreservation()
         if !preservingExplicitKeyboardHide {
             clearExplicitKeyboardHideRequest()
         }
@@ -216,6 +223,7 @@ final class EditorTextInputNavigationController: ObservableObject {
         let hadKeyboardResignShield = keyboardNavigationResignShieldSegmentID != nil
         let hadRetentionInput = keyboardRetentionInputSegmentID != nil
         let hadFocusAcquisitionShield = focusAcquisitionShieldSegmentID != nil
+        let hadBoundaryDragKeyboardPreservation = boundaryDragKeyboardPreservationSegmentID != nil
         let hadKeyboardRetention = isKeyboardRetentionActive
         let hadTransientState =
             hadActiveRegistration
@@ -225,6 +233,7 @@ final class EditorTextInputNavigationController: ObservableObject {
             || hadKeyboardResignShield
             || hadRetentionInput
             || hadFocusAcquisitionShield
+            || hadBoundaryDragKeyboardPreservation
             || hadKeyboardRetention
         guard hadTransientState else {
             return false
@@ -239,6 +248,7 @@ final class EditorTextInputNavigationController: ObservableObject {
         keyboardNavigationResignShieldSegmentID = nil
         keyboardRetentionInputSegmentID = nil
         focusAcquisitionShieldSegmentID = nil
+        clearBoundaryDragKeyboardPreservation()
         deactivateKeyboardRetentionImmediately()
         logLifecycle(
             phase: "normal_timeline_navigation_state_released",
@@ -251,6 +261,7 @@ final class EditorTextInputNavigationController: ObservableObject {
                 "had_keyboard_resign_shield": .bool(hadKeyboardResignShield),
                 "had_retention_input": .bool(hadRetentionInput),
                 "had_focus_acquisition_shield": .bool(hadFocusAcquisitionShield),
+                "had_boundary_drag_keyboard_preservation": .bool(hadBoundaryDragKeyboardPreservation),
                 "had_keyboard_retention": .bool(hadKeyboardRetention)
             ],
             flush: true
@@ -325,6 +336,70 @@ final class EditorTextInputNavigationController: ObservableObject {
             phase: "keyboard_navigation_interaction_ended",
             fields: ["preserve_retention": .bool(false)]
         )
+    }
+
+    func beginBoundaryDragKeyboardPreservation(
+        segmentID: UUID,
+        edge: String,
+        behavior: String
+    ) {
+        cancelPendingBoundaryDragKeyboardPreservationRelease()
+        boundaryDragKeyboardPreservationSegmentID = segmentID
+        boundaryDragKeyboardPreservationEdge = edge
+        boundaryDragKeyboardPreservationBehavior = behavior
+        lastKeyboardPreservingTouchSegmentID = segmentID
+        lastKeyboardPreservingTouchUptime = ProcessInfo.processInfo.systemUptime
+        activateKeyboardRetention()
+        logLifecycle(
+            phase: "boundary_drag_keyboard_preservation_began",
+            fields: [
+                "segment_id": .string(segmentID.uuidString),
+                "boundary_edge": .string(edge),
+                "boundary_behavior": .string(behavior)
+            ],
+            flush: true
+        )
+    }
+
+    func endBoundaryDragKeyboardPreservation(segmentID: UUID?) {
+        guard let activeSegmentID = boundaryDragKeyboardPreservationSegmentID else {
+            logLifecycle(
+                phase: "boundary_drag_keyboard_preservation_end_ignored",
+                fields: [
+                    "segment_id": .string(segmentID?.uuidString ?? "")
+                ],
+                flush: true
+            )
+            return
+        }
+        lastKeyboardPreservingTouchSegmentID = activeSegmentID
+        lastKeyboardPreservingTouchUptime = ProcessInfo.processInfo.systemUptime
+        logLifecycle(
+            phase: "boundary_drag_keyboard_preservation_end_scheduled",
+            fields: [
+                "segment_id": .string(segmentID?.uuidString ?? ""),
+                "active_boundary_segment_id": .string(activeSegmentID.uuidString)
+            ],
+            flush: true
+        )
+        cancelPendingBoundaryDragKeyboardPreservationRelease()
+        pendingBoundaryDragKeyboardPreservationReleaseTask = Task { @MainActor [weak self] in
+            try? await Task.sleep(nanoseconds: Self.boundaryDragKeyboardPreservationReleaseDelayNanoseconds)
+            guard let self,
+                  self.boundaryDragKeyboardPreservationSegmentID == activeSegmentID else {
+                return
+            }
+            self.clearBoundaryDragKeyboardPreservation()
+            self.scheduleKeyboardRetentionReleaseIfNeeded()
+            self.pendingBoundaryDragKeyboardPreservationReleaseTask = nil
+            self.logLifecycle(
+                phase: "boundary_drag_keyboard_preservation_release_completed",
+                fields: [
+                    "active_boundary_segment_id": .string(activeSegmentID.uuidString)
+                ],
+                flush: true
+            )
+        }
     }
 
     func prepareSubtitleEditorTransfer(to segmentID: UUID, preserveKeyboard: Bool = true) {
@@ -602,6 +677,9 @@ final class EditorTextInputNavigationController: ObservableObject {
     }
 
     var isBlockingFocusAcquisitionForKeyboardHide: Bool {
+        if isBoundaryDragKeyboardPreservationActive {
+            return true
+        }
         guard !isSettledFocusedSegmentForKeyboardHide else {
             return false
         }
@@ -613,6 +691,10 @@ final class EditorTextInputNavigationController: ObservableObject {
         keyboardNavigationInteractionSourceID != nil
     }
 
+    var isBoundaryDragKeyboardPreservationActive: Bool {
+        boundaryDragKeyboardPreservationSegmentID != nil
+    }
+
     func beginExplicitKeyboardHideRequest(for segmentID: UUID?) {
         pendingExplicitKeyboardHideSegmentID = segmentID ?? activeSegmentID
         pendingExplicitKeyboardHideUptime = ProcessInfo.processInfo.systemUptime
@@ -621,6 +703,7 @@ final class EditorTextInputNavigationController: ObservableObject {
         cancelPendingKeyboardRetentionRelease()
         cancelPendingFocusAcquisitionShieldRelease()
         keyboardRetentionInputSegmentID = nil
+        clearBoundaryDragKeyboardPreservation()
         keyboardNavigationResignShieldSegmentID = nil
         focusAcquisitionShieldSegmentID = nil
         queuedVerticalNavigationTargetID = nil
@@ -756,7 +839,8 @@ final class EditorTextInputNavigationController: ObservableObject {
             guard let self,
                   self.keyboardNavigationInteractionSourceID == nil,
                   self.pendingSubtitleEditorTransferTargetID == nil,
-                  self.keyboardRetentionInputSegmentID == nil else {
+                  self.keyboardRetentionInputSegmentID == nil,
+                  self.boundaryDragKeyboardPreservationSegmentID == nil else {
                 return
             }
             self.deactivateKeyboardRetentionImmediately()
@@ -769,6 +853,18 @@ final class EditorTextInputNavigationController: ObservableObject {
     private func cancelPendingKeyboardRetentionRelease() {
         pendingKeyboardRetentionReleaseTask?.cancel()
         pendingKeyboardRetentionReleaseTask = nil
+    }
+
+    private func cancelPendingBoundaryDragKeyboardPreservationRelease() {
+        pendingBoundaryDragKeyboardPreservationReleaseTask?.cancel()
+        pendingBoundaryDragKeyboardPreservationReleaseTask = nil
+    }
+
+    private func clearBoundaryDragKeyboardPreservation() {
+        cancelPendingBoundaryDragKeyboardPreservationRelease()
+        boundaryDragKeyboardPreservationSegmentID = nil
+        boundaryDragKeyboardPreservationEdge = nil
+        boundaryDragKeyboardPreservationBehavior = nil
     }
 
     private func scheduleFocusAcquisitionShieldReleaseIfNeeded(for segmentID: UUID) {
@@ -821,6 +917,14 @@ final class EditorTextInputNavigationController: ObservableObject {
             "keyboard_resign_shield_id": .string(keyboardNavigationResignShieldSegmentID?.uuidString ?? ""),
             "keyboard_retention_input_id": .string(keyboardRetentionInputSegmentID?.uuidString ?? ""),
             "focus_acquisition_shield_id": .string(focusAcquisitionShieldSegmentID?.uuidString ?? ""),
+            "boundary_drag_keyboard_preservation_id": .string(boundaryDragKeyboardPreservationSegmentID?.uuidString ?? ""),
+            "boundary_drag_keyboard_preservation_edge": .string(boundaryDragKeyboardPreservationEdge ?? ""),
+            "boundary_drag_keyboard_preservation_behavior": .string(boundaryDragKeyboardPreservationBehavior ?? ""),
+            "boundary_drag_keyboard_preservation_active": .bool(isBoundaryDragKeyboardPreservationActive),
+            "is_boundary_drag_active": .bool(isBoundaryDragKeyboardPreservationActive),
+            "keyboard_preservation_reason": .string(
+                isBoundaryDragKeyboardPreservationActive ? "boundary_drag_active" : ""
+            ),
             "pending_explicit_keyboard_hide_id": .string(pendingExplicitKeyboardHideSegmentID?.uuidString ?? ""),
             "has_pending_explicit_keyboard_hide": .bool(hasPendingExplicitKeyboardHide),
             "blocking_focus_acquisition_for_keyboard_hide": .bool(isBlockingFocusAcquisitionForKeyboardHide),

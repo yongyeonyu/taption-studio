@@ -114,7 +114,24 @@ extension EditorCanvasView {
                 action: "keyboard_frame",
                 phase: "preserved_locked_editing",
                 source: "keyboard_notification",
-                fields: ["notification_keyboard_height": .double(Double(height))],
+                fields: [
+                    "notification_keyboard_height": .double(Double(height)),
+                    "boundary_drag_keyboard_preservation_active": .bool(
+                        textInputNavigationController.isBoundaryDragKeyboardPreservationActive
+                    ),
+                    "is_boundary_drag_active": .bool(
+                        textInputNavigationController.isBoundaryDragKeyboardPreservationActive
+                    ),
+                    "keyboard_preservation_reason": .string(
+                        textInputNavigationController.isBoundaryDragKeyboardPreservationActive
+                            ? "boundary_drag_active"
+                            : "locked_editing"
+                    ),
+                    "keyboard_hide_prevented": .bool(true),
+                    "blocking_focus_acquisition_for_keyboard_hide": .bool(
+                        textInputNavigationController.isBlockingFocusAcquisitionForKeyboardHide
+                    )
+                ],
                 flush: true
             )
             return
@@ -137,7 +154,23 @@ extension EditorCanvasView {
             source: "keyboard_notification",
             fields: [
                 "notification_keyboard_height": .double(Double(height)),
-                "applied_keyboard_height": .double(Double(keyboardHeight))
+                "applied_keyboard_height": .double(Double(keyboardHeight)),
+                "boundary_drag_keyboard_preservation_active": .bool(
+                    textInputNavigationController.isBoundaryDragKeyboardPreservationActive
+                ),
+                "is_boundary_drag_active": .bool(
+                    textInputNavigationController.isBoundaryDragKeyboardPreservationActive
+                ),
+                "blocking_focus_acquisition_for_keyboard_hide": .bool(
+                    textInputNavigationController.isBlockingFocusAcquisitionForKeyboardHide
+                ),
+                "keyboard_preservation_reason": .string(
+                    textInputNavigationController.isBoundaryDragKeyboardPreservationActive
+                        ? "boundary_drag_active"
+                        : ""
+                ),
+                "keyboard_hide_prevented": .bool(height <= 80),
+                "keyboard_retention_active": .bool(textInputNavigationController.isKeyboardRetentionActive)
             ],
             flush: height <= 80
         )
@@ -177,7 +210,23 @@ extension EditorCanvasView {
             fields: [
                 "should_dismiss_editing": .bool(shouldDismissEditing),
                 "frame_hide_treated_as_explicit": .bool(shouldTreatFrameHideAsExplicit),
-                "keyboard_was_visible_during_text_editing": .bool(keyboardWasVisibleDuringTextEditingSession)
+                "keyboard_was_visible_during_text_editing": .bool(keyboardWasVisibleDuringTextEditingSession),
+                "boundary_drag_keyboard_preservation_active": .bool(
+                    textInputNavigationController.isBoundaryDragKeyboardPreservationActive
+                ),
+                "is_boundary_drag_active": .bool(
+                    textInputNavigationController.isBoundaryDragKeyboardPreservationActive
+                ),
+                "blocking_focus_acquisition_for_keyboard_hide": .bool(
+                    textInputNavigationController.isBlockingFocusAcquisitionForKeyboardHide
+                ),
+                "keyboard_preservation_reason": .string(
+                    textInputNavigationController.isBoundaryDragKeyboardPreservationActive
+                        ? "boundary_drag_active"
+                        : ""
+                ),
+                "keyboard_hide_prevented": .bool(!shouldDismissEditing && !shouldTreatFrameHideAsExplicit),
+                "keyboard_retention_active": .bool(textInputNavigationController.isKeyboardRetentionActive)
             ],
             flush: true
         )
@@ -683,6 +732,32 @@ extension EditorCanvasView {
                 fields: [
                     "target_segment_id": .string(segmentID.uuidString),
                     "blocked_same_segment_refocus_for_keyboard_hide": .bool(true)
+                ],
+                flush: true
+            )
+            return
+        } else if mode == .timeline,
+                  textInputNavigationController.isBoundaryDragKeyboardPreservationActive {
+            let preservedSegmentID =
+                textInputNavigationController.boundaryDragKeyboardPreservationSegmentID
+                ?? textInputNavigationController.keyboardNavigationCurrentSegmentID(
+                    fallback: selectedSubtitleID ?? segmentID
+                )
+                ?? segmentID
+            editorMode = textEditingMode(mode, segmentID: preservedSegmentID)
+                .updatingSelectedSubtitleID(selectedSubtitleID ?? preservedSegmentID)
+                .updatingFocusState(.keyboardRetained)
+                .updatingKeyboardNavigation(active: textInputNavigationController.isKeyboardNavigationInteractionActive)
+            logEditorInteractionTrace(
+                action: "text_focus",
+                phase: "blur_preserved_boundary_drag",
+                source: "\(mode)",
+                fields: [
+                    "target_segment_id": .string(segmentID.uuidString),
+                    "preserved_segment_id": .string(preservedSegmentID.uuidString),
+                    "is_boundary_drag_active": .bool(true),
+                    "keyboard_preservation_reason": .string("boundary_drag_active"),
+                    "ui_mode_transition": .string("timeline_blur -> editingTimeline(keyboardRetained)")
                 ],
                 flush: true
             )

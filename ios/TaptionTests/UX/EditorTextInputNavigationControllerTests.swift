@@ -5,6 +5,7 @@ import UIKit
 
 struct EditorTextInputNavigationControllerTests {
     private static let retentionReleaseWaitNanoseconds: UInt64 = 1_700_000_000
+    private static let boundaryDragReleaseWaitNanoseconds: UInt64 = 800_000_000
     private static let focusAcquisitionReleaseWaitNanoseconds: UInt64 = 1_600_000_000
 
     @MainActor
@@ -593,6 +594,57 @@ struct EditorTextInputNavigationControllerTests {
         controller.prepareFastNavigationFocusAcquisition(to: targetID)
 
         #expect(controller.hadRecentKeyboardPreservingTouch(for: targetID))
+    }
+
+    @MainActor
+    @Test func boundaryDragKeyboardPreservationBlocksHideFinalizationUntilRelease() async {
+        let controller = EditorTextInputNavigationController()
+        let segmentID = UUID()
+
+        controller.beginBoundaryDragKeyboardPreservation(
+            segmentID: segmentID,
+            edge: "start",
+            behavior: "singleEdge"
+        )
+
+        #expect(controller.isBoundaryDragKeyboardPreservationActive)
+        #expect(controller.boundaryDragKeyboardPreservationSegmentID == segmentID)
+        #expect(controller.isKeyboardRetentionActive)
+        #expect(controller.isBlockingFocusAcquisitionForKeyboardHide)
+        #expect(controller.shouldRouteSpecialNavigationToTextEditing)
+        #expect(controller.hadRecentKeyboardPreservingTouch(for: segmentID))
+
+        controller.endBoundaryDragKeyboardPreservation(segmentID: segmentID)
+
+        #expect(controller.isBoundaryDragKeyboardPreservationActive)
+        #expect(controller.isBlockingFocusAcquisitionForKeyboardHide)
+
+        try? await Task.sleep(nanoseconds: Self.boundaryDragReleaseWaitNanoseconds)
+
+        #expect(!controller.isBoundaryDragKeyboardPreservationActive)
+        #expect(!controller.isBlockingFocusAcquisitionForKeyboardHide)
+    }
+
+    @MainActor
+    @Test func explicitKeyboardHideClearsBoundaryDragPreservation() {
+        let controller = EditorTextInputNavigationController()
+        let segmentID = UUID()
+
+        controller.beginBoundaryDragKeyboardPreservation(
+            segmentID: segmentID,
+            edge: "end",
+            behavior: "pairedBoundary"
+        )
+
+        #expect(controller.isBoundaryDragKeyboardPreservationActive)
+        #expect(controller.isBlockingFocusAcquisitionForKeyboardHide)
+
+        controller.beginExplicitKeyboardHideRequest(for: segmentID)
+
+        #expect(controller.hasPendingExplicitKeyboardHide)
+        #expect(!controller.isBoundaryDragKeyboardPreservationActive)
+        #expect(!controller.isKeyboardRetentionActive)
+        #expect(!controller.isBlockingFocusAcquisitionForKeyboardHide)
     }
 
     @MainActor

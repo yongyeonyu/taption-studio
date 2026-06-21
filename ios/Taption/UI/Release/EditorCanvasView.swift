@@ -987,6 +987,8 @@ struct EditorCanvasView: View {
             ?? selectedSubtitleID
         let isBlockingFocusAcquisition =
             textInputNavigationController.isBlockingFocusAcquisitionForKeyboardHide
+        let isBoundaryDragKeyboardPreservationActive =
+            textInputNavigationController.isBoundaryDragKeyboardPreservationActive
         let hasPendingExplicitKeyboardHide =
             textInputNavigationController.hasPendingExplicitKeyboardHide
         let hasPendingSubtitleEditorTransfer =
@@ -1056,6 +1058,14 @@ struct EditorCanvasView: View {
                     "has_editing_session": .bool(hasEditingSession),
                     "has_focused_text_input": .bool(hasFocusedTextInput),
                     "blocking_focus_acquisition_for_keyboard_hide": .bool(isBlockingFocusAcquisition),
+                    "boundary_drag_keyboard_preservation_active": .bool(
+                        isBoundaryDragKeyboardPreservationActive
+                    ),
+                    "is_boundary_drag_active": .bool(isBoundaryDragKeyboardPreservationActive),
+                    "keyboard_preservation_reason": .string(
+                        isBoundaryDragKeyboardPreservationActive ? "boundary_drag_active" : ""
+                    ),
+                    "keyboard_hide_prevented": .bool(true),
                     "settled_focus_segment_for_keyboard_hide": .bool(
                         textInputNavigationController.isSettledFocusedSegmentForKeyboardHide
                     ),
@@ -1086,6 +1096,19 @@ struct EditorCanvasView: View {
                 "should_dismiss_editing": .bool(shouldDismissEditing || focusedHideTreatedAsExplicit),
                 "focused_hide_treated_as_explicit": .bool(focusedHideTreatedAsExplicit),
                 "blocking_focus_acquisition_for_keyboard_hide": .bool(isBlockingFocusAcquisition),
+                "boundary_drag_keyboard_preservation_active": .bool(
+                    isBoundaryDragKeyboardPreservationActive
+                ),
+                "is_boundary_drag_active": .bool(isBoundaryDragKeyboardPreservationActive),
+                "boundary_drag_keyboard_preservation_id": .string(
+                    textInputNavigationController.boundaryDragKeyboardPreservationSegmentID?.uuidString ?? ""
+                ),
+                "keyboard_preservation_reason": .string(
+                    isBoundaryDragKeyboardPreservationActive ? "boundary_drag_active" : (
+                        preservesKeyboardForNavigationHide ? "navigation_focus" : ""
+                    )
+                ),
+                "keyboard_hide_prevented": .bool(!(shouldDismissEditing || focusedHideTreatedAsExplicit)),
                 "recent_keyboard_preserving_touch": .bool(hasRecentKeyboardPreservingTouch),
                 "preserves_keyboard_for_navigation_hide": .bool(preservesKeyboardForNavigationHide),
                 "settled_focus_segment_for_keyboard_hide": .bool(
@@ -1124,6 +1147,17 @@ struct EditorCanvasView: View {
                     "keyboard_was_visible_during_text_editing": .bool(keyboardWasVisibleDuringTextEditingSession),
                     "blocking_focus_acquisition_for_keyboard_hide": .bool(
                         textInputNavigationController.isBlockingFocusAcquisitionForKeyboardHide
+                    ),
+                    "boundary_drag_keyboard_preservation_active": .bool(
+                        textInputNavigationController.isBoundaryDragKeyboardPreservationActive
+                    ),
+                    "is_boundary_drag_active": .bool(
+                        textInputNavigationController.isBoundaryDragKeyboardPreservationActive
+                    ),
+                    "keyboard_preservation_reason": .string(
+                        textInputNavigationController.isBoundaryDragKeyboardPreservationActive
+                            ? "boundary_drag_active"
+                            : ""
                     )
                 ],
                 flush: true
@@ -1150,7 +1184,29 @@ struct EditorCanvasView: View {
             fields: [
                 "keyboard_hide_began_with_active_text_input": .bool(keyboardHideBeganWithActiveTextInput),
                 "keyboard_was_visible_during_text_editing": .bool(keyboardWasVisibleDuringTextEditingSession),
-                "should_finalize_editing": .bool(shouldFinalize)
+                "should_finalize_editing": .bool(shouldFinalize),
+                "blocking_focus_acquisition_for_keyboard_hide": .bool(
+                    textInputNavigationController.isBlockingFocusAcquisitionForKeyboardHide
+                ),
+                "boundary_drag_keyboard_preservation_active": .bool(
+                    textInputNavigationController.isBoundaryDragKeyboardPreservationActive
+                ),
+                "is_boundary_drag_active": .bool(
+                    textInputNavigationController.isBoundaryDragKeyboardPreservationActive
+                ),
+                "boundary_drag_keyboard_preservation_id": .string(
+                    textInputNavigationController.boundaryDragKeyboardPreservationSegmentID?.uuidString ?? ""
+                ),
+                "keyboard_preservation_reason": .string(
+                    textInputNavigationController.isBoundaryDragKeyboardPreservationActive
+                        ? "boundary_drag_active"
+                        : ""
+                ),
+                "keyboard_hide_prevented": .bool(!shouldFinalize),
+                "keyboard_retention_active": .bool(textInputNavigationController.isKeyboardRetentionActive),
+                "has_active_text_input_registration": .bool(
+                    textInputNavigationController.hasAnyActiveTextInputRegistration
+                )
             ],
             flush: true
         )

@@ -379,6 +379,11 @@ extension EditorCanvasView {
             reason: "subtitle_boundary_drag_began",
             source: "timeline_boundary_drag"
         )
+        textInputNavigationController.beginBoundaryDragKeyboardPreservation(
+            segmentID: segmentID,
+            edge: edge.rawValue,
+            behavior: behavior.rawValue
+        )
         logEditorInteractionTrace(
             action: "subtitle_boundary_drag",
             phase: "began_state_isolated",
@@ -388,7 +393,19 @@ extension EditorCanvasView {
                 "edge": .string(edge.rawValue),
                 "behavior": .string(behavior.rawValue),
                 "previous_navigation_focus_frame": .int(previousFocusFrame ?? -1),
-                "current_frame": .int(videoState.currentFrame)
+                "current_frame": .int(videoState.currentFrame),
+                "boundary_drag_keyboard_preservation_active": .bool(
+                    textInputNavigationController.isBoundaryDragKeyboardPreservationActive
+                ),
+                "is_boundary_drag_active": .bool(
+                    textInputNavigationController.isBoundaryDragKeyboardPreservationActive
+                ),
+                "active_handle_edge": .string(edge.rawValue),
+                "keyboard_preservation_reason": .string("boundary_drag_active"),
+                "keyboard_retention_active": .bool(textInputNavigationController.isKeyboardRetentionActive),
+                "blocking_focus_acquisition_for_keyboard_hide": .bool(
+                    textInputNavigationController.isBlockingFocusAcquisitionForKeyboardHide
+                )
             ],
             flush: true
         )
@@ -412,22 +429,49 @@ extension EditorCanvasView {
                 "edge": .string(edge.rawValue),
                 "behavior": .string(behavior.rawValue),
                 "target_frame": .int(targetFrame),
-                "current_frame": .int(videoState.currentFrame)
+                "current_frame": .int(videoState.currentFrame),
+                "boundary_drag_keyboard_preservation_active": .bool(
+                    textInputNavigationController.isBoundaryDragKeyboardPreservationActive
+                ),
+                "is_boundary_drag_active": .bool(
+                    textInputNavigationController.isBoundaryDragKeyboardPreservationActive
+                ),
+                "active_handle_edge": .string(edge.rawValue),
+                "keyboard_preservation_reason": .string("boundary_drag_active"),
+                "keyboard_retention_active": .bool(textInputNavigationController.isKeyboardRetentionActive),
+                "blocking_focus_acquisition_for_keyboard_hide": .bool(
+                    textInputNavigationController.isBlockingFocusAcquisitionForKeyboardHide
+                )
             ],
             flush: true
         )
+        textInputNavigationController.endBoundaryDragKeyboardPreservation(segmentID: segmentID)
         onFinishSubtitleBoundaryDrag(segmentID, edge, behavior, targetFrame)
     }
 
     func cancelSubtitleBoundaryDragFromTimeline() {
         timelineNavigationFocusFrame = nil
         subtitleEditorScrollFollowSource = .none
+        let hadBoundaryDragKeyboardPreservation =
+            textInputNavigationController.isBoundaryDragKeyboardPreservationActive
         logEditorInteractionTrace(
             action: "subtitle_boundary_drag",
             phase: "cancelled_state_isolated",
             source: "timeline_boundary_drag",
+            fields: [
+                "boundary_drag_keyboard_preservation_active": .bool(hadBoundaryDragKeyboardPreservation),
+                "is_boundary_drag_active": .bool(hadBoundaryDragKeyboardPreservation),
+                "keyboard_preservation_reason": .string(
+                    hadBoundaryDragKeyboardPreservation ? "boundary_drag_active" : ""
+                ),
+                "keyboard_retention_active": .bool(textInputNavigationController.isKeyboardRetentionActive),
+                "blocking_focus_acquisition_for_keyboard_hide": .bool(
+                    textInputNavigationController.isBlockingFocusAcquisitionForKeyboardHide
+                )
+            ],
             flush: true
         )
+        textInputNavigationController.endBoundaryDragKeyboardPreservation(segmentID: nil)
         onCancelSubtitleBoundaryDrag()
     }
 
