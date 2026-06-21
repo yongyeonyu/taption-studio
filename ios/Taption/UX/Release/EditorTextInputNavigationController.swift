@@ -1101,6 +1101,8 @@ final class EditorTextInputNavigationController: ObservableObject {
                 "active_text_view_first_responder=\(activeTextViewIsFirstResponder ? 1 : 0)",
                 "active_text_view_window=\(activeTextViewWindowAttached ? 1 : 0)",
                 "retention_text_field_first_responder=\(retentionTextFieldIsFirstResponder ? 1 : 0)",
+                "visible_text_input_available=\(activeTextViewWindowAttached ? 1 : 0)",
+                "active_text_input_segment_id=\(activeSegmentID?.uuidString ?? "")",
                 "boundary_elapsed_ms=\(boundaryDragKeyboardPreservationElapsedMillisecondsForDiagnostics)"
             ].joined(separator: "|")
         } else {
@@ -1139,6 +1141,8 @@ final class EditorTextInputNavigationController: ObservableObject {
             "has_focused_text_input_registration": .bool(hasFocusedTextInputRegistration),
             "active_text_view_is_first_responder": .bool(activeTextViewIsFirstResponder),
             "active_text_view_window_attached": .bool(activeTextViewWindowAttached),
+            "visible_text_input_available": .bool(activeTextViewWindowAttached),
+            "active_text_input_segment_id": .string(activeSegmentID?.uuidString ?? ""),
             "keyboard_retention_text_field_is_first_responder": .bool(retentionTextFieldIsFirstResponder),
             "keyboard_retention_text_field_window_attached": .bool(retentionTextFieldWindowAttached),
             "boundary_preservation_elapsed_ms": .int(

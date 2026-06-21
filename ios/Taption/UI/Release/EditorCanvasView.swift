@@ -995,6 +995,22 @@ struct EditorCanvasView: View {
         } else {
             keyboardWillHideContext = "none"
         }
+        let editingSessionTargetID =
+            editingTimelineSubtitleID
+            ?? editingSubtitleEditorID
+            ?? textInputNavigationController.activeSegmentID
+            ?? selectedSubtitleID
+        let visibleTextInputAvailable =
+            textInputNavigationController.activeTextViewIsWindowAttachedForDiagnostics
+        let keyboardHideRequestContext = [
+            "keyboard_will_hide_context=\(keyboardWillHideContext)",
+            "editing_session_target_id=\(editingSessionTargetID?.uuidString ?? "")",
+            "active_text_input_segment_id=\(textInputNavigationController.activeSegmentID?.uuidString ?? "")",
+            "visible_text_input_available=\(visibleTextInputAvailable ? 1 : 0)",
+            "active_text_view_first_responder=\(textInputNavigationController.activeTextViewIsFirstResponderForDiagnostics ? 1 : 0)",
+            "retention_text_field_first_responder=\(textInputNavigationController.keyboardRetentionTextFieldIsFirstResponderForDiagnostics ? 1 : 0)",
+            "timeline_viewport_offset_x=\(Double(timelineViewportState.contentOffsetX))"
+        ].joined(separator: "|")
         logEditorInteractionTrace(
             action: "keyboard_hide",
             phase: "will_hide",
@@ -1003,6 +1019,14 @@ struct EditorCanvasView: View {
                 "keyboard_hide_event_count": .int(keyboardHideEventCount),
                 "keyboard_height_before_hide_decision": .double(Double(keyboardHeight)),
                 "keyboard_will_hide_context": .string(keyboardWillHideContext),
+                "keyboard_hide_request_context": .string(keyboardHideRequestContext),
+                "cursor_visibility_context": .string(keyboardHideRequestContext),
+                "visible_text_input_available": .bool(visibleTextInputAvailable),
+                "editing_session_target_id": .string(editingSessionTargetID?.uuidString ?? ""),
+                "active_text_input_segment_id": .string(
+                    textInputNavigationController.activeSegmentID?.uuidString ?? ""
+                ),
+                "timeline_viewport_offset_x": .double(Double(timelineViewportState.contentOffsetX)),
                 "active_text_view_is_first_responder": .bool(
                     textInputNavigationController.activeTextViewIsFirstResponderForDiagnostics
                 ),
@@ -1166,6 +1190,14 @@ struct EditorCanvasView: View {
                 fields: [
                     "has_editing_session": .bool(hasEditingSession),
                     "has_focused_text_input": .bool(hasFocusedTextInput),
+                    "keyboard_hide_request_context": .string(keyboardHideRequestContext),
+                    "cursor_visibility_context": .string(keyboardHideRequestContext),
+                    "visible_text_input_available": .bool(visibleTextInputAvailable),
+                    "editing_session_target_id": .string(editingSessionTargetID?.uuidString ?? ""),
+                    "active_text_input_segment_id": .string(
+                        textInputNavigationController.activeSegmentID?.uuidString ?? ""
+                    ),
+                    "timeline_viewport_offset_x": .double(Double(timelineViewportState.contentOffsetX)),
                     "keyboard_height_before_hide_decision": .double(Double(keyboardHeightBeforeDecision)),
                     "keyboard_height_after_hide_decision": .double(Double(keyboardHeight)),
                     "has_focus_preservation_blocker": .bool(hasFocusPreservationBlocker),
@@ -1210,6 +1242,14 @@ struct EditorCanvasView: View {
             fields: [
                 "has_editing_session": .bool(hasEditingSession),
                 "has_focused_text_input": .bool(hasFocusedTextInput),
+                "keyboard_hide_request_context": .string(keyboardHideRequestContext),
+                "cursor_visibility_context": .string(keyboardHideRequestContext),
+                "visible_text_input_available": .bool(visibleTextInputAvailable),
+                "editing_session_target_id": .string(editingSessionTargetID?.uuidString ?? ""),
+                "active_text_input_segment_id": .string(
+                    textInputNavigationController.activeSegmentID?.uuidString ?? ""
+                ),
+                "timeline_viewport_offset_x": .double(Double(timelineViewportState.contentOffsetX)),
                 "keyboard_height_before_hide_decision": .double(Double(keyboardHeightBeforeDecision)),
                 "keyboard_height_after_hide_decision": .double(Double(keyboardHeight)),
                 "keyboard_hide_began_with_active_text_input": .bool(keyboardHideBeganWithActiveTextInput),
