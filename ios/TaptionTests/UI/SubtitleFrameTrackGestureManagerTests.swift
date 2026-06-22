@@ -539,6 +539,62 @@ struct SubtitleFrameTrackGestureManagerTests {
         #expect(manager.segmentMoveInsertionCursorRange?.endFrame == 1419)
     }
 
+    @Test func boundaryDragUpdateKeepsPreviewRenderOnlyUntilFinish() {
+        let manager = SubtitleFrameTrackGestureManager()
+        let moving = SubtitleSegment(index: 1, start: 0.0, end: 1.0, text: "Moving")
+        let next = SubtitleSegment(index: 2, start: 1.0, end: 2.0, text: "Next")
+        let subtitles = [moving, next]
+        let videoState = VideoPresentationState(
+            currentTime: 0,
+            duration: 4,
+            currentFrame: 0,
+            totalFrames: 120,
+            fps: 30,
+            resolution: .zero,
+            sourceName: "boundary-render-preview.mp4"
+        )
+        var finishedTargetFrame: Int?
+        manager.configureCallbacks(Self.callbacks(
+            onFinishSubtitleBoundaryDrag: { _, _, _, targetFrame in
+                finishedTargetFrame = targetFrame
+            }
+        ))
+
+        manager.beginBoundaryDrag(
+            segmentID: moving.id,
+            edge: .end,
+            behavior: .singleEdge,
+            subtitles: subtitles,
+            videoState: videoState
+        )
+        manager.updateBoundaryDrag(
+            segmentID: moving.id,
+            edge: .end,
+            behavior: .singleEdge,
+            targetFrame: 45,
+            subtitles: subtitles,
+            videoState: videoState,
+            totalFrames: 120,
+            enableMagnetSnapping: false
+        )
+
+        #expect(finishedTargetFrame == nil)
+        #expect(manager.activeBoundaryDragFrame == 45)
+
+        manager.finishBoundaryDrag(
+            segmentID: moving.id,
+            edge: .end,
+            behavior: .singleEdge,
+            targetFrame: 45,
+            subtitles: subtitles,
+            videoState: videoState,
+            totalFrames: 120,
+            enableMagnetSnapping: false
+        )
+
+        #expect(finishedTargetFrame == 45)
+    }
+
     @Test func segmentMoveRightFinishCommitsDisplayedCursorStart() {
         let manager = SubtitleFrameTrackGestureManager()
         let moving = SubtitleSegment(index: 1, start: 0.0, end: 1.0, text: "Moving")
@@ -573,6 +629,7 @@ struct SubtitleFrameTrackGestureManagerTests {
             enableMagnetSnapping: true
         )
         #expect(manager.segmentMoveInsertionCursorFrame == 60)
+        #expect(finishedTargetStartFrame == nil)
         manager.finishSegmentMove(
             segmentID: moving.id,
             targetStartFrame: 31,

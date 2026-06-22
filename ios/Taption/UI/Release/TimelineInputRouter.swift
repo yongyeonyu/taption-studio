@@ -174,7 +174,8 @@ struct TimelineInputRouter {
         guard !visibleSegmentIDs.isEmpty else { return [] }
         guard !pinnedSegmentIDs.isEmpty else { return [] }
 
-        var result = pinnedSegmentIDs
+        let visibleIDSet = Set(visibleSegmentIDs)
+        var result = pinnedSegmentIDs.intersection(visibleIDSet)
         for (index, id) in visibleSegmentIDs.enumerated() where pinnedSegmentIDs.contains(id) {
             if index > visibleSegmentIDs.startIndex {
                 result.insert(visibleSegmentIDs[index - 1])
@@ -182,6 +183,27 @@ struct TimelineInputRouter {
             let nextIndex = index + 1
             if visibleSegmentIDs.indices.contains(nextIndex) {
                 result.insert(visibleSegmentIDs[nextIndex])
+            }
+        }
+        return result
+    }
+
+    static func gapAdjacentBoundaryControlSegmentIDs(
+        orderedSegments: [SubtitleSegment],
+        pinnedSegmentIDs: Set<UUID>
+    ) -> Set<UUID> {
+        guard !orderedSegments.isEmpty, !pinnedSegmentIDs.isEmpty else { return [] }
+        var result: Set<UUID> = []
+        for index in orderedSegments.indices {
+            let segment = orderedSegments[index]
+            guard segment.isGap, pinnedSegmentIDs.contains(segment.id) else { continue }
+            if let previous = orderedSegments[..<index].last(where: { !$0.isGap }) {
+                result.insert(previous.id)
+            }
+            let nextIndex = orderedSegments.index(after: index)
+            if nextIndex < orderedSegments.endIndex,
+               let next = orderedSegments[nextIndex...].first(where: { !$0.isGap }) {
+                result.insert(next.id)
             }
         }
         return result

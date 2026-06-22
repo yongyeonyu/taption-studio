@@ -138,6 +138,103 @@ struct TimelineRenderPacketTests {
         #expect(adjustedPrimitive.usesDashedStroke)
     }
 
+    @Test func metalPacketAddsPreviewStrokePrimitivesAboveSegments() throws {
+        let adjusted = SubtitleSegment(index: 1, start: 0, end: 1, text: "Adjusted")
+        let merge = SubtitleSegment(index: 2, start: 1, end: 2, text: "Merge")
+        let layout = TimelineViewportLayout(
+            viewportWidth: 240,
+            contentWidth: 1_000,
+            contentOffsetX: 0,
+            playheadContentX: 0,
+            playheadScreenX: 0,
+            isPlayheadVisible: false
+        )
+
+        let packet = TimelineRenderPacket.make(
+            backend: .metal,
+            interactionMode: .subtitleEditing,
+            layout: layout,
+            totalFrames: 300,
+            currentFrame: 0,
+            fps: 30,
+            renderBlocks: [
+                SegmentTimelineRenderBlock(
+                    id: adjusted.id,
+                    segment: adjusted,
+                    rect: CGRect(x: 10, y: 4, width: 20, height: 10)
+                ),
+                SegmentTimelineRenderBlock(
+                    id: merge.id,
+                    segment: merge,
+                    rect: CGRect(x: 40, y: 4, width: 20, height: 10)
+                )
+            ],
+            activeSubtitleID: nil,
+            selectedSubtitleID: nil,
+            editingSubtitleID: nil,
+            restoredLastEditedSubtitleID: nil,
+            overlappingSubtitleIDs: [],
+            boundaryDragAdjustedSegmentIDs: [adjusted.id],
+            longPressSelectedSegmentIDs: [],
+            mergePreviewCandidateSegmentIDs: [merge.id],
+            palette: EditorChromePalette(isWhiteModeEnabled: false),
+            displayHz: 120
+        )
+
+        let boundaryPreviewRects = packet.rectPrimitives.filter { $0.role == .boundaryDragPreviewStroke }
+        let mergePreviewRects = packet.rectPrimitives.filter { $0.role == .mergePreviewStroke }
+        #expect(boundaryPreviewRects.count > 4)
+        #expect(mergePreviewRects.count == 4)
+        #expect(TimelineRenderPrimitiveRole.boundaryDragPreviewStroke.drawsAboveSegments)
+        #expect(TimelineRenderPrimitiveRole.mergePreviewStroke.drawsAboveSegments)
+
+        let firstBoundaryDash = try #require(boundaryPreviewRects.first)
+        #expect(firstBoundaryDash.rect == CGRect(x: 10, y: 4, width: 4, height: 2.3))
+        #expect(mergePreviewRects.first?.rect == CGRect(x: 40, y: 4, width: 20, height: 2))
+    }
+
+    @Test func nonMetalPacketDoesNotDuplicatePreviewStrokePrimitives() {
+        let adjusted = SubtitleSegment(index: 1, start: 0, end: 1, text: "Adjusted")
+        let layout = TimelineViewportLayout(
+            viewportWidth: 240,
+            contentWidth: 1_000,
+            contentOffsetX: 0,
+            playheadContentX: 0,
+            playheadScreenX: 0,
+            isPlayheadVisible: false
+        )
+
+        let packet = TimelineRenderPacket.make(
+            backend: .layer,
+            interactionMode: .subtitleEditing,
+            layout: layout,
+            totalFrames: 300,
+            currentFrame: 0,
+            fps: 30,
+            renderBlocks: [
+                SegmentTimelineRenderBlock(
+                    id: adjusted.id,
+                    segment: adjusted,
+                    rect: CGRect(x: 10, y: 4, width: 20, height: 10)
+                )
+            ],
+            activeSubtitleID: nil,
+            selectedSubtitleID: nil,
+            editingSubtitleID: nil,
+            restoredLastEditedSubtitleID: nil,
+            overlappingSubtitleIDs: [],
+            boundaryDragAdjustedSegmentIDs: [adjusted.id],
+            longPressSelectedSegmentIDs: [],
+            mergePreviewCandidateSegmentIDs: [adjusted.id],
+            palette: EditorChromePalette(isWhiteModeEnabled: false),
+            displayHz: 120
+        )
+
+        #expect(packet.rectPrimitives.allSatisfy {
+            $0.role != .boundaryDragPreviewStroke && $0.role != .mergePreviewStroke
+        })
+    }
+
     @Test func packetCarriesSilentGapSegmentPrimitive() throws {
         let gap = SubtitleSegment(index: 1, start: 0, end: 1, text: "", isGap: true)
         let layout = TimelineViewportLayout(
@@ -528,6 +625,41 @@ struct TimelineRenderPacketTests {
         #expect(visible.contains(ids[3]))
         #expect(!visible.contains(ids[0]))
         #expect(!visible.contains(ids[4]))
+    }
+
+    @Test func pinnedGapExpandsBoundaryControlsToAdjacentRealSegments() throws {
+        let leading = SubtitleSegment(index: 1, start: 0, end: 1, text: "Lead")
+        let gap = SubtitleSegment(index: 2, start: 1, end: 2, text: "", isGap: true)
+        let trailing = SubtitleSegment(index: 3, start: 2, end: 3, text: "Trail")
+        let unrelated = SubtitleSegment(index: 4, start: 3, end: 4, text: "Other")
+
+        let adjacent = TimelineInputRouter.gapAdjacentBoundaryControlSegmentIDs(
+            orderedSegments: [leading, gap, trailing, unrelated],
+            pinnedSegmentIDs: [gap.id]
+        )
+        #expect(adjacent == [leading.id, trailing.id])
+
+        let visibleControls = TimelineInputRouter.onDemandBoundaryControlSegmentIDs(
+            visibleSegmentIDs: [leading.id, trailing.id, unrelated.id],
+            pinnedSegmentIDs: adjacent.union([gap.id])
+        )
+        #expect(visibleControls.contains(leading.id))
+        #expect(visibleControls.contains(trailing.id))
+        #expect(visibleControls.contains(unrelated.id))
+        #expect(!visibleControls.contains(gap.id))
+    }
+
+    @Test func pinnedRealSegmentDoesNotCreateGapAdjacentBoundaryControls() {
+        let leading = SubtitleSegment(index: 1, start: 0, end: 1, text: "Lead")
+        let gap = SubtitleSegment(index: 2, start: 1, end: 2, text: "", isGap: true)
+        let trailing = SubtitleSegment(index: 3, start: 2, end: 3, text: "Trail")
+
+        let adjacent = TimelineInputRouter.gapAdjacentBoundaryControlSegmentIDs(
+            orderedSegments: [leading, gap, trailing],
+            pinnedSegmentIDs: [leading.id]
+        )
+
+        #expect(adjacent.isEmpty)
     }
 
     @Test func renderSurfaceFallsBackToSwiftUIWhenMetalIsUnavailable() {

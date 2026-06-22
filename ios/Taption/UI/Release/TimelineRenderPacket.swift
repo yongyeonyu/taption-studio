@@ -75,6 +75,8 @@ enum TimelineRenderPrimitiveRole: String, Equatable, Hashable {
     case insertionCursor
     case inputCoalescedPreviewGuide
     case inputPredictedPreviewGuide
+    case boundaryDragPreviewStroke
+    case mergePreviewStroke
     case boundaryArrowFill
     case boundaryArrowStroke
     case diamondGuide
@@ -95,7 +97,12 @@ enum TimelineRenderPrimitiveRole: String, Equatable, Hashable {
 
     var drawsAboveSegments: Bool {
         switch self {
-        case .snapFeedbackGuide, .insertionCursor, .inputCoalescedPreviewGuide, .inputPredictedPreviewGuide:
+        case .snapFeedbackGuide,
+             .insertionCursor,
+             .inputCoalescedPreviewGuide,
+             .inputPredictedPreviewGuide,
+             .boundaryDragPreviewStroke,
+             .mergePreviewStroke:
             return true
         default:
             return false
@@ -231,6 +238,9 @@ struct TimelineRenderPacket: Equatable {
             isSnapped: isPlayheadSnapped,
             whiteModeEnabled: whiteModeEnabled
         )
+        let metalPreviewStrokePrimitives = backend == .metal
+            ? Self.metalPreviewStrokeRectPrimitives(for: primitives)
+            : []
         return TimelineRenderPacket(
             backend: backend,
             interactionMode: interactionMode,
@@ -241,7 +251,7 @@ struct TimelineRenderPacket: Equatable {
             selectedSubtitleID: selectedSubtitleID,
             editingSubtitleID: editingSubtitleID,
             restoredLastEditedSubtitleID: restoredLastEditedSubtitleID,
-            rectPrimitives: rectPrimitives,
+            rectPrimitives: rectPrimitives + metalPreviewStrokePrimitives,
             polygonPrimitives: polygonPrimitives,
             segments: primitives,
             playhead: TimelineRenderPlayheadPrimitive(
@@ -257,6 +267,125 @@ struct TimelineRenderPacket: Equatable {
                 displayHz: displayHz
             )
         )
+    }
+
+    private static func metalPreviewStrokeRectPrimitives(
+        for segments: [TimelineRenderSegmentPrimitive]
+    ) -> [TimelineRenderRectPrimitive] {
+        var rects: [TimelineRenderRectPrimitive] = []
+        for segment in segments {
+            if segment.isBoundaryDragAdjusted {
+                rects.append(contentsOf: dashedBorderRectPrimitives(
+                    role: .boundaryDragPreviewStroke,
+                    rect: segment.rect,
+                    color: segment.stroke,
+                    lineWidth: segment.lineWidth
+                ))
+            }
+            if segment.isMergePreviewCandidate {
+                rects.append(contentsOf: solidBorderRectPrimitives(
+                    role: .mergePreviewStroke,
+                    rect: segment.rect,
+                    color: segment.stroke,
+                    lineWidth: segment.lineWidth
+                ))
+            }
+        }
+        return rects
+    }
+
+    private static func solidBorderRectPrimitives(
+        role: TimelineRenderPrimitiveRole,
+        rect: CGRect,
+        color: TimelineRenderColor,
+        lineWidth: CGFloat
+    ) -> [TimelineRenderRectPrimitive] {
+        let width = max(1, min(lineWidth, rect.width, rect.height))
+        guard rect.width > 0, rect.height > 0 else { return [] }
+        return [
+            TimelineRenderRectPrimitive(role: role, rect: CGRect(x: rect.minX, y: rect.minY, width: rect.width, height: width), fill: color),
+            TimelineRenderRectPrimitive(role: role, rect: CGRect(x: rect.minX, y: rect.maxY - width, width: rect.width, height: width), fill: color),
+            TimelineRenderRectPrimitive(role: role, rect: CGRect(x: rect.minX, y: rect.minY, width: width, height: rect.height), fill: color),
+            TimelineRenderRectPrimitive(role: role, rect: CGRect(x: rect.maxX - width, y: rect.minY, width: width, height: rect.height), fill: color)
+        ]
+    }
+
+    private static func dashedBorderRectPrimitives(
+        role: TimelineRenderPrimitiveRole,
+        rect: CGRect,
+        color: TimelineRenderColor,
+        lineWidth: CGFloat
+    ) -> [TimelineRenderRectPrimitive] {
+        let width = max(1, min(lineWidth, rect.width, rect.height))
+        guard rect.width > 0, rect.height > 0 else { return [] }
+        let dashLength: CGFloat = 4
+        let gapLength: CGFloat = 3
+        var rects: [TimelineRenderRectPrimitive] = []
+        rects.append(contentsOf: dashedLineRectPrimitives(
+            role: role,
+            origin: CGPoint(x: rect.minX, y: rect.minY),
+            length: rect.width,
+            thickness: width,
+            isHorizontal: true,
+            color: color,
+            dashLength: dashLength,
+            gapLength: gapLength
+        ))
+        rects.append(contentsOf: dashedLineRectPrimitives(
+            role: role,
+            origin: CGPoint(x: rect.minX, y: rect.maxY - width),
+            length: rect.width,
+            thickness: width,
+            isHorizontal: true,
+            color: color,
+            dashLength: dashLength,
+            gapLength: gapLength
+        ))
+        rects.append(contentsOf: dashedLineRectPrimitives(
+            role: role,
+            origin: CGPoint(x: rect.minX, y: rect.minY),
+            length: rect.height,
+            thickness: width,
+            isHorizontal: false,
+            color: color,
+            dashLength: dashLength,
+            gapLength: gapLength
+        ))
+        rects.append(contentsOf: dashedLineRectPrimitives(
+            role: role,
+            origin: CGPoint(x: rect.maxX - width, y: rect.minY),
+            length: rect.height,
+            thickness: width,
+            isHorizontal: false,
+            color: color,
+            dashLength: dashLength,
+            gapLength: gapLength
+        ))
+        return rects
+    }
+
+    private static func dashedLineRectPrimitives(
+        role: TimelineRenderPrimitiveRole,
+        origin: CGPoint,
+        length: CGFloat,
+        thickness: CGFloat,
+        isHorizontal: Bool,
+        color: TimelineRenderColor,
+        dashLength: CGFloat,
+        gapLength: CGFloat
+    ) -> [TimelineRenderRectPrimitive] {
+        guard length > 0, thickness > 0, dashLength > 0, gapLength >= 0 else { return [] }
+        var rects: [TimelineRenderRectPrimitive] = []
+        var cursor: CGFloat = 0
+        while cursor < length {
+            let resolvedLength = min(dashLength, length - cursor)
+            let rect = isHorizontal
+                ? CGRect(x: origin.x + cursor, y: origin.y, width: resolvedLength, height: thickness)
+                : CGRect(x: origin.x, y: origin.y + cursor, width: thickness, height: resolvedLength)
+            rects.append(TimelineRenderRectPrimitive(role: role, rect: rect, fill: color))
+            cursor += dashLength + gapLength
+        }
+        return rects
     }
 
     private static func playheadRectPrimitives(

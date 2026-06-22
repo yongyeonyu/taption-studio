@@ -392,14 +392,20 @@ struct SubtitleFrameTrackView: View {
             .union(renderedBoundaryDragAdjustedSegmentIDsForDisplay)
             .union(renderedLongPressSelectionIDs)
             .union(renderedMergePreviewCandidateSegmentIDs)
+            let expandedBoundaryControlIDs = pinnedBoundaryControlIDs.union(
+                TimelineInputRouter.gapAdjacentBoundaryControlSegmentIDs(
+                    orderedSegments: displaySubtitles,
+                    pinnedSegmentIDs: pinnedBoundaryControlIDs
+                )
+            )
             let boundaryControlSegmentIDs = TimelineInputRouter.onDemandBoundaryControlSegmentIDs(
                 visibleSegmentIDs: visibleRealBlockLayouts.map { $0.block.segment.id },
-                pinnedSegmentIDs: pinnedBoundaryControlIDs
+                pinnedSegmentIDs: expandedBoundaryControlIDs
             )
             let boundaryControlBlockLayouts = TimelineRenderPerformanceTuning.usesOnDemandTimelineHandleMounting
                 ? visibleRealBlockLayouts.filter { boundaryControlSegmentIDs.contains($0.block.segment.id) }
                 : visibleRealBlockLayouts
-            let chromeOverlaySegmentIDs = pinnedBoundaryControlIDs
+            let chromeOverlaySegmentIDs = expandedBoundaryControlIDs
                 .union(renderedOverlapSegmentIDs)
                 .union(context.restoredLastEditedSubtitleID.map { Set([$0]) } ?? [])
             let chromeOverlayBlockLayouts = TimelineRenderPerformanceTuning.usesOnDemandTimelineChromeOverlays

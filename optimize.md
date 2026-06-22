@@ -40,6 +40,21 @@ Already applied or partially applied:
 - The overlay can publish coalesced and predicted touch preview locations into
   render primitives while keeping commit location state tied to the actual touch
   location.
+- Metal backend now receives above-segment boundary drag and merge preview
+  stroke primitives derived from the immutable render packet, including dashed
+  boundary preview rects for the adjusted segment path.
+- On-demand handle/chrome mounting now expands a pinned silence gap to its
+  adjacent real subtitle segments, so arrow/diamond chrome remains available
+  around visible silence gaps without making the gap itself directly editable.
+- Phase 7 model-mutation audit identified the active preview mutation sites in
+  `ContentViewModel+SubtitleDrag.swift`: segment move preview, selection move
+  preview, and boundary drag preview still assign `subtitles = rows` during
+  drag updates; final commit paths remain separate and register undo history
+  only on finish.
+- Gesture-manager-driven boundary, segment, and selection move updates keep the
+  visual preview in manager render state and defer commit callbacks until
+  release; direct `ContentViewModel` preview mutation helpers remain as the next
+  cleanup target.
 - `TimelineScrubSeekCoalescer`.
 - Waveform low-resolution cache.
 - Detailed waveform column memoization.
@@ -238,8 +253,11 @@ Checklist:
 - [x] Draw selected/active/editing highlight in Metal.
 - [x] Draw restored-last-edited red marker in Metal.
 - [x] Draw overlap warning in Metal.
-- [ ] Draw boundary drag preview in Metal.
-- [ ] Draw merge preview in Metal.
+- [x] Draw boundary drag preview in Metal. Metal now receives explicit
+  above-segment dashed preview stroke rect primitives for boundary-adjusted
+  segments.
+- [x] Draw merge preview in Metal. Metal now receives explicit above-segment
+  solid preview stroke rect primitives for merge preview candidates.
 - [x] Draw playhead vertical line in Metal.
 - [x] Draw playhead tail in Metal.
 - [x] Draw playhead handle in Metal when the packet supplies a handle rect.
@@ -302,7 +320,10 @@ Checklist:
 - [x] Draw insertion cursor in Metal.
 - [x] Draw global canvas segments in Metal.
 - [x] Draw global canvas playhead/viewport indicators in Metal.
-- [ ] Keep arrows/diamonds visible around silence segments as currently required.
+- [x] Keep arrows/diamonds visible around silence segments as currently
+  required. A pinned silence gap expands on-demand handle/chrome candidates to
+  the adjacent real subtitle segments while direct gap boundary editing remains
+  disabled.
 - [ ] Keep gray segment borders visible.
 - [ ] Use on-demand primitive generation for handles/chrome.
 
@@ -354,10 +375,18 @@ Goal: make drag preview render-only until final commit wherever possible.
 
 Checklist:
 
-- [ ] Audit all `subtitles = rows` calls during drag preview.
+- [x] Audit all `subtitles = rows` calls during drag preview. Active preview
+  model mutations are isolated to segment move, selection move, and boundary
+  drag update paths in `ContentViewModel+SubtitleDrag.swift`; final commit
+  paths remain separate.
 - [ ] Keep visual drag preview in render packet state where possible.
-- [ ] Commit model changes only on drag end.
-- [ ] Keep undo/redo history registration on final commit only.
+- [ ] Commit model changes only on drag end. Gesture-manager UI paths now have
+  focused proof that update calls do not invoke commit callbacks before finish;
+  direct `ContentViewModel` preview mutation helpers still need decoupling or
+  fallback-only routing.
+- [x] Keep undo/redo history registration on final commit only. Audit confirms
+  drag preview update paths do not call `registerSubtitleEdit`; finish/direct
+  commit paths still own undo history registration.
 - [ ] Keep overwrite/merge popup behavior unchanged.
 - [ ] Keep snap rules unchanged.
 - [ ] Preserve playhead and selection sync in normal and edit mode.
