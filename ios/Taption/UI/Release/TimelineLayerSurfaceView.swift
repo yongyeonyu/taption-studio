@@ -18,7 +18,7 @@ struct TimelineLayerSurfaceView: UIViewRepresentable, TimelineRenderableSurface 
 
 final class TimelineLayerSurfaceUIView: UIView {
     private var segmentLayers: [UUID: CAShapeLayer] = [:]
-    private let playheadLayer = CAShapeLayer()
+    private var playheadLayers: [TimelineRenderPrimitiveRole: CAShapeLayer] = [:]
 
     override init(frame: CGRect) {
         super.init(frame: frame)
@@ -26,9 +26,6 @@ final class TimelineLayerSurfaceUIView: UIView {
         isUserInteractionEnabled = false
         backgroundColor = .clear
         layer.masksToBounds = false
-        playheadLayer.strokeColor = UIColor.red.cgColor
-        playheadLayer.lineWidth = 2
-        layer.addSublayer(playheadLayer)
     }
 
     @available(*, unavailable)
@@ -48,7 +45,8 @@ final class TimelineLayerSurfaceUIView: UIView {
         for segment in packet.segments {
             let segmentLayer = segmentLayers[segment.id] ?? {
                 let layer = CAShapeLayer()
-                self.layer.insertSublayer(layer, below: self.playheadLayer)
+                layer.zPosition = 0
+                self.layer.addSublayer(layer)
                 self.segmentLayers[segment.id] = layer
                 return layer
             }()
@@ -63,11 +61,24 @@ final class TimelineLayerSurfaceUIView: UIView {
             }
         }
 
-        let playheadPath = UIBezierPath()
-        playheadPath.move(to: CGPoint(x: packet.playhead.contentX, y: 0))
-        playheadPath.addLine(to: CGPoint(x: packet.playhead.contentX, y: bounds.height))
-        playheadLayer.path = playheadPath.cgPath
-        playheadLayer.isHidden = !packet.playhead.isVisible
+        let visiblePlayheadRoles = Set(packet.playhead.rects.map(\.role))
+        for (role, layer) in playheadLayers where !visiblePlayheadRoles.contains(role) {
+            layer.removeFromSuperlayer()
+            playheadLayers[role] = nil
+        }
+        for primitive in packet.playhead.rects {
+            let primitiveLayer = playheadLayers[primitive.role] ?? {
+                let layer = CAShapeLayer()
+                layer.zPosition = 10
+                self.layer.addSublayer(layer)
+                self.playheadLayers[primitive.role] = layer
+                return layer
+            }()
+            primitiveLayer.path = UIBezierPath(rect: primitive.rect).cgPath
+            primitiveLayer.fillColor = primitive.fill.cgColor
+            primitiveLayer.strokeColor = nil
+            primitiveLayer.isHidden = !packet.playhead.isVisible
+        }
         CATransaction.commit()
     }
 }

@@ -162,7 +162,7 @@ Goal: reduce wasted CPU before expanding the Metal renderer.
 
 Checklist:
 
-- [ ] Cache VAD speech-range snapping/merge outside the SwiftUI `Canvas` render pass.
+- [x] Cache VAD speech-range snapping/merge outside the SwiftUI `Canvas` render pass.
 - [ ] Ensure waveform column memoization keys avoid unnecessary misses during playback.
 - [ ] Verify playback state publishing skips duplicate frame/time updates.
 - [ ] Verify selection sync and active subtitle sync are coalesced during playback.
@@ -185,19 +185,19 @@ Checklist:
 - [ ] Add waveform column primitives.
 - [ ] Add VAD speech/silence band primitives.
 - [ ] Add ruler tick primitives.
-- [ ] Add subtitle segment fill/stroke primitives.
+- [x] Add subtitle segment fill/stroke primitives.
 - [ ] Add silent gap primitives.
-- [ ] Add selected/active/editing highlight primitives.
-- [ ] Add restored-last-edited marker primitive.
-- [ ] Add overlap warning primitives.
-- [ ] Add boundary drag preview primitives.
-- [ ] Add merge preview primitives.
+- [x] Add selected/active/editing highlight primitives.
+- [x] Add restored-last-edited marker primitive.
+- [x] Add overlap warning primitives.
+- [x] Add boundary drag preview primitives.
+- [x] Add merge preview primitives.
 - [ ] Add arrow/diamond/handle primitives.
 - [ ] Add global canvas primitives.
-- [ ] Add playhead line/tail/handle primitives.
+- [x] Add playhead line/tail/handle primitives. Handle is packet-supplied; live producer remains with the existing overlay until handle migration.
 - [ ] Add snap feedback and insertion cursor primitives.
 - [ ] Add packet tests for frame-to-x and x-to-frame mapping.
-- [ ] Add packet tests for selected/active/editing/restored IDs.
+- [x] Add packet tests for selected/active/editing/restored IDs.
 - [ ] Add packet tests for hidden/fallback/backend behavior.
 
 Rules:
@@ -218,18 +218,18 @@ Goal: move subtitle track chrome and playhead rendering to Metal.
 
 Checklist:
 
-- [ ] Draw subtitle segment fill in Metal.
-- [ ] Draw subtitle segment gray border in Metal.
-- [ ] Draw silent gap border in Metal.
-- [ ] Draw selected/active/editing highlight in Metal.
-- [ ] Draw restored-last-edited red marker in Metal.
-- [ ] Draw overlap warning in Metal.
+- [x] Draw subtitle segment fill in Metal.
+- [x] Draw subtitle segment gray border in Metal.
+- [x] Draw silent gap border in Metal.
+- [x] Draw selected/active/editing highlight in Metal.
+- [x] Draw restored-last-edited red marker in Metal.
+- [x] Draw overlap warning in Metal.
 - [ ] Draw boundary drag preview in Metal.
 - [ ] Draw merge preview in Metal.
-- [ ] Draw playhead vertical line in Metal.
-- [ ] Draw playhead tail in Metal.
-- [ ] Draw playhead handle in Metal.
-- [ ] Fix playhead tail clipping during playback in Metal path.
+- [x] Draw playhead vertical line in Metal.
+- [x] Draw playhead tail in Metal.
+- [x] Draw playhead handle in Metal when the packet supplies a handle rect.
+- [x] Fix playhead tail clipping during playback in Metal path.
 - [ ] Keep text editing/input overlay in SwiftUI/UIKit.
 - [ ] Keep segment text rendering as overlay or fallback for v1.
 

@@ -10,11 +10,13 @@ struct DetailedWaveformView: View {
     let visibleRange: ClosedRange<TimeInterval>
     let waveformDuration: TimeInterval
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
+    @State private var speechRangeMemo = WaveformSpeechRangeRenderMemo()
     @State private var columnMemo = DetailedWaveformColumnMemo()
 
     var body: some View {
-        let renderSpeechRanges = WaveformSpeechOverlayLayout.snappedAndMergedSpeechRanges(
+        let renderSpeechRanges = speechRangeMemo.snappedAndMergedSpeechRanges(
             speechRanges,
+            sourceID: cache.descriptor.sourceID,
             fps: cache.descriptor.fps
         )
         Canvas(rendersAsynchronously: true) { context, size in
@@ -135,6 +137,74 @@ struct DetailedWaveformView: View {
             )
             context.fill(Path(columnRect), with: .color(color))
         }
+    }
+}
+
+nonisolated final class WaveformSpeechRangeRenderMemo {
+    private struct Key: Equatable {
+        let sourceID: String
+        let fpsMilliframe: Int
+        let speechRanges: [SpeechRangeKey]
+    }
+
+    private struct SpeechRangeKey: Equatable {
+        let startMicroseconds: Int64
+        let endMicroseconds: Int64
+
+        init(_ range: WaveformSpeechRange) {
+            startMicroseconds = Self.microseconds(range.start)
+            endMicroseconds = Self.microseconds(range.end)
+        }
+
+        private static func microseconds(_ value: TimeInterval) -> Int64 {
+            guard value.isFinite else { return 0 }
+            return Int64((value * 1_000_000).rounded())
+        }
+    }
+
+    private let lock = NSLock()
+    private var lastKey: Key?
+    private var lastRanges: [WaveformSpeechRange] = []
+    private var computationCount = 0
+
+    var debugComputationCount: Int {
+        lock.lock()
+        let count = computationCount
+        lock.unlock()
+        return count
+    }
+
+    func snappedAndMergedSpeechRanges(
+        _ speechRanges: [WaveformSpeechRange],
+        sourceID: String,
+        fps: Double
+    ) -> [WaveformSpeechRange] {
+        let normalizedFPS = FrameClockSync.normalizeFPS(fps)
+        let key = Key(
+            sourceID: sourceID,
+            fpsMilliframe: Int((normalizedFPS * 1_000).rounded()),
+            speechRanges: speechRanges.map(SpeechRangeKey.init)
+        )
+
+        lock.lock()
+        if lastKey == key {
+            let ranges = lastRanges
+            lock.unlock()
+            return ranges
+        }
+        lock.unlock()
+
+        let ranges = WaveformSpeechOverlayLayout.snappedAndMergedSpeechRanges(
+            speechRanges,
+            fps: normalizedFPS
+        )
+
+        lock.lock()
+        lastKey = key
+        lastRanges = ranges
+        computationCount += 1
+        lock.unlock()
+        return ranges
     }
 }
 

@@ -165,7 +165,7 @@ struct TimelineMetalSurfaceView: UIViewRepresentable, TimelineRenderableSurface 
             let width = max(1, Float(size.width))
             let height = max(1, Float(size.height))
             vertices.removeAll(keepingCapacity: true)
-            vertices.reserveCapacity(packet.segments.count * 30 + 6)
+            vertices.reserveCapacity(packet.segments.count * 30 + packet.playhead.rects.count * 6)
             for segment in packet.segments {
                 appendRectVertices(
                     rect: segment.rect,
@@ -184,18 +184,15 @@ struct TimelineMetalSurfaceView: UIViewRepresentable, TimelineRenderableSurface 
                 )
             }
             if packet.playhead.isVisible {
-                appendRectVertices(
-                    rect: CGRect(
-                        x: packet.playhead.contentX - 1,
-                        y: 0,
-                        width: 2,
-                        height: CGFloat(height)
-                    ),
-                    color: SIMD4(1, 0.18, 0.18, 1),
-                    width: width,
-                    height: height,
-                    to: &vertices
-                )
+                for primitive in packet.playhead.rects {
+                    appendRectVertices(
+                        rect: primitive.rect,
+                        color: primitive.fill.simd,
+                        width: width,
+                        height: height,
+                        to: &vertices
+                    )
+                }
             }
         }
 

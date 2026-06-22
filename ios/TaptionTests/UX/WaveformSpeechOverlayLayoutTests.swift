@@ -58,4 +58,39 @@ struct WaveformSpeechOverlayLayoutTests {
             WaveformSpeechRange(start: 12.0 / 30.0, end: 14.0 / 30.0)
         ])
     }
+
+    @Test func speechRangeRenderMemoReusesMatchingSnappedRanges() {
+        let memo = WaveformSpeechRangeRenderMemo()
+        let sourceRanges = [
+            WaveformSpeechRange(start: 0.01, end: 0.06),
+            WaveformSpeechRange(start: 0.06, end: 0.11),
+            WaveformSpeechRange(start: 0.40, end: 0.46)
+        ]
+
+        let first = memo.snappedAndMergedSpeechRanges(sourceRanges, sourceID: "video-a", fps: 30)
+        let second = memo.snappedAndMergedSpeechRanges(sourceRanges, sourceID: "video-a", fps: 30)
+
+        #expect(first == second)
+        #expect(first == WaveformSpeechOverlayLayout.snappedAndMergedSpeechRanges(sourceRanges, fps: 30))
+        #expect(memo.debugComputationCount == 1)
+    }
+
+    @Test func speechRangeRenderMemoInvalidatesWhenSourceFPSOrRangesChange() {
+        let memo = WaveformSpeechRangeRenderMemo()
+        let sourceRanges = [
+            WaveformSpeechRange(start: 0.01, end: 0.06),
+            WaveformSpeechRange(start: 0.40, end: 0.46)
+        ]
+
+        _ = memo.snappedAndMergedSpeechRanges(sourceRanges, sourceID: "video-a", fps: 30)
+        _ = memo.snappedAndMergedSpeechRanges(sourceRanges, sourceID: "video-b", fps: 30)
+        _ = memo.snappedAndMergedSpeechRanges(sourceRanges, sourceID: "video-b", fps: 60)
+        _ = memo.snappedAndMergedSpeechRanges(
+            sourceRanges + [WaveformSpeechRange(start: 0.80, end: 0.90)],
+            sourceID: "video-b",
+            fps: 60
+        )
+
+        #expect(memo.debugComputationCount == 4)
+    }
 }

@@ -7,6 +7,20 @@
 
 ---
 
+## 🔍 30. TimelineRenderPacket 메탈 프리미티브 확장 및 마이그레이션 QA 감사 (2026-06-23)
+- **내용**: TimelineRenderPacket에 segment state flags(선택/편집 등의 상태 플래그)와 playhead rect primitive(플레이헤드 기하 구조)를 추가하고, TimelineMetalSurfaceView가 이를 그리도록 하는 패치에 대한 회귀 위험 요소(시각 결과 일치성, 패킷 Equatable 및 테스트 대응, Layer Fallback 동기화, Metal Vertex 버퍼 용량 관리)를 잼민이 `한결` 관점으로 진단하고 검토 문서를 발송했습니다.
+- **조치 결과**:
+  - **검토 결과**: (1) SwiftUI와 CALayer 및 Metal 백엔드 간 동일 스타일 유지를 위해 styling 변환 로직이 CPU 측의 SegmentTimelineChromeStyleResolver에 일원화되어야 함을 확인했고, (2) 패킷 Equatable 구조 변경에 따른 뷰모델 및 유닛 테스트 Mock 코드 컴파일 무결성을 보강했으며, (3) fallback 모드인 CALayer 뷰포트도 playhead rect primitive를 따르도록 동기 업데이트가 필수적임을 진증했습니다.
+  - **메모리 안정성**: 동적 정적 버퍼 크기 조절(`roundedBufferCapacity`)의 안전성과 더불어, 메탈의 트리플 링 세마포어(`inflightSemaphore`) 주기 내에서 활성 버퍼가 임의 갱신되지 않도록 락 배치를 설계했습니다.
+  - 물리 산출물: `.agents/sentinel/handoffs/performance_metal_primitive_expansion_20260623.md`
+
+## 🔍 29. VAD Speech Overlay 렌더 캐시 도입 QA 감사 (2026-06-23)
+- **내용**: DetailedWaveformView의 WaveformSpeechOverlayLayout.snappedAndMergedSpeechRanges 연산을 렌더 루프 내부에서 캐시하는 패치안에 대하여, 회귀 위험 요소(시각 결과 불변성, FPS/프로젝트 변경 시 Invalidation 누락, 스레드 안전성, 유닛 테스트 보강 포인트)를 잼민이 `서린` 관점으로 진단하고 검토 문서를 발송했습니다.
+- **조치 결과**:
+  - **검토 결과**: (1) 동일 조건의 VAD 범위 시각 결과 불변성을 보장하면서, (2) 프로젝트 또는 파일 교체 시 Invalidation이 확실히 일어나도록 Key 구성(sourceID + fpsMilliframe + speechRanges)을 설계했고, (3) SwiftUI 멀티 스레드 렌더 업데이트에 대비하여 NSLock 기반의 동기화 락킹 적용의 필수성을 확인했습니다.
+  - **테스트 보강안**: WaveformSpeechOverlayLayoutTests에 Cache Hit 검증, FPS/SourceID 변경 시 강제 Invalidation 검증, Concurrency background stress 유닛 테스트 설계 방향을 제안했습니다.
+  - 물리 산출물: `.agents/sentinel/handoffs/review_VAD_speech_overlay_render_cache_20260623.md`
+
 ## 🔍 28. 타임라인 및 재생 성능 병목 Owner Map 진단 (2026-06-23)
 - **내용**: 재생 및 스크롤 시의 ProMotion 120Hz 타임라인 성능 병목 현상을 해결하기 위해 현재 적용된 최적화 항목과 향후 추가 예정인 렌더링/VAD 캐싱/GPU 가속 전환 항목을 잼민이 `한결` 관점으로 진단하고 정리했습니다.
 - **조치 결과**:

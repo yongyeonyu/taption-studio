@@ -51,6 +51,26 @@ struct TimelineRenderSegmentPrimitive: Identifiable, Equatable {
     let stroke: TimelineRenderColor
     let lineWidth: CGFloat
     let usesDashedStroke: Bool
+    let isActive: Bool
+    let isSelected: Bool
+    let isEditing: Bool
+    let isRestoredLastEdited: Bool
+    let isOverlapping: Bool
+    let isBoundaryDragAdjusted: Bool
+    let isLongPressSelected: Bool
+    let isMergePreviewCandidate: Bool
+}
+
+enum TimelineRenderPrimitiveRole: String, Equatable, Hashable {
+    case playheadLine
+    case playheadTail
+    case playheadHandle
+}
+
+struct TimelineRenderRectPrimitive: Equatable {
+    let role: TimelineRenderPrimitiveRole
+    let rect: CGRect
+    let fill: TimelineRenderColor
 }
 
 struct TimelineRenderPlayheadPrimitive: Equatable {
@@ -58,6 +78,7 @@ struct TimelineRenderPlayheadPrimitive: Equatable {
     let contentX: CGFloat
     let viewportX: CGFloat
     let isVisible: Bool
+    let rects: [TimelineRenderRectPrimitive]
 }
 
 struct TimelineRenderMetrics: Equatable {
@@ -84,6 +105,12 @@ struct TimelineRenderPacket: Equatable {
         backend: TimelineRenderBackend,
         interactionMode: TimelineInteractionMode,
         layout: TimelineViewportLayout,
+        surfaceHeight: CGFloat = 1,
+        playheadLineEndY: CGFloat? = nil,
+        playheadHandleRect: CGRect? = nil,
+        playheadVisualState: PlayheadVisualState = .normal,
+        isPlayheadSnapped: Bool = false,
+        whiteModeEnabled: Bool = false,
         totalFrames: Int,
         currentFrame: Int,
         fps: Double,
@@ -100,8 +127,18 @@ struct TimelineRenderPacket: Equatable {
         displayHz: Int
     ) -> TimelineRenderPacket {
         let safeTotalFrames = max(1, totalFrames)
+        let safeSurfaceHeight = max(1, surfaceHeight)
         let normalizedFPS = FrameClockSync.normalizeFPS(fps)
         let primitives = renderBlocks.map { block in
+            let segmentID = block.segment.id
+            let isSelected = segmentID == selectedSubtitleID
+            let isEditing = segmentID == editingSubtitleID
+            let isActive = segmentID == activeSubtitleID || isSelected || isEditing
+            let isRestoredLastEdited = segmentID == restoredLastEditedSubtitleID
+            let isOverlapping = overlappingSubtitleIDs.contains(segmentID)
+            let isBoundaryDragAdjusted = boundaryDragAdjustedSegmentIDs.contains(segmentID)
+            let isLongPressSelected = longPressSelectedSegmentIDs.contains(segmentID)
+            let isMergePreviewCandidate = mergePreviewCandidateSegmentIDs.contains(segmentID)
             let style = SegmentTimelineChromeStyleResolver.resolve(
                 segment: block.segment,
                 activeSubtitleID: activeSubtitleID,
@@ -126,25 +163,45 @@ struct TimelineRenderPacket: Equatable {
                 fill: TimelineRenderColor(style.fill),
                 stroke: TimelineRenderColor(style.stroke),
                 lineWidth: style.lineWidth,
-                usesDashedStroke: style.usesDashedStroke
+                usesDashedStroke: style.usesDashedStroke,
+                isActive: isActive,
+                isSelected: isSelected,
+                isEditing: isEditing,
+                isRestoredLastEdited: isRestoredLastEdited,
+                isOverlapping: isOverlapping,
+                isBoundaryDragAdjusted: isBoundaryDragAdjusted,
+                isLongPressSelected: isLongPressSelected,
+                isMergePreviewCandidate: isMergePreviewCandidate
             )
         }
+        let clampedCurrentFrame = FrameClockSync.clampedFrame(currentFrame, totalFrames: safeTotalFrames)
+        let playheadRects = Self.playheadRectPrimitives(
+            isVisible: layout.isPlayheadVisible,
+            contentX: layout.playheadContentX,
+            surfaceHeight: safeSurfaceHeight,
+            lineEndY: playheadLineEndY,
+            handleRect: playheadHandleRect,
+            visualState: playheadVisualState,
+            isSnapped: isPlayheadSnapped,
+            whiteModeEnabled: whiteModeEnabled
+        )
         return TimelineRenderPacket(
             backend: backend,
             interactionMode: interactionMode,
             layout: layout,
             totalFrames: safeTotalFrames,
-            currentFrame: FrameClockSync.clampedFrame(currentFrame, totalFrames: safeTotalFrames),
+            currentFrame: clampedCurrentFrame,
             activeSubtitleID: activeSubtitleID,
             selectedSubtitleID: selectedSubtitleID,
             editingSubtitleID: editingSubtitleID,
             restoredLastEditedSubtitleID: restoredLastEditedSubtitleID,
             segments: primitives,
             playhead: TimelineRenderPlayheadPrimitive(
-                frame: currentFrame,
+                frame: clampedCurrentFrame,
                 contentX: layout.playheadContentX,
                 viewportX: layout.playheadScreenX,
-                isVisible: layout.isPlayheadVisible
+                isVisible: layout.isPlayheadVisible,
+                rects: playheadRects
             ),
             metrics: TimelineRenderMetrics(
                 visibleSegmentCount: primitives.count,
@@ -152,6 +209,58 @@ struct TimelineRenderPacket: Equatable {
                 displayHz: displayHz
             )
         )
+    }
+
+    private static func playheadRectPrimitives(
+        isVisible: Bool,
+        contentX: CGFloat,
+        surfaceHeight: CGFloat,
+        lineEndY: CGFloat?,
+        handleRect: CGRect?,
+        visualState: PlayheadVisualState,
+        isSnapped: Bool,
+        whiteModeEnabled: Bool
+    ) -> [TimelineRenderRectPrimitive] {
+        guard isVisible else { return [] }
+        let lineColor = isSnapped
+            ? Color(red: 1.0, green: 0.1, blue: 0.1)
+            : Color.playheadAccent(for: visualState, whiteModeEnabled: whiteModeEnabled)
+        let resolvedLineEndY = max(1, min(surfaceHeight, lineEndY ?? surfaceHeight))
+        let lineX = contentX - 0.5
+        var rects = [
+            TimelineRenderRectPrimitive(
+                role: .playheadLine,
+                rect: CGRect(x: lineX, y: 0, width: 1, height: resolvedLineEndY),
+                fill: TimelineRenderColor(lineColor.opacity(PlayheadVisualState.playheadLineOpacity))
+            )
+        ]
+        if lineEndY != nil, resolvedLineEndY < surfaceHeight {
+            rects.append(
+                TimelineRenderRectPrimitive(
+                    role: .playheadTail,
+                    rect: CGRect(
+                        x: lineX,
+                        y: resolvedLineEndY,
+                        width: 1,
+                        height: surfaceHeight - resolvedLineEndY
+                    ),
+                    fill: TimelineRenderColor(lineColor.opacity(PlayheadVisualState.subtitleTrackSegmentTailOpacity))
+                )
+            )
+        }
+        if let handleRect {
+            rects.append(
+                TimelineRenderRectPrimitive(
+                    role: .playheadHandle,
+                    rect: handleRect,
+                    fill: TimelineRenderColor(Color.playheadAccent(
+                        for: visualState,
+                        whiteModeEnabled: whiteModeEnabled
+                    ).opacity(0.3))
+                )
+            )
+        }
+        return rects
     }
 }
 
