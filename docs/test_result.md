@@ -82,8 +82,9 @@
   normal/edit mode sync, normal/edit drag workflows, boundary/diamond behavior,
   merge/overwrite/split behavior, launch ad behavior, and matching regression
   checklist items are now checked with focused XCTest/UI smoke evidence.
-  Playback center-lock/tail visual proof, large-file waveform/VAD progress,
-  Files-visible folders, and real iPad ProMotion proof remain open.
+  Playback center-lock/tail visual proof, large-file waveform/VAD progress, and
+  Files-visible folder gates were closed in later build `63` optimize proof.
+  Real iPad ProMotion proof remains a separate device-performance evidence item.
 - TestFlight archive/export/upload passed for build `62`:
   - archive: `ios/Reports/Archives/Taption-01.00.15-62.xcarchive`
   - export: `ios/Reports/TestFlightExport/01.00.15-62/Taption.ipa`
