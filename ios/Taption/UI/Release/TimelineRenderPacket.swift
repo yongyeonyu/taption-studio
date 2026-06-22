@@ -71,6 +71,10 @@ enum TimelineRenderPrimitiveRole: String, Equatable, Hashable {
     case vadSpeechStroke
     case rulerFrameTick
     case rulerSecondTick
+    case snapFeedbackGuide
+    case insertionCursor
+    case inputCoalescedPreviewGuide
+    case inputPredictedPreviewGuide
     case boundaryArrowFill
     case boundaryArrowStroke
     case diamondGuide
@@ -88,6 +92,15 @@ enum TimelineRenderPrimitiveRole: String, Equatable, Hashable {
     case globalCanvasRestoredMarker
     case globalCanvasViewportStroke
     case globalCanvasPlayhead
+
+    var drawsAboveSegments: Bool {
+        switch self {
+        case .snapFeedbackGuide, .insertionCursor, .inputCoalescedPreviewGuide, .inputPredictedPreviewGuide:
+            return true
+        default:
+            return false
+        }
+    }
 }
 
 struct TimelineRenderRectPrimitive: Equatable {

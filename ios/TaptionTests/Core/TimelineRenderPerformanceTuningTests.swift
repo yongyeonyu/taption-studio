@@ -18,6 +18,10 @@ struct TimelineRenderPerformanceTuningTests {
         #expect(TimelineRenderPerformanceTuning.defaultUsesOnDemandTimelineChromeOverlays == false)
     }
 
+    @Test func uiKitTimelineInputOverlayDefaultsToDisabled() {
+        #expect(TimelineRenderPerformanceTuning.defaultUsesUIKitTimelineInputOverlay == false)
+    }
+
     @Test func playbackRenderClockIsolationDefaultsToOptimizedPath() {
         #expect(TimelineRenderPerformanceTuning.usesPlaybackRenderClockIsolation)
     }

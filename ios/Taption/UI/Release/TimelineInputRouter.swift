@@ -15,6 +15,18 @@ struct TimelineInputSample: Equatable {
     let timestamp: TimeInterval
     let coalescedLocations: [CGPoint]
     let predictedLocations: [CGPoint]
+
+    var previewLocations: [CGPoint] {
+        coalescedLocations.isEmpty ? [location] : coalescedLocations
+    }
+
+    var predictedPreviewLocations: [CGPoint] {
+        predictedLocations
+    }
+
+    var commitLocation: CGPoint {
+        location
+    }
 }
 
 nonisolated enum TimelineInputHitTarget: Equatable {
@@ -26,19 +38,34 @@ nonisolated enum TimelineInputHitTarget: Equatable {
 }
 
 struct TimelineInputRouter {
+    enum CoordinateSpace: String, Equatable {
+        case viewport
+        case content
+    }
+
     let packet: TimelineRenderPacket
 
     func hitTest(
         _ point: CGPoint,
+        coordinateSpace: CoordinateSpace = .viewport,
         segmentHeightPadding: CGFloat = 8,
         boundaryTolerance: CGFloat = 28,
         playheadTolerance: CGFloat = 26
     ) -> TimelineInputHitTarget {
-        if abs(point.x - packet.playhead.viewportX) <= playheadTolerance {
+        let viewportPoint = Self.viewportPoint(
+            from: point,
+            coordinateSpace: coordinateSpace,
+            layout: packet.layout
+        )
+        if abs(viewportPoint.x - packet.playhead.viewportX) <= playheadTolerance {
             return .playhead
         }
 
-        let contentPoint = CGPoint(x: point.x - packet.layout.contentOffsetX, y: point.y)
+        let contentPoint = Self.contentPoint(
+            from: point,
+            coordinateSpace: coordinateSpace,
+            layout: packet.layout
+        )
         for segment in packet.segments.reversed() {
             let expandedRect = segment.rect.insetBy(dx: 0, dy: -segmentHeightPadding)
             guard expandedRect.contains(contentPoint) else { continue }
@@ -50,7 +77,63 @@ struct TimelineInputRouter {
             }
             return .segment(segment.segmentID)
         }
+        if packet.rectPrimitives.contains(where: {
+            $0.role == .globalCanvasBackground && $0.rect.contains(contentPoint)
+        }) {
+            return .globalCanvas
+        }
         return .none
+    }
+
+    static func viewportPoint(
+        from point: CGPoint,
+        coordinateSpace: CoordinateSpace,
+        layout: TimelineViewportLayout
+    ) -> CGPoint {
+        switch coordinateSpace {
+        case .viewport:
+            return point
+        case .content:
+            return CGPoint(x: point.x + layout.contentOffsetX, y: point.y)
+        }
+    }
+
+    static func contentPoint(
+        from point: CGPoint,
+        coordinateSpace: CoordinateSpace,
+        layout: TimelineViewportLayout
+    ) -> CGPoint {
+        switch coordinateSpace {
+        case .viewport:
+            return CGPoint(x: point.x - layout.contentOffsetX, y: point.y)
+        case .content:
+            return point
+        }
+    }
+
+    static func diagnosticFields(
+        target: TimelineInputHitTarget,
+        prefix: String = "target"
+    ) -> [String: AutomationLogValue] {
+        switch target {
+        case .none:
+            return ["\(prefix)_kind": .string("none")]
+        case .playhead:
+            return ["\(prefix)_kind": .string("playhead")]
+        case .globalCanvas:
+            return ["\(prefix)_kind": .string("global_canvas")]
+        case .segment(let id):
+            return [
+                "\(prefix)_kind": .string("segment"),
+                "\(prefix)_segment_id": .string(id.uuidString)
+            ]
+        case .boundaryHandle(let id, let edge):
+            return [
+                "\(prefix)_kind": .string("boundary_handle"),
+                "\(prefix)_segment_id": .string(id.uuidString),
+                "\(prefix)_edge": .string(edge.rawValue)
+            ]
+        }
     }
 
     static func inputKind(for touch: UITouch) -> TimelineInputKind {

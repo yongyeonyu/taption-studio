@@ -125,4 +125,22 @@ struct SubtitleBoundaryHandleVisualPolicyTests {
         #expect(guide.rects.count == 3)
         #expect(guide.rects.allSatisfy { $0.role == .diamondGuide })
     }
+
+    @MainActor
+    @Test func snapFeedbackPrimitiveFactoryBuildsDashedOverlayRects() throws {
+        let primitives = SubtitleBoundarySnapFeedbackPrimitiveFactory.guidePrimitives(
+            xPosition: 40,
+            topY: 10,
+            bottomY: 30,
+            role: .insertionCursor
+        )
+
+        #expect(primitives.count == 3)
+        #expect(primitives.allSatisfy { $0.role == .insertionCursor })
+        #expect(primitives[0].rect == CGRect(x: 38.9, y: 10, width: 2.2, height: 5))
+        #expect(primitives[1].rect == CGRect(x: 38.9, y: 19, width: 2.2, height: 5))
+        #expect(primitives[2].rect == CGRect(x: 38.9, y: 28, width: 2.2, height: 2))
+        #expect(TimelineRenderPrimitiveRole.insertionCursor.drawsAboveSegments)
+        #expect(TimelineRenderPrimitiveRole.snapFeedbackGuide.drawsAboveSegments)
+    }
 }

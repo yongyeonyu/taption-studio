@@ -103,6 +103,7 @@ final class TimelineLayerSurfaceUIView: UIView {
 
         for (index, primitive) in primitives.enumerated() {
             let primitiveLayer = rectPrimitiveLayers[index]
+            primitiveLayer.zPosition = primitive.role.drawsAboveSegments ? 14 : -10
             primitiveLayer.path = UIBezierPath(rect: primitive.rect).cgPath
             primitiveLayer.fillColor = primitive.fill.cgColor
             primitiveLayer.strokeColor = nil

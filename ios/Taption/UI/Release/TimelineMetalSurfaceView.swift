@@ -188,7 +188,7 @@ struct TimelineMetalSurfaceView: UIViewRepresentable, TimelineRenderableSurface 
                     + packet.segments.count * 30
                     + packet.playhead.rects.count * 6
             )
-            for primitive in packet.rectPrimitives {
+            for primitive in packet.rectPrimitives where !primitive.role.drawsAboveSegments {
                 appendRectVertices(
                     rect: primitive.rect,
                     color: primitive.fill.simd,
@@ -217,6 +217,15 @@ struct TimelineMetalSurfaceView: UIViewRepresentable, TimelineRenderableSurface 
             for primitive in packet.polygonPrimitives {
                 appendPolygonVertices(
                     points: primitive.points,
+                    color: primitive.fill.simd,
+                    width: width,
+                    height: height,
+                    to: &vertices
+                )
+            }
+            for primitive in packet.rectPrimitives where primitive.role.drawsAboveSegments {
+                appendRectVertices(
+                    rect: primitive.rect,
                     color: primitive.fill.simd,
                     width: width,
                     height: height,

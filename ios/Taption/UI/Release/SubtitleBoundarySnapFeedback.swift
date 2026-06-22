@@ -325,3 +325,41 @@ struct SubtitleBoundarySnapFeedbackView: View {
         .accessibilityHidden(true)
     }
 }
+
+enum SubtitleBoundarySnapFeedbackPrimitiveFactory {
+    static func guidePrimitives(
+        xPosition: CGFloat,
+        topY: CGFloat,
+        bottomY: CGFloat,
+        role: TimelineRenderPrimitiveRole
+    ) -> [TimelineRenderRectPrimitive] {
+        guard role == .snapFeedbackGuide || role == .insertionCursor else {
+            return []
+        }
+        let height = max(1, bottomY - topY)
+        let lineWidth: CGFloat = 2.2
+        let dashLength: CGFloat = 5
+        let gapLength: CGFloat = 4
+        let color = TimelineRenderColor(red: 1.0, green: 0.08, blue: 0.12, alpha: 0.94)
+        var primitives: [TimelineRenderRectPrimitive] = []
+        var y = topY
+        let maxY = topY + height
+        while y < maxY {
+            let dashHeight = min(dashLength, maxY - y)
+            primitives.append(
+                TimelineRenderRectPrimitive(
+                    role: role,
+                    rect: CGRect(
+                        x: xPosition - lineWidth / 2,
+                        y: y,
+                        width: lineWidth,
+                        height: dashHeight
+                    ),
+                    fill: color
+                )
+            )
+            y += dashLength + gapLength
+        }
+        return primitives
+    }
+}

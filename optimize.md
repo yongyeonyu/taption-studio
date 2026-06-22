@@ -34,6 +34,12 @@ Already applied or partially applied:
 - `TimelineLayerSurfaceView` skeleton.
 - `TimelineMetalSurfaceView` skeleton.
 - `TimelineInputRouter` skeleton with hit-test and coalesced/predicted touch support.
+- Feature-flagged `TimelineInputOverlayView` can sit over the subtitle track
+  content surface and log router hit-test targets plus coalesced/predicted touch
+  sample counts when `AISS_TIMELINE_UIKIT_INPUT_OVERLAY=1`.
+- The overlay can publish coalesced and predicted touch preview locations into
+  render primitives while keeping commit location state tied to the actual touch
+  location.
 - `TimelineScrubSeekCoalescer`.
 - Waveform low-resolution cache.
 - Detailed waveform column memoization.
@@ -46,11 +52,17 @@ Still pending or incomplete:
 - Layer/Metal backends do not yet own the full timeline 2D surface.
 - Metal currently draws subtitle/playhead primitives plus waveform/VAD rect primitives when the Metal backend is enabled.
 - Waveform and VAD overlays still keep the SwiftUI `Canvas` default path, but layer/Metal primitive paths now exist behind the backend flag.
-- Ruler tick lines, boundary arrow/diamond visual chrome, and global canvas visuals now have Metal primitive paths; ruler labels, hit targets, dynamic handle feedback, snap feedback, and insertion cursor are not fully Metal-owned.
+- Ruler tick lines, boundary arrow/diamond visual chrome, snap feedback guide,
+  insertion cursor guide, and global canvas visuals now have Metal primitive
+  paths; ruler labels, hit targets, and dynamic handle feedback are not fully
+  Metal-owned.
 - Subtitle drag preview can still trigger heavy model updates.
 - On-demand handle/chrome flags exist but are not default.
 - VAD speech-range snapping/merge is memoized outside the render pass.
-- Touch/pencil routing is not yet fully detached from SwiftUI hit-testing.
+- Touch/pencil routing is not yet fully detached from SwiftUI hit-testing. The
+  UIKit overlay exists behind a flag for diagnostics and render-preview
+  experiments, but production gestures still use the existing SwiftUI/UIKit
+  hybrid owners.
 
 ## Owner Files
 
@@ -186,7 +198,9 @@ Checklist:
 - [ ] Add VAD speech/silence band primitives. Speech overlay primitives are added; explicit silence bands remain pending.
 - [x] Add ruler tick primitives.
 - [x] Add subtitle segment fill/stroke primitives.
-- [ ] Add silent gap primitives.
+- [x] Add silent gap primitives. Silent gaps are carried as segment primitives
+  with `isGap` and Metal draws their fill/stroke through the shared segment
+  path.
 - [x] Add selected/active/editing highlight primitives.
 - [x] Add restored-last-edited marker primitive.
 - [x] Add overlap warning primitives.
@@ -195,8 +209,8 @@ Checklist:
 - [ ] Add arrow/diamond/handle primitives. Boundary arrow and diamond visual primitives are added; broader handle state and dynamic feedback primitives remain pending.
 - [x] Add global canvas primitives.
 - [x] Add playhead line/tail/handle primitives. Handle is packet-supplied; live producer remains with the existing overlay until handle migration.
-- [ ] Add snap feedback and insertion cursor primitives.
-- [ ] Add packet tests for frame-to-x and x-to-frame mapping.
+- [x] Add snap feedback and insertion cursor primitives.
+- [x] Add packet tests for frame-to-x and x-to-frame mapping.
 - [x] Add packet tests for selected/active/editing/restored IDs.
 - [x] Add packet tests for hidden/fallback/backend behavior.
 
@@ -284,8 +298,8 @@ Checklist:
 - [x] Draw frame/time marker lines in Metal.
 - [x] Draw boundary arrows in Metal.
 - [x] Draw diamond handles in Metal.
-- [ ] Draw snap feedback in Metal.
-- [ ] Draw insertion cursor in Metal.
+- [x] Draw snap feedback in Metal.
+- [x] Draw insertion cursor in Metal.
 - [x] Draw global canvas segments in Metal.
 - [x] Draw global canvas playhead/viewport indicators in Metal.
 - [ ] Keep arrows/diamonds visible around silence segments as currently required.
@@ -306,16 +320,26 @@ Goal: detach touch/pencil hit testing from SwiftUI view tree.
 
 Checklist:
 
-- [ ] Place transparent UIKit input overlay over the Metal surface.
-- [ ] Route playhead hit-test through `TimelineInputRouter`.
-- [ ] Route boundary handle hit-test through `TimelineInputRouter`.
-- [ ] Route diamond/segment move hit-test through `TimelineInputRouter`.
-- [ ] Route global canvas hit-test through `TimelineInputRouter`.
-- [ ] Use coalesced touches for immediate visual preview.
-- [ ] Use predicted touches only for visual preview, not commit.
-- [ ] Keep commit based on actual touch location.
-- [ ] Add coordinate parity tests for zoom/contentOffset changes.
-- [ ] Add first-touch latency diagnostics if missing.
+- [x] Place transparent UIKit input overlay over the Metal surface. The overlay
+  is feature-flagged by `AISS_TIMELINE_UIKIT_INPUT_OVERLAY=1` and is not the
+  default production input path yet.
+- [x] Route playhead hit-test through `TimelineInputRouter` in the overlay
+  diagnostic path.
+- [x] Route boundary handle hit-test through `TimelineInputRouter` in the overlay
+  diagnostic path.
+- [x] Route diamond/segment move hit-test through `TimelineInputRouter` in the
+  overlay diagnostic path. Diamond-specific commit still stays with existing
+  SwiftUI handle views.
+- [x] Route global canvas hit-test through `TimelineInputRouter` in the overlay
+  diagnostic path.
+- [x] Use coalesced touches for immediate visual preview in the feature-flagged
+  overlay path.
+- [x] Use predicted touches only for visual preview, not commit, in the
+  feature-flagged overlay path.
+- [x] Keep commit based on actual touch location in the feature-flagged overlay
+  state model.
+- [x] Add coordinate parity tests for zoom/contentOffset changes.
+- [x] Add first-touch latency diagnostics if missing.
 
 Success criteria:
 

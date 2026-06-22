@@ -55,6 +55,11 @@ struct SubtitleGlobalCanvasView: View {
             let renderBackend = TimelineRenderSurfaceView.resolvedBackend(
                 TimelineRenderPerformanceTuning.timelineRenderBackend
             )
+            let renderPacket = globalCanvasRenderPacket(
+                snapshot: snapshot,
+                size: size,
+                backend: renderBackend
+            )
 
             Group {
                 if renderBackend == .swiftui {
@@ -62,13 +67,13 @@ struct SubtitleGlobalCanvasView: View {
                         draw(snapshot: snapshot, in: CGRect(origin: .zero, size: canvasSize), context: context)
                     }
                 } else {
-                    TimelineRenderSurfaceView(
-                        packet: globalCanvasRenderPacket(
-                            snapshot: snapshot,
-                            size: size,
-                            backend: renderBackend
-                        )
-                    )
+                    TimelineRenderSurfaceView(packet: renderPacket)
+                }
+            }
+            .overlay(alignment: .topLeading) {
+                if TimelineRenderPerformanceTuning.usesUIKitTimelineInputOverlay {
+                    TimelineInputOverlayView(packet: renderPacket, coordinateSpace: .content) { _ in }
+                        .frame(width: size.width, height: size.height)
                 }
             }
             .modifier(

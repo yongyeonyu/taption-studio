@@ -13,6 +13,7 @@ struct SubtitleFrameTrackView: View {
     @State private var isSweepGestureAllowed = true
     @State var editModeSegmentPanAnchor: SubtitleEditModeSegmentPan.Anchor?
     @State var editModeSegmentPanLastFrame: Int?
+    @State private var inputOverlayPreview: TimelineInputOverlayPreview?
 
     struct VisibleBlockLayout: Identifiable {
         let id: UUID
@@ -405,6 +406,7 @@ struct SubtitleFrameTrackView: View {
                 ? visibleBlockLayouts.filter { chromeOverlaySegmentIDs.contains($0.block.segment.id) }
                 : visibleBlockLayouts
             let rendersBoundaryHandleChromeInMetal = renderBackend != .swiftui
+            let rendersSnapFeedbackGuideInMetal = renderBackend != .swiftui
             let boundaryHandlePrimitives: TimelineBoundaryHandleRenderPrimitives = {
                 guard rendersBoundaryHandleChromeInMetal else {
                     return TimelineBoundaryHandleRenderPrimitives()
@@ -590,6 +592,31 @@ struct SubtitleFrameTrackView: View {
                 }
                 return primitives
             }()
+            let snapFeedbackGuidePrimitives: [TimelineRenderRectPrimitive] = {
+                guard rendersSnapFeedbackGuideInMetal,
+                      let snapFeedbackFrame = renderedSnapFeedbackFrame else {
+                    return []
+                }
+                let role: TimelineRenderPrimitiveRole = gestureManager.segmentMoveInsertionCursorFrame == snapFeedbackFrame
+                    ? .insertionCursor
+                    : .snapFeedbackGuide
+                return SubtitleBoundarySnapFeedbackPrimitiveFactory.guidePrimitives(
+                    xPosition: layout.xPosition(frame: snapFeedbackFrame, totalFrames: totalFrames),
+                    topY: segmentCenterY - segmentBlockHeight / 2,
+                    bottomY: segmentCenterY + segmentBlockHeight / 2,
+                    role: role
+                )
+            }()
+            let inputOverlayPreviewPrimitives: [TimelineRenderRectPrimitive] = {
+                guard TimelineRenderPerformanceTuning.usesUIKitTimelineInputOverlay else {
+                    return []
+                }
+                return TimelineInputPreviewPrimitiveFactory.guidePrimitives(
+                    preview: inputOverlayPreview,
+                    topY: segmentCenterY - segmentBlockHeight / 2,
+                    bottomY: segmentCenterY + segmentBlockHeight / 2
+                )
+            }()
             let renderPacket = TimelineRenderPacket.make(
                 backend: renderBackend,
                 interactionMode: preservesKeyboardOnTouch ? .subtitleEditing : .normal,
@@ -599,7 +626,7 @@ struct SubtitleFrameTrackView: View {
                 playheadVisualState: context.playheadVisualState,
                 isPlayheadSnapped: context.isPlayheadSnapped,
                 whiteModeEnabled: editorInterfaceSettings.whiteModeEnabled,
-                rectPrimitives: boundaryHandlePrimitives.rects,
+                rectPrimitives: boundaryHandlePrimitives.rects + snapFeedbackGuidePrimitives + inputOverlayPreviewPrimitives,
                 polygonPrimitives: boundaryHandlePrimitives.polygons,
                 totalFrames: totalFrames,
                 currentFrame: context.videoState.currentFrame,
@@ -626,6 +653,15 @@ struct SubtitleFrameTrackView: View {
                     .frame(width: 0, height: 0)
                     .allowsHitTesting(false)
                     .accessibilityHidden(true)
+                if TimelineRenderPerformanceTuning.usesUIKitTimelineInputOverlay {
+                    TimelineInputOverlayView(
+                        packet: renderPacket,
+                        coordinateSpace: .content,
+                        onPreviewChanged: { inputOverlayPreview = $0 }
+                    )
+                        .frame(width: layout.contentWidth, height: size.height)
+                        .zIndex(80)
+                }
                 if renderBackend == .swiftui {
                     SubtitleSegmentTrackCanvasLayer(
                         renderBlocks: visibleRenderBlocks,
@@ -771,7 +807,7 @@ struct SubtitleFrameTrackView: View {
                 }
                 // Temporarily hide the yellow move preview box until the move-mode
                 // preview contract is redesigned and re-enabled.
-                if let snapFeedbackFrame = renderedSnapFeedbackFrame {
+                if renderBackend == .swiftui, let snapFeedbackFrame = renderedSnapFeedbackFrame {
                     SubtitleBoundarySnapFeedbackView(
                         xPosition: layout.xPosition(frame: snapFeedbackFrame, totalFrames: totalFrames),
                         topY: segmentCenterY - segmentBlockHeight / 2,

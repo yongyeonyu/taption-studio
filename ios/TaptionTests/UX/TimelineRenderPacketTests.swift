@@ -138,6 +138,50 @@ struct TimelineRenderPacketTests {
         #expect(adjustedPrimitive.usesDashedStroke)
     }
 
+    @Test func packetCarriesSilentGapSegmentPrimitive() throws {
+        let gap = SubtitleSegment(index: 1, start: 0, end: 1, text: "", isGap: true)
+        let layout = TimelineViewportLayout(
+            viewportWidth: 200,
+            contentWidth: 1_000,
+            contentOffsetX: 0,
+            playheadContentX: 0,
+            playheadScreenX: 0,
+            isPlayheadVisible: false
+        )
+
+        let packet = TimelineRenderPacket.make(
+            backend: .metal,
+            interactionMode: .normal,
+            layout: layout,
+            totalFrames: 300,
+            currentFrame: 0,
+            fps: 30,
+            renderBlocks: [
+                SegmentTimelineRenderBlock(
+                    id: gap.id,
+                    segment: gap,
+                    rect: CGRect(x: 20, y: 10, width: 80, height: 24)
+                )
+            ],
+            activeSubtitleID: nil,
+            selectedSubtitleID: nil,
+            editingSubtitleID: nil,
+            restoredLastEditedSubtitleID: nil,
+            overlappingSubtitleIDs: [],
+            boundaryDragAdjustedSegmentIDs: [],
+            longPressSelectedSegmentIDs: [],
+            mergePreviewCandidateSegmentIDs: [],
+            palette: EditorChromePalette(isWhiteModeEnabled: false),
+            displayHz: 120
+        )
+
+        let gapPrimitive = try #require(packet.segments.first)
+        #expect(gapPrimitive.isGap)
+        #expect(gapPrimitive.rect == CGRect(x: 20, y: 10, width: 80, height: 24))
+        #expect(gapPrimitive.startFrame == 0)
+        #expect(gapPrimitive.endFrame == 30)
+    }
+
     @Test func packetCarriesPlayheadTailAndHandlePrimitives() throws {
         let layout = TimelineViewportLayout(
             viewportWidth: 200,
@@ -231,6 +275,80 @@ struct TimelineRenderPacketTests {
         #expect(packet.playhead.rects.isEmpty)
     }
 
+    @Test func layoutRoundTripsFrameAndViewportXWithOffset() {
+        let layout = TimelineViewportLayout(
+            viewportWidth: 320,
+            contentWidth: 1_200,
+            contentOffsetX: -240,
+            playheadContentX: 600,
+            playheadScreenX: 360,
+            isPlayheadVisible: false
+        )
+
+        #expect(layout.xPosition(frame: 300, totalFrames: 600) == 600)
+        #expect(layout.viewportX(frame: 300, totalFrames: 600) == 360)
+        #expect(layout.frame(atViewportX: 360, totalFrames: 600) == 300)
+        #expect(layout.frame(atViewportX: -80, totalFrames: 600) == 80)
+        #expect(layout.frame(atViewportX: 1_400, totalFrames: 600) == 600)
+    }
+
+    @Test func inputRouterUsesPacketLayoutOffsetForSegmentHitTesting() throws {
+        let segment = SubtitleSegment(index: 1, start: 0, end: 1, text: "Offset")
+        let layout = TimelineViewportLayout(
+            viewportWidth: 320,
+            contentWidth: 1_200,
+            contentOffsetX: -240,
+            playheadContentX: 600,
+            playheadScreenX: 360,
+            isPlayheadVisible: false
+        )
+        let packet = TimelineRenderPacket.make(
+            backend: .metal,
+            interactionMode: .normal,
+            layout: layout,
+            totalFrames: 600,
+            currentFrame: 300,
+            fps: 30,
+            renderBlocks: [
+                SegmentTimelineRenderBlock(
+                    id: segment.id,
+                    segment: segment,
+                    rect: CGRect(x: 300, y: 10, width: 120, height: 24)
+                )
+            ],
+            activeSubtitleID: nil,
+            selectedSubtitleID: nil,
+            editingSubtitleID: nil,
+            restoredLastEditedSubtitleID: nil,
+            overlappingSubtitleIDs: [],
+            boundaryDragAdjustedSegmentIDs: [],
+            longPressSelectedSegmentIDs: [],
+            mergePreviewCandidateSegmentIDs: [],
+            palette: EditorChromePalette(isWhiteModeEnabled: false),
+            displayHz: 120
+        )
+
+        let router = TimelineInputRouter(packet: packet)
+        #expect(router.hitTest(CGPoint(x: 62, y: 20), playheadTolerance: 0) == .boundaryHandle(segment.id, .start))
+        #expect(router.hitTest(CGPoint(x: 120, y: 20), boundaryTolerance: 4, playheadTolerance: 0) == .segment(segment.id))
+        #expect(router.hitTest(CGPoint(x: 178, y: 20), playheadTolerance: 0) == .boundaryHandle(segment.id, .end))
+        #expect(
+            router.hitTest(
+                CGPoint(x: 360, y: 20),
+                coordinateSpace: .content,
+                boundaryTolerance: 4,
+                playheadTolerance: 0
+            ) == .segment(segment.id)
+        )
+        #expect(
+            TimelineInputRouter.viewportPoint(
+                from: CGPoint(x: 360, y: 20),
+                coordinateSpace: .content,
+                layout: layout
+            ) == CGPoint(x: 120, y: 20)
+        )
+    }
+
     @Test func metalBackendFallsBackToSwiftUIWhenUnavailable() {
         #expect(
             TimelineRenderSurfaceView.resolveBackend(
@@ -293,6 +411,109 @@ struct TimelineRenderPacketTests {
         #expect(router.hitTest(CGPoint(x: 21, y: 20), playheadTolerance: 0) == .boundaryHandle(segment.id, .start))
         #expect(router.hitTest(CGPoint(x: 99, y: 20), playheadTolerance: 0) == .boundaryHandle(segment.id, .end))
         #expect(router.hitTest(CGPoint(x: 60, y: 20), boundaryTolerance: 4, playheadTolerance: 0) == .segment(segment.id))
+    }
+
+    @Test func inputSampleKeepsPredictedTouchesOutOfCommitLocation() {
+        let sample = TimelineInputSample(
+            kind: .pencil,
+            location: CGPoint(x: 20, y: 10),
+            timestamp: 1,
+            coalescedLocations: [
+                CGPoint(x: 18, y: 10),
+                CGPoint(x: 19, y: 10)
+            ],
+            predictedLocations: [
+                CGPoint(x: 21, y: 10),
+                CGPoint(x: 22, y: 10)
+            ]
+        )
+
+        #expect(sample.previewLocations == [CGPoint(x: 18, y: 10), CGPoint(x: 19, y: 10)])
+        #expect(sample.predictedPreviewLocations == [CGPoint(x: 21, y: 10), CGPoint(x: 22, y: 10)])
+        #expect(sample.commitLocation == CGPoint(x: 20, y: 10))
+    }
+
+    @Test func inputPreviewPrimitiveFactoryUsesCoalescedAndPredictedLocations() throws {
+        let preview = TimelineInputOverlayPreview(
+            phase: .moved,
+            actualLocation: CGPoint(x: 20, y: 10),
+            coalescedPreviewLocation: CGPoint(x: 22, y: 10),
+            predictedPreviewLocation: CGPoint(x: 26, y: 10),
+            coordinateSpace: .content,
+            target: .none,
+            previewTarget: .playhead,
+            predictedTarget: .playhead,
+            commitLocation: CGPoint(x: 20, y: 10),
+            commitUsesActualLocation: false
+        )
+
+        let primitives = TimelineInputPreviewPrimitiveFactory.guidePrimitives(
+            preview: preview,
+            topY: 4,
+            bottomY: 24
+        )
+
+        #expect(primitives.count == 2)
+        let coalesced = try #require(primitives.first { $0.role == .inputCoalescedPreviewGuide })
+        let predicted = try #require(primitives.first { $0.role == .inputPredictedPreviewGuide })
+        #expect(coalesced.rect == CGRect(x: 21, y: 4, width: 2, height: 20))
+        #expect(predicted.rect == CGRect(x: 25, y: 4, width: 2, height: 20))
+        #expect(TimelineRenderPrimitiveRole.inputCoalescedPreviewGuide.drawsAboveSegments)
+        #expect(TimelineRenderPrimitiveRole.inputPredictedPreviewGuide.drawsAboveSegments)
+        #expect(preview.commitLocation == CGPoint(x: 20, y: 10))
+    }
+
+    @Test func inputRouterDiagnosticFieldsDescribeTargets() throws {
+        let id = UUID()
+        let fields = TimelineInputRouter.diagnosticFields(
+            target: .boundaryHandle(id, .end),
+            prefix: "hit"
+        )
+
+        #expect(fields["hit_kind"] == .string("boundary_handle"))
+        #expect(fields["hit_segment_id"] == .string(id.uuidString))
+        #expect(fields["hit_edge"] == .string("end"))
+    }
+
+    @Test func inputRouterRoutesGlobalCanvasBackground() {
+        let layout = TimelineViewportLayout(
+            viewportWidth: 300,
+            contentWidth: 300,
+            contentOffsetX: 0,
+            playheadContentX: 0,
+            playheadScreenX: 0,
+            isPlayheadVisible: false
+        )
+        let packet = TimelineRenderPacket.make(
+            backend: .metal,
+            interactionMode: .normal,
+            layout: layout,
+            rectPrimitives: [
+                TimelineRenderRectPrimitive(
+                    role: .globalCanvasBackground,
+                    rect: CGRect(x: 0, y: 0, width: 300, height: 40),
+                    fill: TimelineRenderColor(red: 0, green: 0, blue: 0, alpha: 1)
+                )
+            ],
+            totalFrames: 600,
+            currentFrame: 0,
+            fps: 30,
+            renderBlocks: [],
+            activeSubtitleID: nil,
+            selectedSubtitleID: nil,
+            editingSubtitleID: nil,
+            restoredLastEditedSubtitleID: nil,
+            overlappingSubtitleIDs: [],
+            boundaryDragAdjustedSegmentIDs: [],
+            longPressSelectedSegmentIDs: [],
+            mergePreviewCandidateSegmentIDs: [],
+            palette: EditorChromePalette(isWhiteModeEnabled: false),
+            displayHz: 120
+        )
+
+        let router = TimelineInputRouter(packet: packet)
+        #expect(router.hitTest(CGPoint(x: 100, y: 20), playheadTolerance: 0) == .globalCanvas)
+        #expect(router.hitTest(CGPoint(x: 100, y: 44), playheadTolerance: 0) == .none)
     }
 
     @Test func onDemandBoundaryControlsKeepPinnedSegmentsAndNeighbors() {
