@@ -1,3 +1,108 @@
+# 2026-06-22 volume window gesture removal cleanup
+
+## User Request
+
+- Execute the next patch.
+- Clean the worktree with commit and push.
+- Upload a new TestFlight build.
+- Keep visible UI/UX and feature behavior unchanged.
+
+## Plan
+
+1. Keep volume slider tap/drag behavior unchanged while the window gesture
+   surfaces are active.
+2. Clear internal panning/dragging flags when the window-backed volume slider
+   views are removed or uninstalled so stale window gestures cannot leak into
+   the next interaction.
+3. Do not emit extra drag-ended callbacks during removal; this is silent cleanup
+   only.
+
+## Validation Plan
+
+- `git diff --check`
+- focused keyboard-preserving touch policy tests
+- generic iOS build
+- release version validation
+- TestFlight archive/export/upload
+
+## Validation Results
+
+- `git diff --check` passed.
+- release version validation passed:
+  `cd ios && Scripts/validate_version.sh`
+- 11-inch focused keyboard-preserving touch policy tests passed:
+  `ios/Reports/Logs/release-01.00.15-52-11inch-volume-keyboard-tests-20260622.log`
+- 13-inch focused keyboard-preserving touch policy tests passed:
+  `ios/Reports/Logs/release-01.00.15-52-13inch-volume-keyboard-tests-20260622.log`
+- generic iOS build passed:
+  `ios/Reports/Logs/release-01.00.15-52-generic-build-20260622.log`
+- TestFlight archive/export/upload pending.
+
+---
+
+# 2026-06-22 volume interaction delayed end token
+
+## User Request
+
+- Execute the next patch.
+- Keep visible UI/UX and feature behavior unchanged.
+
+## Plan
+
+1. Keep volume slider tap, drag, player volume, and system volume behavior
+   unchanged.
+2. Add a lightweight interaction-end sequence token so a stale
+   `endInteractionSoon()` task cannot close a newer volume interaction.
+3. Invalidate pending delayed endings when a new volume drag starts or the
+   slider disappears.
+
+## Validation Plan
+
+- `git diff --check`
+- focused keyboard-preserving touch policy tests
+- generic iOS build
+
+## Validation Results
+
+- `git diff --check` passed.
+- focused keyboard-preserving touch policy tests passed:
+  `ios/Reports/Logs/volume-interaction-delayed-end-token-focused-tests-20260622.log`
+- generic iOS build passed:
+  `ios/Reports/Logs/volume-interaction-delayed-end-token-generic-build-20260622.log`
+
+---
+
+# 2026-06-22 video keyboard touch deactivation cleanup
+
+## User Request
+
+- Execute the next patch.
+- Keep visible UI/UX and feature behavior unchanged.
+
+## Plan
+
+1. Keep video tap/playback behavior unchanged while the overlay is active.
+2. End any in-flight keyboard-preserving touch when the video overlay is
+   deactivated, removed from the window, or removed from its superview.
+3. Reuse the existing idempotent touch-end guard so duplicate teardown paths do
+   not double-fire the keyboard-preserving end callback.
+
+## Validation Plan
+
+- `git diff --check`
+- focused keyboard-preserving touch policy tests
+- generic iOS build
+
+## Validation Results
+
+- `git diff --check` passed.
+- focused keyboard-preserving touch policy tests passed:
+  `ios/Reports/Logs/video-keyboard-touch-deactivation-cleanup-focused-tests-20260622.log`
+- generic iOS build passed:
+  `ios/Reports/Logs/video-keyboard-touch-deactivation-cleanup-generic-build-20260622.log`
+
+---
+
 # 2026-06-22 trackpad UIView removal cleanup
 
 ## User Request

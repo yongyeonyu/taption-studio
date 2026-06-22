@@ -618,6 +618,9 @@ struct VideoWidgetKeyboardPreservingTouchOverlay: UIViewRepresentable {
     }
 
     func updateUIView(_ uiView: TouchView, context: Context) {
+        if !isActive {
+            uiView.cancelActiveTouchForDeactivation()
+        }
         uiView.isUserInteractionEnabled = isActive
         uiView.onTouchBegan = onTouchBegan
         uiView.onTouchEnded = onTouchEnded
@@ -669,9 +672,20 @@ struct VideoWidgetKeyboardPreservingTouchOverlay: UIViewRepresentable {
             endTouchIfNeeded()
         }
 
+        override func willMove(toWindow newWindow: UIWindow?) {
+            if newWindow == nil {
+                cancelActiveTouchForDeactivation()
+            }
+            super.willMove(toWindow: newWindow)
+        }
+
         override func removeFromSuperview() {
-            endTouchIfNeeded()
+            cancelActiveTouchForDeactivation()
             super.removeFromSuperview()
+        }
+
+        func cancelActiveTouchForDeactivation() {
+            endTouchIfNeeded()
         }
 
         private func beginTouchIfNeeded() {
@@ -827,6 +841,7 @@ struct VerticalVolumeSlider: View {
 
     @State private var isDraggingVolume = false
     @State private var isKeyboardPreservingTouchActive = false
+    @State private var volumeInteractionEndSequence = 0
 
     private var volumeSliderInteractionHeight: CGFloat {
         volumeTrackHeight + volumeSliderTrackVerticalPadding * 2
@@ -910,6 +925,9 @@ struct VerticalVolumeSlider: View {
             }
         )
         .onDisappear {
+            cancelPendingInteractionEnd()
+            isDraggingVolume = false
+            isInteracting = false
             endKeyboardPreservingTouchIfNeeded()
             VolumeSliderWindowOverlayManager.shared.uninstall()
         }
@@ -1025,6 +1043,7 @@ struct VerticalVolumeSlider: View {
 
     /// UIKit 제스처 시작 시 호출 — isInteracting 활성화
     private func applyVolumeInteractionStart() {
+        cancelPendingInteractionEnd()
         beginKeyboardPreservingTouchIfNeeded()
         if !isInteracting {
             withAnimation(.easeInOut(duration: 0.2)) {
@@ -1049,12 +1068,19 @@ struct VerticalVolumeSlider: View {
     }
 
     private func endInteractionSoon() {
+        volumeInteractionEndSequence += 1
+        let sequence = volumeInteractionEndSequence
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) {
+            guard volumeInteractionEndSequence == sequence else { return }
             withAnimation(.easeInOut(duration: 0.2)) {
                 isInteracting = false
             }
             endKeyboardPreservingTouchIfNeeded()
         }
+    }
+
+    private func cancelPendingInteractionEnd() {
+        volumeInteractionEndSequence += 1
     }
 
     private func beginKeyboardPreservingTouchIfNeeded() {

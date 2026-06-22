@@ -7,38 +7,33 @@
 
 - date: `2026-06-22`
 - branch: `main`
-- scope: `01.00.15 (51)` last-edited marker, video-info hit-testing, and drag responsiveness release closeout
+- scope: `01.00.15 (52)` video keyboard-preserving touch and volume interaction cleanup
 - release baseline: `v01.00.15`
-- TestFlight baseline: build `51`, `VALID` / `INTERNAL_ONLY`, delivery UUID `05fc4e8f-cb64-45b0-a7a5-1e884a8d3edf`
+- TestFlight target: build `52` pending upload; previous build `51` was `VALID` / `INTERNAL_ONLY`
 
-## Focused Proof For `01.00.15 (51)` Release Closeout
+## Focused Proof For `01.00.15 (52)` Release Prep
 
 - static diff check passed:
   `git diff --check`
-- agent harness wiring passed:
-  `cd ios && Scripts/check_agent_harness.sh`
-  output: `Agent harness wiring OK`
 - version validation passed:
   `cd ios && Scripts/validate_version.sh`
   output: `Version OK: 01.00.15`
 - 11-inch focused tests passed:
-  `xcodebuild test -project ios/taption.xcodeproj -scheme Taption -destination 'platform=iOS Simulator,name=iPad Air 11-inch (M4)' -only-testing:TaptionTests/TaptionTests -only-testing:TaptionTests/ContentViewModelTests/localProjectRestoresLastEditedSubtitleMarkerAndClearsDisplayAfterSave -only-testing:TaptionTests/ContentViewModelTests/openingVideoInfoLogsCurrentMetadata -only-testing:TaptionTests/SubtitleFrameTrackGestureManagerTests/singleGapAttachmentIgnoresFarGapInterior -only-testing:TaptionTests/SubtitleFrameTrackGestureManagerTests/selectionMovePreviewDoesNotMutateModelOnChanged -only-testing:TaptionTests/SubtitleFrameTrackGestureManagerTests/segmentMoveRightFinishCommitsDisplayedCursorStart -only-testing:TaptionTests/ContentViewModelTests/diamondBoundaryAdjustmentMovesAttachedNeighborEdges -only-testing:TaptionTests/SegmentTimelineChromeStyleResolverTests/restoredLastEditedSegmentUsesRedMarkerStrokeWithoutSelectedFill -quiet`
-  log: `ios/Reports/Logs/release-01.00.15-51-11inch-focused-tests-20260622.log`
+  `xcodebuild test -project ios/taption.xcodeproj -scheme Taption -destination 'platform=iOS Simulator,name=iPad Air 11-inch (M4)' -only-testing:TaptionTests/EditorTextInputNavigationControllerTests -only-testing:TaptionTests/KeyboardNavigationOverlayPolicyTests -quiet`
+  log: `ios/Reports/Logs/release-01.00.15-52-11inch-volume-keyboard-tests-20260622.log`
 - 13-inch focused tests passed:
-  `xcodebuild test -project ios/taption.xcodeproj -scheme Taption -destination 'platform=iOS Simulator,name=iPad Pro 13-inch (M5)' -only-testing:TaptionTests/TaptionTests -only-testing:TaptionTests/SubtitleFrameTrackGestureManagerTests/singleGapAttachmentIgnoresFarGapInterior -only-testing:TaptionTests/SubtitleFrameTrackGestureManagerTests/selectionMovePreviewDoesNotMutateModelOnChanged -only-testing:TaptionTests/SegmentTimelineChromeStyleResolverTests/restoredLastEditedSegmentUsesRedMarkerStrokeWithoutSelectedFill -quiet`
-  log: `ios/Reports/Logs/release-01.00.15-51-13inch-focused-tests-20260622.log`
+  `xcodebuild test -project ios/taption.xcodeproj -scheme Taption -destination 'platform=iOS Simulator,name=iPad Air 13-inch (M4)' -only-testing:TaptionTests/EditorTextInputNavigationControllerTests -only-testing:TaptionTests/KeyboardNavigationOverlayPolicyTests -quiet`
+  log: `ios/Reports/Logs/release-01.00.15-52-13inch-volume-keyboard-tests-20260622.log`
 - generic iOS build passed:
   `xcodebuild -project ios/taption.xcodeproj -scheme Taption -destination 'generic/platform=iOS' build -quiet`
-  log: `ios/Reports/Logs/release-01.00.15-51-generic-build-20260622.log`
-- TestFlight archive/export/upload passed:
-  - archive: `ios/Reports/Archives/Taption-01.00.15-51.xcarchive`
-  - export: `ios/Reports/TestFlightExport/01.00.15-51/Taption.ipa`
-  - upload log: `ios/Reports/Logs/testflight-upload-01.00.15-51.log`
-  - App Store Connect result: `BUILD-STATUS: VALID`, `IMPORT-STATUS: VALID`,
-    `BUNDLE-VERSION: 51`, `BUILD-AUDIENCE-TYPE: INTERNAL_ONLY`, delivery UUID
-    `05fc4e8f-cb64-45b0-a7a5-1e884a8d3edf`
-- Jammini review handoffs for last-edited marker, drag context caching, and
-  video-info popup hit-testing were reviewed before this closeout.
+  log: `ios/Reports/Logs/release-01.00.15-52-generic-build-20260622.log`
+- TestFlight archive/export/upload planned:
+  - archive: `ios/Reports/Archives/Taption-01.00.15-52.xcarchive`
+  - export: `ios/Reports/TestFlightExport/01.00.15-52/Taption.ipa`
+  - upload log: `ios/Reports/Logs/testflight-upload-01.00.15-52.log`
+  - App Store Connect result: pending until upload completes.
+- Jammini review handoffs for video overlay deactivation, volume delayed
+  cleanup, and volume window gesture removal were reviewed before this prep.
 
 ## Focused Proof For Project Browser / Touch Responsiveness
 

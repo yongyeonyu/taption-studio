@@ -78,8 +78,13 @@ final class VolumeSliderTrackUIView: UIView {
     override func willMove(toWindow newWindow: UIWindow?) {
         super.willMove(toWindow: newWindow)
         if newWindow == nil {
-            removeWindowGestures()
+            cancelWindowInteractionForRemoval()
         }
+    }
+
+    private func cancelWindowInteractionForRemoval() {
+        isPanningSlider = false
+        removeWindowGestures()
     }
 
     private func removeWindowGestures() {

@@ -14,8 +14,8 @@ session can restart safely without rediscovering the repo structure.
   - project: `ios/taption.xcodeproj`
   - scheme: `Taption`
   - bundle id: `com.taption.app`
-- current release checkpoint: `01.00.15 (51)`
-- latest release commit: `Release 01.00.15 build 51 marker and drag polish` (confirm hash with `git log -1`)
+- current release checkpoint: `01.00.15 (52)`
+- latest release commit: pending current build 52 gesture/video-touch cleanup commit (confirm hash with `git log -1`)
 - latest release tag: `v01.00.15`
 - execution queue: `docs/ACTION_ITEMS.md`
 - agent harness: `docs/AGENT_HARNESS.md`
@@ -28,13 +28,11 @@ session can restart safely without rediscovering the repo structure.
 
 2026-06-22:
 
-- `01.00.15 (51)` is the current performance/project-browser/source-layout/
+- `01.00.15 (52)` is the current performance/project-browser/source-layout/
   agent-harness, marker, video-info, and drag polish release.
-- TestFlight upload succeeded for build `51` with `BUILD-STATUS: VALID`,
-  `IMPORT-STATUS: VALID`, `BUILD-AUDIENCE-TYPE: INTERNAL_ONLY`, delivery UUID
-  `05fc4e8f-cb64-45b0-a7a5-1e884a8d3edf`.
+- TestFlight upload for build `52` is pending in the current lane. Previous build `51` succeeded with `BUILD-STATUS: VALID`, `IMPORT-STATUS: VALID`, `BUILD-AUDIENCE-TYPE: INTERNAL_ONLY`, delivery UUID `05fc4e8f-cb64-45b0-a7a5-1e884a8d3edf`.
 - The strongest prior edit-mode behavioral reference remains TestFlight build
-  `48` / `01.00.13`, but active release truth is now `01.00.15 (51)`.
+  `48` / `01.00.13`, but active release truth is moving to `01.00.15 (52)` after upload proof; previous accepted build is `01.00.15 (51)`.
 - Build/install/upload proof must not be reported as behavior proof. For any new
   edit-mode bug, inspect the newest `ios/Reports/Automation/*-input.jsonl` and
   attached artifact first.

@@ -6,18 +6,19 @@ Base branch: `main`
 Immediately previous release: `v01.00.14`
 Release app version: `01.00.15`
 Document version: `01.00.15-ios`
-TestFlight build number: `51`
+TestFlight build number: `52`
 
 ## Summary
 
-v01.00.15 build 51 is the performance, project-browser, source-layout,
-last-edited-marker, and drag/video-info hotfix release for the Taption iPad
-subtitle editor.
+v01.00.15 build 52 is the performance, project-browser, source-layout,
+last-edited-marker, drag/video-info, and video touch cleanup hotfix release for
+the Taption iPad subtitle editor.
 
 This release packages the latest managed Project browser work, playback/touch
 performance-only optimizations, low-risk source/test layout split, local Taption
 Agent Harness documentation/validation workflow, project last-edited marker
-restore, video-info hit-testing repair, and the final drag context caching pass.
+restore, video-info hit-testing repair, the final drag context caching pass, and
+low-risk keyboard-preserving video/volume touch cleanup.
 
 ## Highlights
 
@@ -51,28 +52,28 @@ restore, video-info hit-testing repair, and the final drag context caching pass.
   - Adds `ios/Scripts/check_agent_harness.sh` for deterministic workflow
     wiring validation.
 
-- **Build 51 hotfix batch**:
+- **Build 52 hotfix batch**:
   - Project files persist and restore a red last-edited subtitle marker after
     reopening.
   - Video information popup hit-testing is restored by keeping player chrome
     controls above center-playback touch overlays.
   - Segment, selection, boundary, and diamond drag paths reuse cached frame
     ranges during active gestures to reduce repeated main-thread work.
+  - Video keyboard-preserving touch overlays and volume slider delayed cleanup
+    paths now close stale touch/interaction state when deactivated or removed.
 
 ## Verification
 
 - `git diff --check`
 - `cd ios && Scripts/check_agent_harness.sh`
 - `cd ios && Scripts/validate_version.sh`
-- `cd ios && xcodebuild test -project taption.xcodeproj -scheme Taption -destination 'platform=iOS Simulator,name=iPad Air 11-inch (M4)' -only-testing:TaptionTests/TaptionTests -only-testing:TaptionTests/ContentViewModelTests/localProjectRestoresLastEditedSubtitleMarkerAndClearsDisplayAfterSave -only-testing:TaptionTests/ContentViewModelTests/openingVideoInfoLogsCurrentMetadata -only-testing:TaptionTests/SubtitleFrameTrackGestureManagerTests/singleGapAttachmentIgnoresFarGapInterior -only-testing:TaptionTests/SubtitleFrameTrackGestureManagerTests/selectionMovePreviewDoesNotMutateModelOnChanged -only-testing:TaptionTests/SubtitleFrameTrackGestureManagerTests/segmentMoveRightFinishCommitsDisplayedCursorStart -only-testing:TaptionTests/ContentViewModelTests/diamondBoundaryAdjustmentMovesAttachedNeighborEdges -only-testing:TaptionTests/SegmentTimelineChromeStyleResolverTests/restoredLastEditedSegmentUsesRedMarkerStrokeWithoutSelectedFill -quiet`
-- `cd ios && xcodebuild test -project taption.xcodeproj -scheme Taption -destination 'platform=iOS Simulator,name=iPad Pro 13-inch (M5)' -only-testing:TaptionTests/TaptionTests -only-testing:TaptionTests/SubtitleFrameTrackGestureManagerTests/singleGapAttachmentIgnoresFarGapInterior -only-testing:TaptionTests/SubtitleFrameTrackGestureManagerTests/selectionMovePreviewDoesNotMutateModelOnChanged -only-testing:TaptionTests/SegmentTimelineChromeStyleResolverTests/restoredLastEditedSegmentUsesRedMarkerStrokeWithoutSelectedFill -quiet`
+- `cd ios && xcodebuild test -project taption.xcodeproj -scheme Taption -destination 'platform=iOS Simulator,name=iPad Air 11-inch (M4)' -only-testing:TaptionTests/EditorTextInputNavigationControllerTests -only-testing:TaptionTests/KeyboardNavigationOverlayPolicyTests -quiet`
+- `cd ios && xcodebuild test -project taption.xcodeproj -scheme Taption -destination 'platform=iOS Simulator,name=iPad Air 13-inch (M4)' -only-testing:TaptionTests/EditorTextInputNavigationControllerTests -only-testing:TaptionTests/KeyboardNavigationOverlayPolicyTests -quiet`
 - `cd ios && xcodebuild -project taption.xcodeproj -scheme Taption -destination 'generic/platform=iOS' build -quiet`
-- `cd ios && ARCHIVE_PATH="$PWD/Reports/Archives/Taption-01.00.15-51.xcarchive" ALLOW_PROVISIONING_UPDATES=1 Scripts/archive_testflight.sh`
-- `cd ios && ARCHIVE_PATH="$PWD/Reports/Archives/Taption-01.00.15-51.xcarchive" EXPORT_PATH="$PWD/Reports/TestFlightExport/01.00.15-51" ALLOW_PROVISIONING_UPDATES=1 Scripts/export_testflight_ipa.sh`
-- `cd ios && IPA_PATH="$PWD/Reports/TestFlightExport/01.00.15-51/Taption.ipa" Scripts/upload_testflight.sh`
-- App Store Connect result: `BUILD-STATUS: VALID`, `IMPORT-STATUS: VALID`,
-  `BUNDLE-VERSION: 51`, `BUILD-AUDIENCE-TYPE: INTERNAL_ONLY`, delivery UUID
-  `05fc4e8f-cb64-45b0-a7a5-1e884a8d3edf`
+- `cd ios && ARCHIVE_PATH="$PWD/Reports/Archives/Taption-01.00.15-52.xcarchive" ALLOW_PROVISIONING_UPDATES=1 Scripts/archive_testflight.sh`
+- `cd ios && ARCHIVE_PATH="$PWD/Reports/Archives/Taption-01.00.15-52.xcarchive" EXPORT_PATH="$PWD/Reports/TestFlightExport/01.00.15-52" ALLOW_PROVISIONING_UPDATES=1 Scripts/export_testflight_ipa.sh`
+- `cd ios && IPA_PATH="$PWD/Reports/TestFlightExport/01.00.15-52/Taption.ipa" Scripts/upload_testflight.sh`
+- App Store Connect result: pending until build 52 upload completes.
 
 ## Notes
 
