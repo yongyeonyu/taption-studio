@@ -9,6 +9,12 @@
 - 2026-05-27 기준으로 기존 `ACTION_ITEMS.md`의 완료 항목을 이 파일로 이동했다.
 - 이후 완료되는 작업도 같은 방식으로 `ACTION_ITEMS.md`에서 제거한 뒤 여기에 누적한다.
 
+- [x] QUEUE-2026-06-23-60: `01.00.15 (57)` Metal timeline preview-stroke visibility TestFlight closeout
+  - 현재 이슈: build `56` 이후 boundary drag / merge preview feedback and silence-gap adjacent handles needed to be packaged with a fresh TestFlight build number to avoid duplicate upload drift.
+  - 이번 배치: `CURRENT_PROJECT_VERSION`, `CFBundleVersion`, and `AppVersion.initialBuildNumber` advanced to `57` while keeping marketing version `01.00.15`. Boundary-drag and merge-preview stroke primitives were added for layer/Metal packets, silence-gap pinned controls expand to adjacent real subtitle segments, and Phase 7 drag-preview ownership audit notes were synchronized in `optimize.md`.
+  - 검증: `git diff --check`, `Scripts/validate_version.sh`, focused render-packet / gesture-manager / version tests, generic iOS build, TestFlight archive/export/upload 통과. App Store Connect 결과는 build `57`, `VALID` / `INTERNAL_ONLY`, delivery UUID `0000a1d8-c6fc-4eb9-8753-6321db1d59b0`.
+  - Jammini status: commit/push/TestFlight closeout은 덱스 직접 owner 영역이며, Metal migration handoff의 staged renderer-transfer direction을 유지했다.
+
 - [x] QUEUE-2026-06-23-59: `01.00.15 (56)` Metal timeline input-overlay TestFlight closeout
   - 현재 이슈: build `55` 이후 timeline input overlay / snap feedback primitive groundwork를 TestFlight에 올리려면 중복 build upload를 피하고, archive 내부 `CFBundleVersion` drift까지 같이 막아야 했다.
   - 이번 배치: `CURRENT_PROJECT_VERSION`, `CFBundleVersion`, and `AppVersion.initialBuildNumber` advanced to `56` while keeping marketing version `01.00.15`. A feature-flagged UIKit timeline input overlay, coalesced/predicted input preview primitives, snap/insertion guide primitives, and render-packet/router coverage were packaged without changing the default SwiftUI backend.
