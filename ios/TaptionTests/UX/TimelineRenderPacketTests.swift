@@ -824,6 +824,23 @@ struct TimelineRenderPacketTests {
             TimelineRenderSurfaceView.resolveBackend(.layer, metalDeviceAvailable: false) == .layer
         )
     }
+
+    @Test func metalSurfaceSkipsZeroSizedDrawableTicks() {
+        #expect(!TimelineMetalSurfaceView.Coordinator.isRenderable(size: .zero))
+        #expect(!TimelineMetalSurfaceView.Coordinator.isRenderable(size: CGSize(width: 200, height: 0)))
+        #expect(!TimelineMetalSurfaceView.Coordinator.isRenderable(size: CGSize(width: CGFloat.nan, height: 40)))
+        #expect(TimelineMetalSurfaceView.Coordinator.isRenderable(size: CGSize(width: 200, height: 40)))
+    }
+
+    @Test func metalSurfaceClampsOversizedDrawableTicks() {
+        let size = TimelineMetalSurfaceView.Coordinator.clampedDrawableSize(
+            for: CGSize(width: 40_000, height: 20_000),
+            scale: 2
+        )
+
+        #expect(size.width == 8_192)
+        #expect(size.height == 8_192)
+    }
 }
 
 private func expectApproximately(_ value: Double, _ expected: Double, tolerance: Double = 0.0001) {

@@ -14,6 +14,12 @@
   - **덱스 판정**: 채택. `TimelineRenderPerformanceTuning.defaultUsesRenderOnlySubtitleDragPreview`를 `true`로 전환하고, `ContentViewModelSubtitleDragPreviewTests`로 boundary/segment/selection preview가 `subtitles`를 바꾸지 않고 finish에서만 commit되는지 증명했습니다. 단, Phase 8 backend 비교와 11/13 시뮬레이터/실기기 워크플로우 항목은 실제 증거 전까지 미완료로 유지합니다.
   - 물리 산출물: `.agents/sentinel/handoffs/review_optimize_phase7_phase8_remaining_20260623.md`
 
+## 🔍 39. optimize.md 미체크 Phase 7/8 및 회귀 검증 증거 게이트 리뷰 (2026-06-23)
+- **내용**: `optimize.md`에서 아직 체크되지 않은 Phase 7/8 및 Regression Checklist의 요구 요건(normal/edit drag, playhead/selection sync, project save/load/autosave, ad/save popup, VAD cache/project restore)을 코드 레벨에서 선제 증명할 수 있는 기존의 유닛 테스트 맵을 구축하고, 여전히 실제 iPad 결합 테스트(Real-device evidence)를 필수적으로 요구하는 예외 항목들을 잼민이 `서린` 관점으로 진단하고 검토했습니다.
+- **조치 결과**:
+  - **검토 결과**: (1) drag preview model decoupling(`ContentViewModelSubtitleDragPreviewTests`), 플레이헤드 튐 방지(`TimelineTextEditingPlaybackSyncPolicyTests`), 자동저장(`ContentViewModelTests+Monetization`), 광고 게이팅(`ContentViewModelTests+Monetization`) 등 기존의 풍부한 유닛 테스트 자산을 통해 코드 레벨 정합성은 약 75% 수준까지 입증 가능함을 확인했습니다. (2) 그러나 StoreKit 결제/복원, 120Hz ProMotion 실기기 스레드 성능 지연(`timeline_playback_render_frame_drop`), Apple Pencil 고주파 touch frequency, Magic Keyboard 장착 시의 포커스 전이 Exception, Sandbox Documents/project 디렉토리 마이그레이션 등은 시뮬레이터에서 모사할 수 없으므로 실제 iPad 기기 증거가 반드시 수반되어야 함을 증명 게이트로 명시했습니다.
+  - 물리 산출물: [.agents/sentinel/handoffs/review_optimize_remaining_evidence_gates_20260623.md](file:///Users/u_mo_c/Documents/taption/.agents/sentinel/handoffs/review_optimize_remaining_evidence_gates_20260623.md)
+
 ## 🔍 38. Phase 8 60초 재생 백엔드 메트릭 하네스 및 로그 검증 타당성 리뷰 (2026-06-23)
 - **내용**: `optimize.md` Phase 8의 백엔드 비교(60초 재생) 항목을 UITests 하네스 및 기존 자동화 로그(playback_performance_sample, timeline_playback_render_frame_drop, timeline_render_packet_sample)만으로 검증할 수 있는 정량적 신뢰 수준과 발생 가능한 False Confidence(거짓 확신) 위험 및 주의사항을 잼민이 `서린` 관점으로 진단하고 검토했습니다.
 - **조치 결과**:

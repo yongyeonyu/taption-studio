@@ -6,11 +6,11 @@ Base branch: `main`
 Immediately previous release: `v01.00.14`
 Release app version: `01.00.15`
 Document version: `01.00.15-ios`
-TestFlight build number: `60`
+TestFlight build number: `61`
 
 ## Summary
 
-v01.00.15 build 60 is the Metal timeline primitive and Phase 8 playback
+v01.00.15 build 61 is the Metal timeline primitive and Phase 8 playback
 metric checkpoint for the Taption iPad subtitle editor.
 
 This release packages the latest managed Project browser work, playback/touch
@@ -128,6 +128,12 @@ timeline rendering groundwork.
     satisfy the frame-drop default-switch criteria across 11-inch and 13-inch
     simulator runs.
 
+- **Build 61 Metal drawable guard checkpoint**:
+  - Keeps Metal feature-flagged while hardening `MTKView` lifecycle drawing so
+    oversized timeline surfaces are clamped before requesting a drawable.
+  - Adds automation-only fixture zoom override and focused unit coverage for
+    zero-sized and oversized Metal drawable guards.
+
 ## Verification
 
 - `git diff --check`
@@ -139,13 +145,12 @@ timeline rendering groundwork.
 - `cd ios && xcodebuild test -project taption.xcodeproj -scheme Taption -destination 'platform=iOS Simulator,name=iPad Air 11-inch (M4)' -only-testing:TaptionUITests/TaptionUITests/testTimelinePlaybackSixtySecondMetricsSwiftUI -only-testing:TaptionUITests/TaptionUITests/testTimelinePlaybackSixtySecondMetricsLayer -only-testing:TaptionUITests/TaptionUITests/testTimelinePlaybackSixtySecondMetricsMetal -quiet`
 - `cd ios && xcodebuild test -project taption.xcodeproj -scheme Taption -destination 'platform=iOS Simulator,name=iPad Air 13-inch (M4)' -only-testing:TaptionUITests/TaptionUITests/testTimelinePlaybackSixtySecondMetricsSwiftUI -only-testing:TaptionUITests/TaptionUITests/testTimelinePlaybackSixtySecondMetricsLayer -only-testing:TaptionUITests/TaptionUITests/testTimelinePlaybackSixtySecondMetricsMetal -quiet`
 - `cd ios && xcodebuild -project taption.xcodeproj -scheme Taption -destination 'generic/platform=iOS' build -quiet`
-- `cd ios && ARCHIVE_PATH="$PWD/Reports/Archives/Taption-01.00.15-60.xcarchive" ALLOW_PROVISIONING_UPDATES=1 Scripts/archive_testflight.sh`
-- `cd ios && ARCHIVE_PATH="$PWD/Reports/Archives/Taption-01.00.15-60.xcarchive" EXPORT_PATH="$PWD/Reports/TestFlightExport/01.00.15-60" ALLOW_PROVISIONING_UPDATES=1 Scripts/export_testflight_ipa.sh`
-- `cd ios && IPA_PATH="$PWD/Reports/TestFlightExport/01.00.15-60/Taption.ipa" Scripts/upload_testflight.sh`
-- App Store Connect result for build `60`: `VALID` / `INTERNAL_ONLY`,
-  delivery UUID `b9de9b4d-2468-45f0-aa69-f1743178e46a`.
-- Previous build `59` result: `VALID` / `INTERNAL_ONLY`, delivery UUID
-  `fd644c1d-c84f-478d-a551-d90028421c77`.
+- `cd ios && ARCHIVE_PATH="$PWD/Reports/Archives/Taption-01.00.15-61.xcarchive" ALLOW_PROVISIONING_UPDATES=1 Scripts/archive_testflight.sh`
+- `cd ios && ARCHIVE_PATH="$PWD/Reports/Archives/Taption-01.00.15-61.xcarchive" EXPORT_PATH="$PWD/Reports/TestFlightExport/01.00.15-61" ALLOW_PROVISIONING_UPDATES=1 Scripts/export_testflight_ipa.sh`
+- `cd ios && IPA_PATH="$PWD/Reports/TestFlightExport/01.00.15-61/Taption.ipa" Scripts/upload_testflight.sh`
+- App Store Connect result for build `61`: pending upload.
+- Previous build `60` result: `VALID` / `INTERNAL_ONLY`, delivery UUID
+  `b9de9b4d-2468-45f0-aa69-f1743178e46a`.
 
 ## Notes
 

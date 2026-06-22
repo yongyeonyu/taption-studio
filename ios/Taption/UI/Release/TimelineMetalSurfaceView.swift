@@ -24,18 +24,20 @@ struct TimelineMetalSurfaceView: UIViewRepresentable, TimelineRenderableSurface 
         view.backgroundColor = .clear
         view.clearColor = MTLClearColorMake(0, 0, 0, 0)
         view.colorPixelFormat = .bgra8Unorm
-        view.framebufferOnly = true
+        view.framebufferOnly = false
+        view.autoResizeDrawable = false
         view.enableSetNeedsDisplay = true
         view.isPaused = true
-        view.delegate = context.coordinator
         return view
     }
 
     func updateUIView(_ uiView: MTKView, context: Context) {
         context.coordinator.packet = packet
-        uiView.isPaused = false
-        uiView.setNeedsDisplay()
-        uiView.isPaused = true
+        TimelineMetalSurfaceView.Coordinator.configureDrawableSize(
+            for: uiView,
+            device: context.coordinator.device
+        )
+        context.coordinator.requestDraw(on: uiView)
     }
 
     final class Coordinator: NSObject, MTKViewDelegate {
@@ -49,6 +51,7 @@ struct TimelineMetalSurfaceView: UIViewRepresentable, TimelineRenderableSurface 
         private let appStateLock = NSLock()
         private var appActive = true
         private var appLifecycleObservers: [NSObjectProtocol] = []
+        private var pendingDrawWorkItem: DispatchWorkItem?
         var packet: TimelineRenderPacket?
 
         override init() {
@@ -57,6 +60,7 @@ struct TimelineMetalSurfaceView: UIViewRepresentable, TimelineRenderableSurface 
         }
 
         deinit {
+            pendingDrawWorkItem?.cancel()
             for observer in appLifecycleObservers {
                 NotificationCenter.default.removeObserver(observer)
             }
@@ -64,8 +68,33 @@ struct TimelineMetalSurfaceView: UIViewRepresentable, TimelineRenderableSurface 
 
         func mtkView(_ view: MTKView, drawableSizeWillChange size: CGSize) {}
 
+        func requestDraw(on view: MTKView) {
+            pendingDrawWorkItem?.cancel()
+            let workItem = DispatchWorkItem { [weak self, weak view] in
+                guard let self,
+                      let view else {
+                    return
+                }
+                Self.configureDrawableSize(for: view, device: self.device)
+                guard self.isAppActive,
+                      Self.isRenderable(view: view) else {
+                    return
+                }
+                if view.delegate == nil {
+                    view.delegate = self
+                }
+                view.isPaused = false
+                view.draw()
+                view.isPaused = true
+            }
+            pendingDrawWorkItem = workItem
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.05, execute: workItem)
+        }
+
         func draw(in view: MTKView) {
+            Self.configureDrawableSize(for: view, device: device)
             guard isAppActive,
+                  Self.isRenderable(view: view),
                   let device,
                   let commandQueue,
                   let drawable = view.currentDrawable,
@@ -105,6 +134,42 @@ struct TimelineMetalSurfaceView: UIViewRepresentable, TimelineRenderableSurface 
             commandBuffer.present(drawable)
             commandBuffer.commit()
         }
+
+        static func isRenderable(view: MTKView) -> Bool {
+            view.window != nil
+                && isRenderable(size: view.bounds.size)
+                && isRenderable(size: view.drawableSize)
+        }
+
+        static func configureDrawableSize(for view: MTKView, device: MTLDevice? = nil) {
+            let scale = max(1, view.window?.screen.scale ?? UIScreen.main.scale)
+            let bounds = view.bounds.size
+            guard isRenderable(size: bounds) else { return }
+            let targetSize = clampedDrawableSize(for: bounds, scale: scale, device: device)
+            guard targetSize != view.drawableSize else { return }
+            view.drawableSize = targetSize
+        }
+
+        static func clampedDrawableSize(
+            for bounds: CGSize,
+            scale: CGFloat,
+            device: MTLDevice? = nil
+        ) -> CGSize {
+            _ = device
+            return CGSize(
+                width: min(maximumDrawableDimension, max(2, floor(bounds.width * scale))),
+                height: min(maximumDrawableDimension, max(2, floor(bounds.height * scale)))
+            )
+        }
+
+        static func isRenderable(size: CGSize) -> Bool {
+            size.width.isFinite
+                && size.height.isFinite
+                && size.width > 1
+                && size.height > 1
+        }
+
+        private static let maximumDrawableDimension: CGFloat = 8_192
 
         private func makeVertexBuffer(
             for vertices: [TimelineMetalVertex],

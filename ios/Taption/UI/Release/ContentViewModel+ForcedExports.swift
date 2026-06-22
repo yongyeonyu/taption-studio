@@ -23,6 +23,7 @@ extension ContentViewModel {
             ]
         )
         handleImportedFiles(expandedURLs)
+        applyForcedTimelineZoomScaleIfNeeded(environment: env)
         applyForcedGlobalCanvasOverlapIfNeeded()
         applyForcedUnsavedChangeMarkersForSnapshotIfNeeded()
         createPreloadedVoiceInputPlaceholderIfNeeded()
@@ -30,6 +31,19 @@ extension ContentViewModel {
         requestForcedAV1TranscodeConfirmationIfNeeded()
         requestForcedVideoWithSubtitlesExportIfNeeded()
         requestForcedFCPXMLExportIfNeeded()
+    }
+
+    private func applyForcedTimelineZoomScaleIfNeeded(environment: [String: String]) {
+        guard let rawValue = environment["AISS_FORCE_TIMELINE_ZOOM_SCALE"],
+              let scale = Double(rawValue),
+              scale.isFinite,
+              scale > 0 else {
+            return
+        }
+        timelineZoomScale = min(
+            TimelineZoomState.maximumScale,
+            max(TimelineZoomState.fitScale, scale)
+        )
     }
 
     private func requestForcedAV1TranscodeConfirmationIfNeeded(attempt: Int = 0) {
