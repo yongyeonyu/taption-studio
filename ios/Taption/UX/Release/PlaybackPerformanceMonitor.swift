@@ -51,6 +51,30 @@ struct PlaybackPerformanceEvent: Equatable, Sendable {
     }
 }
 
+enum PlaybackTimelineStatePublishPolicy {
+    static func shouldPublish(
+        current: VideoPresentationState,
+        next: VideoPresentationState,
+        isPlaying: Bool,
+        activeSubtitleChanged: Bool
+    ) -> Bool {
+        if activeSubtitleChanged {
+            return true
+        }
+        if current.currentFrame != next.currentFrame ||
+            current.totalFrames != next.totalFrames ||
+            current.duration != next.duration ||
+            current.fps != next.fps ||
+            current.resolution != next.resolution ||
+            current.sourceName != next.sourceName ||
+            current.details != next.details ||
+            current.sourceTimecode != next.sourceTimecode {
+            return true
+        }
+        return !isPlaying && current.currentTime != next.currentTime
+    }
+}
+
 struct PlaybackPerformanceMonitor: Equatable, Sendable {
     var sampleInterval: TimeInterval
     private(set) var sessionID: UUID?

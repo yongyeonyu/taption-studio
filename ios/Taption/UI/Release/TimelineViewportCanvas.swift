@@ -162,6 +162,9 @@ private final class TimelinePlaybackRenderClock: ObservableObject {
     private var hasAnchor = false
     private var lastSyncSignature: SyncSignature?
     private let maximumPredictionLead: TimeInterval = 0.25
+    private var lastDisplayLinkTimestamp: CFTimeInterval?
+    private var lastHitchLogUptime: CFTimeInterval = 0
+    private let hitchLogInterval: CFTimeInterval = 1.0
 
     private struct SyncSignature: Equatable {
         let anchorTimeMicros: Int64
@@ -229,6 +232,8 @@ private final class TimelinePlaybackRenderClock: ObservableObject {
         stopDisplayLink()
         hasAnchor = false
         lastSyncSignature = nil
+        lastDisplayLinkTimestamp = nil
+        lastHitchLogUptime = 0
     }
 
     func renderFrame(fallbackFrame: Int, totalFrames: Int, isPlaying: Bool) -> Double {
@@ -245,6 +250,7 @@ private final class TimelinePlaybackRenderClock: ObservableObject {
 
     func displayLinkDidTick(_ displayLink: CADisplayLink) {
         guard hasAnchor else { return }
+        recordDisplayLinkHitchIfNeeded(displayLink)
         let elapsed = max(0, displayLink.targetTimestamp - anchorUptime)
         let boundedElapsed = min(elapsed, maximumPredictionLead)
         let nextTime = min(duration, anchorTime + boundedElapsed)
@@ -276,12 +282,46 @@ private final class TimelinePlaybackRenderClock: ObservableObject {
         displayLink?.invalidate()
         displayLink = nil
         targetProxy = nil
+        lastDisplayLinkTimestamp = nil
     }
 
     private func updateInterpolatedTime(_ time: TimeInterval) {
         let clampedTime = min(max(0, time), duration)
         guard abs(interpolatedTime - clampedTime) > 0.000_1 else { return }
         interpolatedTime = clampedTime
+    }
+
+    private func recordDisplayLinkHitchIfNeeded(_ displayLink: CADisplayLink) {
+        let expectedInterval = displayLink.duration > 0
+            ? displayLink.duration
+            : 1.0 / Double(max(1, preferredDisplayFPS))
+        defer {
+            lastDisplayLinkTimestamp = displayLink.timestamp
+        }
+        guard let lastDisplayLinkTimestamp,
+              expectedInterval > 0 else { return }
+        let actualInterval = displayLink.timestamp - lastDisplayLinkTimestamp
+        let missedFrames = Int((actualInterval / expectedInterval).rounded()) - 1
+        guard missedFrames > 0 else { return }
+        let now = CACurrentMediaTime()
+        guard now - lastHitchLogUptime >= hitchLogInterval else { return }
+        lastHitchLogUptime = now
+        AutomationLogger.shared.log(
+            "timeline_playback_render_frame_drop",
+            fields: [
+                "display_fps": .int(preferredDisplayFPS),
+                "expected_ms": .double(roundMilliseconds(expectedInterval)),
+                "actual_ms": .double(roundMilliseconds(actualInterval)),
+                "missed_frames": .int(missedFrames),
+                "anchor_frame": .int(Int((anchorTime * fps).rounded())),
+                "predicted_frame": .int(Int((interpolatedTime * fps).rounded())),
+                "status": .string("diagnostic")
+            ]
+        )
+    }
+
+    private func roundMilliseconds(_ value: TimeInterval) -> Double {
+        ((value * 1000) * 100).rounded() / 100
     }
 }
 

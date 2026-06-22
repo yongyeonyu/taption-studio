@@ -1,3 +1,84 @@
+# 2026-06-22 playback render publish trim and frame-drop diagnostics
+
+## User Request
+
+- Make rendering faster and smoother for screen transitions, playback, and
+  subtitle segment editing.
+- Execute recommended patch 1 and 5:
+  - reduce redraw scope during playback
+  - add frame-drop diagnostics before deeper optimization
+- Keep visible UI/UX and feature behavior unchanged.
+
+## Plan
+
+1. Keep the existing `CADisplayLink` playback interpolation path so playhead and
+   timeline motion can still run at the device refresh rate.
+2. Stop publishing `videoState` for playback ticks where only `currentTime`
+   changed while the visible frame, metadata, and active subtitle state are
+   unchanged.
+3. Add low-frequency timeline render hitch diagnostics from the display-link
+   clock so real-device logs can distinguish UI render stalls from AVPlayer
+   decoder/access-log drops.
+4. Validate with focused playback policy tests, playback refresh tests, and a
+   generic iOS build.
+
+## Validation Plan
+
+- `git diff --check`
+- focused playback publish/diagnostic tests
+- generic iOS build
+
+## Validation Results
+
+- `git diff --check` passed.
+- focused playback publish/refresh tests passed:
+  `ios/Reports/Logs/playback-render-publish-trim-focused-tests-20260622.log`
+- 13-inch focused playback publish/refresh tests passed:
+  `ios/Reports/Logs/playback-render-publish-trim-13inch-focused-tests-20260622.log`
+- viewport playback-center and scrub coalescer tests passed:
+  `ios/Reports/Logs/playback-render-publish-trim-viewport-tests-20260622.log`
+- generic iOS build passed:
+  `ios/Reports/Logs/playback-render-publish-trim-generic-build-20260622.log`
+- Jammini rendering ideation review was adopted for the redraw-publish trim and
+  diagnostic route. Larger `drawingGroup()` / placeholder / async mount
+  approaches are deferred because they can change visible text rendering or
+  mode-transition appearance.
+
+---
+
+# 2026-06-22 VAD waveform speech-region release evidence
+
+## User Request
+
+- Execute the next patch.
+- Keep visible UI/UX and feature behavior unchanged.
+
+## Plan
+
+1. Treat the live `VAD waveform speech-region highlight release evidence`
+   queue item as evidence packaging, not a feature change.
+2. Re-run the smallest focused tests covering media speech-region extraction,
+   async loader/cache behavior, waveform overlay layout, model progress/range
+   publication, and VAD snap lookup.
+3. Update active release docs so the implemented waveform speech-region path is
+   represented by current proof instead of stale queue wording.
+
+## Validation Plan
+
+- focused VAD/waveform speech-region tests
+- generic iOS build
+- `git diff --check`
+
+## Validation Results
+
+- `git diff --check` passed.
+- focused VAD/waveform speech-region tests passed:
+  `ios/Reports/Logs/vad-waveform-release-evidence-focused-tests-20260622.log`
+- generic iOS build passed:
+  `ios/Reports/Logs/vad-waveform-release-evidence-generic-build-20260622.log`
+
+---
+
 # 2026-06-22 volume window gesture removal cleanup
 
 ## User Request

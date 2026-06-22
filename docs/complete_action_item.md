@@ -9,6 +9,18 @@
 - 2026-05-27 기준으로 기존 `ACTION_ITEMS.md`의 완료 항목을 이 파일로 이동했다.
 - 이후 완료되는 작업도 같은 방식으로 `ACTION_ITEMS.md`에서 제거한 뒤 여기에 누적한다.
 
+- [x] QUEUE-2026-06-22-57: playback render publish trim and frame-drop diagnostics
+  - 현재 이슈: 재생 중 `currentTime` 중심의 고빈도 ViewModel publish가 SwiftUI timeline subtree를 넓게 재평가할 수 있어, display-link 보간을 유지하면서 redraw 입력을 더 줄일 필요가 있었다.
+  - 이번 배치: 재생 중 visible frame / metadata / active subtitle state가 그대로인 time-only tick은 `videoState`를 republish하지 않도록 `PlaybackTimelineStatePublishPolicy`를 추가했다. `TimelinePlaybackRenderClock`에는 low-frequency `timeline_playback_render_frame_drop` diagnostics를 추가해 실기기 로그에서 UI render hitch와 AVPlayer decoder/access-log drop을 분리할 수 있게 했다.
+  - 검증: `git diff --check` 통과. 11-inch focused playback publish/refresh tests 통과(`ios/Reports/Logs/playback-render-publish-trim-focused-tests-20260622.log`). 13-inch focused playback publish/refresh tests 통과(`ios/Reports/Logs/playback-render-publish-trim-13inch-focused-tests-20260622.log`). viewport playback-center / scrub coalescer tests 통과(`ios/Reports/Logs/playback-render-publish-trim-viewport-tests-20260622.log`). generic iOS build 통과(`ios/Reports/Logs/playback-render-publish-trim-generic-build-20260622.log`).
+  - Jammini status: rendering smoothness ideation handoff는 redraw publish trim과 diagnostic route는 채택, `drawingGroup()` / placeholder / async mount 방식은 visible text rendering 또는 mode-transition appearance 변화 리스크 때문에 보류로 판정했다.
+
+- [x] QUEUE-2026-06-22-56: VAD waveform speech-region highlight release evidence
+  - 현재 이슈: waveform lane speech-region highlight implementation existed, but the live queue still needed current release evidence packaging and license/runtime wording compression.
+  - 이번 배치: 기능/UI 변경 없이 VAD speech-region extractor, async loader/cache, overlay layout, ViewModel progress/range publish, and VAD snap lookup proof를 `docs/test_result.md`, `implementation_plan.md`, and `docs/releases/RELEASE_v01.00.15.md`에 현재 증거로 묶었다.
+  - 검증: `git diff --check` 통과. focused VAD/waveform speech-region tests 통과(`ios/Reports/Logs/vad-waveform-release-evidence-focused-tests-20260622.log`). generic iOS build 통과(`ios/Reports/Logs/vad-waveform-release-evidence-generic-build-20260622.log`).
+  - Jammini status: VAD evidence handoff는 cache/test evidence 범위를 채택했다. WebRTC/libfvad BSD/PATENTS notice가 Help/legal notice surface에 노출되는지 확인하는 항목은 App Store release gate로 보류했다.
+
 - [x] QUEUE-2026-06-22-55: `01.00.15 (52)` video touch cleanup TestFlight closeout
   - 현재 이슈: build `51` 이후 keyboard-preserving video touch overlay and volume slider interaction cleanup patches needed a new build number, clean commit/push, and TestFlight delivery proof.
   - 이번 배치: `CURRENT_PROJECT_VERSION` and `AppVersion.initialBuildNumber` advanced to `52` while keeping marketing version `01.00.15`. Video overlay deactivation, delayed volume interaction ending, and window-backed volume gesture cleanup were packaged without visible UI/UX changes.

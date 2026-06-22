@@ -278,10 +278,12 @@ extension ContentViewModel {
             )
             let activeSubtitleChanged = syncPlaybackActiveSubtitleIfNeeded(currentFrame: previewState.currentFrame)
             samplePlaybackPerformanceIfNeeded(for: previewState)
-            guard previewState.currentFrame != videoState.currentFrame
-                || previewState.totalFrames != videoState.totalFrames
-                || previewState.currentTime != videoState.currentTime
-                || activeSubtitleChanged else {
+            guard PlaybackTimelineStatePublishPolicy.shouldPublish(
+                current: videoState,
+                next: previewState,
+                isPlaying: isPlaying,
+                activeSubtitleChanged: activeSubtitleChanged
+            ) else {
                 return
             }
             videoState = previewState
@@ -295,10 +297,12 @@ extension ContentViewModel {
             )
             let activeSubtitleChanged = syncPlaybackActiveSubtitleIfNeeded(currentFrame: loopState.currentFrame)
             samplePlaybackPerformanceIfNeeded(for: loopState)
-            guard loopState.currentFrame != videoState.currentFrame
-                || loopState.totalFrames != videoState.totalFrames
-                || loopState.currentTime != videoState.currentTime
-                || activeSubtitleChanged else {
+            guard PlaybackTimelineStatePublishPolicy.shouldPublish(
+                current: videoState,
+                next: loopState,
+                isPlaying: isPlaying,
+                activeSubtitleChanged: activeSubtitleChanged
+            ) else {
                 return
             }
             videoState = loopState
@@ -312,10 +316,12 @@ extension ContentViewModel {
         )
         let activeSubtitleChanged = syncPlaybackActiveSubtitleIfNeeded(currentFrame: nextState.currentFrame)
         samplePlaybackPerformanceIfNeeded(for: nextState)
-        guard nextState.currentFrame != videoState.currentFrame
-            || nextState.totalFrames != videoState.totalFrames
-            || nextState.currentTime != videoState.currentTime
-            || activeSubtitleChanged else {
+        guard PlaybackTimelineStatePublishPolicy.shouldPublish(
+            current: videoState,
+            next: nextState,
+            isPlaying: isPlaying,
+            activeSubtitleChanged: activeSubtitleChanged
+        ) else {
             return
         }
         videoState = nextState

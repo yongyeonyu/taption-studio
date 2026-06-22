@@ -72,8 +72,9 @@
     - App Store Connect의 심사 제출/메타데이터/monetization proof는 별도 owner gate다.
   - 남은 일:
     1. App Store metadata / screenshots / privacy / monetization evidence 최종 점검
-    2. 다음 release가 필요하면 build number만 증가시키고 `cd ios && Scripts/validate_version.sh`와 release checkpoint test를 같이 갱신
-    3. release docs는 `docs/releases/RELEASE_v*.md`에만 상세 보관
+    2. WebRTC/libfvad BSD/PATENTS notice가 Help/legal notice surface에 노출되는지 확인
+    3. 다음 release가 필요하면 build number만 증가시키고 `cd ios && Scripts/validate_version.sh`와 release checkpoint test를 같이 갱신
+    4. release docs는 `docs/releases/RELEASE_v*.md`에만 상세 보관
   - owner focus:
     - `ios/Taption/Core/Common/AppVersion.swift`
     - `ios/taption.xcodeproj/project.pbxproj`
@@ -97,23 +98,6 @@
     - `ios/Taption/UI/Release/EditorCanvasView.swift`
     - `ios/Taption/Core/Common/Help/HelpContent.swift`
     - `ios/Taption/Core/Common/AppStore/AppStoreProductPageCopy.swift`
-
-- `VAD waveform speech-region highlight release evidence`
-  - 목적:
-    - media load 이후 waveform lane 위 speech-region highlight가 안정적으로 보이는 기존 구현 증거를 release wording으로 압축한다.
-  - 현재 상태:
-    - speech-region extractor, async loader, cache, in-flight dedupe, overlay wiring까지 구현되어 있다.
-    - core implementation보다는 release evidence packaging이 남은 일이다.
-  - 남은 일:
-    1. current focused proof를 release-closeout evidence에 묶기
-    2. 실제 noisy fixture가 더 필요하면 acceptance clip만 추가
-    3. license/runtime note를 release closeout wording으로 압축
-  - owner focus:
-    - `ios/Taption/Core/Release/Media/AudioSpeechRegionExtractor.swift`
-    - `ios/Taption/Core/Release/Media/WaveformSpeechRegionAsyncLoader.swift`
-    - `ios/Taption/UI/Release/ContentViewModel.swift`
-    - `ios/Taption/UI/Release/VideoTimelinePanels.swift`
-    - `docs/VAD_LICENSE_REVIEW.md`
 
 - `Luma / FCPXML / VLLO / advanced export`
   - 목적:

@@ -3,6 +3,61 @@ import Testing
 @testable import Taption
 
 struct PlaybackPerformanceMonitorTests {
+    @Test func playbackPublishPolicySkipsPlayingTimeOnlyTicks() {
+        let current = VideoPresentationState(
+            currentTime: 1.0,
+            duration: 10,
+            currentFrame: 30,
+            totalFrames: 300,
+            fps: 30,
+            resolution: .zero,
+            sourceName: "clip.mov"
+        )
+        var next = current
+        next.currentTime = 1.01
+
+        #expect(!PlaybackTimelineStatePublishPolicy.shouldPublish(
+            current: current,
+            next: next,
+            isPlaying: true,
+            activeSubtitleChanged: false
+        ))
+        #expect(PlaybackTimelineStatePublishPolicy.shouldPublish(
+            current: current,
+            next: next,
+            isPlaying: false,
+            activeSubtitleChanged: false
+        ))
+    }
+
+    @Test func playbackPublishPolicyKeepsVisibleFrameAndSubtitleChanges() {
+        let current = VideoPresentationState(
+            currentTime: 1.0,
+            duration: 10,
+            currentFrame: 30,
+            totalFrames: 300,
+            fps: 30,
+            resolution: .zero,
+            sourceName: "clip.mov"
+        )
+        var nextFrame = current
+        nextFrame.currentTime = 1.02
+        nextFrame.currentFrame = 31
+
+        #expect(PlaybackTimelineStatePublishPolicy.shouldPublish(
+            current: current,
+            next: nextFrame,
+            isPlaying: true,
+            activeSubtitleChanged: false
+        ))
+        #expect(PlaybackTimelineStatePublishPolicy.shouldPublish(
+            current: current,
+            next: current,
+            isPlaying: true,
+            activeSubtitleChanged: true
+        ))
+    }
+
     @Test func playbackPerformanceMonitorSamplesStartIntervalAndStop() {
         var monitor = PlaybackPerformanceMonitor(sampleInterval: 2.0)
         let context = PlaybackPerformanceContext(

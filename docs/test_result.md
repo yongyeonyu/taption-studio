@@ -7,10 +7,42 @@
 
 - date: `2026-06-22`
 - branch: `main`
-- scope: `01.00.15 (52)` video keyboard-preserving touch and volume interaction cleanup
+- scope: playback render publish trim and frame-drop diagnostics
 - release baseline: `v01.00.15`
 - TestFlight baseline: build `52`, `VALID` / `INTERNAL_ONLY`, delivery UUID
   `d5aca64c-55a9-4bc4-960b-15a507289f4a`
+
+## Focused Proof For Playback Render Publish Trim
+
+- static diff check passed:
+  `git diff --check`
+- focused playback publish/refresh tests passed:
+  `xcodebuild test -project ios/taption.xcodeproj -scheme Taption -destination 'platform=iOS Simulator,name=iPad Air 11-inch (M4)' -parallel-testing-enabled NO -only-testing:TaptionTests/PlaybackPerformanceMonitorTests -only-testing:TaptionTests/PlaybackRefreshClockTests -quiet`
+  log: `ios/Reports/Logs/playback-render-publish-trim-focused-tests-20260622.log`
+- 13-inch focused playback publish/refresh tests passed:
+  `xcodebuild test -project ios/taption.xcodeproj -scheme Taption -destination 'platform=iOS Simulator,name=iPad Air 13-inch (M4)' -parallel-testing-enabled NO -only-testing:TaptionTests/PlaybackPerformanceMonitorTests -only-testing:TaptionTests/PlaybackRefreshClockTests -quiet`
+  log: `ios/Reports/Logs/playback-render-publish-trim-13inch-focused-tests-20260622.log`
+- viewport playback-center and scrub coalescer tests passed:
+  `xcodebuild test -project ios/taption.xcodeproj -scheme Taption -destination 'platform=iOS Simulator,name=iPad Air 11-inch (M4)' -parallel-testing-enabled NO -only-testing:TaptionTests/TimelineViewportLayoutTests -only-testing:TaptionTests/TimelineViewportStateTests -only-testing:TaptionTests/TimelineScrubSeekCoalescerTests -quiet`
+  log: `ios/Reports/Logs/playback-render-publish-trim-viewport-tests-20260622.log`
+- generic iOS build passed:
+  `xcodebuild -project ios/taption.xcodeproj -scheme Taption -destination 'generic/platform=iOS' build -quiet`
+  log: `ios/Reports/Logs/playback-render-publish-trim-generic-build-20260622.log`
+- no visible UI/UX or feature behavior changed. Playback display-link
+  interpolation remains active, while playing time-only `videoState` ticks no
+  longer republish the whole ViewModel state.
+
+## Focused Proof For VAD Waveform Speech-Region Evidence
+
+- static diff check passed:
+  `git diff --check`
+- focused VAD/waveform speech-region tests passed:
+  `xcodebuild test -project ios/taption.xcodeproj -scheme Taption -destination 'platform=iOS Simulator,name=iPad Air 11-inch (M4)' -parallel-testing-enabled NO -only-testing:TaptionTests/AudioSpeechRegionExtractorTests -only-testing:TaptionTests/WaveformSpeechRegionAsyncLoaderTests -only-testing:TaptionTests/WaveformSpeechOverlayLayoutTests -only-testing:TaptionTests/ContentViewModelTests/waveformSpeechRegionLoaderPublishesDetectedRangesAndProgress -only-testing:TaptionTests/ContentViewModelTests/waveformSpeechRegionLoaderClearsRangesWhenDisabled -only-testing:TaptionTests/ContentViewModelTests/playheadScrubSnapsToVADSpeechRanges -quiet`
+  log: `ios/Reports/Logs/vad-waveform-release-evidence-focused-tests-20260622.log`
+- generic iOS build passed:
+  `xcodebuild -project ios/taption.xcodeproj -scheme Taption -destination 'generic/platform=iOS' build -quiet`
+  log: `ios/Reports/Logs/vad-waveform-release-evidence-generic-build-20260622.log`
+- no visible UI/UX or feature behavior changed in this evidence packaging patch.
 
 ## Focused Proof For `01.00.15 (52)` Release Prep
 
