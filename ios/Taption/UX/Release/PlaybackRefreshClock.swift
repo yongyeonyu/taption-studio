@@ -10,6 +10,7 @@ enum PlaybackRefreshClock {
     static let minimumDisplayFPS = 30
     static let maximumDisplayFPS = 240
     static let energySavingDisplayFPS = 30
+    static let maximumPlaybackStateObserverFPS = 30
 
     static func supportedDisplayFPS(
         profile: DeviceResourceProfile = DeviceResourceManager.currentProfile()
@@ -70,6 +71,6 @@ enum PlaybackRefreshClock {
         forSourceFPS sourceFPS: Double?,
         displayFPS: Int = supportedDisplayFPS()
     ) -> Int {
-        normalizedDisplayFPS(displayFPS)
+        min(normalizedDisplayFPS(displayFPS), maximumPlaybackStateObserverFPS)
     }
 }

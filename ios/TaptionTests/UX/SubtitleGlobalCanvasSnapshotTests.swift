@@ -85,6 +85,49 @@ struct SubtitleGlobalCanvasSnapshotTests {
         #expect(snapshot.viewportEndFraction == 0.625)
     }
 
+    @Test func trustedTotalFramesSkipsSubtitleDurationInference() {
+        let subtitle = SubtitleSegment(index: 1, start: 0, end: 10, text: "Long")
+        let snapshot = SubtitleGlobalCanvasSnapshot.make(
+            subtitles: [subtitle],
+            currentFrame: 15,
+            totalFrames: 30,
+            fps: 30,
+            overlappingSubtitleIDs: [],
+            zoomState: TimelineZoomState(),
+            viewportState: TimelineViewportState(),
+            viewportWidth: 300,
+            followsPlaybackCentered: false,
+            trustsRequestedTotalFrames: true
+        )
+
+        #expect(snapshot.totalFrames == 30)
+        #expect(snapshot.segments.first?.endFrame == 30)
+    }
+
+    @Test func segmentCacheInvalidatesWhenRenderFingerprintChanges() {
+        let cache = SubtitleGlobalCanvasSegmentCache()
+        let id = UUID()
+        let first = SubtitleSegment(id: id, index: 1, start: 0, end: 1, text: "One")
+        let second = SubtitleSegment(id: id, index: 1, start: 0, end: 2, text: "One")
+
+        _ = cache.segmentLanes(
+            subtitles: [first],
+            renderFingerprint: 1,
+            totalFrames: 90,
+            fps: 30,
+            overlappingSubtitleIDs: []
+        )
+        let lanes = cache.segmentLanes(
+            subtitles: [second],
+            renderFingerprint: 2,
+            totalFrames: 90,
+            fps: 30,
+            overlappingSubtitleIDs: []
+        )
+
+        #expect(lanes.allSegments.first?.endFrame == 60)
+    }
+
     @Test func globalCanvasSeekMapsViewportXToFrame() {
         let snapshot = SubtitleGlobalCanvasSnapshot.make(
             subtitles: [],

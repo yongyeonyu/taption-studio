@@ -42,4 +42,20 @@ struct WaveformSpeechOverlayLayoutTests {
 
         #expect(slices.isEmpty)
     }
+
+    @Test func snappedAndMergedSpeechRangesUsesFrameBoundaries() {
+        let ranges = WaveformSpeechOverlayLayout.snappedAndMergedSpeechRanges(
+            [
+                WaveformSpeechRange(start: 0.01, end: 0.06),
+                WaveformSpeechRange(start: 0.06, end: 0.11),
+                WaveformSpeechRange(start: 0.40, end: 0.46)
+            ],
+            fps: 30
+        )
+
+        #expect(ranges == [
+            WaveformSpeechRange(start: 0, end: 3.0 / 30.0),
+            WaveformSpeechRange(start: 12.0 / 30.0, end: 14.0 / 30.0)
+        ])
+    }
 }

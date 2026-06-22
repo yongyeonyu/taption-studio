@@ -1,6 +1,6 @@
 import Foundation
 
-enum AppUIStrings {
+nonisolated enum AppUIStrings {
     static let editorTitle = "taption"
     static let previewStatusMessage = "iPad preview sample."
     static let defaultStatusMessage = "Sample iPad UI inside the red frame."
@@ -134,6 +134,7 @@ enum AppUIStrings {
     static let projectBrowserEmptyTitle = "No projects yet"
     static let projectBrowserEmptyDetail = "Saved projects will appear here."
     static let projectBrowserImportTitle = "Import Project File"
+    static let projectBrowserDeleteTitle = "Delete"
     static let projectBrowserPhotoLibraryVideoInfo = "Photo Library video"
     static let projectBrowserSubtitleInfoUnavailable = "Subtitles unavailable"
     static let recentProjectUnavailableMessage = "Recent project unavailable. Use Open File."
@@ -725,6 +726,14 @@ enum AppUIStrings {
 
     static func localProjectSaveFailed(_ reason: String) -> String {
         "Project save failed: \(reason)"
+    }
+
+    static func localProjectDeletedMessage(_ filename: String) -> String {
+        "Project deleted: \(filename)"
+    }
+
+    static func localProjectDeleteFailed(_ reason: String) -> String {
+        "Project delete failed: \(reason)"
     }
 
     static let subtitleImportRepairDetailTemplate = "{count} subtitle timing errors were found and fixed automatically."

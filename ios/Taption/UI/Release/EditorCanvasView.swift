@@ -15,6 +15,7 @@ struct EditorCanvasView: View {
     let unsavedSubtitleChanges: SubtitleUnsavedChangeSet
     let timelineTotalFrames: Int
     let timelineDuration: TimeInterval
+    let timelineRenderFingerprint: Int
     let isHomeScreen: Bool
     let recentProjects: [RecentProjectEntry]
     let homeBannerAdPresentation: HomeBannerAdPresentation

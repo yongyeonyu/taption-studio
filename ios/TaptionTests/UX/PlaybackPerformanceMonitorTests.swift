@@ -88,14 +88,22 @@ struct PlaybackPerformanceMonitorTests {
             return resource
         }
 
-        let tooSoon = monitor.sampleIfNeeded(now: 11, context: context, resource: countedResource())
+        var intervalContextCount = 0
+        func countedContext() -> PlaybackPerformanceContext {
+            intervalContextCount += 1
+            return context
+        }
+
+        let tooSoon = monitor.sampleIfNeeded(now: 11, context: countedContext(), resource: countedResource())
         #expect(tooSoon == nil)
+        #expect(intervalContextCount == 0)
         #expect(intervalSampleCount == 0)
 
-        let interval = monitor.sampleIfNeeded(now: 12.2, context: context, resource: countedResource())
+        let interval = monitor.sampleIfNeeded(now: 12.2, context: countedContext(), resource: countedResource())
         #expect(interval?.reason == "interval")
         #expect(interval?.sampleIndex == 2)
         #expect(interval?.elapsedMilliseconds == 2200)
+        #expect(intervalContextCount == 1)
         #expect(intervalSampleCount == 1)
 
         let stop = monitor.stop(now: 13, context: context, resource: resource)
@@ -129,6 +137,7 @@ struct PlaybackPerformanceMonitorTests {
         #expect(fields["fps"] == .double(29.97))
         #expect(fields["display_fps"] == .int(60))
         #expect(fields["observer_fps"] == .int(30))
+        #expect(fields["render_backend"] == .string("swiftui"))
         #expect(fields["process_cpu_percent"] == .double(6.5))
         #expect(fields["memory_bytes"] == .int(10_000_000_000))
         #expect(fields["available_memory_bytes"] == .int(5_000_000_000))

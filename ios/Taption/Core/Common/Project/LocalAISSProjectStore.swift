@@ -57,6 +57,17 @@ struct LocalAISSProjectFile: Equatable, Sendable {
     let modifiedAt: Date
 }
 
+enum LocalAISSProjectStoreError: LocalizedError, Equatable {
+    case unmanagedProjectURL
+
+    var errorDescription: String? {
+        switch self {
+        case .unmanagedProjectURL:
+            return "Project is outside the managed project folder."
+        }
+    }
+}
+
 struct LocalAISSProjectStore {
     let projectDirectoryURL: URL
     private let fileManager: FileManager
@@ -79,7 +90,7 @@ struct LocalAISSProjectStore {
         guard let url else { return false }
         let projectPath = projectDirectoryURL.standardizedFileURL.path
         let candidatePath = url.standardizedFileURL.path
-        return candidatePath == projectPath || candidatePath.hasPrefix(projectPath + "/")
+        return candidatePath.hasPrefix(projectPath + "/")
     }
 
     func projectFiles() -> [LocalAISSProjectFile] {
@@ -105,6 +116,28 @@ struct LocalAISSProjectStore {
                 return lhs.url.lastPathComponent < rhs.url.lastPathComponent
             }
             return lhs.modifiedAt > rhs.modifiedAt
+        }
+    }
+
+    func deleteProject(at url: URL) throws {
+        let projectURL = url.standardizedFileURL
+        guard projectURL.pathExtension.lowercased() == "aissproj",
+              projectURL.deletingLastPathComponent().standardizedFileURL.path == projectDirectoryURL.standardizedFileURL.path,
+              isManagedProjectURL(projectURL) else {
+            throw LocalAISSProjectStoreError.unmanagedProjectURL
+        }
+
+        let assetsURL = projectURL
+            .deletingLastPathComponent()
+            .appendingPathComponent(
+                "\(projectURL.deletingPathExtension().lastPathComponent).assets",
+                isDirectory: true
+            )
+        if fileManager.fileExists(atPath: projectURL.path) {
+            try fileManager.removeItem(at: projectURL)
+        }
+        if fileManager.fileExists(atPath: assetsURL.path) {
+            try fileManager.removeItem(at: assetsURL)
         }
     }
 

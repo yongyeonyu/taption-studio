@@ -7,6 +7,35 @@
 
 ---
 
+## 🔍 20. 2D Metal 렌더러 전환 스켈레톤 구현 무결성 및 QA 리뷰 (2026-06-22)
+- **내용**: 2D Metal Renderer 1차 스켈레톤(Feature Flag, Command Queue, Render Packet, Input Router) 설계에 대비하여 GPU 하드웨어 크래시 예방과 터치 오염(False-Confidence) 방지를 위한 QA 가이드라인 및 필수 테스트를 잼민이 `서린` 관점으로 수립하여 발송했습니다.
+- **조치 결과**:
+  - `MTLDevice` 미지원 기기용 Canvas 폴백 가드, 더블/트리플 버퍼링 기반 링 버퍼링 세마포어 적용, 백그라운드 전환 시 즉각적인 렌더 중단(`isPaused = true`) 등 GPU 메모리 및 드로잉 제출 안전 장치 요구사항을 제안했습니다.
+  - 가로/세로 줌 상태에서의 NDC 좌표계 드리프트 및 hit-testing 불일치를 확인하기 위한 검증 가이드라인을 정의했습니다.
+  - 물리 산출물: `.agents/sentinel/handoffs/review_metal_renderer_transition_QA_20260622.md`
+
+## 🔍 19. 2D 타임라인 반응성 및 GPU 가속 아키텍처 로드맵 리뷰 (2026-06-22)
+- **내용**: Apple Pencil 및 첫 터치 입력 지연(Hitch)과 재생/스크러빙 시의 무거움을 해결하기 위해 SwiftUI 2D 타임라인/파형/자막 렌더러의 병목 요인을 분석하고 GPU(Core Animation CALayer) 가속으로의 전환 가능성 및 단계별 패치 로드맵을 잼민이 `한결` 관점으로 수립하여 발송했습니다.
+- **조치 결과**:
+  - SwiftUI의 뷰 무효화 및 hit-testing 병목이 수백 개의 자막 오버레이 노드와 핸들 뷰에서 유발됨을 규명하고, `CAShapeLayer`와 `CATextLayer` 기반의 단일 UIKit 캔버스 전환 아키텍처 타당성을 비교했습니다.
+  - 위험도가 낮고 효과가 우수한 1단계(핸들 동적 마운트 최적화), 2단계(UIViewRepresentable 및 CAShapeLayer 파형/트랙 격리), 3단계(단일 UIKit 캔버스 완전 통합 및 layer hit-testing)의 3단계 패치 실행 안을 도출했습니다.
+  - 물리 산출물: `.agents/sentinel/handoffs/review_2d_timeline_gpu_responsiveness_plan_20260622.md`
+
+## 🔍 18. 프로젝트 삭제 및 임시저장 복구 광고/자동저장 QA 리뷰 (2026-06-22)
+- **내용**: Project 리스트 삭제 메뉴, 10초 주기 임시저장, 시작 시 실질 백업 존재 검사, 임시저장 복구 광고 게이트를 일반모드/편집모드 공통 경로에 적용하기 위해 잼민이 `한결` / `서린` 관점 검토를 진행했습니다.
+- **조치 결과**:
+  - `LocalAISSProjectStore` 삭제 범위를 `Documents/project` 바로 아래 `.aissproj`와 동명 `.assets` 폴더로 제한해야 한다는 검토를 채택했습니다.
+  - autosave 쓰기는 백그라운드 작업과 generation guard로 격리하고, 자막 텍스트 편집과 타임라인 타이밍 편집이 모두 `refreshSubtitleUnsavedChanges()`를 거쳐 같은 autosave scheduler를 타도록 확인했습니다.
+  - 복구 광고는 `.autosaveRecovery` 전용 placement로 export 광고 요청과 분리했습니다.
+  - 물리 산출물: `.agents/sentinel/handoffs/review_project_browser_delete_autosave_recovery_20260622.md`, `.agents/sentinel/handoffs/review_autosave_recovery_project_delete_qa_20260622.md`
+
+## 🔍 17. 재생 렌더 클록 격리 및 성능 스무스니스 아키텍처 리뷰 (2026-06-22)
+- **내용**: 120Hz ProMotion 디바이스에서의 재생 성능 저하와 프레임 드롭 문제를 완화하기 위해 재생 시 SwiftUI 뷰 트리 전체의 무효화(Invalidation)를 차단하는 '재생 렌더 클록 격리' 아키텍처 및 자막 탐색 성능 최적화 패키지에 대해 잼민이 `한결` / `서린` 관점으로 검토 및 산출물 발송을 수행했습니다.
+- **조치 결과**:
+  - `AISS_PLAYBACK_RENDER_CLOCK_ISOLATION` 환경변수 가드 및 `AISS_PLAYBACK_RENDER_FPS_CAP` 프레임 레이트 캡 제한 정책 신설, 재생 자막 동기화 경계 인덱스(`PlaybackSubtitleSync`) 적용, 글로벌 캔버스 스크러빙 피드백 분리 로직 등의 최적화를 분석/검증했습니다.
+  - 단위 테스트(`PlaybackSubtitleSyncTests` 및 `SubtitleGlobalCanvasSnapshotTests`)가 최종 통과됨을 입증했습니다.
+  - 물리 산출물: `.agents/sentinel/handoffs/review_playback_render_clock_isolation_smoothness_20260622.md`
+
 ## 🔍 16. 01.00.15 릴리즈 변경파일 / false-confidence 리뷰 요청 (2026-06-22)
 - **내용**: `01.00.15 (50)` release closeout 직전, dirty worktree를 performance / project browser / source layout / agent harness 묶음으로 커밋/푸쉬/TestFlight 업로드하기 전에 잼민이 `서린` 관점의 release false-confidence 리뷰를 요청했습니다.
 - **조치 결과**:

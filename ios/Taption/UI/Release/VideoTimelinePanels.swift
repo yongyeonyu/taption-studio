@@ -97,6 +97,7 @@ struct SubtitleSegmentsPanelView: View {
 
                         SubtitleGlobalCanvasView(
                             subtitles: context.subtitles,
+                            subtitleRenderFingerprint: context.subtitleRenderFingerprint,
                             overlappingSubtitleIDs: context.overlappingSubtitleIDs,
                             restoredLastEditedSubtitleID: context.restoredLastEditedSubtitleID,
                             videoState: context.videoState,

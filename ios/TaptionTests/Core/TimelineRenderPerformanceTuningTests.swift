@@ -5,4 +5,26 @@ struct TimelineRenderPerformanceTuningTests {
     @Test func subtitleSegmentDrawingGroupDefaultsToTwoDPath() {
         #expect(TimelineRenderPerformanceTuning.defaultUsesSubtitleSegmentDrawingGroup == false)
     }
+
+    @Test func timelineRenderBackendDefaultsToSwiftUIFallback() {
+        #expect(TimelineRenderPerformanceTuning.defaultTimelineRenderBackend == .swiftui)
+    }
+
+    @Test func onDemandTimelineHandleMountingDefaultsToOptimizedPath() {
+        #expect(TimelineRenderPerformanceTuning.defaultUsesOnDemandTimelineHandleMounting)
+    }
+
+    @Test func playbackRenderClockIsolationDefaultsToOptimizedPath() {
+        #expect(TimelineRenderPerformanceTuning.usesPlaybackRenderClockIsolation)
+    }
+
+    @Test func playbackRenderFPSCapDefaultsToStableCadence() {
+        #expect(TimelineRenderPerformanceTuning.playbackRenderFPSCap == 60)
+    }
+
+    @Test func metalBackendDefaultsToPromotionCadence() {
+        #expect(TimelineRenderPerformanceTuning.defaultPlaybackRenderFPSCap(for: .metal) == 120)
+        #expect(TimelineRenderPerformanceTuning.defaultPlaybackRenderFPSCap(for: .swiftui) == 60)
+        #expect(TimelineRenderPerformanceTuning.defaultPlaybackRenderFPSCap(for: .layer) == 60)
+    }
 }

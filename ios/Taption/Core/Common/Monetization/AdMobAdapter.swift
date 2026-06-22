@@ -211,7 +211,7 @@ enum AdMobAdUnitCatalog {
         switch decision.placement {
         case .homeBanner:
             adUnit = homeBannerUnit()
-        case .appLaunchInterstitial, .srtExport, .sessionExit:
+        case .appLaunchInterstitial, .srtExport, .autosaveRecovery, .sessionExit:
             adUnit = interstitialUnit(for: decision.placement)
         case .helpBanner:
             adUnit = placeholderUnit(for: decision.placement)

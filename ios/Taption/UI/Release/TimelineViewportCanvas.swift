@@ -350,9 +350,12 @@ private final class TimelinePlaybackRenderClock: ObservableObject {
         AutomationLogger.shared.log(
             "timeline_playback_render_frame_drop",
             fields: [
+                "render_backend": .string(TimelineRenderPerformanceTuning.timelineRenderBackend.rawValue),
                 "display_fps": .int(preferredDisplayFPS),
+                "display_hz": .int(PlaybackRefreshClock.supportedDisplayFPS()),
                 "expected_ms": .double(roundMilliseconds(expectedInterval)),
                 "actual_ms": .double(roundMilliseconds(actualInterval)),
+                "frame_drop_ms": .double(roundMilliseconds(max(0, actualInterval - expectedInterval))),
                 "missed_frames": .int(missedFrames),
                 "anchor_frame": .int(Int((anchorTime * fps).rounded())),
                 "predicted_frame": .int(Int((interpolatedTime * fps).rounded())),
@@ -508,16 +511,21 @@ struct TimelineViewportCanvas<Content: View>: View {
                 )
             )
             .onChange(of: isPlayheadScrubbing) { _, isActive in
+                if isActive, followsPlaybackCentered {
+                    syncPlaybackCenterToCurrentFrame(layout)
+                }
                 onPlayheadScrubActivityChanged?(isActive)
             }
             .onChange(of: videoState.currentFrame) { _, _ in
                 if !syncSelectionFocusIfNeeded(layout) {
-                    syncPlaybackCenterIfNeeded(layout)
+                    syncContinuousPlaybackCenterIfNeeded(layout)
                 }
             }
-            .onChange(of: followsPlaybackCentered) { _, _ in
-                if !syncSelectionFocusIfNeeded(layout) {
-                    syncPlaybackCenterIfNeeded(layout)
+            .onChange(of: followsPlaybackCentered) { wasCentered, isCentered in
+                if wasCentered, !isCentered {
+                    syncPlaybackCenterToCurrentFrame(layout)
+                } else if !syncSelectionFocusIfNeeded(layout) {
+                    syncContinuousPlaybackCenterIfNeeded(layout)
                 }
             }
             .onChange(of: selectionFocusToken) { _, _ in
@@ -532,11 +540,11 @@ struct TimelineViewportCanvas<Content: View>: View {
                 } else if syncSelectionFocusIfNeeded(layout) {
                     return
                 } else {
-                    syncPlaybackCenterIfNeeded(layout)
+                    syncContinuousPlaybackCenterIfNeeded(layout)
                 }
             }
             .onAppear {
-                if !syncSelectionFocusIfNeeded(layout) && !syncPlaybackCenterIfNeeded(layout) {
+                if !syncSelectionFocusIfNeeded(layout) && !syncContinuousPlaybackCenterIfNeeded(layout) {
                     if videoState.totalFrames > 0 {
                         viewportState.centerOnFrame(
                             videoState.currentFrame,
@@ -593,16 +601,24 @@ struct TimelineViewportCanvas<Content: View>: View {
     }
 
     @discardableResult
-    private func syncPlaybackCenterIfNeeded(_ layout: TimelineViewportLayout) -> Bool {
+    private func syncContinuousPlaybackCenterIfNeeded(_ layout: TimelineViewportLayout) -> Bool {
         guard followsPlaybackCentered, !zoomState.isFitToView else {
             return false
         }
+        guard !TimelineRenderPerformanceTuning.usesPlaybackRenderClockIsolation else {
+            return true
+        }
+        syncPlaybackCenterToCurrentFrame(layout)
+        return true
+    }
+
+    private func syncPlaybackCenterToCurrentFrame(_ layout: TimelineViewportLayout) {
+        guard !zoomState.isFitToView else { return }
         viewportState.followPlayheadCentered(
             viewportWidth: layout.viewportWidth,
             contentWidth: layout.contentWidth,
             playheadContentX: layout.playheadContentX
         )
-        return true
     }
 }
 
@@ -669,12 +685,15 @@ private struct TimelineViewportRenderLayer<Content: View>: View {
     }
 
     var body: some View {
-        let isInterpolatingPlayback = followsPlaybackCentered && !isPlayheadScrubbing
-        let renderFrame = playbackRenderClock.renderFrame(
-            fallbackFrame: videoState.currentFrame,
-            totalFrames: totalFrames,
-            isPlaying: isInterpolatingPlayback
-        )
+        let usesRenderClockIsolation = TimelineRenderPerformanceTuning.usesPlaybackRenderClockIsolation
+        let isInterpolatingPlayback = usesRenderClockIsolation && followsPlaybackCentered && !isPlayheadScrubbing
+        let renderFrame = usesRenderClockIsolation
+            ? playbackRenderClock.renderFrame(
+                fallbackFrame: videoState.currentFrame,
+                totalFrames: totalFrames,
+                isPlaying: isInterpolatingPlayback
+            )
+            : Double(FrameClockSync.clampedFrame(videoState.currentFrame, totalFrames: totalFrames))
         let motionLayout = TimelineViewportRenderIsolationPolicy.motionLayout(
             viewportWidth: size.width,
             renderFrame: renderFrame,
@@ -726,8 +745,15 @@ private struct TimelineViewportRenderLayer<Content: View>: View {
     }
 
     private func syncPlaybackRenderClock() {
+        guard TimelineRenderPerformanceTuning.usesPlaybackRenderClockIsolation else {
+            playbackRenderClock.stop()
+            return
+        }
         playbackRenderClock.configure(
-            displayFPS: PlaybackRefreshClock.supportedDisplayFPS(),
+            displayFPS: min(
+                PlaybackRefreshClock.supportedDisplayFPS(),
+                TimelineRenderPerformanceTuning.playbackRenderFPSCap
+            ),
             emitsHitchDiagnostics: emitsPlaybackHitchDiagnostics
         )
         playbackRenderClock.sync(
@@ -1093,8 +1119,11 @@ private struct TimelineViewportScrubTouchOverlay: UIViewRepresentable {
         }
 
         override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent?) {
-            guard let point = touches.first?.location(in: self) else { return }
-            onTouchPhaseChanged?(.moved, point)
+            guard let touch = touches.first else { return }
+            let coalescedTouches = event?.coalescedTouches(for: touch) ?? [touch]
+            for coalescedTouch in coalescedTouches {
+                onTouchPhaseChanged?(.moved, coalescedTouch.location(in: self))
+            }
         }
 
         override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent?) {

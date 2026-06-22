@@ -11,6 +11,10 @@ struct DetailedWaveformView: View {
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
 
     var body: some View {
+        let renderSpeechRanges = WaveformSpeechOverlayLayout.snappedAndMergedSpeechRanges(
+            speechRanges,
+            fps: cache.descriptor.fps
+        )
         Canvas(rendersAsynchronously: true) { context, size in
             let rect = CGRect(origin: .zero, size: size)
             let drawingRect = CGRect(
@@ -33,7 +37,7 @@ struct DetailedWaveformView: View {
                 height: drawingRect.height
             )
             drawSpeechOverlayBands(
-                speechRanges,
+                renderSpeechRanges,
                 visibleStart: layout.sampleStart,
                 visibleEnd: layout.sampleEnd,
                 in: waveformRect,
@@ -44,7 +48,7 @@ struct DetailedWaveformView: View {
                 visibleStart: layout.sampleStart,
                 visibleEnd: layout.sampleEnd,
                 maxHeight: 14,
-                speechRanges: speechRanges
+                speechRanges: renderSpeechRanges
             )
             drawWaveformColumns(columns, in: waveformRect, context: context)
         }
@@ -72,32 +76,8 @@ struct DetailedWaveformView: View {
             return
         }
 
-        let fps = FrameClockSync.normalizeFPS(cache.descriptor.fps)
-        let snapped = speechRanges.map { range -> WaveformSpeechRange in
-            let startFrame = FrameClockSync.frame(for: range.start, fps: fps, mode: .nearest)
-            let endFrame = max(startFrame + 1, FrameClockSync.frame(for: range.end, fps: fps, mode: .nearest))
-            return WaveformSpeechRange(
-                start: FrameClockSync.time(for: startFrame, fps: fps),
-                end: FrameClockSync.time(for: endFrame, fps: fps)
-            )
-        }
-
-        let sorted = snapped.sorted { $0.start < $1.start }
-        var merged: [WaveformSpeechRange] = []
-        if var current = sorted.first {
-            for range in sorted.dropFirst() {
-                if range.start <= current.end {
-                    current = WaveformSpeechRange(start: current.start, end: max(current.end, range.end))
-                } else {
-                    merged.append(current)
-                    current = range
-                }
-            }
-            merged.append(current)
-        }
-
         let slices = WaveformSpeechOverlayLayout.slices(
-            speechRanges: merged,
+            speechRanges: speechRanges,
             visibleStart: visibleStart,
             visibleEnd: visibleEnd
         )
@@ -161,6 +141,38 @@ nonisolated struct WaveformSpeechOverlaySlice: Equatable, Sendable {
 }
 
 nonisolated enum WaveformSpeechOverlayLayout {
+    nonisolated static func snappedAndMergedSpeechRanges(
+        _ speechRanges: [WaveformSpeechRange],
+        fps: Double
+    ) -> [WaveformSpeechRange] {
+        guard !speechRanges.isEmpty else { return [] }
+        let normalizedFPS = FrameClockSync.normalizeFPS(fps)
+        let snapped = speechRanges.map { range -> WaveformSpeechRange in
+            let startFrame = FrameClockSync.frame(for: range.start, fps: normalizedFPS, mode: .nearest)
+            let endFrame = max(startFrame + 1, FrameClockSync.frame(for: range.end, fps: normalizedFPS, mode: .nearest))
+            return WaveformSpeechRange(
+                start: FrameClockSync.time(for: startFrame, fps: normalizedFPS),
+                end: FrameClockSync.time(for: endFrame, fps: normalizedFPS)
+            )
+        }
+
+        let sorted = snapped.sorted { $0.start < $1.start }
+        var merged: [WaveformSpeechRange] = []
+        merged.reserveCapacity(sorted.count)
+        if var current = sorted.first {
+            for range in sorted.dropFirst() {
+                if range.start <= current.end {
+                    current = WaveformSpeechRange(start: current.start, end: max(current.end, range.end))
+                } else {
+                    merged.append(current)
+                    current = range
+                }
+            }
+            merged.append(current)
+        }
+        return merged
+    }
+
     nonisolated static func slices(
         speechRanges: [WaveformSpeechRange],
         visibleStart: TimeInterval,

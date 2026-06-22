@@ -37,6 +37,12 @@ struct MonetizationStateTests {
         #expect(launchDecision.placement == .appLaunchInterstitial)
         #expect(launchDecision.purchaseState == "free")
         #expect(launchDecision.reason == "free_plan")
+
+        let recoveryDecision = MonetizationPolicy.decision(for: .autosaveRecovery, state: .free)
+        #expect(recoveryDecision.shouldShowAd == true)
+        #expect(recoveryDecision.format == .shortInterstitial)
+        #expect(recoveryDecision.requiredWatchSeconds == nil)
+        #expect(recoveryDecision.placement.isExportGate == false)
     }
 
     @Test func exportOutputPolicyMatchesFreeAndRemoveAdsProductRules() {

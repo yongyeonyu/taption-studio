@@ -1,19 +1,70 @@
 import Foundation
 
 nonisolated enum TimelineRenderPerformanceTuning {
+    nonisolated enum TimelineRenderBackend: String, CaseIterable {
+        case swiftui
+        case layer
+        case metal
+    }
+
     nonisolated enum WaveformColumnMode: String {
         case baseline
         case optimizedLegacy = "optimized_legacy"
         case optimized
     }
 
+    nonisolated static let defaultTimelineRenderBackend: TimelineRenderBackend = .swiftui
+    nonisolated static let defaultUsesOnDemandTimelineHandleMounting = true
     nonisolated static let defaultUsesSubtitleSegmentDrawingGroup = false
+    nonisolated static let defaultPlaybackRenderFPSCap = 60
+    nonisolated static let defaultMetalPlaybackRenderFPSCap = 120
+
+    nonisolated static var timelineRenderBackend: TimelineRenderBackend {
+        guard let rawValue = environmentValue("AISS_TIMELINE_RENDER_BACKEND")?
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+            .lowercased(),
+              let backend = TimelineRenderBackend(rawValue: rawValue) else {
+            return defaultTimelineRenderBackend
+        }
+        return backend
+    }
+
+    nonisolated static var usesOnDemandTimelineHandleMounting: Bool {
+        boolValue(
+            name: "AISS_TIMELINE_ON_DEMAND_HANDLES",
+            defaultValue: defaultUsesOnDemandTimelineHandleMounting
+        )
+    }
 
     nonisolated static var usesSubtitleSegmentDrawingGroup: Bool {
         boolValue(
             name: "AISS_SUBTITLE_SEGMENT_DRAWING_GROUP",
             defaultValue: defaultUsesSubtitleSegmentDrawingGroup
         )
+    }
+
+    nonisolated static var usesPlaybackRenderClockIsolation: Bool {
+        boolValue(
+            name: "AISS_PLAYBACK_RENDER_CLOCK_ISOLATION",
+            defaultValue: true
+        )
+    }
+
+    nonisolated static var playbackRenderFPSCap: Int {
+        intValue(
+            name: "AISS_PLAYBACK_RENDER_FPS_CAP",
+            defaultValue: defaultPlaybackRenderFPSCap(for: timelineRenderBackend),
+            range: 30...240
+        )
+    }
+
+    nonisolated static func defaultPlaybackRenderFPSCap(for backend: TimelineRenderBackend) -> Int {
+        switch backend {
+        case .swiftui, .layer:
+            return defaultPlaybackRenderFPSCap
+        case .metal:
+            return defaultMetalPlaybackRenderFPSCap
+        }
     }
 
     nonisolated static var subtitleRenderWindowMarginFactor: Double {
@@ -54,6 +105,18 @@ nonisolated enum TimelineRenderPerformanceTuning {
         guard let rawValue = environmentValue(name),
               let value = Double(rawValue),
               value.isFinite else {
+            return defaultValue
+        }
+        return min(range.upperBound, max(range.lowerBound, value))
+    }
+
+    private nonisolated static func intValue(
+        name: String,
+        defaultValue: Int,
+        range: ClosedRange<Int>
+    ) -> Int {
+        guard let rawValue = environmentValue(name),
+              let value = Int(rawValue) else {
             return defaultValue
         }
         return min(range.upperBound, max(range.lowerBound, value))

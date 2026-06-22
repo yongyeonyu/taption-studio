@@ -785,6 +785,35 @@ extension ContentViewModelTests {
         #expect(metadata.changedSegmentCount == 1)
     }
 
+    @Test func timingChangesFromTimelineWriteAutosaveBackupThroughSharedEditPath() async throws {
+        let backupDirectory = makeAutosaveDirectory()
+        let model = ContentViewModel(
+            previewMode: false,
+            subtitleAutosaveBackupStore: SubtitleAutosaveBackupStore(baseDirectoryURL: backupDirectory),
+            subtitleAutosaveDebounceInterval: 0
+        )
+        let fixture = try makePairedFixture(stem: "autosave_timing")
+
+        model.handleImportResult(.success([fixture.srtURL]))
+        let firstID = try #require(model.subtitles.first?.id)
+        model.updateSubtitleTiming(for: firstID, startText: "00:00:00,400", endText: "00:00:01,800")
+        await waitForViewModelTasks(until: {
+            let files = autosaveFiles(in: backupDirectory)
+            return files.srtURL != nil && files.metadataURL != nil
+        })
+
+        let srtURL = try #require(autosaveFiles(in: backupDirectory).srtURL)
+        let savedContent = try String(contentsOf: srtURL, encoding: .utf8)
+
+        #expect(savedContent.contains("00:00:00,400 --> 00:00:01,800"))
+    }
+
+    @Test func autosaveUsesTenSecondDefaultInterval() {
+        let model = ContentViewModel(previewMode: false)
+
+        #expect(model.subtitleAutosaveDebounceInterval == 10)
+    }
+
     @Test func styleOnlyChangesWriteAutosaveBackupWithSubtitleMetadataSnapshot() async throws {
         let backupDirectory = makeAutosaveDirectory()
         let model = ContentViewModel(
@@ -933,6 +962,42 @@ extension ContentViewModelTests {
         #expect(prompt.sourceDisplayName == "autosave_recovery_prompt.srt")
         #expect(prompt.subtitleCount == 1)
         #expect(prompt.changedSegmentCount == 1)
+    }
+
+    @Test func launchSkipsAutosaveRecoveryPromptWhenBackupHasNoSubtitles() async throws {
+        let backupDirectory = makeAutosaveDirectory()
+        let store = SubtitleAutosaveBackupStore(baseDirectoryURL: backupDirectory)
+        let context = SubtitleAutosaveBackupContext(displayStem: "empty", rawIdentity: "empty")
+        let metadata = SubtitleAutosaveBackupMetadata(
+            savedAt: Date(),
+            trigger: "debounce",
+            sourceDisplayName: "empty.srt",
+            subtitleCount: 0,
+            changedSegmentCount: 0,
+            projectPath: nil,
+            subtitlePath: nil,
+            videoPath: nil,
+            photoLibraryVideoIdentifier: nil,
+            subtitleMetadata: nil
+        )
+        let env = SubtitleAutosaveBackupEnvironment(
+            playheadFrame: 0,
+            zoomScale: 1,
+            editHistory: nil
+        )
+        _ = try store.writeBackup(for: context, metadata: metadata, srtContent: "", env: env)
+        let model = ContentViewModel(
+            previewMode: false,
+            removeAdsEntitlementRestorer: { Task { RemoveAdsStoreKitResult(status: .notPurchased) } },
+            removeAdsTransactionUpdates: { AsyncStream { $0.finish() } },
+            subtitleAutosaveBackupStore: store,
+            subtitleAutosaveRecoveryEnabled: true
+        )
+
+        model.onAppear()
+        await waitForViewModelTasks()
+
+        #expect(model.subtitleAutosaveRecoveryPrompt == nil)
     }
 
     @Test func launchInterstitialMonetizationStateForcesFreeInReleaseAndInternalChannels() {
@@ -1096,6 +1161,50 @@ extension ContentViewModelTests {
         #expect(secondLaunch.selectedSrtURL?.lastPathComponent == "autosave_recovery_restore.srt")
         #expect(secondLaunch.unsavedSubtitleChanges.isEmpty == false)
         #expect(secondLaunch.statusMessage == AppUIStrings.subtitleAutosaveRecoveryAppliedMessage)
+    }
+
+    @Test func requestingAutosaveRecoveryRestoreWaitsForAdBeforeApplyingBackup() async throws {
+        let backupDirectory = makeAutosaveDirectory()
+        let store = SubtitleAutosaveBackupStore(baseDirectoryURL: backupDirectory)
+        let firstLaunch = ContentViewModel(
+            previewMode: false,
+            subtitleAutosaveBackupStore: store,
+            subtitleAutosaveDebounceInterval: 0
+        )
+        let fixture = try makePairedFixture(stem: "autosave_recovery_ad")
+
+        firstLaunch.handleImportResult(.success([fixture.srtURL]))
+        let firstID = try #require(firstLaunch.subtitles.first?.id)
+        firstLaunch.updateSubtitleText(for: firstID, to: "Recovered after ad")
+        await waitForViewModelTasks(until: {
+            let files = autosaveFiles(in: backupDirectory)
+            return files.srtURL != nil && files.metadataURL != nil
+        })
+
+        let adProbe = SuspendedAdMobAdServingProbe()
+        let secondLaunch = ContentViewModel(
+            previewMode: false,
+            removeAdsEntitlementRestorer: { Task { RemoveAdsStoreKitResult(status: .notPurchased) } },
+            removeAdsTransactionUpdates: { AsyncStream { $0.finish() } },
+            adMobAdServing: adProbe,
+            subtitleAutosaveBackupStore: store,
+            subtitleAutosaveRecoveryEnabled: true
+        )
+        secondLaunch.onAppear()
+        await waitForViewModelTasks(until: { secondLaunch.subtitleAutosaveRecoveryPrompt != nil })
+
+        secondLaunch.requestSubtitleAutosaveRecoveryRestore()
+        await waitForViewModelTasks(until: { adProbe.showCallCount == 1 })
+
+        #expect(secondLaunch.pendingAutosaveRecoveryAdRequest?.placement == .autosaveRecovery)
+        #expect(secondLaunch.subtitles.isEmpty)
+        #expect(secondLaunch.subtitleAutosaveRecoveryPrompt != nil)
+
+        adProbe.completeShow()
+        await waitForViewModelTasks(until: { secondLaunch.subtitles.first?.text == "Recovered after ad" })
+
+        #expect(secondLaunch.pendingAutosaveRecoveryAdRequest == nil)
+        #expect(secondLaunch.subtitleAutosaveRecoveryPrompt == nil)
     }
 
     @Test func restoringAutosaveRecoveryAlsoRestoresSpeakerAvatarMetadata() async throws {

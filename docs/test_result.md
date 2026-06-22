@@ -7,10 +7,28 @@
 
 - date: `2026-06-22`
 - branch: `main`
-- scope: playback render publish trim and frame-drop diagnostics
+- scope: project delete, autosave recovery gate, and shared normal/edit autosave path
 - release baseline: `v01.00.15`
 - TestFlight baseline: build `52`, `VALID` / `INTERNAL_ONLY`, delivery UUID
   `d5aca64c-55a9-4bc4-960b-15a507289f4a`
+
+## Focused Proof For Project Delete And Autosave Recovery
+
+- static diff check passed:
+  `git diff --check`
+- focused project/autosave/monetization/string tests passed:
+  `cd ios && xcodebuild test -project taption.xcodeproj -scheme Taption -destination 'platform=iOS Simulator,name=iPad Air 11-inch (M4)' -only-testing:TaptionTests/LocalAISSProjectStoreTests -only-testing:TaptionTests/RecentProjectStoreTests -only-testing:TaptionTests/ContentViewModelTests/testProjectButtonOpensManagedProjectBrowserWithoutFileImporter -only-testing:TaptionTests/ContentViewModelTests/testDeleteManagedProjectRemovesProjectFileAssetsAndRecentEntry -only-testing:TaptionTests/ContentViewModelTests/testDirtySubtitleChangesWriteAutosaveBackupAfterDebounce -only-testing:TaptionTests/ContentViewModelTests/testTimingChangesFromTimelineWriteAutosaveBackupThroughSharedEditPath -only-testing:TaptionTests/ContentViewModelTests/testAutosaveUsesTenSecondDefaultInterval -only-testing:TaptionTests/ContentViewModelTests/testLaunchSkipsAutosaveRecoveryPromptWhenBackupHasNoSubtitles -only-testing:TaptionTests/ContentViewModelTests/testRequestingAutosaveRecoveryRestoreWaitsForAdBeforeApplyingBackup -only-testing:TaptionTests/MonetizationStateTests -only-testing:TaptionTests/AppUIStringsTests -quiet`
+- focused playback/render performance tests in the same worktree passed:
+  `cd ios && xcodebuild test -project taption.xcodeproj -scheme Taption -destination 'platform=iOS Simulator,name=iPad Air 11-inch (M4)' -only-testing:TaptionTests/SubtitleFrameTrackBlockCacheTests -only-testing:TaptionTests/SubtitleGlobalCanvasSnapshotTests -only-testing:TaptionTests/PlaybackRefreshClockTests -only-testing:TaptionTests/TimelineRenderPerformanceTuningTests -only-testing:TaptionTests/PlaybackPerformanceMonitorTests -only-testing:TaptionTests/PlaybackSubtitleSyncTests -only-testing:TaptionTests/WaveformSpeechOverlayLayoutTests -quiet`
+- generic iOS build passed:
+  `cd ios && xcodebuild -project taption.xcodeproj -scheme Taption -destination 'generic/platform=iOS' build -quiet`
+- Jammini review adopted:
+  `.agents/sentinel/handoffs/review_project_browser_delete_autosave_recovery_20260622.md`
+  and
+  `.agents/sentinel/handoffs/review_autosave_recovery_project_delete_qa_20260622.md`
+- project deletion is limited to managed `.aissproj` files directly under
+  `Documents/project`; normal-mode timing edits and edit-mode text edits share
+  the same `refreshSubtitleUnsavedChanges()` autosave scheduler.
 
 ## Focused Proof For Playback Render Publish Trim
 

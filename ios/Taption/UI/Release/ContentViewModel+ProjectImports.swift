@@ -312,6 +312,38 @@ extension ContentViewModel {
         )
     }
 
+    func recordRecentMediaSessionIfPossible(
+        reason: String,
+        subtitleURL: URL,
+        videoURL: URL?,
+        photoLibraryVideoIdentifier: String?,
+        displayName: String,
+        autosaveContext: SubtitleAutosaveBackupContext?
+    ) {
+        guard videoURL != nil || photoLibraryVideoIdentifier != nil else {
+            return
+        }
+
+        recentProjects = recentProjectStore.recordMediaSession(
+            subtitleURL: subtitleURL,
+            videoURL: videoURL,
+            photoLibraryVideoIdentifier: photoLibraryVideoIdentifier,
+            displayName: displayName,
+            autosaveContext: autosaveContext
+        )
+        logAutomation(
+            "recent_media_session_recorded",
+            fields: [
+                "reason": .string(reason),
+                "subtitle_filename": .string(AutomationLogger.pathTail(subtitleURL)),
+                "has_file_video": .bool(videoURL != nil),
+                "has_photo_video": .bool(photoLibraryVideoIdentifier != nil),
+                "recent_count": .int(recentProjects.count),
+                "status": .string("ok")
+            ]
+        )
+    }
+
     func openRecentProject(_ entry: RecentProjectEntry) {
         if entry.sourceKind == .mediaSession {
             openRecentMediaSession(entry)
@@ -345,6 +377,61 @@ extension ContentViewModel {
             ]
         )
         loadAISSProject(from: access.url)
+    }
+
+    func deleteManagedProject(_ entry: RecentProjectEntry) {
+        let access = recentProjectStore.resolvedAccess(for: entry)
+        defer {
+            access.stopAccessingIfNeeded()
+        }
+
+        let projectURL = access.url.standardizedFileURL
+        guard entry.sourceKind == .aissProject,
+              localProjectStore.isManagedProjectURL(projectURL) else {
+            recentProjects = recentProjectStore.removeProject(id: entry.id)
+            statusMessage = AppUIStrings.recentProjectUnavailableMessage
+            logAutomation(
+                "managed_project_delete_rejected",
+                fields: [
+                    "filename": .string(entry.displayName),
+                    "source_kind": .string(entry.sourceKind.rawValue),
+                    "status": .string("unmanaged")
+                ]
+            )
+            return
+        }
+
+        do {
+            try localProjectStore.deleteProject(at: projectURL)
+            recentProjects = recentProjectStore.removeProject(id: entry.id)
+            if loadedAISSProjectURL?.standardizedFileURL.path == projectURL.path {
+                loadedAISSProjectURL = nil
+                if let trackURL = projectEditableFinalTrackURL,
+                   localProjectStore.isManagedProjectURL(trackURL) {
+                    clearSelectedSrtURL()
+                }
+                projectEditableFinalTrackURL = nil
+            }
+            statusMessage = AppUIStrings.localProjectDeletedMessage(projectURL.lastPathComponent)
+            logAutomation(
+                "managed_project_deleted",
+                fields: [
+                    "filename": .string(projectURL.lastPathComponent),
+                    "recent_count": .int(recentProjects.count),
+                    "status": .string("ok")
+                ]
+            )
+        } catch {
+            statusMessage = AppUIStrings.localProjectDeleteFailed(error.localizedDescription)
+            logAutomation(
+                "managed_project_delete_failed",
+                fields: [
+                    "filename": .string(projectURL.lastPathComponent),
+                    "status": .string("error"),
+                    "error": .string(error.localizedDescription)
+                ]
+            )
+        }
     }
 
     private func openRecentMediaSession(_ entry: RecentProjectEntry) {

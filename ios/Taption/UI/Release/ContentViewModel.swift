@@ -271,6 +271,8 @@ final class ContentViewModel: ObservableObject {
         let timelineDurationFrameTime: TimeInterval
         let editorSubtitles: [SubtitleSegment]
         let timelineSubtitles: [SubtitleSegment]
+        let timelineRenderFingerprint: Int
+        let playbackSubtitleRangeIndex: PlaybackSubtitleRangeIndex
         let subtitleIndexSnapshot: SubtitleSegmentIndexSnapshot
         let overlappingSubtitleIDs: Set<UUID>
     }
@@ -310,6 +312,7 @@ final class ContentViewModel: ObservableObject {
     var pendingSRTExportAdRequest: AdMobAdapterRequest?
     var hasPendingSRTSaveAdRequirement = false
     var pendingSubtitleVideoExportAdGate: PendingSubtitleVideoExportAdGate?
+    var pendingAutosaveRecoveryAdRequest: AdMobAdapterRequest?
     var fcpxmlExportPreparedSidecarURL: URL?
     var fcpxmlExportPreparedDirectoryURL: URL?
     var lumaProjectPreparationTask: Task<Void, Never>?
@@ -390,6 +393,7 @@ final class ContentViewModel: ObservableObject {
     var dismissedSubtitleImportRepairFingerprint: Int?
     var needsPostMetadataImportedSubtitleNormalization = false
     var subtitleAutosaveTask: Task<Void, Never>?
+    var subtitleAutosaveGeneration = 0
     var subtitleVideoExportTask: Task<Void, Never>?
     var didCheckSubtitleAutosaveRecovery = false
     var pendingSubtitleAutosaveRecoverySnapshot: SubtitleAutosaveBackupSnapshot?
@@ -442,7 +446,7 @@ final class ContentViewModel: ObservableObject {
         editorInterfaceUserSettingsStore: EditorInterfaceUserSettingsStore? = nil,
         subtitleStyleUserSettingsStore: SubtitleStyleUserSettingsStore? = nil,
         subtitleAutosaveBackupStore: SubtitleAutosaveBackupStore = SubtitleAutosaveBackupStore(),
-        subtitleAutosaveDebounceInterval: TimeInterval = 30,
+        subtitleAutosaveDebounceInterval: TimeInterval = 10,
         subtitleAutosaveRecoveryEnabled: Bool? = nil,
         voiceSegmentSpeechTranscriber: (any VoiceSegmentSpeechTranscribing)? = nil,
         voiceInputLiveVADCapturer: (any VoiceInputLiveVADCapturing)? = nil,
@@ -696,6 +700,24 @@ final class ContentViewModel: ObservableObject {
         return hasher.finalize()
     }
 
+    static func subtitleRenderFingerprint(for subtitles: [SubtitleSegment]) -> Int {
+        var hasher = Hasher()
+        hasher.combine(subtitles.count)
+        for subtitle in subtitles {
+            hasher.combine(subtitle.id)
+            hasher.combine(subtitle.index)
+            hasher.combine(subtitle.start.bitPattern)
+            hasher.combine(subtitle.end.bitPattern)
+            hasher.combine(subtitle.text)
+            hasher.combine(subtitle.speaker)
+            hasher.combine(subtitle.speakerLineAssignments?.count ?? -1)
+            subtitle.speakerLineAssignments?.forEach { hasher.combine($0) }
+            hasher.combine(subtitle.isGap)
+            hasher.combine(subtitle.source)
+        }
+        return hasher.finalize()
+    }
+
     private func timelineSourceSubtitles() -> [SubtitleSegment] {
         subtitles.isEmpty && previewMode ? SubtitleSegment.examples : subtitles
     }
@@ -764,6 +786,13 @@ final class ContentViewModel: ObservableObject {
             timelineDurationFrameTime: timelineDurationFrameTime,
             editorSubtitles: rows,
             timelineSubtitles: correctedSubtitles.isEmpty ? [] : rows,
+            timelineRenderFingerprint: Self.subtitleRenderFingerprint(
+                for: correctedSubtitles.isEmpty ? [] : rows
+            ),
+            playbackSubtitleRangeIndex: PlaybackSubtitleRangeIndex(
+                subtitles: correctedSubtitles.isEmpty ? [] : rows,
+                fps: normalizedFPS
+            ),
             subtitleIndexSnapshot: SubtitleSegmentIndexSnapshot(
                 displayRows: correctedSubtitles.isEmpty ? [] : rows,
                 exportRows: correctedSubtitles
@@ -800,6 +829,14 @@ final class ContentViewModel: ObservableObject {
 
     var timelineSubtitles: [SubtitleSegment] {
         return timelineDerivedState().timelineSubtitles
+    }
+
+    var timelineRenderFingerprint: Int {
+        return timelineDerivedState().timelineRenderFingerprint
+    }
+
+    var playbackSubtitleRangeIndex: PlaybackSubtitleRangeIndex {
+        return timelineDerivedState().playbackSubtitleRangeIndex
     }
 
     var subtitleIndexSnapshot: SubtitleSegmentIndexSnapshot {

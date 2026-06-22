@@ -6,7 +6,7 @@ nonisolated struct ProjectBrowserEntryMetadata: Equatable, Sendable {
     let subtitleInfoText: String
 }
 
-enum ProjectBrowserEntryMetadataResolver {
+nonisolated enum ProjectBrowserEntryMetadataResolver {
     static func fallback(for entry: RecentProjectEntry) -> ProjectBrowserEntryMetadata {
         ProjectBrowserEntryMetadata(
             updatedAtText: AppUIStrings.projectBrowserUpdatedAt(formatDate(entry.lastOpenedAt)),
@@ -135,7 +135,7 @@ enum ProjectBrowserEntryMetadataResolver {
 }
 
 private extension String {
-    var nilIfEmpty: String? {
+    nonisolated var nilIfEmpty: String? {
         isEmpty ? nil : self
     }
 }

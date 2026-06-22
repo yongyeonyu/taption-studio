@@ -128,6 +128,9 @@ struct ContentView: View {
                 model.dismissProjectBrowser()
                 model.openRecentProject(entry)
             },
+            onDeleteProject: { entry in
+                model.deleteManagedProject(entry)
+            },
             onImportProjectFile: {
                 model.dismissProjectBrowser()
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) {
@@ -335,6 +338,7 @@ struct ContentView: View {
             unsavedSubtitleChanges: model.unsavedSubtitleChanges,
             timelineTotalFrames: model.timelineTotalFrames,
             timelineDuration: model.timelineDurationFrameTime,
+            timelineRenderFingerprint: model.timelineRenderFingerprint,
             isHomeScreen: model.isHomeScreen,
             recentProjects: model.recentProjects,
             homeBannerAdPresentation: model.homeBannerAdPresentation,
@@ -497,7 +501,7 @@ struct ContentView: View {
                 model.cancelSpeakerTaggedSRTSavePrompt()
             },
             onRestoreSubtitleAutosaveRecovery: {
-                model.restoreSubtitleAutosaveRecovery()
+                model.requestSubtitleAutosaveRecoveryRestore()
             },
             onDismissSubtitleAutosaveRecovery: {
                 model.dismissSubtitleAutosaveRecoveryPrompt()

@@ -331,9 +331,11 @@ extension ContentViewModel {
     @discardableResult
     func syncPlaybackActiveSubtitleIfNeeded(currentFrame: Int) -> Bool {
         let selectionRows = timelineSubtitles
-        let nextID = PlaybackSubtitleSync.activeSubtitleID(
-            in: selectionRows,
+        let rangeIndex = playbackSubtitleRangeIndex
+        let indexedEntry = rangeIndex.activeEntry(currentFrame: currentFrame)
+        let nextID = rangeIndex.activeSubtitleID(
             currentFrame: currentFrame,
+            fallbackSubtitles: selectionRows,
             fps: videoState.fps
         )
         let selectionID = selectionIDForPlaybackSync(nextID: nextID, currentFrame: currentFrame)
@@ -349,7 +351,16 @@ extension ContentViewModel {
             "status": .string(nextID == nil ? "none" : "ok")
         ]
         if let nextID,
-           let segment = selectionRows.first(where: { $0.id == nextID }) {
+           let indexedEntry,
+           indexedEntry.id == nextID,
+           selectionRows.indices.contains(indexedEntry.sourceIndex) {
+            let segment = selectionRows[indexedEntry.sourceIndex]
+            fields["segment_id"] = .string(nextID.uuidString)
+            fields["index"] = .int(segment.index)
+            fields["start_frame"] = .int(indexedEntry.startFrame)
+            fields["end_frame"] = .int(indexedEntry.endFrame)
+        } else if let nextID,
+                  let segment = selectionRows.first(where: { $0.id == nextID }) {
             fields["segment_id"] = .string(nextID.uuidString)
             fields["index"] = .int(segment.index)
             fields["start_frame"] = .int(FrameClockSync.frame(for: segment.start, fps: videoState.fps, mode: .floor))

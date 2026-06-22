@@ -398,7 +398,10 @@ extension ContentViewModel {
                     Task { @MainActor in
                         guard let self else { return }
                         self.syncPlaybackState(currentTime: currentTime)
-                        self.setPlaybackActive(self.playbackController.isPlaying)
+                        let playbackIsActive = self.playbackController.isPlaying
+                        if self.isPlaying != playbackIsActive {
+                            self.setPlaybackActive(playbackIsActive)
+                        }
                     }
                 },
                 onPlaybackDiagnostic: { [weak self] event in

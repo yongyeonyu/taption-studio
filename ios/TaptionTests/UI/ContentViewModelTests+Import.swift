@@ -128,6 +128,45 @@ extension ContentViewModelTests {
         #expect(model.projectBrowserEntries.allSatisfy { $0.sourceKind == .aissProject })
     }
 
+    @Test func deleteManagedProjectRemovesProjectFileAssetsAndRecentEntry() throws {
+        let localProject = makeLocalProjectStore()
+        let defaults = try #require(UserDefaults(suiteName: "ContentViewModelTests.\(UUID().uuidString)"))
+        let recentStore = RecentProjectStore(defaults: defaults)
+        let saveResult = try localProject.store.save(
+            LocalAISSProjectSaveRequest(
+                projectName: "Delete Managed",
+                subtitles: [SubtitleSegment(index: 1, start: 0, end: 1, text: "Delete")],
+                referenceTracks: [],
+                speakerColorMode: .plain,
+                styleSettings: .desktopDefault,
+                videoState: .empty,
+                selectedVideoURL: nil,
+                selectedPhotoLibraryVideoIdentifier: "PHOTO-ID",
+                selectedPhotoLibraryVideoDisplayName: "Photo.mov",
+                existingProjectURL: nil
+            )
+        )
+        _ = recentStore.recordProject(url: saveResult.projectURL)
+        let model = ContentViewModel(
+            previewMode: false,
+            recentProjectStore: recentStore,
+            localProjectStore: localProject.store
+        )
+        model.presentProjectBrowser()
+        let entry = try #require(model.projectBrowserEntries.first)
+        let assetsURL = saveResult.projectURL
+            .deletingLastPathComponent()
+            .appendingPathComponent("Delete Managed.assets", isDirectory: true)
+
+        model.deleteManagedProject(entry)
+
+        #expect(!FileManager.default.fileExists(atPath: saveResult.projectURL.path))
+        #expect(!FileManager.default.fileExists(atPath: assetsURL.path))
+        #expect(model.projectBrowserEntries.isEmpty)
+        #expect(recentStore.load().isEmpty)
+        #expect(model.statusMessage == AppUIStrings.localProjectDeletedMessage("Delete Managed.aissproj"))
+    }
+
     @Test func importingPlainTextBuildsTwoSecondSubtitleSeedsAndSkipsBlankLines() throws {
         let model = ContentViewModel(previewMode: false)
         let fixture = try makeTextFixture(stem: "script_lines")

@@ -1,6 +1,6 @@
 import Foundation
 
-extension AppUIStrings {
+nonisolated extension AppUIStrings {
     static let videoInfoTitle = "Video Information"
     static let videoInfoFileSectionTitle = "Video File"
     static let videoInfoTimeSectionTitle = "Playback Time"

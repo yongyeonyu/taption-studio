@@ -17,6 +17,13 @@ struct SubtitleGlobalCanvasSegment: Identifiable, Equatable, Sendable {
     let endFraction: Double
 }
 
+struct SubtitleGlobalCanvasSegmentLanes: Equatable, Sendable {
+    let allSegments: [SubtitleGlobalCanvasSegment]
+    let silenceSegments: [SubtitleGlobalCanvasSegment]
+    let subtitleSegments: [SubtitleGlobalCanvasSegment]
+    let overlapCount: Int
+}
+
 struct SubtitleGlobalCanvasSnapshot: Equatable, Sendable {
     let totalFrames: Int
     let playheadFrame: Int
@@ -49,11 +56,18 @@ struct SubtitleGlobalCanvasSnapshot: Equatable, Sendable {
         zoomState: TimelineZoomState,
         viewportState: TimelineViewportState,
         viewportWidth: CGFloat,
-        followsPlaybackCentered: Bool
+        followsPlaybackCentered: Bool,
+        segmentLanes: SubtitleGlobalCanvasSegmentLanes? = nil,
+        trustsRequestedTotalFrames: Bool = false
     ) -> SubtitleGlobalCanvasSnapshot {
         let normalizedFPS = FrameClockSync.normalizeFPS(fps)
-        let inferredTotalFrames = FrameClockSync.maxUpperFrame(for: subtitles, fps: normalizedFPS)
-        let totalFrames = max(1, requestedTotalFrames, inferredTotalFrames)
+        let totalFrames: Int
+        if trustsRequestedTotalFrames {
+            totalFrames = max(1, requestedTotalFrames)
+        } else {
+            let inferredTotalFrames = FrameClockSync.maxUpperFrame(for: subtitles, fps: normalizedFPS)
+            totalFrames = max(1, requestedTotalFrames, inferredTotalFrames)
+        }
         let playheadFrame = FrameClockSync.clampedFrame(currentFrame, totalFrames: totalFrames)
         let viewportFractions = visibleViewportFractions(
             currentFrame: playheadFrame,
@@ -63,7 +77,7 @@ struct SubtitleGlobalCanvasSnapshot: Equatable, Sendable {
             viewportWidth: viewportWidth,
             followsPlaybackCentered: followsPlaybackCentered
         )
-        let built = segmentsByLane(
+        let built = segmentLanes ?? Self.segmentLanes(
             from: subtitles,
             fps: normalizedFPS,
             totalFrames: totalFrames,
@@ -128,17 +142,12 @@ struct SubtitleGlobalCanvasSnapshot: Equatable, Sendable {
         )
     }
 
-    private static func segmentsByLane(
+    static func segmentLanes(
         from subtitles: [SubtitleSegment],
         fps: Double,
         totalFrames: Int,
         overlappingSubtitleIDs: Set<UUID>
-    ) -> (
-        allSegments: [SubtitleGlobalCanvasSegment],
-        silenceSegments: [SubtitleGlobalCanvasSegment],
-        subtitleSegments: [SubtitleGlobalCanvasSegment],
-        overlapCount: Int
-    ) {
+    ) -> SubtitleGlobalCanvasSegmentLanes {
         let orderedSubtitles = orderedSubtitles(for: subtitles)
         var allSegments: [SubtitleGlobalCanvasSegment] = []
         allSegments.reserveCapacity(orderedSubtitles.count)
@@ -174,7 +183,7 @@ struct SubtitleGlobalCanvasSnapshot: Equatable, Sendable {
             }
         }
 
-        return (
+        return SubtitleGlobalCanvasSegmentLanes(
             allSegments: allSegments,
             silenceSegments: silenceSegments,
             subtitleSegments: subtitleSegments,
@@ -217,5 +226,45 @@ struct SubtitleGlobalCanvasSnapshot: Equatable, Sendable {
     private static func fraction(for frame: Int, totalFrames: Int) -> Double {
         guard totalFrames > 0 else { return 0 }
         return max(0, min(1, Double(frame) / Double(totalFrames)))
+    }
+}
+
+final class SubtitleGlobalCanvasSegmentCache {
+    private struct Key: Equatable {
+        let renderFingerprint: Int
+        let totalFrames: Int
+        let fpsMilliframe: Int
+        let overlappingIDs: [UUID]
+    }
+
+    private var cachedKey: Key?
+    private var cachedLanes: SubtitleGlobalCanvasSegmentLanes?
+
+    func segmentLanes(
+        subtitles: [SubtitleSegment],
+        renderFingerprint: Int,
+        totalFrames: Int,
+        fps: Double,
+        overlappingSubtitleIDs: Set<UUID>
+    ) -> SubtitleGlobalCanvasSegmentLanes {
+        let key = Key(
+            renderFingerprint: renderFingerprint,
+            totalFrames: max(1, totalFrames),
+            fpsMilliframe: Int((FrameClockSync.normalizeFPS(fps) * 1_000).rounded()),
+            overlappingIDs: overlappingSubtitleIDs.sorted { $0.uuidString < $1.uuidString }
+        )
+        if let cachedKey, cachedKey == key, let cachedLanes {
+            return cachedLanes
+        }
+
+        let lanes = SubtitleGlobalCanvasSnapshot.segmentLanes(
+            from: subtitles,
+            fps: fps,
+            totalFrames: key.totalFrames,
+            overlappingSubtitleIDs: overlappingSubtitleIDs
+        )
+        cachedKey = key
+        cachedLanes = lanes
+        return lanes
     }
 }

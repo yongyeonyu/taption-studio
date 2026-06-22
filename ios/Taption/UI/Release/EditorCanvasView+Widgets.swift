@@ -494,6 +494,7 @@ extension EditorCanvasView {
             SubtitleSegmentsPanelView(
                 context: TimelinePresentationContext(
                     subtitles: timelineSubtitles,
+                    subtitleRenderFingerprint: timelineRenderFingerprint,
                     videoState: videoState,
                     timelineTotalFrames: timelineTotalFrames,
                     isVideoLoaded: isVideoLoaded,

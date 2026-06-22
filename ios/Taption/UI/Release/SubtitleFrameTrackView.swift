@@ -9,6 +9,7 @@ struct SubtitleFrameTrackView: View {
     @Environment(\.editorInterfaceSettings) var editorInterfaceSettings
     
     @StateObject var gestureManager = SubtitleFrameTrackGestureManager()
+    @State private var blockCache = SubtitleFrameTrackBlockCache()
     @State private var isSweepGestureAllowed = true
     @State var editModeSegmentPanAnchor: SubtitleEditModeSegmentPan.Anchor?
     @State var editModeSegmentPanLastFrame: Int?
@@ -60,12 +61,21 @@ struct SubtitleFrameTrackView: View {
         let displayFrameRanges = isBoundaryWholeMovePreview
             ? forcedSelectionMovePreviewFrameRanges
             : (gestureManager.boundaryDragPreviewFrameRanges ?? forcedSelectionMovePreviewFrameRanges)
-        let blockCollection = timelineBlocks(
+        let blockCollection = blockCache.collection(
             for: displaySubtitles,
+            renderFingerprint: context.subtitleRenderFingerprint,
+            splitPreview: context.splitPreview,
             totalFrames: totalFrames,
             fps: fps,
             frameRanges: displayFrameRanges
-        )
+        ) {
+            timelineBlocks(
+                for: displaySubtitles,
+                totalFrames: totalFrames,
+                fps: fps,
+                frameRanges: displayFrameRanges
+            )
+        }
         let blocks = blockCollection.blocks
         let attachedDiamondHandleKeys = SubtitleBoundaryAdjustment.attachedBoundaryHandleKeys(
             from: displaySubtitles,
@@ -370,20 +380,67 @@ struct SubtitleFrameTrackView: View {
                     )
                 )
             }
+            let requestedRenderBackend = TimelineRenderPerformanceTuning.timelineRenderBackend
+            let renderBackend = TimelineRenderSurfaceView.resolvedBackend(requestedRenderBackend)
+            let renderPacket = TimelineRenderPacket.make(
+                backend: renderBackend,
+                interactionMode: preservesKeyboardOnTouch ? .subtitleEditing : .normal,
+                layout: layout,
+                totalFrames: totalFrames,
+                currentFrame: context.videoState.currentFrame,
+                fps: fps,
+                renderBlocks: visibleRenderBlocks,
+                activeSubtitleID: context.activeSubtitleID,
+                selectedSubtitleID: context.selectedSubtitleID,
+                editingSubtitleID: context.editingSubtitleID,
+                restoredLastEditedSubtitleID: context.restoredLastEditedSubtitleID,
+                overlappingSubtitleIDs: renderedOverlapSegmentIDs,
+                boundaryDragAdjustedSegmentIDs: renderedBoundaryDragAdjustedSegmentIDsForDisplay,
+                longPressSelectedSegmentIDs: renderedLongPressSelectionIDs,
+                mergePreviewCandidateSegmentIDs: renderedMergePreviewCandidateSegmentIDs,
+                palette: editorInterfaceSettings.palette,
+                displayHz: PlaybackRefreshClock.supportedDisplayFPS()
+            )
+            let pinnedBoundaryControlIDs = gestureManager.pinnedSegmentIDs(
+                activeSubtitleID: context.activeSubtitleID,
+                selectedSubtitleID: context.selectedSubtitleID,
+                editingSubtitleID: context.editingSubtitleID,
+                subtitleSelectionMoveState: context.subtitleSelectionMoveState
+            )
+            .union(renderedBoundaryDragAdjustedSegmentIDsForDisplay)
+            .union(renderedLongPressSelectionIDs)
+            .union(renderedMergePreviewCandidateSegmentIDs)
+            let boundaryControlSegmentIDs = TimelineInputRouter.onDemandBoundaryControlSegmentIDs(
+                visibleSegmentIDs: visibleRealBlockLayouts.map { $0.block.segment.id },
+                pinnedSegmentIDs: pinnedBoundaryControlIDs
+            )
+            let boundaryControlBlockLayouts = TimelineRenderPerformanceTuning.usesOnDemandTimelineHandleMounting
+                ? visibleRealBlockLayouts.filter { boundaryControlSegmentIDs.contains($0.block.segment.id) }
+                : visibleRealBlockLayouts
             ZStack(alignment: .topLeading) {
                 Rectangle().fill(Color.clear)
-                SubtitleSegmentTrackCanvasLayer(
-                    renderBlocks: visibleRenderBlocks,
-                    activeSubtitleID: context.activeSubtitleID,
-                    selectedSubtitleID: context.selectedSubtitleID,
-                    editingSubtitleID: context.editingSubtitleID,
-                    restoredLastEditedSubtitleID: context.restoredLastEditedSubtitleID,
-                    overlappingSubtitleIDs: renderedOverlapSegmentIDs,
-                    boundaryDragAdjustedSegmentIDs: renderedBoundaryDragAdjustedSegmentIDsForDisplay,
-                    longPressSelectedSegmentIDs: renderedLongPressSelectionIDs,
-                    mergePreviewCandidateSegmentIDs: renderedMergePreviewCandidateSegmentIDs
-                )
-                .frame(width: layout.contentWidth, height: size.height)
+                TimelineRenderSurfaceView(packet: renderPacket)
+                    .frame(width: layout.contentWidth, height: size.height)
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
+                TimelineRenderDiagnosticsView(packet: renderPacket)
+                    .frame(width: 0, height: 0)
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
+                if renderBackend == .swiftui {
+                    SubtitleSegmentTrackCanvasLayer(
+                        renderBlocks: visibleRenderBlocks,
+                        activeSubtitleID: context.activeSubtitleID,
+                        selectedSubtitleID: context.selectedSubtitleID,
+                        editingSubtitleID: context.editingSubtitleID,
+                        restoredLastEditedSubtitleID: context.restoredLastEditedSubtitleID,
+                        overlappingSubtitleIDs: renderedOverlapSegmentIDs,
+                        boundaryDragAdjustedSegmentIDs: renderedBoundaryDragAdjustedSegmentIDsForDisplay,
+                        longPressSelectedSegmentIDs: renderedLongPressSelectionIDs,
+                        mergePreviewCandidateSegmentIDs: renderedMergePreviewCandidateSegmentIDs
+                    )
+                    .frame(width: layout.contentWidth, height: size.height)
+                }
                 ForEach(visibleBlockLayouts) { blockLayout in
                     let block = blockLayout.block
                     let segmentID = block.segment.id
@@ -523,7 +580,7 @@ struct SubtitleFrameTrackView: View {
                     )
                     .zIndex(14)
                 }
-                ForEach(visibleRealBlockLayouts) { blockLayout in
+                ForEach(boundaryControlBlockLayouts) { blockLayout in
                     let block = blockLayout.block
                     let allowsWholeSegmentMove = SubtitleBoundaryAdjustment.canEnterWholeSegmentMove(
                         from: displaySubtitles,

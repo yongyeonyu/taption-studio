@@ -1,3 +1,53 @@
+# 2026-06-22 project delete and autosave recovery hardening
+
+## User Request
+
+- Add a delete menu to the Project list.
+- Show the launch recovery prompt only when a real autosave exists.
+- Run autosave every 10 seconds regardless of ad state.
+- Gate autosave recovery with an ad for free users.
+- Apply the changes to both normal mode and edit mode, and confirm with
+  Jammini.
+
+## Jammini Review
+
+- Hangyeol flagged project-delete scope, existing ad-gate state isolation, and
+  security-scope timing as the main risks.
+- Seorin flagged normal/edit autosave parity, focused text entry preservation,
+  export-ad collision, and managed-folder deletion boundaries.
+- Dex adopted the managed-delete guard, background autosave write isolation,
+  dedicated `.autosaveRecovery` monetization placement, and shared subtitle edit
+  autosave path. The broader ad state-machine redesign is deferred because this
+  patch keeps recovery on its own request/session path.
+
+## Plan
+
+1. Add Project-list delete affordances without changing the browser layout.
+2. Allow physical deletion only for `.aissproj` files directly inside the
+   managed `Documents/project` folder; remove only the sibling `.assets` folder.
+3. Remove the matching recent-project entry after deletion and never touch
+   Photos or external file originals.
+4. Replace trailing autosave debounce with a repeating 10-second dirty-session
+   autosave loop.
+5. Move autosave file writes to a background task and use a generation token so
+   explicit save cleanup cannot be undone by stale in-flight writes.
+6. Prompt for autosave recovery only when the latest backup contains real,
+   non-empty subtitles.
+7. Add `.autosaveRecovery` as an isolated monetization placement and restore
+   only after the ad completion/fallback callback returns.
+8. Verify normal-mode timing edits and edit-mode text edits both flow through
+   `refreshSubtitleUnsavedChanges()` into the same autosave scheduler.
+
+## Validation Plan
+
+- `git diff --check`
+- focused project/autosave/monetization/string tests
+- focused playback/render performance tests already present in the same
+  worktree
+- generic iOS build
+
+---
+
 # 2026-06-22 playback render clock isolation
 
 ## User Request
@@ -933,6 +983,319 @@ local workflow, not as an external install or copied agent package.
 
 - `cd ios && Scripts/check_agent_harness.sh`
 - `git diff --check`
+
+---
+
+# 2026-06-22 smoothness architecture plan
+
+## User Request
+
+- Commit and push the current work before planning.
+- Create a fundamental plan to make Taption feel smoother and more immediate.
+- Do not change visible UI/UX, do not add or remove features, and do not change
+  approved interaction behavior.
+- Do not reject large changes just because they are large.
+- Use all available agents and Jammini for review.
+- Treat timeline/edit time as video-frame accurate only at settle/commit points;
+  live rendering does not need to be capped to the video's source FPS.
+- Investigate GPU, NPU, CPU cores, and internet references before ranking ideas.
+
+## Pre-Plan Commit
+
+- Committed and pushed current work before planning:
+  - `17812e891 Stabilize playhead rendering and VAD cache`
+  - branch: `main`
+  - remote: `origin/main`
+- `git status --short --branch` was clean immediately after the push.
+
+## Hard Invariants
+
+1. No visible UI/UX changes.
+2. No feature addition/removal while applying performance-only patches.
+3. Playback and drag visuals may update at display cadence, including 120 Hz,
+   while final edit commits remain video-frame accurate.
+4. Every risky patch needs a rollback switch or a narrow owner revert path.
+5. Simulator proof is not enough for the final smoothness claim; connected iPad
+   playback and drag logs are required.
+
+## Agent Meeting Summary
+
+- Hangyeol: highest leverage is reducing state publishing and SwiftUI tree
+  invalidation during playback/drag. GPU/NPU work is useful only after the
+  render/state ownership path is clean.
+- Seorin: proof must compare baseline versus patch using p95/p99 drag latency,
+  hitch ratio, dropped frames, resource samples, VAD cold/warm timings, and
+  11-inch/13-inch layout invariants.
+- Yujin: perceived immediacy should come from display-linked visual preview
+  first, with seek/merge/selection commit coalesced behind it.
+- Jammini: resource sampler lazy evaluation is the safest immediate patch;
+  render-clock isolation is the most important larger playback patch. Blanket
+  `drawingGroup()` and drag-time placeholder text are deferred because they can
+  alter visual behavior.
+
+## Internet Research Anchors
+
+- Apple ProMotion / variable refresh guidance:
+  `https://developer.apple.com/videos/play/wwdc2021/10147/`
+  - Use display link timing rather than source FPS or plain timers.
+  - Use `targetTimestamp` and runtime display cadence to keep motion smooth
+    through 60/120 Hz and thermal/low-power transitions.
+- Apple UI hitch guidance:
+  `https://developer.apple.com/videos/play/tech-talks/10855/`
+  - Hitches happen when app commit or render-server work misses the VSYNC
+    deadline; on iPad Pro 120 Hz the practical budget is about 8.33 ms.
+- Apple Metal overview:
+  `https://developer.apple.com/metal/`
+  - Metal is a low-overhead GPU/compute API, but a full renderer rewrite should
+    be deferred until state invalidation and caching are measured.
+- Apple Accelerate overview:
+  `https://developer.apple.com/accelerate/`
+  - vDSP/vForce are better first targets for waveform/VAD numeric loops than
+    hand-written Swift loops.
+- Apple Core ML performance guidance:
+  `https://developer.apple.com/videos/play/wwdc2022/10027/`
+  and `https://developer.apple.com/videos/play/wwdc2024/10161/`
+  - Neural Engine/GPU usage is valuable for Core ML models, but current WebRTC
+    VAD should not be swapped casually because detection output is user-visible.
+
+## Ranked Patch Plan
+
+### P0. Lazy Playback Resource Sampling
+
+Owner files:
+- `ios/Taption/UI/Release/ContentViewModel+Playback.swift`
+- `ios/Taption/Core/Common/Diagnostics/PlaybackResourceSampler.swift`
+- `ios/Taption/UX/Release/PlaybackPerformanceMonitor.swift`
+
+Problem:
+- Playback sampling can touch expensive resource probes on a display-rate path.
+- Mach thread/resource sampling is diagnostic work, not UI work.
+
+Plan:
+1. Change the performance monitor API so resource sampling is a lazy closure.
+2. Call the closure only when the monitor actually emits a sample.
+3. Keep existing automation fields unchanged when a sample is emitted.
+
+Expected effect:
+- Immediate reduction in playback CPU spikes with no UI/UX behavior change.
+
+Rollback:
+- Revert the call-site/API change only.
+
+Validation:
+- `PlaybackPerformanceMonitorTests`
+- `PlaybackRefreshClockTests`
+- 60-120 second connected iPad playback log before/after.
+
+### P0. Display-Cadence Playback Render Isolation
+
+Owner files:
+- `ios/Taption/UI/Release/TimelineViewportCanvas.swift`
+- `ios/Taption/UI/Release/TimelinePlayheadView.swift`
+- `ios/Taption/UI/Release/SubtitleFrameTrackView.swift`
+- `ios/Taption/UX/Release/PlaybackRefreshClock.swift`
+
+Problem:
+- Playback visuals should feel like display motion, not source-video frame
+  stepping.
+- Existing display-link interpolation exists, but the render tree can still
+  cause broader SwiftUI invalidation.
+
+Plan:
+1. Keep video-frame accuracy for paused/settled frame selection.
+2. During playback, drive motion from display-link `targetTimestamp` and actual
+   display cadence.
+3. Move only transform/offset/playhead overlay state on display ticks.
+4. Prevent waveform/ruler/subtitle block bodies from recomputing on every
+   display tick unless their data changed.
+5. Add an environment rollback switch for the old render path while validating.
+
+Expected effect:
+- Playback timeline and subtitle flow should look continuous on 120 Hz iPad.
+
+Rollback:
+- Disable the isolated render path and return to the current render layer.
+
+Validation:
+- `TimelineViewportLayoutTests`
+- `PlayheadVisualStateTests`
+- connected iPad playback logs:
+  `timeline_playback_render_frame_drop`, `playback_performance_sample`,
+  `video_playback_diagnostic`.
+
+### P0. Drag Visual Preview First, Model Commit Later
+
+Owner files:
+- `ios/Taption/UI/Release/SubtitleFrameTrackGestureManager+Drag.swift`
+- `ios/Taption/UI/Release/ContentViewModel+SubtitleDrag.swift`
+- `ios/Taption/UI/Release/VideoTimelinePanels.swift`
+- `ios/Taption/UI/Release/SubtitleBoundarySnapFeedback.swift`
+- `ios/Taption/UX/Release/SubtitleBoundarySnapping.swift`
+- `ios/Taption/UX/Release/SubtitleBoundaryAdjustment+Common.swift`
+
+Problem:
+- Segment length, diamond move, merge/overwrite, and selection move paths can
+  still update the subtitle model during high-frequency drag.
+
+Plan:
+1. Keep the current visual design and gesture semantics.
+2. Publish local visual preview at display cadence.
+3. Cache snap/merge candidates inside a drag session.
+4. Coalesce expensive overlap/merge decisions.
+5. Prepare existing snap haptics at gesture begin and throttle repeated haptic
+   fire; do not add new feedback semantics.
+6. Commit the authoritative subtitle model on release or stable frame changes.
+
+Expected effect:
+- Handles and segments should feel attached to the finger while preserving
+  frame-accurate final edits.
+
+Rollback:
+- Per-behavior flag to restore live model-preview updates.
+
+Validation:
+- `SubtitleFrameTrackGestureManagerTests`
+- `SubtitleBoundarySnappingTests`
+- connected iPad drag latency logs with p50/p95/p99.
+
+### P1. Active Subtitle Sync Boundary Index
+
+Owner files:
+- `ios/Taption/UX/Common/PlaybackSync/PlaybackSubtitleSync.swift`
+- `ios/Taption/UI/Release/ContentViewModel.swift`
+- `ios/Taption/UI/Release/ContentViewModel+Playback.swift`
+
+Problem:
+- Long projects can pay repeated subtitle scanning costs during playback.
+
+Plan:
+1. Build a frame-range index/cache for non-gap subtitles.
+2. During playback, update active subtitle only when the playhead crosses the
+   next known boundary.
+3. Preserve edit-mode cursor and highlighted subtitle sync behavior.
+
+Expected effect:
+- Less model churn and fewer selection publishes during playback.
+
+Rollback:
+- Fall back to existing linear scan path.
+
+Validation:
+- playback sync unit tests
+- edit-mode entry from highlighted subtitle
+- connected iPad playback log for long subtitle fixtures.
+
+### P1. Waveform/VAD Render Cache and SIMD Extraction
+
+Owner files:
+- `ios/Taption/UI/Release/DetailedWaveformView.swift`
+- `ios/Taption/Core/Release/Media/WaveformLowResolutionCache.swift`
+- `ios/Taption/Core/Release/Media/AudioWaveformExtractor.swift`
+- `ios/Taption/Core/Release/Media/AudioSpeechRegionExtractor.swift`
+- `ios/Taption/UI/Release/ContentViewModel+Waveform.swift`
+
+Problem:
+- Large files and VAD/waveform rendering can repeat numeric and visible-range
+  work that should be cached or vectorized.
+
+Plan:
+1. Keep the newly added project VAD cache as the warm-load fast path.
+2. Add descriptor-based caches for visible waveform columns and speech regions.
+3. Move RMS/downmix/resample candidates to Accelerate/vDSP where numeric drift
+   tests prove equivalence.
+4. Use task priority and cancellation so import/VAD never blocks touch paths.
+
+Expected effect:
+- Faster large-file cold loads and much faster warm project opens.
+
+Rollback:
+- Keep Swift-loop extractor as a fallback behind a compile/runtime switch.
+
+Validation:
+- numeric equivalence tests for waveform/VAD extraction
+- cold/warm VAD benchmark logs
+- large file open-to-first-frame and open-to-waveform-visible logs.
+
+### P2. Global Canvas and Trackpad Immediate Preview
+
+Owner files:
+- `ios/Taption/UI/Release/SubtitleGlobalCanvasView.swift`
+- `ios/Taption/UX/Release/SubtitleGlobalCanvasSnapshot.swift`
+- `ios/Taption/UI/Release/TimelineTrackpadView.swift`
+- `ios/Taption/UI/Release/TimelineTrackpadTouchSurface.swift`
+- `ios/Taption/UX/Release/TimelineScrubSeekCoalescer.swift`
+
+Problem:
+- The touch point layer is already immediate, but viewport/seek/selection can
+  still move behind the finger when heavier work is coupled to the drag.
+
+Plan:
+1. Keep CAShapeLayer touch point updates.
+2. Move viewport box and local preview immediately.
+3. Keep AVPlayer seek and selection sync coalesced behind the visual preview.
+4. Exact seek/selection commit remains on release/settle.
+
+Expected effect:
+- Trackpad, global canvas, and playhead drag feel lighter without changing
+  visible controls.
+
+Rollback:
+- Restore existing coalescer-only path.
+
+Validation:
+- trackpad gesture policy tests
+- connected iPad touch-to-preview latency logs.
+
+### P2/P3. GPU, Metal, and NPU Strategy
+
+Plan:
+1. Do not start with a full Metal timeline rewrite.
+2. First use GPU-friendly transforms and isolated layers where they preserve
+   identical output.
+3. Consider narrow Metal/Canvas waveform rendering only after render invalidation
+   and cache work are measured.
+4. Do not replace WebRTC VAD with a Core ML/NPU VAD model until we can prove
+   equal or better speech-region output. This is a product-behavior risk, not
+   just a performance patch.
+5. If a Core ML model is later introduced, use Xcode/Core ML performance reports
+   and Instruments to confirm CPU/GPU/Neural Engine placement.
+
+Validation:
+- Instruments: Animation Hitches, Time Profiler, Core Animation, Core ML/GPU
+  only if the relevant patch uses those stacks.
+
+## Execution Order
+
+1. P0 lazy resource sampler.
+2. P0 playback render invalidation isolation.
+3. P0 drag preview/model commit split for boundary and diamond paths.
+4. P1 active subtitle sync boundary index.
+5. P1 waveform/VAD render cache and Accelerate experiments.
+6. P2 global canvas / trackpad preview consistency.
+7. P2/P3 Metal/Core ML experiments only after baseline numbers prove the need.
+
+## Evidence Gates
+
+Before first patch:
+- Capture connected iPad baseline for:
+  - playback 60-120 seconds
+  - drag boundary/diamond 20 attempts
+  - large file open
+  - VAD cold and warm project open
+
+After each patch:
+- `git diff --check`
+- focused owner tests only
+- 11-inch simulator focused smoke
+- 13-inch simulator focused smoke
+- connected iPad log proof for the touched behavior
+
+Success criteria:
+- UI/UX snapshots and interaction semantics unchanged.
+- p95/p99 touch-to-preview latency improves or stays flat.
+- playback hitch/drop diagnostics improve or stay flat.
+- CPU/RSS/memory pressure improves or stays flat.
+- VAD cache/signature prevents stale reuse.
 
 ---
 

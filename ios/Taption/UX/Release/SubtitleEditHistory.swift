@@ -1,6 +1,6 @@
 import Foundation
 
-struct SubtitleEditHistory: Equatable, Codable {
+nonisolated struct SubtitleEditHistory: Equatable, Codable, Sendable {
     private(set) var undoSnapshots: [[SubtitleSegment]] = []
     private(set) var redoSnapshots: [[SubtitleSegment]] = []
     let limit: Int?

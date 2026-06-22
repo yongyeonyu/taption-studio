@@ -2,6 +2,7 @@ import SwiftUI
 
 struct SubtitleGlobalCanvasView: View {
     let subtitles: [SubtitleSegment]
+    let subtitleRenderFingerprint: Int
     let overlappingSubtitleIDs: Set<UUID>
     let restoredLastEditedSubtitleID: UUID?
     let videoState: VideoPresentationState
@@ -18,27 +19,38 @@ struct SubtitleGlobalCanvasView: View {
     @State private var isScrubGestureActive = false
     @State private var scrubGestureSessionToken = 0
     @State private var pendingScrubCancelToken: Int?
+    @State private var segmentCache = SubtitleGlobalCanvasSegmentCache()
     @GestureState private var isScrubGestureTouchActive = false
 
     var body: some View {
         GeometryReader { proxy in
             let size = CGSize(width: max(1, proxy.size.width), height: max(1, proxy.size.height))
+            let resolvedTotalFrames = max(1, totalFrames)
             let previewFrame = SubtitleGlobalCanvasSnapshot.previewFrame(
                 navigationFocusFrame: navigationFocusFrame,
                 currentFrame: videoState.currentFrame,
-                totalFrames: totalFrames,
+                totalFrames: resolvedTotalFrames,
                 followsPlaybackCentered: followsPlaybackCentered
+            )
+            let segmentLanes = segmentCache.segmentLanes(
+                subtitles: subtitles,
+                renderFingerprint: subtitleRenderFingerprint,
+                totalFrames: resolvedTotalFrames,
+                fps: videoState.normalizedFPS,
+                overlappingSubtitleIDs: overlappingSubtitleIDs
             )
             let snapshot = SubtitleGlobalCanvasSnapshot.make(
                 subtitles: subtitles,
                 currentFrame: previewFrame,
-                totalFrames: totalFrames,
+                totalFrames: resolvedTotalFrames,
                 fps: videoState.normalizedFPS,
                 overlappingSubtitleIDs: overlappingSubtitleIDs,
                 zoomState: zoomState,
                 viewportState: viewportState,
                 viewportWidth: size.width,
-                followsPlaybackCentered: followsPlaybackCentered
+                followsPlaybackCentered: followsPlaybackCentered,
+                segmentLanes: segmentLanes,
+                trustsRequestedTotalFrames: true
             )
 
             Canvas(rendersAsynchronously: true) { context, canvasSize in

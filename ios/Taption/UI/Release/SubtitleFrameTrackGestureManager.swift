@@ -17,6 +17,33 @@ struct SubtitleFrameTrackGestureCallbacks {
     let onUserNavigationStarted: () -> Void
 }
 
+struct SelectionMovePreviewCacheKey: Equatable {
+    let dragKey: String
+    let selectionID: UUID
+    let anchorSegmentID: UUID
+    let selectedSegmentIDs: [UUID]
+    let targetSegmentID: UUID?
+    let direction: SubtitleSegmentSelectionActionState.Direction?
+    let selectionStartFrame: Int
+    let selectionEndFrame: Int
+    let smoothedTargetStartFrame: Int
+    let fpsMilliframe: Int
+    let totalFrames: Int
+    let enableMagnetSnapping: Bool
+    let magnetSnappingStrengthStep: Int
+}
+
+struct SelectionMovePreviewCache: Equatable {
+    let key: SelectionMovePreviewCacheKey
+    let requestedMovedFrameRanges: [UUID: SubtitleBoundaryFrameRange]
+    let requestedSnapFeedback: SubtitleBoundarySnapFeedback?
+    let effectiveTargetStartFrame: Int
+    let movedFrameRanges: [UUID: SubtitleBoundaryFrameRange]
+    let activeSnapFeedback: SubtitleBoundarySnapFeedback?
+    let insertionCursorFrame: Int
+    let insertionCursorRange: SubtitleBoundaryFrameRange
+}
+
 @MainActor
 final class SubtitleFrameTrackGestureManager: ObservableObject {
     // Callbacks
@@ -62,6 +89,7 @@ final class SubtitleFrameTrackGestureManager: ObservableObject {
     @Published var selectionMoveOriginalSubtitles: [SubtitleSegment]?
     var selectionMoveContext: SubtitleBoundaryDragContext?
     var lastSelectionMoveDiagnosticSignature: String?
+    var selectionMovePreviewCache: SelectionMovePreviewCache?
 
     // Long Press & Drag Selection
     @Published var activeSegmentLongPressSelectionAction: SubtitleSegmentSelectionActionState?

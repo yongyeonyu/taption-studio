@@ -12,6 +12,9 @@ struct TimelinePresentationContext {
     /// List of all subtitle segments to render
     let subtitles: [SubtitleSegment]
 
+    /// Stable render fingerprint for the subtitle rows currently shown by the timeline.
+    let subtitleRenderFingerprint: Int
+
     /// Current video presentation state containing timing and playback details
     let videoState: VideoPresentationState
 

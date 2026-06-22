@@ -154,7 +154,7 @@ nonisolated struct AISSProjectWaveformSpeechRegionCache: Equatable, Sendable {
     let detectorSource: String
 }
 
-enum AISSProjectReader {
+nonisolated enum AISSProjectReader {
     static func load(from url: URL) throws -> AISSProjectDocument {
         let data = try Data(contentsOf: url)
         return try read(data: data, sourceURL: url)

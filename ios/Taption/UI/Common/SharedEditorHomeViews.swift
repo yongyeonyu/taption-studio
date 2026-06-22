@@ -69,6 +69,7 @@ struct HomeRecentProjectsView: View {
 struct ProjectBrowserView: View {
     let entries: [RecentProjectEntry]
     let onOpenProject: (RecentProjectEntry) -> Void
+    let onDeleteProject: (RecentProjectEntry) -> Void
     let onImportProjectFile: () -> Void
     let onDismiss: () -> Void
     @State private var metadataByEntryID: [String: ProjectBrowserEntryMetadata] = [:]
@@ -99,6 +100,21 @@ struct ProjectBrowserView: View {
                             .buttonStyle(.plain)
                             .accessibilityLabel(AppUIStrings.openManagedProjectAccessibility(entry.displayName))
                             .accessibilityHint("\(metadata.updatedAtText), \(metadata.videoInfoText), \(metadata.subtitleInfoText)")
+                            .swipeActions(edge: .trailing, allowsFullSwipe: false) {
+                                Button(role: .destructive) {
+                                    onDeleteProject(entry)
+                                } label: {
+                                    Label(AppUIStrings.projectBrowserDeleteTitle, systemImage: "trash")
+                                }
+                                .accessibilityIdentifier("button.project_browser.delete")
+                            }
+                            .contextMenu {
+                                Button(role: .destructive) {
+                                    onDeleteProject(entry)
+                                } label: {
+                                    Label(AppUIStrings.projectBrowserDeleteTitle, systemImage: "trash")
+                                }
+                            }
                         }
                     }
                 }
