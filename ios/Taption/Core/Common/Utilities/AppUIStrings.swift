@@ -134,6 +134,8 @@ enum AppUIStrings {
     static let projectBrowserEmptyTitle = "No projects yet"
     static let projectBrowserEmptyDetail = "Saved projects will appear here."
     static let projectBrowserImportTitle = "Import Project File"
+    static let projectBrowserPhotoLibraryVideoInfo = "Photo Library video"
+    static let projectBrowserSubtitleInfoUnavailable = "Subtitles unavailable"
     static let recentProjectUnavailableMessage = "Recent project unavailable. Use Open File."
     static let subtitleEditorPanelTitle = "Subtitle Editor"
     static let videoPanelTitle = "Video Player"
@@ -737,6 +739,19 @@ enum AppUIStrings {
 
     static func openManagedProjectAccessibility(_ name: String) -> String {
         "Open project: \(name)"
+    }
+
+    static func projectBrowserUpdatedAt(_ value: String) -> String {
+        "Updated \(value)"
+    }
+
+    static func projectBrowserVideoInfo(_ value: String) -> String {
+        "Video \(value)"
+    }
+
+    static func projectBrowserSubtitleInfo(count: Int) -> String {
+        let cueLabel = count == 1 ? "cue" : "cues"
+        return "Subtitles \(count) \(cueLabel)"
     }
 
     static func videoLoadedMessage(_ filename: String) -> String {

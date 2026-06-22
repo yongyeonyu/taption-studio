@@ -1,3 +1,96 @@
+# 2026-06-22 touch scrub responsiveness patch
+
+## User Request
+
+- Apply the patch sequence for lighter touch response:
+  1. render the touch point layer immediately
+  2. soften playhead-handle drag start detection
+  3. split global-canvas drag preview from commit work
+  4. coalesce logging and selection sync
+  5. run focused tests plus 11-inch / 13-inch simulator checks, and real-device
+     proof if available
+
+## Plan
+
+1. Keep visible UI and feature behavior unchanged.
+2. Move trackpad touch-point drawing from SwiftUI state updates to direct
+   `CALayer` updates inside the UIKit touch surface.
+3. Let the playhead handle start horizontal scrubbing with a smaller direct
+   horizontal intent while preserving the existing vertical slice threshold.
+4. During global-canvas drag, update playback preview/playhead immediately but
+   defer subtitle-selection synchronization until the drag finishes.
+5. Coalesce duplicate-frame scrub events and trace logs for global-canvas and
+   trackpad-playhead scrub sessions.
+
+## Validation Plan
+
+- `git diff --check`
+- focused `TimelineTrackpadGesturePolicyTests`
+- focused timeline scrub / editor tests affected by the scrub callback
+- 11-inch and 13-inch simulator focused test/build slices
+- connected iPad install/launch if a device is available
+
+## Validation Results
+
+- `git diff --check` passed.
+- 11-inch focused gesture tests passed:
+  `ios/Reports/Logs/touch-responsiveness-gesture-tests-20260622.log`
+- 11-inch deferred selection scrub test passed:
+  `ios/Reports/Logs/touch-responsiveness-deferred-selection-test-20260622.log`
+- 13-inch focused gesture + deferred selection tests passed:
+  `ios/Reports/Logs/touch-responsiveness-13inch-focused-tests-20260622.log`
+- generic iOS build passed:
+  `ios/Reports/Logs/touch-responsiveness-generic-build-20260622.log`
+- connected devices were present but unavailable, so physical iPad install/finger
+  response proof was not run:
+  `ios/Reports/Logs/touch-responsiveness-devices-20260622.log`
+- Broad `ContentViewModelTests` was also attempted once, but it failed on
+  existing save-ad/project-browser cases in the current dirty worktree, so it is
+  not used as proof for this scoped patch:
+  `ios/Reports/Logs/touch-responsiveness-contentviewmodel-tests-20260622.log`
+
+---
+
+# 2026-06-22 recent projects temporary storage
+
+## User Request
+
+- When Clear Cache is used, clear the recent project list too.
+- Store the recent project list inside the Taption editor temporary folder.
+
+## Plan
+
+1. Add a recent-project storage location under `TaptionTemporaryWorkspace`.
+2. Move default `RecentProjectStore` persistence from `UserDefaults` to that
+   temporary-workspace JSON file.
+3. Keep legacy `UserDefaults` decoding as a one-time migration path, then remove
+   the legacy key so Clear Cache cannot repopulate old recents.
+4. Clear in-memory `recentProjects` when `clearTemporaryWorkspace()` runs.
+5. Keep project files in `Documents/project`; only the recent-history list is
+   temporary.
+6. Keep Project browser display able to show managed project files without
+   re-persisting them as recents.
+
+## Validation Plan
+
+- `git diff --check`
+- focused `RecentProjectStoreTests`
+- focused `TaptionTemporaryWorkspaceTests`
+- focused `ContentViewModelTests+Import` project-browser slice if touched
+- generic iOS build if compile risk appears
+
+## Validation Results
+
+- `git diff --check` passed.
+- focused `RecentProjectStoreTests` + `TaptionTemporaryWorkspaceTests` passed:
+  `ios/Reports/Logs/recent-project-temp-store-focused-tests-20260622-144020.log`
+- focused project-browser ViewModel test passed:
+  `ios/Reports/Logs/recent-project-temp-store-project-browser-test-20260622-144115.log`
+- generic iOS build passed:
+  `ios/Reports/Logs/recent-project-temp-store-generic-build-20260622-144157.log`
+
+---
+
 # 2026-06-22 release 01.00.15 build 51 closeout
 
 ## User Request

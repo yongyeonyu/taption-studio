@@ -231,6 +231,22 @@ struct TimelineTrackpadGesturePolicyTests {
         #expect(decision == .playheadDrag)
     }
 
+    @Test func playheadHandleSmallHorizontalIntentStartsDirectPlayheadDrag() {
+        let decision = TimelineTrackpadGesturePolicy.playheadHandleDragIntent(
+            translation: CGSize(width: 7, height: 1)
+        )
+
+        #expect(decision == .playheadDrag)
+    }
+
+    @Test func playheadHandleSmallVerticalMotionStillWaitsForSliceThreshold() {
+        let decision = TimelineTrackpadGesturePolicy.playheadHandleDragIntent(
+            translation: CGSize(width: 1, height: 7)
+        )
+
+        #expect(decision == .pending)
+    }
+
     @Test func playheadHandleDownwardIntentOwnsSliceReveal() {
         let decision = TimelineTrackpadGesturePolicy.playheadHandleDragIntent(
             translation: CGSize(width: 4, height: 18)

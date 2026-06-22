@@ -557,7 +557,7 @@ final class ContentViewModel: ObservableObject {
         self.temporaryWorkspaceUsage = TaptionTemporaryWorkspace.usage()
         let forcedRecentProjects = Self.forcedRecentProjectsFromEnvironment()
         self.recentProjects = forcedRecentProjects.isEmpty
-            ? resolvedRecentProjectStore.mergeManagedProjects(resolvedLocalProjectStore.projectFiles())
+            ? resolvedRecentProjectStore.load()
             : forcedRecentProjects
         self.waveformLoader = waveformLoader
         self.speechRegionLoader = speechRegionLoader
@@ -987,7 +987,10 @@ final class ContentViewModel: ObservableObject {
     }
 
     var projectBrowserEntries: [RecentProjectEntry] {
-        recentProjects.filter { entry in
+        recentProjectStore.managedProjectEntries(
+            localProjectStore.projectFiles(),
+            currentEntries: recentProjects
+        ).filter { entry in
             guard entry.sourceKind == .aissProject else { return false }
             let resolvedURL = recentProjectStore.resolvedURL(for: entry)
             return localProjectStore.isManagedProjectURL(resolvedURL)
@@ -1018,7 +1021,7 @@ final class ContentViewModel: ObservableObject {
     }
 
     func refreshManagedProjectEntries() {
-        recentProjects = recentProjectStore.mergeManagedProjects(localProjectStore.projectFiles())
+        recentProjects = recentProjectStore.load()
     }
 
     func onAppear() {
@@ -1127,6 +1130,8 @@ final class ContentViewModel: ObservableObject {
         AutomationLogger.shared.resetSilently()
         InteractionDiagnosticsLogger.shared.discardBufferedRecords()
         let removedUsage = (try? TaptionTemporaryWorkspace.clear()) ?? .empty
+        recentProjectStore.clear()
+        recentProjects = []
         temporaryWorkspaceUsage = TaptionTemporaryWorkspace.usage()
         statusMessage = AppUIStrings.temporaryStorageClearedMessage(
             bytes: ByteCountFormatter.string(

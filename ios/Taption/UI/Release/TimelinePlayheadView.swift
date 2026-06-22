@@ -413,7 +413,7 @@ struct PlayheadInteractiveSliceOverlay: View {
     }
 
     private var playheadSliceGesture: some Gesture {
-        DragGesture(minimumDistance: TimelineTrackpadGesturePolicy.playheadHandleAxisTranslationThreshold, coordinateSpace: .local)
+        DragGesture(minimumDistance: TimelineTrackpadGesturePolicy.playheadHandleDragMinimumDistance, coordinateSpace: .local)
             .onChanged { value in
                 if dragIntent == .pending {
                     switch TimelineTrackpadGesturePolicy.playheadHandleDragIntent(translation: value.translation) {

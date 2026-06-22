@@ -293,7 +293,8 @@ extension ContentViewModel {
         finished: Bool,
         timelineIsExpanded: Bool = false,
         avoidEdgeSubtitleSelection: Bool = false,
-        isTrackpadPlayheadScrub: Bool = false
+        isTrackpadPlayheadScrub: Bool = false,
+        syncSelectionDuringPreview: Bool = true
     ) {
         guard editableTimelineTotalFrames > 0 else { return }
         let rawFrame = FrameClockSync.clampedFrame(frame, totalFrames: editableTimelineTotalFrames)
@@ -322,10 +323,12 @@ extension ContentViewModel {
                 clearsSelection: false
             )
         }
-        syncTimelineNavigationSelection(
-            targetFrame: targetFrame,
-            allowEdgeFallback: !avoidEdgeSubtitleSelection
-        )
+        if finished || syncSelectionDuringPreview {
+            syncTimelineNavigationSelection(
+                targetFrame: targetFrame,
+                allowEdgeFallback: !avoidEdgeSubtitleSelection
+            )
+        }
         if finished {
             logAutomation(
                 "timeline_navigation_scrubbed",

@@ -143,6 +143,41 @@ extension ContentViewModelTests {
         #expect(model.selectedSubtitleID == expectedGapID)
     }
 
+    @Test func timelineScrubCanDeferSelectionUntilCommit() {
+        let model = ContentViewModel(previewMode: false)
+        let first = SubtitleSegment(index: 1, start: 0.0, end: 1.0, text: "First")
+        let second = SubtitleSegment(index: 2, start: 2.0, end: 3.0, text: "Second")
+        model.videoState = VideoPresentationState(
+            currentTime: 0,
+            duration: 4,
+            currentFrame: 0,
+            totalFrames: 120,
+            fps: 30,
+            resolution: .zero,
+            sourceName: "deferred-selection-scrub.mp4"
+        )
+        model.editorInterfaceSettings.enableMagnetSnapping = false
+        model.subtitles = [first, second]
+        model.selectedSubtitleID = first.id
+
+        model.scrubTimelineNavigation(
+            toFrame: 75,
+            finished: false,
+            syncSelectionDuringPreview: false
+        )
+
+        #expect(model.videoState.currentFrame == 75)
+        #expect(model.selectedSubtitleID == first.id)
+
+        model.scrubTimelineNavigation(
+            toFrame: 75,
+            finished: true,
+            syncSelectionDuringPreview: false
+        )
+
+        #expect(model.selectedSubtitleID == second.id)
+    }
+
     @Test func playbackSyncSelectsSilentGapRow() {
         let model = ContentViewModel(previewMode: false)
         let first = SubtitleSegment(index: 1, start: 0.0, end: 1.0, text: "First")

@@ -65,6 +65,22 @@ enum TaptionTemporaryWorkspace {
             .appendingPathComponent("Voice", isDirectory: true)
     }
 
+    nonisolated static func recentProjectsDirectory(
+        fileManager: FileManager = .default,
+        baseDirectoryURL: URL? = nil
+    ) -> URL {
+        rootDirectory(fileManager: fileManager, baseDirectoryURL: baseDirectoryURL)
+            .appendingPathComponent("RecentProjects", isDirectory: true)
+    }
+
+    nonisolated static func recentProjectsStoreURL(
+        fileManager: FileManager = .default,
+        baseDirectoryURL: URL? = nil
+    ) -> URL {
+        recentProjectsDirectory(fileManager: fileManager, baseDirectoryURL: baseDirectoryURL)
+            .appendingPathComponent("recent_projects.json", isDirectory: false)
+    }
+
     nonisolated static func ensureDirectory(
         _ directoryURL: URL,
         fileManager: FileManager = .default

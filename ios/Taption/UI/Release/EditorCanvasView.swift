@@ -95,7 +95,7 @@ struct EditorCanvasView: View {
     let onOpenVideoInfo: () -> Void
     let onPausePlaybackForTimelineInteraction: () -> Void
     let onScrubWaveformToFrame: (Int, Bool, Bool) -> Void
-    let onScrubTimelineNavigationToFrame: (Int, Bool, Bool, Bool, Bool) -> Void
+    let onScrubTimelineNavigationToFrame: (Int, Bool, Bool, Bool, Bool, Bool) -> Void
     let onSaveSRT: () -> Void
     let onExportFCPXML: (FinalCutProjectExportVideoMode) -> Void
     let onExportLuma: () -> Void
@@ -182,6 +182,10 @@ struct EditorCanvasView: View {
     @State var preservedPendingTimelineFocusUptime: TimeInterval = 0
     @State var suppressTextEditingTransferForTimelineNavigationUntil: TimeInterval = 0
     @State var suppressTimelineInlineTextFocusDuringUserNavigation = false
+    @State var isGlobalCanvasScrubSessionActive = false
+    @State var lastGlobalCanvasScrubFrame: Int?
+    @State var isTrackpadPlayheadScrubSessionActive = false
+    @State var lastTrackpadPlayheadScrubFrame: Int?
     @State var activeEditorLayoutPreference: EditorWidgetLayoutPreference?
     @State var activeLandscapeEditingVideoStartX: CGFloat?
     @State var liveSubtitleStyleSettings: SubtitleStyleSettings?

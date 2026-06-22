@@ -3,6 +3,65 @@ import Testing
 @testable import Taption
 
 struct RecentProjectStoreTests {
+    @Test func fileBackedStoreLivesInsideTemporaryWorkspaceAndClearsWithCache() throws {
+        let suiteName = "RecentProjectStoreTests.\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suiteName))
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+        let baseDirectory = FileManager.default.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString, isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: baseDirectory) }
+
+        let storageURL = TaptionTemporaryWorkspace.recentProjectsStoreURL(baseDirectoryURL: baseDirectory)
+        let store = RecentProjectStore(defaults: defaults, storageURL: storageURL)
+        let projectURL = baseDirectory
+            .appendingPathComponent("Documents", isDirectory: true)
+            .appendingPathComponent("Project.aissproj", isDirectory: false)
+        try FileManager.default.createDirectory(
+            at: projectURL.deletingLastPathComponent(),
+            withIntermediateDirectories: true
+        )
+        try "{}".write(to: projectURL, atomically: true, encoding: .utf8)
+
+        _ = store.recordProject(url: projectURL, now: Date(timeIntervalSince1970: 2))
+
+        #expect(FileManager.default.fileExists(atPath: storageURL.path))
+        #expect(storageURL.path.contains("TaptionTemporaryWorkspace/RecentProjects/recent_projects.json"))
+        #expect(RecentProjectStore(defaults: defaults, storageURL: storageURL).load().map(\.displayName) == ["Project"])
+
+        _ = try TaptionTemporaryWorkspace.clear(baseDirectoryURL: baseDirectory)
+
+        #expect(!FileManager.default.fileExists(atPath: storageURL.path))
+        #expect(RecentProjectStore(defaults: defaults, storageURL: storageURL).load().isEmpty)
+    }
+
+    @Test func fileBackedStoreMigratesLegacyDefaultsOnceThenRemovesDefaultsKey() throws {
+        let suiteName = "RecentProjectStoreTests.\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suiteName))
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+        let baseDirectory = FileManager.default.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString, isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: baseDirectory) }
+        let storageURL = TaptionTemporaryWorkspace.recentProjectsStoreURL(baseDirectoryURL: baseDirectory)
+        let data = try JSONSerialization.data(withJSONObject: [[
+            "id": "/tmp/Legacy.aissproj",
+            "displayName": "Legacy",
+            "path": "/tmp/Legacy.aissproj",
+            "lastOpenedAt": 0
+        ]])
+        defaults.set(data, forKey: RecentProjectStore.defaultStorageKey)
+
+        let store = RecentProjectStore(defaults: defaults, storageURL: storageURL)
+        let entries = store.load()
+
+        #expect(entries.map(\.displayName) == ["Legacy"])
+        #expect(FileManager.default.fileExists(atPath: storageURL.path))
+        #expect(defaults.data(forKey: RecentProjectStore.defaultStorageKey) == nil)
+
+        _ = try TaptionTemporaryWorkspace.clear(baseDirectoryURL: baseDirectory)
+
+        #expect(store.load().isEmpty)
+    }
+
     @Test func recordProjectKeepsLatestFirstDeduplicatesAndCaps() throws {
         let suiteName = "RecentProjectStoreTests.\(UUID().uuidString)"
         let defaults = try #require(UserDefaults(suiteName: suiteName))

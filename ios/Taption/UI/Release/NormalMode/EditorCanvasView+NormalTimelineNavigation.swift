@@ -61,38 +61,50 @@ extension EditorCanvasView {
     }
 
     func scrubGlobalCanvasTimelineNavigation(toFrame frame: Int, finished: Bool) {
-        releaseTransientEditingStateForNormalTimelineNavigationIfNeeded(
-            reason: "global_canvas_scrub",
-            source: "global_canvas"
-        )
+        let isStartingSession = !isGlobalCanvasScrubSessionActive
+        if isStartingSession {
+            isGlobalCanvasScrubSessionActive = true
+            releaseTransientEditingStateForNormalTimelineNavigationIfNeeded(
+                reason: "global_canvas_scrub",
+                source: "global_canvas"
+            )
+        }
+        if !finished, lastGlobalCanvasScrubFrame == frame {
+            return
+        }
+        lastGlobalCanvasScrubFrame = frame
         if editingTimelineSubtitleID != nil || isTimelineSubtitleTextFocused {
             suppressTimelineInlineTextFocusDuringUserNavigation = !finished
         }
-        logEditorInteractionTrace(
-            action: "timeline_scrub",
-            phase: finished ? "ended" : "changed",
-            source: "global_canvas",
-            fields: [
-                "target_frame": .int(frame),
-                "finished": .bool(finished),
-                "uses_zoomed_viewport": .bool(!timelineZoomState.isFitToView)
-            ],
-            flush: finished
-        )
+        if isStartingSession || finished {
+            logEditorInteractionTrace(
+                action: "timeline_scrub",
+                phase: finished ? "ended" : "changed",
+                source: "global_canvas",
+                fields: [
+                    "target_frame": .int(frame),
+                    "finished": .bool(finished),
+                    "uses_zoomed_viewport": .bool(!timelineZoomState.isFitToView)
+                ],
+                flush: finished
+            )
+        }
         timelineNavigationFocusFrame = frame
         subtitleEditorScrollFollowSource = .globalCanvas
         // CORE UX: global canvas drag and touch-widget drag must stay on the same navigation path.
-        // 삭제 금지 - touching on this surface should also keep playhead and selection synchronized,
-        // with edge behavior matching touch-widget playhead scrubs.
+        // During drag, preview is immediate; selection sync is committed on release.
         timelineSelectionFocusToken = nil
         onScrubTimelineNavigationToFrame(
             frame,
             finished,
             !timelineZoomState.isFitToView,
             false,
+            false,
             false
         )
         if finished {
+            isGlobalCanvasScrubSessionActive = false
+            lastGlobalCanvasScrubFrame = nil
             suppressTextEditingTransferForTimelineNavigationUntil = 0
             DispatchQueue.main.async {
                 self.suppressTimelineInlineTextFocusDuringUserNavigation = false
@@ -102,21 +114,31 @@ extension EditorCanvasView {
     }
 
     func scrubTrackpadPlayheadTimelineNavigation(toFrame frame: Int, finished: Bool) {
-        releaseTransientEditingStateForNormalTimelineNavigationIfNeeded(
-            reason: "trackpad_playhead_scrub",
-            source: "timeline_trackpad"
-        )
-        logEditorInteractionTrace(
-            action: "timeline_scrub",
-            phase: finished ? "ended" : "changed",
-            source: "timeline_trackpad",
-            fields: [
-                "target_frame": .int(frame),
-                "finished": .bool(finished),
-                "uses_zoomed_viewport": .bool(!timelineZoomState.isFitToView)
-            ],
-            flush: finished
-        )
+        let isStartingSession = !isTrackpadPlayheadScrubSessionActive
+        if isStartingSession {
+            isTrackpadPlayheadScrubSessionActive = true
+            releaseTransientEditingStateForNormalTimelineNavigationIfNeeded(
+                reason: "trackpad_playhead_scrub",
+                source: "timeline_trackpad"
+            )
+        }
+        if !finished, lastTrackpadPlayheadScrubFrame == frame {
+            return
+        }
+        lastTrackpadPlayheadScrubFrame = frame
+        if isStartingSession || finished {
+            logEditorInteractionTrace(
+                action: "timeline_scrub",
+                phase: finished ? "ended" : "changed",
+                source: "timeline_trackpad",
+                fields: [
+                    "target_frame": .int(frame),
+                    "finished": .bool(finished),
+                    "uses_zoomed_viewport": .bool(!timelineZoomState.isFitToView)
+                ],
+                flush: finished
+            )
+        }
         timelineNavigationFocusFrame = frame
         subtitleEditorScrollFollowSource = .timelineTrackpad
         // 삭제 금지: 현재 터치 위젯 드래그 시나리오는 이 경로가 정답이다.
@@ -126,9 +148,12 @@ extension EditorCanvasView {
             finished,
             !timelineZoomState.isFitToView,
             true,
+            true,
             true
         )
         if finished {
+            isTrackpadPlayheadScrubSessionActive = false
+            lastTrackpadPlayheadScrubFrame = nil
             suppressTextEditingTransferForTimelineNavigationUntil = 0
             DispatchQueue.main.async {
                 self.suppressTimelineInlineTextFocusDuringUserNavigation = false
