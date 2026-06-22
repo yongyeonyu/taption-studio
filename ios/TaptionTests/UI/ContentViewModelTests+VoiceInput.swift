@@ -92,6 +92,91 @@ extension ContentViewModelTests {
         }
     }
 
+    @Test func mediaOpenCommitsWaveformBeforeSlowVADCompletesAndKeepsProgressVisible() async {
+        let recorder = AutomationEventRecorder()
+        let speechRanges = [
+            WaveformSpeechRange(start: 0.3, end: 0.8),
+            WaveformSpeechRange(start: 1.1, end: 1.6),
+        ]
+        var speechRegionStartCount = 0
+        let model = ContentViewModel(
+            previewMode: false,
+            waveformLoader: { request in
+                Task.detached(priority: .userInitiated) {
+                    try? await Task.sleep(nanoseconds: 20_000_000)
+                    return WaveformAsyncLoader.makeResult(
+                        for: request,
+                        waveform: WaveformPeakResult(waveform: [0.1, 0.4, 0.9], duration: 2),
+                        elapsedMilliseconds: 20
+                    )
+                }
+            },
+            speechRegionLoader: { request in
+                speechRegionStartCount += 1
+                let requestID = request.requestID
+                return Task.detached(priority: .utility) {
+                    try? await Task.sleep(nanoseconds: 500_000_000)
+                    return WaveformSpeechRegionLoadResult(
+                        requestID: requestID,
+                        extraction: AudioSpeechRegionExtractionResult(
+                            speechRanges: speechRanges,
+                            duration: 2,
+                            detectorLabel: "WebRTC VAD (BSD)",
+                            detectorSource: "webrtc_vad_bsd"
+                        ),
+                        elapsedMilliseconds: 500,
+                        isCancelled: false
+                    )
+                }
+            },
+            automationLogger: { event, fields in
+                recorder.append(event, fields: fields)
+            }
+        )
+
+        model.loadVideo(from: URL(fileURLWithPath: "/tmp/large_media_waveform_first.mp4"))
+
+        #expect(model.waveformLoadState.isLoading)
+        #expect(model.waveformSpeechRegionLoadState == .idle)
+        #expect(speechRegionStartCount == 0)
+
+        await waitForViewModelTasks {
+            !model.waveformCache.isEmpty && speechRegionStartCount == 1
+        }
+
+        #expect(model.waveformPeaks == [0.1, 0.4, 0.9])
+        #expect(model.waveformCache.isEmpty == false)
+        #expect(speechRegionStartCount == 1)
+        #expect(model.waveformSpeechRanges.isEmpty)
+        if case .loading = model.waveformSpeechRegionLoadState {
+            // Expected while the slow VAD task is still running.
+        } else {
+            Issue.record("Expected VAD to be loading after waveform is visible but before slow VAD completion.")
+        }
+
+        await waitForViewModelTasks {
+            model.waveformSpeechRegionDisplayProgress > 0
+        }
+
+        #expect(model.waveformSpeechRegionDisplayProgress > 0)
+        #expect(model.waveformSpeechRegionDisplayProgress <= 0.95)
+
+        let events = recorder.events.map(\.0)
+        let waveformLoadedIndex = events.firstIndex(of: "waveform_loaded")
+        let vadStartedIndex = events.firstIndex(of: "waveform_speech_region_load_started")
+        #expect(waveformLoadedIndex != nil)
+        #expect(vadStartedIndex != nil)
+        if let waveformLoadedIndex, let vadStartedIndex {
+            #expect(waveformLoadedIndex < vadStartedIndex)
+        }
+
+        await waitForViewModelTasks {
+            model.waveformSpeechRanges == speechRanges
+        }
+
+        #expect(model.waveformSpeechRanges == speechRanges)
+    }
+
     @Test func waveformSpeechRegionProgressNotificationUpdatesLoadState() async {
         let model = ContentViewModel(
             previewMode: false,

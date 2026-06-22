@@ -638,9 +638,18 @@ Record results for every major patch.
 - [x] Recent project restore unchanged.
 - [x] VAD cache restore unchanged.
 - [x] Files/Photos mixed project restore unchanged.
-- [ ] Large file waveform appears before VAD completion.
-- [ ] VAD progress remains visible.
-- [ ] Temporary/project folders remain Files-visible.
+- [x] Large file waveform appears before VAD completion.
+- [x] VAD progress remains visible.
+  Proof: `mediaOpenCommitsWaveformBeforeSlowVADCompletesAndKeepsProgressVisible`
+  injects a slow speech-region loader and verifies waveform cache/peaks commit
+  before VAD completion, VAD remains in `loading`, display progress advances
+  above zero, and automation event order is `waveform_loaded` before
+  `waveform_speech_region_load_started`.
+- [x] Temporary/project folders remain Files-visible.
+  Proof: `TaptionTemporaryWorkspaceTests` verify `UIFileSharingEnabled` and
+  `LSSupportsOpeningDocumentsInPlace`, `Documents/TaptionTemporaryWorkspace`,
+  `Documents/project`, and app-launch directory creation. `validate_version.sh`
+  now also fails if the Files-visible plist keys are missing or false.
 
 ## Final Overnight Prompt
 

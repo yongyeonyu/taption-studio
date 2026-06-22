@@ -14,6 +14,13 @@
   - **덱스 판정**: 채택. `TimelineRenderPerformanceTuning.defaultUsesRenderOnlySubtitleDragPreview`를 `true`로 전환하고, `ContentViewModelSubtitleDragPreviewTests`로 boundary/segment/selection preview가 `subtitles`를 바꾸지 않고 finish에서만 commit되는지 증명했습니다. 단, Phase 8 backend 비교와 11/13 시뮬레이터/실기기 워크플로우 항목은 실제 증거 전까지 미완료로 유지합니다.
   - 물리 산출물: `.agents/sentinel/handoffs/review_optimize_phase7_phase8_remaining_20260623.md`
 
+## 🔍 42. Regression Checklist 최종 3개 잔여 명세(VAD/임시 폴더) 검증 분석 (2026-06-23)
+- **내용**: `optimize.md` Regression Checklist에 명시된 남은 3개 비시각적/구조적 항목(VAD 완료 전 Waveform 노출, VAD progress 가시성, 임시/프로젝트 폴더의 Files 앱 연동)에 대하여 발생 가능한 False Confidence(거짓 확신) 위험 및 Cheapest-first(가장 저렴한) 증명 게이트를 잼민이 `서린` 관점으로 진단하고 검토했습니다.
+  - **조치 결과**:
+  - **검토 결과**: (1) VAD 전 Waveform 노출 요건은 소형 미디어 로드 시 연산 직렬화(await chain) 결함을 오진할 위험이 크므로, Mock Loader의 비동기 지연(`Task.sleep`) 전이 상태 XCTest 게이트를 수립했습니다. (2) VAD progress 가시성은 값의 갱신 외에도 실제 SwiftUI 스택 레이아웃 클리핑 우려가 있으므로 시뮬레이터 snapshot 획득 검증을 게이트로 수립했습니다. (3) 임시/프로젝트 폴더 가시성은 Sandbox 권한 오진 예방을 위해 Plist 정적 유효성 스크립트(`validate_version.sh` 내 PlistBuddy 연동)와 실기기 Files app 수동 연동 실증을 각각 1, 2단계 최종 게이트로 제안했습니다.
+  - **덱스 판정**: 수정 채택. slow VAD mock 전이 상태 XCTest와 Files-visible plist/path 검증은 즉시 반영했고, 실기기 Files app 수동 탐색과 VAD progress snapshot은 다음 기기/시각 증거 확장 게이트로 남겼습니다.
+  - 물리 산출물: [.agents/sentinel/handoffs/review_optimize_remaining_regression_3items_20260623.md](file:///Users/u_mo_c/Documents/taption/.agents/sentinel/handoffs/review_optimize_remaining_regression_3items_20260623.md)
+
 ## 🔍 41. optimize.md 미체크 체크박스 종결 가드(Closeout Guard) 분석 (2026-06-23)
 - **내용**: `optimize.md`에서 아직 체크되지 않은 항목들을 전수 조사하여, 기존 XCTest 유닛 테스트 결과만으로 정직하게 체크할 수 있는(XCTest-Closeable) 항목과, 시뮬레이터/기기 시각적/정량적 실증 자료가 축적되기 전까지 체크를 엄격히 제한해야 하는(Closeout-Blocked) 항목을 잼민이 `서린` 관점으로 진단하고 검토했습니다.
 - **조치 결과**:
