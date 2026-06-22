@@ -1,3 +1,38 @@
+# 2026-06-22 immediate drag preview duplicate schedule trim
+
+## User Request
+
+- Execute the next patch after the drag preview logging hot-path trim.
+- Keep visible UI/UX and feature behavior unchanged.
+
+## Plan
+
+1. Keep boundary/diamond drag on the existing display-link preview path.
+2. For whole-segment move and multi-selection move, keep the immediate preview
+   publish path and remove the redundant display-link scheduling of the same
+   already-published frame ranges.
+3. Validate with focused drag manager tests, focused boundary ViewModel tests,
+   and a generic iOS build.
+
+## Validation Plan
+
+- `git diff --check`
+- focused `SubtitleFrameTrackGestureManagerTests`
+- focused ContentViewModel boundary/drag tests
+- generic iOS build
+
+## Validation Results
+
+- `git diff --check` passed.
+- focused `SubtitleFrameTrackGestureManagerTests` passed:
+  `ios/Reports/Logs/immediate-drag-preview-schedule-trim-gesture-tests-20260622.log`
+- focused ContentViewModel boundary/drag tests passed:
+  `ios/Reports/Logs/immediate-drag-preview-schedule-trim-contentviewmodel-boundary-tests-20260622.log`
+- generic iOS build passed:
+  `ios/Reports/Logs/immediate-drag-preview-schedule-trim-generic-build-20260622.log`
+
+---
+
 # 2026-06-22 drag preview logging hot-path trim
 
 ## User Request

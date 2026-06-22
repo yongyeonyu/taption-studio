@@ -95,7 +95,6 @@ extension SubtitleFrameTrackGestureManager {
         }
         segmentMoveSuppressesGapCandidateAttachment = resolution.suppressesGapCandidateAttachment
         applyBoundaryPreviewFrameRanges(resolution.movedFrameRanges)
-        dragPreviewClock.scheduleBoundaryFrameRanges(resolution.movedFrameRanges)
         applySegmentMoveInsertionCursorFrame(resolution.cursorFrame)
         applySegmentMoveInsertionCursorRange(resolution.cursorRange)
         applyBoundarySnapFeedback(resolution.snapFeedback)
@@ -608,7 +607,6 @@ extension SubtitleFrameTrackGestureManager {
             context: dragContext
         )
         applyBoundaryPreviewFrameRanges(movedFrameRanges)
-        dragPreviewClock.scheduleBoundaryFrameRanges(movedFrameRanges)
         applySegmentMoveInsertionCursorFrame(insertionCursorFrame)
         let selectionMinStart = movedFrameRanges.values.map(\.startFrame).min() ?? effectiveTargetStartFrame
         let fallbackSelectionDurationFrames = max(1, selection.endFrame - selection.startFrame)
