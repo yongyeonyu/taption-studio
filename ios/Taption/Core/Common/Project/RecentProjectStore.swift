@@ -93,6 +93,7 @@ struct RecentProjectStore {
     private let defaults: UserDefaults
     private let storageKey: String
     private let storageURL: URL?
+    private let legacyStorageURL: URL?
     private let fileManager: FileManager
     private let limit: Int
 
@@ -101,22 +102,30 @@ struct RecentProjectStore {
         storageKey: String = "easy_caption.recent_projects.v1",
         limit: Int = 10,
         storageURL: URL? = nil,
+        legacyStorageURL: URL? = nil,
         fileManager: FileManager = .default
     ) {
         self.defaults = defaults
         self.storageKey = storageKey
         self.fileManager = fileManager
-        self.storageURL = storageURL ?? (defaults === UserDefaults.standard
+        let resolvedStorageURL = storageURL ?? (defaults === UserDefaults.standard
             ? TaptionTemporaryWorkspace.recentProjectsStoreURL(fileManager: fileManager)
+            : nil)
+        self.storageURL = resolvedStorageURL
+        self.legacyStorageURL = legacyStorageURL ?? (storageURL == nil && defaults === UserDefaults.standard
+            ? TaptionTemporaryWorkspace.legacyRecentProjectsStoreURL(fileManager: fileManager)
             : nil)
         self.limit = max(1, limit)
     }
 
     func load() -> [RecentProjectEntry] {
         if let storageURL {
-            if let data = try? Data(contentsOf: storageURL),
-               let entries = try? JSONDecoder().decode([RecentProjectEntry].self, from: data) {
+            if let entries = loadEntries(from: storageURL) {
                 return normalized(entries)
+            }
+
+            if let legacyEntries = migrateLegacyFileBackedStoreIfNeeded(to: storageURL) {
+                return legacyEntries
             }
 
             guard !fileManager.fileExists(atPath: storageURL.path),
@@ -278,6 +287,29 @@ struct RecentProjectStore {
             return nil
         }
         return normalized(entries)
+    }
+
+    private func loadEntries(from url: URL) -> [RecentProjectEntry]? {
+        guard let data = try? Data(contentsOf: url),
+              let entries = try? JSONDecoder().decode([RecentProjectEntry].self, from: data) else {
+            return nil
+        }
+        return normalized(entries)
+    }
+
+    private func migrateLegacyFileBackedStoreIfNeeded(to storageURL: URL) -> [RecentProjectEntry]? {
+        guard !fileManager.fileExists(atPath: storageURL.path),
+              let legacyStorageURL,
+              legacyStorageURL.standardizedFileURL.path != storageURL.standardizedFileURL.path,
+              fileManager.fileExists(atPath: legacyStorageURL.path),
+              let legacyEntries = loadEntries(from: legacyStorageURL),
+              !legacyEntries.isEmpty else {
+            return nil
+        }
+
+        save(legacyEntries)
+        try? fileManager.removeItem(at: legacyStorageURL)
+        return normalized(legacyEntries)
     }
 
     private func normalized(_ entries: [RecentProjectEntry]) -> [RecentProjectEntry] {

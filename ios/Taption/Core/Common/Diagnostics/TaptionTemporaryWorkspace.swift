@@ -21,7 +21,21 @@ enum TaptionTemporaryWorkspace {
         fileManager: FileManager = .default,
         baseDirectoryURL: URL? = nil
     ) -> URL {
-        (baseDirectoryURL ?? fileManager.temporaryDirectory)
+        (baseDirectoryURL ?? defaultBaseDirectory(fileManager: fileManager))
+            .appendingPathComponent(rootFolderName, isDirectory: true)
+    }
+
+    private nonisolated static func defaultBaseDirectory(
+        fileManager: FileManager = .default
+    ) -> URL {
+        fileManager.urls(for: .documentDirectory, in: .userDomainMask).first
+            ?? fileManager.temporaryDirectory
+    }
+
+    nonisolated static func legacyRootDirectory(
+        fileManager: FileManager = .default
+    ) -> URL {
+        fileManager.temporaryDirectory
             .appendingPathComponent(rootFolderName, isDirectory: true)
     }
 
@@ -78,6 +92,14 @@ enum TaptionTemporaryWorkspace {
         baseDirectoryURL: URL? = nil
     ) -> URL {
         recentProjectsDirectory(fileManager: fileManager, baseDirectoryURL: baseDirectoryURL)
+            .appendingPathComponent("recent_projects.json", isDirectory: false)
+    }
+
+    nonisolated static func legacyRecentProjectsStoreURL(
+        fileManager: FileManager = .default
+    ) -> URL {
+        legacyRootDirectory(fileManager: fileManager)
+            .appendingPathComponent("RecentProjects", isDirectory: true)
             .appendingPathComponent("recent_projects.json", isDirectory: false)
     }
 

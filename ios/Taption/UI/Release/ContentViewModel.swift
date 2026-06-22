@@ -469,6 +469,7 @@ final class ContentViewModel: ObservableObject {
         let resolvedEditorInterfaceSettingsStore = editorInterfaceSettingsStore ?? EditorInterfaceSettingsStore()
         let resolvedEditorInterfaceUserSettingsStore = editorInterfaceUserSettingsStore ?? EditorInterfaceUserSettingsStore()
         let resolvedSubtitleStyleUserSettingsStore = subtitleStyleUserSettingsStore ?? SubtitleStyleUserSettingsStore()
+        Self.prepareUserVisibleStorage(localProjectStore: resolvedLocalProjectStore)
         _ = CustomFontLibraryCatalog.registeredSnapshot(forceReload: true)
         let initialSubtitleStyleSettings = Self.initialSubtitleStyleSettings(
             defaultSettings: subtitleStyleSettings,
@@ -633,6 +634,19 @@ final class ContentViewModel: ObservableObject {
         }
 
         invalidateTimelineCache()
+    }
+
+    private nonisolated static func prepareUserVisibleStorage(
+        localProjectStore: LocalAISSProjectStore
+    ) {
+        let temporaryRoot = TaptionTemporaryWorkspace.rootDirectory()
+        try? TaptionTemporaryWorkspace.ensureDirectory(temporaryRoot)
+        try? TaptionTemporaryWorkspace.ensureDirectory(localProjectStore.projectDirectoryURL)
+
+        var excludedTemporaryRoot = temporaryRoot
+        var resourceValues = URLResourceValues()
+        resourceValues.isExcludedFromBackup = true
+        try? excludedTemporaryRoot.setResourceValues(resourceValues)
     }
 
     deinit {

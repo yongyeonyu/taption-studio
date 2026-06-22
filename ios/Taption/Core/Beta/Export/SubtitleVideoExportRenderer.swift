@@ -254,13 +254,14 @@ enum SubtitleVideoExportRenderer {
                 fileType: fileType(for: plan.outputFormat),
                 outputSettings: preferredWriterOutputSettings(
                     format: plan.outputFormat,
-                    size: CGSize(width: plan.renderWidth, height: plan.renderHeight)
+                    size: CGSize(width: plan.renderWidth, height: plan.renderHeight),
+                    fps: plan.fps
                 ),
                 reportProgress: reportProgress
             )
             return outputURL
         } catch let error as SubtitleVideoExportRenderError {
-            if error == .cancelled || plan.outputFormat == .mp4 {
+            if !shouldRetryWithFallback(error: error, format: plan.outputFormat) {
                 throw error
             }
             try await render(
@@ -271,7 +272,8 @@ enum SubtitleVideoExportRenderer {
                 fileType: fileType(for: plan.outputFormat),
                 outputSettings: fallbackWriterOutputSettings(
                     format: plan.outputFormat,
-                    size: CGSize(width: plan.renderWidth, height: plan.renderHeight)
+                    size: CGSize(width: plan.renderWidth, height: plan.renderHeight),
+                    fps: plan.fps
                 ),
                 reportProgress: reportProgress
             )
@@ -1296,37 +1298,27 @@ enum SubtitleVideoExportRenderer {
         }
     }
 
-    private nonisolated static func preferredWriterOutputSettings(
+    nonisolated static func preferredWriterOutputSettings(
         format: EditorInterfaceSettings.VideoExportFormat,
-        size: CGSize
+        size: CGSize,
+        fps: Double
     ) -> [String: Any] {
         switch format {
         case .mp4:
-            return [
-                AVVideoCodecKey: AVVideoCodecType.h264,
-                AVVideoWidthKey: Int(size.width),
-                AVVideoHeightKey: Int(size.height)
-            ]
+            return writerOutputSettings(codec: .hevc, size: size, fps: fps)
         case .mov:
-            return [
-                AVVideoCodecKey: AVVideoCodecType.hevcWithAlpha,
-                AVVideoWidthKey: Int(size.width),
-                AVVideoHeightKey: Int(size.height)
-            ]
+            return writerOutputSettings(codec: .hevcWithAlpha, size: size, fps: fps)
         }
     }
 
-    private nonisolated static func fallbackWriterOutputSettings(
+    nonisolated static func fallbackWriterOutputSettings(
         format: EditorInterfaceSettings.VideoExportFormat,
-        size: CGSize
+        size: CGSize,
+        fps: Double
     ) -> [String: Any] {
         switch format {
         case .mp4:
-            return [
-                AVVideoCodecKey: AVVideoCodecType.h264,
-                AVVideoWidthKey: Int(size.width),
-                AVVideoHeightKey: Int(size.height)
-            ]
+            return writerOutputSettings(codec: .h264, size: size, fps: fps)
         case .mov:
             return [
                 AVVideoCodecKey: AVVideoCodecType.proRes4444,
@@ -1334,6 +1326,44 @@ enum SubtitleVideoExportRenderer {
                 AVVideoHeightKey: Int(size.height)
             ]
         }
+    }
+
+    private nonisolated static func shouldRetryWithFallback(
+        error: SubtitleVideoExportRenderError,
+        format: EditorInterfaceSettings.VideoExportFormat
+    ) -> Bool {
+        guard error != .cancelled else { return false }
+        switch format {
+        case .mp4:
+            switch error {
+            case .writerUnavailable, .unsupportedVideoCodec, .writerInputUnavailable:
+                return true
+            case .pixelBufferPoolUnavailable, .pixelBufferCreationFailed, .appendFailed, .finalizeFailed, .cancelled:
+                return false
+            }
+        case .mov:
+            return true
+        }
+    }
+
+    private nonisolated static func writerOutputSettings(
+        codec: AVVideoCodecType,
+        size: CGSize,
+        fps: Double
+    ) -> [String: Any] {
+        var settings: [String: Any] = [
+            AVVideoCodecKey: codec,
+            AVVideoWidthKey: Int(size.width),
+            AVVideoHeightKey: Int(size.height)
+        ]
+        if codec == .hevc || codec == .h264 {
+            let expectedFrameRate = Int(max(1, fps.rounded()))
+            settings[AVVideoCompressionPropertiesKey] = [
+                AVVideoExpectedSourceFrameRateKey: expectedFrameRate,
+                AVVideoAllowFrameReorderingKey: false
+            ]
+        }
+        return settings
     }
 
     private nonisolated static func clampedWidth(_ width: Int) -> Int {

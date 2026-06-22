@@ -62,6 +62,49 @@ struct RecentProjectStoreTests {
         #expect(store.load().isEmpty)
     }
 
+    @Test func fileBackedStoreMigratesLegacyTemporaryWorkspaceFile() throws {
+        let suiteName = "RecentProjectStoreTests.\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suiteName))
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+        let baseDirectory = FileManager.default.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString, isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: baseDirectory) }
+        let storageURL = baseDirectory
+            .appendingPathComponent("Documents", isDirectory: true)
+            .appendingPathComponent("TaptionTemporaryWorkspace", isDirectory: true)
+            .appendingPathComponent("RecentProjects", isDirectory: true)
+            .appendingPathComponent("recent_projects.json", isDirectory: false)
+        let legacyStorageURL = baseDirectory
+            .appendingPathComponent("tmp", isDirectory: true)
+            .appendingPathComponent("TaptionTemporaryWorkspace", isDirectory: true)
+            .appendingPathComponent("RecentProjects", isDirectory: true)
+            .appendingPathComponent("recent_projects.json", isDirectory: false)
+        try FileManager.default.createDirectory(
+            at: legacyStorageURL.deletingLastPathComponent(),
+            withIntermediateDirectories: true
+        )
+        let entry = RecentProjectEntry(
+            id: "/tmp/LegacyFile.aissproj",
+            displayName: "LegacyFile",
+            path: "/tmp/LegacyFile.aissproj",
+            bookmarkData: nil,
+            lastOpenedAt: Date(timeIntervalSince1970: 12),
+            sourceKind: .aissProject
+        )
+        try JSONEncoder().encode([entry]).write(to: legacyStorageURL)
+
+        let store = RecentProjectStore(
+            defaults: defaults,
+            storageURL: storageURL,
+            legacyStorageURL: legacyStorageURL
+        )
+        let entries = store.load()
+
+        #expect(entries.map(\.displayName) == ["LegacyFile"])
+        #expect(FileManager.default.fileExists(atPath: storageURL.path))
+        #expect(!FileManager.default.fileExists(atPath: legacyStorageURL.path))
+    }
+
     @Test func recordProjectKeepsLatestFirstDeduplicatesAndCaps() throws {
         let suiteName = "RecentProjectStoreTests.\(UUID().uuidString)"
         let defaults = try #require(UserDefaults(suiteName: suiteName))

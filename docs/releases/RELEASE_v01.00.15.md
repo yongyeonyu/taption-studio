@@ -6,11 +6,11 @@ Base branch: `main`
 Immediately previous release: `v01.00.14`
 Release app version: `01.00.15`
 Document version: `01.00.15-ios`
-TestFlight build number: `52`
+TestFlight build number: `53`
 
 ## Summary
 
-v01.00.15 build 52 is the performance, project-browser, source-layout,
+v01.00.15 build 53 is the performance, project-browser, source-layout,
 last-edited-marker, drag/video-info, and video touch cleanup hotfix release for
 the Taption iPad subtitle editor.
 
@@ -71,10 +71,11 @@ low-risk keyboard-preserving video/volume touch cleanup.
 - `cd ios && xcodebuild test -project taption.xcodeproj -scheme Taption -destination 'platform=iOS Simulator,name=iPad Air 13-inch (M4)' -only-testing:TaptionTests/EditorTextInputNavigationControllerTests -only-testing:TaptionTests/KeyboardNavigationOverlayPolicyTests -quiet`
 - `cd ios && xcodebuild test -project taption.xcodeproj -scheme Taption -destination 'platform=iOS Simulator,name=iPad Air 11-inch (M4)' -parallel-testing-enabled NO -only-testing:TaptionTests/AudioSpeechRegionExtractorTests -only-testing:TaptionTests/WaveformSpeechRegionAsyncLoaderTests -only-testing:TaptionTests/WaveformSpeechOverlayLayoutTests -only-testing:TaptionTests/ContentViewModelTests/waveformSpeechRegionLoaderPublishesDetectedRangesAndProgress -only-testing:TaptionTests/ContentViewModelTests/waveformSpeechRegionLoaderClearsRangesWhenDisabled -only-testing:TaptionTests/ContentViewModelTests/playheadScrubSnapsToVADSpeechRanges -quiet`
 - `cd ios && xcodebuild -project taption.xcodeproj -scheme Taption -destination 'generic/platform=iOS' build -quiet`
-- `cd ios && ARCHIVE_PATH="$PWD/Reports/Archives/Taption-01.00.15-52.xcarchive" ALLOW_PROVISIONING_UPDATES=1 Scripts/archive_testflight.sh`
-- `cd ios && ARCHIVE_PATH="$PWD/Reports/Archives/Taption-01.00.15-52.xcarchive" EXPORT_PATH="$PWD/Reports/TestFlightExport/01.00.15-52" ALLOW_PROVISIONING_UPDATES=1 Scripts/export_testflight_ipa.sh`
-- `cd ios && IPA_PATH="$PWD/Reports/TestFlightExport/01.00.15-52/Taption.ipa" Scripts/upload_testflight.sh`
-- App Store Connect result: `VALID` / `INTERNAL_ONLY`, delivery UUID
+- `cd ios && ARCHIVE_PATH="$PWD/Reports/Archives/Taption-01.00.15-53.xcarchive" ALLOW_PROVISIONING_UPDATES=1 Scripts/archive_testflight.sh`
+- `cd ios && ARCHIVE_PATH="$PWD/Reports/Archives/Taption-01.00.15-53.xcarchive" EXPORT_PATH="$PWD/Reports/TestFlightExport/01.00.15-53" ALLOW_PROVISIONING_UPDATES=1 Scripts/export_testflight_ipa.sh`
+- `cd ios && IPA_PATH="$PWD/Reports/TestFlightExport/01.00.15-53/Taption.ipa" Scripts/upload_testflight.sh`
+- App Store Connect result for build `53` is captured from the live upload step.
+- Previous build `52` result: `VALID` / `INTERNAL_ONLY`, delivery UUID
   `d5aca64c-55a9-4bc4-960b-15a507289f4a`.
 
 ## Notes

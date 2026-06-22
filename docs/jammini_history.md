@@ -7,6 +7,35 @@
 
 ---
 
+## 🔍 28. 타임라인 및 재생 성능 병목 Owner Map 진단 (2026-06-23)
+- **내용**: 재생 및 스크롤 시의 ProMotion 120Hz 타임라인 성능 병목 현상을 해결하기 위해 현재 적용된 최적화 항목과 향후 추가 예정인 렌더링/VAD 캐싱/GPU 가속 전환 항목을 잼민이 `한결` 관점으로 진단하고 정리했습니다.
+- **조치 결과**:
+  - **이미 적용된 항목**: (1) displayLink ticking을 전체 뷰 무효화와 분리하고 GPU translate(`.transformEffect`)만으로 이동시키는 Playback Render Clock Isolation, (2) AVPlayer Observer 주기를 1/10s~1/30s로 감축하고 정지 시 최종 Offset을 Settle하는 snap-back 방지, (3) AVPlayerLayer preview 복구 및 AV1 Transcoding 파이프라인 정착, (4) Seeking 및 Touch event coalescing 처리, (5) Waveform Column Caching을 매핑했습니다.
+  - **미적용/과도기 항목**: (6) DetailedWaveformView에서 VAD snapped range 연산을 매 프레임 반복 호출하는 성능 누수 방지, (7) SubtitleFrameTrackView의 On-Demand Handles Mount 기능(기본값 false) 안정화 및 활성화, (8) SwiftUI 드로잉 병목을 우회하여 CAShapeLayer 기반으로 렌더링하는 CALayer/Metal backend 전환을 제안했습니다.
+  - 물리 산출물: `.agents/sentinel/handoffs/performance_owner_map_20260623.md`
+
+## 🔍 27. Files 앱 내 임시 및 프로젝트 폴더 가시성 확보 감사 (2026-06-23)
+- **내용**: iPad Files(파일) 앱에서 Taption 에디터의 임시파일과 프로젝트 파일들이 보일 수 있게 해달라는 요구사항에 따라, Info.plist의 파일 공유 키 설정, LocalAISSProjectStore의 Documents/project 디렉토리, TaptionTemporaryWorkspace의 임시 폴더 수명주기를 잼민이 `한결` 관점으로 진단하고 발송했습니다.
+- **조치 결과**:
+  - **원인 및 방안**: (1) Info.plist 파일에 `UIFileSharingEnabled`와 `LSSupportsOpeningDocumentsInPlace` 키를 동시에 추가해야 Files 앱에 Taption 디렉토리가 생성되는 것을 규명했고, (2) `LocalAISSProjectStore`는 이미 `Documents/project/` 하위에 위치하여 Info.plist 설정 시 자동 노출되지만, (3) `TaptionTemporaryWorkspace`는 시스템 임시 폴더(`/tmp/`)에 숨어 있어 보이지 않는 것을 확인하여 Documents 하위로 rootDirectory를 이동하는 패치안을 수립했습니다.
+  - **회귀 위험 검토**: 임시 폴더를 Documents 하위로 옮기면 OS의 자동 디스크 정리 혜택을 받지 못해 **저장 공간 부족 크래시(Storage Leak)**가 발생할 수 있음을 규명하고, 앱 종료/기동 시 강제 Pruning 정책 도입과 recent_projects.json 등 기존 파일의 경로 마이그레이션 보장 등 안전 장치를 마련했습니다.
+  - 물리 산출물: `.agents/sentinel/handoffs/review_files_app_visibility_and_temp_folders_20260623.md`
+
+## 🔍 26. SRT Save 원본 파일 인플레이스(In-place) 업데이트 누락 진단 (2026-06-23)
+- **내용**: 사용자가 자막 편집 후 저장을 눌렀음에도 원본 SRT 파일이 직접 덮어써지지 않고 다른 이름으로 저장(사본) 시트가 뜨거나 내부 프로젝트 전용 파일에만 쓰이는 이슈에 대하여, ContentView의 fileImporter 연동부, sandbox 보안 scope 권한 수명, selectedSrtURL 및 activeSRTSaveURL의 분기를 잼민이 `한결` 관점으로 수립하여 발송했습니다.
+- **조치 결과**:
+  - **원인 분석**: (1) 프로젝트 모드일 때는 `saveLoadedAISSProjectFinalTrackIfNeeded()`에 의해 원본 파일이 아닌 프로젝트 내부의 `final.srt`가 우선 저장되는 점, (2) 일반 SRT 파일 열기는 `Save`가 `selectedSrtURL`에 직접 쓰도록 되어 있지만, SwiftUI `fileImporter` 경로가 iOS 문서 피커의 copy/import 성격을 타면 앱이 원본이 아닌 가져온 복사본 URL을 보유할 수 있는 점을 좁혔습니다.
+  - **덱스 채택 패치**: 메인 파일 열기 UI를 `UIDocumentPickerViewController(forOpeningContentTypes:asCopy: false)` 기반 wrapper로 전환하여, Files에서 연 SRT의 원본 URL/security scope를 유지하고 이후 `Save`가 같은 위치의 원본 SRT를 직접 업데이트하도록 수정했습니다.
+  - 물리 산출물: `.agents/sentinel/handoffs/review_SRT_save_original_file_20260623.md`
+
+## 🔍 25. 자막 비디오 내보내기 HEVC/GPU 하드웨어 코덱성능 감사 (2026-06-23)
+- **내용**: 대표님이 지적하신 자막 비디오 내보내기 렌더링 성능 저하 문제를 진단하기 위해 H.265 (HEVC) GPU/HW 가속 코덱 사용 메커니즘, 코덱 설정, Core Animation 레이어 트리 합성 병목, 그리고 렌더 속도 향상을 위한 패치 방안을 잼민이 `한결` 관점으로 수립하여 발송했습니다.
+- **조치 결과**:
+  - **코덱 현황**: `SubtitleVideoExportRenderer`는 MOV 내보내기 시 H.265+Alpha(`hevcWithAlpha`) 하드웨어 코덱을, `BurnedSubtitleVideoExportRenderer`는 `AVAssetExportSession`에 HEVC 프리셋(`HEVCHighestQuality` 등)을 전달하여 물리적으로 H.265 GPU 인코딩을 우선 탑재하고 있음을 규명했습니다.
+  - **속도 저하 원인**: (1) 디바이스 성능 프로파일에 따라 `allowsMultiPass = true`가 강제 켜짐으로 인해 2-Pass 분석 오버헤드가 발생하여 속도가 2배 이상 저하되는 점, (2) `AVVideoCompositionCoreAnimationTool`을 사용하면서 수백 개의 자막에 대해 `CALayer`를 개별 생성하여 매 프레임 opacity 애니메이션을 연산하고 CPU Core Graphics 래스터화 이미지를 밀어 넣음으로써 발생하는 병목을 찾아냈습니다.
+  - **패치 제안**: H.265 Multi-Pass 옵션을 `false`로 고정하는 즉각적인 2배 속도 개선안과, 다중 레이어 합성을 Dynamic reuse 방식 또는 Core Image GPU compositing으로 전환하는 최적화 패치 경로를 제안했습니다.
+  - 물리 산출물: `.agents/sentinel/handoffs/review_subtitle_video_export_HEVC_GPU_codec_20260623.md`
+
 ## 🔍 24. 자막 핸들 가시성, 저장 광고 회귀 및 무음 갭 흡수 Normalization 리뷰 (2026-06-23)
 - **내용**: 자막을 삭제하여 무음 gap이 생겼을 때 양옆 자막의 핸들 및 가이드라인이 소실되는 이슈와 저장 팝업 후 다음 저장 시 광고가 미송출되는 회귀 문제를 진단하고, 4프레임 이하의 무음 갭을 양옆 실제 자막으로 흡수시키는 import/load normalization 아키텍처 및 에지 케이스 검증 가이드를 잼민이 `한결` / `서린` 관점으로 수립하여 발송했습니다.
 - **조치 결과**:

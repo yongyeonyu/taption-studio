@@ -30,7 +30,7 @@ struct BurnedSubtitleVideoEncodingPolicyTests {
         )
 
         #expect(policy.presetCandidates.contains(AVAssetExportPresetHEVCHighestQuality))
-        #expect(policy.allowsMultiPass)
+        #expect(!policy.allowsMultiPass)
     }
 
     @Test func safeDeviceProfileDisablesMultiPass() {

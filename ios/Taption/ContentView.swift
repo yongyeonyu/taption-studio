@@ -102,6 +102,10 @@ struct ContentView: View {
         )
     }
 
+    private var importPickerPresentationBinding: Binding<Bool> {
+        model.previewMode ? .constant(false) : $model.isImportPickerPresented
+    }
+
     @ViewBuilder
     private var subtitleVideoExportPickerSheet: some View {
         if let exportURL = model.subtitleVideoExportPreparedURL {
@@ -217,11 +221,13 @@ struct ContentView: View {
                 ) { result in
                     model.handleSRTExportCompletion(result)
                 }
-                .fileImporter(
-                    isPresented: model.previewMode ? .constant(false) : $model.isImportPickerPresented,
-                    allowedContentTypes: model.importPickerAllowedContentTypes,
-                    allowsMultipleSelection: model.importPickerAllowsMultipleSelection,
-                    onCompletion: model.handleImportPickerResult
+                .modifier(
+                    FileOpenPickerPresenter(
+                        isPresented: importPickerPresentationBinding,
+                        allowedContentTypes: model.importPickerAllowedContentTypes,
+                        allowsMultipleSelection: model.importPickerAllowsMultipleSelection,
+                        onCompletion: model.handleImportPickerResult
+                    )
                 )
                 .background {
                     Color.clear.sheet(
@@ -599,6 +605,65 @@ struct ContentView: View {
                 model.isPlayheadSnapped = snapped
             }
         )
+    }
+}
+
+private struct FileOpenPickerView: UIViewControllerRepresentable {
+    let allowedContentTypes: [UTType]
+    let allowsMultipleSelection: Bool
+    let onCompletion: (Result<[URL], Error>) -> Void
+
+    func makeUIViewController(context: Context) -> UIDocumentPickerViewController {
+        let picker = UIDocumentPickerViewController(
+            forOpeningContentTypes: allowedContentTypes,
+            asCopy: false
+        )
+        picker.allowsMultipleSelection = allowsMultipleSelection
+        picker.delegate = context.coordinator
+        return picker
+    }
+
+    func updateUIViewController(_ uiViewController: UIDocumentPickerViewController, context: Context) {
+        uiViewController.allowsMultipleSelection = allowsMultipleSelection
+    }
+
+    func makeCoordinator() -> Coordinator {
+        Coordinator(onCompletion: onCompletion)
+    }
+
+    final class Coordinator: NSObject, UIDocumentPickerDelegate {
+        private let onCompletion: (Result<[URL], Error>) -> Void
+
+        init(onCompletion: @escaping (Result<[URL], Error>) -> Void) {
+            self.onCompletion = onCompletion
+        }
+
+        func documentPicker(_ controller: UIDocumentPickerViewController, didPickDocumentsAt urls: [URL]) {
+            onCompletion(.success(urls))
+        }
+
+        func documentPickerWasCancelled(_ controller: UIDocumentPickerViewController) {
+            onCompletion(.failure(CocoaError(.userCancelled)))
+        }
+    }
+}
+
+private struct FileOpenPickerPresenter: ViewModifier {
+    @Binding var isPresented: Bool
+    let allowedContentTypes: [UTType]
+    let allowsMultipleSelection: Bool
+    let onCompletion: (Result<[URL], Error>) -> Void
+
+    func body(content: Content) -> some View {
+        content.background {
+            Color.clear.sheet(isPresented: $isPresented) {
+                FileOpenPickerView(
+                    allowedContentTypes: allowedContentTypes,
+                    allowsMultipleSelection: allowsMultipleSelection,
+                    onCompletion: onCompletion
+                )
+            }
+        }
     }
 }
 

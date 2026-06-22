@@ -1,0 +1,517 @@
+# Taption Performance Optimization And Metal Full Migration Plan
+
+## Purpose
+
+Taption's editor should feel light, immediate, and smooth on iPad. The current performance goal is not a small cleanup pass. The target is a staged but complete migration of the timeline/editor 2D rendering path from SwiftUI-heavy rendering to a Metal-backed renderer, with CPU work minimized and ProMotion-class playback/drag responsiveness validated.
+
+This document is the overnight execution checklist. It is intended to be used as the working goal for performance optimization, simulator validation, and eventual real iPad verification.
+
+## Non-Negotiable Guardrails
+
+- Do not change visible UI/UX without explicit approval.
+- Do not add, remove, rename, or redesign product features.
+- Do not change user-visible app copy unless the task explicitly requires it.
+- Apply performance improvements to both normal mode and edit mode.
+- Preserve save, ad, project, subtitle import/export, autosave, VAD cache, and recent project behavior.
+- Preserve playhead center-lock behavior during playback in both normal mode and edit mode.
+- Preserve text editing focus, keyboard behavior, popups, and overlay behavior.
+- Keep SwiftUI fallback available through `AISS_TIMELINE_RENDER_BACKEND=swiftui`.
+- Treat simulator proof and real-device proof separately.
+- Do not claim performance improvement without before/after evidence.
+
+## Current Known State
+
+Already applied or partially applied:
+
+- Playback render clock isolation through `TimelinePlaybackRenderClock`.
+- AVPlayer observer cadence reduction.
+- `LightweightVideoPlayerView` using `AVPlayerLayer`.
+- Playback performance diagnostics through `playback_performance_sample`.
+- Timeline frame-drop diagnostics through `timeline_playback_render_frame_drop`.
+- Render packet diagnostics through `timeline_render_packet_sample`.
+- `TimelineRenderPacket` skeleton.
+- `TimelineRenderSurfaceView` backend switch skeleton.
+- `TimelineLayerSurfaceView` skeleton.
+- `TimelineMetalSurfaceView` skeleton.
+- `TimelineInputRouter` skeleton with hit-test and coalesced/predicted touch support.
+- `TimelineScrubSeekCoalescer`.
+- Waveform low-resolution cache.
+- Detailed waveform column memoization.
+- Playhead snap candidate cache.
+- VAD capacity reservation.
+
+Still pending or incomplete:
+
+- Default timeline backend is still `swiftui`.
+- Layer/Metal backends do not yet own the full timeline 2D surface.
+- Metal currently draws only a narrow primitive subset.
+- Waveform and VAD overlays are still SwiftUI `Canvas`-driven.
+- Ruler, handles, arrows, diamonds, global canvas, snap feedback, and insertion cursor are not fully Metal-owned.
+- Subtitle drag preview can still trigger heavy model updates.
+- On-demand handle/chrome flags exist but are not default.
+- VAD speech-range snapping/merge can still be computed during render.
+- Touch/pencil routing is not yet fully detached from SwiftUI hit-testing.
+
+## Owner Files
+
+Primary render and timeline owners:
+
+- `ios/Taption/Core/Common/Utilities/TimelineRenderPerformanceTuning.swift`
+- `ios/Taption/UI/Release/TimelineRenderPacket.swift`
+- `ios/Taption/UI/Release/TimelineRenderSurfaceView.swift`
+- `ios/Taption/UI/Release/TimelineLayerSurfaceView.swift`
+- `ios/Taption/UI/Release/TimelineMetalSurfaceView.swift`
+- `ios/Taption/UI/Release/TimelineViewportCanvas.swift`
+- `ios/Taption/UI/Release/SubtitleFrameTrackView.swift`
+- `ios/Taption/UI/Release/VideoTimelinePanels.swift`
+
+Input and gesture owners:
+
+- `ios/Taption/UI/Release/TimelineInputRouter.swift`
+- `ios/Taption/UI/Release/TimelineTrackpadTouchSurface.swift`
+- `ios/Taption/UI/Release/TimelineTrackpadView.swift`
+- `ios/Taption/UX/Release/TimelineTrackpadGesturePolicy.swift`
+- `ios/Taption/UI/Release/SubtitleFrameTrackGestureManager.swift`
+- `ios/Taption/UI/Release/SubtitleFrameTrackGestureManager+Drag.swift`
+- `ios/Taption/UI/Release/ContentViewModel+SubtitleDrag.swift`
+
+Playback owners:
+
+- `ios/Taption/UX/Release/PlaybackRefreshClock.swift`
+- `ios/Taption/UX/Release/PlaybackPerformanceMonitor.swift`
+- `ios/Taption/UX/Release/VideoPlaybackUXController.swift`
+- `ios/Taption/UI/Release/ContentViewModel+Playback.swift`
+- `ios/Taption/UI/Release/LightweightVideoPlayerView.swift`
+
+Waveform/VAD owners:
+
+- `ios/Taption/UI/Release/WaveformPanelView.swift`
+- `ios/Taption/UI/Release/DetailedWaveformView.swift`
+- `ios/Taption/Core/Release/Media/WaveformLowResolutionCache.swift`
+- `ios/Taption/Core/Release/Media/WaveformAsyncLoader.swift`
+- `ios/Taption/Core/Release/Media/WaveformSpeechRegionAsyncLoader.swift`
+- `ios/Taption/Core/Release/Media/AudioSpeechRegionExtractor.swift`
+
+Focused test owners:
+
+- `ios/TaptionTests/UX/TimelineRenderPacketTests.swift`
+- `ios/TaptionTests/UX/PlaybackRefreshClockTests.swift`
+- `ios/TaptionTests/UX/PlaybackPerformanceMonitorTests.swift`
+- `ios/TaptionTests/UX/TimelineTrackpadGesturePolicyTests.swift`
+- `ios/TaptionTests/UX/TimelineViewportStateTests.swift`
+- `ios/TaptionTests/UX/WaveformVisibleRegionLayoutTests.swift`
+- `ios/TaptionTests/UX/WaveformSpeechOverlayLayoutTests.swift`
+- `ios/TaptionTests/UI/SubtitleFrameTrackGestureManagerTests.swift`
+
+## Baseline Measurement
+
+Before implementing performance patches, capture a baseline.
+
+### Simulator Targets
+
+- iPad Air 11-inch simulator.
+- iPad Pro 13-inch simulator.
+
+### Required Scenarios
+
+1. Launch app.
+2. Load large video plus large SRT, or equivalent local fixture.
+3. Playback for 60 seconds.
+4. Waveform scrub 20 times.
+5. Global canvas drag 20 times.
+6. Subtitle boundary drag 20 times.
+7. Diamond/segment move 20 times.
+8. Zoom in and out while many subtitle segments are visible.
+9. Repeat in normal mode.
+10. Repeat in edit mode.
+
+### Required Logs
+
+- `playback_performance_sample`
+- `timeline_playback_render_frame_drop`
+- `timeline_render_packet_sample`
+- `video_playback_diagnostic`
+- `subtitle_boundary_drag_started`
+- `subtitle_boundary_drag_session_began`
+- `subtitle_segment_move_started`
+- `subtitle_segment_move_model_preview_applied`
+- `input_touch_trackpad`
+- `input_touch_trackpad_mode`
+
+### Baseline Metrics
+
+Record:
+
+- `frame_drop_ms` p50 and p95.
+- `missed_frames` p50 and p95.
+- `process_cpu_percent` average and p95.
+- `memory_bytes` average and p95.
+- `process_rss_bytes` average and p95.
+- `visible_segment_count` average and max.
+- `swiftui_node_count_estimate` average and max.
+- Drag preview hitch count.
+- Large media load elapsed time.
+- VAD load elapsed time.
+- Waveform load elapsed time.
+
+## Optimization Phases
+
+### Phase 1: Cheap CPU Wins Before Full Metal
+
+Goal: reduce wasted CPU before expanding the Metal renderer.
+
+Checklist:
+
+- [ ] Cache VAD speech-range snapping/merge outside the SwiftUI `Canvas` render pass.
+- [ ] Ensure waveform column memoization keys avoid unnecessary misses during playback.
+- [ ] Verify playback state publishing skips duplicate frame/time updates.
+- [ ] Verify selection sync and active subtitle sync are coalesced during playback.
+- [ ] Enable or test on-demand handles and chrome overlays through feature flags.
+- [ ] Measure before/after on 11-inch and 13-inch simulators.
+
+Success criteria:
+
+- Lower CPU p95 during playback.
+- Lower frame-drop p95 during playback.
+- No visual change.
+- No normal/edit mode parity regression.
+
+### Phase 2: Expand `TimelineRenderPacket`
+
+Goal: make `TimelineRenderPacket` a complete immutable 2D render snapshot.
+
+Checklist:
+
+- [ ] Add waveform column primitives.
+- [ ] Add VAD speech/silence band primitives.
+- [ ] Add ruler tick primitives.
+- [ ] Add subtitle segment fill/stroke primitives.
+- [ ] Add silent gap primitives.
+- [ ] Add selected/active/editing highlight primitives.
+- [ ] Add restored-last-edited marker primitive.
+- [ ] Add overlap warning primitives.
+- [ ] Add boundary drag preview primitives.
+- [ ] Add merge preview primitives.
+- [ ] Add arrow/diamond/handle primitives.
+- [ ] Add global canvas primitives.
+- [ ] Add playhead line/tail/handle primitives.
+- [ ] Add snap feedback and insertion cursor primitives.
+- [ ] Add packet tests for frame-to-x and x-to-frame mapping.
+- [ ] Add packet tests for selected/active/editing/restored IDs.
+- [ ] Add packet tests for hidden/fallback/backend behavior.
+
+Rules:
+
+- Packet generation may use CPU, but drawing backends must not depend on SwiftUI child views.
+- Packet must be immutable per frame.
+- Packet must use the same coordinate model as `TimelineInputRouter`.
+- Packet must include enough state for Metal to render without reading app model objects.
+
+Success criteria:
+
+- SwiftUI, layer, and Metal backends can receive the same render packet.
+- Packet tests cover normal mode and edit mode.
+
+### Phase 3: Metal Renderer V1 - Subtitle Track And Playhead
+
+Goal: move subtitle track chrome and playhead rendering to Metal.
+
+Checklist:
+
+- [ ] Draw subtitle segment fill in Metal.
+- [ ] Draw subtitle segment gray border in Metal.
+- [ ] Draw silent gap border in Metal.
+- [ ] Draw selected/active/editing highlight in Metal.
+- [ ] Draw restored-last-edited red marker in Metal.
+- [ ] Draw overlap warning in Metal.
+- [ ] Draw boundary drag preview in Metal.
+- [ ] Draw merge preview in Metal.
+- [ ] Draw playhead vertical line in Metal.
+- [ ] Draw playhead tail in Metal.
+- [ ] Draw playhead handle in Metal.
+- [ ] Fix playhead tail clipping during playback in Metal path.
+- [ ] Keep text editing/input overlay in SwiftUI/UIKit.
+- [ ] Keep segment text rendering as overlay or fallback for v1.
+
+Metal safety requirements:
+
+- [ ] Lazy initialize `MTLDevice`, command queue, and pipeline.
+- [ ] Fallback to SwiftUI if Metal is unavailable.
+- [ ] Reuse vertex buffers.
+- [ ] Use double or triple buffering for in-flight render data.
+- [ ] Avoid per-frame pipeline creation.
+- [ ] Avoid per-frame shader library compilation after warm-up.
+- [ ] Pause draw submission when app backgrounds.
+- [ ] Guard against missing drawable or render pass descriptor.
+
+Success criteria:
+
+- `AISS_TIMELINE_RENDER_BACKEND=metal` renders subtitle track and playhead with visual parity.
+- Playback 60-second simulator run does not crash.
+- Playhead tail is not clipped during playback.
+- SwiftUI fallback remains functional.
+
+### Phase 4: Metal Renderer V2 - Waveform And VAD
+
+Goal: move waveform and VAD visualization out of SwiftUI `Canvas`.
+
+Checklist:
+
+- [ ] Convert waveform columns to packet primitives.
+- [ ] Convert waveform baseline to packet primitive.
+- [ ] Convert VAD speech bands to packet primitives.
+- [ ] Precompute or cache snapped/merged VAD ranges.
+- [ ] Draw waveform baseline in Metal.
+- [ ] Draw waveform columns in Metal.
+- [ ] Draw VAD overlay bands in Metal.
+- [ ] Keep waveform loading/progress UI unchanged.
+- [ ] Keep large-file load behavior unchanged.
+
+Success criteria:
+
+- Detailed waveform render pass no longer recomputes VAD snapping every frame.
+- CPU p95 decreases during playback and scrub.
+- Waveform/VAD visual parity is preserved.
+- Large waveform load still displays progress.
+
+### Phase 5: Metal Renderer V3 - Ruler, Handles, Arrows, Diamonds, Global Canvas
+
+Goal: make Metal own the remaining dense 2D timeline visual surface.
+
+Checklist:
+
+- [ ] Draw ruler ticks in Metal.
+- [ ] Draw frame/time marker lines in Metal.
+- [ ] Draw boundary arrows in Metal.
+- [ ] Draw diamond handles in Metal.
+- [ ] Draw snap feedback in Metal.
+- [ ] Draw insertion cursor in Metal.
+- [ ] Draw global canvas segments in Metal.
+- [ ] Draw global canvas playhead/viewport indicators in Metal.
+- [ ] Keep arrows/diamonds visible around silence segments as currently required.
+- [ ] Keep gray segment borders visible.
+- [ ] Use on-demand primitive generation for handles/chrome.
+
+Success criteria:
+
+- Dense timeline areas no longer mount per-segment SwiftUI handles for Metal backend.
+- Hit targets remain correct.
+- Fast taps do not lose handle/diamond access.
+- Normal and edit mode remain visually consistent.
+
+### Phase 6: UIKit Input Overlay And Router-Driven Hit Testing
+
+Goal: detach touch/pencil hit testing from SwiftUI view tree.
+
+Checklist:
+
+- [ ] Place transparent UIKit input overlay over the Metal surface.
+- [ ] Route playhead hit-test through `TimelineInputRouter`.
+- [ ] Route boundary handle hit-test through `TimelineInputRouter`.
+- [ ] Route diamond/segment move hit-test through `TimelineInputRouter`.
+- [ ] Route global canvas hit-test through `TimelineInputRouter`.
+- [ ] Use coalesced touches for immediate visual preview.
+- [ ] Use predicted touches only for visual preview, not commit.
+- [ ] Keep commit based on actual touch location.
+- [ ] Add coordinate parity tests for zoom/contentOffset changes.
+- [ ] Add first-touch latency diagnostics if missing.
+
+Success criteria:
+
+- Apple Pencil first contact shows preview immediately.
+- Playhead handle drag feels as responsive as direct drag.
+- Boundary/diamond/global canvas hit-test stays frame-accurate.
+- No coordinate drift across zoom/pan/playback.
+
+### Phase 7: Drag Preview Model Decoupling
+
+Goal: make drag preview render-only until final commit wherever possible.
+
+Checklist:
+
+- [ ] Audit all `subtitles = rows` calls during drag preview.
+- [ ] Keep visual drag preview in render packet state where possible.
+- [ ] Commit model changes only on drag end.
+- [ ] Keep undo/redo history registration on final commit only.
+- [ ] Keep overwrite/merge popup behavior unchanged.
+- [ ] Keep snap rules unchanged.
+- [ ] Preserve playhead and selection sync in normal and edit mode.
+
+Success criteria:
+
+- Boundary drag and diamond move reduce main-thread model churn.
+- Drag preview remains visually accurate.
+- Commit result exactly matches existing behavior.
+- Undo/redo behavior unchanged.
+
+### Phase 8: Metal Backend Default Candidate
+
+Goal: prove whether Metal can become the default timeline backend.
+
+Checklist:
+
+- [ ] Run backend comparison with `swiftui`, `layer`, and `metal`.
+- [ ] Confirm `TimelineRenderSurfaceView.resolveBackend` fallback behavior.
+- [ ] Confirm simulator 11-inch playback 60 seconds.
+- [ ] Confirm simulator 13-inch playback 60 seconds.
+- [ ] Confirm normal mode drag workflows.
+- [ ] Confirm edit mode drag workflows.
+- [ ] Confirm project load/save/autosave unaffected.
+- [ ] Confirm ad/save popup flows unaffected.
+- [ ] Confirm VAD cache/project restore unaffected.
+- [ ] If Metal wins and is stable, switch default backend candidate to `.metal`.
+- [ ] If Metal is unstable, keep `.metal` feature-flagged and document blockers.
+
+Success criteria for default switch:
+
+- `metal` frame-drop p95 is lower than or equal to `swiftui` and `layer`.
+- `metal` CPU p95 is lower than `swiftui`.
+- `metal` has no visual parity blockers.
+- `metal` has no input routing blockers.
+- `metal` has no crash or backgrounding issue.
+- `metal` preserves normal/edit mode behavior.
+- Real iPad verification is scheduled or completed.
+
+## Validation Commands
+
+Basic state:
+
+```bash
+git status --short --branch
+ios/Scripts/jammini_watchdog.sh --status
+```
+
+Focused tests:
+
+```bash
+cd ios && xcodebuild test -project taption.xcodeproj -scheme Taption -destination 'platform=iOS Simulator,name=iPad Air 11-inch (M4)' -only-testing:TaptionTests/TimelineRenderPacketTests -quiet
+cd ios && xcodebuild test -project taption.xcodeproj -scheme Taption -destination 'platform=iOS Simulator,name=iPad Air 11-inch (M4)' -only-testing:TaptionTests/PlaybackRefreshClockTests -quiet
+cd ios && xcodebuild test -project taption.xcodeproj -scheme Taption -destination 'platform=iOS Simulator,name=iPad Air 11-inch (M4)' -only-testing:TaptionTests/TimelineTrackpadGesturePolicyTests -quiet
+cd ios && xcodebuild test -project taption.xcodeproj -scheme Taption -destination 'platform=iOS Simulator,name=iPad Air 11-inch (M4)' -only-testing:TaptionTests/WaveformSpeechOverlayLayoutTests -quiet
+cd ios && xcodebuild test -project taption.xcodeproj -scheme Taption -destination 'platform=iOS Simulator,name=iPad Air 11-inch (M4)' -only-testing:TaptionTests/SubtitleFrameTrackGestureManagerTests -quiet
+```
+
+Generic build:
+
+```bash
+cd ios && xcodebuild -project taption.xcodeproj -scheme Taption -destination 'generic/platform=iOS' build -quiet
+```
+
+Simulator app run:
+
+```bash
+cd ios && Scripts/build_simulator.sh
+cd ios && Scripts/run_simulator_app.sh
+cd ios && Scripts/capture_simulator_snapshot.sh
+```
+
+Backend comparison environment flags:
+
+```bash
+AISS_TIMELINE_RENDER_BACKEND=swiftui
+AISS_TIMELINE_RENDER_BACKEND=layer
+AISS_TIMELINE_RENDER_BACKEND=metal
+AISS_PLAYBACK_RENDER_FPS_CAP=120
+AISS_TIMELINE_ON_DEMAND_HANDLES=1
+AISS_TIMELINE_ON_DEMAND_CHROME_OVERLAYS=1
+AISS_WAVEFORM_COLUMNS_MODE=optimized
+```
+
+## Backend Comparison Matrix
+
+Record results for every major patch.
+
+| Backend | Device | Mode | Scenario | frame_drop_ms p95 | missed_frames p95 | CPU p95 | RSS p95 | Visual parity | Input parity | Notes |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| swiftui | 11-inch sim | normal | playback 60s |  |  |  |  |  |  |  |
+| swiftui | 11-inch sim | edit | playback 60s |  |  |  |  |  |  |  |
+| layer | 11-inch sim | normal | playback 60s |  |  |  |  |  |  |  |
+| layer | 11-inch sim | edit | playback 60s |  |  |  |  |  |  |  |
+| metal | 11-inch sim | normal | playback 60s |  |  |  |  |  |  |  |
+| metal | 11-inch sim | edit | playback 60s |  |  |  |  |  |  |  |
+| metal | 13-inch sim | normal | drag workflows |  |  |  |  |  |  |  |
+| metal | 13-inch sim | edit | drag workflows |  |  |  |  |  |  |  |
+
+## Regression Checklist
+
+- [ ] Playhead stays center-locked during playback.
+- [ ] Playhead tail is not clipped during playback.
+- [ ] Waveform and subtitle segments move together during playback.
+- [ ] Normal mode remains normal mode.
+- [ ] Edit mode remains edit mode.
+- [ ] Highlighted segment sync remains correct across mode changes.
+- [ ] Text cursor sync remains correct in edit mode.
+- [ ] Subtitle boundary drag behavior unchanged.
+- [ ] Diamond move behavior unchanged.
+- [ ] Merge behavior unchanged.
+- [ ] Overwrite popup behavior unchanged.
+- [ ] Split popup behavior unchanged.
+- [ ] Save popup and ad gating unchanged.
+- [ ] Launch ad behavior unchanged.
+- [ ] Project load/save unchanged.
+- [ ] Recent project restore unchanged.
+- [ ] VAD cache restore unchanged.
+- [ ] Files/Photos mixed project restore unchanged.
+- [ ] Large file waveform appears before VAD completion.
+- [ ] VAD progress remains visible.
+- [ ] Temporary/project folders remain Files-visible.
+
+## Final Overnight Prompt
+
+Use this as the execution goal:
+
+```text
+Implement Taption's performance optimization and Metal Full Timeline Renderer migration according to optimize.md.
+
+Primary objective:
+Move the timeline/editor 2D rendering path to a Metal-backed renderer while preserving current UI/UX and behavior. The final target is for Metal to own waveform, VAD overlays, ruler, subtitle segment chrome, gap visuals, selection/editing/restored markers, overlap warnings, boundary/merge previews, arrows, diamonds, handles, global canvas, playhead line, playhead tail, playhead handle, snap feedback, and insertion cursor.
+
+Do not change product UI, wording, feature behavior, save/ad/project/import/export behavior, keyboard behavior, or popup behavior.
+
+Work in small phases:
+1. Capture before baseline.
+2. Apply cheap CPU wins.
+3. Expand TimelineRenderPacket.
+4. Move subtitle track and playhead to Metal.
+5. Move waveform and VAD to Metal.
+6. Move ruler, handles, arrows, diamonds, and global canvas to Metal.
+7. Route touch/pencil hit-testing through UIKit overlay and TimelineInputRouter.
+8. Decouple drag preview from model commits.
+9. Compare swiftui/layer/metal backends.
+10. Decide whether Metal can become the default backend.
+
+Validation is mandatory:
+- 11-inch iPad simulator.
+- 13-inch iPad simulator.
+- focused unit tests.
+- backend comparison logs.
+- playback 60 seconds.
+- boundary drag 20 times.
+- diamond/segment move 20 times.
+- global canvas drag 20 times.
+- waveform scrub 20 times.
+
+Report:
+1. What changed.
+2. What stayed intentionally unchanged.
+3. Before/after metrics.
+4. 11-inch simulator result.
+5. 13-inch simulator result.
+6. Metal backend readiness.
+7. Remaining blockers.
+8. Whether default backend can be changed to metal now.
+```
+
+## Final Acceptance Criteria
+
+The work is complete only when:
+
+- Metal backend can render the complete timeline 2D surface without SwiftUI-heavy segment/handle rendering.
+- SwiftUI remains only as layout host, text editing host, popup host, toolbar/menu UI, accessibility host, and fallback.
+- Normal mode and edit mode both use the same render backend.
+- Playback is visibly smoother than baseline.
+- Drag preview feels immediate.
+- Large waveform/VAD workloads do not block interaction.
+- 11-inch and 13-inch simulator validation is complete.
+- Real iPad validation is either complete or explicitly listed as the final required proof.
+- All skipped tests or unresolved blockers are clearly documented.

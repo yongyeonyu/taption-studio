@@ -51,6 +51,29 @@ struct SubtitleVideoExportRendererTests {
         #expect(plan.outputFilename == "manual_width_자막.mp4")
     }
 
+    @Test func mp4WriterSettingsPreferHevcWithH264Fallback() {
+        let size = CGSize(width: 1920, height: 1080)
+        let preferred = SubtitleVideoExportRenderer.preferredWriterOutputSettings(
+            format: .mp4,
+            size: size,
+            fps: 59.94
+        )
+        let fallback = SubtitleVideoExportRenderer.fallbackWriterOutputSettings(
+            format: .mp4,
+            size: size,
+            fps: 59.94
+        )
+
+        #expect(preferred[AVVideoCodecKey] as? AVVideoCodecType == .hevc)
+        #expect(fallback[AVVideoCodecKey] as? AVVideoCodecType == .h264)
+        #expect(preferred[AVVideoWidthKey] as? Int == 1920)
+        #expect(preferred[AVVideoHeightKey] as? Int == 1080)
+
+        let compression = preferred[AVVideoCompressionPropertiesKey] as? [String: Any]
+        #expect(compression?[AVVideoExpectedSourceFrameRateKey] as? Int == 60)
+        #expect(compression?[AVVideoAllowFrameReorderingKey] as? Bool == false)
+    }
+
     @Test func autoWidthPlanFailsWithoutLoadedVideoWidth() {
         #expect(throws: SubtitleVideoExportValidationError.missingLoadedVideoWidth) {
             try SubtitleVideoExportRenderer.makePlan(

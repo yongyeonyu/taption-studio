@@ -3,6 +3,14 @@ import Testing
 @testable import Taption
 
 struct TaptionTemporaryWorkspaceTests {
+    @Test func defaultWorkspaceRootLivesInDocumentsForFilesAppVisibility() throws {
+        let documents = try #require(FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first)
+        let root = TaptionTemporaryWorkspace.rootDirectory()
+
+        #expect(root.standardizedFileURL.path.hasPrefix(documents.standardizedFileURL.path + "/"))
+        #expect(root.lastPathComponent == "TaptionTemporaryWorkspace")
+    }
+
     @Test func usageCountsFilesInsideWorkspaceNamespace() throws {
         let baseDirectory = FileManager.default.temporaryDirectory
             .appendingPathComponent(UUID().uuidString, isDirectory: true)
