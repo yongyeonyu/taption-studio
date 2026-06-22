@@ -661,6 +661,10 @@ final class ContentViewModel: ObservableObject {
         waveformSpeechRegionDisplayProgressTask?.cancel()
         launchInterstitialTask?.cancel()
         launchInterstitialWatchdogTask?.cancel()
+        activeImportSecurityScopedURLs.forEach { $0.stopAccessingSecurityScopedResource() }
+        activeImportSecurityScopedURLs = []
+        activeCompanionFolderAccesses.forEach { $0.stopAccessingIfNeeded() }
+        activeCompanionFolderAccesses = []
         if let progressObserver = progressObserver {
             NotificationCenter.default.removeObserver(progressObserver)
         }

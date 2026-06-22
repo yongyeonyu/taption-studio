@@ -3,6 +3,33 @@ import Foundation
 import Photos
 import UIKit
 
+private final class PhotoLibraryAVAssetContinuationBox: @unchecked Sendable {
+    private let lock = NSLock()
+    private var continuation: CheckedContinuation<AVAsset, Error>?
+
+    init(_ continuation: CheckedContinuation<AVAsset, Error>) {
+        self.continuation = continuation
+    }
+
+    func resume(returning asset: AVAsset) {
+        let continuation = takeContinuation()
+        continuation?.resume(returning: asset)
+    }
+
+    func resume(throwing error: Error) {
+        let continuation = takeContinuation()
+        continuation?.resume(throwing: error)
+    }
+
+    private func takeContinuation() -> CheckedContinuation<AVAsset, Error>? {
+        lock.lock()
+        defer { lock.unlock() }
+        let continuation = continuation
+        self.continuation = nil
+        return continuation
+    }
+}
+
 struct PhotoLibraryVideoPlaybackAsset: @unchecked Sendable {
     let localIdentifier: String
     let displayName: String
@@ -116,26 +143,27 @@ enum PhotoLibraryVideoPlaybackPipeline {
         options.isNetworkAccessAllowed = true
 
         return try await withCheckedThrowingContinuation { continuation in
+            let continuationBox = PhotoLibraryAVAssetContinuationBox(continuation)
             PHImageManager.default().requestAVAsset(forVideo: asset, options: options) { avAsset, _, info in
                 if let isDegraded = info?[PHImageResultIsDegradedKey] as? Bool,
                    isDegraded {
                     return
                 }
                 if let isCancelled = info?[PHImageCancelledKey] as? Bool, isCancelled {
-                    continuation.resume(throwing: PhotoLibraryVideoPlaybackPipelineError.requestCancelled)
+                    continuationBox.resume(throwing: PhotoLibraryVideoPlaybackPipelineError.requestCancelled)
                     return
                 }
                 if let error = info?[PHImageErrorKey] as? Error {
-                    continuation.resume(
+                    continuationBox.resume(
                         throwing: PhotoLibraryVideoPlaybackPipelineError.photoKit(error.localizedDescription)
                     )
                     return
                 }
                 guard let avAsset else {
-                    continuation.resume(throwing: PhotoLibraryVideoPlaybackPipelineError.avAssetUnavailable)
+                    continuationBox.resume(throwing: PhotoLibraryVideoPlaybackPipelineError.avAssetUnavailable)
                     return
                 }
-                continuation.resume(returning: avAsset)
+                continuationBox.resume(returning: avAsset)
             }
         }
     }

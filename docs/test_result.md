@@ -5,12 +5,31 @@
 
 ## Current Verification Snapshot
 
-- date: `2026-06-22`
+- date: `2026-06-23`
 - branch: `main`
-- scope: project delete, autosave recovery gate, and shared normal/edit autosave path
+- scope: fullscreen ad dedupe, timeline rendering, and remaining P0/P1 safety hardening
 - release baseline: `v01.00.15`
 - TestFlight baseline: build `52`, `VALID` / `INTERNAL_ONLY`, delivery UUID
   `d5aca64c-55a9-4bc4-960b-15a507289f4a`
+
+## Focused Proof For Fullscreen Ad And P0/P1 Safety Hardening
+
+- static diff check passed:
+  `git diff --check`
+- fullscreen ad dedupe focused tests passed:
+  `xcodebuild test -project ios/taption.xcodeproj -scheme Taption -destination 'platform=iOS Simulator,name=iPad Air 11-inch (M4)' -only-testing:TaptionTests/AdMobAdapterTests/fullScreenAdGateBlocksConcurrentAndCoolOffRequests -only-testing:TaptionTests/ContentViewModelTests/concurrentFullScreenAdRequestIsSuppressedWhileLaunchAdIsActive -quiet`
+  log: `ios/Reports/Logs/fullscreen-ad-dedup-cooloff-tests-20260623.log`
+- ad adapter / launch interstitial adjacent tests passed:
+  `xcodebuild test -project ios/taption.xcodeproj -scheme Taption -destination 'platform=iOS Simulator,name=iPad Air 11-inch (M4)' -only-testing:TaptionTests/AdMobAdapterTests -only-testing:TaptionTests/ContentViewModelTests/launchInterstitialWatchdogReleasesBlockingWhenAdNeverReturns -only-testing:TaptionTests/ContentViewModelTests/dismissingLaunchInterstitialOverlayImmediatelyReleasesBlocking -only-testing:TaptionTests/ContentViewModelTests/launchInterstitialFinishesBeforeAutosaveRecoveryPromptAppears -only-testing:TaptionTests/ContentViewModelTests/onAppearLaunchInterstitialRetriesWithInternalSampleInterstitialOnUnavailable -only-testing:TaptionTests/ContentViewModelTests/internalBuildUnavailableSRTExportAdRetriesWithSampleInterstitial -only-testing:TaptionTests/ContentViewModelTests/internalBuildUnavailableSubtitleVideoExportAdRetriesWithSampleRewardedAd -quiet`
+  log: `ios/Reports/Logs/ad-adapter-and-launch-ad-tests-20260623.log`
+- Photos / AVAssetWriter / ad adapter focused safety tests passed:
+  `xcodebuild test -project ios/taption.xcodeproj -scheme Taption -destination 'platform=iOS Simulator,name=iPad Air 11-inch (M4)' -only-testing:TaptionTests/PhotoLibraryVideoPlaybackPipelineTests -only-testing:TaptionTests/AVAssetWriterFeasibilityTests -only-testing:TaptionTests/AdMobAdapterTests -only-testing:TaptionTests/ContentViewModelTests/concurrentFullScreenAdRequestIsSuppressedWhileLaunchAdIsActive -quiet`
+  log: `ios/Reports/Logs/remaining-p0-p1-focused-tests-20260623.log`
+- generic iOS build passed:
+  `xcodebuild -project ios/taption.xcodeproj -scheme Taption -destination 'generic/platform=iOS' build -quiet`
+  log: `ios/Reports/Logs/remaining-p0-p1-safety-build-20260623.log`
+- Latest connected iPad install / launch proof for this line succeeded on
+  `4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E`.
 
 ## Focused Proof For Project Delete And Autosave Recovery
 

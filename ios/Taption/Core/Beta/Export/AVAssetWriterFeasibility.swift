@@ -293,6 +293,12 @@ enum AVAssetWriterFeasibility {
     }
 
     private nonisolated static func copyPixelBuffer(_ source: CVPixelBuffer, to destination: CVPixelBuffer) -> Bool {
+        guard CVPixelBufferGetPixelFormatType(source) == CVPixelBufferGetPixelFormatType(destination),
+              CVPixelBufferGetPlaneCount(source) == CVPixelBufferGetPlaneCount(destination),
+              CVPixelBufferGetPlaneCount(source) == 0 else {
+            return false
+        }
+
         CVPixelBufferLockBaseAddress(source, .readOnly)
         CVPixelBufferLockBaseAddress(destination, [])
         defer {
