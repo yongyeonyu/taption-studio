@@ -7,10 +7,37 @@
 
 - date: `2026-06-23`
 - branch: `main`
-- scope: build 62 VAD cache race, TestFlight upload, and post-build optimize functional regression proof
+- scope: build 63 playback invariant metric proof and TestFlight upload gate
 - release baseline: `v01.00.15`
-- TestFlight baseline: build `62`, `VALID` / `INTERNAL_ONLY`, delivery UUID
-  `29abb853-ab0c-4e7f-856f-16961c985d07`
+- latest accepted TestFlight baseline: build `62`, `VALID` / `INTERNAL_ONLY`,
+  delivery UUID `29abb853-ab0c-4e7f-856f-16961c985d07`
+
+## Focused Proof For Playback Metrics And Invariants
+
+- build `63` prep checks passed:
+  `git diff --check`
+  `cd ios && Scripts/validate_version.sh`
+  `cd ios && xcodebuild test -project taption.xcodeproj -scheme Taption -destination 'platform=iOS Simulator,name=iPad Air 11-inch (M4)' -only-testing:TaptionTests/TaptionTests/versionMatchesCurrentReleaseCheckpoint -only-testing:TaptionUITests/TaptionUITests/testZoomedTimelinePlaybackKeepsPlayheadCenteredAndTailVisible -quiet`
+- 11-inch and 13-inch 60-second playback metric UITests passed for `swiftui`,
+  `layer`, and `metal` backends:
+  `cd ios && xcodebuild test -project taption.xcodeproj -scheme Taption -destination 'platform=iOS Simulator,name=iPad Air 11-inch (M4)' -only-testing:TaptionUITests/TaptionUITests/testTimelinePlaybackSixtySecondMetricsSwiftUI -only-testing:TaptionUITests/TaptionUITests/testTimelinePlaybackSixtySecondMetricsLayer -only-testing:TaptionUITests/TaptionUITests/testTimelinePlaybackSixtySecondMetricsMetal -quiet`
+  `cd ios && xcodebuild test -project taption.xcodeproj -scheme Taption -destination 'platform=iOS Simulator,name=iPad Air 13-inch (M4)' -only-testing:TaptionUITests/TaptionUITests/testTimelinePlaybackSixtySecondMetricsSwiftUI -only-testing:TaptionUITests/TaptionUITests/testTimelinePlaybackSixtySecondMetricsLayer -only-testing:TaptionUITests/TaptionUITests/testTimelinePlaybackSixtySecondMetricsMetal -quiet`
+- latest metric samples:
+  11-inch `layer`: CPU p95 `69.1`, frame-drop p95 `38.25ms`, drop count `2`;
+  11-inch `metal`: CPU p95 `72.0`, frame-drop p95 `25.32ms`, drop count `42`;
+  11-inch `swiftui`: CPU p95 `57.0`, frame-drop p95 `123.77ms`, drop count `5`;
+  13-inch `layer`: CPU p95 `61.5`, frame-drop p95 `18.48ms`, drop count `4`;
+  13-inch `metal`: CPU p95 `56.9`, frame-drop p95 `17.45ms`, drop count `3`;
+  13-inch `swiftui`: CPU p95 `51.8`, frame-drop p95 `0ms`, drop count `0`.
+- default Metal switch decision:
+  keep `.metal` feature-flagged. Latest simulator samples do not show a stable
+  default-backend win across both iPad sizes.
+- zoomed playback invariant UI smoke passed:
+  `cd ios && xcodebuild test -project taption.xcodeproj -scheme Taption -destination 'platform=iOS Simulator,name=iPad Air 11-inch (M4)' -only-testing:TaptionUITests/TaptionUITests/testZoomedTimelinePlaybackKeepsPlayheadCenteredAndTailVisible -quiet`
+- invariant coverage:
+  center-locked playhead viewport position, non-collapsed playhead tail bounds,
+  advancing playhead content position, and moving shared timeline content offset
+  during playback.
 
 ## Focused Proof For Post-Build-61 Optimize Preservation Gates
 

@@ -6,12 +6,13 @@ Base branch: `main`
 Immediately previous release: `v01.00.14`
 Release app version: `01.00.15`
 Document version: `01.00.15-ios`
-TestFlight build number: `62`
+TestFlight build number: `63`
 
 ## Summary
 
-v01.00.15 build 62 is the Metal timeline primitive and Phase 8 playback
-metric checkpoint for the Taption iPad subtitle editor.
+v01.00.15 build 63 is the Metal timeline primitive, Phase 8 playback metric,
+and zoomed-playback playhead invariant checkpoint for the Taption iPad subtitle
+editor.
 
 This release packages the latest managed Project browser work, playback/touch
 performance-only optimizations, low-risk source/test layout split, local Taption
@@ -142,8 +143,26 @@ timeline rendering groundwork.
     around launch ads, merge/overwrite/split behavior, boundary drag, diamond
     move, and normal/edit mode separation.
 
+- **Build 63 playback metric and invariant checkpoint**:
+  - Adds automation-only timeline render diagnostics for viewport/content
+    positions and playhead tail bounds.
+  - Adds a zoomed playback UI smoke that verifies the playhead stays visually
+    center-locked, the tail bounds remain non-collapsed, and the shared timeline
+    content offset moves while playback advances.
+  - Records the latest 11-inch and 13-inch playback metric UITest samples and
+    keeps Metal feature-flagged because simulator results still do not show a
+    stable default-backend win across both iPad sizes.
+
 ## Verification
 
+- Build `63` prep verification:
+  - `git diff --check`
+  - `cd ios && Scripts/validate_version.sh`
+  - `cd ios && xcodebuild test -project taption.xcodeproj -scheme Taption -destination 'platform=iOS Simulator,name=iPad Air 11-inch (M4)' -only-testing:TaptionTests/TaptionTests/versionMatchesCurrentReleaseCheckpoint -only-testing:TaptionUITests/TaptionUITests/testZoomedTimelinePlaybackKeepsPlayheadCenteredAndTailVisible -quiet`
+  - `cd ios && xcodebuild test -project taption.xcodeproj -scheme Taption -destination 'platform=iOS Simulator,name=iPad Air 11-inch (M4)' -only-testing:TaptionUITests/TaptionUITests/testTimelinePlaybackSixtySecondMetricsSwiftUI -only-testing:TaptionUITests/TaptionUITests/testTimelinePlaybackSixtySecondMetricsLayer -only-testing:TaptionUITests/TaptionUITests/testTimelinePlaybackSixtySecondMetricsMetal -quiet`
+  - `cd ios && xcodebuild test -project taption.xcodeproj -scheme Taption -destination 'platform=iOS Simulator,name=iPad Air 13-inch (M4)' -only-testing:TaptionUITests/TaptionUITests/testTimelinePlaybackSixtySecondMetricsSwiftUI -only-testing:TaptionUITests/TaptionUITests/testTimelinePlaybackSixtySecondMetricsLayer -only-testing:TaptionUITests/TaptionUITests/testTimelinePlaybackSixtySecondMetricsMetal -quiet`
+- Build `63` TestFlight archive/export/upload:
+  - pending current upload gate.
 - Build `62` prep verification:
   - `git diff --check`
   - `cd ios && Scripts/validate_version.sh`

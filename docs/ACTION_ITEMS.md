@@ -18,10 +18,10 @@
 - project: `ios/taption.xcodeproj`
 - scheme: `Taption`
 - bundle id: `com.taption.app`
-- current release checkpoint: `01.00.15 (61)`
+- current release checkpoint: `01.00.15 (63)`
 - release tag: `v01.00.15`
-- latest release commit: `08ebf4f8 Prepare build 61 Metal drawable guard`
-- latest TestFlight result: build `61`, `VALID` / `INTERNAL_ONLY`, delivery UUID `a3ef7d60-203d-4e73-bb90-979e6d81c8e0`
+- latest release commit: pending build 63 playback invariant checkpoint commit
+- latest TestFlight result: build `62`, `VALID` / `INTERNAL_ONLY`, delivery UUID `29abb853-ab0c-4e7f-856f-16961c985d07`; build `63` upload requested
 - latest connected iPad proof: install / launch succeeded on `4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E`
 - first public release scope: `iPad landscape + iPad portrait integrated edit mode`
 - next device roadmap: `iPhone support`

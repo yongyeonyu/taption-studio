@@ -1278,6 +1278,63 @@ final class TaptionUITests: XCTestCase {
     }
 
     @MainActor
+    func testZoomedTimelinePlaybackKeepsPlayheadCenteredAndTailVisible() throws {
+        let app = launchAppWithLocalFixture(
+            extraEnvironment: [
+                "AISS_TIMELINE_RENDER_BACKEND": "swiftui",
+                "AISS_DISABLE_PLAYER_FOR_UI_TESTS": "0"
+            ]
+        )
+
+        XCTAssertTrue(app.descendants(matching: .any)["screen.editor"].waitForExistence(timeout: 8), "Missing editor screen")
+        let oneFrameScaleButton = app.descendants(matching: .any)["button.trackpad.one_frame_scale"]
+        XCTAssertTrue(oneFrameScaleButton.waitForExistence(timeout: 8), "Missing trackpad one-frame-scale zoom button")
+        oneFrameScaleButton.tap()
+
+        let playButton = app.buttons["button.video.playPause"].firstMatch
+        XCTAssertTrue(playButton.waitForExistence(timeout: 8), "Missing footer play button")
+        playButton.tap()
+
+        let samples = try waitForTimelineRenderPacketSamples(
+            backend: "swiftui",
+            minimumFrame: 150,
+            timeout: 14
+        )
+        let firstSample = try XCTUnwrap(samples.first)
+        let lastSample = try XCTUnwrap(samples.last)
+
+        let viewportWidth = try XCTUnwrap(doubleValue(lastSample["viewport_width"]))
+        let playheadViewportX = try XCTUnwrap(doubleValue(lastSample["playhead_viewport_x"]))
+        let firstContentOffsetX = try XCTUnwrap(doubleValue(firstSample["content_offset_x"]))
+        let lastContentOffsetX = try XCTUnwrap(doubleValue(lastSample["content_offset_x"]))
+        let firstPlayheadContentX = try XCTUnwrap(doubleValue(firstSample["playhead_content_x"]))
+        let lastPlayheadContentX = try XCTUnwrap(doubleValue(lastSample["playhead_content_x"]))
+        let tailHeight = try XCTUnwrap(doubleValue(lastSample["playhead_tail_height"]))
+        let tailMinY = try XCTUnwrap(doubleValue(lastSample["playhead_tail_min_y"]))
+        let tailMaxY = try XCTUnwrap(doubleValue(lastSample["playhead_tail_max_y"]))
+
+        XCTAssertEqual(
+            playheadViewportX,
+            viewportWidth / 2,
+            accuracy: 3,
+            "Zoomed playback should keep the playhead visually center-locked: \(lastSample)"
+        )
+        XCTAssertEqual(lastSample["playhead_visible"] as? Bool, true, "Playhead should remain visible during playback: \(lastSample)")
+        XCTAssertGreaterThan(tailHeight, 1, "Playhead tail should have positive height during playback: \(lastSample)")
+        XCTAssertGreaterThan(tailMaxY, tailMinY, "Playhead tail bounds should not collapse during playback: \(lastSample)")
+        XCTAssertGreaterThan(
+            abs(lastContentOffsetX - firstContentOffsetX),
+            1,
+            "Playback should move the shared timeline content offset while the playhead stays centered"
+        )
+        XCTAssertGreaterThan(
+            lastPlayheadContentX,
+            firstPlayheadContentX + 1,
+            "Playback should advance the timeline content position"
+        )
+    }
+
+    @MainActor
     private func assertTimelineRenderBackendDiagnostic(_ backend: String) throws {
         let app = launchAppWithLocalFixture(
             extraEnvironment: [
@@ -1325,6 +1382,66 @@ final class TaptionUITests: XCTestCase {
             summary,
             testName: "timeline_playback_60s"
         )
+    }
+
+    private func waitForTimelineRenderPacketSamples(
+        backend expectedBackend: String,
+        minimumFrame: Int,
+        timeout: TimeInterval
+    ) throws -> [[String: Any]] {
+        let deadline = Date().addingTimeInterval(timeout)
+        var lastSamples: [[String: Any]] = []
+        while Date() < deadline {
+            let entries = (try? currentDiagnosticsEntriesSnapshot(fileName: "latest.jsonl")) ?? []
+            let samples = entries
+                .filter {
+                    ($0["event"] as? String) == "timeline_render_packet_sample"
+                        && ($0["render_backend"] as? String) == expectedBackend
+                }
+                .sorted {
+                    (intValue($0["current_frame"]) ?? 0) < (intValue($1["current_frame"]) ?? 0)
+                }
+            lastSamples = samples
+            if let lastFrame = samples.compactMap({ intValue($0["current_frame"]) }).last,
+               lastFrame >= minimumFrame,
+               samples.count >= 2 {
+                return samples
+            }
+            RunLoop.current.run(until: Date().addingTimeInterval(0.05))
+        }
+        throw NSError(
+            domain: "TaptionUITests.TimelineRenderPacket",
+            code: 1,
+            userInfo: [
+                NSLocalizedDescriptionKey: "Missing timeline render packet samples backend=\(expectedBackend) minimumFrame=\(minimumFrame); samples=\(lastSamples)"
+            ]
+        )
+    }
+
+    private func intValue(_ value: Any?) -> Int? {
+        if let value = value as? Int {
+            return value
+        }
+        if let value = value as? Double {
+            return Int(value)
+        }
+        if let value = value as? String {
+            return Int(value)
+        }
+        return nil
+    }
+
+    private func doubleValue(_ value: Any?) -> Double? {
+        if let value = value as? Double {
+            return value
+        }
+        if let value = value as? Int {
+            return Double(value)
+        }
+        if let value = value as? String {
+            return Double(value)
+        }
+        return nil
     }
 
     @MainActor

@@ -243,10 +243,12 @@ Checklist:
   Defaults remain full visible chrome, while environment-backed tests cover the
   on-demand handle/chrome flags and router tests verify pinned, gap-adjacent,
   overlap, and restored marker segment retention.
-- [ ] Measure before/after on 11-inch and 13-inch simulators.
-  Partial proof: backend diagnostic UITests now pass on both iPad Air 11-inch
-  and 13-inch simulators for `swiftui`, `layer`, and `metal`, but this does not
-  yet measure playback CPU/frame-drop p95.
+- [x] Measure before/after on 11-inch and 13-inch simulators.
+  Current proof: 60-second playback metric UITests passed on both iPad Air
+  11-inch and 13-inch simulators for `swiftui`, `layer`, and `metal`. Latest
+  samples show no default-switch win for Metal yet: 11-inch frame-drop p95 was
+  `swiftui=123.77ms`, `layer=38.25ms`, `metal=25.32ms`; 13-inch was
+  `swiftui=0ms`, `layer=18.48ms`, `metal=17.45ms`.
 
 Success criteria:
 
@@ -531,9 +533,12 @@ Checklist:
   speech-region overlay layout, async speech-region memoization including
   concurrent in-flight dedupe, and managed `.aissproj` save/reload of
   `waveformSpeechRegions` plus Photos video identity.
-- [ ] If Metal wins and is stable, switch default backend candidate to `.metal`.
-  Not met: Metal lowers CPU p95 on both simulators, but it does not win
-  frame-drop p95 versus `layer` on 11-inch or versus `swiftui` on 13-inch.
+- [x] Evaluate whether Metal wins and is stable enough to switch default backend
+  candidate to `.metal`.
+  Decision: keep the default unchanged for now. Metal lowered frame-drop p95
+  versus SwiftUI on the latest 11-inch simulator sample, but it did not win CPU
+  p95 there and did not beat SwiftUI frame-drop p95 on the latest 13-inch
+  simulator sample.
 - [x] If Metal is unstable or does not meet default criteria, keep `.metal`
   feature-flagged and document blockers. Current blocker: simulator frame-drop
   p95 does not satisfy the default-switch criteria, and real iPad verification
@@ -611,9 +616,13 @@ Record results for every major patch.
 
 ## Regression Checklist
 
-- [ ] Playhead stays center-locked during playback.
-- [ ] Playhead tail is not clipped during playback.
-- [ ] Waveform and subtitle segments move together during playback.
+- [x] Playhead stays center-locked during playback.
+- [x] Playhead tail is not clipped during playback.
+- [x] Waveform and subtitle segments move together during playback.
+  Proof: `testZoomedTimelinePlaybackKeepsPlayheadCenteredAndTailVisible`
+  passed on the iPad Air 11-inch simulator. The test verifies center-locked
+  playhead viewport position, non-collapsed tail bounds, advancing playhead
+  content position, and moving shared timeline content offset during playback.
 - [x] Normal mode remains normal mode.
 - [x] Edit mode remains edit mode.
 - [x] Highlighted segment sync remains correct across mode changes.
