@@ -14,8 +14,8 @@ session can restart safely without rediscovering the repo structure.
   - project: `ios/taption.xcodeproj`
   - scheme: `Taption`
   - bundle id: `com.taption.app`
-- current release checkpoint: `01.00.15 (58)`
-- latest release commit: `e0650b21 Advance render-only subtitle drag preview`
+- current release checkpoint: `01.00.15 (59)`
+- latest release commit: `fbb7d916 Advance playback waveform coalescing`
 - latest release tag: `v01.00.15`
 - execution queue: `docs/ACTION_ITEMS.md`
 - agent harness: `docs/AGENT_HARNESS.md`
@@ -28,14 +28,14 @@ session can restart safely without rediscovering the repo structure.
 
 2026-06-23:
 
-- `01.00.15 (58)` is the current render-only subtitle drag preview
-  decoupling checkpoint on top of the Metal timeline preview-stroke and
-  visibility release line.
-- TestFlight build `58` succeeded with `BUILD-STATUS: VALID`,
+- `01.00.15 (59)` is the current playback active-subtitle sync and waveform
+  memoization checkpoint on top of the render-only subtitle drag preview and
+  Metal timeline visibility release line.
+- TestFlight build `59` succeeded with `BUILD-STATUS: VALID`,
   `IMPORT-STATUS: VALID`, `BUILD-AUDIENCE-TYPE: INTERNAL_ONLY`, delivery UUID
-  `5d742d9a-e939-4412-9935-381b008d8834`.
+  `fd644c1d-c84f-478d-a551-d90028421c77`.
 - The strongest prior edit-mode behavioral reference remains TestFlight build
-  `48` / `01.00.13`, but active release truth is now `01.00.15 (58)`; previous accepted build is `01.00.15 (57)`.
+  `48` / `01.00.13`, but active release truth is now `01.00.15 (59)`; previous accepted build is `01.00.15 (58)`.
 - Build/install/upload proof must not be reported as behavior proof. For any new
   edit-mode bug, inspect the newest `ios/Reports/Automation/*-input.jsonl` and
   attached artifact first.

@@ -7,10 +7,32 @@
 
 - date: `2026-06-23`
 - branch: `main`
-- scope: build 58 render-only subtitle drag preview upload
+- scope: build 59 playback and waveform coalescing upload
 - release baseline: `v01.00.15`
-- TestFlight baseline: build `58`, `VALID` / `INTERNAL_ONLY`, delivery UUID
-  `5d742d9a-e939-4412-9935-381b008d8834`
+- TestFlight baseline: build `59`, `VALID` / `INTERNAL_ONLY`, delivery UUID
+  `fd644c1d-c84f-478d-a551-d90028421c77`
+
+## Focused Proof For `01.00.15 (59)` Playback And Waveform Coalescing
+
+- release commit:
+  `fbb7d916 Advance playback waveform coalescing`
+- static diff check passed:
+  `git diff --check`
+- version validation passed:
+  `cd ios && Scripts/validate_version.sh`
+  output: `Version OK: 01.00.15`
+- focused playback sync, waveform memoization, render packet, and tuning tests passed:
+  `cd ios && xcodebuild test -project taption.xcodeproj -scheme Taption -destination 'platform=iOS Simulator,name=iPad Air 11-inch (M4)' -only-testing:TaptionTests/ContentViewModelTests/playbackActiveSubtitleSyncSkipsDuplicateFrameWithoutRelogging -only-testing:TaptionTests/ContentViewModelTests/playbackActiveSubtitleSyncRechecksSameFrameAfterExternalSelectionChange -only-testing:TaptionTests/ContentViewModelTests/playbackActiveSubtitleSyncDoesNotCoalescePendingOverrideExpiration -only-testing:TaptionTests/ContentViewModelTests/playbackSyncSkipsTimeOnlyTickWithoutPublishingViewModel -only-testing:TaptionTests/WaveformLowResolutionCacheTests -only-testing:TaptionTests/TimelineRenderPacketTests -only-testing:TaptionTests/TimelineRenderPerformanceTuningTests -quiet`
+  log: `ios/Reports/Logs/release-01.00.15-59-focused-tests-20260623.log`
+- generic iOS build passed:
+  `cd ios && xcodebuild -project taption.xcodeproj -scheme Taption -destination 'generic/platform=iOS' build -quiet`
+  log: `ios/Reports/Logs/release-01.00.15-59-generic-build-20260623.log`
+- TestFlight archive/export/upload passed:
+  - archive: `ios/Reports/Archives/Taption-01.00.15-59.xcarchive`
+  - export: `ios/Reports/TestFlightExport/01.00.15-59/Taption.ipa`
+  - upload log: `ios/Reports/Logs/testflight-upload-01.00.15-59.log`
+  - App Store Connect result: `VALID` / `INTERNAL_ONLY`, delivery UUID
+    `fd644c1d-c84f-478d-a551-d90028421c77`
 
 ## Focused Proof For `01.00.15 (58)` Render-Only Drag Preview Decoupling
 
