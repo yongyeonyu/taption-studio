@@ -12,6 +12,28 @@
 - TestFlight baseline: build `61`, `VALID` / `INTERNAL_ONLY`, delivery UUID
   `a3ef7d60-203d-4e73-bb90-979e6d81c8e0`
 
+## Focused Proof For Post-Build-61 Optimize Preservation Gates
+
+- status:
+  local source proof after build `61`; not yet packaged in a TestFlight build.
+- VAD async cache race fixed:
+  `WaveformAsyncSpeechRegionMemoizer` now checks cached speech regions and
+  registers shared in-flight extraction in one actor call so concurrent VAD
+  requests for the same media cannot run duplicate extractors between cache
+  lookup and in-flight registration.
+- focused VAD dedupe test passed:
+  `cd ios && xcodebuild test -project taption.xcodeproj -scheme Taption -destination 'platform=iOS Simulator,name=iPad Air 11-inch (M4)' -only-testing:TaptionTests/WaveformSpeechRegionAsyncLoaderTests/testDetachedLoaderDeduplicatesConcurrentInFlightSpeechExtractionForSameFile -quiet`
+- focused optimize Phase 8 preservation bundle passed:
+  `cd ios && xcodebuild test -project taption.xcodeproj -scheme Taption -destination 'platform=iOS Simulator,name=iPad Air 11-inch (M4)' -only-testing:TaptionTests/ContentViewModelTests/dirtySubtitleChangesWriteAutosaveBackupAfterDebounce -only-testing:TaptionTests/ContentViewModelTests/timingChangesFromTimelineWriteAutosaveBackupThroughSharedEditPath -only-testing:TaptionTests/ContentViewModelTests/autosaveUsesTenSecondDefaultInterval -only-testing:TaptionTests/ContentViewModelTests/deleteManagedProjectRemovesProjectFileAssetsAndRecentEntry -only-testing:TaptionTests/ContentViewModelTests/autosaveRestorePreselectsPhotoVideoBeforeRestoringSRT -only-testing:TaptionTests/ContentViewModelTests/continuingSRTExportDirectlySavesLoadedSRTFile -only-testing:TaptionTests/ContentViewModelTests/saveWithoutLoadedSRTCreatesManagedProjectFile -only-testing:TaptionTests/ContentViewModelTests/requestSRTExportShowsFreeAdGateBeforeExportSheet -only-testing:TaptionTests/ContentViewModelTests/requestSRTExportShowsAdGateWhenSaveAdOverrideForcesAd -only-testing:TaptionTests/ContentViewModelTests/requestSRTExportUses20PercentProbabilityHitWithoutOverride -only-testing:TaptionTests/ContentViewModelTests/continuingSRTExportAdGateCompletesPlaceholderAndOpensExporter -only-testing:TaptionTests/ContentViewModelTests/unavailableSRTExportAdFallsBackToExporter -only-testing:TaptionTests/LocalAISSProjectStoreTests/savesManagedProjectInProjectDirectoryAndReloadsFinalTrack -only-testing:TaptionTests/WaveformSpeechOverlayLayoutTests -only-testing:TaptionTests/WaveformSpeechRegionAsyncLoaderTests -quiet`
+- focused recent/mixed project restore tests passed:
+  `cd ios && xcodebuild test -project taption.xcodeproj -scheme Taption -destination 'platform=iOS Simulator,name=iPad Air 11-inch (M4)' -only-testing:TaptionTests/ContentViewModelTests/importingAISSProjectRecordsRecentProjectAndReopensFromHome -only-testing:TaptionTests/ContentViewModelTests/openingRecentMixedMediaSessionDoesNotFallbackToOlderAISSProject -only-testing:TaptionTests/ContentViewModelTests/openRecentProjectUsesBookmarkResolvedURLWhenStoredPathIsOutdated -only-testing:TaptionTests/ContentViewModelTests/autosaveRestorePreselectsPhotoVideoBeforeRestoringSRT -quiet`
+- `optimize.md` updated:
+  Phase 8 project load/save/autosave, ad/save popup, VAD cache/project restore,
+  and matching regression checklist items are now checked with focused source
+  evidence. Normal/edit drag workflows, playback center-lock, launch ad,
+  large-file waveform/VAD progress, Files-visible folders, and real iPad
+  ProMotion proof remain open.
+
 ## Focused Proof For `01.00.15 (61)` Metal Drawable Guard
 
 - release commit:

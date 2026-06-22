@@ -12,6 +12,11 @@ actor WaveformAsyncSpeechRegionMemoizer {
         let task: Task<AudioSpeechRegionExtractionResult, Never>
     }
 
+    enum Lookup: Sendable {
+        case cached(AudioSpeechRegionExtractionResult)
+        case shared(SharedTask)
+    }
+
     private struct InFlightExtraction {
         let id: UUID
         let task: Task<AudioSpeechRegionExtractionResult, Never>
@@ -78,6 +83,16 @@ actor WaveformAsyncSpeechRegionMemoizer {
             waiterID: waiterID,
             task: task
         )
+    }
+
+    func cachedResultOrExtractionTask(
+        for key: String,
+        create: @escaping @Sendable () async -> AudioSpeechRegionExtractionResult
+    ) -> Lookup {
+        if let result = result(for: key) {
+            return .cached(result)
+        }
+        return .shared(extractionTask(for: key, create: create))
     }
 
     func cancelWaiter(for sharedTask: SharedTask) {
@@ -226,15 +241,6 @@ enum WaveformSpeechRegionAsyncLoader {
                 )
             }
 
-            if let cached = await cachedSpeechRegions(for: request) {
-                return WaveformSpeechRegionLoadResult(
-                    requestID: request.requestID,
-                    extraction: cached,
-                    elapsedMilliseconds: elapsedMilliseconds(since: start),
-                    isCancelled: false
-                )
-            }
-
             guard let cacheKey = resolvedCacheKey(for: request) else {
                 let extraction = await AudioSpeechRegionExtractor.load(
                     from: request.asset,
@@ -265,7 +271,7 @@ enum WaveformSpeechRegionAsyncLoader {
                 )
             }
 
-            let sharedTask = await WaveformAsyncSpeechRegionMemoizer.shared.extractionTask(for: cacheKey) {
+            let lookup = await WaveformAsyncSpeechRegionMemoizer.shared.cachedResultOrExtractionTask(for: cacheKey) {
                 await AudioSpeechRegionExtractor.load(
                     from: request.asset,
                     sensitivitySettings: request.sensitivitySettings,
@@ -280,6 +286,18 @@ enum WaveformSpeechRegionAsyncLoader {
                         )
                     }
                 )
+            }
+            let sharedTask: WaveformAsyncSpeechRegionMemoizer.SharedTask
+            switch lookup {
+            case .cached(let extraction):
+                return WaveformSpeechRegionLoadResult(
+                    requestID: request.requestID,
+                    extraction: extraction,
+                    elapsedMilliseconds: elapsedMilliseconds(since: start),
+                    isCancelled: false
+                )
+            case .shared(let task):
+                sharedTask = task
             }
             let extraction = await awaitSharedSpeechRegions(sharedTask)
             if Task.isCancelled {
@@ -317,15 +335,6 @@ enum WaveformSpeechRegionAsyncLoader {
                 )
             }
 
-            if let cached = await cachedSpeechRegions(for: request) {
-                return WaveformSpeechRegionLoadResult(
-                    requestID: request.requestID,
-                    extraction: cached,
-                    elapsedMilliseconds: elapsedMilliseconds(since: start),
-                    isCancelled: false
-                )
-            }
-
             guard let cacheKey = cacheKey(
                 for: request.url,
                 durationHint: request.durationHint,
@@ -347,8 +356,20 @@ enum WaveformSpeechRegionAsyncLoader {
                 )
             }
 
-            let sharedTask = await WaveformAsyncSpeechRegionMemoizer.shared.extractionTask(for: cacheKey) {
+            let lookup = await WaveformAsyncSpeechRegionMemoizer.shared.cachedResultOrExtractionTask(for: cacheKey) {
                 await extractor(request.url)
+            }
+            let sharedTask: WaveformAsyncSpeechRegionMemoizer.SharedTask
+            switch lookup {
+            case .cached(let extraction):
+                return WaveformSpeechRegionLoadResult(
+                    requestID: request.requestID,
+                    extraction: extraction,
+                    elapsedMilliseconds: elapsedMilliseconds(since: start),
+                    isCancelled: false
+                )
+            case .shared(let task):
+                sharedTask = task
             }
             let extraction = await awaitSharedSpeechRegions(sharedTask)
             if Task.isCancelled {

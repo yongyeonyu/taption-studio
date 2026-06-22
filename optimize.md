@@ -514,9 +514,18 @@ Checklist:
   about 58.5s with the playhead at 1750+ / 1800 frames.
 - [ ] Confirm normal mode drag workflows.
 - [ ] Confirm edit mode drag workflows.
-- [ ] Confirm project load/save/autosave unaffected.
-- [ ] Confirm ad/save popup flows unaffected.
-- [ ] Confirm VAD cache/project restore unaffected.
+- [x] Confirm project load/save/autosave unaffected. Focused tests cover dirty
+  subtitle autosave, timeline timing autosave through the shared edit path,
+  ten-second default autosave interval, managed project save/delete, direct SRT
+  save, save-without-loaded-SRT managed project creation, recent project reopen,
+  bookmark-resolved recent reopen, and Files/Photos mixed autosave restore.
+- [x] Confirm ad/save popup flows unaffected. Focused tests cover free save ad
+  gate presentation, forced save ad gate, 20 percent save-ad hit, placeholder ad
+  completion, unavailable-ad fallback, and direct save after the gate.
+- [x] Confirm VAD cache/project restore unaffected. Focused tests cover
+  speech-region overlay layout, async speech-region memoization including
+  concurrent in-flight dedupe, and managed `.aissproj` save/reload of
+  `waveformSpeechRegions` plus Photos video identity.
 - [ ] If Metal wins and is stable, switch default backend candidate to `.metal`.
   Not met: Metal lowers CPU p95 on both simulators, but it does not win
   frame-drop p95 versus `layer` on 11-inch or versus `swiftui` on 13-inch.
@@ -609,12 +618,12 @@ Record results for every major patch.
 - [ ] Merge behavior unchanged.
 - [ ] Overwrite popup behavior unchanged.
 - [ ] Split popup behavior unchanged.
-- [ ] Save popup and ad gating unchanged.
+- [x] Save popup and ad gating unchanged.
 - [ ] Launch ad behavior unchanged.
-- [ ] Project load/save unchanged.
-- [ ] Recent project restore unchanged.
-- [ ] VAD cache restore unchanged.
-- [ ] Files/Photos mixed project restore unchanged.
+- [x] Project load/save unchanged.
+- [x] Recent project restore unchanged.
+- [x] VAD cache restore unchanged.
+- [x] Files/Photos mixed project restore unchanged.
 - [ ] Large file waveform appears before VAD completion.
 - [ ] VAD progress remains visible.
 - [ ] Temporary/project folders remain Files-visible.
