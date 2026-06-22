@@ -244,6 +244,9 @@ Checklist:
   on-demand handle/chrome flags and router tests verify pinned, gap-adjacent,
   overlap, and restored marker segment retention.
 - [ ] Measure before/after on 11-inch and 13-inch simulators.
+  Partial proof: backend diagnostic UITests now pass on both iPad Air 11-inch
+  and 13-inch simulators for `swiftui`, `layer`, and `metal`, but this does not
+  yet measure playback CPU/frame-drop p95.
 
 Success criteria:
 
@@ -259,7 +262,9 @@ Goal: make `TimelineRenderPacket` a complete immutable 2D render snapshot.
 Checklist:
 
 - [x] Add waveform column primitives.
-- [ ] Add VAD speech/silence band primitives. Speech overlay primitives are added; explicit silence bands remain pending.
+- [x] Add VAD speech/silence band primitives. Speech overlay primitives and
+  explicit silence fill primitives are produced through the waveform render
+  packet path and covered by `WaveformSpeechOverlayLayoutTests`.
 - [x] Add ruler tick primitives.
 - [x] Add subtitle segment fill/stroke primitives.
 - [x] Add silent gap primitives. Silent gaps are carried as segment primitives
@@ -270,7 +275,7 @@ Checklist:
 - [x] Add overlap warning primitives.
 - [x] Add boundary drag preview primitives.
 - [x] Add merge preview primitives.
-- [ ] Add arrow/diamond/handle primitives. Boundary arrow and diamond visual primitives are added; broader handle state and dynamic feedback primitives remain pending.
+- [x] Add arrow/diamond/handle primitives. Boundary arrow, diamond guide/fill/stroke/mark, snap/insertion feedback, and playhead handle primitives are present for layer/Metal packets. Focused proof now covers idle, selected, moving, merge-preview, and error visual states in primitive output.
 - [x] Add global canvas primitives.
 - [x] Add playhead line/tail/handle primitives. Handle is packet-supplied; live producer remains with the existing overlay until handle migration.
 - [x] Add snap feedback and insertion cursor primitives.
@@ -341,6 +346,7 @@ Checklist:
 - [x] Convert waveform columns to packet primitives.
 - [x] Convert waveform baseline to packet primitive.
 - [x] Convert VAD speech bands to packet primitives.
+- [x] Convert VAD silence bands to packet primitives.
 - [x] Precompute or cache snapped/merged VAD ranges.
 - [x] Draw waveform baseline in Metal.
 - [x] Draw waveform columns in Metal.
@@ -373,8 +379,16 @@ Checklist:
   required. A pinned silence gap expands on-demand handle/chrome candidates to
   the adjacent real subtitle segments while direct gap boundary editing remains
   disabled.
-- [ ] Keep gray segment borders visible.
-- [ ] Use on-demand primitive generation for handles/chrome.
+- [x] Keep gray segment borders visible. Metal packets keep positive-width
+  segment and gap stroke colors, and focused packet tests cover the inactive
+  gray border path.
+- [x] Use on-demand primitive generation for handles/chrome. Handle/chrome
+  source selection now goes through a shared `TimelineInputRouter`
+  on-demand primitive policy, keeping gap-adjacent controls and
+  overlap/restored chrome while pruning unrelated visible blocks when the
+  feature flags are enabled. Chrome visual state is carried by segment stroke
+  primitives in the Metal/layer packet; the SwiftUI chrome overlay mount is
+  pruned by the same on-demand source policy.
 
 Success criteria:
 
@@ -432,12 +446,13 @@ Checklist:
   feature-flagged direct `ContentViewModel` path now feeds preview rows through
   `timelineDerivedState()` into `TimelineRenderPacket` segment primitives while
   keeping `subtitles` unchanged until finish.
-- [ ] Commit model changes only on drag end. Gesture-manager UI paths now have
+- [x] Commit model changes only on drag end. Gesture-manager UI paths now have
   focused proof that update calls do not invoke commit callbacks before finish;
-  direct `ContentViewModel` preview helpers also have a feature-flagged
+  direct `ContentViewModel` preview helpers now default to the
   timeline-preview row path that keeps `subtitles` unchanged until finish, but
-  the default remains compatible until end-to-end normal/edit mode verification
-  proves the switch safe.
+  still allow `AISS_SUBTITLE_DRAG_RENDER_ONLY_PREVIEW=0` fallback. Focused
+  proof: `ContentViewModelSubtitleDragPreviewTests` covers boundary, segment
+  move, and selection move preview/finish behavior.
 - [x] Keep undo/redo history registration on final commit only. Audit confirms
   drag preview update paths do not call `registerSubtitleEdit`; finish/direct
   commit paths still own undo history registration.
@@ -452,8 +467,13 @@ Checklist:
   model tests now cover duplicate playback sync coalescing, external selection
   re-sync, pending override expiration, stale playback callback selection
   preservation, active-subtitle-over-selection playback behavior, and the
-  editing-route playback toggle selection preservation; broader normal/edit UI
-  workflow verification is still pending before this can be marked complete.
+  editing-route playback toggle selection preservation. Render packet tests now
+  also prove normal selected ID, edit selected ID, edit cursor target, active
+  segment, and playhead frame stay aligned for the same segment. Edit-entry
+  playback sync now preserves the current playhead frame when the playhead is
+  already inside the highlighted subtitle instead of seeking back to the
+  subtitle start frame; broader normal/edit UI workflow verification is still
+  pending before this can be marked complete.
 
 Success criteria:
 
@@ -468,17 +488,42 @@ Goal: prove whether Metal can become the default timeline backend.
 
 Checklist:
 
-- [ ] Run backend comparison with `swiftui`, `layer`, and `metal`.
-- [ ] Confirm `TimelineRenderSurfaceView.resolveBackend` fallback behavior.
-- [ ] Confirm simulator 11-inch playback 60 seconds.
-- [ ] Confirm simulator 13-inch playback 60 seconds.
+- [x] Run backend comparison with `swiftui`, `layer`, and `metal`. Added
+  `TaptionUITests.testTimelineRenderBackendDiagnosticSwiftUI/Layer/Metal` and
+  `TaptionUITests.testTimelinePlaybackSixtySecondMetricsSwiftUI/Layer/Metal`.
+  60-second fixture runs now write JSON summaries under
+  `ios/Reports/Phase8Metrics/`.
+  - iPad Air 11-inch (M4): `swiftui` CPU p95 55.0 / RSS p95 554418176 /
+    frame-drop p95 18.48ms; `layer` CPU p95 58.2 / RSS p95 553844736 /
+    frame-drop p95 0ms; `metal` CPU p95 51.5 / RSS p95 491372544 /
+    frame-drop p95 19.87ms.
+  - iPad Air 13-inch (M4): `swiftui` CPU p95 55.4 / RSS p95 477085696 /
+    frame-drop p95 20.03ms; `layer` CPU p95 63.0 / RSS p95 443514880 /
+    frame-drop p95 31.0ms; `metal` CPU p95 50.6 / RSS p95 499728384 /
+    frame-drop p95 26.68ms.
+- [x] Confirm `TimelineRenderSurfaceView.resolveBackend` fallback behavior.
+  `TimelineRenderPacketTests.renderSurfaceFallsBackToSwiftUIWhenMetalIsUnavailable`
+  covers unavailable Metal fallback and layer passthrough behavior.
+- [x] Confirm simulator 11-inch playback 60 seconds. The 60-second fixture run
+  completed for `swiftui`, `layer`, and `metal` on iPad Air 11-inch (M4).
+  Because samples are emitted every 2 seconds, the final proof sample lands at
+  about 58.4s with the playhead at 1750+ / 1800 frames.
+- [x] Confirm simulator 13-inch playback 60 seconds. The 60-second fixture run
+  completed for `swiftui`, `layer`, and `metal` on iPad Air 13-inch (M4).
+  Because samples are emitted every 2 seconds, the final proof sample lands at
+  about 58.5s with the playhead at 1750+ / 1800 frames.
 - [ ] Confirm normal mode drag workflows.
 - [ ] Confirm edit mode drag workflows.
 - [ ] Confirm project load/save/autosave unaffected.
 - [ ] Confirm ad/save popup flows unaffected.
 - [ ] Confirm VAD cache/project restore unaffected.
 - [ ] If Metal wins and is stable, switch default backend candidate to `.metal`.
-- [ ] If Metal is unstable, keep `.metal` feature-flagged and document blockers.
+  Not met: Metal lowers CPU p95 on both simulators, but it does not win
+  frame-drop p95 versus `layer` on 11-inch or versus `swiftui` on 13-inch.
+- [x] If Metal is unstable or does not meet default criteria, keep `.metal`
+  feature-flagged and document blockers. Current blocker: simulator frame-drop
+  p95 does not satisfy the default-switch criteria, and real iPad verification
+  is still pending.
 
 Success criteria for default switch:
 

@@ -67,6 +67,7 @@ enum TimelineRenderPrimitiveRole: String, Equatable, Hashable {
     case playheadHandle
     case waveformBaseline
     case waveformColumn
+    case vadSilenceFill
     case vadSpeechFill
     case vadSpeechStroke
     case rulerFrameTick

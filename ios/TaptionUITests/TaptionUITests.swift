@@ -133,6 +133,173 @@ final class TaptionUITests: XCTestCase {
         }
     }
 
+    private func waitForTimelineRenderBackendSample(
+        _ expectedBackend: String,
+        timeout: TimeInterval = 8
+    ) throws -> [String: Any] {
+        let deadline = Date().addingTimeInterval(timeout)
+        var lastSamples: [[String: Any]] = []
+        while Date() < deadline {
+            let entries = (try? currentDiagnosticsEntriesSnapshot(fileName: "latest.jsonl")) ?? []
+            let samples = entries.filter { ($0["event"] as? String) == "timeline_render_packet_sample" }
+            lastSamples = samples
+            if let sample = samples.last(where: { ($0["render_backend"] as? String) == expectedBackend }) {
+                return sample
+            }
+            RunLoop.current.run(until: Date().addingTimeInterval(0.05))
+        }
+        throw NSError(
+            domain: "TaptionUITests.TimelineRenderBackend",
+            code: 1,
+            userInfo: [
+                NSLocalizedDescriptionKey: "Missing timeline_render_packet_sample backend=\(expectedBackend); samples=\(lastSamples)"
+            ]
+        )
+    }
+
+    private struct TimelinePlaybackMetricSummary {
+        let backend: String
+        let sampleCount: Int
+        let maxElapsedMilliseconds: Int
+        let firstFrame: Int
+        let lastFrame: Int
+        let totalFrames: Int
+        let cpuP95: Double
+        let rssP95: Double
+        let frameDropP95Milliseconds: Double
+        let frameDropCount: Int
+    }
+
+    private func writeTimelinePlaybackMetricSummary(
+        _ summary: TimelinePlaybackMetricSummary,
+        testName: String
+    ) throws {
+        let sourceFileURL = URL(fileURLWithPath: #filePath)
+        let iosRootURL = sourceFileURL
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+        let reportRootURL = iosRootURL
+            .appendingPathComponent("Reports", isDirectory: true)
+            .appendingPathComponent("Phase8Metrics", isDirectory: true)
+        try FileManager.default.createDirectory(
+            at: reportRootURL,
+            withIntermediateDirectories: true
+        )
+        let timestamp = ISO8601DateFormatter().string(from: Date())
+            .replacingOccurrences(of: ":", with: "")
+        let deviceName = ProcessInfo.processInfo.environment["SIMULATOR_DEVICE_NAME"] ?? "unknown-simulator"
+        let fileURL = reportRootURL
+            .appendingPathComponent("\(timestamp)-\(deviceName)-\(summary.backend)-\(testName).json")
+        let object: [String: Any] = [
+            "test_name": testName,
+            "simulator_device_name": deviceName,
+            "backend": summary.backend,
+            "sample_count": summary.sampleCount,
+            "max_elapsed_ms": summary.maxElapsedMilliseconds,
+            "first_frame": summary.firstFrame,
+            "last_frame": summary.lastFrame,
+            "total_frames": summary.totalFrames,
+            "cpu_p95": summary.cpuP95,
+            "rss_p95": summary.rssP95,
+            "frame_drop_p95_ms": summary.frameDropP95Milliseconds,
+            "frame_drop_count": summary.frameDropCount
+        ]
+        let data = try JSONSerialization.data(
+            withJSONObject: object,
+            options: [.prettyPrinted, .sortedKeys]
+        )
+        try data.write(to: fileURL, options: .atomic)
+    }
+
+    private func waitForTimelinePlaybackMetricSummary(
+        backend expectedBackend: String,
+        minimumElapsedMilliseconds: Int,
+        timeout: TimeInterval
+    ) throws -> TimelinePlaybackMetricSummary {
+        let deadline = Date().addingTimeInterval(timeout)
+        var lastSummary: TimelinePlaybackMetricSummary?
+        while Date() < deadline {
+            let summary = try currentTimelinePlaybackMetricSummary(backend: expectedBackend)
+            lastSummary = summary
+            if let summary,
+               summary.maxElapsedMilliseconds >= minimumElapsedMilliseconds {
+                return summary
+            }
+            RunLoop.current.run(until: Date().addingTimeInterval(0.25))
+        }
+        throw NSError(
+            domain: "TaptionUITests.TimelinePlaybackMetrics",
+            code: 1,
+            userInfo: [
+                NSLocalizedDescriptionKey: "Missing 60s playback metrics backend=\(expectedBackend); lastSummary=\(String(describing: lastSummary))"
+            ]
+        )
+    }
+
+    private func currentTimelinePlaybackMetricSummary(
+        backend expectedBackend: String
+    ) throws -> TimelinePlaybackMetricSummary? {
+        let entries = (try? currentDiagnosticsEntriesSnapshot(fileName: "latest.jsonl")) ?? []
+        let samples = entries
+            .filter {
+                ($0["event"] as? String) == "playback_performance_sample"
+                    && ($0["render_backend"] as? String) == expectedBackend
+            }
+        guard !samples.isEmpty else { return nil }
+
+        let sessionGroups = Dictionary(grouping: samples) { sample in
+            (sample["session_id"] as? String) ?? ""
+        }
+        guard let selectedSamples = sessionGroups.values.max(by: { lhs, rhs in
+            Self.maxElapsedMilliseconds(in: lhs) < Self.maxElapsedMilliseconds(in: rhs)
+        }) else {
+            return nil
+        }
+        let orderedSamples = selectedSamples.sorted {
+            (($0["sample_index"] as? Int) ?? 0) < (($1["sample_index"] as? Int) ?? 0)
+        }
+        let firstFrame = orderedSamples.compactMap { $0["current_frame"] as? Int }.first ?? 0
+        let lastFrame = orderedSamples.compactMap { $0["current_frame"] as? Int }.last ?? firstFrame
+        let totalFrames = orderedSamples.compactMap { $0["total_frames"] as? Int }.last ?? 0
+        let cpuValues = orderedSamples.compactMap { $0["process_cpu_percent"] as? Double }
+        let rssValues = orderedSamples.compactMap { entry -> Double? in
+            if let intValue = entry["process_rss_bytes"] as? Int {
+                return Double(intValue)
+            }
+            return entry["process_rss_bytes"] as? Double
+        }
+        let frameDrops = entries
+            .filter {
+                ($0["event"] as? String) == "timeline_playback_render_frame_drop"
+                    && ($0["render_backend"] as? String) == expectedBackend
+            }
+            .compactMap { $0["frame_drop_ms"] as? Double }
+        return TimelinePlaybackMetricSummary(
+            backend: expectedBackend,
+            sampleCount: orderedSamples.count,
+            maxElapsedMilliseconds: Self.maxElapsedMilliseconds(in: orderedSamples),
+            firstFrame: firstFrame,
+            lastFrame: lastFrame,
+            totalFrames: totalFrames,
+            cpuP95: percentile(cpuValues, p: 0.95) ?? 0,
+            rssP95: percentile(rssValues, p: 0.95) ?? 0,
+            frameDropP95Milliseconds: percentile(frameDrops, p: 0.95) ?? 0,
+            frameDropCount: frameDrops.count
+        )
+    }
+
+    private static func maxElapsedMilliseconds(in samples: [[String: Any]]) -> Int {
+        samples.compactMap { $0["elapsed_ms"] as? Int }.max() ?? 0
+    }
+
+    private func percentile(_ values: [Double], p: Double) -> Double? {
+        guard !values.isEmpty else { return nil }
+        let sorted = values.sorted()
+        let clamped = min(1, max(0, p))
+        let index = max(0, min(sorted.count - 1, Int(ceil(Double(sorted.count) * clamped)) - 1))
+        return sorted[index]
+    }
+
     private func readDiagnosticsEntries(
         fileName: String,
         timeout: TimeInterval = 2
@@ -1078,6 +1245,86 @@ final class TaptionUITests: XCTestCase {
         let overlapPredicate = NSPredicate(format: "identifier == %@ AND value CONTAINS %@", "screen.editor", "overlap 2")
         let overlapSummary = app.descendants(matching: .any).matching(overlapPredicate).firstMatch
         XCTAssertTrue(overlapSummary.waitForExistence(timeout: 5), "Forced overlap state should keep only the two culprit rows in the overlap summary")
+    }
+
+    @MainActor
+    func testTimelineRenderBackendDiagnosticSwiftUI() throws {
+        try assertTimelineRenderBackendDiagnostic("swiftui")
+    }
+
+    @MainActor
+    func testTimelineRenderBackendDiagnosticLayer() throws {
+        try assertTimelineRenderBackendDiagnostic("layer")
+    }
+
+    @MainActor
+    func testTimelineRenderBackendDiagnosticMetal() throws {
+        try assertTimelineRenderBackendDiagnostic("metal")
+    }
+
+    @MainActor
+    func testTimelinePlaybackSixtySecondMetricsSwiftUI() throws {
+        try assertTimelinePlaybackSixtySecondMetrics(backend: "swiftui")
+    }
+
+    @MainActor
+    func testTimelinePlaybackSixtySecondMetricsLayer() throws {
+        try assertTimelinePlaybackSixtySecondMetrics(backend: "layer")
+    }
+
+    @MainActor
+    func testTimelinePlaybackSixtySecondMetricsMetal() throws {
+        try assertTimelinePlaybackSixtySecondMetrics(backend: "metal")
+    }
+
+    @MainActor
+    private func assertTimelineRenderBackendDiagnostic(_ backend: String) throws {
+        let app = launchAppWithLocalFixture(
+            extraEnvironment: [
+                "AISS_TIMELINE_RENDER_BACKEND": backend,
+                "AISS_DISABLE_PLAYER_FOR_UI_TESTS": "1"
+            ]
+        )
+
+        XCTAssertTrue(app.descendants(matching: .any)["screen.editor"].waitForExistence(timeout: 8), "Missing editor screen")
+        let sample = try waitForTimelineRenderBackendSample(backend)
+        XCTAssertEqual(sample["render_backend"] as? String, backend)
+        XCTAssertNotNil(sample["visible_segment_count"], "Timeline render sample should include visible_segment_count")
+        XCTAssertNotNil(sample["swiftui_node_count_estimate"], "Timeline render sample should include swiftui_node_count_estimate")
+    }
+
+    @MainActor
+    private func assertTimelinePlaybackSixtySecondMetrics(backend: String) throws {
+        let app = launchAppWithLocalFixture(
+            extraEnvironment: [
+                "AISS_TIMELINE_RENDER_BACKEND": backend,
+                "AISS_DISABLE_PLAYER_FOR_UI_TESTS": "0"
+            ]
+        )
+
+        XCTAssertTrue(app.descendants(matching: .any)["screen.editor"].waitForExistence(timeout: 8), "Missing editor screen")
+        XCTAssertTrue(app.descendants(matching: .any)["label.video.filename"].waitForExistence(timeout: 15), "Missing loaded fixture filename")
+        let playButton = app.buttons["button.video.playPause"].firstMatch
+        XCTAssertTrue(playButton.waitForExistence(timeout: 8), "Missing footer play button")
+        playButton.tap()
+
+        let summary = try waitForTimelinePlaybackMetricSummary(
+            backend: backend,
+            minimumElapsedMilliseconds: 58_000,
+            timeout: 68
+        )
+
+        XCTAssertGreaterThanOrEqual(summary.sampleCount, 20, "Expected enough interval samples for p95: \(summary)")
+        XCTAssertGreaterThanOrEqual(summary.maxElapsedMilliseconds, 58_000, "Expected near-60s playback metric run: \(summary)")
+        XCTAssertGreaterThan(summary.lastFrame, summary.firstFrame + 1_200, "Playback frame should advance materially during the metric run: \(summary)")
+        XCTAssertGreaterThan(summary.totalFrames, 1_200, "Fixture should expose enough frames for a 60s metric run: \(summary)")
+        XCTAssertGreaterThanOrEqual(summary.cpuP95, 0, "CPU p95 should be parsed: \(summary)")
+        XCTAssertGreaterThanOrEqual(summary.rssP95, 0, "RSS p95 should be parsed: \(summary)")
+        XCTAssertGreaterThanOrEqual(summary.frameDropP95Milliseconds, 0, "Frame-drop p95 should be parsed: \(summary)")
+        try writeTimelinePlaybackMetricSummary(
+            summary,
+            testName: "timeline_playback_60s"
+        )
     }
 
     @MainActor

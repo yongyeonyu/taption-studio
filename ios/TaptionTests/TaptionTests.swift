@@ -15,7 +15,7 @@ struct TaptionTests {
         #expect(AppVersion.current == "01.00.15")
         #expect(AppVersion.releaseTag == "v01.00.15")
         #expect(AppVersion.documentVersion == "01.00.15-ios")
-        #expect(AppVersion.initialBuildNumber == "58")
+        #expect(AppVersion.initialBuildNumber == "60")
     }
 
 }

@@ -6,12 +6,12 @@ Base branch: `main`
 Immediately previous release: `v01.00.14`
 Release app version: `01.00.15`
 Document version: `01.00.15-ios`
-TestFlight build number: `59`
+TestFlight build number: `60`
 
 ## Summary
 
-v01.00.15 build 59 is the playback active-subtitle sync and waveform
-memoization checkpoint for the Taption iPad subtitle editor.
+v01.00.15 build 60 is the Metal timeline primitive and Phase 8 playback
+metric checkpoint for the Taption iPad subtitle editor.
 
 This release packages the latest managed Project browser work, playback/touch
 performance-only optimizations, low-risk source/test layout split, local Taption
@@ -117,19 +117,34 @@ timeline rendering groundwork.
   - Adds feature-flag coverage for on-demand timeline handles and chrome
     overlays while preserving the SwiftUI fallback backend.
 
+- **Build 60 Metal timeline validation checkpoint**:
+  - Enables the render-only subtitle drag preview path by default so direct
+    boundary, segment, and selection drag previews can feed timeline packets
+    without mutating source subtitles until release.
+  - Adds packet primitives for VAD silence fills, highlighted boundary arrows,
+    merge-preview diamonds, and shared on-demand handle/chrome ownership.
+  - Preserves the default SwiftUI timeline backend. Metal remains feature
+    flagged because simulator Phase 8 metrics show lower CPU p95 but do not yet
+    satisfy the frame-drop default-switch criteria across 11-inch and 13-inch
+    simulator runs.
+
 ## Verification
 
 - `git diff --check`
 - `cd ios && Scripts/validate_version.sh`
-- `cd ios && xcodebuild test -project taption.xcodeproj -scheme Taption -destination 'platform=iOS Simulator,name=iPad Air 11-inch (M4)' -only-testing:TaptionTests/ContentViewModelTests/playbackActiveSubtitleSyncSkipsDuplicateFrameWithoutRelogging -only-testing:TaptionTests/ContentViewModelTests/playbackActiveSubtitleSyncRechecksSameFrameAfterExternalSelectionChange -only-testing:TaptionTests/ContentViewModelTests/playbackActiveSubtitleSyncDoesNotCoalescePendingOverrideExpiration -only-testing:TaptionTests/ContentViewModelTests/playbackSyncSkipsTimeOnlyTickWithoutPublishingViewModel -only-testing:TaptionTests/WaveformLowResolutionCacheTests -only-testing:TaptionTests/TimelineRenderPacketTests -only-testing:TaptionTests/TimelineRenderPerformanceTuningTests -quiet`
+- `cd ios && xcodebuild test -project taption.xcodeproj -scheme Taption -destination 'platform=iOS Simulator,name=iPad Air 11-inch (M4)' -only-testing:TaptionTests/TaptionTests -quiet`
+- `cd ios && xcodebuild test -project taption.xcodeproj -scheme Taption -destination 'platform=iOS Simulator,name=iPad Air 11-inch (M4)' -only-testing:TaptionTests/ContentViewModelSubtitleDragPreviewTests -only-testing:TaptionTests/TimelineRenderPerformanceTuningTests -only-testing:TaptionTests/TimelineRenderPacketTests -only-testing:TaptionTests/WaveformSpeechOverlayLayoutTests -only-testing:TaptionTests/SubtitleBoundaryHandleVisualPolicyTests -only-testing:TaptionTests/EditorModeTests -only-testing:TaptionTests/TimelineTextEditingPlaybackSyncPolicyTests -quiet`
+- `cd ios && xcodebuild test -project taption.xcodeproj -scheme Taption -destination 'platform=iOS Simulator,name=iPad Air 11-inch (M4)' -only-testing:TaptionUITests/TaptionUITests/testTimelineRenderBackendDiagnosticSwiftUI -only-testing:TaptionUITests/TaptionUITests/testTimelineRenderBackendDiagnosticLayer -only-testing:TaptionUITests/TaptionUITests/testTimelineRenderBackendDiagnosticMetal -quiet`
+- `cd ios && xcodebuild test -project taption.xcodeproj -scheme Taption -destination 'platform=iOS Simulator,name=iPad Air 13-inch (M4)' -only-testing:TaptionUITests/TaptionUITests/testTimelineRenderBackendDiagnosticSwiftUI -only-testing:TaptionUITests/TaptionUITests/testTimelineRenderBackendDiagnosticLayer -only-testing:TaptionUITests/TaptionUITests/testTimelineRenderBackendDiagnosticMetal -quiet`
+- `cd ios && xcodebuild test -project taption.xcodeproj -scheme Taption -destination 'platform=iOS Simulator,name=iPad Air 11-inch (M4)' -only-testing:TaptionUITests/TaptionUITests/testTimelinePlaybackSixtySecondMetricsSwiftUI -only-testing:TaptionUITests/TaptionUITests/testTimelinePlaybackSixtySecondMetricsLayer -only-testing:TaptionUITests/TaptionUITests/testTimelinePlaybackSixtySecondMetricsMetal -quiet`
+- `cd ios && xcodebuild test -project taption.xcodeproj -scheme Taption -destination 'platform=iOS Simulator,name=iPad Air 13-inch (M4)' -only-testing:TaptionUITests/TaptionUITests/testTimelinePlaybackSixtySecondMetricsSwiftUI -only-testing:TaptionUITests/TaptionUITests/testTimelinePlaybackSixtySecondMetricsLayer -only-testing:TaptionUITests/TaptionUITests/testTimelinePlaybackSixtySecondMetricsMetal -quiet`
 - `cd ios && xcodebuild -project taption.xcodeproj -scheme Taption -destination 'generic/platform=iOS' build -quiet`
-- `cd ios && ARCHIVE_PATH="$PWD/Reports/Archives/Taption-01.00.15-59.xcarchive" ALLOW_PROVISIONING_UPDATES=1 Scripts/archive_testflight.sh`
-- `cd ios && ARCHIVE_PATH="$PWD/Reports/Archives/Taption-01.00.15-59.xcarchive" EXPORT_PATH="$PWD/Reports/TestFlightExport/01.00.15-59" ALLOW_PROVISIONING_UPDATES=1 Scripts/export_testflight_ipa.sh`
-- `cd ios && IPA_PATH="$PWD/Reports/TestFlightExport/01.00.15-59/Taption.ipa" Scripts/upload_testflight.sh`
-- App Store Connect result for build `59`: `VALID` / `INTERNAL_ONLY`,
-  delivery UUID `fd644c1d-c84f-478d-a551-d90028421c77`.
-- Previous build `58` result: `VALID` / `INTERNAL_ONLY`, delivery UUID
-  `5d742d9a-e939-4412-9935-381b008d8834`.
+- `cd ios && ARCHIVE_PATH="$PWD/Reports/Archives/Taption-01.00.15-60.xcarchive" ALLOW_PROVISIONING_UPDATES=1 Scripts/archive_testflight.sh`
+- `cd ios && ARCHIVE_PATH="$PWD/Reports/Archives/Taption-01.00.15-60.xcarchive" EXPORT_PATH="$PWD/Reports/TestFlightExport/01.00.15-60" ALLOW_PROVISIONING_UPDATES=1 Scripts/export_testflight_ipa.sh`
+- `cd ios && IPA_PATH="$PWD/Reports/TestFlightExport/01.00.15-60/Taption.ipa" Scripts/upload_testflight.sh`
+- App Store Connect result for build `60`: pending this run.
+- Previous build `59` result: `VALID` / `INTERNAL_ONLY`, delivery UUID
+  `fd644c1d-c84f-478d-a551-d90028421c77`.
 
 ## Notes
 

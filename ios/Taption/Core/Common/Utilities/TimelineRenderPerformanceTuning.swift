@@ -18,7 +18,7 @@ nonisolated enum TimelineRenderPerformanceTuning {
     nonisolated static let defaultUsesOnDemandTimelineChromeOverlays = false
     nonisolated static let defaultUsesUIKitTimelineInputOverlay = false
     nonisolated static let defaultUsesSubtitleSegmentDrawingGroup = false
-    nonisolated static let defaultUsesRenderOnlySubtitleDragPreview = false
+    nonisolated static let defaultUsesRenderOnlySubtitleDragPreview = true
     nonisolated static let defaultPlaybackRenderFPSCap = 60
     nonisolated static let defaultMetalPlaybackRenderFPSCap = 120
 

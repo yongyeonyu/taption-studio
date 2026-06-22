@@ -392,26 +392,18 @@ struct SubtitleFrameTrackView: View {
             .union(renderedBoundaryDragAdjustedSegmentIDsForDisplay)
             .union(renderedLongPressSelectionIDs)
             .union(renderedMergePreviewCandidateSegmentIDs)
-            let expandedBoundaryControlIDs = pinnedBoundaryControlIDs.union(
-                TimelineInputRouter.gapAdjacentBoundaryControlSegmentIDs(
-                    orderedSegments: displaySubtitles,
-                    pinnedSegmentIDs: pinnedBoundaryControlIDs
-                )
-            )
-            let boundaryControlSegmentIDs = TimelineInputRouter.onDemandBoundaryControlSegmentIDs(
+            let onDemandPrimitiveSegmentIDs = TimelineInputRouter.onDemandPrimitiveSegmentIDs(
                 visibleSegmentIDs: visibleRealBlockLayouts.map { $0.block.segment.id },
-                pinnedSegmentIDs: expandedBoundaryControlIDs
-            )
-            let boundaryControlBlockLayouts = TimelineRenderPerformanceTuning.usesOnDemandTimelineHandleMounting
-                ? visibleRealBlockLayouts.filter { boundaryControlSegmentIDs.contains($0.block.segment.id) }
-                : visibleRealBlockLayouts
-            let chromeOverlaySegmentIDs = TimelineInputRouter.onDemandChromeOverlaySegmentIDs(
-                pinnedSegmentIDs: expandedBoundaryControlIDs,
+                orderedSegments: displaySubtitles,
+                pinnedSegmentIDs: pinnedBoundaryControlIDs,
                 overlappingSegmentIDs: renderedOverlapSegmentIDs,
                 restoredLastEditedSubtitleID: context.restoredLastEditedSubtitleID
             )
+            let boundaryControlBlockLayouts = TimelineRenderPerformanceTuning.usesOnDemandTimelineHandleMounting
+                ? visibleRealBlockLayouts.filter { onDemandPrimitiveSegmentIDs.boundaryControlSegmentIDs.contains($0.block.segment.id) }
+                : visibleRealBlockLayouts
             let chromeOverlayBlockLayouts = TimelineRenderPerformanceTuning.usesOnDemandTimelineChromeOverlays
-                ? visibleBlockLayouts.filter { chromeOverlaySegmentIDs.contains($0.block.segment.id) }
+                ? visibleBlockLayouts.filter { onDemandPrimitiveSegmentIDs.chromeOverlaySegmentIDs.contains($0.block.segment.id) }
                 : visibleBlockLayouts
             let rendersBoundaryHandleChromeInMetal = renderBackend != .swiftui
             let rendersSnapFeedbackGuideInMetal = renderBackend != .swiftui

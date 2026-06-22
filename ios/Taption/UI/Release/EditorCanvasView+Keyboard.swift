@@ -822,7 +822,8 @@ extension EditorCanvasView {
         onPrepare: () -> Void
     ) {
         let subtitles = timelineSubtitles.isEmpty ? editorSubtitles : timelineSubtitles
-        let isGap = subtitles.first(where: { $0.id == segmentID })?.isGap == true
+        let targetSegment = subtitles.first(where: { $0.id == segmentID })
+        let isGap = targetSegment?.isGap == true
         let previousEditorMode = editorMode.activeEditingSession.map { "\($0.surface)" } ?? "normal"
         suppressTimelineInlineTextFocusDuringUserNavigation = false
         logEditorInteractionTrace(
@@ -853,7 +854,12 @@ extension EditorCanvasView {
             ? selectionCenterFrame(for: segmentID)
             : nil
         if syncPlayback {
-            onSelectSubtitleWithPlayhead(segmentID, nil)
+            let preferredFrame = TimelineTextEditingPlaybackSyncPolicy.preferredFrameForEditingEntry(
+                segment: targetSegment,
+                currentFrame: videoState.currentFrame,
+                fps: videoState.normalizedFPS
+            )
+            onSelectSubtitleWithPlayhead(segmentID, preferredFrame)
         } else {
             onSelectSubtitle(segmentID)
         }
@@ -1737,4 +1743,20 @@ extension EditorCanvasView {
         return String(String.UnicodeScalarView(filteredScalars))
     }
 
+}
+
+nonisolated enum TimelineTextEditingPlaybackSyncPolicy {
+    static func preferredFrameForEditingEntry(
+        segment: SubtitleSegment?,
+        currentFrame: Int,
+        fps: Double
+    ) -> Int? {
+        guard let segment else { return nil }
+        let frameRange = FrameClockSync.segmentFrameRange(
+            for: segment,
+            fps: FrameClockSync.normalizeFPS(fps)
+        )
+        guard frameRange.contains(currentFrame) else { return nil }
+        return currentFrame
+    }
 }

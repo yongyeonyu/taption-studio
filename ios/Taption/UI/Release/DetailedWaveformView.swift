@@ -324,12 +324,35 @@ enum WaveformRenderPrimitiveFactory {
             visibleStart: visibleStart,
             visibleEnd: visibleEnd
         )
-        guard !slices.isEmpty else { return [] }
+        let silenceSlices = WaveformSpeechOverlayLayout.silenceSlices(
+            speechRanges: speechRanges,
+            visibleStart: visibleStart,
+            visibleEnd: visibleEnd
+        )
+        guard !slices.isEmpty || !silenceSlices.isEmpty else { return [] }
 
         var primitives: [TimelineRenderRectPrimitive] = []
-        primitives.reserveCapacity(slices.count * 5)
+        primitives.reserveCapacity(silenceSlices.count + slices.count * 5)
+        let silenceFillColor = TimelineRenderColor(Color.black.opacity(0.10))
         let fillColor = TimelineRenderColor(Color.red.opacity(0.32))
         let strokeColor = TimelineRenderColor(Color.red.opacity(0.72))
+        for slice in silenceSlices {
+            let x = waveformRect.minX + waveformRect.width * CGFloat(slice.leadingFraction)
+            let width = max(1, ceil(waveformRect.width * CGFloat(slice.widthFraction)))
+            let overlayRect = CGRect(
+                x: floor(x),
+                y: waveformRect.minY,
+                width: width,
+                height: waveformRect.height
+            ).insetBy(dx: 0, dy: 1)
+            primitives.append(
+                TimelineRenderRectPrimitive(
+                    role: .vadSilenceFill,
+                    rect: overlayRect,
+                    fill: silenceFillColor
+                )
+            )
+        }
         for slice in slices {
             let x = waveformRect.minX + waveformRect.width * CGFloat(slice.leadingFraction)
             let width = max(1, ceil(waveformRect.width * CGFloat(slice.widthFraction)))
@@ -668,5 +691,48 @@ nonisolated enum WaveformSpeechOverlayLayout {
                 widthFraction: (end - start) / visibleDuration
             )
         }
+    }
+
+    nonisolated static func silenceSlices(
+        speechRanges: [WaveformSpeechRange],
+        visibleStart: TimeInterval,
+        visibleEnd: TimeInterval
+    ) -> [WaveformSpeechOverlaySlice] {
+        let clampedStart = min(visibleStart, visibleEnd)
+        let clampedEnd = max(visibleStart, visibleEnd)
+        let visibleDuration = clampedEnd - clampedStart
+        guard visibleDuration > 0 else { return [] }
+        guard !speechRanges.isEmpty else { return [] }
+
+        let speechSlices = slices(
+            speechRanges: speechRanges,
+            visibleStart: clampedStart,
+            visibleEnd: clampedEnd
+        ).sorted { $0.leadingFraction < $1.leadingFraction }
+        guard !speechSlices.isEmpty else {
+            return [WaveformSpeechOverlaySlice(leadingFraction: 0, widthFraction: 1)]
+        }
+
+        var silenceSlices: [WaveformSpeechOverlaySlice] = []
+        silenceSlices.reserveCapacity(speechSlices.count + 1)
+        var cursor = 0.0
+        for slice in speechSlices {
+            let start = max(0, min(1, slice.leadingFraction))
+            let end = max(start, min(1, slice.leadingFraction + slice.widthFraction))
+            if start > cursor {
+                silenceSlices.append(WaveformSpeechOverlaySlice(
+                    leadingFraction: cursor,
+                    widthFraction: start - cursor
+                ))
+            }
+            cursor = max(cursor, end)
+        }
+        if cursor < 1 {
+            silenceSlices.append(WaveformSpeechOverlaySlice(
+                leadingFraction: cursor,
+                widthFraction: 1 - cursor
+            ))
+        }
+        return silenceSlices.filter { $0.widthFraction > 0 }
     }
 }

@@ -43,6 +43,43 @@ struct WaveformSpeechOverlayLayoutTests {
         #expect(slices.isEmpty)
     }
 
+    @Test func resolvesSilenceSlicesAroundSpeechRanges() {
+        let slices = WaveformSpeechOverlayLayout.silenceSlices(
+            speechRanges: [
+                WaveformSpeechRange(start: 2, end: 4),
+                WaveformSpeechRange(start: 6, end: 7)
+            ],
+            visibleStart: 0,
+            visibleEnd: 8
+        )
+
+        #expect(slices == [
+            WaveformSpeechOverlaySlice(leadingFraction: 0.0, widthFraction: 0.25),
+            WaveformSpeechOverlaySlice(leadingFraction: 0.5, widthFraction: 0.25),
+            WaveformSpeechOverlaySlice(leadingFraction: 0.875, widthFraction: 0.125)
+        ])
+    }
+
+    @Test func silenceSlicesCoverFullWindowWhenNoSpeechIsVisible() {
+        let slices = WaveformSpeechOverlayLayout.silenceSlices(
+            speechRanges: [WaveformSpeechRange(start: 0, end: 1)],
+            visibleStart: 10,
+            visibleEnd: 20
+        )
+
+        #expect(slices == [WaveformSpeechOverlaySlice(leadingFraction: 0, widthFraction: 1)])
+    }
+
+    @Test func silenceSlicesStayEmptyWhenVADHasNoKnownSpeechRanges() {
+        let slices = WaveformSpeechOverlayLayout.silenceSlices(
+            speechRanges: [],
+            visibleStart: 10,
+            visibleEnd: 20
+        )
+
+        #expect(slices.isEmpty)
+    }
+
     @Test func snappedAndMergedSpeechRangesUsesFrameBoundaries() {
         let ranges = WaveformSpeechOverlayLayout.snappedAndMergedSpeechRanges(
             [
@@ -118,6 +155,12 @@ struct WaveformSpeechOverlayLayoutTests {
 
         let speechFill = try #require(primitives.first { $0.role == .vadSpeechFill })
         #expect(speechFill.rect == CGRect(x: 30, y: 1, width: 30, height: 38))
+
+        let silenceFills = primitives.filter { $0.role == .vadSilenceFill }
+        #expect(silenceFills.map(\.rect) == [
+            CGRect(x: 0, y: 1, width: 30, height: 38),
+            CGRect(x: 60, y: 1, width: 60, height: 38)
+        ])
 
         #expect(primitives.filter { $0.role == .vadSpeechStroke }.count == 4)
         #expect(primitives.filter { $0.role == .waveformColumn }.count == 2)

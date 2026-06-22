@@ -7,10 +7,48 @@
 
 - date: `2026-06-23`
 - branch: `main`
-- scope: build 59 playback and waveform coalescing upload
+- scope: build 60 Metal timeline primitive validation and TestFlight upload
 - release baseline: `v01.00.15`
-- TestFlight baseline: build `59`, `VALID` / `INTERNAL_ONLY`, delivery UUID
-  `fd644c1d-c84f-478d-a551-d90028421c77`
+- TestFlight baseline: build `60`, pending upload in this run
+
+## Focused Proof For `01.00.15 (60)` Metal Timeline Validation
+
+- release commit:
+  pending current build 60 commit
+- static diff check passed:
+  `git diff --check`
+- version validation passed:
+  `cd ios && Scripts/validate_version.sh`
+  output: `Version OK: 01.00.15`
+- version smoke test passed:
+  `cd ios && xcodebuild test -project taption.xcodeproj -scheme Taption -destination 'platform=iOS Simulator,name=iPad Air 11-inch (M4)' -only-testing:TaptionTests/TaptionTests -quiet`
+  log: `ios/Reports/Logs/release-01.00.15-60-version-tests-20260623.log`
+- focused render-only drag preview, render packet, VAD silence fill, boundary
+  primitive, and normal/edit sync tests passed:
+  `cd ios && xcodebuild test -project taption.xcodeproj -scheme Taption -destination 'platform=iOS Simulator,name=iPad Air 11-inch (M4)' -only-testing:TaptionTests/ContentViewModelSubtitleDragPreviewTests -only-testing:TaptionTests/TimelineRenderPerformanceTuningTests -only-testing:TaptionTests/TimelineRenderPacketTests -only-testing:TaptionTests/WaveformSpeechOverlayLayoutTests -only-testing:TaptionTests/SubtitleBoundaryHandleVisualPolicyTests -only-testing:TaptionTests/EditorModeTests -only-testing:TaptionTests/TimelineTextEditingPlaybackSyncPolicyTests -quiet`
+  log: `ios/Reports/Logs/release-01.00.15-60-focused-tests-20260623.log`
+- 11-inch and 13-inch backend diagnostic UI tests passed for `swiftui`,
+  `layer`, and `metal`.
+- 11-inch Phase 8 playback metric UI tests passed:
+  - `swiftui`: CPU p95 55.0, RSS p95 554418176, frame-drop p95 18.48 ms
+  - `layer`: CPU p95 58.2, RSS p95 553844736, frame-drop p95 0.00 ms
+  - `metal`: CPU p95 51.5, RSS p95 491372544, frame-drop p95 19.87 ms
+- 13-inch Phase 8 playback metric UI tests passed:
+  - `swiftui`: CPU p95 55.4, RSS p95 477085696, frame-drop p95 20.03 ms
+  - `layer`: CPU p95 63.0, RSS p95 443514880, frame-drop p95 31.00 ms
+  - `metal`: CPU p95 50.6, RSS p95 499728384, frame-drop p95 26.68 ms
+- Phase 8 conclusion:
+  Metal lowers simulator CPU p95 on both iPad simulator sizes, but it does not
+  satisfy the default-switch frame-drop criteria. Keep Metal feature-flagged
+  until connected iPad ProMotion proof exists.
+- generic iOS build passed:
+  `cd ios && xcodebuild -project taption.xcodeproj -scheme Taption -destination 'generic/platform=iOS' build -quiet`
+  log: `ios/Reports/Logs/release-01.00.15-60-generic-build-20260623.log`
+- TestFlight archive/export/upload:
+  - archive: `ios/Reports/Archives/Taption-01.00.15-60.xcarchive`
+  - export: `ios/Reports/TestFlightExport/01.00.15-60/Taption.ipa`
+  - upload log: `ios/Reports/Logs/testflight-upload-01.00.15-60.log`
+  - App Store Connect result: pending this run
 
 ## Focused Proof For `01.00.15 (59)` Playback And Waveform Coalescing
 

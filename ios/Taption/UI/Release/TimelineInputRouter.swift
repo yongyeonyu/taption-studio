@@ -38,6 +38,11 @@ nonisolated enum TimelineInputHitTarget: Equatable {
 }
 
 struct TimelineInputRouter {
+    struct OnDemandPrimitiveSegmentIDs: Equatable {
+        let boundaryControlSegmentIDs: Set<UUID>
+        let chromeOverlaySegmentIDs: Set<UUID>
+    }
+
     enum CoordinateSpace: String, Equatable {
         case viewport
         case content
@@ -198,6 +203,32 @@ struct TimelineInputRouter {
             result.insert(restoredLastEditedSubtitleID)
         }
         return result
+    }
+
+    static func onDemandPrimitiveSegmentIDs(
+        visibleSegmentIDs: [UUID],
+        orderedSegments: [SubtitleSegment],
+        pinnedSegmentIDs: Set<UUID>,
+        overlappingSegmentIDs: Set<UUID>,
+        restoredLastEditedSubtitleID: UUID?
+    ) -> OnDemandPrimitiveSegmentIDs {
+        let expandedPinnedSegmentIDs = pinnedSegmentIDs.union(
+            gapAdjacentBoundaryControlSegmentIDs(
+                orderedSegments: orderedSegments,
+                pinnedSegmentIDs: pinnedSegmentIDs
+            )
+        )
+        return OnDemandPrimitiveSegmentIDs(
+            boundaryControlSegmentIDs: onDemandBoundaryControlSegmentIDs(
+                visibleSegmentIDs: visibleSegmentIDs,
+                pinnedSegmentIDs: expandedPinnedSegmentIDs
+            ),
+            chromeOverlaySegmentIDs: onDemandChromeOverlaySegmentIDs(
+                pinnedSegmentIDs: expandedPinnedSegmentIDs,
+                overlappingSegmentIDs: overlappingSegmentIDs,
+                restoredLastEditedSubtitleID: restoredLastEditedSubtitleID
+            )
+        )
     }
 
     static func gapAdjacentBoundaryControlSegmentIDs(

@@ -99,6 +99,31 @@ struct SubtitleBoundaryHandleVisualPolicyTests {
     }
 
     @MainActor
+    @Test func movingArrowPrimitiveCarriesHighlightedYellowFillAndStrokeInset() throws {
+        let visualState = SubtitleBoundaryHandleVisualState.resolve(
+            kind: .arrow,
+            isSelected: false,
+            isMovingMode: true
+        )
+        let primitives = SubtitleBoundaryHandlePrimitiveFactory.boundaryArrow(
+            edge: .end,
+            center: CGPoint(x: 80, y: 24),
+            size: CGSize(width: 24, height: 24),
+            visualState: visualState
+        )
+
+        let stroke = try #require(primitives.polygons.first { $0.role == .boundaryArrowStroke })
+        let fill = try #require(primitives.polygons.first { $0.role == .boundaryArrowFill })
+        #expect(stroke.points[0] == CGPoint(x: 92, y: 24))
+        expectApproximately(fill.points[0].x, 90.6)
+        expectApproximately(fill.points[0].y, 24)
+        expectRenderColorApproximately(
+            fill.fill,
+            TimelineRenderColor(red: 1, green: 1, blue: 0, alpha: 1)
+        )
+    }
+
+    @MainActor
     @Test func diamondPrimitiveBuildsStrokeFillMarkAndGuideRects() throws {
         let visualState = SubtitleBoundaryHandleVisualState.resolve(kind: .diamond, isSelected: true)
         let diamond = SubtitleBoundaryHandlePrimitiveFactory.diamond(
@@ -127,6 +152,28 @@ struct SubtitleBoundaryHandleVisualPolicyTests {
     }
 
     @MainActor
+    @Test func mergePreviewDiamondPrimitiveCarriesExpandedGreenFill() throws {
+        let visualState = SubtitleBoundaryHandleVisualState.resolve(
+            kind: .diamond,
+            isSelected: false,
+            isMergePreviewActive: true
+        )
+        let diamond = SubtitleBoundaryHandlePrimitiveFactory.diamond(
+            center: CGPoint(x: 50, y: 30),
+            visualState: visualState
+        )
+
+        let stroke = try #require(diamond.polygons.first { $0.role == .diamondStroke })
+        let fill = try #require(diamond.polygons.first { $0.role == .diamondFill })
+        #expect(stroke.points[0].y < 21)
+        #expect(stroke.points[2].y > 39)
+        expectRenderColorApproximately(
+            fill.fill,
+            TimelineRenderColor(red: 68.0 / 255.0, green: 1, blue: 136.0 / 255.0, alpha: 1)
+        )
+    }
+
+    @MainActor
     @Test func snapFeedbackPrimitiveFactoryBuildsDashedOverlayRects() throws {
         let primitives = SubtitleBoundarySnapFeedbackPrimitiveFactory.guidePrimitives(
             xPosition: 40,
@@ -142,5 +189,24 @@ struct SubtitleBoundaryHandleVisualPolicyTests {
         #expect(primitives[2].rect == CGRect(x: 38.9, y: 28, width: 2.2, height: 2))
         #expect(TimelineRenderPrimitiveRole.insertionCursor.drawsAboveSegments)
         #expect(TimelineRenderPrimitiveRole.snapFeedbackGuide.drawsAboveSegments)
+    }
+
+    private func expectRenderColorApproximately(
+        _ actual: TimelineRenderColor,
+        _ expected: TimelineRenderColor,
+        tolerance: CGFloat = 0.0001
+    ) {
+        #expect(abs(actual.red - expected.red) <= tolerance)
+        #expect(abs(actual.green - expected.green) <= tolerance)
+        #expect(abs(actual.blue - expected.blue) <= tolerance)
+        #expect(abs(actual.alpha - expected.alpha) <= tolerance)
+    }
+
+    private func expectApproximately(
+        _ actual: CGFloat,
+        _ expected: CGFloat,
+        tolerance: CGFloat = 0.0001
+    ) {
+        #expect(abs(actual - expected) <= tolerance)
     }
 }

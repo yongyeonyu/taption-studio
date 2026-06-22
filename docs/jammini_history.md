@@ -7,6 +7,39 @@
 
 ---
 
+## 🔍 38. Optimize Phase 7/8 증거 게이트 및 False Confidence 리뷰 (2026-06-23)
+- **내용**: `optimize.md` 실행 중 남은 Phase 7/8 항목을 코드 단위로 닫을 수 있는 항목과 11/13인치 시뮬레이터 또는 실기기 로그가 없으면 완료 처리하면 안 되는 항목으로 분리하기 위해 잼민이 `서린` 관점으로 검토했습니다.
+- **조치 결과**:
+  - **검토 결과**: (1) `Commit model changes only on drag end`는 `AISS_SUBTITLE_DRAG_RENDER_ONLY_PREVIEW` 기본값을 render-only로 전환하고 테스트로 고정하면 코드 단위 완료 후보라고 판단했습니다. (2) normal/edit selection sync, backend 비교, regression checklist는 실제 focus cycle, 60초 playback/frame-drop metric, popup/ad/save/VAD/project workflow 증거가 없으면 완료로 마킹하지 말아야 한다고 분리했습니다. (3) 드래그 중 autosave나 gesture cancel이 끼어드는 경우 render-only preview가 유실될 수 있는 false confidence 위험을 추가 확인했습니다.
+  - **덱스 판정**: 채택. `TimelineRenderPerformanceTuning.defaultUsesRenderOnlySubtitleDragPreview`를 `true`로 전환하고, `ContentViewModelSubtitleDragPreviewTests`로 boundary/segment/selection preview가 `subtitles`를 바꾸지 않고 finish에서만 commit되는지 증명했습니다. 단, Phase 8 backend 비교와 11/13 시뮬레이터/실기기 워크플로우 항목은 실제 증거 전까지 미완료로 유지합니다.
+  - 물리 산출물: `.agents/sentinel/handoffs/review_optimize_phase7_phase8_remaining_20260623.md`
+
+## 🔍 38. Phase 8 60초 재생 백엔드 메트릭 하네스 및 로그 검증 타당성 리뷰 (2026-06-23)
+- **내용**: `optimize.md` Phase 8의 백엔드 비교(60초 재생) 항목을 UITests 하네스 및 기존 자동화 로그(playback_performance_sample, timeline_playback_render_frame_drop, timeline_render_packet_sample)만으로 검증할 수 있는 정량적 신뢰 수준과 발생 가능한 False Confidence(거짓 확신) 위험 및 주의사항을 잼민이 `서린` 관점으로 진단하고 검토했습니다.
+- **조치 결과**:
+  - **검토 결과**: (1) CPU/Memory 사용량, 프레임 드랍 레이턴시(`frame_drop_ms`) 및 유실 프레임 수(`missed_frames`), 그리고 백엔드 활성화 여부를 60초간 축적하여 정량적으로 비교 분석하는 것은 **완벽히 가능**함을 확인했습니다. (2) 그러나 시뮬레이터 환경의 주사율(120Hz vs 60Hz) 한계, `AISS_DISABLE_PLAYER_FOR_UI_TESTS=1` 설정으로 인한 비디오 디코딩 부하 누락, XCTest의 Accessibility IPC 통신에 의한 CPU/Hitch 노이즈 등 **상당한 False Confidence 위험**을 규명했습니다. (3) 이에 따라 메트릭은 상대적 경향 지표로 제한하고, 최종 default backend 스위칭 승인은 실기기 ProMotion 120Hz 환경의 디코딩 포함 프로파일링 결과가 필수적임을 caveat로 수립했습니다.
+  - 물리 산출물: [.agents/sentinel/handoffs/review_phase8_60s_backend_metric_harness_20260623.md](file:///Users/u_mo_c/Documents/taption/.agents/sentinel/handoffs/review_phase8_60s_backend_metric_harness_20260623.md)
+
+## 🔍 37. 일반/편집 모드 플레이헤드 동기화 및 텍스트 편집 진입 회귀 리뷰 (2026-06-23)
+- **내용**: `optimize.md` Phase 7 normal/edit playhead selection sync 최적화 명세에 따라, 일반 모드에서 특정 자막 영역 내에 플레이헤드가 머무르고 있는 상태(하이라이트)로 자막 편집 모드에 진입할 때 발생 가능한 포커스 및 플레이헤드 튐(seek jump) 문제를 예방하기 위한 최소한의 회귀 증명(regression proof)과 소스 이음새(code seam)를 잼민이 `유진` 관점으로 진단하고 검토했습니다.
+- **조치 결과**:
+  - **검토 결과**: (1) `beginSubtitleTextEditingCommon` 진입 시 `preferredFrame`이 `nil`로 넘어가는 특성으로 인해 `selectSubtitleAndSyncPlayback` 내부에서 무조건 자막 시작 프레임(`lowerBound`)으로 강제 점프하는 **UX 파괴적 이음새(code seam)**를 규명했습니다. (2) 이를 보완하기 위해 현재 플레이헤드 위치가 해당 자막 범위 내에 머물고 있으면 시작선 이동을 바이패스(bypass)하고 현재 프레임을 유지하는 예외 처리를 제안했습니다. (3) 텍스트 편집 전환 시 플레이헤드가 시작 프레임으로 리셋되지 않고 현재 위치를 완벽히 유지하는지 증증하는 `testEnteringEditModeOnHighlightedSubtitlePreservesCurrentPlayheadFrame` focused test 설계를 도출했습니다.
+  - **덱스 판정**: 채택. `TimelineTextEditingPlaybackSyncPolicy`를 추가해 편집 진입 대상 세그먼트 안에 현재 플레이헤드가 있으면 해당 프레임을 `preferredFrame`으로 전달하도록 보정했고, `TimelineTextEditingPlaybackSyncPolicyTests`와 render packet sync 테스트로 회귀 방지 증거를 만들었습니다.
+  - 물리 산출물: `.agents/sentinel/handoffs/review_normal_edit_playhead_selection_sync_proof_20260623.md`
+
+## 🔍 36. On-Demand Primitive Generation Phase 5 최적화 타당성 리뷰 (2026-06-23)
+- **내용**: `optimize.md` Phase 5 핸들/크롬의 메탈 프리미티브 온디맨드 생성 항목을 추가 단위 테스트 작성을 통해 완료 상태로 마킹할 수 있는지, 아니면 소스코드 상에 누락된 이음새(code seam)가 존재하는지 잼민이 `서린` 관점으로 진단하고 검토했습니다.
+- **조치 결과**:
+  - **검토 결과**: (1) **핸들 프리미티브**는 이미 `boundaryControlBlockLayouts` 필터링에 기반하여 온디맨드로 한정 생성(generation)되고 있으나, (2) **크롬 오버레이**(중복 alert, restored 보라 마커 등)는 메탈 프리미티브 변환 루프가 누락된 채 SwiftUI ZStack 오버레이 뷰단에서 개별 마운트되고 있는 **코드 이음새(code seam)**를 발견했습니다. (3) 따라서 완결을 위해서는 크롬 오버레이를 메탈 사각형 프리미티브로 빌드하는 루프 신설이 수반되어야 하며, (4) 최종 패킷의 프리미티브 총수가 핀 자막 및 뷰포트 마진 정책에 맞춰 실제 축소되는지 검증하는 Integration 단위 테스트(2종) 설계를 제안했습니다.
+  - **덱스 판정**: 수정 채택. 핸들 쪽 on-demand source seam은 그대로 채택했고, 크롬 쪽은 별도 rect primitive가 아니라 `TimelineRenderSegmentPrimitive.stroke`가 overlap/restored/boundary/merge visual state를 이미 Metal/layer packet으로 운반하는 구조임을 확인했습니다. 따라서 이번 패치에서는 공용 `TimelineInputRouter.onDemandPrimitiveSegmentIDs` 정책과 focused packet tests로 source selection을 고정하고, SwiftUI chrome overlay mount pruning을 같은 정책에 연결했습니다.
+  - 물리 산출물: `.agents/sentinel/handoffs/review_on_demand_primitive_generation_proof_20260623.md`
+
+## 🔍 35. Metal 렌더 프리미티브 미구현 항목 최저위험 패치 식별 리뷰 (2026-06-23)
+- **내용**: `optimize.md` Phase 2/5 Metal 프리미티브 확장 로드맵에 따라, 미구현된 4종 후보군(VAD silence band, arrow/diamond/handle completion, gray segment border visibility, on-demand primitive generation)의 구현 복잡도와 제스처 및 터치 상호작용 의존성, 렌더링 회귀 가능성을 잼민이 `한결` 관점으로 다각적으로 분석하고 최저 위험(Lowest-risk) 패치를 규명했습니다.
+- **조치 결과**:
+  - **검토 결과**: (1) **`VAD Silence Band Primitives`**를 최저 위험 항목으로 도출했습니다. 이는 터치 제스처/hit-testing과 완벽히 격리된 순수 배경 장식 요소(visual decoration)이며, (2) 기존 `TimelineRenderRectPrimitive` 구조와 `appendRectVertices` 메탈 셰이더를 그대로 재사용해 사각형 렌더링이 가능해 Vertex Triangulation 수학 연산 및 복잡도가 낮고, (3) theme/palette 변경에 따른 visual parity 검증 외에는 기능 장애 가능성이 극히 희박하기 때문입니다.
+  - 물리 산출물: `.agents/sentinel/handoffs/review_remaining_metal_primitives_lowest_risk_20260623.md`
+
 ## 🔍 34. On-Demand Timeline Handles 및 Chrome Feature-Flag 리뷰 (2026-06-23)
 - **내용**: `optimize.md` Phase 1/5 handles/chrome 렌더 최적화에 따라, 다수 자막 세그먼트의 좌우 조절 핸들 및 데코레이션(크롬)을 상시 렌더링하던 오버헤드를 줄이기 위해, 선택/편집/VAD 및 무음 구간 인접 영역에 대해서만 요청 기반(On-Demand)으로 핸들과 크롬을 그리는 기능 플래그 및 ID 라우터(`TimelineInputRouter`) 패치의 회귀 위험(Handles 누락, 갭 인접 핸들 오밀, restored/overlap 마커 소실, SwiftUI default path)을 잼민이 `서린` 관점으로 진단하고 검토했습니다.
 - **조치 결과**:

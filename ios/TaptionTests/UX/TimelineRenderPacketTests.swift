@@ -138,6 +138,59 @@ struct TimelineRenderPacketTests {
         #expect(adjustedPrimitive.usesDashedStroke)
     }
 
+    @Test func normalSelectedSegmentRemainsSameEditingAndPacketTarget() throws {
+        let segment = SubtitleSegment(index: 1, start: 1, end: 2, text: "Focused")
+        let normalMode = EditorMode.normal(selectedID: segment.id)
+        let editMode = EditorMode.editingTimeline(
+            segmentID: try #require(normalMode.selectedSubtitleID),
+            selectedID: normalMode.selectedSubtitleID,
+            focusState: .pendingAcquisition
+        )
+        let layout = TimelineViewportLayout(
+            viewportWidth: 240,
+            contentWidth: 1_000,
+            contentOffsetX: 0,
+            playheadContentX: 120,
+            playheadScreenX: 120,
+            isPlayheadVisible: true
+        )
+
+        let packet = TimelineRenderPacket.make(
+            backend: .metal,
+            interactionMode: .subtitleEditing,
+            layout: layout,
+            surfaceHeight: 48,
+            totalFrames: 300,
+            currentFrame: 30,
+            fps: 30,
+            renderBlocks: [
+                SegmentTimelineRenderBlock(
+                    id: segment.id,
+                    segment: segment,
+                    rect: CGRect(x: 40, y: 12, width: 90, height: 24)
+                )
+            ],
+            activeSubtitleID: segment.id,
+            selectedSubtitleID: editMode.selectedSubtitleID,
+            editingSubtitleID: editMode.editingTimelineSubtitleID,
+            restoredLastEditedSubtitleID: nil,
+            overlappingSubtitleIDs: [],
+            boundaryDragAdjustedSegmentIDs: [],
+            longPressSelectedSegmentIDs: [],
+            mergePreviewCandidateSegmentIDs: [],
+            palette: EditorChromePalette(isWhiteModeEnabled: false),
+            displayHz: 120
+        )
+
+        #expect(editMode.selectedSubtitleID == segment.id)
+        #expect(editMode.editingTimelineSubtitleID == segment.id)
+        let primitive = try #require(packet.segments.first { $0.segmentID == segment.id })
+        #expect(primitive.isActive)
+        #expect(primitive.isSelected)
+        #expect(primitive.isEditing)
+        #expect(packet.playhead.frame == 30)
+    }
+
     @Test func metalPacketAddsPreviewStrokePrimitivesAboveSegments() throws {
         let adjusted = SubtitleSegment(index: 1, start: 0, end: 1, text: "Adjusted")
         let merge = SubtitleSegment(index: 2, start: 1, end: 2, text: "Merge")
@@ -277,6 +330,58 @@ struct TimelineRenderPacketTests {
         #expect(gapPrimitive.rect == CGRect(x: 20, y: 10, width: 80, height: 24))
         #expect(gapPrimitive.startFrame == 0)
         #expect(gapPrimitive.endFrame == 30)
+    }
+
+    @Test func metalPacketKeepsVisibleSegmentAndGapBorderStrokes() throws {
+        let subtitle = SubtitleSegment(index: 1, start: 0, end: 1, text: "Hello")
+        let gap = SubtitleSegment(index: 2, start: 1, end: 2, text: "", isGap: true)
+        let palette = EditorChromePalette(isWhiteModeEnabled: false)
+        let layout = TimelineViewportLayout(
+            viewportWidth: 200,
+            contentWidth: 1_000,
+            contentOffsetX: 0,
+            playheadContentX: 0,
+            playheadScreenX: 0,
+            isPlayheadVisible: false
+        )
+
+        let packet = TimelineRenderPacket.make(
+            backend: .metal,
+            interactionMode: .normal,
+            layout: layout,
+            totalFrames: 300,
+            currentFrame: 0,
+            fps: 30,
+            renderBlocks: [
+                SegmentTimelineRenderBlock(
+                    id: subtitle.id,
+                    segment: subtitle,
+                    rect: CGRect(x: 20, y: 10, width: 80, height: 24)
+                ),
+                SegmentTimelineRenderBlock(
+                    id: gap.id,
+                    segment: gap,
+                    rect: CGRect(x: 110, y: 10, width: 80, height: 24)
+                )
+            ],
+            activeSubtitleID: nil,
+            selectedSubtitleID: nil,
+            editingSubtitleID: nil,
+            restoredLastEditedSubtitleID: nil,
+            overlappingSubtitleIDs: [],
+            boundaryDragAdjustedSegmentIDs: [],
+            longPressSelectedSegmentIDs: [],
+            mergePreviewCandidateSegmentIDs: [],
+            palette: palette,
+            displayHz: 120
+        )
+
+        let subtitlePrimitive = try #require(packet.segments.first { $0.segmentID == subtitle.id })
+        let gapPrimitive = try #require(packet.segments.first { $0.segmentID == gap.id })
+        expectRenderColorApproximately(subtitlePrimitive.stroke, TimelineRenderColor(palette.inactiveSegmentStroke))
+        #expect(subtitlePrimitive.lineWidth >= 1)
+        #expect(gapPrimitive.stroke.alpha > 0)
+        #expect(gapPrimitive.lineWidth >= 1)
     }
 
     @Test func packetCarriesPlayheadTailAndHandlePrimitives() throws {
@@ -680,6 +785,34 @@ struct TimelineRenderPacketTests {
         #expect(!visibleChrome.contains(unrelated))
     }
 
+    @Test func onDemandPrimitiveSegmentIDsUnifiesHandleAndChromeSources() {
+        let leading = SubtitleSegment(index: 1, start: 0, end: 1, text: "Lead")
+        let gap = SubtitleSegment(index: 2, start: 1, end: 2, text: "", isGap: true)
+        let trailing = SubtitleSegment(index: 3, start: 2, end: 3, text: "Trail")
+        let overlap = SubtitleSegment(index: 4, start: 3, end: 4, text: "Overlap")
+        let restored = SubtitleSegment(index: 5, start: 4, end: 5, text: "Restored")
+        let unrelated = SubtitleSegment(index: 6, start: 5, end: 6, text: "Other")
+
+        let ids = TimelineInputRouter.onDemandPrimitiveSegmentIDs(
+            visibleSegmentIDs: [leading.id, trailing.id, overlap.id, restored.id, unrelated.id],
+            orderedSegments: [leading, gap, trailing, overlap, restored, unrelated],
+            pinnedSegmentIDs: [gap.id],
+            overlappingSegmentIDs: [overlap.id],
+            restoredLastEditedSubtitleID: restored.id
+        )
+
+        #expect(ids.boundaryControlSegmentIDs.contains(leading.id))
+        #expect(ids.boundaryControlSegmentIDs.contains(trailing.id))
+        #expect(ids.boundaryControlSegmentIDs.contains(overlap.id))
+        #expect(!ids.boundaryControlSegmentIDs.contains(restored.id))
+        #expect(!ids.boundaryControlSegmentIDs.contains(unrelated.id))
+        #expect(ids.chromeOverlaySegmentIDs.contains(leading.id))
+        #expect(ids.chromeOverlaySegmentIDs.contains(trailing.id))
+        #expect(ids.chromeOverlaySegmentIDs.contains(overlap.id))
+        #expect(ids.chromeOverlaySegmentIDs.contains(restored.id))
+        #expect(!ids.chromeOverlaySegmentIDs.contains(unrelated.id))
+    }
+
     @Test func renderSurfaceFallsBackToSwiftUIWhenMetalIsUnavailable() {
         #expect(
             TimelineRenderSurfaceView.resolveBackend(.metal, metalDeviceAvailable: false) == .swiftui
@@ -695,4 +828,15 @@ struct TimelineRenderPacketTests {
 
 private func expectApproximately(_ value: Double, _ expected: Double, tolerance: Double = 0.0001) {
     #expect(abs(value - expected) < tolerance)
+}
+
+private func expectRenderColorApproximately(
+    _ value: TimelineRenderColor,
+    _ expected: TimelineRenderColor,
+    tolerance: CGFloat = 0.0001
+) {
+    #expect(abs(value.red - expected.red) < tolerance)
+    #expect(abs(value.green - expected.green) < tolerance)
+    #expect(abs(value.blue - expected.blue) < tolerance)
+    #expect(abs(value.alpha - expected.alpha) < tolerance)
 }
