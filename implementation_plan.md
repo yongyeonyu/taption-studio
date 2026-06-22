@@ -1,3 +1,57 @@
+# 2026-06-22 playback selection and diagnostics trim
+
+## User Request
+
+- Continue the next playback smoothness patch after connected-iPad log review.
+- Keep visible UI/UX and feature behavior unchanged.
+
+## Evidence
+
+- Connected iPad automation log:
+  `ios/Reports/Automation/20260622-201539-ipad-run-check-latest.jsonl`
+- Playback runs with `display_fps=120` / `observer_fps=120`, while source video
+  is `59.94fps`.
+- During playback, process CPU repeatedly reaches about `99-101%`.
+- `timeline_playback_render_frame_drop` reported 44 unique drops, with a maximum
+  `actual_ms=188.91` and `missed_frames=22`.
+- Playback-start input trace briefly shows center lock false before it recovers.
+
+## Plan
+
+1. Preserve the current playback renderer, centered playhead, selection visuals,
+   and editing behavior.
+2. On normal playback start, avoid the selected-subtitle `nil -> active subtitle`
+   round trip by syncing to the active subtitle after playback becomes active.
+3. Avoid eager resource sampling on every playback tick by evaluating
+   `PlaybackResourceSampler.sample()` only after the performance monitor confirms
+   the sample interval has elapsed.
+4. During normal-mode playback subtitle selection changes, skip the heavy editor
+   input trace because `playback_active_subtitle_synced` already records the
+   playback-specific evidence.
+5. Keep both waveform and subtitle timeline display-link clocks active, but let
+   only one viewport surface emit frame-drop diagnostics so duplicate diagnostic
+   writes do not add load.
+6. Validate with focused playback/viewport tests and a generic iOS build.
+
+## Validation Plan
+
+- `git diff --check`
+- focused playback/viewport tests
+- generic iOS build
+
+## Validation Results
+
+- `git diff --check` passed.
+- focused playback/viewport tests passed:
+  `ios/Reports/Logs/playback-selection-diagnostics-trim-focused-tests-20260622.log`
+- generic iOS build passed:
+  `ios/Reports/Logs/playback-selection-diagnostics-trim-generic-build-20260622.log`
+- Jammini review was adopted for lazy playback resource sampling. The larger
+  SwiftUI display-link isolation rewrite is deferred because it is a broader
+  rendering architecture change.
+
+---
+
 # 2026-06-22 playback render transaction animation trim
 
 ## User Request

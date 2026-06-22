@@ -98,7 +98,8 @@ struct SubtitleFrameTrackView: View {
             selectionFocusFrame: context.isPlaying ? nil : focusedCenterFrame,
             selectionFocusToken: context.isPlaying ? nil : context.selectionFocusToken,
             selectionFollowBehavior: context.selectionFollowBehavior,
-            onUserNavigationStarted: callbacks.onUserNavigationStarted
+            onUserNavigationStarted: callbacks.onUserNavigationStarted,
+            emitsPlaybackHitchDiagnostics: false
         ) { layout, size in
             let segmentBlockHeight = EditorTextScaleMetrics.timelineSegmentBlockHeight(for: editorInterfaceSettings)
             let segmentCenterY: CGFloat = size.height / 2

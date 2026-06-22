@@ -118,11 +118,11 @@ extension ContentViewModel {
         } else {
             // A stale scrub preview frame can pin the timeline even after playback resumes.
             activeTimelineScrubPreviewFrame = nil
-            if !preservingSelectionForEditing {
-                selectedSubtitleID = nil
-            }
             playbackController.play()
             setPlaybackActive(true)
+            if !preservingSelectionForEditing {
+                _ = syncPlaybackActiveSubtitleIfNeeded(currentFrame: videoState.currentFrame)
+            }
         }
         logAutomation(
             "video_playback_toggled",

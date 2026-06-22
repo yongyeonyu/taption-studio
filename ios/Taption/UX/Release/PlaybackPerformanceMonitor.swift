@@ -106,13 +106,13 @@ struct PlaybackPerformanceMonitor: Equatable, Sendable {
     mutating func sampleIfNeeded(
         now: TimeInterval,
         context: PlaybackPerformanceContext,
-        resource: PlaybackResourceSample
+        resource: @autoclosure () -> PlaybackResourceSample
     ) -> PlaybackPerformanceEvent? {
         guard sessionID != nil else { return nil }
         if let lastSampleAt, now - lastSampleAt < sampleInterval {
             return nil
         }
-        return makeEvent(reason: "interval", isPlaying: true, now: now, context: context, resource: resource)
+        return makeEvent(reason: "interval", isPlaying: true, now: now, context: context, resource: resource())
     }
 
     mutating func stop(

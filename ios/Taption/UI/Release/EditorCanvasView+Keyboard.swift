@@ -65,6 +65,9 @@ extension EditorCanvasView {
     }
 
     func handleSelectedSubtitleIDChange(oldValue: UUID?, newValue: UUID?) {
+        if applyNormalPlaybackSelectionChangeWithoutTrace(newValue) {
+            return
+        }
         logEditorInteractionTrace(
             action: "selected_subtitle_change",
             phase: "observed",
@@ -217,6 +220,14 @@ extension EditorCanvasView {
             ],
             flush: true
         )
+        return true
+    }
+
+    private func applyNormalPlaybackSelectionChangeWithoutTrace(_ newValue: UUID?) -> Bool {
+        guard isPlaying, !editorMode.isEditing, !voiceScriptState.isActive else { return false }
+        if editorMode.selectedSubtitleID != newValue {
+            editorMode = .normal(selectedID: newValue)
+        }
         return true
     }
 

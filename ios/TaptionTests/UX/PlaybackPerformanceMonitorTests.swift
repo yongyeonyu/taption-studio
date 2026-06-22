@@ -82,13 +82,21 @@ struct PlaybackPerformanceMonitorTests {
         #expect(start?.isPlaying == true)
         #expect(monitor.isActive)
 
-        let tooSoon = monitor.sampleIfNeeded(now: 11, context: context, resource: resource)
-        #expect(tooSoon == nil)
+        var intervalSampleCount = 0
+        func countedResource() -> PlaybackResourceSample {
+            intervalSampleCount += 1
+            return resource
+        }
 
-        let interval = monitor.sampleIfNeeded(now: 12.2, context: context, resource: resource)
+        let tooSoon = monitor.sampleIfNeeded(now: 11, context: context, resource: countedResource())
+        #expect(tooSoon == nil)
+        #expect(intervalSampleCount == 0)
+
+        let interval = monitor.sampleIfNeeded(now: 12.2, context: context, resource: countedResource())
         #expect(interval?.reason == "interval")
         #expect(interval?.sampleIndex == 2)
         #expect(interval?.elapsedMilliseconds == 2200)
+        #expect(intervalSampleCount == 1)
 
         let stop = monitor.stop(now: 13, context: context, resource: resource)
         #expect(stop?.reason == "stop")

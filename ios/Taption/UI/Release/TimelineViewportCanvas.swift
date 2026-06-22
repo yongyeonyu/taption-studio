@@ -160,6 +160,7 @@ private final class TimelinePlaybackRenderClock: ObservableObject {
     private var duration: TimeInterval = 0
     private var fps: Double = 30
     private var hasAnchor = false
+    private var emitsHitchDiagnostics = true
     private var lastSyncSignature: SyncSignature?
     private let maximumPredictionLead: TimeInterval = 0.25
     private var lastDisplayLinkTimestamp: CFTimeInterval?
@@ -182,8 +183,9 @@ private final class TimelinePlaybackRenderClock: ObservableObject {
         }
     }
 
-    func configure(displayFPS: Int) {
+    func configure(displayFPS: Int, emitsHitchDiagnostics: Bool = true) {
         preferredDisplayFPS = PlaybackRefreshClock.normalizedDisplayFPS(displayFPS)
+        self.emitsHitchDiagnostics = emitsHitchDiagnostics
         displayLink?.preferredFramesPerSecond = preferredDisplayFPS
         if #available(iOS 15.0, *) {
             displayLink?.preferredFrameRateRange = frameRateRange
@@ -292,12 +294,13 @@ private final class TimelinePlaybackRenderClock: ObservableObject {
     }
 
     private func recordDisplayLinkHitchIfNeeded(_ displayLink: CADisplayLink) {
-        let expectedInterval = displayLink.duration > 0
-            ? displayLink.duration
-            : 1.0 / Double(max(1, preferredDisplayFPS))
         defer {
             lastDisplayLinkTimestamp = displayLink.timestamp
         }
+        guard emitsHitchDiagnostics else { return }
+        let expectedInterval = displayLink.duration > 0
+            ? displayLink.duration
+            : 1.0 / Double(max(1, preferredDisplayFPS))
         guard let lastDisplayLinkTimestamp,
               expectedInterval > 0 else { return }
         let actualInterval = displayLink.timestamp - lastDisplayLinkTimestamp
@@ -349,6 +352,7 @@ struct TimelineViewportCanvas<Content: View>: View {
     let onPlayheadScrubActivityChanged: ((Bool) -> Void)?
     let onPlayheadLongPress: (() -> Void)?
     let activeSubtitleText: String
+    let emitsPlaybackHitchDiagnostics: Bool
     let content: (TimelineViewportLayout, CGSize) -> Content
 
     @State private var isPlayheadScrubbing = false
@@ -379,6 +383,7 @@ struct TimelineViewportCanvas<Content: View>: View {
         onPlayheadScrubActivityChanged: ((Bool) -> Void)? = nil,
         onPlayheadLongPress: (() -> Void)? = nil,
         activeSubtitleText: String = "",
+        emitsPlaybackHitchDiagnostics: Bool = true,
         @ViewBuilder content: @escaping (TimelineViewportLayout, CGSize) -> Content
     ) {
         self.videoState = videoState
@@ -404,6 +409,7 @@ struct TimelineViewportCanvas<Content: View>: View {
         self.onPlayheadScrubActivityChanged = onPlayheadScrubActivityChanged
         self.onPlayheadLongPress = onPlayheadLongPress
         self.activeSubtitleText = activeSubtitleText
+        self.emitsPlaybackHitchDiagnostics = emitsPlaybackHitchDiagnostics
         self.content = content
     }
 
@@ -527,7 +533,10 @@ struct TimelineViewportCanvas<Content: View>: View {
                 }
             }
             .onAppear {
-                playbackRenderClock.configure(displayFPS: PlaybackRefreshClock.supportedDisplayFPS())
+                playbackRenderClock.configure(
+                    displayFPS: PlaybackRefreshClock.supportedDisplayFPS(),
+                    emitsHitchDiagnostics: emitsPlaybackHitchDiagnostics
+                )
                 playbackRenderClock.sync(
                     videoState: videoState,
                     totalFrames: totalFrames,
