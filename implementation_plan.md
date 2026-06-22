@@ -1,3 +1,45 @@
+# 2026-06-22 trackpad UIView removal cleanup
+
+## User Request
+
+- Execute the next patch.
+- Run simulator validation, apply any fixes, then clean the worktree with a
+  commit and push.
+- Keep visible UI/UX and feature behavior unchanged.
+
+## Plan
+
+1. Keep trackpad pan, pinch, playhead drag, two-finger slice, and touch-point
+   rendering behavior unchanged during active interactions.
+2. Extend the existing SwiftUI transient cleanup so an interrupted trackpad
+   pinch settles the next pinch baseline on the current zoom scale.
+3. Add a UIKit `willMove(toWindow: nil)` cleanup path for `TimelineTrackpadUIView`
+   that clears active touches, touch-point layers, keyboard-preserving touch
+   state, playhead movement mode, and pending hold timers without committing a
+   pan/pinch/slice action.
+
+## Validation Plan
+
+- `git diff --check`
+- focused trackpad/viewport/zoom tests
+- generic iOS build
+- 11-inch iPad simulator tests
+- 13-inch iPad simulator tests
+
+## Validation Results
+
+- `git diff --check` passed.
+- focused trackpad/viewport/zoom tests passed:
+  `ios/Reports/Logs/trackpad-uiview-removal-cleanup-focused-tests-20260622.log`
+- generic iOS build passed:
+  `ios/Reports/Logs/trackpad-uiview-removal-cleanup-generic-build-20260622.log`
+- 11-inch iPad simulator tests passed:
+  `ios/Reports/Logs/simulator-11-inch-trackpad-uiview-removal-cleanup-20260622.log`
+- 13-inch iPad simulator tests passed:
+  `ios/Reports/Logs/simulator-13-inch-trackpad-uiview-removal-cleanup-20260622.log`
+
+---
+
 # 2026-06-22 trackpad transient cleanup on disappear
 
 ## User Request

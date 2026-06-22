@@ -173,6 +173,7 @@ struct TimelineTrackpadView: View {
         panGlobalCanvasAnchor = nil
         playheadDetailDragAnchor = nil
         playheadDragFrameJitterFilter.reset()
+        zoomState.cancelPinch()
         onTwoFingerSliceVisualOffsetChanged(0)
         onPlayheadMovementModeChanged(false)
     }

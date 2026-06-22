@@ -225,6 +225,13 @@ final class TimelineTrackpadUIView: UIView {
         singleFingerPlayheadHoldWorkItem?.cancel()
     }
 
+    override func willMove(toWindow newWindow: UIWindow?) {
+        if newWindow == nil {
+            cancelActiveInteractionForViewRemoval()
+        }
+        super.willMove(toWindow: newWindow)
+    }
+
     private func configureView() {
         backgroundColor = .clear
         isOpaque = false
@@ -650,6 +657,51 @@ final class TimelineTrackpadUIView: UIView {
             resetTwoFingerSliceVisualOffset()
             setPlayheadMovementModeActive(false)
         }
+    }
+
+    private func cancelActiveInteractionForViewRemoval() {
+        let shouldResetSliceOffset = mode == .twoFingerPending || mode == .twoFingerSlice
+        let hasTouchState = !activeTouches.isEmpty
+            || !startTouchPoints.isEmpty
+            || mode != .none
+            || suppressedTouchSequence != .none
+            || isKeyboardPreservingTouchActive
+            || isPlayheadMovementModeActive
+            || !lastPublishedTouchPoints.isEmpty
+            || !touchPointLayers.isEmpty
+        guard hasTouchState else { return }
+
+        cancelSingleFingerPlayheadHoldLock()
+        activeTouches.removeAll()
+        startTouchPoints.removeAll()
+        mode = .none
+        lastPanTranslationX = 0
+        lastPanLocation = .zero
+        panTranslationCarryoverX = 0
+        pinchStartDistance = 1
+        lastPinchMagnification = 1
+        twoFingerStartCentroid = .zero
+        twoFingerLatestCentroid = .zero
+        lastPlayheadDragLocation = .zero
+        didEmitPlayheadDragChange = false
+        suppressedTouchSequence = .none
+        if shouldResetSliceOffset {
+            resetTwoFingerSliceVisualOffset()
+        }
+        setPlayheadMovementModeActive(false)
+        endKeyboardPreservingTouchIfNeeded()
+        clearTouchPointLayersForViewRemoval()
+    }
+
+    private func clearTouchPointLayersForViewRemoval() {
+        lastPublishedTouchPoints = []
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        for touchLayer in touchPointLayers.values {
+            touchLayer.removeFromSuperlayer()
+        }
+        touchPointLayers.removeAll()
+        CATransaction.commit()
     }
 
     private func emitTwoFingerSliceVisualOffset() {
