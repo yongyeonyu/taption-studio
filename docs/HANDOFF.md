@@ -15,7 +15,7 @@ session can restart safely without rediscovering the repo structure.
   - scheme: `Taption`
   - bundle id: `com.taption.app`
 - current release checkpoint: `01.00.15 (52)`
-- latest release commit: pending current build 52 gesture/video-touch cleanup commit (confirm hash with `git log -1`)
+- latest release commit: `12eb1dd44 Prepare build 52 video touch cleanup`
 - latest release tag: `v01.00.15`
 - execution queue: `docs/ACTION_ITEMS.md`
 - agent harness: `docs/AGENT_HARNESS.md`
@@ -30,9 +30,9 @@ session can restart safely without rediscovering the repo structure.
 
 - `01.00.15 (52)` is the current performance/project-browser/source-layout/
   agent-harness, marker, video-info, and drag polish release.
-- TestFlight upload for build `52` is pending in the current lane. Previous build `51` succeeded with `BUILD-STATUS: VALID`, `IMPORT-STATUS: VALID`, `BUILD-AUDIENCE-TYPE: INTERNAL_ONLY`, delivery UUID `05fc4e8f-cb64-45b0-a7a5-1e884a8d3edf`.
+- TestFlight build `52` succeeded with `BUILD-STATUS: VALID`, `IMPORT-STATUS: VALID`, `BUILD-AUDIENCE-TYPE: INTERNAL_ONLY`, delivery UUID `d5aca64c-55a9-4bc4-960b-15a507289f4a`.
 - The strongest prior edit-mode behavioral reference remains TestFlight build
-  `48` / `01.00.13`, but active release truth is moving to `01.00.15 (52)` after upload proof; previous accepted build is `01.00.15 (51)`.
+  `48` / `01.00.13`, but active release truth is now `01.00.15 (52)`; previous accepted build is `01.00.15 (51)`.
 - Build/install/upload proof must not be reported as behavior proof. For any new
   edit-mode bug, inspect the newest `ios/Reports/Automation/*-input.jsonl` and
   attached artifact first.

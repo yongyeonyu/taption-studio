@@ -9,7 +9,8 @@
 - branch: `main`
 - scope: `01.00.15 (52)` video keyboard-preserving touch and volume interaction cleanup
 - release baseline: `v01.00.15`
-- TestFlight target: build `52` pending upload; previous build `51` was `VALID` / `INTERNAL_ONLY`
+- TestFlight baseline: build `52`, `VALID` / `INTERNAL_ONLY`, delivery UUID
+  `d5aca64c-55a9-4bc4-960b-15a507289f4a`
 
 ## Focused Proof For `01.00.15 (52)` Release Prep
 
@@ -27,11 +28,12 @@
 - generic iOS build passed:
   `xcodebuild -project ios/taption.xcodeproj -scheme Taption -destination 'generic/platform=iOS' build -quiet`
   log: `ios/Reports/Logs/release-01.00.15-52-generic-build-20260622.log`
-- TestFlight archive/export/upload planned:
+- TestFlight archive/export/upload passed:
   - archive: `ios/Reports/Archives/Taption-01.00.15-52.xcarchive`
   - export: `ios/Reports/TestFlightExport/01.00.15-52/Taption.ipa`
   - upload log: `ios/Reports/Logs/testflight-upload-01.00.15-52.log`
-  - App Store Connect result: pending until upload completes.
+  - App Store Connect result: `VALID` / `INTERNAL_ONLY`, delivery UUID
+    `d5aca64c-55a9-4bc4-960b-15a507289f4a`
 - Jammini review handoffs for video overlay deactivation, volume delayed
   cleanup, and volume window gesture removal were reviewed before this prep.
 

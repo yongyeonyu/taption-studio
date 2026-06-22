@@ -9,6 +9,12 @@
 - 2026-05-27 기준으로 기존 `ACTION_ITEMS.md`의 완료 항목을 이 파일로 이동했다.
 - 이후 완료되는 작업도 같은 방식으로 `ACTION_ITEMS.md`에서 제거한 뒤 여기에 누적한다.
 
+- [x] QUEUE-2026-06-22-55: `01.00.15 (52)` video touch cleanup TestFlight closeout
+  - 현재 이슈: build `51` 이후 keyboard-preserving video touch overlay and volume slider interaction cleanup patches needed a new build number, clean commit/push, and TestFlight delivery proof.
+  - 이번 배치: `CURRENT_PROJECT_VERSION` and `AppVersion.initialBuildNumber` advanced to `52` while keeping marketing version `01.00.15`. Video overlay deactivation, delayed volume interaction ending, and window-backed volume gesture cleanup were packaged without visible UI/UX changes.
+  - 검증: `git diff --check`, `Scripts/validate_version.sh`, 11-inch focused keyboard/edit-navigation tests, 13-inch focused keyboard/edit-navigation tests, generic iOS build, TestFlight archive/export/upload 통과. App Store Connect 결과는 build `52`, `VALID` / `INTERNAL_ONLY`, delivery UUID `d5aca64c-55a9-4bc4-960b-15a507289f4a`.
+  - Jammini status: video overlay deactivation, volume delayed interaction end token, and volume window gesture removal handoffs were reviewed and accepted before closeout.
+
 - [x] QUEUE-2026-06-22-54: `01.00.15 (51)` marker / video-info / drag polish TestFlight closeout
   - 현재 이슈: `01.00.15 (50)` 이후 last edited subtitle marker, video info popup hit-testing, and drag responsiveness changes needed a clean commit/push and a new TestFlight build number to avoid duplicate build upload failure.
   - 이번 배치: `CURRENT_PROJECT_VERSION` and `AppVersion.initialBuildNumber` advanced to `51` while keeping marketing version `01.00.15`. Release/bootstrap/versioning docs were synchronized to `01.00.15 (51)`.

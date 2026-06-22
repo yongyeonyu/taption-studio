@@ -36,7 +36,12 @@
   `ios/Reports/Logs/release-01.00.15-52-13inch-volume-keyboard-tests-20260622.log`
 - generic iOS build passed:
   `ios/Reports/Logs/release-01.00.15-52-generic-build-20260622.log`
-- TestFlight archive/export/upload pending.
+- TestFlight archive/export/upload passed:
+  - archive: `ios/Reports/Archives/Taption-01.00.15-52.xcarchive`
+  - export: `ios/Reports/TestFlightExport/01.00.15-52/Taption.ipa`
+  - upload: `ios/Reports/Logs/testflight-upload-01.00.15-52.log`
+  - App Store Connect: `VALID` / `INTERNAL_ONLY`, delivery UUID
+    `d5aca64c-55a9-4bc4-960b-15a507289f4a`.
 
 ---
 
