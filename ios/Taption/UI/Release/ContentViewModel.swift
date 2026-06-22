@@ -157,6 +157,7 @@ final class ContentViewModel: ObservableObject {
             invalidateSubtitleCaches()
         }
     }
+    @Published var subtitleDragPreviewRevision = 0
     @Published var isImportPickerPresented = false
     @Published var isProjectBrowserPresented = false
     @Published var isCompanionAccessPickerPresented = false
@@ -322,6 +323,8 @@ final class ContentViewModel: ObservableObject {
     var lumaPreparedDirectoryURL: URL?
     var timelineDragSession: TimelineDragSession?
     var lastSubtitleDragModelPreviewSignature: SubtitleDragModelPreviewSignature?
+    var subtitleDragRenderOnlyPreviewOverride: Bool?
+    var subtitleDragPreviewSubtitles: [SubtitleSegment]?
     var lastPlaybackActiveSubtitleID: UUID?
     var pendingPlaybackSelectionOverride: PendingPlaybackSelectionOverride?
     let playbackController = VideoPlaybackUXController()
@@ -684,7 +687,7 @@ final class ContentViewModel: ObservableObject {
         }
     }
 
-    private func invalidateTimelineCache() {
+    func invalidateTimelineCache() {
         timelineCache = nil
     }
 
@@ -741,7 +744,10 @@ final class ContentViewModel: ObservableObject {
     }
 
     private func timelineSourceSubtitles() -> [SubtitleSegment] {
-        subtitles.isEmpty && previewMode ? SubtitleSegment.examples : subtitles
+        if let subtitleDragPreviewSubtitles {
+            return subtitleDragPreviewSubtitles
+        }
+        return subtitles.isEmpty && previewMode ? SubtitleSegment.examples : subtitles
     }
 
     var quantizationCorrectionFPS: Double? {

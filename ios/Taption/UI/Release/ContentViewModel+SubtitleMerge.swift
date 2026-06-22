@@ -51,6 +51,7 @@ extension ContentViewModel {
         let ordered = orderedRealSubtitleSegments(withIDs: proposal.selectedSegmentIDs)
         guard ordered.count >= 2 else { return }
 
+        clearSubtitleDragRenderOnlyPreview()
         let before = subtitles
         let primary = ordered.first(where: { $0.id == proposal.keepSegmentID }) ?? ordered[0]
         let secondary = ordered.first(where: { $0.id != primary.id })
@@ -135,6 +136,7 @@ extension ContentViewModel {
             }
         guard ordered.count == 2 else { return }
 
+        clearSubtitleDragRenderOnlyPreview()
         let before = subtitles
         let left = ordered[0]
         let right = ordered[1]
@@ -198,6 +200,7 @@ extension ContentViewModel {
 
     func deleteCoveredSubtitleSegment(_ proposal: SubtitleSegmentMergeProposal) {
         guard proposal.allowsOverwrite else { return }
+        clearSubtitleDragRenderOnlyPreview()
         let before = subtitles
         let removedSegmentIDs: [UUID]
         if !proposal.previewSubtitles.isEmpty,
@@ -269,6 +272,7 @@ extension ContentViewModel {
         guard !targetIDs.isEmpty else { return }
         guard targetIDs.contains(where: { id in subtitles.contains(where: { $0.id == id && !$0.isGap }) }) else { return }
 
+        clearSubtitleDragRenderOnlyPreview()
         let before = subtitles
         subtitles.removeAll { targetIDs.contains($0.id) }
         subtitles = SubtitleTimelineRows.renumber(subtitles)
@@ -302,6 +306,7 @@ extension ContentViewModel {
         let ordered = orderedRealSubtitleSelection(for: selection)
         guard ordered.count >= 2 else { return }
 
+        clearSubtitleDragRenderOnlyPreview()
         let before = subtitles
         let anchor = ordered.first(where: { $0.id == selection.anchorSegmentID }) ?? ordered[0]
         let fallback = ordered.first(where: { $0.id != anchor.id })
@@ -361,6 +366,7 @@ extension ContentViewModel {
         }
         guard ordered.count >= 2 || selection.selectionCount >= 2 else { return }
 
+        clearSubtitleDragRenderOnlyPreview()
         let before = subtitles
         let fps = videoState.normalizedFPS
         let removedSegmentIDs = ordered

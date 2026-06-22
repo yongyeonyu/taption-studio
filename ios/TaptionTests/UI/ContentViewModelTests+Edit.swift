@@ -1102,6 +1102,49 @@ extension ContentViewModelTests {
         #expect(model.subtitles[0].speaker == "S3")
     }
 
+    @Test func mergeSubtitleProposalClearsRenderOnlyDragPreview() {
+        let model = ContentViewModel(previewMode: false)
+        model.subtitleDragRenderOnlyPreviewOverride = true
+        let first = SubtitleSegment(index: 1, start: 0.0, end: 1.0, text: "First")
+        let second = SubtitleSegment(index: 2, start: 1.0, end: 2.0, text: "Second")
+        let current = SubtitleSegment(index: 3, start: 3.0, end: 4.0, text: "Current", speaker: "S3")
+        model.videoState = VideoPresentationState(
+            currentTime: 0,
+            duration: 5,
+            currentFrame: 0,
+            totalFrames: 150,
+            fps: 30,
+            resolution: .zero,
+            sourceName: "sample.mp4"
+        )
+        model.subtitles = [first, second, current]
+        model.beginSubtitleSegmentMove(segmentID: current.id)
+        model.updateSubtitleSegmentMove(segmentID: current.id, targetStartFrame: 0)
+        #expect(model.subtitleDragPreviewSubtitles != nil)
+
+        let proposal = SubtitleSegmentMergeProposal(
+            leftSegmentID: first.id,
+            rightSegmentID: current.id,
+            keepSegmentID: current.id,
+            coveredSegmentIDs: [first.id, second.id],
+            selectedSegmentIDs: [first.id, second.id, current.id],
+            draggedSegmentID: current.id,
+            target: .previous,
+            proposedStartFrame: 0,
+            proposedEndFrame: 120,
+            previewSubtitles: [
+                SubtitleSegment(id: current.id, index: 1, start: 0.0, end: 4.0, text: current.text, speaker: current.speaker)
+            ]
+        )
+
+        model.mergeSubtitleSegments(proposal)
+
+        #expect(model.subtitleDragPreviewSubtitles == nil)
+        #expect(model.subtitles.count == 1)
+        #expect(model.timelineSubtitles.first(where: { $0.id == current.id })?.text == "First Second Current")
+        #expect(model.subtitles[0].text == "First Second Current")
+    }
+
     @Test func mergeSubtitleProposalMultiLineKeepsOneLinePerMergedSubtitle() {
         let model = ContentViewModel(previewMode: false)
         let first = SubtitleSegment(index: 1, start: 0.0, end: 1.0, text: "Subtitle 1")
@@ -1227,6 +1270,50 @@ extension ContentViewModelTests {
         #expect(model.subtitles[0].end == 1.5)
         #expect(model.subtitles[1].start == 1.5)
         #expect(model.subtitles[1].end == 5.0)
+    }
+
+    @Test func overwriteSubtitleProposalClearsRenderOnlyDragPreview() {
+        let model = ContentViewModel(previewMode: false)
+        model.subtitleDragRenderOnlyPreviewOverride = true
+        let first = SubtitleSegment(index: 1, start: 0.0, end: 1.0, text: "First")
+        let second = SubtitleSegment(index: 2, start: 1.0, end: 2.0, text: "Second")
+        let outer = SubtitleSegment(index: 3, start: 2.0, end: 3.0, text: "Outer")
+        let current = SubtitleSegment(index: 4, start: 4.0, end: 5.0, text: "Current")
+        model.videoState = VideoPresentationState(
+            currentTime: 0,
+            duration: 6,
+            currentFrame: 0,
+            totalFrames: 180,
+            fps: 30,
+            resolution: .zero,
+            sourceName: "sample.mp4"
+        )
+        model.subtitles = [first, second, outer, current]
+        model.beginSubtitleSegmentMove(segmentID: current.id)
+        model.updateSubtitleSegmentMove(segmentID: current.id, targetStartFrame: 45)
+        #expect(model.subtitleDragPreviewSubtitles != nil)
+
+        let proposal = SubtitleSegmentMergeProposal(
+            leftSegmentID: second.id,
+            rightSegmentID: current.id,
+            keepSegmentID: current.id,
+            coveredSegmentIDs: [second.id, outer.id],
+            selectedSegmentIDs: [second.id, outer.id, current.id],
+            draggedSegmentID: current.id,
+            target: .previous,
+            proposedStartFrame: 45,
+            proposedEndFrame: 150,
+            previewSubtitles: [
+                SubtitleSegment(id: first.id, index: 1, start: 0.0, end: 1.5, text: "First"),
+                SubtitleSegment(id: current.id, index: 2, start: 1.5, end: 5.0, text: "Current")
+            ]
+        )
+
+        model.deleteCoveredSubtitleSegment(proposal)
+
+        #expect(model.subtitleDragPreviewSubtitles == nil)
+        #expect(model.timelineSubtitles.filter { !$0.isGap }.map(\.text) == ["First", "Current"])
+        #expect(model.subtitles.map(\.text) == ["First", "Current"])
     }
 
     @Test func overwriteSubtitleProposalUsesFallbackForMultiCoveredGrowth() {

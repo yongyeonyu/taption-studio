@@ -22,6 +22,12 @@ struct TimelineRenderPerformanceTuningTests {
         #expect(TimelineRenderPerformanceTuning.defaultUsesUIKitTimelineInputOverlay == false)
     }
 
+    @Test func renderOnlySubtitleDragPreviewDefaultsToModelPreviewCompatibility() {
+        #expect(TimelineRenderPerformanceTuning.defaultUsesRenderOnlySubtitleDragPreview == false)
+        #expect(TimelineRenderPerformanceTuning.usesRenderOnlySubtitleDragPreview(environment: [:]) == false)
+        #expect(TimelineRenderPerformanceTuning.usesRenderOnlySubtitleDragPreview(environment: ["AISS_SUBTITLE_DRAG_RENDER_ONLY_PREVIEW": "1"]))
+    }
+
     @Test func playbackRenderClockIsolationDefaultsToOptimizedPath() {
         #expect(TimelineRenderPerformanceTuning.usesPlaybackRenderClockIsolation)
     }

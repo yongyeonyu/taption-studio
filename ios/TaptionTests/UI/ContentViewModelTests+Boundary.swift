@@ -195,6 +195,35 @@ extension ContentViewModelTests {
         #expect(model.subtitles == [left, right])
     }
 
+    @Test func renderOnlyDiamondBoundaryDragKeepsModelAndPreviewsTimelineUntilRelease() {
+        let model = ContentViewModel(previewMode: false)
+        model.subtitleDragRenderOnlyPreviewOverride = true
+        let left = SubtitleSegment(index: 1, start: 0.0, end: 1.0, text: "Left")
+        let right = SubtitleSegment(index: 2, start: 1.0, end: 2.0, text: "Right")
+        model.subtitles = [left, right]
+
+        model.beginSubtitleBoundaryDrag(segmentID: left.id, edge: .end, behavior: .singleEdge)
+        model.updateSubtitleBoundaryDrag(segmentID: left.id, edge: .end, behavior: .singleEdge, targetFrame: 45)
+
+        #expect(model.subtitles == [left, right])
+        let previewLeft = model.timelineSubtitles.first { $0.id == left.id }
+        let previewRight = model.timelineSubtitles.first { $0.id == right.id }
+        #expect(abs((previewLeft?.end ?? -1) - 1.5) < 0.0001)
+        #expect(abs((previewRight?.start ?? -1) - 1.5) < 0.0001)
+        #expect(model.subtitleDragPreviewSubtitles != nil)
+        #expect(model.selectedSubtitleID == left.id)
+        #expect(model.canUndoSubtitleEdit == false)
+
+        model.finishSubtitleBoundaryDrag(segmentID: left.id, edge: .end, behavior: .singleEdge, targetFrame: 45)
+
+        #expect(model.subtitleDragPreviewSubtitles == nil)
+        #expect(abs((model.subtitles[0].end) - 1.5) < 0.0001)
+        #expect(abs((model.subtitles[1].start) - 1.5) < 0.0001)
+        #expect(model.canUndoSubtitleEdit == true)
+        model.undoSubtitleEdit()
+        #expect(model.subtitles == [left, right])
+    }
+
     @Test func liveDetachedDiamondBoundaryDragDoesNotCreateUndoOrMoveSubtitles() {
         let model = ContentViewModel(previewMode: false)
         let current = SubtitleSegment(index: 1, start: 0.0, end: 1.0, text: "Current")
@@ -245,6 +274,40 @@ extension ContentViewModelTests {
         #expect(model.canUndoSubtitleEdit == true)
     }
 
+    @Test func renderOnlySingleGapCloseSnapsTimelinePreviewWithoutMutatingModel() {
+        let model = ContentViewModel(previewMode: false)
+        model.subtitleDragRenderOnlyPreviewOverride = true
+        let current = SubtitleSegment(index: 1, start: 0.0, end: 1.0, text: "Current")
+        let next = SubtitleSegment(index: 2, start: 2.0, end: 3.0, text: "Next")
+        model.videoState = VideoPresentationState(
+            currentTime: 0,
+            duration: 3,
+            currentFrame: 0,
+            totalFrames: 90,
+            fps: 30,
+            resolution: .zero,
+            sourceName: "single-gap-close.mp4"
+        )
+        model.editorInterfaceSettings.enableMagnetSnapping = true
+        model.subtitles = [current, next]
+
+        model.beginSubtitleBoundaryDrag(segmentID: current.id, edge: .end, behavior: .singleEdge)
+        model.updateSubtitleBoundaryDrag(segmentID: current.id, edge: .end, behavior: .singleEdge, targetFrame: 61)
+
+        #expect(model.subtitles == [current, next])
+        #expect(model.timelineSubtitles.first(where: { $0.id == current.id })?.end == 2.0)
+        #expect(model.timelineSubtitles.first(where: { $0.id == next.id })?.start == 2.0)
+        #expect(model.subtitleDragPreviewSubtitles != nil)
+        #expect(model.canUndoSubtitleEdit == false)
+
+        model.finishSubtitleBoundaryDrag(segmentID: current.id, edge: .end, behavior: .singleEdge, targetFrame: 61)
+
+        #expect(model.subtitleDragPreviewSubtitles == nil)
+        #expect(model.subtitles.first(where: { $0.id == current.id })?.end == 2.0)
+        #expect(model.subtitles.first(where: { $0.id == next.id })?.start == 2.0)
+        #expect(model.canUndoSubtitleEdit == true)
+    }
+
     @Test func liveSubtitleSegmentMoveCommitsSingleUndoStepOnRelease() {
         let model = ContentViewModel(previewMode: false)
         let previous = SubtitleSegment(index: 1, start: 0.0, end: 1.0, text: "Previous")
@@ -274,6 +337,107 @@ extension ContentViewModelTests {
         #expect(model.statusMessage == AppUIStrings.subtitleSegmentMovedMessage)
         #expect(model.canUndoSubtitleEdit == true)
         model.undoSubtitleEdit()
+        #expect(model.subtitles == [previous, current, next])
+    }
+
+    @Test func renderOnlySubtitleSegmentMoveKeepsModelAndPreviewsTimelineUntilRelease() {
+        let model = ContentViewModel(previewMode: false)
+        model.subtitleDragRenderOnlyPreviewOverride = true
+        let previous = SubtitleSegment(index: 1, start: 0.0, end: 1.0, text: "Previous")
+        let current = SubtitleSegment(index: 2, start: 2.0, end: 3.0, text: "Current")
+        let next = SubtitleSegment(index: 3, start: 4.0, end: 5.0, text: "Next")
+        model.videoState = VideoPresentationState(
+            currentTime: 0,
+            duration: 6,
+            currentFrame: 0,
+            totalFrames: 180,
+            fps: 30,
+            resolution: .zero,
+            sourceName: "sample.mp4"
+        )
+        model.subtitles = [previous, current, next]
+
+        model.beginSubtitleSegmentMove(segmentID: current.id)
+        model.updateSubtitleSegmentMove(segmentID: current.id, targetStartFrame: 31)
+
+        #expect(model.subtitles == [previous, current, next])
+        let previewCurrent = model.timelineSubtitles.first { $0.id == current.id }
+        #expect(abs((previewCurrent?.start ?? -1) - 1.0) < 0.0001)
+        #expect(abs((previewCurrent?.end ?? -1) - 2.0) < 0.0001)
+        #expect(model.subtitleDragPreviewSubtitles != nil)
+        #expect(model.selectedSubtitleID == current.id)
+        #expect(model.canUndoSubtitleEdit == false)
+
+        model.finishSubtitleSegmentMove(segmentID: current.id, targetStartFrame: 31)
+
+        #expect(model.subtitleDragPreviewSubtitles == nil)
+        #expect(abs((model.subtitles[1].start) - 1.0) < 0.0001)
+        #expect(abs((model.subtitles[1].end) - 2.0) < 0.0001)
+        #expect(model.statusMessage == AppUIStrings.subtitleSegmentMovedMessage)
+        #expect(model.canUndoSubtitleEdit == true)
+        model.undoSubtitleEdit()
+        #expect(model.subtitles == [previous, current, next])
+    }
+
+    @Test func renderOnlySubtitleSegmentMoveFeedsTimelineRenderPacketPreviewState() throws {
+        let model = ContentViewModel(previewMode: false)
+        model.subtitleDragRenderOnlyPreviewOverride = true
+        let previous = SubtitleSegment(index: 1, start: 0.0, end: 1.0, text: "Previous")
+        let current = SubtitleSegment(index: 2, start: 2.0, end: 3.0, text: "Current")
+        let next = SubtitleSegment(index: 3, start: 4.0, end: 5.0, text: "Next")
+        model.videoState = VideoPresentationState(
+            currentTime: 0,
+            duration: 6,
+            currentFrame: 0,
+            totalFrames: 180,
+            fps: 30,
+            resolution: .zero,
+            sourceName: "sample.mp4"
+        )
+        model.subtitles = [previous, current, next]
+
+        model.beginSubtitleSegmentMove(segmentID: current.id)
+        model.updateSubtitleSegmentMove(segmentID: current.id, targetStartFrame: 31)
+
+        let previewCurrent = try #require(model.timelineSubtitles.first { $0.id == current.id })
+        let layout = TimelineViewportLayout(
+            viewportWidth: 240,
+            contentWidth: 720,
+            contentOffsetX: 0,
+            playheadContentX: 120,
+            playheadScreenX: 120,
+            isPlayheadVisible: true
+        )
+        let packet = TimelineRenderPacket.make(
+            backend: .metal,
+            interactionMode: .normal,
+            layout: layout,
+            totalFrames: model.timelineTotalFrames,
+            currentFrame: model.videoState.currentFrame,
+            fps: model.videoState.normalizedFPS,
+            renderBlocks: [
+                SegmentTimelineRenderBlock(
+                    id: previewCurrent.id,
+                    segment: previewCurrent,
+                    rect: CGRect(x: 20, y: 4, width: 80, height: 24)
+                )
+            ],
+            activeSubtitleID: nil,
+            selectedSubtitleID: model.selectedSubtitleID,
+            editingSubtitleID: nil,
+            restoredLastEditedSubtitleID: nil,
+            overlappingSubtitleIDs: model.overlappingSubtitleIDs,
+            boundaryDragAdjustedSegmentIDs: [],
+            longPressSelectedSegmentIDs: [],
+            mergePreviewCandidateSegmentIDs: [],
+            palette: EditorChromePalette(isWhiteModeEnabled: false),
+            displayHz: 120
+        )
+
+        let primitive = try #require(packet.segments.first { $0.segmentID == current.id })
+        #expect(primitive.startFrame == 30)
+        #expect(primitive.endFrame == 60)
+        #expect(primitive.isSelected)
         #expect(model.subtitles == [previous, current, next])
     }
 
@@ -313,6 +477,56 @@ extension ContentViewModelTests {
 
         model.finishSubtitleSelectionMove(selection, targetStartFrame: 40)
 
+        #expect(model.statusMessage == AppUIStrings.subtitleSegmentMovedMessage)
+        #expect(model.canUndoSubtitleEdit == true)
+        model.undoSubtitleEdit()
+        #expect(model.subtitles == [previous, current, next])
+    }
+
+    @Test func renderOnlySubtitleSelectionMoveKeepsModelAndPreviewsTimelineUntilRelease() {
+        let model = ContentViewModel(previewMode: false)
+        model.subtitleDragRenderOnlyPreviewOverride = true
+        let previous = SubtitleSegment(index: 1, start: 1.0, end: 2.0, text: "Previous")
+        let current = SubtitleSegment(index: 2, start: 3.0, end: 4.0, text: "Current")
+        let next = SubtitleSegment(index: 3, start: 5.0, end: 6.0, text: "Next")
+        model.videoState = VideoPresentationState(
+            currentTime: 0,
+            duration: 8,
+            currentFrame: 0,
+            totalFrames: 240,
+            fps: 30,
+            resolution: .zero,
+            sourceName: "sample.mp4"
+        )
+        model.subtitles = [previous, current, next]
+        let selection = SubtitleSegmentSelectionActionState(
+            anchorSegmentID: current.id,
+            selectedSegmentIDs: [current.id, next.id],
+            targetSegmentID: nil,
+            direction: nil,
+            startFrame: 90,
+            endFrame: 180
+        )
+
+        model.beginSubtitleSelectionMove(selection)
+        model.updateSubtitleSelectionMove(selection, targetStartFrame: 40)
+
+        #expect(model.subtitles == [previous, current, next])
+        let previewCurrent = model.timelineSubtitles.first { $0.id == current.id }
+        let previewNext = model.timelineSubtitles.first { $0.id == next.id }
+        #expect(FrameClockSync.segmentFrameRange(for: previewCurrent!, fps: 30).lowerBound == 40)
+        #expect(FrameClockSync.segmentFrameRange(for: previewNext!, fps: 30).lowerBound == 100)
+        #expect(model.subtitleDragPreviewSubtitles != nil)
+        #expect(model.selectedSubtitleID == current.id)
+        #expect(model.canUndoSubtitleEdit == false)
+
+        model.finishSubtitleSelectionMove(selection, targetStartFrame: 40)
+
+        #expect(model.subtitleDragPreviewSubtitles == nil)
+        let committedCurrent = model.subtitles.first { $0.id == current.id }
+        let committedNext = model.subtitles.first { $0.id == next.id }
+        #expect(FrameClockSync.segmentFrameRange(for: committedCurrent!, fps: 30).lowerBound == 40)
+        #expect(FrameClockSync.segmentFrameRange(for: committedNext!, fps: 30).lowerBound == 100)
         #expect(model.statusMessage == AppUIStrings.subtitleSegmentMovedMessage)
         #expect(model.canUndoSubtitleEdit == true)
         model.undoSubtitleEdit()

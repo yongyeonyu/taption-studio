@@ -7,6 +7,12 @@
 
 ---
 
+## 🔍 31. ContentViewModel 자막 드래그 프리뷰 분리 설계 (2026-06-23)
+- **내용**: 드래그 편집 시 전체 SwiftUI 뷰 무효화 과부하를 줄이기 위해, ContentViewModel 내의 활성 드래그 업데이트 로직이 뷰모델의 subtitles(소스 오브 트루스)를 직접 훼손하지 않고 별도의 드래그 전용 프리뷰 배열(dragPreviewSubtitles)에 갱신하도록 설계하고 회귀 위험(Undo 히스토리 등록, Snap/Merge/Overwrite 작동 조건, Normal/Edit 모드 동기화)을 잼민이 `한결` 관점으로 검증했습니다.
+- **조치 결과**:
+  - **검토 결과**: (1) `AISS_DECOUPLE_DRAG_PREVIEW` 환경변수 기능 플래그로 레거시 동작(기본값)을 안전하게 유지하고, (2) `timelineSourceSubtitles`가 `dragPreviewSubtitles`를 최우선 반환하게 하여 타임라인만 부분 렌더링되도록 격리했으며, (3) 드래그 드롭 해제(Finish) 시점에만 최종 연산본을 `subtitles`에 일괄 커밋함으로써 기존 Undo 매칭 파라미터(`before`)와 변경 로그, Overwrite 팝업 배치 등의 메커니즘을 그대로 보존하는 안전성을 수립했습니다.
+  - 물리 산출물: `.agents/sentinel/handoffs/review_direct_viewmodel_drag_preview_decoupling_20260623.md`
+
 ## 🔍 30. TimelineRenderPacket 메탈 프리미티브 확장 및 마이그레이션 QA 감사 (2026-06-23)
 - **내용**: TimelineRenderPacket에 segment state flags(선택/편집 등의 상태 플래그)와 playhead rect primitive(플레이헤드 기하 구조)를 추가하고, TimelineMetalSurfaceView가 이를 그리도록 하는 패치에 대한 회귀 위험 요소(시각 결과 일치성, 패킷 Equatable 및 테스트 대응, Layer Fallback 동기화, Metal Vertex 버퍼 용량 관리)를 잼민이 `한결` 관점으로 진단하고 검토 문서를 발송했습니다.
 - **조치 결과**:

@@ -6,11 +6,11 @@ Base branch: `main`
 Immediately previous release: `v01.00.14`
 Release app version: `01.00.15`
 Document version: `01.00.15-ios`
-TestFlight build number: `57`
+TestFlight build number: `58`
 
 ## Summary
 
-v01.00.15 build 57 is the Metal timeline preview-stroke and visibility
+v01.00.15 build 58 is the render-only subtitle drag preview decoupling
 checkpoint for the Taption iPad subtitle editor.
 
 This release packages the latest managed Project browser work, playback/touch
@@ -96,23 +96,30 @@ timeline rendering groundwork.
     with gesture-manager paths still render-preview-first and direct
     `ContentViewModel` preview helpers left as the next decoupling target.
 
+- **Build 58 render-only drag preview decoupling**:
+  - Adds a feature-flagged direct `ContentViewModel` render-only subtitle drag
+    preview path so segment move, selection move, boundary drag, and gap-close
+    previews can feed the timeline packet without mutating the source subtitle
+    model before release.
+  - Clears render-only preview rows before merge, overwrite, delete, and editor
+    exit commits so popup actions keep the timeline packet aligned with the
+    committed subtitle source.
+  - Keeps the new direct path disabled by default while focused tests prove
+    preview rows, undo registration, snap behavior, and merge/overwrite cleanup.
+
 ## Verification
 
 - `git diff --check`
 - `cd ios && Scripts/check_agent_harness.sh`
 - `cd ios && Scripts/validate_version.sh`
-- `cd ios && xcodebuild test -project taption.xcodeproj -scheme Taption -destination 'platform=iOS Simulator,name=iPad Air 11-inch (M4)' -only-testing:TaptionTests/TimelineRenderPacketTests -only-testing:TaptionTests/WaveformSpeechOverlayLayoutTests -only-testing:TaptionTests/TimelineRulerTickPolicyTests -only-testing:TaptionTests/SubtitleBoundaryHandleVisualPolicyTests -only-testing:TaptionTests/SubtitleGlobalCanvasSnapshotTests -only-testing:TaptionTests/TimelineRenderPerformanceTuningTests -quiet`
-- `cd ios && xcodebuild test -project taption.xcodeproj -scheme Taption -destination 'platform=iOS Simulator,name=iPad Air 11-inch (M4)' -only-testing:TaptionTests/EditorTextInputNavigationControllerTests -only-testing:TaptionTests/KeyboardNavigationOverlayPolicyTests -quiet`
-- `cd ios && xcodebuild test -project taption.xcodeproj -scheme Taption -destination 'platform=iOS Simulator,name=iPad Air 13-inch (M4)' -only-testing:TaptionTests/EditorTextInputNavigationControllerTests -only-testing:TaptionTests/KeyboardNavigationOverlayPolicyTests -quiet`
-- `cd ios && xcodebuild test -project taption.xcodeproj -scheme Taption -destination 'platform=iOS Simulator,name=iPad Air 11-inch (M4)' -parallel-testing-enabled NO -only-testing:TaptionTests/AudioSpeechRegionExtractorTests -only-testing:TaptionTests/WaveformSpeechRegionAsyncLoaderTests -only-testing:TaptionTests/WaveformSpeechOverlayLayoutTests -only-testing:TaptionTests/ContentViewModelTests/waveformSpeechRegionLoaderPublishesDetectedRangesAndProgress -only-testing:TaptionTests/ContentViewModelTests/waveformSpeechRegionLoaderClearsRangesWhenDisabled -only-testing:TaptionTests/ContentViewModelTests/playheadScrubSnapsToVADSpeechRanges -quiet`
+- `cd ios && xcodebuild test -project taption.xcodeproj -scheme Taption -destination 'platform=iOS Simulator,name=iPad Air 11-inch (M4)' -only-testing:TaptionTests/ContentViewModelTests/renderOnlyDiamondBoundaryDragKeepsModelAndPreviewsTimelineUntilRelease -only-testing:TaptionTests/ContentViewModelTests/renderOnlySubtitleSegmentMoveKeepsModelAndPreviewsTimelineUntilRelease -only-testing:TaptionTests/ContentViewModelTests/renderOnlySubtitleSegmentMoveFeedsTimelineRenderPacketPreviewState -only-testing:TaptionTests/ContentViewModelTests/renderOnlySubtitleSelectionMoveKeepsModelAndPreviewsTimelineUntilRelease -only-testing:TaptionTests/ContentViewModelTests/renderOnlySingleGapCloseSnapsTimelinePreviewWithoutMutatingModel -only-testing:TaptionTests/ContentViewModelTests/mergeSubtitleProposalClearsRenderOnlyDragPreview -only-testing:TaptionTests/ContentViewModelTests/overwriteSubtitleProposalClearsRenderOnlyDragPreview -only-testing:TaptionTests/TimelineRenderPerformanceTuningTests -only-testing:TaptionTests/TaptionTests -quiet`
+- `cd ios && xcodebuild test -project taption.xcodeproj -scheme Taption -destination 'platform=iOS Simulator,name=iPad Air 11-inch (M4)' -only-testing:TaptionTests/SubtitleFrameTrackGestureManagerTests -quiet`
 - `cd ios && xcodebuild -project taption.xcodeproj -scheme Taption -destination 'generic/platform=iOS' build -quiet`
-- `cd ios && ARCHIVE_PATH="$PWD/Reports/Archives/Taption-01.00.15-57.xcarchive" ALLOW_PROVISIONING_UPDATES=1 Scripts/archive_testflight.sh`
-- `cd ios && ARCHIVE_PATH="$PWD/Reports/Archives/Taption-01.00.15-57.xcarchive" EXPORT_PATH="$PWD/Reports/TestFlightExport/01.00.15-57" ALLOW_PROVISIONING_UPDATES=1 Scripts/export_testflight_ipa.sh`
-- `cd ios && IPA_PATH="$PWD/Reports/TestFlightExport/01.00.15-57/Taption.ipa" Scripts/upload_testflight.sh`
-- App Store Connect result for build `57`: `VALID` / `INTERNAL_ONLY`,
-  delivery UUID `0000a1d8-c6fc-4eb9-8753-6321db1d59b0`.
-- Previous build `56` result: `VALID` / `INTERNAL_ONLY`, delivery UUID
-  `ac39bc90-3a77-4411-9392-2a7edfdc0e17`.
+- `cd ios && ARCHIVE_PATH="$PWD/Reports/Archives/Taption-01.00.15-58.xcarchive" ALLOW_PROVISIONING_UPDATES=1 Scripts/archive_testflight.sh`
+- `cd ios && ARCHIVE_PATH="$PWD/Reports/Archives/Taption-01.00.15-58.xcarchive" EXPORT_PATH="$PWD/Reports/TestFlightExport/01.00.15-58" ALLOW_PROVISIONING_UPDATES=1 Scripts/export_testflight_ipa.sh`
+- `cd ios && IPA_PATH="$PWD/Reports/TestFlightExport/01.00.15-58/Taption.ipa" Scripts/upload_testflight.sh`
+- Previous build `57` result: `VALID` / `INTERNAL_ONLY`, delivery UUID
+  `0000a1d8-c6fc-4eb9-8753-6321db1d59b0`.
 
 ## Notes
 

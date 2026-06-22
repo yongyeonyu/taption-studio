@@ -18,9 +18,9 @@
 - project: `ios/taption.xcodeproj`
 - scheme: `Taption`
 - bundle id: `com.taption.app`
-- current release checkpoint: `01.00.15 (57)`
+- current release checkpoint: `01.00.15 (58)`
 - release tag: `v01.00.15`
-- latest release commit: `a1c0c4a1 Advance Metal timeline preview visibility`
+- latest release commit: pending build `58` release commit
 - latest TestFlight result: build `57`, `VALID` / `INTERNAL_ONLY`, delivery UUID `0000a1d8-c6fc-4eb9-8753-6321db1d59b0`
 - latest connected iPad proof: install / launch succeeded on `4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E`
 - first public release scope: `iPad landscape + iPad portrait integrated edit mode`

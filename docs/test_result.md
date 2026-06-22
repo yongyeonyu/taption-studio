@@ -7,10 +7,24 @@
 
 - date: `2026-06-23`
 - branch: `main`
-- scope: build 57 Metal timeline preview-stroke and visibility upload
+- scope: build 58 render-only subtitle drag preview release candidate
 - release baseline: `v01.00.15`
 - TestFlight baseline: build `57`, `VALID` / `INTERNAL_ONLY`, delivery UUID
   `0000a1d8-c6fc-4eb9-8753-6321db1d59b0`
+
+## Focused Proof For `01.00.15 (58)` Render-Only Drag Preview Decoupling
+
+- static diff check passed:
+  `git diff --check`
+- version validation passed:
+  `cd ios && Scripts/validate_version.sh`
+  output: `Version OK: 01.00.15`
+- focused render-only drag preview and tuning tests passed:
+  `cd ios && xcodebuild test -project taption.xcodeproj -scheme Taption -destination 'platform=iOS Simulator,name=iPad Air 11-inch (M4)' -only-testing:TaptionTests/ContentViewModelTests/renderOnlyDiamondBoundaryDragKeepsModelAndPreviewsTimelineUntilRelease -only-testing:TaptionTests/ContentViewModelTests/renderOnlySubtitleSegmentMoveKeepsModelAndPreviewsTimelineUntilRelease -only-testing:TaptionTests/ContentViewModelTests/renderOnlySubtitleSegmentMoveFeedsTimelineRenderPacketPreviewState -only-testing:TaptionTests/ContentViewModelTests/renderOnlySubtitleSelectionMoveKeepsModelAndPreviewsTimelineUntilRelease -only-testing:TaptionTests/ContentViewModelTests/renderOnlySingleGapCloseSnapsTimelinePreviewWithoutMutatingModel -only-testing:TaptionTests/ContentViewModelTests/mergeSubtitleProposalClearsRenderOnlyDragPreview -only-testing:TaptionTests/ContentViewModelTests/overwriteSubtitleProposalClearsRenderOnlyDragPreview -only-testing:TaptionTests/TimelineRenderPerformanceTuningTests -only-testing:TaptionTests/TaptionTests -quiet`
+- focused gesture manager regression tests passed:
+  `cd ios && xcodebuild test -project taption.xcodeproj -scheme Taption -destination 'platform=iOS Simulator,name=iPad Air 11-inch (M4)' -only-testing:TaptionTests/SubtitleFrameTrackGestureManagerTests -quiet`
+- generic iOS build passed:
+  `cd ios && xcodebuild -project taption.xcodeproj -scheme Taption -destination 'generic/platform=iOS' build -quiet`
 
 ## Focused Proof For `01.00.15 (57)` Metal Timeline Preview Visibility
 

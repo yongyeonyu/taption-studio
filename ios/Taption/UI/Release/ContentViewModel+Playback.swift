@@ -169,6 +169,7 @@ extension ContentViewModel {
         pendingSRTSaveFormat = nil
         pendingSRTExportAdRequest = nil
         srtExportStatusBeforeRequest = nil
+        clearSubtitleDragRenderOnlyPreview()
         timelineDragSession = nil
         setPlaybackActive(false)
         resetSubtitleEditHistory()

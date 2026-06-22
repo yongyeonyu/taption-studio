@@ -53,8 +53,21 @@ Already applied or partially applied:
   only on finish.
 - Gesture-manager-driven boundary, segment, and selection move updates keep the
   visual preview in manager render state and defer commit callbacks until
-  release; direct `ContentViewModel` preview mutation helpers remain as the next
-  cleanup target.
+  release.
+- Direct `ContentViewModel` subtitle drag preview helpers now have a
+  feature-flagged render-only preview path behind
+  `AISS_SUBTITLE_DRAG_RENDER_ONLY_PREVIEW` and an instance-level test override.
+  When enabled, direct boundary/segment/selection drag updates write preview
+  rows to `subtitleDragPreviewSubtitles`; `timelineDerivedState()` feeds those
+  rows to the subtitle track and global canvas while `subtitles` remains the
+  source of truth until finish. Focused tests also verify that the preview row
+  reaches `TimelineRenderPacket` segment primitives. The default remains
+  model-preview-compatible until normal/edit mode behavior is verified under
+  the router/renderer path.
+- Render-only preview focused tests now cover single-gap snap behavior and
+  merge/overwrite popup action cleanup: snap preview reaches the timeline
+  without mutating `subtitles`, and merge/overwrite proposal confirmations clear
+  stale preview rows before committing source-of-truth changes.
 - `TimelineScrubSeekCoalescer`.
 - Waveform low-resolution cache.
 - Detailed waveform column memoization.
@@ -379,16 +392,26 @@ Checklist:
   model mutations are isolated to segment move, selection move, and boundary
   drag update paths in `ContentViewModel+SubtitleDrag.swift`; final commit
   paths remain separate.
-- [ ] Keep visual drag preview in render packet state where possible.
+- [x] Keep visual drag preview in render packet state where possible. The
+  feature-flagged direct `ContentViewModel` path now feeds preview rows through
+  `timelineDerivedState()` into `TimelineRenderPacket` segment primitives while
+  keeping `subtitles` unchanged until finish.
 - [ ] Commit model changes only on drag end. Gesture-manager UI paths now have
   focused proof that update calls do not invoke commit callbacks before finish;
-  direct `ContentViewModel` preview mutation helpers still need decoupling or
-  fallback-only routing.
+  direct `ContentViewModel` preview helpers also have a feature-flagged
+  timeline-preview row path that keeps `subtitles` unchanged until finish, but
+  the default remains compatible until end-to-end normal/edit mode verification
+  proves the switch safe.
 - [x] Keep undo/redo history registration on final commit only. Audit confirms
   drag preview update paths do not call `registerSubtitleEdit`; finish/direct
   commit paths still own undo history registration.
-- [ ] Keep overwrite/merge popup behavior unchanged.
-- [ ] Keep snap rules unchanged.
+- [x] Keep overwrite/merge popup behavior unchanged. Focused tests verify merge
+  and overwrite proposal confirmations clear render-only drag preview rows and
+  leave committed subtitle rows/timeline rows aligned with the source-of-truth
+  action result.
+- [x] Keep snap rules unchanged. Focused tests verify single-gap close snapping
+  still applies to the render-only timeline preview without mutating
+  `subtitles` before finish.
 - [ ] Preserve playhead and selection sync in normal and edit mode.
 
 Success criteria:

@@ -18,6 +18,7 @@ nonisolated enum TimelineRenderPerformanceTuning {
     nonisolated static let defaultUsesOnDemandTimelineChromeOverlays = false
     nonisolated static let defaultUsesUIKitTimelineInputOverlay = false
     nonisolated static let defaultUsesSubtitleSegmentDrawingGroup = false
+    nonisolated static let defaultUsesRenderOnlySubtitleDragPreview = false
     nonisolated static let defaultPlaybackRenderFPSCap = 60
     nonisolated static let defaultMetalPlaybackRenderFPSCap = 120
 
@@ -56,6 +57,21 @@ nonisolated enum TimelineRenderPerformanceTuning {
         boolValue(
             name: "AISS_SUBTITLE_SEGMENT_DRAWING_GROUP",
             defaultValue: defaultUsesSubtitleSegmentDrawingGroup
+        )
+    }
+
+    nonisolated static var usesRenderOnlySubtitleDragPreview: Bool {
+        boolValue(
+            name: "AISS_SUBTITLE_DRAG_RENDER_ONLY_PREVIEW",
+            defaultValue: defaultUsesRenderOnlySubtitleDragPreview
+        )
+    }
+
+    nonisolated static func usesRenderOnlySubtitleDragPreview(environment: [String: String]) -> Bool {
+        boolValue(
+            name: "AISS_SUBTITLE_DRAG_RENDER_ONLY_PREVIEW",
+            defaultValue: defaultUsesRenderOnlySubtitleDragPreview,
+            environment: environment
         )
     }
 
@@ -100,9 +116,19 @@ nonisolated enum TimelineRenderPerformanceTuning {
     }
 
     private nonisolated static func boolValue(name: String, defaultValue: Bool) -> Bool {
-        guard let rawValue = environmentValue(name) else {
-            return defaultValue
-        }
+        boolValue(rawValue: environmentValue(name), defaultValue: defaultValue)
+    }
+
+    private nonisolated static func boolValue(
+        name: String,
+        defaultValue: Bool,
+        environment: [String: String]
+    ) -> Bool {
+        boolValue(rawValue: environment[name], defaultValue: defaultValue)
+    }
+
+    private nonisolated static func boolValue(rawValue: String?, defaultValue: Bool) -> Bool {
+        guard let rawValue else { return defaultValue }
         switch rawValue.lowercased() {
         case "1", "true", "yes", "on":
             return true
