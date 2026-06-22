@@ -160,7 +160,24 @@ private final class TimelinePlaybackRenderClock: ObservableObject {
     private var duration: TimeInterval = 0
     private var fps: Double = 30
     private var hasAnchor = false
+    private var lastSyncSignature: SyncSignature?
     private let maximumPredictionLead: TimeInterval = 0.25
+
+    private struct SyncSignature: Equatable {
+        let anchorTimeMicros: Int64
+        let durationMicros: Int64
+        let fpsMilliframe: Int64
+        let totalFrames: Int
+        let isPlaying: Bool
+
+        init(anchorTime: TimeInterval, duration: TimeInterval, fps: Double, totalFrames: Int, isPlaying: Bool) {
+            anchorTimeMicros = Int64((anchorTime * 1_000_000).rounded())
+            durationMicros = Int64((duration * 1_000_000).rounded())
+            fpsMilliframe = Int64((FrameClockSync.normalizeFPS(fps) * 1_000).rounded())
+            self.totalFrames = totalFrames
+            self.isPlaying = isPlaying
+        }
+    }
 
     func configure(displayFPS: Int) {
         preferredDisplayFPS = PlaybackRefreshClock.normalizedDisplayFPS(displayFPS)
@@ -171,15 +188,37 @@ private final class TimelinePlaybackRenderClock: ObservableObject {
     }
 
     func sync(videoState: VideoPresentationState, totalFrames: Int, isPlaying: Bool) {
-        fps = FrameClockSync.normalizeFPS(videoState.normalizedFPS)
-        let frameDuration = FrameClockSync.time(for: max(1, totalFrames), fps: fps)
-        duration = max(0, max(videoState.duration, frameDuration))
-        anchorTime = min(max(0, videoState.currentTime), duration)
+        let resolvedFPS = FrameClockSync.normalizeFPS(videoState.normalizedFPS)
+        let resolvedTotalFrames = max(1, totalFrames)
+        let frameDuration = FrameClockSync.time(for: resolvedTotalFrames, fps: resolvedFPS)
+        let resolvedDuration = max(0, max(videoState.duration, frameDuration))
+        let resolvedAnchorTime = min(max(0, videoState.currentTime), resolvedDuration)
+        let signature = SyncSignature(
+            anchorTime: resolvedAnchorTime,
+            duration: resolvedDuration,
+            fps: resolvedFPS,
+            totalFrames: resolvedTotalFrames,
+            isPlaying: isPlaying
+        )
+
+        if hasAnchor, signature == lastSyncSignature {
+            if isPlaying, resolvedTotalFrames > 0, resolvedDuration > 0 {
+                start()
+            } else {
+                stopDisplayLink()
+            }
+            return
+        }
+
+        fps = resolvedFPS
+        duration = resolvedDuration
+        anchorTime = resolvedAnchorTime
         anchorUptime = CACurrentMediaTime()
         hasAnchor = true
+        lastSyncSignature = signature
         updateInterpolatedTime(anchorTime)
 
-        if isPlaying, totalFrames > 0, duration > 0 {
+        if isPlaying, resolvedTotalFrames > 0, duration > 0 {
             start()
         } else {
             stopDisplayLink()
@@ -189,6 +228,7 @@ private final class TimelinePlaybackRenderClock: ObservableObject {
     func stop() {
         stopDisplayLink()
         hasAnchor = false
+        lastSyncSignature = nil
     }
 
     func renderFrame(fallbackFrame: Int, totalFrames: Int, isPlaying: Bool) -> Double {

@@ -7,6 +7,29 @@
 
 ---
 
+## 🔍 16. 01.00.15 릴리즈 변경파일 / false-confidence 리뷰 요청 (2026-06-22)
+- **내용**: `01.00.15 (50)` release closeout 직전, dirty worktree를 performance / project browser / source layout / agent harness 묶음으로 커밋/푸쉬/TestFlight 업로드하기 전에 잼민이 `서린` 관점의 release false-confidence 리뷰를 요청했습니다.
+- **조치 결과**:
+  - 덱스가 버전 truth, release note, `validate_version`, focused 11/13-inch tests, generic build, archive/export/upload를 직접 검증했습니다.
+  - closeout 전 새 release-specific 물리 handoff는 도착하지 않았습니다. 이전 project-browser/agent-harness handoff는 이미 검토 반영했습니다.
+  - TestFlight build `50`은 `VALID` / `INTERNAL_ONLY`, delivery UUID `e1cd0cb8-baa5-4f8a-9c8b-bc936c536d63`로 확인했습니다.
+
+## 🔍 15. 구조 리팩터 감사 요청 및 덱스 closeout (2026-06-22)
+- **내용**: 가로/세로/편집/일반 모드, Release/Beta/Common, UI/UX/Common-Core 기준의 구조 리팩터와 2,000줄 이하 파일 제한 달성 여부를 잼민이 `한결` 관점으로 감사 요청했습니다.
+- **조치 결과**:
+  - 물리 handoff `.agents/sentinel/handoffs/review_refactor_structure_audit_20260622.md`가 도착했고, 판정은 `ACCEPT (with caution on PBXProj Membership)`였습니다.
+  - 덱스가 로컬 folder inventory, long-file audit, `git diff --check`, `validate_version`, 11-inch / 13-inch simulator tests, generic iOS build로 closeout했습니다.
+  - 결과적으로 `UI/Release/Landscape/EditMode`, `UI/Release/EditMode`, `UI/Release/NormalMode`, `UI/Release/Mode`, `UX/Common/Orientation/{Landscape,Portrait}`, `UX/Common/Mode/EditMode` 구조가 생겼고 최장 파일은 1,957줄입니다.
+  - 전체 `ContentViewModelTests` owner suite는 넓은 혼합 배치에서 suite-state 실패가 있었지만, 실패 목록의 import/recent-project 그룹과 monetization 그룹은 직접 실행 시 통과했습니다.
+
+## 🔍 14. 01.00.14 이후 performance-only 최적화 리뷰 (2026-06-22)
+- **내용**: 대표님 지시대로 UI/UX, 기능 추가/삭제, 동작 규칙 변경을 금지한 상태에서 playback timeline smoothness, touch latency, large media import, waveform/VAD extraction, subtitle boundary/diamond/overwrite gesture latency를 잼민이 `한결` / `서린` 관점으로 검토했습니다.
+- **조치 결과**:
+  - playhead snap candidate cache, VAD buffer capacity reservation, playback render-clock duplicate sync skip을 성능-only 변경으로 `ACCEPT` 판정했습니다.
+  - tie-break 순서 보존, VAD 결과 불변, playback center 원칙 보존을 덱스 확인 포인트로 삼았고, focused tests와 11/13 simulator smoke로 확인했습니다.
+  - 잼민이가 언급한 테스트 번들 로드 실패는 덱스 실제 실행에서는 재현되지 않았고, 11-inch / 13-inch focused test와 snapshot smoke가 통과했습니다.
+  - 물리 산출물: `.agents/sentinel/handoffs/review_playback_timeline_smoothness_optimization_20260622.md`
+
 ## 🔍 13. 01.00.14 프로젝트 저장 / 릴리즈 리뷰 (2026-06-22)
 - **내용**: `01.00.14 (49)` project-management closeout 직전, 잼민이 `한결` / `서린` 관점으로 local project save/load, Recent Projects 병합, Project 메뉴, 릴리즈 문서 누락, TestFlight false-confidence risk를 검토했습니다.
 - **조치 결과**:

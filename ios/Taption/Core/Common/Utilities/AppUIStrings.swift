@@ -130,6 +130,10 @@ enum AppUIStrings {
     static let autoMenuTitle = "Auto"
     static let exitMenuTitle = "Exit"
     static let recentProjectsTitle = "Recent Projects"
+    static let projectBrowserTitle = "Projects"
+    static let projectBrowserEmptyTitle = "No projects yet"
+    static let projectBrowserEmptyDetail = "Saved projects will appear here."
+    static let projectBrowserImportTitle = "Import Project File"
     static let recentProjectUnavailableMessage = "Recent project unavailable. Use Open File."
     static let subtitleEditorPanelTitle = "Subtitle Editor"
     static let videoPanelTitle = "Video Player"
@@ -729,6 +733,10 @@ enum AppUIStrings {
 
     static func openRecentProjectAccessibility(_ name: String) -> String {
         "Open recent project: \(name)"
+    }
+
+    static func openManagedProjectAccessibility(_ name: String) -> String {
+        "Open project: \(name)"
     }
 
     static func videoLoadedMessage(_ filename: String) -> String {

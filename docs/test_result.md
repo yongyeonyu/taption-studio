@@ -6,54 +6,147 @@
 ## Current Verification Snapshot
 
 - date: `2026-06-22`
-- branch: `codex/rollback-build46-20260621` before final `main` push
-- release target: `01.00.14 build 49 project-management closeout`
-- release commit: `Release 01.00.14 project management` (confirm hash with `git log -1`)
-- release tag: `v01.00.14`
-- TestFlight result: `BUILD-STATUS: VALID`, `IMPORT-STATUS: VALID`, `BUNDLE-VERSION: 49`, `BUILD-AUDIENCE-TYPE: INTERNAL_ONLY`
-- TestFlight delivery UUID: `f0c674e6-b0b7-4733-bf87-d178d81a5fe4`
+- branch: `main`
+- scope: `01.00.15 (50)` performance/project-browser/source-layout/agent-harness release closeout
+- release baseline: `v01.00.15`
+- TestFlight baseline: build `50`, `VALID` / `INTERNAL_ONLY`, delivery UUID `e1cd0cb8-baa5-4f8a-9c8b-bc936c536d63`
 
-## Focused Proof For This Release
+## Focused Proof For `01.00.15 (50)` Release Closeout
 
 - static diff check passed:
   `git diff --check`
+- agent harness wiring passed:
+  `cd ios && Scripts/check_agent_harness.sh`
+  output: `Agent harness wiring OK`
 - version validation passed:
   `cd ios && Scripts/validate_version.sh`
-- focused simulator unit slice passed:
-  `cd ios && xcodebuild test -project taption.xcodeproj -scheme Taption -destination 'platform=iOS Simulator,name=iPad Air 11-inch (M4)' -only-testing:TaptionTests/TaptionTests -only-testing:TaptionTests/LocalAISSProjectStoreTests -only-testing:TaptionTests/RecentProjectStoreTests -only-testing:TaptionTests/ContentViewModelTests/continuingSRTExportDirectlySavesLoadedSRTFile -only-testing:TaptionTests/ContentViewModelTests/saveWithoutLoadedSRTCreatesManagedProjectFile -only-testing:TaptionTests/ContentViewModelTests/savingImportedAISSProjectAfterAdGateUpdatesOnlyFinalTrack -only-testing:TaptionTests/ContentViewModelTests/localProjectFolderEntriesAppearInRecentProjectsOnLaunch -only-testing:TaptionTests/AppUIStringsTests -quiet`
+  output: `Version OK: 01.00.15`
+- 11-inch focused tests passed:
+  `xcodebuild test -project ios/taption.xcodeproj -scheme Taption -destination 'platform=iOS Simulator,name=iPad Air 11-inch (M4)' -parallel-testing-enabled NO -only-testing:TaptionTests/TaptionTests -only-testing:TaptionTests/ContentViewModelTests/projectButtonOpensManagedProjectBrowserWithoutFileImporter -only-testing:TaptionTests/ContentViewModelTests/projectPickerUsesProjectOnlySingleSelectionMode -only-testing:TaptionTests/AppUIStringsTests/representativeUserFacingStringsRemainAscii -only-testing:TaptionTests/TimelineTrackpadSurfaceLayoutTests -quiet`
+  log: `ios/Reports/Logs/release-01.00.15-11inch-focused-tests-20260622.log`
+- 13-inch focused tests passed:
+  `xcodebuild test -project ios/taption.xcodeproj -scheme Taption -destination 'platform=iOS Simulator,name=iPad Air 13-inch (M4)' -parallel-testing-enabled NO -only-testing:TaptionTests/ContentViewModelTests/projectButtonOpensManagedProjectBrowserWithoutFileImporter -only-testing:TaptionTests/ContentViewModelTests/projectPickerUsesProjectOnlySingleSelectionMode -only-testing:TaptionTests/AppUIStringsTests/representativeUserFacingStringsRemainAscii -only-testing:TaptionTests/TimelineTrackpadSurfaceLayoutTests -quiet`
+  log: `ios/Reports/Logs/release-01.00.15-13inch-focused-tests-20260622.log`
+- generic iOS build passed:
+  `xcodebuild -project ios/taption.xcodeproj -scheme Taption -destination 'generic/platform=iOS' build -quiet`
+  log: `ios/Reports/Logs/release-01.00.15-generic-build-20260622.log`
+- TestFlight archive/export/upload passed:
+  - archive: `ios/Reports/Archives/Taption-01.00.15-50.xcarchive`
+  - export: `ios/Reports/TestFlightExport/01.00.15-50/Taption.ipa`
+  - upload log: `ios/Reports/Logs/testflight-upload-01.00.15-50.log`
+  - App Store Connect result: `BUILD-STATUS: VALID`, `IMPORT-STATUS: VALID`,
+    `BUNDLE-VERSION: 50`, `BUILD-AUDIENCE-TYPE: INTERNAL_ONLY`, delivery UUID
+    `e1cd0cb8-baa5-4f8a-9c8b-bc936c536d63`
+- Jammini release false-confidence packet was sent, but no new release-specific
+  physical handoff arrived before closeout. The previous
+  `review_project_browser_latency_agent_harness_20260622.md` handoff had already
+  been reviewed in this batch.
+
+## Focused Proof For Project Browser / Touch Responsiveness
+
+- static diff check passed:
+  `git diff --check`
+- 11-inch focused tests passed:
+  `xcodebuild test -project ios/taption.xcodeproj -scheme Taption -destination 'platform=iOS Simulator,name=iPad Air 11-inch (M4)' -parallel-testing-enabled NO -only-testing:TaptionTests/ContentViewModelTests/projectButtonOpensManagedProjectBrowserWithoutFileImporter -only-testing:TaptionTests/ContentViewModelTests/projectPickerUsesProjectOnlySingleSelectionMode -only-testing:TaptionTests/AppUIStringsTests/representativeUserFacingStringsRemainAscii -only-testing:TaptionTests/TimelineTrackpadSurfaceLayoutTests -quiet`
+  log: `ios/Reports/Logs/project-browser-touch-focused-tests-20260622.log`
+- 13-inch focused tests passed:
+  `xcodebuild test -project ios/taption.xcodeproj -scheme Taption -destination 'platform=iOS Simulator,name=iPad Air 13-inch (M4)' -parallel-testing-enabled NO -only-testing:TaptionTests/ContentViewModelTests/projectButtonOpensManagedProjectBrowserWithoutFileImporter -only-testing:TaptionTests/ContentViewModelTests/projectPickerUsesProjectOnlySingleSelectionMode -only-testing:TaptionTests/AppUIStringsTests/representativeUserFacingStringsRemainAscii -only-testing:TaptionTests/TimelineTrackpadSurfaceLayoutTests -quiet`
+  log: `ios/Reports/Logs/project-browser-touch-13inch-tests-20260622.log`
+- generic iOS build passed:
+  `xcodebuild -project ios/taption.xcodeproj -scheme Taption -destination 'generic/platform=iOS' build -quiet`
+  log: `ios/Reports/Logs/project-browser-touch-generic-build-20260622.log`
+
+## Focused Proof For Agent Harness Wiring
+
+- source boundary: LazyCodex-style workflow was adapted as local Taption
+  documentation and script wiring only; no external harness was installed and no
+  external prompt/script code was copied.
+- harness wiring check passed:
+  `cd ios && Scripts/check_agent_harness.sh`
+  output: `Agent harness wiring OK`
+- static diff check passed:
+  `git diff --check`
+- Jammini architecture review arrived at
+  `.agents/sentinel/handoffs/review_project_browser_latency_agent_harness_20260622.md`.
+  Adopted: tiered evidence gates and clean-room local workflow. Deferred:
+  always-on Xcode pre-build hooks and fixture expansion because they change
+  developer workflow beyond this docs/script harness batch.
+
+## Focused Proof For This Structural Refactor Step
+
+- static diff check passed:
+  `git diff --check`
+- long-file audit passed:
+  `find ios/Taption ios/TaptionTests -type f \( -name '*.swift' -o -name '*.m' -o -name '*.h' -o -name '*.c' \) -print0 | xargs -0 wc -l | awk '$2 != "total" && $1 > 2000 {print}'`
+  produced no over-limit files.
+- focused split tests passed:
+  `cd ios && xcodebuild test -project taption.xcodeproj -scheme Taption -destination 'platform=iOS Simulator,name=iPad Air 11-inch (M4)' -only-testing:TaptionTests/ContentViewModelTests/splitSubtitleSegmentCutsTimingAndTextAtFrame -only-testing:TaptionTests/ContentViewModelTests/playheadSnapCandidateCacheInvalidatesWhenSpeechRangesChange -only-testing:TaptionTests/SubtitleTimelineRowsTests/startArrowTrimsPreviousSegmentInsteadOfOverlapping -only-testing:TaptionTests/SubtitleTimelineRowsTests/singleEdgeMoveEndReordersAfterNextWhenTouchingItsBand -quiet`
+- focused mode/folder tests passed:
+  `cd ios && xcodebuild test -project taption.xcodeproj -scheme Taption -destination 'platform=iOS Simulator,name=iPad Air 11-inch (M4)' -only-testing:TaptionTests/EditorWidgetLayoutTests -only-testing:TaptionTests/TimelineTrackpadSurfaceLayoutTests -only-testing:TaptionTests/EditorUIModeTests -only-testing:TaptionTests/ContentViewModelTests/splitSubtitleSegmentCutsTimingAndTextAtFrame -only-testing:TaptionTests/SubtitleTimelineRowsTests/startArrowTrimsPreviousSegmentInsteadOfOverlapping -quiet`
+- 11-inch simulator focused smoke passed after `NormalMode` extraction:
+  `xcodebuild test -project ios/taption.xcodeproj -scheme Taption -destination 'platform=iOS Simulator,name=iPad Air 11-inch (M4)' -only-testing:TaptionTests/EditorWidgetLayoutTests -only-testing:TaptionTests/TimelineTrackpadSurfaceLayoutTests -only-testing:TaptionTests/EditorUIModeTests -only-testing:TaptionTests/ContentViewModelTests/splitSubtitleSegmentCutsTimingAndTextAtFrame -only-testing:TaptionTests/SubtitleTimelineRowsTests/startArrowTrimsPreviousSegmentInsteadOfOverlapping -quiet`
+  log: `ios/Reports/Logs/refactor-normalmode-11inch-tests-20260622.log`
+- 13-inch simulator focused smoke passed after `NormalMode` extraction:
+  `xcodebuild test -project ios/taption.xcodeproj -scheme Taption -destination 'platform=iOS Simulator,name=iPad Air 13-inch (M4)' -only-testing:TaptionTests/EditorWidgetLayoutTests -only-testing:TaptionTests/TimelineTrackpadSurfaceLayoutTests -only-testing:TaptionTests/EditorUIModeTests -only-testing:TaptionTests/ContentViewModelTests/splitSubtitleSegmentCutsTimingAndTextAtFrame -only-testing:TaptionTests/SubtitleTimelineRowsTests/startArrowTrimsPreviousSegmentInsteadOfOverlapping -quiet`
+  log: `ios/Reports/Logs/refactor-normalmode-13inch-tests-20260622.log`
+- Jammini-requested version check passed:
+  `cd ios && Scripts/validate_version.sh`
+  output: `Version OK: 01.00.14`
+- 11-inch `SubtitleTimelineRowsTests` full suite passed:
+  `xcodebuild test -project ios/taption.xcodeproj -scheme Taption -destination 'platform=iOS Simulator,name=iPad Air 11-inch (M4)' -parallel-testing-enabled NO -only-testing:TaptionTests/SubtitleTimelineRowsTests -quiet`
+  log: `ios/Reports/Logs/refactor-completion-11inch-timeline-rows-full-20260622.log`
+- 13-inch structural suite passed:
+  `xcodebuild test -project ios/taption.xcodeproj -scheme Taption -destination 'platform=iOS Simulator,name=iPad Air 13-inch (M4)' -parallel-testing-enabled NO -only-testing:TaptionTests/SubtitleTimelineRowsTests -only-testing:TaptionTests/ContentViewModelTests/splitSubtitleSegmentCutsTimingAndTextAtFrame -only-testing:TaptionTests/ContentViewModelTests/playheadSnapCandidateCacheInvalidatesWhenSpeechRangesChange -only-testing:TaptionTests/ContentViewModelTests/openingRecentMixedMediaSessionDoesNotFallbackToOlderAISSProject -only-testing:TaptionTests/ContentViewModelTests/completingSRTExportAdGateClearsPendingSaveAdRequirement -quiet`
+  log: `ios/Reports/Logs/refactor-completion-13inch-structural-tests-20260622.log`
+- Full `ContentViewModelTests` owner suite was attempted on 11-inch and failed in
+  a broad mixed batch; the failing import/recent-project group and monetization
+  group passed when run directly:
+  - failed broad log: `ios/Reports/Logs/refactor-completion-11inch-owner-tests-serial-20260622.log`
+  - direct pass logs: `ios/Reports/Logs/refactor-completion-import-failing-group-20260622.log`, `ios/Reports/Logs/refactor-completion-monetization-failing-group-20260622.log`
 - generic iOS build passed:
   `cd ios && xcodebuild -project taption.xcodeproj -scheme Taption -destination 'generic/platform=iOS' build -quiet`
-- TestFlight archive / export / upload passed:
-  `cd ios && ARCHIVE_PATH="$PWD/Reports/Archives/Taption-01.00.14-49.xcarchive" ALLOW_PROVISIONING_UPDATES=1 Scripts/archive_testflight.sh`
-  `cd ios && ARCHIVE_PATH="$PWD/Reports/Archives/Taption-01.00.14-49.xcarchive" EXPORT_PATH="$PWD/Reports/TestFlightExport/01.00.14-49" ALLOW_PROVISIONING_UPDATES=1 Scripts/export_testflight_ipa.sh`
-  `cd ios && IPA_PATH="$PWD/Reports/TestFlightExport/01.00.14-49/Taption.ipa" Scripts/upload_testflight.sh`
+  log: `ios/Reports/Logs/refactor-normalmode-generic-build-20260622.log`
 
 ## Behavior Coverage
 
-- Project menu:
-  - `Project` appears beside File / Video entry points.
-  - project-only picker uses `.aissproj` file types.
-- Managed local project save:
-  - normal Save creates or updates a managed `.aissproj` under
-    `Documents/project/`.
-  - editable `final.srt` is stored under the matching project assets folder.
-  - managed project files are merged into Recent Projects on launch.
-- Mixed Files / Photos restore:
-  - Photos-backed media references preserve `photo_library_identifier` and
-    `ph://` metadata for project restore.
-- Save / playback recovery:
-  - save/ad completion refreshes playback observation without auto-starting
-    playback.
+- `Project` now opens an in-app project browser backed by the managed
+  `Documents/project` folder; external `.aissproj` file import remains available
+  as a secondary `Import Project File` action inside that browser.
+- Trackpad touch point visual binding updates are coalesced on the main run loop
+  while gesture callbacks remain immediate, reducing SwiftUI redraw pressure
+  during fast finger movement without changing gesture policy.
+- UI/UX and feature behavior were intentionally left unchanged.
+- `ContentViewModelTests+Edit.swift` was split into `ContentViewModelTests+Boundary.swift` for boundary/split/playhead cases.
+- `SubtitleTimelineRowsTests.swift` was split into `SubtitleTimelineRowsSingleEdgeTests.swift` for single-edge/boundary move cases.
+- Low-risk mode/orientation app source files were physically moved into:
+  - `UI/Release/Landscape/EditMode`
+  - `UI/Release/EditMode`
+  - `UI/Release/NormalMode`
+  - `UI/Release/Mode`
+  - `UX/Common/Orientation/{Landscape,Portrait}`
+  - `UX/Common/Mode`
+- `EditorMode.swift` now lives under `UI/Release/Mode`.
+- Existing normal playback/scrub timeline navigation functions now live under
+  `UI/Release/NormalMode/EditorCanvasView+NormalTimelineNavigation.swift` with
+  unchanged function names, call sites, and bodies.
 
 ## Device / Runtime Notes
 
-- TestFlight `VALID` is upload/package proof, not behavior proof.
-- Any new project save/load, Photos restore, playback hitch, or editor sync
-  repro still needs direct app-session evidence: latest iPad automation/input
-  logs plus the user's artifact timestamp.
+- The 2,000-line limit is now satisfied for source/test code under `ios/Taption` and `ios/TaptionTests`.
+- Orientation/mode physical folder separation now has explicit `Landscape`,
+  `Portrait`, `EditMode`, `NormalMode`, and shared `Mode` owners for the low-risk
+  files moved in this batch.
+- Jammini structure audit arrived at
+  `.agents/sentinel/handoffs/review_refactor_structure_audit_20260622.md` with
+  `ACCEPT (with caution on PBXProj Membership)`.
+- Xcode file-move membership risk was checked through `PBXFileSystemSynchronizedRootGroup`
+  project structure plus simulator test execution and generic iOS build proof.
+- Any future physical source move should be followed by Xcode target membership proof plus focused compile/tests.
 
 ## Historical Pointers
 
-- Detailed `01.00.14` release note: `docs/releases/RELEASE_v01.00.14.md`
+- Detailed `01.00.15` release note: `docs/releases/RELEASE_v01.00.15.md`
+- Previous `01.00.14` TestFlight upload proof remains in
+  `docs/releases/RELEASE_v01.00.14.md` and prior git history.
 - Previous edit-mode stabilization reference: `01.00.13 (48)`, archived in
   `docs/releases/RELEASE_v01.00.13.md` and git history.

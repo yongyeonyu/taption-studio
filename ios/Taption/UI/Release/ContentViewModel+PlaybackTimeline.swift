@@ -2,6 +2,111 @@ import Foundation
 import AVFoundation
 import UIKit
 
+struct PlayheadSnapCandidateCache: Equatable {
+    let signature: PlayheadSnapCandidateIndex.Signature
+    let index: PlayheadSnapCandidateIndex
+}
+
+struct PlayheadSnapCandidateIndex: Equatable {
+    struct Signature: Equatable {
+        let subtitleFingerprint: Int
+        let speechRangeFingerprint: Int
+        let fpsMilliframe: Int
+    }
+
+    struct Candidate: Equatable {
+        let frame: Int
+        let order: Int
+    }
+
+    let candidates: [Candidate]
+
+    static func make(
+        speechRanges: [WaveformSpeechRange],
+        subtitles: [SubtitleSegment],
+        fps: Double
+    ) -> PlayheadSnapCandidateIndex {
+        let normalizedFPS = FrameClockSync.normalizeFPS(fps)
+        var ordered: [Candidate] = []
+        ordered.reserveCapacity((speechRanges.count + subtitles.count) * 2)
+        var order = 0
+
+        for range in speechRanges {
+            ordered.append(Candidate(
+                frame: FrameClockSync.frame(for: range.start, fps: normalizedFPS, mode: .nearest),
+                order: order
+            ))
+            order += 1
+            ordered.append(Candidate(
+                frame: FrameClockSync.frame(for: range.end, fps: normalizedFPS, mode: .nearest),
+                order: order
+            ))
+            order += 1
+        }
+
+        for subtitle in subtitles {
+            ordered.append(Candidate(
+                frame: FrameClockSync.frame(for: subtitle.start, fps: normalizedFPS, mode: .nearest),
+                order: order
+            ))
+            order += 1
+            ordered.append(Candidate(
+                frame: FrameClockSync.frame(for: subtitle.end, fps: normalizedFPS, mode: .nearest),
+                order: order
+            ))
+            order += 1
+        }
+
+        return PlayheadSnapCandidateIndex(
+            candidates: ordered.sorted { lhs, rhs in
+                if lhs.frame != rhs.frame {
+                    return lhs.frame < rhs.frame
+                }
+                return lhs.order < rhs.order
+            }
+        )
+    }
+
+    func nearestFrame(to frame: Int, threshold: Int) -> Int? {
+        guard threshold >= 0, !candidates.isEmpty else { return nil }
+        let lowerFrame = frame - threshold
+        let upperFrame = frame + threshold
+        var index = lowerBound(forFrame: lowerFrame)
+        var best: Candidate?
+        var bestDistance = Int.max
+        var bestOrder = Int.max
+
+        while index < candidates.count {
+            let candidate = candidates[index]
+            guard candidate.frame <= upperFrame else { break }
+            let distance = abs(frame - candidate.frame)
+            if distance <= threshold,
+               distance < bestDistance || (distance == bestDistance && candidate.order < bestOrder) {
+                best = candidate
+                bestDistance = distance
+                bestOrder = candidate.order
+            }
+            index += 1
+        }
+
+        return best?.frame
+    }
+
+    private func lowerBound(forFrame frame: Int) -> Int {
+        var low = 0
+        var high = candidates.count
+        while low < high {
+            let mid = (low + high) >> 1
+            if candidates[mid].frame < frame {
+                low = mid + 1
+            } else {
+                high = mid
+            }
+        }
+        return low
+    }
+}
+
 extension ContentViewModel {
     func togglePlayback(preservingSelectionForEditing: Bool = false) {
         guard player != nil else { return }
@@ -242,42 +347,9 @@ extension ContentViewModel {
             magnetSnappingStrengthStep: editorInterfaceSettings.magnetSnappingStrengthStep
         )
 
-        var bestSnapFrame = frame
-        var bestDistance = Int.max
-
-        for range in waveformSpeechRanges {
-            let startFrame = FrameClockSync.frame(for: range.start, fps: fps, mode: .nearest)
-            let endFrame = FrameClockSync.frame(for: range.end, fps: fps, mode: .nearest)
-
-            let distToStart = abs(frame - startFrame)
-            if distToStart <= threshold && distToStart < bestDistance {
-                bestSnapFrame = startFrame
-                bestDistance = distToStart
-            }
-
-            let distToEnd = abs(frame - endFrame)
-            if distToEnd <= threshold && distToEnd < bestDistance {
-                bestSnapFrame = endFrame
-                bestDistance = distToEnd
-            }
-        }
-
-        for sub in subtitles {
-            let startFrame = FrameClockSync.frame(for: sub.start, fps: fps, mode: .nearest)
-            let endFrame = FrameClockSync.frame(for: sub.end, fps: fps, mode: .nearest)
-
-            let distToStart = abs(frame - startFrame)
-            if distToStart <= threshold && distToStart < bestDistance {
-                bestSnapFrame = startFrame
-                bestDistance = distToStart
-            }
-
-            let distToEnd = abs(frame - endFrame)
-            if distToEnd <= threshold && distToEnd < bestDistance {
-                bestSnapFrame = endFrame
-                bestDistance = distToEnd
-            }
-        }
+        let bestSnapFrame = cachedPlayheadSnapCandidateIndex(fps: fps)
+            .nearestFrame(to: frame, threshold: threshold)
+            ?? frame
 
         if bestSnapFrame != frame && bestSnapFrame != videoState.currentFrame {
             DispatchQueue.main.async {
@@ -288,5 +360,37 @@ extension ContentViewModel {
 
         isPlayheadSnapped = (bestSnapFrame != frame)
         return bestSnapFrame
+    }
+
+    private func cachedPlayheadSnapCandidateIndex(fps: Double) -> PlayheadSnapCandidateIndex {
+        let signature = PlayheadSnapCandidateIndex.Signature(
+            subtitleFingerprint: Self.timelineSourceFingerprint(for: subtitles),
+            speechRangeFingerprint: Self.waveformSpeechRangeFingerprint(for: waveformSpeechRanges),
+            fpsMilliframe: Int((FrameClockSync.normalizeFPS(fps) * 1_000).rounded())
+        )
+        if let cached = playheadSnapCandidateCache,
+           cached.signature == signature {
+            return cached.index
+        }
+        let index = PlayheadSnapCandidateIndex.make(
+            speechRanges: waveformSpeechRanges,
+            subtitles: subtitles,
+            fps: fps
+        )
+        playheadSnapCandidateCache = PlayheadSnapCandidateCache(
+            signature: signature,
+            index: index
+        )
+        return index
+    }
+
+    static func waveformSpeechRangeFingerprint(for ranges: [WaveformSpeechRange]) -> Int {
+        var hasher = Hasher()
+        hasher.combine(ranges.count)
+        for range in ranges {
+            hasher.combine(range.start.bitPattern)
+            hasher.combine(range.end.bitPattern)
+        }
+        return hasher.finalize()
     }
 }

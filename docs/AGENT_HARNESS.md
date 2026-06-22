@@ -1,0 +1,123 @@
+# Taption Agent Harness
+
+## Purpose
+
+This document adapts the useful LazyCodex-style agent harness idea to Taption
+without importing external repo code, prompts, hooks, or installers.
+
+Taption's local harness is the workflow that keeps agent work stateful,
+planned, implemented in small owner-scoped patches, and closed only after
+evidence exists.
+
+## Source Boundary
+
+- Use LazyCodex and related public agent-harness projects as source material for
+  operating principles only.
+- Do not copy external prompts, scripts, package layouts, generated templates,
+  model-routing rules, or agent identities into this repo.
+- Do not install or run an external harness inside this workspace unless the
+  owner explicitly asks for that specific installation.
+- Local instructions from the active Codex system/developer messages,
+  `AGENTS.md`, and the Taption repo always win over outside workflow material.
+
+## Harness Map
+
+Taption implements the harness through existing repo files:
+
+| Harness layer | Taption source of truth | What it controls |
+| --- | --- | --- |
+| Project memory | `AGENTS.md`, `docs/README.md`, `docs/PROJECT_STRUCTURE.md`, `docs/CODEMAP.md`, `docs/term_mapping.md`, `docs/lesson_n_learned.md` | Bootstrap state, owner maps, naming, recurring mistakes |
+| Planning | `implementation_plan.md`, `docs/ACTION_ITEMS.md`, `.agents/sentinel/handoffs/*.md` | Active plan, live queue, Jammini support packets |
+| Execution | Owner source files, focused scripts under `ios/Scripts/`, dirty-worktree rules in `AGENTS.md` | Small scoped changes that preserve unrelated work |
+| Review | Jammini physical handoffs plus Dex adoption decision | Support review, risk notes, defer/accept calls |
+| Verified completion | `docs/VALIDATION.md`, `docs/test_case.md`, `docs/test_result.md`, `ios/Reports/` | Focused tests, builds, logs, snapshots, skipped-proof disclosure |
+| Handoff | `docs/HANDOFF.md`, `docs/complete_action_item.md` | Next-session continuity and completed queue history |
+
+## Work Size Gates
+
+### Tiny Answer Or Command
+
+- Answer directly or run the single requested command.
+- No new plan file update is needed unless the command changes repo state.
+
+### Single Owner Patch
+
+- Read only the closest owner files.
+- Add a short `implementation_plan.md` entry if code or durable docs will
+  change.
+- Run `git diff --check` and the smallest relevant focused proof.
+
+### Unknown-Cause Bug
+
+- Record at least three competing hypotheses before changing code.
+- Use the cheapest measurement first: latest log, fixture, targeted unit test,
+  or attached artifact.
+- Keep disproven signals in the write-up so the causal chain is auditable.
+
+### Multi-Track Or Long-Running Work
+
+- Maintain the active plan in `implementation_plan.md`.
+- Delegate a bounded review or research slice to Jammini when useful.
+- Update plan status as each evidence gate completes.
+- Do not claim done until the requested behavior has proof or the skipped proof
+  is named plainly.
+
+### Release Or Distribution Work
+
+- Keep archive/export/upload proof separate from connected-device behavior
+  proof.
+- Validate version files with `cd ios && Scripts/validate_version.sh`.
+- Update release notes and `docs/test_result.md` in the same batch.
+
+## Completion Contract
+
+Before reporting completion, check:
+
+1. The current request is answered, not an older queue item.
+2. Unrelated dirty files were not reverted or silently included.
+3. `git status --short` and `git diff --stat` were inspected.
+4. `git diff --check` passed for repo changes.
+5. The narrowest relevant test, build, log, or docs validation ran.
+6. Any skipped simulator, device, TestFlight, or account proof is explicitly
+   reported.
+7. If Jammini was used, the physical handoff was adopted, modified, deferred,
+   or noted as not received.
+
+## Evidence Tiers
+
+Use the smallest tier that proves the requested change:
+
+| Tier | When to use | Minimum evidence |
+| --- | --- | --- |
+| Tier 1 local patch | Docs-only changes, single-owner fixes, narrow refactors | `git diff --check` plus a focused script or unit test |
+| Tier 2 handoff or merge prep | Multi-file behavior changes or ownership moves | focused unit suite, relevant simulator build/test, updated docs |
+| Tier 3 release | Version bump, TestFlight, App Store, device-facing release | version validation, archive/export/upload proof, connected-device proof when requested |
+
+Do not promote a task to a higher tier just because another workflow document
+mentions it. Promote only when the current owner request or blast radius needs
+that proof.
+
+## Local Diagnostics Equivalent
+
+Taption does not need external hook machinery for this baseline. Use local
+deterministic checks first:
+
+- `ios/Scripts/check_agent_harness.sh` for harness documentation wiring.
+- `ios/Scripts/validate_version.sh` for release version consistency.
+- `ios/Scripts/check_local_fixtures.sh` for local media fixture readiness.
+- `ios/Scripts/jammini_watchdog.sh --status` for Codex/Jammini routing.
+- `git diff --check` for whitespace and patch hygiene.
+- Focused Xcode test or build commands from `docs/VALIDATION.md` when source
+  behavior changes.
+
+Do not add build-phase hooks, always-on diagnostics, or external harness
+installers without explicit owner approval. Those change developer workflow and
+must be planned as a separate task.
+
+## Change Policy
+
+- UI/UX or product behavior changes require explicit owner approval.
+- Performance-only refactors must preserve visible behavior unless the owner
+  directly requests otherwise.
+- External workflow experiments must start as docs-only plans before touching
+  scripts or agent configuration.

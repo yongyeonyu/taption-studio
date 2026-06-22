@@ -124,6 +124,7 @@ and that the app workspace still points to them:
 ```bash
 find docs -maxdepth 2 -type f | sort
 rg -n "../docs/|repo root .*docs/|docs/" AGENTS.md docs/ACTION_ITEMS.md
+cd ios && Scripts/check_agent_harness.sh
 ```
 
 Also inspect the docs directly:
@@ -195,6 +196,7 @@ For a documentation-only task, the minimum bar is:
 - confirm the new docs are present under `docs/`
 - confirm `docs/README.md` links the read order
 - confirm `docs/HANDOFF.md` is updated
+- run `cd ios && Scripts/check_agent_harness.sh` when agent workflow docs changed
 - confirm any existing workflow docs you touched still reference the new router correctly
 
 If source code or scripts changed in addition to docs, add the smallest relevant

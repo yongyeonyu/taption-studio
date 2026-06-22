@@ -28,8 +28,14 @@ enum AudioSpeechRegionExtractor {
         var partialSamples: [Int16] = []
         var totalSampleCount = 0
 
-        init(frameSampleCount: Int) {
+        init(frameSampleCount: Int, expectedFrameCapacity: Int = 0) {
             self.frameSampleCount = frameSampleCount
+            let resolvedCapacity = max(0, expectedFrameCapacity)
+            if resolvedCapacity > 0 {
+                amplitudes.reserveCapacity(resolvedCapacity)
+                frameSampleCounts.reserveCapacity(resolvedCapacity)
+            }
+            partialSamples.reserveCapacity(frameSampleCount)
         }
 
         mutating func append(_ samples: [Int16]) {
@@ -338,9 +344,15 @@ enum AudioSpeechRegionExtractor {
             1,
             (OfflineVADTuning.preferredSampleRate * sensitivitySettings.frameDurationMilliseconds) / 1_000
         )
-        var energyFrameAccumulator = EnergyFrameAmplitudeAccumulator(
-            frameSampleCount: energyFrameSampleCount
+        let expectedEnergyFrameCapacity = max(
+            1,
+            Int((duration * Double(OfflineVADTuning.preferredSampleRate) / Double(energyFrameSampleCount)).rounded(.up)) + 1
         )
+        var energyFrameAccumulator = EnergyFrameAmplitudeAccumulator(
+            frameSampleCount: energyFrameSampleCount,
+            expectedFrameCapacity: expectedEnergyFrameCapacity
+        )
+        detectedSegments.reserveCapacity(max(16, expectedEnergyFrameCapacity / 4))
         var processedDuration: TimeInterval = 0
 
         while reader.status == .reading, !Task.isCancelled, let sampleBuffer = output.copyNextSampleBuffer() {

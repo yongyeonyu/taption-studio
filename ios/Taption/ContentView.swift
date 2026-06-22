@@ -45,7 +45,7 @@ struct ContentView: View {
                         isPhotoVideoPickerPresented = true
                     }
                 },
-                onOpenProjectFile: { model.presentProjectFilePicker() },
+                onOpenProjectFile: { model.presentProjectBrowser() },
                 onHelp: { presentHelp() },
                 onOpenProject: { entry in
                     model.openRecentProject(entry)
@@ -121,6 +121,25 @@ struct ContentView: View {
         }
     }
 
+    private var projectBrowserSheet: some View {
+        ProjectBrowserView(
+            entries: model.projectBrowserEntries,
+            onOpenProject: { entry in
+                model.dismissProjectBrowser()
+                model.openRecentProject(entry)
+            },
+            onImportProjectFile: {
+                model.dismissProjectBrowser()
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) {
+                    model.presentProjectFilePicker()
+                }
+            },
+            onDismiss: {
+                model.dismissProjectBrowser()
+            }
+        )
+    }
+
 
 
     private var lumaPromptTitle: String {
@@ -162,7 +181,7 @@ struct ContentView: View {
         presentForcedHelpIfNeeded()
     }
 
-    var body: some View {
+    private var mainNavigationStack: some View {
         NavigationStack {
             mainViewContent
                 .environment(\.appUILocalization, appUILocalization)
@@ -273,6 +292,15 @@ struct ContentView: View {
                     model.tearDownPlaybackObservers()
                 }
         }
+    }
+
+    var body: some View {
+        mainNavigationStack
+            .sheet(
+                isPresented: model.previewMode ? .constant(false) : $model.isProjectBrowserPresented
+            ) {
+                projectBrowserSheet
+            }
     }
 
     private func applyAppUILanguage(_ language: HelpLanguage) {
@@ -420,7 +448,7 @@ struct ContentView: View {
                     isPhotoVideoPickerPresented = true
                 }
             },
-            onOpenProjectFile: { model.presentProjectFilePicker() },
+            onOpenProjectFile: { model.presentProjectBrowser() },
             onOpenRecentProject: { entry in
                 model.openRecentProject(entry)
             },

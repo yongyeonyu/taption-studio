@@ -207,6 +207,9 @@ final class TimelineTrackpadUIView: UIView {
     private var lastMultiTouchInteractionTimestamp: CFTimeInterval?
     private var suppressedTouchSequence: SuppressedTouchSequence = .none
     private var isKeyboardPreservingTouchActive = false
+    private var lastPublishedTouchPoints: [TimelineTrackpadTouchPoint] = []
+    private var pendingTouchPoints: [TimelineTrackpadTouchPoint] = []
+    private var hasPendingTouchPointPublish = false
 
     override init(frame: CGRect) {
         super.init(frame: frame)
@@ -237,7 +240,7 @@ final class TimelineTrackpadUIView: UIView {
         }
         logTouchInput(phase: "began", changedTouchCount: touches.count)
         beginKeyboardPreservingTouchIfNeeded()
-        refreshTouchPoints()
+        refreshTouchPoints(immediate: true)
         guard suppressedTouchSequence == .none else {
             return
         }
@@ -482,7 +485,7 @@ final class TimelineTrackpadUIView: UIView {
             activeTouches.removeValue(forKey: touch)
             startTouchPoints.removeValue(forKey: touch)
         }
-        refreshTouchPoints()
+        refreshTouchPoints(immediate: true)
         logTouchInput(phase: phase, changedTouchCount: touches.count, flush: activeTouches.isEmpty)
         if activeTouches.isEmpty {
             endKeyboardPreservingTouchIfNeeded()
@@ -538,7 +541,7 @@ final class TimelineTrackpadUIView: UIView {
             activeTouches.removeValue(forKey: touch)
             startTouchPoints.removeValue(forKey: touch)
         }
-        refreshTouchPoints()
+        refreshTouchPoints(immediate: true)
         if activeTouches.isEmpty {
             endKeyboardPreservingTouchIfNeeded()
         }
@@ -736,12 +739,31 @@ final class TimelineTrackpadUIView: UIView {
         return start.distance(to: current)
     }
 
-    private func refreshTouchPoints() {
+    private func refreshTouchPoints(immediate: Bool = false) {
         let points = activeTouches.map { touch, point in
             TimelineTrackpadTouchPoint(id: ObjectIdentifier(touch).hashValue, position: point)
         }
         .sorted { $0.id < $1.id }
-        onTouchPointsChanged(points)
+        guard points != lastPublishedTouchPoints else { return }
+        pendingTouchPoints = points
+        if immediate {
+            hasPendingTouchPointPublish = false
+            publishPendingTouchPoints()
+            return
+        }
+        guard !hasPendingTouchPointPublish else { return }
+        hasPendingTouchPointPublish = true
+        DispatchQueue.main.async { [weak self] in
+            guard let self else { return }
+            self.hasPendingTouchPointPublish = false
+            self.publishPendingTouchPoints()
+        }
+    }
+
+    private func publishPendingTouchPoints() {
+        guard pendingTouchPoints != lastPublishedTouchPoints else { return }
+        lastPublishedTouchPoints = pendingTouchPoints
+        onTouchPointsChanged(pendingTouchPoints)
     }
 
     private func logTouchInput(phase: String, changedTouchCount: Int, flush: Bool = false) {

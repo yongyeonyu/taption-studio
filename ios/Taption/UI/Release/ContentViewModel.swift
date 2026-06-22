@@ -158,6 +158,7 @@ final class ContentViewModel: ObservableObject {
         }
     }
     @Published var isImportPickerPresented = false
+    @Published var isProjectBrowserPresented = false
     @Published var isCompanionAccessPickerPresented = false
     @Published var statusMessage: String
     @Published var isPlaying = false
@@ -176,6 +177,7 @@ final class ContentViewModel: ObservableObject {
             )
             if oldSignature != newSignature {
                 invalidateTimelineCache()
+                invalidatePlayheadSnapCandidateCache()
             }
         }
     }
@@ -184,7 +186,11 @@ final class ContentViewModel: ObservableObject {
     @Published var waveformPeaks: [Float]
     @Published var waveformCache: WaveformLowResolutionCache
     @Published var waveformLoadState: WaveformLoadState
-    @Published var waveformSpeechRanges: [WaveformSpeechRange]
+    @Published var waveformSpeechRanges: [WaveformSpeechRange] {
+        didSet {
+            invalidatePlayheadSnapCandidateCache()
+        }
+    }
     @Published var waveformSpeechRegionLoadState: WaveformSpeechRegionLoadState
     @Published var waveformSpeechRegionDisplayProgress: Double
     @Published var isPlayheadSnapped: Bool = false
@@ -377,6 +383,7 @@ final class ContentViewModel: ObservableObject {
     var selectedSubtitleLoopSegmentID: UUID?
     var selectedSubtitleLoopTimeRange: ClosedRange<TimeInterval>?
     var timelineCache: TimelineCache?
+    var playheadSnapCandidateCache: PlayheadSnapCandidateCache?
     var dismissedSubtitleImportRepairFingerprint: Int?
     var needsPostMetadataImportedSubtitleNormalization = false
     var subtitleAutosaveTask: Task<Void, Never>?
@@ -651,8 +658,13 @@ final class ContentViewModel: ObservableObject {
         timelineCache = nil
     }
 
+    private func invalidatePlayheadSnapCandidateCache() {
+        playheadSnapCandidateCache = nil
+    }
+
     private func invalidateSubtitleCaches() {
         invalidateTimelineCache()
+        invalidatePlayheadSnapCandidateCache()
         scriptEditableSegmentsCache = nil
         subtitleIndexByIDCache = nil
     }
@@ -971,15 +983,39 @@ final class ContentViewModel: ObservableObject {
         )
     }
 
+    var projectBrowserEntries: [RecentProjectEntry] {
+        recentProjects.filter { entry in
+            guard entry.sourceKind == .aissProject else { return false }
+            let resolvedURL = recentProjectStore.resolvedURL(for: entry)
+            return localProjectStore.isManagedProjectURL(resolvedURL)
+        }
+    }
+
     func presentFilePicker() {
         clearCompanionFolderImportState(resetImportPickerMode: true)
         isImportPickerPresented = true
     }
 
+    func presentProjectBrowser() {
+        refreshManagedProjectEntries()
+        clearCompanionFolderImportState()
+        isImportPickerPresented = false
+        isProjectBrowserPresented = true
+    }
+
+    func dismissProjectBrowser() {
+        isProjectBrowserPresented = false
+    }
+
     func presentProjectFilePicker() {
         clearCompanionFolderImportState()
+        isProjectBrowserPresented = false
         importPickerMode = .project
         isImportPickerPresented = true
+    }
+
+    func refreshManagedProjectEntries() {
+        recentProjects = recentProjectStore.mergeManagedProjects(localProjectStore.projectFiles())
     }
 
     func onAppear() {

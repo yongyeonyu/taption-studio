@@ -66,6 +66,80 @@ struct HomeRecentProjectsView: View {
     }
 }
 
+struct ProjectBrowserView: View {
+    let entries: [RecentProjectEntry]
+    let onOpenProject: (RecentProjectEntry) -> Void
+    let onImportProjectFile: () -> Void
+    let onDismiss: () -> Void
+
+    var body: some View {
+        NavigationStack {
+            List {
+                if entries.isEmpty {
+                    Section {
+                        VStack(alignment: .leading, spacing: 8) {
+                            Text(AppUIStrings.projectBrowserEmptyTitle)
+                                .font(.headline)
+                            Text(AppUIStrings.projectBrowserEmptyDetail)
+                                .font(.subheadline)
+                                .foregroundStyle(.secondary)
+                        }
+                        .padding(.vertical, 8)
+                    }
+                } else {
+                    Section {
+                        ForEach(entries) { entry in
+                            Button {
+                                onOpenProject(entry)
+                            } label: {
+                                HStack(spacing: 12) {
+                                    Image(systemName: "doc.text.fill")
+                                        .font(.system(size: 18, weight: .semibold))
+                                        .foregroundStyle(Color.accentColor)
+                                        .frame(width: 28)
+
+                                    VStack(alignment: .leading, spacing: 3) {
+                                        Text(entry.displayName)
+                                            .font(.system(size: 15, weight: .semibold))
+                                            .lineLimit(1)
+                                            .truncationMode(.middle)
+
+                                        Text(entry.folderDisplayName)
+                                            .font(.system(size: 12, weight: .medium, design: .monospaced))
+                                            .foregroundStyle(.secondary)
+                                            .lineLimit(1)
+                                            .truncationMode(.middle)
+                                    }
+
+                                    Spacer(minLength: 8)
+
+                                    Image(systemName: "chevron.right")
+                                        .font(.system(size: 12, weight: .bold))
+                                        .foregroundStyle(.tertiary)
+                                }
+                                .frame(minHeight: 48)
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityLabel(AppUIStrings.openManagedProjectAccessibility(entry.displayName))
+                        }
+                    }
+                }
+            }
+            .navigationTitle(AppUIStrings.projectBrowserTitle)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button(AppUIStrings.subtitleStyleCancelTitle, action: onDismiss)
+                }
+
+                ToolbarItem(placement: .primaryAction) {
+                    Button(AppUIStrings.projectBrowserImportTitle, action: onImportProjectFile)
+                }
+            }
+        }
+        .accessibilityIdentifier("sheet.project_browser")
+    }
+}
+
 struct CompactPhoneHomeView: View {
     let recentProjects: [RecentProjectEntry]
     let onOpenFiles: () -> Void

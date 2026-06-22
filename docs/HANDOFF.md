@@ -14,10 +14,11 @@ session can restart safely without rediscovering the repo structure.
   - project: `ios/taption.xcodeproj`
   - scheme: `Taption`
   - bundle id: `com.taption.app`
-- current release checkpoint: `01.00.14 (49)`
-- latest release commit: `Release 01.00.14 project management` (confirm hash with `git log -1`)
-- latest release tag: `v01.00.14`
+- current release checkpoint: `01.00.15 (50)`
+- latest release commit: `Release 01.00.15 performance harness closeout` (confirm hash with `git log -1`)
+- latest release tag: `v01.00.15`
 - execution queue: `docs/ACTION_ITEMS.md`
+- agent harness: `docs/AGENT_HARNESS.md`
 - completed queue history: `docs/complete_action_item.md`
 - release notes: `docs/releases/`
 - generated evidence: `ios/Reports/`
@@ -27,14 +28,13 @@ session can restart safely without rediscovering the repo structure.
 
 2026-06-22:
 
-- `01.00.14 (49)` is the current project-management release. It adds the
-  Project entry, managed `Documents/project/` snapshots, Recent Projects
-  project-folder merge, and Photos-backed project restore metadata.
-- TestFlight upload succeeded for build `49` with `BUILD-STATUS: VALID`,
+- `01.00.15 (50)` is the current performance/project-browser/source-layout/
+  agent-harness closeout release.
+- TestFlight upload succeeded for build `50` with `BUILD-STATUS: VALID`,
   `IMPORT-STATUS: VALID`, `BUILD-AUDIENCE-TYPE: INTERNAL_ONLY`, delivery UUID
-  `f0c674e6-b0b7-4733-bf87-d178d81a5fe4`.
+  `e1cd0cb8-baa5-4f8a-9c8b-bc936c536d63`.
 - The strongest prior edit-mode behavioral reference remains TestFlight build
-  `48` / `01.00.13`, but active release truth is now `01.00.14 (49)`.
+  `48` / `01.00.13`, but active release truth is now `01.00.15 (50)`.
 - Build/install/upload proof must not be reported as behavior proof. For any new
   edit-mode bug, inspect the newest `ios/Reports/Automation/*-input.jsonl` and
   attached artifact first.
@@ -83,6 +83,7 @@ Keep handoffs short, but include all of the following:
 Use these existing repo surfaces instead of inventing new ones:
 
 - repo-level workflow: `docs/HANDOFF.md`
+- agent workflow router: `docs/AGENT_HARNESS.md`
 - active queue: `docs/ACTION_ITEMS.md`
 - completed queue history: `docs/complete_action_item.md`
 - release notes: `docs/releases/`

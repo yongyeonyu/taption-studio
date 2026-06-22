@@ -9,6 +9,30 @@
 - 2026-05-27 기준으로 기존 `ACTION_ITEMS.md`의 완료 항목을 이 파일로 이동했다.
 - 이후 완료되는 작업도 같은 방식으로 `ACTION_ITEMS.md`에서 제거한 뒤 여기에 누적한다.
 
+- [x] QUEUE-2026-06-22-53: `01.00.15 (50)` performance / project browser / source layout / agent harness release closeout
+  - 현재 이슈: `01.00.14` 이후 project browser, touch responsiveness, performance-only playback/VAD optimization, source/test layout split, Taption Agent Harness 문서화가 dirty worktree에 누적되어 있어 하나의 릴리즈 체크포인트로 묶고 TestFlight build를 올려야 했다.
+  - 이번 배치: `AppVersion.swift`, Xcode `MARKETING_VERSION`, `CURRENT_PROJECT_VERSION`, `TaptionTests.swift`, `RELEASE_v01.00.15.md`, bootstrap/handoff/versioning 문서를 `01.00.15 (50)` 기준으로 동기화했다.
+  - 검증: `git diff --check`, `Scripts/check_agent_harness.sh`, `Scripts/validate_version.sh`, 11-inch focused tests, 13-inch focused tests, generic iOS build, TestFlight archive/export/upload 통과. App Store Connect 결과는 build `50`, `VALID` / `INTERNAL_ONLY`, delivery UUID `e1cd0cb8-baa5-4f8a-9c8b-bc936c536d63`.
+  - Jammini status: 서린에게 release false-confidence / changed-files review packet을 발송했으나, closeout 전 새 release-specific 물리 handoff는 도착하지 않았다. 이전 project-browser/agent-harness handoff는 이미 검토 반영했다.
+
+- [x] QUEUE-2026-06-22-52: Project button opens managed project browser and trackpad touch publish is lighter
+  - 현재 이슈: 메인 `Project` 버튼이 외부 파일 탐색기를 바로 열어 앱 내부 `Documents/project`에 저장된 프로젝트 목록을 보여주지 못했다. 터치 입력도 빠른 움직임에서 더 가볍게 느껴지도록 main-thread 업데이트를 줄일 여지가 있었다.
+  - 이번 배치: `Project` 버튼은 내부 `ProjectBrowserView` sheet를 열도록 바꿨고, 이 브라우저는 managed `.aissproj`만 보여준다. 외부 프로젝트 파일 선택은 브라우저 안의 `Import Project File` 보조 액션으로 유지했다. `TimelineTrackpadTouchSurface`는 핵심 gesture callback은 즉시 유지하면서 touch point 시각화 binding publish만 main run-loop 단위로 coalesce하도록 바꿨다.
+  - 검증: `git diff --check` 통과. 11-inch `iPad Air 11-inch (M4)` focused tests 통과. 13-inch `iPad Air 13-inch (M4)` focused tests 통과. generic iOS build 통과. 로그는 `ios/Reports/Logs/project-browser-touch-focused-tests-20260622.log`, `ios/Reports/Logs/project-browser-touch-13inch-tests-20260622.log`, `ios/Reports/Logs/project-browser-touch-generic-build-20260622.log`.
+  - Jammini status: 한결 review packet은 발송했으나 이 배치 종료 전 새 물리 handoff는 도착하지 않았다.
+
+- [x] QUEUE-2026-06-22-51: structural source layout refactor and 2,000-line ceiling
+  - 현재 이슈: 코드베이스를 가로/세로/편집/일반 모드, Release/Beta/Common, UI/UX/Common-Core 기준으로 찾기 쉽게 정리하고, 최장 파일을 2,000줄 이하로 낮추는 구조 리팩터 목표가 있었다. UI/UX 동작과 기능 동작은 변경하지 않는 것이 전제였다.
+  - 이번 배치: `ContentViewModelTests+Edit.swift`의 boundary/split/playhead 테스트를 `ContentViewModelTests+Boundary.swift`로 분리했고, `SubtitleTimelineRowsTests.swift`의 single-edge/boundary move 테스트를 `SubtitleTimelineRowsSingleEdgeTests.swift`로 분리했다. app source는 저위험 파일 이동만 수행해 `UI/Release/Landscape/EditMode`, `UI/Release/EditMode`, `UI/Release/NormalMode`, `UI/Release/Mode`, `UX/Common/Orientation/{Landscape,Portrait}`, `UX/Common/Mode/EditMode` owner 폴더를 만들었다. 기존 normal playback/scrub timeline navigation 함수는 본문 변경 없이 `EditorCanvasView+NormalTimelineNavigation.swift`로 이동했다.
+  - 검증: `git diff --check` 통과. `Scripts/validate_version.sh` 통과. 최장 파일은 `ios/TaptionTests/UI/ContentViewModelTests+Edit.swift` 1,957줄이며, `ios/Taption`과 `ios/TaptionTests`의 Swift/C 계열 파일 중 2,000줄 초과는 없다. 11-inch `iPad Air 11-inch (M4)` focused smoke와 `SubtitleTimelineRowsTests` 전체, 13-inch `iPad Air 13-inch (M4)` structural suite가 통과했고, generic iOS build도 `ios/Reports/Logs/refactor-normalmode-generic-build-20260622.log` 기준으로 통과했다. 전체 `ContentViewModelTests` owner suite는 넓은 혼합 배치에서 실패했지만, 실패 목록의 import/recent-project 그룹과 monetization 그룹은 직접 실행 시 각각 통과했다.
+  - Jammini status: 한결 구조 감사 handoff `.agents/sentinel/handoffs/review_refactor_structure_audit_20260622.md`는 `ACCEPT (with caution on PBXProj Membership)` 판정이었다. Xcode membership caution은 `PBXFileSystemSynchronizedRootGroup`, 11/13 simulator execution, generic build proof로 확인했다.
+
+- [x] QUEUE-2026-06-22-50: performance-only optimization without UI/UX or feature behavior changes
+  - 현재 이슈: 대표님이 앱 UI/UX, 기능 추가/삭제, 동작 규칙 변경은 금지하고, 터치 반응/재생 부드러움/대용량 로딩/VAD/자막 경계 조절/다이아몬드/덮치기 latency를 내부 성능 최적화만으로 개선하도록 지시했다.
+  - 이번 배치: playhead snap candidate index를 추가해 스크럽 tick마다 전체 VAD/subtitle 경계를 다시 계산하던 경로를 캐시 기반 nearest lookup으로 바꿨다. offline VAD energy accumulator와 detected segment buffer는 duration 기반 capacity를 미리 예약한다. playback render clock은 같은 anchor sync가 연속으로 들어올 때 `anchorUptime`을 재설정하지 않아 interpolation jitter를 줄인다.
+  - 검증: `git diff --check` 통과. 11-inch focused tests(`AudioSpeechRegionExtractorTests`, `AudioWaveformExtractorTests`, `WaveformSpeechRegionAsyncLoaderTests`, `PlaybackRefreshClockTests`, `TimelineViewportLayoutTests`, `SubtitleBoundarySnappingTests`, `SubtitleFrameTrackGestureManagerTests`, focused playhead snap/cache `ContentViewModelTests`) 통과. 같은 focused slice를 local 13-inch simulator인 `iPad Pro 13-inch (M5)`에서도 통과. generic iOS build 통과. 11-inch / 13-inch simulator launch snapshot smoke 통과.
+  - Jammini review: 한결/서린 combined review는 UI/UX 및 기능 변경 없음, snap tie-order 보존, VAD result 불변, playback center 원칙 보존을 기준으로 `ACCEPT` 판정했다.
+
 - [x] QUEUE-2026-06-22-49: `01.00.14 (49)` project-management closeout / TestFlight release
   - 현재 이슈: Save 이후 프로젝트 파일을 앱 내부 `project` 폴더에서 관리해야 했고, 파일 앱 SRT와 Photos 영상이 섞인 세션도 최근 프로젝트/프로젝트 파일을 통해 안정적으로 복원되어야 했다. 메인 메뉴에는 `.aissproj`를 직접 여는 Project entry가 필요했다.
   - 이번 배치: `Project` 메뉴를 추가하고, normal Save가 `Documents/project/` 아래 managed `.aissproj`와 `final.srt` asset을 생성/갱신하도록 했다. 앱 시작 시 managed project folder를 스캔해 Recent Projects에 병합한다. Photos media reference는 `photo_library_identifier`와 `ph://` metadata로 보존한다. 잼민이 리뷰에서 지적한 duplicate recent id crash risk는 safe dictionary merge로 수정했다.

@@ -95,10 +95,37 @@ extension ContentViewModelTests {
         model.presentProjectFilePicker()
 
         #expect(model.isImportPickerPresented)
+        #expect(model.isProjectBrowserPresented == false)
         #expect(model.importPickerAllowsMultipleSelection == false)
         if let projectType = UTType(filenameExtension: "aissproj") {
             #expect(model.importPickerAllowedContentTypes == [projectType])
         }
+    }
+
+    @Test func projectButtonOpensManagedProjectBrowserWithoutFileImporter() throws {
+        let localProject = makeLocalProjectStore()
+        let projectURL = localProject.directory.appendingPathComponent("Managed Project.aissproj")
+        try FileManager.default.createDirectory(at: localProject.directory, withIntermediateDirectories: true)
+        try "{}".write(to: projectURL, atomically: true, encoding: .utf8)
+        let defaults = try #require(UserDefaults(suiteName: "ContentViewModelTests.\(UUID().uuidString)"))
+        let recentStore = RecentProjectStore(defaults: defaults)
+        let externalProjectURL = FileManager.default.temporaryDirectory
+            .appending(path: UUID().uuidString, directoryHint: .notDirectory)
+            .appendingPathExtension("aissproj")
+        try "{}".write(to: externalProjectURL, atomically: true, encoding: .utf8)
+        _ = recentStore.recordProject(url: externalProjectURL)
+        let model = ContentViewModel(
+            previewMode: false,
+            recentProjectStore: recentStore,
+            localProjectStore: localProject.store
+        )
+
+        model.presentProjectBrowser()
+
+        #expect(model.isProjectBrowserPresented)
+        #expect(model.isImportPickerPresented == false)
+        #expect(model.projectBrowserEntries.map(\.displayName) == ["Managed Project"])
+        #expect(model.projectBrowserEntries.allSatisfy { $0.sourceKind == .aissProject })
     }
 
     @Test func importingPlainTextBuildsTwoSecondSubtitleSeedsAndSkipsBlankLines() throws {
