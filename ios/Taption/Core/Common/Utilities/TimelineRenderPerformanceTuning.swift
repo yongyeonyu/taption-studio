@@ -14,8 +14,8 @@ nonisolated enum TimelineRenderPerformanceTuning {
     }
 
     nonisolated static let defaultTimelineRenderBackend: TimelineRenderBackend = .swiftui
-    nonisolated static let defaultUsesOnDemandTimelineHandleMounting = true
-    nonisolated static let defaultUsesOnDemandTimelineChromeOverlays = true
+    nonisolated static let defaultUsesOnDemandTimelineHandleMounting = false
+    nonisolated static let defaultUsesOnDemandTimelineChromeOverlays = false
     nonisolated static let defaultUsesSubtitleSegmentDrawingGroup = false
     nonisolated static let defaultPlaybackRenderFPSCap = 60
     nonisolated static let defaultMetalPlaybackRenderFPSCap = 120

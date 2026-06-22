@@ -3,6 +3,8 @@ import Combine
 
 // MARK: - Export Ad Gate Extension
 extension ContentViewModel {
+    nonisolated static let exportAdGateDuplicateRetryDelayNanos: UInt64 = 650_000_000
+
     func continueSRTExportAfterAdGate() {
         continueSRTExport(afterChoosing: .save)
     }
@@ -175,7 +177,7 @@ extension ContentViewModel {
 
         Task { [weak self] in
             guard let self else { return }
-            let result = await self.showFullScreenAdRequest(request)
+            let result = await self.showExportAdGateFullScreenAdRequest(request)
             self.handleSRTExportAdGateResult(result, request: request)
         }
     }
@@ -189,9 +191,30 @@ extension ContentViewModel {
 
         Task { [weak self] in
             guard let self else { return }
-            let result = await self.showFullScreenAdRequest(request)
+            let result = await self.showExportAdGateFullScreenAdRequest(request)
             self.handleSubtitleVideoExportAdGateResult(result, request: request)
         }
+    }
+
+    func showExportAdGateFullScreenAdRequest(_ request: AdMobAdapterRequest) async -> AdMobAdapterResult {
+        var result = await showFullScreenAdRequest(request)
+        guard Self.isDuplicateFullScreenAdResult(result) else {
+            return result
+        }
+
+        logAutomation(
+            "export_ad_gate_duplicate_retry_requested",
+            fields: [
+                "placement": .string(request.placement.rawValue),
+                "purchase_state": .string(request.purchaseState),
+                "ad_format": .string(request.format.rawValue),
+                "context": .string(request.context),
+                "status": .string(result.status.rawValue)
+            ]
+        )
+        try? await Task.sleep(nanoseconds: Self.exportAdGateDuplicateRetryDelayNanos)
+        result = await showFullScreenAdRequest(request)
+        return result
     }
 
     func internalSampleFallbackRequestIfNeeded(
@@ -257,6 +280,19 @@ extension ContentViewModel {
         _ result: AdMobAdapterResult,
         request: AdMobAdapterRequest
     ) -> Bool {
+        guard !Self.isDuplicateFullScreenAdResult(result) else {
+            logAutomation(
+                "export_ad_gate_duplicate_not_bypassed",
+                fields: [
+                    "placement": .string(request.placement.rawValue),
+                    "purchase_state": .string(request.purchaseState),
+                    "ad_format": .string(request.format.rawValue),
+                    "context": .string(request.context),
+                    "status": .string(result.status.rawValue)
+                ]
+            )
+            return false
+        }
         guard result.status == .unavailable || result.status == .failed else {
             return false
         }

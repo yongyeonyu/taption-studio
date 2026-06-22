@@ -280,6 +280,73 @@ final class SequencedAdMobAdServingProbe: AdMobAdServing, @unchecked Sendable {
     }
 }
 
+final class ScriptedAdMobAdServingProbe: AdMobAdServing, @unchecked Sendable {
+    struct ScriptedResult: Sendable {
+        let status: AdMobAdapterResultStatus
+        let message: String
+    }
+
+    private let lock = NSLock()
+    private var remainingResults: [ScriptedResult]
+    private(set) var shownRequests: [AdMobAdapterRequest] = []
+
+    init(results: [ScriptedResult]) {
+        self.remainingResults = results
+    }
+
+    nonisolated func prepareAd(_ request: AdMobAdapterRequest) async -> AdMobAdapterResult {
+        let snapshot = await MainActor.run {
+            (
+                request.adUnit?.provider ?? .placeholder,
+                request.placement,
+                request.format,
+                request.adUnit?.adUnitID ?? "",
+                request.requiredWatchSeconds
+            )
+        }
+        return AdMobAdapterResult(
+            status: .ready,
+            provider: snapshot.0,
+            placement: snapshot.1,
+            format: snapshot.2,
+            adUnitID: snapshot.3,
+            requiredWatchSeconds: snapshot.4,
+            message: "Injected ready result."
+        )
+    }
+
+    nonisolated func showAd(_ request: AdMobAdapterRequest) async -> AdMobAdapterResult {
+        let snapshot = await MainActor.run {
+            (
+                request.adUnit?.provider ?? .placeholder,
+                request.placement,
+                request.format,
+                request.adUnit?.adUnitID ?? "",
+                request.requiredWatchSeconds
+            )
+        }
+        let result = lock.withLock {
+            shownRequests.append(request)
+            return remainingResults.isEmpty
+                ? ScriptedResult(status: .completed, message: "Injected default completed result.")
+                : remainingResults.removeFirst()
+        }
+        return AdMobAdapterResult(
+            status: result.status,
+            provider: snapshot.0,
+            placement: snapshot.1,
+            format: snapshot.2,
+            adUnitID: snapshot.3,
+            requiredWatchSeconds: snapshot.4,
+            message: result.message
+        )
+    }
+
+    var requests: [AdMobAdapterRequest] {
+        lock.withLock { shownRequests }
+    }
+}
+
 actor WaveformSpeechRegionLoadInvocationProbe {
     private var requestIDs: [UUID] = []
 

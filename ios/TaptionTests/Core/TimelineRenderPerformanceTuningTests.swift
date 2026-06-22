@@ -10,12 +10,12 @@ struct TimelineRenderPerformanceTuningTests {
         #expect(TimelineRenderPerformanceTuning.defaultTimelineRenderBackend == .swiftui)
     }
 
-    @Test func onDemandTimelineHandleMountingDefaultsToOptimizedPath() {
-        #expect(TimelineRenderPerformanceTuning.defaultUsesOnDemandTimelineHandleMounting)
+    @Test func onDemandTimelineHandleMountingDefaultsToFullVisibleChrome() {
+        #expect(TimelineRenderPerformanceTuning.defaultUsesOnDemandTimelineHandleMounting == false)
     }
 
-    @Test func onDemandTimelineChromeOverlaysDefaultToOptimizedPath() {
-        #expect(TimelineRenderPerformanceTuning.defaultUsesOnDemandTimelineChromeOverlays)
+    @Test func onDemandTimelineChromeOverlaysDefaultToFullVisibleChrome() {
+        #expect(TimelineRenderPerformanceTuning.defaultUsesOnDemandTimelineChromeOverlays == false)
     }
 
     @Test func playbackRenderClockIsolationDefaultsToOptimizedPath() {

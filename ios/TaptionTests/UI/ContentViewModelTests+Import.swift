@@ -185,6 +185,109 @@ extension ContentViewModelTests {
         #expect(model.statusMessage == AppUIStrings.loadedTextMessage(1))
     }
 
+    @Test func importedShortSilenceGapAttachesTwoFramesPerSideBeforeVideoMetadata() throws {
+        let model = ContentViewModel(previewMode: false)
+        let fps = 30.0
+        let first = SubtitleSegment(
+            index: 1,
+            start: 0,
+            end: FrameClockSync.time(for: 30, fps: fps),
+            text: "First"
+        )
+        let second = SubtitleSegment(
+            index: 2,
+            start: FrameClockSync.time(for: 34, fps: fps),
+            end: FrameClockSync.time(for: 64, fps: fps),
+            text: "Second"
+        )
+
+        let normalized = model.normalizedImportedSubtitles([first, second], fps: fps)
+
+        #expect(normalized.count == 2)
+        #expect(FrameClockSync.frame(for: normalized[0].end, fps: fps) == 32)
+        #expect(FrameClockSync.frame(for: normalized[1].start, fps: fps) == 32)
+        let rows = SubtitleTimelineRows.rows(
+            for: normalized,
+            duration: FrameClockSync.time(for: 64, fps: fps),
+            fps: fps,
+            includeLeading: false,
+            includeTrailing: false
+        )
+        #expect(rows.allSatisfy { !$0.isGap })
+    }
+
+    @Test func importedFiveFrameSilenceGapStaysVisibleWithVideoMetadata() throws {
+        let model = ContentViewModel(previewMode: false)
+        let fps = 30.0
+        model.videoState = VideoPresentationState(
+            currentTime: 0,
+            duration: 5,
+            currentFrame: 0,
+            totalFrames: 150,
+            fps: fps,
+            resolution: .zero,
+            sourceName: "gap-threshold.mp4"
+        )
+        let first = SubtitleSegment(
+            index: 1,
+            start: 0,
+            end: FrameClockSync.time(for: 30, fps: fps),
+            text: "First"
+        )
+        let second = SubtitleSegment(
+            index: 2,
+            start: FrameClockSync.time(for: 35, fps: fps),
+            end: FrameClockSync.time(for: 65, fps: fps),
+            text: "Second"
+        )
+
+        let normalized = model.normalizedImportedSubtitles([first, second], fps: fps)
+
+        #expect(normalized.count == 2)
+        #expect(FrameClockSync.frame(for: normalized[0].end, fps: fps) == 30)
+        #expect(FrameClockSync.frame(for: normalized[1].start, fps: fps) == 35)
+        let rows = SubtitleTimelineRows.rows(
+            for: normalized,
+            duration: FrameClockSync.time(for: 65, fps: fps),
+            fps: fps,
+            includeLeading: false,
+            includeTrailing: false
+        )
+        #expect(rows.filter(\.isGap).count == 1)
+    }
+
+    @Test func importedShortSilenceGapAttachesTwoFramesPerSideWithVideoMetadata() throws {
+        let model = ContentViewModel(previewMode: false)
+        let fps = 30.0
+        model.videoState = VideoPresentationState(
+            currentTime: 0,
+            duration: 5,
+            currentFrame: 0,
+            totalFrames: 150,
+            fps: fps,
+            resolution: .zero,
+            sourceName: "gap-attach.mp4"
+        )
+        let first = SubtitleSegment(
+            index: 1,
+            start: 0,
+            end: FrameClockSync.time(for: 30, fps: fps),
+            text: "First"
+        )
+        let second = SubtitleSegment(
+            index: 2,
+            start: FrameClockSync.time(for: 34, fps: fps),
+            end: FrameClockSync.time(for: 64, fps: fps),
+            text: "Second"
+        )
+
+        let normalized = model.normalizedImportedSubtitles([first, second], fps: fps)
+
+        #expect(normalized.count == 2)
+        #expect(FrameClockSync.frame(for: normalized[0].end, fps: fps) == 32)
+        #expect(FrameClockSync.frame(for: normalized[1].start, fps: fps) == 32)
+    }
+
     @Test func importingSingleSRTLoadsSameNamedVideoCompanion() throws {
         let model = ContentViewModel(previewMode: false)
         let fixture = try makePairedFixture(stem: "single_srt")

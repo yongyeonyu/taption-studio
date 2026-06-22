@@ -201,6 +201,76 @@ extension ContentViewModelTests {
         })
     }
 
+    @Test func continuingSRTExportAdGateRetriesDuplicateFullScreenAdBeforeSaving() async {
+        let recorder = AutomationEventRecorder()
+        let adProbe = ScriptedAdMobAdServingProbe(results: [
+            .init(
+                status: .failed,
+                message: AdMobAdapterResult.duplicateFullScreenAdMessage
+            ),
+            .init(
+                status: .completed,
+                message: "Injected completed result."
+            )
+        ])
+        let model = ContentViewModel(
+            previewMode: false,
+            adMobAdServing: adProbe,
+            automationLogger: { event, fields in
+                recorder.append(event, fields: fields)
+            }
+        )
+
+        model.requestSRTExport()
+        model.continueSRTExportAfterAdGate()
+        await waitForViewModelTasks(until: {
+            adProbe.requests.count == 2 && model.isSRTExportPresented
+        })
+
+        #expect(adProbe.requests.count == 2)
+        #expect(model.srtExportAdGatePresentation == nil)
+        #expect(model.isSRTExportPresented == true)
+        #expect(recorder.events.contains { entry in
+            entry.0 == "export_ad_gate_duplicate_retry_requested"
+                && entry.1["placement"] == .string(MonetizationAdPlacement.srtExport.rawValue)
+        })
+    }
+
+    @Test func continuingSRTExportAdGateDoesNotBypassDuplicateFullScreenAdFailure() async {
+        let recorder = AutomationEventRecorder()
+        let adProbe = ScriptedAdMobAdServingProbe(results: [
+            .init(
+                status: .failed,
+                message: AdMobAdapterResult.duplicateFullScreenAdMessage
+            ),
+            .init(
+                status: .failed,
+                message: AdMobAdapterResult.duplicateFullScreenAdMessage
+            )
+        ])
+        let model = ContentViewModel(
+            previewMode: false,
+            adMobAdServing: adProbe,
+            automationLogger: { event, fields in
+                recorder.append(event, fields: fields)
+            }
+        )
+
+        model.requestSRTExport()
+        model.continueSRTExportAfterAdGate()
+        await waitForViewModelTasks(until: {
+            adProbe.requests.count == 2 && model.srtExportAdGatePresentation == nil
+        })
+
+        #expect(adProbe.requests.count == 2)
+        #expect(model.isSRTExportPresented == false)
+        #expect(model.statusMessage == AppUIStrings.srtExportAdGateUnavailableMessage)
+        #expect(recorder.events.contains { entry in
+            entry.0 == "export_ad_gate_duplicate_not_bypassed"
+                && entry.1["placement"] == .string(MonetizationAdPlacement.srtExport.rawValue)
+        })
+    }
+
     @Test func internalBuildUnavailableSRTExportAdRetriesWithSampleInterstitial() async {
         let recorder = AutomationEventRecorder()
         let adProbe = SequencedAdMobAdServingProbe(statuses: [.unavailable, .completed])
