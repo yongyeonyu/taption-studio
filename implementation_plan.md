@@ -1,3 +1,38 @@
+# 2026-06-22 boundary handle duplicate frame dispatch trim
+
+## User Request
+
+- Commit/push the previous patch, then execute the next performance patch.
+- Keep visible UI/UX and feature behavior unchanged.
+
+## Plan
+
+1. Keep boundary/diamond drag math and commit behavior unchanged.
+2. Add per-handle duplicate dispatch guards so repeated `onChanged` ticks with
+   the same target frame do not re-enter the gesture manager.
+3. Include drag behavior in the arrow guard so moving-mode promotion still
+   dispatches even when the frame is unchanged.
+4. Reset guard state on drag end and interaction reset.
+
+## Validation Plan
+
+- `git diff --check`
+- focused `SubtitleFrameTrackGestureManagerTests`
+- focused ContentViewModel boundary/drag tests
+- generic iOS build
+
+## Validation Results
+
+- `git diff --check` passed.
+- focused `SubtitleFrameTrackGestureManagerTests` passed:
+  `ios/Reports/Logs/boundary-handle-duplicate-dispatch-trim-gesture-tests-20260622.log`
+- focused ContentViewModel boundary/drag tests passed:
+  `ios/Reports/Logs/boundary-handle-duplicate-dispatch-trim-contentviewmodel-boundary-tests-20260622.log`
+- generic iOS build passed:
+  `ios/Reports/Logs/boundary-handle-duplicate-dispatch-trim-generic-build-20260622.log`
+
+---
+
 # 2026-06-22 immediate drag preview duplicate schedule trim
 
 ## User Request

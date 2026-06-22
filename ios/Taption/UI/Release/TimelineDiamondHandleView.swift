@@ -62,6 +62,8 @@ struct SubtitleBoundaryArrowHandleView: View {
     @State private var localIsMovingMode = false
     @State private var longPressWorkItem: DispatchWorkItem? = nil
     @State private var didBeginKeyboardPreservingTouch = false
+    @State private var lastDispatchedDragFrame: Int?
+    @State private var lastDispatchedDragBehavior: SubtitleBoundaryDragBehavior?
 
     var body: some View {
         let originalWidth = BoundaryHandleInteractionTuning.touchTargetSize
@@ -194,6 +196,12 @@ struct SubtitleBoundaryArrowHandleView: View {
                 
                 let behavior: SubtitleBoundaryDragBehavior = localIsMovingMode ? .singleEdgeMove : .singleEdge
                 let targetFrame = targetFrame(locationX: value.location.x)
+                guard targetFrame != lastDispatchedDragFrame
+                    || behavior != lastDispatchedDragBehavior else {
+                    return
+                }
+                lastDispatchedDragFrame = targetFrame
+                lastDispatchedDragBehavior = behavior
                 logHandleInteraction(
                     phase: wasFirstDragChange ? "drag_begin" : "drag_changed",
                     behavior: behavior,
@@ -218,6 +226,8 @@ struct SubtitleBoundaryArrowHandleView: View {
                 onDragEnded(targetFrame, behavior)
                 dragTouchOffsetX = nil
                 dragTouchOffsetSource = ""
+                lastDispatchedDragFrame = nil
+                lastDispatchedDragBehavior = nil
                 endTouchFeedbackWithGrace()
                 didSelectByTouch = false
                 localIsMovingMode = false
@@ -240,6 +250,8 @@ struct SubtitleBoundaryArrowHandleView: View {
         longPressWorkItem = nil
         dragTouchOffsetX = nil
         dragTouchOffsetSource = ""
+        lastDispatchedDragFrame = nil
+        lastDispatchedDragBehavior = nil
         isTouchActive = false
         isReleaseGraceActive = false
         releaseGraceToken = UUID()
@@ -413,6 +425,7 @@ struct DiamondHandleView: View {
     @State private var releaseGraceToken = UUID()
     @State private var isHovered = false
     @State private var didBeginKeyboardPreservingTouch = false
+    @State private var lastDispatchedDragFrame: Int?
 
     var body: some View {
         DesktopLikeDiamondView(visualState: diamondVisualState)
@@ -486,6 +499,8 @@ struct DiamondHandleView: View {
                     onBeginDrag()
                 }
                 let targetFrame = targetFrame(locationX: value.location.x)
+                guard targetFrame != lastDispatchedDragFrame else { return }
+                lastDispatchedDragFrame = targetFrame
                 logHandleInteraction(
                     phase: wasFirstDragChange ? "drag_begin" : "drag_changed",
                     targetFrame: targetFrame,
@@ -504,6 +519,7 @@ struct DiamondHandleView: View {
                 onDragEnded(targetFrame)
                 dragTouchOffsetX = nil
                 dragTouchOffsetSource = ""
+                lastDispatchedDragFrame = nil
                 endTouchFeedbackWithGrace()
                 endKeyboardPreservingTouchIfNeeded()
             }
@@ -522,6 +538,7 @@ struct DiamondHandleView: View {
     private func resetInteractionState() {
         dragTouchOffsetX = nil
         dragTouchOffsetSource = ""
+        lastDispatchedDragFrame = nil
         isTouchActive = false
         isReleaseGraceActive = false
         releaseGraceToken = UUID()
