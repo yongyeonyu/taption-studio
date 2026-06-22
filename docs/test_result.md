@@ -7,28 +7,29 @@
 
 - date: `2026-06-23`
 - branch: `main`
-- scope: build 54 Metal timeline groundwork and TestFlight upload
+- scope: build 55 Metal timeline primitive extension and TestFlight upload
 - release baseline: `v01.00.15`
-- TestFlight baseline: build `54`, `VALID` / `INTERNAL_ONLY`, delivery UUID
-  `cec79648-f87d-4335-9236-d2580f49b37e`
+- TestFlight baseline: build `55`, `VALID` / `INTERNAL_ONLY`, delivery UUID
+  `cbf7c45d-0d8f-4815-9bc1-e5ef64b04276`
 
-## Focused Proof For `01.00.15 (54)` Metal Timeline Groundwork
+## Focused Proof For `01.00.15 (55)` Metal Timeline Primitive Extension
 
 - static diff check passed:
   `git diff --check`
 - version validation passed:
   `cd ios && Scripts/validate_version.sh`
   output: `Version OK: 01.00.15`
-- focused render packet and waveform overlay tests passed:
-  `cd ios && xcodebuild test -project taption.xcodeproj -scheme Taption -destination 'platform=iOS Simulator,name=iPad Air 11-inch (M4)' -only-testing:TaptionTests/TimelineRenderPacketTests -only-testing:TaptionTests/WaveformSpeechOverlayLayoutTests -quiet`
+- focused render packet, waveform, ruler, boundary handle, and global canvas
+  primitive tests passed:
+  `cd ios && xcodebuild test -project taption.xcodeproj -scheme Taption -destination 'platform=iOS Simulator,name=iPad Air 11-inch (M4)' -only-testing:TaptionTests/TimelineRenderPacketTests -only-testing:TaptionTests/WaveformSpeechOverlayLayoutTests -only-testing:TaptionTests/TimelineRulerTickPolicyTests -only-testing:TaptionTests/SubtitleBoundaryHandleVisualPolicyTests -only-testing:TaptionTests/SubtitleGlobalCanvasSnapshotTests -quiet`
 - generic iOS build passed:
   `cd ios && xcodebuild -project taption.xcodeproj -scheme Taption -destination 'generic/platform=iOS' build -quiet`
 - TestFlight archive/export/upload passed:
-  - archive: `ios/Reports/Archives/Taption-01.00.15-54.xcarchive`
-  - export: `ios/Reports/TestFlightExport/01.00.15-54/Taption.ipa`
-  - upload log: `ios/Reports/Logs/testflight-upload-01.00.15-54.log`
+  - archive: `ios/Reports/Archives/Taption-01.00.15-55.xcarchive`
+  - export: `ios/Reports/TestFlightExport/01.00.15-55/Taption.ipa`
+  - upload log: `ios/Reports/Logs/testflight-upload-01.00.15-55.log`
   - App Store Connect result: `VALID` / `INTERNAL_ONLY`, delivery UUID
-    `cec79648-f87d-4335-9236-d2580f49b37e`
+    `cbf7c45d-0d8f-4815-9bc1-e5ef64b04276`
 
 ## Focused Proof For Fullscreen Ad And P0/P1 Safety Hardening
 

@@ -5,7 +5,7 @@
 - iPad/iPhone 앱의 첫 개발 버전은 `00.00.00`부터 시작한다.
 - 릴리즈 노트 파일명은 `RELEASE_v00.00.00.md` 형식을 따른다.
 - 문서 버전은 `00.00.00-ios` 형식을 따른다.
-- 현재 릴리즈 체크포인트는 `01.00.15 (51)`이며, 최신값은 `docs/README.md`, `docs/test_result.md`, live Xcode project를 우선 확인한다.
+- 현재 릴리즈 체크포인트는 `01.00.15 (55)`이며, 최신값은 `docs/README.md`, `docs/test_result.md`, live Xcode project를 우선 확인한다.
 
 ## 단일 기준
 - release checkpoint 기준 버전: `Taption/Core/Common/AppVersion.swift`

@@ -91,7 +91,8 @@ timeline rendering groundwork.
 - `cd ios && ARCHIVE_PATH="$PWD/Reports/Archives/Taption-01.00.15-55.xcarchive" ALLOW_PROVISIONING_UPDATES=1 Scripts/archive_testflight.sh`
 - `cd ios && ARCHIVE_PATH="$PWD/Reports/Archives/Taption-01.00.15-55.xcarchive" EXPORT_PATH="$PWD/Reports/TestFlightExport/01.00.15-55" ALLOW_PROVISIONING_UPDATES=1 Scripts/export_testflight_ipa.sh`
 - `cd ios && IPA_PATH="$PWD/Reports/TestFlightExport/01.00.15-55/Taption.ipa" Scripts/upload_testflight.sh`
-- App Store Connect result for build `55`: pending upload.
+- App Store Connect result for build `55`: `VALID` / `INTERNAL_ONLY`,
+  delivery UUID `cbf7c45d-0d8f-4815-9bc1-e5ef64b04276`.
 - Previous build `54` result: `VALID` / `INTERNAL_ONLY`, delivery UUID
   `cec79648-f87d-4335-9236-d2580f49b37e`.
 

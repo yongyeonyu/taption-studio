@@ -9,6 +9,12 @@
 - 2026-05-27 기준으로 기존 `ACTION_ITEMS.md`의 완료 항목을 이 파일로 이동했다.
 - 이후 완료되는 작업도 같은 방식으로 `ACTION_ITEMS.md`에서 제거한 뒤 여기에 누적한다.
 
+- [x] QUEUE-2026-06-23-58: `01.00.15 (55)` Metal timeline primitive-extension TestFlight closeout
+  - 현재 이슈: Metal full migration plan의 다음 단계로 waveform/VAD, ruler, boundary handle, and global canvas visual primitives를 layer/Metal backend에 더 많이 넘기고, TestFlight build number drift 없이 업로드 증거까지 묶을 필요가 있었다.
+  - 이번 배치: `CURRENT_PROJECT_VERSION`, `CFBundleVersion`, and `AppVersion.initialBuildNumber` advanced to `55` while keeping marketing version `01.00.15`. Waveform/VAD rect primitives, ruler tick primitives, boundary arrow/diamond polygon primitives, global canvas primitives, and Metal lifecycle/buffer safeguards were packaged behind the existing backend flag.
+  - 검증: `git diff --check`, `Scripts/validate_version.sh`, 11-inch focused render primitive tests, generic iOS build, TestFlight archive/export/upload 통과. App Store Connect 결과는 build `55`, `VALID` / `INTERNAL_ONLY`, delivery UUID `cbf7c45d-0d8f-4815-9bc1-e5ef64b04276`.
+  - Jammini status: 이번 commit/push/TestFlight closeout은 덱스 직접 owner 영역이라 별도 release 작업을 위임하지 않았고, 기존 Metal migration handoff의 phased primitive-transfer direction을 계속 따랐다.
+
 - [x] QUEUE-2026-06-22-57: playback render publish trim and frame-drop diagnostics
   - 현재 이슈: 재생 중 `currentTime` 중심의 고빈도 ViewModel publish가 SwiftUI timeline subtree를 넓게 재평가할 수 있어, display-link 보간을 유지하면서 redraw 입력을 더 줄일 필요가 있었다.
   - 이번 배치: 재생 중 visible frame / metadata / active subtitle state가 그대로인 time-only tick은 `videoState`를 republish하지 않도록 `PlaybackTimelineStatePublishPolicy`를 추가했다. `TimelinePlaybackRenderClock`에는 low-frequency `timeline_playback_render_frame_drop` diagnostics를 추가해 실기기 로그에서 UI render hitch와 AVPlayer decoder/access-log drop을 분리할 수 있게 했다.

@@ -33,17 +33,17 @@
   - 첫 공개 릴리즈는 `iPad landscape + iPad portrait integrated edit mode`로 본다. 다음 device roadmap은 `iPhone support`다. 성능/해상도/메모리 정책은 `DeviceResourceManager`에 먼저 반영하고, 지원 기기 문서는 `docs/COMPATIBLE_DEVICES.md`를 source of truth로 유지한다.
 
 ## 현재 작업 스냅샷
-- 기준 날짜: `2026-06-22`
+- 기준 날짜: `2026-06-23`
 - canonical branch: `main`
 - current working branch는 항상 `git status --short --branch`로 확인한다.
 - canonical project identity:
   - project: `ios/taption.xcodeproj`
   - scheme: `Taption`
   - bundle id: `com.taption.app`
-  - 현재 릴리즈 체크포인트는 `01.00.15 (54)`이다.
-  - latest release commit: `a710b7a0 Prepare build 54 Metal timeline groundwork`
+  - 현재 릴리즈 체크포인트는 `01.00.15 (55)`이다.
+  - latest release commit: `bf37b336 Prepare build 55 Metal timeline primitives`
   - latest release tag: `v01.00.15`
-  - TestFlight build `52` is `VALID` / `INTERNAL_ONLY`, delivery UUID `d5aca64c-55a9-4bc4-960b-15a507289f4a`.
+  - TestFlight build `55` is `VALID` / `INTERNAL_ONLY`, delivery UUID `cbf7c45d-0d8f-4815-9bc1-e5ef64b04276`.
   - connected iPad `4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E` install / launch proof가 있다.
   - 6월 하순 edit-mode stabilization은 keyboard/focus retention, playhead-driven subtitle/editor cursor sync, overwrite popup placement above keyboard, playback stop focus restoration, late-June trace logging, flat 2D capsule-stack app icon refresh를 포함한다.
   - TestFlight `VALID`와 iPad install/launch는 배포/실행 증거일 뿐 behavior proof가 아니다. 새 keyboard/popup/playback 회귀는 최신 `ios/Reports/Automation/*-input.jsonl`과 사용자 artifact를 먼저 확인한다.
@@ -166,14 +166,14 @@ ios/Scripts/jammini_watchdog.sh --watch --interval-seconds 30
 
 ## 검증 상태 요약
 - 최신 release proof는 `docs/test_result.md`와 `docs/releases/RELEASE_v01.00.15.md`를 source of truth로 본다.
-- `01.00.15 (54)` release에서 확인한 증거:
+- `01.00.15 (55)` release에서 확인한 증거:
   - `git diff --check`
   - `cd ios && Scripts/validate_version.sh`
-  - focused simulator unit slice: `TimelineRenderPacketTests`, `WaveformSpeechOverlayLayoutTests`
+  - focused simulator unit slice: `TimelineRenderPacketTests`, `WaveformSpeechOverlayLayoutTests`, `TimelineRulerTickPolicyTests`, `SubtitleBoundaryHandleVisualPolicyTests`, `SubtitleGlobalCanvasSnapshotTests`
   - generic iOS build
   - TestFlight archive / export / upload, App Store Connect `VALID` / `INTERNAL_ONLY`
-- 연결된 iPad install / launch proof는 이전 build 기준 증거이며, build `54`에서는 이번 배치에서 다시 실행하지 않았다.
-- 이전 01.00.13 build 48은 edit-mode 안정성 비교용 과거 reference로 유지한다. active release truth는 `01.00.15 (54)`이며, 직전 accepted build는 `01.00.15 (53)`이다.
+- 연결된 iPad install / launch proof는 이전 build 기준 증거이며, build `55`에서는 이번 배치에서 다시 실행하지 않았다.
+- 이전 01.00.13 build 48은 edit-mode 안정성 비교용 과거 reference로 유지한다. active release truth는 `01.00.15 (55)`이며, 직전 accepted build는 `01.00.15 (54)`이다.
 - build/install/upload proof와 실제 UX behavior proof는 분리한다. 사용자가 keyboard hide, overwrite popup, playback hitch, playhead/editor cursor sync 문제를 새로 보고하면 최신 direct iPad automation/input log와 artifact를 먼저 본다.
 - 남은 큰 제품 결정은 실기기 monetization evidence, App Store metadata/privacy/screenshot closeout, iPad portrait refinement, iPhone roadmap이다.
 
