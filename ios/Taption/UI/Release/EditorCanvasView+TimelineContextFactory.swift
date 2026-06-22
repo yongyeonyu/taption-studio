@@ -55,6 +55,7 @@ extension EditorCanvasView {
             isBetaMode: ProductSurfaceGatingPolicy.exposesBetaTools(surfaceMode),
             activeSubtitleID: activeSubtitleID,
             selectedSubtitleID: selectedSubtitleID,
+            restoredLastEditedSubtitleID: restoredLastEditedSubtitleID,
             overlappingSubtitleIDs: overlappingSubtitleIDs,
             unsavedSubtitleChanges: unsavedSubtitleChanges,
             selectionFocusToken: timelineSelectionFocusToken,

@@ -199,6 +199,21 @@ struct VideoPlayerPanelView: View {
                         }
                     }
                 }
+                .overlay {
+                    if isVideoLoaded && videoContentRect.width > 0 && videoContentRect.height > 0 {
+                        // Route B (UIKit overlay): active when preservesKeyboardOnTouch == true
+                        // (text editing session live). Keep this below interactive chrome overlays so
+                        // video info, frame jump, and volume controls remain tappable.
+                        VideoWidgetKeyboardPreservingTouchOverlay(
+                            isActive: preservesKeyboardOnTouch,
+                            onTouchBegan: beginKeyboardPreservingTouchIfNeeded,
+                            onTouchEnded: endKeyboardPreservingTouchIfNeeded,
+                            onTap: handleCenterPlaybackToggle
+                        )
+                        .frame(width: videoContentRect.width, height: videoContentRect.height)
+                        .position(x: videoContentRect.midX, y: videoContentRect.midY)
+                    }
+                }
                 .overlay(alignment: .bottomTrailing) {
                     VideoSourceStatusView(
                         videoState: videoState,
@@ -250,24 +265,6 @@ struct VideoPlayerPanelView: View {
                             .padding(.trailing, volumeSliderTrailingPadding)
                     }
                 }
-                .overlay {
-                    if isVideoLoaded && videoContentRect.width > 0 && videoContentRect.height > 0 {
-                        // Route B (UIKit overlay): active when preservesKeyboardOnTouch == true
-                        // (text editing session live). isActive=false sets isUserInteractionEnabled=false
-                        // so this overlay is completely inert in non-editing mode and route A owns the tap.
-                        // This overlay has no accessibility identifier because XCTest cannot directly
-                        // target UIKit views; use the AutomationLogger "video_center_playback_button_tapped"
-                        // event with preserves_keyboard_on_touch=true to verify delivery on real device.
-                        VideoWidgetKeyboardPreservingTouchOverlay(
-                            isActive: preservesKeyboardOnTouch,
-                            onTouchBegan: beginKeyboardPreservingTouchIfNeeded,
-                            onTouchEnded: endKeyboardPreservingTouchIfNeeded,
-                            onTap: handleCenterPlaybackToggle
-                        )
-                        .frame(width: videoContentRect.width, height: videoContentRect.height)
-                        .position(x: videoContentRect.midX, y: videoContentRect.midY)
-                    }
-                }
                 .simultaneousGesture(keyboardPreservingTouchGesture)
                 .accessibilityElement(children: .contain)
                 .accessibilityIdentifier("panel.video_player")
@@ -317,6 +314,14 @@ struct VideoPlayerPanelView: View {
 
     private func handleCenterPlaybackToggle() {
         guard isVideoLoaded else { return }
+        AutomationLogger.shared.log(
+            "video_center_playback_button_tapped",
+            fields: [
+                "has_player": .bool(player != nil),
+                "is_video_loaded": .bool(isVideoLoaded),
+                "preserves_keyboard_on_touch": .bool(preservesKeyboardOnTouch)
+            ]
+        )
         showCenterPlaybackOverlay(symbolName: isPlaying ? "pause.fill" : "play.fill")
         onTogglePlayback()
     }

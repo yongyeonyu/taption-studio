@@ -14,8 +14,8 @@ session can restart safely without rediscovering the repo structure.
   - project: `ios/taption.xcodeproj`
   - scheme: `Taption`
   - bundle id: `com.taption.app`
-- current release checkpoint: `01.00.15 (50)`
-- latest release commit: `Release 01.00.15 performance harness closeout` (confirm hash with `git log -1`)
+- current release checkpoint: `01.00.15 (51)`
+- latest release commit: `Release 01.00.15 build 51 marker and drag polish` (confirm hash with `git log -1`)
 - latest release tag: `v01.00.15`
 - execution queue: `docs/ACTION_ITEMS.md`
 - agent harness: `docs/AGENT_HARNESS.md`
@@ -28,13 +28,13 @@ session can restart safely without rediscovering the repo structure.
 
 2026-06-22:
 
-- `01.00.15 (50)` is the current performance/project-browser/source-layout/
-  agent-harness closeout release.
-- TestFlight upload succeeded for build `50` with `BUILD-STATUS: VALID`,
+- `01.00.15 (51)` is the current performance/project-browser/source-layout/
+  agent-harness, marker, video-info, and drag polish release.
+- TestFlight upload succeeded for build `51` with `BUILD-STATUS: VALID`,
   `IMPORT-STATUS: VALID`, `BUILD-AUDIENCE-TYPE: INTERNAL_ONLY`, delivery UUID
-  `e1cd0cb8-baa5-4f8a-9c8b-bc936c536d63`.
+  `05fc4e8f-cb64-45b0-a7a5-1e884a8d3edf`.
 - The strongest prior edit-mode behavioral reference remains TestFlight build
-  `48` / `01.00.13`, but active release truth is now `01.00.15 (50)`.
+  `48` / `01.00.13`, but active release truth is now `01.00.15 (51)`.
 - Build/install/upload proof must not be reported as behavior proof. For any new
   edit-mode bug, inspect the newest `ios/Reports/Automation/*-input.jsonl` and
   attached artifact first.

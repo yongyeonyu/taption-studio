@@ -237,6 +237,7 @@ final class ContentViewModel: ObservableObject {
     @Published var projectReferenceTracks: [AISSProjectReferenceTrackSnapshot]
     @Published var loadedAISSProjectURL: URL?
     @Published var projectEditableFinalTrackURL: URL?
+    @Published var restoredLastEditedSubtitleID: UUID?
     @Published var recentProjects: [RecentProjectEntry]
     @Published var voiceInputSpeechSessionState: VoiceSegmentSpeechInputSessionState?
     @Published var voiceInputLiveVADSessionState: VoiceInputLiveVADSessionState?
@@ -315,6 +316,7 @@ final class ContentViewModel: ObservableObject {
     var lumaProjectPreparationID: UUID?
     var lumaPreparedDirectoryURL: URL?
     var timelineDragSession: TimelineDragSession?
+    var lastSubtitleDragModelPreviewSignature: SubtitleDragModelPreviewSignature?
     var lastPlaybackActiveSubtitleID: UUID?
     var pendingPlaybackSelectionOverride: PendingPlaybackSelectionOverride?
     let playbackController = VideoPlaybackUXController()
@@ -545,6 +547,7 @@ final class ContentViewModel: ObservableObject {
         self.projectReferenceTracks = []
         self.loadedAISSProjectURL = nil
         self.projectEditableFinalTrackURL = nil
+        self.restoredLastEditedSubtitleID = nil
         self.voiceInputSpeechSessionState = nil
         self.voiceInputLiveVADSessionState = nil
         self.voiceScriptState = VoiceScriptAuthoringState()
@@ -1090,6 +1093,7 @@ final class ContentViewModel: ObservableObject {
         projectReferenceTracks = []
         loadedAISSProjectURL = nil
         projectEditableFinalTrackURL = nil
+        restoredLastEditedSubtitleID = nil
         selectedSubtitleID = nil
         lastPlaybackActiveSubtitleID = nil
         resetSubtitleEditHistory()

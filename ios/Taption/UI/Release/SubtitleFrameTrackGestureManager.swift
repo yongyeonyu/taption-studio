@@ -28,6 +28,7 @@ final class SubtitleFrameTrackGestureManager: ObservableObject {
     @Published var activeBoundarySnapFeedback: SubtitleBoundarySnapFeedback?
     @Published var boundaryDragFrameSmoother = SubtitleDragFrameSmoother()
     @Published var boundaryDragOriginalSubtitles: [SubtitleSegment]?
+    var boundaryDragContext: SubtitleBoundaryDragContext?
     @Published var boundaryDragPreviewFrameRanges: [UUID: SubtitleBoundaryFrameRange]?
     @Published var activeBoundaryDragFrame: Int?
     @Published var boundaryMergePauseSignature: String?
@@ -39,17 +40,27 @@ final class SubtitleFrameTrackGestureManager: ObservableObject {
     @Published var activeSegmentMoveDragKey: String?
     @Published var segmentMoveFrameSmoother = SubtitleDragFrameSmoother.immediateResponse()
     @Published var segmentMoveOriginalSubtitles: [SubtitleSegment]?
+    var segmentMoveContext: SubtitleBoundaryDragContext?
     @Published var segmentMoveInsertionCursorFrame: Int?
     @Published var segmentMoveInsertionCursorRange: SubtitleBoundaryFrameRange?
     @Published var segmentMovePauseLock = SubtitleMagneticPauseLock()
     @Published var segmentMoveSuppressesGapCandidateAttachment = false
-    var lastSegmentMoveResolution: (segmentID: UUID, resolution: SubtitleSegmentMoveResolution)?
+    var lastSegmentMoveResolution: (
+        segmentID: UUID,
+        targetStartFrame: Int,
+        fps: Double,
+        totalFrames: Int,
+        enableMagnetSnapping: Bool,
+        magnetSnappingStrengthStep: Int,
+        resolution: SubtitleSegmentMoveResolution
+    )?
     var lastSegmentMoveDiagnosticSignature: String?
 
     // Selection Move
     @Published var activeSelectionMoveDragKey: String?
     @Published var selectionMoveFrameSmoother = SubtitleDragFrameSmoother.wholeSegmentMove()
     @Published var selectionMoveOriginalSubtitles: [SubtitleSegment]?
+    var selectionMoveContext: SubtitleBoundaryDragContext?
     var lastSelectionMoveDiagnosticSignature: String?
 
     // Long Press & Drag Selection

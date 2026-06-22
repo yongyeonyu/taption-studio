@@ -65,6 +65,28 @@ struct SegmentTimelineChromeStyleResolverTests {
         #expect(style.lineWidth == 2)
     }
 
+    @Test func restoredLastEditedSegmentUsesRedMarkerStrokeWithoutSelectedFill() {
+        let segment = SubtitleSegment(index: 1, start: 0, end: 1, text: "Hello")
+        let palette = EditorInterfaceSettings().palette
+        let style = SegmentTimelineChromeStyleResolver.resolve(
+            segment: segment,
+            activeSubtitleID: nil,
+            selectedSubtitleID: nil,
+            editingSubtitleID: nil,
+            restoredLastEditedSubtitleID: segment.id,
+            overlappingSubtitleIDs: [],
+            boundaryDragAdjustedSegmentIDs: [],
+            longPressSelectedSegmentIDs: [],
+            mergePreviewCandidateSegmentIDs: [],
+            palette: palette
+        )
+
+        #expect(rgba(style.fill) == rgba(palette.inactiveSegmentFill))
+        #expect(rgba(style.stroke).0 > 0.9)
+        #expect(style.lineWidth == CGFloat(2.6))
+        #expect(style.usesDashedStroke == false)
+    }
+
     private func rgba(_ color: Color) -> (CGFloat, CGFloat, CGFloat, CGFloat) {
         let uiColor = UIColor(color)
         var red: CGFloat = 0

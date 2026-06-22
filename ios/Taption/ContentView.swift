@@ -329,6 +329,7 @@ struct ContentView: View {
             timelineSubtitles: model.timelineSubtitles,
             activeSubtitleID: model.activeSubtitleID,
             selectedSubtitleID: model.selectedSubtitleID,
+            restoredLastEditedSubtitleID: model.restoredLastEditedSubtitleID,
             subtitleEditHistoryFocusTarget: model.subtitleEditHistoryFocusTarget,
             overlappingSubtitleIDs: model.overlappingSubtitleIDs,
             unsavedSubtitleChanges: model.unsavedSubtitleChanges,

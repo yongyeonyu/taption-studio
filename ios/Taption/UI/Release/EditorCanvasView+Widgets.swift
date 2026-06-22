@@ -371,21 +371,6 @@ extension EditorCanvasView {
             }
         case .videoPlayer:
             let preservesVideoKeyboardOnTouch = isEditingOrRetainingKeyboard(editorUIMode: editorUIMode)
-            let handleVideoCenterPlaybackTap = {
-                AutomationLogger.shared.log(
-                    "video_center_playback_button_tapped",
-                    fields: [
-                        "has_player": .bool(player != nil),
-                        "is_video_loaded": .bool(isVideoLoaded),
-                        "preserves_keyboard_on_touch": .bool(preservesVideoKeyboardOnTouch)
-                    ]
-                )
-                if preservesVideoKeyboardOnTouch {
-                    togglePlaybackFromSubtitleEditingTimeline()
-                } else {
-                    togglePlaybackFromNormalTimeline(source: "video_center")
-                }
-            }
             VideoPlayerPanelView(
                 player: player,
                 videoState: videoState,
@@ -408,7 +393,7 @@ extension EditorCanvasView {
                     if isEditingOrRetainingKeyboard(editorUIMode: editorUIMode) {
                         togglePlaybackFromSubtitleEditingTimeline()
                     } else {
-                        togglePlaybackFromNormalTimeline(source: "video_widget")
+                        togglePlaybackFromNormalTimeline(source: "video_center")
                     }
                 },
                 onSeekZero: onSeekZero,
@@ -416,25 +401,6 @@ extension EditorCanvasView {
                 onRequestVideoInfo: requestVideoInfo
             )
             // .clipped() removed: blocks UIKit gesture delivery to volume slider
-            .overlay {
-                GeometryReader { proxy in
-                    if isVideoLoaded {
-                        Button(action: handleVideoCenterPlaybackTap) {
-                            Rectangle()
-                                .fill(Color.white.opacity(0.001))
-                        }
-                        .frame(
-                            width: max(44, proxy.size.width - 80),
-                            height: max(44, proxy.size.height)
-                        )
-                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
-                        .contentShape(Rectangle())
-                        .buttonStyle(.plain)
-                        .accessibilityLabel(AppUIStrings.videoCenterPlaybackToggleTitle)
-                        .accessibilityIdentifier("button.video.center_toggle")
-                    }
-                }
-            }
             .overlay {
                 if isPendingSliceDraftInteractionPresented {
                     EditorTapDismissOverlay(onDismiss: cancelPendingSliceDraftInteractions)
@@ -535,6 +501,7 @@ extension EditorCanvasView {
                     isBetaMode: ProductSurfaceGatingPolicy.exposesBetaTools(surfaceMode),
                     activeSubtitleID: activeSubtitleID,
                     selectedSubtitleID: selectedSubtitleID,
+                    restoredLastEditedSubtitleID: restoredLastEditedSubtitleID,
                     overlappingSubtitleIDs: overlappingSubtitleIDs,
                     unsavedSubtitleChanges: unsavedSubtitleChanges,
                     selectionFocusToken: timelineSelectionFocusToken,

@@ -14,10 +14,21 @@ extension SubtitleFrameTrackGestureManager {
         let originalSubtitles = isContinuingSameBoundaryDrag
             ? (boundaryDragOriginalSubtitles ?? subtitles)
             : subtitles
+        let dragContext = isContinuingSameBoundaryDrag
+            ? (boundaryDragContext ?? SubtitleBoundaryAdjustment.dragContext(
+                from: originalSubtitles,
+                fps: videoState.normalizedFPS,
+                totalFrames: videoState.totalFrames
+            ))
+            : SubtitleBoundaryAdjustment.dragContext(
+                from: originalSubtitles,
+                fps: videoState.normalizedFPS,
+                totalFrames: videoState.totalFrames
+            )
         let previewFrameRanges = isContinuingSameBoundaryDrag
             ? (boundaryDragPreviewFrameRanges
-                ?? SubtitleBoundaryAdjustment.frameRanges(from: subtitles, fps: videoState.normalizedFPS))
-            : SubtitleBoundaryAdjustment.frameRanges(from: subtitles, fps: videoState.normalizedFPS)
+                ?? dragContext.ranges)
+            : dragContext.ranges
         callbacks?.onCancelSubtitleSelectionMove()
         activeBoundaryDragKey = "\(segmentID.uuidString)-\(edge.rawValue)-\(behavior.rawValue)"
         activeBoundaryMergePreview = nil
@@ -27,6 +38,7 @@ extension SubtitleFrameTrackGestureManager {
         activeBoundaryDragFrame = boundaryAnchorFrame(segmentID: segmentID, edge: edge, subtitles: subtitles, videoState: videoState)
         boundaryDragFrameSmoother.reset(anchorFrame: boundaryAnchorFrame(segmentID: segmentID, edge: edge, subtitles: subtitles, videoState: videoState))
         boundaryDragOriginalSubtitles = originalSubtitles
+        boundaryDragContext = dragContext
         boundaryDragPreviewFrameRanges = previewFrameRanges
         lastBoundaryDragDiagnosticSignature = nil
         dragPreviewClock.beginInteraction()
@@ -74,12 +86,18 @@ extension SubtitleFrameTrackGestureManager {
         let smoothedTargetFrame = boundaryDragFrameSmoother.filteredFrame(targetFrame)
         let playheadFrame = FrameClockSync.clampedFrame(videoState.currentFrame, totalFrames: totalFrames)
         let source = boundaryDragOriginalSubtitles ?? subtitles
+        let dragContext = validatedDragContext(
+            boundaryDragContext,
+            fps: videoState.normalizedFPS,
+            totalFrames: totalFrames
+        )
         if behavior == .pairedBoundary,
            !SubtitleBoundaryAdjustment.isAttachedBoundary(
                 from: source,
                 segmentID: segmentID,
                 edge: edge,
-                fps: videoState.normalizedFPS
+                fps: videoState.normalizedFPS,
+                frameRanges: dragContext?.ranges
            ) {
             logBoundaryDragDecision(
                 "subtitle_boundary_drag_preview_rejected",
@@ -153,6 +171,7 @@ extension SubtitleFrameTrackGestureManager {
             edge: edge,
             requestedFrame: adjustedTargetFrame,
             fps: videoState.normalizedFPS,
+            context: dragContext,
             enableMagnetSnapping: enableMagnetSnapping
         )
         let previewTargetFrame = singleGapAttachmentFrame ?? adjustedTargetFrame
@@ -183,6 +202,7 @@ extension SubtitleFrameTrackGestureManager {
                 totalFrames: totalFrames,
                 playheadFrame: playheadFrame,
                 behavior: behavior,
+                context: dragContext,
                 enableMagnetSnapping: enableMagnetSnapping,
                 magnetSnappingStrengthStep: magnetSnappingStrengthStep
             ),
@@ -299,12 +319,18 @@ extension SubtitleFrameTrackGestureManager {
         let smoothedTargetFrame = boundaryDragFrameSmoother.filteredFrame(targetFrame)
         let playheadFrame = FrameClockSync.clampedFrame(videoState.currentFrame, totalFrames: totalFrames)
         let source = boundaryDragOriginalSubtitles ?? subtitles
+        let dragContext = validatedDragContext(
+            boundaryDragContext,
+            fps: videoState.normalizedFPS,
+            totalFrames: totalFrames
+        )
         if behavior == .pairedBoundary,
            !SubtitleBoundaryAdjustment.isAttachedBoundary(
                 from: source,
                 segmentID: segmentID,
                 edge: edge,
-                fps: videoState.normalizedFPS
+                fps: videoState.normalizedFPS,
+                frameRanges: dragContext?.ranges
            ) {
             logBoundaryDragDecision(
                 "subtitle_boundary_drag_release_rejected",
@@ -378,6 +404,7 @@ extension SubtitleFrameTrackGestureManager {
             edge: edge,
             requestedFrame: targetFrame,
             fps: videoState.normalizedFPS,
+            context: dragContext,
             enableMagnetSnapping: enableMagnetSnapping
         )
         let correctedTargetFrame = Self.correctedBoundaryDragFinishFrame(
@@ -391,6 +418,7 @@ extension SubtitleFrameTrackGestureManager {
             totalFrames: totalFrames,
             playheadFrame: playheadFrame,
             speechRanges: speechRanges,
+            context: dragContext,
             enableMagnetSnapping: enableMagnetSnapping,
             magnetSnappingStrengthStep: magnetSnappingStrengthStep
         )
@@ -480,6 +508,7 @@ extension SubtitleFrameTrackGestureManager {
             activeBoundarySnapFeedback = nil
             activeBoundaryDragFrame = nil
             boundaryDragOriginalSubtitles = nil
+            boundaryDragContext = nil
             boundaryDragPreviewFrameRanges = nil
             segmentMoveInsertionCursorFrame = nil
             segmentMoveInsertionCursorRange = nil
@@ -700,12 +729,13 @@ extension SubtitleFrameTrackGestureManager {
         edge: SubtitleBoundaryEdge,
         requestedFrame: Int,
         fps: Double,
+        context: SubtitleBoundaryDragContext? = nil,
         enableMagnetSnapping: Bool = true,
         snapDistance: Int = 4
     ) -> Int? {
         guard enableMagnetSnapping else { return nil }
-        let rows = SubtitleTimelineRows.renumber(source)
-        let ranges = SubtitleBoundaryAdjustment.frameRangesByID(from: rows, fps: FrameClockSync.normalizeFPS(fps))
+        let rows = context?.rows ?? SubtitleTimelineRows.renumber(source)
+        let ranges = context?.ranges ?? SubtitleBoundaryAdjustment.frameRangesByID(from: rows, fps: FrameClockSync.normalizeFPS(fps))
         guard let index = rows.firstIndex(where: { $0.id == segmentID && !$0.isGap }),
               let currentRange = ranges[segmentID] else {
             return nil
@@ -767,6 +797,7 @@ extension SubtitleFrameTrackGestureManager {
         totalFrames: Int,
         playheadFrame: Int,
         speechRanges: [WaveformSpeechRange] = [],
+        context: SubtitleBoundaryDragContext? = nil,
         enableMagnetSnapping: Bool = true,
         magnetSnappingStrengthStep: Int = 0
     ) -> Int {
@@ -791,6 +822,7 @@ extension SubtitleFrameTrackGestureManager {
             edge: edge,
             requestedFrame: rawTargetFrame,
             fps: fps,
+            context: context,
             enableMagnetSnapping: enableMagnetSnapping
         ) {
             return singleGapAttachmentFrame

@@ -1,3 +1,109 @@
+# 2026-06-22 release 01.00.15 build 51 closeout
+
+## User Request
+
+- Clean the worktree.
+- Commit and push to GitHub `main`.
+- Build up TestFlight.
+
+## Plan
+
+1. Keep marketing version `01.00.15`.
+2. Increment TestFlight build number from `50` to `51`.
+3. Validate version/docs, focused 11-inch and 13-inch simulator slices, and
+   generic iOS build.
+4. Archive, export, and upload build `51`.
+5. Update release proof docs with App Store Connect result.
+6. Commit and push `main`, then confirm clean worktree.
+
+## Validation Results
+
+- `git diff --check` passed.
+- `cd ios && Scripts/check_agent_harness.sh` passed.
+- `cd ios && Scripts/validate_version.sh` passed with `Version OK: 01.00.15`.
+- 11-inch focused tests passed:
+  `ios/Reports/Logs/release-01.00.15-51-11inch-focused-tests-20260622.log`
+- 13-inch focused tests passed:
+  `ios/Reports/Logs/release-01.00.15-51-13inch-focused-tests-20260622.log`
+- generic iOS build passed:
+  `ios/Reports/Logs/release-01.00.15-51-generic-build-20260622.log`
+- TestFlight archive/export/upload passed:
+  - archive: `ios/Reports/Archives/Taption-01.00.15-51.xcarchive`
+  - export: `ios/Reports/TestFlightExport/01.00.15-51/Taption.ipa`
+  - upload: `ios/Reports/Logs/testflight-upload-01.00.15-51.log`
+  - App Store Connect: `VALID` / `INTERNAL_ONLY`, delivery UUID
+    `05fc4e8f-cb64-45b0-a7a5-1e884a8d3edf`
+
+---
+
+# 2026-06-22 subtitle drag responsiveness optimization
+
+## User Request
+
+- Make subtitle segment length adjustment, whole-segment move, and diamond drag
+  feel faster and more immediate.
+- Do not change visible UI/UX or add/remove features.
+
+## Plan
+
+1. Keep the current preview/commit behavior intact.
+2. Reduce repeated work inside drag `onChanged` paths:
+   - skip duplicate display-link range scheduling when the same preview was just emitted
+   - reuse same-frame whole-segment move resolution during a drag tick burst
+   - reuse cached drag rows/frame ranges across segment and selection move sessions
+   - reuse cached drag rows/frame ranges across boundary/diamond drag sessions
+   - avoid repeated ViewModel preview publish/log when the target frame did not change
+   - stop selection-move `onChanged` from mutating the ViewModel subtitle array
+   - keep the video info button outside the center-playback hit area
+3. Leave undo, autosave, history, and final mutation on release paths.
+4. Validate with focused gesture/model tests and a generic iOS build.
+
+## Validation Plan
+
+- `git diff --check`
+- focused `SubtitleFrameTrackGestureManagerTests` drag/move preview tests
+- focused `ContentViewModelTests+Boundary` boundary/diamond tests
+- `xcodebuild -destination 'generic/platform=iOS' build -quiet`
+
+---
+
+# 2026-06-22 last edited subtitle restore marker
+
+## User Request
+
+- Store the last edited subtitle segment position in the Taption project file.
+- When the project is saved, the red marker should disappear in the current session.
+- When the project is opened again, show that last edited position in the global
+  canvas and subtitle timeline widget with a red visual marker.
+
+## Plan
+
+1. Extend `.aissproj` local project metadata with
+   `editor_state.workspace.last_edited_segment`.
+2. Store a resilient hint instead of a live selection:
+   - current segment UUID string
+   - cue index
+   - start frame
+   - end frame
+   - playhead frame
+   - deterministic text hash
+3. On project load, resolve that hint against the freshly parsed subtitles using
+   UUID first, then cue index/start/end/text hash fallbacks.
+4. Keep restored marker state separate from `selectedSubtitleID` and
+   `editingTimelineSubtitleID`.
+5. Draw red outline markers in:
+   - `SubtitleGlobalCanvasView`
+   - subtitle timeline segment chrome overlay
+6. Clear the marker after a successful local project save.
+
+## Validation Plan
+
+- `git diff --check`
+- focused project save/load test for marker persistence and clear-on-save
+- focused render/context compile tests for timeline/global marker plumbing
+
+---
+
 # 2026-06-22 release 01.00.15 performance harness closeout
 
 ## User Request

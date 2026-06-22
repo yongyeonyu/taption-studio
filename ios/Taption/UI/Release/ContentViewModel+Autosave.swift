@@ -187,6 +187,7 @@ extension ContentViewModel {
         needsPostMetadataImportedSubtitleNormalization = videoState.totalFrames == 0
         applyFrameQuantizationOverlapCorrectionIfNeeded(context: "autosave_recovery")
         autoRepairImportedSubtitleErrorsIfNeeded(context: "autosave_recovery")
+        restoredLastEditedSubtitleID = nil
         selectedSubtitleID = nil
         lastPlaybackActiveSubtitleID = nil
         selectedSubtitleLoopSegmentID = nil

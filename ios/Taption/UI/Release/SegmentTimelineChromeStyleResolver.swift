@@ -13,6 +13,7 @@ enum SegmentTimelineChromeStyleResolver {
         activeSubtitleID: UUID?,
         selectedSubtitleID: UUID?,
         editingSubtitleID: UUID?,
+        restoredLastEditedSubtitleID: UUID? = nil,
         overlappingSubtitleIDs: Set<UUID>,
         boundaryDragAdjustedSegmentIDs: Set<UUID>,
         longPressSelectedSegmentIDs: Set<UUID>,
@@ -25,6 +26,7 @@ enum SegmentTimelineChromeStyleResolver {
         let isOverlap = overlappingSubtitleIDs.contains(segmentID)
         let isBoundaryAdjusted = boundaryDragAdjustedSegmentIDs.contains(segmentID)
         let isMergePreview = mergePreviewCandidateSegmentIDs.contains(segmentID)
+        let isRestoredLastEdited = segmentID == restoredLastEditedSubtitleID
         let active = isActive(
             segment,
             activeSubtitleID: activeSubtitleID,
@@ -57,6 +59,9 @@ enum SegmentTimelineChromeStyleResolver {
                 )
                 .opacity(0.95)
             }
+            if isRestoredLastEdited {
+                return Color(red: 1.0, green: 0.05, blue: 0.05).opacity(0.98)
+            }
             if isGap {
                 return active ? palette.selectedGapStroke : palette.gapStroke
             }
@@ -71,6 +76,9 @@ enum SegmentTimelineChromeStyleResolver {
         let lineWidth: CGFloat = {
             if isOverlap || isBoundaryAdjusted {
                 return 2.3
+            }
+            if isRestoredLastEdited {
+                return 2.6
             }
             if isMergePreview {
                 return 2
@@ -103,6 +111,7 @@ struct SegmentTimelineChromeOverlayView: View {
     let activeSubtitleID: UUID?
     let selectedSubtitleID: UUID?
     let editingSubtitleID: UUID?
+    let restoredLastEditedSubtitleID: UUID?
     let overlappingSubtitleIDs: Set<UUID>
     let boundaryDragAdjustedSegmentIDs: Set<UUID>
     let longPressSelectedSegmentIDs: Set<UUID>
@@ -115,6 +124,7 @@ struct SegmentTimelineChromeOverlayView: View {
             activeSubtitleID: activeSubtitleID,
             selectedSubtitleID: selectedSubtitleID,
             editingSubtitleID: editingSubtitleID,
+            restoredLastEditedSubtitleID: restoredLastEditedSubtitleID,
             overlappingSubtitleIDs: overlappingSubtitleIDs,
             boundaryDragAdjustedSegmentIDs: boundaryDragAdjustedSegmentIDs,
             longPressSelectedSegmentIDs: longPressSelectedSegmentIDs,
@@ -144,6 +154,7 @@ struct SubtitleSegmentTrackCanvasLayer: View {
     let activeSubtitleID: UUID?
     let selectedSubtitleID: UUID?
     let editingSubtitleID: UUID?
+    let restoredLastEditedSubtitleID: UUID?
     let overlappingSubtitleIDs: Set<UUID>
     let boundaryDragAdjustedSegmentIDs: Set<UUID>
     let longPressSelectedSegmentIDs: Set<UUID>
@@ -195,6 +206,7 @@ struct SubtitleSegmentTrackCanvasLayer: View {
             activeSubtitleID: activeSubtitleID,
             selectedSubtitleID: selectedSubtitleID,
             editingSubtitleID: editingSubtitleID,
+            restoredLastEditedSubtitleID: restoredLastEditedSubtitleID,
             overlappingSubtitleIDs: overlappingSubtitleIDs,
             boundaryDragAdjustedSegmentIDs: boundaryDragAdjustedSegmentIDs,
             longPressSelectedSegmentIDs: longPressSelectedSegmentIDs,

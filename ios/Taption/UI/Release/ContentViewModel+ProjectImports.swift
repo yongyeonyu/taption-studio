@@ -4,11 +4,12 @@ extension ContentViewModel {
     @discardableResult
     func saveCurrentLocalProjectSnapshot(reason: String, updatesStatus: Bool) -> LocalAISSProjectSaveResult? {
         guard canSaveLocalProjectSnapshot else { return nil }
+        let subtitlesForSave = correctedSubtitlesForCurrentFPS()
         do {
             let result = try localProjectStore.save(
                 LocalAISSProjectSaveRequest(
                     projectName: localProjectNameCandidate,
-                    subtitles: correctedSubtitlesForCurrentFPS(),
+                    subtitles: subtitlesForSave,
                     referenceTracks: projectReferenceTracks,
                     speakerColorMode: effectiveSRTSaveFormat,
                     styleSettings: subtitleStyleSettings.normalized,
@@ -18,12 +19,14 @@ extension ContentViewModel {
                     selectedPhotoLibraryVideoDisplayName: videoState.sourceName,
                     existingProjectURL: localProjectStore.isManagedProjectURL(loadedAISSProjectURL)
                         ? loadedAISSProjectURL
-                        : nil
+                        : nil,
+                    lastEditedSegmentHint: localProjectLastEditedSegmentHint(in: subtitlesForSave)
                 )
             )
             replaceSelectedSrtURL(with: result.finalSRTURL)
             loadedAISSProjectURL = result.projectURL
             projectEditableFinalTrackURL = result.finalSRTURL
+            restoredLastEditedSubtitleID = nil
             syncSubtitleMetadataSidecarIfPossible(
                 to: result.finalSRTURL,
                 mode: "local_project"
@@ -150,6 +153,7 @@ extension ContentViewModel {
 
     func loadAISSProject(from url: URL) {
         flushAutosaveBackupIfNeeded(reason: SubtitleAutosaveTrigger.importReplace.rawValue)
+        restoredLastEditedSubtitleID = nil
         let didAccess = url.startAccessingSecurityScopedResource()
         defer {
             if didAccess {
@@ -209,6 +213,12 @@ extension ContentViewModel {
             recentProjects = recentProjectStore.recordProject(url: url)
             selectedSubtitleID = nil
             lastPlaybackActiveSubtitleID = nil
+            let restoredMarkerID = resolveLastEditedSubtitleMarker(
+                from: mapped.lastEditedSegment,
+                in: subtitles,
+                fps: mapped.primaryFPS
+            )
+            restoredLastEditedSubtitleID = restoredMarkerID
             resetSubtitleEditHistory()
             resetSubtitleSaveBaseline()
             let displayTitle = mapped.title.isEmpty ? url.deletingPathExtension().lastPathComponent : mapped.title
@@ -225,6 +235,7 @@ extension ContentViewModel {
                     "reference_segment_count": .int(result.referenceTracks.reduce(0) { $0 + $1.preservedSegmentCount }),
                     "total_frames": .int(mapped.totalFrames),
                     "last_playhead_frame": .int(mapped.lastPlayheadFrame),
+                    "restored_last_edited_marker": .bool(restoredMarkerID != nil),
                     "status": .string("ok")
                 ]
             )
@@ -361,6 +372,7 @@ extension ContentViewModel {
         selectedVideoURL?.stopAccessingSecurityScopedResource()
         selectedVideoURL = nil
         selectedPhotoLibraryVideoIdentifier = nil
+        restoredLastEditedSubtitleID = nil
 
         guard loadSrt(from: access.url, allowCompanionFolderFallback: false) else {
             return
@@ -406,6 +418,104 @@ extension ContentViewModel {
             displayName: entry.displayName,
             autosaveContext: entry.autosaveContext
         )
+    }
+}
+
+private extension ContentViewModel {
+    func localProjectLastEditedSegmentHint(in saveSubtitles: [SubtitleSegment]) -> AISSProjectLastEditedSegment? {
+        guard !saveSubtitles.isEmpty else { return nil }
+        let targetID = selectedSubtitleID ?? activeSubtitleID
+        let selectedSegment = targetID.flatMap { id in
+            saveSubtitles.first { $0.id == id && !$0.isGap }
+        }
+        let playheadSegment = saveSubtitles.first { segment in
+            guard !segment.isGap else { return false }
+            let range = FrameClockSync.segmentFrameRange(for: segment, fps: videoState.normalizedFPS)
+            return range.lowerBound <= videoState.currentFrame && videoState.currentFrame <= range.upperBound
+        }
+        guard let segment = selectedSegment ?? playheadSegment else { return nil }
+        let frameRange = FrameClockSync.segmentFrameRange(for: segment, fps: videoState.normalizedFPS)
+        return AISSProjectLastEditedSegment(
+            segmentID: segment.id.uuidString,
+            cueIndex: segment.index,
+            startFrame: frameRange.lowerBound,
+            endFrame: frameRange.upperBound,
+            startTime: segment.start,
+            endTime: segment.end,
+            playheadFrame: max(frameRange.lowerBound, min(videoState.currentFrame, frameRange.upperBound)),
+            textHash: Self.lastEditedSegmentTextHash(segment.text)
+        )
+    }
+
+    func resolveLastEditedSubtitleMarker(
+        from hint: AISSProjectLastEditedSegment?,
+        in subtitles: [SubtitleSegment],
+        fps: Double
+    ) -> UUID? {
+        guard let hint else { return nil }
+        let candidates = subtitles.filter { !$0.isGap }
+        guard !candidates.isEmpty else { return nil }
+        if let uuid = UUID(uuidString: hint.segmentID),
+           candidates.contains(where: { $0.id == uuid }) {
+            return uuid
+        }
+        let hasFallbackHint = hint.cueIndex != nil
+            || hint.startFrame != nil
+            || hint.endFrame != nil
+            || hint.startTime != nil
+            || hint.endTime != nil
+            || !hint.textHash.isEmpty
+        guard hasFallbackHint else { return nil }
+
+        let normalizedFPS = FrameClockSync.normalizeFPS(fps)
+        let cueIndex = hint.cueIndex
+        let startFrame = hint.startFrame ?? hint.startTime.map { FrameClockSync.frame(for: $0, fps: normalizedFPS) }
+        let endFrame = hint.endFrame ?? hint.endTime.map { FrameClockSync.frame(for: $0, fps: normalizedFPS) }
+        let textHash = hint.textHash
+
+        func frameMatches(_ segment: SubtitleSegment, tolerance: Int = 1) -> Bool {
+            let range = FrameClockSync.segmentFrameRange(for: segment, fps: normalizedFPS)
+            let startMatches = startFrame.map { abs(range.lowerBound - $0) <= tolerance } ?? true
+            let endMatches = endFrame.map { abs(range.upperBound - $0) <= tolerance } ?? true
+            return startMatches && endMatches
+        }
+
+        func textMatches(_ segment: SubtitleSegment) -> Bool {
+            textHash.isEmpty || Self.lastEditedSegmentTextHash(segment.text) == textHash
+        }
+
+        if let match = candidates.first(where: { segment in
+            cueIndex.map { segment.index == $0 } ?? false
+                && frameMatches(segment)
+                && textMatches(segment)
+        }) {
+            return match.id
+        }
+
+        if let match = candidates.first(where: { frameMatches($0) && textMatches($0) }) {
+            return match.id
+        }
+
+        if let cueIndex,
+           let match = candidates.first(where: { $0.index == cueIndex && textMatches($0) }) {
+            return match.id
+        }
+
+        if let match = candidates.first(where: textMatches) {
+            return match.id
+        }
+
+        return nil
+    }
+
+    static func lastEditedSegmentTextHash(_ text: String) -> String {
+        let data = Data(text.utf8)
+        var hash: UInt64 = 14_695_981_039_346_656_037
+        for byte in data {
+            hash ^= UInt64(byte)
+            hash &*= 1_099_511_628_211
+        }
+        return String(format: "%016llx", hash)
     }
 }
 

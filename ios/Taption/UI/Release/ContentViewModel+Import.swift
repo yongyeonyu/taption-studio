@@ -552,6 +552,7 @@ extension ContentViewModel {
             projectReferenceTracks = []
             loadedAISSProjectURL = nil
             projectEditableFinalTrackURL = nil
+            restoredLastEditedSubtitleID = nil
             selectedSubtitleID = nil
             lastPlaybackActiveSubtitleID = nil
             selectedSubtitleLoopSegmentID = nil

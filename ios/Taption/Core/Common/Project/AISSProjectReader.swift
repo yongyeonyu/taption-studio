@@ -128,6 +128,18 @@ nonisolated struct AISSProjectEditorState: Equatable, Sendable {
     let subtitleSegmentCount: Int
     let sttExternalTracks: [String: AISSProjectTextTrack]
     let lastPlayhead: TimeInterval?
+    let lastEditedSegment: AISSProjectLastEditedSegment?
+}
+
+nonisolated struct AISSProjectLastEditedSegment: Equatable, Sendable {
+    let segmentID: String
+    let cueIndex: Int?
+    let startFrame: Int?
+    let endFrame: Int?
+    let startTime: TimeInterval?
+    let endTime: TimeInterval?
+    let playheadFrame: Int?
+    let textHash: String
 }
 
 enum AISSProjectReader {
@@ -279,7 +291,25 @@ enum AISSProjectReader {
             subtitleSRTPath: string(subtitles["srt_path"]),
             subtitleSegmentCount: int(subtitles["segment_count"]),
             sttExternalTracks: textTracks(from: dictionary(stt["external_tracks"])),
-            lastPlayhead: optionalDouble(workspace["last_playhead"])
+            lastPlayhead: optionalDouble(workspace["last_playhead"]),
+            lastEditedSegment: lastEditedSegment(from: workspace)
+        )
+    }
+
+    private static func lastEditedSegment(from workspace: [String: Any]) -> AISSProjectLastEditedSegment? {
+        let raw = dictionary(workspace["last_edited_segment"]).isEmpty
+            ? dictionary(workspace["last_edited_marker"])
+            : dictionary(workspace["last_edited_segment"])
+        guard !raw.isEmpty else { return nil }
+        return AISSProjectLastEditedSegment(
+            segmentID: firstNonEmptyString(raw["segment_id"], raw["id"]),
+            cueIndex: optionalInt(raw["cue_index"]),
+            startFrame: optionalInt(raw["start_frame"]),
+            endFrame: optionalInt(raw["end_frame"]),
+            startTime: optionalDouble(raw["start_time"]),
+            endTime: optionalDouble(raw["end_time"]),
+            playheadFrame: optionalInt(raw["playhead_frame"]),
+            textHash: firstNonEmptyString(raw["text_hash"], raw["content_hash"])
         )
     }
 
@@ -355,6 +385,19 @@ enum AISSProjectReader {
         }
         if let value = value as? String {
             return Double(value)
+        }
+        return nil
+    }
+
+    private static func optionalInt(_ value: Any?) -> Int? {
+        if let value = value as? Int {
+            return value
+        }
+        if let value = value as? NSNumber {
+            return value.intValue
+        }
+        if let value = value as? String, let parsed = Double(value) {
+            return Int(parsed.rounded())
         }
         return nil
     }

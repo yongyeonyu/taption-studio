@@ -608,6 +608,52 @@ extension ContentViewModelTests {
         #expect(localSaveEvent?.1["reason"] == .string("save_action"))
     }
 
+    @Test func localProjectRestoresLastEditedSubtitleMarkerAndClearsDisplayAfterSave() throws {
+        let localProject = makeLocalProjectStore()
+        defer { try? FileManager.default.removeItem(at: localProject.directory.deletingLastPathComponent()) }
+        let first = SubtitleSegment(index: 1, start: 0, end: 1, text: "Intro")
+        let second = SubtitleSegment(index: 2, start: 1.2, end: 2.4, text: "Last edited line")
+        let model = ContentViewModel(
+            previewMode: false,
+            localProjectStore: localProject.store,
+            srtSaveAdGateOverride: false
+        )
+        model.videoState = VideoPresentationState(
+            currentTime: 1.4,
+            duration: 3,
+            currentFrame: 42,
+            totalFrames: 90,
+            fps: 30,
+            resolution: CGSize(width: 1920, height: 1080),
+            sourceName: "Marker Test.mov"
+        )
+        model.subtitles = [first, second]
+        model.selectedSubtitleID = second.id
+
+        #expect(model.saveCurrentLocalProjectForSaveAction(reason: "test_last_edited_marker"))
+        #expect(model.restoredLastEditedSubtitleID == nil)
+        let projectURL = try #require(model.loadedAISSProjectURL)
+        let document = try AISSProjectReader.load(from: projectURL)
+        #expect(document.editorState.lastEditedSegment?.segmentID == second.id.uuidString)
+        #expect(document.editorState.lastEditedSegment?.cueIndex == 2)
+        #expect(document.editorState.lastEditedSegment?.startFrame == 36)
+        #expect(document.editorState.lastEditedSegment?.endFrame == 72)
+
+        let reopened = ContentViewModel(
+            previewMode: false,
+            localProjectStore: localProject.store,
+            srtSaveAdGateOverride: false
+        )
+        reopened.loadAISSProject(from: projectURL)
+
+        let restoredID = try #require(reopened.restoredLastEditedSubtitleID)
+        #expect(reopened.selectedSubtitleID == nil)
+        #expect(reopened.subtitles.first { $0.id == restoredID }?.text == "Last edited line")
+
+        #expect(reopened.saveCurrentLocalProjectForSaveAction(reason: "test_last_edited_marker_clear"))
+        #expect(reopened.restoredLastEditedSubtitleID == nil)
+    }
+
     @Test func directSaveAfterAdRefreshesPlaybackObservationBeforeNextPlay() async throws {
         let recorder = AutomationEventRecorder()
         let model = ContentViewModel(previewMode: false, automationLogger: { event, fields in

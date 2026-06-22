@@ -131,6 +131,7 @@ extension ContentViewModel {
         lumaPreparedDirectoryURL = nil
         lumaTrackPrompt = nil
         isLumaExportPickerPresented = false
+        lastSubtitleDragModelPreviewSignature = nil
         cancelWaveformLoad(resetState: true)
         playbackController.clear()
         clearActiveImportSecurityScopes()
@@ -147,6 +148,7 @@ extension ContentViewModel {
         projectReferenceTracks = []
         loadedAISSProjectURL = nil
         projectEditableFinalTrackURL = nil
+        restoredLastEditedSubtitleID = nil
         selectedSubtitleID = nil
         waveformPeaks = []
         waveformSpeechRanges = []

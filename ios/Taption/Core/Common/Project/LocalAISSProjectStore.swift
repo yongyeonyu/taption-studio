@@ -12,6 +12,33 @@ struct LocalAISSProjectSaveRequest {
     let selectedPhotoLibraryVideoIdentifier: String?
     let selectedPhotoLibraryVideoDisplayName: String?
     let existingProjectURL: URL?
+    let lastEditedSegmentHint: AISSProjectLastEditedSegment?
+
+    init(
+        projectName: String,
+        subtitles: [SubtitleSegment],
+        referenceTracks: [AISSProjectReferenceTrackSnapshot],
+        speakerColorMode: SRTSpeakerColorMode,
+        styleSettings: SubtitleStyleSettings,
+        videoState: VideoPresentationState,
+        selectedVideoURL: URL?,
+        selectedPhotoLibraryVideoIdentifier: String?,
+        selectedPhotoLibraryVideoDisplayName: String?,
+        existingProjectURL: URL?,
+        lastEditedSegmentHint: AISSProjectLastEditedSegment? = nil
+    ) {
+        self.projectName = projectName
+        self.subtitles = subtitles
+        self.referenceTracks = referenceTracks
+        self.speakerColorMode = speakerColorMode
+        self.styleSettings = styleSettings
+        self.videoState = videoState
+        self.selectedVideoURL = selectedVideoURL
+        self.selectedPhotoLibraryVideoIdentifier = selectedPhotoLibraryVideoIdentifier
+        self.selectedPhotoLibraryVideoDisplayName = selectedPhotoLibraryVideoDisplayName
+        self.existingProjectURL = existingProjectURL
+        self.lastEditedSegmentHint = lastEditedSegmentHint
+    }
 }
 
 struct LocalAISSProjectSaveResult: Equatable {
@@ -205,6 +232,12 @@ struct LocalAISSProjectStore {
             guard let key = track["key"] as? String else { continue }
             tracks[key] = track
         }
+        var workspace: [String: Any] = [
+            "last_playhead": request.videoState.currentFrameTime
+        ]
+        if let lastEditedSegmentHint = request.lastEditedSegmentHint {
+            workspace["last_edited_segment"] = lastEditedSegmentManifest(lastEditedSegmentHint)
+        }
 
         return [
             "app": "taption",
@@ -288,11 +321,35 @@ struct LocalAISSProjectStore {
                         }
                     )
                 ],
-                "workspace": [
-                    "last_playhead": request.videoState.currentFrameTime
-                ]
+                "workspace": workspace
             ]
         ]
+    }
+
+    private func lastEditedSegmentManifest(_ hint: AISSProjectLastEditedSegment) -> [String: Any] {
+        var manifest: [String: Any] = [
+            "segment_id": hint.segmentID,
+            "text_hash": hint.textHash
+        ]
+        if let cueIndex = hint.cueIndex {
+            manifest["cue_index"] = cueIndex
+        }
+        if let startFrame = hint.startFrame {
+            manifest["start_frame"] = startFrame
+        }
+        if let endFrame = hint.endFrame {
+            manifest["end_frame"] = endFrame
+        }
+        if let startTime = hint.startTime {
+            manifest["start_time"] = startTime
+        }
+        if let endTime = hint.endTime {
+            manifest["end_time"] = endTime
+        }
+        if let playheadFrame = hint.playheadFrame {
+            manifest["playhead_frame"] = playheadFrame
+        }
+        return manifest
     }
 
     private func mediaDescriptor(for request: LocalAISSProjectSaveRequest) -> (

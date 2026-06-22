@@ -33,6 +33,9 @@ struct TimelinePresentationContext {
     /// The UUID of the currently selected subtitle segment
     let selectedSubtitleID: UUID?
 
+    /// The UUID of the subtitle segment restored as the last edited project marker
+    let restoredLastEditedSubtitleID: UUID?
+
     /// A set of UUIDs of subtitle segments that overlap with others
     let overlappingSubtitleIDs: Set<UUID>
 

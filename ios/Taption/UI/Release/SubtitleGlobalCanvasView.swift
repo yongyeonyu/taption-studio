@@ -3,6 +3,7 @@ import SwiftUI
 struct SubtitleGlobalCanvasView: View {
     let subtitles: [SubtitleSegment]
     let overlappingSubtitleIDs: Set<UUID>
+    let restoredLastEditedSubtitleID: UUID?
     let videoState: VideoPresentationState
     let totalFrames: Int
     let navigationFocusFrame: Int?
@@ -152,6 +153,7 @@ struct SubtitleGlobalCanvasView: View {
             laneRect: subtitleRect,
             fill: Color.blue.opacity(isWhiteMode ? 0.26 : 0.38),
             stroke: Color.blue.opacity(isWhiteMode ? 0.72 : 0.76),
+            restoredLastEditedSubtitleID: restoredLastEditedSubtitleID,
             context: context
         )
         drawViewport(snapshot: snapshot, in: rect, context: context)
@@ -163,6 +165,7 @@ struct SubtitleGlobalCanvasView: View {
         laneRect: CGRect,
         fill: Color,
         stroke: Color,
+        restoredLastEditedSubtitleID: UUID? = nil,
         context: GraphicsContext
     ) {
         for segment in segments {
@@ -180,6 +183,13 @@ struct SubtitleGlobalCanvasView: View {
             context.fill(Path(rect), with: .color(resolvedFill))
             if rect.width > 1 {
                 context.stroke(Path(rect), with: .color(resolvedStroke), lineWidth: segment.isOverlapping ? 1.4 : 1)
+            }
+            if segment.subtitleID == restoredLastEditedSubtitleID {
+                context.stroke(
+                    Path(rect.insetBy(dx: -1.5, dy: -1.5)),
+                    with: .color(Color(red: 1.0, green: 0.05, blue: 0.05).opacity(0.96)),
+                    lineWidth: 2.2
+                )
             }
         }
     }

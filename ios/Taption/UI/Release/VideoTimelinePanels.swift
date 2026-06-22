@@ -98,6 +98,7 @@ struct SubtitleSegmentsPanelView: View {
                         SubtitleGlobalCanvasView(
                             subtitles: context.subtitles,
                             overlappingSubtitleIDs: context.overlappingSubtitleIDs,
+                            restoredLastEditedSubtitleID: context.restoredLastEditedSubtitleID,
                             videoState: context.videoState,
                             totalFrames: context.timelineTotalFrames,
                             navigationFocusFrame: context.navigationFocusFrame,
@@ -1139,6 +1140,7 @@ private final class TimelineDragPreviewClockTargetProxy: NSObject {
 final class TimelineDragPreviewClock: ObservableObject {
     private var displayLink: CADisplayLink?
     private var pendingBoundaryFrameRanges: [UUID: SubtitleBoundaryFrameRange]?
+    private var lastEmittedBoundaryFrameRanges: [UUID: SubtitleBoundaryFrameRange]?
     private var displayFPS = PlaybackRefreshClock.fallbackDisplayFPS
     private var isInteractionActive = false
     private var onBoundaryFrameRanges: (([UUID: SubtitleBoundaryFrameRange]) -> Void)?
@@ -1158,6 +1160,7 @@ final class TimelineDragPreviewClock: ObservableObject {
 
     func beginInteraction() {
         isInteractionActive = true
+        lastEmittedBoundaryFrameRanges = nil
         startIfNeeded()
     }
 
@@ -1167,13 +1170,15 @@ final class TimelineDragPreviewClock: ObservableObject {
     }
 
     func scheduleBoundaryFrameRanges(_ ranges: [UUID: SubtitleBoundaryFrameRange]) {
-        guard pendingBoundaryFrameRanges != ranges else { return }
+        guard pendingBoundaryFrameRanges != ranges,
+              lastEmittedBoundaryFrameRanges != ranges else { return }
         pendingBoundaryFrameRanges = ranges
         startIfNeeded()
     }
 
     func clearBoundaryFrameRanges() {
         pendingBoundaryFrameRanges = nil
+        lastEmittedBoundaryFrameRanges = nil
         stopIfIdle()
     }
 
@@ -1181,6 +1186,7 @@ final class TimelineDragPreviewClock: ObservableObject {
         displayLink?.invalidate()
         displayLink = nil
         pendingBoundaryFrameRanges = nil
+        lastEmittedBoundaryFrameRanges = nil
         isInteractionActive = false
     }
 
@@ -1220,6 +1226,7 @@ final class TimelineDragPreviewClock: ObservableObject {
     fileprivate func displayLinkDidTick() {
         if let ranges = pendingBoundaryFrameRanges {
             pendingBoundaryFrameRanges = nil
+            lastEmittedBoundaryFrameRanges = ranges
             onBoundaryFrameRanges?(ranges)
         }
         stopIfIdle()

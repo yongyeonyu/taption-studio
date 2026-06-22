@@ -9,6 +9,12 @@
 - 2026-05-27 기준으로 기존 `ACTION_ITEMS.md`의 완료 항목을 이 파일로 이동했다.
 - 이후 완료되는 작업도 같은 방식으로 `ACTION_ITEMS.md`에서 제거한 뒤 여기에 누적한다.
 
+- [x] QUEUE-2026-06-22-54: `01.00.15 (51)` marker / video-info / drag polish TestFlight closeout
+  - 현재 이슈: `01.00.15 (50)` 이후 last edited subtitle marker, video info popup hit-testing, and drag responsiveness changes needed a clean commit/push and a new TestFlight build number to avoid duplicate build upload failure.
+  - 이번 배치: `CURRENT_PROJECT_VERSION` and `AppVersion.initialBuildNumber` advanced to `51` while keeping marketing version `01.00.15`. Release/bootstrap/versioning docs were synchronized to `01.00.15 (51)`.
+  - 검증: `git diff --check`, `Scripts/check_agent_harness.sh`, `Scripts/validate_version.sh`, 11-inch focused marker/video-info/drag tests, 13-inch focused drag/marker tests, generic iOS build, TestFlight archive/export/upload 통과. App Store Connect 결과는 build `51`, `VALID` / `INTERNAL_ONLY`, delivery UUID `05fc4e8f-cb64-45b0-a7a5-1e884a8d3edf`.
+  - Jammini status: last edited marker, drag context caching, video info popup hit-testing handoffs were reviewed and accepted or corrected before closeout.
+
 - [x] QUEUE-2026-06-22-53: `01.00.15 (50)` performance / project browser / source layout / agent harness release closeout
   - 현재 이슈: `01.00.14` 이후 project browser, touch responsiveness, performance-only playback/VAD optimization, source/test layout split, Taption Agent Harness 문서화가 dirty worktree에 누적되어 있어 하나의 릴리즈 체크포인트로 묶고 TestFlight build를 올려야 했다.
   - 이번 배치: `AppVersion.swift`, Xcode `MARKETING_VERSION`, `CURRENT_PROJECT_VERSION`, `TaptionTests.swift`, `RELEASE_v01.00.15.md`, bootstrap/handoff/versioning 문서를 `01.00.15 (50)` 기준으로 동기화했다.
