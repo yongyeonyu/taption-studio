@@ -52,9 +52,24 @@ struct SubtitleGlobalCanvasView: View {
                 segmentLanes: segmentLanes,
                 trustsRequestedTotalFrames: true
             )
+            let renderBackend = TimelineRenderSurfaceView.resolvedBackend(
+                TimelineRenderPerformanceTuning.timelineRenderBackend
+            )
 
-            Canvas(rendersAsynchronously: true) { context, canvasSize in
-                draw(snapshot: snapshot, in: CGRect(origin: .zero, size: canvasSize), context: context)
+            Group {
+                if renderBackend == .swiftui {
+                    Canvas(rendersAsynchronously: true) { context, canvasSize in
+                        draw(snapshot: snapshot, in: CGRect(origin: .zero, size: canvasSize), context: context)
+                    }
+                } else {
+                    TimelineRenderSurfaceView(
+                        packet: globalCanvasRenderPacket(
+                            snapshot: snapshot,
+                            size: size,
+                            backend: renderBackend
+                        )
+                    )
+                }
             }
             .modifier(
                 GlobalCanvasScrubGestureModifier(
@@ -336,6 +351,287 @@ struct SubtitleGlobalCanvasView: View {
         )
         let relative = (snapshot.playheadFraction - snapshot.viewportStartFraction) / viewportSpan
         return max(0, min(1, CGFloat(relative)))
+    }
+
+    private func globalCanvasRenderPacket(
+        snapshot: SubtitleGlobalCanvasSnapshot,
+        size: CGSize,
+        backend: TimelineRenderBackend
+    ) -> TimelineRenderPacket {
+        let layout = TimelineViewportLayout(
+            viewportWidth: max(1, size.width),
+            contentWidth: max(1, size.width),
+            contentOffsetX: 0,
+            playheadContentX: 0,
+            playheadScreenX: 0,
+            isPlayheadVisible: false
+        )
+        return TimelineRenderPacket.make(
+            backend: backend,
+            interactionMode: .normal,
+            layout: layout,
+            surfaceHeight: max(1, size.height),
+            rectPrimitives: SubtitleGlobalCanvasPrimitiveFactory.rectPrimitives(
+                snapshot: snapshot,
+                rect: CGRect(origin: .zero, size: size),
+                showsPlayheadIndicator: showsPlayheadIndicator,
+                restoredLastEditedSubtitleID: restoredLastEditedSubtitleID,
+                editorInterfaceSettings: editorInterfaceSettings
+            ),
+            totalFrames: snapshot.totalFrames,
+            currentFrame: snapshot.playheadFrame,
+            fps: videoState.normalizedFPS,
+            renderBlocks: [],
+            activeSubtitleID: nil,
+            selectedSubtitleID: nil,
+            editingSubtitleID: nil,
+            restoredLastEditedSubtitleID: restoredLastEditedSubtitleID,
+            overlappingSubtitleIDs: overlappingSubtitleIDs,
+            boundaryDragAdjustedSegmentIDs: [],
+            longPressSelectedSegmentIDs: [],
+            mergePreviewCandidateSegmentIDs: [],
+            palette: editorInterfaceSettings.palette,
+            displayHz: PlaybackRefreshClock.supportedDisplayFPS()
+        )
+    }
+}
+
+@MainActor
+enum SubtitleGlobalCanvasPrimitiveFactory {
+    static func rectPrimitives(
+        snapshot: SubtitleGlobalCanvasSnapshot,
+        rect: CGRect,
+        showsPlayheadIndicator: Bool,
+        restoredLastEditedSubtitleID: UUID?,
+        editorInterfaceSettings: EditorInterfaceSettings
+    ) -> [TimelineRenderRectPrimitive] {
+        guard rect.width > 0, rect.height > 0 else { return [] }
+
+        let geometry = geometry(in: rect)
+        let isWhiteMode = editorInterfaceSettings.whiteModeEnabled
+        let canvasBgColor = isWhiteMode ? Color(red: 0.972, green: 0.976, blue: 0.982) : Color(red: 0.005, green: 0.006, blue: 0.008)
+        let markerBgColor = isWhiteMode ? Color.black.opacity(0.03) : Color.white.opacity(0.025)
+        let silenceBgColor = Color.purple.opacity(isWhiteMode ? 0.08 : 0.13)
+        let subtitleBgColor = Color.blue.opacity(isWhiteMode ? 0.08 : 0.13)
+        let strokeColor = isWhiteMode ? Color.black.opacity(0.13) : Color.white.opacity(0.13)
+        let outerStrokeColor = isWhiteMode ? Color.black.opacity(0.18) : Color.white.opacity(0.18)
+
+        var primitives: [TimelineRenderRectPrimitive] = [
+            TimelineRenderRectPrimitive(
+                role: .globalCanvasBackground,
+                rect: rect,
+                fill: TimelineRenderColor(canvasBgColor)
+            ),
+            TimelineRenderRectPrimitive(
+                role: .globalCanvasMarkerBackground,
+                rect: CGRect(x: rect.minX, y: rect.minY, width: rect.width, height: geometry.markerHeight),
+                fill: TimelineRenderColor(markerBgColor)
+            ),
+            TimelineRenderRectPrimitive(
+                role: .globalCanvasSilenceLane,
+                rect: geometry.silenceRect,
+                fill: TimelineRenderColor(silenceBgColor)
+            ),
+            TimelineRenderRectPrimitive(
+                role: .globalCanvasSubtitleLane,
+                rect: geometry.subtitleRect,
+                fill: TimelineRenderColor(subtitleBgColor)
+            )
+        ]
+        primitives.append(divider(y: geometry.laneTop - 1, in: rect, color: TimelineRenderColor(strokeColor)))
+        primitives.append(divider(y: geometry.subtitleRect.minY - 1, in: rect, color: TimelineRenderColor(strokeColor)))
+        primitives.append(contentsOf: segmentPrimitives(
+            snapshot.silenceSegments,
+            laneRect: geometry.silenceRect,
+            fill: Color.purple.opacity(isWhiteMode ? 0.28 : 0.36),
+            stroke: Color.purple.opacity(isWhiteMode ? 0.52 : 0.62),
+            restoredLastEditedSubtitleID: nil,
+            overlapFill: overlapFill(editorInterfaceSettings: editorInterfaceSettings),
+            overlapStroke: overlapStroke(editorInterfaceSettings: editorInterfaceSettings)
+        ))
+        primitives.append(contentsOf: segmentPrimitives(
+            snapshot.subtitleSegments,
+            laneRect: geometry.subtitleRect,
+            fill: Color.blue.opacity(isWhiteMode ? 0.26 : 0.38),
+            stroke: Color.blue.opacity(isWhiteMode ? 0.72 : 0.76),
+            restoredLastEditedSubtitleID: restoredLastEditedSubtitleID,
+            overlapFill: overlapFill(editorInterfaceSettings: editorInterfaceSettings),
+            overlapStroke: overlapStroke(editorInterfaceSettings: editorInterfaceSettings)
+        ))
+        primitives.append(contentsOf: viewportPrimitives(
+            snapshot: snapshot,
+            in: rect,
+            showsPlayheadIndicator: showsPlayheadIndicator,
+            editorInterfaceSettings: editorInterfaceSettings
+        ))
+        primitives.append(contentsOf: strokePrimitives(
+            role: .globalCanvasDivider,
+            rect: rect,
+            color: TimelineRenderColor(outerStrokeColor),
+            lineWidth: 1
+        ))
+        return primitives
+    }
+
+    private struct Geometry {
+        let markerHeight: CGFloat
+        let laneTop: CGFloat
+        let silenceRect: CGRect
+        let subtitleRect: CGRect
+    }
+
+    private static func geometry(in rect: CGRect) -> Geometry {
+        let markerHeight = max(12, min(18, rect.height * 0.3))
+        let laneTop = rect.minY + markerHeight + 1
+        let laneHeight = max(1, (rect.height - markerHeight - 3) / 2)
+        return Geometry(
+            markerHeight: markerHeight,
+            laneTop: laneTop,
+            silenceRect: CGRect(x: rect.minX, y: laneTop, width: rect.width, height: laneHeight),
+            subtitleRect: CGRect(x: rect.minX, y: laneTop + laneHeight + 1, width: rect.width, height: laneHeight)
+        )
+    }
+
+    private static func segmentPrimitives(
+        _ segments: [SubtitleGlobalCanvasSegment],
+        laneRect: CGRect,
+        fill: Color,
+        stroke: Color,
+        restoredLastEditedSubtitleID: UUID?,
+        overlapFill: Color,
+        overlapStroke: Color
+    ) -> [TimelineRenderRectPrimitive] {
+        var primitives: [TimelineRenderRectPrimitive] = []
+        primitives.reserveCapacity(segments.count * 6)
+        for segment in segments {
+            let startX = laneRect.minX + laneRect.width * CGFloat(segment.startFraction)
+            let endX = laneRect.minX + laneRect.width * CGFloat(segment.endFraction)
+            let width = max(1, endX - startX)
+            let rect = CGRect(
+                x: startX,
+                y: laneRect.minY + 2,
+                width: min(width, max(1, laneRect.maxX - startX)),
+                height: max(1, laneRect.height - 4)
+            )
+            let fillRole: TimelineRenderPrimitiveRole = segment.lane == .silence
+                ? .globalCanvasSilenceSegment
+                : .globalCanvasSubtitleSegment
+            primitives.append(TimelineRenderRectPrimitive(
+                role: fillRole,
+                rect: rect,
+                fill: TimelineRenderColor(segment.isOverlapping ? overlapFill : fill)
+            ))
+            if rect.width > 1 {
+                primitives.append(contentsOf: strokePrimitives(
+                    role: .globalCanvasSegmentStroke,
+                    rect: rect,
+                    color: TimelineRenderColor(segment.isOverlapping ? overlapStroke : stroke),
+                    lineWidth: segment.isOverlapping ? 1.4 : 1
+                ))
+            }
+            if segment.subtitleID == restoredLastEditedSubtitleID {
+                primitives.append(contentsOf: strokePrimitives(
+                    role: .globalCanvasRestoredMarker,
+                    rect: rect.insetBy(dx: -1.5, dy: -1.5),
+                    color: TimelineRenderColor(red: 1, green: 0.05, blue: 0.05, alpha: 0.96),
+                    lineWidth: 2.2
+                ))
+            }
+        }
+        return primitives
+    }
+
+    private static func viewportPrimitives(
+        snapshot: SubtitleGlobalCanvasSnapshot,
+        in rect: CGRect,
+        showsPlayheadIndicator: Bool,
+        editorInterfaceSettings: EditorInterfaceSettings
+    ) -> [TimelineRenderRectPrimitive] {
+        let startX = rect.minX + rect.width * CGFloat(snapshot.viewportStartFraction)
+        let endX = rect.minX + rect.width * CGFloat(snapshot.viewportEndFraction)
+        let rawViewportRect = CGRect(
+            x: startX,
+            y: rect.minY + 2,
+            width: max(2, endX - startX),
+            height: max(1, rect.height - 5)
+        )
+        let viewportRect = insetViewportRect(rawViewportRect, in: rect)
+        var primitives = strokePrimitives(
+            role: .globalCanvasViewportStroke,
+            rect: viewportRect,
+            color: TimelineRenderColor(editorInterfaceSettings.palette.accentPrimaryStroke),
+            lineWidth: 2
+        )
+        if showsPlayheadIndicator, viewportRect.width > 0, viewportRect.height > 0 {
+            let playheadX = viewportRect.minX + viewportRect.width * playheadRelativeFraction(in: snapshot)
+            let color = (editorInterfaceSettings.whiteModeEnabled
+                ? editorInterfaceSettings.palette.accentAlert
+                : Color(red: 1.0, green: 0.22, blue: 0.18))
+                .opacity(0.96)
+            primitives.append(TimelineRenderRectPrimitive(
+                role: .globalCanvasPlayhead,
+                rect: CGRect(x: playheadX - 0.75, y: viewportRect.minY, width: 1.5, height: viewportRect.height),
+                fill: TimelineRenderColor(color)
+            ))
+        }
+        return primitives
+    }
+
+    private static func divider(
+        y: CGFloat,
+        in rect: CGRect,
+        color: TimelineRenderColor
+    ) -> TimelineRenderRectPrimitive {
+        TimelineRenderRectPrimitive(
+            role: .globalCanvasDivider,
+            rect: CGRect(x: rect.minX, y: y - 0.5, width: rect.width, height: 1),
+            fill: color
+        )
+    }
+
+    private static func strokePrimitives(
+        role: TimelineRenderPrimitiveRole,
+        rect: CGRect,
+        color: TimelineRenderColor,
+        lineWidth: CGFloat
+    ) -> [TimelineRenderRectPrimitive] {
+        let width = max(0.5, lineWidth)
+        return [
+            TimelineRenderRectPrimitive(role: role, rect: CGRect(x: rect.minX, y: rect.minY, width: rect.width, height: width), fill: color),
+            TimelineRenderRectPrimitive(role: role, rect: CGRect(x: rect.minX, y: rect.maxY - width, width: rect.width, height: width), fill: color),
+            TimelineRenderRectPrimitive(role: role, rect: CGRect(x: rect.minX, y: rect.minY, width: width, height: rect.height), fill: color),
+            TimelineRenderRectPrimitive(role: role, rect: CGRect(x: rect.maxX - width, y: rect.minY, width: width, height: rect.height), fill: color)
+        ]
+    }
+
+    private static func insetViewportRect(_ rect: CGRect, in bounds: CGRect) -> CGRect {
+        guard rect.width > 4 else {
+            return rect
+        }
+        return rect.insetBy(dx: 1, dy: 0).intersection(bounds)
+    }
+
+    private static func playheadRelativeFraction(in snapshot: SubtitleGlobalCanvasSnapshot) -> CGFloat {
+        let viewportSpan = max(
+            0.000_1,
+            snapshot.viewportEndFraction - snapshot.viewportStartFraction
+        )
+        let relative = (snapshot.playheadFraction - snapshot.viewportStartFraction) / viewportSpan
+        return max(0, min(1, CGFloat(relative)))
+    }
+
+    private static func overlapFill(editorInterfaceSettings: EditorInterfaceSettings) -> Color {
+        (editorInterfaceSettings.whiteModeEnabled
+            ? editorInterfaceSettings.palette.accentAlert
+            : Color(red: 1.0, green: 0.27, blue: 0.23))
+        .opacity(0.48)
+    }
+
+    private static func overlapStroke(editorInterfaceSettings: EditorInterfaceSettings) -> Color {
+        (editorInterfaceSettings.whiteModeEnabled
+            ? editorInterfaceSettings.palette.accentAlert
+            : Color(red: 1.0, green: 0.12, blue: 0.08))
+        .opacity(0.98)
     }
 }
 

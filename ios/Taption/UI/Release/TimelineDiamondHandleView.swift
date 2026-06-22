@@ -46,6 +46,7 @@ struct SubtitleBoundaryArrowHandleView: View {
     let touchTargetHeight: CGFloat
     let visualOffsetY: CGFloat
     let preservesKeyboardOnTouch: Bool
+    var showsVisualChrome = true
     let onTouchBegan: () -> Void
     let onTouchEnded: () -> Void
     let onBeginDrag: (SubtitleBoundaryDragBehavior) -> Void
@@ -77,17 +78,19 @@ struct SubtitleBoundaryArrowHandleView: View {
 
         ZStack {
             Rectangle().fill(Color.clear)
-            SubtitleBoundaryArrowShape(edge: edge)
-                .fill(Color(arrowVisualState.fill))
-                .overlay(
-                    SubtitleBoundaryArrowShape(edge: edge)
-                        .stroke(Color.black.opacity(0.94), lineWidth: isInteractionActive ? 1.4 : 1)
-                )
-                .frame(
-                    width: BoundaryHandleInteractionTuning.arrowVisibleWidth,
-                    height: BoundaryHandleInteractionTuning.arrowVisibleHeight
-                )
-                .offset(x: arrowOffsetX, y: visualOffsetY)
+            if showsVisualChrome {
+                SubtitleBoundaryArrowShape(edge: edge)
+                    .fill(Color(arrowVisualState.fill))
+                    .overlay(
+                        SubtitleBoundaryArrowShape(edge: edge)
+                            .stroke(Color.black.opacity(0.94), lineWidth: isInteractionActive ? 1.4 : 1)
+                    )
+                    .frame(
+                        width: BoundaryHandleInteractionTuning.arrowVisibleWidth,
+                        height: BoundaryHandleInteractionTuning.arrowVisibleHeight
+                    )
+                    .offset(x: arrowOffsetX, y: visualOffsetY)
+            }
         }
         .frame(
             width: expandedWidth,
@@ -413,6 +416,7 @@ struct DiamondHandleView: View {
     let contentWidth: CGFloat
     let totalFrames: Int
     let preservesKeyboardOnTouch: Bool
+    var showsVisualChrome = true
     let onTouchBegan: () -> Void
     let onTouchEnded: () -> Void
     let onBeginDrag: () -> Void
@@ -428,13 +432,21 @@ struct DiamondHandleView: View {
     @State private var lastDispatchedDragFrame: Int?
 
     var body: some View {
-        DesktopLikeDiamondView(visualState: diamondVisualState)
-            .frame(width: 18, height: 18)
-            .scaleEffect(CGFloat(diamondVisualState.scale))
-            .shadow(
-                color: Color(diamondVisualState.fill).opacity(diamondShadowOpacity),
-                radius: diamondShadowRadius
-            )
+        Group {
+            if showsVisualChrome {
+                DesktopLikeDiamondView(visualState: diamondVisualState)
+                    .frame(width: 18, height: 18)
+                    .scaleEffect(CGFloat(diamondVisualState.scale))
+                    .shadow(
+                        color: Color(diamondVisualState.fill).opacity(diamondShadowOpacity),
+                        radius: diamondShadowRadius
+                    )
+            } else {
+                Rectangle()
+                    .fill(Color.clear)
+                    .frame(width: 18, height: 18)
+            }
+        }
             .frame(
                 width: BoundaryHandleInteractionTuning.touchTargetSize,
                 height: BoundaryHandleInteractionTuning.touchTargetSize
@@ -690,5 +702,160 @@ struct DiamondShape: Shape {
         path.addLine(to: CGPoint(x: rect.minX, y: rect.midY))
         path.closeSubpath()
         return path
+    }
+}
+
+struct TimelineBoundaryHandleRenderPrimitives {
+    var rects: [TimelineRenderRectPrimitive] = []
+    var polygons: [TimelineRenderPolygonPrimitive] = []
+
+    var isEmpty: Bool {
+        rects.isEmpty && polygons.isEmpty
+    }
+
+    mutating func append(_ other: TimelineBoundaryHandleRenderPrimitives) {
+        rects.append(contentsOf: other.rects)
+        polygons.append(contentsOf: other.polygons)
+    }
+}
+
+@MainActor
+enum SubtitleBoundaryHandlePrimitiveFactory {
+    static func diamondGuide(
+        x: CGFloat,
+        minY: CGFloat,
+        height: CGFloat
+    ) -> TimelineBoundaryHandleRenderPrimitives {
+        let safeHeight = max(0, height)
+        guard safeHeight > 0 else { return TimelineBoundaryHandleRenderPrimitives() }
+        var rects: [TimelineRenderRectPrimitive] = []
+        let dashHeight: CGFloat = 2
+        let dashGap: CGFloat = 4
+        let color = TimelineRenderColor(red: 1, green: 1, blue: 1, alpha: 0.34)
+        var y = minY
+        let maxY = minY + safeHeight
+        while y < maxY {
+            let height = min(dashHeight, maxY - y)
+            rects.append(
+                TimelineRenderRectPrimitive(
+                    role: .diamondGuide,
+                    rect: CGRect(x: x - 0.35, y: y, width: 0.7, height: height),
+                    fill: color
+                )
+            )
+            y += dashHeight + dashGap
+        }
+        return TimelineBoundaryHandleRenderPrimitives(rects: rects)
+    }
+
+    static func diamond(
+        center: CGPoint,
+        visualState: SubtitleBoundaryHandleVisualState
+    ) -> TimelineBoundaryHandleRenderPrimitives {
+        let size = CGFloat(18 * visualState.scale)
+        let strokeWidth: CGFloat = visualState.isHighlighted ? 1.8 : 1.2
+        let outerRect = CGRect(
+            x: center.x - size / 2,
+            y: center.y - size / 2,
+            width: size,
+            height: size
+        )
+        let innerRect = outerRect.insetBy(dx: strokeWidth, dy: strokeWidth)
+        let fillAlpha = visualState.fill == .fluorescentRed ? 0.7 : 1.0
+        return TimelineBoundaryHandleRenderPrimitives(
+            rects: [
+                TimelineRenderRectPrimitive(
+                    role: .diamondMark,
+                    rect: CGRect(x: center.x - 4, y: center.y - 0.5, width: 8, height: 1),
+                    fill: TimelineRenderColor(red: 0, green: 0, blue: 0, alpha: 0.82)
+                )
+            ],
+            polygons: [
+                TimelineRenderPolygonPrimitive(
+                    role: .diamondStroke,
+                    points: diamondPoints(in: outerRect),
+                    fill: TimelineRenderColor(red: 0, green: 0, blue: 0, alpha: 0.94)
+                ),
+                TimelineRenderPolygonPrimitive(
+                    role: .diamondFill,
+                    points: diamondPoints(in: innerRect),
+                    fill: color(visualState.fill, alpha: fillAlpha)
+                )
+            ]
+        )
+    }
+
+    static func boundaryArrow(
+        edge: SubtitleBoundaryEdge,
+        center: CGPoint,
+        size: CGSize,
+        visualState: SubtitleBoundaryHandleVisualState
+    ) -> TimelineBoundaryHandleRenderPrimitives {
+        let lineWidth: CGFloat = visualState.isHighlighted ? 1.4 : 1
+        let outerRect = CGRect(
+            x: center.x - size.width / 2,
+            y: center.y - size.height / 2,
+            width: size.width,
+            height: size.height
+        )
+        let innerRect = outerRect.insetBy(dx: lineWidth, dy: lineWidth)
+        return TimelineBoundaryHandleRenderPrimitives(
+            polygons: [
+                TimelineRenderPolygonPrimitive(
+                    role: .boundaryArrowStroke,
+                    points: arrowPoints(edge: edge, in: outerRect),
+                    fill: TimelineRenderColor(red: 0, green: 0, blue: 0, alpha: 0.94)
+                ),
+                TimelineRenderPolygonPrimitive(
+                    role: .boundaryArrowFill,
+                    points: arrowPoints(edge: edge, in: innerRect),
+                    fill: color(visualState.fill)
+                )
+            ]
+        )
+    }
+
+    private static func diamondPoints(in rect: CGRect) -> [CGPoint] {
+        [
+            CGPoint(x: rect.midX, y: rect.minY),
+            CGPoint(x: rect.maxX, y: rect.midY),
+            CGPoint(x: rect.midX, y: rect.maxY),
+            CGPoint(x: rect.minX, y: rect.midY)
+        ]
+    }
+
+    private static func arrowPoints(
+        edge: SubtitleBoundaryEdge,
+        in rect: CGRect
+    ) -> [CGPoint] {
+        let centerY = rect.midY
+        let headX = edge == .start ? rect.minX : rect.maxX
+        let neckX = edge == .start
+            ? rect.minX + rect.width * SubtitleBoundaryArrowMetrics.headToNeckWidthRatio
+            : rect.maxX - rect.width * SubtitleBoundaryArrowMetrics.headToNeckWidthRatio
+        let tailX = edge == .start ? rect.maxX : rect.minX
+        let shaftTopY = centerY - rect.height * SubtitleBoundaryArrowMetrics.shaftHalfHeightRatio
+        let shaftBottomY = centerY + rect.height * SubtitleBoundaryArrowMetrics.shaftHalfHeightRatio
+        return [
+            CGPoint(x: headX, y: centerY),
+            CGPoint(x: neckX, y: rect.minY),
+            CGPoint(x: neckX, y: shaftTopY),
+            CGPoint(x: tailX, y: shaftTopY),
+            CGPoint(x: tailX, y: shaftBottomY),
+            CGPoint(x: neckX, y: shaftBottomY),
+            CGPoint(x: neckX, y: rect.maxY)
+        ]
+    }
+
+    private static func color(
+        _ rgb: SubtitleBoundaryHandleRGB,
+        alpha: CGFloat = 1
+    ) -> TimelineRenderColor {
+        TimelineRenderColor(
+            red: CGFloat(rgb.red),
+            green: CGFloat(rgb.green),
+            blue: CGFloat(rgb.blue),
+            alpha: alpha
+        )
     }
 }

@@ -17,6 +17,8 @@ struct TimelineLayerSurfaceView: UIViewRepresentable, TimelineRenderableSurface 
 }
 
 final class TimelineLayerSurfaceUIView: UIView {
+    private var rectPrimitiveLayers: [CAShapeLayer] = []
+    private var polygonPrimitiveLayers: [CAShapeLayer] = []
     private var segmentLayers: [UUID: CAShapeLayer] = [:]
     private var playheadLayers: [TimelineRenderPrimitiveRole: CAShapeLayer] = [:]
 
@@ -36,6 +38,8 @@ final class TimelineLayerSurfaceUIView: UIView {
     func update(_ packet: TimelineRenderPacket) {
         CATransaction.begin()
         CATransaction.setDisableActions(true)
+        updateRectPrimitiveLayers(packet.rectPrimitives)
+        updatePolygonPrimitiveLayers(packet.polygonPrimitives)
         let visibleIDs = Set(packet.segments.map(\.id))
         for (id, layer) in segmentLayers where !visibleIDs.contains(id) {
             layer.removeFromSuperlayer()
@@ -80,5 +84,64 @@ final class TimelineLayerSurfaceUIView: UIView {
             primitiveLayer.isHidden = !packet.playhead.isVisible
         }
         CATransaction.commit()
+    }
+
+    private func updateRectPrimitiveLayers(_ primitives: [TimelineRenderRectPrimitive]) {
+        if rectPrimitiveLayers.count > primitives.count {
+            for layer in rectPrimitiveLayers[primitives.count...] {
+                layer.removeFromSuperlayer()
+            }
+            rectPrimitiveLayers.removeLast(rectPrimitiveLayers.count - primitives.count)
+        }
+
+        while rectPrimitiveLayers.count < primitives.count {
+            let layer = CAShapeLayer()
+            layer.zPosition = -10
+            self.layer.addSublayer(layer)
+            rectPrimitiveLayers.append(layer)
+        }
+
+        for (index, primitive) in primitives.enumerated() {
+            let primitiveLayer = rectPrimitiveLayers[index]
+            primitiveLayer.path = UIBezierPath(rect: primitive.rect).cgPath
+            primitiveLayer.fillColor = primitive.fill.cgColor
+            primitiveLayer.strokeColor = nil
+            primitiveLayer.isHidden = false
+        }
+    }
+
+    private func updatePolygonPrimitiveLayers(_ primitives: [TimelineRenderPolygonPrimitive]) {
+        if polygonPrimitiveLayers.count > primitives.count {
+            for layer in polygonPrimitiveLayers[primitives.count...] {
+                layer.removeFromSuperlayer()
+            }
+            polygonPrimitiveLayers.removeLast(polygonPrimitiveLayers.count - primitives.count)
+        }
+
+        while polygonPrimitiveLayers.count < primitives.count {
+            let layer = CAShapeLayer()
+            layer.zPosition = 20
+            self.layer.addSublayer(layer)
+            polygonPrimitiveLayers.append(layer)
+        }
+
+        for (index, primitive) in primitives.enumerated() {
+            let primitiveLayer = polygonPrimitiveLayers[index]
+            primitiveLayer.path = Self.polygonPath(points: primitive.points)
+            primitiveLayer.fillColor = primitive.fill.cgColor
+            primitiveLayer.strokeColor = nil
+            primitiveLayer.isHidden = false
+        }
+    }
+
+    private static func polygonPath(points: [CGPoint]) -> CGPath? {
+        guard let first = points.first else { return nil }
+        let path = UIBezierPath()
+        path.move(to: first)
+        for point in points.dropFirst() {
+            path.addLine(to: point)
+        }
+        path.close()
+        return path.cgPath
     }
 }

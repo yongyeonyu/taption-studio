@@ -93,4 +93,33 @@ struct WaveformSpeechOverlayLayoutTests {
 
         #expect(memo.debugComputationCount == 4)
     }
+
+    @MainActor
+    @Test func waveformRenderPrimitiveFactoryBuildsBaselineSpeechAndColumns() throws {
+        let settings = EditorInterfaceSettings(waveformFloor: 0, waveformHeightScale: 1)
+        let drawingRect = CGRect(x: 0, y: 0, width: 120, height: 40)
+        let waveformRect = CGRect(x: 0, y: 0, width: 120, height: 40)
+
+        let primitives = WaveformRenderPrimitiveFactory.rectPrimitives(
+            drawingRect: drawingRect,
+            waveformRect: waveformRect,
+            columns: [
+                WaveformCacheColumn(peak: 0.5, height: 7, isSpeech: false),
+                WaveformCacheColumn(peak: 1.0, height: 14, isSpeech: true)
+            ],
+            speechRanges: [WaveformSpeechRange(start: 1, end: 2)],
+            visibleStart: 0,
+            visibleEnd: 4,
+            editorInterfaceSettings: settings
+        )
+
+        let baseline = try #require(primitives.first { $0.role == .waveformBaseline })
+        #expect(baseline.rect == CGRect(x: 0, y: 19.5, width: 120, height: 1))
+
+        let speechFill = try #require(primitives.first { $0.role == .vadSpeechFill })
+        #expect(speechFill.rect == CGRect(x: 30, y: 1, width: 30, height: 38))
+
+        #expect(primitives.filter { $0.role == .vadSpeechStroke }.count == 4)
+        #expect(primitives.filter { $0.role == .waveformColumn }.count == 2)
+    }
 }

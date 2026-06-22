@@ -6,19 +6,19 @@ Base branch: `main`
 Immediately previous release: `v01.00.14`
 Release app version: `01.00.15`
 Document version: `01.00.15-ios`
-TestFlight build number: `54`
+TestFlight build number: `55`
 
 ## Summary
 
-v01.00.15 build 54 is the performance, project-browser, source-layout,
-last-edited-marker, drag/video-info, and video touch cleanup hotfix release for
-the Taption iPad subtitle editor.
+v01.00.15 build 55 is the Metal timeline primitive-extension TestFlight
+checkpoint for the Taption iPad subtitle editor.
 
 This release packages the latest managed Project browser work, playback/touch
 performance-only optimizations, low-risk source/test layout split, local Taption
 Agent Harness documentation/validation workflow, project last-edited marker
-restore, video-info hit-testing repair, the final drag context caching pass, and
-low-risk keyboard-preserving video/volume touch cleanup.
+restore, video-info hit-testing repair, the final drag context caching pass,
+low-risk keyboard-preserving video/volume touch cleanup, and the next layer/Metal
+timeline rendering groundwork.
 
 ## Highlights
 
@@ -71,23 +71,29 @@ low-risk keyboard-preserving video/volume touch cleanup.
     primitives, including the playback tail path that prevents clipped tails
     during playback.
 
+- **Build 55 Metal primitive extension**:
+  - Waveform columns, VAD speech overlays, ruler ticks, boundary arrows, diamond
+    handles, and global canvas visuals now have layer/Metal primitive paths
+    behind the existing backend feature flag.
+  - The SwiftUI backend remains the default fallback while the Metal path gains
+    lifecycle guards, reusable buffers, and focused packet/primitive coverage.
+
 ## Verification
 
 - `git diff --check`
 - `cd ios && Scripts/check_agent_harness.sh`
 - `cd ios && Scripts/validate_version.sh`
-- `cd ios && xcodebuild test -project taption.xcodeproj -scheme Taption -destination 'platform=iOS Simulator,name=iPad Air 11-inch (M4)' -only-testing:TaptionTests/TimelineRenderPacketTests -only-testing:TaptionTests/WaveformSpeechOverlayLayoutTests -quiet`
+- `cd ios && xcodebuild test -project taption.xcodeproj -scheme Taption -destination 'platform=iOS Simulator,name=iPad Air 11-inch (M4)' -only-testing:TaptionTests/TimelineRenderPacketTests -only-testing:TaptionTests/WaveformSpeechOverlayLayoutTests -only-testing:TaptionTests/TimelineRulerTickPolicyTests -only-testing:TaptionTests/SubtitleBoundaryHandleVisualPolicyTests -only-testing:TaptionTests/SubtitleGlobalCanvasSnapshotTests -quiet`
 - `cd ios && xcodebuild test -project taption.xcodeproj -scheme Taption -destination 'platform=iOS Simulator,name=iPad Air 11-inch (M4)' -only-testing:TaptionTests/EditorTextInputNavigationControllerTests -only-testing:TaptionTests/KeyboardNavigationOverlayPolicyTests -quiet`
 - `cd ios && xcodebuild test -project taption.xcodeproj -scheme Taption -destination 'platform=iOS Simulator,name=iPad Air 13-inch (M4)' -only-testing:TaptionTests/EditorTextInputNavigationControllerTests -only-testing:TaptionTests/KeyboardNavigationOverlayPolicyTests -quiet`
 - `cd ios && xcodebuild test -project taption.xcodeproj -scheme Taption -destination 'platform=iOS Simulator,name=iPad Air 11-inch (M4)' -parallel-testing-enabled NO -only-testing:TaptionTests/AudioSpeechRegionExtractorTests -only-testing:TaptionTests/WaveformSpeechRegionAsyncLoaderTests -only-testing:TaptionTests/WaveformSpeechOverlayLayoutTests -only-testing:TaptionTests/ContentViewModelTests/waveformSpeechRegionLoaderPublishesDetectedRangesAndProgress -only-testing:TaptionTests/ContentViewModelTests/waveformSpeechRegionLoaderClearsRangesWhenDisabled -only-testing:TaptionTests/ContentViewModelTests/playheadScrubSnapsToVADSpeechRanges -quiet`
 - `cd ios && xcodebuild -project taption.xcodeproj -scheme Taption -destination 'generic/platform=iOS' build -quiet`
-- `cd ios && ARCHIVE_PATH="$PWD/Reports/Archives/Taption-01.00.15-54.xcarchive" ALLOW_PROVISIONING_UPDATES=1 Scripts/archive_testflight.sh`
-- `cd ios && ARCHIVE_PATH="$PWD/Reports/Archives/Taption-01.00.15-54.xcarchive" EXPORT_PATH="$PWD/Reports/TestFlightExport/01.00.15-54" ALLOW_PROVISIONING_UPDATES=1 Scripts/export_testflight_ipa.sh`
-- `cd ios && IPA_PATH="$PWD/Reports/TestFlightExport/01.00.15-54/Taption.ipa" Scripts/upload_testflight.sh`
-- App Store Connect result for build `54`: `VALID` / `INTERNAL_ONLY`,
-  delivery UUID `cec79648-f87d-4335-9236-d2580f49b37e`.
-- Previous build `53` result: `VALID` / `INTERNAL_ONLY`, delivery UUID
-  `80e4ab74-1d17-4298-ba9e-331780805dc3`.
+- `cd ios && ARCHIVE_PATH="$PWD/Reports/Archives/Taption-01.00.15-55.xcarchive" ALLOW_PROVISIONING_UPDATES=1 Scripts/archive_testflight.sh`
+- `cd ios && ARCHIVE_PATH="$PWD/Reports/Archives/Taption-01.00.15-55.xcarchive" EXPORT_PATH="$PWD/Reports/TestFlightExport/01.00.15-55" ALLOW_PROVISIONING_UPDATES=1 Scripts/export_testflight_ipa.sh`
+- `cd ios && IPA_PATH="$PWD/Reports/TestFlightExport/01.00.15-55/Taption.ipa" Scripts/upload_testflight.sh`
+- App Store Connect result for build `55`: pending upload.
+- Previous build `54` result: `VALID` / `INTERNAL_ONLY`, delivery UUID
+  `cec79648-f87d-4335-9236-d2580f49b37e`.
 
 ## Notes
 

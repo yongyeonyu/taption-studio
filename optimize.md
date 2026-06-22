@@ -44,12 +44,12 @@ Still pending or incomplete:
 
 - Default timeline backend is still `swiftui`.
 - Layer/Metal backends do not yet own the full timeline 2D surface.
-- Metal currently draws only a narrow primitive subset.
-- Waveform and VAD overlays are still SwiftUI `Canvas`-driven.
-- Ruler, handles, arrows, diamonds, global canvas, snap feedback, and insertion cursor are not fully Metal-owned.
+- Metal currently draws subtitle/playhead primitives plus waveform/VAD rect primitives when the Metal backend is enabled.
+- Waveform and VAD overlays still keep the SwiftUI `Canvas` default path, but layer/Metal primitive paths now exist behind the backend flag.
+- Ruler tick lines, boundary arrow/diamond visual chrome, and global canvas visuals now have Metal primitive paths; ruler labels, hit targets, dynamic handle feedback, snap feedback, and insertion cursor are not fully Metal-owned.
 - Subtitle drag preview can still trigger heavy model updates.
 - On-demand handle/chrome flags exist but are not default.
-- VAD speech-range snapping/merge can still be computed during render.
+- VAD speech-range snapping/merge is memoized outside the render pass.
 - Touch/pencil routing is not yet fully detached from SwiftUI hit-testing.
 
 ## Owner Files
@@ -182,9 +182,9 @@ Goal: make `TimelineRenderPacket` a complete immutable 2D render snapshot.
 
 Checklist:
 
-- [ ] Add waveform column primitives.
-- [ ] Add VAD speech/silence band primitives.
-- [ ] Add ruler tick primitives.
+- [x] Add waveform column primitives.
+- [ ] Add VAD speech/silence band primitives. Speech overlay primitives are added; explicit silence bands remain pending.
+- [x] Add ruler tick primitives.
 - [x] Add subtitle segment fill/stroke primitives.
 - [ ] Add silent gap primitives.
 - [x] Add selected/active/editing highlight primitives.
@@ -192,13 +192,13 @@ Checklist:
 - [x] Add overlap warning primitives.
 - [x] Add boundary drag preview primitives.
 - [x] Add merge preview primitives.
-- [ ] Add arrow/diamond/handle primitives.
-- [ ] Add global canvas primitives.
+- [ ] Add arrow/diamond/handle primitives. Boundary arrow and diamond visual primitives are added; broader handle state and dynamic feedback primitives remain pending.
+- [x] Add global canvas primitives.
 - [x] Add playhead line/tail/handle primitives. Handle is packet-supplied; live producer remains with the existing overlay until handle migration.
 - [ ] Add snap feedback and insertion cursor primitives.
 - [ ] Add packet tests for frame-to-x and x-to-frame mapping.
 - [x] Add packet tests for selected/active/editing/restored IDs.
-- [ ] Add packet tests for hidden/fallback/backend behavior.
+- [x] Add packet tests for hidden/fallback/backend behavior.
 
 Rules:
 
@@ -230,19 +230,19 @@ Checklist:
 - [x] Draw playhead tail in Metal.
 - [x] Draw playhead handle in Metal when the packet supplies a handle rect.
 - [x] Fix playhead tail clipping during playback in Metal path.
-- [ ] Keep text editing/input overlay in SwiftUI/UIKit.
-- [ ] Keep segment text rendering as overlay or fallback for v1.
+- [x] Keep text editing/input overlay in SwiftUI/UIKit.
+- [x] Keep segment text rendering as overlay or fallback for v1.
 
 Metal safety requirements:
 
-- [ ] Lazy initialize `MTLDevice`, command queue, and pipeline.
-- [ ] Fallback to SwiftUI if Metal is unavailable.
-- [ ] Reuse vertex buffers.
-- [ ] Use double or triple buffering for in-flight render data.
-- [ ] Avoid per-frame pipeline creation.
-- [ ] Avoid per-frame shader library compilation after warm-up.
-- [ ] Pause draw submission when app backgrounds.
-- [ ] Guard against missing drawable or render pass descriptor.
+- [x] Lazy initialize `MTLDevice`, command queue, and pipeline.
+- [x] Fallback to SwiftUI if Metal is unavailable.
+- [x] Reuse vertex buffers.
+- [x] Use double or triple buffering for in-flight render data.
+- [x] Avoid per-frame pipeline creation.
+- [x] Avoid per-frame shader library compilation after warm-up.
+- [x] Pause draw submission when app backgrounds.
+- [x] Guard against missing drawable or render pass descriptor.
 
 Success criteria:
 
@@ -257,15 +257,15 @@ Goal: move waveform and VAD visualization out of SwiftUI `Canvas`.
 
 Checklist:
 
-- [ ] Convert waveform columns to packet primitives.
-- [ ] Convert waveform baseline to packet primitive.
-- [ ] Convert VAD speech bands to packet primitives.
-- [ ] Precompute or cache snapped/merged VAD ranges.
-- [ ] Draw waveform baseline in Metal.
-- [ ] Draw waveform columns in Metal.
-- [ ] Draw VAD overlay bands in Metal.
-- [ ] Keep waveform loading/progress UI unchanged.
-- [ ] Keep large-file load behavior unchanged.
+- [x] Convert waveform columns to packet primitives.
+- [x] Convert waveform baseline to packet primitive.
+- [x] Convert VAD speech bands to packet primitives.
+- [x] Precompute or cache snapped/merged VAD ranges.
+- [x] Draw waveform baseline in Metal.
+- [x] Draw waveform columns in Metal.
+- [x] Draw VAD overlay bands in Metal.
+- [x] Keep waveform loading/progress UI unchanged.
+- [x] Keep large-file load behavior unchanged.
 
 Success criteria:
 
@@ -280,14 +280,14 @@ Goal: make Metal own the remaining dense 2D timeline visual surface.
 
 Checklist:
 
-- [ ] Draw ruler ticks in Metal.
-- [ ] Draw frame/time marker lines in Metal.
-- [ ] Draw boundary arrows in Metal.
-- [ ] Draw diamond handles in Metal.
+- [x] Draw ruler ticks in Metal.
+- [x] Draw frame/time marker lines in Metal.
+- [x] Draw boundary arrows in Metal.
+- [x] Draw diamond handles in Metal.
 - [ ] Draw snap feedback in Metal.
 - [ ] Draw insertion cursor in Metal.
-- [ ] Draw global canvas segments in Metal.
-- [ ] Draw global canvas playhead/viewport indicators in Metal.
+- [x] Draw global canvas segments in Metal.
+- [x] Draw global canvas playhead/viewport indicators in Metal.
 - [ ] Keep arrows/diamonds visible around silence segments as currently required.
 - [ ] Keep gray segment borders visible.
 - [ ] Use on-demand primitive generation for handles/chrome.
@@ -296,6 +296,7 @@ Success criteria:
 
 - Dense timeline areas no longer mount per-segment SwiftUI handles for Metal backend.
 - Hit targets remain correct.
+- Boundary arrow/diamond hit targets stay on the existing SwiftUI gesture views while Metal owns the visual chrome behind the backend flag.
 - Fast taps do not lose handle/diamond access.
 - Normal and edit mode remain visually consistent.
 

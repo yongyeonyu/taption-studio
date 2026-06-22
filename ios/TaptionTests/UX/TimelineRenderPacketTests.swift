@@ -19,6 +19,13 @@ struct TimelineRenderPacketTests {
             interactionMode: .normal,
             layout: layout,
             surfaceHeight: 48,
+            rectPrimitives: [
+                TimelineRenderRectPrimitive(
+                    role: .waveformBaseline,
+                    rect: CGRect(x: 0, y: 24, width: 200, height: 1),
+                    fill: TimelineRenderColor(red: 1, green: 1, blue: 1, alpha: 0.25)
+                )
+            ],
             totalFrames: 300,
             currentFrame: 90,
             fps: 30,
@@ -45,6 +52,8 @@ struct TimelineRenderPacketTests {
         #expect(packet.interactionMode == .normal)
         #expect(packet.metrics.visibleSegmentCount == 1)
         #expect(packet.metrics.displayHz == 120)
+        #expect(packet.rectPrimitives.first?.role == .waveformBaseline)
+        #expect(packet.rectPrimitives.first?.rect == CGRect(x: 0, y: 24, width: 200, height: 1))
         #expect(packet.playhead.frame == 90)
         #expect(packet.playhead.viewportX == 200)
         let playheadLine = try #require(packet.playhead.rects.first)
@@ -183,6 +192,64 @@ struct TimelineRenderPacketTests {
         let handle = try #require(packet.playhead.rects.first { $0.role == .playheadHandle })
         #expect(handle.rect == handleRect)
         expectApproximately(handle.fill.alpha, 0.3)
+    }
+
+    @Test func packetOmitsPlayheadPrimitivesWhenHidden() {
+        let layout = TimelineViewportLayout(
+            viewportWidth: 200,
+            contentWidth: 1_000,
+            contentOffsetX: 0,
+            playheadContentX: 150,
+            playheadScreenX: 150,
+            isPlayheadVisible: false
+        )
+
+        let packet = TimelineRenderPacket.make(
+            backend: .metal,
+            interactionMode: .normal,
+            layout: layout,
+            surfaceHeight: 48,
+            playheadLineEndY: 12,
+            playheadHandleRect: CGRect(x: 144, y: 6, width: 12, height: 18),
+            totalFrames: 300,
+            currentFrame: 45,
+            fps: 30,
+            renderBlocks: [],
+            activeSubtitleID: nil,
+            selectedSubtitleID: nil,
+            editingSubtitleID: nil,
+            restoredLastEditedSubtitleID: nil,
+            overlappingSubtitleIDs: [],
+            boundaryDragAdjustedSegmentIDs: [],
+            longPressSelectedSegmentIDs: [],
+            mergePreviewCandidateSegmentIDs: [],
+            palette: EditorChromePalette(isWhiteModeEnabled: false),
+            displayHz: 120
+        )
+
+        #expect(!packet.playhead.isVisible)
+        #expect(packet.playhead.rects.isEmpty)
+    }
+
+    @Test func metalBackendFallsBackToSwiftUIWhenUnavailable() {
+        #expect(
+            TimelineRenderSurfaceView.resolveBackend(
+                .metal,
+                metalDeviceAvailable: false
+            ) == .swiftui
+        )
+        #expect(
+            TimelineRenderSurfaceView.resolveBackend(
+                .metal,
+                metalDeviceAvailable: true
+            ) == .metal
+        )
+        #expect(
+            TimelineRenderSurfaceView.resolveBackend(
+                .layer,
+                metalDeviceAvailable: false
+            ) == .layer
+        )
     }
 
     @Test func inputRouterPrioritizesPlayheadBoundaryAndSegmentTargets() throws {

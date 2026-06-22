@@ -1,3 +1,4 @@
+import CoreGraphics
 import Testing
 @testable import Taption
 
@@ -75,5 +76,53 @@ struct SubtitleBoundaryHandleVisualPolicyTests {
         #expect(movingArrow.fill == .fluorescentYellow)
         #expect(movingArrow.isHighlighted)
         #expect(movingArrow.accessibilityValue == "moving")
+    }
+
+    @MainActor
+    @Test func boundaryArrowPrimitiveUsesSevenPointFillAndStrokePolygons() throws {
+        let visualState = SubtitleBoundaryHandleVisualState.resolve(kind: .arrow, isSelected: false)
+        let primitives = SubtitleBoundaryHandlePrimitiveFactory.boundaryArrow(
+            edge: .start,
+            center: CGPoint(x: 40, y: 20),
+            size: CGSize(width: 24, height: 24),
+            visualState: visualState
+        )
+
+        #expect(primitives.rects.isEmpty)
+        #expect(primitives.polygons.count == 2)
+        let stroke = try #require(primitives.polygons.first { $0.role == .boundaryArrowStroke })
+        let fill = try #require(primitives.polygons.first { $0.role == .boundaryArrowFill })
+        #expect(stroke.points.count == 7)
+        #expect(fill.points.count == 7)
+        #expect(stroke.points[0] == CGPoint(x: 28, y: 20))
+        #expect(fill.points[0] == CGPoint(x: 29, y: 20))
+    }
+
+    @MainActor
+    @Test func diamondPrimitiveBuildsStrokeFillMarkAndGuideRects() throws {
+        let visualState = SubtitleBoundaryHandleVisualState.resolve(kind: .diamond, isSelected: true)
+        let diamond = SubtitleBoundaryHandlePrimitiveFactory.diamond(
+            center: CGPoint(x: 50, y: 30),
+            visualState: visualState
+        )
+        let guide = SubtitleBoundaryHandlePrimitiveFactory.diamondGuide(
+            x: 50,
+            minY: 0,
+            height: 14
+        )
+
+        let stroke = try #require(diamond.polygons.first { $0.role == .diamondStroke })
+        let fill = try #require(diamond.polygons.first { $0.role == .diamondFill })
+        let mark = try #require(diamond.rects.first { $0.role == .diamondMark })
+        #expect(stroke.points == [
+            CGPoint(x: 50, y: 21),
+            CGPoint(x: 59, y: 30),
+            CGPoint(x: 50, y: 39),
+            CGPoint(x: 41, y: 30)
+        ])
+        #expect(fill.points.count == 4)
+        #expect(mark.rect == CGRect(x: 46, y: 29.5, width: 8, height: 1))
+        #expect(guide.rects.count == 3)
+        #expect(guide.rects.allSatisfy { $0.role == .diamondGuide })
     }
 }

@@ -1,8 +1,10 @@
 import Darwin
 import Dispatch
+import Foundation
 import Metal
 import MetalKit
 import SwiftUI
+import UIKit
 
 struct TimelineMetalSurfaceView: UIViewRepresentable, TimelineRenderableSurface {
     static let supportedBackend: TimelineRenderBackend = .metal
@@ -37,19 +39,34 @@ struct TimelineMetalSurfaceView: UIViewRepresentable, TimelineRenderableSurface 
     }
 
     final class Coordinator: NSObject, MTKViewDelegate {
-        fileprivate let device = MTLCreateSystemDefaultDevice()
+        fileprivate lazy var device = MTLCreateSystemDefaultDevice()
         private lazy var commandQueue = device?.makeCommandQueue()
         private var pipelineState: MTLRenderPipelineState?
         private let inflightSemaphore = DispatchSemaphore(value: 3)
         private var reusableVertices: [TimelineMetalVertex] = []
         private var vertexBuffer: MTLBuffer?
         private var vertexBufferCapacity = 0
+        private let appStateLock = NSLock()
+        private var appActive = true
+        private var appLifecycleObservers: [NSObjectProtocol] = []
         var packet: TimelineRenderPacket?
+
+        override init() {
+            super.init()
+            startObservingAppLifecycle()
+        }
+
+        deinit {
+            for observer in appLifecycleObservers {
+                NotificationCenter.default.removeObserver(observer)
+            }
+        }
 
         func mtkView(_ view: MTKView, drawableSizeWillChange size: CGSize) {}
 
         func draw(in view: MTKView) {
-            guard let device,
+            guard isAppActive,
+                  let device,
                   let commandQueue,
                   let drawable = view.currentDrawable,
                   let descriptor = view.currentRenderPassDescriptor,
@@ -165,7 +182,21 @@ struct TimelineMetalSurfaceView: UIViewRepresentable, TimelineRenderableSurface 
             let width = max(1, Float(size.width))
             let height = max(1, Float(size.height))
             vertices.removeAll(keepingCapacity: true)
-            vertices.reserveCapacity(packet.segments.count * 30 + packet.playhead.rects.count * 6)
+            vertices.reserveCapacity(
+                packet.rectPrimitives.count * 6
+                    + packet.polygonPrimitives.reduce(0) { $0 + max(0, $1.points.count - 2) * 3 }
+                    + packet.segments.count * 30
+                    + packet.playhead.rects.count * 6
+            )
+            for primitive in packet.rectPrimitives {
+                appendRectVertices(
+                    rect: primitive.rect,
+                    color: primitive.fill.simd,
+                    width: width,
+                    height: height,
+                    to: &vertices
+                )
+            }
             for segment in packet.segments {
                 appendRectVertices(
                     rect: segment.rect,
@@ -178,6 +209,15 @@ struct TimelineMetalSurfaceView: UIViewRepresentable, TimelineRenderableSurface 
                     rect: segment.rect,
                     color: segment.stroke.simd,
                     lineWidth: segment.lineWidth,
+                    width: width,
+                    height: height,
+                    to: &vertices
+                )
+            }
+            for primitive in packet.polygonPrimitives {
+                appendPolygonVertices(
+                    points: primitive.points,
+                    color: primitive.fill.simd,
                     width: width,
                     height: height,
                     to: &vertices
@@ -215,6 +255,24 @@ struct TimelineMetalSurfaceView: UIViewRepresentable, TimelineRenderableSurface 
                 TimelineMetalVertex(position: SIMD2(maxX, maxY), color: color),
                 TimelineMetalVertex(position: SIMD2(minX, maxY), color: color)
             ])
+        }
+
+        private static func appendPolygonVertices(
+            points: [CGPoint],
+            color: SIMD4<Float>,
+            width: Float,
+            height: Float,
+            to vertices: inout [TimelineMetalVertex]
+        ) {
+            guard points.count >= 3 else { return }
+            let first = normalizedPoint(points[0], width: width, height: height)
+            for index in 1..<(points.count - 1) {
+                vertices.append(contentsOf: [
+                    TimelineMetalVertex(position: first, color: color),
+                    TimelineMetalVertex(position: normalizedPoint(points[index], width: width, height: height), color: color),
+                    TimelineMetalVertex(position: normalizedPoint(points[index + 1], width: width, height: height), color: color)
+                ])
+            }
         }
 
         private static func appendStrokeVertices(
@@ -264,12 +322,56 @@ struct TimelineMetalSurfaceView: UIViewRepresentable, TimelineRenderableSurface 
             return capacity
         }
 
+        private var isAppActive: Bool {
+            appStateLock.lock()
+            let active = appActive
+            appStateLock.unlock()
+            return active
+        }
+
+        private func setAppActive(_ active: Bool) {
+            appStateLock.lock()
+            appActive = active
+            appStateLock.unlock()
+        }
+
+        private func startObservingAppLifecycle() {
+            let center = NotificationCenter.default
+            appLifecycleObservers = [
+                center.addObserver(
+                    forName: UIApplication.didBecomeActiveNotification,
+                    object: nil,
+                    queue: .main
+                ) { [weak self] _ in
+                    self?.setAppActive(true)
+                },
+                center.addObserver(
+                    forName: UIApplication.willEnterForegroundNotification,
+                    object: nil,
+                    queue: .main
+                ) { [weak self] _ in
+                    self?.setAppActive(true)
+                },
+                center.addObserver(
+                    forName: UIApplication.didEnterBackgroundNotification,
+                    object: nil,
+                    queue: .main
+                ) { [weak self] _ in
+                    self?.setAppActive(false)
+                }
+            ]
+        }
+
         private static func normalizedX(_ x: CGFloat, width: Float) -> Float {
             Float(x) / width * 2 - 1
         }
 
         private static func normalizedY(_ y: CGFloat, height: Float) -> Float {
             1 - Float(y) / height * 2
+        }
+
+        private static func normalizedPoint(_ point: CGPoint, width: Float, height: Float) -> SIMD2<Float> {
+            SIMD2(normalizedX(point.x, width: width), normalizedY(point.y, height: height))
         }
     }
 }

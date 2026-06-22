@@ -382,30 +382,6 @@ struct SubtitleFrameTrackView: View {
             }
             let requestedRenderBackend = TimelineRenderPerformanceTuning.timelineRenderBackend
             let renderBackend = TimelineRenderSurfaceView.resolvedBackend(requestedRenderBackend)
-            let renderPacket = TimelineRenderPacket.make(
-                backend: renderBackend,
-                interactionMode: preservesKeyboardOnTouch ? .subtitleEditing : .normal,
-                layout: layout,
-                surfaceHeight: size.height,
-                playheadLineEndY: segmentTopY,
-                playheadVisualState: context.playheadVisualState,
-                isPlayheadSnapped: context.isPlayheadSnapped,
-                whiteModeEnabled: editorInterfaceSettings.whiteModeEnabled,
-                totalFrames: totalFrames,
-                currentFrame: context.videoState.currentFrame,
-                fps: fps,
-                renderBlocks: visibleRenderBlocks,
-                activeSubtitleID: context.activeSubtitleID,
-                selectedSubtitleID: context.selectedSubtitleID,
-                editingSubtitleID: context.editingSubtitleID,
-                restoredLastEditedSubtitleID: context.restoredLastEditedSubtitleID,
-                overlappingSubtitleIDs: renderedOverlapSegmentIDs,
-                boundaryDragAdjustedSegmentIDs: renderedBoundaryDragAdjustedSegmentIDsForDisplay,
-                longPressSelectedSegmentIDs: renderedLongPressSelectionIDs,
-                mergePreviewCandidateSegmentIDs: renderedMergePreviewCandidateSegmentIDs,
-                palette: editorInterfaceSettings.palette,
-                displayHz: PlaybackRefreshClock.supportedDisplayFPS()
-            )
             let pinnedBoundaryControlIDs = gestureManager.pinnedSegmentIDs(
                 activeSubtitleID: context.activeSubtitleID,
                 selectedSubtitleID: context.selectedSubtitleID,
@@ -428,6 +404,218 @@ struct SubtitleFrameTrackView: View {
             let chromeOverlayBlockLayouts = TimelineRenderPerformanceTuning.usesOnDemandTimelineChromeOverlays
                 ? visibleBlockLayouts.filter { chromeOverlaySegmentIDs.contains($0.block.segment.id) }
                 : visibleBlockLayouts
+            let rendersBoundaryHandleChromeInMetal = renderBackend != .swiftui
+            let boundaryHandlePrimitives: TimelineBoundaryHandleRenderPrimitives = {
+                guard rendersBoundaryHandleChromeInMetal else {
+                    return TimelineBoundaryHandleRenderPrimitives()
+                }
+                var primitives = TimelineBoundaryHandleRenderPrimitives()
+                for blockLayout in boundaryControlBlockLayouts {
+                    let block = blockLayout.block
+                    let supportsDirectBoundaryEditing = SubtitleSegmentEditingPresentationPolicy.supportsDirectBoundaryEditing(
+                        isGap: block.segment.isGap,
+                        isEditing: preservesKeyboardOnTouch,
+                        allowsEditingBoundaryControls: preservesKeyboardOnTouch
+                    )
+                    let isStartPlayheadSnap = AttachedBoundaryPlayheadSnapPolicy.shouldUsePlayheadSnap(
+                        feedback: renderedSnapFeedback,
+                        segmentID: block.segment.id,
+                        edge: .start,
+                        boundaryFrame: block.startFrame,
+                        subtitles: displaySubtitles,
+                        fps: fps,
+                        frameRanges: displayFrameRanges
+                    )
+                    let isEndPlayheadSnap = AttachedBoundaryPlayheadSnapPolicy.shouldUsePlayheadSnap(
+                        feedback: renderedSnapFeedback,
+                        segmentID: block.segment.id,
+                        edge: .end,
+                        boundaryFrame: block.endFrame,
+                        subtitles: displaySubtitles,
+                        fps: fps,
+                        frameRanges: displayFrameRanges
+                    )
+                    let visiblePlayheadTailX = PlayheadVisualState.subtitleTrackSegmentTailGlobalX(
+                        playheadContentX: layout.playheadContentX,
+                        segmentStartX: blockLayout.visualX,
+                        segmentWidth: blockLayout.visualWidth
+                    )
+                    let startSnapBoundaryX = isStartPlayheadSnap
+                        ? (visiblePlayheadTailX ?? blockLayout.startX)
+                        : blockLayout.startX
+                    let endSnapBoundaryX = isEndPlayheadSnap
+                        ? (visiblePlayheadTailX ?? blockLayout.endX)
+                        : blockLayout.endX
+                    let startDiamondCenterX = SubtitleBoundaryHandleSnapAnchorPolicy.diamondCenterX(
+                        boundaryX: startSnapBoundaryX,
+                        edge: .start,
+                        isSnappedToPlayhead: isStartPlayheadSnap
+                    )
+                    let endDiamondCenterX = SubtitleBoundaryHandleSnapAnchorPolicy.diamondCenterX(
+                        boundaryX: endSnapBoundaryX,
+                        edge: .end,
+                        isSnappedToPlayhead: isEndPlayheadSnap
+                    )
+                    if supportsDirectBoundaryEditing && blockLayout.showsStartDiamond {
+                        let visualState = SubtitleBoundaryHandleVisualState.resolve(
+                            kind: .diamond,
+                            isSelected: block.segment.id == context.selectedSubtitleID,
+                            isMergePreviewActive: gestureManager.isMergePreviewActive(segmentID: block.segment.id, edge: .start)
+                        )
+                        if showsDiamondHandlesAbove {
+                            primitives.append(SubtitleBoundaryHandlePrimitiveFactory.diamondGuide(
+                                x: startSnapBoundaryX,
+                                minY: 0,
+                                height: topDiamondGuideHeight
+                            ))
+                            primitives.append(SubtitleBoundaryHandlePrimitiveFactory.diamond(
+                                center: CGPoint(x: startDiamondCenterX, y: segmentTopY),
+                                visualState: visualState
+                            ))
+                        }
+                        if showsDiamondHandlesBelow {
+                            primitives.append(SubtitleBoundaryHandlePrimitiveFactory.diamondGuide(
+                                x: startSnapBoundaryX,
+                                minY: segmentBottomY,
+                                height: bottomDiamondGuideHeight
+                            ))
+                            primitives.append(SubtitleBoundaryHandlePrimitiveFactory.diamond(
+                                center: CGPoint(x: startDiamondCenterX, y: segmentBottomY),
+                                visualState: visualState
+                            ))
+                        }
+                    }
+
+                    let showsBoundaryArrows = SubtitleSegmentEditingPresentationPolicy.showsBoundaryArrows(
+                        arrowsVisible: showsSegmentBoundaryArrows,
+                        isEditing: preservesKeyboardOnTouch,
+                        isGap: block.segment.isGap,
+                        allowsEditingBoundaryControls: preservesKeyboardOnTouch
+                    ) || gestureManager.isSegmentMovingAsWhole(block.segment.id)
+                    if showsBoundaryArrows {
+                        let startArrowCenterX = SubtitleBoundaryHandleSnapAnchorPolicy.arrowCenterX(
+                            boundaryX: startSnapBoundaryX,
+                            edge: .start,
+                            inset: blockLayout.arrowInset,
+                            arrowWidth: arrowSize.width,
+                            stackShift: blockLayout.arrowStackShift,
+                            isSnappedToPlayhead: isStartPlayheadSnap
+                        )
+                        let startArrowVisualCenterY = segmentCenterY - blockLayout.arrowStackOffset
+                        let startArrowTouchLayout = SubtitleBoundaryArrowTouchLayoutPolicy.resolve(
+                            segmentCenterY: segmentCenterY,
+                            segmentBlockHeight: segmentBlockHeight,
+                            visualCenterY: startArrowVisualCenterY,
+                            isStacked: blockLayout.arrowStackOffset > 0
+                        )
+                        let startArrowVisualState = SubtitleBoundaryHandleVisualState.resolve(
+                            kind: .arrow,
+                            isSelected: false,
+                            isMergePreviewActive: gestureManager.isMergePreviewActive(segmentID: block.segment.id, edge: .start),
+                            isErrorSegment: context.overlappingSubtitleIDs.contains(block.segment.id),
+                            isMovingMode: gestureManager.isSegmentMovingAsWhole(block.segment.id)
+                        )
+                        primitives.append(SubtitleBoundaryHandlePrimitiveFactory.boundaryArrow(
+                            edge: .start,
+                            center: CGPoint(
+                                x: startArrowCenterX,
+                                y: startArrowTouchLayout.touchTargetCenterY + startArrowTouchLayout.visualOffsetY
+                            ),
+                            size: arrowSize,
+                            visualState: startArrowVisualState
+                        ))
+
+                        let endArrowCenterX = SubtitleBoundaryHandleSnapAnchorPolicy.arrowCenterX(
+                            boundaryX: endSnapBoundaryX,
+                            edge: .end,
+                            inset: blockLayout.arrowInset,
+                            arrowWidth: arrowSize.width,
+                            stackShift: blockLayout.arrowStackShift,
+                            isSnappedToPlayhead: isEndPlayheadSnap
+                        )
+                        let endArrowVisualCenterY = segmentCenterY + blockLayout.arrowStackOffset
+                        let endArrowTouchLayout = SubtitleBoundaryArrowTouchLayoutPolicy.resolve(
+                            segmentCenterY: segmentCenterY,
+                            segmentBlockHeight: segmentBlockHeight,
+                            visualCenterY: endArrowVisualCenterY,
+                            isStacked: blockLayout.arrowStackOffset > 0
+                        )
+                        let endArrowVisualState = SubtitleBoundaryHandleVisualState.resolve(
+                            kind: .arrow,
+                            isSelected: false,
+                            isMergePreviewActive: gestureManager.isMergePreviewActive(segmentID: block.segment.id, edge: .end),
+                            isErrorSegment: context.overlappingSubtitleIDs.contains(block.segment.id),
+                            isMovingMode: gestureManager.isSegmentMovingAsWhole(block.segment.id)
+                        )
+                        primitives.append(SubtitleBoundaryHandlePrimitiveFactory.boundaryArrow(
+                            edge: .end,
+                            center: CGPoint(
+                                x: endArrowCenterX,
+                                y: endArrowTouchLayout.touchTargetCenterY + endArrowTouchLayout.visualOffsetY
+                            ),
+                            size: arrowSize,
+                            visualState: endArrowVisualState
+                        ))
+                    }
+
+                    if supportsDirectBoundaryEditing && blockLayout.showsEndDiamond {
+                        let visualState = SubtitleBoundaryHandleVisualState.resolve(
+                            kind: .diamond,
+                            isSelected: block.segment.id == context.selectedSubtitleID,
+                            isMergePreviewActive: gestureManager.isMergePreviewActive(segmentID: block.segment.id, edge: .end)
+                        )
+                        if showsDiamondHandlesAbove {
+                            primitives.append(SubtitleBoundaryHandlePrimitiveFactory.diamondGuide(
+                                x: endSnapBoundaryX,
+                                minY: 0,
+                                height: topDiamondGuideHeight
+                            ))
+                            primitives.append(SubtitleBoundaryHandlePrimitiveFactory.diamond(
+                                center: CGPoint(x: endDiamondCenterX, y: segmentTopY),
+                                visualState: visualState
+                            ))
+                        }
+                        if showsDiamondHandlesBelow {
+                            primitives.append(SubtitleBoundaryHandlePrimitiveFactory.diamondGuide(
+                                x: endSnapBoundaryX,
+                                minY: segmentBottomY,
+                                height: bottomDiamondGuideHeight
+                            ))
+                            primitives.append(SubtitleBoundaryHandlePrimitiveFactory.diamond(
+                                center: CGPoint(x: endDiamondCenterX, y: segmentBottomY),
+                                visualState: visualState
+                            ))
+                        }
+                    }
+                }
+                return primitives
+            }()
+            let renderPacket = TimelineRenderPacket.make(
+                backend: renderBackend,
+                interactionMode: preservesKeyboardOnTouch ? .subtitleEditing : .normal,
+                layout: layout,
+                surfaceHeight: size.height,
+                playheadLineEndY: segmentTopY,
+                playheadVisualState: context.playheadVisualState,
+                isPlayheadSnapped: context.isPlayheadSnapped,
+                whiteModeEnabled: editorInterfaceSettings.whiteModeEnabled,
+                rectPrimitives: boundaryHandlePrimitives.rects,
+                polygonPrimitives: boundaryHandlePrimitives.polygons,
+                totalFrames: totalFrames,
+                currentFrame: context.videoState.currentFrame,
+                fps: fps,
+                renderBlocks: visibleRenderBlocks,
+                activeSubtitleID: context.activeSubtitleID,
+                selectedSubtitleID: context.selectedSubtitleID,
+                editingSubtitleID: context.editingSubtitleID,
+                restoredLastEditedSubtitleID: context.restoredLastEditedSubtitleID,
+                overlappingSubtitleIDs: renderedOverlapSegmentIDs,
+                boundaryDragAdjustedSegmentIDs: renderedBoundaryDragAdjustedSegmentIDsForDisplay,
+                longPressSelectedSegmentIDs: renderedLongPressSelectionIDs,
+                mergePreviewCandidateSegmentIDs: renderedMergePreviewCandidateSegmentIDs,
+                palette: editorInterfaceSettings.palette,
+                displayHz: PlaybackRefreshClock.supportedDisplayFPS()
+            )
             ZStack(alignment: .topLeading) {
                 Rectangle().fill(Color.clear)
                 TimelineRenderSurfaceView(packet: renderPacket)
@@ -678,6 +866,7 @@ struct SubtitleFrameTrackView: View {
                             DiamondGuideLineView()
                                 .frame(height: topDiamondGuideHeight)
                                 .position(x: startSnapBoundaryX, y: topDiamondGuideCenterY)
+                                .opacity(rendersBoundaryHandleChromeInMetal ? 0 : 1)
                             DiamondHandleView(
                                 segmentID: block.segment.id,
                                 edge: .start,
@@ -687,6 +876,7 @@ struct SubtitleFrameTrackView: View {
                                 contentWidth: layout.contentWidth,
                                 totalFrames: totalFrames,
                                 preservesKeyboardOnTouch: preservesKeyboardOnTouch,
+                                showsVisualChrome: !rendersBoundaryHandleChromeInMetal,
                                 onTouchBegan: callbacks.onKeyboardNavigationTouchBegan,
                                 onTouchEnded: callbacks.onKeyboardNavigationTouchEnded,
                                 onBeginDrag: {
@@ -707,6 +897,7 @@ struct SubtitleFrameTrackView: View {
                             DiamondGuideLineView()
                                 .frame(height: bottomDiamondGuideHeight)
                                 .position(x: startSnapBoundaryX, y: bottomDiamondGuideCenterY)
+                                .opacity(rendersBoundaryHandleChromeInMetal ? 0 : 1)
                             DiamondHandleView(
                                 segmentID: block.segment.id,
                                 edge: .start,
@@ -716,6 +907,7 @@ struct SubtitleFrameTrackView: View {
                                 contentWidth: layout.contentWidth,
                                 totalFrames: totalFrames,
                                 preservesKeyboardOnTouch: preservesKeyboardOnTouch,
+                                showsVisualChrome: !rendersBoundaryHandleChromeInMetal,
                                 onTouchBegan: callbacks.onKeyboardNavigationTouchBegan,
                                 onTouchEnded: callbacks.onKeyboardNavigationTouchEnded,
                                 onBeginDrag: {
@@ -753,6 +945,7 @@ struct SubtitleFrameTrackView: View {
                         touchTargetHeight: startArrowTouchLayout.touchTargetHeight,
                         visualOffsetY: startArrowTouchLayout.visualOffsetY,
                         preservesKeyboardOnTouch: preservesKeyboardOnTouch,
+                        showsVisualChrome: !rendersBoundaryHandleChromeInMetal,
                         onTouchBegan: callbacks.onKeyboardNavigationTouchBegan,
                         onTouchEnded: callbacks.onKeyboardNavigationTouchEnded,
                         onBeginDrag: { behavior in
@@ -780,6 +973,7 @@ struct SubtitleFrameTrackView: View {
                             DiamondGuideLineView()
                                 .frame(height: topDiamondGuideHeight)
                                 .position(x: endSnapBoundaryX, y: topDiamondGuideCenterY)
+                                .opacity(rendersBoundaryHandleChromeInMetal ? 0 : 1)
                             DiamondHandleView(
                                 segmentID: block.segment.id,
                                 edge: .end,
@@ -789,6 +983,7 @@ struct SubtitleFrameTrackView: View {
                                 contentWidth: layout.contentWidth,
                                 totalFrames: totalFrames,
                                 preservesKeyboardOnTouch: preservesKeyboardOnTouch,
+                                showsVisualChrome: !rendersBoundaryHandleChromeInMetal,
                                 onTouchBegan: callbacks.onKeyboardNavigationTouchBegan,
                                 onTouchEnded: callbacks.onKeyboardNavigationTouchEnded,
                                 onBeginDrag: {
@@ -809,6 +1004,7 @@ struct SubtitleFrameTrackView: View {
                             DiamondGuideLineView()
                                 .frame(height: bottomDiamondGuideHeight)
                                 .position(x: endSnapBoundaryX, y: bottomDiamondGuideCenterY)
+                                .opacity(rendersBoundaryHandleChromeInMetal ? 0 : 1)
                             DiamondHandleView(
                                 segmentID: block.segment.id,
                                 edge: .end,
@@ -818,6 +1014,7 @@ struct SubtitleFrameTrackView: View {
                                 contentWidth: layout.contentWidth,
                                 totalFrames: totalFrames,
                                 preservesKeyboardOnTouch: preservesKeyboardOnTouch,
+                                showsVisualChrome: !rendersBoundaryHandleChromeInMetal,
                                 onTouchBegan: callbacks.onKeyboardNavigationTouchBegan,
                                 onTouchEnded: callbacks.onKeyboardNavigationTouchEnded,
                                 onBeginDrag: {
@@ -854,6 +1051,7 @@ struct SubtitleFrameTrackView: View {
                         touchTargetHeight: endArrowTouchLayout.touchTargetHeight,
                         visualOffsetY: endArrowTouchLayout.visualOffsetY,
                         preservesKeyboardOnTouch: preservesKeyboardOnTouch,
+                        showsVisualChrome: !rendersBoundaryHandleChromeInMetal,
                         onTouchBegan: callbacks.onKeyboardNavigationTouchBegan,
                         onTouchEnded: callbacks.onKeyboardNavigationTouchEnded,
                         onBeginDrag: { behavior in

@@ -65,11 +65,40 @@ enum TimelineRenderPrimitiveRole: String, Equatable, Hashable {
     case playheadLine
     case playheadTail
     case playheadHandle
+    case waveformBaseline
+    case waveformColumn
+    case vadSpeechFill
+    case vadSpeechStroke
+    case rulerFrameTick
+    case rulerSecondTick
+    case boundaryArrowFill
+    case boundaryArrowStroke
+    case diamondGuide
+    case diamondFill
+    case diamondStroke
+    case diamondMark
+    case globalCanvasBackground
+    case globalCanvasMarkerBackground
+    case globalCanvasSilenceLane
+    case globalCanvasSubtitleLane
+    case globalCanvasDivider
+    case globalCanvasSilenceSegment
+    case globalCanvasSubtitleSegment
+    case globalCanvasSegmentStroke
+    case globalCanvasRestoredMarker
+    case globalCanvasViewportStroke
+    case globalCanvasPlayhead
 }
 
 struct TimelineRenderRectPrimitive: Equatable {
     let role: TimelineRenderPrimitiveRole
     let rect: CGRect
+    let fill: TimelineRenderColor
+}
+
+struct TimelineRenderPolygonPrimitive: Equatable {
+    let role: TimelineRenderPrimitiveRole
+    let points: [CGPoint]
     let fill: TimelineRenderColor
 }
 
@@ -97,6 +126,8 @@ struct TimelineRenderPacket: Equatable {
     let selectedSubtitleID: UUID?
     let editingSubtitleID: UUID?
     let restoredLastEditedSubtitleID: UUID?
+    let rectPrimitives: [TimelineRenderRectPrimitive]
+    let polygonPrimitives: [TimelineRenderPolygonPrimitive]
     let segments: [TimelineRenderSegmentPrimitive]
     let playhead: TimelineRenderPlayheadPrimitive
     let metrics: TimelineRenderMetrics
@@ -111,6 +142,8 @@ struct TimelineRenderPacket: Equatable {
         playheadVisualState: PlayheadVisualState = .normal,
         isPlayheadSnapped: Bool = false,
         whiteModeEnabled: Bool = false,
+        rectPrimitives: [TimelineRenderRectPrimitive] = [],
+        polygonPrimitives: [TimelineRenderPolygonPrimitive] = [],
         totalFrames: Int,
         currentFrame: Int,
         fps: Double,
@@ -195,6 +228,8 @@ struct TimelineRenderPacket: Equatable {
             selectedSubtitleID: selectedSubtitleID,
             editingSubtitleID: editingSubtitleID,
             restoredLastEditedSubtitleID: restoredLastEditedSubtitleID,
+            rectPrimitives: rectPrimitives,
+            polygonPrimitives: polygonPrimitives,
             segments: primitives,
             playhead: TimelineRenderPlayheadPrimitive(
                 frame: clampedCurrentFrame,

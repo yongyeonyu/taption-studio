@@ -2,9 +2,6 @@ import Foundation
 import SwiftUI
 
 struct DetailedWaveformView: View {
-    private static let topInset: CGFloat = 0
-    private static let bottomInset: CGFloat = 10
-
     let cache: WaveformLowResolutionCache
     let speechRanges: [WaveformSpeechRange]
     let visibleRange: ClosedRange<TimeInterval>
@@ -19,43 +16,50 @@ struct DetailedWaveformView: View {
             sourceID: cache.descriptor.sourceID,
             fps: cache.descriptor.fps
         )
-        Canvas(rendersAsynchronously: true) { context, size in
-            let rect = CGRect(origin: .zero, size: size)
-            let drawingRect = CGRect(
-                x: rect.minX,
-                y: rect.minY + Self.topInset,
-                width: rect.width,
-                height: max(1, rect.height - Self.topInset - Self.bottomInset)
-            )
-            drawBaseline(in: drawingRect, context: context)
-            guard let layout = WaveformVisibleRegionLayout.resolve(
-                visibleRange: visibleRange,
-                waveformDuration: waveformDuration
-            ) else {
-                return
+        let renderBackend = TimelineRenderSurfaceView.resolvedBackend(
+            TimelineRenderPerformanceTuning.timelineRenderBackend
+        )
+        Group {
+            if renderBackend == .swiftui {
+                Canvas(rendersAsynchronously: true) { context, size in
+                    let drawingRect = WaveformRenderPrimitiveFactory.drawingRect(size: size)
+                    drawBaseline(in: drawingRect, context: context)
+                    guard let layout = WaveformVisibleRegionLayout.resolve(
+                        visibleRange: visibleRange,
+                        waveformDuration: waveformDuration
+                    ) else {
+                        return
+                    }
+                    let waveformRect = WaveformRenderPrimitiveFactory.waveformRect(
+                        drawingRect: drawingRect,
+                        layout: layout
+                    )
+                    drawSpeechOverlayBands(
+                        renderSpeechRanges,
+                        visibleStart: layout.sampleStart,
+                        visibleEnd: layout.sampleEnd,
+                        in: waveformRect,
+                        context: context
+                    )
+                    let columns = waveformColumns(
+                        waveformRect: waveformRect,
+                        visibleStart: layout.sampleStart,
+                        visibleEnd: layout.sampleEnd,
+                        renderSpeechRanges: renderSpeechRanges
+                    )
+                    drawWaveformColumns(columns, in: waveformRect, context: context)
+                }
+            } else {
+                GeometryReader { proxy in
+                    TimelineRenderSurfaceView(
+                        packet: waveformRenderPacket(
+                            size: proxy.size,
+                            backend: renderBackend,
+                            renderSpeechRanges: renderSpeechRanges
+                        )
+                    )
+                }
             }
-            let waveformRect = CGRect(
-                x: drawingRect.minX + drawingRect.width * layout.leadingFraction,
-                y: drawingRect.minY,
-                width: max(1, drawingRect.width * layout.widthFraction),
-                height: drawingRect.height
-            )
-            drawSpeechOverlayBands(
-                renderSpeechRanges,
-                visibleStart: layout.sampleStart,
-                visibleEnd: layout.sampleEnd,
-                in: waveformRect,
-                context: context
-            )
-            let columns = columnMemo.columns(
-                cache: cache,
-                width: max(1, Int((waveformRect.width * CGFloat(editorInterfaceSettings.waveformColumnWidthMultiplier)).rounded(.up))),
-                visibleStart: layout.sampleStart,
-                visibleEnd: layout.sampleEnd,
-                maxHeight: 14,
-                speechRanges: renderSpeechRanges
-            )
-            drawWaveformColumns(columns, in: waveformRect, context: context)
         }
         .overlay {
             Rectangle()
@@ -137,6 +141,291 @@ struct DetailedWaveformView: View {
             )
             context.fill(Path(columnRect), with: .color(color))
         }
+    }
+
+    private func waveformColumns(
+        waveformRect: CGRect,
+        visibleStart: TimeInterval,
+        visibleEnd: TimeInterval,
+        renderSpeechRanges: [WaveformSpeechRange]
+    ) -> [WaveformCacheColumn] {
+        columnMemo.columns(
+            cache: cache,
+            width: WaveformRenderPrimitiveFactory.columnSampleWidth(
+                waveformRect: waveformRect,
+                editorInterfaceSettings: editorInterfaceSettings
+            ),
+            visibleStart: visibleStart,
+            visibleEnd: visibleEnd,
+            maxHeight: 14,
+            speechRanges: renderSpeechRanges
+        )
+    }
+
+    private func waveformRenderPacket(
+        size: CGSize,
+        backend: TimelineRenderBackend,
+        renderSpeechRanges: [WaveformSpeechRange]
+    ) -> TimelineRenderPacket {
+        let layout = TimelineViewportLayout(
+            viewportWidth: max(1, size.width),
+            contentWidth: max(1, size.width),
+            contentOffsetX: 0,
+            playheadContentX: 0,
+            playheadScreenX: 0,
+            isPlayheadVisible: false
+        )
+        let drawingRect = WaveformRenderPrimitiveFactory.drawingRect(size: size)
+        let rectPrimitives: [TimelineRenderRectPrimitive]
+        if let visibleLayout = WaveformVisibleRegionLayout.resolve(
+            visibleRange: visibleRange,
+            waveformDuration: waveformDuration
+        ) {
+            let waveformRect = WaveformRenderPrimitiveFactory.waveformRect(
+                drawingRect: drawingRect,
+                layout: visibleLayout
+            )
+            let columns = waveformColumns(
+                waveformRect: waveformRect,
+                visibleStart: visibleLayout.sampleStart,
+                visibleEnd: visibleLayout.sampleEnd,
+                renderSpeechRanges: renderSpeechRanges
+            )
+            rectPrimitives = WaveformRenderPrimitiveFactory.rectPrimitives(
+                drawingRect: drawingRect,
+                waveformRect: waveformRect,
+                columns: columns,
+                speechRanges: renderSpeechRanges,
+                visibleStart: visibleLayout.sampleStart,
+                visibleEnd: visibleLayout.sampleEnd,
+                editorInterfaceSettings: editorInterfaceSettings
+            )
+        } else {
+            rectPrimitives = WaveformRenderPrimitiveFactory.baselinePrimitives(
+                drawingRect: drawingRect,
+                palette: editorInterfaceSettings.palette
+            )
+        }
+
+        return TimelineRenderPacket.make(
+            backend: backend,
+            interactionMode: .normal,
+            layout: layout,
+            surfaceHeight: max(1, size.height),
+            rectPrimitives: rectPrimitives,
+            totalFrames: 1,
+            currentFrame: 0,
+            fps: cache.descriptor.fps,
+            renderBlocks: [],
+            activeSubtitleID: nil,
+            selectedSubtitleID: nil,
+            editingSubtitleID: nil,
+            restoredLastEditedSubtitleID: nil,
+            overlappingSubtitleIDs: [],
+            boundaryDragAdjustedSegmentIDs: [],
+            longPressSelectedSegmentIDs: [],
+            mergePreviewCandidateSegmentIDs: [],
+            palette: editorInterfaceSettings.palette,
+            displayHz: PlaybackRefreshClock.supportedDisplayFPS()
+        )
+    }
+}
+
+@MainActor
+enum WaveformRenderPrimitiveFactory {
+    static let topInset: CGFloat = 0
+    static let bottomInset: CGFloat = 10
+
+    static func drawingRect(size: CGSize) -> CGRect {
+        CGRect(
+            x: 0,
+            y: topInset,
+            width: size.width,
+            height: max(1, size.height - topInset - bottomInset)
+        )
+    }
+
+    static func waveformRect(
+        drawingRect: CGRect,
+        layout: WaveformVisibleRegionLayout
+    ) -> CGRect {
+        CGRect(
+            x: drawingRect.minX + drawingRect.width * layout.leadingFraction,
+            y: drawingRect.minY,
+            width: max(1, drawingRect.width * layout.widthFraction),
+            height: drawingRect.height
+        )
+    }
+
+    static func columnSampleWidth(
+        waveformRect: CGRect,
+        editorInterfaceSettings: EditorInterfaceSettings
+    ) -> Int {
+        max(
+            1,
+            Int((waveformRect.width * CGFloat(editorInterfaceSettings.waveformColumnWidthMultiplier)).rounded(.up))
+        )
+    }
+
+    static func rectPrimitives(
+        drawingRect: CGRect,
+        waveformRect: CGRect,
+        columns: [WaveformCacheColumn],
+        speechRanges: [WaveformSpeechRange],
+        visibleStart: TimeInterval,
+        visibleEnd: TimeInterval,
+        editorInterfaceSettings: EditorInterfaceSettings
+    ) -> [TimelineRenderRectPrimitive] {
+        var primitives = baselinePrimitives(
+            drawingRect: drawingRect,
+            palette: editorInterfaceSettings.palette
+        )
+        primitives.append(contentsOf: speechOverlayPrimitives(
+            speechRanges: speechRanges,
+            visibleStart: visibleStart,
+            visibleEnd: visibleEnd,
+            waveformRect: waveformRect
+        ))
+        primitives.append(contentsOf: waveformColumnPrimitives(
+            columns: columns,
+            waveformRect: waveformRect,
+            editorInterfaceSettings: editorInterfaceSettings
+        ))
+        return primitives
+    }
+
+    static func baselinePrimitives(
+        drawingRect: CGRect,
+        palette: EditorChromePalette
+    ) -> [TimelineRenderRectPrimitive] {
+        [
+            TimelineRenderRectPrimitive(
+                role: .waveformBaseline,
+                rect: CGRect(
+                    x: drawingRect.minX,
+                    y: drawingRect.midY - 0.5,
+                    width: drawingRect.width,
+                    height: 1
+                ),
+                fill: TimelineRenderColor(palette.divider.opacity(0.64))
+            )
+        ]
+    }
+
+    private static func speechOverlayPrimitives(
+        speechRanges: [WaveformSpeechRange],
+        visibleStart: TimeInterval,
+        visibleEnd: TimeInterval,
+        waveformRect: CGRect
+    ) -> [TimelineRenderRectPrimitive] {
+        guard waveformRect.width > 0, waveformRect.height > 0 else { return [] }
+        let slices = WaveformSpeechOverlayLayout.slices(
+            speechRanges: speechRanges,
+            visibleStart: visibleStart,
+            visibleEnd: visibleEnd
+        )
+        guard !slices.isEmpty else { return [] }
+
+        var primitives: [TimelineRenderRectPrimitive] = []
+        primitives.reserveCapacity(slices.count * 5)
+        let fillColor = TimelineRenderColor(Color.red.opacity(0.32))
+        let strokeColor = TimelineRenderColor(Color.red.opacity(0.72))
+        for slice in slices {
+            let x = waveformRect.minX + waveformRect.width * CGFloat(slice.leadingFraction)
+            let width = max(1, ceil(waveformRect.width * CGFloat(slice.widthFraction)))
+            let overlayRect = CGRect(
+                x: floor(x),
+                y: waveformRect.minY,
+                width: width,
+                height: waveformRect.height
+            ).insetBy(dx: 0, dy: 1)
+            primitives.append(
+                TimelineRenderRectPrimitive(
+                    role: .vadSpeechFill,
+                    rect: overlayRect,
+                    fill: fillColor
+                )
+            )
+            primitives.append(contentsOf: strokePrimitives(
+                role: .vadSpeechStroke,
+                rect: overlayRect,
+                color: strokeColor,
+                lineWidth: 0.8
+            ))
+        }
+        return primitives
+    }
+
+    private static func waveformColumnPrimitives(
+        columns: [WaveformCacheColumn],
+        waveformRect: CGRect,
+        editorInterfaceSettings: EditorInterfaceSettings
+    ) -> [TimelineRenderRectPrimitive] {
+        guard !columns.isEmpty, waveformRect.height > 0 else { return [] }
+        let midY = waveformRect.midY
+        let columnWidth = max(1, waveformRect.width / CGFloat(max(1, columns.count)))
+        var primitives: [TimelineRenderRectPrimitive] = []
+        primitives.reserveCapacity(columns.count)
+
+        for (index, column) in columns.enumerated() {
+            let peak = CGFloat(editorInterfaceSettings.adjustedWaveformPeak(Double(column.peak)))
+            let amplitude = editorInterfaceSettings.waveformAmplitude(
+                forPeak: Double(column.peak),
+                availableHeight: waveformRect.height
+            )
+            guard amplitude > 0 else { continue }
+            let x = waveformRect.minX + CGFloat(index) * columnWidth
+            let columnRect = CGRect(
+                x: floor(x),
+                y: midY - amplitude,
+                width: max(1, ceil(columnWidth)),
+                height: max(1, amplitude * 2)
+            )
+            let color = editorInterfaceSettings.palette.accentPrimary.opacity(
+                editorInterfaceSettings.whiteModeEnabled
+                    ? (0.42 + 0.26 * Double(peak))
+                    : (0.38 + 0.48 * Double(peak))
+            )
+            primitives.append(
+                TimelineRenderRectPrimitive(
+                    role: .waveformColumn,
+                    rect: columnRect,
+                    fill: TimelineRenderColor(color)
+                )
+            )
+        }
+        return primitives
+    }
+
+    private static func strokePrimitives(
+        role: TimelineRenderPrimitiveRole,
+        rect: CGRect,
+        color: TimelineRenderColor,
+        lineWidth: CGFloat
+    ) -> [TimelineRenderRectPrimitive] {
+        let resolvedLineWidth = max(0.5, lineWidth)
+        return [
+            TimelineRenderRectPrimitive(
+                role: role,
+                rect: CGRect(x: rect.minX, y: rect.minY, width: rect.width, height: resolvedLineWidth),
+                fill: color
+            ),
+            TimelineRenderRectPrimitive(
+                role: role,
+                rect: CGRect(x: rect.minX, y: rect.maxY - resolvedLineWidth, width: rect.width, height: resolvedLineWidth),
+                fill: color
+            ),
+            TimelineRenderRectPrimitive(
+                role: role,
+                rect: CGRect(x: rect.minX, y: rect.minY, width: resolvedLineWidth, height: rect.height),
+                fill: color
+            ),
+            TimelineRenderRectPrimitive(
+                role: role,
+                rect: CGRect(x: rect.maxX - resolvedLineWidth, y: rect.minY, width: resolvedLineWidth, height: rect.height),
+                fill: color
+            )
+        ]
     }
 }
 
