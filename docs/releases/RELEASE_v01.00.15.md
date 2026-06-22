@@ -6,11 +6,11 @@ Base branch: `main`
 Immediately previous release: `v01.00.14`
 Release app version: `01.00.15`
 Document version: `01.00.15-ios`
-TestFlight build number: `61`
+TestFlight build number: `62`
 
 ## Summary
 
-v01.00.15 build 61 is the Metal timeline primitive and Phase 8 playback
+v01.00.15 build 62 is the Metal timeline primitive and Phase 8 playback
 metric checkpoint for the Taption iPad subtitle editor.
 
 This release packages the latest managed Project browser work, playback/touch
@@ -134,8 +134,20 @@ timeline rendering groundwork.
   - Adds automation-only fixture zoom override and focused unit coverage for
     zero-sized and oversized Metal drawable guards.
 
+- **Build 62 VAD cache race checkpoint**:
+  - Packages the post-build-61 VAD speech-region async cache race fix so
+    concurrent same-file speech extraction requests share one in-flight task
+    before falling back to cached project/VAD results.
+  - Adds the latest Jammini QA mapping for remaining functional regression gates
+    around launch ads, merge/overwrite/split behavior, boundary drag, diamond
+    move, and normal/edit mode separation.
+
 ## Verification
 
+- Build `62` prep verification:
+  - `git diff --check`
+  - `cd ios && Scripts/validate_version.sh`
+  - `cd ios && xcodebuild test -project taption.xcodeproj -scheme Taption -destination 'platform=iOS Simulator,name=iPad Air 11-inch (M4)' -only-testing:TaptionTests/TaptionTests/versionMatchesCurrentReleaseCheckpoint -only-testing:TaptionTests/WaveformSpeechRegionAsyncLoaderTests/testDetachedLoaderDeduplicatesConcurrentInFlightSpeechExtractionForSameFile -quiet`
 - `git diff --check`
 - `cd ios && Scripts/validate_version.sh`
 - `cd ios && xcodebuild test -project taption.xcodeproj -scheme Taption -destination 'platform=iOS Simulator,name=iPad Air 11-inch (M4)' -only-testing:TaptionTests/TaptionTests/versionMatchesCurrentReleaseCheckpoint -only-testing:TaptionTests/TimelineRenderPacketTests/metalSurfaceSkipsZeroSizedDrawableTicks -only-testing:TaptionTests/TimelineRenderPacketTests/metalSurfaceClampsOversizedDrawableTicks -quiet`

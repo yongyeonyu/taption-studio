@@ -14,6 +14,12 @@
   - **덱스 판정**: 채택. `TimelineRenderPerformanceTuning.defaultUsesRenderOnlySubtitleDragPreview`를 `true`로 전환하고, `ContentViewModelSubtitleDragPreviewTests`로 boundary/segment/selection preview가 `subtitles`를 바꾸지 않고 finish에서만 commit되는지 증명했습니다. 단, Phase 8 backend 비교와 11/13 시뮬레이터/실기기 워크플로우 항목은 실제 증거 전까지 미완료로 유지합니다.
   - 물리 산출물: `.agents/sentinel/handoffs/review_optimize_phase7_phase8_remaining_20260623.md`
 
+## 🔍 40. Regression Checklist의 기능 요건 focused tests 매핑 리뷰 (2026-06-23)
+- **내용**: `optimize.md` Regression Checklist에 명시된 기능 요건(앱 기동 광고, 오버라이트/스플릿 팝업, 자막 경계 드래그 및 다이아몬드 이동, 일반/편집 모드 분리 및 싱크)에 대하여 코드 마이그레이션 도중 regression 여부를 선제 차단할 수 있는 기존 focused tests 지도를 잼민이 `서린` 관점으로 진단하고 검토했습니다.
+- **조치 결과**:
+  - **검토 결과**: (1) 앱 기동 광고 및 임시저장 복구 흐름(`ContentViewModelTests+Monetization`), (2) 병합/분할/덮치기 팝업(`ContentViewModelTests+Boundary`, `TouchWidgetPopupRoutingTests`), (3) 자막 경계 드래그(`ContentViewModelTests+Boundary`, `SubtitleDragFrameSmoothingTests`), (4) 다이아몬드 세그먼트 이동(`ContentViewModelSubtitleDragPreviewTests`, `SubtitleTimelineRowsTests`), (5) 일반/편집 모드 격리(`EditorModeTests`, `EditorUIModeTests`) 등의 유닛 테스트 매핑을 구조화하여, 렌더러 전환 시 기능 훼손을 예방할 수 있는 1순위 코드 레벨 회귀 검증 지도를 수립했습니다.
+  - 물리 산출물: [.agents/sentinel/handoffs/review_optimize_remaining_functional_regression_evidence_20260623.md](file:///Users/u_mo_c/Documents/taption/.agents/sentinel/handoffs/review_optimize_remaining_functional_regression_evidence_20260623.md)
+
 ## 🔍 39. optimize.md 미체크 Phase 7/8 및 회귀 검증 증거 게이트 리뷰 (2026-06-23)
 - **내용**: `optimize.md`에서 아직 체크되지 않은 Phase 7/8 및 Regression Checklist의 요구 요건(normal/edit drag, playhead/selection sync, project save/load/autosave, ad/save popup, VAD cache/project restore)을 코드 레벨에서 선제 증명할 수 있는 기존의 유닛 테스트 맵을 구축하고, 여전히 실제 iPad 결합 테스트(Real-device evidence)를 필수적으로 요구하는 예외 항목들을 잼민이 `서린` 관점으로 진단하고 검토했습니다.
 - **조치 결과**:
