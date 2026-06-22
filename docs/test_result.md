@@ -9,12 +9,13 @@
 - branch: `main`
 - scope: build 60 Metal timeline primitive validation and TestFlight upload
 - release baseline: `v01.00.15`
-- TestFlight baseline: build `60`, pending upload in this run
+- TestFlight baseline: build `60`, `VALID` / `INTERNAL_ONLY`, delivery UUID
+  `b9de9b4d-2468-45f0-aa69-f1743178e46a`
 
 ## Focused Proof For `01.00.15 (60)` Metal Timeline Validation
 
 - release commit:
-  pending current build 60 commit
+  `a6d1717d Advance Metal timeline validation`
 - static diff check passed:
   `git diff --check`
 - version validation passed:
@@ -44,11 +45,12 @@
 - generic iOS build passed:
   `cd ios && xcodebuild -project taption.xcodeproj -scheme Taption -destination 'generic/platform=iOS' build -quiet`
   log: `ios/Reports/Logs/release-01.00.15-60-generic-build-20260623.log`
-- TestFlight archive/export/upload:
+- TestFlight archive/export/upload passed:
   - archive: `ios/Reports/Archives/Taption-01.00.15-60.xcarchive`
   - export: `ios/Reports/TestFlightExport/01.00.15-60/Taption.ipa`
   - upload log: `ios/Reports/Logs/testflight-upload-01.00.15-60.log`
-  - App Store Connect result: pending this run
+  - App Store Connect result: `VALID` / `INTERNAL_ONLY`, delivery UUID
+    `b9de9b4d-2468-45f0-aa69-f1743178e46a`
 
 ## Focused Proof For `01.00.15 (59)` Playback And Waveform Coalescing
 

@@ -15,7 +15,7 @@ session can restart safely without rediscovering the repo structure.
   - scheme: `Taption`
   - bundle id: `com.taption.app`
 - current release checkpoint: `01.00.15 (60)`
-- latest release commit: pending current build 60 commit
+- latest release commit: `a6d1717d Advance Metal timeline validation`
 - latest release tag: `v01.00.15`
 - execution queue: `docs/ACTION_ITEMS.md`
 - agent harness: `docs/AGENT_HARNESS.md`
@@ -31,10 +31,10 @@ session can restart safely without rediscovering the repo structure.
 - `01.00.15 (60)` is the current Metal timeline primitive validation checkpoint
   on top of the playback active-subtitle sync, render-only subtitle drag
   preview, and waveform memoization release line.
-- TestFlight build `60` is pending upload in the current run. The previous
-  accepted TestFlight build was `59` with `BUILD-STATUS: VALID`,
+- TestFlight build `60` succeeded with `BUILD-STATUS: VALID`,
   `IMPORT-STATUS: VALID`, `BUILD-AUDIENCE-TYPE: INTERNAL_ONLY`, delivery UUID
-  `fd644c1d-c84f-478d-a551-d90028421c77`.
+  `b9de9b4d-2468-45f0-aa69-f1743178e46a`. The previous accepted TestFlight
+  build was `59`, delivery UUID `fd644c1d-c84f-478d-a551-d90028421c77`.
 - The strongest prior edit-mode behavioral reference remains TestFlight build
   `48` / `01.00.13`, but active release truth is now `01.00.15 (60)`; previous accepted build is `01.00.15 (59)`.
 - Build/install/upload proof must not be reported as behavior proof. For any new
