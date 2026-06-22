@@ -15,7 +15,7 @@ session can restart safely without rediscovering the repo structure.
   - scheme: `Taption`
   - bundle id: `com.taption.app`
 - current release checkpoint: `01.00.15 (58)`
-- latest release commit: `a1c0c4a1 Advance Metal timeline preview visibility`
+- latest release commit: `e0650b21 Advance render-only subtitle drag preview`
 - latest release tag: `v01.00.15`
 - execution queue: `docs/ACTION_ITEMS.md`
 - agent harness: `docs/AGENT_HARNESS.md`
@@ -31,9 +31,9 @@ session can restart safely without rediscovering the repo structure.
 - `01.00.15 (58)` is the current render-only subtitle drag preview
   decoupling checkpoint on top of the Metal timeline preview-stroke and
   visibility release line.
-- TestFlight build `57` succeeded with `BUILD-STATUS: VALID`,
+- TestFlight build `58` succeeded with `BUILD-STATUS: VALID`,
   `IMPORT-STATUS: VALID`, `BUILD-AUDIENCE-TYPE: INTERNAL_ONLY`, delivery UUID
-  `0000a1d8-c6fc-4eb9-8753-6321db1d59b0`.
+  `5d742d9a-e939-4412-9935-381b008d8834`.
 - The strongest prior edit-mode behavioral reference remains TestFlight build
   `48` / `01.00.13`, but active release truth is now `01.00.15 (58)`; previous accepted build is `01.00.15 (57)`.
 - Build/install/upload proof must not be reported as behavior proof. For any new

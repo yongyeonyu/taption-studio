@@ -7,10 +7,10 @@
 
 - date: `2026-06-23`
 - branch: `main`
-- scope: build 58 render-only subtitle drag preview release candidate
+- scope: build 58 render-only subtitle drag preview upload
 - release baseline: `v01.00.15`
-- TestFlight baseline: build `57`, `VALID` / `INTERNAL_ONLY`, delivery UUID
-  `0000a1d8-c6fc-4eb9-8753-6321db1d59b0`
+- TestFlight baseline: build `58`, `VALID` / `INTERNAL_ONLY`, delivery UUID
+  `5d742d9a-e939-4412-9935-381b008d8834`
 
 ## Focused Proof For `01.00.15 (58)` Render-Only Drag Preview Decoupling
 
@@ -25,6 +25,12 @@
   `cd ios && xcodebuild test -project taption.xcodeproj -scheme Taption -destination 'platform=iOS Simulator,name=iPad Air 11-inch (M4)' -only-testing:TaptionTests/SubtitleFrameTrackGestureManagerTests -quiet`
 - generic iOS build passed:
   `cd ios && xcodebuild -project taption.xcodeproj -scheme Taption -destination 'generic/platform=iOS' build -quiet`
+- TestFlight archive/export/upload passed:
+  - archive: `ios/Reports/Archives/Taption-01.00.15-58.xcarchive`
+  - export: `ios/Reports/TestFlightExport/01.00.15-58/Taption.ipa`
+  - upload log: `ios/Reports/Logs/testflight-upload-01.00.15-58.log`
+  - App Store Connect result: `VALID` / `INTERNAL_ONLY`, delivery UUID
+    `5d742d9a-e939-4412-9935-381b008d8834`
 
 ## Focused Proof For `01.00.15 (57)` Metal Timeline Preview Visibility
 

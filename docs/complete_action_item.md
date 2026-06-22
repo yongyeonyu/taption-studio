@@ -9,6 +9,12 @@
 - 2026-05-27 기준으로 기존 `ACTION_ITEMS.md`의 완료 항목을 이 파일로 이동했다.
 - 이후 완료되는 작업도 같은 방식으로 `ACTION_ITEMS.md`에서 제거한 뒤 여기에 누적한다.
 
+- [x] QUEUE-2026-06-23-61: `01.00.15 (58)` render-only subtitle drag preview TestFlight closeout
+  - 현재 이슈: Phase 7 direct `ContentViewModel` drag-preview paths needed a fresh TestFlight build number after build `57`, while keeping the new render-only direct preview route disabled by default until broader normal/edit verification.
+  - 이번 배치: `CURRENT_PROJECT_VERSION`, `CFBundleVersion`, and `AppVersion.initialBuildNumber` advanced to `58` while keeping marketing version `01.00.15`. Segment move, selection move, boundary drag, and gap-close direct preview helpers can now feed timeline render packets without mutating source subtitles before release, and merge/overwrite/delete/editor-exit commits clear stale preview rows.
+  - 검증: `git diff --check`, `Scripts/check_agent_harness.sh`, `Scripts/validate_version.sh`, focused render-only drag-preview / tuning / version tests, `SubtitleFrameTrackGestureManagerTests`, generic iOS build, TestFlight archive/export/upload 통과. App Store Connect 결과는 build `58`, `VALID` / `INTERNAL_ONLY`, delivery UUID `5d742d9a-e939-4412-9935-381b008d8834`.
+  - Jammini status: `.agents/sentinel/handoffs/review_direct_viewmodel_drag_preview_decoupling_20260623.md`는 Dex가 수정 채택했고, release/commit/push/TestFlight closeout은 덱스 직접 owner 영역으로 처리했다.
+
 - [x] QUEUE-2026-06-23-60: `01.00.15 (57)` Metal timeline preview-stroke visibility TestFlight closeout
   - 현재 이슈: build `56` 이후 boundary drag / merge preview feedback and silence-gap adjacent handles needed to be packaged with a fresh TestFlight build number to avoid duplicate upload drift.
   - 이번 배치: `CURRENT_PROJECT_VERSION`, `CFBundleVersion`, and `AppVersion.initialBuildNumber` advanced to `57` while keeping marketing version `01.00.15`. Boundary-drag and merge-preview stroke primitives were added for layer/Metal packets, silence-gap pinned controls expand to adjacent real subtitle segments, and Phase 7 drag-preview ownership audit notes were synchronized in `optimize.md`.

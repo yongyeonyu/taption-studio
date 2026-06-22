@@ -20,8 +20,8 @@
 - bundle id: `com.taption.app`
 - current release checkpoint: `01.00.15 (58)`
 - release tag: `v01.00.15`
-- latest release commit: pending build `58` release commit
-- latest TestFlight result: build `57`, `VALID` / `INTERNAL_ONLY`, delivery UUID `0000a1d8-c6fc-4eb9-8753-6321db1d59b0`
+- latest release commit: `e0650b21 Advance render-only subtitle drag preview`
+- latest TestFlight result: build `58`, `VALID` / `INTERNAL_ONLY`, delivery UUID `5d742d9a-e939-4412-9935-381b008d8834`
 - latest connected iPad proof: install / launch succeeded on `4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E`
 - first public release scope: `iPad landscape + iPad portrait integrated edit mode`
 - next device roadmap: `iPhone support`
