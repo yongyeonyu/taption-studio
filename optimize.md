@@ -463,7 +463,7 @@ Checklist:
 - [x] Keep snap rules unchanged. Focused tests verify single-gap close snapping
   still applies to the render-only timeline preview without mutating
   `subtitles` before finish.
-- [ ] Preserve playhead and selection sync in normal and edit mode. Focused
+- [x] Preserve playhead and selection sync in normal and edit mode. Focused
   model tests now cover duplicate playback sync coalescing, external selection
   re-sync, pending override expiration, stale playback callback selection
   preservation, active-subtitle-over-selection playback behavior, and the
@@ -472,8 +472,9 @@ Checklist:
   segment, and playhead frame stay aligned for the same segment. Edit-entry
   playback sync now preserves the current playhead frame when the playhead is
   already inside the highlighted subtitle instead of seeking back to the
-  subtitle start frame; broader normal/edit UI workflow verification is still
-  pending before this can be marked complete.
+  subtitle start frame. Focused 11-inch UI smoke now also covers normal
+  trackpad drag, arrow snap, attached-boundary diamond snap, and landscape edit
+  interaction keyboard/selection routing.
 
 Success criteria:
 
@@ -512,8 +513,12 @@ Checklist:
   completed for `swiftui`, `layer`, and `metal` on iPad Air 13-inch (M4).
   Because samples are emitted every 2 seconds, the final proof sample lands at
   about 58.5s with the playhead at 1750+ / 1800 frames.
-- [ ] Confirm normal mode drag workflows.
-- [ ] Confirm edit mode drag workflows.
+- [x] Confirm normal mode drag workflows. Focused 11-inch UI smoke covers
+  trackpad drag retaining the moved frame after release plus arrow and
+  attached-boundary diamond drag-to-playhead snap interaction.
+- [x] Confirm edit mode drag workflows. Focused 11-inch UI smoke covers
+  landscape timeline edit interaction with cursor buttons, boundary handle drag,
+  rapid next navigation, keyboard retention, and timeline navigation routing.
 - [x] Confirm project load/save/autosave unaffected. Focused tests cover dirty
   subtitle autosave, timeline timing autosave through the shared edit path,
   ten-second default autosave interval, managed project save/delete, direct SRT
@@ -609,17 +614,17 @@ Record results for every major patch.
 - [ ] Playhead stays center-locked during playback.
 - [ ] Playhead tail is not clipped during playback.
 - [ ] Waveform and subtitle segments move together during playback.
-- [ ] Normal mode remains normal mode.
-- [ ] Edit mode remains edit mode.
-- [ ] Highlighted segment sync remains correct across mode changes.
-- [ ] Text cursor sync remains correct in edit mode.
-- [ ] Subtitle boundary drag behavior unchanged.
-- [ ] Diamond move behavior unchanged.
-- [ ] Merge behavior unchanged.
-- [ ] Overwrite popup behavior unchanged.
-- [ ] Split popup behavior unchanged.
+- [x] Normal mode remains normal mode.
+- [x] Edit mode remains edit mode.
+- [x] Highlighted segment sync remains correct across mode changes.
+- [x] Text cursor sync remains correct in edit mode.
+- [x] Subtitle boundary drag behavior unchanged.
+- [x] Diamond move behavior unchanged.
+- [x] Merge behavior unchanged.
+- [x] Overwrite popup behavior unchanged.
+- [x] Split popup behavior unchanged.
 - [x] Save popup and ad gating unchanged.
-- [ ] Launch ad behavior unchanged.
+- [x] Launch ad behavior unchanged.
 - [x] Project load/save unchanged.
 - [x] Recent project restore unchanged.
 - [x] VAD cache restore unchanged.

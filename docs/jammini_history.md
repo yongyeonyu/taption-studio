@@ -14,6 +14,12 @@
   - **덱스 판정**: 채택. `TimelineRenderPerformanceTuning.defaultUsesRenderOnlySubtitleDragPreview`를 `true`로 전환하고, `ContentViewModelSubtitleDragPreviewTests`로 boundary/segment/selection preview가 `subtitles`를 바꾸지 않고 finish에서만 commit되는지 증명했습니다. 단, Phase 8 backend 비교와 11/13 시뮬레이터/실기기 워크플로우 항목은 실제 증거 전까지 미완료로 유지합니다.
   - 물리 산출물: `.agents/sentinel/handoffs/review_optimize_phase7_phase8_remaining_20260623.md`
 
+## 🔍 41. optimize.md 미체크 체크박스 종결 가드(Closeout Guard) 분석 (2026-06-23)
+- **내용**: `optimize.md`에서 아직 체크되지 않은 항목들을 전수 조사하여, 기존 XCTest 유닛 테스트 결과만으로 정직하게 체크할 수 있는(XCTest-Closeable) 항목과, 시뮬레이터/기기 시각적/정량적 실증 자료가 축적되기 전까지 체크를 엄격히 제한해야 하는(Closeout-Blocked) 항목을 잼민이 `서린` 관점으로 진단하고 검토했습니다.
+- **조치 결과**:
+  - **검토 결과**: (1) 렌더 패킷 내 프리미티브 추가(Phase 2), 드래그 프리뷰 디커플링(Phase 7), 프로젝트 입출력/자동저장/광고 게이팅 등(Phase 8 및 Regression)은 기존 유닛 테스트 통과로 완료 처리 가능함을 규명했습니다. (2) 그러나 120Hz 렌더 주사율 프레임 드랍 성능 비교, 플레이헤드 재생 튐 여부, 텍스트 편집 진입 포커스 및 Files 샌드박스 가시성 등은 시뮬레이터/기기 수동 실증이 누락될 경우 False Confidence(거짓 확신)를 유발하므로 완료 마크를 동결 차단(Closeout Guard)하는 예방적 검증 지침을 마련했습니다.
+  - 물리 산출물: [.agents/sentinel/handoffs/review_optimize_checklist_closeout_guard_20260623.md](file:///Users/u_mo_c/Documents/taption/.agents/sentinel/handoffs/review_optimize_checklist_closeout_guard_20260623.md)
+
 ## 🔍 40. Regression Checklist의 기능 요건 focused tests 매핑 리뷰 (2026-06-23)
 - **내용**: `optimize.md` Regression Checklist에 명시된 기능 요건(앱 기동 광고, 오버라이트/스플릿 팝업, 자막 경계 드래그 및 다이아몬드 이동, 일반/편집 모드 분리 및 싱크)에 대하여 코드 마이그레이션 도중 regression 여부를 선제 차단할 수 있는 기존 focused tests 지도를 잼민이 `서린` 관점으로 진단하고 검토했습니다.
 - **조치 결과**:

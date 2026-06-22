@@ -3818,9 +3818,9 @@ final class TaptionUITests: XCTestCase {
     func testTrackpadDragKeepsMovedFrameAfterRelease() throws {
         let app = launchAppWithLocalFixture()
 
-        let showTenSecondsButton = app.descendants(matching: .any)["button.trackpad.show_ten_seconds"]
-        XCTAssertTrue(showTenSecondsButton.waitForExistence(timeout: 5), "Missing trackpad ten-second zoom button")
-        showTenSecondsButton.tap()
+        let oneFrameScaleButton = app.descendants(matching: .any)["button.trackpad.one_frame_scale"]
+        XCTAssertTrue(oneFrameScaleButton.waitForExistence(timeout: 5), "Missing trackpad one-frame-scale zoom button")
+        oneFrameScaleButton.tap()
 
         let trackpad = app.descendants(matching: .any)
             .matching(NSPredicate(format: "identifier == %@ OR label == %@", "trackpad.timeline", "Timeline Trackpad"))
@@ -3831,8 +3831,8 @@ final class TaptionUITests: XCTestCase {
         XCTAssertTrue(timeLabel.waitForExistence(timeout: 5), "Missing label.video.time")
         let startValue = timeLabel.label
 
-        let dragStart = trackpad.coordinate(withNormalizedOffset: CGVector(dx: 0.15, dy: 0.5))
-        let dragEnd = trackpad.coordinate(withNormalizedOffset: CGVector(dx: 0.92, dy: 0.5))
+        let dragStart = trackpad.coordinate(withNormalizedOffset: CGVector(dx: 0.92, dy: 0.5))
+        let dragEnd = trackpad.coordinate(withNormalizedOffset: CGVector(dx: 0.15, dy: 0.5))
         dragStart.press(forDuration: 0.05, thenDragTo: dragEnd)
 
         let movedPredicate = NSPredicate(format: "label != %@", startValue)

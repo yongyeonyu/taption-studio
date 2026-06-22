@@ -48,7 +48,7 @@ final class PlayheadSnapInteractionUITests: XCTestCase {
 
     @MainActor
     func testDragEndDiamondToCenteredPlayheadKeepsSnapTouchingTail() throws {
-        let app = launchFixture()
+        let app = launchFixture(srtPath: try makeAttachedBoundarySRTFixture())
 
         let editorScreen = app.descendants(matching: .any)["screen.editor"].firstMatch
         XCTAssertTrue(editorScreen.waitForExistence(timeout: 8), "Missing screen.editor")
@@ -73,18 +73,39 @@ final class PlayheadSnapInteractionUITests: XCTestCase {
         add(attachment)
     }
 
-    private func launchFixture() -> XCUIApplication {
+    private func launchFixture(srtPath: String? = nil) -> XCUIApplication {
         let app = XCUIApplication()
         app.launchEnvironment["AISS_PRELOAD_LOCAL_FIXTURE"] = "1"
         app.launchEnvironment["AISS_DISABLE_PLAYER_FOR_UI_TESTS"] = "1"
         app.launchEnvironment["AISS_MAX_PRELOAD_SEGMENTS"] = "40"
         app.launchEnvironment["AISS_PRELOAD_VIDEO_PATH"] = localVideoPath
-        app.launchEnvironment["AISS_PRELOAD_SRT_PATH"] = localSrtPath
+        app.launchEnvironment["AISS_PRELOAD_SRT_PATH"] = srtPath ?? localSrtPath
         app.launchEnvironment["AISS_SUPPRESS_STARTUP_FOLDER_ACCESS_PROMPT"] = "1"
         app.launchEnvironment["AISS_APP_CHANNEL"] = "internal"
         app.launchArguments.append(contentsOf: ["-AppleLanguages", "(en)", "-AppleLocale", "en_US"])
         app.launch()
         return app
+    }
+
+    private func makeAttachedBoundarySRTFixture() throws -> String {
+        let url = URL(fileURLWithPath: NSTemporaryDirectory())
+            .appendingPathComponent("taption-ui-attached-boundary.srt")
+        let srt = """
+        1
+        00:00:00,000 --> 00:00:02,000
+        First
+
+        2
+        00:00:02,000 --> 00:00:04,000
+        Second
+
+        3
+        00:00:04,000 --> 00:00:06,000
+        Third
+
+        """
+        try srt.write(to: url, atomically: true, encoding: .utf8)
+        return url.path
     }
 
     private func movePlayheadNearCenterAndSelectSecondRow(in app: XCUIApplication) -> XCUIElement {
