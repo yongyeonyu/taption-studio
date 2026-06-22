@@ -4,10 +4,12 @@ set -euo pipefail
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 PROJECT_FILE="$ROOT_DIR/taption.xcodeproj/project.pbxproj"
 APP_VERSION_FILE="$ROOT_DIR/Taption/Core/Common/AppVersion.swift"
+INFO_PLIST_FILE="$ROOT_DIR/Taption/Info.plist"
 
 APP_VERSION="$(sed -n 's/.*static let current = "\(.*\)".*/\1/p' "$APP_VERSION_FILE" | head -n 1)"
 MARKETING_VERSIONS="$(sed -n 's/.*MARKETING_VERSION = \(.*\);/\1/p' "$PROJECT_FILE" | sort -u)"
 BUILD_VERSIONS="$(sed -n 's/.*CURRENT_PROJECT_VERSION = \(.*\);/\1/p' "$PROJECT_FILE" | sort -u)"
+INFO_PLIST_BUILD_VERSION="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$INFO_PLIST_FILE" 2>/dev/null || true)"
 RELEASE_DOC="$ROOT_DIR/../docs/releases/RELEASE_v${APP_VERSION}.md"
 
 if [[ ! -f "$RELEASE_DOC" ]]; then
@@ -37,6 +39,14 @@ fi
 
 if [[ -z "$BUILD_VERSIONS" ]]; then
   echo "CURRENT_PROJECT_VERSION not found" >&2
+  exit 1
+fi
+
+if [[ "$INFO_PLIST_BUILD_VERSION" != "\$(CURRENT_PROJECT_VERSION)" && "$INFO_PLIST_BUILD_VERSION" != "$BUILD_VERSIONS" ]]; then
+  echo "Info.plist CFBundleVersion mismatch" >&2
+  echo "Info.plist CFBundleVersion: $INFO_PLIST_BUILD_VERSION" >&2
+  echo "CURRENT_PROJECT_VERSION values:" >&2
+  echo "$BUILD_VERSIONS" >&2
   exit 1
 fi
 
